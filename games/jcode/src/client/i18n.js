@@ -30,6 +30,9 @@ export function t(key, vars = {}) {
   return s.replace(/\{(\w+)\}/g, (m, k) => (k in vars ? String(vars[k]) : m));
 }
 
+/** Is there a string for this key? */
+export const has = (key) => key in LOCALES[DEFAULT_LOCALE].strings;
+
 /** Pick the current language from a content string {en, zh}; plain strings pass through. */
 export function pick(obj) {
   if (obj == null || typeof obj !== 'object') return obj ?? '';

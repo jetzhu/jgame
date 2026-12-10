@@ -3,7 +3,7 @@
 //   npm run e2e                                   # starts server.js on a free port
 //   JCODE_URL=https://jgame.duckdns.org/jcode/ npm run e2e      # against the live site
 // Options: CHROME=/path/to/chrome, SHOTS=dir (save screenshots).
-import { spawn } from 'node:child_process';
+import { spawn, execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -15,7 +15,8 @@ const SHOTS = process.env.SHOTS || '';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 async function startServer() {
-  const proc = spawn(process.execPath, ['server.js'], { cwd: path.join(here, '..'), env: { ...process.env, PORT: '0' } });
+  const data = fs.mkdtempSync(path.join(os.tmpdir(), 'jcode-e2e-data-'));
+  const proc = spawn(process.execPath, ['server.js'], { cwd: path.join(here, '..'), env: { ...process.env, PORT: '0', JCODE_DATA: data } });
   const base = await new Promise((resolve, reject) => {
     proc.stdout.on('data', (d) => {
       const m = String(d).match(/http:\/\/[\d.]+:\d+/);
@@ -23,7 +24,14 @@ async function startServer() {
     });
     proc.on('exit', (c) => reject(new Error(`server exited ${c}`)));
   });
-  return { base, stop: () => proc.kill() };
+  return {
+    base,
+    data,
+    stop: () => {
+      proc.kill();
+      fs.rmSync(data, { recursive: true, force: true });
+    },
+  };
 }
 
 async function startChrome() {
@@ -69,7 +77,8 @@ async function startChrome() {
   };
 }
 
-const { base, stop: stopServer } = process.env.JCODE_URL ? { base: process.env.JCODE_URL, stop() {} } : await startServer();
+// Against the live site the account steps are skipped: they would create accounts in the real database.
+const { base, data: dataDir, stop: stopServer } = process.env.JCODE_URL ? { base: process.env.JCODE_URL, stop() {} } : await startServer();
 const chrome = await startChrome();
 
 async function js(expr) {
@@ -92,6 +101,18 @@ async function go(hash, setup = '') {
   await chrome.send('Page.navigate', { url: base + hash });
   await waitFor('document.querySelector(".cm-content") || document.querySelector("#system-check")');
 }
+/** Open a page and wait for something on it (account pages have no editor). */
+async function open(hash, ready) {
+  await chrome.send('Page.navigate', { url: base + hash });
+  await waitFor(ready, 15000, ready);
+}
+/** Type into an input or select the way a person would (fires the input event Preact listens to). */
+const fill = (sel, value) =>
+  js(`(() => { const el = document.querySelector(${JSON.stringify(sel)}); if (!el) throw new Error("no ${sel}");
+    const proto = el instanceof HTMLSelectElement ? HTMLSelectElement.prototype : HTMLInputElement.prototype;
+    Object.getOwnPropertyDescriptor(proto, "value").set.call(el, ${JSON.stringify(value)});
+    el.dispatchEvent(new Event("input", { bubbles: true })); el.dispatchEvent(new Event("change", { bubbles: true })); })()`);
+const submit = (sel) => js(`document.querySelector(${JSON.stringify(sel)}).requestSubmit()`);
 const text = (sel) => js(`[...document.querySelectorAll(${JSON.stringify(sel)})].map(e => e.innerText).join("\\n")`);
 const click = (label) =>
   js(`(() => { const b = [...document.querySelectorAll("button")].find(b => b.innerText.includes(${JSON.stringify(label)})); if (!b) throw new Error("no button ${label}"); b.click(); })()`);
@@ -261,6 +282,106 @@ await step('progress: solved challenges show on the skill map', async () => {
   expect(solved === 3, `${solved} solved dots`);
   expect((await text('.continue')).includes('3 of'), await text('.continue'));
 });
+
+if (dataDir) {
+  const admin = (...args) =>
+    execFileSync(process.execPath, ['scripts/admin.mjs', ...args], { cwd: path.join(here, '..'), env: { ...process.env, JCODE_DATA: dataDir, JCODE_URL: base }, encoding: 'utf8' });
+
+  await step('accounts: the setup link creates the parent account', async () => {
+    const link = admin('setup').match(/https?:\S+/)[0];
+    expect(link.startsWith(base) && link.includes('#/invite/'), link);
+    await chrome.send('Page.navigate', { url: link });
+    await waitFor('document.querySelector("input[name=family_name]")', 15000, 'invite form');
+    await fill('input[name=family_name]', 'Test family');
+    await fill('input[name=name]', 'Dad');
+    await fill('input[name=username]', 'testdad');
+    await fill('input[name=password]', 'e2e-password-1');
+    await fill('input[name=password2]', 'e2e-password-1');
+    await submit('form.form');
+    await waitFor('location.hash === "#/family" && document.querySelector(".page-title")?.innerText.includes("Test family")', 15000, 'family page');
+    expect((await text('header')).includes('Dad'), await text('header'));
+    // the link works once
+    await chrome.send('Page.navigate', { url: link });
+    await waitFor('document.querySelector(".notice.warn")', 15000, 'used link refused');
+  });
+
+  await step('family: add a child and turn on kid sign-in for this computer', async () => {
+    await open('#/family', 'document.querySelector(".page-title")');
+    await click('Add a child');
+    await fill('form.form input[name=name]', 'Kiddo');
+    await fill('form.form input[name=pin]', '2468');
+    await fill('form.form select[name=grade]', '5');
+    await submit('form.form');
+    await waitFor('document.querySelector(".card.learner")', 10000, 'learner card');
+    expect((await text('.learners')).includes('Kiddo'), await text('.learners'));
+    await js('document.querySelector("#trust-device").click()');
+    await waitFor('document.querySelector("#trust-device").checked');
+    await shot('family');
+  });
+
+  await step('kid sign-in: avatar and PIN; a wrong PIN is refused; guest progress is offered for import', async () => {
+    await click('Sign out');
+    await waitFor('location.hash === "#/login" && document.querySelector(".avatar-pick")', 10000, 'kid picker');
+    // one guest attempt in this browser from before sign-in
+    await js(`localStorage.setItem("jcode.progress.v1", JSON.stringify({ log: [{ id: "types-quotes-01", o: "solved", tags: [], h: 0, at: Date.now() }] }))`);
+    await chrome.send('Page.reload');
+    await waitFor('document.querySelector(".avatar-pick")', 10000, 'kid picker after reload');
+    await js('document.querySelector(".avatar-pick").click()');
+    await waitFor('document.querySelector(".pinpad")');
+    const key = (d) => js(`[...document.querySelectorAll(".keys button")].find((b) => b.innerText === "${d}").click()`);
+    for (const d of '1111') await key(d);
+    await js('document.querySelector(".keys button[type=submit]").click()');
+    await waitFor('document.querySelector(".pinpad .bad")', 10000, 'wrong PIN message');
+    for (const d of '2468') await key(d);
+    await js('document.querySelector(".keys button[type=submit]").click()');
+    await waitFor('document.querySelector(".hello")', 10000, 'kid home');
+    expect((await text('.hello')).includes('Kiddo'), await text('.hello'));
+    await waitFor('document.querySelector(".notice")?.innerText.includes("1 attempts")', 10000, 'import offer');
+    await click('Yes, add them');
+    await waitFor('document.querySelector(".notice.ok")', 10000, 'imported');
+    await waitFor('document.querySelector(".skillmap .dot.first")', 10000, 'imported attempt on the map');
+    await shot('kid-home');
+  });
+
+  await step('kid progress: answers are saved on the server and raise the skill level', async () => {
+    await go('#/c/types-quotes-02');
+    await pyReady();
+    await choose('name\nMia');
+    await waitFor('document.querySelector(".solved")');
+    await go('#/c/types-quotes-04', setCode('types-quotes-04', 'name = input("What\'s your name? ")\nprint("Hello", name)\n'));
+    await pyReady();
+    await click('Check my answer');
+    await waitFor('document.querySelector(".solved")');
+    await waitFor('document.querySelector(".level-changes")', 5000, 'level change shown');
+    expect((await text('.level-changes')).includes('Quotes make text'), await text('.level-changes'));
+    expect((await text('.next-why')).startsWith('Next:'), await text('.solved'));
+    const p = await js('fetch("api/progress").then(r => r.json())');
+    expect(p.c['types-quotes-04']?.solved && p.c['types-quotes-01']?.solved, JSON.stringify(p.c));
+    expect(['familiar', 'proficient'].includes(p.states['types.quotes']?.level), JSON.stringify(p.states['types.quotes']));
+    // the guest log was moved into the account, not kept twice
+    expect((await js('localStorage.getItem("jcode.progress.v1")')) === null, 'local log cleared');
+    await shot('kid-levelup');
+  });
+
+  await step('parent view: the child\'s levels, mistakes and code', async () => {
+    await click('Sign out');
+    await waitFor('document.querySelector(".parent-login")');
+    await js('document.querySelector(".parent-login").open = true');
+    await fill('.parent-login input[name=username]', 'testdad');
+    await fill('.parent-login input[name=password]', 'e2e-password-1');
+    await submit('.parent-login form');
+    await waitFor('document.querySelector(".card.learner")', 10000, 'family page');
+    expect((await text('.card.learner')).includes('3 solved'), await text('.card.learner'));
+    await js('document.querySelector(".card.learner").click()');
+    await waitFor('document.querySelector(".attempts")', 10000, 'learner page');
+    const page = await text('main');
+    expect(page.includes('Skill changes') && page.includes('Quotes make text') && page.includes('from before sign-in'), page.slice(0, 600));
+    expect((await js('document.querySelectorAll(".attempts li").length')) === 3, 'three attempts listed');
+    await shot('parent-view');
+    await click('Sign out');
+    await waitFor('location.hash === "#/login"');
+  });
+}
 
 await step('中文: the whole page switches language', async () => {
   await go('?lang=zh#/c/types-quotes-04', 'localStorage.clear()');

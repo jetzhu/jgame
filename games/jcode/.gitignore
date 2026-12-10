@@ -1,3 +1,3 @@
 node_modules/
-# build output (regenerate with: npm run build)
 public/
+data/

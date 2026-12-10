@@ -6,8 +6,11 @@ After=network.target
 # Learner code runs in the browser (Pyodide); this serves the app and its API. deploy/deploy.sh swaps "current" and restarts.
 WorkingDirectory=%h/srv/jgame/current/games/jcode
 ExecStart=/usr/bin/node server.js
-Environment=HOST=127.0.0.1 PORT=3102 NODE_ENV=production
-# Secrets (AI provider keys, session secret) live only on the host, never in this public repo. Optional until they are used.
+Environment=HOST=127.0.0.1 PORT=3102 NODE_ENV=production JCODE_BASE=/jcode
+# Accounts and progress (SQLite + daily backups): outside the repo and the release dirs, so deploys never touch it.
+Environment=JCODE_DATA=%h/srv/jcode-data
+ReadWritePaths=%h/srv/jcode-data
+# Secrets (AI provider keys) live only on the host, never in this public repo. Optional until they are used.
 EnvironmentFile=-%h/.config/jcode/env
 Restart=always
 RestartSec=2

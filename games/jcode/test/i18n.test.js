@@ -72,6 +72,10 @@ test('every UI string key used in the client exists', async () => {
   for (const ty of TYPES) used.add(`type.${ty}`);
   for (const l of ['new', 'attempted', 'familiar', 'proficient', 'mastered']) used.add(`level.${l}`);
   for (const a of ['type', 'value', 'error']) used.add(`read.ask.${a}`);
+  for (const r of ['gap', 'easier', 'break', 'continue', 'next', 'review', 'more']) used.add(`why.${r}`);
+  for (const l of ['familiar', 'proficient', 'mastered', 'drop']) used.add(`levelUp.${l}`);
+  for (const r of ['attempted', 'p', 'recent', 'proficient', 'review', 'drop']) used.add(`reason.${r}`);
+  for (const k of ['signedOut', 'failed']) used.add(`save.${k}`);
   const missing = [...used].filter((k) => !keys.has(k));
   assert.deepEqual(missing, []);
   assert.ok(used.size > 40, `found ${used.size} keys in use`);

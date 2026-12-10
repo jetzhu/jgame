@@ -88,6 +88,14 @@ test('an infinite loop hits the time limit, is interrupted in place, and the run
   assert.equal(next.ok, true);
 });
 
+test('a print just before a long loop shows right away, not only when the program ends', async () => {
+  L.reset();
+  const p = R.run('print("working...")\nwhile True:\n    pass');
+  await new Promise((r) => setTimeout(r, 400)); // well before the 800 ms limit
+  assert.match(L.text(), /^working\.\.\.\n/);
+  assert.equal((await p).reason, 'timeout');
+});
+
 test('Stop interrupts a running program', async () => {
   L.reset();
   const p = R.run('i = 0\nwhile True:\n    i += 1');

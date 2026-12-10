@@ -2,7 +2,7 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
-Monorepo for the small no-login browser games at https://jgame.duckdns.org (plus jcode, the one app that will have
+Monorepo for the small no-login browser games at https://jgame.duckdns.org (plus jcode, the one app that has
 logins: see `games/jcode/README.md`). Plain Node (ESM, Node 24 in CI), no
 framework, no linter. Each `games/<name>/` and `services/<name>/` folder is self-contained (own `package.json`,
 `node_modules`, build and tests). The root `README.md` and `games/chess/README.md` describe features and operations in
@@ -99,8 +99,12 @@ systemd unit, a `services.txt` line with a health URL, a Caddy `handle_path` rou
 - Adaptive Python practice for kids. Python runs **only in the browser** (Pyodide in a Web Worker); the server never
   executes learner code. `src/server/app.js` sets COOP/COEP/CORP on every response (cross-origin isolation for Pyodide),
   so every asset must be self-hosted and every client URL relative (served under `/jcode/`).
-- Unlike the games, it will hold accounts and learner data: SQLite in `~/srv/jcode-data`, secrets in `~/.config/jcode/env`
-  (optional `EnvironmentFile`). Never commit either. Tests and CI must pass without an AI key (mock provider).
+- Unlike the games, it holds accounts and learner data: SQLite (`node:sqlite`) in `~/srv/jcode-data` (the unit's only
+  writable path; `deploy.sh` creates it), secrets in `~/.config/jcode/env` (optional `EnvironmentFile`). Never commit
+  either, and never put a real child's details in this public repo (code, tests, docs or commit messages). Accounts are
+  invite-only: `scripts/admin.mjs` prints one-time links. Tests and CI must pass without an AI key (mock provider).
+- `src/engine/` (mastery + recommender) is pure JS used by both the browser (guests) and the server. Attempts are the
+  source of truth; bump `ENGINE_VERSION` when the model changes and the server replays every learner's history.
 - UI text lives in `src/client/locales/{en,zh}.json` (English + Simplified Chinese). `test/i18n.test.js` fails if the two
   drift apart, so add every new string to both.
 - `src/worker/harness.py` is the only grader (run, tests, AST checks); `src/worker/core.js` is shared by the browser

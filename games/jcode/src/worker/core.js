@@ -20,6 +20,7 @@ export const IN_STOP = 3;
 
 const FLUSH_MS = 50;
 const FLUSH_CHARS = 8192;
+const LIVE_LINES = 20; // per FLUSH_MS window; beyond that, output is batched
 
 export function createSession({ loadPyodide, harnessSource, post, loadOptions = {} }) {
   let py = null;
@@ -48,12 +49,19 @@ export function createSession({ loadPyodide, harnessSource, post, loadOptions = 
     }
   }
 
+  // Output goes to the page as it happens: each finished line at once (a print just before a long loop must show,
+  // and must not be lost if the worker is restarted), but a flood of prints is batched so it can't swamp the page.
   function makeWriter(id) {
     let buf = '';
     let stream = 'stdout';
-    let last = Date.now();
+    let last = 0;
+    let windowStart = 0;
+    let sent = 0; // messages in the current FLUSH_MS window
     const flush = () => {
-      if (buf) post({ type: 'out', id, stream, text: buf });
+      if (buf) {
+        post({ type: 'out', id, stream, text: buf });
+        sent++;
+      }
       buf = '';
       last = Date.now();
     };
@@ -61,7 +69,12 @@ export function createSession({ loadPyodide, harnessSource, post, loadOptions = 
       if (s !== stream) flush();
       stream = s;
       buf += text;
-      if (buf.length >= FLUSH_CHARS || Date.now() - last >= FLUSH_MS) flush();
+      const now = Date.now();
+      if (now - windowStart >= FLUSH_MS) {
+        windowStart = now;
+        sent = 0;
+      }
+      if (buf.length >= FLUSH_CHARS || now - last >= FLUSH_MS || (text.includes('\n') && sent < LIVE_LINES)) flush();
     };
     return { write, flush };
   }

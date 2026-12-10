@@ -1,0 +1,365 @@
+// SQLite store (node:sqlite). The database lives outside the release tree: $JCODE_DATA/jcode.db (production:
+// ~/srv/jcode-data). Migrations are numbered and additive only, because a deploy rollback never downgrades the DB.
+//
+// Learner progress is derived data: kp_state and level_events are computed by the engine from attempts. When the
+// engine or the content changes (a different `derived` key), every learner is replayed from their attempts.
+import fs from 'node:fs';
+import path from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
+import { replay, engineContext, enrich, applyAttempt, challengeStatus, ENGINE_VERSION } from '../engine/mastery.js';
+
+const MIGRATIONS = [
+  `CREATE TABLE families (id INTEGER PRIMARY KEY, name TEXT NOT NULL, created_at INTEGER NOT NULL);
+   CREATE TABLE users (
+     id INTEGER PRIMARY KEY,
+     family_id INTEGER REFERENCES families(id) ON DELETE CASCADE,
+     role TEXT NOT NULL CHECK (role IN ('admin', 'parent', 'learner')),
+     username TEXT UNIQUE COLLATE NOCASE,
+     display_name TEXT NOT NULL,
+     avatar TEXT,
+     pw_hash TEXT,
+     pin_hash TEXT,
+     locale TEXT,
+     grade INTEGER,
+     created_at INTEGER NOT NULL,
+     disabled INTEGER NOT NULL DEFAULT 0);
+   CREATE TABLE invites (
+     token_hash TEXT PRIMARY KEY,
+     kind TEXT NOT NULL CHECK (kind IN ('admin', 'parent', 'reset')),
+     user_id INTEGER REFERENCES users(id) ON DELETE CASCADE,
+     created_by INTEGER,
+     created_at INTEGER NOT NULL,
+     expires_at INTEGER NOT NULL,
+     used_at INTEGER);
+   CREATE TABLE sessions (
+     id_hash TEXT PRIMARY KEY,
+     user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+     created_at INTEGER NOT NULL,
+     expires_at INTEGER NOT NULL);
+   CREATE TABLE devices (
+     id_hash TEXT PRIMARY KEY,
+     family_id INTEGER NOT NULL REFERENCES families(id) ON DELETE CASCADE,
+     created_by INTEGER,
+     created_at INTEGER NOT NULL,
+     expires_at INTEGER NOT NULL);
+   CREATE TABLE attempts (
+     id INTEGER PRIMARY KEY,
+     learner_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+     challenge_id TEXT NOT NULL,
+     kp_id TEXT NOT NULL,
+     outcome TEXT NOT NULL CHECK (outcome IN ('solved', 'wrong', 'revealed')),
+     tags TEXT NOT NULL DEFAULT '[]',
+     hints INTEGER NOT NULL DEFAULT 0,
+     passed INTEGER,
+     total INTEGER,
+     error_type TEXT,
+     choice TEXT,
+     code TEXT,
+     duration_ms INTEGER,
+     source TEXT NOT NULL DEFAULT 'live',
+     created_at INTEGER NOT NULL);
+   CREATE INDEX attempts_by_learner ON attempts (learner_id, created_at, id);
+   CREATE TABLE kp_state (
+     learner_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+     kp_id TEXT NOT NULL,
+     state TEXT NOT NULL,
+     updated_at INTEGER NOT NULL,
+     PRIMARY KEY (learner_id, kp_id));
+   CREATE TABLE level_events (
+     id INTEGER PRIMARY KEY,
+     learner_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+     kp_id TEXT NOT NULL,
+     from_level TEXT NOT NULL,
+     to_level TEXT NOT NULL,
+     reason TEXT NOT NULL,
+     challenge_id TEXT,
+     created_at INTEGER NOT NULL);
+   CREATE INDEX level_events_by_learner ON level_events (learner_id, created_at);
+   CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);`,
+];
+
+const json = (s, fallback) => {
+  try {
+    return JSON.parse(s);
+  } catch {
+    return fallback;
+  }
+};
+
+export class Store {
+  /**
+   * @param dir      data directory (created if missing)
+   * @param content  compiled content (public/content.json); needed for the engine
+   * @param opts     {now: () => ms (tests), contentHash, derive: false to skip the replay check (admin tool)}
+   */
+  constructor(dir, content, { now = Date.now, contentHash = '', derive = true } = {}) {
+    fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+    this.dir = dir;
+    this.file = path.join(dir, 'jcode.db');
+    this.db = new DatabaseSync(this.file);
+    this.db.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 3000;');
+    this.content = content;
+    this.ctx = engineContext(content);
+    this.now = now;
+    this.migrate();
+    if (derive) this.ensureDerived(`${ENGINE_VERSION}:${contentHash}`);
+  }
+
+  close() {
+    this.db.close();
+  }
+
+  migrate() {
+    const v = this.db.prepare('PRAGMA user_version').get().user_version;
+    for (let i = v; i < MIGRATIONS.length; i++) {
+      this.tx(() => {
+        this.db.exec(MIGRATIONS[i]);
+        this.db.exec(`PRAGMA user_version = ${i + 1}`);
+      });
+    }
+  }
+
+  tx(fn) {
+    this.db.exec('BEGIN IMMEDIATE');
+    try {
+      const r = fn();
+      this.db.exec('COMMIT');
+      return r;
+    } catch (e) {
+      this.db.exec('ROLLBACK');
+      throw e;
+    }
+  }
+
+  q(sql) {
+    return this.db.prepare(sql);
+  }
+
+  // ------------------------------------------------------------------------------------------ meta + derived data
+
+  meta(key, value) {
+    if (value === undefined) return this.q('SELECT value FROM meta WHERE key = ?').get(key)?.value ?? null;
+    this.q('INSERT INTO meta (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value').run(key, String(value));
+  }
+
+  /** Recompute every learner's progress if the engine or content changed since it was last derived. */
+  ensureDerived(key) {
+    if (this.meta('derived') === key) return false;
+    for (const { id } of this.q("SELECT id FROM users WHERE role = 'learner'").all()) this.rederive(id);
+    this.meta('derived', key);
+    return true;
+  }
+
+  /** Replay one learner's attempts into kp_state and level_events. */
+  rederive(learnerId) {
+    const attempts = this.q('SELECT challenge_id, outcome, tags, hints, created_at FROM attempts WHERE learner_id = ? ORDER BY created_at, id')
+      .all(learnerId)
+      .map((a) => ({ challenge_id: a.challenge_id, outcome: a.outcome, tags: json(a.tags, []), hints: a.hints, at: a.created_at }));
+    const r = replay(attempts, this.content);
+    this.tx(() => {
+      this.q('DELETE FROM kp_state WHERE learner_id = ?').run(learnerId);
+      this.q('DELETE FROM level_events WHERE learner_id = ?').run(learnerId);
+      const put = this.q('INSERT INTO kp_state (learner_id, kp_id, state, updated_at) VALUES (?, ?, ?, ?)');
+      for (const [kp, s] of Object.entries(r.states)) put.run(learnerId, kp, JSON.stringify(s), s.last ?? this.now());
+      const ev = this.q('INSERT INTO level_events (learner_id, kp_id, from_level, to_level, reason, challenge_id, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)');
+      for (const e of r.events) ev.run(learnerId, e.kp, e.from, e.to, JSON.stringify(reasonOf(e)), e.challenge_id, e.at ?? this.now());
+    });
+    return r;
+  }
+
+  // ------------------------------------------------------------------------------------------ families and users
+
+  createFamily(name) {
+    return Number(this.q('INSERT INTO families (name, created_at) VALUES (?, ?)').run(name, this.now()).lastInsertRowid);
+  }
+
+  createUser(u) {
+    const r = this.q(
+      'INSERT INTO users (family_id, role, username, display_name, avatar, pw_hash, pin_hash, locale, grade, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+    ).run(u.family_id ?? null, u.role, u.username ?? null, u.display_name, u.avatar ?? null, u.pw_hash ?? null, u.pin_hash ?? null, u.locale ?? null, u.grade ?? null, this.now());
+    return Number(r.lastInsertRowid);
+  }
+
+  user(id) {
+    return this.q('SELECT * FROM users WHERE id = ? AND disabled = 0').get(id) ?? null;
+  }
+
+  userByName(username) {
+    return this.q('SELECT * FROM users WHERE username = ? AND disabled = 0').get(username) ?? null;
+  }
+
+  updateUser(id, fields) {
+    const allowed = ['display_name', 'avatar', 'pw_hash', 'pin_hash', 'locale', 'grade', 'disabled'];
+    const keys = Object.keys(fields).filter((k) => allowed.includes(k));
+    if (!keys.length) return;
+    this.q(`UPDATE users SET ${keys.map((k) => `${k} = ?`).join(', ')} WHERE id = ?`).run(...keys.map((k) => fields[k] ?? null), id);
+  }
+
+  family(id) {
+    return this.q('SELECT * FROM families WHERE id = ?').get(id) ?? null;
+  }
+
+  learners(familyId) {
+    return this.q("SELECT id, display_name, avatar, grade, locale, created_at FROM users WHERE family_id = ? AND role = 'learner' AND disabled = 0 ORDER BY id").all(familyId);
+  }
+
+  families() {
+    return this.q(
+      `SELECT f.id, f.name, f.created_at,
+              (SELECT COUNT(*) FROM users u WHERE u.family_id = f.id AND u.role = 'learner' AND u.disabled = 0) AS learners,
+              (SELECT group_concat(username, ', ') FROM users u WHERE u.family_id = f.id AND u.role != 'learner') AS parents
+       FROM families f ORDER BY f.id`,
+    ).all();
+  }
+
+  // ------------------------------------------------------------------------------------------ tokens: invites, sessions, devices
+
+  addInvite(hash, kind, { userId = null, createdBy = null, ttlMs }) {
+    this.q('INSERT INTO invites (token_hash, kind, user_id, created_by, created_at, expires_at) VALUES (?, ?, ?, ?, ?, ?)').run(hash, kind, userId, createdBy, this.now(), this.now() + ttlMs);
+  }
+
+  invite(hash) {
+    const i = this.q('SELECT * FROM invites WHERE token_hash = ?').get(hash);
+    return i && !i.used_at && i.expires_at > this.now() ? i : null;
+  }
+
+  useInvite(hash) {
+    return this.q('UPDATE invites SET used_at = ? WHERE token_hash = ? AND used_at IS NULL AND expires_at > ?').run(this.now(), hash, this.now()).changes === 1;
+  }
+
+  addSession(hash, userId, ttlMs) {
+    this.q('DELETE FROM sessions WHERE expires_at < ?').run(this.now());
+    this.q('INSERT INTO sessions (id_hash, user_id, created_at, expires_at) VALUES (?, ?, ?, ?)').run(hash, userId, this.now(), this.now() + ttlMs);
+  }
+
+  sessionUser(hash) {
+    return this.q('SELECT u.* FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.id_hash = ? AND s.expires_at > ? AND u.disabled = 0').get(hash, this.now()) ?? null;
+  }
+
+  dropSession(hash) {
+    this.q('DELETE FROM sessions WHERE id_hash = ?').run(hash);
+  }
+
+  dropSessionsOf(userId) {
+    this.q('DELETE FROM sessions WHERE user_id = ?').run(userId);
+  }
+
+  addDevice(hash, familyId, createdBy, ttlMs) {
+    this.q('INSERT INTO devices (id_hash, family_id, created_by, created_at, expires_at) VALUES (?, ?, ?, ?, ?)').run(hash, familyId, createdBy, this.now(), this.now() + ttlMs);
+  }
+
+  deviceFamily(hash) {
+    return this.q('SELECT family_id FROM devices WHERE id_hash = ? AND expires_at > ?').get(hash, this.now())?.family_id ?? null;
+  }
+
+  dropDevice(hash) {
+    this.q('DELETE FROM devices WHERE id_hash = ?').run(hash);
+  }
+
+  // ------------------------------------------------------------------------------------------ attempts and progress
+
+  /** Record an attempt and update progress. Returns {attempt_id, events, status}. */
+  recordAttempt(learnerId, a) {
+    const ch = this.content.challenges[a.challenge_id];
+    if (!ch) throw new Error('unknown challenge');
+    return this.tx(() => {
+      const at = this.now();
+      const status = this.challengeStatuses(learnerId, a.challenge_id)[a.challenge_id];
+      const full = enrich({ ...a, at }, ch, status);
+      const kps = [ch.kp, ...(ch.also || []), ...(a.tags || []).flatMap((t) => this.content.misconceptions[t]?.kps || [])];
+      const states = this.kpStates(learnerId, kps);
+      const r = applyAttempt(states, full, this.ctx);
+      const id = Number(
+        this.q(
+          'INSERT INTO attempts (learner_id, challenge_id, kp_id, outcome, tags, hints, passed, total, error_type, choice, code, duration_ms, source, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+        ).run(learnerId, a.challenge_id, ch.kp, a.outcome, JSON.stringify(a.tags || []), a.hints || 0, a.passed ?? null, a.total ?? null, a.error_type ?? null, a.choice ?? null, a.code ?? null, a.duration_ms ?? null, 'live', at).lastInsertRowid,
+      );
+      const put = this.q(
+        'INSERT INTO kp_state (learner_id, kp_id, state, updated_at) VALUES (?, ?, ?, ?) ON CONFLICT (learner_id, kp_id) DO UPDATE SET state = excluded.state, updated_at = excluded.updated_at',
+      );
+      for (const [kp, s] of Object.entries(r.states)) put.run(learnerId, kp, JSON.stringify(s), at);
+      const ev = this.q('INSERT INTO level_events (learner_id, kp_id, from_level, to_level, reason, challenge_id, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)');
+      for (const e of r.events) ev.run(learnerId, e.kp, e.from, e.to, JSON.stringify(reasonOf(e)), a.challenge_id, at);
+      return { attempt_id: id, events: r.events, status: challengeStatus(status, full), states: r.states };
+    });
+  }
+
+  /** Attempts made before signing in (browser progress): stored, then the learner is replayed in time order. */
+  importAttempts(learnerId, list) {
+    const ins = this.q('INSERT INTO attempts (learner_id, challenge_id, kp_id, outcome, tags, hints, source, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)');
+    let n = 0;
+    this.tx(() => {
+      for (const a of list) {
+        const ch = this.content.challenges[a.challenge_id];
+        if (!ch) continue;
+        ins.run(learnerId, a.challenge_id, ch.kp, a.outcome, JSON.stringify(a.tags || []), a.hints || 0, 'import', a.at);
+        n++;
+      }
+    });
+    this.rederive(learnerId);
+    return n;
+  }
+
+  kpStates(learnerId, kps = null) {
+    const rows = kps
+      ? this.q(`SELECT kp_id, state FROM kp_state WHERE learner_id = ? AND kp_id IN (${kps.map(() => '?').join(',')})`).all(learnerId, ...kps)
+      : this.q('SELECT kp_id, state FROM kp_state WHERE learner_id = ?').all(learnerId);
+    return Object.fromEntries(rows.map((r) => [r.kp_id, json(r.state, null)]).filter(([, s]) => s));
+  }
+
+  /** Per-challenge status from the attempts (all challenges, or one). */
+  challengeStatuses(learnerId, challengeId = null) {
+    const rows = challengeId
+      ? this.q('SELECT challenge_id, outcome, hints FROM attempts WHERE learner_id = ? AND challenge_id = ? ORDER BY created_at, id').all(learnerId, challengeId)
+      : this.q('SELECT challenge_id, outcome, hints FROM attempts WHERE learner_id = ? ORDER BY created_at, id').all(learnerId);
+    const c = {};
+    for (const r of rows) c[r.challenge_id] = challengeStatus(c[r.challenge_id], r);
+    return c;
+  }
+
+  history(learnerId, limit = 20) {
+    return this.q('SELECT challenge_id, outcome, tags, hints, created_at FROM attempts WHERE learner_id = ? ORDER BY created_at DESC, id DESC LIMIT ?')
+      .all(learnerId, limit)
+      .reverse()
+      .map((a) => ({ challenge_id: a.challenge_id, outcome: a.outcome, tags: json(a.tags, []), hints: a.hints, at: a.created_at }));
+  }
+
+  /** What the browser needs to show progress and pick the next challenge. */
+  progress(learnerId) {
+    return { c: this.challengeStatuses(learnerId), states: this.kpStates(learnerId), history: this.history(learnerId) };
+  }
+
+  /** For parents: recent attempts with code, and recent level changes. */
+  activity(learnerId, limit = 30) {
+    const attempts = this.q(
+      'SELECT id, challenge_id, kp_id, outcome, tags, hints, passed, total, error_type, choice, code, source, created_at FROM attempts WHERE learner_id = ? ORDER BY created_at DESC, id DESC LIMIT ?',
+    )
+      .all(learnerId, limit)
+      .map((a) => ({ ...a, tags: json(a.tags, []) }));
+    const levels = this.q('SELECT kp_id, from_level, to_level, reason, challenge_id, created_at FROM level_events WHERE learner_id = ? ORDER BY created_at DESC, id DESC LIMIT ?')
+      .all(learnerId, limit)
+      .map((e) => ({ ...e, reason: json(e.reason, {}) }));
+    const total = this.q('SELECT COUNT(*) AS n, MIN(created_at) AS first, MAX(created_at) AS last FROM attempts WHERE learner_id = ?').get(learnerId);
+    return { attempts, levels, total };
+  }
+
+  // ------------------------------------------------------------------------------------------ backups
+
+  /** A dated snapshot (VACUUM INTO) once a day; keeps the newest `keep`. */
+  backup(keep = 14) {
+    const dir = path.join(this.dir, 'backups');
+    fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+    const day = new Date(this.now()).toISOString().slice(0, 10);
+    const file = path.join(dir, `jcode-${day}.db`);
+    if (fs.existsSync(file)) return null;
+    this.db.prepare('VACUUM INTO ?').run(file);
+    const old = fs.readdirSync(dir).filter((f) => /^jcode-\d{4}-\d{2}-\d{2}\.db$/.test(f)).sort().slice(0, -keep);
+    for (const f of old) fs.rmSync(path.join(dir, f));
+    return file;
+  }
+}
+
+/** The explainable part of a level event (NFR-8). */
+export function reasonOf(e) {
+  return { rule: e.rule, p: e.p, successes: e.successes, write_success: e.write_success };
+}

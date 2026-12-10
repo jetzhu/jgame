@@ -1,59 +1,43 @@
-// Local progress: attempts, first-try credit, simple levels, and what comes next.
+// Guest progress in the browser: logged attempts replayed through the engine, level events, import payload.
 import { test, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
-import { _useStorage, record, getProgress, kpLevel, nextChallenge } from '../src/client/progress.js';
+import { _useStorage, setContent, record, getProgress, localAttempts, clearLocal, levelOf } from '../src/client/progress.js';
+import { loadContent } from '../src/content/load.js';
+import { compile } from '../src/content/validate.js';
 
-const memory = () => {
-  const m = new Map();
-  return { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => m.set(k, String(v)), m };
+const content = compile(loadContent());
+const memory = (init = {}) => {
+  const m = new Map(Object.entries(init));
+  return { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => m.set(k, String(v)), removeItem: (k) => m.delete(k), m };
 };
 let store;
 beforeEach(() => {
   store = memory();
   _useStorage(store);
+  setContent(content);
 });
 
-test('first-try credit only without earlier tries, hints or a reveal', () => {
-  record('a', 'solved');
-  record('b', 'wrong', { tags: ['io.input_is_str'] });
-  record('b', 'solved');
-  record('c', 'solved', { hints: 1 });
+test('guest attempts are kept in the browser and replayed into levels', async () => {
+  await record('types-quotes-01', 'wrong', { tags: ['types.quoted_number'] });
+  await record('types-quotes-01', 'solved');
+  await record('types-quotes-02', 'solved');
+  const { events } = await record('types-quotes-04', 'solved');
   const p = getProgress();
-  assert.deepEqual([p.c.a.first, p.c.b.first, p.c.c.first], [true, false, false]);
-  assert.equal(p.c.b.tries, 2);
-  assert.deepEqual(p.tags, { 'io.input_is_str': 1 });
-  assert.equal(p.log.length, 4);
-  assert.ok(JSON.parse(store.m.get('jcode.progress.v1')).c.a.solved, 'saved to storage');
+  assert.equal(p.mode, 'guest');
+  assert.deepEqual(p.c['types-quotes-01'], { tries: 2, solved: true, first: false, hints: 0, revealed: false });
+  assert.equal(p.c['types-quotes-04'].first, true);
+  assert.equal(levelOf(p, 'types.quotes'), 'familiar');
+  assert.ok(events.some((e) => e.kp === 'types.quotes' && e.to === 'familiar'), 'the level change is reported');
+  assert.equal(p.history.length, 4);
+  assert.equal(JSON.parse(store.m.get('jcode.progress.v1')).log.length, 4, 'saved in storage');
+});
+
+test('M2 progress (older format) still loads, and the import payload is engine-shaped', async () => {
+  store = memory({ 'jcode.progress.v1': JSON.stringify({ c: { x: {} }, tags: {}, log: [{ id: 'var-assign-01', o: 'solved', tags: [], h: 0, at: 1765000000000 }] }) });
   _useStorage(store);
-  assert.equal(getProgress().c.b.tries, 2, 'read back from storage');
-});
-
-test('a solve after a reveal is not first-try, and a second solve changes nothing', () => {
-  record('a', 'wrong');
-  record('a', 'revealed');
-  record('a', 'solved');
-  assert.equal(getProgress().c.a.first, false);
-  record('x', 'solved');
-  record('x', 'solved', { hints: 2 });
-  assert.equal(getProgress().c.x.first, true);
-});
-
-test('levels', () => {
-  const ids = ['a', 'b', 'c'];
-  const p = (c) => ({ c, tags: {}, log: [] });
-  const s = (first) => ({ solved: true, first, tries: 1 });
-  assert.equal(kpLevel(ids, p({})), 'new');
-  assert.equal(kpLevel(ids, p({ a: { solved: false, tries: 1 } })), 'attempted');
-  assert.equal(kpLevel(ids, p({ a: s(true) })), 'familiar');
-  assert.equal(kpLevel(ids, p({ a: s(false), b: s(false), c: s(true) })), 'proficient');
-  assert.equal(kpLevel(ids, p({ a: s(true), b: s(false), c: s(true) })), 'mastered');
-});
-
-test('next challenge: the first unsolved after this one, wrapping around', () => {
-  const order = ['a', 'b', 'c', 'd'];
-  const p = { c: { a: { solved: true }, c: { solved: true } } };
-  assert.equal(nextChallenge(order, p), 'b');
-  assert.equal(nextChallenge(order, p, 'b'), 'd');
-  assert.equal(nextChallenge(order, p, 'd'), 'b');
-  assert.equal(nextChallenge(order, { c: Object.fromEntries(order.map((x) => [x, { solved: true }])) }), null);
+  assert.equal(getProgress().c['var-assign-01'].solved, true);
+  assert.deepEqual(localAttempts(), [{ challenge_id: 'var-assign-01', outcome: 'solved', tags: [], hints: 0, at: 1765000000000 }]);
+  clearLocal();
+  assert.deepEqual(localAttempts(), []);
+  assert.equal(store.m.has('jcode.progress.v1'), false);
 });

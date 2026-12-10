@@ -7,14 +7,25 @@ through *Not started → Attempted → Familiar → Proficient → Mastered*, an
 important gap at the right difficulty. Coaching gives hints rather than answers, and an optional AI tutor (Claude by
 default, or any other cloud or local model) can help as well. English and 简体中文.
 
-**Status: first content (milestone M2).** 67 challenges in 17 skills, in English and 简体中文:
+**Status: accounts and adaptive practice (milestone M3).** 67 challenges in 17 skills, in English and 简体中文:
 - **Variables and types:** 12 skills, telling `5` from `"5"`.
 - **Functions:** the first 5 skills: define and call, parameters, `return` vs `print`, the four function shapes, and
   the type of what comes back.
 
 There are five kinds of challenge: predict the output, type detective, fix the bug, write a function and write a
 program. Each gives step-by-step hints. When an answer is wrong, a rule-based coach names the likely misunderstanding.
-A skill map shows a simple level per skill. Progress is kept in the browser until accounts arrive (M3).
+
+- **Accounts (invite only).** A parent signs in with a username and password and adds children. A child signs in by
+  picking a picture and typing a PIN, only on a computer a parent has trusted. Accounts are created from one-time links
+  printed by `scripts/admin.mjs`; nobody else ever sees a password.
+- **Mastery.** Each attempt (and the mistake tags behind a wrong one) updates a per-skill knowledge estimate; levels
+  follow Khan Academy's (*Familiar → Proficient → Mastered*, with a review a few days later), and every level change is
+  stored with its reason.
+- **What's next.** A recommender picks the next challenge: a repeated mix-up first, an easier step after two misses, a
+  change of topic after three, otherwise the next skill whose prerequisites are in place, at about 78% expected success.
+- **Parents** see each child's skill map, repeated mistakes, level changes and recent code.
+- **Guests** can practice without an account; their progress stays in the browser and can be added to an account later.
+- **Khan Academy links.** Each skill links to the matching page of Khan's *Intro to Computer Science - Python*.
 
 ## Layout
 
@@ -26,8 +37,14 @@ src/worker/core.js     Pyodide session + message protocol; used by the browser w
 src/worker/py-worker.js  browser module worker: loads self-hosted Pyodide, wires core.js
 src/client/runner.js   page side: time limit (excludes typing time), Stop, input(), restart fallback
 src/client/            Preact UI: main.jsx (routes), home.jsx (skill map), challenge.jsx, views.jsx (playground),
-                       editor.jsx (CodeMirror 6), console.jsx, py.js, content.js, progress.js (local, until M3),
-                       i18n.js + locales/{en,zh}.json
+                       account.jsx (sign-in, invites, family, parent view), session.js (API + who is signed in),
+                       editor.jsx (CodeMirror 6), console.jsx, py.js, content.js, progress.js (server for a signed-in
+                       child, browser for guests), i18n.js + locales/{en,zh}.json
+src/engine/            mastery.js (knowledge estimate, levels with reasons, replay) and recommend.js: pure JS,
+                       the same code in the browser and on the server
+src/server/            app.js (static + headers), api.js (routes, auth checks, limits), auth.js (scrypt, tokens,
+                       cookies, lockouts), store.js (SQLite: accounts, attempts, derived skill states, backups)
+scripts/admin.mjs      setup / invite / reset <username> / list, run on the server
 content/               curriculum.yaml (units, skills, prerequisites, Khan links), misconceptions.yaml (mistake tags
                        + coaching), challenges/<unit>/<id>.yaml. How to write them: content/AUTHORING.md
 src/content/           load.js (YAML), validate.js (rules + compile without solutions), selftest.js (runs every
@@ -37,8 +54,7 @@ test/                  node --test: server, i18n, harness + runner + content + c
 scripts/e2e.mjs        browser smoke test in headless Chrome (npm run e2e); not part of npm test
 ```
 
-Planned: `src/engine/` (pure mastery model and recommender, shared by client and server), `src/server/ai/` (provider
-adapters + guardrails).
+Planned: `src/server/ai/` (provider adapters + guardrails).
 
 ## Development
 
@@ -47,7 +63,8 @@ npm install
 npm run build              # bundles into public/
 npm test                   # server, i18n, harness, runner, every challenge under Pyodide in Node (~30 s)
 npm run content            # just the content check (add words to filter: npm run content -- u8-functions)
-PORT=3202 node server.js   # http://127.0.0.1:3202/
+PORT=3202 node server.js   # http://127.0.0.1:3202/  (data in ./data unless JCODE_DATA is set)
+node scripts/admin.mjs setup   # one-time link to create the first (admin) parent account
 npm run e2e                # real browser check (needs Chrome; SHOTS=dir saves screenshots;
                            #   JCODE_URL=https://jgame.duckdns.org/jcode/ npm run e2e checks the live site)
 ```
@@ -67,9 +84,15 @@ npm run e2e                # real browser check (needs Chrome; SHOTS=dir saves s
   cross-origin isolation the runner still works, but Stop restarts the worker and `input()` is unavailable.
 - **Pyodide** is copied from `node_modules/pyodide` to `public/vendor/pyodide-<version>/` and cached as immutable.
   Upgrading the npm package changes the path, which busts caches.
-- **Logins and data (from M3).** jcode is the one jgame app with accounts (families, parent login, child PIN). Learner
-  data goes in a SQLite file outside the release tree (`~/srv/jcode-data`), and secrets go in `~/.config/jcode/env`
-  (loaded by the unit if present). Neither is ever in this repo.
+- **Logins and data.** jcode is the one jgame app with accounts. Learner data is a SQLite file (`node:sqlite`) outside
+  the release tree: `JCODE_DATA`, `~/srv/jcode-data` in production, with a daily snapshot kept 14 days. Secrets go in
+  `~/.config/jcode/env` (loaded by the unit if present). Neither is ever in this repo. Passwords and PINs are scrypt
+  hashes; session, device and invite tokens are stored only as SHA-256 hashes. Cookies are `HttpOnly`,
+  `SameSite=Strict`, scoped to `/jcode/`; requests that change anything must come from the same origin.
+- **Production admin:** `cd ~/srv/jgame/current/games/jcode && JCODE_DATA=~/srv/jcode-data node scripts/admin.mjs setup`
+  (or `invite`, `reset <username>`, `list`). Links are valid for a day (setup, reset) or three days (invite), once.
+- **Attempts are the record; everything else is derived.** Skill states and level events are recomputed from the
+  attempts when the engine (`ENGINE_VERSION`) or the content changes, so tuning the model never loses history.
 - **Content is checked by running it.** For every challenge, in both languages: the solution passes every test and the
   starter fails at least one. For read challenges, exactly one choice matches what Python really does. The right
   answer to a read challenge is never typed in: the browser runs the code and compares. Solutions never reach the
@@ -80,5 +103,5 @@ npm run e2e                # real browser check (needs Chrome; SHOTS=dir saves s
 ## Milestones
 
 M0 skeleton + deploy · M1 Pyodide runner (run/stop/timeout/input) · M2 content pipeline + self-test, first units
-(types, functions), read challenges, hints, rule-based coaching · M3 accounts, attempts, mastery, recommender · M4 AI tutor · M5 placement, parent dashboard,
-remaining MVP units.
+(types, functions), read challenges, hints, rule-based coaching · M3 accounts, attempts, mastery, recommender, parent
+view, Khan links · M4 AI tutor · M5 placement, richer parent dashboard, remaining MVP units.

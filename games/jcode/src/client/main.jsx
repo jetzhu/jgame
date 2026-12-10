@@ -1,5 +1,6 @@
 // jcode client entry: header (Python status, language), hash routes, and the browser capability check.
-// Routes: #/ home · #/play playground · #/kp/<id> a skill · #/c/<id> a challenge (#/try/<id>: old M1 demo links).
+// Routes: #/ home · #/play playground · #/kp/<id> a skill · #/c/<id> a challenge (#/try/<id>: old M1 demo links)
+//         #/login · #/invite/<token> (setup, family invite, password reset) · #/family · #/family/<learner id>
 import { render } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 import { LOCALES, initialLocale, setLocale, getLocale, t } from './i18n.js';
@@ -7,6 +8,9 @@ import { Playground, PyStatus } from './views.jsx';
 import { Home, KpPage } from './home.jsx';
 import { Challenge } from './challenge.jsx';
 import { loadContentData } from './content.js';
+import { LoginPage, InvitePage, FamilyPage, LearnerPage, UserMenu } from './account.jsx';
+import { refreshSession, onSessionChange, useSession } from './session.js';
+import { setContent, switchToServer } from './progress.js';
 import './py.js'; // starts loading Python right away
 
 const OLD_DEMOS = { 'demo-broken-calculator': 'io-input-02', 'demo-double-it': 'func-return-01' };
@@ -58,6 +62,7 @@ const route = () => (location.hash.replace(/^#\/?/, '') || '').split('/');
 
 function App() {
   const [, setTick] = useState(0);
+  useSession(); // re-render everything on sign-in/out (a kid's language may change)
   const [path, setPath] = useState(route());
   useEffect(() => {
     const onHash = () => {
@@ -78,6 +83,10 @@ function App() {
     const id = OLD_DEMOS[path[1]] || path[1];
     page = <Challenge id={id} key={`${id}/${getLocale()}`} />;
   } else if (path[0] === 'kp' && path[1]) page = <KpPage id={path[1]} />;
+  else if (path[0] === 'login') page = <LoginPage />;
+  else if (path[0] === 'invite' && path[1]) page = <InvitePage token={path[1]} key={path[1]} />;
+  else if (path[0] === 'family' && path[1]) page = <LearnerPage id={path[1]} key={path[1]} />;
+  else if (path[0] === 'family') page = <FamilyPage />;
   else page = <Home checks={<SystemCheck />} />;
 
   return (
@@ -90,6 +99,7 @@ function App() {
         </a>
         <div class="top-right">
           <PyStatus />
+          <UserMenu />
           <LangSwitch onChange={changeLocale} />
         </div>
       </header>
@@ -102,5 +112,17 @@ function App() {
 }
 
 setLocale(initialLocale());
-loadContentData().catch(() => {}); // views show the error if it fails
+loadContentData()
+  .then(setContent)
+  .catch(() => {}); // views show the error if it fails
+
+// Progress follows who is signed in: a learner's lives on the server, everyone else's in this browser.
+let learnerId = null;
+onSessionChange((s) => {
+  const id = s.user?.role === 'learner' ? s.user.id : null;
+  if (id === learnerId) return;
+  learnerId = id;
+  switchToServer(!!id).catch(() => switchToServer(false));
+});
+refreshSession();
 render(<App />, document.getElementById('app'));

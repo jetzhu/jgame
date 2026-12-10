@@ -86,3 +86,23 @@ test('answer helpers', () => {
   assert.deepEqual(o, shuffledOrder(4, 'types-quotes-01'), 'stable for the same id');
   assert.deepEqual(localizeTests([{ expect_stdout: { en: 'Hi\n', zh: '你好\n' }, stdin: 'x\n' }], 'zh'), [{ expect_stdout: '你好\n', stdin: 'x\n' }]);
 });
+
+test('Khan Academy links: every unit and most skills point at the real course pages', () => {
+  const out = compile(content);
+  const kps = out.units.flatMap((u) => u.kps);
+  const fp = kps.find((k) => k.id === 'func.design_patterns').khan;
+  assert.equal(
+    fp.url,
+    'https://www.khanacademy.org/computing/intro-to-python-fundamentals/x5279a44ae0ab15d6:playing-games-with-functions/x5279a44ae0ab15d6:function-definitions/a/function-design-patterns',
+  );
+  assert.equal(fp.unit_title, 'Playing games with functions');
+  for (const u of out.units.filter((x) => x.khan)) assert.match(u.khan.url, /intro-to-python-fundamentals\/x5279a44ae0ab15d6:[a-z-]+$/);
+  for (const k of kps.filter((x) => x.challenges.length)) assert.ok(k.khan?.title, `${k.id} has no Khan link`);
+  const broken = structuredClone(content);
+  broken.curriculum.units[0].kps[0].khan = { unit: 9, lesson: 'x', page: 'a/y', title: 'T' };
+  broken.curriculum.units[1].kps[0].khan = { unit: 1, lesson: 'Bad Slug', page: 'q', title: '' };
+  const errors = validate(broken).join('\n');
+  assert.match(errors, /khan.unit 9 is not in khan_course/);
+  assert.match(errors, /khan.lesson must be the lesson slug/);
+  assert.match(errors, /khan.page must look like/);
+});

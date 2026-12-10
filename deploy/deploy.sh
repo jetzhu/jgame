@@ -20,6 +20,8 @@ KEEP=5
 
 log() { echo "[deploy] $*"; }
 mkdir -p "$SRV/releases"
+# Data that must survive releases (the services get write access to exactly these dirs).
+mkdir -p "$HOME/srv/jcode-data" && chmod 700 "$HOME/srv/jcode-data"
 exec 9>"$SRV/.lock"
 flock -n 9 || exit 0
 

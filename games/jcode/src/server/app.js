@@ -1,11 +1,12 @@
-// HTTP app: static files from public/, health endpoints, and the shared response headers.
+// HTTP app: static files from public/, health endpoints, the JSON API (api.js), and the shared response headers.
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { createApi } from './api.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
-const PUBLIC_DIR = path.join(ROOT, 'public');
+export const PUBLIC_DIR = path.join(ROOT, 'public');
 const VERSION = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')).version;
 
 const TYPES = {
@@ -60,8 +61,10 @@ function serveStatic(req, res, urlPath) {
   });
 }
 
-export function createApp() {
-  return http.createServer((req, res) => {
+/** opts: {store, base} — without a store (no database) the API answers 503. */
+export function createApp({ store = null, base = '' } = {}) {
+  const api = store ? createApi({ store, base }) : null;
+  return http.createServer(async (req, res) => {
     let urlPath;
     try {
       urlPath = decodeURIComponent(new URL(req.url, 'http://x').pathname);
@@ -70,8 +73,9 @@ export function createApp() {
     }
     if (urlPath === '/healthz') return send(res, 200, 'ok\n', { 'Cache-Control': 'no-store' });
     if (urlPath.startsWith('/api/')) {
-      if (urlPath === '/api/health' && req.method === 'GET') return sendJson(res, 200, { ok: true, version: VERSION });
-      return sendJson(res, 404, { error: 'not_found' });
+      if (urlPath === '/api/health' && req.method === 'GET') return sendJson(res, 200, { ok: true, version: VERSION, db: !!store });
+      if (api && (await api(req, res, urlPath, sendJson))) return;
+      return sendJson(res, api ? 404 : 503, { error: api ? 'not_found' : 'no_database' });
     }
     if (req.method !== 'GET' && req.method !== 'HEAD') return send(res, 405, 'Method not allowed');
     serveStatic(req, res, urlPath);

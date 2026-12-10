@@ -1,90 +1,143 @@
-// Progress kept in this browser until accounts arrive (M3), which will import it and replace the simple levels
-// below with the mastery model. Pure helpers are exported for tests.
+// Progress, in one shape for every screen: {mode, c, states, history}
+//   c        {challenge_id: {tries, solved, first, hints, revealed}}
+//   states   {kp: mastery state} (src/engine/mastery.js)
+//   history  recent attempts, oldest first: [{challenge_id, outcome, tags, hints, at}]
+//
+// Signed-in learners: the server keeps it (POST api/attempts, GET api/progress).
+// Guests: attempts are logged in this browser and replayed through the same engine. When a kid signs in on a
+// browser with a guest log, they are offered to import it into their account.
 import { useEffect, useState } from 'preact/hooks';
+import { replay, applyAttempt, enrich, engineContext, challengeStatus } from '../engine/mastery.js';
+import { api } from './session.js';
 
 const KEY = 'jcode.progress.v1';
-const MAX_LOG = 300;
+const MAX_LOG = 500;
 const subs = new Set();
 
-export const emptyProgress = () => ({ c: {}, tags: {}, log: [] });
+let store = typeof localStorage === 'undefined' ? null : localStorage;
+let local = readLocal();
+let content = null;
+let server = null; // {c, states, history} while a learner is signed in
+let view = emptyView('guest');
 
-function read(storage) {
+function emptyView(mode) {
+  return { mode, c: {}, states: {}, history: [] };
+}
+
+function readLocal() {
   try {
-    return { ...emptyProgress(), ...JSON.parse(storage.getItem(KEY) || 'null') };
+    const d = JSON.parse(store?.getItem(KEY) || 'null');
+    return { log: Array.isArray(d?.log) ? d.log : [] };
   } catch {
-    return emptyProgress();
+    return { log: [] };
   }
 }
 
-let store = typeof localStorage === 'undefined' ? null : localStorage;
-let state = store ? read(store) : emptyProgress();
+function saveLocal() {
+  try {
+    store?.setItem(KEY, JSON.stringify({ log: local.log }));
+  } catch {
+    /* storage full or blocked: progress stays for this visit only */
+  }
+}
+
+const asAttempt = (e) => ({ challenge_id: e.id, outcome: e.o, tags: e.tags || [], hints: e.h || 0, at: e.at });
+
+function recompute() {
+  if (server) view = { mode: 'learner', ...server };
+  else if (content) {
+    const attempts = local.log.map(asAttempt);
+    const r = replay(attempts, content);
+    view = { mode: 'guest', c: r.c, states: r.states, history: attempts.slice(-20) };
+  } else view = emptyView('guest');
+  subs.forEach((f) => f(view));
+}
 
 /** For tests: use another storage object. */
 export function _useStorage(s) {
   store = s;
-  state = read(s);
+  local = readLocal();
+  recompute();
 }
 
-function save(next) {
-  state = next;
-  try {
-    store?.setItem(KEY, JSON.stringify(next));
-  } catch {
-    /* storage full or blocked: progress stays for this visit only */
-  }
-  subs.forEach((f) => f(next));
+export function setContent(d) {
+  content = d;
+  recompute();
 }
 
-/**
- * Record one attempt. outcome: 'solved' | 'wrong' | 'revealed'. tags: misconceptions detected (wrong only).
- * A challenge counts as "first try" if it was solved on the first attempt without hints.
- */
-export function record(id, outcome, { tags = [], hints = 0 } = {}) {
-  const prev = state.c[id] || { tries: 0, solved: false, first: false, hints: 0, revealed: false };
-  const c = { ...prev, tries: prev.tries + 1, hints: Math.max(prev.hints, hints) };
-  if (outcome === 'solved' && !prev.solved) {
-    c.solved = true;
-    c.first = prev.tries === 0 && hints === 0 && !prev.revealed;
-  }
-  if (outcome === 'revealed') c.revealed = true;
-  const tagCounts = { ...state.tags };
-  for (const t of tags) tagCounts[t] = (tagCounts[t] || 0) + 1;
-  const log = [...state.log, { id, o: outcome, tags, h: hints, at: Date.now() }].slice(-MAX_LOG);
-  save({ ...state, c: { ...state.c, [id]: c }, tags: tagCounts, log });
-}
-
-export function getProgress() {
-  return state;
-}
+export const getProgress = () => view;
 
 export function useProgress() {
-  const [p, setP] = useState(state);
+  const [p, setP] = useState(view);
   useEffect(() => {
     subs.add(setP);
-    setP(state);
+    setP(view);
     return () => subs.delete(setP);
   }, []);
   return p;
 }
 
-/**
- * Simple Khan-style level for a KP from its challenges (M3 replaces this with the mastery model):
- *   new: nothing tried · attempted: tried, none solved · familiar: some solved ·
- *   proficient: all solved · mastered: all solved and at least 2/3 of them on the first try.
- */
-export function kpLevel(challengeIds, progress) {
-  const cs = challengeIds.map((id) => progress.c[id]).filter(Boolean);
-  const solved = cs.filter((c) => c.solved).length;
-  const first = cs.filter((c) => c.first).length;
-  if (!cs.length) return 'new';
-  if (!solved) return 'attempted';
-  if (solved < challengeIds.length) return 'familiar';
-  return first >= Math.ceil((challengeIds.length * 2) / 3) ? 'mastered' : 'proficient';
+/** Switch to a signed-in learner's server progress (or back to guest with null). */
+export async function switchToServer(on) {
+  server = on ? await api('GET', 'progress') : null;
+  recompute();
 }
 
-/** The next challenge to do: the first unsolved one after `afterId` in course order, else the first unsolved overall. */
-export function nextChallenge(order, progress, afterId) {
-  const unsolved = (id) => !progress.c[id]?.solved;
-  const start = afterId ? order.indexOf(afterId) + 1 : 0;
-  return order.slice(start).find(unsolved) ?? order.slice(0, start).find(unsolved) ?? null;
+/**
+ * Record one attempt. outcome: 'solved' | 'wrong' | 'revealed'.
+ * details: {tags, hints, choice, code, passed, total, error_type, duration_ms}
+ * Returns {events}: level changes caused by this attempt.
+ */
+export async function record(id, outcome, details = {}) {
+  const { tags = [], hints = 0 } = details;
+  if (server) {
+    const r = await api('POST', 'attempts', { challenge_id: id, outcome, ...details, tags, hints });
+    server = {
+      c: { ...server.c, [id]: r.challenge_status },
+      states: { ...server.states, ...r.states },
+      history: [...server.history, { challenge_id: id, outcome, tags, hints, at: Date.now() }].slice(-20),
+    };
+    recompute();
+    return { events: r.events };
+  }
+  const entry = { id, o: outcome, tags, h: hints, at: Date.now() };
+  local.log = [...local.log, entry].slice(-MAX_LOG);
+  saveLocal();
+  let events = [];
+  if (content?.challenges[id]) {
+    // the same engine step the server runs, for the level-change message
+    const a = enrich(asAttempt(entry), content.challenges[id], view.c[id]);
+    events = applyAttempt(view.states, a, engineContext(content)).events;
+  }
+  recompute();
+  return { events };
 }
+
+/** Guest attempts waiting in this browser (offered for import after a kid signs in). */
+export function localAttempts() {
+  local = readLocal(); // another tab may have added some
+  return local.log.map(asAttempt);
+}
+
+export async function importLocal() {
+  const r = await api('POST', 'import', { attempts: localAttempts() });
+  clearLocal();
+  server = r.progress;
+  recompute();
+  return r.imported;
+}
+
+export function clearLocal() {
+  local = { log: [] };
+  try {
+    store?.removeItem(KEY);
+  } catch {
+    /* ignore */
+  }
+  recompute();
+}
+
+export const levelOf = (progress, kp) => progress.states[kp]?.level || 'new';
+
+// re-exported for the per-challenge status shape
+export { challengeStatus };

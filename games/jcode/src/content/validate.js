@@ -25,6 +25,15 @@ export function validate({ curriculum, misconceptions, challenges }) {
   };
 
   // ---- curriculum
+  const course = curriculum.khan_course;
+  const checkKhan = (where, k, { kp }) => {
+    if (k == null) return;
+    if (!course?.units?.[k.unit]) return err(where, `khan.unit ${k.unit} is not in khan_course.units`);
+    if (!kp) return;
+    if (!/^[a-z0-9-]+$/.test(k.lesson || '')) err(where, 'khan.lesson must be the lesson slug');
+    if (!/^[av]\/[a-z0-9-]+$/.test(k.page || '')) err(where, 'khan.page must look like a/<slug> or v/<slug>');
+    if (typeof k.title !== 'string' || !k.title) err(where, "khan.title (Khan's page title) missing");
+  };
   const kps = new Map();
   const unitIds = new Set();
   for (const u of curriculum.units || []) {
@@ -34,7 +43,9 @@ export function validate({ curriculum, misconceptions, challenges }) {
     unitIds.add(u.id);
     text(`${w} title`, u.title, { cjk: false });
     text(`${w} about`, u.about, { optional: true });
+    checkKhan(w, u.khan, { kp: false });
     for (const k of u.kps || []) {
+      checkKhan(`kp ${k.id}`, k.khan, { kp: true });
       if (kps.has(k.id)) err(`kp ${k.id}`, 'duplicate kp id');
       kps.set(k.id, { ...k, unit: u.id });
       text(`kp ${k.id} title`, k.title, { cjk: false });
@@ -154,19 +165,29 @@ export function validate({ curriculum, misconceptions, challenges }) {
   return errors;
 }
 
+/** A Khan reference → {unit, unit_title, title, url} for the browser. */
+export function khanLink(course, k) {
+  if (!k || !course) return undefined;
+  const u = course.units[k.unit];
+  const unitUrl = `${course.url}/${course.id}:${u.slug}`;
+  if (!k.lesson) return { unit: k.unit, unit_title: u.title, url: unitUrl };
+  return { unit: k.unit, unit_title: u.title, title: k.title, url: `${unitUrl}/${course.id}:${k.lesson}/${k.page}` };
+}
+
 /** Compile validated content into what the browser gets: no solutions, challenges grouped under their KPs. */
 export function compile({ curriculum, misconceptions, challenges }) {
+  const course = curriculum.khan_course;
   const byKp = new Map();
   const sorted = [...challenges].sort((a, b) => a.difficulty - b.difficulty || a.id.localeCompare(b.id));
   for (const c of sorted) byKp.set(c.kp, [...(byKp.get(c.kp) || []), c.id]);
-  const out = { units: [], challenges: {}, misconceptions: {} };
+  const out = { course: course && { title: course.title, url: course.url }, units: [], challenges: {}, misconceptions: {} };
   for (const u of curriculum.units) {
     out.units.push({
       id: u.id,
       title: u.title,
       about: u.about,
-      khan: u.khan,
-      kps: u.kps.map((k) => ({ id: k.id, title: k.title, about: k.about, needs: k.needs || [], khan: k.khan, challenges: byKp.get(k.id) || [] })),
+      khan: khanLink(course, u.khan),
+      kps: u.kps.map((k) => ({ id: k.id, title: k.title, about: k.about, needs: k.needs || [], khan: khanLink(course, k.khan), challenges: byKp.get(k.id) || [] })),
     });
   }
   for (const c of sorted) {

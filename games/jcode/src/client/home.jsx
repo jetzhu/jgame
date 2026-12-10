@@ -1,15 +1,40 @@
-// Home (continue button + skill map) and a skill (KP) page listing its challenges.
+// Home (greeting, "up next" from the recommender, skill map) and a skill (KP) page listing its challenges.
+import { useState } from 'preact/hooks';
 import { t, pick } from './i18n.js';
 import { useContent } from './content.js';
-import { useProgress, kpLevel, nextChallenge } from './progress.js';
+import { useProgress, levelOf, localAttempts, importLocal, clearLocal } from './progress.js';
+import { useSession } from './session.js';
+import { recommend } from '../engine/recommend.js';
+import { masteryPercent, LEVELS } from '../engine/mastery.js';
 
-const LEVELS = ['new', 'attempted', 'familiar', 'proficient', 'mastered'];
-
-function LevelBadge({ level }) {
+export function LevelBadge({ level }) {
   return <span class={`level ${level}`}>{t(`level.${level}`)}</span>;
 }
 
-/** One dot per challenge: solved, tried, or not yet. */
+/** "Khan Academy: Unit 4 › Function design patterns" as a link (opens Khan in a new tab). */
+export function KhanLink({ khan }) {
+  if (!khan) return null;
+  const where = khan.title ? t('khan.page', { unit: khan.unit, title: khan.title }) : t('khan.unit', { unit: khan.unit, title: khan.unit_title });
+  return (
+    <a class="khan" href={khan.url} target="_blank" rel="noopener noreferrer">
+      {t('khan.label')} {where} ↗
+    </a>
+  );
+}
+
+/** The next challenge and why, from the shared recommender. */
+export function nextFor(data, progress, after = null) {
+  return recommend({ content: data, states: progress.states, c: progress.c, history: progress.history, after });
+}
+
+/** Why this challenge is next, in words. */
+export function reasonText(rec, data) {
+  if (!rec) return '';
+  const kp = data.kps.get(rec.kp);
+  return t(`why.${rec.reason}`, { skill: pick(kp?.title) });
+}
+
+/** One dot per challenge: solved first try, solved, tried, or not yet. */
 function Dots({ ids, data, progress }) {
   return (
     <span class="dots">
@@ -22,22 +47,29 @@ function Dots({ ids, data, progress }) {
   );
 }
 
-function Legend() {
-  return (
-    <p class="legend muted">
-      {LEVELS.map((l) => (
-        <LevelBadge level={l} />
-      ))}
-    </p>
-  );
-}
+const practicedKps = (u) => u.kps.filter((k) => k.challenges.length).map((k) => k.id);
 
 export function Home({ checks }) {
   const data = useContent();
   const progress = useProgress();
+  const session = useSession();
   return (
     <>
-      <p class="lead">{t('app.tagline')}</p>
+      {session.user?.role === 'learner' ? (
+        <p class="lead hello">{t('home.hello', { name: session.user.name, avatar: session.user.avatar || '' })}</p>
+      ) : (
+        <p class="lead">{t('app.tagline')}</p>
+      )}
+      {session.user && session.user.role !== 'learner' && (
+        <section class="card">
+          <h2>{t('home.parentTitle')}</h2>
+          <p>{t('home.parentBody')}</p>
+          <a class="button primary" href="#/family">
+            {t('nav.family')} →
+          </a>
+        </section>
+      )}
+      {session.user?.role === 'learner' && <ImportOffer name={session.user.name} />}
       {!data ? (
         <p class="muted">{t('content.loading')}</p>
       ) : data.error ? (
@@ -45,6 +77,7 @@ export function Home({ checks }) {
       ) : (
         <>
           <Continue data={data} progress={progress} />
+          {!session.user && !session.offline && session.loaded && <p class="muted guest-note">{t('home.guestNote')}</p>}
           <SkillMap data={data} progress={progress} />
         </>
       )}
@@ -63,56 +96,102 @@ export function Home({ checks }) {
   );
 }
 
+/** A kid just signed in on a browser that has guest progress: add it to their account? */
+function ImportOffer({ name }) {
+  const [n, setN] = useState(() => localAttempts().length);
+  const [busy, setBusy] = useState(false);
+  const [done, setDone] = useState(null);
+  if (done !== null) return <p class="notice ok">{t('import.done', { n: done })}</p>;
+  if (!n) return null;
+  return (
+    <section class="card notice">
+      <p>{t('import.ask', { n, name })}</p>
+      <div class="row">
+        <button
+          class="primary"
+          disabled={busy}
+          onClick={async () => {
+            setBusy(true);
+            try {
+              setDone(await importLocal());
+            } finally {
+              setBusy(false);
+            }
+          }}
+        >
+          {t('import.yes')}
+        </button>
+        <button
+          disabled={busy}
+          onClick={() => {
+            clearLocal();
+            setN(0);
+          }}
+        >
+          {t('import.no')}
+        </button>
+      </div>
+    </section>
+  );
+}
+
 function Continue({ data, progress }) {
   const started = Object.keys(progress.c).length > 0;
-  const next = nextChallenge(data.order, progress);
+  const rec = nextFor(data, progress);
   const solved = data.order.filter((id) => progress.c[id]?.solved).length;
-  if (!next) {
+  if (!rec) {
     return (
       <section class="card continue">
         <h2>{t('home.allDone')}</h2>
       </section>
     );
   }
-  const ch = data.challenges[next];
-  const kp = data.kps.get(ch.kp);
+  const ch = data.challenges[rec.id];
   return (
     <section class="card continue">
       <div>
         <h2>{started ? t('home.continue') : t('home.start')}</h2>
         <p>
-          <b>{pick(ch.title)}</b> · {pick(kp.title)}
+          <b>{pick(ch.title)}</b> · <span class="why">{reasonText(rec, data)}</span>
         </p>
         {started && <p class="muted">{t('home.solvedCount', { solved, total: data.order.length })}</p>}
       </div>
-      <a class="button primary big" href={`#/c/${next}`} id="continue">
+      <a class="button primary big" href={`#/c/${rec.id}`} id="continue">
         {started ? t('home.continueBtn') : t('home.startBtn')} →
       </a>
     </section>
   );
 }
 
-function SkillMap({ data, progress }) {
+/** The map of units and skills with levels. `readOnly` (a parent viewing a child) links nowhere. */
+export function SkillMap({ data, progress, readOnly = false, title = null }) {
   const practiced = data.units.filter((u) => u.kps.some((k) => k.challenges.length));
   const later = data.units.filter((u) => !u.kps.some((k) => k.challenges.length));
+  const all = practiced.flatMap(practicedKps);
   return (
     <section class="skillmap">
-      <h2>{t('map.title')}</h2>
-      <Legend />
+      <h2>
+        {title || t('map.title')} <span class="mastery">{t('map.mastery', { pct: masteryPercent(all, progress.states) })}</span>
+      </h2>
+      <p class="legend muted">
+        {LEVELS.map((l) => (
+          <LevelBadge level={l} />
+        ))}
+      </p>
       {practiced.map((u) => (
         <div class="unit card">
-          <h3>{pick(u.title)}</h3>
+          <h3>
+            {pick(u.title)} <span class="mastery">{t('map.mastery', { pct: masteryPercent(practicedKps(u), progress.states) })}</span>
+          </h3>
           {u.about && <p class="muted">{pick(u.about)}</p>}
-          {u.khan && <p class="khan">{t('map.khan', { where: pick(u.khan) })}</p>}
+          <KhanLink khan={u.khan} />
           <ul class="kps">
             {u.kps.map((k) =>
               k.challenges.length ? (
-                <li class="kp">
-                  <a href={`#/kp/${k.id}`} class="kp-title">
-                    {pick(k.title)}
-                  </a>
-                  <LevelBadge level={kpLevel(k.challenges, progress)} />
-                  <Dots ids={k.challenges} data={data} progress={progress} />
+                <li class="kp" data-kp={k.id}>
+                  {readOnly ? <span class="kp-title">{pick(k.title)}</span> : <a href={`#/kp/${k.id}`} class="kp-title">{pick(k.title)}</a>}
+                  <LevelBadge level={levelOf(progress, k.id)} />
+                  {readOnly ? <Bar p={progress.states[k.id]?.p} /> : <Dots ids={k.challenges} data={data} progress={progress} />}
                 </li>
               ) : (
                 <li class="kp soon">
@@ -134,6 +213,16 @@ function SkillMap({ data, progress }) {
   );
 }
 
+/** How sure the model is that the skill is known (for parents). */
+function Bar({ p }) {
+  if (p == null) return <span class="bar empty" />;
+  return (
+    <span class="bar" title={t('family.pKnown', { pct: Math.round(p * 100) })}>
+      <span style={{ width: `${Math.round(p * 100)}%` }} />
+    </span>
+  );
+}
+
 export function KpPage({ id }) {
   const data = useContent();
   const progress = useProgress();
@@ -142,6 +231,7 @@ export function KpPage({ id }) {
   const kp = data.kps.get(id);
   if (!kp) return <p>{t('nav.notFound')}</p>;
   const needs = kp.needs.map((n) => data.kps.get(n)).filter(Boolean);
+  const misc = Object.entries(progress.states[id]?.misc || {}).sort((a, b) => b[1] - a[1]);
   return (
     <>
       <p class="crumbs">
@@ -149,10 +239,10 @@ export function KpPage({ id }) {
       </p>
       <div class="ch-head">
         <h2 class="page-title">{pick(kp.title)}</h2>
-        <LevelBadge level={kpLevel(kp.challenges, progress)} />
+        <LevelBadge level={levelOf(progress, id)} />
       </div>
       {kp.about && <p class="story">{pick(kp.about)}</p>}
-      {kp.khan && <p class="khan">{t('map.khan', { where: pick(kp.khan) })}</p>}
+      <KhanLink khan={kp.khan} />
       {needs.length > 0 && (
         <p class="muted">
           {t('kp.needs')}{' '}
@@ -163,6 +253,12 @@ export function KpPage({ id }) {
             </>
           ))}
         </p>
+      )}
+      {misc.length > 0 && (
+        <aside class="coach">
+          <div class="coach-head">🧭 {t('kp.watchOut')}</div>
+          {misc.slice(0, 2).map(([tag]) => data.misconceptions[tag] && <p>{pick(data.misconceptions[tag].coach)}</p>)}
+        </aside>
       )}
       {kp.challenges.length === 0 ? (
         <p>{t('map.soon')}</p>

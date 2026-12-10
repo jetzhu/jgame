@@ -3,258 +3,354 @@
 # A KP is one small, testable skill. `needs` lists prerequisite KP ids (the graph must have no cycles).
 # A KP becomes practicable once it has at least 3 challenges in content/challenges/; KPs without challenges are
 # shown as "coming soon". `about` (a one-line, kid-friendly description) is required once a KP has challenges.
-# `khan` points at the matching place in Khan Academy's "Intro to Computer Science - Python" course.
+# `khan` points at the matching page of Khan Academy's "Intro to Computer Science - Python" course (khan_course below):
+#   { unit: 4, lesson: <lesson slug>, page: <a|v>/<page slug>, title: <Khan's page title> }. Units carry { unit: N }.
+#   The build turns it into a link. Slugs come from the course pages (checked 2026-12).
 #
 # Text is {en, zh}: English and Simplified Chinese. Keep it short and at a 4th-5th grade reading level.
+
+khan_course:
+  title: Intro to Computer Science - Python
+  url: https://www.khanacademy.org/computing/intro-to-python-fundamentals
+  id: x5279a44ae0ab15d6
+  units:
+    1: { slug: computational-thinking-with-variables, title: Computational thinking with variables }
+    2: { slug: designing-algorithms-with-conditionals, title: Designing algorithms with conditionals }
+    3: { slug: simulating-phenomena-with-loops, title: Simulating phenomena with loops }
+    4: { slug: playing-games-with-functions, title: Playing games with functions }
+    5: { slug: automating-tasks-with-lists, title: Automating tasks with lists }
+    6: { slug: analyzing-data-with-dictionaries, title: Analyzing data with dictionaries }
+    7: { slug: building-software-with-classes, title: Building software with classes }
 
 units:
   - id: u1-first-programs
     title: { en: First programs, zh: 第一个程序 }
-    khan: { en: "Unit 1: Computational thinking with variables", zh: "第 1 单元：用变量进行计算思维" }
+    khan: { unit: 1 }
     kps:
       - id: basics.print
         title: { en: Printing things, zh: 打印内容 }
+        khan: { unit: 1, lesson: program-execution, page: v/plus-operator-and-the-print-function, title: Print statements and expressions }
       - id: basics.sequence
         title: { en: Code runs top to bottom, zh: 代码从上往下运行 }
+        khan: { unit: 1, lesson: program-execution, page: v/intro-to-tracing-program-execution, title: Tracing program execution }
         needs: [basics.print]
       - id: basics.comments
         title: { en: Comments, zh: 注释 }
+        khan: { unit: 1, lesson: arithmetic-expressions, page: a/python-style-guide, title: Python style guide }
       - id: basics.strings_literal
         title: { en: Text in quotes, zh: 引号里的文字 }
+        khan: { unit: 1, lesson: program-execution, page: a/data-types, title: Data types }
         needs: [basics.print]
+      - id: debug.error_kinds
+        title: { en: "Syntax, runtime and logic errors", zh: 语法错误、运行时错误和逻辑错误 }
+        khan: { unit: 1, lesson: program-execution, page: a/errors, title: "Syntax, runtime, and logic errors" }
+        needs: [basics.sequence]
 
   - id: u2-types
     title: { en: Variables and types, zh: 变量和类型 }
+    khan: { unit: 1 }
     about:
       en: "Numbers and text look alike but act differently. Learn to tell 5 from \"5\"."
       zh: "数字和文字看起来很像，但用法不一样。学会分清 5 和 \"5\"。"
-    khan: { en: "Unit 1: Computational thinking with variables", zh: "第 1 单元：用变量进行计算思维" }
     kps:
       - id: var.assign
         title: { en: Storing a value in a variable, zh: 把值存进变量 }
+        khan: { unit: 1, lesson: variables, page: v/what-is-a-variable-python, title: Variables and assignment }
         about: { en: "x = 5 puts 5 into a box called x.", zh: "x = 5 把 5 放进一个叫 x 的盒子里。" }
         needs: [basics.sequence]
       - id: var.reassign
         title: { en: Changing a variable, zh: 改变变量的值 }
+        khan: { unit: 1, lesson: variables, page: a/variable-design-patterns, title: Variable design patterns }
         about: { en: "x = x + 1 takes the old value, adds 1, and stores it back.", zh: "x = x + 1 取出旧的值，加 1，再存回去。" }
         needs: [var.assign]
       - id: var.naming
         title: { en: Variable names, zh: 变量名 }
+        khan: { unit: 1, lesson: variables, page: v/evaluating-variable-expressions, title: Tracing variables }
         about: { en: "Names must match exactly: total, Total and totl are three different names.", zh: "名字必须完全一样：total、Total 和 totl 是三个不同的名字。" }
         needs: [var.assign]
       - id: types.quotes
         title: { en: Quotes make text, zh: 引号表示文字 }
+        khan: { unit: 1, lesson: program-execution, page: a/data-types, title: Data types }
         about: { en: "5 is a number. \"5\" is text. x is a variable. \"x\" is just the letter x.", zh: "5 是数字，\"5\" 是文字。x 是变量，\"x\" 只是字母 x。" }
         needs: [basics.strings_literal, var.assign]
       - id: types.type_func
         title: { en: Asking Python for the type, zh: 问 Python 是什么类型 }
+        khan: { unit: 1, lesson: program-execution, page: a/data-types, title: Data types }
         about: { en: "type(x) tells you if x is an int, float, str or bool. print hides the quotes!", zh: "type(x) 告诉你 x 是 int、float、str 还是 bool。print 会把引号藏起来！" }
         needs: [types.quotes]
       - id: types.int_float
         title: { en: Whole numbers and decimals, zh: 整数和小数 }
+        khan: { unit: 1, lesson: arithmetic-expressions, page: a/arithmetic-operators-python, title: Arithmetic operators }
         about: { en: "7 is an int, 7.0 is a float, and / always gives a float.", zh: "7 是 int，7.0 是 float，而 / 总是得到 float。" }
         needs: [types.type_func]
       - id: types.bool
         title: { en: True and False, zh: True 和 False }
+        khan: { unit: 1, lesson: program-execution, page: a/data-types, title: Data types }
         about: { en: "True and False are values of their own, not the text \"True\".", zh: "True 和 False 是独立的值，不是文字 \"True\"。" }
         needs: [types.type_func]
       - id: types.plus_depends
         title: { en: "What + does depends on the type", zh: "+ 的作用取决于类型" }
+        khan: { unit: 1, lesson: program-execution, page: v/plus-operator-and-the-print-function, title: Print statements and expressions }
         about: { en: "3 + 4 is 7, but \"3\" + \"4\" is \"34\". * repeats text.", zh: "3 + 4 是 7，但 \"3\" + \"4\" 是 \"34\"。* 会重复文字。" }
         needs: [types.quotes, ops.arith]
       - id: types.mixing_error
         title: { en: Mixing types, zh: 混用类型 }
+        khan: { unit: 1, lesson: program-execution, page: a/errors, title: "Syntax, runtime, and logic errors" }
         about: { en: "\"5\" + 1 is a TypeError. int + float is fine.", zh: "\"5\" + 1 会出 TypeError。int + float 没问题。" }
         needs: [types.plus_depends]
       - id: types.convert
         title: { en: Converting between types, zh: 类型转换 }
+        khan: { unit: 1, lesson: arithmetic-expressions, page: v/type-casting, title: Type casting }
         about: { en: "int(\"5\") gives 5, str(5) gives \"5\". int(\"3.5\") fails.", zh: "int(\"5\") 得到 5，str(5) 得到 \"5\"。int(\"3.5\") 会失败。" }
         needs: [types.mixing_error]
       - id: io.input
         title: { en: input() gives text, zh: input() 得到的是文字 }
+        khan: { unit: 1, lesson: variables, page: v/user-input-and-frontend-development, title: User input }
         about: { en: "Whatever you type, input() gives back text. Convert it before doing math.", zh: "不管你输入什么，input() 返回的都是文字。做数学之前要先转换。" }
         needs: [types.convert]
       - id: types.compare
         title: { en: Comparing across types, zh: 不同类型的比较 }
+        khan: { unit: 2, lesson: boolean-conditions, page: a/boolean-expressions-with-comparison-operators, title: Comparison operators }
         about: { en: "5 == \"5\" is False, and \"10\" < \"9\" is True for text.", zh: "5 == \"5\" 是 False；对文字来说，\"10\" < \"9\" 是 True。" }
         needs: [types.convert, bool.compare]
 
   - id: u3-operators
     title: { en: Operators and expressions, zh: 运算符和表达式 }
-    khan: { en: "Unit 1: Computational thinking with variables", zh: "第 1 单元：用变量进行计算思维" }
+    khan: { unit: 1 }
     kps:
       - id: ops.arith
         title: { en: "+ - * /", zh: "+ - * /" }
+        khan: { unit: 1, lesson: arithmetic-expressions, page: a/arithmetic-operators-python, title: Arithmetic operators }
         needs: [var.assign]
       - id: ops.intdiv_mod
         title: { en: "// and %", zh: "// 和 %" }
+        khan: { unit: 1, lesson: arithmetic-expressions, page: a/arithmetic-operators-python, title: Arithmetic operators }
+        needs: [ops.arith]
+      - id: ops.builtins
+        title: { en: "Built-in functions (round, abs, max, min)", zh: "内置函数（round、abs、max、min）" }
+        khan: { unit: 1, lesson: arithmetic-expressions, page: a/built-in-functions, title: Built-in functions }
         needs: [ops.arith]
       - id: ops.precedence
         title: { en: Order of operations, zh: 运算顺序 }
+        khan: { unit: 1, lesson: arithmetic-expressions, page: v/tracing-order-of-operations, title: Tracing arithmetic expressions }
         needs: [ops.arith]
       - id: str.fstring
         title: { en: f-strings, zh: f-字符串 }
+        khan: { unit: 5, lesson: string-manipulation, page: a/string-formatting, title: String formatting }
         needs: [types.mixing_error]
 
   - id: u4-decisions
     title: { en: Decisions, zh: 条件判断 }
-    khan: { en: "Unit 2: conditionals", zh: "第 2 单元：条件语句" }
+    khan: { unit: 2 }
     kps:
       - id: bool.compare
         title: { en: "Comparisons (==, <, >)", zh: "比较（==、<、>）" }
+        khan: { unit: 2, lesson: boolean-conditions, page: a/boolean-expressions-with-comparison-operators, title: Comparison operators }
         needs: [types.bool]
       - id: bool.logic
         title: { en: and / or / not, zh: and / or / not }
+        khan: { unit: 2, lesson: compound-boolean-conditions, page: a/compound-boolean-expressions-with-logical-operators, title: Logical operators }
         needs: [bool.compare]
       - id: cond.if
         title: { en: if, zh: if 语句 }
+        khan: { unit: 2, lesson: boolean-conditions, page: v/if-statements, title: if statements }
         needs: [bool.compare]
       - id: cond.else_elif
         title: { en: else and elif, zh: else 和 elif }
+        khan: { unit: 2, lesson: chained-conditionals, page: v/elif-and-else-branches, title: if-elif-else }
         needs: [cond.if]
       - id: cond.nested
         title: { en: Nested ifs, zh: 嵌套的 if }
+        khan: { unit: 2, lesson: nested-conditionals, page: v/nested-conditionals, title: Nested conditionals }
         needs: [cond.else_elif]
       - id: syntax.indent_blocks
         title: { en: Indentation makes blocks, zh: 缩进决定代码块 }
+        khan: { unit: 2, lesson: boolean-conditions, page: v/if-statements, title: if statements }
         needs: [cond.if]
 
   - id: u5-loops
     title: { en: Loops, zh: 循环 }
-    khan: { en: "Unit 3: loops", zh: "第 3 单元：循环" }
+    khan: { unit: 3 }
     kps:
+      - id: mod.import_random
+        title: { en: Modules and random numbers, zh: 模块和随机数 }
+        khan: { unit: 3, lesson: module-imports, page: a/random-numbers, title: Random numbers }
+        needs: [var.assign, ops.arith]
       - id: loop.for_range
         title: { en: "for i in range(n)", zh: "for i in range(n)" }
+        khan: { unit: 3, lesson: for-loops, page: v/for-loops-with-range, title: for loops with range() }
         needs: [cond.if, syntax.indent_blocks]
       - id: loop.range_args
         title: { en: "range(start, stop, step)", zh: "range(start, stop, step)" }
+        khan: { unit: 3, lesson: for-loops, page: a/range-and-step, title: "range() start, stop, and step" }
         needs: [loop.for_range]
       - id: loop.accumulator
         title: { en: Adding up in a loop, zh: 在循环里累加 }
+        khan: { unit: 3, lesson: while-loops, page: a/loop-design-patterns, title: Loop design patterns }
         needs: [loop.for_range, var.reassign]
       - id: loop.while
         title: { en: while loops, zh: while 循环 }
+        khan: { unit: 3, lesson: while-loops, page: v/while-loops, title: while loops }
         needs: [bool.compare]
       - id: loop.break_continue
         title: { en: break and continue, zh: break 和 continue }
+        khan: { unit: 3, lesson: loop-control-flow, page: v/break-and-continue, title: break and continue }
         needs: [loop.while]
       - id: loop.nested
         title: { en: Loops inside loops, zh: 循环里的循环 }
+        khan: { unit: 6, lesson: nested-iteration, page: v/2d-lists, title: 2D lists }
         needs: [loop.for_range]
       - id: debug.read_traceback
         title: { en: Reading error messages, zh: 看懂错误信息 }
+        khan: { unit: 1, lesson: program-execution, page: v/debugging-with-linters-and-stack-traces, title: Debugging with stack traces }
         needs: [basics.sequence]
       - id: debug.trace_by_hand
         title: { en: Tracing code by hand, zh: 手动跟踪代码 }
+        khan: { unit: 3, lesson: while-loops, page: v/tracing-loop-execution, title: Tracing loop execution }
         needs: [loop.accumulator]
 
   - id: u8-functions
     title: { en: Functions, zh: 函数 }
+    khan: { unit: 4 }
     about:
       en: "Make your own commands with def: what goes in, what comes back, and print vs return."
       zh: "用 def 创建你自己的命令：放进去什么，拿回来什么，以及 print 和 return 的区别。"
-    khan: { en: "Unit 4: Playing games with functions", zh: "第 4 单元：用函数玩游戏" }
     kps:
       - id: func.define_call
         title: { en: Defining and calling a function, zh: 定义和调用函数 }
+        khan: { unit: 4, lesson: function-definitions, page: v/functions, title: Functions }
         about: { en: "def makes a function. Nothing happens until you call it.", zh: "def 创建一个函数。只有调用它，它才会运行。" }
         needs: [syntax.indent_blocks]
-        khan: { en: "Function definitions", zh: "函数定义" }
       - id: func.params
         title: { en: Parameters and arguments, zh: 参数和实参 }
+        khan: { unit: 4, lesson: function-definitions, page: v/functions, title: Functions }
         about: { en: "Values you pass in become the function's parameters, and their type matters.", zh: "你传进去的值会变成函数的参数，而且类型很重要。" }
         needs: [func.define_call, types.quotes]
-        khan: { en: "Function definitions", zh: "函数定义" }
       - id: func.return
         title: { en: return vs print, zh: return 和 print 的区别 }
+        khan: { unit: 4, lesson: function-control-flow, page: a/return-statements, title: Return statements }
         about: { en: "print shows a value on the screen. return hands it back so you can use it.", zh: "print 把值显示在屏幕上。return 把值交回来，让你可以继续使用。" }
         needs: [func.params]
-        khan: { en: "Function definitions", zh: "函数定义" }
       - id: func.design_patterns
         title: { en: The four shapes of a function, zh: 函数的四种形状 }
+        khan: { unit: 4, lesson: function-definitions, page: a/function-design-patterns, title: Function design patterns }
         about: { en: "Inputs or not, a return value or not: pick the right shape for the job.", zh: "有没有输入、有没有返回值：为任务选对形状。" }
         needs: [func.return]
-        khan: { en: "Function design patterns", zh: "函数设计模式" }
       - id: func.return_types
         title: { en: What type comes back?, zh: 返回的是什么类型？ }
+        khan: { unit: 4, lesson: function-control-flow, page: a/return-statements, title: Return statements }
         about: { en: "return n and return str(n) look the same when printed but are different types.", zh: "return n 和 return str(n) 打印出来一样，但类型不同。" }
         needs: [func.return, types.type_func]
       - id: func.return_patterns
         title: { en: Returning early, zh: 提前返回 }
+        khan: { unit: 4, lesson: function-control-flow, page: a/return-statements, title: Return statements }
         needs: [func.return, cond.else_elif]
-        khan: { en: "Function control flow", zh: "函数的控制流程" }
+      - id: func.trace
+        title: { en: Tracing function calls, zh: 跟踪函数调用 }
+        khan: { unit: 4, lesson: function-definitions, page: v/tracing-function-calls, title: Tracing function calls }
+        needs: [func.return]
       - id: func.scope
         title: { en: Local and global variables, zh: 局部变量和全局变量 }
+        khan: { unit: 4, lesson: function-control-flow, page: v/local-and-global-scope, title: Local and global scope }
         needs: [func.return]
       - id: func.compose
         title: { en: Functions calling functions, zh: 函数调用函数 }
+        khan: { unit: 4, lesson: function-control-flow, page: v/nested-function-calls, title: Nested function calls }
         needs: [func.return]
       - id: func.testing
         title: { en: Testing a function, zh: 测试函数 }
+        khan: { unit: 4, lesson: edge-cases, page: v/unit-testing, title: Unit testing }
         needs: [func.return]
+      - id: func.modules
+        title: { en: Making your own modules, zh: 创建你自己的模块 }
+        khan: { unit: 4, lesson: code-organization, page: v/creating-modules, title: Creating modules }
+        needs: [func.compose, mod.import_random]
       - id: func.defaults
         title: { en: Default values, zh: 默认值 }
         needs: [func.params]
       - id: func.random_games
         title: { en: Games with random, zh: 用 random 做游戏 }
-        needs: [func.compose]
+        khan: { unit: 4, lesson: function-control-flow, page: v/functions-program-design-deck-of-cards, title: "Program design: deck of cards" }
+        needs: [func.compose, mod.import_random]
 
   - id: u6-strings
     title: { en: Strings in depth, zh: 深入字符串 }
-    khan: { en: "Unit 5: lists", zh: "第 5 单元：列表" }
+    khan: { unit: 5 }
     kps:
       - id: str.index_len
         title: { en: Indexing and len, zh: 索引和 len }
+        khan: { unit: 5, lesson: string-manipulation, page: a/strings-as-sequences, title: Strings as sequences }
         needs: [loop.for_range]
       - id: str.slice
         title: { en: Slicing, zh: 切片 }
+        khan: { unit: 5, lesson: string-manipulation, page: a/strings-as-sequences, title: Strings as sequences }
         needs: [str.index_len]
       - id: str.iterate
         title: { en: Looping over letters, zh: 遍历字母 }
+        khan: { unit: 5, lesson: string-manipulation, page: a/strings-as-sequences, title: Strings as sequences }
         needs: [loop.for_range]
       - id: str.methods
         title: { en: String methods, zh: 字符串方法 }
+        khan: { unit: 5, lesson: string-manipulation, page: v/string-methods, title: String methods }
         needs: [str.index_len]
       - id: str.in
         title: { en: The in operator, zh: in 运算符 }
+        khan: { unit: 5, lesson: string-manipulation, page: a/string-method-patterns, title: String method patterns }
         needs: [bool.compare]
 
   - id: u7-lists
     title: { en: Lists, zh: 列表 }
-    khan: { en: "Unit 5: lists", zh: "第 5 单元：列表" }
+    khan: { unit: 5 }
     kps:
       - id: list.create_index
         title: { en: Making and indexing lists, zh: 创建列表和索引 }
+        khan: { unit: 5, lesson: list-indices, page: a/list-indexing, title: List indexing }
         needs: [str.index_len]
       - id: list.mutate
         title: { en: Changing a list, zh: 修改列表 }
+        khan: { unit: 5, lesson: list-mutation, page: a/list-methods, title: List methods }
         needs: [list.create_index]
       - id: list.iterate
         title: { en: Looping over a list, zh: 遍历列表 }
+        khan: { unit: 5, lesson: list-iteration, page: v/list-iteration, title: List iteration }
         needs: [loop.for_range, list.create_index]
       - id: list.builtins
         title: { en: "sum, min, max and sorted", zh: sum、min、max 和 sorted }
+        khan: { unit: 5, lesson: list-iteration, page: a/list-iteration-patterns, title: List iteration patterns }
         needs: [list.iterate]
       - id: list.patterns
         title: { en: "Find, count and filter", zh: 查找、计数和筛选 }
+        khan: { unit: 5, lesson: list-iteration, page: a/list-iteration-patterns, title: List iteration patterns }
         needs: [loop.accumulator, list.iterate]
       - id: list.aliasing
         title: { en: Two names for one list, zh: 一个列表的两个名字 }
+        khan: { unit: 5, lesson: list-mutation, page: v/pass-by-assignment, title: Pass by assignment }
         needs: [list.mutate]
       - id: list.nested
         title: { en: Lists of lists, zh: 列表的列表 }
+        khan: { unit: 6, lesson: nested-iteration, page: v/2d-lists, title: 2D lists }
         needs: [loop.nested, list.iterate]
 
   - id: u9-data
     title: { en: More data structures, zh: 更多数据结构 }
-    khan: { en: "Unit 6: dictionaries", zh: "第 6 单元：字典" }
+    khan: { unit: 6 }
     kps:
       - id: dict.basics
         title: { en: Dictionaries, zh: 字典 }
+        khan: { unit: 6, lesson: dictionaries, page: v/dictionaries, title: Dictionaries }
         needs: [list.create_index]
       - id: dict.iterate_count
         title: { en: Counting with a dictionary, zh: 用字典计数 }
+        khan: { unit: 6, lesson: dictionary-iteration, page: a/dictionary-iteration-patterns, title: Dictionary iteration patterns }
         needs: [dict.basics, loop.accumulator]
+      - id: dict.methods
+        title: { en: Dictionary methods, zh: 字典的方法 }
+        khan: { unit: 6, lesson: dictionary-iteration, page: a/dictionary-methods, title: Dictionary methods }
+        needs: [dict.basics]
+      - id: dict.nested
+        title: { en: Data inside data, zh: 嵌套的数据 }
+        khan: { unit: 6, lesson: nested-data-structures, page: v/nested-data-access, title: Accessing nested data }
+        needs: [dict.basics, list.nested]
       - id: tuple.basics
         title: { en: Tuples, zh: 元组 }
         needs: [list.create_index]
@@ -262,11 +358,29 @@ units:
         title: { en: Sets, zh: 集合 }
         needs: [list.create_index]
 
+  - id: u11-classes
+    title: { en: Classes and objects, zh: 类和对象 }
+    khan: { unit: 7 }
+    kps:
+      - id: class.objects
+        title: { en: Classes and objects, zh: 类和对象 }
+        needs: [dict.basics, func.compose]
+      - id: class.methods
+        title: { en: Methods, zh: 方法 }
+        needs: [class.objects]
+      - id: class.special
+        title: { en: Special methods and equality, zh: 特殊方法和相等 }
+        needs: [class.methods]
+      - id: class.composition
+        title: { en: Objects inside objects, zh: 对象里的对象 }
+        needs: [class.methods]
+
   - id: u10-problem-solving
     title: { en: Problem solving, zh: 解决问题 }
     kps:
       - id: ps.edge_cases
         title: { en: Edge cases, zh: 边界情况 }
+        khan: { unit: 4, lesson: edge-cases, page: a/test-cases, title: Test cases }
         needs: [list.patterns]
       - id: ps.search
         title: { en: Searching, zh: 查找 }
@@ -276,7 +390,4 @@ units:
         needs: [str.slice, loop.while]
       - id: ps.recursion_intro
         title: { en: Recursion, zh: 递归 }
-        needs: [func.compose]
-      - id: ps.modules
-        title: { en: Using modules, zh: 使用模块 }
         needs: [func.compose]

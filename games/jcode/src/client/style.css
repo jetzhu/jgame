@@ -167,3 +167,59 @@ a.kp-title:hover { color: var(--accent); }
 .really pre { margin: 4px 0 0; background: #121211; border-radius: 8px; padding: 8px 12px; font: 16px/1.4 var(--mono); }
 .really code { font: 16px var(--mono); background: #121211; padding: 1px 6px; border-radius: 6px; }
 .io .pill { margin-left: 8px; }
+
+/* ---- M3: accounts, family page, levels */
+button.small { font-size: .85rem; padding: 4px 10px; }
+.user { display: inline-flex; align-items: center; gap: 10px; font-size: .9rem; }
+.user .who { font-weight: 600; }
+.user.signin { color: var(--accent); }
+.notice { border-radius: 10px; padding: 10px 14px; background: #4c8bb622; border: 1px solid #4c8bb666; }
+.notice.ok { background: #81b64c22; border-color: #81b64c88; }
+.notice.warn { background: #e6b42222; border-color: #e6b42288; color: #f3d36b; }
+.form { display: flex; flex-direction: column; gap: 12px; max-width: 480px; }
+.form label { display: flex; flex-direction: column; gap: 4px; font-weight: 600; }
+.form input, .form select { font: inherit; font-weight: 400; color: var(--text); background: #1f1e1c; border: 1px solid #ffffff2a; border-radius: 8px; padding: 8px 10px; }
+.form input:focus, .form select:focus { outline: 2px solid var(--accent); }
+.form small { font-weight: 400; }
+.form h3 { margin: 0; }
+.avatar-choice { border: 0; padding: 0; margin: 0; display: flex; flex-wrap: wrap; gap: 6px; }
+.avatar-choice legend { font-weight: 600; margin-bottom: 4px; }
+.avatar-choice button { font-size: 1.6rem; padding: 4px 8px; line-height: 1.2; }
+.avatar-choice button.on { border-color: var(--ok); background: #81b64c33; }
+.big { font-size: 2.4rem; line-height: 1; }
+.avatars { display: flex; flex-wrap: wrap; gap: 14px; }
+.avatar-pick { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 14px 20px; min-width: 120px; font-weight: 600; }
+.avatar-pick .big { font-size: 3rem; }
+.pinpad { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; }
+.who-big { font-size: 1.3rem; font-weight: 700; margin: 0; display: flex; align-items: center; gap: 10px; }
+.pin { font: 700 1.6rem var(--mono); letter-spacing: .4em; width: 220px; text-align: center; color: var(--text); background: #1f1e1c; border: 2px solid var(--accent); border-radius: 10px; padding: 8px; }
+.keys { display: grid; grid-template-columns: repeat(3, 64px); gap: 8px; margin-top: 10px; }
+.keys button { font-size: 1.4rem; padding: 10px 0; }
+.learners { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 12px; margin-bottom: 14px; }
+.card.learner { display: flex; align-items: center; gap: 14px; color: var(--text); text-decoration: none; margin: 0; }
+.card.learner:hover { background: #33322e; }
+.card.learner p { margin: 2px 0 0; font-size: .9rem; }
+.invite-link code { word-break: break-all; background: #121211; padding: 4px 8px; border-radius: 6px; display: inline-block; }
+.families { padding-left: 18px; }
+a.khan { display: inline-block; font-size: .85rem; color: #8fb8d6; margin: 0 0 8px; text-decoration: none; }
+a.khan:hover { text-decoration: underline; }
+.mastery { font-size: .8rem; font-weight: 600; color: var(--ok); margin-left: 8px; }
+.hello { color: var(--text); font-weight: 600; }
+.guest-note { font-size: .9rem; }
+.why { color: var(--muted); }
+.next-why { margin: 10px 0 0; }
+.level-changes { list-style: none; padding: 0; margin: 12px 0 0; display: flex; flex-direction: column; gap: 6px; }
+.level-changes li { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 12px; border-radius: 9px; background: #81b64c1a; }
+.level-changes li.down { background: #e6b4221a; }
+.level-changes .arrow { font-weight: 800; color: var(--ok); }
+.level-changes .down .arrow { color: #e6b422; }
+.bar { grid-column: 1 / -1; display: block; height: 8px; border-radius: 99px; background: #ffffff14; overflow: hidden; }
+.bar span { display: block; height: 100%; background: var(--accent); }
+.gaps li, .levels-log li, .attempts li { padding: 6px 0; border-top: 1px solid #ffffff10; }
+.gaps, .levels-log, .attempts { list-style: none; padding: 0; margin: 0; }
+.attempts .mark { width: 1.4em; display: inline-block; }
+.attempts .att-solved .mark { color: var(--ok); font-weight: 800; }
+.attempts .att-wrong .mark { color: var(--bad); font-weight: 800; }
+.small { font-size: .85rem; }
+pre.code { background: #121211; border-radius: 8px; padding: 8px 12px; font: 15px/1.4 var(--mono); white-space: pre-wrap; margin: 6px 0; }
+.attempts .pill { margin-left: 6px; }

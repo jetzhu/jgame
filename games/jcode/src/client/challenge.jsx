@@ -1,14 +1,16 @@
 // One challenge: read types (predict, type detective) answered by choosing, code types (fix bug, write a function,
 // write a program) answered in the editor and checked by tests. Both get step-by-step hints, coaching from the
 // misconception catalogue when something goes wrong, and a "next" button when solved.
-import { useMemo, useState } from 'preact/hooks';
+import { useMemo, useRef, useState } from 'preact/hooks';
 import { t, pick, getLocale } from './i18n.js';
 import { runner, useConsole, usePyStatus, TIME_LIMIT_S } from './py.js';
 import { CodeEditor } from './editor.jsx';
 import { Console, ErrorPanel } from './console.jsx';
 import { RunBar, runProgram, usePersistentCode } from './views.jsx';
 import { useContent } from './content.js';
-import { record, useProgress, nextChallenge } from './progress.js';
+import { record, useProgress } from './progress.js';
+import { nextFor, reasonText } from './home.jsx';
+import { LEVELS } from '../engine/mastery.js';
 import { forLocale, matchingChoices, shuffledOrder, localizeTests } from '../content/answers.js';
 import { classify } from '../content/classify.js';
 
@@ -58,18 +60,68 @@ function Hints({ hints, used, onUse }) {
   );
 }
 
-function Solved({ ch, explain, data, children }) {
+/**
+ * Saving attempts (to the server for a signed-in kid, in the browser for a guest) and the level changes they cause.
+ * Returns [save(outcome, details), events, saveError].
+ */
+function useRecorder(ch) {
+  const [events, setEvents] = useState([]);
+  const [saveError, setSaveError] = useState(null);
+  const started = useRef(Date.now());
+  const save = async (outcome, details) => {
+    try {
+      const r = await record(ch.id, outcome, { ...details, duration_ms: Date.now() - started.current });
+      setEvents((r.events || []).filter(shown));
+      setSaveError(null);
+    } catch (e) {
+      setSaveError(e.code === 'signed_out' ? 'signedOut' : 'failed');
+    }
+  };
+  return [save, events, saveError];
+}
+
+/** Level changes worth telling the kid about: reaching Familiar or above, and drops. */
+const shown = (e) => LEVELS.indexOf(e.to) >= LEVELS.indexOf('familiar') || LEVELS.indexOf(e.to) < LEVELS.indexOf(e.from);
+
+export function LevelChanges({ events, data }) {
+  if (!events?.length) return null;
+  return (
+    <ul class="level-changes" aria-live="polite">
+      {events.map((e) => {
+        const up = LEVELS.indexOf(e.to) > LEVELS.indexOf(e.from);
+        const kp = data.kps.get(e.kp);
+        return (
+          <li class={up ? 'up' : 'down'}>
+            <span class="arrow">{up ? '⬆' : '↺'}</span>
+            <b>{pick(kp?.title) || e.kp}</b>
+            <span class={`level ${e.to}`}>{t(`level.${e.to}`)}</span>
+            <span class="muted">{t(up ? `levelUp.${e.to}` : 'levelUp.drop', { n: e.successes })}</span>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+function SaveWarning({ error }) {
+  if (!error) return null;
+  return <p class="notice warn">{t(`save.${error}`)}</p>;
+}
+
+function Solved({ ch, explain, data, events, children }) {
   const progress = useProgress();
-  const next = nextChallenge(data.order, progress, ch.id);
+  const rec = nextFor(data, progress, ch.id);
   const kp = data.kps.get(ch.kp);
   return (
     <section class="solved" aria-live="polite">
       <h3>{t('ch.solved')}</h3>
       {children}
       {explain && <p class="explain">{pick(explain)}</p>}
+      <LevelChanges events={events} data={data} />
+      {rec && <p class="why next-why">{t('ch.nextIs', { why: reasonText(rec, data) })}</p>}
       <div class="row">
-        {next ? (
-          <a class="button primary" href={`#/c/${next}`}>
+        {rec ? (
+          <a class="button primary" href={`#/c/${rec.id}`} id="next">
             {t('ch.next')} →
           </a>
         ) : (
@@ -105,6 +157,7 @@ function ReadChallenge({ ch, data }) {
   const [tags, setTags] = useState([]);
   const [hintsUsed, setHintsUsed] = useState(0);
   const [busy, setBusy] = useState(false);
+  const [save, events, saveError] = useRecorder(ch);
   const pyReady = py.status === 'ready';
 
   const truth = async () => {
@@ -124,11 +177,11 @@ function ReadChallenge({ ch, data }) {
       if (i === a.right) {
         setDone('solved');
         setTags([]);
-        record(ch.id, 'solved', { hints: hintsUsed });
+        await save('solved', { hints: hintsUsed, choice: enChoices[i] });
       } else {
         const wrongTags = ch.choice_tags?.[enChoices[i]] || [];
         setTags(wrongTags);
-        record(ch.id, 'wrong', { tags: wrongTags, hints: hintsUsed });
+        await save('wrong', { tags: wrongTags, hints: hintsUsed, choice: enChoices[i] });
       }
     } finally {
       setBusy(false);
@@ -138,7 +191,7 @@ function ReadChallenge({ ch, data }) {
   const reveal = async () => {
     await truth();
     setDone('revealed');
-    record(ch.id, 'revealed', { hints: hintsUsed });
+    await save('revealed', { hints: hintsUsed });
   };
 
   const res = answer?.res;
@@ -161,6 +214,8 @@ function ReadChallenge({ ch, data }) {
       {!pyReady && <p class="muted">{t('read.waitPython')}</p>}
       {!done && picked.length > 0 && <p class="tryagain">{t('read.tryAgain')}</p>}
       {!done && <Coach tags={tags} misconceptions={data.misconceptions} />}
+      {!done && <LevelChanges events={events} data={data} />}
+      <SaveWarning error={saveError} />
       {!done && <Hints hints={ch.hints} used={hintsUsed} onUse={() => setHintsUsed((n) => n + 1)} />}
       {!done && picked.length > 0 && (
         <button class="ghost" onClick={reveal}>
@@ -168,7 +223,7 @@ function ReadChallenge({ ch, data }) {
         </button>
       )}
       {done && (
-        <Solved ch={ch} explain={ch.explain} data={data}>
+        <Solved ch={ch} explain={ch.explain} data={data} events={events}>
           {done === 'revealed' && <p class="muted">{t('read.revealed')}</p>}
           {res && ch.type === 'predict' && (
             <div class="really">
@@ -279,6 +334,7 @@ function CodeChallenge({ ch, data }) {
   const [tags, setTags] = useState([]);
   const [hintsUsed, setHintsUsed] = useState(0);
   const [solved, setSolved] = useState(false);
+  const [save, events, saveError] = useRecorder(ch);
   const con = useConsole();
   const py = usePyStatus();
 
@@ -306,12 +362,12 @@ function CodeChallenge({ ch, data }) {
     if (!res.compile_error && res.total > 0 && res.passed === res.total) {
       setTags([]);
       setSolved(true);
-      record(ch.id, 'solved', { hints: hintsUsed });
+      await save('solved', { hints: hintsUsed, code, passed: res.passed, total: res.total });
     } else {
       const findings = res.compile_error ? [] : await runner.check(code).catch(() => []);
       const found = classify(res, Array.isArray(findings) ? findings : [], { type: ch.type });
       setTags(found);
-      record(ch.id, 'wrong', { tags: found, hints: hintsUsed });
+      await save('wrong', { tags: found, hints: hintsUsed, code, passed: res.passed ?? 0, total: res.total ?? ch.tests.length, error_type: firstError?.type });
     }
   });
 
@@ -327,16 +383,18 @@ function CodeChallenge({ ch, data }) {
         </>
       } />
       {solved && results?.passed === results?.total ? (
-        <Solved ch={ch} explain={ch.explain} data={data}>
+        <Solved ch={ch} explain={ch.explain} data={data} events={events}>
           <p>{t('test.allPassed', { total: results.total })}</p>
         </Solved>
       ) : (
         <>
           <Results res={results} tests={tests} />
           <Coach tags={tags} misconceptions={data.misconceptions} />
+          <LevelChanges events={events} data={data} />
           <Hints hints={ch.hints} used={hintsUsed} onUse={() => setHintsUsed((n) => n + 1)} />
         </>
       )}
+      <SaveWarning error={saveError} />
       {!results && <Console con={con} />}
       <ErrorPanel error={error} />
     </>

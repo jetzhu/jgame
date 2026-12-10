@@ -1,0 +1,399 @@
+// JSON API: sign-in (parents by password, kids by avatar + PIN on a trusted device), families and learners,
+// attempts and progress. Cookie sessions; CSRF-safe through SameSite=Strict cookies plus an Origin check.
+//
+// Roles: admin (a parent who can also invite other families), parent, learner. A parent sees only their own family.
+import { hashSecret, verifySecret, newToken, tokenHash, validPassword, validPin, validUsername, parseCookies, cookie, Lockout, RateLimit } from './auth.js';
+import { masteryPercent } from '../engine/mastery.js';
+
+export const AVATARS = ['🦊', '🐼', '🐯', '🐸', '🐙', '🦄', '🐲', '🐧', '🐢', '🦁', '🐨', '🐳', '🦉', '🐝', '🚀', '🤖'];
+export const LOCALES = ['en', 'zh'];
+const HOUR = 3600000;
+const DAY = 24 * HOUR;
+export const TTL = { parent: 7 * DAY, learner: 60 * DAY, device: 365 * DAY, invite: 3 * DAY, setup: DAY, reset: DAY };
+const SID = 'jcode_sid';
+const DEV = 'jcode_dev';
+const MAX_BODY = 256 * 1024;
+
+class HttpError extends Error {
+  constructor(status, code, extra = {}) {
+    super(code);
+    Object.assign(this, { status, code, extra });
+  }
+}
+const fail = (status, code, extra) => {
+  throw new HttpError(status, code, extra);
+};
+
+function readJson(req) {
+  return new Promise((resolve, reject) => {
+    let size = 0;
+    const chunks = [];
+    req.on('data', (c) => {
+      size += c.length;
+      if (size > MAX_BODY) {
+        reject(new HttpError(413, 'too_large'));
+        req.destroy();
+      } else chunks.push(c);
+    });
+    req.on('end', () => {
+      if (!chunks.length) return resolve({});
+      try {
+        const v = JSON.parse(Buffer.concat(chunks).toString('utf8'));
+        resolve(v && typeof v === 'object' && !Array.isArray(v) ? v : {});
+      } catch {
+        reject(new HttpError(400, 'bad_json'));
+      }
+    });
+    req.on('error', reject);
+  });
+}
+
+const str = (v, max = 100) => (typeof v === 'string' ? v.trim().slice(0, max) : '');
+const int = (v, lo, hi, dflt = null) => (Number.isInteger(v) && v >= lo && v <= hi ? v : dflt);
+
+export function createApi({ store, base = '', now = Date.now }) {
+  const cookiePath = `${base.replace(/\/$/, '')}/`;
+  const pinLock = new Lockout({ max: 5, windowMs: 10 * 60000, lockMs: 10 * 60000, now });
+  const pwLock = new Lockout({ max: 8, windowMs: 15 * 60000, lockMs: 15 * 60000, now });
+  const ipLimit = new RateLimit({ max: 30, windowMs: 10 * 60000, now });
+  const attemptLimit = new RateLimit({ max: 120, windowMs: 60000, now });
+
+  const ip = (req) => {
+    const remote = req.socket.remoteAddress || '';
+    const fwd = req.headers['x-forwarded-for'];
+    return (/^(::ffff:)?127\.|^::1$/.test(remote) && fwd ? String(fwd).split(',')[0].trim() : remote) || 'unknown';
+  };
+  const secure = (req) => req.headers['x-forwarded-proto'] === 'https';
+  const setCookie = (req, res, name, value, maxAgeMs) => {
+    const prev = res.getHeader('Set-Cookie') || [];
+    res.setHeader('Set-Cookie', [...prev, cookie(name, value, { maxAgeMs, path: cookiePath, secure: secure(req) })]);
+  };
+
+  function who(req) {
+    const c = parseCookies(req.headers.cookie);
+    const user = c[SID] ? store.sessionUser(tokenHash(c[SID])) : null;
+    const deviceFamily = c[DEV] ? store.deviceFamily(tokenHash(c[DEV])) : null;
+    return { user, deviceFamily, cookies: c };
+  }
+
+  function startSession(req, res, user) {
+    const old = parseCookies(req.headers.cookie)[SID];
+    if (old) store.dropSession(tokenHash(old));
+    const t = newToken();
+    const ttl = user.role === 'learner' ? TTL.learner : TTL.parent;
+    store.addSession(tokenHash(t), user.id, ttl);
+    setCookie(req, res, SID, t, ttl);
+  }
+
+  const publicUser = (u) =>
+    u && {
+      id: u.id,
+      role: u.role,
+      name: u.display_name,
+      avatar: u.avatar,
+      locale: u.locale,
+      username: u.username ?? undefined,
+      family: u.family_id ? { id: u.family_id, name: store.family(u.family_id)?.name } : null,
+    };
+
+  const requireParent = (u) => {
+    if (!u) fail(401, 'signed_out');
+    if (u.role === 'learner') fail(403, 'parents_only');
+    return u;
+  };
+  const requireLearner = (u) => {
+    if (!u) fail(401, 'signed_out');
+    if (u.role !== 'learner') fail(403, 'learners_only');
+    return u;
+  };
+  const ownLearner = (u, id) => {
+    const l = store.user(id);
+    if (!l || l.role !== 'learner' || l.family_id !== u.family_id) fail(404, 'no_such_learner');
+    return l;
+  };
+
+  function learnerSummary(l) {
+    const p = store.progress(l.id);
+    const practiced = store.content.units.flatMap((u) => u.kps).filter((k) => k.challenges.length).map((k) => k.id);
+    const levels = {};
+    for (const k of practiced) {
+      const lv = p.states[k]?.level || 'new';
+      levels[lv] = (levels[lv] || 0) + 1;
+    }
+    return {
+      id: l.id,
+      name: l.display_name,
+      avatar: l.avatar,
+      grade: l.grade,
+      locale: l.locale,
+      solved: Object.values(p.c).filter((s) => s.solved).length,
+      attempts: p.history.length ? store.activity(l.id, 0).total.n : 0,
+      last: p.history.at(-1)?.at ?? null,
+      mastery: masteryPercent(practiced, p.states),
+      levels,
+    };
+  }
+
+  function learnerFields(body, { creating }) {
+    const f = {};
+    if (creating || 'name' in body) {
+      f.display_name = str(body.name, 30);
+      if (!f.display_name) fail(400, 'name_required');
+    }
+    if (creating || 'avatar' in body) {
+      if (!AVATARS.includes(body.avatar)) fail(400, 'bad_avatar');
+      f.avatar = body.avatar;
+    }
+    if (creating || 'pin' in body) {
+      if (!validPin(body.pin)) fail(400, 'bad_pin');
+      f.pin_hash = hashSecret(body.pin);
+    }
+    if ('grade' in body) f.grade = int(body.grade, 1, 12);
+    if ('locale' in body) f.locale = LOCALES.includes(body.locale) ? body.locale : null;
+    return f;
+  }
+
+  function cleanAttempt(b) {
+    const ch = store.content.challenges[b.challenge_id];
+    if (!ch) fail(400, 'unknown_challenge');
+    if (!['solved', 'wrong', 'revealed'].includes(b.outcome)) fail(400, 'bad_outcome');
+    const tags = Array.isArray(b.tags) ? b.tags.filter((t) => typeof t === 'string' && store.content.misconceptions[t]).slice(0, 5) : [];
+    return {
+      challenge_id: b.challenge_id,
+      outcome: b.outcome,
+      tags,
+      hints: int(b.hints, 0, 10, 0),
+      passed: int(b.passed, 0, 1000),
+      total: int(b.total, 0, 1000),
+      error_type: str(b.error_type, 60) || null,
+      choice: typeof b.choice === 'string' ? b.choice.slice(0, 500) : null,
+      code: typeof b.code === 'string' ? b.code.slice(0, 20000) : null,
+      duration_ms: int(b.duration_ms, 0, 864e5),
+    };
+  }
+
+  // ------------------------------------------------------------------------------------------ routes
+
+  const routes = {
+    'GET /api/me': (req) => {
+      const { user, deviceFamily } = who(req);
+      const device = deviceFamily
+        ? { family: store.family(deviceFamily)?.name, learners: store.learners(deviceFamily).map((l) => ({ id: l.id, name: l.display_name, avatar: l.avatar })) }
+        : null;
+      return { user: publicUser(user), device };
+    },
+
+    'POST /api/login': async (req, res) => {
+      const b = await readJson(req);
+      const username = str(b.username, 64).toLowerCase();
+      if (!ipLimit.take(`ip:${ip(req)}`)) fail(429, 'slow_down');
+      const left = pwLock.locked(username);
+      if (left) fail(429, 'locked', { retry_after_s: Math.ceil(left / 1000) });
+      const u = username ? store.userByName(username) : null;
+      if (!verifySecret(String(b.password ?? ''), u?.pw_hash) || !u || u.role === 'learner') {
+        pwLock.fail(username);
+        fail(401, 'wrong_login');
+      }
+      pwLock.ok(username);
+      startSession(req, res, u);
+      return { user: publicUser(u) };
+    },
+
+    'POST /api/login/pin': async (req, res) => {
+      const b = await readJson(req);
+      const { deviceFamily } = who(req);
+      if (!deviceFamily) fail(403, 'device_not_trusted');
+      if (!ipLimit.take(`ip:${ip(req)}`)) fail(429, 'slow_down');
+      const l = store.user(int(b.learner_id, 1, 1e12, 0));
+      if (!l || l.role !== 'learner' || l.family_id !== deviceFamily) fail(404, 'no_such_learner');
+      const key = `pin:${l.id}`;
+      const left = pinLock.locked(key);
+      if (left) fail(429, 'locked', { retry_after_s: Math.ceil(left / 1000) });
+      if (!verifySecret(String(b.pin ?? ''), l.pin_hash)) {
+        pinLock.fail(key);
+        fail(401, 'wrong_pin');
+      }
+      pinLock.ok(key);
+      startSession(req, res, l);
+      return { user: publicUser(l) };
+    },
+
+    'POST /api/logout': (req, res) => {
+      const t = parseCookies(req.headers.cookie)[SID];
+      if (t) store.dropSession(tokenHash(t));
+      setCookie(req, res, SID, '', 0);
+      return { ok: true };
+    },
+
+    'GET /api/invite/:token': (req, res, [token]) => {
+      const inv = store.invite(tokenHash(token));
+      if (!inv) fail(404, 'invite_invalid');
+      return { kind: inv.kind, username: inv.kind === 'reset' ? store.user(inv.user_id)?.username : undefined };
+    },
+
+    'POST /api/invite/:token': async (req, res, [token]) => {
+      const b = await readJson(req);
+      const hash = tokenHash(token);
+      const inv = store.invite(hash);
+      if (!inv) fail(404, 'invite_invalid');
+      if (!validPassword(b.password)) fail(400, 'bad_password');
+      let user;
+      if (inv.kind === 'reset') {
+        user = store.user(inv.user_id);
+        if (!user) fail(404, 'invite_invalid');
+        if (!store.useInvite(hash)) fail(404, 'invite_invalid');
+        store.updateUser(user.id, { pw_hash: hashSecret(b.password) });
+        store.dropSessionsOf(user.id);
+      } else {
+        const username = str(b.username, 64);
+        const family = str(b.family_name, 40);
+        const name = str(b.name, 30) || username;
+        if (!validUsername(username)) fail(400, 'bad_username');
+        if (!family) fail(400, 'family_required');
+        if (store.userByName(username)) fail(409, 'username_taken');
+        user = store.tx(() => {
+          if (store.q('UPDATE invites SET used_at = ? WHERE token_hash = ? AND used_at IS NULL').run(now(), hash).changes !== 1) fail(404, 'invite_invalid');
+          const fid = store.createFamily(family);
+          const id = store.createUser({ family_id: fid, role: inv.kind === 'admin' ? 'admin' : 'parent', username: username.toLowerCase(), display_name: name, pw_hash: hashSecret(b.password) });
+          return store.user(id);
+        });
+      }
+      startSession(req, res, user);
+      return { user: publicUser(user) };
+    },
+
+    // ---- parents
+    'GET /api/family': (req) => {
+      const u = requireParent(who(req).user);
+      const { deviceFamily } = who(req);
+      return {
+        family: store.family(u.family_id),
+        learners: store.learners(u.family_id).map((l) => learnerSummary(l)),
+        device_trusted: deviceFamily === u.family_id,
+        avatars: AVATARS,
+      };
+    },
+
+    'POST /api/learners': async (req) => {
+      const u = requireParent(who(req).user);
+      const f = learnerFields(await readJson(req), { creating: true });
+      if (store.learners(u.family_id).length >= 12) fail(400, 'too_many_learners');
+      const id = store.createUser({ ...f, family_id: u.family_id, role: 'learner' });
+      return { learner: learnerSummary(store.user(id)) };
+    },
+
+    'PUT /api/learners/:id': async (req, res, [id]) => {
+      const u = requireParent(who(req).user);
+      const l = ownLearner(u, Number(id));
+      const b = await readJson(req);
+      const f = learnerFields(b, { creating: false });
+      store.updateUser(l.id, f);
+      if (f.pin_hash) {
+        store.dropSessionsOf(l.id);
+        pinLock.ok(`pin:${l.id}`);
+      }
+      return { learner: learnerSummary(store.user(l.id)) };
+    },
+
+    'GET /api/learners/:id': (req, res, [id]) => {
+      const u = requireParent(who(req).user);
+      const l = ownLearner(u, Number(id));
+      return { learner: learnerSummary(l), progress: store.progress(l.id), activity: store.activity(l.id) };
+    },
+
+    'POST /api/device': (req, res) => {
+      const u = requireParent(who(req).user);
+      const old = parseCookies(req.headers.cookie)[DEV];
+      if (old) store.dropDevice(tokenHash(old));
+      const t = newToken();
+      store.addDevice(tokenHash(t), u.family_id, u.id, TTL.device);
+      setCookie(req, res, DEV, t, TTL.device);
+      return { device_trusted: true };
+    },
+
+    'DELETE /api/device': (req, res) => {
+      const t = parseCookies(req.headers.cookie)[DEV];
+      if (t) store.dropDevice(tokenHash(t));
+      setCookie(req, res, DEV, '', 0);
+      return { device_trusted: false };
+    },
+
+    // ---- admin
+    'POST /api/admin/invites': (req) => {
+      const u = requireParent(who(req).user);
+      if (u.role !== 'admin') fail(403, 'admins_only');
+      const t = newToken();
+      store.addInvite(tokenHash(t), 'parent', { createdBy: u.id, ttlMs: TTL.invite });
+      return { token: t, expires_at: now() + TTL.invite };
+    },
+
+    'GET /api/admin/families': (req) => {
+      const u = requireParent(who(req).user);
+      if (u.role !== 'admin') fail(403, 'admins_only');
+      return { families: store.families() };
+    },
+
+    // ---- learners
+    'GET /api/progress': (req) => {
+      const l = requireLearner(who(req).user);
+      return store.progress(l.id);
+    },
+
+    'POST /api/attempts': async (req) => {
+      const l = requireLearner(who(req).user);
+      if (!attemptLimit.take(`a:${l.id}`)) fail(429, 'slow_down');
+      const r = store.recordAttempt(l.id, cleanAttempt(await readJson(req)));
+      return { attempt_id: r.attempt_id, events: r.events, challenge_status: r.status, states: r.states };
+    },
+
+    'POST /api/import': async (req) => {
+      const l = requireLearner(who(req).user);
+      const b = await readJson(req);
+      const list = (Array.isArray(b.attempts) ? b.attempts : []).slice(0, 500).flatMap((a) => {
+        if (!a || !store.content.challenges[a.challenge_id] || !['solved', 'wrong', 'revealed'].includes(a.outcome)) return [];
+        const at = int(a.at, 1.5e12, now(), null);
+        if (!at) return [];
+        const tags = Array.isArray(a.tags) ? a.tags.filter((t) => store.content.misconceptions[t]).slice(0, 5) : [];
+        return [{ challenge_id: a.challenge_id, outcome: a.outcome, tags, hints: int(a.hints, 0, 10, 0), at }];
+      });
+      const n = store.importAttempts(l.id, list);
+      return { imported: n, progress: store.progress(l.id) };
+    },
+  };
+
+  // compile "METHOD /path/:param" into matchers
+  const table = Object.entries(routes).map(([key, fn]) => {
+    const [method, pattern] = key.split(' ');
+    const re = new RegExp(`^${pattern.replace(/:[a-z]+/g, '([^/]+)')}$`);
+    return { method, re, fn };
+  });
+
+  /** Handle /api/* (except /api/health). Returns false if no route matched. */
+  return async function handle(req, res, urlPath, sendJson) {
+    const matches = table.filter((r) => r.re.test(urlPath));
+    if (!matches.length) return false;
+    const route = matches.find((r) => r.method === req.method);
+    if (!route) {
+      sendJson(res, 405, { error: 'method_not_allowed' });
+      return true;
+    }
+    try {
+      if (req.method !== 'GET') {
+        // CSRF: cookies are SameSite=Strict; also refuse cross-site requests by Origin
+        const origin = req.headers.origin;
+        const host = req.headers['x-forwarded-host'] || req.headers.host;
+        if (origin && (() => { try { return new URL(origin).host !== host; } catch { return true; } })()) fail(403, 'bad_origin');
+      }
+      const args = urlPath.match(route.re).slice(1).map(decodeURIComponent);
+      const out = await route.fn(req, res, args);
+      sendJson(res, 200, out);
+    } catch (e) {
+      if (e instanceof HttpError) sendJson(res, e.status, { error: e.code, ...e.extra });
+      else {
+        console.error('api error', req.method, urlPath, e);
+        sendJson(res, 500, { error: 'server_error' });
+      }
+    }
+    return true;
+  };
+}
