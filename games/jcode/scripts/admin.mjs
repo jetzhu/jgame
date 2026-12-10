@@ -8,6 +8,7 @@
 //   JCODE_DATA=~/srv/jcode-data node scripts/admin.mjs ai                 # AI tutor settings (keys never shown)
 //   JCODE_DATA=~/srv/jcode-data node scripts/admin.mjs ai-backup <base_url> <model>   # a local model as the backup AI
 //   JCODE_DATA=~/srv/jcode-data node scripts/admin.mjs ai-backup off
+//   JCODE_DATA=~/srv/jcode-data node scripts/admin.mjs mail               # email settings, who gets the weekly email, recent sends
 //
 // JCODE_URL sets the site address in the printed links (default https://jgame.duckdns.org/jcode/).
 import fs from 'node:fs';
@@ -16,6 +17,9 @@ import { Store } from '../src/server/store.js';
 import { newToken, tokenHash } from '../src/server/auth.js';
 import { TTL } from '../src/server/api.js';
 import { cleanSettings, DEFAULT_SETTINGS, NO_PROVIDER } from '../src/server/ai/tutor.js';
+import { cleanMail, DEFAULT_MAIL, PASSWORD_ENV } from '../src/server/mail.js';
+import { lastWeek, sendTime } from '../src/server/weekly-mail.js';
+import { Secrets } from '../src/server/ai/secrets.js';
 
 const root = path.resolve(import.meta.dirname, '..');
 const DATA = path.resolve(process.env.JCODE_DATA || path.join(root, 'data'));
@@ -59,11 +63,23 @@ try {
     console.log(`  primary:  ${show(s.primary)}`);
     console.log(`  fallback: ${show(s.fallback)}`);
     console.log(`  monthly cap: ${cap}; per child per day: ${s.daily_cap_cloud} cloud, ${s.daily_cap_local} local`);
+  } else if (cmd === 'mail') {
+    const m = cleanMail(store.setting('mail', null) || DEFAULT_MAIL);
+    const pw = new Secrets(DATA).get(m.password_ref) ? 'saved' : process.env[PASSWORD_ENV] ? `env var ${PASSWORD_ENV}` : 'none';
+    console.log(`Email: ${m.enabled ? 'on' : 'off'}`);
+    console.log(`  server: ${m.host || '-'}:${m.port} (${m.security}), user ${m.user || '-'}, password: ${pw}`);
+    console.log(`  from: ${m.from_name} <${m.from || '-'}>; links to ${m.site_url || '-'}`);
+    const w = lastWeek(Date.now());
+    const next = sendTime(w, m.send_hour) > Date.now() ? w : lastWeek(sendTime(w, m.send_hour) + 7 * 86400000);
+    console.log(`  weekly emails: Mondays from ${m.send_hour}:00; next one covers the week of ${next.start}`);
+    const parents = store.q("SELECT username, email, email_verified, weekly_email FROM users WHERE role != 'learner' AND email IS NOT NULL ORDER BY id").all();
+    for (const p of parents) console.log(`  ${p.username}: ${p.email} ${p.email_verified ? '(confirmed)' : '(not confirmed)'}, weekly ${p.weekly_email ? 'on' : 'off'}`);
+    for (const r of store.recentMail(10)) console.log(`  ${new Date(r.created_at).toLocaleString()} ${r.kind}${r.week_start ? ` ${r.week_start}` : ''} ${r.username || ''} ${r.status}${r.error ? `: ${r.error}` : ''}`);
   } else if (cmd === 'list') {
     console.log(`database: ${store.file}`);
     for (const f of store.families()) console.log(`#${f.id} ${f.name}: parents ${f.parents || '-'}, ${f.learners} learner(s)`);
   } else {
-    console.log('usage: node scripts/admin.mjs setup | invite | reset <username> | list | ai | ai-backup <base_url> <model> | ai-backup off');
+    console.log('usage: node scripts/admin.mjs setup | invite | reset <username> | list | ai | ai-backup <base_url> <model> | ai-backup off | mail');
     process.exitCode = 2;
   }
 } catch (e) {

@@ -1,0 +1,338 @@
+// The weekly summary by email: mail settings (the password stays on the server), confirming a parent's address,
+// the Monday sender (once per parent and week, only weeks after opting in, retries with a pause, an optional AI
+// note), the email itself (escaped, in the parent's language), and the "stop these emails" link.
+import { test, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { startServer, makeClient, adminCli } from './helpers.js';
+import { Store } from '../src/server/store.js';
+import { Secrets } from '../src/server/ai/secrets.js';
+import { createMailer, cleanMail, validEmail } from '../src/server/mail.js';
+import { createWeeklyMail, renderWeekly, lastWeek, sendTime } from '../src/server/weekly-mail.js';
+import { weekOf } from '../src/server/weekly.js';
+
+const content = JSON.parse(fs.readFileSync(new URL('../public/content.json', import.meta.url)));
+const HOUR = 3600000;
+const DAY = 24 * HOUR;
+const at = (y, m, d, h = 0, min = 0) => new Date(y, m - 1, d, h, min).getTime(); // local time
+
+// ------------------------------------------------------------------------------------------ units
+
+test('mail settings are checked; email addresses too', () => {
+  const s = cleanMail({ enabled: true, host: 'smtp.x.com; rm', port: 99999, security: 'weird', from: 'not an email', send_hour: 30, site_url: 'https://a.b/jcode' });
+  assert.equal(s.host, 'smtp.x.comrm');
+  assert.equal(s.port, 587);
+  assert.equal(s.security, 'starttls');
+  assert.equal(s.from, '');
+  assert.equal(s.send_hour, 8);
+  assert.equal(s.site_url, 'https://a.b/jcode/');
+  assert.equal(cleanMail({ site_url: 'javascript:alert(1)' }).site_url, '');
+  assert.ok(validEmail('a.b+c@example.co.uk'));
+  for (const bad of ['', 'a@b', 'a b@c.com', 'a@b.com>', '<a@b.com>', 'a@b.com,c@d.com']) assert.ok(!validEmail(bad), bad);
+});
+
+test('the mail password and the AI keys share the secrets file without wiping each other', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'jcode-sec-'));
+  try {
+    const sec = new Secrets(dir);
+    const ai = sec.add('sk-ai-key-1234');
+    const mail = sec.add('mail-pass-5678', 'm');
+    sec.keepOnly([ai]); // the AI page saving
+    assert.equal(sec.get(mail), 'mail-pass-5678');
+    sec.keepOnly([], 'm'); // the mail page removing its password
+    assert.equal(sec.get(ai), 'sk-ai-key-1234');
+    assert.equal(sec.get(mail), '');
+    assert.equal((fs.statSync(path.join(dir, 'secrets.json')).mode & 0o777).toString(8), '600');
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('the email: one section per child, escaped, in the parent language, with the Khan link and stop link', () => {
+  const week = weekOf(at(2026, 12, 9));
+  const summary = {
+    week: { start: week.start, end: week.end },
+    days: 3,
+    minutes: 40,
+    attempts: 9,
+    solved: 7,
+    first_try: 4,
+    level_ups: [{ kp: 'types.quotes', from: 'familiar', to: 'proficient' }],
+    drops: [],
+    mistakes: [{ tag: 'types.quoted_number', n: 2 }],
+    reviews: { passed: 1, missed: 0 },
+    coach_questions: 2,
+    previous: { days: 1, minutes: 40, solved: 9 },
+    due_reviews: [],
+    focus: [{ kp: 'var.assign', level: 'familiar' }],
+  };
+  const kid = { learner: { id: 5, display_name: '<b>Zed</b>', avatar: '🐼' }, summary, ai: 'Great & steady week.', url: 'https://x/jcode/#/family/5' };
+  const empty = { learner: { id: 6, display_name: 'Amy', avatar: '🦊' }, summary: { ...summary, attempts: 0, focus: [] }, ai: null, url: '' };
+  const m = renderWeekly({ parent: { display_name: 'Pat' }, kids: [kid, empty], week, locale: 'en', content, links: { off: 'https://x/jcode/#/email/off/tok' } });
+  assert.match(m.subject, /<b>Zed<\/b>, Amy \(Dec 7 – Dec 13\)/, 'the subject is plain text');
+  assert.ok(m.html.includes('&lt;b&gt;Zed&lt;/b&gt;') && !m.html.includes('<b>Zed</b>'), 'names are escaped in HTML');
+  assert.ok(m.html.includes('Great &amp; steady week.'));
+  assert.match(m.text, /- 3 days practiced \(↑ 2 from last week\)/);
+  assert.match(m.text, /- 40 minutes, about \(same as last week\)/);
+  assert.match(m.text, /Familiar → Proficient/);
+  assert.match(m.text, /No practice this week\./, 'a child who did not practice still gets a line');
+  assert.ok(m.html.includes('khanacademy.org'), 'Work on … links to the Khan lesson');
+  assert.ok(m.text.includes('Stop these emails: https://x/jcode/#/email/off/tok'));
+  const zh = renderWeekly({ parent: { display_name: 'Pat' }, kids: [kid], week, locale: 'zh', content, links: {} });
+  assert.match(zh.subject, /每周小结.*12月7日 – 12月13日/);
+  assert.match(zh.text, /把值存进变量/, 'skill titles in Chinese');
+});
+
+// the Monday sender, with a clock we control
+function family(store, { email = 'pat@example.com', verified = 1, weekly = 1, since, ai = 1, locale = 'en' } = {}) {
+  const fid = store.createFamily('F');
+  const pid = store.createUser({ family_id: fid, role: 'parent', username: `p${fid}`, display_name: 'Pat', locale });
+  store.updateUser(pid, { email, email_verified: verified, weekly_email: weekly, weekly_since: since, weekly_ai: ai, email_off: `off${fid}` });
+  const kid = store.createUser({ family_id: fid, role: 'learner', display_name: `Kid${fid}`, avatar: '🐼' });
+  return { pid, kid };
+}
+
+function setup({ mock = true, transportFor, tutor = null } = {}) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'jcode-mail-'));
+  const clock = { t: at(2026, 12, 9, 10) }; // Wednesday
+  const store = new Store(dir, content, { now: () => clock.t });
+  const prev = process.env.JCODE_MAIL_MOCK;
+  if (mock) process.env.JCODE_MAIL_MOCK = '1';
+  else delete process.env.JCODE_MAIL_MOCK;
+  const secrets = new Secrets(dir);
+  const mailer = createMailer({ store, secrets, now: () => clock.t, transportFor });
+  mailer.save({ enabled: true, host: 'smtp.example.com', user: 'site@example.com', password: 'pw-123456', from: 'site@example.com', send_hour: 8, site_url: 'https://x/jcode/' });
+  const quiet = { log() {}, warn() {} };
+  const weekly = createWeeklyMail({ store, mailer, tutor, now: () => clock.t, log: quiet });
+  const done = () => {
+    store.close();
+    fs.rmSync(dir, { recursive: true, force: true });
+    if (prev === undefined) delete process.env.JCODE_MAIL_MOCK;
+    else process.env.JCODE_MAIL_MOCK = prev;
+  };
+  return { store, mailer, weekly, clock, done };
+}
+
+test('Monday: each opted-in parent gets last week once; not before the hour, not for weeks before opting in', async () => {
+  const { store, mailer, weekly, clock, done } = setup();
+  try {
+    const a = family(store, { since: at(2026, 12, 1) });
+    family(store, { since: at(2026, 12, 14, 7) }); // turned on after the week ended
+    family(store, { since: at(2026, 12, 1), verified: 0 }); // never confirmed
+    family(store, { since: at(2026, 12, 1), weekly: 0 }); // turned off
+    store.recordAttempt(a.kid, { challenge_id: 'types-quotes-01', outcome: 'solved' });
+    clock.t = at(2026, 12, 14, 7, 59);
+    assert.deepEqual(await weekly.tick(), { skipped: 'not_yet', week: '2026-12-07' });
+    clock.t = at(2026, 12, 14, 8, 5);
+    assert.deepEqual(await weekly.tick(), { week: '2026-12-07', sent: 1, failed: 0 });
+    assert.equal(mailer.outbox.length, 1);
+    const m = mailer.outbox[0];
+    assert.equal(m.to, 'pat@example.com');
+    assert.match(m.subject, /Kid1/);
+    assert.match(m.text, /1 solved \(of 1 tries\)/);
+    assert.ok(m.text.includes('https://x/jcode/#/email/off/off1'));
+    assert.ok(m.headers['List-Unsubscribe'].includes('#/email/off/off1'));
+    clock.t += 3 * HOUR;
+    assert.deepEqual(await weekly.tick(), { week: '2026-12-07', sent: 0, failed: 0 }, 'not twice');
+    // a server that was down on Monday catches up later that week, but never sends older weeks
+    clock.t = at(2026, 12, 23, 12);
+    assert.deepEqual(await weekly.tick(), { week: '2026-12-14', sent: 2, failed: 0 }, 'both opted-in parents, for the week of the 14th');
+    assert.equal(lastWeek(at(2026, 12, 23)).start, '2026-12-14');
+    assert.equal(sendTime(weekOf(at(2026, 12, 9)), 8), at(2026, 12, 14, 8));
+  } finally {
+    done();
+  }
+});
+
+test('a failed send is retried an hour later, at most 3 times; nothing is sent while email is switched off', async () => {
+  let calls = 0;
+  const transportFor = (cfg) => {
+    assert.deepEqual(cfg.auth, { user: 'site@example.com', pass: 'pw-123456' });
+    assert.equal(cfg.requireTLS, true);
+    return {
+      async sendMail() {
+        calls++;
+        throw Object.assign(new Error('535 bad login'), { code: 'EAUTH' });
+      },
+    };
+  };
+  const { store, mailer, weekly, clock, done } = setup({ mock: false, transportFor });
+  try {
+    family(store, { since: at(2026, 12, 1) });
+    clock.t = at(2026, 12, 14, 9);
+    assert.equal((await weekly.tick()).failed, 1);
+    clock.t += 30 * 60000;
+    assert.equal((await weekly.tick()).failed, 0, 'waits an hour');
+    clock.t += 31 * 60000;
+    assert.equal((await weekly.tick()).failed, 1);
+    clock.t += 2 * HOUR;
+    assert.equal((await weekly.tick()).failed, 1);
+    clock.t += 2 * HOUR;
+    assert.equal((await weekly.tick()).failed, 0, 'gives up after 3');
+    assert.equal(calls, 3);
+    const log = store.recentMail(5);
+    assert.equal(log[0].status, 'failed');
+    assert.match(log[0].error, /EAUTH/);
+    mailer.save({ ...mailer.settings(), enabled: false });
+    assert.deepEqual(await weekly.tick(), { skipped: 'off' });
+  } finally {
+    done();
+  }
+});
+
+test('the AI note: written for kids who practiced when the parent wants it; never blocks the email', async () => {
+  const asked = [];
+  const tutor = {
+    siteStatus: () => ({ available: true }),
+    async summarize(learner, summary, locale) {
+      asked.push(learner.id);
+      if (learner.display_name === 'Kid2') throw Object.assign(new Error('x'), { code: 'unavailable' });
+      return { text: `AI note (${locale})` };
+    },
+  };
+  const { store, mailer, weekly, clock, done } = setup({ tutor });
+  try {
+    const a = family(store, { since: at(2026, 12, 1), locale: 'zh' });
+    const b = family(store, { since: at(2026, 12, 1), email: 'b@example.com' });
+    const c = family(store, { since: at(2026, 12, 1), email: 'c@example.com', ai: 0 });
+    for (const f of [a, b, c]) store.recordAttempt(f.kid, { challenge_id: 'types-quotes-01', outcome: 'solved' });
+    clock.t = at(2026, 12, 14, 9);
+    assert.equal((await weekly.tick()).sent, 3, 'an AI failure still sends the email');
+    assert.deepEqual(asked, [a.kid, b.kid], 'not for the parent who turned the AI note off');
+    const byTo = Object.fromEntries(mailer.outbox.map((m) => [m.to, m]));
+    assert.match(byTo['pat@example.com'].text, /AI note \(zh\)/);
+    assert.match(byTo['pat@example.com'].subject, /每周小结/);
+    assert.ok(!/AI note/.test(byTo['b@example.com'].text));
+    assert.ok(!/AI note/.test(byTo['c@example.com'].text));
+  } finally {
+    done();
+  }
+});
+
+test('a real SMTP conversation (nodemailer to a tiny local server): headers, both parts, UTF-8', async () => {
+  const net = await import('node:net');
+  const got = { lines: [], data: '' };
+  const server = net.createServer((sock) => {
+    let inData = false;
+    let buf = '';
+    sock.write('220 test ESMTP\r\n');
+    sock.on('data', (d) => {
+      buf += d.toString('utf8');
+      let i;
+      while ((i = buf.indexOf('\r\n')) >= 0) {
+        const line = buf.slice(0, i);
+        buf = buf.slice(i + 2);
+        if (inData) {
+          if (line === '.') {
+            inData = false;
+            sock.write('250 queued\r\n');
+          } else got.data += `${line}\n`;
+          continue;
+        }
+        got.lines.push(line);
+        if (/^EHLO/i.test(line)) sock.write('250-test\r\n250 8BITMIME\r\n');
+        else if (/^DATA/i.test(line)) {
+          inData = true;
+          sock.write('354 go\r\n');
+        } else if (/^QUIT/i.test(line)) sock.end('221 bye\r\n');
+        else sock.write('250 ok\r\n');
+      }
+    });
+  });
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  const { store, mailer, done } = setup({ mock: false });
+  try {
+    mailer.save({ enabled: true, host: '127.0.0.1', port: server.address().port, security: 'none', user: '', from: 'site@example.com', from_name: 'jcode' });
+    assert.equal(mailer.ready(), true, 'no user: no password needed (a local relay)');
+    await mailer.send({ to: 'pat@example.com', subject: 'jcode 每周小结', text: 'hello 你好', html: '<p>hello 你好</p>', headers: { 'List-Unsubscribe': '<https://x/off>' } });
+    assert.ok(got.lines.some((l) => /^MAIL FROM:<site@example.com>/i.test(l)));
+    assert.ok(got.lines.some((l) => /^RCPT TO:<pat@example.com>/i.test(l)));
+    assert.match(got.data, /^From: jcode <site@example.com>$/m);
+    assert.match(got.data, /^Subject: =\?UTF-8\?/m, 'a non-ASCII subject is encoded');
+    assert.match(got.data, /^List-Unsubscribe: <https:\/\/x\/off>$/m);
+    assert.match(got.data, /multipart\/alternative/);
+    assert.match(got.data, /text\/html/);
+  } finally {
+    done();
+    server.close();
+  }
+});
+
+// ------------------------------------------------------------------------------------------ over HTTP
+
+let srv, admin, parent2, kidId;
+const outbox = () => (fs.existsSync(path.join(srv.data, 'outbox')) ? fs.readdirSync(path.join(srv.data, 'outbox')).sort().map((f) => JSON.parse(fs.readFileSync(path.join(srv.data, 'outbox', f), 'utf8'))) : []);
+
+before(async () => {
+  srv = await startServer({ JCODE_MAIL_MOCK: '1' });
+  admin = makeClient(srv.base);
+  parent2 = makeClient(srv.base);
+  const token = adminCli(srv.data, 'setup').match(/#\/invite\/([\w-]+)/)[1];
+  await admin.post(`/api/invite/${token}`, { family_name: 'F', username: 'admin1', password: 'correct horse' });
+  kidId = (await admin.post('/api/learners', { name: '<i>Zed</i>', avatar: '🐼', pin: '2468' })).learner.id;
+  const inv = (await admin.post('/api/admin/invites', {})).token;
+  await parent2.post(`/api/invite/${inv}`, { family_name: 'G', username: 'other1', password: 'correct horse' });
+});
+after(() => srv.stop());
+
+test('HTTP: nothing until the admin sets up email; the password never comes back', async () => {
+  const me = await admin.get('/api/me/email');
+  assert.equal(me.mail_ready, false);
+  assert.equal((await admin.put('/api/me/email', { email: 'pat@example.com' })).error, 'mail_off');
+  assert.equal((await parent2.get('/api/admin/mail')).status, 403, 'site admin only');
+  const r = await admin.put('/api/admin/mail', { enabled: true, host: 'smtp.example.com', port: 465, security: 'tls', user: 'site@example.com', password: 'secret-pass-1234', from: 'site@example.com' });
+  assert.equal(r.settings.ready, true);
+  assert.equal(r.settings.password_hint, '…1234');
+  assert.ok(!JSON.stringify(r).includes('secret-pass'), 'no password in the reply');
+  assert.ok(!JSON.stringify(await admin.get('/api/admin/mail')).includes('secret-pass'));
+  assert.match(r.settings.site_url, /^http:\/\/127\.0\.0\.1:\d+\/$/, 'links point where the admin reached the site');
+  assert.ok(!fs.readFileSync(path.join(srv.data, 'jcode.db')).includes('secret-pass'), 'not in the database (or its backups)');
+  // keeps the saved password when the field is left empty
+  const again = await admin.put('/api/admin/mail', { ...r.settings, password: '' });
+  assert.equal(again.settings.password_hint, '…1234');
+  const t = await admin.post('/api/admin/mail/test', { ...r.settings, to: 'admin@example.com' });
+  assert.equal(t.ok, true);
+  assert.equal(outbox().at(-1).to, 'admin@example.com');
+});
+
+test('HTTP: a new address must be confirmed before anything else is sent to it', async () => {
+  assert.equal((await admin.put('/api/me/email', { email: 'nope' })).error, 'bad_email');
+  const r = await admin.put('/api/me/email', { email: 'pat@example.com', weekly: true, ai: true, locale: 'en' });
+  assert.equal(r.confirm_sent, true);
+  assert.equal(r.verified, false);
+  assert.equal(r.weekly, true);
+  const mail = outbox().at(-1);
+  assert.equal(mail.to, 'pat@example.com');
+  assert.match(mail.subject, /confirm/);
+  const token = mail.text.match(/#\/email\/confirm\/([\w-]+)/)[1];
+  assert.equal((await admin.post('/api/me/email/send', {})).error, 'email_unconfirmed');
+  const c = await makeClient(srv.base).post('/api/email/confirm', { token }); // works without signing in
+  assert.equal(c.email, 'pat@example.com');
+  assert.equal((await admin.post('/api/email/confirm', { token })).error, 'bad_token', 'one use');
+  assert.equal((await admin.get('/api/me/email')).verified, true);
+  // a different address starts over
+  await admin.put('/api/me/email', { email: 'pat2@example.com', weekly: true });
+  assert.equal((await admin.get('/api/me/email')).verified, false);
+  const t2 = outbox().at(-1).text.match(/#\/email\/confirm\/([\w-]+)/)[1];
+  await admin.post('/api/email/confirm', { token: t2 });
+});
+
+test('HTTP: "email it now" sends last week, escaped; the stop link turns the weekly email off', async () => {
+  const r = await admin.post('/api/me/email/send', {});
+  assert.equal(r.sent, true, JSON.stringify(r));
+  assert.equal(r.to, 'pat2@example.com');
+  const mail = outbox().at(-1);
+  assert.ok(mail.html.includes('&lt;i&gt;Zed&lt;/i&gt;'));
+  assert.ok(mail.text.includes(`#/family/${kidId}`));
+  assert.equal((await admin.get('/api/me/email')).last, null, 'sent by hand: the Monday email still goes out');
+  assert.equal((await parent2.post('/api/me/email/send', {})).error, 'email_unconfirmed');
+  const off = mail.text.match(/#\/email\/off\/([\w-]+)/)[1];
+  assert.equal((await makeClient(srv.base).post('/api/email/off', { token: off })).off, true);
+  assert.equal((await admin.get('/api/me/email')).weekly, false);
+  assert.equal((await admin.post('/api/email/off', { token: 'nope' })).error, 'bad_token');
+  // clearing the address clears it all
+  const cleared = await admin.put('/api/me/email', { email: '' });
+  assert.deepEqual([cleared.email, cleared.verified, cleared.weekly], ['', false, false]);
+});

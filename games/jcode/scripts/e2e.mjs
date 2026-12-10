@@ -16,7 +16,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 async function startServer() {
   const data = fs.mkdtempSync(path.join(os.tmpdir(), 'jcode-e2e-data-'));
-  const proc = spawn(process.execPath, ['server.js'], { cwd: path.join(here, '..'), env: { ...process.env, PORT: '0', JCODE_DATA: data, JCODE_AI_MOCK: '1' } });
+  const proc = spawn(process.execPath, ['server.js'], { cwd: path.join(here, '..'), env: { ...process.env, PORT: '0', JCODE_DATA: data, JCODE_AI_MOCK: '1', JCODE_MAIL_MOCK: '1' } });
   const base = await new Promise((resolve, reject) => {
     proc.stdout.on('data', (d) => {
       const m = String(d).match(/http:\/\/[\d.]+:\d+/);
@@ -426,6 +426,64 @@ if (dataDir) {
     expect((await text('#week .ai-note')).includes('Your child'), await text('#week .ai-note'));
     await js('document.querySelector("#week").scrollIntoView()');
     await shot('parent-view');
+    await click('Sign out');
+    await waitFor('location.hash === "#/login"');
+  });
+
+  await step('weekly email: the admin sets up email, a parent confirms their address and gets the summary', async () => {
+    // test mode (JCODE_MAIL_MOCK): emails are written to $JCODE_DATA/outbox instead of being sent
+    const outbox = () => {
+      const dir = path.join(dataDir, 'outbox');
+      return fs.existsSync(dir) ? fs.readdirSync(dir).sort().map((f) => JSON.parse(fs.readFileSync(path.join(dir, f), 'utf8'))) : [];
+    };
+    await js('document.querySelector(".parent-login").open = true');
+    await fill('.parent-login input[name=username]', 'testdad');
+    await fill('.parent-login input[name=password]', 'e2e-password-1');
+    await submit('.parent-login form');
+    await waitFor('document.querySelector("#email")', 10000, 'email card');
+    expect((await text('#email')).includes("isn't set up"), await text('#email'));
+    await open('#/admin/mail', 'document.querySelector("#mail-form")');
+    expect((await text('main')).includes('Test mode'), 'mock mode is shown');
+    await js('document.querySelector("#mail-enabled").click()');
+    await fill('#mail-host', 'smtp.example.com');
+    await fill('#mail-from', 'jcode@example.com');
+    await submit('#mail-form');
+    await waitFor('document.querySelector("#mail-ready").innerText.includes("Ready")', 10000, 'mail ready');
+    await fill('#mail-test-to', 'admin@example.com');
+    await js('document.querySelector("#mail-test").click()');
+    await waitFor('document.querySelector("#mail-test-result")', 10000, 'test result');
+    expect((await text('#mail-test-result')).includes('Sent'), await text('#mail-test-result'));
+    await shot('mail-settings');
+    // the parent's card: address, weekly on, save → a confirmation link
+    await open('#/family', 'document.querySelector("#email-address")');
+    await fill('#email-address', 'dad@example.com');
+    await js('document.querySelector("#email-weekly").click()');
+    await submit('#email form');
+    await waitFor('document.querySelector("#email p.ok")', 10000, 'confirmation sent');
+    expect((await text('#email')).includes('confirmation link'), await text('#email'));
+    const confirm = outbox().at(-1);
+    expect(confirm.to === 'dad@example.com', JSON.stringify(confirm).slice(0, 200));
+    const link = confirm.text.match(/https?:\S+#\/email\/confirm\/[\w-]+/)[0];
+    expect(link.startsWith(base), link);
+    await chrome.send('Page.navigate', { url: link });
+    await waitFor('document.querySelector("#email-confirm .ok")', 10000, 'confirmed');
+    expect((await text('#email-confirm')).includes('dad@example.com'), await text('#email-confirm'));
+    await open('#/family', 'document.querySelector("#email-send-now")');
+    expect((await text('#email')).includes('Confirmed'), await text('#email'));
+    await js('document.querySelector("#email-send-now").click()');
+    await waitFor('document.querySelector("#email p.ok")?.innerText.includes("Sent to")', 15000, 'sent now');
+    const weekly = outbox().at(-1);
+    expect(weekly.subject.includes('Kiddo') && weekly.html.includes('Kiddo'), weekly.subject);
+    await js('document.querySelector("#email").scrollIntoView()');
+    await shot('email-card');
+    // the stop link in the email
+    const off = weekly.text.match(/https?:\S+#\/email\/off\/[\w-]+/)[0];
+    await chrome.send('Page.navigate', { url: off });
+    await waitFor('document.querySelector("#email-off button")', 10000, 'stop page');
+    await js('document.querySelector("#email-off button").click()');
+    await waitFor('document.querySelector("#email-off .ok")', 10000, 'stopped');
+    await open('#/family', 'document.querySelector("#email-weekly")');
+    expect(!(await js('document.querySelector("#email-weekly").checked')), 'weekly email is off');
     await click('Sign out');
     await waitFor('location.hash === "#/login"');
   });

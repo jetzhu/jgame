@@ -7,6 +7,9 @@ import crypto from 'node:crypto';
 import { createApp, PUBLIC_DIR } from './src/server/app.js';
 import { Store } from './src/server/store.js';
 import { createTutor } from './src/server/ai/tutor.js';
+import { Secrets } from './src/server/ai/secrets.js';
+import { createMailer } from './src/server/mail.js';
+import { createWeeklyMail } from './src/server/weekly-mail.js';
 
 const HOST = process.env.HOST || '127.0.0.1';
 const PORT = Number(process.env.PORT || 3102);
@@ -35,9 +38,17 @@ timer.unref();
 // Reference solutions for the AI tutor (built next to public/, never served).
 const solutionsFile = path.join(import.meta.dirname, 'build', 'solutions.json');
 const solutions = fs.existsSync(solutionsFile) ? JSON.parse(fs.readFileSync(solutionsFile, 'utf8')) : {};
-const tutor = createTutor({ store, solutions });
+const secrets = new Secrets(DATA); // one per process: AI keys and the email password share the file
+const tutor = createTutor({ store, solutions, secrets });
 
-const server = createApp({ store, tutor, base: BASE });
+// Weekly summary emails: checked every 10 minutes (and soon after a start, to catch up after downtime).
+const mailer = createMailer({ store, secrets });
+const weeklyMail = createWeeklyMail({ store, mailer, tutor });
+const mailTick = () => weeklyMail.tick().catch((e) => console.error('weekly email:', e.message));
+setTimeout(mailTick, 60 * 1000).unref();
+setInterval(mailTick, 10 * 60 * 1000).unref();
+
+const server = createApp({ store, tutor, mailer, weeklyMail, base: BASE });
 server.listen(PORT, HOST, () => console.log(`jcode on http://${HOST}:${server.address().port} (data: ${DATA})`));
 
 for (const sig of ['SIGTERM', 'SIGINT'])

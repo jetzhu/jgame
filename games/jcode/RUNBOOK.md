@@ -145,3 +145,45 @@ safety check catches that and shows a hint instead.
 the question. The child's name, age and family are never sent. Every question and reply is stored, and parents can
 read them on the child's page. A reply that would show the solution, or is too long or in the wrong language, is
 retried once and otherwise replaced by a written hint.
+
+## Email (weekly summaries)
+
+jcode can email parents their weekly summary every Monday morning. It sends from a mail account you set up once. Until
+then nothing is emailed, and the rest of the site works as before.
+
+**Set it up** (admin): sign in, open **Family → Email settings**.
+
+1. Pick your email service (Gmail, Outlook, iCloud, Yahoo, QQ, 163) or type the SMTP server, port and security.
+2. Enter the account's user name and its **app password** (not the normal password). Most services only offer one
+   once 2-step sign-in is on. Gmail: myaccount.google.com/apppasswords. QQ and 163 call it an authorization code (授权码),
+   shown after you turn on SMTP in the mailbox settings. A spare account just for jcode is a good idea.
+3. **Send from**: usually the same address as the user name.
+4. Tick **Send emails**, click **Save**, then **Send test email** to yourself. Check the spam folder the first time.
+
+The password is kept on the server in `~/srv/jcode-data/secrets.json` (mode 600), not in the database or the backups.
+The page only shows its last 4 characters. Alternative: put `JCODE_SMTP_PASSWORD=...` in `~/.config/jcode/env` and run
+`systemctl --user restart jcode` (a password saved on the page wins).
+
+**Each parent** (Family page, **Weekly summary by email**):
+
+1. Type your address and tick **Email me the weekly summary every Monday**, then **Save**.
+2. Open the link in the confirmation email (valid 3 days). Nothing else is sent to an address until it is confirmed.
+3. Optional: **Email last week's summary now** sends it at once (this doesn't replace Monday's email).
+
+**How sending works:**
+- On Monday from the hour set on the settings page (8:00 by default, server time), each parent gets one email for the
+  week that just ended (Monday–Sunday), with a section per child. If the server was down then, it sends when it's back,
+  the same week. Weeks that ended before a parent turned the email on are not sent.
+- The AI note is added if the parent ticked it and the AI is available; it counts toward the monthly AI budget (free on
+  a local model). If the AI fails, the email goes without it.
+- A failed send is retried an hour later, up to 3 times for that week. The settings page lists recent emails and errors.
+- Every email has a **Stop these emails** link that turns the weekly email off without signing in.
+
+**From the server's command line:** `node scripts/admin.mjs mail` shows the settings (never the password), which
+parents get the weekly email, and the last 10 emails sent or tried. Logs: `journalctl --user -u jcode | grep 'weekly email'`.
+
+**Common errors** (shown after a test, and in the recent emails list):
+- `EAUTH`: wrong user name or password, or the service wants an app password.
+- `ECONNECTION` / `ETIMEDOUT`: wrong server or port, or the port is blocked. Try 465 with TLS or 587 with STARTTLS.
+- A message about the sender: many services only send from the account's own address. Set **Send from** to it.
+

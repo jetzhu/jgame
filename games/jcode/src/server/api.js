@@ -4,7 +4,9 @@
 // Roles: admin (a parent who can also invite other families), parent, learner. A parent sees only their own family.
 import { hashSecret, verifySecret, newToken, tokenHash, validPassword, validPin, validUsername, parseCookies, cookie, Lockout, RateLimit } from './auth.js';
 import { masteryPercent } from '../engine/mastery.js';
-import { weekOf, weeklySummary } from './weekly.js';
+import { weekOf, weeklySummary, SUMMARIES_PER_WEEK } from './weekly.js';
+import { validEmail } from './mail.js';
+import { renderConfirm, lastWeek } from './weekly-mail.js';
 
 export const AVATARS = ['🦊', '🐼', '🐯', '🐸', '🐙', '🦄', '🐲', '🐧', '🐢', '🦁', '🐨', '🐳', '🦉', '🐝', '🚀', '🤖'];
 export const LOCALES = ['en', 'zh'];
@@ -52,7 +54,7 @@ function readJson(req) {
 const str = (v, max = 100) => (typeof v === 'string' ? v.trim().slice(0, max) : '');
 const int = (v, lo, hi, dflt = null) => (Number.isInteger(v) && v >= lo && v <= hi ? v : dflt);
 
-export function createApi({ store, tutor = null, base = '', now = Date.now }) {
+export function createApi({ store, tutor = null, mailer = null, weeklyMail = null, base = '', now = Date.now }) {
   const cookiePath = `${base.replace(/\/$/, '')}/`;
   const pinLock = new Lockout({ max: 5, windowMs: 10 * 60000, lockMs: 10 * 60000, now });
   const pwLock = new Lockout({ max: 8, windowMs: 15 * 60000, lockMs: 15 * 60000, now });
@@ -60,12 +62,16 @@ export function createApi({ store, tutor = null, base = '', now = Date.now }) {
   const attemptLimit = new RateLimit({ max: 120, windowMs: 60000, now });
   const tutorLimit = new RateLimit({ max: 10, windowMs: 60000, now }); // per kid: questions a minute (daily caps are separate)
   const summaryLimit = new RateLimit({ max: 3, windowMs: 60000, now }); // per parent: AI summaries a minute
-  const SUMMARIES_PER_WEEK = 6; // AI paragraphs per child and week, all languages (writing again costs again)
   const weekParam = (req) => {
     const start = new URL(req.url, 'http://x').searchParams.get('start');
     return weekOf(now(), start || null) || fail(400, 'bad_week');
   };
   const localeOf = (v) => (v === 'zh' ? 'zh' : 'en');
+  const confirmLimit = new RateLimit({ max: 3, windowMs: 10 * 60000, now }); // per parent: confirmation emails
+  const sendNowLimit = new RateLimit({ max: 3, windowMs: 10 * 60000, now }); // per parent: "email it to me now"
+  const testMailLimit = new RateLimit({ max: 5, windowMs: 60000, now }); // per admin: test emails
+  const tokenLimit = new RateLimit({ max: 20, windowMs: 10 * 60000, now }); // per IP: confirm / stop links
+  const EMAIL_TOKEN_TTL = 3 * DAY;
 
   const ip = (req) => {
     const remote = req.socket.remoteAddress || '';
@@ -121,6 +127,42 @@ export function createApi({ store, tutor = null, base = '', now = Date.now }) {
     return u;
   };
   const requireTutor = () => tutor || fail(503, 'tutor_unavailable');
+  const requireMailer = () => mailer || fail(503, 'mail_unavailable');
+  // the site's address for links in emails: as set on the admin page, else as this request reached us
+  const siteUrl = (req) =>
+    mailer?.settings().site_url || `${secure(req) ? 'https' : 'http'}://${req.headers['x-forwarded-host'] || req.headers.host}${base.replace(/\/$/, '')}/`;
+
+  function emailView(u) {
+    const last = store.lastMail(u.id, 'weekly');
+    return {
+      email: u.email || '',
+      verified: !!u.email_verified,
+      weekly: !!u.weekly_email,
+      ai: !!u.weekly_ai,
+      locale: localeOf(u.locale),
+      mail_ready: !!mailer && mailer.ready(),
+      send_hour: mailer ? mailer.settings().send_hour : null,
+      last: last && { week_start: last.week_start, status: last.status, at: last.created_at },
+      last_week: lastWeek(now()).start,
+    };
+  }
+
+  /** A new confirmation link for the parent's (new) address; returns an error code or null. */
+  async function sendConfirm(req, u) {
+    if (!mailer || !mailer.ready()) return 'mail_off';
+    if (!confirmLimit.take(`confirm:${u.id}`)) return 'slow_down';
+    const tk = newToken();
+    store.updateUser(u.id, { email_token: tokenHash(tk), email_token_expires: now() + EMAIL_TOKEN_TTL });
+    const fresh = store.user(u.id);
+    try {
+      await mailer.send({ to: fresh.email, ...renderConfirm({ parent: fresh, locale: fresh.locale, link: `${siteUrl(req)}#/email/confirm/${tk}` }) });
+      store.addMailLog({ user_id: u.id, kind: 'confirm', to_addr: fresh.email, status: 'sent' });
+      return null;
+    } catch (e) {
+      store.addMailLog({ user_id: u.id, kind: 'confirm', to_addr: fresh.email, status: 'failed', error: `${e.code}: ${e.message}` });
+      return 'mail_failed';
+    }
+  }
   const ownLearner = (u, id) => {
     const l = store.user(id);
     if (!l || l.role !== 'learner' || l.family_id !== u.family_id) fail(404, 'no_such_learner');
@@ -389,6 +431,71 @@ export function createApi({ store, tutor = null, base = '', now = Date.now }) {
       }
     },
 
+    // ---- the parent's own email, for the weekly summary
+    'GET /api/me/email': (req) => emailView(requireParent(who(req).user)),
+
+    // {email, weekly, ai, locale}: a new address is not used until its owner opens the link sent to it
+    'PUT /api/me/email': async (req) => {
+      const u = requireParent(who(req).user);
+      const b = await readJson(req);
+      const email = str(b.email, 254);
+      if (email && !validEmail(email)) fail(400, 'bad_email');
+      const f = { weekly_ai: b.ai === false ? 0 : 1, locale: localeOf(b.locale), weekly_email: b.weekly === true ? 1 : 0 };
+      if (f.weekly_email && !u.weekly_email) f.weekly_since = now();
+      const changed = email.toLowerCase() !== (u.email || '').toLowerCase();
+      if (changed && !email) Object.assign(f, { email: null, email_verified: 0, email_token: null, email_token_expires: null, weekly_email: 0 });
+      else if (changed) {
+        if (!mailer || !mailer.ready()) fail(503, 'mail_off');
+        Object.assign(f, { email, email_verified: 0, email_token: null, email_off: u.email_off || newToken() });
+      }
+      store.updateUser(u.id, f);
+      const confirm_error = changed && email ? await sendConfirm(req, store.user(u.id)) : null;
+      return { ...emailView(store.user(u.id)), confirm_sent: changed && !!email && !confirm_error, confirm_error };
+    },
+
+    'POST /api/me/email/resend': async (req) => {
+      const u = requireParent(who(req).user);
+      if (!u.email || u.email_verified) fail(400, 'nothing_to_confirm');
+      const err = await sendConfirm(req, u);
+      if (err) fail(err === 'slow_down' ? 429 : 503, err);
+      return { ...emailView(store.user(u.id)), confirm_sent: true };
+    },
+
+    // the link in the confirmation email (works without signing in: the token is the proof)
+    'POST /api/email/confirm': async (req) => {
+      if (!tokenLimit.take(`tok:${ip(req)}`)) fail(429, 'slow_down');
+      const b = await readJson(req);
+      const u = store.userByEmailToken(tokenHash(str(b.token, 100)));
+      if (!u) fail(400, 'bad_token');
+      store.updateUser(u.id, { email_verified: 1, email_token: null, email_token_expires: null });
+      return { email: u.email, weekly: !!u.weekly_email };
+    },
+
+    // the "stop these emails" link at the bottom of every weekly email
+    'POST /api/email/off': async (req) => {
+      if (!tokenLimit.take(`tok:${ip(req)}`)) fail(429, 'slow_down');
+      const b = await readJson(req);
+      const u = store.userByEmailOff(str(b.token, 100));
+      if (!u) fail(400, 'bad_token');
+      store.updateUser(u.id, { weekly_email: 0 });
+      return { off: true };
+    },
+
+    // email a week's summary to yourself right now: {start?} (default: the week that just ended)
+    'POST /api/me/email/send': async (req) => {
+      const u = requireParent(who(req).user);
+      const m = requireMailer();
+      if (!u.email || !u.email_verified) fail(400, 'email_unconfirmed');
+      if (!m.ready()) fail(503, 'mail_off');
+      const b = await readJson(req);
+      const week = typeof b.start === 'string' ? weekOf(now(), b.start) || fail(400, 'bad_week') : lastWeek(now());
+      if (week.from > now()) fail(400, 'bad_week');
+      if (!sendNowLimit.take(`send:${u.id}`)) fail(429, 'slow_down');
+      const r = await weeklyMail.sendWeek(u, week, { siteUrl: siteUrl(req), kind: 'weekly_now' });
+      if (!r.ok) fail(r.code === 'no_kids' ? 400 : 502, r.code === 'no_kids' ? 'no_kids' : 'mail_failed');
+      return { sent: true, week: week.start, to: u.email };
+    },
+
     'POST /api/device': (req, res) => {
       const u = requireParent(who(req).user);
       const old = parseCookies(req.headers.cookie)[DEV];
@@ -450,6 +557,31 @@ export function createApi({ store, tutor = null, base = '', now = Date.now }) {
         if (String(e.message).startsWith('bad_provider')) fail(400, 'bad_provider', { field: e.message.split(': ')[1] });
         throw e;
       }
+    },
+
+    // ---- email settings (site admin): the mail account the site sends from. The password is never sent back.
+    'GET /api/admin/mail': (req) => {
+      requireAdmin(who(req).user);
+      const m = requireMailer();
+      return { settings: m.publicSettings(), recent: store.recentMail(15), site_url_guess: siteUrl(req) };
+    },
+
+    'PUT /api/admin/mail': async (req) => {
+      requireAdmin(who(req).user);
+      const m = requireMailer();
+      const b = await readJson(req);
+      const guess = `${secure(req) ? 'https' : 'http'}://${req.headers['x-forwarded-host'] || req.headers.host}${base.replace(/\/$/, '')}/`;
+      m.save(b, { siteUrl: guess });
+      return { settings: m.publicSettings(), recent: store.recentMail(15), site_url_guess: guess };
+    },
+
+    // {settings…, password?, to}: try the settings on the page (saved or not) by sending a test email
+    'POST /api/admin/mail/test': async (req) => {
+      const u = requireAdmin(who(req).user);
+      const m = requireMailer();
+      if (!testMailLimit.take(`mailtest:${u.id}`)) fail(429, 'slow_down');
+      const b = await readJson(req);
+      return m.test(b, str(b.to, 254) || u.email || '');
     },
 
     // ---- Coach (kids)

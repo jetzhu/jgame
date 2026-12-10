@@ -7,6 +7,7 @@ import { useContent } from './content.js';
 import { SkillMap, LevelBadge } from './home.jsx';
 import { RichText } from './coach.jsx';
 import { StartingPoint, UnitProgress, WorkOn, Mistakes, ActivityChart, WeekSummary } from './dashboard.jsx';
+import { EmailCard } from './email.jsx';
 
 const go = (hash) => {
   location.hash = hash;
@@ -353,6 +354,7 @@ export function FamilyPage() {
           {t('family.deviceToggle')}
         </label>
       </section>
+      <EmailCard />
       {s.user.role === 'admin' && <AdminPanel />}
     </>
   );
@@ -472,6 +474,9 @@ function AdminPanel() {
       <p>
         <a class="button" href="#/admin/ai">
           🤖 {t('ai.title')} →
+        </a>{' '}
+        <a class="button" href="#/admin/mail" id="mail-admin-link">
+          ✉️ {t('mailadmin.link')} →
         </a>
       </p>
       <h3>{t('admin.title')}</h3>

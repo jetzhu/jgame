@@ -132,6 +132,28 @@ const MIGRATIONS = [
      created_at INTEGER NOT NULL);
    CREATE INDEX summaries_by_learner ON summaries (learner_id, week_start, locale, created_at);
    CREATE INDEX summaries_by_time ON summaries (created_at);`,
+
+  // 5: the weekly summary by email. A parent's address counts only once confirmed (a link in a first email), so a
+  // typo never sends a child's progress to a stranger. email_off is the token of the "stop these emails" link.
+  // mail_log: every email sent or tried (a weekly one is sent once per parent and week; failures are retried a few times).
+  `ALTER TABLE users ADD COLUMN email TEXT;
+   ALTER TABLE users ADD COLUMN email_verified INTEGER NOT NULL DEFAULT 0;
+   ALTER TABLE users ADD COLUMN email_token TEXT;
+   ALTER TABLE users ADD COLUMN email_token_expires INTEGER;
+   ALTER TABLE users ADD COLUMN email_off TEXT;
+   ALTER TABLE users ADD COLUMN weekly_email INTEGER NOT NULL DEFAULT 0;
+   ALTER TABLE users ADD COLUMN weekly_ai INTEGER NOT NULL DEFAULT 1;
+   ALTER TABLE users ADD COLUMN weekly_since INTEGER;
+   CREATE TABLE mail_log (
+     id INTEGER PRIMARY KEY,
+     user_id INTEGER REFERENCES users(id) ON DELETE CASCADE,
+     kind TEXT NOT NULL,
+     week_start TEXT,
+     to_addr TEXT NOT NULL,
+     status TEXT NOT NULL CHECK (status IN ('sent', 'failed')),
+     error TEXT,
+     created_at INTEGER NOT NULL);
+   CREATE INDEX mail_log_by_user ON mail_log (user_id, kind, week_start);`,
 ];
 
 const json = (s, fallback) => {
@@ -245,7 +267,8 @@ export class Store {
   }
 
   updateUser(id, fields) {
-    const allowed = ['display_name', 'avatar', 'pw_hash', 'pin_hash', 'locale', 'grade', 'disabled', 'ai_enabled', 'ai_daily_cap', 'khan_unit'];
+    const allowed = ['display_name', 'avatar', 'pw_hash', 'pin_hash', 'locale', 'grade', 'disabled', 'ai_enabled', 'ai_daily_cap', 'khan_unit',
+      'email', 'email_verified', 'email_token', 'email_token_expires', 'email_off', 'weekly_email', 'weekly_ai', 'weekly_since'];
     const keys = Object.keys(fields).filter((k) => allowed.includes(k));
     if (!keys.length) return;
     this.q(`UPDATE users SET ${keys.map((k) => `${k} = ?`).join(', ')} WHERE id = ?`).run(...keys.map((k) => fields[k] ?? null), id);
@@ -530,6 +553,58 @@ export class Store {
       learnerId,
       limit,
     );
+  }
+
+  // ------------------------------------------------------------------------------------------ email
+
+  userByEmailToken(hash) {
+    return this.q('SELECT * FROM users WHERE email_token = ? AND email_token_expires > ?').get(hash, this.now()) ?? null;
+  }
+
+  userByEmailOff(token) {
+    return token ? (this.q('SELECT * FROM users WHERE email_off = ?').get(token) ?? null) : null;
+  }
+
+  /** Parents who asked for the weekly email at a confirmed address. */
+  weeklyRecipients() {
+    return this.q(
+      `SELECT * FROM users WHERE role IN ('admin', 'parent') AND disabled = 0 AND weekly_email = 1 AND email_verified = 1 AND email IS NOT NULL ORDER BY id`,
+    ).all();
+  }
+
+  addMailLog(m) {
+    this.q('INSERT INTO mail_log (user_id, kind, week_start, to_addr, status, error, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)').run(
+      m.user_id ?? null,
+      m.kind,
+      m.week_start ?? null,
+      m.to_addr,
+      m.status,
+      m.error ? String(m.error).slice(0, 300) : null,
+      this.now(),
+    );
+  }
+
+  /** {sent, failed} counts of one kind of email to a user for a week. */
+  mailStatus(userId, kind, weekStart) {
+    const rows = this.q('SELECT status, COUNT(*) AS n FROM mail_log WHERE user_id = ? AND kind = ? AND week_start IS ? GROUP BY status').all(userId, kind, weekStart);
+    const out = { sent: 0, failed: 0 };
+    for (const r of rows) out[r.status] = Number(r.n);
+    return out;
+  }
+
+  /** Emails sent to a user since a time (any kind): for rate limits. */
+  mailCount(userId, since) {
+    return Number(this.q('SELECT COUNT(*) AS n FROM mail_log WHERE user_id = ? AND created_at >= ?').get(userId, since).n);
+  }
+
+  lastMail(userId, kind) {
+    return this.q('SELECT kind, week_start, status, error, created_at FROM mail_log WHERE user_id = ? AND kind = ? ORDER BY id DESC LIMIT 1').get(userId, kind) ?? null;
+  }
+
+  recentMail(limit = 20) {
+    return this.q(
+      `SELECT m.kind, m.week_start, m.status, m.error, m.created_at, u.username FROM mail_log m LEFT JOIN users u ON u.id = m.user_id ORDER BY m.id DESC LIMIT ?`,
+    ).all(limit);
   }
 
   // ------------------------------------------------------------------------------------------ backups

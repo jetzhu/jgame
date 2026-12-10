@@ -3,6 +3,7 @@
 import { LEVELS, reviewsDue } from '../engine/mastery.js';
 
 const DAY = 86400000;
+export const SUMMARIES_PER_WEEK = 6; // AI paragraphs per child and week, all languages (writing again costs again)
 const rank = (l) => LEVELS.indexOf(l || 'new');
 const SESSION_GAP = 20 * 60000; // attempts further apart than this are separate sittings
 const FIRST_MINUTES = 15 * 60000; // the time on the first challenge of a sitting counts up to this

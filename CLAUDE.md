@@ -115,6 +115,10 @@ systemd unit, a `services.txt` line with a health URL, a Caddy `handle_path` rou
   and never reach the browser; the mock provider exists only with `JCODE_AI_MOCK=1`.
   The parent's weekly AI note (`tutor.summarize`) uses the same providers and monthly budget, gets counts and skill
   titles only, and its cost is stored in the `summaries` table (`store.aiCost` adds both).
+- Weekly summary email (`src/server/mail.js`, `weekly-mail.js`): SMTP via nodemailer; the password is a secret (id
+  `m_…` in the same secrets file as AI keys: `Secrets.keepOnly` is per scope, and server.js makes one `Secrets` for
+  both). Mail goes only to confirmed addresses (`email_verified`), once per parent and week (`mail_log`), never for a
+  week that ended before `weekly_since`. Tests and e2e use `JCODE_MAIL_MOCK=1` (no sending; `$JCODE_DATA/outbox/*.json`).
 - UI text lives in `src/client/locales/{en,zh}.json` (English + Simplified Chinese). `test/i18n.test.js` fails if the two
   drift apart, so add every new string to both.
 - `src/worker/harness.py` is the only grader (run, tests, AST checks); `src/worker/core.js` is shared by the browser

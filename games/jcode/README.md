@@ -42,6 +42,10 @@ likely misunderstanding (125 mistake tags).
   Coach questions, and what's due next. Earlier weeks are one click back. A parent can ask the AI for a short note
   written from those numbers only (never the child's name); it uses the same AI budget as Coach and is kept per week
   and language (at most 6 a week).
+- **Weekly email.** A parent can get that summary by email every Monday morning: one email with a section per child,
+  in English or 简体中文, with the AI note if they want it. The address must be confirmed first (a link in a first
+  email), every email has a "stop these emails" link, and a failed send is retried a few times. The site sends from a
+  mail account the admin sets up (SMTP; the password stays on the server). See RUNBOOK.md, "Email".
 - **Parents** see each child's dashboard: where they started (Khan unit, warm-up), progress per unit, skills to work on
   (with Khan links), repeated mistakes with an example of the code, questions per day for two weeks (with a table
   view), the skill map, level changes with reasons, and recent code.
@@ -77,6 +81,9 @@ src/client/coach.jsx   the Coach chat; ai-admin.jsx the AI settings page
 src/client/puzzles.jsx Parsons board and fill-in template; placement.jsx the warm-up; dashboard.jsx the parent view
                        (including the weekly summary)
 src/server/weekly.js   the weekly summary's numbers (weeks are Monday–Sunday, server local time)
+src/server/mail.js     outgoing email (nodemailer over SMTP): settings, password from the secrets file, test mode
+src/server/weekly-mail.js  the weekly email (text + HTML, both languages) and the Monday sender (server.js runs it
+                       every 10 minutes); src/client/email.jsx: the parent's email card, confirm/stop pages, settings
 scripts/admin.mjs      setup / invite / reset <username> / list, run on the server
 content/               curriculum.yaml (units, skills, prerequisites, Khan links), misconceptions.yaml (mistake tags
                        + coaching), challenges/<unit>/<id>.yaml. How to write them: content/AUTHORING.md
@@ -143,4 +150,4 @@ M0 skeleton + deploy · M1 Pyodide runner (run/stop/timeout/input) · M2 content
 (types, functions), read challenges, hints, rule-based coaching · M3 accounts, attempts, mastery, recommender, parent
 view, Khan links · M4 AI tutor (Coach), AI settings and budgets · M5 warm-up placement, Khan-unit seeding, parent
 dashboard, Parsons and fill-in challenges, units 1–4 of the Khan course · M6 Khan units 5–7 (strings, lists,
-dictionaries, classes), spaced reviews, weekly parent summary with an optional AI note.
+dictionaries, classes), spaced reviews, weekly parent summary with an optional AI note · weekly summary by email.

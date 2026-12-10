@@ -61,9 +61,9 @@ function serveStatic(req, res, urlPath) {
   });
 }
 
-/** opts: {store, base} — without a store (no database) the API answers 503. */
-export function createApp({ store = null, tutor = null, base = '' } = {}) {
-  const api = store ? createApi({ store, tutor, base }) : null;
+/** opts: {store, tutor, mailer, weeklyMail, base} — without a store (no database) the API answers 503. */
+export function createApp({ store = null, tutor = null, mailer = null, weeklyMail = null, base = '' } = {}) {
+  const api = store ? createApi({ store, tutor, mailer, weeklyMail, base }) : null;
   return http.createServer(async (req, res) => {
     let urlPath;
     try {
