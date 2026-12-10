@@ -1,7 +1,10 @@
-// jcode client entry. Skeleton (M0): landing page, language switch, and a check that this browser can run Pyodide.
+// jcode client entry: header (Python status, language), hash routes, and the browser capability check.
+// Routes: #/ home · #/play playground · #/try/<id> demo challenge.
 import { render } from 'preact';
-import { useState } from 'preact/hooks';
+import { useEffect, useState } from 'preact/hooks';
 import { LOCALES, initialLocale, setLocale, getLocale, t } from './i18n.js';
+import { Home, Playground, Challenge, PyStatus } from './views.jsx';
+import './py.js'; // starts loading Python right away
 
 function capabilities() {
   return [
@@ -46,36 +49,45 @@ function SystemCheck() {
   );
 }
 
+const route = () => (location.hash.replace(/^#\/?/, '') || '').split('/');
+
 function App() {
   const [, setTick] = useState(0);
+  const [path, setPath] = useState(route());
+  useEffect(() => {
+    const onHash = () => {
+      setPath(route());
+      window.scrollTo(0, 0);
+    };
+    addEventListener('hashchange', onHash);
+    return () => removeEventListener('hashchange', onHash);
+  }, []);
   const changeLocale = (l) => {
     setLocale(l);
     setTick((n) => n + 1);
   };
+
+  let page;
+  if (path[0] === 'play') page = <Playground />;
+  else if (path[0] === 'try' && path[1]) page = <Challenge id={path[1]} key={path[1]} />;
+  else page = <Home checks={<SystemCheck />} />;
+
   return (
     <>
       <header class="top">
-        <h1>
-          j<span>code</span>
-        </h1>
-        <LangSwitch onChange={changeLocale} />
+        <a class="logo" href="#/">
+          <h1>
+            j<span>code</span>
+          </h1>
+        </a>
+        <div class="top-right">
+          <PyStatus />
+          <LangSwitch onChange={changeLocale} />
+        </div>
       </header>
-      <main>
-        <p class="lead">{t('app.tagline')}</p>
-        <section class="card">
-          <h2>{t('home.soon.title')}</h2>
-          <p>{t('home.soon.body')}</p>
-          <h3>{t('home.steps.title')}</h3>
-          <ol>
-            <li>{t('home.steps.1')}</li>
-            <li>{t('home.steps.2')}</li>
-            <li>{t('home.steps.3')}</li>
-          </ol>
-        </section>
-        <SystemCheck />
-      </main>
+      <main>{page}</main>
       <footer>
-        <a href="/">{t('footer.back')}</a>
+        <a href="/">{t('footer.back')}</a> · <a href="THIRD-PARTY-LICENSES.txt">{t('footer.licenses')}</a>
       </footer>
     </>
   );

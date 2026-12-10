@@ -29,3 +29,9 @@ export function t(key, vars = {}) {
   const s = LOCALES[current].strings[key] ?? LOCALES[DEFAULT_LOCALE].strings[key] ?? key;
   return s.replace(/\{(\w+)\}/g, (m, k) => (k in vars ? String(vars[k]) : m));
 }
+
+/** Pick the current language from a content string {en, zh}; plain strings pass through. */
+export function pick(obj) {
+  if (obj == null || typeof obj !== 'object') return obj ?? '';
+  return obj[current] ?? obj[DEFAULT_LOCALE] ?? '';
+}

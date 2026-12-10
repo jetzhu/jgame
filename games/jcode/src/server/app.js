@@ -50,8 +50,10 @@ function serveStatic(req, res, urlPath) {
       ...ISOLATION_HEADERS,
       'Content-Type': TYPES[ext] || 'application/octet-stream',
       'Content-Length': st.size,
-      // HTML is revalidated so a deploy shows up at once; assets carry ?v=<hash> cache-busters.
-      'Cache-Control': ext === '.html' ? 'no-cache' : 'public, max-age=3600',
+      // HTML is revalidated so a deploy shows up at once; assets carry ?v=<hash> cache-busters;
+      // Pyodide (about 12 MB) sits under a versioned path, so it can be cached for good.
+      'Cache-Control':
+        ext === '.html' ? 'no-cache' : urlPath.startsWith('/vendor/pyodide-') ? 'public, max-age=31536000, immutable' : 'public, max-age=3600',
     });
     if (req.method === 'HEAD') return res.end();
     fs.createReadStream(file).pipe(res);

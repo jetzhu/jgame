@@ -103,3 +103,6 @@ systemd unit, a `services.txt` line with a health URL, a Caddy `handle_path` rou
   (optional `EnvironmentFile`). Never commit either. Tests and CI must pass without an AI key (mock provider).
 - UI text lives in `src/client/locales/{en,zh}.json` (English + Simplified Chinese). `test/i18n.test.js` fails if the two
   drift apart, so add every new string to both.
+- `src/worker/harness.py` is the only grader (run, tests, AST checks); `src/worker/core.js` is shared by the browser
+  worker and the Node tests (`test/runner.test.js` drives real Stop/timeout/input over a worker thread). Change grading
+  there, never in JS. After UI changes, `npm run e2e` checks the real thing in headless Chrome (not part of CI).

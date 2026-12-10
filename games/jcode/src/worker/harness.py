@@ -1,0 +1,454 @@
+"""jcode harness: run learner code, run challenge tests, and report static (AST) findings.
+
+Runs inside Pyodide, both in the browser worker and in Node (tests and CI), so the two always grade the same way.
+Standard library only. Results go back to JavaScript as JSON strings.
+
+Conventions:
+- Learner code is compiled as "<your code>"; tracebacks are trimmed to the learner's own frames.
+- Run mode streams output through `write(stream, text)` and reads input through `read_line(prompt)`, which returns
+  a str, None (end of input) or False (the Stop button was pressed while waiting).
+- Test mode: each test gets a fresh namespace and its own stdin. Prompts printed by input() are NOT part of the
+  captured output, so expected output only lists what the program prints.
+- Values are compared strictly by type: "5" never equals 5, and 2.0 never equals 2 (floats compare approximately).
+"""
+
+import ast
+import builtins
+import contextlib
+import copy
+import io
+import json
+import linecache
+import math
+import sys
+import traceback
+
+USER_FILE = "<your code>"
+MAX_OUTPUT = 100_000  # characters per run or test; beyond this, output is dropped and flagged
+MAX_REPR = 300
+RECURSION_LIMIT = 400
+
+
+# ----------------------------------------------------------------------------------------------- helpers
+
+
+def _short_repr(value, limit=MAX_REPR):
+    try:
+        r = repr(value)
+    except Exception as e:  # a learner's __repr__ can fail
+        r = f"<unprintable {type(value).__name__}: {e}>"
+    return r if len(r) <= limit else r[: limit - 3] + "..."
+
+
+def _register_source(code):
+    """Let traceback show the learner's source lines."""
+    linecache.cache[USER_FILE] = (len(code), None, code.splitlines(True), USER_FILE)
+
+
+def _source_line(code, lineno):
+    lines = code.splitlines()
+    if lineno and 1 <= lineno <= len(lines):
+        return lines[lineno - 1]
+    return None
+
+
+def _error_info(exc, code):
+    """A structured description of an exception, trimmed to the learner's own code."""
+    if isinstance(exc, SyntaxError) and exc.filename == USER_FILE:
+        line = exc.lineno
+        text = "".join(traceback.format_exception_only(type(exc), exc))
+        message = exc.msg
+    else:
+        frames = [f for f in traceback.extract_tb(exc.__traceback__) if f.filename == USER_FILE]
+        line = frames[-1].lineno if frames else None
+        text = "".join(traceback.format_exception_only(type(exc), exc))
+        if frames:
+            text = "Traceback (most recent call last):\n" + "".join(traceback.format_list(frames)) + text
+        message = str(exc)
+    return {
+        "type": type(exc).__name__,
+        "message": message,
+        "line": line,
+        "source_line": _source_line(code, line),
+        "traceback": text,
+    }
+
+
+class _Sink(io.TextIOBase):
+    """A text stream that forwards writes to a callback, with an output cap."""
+
+    def __init__(self, name, forward, budget):
+        self.name = name
+        self._forward = forward
+        self._budget = budget
+
+    def writable(self):
+        return True
+
+    def write(self, s):
+        s = str(s)
+        if s:
+            room = self._budget["left"]
+            if room <= 0:
+                self._budget["truncated"] = True
+            else:
+                part = s[:room]
+                self._budget["left"] -= len(part)
+                if len(part) < len(s):
+                    self._budget["truncated"] = True
+                self._forward(self.name, part)
+        return len(s)
+
+
+def _builtins_for(input_fn, typed_print):
+    """A per-run copy of builtins, so overrides never leak between runs."""
+    b = dict(builtins.__dict__)
+    b["input"] = input_fn
+    if typed_print:
+        real_print = builtins.print
+
+        def print_with_types(*args, sep=" ", end="\n", file=None, flush=False):
+            parts = [f"{_short_repr(a)} ‹{type(a).__name__}›" for a in args]
+            real_print(*parts, sep=sep, end=end, file=file, flush=flush)
+
+        b["print"] = print_with_types
+    return b
+
+
+def _fresh_namespace(input_fn, typed_print=False):
+    return {"__name__": "__main__", "__builtins__": _builtins_for(input_fn, typed_print)}
+
+
+# ----------------------------------------------------------------------------------------------- run mode
+
+
+def run_code(code, write, read_line, show_types=False):
+    """Run a whole program, streaming output. Returns JSON: {ok, error, interrupted, truncated}."""
+    code = str(code)
+    _register_source(code)
+    budget = {"left": MAX_OUTPUT, "truncated": False}
+    out = _Sink("stdout", write, budget)
+    err = _Sink("stderr", write, budget)
+
+    def input_fn(prompt=""):
+        prompt = str(prompt)
+        if prompt:
+            out.write(prompt)
+        line = read_line(prompt)
+        if line is False:
+            raise KeyboardInterrupt
+        if not isinstance(line, str):  # None, or Pyodide's jsnull/undefined: end of input
+            raise EOFError("EOF when reading a line")
+        return line
+
+    result = {"ok": True, "error": None, "interrupted": False, "truncated": False}
+    old_limit = sys.getrecursionlimit()
+    sys.setrecursionlimit(RECURSION_LIMIT)
+    try:
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            compiled = compile(code, USER_FILE, "exec")
+            exec(compiled, _fresh_namespace(input_fn, show_types))
+    except KeyboardInterrupt:
+        result.update(ok=False, interrupted=True)
+    except SystemExit:
+        pass  # exit() / quit() just end the program
+    except BaseException as e:  # noqa: BLE001 - every learner error is reported, not raised
+        result.update(ok=False, error=_error_info(e, code))
+    finally:
+        sys.setrecursionlimit(old_limit)
+    result["truncated"] = budget["truncated"]
+    return json.dumps(result)
+
+
+# ----------------------------------------------------------------------------------------------- test mode
+
+
+def same_value(a, b):
+    """Strict equality: types must match (bool is not int, "5" is not 5); floats compare approximately."""
+    if type(a) is not type(b):
+        return False
+    if isinstance(a, float):
+        if math.isnan(a) and math.isnan(b):
+            return True
+        return math.isclose(a, b, rel_tol=1e-9, abs_tol=1e-9)
+    if isinstance(a, (list, tuple)):
+        return len(a) == len(b) and all(same_value(x, y) for x, y in zip(a, b))
+    if isinstance(a, dict):
+        return a.keys() == b.keys() and all(same_value(a[k], b[k]) for k in a)
+    return a == b
+
+
+def normalize_output(s):
+    """Ignore trailing spaces on each line and trailing blank lines; everything else counts."""
+    lines = s.replace("\r\n", "\n").split("\n")
+    lines = [ln.rstrip() for ln in lines]
+    while lines and lines[-1] == "":
+        lines.pop()
+    return "\n".join(lines)
+
+
+def _loose(s):
+    return " ".join(normalize_output(s).casefold().split())
+
+
+def _test_value(test, name):
+    """A test value from JSON (`args`/`expect`), or from a Python literal (`args_py`/`expect_py`) for tuples etc."""
+    if name + "_py" in test:
+        return ast.literal_eval(test[name + "_py"])
+    return copy.deepcopy(test.get(name))
+
+
+def _call_text(fn, args):
+    return f"{fn}({', '.join(_short_repr(a) for a in args)})"
+
+
+def _run_one(compiled, code, test):
+    kind = test.get("kind", "stdout")
+    stdin_lines = io.StringIO(test.get("stdin", ""))
+    budget = {"left": MAX_OUTPUT, "truncated": False}
+    captured = []
+    sink = _Sink("stdout", lambda _n, s: captured.append(s), budget)
+
+    def input_fn(prompt=""):  # prompts are not captured in test mode
+        line = stdin_lines.readline()
+        if line == "":
+            raise EOFError("EOF when reading a line")
+        return line.rstrip("\n")
+
+    res = {"kind": kind, "passed": False, "error": None, "stdout": "", "truncated": False}
+    ns = _fresh_namespace(input_fn)
+    try:
+        with contextlib.redirect_stdout(sink), contextlib.redirect_stderr(sink):
+            exec(compiled, ns)
+            if kind == "call":
+                fn_name = test["fn"]
+                args = _test_value(test, "args") or []
+                expect = _test_value(test, "expect")
+                res["input"] = _call_text(fn_name, args)
+                res["expected"] = _short_repr(expect)
+                fn = ns.get(fn_name)
+                if not callable(fn):
+                    res["error"] = {
+                        "type": "MissingFunction",
+                        "message": f"no function named {fn_name}",
+                        "line": None,
+                        "source_line": None,
+                        "traceback": "",
+                    }
+                else:
+                    actual = fn(*args)
+                    res["actual"] = _short_repr(actual)
+                    res["actual_type"] = type(actual).__name__
+                    res["expected_type"] = type(expect).__name__
+                    res["passed"] = same_value(actual, expect)
+    except KeyboardInterrupt:
+        raise
+    except SystemExit:
+        pass
+    except BaseException as e:  # noqa: BLE001
+        res["error"] = _error_info(e, code)
+
+    out = "".join(captured)
+    res["stdout"] = out
+    res["truncated"] = budget["truncated"]
+    if kind == "stdout":
+        expect = test.get("expect_stdout", "")
+        res["input"] = test.get("stdin", "")
+        res["expected"] = expect
+        res["actual"] = out
+        if res["error"] is None:
+            res["passed"] = normalize_output(out) == normalize_output(expect)
+            if not res["passed"] and _loose(out) == _loose(expect):
+                res["format_only"] = True
+    return res
+
+
+def run_tests(code, tests_json, started=None):
+    """Run every test. `started(i)` is called before test i (the host's per-test timer starts there).
+
+    Returns JSON: {compile_error, results: [{i, kind, passed, ...}], passed, total, timed_out}.
+    On a timeout (KeyboardInterrupt) the remaining tests are marked not_run.
+    """
+    code = str(code)
+    tests = json.loads(str(tests_json))
+    _register_source(code)
+    out = {"compile_error": None, "results": [], "passed": 0, "total": len(tests), "timed_out": False}
+    try:
+        compiled = compile(code, USER_FILE, "exec")
+    except SyntaxError as e:
+        out["compile_error"] = _error_info(e, code)
+        out["results"] = [{"i": i, "passed": False, "not_run": True} for i in range(len(tests))]
+        return json.dumps(out)
+
+    old_limit = sys.getrecursionlimit()
+    sys.setrecursionlimit(RECURSION_LIMIT)
+    try:
+        for i, test in enumerate(tests):
+            if started is not None:
+                started(i)
+            try:
+                res = _run_one(compiled, code, test)
+            except KeyboardInterrupt:
+                out["timed_out"] = True
+                out["results"].append({"i": i, "passed": False, "timeout": True, "kind": test.get("kind", "stdout")})
+                out["results"].extend({"i": j, "passed": False, "not_run": True} for j in range(i + 1, len(tests)))
+                break
+            res["i"] = i
+            if not res["passed"] and test.get("tags_on_fail"):
+                res["tags"] = list(test["tags_on_fail"])
+            out["results"].append(res)
+    finally:
+        sys.setrecursionlimit(old_limit)
+    out["passed"] = sum(1 for r in out["results"] if r["passed"])
+    return json.dumps(out)
+
+
+# ----------------------------------------------------------------------------------------------- static checks
+
+_STR_METHODS_RETURNING_NEW = {
+    "upper", "lower", "strip", "lstrip", "rstrip", "replace", "title", "capitalize", "swapcase", "casefold", "zfill",
+}
+_NONE_METHODS = {"sort", "append", "reverse", "extend", "insert", "remove", "clear"}
+
+
+def _names_loaded(node):
+    return {n.id for n in ast.walk(node) if isinstance(n, ast.Name) and isinstance(n.ctx, ast.Load)}
+
+
+def _names_stored(nodes):
+    stored = set()
+    for node in nodes:
+        for n in ast.walk(node):
+            if isinstance(n, ast.Name) and isinstance(n.ctx, (ast.Store, ast.Del)):
+                stored.add(n.id)
+            elif isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute) and isinstance(n.func.value, ast.Name):
+                stored.add(n.func.value.id)  # x.append(...) changes x
+    return stored
+
+
+def _has_exit(nodes):
+    return any(isinstance(n, (ast.Break, ast.Return, ast.Raise)) for node in nodes for n in ast.walk(node))
+
+
+def _is_call_to(node, name):
+    return isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id == name
+
+
+def _is_number(node):
+    return isinstance(node, ast.Constant) and type(node.value) in (int, float)
+
+
+def _ends_with_return(body):
+    return bool(body) and isinstance(body[-1], ast.Return)
+
+
+def _is_empty_start(node):
+    """0, 0.0, "", [] - typical accumulator starting values."""
+    if isinstance(node, ast.Constant) and node.value in (0, 0.0, "") and type(node.value) is not bool:
+        return True
+    return isinstance(node, ast.List) and not node.elts
+
+
+def static_checks(code):
+    """Heuristic findings about the learner's code. They are signals for the mistake classifier, not verdicts.
+
+    Returns JSON: [{"id": str, "line": int, ...}]. A syntax error returns [].
+    """
+    try:
+        tree = ast.parse(str(code))
+    except SyntaxError:
+        return json.dumps([])
+    found = []
+
+    def add(fid, node, **extra):
+        found.append({"id": fid, "line": getattr(node, "lineno", None), **extra})
+
+    all_loaded = _names_loaded(tree)
+    input_names = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Assign) and _is_call_to(node.value, "input"):
+            input_names |= {t.id for t in node.targets if isinstance(t, ast.Name)}
+    converted = set()
+    for node in ast.walk(tree):
+        # x = int(x) / float(x) after x = input() counts as converted
+        if isinstance(node, ast.Assign) and isinstance(node.value, ast.Call) and isinstance(node.value.func, ast.Name):
+            if node.value.func.id in ("int", "float") and any(isinstance(a, ast.Name) for a in node.value.args):
+                converted |= {t.id for t in node.targets if isinstance(t, ast.Name)}
+    raw_input_names = input_names - converted
+
+    for node in ast.walk(tree):
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            body_nodes = [n for stmt in node.body for n in ast.walk(stmt)]
+            prints = any(_is_call_to(n, "print") for n in body_nodes)
+            returns_value = any(isinstance(n, ast.Return) and n.value is not None for n in body_nodes)
+            if prints and not returns_value:
+                add("print_in_function_no_return", node, function=node.name)
+            if node in tree.body and node.name not in all_loaded:
+                add("func_defined_not_called", node, function=node.name)
+
+        elif isinstance(node, ast.While):
+            cond_names = _names_loaded(node.test)
+            is_constant_true = isinstance(node.test, ast.Constant) and bool(node.test.value)
+            if not _has_exit(node.body):
+                if is_constant_true or (cond_names and not (cond_names & _names_stored(node.body))):
+                    add("while_var_not_updated", node, names=sorted(cond_names))
+
+        elif isinstance(node, ast.For):
+            # an accumulator reset inside the loop body: total = 0 ... total += x
+            starts = {}
+            for stmt in node.body:
+                if isinstance(stmt, ast.Assign) and _is_empty_start(stmt.value):
+                    for t in stmt.targets:
+                        if isinstance(t, ast.Name):
+                            starts[t.id] = stmt
+                elif isinstance(stmt, ast.AugAssign) and isinstance(stmt.target, ast.Name) and stmt.target.id in starts:
+                    add("accumulator_init_in_loop", starts[stmt.target.id], name=stmt.target.id)
+            # removing from the list being looped over
+            if isinstance(node.iter, ast.Name):
+                for n in (m for stmt in node.body for m in ast.walk(stmt)):
+                    if (
+                        isinstance(n, ast.Call)
+                        and isinstance(n.func, ast.Attribute)
+                        and n.func.attr in ("remove", "pop")
+                        and isinstance(n.func.value, ast.Name)
+                        and n.func.value.id == node.iter.id
+                    ):
+                        add("remove_while_iterating", n, name=node.iter.id)
+            # if ...: return A  else: return B  inside a loop -> only the first item is ever checked
+            for stmt in node.body:
+                if isinstance(stmt, ast.If) and _ends_with_return(stmt.body) and _ends_with_return(stmt.orelse):
+                    add("return_in_loop_first_iteration", stmt)
+
+        elif isinstance(node, ast.Assign) and isinstance(node.value, ast.Call):
+            f = node.value.func
+            if isinstance(f, ast.Attribute) and f.attr in _NONE_METHODS:
+                add("none_method_result_assigned", node, method=f.attr)
+
+        elif isinstance(node, ast.Expr) and isinstance(node.value, ast.Call):
+            f = node.value.func
+            if isinstance(f, ast.Attribute) and f.attr in _STR_METHODS_RETURNING_NEW:
+                add("str_method_result_discarded", node, method=f.attr)
+
+        elif isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id == "range":
+            for arg in node.args:
+                if (
+                    isinstance(arg, ast.BinOp)
+                    and isinstance(arg.op, ast.Add)
+                    and _is_call_to(arg.left, "len")
+                    and isinstance(arg.right, ast.Constant)
+                    and arg.right.value == 1
+                ):
+                    add("range_len_plus_one", node)
+
+        elif isinstance(node, ast.Compare) and raw_input_names:
+            sides = [node.left, *node.comparators]
+            if any(isinstance(s, ast.Name) and s.id in raw_input_names for s in sides) and any(map(_is_number, sides)):
+                add("input_used_as_number", node, kind="compare")
+
+        elif isinstance(node, ast.BinOp) and raw_input_names and not isinstance(node.op, ast.Mod):
+            sides = [node.left, node.right]
+            if any(isinstance(s, ast.Name) and s.id in raw_input_names for s in sides) and any(map(_is_number, sides)):
+                add("input_used_as_number", node, kind="math")
+
+    found.sort(key=lambda f: (f["line"] or 0, f["id"]))
+    return json.dumps(found)

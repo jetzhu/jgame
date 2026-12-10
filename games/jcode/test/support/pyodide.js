@@ -1,0 +1,21 @@
+// Load Pyodide once per test file and import the harness, as the worker does.
+import fs from 'node:fs';
+import { loadPyodide } from 'pyodide';
+
+export async function loadHarness() {
+  const py = await loadPyodide();
+  py.FS.writeFile('/home/pyodide/jcode_harness.py', fs.readFileSync(new URL('../../src/worker/harness.py', import.meta.url), 'utf8'));
+  py.runPython('import sys; sys.path.insert(0, "/home/pyodide")');
+  const h = py.pyimport('jcode_harness');
+  return {
+    py,
+    run(code, { inputs = [], showTypes = false } = {}) {
+      const out = [];
+      const queue = [...inputs];
+      const res = JSON.parse(h.run_code(code, (s, t) => out.push([s, t]), () => (queue.length ? queue.shift() : null), showTypes));
+      return { ...res, out: out.map(([, t]) => t).join(''), streams: out };
+    },
+    tests: (code, tests) => JSON.parse(h.run_tests(code, JSON.stringify(tests))),
+    checks: (code) => JSON.parse(h.static_checks(code)),
+  };
+}

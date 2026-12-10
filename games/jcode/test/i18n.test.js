@@ -55,3 +55,21 @@ test('t() follows the current locale and falls back to the key', () => {
   setLocale('xx', store);
   assert.equal(getLocale(), 'en', 'unknown locales are ignored');
 });
+
+test('every UI string key used in the client exists', async () => {
+  const fs = await import('node:fs');
+  const path = await import('node:path');
+  const dir = new URL('../src/client/', import.meta.url).pathname;
+  const keys = new Set(Object.keys(LOCALES.en.strings));
+  const namespaces = new Set([...keys].map((k) => k.split('.')[0]));
+  const used = new Set();
+  for (const f of fs.readdirSync(dir).filter((f) => /\.(js|jsx)$/.test(f))) {
+    const src = fs.readFileSync(path.join(dir, f), 'utf8');
+    for (const m of src.matchAll(/'([a-z]+)\.([a-zA-Z0-9.]+)'/g)) if (namespaces.has(m[1])) used.add(`${m[1]}.${m[2]}`);
+  }
+  const { DEMO_CHALLENGES } = await import('../src/client/demo-challenges.js');
+  for (const c of DEMO_CHALLENGES) used.add(`type.${c.type}`);
+  const missing = [...used].filter((k) => !keys.has(k));
+  assert.deepEqual(missing, []);
+  assert.ok(used.size > 40, `found ${used.size} keys in use`);
+});
