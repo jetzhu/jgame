@@ -89,8 +89,7 @@ npm run e2e                # real browser check (needs Chrome; SHOTS=dir saves s
   `~/.config/jcode/env` (loaded by the unit if present). Neither is ever in this repo. Passwords and PINs are scrypt
   hashes; session, device and invite tokens are stored only as SHA-256 hashes. Cookies are `HttpOnly`,
   `SameSite=Strict`, scoped to `/jcode/`; requests that change anything must come from the same origin.
-- **Production admin:** `cd ~/srv/jgame/current/games/jcode && JCODE_DATA=~/srv/jcode-data node scripts/admin.mjs setup`
-  (or `invite`, `reset <username>`, `list`). Links are valid for a day (setup, reset) or three days (invite), once.
+- **Running it in production** (invites, password resets, logs, backups and restore, AI keys): see `RUNBOOK.md`.
 - **Attempts are the record; everything else is derived.** Skill states and level events are recomputed from the
   attempts when the engine (`ENGINE_VERSION`) or the content changes, so tuning the model never loses history.
 - **Content is checked by running it.** For every challenge, in both languages: the solution passes every test and the
