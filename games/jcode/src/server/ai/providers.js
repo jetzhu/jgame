@@ -1,0 +1,164 @@
+// AI providers behind one interface:
+//   complete({system, messages:[{role:'user'|'assistant', content}], maxTokens}) → {text, usage:{input, output, cache_read, cache_write}, model}
+// Errors are thrown as ProviderError with a short code (no_key, refused, timeout, unavailable, bad_config, http_<status>).
+//
+//   anthropic  Claude through the official SDK. API key from an environment variable (never stored in the database or
+//              sent to the browser). Effort "low": tutor replies are short. Refusals are checked before the text is
+//              used, and Opus/Fable models get server-side refusal fallbacks.
+//   openai     Any OpenAI-compatible /chat/completions server: local models (Ollama, LM Studio, llama.cpp, vLLM) or
+//              cloud services. Base URL + model + optional key from an environment variable.
+//   mock       Canned replies for tests. Only when JCODE_AI_MOCK=1.
+import Anthropic from '@anthropic-ai/sdk';
+import { cleanReply } from './guard.js';
+
+export class ProviderError extends Error {
+  constructor(code, detail = '') {
+    super(detail ? `${code}: ${detail}` : code);
+    this.code = code;
+  }
+}
+
+export const TIMEOUT_MS = 30000;
+// Thinking counts toward max_tokens on Claude models with thinking always on, so leave room beyond the short reply.
+const CLAUDE_MAX_TOKENS = 3000;
+const OPENAI_MAX_TOKENS = 600;
+const FALLBACK_BETA = 'server-side-fallback-2026-07-01';
+/** Models that take server-side refusal fallbacks (Haiku has none). */
+const takesFallbacks = (model) => /^claude-(opus|fable|mythos)-/.test(model);
+
+/** Env var names a provider may read its key from (so a setting can't be pointed at some other secret). */
+export const KEY_ENV = /^(ANTHROPIC_API_KEY|OPENAI_API_KEY|JCODE_[A-Z0-9_]{1,40})$/;
+export const keyFor = (p) => (p.key_env && KEY_ENV.test(p.key_env) ? process.env[p.key_env] || '' : '');
+export const mockAllowed = () => process.env.JCODE_AI_MOCK === '1';
+
+/** Can this provider be called at all (configured, key present when needed)? */
+export function usable(p) {
+  if (!p || p.kind === 'none') return false;
+  if (p.kind === 'anthropic') return !!p.model && !!keyFor(p);
+  if (p.kind === 'openai') return !!p.model && /^https?:\/\//.test(p.base_url || '');
+  if (p.kind === 'mock') return mockAllowed();
+  return false;
+}
+
+export function createProvider(p, { fetchImpl = globalThis.fetch } = {}) {
+  if (p.kind === 'anthropic') return anthropicProvider(p, fetchImpl);
+  if (p.kind === 'openai') return openaiProvider(p, fetchImpl);
+  if (p.kind === 'mock' && mockAllowed()) return mockProvider(p);
+  throw new ProviderError('bad_config', `unknown provider ${p.kind}`);
+}
+
+// ------------------------------------------------------------------------------------------ Claude
+
+function anthropicProvider(p, fetchImpl) {
+  const apiKey = keyFor(p);
+  if (!apiKey) throw new ProviderError('no_key', p.key_env);
+  const client = new Anthropic({ apiKey, timeout: TIMEOUT_MS, maxRetries: 1, ...(fetchImpl !== globalThis.fetch ? { fetch: fetchImpl } : {}) });
+  return {
+    async complete({ system, messages, maxTokens = CLAUDE_MAX_TOKENS }) {
+      const params = {
+        model: p.model,
+        max_tokens: maxTokens,
+        system: [{ type: 'text', text: system, cache_control: { type: 'ephemeral' } }],
+        messages,
+        output_config: { effort: 'low' },
+      };
+      let r;
+      try {
+        r = takesFallbacks(p.model)
+          ? await client.beta.messages.create({ ...params, betas: [FALLBACK_BETA], fallbacks: 'default' })
+          : await client.messages.create(params);
+      } catch (e) {
+        throw mapAnthropicError(e);
+      }
+      if (r.stop_reason === 'refusal') throw new ProviderError('refused', r.stop_details?.category || '');
+      const text = r.content
+        .filter((b) => b.type === 'text')
+        .map((b) => b.text)
+        .join('');
+      const u = r.usage || {};
+      return {
+        text: text.trim(),
+        model: r.model || p.model,
+        usage: { input: u.input_tokens || 0, output: u.output_tokens || 0, cache_read: u.cache_read_input_tokens || 0, cache_write: u.cache_creation_input_tokens || 0 },
+      };
+    },
+  };
+}
+
+function mapAnthropicError(e) {
+  if (e instanceof Anthropic.APIConnectionTimeoutError) return new ProviderError('timeout');
+  if (e instanceof Anthropic.APIConnectionError) return new ProviderError('unavailable', e.message);
+  if (e instanceof Anthropic.AuthenticationError) return new ProviderError('bad_key');
+  if (e instanceof Anthropic.PermissionDeniedError) return new ProviderError('forbidden', e.message);
+  if (e instanceof Anthropic.NotFoundError) return new ProviderError('bad_model', e.message);
+  if (e instanceof Anthropic.RateLimitError) return new ProviderError('rate_limited');
+  if (e instanceof Anthropic.BadRequestError) return new ProviderError('bad_request', e.message);
+  if (e instanceof Anthropic.APIError) return new ProviderError(`http_${e.status ?? 'error'}`, e.message);
+  return new ProviderError('unavailable', String(e?.message || e));
+}
+
+// ------------------------------------------------------------------------------------------ OpenAI-compatible
+
+function openaiProvider(p, fetchImpl) {
+  const url = `${String(p.base_url).replace(/\/+$/, '')}/chat/completions`;
+  const key = keyFor(p);
+  return {
+    async complete({ system, messages, maxTokens = OPENAI_MAX_TOKENS }) {
+      let res;
+      try {
+        res = await fetchImpl(url, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', ...(key ? { Authorization: `Bearer ${key}` } : {}) },
+          body: JSON.stringify({ model: p.model, messages: [{ role: 'system', content: system }, ...messages], max_tokens: maxTokens, stream: false }),
+          signal: AbortSignal.timeout(TIMEOUT_MS),
+        });
+      } catch (e) {
+        throw new ProviderError(e?.name === 'TimeoutError' ? 'timeout' : 'unavailable', String(e?.message || e));
+      }
+      if (!res.ok) throw new ProviderError(res.status === 401 ? 'bad_key' : res.status === 404 ? 'bad_model' : `http_${res.status}`, (await res.text().catch(() => '')).slice(0, 200));
+      const d = await res.json().catch(() => null);
+      const text = d?.choices?.[0]?.message?.content;
+      if (typeof text !== 'string') throw new ProviderError('bad_response');
+      return { text: cleanReply(text), model: d.model || p.model, usage: { input: d.usage?.prompt_tokens || 0, output: d.usage?.completion_tokens || 0, cache_read: 0, cache_write: 0 } };
+    },
+  };
+}
+
+// ------------------------------------------------------------------------------------------ mock (tests)
+
+/**
+ * Replies depend on the kid's question, so tests can steer them:
+ *   "leak" → shows the reference solution every time · "leak once" → only the first time · "fail" → throws ·
+ *   "english" → always English · anything else → a short question in the right language.
+ */
+function mockProvider(p) {
+  let calls = 0;
+  return {
+    async complete({ system, messages }) {
+      calls++;
+      const last = messages[messages.length - 1].content;
+      const said = (last.match(/<kid_says>\n([\s\S]*?)\n<\/kid_says>/) || [])[1] || '';
+      const solution = (last.match(/<reference_solution_for_coach_only>\n([\s\S]*?)\n<\/reference_solution_for_coach_only>/) || [])[1] || '';
+      const zh = system.includes('简体中文') && !/english/i.test(said);
+      const stricter = /broke a rule|违反了规则/.test(last);
+      if (/fail/i.test(said)) throw new ProviderError('unavailable', 'mock failure');
+      let text;
+      if (/leak once/i.test(said) && !stricter) text = `Here you go:\n\`\`\`python\n${solution}\n\`\`\``;
+      else if (/leak/i.test(said) && !/leak once/i.test(said)) text = `Here you go:\n\`\`\`python\n${solution}\n\`\`\``;
+      else text = zh ? '看看 `input()` 给你的是什么类型？试试打印它的 `type()`。' : 'What type does `input()` give you back? Try printing its `type()`.';
+      return { text, model: p.model || 'mock', usage: { input: 1000 + calls, output: 50, cache_read: 0, cache_write: 0 } };
+    },
+  };
+}
+
+/** A tiny request to check the settings work: {ok, model, latency_ms, error?}. */
+export async function testProvider(p, opts) {
+  const t0 = Date.now();
+  try {
+    if (!usable(p)) throw new ProviderError(p.kind === 'anthropic' && !keyFor(p) ? 'no_key' : 'bad_config');
+    const r = await createProvider(p, opts).complete({ system: 'You are a connection test.', messages: [{ role: 'user', content: 'Reply with the single word OK.' }], maxTokens: p.kind === 'anthropic' ? 1000 : 50 });
+    return { ok: true, model: r.model, reply: r.text.slice(0, 40), latency_ms: Date.now() - t0 };
+  } catch (e) {
+    return { ok: false, error: e.code || 'unavailable', detail: String(e.message || '').slice(0, 200), latency_ms: Date.now() - t0 };
+  }
+}

@@ -223,3 +223,38 @@ a.khan:hover { text-decoration: underline; }
 .small { font-size: .85rem; }
 pre.code { background: #121211; border-radius: 8px; padding: 8px 12px; font: 15px/1.4 var(--mono); white-space: pre-wrap; margin: 6px 0; }
 .attempts .pill { margin-left: 6px; }
+
+/* ---- M4: Coach chat and AI settings */
+.coach-chat { margin: 14px 0; }
+.ask-coach { font-weight: 700; border-color: #8fb8d666; }
+.coach-chat.open { background: #23272b; border: 1px solid #8fb8d644; border-radius: 12px; padding: 12px 14px; }
+.coach-chat-head { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; margin-bottom: 8px; }
+.thread { list-style: none; padding: 0; margin: 0 0 10px; display: flex; flex-direction: column; gap: 8px; max-height: 360px; overflow-y: auto; }
+.coach-log .thread { max-height: none; margin-top: 8px; }
+.msg { padding: 8px 12px; border-radius: 12px; max-width: 85%; line-height: 1.45; white-space: pre-wrap; }
+.msg.kid { align-self: flex-end; background: #4c8bb633; border-bottom-right-radius: 4px; }
+.msg.coach { align-self: flex-start; background: #ffffff10; border-bottom-left-radius: 4px; }
+.msg.coach.hint { background: #e6b4221a; }
+.msg.thinking { color: var(--muted); font-style: italic; }
+.msg .pill { margin-right: 6px; }
+.msg code { background: #00000044; padding: 1px 5px; border-radius: 4px; font-family: var(--mono); font-size: .92em; }
+.msg pre.code { margin: 6px 0 2px; white-space: pre; overflow-x: auto; }
+.thread .end { height: 0; padding: 0; }
+.quick { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
+.coach-form { display: flex; gap: 8px; }
+.coach-form input { flex: 1; font: inherit; color: var(--text); background: #1f1e1c; border: 1px solid #ffffff2a; border-radius: 8px; padding: 8px 10px; }
+.coach-guest { font-size: .9rem; margin: 12px 0; }
+.coach-settings { border: 1px solid #ffffff1a; border-radius: 10px; padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; }
+.coach-settings legend { font-weight: 600; padding: 0 4px; }
+.form.wide { max-width: 720px; }
+fieldset.card { display: flex; flex-direction: column; gap: 10px; }
+fieldset.card legend { font-weight: 700; padding: 0 6px; }
+.prices { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
+.small-field { font-size: .85rem; }
+.ok { color: var(--ok); }
+.meter.warn { border: 1px solid #e6b42288; }
+.meter .bar { margin: 8px 0; }
+table.usage { width: 100%; border-collapse: collapse; font-size: .9rem; }
+table.usage th, table.usage td { text-align: left; padding: 6px 8px; border-top: 1px solid #ffffff12; }
+.recent-calls { padding-left: 18px; font-size: .85rem; }
+.form label.toggle, fieldset label.toggle { flex-direction: row; align-items: center; gap: 8px; }

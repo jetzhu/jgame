@@ -51,12 +51,13 @@ function readJson(req) {
 const str = (v, max = 100) => (typeof v === 'string' ? v.trim().slice(0, max) : '');
 const int = (v, lo, hi, dflt = null) => (Number.isInteger(v) && v >= lo && v <= hi ? v : dflt);
 
-export function createApi({ store, base = '', now = Date.now }) {
+export function createApi({ store, tutor = null, base = '', now = Date.now }) {
   const cookiePath = `${base.replace(/\/$/, '')}/`;
   const pinLock = new Lockout({ max: 5, windowMs: 10 * 60000, lockMs: 10 * 60000, now });
   const pwLock = new Lockout({ max: 8, windowMs: 15 * 60000, lockMs: 15 * 60000, now });
   const ipLimit = new RateLimit({ max: 30, windowMs: 10 * 60000, now });
   const attemptLimit = new RateLimit({ max: 120, windowMs: 60000, now });
+  const tutorLimit = new RateLimit({ max: 10, windowMs: 60000, now }); // per kid: questions a minute (daily caps are separate)
 
   const ip = (req) => {
     const remote = req.socket.remoteAddress || '';
@@ -106,6 +107,12 @@ export function createApi({ store, base = '', now = Date.now }) {
     if (u.role !== 'learner') fail(403, 'learners_only');
     return u;
   };
+  const requireAdmin = (u) => {
+    requireParent(u);
+    if (u.role !== 'admin') fail(403, 'admins_only');
+    return u;
+  };
+  const requireTutor = () => tutor || fail(503, 'tutor_unavailable');
   const ownLearner = (u, id) => {
     const l = store.user(id);
     if (!l || l.role !== 'learner' || l.family_id !== u.family_id) fail(404, 'no_such_learner');
@@ -131,6 +138,8 @@ export function createApi({ store, base = '', now = Date.now }) {
       last: p.history.at(-1)?.at ?? null,
       mastery: masteryPercent(practiced, p.states),
       levels,
+      ai_enabled: !!l.ai_enabled,
+      ai_daily_cap: l.ai_daily_cap,
     };
   }
 
@@ -150,6 +159,8 @@ export function createApi({ store, base = '', now = Date.now }) {
     }
     if ('grade' in body) f.grade = int(body.grade, 1, 12);
     if ('locale' in body) f.locale = LOCALES.includes(body.locale) ? body.locale : null;
+    if ('ai_enabled' in body) f.ai_enabled = body.ai_enabled ? 1 : 0;
+    if ('ai_daily_cap' in body) f.ai_daily_cap = body.ai_daily_cap === null || body.ai_daily_cap === '' ? null : int(body.ai_daily_cap, 0, 100000, null);
     return f;
   }
 
@@ -169,6 +180,20 @@ export function createApi({ store, base = '', now = Date.now }) {
       choice: typeof b.choice === 'string' ? b.choice.slice(0, 500) : null,
       code: typeof b.code === 'string' ? b.code.slice(0, 20000) : null,
       duration_ms: int(b.duration_ms, 0, 864e5),
+    };
+  }
+
+  /** The bits of a test run the tutor needs, size-limited. */
+  function cleanResult(r) {
+    const err = (e) => (e && typeof e === 'object' ? { type: str(e.type, 60), message: str(e.message, 300), line: int(e.line, 0, 100000) } : null);
+    const f = r.first_fail && typeof r.first_fail === 'object' ? r.first_fail : null;
+    return {
+      passed: int(r.passed, 0, 1000),
+      total: int(r.total, 0, 1000),
+      compile_error: err(r.compile_error),
+      error: err(r.error),
+      stdout: typeof r.stdout === 'string' ? r.stdout.slice(0, 1000) : '',
+      first_fail: f ? { kind: f.kind === 'call' ? 'call' : 'stdio', input: str(f.input, 300), expected: str(f.expected, 400), got: str(f.got, 400) } : null,
     };
   }
 
@@ -298,7 +323,7 @@ export function createApi({ store, base = '', now = Date.now }) {
     'GET /api/learners/:id': (req, res, [id]) => {
       const u = requireParent(who(req).user);
       const l = ownLearner(u, Number(id));
-      return { learner: learnerSummary(l), progress: store.progress(l.id), activity: store.activity(l.id) };
+      return { learner: learnerSummary(l), progress: store.progress(l.id), activity: store.activity(l.id), tutor: store.tutorTranscript(l.id) };
     },
 
     'POST /api/device': (req, res) => {
@@ -328,9 +353,71 @@ export function createApi({ store, base = '', now = Date.now }) {
     },
 
     'GET /api/admin/families': (req) => {
-      const u = requireParent(who(req).user);
-      if (u.role !== 'admin') fail(403, 'admins_only');
+      requireAdmin(who(req).user);
       return { families: store.families() };
+    },
+
+    // ---- AI tutor settings (site admin): provider, model, budgets. API keys are read from the server's environment
+    // and never pass through here; the page only learns whether the named variable is set.
+    'GET /api/admin/ai': (req) => {
+      requireAdmin(who(req).user);
+      const t = requireTutor();
+      return { settings: t.publicSettings(), usage: t.usage() };
+    },
+
+    'PUT /api/admin/ai': async (req) => {
+      requireAdmin(who(req).user);
+      const t = requireTutor();
+      try {
+        t.save(await readJson(req));
+      } catch (e) {
+        if (String(e.message).startsWith('bad_provider')) fail(400, 'bad_provider', { field: e.message.split(': ')[1] });
+        throw e;
+      }
+      return { settings: t.publicSettings(), usage: t.usage() };
+    },
+
+    'POST /api/admin/ai/test': async (req) => {
+      requireAdmin(who(req).user);
+      const t = requireTutor();
+      const b = await readJson(req);
+      try {
+        return await t.test(b.provider);
+      } catch (e) {
+        if (String(e.message).startsWith('bad_provider')) fail(400, 'bad_provider', { field: e.message.split(': ')[1] });
+        throw e;
+      }
+    },
+
+    // ---- Coach (kids)
+    'GET /api/tutor/:challenge': (req, res, [cid]) => {
+      const l = requireLearner(who(req).user);
+      if (!store.content.challenges[cid]) fail(404, 'unknown_challenge');
+      if (!tutor) return { status: { available: false, reason: 'off' }, thread: [] };
+      return { status: tutor.kidStatus(l), thread: store.tutorThread(l.id, cid, now() - DAY, 30) };
+    },
+
+    'POST /api/tutor': async (req) => {
+      const l = requireLearner(who(req).user);
+      const t = requireTutor();
+      if (!tutorLimit.take(`tutor:${l.id}`)) fail(429, 'slow_down');
+      const b = await readJson(req);
+      const c = store.content.challenges[b.challenge_id];
+      if (!c) fail(400, 'unknown_challenge');
+      const question = str(b.question, 300);
+      if (!question) fail(400, 'question_required');
+      const result = b.result && typeof b.result === 'object' ? cleanResult(b.result) : null;
+      const r = await t.ask(l, {
+        challenge_id: c.id,
+        question,
+        code: typeof b.code === 'string' ? b.code.slice(0, 8000) : '',
+        choice: typeof b.choice === 'string' ? b.choice.slice(0, 200) : null,
+        result,
+        tags: Array.isArray(b.tags) ? b.tags.filter((x) => typeof x === 'string' && store.content.misconceptions[x]).slice(0, 5) : [],
+        hints_seen: int(b.hints_seen, 0, 10, 0),
+        locale: LOCALES.includes(b.locale) ? b.locale : l.locale || 'en',
+      });
+      return r;
     },
 
     // ---- learners

@@ -13,6 +13,7 @@ import { nextFor, reasonText } from './home.jsx';
 import { LEVELS } from '../engine/mastery.js';
 import { forLocale, matchingChoices, shuffledOrder, localizeTests } from '../content/answers.js';
 import { classify } from '../content/classify.js';
+import { CoachChat, summarizeResults } from './coach.jsx';
 
 const READ_TYPES = ['predict', 'type_detective'];
 
@@ -156,6 +157,7 @@ function ReadChallenge({ ch, data }) {
   const [done, setDone] = useState(null); // 'solved' | 'revealed'
   const [tags, setTags] = useState([]);
   const [hintsUsed, setHintsUsed] = useState(0);
+  const [coachUsed, setCoachUsed] = useState(0); // Coach replies count like hints for mastery
   const [busy, setBusy] = useState(false);
   const [save, events, saveError] = useRecorder(ch);
   const pyReady = py.status === 'ready';
@@ -177,11 +179,11 @@ function ReadChallenge({ ch, data }) {
       if (i === a.right) {
         setDone('solved');
         setTags([]);
-        await save('solved', { hints: hintsUsed, choice: enChoices[i] });
+        await save('solved', { hints: hintsUsed + coachUsed, choice: enChoices[i] });
       } else {
         const wrongTags = ch.choice_tags?.[enChoices[i]] || [];
         setTags(wrongTags);
-        await save('wrong', { tags: wrongTags, hints: hintsUsed, choice: enChoices[i] });
+        await save('wrong', { tags: wrongTags, hints: hintsUsed + coachUsed, choice: enChoices[i] });
       }
     } finally {
       setBusy(false);
@@ -191,7 +193,7 @@ function ReadChallenge({ ch, data }) {
   const reveal = async () => {
     await truth();
     setDone('revealed');
-    await save('revealed', { hints: hintsUsed });
+    await save('revealed', { hints: hintsUsed + coachUsed });
   };
 
   const res = answer?.res;
@@ -217,6 +219,13 @@ function ReadChallenge({ ch, data }) {
       {!done && <LevelChanges events={events} data={data} />}
       <SaveWarning error={saveError} />
       {!done && <Hints hints={ch.hints} used={hintsUsed} onUse={() => setHintsUsed((n) => n + 1)} />}
+      {!done && (
+        <CoachChat
+          ch={ch}
+          context={() => ({ choice: picked.length ? enChoices[picked.at(-1)] : null, tags, hints_seen: Math.min(hintsUsed, ch.hints.length) })}
+          onReply={() => setCoachUsed((n) => n + 1)}
+        />
+      )}
       {!done && picked.length > 0 && (
         <button class="ghost" onClick={reveal}>
           👀 {t('read.showMe')}
@@ -333,6 +342,7 @@ function CodeChallenge({ ch, data }) {
   const [results, setResults] = useState(null);
   const [tags, setTags] = useState([]);
   const [hintsUsed, setHintsUsed] = useState(0);
+  const [coachUsed, setCoachUsed] = useState(0); // Coach replies count like hints for mastery
   const [solved, setSolved] = useState(false);
   const [save, events, saveError] = useRecorder(ch);
   const con = useConsole();
@@ -362,12 +372,12 @@ function CodeChallenge({ ch, data }) {
     if (!res.compile_error && res.total > 0 && res.passed === res.total) {
       setTags([]);
       setSolved(true);
-      await save('solved', { hints: hintsUsed, code, passed: res.passed, total: res.total });
+      await save('solved', { hints: hintsUsed + coachUsed, code, passed: res.passed, total: res.total });
     } else {
       const findings = res.compile_error ? [] : await runner.check(code).catch(() => []);
       const found = classify(res, Array.isArray(findings) ? findings : [], { type: ch.type });
       setTags(found);
-      await save('wrong', { tags: found, hints: hintsUsed, code, passed: res.passed ?? 0, total: res.total ?? ch.tests.length, error_type: firstError?.type });
+      await save('wrong', { tags: found, hints: hintsUsed + coachUsed, code, passed: res.passed ?? 0, total: res.total ?? ch.tests.length, error_type: firstError?.type });
     }
   });
 
@@ -392,6 +402,16 @@ function CodeChallenge({ ch, data }) {
           <Coach tags={tags} misconceptions={data.misconceptions} />
           <LevelChanges events={events} data={data} />
           <Hints hints={ch.hints} used={hintsUsed} onUse={() => setHintsUsed((n) => n + 1)} />
+          <CoachChat
+            ch={ch}
+            context={() => ({
+              code,
+              result: results ? summarizeResults(results, tests) : error ? { error } : null,
+              tags,
+              hints_seen: Math.min(hintsUsed, ch.hints.length),
+            })}
+            onReply={() => setCoachUsed((n) => n + 1)}
+          />
         </>
       )}
       <SaveWarning error={saveError} />

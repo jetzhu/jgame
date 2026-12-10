@@ -105,6 +105,10 @@ systemd unit, a `services.txt` line with a health URL, a Caddy `handle_path` rou
   invite-only: `scripts/admin.mjs` prints one-time links. Tests and CI must pass without an AI key (mock provider).
 - `src/engine/` (mastery + recommender) is pure JS used by both the browser (guests) and the server. Attempts are the
   source of truth; bump `ENGINE_VERSION` when the model changes and the server replays every learner's history.
+- The AI tutor (`src/server/ai/`) never shows a reply that fails `guard.js` (solution leak, code length, language,
+  length): it retries once, then serves an authored hint. Never send a child's name or other personal data to a
+  provider. API keys come only from env vars named in the settings; the mock provider exists only with
+  `JCODE_AI_MOCK=1`.
 - UI text lives in `src/client/locales/{en,zh}.json` (English + Simplified Chinese). `test/i18n.test.js` fails if the two
   drift apart, so add every new string to both.
 - `src/worker/harness.py` is the only grader (run, tests, AST checks); `src/worker/core.js` is shared by the browser

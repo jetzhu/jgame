@@ -5,6 +5,7 @@ import { t, pick, has, LOCALES } from './i18n.js';
 import { useSession, login, pinLogin, logout, acceptInvite, setDeviceTrust, api } from './session.js';
 import { useContent } from './content.js';
 import { SkillMap, LevelBadge } from './home.jsx';
+import { RichText } from './coach.jsx';
 
 const go = (hash) => {
   location.hash = hash;
@@ -362,6 +363,8 @@ function LearnerForm({ avatars, learner = null, onDone }) {
   const [name, setName] = useState(learner?.name || '');
   const [grade, setGrade] = useState(learner?.grade ?? '');
   const [locale, setLoc] = useState(learner?.locale ?? '');
+  const [aiOn, setAiOn] = useState(learner ? learner.ai_enabled !== false : true);
+  const [aiCap, setAiCap] = useState(learner?.ai_daily_cap ?? '');
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(false);
   return (
@@ -370,7 +373,7 @@ function LearnerForm({ avatars, learner = null, onDone }) {
       onSubmit={async (e) => {
         e.preventDefault();
         const f = Object.fromEntries(new FormData(e.currentTarget));
-        const body = { name, avatar, locale: locale || null, grade: grade ? Number(grade) : null };
+        const body = { name, avatar, locale: locale || null, grade: grade ? Number(grade) : null, ai_enabled: aiOn, ai_daily_cap: aiCap === '' ? null : Number(aiCap) };
         if (f.pin) body.pin = f.pin;
         setBusy(true);
         setError(null);
@@ -421,6 +424,20 @@ function LearnerForm({ avatars, learner = null, onDone }) {
           ))}
         </select>
       </label>
+      <fieldset class="coach-settings">
+        <legend>🤖 {t('family.coach')}</legend>
+        <label class="toggle">
+          <input type="checkbox" checked={aiOn} onChange={(e) => setAiOn(e.currentTarget.checked)} />
+          {t('family.coachOn')}
+        </label>
+        {aiOn && (
+          <label>
+            {t('family.coachCap')}
+            <input type="number" min="0" step="1" value={aiCap} placeholder={t('family.coachCapDefault')} onInput={(e) => setAiCap(e.currentTarget.value)} />
+          </label>
+        )}
+        <small class="muted">{t('family.coachHint')}</small>
+      </fieldset>
       <div class="row">
         <button class="primary" disabled={busy}>
           {t('family.save')}
@@ -439,6 +456,11 @@ function AdminPanel() {
   const [fams, reload] = useAsync(() => api('GET', 'admin/families'), []);
   return (
     <section class="card">
+      <p>
+        <a class="button" href="#/admin/ai">
+          🤖 {t('ai.title')} →
+        </a>
+      </p>
       <h3>{t('admin.title')}</h3>
       <p class="muted">{t('admin.body')}</p>
       <button
@@ -478,7 +500,7 @@ export function LearnerPage({ id }) {
   const [avatars, setAvatars] = useState(null);
   if (res.loading || !data) return <p class="muted">{t('content.loading')}</p>;
   if (res.error) return <p class="notice warn">{errText(res.error)}</p>;
-  const { learner, progress, activity } = res.data;
+  const { learner, progress, activity, tutor = [] } = res.data;
   const view = { ...progress, mode: 'learner' };
 
   // top misconceptions across all skills
@@ -559,6 +581,8 @@ export function LearnerPage({ id }) {
         )}
       </section>
 
+      <CoachLog tutor={tutor} title={title} on={learner.ai_enabled} />
+
       <section class="card">
         <h3>{t('family.recent')}</h3>
         {activity.attempts.length ? (
@@ -585,5 +609,42 @@ export function LearnerPage({ id }) {
         )}
       </section>
     </>
+  );
+}
+
+/** A child's Coach conversations, grouped by challenge (newest first). */
+function CoachLog({ tutor, title, on }) {
+  const groups = [];
+  for (const m of tutor) {
+    const g = groups.at(-1);
+    if (g && g.id === m.challenge_id) g.msgs.unshift(m);
+    else groups.push({ id: m.challenge_id, at: m.created_at, msgs: [m] });
+  }
+  return (
+    <section class="card coach-log">
+      <h3>
+        🤖 {t('family.coachLog')} {!on && <span class="pill">{t('family.coachOff')}</span>}
+      </h3>
+      {groups.length ? (
+        groups.slice(0, 8).map((g) => (
+          <details>
+            <summary>
+              <b>{title(g.id)}</b> <span class="muted">{new Date(g.at).toLocaleString()} · {t('family.coachMsgs', { n: g.msgs.filter((m) => m.role === 'kid').length })}</span>
+            </summary>
+            <ol class="thread">
+              {g.msgs.map((m) => (
+                <li class={`msg ${m.role} ${m.source}`}>
+                  {m.role === 'coach' && m.source !== 'ai' && <span class="pill">{t(`family.src.${m.source}`)}</span>}
+                  {m.source === 'blocked' ? <i class="muted">{t('coach.withheld')}</i> : <RichText text={m.content} />}
+                  {m.model && <small class="muted"> · {m.model}</small>}
+                </li>
+              ))}
+            </ol>
+          </details>
+        ))
+      ) : (
+        <p class="muted">{t('family.nothingYet')}</p>
+      )}
+    </section>
   );
 }

@@ -77,13 +77,51 @@ systemctl --user start jcode
 
 Attempts made after the snapshot are lost. Skill levels are recomputed from the restored attempts automatically.
 
-## AI tutor (from M4)
+## AI tutor (Coach)
 
-API keys go only in `~/.config/jcode/env` (mode 600), never in the repo. For example:
+Coach answers kids' questions with an AI model. If no model is set up, or a limit is reached, kids get the written hints
+instead, so the site works without it.
 
-```sh
-ANTHROPIC_API_KEY=...
-```
+**Turn on Claude (the default):**
 
-Restart the service after changing the file: `systemctl --user restart jcode`. Other tutor settings (provider, model,
-monthly budget, daily message limits) are set on the admin page, not in this file.
+1. Get an API key from the Claude Console (console.anthropic.com, under API keys).
+2. Put it in the server's environment file. Only this machine has it, and the browser never sees it:
+
+   ```sh
+   mkdir -p ~/.config/jcode && chmod 700 ~/.config/jcode
+   nano ~/.config/jcode/env          # one line: ANTHROPIC_API_KEY=sk-ant-...
+   chmod 600 ~/.config/jcode/env
+   systemctl --user restart jcode
+   ```
+
+3. Sign in as the admin, open **Family → AI tutor settings**, and click **Test connection**. The key line should say
+   "set on the server".
+
+**Settings** (on that page, admin only):
+- **Primary AI.** Claude `claude-opus-5-5` by default, at about $0.01–0.02 a reply. `claude-haiku-5-5` costs far less, and
+  its hints are somewhat weaker.
+- **Fallback AI** (optional). Used when the primary fails, or when the monthly budget is used up and the fallback is a
+  local model.
+- **Monthly budget.** $10 by default. 0 turns AI off, and an empty box means no cap. Local models never count.
+- **Questions per child per day.** 40 for cloud models and 4,000 for local ones by default. A parent can set a lower
+  limit, or switch Coach off, for each child on the child's **Edit** form.
+- **Usage.** The page shows this month's spending, warns at 80% of the budget, and lists cost by model.
+
+**A local model** (for example Ollama on a computer with a GPU on your network):
+1. On that computer, make Ollama listen on the network (`OLLAMA_HOST=0.0.0.0`) and pull a model.
+2. In the settings, pick **OpenAI-compatible** and set the base URL to `http://<that computer>:11434/v1`.
+3. Type the model name and tick **Local model**.
+
+Local models cost $0, and only the local daily limit applies. Small models are more likely to give the answer away; the
+safety check catches that and shows a hint instead.
+
+**Another cloud service** (OpenAI, OpenRouter, DeepSeek, …):
+1. Pick **OpenAI-compatible** and set its base URL.
+2. Put its key in `~/.config/jcode/env` under a name such as `JCODE_OPENAI_KEY=...`, and type that name in the settings.
+   Key names must be `ANTHROPIC_API_KEY`, `OPENAI_API_KEY` or start with `JCODE_`.
+3. Enter its prices, so the budget counts it.
+
+**What is sent to the AI:** the challenge, the child's code, the test results and suspected mistakes, skill levels and
+the question. The child's name, age and family are never sent. Every question and reply is stored, and parents can
+read them on the child's page. A reply that would show the solution, or is too long or in the wrong language, is
+retried once and otherwise replaced by a written hint.

@@ -35,6 +35,12 @@ if (contentErrors.length) {
   throw new Error(`content has ${contentErrors.length} error(s); see content/AUTHORING.md`);
 }
 fs.writeFileSync(out('content.json'), JSON.stringify(compile(content)));
+// Reference solutions for the AI tutor's prompt and its leak check: server only, outside public/.
+fs.mkdirSync(path.join(import.meta.dirname, 'build'), { recursive: true });
+fs.writeFileSync(
+  path.join(import.meta.dirname, 'build', 'solutions.json'),
+  JSON.stringify(Object.fromEntries(content.challenges.filter((c) => c.solution != null).map((c) => [c.id, c.solution]))),
+);
 
 const app = await build({
   ...common,

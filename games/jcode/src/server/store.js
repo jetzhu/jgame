@@ -76,6 +76,32 @@ const MIGRATIONS = [
      created_at INTEGER NOT NULL);
    CREATE INDEX level_events_by_learner ON level_events (learner_id, created_at);
    CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);`,
+
+  // 2: AI tutor. Every kid question and Coach reply (with the model, tokens and estimated cost of the call), site
+  // settings, and per-child switches a parent controls.
+  `CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL, updated_at INTEGER NOT NULL);
+   CREATE TABLE tutor_messages (
+     id INTEGER PRIMARY KEY,
+     learner_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+     challenge_id TEXT NOT NULL,
+     role TEXT NOT NULL CHECK (role IN ('kid', 'coach')),
+     content TEXT NOT NULL,
+     source TEXT NOT NULL DEFAULT 'ai',
+     provider TEXT,
+     model TEXT,
+     local INTEGER NOT NULL DEFAULT 0,
+     input_tokens INTEGER,
+     output_tokens INTEGER,
+     cache_read INTEGER,
+     cache_write INTEGER,
+     cost_usd REAL NOT NULL DEFAULT 0,
+     latency_ms INTEGER,
+     guard TEXT,
+     created_at INTEGER NOT NULL);
+   CREATE INDEX tutor_by_learner ON tutor_messages (learner_id, created_at);
+   CREATE INDEX tutor_by_time ON tutor_messages (created_at);
+   ALTER TABLE users ADD COLUMN ai_enabled INTEGER NOT NULL DEFAULT 1;
+   ALTER TABLE users ADD COLUMN ai_daily_cap INTEGER;`,
 ];
 
 const json = (s, fallback) => {
@@ -189,7 +215,7 @@ export class Store {
   }
 
   updateUser(id, fields) {
-    const allowed = ['display_name', 'avatar', 'pw_hash', 'pin_hash', 'locale', 'grade', 'disabled'];
+    const allowed = ['display_name', 'avatar', 'pw_hash', 'pin_hash', 'locale', 'grade', 'disabled', 'ai_enabled', 'ai_daily_cap'];
     const keys = Object.keys(fields).filter((k) => allowed.includes(k));
     if (!keys.length) return;
     this.q(`UPDATE users SET ${keys.map((k) => `${k} = ?`).join(', ')} WHERE id = ?`).run(...keys.map((k) => fields[k] ?? null), id);
@@ -341,6 +367,92 @@ export class Store {
       .map((e) => ({ ...e, reason: json(e.reason, {}) }));
     const total = this.q('SELECT COUNT(*) AS n, MIN(created_at) AS first, MAX(created_at) AS last FROM attempts WHERE learner_id = ?').get(learnerId);
     return { attempts, levels, total };
+  }
+
+  // ------------------------------------------------------------------------------------------ settings + tutor log
+
+  setting(key, fallback = null) {
+    const row = this.q('SELECT value FROM settings WHERE key = ?').get(key);
+    return row ? json(row.value, fallback) : fallback;
+  }
+
+  setSetting(key, value) {
+    this.q('INSERT INTO settings (key, value, updated_at) VALUES (?, ?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at').run(
+      key,
+      JSON.stringify(value),
+      this.now(),
+    );
+  }
+
+  addTutorMessage(m) {
+    const r = this.q(
+      `INSERT INTO tutor_messages (learner_id, challenge_id, role, content, source, provider, model, local, input_tokens, output_tokens,
+         cache_read, cache_write, cost_usd, latency_ms, guard, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    ).run(
+      m.learner_id,
+      m.challenge_id,
+      m.role,
+      m.content,
+      m.source ?? 'ai',
+      m.provider ?? null,
+      m.model ?? null,
+      m.local ? 1 : 0,
+      m.input_tokens ?? null,
+      m.output_tokens ?? null,
+      m.cache_read ?? null,
+      m.cache_write ?? null,
+      m.cost_usd ?? 0,
+      m.latency_ms ?? null,
+      m.guard ? JSON.stringify(m.guard) : null,
+      m.created_at ?? this.now(),
+    );
+    return Number(r.lastInsertRowid);
+  }
+
+  /** This kid's recent conversation about one challenge, oldest first. */
+  tutorThread(learnerId, challengeId, since, limit = 20) {
+    return this.q(
+      'SELECT id, role, content, source, created_at FROM tutor_messages WHERE learner_id = ? AND challenge_id = ? AND created_at >= ? ORDER BY created_at DESC, id DESC LIMIT ?',
+    )
+      .all(learnerId, challengeId, since, limit)
+      .reverse();
+  }
+
+  /** Coach replies written by a model since `since`, split by cloud and local (for the daily limits). */
+  tutorCount(learnerId, since) {
+    const r = this.q(
+      "SELECT COALESCE(SUM(local = 0), 0) AS cloud, COALESCE(SUM(local = 1), 0) AS local FROM tutor_messages WHERE learner_id = ? AND role = 'coach' AND source = 'ai' AND created_at >= ?",
+    ).get(learnerId, since);
+    return { cloud: Number(r.cloud), local: Number(r.local) };
+  }
+
+  /** Estimated $ spent on AI calls since `since`. */
+  aiCost(since) {
+    return Number(this.q('SELECT COALESCE(SUM(cost_usd), 0) AS c FROM tutor_messages WHERE created_at >= ?').get(since).c);
+  }
+
+  /** For the admin page: totals by model since `since`, and the latest calls. */
+  aiUsage(since, limit = 20) {
+    const byModel = this.q(
+      `SELECT provider, model, local, COUNT(*) AS calls, COALESCE(SUM(input_tokens), 0) AS input_tokens, COALESCE(SUM(output_tokens), 0) AS output_tokens,
+              COALESCE(SUM(cost_usd), 0) AS cost_usd, CAST(AVG(latency_ms) AS INTEGER) AS avg_latency_ms
+       FROM tutor_messages WHERE role = 'coach' AND model IS NOT NULL AND created_at >= ? GROUP BY provider, model, local ORDER BY cost_usd DESC`,
+    ).all(since);
+    const recent = this.q(
+      `SELECT t.created_at, t.source, t.provider, t.model, t.local, t.input_tokens, t.output_tokens, t.cost_usd, t.latency_ms, t.guard, u.display_name AS learner
+       FROM tutor_messages t JOIN users u ON u.id = t.learner_id WHERE t.role = 'coach' ORDER BY t.created_at DESC, t.id DESC LIMIT ?`,
+    )
+      .all(limit)
+      .map((r) => ({ ...r, guard: json(r.guard, null) }));
+    return { by_model: byModel, recent };
+  }
+
+  /** A parent's view of a child's Coach conversations, newest first. */
+  tutorTranscript(learnerId, limit = 60) {
+    return this.q('SELECT challenge_id, role, content, source, model, created_at FROM tutor_messages WHERE learner_id = ? ORDER BY created_at DESC, id DESC LIMIT ?').all(
+      learnerId,
+      limit,
+    );
   }
 
   // ------------------------------------------------------------------------------------------ backups

@@ -6,6 +6,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { createApp, PUBLIC_DIR } from './src/server/app.js';
 import { Store } from './src/server/store.js';
+import { createTutor } from './src/server/ai/tutor.js';
 
 const HOST = process.env.HOST || '127.0.0.1';
 const PORT = Number(process.env.PORT || 3102);
@@ -31,7 +32,12 @@ backup();
 const timer = setInterval(backup, 6 * 3600 * 1000);
 timer.unref();
 
-const server = createApp({ store, base: BASE });
+// Reference solutions for the AI tutor (built next to public/, never served).
+const solutionsFile = path.join(import.meta.dirname, 'build', 'solutions.json');
+const solutions = fs.existsSync(solutionsFile) ? JSON.parse(fs.readFileSync(solutionsFile, 'utf8')) : {};
+const tutor = createTutor({ store, solutions });
+
+const server = createApp({ store, tutor, base: BASE });
 server.listen(PORT, HOST, () => console.log(`jcode on http://${HOST}:${server.address().port} (data: ${DATA})`));
 
 for (const sig of ['SIGTERM', 'SIGINT'])

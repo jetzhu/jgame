@@ -1,5 +1,5 @@
 // Shared test helpers: run server.js on a random port.
-import { spawn } from 'node:child_process';
+import { spawn, execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import fs from 'node:fs';
@@ -32,3 +32,34 @@ export async function startServer(env = {}) {
   };
   return { base, proc, data, stop };
 }
+
+/** A browser-like HTTP client with a cookie jar, for API tests. */
+export function makeClient(base) {
+  const jar = new Map();
+  const c = {
+    jar,
+    async req(method, p, body) {
+      const res = await fetch(base + p, {
+        method,
+        headers: { ...(body ? { 'Content-Type': 'application/json' } : {}), Cookie: [...jar].map(([k, v]) => `${k}=${v}`).join('; ') },
+        body: body ? JSON.stringify(body) : undefined,
+      });
+      for (const sc of res.headers.getSetCookie()) {
+        const [kv] = sc.split(';');
+        const [k, v] = kv.split('=');
+        if (/Max-Age=0/.test(sc)) jar.delete(k);
+        else jar.set(k, v);
+      }
+      const data = await res.json().catch(() => null);
+      return { status: res.status, ...data };
+    },
+    get: (p) => c.req('GET', p),
+    post: (p, b = {}) => c.req('POST', p, b),
+    put: (p, b = {}) => c.req('PUT', p, b),
+  };
+  return c;
+}
+
+/** Run scripts/admin.mjs against a test server's data dir. */
+export const adminCli = (data, ...args) =>
+  execFileSync(process.execPath, ['scripts/admin.mjs', ...args], { cwd: dir, env: { ...process.env, JCODE_DATA: data, JCODE_URL: 'http://x/jcode/' }, encoding: 'utf8' });

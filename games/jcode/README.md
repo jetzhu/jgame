@@ -7,7 +7,7 @@ through *Not started → Attempted → Familiar → Proficient → Mastered*, an
 important gap at the right difficulty. Coaching gives hints rather than answers, and an optional AI tutor (Claude by
 default, or any other cloud or local model) can help as well. English and 简体中文.
 
-**Status: accounts and adaptive practice (milestone M3).** 67 challenges in 17 skills, in English and 简体中文:
+**Status: AI tutor (milestone M4).** 67 challenges in 17 skills, in English and 简体中文:
 - **Variables and types:** 12 skills, telling `5` from `"5"`.
 - **Functions:** the first 5 skills: define and call, parameters, `return` vs `print`, the four function shapes, and
   the type of what comes back.
@@ -26,6 +26,12 @@ program. Each gives step-by-step hints. When an answer is wrong, a rule-based co
 - **Parents** see each child's skill map, repeated mistakes, level changes and recent code.
 - **Guests** can practice without an account; their progress stays in the browser and can be added to an account later.
 - **Khan Academy links.** Each skill links to the matching page of Khan's *Intro to Computer Science - Python*.
+- **Coach (AI tutor).** Signed-in kids can ask for help on any challenge. Coach asks a question or gives one next
+  step and never the answer. It runs on Claude by default, or on any OpenAI-compatible server (a local model on the
+  network, or another cloud). Every reply is checked before it is shown: if it contains a solution line, too much
+  code, or the wrong language, Coach retries once, then shows the next written hint. Budgets: a monthly $ cap (local
+  models are free) and questions per child per day (40 cloud, 4,000 local); a parent can lower it or switch Coach off,
+  and reads every conversation.
 
 ## Layout
 
@@ -43,7 +49,10 @@ src/client/            Preact UI: main.jsx (routes), home.jsx (skill map), chall
 src/engine/            mastery.js (knowledge estimate, levels with reasons, replay) and recommend.js: pure JS,
                        the same code in the browser and on the server
 src/server/            app.js (static + headers), api.js (routes, auth checks, limits), auth.js (scrypt, tokens,
-                       cookies, lockouts), store.js (SQLite: accounts, attempts, derived skill states, backups)
+                       cookies, lockouts), store.js (SQLite: accounts, attempts, derived skill states, tutor log, backups)
+src/server/ai/         tutor.js (settings, budgets, provider chain, fallback to hints), providers.js (Claude via the
+                       official SDK, OpenAI-compatible, mock), prompt.js (system prompt + context), guard.js (reply check)
+src/client/coach.jsx   the Coach chat; ai-admin.jsx the AI settings page
 scripts/admin.mjs      setup / invite / reset <username> / list, run on the server
 content/               curriculum.yaml (units, skills, prerequisites, Khan links), misconceptions.yaml (mistake tags
                        + coaching), challenges/<unit>/<id>.yaml. How to write them: content/AUTHORING.md
@@ -54,7 +63,8 @@ test/                  node --test: server, i18n, harness + runner + content + c
 scripts/e2e.mjs        browser smoke test in headless Chrome (npm run e2e); not part of npm test
 ```
 
-Planned: `src/server/ai/` (provider adapters + guardrails).
+`build/solutions.json` (git-ignored) holds the reference solutions for the tutor's prompt and leak check; it is built
+next to `public/` and never served.
 
 ## Development
 
@@ -97,10 +107,14 @@ npm run e2e                # real browser check (needs Chrome; SHOTS=dir saves s
   answer to a read challenge is never typed in: the browser runs the code and compares. Solutions never reach the
   browser (`content.json` is compiled without them). Hidden tests and choices can be seen in developer tools, which is
   fine for practice.
-- **CI never needs an AI key.** AI tests use a mock provider.
+- **CI never needs an AI key.** AI tests use scripted providers, a faked network for the Claude and OpenAI adapters,
+  and a mock provider that exists only when `JCODE_AI_MOCK=1` (the tests and `npm run e2e` set it).
+- **API keys** live only in the server's environment (`~/.config/jcode/env`), named by the settings
+  (`ANTHROPIC_API_KEY`, `OPENAI_API_KEY` or `JCODE_*`). They are never stored in the database or sent to the browser.
 
 ## Milestones
 
 M0 skeleton + deploy · M1 Pyodide runner (run/stop/timeout/input) · M2 content pipeline + self-test, first units
 (types, functions), read challenges, hints, rule-based coaching · M3 accounts, attempts, mastery, recommender, parent
-view, Khan links · M4 AI tutor · M5 placement, richer parent dashboard, remaining MVP units.
+view, Khan links · M4 AI tutor (Coach), AI settings and budgets · M5 placement, richer parent dashboard, remaining
+MVP units.

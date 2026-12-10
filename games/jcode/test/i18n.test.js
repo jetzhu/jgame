@@ -18,7 +18,7 @@ test('en and zh have exactly the same keys, all non-empty', () => {
 });
 
 test('Chinese strings are actually Chinese (except names kept in Latin script)', () => {
-  const keepLatin = new Set(['app.name', 'check.wasm']);
+  const keepLatin = new Set(['app.name', 'check.wasm', 'ai.kind.anthropic']); // product names
   for (const [k, v] of Object.entries(LOCALES.zh.strings)) {
     if (keepLatin.has(k)) continue;
     assert.match(v, /[一-鿿]/, `zh:${k} has no Chinese characters: ${v}`);
@@ -76,6 +76,11 @@ test('every UI string key used in the client exists', async () => {
   for (const l of ['familiar', 'proficient', 'mastered', 'drop']) used.add(`levelUp.${l}`);
   for (const r of ['attempted', 'p', 'recent', 'proficient', 'review', 'drop']) used.add(`reason.${r}`);
   for (const k of ['signedOut', 'failed']) used.add(`save.${k}`);
+  for (const k of ['stuck', 'error', 'idea']) used.add(`coach.quick.${k}`);
+  for (const k of ['slowDown', 'failed']) used.add(`coach.${k}`);
+  for (const k of ['hint', 'blocked']) used.add(`family.src.${k}`);
+  for (const k of ['price_in', 'price_out', 'price_cache_read', 'price_cache_write']) used.add(`ai.${k}`);
+  for (const k of ['anthropic', 'openai', 'mock', 'none']) used.add(`ai.kind.${k}`);
   const missing = [...used].filter((k) => !keys.has(k));
   assert.deepEqual(missing, []);
   assert.ok(used.size > 40, `found ${used.size} keys in use`);
