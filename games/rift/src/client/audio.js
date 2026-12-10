@@ -1,0 +1,95 @@
+// Synthesized sound effects (WebAudio). No audio files; everything is generated.
+let ac = null;
+let master = null;
+let muted = localStorage.getItem('rift.muted') === '1';
+let noiseBuf = null;
+const lastPlay = new Map();
+
+function ctx() {
+  if (!ac) {
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return null;
+    ac = new AC();
+    master = ac.createGain();
+    master.gain.value = 0.35;
+    master.connect(ac.destination);
+    noiseBuf = ac.createBuffer(1, ac.sampleRate, ac.sampleRate);
+    const d = noiseBuf.getChannelData(0);
+    for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+  }
+  if (ac.state === 'suspended') ac.resume();
+  return ac;
+}
+
+export function isMuted() { return muted; }
+export function setMuted(m) {
+  muted = m;
+  localStorage.setItem('rift.muted', m ? '1' : '0');
+}
+export function unlockAudio() { if (!muted) ctx(); }
+
+function tone(freq, dur, type = 'sine', vol = 0.3, slide = 0, delay = 0) {
+  const a = ctx();
+  if (!a) return;
+  const t = a.currentTime + delay;
+  const o = a.createOscillator();
+  const g = a.createGain();
+  o.type = type;
+  o.frequency.setValueAtTime(freq, t);
+  if (slide) o.frequency.exponentialRampToValueAtTime(Math.max(30, freq * slide), t + dur);
+  g.gain.setValueAtTime(vol, t);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  o.connect(g).connect(master);
+  o.start(t);
+  o.stop(t + dur + 0.02);
+}
+
+function noise(dur, freq, q = 1, vol = 0.3, type = 'bandpass', delay = 0) {
+  const a = ctx();
+  if (!a) return;
+  const t = a.currentTime + delay;
+  const s = a.createBufferSource();
+  s.buffer = noiseBuf;
+  const f = a.createBiquadFilter();
+  f.type = type;
+  f.frequency.setValueAtTime(freq, t);
+  f.Q.value = q;
+  const g = a.createGain();
+  g.gain.setValueAtTime(vol, t);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  s.connect(f).connect(g).connect(master);
+  s.start(t, Math.random() * 0.5);
+  s.stop(t + dur + 0.02);
+}
+
+const SOUNDS = {
+  bullet: () => noise(0.06, 2400, 2, 0.12),
+  cannon: () => { noise(0.25, 300, 1, 0.3, 'lowpass'); tone(90, 0.2, 'triangle', 0.15, 0.5); },
+  shell: () => noise(0.12, 900, 1.5, 0.15),
+  spit: () => { noise(0.1, 1600, 4, 0.1); tone(500, 0.08, 'sine', 0.05, 0.6); },
+  bite: () => noise(0.05, 3200, 6, 0.08),
+  beam: () => tone(1200, 0.12, 'sawtooth', 0.04, 0.5),
+  arc: () => { noise(0.15, 4000, 8, 0.08); tone(1800, 0.1, 'square', 0.03, 0.4); },
+  boom: () => noise(0.35, 500, 0.8, 0.25, 'lowpass'),
+  bigboom: () => { noise(0.9, 260, 0.7, 0.45, 'lowpass'); tone(60, 0.6, 'sine', 0.25, 0.5); },
+  select: () => tone(880, 0.05, 'square', 0.04),
+  move: () => tone(660, 0.06, 'triangle', 0.06, 1.3),
+  attack: () => { tone(440, 0.07, 'square', 0.05, 0.7); },
+  place: () => { tone(520, 0.08, 'triangle', 0.08); tone(780, 0.1, 'triangle', 0.06, 1, 0.07); },
+  built: () => { tone(660, 0.12, 'sine', 0.1); tone(990, 0.16, 'sine', 0.08, 1, 0.1); },
+  trained: () => tone(740, 0.08, 'sine', 0.05, 1.2),
+  error: () => tone(160, 0.15, 'square', 0.06),
+  alert: () => { tone(520, 0.18, 'square', 0.08); tone(390, 0.25, 'square', 0.08, 1, 0.2); },
+  victory: () => [523, 659, 784, 1046].forEach((f, i) => tone(f, 0.4, 'triangle', 0.12, 1, i * 0.15)),
+  defeat: () => [392, 330, 262, 196].forEach((f, i) => tone(f, 0.45, 'triangle', 0.12, 1, i * 0.18)),
+};
+const MIN_GAP = { bullet: 50, spit: 60, bite: 60, beam: 60, shell: 80, cannon: 90, arc: 90, boom: 70, bigboom: 150, select: 40, move: 60, trained: 120 };
+
+export function sfx(name) {
+  if (muted || !SOUNDS[name]) return;
+  const now = performance.now();
+  const gap = MIN_GAP[name] || 0;
+  if (now - (lastPlay.get(name) || 0) < gap) return;
+  lastPlay.set(name, now);
+  try { SOUNDS[name](); } catch { /* audio not available */ }
+}

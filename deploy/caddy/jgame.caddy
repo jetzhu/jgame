@@ -25,6 +25,13 @@ jgame.duckdns.org {
 		reverse_proxy 127.0.0.1:3102
 	}
 
+	# Rift Command: games/rift (node server.js, user unit rift-command.service). WebSocket /rift_command/ws is
+	# proxied as-is (reverse_proxy handles the upgrade).
+	redir /rift_command /rift_command/ 308
+	handle_path /rift_command/* {
+		reverse_proxy 127.0.0.1:3103
+	}
+
 	handle {
 		root * /srv/www/jgame
 		file_server

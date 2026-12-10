@@ -1,0 +1,164 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { createGame, applyCommand, step, hashGame, findPlacement, TYPES, FACTIONS } from '../src/sim/game.js';
+
+/**
+ * Scripted opponents that exercise gathering, all three construction styles, extractors, training, research and
+ * combat without the AI. Pure function of the game state, so two runs issue identical commands.
+ */
+function script(g, tick, variant = 0) {
+  const out = [];
+  for (const pl of g.players) {
+    const s = pl.seat, F = FACTIONS[pl.faction];
+    const mine = g.ents.filter((e) => !e.dead && e.owner === s);
+    const workers = mine.filter((e) => e.t === F.worker);
+    const hub = mine.find((e) => e.t === F.hub);
+    if (!hub) continue;
+    const htx = hub.tx + 2, hty = hub.ty + 2;
+    const toward = (d) => [htx + (htx < g.map.w / 2 ? d : -d), hty + (hty < g.map.h / 2 ? d : -d)];
+    const build = (type, d) => {
+      const [cx, cy] = toward(d);
+      const p = findPlacement(g, s, type, cx, cy);
+      if (p && workers.length) out.push([s, { t: 'build', ids: [workers[(tick / 10 + s) % workers.length | 0].id], type, tx: p[0], ty: p[1] }]);
+    };
+    const prod = Object.values(TYPES).find((t) => t.faction === pl.faction && t.kind === 'building' && t.req.length === 1 && t.req[0] === F.supply).id;
+    const lab = Object.values(TYPES).find((t) => t.faction === pl.faction && t.research).id;
+    if (tick === 1) { pl.ore += 2500 + variant; pl.flux += 1200; }
+    if (tick === 20) build(F.supply, 6);
+    if (tick === 40) out.push([s, { t: 'train', ids: [hub.id], type: F.worker }]);
+    if (tick === 700) build(prod, 8);
+    if (tick === 720) build(F.supply, 5);
+    if (tick === 760) {
+      const base = g.map.bases.find((b) => b.x - 2 === hub.tx && b.y - 2 === hub.ty);
+      const v = base.vents[0];
+      if (workers.length) out.push([s, { t: 'build', ids: [workers[0].id], type: F.extractor, tx: v.x, ty: v.y }]);
+    }
+    if (tick === 1700) {
+      const ext = mine.find((e) => e.t === F.extractor && e.done);
+      if (ext) out.push([s, { t: 'gather', ids: workers.slice(1, 4).map((w) => w.id), target: ext.id }]);
+      build(lab, 10);
+    }
+    if (tick >= 1800 && tick % 150 === 0) {
+      const p = mine.find((e) => e.t === prod && e.done);
+      const unitType = p && TYPES[prod].trains[0];
+      if (unitType) out.push([s, { t: 'train', ids: [p.id], type: unitType }]);
+      const l = mine.find((e) => e.t === lab && e.done);
+      if (l && !l.res) out.push([s, { t: 'research', id: l.id, up: pl.up.w ? 'a1' : 'w1' }]);
+    }
+    if (tick >= 3000 && tick % 200 === 0) {
+      const army = mine.filter((e) => e.orders && !TYPES[e.t].tags.includes('worker')).map((e) => e.id);
+      const foe = g.players.find((p) => p.team !== pl.team && p.alive);
+      if (army.length && foe) out.push([s, { t: 'attack', ids: army, x: foe.startX, y: foe.startY }]);
+    }
+    if (tick === 1500 && variant === 2) out.push([s, { t: 'move', ids: workers.slice(0, 2).map((w) => w.id), x: hub.x, y: hub.y + 2048 }]);
+  }
+  return out;
+}
+
+function playScripted(setup, ticks, checkpoints, variant = 0) {
+  const g = createGame(setup);
+  const hashes = [];
+  for (let i = 0; i < ticks && !g.over; i++) {
+    for (const [s, c] of script(g, g.tick, variant)) applyCommand(g, s, c);
+    step(g);
+    if (checkpoints.includes(g.tick)) hashes.push(hashGame(g));
+  }
+  hashes.push(g.tick, hashGame(g)); // final state (the game may end early when one side is destroyed)
+  return { g, hashes };
+}
+
+/** walk the whole state graph; return the paths of numbers that are not integers */
+function nonIntegers(root) {
+  const bad = [];
+  const seen = new Set();
+  const walk = (v, path) => {
+    if (typeof v === 'number') { if (!Number.isInteger(v)) bad.push(`${path}=${v}`); return; }
+    if (typeof v === 'bigint' || typeof v === 'function') { if (typeof v === 'bigint') bad.push(`${path} bigint`); return; }
+    if (v === null || typeof v !== 'object' || seen.has(v)) return;
+    seen.add(v);
+    if (ArrayBuffer.isView(v)) {
+      if (v instanceof Float32Array || v instanceof Float64Array) bad.push(`${path} float array`);
+      return;
+    }
+    if (v instanceof Map) { for (const [k, x] of v) { walk(k, `${path}.key`); walk(x, `${path}[${String(k)}]`); } return; }
+    if (v instanceof Set) { for (const x of v) walk(x, `${path}{}`); return; }
+    for (const k of Object.keys(v)) walk(v[k], `${path}.${k}`);
+  };
+  walk(root, 'game');
+  return bad;
+}
+
+const SETUP = (seed, factions, map = 'duel', ai = null) => ({
+  seed, map, players: factions.map((faction, i) => ({ name: `P${i}`, faction, team: i, ai: ai ? ai[i] : null })),
+});
+const CHECK = [100, 1000, 2500, 4000];
+
+test('scripted games: identical setup and commands give identical hashes; every number stays an integer', () => {
+  for (const factions of [['forge', 'thorn'], ['lumen', 'forge'], ['thorn', 'lumen']]) {
+    const a = playScripted(SETUP(11, factions), 5500, CHECK);
+    const b = playScripted(SETUP(11, factions), 5500, CHECK);
+    assert.equal(a.hashes.length, CHECK.length + 2, `${factions} reached every checkpoint`);
+    assert.deepEqual(a.hashes, b.hashes, `${factions}: same hashes`);
+    // the script really exercised the systems
+    const p = a.g.players;
+    assert.ok(p.every((x) => x.stats.ore > 0), 'gathered ore');
+    assert.ok(p.every((x) => x.stats.flux > 0), `${factions} gathered flux`);
+    assert.ok(p.every((x) => x.stats.structuresBuilt >= 3), `${factions} built structures`);
+    assert.ok(p.every((x) => x.stats.unitsBuilt >= 5), `${factions} trained units`);
+    assert.ok(p.some((x) => x.stats.kills > 0), `${factions} fought`);
+    assert.ok(p.some((x) => x.up.w > 0), `${factions} researched`);
+    assert.deepEqual(nonIntegers(a.g), [], `${factions}: non-integer state`);
+  }
+});
+
+test('different seeds or different commands give different hashes', () => {
+  const base = playScripted(SETUP(11, ['forge', 'thorn']), 1600, []);
+  const seed = playScripted(SETUP(12, ['forge', 'thorn']), 1600, []);
+  const cmds = playScripted(SETUP(11, ['forge', 'thorn']), 1600, [], 2);
+  const money = playScripted(SETUP(11, ['forge', 'thorn']), 1600, [], 1);
+  assert.deepEqual(playScripted(SETUP(11, ['forge', 'thorn']), 1600, []).hashes, base.hashes);
+  assert.notEqual(cmds.hashes[1], base.hashes[1], 'one extra move command changes the hash');
+  assert.notEqual(money.hashes[1], base.hashes[1], 'one ore changes the hash');
+  // the seed feeds the game rng; with no random draws so far it may only show in AI games
+  const ai1 = createGame(SETUP(1, ['forge', 'thorn'], 'duel', ['normal', 'normal']));
+  const ai2 = createGame(SETUP(2, ['forge', 'thorn'], 'duel', ['normal', 'normal']));
+  assert.notEqual(hashGame(ai1), hashGame(ai2), 'AI random streams depend on the seed');
+  assert.equal(seed.hashes.length, 2);
+});
+
+test('AI games (normal vs normal) are deterministic and keep integer state', () => {
+  for (const [map, factions, ticks] of [['duel', ['forge', 'thorn'], 3600], ['duel', ['lumen', 'thorn'], 2400]]) {
+    const run = () => {
+      const g = createGame(SETUP(5, factions, map, ['normal', 'normal']));
+      const hashes = [];
+      for (let i = 0; i < ticks && !g.over; i++) {
+        step(g);
+        if (g.tick % 600 === 0) hashes.push(hashGame(g));
+      }
+      return { g, hashes };
+    };
+    const a = run(), b = run();
+    assert.deepEqual(a.hashes, b.hashes, `${factions}: AI vs AI hashes`);
+    assert.ok(a.hashes.length >= 4);
+    assert.deepEqual(nonIntegers(a.g), [], `${factions}: non-integer state (AI)`);
+    assert.ok(a.g.players.every((p) => p.ai && typeof p.ai.mem === 'object'));
+    assert.ok(a.g.players.every((p) => p.stats.unitsBuilt > 0), 'the AI plays');
+  }
+});
+
+test('hashGame covers positions, hp, resources, orders and tick', () => {
+  const g = createGame(SETUP(3, ['forge', 'lumen']));
+  const h0 = hashGame(g);
+  assert.equal(hashGame(g), h0, 'pure');
+  assert.ok(Number.isInteger(h0) && h0 >= 0 && h0 < 2 ** 32);
+  const e = g.ents.find((x) => x.orders);
+  const mut = [
+    () => { e.x += 1; }, () => { e.hp -= 1; }, () => { g.players[1].ore += 1; }, () => { g.players[0].flux += 1; },
+    () => { e.orders.length = 0; }, () => { g.tick += 1; }, () => { g.ents.find((x) => x.t === 'ore').amount -= 1; },
+  ];
+  for (const m of mut) {
+    const before = hashGame(g);
+    m();
+    assert.notEqual(hashGame(g), before);
+  }
+});

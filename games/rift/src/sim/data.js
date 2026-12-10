@@ -1,0 +1,166 @@
+// All game content. Original factions and units for Rift Command.
+// Units: hp/armor integers; ranges & radii in sub-tiles (TILE=256); speed in sub-tiles/tick; times in ticks.
+import { sec, tps, tiles } from './math.js';
+
+export const MAX_SUPPLY = 200;
+export const QUEUE_MAX = 5;
+
+export const FACTIONS = {
+  forge: {
+    id: 'forge', name: 'Forge Union', build: 'stay',
+    blurb: 'Industrial, armoured and repairable. Engineers stay on site while they build, and can repair structures and machines.',
+    hub: 'f_hub', worker: 'f_worker', supply: 'f_supply', extractor: 'f_extract', tower: 'f_turret',
+  },
+  thorn: {
+    id: 'thorn', name: 'Thornkin', build: 'morph', regen: true,
+    blurb: 'A living swarm. Cheap, fast units; every creature and structure regenerates. Grubs become the structures they build.',
+    hub: 't_hub', worker: 't_worker', supply: 't_supply', extractor: 't_extract', tower: 't_spine',
+  },
+  lumen: {
+    id: 'lumen', name: 'Lumen Accord', build: 'warp', shields: true,
+    blurb: 'Radiant crystal beings. Expensive, powerful units protected by energy shields that recharge. Motes start a structure and it builds itself.',
+    hub: 'l_hub', worker: 'l_worker', supply: 'l_supply', extractor: 'l_extract', tower: 'l_obelisk',
+  },
+};
+export const FACTION_IDS = Object.keys(FACTIONS);
+
+export const UPGRADES = {
+  w1: { name: 'Weapons I', key: 'w', level: 1, cost: { ore: 100, flux: 100 }, time: sec(60), hotkey: 'W' },
+  w2: { name: 'Weapons II', key: 'w', level: 2, cost: { ore: 175, flux: 175 }, time: sec(80), hotkey: 'W' },
+  a1: { name: 'Armor I', key: 'a', level: 1, cost: { ore: 100, flux: 100 }, time: sec(60), hotkey: 'A' },
+  a2: { name: 'Armor II', key: 'a', level: 2, cost: { ore: 175, flux: 175 }, time: sec(80), hotkey: 'A' },
+};
+
+const W = (o) => ({
+  range: tiles(o.range ?? 0.25), dmg: o.dmg, cd: sec(o.cd), ground: o.ground ?? true, air: o.air ?? false,
+  bonus: o.bonus || null, splash: o.splash ? tiles(o.splash) : 0, up: o.up ?? 1, fx: o.fx || 'bullet',
+});
+
+const u = (o) => ({
+  kind: 'unit', armor: 0, sight: 8, air: false, supply: 1, tags: [], req: [], ...o,
+  radius: tiles(o.radius ?? 0.35), speed: tps(o.speed ?? 3), time: sec(o.time ?? 20),
+  weapon: o.weapon ? W(o.weapon) : null,
+});
+const b = (o) => ({
+  kind: 'building', armor: 1, sight: 9, supply: 0, provides: 0, tags: [], req: [], trains: [], ...o,
+  time: sec(o.time ?? 40), weapon: o.weapon ? W(o.weapon) : null,
+});
+
+export const TYPES = {
+  // ---------------- resources (neutral) ----------------
+  ore: { id: 'ore', name: 'Ore Node', kind: 'resource', size: [1, 1], tags: ['ore'], sight: 0, armor: 0 },
+  vent: { id: 'vent', name: 'Flux Vent', kind: 'resource', size: [2, 2], tags: ['vent'], sight: 0, armor: 0 },
+
+  // ---------------- Forge Union ----------------
+  f_worker: u({ name: 'Engineer', faction: 'forge', hp: 45, cost: { ore: 50, flux: 0 }, time: 12, speed: 2.8, radius: 0.3,
+    tags: ['light', 'bio', 'worker'], hotkey: 'E', sight: 7,
+    weapon: { range: 0.2, dmg: 5, cd: 1.5 }, builds: ['f_hub', 'f_supply', 'f_extract', 'f_barracks', 'f_armory', 'f_foundry', 'f_airstrip', 'f_turret'] }),
+  f_rifle: u({ name: 'Rifleman', faction: 'forge', hp: 50, cost: { ore: 50, flux: 0 }, time: 18, speed: 2.8, tags: ['light', 'bio'], hotkey: 'R',
+    weapon: { range: 5, dmg: 6, cd: 0.75, air: true } }),
+  f_gren: u({ name: 'Grenadier', faction: 'forge', hp: 95, armor: 1, cost: { ore: 100, flux: 25 }, supply: 2, time: 24, speed: 2.6, radius: 0.4,
+    tags: ['light', 'bio'], req: ['f_armory'], hotkey: 'G', weapon: { range: 6, dmg: 14, cd: 1.5, splash: 0.9, up: 2, fx: 'shell' } }),
+  f_walker: u({ name: 'Walker', faction: 'forge', hp: 280, armor: 2, cost: { ore: 150, flux: 75 }, supply: 3, time: 34, speed: 2.25, radius: 0.6,
+    tags: ['armored', 'mech'], hotkey: 'W', sight: 10, weapon: { range: 6, dmg: 22, cd: 1.4, bonus: { armored: 14 }, up: 2, fx: 'cannon' } }),
+  f_hawk: u({ name: 'Hawk', faction: 'forge', hp: 140, armor: 1, cost: { ore: 150, flux: 75 }, supply: 2, time: 30, speed: 3.6, radius: 0.5, air: true,
+    tags: ['armored', 'mech'], hotkey: 'H', sight: 10, weapon: { range: 5, dmg: 11, cd: 0.9, air: true, fx: 'bullet' } }),
+
+  f_hub: b({ name: 'Command Yard', faction: 'forge', hp: 1500, size: [4, 4], cost: { ore: 400, flux: 0 }, time: 70, provides: 15,
+    tags: ['armored', 'mech', 'drop', 'producer', 'hub'], trains: ['f_worker'], hotkey: 'C', sight: 11 }),
+  f_supply: b({ name: 'Habitat', faction: 'forge', hp: 400, size: [2, 2], cost: { ore: 100, flux: 0 }, time: 25, provides: 10, tags: ['armored', 'mech'], hotkey: 'S' }),
+  f_extract: b({ name: 'Flux Pump', faction: 'forge', hp: 450, size: [2, 2], cost: { ore: 75, flux: 0 }, time: 20, tags: ['armored', 'mech', 'extractor'], hotkey: 'F' }),
+  f_barracks: b({ name: 'Barracks', faction: 'forge', hp: 1000, size: [3, 3], cost: { ore: 150, flux: 0 }, time: 45, req: ['f_supply'],
+    tags: ['armored', 'mech', 'producer'], trains: ['f_rifle', 'f_gren'], hotkey: 'B' }),
+  f_armory: b({ name: 'Armory', faction: 'forge', hp: 700, size: [3, 2], cost: { ore: 125, flux: 50 }, time: 40, req: ['f_barracks'],
+    tags: ['armored', 'mech'], research: true, hotkey: 'R' }),
+  f_foundry: b({ name: 'Foundry', faction: 'forge', hp: 1200, size: [3, 3], cost: { ore: 150, flux: 100 }, time: 50, req: ['f_barracks'],
+    tags: ['armored', 'mech', 'producer'], trains: ['f_walker'], hotkey: 'Y' }),
+  f_airstrip: b({ name: 'Airstrip', faction: 'forge', hp: 1100, size: [3, 3], cost: { ore: 150, flux: 100 }, time: 50, req: ['f_foundry'],
+    tags: ['armored', 'mech', 'producer'], trains: ['f_hawk'], hotkey: 'A' }),
+  f_turret: b({ name: 'Gun Turret', faction: 'forge', hp: 300, size: [2, 2], cost: { ore: 100, flux: 0 }, time: 25, req: ['f_barracks'],
+    tags: ['armored', 'mech', 'tower'], hotkey: 'T', sight: 10, weapon: { range: 7, dmg: 12, cd: 0.8, air: true, fx: 'bullet' } }),
+
+  // ---------------- Thornkin ----------------
+  t_worker: u({ name: 'Grub', faction: 'thorn', hp: 40, cost: { ore: 50, flux: 0 }, time: 9, speed: 2.9, radius: 0.3, regen: 1,
+    tags: ['light', 'bio', 'worker'], hotkey: 'G', sight: 7,
+    weapon: { range: 0.2, dmg: 5, cd: 1.5, fx: 'bite' }, builds: ['t_hub', 't_supply', 't_extract', 't_den', 't_pool', 't_pit', 't_spire', 't_spine'] }),
+  t_skitter: u({ name: 'Skitter', faction: 'thorn', hp: 45, cost: { ore: 40, flux: 0 }, time: 12, speed: 4.1, radius: 0.3, regen: 1,
+    tags: ['light', 'bio'], hotkey: 'S', weapon: { range: 0.2, dmg: 6, cd: 0.6, fx: 'bite' } }),
+  t_spitter: u({ name: 'Spitter', faction: 'thorn', hp: 85, cost: { ore: 75, flux: 25 }, time: 18, speed: 3.0, radius: 0.35, regen: 1, req: ['t_pool'],
+    tags: ['light', 'bio'], hotkey: 'P', weapon: { range: 5, dmg: 11, cd: 0.9, air: true, fx: 'spit' } }),
+  t_ravager: u({ name: 'Ravager', faction: 'thorn', hp: 320, armor: 1, cost: { ore: 150, flux: 75 }, supply: 3, time: 32, speed: 3.0, radius: 0.6, regen: 3,
+    tags: ['armored', 'bio'], hotkey: 'R', weapon: { range: 0.4, dmg: 20, cd: 1.0, splash: 0.7, up: 2, fx: 'bite' } }),
+  t_wasp: u({ name: 'Wasp', faction: 'thorn', hp: 110, cost: { ore: 100, flux: 100 }, supply: 2, time: 26, speed: 4.2, radius: 0.45, air: true, regen: 1,
+    tags: ['light', 'bio'], hotkey: 'W', sight: 9, weapon: { range: 3, dmg: 9, cd: 0.8, air: true, fx: 'spit' } }),
+
+  t_hub: b({ name: 'Hive Heart', faction: 'thorn', hp: 1300, size: [4, 4], cost: { ore: 350, flux: 0 }, time: 65, provides: 15, regen: 4,
+    tags: ['armored', 'bio', 'drop', 'producer', 'hub'], trains: ['t_worker'], hotkey: 'H', sight: 11 }),
+  t_supply: b({ name: 'Brood Nest', faction: 'thorn', hp: 300, size: [2, 2], cost: { ore: 75, flux: 0 }, time: 22, provides: 10, regen: 2,
+    tags: ['armored', 'bio'], hotkey: 'N' }),
+  t_extract: b({ name: 'Sap Well', faction: 'thorn', hp: 400, size: [2, 2], cost: { ore: 50, flux: 0 }, time: 20, regen: 2,
+    tags: ['armored', 'bio', 'extractor'], hotkey: 'E' }),
+  t_den: b({ name: 'Spawning Den', faction: 'thorn', hp: 900, size: [3, 3], cost: { ore: 125, flux: 0 }, time: 40, req: ['t_supply'], regen: 3,
+    tags: ['armored', 'bio', 'producer'], trains: ['t_skitter', 't_spitter'], hotkey: 'D' }),
+  t_pool: b({ name: 'Mutation Pool', faction: 'thorn', hp: 650, size: [3, 2], cost: { ore: 100, flux: 50 }, time: 40, req: ['t_den'], regen: 3,
+    tags: ['armored', 'bio'], research: true, hotkey: 'M' }),
+  t_pit: b({ name: 'Bone Pit', faction: 'thorn', hp: 1000, size: [3, 3], cost: { ore: 125, flux: 100 }, time: 45, req: ['t_den'], regen: 3,
+    tags: ['armored', 'bio', 'producer'], trains: ['t_ravager'], hotkey: 'B' }),
+  t_spire: b({ name: 'Wasp Spire', faction: 'thorn', hp: 900, size: [3, 3], cost: { ore: 125, flux: 150 }, time: 50, req: ['t_pit'], regen: 3,
+    tags: ['armored', 'bio', 'producer'], trains: ['t_wasp'], hotkey: 'W' }),
+  t_spine: b({ name: 'Thorn Spine', faction: 'thorn', hp: 350, size: [2, 2], cost: { ore: 100, flux: 0 }, time: 25, req: ['t_den'], regen: 3,
+    tags: ['armored', 'bio', 'tower'], hotkey: 'T', sight: 10, weapon: { range: 6, dmg: 16, cd: 1.0, air: true, fx: 'spit' } }),
+
+  // ---------------- Lumen Accord ----------------
+  l_worker: u({ name: 'Mote', faction: 'lumen', hp: 25, shields: 25, cost: { ore: 50, flux: 0 }, time: 12, speed: 2.9, radius: 0.3,
+    tags: ['light', 'energy', 'worker'], hotkey: 'M', sight: 7,
+    weapon: { range: 0.2, dmg: 5, cd: 1.5, fx: 'beam' }, builds: ['l_hub', 'l_supply', 'l_extract', 'l_sanctum', 'l_archive', 'l_resonator', 'l_skyloom', 'l_obelisk'] }),
+  l_warden: u({ name: 'Warden', faction: 'lumen', hp: 90, shields: 60, armor: 1, cost: { ore: 100, flux: 0 }, supply: 2, time: 24, speed: 3.0, radius: 0.42,
+    tags: ['light', 'energy'], hotkey: 'W', weapon: { range: 1, dmg: 16, cd: 1.2, up: 2, fx: 'beam' } }),
+  l_lancer: u({ name: 'Lancer', faction: 'lumen', hp: 80, shields: 80, armor: 1, cost: { ore: 125, flux: 50 }, supply: 2, time: 26, speed: 3.0, radius: 0.42,
+    req: ['l_archive'], tags: ['armored', 'energy'], hotkey: 'L', sight: 10, weapon: { range: 7, dmg: 14, cd: 1.2, air: true, bonus: { armored: 8 }, fx: 'beam' } }),
+  l_strider: u({ name: 'Strider', faction: 'lumen', hp: 200, shields: 150, armor: 1, cost: { ore: 200, flux: 125 }, supply: 4, time: 40, speed: 2.6, radius: 0.7,
+    tags: ['armored', 'energy'], hotkey: 'S', sight: 10, weapon: { range: 6, dmg: 24, cd: 1.4, splash: 1.1, up: 2, fx: 'arc' } }),
+  l_glider: u({ name: 'Glider', faction: 'lumen', hp: 120, shields: 90, cost: { ore: 175, flux: 125 }, supply: 3, time: 36, speed: 3.3, radius: 0.55, air: true,
+    tags: ['armored', 'energy'], hotkey: 'G', sight: 10, weapon: { range: 6, dmg: 20, cd: 1.6, air: true, bonus: { armored: 6 }, up: 2, fx: 'beam' } }),
+
+  l_hub: b({ name: 'Beacon', faction: 'lumen', hp: 1000, shields: 1000, size: [4, 4], cost: { ore: 400, flux: 0 }, time: 70, provides: 15,
+    tags: ['armored', 'energy', 'drop', 'producer', 'hub'], trains: ['l_worker'], hotkey: 'B', sight: 11 }),
+  l_supply: b({ name: 'Prism', faction: 'lumen', hp: 200, shields: 200, size: [2, 2], cost: { ore: 100, flux: 0 }, time: 22, provides: 10,
+    tags: ['armored', 'energy'], hotkey: 'P' }),
+  l_extract: b({ name: 'Condenser', faction: 'lumen', hp: 300, shields: 300, size: [2, 2], cost: { ore: 75, flux: 0 }, time: 20,
+    tags: ['armored', 'energy', 'extractor'], hotkey: 'C' }),
+  l_sanctum: b({ name: 'Sanctum', faction: 'lumen', hp: 550, shields: 500, size: [3, 3], cost: { ore: 150, flux: 0 }, time: 45, req: ['l_supply'],
+    tags: ['armored', 'energy', 'producer'], trains: ['l_warden', 'l_lancer'], hotkey: 'S' }),
+  l_archive: b({ name: 'Archive', faction: 'lumen', hp: 450, shields: 450, size: [3, 2], cost: { ore: 125, flux: 50 }, time: 40, req: ['l_sanctum'],
+    tags: ['armored', 'energy'], research: true, hotkey: 'A' }),
+  l_resonator: b({ name: 'Resonator', faction: 'lumen', hp: 600, shields: 600, size: [3, 3], cost: { ore: 150, flux: 100 }, time: 50, req: ['l_archive'],
+    tags: ['armored', 'energy', 'producer'], trains: ['l_strider'], hotkey: 'R' }),
+  l_skyloom: b({ name: 'Skyloom', faction: 'lumen', hp: 600, shields: 600, size: [3, 3], cost: { ore: 150, flux: 150 }, time: 55, req: ['l_archive'],
+    tags: ['armored', 'energy', 'producer'], trains: ['l_glider'], hotkey: 'K' }),
+  l_obelisk: b({ name: 'Obelisk', faction: 'lumen', hp: 200, shields: 200, size: [2, 2], cost: { ore: 125, flux: 0 }, time: 30, req: ['l_sanctum'],
+    tags: ['armored', 'energy', 'tower'], hotkey: 'O', sight: 10, weapon: { range: 7, dmg: 14, cd: 1.0, air: true, fx: 'beam' } }),
+};
+for (const [id, t] of Object.entries(TYPES)) t.id = id;
+
+export const RESOURCE = {
+  oreAmount: 1500, oreRich: 900, ventAmount: 2000,
+  oreCarry: 5, fluxCarry: 4, mineTicks: sec(2.2), pumpTicks: sec(1.6),
+};
+
+export const SHIELD_DELAY = sec(7);
+export const SHIELD_RATE = 4; // shield points per second (units); buildings twice that. Must divide TPS (20).
+export const START_ORE = 50;
+export const START_WORKERS = 8;
+
+export const COLORS = ['#3d8bff', '#ff4f4f', '#3fcf6a', '#ffb52e', '#b26bff', '#2ee0d6', '#ff7ac8', '#e8e8e8'];
+
+/** True when the player has finished structures of every type in `req`. */
+export function hasTech(game, seat, req) {
+  if (!req || req.length === 0) return true;
+  const have = game.players[seat].have;
+  return req.every((r) => (have[r] || 0) > 0);
+}
+
+/** Producer structures for a unit type in a faction. */
+export function producersOf(typeId) {
+  return Object.values(TYPES).filter((t) => t.trains && t.trains.includes(typeId)).map((t) => t.id);
+}

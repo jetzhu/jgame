@@ -1,0 +1,431 @@
+// Rift Command client entry: screens (home, skirmish, online lobby, game, results) and wiring.
+import { FACTIONS, FACTION_IDS, COLORS, TYPES } from '../sim/data.js';
+import { MAP_INFO, MAP_IDS } from '../sim/maps.js';
+import { LocalSession, NetSession, ReplaySession, Net } from './session.js';
+import { GameUI } from './play.js';
+import { esc } from './hud.js';
+import { sfx, isMuted, setMuted, unlockAudio } from './audio.js';
+
+const $ = (id) => document.getElementById(id);
+const screens = ['home', 'skirmish', 'online', 'lobby', 'loading', 'result'];
+const AI_LEVELS = [['easy', 'Easy'], ['normal', 'Normal'], ['hard', 'Hard']];
+const S = { ui: null, session: null, net: null, room: null, lastReplay: null, pendingJoin: null, token: sessionStorage.getItem('rift.token') || '' };
+
+function show(id) {
+  for (const s of screens) $(s).hidden = s !== id;
+  const inGame = id === null;
+  $('hud').hidden = !inGame;
+  document.body.classList.toggle('ingame', inGame);
+}
+
+function toast(text) {
+  const t = $('toast');
+  t.textContent = text;
+  t.hidden = false;
+  clearTimeout(toast.h);
+  toast.h = setTimeout(() => (t.hidden = true), 3200);
+}
+
+const playerName = () => (localStorage.getItem('rift.name') || '').slice(0, 24) || 'Commander';
+
+// ------------------------------------------------------------------ home
+function initHome() {
+  $('btnSkirmish').onclick = () => { unlockAudio(); openSkirmish(); };
+  $('btnOnline').onclick = () => { unlockAudio(); openOnline(); };
+  const snd = $('btnSound');
+  const label = () => (snd.textContent = isMuted() ? '🔇 Sound off' : '🔊 Sound on');
+  label();
+  snd.onclick = () => { setMuted(!isMuted()); label(); };
+  for (const b of document.querySelectorAll('[data-back]')) b.onclick = () => { leaveOnline(); show('home'); };
+  for (const f of FACTION_IDS) {
+    const d = document.createElement('div');
+    d.className = `faction ${f}`;
+    d.innerHTML = `<b>${FACTIONS[f].name}</b><span>${FACTIONS[f].blurb}</span>`;
+    $('factionList').appendChild(d);
+  }
+}
+
+// ------------------------------------------------------------------ skirmish setup
+const SK = { map: localStorage.getItem('rift.map') || 'duel', rows: null };
+function defaultRows(map) {
+  const n = MAP_INFO[map].players;
+  const rows = [{ kind: 'you', faction: localStorage.getItem('rift.faction') || 'forge', team: 0, color: COLORS[0] }];
+  rows.push({ kind: 'ai', ai: 'easy', faction: FACTION_IDS[1], team: 1, color: COLORS[1] });
+  for (let i = 2; i < n; i++) rows.push({ kind: 'closed', ai: 'normal', faction: FACTION_IDS[i % 3], team: i, color: COLORS[i] });
+  return rows;
+}
+
+function openSkirmish() {
+  if (!MAP_INFO[SK.map]) SK.map = 'duel';
+  if (!SK.rows || SK.rows.length !== MAP_INFO[SK.map].players) SK.rows = defaultRows(SK.map);
+  renderMaps($('skMaps'), SK.map, (m) => { SK.map = m; SK.rows = defaultRows(m); openSkirmish(); });
+  const tb = $('skPlayers');
+  tb.innerHTML = '';
+  SK.rows.forEach((r, i) => {
+    const tr = document.createElement('div');
+    tr.className = 'prow';
+    let kindSel;
+    if (r.kind === 'you') kindSel = `<span class="you">${esc(playerName())} (you)</span>`;
+    else kindSel = `<select data-k="kind">${[['ai', 'Computer'], ['closed', 'Closed']].map(([v, l]) => `<option value="${v}" ${r.kind === v ? 'selected' : ''}>${l}</option>`).join('')}</select>`
+      + (r.kind === 'ai' ? `<select data-k="ai">${AI_LEVELS.map(([v, l]) => `<option value="${v}" ${r.ai === v ? 'selected' : ''}>${l}</option>`).join('')}</select>` : '');
+    tr.innerHTML = `<span class="swatch" style="background:${r.color}" data-k="color" title="Change colour"></span>${kindSel}`
+      + (r.kind !== 'closed' ? factionSelect(r.faction) + teamSelect(r.team) : '');
+    tr.querySelectorAll('select').forEach((s) => (s.onchange = () => {
+      const k = s.dataset.k;
+      r[k] = k === 'team' ? Number(s.value) : s.value;
+      if (k === 'faction' && r.kind === 'you') localStorage.setItem('rift.faction', s.value);
+      openSkirmish();
+    }));
+    tr.querySelector('[data-k=color]').onclick = () => {
+      const used = new Set(SK.rows.map((x) => x.color));
+      let ix = COLORS.indexOf(r.color);
+      for (let k = 0; k < COLORS.length; k++) { ix = (ix + 1) % COLORS.length; if (!used.has(COLORS[ix])) break; }
+      r.color = COLORS[ix];
+      openSkirmish();
+    };
+    tb.appendChild(tr);
+    void i;
+  });
+  $('skStart').onclick = startSkirmish;
+  show('skirmish');
+}
+
+function factionSelect(v) {
+  return `<select data-k="faction">${FACTION_IDS.map((f) => `<option value="${f}" ${v === f ? 'selected' : ''}>${FACTIONS[f].name}</option>`).join('')}<option value="random" ${v === 'random' ? 'selected' : ''}>Random</option></select>`;
+}
+function teamSelect(v) {
+  return `<select data-k="team" title="Team">${[0, 1, 2, 3].map((t) => `<option value="${t}" ${v === t ? 'selected' : ''}>Team ${t + 1}</option>`).join('')}</select>`;
+}
+
+function renderMaps(box, current, onPick, disabled) {
+  box.innerHTML = '';
+  for (const id of MAP_IDS) {
+    const m = MAP_INFO[id];
+    const b = document.createElement('button');
+    b.className = `mapcard ${id === current ? 'on' : ''}`;
+    b.disabled = !!disabled;
+    b.innerHTML = `<canvas width="96" height="96"></canvas><b>${m.name}</b><small>${m.players} players · ${m.w}×${m.h}</small><span>${m.blurb}</span>`;
+    drawMapThumb(b.querySelector('canvas'), id);
+    b.onclick = () => onPick(id);
+    box.appendChild(b);
+  }
+}
+
+import { getMap } from '../sim/maps.js';
+function drawMapThumb(c, id) {
+  const m = getMap(id);
+  const g = c.getContext('2d');
+  const k = c.width / m.w;
+  const img = g.createImageData(m.w, m.h);
+  for (let i = 0; i < m.w * m.h; i++) {
+    const t = m.tiles[i];
+    const col = t === 1 ? [70, 66, 60] : t === 2 ? (id === 'duel' ? [220, 100, 30] : [40, 100, 140]) : id === 'duel' ? [110, 72, 54] : id === 'winds' ? [116, 108, 70] : [86, 88, 82];
+    img.data.set([...col, 255], i * 4);
+  }
+  const tmp = document.createElement('canvas');
+  tmp.width = m.w; tmp.height = m.h;
+  tmp.getContext('2d').putImageData(img, 0, 0);
+  g.imageSmoothingEnabled = false;
+  g.drawImage(tmp, 0, 0, c.width, c.height);
+  for (const b of m.bases) {
+    g.fillStyle = '#f0a03a';
+    for (const o of b.ore) g.fillRect(o.x * k, o.y * k, Math.max(1.5, k), Math.max(1.5, k));
+  }
+  m.starts.forEach((s, i) => {
+    g.fillStyle = COLORS[i];
+    g.beginPath(); g.arc(s.x * k, s.y * k, 4, 0, Math.PI * 2); g.fill();
+  });
+}
+
+function pickFaction(f, rngSeed) {
+  return f === 'random' ? FACTION_IDS[rngSeed % 3] : f;
+}
+
+function startSkirmish() {
+  localStorage.setItem('rift.map', SK.map);
+  const rows = SK.rows.filter((r) => r.kind !== 'closed');
+  if (rows.length < 2) return toast('Add at least one computer opponent');
+  if (new Set(rows.map((r) => r.team)).size < 2) return toast('Put at least one player on another team');
+  const seed = (Math.random() * 2 ** 31) | 0;
+  const setup = {
+    seed, map: SK.map,
+    players: rows.map((r, i) => ({
+      name: r.kind === 'you' ? playerName() : `Computer (${AI_LEVELS.find((l) => l[0] === r.ai)[1]})`,
+      faction: pickFaction(r.faction, (seed >>> (i * 3)) & 0xff), team: r.team, color: r.color, ai: r.kind === 'ai' ? r.ai : null,
+    })),
+  };
+  const seat = rows.findIndex((r) => r.kind === 'you');
+  startGame(new LocalSession(setup, seat));
+}
+
+// ------------------------------------------------------------------ in game
+function startGame(session) {
+  if (S.ui) S.ui.destroy();
+  S.session = session;
+  show(null);
+  $('menuBtn').onclick = () => openMenu();
+  $('chatLog').innerHTML = '';
+  $('chatWrap').hidden = !session.online;
+  $('boxBtn').hidden = !matchMedia('(pointer: coarse)').matches;
+  S.ui = new GameUI(session, {
+    onEnd: (game, sess) => endGame(game, sess),
+    onMenu: () => openMenu(),
+    chat: session.online ? () => openChat() : null,
+  });
+}
+
+function openMenu() {
+  const sess = S.session;
+  if (!sess) return;
+  const m = $('menu');
+  m.hidden = false;
+  const local = !sess.online;
+  if (local) sess.paused = true;
+  $('menuTitle').textContent = local ? 'Paused' : 'Menu';
+  $('speedRow').hidden = !local || sess instanceof ReplaySession ? !(sess instanceof ReplaySession) && !local : false;
+  for (const b of document.querySelectorAll('#speedRow button')) {
+    b.classList.toggle('on', Number(b.dataset.speed) === sess.speed);
+    b.onclick = () => { sess.speed = Number(b.dataset.speed); openMenu(); };
+  }
+  $('menuResume').onclick = () => { m.hidden = true; if (local) sess.paused = false; };
+  $('menuSurrender').hidden = sess.seat < 0 || sess.game.over;
+  $('menuSurrender').onclick = () => { m.hidden = true; if (local) sess.paused = false; sess.send({ t: 'surrender' }); };
+  $('menuQuit').textContent = sess.online ? 'Leave game' : 'Quit to menu';
+  $('menuQuit').onclick = () => { m.hidden = true; quitGame(); };
+  const snd = $('menuSound');
+  snd.textContent = isMuted() ? '🔇 Sound off' : '🔊 Sound on';
+  snd.onclick = () => { setMuted(!isMuted()); openMenu(); };
+}
+
+function quitGame() {
+  if (S.ui) { S.ui.destroy(); S.ui = null; }
+  const online = S.session && S.session.online;
+  S.session = null;
+  if (online) { S.net.send({ t: 'leave' }); S.room = null; openOnline(); }
+  else show('home');
+}
+
+function endGame(game, sess) {
+  const seat = sess.seat;
+  const me = seat >= 0 ? game.players[seat] : null;
+  const won = me && game.winner === me.team;
+  sfx(me ? (won ? 'victory' : 'defeat') : 'built');
+  $('resVerdict').textContent = !me ? 'GAME OVER' : won ? 'VICTORY' : 'DEFEAT';
+  $('resVerdict').className = `verdict ${!me ? '' : won ? 'win' : 'lose'}`;
+  const winners = game.players.filter((p) => p.team === game.winner).map((p) => p.name);
+  $('resTitle').textContent = game.winner < 0 ? 'Draw' : `${winners.join(' & ')} ${winners.length > 1 ? 'win' : 'wins'}`;
+  const mins = Math.floor(game.tick / 20 / 60), secs = Math.floor(game.tick / 20) % 60;
+  let html = `<p class="dim">Game time ${mins}:${String(secs).padStart(2, '0')}</p><table class="stats"><tr><th>Player</th><th>Faction</th><th>Units built</th><th>Units lost</th><th>Kills</th><th>Structures</th><th>Ore</th><th>Flux</th></tr>`;
+  for (const p of game.players) {
+    const s = p.stats;
+    html += `<tr><td><span class="swatch" style="background:${p.color}"></span>${esc(p.name)}${p.team === game.winner ? ' 🏆' : ''}</td><td>${FACTIONS[p.faction].name}</td><td>${s.unitsBuilt}</td><td>${s.unitsLost}</td><td>${s.kills}</td><td>${s.structuresBuilt}</td><td>${s.ore}</td><td>${s.flux}</td></tr>`;
+  }
+  html += '</table>';
+  $('resStats').innerHTML = html;
+  if (sess instanceof LocalSession && !(sess instanceof ReplaySession)) {
+    S.lastReplay = sess.replay();
+    try { localStorage.setItem('rift.replay', JSON.stringify(S.lastReplay)); } catch { /* too big */ }
+  }
+  $('resReplay').hidden = !S.lastReplay || sess.online;
+  $('resReplay').onclick = () => watchReplay(S.lastReplay);
+  $('resHome').onclick = () => {
+    if (S.ui) { S.ui.destroy(); S.ui = null; }
+    if (sess.online) { S.room = null; openOnline(); } else show('home');
+  };
+  show('result');
+}
+
+function watchReplay(rep) {
+  if (!rep) return;
+  startGame(new ReplaySession(rep));
+  toast('Replay: Esc for speed controls');
+}
+
+// ------------------------------------------------------------------ online
+const wsURL = () => {
+  const u = new URL('ws', location.href);
+  u.protocol = location.protocol === 'https:' ? 'wss:' : 'ws:';
+  return u.href;
+};
+
+function ensureNet() {
+  if (S.net) return;
+  S.net = new Net(wsURL(), onNetMsg, (st) => {
+    $('netState').textContent = st === 'open' ? 'Connected' : 'Connecting…';
+    $('netState').className = st === 'open' ? 'ok' : 'wait';
+    if (st === 'open') S.net.send({ t: 'hello', name: playerName(), token: S.token || undefined });
+  });
+}
+
+function leaveOnline() {
+  if (S.net && S.room) S.net.send({ t: 'leave' });
+  S.room = null;
+}
+
+function openOnline() {
+  ensureNet();
+  $('nameInput').value = playerName();
+  $('nameInput').onchange = () => {
+    localStorage.setItem('rift.name', $('nameInput').value.trim().slice(0, 24));
+    S.net.send({ t: 'hello', name: playerName(), token: S.token || undefined });
+  };
+  const sel = $('createMap');
+  sel.innerHTML = MAP_IDS.map((id) => `<option value="${id}">${MAP_INFO[id].name} (${MAP_INFO[id].players} players)</option>`).join('');
+  sel.value = localStorage.getItem('rift.onlineMap') || 'crossing';
+  $('btnCreate').onclick = () => {
+    localStorage.setItem('rift.onlineMap', sel.value);
+    S.net.send({ t: 'create', map: sel.value, public: $('createPublic').checked });
+  };
+  $('btnJoinCode').onclick = () => {
+    const code = $('joinCode').value.trim().toUpperCase();
+    if (code) S.net.send({ t: 'join', room: code });
+  };
+  $('btnRefresh').onclick = () => S.net.send({ t: 'list' });
+  S.net.send({ t: 'list' });
+  clearInterval(S.listTimer);
+  S.listTimer = setInterval(() => { if (!$('online').hidden) S.net.send({ t: 'list' }); else clearInterval(S.listTimer); }, 4000);
+  show('online');
+}
+
+function onNetMsg(m) {
+  switch (m.t) {
+    case 'welcome':
+      S.token = m.token;
+      sessionStorage.setItem('rift.token', m.token);
+      if (S.pendingJoin) { S.net.send({ t: 'join', room: S.pendingJoin }); S.pendingJoin = null; }
+      break;
+    case 'rooms': renderRoomList(m.rooms); break;
+    case 'room':
+      S.room = m.room;
+      history.replaceState(null, '', `#room=${m.room.id}`);
+      if (m.room.state === 'lobby' && !(S.session && S.session.online)) renderLobby();
+      break;
+    case 'start':
+      $('chatLog').innerHTML = '';
+      startGame(new NetSession(S.net, m));
+      break;
+    case 'history': {
+      if (S.session && S.session.online && S.session.setup.seed === m.setup.seed) { S.session.loadHistory(m); break; }
+      const sess = new NetSession(S.net, { setup: m.setup, seat: m.seat, turnMs: m.turnMs, ticksPerTurn: m.ticksPerTurn });
+      sess.loadHistory(m);
+      show('loading');
+      $('loadText').textContent = 'Catching up with the game…';
+      sess.fastForward((f) => ($('loadBar').style.width = `${Math.round(f * 100)}%`)).then(() => startGame(sess));
+      S.session = sess;
+      break;
+    }
+    case 'turn': if (S.session && S.session.online) S.session.onTurn(m); break;
+    case 'chat': addChat(m.name, m.text); break;
+    case 'desync': toast('Warning: the game went out of sync between players'); break;
+    case 'closed':
+      toast('The room was closed');
+      if (!(S.session && S.session.online)) { S.room = null; openOnline(); }
+      break;
+    case 'error':
+      if (m.code !== 'rate') toast(m.msg || m.code);
+      if (m.code === 'no-room' && !$('lobby').hidden) openOnline();
+      break;
+    default:
+  }
+}
+
+function renderRoomList(rooms) {
+  const box = $('roomList');
+  if (!rooms.length) { box.innerHTML = '<p class="dim">No open games right now. Create one and share the link.</p>'; return; }
+  box.innerHTML = rooms.map((r) => `<div class="roomrow"><b>${esc(r.name)}</b><span>${MAP_INFO[r.map] ? MAP_INFO[r.map].name : r.map}</span><span>${r.humans} human · ${r.open} open</span><button data-room="${r.id}" ${r.open ? '' : 'disabled'}>Join</button></div>`).join('');
+  for (const b of box.querySelectorAll('button')) b.onclick = () => S.net.send({ t: 'join', room: b.dataset.room });
+}
+
+function renderLobby() {
+  const r = S.room;
+  const mySeat = r.seats.findIndex((s) => s.you);
+  const isHost = mySeat >= 0 && mySeat === r.host;
+  $('lobbyTitle').textContent = r.name;
+  const link = `${location.origin}${location.pathname}#room=${r.id}`;
+  $('lobbyLink').value = link;
+  $('lobbyCode').textContent = r.id;
+  $('btnCopy').onclick = () => { navigator.clipboard?.writeText(link).then(() => toast('Link copied')); };
+  renderMaps($('lobbyMaps'), r.map, (m) => isHost && S.net.send({ t: 'map', map: m }), !isHost);
+  const box = $('lobbySeats');
+  box.innerHTML = '';
+  r.seats.forEach((s, i) => {
+    const row = document.createElement('div');
+    row.className = 'prow';
+    const mine = i === mySeat;
+    const editable = mine || (isHost && s.kind === 'ai');
+    let who;
+    if (s.kind === 'human') who = `<span class="you">${esc(s.name)}${mine ? ' (you)' : ''}${i === r.host ? ' ★' : ''}${s.connected === false ? ' (away)' : ''}</span>`;
+    else if (isHost) who = `<select data-k="kind">${[['open', 'Open'], ['ai', 'Computer'], ['closed', 'Closed']].map(([v, l]) => `<option value="${v}" ${s.kind === v ? 'selected' : ''}>${l}</option>`).join('')}</select>`
+      + (s.kind === 'ai' ? `<select data-k="ai">${AI_LEVELS.map(([v, l]) => `<option value="${v}" ${s.ai === v ? 'selected' : ''}>${l}</option>`).join('')}</select>` : '');
+    else who = `<span class="dim">${s.kind === 'open' ? 'Open' : s.kind === 'closed' ? 'Closed' : esc(s.name)}</span>`;
+    const filled = s.kind === 'human' || s.kind === 'ai';
+    row.innerHTML = `<span class="swatch" style="background:${filled ? s.color : '#333'}" ${editable ? 'data-k="color" title="Change colour"' : ''}></span>${who}`
+      + (filled ? (editable ? factionSelect(s.faction).replace('<option value="random" >Random</option>', '').replace(/<option value="random"[^>]*>Random<\/option>/, '') + teamSelect(s.team) : `<span>${FACTIONS[s.faction] ? FACTIONS[s.faction].name : ''}</span><span>Team ${s.team + 1}</span>`) : '');
+    row.querySelectorAll('select').forEach((el) => (el.onchange = () => {
+      const k = el.dataset.k;
+      const msg = { t: 'seat', seat: i };
+      msg[k] = k === 'team' ? Number(el.value) : el.value;
+      S.net.send(msg);
+    }));
+    const sw = row.querySelector('[data-k=color]');
+    if (sw) sw.onclick = () => {
+      const used = new Set(r.seats.filter((x, j) => j !== i && (x.kind === 'human' || x.kind === 'ai')).map((x) => x.color));
+      let ix = COLORS.indexOf(s.color);
+      for (let k = 0; k < COLORS.length; k++) { ix = (ix + 1) % COLORS.length; if (!used.has(COLORS[ix])) break; }
+      S.net.send({ t: 'seat', seat: i, color: COLORS[ix] });
+    };
+    box.appendChild(row);
+  });
+  $('lobbySpect').textContent = r.spectators && r.spectators.length ? `Watching: ${r.spectators.map(esc).join(', ')}` : '';
+  $('btnStart').hidden = !isHost;
+  $('lobbyWait').hidden = isHost;
+  $('btnStart').onclick = () => S.net.send({ t: 'start' });
+  $('btnLeave').onclick = () => { S.net.send({ t: 'leave' }); S.room = null; history.replaceState(null, '', location.pathname); openOnline(); };
+  $('lobbyChatForm').onsubmit = (ev) => {
+    ev.preventDefault();
+    const v = $('lobbyChatInput').value.trim();
+    if (v) S.net.send({ t: 'chat', text: v });
+    $('lobbyChatInput').value = '';
+  };
+  show('lobby');
+}
+
+function addChat(name, text) {
+  const line = `<div><b>${esc(name)}:</b> ${esc(text)}</div>`;
+  for (const id of ['chatLog', 'lobbyChat']) {
+    const box = $(id);
+    box.insertAdjacentHTML('beforeend', line);
+    while (box.children.length > 30) box.firstChild.remove();
+    box.scrollTop = box.scrollHeight;
+  }
+  if (S.session && S.session.online) sfx('select');
+}
+
+function openChat() {
+  const f = $('chatForm');
+  f.hidden = false;
+  const inp = $('chatInput');
+  inp.value = '';
+  inp.focus();
+  f.onsubmit = (ev) => {
+    ev.preventDefault();
+    const v = inp.value.trim();
+    if (v) S.net.send({ t: 'chat', text: v });
+    f.hidden = true;
+    inp.blur();
+  };
+  inp.onkeydown = (ev) => { if (ev.key === 'Escape') { f.hidden = true; inp.blur(); } };
+}
+
+// ------------------------------------------------------------------ boot
+initHome();
+const m = location.hash.match(/room=([A-Za-z0-9]+)/);
+if (m) {
+  S.pendingJoin = m[1].toUpperCase();
+  openOnline();
+} else show('home');
+window.addEventListener('beforeunload', (e) => {
+  if (S.session && !S.session.game.over && S.session.seat >= 0) { e.preventDefault(); e.returnValue = ''; }
+});
+// debug hook for automated browser tests
+if (location.hash.includes('debug')) window.__rift = { S, TYPES, startSkirmish, openSkirmish, SK };

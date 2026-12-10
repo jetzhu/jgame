@@ -1,0 +1,20 @@
+{
+  "name": "rift-command",
+  "version": "1.0.0",
+  "description": "Rift Command: original real-time strategy game for jgame.duckdns.org (single player vs AI and online multiplayer)",
+  "license": "GPL-3.0-or-later",
+  "type": "module",
+  "private": true,
+  "scripts": {
+    "test": "node --test 'test/**/*.test.js'",
+    "build": "node build.mjs",
+    "start": "node server.js",
+    "e2e": "node scripts/e2e.mjs"
+  },
+  "dependencies": {
+    "ws": "^8.23.2"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2"
+  }
+}

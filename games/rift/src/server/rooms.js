@@ -1,0 +1,712 @@
+// Rift Command multiplayer rooms: lobby, turn clock and command relay (DESIGN.md §3).
+//
+// The server never simulates the game. Every TURN_MS it closes turn n and broadcasts every command received since
+// the previous turn, each stamped with the sender's simulation seat. Clients run the deterministic simulation.
+//
+// Transport-agnostic: connections are opaque keys, output goes through `send(conn, msg)`, and time comes from the
+// injected `now()`. The owner calls `tick()` often (server.js: every 25 ms; tests: a manual clock).
+import crypto from 'node:crypto';
+import { FACTION_IDS, COLORS } from '../sim/data.js';
+import { MAP_INFO } from '../sim/maps.js';
+
+export const TURN_MS = 100;
+export const TICKS_PER_TURN = 2;
+
+export const LIMITS = {
+  rooms: 30,
+  seats: 4,
+  spectators: 8,
+  name: 24,
+  roomName: 32,
+  chat: 200,
+  cmdBytes: 2048,
+  cmdPerSec: 30,
+  chatBurst: 5, // chat messages, refilled at 1 per second
+  teams: 8,
+  hashKeep: 64, // turns whose hashes are remembered
+  catchUp: 50, // turns closed at most per tick() after a stall
+};
+
+export const TIMES = {
+  rejoin: 120_000, // a dropped player keeps the seat this long
+  empty: 120_000, // a room with no connected humans is removed after this
+  finished: 5 * 60_000,
+  maxGame: 2 * 3600_000,
+};
+
+const AI_LEVELS = ['easy', 'normal', 'hard'];
+const AI_NAMES = { easy: 'Computer (Easy)', normal: 'Computer (Normal)', hard: 'Computer (Hard)' };
+const ID_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+const ID_LEN = 5;
+
+const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
+const has = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
+
+/** Trimmed single-line text without control characters, at most `max` characters. */
+export function cleanText(v, max) {
+  if (typeof v !== 'string') return '';
+  return Array.from(v.replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]/g, ' ').trim()).slice(0, max).join('').trim();
+}
+
+export class RoomHub {
+  /**
+   * @param {object} o
+   * @param {(conn:any, msg:object) => void} o.send
+   * @param {() => number} [o.now] milliseconds
+   * @param {() => number} [o.random] uniform [0, 1) (room ids, seeds)
+   * @param {(...a:any[]) => void} [o.log]
+   */
+  constructor({ send, now = Date.now, random = Math.random, log = () => {} } = {}) {
+    this.sendRaw = send;
+    this.now = now;
+    this.random = random;
+    this.log = log;
+    this.clients = new Map(); // conn -> { conn, id: identity|null, cmdTokens, cmdAt, chatTokens, chatAt, rateWarnAt }
+    this.ids = new Map(); // token -> identity { token, name, conn|null, room: roomId|null }
+    this.rooms = new Map(); // id -> room
+    this.startedAt = now();
+  }
+
+  // ------------------------------------------------------------------ transport entry points
+
+  connect(conn) {
+    if (!this.clients.has(conn)) {
+      const t = this.now();
+      this.clients.set(conn, { conn, id: null, cmdTokens: LIMITS.cmdPerSec, cmdAt: t, chatTokens: LIMITS.chatBurst, chatAt: t, rateWarnAt: -1e15 });
+    }
+  }
+
+  /** Handle one message (an object, or a JSON string). Never throws. */
+  message(conn, msg) {
+    try {
+      if (!this.clients.has(conn)) this.connect(conn);
+      if (typeof msg === 'string') {
+        try {
+          msg = JSON.parse(msg);
+        } catch {
+          return this.error(conn, 'bad-json', 'not JSON');
+        }
+      }
+      if (!isObj(msg) || typeof msg.t !== 'string') return this.error(conn, 'bad-msg', 'expected {t: ...}');
+      this.handle(this.clients.get(conn), msg);
+    } catch (e) {
+      this.log('rift: message error', e);
+    }
+  }
+
+  disconnect(conn) {
+    try {
+      const cl = this.clients.get(conn);
+      if (!cl) return;
+      this.clients.delete(conn);
+      if (cl.id && cl.id.conn === conn) this.detach(cl.id);
+    } catch (e) {
+      this.log('rift: disconnect error', e);
+    }
+  }
+
+  /** The identity lost its connection. A running game keeps its seat for TIMES.rejoin; a lobby seat is freed. */
+  detach(id) {
+    id.conn = null;
+    const room = id.room ? this.rooms.get(id.room) : null;
+    if (!room) return this.ids.delete(id.token);
+    const li = this.seatOf(room, id.token);
+    if (room.state === 'running' && li >= 0) {
+      room.seats[li].droppedAt = this.now();
+      this.checkEmpty(room);
+      this.checkOver(room);
+      this.broadcastRoom(room);
+      return;
+    }
+    if (room.state === 'finished' && li >= 0) return this.checkEmpty(room);
+    this.removeMember(room, id);
+    this.ids.delete(id.token);
+  }
+
+  /** Close due turns, apply rejoin timeouts and remove stale rooms. Call often. */
+  tick() {
+    const now = this.now();
+    for (const room of [...this.rooms.values()]) {
+      try {
+        if (room.state === 'running') {
+          let k = 0;
+          while (room.state === 'running' && now >= room.nextTurnAt) {
+            this.closeTurn(room);
+            room.nextTurnAt += TURN_MS;
+            if (++k >= LIMITS.catchUp) {
+              room.nextTurnAt = Math.max(room.nextTurnAt, now + TURN_MS);
+              break;
+            }
+          }
+          let changed = false;
+          room.seats.forEach((s, li) => {
+            if (s.kind === 'human' && s.droppedAt != null && now - s.droppedAt >= TIMES.rejoin) {
+              this.aiTakeover(room, li);
+              changed = true;
+            }
+          });
+          if (changed) {
+            this.checkOver(room);
+            this.broadcastRoom(room);
+          }
+        }
+        if (
+          (room.emptySince != null && now - room.emptySince >= TIMES.empty) ||
+          (room.state === 'finished' && now - room.finishedAt >= TIMES.finished) ||
+          (room.startedAt != null && now - room.startedAt >= TIMES.maxGame)
+        ) {
+          this.deleteRoom(room, 'expired');
+        }
+      } catch (e) {
+        this.log('rift: tick error', e);
+      }
+    }
+  }
+
+  stats() {
+    let running = 0;
+    for (const r of this.rooms.values()) if (r.state === 'running') running++;
+    let players = 0;
+    for (const id of this.ids.values()) if (id.conn) players++;
+    return { rooms: this.rooms.size, running, players, uptime: Math.floor((this.now() - this.startedAt) / 1000) };
+  }
+
+  // ------------------------------------------------------------------ helpers
+
+  send(conn, msg) {
+    try {
+      this.sendRaw(conn, msg);
+    } catch (e) {
+      this.log('rift: send error', e);
+    }
+  }
+
+  error(conn, code, msg, of) {
+    this.send(conn, of ? { t: 'error', code, msg, of } : { t: 'error', code, msg });
+  }
+
+  seatOf(room, token) {
+    return room.seats.findIndex((s) => s.kind === 'human' && s.token === token);
+  }
+
+  /** Every identity in the room with a live connection: [identity, lobbySeat (-1 = spectator)]. */
+  members(room) {
+    const out = [];
+    room.seats.forEach((s, li) => {
+      if (s.kind === 'human') {
+        const id = this.ids.get(s.token);
+        if (id && id.conn && id.room === room.id) out.push([id, li]);
+      }
+    });
+    for (const tok of room.spectators) {
+      const id = this.ids.get(tok);
+      if (id && id.conn && id.room === room.id) out.push([id, -1]);
+    }
+    return out;
+  }
+
+  broadcast(room, msg) {
+    for (const [id] of this.members(room)) this.send(id.conn, msg);
+  }
+
+  roomView(room, token) {
+    return {
+      id: room.id,
+      name: room.name,
+      host: room.host,
+      map: room.map,
+      public: room.public,
+      state: room.state,
+      seats: room.seats.map((s) => {
+        const v = { kind: s.kind, name: s.name, faction: s.faction, team: s.team, color: s.color, ai: s.ai };
+        if (s.kind === 'human') v.connected = s.droppedAt == null;
+        if (s.kind === 'human' && s.token === token) v.you = true;
+        return v;
+      }),
+      spectators: [...room.spectators].map((t) => this.ids.get(t)?.name || '?'),
+    };
+  }
+
+  sendRoom(room, id) {
+    this.send(id.conn, { t: 'room', room: this.roomView(room, id.token) });
+  }
+
+  broadcastRoom(room) {
+    for (const [id] of this.members(room)) this.sendRoom(room, id);
+  }
+
+  simSeat(room, token) {
+    const li = this.seatOf(room, token);
+    return li >= 0 && room.simSeatOf ? room.simSeatOf[li] : -1;
+  }
+
+  sendHistory(room, id) {
+    this.send(id.conn, {
+      t: 'history',
+      setup: room.setup,
+      seat: this.simSeat(room, id.token),
+      turns: room.turns,
+      n: room.n,
+      turnMs: TURN_MS,
+      ticksPerTurn: TICKS_PER_TURN,
+    });
+  }
+
+  newRoomId() {
+    for (let tries = 0; tries < 1000; tries++) {
+      let id = '';
+      for (let i = 0; i < ID_LEN; i++) id += ID_ALPHABET[Math.floor(this.random() * ID_ALPHABET.length) % ID_ALPHABET.length];
+      if (!this.rooms.has(id)) return id;
+    }
+    return null;
+  }
+
+  defaultSeat(i) {
+    return { kind: 'open', token: null, name: '', faction: FACTION_IDS[0], team: i, color: COLORS[i % COLORS.length], ai: null, droppedAt: null };
+  }
+
+  /** Give seat li a colour no other filled seat uses. */
+  fixColor(room, li) {
+    const used = new Set(room.seats.filter((s, j) => j !== li && (s.kind === 'human' || s.kind === 'ai')).map((s) => s.color));
+    if (used.has(room.seats[li].color)) room.seats[li].color = COLORS.find((c) => !used.has(c)) || room.seats[li].color;
+  }
+
+  checkEmpty(room) {
+    const any = this.members(room).length > 0;
+    if (any) room.emptySince = null;
+    else if (room.emptySince == null) room.emptySince = this.now();
+  }
+
+  // ------------------------------------------------------------------ message dispatch
+
+  handle(cl, msg) {
+    const { conn } = cl;
+    if (msg.t === 'hello') return this.onHello(cl, msg);
+    if (msg.t === 'list') return this.onList(cl);
+    if (msg.t === 'ping') return this.send(conn, { t: 'pong' });
+    const id = cl.id;
+    if (!id) return this.error(conn, 'no-hello', 'send hello first', msg.t);
+    const room = id.room ? this.rooms.get(id.room) : null;
+    switch (msg.t) {
+      case 'create':
+        return this.onCreate(cl, id, msg);
+      case 'join':
+        return this.onJoin(cl, id, msg);
+      case 'leave':
+        if (room) this.removeMember(room, id);
+        return;
+      case 'seat':
+        return room ? this.onSeat(room, id, msg) : this.error(conn, 'no-room', 'not in a room', msg.t);
+      case 'map':
+        return room ? this.onMap(room, id, msg) : this.error(conn, 'no-room', 'not in a room', msg.t);
+      case 'start':
+        return room ? this.onStart(room, id) : this.error(conn, 'no-room', 'not in a room', msg.t);
+      case 'cmd':
+        return this.onCmd(cl, room, id, msg);
+      case 'hash':
+        return room && this.onHash(room, id, msg);
+      case 'chat':
+        return room ? this.onChat(cl, room, id, msg) : this.error(conn, 'no-room', 'not in a room', msg.t);
+      case 'over':
+        return room && this.onOver(room, id);
+      default:
+        return this.error(conn, 'unknown', 'unknown message type', String(msg.t).slice(0, 16));
+    }
+  }
+
+  onHello(cl, msg) {
+    const conn = cl.conn;
+    const name = cleanText(msg.name, LIMITS.name) || 'Player';
+    let id = typeof msg.token === 'string' && msg.token.length <= 64 ? this.ids.get(msg.token) : null;
+    if (cl.id && cl.id !== id) {
+      // a second hello on the same connection with another identity: let go of the old one first
+      const old = cl.id;
+      cl.id = null;
+      if (old.conn === conn) this.detach(old);
+    }
+    if (id) {
+      if (id.conn && id.conn !== conn) {
+        const other = this.clients.get(id.conn);
+        if (other) other.id = null;
+        this.error(id.conn, 'replaced', 'this player connected from another page');
+      }
+      id.conn = conn;
+    } else {
+      id = { token: crypto.randomBytes(16).toString('base64url'), name, conn, room: null };
+      this.ids.set(id.token, id);
+    }
+    cl.id = id;
+    const room = id.room ? this.rooms.get(id.room) : null;
+    if (room && room.state === 'lobby') {
+      // lobby seats are freed on disconnect, so this is a duplicate hello on a live connection
+      const li = this.seatOf(room, id.token);
+      if (li >= 0 && name !== id.name) room.seats[li].name = name;
+    }
+    id.name = name;
+    this.send(conn, { t: 'welcome', token: id.token, room: room ? room.id : null });
+    if (!room) return;
+    const li = this.seatOf(room, id.token);
+    if (li >= 0) room.seats[li].droppedAt = null;
+    this.checkEmpty(room);
+    this.broadcastRoom(room);
+    if (room.state !== 'lobby') this.sendHistory(room, id);
+  }
+
+  onList(cl) {
+    const rooms = [];
+    for (const r of this.rooms.values()) {
+      if (!r.public || r.state !== 'lobby') continue;
+      rooms.push({
+        id: r.id,
+        name: r.name,
+        map: r.map,
+        seats: r.seats.length,
+        humans: r.seats.filter((s) => s.kind === 'human').length,
+        open: r.seats.filter((s) => s.kind === 'open').length,
+        state: r.state,
+      });
+    }
+    this.send(cl.conn, { t: 'rooms', rooms });
+  }
+
+  onCreate(cl, id, msg) {
+    const conn = cl.conn;
+    const map = typeof msg.map === 'string' && has(MAP_INFO, msg.map) ? msg.map : null;
+    if (!map) return this.error(conn, 'bad-map', 'unknown map', 'create');
+    const old = id.room ? this.rooms.get(id.room) : null;
+    if (old) this.removeMember(old, id);
+    if (this.rooms.size >= LIMITS.rooms) return this.error(conn, 'too-many-rooms', 'the server is full, try again later', 'create');
+    const rid = this.newRoomId();
+    if (!rid) return this.error(conn, 'too-many-rooms', 'no room id available', 'create');
+    const n = Math.min(LIMITS.seats, MAP_INFO[map].players);
+    const room = {
+      id: rid,
+      name: cleanText(msg.name, LIMITS.roomName) || `${id.name}'s game`,
+      host: 0,
+      map,
+      public: msg.public === true,
+      state: 'lobby',
+      seats: Array.from({ length: n }, (_, i) => this.defaultSeat(i)),
+      spectators: new Set(),
+      createdAt: this.now(),
+      startedAt: null,
+      finishedAt: null,
+      emptySince: null,
+      setup: null,
+      simSeatOf: null,
+      n: 0,
+      turns: [],
+      pending: [],
+      nextTurnAt: 0,
+      hashes: new Map(),
+      desynced: false,
+      overs: new Set(),
+    };
+    Object.assign(room.seats[0], { kind: 'human', token: id.token, name: id.name });
+    this.rooms.set(rid, room);
+    id.room = rid;
+    this.broadcastRoom(room);
+  }
+
+  onJoin(cl, id, msg) {
+    const conn = cl.conn;
+    const rid = typeof msg.room === 'string' ? msg.room.trim().toUpperCase().slice(0, 16) : '';
+    const room = this.rooms.get(rid);
+    if (!room) return this.error(conn, 'no-room', 'that game does not exist (any more)', 'join');
+    if (id.room === rid) {
+      // already in it: send the state again
+      this.sendRoom(room, id);
+      if (room.state !== 'lobby') this.sendHistory(room, id);
+      return;
+    }
+    const open = room.state === 'lobby' ? room.seats.findIndex((s) => s.kind === 'open') : -1;
+    if (open < 0 && room.spectators.size >= LIMITS.spectators) return this.error(conn, 'full', 'this game is full', 'join');
+    const old = id.room ? this.rooms.get(id.room) : null;
+    if (old) this.removeMember(old, id);
+    if (open >= 0) {
+      Object.assign(room.seats[open], { kind: 'human', token: id.token, name: id.name, ai: null, droppedAt: null });
+      this.fixColor(room, open);
+    } else {
+      room.spectators.add(id.token);
+    }
+    id.room = rid;
+    room.emptySince = null;
+    this.broadcastRoom(room);
+    if (room.state !== 'lobby') this.sendHistory(room, id);
+  }
+
+  /** Remove `id` from `room` (leave, or a lobby disconnect). In a running game a computer player takes the seat. */
+  removeMember(room, id) {
+    if (id.room === room.id) id.room = null;
+    room.spectators.delete(id.token);
+    room.overs.delete(id.token);
+    const li = this.seatOf(room, id.token);
+    if (li >= 0) {
+      const s = room.seats[li];
+      if (room.state === 'running') {
+        this.aiTakeover(room, li);
+      } else if (room.state === 'lobby') {
+        Object.assign(s, { kind: 'open', token: null, name: '', ai: null, droppedAt: null });
+      } else {
+        s.token = null; // finished: keep the seat as it was for the results
+        s.droppedAt = null;
+      }
+      if (room.state === 'lobby' && room.host === li) {
+        const next = room.seats.findIndex((x) => x.kind === 'human' && this.ids.get(x.token)?.conn);
+        if (next >= 0) {
+          room.host = next;
+        } else {
+          // promote a spectator into the freed seat, or close the room
+          const tok = [...room.spectators].find((t) => this.ids.get(t)?.conn);
+          if (tok) {
+            room.spectators.delete(tok);
+            Object.assign(s, { kind: 'human', token: tok, name: this.ids.get(tok).name, ai: null, droppedAt: null });
+            this.fixColor(room, li);
+          } else {
+            return this.deleteRoom(room, 'empty');
+          }
+        }
+      }
+    }
+    if (room.state === 'lobby' && !room.seats.some((x) => x.kind === 'human') && room.spectators.size === 0) {
+      return this.deleteRoom(room, 'empty');
+    }
+    this.checkEmpty(room);
+    if (room.state === 'running') this.checkOver(room);
+    this.broadcastRoom(room);
+  }
+
+  aiTakeover(room, li) {
+    const s = room.seats[li];
+    const tok = s.token;
+    const id = tok ? this.ids.get(tok) : null;
+    if (id && id.room === room.id) id.room = null;
+    if (id && !id.conn) this.ids.delete(tok);
+    room.overs.delete(tok);
+    Object.assign(s, { kind: 'ai', token: null, ai: 'normal', droppedAt: null });
+    room.pending.push([-1, { t: 'ai', seat: room.simSeatOf[li], level: 'normal' }]);
+  }
+
+  deleteRoom(room, reason) {
+    if (!this.rooms.has(room.id)) return;
+    this.rooms.delete(room.id);
+    const toks = [...room.seats.filter((s) => s.kind === 'human').map((s) => s.token), ...room.spectators];
+    for (const tok of toks) {
+      const id = this.ids.get(tok);
+      if (!id || id.room !== room.id) continue;
+      id.room = null;
+      if (id.conn) this.send(id.conn, { t: 'closed', room: room.id, reason });
+      else this.ids.delete(tok);
+    }
+  }
+
+  onSeat(room, id, msg) {
+    const conn = id.conn;
+    const err = (code, text) => this.error(conn, code, text, 'seat');
+    if (room.state !== 'lobby') return err('not-lobby', 'the game has started');
+    const li = msg.seat;
+    if (!Number.isInteger(li) || li < 0 || li >= room.seats.length) return err('bad-seat', 'no such seat');
+    const s = room.seats[li];
+    const mine = s.kind === 'human' && s.token === id.token;
+    const isHost = this.seatOf(room, id.token) === room.host;
+    if (!isHost && !mine) return err('not-allowed', 'only the host can change other seats');
+    const ch = {};
+    if (has(msg, 'kind')) {
+      if (!isHost) return err('not-allowed', 'only the host can change seat kinds');
+      if (!['open', 'closed', 'ai'].includes(msg.kind)) return err('bad-kind', 'kind must be open, closed or ai');
+      if (mine) return err('not-allowed', 'the host cannot give up their own seat');
+      ch.kind = msg.kind;
+    }
+    if (has(msg, 'ai')) {
+      if (!isHost) return err('not-allowed', 'only the host can set computer levels');
+      if (!AI_LEVELS.includes(msg.ai)) return err('bad-ai', 'ai must be easy, normal or hard');
+      if ((ch.kind ?? s.kind) !== 'ai') return err('bad-ai', 'not a computer seat');
+      ch.ai = msg.ai;
+    }
+    if (has(msg, 'faction')) {
+      if (!FACTION_IDS.includes(msg.faction)) return err('bad-faction', 'unknown faction');
+      ch.faction = msg.faction;
+    }
+    if (has(msg, 'team')) {
+      if (!Number.isInteger(msg.team) || msg.team < 0 || msg.team >= LIMITS.teams) return err('bad-team', 'team must be 0..7');
+      ch.team = msg.team;
+    }
+    if (has(msg, 'color')) {
+      if (!COLORS.includes(msg.color)) return err('bad-color', 'unknown colour');
+      const kind = ch.kind ?? s.kind;
+      const taken = room.seats.some((x, j) => j !== li && (x.kind === 'human' || x.kind === 'ai') && x.color === msg.color);
+      if (taken && (kind === 'human' || kind === 'ai')) return err('color-taken', 'another player has that colour');
+      ch.color = msg.color;
+    }
+    if (Object.keys(ch).length === 0) return;
+    // apply
+    if (ch.kind && s.kind === 'human') {
+      // the host moved a player out of their seat: they keep watching
+      room.spectators.add(s.token);
+    }
+    if (ch.kind) {
+      s.token = null;
+      s.droppedAt = null;
+      s.kind = ch.kind;
+      s.ai = ch.kind === 'ai' ? ch.ai || s.ai || 'normal' : null;
+      s.name = ch.kind === 'ai' ? AI_NAMES[s.ai] : '';
+    } else if (ch.ai) {
+      s.ai = ch.ai;
+      s.name = AI_NAMES[s.ai];
+    }
+    if (ch.faction) s.faction = ch.faction;
+    if (has(ch, 'team')) s.team = ch.team;
+    if (ch.color) s.color = ch.color;
+    if (s.kind === 'ai' || s.kind === 'human') this.fixColor(room, li);
+    this.broadcastRoom(room);
+  }
+
+  onMap(room, id, msg) {
+    const conn = id.conn;
+    if (room.state !== 'lobby') return this.error(conn, 'not-lobby', 'the game has started', 'map');
+    if (this.seatOf(room, id.token) !== room.host) return this.error(conn, 'not-allowed', 'only the host can change the map', 'map');
+    if (typeof msg.map !== 'string' || !has(MAP_INFO, msg.map)) return this.error(conn, 'bad-map', 'unknown map', 'map');
+    const n = Math.min(LIMITS.seats, MAP_INFO[msg.map].players);
+    if (n < room.seats.length) {
+      const dropped = room.seats.slice(n);
+      const kept = room.seats.slice(0, n);
+      const hostSeat = room.seats[room.host];
+      const humans = dropped.filter((s) => s.kind === 'human');
+      // dropped humans move into open seats that remain, host first
+      humans.sort((a, b) => (b === hostSeat) - (a === hostSeat));
+      if (room.host >= n && !kept.some((s) => s.kind === 'open')) {
+        return this.error(conn, 'host-seat', 'open a seat for yourself on the smaller map first', 'map');
+      }
+      for (const s of humans) {
+        const j = kept.findIndex((x) => x.kind === 'open');
+        if (j >= 0) {
+          Object.assign(kept[j], { kind: 'human', token: s.token, name: s.name, faction: s.faction, team: s.team, ai: null, droppedAt: null });
+          if (s === hostSeat) room.host = j;
+        } else {
+          room.spectators.add(s.token);
+        }
+      }
+      room.seats = kept;
+      room.seats.forEach((s, j) => (s.kind === 'human' || s.kind === 'ai') && this.fixColor(room, j));
+    } else {
+      while (room.seats.length < n) room.seats.push(this.defaultSeat(room.seats.length));
+    }
+    room.map = msg.map;
+    this.broadcastRoom(room);
+  }
+
+  onStart(room, id) {
+    const conn = id.conn;
+    const err = (code, text) => this.error(conn, code, text, 'start');
+    if (room.state !== 'lobby') return err('not-lobby', 'the game has already started');
+    if (this.seatOf(room, id.token) !== room.host) return err('not-allowed', 'only the host can start');
+    const filled = room.seats.map((s, li) => [s, li]).filter(([s]) => s.kind === 'human' || s.kind === 'ai');
+    if (filled.length < 2) return err('too-few', 'at least 2 players (human or computer) are needed');
+    if (new Set(filled.map(([s]) => s.team)).size < 2) return err('one-team', 'at least 2 teams are needed');
+    room.simSeatOf = room.seats.map(() => -1);
+    filled.forEach(([, li], i) => (room.simSeatOf[li] = i));
+    room.setup = {
+      seed: Math.floor(this.random() * 0x80000000) & 0x7fffffff,
+      map: room.map,
+      players: filled.map(([s]) => ({ name: s.name, faction: s.faction, team: s.team, color: s.color, ai: s.kind === 'ai' ? s.ai : null })),
+    };
+    room.state = 'running';
+    room.startedAt = this.now();
+    room.nextTurnAt = room.startedAt + TURN_MS;
+    room.n = 0;
+    room.turns = [];
+    room.pending = [];
+    this.broadcastRoom(room);
+    for (const [m] of this.members(room)) {
+      this.send(m.conn, { t: 'start', setup: room.setup, seat: this.simSeat(room, m.token), turnMs: TURN_MS, ticksPerTurn: TICKS_PER_TURN });
+    }
+  }
+
+  closeTurn(room) {
+    const n = room.n++;
+    const c = room.pending;
+    room.pending = [];
+    if (c.length) room.turns.push([n, c]);
+    this.broadcast(room, { t: 'turn', n, c });
+  }
+
+  onCmd(cl, room, id, msg) {
+    const conn = cl.conn;
+    // token bucket: LIMITS.cmdPerSec per second, burst of the same size
+    const now = this.now();
+    cl.cmdTokens = Math.min(LIMITS.cmdPerSec, cl.cmdTokens + ((now - cl.cmdAt) * LIMITS.cmdPerSec) / 1000);
+    cl.cmdAt = now;
+    if (!room || room.state !== 'running') return this.error(conn, 'not-running', 'no game is running', 'cmd');
+    const li = this.seatOf(room, id.token);
+    if (li < 0) return this.error(conn, 'not-player', 'spectators cannot give orders', 'cmd');
+    if (cl.cmdTokens < 1) {
+      if (now - cl.rateWarnAt >= 1000) {
+        cl.rateWarnAt = now;
+        this.error(conn, 'rate', 'too many commands', 'cmd');
+      }
+      return;
+    }
+    cl.cmdTokens -= 1;
+    const c = msg.c;
+    if (!isObj(c) || typeof c.t !== 'string' || c.t.length > 16 || c.t === 'ai') return this.error(conn, 'bad-cmd', 'bad command', 'cmd');
+    let size;
+    try {
+      size = JSON.stringify(c).length;
+    } catch {
+      return this.error(conn, 'bad-cmd', 'bad command', 'cmd');
+    }
+    if (size > LIMITS.cmdBytes) return this.error(conn, 'bad-cmd', 'command too large', 'cmd');
+    room.pending.push([room.simSeatOf[li], c]);
+  }
+
+  onHash(room, id, msg) {
+    if (room.state !== 'running' && room.state !== 'finished') return;
+    const li = this.seatOf(room, id.token);
+    if (li < 0) return; // only seated players are compared
+    const { n, h } = msg;
+    if (!Number.isInteger(n) || n < 0 || n >= room.n) return;
+    if (!((typeof h === 'number' && Number.isFinite(h)) || (typeof h === 'string' && h.length <= 64))) return;
+    let e = room.hashes.get(n);
+    if (!e) {
+      e = { h, seats: new Set() };
+      room.hashes.set(n, e);
+      while (room.hashes.size > LIMITS.hashKeep) room.hashes.delete(room.hashes.keys().next().value);
+    }
+    e.seats.add(li);
+    if (e.h !== h && !room.desynced) {
+      room.desynced = true;
+      this.log(`rift: desync in room ${room.id} at turn ${n}`);
+      this.broadcast(room, { t: 'desync', n });
+    }
+  }
+
+  onChat(cl, room, id, msg) {
+    const now = this.now();
+    cl.chatTokens = Math.min(LIMITS.chatBurst, cl.chatTokens + (now - cl.chatAt) / 1000);
+    cl.chatAt = now;
+    const text = cleanText(msg.text, LIMITS.chat);
+    if (!text) return;
+    if (cl.chatTokens < 1) return this.error(cl.conn, 'rate', 'slow down', 'chat');
+    cl.chatTokens -= 1;
+    const li = this.seatOf(room, id.token);
+    const seat = li < 0 ? -1 : room.state === 'lobby' ? li : room.simSeatOf[li];
+    this.broadcast(room, { t: 'chat', name: id.name, seat, text });
+  }
+
+  onOver(room, id) {
+    if (room.state !== 'running' || this.seatOf(room, id.token) < 0) return;
+    room.overs.add(id.token);
+    this.checkOver(room);
+  }
+
+  /** Finish the game once every connected seated human has reported `over`. */
+  checkOver(room) {
+    if (room.state !== 'running' || room.overs.size === 0) return;
+    const live = this.members(room).filter(([, li]) => li >= 0 && room.seats[li].droppedAt == null);
+    if (live.length === 0 || !live.every(([m]) => room.overs.has(m.token))) return;
+    if (room.pending.length) this.closeTurn(room); // deliver what was queued (e.g. an AI takeover)
+    room.state = 'finished';
+    room.finishedAt = this.now();
+    this.broadcastRoom(room);
+  }
+}

@@ -39,7 +39,7 @@ retried (`FORCE=1` retries it). Because of this:
 - Change `deploy/caddy/jgame.caddy`, `deploy/systemd/*` and `site/` in the repo, never their installed copies.
 - Deploy log: `journalctl --user -u jgame-deploy`. Live commit: `readlink ~/srv/jgame/current`.
 
-To add a game, follow "Adding a game" in the root README: pick a port (chess 3100, horde 3101, jcode 3102, STUN health 3479), add a
+To add a game, follow "Adding a game" in the root README: pick a port (chess 3100, horde 3101, jcode 3102, rift 3103, STUN health 3479), add a
 systemd unit, a `services.txt` line with a health URL, a Caddy `handle_path` route, and a card in `site/index.html`.
 
 ## Chess architecture (`games/chess/`)
@@ -128,3 +128,17 @@ systemd unit, a `services.txt` line with a health URL, a Caddy `handle_path` rou
   them and runs each one through harness.py (solution passes, starter fails, exactly one right choice). The build fails
   on validation errors. Quote YAML text that contains a comma: `{ en: Hello, name!, zh: ... }` silently splits.
   Self-test has no time limit, so a starter must never loop forever.
+
+## Rift Command (`games/rift/`)
+
+- Original RTS (three factions, two resources, supply). **`src/sim/` is a deterministic lockstep simulation**: integers
+  only (`TILE = 256` sub-units per tile, `isqrt`, `idiv`), seeded `mulberry32` RNG, entities iterated in id order, no
+  `Math.random`/clock/trig. Every browser runs it; a float or order dependence desyncs online games.
+  `test/determinism.test.js` walks the whole state and fails on any non-integer number.
+- Online play is server-paced lockstep: `src/server/rooms.js` (`RoomHub`, transport-agnostic) closes a turn every
+  100 ms with the commands received, stamped with the sender's sim seat; clients run 2 ticks per turn. The server
+  never simulates. Protocol: `docs/DESIGN.md` §3 (keep it in sync with `rooms.js` and `src/client/session.js`).
+- Computer players (`src/sim/ai.js`) run inside the sim and issue ordinary commands, so they cost nothing online and
+  can take over a leaver's seat via the system command `[-1, {t:'ai', seat, level}]`. Balance is checked with
+  AI-vs-AI games (`scripts/aimatch.mjs`, `test/ai.test.js`); retune `data.js` numbers with them, not by hand.
+- `#debug` in the URL exposes `window.__rift`; `npm run e2e` is a headless-Chrome smoke test (not in CI).

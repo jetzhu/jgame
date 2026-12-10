@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <title>Rift Command</title>
+  <meta name="description" content="Rift Command: a free real-time strategy game in your browser. Build a base, gather ore and flux, command three unique factions against the computer or friends online. No login.">
+  <meta name="theme-color" content="#0b1016">
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="style.css?v=15752e230e">
+</head>
+<body>
+  <canvas id="game"></canvas>
+
+  <!-- ===================== in-game HUD ===================== -->
+  <div id="hud" hidden>
+    <div id="topbar">
+      <div class="res ore" title="Ore"><i></i><span id="resOre">0</span></div>
+      <div class="res flux" title="Flux"><i></i><span id="resFlux">0</span></div>
+      <div class="res supply" title="Supply (used / capacity)"><i></i><span id="resSupply">0/0</span></div>
+      <div class="clock" id="clock">0:00</div>
+      <button id="boxBtn" class="ghost" hidden title="Box select (touch)">⬚ Select</button>
+      <button id="menuBtn" class="ghost" title="Menu (F10)">☰ Menu</button>
+    </div>
+    <div id="alerts"></div>
+    <div id="chatWrap" hidden>
+      <div id="chatLog"></div>
+      <form id="chatForm" hidden><input id="chatInput" maxlength="200" placeholder="Say something… (Enter)" autocomplete="off"></form>
+    </div>
+    <div id="bottom">
+      <div id="mmWrap"><canvas id="minimap" width="200" height="200"></canvas></div>
+      <div id="panel"></div>
+      <div id="card"></div>
+    </div>
+    <div id="tip" hidden></div>
+  </div>
+
+  <!-- ===================== home ===================== -->
+  <section class="screen" id="home" hidden>
+    <div class="card title">
+      <h1>RIFT <span>COMMAND</span></h1>
+      <p class="tag">Real-time strategy in your browser. Build, expand, outplay.</p>
+      <button class="big primary" id="btnSkirmish">Play vs computer <small>Skirmish</small></button>
+      <button class="big" id="btnOnline">Play online <small>Friends + computer players</small></button>
+      <div id="factionList"></div>
+      <div class="row small">
+        <button class="link" id="btnSound">🔊 Sound on</button>
+        <a class="link" href="about.html">How to play · About</a>
+        <a class="link" href="/">More games</a>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===================== skirmish setup ===================== -->
+  <section class="screen" id="skirmish" hidden>
+    <div class="card wide">
+      <h2>Skirmish</h2>
+      <h3>Map</h3>
+      <div class="maps" id="skMaps"></div>
+      <h3>Players</h3>
+      <div id="skPlayers"></div>
+      <p class="dim small">Players on the same team are allies and share vision. Destroy every enemy structure to win.</p>
+      <div class="row">
+        <button class="big" data-back>Back</button>
+        <button class="big primary" id="skStart">Start game</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===================== online ===================== -->
+  <section class="screen" id="online" hidden>
+    <div class="card wide">
+      <h2>Play online <small id="netState" class="wait">Connecting…</small></h2>
+      <label class="field">Your name <input id="nameInput" maxlength="24" autocomplete="nickname"></label>
+      <div class="split">
+        <div>
+          <h3>Create a game</h3>
+          <label class="field">Map <select id="createMap"></select></label>
+          <label class="check"><input type="checkbox" id="createPublic" checked> List it in public games</label>
+          <button class="big primary" id="btnCreate">Create game</button>
+          <h3>Join with a code</h3>
+          <div class="inline"><input id="joinCode" maxlength="8" placeholder="ABCDE" autocomplete="off"><button id="btnJoinCode">Join</button></div>
+        </div>
+        <div>
+          <h3>Public games <button class="link" id="btnRefresh">↻</button></h3>
+          <div id="roomList"></div>
+        </div>
+      </div>
+      <p class="dim small">Online games run on everyone's computer in lockstep; the server only relays orders. If the server restarts, games in progress end.</p>
+      <div class="row"><button class="big" data-back>Back</button></div>
+    </div>
+  </section>
+
+  <!-- ===================== lobby ===================== -->
+  <section class="screen" id="lobby" hidden>
+    <div class="card wide">
+      <h2 id="lobbyTitle">Game</h2>
+      <div class="share">Invite: <code id="lobbyCode"></code> <input id="lobbyLink" readonly> <button id="btnCopy">Copy link</button></div>
+      <h3>Map</h3>
+      <div class="maps" id="lobbyMaps"></div>
+      <h3>Players</h3>
+      <div id="lobbySeats"></div>
+      <p class="dim small" id="lobbySpect"></p>
+      <div class="lobbychat"><div id="lobbyChat"></div><form id="lobbyChatForm"><input id="lobbyChatInput" maxlength="200" placeholder="Chat…" autocomplete="off"></form></div>
+      <div class="row">
+        <button class="big" id="btnLeave">Leave</button>
+        <button class="big primary" id="btnStart">Start game</button>
+        <span class="dim" id="lobbyWait">Waiting for the host to start…</span>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===================== loading ===================== -->
+  <section class="screen" id="loading" hidden>
+    <div class="card"><h2 id="loadText">Loading…</h2><div class="progress"><div id="loadBar"></div></div></div>
+  </section>
+
+  <!-- ===================== result ===================== -->
+  <section class="screen" id="result" hidden>
+    <div class="card wide">
+      <div class="verdict" id="resVerdict">VICTORY</div>
+      <h2 id="resTitle"></h2>
+      <div id="resStats"></div>
+      <div class="row">
+        <button class="big" id="resReplay">Watch replay</button>
+        <button class="big primary" id="resHome">Continue</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===================== in-game menu ===================== -->
+  <section class="screen overlay" id="menu" hidden>
+    <div class="card">
+      <h2 id="menuTitle">Paused</h2>
+      <button class="big primary" id="menuResume">Resume</button>
+      <div class="row speed" id="speedRow"><span>Speed</span><button data-speed="0.5">½×</button><button data-speed="1">1×</button><button data-speed="1.5">1½×</button><button data-speed="2">2×</button></div>
+      <button class="big" id="menuSound">🔊 Sound on</button>
+      <button class="big danger" id="menuSurrender">Surrender</button>
+      <button class="big" id="menuQuit">Quit to menu</button>
+      <p class="dim small keys">Right click: order · A: attack-move · S: stop · H: hold · B: build · Ctrl+1–9: groups · F1: idle worker · Space: last alert · Shift: queue orders</p>
+    </div>
+  </section>
+
+  <div id="toast" hidden></div>
+  <noscript><p class="noscript">Rift Command needs JavaScript.</p></noscript>
+  <script type="module" src="app.js?v=15752e230e"></script>
+</body>
+</html>

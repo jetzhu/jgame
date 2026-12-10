@@ -1,0 +1,25 @@
+[Unit]
+Description=Rift Command (https://jgame.duckdns.org/rift_command/)
+After=network.target
+
+[Service]
+# Static files + lobby/turn relay over WebSocket. The game simulation runs in the browsers (lockstep); the server
+# never simulates. deploy/deploy.sh swaps the "current" symlink and restarts. Online games are in memory only.
+WorkingDirectory=%h/srv/jgame/current/games/rift
+ExecStart=/usr/bin/node server.js
+Environment=HOST=127.0.0.1 PORT=3103 NODE_ENV=production
+Restart=always
+RestartSec=2
+# Always yield to whatever else this machine is doing.
+Nice=10
+CPUWeight=20
+IOWeight=20
+MemoryHigh=120M
+MemoryMax=180M
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=read-only
+
+[Install]
+WantedBy=default.target

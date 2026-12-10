@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>How to play · Rift Command</title>
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <style>
+    :root { color-scheme: dark; }
+    body { margin: 0; background: #0b1016; color: #e8eef4; font: 15px/1.55 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+    main { max-width: 980px; margin: 0 auto; padding: 32px 18px 60px; }
+    h1 { font: 900 2.2rem/1 "Arial Black", Impact, sans-serif; margin: 0 0 6px; } h1 span { color: #3fd0ff; }
+    h2 { margin: 34px 0 8px; } a { color: #3fd0ff; }
+    .lead { color: #8fa1b3; }
+    kbd { background: #1d2a38; border: 1px solid #2a3a4c; border-radius: 4px; padding: 0 5px; font-size: .85em; }
+    table { width: 100%; border-collapse: collapse; margin: 10px 0 18px; font-size: .88rem; }
+    th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid #2a3a4c; vertical-align: middle; }
+    th { color: #8fa1b3; font-weight: 600; } td img { width: 40px; height: 40px; display: block; } td small { color: #8fa1b3; }
+    .fac { border-left: 4px solid; padding-left: 14px; } .fac.forge { border-color: #ffd23a; } .fac.thorn { border-color: #8bd64a; } .fac.lumen { border-color: #8fe8ff; }
+    ul.keys li { margin: 3px 0; }
+    .back { display: inline-block; margin-bottom: 16px; }
+  </style>
+</head>
+<body>
+  <main>
+    <a class="back" href="./">← Back to the game</a>
+    <h1>RIFT <span>COMMAND</span></h1>
+    <p class="lead">A free real-time strategy game for the browser, made for jgame.duckdns.org. All factions, units, art, maps and sounds are original.</p>
+
+    <h2>Goal</h2>
+    <p>Each side starts with a main base and a few workers. Gather <b>ore</b> (amber nodes) and <b>flux</b> (green vents; build an extractor on the vent first), build supply structures to raise your supply cap, build production structures, train an army and <b>destroy every enemy structure</b>. Players on the same team share vision and win together.</p>
+
+    <h2>Controls</h2>
+    <ul class="keys">
+      <li><b>Select:</b> left click, or drag a box. <kbd>Shift</kbd>+click adds or removes. Double click (or <kbd>Ctrl</kbd>+click) selects all of that type on screen.</li>
+      <li><b>Order:</b> right click. It does the sensible thing: move, attack an enemy, gather from a node, resume or repair a structure, set a rally point for a selected structure.</li>
+      <li><kbd>A</kbd> then click: attack-move (fight anything on the way). <kbd>M</kbd> move, <kbd>S</kbd> stop, <kbd>H</kbd> hold position. <kbd>Shift</kbd> queues orders.</li>
+      <li>Workers: <kbd>B</kbd> opens the build menu, then the structure's key. <kbd>G</kbd> gather, <kbd>C</kbd> return cargo, <kbd>R</kbd> repair (Forge Union).</li>
+      <li>Structures: the key on each button trains or researches. <kbd>Shift</kbd>+click queues 5. <kbd>Esc</kbd> cancels the last item.</li>
+      <li><kbd>Ctrl</kbd>+<kbd>1</kbd>–<kbd>9</kbd> sets a control group, <kbd>1</kbd>–<kbd>9</kbd> selects it (twice to jump there). <kbd>F1</kbd> next idle worker, <kbd>Space</kbd> last alert.</li>
+      <li>Camera: arrow keys, screen edges, middle-drag, or the minimap. Mouse wheel or <kbd>+</kbd>/<kbd>-</kbd> to zoom.</li>
+      <li>Touch: drag to pan, pinch to zoom, tap to select, tap the ground or an enemy to order. "⬚ Select" lets you drag a box.</li>
+      <li><kbd>Esc</kbd> or <kbd>F10</kbd>: menu (pause and game speed against the computer). <kbd>Enter</kbd>: chat online.</li>
+    </ul>
+
+    <h2>Playing online</h2>
+    <p>Choose <b>Play online</b>, create a game and send the link (or the 5-letter code) to friends. The host can fill empty seats with computer players at any difficulty and pick teams: 1v1, 2v2, free-for-all, or friends together against computers. Every player's browser runs the same simulation in lockstep and the server only relays orders, so games stay smooth with little bandwidth. If your connection drops you can rejoin within two minutes; after that, or if you leave, a computer player takes over your side.</p>
+
+    <h2>Factions and units</h2>
+    <p class="lead">Costs are ore / flux. Attack shows damage per hit and seconds between hits. Weapon research adds damage to every unit; armor research adds 1 armor.</p>
+    <div id="ref"></div>
+
+    <h2>About</h2>
+    <p>Rift Command is free software under the GNU GPL version 3 or later (<a href="LICENSE.txt">license</a>). Download the <a href="rift-command-source.tar.gz">complete source</a>, or see it on <a href="https://github.com/jetzhu/jgame">GitHub</a>. It uses no third-party code in the browser. <a href="/">More games on jgame</a>.</p>
+  </main>
+  <script type="module" src="about.js?v=15752e230e"></script>
+</body>
+</html>

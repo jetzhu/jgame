@@ -1,0 +1,8 @@
+node_modules/
+# build output (regenerate with: npm run build)
+public/app.js
+public/app.js.map
+public/about.js
+public/about.js.map
+public/LICENSE.txt
+public/rift-command-source.tar.gz
