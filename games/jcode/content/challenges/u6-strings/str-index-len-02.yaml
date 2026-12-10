@@ -7,7 +7,7 @@ difficulty: 2
 title: { en: One step too far, zh: 多走了一步 }
 story:
   en: "Omar wants the last letter of cake. He uses len to find it. Does this code run fine, or does it stop with an error?"
-  zh: "小奥想取出 cake 的最后一个字母，他用 len 来找位置。这段代码能顺利运行，还是会报错停下？"
+  zh: "小欧想取出 cake 的最后一个字母，他用 len 来找位置。这段代码能顺利运行，还是会报错停下？"
 code: |
   word = "cake"
   last = word[len(word)]

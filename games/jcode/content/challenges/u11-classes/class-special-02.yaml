@@ -5,8 +5,8 @@ type: fix_bug
 difficulty: 3
 title: { en: Who Is This Pet?, zh: 这是哪只宠物？ }
 story:
-  en: "Sam wants print(rex) to show Rex the dog. Instead it shows something strange, like <__main__.Pet object at 0x...>. Sam did write a method for this. Find out why print ignores it, and fix it!"
-  zh: "小山想让 print(rex) 打印出 Rex 是一只小狗。可它却打印出一串奇怪的东西，比如 <__main__.Pet object at 0x...>。小山明明写了一个方法来做这件事。找出 print 为什么不理它，然后修好它！"
+  en: "Sam wants print(rex) to show \"Rex the dog\". Instead it shows something strange, like <__main__.Pet object at 0x...>. Sam did write a method for this. Find out why print ignores it, and fix it!"
+  zh: "小山想让 print(rex) 打印出“Rex 是一只小狗”。可它却打印出一串奇怪的东西，比如 <__main__.Pet object at 0x...>。小山明明写了一个方法来做这件事。print 为什么不理它？找出原因，把它修好！"
 starter:
   en: |
     class Pet:

@@ -7,7 +7,7 @@ difficulty: 3
 title: { en: The First Big Fish, zh: 第一条大鱼 }
 story:
   en: "In Zoe's fishing game, the fish sizes come in a list. Write first_big(sizes, limit) that gives back the first size bigger than limit. If no fish is bigger, give back -1."
-  zh: "在佐伊的钓鱼游戏里，鱼的大小按顺序放在一个列表里。编写 first_big(sizes, limit)，返回第一个比 limit 大的大小。如果没有一条鱼比它大，就返回 -1。"
+  zh: "在佐伊的钓鱼游戏里，鱼的大小按顺序放在一个列表里。编写 first_big(sizes, limit)，返回第一条比 limit 大的鱼的大小。如果没有一条鱼比 limit 大，就返回 -1。"
 starter:
   en: |
     def first_big(sizes, limit):
@@ -36,7 +36,7 @@ tests:
   - { kind: call, fn: first_big, args: [[3, 8, 12, 20], 10], expect: 12, visible: true }
   - { kind: call, fn: first_big, args: [[1, 2], 5], expect: -1, visible: true }
   - { kind: call, fn: first_big, args: [[5, 15], 10], expect: 15, tags_on_fail: [func.return_in_loop] }
-  - { kind: call, fn: first_big, args: [[4, 11, 9, 30], 10], expect: 11 }
+  - { kind: call, fn: first_big, args: [[4, 11, 9, 30], 10], expect: 11, tags_on_fail: [func.return_in_loop] }
   - { kind: call, fn: first_big, args: [[10, 10], 10], expect: -1, tags_on_fail: [cond.boundary] }
 hints:
   - { en: "Look at the fish one by one. When do you know the answer for sure?", zh: "一条一条地看鱼。什么时候你能确定答案？" }

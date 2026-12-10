@@ -6,7 +6,7 @@ type: write_function
 difficulty: 3
 title: { en: Snack Shop, zh: 零食小卖部 }
 story:
-  en: "prices is a dictionary like {\"apple\": 2, \"pear\": 3}. Write cost(prices, item, count) that gives back how much count of that item costs. cost({\"apple\": 2, \"pear\": 3}, \"pear\", 4) should give back 12."
+  en: "prices is a dictionary like {\"apple\": 2, \"pear\": 3}. Write cost(prices, item, count) that gives back what it costs to buy count of that item. cost({\"apple\": 2, \"pear\": 3}, \"pear\", 4) should give back 12: four pears at 3 each."
   zh: "prices 是一个字典，比如 {\"apple\": 2, \"pear\": 3}（apple 是苹果，pear 是梨）。编写函数 cost(prices, item, count)，返回买 count 个 item 要花多少钱。cost({\"apple\": 2, \"pear\": 3}, \"pear\", 4) 应该返回 12。"
 starter:
   en: |
@@ -30,7 +30,7 @@ tests:
   - { kind: call, fn: cost, args: [{ apple: 2, pear: 3 }, pear, 4], expect: 12, visible: true, tags_on_fail: [types.name_vs_text] }
   - { kind: call, fn: cost, args: [{ apple: 2, pear: 3 }, apple, 1], expect: 2, visible: true, tags_on_fail: [types.name_vs_text] }
   - { kind: call, fn: cost, args: [{ milk: 5, bread: 4, jam: 6 }, jam, 3], expect: 18, tags_on_fail: [types.name_vs_text] }
-  - { kind: call, fn: cost, args: [{ milk: 5 }, milk, 0], expect: 0, tags_on_fail: [func.print_not_return] }
+  - { kind: call, fn: cost, args: [{ milk: 5 }, milk, 0], expect: 0 }
 hints:
   - { en: "First find the price of one item. Then think about how many there are.", zh: "先找出一个 item 的价格，再想想一共要买几个。" }
   - { en: "The name of the item is stored in the variable item. Do you want the word \"item\", or what is inside item?", zh: "商品的名字装在变量 item 里。你要的是 \"item\" 这个词，还是 item 里面装的东西？" }

@@ -7,7 +7,7 @@ difficulty: 2
 title: { en: Hip hip hooray!, zh: 加油加油，好耶！ }
 story:
   en: "The team cheers for Ava: \"Hip hip!\" three times, then \"Hooray!\" just once. Put the lines in order and indent them."
-  zh: "全队为艾娃欢呼：先喊三次“加油加油！”，最后只喊一次“好耶！”。把这几行排好顺序，并设置好缩进。"
+  zh: "全队为小艾欢呼：先喊三次“加油加油！”，最后只喊一次“好耶！”。把这几行排好顺序，并设置好缩进。"
 solution:
   en: |
     for i in range(3):

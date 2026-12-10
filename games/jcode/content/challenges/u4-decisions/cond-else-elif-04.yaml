@@ -6,7 +6,7 @@ type: write_program
 difficulty: 3
 title: { en: Number sorter, zh: 数字分类机 }
 story:
-  en: "Read a whole number. Print positive if it is bigger than 0, negative if it is smaller than 0, and zero if it is 0."
+  en: "Read a whole number. If it is bigger than 0, print \"positive\". If it is smaller than 0, print \"negative\". If it is 0, print \"zero\"."
   zh: "读入一个整数。如果它比 0 大，就打印“正数”；比 0 小，就打印“负数”；等于 0，就打印“零”。"
 starter:
   en: |

@@ -6,8 +6,8 @@ type: fix_bug
 difficulty: 3
 title: { en: Grow a bit more, zh: 再长高一点 }
 story:
-  en: "Kids 8 and older get measured. If they are shorter than 120 cm, the sign should say \"Grow a bit more!\". Younger kids only hear \"Next, please!\". But Mia (9 years, 110 cm) gets no message, and Sam (6 years) is told to grow! Fix it."
-  zh: "8 岁及以上的小朋友要量身高。如果不到 120 厘米，牌子应该说“再长高一点吧！”。年龄更小的小朋友只会听到“下一位！”。可是米娅（9 岁，110 厘米）什么提示都没收到，小山（6 岁）却被叫去长高！把它修好。"
+  en: "Kids 8 and older get measured for the ride. If they are 120 cm or taller, the sign says \"Have fun on the ride!\". If they are shorter, it should say \"Grow a bit more!\". Younger kids only hear \"Next, please!\". But Mia (9 years, 110 cm) only hears \"Next, please!\", and Sam (6 years) is told to grow! Fix it."
+  zh: "8 岁及以上的小朋友要量身高。达到 120 厘米，牌子会说“玩得开心！”；不到 120 厘米，牌子应该说“再长高一点吧！”。年龄更小的小朋友只会听到“下一位！”。可是米娅（9 岁，110 厘米）只听到了“下一位！”，小山（6 岁）却被叫去长高！把它修好。"
 starter:
   en: |
     age = int(input("How old are you? "))

@@ -6,7 +6,7 @@ difficulty: 2
 title: { en: Zero on a dice?, zh: 骰子上有 0？ }
 story:
   en: "Leo's board game needs a dice that prints a number from 1 to 6. Sometimes it prints 0! Fix it."
-  zh: "利奥的桌游需要一个骰子，打印 1 到 6 之间的一个数。可它有时候会打印出 0！把它修好。"
+  zh: "小乐的桌游需要一个骰子，打印 1 到 6 之间的一个数。可它有时候会打印出 0！把它修好。"
 starter: |
   import random
   roll = random.randint(0, 6)

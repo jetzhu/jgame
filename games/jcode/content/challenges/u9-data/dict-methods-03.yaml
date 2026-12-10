@@ -4,10 +4,10 @@ kp: dict.methods
 also: [dict.basics, loop.accumulator]
 type: fix_bug
 difficulty: 3
-title: { en: Treasure Hunt, zh: 寻宝 }
+title: { en: Treasure Points, zh: 寻宝积分 }
 story:
   en: "Omar finds 3 things on a treasure hunt. A gem is worth 5 points, a coin 2 and a key 10. Anything else, like a rock, is worth 0. But the program crashes when he finds a rock! Fix it."
-  zh: "阿马在寻宝时找到了 3 样东西。gem（宝石）值 5 分，coin（金币）值 2 分，key（钥匙）值 10 分。别的东西，比如 rock（石头），值 0 分。可是他一找到石头，程序就崩溃了！把它修好。"
+  zh: "小欧在寻宝时找到了 3 样东西。gem（宝石）值 5 分，coin（金币）值 2 分，key（钥匙）值 10 分。别的东西，比如 rock（石头），值 0 分。可是他一找到石头，程序就崩溃了！把它修好。"
 starter:
   en: |
     points = {"gem": 5, "coin": 2, "key": 10}

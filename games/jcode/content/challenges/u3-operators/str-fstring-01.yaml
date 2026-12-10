@@ -25,7 +25,6 @@ choices:
 choice_tags:
   "Zoe is 11\nZoe is 11": [str.fstring_missing_f]
   "{name} is {age}\n{name} is {age}": [str.fstring_missing_f]
-  "name is age\n{name} is {age}": [types.name_vs_text]
 explain:
   en: "The f before the quote makes an f-string: Python swaps each {name} for the value in that variable, so line 3 prints Zoe is 11. Line 4 has no f, so it is plain text and the braces are printed just as they are."
   zh: "引号前面的 f 让它变成 f-字符串：Python 会把每个 {name} 换成那个变量里的值，所以第 3 行打印“佐伊今年11岁”。第 4 行没有 f，它只是普通的文字，大括号会原样打印出来。"

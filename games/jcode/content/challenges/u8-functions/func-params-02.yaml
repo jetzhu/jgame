@@ -6,7 +6,7 @@ difficulty: 2
 title: { en: One Is Missing, zh: 少了一个 }
 story:
   en: "show_hp needs a name and a number of health points. Zoe calls it with just her name. What happens?"
-  zh: "show_hp 需要一个名字和一个生命值。小柔调用它时只给了自己的名字。会发生什么？"
+  zh: "show_hp 需要一个名字和一个生命值。佐伊调用它时只给了自己的名字。会发生什么？"
 code:
   en: |
     def show_hp(name, hp):
@@ -17,7 +17,7 @@ code:
     def show_hp(name, hp):
         print(name, "还有", hp, "点生命值")
 
-    show_hp("小柔")
+    show_hp("佐伊")
 ask: error
 choices: [none, TypeError, NameError]
 choice_tags:

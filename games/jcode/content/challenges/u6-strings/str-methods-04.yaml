@@ -31,7 +31,7 @@ solution: |
       return name
 tests:
   - { kind: call, fn: tag, args: ["  Star Cat "], expect: "star_cat", visible: true, tags_on_fail: [func.print_not_return] }
-  - { kind: call, fn: tag, args: ["Leo"], expect: "leo", visible: true, tags_on_fail: [bool.case_matters] }
+  - { kind: call, fn: tag, args: ["Leo"], expect: "leo", visible: true, tags_on_fail: [str.method_not_saved] }
   - { kind: call, fn: tag, args: ["Mega Fox 3"], expect: "mega_fox_3", tags_on_fail: [str.method_not_saved] }
   - { kind: call, fn: tag, args: [" ZOE  "], expect: "zoe", tags_on_fail: [str.method_not_saved] }
 hints:

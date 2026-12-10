@@ -6,7 +6,7 @@ difficulty: 2
 title: { en: Who plays when?, zh: 谁在什么时候上场？ }
 story:
   en: "Mia and Leo play 2 games of ping-pong, and both serve once in each game. What will this program print?"
-  zh: "米娅和利奥打 2 局乒乓球，每局两个人各发一次球。这个程序会打印出什么？"
+  zh: "米娅和小乐打 2 局乒乓球，每局两个人各发一次球。这个程序会打印出什么？"
 code: |
   for game in range(1, 3):
       for player in ["Mia", "Leo"]:

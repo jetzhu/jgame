@@ -30,7 +30,7 @@ tests:
   - { kind: call, fn: total_points, args: [{ Mia: [3, 5, 2], Leo: [4] }, Mia], expect: 10, visible: true, tags_on_fail: [types.name_vs_text] }
   - { kind: call, fn: total_points, args: [{ Mia: [3, 5, 2], Leo: [4] }, Leo], expect: 4, visible: true, tags_on_fail: [types.name_vs_text] }
   - { kind: call, fn: total_points, args: [{Mia: [3, 5, 2], Leo: [4] }, Ava], expect: 0, tags_on_fail: [dict.missing_key] }
-  - { kind: call, fn: total_points, args: [{Sam: [] }, Sam], expect: 0, tags_on_fail: [dict.missing_key] }
+  - { kind: call, fn: total_points, args: [{Sam: [] }, Sam], expect: 0 }
   - { kind: call, fn: total_points, args: [{ Kai: [1, 1, 1, 1], Zoe: [10, 20] }, Zoe], expect: 30 }
 hints:
   - { en: "First get the list for that player. Then add up the numbers in the list.", zh: "先拿到这个玩家的列表，再把列表里的数加起来。" }

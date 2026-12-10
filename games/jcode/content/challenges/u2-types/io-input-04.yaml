@@ -7,7 +7,7 @@ difficulty: 3
 title: { en: Half cookies, zh: 掰开的饼干 }
 story:
   en: "Leo cuts every cookie in half. He typed 6, but the program says 66 pieces! There is an int() in there... so what went wrong? Fix it."
-  zh: "利奥把每块饼干都掰成两半。他输入了 6，程序却说有 66 块！代码里明明有 int()……到底哪里出错了？把它修好。"
+  zh: "小乐把每块饼干都掰成两半。他输入了 6，程序却说有 66 块！代码里明明有 int()……到底哪里出错了？把它修好。"
 starter:
   en: |
     cookies = input("How many cookies? ")

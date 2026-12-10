@@ -19,7 +19,7 @@ solution: |
       cells = cells * 2
       print(cells)
 tests:
-  - { kind: stdout, expect_stdout: "2\n4\n8\n16\n32\n", visible: true, tags_on_fail: [debug.no_error_means_right, var.order] }
+  - { kind: stdout, expect_stdout: "2\n4\n8\n16\n32\n", visible: true, tags_on_fail: [debug.no_error_means_right, basics.runs_in_order] }
 hints:
   - { en: "In the first round, what is cells when the print line runs?", zh: "第一轮运行 print 那一行时，cells 是多少？" }
   - { en: "The program prints the number from before the split. You want the number after it.", zh: "程序打印的是分裂之前的数，而你想要的是分裂之后的数。" }

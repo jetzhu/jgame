@@ -11,8 +11,10 @@ code: |
   for letter in "hop":
       print(letter + "!")
 choices: ["h!\no!\np!", "hop!", "h!o!p!"]
+choice_tags:
+  "hop!": [str.loop_var_vs_word]
 explain:
-  en: "The loop runs once for each letter: first letter is h, then o, then p. Each round prints one line, so you get 3 lines."
+  en: "The loop runs once for each letter in \"hop\". In round 1 the variable letter holds h, in round 2 it holds o, and in round 3 it holds p. Each round prints one line, so you get 3 lines: h!, o! and p!."
   zh: "循环每个字母转一圈：letter 先是 h，然后是 o，最后是 p。每一圈打印一行，所以一共有 3 行。"
 hints:
   - { en: "How many letters does hop have? That is how many times the loop runs.", zh: "hop 有几个字母？循环就会转几圈。" }

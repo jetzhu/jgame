@@ -7,7 +7,7 @@ difficulty: 2
 title: { en: Three rounds of points, zh: 三轮得分 }
 story:
   en: "Kai plays 3 rounds of a game. The program asks for his points in each round and should print the total. But it only prints the last round's points! Fix it."
-  zh: "阿凯玩了 3 轮游戏。程序每轮问一次他得了多少分，最后应该打印总分。可它只打印出了最后一轮的分数！把它修好。"
+  zh: "小凯玩了 3 轮游戏。程序每轮问一次他得了多少分，最后应该打印总分。可它只打印出了最后一轮的分数！把它修好。"
 starter:
   en: |
     for i in range(3):

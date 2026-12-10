@@ -7,7 +7,7 @@ difficulty: 1
 title: { en: Game over?, zh: 游戏结束了吗？ }
 story:
   en: "In Ava's game, game_over remembers if the game has ended. What type is game_over?"
-  zh: "在艾娃的游戏里，game_over 记着游戏是不是结束了。game_over 是什么类型？"
+  zh: "在小艾的游戏里，game_over 记着游戏是不是结束了。game_over 是什么类型？"
 code: |
   lives = 0
   game_over = True

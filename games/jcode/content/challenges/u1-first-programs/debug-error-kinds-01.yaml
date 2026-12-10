@@ -18,6 +18,7 @@ code:
 ask: error
 choices: [SyntaxError, NameError, none]
 choice_tags:
+  none: [debug.error_kind_mixup]
   NameError: [debug.error_kind_mixup]
 explain:
   en: "Line 2 is missing its closing bracket ). Before running anything, Python reads the whole program to check the grammar. It finds the problem and stops with a SyntaxError, so not even line 1 is printed. A syntax error means the program never starts."
@@ -25,4 +26,4 @@ explain:
 hints:
   - { en: "Look at the end of line 2. Is anything missing?", zh: "看看第 2 行的结尾。少了什么吗？" }
   - { en: "Every ( needs a matching ). When the grammar of the code is broken, Python can't start at all.", zh: "每个 ( 都要有一个配对的 )。代码的写法（语法）出错时，Python 根本没法开始。" }
-  - { en: "Mistakes in how the code is written are called syntax errors.", zh: "代码写法上的错误，叫作语法错误。" }
+  - { en: "Python checks the whole program before it runs even one line. Which kind of error stops a program before it starts?", zh: "Python 会先检查整个程序，然后才运行第一行。哪一种错误会让程序还没开始就停下？" }

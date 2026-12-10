@@ -6,8 +6,8 @@ type: write_program
 difficulty: 4
 title: { en: Dice Battle, zh: 骰子大战 }
 story:
-  en: "Use roll() to roll one die for you and one for the computer. Print You: and your roll, then Computer: and its roll. Then print You win!, Computer wins! or Tie!"
-  zh: "用 roll() 给你和电脑各掷一次骰子。先打印“你掷出了”和你的点数，再打印“电脑掷出了”和电脑的点数。然后打印“你赢了！”“电脑赢了！”或“平局！”。"
+  en: "Use roll() to roll one die for you and one for the computer. Print You: and your roll, then Computer: and its roll. Then print You win! if your roll is bigger, Computer wins! if its roll is bigger, or Tie! if they are the same."
+  zh: "用 roll() 给你和电脑各掷一次骰子。先打印“你掷出了”和你的点数，再打印“电脑掷出了”和电脑的点数。然后：你的点数大就打印“你赢了！”，电脑的点数大就打印“电脑赢了！”，一样大就打印“平局！”。"
 starter:
   en: |
     import random

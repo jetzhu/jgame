@@ -7,7 +7,7 @@ difficulty: 2
 title: { en: Last letter, zh: 最后一个字母 }
 story:
   en: "Zoe's program should show the last letter of any word. But it crashes with IndexError. Fix it!"
-  zh: "小卓的程序应该显示任何单词的最后一个字母，可是它一运行就报 IndexError。把它修好！"
+  zh: "佐伊的程序应该显示任何单词的最后一个字母，可是它一运行就报 IndexError。把它修好！"
 starter:
   en: |
     word = input("Type a word: ")

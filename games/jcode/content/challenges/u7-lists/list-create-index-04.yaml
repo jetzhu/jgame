@@ -13,10 +13,10 @@ template: |
       return [cars[___], cars[___]]
 
 
-  print(ends(["engine", "coal", "mail", "caboose"]))
+  print(ends(["engine", "coal", "mail", "tail"]))
 blanks: ["0", "-1"]
 tests:
-  - { kind: call, fn: ends, args: [["engine", "coal", "mail", "caboose"]], expect: ["engine", "caboose"], visible: true }
+  - { kind: call, fn: ends, args: [["engine", "coal", "mail", "tail"]], expect: ["engine", "tail"], visible: true }
   - { kind: call, fn: ends, args: [[5, 8, 1]], expect: [5, 1], visible: true }
   - { kind: call, fn: ends, args: [["solo"]], expect: ["solo", "solo"] }
   - { kind: call, fn: ends, args: [[3, 7, 2, 9, 4, 6]], expect: [3, 6] }

@@ -7,7 +7,7 @@ difficulty: 2
 title: { en: Pizza alert, zh: 披萨警报 }
 story:
   en: "Omar's program shouts \"Pizza alert!\" when a message talks about pizza. It works for the message pizza, but not for pizza party. Fix it!"
-  zh: "小奥的程序看到消息里提到 pizza，就会喊“披萨警报！”。消息只是 pizza 时没问题，可是 pizza party 就不行了。把它修好！"
+  zh: "小欧的程序看到消息里提到 pizza，就会喊“披萨警报！”。消息只是 pizza 时没问题，可是 pizza party 就不行了。把它修好！"
 starter:
   en: |
     msg = input("Message: ")

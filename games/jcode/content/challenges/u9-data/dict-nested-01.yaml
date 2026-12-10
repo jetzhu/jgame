@@ -19,6 +19,8 @@ code: |
   print(team["players"][1]["name"])
   print(team["players"][0]["goals"])
 choices: ["Leo\n3", "Mia\n5", "Rockets\n3", "Leo\n5"]
+choice_tags:
+  "Mia\n5": [list.index_from_zero]
 explain:
   en: "Go one step at a time. team[\"players\"] is the list of players. [1] is the second player in that list (counting starts at 0), which is Leo's dictionary. [\"name\"] then gives Leo. The second line takes player [0], Mia, and her goals: 3."
   zh: "一步一步来。team[\"players\"] 是球员列表。[1] 是列表里的第二个球员（从 0 开始数），也就是 Leo 的字典。再用 [\"name\"] 就得到 Leo。第二行拿的是 [0] 号球员 Mia，她的进球数是 3。"

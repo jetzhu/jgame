@@ -4,10 +4,10 @@ kp: list.aliasing
 also: [list.mutate, list.iterate]
 type: fix_bug
 difficulty: 4
-title: { en: The Sneaky Odd Number, zh: 偷偷溜走的单数 }
+title: { en: The Sneaky Odd Number, zh: 偷偷溜过去的奇数 }
 story:
   en: "Ava's game removes every odd number from a list. With [1, 3, 4] it should give back [4], but 3 sneaks through! The loop walks over the same list that is being changed. Fix it."
-  zh: "小艾的游戏要把列表里的单数全部去掉。输入 [1, 3, 4] 时应该返回 [4]，可 3 却偷偷溜过去了！循环走的正是那个正在被修改的列表。把它修好。"
+  zh: "小艾的游戏要把列表里的奇数全部去掉。输入 [1, 3, 4] 时应该返回 [4]，可 3 却偷偷溜过去了！循环走的正是那个正在被修改的列表。把它修好。"
 starter: |
   def remove_odds(nums):
       for n in nums:

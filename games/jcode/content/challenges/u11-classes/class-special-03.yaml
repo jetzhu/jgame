@@ -7,7 +7,7 @@ difficulty: 3
 title: { en: Now Playing, zh: 正在播放 }
 story:
   en: "Zoe's Song class should let print(song) show the title and the artist. The text does appear, but then the program crashes. Fix it!"
-  zh: "小珍写了一个 Song 类，想让 print(song) 显示歌名和歌手。文字确实出现了，可接着程序就崩溃了。把它修好！"
+  zh: "佐伊写了一个 Song 类，想让 print(song) 显示歌名和歌手。文字确实出现了，可接着程序就崩溃了。把它修好！"
 starter: |
   class Song:
       def __init__(self, title, artist):

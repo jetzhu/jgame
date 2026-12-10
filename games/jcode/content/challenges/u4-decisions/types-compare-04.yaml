@@ -6,8 +6,8 @@ type: fix_bug
 difficulty: 3
 title: { en: New record?, zh: 新纪录？ }
 story:
-  en: "Sam scored 10 and the old record was 9, but the game doesn't say \"New record!\". With 8 against 12, it does! Fix it."
-  zh: "山姆得了 10 分，原来的纪录是 9 分，可游戏没说“新纪录！”。输入 8 和 12 时，它反而说了！把它修好。"
+  en: "Sam scored 10 and the old record was 9, but the game doesn't say \"New record!\". When the score is 8 and the record is 12, it does say it! Fix it."
+  zh: "小山得了 10 分，原来的纪录是 9 分，可游戏没说“新纪录！”。得 8 分、纪录是 12 分时，它反而说了！把它修好。"
 starter:
   en: |
     score = input("Your score: ")

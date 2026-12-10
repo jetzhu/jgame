@@ -6,8 +6,8 @@ type: type_detective
 difficulty: 1
 title: { en: Forgot something?, zh: 忘了什么？ }
 story:
-  en: "Kai wants to roll a dice in his game. What happens when this code runs?"
-  zh: "阿凯想在他的游戏里掷骰子。这段代码运行时会发生什么？"
+  en: "Kai wants to roll the dice in his game. What happens when this code runs?"
+  zh: "小凯想在他的游戏里掷骰子。这段代码运行时会发生什么？"
 code: |
   roll = random.randint(1, 6)
   print(roll)
@@ -22,4 +22,4 @@ explain:
 hints:
   - { en: "Does Python know the word random all by itself?", zh: "Python 自己就认识 random 这个词吗？" }
   - { en: "Tools like randint live in the random module. You must import it first.", zh: "randint 这样的工具放在 random 模块里，必须先导入它。" }
-  - { en: "When Python meets a name it has never seen, the error is called NameError.", zh: "当 Python 遇到一个从没见过的名字时，报的错叫 NameError。" }
+  - { en: "Look at line 1. Is the name random made or imported anywhere before Python reaches it?", zh: "看第 1 行。在 Python 运行到这里之前，有没有哪一行创建或导入过 random 这个名字？" }

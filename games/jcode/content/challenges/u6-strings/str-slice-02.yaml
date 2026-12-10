@@ -6,7 +6,7 @@ type: fill
 difficulty: 2
 title: { en: Two halves, zh: 一分为二 }
 story:
-  en: "Kai cuts a word in two halves and prints each half on its own line. For popcorn it prints pop, then corn. An odd letter goes to the second half. Fill in the two slices."
+  en: "Kai cuts a word in two halves and prints each half on its own line. For popcorn it prints pop, then corn. If one letter is left over, it goes to the second half. Fill in the two slices."
   zh: "小凯把一个单词切成两半，每一半打印一行。输入 popcorn 时，先打印 pop，再打印 corn。多出来的一个字母归后一半。把两个切片填好。"
 template:
   en: |

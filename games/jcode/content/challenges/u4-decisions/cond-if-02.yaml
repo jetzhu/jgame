@@ -7,7 +7,7 @@ difficulty: 1
 title: { en: Hot day, zh: 大热天 }
 story:
   en: "Leo's weather helper should say \"Hot! Drink lots of water.\" when it is over 30 degrees. But Python won't run it. Fix it!"
-  zh: "小乐的天气小助手在气温超过 30 度时，应该说“好热！多喝水。”。可 Python 不肯运行它。把它修好！"
+  zh: "小乐的天气小助手在气温超过 30 度时，应该说“好热！多喝水。”可是 Python 不肯运行它。把它修好！"
 starter:
   en: |
     temp = int(input("Temperature: "))

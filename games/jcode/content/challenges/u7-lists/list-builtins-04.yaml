@@ -7,7 +7,7 @@ difficulty: 3
 title: { en: The Middle Plant, zh: 中间那棵苗 }
 story:
   en: "Kai measured his bean plants in cm. Write middle(heights) that gives back the middle height when they are sorted from small to big. The list always has an odd number of plants. Don't change Kai's list: he needs it in its old order."
-  zh: "小凯量了他种的豆苗有多高（厘米）。编写 middle(heights)，把高度从小到大排好后，返回正中间的那个高度。列表里豆苗的数量总是单数。不要改变小凯的列表：他还要按原来的顺序用它。"
+  zh: "小凯量了他种的豆苗有多高（厘米）。编写 middle(heights)，把高度从小到大排好后，返回正中间的那个高度。豆苗的棵数总是奇数（比如 3 棵、5 棵）。不要改变小凯的列表：他还要按原来的顺序用它。"
 starter:
   en: |
     def middle(heights):

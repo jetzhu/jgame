@@ -5,8 +5,8 @@ type: predict
 difficulty: 2
 title: { en: Two Piggy Banks, zh: 两个存钱罐 }
 story:
-  en: "There is a coins outside the function and a coins inside it. What will this program print?"
-  zh: "函数外面有一个 coins，函数里面也有一个 coins。这个程序会打印出什么？"
+  en: "There is a variable called coins outside the function, and another one with the same name inside it. What will this program print?"
+  zh: "函数外面有一个叫 coins 的变量，函数里面也有一个同名的变量。这个程序会打印出什么？"
 code:
   en: |
     coins = 10

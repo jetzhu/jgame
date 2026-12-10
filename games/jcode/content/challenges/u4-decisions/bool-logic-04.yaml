@@ -3,7 +3,7 @@ id: bool-logic-04
 kp: bool.logic
 also: [bool.compare, io.input]
 type: write_program
-difficulty: 3
+difficulty: 2
 title: { en: Space camp, zh: 太空营 }
 story:
   en: "Space camp takes kids who are at least 10 years old and got at least 50 points on the science quiz. Read the age, then the points. Print True if the kid can join, or False if not."

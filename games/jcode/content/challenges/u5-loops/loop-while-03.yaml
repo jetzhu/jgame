@@ -7,7 +7,7 @@ difficulty: 3
 title: { en: Bouncing ball, zh: 弹跳的小球 }
 story:
   en: "Kai drops a ball. Each bounce goes half as high as the one before (use // 2, so 25 becomes 12). Ask for the starting height and print how many bounces it takes until the height is 0."
-  zh: "阿凯把一个球丢下去。每次弹起的高度是上一次的一半（用 // 2，所以 25 会变成 12）。先问开始的高度，然后打印要弹几次，高度才会变成 0。"
+  zh: "小凯把一个球丢下去。每次弹起的高度是上一次的一半（用 // 2，所以 25 会变成 12）。先问开始的高度，然后打印要弹几次，高度才会变成 0。"
 starter:
   en: |
     height = int(input("Starting height? "))

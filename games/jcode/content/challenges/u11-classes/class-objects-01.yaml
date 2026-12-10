@@ -6,7 +6,7 @@ difficulty: 2
 title: { en: Two Pets, zh: 两只宠物 }
 story:
   en: "Pet is a blueprint. Mia uses it to make two pets. Then she gives one of them a new name. What will this program print?"
-  zh: "Pet 是一张设计图。小米用它做出了两只宠物，然后给其中一只改了名字。这个程序会打印出什么？"
+  zh: "Pet 是一张设计图。米娅用它做出了两只宠物，然后给其中一只改了名字。这个程序会打印出什么？"
 code: |
   class Pet:
       def __init__(self, name, sound):

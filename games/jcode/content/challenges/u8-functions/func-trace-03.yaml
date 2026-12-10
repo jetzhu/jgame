@@ -7,7 +7,7 @@ difficulty: 3
 title: { en: Level Up!, zh: 升级啦！ }
 story:
   en: "Put the lines in order (and indent them) so the program prints three lines: Start, then Level up!, then Now on level 2."
-  zh: "把这些代码排好顺序（并缩进好），让程序依次打印出三行：Start、升级啦！、现在是第 2 关。"
+  zh: "把这些代码排好顺序（并缩进好），让程序依次打印出三行：“开始”“升级啦！”“现在是第 2 关”。"
 solution:
   en: |
     def next_level(level):
@@ -22,14 +22,14 @@ solution:
         print("升级啦！")
         return level + 1
 
-    print("Start")
+    print("开始")
     level = next_level(1)
     print("现在是第", level, "关")
 distractors: ["print(level + 1)"]
 tests:
-  - { kind: stdout, expect_stdout: { en: "Start\nLevel up!\nNow on level 2\n", zh: "Start\n升级啦！\n现在是第 2 关\n" }, visible: true, tags_on_fail: [func.def_runs] }
+  - { kind: stdout, expect_stdout: { en: "Start\nLevel up!\nNow on level 2\n", zh: "开始\n升级啦！\n现在是第 2 关\n" }, visible: true, tags_on_fail: [func.def_runs] }
   - { kind: call, fn: next_level, args: [5], expect: 6, tags_on_fail: [func.print_not_return] }
 hints:
   - { en: "A function must be defined before the line that calls it. What goes at the very top?", zh: "函数必须在调用它的那一行之前定义好。最上面应该放什么？" }
-  - { en: "Level up! is printed inside the function, so it shows up at the moment the function is called. Where must the call go so it comes after Start?", zh: "“升级啦！”是在函数里面打印的，所以它会在函数被调用的那一刻出现。调用要放在哪里，它才会排在 Start 后面？" }
+  - { en: "Level up! is printed inside the function, so it shows up at the moment the function is called. Where must the call go so it comes after Start?", zh: "“升级啦！”是在函数里面打印的，所以它会在函数被调用的那一刻出现。调用要放在哪里，它才会排在“开始”后面？" }
   - { en: "One line is extra. The function must hand the new level back, not just show it.", zh: "有一行是多余的。函数要把新的关卡号交回来，而不只是显示它。" }

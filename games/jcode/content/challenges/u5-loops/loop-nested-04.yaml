@@ -7,7 +7,7 @@ difficulty: 3
 title: { en: Star rectangle, zh: 星星长方形 }
 story:
   en: "Leo wants a rectangle of stars. The program asks for the number of rows and stars per row. But each row gets longer and longer! Fix it so every row is the same."
-  zh: "利奥想用星星拼出一个长方形。程序先问有几行、每行几颗星。可是每一行都越来越长！把它修好，让每一行都一样长。"
+  zh: "小乐想用星星拼出一个长方形。程序先问有几行、每行几颗星。可是每一行都越来越长！把它修好，让每一行都一样长。"
 starter:
   en: |
     rows = int(input("How many rows? "))

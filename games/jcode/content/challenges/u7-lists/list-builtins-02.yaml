@@ -6,8 +6,8 @@ type: type_detective
 difficulty: 2
 title: { en: The Longest Jump, zh: 跳得最远 }
 story:
-  en: "Leo wrote down three long-jump results, in feet. He typed them in quotes. He asks max for the best one. What is in best?"
-  zh: "小乐记下了三次跳远的成绩（单位是英尺），他是带着引号输进去的。他用 max 找出最好的一次。best 里是什么？"
+  en: "Leo wrote down three long-jump results. He typed them in quotes. He asks max for the best one. What is in best?"
+  zh: "小乐记下了三次跳远的成绩，他是带着引号输进去的。他用 max 找出最好的一次。best 里是什么？"
 code: |
   jumps = ["9", "12", "8"]
   best = max(jumps)

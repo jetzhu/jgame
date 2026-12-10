@@ -7,7 +7,7 @@ difficulty: 2
 title: { en: Where is the l?, zh: l 在哪里？ }
 story:
   en: "Zoe uses find to look for the letter l in hello. After this code runs, what is in spot?"
-  zh: "小卓用 find 在 hello 里找字母 l。这段代码运行之后，spot 里面是什么？"
+  zh: "佐伊用 find 在 hello 里找字母 l。这段代码运行之后，spot 里面是什么？"
 code: |
   word = "hello"
   spot = word.find("l")

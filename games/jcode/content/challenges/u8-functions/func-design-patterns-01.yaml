@@ -10,16 +10,16 @@ story:
   zh: "这个程序里，每种形状的函数各有一个。有的会打印，有的会交回一个值。它会打印出什么？"
 code:
   en: |
-    def show_title():       # no input, no output
+    def show_title():       # no input, no return value
         print("Dice Duel")
 
-    def greet(name):        # input only
+    def greet(name):        # input, no return value
         print("Hi", name)
 
-    def max_level():        # output only
+    def max_level():        # no input, gives back a value
         return 10
 
-    def double(n):          # input -> output
+    def double(n):          # input, gives back a value
         return n * 2
 
     show_title()
@@ -28,26 +28,26 @@ code:
     double(4)
     print(max_level() + double(4))
   zh: |
-    def show_title():       # 没有输入，没有输出
+    def show_title():       # 没有输入，没有返回值
         print("骰子对决")
 
-    def greet(name):        # 只有输入
+    def greet(name):        # 有输入，没有返回值
         print("你好", name)
 
-    def max_level():        # 只有输出
+    def max_level():        # 没有输入，有返回值
         return 10
 
-    def double(n):          # 输入 -> 输出
+    def double(n):          # 有输入，有返回值
         return n * 2
 
     show_title()
-    greet("艾娃")
+    greet("小艾")
     max_level()
     double(4)
     print(max_level() + double(4))
 choices:
   en: ["Dice Duel\nHi Ava\n18", "Dice Duel\nHi Ava\n10\n8\n18", "Hi Ava\n18"]
-  zh: ["骰子对决\n你好 艾娃\n18", "骰子对决\n你好 艾娃\n10\n8\n18", "你好 艾娃\n18"]
+  zh: ["骰子对决\n你好 小艾\n18", "骰子对决\n你好 小艾\n10\n8\n18", "你好 小艾\n18"]
 choice_tags:
   "Dice Duel\nHi Ava\n10\n8\n18": [func.print_not_return]
 explain:

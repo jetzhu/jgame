@@ -6,8 +6,8 @@ type: write_program
 difficulty: 2
 title: { en: Best and worst, zh: 最高分和最低分 }
 story:
-  en: "Sam played a game three times. The program already reads the three scores. Add code that prints the best score, then the worst, like this: Best: 9 and on the next line Worst: 4"
-  zh: "小山玩了三次游戏。程序已经读进了三次的分数。请加上代码，先打印最高分，再打印最低分，格式像这样：最高分 9，下一行是 最低分 4"
+  en: "Sam played a game three times. The program already reads the three scores. Add code that prints the best score, then the worst score, on two lines like this: \"Best: 9\" on the first line and \"Worst: 4\" on the second."
+  zh: "小山玩了三次游戏。程序已经读进了三次的分数。请加上代码，先打印最高分，再打印最低分，格式像这样：第一行是“最高分 9”，第二行是“最低分 4”。"
 starter:
   en: |
     a = int(input("Score 1: "))

@@ -7,7 +7,7 @@ difficulty: 2
 title: { en: Club sign-up, zh: 俱乐部注册 }
 story:
   en: "Only kids who are 13 or older can make an account, so only they should be asked to pick a username. But Ava is 10, and she is asked too. Fix it!"
-  zh: "只有 13 岁及以上的小朋友才能注册账号，所以只有他们才应该被叫去取用户名。可是艾娃才 10 岁，也被叫去取了。把它修好！"
+  zh: "只有 13 岁及以上的小朋友才能注册账号，所以只有他们才应该被叫去取用户名。可是小艾才 10 岁，也被叫去取了。把它修好！"
 starter:
   en: |
     age = int(input("How old are you? "))

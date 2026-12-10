@@ -6,8 +6,8 @@ type: parsons
 difficulty: 3
 title: { en: Secret club login, zh: 秘密俱乐部登录 }
 story:
-  en: "Only Lin can log in. If the name is Lin, check the PIN: 1234 says welcome, any other PIN says it's wrong. Any other name gets \"Unknown user\". Put the lines in order and indent them. One line doesn't belong."
-  zh: "只有 Lin 能登录。如果名字是 Lin，再检查密码：1234 就欢迎，别的密码就说密码不对。别的名字都显示“没有这个用户”。把代码排好顺序并缩进好。有一行是多余的。"
+  en: "Only Lin can log in. The program asks for the name first, then the PIN (a secret number). If the name is Lin, check the PIN: 1234 says welcome, any other PIN says it's wrong. Any other name gets \"Unknown user\". Put the lines in order and indent them. One line doesn't belong."
+  zh: "只有 Lin 能登录。程序先问名字，再问密码。如果名字是 Lin，再检查密码：1234 就欢迎，别的密码就说密码不对。别的名字都显示“没有这个用户”。把代码排好顺序并缩进好。有一行是多余的。"
 indent: kid
 solution:
   en: |

@@ -6,8 +6,8 @@ type: fix_bug
 difficulty: 4
 title: { en: Treasure Map, zh: 藏宝图 }
 story:
-  en: "Omar's treasure map is a grid of dots. map_with_x(rows, cols, r, c) should put one X at row r, column c. But an X shows up in every row! Fix it."
-  zh: "奥马尔的藏宝图是一个由点组成的格子。map_with_x(rows, cols, r, c) 应该只在第 r 行、第 c 列放一个 X。可是每一行都出现了 X！把它修好。"
+  en: "Omar's treasure map is a grid of dots. map_with_x(rows, cols, r, c) should put one X at row r, column c (rows and columns count from 0, like list indexes). But an X shows up in every row! Fix it."
+  zh: "小欧的藏宝图是一个由点组成的格子。map_with_x(rows, cols, r, c) 应该只在第 r 行、第 c 列放一个 X（行和列都从 0 开始数，和列表索引一样）。可是每一行都出现了 X！把它修好。"
 starter: |
   def map_with_x(rows, cols, r, c):
       grid = [["."] * cols] * rows
@@ -36,4 +36,4 @@ tests:
 hints:
   - { en: "Change one spot, and every row changes. What does that tell you about the rows?", zh: "只改了一个位置，每一行都变了。这说明这些行是怎么回事？" }
   - { en: "* rows puts the same row list in again and again. You need a new row list for each row.", zh: "* rows 是把同一个“行”列表一次又一次地放进去。你需要每一行都是一个新的列表。" }
-  - { en: "On line 2, start with an empty grid, then use a loop to append a fresh row of dots each time.", zh: "在第 2 行，先从一个空的格子列表开始，然后用循环每次 append 一个新的点点行。" }
+  - { en: "On line 2, start with an empty grid, then use a loop to append a fresh row of dots each time.", zh: "在第 2 行，先从一个空的格子列表开始，然后用循环每次 append 一行新的点。" }

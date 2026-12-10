@@ -28,8 +28,8 @@ choice_tags:
   "'Dice Duel'": [func.print_not_return, func.wrong_shape]
   "''": [func.return_none]
 explain:
-  en: "show_title has the \"no input, no output\" shape: it shows words on the screen but has no return. A function with no return gives back None, so title is None. If you need the title as a value, the function must return it."
-  zh: "show_title 是“没有输入，没有输出”的形状：它把文字显示在屏幕上，但是没有 return。没有 return 的函数会交回 None，所以 title 是 None。如果你需要把名字当作一个值来用，函数就必须 return 它。"
+  en: "show_title has the \"no input, no return value\" shape: it shows words on the screen but has no return. A function with no return gives back None, so title is None. If you need the title as a value, the function must return it."
+  zh: "show_title 是“没有输入，也没有返回值”的形状：它把文字显示在屏幕上，但是没有 return。没有 return 的函数会交回 None，所以 title 是 None。如果你需要把名字当作一个值来用，函数就必须 return 它。"
 hints:
   - { en: "Does show_title have a return line?", zh: "show_title 里有 return 这一行吗？" }
   - { en: "Showing a value on the screen is not the same as giving it back. A function with no return gives back a special value.", zh: "把值显示在屏幕上，和把值交回来不是一回事。没有 return 的函数会交回一个特别的值。" }

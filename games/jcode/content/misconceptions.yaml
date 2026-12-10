@@ -190,7 +190,7 @@ misconceptions:
       en: "int(\"8\") gives back a real number, so you can do math with it right away."
       zh: "int(\"8\") 返回的是真正的数字，可以马上拿来做数学。"
   - id: types.text_truthy
-    kps: [types.bool]
+    kps: [types.bool, cond.if]
     coach:
       en: "In an if, any text that isn't empty counts as yes, even \"False\". Use True and False without quotes."
       zh: "在 if 里，任何不是空的文字都算“是”，就连 \"False\" 也一样。要用不带引号的 True 和 False。"
@@ -518,6 +518,21 @@ misconceptions:
     coach:
       en: "A key must match exactly, type too: 5 and \"5\" are two different keys."
       zh: "键必须完全一样，连类型也要一样：5 和 \"5\" 是两个不同的键。"
+  - id: dict.get_default
+    kps: [dict.methods]
+    coach:
+      en: "get(key) gives back None when the key is missing. get(key, 0) gives back your default, 0, instead. Neither one crashes."
+      zh: "键不存在时，get(key) 返回 None，而 get(key, 0) 返回你给的默认值 0。两种写法都不会崩溃。"
+  - id: list.loop_var_vs_list
+    kps: [list.iterate, dict.nested]
+    coach:
+      en: "Inside for p in players, p holds one item each round. players is still the whole list. Read from p, not from the list."
+      zh: "在 for p in players 里，p 每一轮装着列表里的一项，而 players 一直是整个列表。要从 p 里读，不要从整个列表里读。"
+  - id: str.build_order
+    kps: [str.iterate, loop.accumulator]
+    coach:
+      en: "Check where each new letter goes. Gluing it on the back keeps the word in the same order. To turn it around, each new letter must go in front."
+      zh: "看看每个新字母放在哪里。接在后面，单词的顺序不变；想倒过来，每个新字母都要放到最前面。"
   - id: class.missing_self
     kps: [class.methods]
     coach:

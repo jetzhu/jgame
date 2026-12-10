@@ -6,7 +6,7 @@ difficulty: 1
 title: { en: The Third Snack, zh: 第三样零食 }
 story:
   en: "Mia packed three snacks. She wants to print the third one, so she uses index 3. What happens when this code runs?"
-  zh: "小米带了三样零食。她想打印第三样，所以用了索引 3。这段代码运行时会发生什么？"
+  zh: "米娅带了三样零食。她想打印第三样，所以用了索引 3。这段代码运行时会发生什么？"
 code: |
   snacks = ["apple", "chips", "grapes"]
   print(snacks[3])
@@ -18,6 +18,5 @@ explain:
 hints:
   - { en: "What index does the first snack have?", zh: "第一样零食的索引是几？" }
   - { en: "If the first one is at 0, where is the third one? Is there anything at 3?", zh: "如果第一样在 0，那第三样在哪里？索引 3 上有东西吗？" }
-  - { en: "When you ask for a spot that the list doesn't have, the error is about the index.", zh: "当你要的位置列表里没有时，报的错误和“索引”有关。" }
 choice_tags:
   none: [list.index_from_zero]

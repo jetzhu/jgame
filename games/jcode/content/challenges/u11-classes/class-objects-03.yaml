@@ -7,7 +7,7 @@ difficulty: 3
 title: { en: Mixed-Up Playlists, zh: 混在一起的歌单 }
 story:
   en: "Mia and Leo each have a playlist. Mia adds Happy and Leo adds Shine. But both playlists show both songs! Fix the class so each playlist has its own list of songs."
-  zh: "小米和小乐各有一个歌单。小米加了 Happy，小乐加了 Shine。可是两个歌单里都出现了两首歌！修改这个类，让每个歌单都有自己的歌曲列表。"
+  zh: "米娅和小乐各有一个歌单。米娅加了 Happy，小乐加了 Shine。可是两个歌单里都出现了两首歌！修改这个类，让每个歌单都有自己的歌曲列表。"
 starter: |
   class Playlist:
       songs = []

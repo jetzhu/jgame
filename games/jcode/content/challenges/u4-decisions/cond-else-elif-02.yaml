@@ -7,7 +7,7 @@ difficulty: 2
 title: { en: What to wear, zh: 穿什么好 }
 story:
   en: "On a hot day, Ava's weather helper tells her to wear shorts AND a T-shirt. It should give just one tip for each temperature. Fix it!"
-  zh: "大热天里，艾娃的天气小助手让她穿短裤，又让她穿 T 恤。每个气温应该只给一条建议。把它修好！"
+  zh: "大热天里，小艾的天气小助手让她穿短裤，又让她穿 T 恤。每个气温应该只给一条建议。把它修好！"
 starter:
   en: |
     temp = int(input("Temperature: "))

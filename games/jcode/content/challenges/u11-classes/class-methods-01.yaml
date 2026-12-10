@@ -7,7 +7,7 @@ difficulty: 2
 title: { en: Rex Wants to Bark, zh: Rex 想叫一声 }
 story:
   en: "Ava gave her Dog class a bark method. Then she asks Rex to bark. Does this program run fine, or does it crash?"
-  zh: "小雅给她的 Dog 类加了一个 bark 方法，然后让 Rex 叫一声。这个程序能正常运行，还是会崩溃？"
+  zh: "小艾给她的 Dog 类加了一个 bark 方法，然后让 Rex 叫一声。这个程序能正常运行，还是会崩溃？"
 code: |
   class Dog:
       def __init__(self, name):

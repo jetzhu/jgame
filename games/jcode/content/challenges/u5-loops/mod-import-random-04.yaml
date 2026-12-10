@@ -6,7 +6,7 @@ difficulty: 1
 title: { en: Flip a coin, zh: 抛硬币 }
 story:
   en: "Mia and Sam can't decide who goes first. Fill in the blanks so the program prints heads or tails at random."
-  zh: "米娅和萨姆决定不了谁先来。把空填好，让程序随机打印 heads（正面）或 tails（反面）。"
+  zh: "米娅和小山决定不了谁先来。把空填好，让程序随机打印 heads（正面）或 tails（反面）。"
 template: |
   import ___
   coin = random.___(["heads", "tails"])

@@ -6,7 +6,7 @@ type: fill
 difficulty: 2
 title: { en: No floor 4!, zh: 没有 4 楼！ }
 story:
-  en: "In Lin's building, the lift has no floor 4 and no floor 13. Fill in the blank so the program lists floors 1 to 15 but skips those two."
+  en: "In Lin's building, the elevator has no floor 4 and no floor 13. Fill in the blank so the program lists floors 1 to 15 but skips those two."
   zh: "小林住的大楼里，电梯没有 4 楼，也没有 13 楼。把空填好，让程序列出 1 到 15 楼，但跳过这两层。"
 template:
   en: |
@@ -23,5 +23,5 @@ blanks: [continue]
 tests:
   - { kind: stdout, expect_stdout: { en: "Floor 1\nFloor 2\nFloor 3\nFloor 5\nFloor 6\nFloor 7\nFloor 8\nFloor 9\nFloor 10\nFloor 11\nFloor 12\nFloor 14\nFloor 15\n", zh: "1 楼\n2 楼\n3 楼\n5 楼\n6 楼\n7 楼\n8 楼\n9 楼\n10 楼\n11 楼\n12 楼\n14 楼\n15 楼\n" }, visible: true, tags_on_fail: [loop.break_vs_continue] }
 hints:
-  - { en: "After skipping floor 4, should the list stop, or keep going with 5?", zh: "跳过 4 楼以后，列表应该停下，还是接着列 5 楼？" }
+  - { en: "After skipping floor 4, should the program stop, or keep going with 5?", zh: "跳过 4 楼以后，程序应该停下，还是接着列 5 楼？" }
   - { en: "One word skips the rest of this round. Another word ends the whole loop. You need the first one.", zh: "有一个词会跳过这一轮剩下的部分，另一个词会结束整个循环。你需要的是第一个。" }

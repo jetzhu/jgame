@@ -7,7 +7,7 @@ difficulty: 1
 title: { en: Shopping trip, zh: 去商店 }
 story:
   en: "Mia has exactly 10 coins. The sword costs more than 10 coins. The shield costs 10. What will this program print?"
-  zh: "米娅正好有 10 枚金币。宝剑要 10 枚以上，盾牌要 10 枚。这个程序会打印出什么？"
+  zh: "米娅正好有 10 枚金币。宝剑要超过 10 枚金币，盾牌正好要 10 枚。这个程序会打印出什么？"
 code:
   en: |
     coins = 10

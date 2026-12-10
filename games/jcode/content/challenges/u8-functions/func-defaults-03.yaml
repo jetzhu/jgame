@@ -17,7 +17,7 @@ starter:
     reward("Lin", 3)
   zh: |
     def reward(stars=1, name):
-        print(name, "得到星星", stars)
+        print(name, "得到", stars, "颗星")
 
     reward("Kai")
     reward("Lin", 3)
@@ -30,12 +30,12 @@ solution:
     reward("Lin", 3)
   zh: |
     def reward(name, stars=1):
-        print(name, "得到星星", stars)
+        print(name, "得到", stars, "颗星")
 
     reward("Kai")
     reward("Lin", 3)
 tests:
-  - { kind: stdout, expect_stdout: { en: "Kai gets stars: 1\nLin gets stars: 3\n", zh: "Kai 得到星星 1\nLin 得到星星 3\n" }, visible: true, tags_on_fail: [func.default_order] }
+  - { kind: stdout, expect_stdout: { en: "Kai gets stars: 1\nLin gets stars: 3\n", zh: "Kai 得到 1 颗星\nLin 得到 3 颗星\n" }, visible: true, tags_on_fail: [func.default_order] }
 hints:
   - { en: "Read the error message. What does it say about a parameter without a default?", zh: "读一读错误信息。它说没有默认值的参数怎么了？" }
   - { en: "Values fill parameters from left to right. If the first one may be left out, Python can't tell which value is the name.", zh: "值是从左往右填进参数的。如果第一个参数可以不给，Python 就分不清哪个值才是名字。" }

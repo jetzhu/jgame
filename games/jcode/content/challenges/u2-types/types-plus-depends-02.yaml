@@ -6,7 +6,7 @@ difficulty: 1
 title: { en: Robot laugh, zh: 机器人在笑 }
 story:
   en: "Leo's robot is laughing. What is in laugh? (Text is shown with quotes, the way Python shows it.)"
-  zh: "利奥的机器人在哈哈大笑。laugh 里面是什么？（文字会带着引号显示，就像 Python 显示的那样。）"
+  zh: "小乐的机器人在哈哈大笑。laugh 里面是什么？（文字会带着引号显示，就像 Python 显示的那样。）"
 code: |
   laugh = "ha" * 3
 ask: value

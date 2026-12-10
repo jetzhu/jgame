@@ -25,10 +25,10 @@ template:
     print("还剩", left, "颗")
 blanks: ["//", "%"]
 tests:
-  - { kind: stdout, stdin: "17\n5\n", expect_stdout: { en: "Each kid gets 3\nLeft over: 2\n", zh: "每人分到 3 颗\n还剩 2 颗\n" }, visible: true, tags_on_fail: [ops.intdiv_vs_mod] }
+  - { kind: stdout, stdin: "23\n4\n", expect_stdout: { en: "Each kid gets 5\nLeft over: 3\n", zh: "每人分到 5 颗\n还剩 3 颗\n" }, visible: true, tags_on_fail: [ops.intdiv_vs_mod] }
   - { kind: stdout, stdin: "20\n4\n", expect_stdout: { en: "Each kid gets 5\nLeft over: 0\n", zh: "每人分到 5 颗\n还剩 0 颗\n" }, visible: true, tags_on_fail: [ops.intdiv_vs_mod] }
   - { kind: stdout, stdin: "3\n5\n", expect_stdout: { en: "Each kid gets 0\nLeft over: 3\n", zh: "每人分到 0 颗\n还剩 3 颗\n" }, tags_on_fail: [ops.intdiv_vs_mod] }
 hints:
-  - { en: "17 candies for 5 kids: each kid gets 3, and 2 are left. Which sign gives 3? Which gives 2?", zh: "17 颗糖分给 5 个小朋友：每人 3 颗，剩 2 颗。哪个符号得到 3？哪个得到 2？" }
-  - { en: "/ would give a decimal like 3.4. You need whole candies.", zh: "/ 会得到 3.4 这样的小数。可糖果要一颗一颗地分。" }
+  - { en: "23 candies for 4 kids: each kid gets 5, and 3 are left. Which sign gives 5? Which gives 3?", zh: "23 颗糖分给 4 个小朋友：每人 5 颗，剩 3 颗。哪个符号得到 5？哪个得到 3？" }
+  - { en: "/ would give a decimal like 5.75. You need whole candies.", zh: "/ 会得到 5.75 这样的小数。可糖果要一颗一颗地分。" }
   - { en: "One blank is two slashes, the other is the percent sign.", zh: "一个空填两条斜线，另一个空填百分号。" }

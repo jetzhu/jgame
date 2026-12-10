@@ -7,7 +7,7 @@ difficulty: 2
 title: { en: 34 pieces of fruit?, zh: 34 个水果？ }
 story:
   en: "Sam has 3 apples and 4 pears. The program says he has 34 pieces of fruit! Fix it so it really adds."
-  zh: "山姆有 3 个苹果和 4 个梨。程序却说他一共有 34 个水果！把它修好，让它真的做加法。"
+  zh: "小山有 3 个苹果和 4 个梨。程序却说他一共有 34 个水果！把它修好，让它真的做加法。"
 starter:
   en: |
     apples = "3"
@@ -35,4 +35,4 @@ tests:
 hints:
   - { en: "34 is 3 and 4 stuck together. When does + stick things together instead of adding?", zh: "34 就是把 3 和 4 拼在了一起。+ 什么时候会拼接，而不是相加？" }
   - { en: "\"3\" with quotes is text. For text, + glues. For numbers, + adds.", zh: "带引号的 \"3\" 是文字。对文字，+ 是拼接；对数字，+ 才是相加。" }
-  - { en: "Look at the first two lines. What should go so they become numbers?", zh: "看前两行。去掉什么，它们才会变成数字？" }
+  - { en: "Look at the first two lines. What should you take away so they become numbers?", zh: "看前两行。去掉什么，它们才会变成数字？" }

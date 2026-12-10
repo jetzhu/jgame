@@ -7,7 +7,7 @@ difficulty: 2
 title: { en: Piggy bank, zh: 存钱罐 }
 story:
   en: "Ava puts 1, then 2, then 3 coins in her piggy bank. What will this program print?"
-  zh: "艾娃往存钱罐里先放 1 枚硬币，再放 2 枚，再放 3 枚。这个程序会打印出什么？"
+  zh: "小艾往存钱罐里先放 1 枚硬币，再放 2 枚，再放 3 枚。这个程序会打印出什么？"
 code: |
   total = 0
   for coins in range(1, 4):

@@ -6,7 +6,7 @@ difficulty: 2
 title: { en: Quiet Tests, zh: 安静的测试 }
 story:
   en: "Zoe tests her lives_left function with two asserts. Both tests pass. What will this program print?"
-  zh: "小柔用两个 assert 测试她的 lives_left 函数。两个测试都通过了。这个程序会打印出什么？"
+  zh: "佐伊用两个 assert 测试她的 lives_left 函数。两个测试都通过了。这个程序会打印出什么？"
 code:
   en: |
     def lives_left(lives, hits):

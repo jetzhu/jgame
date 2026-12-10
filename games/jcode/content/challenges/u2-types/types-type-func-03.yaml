@@ -1,7 +1,7 @@
 # Type detective (type): it looks like a number on screen, but it is text.
 id: types-type-func-03
 kp: types.type_func
-also: [types.quotes, var.reassign]
+also: [types.quotes, var.assign]
 type: type_detective
 difficulty: 2
 title: { en: "Secret agent", zh: "秘密特工" }

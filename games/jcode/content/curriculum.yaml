@@ -117,11 +117,6 @@ units:
         khan: { unit: 1, lesson: variables, page: v/user-input-and-frontend-development, title: User input }
         about: { en: "Whatever you type, input() gives back text. Convert it before doing math.", zh: "不管你输入什么，input() 返回的都是文字。做数学之前要先转换。" }
         needs: [types.convert]
-      - id: types.compare
-        title: { en: Comparing across types, zh: 不同类型的比较 }
-        khan: { unit: 2, lesson: boolean-conditions, page: a/boolean-expressions-with-comparison-operators, title: Comparison operators }
-        about: { en: "5 == \"5\" is False, and \"10\" < \"9\" is True for text.", zh: "5 == \"5\" 是 False；对文字来说，\"10\" < \"9\" 是 True。" }
-        needs: [types.convert, bool.compare]
 
   - id: u3-operators
     title: { en: Operators and expressions, zh: 运算符和表达式 }
@@ -178,6 +173,11 @@ units:
         khan: { unit: 2, lesson: boolean-conditions, page: v/if-statements, title: if statements }
         about: { en: "if runs the lines inside it only when the question is True.", zh: "if 只有在问题的答案是 True 时，才运行里面的代码。" }
         needs: [bool.compare]
+      - id: types.compare
+        title: { en: Comparing across types, zh: 不同类型的比较 }
+        khan: { unit: 2, lesson: boolean-conditions, page: a/boolean-expressions-with-comparison-operators, title: Comparison operators }
+        about: { en: "5 == \"5\" is False, and \"10\" < \"9\" is True for text.", zh: "5 == \"5\" 是 False；对文字来说，\"10\" < \"9\" 是 True。" }
+        needs: [types.convert, cond.if]
       - id: cond.else_elif
         title: { en: else and elif, zh: else 和 elif }
         khan: { unit: 2, lesson: chained-conditionals, page: v/elif-and-else-branches, title: if-elif-else }

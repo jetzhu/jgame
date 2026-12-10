@@ -7,7 +7,7 @@ difficulty: 3
 title: { en: Coin counter, zh: 金币计数器 }
 story:
   en: "Ava has 7 coins and wins 3 more. The program should print \"You have 10 coins\", but it crashes. Fix it!"
-  zh: "艾娃有 7 枚金币，又赢了 3 枚。程序应该打印“你有 10 枚金币”，可它崩溃了。把它修好！"
+  zh: "小艾有 7 枚金币，又赢了 3 枚。程序应该打印“你有 10 枚金币”，可它崩溃了。把它修好！"
 starter:
   en: |
     coins = 7
@@ -34,4 +34,4 @@ explain:
 hints:
   - { en: "On the print line, which pieces are text and which are numbers?", zh: "在 print 那一行，哪些是文字，哪些是数字？" }
   - { en: "+ can't join text and a number. But print can show several things if you separate them with commas, and it puts a space between them.", zh: "+ 不能把文字和数字连在一起。不过 print 可以同时显示好几样东西，只要用逗号隔开，它还会自动在中间加空格。" }
-  - { en: "Only change the print line: add the two numbers on their own, and use commas instead of + around the words. Watch out for 73!", zh: "只改 print 那一行：先单独把两个数字加起来，再把文字两边的 + 换成逗号。小心别得到 73！" }
+  - { en: "Only change the print line. Add the two numbers on their own, use commas instead of + around the words, and take the extra spaces out of the quotes: print adds one for you. If you see 73, the numbers were glued, not added.", zh: "只改 print 那一行：先单独把两个数字加起来，把文字两边的 + 换成逗号，再去掉引号里多余的空格（print 会自己加一个）。如果看到 73，说明两个数字被拼在了一起，而不是相加。" }

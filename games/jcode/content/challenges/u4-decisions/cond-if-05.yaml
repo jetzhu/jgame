@@ -1,13 +1,13 @@
 # Fix the bug: "False" in quotes is text, and if treats any non-empty text as a yes.
-id: types-bool-04
-kp: types.bool
-also: [cond.if]
+id: cond-if-05
+kp: cond.if
+also: [types.bool]
 type: fix_bug
 difficulty: 3
 title: { en: "No ticket, no movie", zh: 没票不能进 }
 story:
   en: "Omar has no ticket, so the gate should only say \"Next, please!\". But it also says \"Enjoy the movie!\". Fix the bug."
-  zh: "奥马尔没有票，所以检票口只应该说“下一位！”。可它还说了“祝你看得开心！”。把这个 bug 修好。"
+  zh: "小欧没有票，所以检票口只应该说“下一位！”。可它还说了“祝你看得开心！”。把这个 bug 修好。"
 starter:
   en: |
     has_ticket = "False"

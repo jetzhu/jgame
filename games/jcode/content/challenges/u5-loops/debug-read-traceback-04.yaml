@@ -7,7 +7,7 @@ difficulty: 2
 title: { en: Text is not a number, zh: 文字不是数字 }
 story:
   en: "Ava's program should print as many stars as you ask for, one per line. It stops with a TypeError instead. Read the error message, then fix it."
-  zh: "艾娃的程序应该按你要的数量打印星星，每行一颗。可它却停下来报了 TypeError。读一读错误信息，然后把它修好。"
+  zh: "小艾的程序应该按你要的数量打印星星，每行一颗。可它却停下来报了 TypeError。读一读错误信息，然后把它修好。"
 starter:
   en: |
     n = input("How many stars? ")

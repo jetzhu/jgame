@@ -23,8 +23,8 @@ choice_tags:
   "9\n9": [func.inner_first]
   "3\n3": [func.inner_first]
 explain:
-  en: "Python works from the inside out. Line 1: add(1, 2) runs first and gives 3, then square(3) gives 9. Line 2: square(1) runs first and gives 1, then add(1, 2) gives 3."
-  zh: "Python 从里往外算。第一行：先算 add(1, 2)，得到 3，再算 square(3)，得到 9。第二行：先算 square(1)，得到 1，再算 add(1, 2)，得到 3。"
+  en: "Python works from the inside out. First print: add(1, 2) runs first and gives 3, then square(3) gives 9. Second print: square(1) runs first and gives 1, then add(1, 2) gives 3."
+  zh: "Python 从里往外算。第一个 print：先算 add(1, 2)，得到 3，再算 square(3)，得到 9。第二个 print：先算 square(1)，得到 1，再算 add(1, 2)，得到 3。"
 hints:
   - { en: "In square(add(1, 2)), square needs a number to work on. Where does that number come from?", zh: "在 square(add(1, 2)) 里，square 需要一个数才能干活。这个数从哪里来？" }
   - { en: "The call on the inside runs first. Its answer takes its place, then the outside call runs.", zh: "里面的调用先运行。它的答案会放在它原来的位置上，然后再运行外面的调用。" }

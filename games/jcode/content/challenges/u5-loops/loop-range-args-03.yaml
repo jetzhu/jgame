@@ -6,7 +6,7 @@ difficulty: 2
 title: { en: Count by fives, zh: 五个五个地数 }
 story:
   en: "Sam counts his coins by fives: 5, 10, 15 … up to 50. Fill in range so the program prints exactly those numbers."
-  zh: "萨姆五个五个地数硬币：5、10、15……一直数到 50。把 range 填好，让程序正好打印出这些数。"
+  zh: "小山五个五个地数硬币：5、10、15……一直数到 50。把 range 填好，让程序正好打印出这些数。"
 template: |
   for n in range(___, ___, ___):
       print(n)

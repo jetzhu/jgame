@@ -14,7 +14,10 @@ code: |
   b = box.get("plums", 0)
 ask: value
 probe: b
-choices: ["0", "None", "4", "'plums'"]
+choices: ["0", "None", "'plums'"]
+choice_tags:
+  "None": [dict.get_default]
+  "'plums'": [dict.get_default]
 explain:
   en: "\"plums\" is not a key in box, so get can't find it. Without a default, get gives back None (that is what a has). With a default, get gives back the default instead, so b is 0. Neither line crashes, unlike box[\"plums\"]."
   zh: "\"plums\" 不是 box 里的键，所以 get 找不到它。不给默认值时，get 返回 None（a 里装的就是它）。给了默认值时，get 就返回这个默认值，所以 b 是 0。这两行都不会崩溃，而 box[\"plums\"] 会。"

@@ -4,7 +4,7 @@ kp: class.composition
 also: [list.patterns, func.return]
 type: write_function
 difficulty: 4
-title: { en: Top Scorer, zh: 最佳射手 }
+title: { en: Team Star, zh: 球队之星 }
 story:
   en: "A Team keeps a list of Player objects. Write the method top_scorer(), which gives back the name of the player with the most goals. For Ava 3, Omar 5 and Lin 2, it gives back Omar. (No two players have the same number of goals.)"
   zh: "Team 里有一个装着 Player 对象的列表。写出 top_scorer() 方法，返回进球最多的那名球员的名字。比如 Ava 进 3 球、Omar 进 5 球、Lin 进 2 球，就返回 Omar。（不会有两名球员进球数一样。）"
@@ -75,9 +75,9 @@ solution: |
                   best = p
           return best.name
 tests:
-  - { kind: call, fn: Team, args: [], check: "[result.add('Ava', 3), result.add('Omar', 5), result.add('Lin', 2), result.top_scorer()][-1] == 'Omar'", visible: true,
+  - { kind: call, fn: Team, args: [], check: "[result.add('Ava', 3), result.add('Omar', 5), result.add('Lin', 2), result.top_scorer()][-1] == 'Omar'", visible: true, tags_on_fail: [class.object_not_attribute],
       check_text: { en: "with Ava 3, Omar 5, Lin 2, top_scorer() gives back 'Omar'", zh: "加入 Ava 3、Omar 5、Lin 2 后，top_scorer() 返回 'Omar'" } }
-  - { kind: call, fn: Team, args: [], check: "[result.add('Zoe', 7), result.add('Kai', 1), result.top_scorer()][-1] == 'Zoe'", visible: true,
+  - { kind: call, fn: Team, args: [], check: "[result.add('Zoe', 7), result.add('Kai', 1), result.top_scorer()][-1] == 'Zoe'", visible: true, tags_on_fail: [class.object_not_attribute],
       check_text: { en: "with Zoe 7, Kai 1, top_scorer() gives back 'Zoe'", zh: "加入 Zoe 7、Kai 1 后，top_scorer() 返回 'Zoe'" } }
   - { kind: call, fn: Team, args: [], check: "[result.add('Sam', 0), result.top_scorer()][-1] == 'Sam'",
       check_text: { en: "with only Sam 0, top_scorer() gives back 'Sam'", zh: "只有 Sam 0 时，top_scorer() 返回 'Sam'" } }

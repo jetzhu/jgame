@@ -3,10 +3,10 @@ id: str-in-01
 kp: str.in
 type: predict
 difficulty: 1
-title: { en: Pancake hunt, zh: 寻找 pancake }
+title: { en: Pancake hunt, zh: 寻找 Pancake }
 story:
   en: "Mia looks for smaller words inside Pancake. What does this code print?"
-  zh: "小米在单词 Pancake 里找更短的单词。这段代码会打印出什么？"
+  zh: "米娅在单词 Pancake 里找更短的单词。这段代码会打印出什么？"
 code: |
   food = "Pancake"
   print("cake" in food)

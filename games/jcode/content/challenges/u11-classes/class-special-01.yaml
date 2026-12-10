@@ -7,7 +7,7 @@ difficulty: 3
 title: { en: Twin Cards, zh: 双胞胎卡牌 }
 story:
   en: "Omar has two Dragon cards with the same power. c is not a new card: it is another name for card a. What will this program print?"
-  zh: "小欧有两张一模一样的 Dragon 卡，力量也一样。c 不是一张新卡，它只是卡 a 的另一个名字。这个程序会打印出什么？"
+  zh: "小欧有两张 Dragon 卡，力量一样。c 不是一张新卡，只是卡 a 的另一个名字。这个程序会打印出什么？"
 code: |
   class Card:
       def __init__(self, name, power):

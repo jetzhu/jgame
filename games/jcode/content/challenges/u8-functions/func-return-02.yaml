@@ -3,7 +3,7 @@ id: func-return-02
 kp: func.return
 type: predict
 difficulty: 2
-title: { en: Where Did My Coins Go?, zh: 我的金币去哪了？ }
+title: { en: Where Did My Coins Go?, zh: 我的硬币去哪了？ }
 story:
   en: "count_coins adds up gold and silver coins. Then the program prints coins. What does it print?"
   zh: "count_coins 把金币和银币加起来。然后程序打印 coins。会打印出什么？"
@@ -19,10 +19,10 @@ code:
         print(gold + silver)
 
     coins = count_coins(4, 3)
-    print("金币", coins)
+    print("硬币", coins)
 choices:
   en: ["7\nCoins: None", "7\nCoins: 7", "Coins: 7", "Coins: None"]
-  zh: ["7\n金币 None", "7\n金币 7", "金币 7", "金币 None"]
+  zh: ["7\n硬币 None", "7\n硬币 7", "硬币 7", "硬币 None"]
 choice_tags:
   "7\nCoins: 7": [func.return_none]
   "Coins: 7": [func.print_not_return]

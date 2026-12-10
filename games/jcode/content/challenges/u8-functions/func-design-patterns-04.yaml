@@ -3,7 +3,7 @@ id: func-design-patterns-04
 kp: func.design_patterns
 also: [func.return, func.define_call]
 type: write_program
-difficulty: 3
+difficulty: 2
 title: { en: Game Over Screen, zh: 游戏结束画面 }
 story:
   en: "Finish two functions. show_banner() takes nothing and prints *** DICE DUEL ***. final_score(points, lives) gives back points + lives * 10. The bottom part is already written."

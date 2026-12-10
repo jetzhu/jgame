@@ -7,7 +7,7 @@ difficulty: 3
 title: { en: Next Boss Level, zh: 下一个 Boss 关 }
 story:
   en: "In Ava's game, every level number that divides evenly by 7 has a boss (7, 14, 21...). Write next_boss(level) that gives back the first boss level after level. next_boss(10) should give back 14."
-  zh: "在艾娃的游戏里，关卡号能被 7 整除的关都有 Boss（7、14、21……）。编写函数 next_boss(level)，交回 level 之后的第一个 Boss 关。next_boss(10) 应该交回 14。"
+  zh: "在小艾的游戏里，关卡号能被 7 整除的关都有 Boss（7、14、21……）。编写函数 next_boss(level)，交回 level 之后的第一个 Boss 关。next_boss(10) 应该交回 14。"
 starter:
   en: |
     def next_boss(level):

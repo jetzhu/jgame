@@ -1,13 +1,12 @@
 # Fix the bug: the function is right, but one test case expects the wrong answer.
 id: func-testing-03
 kp: func.testing
-also: [ps.edge_cases]
 type: fix_bug
 difficulty: 2
 title: { en: The Wrong Test, zh: 写错的测试 }
 story:
-  en: "minutes(hours) turns hours into minutes, and it is correct. But one of Kai's tests expects the wrong answer, so the program stops with AssertionError. Fix the test, not the function."
-  zh: "minutes(hours) 把小时换算成分钟，这个函数是对的。可小凯写的测试里有一个期望的答案错了，所以程序因为 AssertionError 停下了。去修测试，不要改函数。"
+  en: "minutes(hours) turns hours into minutes, and it is correct. But one of Kai's tests expects the wrong answer, so the program stops with AssertionError. Fix the expected number in that test. Don't change the function, and don't delete the test."
+  zh: "minutes(hours) 把小时换算成分钟，这个函数是对的。可小凯写的测试里有一个期望的答案错了，所以程序因为 AssertionError 停下了。改正那个测试里期望的数字。不要改函数，也不要删掉测试。"
 starter:
   en: |
     def minutes(hours):

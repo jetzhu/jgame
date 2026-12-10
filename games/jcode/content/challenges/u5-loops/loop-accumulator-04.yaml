@@ -6,8 +6,8 @@ type: write_program
 difficulty: 3
 title: { en: The magic bean, zh: 魔法豆 }
 story:
-  en: "Omar's magic bean plant is 1 cm tall. Every day it doubles: 2 cm, then 4 cm, then 8 cm… Ask how many days pass, then use a loop to print how tall the plant is."
-  zh: "奥马尔的魔法豆苗有 1 厘米高。它每天长到原来的 2 倍：2 厘米、4 厘米、8 厘米……先问过了几天，再用循环算出并打印豆苗有多高。"
+  en: "Omar's magic bean plant is 1 cm tall. Every day it doubles: 2 cm, then 4 cm, then 8 cm… Ask how many days pass, then use a loop to work out how tall the plant is. At the end, print just the number, with no cm: for 3 days, print 8."
+  zh: "小欧的魔法豆苗有 1 厘米高。它每天长到原来的 2 倍：2 厘米、4 厘米、8 厘米……先问过了几天，再用循环算出豆苗有多高。最后只打印这个数字，不要写“厘米”：过了 3 天就打印 8。"
 starter:
   en: |
     days = int(input("How many days? "))

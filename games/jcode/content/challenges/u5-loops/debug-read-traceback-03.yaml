@@ -7,7 +7,7 @@ difficulty: 1
 title: { en: The error tells you, zh: 错误信息会告诉你 }
 story:
   en: "Kai's lap counter crashes at the end. Read the last line of the error message: it names the problem, and the line number says where. Then fix it."
-  zh: "阿凯的计圈程序在最后崩溃了。读一读错误信息的最后一行：它说明了问题是什么，行号告诉你在哪里。然后把它修好。"
+  zh: "小凯的计圈程序在最后崩溃了。读一读错误信息的最后一行：它说明了问题是什么，行号告诉你在哪里。然后把它修好。"
 starter:
   en: |
     laps = 0

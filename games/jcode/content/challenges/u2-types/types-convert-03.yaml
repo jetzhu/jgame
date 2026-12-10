@@ -7,7 +7,7 @@ difficulty: 2
 title: { en: Double score?, zh: 分数翻倍？ }
 story:
   en: "Ava turns her score into a number, then doubles it. Or does she? What will this program print?"
-  zh: "艾娃先把分数变成数字，再让它翻倍。真的是这样吗？这个程序会打印出什么？"
+  zh: "小艾先把分数变成数字，再让它翻倍。真的是这样吗？这个程序会打印出什么？"
 code: |
   score = "5"
   int(score)

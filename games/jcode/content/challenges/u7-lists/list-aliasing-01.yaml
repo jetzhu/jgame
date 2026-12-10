@@ -7,23 +7,14 @@ difficulty: 2
 title: { en: Copycat Colors, zh: 照抄的颜色 }
 story:
   en: "Leo likes Mia's paint colors, so he sets his list equal to hers. Then he adds green to his own list. What will this program print?"
-  zh: "小乐喜欢小米的颜料颜色，就让自己的列表等于她的。然后他往自己的列表里加了 green。这个程序会打印出什么？"
+  zh: "小乐喜欢米娅的颜料颜色，就让自己的列表等于她的。然后他往自己的列表里加了 green。这个程序会打印出什么？"
 code: |
   mia_colors = ["red", "blue"]
   leo_colors = mia_colors
   leo_colors.append("green")
   print(mia_colors)
   print(leo_colors)
-choices:
-  [
-    "['red', 'blue', 'green']
-
-      ['red', 'blue', 'green']",
-    "['red', 'blue']
-
-      ['red', 'blue', 'green']",
-    "['red', 'blue']\n['green']"
-  ]
+choices: ["['red', 'blue', 'green']\n['red', 'blue', 'green']", "['red', 'blue']\n['red', 'blue', 'green']", "['red', 'blue']\n['green']"]
 explain:
   en: "leo_colors = mia_colors does not make a copy. It gives the same list a second name, like two name tags on one box. Adding green through one name changes the one list, so both names show red, blue, green. To get a real copy, use a slice of the whole list: mia_colors[:]."
   zh: "leo_colors = mia_colors 并不会复制列表，只是给同一个列表多起了一个名字，就像一个盒子上贴了两个名牌。通过一个名字加上 green，改的是那唯一的列表，所以两个名字打印出来都是 red、blue、green。想要真正的副本，可以把整个列表切一片出来：mia_colors[:]。"

@@ -5,8 +5,8 @@ type: fix_bug
 difficulty: 2
 title: { en: Level Bonus, zh: 关卡奖励 }
 story:
-  en: "level_bonus should give back 10 points per level, so the game can add it to 100. Right now it prints the bonus and the game crashes. Fix level_bonus."
-  zh: "level_bonus 应该按每关 10 分交回奖励分，好让游戏把它加到 100 上。现在它只是把奖励打印出来，游戏就崩溃了。修好 level_bonus。"
+  en: "level_bonus should give back 10 points per level instead of printing them, so the game can add the bonus to 100. Right now it prints the bonus and the game crashes. Fix level_bonus."
+  zh: "level_bonus 应该按每关 10 分把奖励分交回来，而不是打印出来，好让游戏把它加到 100 上。现在它只是把奖励打印出来，游戏就崩溃了。修好 level_bonus。"
 starter:
   en: |
     def level_bonus(level):

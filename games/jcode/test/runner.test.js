@@ -98,6 +98,7 @@ test('a print just before a long loop shows right away, not only when the progra
 
 test('Stop interrupts a running program', async () => {
   L.reset();
+  await R.ready(); // a restart left by the previous test must finish first, or Stop arrives before the run starts
   const p = R.run('i = 0\nwhile True:\n    i += 1');
   await sleep(200);
   R.stop();

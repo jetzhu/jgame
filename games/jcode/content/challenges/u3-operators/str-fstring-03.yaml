@@ -21,7 +21,7 @@ blanks: ["f", "{legs}"]
 tests:
   - { kind: stdout, stdin: "Rex\n4\n", expect_stdout: { en: "Rex has 4 legs\n", zh: "Rex有4条腿\n" }, visible: true, tags_on_fail: [str.fstring_missing_f] }
   - { kind: stdout, stdin: "Polly\n2\n", expect_stdout: { en: "Polly has 2 legs\n", zh: "Polly有2条腿\n" }, visible: true, tags_on_fail: [str.fstring_missing_f] }
-  - { kind: stdout, stdin: "Nemo\n0\n", expect_stdout: { en: "Nemo has 0 legs\n", zh: "Nemo有0条腿\n" }, tags_on_fail: [str.fstring_missing_f] }
+  - { kind: stdout, stdin: "Goldie\n0\n", expect_stdout: { en: "Goldie has 0 legs\n", zh: "Goldie有0条腿\n" }, tags_on_fail: [str.fstring_missing_f] }
 hints:
   - { en: "Look at how {pet} is written. The number of legs needs to go in the same way.", zh: "看看 {pet} 是怎么写的。腿的数量也要用同样的方法放进去。" }
   - { en: "Braces only get swapped for values when the text is an f-string. What marks an f-string?", zh: "只有在 f-字符串里，大括号才会被换成值。f-字符串的标志是什么？" }

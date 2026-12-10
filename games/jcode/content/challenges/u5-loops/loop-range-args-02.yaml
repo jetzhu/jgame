@@ -6,7 +6,7 @@ difficulty: 2
 title: { en: Counting down by twos, zh: 两个两个往下数 }
 story:
   en: "Omar counts down to a race by twos. What will this program print?"
-  zh: "奥马尔两个两个地倒数，准备开跑。这个程序会打印出什么？"
+  zh: "小欧两个两个地倒数，准备开跑。这个程序会打印出什么？"
 code: |
   for n in range(10, 0, -2):
       print(n)

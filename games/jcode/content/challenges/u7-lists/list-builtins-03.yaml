@@ -7,7 +7,7 @@ difficulty: 2
 title: { en: The Podium, zh: 领奖台 }
 story:
   en: "Mia's race app keeps everyone's times in seconds. podium(times) should give back the 3 fastest times, smallest first. Right now it crashes. Fix it!"
-  zh: "小米的赛跑小程序记下了每个人的用时（秒）。podium(times) 应该返回最快的 3 个用时，从小到大排。现在它会崩溃。把它修好！"
+  zh: "米娅的赛跑小程序记下了每个人的用时（秒）。podium(times) 应该返回最快的 3 个用时，从小到大排。现在它会崩溃。把它修好！"
 starter: |
   def podium(times):
       times = times.sort()
