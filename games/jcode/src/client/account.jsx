@@ -6,7 +6,7 @@ import { useSession, login, pinLogin, logout, acceptInvite, setDeviceTrust, api 
 import { useContent } from './content.js';
 import { SkillMap, LevelBadge } from './home.jsx';
 import { RichText } from './coach.jsx';
-import { StartingPoint, UnitProgress, WorkOn, Mistakes, ActivityChart } from './dashboard.jsx';
+import { StartingPoint, UnitProgress, WorkOn, Mistakes, ActivityChart, WeekSummary } from './dashboard.jsx';
 
 const go = (hash) => {
   location.hash = hash;
@@ -550,6 +550,8 @@ export function LearnerPage({ id }) {
         />
       )}
 
+      <WeekSummary learnerId={learner.id} data={data} />
+
       <div class="dash-grid">
         <StartingPoint learner={learner} data={data} />
         <UnitProgress data={data} states={progress.states} />
@@ -571,7 +573,12 @@ export function LearnerPage({ id }) {
                 <li>
                   <span class="muted">{new Date(e.created_at).toLocaleDateString()}</span>{' '}
                   {g.length === 1 ? <b>{names[0]}</b> : <b title={names.join(', ')}>{t('family.nSkills', { n: g.length })}</b>}{' '}
-                  <LevelBadge level={e.from_level} /> → <LevelBadge level={e.to_level} /> <span class="muted">{t(`reason.${e.reason.rule}`, { p: Math.round((e.reason.p || 0) * 100), n: e.reason.successes })}</span>
+                  {e.from_level !== e.to_level && (
+                    <>
+                      <LevelBadge level={e.from_level} /> →{' '}
+                    </>
+                  )}
+                  <LevelBadge level={e.to_level} /> <span class="muted">{t(`reason.${e.reason.rule}`, { p: Math.round((e.reason.p || 0) * 100), n: e.reason.successes })}</span>
                   {g.length > 1 && (
                     <details>
                       <summary class="muted">{t('family.whichSkills')}</summary>

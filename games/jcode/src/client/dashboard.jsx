@@ -1,6 +1,8 @@
 // The parent's view of one child, beyond the skill map: where they started, progress per unit, what to work on (with
 // the matching Khan Academy lesson), mistakes that keep coming back (with the code that showed them), and activity.
+import { useEffect, useState } from 'preact/hooks';
 import { t, pick, getLocale } from './i18n.js';
+import { api } from './session.js';
 import { LevelBadge, KhanLink } from './home.jsx';
 import { LEVELS } from '../engine/mastery.js';
 
@@ -214,6 +216,166 @@ export function ActivityChart({ daily = [] }) {
           </details>
         </>
       )}
+    </section>
+  );
+}
+
+// ------------------------------------------------------------------------------------------ the weekly summary
+
+const shiftWeek = (start, days) => {
+  const [y, m, d] = start.split('-').map(Number);
+  const x = new Date(y, m - 1, d + days);
+  return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}`;
+};
+const dayText = (s) => {
+  const [y, m, d] = s.split('-').map(Number);
+  return new Date(y, m - 1, d).toLocaleDateString(getLocale() === 'zh' ? 'zh-CN' : undefined, { month: 'short', day: 'numeric' });
+};
+
+/** One number with the change since last week. */
+function Tile({ value, label, prev }) {
+  const diff = prev == null ? 0 : value - prev;
+  return (
+    <div class="tile">
+      <div class="value">{value}</div>
+      <div class="label">{label}</div>
+      {prev != null && <div class={`delta muted small ${diff > 0 ? 'up' : diff < 0 ? 'down' : ''}`}>{diff === 0 ? t('week.same') : t(diff > 0 ? 'week.up' : 'week.down', { n: Math.abs(diff) })}</div>}
+    </div>
+  );
+}
+
+/** This week (or an earlier one) for a parent: the numbers, what moved, mix-ups, what's next, and an optional AI note. */
+export function WeekSummary({ learnerId, data }) {
+  const [start, setStart] = useState(null); // null: this week
+  const [res, setRes] = useState(null);
+  const [writing, setWriting] = useState(false);
+  const [error, setError] = useState(null);
+  const locale = getLocale() === 'zh' ? 'zh' : 'en';
+  useEffect(() => {
+    let live = true;
+    setError(null);
+    api('GET', `learners/${learnerId}/week?locale=${locale}${start ? `&start=${start}` : ''}`)
+      .then((r) => live && setRes(r))
+      .catch((e) => live && setError(e.code || 'error'));
+    return () => {
+      live = false;
+    };
+  }, [learnerId, start, locale]);
+  if (!res) return <section class="card week">{error ? <p class="bad">{t(`err.${error}`)}</p> : <p class="muted">{t('content.loading')}</p>}</section>;
+  const s = res.summary;
+  const title = (kp) => pick(data.kps.get(kp)?.title) || kp;
+  const write = async () => {
+    setWriting(true);
+    setError(null);
+    try {
+      const r = await api('POST', `learners/${learnerId}/week`, { start: s.week.start, locale });
+      setRes({ ...res, ai: r.ai, ai_left: r.ai_left });
+    } catch (e) {
+      setError(e.code || 'error');
+    } finally {
+      setWriting(false);
+    }
+  };
+  return (
+    <section class="card week" id="week">
+      <div class="week-head">
+        <button class="small" aria-label={t('week.prev')} onClick={() => setStart(shiftWeek(s.week.start, -7))}>
+          ‹
+        </button>
+        <h3>
+          {s.week.current ? t('week.this') : t('week.of')} <span class="muted">{dayText(s.week.start)} – {dayText(s.week.end)}</span>
+        </h3>
+        <button class="small" aria-label={t('week.next')} disabled={s.week.current} onClick={() => setStart(shiftWeek(s.week.start, 7))}>
+          ›
+        </button>
+      </div>
+      {s.attempts === 0 ? (
+        <p class="muted">{t('week.none')}</p>
+      ) : (
+        <>
+          <div class="tiles">
+            <Tile value={s.days} label={t('week.days')} prev={s.previous.days} />
+            <Tile value={s.minutes} label={t('week.minutes')} prev={s.previous.minutes} />
+            <Tile value={s.solved} label={t('week.solved', { n: s.attempts })} prev={s.previous.solved} />
+            <Tile value={s.first_try} label={t('week.firstTry')} />
+          </div>
+          <div class="week-lists">
+            {s.level_ups.length > 0 && (
+              <div>
+                <h4>{t('week.movedUp')}</h4>
+                <ul>
+                  {s.level_ups.map((m) => (
+                    <li>
+                      {title(m.kp)} <LevelBadge level={m.from} /> → <LevelBadge level={m.to} />
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+            {s.drops.length > 0 && (
+              <div>
+                <h4>{t('week.slipped')}</h4>
+                <ul>
+                  {s.drops.map((m) => (
+                    <li>
+                      {title(m.kp)} <LevelBadge level={m.from} /> → <LevelBadge level={m.to} />
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+            {s.mistakes.length > 0 && (
+              <div>
+                <h4>{t('week.mixups')}</h4>
+                <ul>
+                  {s.mistakes.map((m) => (
+                    <li>
+                      {pick(data.misconceptions[m.tag]?.coach) || m.tag} <span class="muted small">×{m.n}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+            {(s.reviews.passed > 0 || s.reviews.missed > 0 || s.coach_questions > 0) && (
+              <div>
+                <h4>{t('week.also')}</h4>
+                <ul>
+                  {(s.reviews.passed > 0 || s.reviews.missed > 0) && <li>{t('week.reviews', { passed: s.reviews.passed, missed: s.reviews.missed })}</li>}
+                  {s.coach_questions > 0 && <li>{t('week.coach', { n: s.coach_questions })}</li>}
+                </ul>
+              </div>
+            )}
+          </div>
+        </>
+      )}
+      {s.week.current && (s.due_reviews.length > 0 || s.focus.length > 0) && (
+        <div class="week-next">
+          <h4>{t('week.ahead')}</h4>
+          <ul>
+            {s.due_reviews.length > 0 && <li>{t('week.dueReviews', { n: s.due_reviews.length, skills: s.due_reviews.slice(0, 4).map((r) => title(r.kp)).join(', ') })}</li>}
+            {s.focus.map((f) => (
+              <li>
+                {t('week.focus', { skill: title(f.kp) })} {data.kps.get(f.kp)?.khan && <KhanLink khan={data.kps.get(f.kp).khan} />}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+      {res.ai && (
+        <blockquote class="ai-note">
+          <p>{res.ai.text}</p>
+          <footer class="muted small">{t('week.aiBy', { model: res.ai.model || '' })}</footer>
+        </blockquote>
+      )}
+      {res.ai_available && s.attempts > 0 && (
+        <p class="row">
+          <button id="week-ai" disabled={writing || res.ai_left <= 0} onClick={write}>
+            {writing ? t('week.writing') : res.ai ? t('week.aiAgain') : t('week.aiWrite')}
+          </button>
+          <span class="muted small">{res.ai_left <= 0 ? t('week.aiNoMore') : t('week.aiNote')}</span>
+        </p>
+      )}
+      {error && <p class="bad">{t(`err.${error}`)}</p>}
     </section>
   );
 }

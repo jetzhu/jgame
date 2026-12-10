@@ -7,21 +7,27 @@ through *Not started → Attempted → Familiar → Proficient → Mastered*, an
 important gap at the right difficulty. Coaching gives hints rather than answers, and an optional AI tutor (Claude by
 default, or any other cloud or local model) can help as well. English and 简体中文.
 
-**Status: placement and parent dashboard (milestone M5).** 198 challenges in 50 skills, in English and 简体中文, in
-course order: first programs, variables and types (telling `5` from `"5"`), operators and f-strings, decisions, loops
-and random numbers, and functions (all 13 skills, including testing, modules and default values). Lists, dictionaries
-and classes are on the map as "coming later".
+**Status: Khan units 1–7, reviews and weekly summaries (milestone M6).** 278 challenges in 70 skills, in English and
+简体中文, in course order: first programs, variables and types (telling `5` from `"5"`), operators and f-strings,
+decisions, loops and random numbers, functions, strings in depth, lists, dictionaries, and classes and objects. That
+covers every practice unit of Khan's course (its unit 8 is teacher resources). Tuples, sets and problem solving are on
+the map as "coming later".
 
 There are seven kinds of challenge: predict the output, type detective, fix the bug, write a function, write a
 program, **put the lines in order** (Parsons: click or drag code blocks, then indent them; some include a wrong extra
 line) and **fill in the blanks**. Each gives step-by-step hints. When an answer is wrong, a rule-based coach names the
-likely misunderstanding (100 mistake tags).
+likely misunderstanding (125 mistake tags).
 
 - **Warm-up quests (placement).** About 10 minutes of short questions, mostly read-only, that walk the course in order
   and binary-search each unit, so a kid who already knows the basics starts at the right place. "Not learned yet" is a
   fine answer. The result seeds the skill estimates; real practice always overrides it.
 - **Khan Academy unit.** A parent can say which Khan unit the child is on; earlier units start as *Familiar* (a guess
   that the first real attempt corrects).
+- **Spaced reviews.** A *Proficient* skill gets a mastery check 3 days later; passing it makes the skill *Mastered*.
+  A Mastered skill then comes back for review after 7, 21, 60 and 120 days. Passing (at most one wrong try) moves to
+  the next gap; missing it (two wrong tries, or showing the answer) drops the skill to Proficient for a new check.
+  Due reviews show on the kid's home page and the skill map, and the recommender mixes them in when the kid switches
+  topic.
 
 - **Accounts (invite only).** A parent signs in with a username and password and adds children. A child signs in by
   picking a picture and typing a PIN, only on a computer a parent has trusted. Accounts are created from one-time links
@@ -31,6 +37,11 @@ likely misunderstanding (100 mistake tags).
   stored with its reason.
 - **What's next.** A recommender picks the next challenge: a repeated mix-up first, an easier step after two misses, a
   change of topic after three, otherwise the next skill whose prerequisites are in place, at about 78% expected success.
+- **Weekly summary** (top of the parent's page): days practiced, about how many minutes, challenges solved and right
+  first time, each compared with the week before; skills that moved up or slipped, the week's mix-ups, reviews and
+  Coach questions, and what's due next. Earlier weeks are one click back. A parent can ask the AI for a short note
+  written from those numbers only (never the child's name); it uses the same AI budget as Coach and is kept per week
+  and language (at most 6 a week).
 - **Parents** see each child's dashboard: where they started (Khan unit, warm-up), progress per unit, skills to work on
   (with Khan links), repeated mistakes with an example of the code, questions per day for two weeks (with a table
   view), the skill map, level changes with reasons, and recent code.
@@ -64,6 +75,8 @@ src/server/ai/         tutor.js (settings, budgets, provider chain, fallback to 
                        official SDK, OpenAI-compatible, mock), prompt.js (system prompt + context), guard.js (reply check)
 src/client/coach.jsx   the Coach chat; ai-admin.jsx the AI settings page
 src/client/puzzles.jsx Parsons board and fill-in template; placement.jsx the warm-up; dashboard.jsx the parent view
+                       (including the weekly summary)
+src/server/weekly.js   the weekly summary's numbers (weeks are Monday–Sunday, server local time)
 scripts/admin.mjs      setup / invite / reset <username> / list, run on the server
 content/               curriculum.yaml (units, skills, prerequisites, Khan links), misconceptions.yaml (mistake tags
                        + coaching), challenges/<unit>/<id>.yaml. How to write them: content/AUTHORING.md
@@ -129,5 +142,5 @@ npm run e2e                # real browser check (needs Chrome; SHOTS=dir saves s
 M0 skeleton + deploy · M1 Pyodide runner (run/stop/timeout/input) · M2 content pipeline + self-test, first units
 (types, functions), read challenges, hints, rule-based coaching · M3 accounts, attempts, mastery, recommender, parent
 view, Khan links · M4 AI tutor (Coach), AI settings and budgets · M5 warm-up placement, Khan-unit seeding, parent
-dashboard, Parsons and fill-in challenges, units 1–4 of the Khan course · next: strings and lists, weekly parent
-summary, review scheduling.
+dashboard, Parsons and fill-in challenges, units 1–4 of the Khan course · M6 Khan units 5–7 (strings, lists,
+dictionaries, classes), spaced reviews, weekly parent summary with an optional AI note.

@@ -1,0 +1,28 @@
+# Predict: read nested data one step at a time: dict → list → dict.
+id: dict-nested-01
+kp: dict.nested
+also: [dict.basics, list.create_index]
+type: predict
+difficulty: 3
+title: { en: The Rockets, zh: 火箭队 }
+story:
+  en: "team holds a list of players, and each player is a dictionary. Follow each line one step at a time. What will it print?"
+  zh: "team 里有一个球员列表，每个球员又是一个字典。一步一步地读每一行。程序会打印出什么？"
+code: |
+  team = {
+      "name": "Rockets",
+      "players": [
+          {"name": "Mia", "goals": 3},
+          {"name": "Leo", "goals": 5},
+      ],
+  }
+  print(team["players"][1]["name"])
+  print(team["players"][0]["goals"])
+choices: ["Leo\n3", "Mia\n5", "Rockets\n3", "Leo\n5"]
+explain:
+  en: "Go one step at a time. team[\"players\"] is the list of players. [1] is the second player in that list (counting starts at 0), which is Leo's dictionary. [\"name\"] then gives Leo. The second line takes player [0], Mia, and her goals: 3."
+  zh: "一步一步来。team[\"players\"] 是球员列表。[1] 是列表里的第二个球员（从 0 开始数），也就是 Leo 的字典。再用 [\"name\"] 就得到 Leo。第二行拿的是 [0] 号球员 Mia，她的进球数是 3。"
+hints:
+  - { en: "What do you get from team[\"players\"] by itself?", zh: "单看 team[\"players\"]，你得到的是什么？" }
+  - { en: "In a list, which player is [0] and which is [1]?", zh: "在列表里，[0] 是哪个球员？[1] 是哪个？" }
+  - { en: "Once you have one player's dictionary, [\"name\"] or [\"goals\"] reads inside it.", zh: "拿到某个球员的字典以后，再用 [\"name\"] 或 [\"goals\"] 读出里面的内容。" }

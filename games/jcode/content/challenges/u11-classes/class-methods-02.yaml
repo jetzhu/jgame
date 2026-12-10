@@ -1,0 +1,34 @@
+# Predict: a method runs only when you call it with (); cat.feed alone does nothing.
+id: class-methods-02
+kp: class.methods
+also: [func.define_call]
+type: predict
+difficulty: 3
+title: { en: Feeding Time, zh: 喂饭时间 }
+story:
+  en: "Mimi the cat starts with a hunger of 3. Each feed makes her a little less hungry. Look closely at all three feeding lines. What will this program print?"
+  zh: "小猫 Mimi 一开始的饥饿值是 3。每喂一次，她就没那么饿了。仔细看喂饭的三行代码。这个程序会打印出什么？"
+code: |
+  class Pet:
+      def __init__(self, name):
+          self.name = name
+          self.hunger = 3
+
+      def feed(self):
+          self.hunger = self.hunger - 1
+
+  cat = Pet("Mimi")
+  cat.feed()
+  cat.feed
+  cat.feed()
+  print(cat.hunger)
+choices: ["1", "0", "3"]
+choice_tags:
+  "0": [func.not_called]
+explain:
+  en: "Only cat.feed() with () runs the method. The middle line, cat.feed with no (), just names the method and does nothing. So feed runs twice: 3 - 1 - 1 = 1."
+  zh: "只有带 () 的 cat.feed() 才会运行这个方法。中间那行 cat.feed 没有 ()，只是提到了这个方法的名字，什么也不做。所以 feed 只运行了两次：3 - 1 - 1 = 1。"
+hints:
+  - { en: "Compare the three feeding lines. Are they all exactly the same?", zh: "比较一下喂饭的三行代码。它们完全一样吗？" }
+  - { en: "A method is like a function: it only runs when you call it with ().", zh: "方法和函数一样：只有加上 () 调用它，它才会运行。" }
+  - { en: "Count how many times feed really runs, then start from 3.", zh: "数一数 feed 真正运行了几次，再从 3 开始算。" }

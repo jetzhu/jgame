@@ -1,0 +1,44 @@
+# Fix the bug: a count must start before you can add 1 to it (KeyError on a new key).
+id: dict-iterate-count-02
+kp: dict.iterate_count
+also: [dict.methods, list.iterate]
+type: fix_bug
+difficulty: 3
+title: { en: Lunch Vote, zh: 午餐投票 }
+story:
+  en: "The class votes for lunch. Sam's program reads the votes and counts each food. But it crashes with a KeyError on the very first vote! Fix it."
+  zh: "全班投票选午餐（pizza 是披萨，tacos 是墨西哥卷饼，salad 是沙拉）。小山的程序读入所有的票，数一数每种食物有几票。可是第一票就崩溃了，出现 KeyError！把它修好。"
+starter:
+  en: |
+    votes = input("Votes: ").split()
+    counts = {}
+    for food in votes:
+        counts[food] = counts[food] + 1
+    print(counts)
+  zh: |
+    votes = input("投票：").split()
+    counts = {}
+    for food in votes:
+        counts[food] = counts[food] + 1
+    print(counts)
+solution:
+  en: |
+    votes = input("Votes: ").split()
+    counts = {}
+    for food in votes:
+        counts[food] = counts.get(food, 0) + 1
+    print(counts)
+  zh: |
+    votes = input("投票：").split()
+    counts = {}
+    for food in votes:
+        counts[food] = counts.get(food, 0) + 1
+    print(counts)
+tests:
+  - { kind: stdout, stdin: "pizza tacos pizza\n", expect_stdout: "{'pizza': 2, 'tacos': 1}\n", visible: true, tags_on_fail: [dict.missing_key] }
+  - { kind: stdout, stdin: "salad\n", expect_stdout: "{'salad': 1}\n", visible: true, tags_on_fail: [dict.missing_key] }
+  - { kind: stdout, stdin: "tacos pizza tacos salad tacos\n", expect_stdout: "{'tacos': 3, 'pizza': 1, 'salad': 1}\n", tags_on_fail: [dict.missing_key] }
+hints:
+  - { en: "The first time Python sees pizza, is \"pizza\" already a key in counts?", zh: "Python 第一次见到 pizza 时，counts 里已经有 \"pizza\" 这个键了吗？" }
+  - { en: "A new food has no count yet. Its count should start at 0 before you add 1.", zh: "新出现的食物还没有票数。在加 1 之前，它的票数应该从 0 开始。" }
+  - { en: "On line 4, read the old count in a way that gives 0 when the key is missing.", zh: "在第 4 行，换一种读旧票数的方法：键不存在时，就得到 0。" }

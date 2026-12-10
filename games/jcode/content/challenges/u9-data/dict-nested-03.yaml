@@ -1,0 +1,34 @@
+# Fix the bug: inside the loop, read from the one player (p), not the whole list.
+id: dict-nested-03
+kp: dict.nested
+also: [dict.iterate_count, list.iterate]
+type: fix_bug
+difficulty: 3
+title: { en: Team Goals, zh: 全队进球 }
+story:
+  en: "players is a list of dictionaries, one for each player. team_goals(players) should add up everyone's goals, but it crashes with a TypeError. Fix it."
+  zh: "players 是一个列表，里面每个球员是一个字典。team_goals(players) 应该把所有人的进球数加起来，可是它崩溃了，出现 TypeError。把它修好。"
+starter: |
+  def team_goals(players):
+      total = 0
+      for p in players:
+          total = total + players["goals"]
+      return total
+
+
+  print(team_goals([{"name": "Mia", "goals": 3}, {"name": "Leo", "goals": 5}]))
+solution: |
+  def team_goals(players):
+      total = 0
+      for p in players:
+          total = total + p["goals"]
+      return total
+tests:
+  - { kind: call, fn: team_goals, args: [[{name: Mia, goals: 3 }, {name: Leo, goals: 5}]], expect: 8, visible: true, tags_on_fail: [dict.keys_not_values] }
+  - { kind: call, fn: team_goals, args: [[{name: Zoe, goals: 4}]], expect: 4, visible: true, tags_on_fail: [dict.keys_not_values] }
+  - { kind: call, fn: team_goals, args: [[{name: Sam, goals: 0 }, {name: Kai, goals: 2 }, {name: Lin, goals: 6}]], expect: 8, tags_on_fail: [dict.keys_not_values] }
+  - { kind: call, fn: team_goals, args: [[]], expect: 0 }
+hints:
+  - { en: "players is a list. Can you look up \"goals\" in a list?", zh: "players 是一个列表。能在列表里查 \"goals\" 吗？" }
+  - { en: "Each time around the loop, p is one player's dictionary. That's where the goals are.", zh: "循环的每一轮，p 都是一个球员的字典。进球数就在那里面。" }
+  - { en: "Change one name on line 4.", zh: "改一改第 4 行里的一个名字。" }

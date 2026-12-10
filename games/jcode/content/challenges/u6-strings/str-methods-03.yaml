@@ -1,0 +1,49 @@
+# Fix the bug: lower() must be saved back, or the answer stays the same.
+id: str-methods-03
+kp: str.methods
+also: [cond.else_elif, io.input]
+type: fix_bug
+difficulty: 2
+title: { en: Pizza question, zh: 披萨问题 }
+story:
+  en: "Kai's program asks if you like pizza. Typing yes works, but YES or Yes gets the wrong answer. Kai tried lower(), but it does nothing. Fix it!"
+  zh: "小凯的程序问你喜不喜欢披萨。输入 yes 没问题，可输入 YES 或 Yes 时，回答就不对了。小凯用了 lower()，却好像没起作用。把它修好！"
+starter:
+  en: |
+    answer = input("Do you like pizza? (yes/no) ")
+    answer.lower()
+    if answer == "yes":
+        print("Me too!")
+    else:
+        print("Okay, more for me!")
+  zh: |
+    answer = input("你喜欢披萨吗？（yes/no）")
+    answer.lower()
+    if answer == "yes":
+        print("我也是！")
+    else:
+        print("好吧，那我多吃点！")
+solution:
+  en: |
+    answer = input("Do you like pizza? (yes/no) ")
+    answer = answer.lower()
+    if answer == "yes":
+        print("Me too!")
+    else:
+        print("Okay, more for me!")
+  zh: |
+    answer = input("你喜欢披萨吗？（yes/no）")
+    answer = answer.lower()
+    if answer == "yes":
+        print("我也是！")
+    else:
+        print("好吧，那我多吃点！")
+tests:
+  - { kind: stdout, stdin: "yes\n", expect_stdout: { en: "Me too!\n", zh: "我也是！\n" }, visible: true }
+  - { kind: stdout, stdin: "YES\n", expect_stdout: { en: "Me too!\n", zh: "我也是！\n" }, visible: true, tags_on_fail: [bool.case_matters, str.method_not_saved] }
+  - { kind: stdout, stdin: "Yes\n", expect_stdout: { en: "Me too!\n", zh: "我也是！\n" }, tags_on_fail: [bool.case_matters, str.method_not_saved] }
+  - { kind: stdout, stdin: "no\n", expect_stdout: { en: "Okay, more for me!\n", zh: "好吧，那我多吃点！\n" } }
+hints:
+  - { en: "Type YES. After line 2, what is in answer: YES or yes?", zh: "输入 YES。第 2 行之后，answer 里是 YES 还是 yes？" }
+  - { en: "lower() gives back new text. It does not change answer by itself.", zh: "lower() 会返回一段新文字，它自己不会改变 answer。" }
+  - { en: "Line 2 needs to store the new text back into answer.", zh: "第 2 行要把新文字存回 answer 里。" }

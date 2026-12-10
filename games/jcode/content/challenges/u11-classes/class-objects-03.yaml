@@ -1,0 +1,42 @@
+# Fix the bug: a list made at class level is shared by every object; make it in __init__ with self.
+id: class-objects-03
+kp: class.objects
+also: [list.mutate]
+type: fix_bug
+difficulty: 3
+title: { en: Mixed-Up Playlists, zh: 混在一起的歌单 }
+story:
+  en: "Mia and Leo each have a playlist. Mia adds Happy and Leo adds Shine. But both playlists show both songs! Fix the class so each playlist has its own list of songs."
+  zh: "小米和小乐各有一个歌单。小米加了 Happy，小乐加了 Shine。可是两个歌单里都出现了两首歌！修改这个类，让每个歌单都有自己的歌曲列表。"
+starter: |
+  class Playlist:
+      songs = []
+
+      def __init__(self, owner):
+          self.owner = owner
+
+  mia = Playlist("Mia")
+  leo = Playlist("Leo")
+  mia.songs.append("Happy")
+  leo.songs.append("Shine")
+  print(mia.owner, mia.songs)
+  print(leo.owner, leo.songs)
+solution: |
+  class Playlist:
+      def __init__(self, owner):
+          self.owner = owner
+          self.songs = []
+
+  mia = Playlist("Mia")
+  leo = Playlist("Leo")
+  mia.songs.append("Happy")
+  leo.songs.append("Shine")
+  print(mia.owner, mia.songs)
+  print(leo.owner, leo.songs)
+tests:
+  - { kind: stdout, expect_stdout: "Mia ['Happy']\nLeo ['Shine']\n", visible: true, tags_on_fail: [class.shared_attributes] }
+  - { kind: call, fn: Playlist, args: ["Ava"], check: "result.owner == 'Ava' and result.songs == []", check_text: { en: "a new playlist for Ava starts with no songs", zh: "Ava 的新歌单一开始没有歌" }, tags_on_fail: [class.shared_attributes] }
+hints:
+  - { en: "How many lists of songs are there in the program: one, or one for each playlist?", zh: "程序里一共有几个歌曲列表：一个，还是每个歌单各一个？" }
+  - { en: "songs = [] sits in the class, outside __init__. It is made only once, and every playlist shares it.", zh: "songs = [] 写在类里面、__init__ 外面。它只会被创建一次，所有歌单都共用它。" }
+  - { en: "Move the empty list into __init__ and store it on the object with self, like owner.", zh: "把空列表挪进 __init__，并像 owner 那样用 self 存到对象上。" }

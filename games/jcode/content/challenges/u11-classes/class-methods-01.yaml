@@ -1,0 +1,30 @@
+# Type detective (error): a method without self gets one argument too many.
+id: class-methods-01
+kp: class.methods
+also: [debug.read_traceback]
+type: type_detective
+difficulty: 2
+title: { en: Rex Wants to Bark, zh: Rex 想叫一声 }
+story:
+  en: "Ava gave her Dog class a bark method. Then she asks Rex to bark. Does this program run fine, or does it crash?"
+  zh: "小雅给她的 Dog 类加了一个 bark 方法，然后让 Rex 叫一声。这个程序能正常运行，还是会崩溃？"
+code: |
+  class Dog:
+      def __init__(self, name):
+          self.name = name
+
+      def bark():
+          print("Woof!")
+
+  rex = Dog("Rex")
+  rex.bark()
+ask: error
+choices: [none, TypeError, NameError, AttributeError]
+explain:
+  en: "When you call rex.bark(), Python quietly passes rex in as the first argument. That is what self is for. But bark() has no parameters at all, so it gets one argument it has no room for. Python stops with a TypeError."
+  zh: "调用 rex.bark() 时，Python 会悄悄把 rex 当作第一个参数传进去，这就是 self 的作用。可是 bark() 一个参数都没有，多出来的这个参数没地方放，于是 Python 报 TypeError 并停下来。"
+hints:
+  - { en: "Look at the def line of bark. Compare it with the def line of __init__. What is missing?", zh: "看看 bark 的 def 那一行，再和 __init__ 的 def 那一行比一比。少了什么？" }
+  - { en: "rex.bark() secretly hands rex to the method. Does bark have a parameter to catch it?", zh: "rex.bark() 会悄悄把 rex 交给这个方法。bark 有没有参数来接住它？" }
+choice_tags:
+  none: [class.missing_self]

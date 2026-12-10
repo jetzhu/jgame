@@ -1,0 +1,39 @@
+# Fix the bug: split gives text pieces; each piece must become a number before it goes into the new list.
+id: list-patterns-03
+kp: list.patterns
+also: [types.convert, list.mutate]
+type: fix_bug
+difficulty: 2
+title: { en: Counting Coins, zh: 数硬币 }
+story:
+  en: "Mia types her coins on one line, like \"5 10 2\". coin_values(line) should give back a list of numbers, [5, 10, 2], so she can add them up with sum. But the list it gives back is not quite right. Fix it!"
+  zh: "小米把她的硬币写在一行里，比如 \"5 10 2\"。coin_values(line) 应该返回一个数字列表 [5, 10, 2]，这样她就能用 sum 把它们加起来。可是它返回的列表不太对。把它修好！"
+starter: |
+  def coin_values(line):
+      values = []
+      for piece in line.split():
+          values.append(piece)
+      return values
+
+
+  coins = coin_values("5 10 2")
+  print(coins)
+solution: |
+  def coin_values(line):
+      values = []
+      for piece in line.split():
+          values.append(int(piece))
+      return values
+
+
+  coins = coin_values("5 10 2")
+  print(coins)
+  print(sum(coins))
+tests:
+  - { kind: call, fn: coin_values, args: ["5 10 2"], expect: [5, 10, 2], visible: true, tags_on_fail: [types.quoted_number, io.input_is_str, list.split_gives_text] }
+  - { kind: call, fn: coin_values, args: ["7"], expect: [7], visible: true, tags_on_fail: [types.quoted_number, list.split_gives_text] }
+  - { kind: call, fn: coin_values, args: ["1 1 1 1"], expect: [1, 1, 1, 1], tags_on_fail: [types.quoted_number, list.split_gives_text] }
+hints:
+  - { en: "Run it and look closely at the printed list. What is around each number?", zh: "运行一下，仔细看打印出来的列表。每个数字外面有什么？" }
+  - { en: "split only cuts text into smaller pieces of text: \"5 10 2\" becomes [\"5\", \"10\", \"2\"]. sum can't add text.", zh: "split 只是把文字切成更小的几段文字：\"5 10 2\" 变成 [\"5\", \"10\", \"2\"]。sum 没法把文字加起来。" }
+  - { en: "On the append line, turn each piece into a whole number before it goes into the list.", zh: "在 append 那一行，先把每一段变成整数，再放进列表。" }

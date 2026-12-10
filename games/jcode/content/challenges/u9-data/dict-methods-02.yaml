@@ -1,0 +1,26 @@
+# Predict: `in` checks the keys of a dictionary, not its values.
+id: dict-methods-02
+kp: dict.methods
+also: [dict.basics, types.bool]
+type: predict
+difficulty: 3
+title: { en: Is It In There?, zh: 在不在里面？ }
+story:
+  en: "ages holds how old Mia and Leo are. The program asks three questions with in. What will it print?"
+  zh: "ages 里记着 Mia 和 Leo 的年龄。程序用 in 问了三个问题。它会打印出什么？"
+code: |
+  ages = {"Mia": 11, "Leo": 12}
+  print("Mia" in ages)
+  print(12 in ages)
+  print(12 in ages.values())
+choices: ["True\nFalse\nTrue", "True\nTrue\nTrue", "True\nTrue\nFalse", "False\nTrue\nTrue"]
+explain:
+  en: "in looks only at the keys of a dictionary. \"Mia\" is a key, so True. 12 is a value, not a key, so False. ages.values() is all the values, and 12 is one of them, so True."
+  zh: "in 只看字典的键。\"Mia\" 是一个键，所以是 True。12 是一个值，不是键，所以是 False。ages.values() 是所有的值，12 在里面，所以是 True。"
+hints:
+  - { en: "Which things in ages are keys? Which are values?", zh: "ages 里哪些是键？哪些是值？" }
+  - { en: "When you use in with a dictionary, Python only checks one side. Which side?", zh: "对字典用 in 时，Python 只检查其中一边。是哪一边？" }
+  - { en: "values() hands over the other side.", zh: "values() 交出来的是另一边。" }
+choice_tags:
+  "True\nTrue\nTrue": [dict.keys_not_values]
+  "True\nTrue\nFalse": [dict.keys_not_values]

@@ -1,0 +1,29 @@
+# Type detective (value): a function that appends to its parameter changes the caller's list too.
+id: list-aliasing-02
+kp: list.aliasing
+also: [func.params, list.mutate]
+type: type_detective
+difficulty: 3
+title: { en: A Star Joins the Team, zh: 明星加入球队 }
+story:
+  en: "Kai's function adds a star player to a team and gives back the new size. He calls it with his team list. What is in team after the call?"
+  zh: "小凯的函数会往球队里加一名明星球员，然后返回球队现在的人数。他把自己的 team 列表传了进去。调用之后，team 里是什么？"
+code: |
+  def add_star(names):
+      names.append("Star")
+      return len(names)
+
+  team = ["Mia", "Leo"]
+  size = add_star(team)
+ask: value
+probe: team
+choices: ["['Mia', 'Leo', 'Star']", "['Mia', 'Leo']", "3", "['Star']"]
+explain:
+  en: "When you pass team into add_star, names becomes a second name for the very same list, not a copy. So names.append(\"Star\") changes team too. team is now ['Mia', 'Leo', 'Star']. The 3 went into size, not into team."
+  zh: "把 team 传进 add_star 时，names 成了同一个列表的另一个名字，而不是一个副本。所以 names.append(\"Star\") 也会改变 team。现在 team 是 ['Mia', 'Leo', 'Star']。3 被存进了 size，不是 team。"
+hints:
+  - { en: "When team is passed in, does the function get a copy of the list, or the list itself?", zh: "把 team 传进去时，函数拿到的是列表的副本，还是列表本身？" }
+  - { en: "names and team are two names. How many lists are there?", zh: "names 和 team 是两个名字。一共有几个列表？" }
+  - { en: "The return value goes into size. The question asks about team.", zh: "返回值存进了 size。题目问的是 team。" }
+choice_tags:
+  "['Mia', 'Leo']": [list.alias_not_copy]

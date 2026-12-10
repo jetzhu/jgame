@@ -8,7 +8,7 @@
 // Levels follow the requirements (R-KM-3), and every level change carries a reason record (NFR-8).
 
 // Bump when the model or its parameters change: the server then replays every learner's attempts.
-export const ENGINE_VERSION = 2; // 2: parsons and fill; seeds (warm-up and Khan starting point)
+export const ENGINE_VERSION = 3; // 2: parsons and fill; seeds (warm-up and Khan starting point). 3: spaced reviews
 
 export const PARAMS = {
   p_init: 0.2,
@@ -22,6 +22,11 @@ export const PARAMS = {
   familiar: { p: 0.6, recentShare: 0.7, recentMin: 3 },
   proficient: { p: 0.85, successes: 3 },
   reviewDays: 3, // a success at least this long after reaching Proficient makes it Mastered
+  // a Mastered KP comes back for review after these many days (then the next gap, and so on; the last one repeats).
+  // Passing a review (a success that counts, at most 1 wrong try before it) moves to the next gap; missing it (2 wrong
+  // tries or a revealed answer before a success) drops the KP to Proficient, which needs a new mastery check.
+  reviewIntervals: [7, 21, 60, 120],
+  reviewMisses: 2,
   hold: { familiar: 0.45, proficient: 0.7, mastered: 0.7 }, // drop a level only below these (hysteresis)
   recentN: 5,
 };
@@ -35,6 +40,24 @@ const round = (x) => Math.round(x * 100) / 100;
 
 export function newState(P = PARAMS) {
   return { p: P.p_init, level: 'new', attempts: 0, successes: 0, write_success: false, proficient_at: null, reviewed: false, recent: [], misc: {}, last: null };
+}
+
+/** When a KP is next due for review, or null: Mastered → its spaced review; Proficient → its mastery check. */
+export function reviewDue(s, P = PARAMS) {
+  if (!s) return null;
+  if (s.level === 'mastered') return s.review_due ?? null;
+  if (s.level === 'proficient' && s.proficient_at) return s.proficient_at + P.reviewDays * DAY;
+  return null;
+}
+
+/** KPs due for review at `now`, most overdue first: [{kp, due, kind: 'review' | 'mastery_check'}]. */
+export function reviewsDue(states, now = Date.now(), P = PARAMS) {
+  const out = [];
+  for (const [kp, s] of Object.entries(states)) {
+    const due = reviewDue(s, P);
+    if (due != null && due <= now) out.push({ kp, due, kind: s.level === 'mastered' ? 'review' : 'mastery_check' });
+  }
+  return out.sort((a, b) => a.due - b.due);
 }
 
 /** One weighted BKT observation. */
@@ -80,10 +103,22 @@ function earnedLevel(s, kpInfo, P) {
 }
 
 /** Apply evidence to one KP state; returns the new state (the input is not changed). */
-export function updateKp(state, { correct, weight, guess, primary, write, at, tags = [] }, kpInfo, P = PARAMS) {
+export function updateKp(state, { correct, weight, guess, primary, write, at, revealed = false, tags = [] }, kpInfo, P = PARAMS) {
   const s = { ...state, recent: [...state.recent], misc: { ...state.misc } };
   s.p = observe(s.p, correct, weight, guess, P);
   s.last = at;
+
+  // a spaced review of a Mastered KP: the first practice on it once it is due
+  let review = null;
+  const due = reviewDue(s, P);
+  if (primary && due != null && at >= due) s.review_at = at; // this attempt was a review (or a mastery check)
+  if (primary && s.level === 'mastered' && s.review_due != null && at >= s.review_due) {
+    if (correct && weight >= 0.4) review = 'passed';
+    else if (!correct) {
+      s.review_wrong = (s.review_wrong || 0) + 1;
+      if (revealed || s.review_wrong >= P.reviewMisses) review = 'missed';
+    }
+  }
   if (primary) {
     s.attempts += 1;
     if (weight > 0) s.recent = [...s.recent, correct ? 1 : 0].slice(-P.recentN);
@@ -105,12 +140,26 @@ export function updateKp(state, { correct, weight, guess, primary, write, at, ta
     rule = 'drop';
   }
   if (level === 'new' && s.attempts) level = 'attempted';
+  if (review === 'missed') {
+    level = 'proficient';
+    rule = 'review_missed';
+    s.proficient_at = at; // a new mastery check, a few days from now
+    s.reviewed = false;
+  }
   if (rank(level) >= rank('proficient') && !s.proficient_at) s.proficient_at = at;
   if (rank(level) < rank('proficient')) {
     s.proficient_at = null;
     s.reviewed = false;
   }
-  const changed = level !== state.level ? { from: state.level, to: level, rule } : null;
+  // the review schedule: starts when the KP becomes Mastered, moves on with each passed review, ends below Mastered
+  if (level === 'mastered' && state.level !== 'mastered') Object.assign(s, { review_step: 0, review_due: at + P.reviewIntervals[0] * DAY, review_wrong: 0 });
+  else if (review === 'passed') {
+    const step = Math.min((s.review_step || 0) + 1, P.reviewIntervals.length - 1);
+    Object.assign(s, { review_step: step, review_due: at + P.reviewIntervals[step] * DAY, review_wrong: 0 });
+  }
+  if (level !== 'mastered') Object.assign(s, { review_step: null, review_due: null, review_wrong: 0 });
+  let changed = level !== state.level ? { from: state.level, to: level, rule } : null;
+  if (!changed && review === 'passed') changed = { from: level, to: level, rule: 'review_passed' };
   s.level = level;
   return { state: s, changed };
 }
@@ -144,7 +193,7 @@ export function applyAttempt(states, attempt, ctx, P = PARAMS) {
   };
 
   // the challenge's own KP; the misconception tags are recorded on it too
-  apply(attempt.kp, { correct, weight: w, guess, primary: true, write, tags });
+  apply(attempt.kp, { correct, weight: w, guess, primary: true, write, tags, revealed: attempt.outcome === 'revealed' });
   if (correct) {
     for (const kp of attempt.also || []) if (kp !== attempt.kp) apply(kp, { correct: true, weight: w * P.alsoWeight, guess, primary: false });
   } else {

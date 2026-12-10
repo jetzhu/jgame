@@ -1,0 +1,36 @@
+# Fix the bug: place 1 is index 0, so the index is one less than the place.
+id: list-create-index-03
+kp: list.create_index
+also: [io.input]
+type: fix_bug
+difficulty: 2
+title: { en: Who Came First?, zh: 谁是第一名？ }
+story:
+  en: "The racers are listed in the order they finished. Type a place and the program should print who finished there. For place 1 it should print Leo, but it prints Ava. Fix it!"
+  zh: "选手们按到达终点的顺序排在列表里。输入一个名次，程序应该打印出这个名次的选手。输入 1 时应该打印 Leo，可它却打印了 Ava。把它修好！"
+starter:
+  en: |
+    racers = ["Leo", "Ava", "Kai", "Zoe"]
+    place = int(input("Which place? "))
+    print(racers[place])
+  zh: |
+    racers = ["Leo", "Ava", "Kai", "Zoe"]
+    place = int(input("第几名？"))
+    print(racers[place])
+solution:
+  en: |
+    racers = ["Leo", "Ava", "Kai", "Zoe"]
+    place = int(input("Which place? "))
+    print(racers[place - 1])
+  zh: |
+    racers = ["Leo", "Ava", "Kai", "Zoe"]
+    place = int(input("第几名？"))
+    print(racers[place - 1])
+tests:
+  - { kind: stdout, stdin: "1\n", expect_stdout: "Leo\n", visible: true, tags_on_fail: [list.index_from_zero] }
+  - { kind: stdout, stdin: "4\n", expect_stdout: "Zoe\n", visible: true, tags_on_fail: [list.index_from_zero] }
+  - { kind: stdout, stdin: "2\n", expect_stdout: "Ava\n", tags_on_fail: [list.index_from_zero] }
+hints:
+  - { en: "People count places from 1. What does Python count list spots from?", zh: "人们数名次从 1 开始。Python 数列表的位置从几开始？" }
+  - { en: "Place 1 is at index 0, place 2 is at index 1. What do you notice?", zh: "第 1 名在索引 0，第 2 名在索引 1。你发现了什么规律？" }
+  - { en: "Change the index on the last line so it is one less than the place.", zh: "改一改最后一行的索引，让它比名次小 1。" }

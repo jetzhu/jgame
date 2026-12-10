@@ -1,0 +1,40 @@
+# Fix the bug: rest = songs is not a copy, so pop(0) also removes a song from the caller's playlist.
+id: list-aliasing-03
+kp: list.aliasing
+also: [list.mutate, func.params]
+type: fix_bug
+difficulty: 3
+title: { en: Skip the First Song, zh: 跳过第一首歌 }
+story:
+  en: "without_first(songs) should give back the songs after the first one. Sam's own playlist must stay the same. But Sam's playlist loses a song too! Fix it."
+  zh: "without_first(songs) 应该返回第一首之后的那些歌。小山自己的播放列表必须保持不变。可是现在小山的播放列表也少了一首歌！把它修好。"
+starter: |
+  def without_first(songs):
+      rest = songs
+      rest.pop(0)
+      return rest
+
+
+  playlist = ["Sunny", "Rain", "Stars"]
+  later = without_first(playlist)
+  print(later)
+  print(playlist)
+solution: |
+  def without_first(songs):
+      rest = songs[:]
+      rest.pop(0)
+      return rest
+
+
+  playlist = ["Sunny", "Rain", "Stars"]
+  later = without_first(playlist)
+  print(later)
+  print(playlist)
+tests:
+  - { kind: stdout, expect_stdout: "['Rain', 'Stars']\n['Sunny', 'Rain', 'Stars']\n", visible: true, tags_on_fail: [list.alias_not_copy] }
+  - { kind: call, fn: without_first, args: [["Hop", "Skip", "Jump"]], check: "result == ['Skip', 'Jump'] and args[0] == ['Hop', 'Skip', 'Jump']", check_text: { en: "gives back ['Skip', 'Jump'] and the list given in stays ['Hop', 'Skip', 'Jump']", zh: "返回 ['Skip', 'Jump']，并且传进去的列表还是 ['Hop', 'Skip', 'Jump']" }, visible: true, tags_on_fail: [list.alias_not_copy] }
+  - { kind: call, fn: without_first, args: [["Solo"]], check: "result == [] and args[0] == ['Solo']", check_text: { en: "gives back [] and the list given in stays ['Solo']", zh: "返回 []，并且传进去的列表还是 ['Solo']" }, tags_on_fail: [list.alias_not_copy] }
+hints:
+  - { en: "Run it. The first line printed is right. Why is the second line wrong?", zh: "运行一下。打印的第一行是对的。为什么第二行不对？" }
+  - { en: "rest = songs does not make a copy. rest, songs and playlist are three names for one list.", zh: "rest = songs 不会复制列表。rest、songs 和 playlist 是同一个列表的三个名字。" }
+  - { en: "On line 2, give rest a copy of the list instead. A slice of the whole list makes a new list.", zh: "在第 2 行，改成让 rest 拿到列表的副本。把整个列表切一片，就会得到一个新列表。" }

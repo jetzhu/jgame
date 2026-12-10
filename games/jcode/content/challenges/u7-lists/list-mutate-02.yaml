@@ -1,0 +1,24 @@
+# Type detective (value): append changes the list and gives back None, so storing its answer loses the list.
+id: list-mutate-02
+kp: list.mutate
+type: type_detective
+difficulty: 2
+title: { en: Where Did My Pets Go?, zh: 我的宠物去哪了？ }
+story:
+  en: "Leo adds a fish to his list of pets. He stores the answer of append back in pets. What is in pets now?"
+  zh: "小乐往他的宠物列表里加了一条鱼。他把 append 的结果又存回了 pets。现在 pets 里是什么？"
+code: |
+  pets = ["cat", "dog"]
+  pets = pets.append("fish")
+ask: value
+probe: pets
+choices: ["['cat', 'dog', 'fish']", "None", "['fish']", "['cat', 'dog']"]
+explain:
+  en: "append changes the list itself, then gives back None (nothing). The second line stores that None in pets, so the list is lost. Just write pets.append(\"fish\") on its own, without pets = in front."
+  zh: "append 直接改变列表本身，然后返回 None（什么都没有）。第二行把这个 None 存进了 pets，于是列表就丢了。只要单独写 pets.append(\"fish\") 就行，前面不要加 pets =。"
+hints:
+  - { en: "There are two jobs here: append changes the list, and then = stores something. What does it store?", zh: "这里有两件事：append 改变列表，然后 = 存下一个东西。存下的是什么？" }
+  - { en: "append does its work on the list itself. What does it hand back when it is done?", zh: "append 是直接在列表上干活的。干完以后，它交回来的是什么？" }
+choice_tags:
+  "['cat', 'dog', 'fish']": [list.method_returns_none]
+  "['cat', 'dog']": [list.method_returns_none]

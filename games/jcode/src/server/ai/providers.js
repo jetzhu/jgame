@@ -168,6 +168,12 @@ function mockProvider(p) {
       const zh = system.includes('简体中文') && !/english/i.test(said);
       const stricter = /broke a rule|违反了规则/.test(last);
       if (/fail/i.test(said)) throw new ProviderError('unavailable', 'mock failure');
+      if (last.includes('<weekly_facts>')) {
+        const text = system.includes('简体中文')
+          ? '这周孩子练习了几次，进步很明显。数字和文字的区别还需要多练。下周可以先做几道复习题，再继续学新的技能。'
+          : 'Your child practiced on a few days this week and moved up in several skills. Telling numbers from text still trips them up now and then. Next week, start with the reviews that are due, then keep going with the next skill.';
+        return { text, model: p.model || 'mock', usage: { input: 800 + calls, output: 80, cache_read: 0, cache_write: 0 } };
+      }
       let text;
       if (/leak once/i.test(said) && !stricter) text = `Here you go:\n\`\`\`python\n${solution}\n\`\`\``;
       else if (/leak/i.test(said) && !/leak once/i.test(said)) text = `Here you go:\n\`\`\`python\n${solution}\n\`\`\``;

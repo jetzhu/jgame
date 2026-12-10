@@ -1,0 +1,38 @@
+# Write a function: a dictionary of lists; look up the list, then work with it (missing name → 0).
+id: dict-nested-04
+kp: dict.nested
+also: [dict.methods, list.builtins]
+type: write_function
+difficulty: 4
+title: { en: Game Night Points, zh: 游戏之夜的分数 }
+story:
+  en: "rounds is a dictionary. Each key is a player, and each value is a list of their points, like {\"Mia\": [3, 5, 2], \"Leo\": [4]}. Write total_points(rounds, name) that gives back that player's total. If the player isn't there, give back 0."
+  zh: "rounds 是一个字典。每个键是一个玩家，每个值是这个玩家每一轮得分的列表，比如 {\"Mia\": [3, 5, 2], \"Leo\": [4]}。编写函数 total_points(rounds, name)，返回这个玩家的总分。如果没有这个玩家，就返回 0。"
+starter:
+  en: |
+    def total_points(rounds, name):
+        # your code here
+        pass
+
+
+    print(total_points({"Mia": [3, 5, 2], "Leo": [4]}, "Mia"))
+  zh: |
+    def total_points(rounds, name):
+        # 在这里写代码
+        pass
+
+
+    print(total_points({"Mia": [3, 5, 2], "Leo": [4]}, "Mia"))
+solution: |
+  def total_points(rounds, name):
+      return sum(rounds.get(name, []))
+tests:
+  - { kind: call, fn: total_points, args: [{ Mia: [3, 5, 2], Leo: [4] }, Mia], expect: 10, visible: true, tags_on_fail: [types.name_vs_text] }
+  - { kind: call, fn: total_points, args: [{ Mia: [3, 5, 2], Leo: [4] }, Leo], expect: 4, visible: true, tags_on_fail: [types.name_vs_text] }
+  - { kind: call, fn: total_points, args: [{Mia: [3, 5, 2], Leo: [4] }, Ava], expect: 0, tags_on_fail: [dict.missing_key] }
+  - { kind: call, fn: total_points, args: [{Sam: [] }, Sam], expect: 0, tags_on_fail: [dict.missing_key] }
+  - { kind: call, fn: total_points, args: [{ Kai: [1, 1, 1, 1], Zoe: [10, 20] }, Zoe], expect: 30 }
+hints:
+  - { en: "First get the list for that player. Then add up the numbers in the list.", zh: "先拿到这个玩家的列表，再把列表里的数加起来。" }
+  - { en: "If the name is not a key, there is nothing to add. You can check with in, or use get with a default.", zh: "如果这个名字不是字典的键，就没有东西可加。可以用 in 先检查一下，或者用 get 并给一个默认值。" }
+  - { en: "sum works on a whole list, even an empty one.", zh: "sum 可以把整个列表加起来，空列表也行。" }

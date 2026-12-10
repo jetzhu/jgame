@@ -103,3 +103,43 @@ export function userTurn({ challenge: c, solution, locale, attempt = {}, coachin
   out += section('kid_says', clip(question, 300));
   return out;
 }
+
+// ------------------------------------------------------------------------------------------ weekly summary (parents)
+
+const SUMMARY_RULES = `You write a short weekly note to a parent about their child's Python practice on jcode, a practice site for kids
+aged 10-14 that follows Khan Academy's Intro to Computer Science - Python course.
+
+- Use only the facts given in <weekly_facts>. Never invent numbers, skills or events. If little happened, say so kindly.
+- 4 to 6 sentences of plain text: no headings, lists, markdown or code.
+- Start with what went well, then what is still hard (use the mistakes, described in everyday words), then one concrete
+  suggestion for next week (due reviews first, then the skills to work on).
+- Warm and specific, never judging. Call the child "your child"; you do not know their name or gender.
+- Talk about skills and mistakes in plain words, not internal ids.`;
+
+const SUMMARY_LANG = {
+  en: 'Write in English.',
+  zh: '用简体中文写，语气亲切自然。称呼孩子为“孩子”。',
+};
+
+export const summarySystem = (locale) => `${SUMMARY_RULES}\n\n${SUMMARY_LANG[locale] || SUMMARY_LANG.en}`;
+
+/** The facts for one week, already in the parent's language. */
+export const summaryTurn = (facts) => `<weekly_facts>\n${JSON.stringify(facts, null, 2)}\n</weekly_facts>\n\nWrite the note.`;
+
+/** A summary must be prose in the right language and not too long. */
+export function checkSummary(text, locale) {
+  const t = String(text || '').trim();
+  const problems = [];
+  if (t.length < 40) problems.push('empty');
+  if (/```|^#|^\s*[-*] /m.test(t)) problems.push('format');
+  const cjk = (t.match(/[\u3400-\u9fff]/g) || []).length;
+  const words = (t.match(/[A-Za-z]{2,}/g) || []).length;
+  if (locale === 'zh') {
+    if (cjk < 20 || cjk / (cjk + words) < 0.6) problems.push('wrong_language');
+    if (cjk > 500) problems.push('too_long');
+  } else {
+    if (cjk > 0) problems.push('wrong_language');
+    if (words > 220) problems.push('too_long');
+  }
+  return { ok: !problems.length, problems };
+}

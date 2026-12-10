@@ -113,6 +113,25 @@ const MIGRATIONS = [
      created_at INTEGER NOT NULL);
    CREATE INDEX seeds_by_learner ON seeds (learner_id, created_at);
    ALTER TABLE users ADD COLUMN khan_unit INTEGER;`,
+
+  // 4: the AI paragraph of a parent's weekly summary (one per child, week and language; written again replaces it).
+  // Its cost counts toward the same monthly AI budget as Coach.
+  `CREATE TABLE summaries (
+     id INTEGER PRIMARY KEY,
+     learner_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+     week_start TEXT NOT NULL,
+     locale TEXT NOT NULL,
+     text TEXT NOT NULL,
+     provider TEXT,
+     model TEXT,
+     local INTEGER NOT NULL DEFAULT 0,
+     input_tokens INTEGER,
+     output_tokens INTEGER,
+     cost_usd REAL NOT NULL DEFAULT 0,
+     latency_ms INTEGER,
+     created_at INTEGER NOT NULL);
+   CREATE INDEX summaries_by_learner ON summaries (learner_id, week_start, locale, created_at);
+   CREATE INDEX summaries_by_time ON summaries (created_at);`,
 ];
 
 const json = (s, fallback) => {
@@ -461,9 +480,30 @@ export class Store {
     return { cloud: Number(r.cloud), local: Number(r.local) };
   }
 
-  /** Estimated $ spent on AI calls since `since`. */
+  /** Estimated $ spent on AI calls (Coach and weekly summaries) since `since`. */
   aiCost(since) {
-    return Number(this.q('SELECT COALESCE(SUM(cost_usd), 0) AS c FROM tutor_messages WHERE created_at >= ?').get(since).c);
+    const coach = this.q('SELECT COALESCE(SUM(cost_usd), 0) AS c FROM tutor_messages WHERE created_at >= ?').get(since).c;
+    const summaries = this.q('SELECT COALESCE(SUM(cost_usd), 0) AS c FROM summaries WHERE created_at >= ?').get(since).c;
+    return Number(coach) + Number(summaries);
+  }
+
+  // ------------------------------------------------------------------------------------------ weekly summaries
+
+  /** The latest AI paragraph for a child's week in one language, or null. */
+  summary(learnerId, weekStart, locale) {
+    return this.q('SELECT text, model, local, created_at FROM summaries WHERE learner_id = ? AND week_start = ? AND locale = ? ORDER BY created_at DESC, id DESC LIMIT 1').get(learnerId, weekStart, locale) || null;
+  }
+
+  /** How many AI paragraphs were written for this child's week (any language): a cap against runaway costs. */
+  summaryCount(learnerId, weekStart) {
+    return Number(this.q('SELECT COUNT(*) AS n FROM summaries WHERE learner_id = ? AND week_start = ?').get(learnerId, weekStart).n);
+  }
+
+  addSummary(m) {
+    this.q(
+      `INSERT INTO summaries (learner_id, week_start, locale, text, provider, model, local, input_tokens, output_tokens, cost_usd, latency_ms, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    ).run(m.learner_id, m.week_start, m.locale, m.text, m.provider ?? null, m.model ?? null, m.local ? 1 : 0, m.input_tokens ?? null, m.output_tokens ?? null, m.cost_usd ?? 0, m.latency_ms ?? null, this.now());
   }
 
   /** For the admin page: totals by model since `since`, and the latest calls. */
@@ -471,8 +511,10 @@ export class Store {
     const byModel = this.q(
       `SELECT provider, model, local, COUNT(*) AS calls, COALESCE(SUM(input_tokens), 0) AS input_tokens, COALESCE(SUM(output_tokens), 0) AS output_tokens,
               COALESCE(SUM(cost_usd), 0) AS cost_usd, CAST(AVG(latency_ms) AS INTEGER) AS avg_latency_ms
-       FROM tutor_messages WHERE role = 'coach' AND model IS NOT NULL AND created_at >= ? GROUP BY provider, model, local ORDER BY cost_usd DESC`,
-    ).all(since);
+       FROM (SELECT provider, model, local, input_tokens, output_tokens, cost_usd, latency_ms FROM tutor_messages WHERE role = 'coach' AND model IS NOT NULL AND created_at >= ?
+             UNION ALL SELECT provider, model, local, input_tokens, output_tokens, cost_usd, latency_ms FROM summaries WHERE model IS NOT NULL AND created_at >= ?)
+       GROUP BY provider, model, local ORDER BY cost_usd DESC`,
+    ).all(since, since);
     const recent = this.q(
       `SELECT t.created_at, t.source, t.provider, t.model, t.local, t.input_tokens, t.output_tokens, t.cost_usd, t.latency_ms, t.guard, u.display_name AS learner
        FROM tutor_messages t JOIN users u ON u.id = t.learner_id WHERE t.role = 'coach' ORDER BY t.created_at DESC, t.id DESC LIMIT ?`,

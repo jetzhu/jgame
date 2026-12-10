@@ -1,0 +1,24 @@
+# Type detective (error): the ages are text, so age + 1 mixes a str and an int.
+id: list-iterate-04
+kp: list.iterate
+also: [types.mixing_error]
+type: type_detective
+difficulty: 2
+title: { en: Next Year's Ages, zh: 明年几岁 }
+story:
+  en: "Ava typed her friends' ages into a list. She wants to print how old each friend will be next year. What happens when this code runs?"
+  zh: "小艾把朋友们的年龄输进了一个列表。她想打印每个朋友明年几岁。这段代码运行时会发生什么？"
+code: |
+  ages = ["9", "11", "10"]
+  for age in ages:
+      print(age + 1)
+ask: error
+choices: [TypeError, IndexError, ValueError, none]
+choice_tags:
+  none: [types.quoted_number, types.mixing_error]
+explain:
+  en: "Look at the quotes: the ages are text, not numbers. On the first round, age is \"9\", and \"9\" + 1 tries to add text and a number. Python stops with TypeError. To do math, turn each age into a number with int(age) first."
+  zh: "注意引号：这些年龄是文字，不是数字。第一轮时 age 是 \"9\"，\"9\" + 1 是在把文字和数字相加，Python 报错停下：TypeError。想做数学，要先用 int(age) 把每个年龄变成数字。"
+hints:
+  - { en: "Look closely at the items in the list. What is around each number?", zh: "仔细看列表里的每一项。每个数字外面有什么？" }
+  - { en: "Each age is text. What happens when you add text and a number with +?", zh: "每个年龄都是文字。用 + 把文字和数字加在一起会怎样？" }

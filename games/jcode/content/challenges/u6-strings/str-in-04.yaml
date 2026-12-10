@@ -1,0 +1,38 @@
+# Write a function: letter in "aeiou", small and capital letters both count.
+id: str-in-04
+kp: str.in
+also: [str.methods, func.return]
+type: write_function
+difficulty: 2
+title: { en: Vowel check, zh: 元音检查 }
+story:
+  en: "The vowels are a, e, i, o and u. Write a function is_vowel(letter) that gives back True if the letter is a vowel, and False if not. Capital letters count too: is_vowel(\"E\") should give back True."
+  zh: "英文的元音字母是 a、e、i、o、u。编写一个函数 is_vowel(letter)：如果这个字母是元音就返回 True，不是就返回 False。大写字母也算：is_vowel(\"E\") 应该返回 True。"
+starter:
+  en: |
+    def is_vowel(letter):
+        # your code here
+        pass
+
+
+    print(is_vowel("a"))
+  zh: |
+    def is_vowel(letter):
+        # 在这里写代码
+        pass
+
+
+    print(is_vowel("a"))
+solution: |
+  def is_vowel(letter):
+      return letter.lower() in "aeiou"
+tests:
+  - { kind: call, fn: is_vowel, args: ["a"], expect: true, visible: true, tags_on_fail: [func.print_not_return] }
+  - { kind: call, fn: is_vowel, args: ["b"], expect: false, visible: true }
+  - { kind: call, fn: is_vowel, args: ["E"], expect: true, tags_on_fail: [bool.case_matters] }
+  - { kind: call, fn: is_vowel, args: ["o"], expect: true }
+  - { kind: call, fn: is_vowel, args: ["Z"], expect: false }
+hints:
+  - { en: "Put all the vowels together in one piece of text. Where must the letter be found?", zh: "把所有元音字母放在一段文字里。这个字母要在哪里找到才算元音？" }
+  - { en: "in already gives True or False, so you can return its answer straight away.", zh: "in 本身就会得到 True 或 False，所以可以直接 return 它的答案。" }
+  - { en: "\"E\" is not in \"aeiou\". Make the letter small first, or add the capital vowels to your text.", zh: "\"E\" 不在 \"aeiou\" 里。可以先把字母变成小写，或者把大写的元音也加进那段文字。" }

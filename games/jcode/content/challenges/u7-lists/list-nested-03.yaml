@@ -1,0 +1,25 @@
+# Parsons: sum each row of a list of lists; the row total starts fresh inside the outer loop.
+id: list-nested-03
+kp: list.nested
+also: [loop.nested, loop.accumulator]
+type: parsons
+difficulty: 3
+title: { en: Points per Player, zh: 每位玩家的得分 }
+story:
+  en: "Each row holds one player's points from two rounds. Put the lines in order (and indent them) so the program prints each player's total: 8, 8 and 7."
+  zh: "每一排是一位玩家两轮的得分。把这几行排好顺序（并设置好缩进），让程序打印出每位玩家的总分：8、8、7。"
+solution: |
+  scores = [[3, 5], [4, 4], [6, 1]]
+  for row in scores:
+      total = 0
+      for s in row:
+          total = total + s
+      print(total)
+indent: kid
+distractors: ["for s in scores:"]
+tests:
+  - { kind: stdout, expect_stdout: "8\n8\n7\n", visible: true, tags_on_fail: [loop.nested_reset, loop.print_inside] }
+hints:
+  - { en: "The outer loop visits each player's row. The inner loop visits each number in that row.", zh: "外层循环走过每位玩家的那一排，内层循环走过这一排里的每个数。" }
+  - { en: "Every player's total should start from 0. Where must that line go so it happens once per player?", zh: "每位玩家的总分都要从 0 开始。这一行要放在哪里，才能每位玩家做一次？" }
+  - { en: "Print once per player, after the inner loop has added up the whole row.", zh: "每位玩家打印一次，要等内层循环把整排加完之后。" }

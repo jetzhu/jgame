@@ -1,0 +1,36 @@
+# Fix the bug: input() gives text, but the dictionary's keys are numbers.
+id: dict-basics-03
+kp: dict.basics
+also: [io.input, types.convert]
+type: fix_bug
+difficulty: 3
+title: { en: Who Sits Here?, zh: 谁坐在这里？ }
+story:
+  en: "Each seat in class has a number. Leo's program asks for a seat number and prints who sits there. But it crashes with a KeyError, even for seat 2! Fix it."
+  zh: "教室里每个座位都有编号。小乐的程序问一个座位号，然后打印谁坐在那里。可是它会崩溃，出现 KeyError，就算输入 2 也一样！把它修好。"
+starter:
+  en: |
+    seats = {1: "Mia", 2: "Omar", 3: "Zoe", 4: "Kai"}
+    seat = input("Seat number: ")
+    print(seats[seat])
+  zh: |
+    seats = {1: "Mia", 2: "Omar", 3: "Zoe", 4: "Kai"}
+    seat = input("座位号：")
+    print(seats[seat])
+solution:
+  en: |
+    seats = {1: "Mia", 2: "Omar", 3: "Zoe", 4: "Kai"}
+    seat = int(input("Seat number: "))
+    print(seats[seat])
+  zh: |
+    seats = {1: "Mia", 2: "Omar", 3: "Zoe", 4: "Kai"}
+    seat = int(input("座位号："))
+    print(seats[seat])
+tests:
+  - { kind: stdout, stdin: "2\n", expect_stdout: "Omar\n", visible: true, tags_on_fail: [io.input_is_str, dict.key_type] }
+  - { kind: stdout, stdin: "4\n", expect_stdout: "Kai\n", visible: true, tags_on_fail: [io.input_is_str, dict.key_type] }
+  - { kind: stdout, stdin: "1\n", expect_stdout: "Mia\n", tags_on_fail: [io.input_is_str, dict.key_type] }
+hints:
+  - { en: "The keys in seats have no quotes. What type are they?", zh: "seats 里的键没有引号。它们是什么类型？" }
+  - { en: "What type does input() always give you? \"2\" and 2 are different keys.", zh: "input() 给你的永远是什么类型？\"2\" 和 2 是两个不同的键。" }
+  - { en: "Change line 2 so seat becomes a number.", zh: "改一改第 2 行，让 seat 变成数字。" }

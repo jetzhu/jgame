@@ -1,0 +1,30 @@
+# Fill in: the same number ends one slice and starts the next, so no letter is lost or doubled.
+id: str-slice-02
+kp: str.slice
+also: [ops.intdiv_mod, io.input]
+type: fill
+difficulty: 2
+title: { en: Two halves, zh: 一分为二 }
+story:
+  en: "Kai cuts a word in two halves and prints each half on its own line. For popcorn it prints pop, then corn. An odd letter goes to the second half. Fill in the two slices."
+  zh: "小凯把一个单词切成两半，每一半打印一行。输入 popcorn 时，先打印 pop，再打印 corn。多出来的一个字母归后一半。把两个切片填好。"
+template:
+  en: |
+    word = input("Word: ")
+    half = len(word) // 2
+    print(word[___])
+    print(word[___])
+  zh: |
+    word = input("单词：")
+    half = len(word) // 2
+    print(word[___])
+    print(word[___])
+blanks: [":half", "half:"]
+tests:
+  - { kind: stdout, stdin: "popcorn\n", expect_stdout: "pop\ncorn\n", visible: true }
+  - { kind: stdout, stdin: "moon\n", expect_stdout: "mo\non\n", visible: true }
+  - { kind: stdout, stdin: "cupcake\n", expect_stdout: "cup\ncake\n" }
+  - { kind: stdout, stdin: "hi\n", expect_stdout: "h\ni\n" }
+hints:
+  - { en: "The first half starts at the beginning. The second half goes all the way to the end. What can you leave out in each slice?", zh: "前一半从开头开始，后一半一直到结尾。每个切片里可以省略哪个数字？" }
+  - { en: "The end number of a slice is not included. So the first half can stop at half, and the second half can start at half.", zh: "切片的结尾数字不包括在内。所以前一半可以在 half 停下，后一半可以从 half 开始。" }

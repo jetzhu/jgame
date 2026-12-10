@@ -1,0 +1,27 @@
+# Fill in: walk through every position with range(len(word)).
+id: str-index-len-04
+kp: str.index_len
+also: [loop.for_range]
+type: fill
+difficulty: 2
+title: { en: Number the letters, zh: 给字母编号 }
+story:
+  en: "Leo wants to see the number of every letter in a word. For cat it should print 0 c, then 1 a, then 2 t. Fill in the blanks."
+  zh: "小乐想看看单词里每个字母的编号。输入 cat 时，应该依次打印 0 c、1 a、2 t。把空填上。"
+template:
+  en: |
+    word = input("Word: ")
+    for i in range(___(word)):
+        print(i, word[___])
+  zh: |
+    word = input("单词：")
+    for i in range(___(word)):
+        print(i, word[___])
+blanks: [len, i]
+tests:
+  - { kind: stdout, stdin: "cat\n", expect_stdout: "0 c\n1 a\n2 t\n", visible: true }
+  - { kind: stdout, stdin: "moon\n", expect_stdout: "0 m\n1 o\n2 o\n3 n\n", visible: true }
+  - { kind: stdout, stdin: "a\n", expect_stdout: "0 a\n" }
+hints:
+  - { en: "How many times should the loop run for cat? Which command counts the letters?", zh: "输入 cat 时，循环应该转几圈？哪个命令能数出字母的个数？" }
+  - { en: "Inside the loop, i is the number of the letter. Use it to pick that letter out of word.", zh: "在循环里，i 就是字母的编号。用它从 word 里取出对应的字母。" }

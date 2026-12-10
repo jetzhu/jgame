@@ -1,0 +1,32 @@
+# Fix the bug: the last letter is at len(word) - 1, not len(word).
+id: str-index-len-03
+kp: str.index_len
+also: [io.input]
+type: fix_bug
+difficulty: 2
+title: { en: Last letter, zh: 最后一个字母 }
+story:
+  en: "Zoe's program should show the last letter of any word. But it crashes with IndexError. Fix it!"
+  zh: "小卓的程序应该显示任何单词的最后一个字母，可是它一运行就报 IndexError。把它修好！"
+starter:
+  en: |
+    word = input("Type a word: ")
+    print("Last letter:", word[len(word)])
+  zh: |
+    word = input("输入一个单词：")
+    print("最后一个字母是", word[len(word)])
+solution:
+  en: |
+    word = input("Type a word: ")
+    print("Last letter:", word[-1])
+  zh: |
+    word = input("输入一个单词：")
+    print("最后一个字母是", word[-1])
+tests:
+  - { kind: stdout, stdin: "pizza\n", expect_stdout: { en: "Last letter: a\n", zh: "最后一个字母是 a\n" }, visible: true, tags_on_fail: [str.index_past_end] }
+  - { kind: stdout, stdin: "cat\n", expect_stdout: { en: "Last letter: t\n", zh: "最后一个字母是 t\n" }, visible: true, tags_on_fail: [str.index_past_end] }
+  - { kind: stdout, stdin: "Z\n", expect_stdout: { en: "Last letter: Z\n", zh: "最后一个字母是 Z\n" }, tags_on_fail: [str.index_past_end] }
+hints:
+  - { en: "For cat, len(word) is 3. Which numbers do the letters c, a and t have?", zh: "对于 cat，len(word) 是 3。c、a、t 这三个字母的编号分别是几？" }
+  - { en: "The last letter's number is one less than the length. Python also has a short way to say \"the last one\".", zh: "最后一个字母的编号比长度小 1。Python 还有一种简单的写法，专门表示“最后一个”。" }
+  - { en: "Change only what is inside the square brackets.", zh: "只要改方括号里面的内容。" }

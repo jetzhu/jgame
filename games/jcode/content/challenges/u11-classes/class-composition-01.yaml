@@ -1,0 +1,47 @@
+# Predict: a Team holds the Player objects themselves (not copies), so changing a player later shows up in the team.
+id: class-composition-01
+kp: class.composition
+also: [list.iterate]
+type: predict
+difficulty: 4
+title: { en: Super Sam, zh: 超级小山 }
+story:
+  en: "The Rockets team keeps a list of Player objects. Sam joins the team, and after that he scores more goals. What will this program print?"
+  zh: "Rockets 队里有一个装着 Player 对象的列表。小山先加入了球队，之后又进了更多的球。这个程序会打印出什么？"
+code: |
+  class Player:
+      def __init__(self, name, goals):
+          self.name = name
+          self.goals = goals
+
+  class Team:
+      def __init__(self, name):
+          self.name = name
+          self.players = []
+
+      def add(self, player):
+          self.players.append(player)
+
+      def total_goals(self):
+          total = 0
+          for p in self.players:
+              total = total + p.goals
+          return total
+
+  team = Team("Rockets")
+  team.add(Player("Ava", 3))
+  team.add(Player("Omar", 2))
+  sam = Player("Sam", 1)
+  team.add(sam)
+  sam.goals = 4
+  print(len(team.players), team.total_goals())
+choices: ["3 9", "3 6", "2 5"]
+explain:
+  en: "The team has 3 players. The list does not hold a copy of Sam: it holds the same Sam object that the name sam points to. So when sam.goals becomes 4, the team sees 4 too. 3 + 2 + 4 = 9."
+  zh: "球队里有 3 名球员。列表里放的不是小山的复制品，而是变量 sam 指向的那同一个对象。所以 sam.goals 变成 4 以后，球队里看到的也是 4。3 + 2 + 4 = 9。"
+hints:
+  - { en: "Count the add calls first. How many players are in the list?", zh: "先数一数调用了几次 add。列表里有几名球员？" }
+  - { en: "After team.add(sam), are sam and the last player in the list two objects, or the same one?", zh: "执行 team.add(sam) 以后，sam 和列表里最后那名球员是两个对象，还是同一个对象？" }
+  - { en: "total_goals adds up the goals each player has at the moment it is called, at the very end.", zh: "total_goals 加起来的，是它在最后被调用那一刻每名球员的进球数。" }
+choice_tags:
+  3 6: [class.object_copied]

@@ -6,14 +6,14 @@
 //    gap        a misconception seen at least twice in the last 10 attempts → a KP it points at
 //    easier     2 misses in a row on a KP → an easier challenge there, or a prerequisite that is not solid yet
 //    continue   keep going on the KP just practiced while it is not Proficient (at most 3 in a row unless it is a gap)
+//    review     a KP due for review: a Mastered KP's spaced review, or a Proficient KP's mastery check (3 days
+//               later). Reviews are mixed in between new things: one when the last challenge was not a review
 //    next       the first KP in course order whose prerequisites are Familiar or better and that is not Proficient
-//    review     a Proficient KP whose review is due (3 days later); success there makes it Mastered
-//    more       anything still unsolved
+//    more       anything still unsolved, then any due review
 // 2. Which challenge in it: predicted success P = p(1−slip) + (1−p)·guess, adjusted for difficulty, closest to the
 //    target (0.78; 0.9 after misses, 0.65 after 3 clean successes), avoiding ones seen recently, solved or revealed.
-import { PARAMS, LEVELS, WRITE_TYPES } from './mastery.js';
+import { PARAMS, LEVELS, WRITE_TYPES, reviewsDue } from './mastery.js';
 
-const DAY = 86400000;
 const rank = (l) => LEVELS.indexOf(l || 'new');
 export const TARGET = { normal: 0.78, easier: 0.9, harder: 0.65 };
 
@@ -93,6 +93,15 @@ export function recommend({ content, states = {}, c = {}, history = [], now = Da
     if (rank(level(lastKp)) < rank('proficient') && streak < 3 && hasOpen(k)) pick = { kp: k, reason: 'continue' };
   }
 
+  // review: something due, every other challenge (not right after one), so new learning keeps going
+  const due = reviewsDue(states, now, P).filter((r) => kpById.has(r.kp));
+  const lastAt = history.at(-1)?.at;
+  const lastWasReview = lastKp && lastAt != null && states[lastKp]?.review_at === lastAt;
+  if (!pick && due.length && !lastWasReview) {
+    const r = due.find((x) => x.kp !== lastKp) || due[0];
+    pick = { kp: kpById.get(r.kp), reason: r.kind === 'review' ? 'review' : 'mastery_check', review: true };
+  }
+
   // next on the frontier, in course order; KPs the warm-up or Khan already showed as known (Familiar without practice)
   // come after the ones the kid has not met, so a kid who knows the basics is not sent back to them
   if (!pick) {
@@ -102,16 +111,14 @@ export function recommend({ content, states = {}, c = {}, history = [], now = Da
     if (k) pick = { kp: k, reason: 'next' };
   }
 
-  // review due
-  if (!pick) {
-    const due = kps.find((k) => level(k.id) === 'proficient' && states[k.id]?.proficient_at && now - states[k.id].proficient_at >= P.reviewDays * DAY);
-    if (due) pick = { kp: due, reason: 'review', review: true };
-  }
-
-  // anything left
+  // anything left, then a due review even right after another one
   if (!pick) {
     const k = kps.find((x) => hasOpen(x));
     if (k) pick = { kp: k, reason: 'more' };
+  }
+  if (!pick && due.length) {
+    const r = due.find((x) => x.kp !== lastKp) || due[0];
+    pick = { kp: kpById.get(r.kp), reason: r.kind === 'review' ? 'review' : 'mastery_check', review: true };
   }
   if (!pick) return null;
 
@@ -127,7 +134,8 @@ export function recommend({ content, states = {}, c = {}, history = [], now = Da
     const st = c[id];
     if (id === after && pick.kp.challenges.length > 1) continue;
     let score = Math.abs(predictSuccess(state, ch, P) - target);
-    if (pick.review) score += WRITE_TYPES.includes(ch.type) ? 0 : 0.5; // reviews count when they are code challenges
+    // a review counts best on a challenge not solved before (then any code challenge: solving again counts half)
+    if (pick.review) score += (st?.solved ? 0.6 : 0) + (WRITE_TYPES.includes(ch.type) ? 0 : 0.4);
     else if (st?.solved) score += 2;
     if (st?.revealed) score += 1;
     if (seen.has(id)) score += 0.5;

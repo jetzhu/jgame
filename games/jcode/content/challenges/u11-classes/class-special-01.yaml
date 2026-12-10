@@ -1,0 +1,30 @@
+# Predict: without __eq__, == asks "is it the very same object?", not "do they look the same?".
+id: class-special-01
+kp: class.special
+also: [class.objects]
+type: predict
+difficulty: 3
+title: { en: Twin Cards, zh: 双胞胎卡牌 }
+story:
+  en: "Omar has two Dragon cards with the same power. c is not a new card: it is another name for card a. What will this program print?"
+  zh: "小欧有两张一模一样的 Dragon 卡，力量也一样。c 不是一张新卡，它只是卡 a 的另一个名字。这个程序会打印出什么？"
+code: |
+  class Card:
+      def __init__(self, name, power):
+          self.name = name
+          self.power = power
+
+  a = Card("Dragon", 9)
+  b = Card("Dragon", 9)
+  c = a
+  print(a == b)
+  print(a == c)
+choices: ["False\nTrue", "True\nTrue", "True\nFalse", "False\nFalse"]
+explain:
+  en: "Card has no __eq__ method, so == can't compare names or powers. It only checks if both sides are the very same object. a and b are two separate cards, so a == b is False. c is just another name for a, so a == c is True. Add an __eq__ method to decide what \"equal\" means for your cards."
+  zh: "Card 没有 __eq__ 方法，所以 == 不会去比较名字和力量，只会检查两边是不是同一个对象。a 和 b 是两张不同的卡，所以 a == b 是 False。c 只是 a 的另一个名字，所以 a == c 是 True。想让 Python 知道两张卡什么时候算“相等”，就要加一个 __eq__ 方法。"
+hints:
+  - { en: "How many Card objects does the program really make? Count the times Card(...) is called.", zh: "这个程序真正做出了几个 Card 对象？数一数 Card(...) 被调用了几次。" }
+  - { en: "Python can't guess what makes two of your cards equal. Without __eq__, == only asks: is it the same object?", zh: "Python 猜不到你的两张卡怎样才算相等。没有 __eq__ 时，== 只会问：是同一个对象吗？" }
+choice_tags:
+  "True\nTrue": [class.eq_identity]

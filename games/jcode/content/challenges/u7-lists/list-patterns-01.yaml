@@ -1,0 +1,27 @@
+# Predict: the "best so far" variable is reset inside the loop, so only the last word counts.
+id: list-patterns-01
+kp: list.patterns
+also: [loop.accumulator]
+type: predict
+difficulty: 3
+title: { en: The Longest Word, zh: 最长的单词 }
+story:
+  en: "Sam wants to find the longest word in his list. His loop keeps the longest word so far. What will this program print?"
+  zh: "小山想找出列表里最长的单词。他的循环一路记着“到目前为止最长的单词”。这个程序会打印出什么？"
+code: |
+  words = ["cat", "apple", "sun", "sky"]
+  for w in words:
+      longest = ""
+      if len(w) > len(longest):
+          longest = w
+  print(longest)
+choices: ["apple", "sky", "cat", "sun"]
+choice_tags:
+  apple: [loop.reset_inside]
+explain:
+  en: "longest = \"\" is inside the loop, so it is wiped at the start of every round. Then every word is longer than \"\", so longest always becomes the current word. After the last round it is sky. Put longest = \"\" before the loop to remember the best word."
+  zh: "longest = \"\" 写在循环里面，所以每一轮开始时它都会被清空。然后每个单词都比 \"\" 长，所以 longest 总是变成当前这个单词。最后一轮结束后，它是 sky。把 longest = \"\" 放到循环前面，才能记住最长的那个。"
+hints:
+  - { en: "Which lines run again on every round of the loop?", zh: "循环的每一轮，哪几行会再运行一次？" }
+  - { en: "What is longest right before the if, on every round?", zh: "每一轮在 if 之前，longest 是什么？" }
+  - { en: "Follow the last round only. What is w, and what does longest become?", zh: "只看最后一轮。w 是什么？longest 变成了什么？" }

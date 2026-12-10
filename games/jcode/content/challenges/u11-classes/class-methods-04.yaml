@@ -1,0 +1,60 @@
+# Write a method: it reads and changes the object's attribute through self, and returns True or False.
+id: class-methods-04
+kp: class.methods
+also: [cond.if, func.return]
+type: write_function
+difficulty: 3
+title: { en: Piggy Bank, zh: 小猪存钱罐 }
+story:
+  en: "Write the spend(n) method for PiggyBank. If there are at least n coins, take n coins out and give back True. If not, leave the coins alone and give back False."
+  zh: "为 PiggyBank 写出 spend(n) 方法。如果罐子里至少有 n 枚硬币，就拿出 n 枚，并返回 True；如果不够，就不动硬币，返回 False。"
+starter:
+  en: |
+    class PiggyBank:
+        def __init__(self, coins):
+            self.coins = coins
+
+        def spend(self, n):
+            # your code here
+            pass
+
+
+    pig = PiggyBank(10)
+    print(pig.spend(4), pig.coins)
+    print(pig.spend(9), pig.coins)
+  zh: |
+    class PiggyBank:
+        def __init__(self, coins):
+            self.coins = coins
+
+        def spend(self, n):
+            # 在这里写代码
+            pass
+
+
+    pig = PiggyBank(10)
+    print(pig.spend(4), pig.coins)
+    print(pig.spend(9), pig.coins)
+solution: |
+  class PiggyBank:
+      def __init__(self, coins):
+          self.coins = coins
+
+      def spend(self, n):
+          if n <= self.coins:
+              self.coins = self.coins - n
+              return True
+          return False
+tests:
+  - { kind: call, fn: PiggyBank, args: [10], check: "result.spend(4) is True and result.coins == 6", visible: true,
+      check_text: { en: "PiggyBank(10).spend(4) gives back True and leaves 6 coins", zh: "PiggyBank(10).spend(4) 返回 True，罐子里还剩 6 枚" } }
+  - { kind: call, fn: PiggyBank, args: [3], check: "result.spend(5) is False and result.coins == 3", visible: true,
+      check_text: { en: "PiggyBank(3).spend(5) gives back False and still has 3 coins", zh: "PiggyBank(3).spend(5) 返回 False，罐子里还是 3 枚" } }
+  - { kind: call, fn: PiggyBank, args: [5], check: "result.spend(5) is True and result.coins == 0",
+      check_text: { en: "PiggyBank(5).spend(5) gives back True and leaves 0 coins", zh: "PiggyBank(5).spend(5) 返回 True，罐子里剩 0 枚" } }
+  - { kind: call, fn: PiggyBank, args: [10], check: "[result.spend(3), result.spend(3), result.spend(3), result.spend(3)] == [True, True, True, False] and result.coins == 1",
+      check_text: { en: "from 10 coins, spending 3 four times works three times and leaves 1 coin", zh: "从 10 枚开始，连花四次 3 枚，前三次成功，最后剩 1 枚" } }
+hints:
+  - { en: "Two things can happen: there are enough coins, or there are not. Which Python tool picks between two paths?", zh: "可能有两种情况：硬币够，或者不够。Python 里用什么来在两条路中选一条？" }
+  - { en: "Inside the method, the coins are self.coins. Compare n with them, and change them only when there are enough.", zh: "在方法里面，硬币数是 self.coins。拿 n 和它比较，只有够的时候才改变它。" }
+  - { en: "Replace pass with an if. Each path should end with return and True or False.", zh: "把 pass 换成一个 if。每条路最后都要用 return 交回 True 或 False。" }

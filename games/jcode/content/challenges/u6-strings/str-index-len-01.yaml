@@ -1,0 +1,22 @@
+# Predict: indexes start at 0, len counts every letter.
+id: str-index-len-01
+kp: str.index_len
+type: predict
+difficulty: 1
+title: { en: Tiger letters, zh: 老虎的字母 }
+story:
+  en: "Ava stores the word tiger. What does this code print?"
+  zh: "小艾把单词 tiger 存进了变量。这段代码会打印出什么？"
+code: |
+  pet = "tiger"
+  print(pet[1])
+  print(len(pet))
+choices: ["i\n5", "t\n5", "i\n4"]
+explain:
+  en: "Python counts positions from 0. pet[0] is t, so pet[1] is i. len counts the letters: t, i, g, e, r makes 5."
+  zh: "Python 从 0 开始数位置。pet[0] 是 t，所以 pet[1] 是 i。len 数的是字母个数：t、i、g、e、r，一共 5 个。"
+hints:
+  - { en: "Which number does Python give to the very first letter?", zh: "Python 给第一个字母的编号是几？" }
+  - { en: "len does not care where counting starts. It just counts how many letters there are.", zh: "len 不管编号从几开始，它只数一共有几个字母。" }
+choice_tags:
+  "t\n5": [str.index_from_zero]

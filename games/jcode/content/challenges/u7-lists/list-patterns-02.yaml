@@ -1,0 +1,29 @@
+# Fill in: filter pattern: start an empty list before the loop, append the ones you want.
+id: list-patterns-02
+kp: list.patterns
+also: [list.mutate, cond.if]
+type: fill
+difficulty: 2
+title: { en: Tall Sunflowers, zh: 高高的向日葵 }
+story:
+  en: "Omar's sunflowers can go to the fair if they are 60 cm or taller. tall_ones(heights) should give back a new list with only those heights. Fill in the blanks."
+  zh: "奥马尔的向日葵只要长到 60 厘米或更高，就能去参加展览。tall_ones(heights) 应该返回一个新列表，里面只有这些高度。填空。"
+template: |
+  def tall_ones(heights):
+      keep = ___
+      for h in heights:
+          if h >= 60:
+              keep.___(h)
+      return keep
+
+
+  print(tall_ones([70, 45, 60, 90]))
+blanks: ["[]", "append"]
+tests:
+  - { kind: call, fn: tall_ones, args: [[70, 45, 60, 90]], expect: [70, 60, 90], visible: true }
+  - { kind: call, fn: tall_ones, args: [[10, 20]], expect: [], visible: true }
+  - { kind: call, fn: tall_ones, args: [[100]], expect: [100] }
+  - { kind: call, fn: tall_ones, args: [[59, 60, 61]], expect: [60, 61], tags_on_fail: [cond.boundary] }
+hints:
+  - { en: "keep has to start as a list with nothing in it yet. How do you write that?", zh: "keep 一开始要是一个还什么都没有的列表。怎么写？" }
+  - { en: "Inside the if, a tall height should be added to the end of keep. Which list command adds to the end?", zh: "在 if 里面，高的那些要加到 keep 的末尾。哪个列表命令是加到末尾的？" }

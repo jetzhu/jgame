@@ -1,0 +1,23 @@
+# Type detective (value): get gives back None for a missing key, or the default you give it.
+id: dict-methods-01
+kp: dict.methods
+also: [dict.basics]
+type: type_detective
+difficulty: 2
+title: { en: The Missing Plums, zh: 不见了的李子 }
+story:
+  en: "The fruit box has apples and pears, but no plums. Leo asks for plums two different ways. What value is in b?"
+  zh: "水果箱里有 apples（苹果）和 pears（梨），可是没有 plums（李子）。小乐用两种方法去要李子。b 里面装的是什么值？"
+code: |
+  box = {"apples": 4, "pears": 2}
+  a = box.get("plums")
+  b = box.get("plums", 0)
+ask: value
+probe: b
+choices: ["0", "None", "4", "'plums'"]
+explain:
+  en: "\"plums\" is not a key in box, so get can't find it. Without a default, get gives back None (that is what a has). With a default, get gives back the default instead, so b is 0. Neither line crashes, unlike box[\"plums\"]."
+  zh: "\"plums\" 不是 box 里的键，所以 get 找不到它。不给默认值时，get 返回 None（a 里装的就是它）。给了默认值时，get 就返回这个默认值，所以 b 是 0。这两行都不会崩溃，而 box[\"plums\"] 会。"
+hints:
+  - { en: "Is \"plums\" one of the keys in box?", zh: "\"plums\" 是 box 里的一个键吗？" }
+  - { en: "The second thing you give to get is the answer to use when the key is missing.", zh: "给 get 的第二个值，就是键找不到时要用的答案。" }

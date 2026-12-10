@@ -1,0 +1,89 @@
+# Write a method: loop over the Player objects in a Team and give back the name of the top scorer.
+id: class-composition-04
+kp: class.composition
+also: [list.patterns, func.return]
+type: write_function
+difficulty: 4
+title: { en: Top Scorer, zh: 最佳射手 }
+story:
+  en: "A Team keeps a list of Player objects. Write the method top_scorer(), which gives back the name of the player with the most goals. For Ava 3, Omar 5 and Lin 2, it gives back Omar. (No two players have the same number of goals.)"
+  zh: "Team 里有一个装着 Player 对象的列表。写出 top_scorer() 方法，返回进球最多的那名球员的名字。比如 Ava 进 3 球、Omar 进 5 球、Lin 进 2 球，就返回 Omar。（不会有两名球员进球数一样。）"
+starter:
+  en: |
+    class Player:
+        def __init__(self, name, goals):
+            self.name = name
+            self.goals = goals
+
+    class Team:
+        def __init__(self):
+            self.players = []
+
+        def add(self, name, goals):
+            self.players.append(Player(name, goals))
+
+        def top_scorer(self):
+            # your code here
+            pass
+
+
+    team = Team()
+    team.add("Ava", 3)
+    team.add("Omar", 5)
+    team.add("Lin", 2)
+    print(team.top_scorer())
+  zh: |
+    class Player:
+        def __init__(self, name, goals):
+            self.name = name
+            self.goals = goals
+
+    class Team:
+        def __init__(self):
+            self.players = []
+
+        def add(self, name, goals):
+            self.players.append(Player(name, goals))
+
+        def top_scorer(self):
+            # 在这里写代码
+            pass
+
+
+    team = Team()
+    team.add("Ava", 3)
+    team.add("Omar", 5)
+    team.add("Lin", 2)
+    print(team.top_scorer())
+solution: |
+  class Player:
+      def __init__(self, name, goals):
+          self.name = name
+          self.goals = goals
+
+  class Team:
+      def __init__(self):
+          self.players = []
+
+      def add(self, name, goals):
+          self.players.append(Player(name, goals))
+
+      def top_scorer(self):
+          best = self.players[0]
+          for p in self.players:
+              if p.goals > best.goals:
+                  best = p
+          return best.name
+tests:
+  - { kind: call, fn: Team, args: [], check: "[result.add('Ava', 3), result.add('Omar', 5), result.add('Lin', 2), result.top_scorer()][-1] == 'Omar'", visible: true,
+      check_text: { en: "with Ava 3, Omar 5, Lin 2, top_scorer() gives back 'Omar'", zh: "加入 Ava 3、Omar 5、Lin 2 后，top_scorer() 返回 'Omar'" } }
+  - { kind: call, fn: Team, args: [], check: "[result.add('Zoe', 7), result.add('Kai', 1), result.top_scorer()][-1] == 'Zoe'", visible: true,
+      check_text: { en: "with Zoe 7, Kai 1, top_scorer() gives back 'Zoe'", zh: "加入 Zoe 7、Kai 1 后，top_scorer() 返回 'Zoe'" } }
+  - { kind: call, fn: Team, args: [], check: "[result.add('Sam', 0), result.top_scorer()][-1] == 'Sam'",
+      check_text: { en: "with only Sam 0, top_scorer() gives back 'Sam'", zh: "只有 Sam 0 时，top_scorer() 返回 'Sam'" } }
+  - { kind: call, fn: Team, args: [], check: "[result.add('Mia', 1), result.add('Leo', 2), result.add('Ava', 4), result.add('Omar', 6), result.top_scorer()][-1] == 'Omar'",
+      check_text: { en: "with Mia 1, Leo 2, Ava 4, Omar 6, top_scorer() gives back 'Omar'", zh: "加入 Mia 1、Leo 2、Ava 4、Omar 6 后，top_scorer() 返回 'Omar'" } }
+hints:
+  - { en: "Look at the players one by one. What do you need to remember while you look?", zh: "一个一个地看球员。看的时候，你需要记住什么？" }
+  - { en: "Keep track of the best player so far. Start with the first player in the list, then compare each player's goals with the best one's.", zh: "记住“到目前为止最好的球员”。先从列表里的第一名球员开始，再拿每名球员的进球数和他比。" }
+  - { en: "Each p in self.players is a Player object, so you can use p.goals and p.name. Give back only the name.", zh: "self.players 里的每个 p 都是一个 Player 对象，所以可以用 p.goals 和 p.name。最后只返回名字。" }

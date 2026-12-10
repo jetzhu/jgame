@@ -43,6 +43,9 @@ person who opens the link chooses their own password, so nobody else ever sees i
   units start as *Familiar*. Kids are also offered the **warm-up quests** on their home page until they have done
   them (or tried 15 challenges); a kid can always open them again at `#/warmup`. Neither ever lowers a skill they
   have practiced.
+- **Weekly summary:** at the top of each child's page under **Family**, for this week or earlier ones (‹ ›). Weeks
+  run Monday to Sunday in the server's time zone. **Write a summary with AI** costs one AI call from the monthly
+  budget (free on a local model); it is saved per week and language, at most 6 per child a week. Nothing is emailed.
 
 ## Health and logs
 

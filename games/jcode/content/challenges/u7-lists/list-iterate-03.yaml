@@ -1,0 +1,34 @@
+# Fix the bug: lap numbers start at 1 but list indexes start at 0 (IndexError at the end).
+id: list-iterate-03
+kp: list.iterate
+also: [loop.range_args, str.fstring]
+type: fix_bug
+difficulty: 2
+title: { en: Lap Times, zh: 每圈用时 }
+story:
+  en: "Kai ran 3 laps. His program should print each lap number with its time, starting from Lap 1: 52 s. But the times are wrong, and then it crashes. Fix it!"
+  zh: "小凯跑了 3 圈。他的程序应该打印每一圈的圈数和用时，从“第 1 圈：52 秒”开始。可是用时都不对，最后还崩溃了。把它修好！"
+starter:
+  en: |
+    laps = [52, 48, 50]
+    for i in range(1, len(laps) + 1):
+        print(f"Lap {i}: {laps[i]} s")
+  zh: |
+    laps = [52, 48, 50]
+    for i in range(1, len(laps) + 1):
+        print(f"第 {i} 圈：{laps[i]} 秒")
+solution:
+  en: |
+    laps = [52, 48, 50]
+    for i in range(1, len(laps) + 1):
+        print(f"Lap {i}: {laps[i - 1]} s")
+  zh: |
+    laps = [52, 48, 50]
+    for i in range(1, len(laps) + 1):
+        print(f"第 {i} 圈：{laps[i - 1]} 秒")
+tests:
+  - { kind: stdout, expect_stdout: { en: "Lap 1: 52 s\nLap 2: 48 s\nLap 3: 50 s\n", zh: "第 1 圈：52 秒\n第 2 圈：48 秒\n第 3 圈：50 秒\n" }, visible: true, tags_on_fail: [list.index_from_zero] }
+hints:
+  - { en: "Run it. Lap 1 shows 48, but 48 is the second time. Which index does the first time have?", zh: "运行一下。第 1 圈显示 48，可 48 是第二个用时。第一个用时的索引是几？" }
+  - { en: "The lap numbers 1, 2, 3 are right for printing. But the indexes of the times are 0, 1, 2.", zh: "打印圈数 1、2、3 是对的。可是用时的索引是 0、1、2。" }
+  - { en: "Keep the loop. Change the index inside the square brackets on line 3.", zh: "循环不用动。改一改第 3 行方括号里的索引。" }

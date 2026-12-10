@@ -1,0 +1,23 @@
+# Type detective (error): word[len(word)] is one step past the end.
+id: str-index-len-02
+kp: str.index_len
+also: [debug.read_traceback]
+type: type_detective
+difficulty: 2
+title: { en: One step too far, zh: 多走了一步 }
+story:
+  en: "Omar wants the last letter of cake. He uses len to find it. Does this code run fine, or does it stop with an error?"
+  zh: "小奥想取出 cake 的最后一个字母，他用 len 来找位置。这段代码能顺利运行，还是会报错停下？"
+code: |
+  word = "cake"
+  last = word[len(word)]
+ask: error
+choices: [IndexError, TypeError, none]
+explain:
+  en: "len(word) is 4, but the letters sit at 0, 1, 2 and 3. There is no word[4], so Python stops with IndexError. The last letter is word[3], or word[-1]."
+  zh: "len(word) 是 4，可是字母的位置是 0、1、2、3。根本没有 word[4]，所以 Python 报 IndexError 停下了。最后一个字母是 word[3]，也可以写 word[-1]。"
+hints:
+  - { en: "Write the letters of cake with their numbers under them, starting at 0.", zh: "把 cake 的每个字母写下来，在下面标上编号，从 0 开始。" }
+  - { en: "What is len(word)? Is there a letter with that number?", zh: "len(word) 是几？有编号是这个数的字母吗？" }
+choice_tags:
+  none: [str.index_past_end]

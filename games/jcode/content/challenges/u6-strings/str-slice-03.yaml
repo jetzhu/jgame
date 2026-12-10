@@ -1,0 +1,36 @@
+# Fix the bug: [0:2] gives only 2 letters, because the end is not included.
+id: str-slice-03
+kp: str.slice
+also: [io.input]
+type: fix_bug
+difficulty: 2
+title: { en: Short names, zh: 简短的昵称 }
+story:
+  en: "Mia's program makes a nickname from the first 3 letters of a name. Samantha should become Sam, but it gives Sa. Fix it!"
+  zh: "小米的程序用名字的前 3 个字母做昵称。Samantha 应该变成 Sam，可程序给出的是 Sa。把它修好！"
+starter:
+  en: |
+    name = input("Your name: ")
+    nick = name[0:2]
+    print("Your nickname is", nick)
+  zh: |
+    name = input("你的名字：")
+    nick = name[0:2]
+    print("你的昵称是", nick)
+solution:
+  en: |
+    name = input("Your name: ")
+    nick = name[0:3]
+    print("Your nickname is", nick)
+  zh: |
+    name = input("你的名字：")
+    nick = name[0:3]
+    print("你的昵称是", nick)
+tests:
+  - { kind: stdout, stdin: "Samantha\n", expect_stdout: { en: "Your nickname is Sam\n", zh: "你的昵称是 Sam\n" }, visible: true, tags_on_fail: [str.slice_end] }
+  - { kind: stdout, stdin: "Leonardo\n", expect_stdout: { en: "Your nickname is Leo\n", zh: "你的昵称是 Leo\n" }, visible: true, tags_on_fail: [str.slice_end] }
+  - { kind: stdout, stdin: "Zoe\n", expect_stdout: { en: "Your nickname is Zoe\n", zh: "你的昵称是 Zoe\n" }, tags_on_fail: [str.slice_end] }
+hints:
+  - { en: "Run it with Samantha. How many letters come out? How many should?", zh: "输入 Samantha 运行一下。出来了几个字母？应该是几个？" }
+  - { en: "A slice stops just before its end number. To get letters 0, 1 and 2, where must it stop?", zh: "切片在结尾数字的前一个就停下。想要第 0、1、2 个字母，应该在哪里停？" }
+  - { en: "Change one number on line 2.", zh: "改一改第 2 行的一个数字。" }

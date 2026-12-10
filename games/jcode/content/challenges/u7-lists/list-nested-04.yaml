@@ -1,0 +1,39 @@
+# Fix the bug: [["."] * cols] * rows shares one row; build each row separately in a loop.
+id: list-nested-04
+kp: list.nested
+also: [list.aliasing, list.mutate]
+type: fix_bug
+difficulty: 4
+title: { en: Treasure Map, zh: 藏宝图 }
+story:
+  en: "Omar's treasure map is a grid of dots. map_with_x(rows, cols, r, c) should put one X at row r, column c. But an X shows up in every row! Fix it."
+  zh: "奥马尔的藏宝图是一个由点组成的格子。map_with_x(rows, cols, r, c) 应该只在第 r 行、第 c 列放一个 X。可是每一行都出现了 X！把它修好。"
+starter: |
+  def map_with_x(rows, cols, r, c):
+      grid = [["."] * cols] * rows
+      grid[r][c] = "X"
+      return grid
+
+
+  for row in map_with_x(3, 4, 1, 2):
+      print(row)
+solution: |
+  def map_with_x(rows, cols, r, c):
+      grid = []
+      for i in range(rows):
+          grid.append(["."] * cols)
+      grid[r][c] = "X"
+      return grid
+
+
+  for row in map_with_x(3, 4, 1, 2):
+      print(row)
+tests:
+  - { kind: call, fn: map_with_x, args: [2, 3, 0, 1], expect: [[".", "X", "."], [".", ".", "."]], visible: true, tags_on_fail: [list.shared_rows] }
+  - { kind: call, fn: map_with_x, args: [3, 3, 2, 0], expect: [[".", ".", "."], [".", ".", "."], ["X", ".", "."]], visible: true, tags_on_fail: [list.shared_rows] }
+  - { kind: call, fn: map_with_x, args: [1, 2, 0, 0], expect: [["X", "."]] }
+  - { kind: call, fn: map_with_x, args: [4, 1, 3, 0], expect: [["."], ["."], ["."], ["X"]], tags_on_fail: [list.shared_rows] }
+hints:
+  - { en: "Change one spot, and every row changes. What does that tell you about the rows?", zh: "只改了一个位置，每一行都变了。这说明这些行是怎么回事？" }
+  - { en: "* rows puts the same row list in again and again. You need a new row list for each row.", zh: "* rows 是把同一个“行”列表一次又一次地放进去。你需要每一行都是一个新的列表。" }
+  - { en: "On line 2, start with an empty grid, then use a loop to append a fresh row of dots each time.", zh: "在第 2 行，先从一个空的格子列表开始，然后用循环每次 append 一个新的点点行。" }

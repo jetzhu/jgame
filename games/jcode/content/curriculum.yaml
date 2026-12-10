@@ -327,22 +327,27 @@ units:
       - id: str.index_len
         title: { en: Indexing and len, zh: 索引和 len }
         khan: { unit: 5, lesson: string-manipulation, page: a/strings-as-sequences, title: Strings as sequences }
+        about: { en: "word[0] is the first letter, word[-1] the last, and len(word) counts the letters.", zh: "word[0] 是第一个字母，word[-1] 是最后一个，len(word) 数出有几个字母。" }
         needs: [loop.for_range]
       - id: str.slice
         title: { en: Slicing, zh: 切片 }
         khan: { unit: 5, lesson: string-manipulation, page: a/strings-as-sequences, title: Strings as sequences }
+        about: { en: "word[1:4] cuts out letters 1, 2 and 3: the end number is not included.", zh: "word[1:4] 取出第 1、2、3 个字母：结尾的数字不包括在内。" }
         needs: [str.index_len]
       - id: str.iterate
         title: { en: Looping over letters, zh: 遍历字母 }
         khan: { unit: 5, lesson: string-manipulation, page: a/strings-as-sequences, title: Strings as sequences }
+        about: { en: "for letter in word: visits every letter, one at a time.", zh: "for letter in word: 一个一个地访问每个字母。" }
         needs: [loop.for_range]
       - id: str.methods
         title: { en: String methods, zh: 字符串方法 }
         khan: { unit: 5, lesson: string-manipulation, page: v/string-methods, title: String methods }
+        about: { en: "Text has its own commands: upper(), lower(), replace(), strip(), count(). They give back new text.", zh: "文字有自己的命令：upper()、lower()、replace()、strip()、count()。它们会返回新的文字。" }
         needs: [str.index_len]
       - id: str.in
         title: { en: The in operator, zh: in 运算符 }
         khan: { unit: 5, lesson: string-manipulation, page: a/string-method-patterns, title: String method patterns }
+        about: { en: "\"a\" in word asks: is this piece inside the text? The answer is True or False.", zh: "\"a\" in word 是在问：这一段在文字里面吗？答案是 True 或 False。" }
         needs: [bool.compare]
 
   - id: u7-lists
@@ -352,30 +357,37 @@ units:
       - id: list.create_index
         title: { en: Making and indexing lists, zh: 创建列表和索引 }
         khan: { unit: 5, lesson: list-indices, page: a/list-indexing, title: List indexing }
+        about: { en: "A list keeps many values in order: pets = [\"cat\", \"dog\"]. pets[0] is the first one.", zh: "列表按顺序装着很多值：pets = [\"cat\", \"dog\"]。pets[0] 是第一个。" }
         needs: [str.index_len]
       - id: list.mutate
         title: { en: Changing a list, zh: 修改列表 }
         khan: { unit: 5, lesson: list-mutation, page: a/list-methods, title: List methods }
+        about: { en: "append adds to the end, pop and remove take things out, and pets[1] = \"fish\" swaps one.", zh: "append 加到末尾，pop 和 remove 拿走东西，pets[1] = \"fish\" 换掉一个。" }
         needs: [list.create_index]
       - id: list.iterate
         title: { en: Looping over a list, zh: 遍历列表 }
         khan: { unit: 5, lesson: list-iteration, page: v/list-iteration, title: List iteration }
+        about: { en: "for pet in pets: visits every item in the list, in order.", zh: "for pet in pets: 按顺序访问列表里的每一项。" }
         needs: [loop.for_range, list.create_index]
       - id: list.builtins
         title: { en: "sum, min, max and sorted", zh: sum、min、max 和 sorted }
         khan: { unit: 5, lesson: list-iteration, page: a/list-iteration-patterns, title: List iteration patterns }
+        about: { en: "sum, min, max, len and sorted work on a whole list at once.", zh: "sum、min、max、len 和 sorted 一次处理整个列表。" }
         needs: [list.iterate]
       - id: list.patterns
         title: { en: "Find, count and filter", zh: 查找、计数和筛选 }
         khan: { unit: 5, lesson: list-iteration, page: a/list-iteration-patterns, title: List iteration patterns }
+        about: { en: "Loop over a list to find something, count things, or build a new list of the ones you want.", zh: "遍历列表来查找东西、数个数，或者把想要的那些放进一个新列表。" }
         needs: [loop.accumulator, list.iterate]
       - id: list.aliasing
         title: { en: Two names for one list, zh: 一个列表的两个名字 }
         khan: { unit: 5, lesson: list-mutation, page: v/pass-by-assignment, title: Pass by assignment }
+        about: { en: "b = a does not copy a list: both names point at the same list, so changing one changes both.", zh: "b = a 不会复制列表：两个名字指向同一个列表，改一个，两个都变。" }
         needs: [list.mutate]
       - id: list.nested
         title: { en: Lists of lists, zh: 列表的列表 }
         khan: { unit: 6, lesson: nested-iteration, page: v/2d-lists, title: 2D lists }
+        about: { en: "A list can hold lists, like rows of a game board: board[1][2] is row 1, column 2.", zh: "列表里可以装列表，就像游戏棋盘的一行行：board[1][2] 是第 1 行第 2 列。" }
         needs: [loop.nested, list.iterate]
 
   - id: u9-data
@@ -385,18 +397,22 @@ units:
       - id: dict.basics
         title: { en: Dictionaries, zh: 字典 }
         khan: { unit: 6, lesson: dictionaries, page: v/dictionaries, title: Dictionaries }
+        about: { en: "A dictionary looks things up by a key: ages[\"Mia\"] gives Mia's age.", zh: "字典用“键”来查东西：ages[\"Mia\"] 得到 Mia 的年龄。" }
         needs: [list.create_index]
       - id: dict.iterate_count
         title: { en: Counting with a dictionary, zh: 用字典计数 }
         khan: { unit: 6, lesson: dictionary-iteration, page: a/dictionary-iteration-patterns, title: Dictionary iteration patterns }
+        about: { en: "Loop over the keys, or count things: counts[word] = counts.get(word, 0) + 1.", zh: "遍历所有键，或者用来计数：counts[word] = counts.get(word, 0) + 1。" }
         needs: [dict.basics, loop.accumulator]
       - id: dict.methods
         title: { en: Dictionary methods, zh: 字典的方法 }
         khan: { unit: 6, lesson: dictionary-iteration, page: a/dictionary-methods, title: Dictionary methods }
+        about: { en: "keys(), values(), items(), get() and in: the everyday dictionary tools.", zh: "keys()、values()、items()、get() 和 in：字典最常用的工具。" }
         needs: [dict.basics]
       - id: dict.nested
         title: { en: Data inside data, zh: 嵌套的数据 }
         khan: { unit: 6, lesson: nested-data-structures, page: v/nested-data-access, title: Accessing nested data }
+        about: { en: "Data inside data: a dictionary of lists, or a list of dictionaries. Read it one step at a time.", zh: "数据里套数据：装着列表的字典，或者装着字典的列表。一步一步地读。" }
         needs: [dict.basics, list.nested]
       - id: tuple.basics
         title: { en: Tuples, zh: 元组 }
@@ -411,15 +427,23 @@ units:
     kps:
       - id: class.objects
         title: { en: Classes and objects, zh: 类和对象 }
+        khan: { unit: 7, lesson: attributes, page: a/instance-attributes, title: Instance attributes }
+        about: { en: "A class is a blueprint; each object made from it has its own attributes, like self.name.", zh: "类是一张设计图；用它做出的每个对象都有自己的属性，比如 self.name。" }
         needs: [dict.basics, func.compose]
       - id: class.methods
         title: { en: Methods, zh: 方法 }
+        khan: { unit: 7, lesson: methods, page: a/method-design-patterns, title: Method design patterns }
+        about: { en: "Methods are functions that belong to an object and use self to reach its attributes.", zh: "方法是属于对象的函数，它用 self 来找到对象的属性。" }
         needs: [class.objects]
       - id: class.special
         title: { en: Special methods and equality, zh: 特殊方法和相等 }
+        khan: { unit: 7, lesson: class-design, page: a/special-methods, title: Special methods }
+        about: { en: "__init__, __str__ and __eq__ let Python create, print and compare your objects.", zh: "__init__、__str__ 和 __eq__ 让 Python 能创建、打印和比较你的对象。" }
         needs: [class.methods]
       - id: class.composition
         title: { en: Objects inside objects, zh: 对象里的对象 }
+        khan: { unit: 7, lesson: composition, page: a/composition-design-patterns, title: Composition design patterns }
+        about: { en: "Objects can hold other objects: a Team has a list of Player objects.", zh: "对象里可以装别的对象：一个 Team 里有一个装着 Player 对象的列表。" }
         needs: [class.methods]
 
   - id: u10-problem-solving

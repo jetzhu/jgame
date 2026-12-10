@@ -1,0 +1,47 @@
+# Write a function: sorted + len // 2 finds the middle value; sorted leaves the original list alone.
+id: list-builtins-04
+kp: list.builtins
+also: [list.create_index, ops.intdiv_mod]
+type: write_function
+difficulty: 3
+title: { en: The Middle Plant, zh: 中间那棵苗 }
+story:
+  en: "Kai measured his bean plants in cm. Write middle(heights) that gives back the middle height when they are sorted from small to big. The list always has an odd number of plants. Don't change Kai's list: he needs it in its old order."
+  zh: "小凯量了他种的豆苗有多高（厘米）。编写 middle(heights)，把高度从小到大排好后，返回正中间的那个高度。列表里豆苗的数量总是单数。不要改变小凯的列表：他还要按原来的顺序用它。"
+starter:
+  en: |
+    def middle(heights):
+        # your code here
+        pass
+
+
+    plants = [9, 7, 2]
+    print(middle(plants))
+    print(plants)
+  zh: |
+    def middle(heights):
+        # 在这里写代码
+        pass
+
+
+    plants = [9, 7, 2]
+    print(middle(plants))
+    print(plants)
+solution: |
+  def middle(heights):
+      ordered = sorted(heights)
+      return ordered[len(ordered) // 2]
+
+
+  plants = [9, 7, 2]
+  print(middle(plants))
+  print(plants)
+tests:
+  - { kind: call, fn: middle, args: [[9, 7, 2]], expect: 7, visible: true }
+  - { kind: call, fn: middle, args: [[3, 1, 2]], check: "result == 2 and args[0] == [3, 1, 2]", check_text: { en: "gives back 2 and leaves the list as [3, 1, 2]", zh: "返回 2，并且列表还是 [3, 1, 2]" }, visible: true, tags_on_fail: [list.sorted_vs_sort] }
+  - { kind: call, fn: middle, args: [[5]], expect: 5 }
+  - { kind: call, fn: middle, args: [[40, 10, 30, 50, 20]], expect: 30 }
+hints:
+  - { en: "First get the heights in order. Which tool makes a sorted copy and leaves the old list alone?", zh: "先把高度排好顺序。哪个工具会做出排好序的新列表，又不动原来的列表？" }
+  - { en: "With 3 plants the middle one is at index 1. With 5 plants it is at index 2. How do you get that from the length?", zh: "3 棵苗时，中间那棵在索引 1；5 棵时在索引 2。怎样用列表长度算出这个索引？" }
+  - { en: "Divide the length by 2 and drop the remainder, then use that as the index.", zh: "用长度除以 2，去掉余数，再把结果当作索引。" }

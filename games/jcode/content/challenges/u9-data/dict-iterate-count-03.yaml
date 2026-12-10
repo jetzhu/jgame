@@ -1,0 +1,24 @@
+# Parsons: add up the values by looping over the keys and looking each one up.
+id: dict-iterate-count-03
+kp: dict.iterate_count
+also: [loop.accumulator]
+type: parsons
+difficulty: 2
+title: { en: Piggy Banks, zh: 存钱罐 }
+story:
+  en: "Three friends each have a piggy bank. Put the lines in order (and indent them) so the program prints how many coins they have all together."
+  zh: "三个好朋友各有一个存钱罐。把这几行排好顺序（并设置好缩进），让程序打印他们一共有多少枚硬币。"
+solution: |
+  coins = {"Mia": 7, "Leo": 9, "Ava": 5}
+  total = 0
+  for name in coins:
+      total = total + coins[name]
+  print(total)
+indent: kid
+distractors: ["total = total + name"]
+tests:
+  - { kind: stdout, expect_stdout: "21\n", visible: true, tags_on_fail: [loop.reset_inside, loop.print_inside] }
+hints:
+  - { en: "The dictionary has to exist before the loop can use it. What else happens once, before the loop?", zh: "要先有字典，循环才能用它。还有什么事也是在循环前只做一次的？" }
+  - { en: "The loop gives you each name. A name is not a number of coins. How do you find that name's coins?", zh: "循环每次给你一个名字。名字可不是硬币数。怎么查到这个名字对应的硬币数？" }
+  - { en: "Only the adding line goes inside the loop. print goes after it, once.", zh: "只有加法那一行放在循环里面。print 放在循环后面，只做一次。" }

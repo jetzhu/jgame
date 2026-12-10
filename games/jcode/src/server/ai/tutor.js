@@ -8,7 +8,7 @@
 import { createProvider, usable, keyFor, keySource, mockAllowed, KEY_ENV, testProvider, useSecrets } from './providers.js';
 import { Secrets, REF, hint } from './secrets.js';
 import { checkReply } from './guard.js';
-import { systemPrompt, userTurn, STRICTER } from './prompt.js';
+import { systemPrompt, userTurn, STRICTER, summarySystem, summaryTurn, checkSummary } from './prompt.js';
 
 /** $ per million tokens: [input, output, cache read, cache write (5 min)]. Editable on the admin page. */
 export const CLAUDE_PRICES = {
@@ -246,11 +246,79 @@ export function createTutor({ store, solutions = {}, now = Date.now, providerFor
     return fallbackToHint('unavailable', { errors });
   }
 
+  /**
+   * The AI paragraph of a parent's weekly summary. Facts only (titles and mistakes in the parent's language, never the
+   * child's name). Uses the same providers and monthly budget as Coach, not the kid's daily question limits.
+   * @returns {{text, model, local}} or throws an Error with .code 'off' | 'budget' | 'unavailable' | 'guard'
+   */
+  async function summarize(learner, week, locale) {
+    const s = settings();
+    const site = siteStatus(s);
+    const fail = (code) => Object.assign(new Error(code), { code });
+    if (!site.available) throw fail('off');
+    const content = store.content;
+    const title = (kp) => pick(findKp(content, kp)?.title, locale) || kp;
+    const facts = {
+      week: `${week.week.start} – ${week.week.end}`,
+      days_practiced: week.days,
+      minutes_about: week.minutes,
+      challenges_tried: week.attempts,
+      solved: week.solved,
+      solved_first_try: week.first_try,
+      new_challenges_solved: week.new_solved,
+      previous_week: week.previous,
+      skills_moved_up: week.level_ups.map((m) => ({ skill: title(m.kp), from: m.from, to: m.to })),
+      skills_moved_down: week.drops.map((m) => ({ skill: title(m.kp), from: m.from, to: m.to })),
+      reviews: week.reviews,
+      repeated_mistakes: week.mistakes.map((m) => ({ times: m.n, what_it_means: pick(content.misconceptions[m.tag]?.coach, locale) })),
+      coach_questions_asked: week.coach_questions,
+      reviews_due_now: week.due_reviews.map((r) => title(r.kp)),
+      skills_to_work_on: week.focus.map((f) => title(f.kp)),
+      levels_explained: 'new < attempted < familiar < proficient < mastered',
+    };
+    const system = summarySystem(locale);
+    const spent = store.aiCost(startOfMonth(now()));
+    const errors = [];
+    let budget = false;
+    for (const p of chain(s)) {
+      if (overBudget(s, p, spent)) {
+        budget = true;
+        continue;
+      }
+      const t0 = now();
+      const usage = { input: 0, output: 0, cache_read: 0, cache_write: 0 };
+      try {
+        const provider = providerFor(p);
+        let r = null;
+        let text = null;
+        for (let round = 0; round < 2 && !text; round++) {
+          const extra = round ? (locale === 'zh' ? '\n只写 4 到 6 句简体中文的纯文字。' : '\nPlain English prose only, 4 to 6 sentences.') : '';
+          r = await provider.complete({ system, messages: [{ role: 'user', content: summaryTurn(facts) + extra }] });
+          for (const k of Object.keys(usage)) usage[k] += r.usage?.[k] || 0;
+          const clean = String(r.text || '').replace(/<think>[\s\S]*?<\/think>/gi, '').trim();
+          if (checkSummary(clean, locale).ok) text = clean;
+        }
+        const row = { provider: p.kind, model: r?.model || p.model, local: p.local, input_tokens: usage.input, output_tokens: usage.output, cost_usd: costOf(p, usage), latency_ms: now() - t0 };
+        if (!text) {
+          store.addSummary({ learner_id: learner.id, week_start: week.week.start, locale, text: '', ...row }); // the cost is real
+          throw fail('guard');
+        }
+        store.addSummary({ learner_id: learner.id, week_start: week.week.start, locale, text, ...row });
+        return { text, model: row.model, local: p.local };
+      } catch (e) {
+        if (e.code === 'guard') throw e;
+        errors.push(`${p.slot}:${e.code || 'error'}`);
+      }
+    }
+    throw fail(budget && !errors.length ? 'budget' : 'unavailable');
+  }
+
   return {
     settings,
     siteStatus,
     kidStatus,
     ask,
+    summarize,
     /** Admin view of the settings: key values never leave the server, only whether they are set. */
     publicSettings(s = settings()) {
       const show = (p) => ({ ...p, key_set: !!keyFor(p), key_source: keySource(p), key_hint: hint(keyFor(p)) });
@@ -283,6 +351,10 @@ export function createTutor({ store, solutions = {}, now = Date.now, providerFor
 }
 
 const pick = (v, locale) => (v && typeof v === 'object' ? (v[locale] ?? v.en ?? '') : (v ?? ''));
+function findKp(content, kp) {
+  for (const u of content.units || []) for (const k of u.kps) if (k.id === kp) return k;
+  return null;
+}
 function findKpTitle(content, kp) {
   for (const u of content.units || []) for (const k of u.kps) if (k.id === kp) return k.title?.en;
   return kp;

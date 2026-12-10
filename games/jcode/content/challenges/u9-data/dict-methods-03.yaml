@@ -1,0 +1,49 @@
+# Fix the bug: d[key] crashes on a missing key; get with a default does not.
+id: dict-methods-03
+kp: dict.methods
+also: [dict.basics, loop.accumulator]
+type: fix_bug
+difficulty: 3
+title: { en: Treasure Hunt, zh: 寻宝 }
+story:
+  en: "Omar finds 3 things on a treasure hunt. A gem is worth 5 points, a coin 2 and a key 10. Anything else, like a rock, is worth 0. But the program crashes when he finds a rock! Fix it."
+  zh: "阿马在寻宝时找到了 3 样东西。gem（宝石）值 5 分，coin（金币）值 2 分，key（钥匙）值 10 分。别的东西，比如 rock（石头），值 0 分。可是他一找到石头，程序就崩溃了！把它修好。"
+starter:
+  en: |
+    points = {"gem": 5, "coin": 2, "key": 10}
+    total = 0
+    for i in range(3):
+        thing = input("You found: ")
+        total = total + points[thing]
+    print(total)
+  zh: |
+    points = {"gem": 5, "coin": 2, "key": 10}
+    total = 0
+    for i in range(3):
+        thing = input("你找到了：")
+        total = total + points[thing]
+    print(total)
+solution:
+  en: |
+    points = {"gem": 5, "coin": 2, "key": 10}
+    total = 0
+    for i in range(3):
+        thing = input("You found: ")
+        total = total + points.get(thing, 0)
+    print(total)
+  zh: |
+    points = {"gem": 5, "coin": 2, "key": 10}
+    total = 0
+    for i in range(3):
+        thing = input("你找到了：")
+        total = total + points.get(thing, 0)
+    print(total)
+tests:
+  - { kind: stdout, stdin: "gem\ncoin\nkey\n", expect_stdout: "17\n", visible: true }
+  - { kind: stdout, stdin: "gem\nrock\ncoin\n", expect_stdout: "7\n", visible: true, tags_on_fail: [dict.missing_key] }
+  - { kind: stdout, stdin: "rock\nstick\nleaf\n", expect_stdout: "0\n", tags_on_fail: [dict.missing_key] }
+  - { kind: stdout, stdin: "key\nkey\nshell\n", expect_stdout: "20\n", tags_on_fail: [dict.missing_key] }
+hints:
+  - { en: "Is \"rock\" a key in points? What does points[\"rock\"] do?", zh: "\"rock\" 是 points 里的键吗？points[\"rock\"] 会怎么样？" }
+  - { en: "There is a dictionary method that looks up a key and lets you choose an answer for when it's missing.", zh: "字典有一个方法，既能查键，又能让你决定找不到时用什么答案。" }
+  - { en: "Change how line 5 looks up the points, so a missing thing counts as 0.", zh: "改一改第 5 行查分数的方法，让找不到的东西算 0 分。" }

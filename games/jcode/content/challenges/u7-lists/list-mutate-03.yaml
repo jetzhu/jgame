@@ -1,0 +1,43 @@
+# Fix the bug: snacks = snacks.append(food) turns the list into None.
+id: list-mutate-03
+kp: list.mutate
+also: [io.input, loop.for_range]
+type: fix_bug
+difficulty: 2
+title: { en: Snack List, zh: 零食清单 }
+story:
+  en: "Sam's program asks for 3 snacks and puts them in a list. But it crashes on the second snack! Fix it so it prints the whole list."
+  zh: "小山的程序问 3 次零食，把它们放进一个列表。可是输入第二样零食时程序就崩溃了！把它修好，让它打印出整个列表。"
+starter:
+  en: |
+    snacks = []
+    for i in range(3):
+        food = input("Snack: ")
+        snacks = snacks.append(food)
+    print(snacks)
+  zh: |
+    snacks = []
+    for i in range(3):
+        food = input("零食：")
+        snacks = snacks.append(food)
+    print(snacks)
+solution:
+  en: |
+    snacks = []
+    for i in range(3):
+        food = input("Snack: ")
+        snacks.append(food)
+    print(snacks)
+  zh: |
+    snacks = []
+    for i in range(3):
+        food = input("零食：")
+        snacks.append(food)
+    print(snacks)
+tests:
+  - { kind: stdout, stdin: "apple\nnuts\nplum\n", expect_stdout: "['apple', 'nuts', 'plum']\n", visible: true, tags_on_fail: [list.method_returns_none] }
+  - { kind: stdout, stdin: "rice\nrice\nbun\n", expect_stdout: "['rice', 'rice', 'bun']\n", tags_on_fail: [list.method_returns_none] }
+hints:
+  - { en: "Read the error. On the second round, what is snacks?", zh: "读一读错误信息。到第二轮时，snacks 是什么？" }
+  - { en: "append changes the list by itself and gives back None. Storing that None throws the list away.", zh: "append 自己就会改变列表，然后返回 None。把这个 None 存起来，列表就被扔掉了。" }
+  - { en: "Look at line 4. Keep the append, but don't store its answer.", zh: "看第 4 行。保留 append，但不要把它的结果存起来。" }

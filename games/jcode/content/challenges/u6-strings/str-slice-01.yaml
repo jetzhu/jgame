@@ -1,0 +1,22 @@
+# Predict: the end number of a slice is not included.
+id: str-slice-01
+kp: str.slice
+type: predict
+difficulty: 1
+title: { en: Popcorn cut, zh: 切开 popcorn }
+story:
+  en: "Sam cuts the word popcorn into two pieces. What does this code print?"
+  zh: "小山把单词 popcorn 切成了两段。这段代码会打印出什么？"
+code: |
+  snack = "popcorn"
+  print(snack[0:3])
+  print(snack[3:])
+choices: ["pop\ncorn", "popc\norn", "pop\npcorn"]
+explain:
+  en: "snack[0:3] takes letters 0, 1 and 2: pop. The end number 3 is not included. snack[3:] starts at letter 3 and goes to the end: corn."
+  zh: "snack[0:3] 取第 0、1、2 个字母，也就是 pop。结尾的 3 不包括在内。snack[3:] 从第 3 个字母开始，一直取到最后，得到 corn。"
+hints:
+  - { en: "Number the letters of popcorn from 0. Which letter has number 3?", zh: "给 popcorn 的字母从 0 开始编号。编号 3 的是哪个字母？" }
+  - { en: "A slice stops just before its end number, like range does.", zh: "切片在结尾数字的前一个就停下，和 range 一样。" }
+choice_tags:
+  "popc\norn": [str.slice_end]

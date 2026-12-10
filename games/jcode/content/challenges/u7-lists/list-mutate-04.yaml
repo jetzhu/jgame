@@ -1,0 +1,47 @@
+# Write a function: change the list itself (pop from the front, append to the back); nothing to return.
+id: list-mutate-04
+kp: list.mutate
+also: [func.params]
+type: write_function
+difficulty: 3
+title: { en: Next Player's Turn, zh: 轮到下一位 }
+story:
+  en: "In Lin's board game, the players wait in a line. When a turn ends, the player at the front goes to the back. Write next_turn(players) that changes the list itself. It doesn't need to give anything back."
+  zh: "小林的桌游里，玩家们排成一队。每轮结束时，排在最前面的玩家走到队尾去。编写 next_turn(players)，直接改变这个列表本身。它不需要返回任何东西。"
+starter:
+  en: |
+    def next_turn(players):
+        # your code here
+        pass
+
+
+    line = ["Mia", "Leo", "Ava"]
+    next_turn(line)
+    print(line)
+  zh: |
+    def next_turn(players):
+        # 在这里写代码
+        pass
+
+
+    line = ["Mia", "Leo", "Ava"]
+    next_turn(line)
+    print(line)
+solution: |
+  def next_turn(players):
+      first = players.pop(0)
+      players.append(first)
+
+
+  line = ["Mia", "Leo", "Ava"]
+  next_turn(line)
+  print(line)
+tests:
+  - { kind: stdout, expect_stdout: "['Leo', 'Ava', 'Mia']\n", visible: true }
+  - { kind: call, fn: next_turn, args: [["Mia", "Leo", "Ava"]], check: "args[0] == ['Leo', 'Ava', 'Mia']", check_text: { en: "the list itself becomes ['Leo', 'Ava', 'Mia']", zh: "列表本身变成 ['Leo', 'Ava', 'Mia']" }, visible: true }
+  - { kind: call, fn: next_turn, args: [["Sam", "Kai"]], check: "args[0] == ['Kai', 'Sam']", check_text: { en: "the list itself becomes ['Kai', 'Sam']", zh: "列表本身变成 ['Kai', 'Sam']" } }
+  - { kind: call, fn: next_turn, args: [["Zoe", "Omar", "Lin", "Mia"]], check: "args[0] == ['Omar', 'Lin', 'Mia', 'Zoe']", check_text: { en: "the list itself becomes ['Omar', 'Lin', 'Mia', 'Zoe']", zh: "列表本身变成 ['Omar', 'Lin', 'Mia', 'Zoe']" } }
+hints:
+  - { en: "Two steps: take the front player out, then put that same player at the back.", zh: "分两步：先把最前面的玩家拿出来，再把这个玩家放到队尾。" }
+  - { en: "pop can take an item from any index and gives that item back to you. Which index is the front?", zh: "pop 可以从任何索引拿走一项，并把这一项交给你。队伍最前面是哪个索引？" }
+  - { en: "Save what pop gives you in a variable, then add it to the end with another list command.", zh: "把 pop 交给你的东西存进一个变量，再用另一个列表命令把它加到末尾。" }

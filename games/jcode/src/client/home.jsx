@@ -5,7 +5,7 @@ import { useContent } from './content.js';
 import { useProgress, levelOf, localAttempts, importLocal, clearLocal } from './progress.js';
 import { useSession } from './session.js';
 import { recommend } from '../engine/recommend.js';
-import { masteryPercent, LEVELS } from '../engine/mastery.js';
+import { masteryPercent, LEVELS, reviewsDue, WRITE_TYPES } from '../engine/mastery.js';
 import { WarmupOffer } from './placement.jsx';
 
 export function LevelBadge({ level }) {
@@ -79,6 +79,7 @@ export function Home({ checks }) {
         <>
           {(!session.user || session.user.role === 'learner') && <WarmupOffer progress={progress} />}
           <Continue data={data} progress={progress} />
+          {(!session.user || session.user.role === 'learner') && <Reviews data={data} progress={progress} />}
           {!session.user && !session.offline && session.loaded && <p class="muted guest-note">{t('home.guestNote')}</p>}
           <SkillMap data={data} progress={progress} />
         </>
@@ -165,11 +166,43 @@ function Continue({ data, progress }) {
   );
 }
 
+/** The challenge for reviewing a KP: one not solved yet (code first), else a code challenge solved before. */
+export function reviewChallenge(data, progress, kp) {
+  const ids = data.kps.get(kp)?.challenges || [];
+  const score = (id) => (progress.c[id]?.solved ? 2 : 0) + (WRITE_TYPES.includes(data.challenges[id].type) ? 0 : 1) + (progress.c[id]?.revealed ? 0.5 : 0);
+  return [...ids].sort((a, b) => score(a) - score(b))[0];
+}
+
+/** Skills that are due: a Mastered skill's spaced review, or a Proficient skill's mastery check. */
+function Reviews({ data, progress }) {
+  const due = reviewsDue(progress.states).filter((r) => data.kps.get(r.kp)?.challenges.length);
+  if (!due.length) return null;
+  return (
+    <section class="card reviews" id="reviews">
+      <h2>🔁 {t('review.title', { n: due.length })}</h2>
+      <p class="muted">{t('review.body')}</p>
+      <ul>
+        {due.slice(0, 6).map((r) => (
+          <li>
+            <span>
+              <b>{pick(data.kps.get(r.kp).title)}</b> <span class="muted">{t(`review.kind.${r.kind}`)}</span>
+            </span>
+            <a class="button" href={`#/c/${reviewChallenge(data, progress, r.kp)}`}>
+              {t('review.go')} →
+            </a>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
 /** The map of units and skills with levels. `readOnly` (a parent viewing a child) links nowhere. */
 export function SkillMap({ data, progress, readOnly = false, title = null }) {
   const practiced = data.units.filter((u) => u.kps.some((k) => k.challenges.length));
   const later = data.units.filter((u) => !u.kps.some((k) => k.challenges.length));
   const all = practiced.flatMap(practicedKps);
+  const due = new Set(reviewsDue(progress.states).map((r) => r.kp));
   return (
     <section class="skillmap">
       <h2>
@@ -193,6 +226,7 @@ export function SkillMap({ data, progress, readOnly = false, title = null }) {
                 <li class="kp" data-kp={k.id}>
                   {readOnly ? <span class="kp-title">{pick(k.title)}</span> : <a href={`#/kp/${k.id}`} class="kp-title">{pick(k.title)}</a>}
                   <LevelBadge level={levelOf(progress, k.id)} />
+                  {due.has(k.id) && <span class="due-mark" title={t('review.dueMark')}>🔁</span>}
                   {readOnly ? <Bar p={progress.states[k.id]?.p} /> : <Dots ids={k.challenges} data={data} progress={progress} />}
                 </li>
               ) : (

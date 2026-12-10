@@ -1,0 +1,35 @@
+# Predict: d[name] uses the variable's value as the key; d["name"] uses the word itself.
+id: dict-basics-01
+kp: dict.basics
+also: [types.quotes]
+type: predict
+difficulty: 2
+title: { en: What Does It Say?, zh: 它怎么叫？ }
+story:
+  en: "This dictionary looks up the sound each animal makes. One line uses pet, the other uses \"pet\" with quotes. What will it print?"
+  zh: "这个字典能查到每种动物的叫声。一行用的是 pet，另一行用的是带引号的 \"pet\"。程序会打印出什么？"
+code:
+  en: |
+    pet = "cat"
+    sounds = {"cat": "meow", "dog": "woof", "pet": "squeak"}
+    print(sounds[pet])
+    print(sounds["pet"])
+  zh: |
+    pet = "cat"
+    sounds = {"cat": "喵", "dog": "汪", "pet": "吱"}
+    print(sounds[pet])
+    print(sounds["pet"])
+choices:
+  en: ["meow\nsqueak", "meow\nmeow", "squeak\nsqueak", "squeak\nmeow"]
+  zh: ["喵\n吱", "喵\n喵", "吱\n吱", "吱\n喵"]
+choice_tags:
+  "meow\nmeow": [types.name_vs_text]
+  "squeak\nsqueak": [types.name_vs_text]
+  "squeak\nmeow": [types.name_vs_text]
+explain:
+  en: "sounds[pet] has no quotes, so Python uses the value inside the variable pet, which is \"cat\". That gives meow. sounds[\"pet\"] has quotes, so the key is the word pet itself. That gives squeak."
+  zh: "sounds[pet] 没有引号，所以 Python 用的是变量 pet 里面装的值，也就是 \"cat\"，查到“喵”。sounds[\"pet\"] 有引号，所以键就是 pet 这个词本身，查到“吱”。"
+hints:
+  - { en: "What is stored in the variable pet?", zh: "变量 pet 里面装的是什么？" }
+  - { en: "Without quotes, Python looks inside the variable. With quotes, it uses the exact text.", zh: "不加引号，Python 会去看变量里装的东西；加了引号，就直接用这段文字。" }
+  - { en: "The dictionary has a key called \"pet\" too. Which line finds it?", zh: "字典里也有一个叫 \"pet\" 的键。哪一行会找到它？" }

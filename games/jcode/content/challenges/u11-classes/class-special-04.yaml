@@ -1,0 +1,32 @@
+# Fill in: __eq__(self, other) decides when two objects count as equal.
+id: class-special-04
+kp: class.special
+also: [bool.logic]
+type: fill
+difficulty: 3
+title: { en: Sticker Swap, zh: 交换贴纸 }
+story:
+  en: "Lin and Kai swap stickers. Two stickers are the same if they have the same name and the same color. Fill in the blanks so == checks both. The program should print True, then False."
+  zh: "小林和小凯在交换贴纸。名字一样、颜色也一样的两张贴纸才算相同。填空，让 == 把这两样都检查一遍。程序应该先打印 True，再打印 False。"
+template: |
+  class Sticker:
+      def __init__(self, name, color):
+          self.name = name
+          self.color = color
+
+      def ___(self, other):
+          return self.name == ___.name and self.color == ___.color
+
+  a = Sticker("star", "gold")
+  b = Sticker("star", "gold")
+  c = Sticker("star", "red")
+  print(a == b)
+  print(a == c)
+blanks: [__eq__, other, other]
+tests:
+  - { kind: stdout, expect_stdout: "True\nFalse\n", visible: true, tags_on_fail: [class.eq_identity] }
+  - { kind: call, fn: Sticker, args: ["moon", "blue"], check: "result == type(result)('moon', 'blue') and not result == type(result)('moon', 'green') and not result == type(result)('sun', 'blue')", check_text: { en: "a blue moon sticker equals another blue moon, but not a green moon or a blue sun", zh: "蓝色月亮贴纸等于另一张蓝色月亮贴纸，但不等于绿色月亮或蓝色太阳" }, tags_on_fail: [class.eq_identity] }
+hints:
+  - { en: "Which special method does Python use when it sees ==?", zh: "看到 == 时，Python 会用哪个特殊方法？" }
+  - { en: "The method gets two stickers: self is the one on the left of ==, and the other one is on the right.", zh: "这个方法拿到两张贴纸：self 是 == 左边那张，另一个参数是右边那张。" }
+  - { en: "The second sticker's name and color are reached through the method's second parameter.", zh: "第二张贴纸的 name 和 color，要通过这个方法的第二个参数去拿。" }

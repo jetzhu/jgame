@@ -1,0 +1,30 @@
+# Fill in: loop over items() to get each key and value together.
+id: dict-methods-04
+kp: dict.methods
+also: [dict.iterate_count, func.return]
+type: fill
+difficulty: 3
+title: { en: Top Scorer, zh: 最佳射手 }
+story:
+  en: "scores holds how many goals each player scored. best(scores) should give back the name of the player with the most goals. Fill in the blanks. best({\"Mia\": 7, \"Leo\": 9, \"Ava\": 5}) should give back \"Leo\"."
+  zh: "scores 里记着每个球员进了几个球。best(scores) 应该返回进球最多的球员的名字。填空。best({\"Mia\": 7, \"Leo\": 9, \"Ava\": 5}) 应该返回 \"Leo\"。"
+template: |
+  def best(scores):
+      best_name = ""
+      best_goals = -1
+      for name, goals in scores.___():
+          if goals > best_goals:
+              best_name = ___
+              best_goals = goals
+      return best_name
+
+  print(best({"Mia": 7, "Leo": 9, "Ava": 5}))
+blanks: [items, name]
+tests:
+  - { kind: call, fn: best, args: [{ Mia: 7, Leo: 9, Ava: 5 }], expect: Leo, visible: true }
+  - { kind: call, fn: best, args: [{ Zoe: 3 }], expect: Zoe, visible: true }
+  - { kind: call, fn: best, args: [{ Sam: 4, Kai: 8, Lin: 6 }], expect: Kai }
+  - { kind: call, fn: best, args: [{ Omar: 0, Ava: 2 }], expect: Ava }
+hints:
+  - { en: "The loop needs both the name and the goals each time. Which method gives you both at once?", zh: "循环每一轮都需要名字和进球数。哪个方法能一次把两样都给你？" }
+  - { en: "When a player beats the best so far, what should you remember about them besides their goals?", zh: "当一个球员超过了目前的最好成绩，除了进球数，还要记住他的什么？" }

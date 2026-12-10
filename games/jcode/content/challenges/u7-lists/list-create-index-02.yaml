@@ -1,0 +1,25 @@
+# Predict: index 1 is the second item, -1 is the last, len counts the items.
+id: list-create-index-02
+kp: list.create_index
+type: predict
+difficulty: 1
+title: { en: Planet Line-Up, zh: 行星排排站 }
+story:
+  en: "Kai lists the four planets closest to the sun, in order. What will this program print?"
+  zh: "小凯按顺序列出了离太阳最近的四颗行星。这个程序会打印出什么？"
+code: |
+  planets = ["Mercury", "Venus", "Earth", "Mars"]
+  print(planets[1])
+  print(planets[-1])
+  print(len(planets))
+choices: ["Venus\nMars\n4", "Mercury\nMars\n4", "Venus\nMars\n3", "Mercury\nEarth\n4"]
+explain:
+  en: "Index 0 is Mercury, so index 1 is the second planet: Venus. -1 counts from the end, so planets[-1] is the last one: Mars. len counts all the items, and there are 4."
+  zh: "索引 0 是 Mercury（水星），所以索引 1 是第二颗：Venus（金星）。-1 从末尾数，所以 planets[-1] 是最后一颗：Mars（火星）。len 数的是一共有几项，一共 4 项。"
+hints:
+  - { en: "Which index does the first planet have?", zh: "第一颗行星的索引是几？" }
+  - { en: "A minus index counts back from the end. Which item is -1?", zh: "负数索引从末尾往回数。-1 是哪一项？" }
+  - { en: "len does not care about indexes. It just counts the items.", zh: "len 不管索引是几，它只数一共有几项。" }
+choice_tags:
+  "Mercury\nMars\n4": [list.index_from_zero]
+  "Mercury\nEarth\n4": [list.index_from_zero]

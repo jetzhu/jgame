@@ -1,0 +1,26 @@
+# Fill in: the first item is at 0 and the last is at -1, whatever the length.
+id: list-create-index-04
+kp: list.create_index
+also: [func.return]
+type: fill
+difficulty: 2
+title: { en: Front and Back of the Train, zh: 火车头和火车尾 }
+story:
+  en: "A train's cars are in a list. ends(cars) should give back a new list with just the first car and the last car. Fill in the blanks. It must work for trains of any length!"
+  zh: "火车的车厢按顺序放在一个列表里。ends(cars) 应该返回一个新列表，里面只有第一节车厢和最后一节车厢。填空。不管火车有多长都要能用！"
+template: |
+  def ends(cars):
+      return [cars[___], cars[___]]
+
+
+  print(ends(["engine", "coal", "mail", "caboose"]))
+blanks: ["0", "-1"]
+tests:
+  - { kind: call, fn: ends, args: [["engine", "coal", "mail", "caboose"]], expect: ["engine", "caboose"], visible: true }
+  - { kind: call, fn: ends, args: [[5, 8, 1]], expect: [5, 1], visible: true }
+  - { kind: call, fn: ends, args: [["solo"]], expect: ["solo", "solo"] }
+  - { kind: call, fn: ends, args: [[3, 7, 2, 9, 4, 6]], expect: [3, 6] }
+hints:
+  - { en: "What index does the first item of a list always have?", zh: "列表的第一项，索引永远是几？" }
+  - { en: "Trains can be long or short. Is there an index that always means the last car?", zh: "火车有长有短。有没有一个索引永远表示最后一节？" }
+  - { en: "A minus index counts back from the end of the list.", zh: "负数索引从列表末尾往回数。" }

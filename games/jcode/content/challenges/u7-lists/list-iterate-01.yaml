@@ -1,0 +1,24 @@
+# Predict: range(len(team)) gives the indexes 0, 1, 2, not 1, 2, 3.
+id: list-iterate-01
+kp: list.iterate
+also: [loop.for_range]
+type: predict
+difficulty: 2
+title: { en: Team Numbers, zh: 队员编号 }
+story:
+  en: "Omar loops over the indexes of his team list and prints each index with the name. What will this program print?"
+  zh: "奥马尔用循环走遍队员列表的每个索引，打印出索引和名字。这个程序会打印出什么？"
+code: |
+  team = ["Mia", "Leo", "Ava"]
+  for i in range(len(team)):
+      print(i, team[i])
+choices: ["0 Mia\n1 Leo\n2 Ava", "1 Mia\n2 Leo\n3 Ava", "1 Leo\n2 Ava", "Mia\nLeo\nAva"]
+choice_tags:
+  "1 Mia\n2 Leo\n3 Ava": [loop.range_from_zero]
+  "1 Leo\n2 Ava": [loop.range_from_zero]
+explain:
+  en: "len(team) is 3, so range(3) gives 0, 1, 2. Each round prints the index and the name at that index: 0 Mia, 1 Leo, 2 Ava."
+  zh: "len(team) 是 3，所以 range(3) 给出 0、1、2。每一轮打印索引和这个索引上的名字：0 Mia、1 Leo、2 Ava。"
+hints:
+  - { en: "What is len(team)? What numbers does range give for that?", zh: "len(team) 是几？range 会给出哪些数？" }
+  - { en: "Each line prints two things: the index i, and the name at team[i].", zh: "每一行打印两样东西：索引 i，以及 team[i] 上的名字。" }

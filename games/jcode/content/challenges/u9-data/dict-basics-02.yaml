@@ -1,0 +1,24 @@
+# Type detective (error): the key 5 and the key "5" are different keys.
+id: dict-basics-02
+kp: dict.basics
+also: [types.quotes]
+type: type_detective
+difficulty: 3
+title: { en: Locker Number Five, zh: 5 号柜子 }
+story:
+  en: "The school lockers are numbered. Ava has locker 5. This program looks up locker \"5\". Does it run fine, or does it crash?"
+  zh: "学校的柜子都有编号，小艾用的是 5 号柜子。这个程序去查 \"5\" 号柜子。它能正常运行，还是会崩溃？"
+code: |
+  lockers = {5: "Ava", 7: "Sam", 9: "Lin"}
+  print(lockers["5"])
+ask: error
+choices: [none, KeyError, TypeError, NameError]
+choice_tags:
+  none: [types.equal_across_types, dict.key_type]
+explain:
+  en: "It crashes with a KeyError. The keys are the numbers 5, 7 and 9. \"5\" with quotes is text, and text is never the same key as a number. To find Ava, use lockers[5] with no quotes."
+  zh: "它会崩溃，出现 KeyError。字典的键是数字 5、7 和 9。带引号的 \"5\" 是文字，文字和数字永远不是同一个键。想找到小艾，要用不带引号的 lockers[5]。"
+hints:
+  - { en: "Look at the keys in the dictionary. Do they have quotes?", zh: "看看字典里的键，它们有引号吗？" }
+  - { en: "Is \"5\" a number or text? Is 5 a number or text?", zh: "\"5\" 是数字还是文字？5 呢？" }
+  - { en: "A dictionary only finds a key that matches exactly, type and all.", zh: "字典只能找到完全一样的键，连类型也要一样。" }

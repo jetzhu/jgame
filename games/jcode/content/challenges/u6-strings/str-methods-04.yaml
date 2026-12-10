@@ -1,0 +1,40 @@
+# Write a function: chain strip, lower and replace (strip first!).
+id: str-methods-04
+kp: str.methods
+also: [func.return]
+type: write_function
+difficulty: 3
+title: { en: Gamer tags, zh: 游戏昵称 }
+story:
+  en: "A game needs tidy player tags. Write a function tag(name) that takes away spaces at the start and end, makes every letter small, and turns the spaces inside into _. tag(\"  Star Cat \") should give back \"star_cat\"."
+  zh: "一个游戏需要整齐的玩家昵称。编写一个函数 tag(name)：去掉开头和结尾的空格，把所有字母变成小写，再把中间的空格换成 _。tag(\"  Star Cat \") 应该返回 \"star_cat\"。"
+starter:
+  en: |
+    def tag(name):
+        # your code here
+        pass
+
+
+    print(tag("  Star Cat "))
+  zh: |
+    def tag(name):
+        # 在这里写代码
+        pass
+
+
+    print(tag("  Star Cat "))
+solution: |
+  def tag(name):
+      name = name.strip()
+      name = name.lower()
+      name = name.replace(" ", "_")
+      return name
+tests:
+  - { kind: call, fn: tag, args: ["  Star Cat "], expect: "star_cat", visible: true, tags_on_fail: [func.print_not_return] }
+  - { kind: call, fn: tag, args: ["Leo"], expect: "leo", visible: true, tags_on_fail: [bool.case_matters] }
+  - { kind: call, fn: tag, args: ["Mega Fox 3"], expect: "mega_fox_3", tags_on_fail: [str.method_not_saved] }
+  - { kind: call, fn: tag, args: [" ZOE  "], expect: "zoe", tags_on_fail: [str.method_not_saved] }
+hints:
+  - { en: "There are three jobs: strip, lower and replace. Does the order matter?", zh: "一共有三件事：strip、lower 和 replace。顺序重要吗？" }
+  - { en: "Each method gives back new text. Save it each time, or the change is lost.", zh: "每个方法都会返回新文字。每次都要把它存起来，不然改动就丢了。" }
+  - { en: "If you replace spaces before you strip, the spaces at the ends turn into _ too.", zh: "如果先换空格再 strip，两头的空格也会变成 _。" }

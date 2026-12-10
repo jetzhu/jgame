@@ -1,0 +1,37 @@
+# Fix the bug: removing from the list you are looping over makes the loop skip items.
+id: list-aliasing-04
+kp: list.aliasing
+also: [list.mutate, list.iterate]
+type: fix_bug
+difficulty: 4
+title: { en: The Sneaky Odd Number, zh: 偷偷溜走的单数 }
+story:
+  en: "Ava's game removes every odd number from a list. With [1, 3, 4] it should give back [4], but 3 sneaks through! The loop walks over the same list that is being changed. Fix it."
+  zh: "小艾的游戏要把列表里的单数全部去掉。输入 [1, 3, 4] 时应该返回 [4]，可 3 却偷偷溜过去了！循环走的正是那个正在被修改的列表。把它修好。"
+starter: |
+  def remove_odds(nums):
+      for n in nums:
+          if n % 2 == 1:
+              nums.remove(n)
+      return nums
+
+
+  print(remove_odds([1, 3, 4]))
+solution: |
+  def remove_odds(nums):
+      for n in nums[:]:
+          if n % 2 == 1:
+              nums.remove(n)
+      return nums
+
+
+  print(remove_odds([1, 3, 4]))
+tests:
+  - { kind: call, fn: remove_odds, args: [[1, 3, 4]], expect: [4], visible: true, tags_on_fail: [list.change_while_looping] }
+  - { kind: call, fn: remove_odds, args: [[2, 5, 7, 9, 6]], expect: [2, 6], visible: true, tags_on_fail: [list.change_while_looping] }
+  - { kind: call, fn: remove_odds, args: [[2, 4]], expect: [2, 4] }
+  - { kind: call, fn: remove_odds, args: [[11, 13, 15]], expect: [] }
+hints:
+  - { en: "Trace [1, 3, 4] by hand. After 1 is removed, which item moves into index 0? Which index does the loop look at next?", zh: "用手走一遍 [1, 3, 4]。去掉 1 以后，哪一项挪到了索引 0？循环下一步看的是哪个索引？" }
+  - { en: "Everything shifts left when an item is removed, so the loop jumps over the next item.", zh: "去掉一项后，后面的都往左挪一格，所以循环跳过了下一项。" }
+  - { en: "Let the loop walk over a copy of the list, and remove from the real list. Change only the for line.", zh: "让循环走在列表的副本上，再从真正的列表里删除。只需要改 for 那一行。" }

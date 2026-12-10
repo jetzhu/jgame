@@ -1,0 +1,40 @@
+# Write a function: build new text letter by letter.
+id: str-iterate-04
+kp: str.iterate
+also: [loop.accumulator, func.return]
+type: write_function
+difficulty: 2
+title: { en: Echo letters, zh: 字母回声 }
+story:
+  en: "In Sam's echo game, every letter is said twice. Write a function echo(word) that gives back the word with each letter doubled. echo(\"cat\") should give back \"ccaatt\"."
+  zh: "在小山的回声游戏里，每个字母都要说两遍。编写一个函数 echo(word)，返回每个字母都重复一次的新单词。echo(\"cat\") 应该返回 \"ccaatt\"。"
+starter:
+  en: |
+    def echo(word):
+        # your code here
+        pass
+
+
+    print(echo("cat"))
+  zh: |
+    def echo(word):
+        # 在这里写代码
+        pass
+
+
+    print(echo("cat"))
+solution: |
+  def echo(word):
+      result = ""
+      for letter in word:
+          result = result + letter + letter
+      return result
+tests:
+  - { kind: call, fn: echo, args: ["cat"], expect: "ccaatt", visible: true, tags_on_fail: [func.print_not_return] }
+  - { kind: call, fn: echo, args: ["zoo"], expect: "zzoooo", visible: true, tags_on_fail: [loop.reset_inside] }
+  - { kind: call, fn: echo, args: ["a"], expect: "aa" }
+  - { kind: call, fn: echo, args: [""], expect: "", tags_on_fail: [func.return_in_loop] }
+hints:
+  - { en: "Start with empty text. What do you add to it for each letter?", zh: "先准备一段空文字。每遇到一个字母，要往里面加什么？" }
+  - { en: "Use for letter in word, and glue the letter on twice each round.", zh: "用 for letter in word，每一圈把这个字母拼上两次。" }
+  - { en: "Return the new text after the loop has finished, not inside it.", zh: "等循环全部结束之后再 return 新文字，不要写在循环里面。" }

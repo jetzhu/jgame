@@ -1,0 +1,37 @@
+# Write a function: a slice with a negative end drops the last letter.
+id: str-slice-04
+kp: str.slice
+also: [func.return]
+type: write_function
+difficulty: 3
+title: { en: The middle, zh: 中间部分 }
+story:
+  en: "Write a function middle(word) that gives back the word without its first and last letters. middle(\"pizza\") should give back \"izz\"."
+  zh: "编写一个函数 middle(word)，返回去掉第一个和最后一个字母之后的单词。middle(\"pizza\") 应该返回 \"izz\"。"
+starter:
+  en: |
+    def middle(word):
+        # your code here
+        pass
+
+
+    print(middle("pizza"))
+  zh: |
+    def middle(word):
+        # 在这里写代码
+        pass
+
+
+    print(middle("pizza"))
+solution: |
+  def middle(word):
+      return word[1:-1]
+tests:
+  - { kind: call, fn: middle, args: ["pizza"], expect: "izz", visible: true, tags_on_fail: [func.print_not_return] }
+  - { kind: call, fn: middle, args: ["cat"], expect: "a", visible: true, tags_on_fail: [str.slice_end] }
+  - { kind: call, fn: middle, args: ["rocket"], expect: "ocke", tags_on_fail: [str.slice_end] }
+  - { kind: call, fn: middle, args: ["ok"], expect: "" }
+hints:
+  - { en: "Which number does the second letter have? Where should the slice stop?", zh: "第二个字母的编号是几？切片应该在哪里停下？" }
+  - { en: "The end of a slice is not included. A negative number counts from the end, so -1 means the last letter.", zh: "切片的结尾不包括在内。负数是从后往前数的，-1 表示最后一个字母。" }
+  - { en: "One return line with a slice is enough. You can also use len(word) to work out the end.", zh: "一行带切片的 return 就够了。你也可以用 len(word) 算出结尾的位置。" }

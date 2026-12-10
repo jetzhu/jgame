@@ -431,3 +431,130 @@ misconceptions:
     coach:
       en: "A failing test can be wrong too. Work out the expected answer by hand before blaming the function."
       zh: "失败的测试也可能是测试本身写错了。先用手算出期望的答案，再去怪函数。"
+
+  # ---- proposed by the M6 content pass (strings, lists, dictionaries, classes)
+  - id: str.index_from_zero
+    kps: [str.index_len, str.slice]
+    coach:
+      en: "Python counts letters from 0. word[0] is the first letter, so word[1] is the second."
+      zh: "Python 从 0 开始数字母。word[0] 是第一个字母，所以 word[1] 是第二个。"
+  - id: str.index_past_end
+    kps: [str.index_len]
+    coach:
+      en: "The last letter is at len(word) - 1, because counting starts at 0. word[len(word)] is one step too far. Use word[-1] for the last letter."
+      zh: "最后一个字母的编号是 len(word) - 1，因为是从 0 开始数的。word[len(word)] 多走了一步。想要最后一个字母，就用 word[-1]。"
+  - id: str.slice_end
+    kps: [str.slice]
+    coach:
+      en: "A slice stops just before its end number: word[0:3] gives letters 0, 1 and 2."
+      zh: "切片在结尾数字的前一个就停下：word[0:3] 取的是第 0、1、2 个字母。"
+  - id: str.method_not_saved
+    kps: [str.methods]
+    coach:
+      en: "Text can't be changed. upper(), lower() and replace() give back new text. Save it: word = word.upper()."
+      zh: "文字本身不能被改变。upper()、lower()、replace() 会返回新的文字。要把它存起来：word = word.upper()。"
+  - id: str.loop_var_vs_word
+    kps: [str.iterate]
+    coach:
+      en: "Inside for letter in word, letter holds one letter each round. word is still the whole word."
+      zh: "在 for letter in word 里，letter 每一圈装着一个字母，而 word 一直是整个单词。"
+  - id: str.in_order
+    kps: [str.in]
+    coach:
+      en: "a in b asks: is the small piece a inside the bigger text b? Put the piece you're looking for first."
+      zh: "a in b 问的是：小的一段 a 在大的文字 b 里面吗？要找的那一段写在前面。"
+  - id: str.in_scattered
+    kps: [str.in]
+    coach:
+      en: "in looks for the whole piece with its letters side by side. \"ct\" is not in \"cat\" because an a sits between them."
+      zh: "in 找的是完整的一段，字母要紧挨在一起。\"ct\" 不在 \"cat\" 里，因为它们中间隔着一个 a。"
+  - id: list.index_from_zero
+    kps: [list.create_index, list.nested]
+    coach:
+      en: "A list counts from 0: the first item is at index 0, and the last one is at len - 1 (or -1)."
+      zh: "列表从 0 开始数：第一项在索引 0，最后一项在 len - 1（也可以写 -1）。"
+  - id: list.method_returns_none
+    kps: [list.mutate, list.builtins]
+    coach:
+      en: "append, insert, remove and sort change the list itself and give back None. Call them on their own line; don't store their answer."
+      zh: "append、insert、remove 和 sort 直接改变列表本身，然后返回 None。单独写一行调用它们，不要把结果存起来。"
+  - id: list.sorted_vs_sort
+    kps: [list.builtins]
+    coach:
+      en: "sorted(x) gives back a new sorted list and leaves x alone. x.sort() sorts x itself and gives back None."
+      zh: "sorted(x) 返回一个排好序的新列表，x 本身不变。x.sort() 直接把 x 排好，然后返回 None。"
+  - id: list.alias_not_copy
+    kps: [list.aliasing]
+    coach:
+      en: "b = a doesn't copy a list: both names point at the same list, so a change through one shows in the other. Passing a list to a function works the same way. Make a real copy with a[:]."
+      zh: "b = a 不会复制列表：两个名字指向同一个列表，通过一个名字改，另一个也跟着变。把列表传给函数也是这样。想要真正的副本，用 a[:]。"
+  - id: list.shared_rows
+    kps: [list.nested, list.aliasing]
+    coach:
+      en: "[[0] * 3] * 3 puts the same row in three times, so changing one row changes them all. Build each row on its own with a loop and append."
+      zh: "[[0] * 3] * 3 是把同一排放进去三次，所以改一排，所有排都会变。要用循环和 append 一排一排地单独建。"
+  - id: list.change_while_looping
+    kps: [list.iterate, list.mutate]
+    coach:
+      en: "Removing items from a list while a for loop walks over it makes the loop skip the next item. Loop over a copy, or build a new list."
+      zh: "一边用 for 循环走列表、一边从里面删东西，循环会跳过下一项。可以让循环走在副本上，或者建一个新列表。"
+  - id: list.split_gives_text
+    kps: [list.patterns, types.convert]
+    coach:
+      en: "split cuts text into smaller pieces of text: \"5 10 2\".split() gives ['5', '10', '2']. Use int() on each piece to get numbers."
+      zh: "split 只是把文字切成更小的几段文字：\"5 10 2\".split() 得到 ['5', '10', '2']。要对每一段用 int() 才能得到数字。"
+  - id: dict.missing_key
+    kps: [dict.basics, dict.methods, dict.iterate_count]
+    coach:
+      en: "Reading a key that isn't in the dictionary yet crashes with a KeyError. Give it a starting value first, or use get with a default."
+      zh: "读取字典里还没有的键会崩溃，出现 KeyError。先给它一个起始值，或者用 get 并给一个默认值。"
+  - id: dict.keys_not_values
+    kps: [dict.iterate_count, dict.methods]
+    coach:
+      en: "Looping over a dictionary, or using in, works with its keys, not its values. Use d[key], .values() or .items() to reach the values."
+      zh: "遍历字典或者用 in 时，用到的是字典的键，不是值。想拿到值，要用 d[key]、.values() 或 .items()。"
+  - id: dict.key_type
+    kps: [dict.basics]
+    coach:
+      en: "A key must match exactly, type too: 5 and \"5\" are two different keys."
+      zh: "键必须完全一样，连类型也要一样：5 和 \"5\" 是两个不同的键。"
+  - id: class.missing_self
+    kps: [class.methods]
+    coach:
+      en: "Python passes the object into every method by itself. So each method needs self as its first parameter, even if it doesn't use it."
+      zh: "Python 会自动把对象传给每个方法。所以每个方法的第一个参数都要写 self，就算用不到它也要写。"
+  - id: class.missing_self_dot
+    kps: [class.objects, class.methods]
+    coach:
+      en: "The object's own values live on self. A plain name like name or level is just a temporary variable. Use self.name to store or read it."
+      zh: "对象自己的值都挂在 self 上。只写 name 或 level 这样的名字，只是一个临时变量。要存或者读，就写 self.name。"
+  - id: class.shared_attributes
+    kps: [class.objects]
+    coach:
+      en: "Each object keeps its own attributes. But something made once in the class body, outside __init__, is shared by every object."
+      zh: "每个对象都有自己的属性。可是写在类里面、__init__ 外面的东西只会创建一次，所有对象共用它。"
+  - id: class.eq_identity
+    kps: [class.special]
+    coach:
+      en: "Without __eq__, == only asks: is it the very same object? Write __eq__ to say when two of your objects count as equal."
+      zh: "没有 __eq__ 时，== 只会问：是不是同一个对象？写一个 __eq__，告诉 Python 你的两个对象什么时候算相等。"
+  - id: class.no_str
+    kps: [class.special]
+    coach:
+      en: "print shows <... object at 0x...> when it can't find __str__. The name must be exact: two underscores before and after."
+      zh: "print 找不到 __str__ 时，就会打印 <... object at 0x...>。名字必须一字不差：前面两个下划线，后面也两个。"
+  - id: class.str_prints
+    kps: [class.special, func.return]
+    coach:
+      en: "__str__ must return the text. print(obj) then shows it for you."
+      zh: "__str__ 要把文字 return 回去，print(obj) 会帮你把它显示出来。"
+  - id: class.object_not_attribute
+    kps: [class.composition]
+    coach:
+      en: "A list of objects holds whole objects. To get a number or a name, reach inside with a dot, like item.weight."
+      zh: "装对象的列表里放的是一整个对象。要拿到数字或名字，就要用点去取，比如 item.weight。"
+  - id: class.object_copied
+    kps: [class.composition, list.aliasing]
+    coach:
+      en: "Putting an object in a list doesn't copy it. The list and the variable point to the same object, so a change shows up in both."
+      zh: "把对象放进列表并不会复制它。列表和变量指向的是同一个对象，所以改了它，两边都会变。"

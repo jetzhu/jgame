@@ -1,0 +1,26 @@
+# Predict: board[1][2] is row index 1, then item index 2 in that row; both count from 0.
+id: list-nested-01
+kp: list.nested
+also: [list.create_index]
+type: predict
+difficulty: 2
+title: { en: Cinema Seats, zh: 电影院座位 }
+story:
+  en: "The cinema has 2 rows of seats. Each row is a list of seat numbers, and the rows are inside one big list. What will this program print?"
+  zh: "电影院有 2 排座位。每一排是一个装着座位号的列表，所有的排又装在一个大列表里。这个程序会打印出什么？"
+code: |
+  seats = [[1, 2, 3], [4, 5, 6]]
+  print(seats[1][2])
+  print(seats[0])
+choices: ["6\n[1, 2, 3]", "2\n[1, 2, 3]", "5\n[1, 2, 3]", "6\n[4, 5, 6]"]
+explain:
+  en: "seats[1] is the row at index 1, the second row: [4, 5, 6]. Then [2] picks index 2 in that row: 6. seats[0] is the whole first row, so it prints the list [1, 2, 3]."
+  zh: "seats[1] 是索引 1 的那一排，也就是第二排：[4, 5, 6]。再用 [2] 取这一排里索引 2 的那个：6。seats[0] 是整个第一排，所以打印出列表 [1, 2, 3]。"
+hints:
+  - { en: "Do it in two steps. What is seats[1] on its own?", zh: "分两步来。单独的 seats[1] 是什么？" }
+  - { en: "Both indexes count from 0. Which item of that row is at index 2?", zh: "两个索引都从 0 开始数。这一排里索引 2 的是哪一个？" }
+  - { en: "One index on a list of lists gives you a whole row.", zh: "列表的列表只用一个索引，得到的是一整排。" }
+choice_tags:
+  "2\n[1, 2, 3]": [list.index_from_zero]
+  "5\n[1, 2, 3]": [list.index_from_zero]
+  "6\n[4, 5, 6]": [list.index_from_zero]

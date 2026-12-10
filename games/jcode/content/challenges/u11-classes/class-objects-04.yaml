@@ -1,0 +1,27 @@
+# Fill in: __init__ takes self first and stores each value with self.
+id: class-objects-04
+kp: class.objects
+type: fill
+difficulty: 2
+title: { en: Robot Factory, zh: 机器人工厂 }
+story:
+  en: "Each robot has a name and a battery level. Fill in the blanks so every Robot keeps its own name and battery. The program should print Bolt 80 and then Zip 35."
+  zh: "每个机器人都有一个名字和一个电量。填空，让每个 Robot 都记住自己的名字和电量。程序应该先打印 Bolt 80，再打印 Zip 35。"
+template: |
+  class Robot:
+      def __init__(___, name, battery):
+          self.name = ___
+          ___.battery = battery
+
+  r1 = Robot("Bolt", 80)
+  r2 = Robot("Zip", 35)
+  print(r1.name, r1.battery)
+  print(r2.name, r2.battery)
+blanks: [self, name, self]
+tests:
+  - { kind: stdout, expect_stdout: "Bolt 80\nZip 35\n", visible: true, tags_on_fail: [class.missing_self_dot] }
+  - { kind: call, fn: Robot, args: ["Pip", 50], check: "result.name == 'Pip' and result.battery == 50", check_text: { en: "Robot(\"Pip\", 50) has name Pip and battery 50", zh: "Robot(\"Pip\", 50) 的 name 是 Pip，battery 是 50" }, tags_on_fail: [class.missing_self_dot] }
+hints:
+  - { en: "__init__ always gets one extra parameter first. It stands for the new object being made.", zh: "__init__ 总是先多一个参数，它代表正在被创建的那个新对象。" }
+  - { en: "To store a value on the object, write that first parameter, a dot, and the attribute name.", zh: "要把值存到对象上，就写那个第一个参数，加一个点，再写属性名。" }
+  - { en: "The value to store comes from the parameter with the same name.", zh: "要存进去的值，来自同名的那个参数。" }

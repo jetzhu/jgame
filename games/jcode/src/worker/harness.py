@@ -40,7 +40,11 @@ RECURSION_LIMIT = 400
 def _short_repr(value, limit=MAX_REPR):
     try:
         r = repr(value)
-    except Exception as e:  # a learner's __repr__ can fail
+        if type(value).__repr__ is object.__repr__:
+            # a learner's object without __repr__: "<__main__.Pet object at 0x...>" means nothing to a kid
+            name = type(value).__name__
+            r = f"{name}({value})" if type(value).__str__ is not object.__str__ else f"{name} object"
+    except Exception as e:  # a learner's __repr__ / __str__ can fail
         r = f"<unprintable {type(value).__name__}: {e}>"
     return r if len(r) <= limit else r[: limit - 3] + "..."
 

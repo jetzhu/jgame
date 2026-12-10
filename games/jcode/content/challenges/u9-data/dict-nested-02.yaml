@@ -1,0 +1,25 @@
+# Type detective (type): each step into nested data gives a new kind of thing.
+id: dict-nested-02
+kp: dict.nested
+also: [dict.basics, list.create_index]
+type: type_detective
+difficulty: 3
+title: { en: One Step In, zh: 往里走一步 }
+story:
+  en: "class_info holds a room number and a list of kids. Each kid is a dictionary. What type is x?"
+  zh: "class_info 里有一个教室号，还有一个小朋友列表。每个小朋友都是一个字典。x 是什么类型？"
+code: |
+  class_info = {
+      "room": 12,
+      "kids": [{"name": "Ava", "age": 10}, {"name": "Omar", "age": 11}],
+  }
+  x = class_info["kids"][0]
+ask: type
+probe: x
+choices: [dict, list, str, int]
+explain:
+  en: "class_info[\"kids\"] is a list. Then [0] takes the first thing in that list, which is Ava's whole dictionary: {\"name\": \"Ava\", \"age\": 10}. So x is a dict. To get the text Ava, you would need one more step: [\"name\"]."
+  zh: "class_info[\"kids\"] 是一个列表。接着 [0] 拿出列表里的第一样东西，也就是 Ava 的整个字典：{\"name\": \"Ava\", \"age\": 10}。所以 x 是 dict（字典）。想得到文字 Ava，还要再走一步：[\"name\"]。"
+hints:
+  - { en: "What type is class_info[\"kids\"] on its own?", zh: "单看 class_info[\"kids\"]，它是什么类型？" }
+  - { en: "What is the first thing inside that list? Look at the curly brackets { }.", zh: "那个列表里的第一样东西是什么？看看花括号 { }。" }

@@ -1,0 +1,23 @@
+# Predict: append adds to the end, insert(0, x) adds to the front, pop() takes the last one.
+id: list-mutate-01
+kp: list.mutate
+type: predict
+difficulty: 2
+title: { en: Packing the Pencil Case, zh: 整理文具盒 }
+story:
+  en: "Ava packs her pencil case. She adds things and takes one out. What will this program print?"
+  zh: "小艾在整理文具盒。她放进去几样东西，又拿出来一样。这个程序会打印出什么？"
+code: |
+  case = ["pen", "ruler"]
+  case.append("glue")
+  case.insert(0, "eraser")
+  case.pop()
+  print(case)
+choices: ["['eraser', 'pen', 'ruler']", "['pen', 'ruler', 'glue']", "['eraser', 'pen', 'ruler', 'glue']", "['eraser', 'ruler']"]
+explain:
+  en: "append puts glue at the end: pen, ruler, glue. insert(0, ...) puts eraser at index 0, the front: eraser, pen, ruler, glue. pop() with nothing in the brackets takes away the last item, glue. That leaves eraser, pen, ruler."
+  zh: "append 把 glue 放到末尾：pen、ruler、glue。insert(0, ...) 把 eraser 放到索引 0，也就是最前面：eraser、pen、ruler、glue。括号里什么都不写的 pop() 会拿走最后一项，也就是 glue。剩下 eraser、pen、ruler。"
+hints:
+  - { en: "Write the list on paper and change it one line at a time.", zh: "在纸上写下这个列表，一行一行地改它。" }
+  - { en: "insert(0, x) puts x at index 0. Where in the list is index 0?", zh: "insert(0, x) 把 x 放到索引 0。索引 0 在列表的哪一头？" }
+  - { en: "pop() with empty brackets takes an item from one end. Which end?", zh: "括号里是空的 pop() 会从一头拿走一项。是哪一头？" }

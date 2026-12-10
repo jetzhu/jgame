@@ -107,10 +107,14 @@ systemd unit, a `services.txt` line with a health URL, a Caddy `handle_path` rou
   source of truth; bump `ENGINE_VERSION` when the model changes and the server replays every learner's history.
   Seeds (the parent's Khan unit, the warm-up result) are the only other input: `replay()` merges them into the attempt
   stream by time, and they only set starting estimates (a seed never lowers a skill that has real practice).
+  Spaced reviews are part of the same replay (`review_due` in each KP state; `reviewsDue()` lists what is due), so
+  changing `PARAMS.reviewIntervals` needs an `ENGINE_VERSION` bump like any other model change.
 - The AI tutor (`src/server/ai/`) never shows a reply that fails `guard.js` (solution leak, code length, language,
   length): it retries once, then serves an authored hint. Never send a child's name or other personal data to a
   provider. API keys come from `$JCODE_DATA/secrets.json` (pasted on the admin page) or env vars named in the settings,
   and never reach the browser; the mock provider exists only with `JCODE_AI_MOCK=1`.
+  The parent's weekly AI note (`tutor.summarize`) uses the same providers and monthly budget, gets counts and skill
+  titles only, and its cost is stored in the `summaries` table (`store.aiCost` adds both).
 - UI text lives in `src/client/locales/{en,zh}.json` (English + Simplified Chinese). `test/i18n.test.js` fails if the two
   drift apart, so add every new string to both.
 - `src/worker/harness.py` is the only grader (run, tests, AST checks); `src/worker/core.js` is shared by the browser

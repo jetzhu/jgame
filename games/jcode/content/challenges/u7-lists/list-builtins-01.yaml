@@ -1,0 +1,25 @@
+# Predict: sorted(x) gives back a new sorted list and leaves x as it was.
+id: list-builtins-01
+kp: list.builtins
+type: predict
+difficulty: 2
+title: { en: Sorted Scores, zh: 排好的分数 }
+story:
+  en: "Lin got three scores in a game. She uses sorted to put them in order. What will this program print?"
+  zh: "小林在游戏里得了三个分数。她用 sorted 把它们排好顺序。这个程序会打印出什么？"
+code: |
+  scores = [7, 2, 9]
+  ranked = sorted(scores)
+  print(scores)
+  print(ranked)
+choices: ["[7, 2, 9]\n[2, 7, 9]", "[2, 7, 9]\n[2, 7, 9]", "[7, 2, 9]\nNone", "[2, 7, 9]\nNone"]
+explain:
+  en: "sorted(scores) makes a brand-new list in order and gives it back, so ranked is [2, 7, 9]. The old list scores is not touched, so it is still [7, 2, 9]. (scores.sort() is different: it sorts scores itself and gives back None.)"
+  zh: "sorted(scores) 会做出一个排好序的新列表并把它交回来，所以 ranked 是 [2, 7, 9]。原来的 scores 没有被动过，还是 [7, 2, 9]。（scores.sort() 不一样：它直接把 scores 本身排好，然后返回 None。）"
+hints:
+  - { en: "Does sorted change the list you give it, or make a new one?", zh: "sorted 是改变你给它的列表，还是做出一个新列表？" }
+  - { en: "sorted hands back a list. Which variable stores what it hands back?", zh: "sorted 会交回一个列表。哪个变量存下了它交回的东西？" }
+choice_tags:
+  "[2, 7, 9]\n[2, 7, 9]": [list.sorted_vs_sort]
+  "[7, 2, 9]\nNone": [list.sorted_vs_sort]
+  "[2, 7, 9]\nNone": [list.sorted_vs_sort]

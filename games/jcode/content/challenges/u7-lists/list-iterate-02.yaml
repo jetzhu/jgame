@@ -1,0 +1,24 @@
+# Parsons: loop over a list, printing a counter that starts once before the loop.
+id: list-iterate-02
+kp: list.iterate
+also: [loop.accumulator]
+type: parsons
+difficulty: 2
+title: { en: Song Playlist, zh: 歌曲播放列表 }
+story:
+  en: "Zoe wants to print her playlist with a number in front of each song: 1 Sunny, 2 Rain, 3 Stars. Put the lines in order and indent them."
+  zh: "佐伊想打印她的播放列表，每首歌前面带一个编号：1 Sunny、2 Rain、3 Stars。把这几行排好顺序，并设置好缩进。"
+solution: |
+  songs = ["Sunny", "Rain", "Stars"]
+  number = 1
+  for song in songs:
+      print(number, song)
+      number = number + 1
+indent: kid
+distractors: ["for song in range(songs):"]
+tests:
+  - { kind: stdout, expect_stdout: "1 Sunny\n2 Rain\n3 Stars\n", visible: true, tags_on_fail: [loop.reset_inside] }
+hints:
+  - { en: "Which line happens once at the start? Which lines happen for every song?", zh: "哪一行在开头只做一次？哪几行每首歌都要做？" }
+  - { en: "for ... in a list gives you each song itself. range needs a number, not a list.", zh: "for ... in 一个列表，会直接给你每一首歌。range 需要的是数字，不是列表。" }
+  - { en: "The first song should get number 1. Should the number go up before or after printing?", zh: "第一首歌的编号应该是 1。编号应该在打印之前加 1，还是之后？" }

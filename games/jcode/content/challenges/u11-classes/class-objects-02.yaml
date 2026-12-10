@@ -1,0 +1,28 @@
+# Type detective (error): name = name inside __init__ does not store anything on the object.
+id: class-objects-02
+kp: class.objects
+also: [debug.read_traceback]
+type: type_detective
+difficulty: 2
+title: { en: The Missing Name, zh: 不见了的名字 }
+story:
+  en: "Leo made a Hero class for his game. He makes a hero called Zoe and prints her name. Does this program run fine, or does it crash?"
+  zh: "小乐为他的游戏写了一个 Hero 类。他做出一个叫 Zoe 的英雄，然后打印她的名字。这个程序能正常运行，还是会崩溃？"
+code: |
+  class Hero:
+      def __init__(self, name, hp):
+          name = name
+          hp = hp
+
+  zoe = Hero("Zoe", 100)
+  print(zoe.name)
+ask: error
+choices: [none, AttributeError, NameError, TypeError]
+explain:
+  en: "name = name only copies the parameter into itself. Nothing is stored on the object. To keep it, you need self.name = name. So zoe has no attribute called name, and Python stops with an AttributeError."
+  zh: "name = name 只是把参数复制给它自己，什么也没有存到对象上。要存下来，得写 self.name = name。所以 zoe 根本没有叫 name 的属性，Python 会报 AttributeError 并停下来。"
+hints:
+  - { en: "Inside __init__, where does a value have to go so the object keeps it?", zh: "在 __init__ 里面，值要放到哪里，对象才能记住它？" }
+  - { en: "An attribute is a name with a dot: object.name. An AttributeError means the object has no attribute with that name.", zh: "属性是带点的名字：对象.name。AttributeError 的意思是，这个对象没有这个名字的属性。" }
+choice_tags:
+  none: [class.missing_self_dot]

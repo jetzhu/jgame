@@ -1,0 +1,65 @@
+# Fix the bug: the list holds Item objects; add up item.weight, not the item itself.
+id: class-composition-03
+kp: class.composition
+also: [list.iterate, debug.read_traceback]
+type: fix_bug
+difficulty: 3
+title: { en: Heavy Backpack, zh: 沉甸甸的背包 }
+story:
+  en: "Kai packs his game backpack with items. total_weight should add up the weights: 5 + 2 + 3 = 10. But the program crashes. Fix it!"
+  zh: "小凯往游戏背包里装了几样东西。total_weight 应该把重量加起来：5 + 2 + 3 = 10。可是程序崩溃了。把它修好！"
+starter: |
+  class Item:
+      def __init__(self, name, weight):
+          self.name = name
+          self.weight = weight
+
+  class Backpack:
+      def __init__(self):
+          self.items = []
+
+      def pack(self, item):
+          self.items.append(item)
+
+      def total_weight(self):
+          total = 0
+          for item in self.items:
+              total = total + item
+          return total
+
+  bag = Backpack()
+  bag.pack(Item("sword", 5))
+  bag.pack(Item("map", 2))
+  bag.pack(Item("apple", 3))
+  print(bag.total_weight())
+solution: |
+  class Item:
+      def __init__(self, name, weight):
+          self.name = name
+          self.weight = weight
+
+  class Backpack:
+      def __init__(self):
+          self.items = []
+
+      def pack(self, item):
+          self.items.append(item)
+
+      def total_weight(self):
+          total = 0
+          for item in self.items:
+              total = total + item.weight
+          return total
+
+  bag = Backpack()
+  bag.pack(Item("sword", 5))
+  bag.pack(Item("map", 2))
+  bag.pack(Item("apple", 3))
+  print(bag.total_weight())
+tests:
+  - { kind: stdout, expect_stdout: "10\n", visible: true, tags_on_fail: [class.object_not_attribute] }
+  - { kind: call, fn: Backpack, args: [], check: "result.total_weight() == 0", check_text: { en: "an empty backpack weighs 0", zh: "空背包的重量是 0" }, tags_on_fail: [class.object_not_attribute] }
+hints:
+  - { en: "Read the error. Python can't add a number and what?", zh: "读一读错误信息。Python 没法把数字和什么东西相加？" }
+  - { en: "Each item in the list is a whole Item object, with a name and a weight. You only want its weight.", zh: "列表里的每个 item 都是一整个 Item 对象，有名字也有重量。你只需要它的重量。" }
+  - { en: "Change the adding line inside total_weight so it uses one attribute of item.", zh: "改一改 total_weight 里做加法的那一行，让它用 item 的一个属性。" }

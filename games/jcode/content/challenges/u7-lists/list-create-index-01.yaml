@@ -1,0 +1,23 @@
+# Type detective (error): a list of 3 has no index 3; the last one is at index 2.
+id: list-create-index-01
+kp: list.create_index
+type: type_detective
+difficulty: 1
+title: { en: The Third Snack, zh: 第三样零食 }
+story:
+  en: "Mia packed three snacks. She wants to print the third one, so she uses index 3. What happens when this code runs?"
+  zh: "小米带了三样零食。她想打印第三样，所以用了索引 3。这段代码运行时会发生什么？"
+code: |
+  snacks = ["apple", "chips", "grapes"]
+  print(snacks[3])
+ask: error
+choices: [IndexError, TypeError, NameError, none]
+explain:
+  en: "Lists count from 0. The three snacks are at index 0, 1 and 2. There is nothing at index 3, so Python stops with IndexError: list index out of range. The third snack is snacks[2]."
+  zh: "列表从 0 开始数。三样零食的索引是 0、1、2，索引 3 上什么也没有，所以 Python 报错停下：IndexError: list index out of range。第三样零食是 snacks[2]。"
+hints:
+  - { en: "What index does the first snack have?", zh: "第一样零食的索引是几？" }
+  - { en: "If the first one is at 0, where is the third one? Is there anything at 3?", zh: "如果第一样在 0，那第三样在哪里？索引 3 上有东西吗？" }
+  - { en: "When you ask for a spot that the list doesn't have, the error is about the index.", zh: "当你要的位置列表里没有时，报的错误和“索引”有关。" }
+choice_tags:
+  none: [list.index_from_zero]

@@ -323,3 +323,22 @@ p.good { color: var(--ok); font-weight: 600; }
 .activity .as-table table { border-collapse: collapse; margin-top: 6px; font-size: .85rem; }
 .activity .as-table th, .activity .as-table td { padding: 2px 10px; text-align: right; border-bottom: 1px solid #3a3935; }
 .activity .as-table th:first-child, .activity .as-table td:first-child { text-align: left; }
+
+/* ---- M6: reviews (kid home) and the weekly summary (parent) */
+.reviews ul { list-style: none; padding: 0; margin: 8px 0 0; }
+.reviews li { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 6px 0; border-top: 1px solid #44423e; }
+.due-mark { margin-left: 6px; font-size: 0.9em; }
+.week-head { display: flex; align-items: center; gap: 10px; }
+.week-head h3 { margin: 0; flex: 1; }
+.week-head button { min-width: 2.2em; }
+.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 10px; margin: 12px 0; }
+.tile { background: var(--bg); border-radius: 8px; padding: 10px 12px; }
+.tile .value { font-size: 1.8em; font-weight: 700; line-height: 1.1; }
+.tile .label { color: var(--muted); }
+.tile .delta.up { color: var(--ok); }
+.week-lists { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 4px 18px; }
+.week-lists h4, .week-next h4 { margin: 10px 0 4px; }
+.week-lists ul, .week-next ul { margin: 0; padding-left: 1.2em; }
+.week-lists li, .week-next li { margin: 3px 0; }
+.ai-note { margin: 14px 0 6px; padding: 10px 14px; border-left: 3px solid var(--accent); background: var(--bg); border-radius: 0 8px 8px 0; }
+.ai-note p { margin: 0 0 6px; }

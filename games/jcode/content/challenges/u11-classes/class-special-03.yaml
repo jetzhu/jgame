@@ -1,0 +1,43 @@
+# Fix the bug: __str__ must return the text, not print it.
+id: class-special-03
+kp: class.special
+also: [func.return]
+type: fix_bug
+difficulty: 3
+title: { en: Now Playing, zh: 正在播放 }
+story:
+  en: "Zoe's Song class should let print(song) show the title and the artist. The text does appear, but then the program crashes. Fix it!"
+  zh: "小珍写了一个 Song 类，想让 print(song) 显示歌名和歌手。文字确实出现了，可接着程序就崩溃了。把它修好！"
+starter: |
+  class Song:
+      def __init__(self, title, artist):
+          self.title = title
+          self.artist = artist
+
+      def __str__(self):
+          print(self.title + " - " + self.artist)
+
+  song1 = Song("Sunny Day", "DJ Panda")
+  song2 = Song("Moon Rock", "Captain Kiwi")
+  print(song1)
+  print(song2)
+solution: |
+  class Song:
+      def __init__(self, title, artist):
+          self.title = title
+          self.artist = artist
+
+      def __str__(self):
+          return self.title + " - " + self.artist
+
+  song1 = Song("Sunny Day", "DJ Panda")
+  song2 = Song("Moon Rock", "Captain Kiwi")
+  print(song1)
+  print(song2)
+tests:
+  - { kind: stdout, expect_stdout: "Sunny Day - DJ Panda\nMoon Rock - Captain Kiwi\n", visible: true, tags_on_fail: [func.print_not_return, class.str_prints] }
+  - { kind: call, fn: Song, args: ["Star Song", "Lin"], check: "str(result) == 'Star Song - Lin'", tags_on_fail: [func.print_not_return, class.str_prints], check_text: { en: "str(Song(\"Star Song\", \"Lin\")) gives back Star Song - Lin", zh: "str(Song(\"Star Song\", \"Lin\")) 得到 Star Song - Lin" } }
+hints:
+  - { en: "Read the error message. What does Python say __str__ gave back?", zh: "读一读错误信息。Python 说 __str__ 交回了什么？" }
+  - { en: "print(song) asks __str__ for some text, then prints that text itself. __str__ must hand the text back, not show it.", zh: "print(song) 会向 __str__ 要一段文字，然后自己把它打印出来。__str__ 要把文字交回去，而不是自己显示出来。" }
+  - { en: "Change one word in __str__.", zh: "改一改 __str__ 里的一个词。" }

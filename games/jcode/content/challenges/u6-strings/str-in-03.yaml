@@ -1,0 +1,45 @@
+# Fix the bug: "pizza" in msg, not msg in "pizza".
+id: str-in-03
+kp: str.in
+also: [cond.else_elif, io.input]
+type: fix_bug
+difficulty: 2
+title: { en: Pizza alert, zh: 披萨警报 }
+story:
+  en: "Omar's program shouts \"Pizza alert!\" when a message talks about pizza. It works for the message pizza, but not for pizza party. Fix it!"
+  zh: "小奥的程序看到消息里提到 pizza，就会喊“披萨警报！”。消息只是 pizza 时没问题，可是 pizza party 就不行了。把它修好！"
+starter:
+  en: |
+    msg = input("Message: ")
+    if msg in "pizza":
+        print("Pizza alert!")
+    else:
+        print("No pizza here.")
+  zh: |
+    msg = input("消息：")
+    if msg in "pizza":
+        print("披萨警报！")
+    else:
+        print("这里没有披萨。")
+solution:
+  en: |
+    msg = input("Message: ")
+    if "pizza" in msg:
+        print("Pizza alert!")
+    else:
+        print("No pizza here.")
+  zh: |
+    msg = input("消息：")
+    if "pizza" in msg:
+        print("披萨警报！")
+    else:
+        print("这里没有披萨。")
+tests:
+  - { kind: stdout, stdin: "pizza party\n", expect_stdout: { en: "Pizza alert!\n", zh: "披萨警报！\n" }, visible: true, tags_on_fail: [str.in_order] }
+  - { kind: stdout, stdin: "cake\n", expect_stdout: { en: "No pizza here.\n", zh: "这里没有披萨。\n" }, visible: true, tags_on_fail: [str.in_order] }
+  - { kind: stdout, stdin: "I want pizza now\n", expect_stdout: { en: "Pizza alert!\n", zh: "披萨警报！\n" }, tags_on_fail: [str.in_order] }
+  - { kind: stdout, stdin: "za\n", expect_stdout: { en: "No pizza here.\n", zh: "这里没有披萨。\n" }, tags_on_fail: [str.in_order] }
+hints:
+  - { en: "Read the if line out loud. Is it asking if the message is inside pizza, or if pizza is inside the message?", zh: "把 if 那一行读出来。它问的是“消息在 pizza 里面吗”，还是“pizza 在消息里面吗”？" }
+  - { en: "a in b asks: is the small piece a found inside the bigger text b?", zh: "a in b 问的是：小的一段 a 能在大的文字 b 里面找到吗？" }
+  - { en: "Swap the two sides of in.", zh: "把 in 两边的东西换一换。" }

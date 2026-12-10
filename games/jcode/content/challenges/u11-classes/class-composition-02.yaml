@@ -1,0 +1,35 @@
+# Parsons: a Tank object holds a list of Fish objects; add() makes a Fish and appends it.
+id: class-composition-02
+kp: class.composition
+also: [class.methods, list.mutate]
+type: parsons
+difficulty: 3
+title: { en: Fish Tank, zh: 鱼缸 }
+story:
+  en: "Ava's Tank holds Fish objects. add(name) makes a new Fish and puts it in the tank. Put the lines in order (and indent them) so the program prints 2 Nemo."
+  zh: "小雅的 Tank 里装着 Fish 对象。add(name) 会做出一条新的 Fish，把它放进鱼缸。把这几行排好顺序（并设置好缩进），让程序打印 2 Nemo。"
+solution: |
+  class Fish:
+      def __init__(self, name):
+          self.name = name
+
+  class Tank:
+      def __init__(self):
+          self.fish = []
+
+      def add(self, name):
+          self.fish.append(Fish(name))
+
+  tank = Tank()
+  tank.add("Nemo")
+  tank.add("Dory")
+  print(len(tank.fish), tank.fish[0].name)
+indent: kid
+distractors: ["self.fish.append(name)"]
+tests:
+  - { kind: stdout, expect_stdout: "2 Nemo\n", visible: true }
+  - { kind: call, fn: Tank, args: [], check: "[result.add('Bubbles'), len(result.fish)][-1] == 1 and type(result.fish[0]).__name__ == 'Fish' and result.fish[0].name == 'Bubbles'", check_text: { en: "Tank().add(\"Bubbles\") puts one Fish named Bubbles in the tank", zh: "Tank().add(\"Bubbles\") 往鱼缸里放进一条叫 Bubbles 的 Fish" }, tags_on_fail: [class.object_not_attribute] }
+hints:
+  - { en: "Each class starts with its class line, then its methods indented under it. The main program comes last, with no indent.", zh: "每个类都先写 class 那一行，再把方法缩进写在它下面。主程序放在最后，不缩进。" }
+  - { en: "The tank should hold Fish objects, not just names. Which append line makes a Fish first?", zh: "鱼缸里装的应该是 Fish 对象，而不只是名字。哪一行 append 会先做出一条 Fish？" }
+  - { en: "tank.fish[0].name only works if tank.fish[0] is a Fish. The first fish added is Nemo.", zh: "只有 tank.fish[0] 是一条 Fish，tank.fish[0].name 才能用。第一条放进去的是 Nemo。" }

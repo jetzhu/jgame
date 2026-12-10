@@ -140,6 +140,18 @@ works. The kid sees it read-only above the code. Use it for the modules KP (`fun
   - **Loops (u5)**: plus `for`/`range`, `while`, `break`/`continue`, `import random`. No functions, lists only as a
     literal inside `random.choice([...])` or `for x in [...]` if at all.
   - **Functions (u8)**: plus `def`, `return`, default values, `assert`, `import` of helper files. Lists only as above.
+  - **Strings in depth (u6)**: plus indexing, `len`, slicing, `for letter in word`, string methods that give back text
+    or a number (`upper`, `lower`, `replace`, `strip`, `count`, `find`, `startswith`, `isdigit`…), `in`. No lists yet:
+    no `split`, `list(...)` or list literals.
+  - **Lists (u7)**: plus list literals, indexing and slicing, `append`/`insert`/`pop`/`remove`, `in`, `len`, `sum`,
+    `min`, `max`, `sorted`, `.sort()`, `split`/`join`, lists of lists. No dictionaries or tuples (except `expect_py`).
+  - **Dictionaries (u9)**: plus dictionaries, `[key]`, `get`, `keys`/`values`/`items`, `in`, `for key, value in
+    d.items()`, a dictionary of lists and a list of dictionaries. No classes, sets or comprehensions.
+  - **Classes (u11)**: plus `class`, `__init__`, `self`, attributes, methods, `__str__`, `__eq__`, objects inside
+    objects. No inheritance, decorators or dataclasses. Functions can't return an object JSON can describe, so test
+    classes with `stdout` tests, or with call tests that use a `check` rule (`fn` may be the class itself:
+    `{ kind: call, fn: Pet, args: ["Rex"], check: "result.name == 'Rex'" }`), or with a small function the kid
+    writes that uses the class and returns a plain value.
 - Hints never contain the solution code. The last hint may say *where* to change something and *what kind* of change.
 - Keep code identifiers, keywords and built-ins in English in both languages. Chinese versions may translate
   comments, prompts and printed words (then give `code`/`starter`/`choices`/`expect_stdout` per language).

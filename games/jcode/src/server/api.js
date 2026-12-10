@@ -4,6 +4,7 @@
 // Roles: admin (a parent who can also invite other families), parent, learner. A parent sees only their own family.
 import { hashSecret, verifySecret, newToken, tokenHash, validPassword, validPin, validUsername, parseCookies, cookie, Lockout, RateLimit } from './auth.js';
 import { masteryPercent } from '../engine/mastery.js';
+import { weekOf, weeklySummary } from './weekly.js';
 
 export const AVATARS = ['🦊', '🐼', '🐯', '🐸', '🐙', '🦄', '🐲', '🐧', '🐢', '🦁', '🐨', '🐳', '🦉', '🐝', '🚀', '🤖'];
 export const LOCALES = ['en', 'zh'];
@@ -58,6 +59,13 @@ export function createApi({ store, tutor = null, base = '', now = Date.now }) {
   const ipLimit = new RateLimit({ max: 30, windowMs: 10 * 60000, now });
   const attemptLimit = new RateLimit({ max: 120, windowMs: 60000, now });
   const tutorLimit = new RateLimit({ max: 10, windowMs: 60000, now }); // per kid: questions a minute (daily caps are separate)
+  const summaryLimit = new RateLimit({ max: 3, windowMs: 60000, now }); // per parent: AI summaries a minute
+  const SUMMARIES_PER_WEEK = 6; // AI paragraphs per child and week, all languages (writing again costs again)
+  const weekParam = (req) => {
+    const start = new URL(req.url, 'http://x').searchParams.get('start');
+    return weekOf(now(), start || null) || fail(400, 'bad_week');
+  };
+  const localeOf = (v) => (v === 'zh' ? 'zh' : 'en');
 
   const ip = (req) => {
     const remote = req.socket.remoteAddress || '';
@@ -343,6 +351,42 @@ export function createApi({ store, tutor = null, base = '', now = Date.now }) {
       const u = requireParent(who(req).user);
       const l = ownLearner(u, Number(id));
       return { learner: learnerSummary(l), progress: store.progress(l.id), activity: store.activity(l.id), tutor: store.tutorTranscript(l.id) };
+    },
+
+    // ---- the weekly summary: GET ?start=YYYY-MM-DD (a Monday; any day picks its week; default this week)&locale=en|zh
+    'GET /api/learners/:id/week': (req, res, [id]) => {
+      const u = requireParent(who(req).user);
+      const l = ownLearner(u, Number(id));
+      const week = weekParam(req);
+      const locale = localeOf(new URL(req.url, 'http://x').searchParams.get('locale'));
+      const ai = store.summary(l.id, week.start, locale);
+      return {
+        summary: weeklySummary(store, l.id, week),
+        ai: ai && ai.text ? { text: ai.text, model: ai.model, local: !!ai.local, created_at: ai.created_at } : null,
+        ai_available: !!tutor && tutor.siteStatus().available,
+        ai_left: Math.max(0, SUMMARIES_PER_WEEK - store.summaryCount(l.id, week.start)),
+      };
+    },
+
+    // ---- write (or rewrite) the AI paragraph for a week: {start, locale}
+    'POST /api/learners/:id/week': async (req, res, [id]) => {
+      const u = requireParent(who(req).user);
+      const l = ownLearner(u, Number(id));
+      const b = await readJson(req);
+      const week = weekOf(now(), typeof b.start === 'string' ? b.start : null) || fail(400, 'bad_week');
+      const locale = localeOf(b.locale);
+      const t = requireTutor();
+      if (!summaryLimit.take(`summary:${u.id}`)) fail(429, 'slow_down');
+      if (store.summaryCount(l.id, week.start) >= SUMMARIES_PER_WEEK) fail(429, 'summary_limit');
+      const summary = weeklySummary(store, l.id, week);
+      if (summary.week.future) fail(400, 'bad_week');
+      try {
+        const r = await t.summarize(l, summary, locale);
+        return { ai: { text: r.text, model: r.model, local: !!r.local, created_at: now() }, ai_left: Math.max(0, SUMMARIES_PER_WEEK - store.summaryCount(l.id, week.start)) };
+      } catch (e) {
+        if (e instanceof HttpError) throw e;
+        fail(503, `ai_${e.code || 'unavailable'}`);
+      }
     },
 
     'POST /api/device': (req, res) => {

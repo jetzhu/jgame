@@ -1,0 +1,30 @@
+# Predict: every object made from a class has its own attributes.
+id: class-objects-01
+kp: class.objects
+type: predict
+difficulty: 2
+title: { en: Two Pets, zh: 两只宠物 }
+story:
+  en: "Pet is a blueprint. Mia uses it to make two pets. Then she gives one of them a new name. What will this program print?"
+  zh: "Pet 是一张设计图。小米用它做出了两只宠物，然后给其中一只改了名字。这个程序会打印出什么？"
+code: |
+  class Pet:
+      def __init__(self, name, sound):
+          self.name = name
+          self.sound = sound
+
+  a = Pet("Rex", "woof")
+  b = Pet("Mimi", "meow")
+  b.name = "Luna"
+  print(a.name, a.sound)
+  print(b.name, b.sound)
+choices: ["Rex woof\nLuna meow", "Luna woof\nLuna meow", "Rex woof\nMimi meow", "Luna meow\nLuna meow"]
+explain:
+  en: "a and b are two different objects. Each one has its own name and its own sound. Changing b.name changes only b, so a is still Rex. And b's name really changes from Mimi to Luna."
+  zh: "a 和 b 是两个不同的对象，各自有自己的 name 和 sound。改 b.name 只会改 b，所以 a 还是 Rex。而 b 的名字确实从 Mimi 变成了 Luna。"
+hints:
+  - { en: "How many objects does the program make? Does each one get its own name?", zh: "这个程序做出了几个对象？每个对象都有自己的名字吗？" }
+  - { en: "b.name = \"Luna\" changes one attribute of one object. Which object?", zh: "b.name = \"Luna\" 只改了一个对象的一个属性。是哪个对象？" }
+choice_tags:
+  "Luna woof\nLuna meow": [class.shared_attributes]
+  "Luna meow\nLuna meow": [class.shared_attributes]

@@ -1,0 +1,33 @@
+# Parsons: build a reversed word by putting each letter in front.
+id: str-iterate-02
+kp: str.iterate
+also: [loop.accumulator]
+type: parsons
+difficulty: 3
+title: { en: Backwards words, zh: 倒着写 }
+story:
+  en: "Omar's secret code writes words backwards: star becomes rats. Put the lines in order (and indent them). The program puts each letter in front of the ones before it."
+  zh: "小奥的密码会把单词倒过来写：star 变成 rats。把这几行排好顺序（并设置好缩进）。程序会把每个字母放到前面那些字母的最前面。"
+solution:
+  en: |
+    word = input("Word: ")
+    backwards = ""
+    for letter in word:
+        backwards = letter + backwards
+    print(backwards)
+  zh: |
+    word = input("单词：")
+    backwards = ""
+    for letter in word:
+        backwards = letter + backwards
+    print(backwards)
+indent: kid
+distractors: ["backwards = backwards + letter"]
+tests:
+  - { kind: stdout, stdin: "star\n", expect_stdout: "rats\n", visible: true, tags_on_fail: [loop.reset_inside, loop.print_inside] }
+  - { kind: stdout, stdin: "drawer\n", expect_stdout: "reward\n", visible: true, tags_on_fail: [loop.reset_inside, loop.print_inside] }
+  - { kind: stdout, stdin: "stop\n", expect_stdout: "pots\n", tags_on_fail: [loop.reset_inside, loop.print_inside] }
+hints:
+  - { en: "Which lines happen once at the start, which one happens for every letter, and which one at the end?", zh: "哪几行在开头只做一次？哪一行每个字母都要做？哪一行在最后做？" }
+  - { en: "Try it by hand with star. If the new letter goes at the back, do you get star or rats?", zh: "用 star 自己试一试。如果每个新字母都放到后面，得到的是 star 还是 rats？" }
+  - { en: "Only one line goes inside the loop. The empty text \"\" must be made before the loop.", zh: "只有一行放在循环里面。空文字 \"\" 要在循环之前准备好。" }

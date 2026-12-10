@@ -417,6 +417,14 @@ if (dataDir) {
     await waitFor('document.querySelector(".start-point") && document.querySelector(".start-point").innerText.includes("unit 4")', 10000, 'Khan unit saved');
     expect((await text('.levels-log')).includes('from the Khan Academy unit'), await text('.levels-log'));
     expect(/\d+ skills/.test(await text('.levels-log')), 'the Khan unit\'s skills are grouped into one line');
+    // the weekly summary: this week's numbers, and an AI note written on request (the mock provider here)
+    await waitFor('document.querySelector("#week .tiles")', 10000, 'weekly summary');
+    const week = await text('#week');
+    expect(week.includes('This week') && week.includes('days practiced') && week.includes('Moved up'), week.slice(0, 400));
+    await js('document.querySelector("#week-ai").click()');
+    await waitFor('document.querySelector("#week .ai-note")', 15000, 'AI note');
+    expect((await text('#week .ai-note')).includes('Your child'), await text('#week .ai-note'));
+    await js('document.querySelector("#week").scrollIntoView()');
     await shot('parent-view');
     await click('Sign out');
     await waitFor('location.hash === "#/login"');
@@ -509,6 +517,23 @@ await step('warm-up: quick questions, “not learned yet”, finish early; the h
   expect(!(await js('!!document.querySelector("#warmup-offer")')), 'the offer is gone after the warm-up');
   const log = await js('JSON.parse(localStorage.getItem("jcode.progress.v1")).log');
   expect(log.some((e) => e.s === 'placement') && log.filter((e) => !e.s).length >= 1, JSON.stringify(log).slice(0, 300));
+});
+
+await step('reviews: a skill mastered weeks ago comes back for review on the home page', async () => {
+  const kp = 'var.reassign';
+  const kpIds = content.units.flatMap((u) => u.kps).find((k) => k.id === kp).challenges;
+  const code = kpIds.filter((id) => ['fix_bug', 'write_function', 'write_program'].includes(content.challenges[id].type));
+  const t0 = Date.now() - 30 * 86400000;
+  // everything solved a month ago, a code challenge again 4 days later (Mastered): its first review is long due
+  const log = [...kpIds.map((id, i) => ({ id, o: 'solved', tags: [], h: 0, at: t0 + i * 60000 })), { id: code[0], o: 'solved', tags: [], h: 0, at: t0 + 4 * 86400000 }];
+  await go('?lang=en', `localStorage.clear(); localStorage.setItem("jcode.progress.v1", ${JSON.stringify(JSON.stringify({ log }))})`);
+  await waitFor('document.querySelector("#reviews")', 10000, 'reviews card');
+  const card = await text('#reviews');
+  expect(card.includes('Time to review (1)') && card.includes('Changing a variable'), card);
+  expect(await js(`!!document.querySelector('.skillmap [data-kp="${kp}"] .due-mark')`), 'the skill map marks it');
+  await shot('reviews');
+  await js('document.querySelector("#reviews a.button").click()');
+  await waitFor('location.hash.startsWith("#/c/var-reassign")', 10000, 'opens a review challenge');
 });
 
 await chrome.stop();

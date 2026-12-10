@@ -1,0 +1,25 @@
+# Type detective (value): [[0] * 3] * 3 repeats ONE row three times, so changing it changes "every" row.
+id: list-nested-02
+kp: list.nested
+also: [list.aliasing]
+type: type_detective
+difficulty: 4
+title: { en: The Magic Grid, zh: 神奇的格子 }
+story:
+  en: "Lin builds a 3 by 3 grid of zeros with a quick trick. Then she puts a 5 in the top-left corner. What is in grid now?"
+  zh: "小林用一个快捷的写法做了一个 3 行 3 列、全是 0 的格子。然后她在左上角放了一个 5。现在 grid 里是什么？"
+code: |
+  grid = [[0] * 3] * 3
+  grid[0][0] = 5
+ask: value
+probe: grid
+choices: ["[[5, 0, 0], [5, 0, 0], [5, 0, 0]]", "[[5, 0, 0], [0, 0, 0], [0, 0, 0]]", "[[5, 5, 5], [0, 0, 0], [0, 0, 0]]"]
+explain:
+  en: "[0] * 3 makes one row: [0, 0, 0]. Then * 3 puts that same row into the big list three times. It does not make three different rows. So all three rows are one list, and the 5 shows up in every row. To get separate rows, build each row in a loop with append."
+  zh: "[0] * 3 做出一排：[0, 0, 0]。然后 * 3 把同一排放进大列表三次，并没有做出三排不同的列表。所以三排其实是同一个列表，5 会出现在每一排里。想要互不影响的几排，要在循环里用 append 一排一排地建。"
+hints:
+  - { en: "How many row lists does [0] * 3 make? Then what does * 3 do with that row?", zh: "[0] * 3 做出了几个“排”的列表？然后 * 3 又对这一排做了什么？" }
+  - { en: "Remember b = a: it does not copy a list, it gives it another name. * 3 on a list of lists works the same way.", zh: "还记得 b = a 吗：它不会复制列表，只是多起一个名字。对列表的列表用 * 3 也是这样。" }
+  - { en: "If the three rows are really one list, what happens to all of them when one changes?", zh: "如果三排其实是同一个列表，改了其中一排，其他排会怎样？" }
+choice_tags:
+  "[[5, 0, 0], [0, 0, 0], [0, 0, 0]]": [list.shared_rows]

@@ -39,3 +39,17 @@ test('helper files can be imported, are fresh for every test, and go away for th
   const gone = H.inspect('import shapes', null, null);
   assert.equal(gone.error?.type, 'ModuleNotFoundError');
 });
+
+test('a class can be tested with a rule; a failing object shows its class (or its __str__), never a memory address', () => {
+  const plain = 'class Pet:\n    def __init__(self, name):\n        self.name = name\n';
+  const t = [
+    { kind: 'call', fn: 'Pet', args: ['Rex'], check: "result.name == 'Rex'", check_text: 'the name is Rex', visible: true },
+    { kind: 'call', fn: 'Pet', args: ['Bo'], check: "result.name == 'Max'", check_text: 'the name is Max', visible: true },
+  ];
+  const r = H.tests(plain, t);
+  assert.deepEqual(r.results.map((x) => x.passed), [true, false]);
+  assert.equal(r.results[1].actual, 'Pet object');
+  const withStr = plain + '    def __str__(self):\n        return "Pet " + self.name\n';
+  assert.equal(H.tests(withStr, t).results[1].actual, 'Pet(Pet Bo)');
+  assert.doesNotMatch(JSON.stringify(H.tests(plain, t)), /0x[0-9a-f]+/);
+});

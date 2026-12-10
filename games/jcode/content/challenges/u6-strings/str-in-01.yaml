@@ -1,0 +1,22 @@
+# Predict: in is case-sensitive.
+id: str-in-01
+kp: str.in
+type: predict
+difficulty: 1
+title: { en: Pancake hunt, zh: 寻找 pancake }
+story:
+  en: "Mia looks for smaller words inside Pancake. What does this code print?"
+  zh: "小米在单词 Pancake 里找更短的单词。这段代码会打印出什么？"
+code: |
+  food = "Pancake"
+  print("cake" in food)
+  print("pan" in food)
+choices: ["True\nFalse", "True\nTrue", "False\nFalse"]
+choice_tags:
+  "True\nTrue": [bool.case_matters]
+explain:
+  en: "cake is in Pancake, so the first answer is True. But Pancake starts with a capital P, and pan has a small p. To Python those are different letters, so the second answer is False."
+  zh: "Pancake 里有 cake，所以第一个答案是 True。可是 Pancake 开头是大写的 P，而 pan 是小写的 p。对 Python 来说它们是不同的字母，所以第二个答案是 False。"
+hints:
+  - { en: "Look closely at the first letter of Pancake.", zh: "仔细看看 Pancake 的第一个字母。" }
+  - { en: "For in, every letter must match exactly, capitals too.", zh: "用 in 的时候，每个字母都要完全一样，大小写也算。" }

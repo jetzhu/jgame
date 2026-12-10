@@ -1,0 +1,49 @@
+# Fix the bug: compare the loop variable (one letter), not the whole word.
+id: str-iterate-03
+kp: str.iterate
+also: [loop.accumulator, cond.if]
+type: fix_bug
+difficulty: 2
+title: { en: Counting s, zh: 数一数 s }
+story:
+  en: "Ava's program counts how many times the letter s is in a word. glasses has 3, but it always says 0. Fix it!"
+  zh: "小艾的程序要数出一个单词里有几个字母 s。glasses 里有 3 个，可程序总是说 0。把它修好！"
+starter:
+  en: |
+    word = input("Word: ")
+    count = 0
+    for letter in word:
+        if word == "s":
+            count = count + 1
+    print(count)
+  zh: |
+    word = input("单词：")
+    count = 0
+    for letter in word:
+        if word == "s":
+            count = count + 1
+    print(count)
+solution:
+  en: |
+    word = input("Word: ")
+    count = 0
+    for letter in word:
+        if letter == "s":
+            count = count + 1
+    print(count)
+  zh: |
+    word = input("单词：")
+    count = 0
+    for letter in word:
+        if letter == "s":
+            count = count + 1
+    print(count)
+tests:
+  - { kind: stdout, stdin: "glasses\n", expect_stdout: "3\n", visible: true, tags_on_fail: [str.loop_var_vs_word] }
+  - { kind: stdout, stdin: "sun\n", expect_stdout: "1\n", visible: true, tags_on_fail: [str.loop_var_vs_word] }
+  - { kind: stdout, stdin: "cat\n", expect_stdout: "0\n" }
+  - { kind: stdout, stdin: "mississippi\n", expect_stdout: "4\n", tags_on_fail: [str.loop_var_vs_word] }
+hints:
+  - { en: "Each round, which variable holds just one letter: word or letter?", zh: "每一圈里，哪个变量装的只是一个字母：word 还是 letter？" }
+  - { en: "The whole word glasses is never equal to \"s\", so the count never goes up.", zh: "整个单词 glasses 永远不会等于 \"s\"，所以 count 一直不会增加。" }
+  - { en: "Change one name in the if line.", zh: "改一改 if 那一行里的一个名字。" }

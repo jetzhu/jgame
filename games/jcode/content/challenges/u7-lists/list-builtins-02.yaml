@@ -1,0 +1,26 @@
+# Type detective (value): max of number-looking text compares letter by letter, so "9" beats "12".
+id: list-builtins-02
+kp: list.builtins
+also: [types.compare]
+type: type_detective
+difficulty: 2
+title: { en: The Longest Jump, zh: 跳得最远 }
+story:
+  en: "Leo wrote down three long-jump results, in feet. He typed them in quotes. He asks max for the best one. What is in best?"
+  zh: "小乐记下了三次跳远的成绩（单位是英尺），他是带着引号输进去的。他用 max 找出最好的一次。best 里是什么？"
+code: |
+  jumps = ["9", "12", "8"]
+  best = max(jumps)
+ask: value
+probe: best
+choices: ["'12'", "'9'", "12", "9"]
+choice_tags:
+  "'12'": [types.str_compare]
+  "12": [types.quoted_number]
+explain:
+  en: "The jumps are text, so max compares them like words in a dictionary: first letter first. \"9\" starts with 9, which is bigger than the 1 in \"12\", so \"9\" wins. It stays text, so best is '9' with quotes. Store numbers without quotes to compare them as numbers."
+  zh: "这些成绩是文字，所以 max 像查字典一样比较它们：先比第一个字。\"9\" 的第一个字是 9，比 \"12\" 开头的 1 大，所以 \"9\" 赢了。它仍然是文字，所以 best 是带引号的 '9'。想按数字大小比较，存的时候就不要加引号。"
+hints:
+  - { en: "Are the jumps numbers or text? Look at the quotes.", zh: "这些成绩是数字还是文字？看看引号。" }
+  - { en: "Text is compared one character at a time, from the left, like in a dictionary.", zh: "文字是从左边开始，一个字一个字比较的，就像查字典。" }
+  - { en: "Compare the first character of each one. Which is biggest: 9, 1 or 8?", zh: "比一比每一项的第一个字。9、1、8 哪个最大？" }

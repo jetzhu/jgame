@@ -1,0 +1,22 @@
+# Predict: upper() gives back new text; the old text does not change.
+id: str-methods-01
+kp: str.methods
+type: predict
+difficulty: 1
+title: { en: Team cheer, zh: 加油口号 }
+story:
+  en: "Leo wants his team cheer in big capital letters. What does this code print?"
+  zh: "小乐想把球队的加油口号变成大写字母。这段代码会打印出什么？"
+code: |
+  cheer = "go team"
+  cheer.upper()
+  print(cheer)
+choices: ["go team", "GO TEAM", "Go team"]
+explain:
+  en: "Text can never be changed. cheer.upper() makes new text, GO TEAM, but nobody saves it, so it is lost. cheer still holds go team. To keep it, write cheer = cheer.upper()."
+  zh: "文字本身是不能被改变的。cheer.upper() 会做出一段新文字 GO TEAM，可是没有人把它存起来，它就丢了。cheer 里还是 go team。想留住它，要写 cheer = cheer.upper()。"
+hints:
+  - { en: "Line 2 makes something new. Where does it go?", zh: "第 2 行做出了一个新东西。它被放到哪里去了？" }
+  - { en: "Is there an = on line 2? Without one, cheer keeps its old value.", zh: "第 2 行有 = 吗？没有的话，cheer 还是原来的值。" }
+choice_tags:
+  GO TEAM: [str.method_not_saved]

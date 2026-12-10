@@ -1,0 +1,19 @@
+# Predict: a for loop over text visits one letter per round.
+id: str-iterate-01
+kp: str.iterate
+type: predict
+difficulty: 1
+title: { en: Hop hop hop, zh: 跳跳跳 }
+story:
+  en: "Lin's bunny hops one letter at a time. What does this code print?"
+  zh: "小林的兔子一次跳一个字母。这段代码会打印出什么？"
+code: |
+  for letter in "hop":
+      print(letter + "!")
+choices: ["h!\no!\np!", "hop!", "h!o!p!"]
+explain:
+  en: "The loop runs once for each letter: first letter is h, then o, then p. Each round prints one line, so you get 3 lines."
+  zh: "循环每个字母转一圈：letter 先是 h，然后是 o，最后是 p。每一圈打印一行，所以一共有 3 行。"
+hints:
+  - { en: "How many letters does hop have? That is how many times the loop runs.", zh: "hop 有几个字母？循环就会转几圈。" }
+  - { en: "Each print starts a new line.", zh: "每次 print 都会另起一行。" }

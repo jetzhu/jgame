@@ -1,0 +1,70 @@
+# Fix the bug: print only uses __str__ when it has exactly that name (two underscores on each side).
+id: class-special-02
+kp: class.special
+type: fix_bug
+difficulty: 3
+title: { en: Who Is This Pet?, zh: 这是哪只宠物？ }
+story:
+  en: "Sam wants print(rex) to show Rex the dog. Instead it shows something strange, like <__main__.Pet object at 0x...>. Sam did write a method for this. Find out why print ignores it, and fix it!"
+  zh: "小山想让 print(rex) 打印出 Rex 是一只小狗。可它却打印出一串奇怪的东西，比如 <__main__.Pet object at 0x...>。小山明明写了一个方法来做这件事。找出 print 为什么不理它，然后修好它！"
+starter:
+  en: |
+    class Pet:
+        def __init__(self, name, kind):
+            self.name = name
+            self.kind = kind
+
+        def _str_(self):
+            return self.name + " the " + self.kind
+
+    rex = Pet("Rex", "dog")
+    mimi = Pet("Mimi", "cat")
+    print(rex)
+    print(mimi)
+  zh: |
+    class Pet:
+        def __init__(self, name, kind):
+            self.name = name
+            self.kind = kind
+
+        def _str_(self):
+            return self.name + " 是一只" + self.kind
+
+    rex = Pet("Rex", "小狗")
+    mimi = Pet("Mimi", "小猫")
+    print(rex)
+    print(mimi)
+solution:
+  en: |
+    class Pet:
+        def __init__(self, name, kind):
+            self.name = name
+            self.kind = kind
+
+        def __str__(self):
+            return self.name + " the " + self.kind
+
+    rex = Pet("Rex", "dog")
+    mimi = Pet("Mimi", "cat")
+    print(rex)
+    print(mimi)
+  zh: |
+    class Pet:
+        def __init__(self, name, kind):
+            self.name = name
+            self.kind = kind
+
+        def __str__(self):
+            return self.name + " 是一只" + self.kind
+
+    rex = Pet("Rex", "小狗")
+    mimi = Pet("Mimi", "小猫")
+    print(rex)
+    print(mimi)
+tests:
+  - { kind: stdout, expect_stdout: { en: "Rex the dog\nMimi the cat\n", zh: "Rex 是一只小狗\nMimi 是一只小猫\n" }, visible: true, tags_on_fail: [class.no_str] }
+  - { kind: call, fn: Pet, args: ["Bubbles", "fish"], check: "'Bubbles' in str(result) and 'fish' in str(result)", check_text: { en: "printing Pet(\"Bubbles\", \"fish\") shows Bubbles and fish", zh: "打印 Pet(\"Bubbles\", \"fish\") 时能看到 Bubbles 和 fish" }, tags_on_fail: [class.no_str] }
+hints:
+  - { en: "print looks for one special method by its exact name. Is the method here spelled exactly right?", zh: "print 会按名字去找一个特殊方法，名字必须一字不差。这里的方法名写对了吗？" }
+  - { en: "Special methods have two underscores before the name and two after it, just like __init__.", zh: "特殊方法的名字前面有两个下划线，后面也有两个，就像 __init__ 一样。" }
+  - { en: "Count the underscores in the name of the second method and fix them.", zh: "数一数第二个方法名里的下划线，把它们改对。" }

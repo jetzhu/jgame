@@ -1,0 +1,31 @@
+# Predict: a for loop over a dictionary gives its keys, not its values.
+id: dict-iterate-count-01
+kp: dict.iterate_count
+also: [dict.basics]
+type: predict
+difficulty: 2
+title: { en: Pet Parade, zh: 宠物大游行 }
+story:
+  en: "Zoe's pets march past one by one. The loop goes over the dictionary pets. What will it print?"
+  zh: "小佐的宠物一个接一个走过来。循环遍历的是字典 pets。程序会打印出什么？"
+code:
+  en: |
+    pets = {"Rex": "dog", "Tom": "cat", "Bubbles": "fish"}
+    for p in pets:
+        print(p)
+  zh: |
+    pets = {"Rex": "狗", "Tom": "猫", "Bubbles": "鱼"}
+    for p in pets:
+        print(p)
+choices:
+  en: ["Rex\nTom\nBubbles", "dog\ncat\nfish", "Rex dog\nTom cat\nBubbles fish", "Rex\ndog\nTom\ncat\nBubbles\nfish"]
+  zh: ["Rex\nTom\nBubbles", "狗\n猫\n鱼", "Rex 狗\nTom 猫\nBubbles 鱼", "Rex\n狗\nTom\n猫\nBubbles\n鱼"]
+explain:
+  en: "A for loop over a dictionary gives you the keys, one at a time: Rex, Tom, Bubbles. To get a value, look it up inside the loop with pets[p]."
+  zh: "用 for 循环遍历字典，每次拿到的是一个键：Rex、Tom、Bubbles。想要对应的值，就在循环里用 pets[p] 去查。"
+hints:
+  - { en: "In this dictionary, which part is the key and which part is the value?", zh: "在这个字典里，哪部分是键，哪部分是值？" }
+  - { en: "A loop over a dictionary hands you only one thing each time. Is it the key or the value?", zh: "遍历字典时，每一轮只给你一样东西。是键还是值？" }
+choice_tags:
+  "dog\ncat\nfish": [dict.keys_not_values]
+  "Rex dog\nTom cat\nBubbles fish": [dict.keys_not_values]

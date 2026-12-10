@@ -1,0 +1,42 @@
+# Write a function: count how many times each number appears, starting each new count at 0.
+id: dict-iterate-count-04
+kp: dict.iterate_count
+also: [dict.methods, func.return]
+type: write_function
+difficulty: 4
+title: { en: Dice Counter, zh: 骰子计数器 }
+story:
+  en: "Kai rolled a die many times. Write count_rolls(rolls) that gives back a dictionary: each number rolled is a key, and its value is how many times it came up. count_rolls([3, 5, 3]) should give back {3: 2, 5: 1}."
+  zh: "小凯掷了很多次骰子。编写函数 count_rolls(rolls)，返回一个字典：每个掷出过的点数是一个键，它的值是这个点数出现了几次。count_rolls([3, 5, 3]) 应该返回 {3: 2, 5: 1}。"
+starter:
+  en: |
+    def count_rolls(rolls):
+        counts = {}
+        # your code here
+        return counts
+
+
+    print(count_rolls([3, 5, 3]))
+  zh: |
+    def count_rolls(rolls):
+        counts = {}
+        # 在这里写代码
+        return counts
+
+
+    print(count_rolls([3, 5, 3]))
+solution: |
+  def count_rolls(rolls):
+      counts = {}
+      for r in rolls:
+          counts[r] = counts.get(r, 0) + 1
+      return counts
+tests:
+  - { kind: call, fn: count_rolls, args: [[3, 5, 3]], expect_py: "{3: 2, 5: 1}", visible: true }
+  - { kind: call, fn: count_rolls, args: [[6, 6, 6, 6]], expect_py: "{6: 4}", visible: true }
+  - { kind: call, fn: count_rolls, args: [[1, 2, 3, 2, 1, 2]], expect_py: "{1: 2, 2: 3, 3: 1}" }
+  - { kind: call, fn: count_rolls, args: [[]], expect_py: "{}" }
+hints:
+  - { en: "Look at each roll in the list, one at a time. What should happen to its count?", zh: "把列表里的每一次点数一个一个地看。它的次数应该怎么变？" }
+  - { en: "The first time a number shows up, it isn't a key yet. Its count has to start at 0.", zh: "一个点数第一次出现时，它还不是字典的键。它的次数要从 0 开始。" }
+  - { en: "Inside a for loop, use get with a default of 0, then add 1 and store it back.", zh: "在 for 循环里，用 get 并给它默认值 0，再加 1，然后存回字典。" }
