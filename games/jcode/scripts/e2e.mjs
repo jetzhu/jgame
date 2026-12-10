@@ -406,6 +406,17 @@ if (dataDir) {
     expect(page.includes('Skill changes') && page.includes('Quotes make text') && page.includes('from before sign-in'), page.slice(0, 600));
     expect((await js('document.querySelectorAll(".attempts li").length')) === 3, 'three attempts listed');
     expect((await text('.coach-log')).includes('Adding machine'), await text('.coach-log'));
+    // the dashboard: starting point, unit progress, activity today, and the Khan unit set from the edit form
+    expect((await text('.start-point')).includes("hasn't done the warm-up"), await text('.start-point'));
+    expect((await js('document.querySelectorAll(".unit-progress li").length')) >= 5, 'unit progress rows');
+    expect(await js('!!document.querySelector(".activity svg.bars path")'), 'activity bars for today');
+    await click('Edit');
+    await waitFor('document.querySelector("select[name=khan_unit]")');
+    await fill('select[name=khan_unit]', '4');
+    await submit('form.form');
+    await waitFor('document.querySelector(".start-point") && document.querySelector(".start-point").innerText.includes("unit 4")', 10000, 'Khan unit saved');
+    expect((await text('.levels-log')).includes('from the Khan Academy unit'), await text('.levels-log'));
+    expect(/\d+ skills/.test(await text('.levels-log')), 'the Khan unit\'s skills are grouped into one line');
     await shot('parent-view');
     await click('Sign out');
     await waitFor('location.hash === "#/login"');
@@ -421,6 +432,83 @@ await step('中文: the whole page switches language', async () => {
   await waitFor('document.querySelector(".results")');
   expect((await text('.results')).includes('你好 name'), await text('.results'));
   await shot('zh');
+});
+
+// ---- M5: puzzles and the warm-up (after the account steps, so they don't change the counts checked there)
+const content = JSON.parse(fs.readFileSync(path.join(here, '../public/content.json'), 'utf8'));
+const solutions = JSON.parse(fs.readFileSync(path.join(here, '../build/solutions.json'), 'utf8'));
+const en = (v) => (v && typeof v === 'object' && !Array.isArray(v) && 'en' in v ? v.en : v);
+const firstOf = (type, extra = () => true) => Object.values(content.challenges).find((c) => c.type === type && !c.files && extra(c));
+
+await step('parsons: an empty program fails; blocks in order (and indented) pass', async () => {
+  const ch = firstOf('parsons', (c) => c.indent !== 'given' && en(solutions[c.id]).includes('    '));
+  expect(ch, 'a parsons challenge with indentation');
+  await go('?lang=en', 'localStorage.clear()');
+  await chrome.send('Page.navigate', { url: 'about:blank' }); // a full load, not a same-page hash change
+  await open(`?lang=en#/c/${ch.id}`, 'document.querySelector(".parsons .block")');
+  await pyReady();
+  await click('Check my answer');
+  await waitFor('document.querySelector(".results")');
+  const lines = en(solutions[ch.id]).split('\n').filter((l) => l.trim());
+  for (const line of lines) {
+    await js(`(() => { const b = [...document.querySelectorAll(".parsons .pool .block")].find(b => b.innerText.trim() === ${JSON.stringify(line.trim())}); if (!b) throw new Error("no block " + ${JSON.stringify(line.trim())}); b.click(); })()`);
+  }
+  // set each line's indentation with the ⇤ / ⇥ buttons
+  for (const [i, line] of lines.entries()) {
+    const want = Math.floor(line.match(/^ */)[0].length / 4);
+    for (let k = 0; k < 4; k++) {
+      const have = await js(`Math.round(parseFloat(document.querySelectorAll(".parsons .placed code")[${i}].style.paddingLeft || "0") / 2)`);
+      if (have === want) break;
+      const label = have < want ? 'Indent (move right)' : 'Move left';
+      await js(`document.querySelectorAll(".parsons .placed")[${i}].querySelector('[aria-label="${label}"]').click()`);
+    }
+  }
+  await shot('parsons');
+  await click('Check my answer');
+  await waitFor('document.querySelector(".solved")', 20000, 'solved');
+});
+
+await step('fill in the blanks: the blanks are typed inline and checked by the tests', async () => {
+  const ch = firstOf('fill');
+  expect(ch, 'a fill challenge');
+  const template = en(ch.template);
+  const parts = template.split(/(?<![A-Za-z0-9_])___(?![A-Za-z0-9_])/);
+  const re = new RegExp('^' + parts.map((p) => p.replace(/[.*+?^$()|[\]\\{}]/g, '\\$&')).join('(.+?)') + '$', 's');
+  const values = en(solutions[ch.id]).match(re).slice(1);
+  await go('?lang=en', 'localStorage.clear()');
+  await chrome.send('Page.navigate', { url: 'about:blank' }); // a full load, not a same-page hash change
+  await open(`?lang=en#/c/${ch.id}`, 'document.querySelector(".fill-code input.blank")');
+  await pyReady();
+  for (const [i, v] of values.entries()) await fill(`.fill-code input.blank:nth-of-type(${i + 1})`, v);
+  await shot('fill');
+  await click('Check my answer');
+  await waitFor('document.querySelector(".solved")', 20000, 'solved');
+});
+
+await step('warm-up: quick questions, “not learned yet”, finish early; the home page stops offering it', async () => {
+  await go('?lang=en', 'localStorage.clear()');
+  await waitFor('document.querySelector("#warmup-offer")', 10000, 'warm-up offer');
+  await open('#/warmup', 'document.querySelector("#warmup-start")');
+  await js('document.querySelector("#warmup-start").click()');
+  await pyReady();
+  for (let i = 0; i < 4; i++) {
+    await waitFor('document.querySelector(".warmup.quest") && document.querySelector("#warmup-skip")', 15000, `quest ${i + 1}`);
+    const picked = await js('(() => { const b = document.querySelector(".warmup .choice:not([disabled])"); if (b) { b.click(); return true; } return false; })()');
+    if (picked) {
+      await waitFor('document.querySelector("#warmup-next")', 15000, 'answered');
+      if (i === 0) await shot('warmup-quest');
+      await js('document.querySelector("#warmup-next").click()');
+    } else await js('document.querySelector("#warmup-skip").click()');
+    await sleep(300);
+  }
+  await js('document.querySelector("#warmup-finish").click()');
+  await waitFor('document.querySelector("#warmup-done")', 15000, 'warm-up done');
+  expect((await text('#warmup-done')).includes('Warm-up done'), await text('#warmup-done'));
+  await shot('warmup-done');
+  await open('#/', 'document.querySelector(".skillmap .kp")');
+  expect(!(await js('!!document.querySelector("#warmup-offer")')), 'the offer is gone after the warm-up');
+  const log = await js('JSON.parse(localStorage.getItem("jcode.progress.v1")).log');
+  expect(log.some((e) => e.s === 'placement') && log.filter((e) => !e.s).length >= 1, JSON.stringify(log).slice(0, 300));
 });
 
 await chrome.stop();

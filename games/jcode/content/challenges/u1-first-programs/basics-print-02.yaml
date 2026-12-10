@@ -1,0 +1,23 @@
+# Fill in the blanks: the print function, and a comma to show several things.
+id: basics-print-02
+kp: basics.print
+type: fill
+difficulty: 1
+title: { en: Zoo sign, zh: 动物园的牌子 }
+story:
+  en: "Fill in the blanks so the program shows a welcome line, then how many lions there are."
+  zh: "填空，让程序先显示一句欢迎的话，再显示有几只狮子。"
+template:
+  en: |
+    ___("Welcome to the zoo!")
+    print("There are"___ 3, "lions")
+  zh: |
+    ___("欢迎来到动物园！")
+    print("这里有"___ 3, "只狮子")
+blanks: [print, ","]
+tests:
+  - { kind: stdout, expect_stdout: { en: "Welcome to the zoo!\nThere are 3 lions\n", zh: "欢迎来到动物园！\n这里有 3 只狮子\n" }, visible: true, tags_on_fail: [basics.print_comma_space] }
+hints:
+  - { en: "Which word tells Python to show something on the screen? Look at the second line.", zh: "哪个词让 Python 把东西显示在屏幕上？看看第二行。" }
+  - { en: "In the second line, three things are shown: some text, a number and more text. What goes between them?", zh: "第二行要显示三样东西：一段文字、一个数字、再一段文字。它们中间要放什么？" }
+  - { en: "The second blank is one small mark, the same one that comes after 3.", zh: "第二个空只要填一个小符号，就是 3 后面的那个。" }

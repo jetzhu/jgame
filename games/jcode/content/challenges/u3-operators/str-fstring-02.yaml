@@ -1,0 +1,32 @@
+# Fix the bug: text + number is a TypeError; an f-string mixes them easily.
+id: str-fstring-02
+kp: str.fstring
+also: [types.mixing_error, io.input]
+type: fix_bug
+difficulty: 2
+title: { en: Next birthday, zh: 下一个生日 }
+story:
+  en: "Leo's program should say how old you will be next year. But it stops with a TypeError. Fix it. An f-string is the neatest way!"
+  zh: "小乐的程序应该说出你明年几岁。可是它报了 TypeError 停下了。把它修好。用 f-字符串最简单！"
+starter:
+  en: |
+    age = int(input("How old are you? "))
+    print("Next year you will be " + age + 1)
+  zh: |
+    age = int(input("你几岁了？"))
+    print("明年你就" + age + 1 + "岁了")
+solution:
+  en: |
+    age = int(input("How old are you? "))
+    print(f"Next year you will be {age + 1}")
+  zh: |
+    age = int(input("你几岁了？"))
+    print(f"明年你就{age + 1}岁了")
+tests:
+  - { kind: stdout, stdin: "10\n", expect_stdout: { en: "Next year you will be 11\n", zh: "明年你就11岁了\n" }, visible: true, tags_on_fail: [types.mixing_error] }
+  - { kind: stdout, stdin: "12\n", expect_stdout: { en: "Next year you will be 13\n", zh: "明年你就13岁了\n" }, visible: true, tags_on_fail: [types.mixing_error] }
+  - { kind: stdout, stdin: "8\n", expect_stdout: { en: "Next year you will be 9\n", zh: "明年你就9岁了\n" }, tags_on_fail: [types.mixing_error] }
+hints:
+  - { en: "age is a number. What happens when you use + between text and a number?", zh: "age 是一个数字。用 + 把文字和数字连在一起会怎样？" }
+  - { en: "In an f-string, you can put a value, or even a little calculation, inside {} right in the text.", zh: "在 f-字符串里，你可以把一个值，甚至一个小算式，放进 {} 里，直接写在文字中间。" }
+  - { en: "Put f before the quote, and put the math inside braces where the number should go.", zh: "在引号前面加 f，再把算式放进大括号，放在数字该出现的地方。" }

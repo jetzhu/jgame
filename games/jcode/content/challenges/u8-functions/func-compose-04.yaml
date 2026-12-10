@@ -1,0 +1,30 @@
+# Parsons: a function that calls another function inside an if.
+id: func-compose-04
+kp: func.compose
+also: [func.return_patterns]
+type: parsons
+difficulty: 3
+title: { en: Critical Hit, zh: 暴击 }
+story:
+  en: "Put the lines in order (and indent them). crit(damage) doubles the damage. attack(damage, lucky) uses crit when lucky is True. The program should print 14, then 7."
+  zh: "把这些代码排好顺序（并缩进好）。crit(damage) 会让伤害翻倍。attack(damage, lucky) 在 lucky 是 True 时用上 crit。程序应该先打印 14，再打印 7。"
+solution: |
+  def crit(damage):
+      return damage * 2
+
+  def attack(damage, lucky):
+      if lucky:
+          return crit(damage)
+      return damage
+
+  print(attack(7, True))
+  print(attack(7, False))
+distractors: ["print(crit(damage))"]
+tests:
+  - { kind: stdout, expect_stdout: "14\n7\n", visible: true, tags_on_fail: [func.print_not_return] }
+  - { kind: call, fn: attack, args: [5, true], expect: 10, tags_on_fail: [func.print_not_return] }
+  - { kind: call, fn: attack, args: [5, false], expect: 5 }
+hints:
+  - { en: "Both functions must be defined before the print lines that use them.", zh: "两个函数都要在用到它们的 print 之前定义好。" }
+  - { en: "attack must hand crit's answer back to the print line. Showing it inside attack is not enough.", zh: "attack 必须把 crit 的答案交回给 print 那一行。只在 attack 里面显示它是不够的。" }
+  - { en: "Which return belongs inside the if, and which one runs when lucky is False?", zh: "哪个 return 应该在 if 里面？lucky 是 False 时运行的又是哪一个？" }

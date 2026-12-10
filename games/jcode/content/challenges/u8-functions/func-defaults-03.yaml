@@ -1,0 +1,42 @@
+# Fix the bug: a parameter with a default must come after the ones without.
+id: func-defaults-03
+kp: func.defaults
+also: [debug.read_traceback]
+type: fix_bug
+difficulty: 3
+title: { en: Gold Stars, zh: 金色星星 }
+story:
+  en: "reward(name, stars) should give 1 star when you leave stars out. But the program won't even start: Python says there is a SyntaxError on the def line. Fix the def line."
+  zh: "reward(name, stars) 在没给 stars 时应该发 1 颗星。可是程序根本跑不起来：Python 说 def 那一行有 SyntaxError。修好 def 那一行。"
+starter:
+  en: |
+    def reward(stars=1, name):
+        print(name, "gets stars:", stars)
+
+    reward("Kai")
+    reward("Lin", 3)
+  zh: |
+    def reward(stars=1, name):
+        print(name, "得到星星", stars)
+
+    reward("Kai")
+    reward("Lin", 3)
+solution:
+  en: |
+    def reward(name, stars=1):
+        print(name, "gets stars:", stars)
+
+    reward("Kai")
+    reward("Lin", 3)
+  zh: |
+    def reward(name, stars=1):
+        print(name, "得到星星", stars)
+
+    reward("Kai")
+    reward("Lin", 3)
+tests:
+  - { kind: stdout, expect_stdout: { en: "Kai gets stars: 1\nLin gets stars: 3\n", zh: "Kai 得到星星 1\nLin 得到星星 3\n" }, visible: true, tags_on_fail: [func.default_order] }
+hints:
+  - { en: "Read the error message. What does it say about a parameter without a default?", zh: "读一读错误信息。它说没有默认值的参数怎么了？" }
+  - { en: "Values fill parameters from left to right. If the first one may be left out, Python can't tell which value is the name.", zh: "值是从左往右填进参数的。如果第一个参数可以不给，Python 就分不清哪个值才是名字。" }
+  - { en: "Change the order of the two parameters in the def line. Keep the =1 with stars.", zh: "调换 def 那一行里两个参数的顺序。=1 要跟着 stars。" }

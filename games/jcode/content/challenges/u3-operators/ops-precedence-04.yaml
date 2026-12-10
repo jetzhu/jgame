@@ -1,0 +1,27 @@
+# Fill in the blanks: brackets make + happen before *.
+id: ops-precedence-04
+kp: ops.precedence
+also: [io.input]
+type: fill
+difficulty: 2
+title: { en: Fruit for friends, zh: 给朋友的水果 }
+story:
+  en: "Every friend gets 2 apples and 3 pears. Fill in the blanks so the program prints how many pieces of fruit to buy in total."
+  zh: "每个朋友分到 2 个苹果和 3 个梨。填空，让程序打印出一共要买多少个水果。"
+template:
+  en: |
+    friends = int(input("How many friends? "))
+    fruit = ___ 2 + 3 ___ * friends
+    print("Fruit to buy:", fruit)
+  zh: |
+    friends = int(input("有几个朋友？"))
+    fruit = ___ 2 + 3 ___ * friends
+    print("一共要买", fruit, "个水果")
+blanks: ["(", ")"]
+tests:
+  - { kind: stdout, stdin: "4\n", expect_stdout: { en: "Fruit to buy: 20\n", zh: "一共要买 20 个水果\n" }, visible: true, tags_on_fail: [ops.left_to_right] }
+  - { kind: stdout, stdin: "1\n", expect_stdout: { en: "Fruit to buy: 5\n", zh: "一共要买 5 个水果\n" }, visible: true, tags_on_fail: [ops.left_to_right] }
+  - { kind: stdout, stdin: "10\n", expect_stdout: { en: "Fruit to buy: 50\n", zh: "一共要买 50 个水果\n" }, tags_on_fail: [ops.left_to_right] }
+hints:
+  - { en: "Each friend gets 2 + 3 = 5 pieces. With 4 friends, that's 20. What does Python get without the blanks?", zh: "每个朋友分到 2 + 3 = 5 个。4 个朋友就是 20 个。如果空着不填，Python 会算出多少？" }
+  - { en: "Python does * before +. How can you make it add 2 + 3 first?", zh: "Python 先算 * 再算 +。怎样让它先算 2 + 3？" }

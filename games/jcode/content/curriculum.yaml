@@ -4,7 +4,8 @@
 # A KP becomes practicable once it has at least 3 challenges in content/challenges/; KPs without challenges are
 # shown as "coming soon". `about` (a one-line, kid-friendly description) is required once a KP has challenges.
 # `khan` points at the matching page of Khan Academy's "Intro to Computer Science - Python" course (khan_course below):
-#   { unit: 4, lesson: <lesson slug>, page: <a|v>/<page slug>, title: <Khan's page title> }. Units carry { unit: N }.
+#   { unit: 4, lesson: <lesson slug>, page: <a|v>/<page slug>, title: <Khan's page title> }. Units carry { unit: N }, and
+#   so does a skill that Khan has no page for (it links to the unit).
 #   The build turns it into a link. Slugs come from the course pages (checked 2026-12).
 #
 # Text is {en, zh}: English and Simplified Chinese. Keep it short and at a 4th-5th grade reading level.
@@ -26,24 +27,32 @@ units:
   - id: u1-first-programs
     title: { en: First programs, zh: 第一个程序 }
     khan: { unit: 1 }
+    about:
+      en: "Make Python show things, and learn what to do when it complains."
+      zh: "让 Python 显示东西，并学会它报错时该怎么办。"
     kps:
       - id: basics.print
         title: { en: Printing things, zh: 打印内容 }
         khan: { unit: 1, lesson: program-execution, page: v/plus-operator-and-the-print-function, title: Print statements and expressions }
+        about: { en: "print() shows things on the screen: text in quotes, numbers, or several things with commas.", zh: "print() 把东西显示在屏幕上：引号里的文字、数字，或者用逗号隔开的好几样东西。" }
       - id: basics.sequence
         title: { en: Code runs top to bottom, zh: 代码从上往下运行 }
         khan: { unit: 1, lesson: program-execution, page: v/intro-to-tracing-program-execution, title: Tracing program execution }
+        about: { en: "Python runs your lines one by one, from the top down.", zh: "Python 从上往下，一行一行地运行你的代码。" }
         needs: [basics.print]
       - id: basics.comments
         title: { en: Comments, zh: 注释 }
         khan: { unit: 1, lesson: arithmetic-expressions, page: a/python-style-guide, title: Python style guide }
+        about: { en: "A line starting with # is a note for people. Python skips it.", zh: "以 # 开头的行是写给人看的说明，Python 会跳过它。" }
       - id: basics.strings_literal
         title: { en: Text in quotes, zh: 引号里的文字 }
         khan: { unit: 1, lesson: program-execution, page: a/data-types, title: Data types }
+        about: { en: "Text goes inside quotes. The quotes are not printed.", zh: "文字要放在引号里。打印的时候不会显示引号。" }
         needs: [basics.print]
       - id: debug.error_kinds
         title: { en: "Syntax, runtime and logic errors", zh: 语法错误、运行时错误和逻辑错误 }
         khan: { unit: 1, lesson: program-execution, page: a/errors, title: "Syntax, runtime, and logic errors" }
+        about: { en: "A syntax error stops the program before it starts, a runtime error stops it in the middle, and a logic error gives the wrong answer.", zh: "语法错误让程序根本开始不了，运行时错误让程序中途停下，逻辑错误让程序给出错误的答案。" }
         needs: [basics.sequence]
 
   - id: u2-types
@@ -117,96 +126,125 @@ units:
   - id: u3-operators
     title: { en: Operators and expressions, zh: 运算符和表达式 }
     khan: { unit: 1 }
+    about:
+      en: "Do math with Python, and mix numbers into text with f-strings."
+      zh: "用 Python 做数学，并用 f-字符串把数字放进文字里。"
     kps:
       - id: ops.arith
         title: { en: "+ - * /", zh: "+ - * /" }
         khan: { unit: 1, lesson: arithmetic-expressions, page: a/arithmetic-operators-python, title: Arithmetic operators }
+        about: { en: "+ - * / do math. / always gives a decimal: 6 / 2 is 3.0.", zh: "+ - * / 用来算数。/ 的结果总是小数：6 / 2 是 3.0。" }
         needs: [var.assign]
       - id: ops.intdiv_mod
         title: { en: "// and %", zh: "// 和 %" }
         khan: { unit: 1, lesson: arithmetic-expressions, page: a/arithmetic-operators-python, title: Arithmetic operators }
+        about: { en: "// divides and drops the remainder. % gives just the remainder.", zh: "// 做除法并去掉余数。% 只给出余数。" }
         needs: [ops.arith]
       - id: ops.builtins
         title: { en: "Built-in functions (round, abs, max, min)", zh: "内置函数（round、abs、max、min）" }
         khan: { unit: 1, lesson: arithmetic-expressions, page: a/built-in-functions, title: Built-in functions }
+        about: { en: "round, abs, max and min are ready-made tools that hand back an answer.", zh: "round、abs、max 和 min 是现成的工具，会交回一个答案。" }
         needs: [ops.arith]
       - id: ops.precedence
         title: { en: Order of operations, zh: 运算顺序 }
         khan: { unit: 1, lesson: arithmetic-expressions, page: v/tracing-order-of-operations, title: Tracing arithmetic expressions }
+        about: { en: "* and / happen before + and -. Brackets go first of all.", zh: "* 和 / 先算，+ 和 - 后算。括号里的最先算。" }
         needs: [ops.arith]
       - id: str.fstring
         title: { en: f-strings, zh: f-字符串 }
         khan: { unit: 5, lesson: string-manipulation, page: a/string-formatting, title: String formatting }
+        about: { en: "f\"Hi {name}\" puts a value right into text, whatever its type.", zh: "f\"Hi {name}\" 把一个值直接放进文字里，不管它是什么类型。" }
         needs: [types.mixing_error]
 
   - id: u4-decisions
     title: { en: Decisions, zh: 条件判断 }
     khan: { unit: 2 }
+    about:
+      en: "Ask questions with True and False, and let your program choose what to do."
+      zh: "用 True 和 False 来提问，让你的程序自己决定做什么。"
     kps:
       - id: bool.compare
         title: { en: "Comparisons (==, <, >)", zh: "比较（==、<、>）" }
         khan: { unit: 2, lesson: boolean-conditions, page: a/boolean-expressions-with-comparison-operators, title: Comparison operators }
+        about: { en: "==, !=, <, >, <= and >= ask questions. The answer is True or False.", zh: "==、!=、<、>、<= 和 >= 是在提问，答案是 True 或 False。" }
         needs: [types.bool]
       - id: bool.logic
         title: { en: and / or / not, zh: and / or / not }
         khan: { unit: 2, lesson: compound-boolean-conditions, page: a/compound-boolean-expressions-with-logical-operators, title: Logical operators }
+        about: { en: "and needs both to be True, or needs at least one, not flips it.", zh: "and 要两边都是 True，or 只要有一边是 True，not 把结果反过来。" }
         needs: [bool.compare]
       - id: cond.if
         title: { en: if, zh: if 语句 }
         khan: { unit: 2, lesson: boolean-conditions, page: v/if-statements, title: if statements }
+        about: { en: "if runs the lines inside it only when the question is True.", zh: "if 只有在问题的答案是 True 时，才运行里面的代码。" }
         needs: [bool.compare]
       - id: cond.else_elif
         title: { en: else and elif, zh: else 和 elif }
         khan: { unit: 2, lesson: chained-conditionals, page: v/elif-and-else-branches, title: if-elif-else }
+        about: { en: "elif asks the next question, else catches everything left. Only one branch runs.", zh: "elif 问下一个问题，else 接住剩下的所有情况。只会运行其中一个分支。" }
         needs: [cond.if]
       - id: cond.nested
         title: { en: Nested ifs, zh: 嵌套的 if }
         khan: { unit: 2, lesson: nested-conditionals, page: v/nested-conditionals, title: Nested conditionals }
+        about: { en: "An if inside an if: the inner question is only asked when the outer one is True.", zh: "if 里面的 if：只有外面的条件是 True，才会问里面的问题。" }
         needs: [cond.else_elif]
       - id: syntax.indent_blocks
         title: { en: Indentation makes blocks, zh: 缩进决定代码块 }
         khan: { unit: 2, lesson: boolean-conditions, page: v/if-statements, title: if statements }
+        about: { en: "The lines moved right after a colon belong to that block.", zh: "冒号后面往右缩进的那些行，属于这个代码块。" }
         needs: [cond.if]
 
   - id: u5-loops
     title: { en: Loops, zh: 循环 }
     khan: { unit: 3 }
+    about:
+      en: "Repeat things with for and while, and add surprise with random."
+      zh: "用 for 和 while 重复做事，再用 random 加点惊喜。"
     kps:
       - id: mod.import_random
         title: { en: Modules and random numbers, zh: 模块和随机数 }
         khan: { unit: 3, lesson: module-imports, page: a/random-numbers, title: Random numbers }
+        about: { en: "import random gives you random.randint and random.choice for dice, coins and games.", zh: "import random 让你可以用 random.randint 和 random.choice 来做骰子、硬币和游戏。" }
         needs: [var.assign, ops.arith]
       - id: loop.for_range
         title: { en: "for i in range(n)", zh: "for i in range(n)" }
         khan: { unit: 3, lesson: for-loops, page: v/for-loops-with-range, title: for loops with range() }
+        about: { en: "for i in range(5) repeats the block 5 times, with i = 0, 1, 2, 3, 4.", zh: "for i in range(5) 把代码块重复 5 次，i 依次是 0、1、2、3、4。" }
         needs: [cond.if, syntax.indent_blocks]
       - id: loop.range_args
         title: { en: "range(start, stop, step)", zh: "range(start, stop, step)" }
         khan: { unit: 3, lesson: for-loops, page: a/range-and-step, title: "range() start, stop, and step" }
+        about: { en: "range(start, stop, step): it starts at start and stops just before stop.", zh: "range(start, stop, step)：从 start 开始，在 stop 之前停下。" }
         needs: [loop.for_range]
       - id: loop.accumulator
         title: { en: Adding up in a loop, zh: 在循环里累加 }
         khan: { unit: 3, lesson: while-loops, page: a/loop-design-patterns, title: Loop design patterns }
+        about: { en: "Start a total at 0 before the loop, and add to it inside the loop.", zh: "在循环开始前把总数设为 0，在循环里面往上加。" }
         needs: [loop.for_range, var.reassign]
       - id: loop.while
         title: { en: while loops, zh: while 循环 }
         khan: { unit: 3, lesson: while-loops, page: v/while-loops, title: while loops }
+        about: { en: "while repeats as long as the question is True, so something must change.", zh: "while 在条件是 True 时一直重复，所以总得有东西在变化。" }
         needs: [bool.compare]
       - id: loop.break_continue
         title: { en: break and continue, zh: break 和 continue }
         khan: { unit: 3, lesson: loop-control-flow, page: v/break-and-continue, title: break and continue }
+        about: { en: "break leaves the loop right away. continue skips to the next round.", zh: "break 立刻跳出循环。continue 跳过这一轮，进入下一轮。" }
         needs: [loop.while]
       - id: loop.nested
         title: { en: Loops inside loops, zh: 循环里的循环 }
         khan: { unit: 6, lesson: nested-iteration, page: v/2d-lists, title: 2D lists }
+        about: { en: "A loop inside a loop: the inner loop runs all the way through for each outer round.", zh: "循环里的循环：外层每转一圈，内层都要完整地跑一遍。" }
         needs: [loop.for_range]
       - id: debug.read_traceback
         title: { en: Reading error messages, zh: 看懂错误信息 }
         khan: { unit: 1, lesson: program-execution, page: v/debugging-with-linters-and-stack-traces, title: Debugging with stack traces }
+        about: { en: "The last line of an error names the problem. The line number says where to look.", zh: "错误信息的最后一行说明了问题是什么，行号告诉你去哪里找。" }
         needs: [basics.sequence]
       - id: debug.trace_by_hand
         title: { en: Tracing code by hand, zh: 手动跟踪代码 }
         khan: { unit: 3, lesson: while-loops, page: v/tracing-loop-execution, title: Tracing loop execution }
+        about: { en: "Follow the code line by line and write down each variable as it changes.", zh: "一行一行地跟着代码走，把每个变量的变化记下来。" }
         needs: [loop.accumulator]
 
   - id: u8-functions
@@ -244,33 +282,42 @@ units:
       - id: func.return_patterns
         title: { en: Returning early, zh: 提前返回 }
         khan: { unit: 4, lesson: function-control-flow, page: a/return-statements, title: Return statements }
+        about: { en: "return ends the function right away, so you can return early from inside an if.", zh: "return 会立刻结束函数，所以你可以在 if 里面提前返回。" }
         needs: [func.return, cond.else_elif]
       - id: func.trace
         title: { en: Tracing function calls, zh: 跟踪函数调用 }
         khan: { unit: 4, lesson: function-definitions, page: v/tracing-function-calls, title: Tracing function calls }
+        about: { en: "When a function is called, Python jumps into it, runs it, and comes back with the result.", zh: "调用函数时，Python 跳进函数里运行，然后带着结果回来。" }
         needs: [func.return]
       - id: func.scope
         title: { en: Local and global variables, zh: 局部变量和全局变量 }
         khan: { unit: 4, lesson: function-control-flow, page: v/local-and-global-scope, title: Local and global scope }
+        about: { en: "Variables made inside a function stay inside it. Pass values in and return them out.", zh: "在函数里面创建的变量只在函数里面有用。用参数传进去，用 return 传出来。" }
         needs: [func.return]
       - id: func.compose
         title: { en: Functions calling functions, zh: 函数调用函数 }
         khan: { unit: 4, lesson: function-control-flow, page: v/nested-function-calls, title: Nested function calls }
+        about: { en: "A function can call another function and use what it returns.", zh: "一个函数可以调用另一个函数，并使用它返回的结果。" }
         needs: [func.return]
       - id: func.testing
         title: { en: Testing a function, zh: 测试函数 }
         khan: { unit: 4, lesson: edge-cases, page: v/unit-testing, title: Unit testing }
+        about: { en: "assert checks that something is True. A test case is an input and the answer you expect.", zh: "assert 检查某件事是不是 True。一个测试用例就是一个输入加上你期望的答案。" }
         needs: [func.return]
       - id: func.modules
         title: { en: Making your own modules, zh: 创建你自己的模块 }
         khan: { unit: 4, lesson: code-organization, page: v/creating-modules, title: Creating modules }
+        about: { en: "Put functions in their own file, then import the file to use them.", zh: "把函数放进单独的文件里，然后用 import 导入这个文件来使用它们。" }
         needs: [func.compose, mod.import_random]
       - id: func.defaults
         title: { en: Default values, zh: 默认值 }
+        khan: { unit: 4 } # Khan's course has no page on default values: link the unit
+        about: { en: "def greet(name, times=1): if you leave times out, it is 1.", zh: "def greet(name, times=1)：如果你不写 times，它就是 1。" }
         needs: [func.params]
       - id: func.random_games
         title: { en: Games with random, zh: 用 random 做游戏 }
         khan: { unit: 4, lesson: function-control-flow, page: v/functions-program-design-deck-of-cards, title: "Program design: deck of cards" }
+        about: { en: "Small games built from functions and random: dice, guessing, rock-paper-scissors.", zh: "用函数和 random 做小游戏：掷骰子、猜数字、石头剪刀布。" }
         needs: [func.compose, mod.import_random]
 
   - id: u6-strings

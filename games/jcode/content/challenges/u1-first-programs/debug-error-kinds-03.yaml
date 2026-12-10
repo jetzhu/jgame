@@ -1,0 +1,30 @@
+# Fix the bug: a syntax error (missing closing quote).
+id: debug-error-kinds-03
+kp: debug.error_kinds
+also: [basics.strings_literal]
+type: fix_bug
+difficulty: 1
+title: { en: Space camp, zh: 太空营 }
+story:
+  en: "This program should print two lines, but Python can't even start it. It's a syntax error: a mistake in how the code is written. Find it and fix it!"
+  zh: "这个程序应该打印两行，可是 Python 连开始都开始不了。这是一个语法错误：代码的写法出错了。找到它并修好！"
+starter:
+  en: |
+    print("Welcome to space camp!)
+    print("Day 1: Rockets")
+  zh: |
+    print("欢迎来到太空营！)
+    print("第 1 天：火箭")
+solution:
+  en: |
+    print("Welcome to space camp!")
+    print("Day 1: Rockets")
+  zh: |
+    print("欢迎来到太空营！")
+    print("第 1 天：火箭")
+tests:
+  - { kind: stdout, expect_stdout: { en: "Welcome to space camp!\nDay 1: Rockets\n", zh: "欢迎来到太空营！\n第 1 天：火箭\n" }, visible: true }
+hints:
+  - { en: "Run it. The error message names a line. Look there carefully.", zh: "运行一下。报错信息里会说是哪一行。仔细看看那一行。" }
+  - { en: "Text needs a quote at the start AND at the end. Compare line 1 with line 2.", zh: "文字的开头和结尾都要有引号。比一比第 1 行和第 2 行。" }
+  - { en: "One character is missing near the end of line 1.", zh: "第 1 行快结尾的地方少了一个字符。" }

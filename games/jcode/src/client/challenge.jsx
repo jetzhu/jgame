@@ -1,6 +1,7 @@
-// One challenge: read types (predict, type detective) answered by choosing, code types (fix bug, write a function,
-// write a program) answered in the editor and checked by tests. Both get step-by-step hints, coaching from the
-// misconception catalogue when something goes wrong, and a "next" button when solved.
+// One challenge: read types (predict, type detective) answered by choosing; code types (fix bug, write a function,
+// write a program) answered in the editor, and puzzles (parsons, fill) built from pieces, both checked by tests. All
+// get step-by-step hints, coaching from the misconception catalogue when something goes wrong, and a "next" button
+// when solved. In the warm-up (placement), a challenge takes one answer and shows no hints, Coach or next button.
 import { useMemo, useRef, useState } from 'preact/hooks';
 import { t, pick, getLocale } from './i18n.js';
 import { runner, useConsole, usePyStatus, TIME_LIMIT_S } from './py.js';
@@ -14,6 +15,7 @@ import { LEVELS } from '../engine/mastery.js';
 import { forLocale, matchingChoices, shuffledOrder, localizeTests } from '../content/answers.js';
 import { classify } from '../content/classify.js';
 import { CoachChat, summarizeResults } from './coach.jsx';
+import { usePuzzle, HelperFiles } from './puzzles.jsx';
 
 const READ_TYPES = ['predict', 'type_detective'];
 
@@ -65,13 +67,13 @@ function Hints({ hints, used, onUse }) {
  * Saving attempts (to the server for a signed-in kid, in the browser for a guest) and the level changes they cause.
  * Returns [save(outcome, details), events, saveError].
  */
-function useRecorder(ch) {
+function useRecorder(ch, placement) {
   const [events, setEvents] = useState([]);
   const [saveError, setSaveError] = useState(null);
   const started = useRef(Date.now());
   const save = async (outcome, details) => {
     try {
-      const r = await record(ch.id, outcome, { ...details, duration_ms: Date.now() - started.current });
+      const r = await record(ch.id, outcome, { ...details, duration_ms: Date.now() - started.current, ...(placement && { source: 'placement' }) });
       setEvents((r.events || []).filter(shown));
       setSaveError(null);
     } catch (e) {
@@ -144,10 +146,11 @@ function choiceLabel(ch, c) {
   return <code>{c}</code>;
 }
 
-function ReadChallenge({ ch, data }) {
+function ReadChallenge({ ch, data, placement }) {
   const locale = getLocale();
   const py = usePyStatus();
   const code = forLocale(ch.code, locale);
+  const files = forLocale(ch.files, locale);
   const shown = code.replace(/\n+$/, ''); // no empty last line in the read-only view
   const choices = forLocale(ch.choices, locale).map(String);
   const enChoices = forLocale(ch.choices, 'en').map(String);
@@ -159,25 +162,26 @@ function ReadChallenge({ ch, data }) {
   const [hintsUsed, setHintsUsed] = useState(0);
   const [coachUsed, setCoachUsed] = useState(0); // Coach replies count like hints for mastery
   const [busy, setBusy] = useState(false);
-  const [save, events, saveError] = useRecorder(ch);
+  const [save, events, saveError] = useRecorder(ch, placement);
   const pyReady = py.status === 'ready';
+  const locked = placement && picked.length > 0; // the warm-up takes the first answer
 
   const truth = async () => {
     if (answer) return answer;
-    const res = await runner.inspect(code, ch.type === 'type_detective' && ch.ask !== 'error' ? ch.probe : null);
+    const res = await runner.inspect(code, ch.type === 'type_detective' && ch.ask !== 'error' ? ch.probe : null, files);
     const a = { right: matchingChoices(ch, choices, res)[0], res };
     setAnswer(a);
     return a;
   };
 
   const choose = async (i) => {
-    if (busy || done || picked.includes(i)) return;
+    if (busy || done || locked || picked.includes(i)) return;
     setBusy(true);
     try {
       const a = await truth();
       setPicked((p) => [...p, i]);
       if (i === a.right) {
-        setDone('solved');
+        if (!placement) setDone('solved');
         setTags([]);
         await save('solved', { hints: hintsUsed + coachUsed, choice: enChoices[i] });
       } else {
@@ -185,6 +189,7 @@ function ReadChallenge({ ch, data }) {
         setTags(wrongTags);
         await save('wrong', { tags: wrongTags, hints: hintsUsed + coachUsed, choice: enChoices[i] });
       }
+      placement?.onDone(i === a.right);
     } finally {
       setBusy(false);
     }
@@ -197,8 +202,32 @@ function ReadChallenge({ ch, data }) {
   };
 
   const res = answer?.res;
+  if (placement) {
+    return (
+      <>
+        <HelperFiles files={files} />
+        <CodeEditor value={shown} readOnly label={pick(ch.title)} />
+        <p class="ask">{t(ch.type === 'predict' ? 'read.askPredict' : `read.ask.${ch.ask}`, { probe: ch.probe })}</p>
+        <div class={`choices ${ch.type}`} role="group" aria-label={t('read.choices')}>
+          {order.map((i) => {
+            const state = locked ? (i === answer?.right ? 'right' : picked.includes(i) ? 'wrong' : '') : '';
+            return (
+              <button class={`choice ${state}`} disabled={!pyReady || busy || locked} onClick={() => choose(i)}>
+                {choiceLabel(ch, choices[i])}
+                {state === 'wrong' && <span class="mark">✗</span>}
+                {state === 'right' && <span class="mark">✓</span>}
+              </button>
+            );
+          })}
+        </div>
+        {!pyReady && <p class="muted">{t('read.waitPython')}</p>}
+        <SaveWarning error={saveError} />
+      </>
+    );
+  }
   return (
     <>
+      <HelperFiles files={files} />
       <CodeEditor value={shown} readOnly label={pick(ch.title)} />
       <p class="ask">{t(ch.type === 'predict' ? 'read.askPredict' : `read.ask.${ch.ask}`, { probe: ch.probe })}</p>
       <div class={`choices ${ch.type}`} role="group" aria-label={t('read.choices')}>
@@ -272,8 +301,8 @@ function TestRow({ r, test, n }) {
       <dl class="io">
         <dt>{t(r.kind === 'call' ? 'test.call' : 'test.input')}</dt>
         <dd><code>{r.kind === 'call' ? r.input : showLines(r.input)}</code></dd>
-        <dt>{t('test.expected')}</dt>
-        <dd>{r.kind === 'call' ? <TypedValue v={r.expected} type={r.expected_type} /> : <pre>{r.expected}</pre>}</dd>
+        <dt>{t(test.check ? 'test.rule' : 'test.expected')}</dt>
+        <dd>{test.check ? <span>{r.expected}</span> : r.kind === 'call' ? <TypedValue v={r.expected} type={r.expected_type} /> : <pre>{r.expected}</pre>}</dd>
         <dt>{t('test.got')}</dt>
         <dd>
           {r.error ? (
@@ -331,11 +360,12 @@ function Results({ res, tests }) {
   );
 }
 
-function CodeChallenge({ ch, data }) {
+function CodeChallenge({ ch, data, placement }) {
   const locale = getLocale();
-  const starter = forLocale(ch.starter, locale);
+  const starter = forLocale(ch.starter, locale) ?? '';
+  const files = forLocale(ch.files, locale);
   const tests = useMemo(() => localizeTests(ch.tests, locale), [ch.id, locale]);
-  const [code, setCode] = usePersistentCode(ch.id, starter);
+  const [typed, setCode] = usePersistentCode(ch.id, starter);
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(false);
   const [showTypes, setShowTypes] = useState(false);
@@ -344,9 +374,13 @@ function CodeChallenge({ ch, data }) {
   const [hintsUsed, setHintsUsed] = useState(0);
   const [coachUsed, setCoachUsed] = useState(0); // Coach replies count like hints for mastery
   const [solved, setSolved] = useState(false);
-  const [save, events, saveError] = useRecorder(ch);
+  const [save, events, saveError] = useRecorder(ch, placement);
+  const [checked, setChecked] = useState(false); // the warm-up takes the first check
   const con = useConsole();
   const py = usePyStatus();
+  const runRef = useRef(null);
+  const puzzle = usePuzzle(ch, locale, { onRun: () => runRef.current?.() });
+  const code = puzzle ? puzzle.code : typed;
 
   const guard = (fn) => async () => {
     if (busy) return;
@@ -359,17 +393,21 @@ function CodeChallenge({ ch, data }) {
   };
   const run = guard(async () => {
     setResults(null);
-    await runProgram(code, con, setError, showTypes);
+    await runProgram(code, con, setError, showTypes, files);
   });
+  runRef.current = run;
   const check = guard(async () => {
+    if (placement && checked) return;
     con.clear();
     setError(null);
-    const res = await runner.test(code, tests);
+    const res = await runner.test(code, tests, { files });
     setResults(res);
     const firstError = res.compile_error || res.results.find((r) => r.error && r.error.line)?.error;
     if (firstError) setError(firstError);
     if (res.reason) return; // stopped by the learner: not an attempt
-    if (!res.compile_error && res.total > 0 && res.passed === res.total) {
+    setChecked(true);
+    const ok = !res.compile_error && res.total > 0 && res.passed === res.total;
+    if (ok) {
       setTags([]);
       setSolved(true);
       await save('solved', { hints: hintsUsed + coachUsed, code, passed: res.passed, total: res.total });
@@ -379,20 +417,44 @@ function CodeChallenge({ ch, data }) {
       setTags(found);
       await save('wrong', { tags: found, hints: hintsUsed + coachUsed, code, passed: res.passed ?? 0, total: res.total ?? ch.tests.length, error_type: firstError?.type });
     }
+    placement?.onDone(ok);
   });
+  const reset = () => {
+    if (puzzle) puzzle.reset();
+    else setCode(starter);
+    setError(null);
+    setResults(null);
+    setTags([]);
+    con.clear();
+  };
+  const locked = placement && checked;
 
   return (
     <>
-      <CodeEditor value={code} onChange={setCode} onRun={run} errorLine={error?.line} label={pick(ch.title)} />
+      <HelperFiles files={files} />
+      {puzzle ? (
+        <div class={`puzzle ${locked ? 'locked' : ''}`} inert={locked}>{puzzle.view}</div>
+      ) : (
+        <CodeEditor value={code} onChange={setCode} onRun={run} errorLine={error?.line} label={pick(ch.title)} readOnly={locked} />
+      )}
       <RunBar busy={busy} onRun={run} showTypes={showTypes} setShowTypes={setShowTypes} extra={
         <>
-          <button class="check" disabled={busy || py.status !== 'ready'} onClick={check}>✓ {t('btn.check')}</button>
-          <button disabled={busy} onClick={() => { setCode(starter); setError(null); setResults(null); setTags([]); con.clear(); }}>
-            ↺ {t('btn.reset')}
-          </button>
+          <button class="check" disabled={busy || locked || py.status !== 'ready'} onClick={check}>✓ {t('btn.check')}</button>
+          {!locked && (
+            <button disabled={busy} onClick={reset}>
+              ↺ {t('btn.reset')}
+            </button>
+          )}
         </>
       } />
-      {solved && results?.passed === results?.total ? (
+      {placement ? (
+        <>
+          {solved ? <p class="good">✓ {t('test.allPassed', { total: results?.total })}</p> : <Results res={results} tests={tests} />}
+          <SaveWarning error={saveError} />
+          {!results && <Console con={con} />}
+          <ErrorPanel error={error} />
+        </>
+      ) : solved && results?.passed === results?.total ? (
         <Solved ch={ch} explain={ch.explain} data={data} events={events}>
           <p>{t('test.allPassed', { total: results.total })}</p>
         </Solved>
@@ -414,11 +476,20 @@ function CodeChallenge({ ch, data }) {
           />
         </>
       )}
-      <SaveWarning error={saveError} />
-      {!results && <Console con={con} />}
-      <ErrorPanel error={error} />
+      {!placement && (
+        <>
+          <SaveWarning error={saveError} />
+          {!results && <Console con={con} />}
+          <ErrorPanel error={error} />
+        </>
+      )}
     </>
   );
+}
+
+/** The challenge itself, for the challenge page and the warm-up. placement: {onDone(correct)} in the warm-up. */
+export function ChallengeBody({ ch, data, placement }) {
+  return READ_TYPES.includes(ch.type) ? <ReadChallenge ch={ch} data={data} placement={placement} /> : <CodeChallenge ch={ch} data={data} placement={placement} />;
 }
 
 // ------------------------------------------------------------------------------------------ the page
@@ -447,7 +518,7 @@ export function Challenge({ id }) {
         <Stars n={ch.difficulty} />
       </div>
       <p class="story">{pick(ch.story)}</p>
-      {READ_TYPES.includes(ch.type) ? <ReadChallenge ch={ch} data={data} /> : <CodeChallenge ch={ch} data={data} />}
+      <ChallengeBody key={ch.id} ch={ch} data={data} />
     </article>
   );
 }

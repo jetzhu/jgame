@@ -1,0 +1,36 @@
+# Fix the bug: ^ is not "to the power of" in Python. Use **.
+id: ops-arith-03
+kp: ops.arith
+also: [io.input]
+type: fix_bug
+difficulty: 2
+title: { en: Square garden, zh: 正方形花园 }
+story:
+  en: "Zoe's garden is a square. Her program should print its area: the side times itself. For a side of 5 it says 7! Fix it."
+  zh: "佐伊的花园是正方形的。她的程序应该打印出面积，也就是边长乘边长。可边长是 5 的时候，它说面积是 7！把它修好。"
+starter:
+  en: |
+    side = int(input("Side of the square: "))
+    area = side ^ 2
+    print("Area:", area)
+  zh: |
+    side = int(input("正方形的边长："))
+    area = side ^ 2
+    print("面积是", area)
+solution:
+  en: |
+    side = int(input("Side of the square: "))
+    area = side ** 2
+    print("Area:", area)
+  zh: |
+    side = int(input("正方形的边长："))
+    area = side ** 2
+    print("面积是", area)
+tests:
+  - { kind: stdout, stdin: "5\n", expect_stdout: { en: "Area: 25\n", zh: "面积是 25\n" }, visible: true, tags_on_fail: [ops.caret_power] }
+  - { kind: stdout, stdin: "3\n", expect_stdout: { en: "Area: 9\n", zh: "面积是 9\n" }, visible: true, tags_on_fail: [ops.caret_power] }
+  - { kind: stdout, stdin: "10\n", expect_stdout: { en: "Area: 100\n", zh: "面积是 100\n" }, tags_on_fail: [ops.caret_power] }
+hints:
+  - { en: "5 squared should be 25. Which line does the math?", zh: "5 的平方应该是 25。哪一行在做计算？" }
+  - { en: "In math class you might write 5^2, but in Python ^ means something else.", zh: "数学课上你也许会写 5^2，可在 Python 里，^ 的意思不一样。" }
+  - { en: "Change the sign on line 2. Python's power sign uses stars.", zh: "改一改第 2 行的符号。Python 的乘方符号是用星号写的。" }

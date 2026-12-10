@@ -1,0 +1,25 @@
+# Type detective (value): / always gives a decimal, even when it divides evenly.
+id: ops-arith-01
+kp: ops.arith
+also: [types.int_float]
+type: type_detective
+difficulty: 1
+title: { en: Pizza for two, zh: 两个人分披萨 }
+story:
+  en: "Ava and Lin share a pizza with 8 slices. After this code runs, what is in slices?"
+  zh: "小艾和小林分一个 8 块的披萨。这段代码运行之后，slices 里面是什么？"
+code: |
+  pizza = 8
+  friends = 2
+  slices = pizza / friends
+ask: value
+probe: slices
+choices: ["4", "4.0", "16", "6"]
+choice_tags:
+  "4": [types.float_int_div]
+explain:
+  en: "8 / 2 is 4, but / in Python always gives a decimal number (a float), so slices holds 4.0. 16 would be 8 * 2, and 6 would be 8 - 2."
+  zh: "8 / 2 等于 4，可是 Python 里的 / 总是得到小数（float），所以 slices 里存的是 4.0。16 是 8 * 2 的结果，6 是 8 - 2 的结果。"
+hints:
+  - { en: "Which sign is used: +, -, * or /? What does it do?", zh: "这里用的是哪个符号：+、-、* 还是 /？它是做什么的？" }
+  - { en: "Dividing with / always gives a number with a decimal point, even when there is nothing left over.", zh: "用 / 做除法，结果总是带小数点的数字，就算正好除尽也一样。" }

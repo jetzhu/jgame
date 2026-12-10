@@ -6,6 +6,7 @@ import { useSession, login, pinLogin, logout, acceptInvite, setDeviceTrust, api 
 import { useContent } from './content.js';
 import { SkillMap, LevelBadge } from './home.jsx';
 import { RichText } from './coach.jsx';
+import { StartingPoint, UnitProgress, WorkOn, Mistakes, ActivityChart } from './dashboard.jsx';
 
 const go = (hash) => {
   location.hash = hash;
@@ -365,6 +366,8 @@ function LearnerForm({ avatars, learner = null, onDone }) {
   const [locale, setLoc] = useState(learner?.locale ?? '');
   const [aiOn, setAiOn] = useState(learner ? learner.ai_enabled !== false : true);
   const [aiCap, setAiCap] = useState(learner?.ai_daily_cap ?? '');
+  const [khan, setKhan] = useState(learner?.khan_unit ?? '');
+  const content = useContent();
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(false);
   return (
@@ -373,7 +376,7 @@ function LearnerForm({ avatars, learner = null, onDone }) {
       onSubmit={async (e) => {
         e.preventDefault();
         const f = Object.fromEntries(new FormData(e.currentTarget));
-        const body = { name, avatar, locale: locale || null, grade: grade ? Number(grade) : null, ai_enabled: aiOn, ai_daily_cap: aiCap === '' ? null : Number(aiCap) };
+        const body = { name, avatar, locale: locale || null, grade: grade ? Number(grade) : null, ai_enabled: aiOn, ai_daily_cap: aiCap === '' ? null : Number(aiCap), khan_unit: khan === '' ? null : Number(khan) };
         if (f.pin) body.pin = f.pin;
         setBusy(true);
         setError(null);
@@ -423,6 +426,16 @@ function LearnerForm({ avatars, learner = null, onDone }) {
             <option value={code}>{l.name}</option>
           ))}
         </select>
+      </label>
+      <label>
+        {t('family.khan')}
+        <select name="khan_unit" value={khan} onChange={(e) => setKhan(e.currentTarget.value)}>
+          <option value="">{t('family.khanNone')}</option>
+          {Object.entries(content?.course?.units || {}).map(([n, title]) => (
+            <option value={n}>{t('family.khanUnit', { n, title })}</option>
+          ))}
+        </select>
+        <small class="muted">{t('family.khanHint')}</small>
       </label>
       <fieldset class="coach-settings">
         <legend>🤖 {t('family.coach')}</legend>
@@ -502,13 +515,6 @@ export function LearnerPage({ id }) {
   if (res.error) return <p class="notice warn">{errText(res.error)}</p>;
   const { learner, progress, activity, tutor = [] } = res.data;
   const view = { ...progress, mode: 'learner' };
-
-  // top misconceptions across all skills
-  const tags = {};
-  for (const s of Object.values(progress.states)) for (const [tag, n] of Object.entries(s.misc || {})) tags[tag] = (tags[tag] || 0) + n;
-  const top = Object.entries(tags)
-    .sort((a, b) => b[1] - a[1])
-    .slice(0, 5);
   const title = (cid) => pick(data.challenges[cid]?.title) || cid;
 
   return (
@@ -544,24 +550,13 @@ export function LearnerPage({ id }) {
         />
       )}
 
-      <section class="card">
-        <h3>{t('family.gaps')}</h3>
-        {top.length ? (
-          <ul class="gaps">
-            {top.map(([tag, n]) => {
-              const m = data.misconceptions[tag];
-              return (
-                <li>
-                  <b>{t('family.times', { n })}</b> {m ? pick(m.coach) : tag}
-                  {m?.kps?.length ? <span class="muted"> ({m.kps.map((k) => pick(data.kps.get(k)?.title) || k).join(', ')})</span> : null}
-                </li>
-              );
-            })}
-          </ul>
-        ) : (
-          <p class="muted">{t('family.noGaps')}</p>
-        )}
-      </section>
+      <div class="dash-grid">
+        <StartingPoint learner={learner} data={data} />
+        <UnitProgress data={data} states={progress.states} />
+        <WorkOn data={data} states={progress.states} />
+        <ActivityChart daily={activity.daily} />
+      </div>
+      <Mistakes data={data} states={progress.states} attempts={activity.attempts} />
 
       <SkillMap data={data} progress={view} readOnly title={t('family.mapOf', { name: learner.name })} />
 
@@ -569,12 +564,23 @@ export function LearnerPage({ id }) {
         <h3>{t('family.levels')}</h3>
         {activity.levels.length ? (
           <ul class="levels-log">
-            {activity.levels.map((e) => (
-              <li>
-                <span class="muted">{new Date(e.created_at).toLocaleDateString()}</span> <b>{pick(data.kps.get(e.kp_id)?.title) || e.kp_id}</b>{' '}
-                <LevelBadge level={e.from_level} /> → <LevelBadge level={e.to_level} /> <span class="muted">{t(`reason.${e.reason.rule}`, { p: Math.round((e.reason.p || 0) * 100), n: e.reason.successes })}</span>
-              </li>
-            ))}
+            {groupLevels(activity.levels).map((g) => {
+              const e = g[0];
+              const names = g.map((x) => pick(data.kps.get(x.kp_id)?.title) || x.kp_id);
+              return (
+                <li>
+                  <span class="muted">{new Date(e.created_at).toLocaleDateString()}</span>{' '}
+                  {g.length === 1 ? <b>{names[0]}</b> : <b title={names.join(', ')}>{t('family.nSkills', { n: g.length })}</b>}{' '}
+                  <LevelBadge level={e.from_level} /> → <LevelBadge level={e.to_level} /> <span class="muted">{t(`reason.${e.reason.rule}`, { p: Math.round((e.reason.p || 0) * 100), n: e.reason.successes })}</span>
+                  {g.length > 1 && (
+                    <details>
+                      <summary class="muted">{t('family.whichSkills')}</summary>
+                      {names.join(' · ')}
+                    </details>
+                  )}
+                </li>
+              );
+            })}
           </ul>
         ) : (
           <p class="muted">{t('family.nothingYet')}</p>
@@ -593,6 +599,9 @@ export function LearnerPage({ id }) {
                 <a href={`#/c/${a.challenge_id}`}>{title(a.challenge_id)}</a> <span class="muted">{new Date(a.created_at).toLocaleString()}</span>
                 {a.hints ? <span class="pill">{t('family.hints', { n: a.hints })}</span> : null}
                 {a.source === 'import' ? <span class="pill">{t('family.imported')}</span> : null}
+                {a.source === 'placement' ? <span class="pill">{t('family.warmup')}</span> : null}
+                {a.total ? <span class="muted small"> {t('family.passed', { passed: a.passed ?? 0, total: a.total })}</span> : null}
+                {a.error_type ? <code class="small"> {a.error_type}</code> : null}
                 {a.tags.length > 0 && <div class="muted small">{a.tags.map((tag) => pick(data.misconceptions[tag]?.coach) || tag).join(' · ')}</div>}
                 {a.code && (
                   <details>
@@ -647,4 +656,16 @@ function CoachLog({ tutor, title, on }) {
       )}
     </section>
   );
+}
+
+/** Seeds (Khan unit, warm-up) move many skills at once: show one line per (time, reason, from, to), not one per skill. */
+function groupLevels(levels) {
+  const groups = [];
+  for (const e of levels) {
+    const last = groups.at(-1)?.[0];
+    const seeded = e.reason.rule === 'khan' || e.reason.rule === 'placement';
+    if (seeded && last && last.created_at === e.created_at && last.reason.rule === e.reason.rule && last.from_level === e.from_level && last.to_level === e.to_level) groups.at(-1).push(e);
+    else groups.push([e]);
+  }
+  return groups;
 }

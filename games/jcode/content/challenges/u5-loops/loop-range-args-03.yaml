@@ -1,0 +1,19 @@
+# Fill: choose start, stop and step to count by fives to 50.
+id: loop-range-args-03
+kp: loop.range_args
+type: fill
+difficulty: 2
+title: { en: Count by fives, zh: 五个五个地数 }
+story:
+  en: "Sam counts his coins by fives: 5, 10, 15 … up to 50. Fill in range so the program prints exactly those numbers."
+  zh: "萨姆五个五个地数硬币：5、10、15……一直数到 50。把 range 填好，让程序正好打印出这些数。"
+template: |
+  for n in range(___, ___, ___):
+      print(n)
+blanks: ["5", "51", "5"]
+tests:
+  - { kind: stdout, expect_stdout: "5\n10\n15\n20\n25\n30\n35\n40\n45\n50\n", visible: true, tags_on_fail: [loop.range_end] }
+hints:
+  - { en: "range(start, stop, step): where do you start, and how big is each step?", zh: "range(start, stop, step)：从几开始？每一步多大？" }
+  - { en: "range stops just before stop. If stop is 50, will 50 be printed?", zh: "range 在 stop 之前停下。如果 stop 是 50，50 会被打印出来吗？" }
+  - { en: "The stop number must be a little bigger than 50 (but not bigger than 55).", zh: "stop 要比 50 大一点（但不能超过 55）。" }

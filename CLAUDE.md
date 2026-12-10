@@ -105,6 +105,8 @@ systemd unit, a `services.txt` line with a health URL, a Caddy `handle_path` rou
   invite-only: `scripts/admin.mjs` prints one-time links. Tests and CI must pass without an AI key (mock provider).
 - `src/engine/` (mastery + recommender) is pure JS used by both the browser (guests) and the server. Attempts are the
   source of truth; bump `ENGINE_VERSION` when the model changes and the server replays every learner's history.
+  Seeds (the parent's Khan unit, the warm-up result) are the only other input: `replay()` merges them into the attempt
+  stream by time, and they only set starting estimates (a seed never lowers a skill that has real practice).
 - The AI tutor (`src/server/ai/`) never shows a reply that fails `guard.js` (solution leak, code length, language,
   length): it retries once, then serves an authored hint. Never send a child's name or other personal data to a
   provider. API keys come from `$JCODE_DATA/secrets.json` (pasted on the admin page) or env vars named in the settings,
@@ -117,3 +119,4 @@ systemd unit, a `services.txt` line with a health URL, a Caddy `handle_path` rou
 - Challenges are YAML in `games/jcode/content/` (format and style: `content/AUTHORING.md`). `npm run content` validates
   them and runs each one through harness.py (solution passes, starter fails, exactly one right choice). The build fails
   on validation errors. Quote YAML text that contains a comma: `{ en: Hello, name!, zh: ... }` silently splits.
+  Self-test has no time limit, so a starter must never loop forever.

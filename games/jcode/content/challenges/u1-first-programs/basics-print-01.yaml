@@ -1,0 +1,29 @@
+# Predict the output: print puts a space between things separated by commas, and never shows the quotes.
+id: basics-print-01
+kp: basics.print
+also: [basics.strings_literal]
+type: predict
+difficulty: 1
+title: { en: Game screen, zh: 游戏画面 }
+story:
+  en: "Sam's game shows the level and the lives. What will this program print?"
+  zh: "小山的游戏会显示关卡和生命数。这个程序会打印出什么？"
+code:
+  en: |
+    print("Level", 2)
+    print("Lives", 3)
+  zh: |
+    print("关卡", 2)
+    print("生命", 3)
+choices:
+  en: ["Level 2\nLives 3", "Level2\nLives3", "\"Level\" 2\n\"Lives\" 3", "Level 2 Lives 3"]
+  zh: ["关卡 2\n生命 3", "关卡2\n生命3", "\"关卡\" 2\n\"生命\" 3", "关卡 2 生命 3"]
+choice_tags:
+  "Level2\nLives3": [basics.print_comma_space]
+  "\"Level\" 2\n\"Lives\" 3": [basics.print_quotes_shown]
+explain:
+  en: "A comma inside print means \"and then show this too\", and print puts one space between the things. The quotes only mark where the text starts and ends, so they are not shown. Each print starts a new line."
+  zh: "print 里的逗号表示“接着再显示这个”，print 会在它们之间放一个空格。引号只是标出文字从哪里开始、到哪里结束，所以不会显示出来。每个 print 都会另起一行。"
+hints:
+  - { en: "There are two print lines. How many lines of output will there be?", zh: "这里有两行 print。输出会有几行？" }
+  - { en: "When print gets two things with a comma between them, it shows both with one space in the middle.", zh: "print 收到用逗号隔开的两样东西时，会把它们都显示出来，中间放一个空格。" }

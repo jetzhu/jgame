@@ -10,16 +10,21 @@ Conventions:
 - Test mode: each test gets a fresh namespace and its own stdin. Prompts printed by input() are NOT part of the
   captured output, so expected output only lists what the program prints.
 - Values are compared strictly by type: "5" never equals 5, and 2.0 never equals 2 (floats compare approximately).
+- A test may give a rule instead of an exact answer (`check`: a Python expression over `result`, `args`, `out` and
+  `lines`), for programs whose output is random; `repeat` runs it several times and every run must pass.
+- Helper files (`files_json`: {"shapes.py": "..."}) are written next to the program, so `import shapes` works.
 """
 
 import ast
 import builtins
 import contextlib
 import copy
+import importlib
 import io
 import json
 import linecache
 import math
+import os
 import sys
 import traceback
 
@@ -119,12 +124,45 @@ def _fresh_namespace(input_fn, typed_print=False):
     return {"__name__": "__main__", "__builtins__": _builtins_for(input_fn, typed_print)}
 
 
+FILES_DIR = "/home/pyodide/jcode_files"
+_installed = set()
+
+
+def _install_files(files_json):
+    """Write a challenge's helper modules (or remove the last ones), and forget any copy Python already imported."""
+    files = json.loads(files_json) if isinstance(files_json, str) and files_json else {}
+    os.makedirs(FILES_DIR, exist_ok=True)
+    for name in list(_installed):
+        if name not in files:
+            with contextlib.suppress(OSError):
+                os.remove(os.path.join(FILES_DIR, name))
+            sys.modules.pop(name[:-3], None)
+            _installed.discard(name)
+    for name, text in files.items():
+        if "/" in name or not name.endswith(".py"):
+            continue
+        with open(os.path.join(FILES_DIR, name), "w", encoding="utf-8") as f:
+            f.write(str(text))
+        _installed.add(name)
+    _forget_modules()
+    importlib.invalidate_caches()  # Python caches folder listings: a removed file must really be gone
+    if FILES_DIR not in sys.path:
+        sys.path.insert(0, FILES_DIR)
+
+
+def _forget_modules():
+    """Each run imports the helper modules afresh (a test must not see another test's changes)."""
+    for name in _installed:
+        sys.modules.pop(name[:-3], None)
+
+
 # ----------------------------------------------------------------------------------------------- run mode
 
 
-def run_code(code, write, read_line, show_types=False):
+def run_code(code, write, read_line, show_types=False, files_json=None):
     """Run a whole program, streaming output. Returns JSON: {ok, error, interrupted, truncated}."""
     code = str(code)
+    _install_files(files_json)
     _register_source(code)
     budget = {"left": MAX_OUTPUT, "truncated": False}
     out = _Sink("stdout", write, budget)
@@ -202,6 +240,15 @@ def _call_text(fn, args):
     return f"{fn}({', '.join(_short_repr(a) for a in args)})"
 
 
+def _rule_holds(rule, **names):
+    """Evaluate a test's `check` expression. Only plain builtins are available; any error means the rule failed."""
+    env = {"__builtins__": builtins.__dict__, **names}
+    try:
+        return bool(eval(compile(str(rule), "<check>", "eval"), env))
+    except Exception:  # noqa: BLE001
+        return False
+
+
 def _run_one(compiled, code, test):
     kind = test.get("kind", "stdout")
     stdin_lines = io.StringIO(test.get("stdin", ""))
@@ -239,8 +286,12 @@ def _run_one(compiled, code, test):
                     actual = fn(*args)
                     res["actual"] = _short_repr(actual)
                     res["actual_type"] = type(actual).__name__
-                    res["expected_type"] = type(expect).__name__
-                    res["passed"] = same_value(actual, expect)
+                    if "check" in test:
+                        res["expected"] = test.get("check_text") or str(test["check"])
+                        res["passed"] = _rule_holds(test["check"], result=actual, args=args)
+                    else:
+                        res["expected_type"] = type(expect).__name__
+                        res["passed"] = same_value(actual, expect)
     except KeyboardInterrupt:
         raise
     except SystemExit:
@@ -252,18 +303,36 @@ def _run_one(compiled, code, test):
     res["stdout"] = out
     res["truncated"] = budget["truncated"]
     if kind == "stdout":
-        expect = test.get("expect_stdout", "")
         res["input"] = test.get("stdin", "")
-        res["expected"] = expect
         res["actual"] = out
-        if res["error"] is None:
-            res["passed"] = normalize_output(out) == normalize_output(expect)
-            if not res["passed"] and _loose(out) == _loose(expect):
-                res["format_only"] = True
+        if "check" in test:
+            res["expected"] = test.get("check_text") or str(test["check"])
+            if res["error"] is None:
+                text = normalize_output(out)
+                res["passed"] = _rule_holds(test["check"], out=text, lines=text.split("\n") if text else [])
+        else:
+            expect = test.get("expect_stdout", "")
+            res["expected"] = expect
+            if res["error"] is None:
+                res["passed"] = normalize_output(out) == normalize_output(expect)
+                if not res["passed"] and _loose(out) == _loose(expect):
+                    res["format_only"] = True
     return res
 
 
-def run_tests(code, tests_json, started=None):
+def _run_repeated(compiled, code, test):
+    """A test with `repeat: n` passes only if every one of n runs passes (for random programs); the first failure is
+    the one reported."""
+    res = None
+    for _ in range(max(1, min(int(test.get("repeat", 1)), 200))):
+        _forget_modules()
+        res = _run_one(compiled, code, test)
+        if not res["passed"]:
+            break
+    return res
+
+
+def run_tests(code, tests_json, started=None, files_json=None):
     """Run every test. `started(i)` is called before test i (the host's per-test timer starts there).
 
     Returns JSON: {compile_error, results: [{i, kind, passed, ...}], passed, total, timed_out}.
@@ -271,6 +340,7 @@ def run_tests(code, tests_json, started=None):
     """
     code = str(code)
     tests = json.loads(str(tests_json))
+    _install_files(files_json)
     _register_source(code)
     out = {"compile_error": None, "results": [], "passed": 0, "total": len(tests), "timed_out": False}
     try:
@@ -284,10 +354,10 @@ def run_tests(code, tests_json, started=None):
     sys.setrecursionlimit(RECURSION_LIMIT)
     try:
         for i, test in enumerate(tests):
-            if started is not None:
+            if callable(started):  # JS null arrives as a JsNull object, not None
                 started(i)
             try:
-                res = _run_one(compiled, code, test)
+                res = _run_repeated(compiled, code, test)
             except KeyboardInterrupt:
                 out["timed_out"] = True
                 out["results"].append({"i": i, "passed": False, "timeout": True, "kind": test.get("kind", "stdout")})
@@ -306,7 +376,7 @@ def run_tests(code, tests_json, started=None):
 # ----------------------------------------------------------------------------------------------- inspect (read-type challenges)
 
 
-def inspect_code(code, probe=None):
+def inspect_code(code, probe=None, files_json=None):
     """Run a short snippet the learner reads (predict / type-detective challenges) and report what really happens.
 
     No stdin (input() raises EOFError). If `probe` is given and the code ran without error, it is evaluated in the
@@ -314,6 +384,7 @@ def inspect_code(code, probe=None):
     The answer to a read-type challenge is always computed here, never typed in by an author.
     """
     code = str(code)
+    _install_files(files_json)
     _register_source(code)
     captured = []
     budget = {"left": MAX_OUTPUT, "truncated": False}

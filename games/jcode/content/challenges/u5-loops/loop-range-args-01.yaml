@@ -1,0 +1,22 @@
+# Predict: range(3, 7) starts at 3 and stops before 7.
+id: loop-range-args-01
+kp: loop.range_args
+type: predict
+difficulty: 1
+title: { en: Start and stop, zh: 开始和结束 }
+story:
+  en: "What will this program print?"
+  zh: "这个程序会打印出什么？"
+code: |
+  for n in range(3, 7):
+      print(n)
+choices: ["3\n4\n5\n6", "3\n4\n5\n6\n7", "4\n5\n6\n7", "0\n1\n2\n3\n4\n5\n6"]
+choice_tags:
+  "3\n4\n5\n6\n7": [loop.range_end]
+  "0\n1\n2\n3\n4\n5\n6": [loop.range_from_zero]
+explain:
+  en: "With two numbers, range(start, stop) begins at start and stops just before stop. So range(3, 7) gives 3, 4, 5, 6. The 7 is not included."
+  zh: "给 range 两个数时，range(start, stop) 从 start 开始，在 stop 之前停下。所以 range(3, 7) 给出 3、4、5、6，不包括 7。"
+hints:
+  - { en: "What is the first number? Is the second number (7) part of the answer?", zh: "第一个数是几？第二个数 7 会出现吗？" }
+  - { en: "range starts at the first number and stops just before the second one.", zh: "range 从第一个数开始，在第二个数之前停下。" }

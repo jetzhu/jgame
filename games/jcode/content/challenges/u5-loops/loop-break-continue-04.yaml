@@ -1,0 +1,35 @@
+# Parsons: while True with an if/break check before the work of each round.
+id: loop-break-continue-04
+kp: loop.break_continue
+also: [loop.while, io.input]
+type: parsons
+difficulty: 3
+title: { en: Echo robot, zh: 复读机器人 }
+story:
+  en: "Sam's robot repeats everything you say, until you say bye. Then it says goodbye once and stops. Put the lines in order and indent them."
+  zh: "萨姆的机器人会重复你说的每句话，直到你说 bye 为止。然后它说一次再见，就停下来。把这几行排好顺序，并设置好缩进。"
+solution:
+  en: |
+    while True:
+        words = input("You: ")
+        if words == "bye":
+            break
+        print("Robot:", words)
+    print("Robot: Goodbye!")
+  zh: |
+    while True:
+        words = input("你：")
+        if words == "bye":
+            break
+        print("机器人：", words)
+    print("机器人：再见！")
+indent: kid
+distractors: [continue]
+tests:
+  - { kind: stdout, stdin: "hello\nnice day\nbye\n", expect_stdout: { en: "Robot: hello\nRobot: nice day\nRobot: Goodbye!\n", zh: "机器人： hello\n机器人： nice day\n机器人：再见！\n" }, visible: true, tags_on_fail: [loop.break_vs_continue] }
+  - { kind: stdout, stdin: "bye\n", expect_stdout: { en: "Robot: Goodbye!\n", zh: "机器人：再见！\n" }, visible: true, tags_on_fail: [loop.break_vs_continue] }
+  - { kind: stdout, stdin: "hi\nbye\nhi\n", expect_stdout: { en: "Robot: hi\nRobot: Goodbye!\n", zh: "机器人： hi\n机器人：再见！\n" }, tags_on_fail: [loop.break_vs_continue] }
+hints:
+  - { en: "while True runs forever, unless something inside makes it stop. What should make it stop?", zh: "while True 会一直运行下去，除非里面有东西让它停下。什么应该让它停下？" }
+  - { en: "Check for bye before the robot repeats your words, or it will repeat bye too.", zh: "要在机器人复读之前先检查是不是 bye，不然它连 bye 也会复读。" }
+  - { en: "break leaves the loop; continue would just ask again. The goodbye line runs once, after the loop.", zh: "break 跳出循环；continue 只会再问一遍。说再见的那一行在循环后面只运行一次。" }

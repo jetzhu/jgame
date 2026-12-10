@@ -1,0 +1,42 @@
+# Parsons (kid indents): an if/else inside an if/else; each else lines up with its own if.
+id: cond-nested-03
+kp: cond.nested
+also: [cond.else_elif, syntax.indent_blocks, io.input]
+type: parsons
+difficulty: 3
+title: { en: Secret club login, zh: 秘密俱乐部登录 }
+story:
+  en: "Only Lin can log in. If the name is Lin, check the PIN: 1234 says welcome, any other PIN says it's wrong. Any other name gets \"Unknown user\". Put the lines in order and indent them. One line doesn't belong."
+  zh: "只有 Lin 能登录。如果名字是 Lin，再检查密码：1234 就欢迎，别的密码就说密码不对。别的名字都显示“没有这个用户”。把代码排好顺序并缩进好。有一行是多余的。"
+indent: kid
+solution:
+  en: |
+    name = input("Name: ")
+    pin = int(input("PIN: "))
+    if name == "Lin":
+        if pin == 1234:
+            print("Welcome, Lin!")
+        else:
+            print("Wrong PIN")
+    else:
+        print("Unknown user")
+  zh: |
+    name = input("名字：")
+    pin = int(input("密码："))
+    if name == "Lin":
+        if pin == 1234:
+            print("欢迎你，Lin！")
+        else:
+            print("密码不对")
+    else:
+        print("没有这个用户")
+distractors: ["if pin = 1234:"]
+tests:
+  - { kind: stdout, stdin: "Lin\n1234\n", expect_stdout: { en: "Welcome, Lin!\n", zh: "欢迎你，Lin！\n" }, visible: true }
+  - { kind: stdout, stdin: "Lin\n1111\n", expect_stdout: { en: "Wrong PIN\n", zh: "密码不对\n" }, visible: true, tags_on_fail: [cond.else_belongs] }
+  - { kind: stdout, stdin: "Sam\n1234\n", expect_stdout: { en: "Unknown user\n", zh: "没有这个用户\n" }, visible: true, tags_on_fail: [cond.else_belongs] }
+  - { kind: stdout, stdin: "Sam\n9999\n", expect_stdout: { en: "Unknown user\n", zh: "没有这个用户\n" }, tags_on_fail: [cond.else_belongs] }
+hints:
+  - { en: "Which question is asked first: the name or the PIN? The PIN question only makes sense inside the name question.", zh: "先问哪个问题：名字还是密码？只有在名字问题的里面，问密码才有意义。" }
+  - { en: "Lines inside the inner if are moved right twice. Each else lines up with its own if.", zh: "里面那个 if 下的代码要往右缩进两次。每个 else 都要和它自己的 if 对齐。" }
+  - { en: "To ask \"is it equal?\" you need two = signs.", zh: "想问“相等吗？”，要用两个等号。" }

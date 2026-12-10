@@ -1,0 +1,23 @@
+# Fix the bug: randint(0, 6) can roll a 0; a dice needs randint(1, 6).
+id: mod-import-random-03
+kp: mod.import_random
+type: fix_bug
+difficulty: 2
+title: { en: Zero on a dice?, zh: 骰子上有 0？ }
+story:
+  en: "Leo's board game needs a dice that prints a number from 1 to 6. Sometimes it prints 0! Fix it."
+  zh: "利奥的桌游需要一个骰子，打印 1 到 6 之间的一个数。可它有时候会打印出 0！把它修好。"
+starter: |
+  import random
+  roll = random.randint(0, 6)
+  print(roll)
+solution: |
+  import random
+  roll = random.randint(1, 6)
+  print(roll)
+tests:
+  - { kind: stdout, check: "out in ('1', '2', '3', '4', '5', '6')", check_text: { en: "a whole number from 1 to 6", zh: "1 到 6 之间的整数" }, repeat: 80, visible: true, tags_on_fail: [random.randint_range] }
+hints:
+  - { en: "Run it a few times. Which number shows up that a real dice never has?", zh: "多运行几次。出现了哪个真骰子上根本没有的数？" }
+  - { en: "randint(a, b) can give a, b and every whole number between them.", zh: "randint(a, b) 可能给出 a、b 以及它们中间的每一个整数。" }
+  - { en: "Change the first number inside randint.", zh: "改一改 randint 括号里的第一个数。" }

@@ -1,0 +1,53 @@
+# Fix the bug: the row text must start fresh inside the outer loop, before the inner loop.
+id: loop-nested-04
+kp: loop.nested
+also: [loop.accumulator, types.plus_depends, io.input]
+type: fix_bug
+difficulty: 3
+title: { en: Star rectangle, zh: 星星长方形 }
+story:
+  en: "Leo wants a rectangle of stars. The program asks for the number of rows and stars per row. But each row gets longer and longer! Fix it so every row is the same."
+  zh: "利奥想用星星拼出一个长方形。程序先问有几行、每行几颗星。可是每一行都越来越长！把它修好，让每一行都一样长。"
+starter:
+  en: |
+    rows = int(input("How many rows? "))
+    stars = int(input("Stars in each row? "))
+    line = ""
+    for r in range(rows):
+        for s in range(stars):
+            line = line + "*"
+        print(line)
+  zh: |
+    rows = int(input("有几行？"))
+    stars = int(input("每行几颗星？"))
+    line = ""
+    for r in range(rows):
+        for s in range(stars):
+            line = line + "*"
+        print(line)
+solution:
+  en: |
+    rows = int(input("How many rows? "))
+    stars = int(input("Stars in each row? "))
+    for r in range(rows):
+        line = ""
+        for s in range(stars):
+            line = line + "*"
+        print(line)
+  zh: |
+    rows = int(input("有几行？"))
+    stars = int(input("每行几颗星？"))
+    for r in range(rows):
+        line = ""
+        for s in range(stars):
+            line = line + "*"
+        print(line)
+tests:
+  - { kind: stdout, stdin: "3\n4\n", expect_stdout: "****\n****\n****\n", visible: true, tags_on_fail: [loop.nested_reset] }
+  - { kind: stdout, stdin: "2\n2\n", expect_stdout: "**\n**\n", visible: true, tags_on_fail: [loop.nested_reset] }
+  - { kind: stdout, stdin: "1\n5\n", expect_stdout: "*****\n" }
+  - { kind: stdout, stdin: "4\n1\n", expect_stdout: "*\n*\n*\n*\n" }
+hints:
+  - { en: "Try 3 rows of 4. The second row has 8 stars. Where did the extra 4 come from?", zh: "试试 3 行、每行 4 颗。第二行有 8 颗星。多出来的 4 颗是从哪来的？" }
+  - { en: "line is emptied only once, at the very start. Each new row keeps adding to the old stars.", zh: "line 只在最开始清空了一次。每一个新行都接着往旧的星星后面加。" }
+  - { en: "Move the line that empties line, so it runs at the start of every row: inside the outer loop, before the inner loop.", zh: "把清空 line 的那一行挪个位置，让它在每一行开始时都运行：放在外层循环里面、内层循环前面。" }

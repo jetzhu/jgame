@@ -1,0 +1,33 @@
+# Predict the output: Python runs the lines in the order they are written, even when that order makes no sense.
+id: basics-sequence-01
+kp: basics.sequence
+also: [basics.print]
+type: predict
+difficulty: 1
+title: { en: Mixed-up countdown, zh: 乱了的倒计时 }
+story:
+  en: "Leo wrote a rocket countdown, but he typed the lines in a funny order. What will it print?"
+  zh: "小乐写了一个火箭倒计时，可他把几行代码的顺序写得有点怪。它会打印出什么？"
+code:
+  en: |
+    print("Blast off!")
+    print(3)
+    print(2)
+    print(1)
+  zh: |
+    print("发射！")
+    print(3)
+    print(2)
+    print(1)
+choices:
+  en: ["Blast off!\n3\n2\n1", "3\n2\n1\nBlast off!", "1\n2\n3\nBlast off!"]
+  zh: ["发射！\n3\n2\n1", "3\n2\n1\n发射！", "1\n2\n3\n发射！"]
+choice_tags:
+  "3\n2\n1\nBlast off!": [basics.runs_in_order]
+  "1\n2\n3\nBlast off!": [basics.runs_in_order]
+explain:
+  en: "Python does not know what a countdown should look like. It just runs the lines from the top down, one by one. Line 1 comes first, so \"Blast off!\" is printed first."
+  zh: "Python 不知道倒计时应该是什么样子。它只会从上往下，一行一行地运行。第 1 行最先运行，所以最先打印的是“发射！”。"
+hints:
+  - { en: "Which line does Python run first?", zh: "Python 最先运行的是哪一行？" }
+  - { en: "Python does exactly what the lines say, in the order they are written. It does not fix the order for you.", zh: "Python 完全按照代码写的顺序去做，它不会帮你调整顺序。" }

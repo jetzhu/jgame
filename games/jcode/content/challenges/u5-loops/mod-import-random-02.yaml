@@ -1,0 +1,23 @@
+# Predict: randint includes both ends, so randint(5, 5) always gives 5.
+id: mod-import-random-02
+kp: mod.import_random
+type: predict
+difficulty: 2
+title: { en: The joke dice, zh: 搞怪骰子 }
+story:
+  en: "Zoe made a joke dice for her friends. What will this program print?"
+  zh: "佐伊给朋友们做了一个搞怪骰子。这个程序会打印出什么？"
+code: |
+  import random
+  roll = random.randint(5, 5)
+  print(roll)
+choices: ["5", "4", "6", "0"]
+choice_tags:
+  "4": [random.randint_range]
+  "0": [random.randint_range]
+explain:
+  en: "random.randint(a, b) picks a whole number from a to b, and both ends are included. From 5 to 5 there is only one choice: 5. (It is not like range, which stops before the end.)"
+  zh: "random.randint(a, b) 从 a 到 b 之间挑一个整数，而且两头都包括。从 5 到 5 只有一个选择：5。（它和 range 不一样，range 会在结束数字之前停下。）"
+hints:
+  - { en: "randint(1, 6) can give 1, 6 or anything between. What could randint(5, 5) give?", zh: "randint(1, 6) 可能给出 1、6 或中间的任何数。那 randint(5, 5) 能给出什么？" }
+  - { en: "Both numbers you give randint are possible answers.", zh: "你给 randint 的两个数，本身都有可能被选中。" }

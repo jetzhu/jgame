@@ -1,0 +1,27 @@
+# Type detective (error): a function can read a variable from outside; it is only new names inside that stay inside.
+id: func-scope-02
+kp: func.scope
+also: [func.return]
+type: type_detective
+difficulty: 2
+title: { en: Peeking Outside, zh: 往外看一眼 }
+story:
+  en: "bonus is made outside the function, but add_bonus uses it inside. Does this program run fine, or does it crash?"
+  zh: "bonus 是在函数外面创建的，可 add_bonus 在里面用到了它。这个程序能正常运行，还是会崩溃？"
+code: |
+  bonus = 5
+
+  def add_bonus(score):
+      return score + bonus
+
+  print(add_bonus(10))
+ask: error
+choices: [none, NameError, TypeError]
+choice_tags:
+  NameError: [func.local_var]
+explain:
+  en: "It runs fine and prints 15. A function can look at (read) a variable made outside it. It's the other way around that fails: a variable made inside a function can't be seen outside. Still, passing values in as parameters is usually clearer."
+  zh: "它能正常运行，打印出 15。函数可以读取在它外面创建的变量。反过来才不行：在函数里面创建的变量，外面看不到。不过，一般来说用参数把值传进去会更清楚。"
+hints:
+  - { en: "Where was bonus made? Where is it used?", zh: "bonus 是在哪里创建的？又是在哪里使用的？" }
+  - { en: "Inside a function, Python first looks for a local variable. If there isn't one, it looks outside the function.", zh: "在函数里面，Python 先找局部变量；如果没有，就到函数外面去找。" }

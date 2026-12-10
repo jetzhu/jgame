@@ -1,0 +1,39 @@
+# Type detective (error): a dice function that prints instead of returning; adding two rolls crashes every time.
+id: func-random-games-01
+kp: func.random_games
+also: [func.return, mod.import_random]
+type: type_detective
+difficulty: 2
+title: { en: Double Dice Trouble, zh: 两颗骰子的麻烦 }
+story:
+  en: "Mia wants the total of two dice rolls. The rolls are random, but one thing happens every single time. What is it?"
+  zh: "米娅想算出两次掷骰子的总点数。点数是随机的，可是有一件事每次都会发生。是什么？"
+code:
+  en: |
+    import random
+
+    def roll_dice():
+        roll = random.randint(1, 6)
+        print("You rolled", roll)
+
+    total = roll_dice() + roll_dice()
+    print("Total:", total)
+  zh: |
+    import random
+
+    def roll_dice():
+        roll = random.randint(1, 6)
+        print("你掷出了", roll)
+
+    total = roll_dice() + roll_dice()
+    print("总点数", total)
+ask: error
+choices: [none, TypeError, ValueError]
+choice_tags:
+  none: [func.print_not_return, func.return_none]
+explain:
+  en: "roll_dice shows the roll on the screen, but it has no return, so each call gives back None. None + None can't be added, so Python stops with TypeError, whatever numbers were rolled. The fix: return roll."
+  zh: "roll_dice 把点数显示在屏幕上，可它没有 return，所以每次调用交回的都是 None。None + None 没法相加，所以不管掷出几点，Python 都会报 TypeError 停下。修法是：return roll。"
+hints:
+  - { en: "What does roll_dice() give back to the line that calls it? Look for a return.", zh: "roll_dice() 交回给调用它那一行的是什么？找一找 return。" }
+  - { en: "Printing a number is not the same as giving it back. A function with no return gives back None.", zh: "把数字打印出来，和把它交回来不是一回事。没有 return 的函数会交回 None。" }

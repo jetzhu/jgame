@@ -21,10 +21,10 @@ export function usePersistentCode(key, initial) {
 }
 
 /** Run a whole program in the console; returns the result. */
-export async function runProgram(code, con, setError, showTypes) {
+export async function runProgram(code, con, setError, showTypes, files = null) {
   con.clear();
   setError(null);
-  const res = await runner.run(code, { showTypes });
+  const res = await runner.run(code, { showTypes, files });
   con.resetPrompt();
   if (res.error) setError(res.error);
   if (res.reason === 'timeout') con.note(t('run.timeout', { seconds: TIME_LIMIT_S }), 'warn');

@@ -1,0 +1,44 @@
+# Write a program: three branches, with 0 as its own case.
+id: cond-else-elif-04
+kp: cond.else_elif
+also: [bool.compare, io.input]
+type: write_program
+difficulty: 3
+title: { en: Number sorter, zh: 数字分类机 }
+story:
+  en: "Read a whole number. Print positive if it is bigger than 0, negative if it is smaller than 0, and zero if it is 0."
+  zh: "读入一个整数。如果它比 0 大，就打印“正数”；比 0 小，就打印“负数”；等于 0，就打印“零”。"
+starter:
+  en: |
+    n = int(input("Enter a number: "))
+    # your code here
+  zh: |
+    n = int(input("输入一个数："))
+    # 在这里写代码
+solution:
+  en: |
+    n = int(input("Enter a number: "))
+    if n > 0:
+        print("positive")
+    elif n < 0:
+        print("negative")
+    else:
+        print("zero")
+  zh: |
+    n = int(input("输入一个数："))
+    if n > 0:
+        print("正数")
+    elif n < 0:
+        print("负数")
+    else:
+        print("零")
+tests:
+  - { kind: stdout, stdin: "7\n", expect_stdout: { en: "positive\n", zh: "正数\n" }, visible: true }
+  - { kind: stdout, stdin: "-3\n", expect_stdout: { en: "negative\n", zh: "负数\n" }, visible: true }
+  - { kind: stdout, stdin: "0\n", expect_stdout: { en: "zero\n", zh: "零\n" }, tags_on_fail: [cond.boundary] }
+  - { kind: stdout, stdin: "1\n", expect_stdout: { en: "positive\n", zh: "正数\n" }, tags_on_fail: [cond.separate_ifs] }
+  - { kind: stdout, stdin: "-1\n", expect_stdout: { en: "negative\n", zh: "负数\n" } }
+hints:
+  - { en: "There are three cases. How many of them should print for one number?", zh: "一共有三种情况。对一个数来说，应该打印几行？" }
+  - { en: "Ask the first question with if, the second with elif, and let else catch what is left.", zh: "第一个问题用 if，第二个用 elif，剩下的交给 else。" }
+  - { en: "Is 0 bigger than 0? Is it smaller? Then which branch should catch it?", zh: "0 比 0 大吗？比 0 小吗？那应该由哪个分支来接住它？" }

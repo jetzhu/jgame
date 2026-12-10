@@ -1,0 +1,27 @@
+# Fill in: one function uses another function's answer.
+id: func-compose-02
+kp: func.compose
+also: [ops.intdiv_mod]
+type: fill
+difficulty: 2
+title: { en: Pizza Party, zh: 披萨派对 }
+story:
+  en: "Each pizza has 8 slices. slices_each(pizzas, kids) should give back how many whole slices each kid gets. Fill in the blanks so it uses slices() to do half the work. slices_each(3, 4) should give back 6."
+  zh: "每个披萨切成 8 块。slices_each(pizzas, kids) 应该交回每个小朋友能分到几块完整的披萨。填空，让它用 slices() 来完成一半的工作。slices_each(3, 4) 应该交回 6。"
+template: |
+  def slices(pizzas):
+      return pizzas * 8
+
+  def slices_each(pizzas, kids):
+      return ___(___) // kids
+
+  print(slices_each(3, 4))
+blanks: [slices, pizzas]
+tests:
+  - { kind: call, fn: slices_each, args: [3, 4], expect: 6, visible: true }
+  - { kind: call, fn: slices_each, args: [1, 8], expect: 1, visible: true }
+  - { kind: call, fn: slices_each, args: [2, 5], expect: 3 }
+  - { kind: call, fn: slices_each, args: [5, 3], expect: 13 }
+hints:
+  - { en: "slices_each first needs to know how many slices there are in total. Which function already works that out?", zh: "slices_each 首先要知道一共有多少块。哪个函数已经会算这个了？" }
+  - { en: "Call that function and give it what it needs. Then share its answer among the kids with //.", zh: "调用那个函数，把它需要的值给它。然后用 // 把它的答案分给小朋友们。" }

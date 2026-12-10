@@ -1,0 +1,21 @@
+# Predict: a negative step counts down, and still stops before the stop number.
+id: loop-range-args-02
+kp: loop.range_args
+type: predict
+difficulty: 2
+title: { en: Counting down by twos, zh: 两个两个往下数 }
+story:
+  en: "Omar counts down to a race by twos. What will this program print?"
+  zh: "奥马尔两个两个地倒数，准备开跑。这个程序会打印出什么？"
+code: |
+  for n in range(10, 0, -2):
+      print(n)
+choices: ["10\n8\n6\n4\n2", "10\n8\n6\n4\n2\n0", "8\n6\n4\n2\n0", "2\n4\n6\n8\n10"]
+choice_tags:
+  "10\n8\n6\n4\n2\n0": [loop.range_end]
+explain:
+  en: "range(10, 0, -2) starts at 10 and takes steps of -2: 10, 8, 6, 4, 2. The next one would be 0, but range stops just before the stop number, so 0 is left out."
+  zh: "range(10, 0, -2) 从 10 开始，每一步减 2：10、8、6、4、2。下一个本来是 0，但 range 在结束数字之前就停下了，所以不包括 0。"
+hints:
+  - { en: "The third number is the step. What does -2 do each time?", zh: "第三个数是步长。-2 每次会做什么？" }
+  - { en: "Counting down works like counting up: it starts at the first number and stops just before the second.", zh: "往下数和往上数的规则一样：从第一个数开始，在第二个数之前停下。" }

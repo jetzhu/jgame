@@ -1,0 +1,26 @@
+# Type detective (value): trace a for-loop total; range(5) is 0-4.
+id: debug-trace-by-hand-01
+kp: debug.trace_by_hand
+also: [loop.accumulator, loop.for_range]
+type: type_detective
+difficulty: 2
+title: { en: Follow the total, zh: 跟着 total 走 }
+story:
+  en: "Trace this code with a pencil. After it runs, what is in total?"
+  zh: "拿支铅笔跟着这段代码走一遍。运行之后，total 里是多少？"
+code: |
+  total = 0
+  for i in range(5):
+      total = total + i
+ask: value
+probe: total
+choices: ["10", "15", "5", "4"]
+choice_tags:
+  "15": [loop.range_from_zero, loop.range_end]
+  "4": [loop.reset_inside]
+explain:
+  en: "i takes the values 0, 1, 2, 3, 4. total goes 0 → 0 → 1 → 3 → 6 → 10. range(5) starts at 0 and stops before 5, so 5 is never added."
+  zh: "i 依次是 0、1、2、3、4。total 的变化是：0 → 0 → 1 → 3 → 6 → 10。range(5) 从 0 开始，在 5 之前停下，所以 5 从来没被加进去。"
+hints:
+  - { en: "Make a little table with two columns: i and total. Fill in one row per round.", zh: "画一个小表格，两列：i 和 total。每一轮填一行。" }
+  - { en: "What is i in the first round? And in the last round?", zh: "第一轮的 i 是几？最后一轮的 i 又是几？" }

@@ -1,0 +1,34 @@
+# Fix the bug: a runtime error (a misspelled name) stops the program in the middle.
+id: debug-error-kinds-04
+kp: debug.error_kinds
+also: [basics.sequence]
+type: fix_bug
+difficulty: 2
+title: { en: Stopped halfway, zh: 半路停下 }
+story:
+  en: "Zoe's program prints the first line, then stops with an error. That's a runtime error: it started but crashed in the middle. Fix it so both lines print."
+  zh: "佐伊的程序打印了第一行，然后就报错停下了。这是一个运行时错误：程序开始了，却在中途出了问题。把它修好，让两行都能打印出来。"
+starter:
+  en: |
+    pets = 3
+    print("I have", pets, "pets")
+    print("Next year:", Pets + 1)
+  zh: |
+    pets = 3
+    print("我有", pets, "只宠物")
+    print("明年会有", Pets + 1, "只")
+solution:
+  en: |
+    pets = 3
+    print("I have", pets, "pets")
+    print("Next year:", pets + 1)
+  zh: |
+    pets = 3
+    print("我有", pets, "只宠物")
+    print("明年会有", pets + 1, "只")
+tests:
+  - { kind: stdout, expect_stdout: { en: "I have 3 pets\nNext year: 4\n", zh: "我有 3 只宠物\n明年会有 4 只\n" }, visible: true, tags_on_fail: [var.typo_name] }
+hints:
+  - { en: "The first line printed fine, so the problem is further down. What does the error message say?", zh: "第一行打印得好好的，所以问题在后面。报错信息是怎么说的？" }
+  - { en: "NameError means Python met a name it doesn't know. Python cares about big and small letters.", zh: "NameError 的意思是 Python 遇到了一个它不认识的名字。Python 很在意大小写。" }
+  - { en: "Compare the name on line 1 with the name on line 3, letter by letter.", zh: "把第 1 行和第 3 行的名字一个字母一个字母地对比。" }

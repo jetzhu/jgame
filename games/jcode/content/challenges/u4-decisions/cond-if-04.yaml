@@ -1,0 +1,40 @@
+# Write a program: one if, with a "below" edge, and a line that always runs after it.
+id: cond-if-04
+kp: cond.if
+also: [bool.compare, str.fstring, syntax.indent_blocks]
+type: write_program
+difficulty: 2
+title: { en: Low battery, zh: 电量不足 }
+story:
+  en: "Ava's tablet should warn her. Read the battery level. If it is below 20, print \"Low battery!\". The last line already prints the level, and it should always run."
+  zh: "艾娃的平板电脑要提醒她充电。读入电量，如果低于 20，就打印“电量不足！”。最后一行已经会打印电量了，它应该每次都运行。"
+starter:
+  en: |
+    battery = int(input("Battery level: "))
+    # your code here
+    print(f"Battery: {battery}%")
+  zh: |
+    battery = int(input("电量："))
+    # 在这里写代码
+    print(f"电量：{battery}%")
+solution:
+  en: |
+    battery = int(input("Battery level: "))
+    if battery < 20:
+        print("Low battery!")
+    print(f"Battery: {battery}%")
+  zh: |
+    battery = int(input("电量："))
+    if battery < 20:
+        print("电量不足！")
+    print(f"电量：{battery}%")
+tests:
+  - { kind: stdout, stdin: "15\n", expect_stdout: { en: "Low battery!\nBattery: 15%\n", zh: "电量不足！\n电量：15%\n" }, visible: true }
+  - { kind: stdout, stdin: "80\n", expect_stdout: { en: "Battery: 80%\n", zh: "电量：80%\n" }, visible: true, tags_on_fail: [syntax.indent] }
+  - { kind: stdout, stdin: "20\n", expect_stdout: { en: "Battery: 20%\n", zh: "电量：20%\n" }, tags_on_fail: [cond.boundary] }
+  - { kind: stdout, stdin: "19\n", expect_stdout: { en: "Low battery!\nBattery: 19%\n", zh: "电量不足！\n电量：19%\n" }, tags_on_fail: [cond.boundary] }
+  - { kind: stdout, stdin: "0\n", expect_stdout: { en: "Low battery!\nBattery: 0%\n", zh: "电量不足！\n电量：0%\n" } }
+hints:
+  - { en: "What question should the program ask about battery? When is the answer True?", zh: "程序应该问 battery 一个什么问题？什么时候答案是 True？" }
+  - { en: "\"Below 20\" means 20 itself is NOT low. The warning goes in a block under the if, moved right by 4 spaces.", zh: "“低于 20”的意思是正好 20 不算低。警告要放在 if 下面的代码块里，往右缩进 4 个空格。" }
+  - { en: "Replace the comment with an if line and one indented print. Leave the last line where it is.", zh: "把注释换成一行 if 和一行缩进的 print。最后一行不要动。" }

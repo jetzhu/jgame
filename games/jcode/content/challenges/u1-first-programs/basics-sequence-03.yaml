@@ -1,0 +1,34 @@
+# Fix the bug: two lines are swapped, so the steps come out in the wrong order.
+id: basics-sequence-03
+kp: basics.sequence
+also: [basics.print]
+type: fix_bug
+difficulty: 1
+title: { en: Hot chocolate, zh: 热巧克力 }
+story:
+  en: "Zoe's program shows how to make hot chocolate, but the steps come out in the wrong order. Fix it so they print as step 1, step 2, step 3."
+  zh: "佐伊的程序教大家做热巧克力，可是步骤的顺序打印错了。把它修好，让步骤按第 1 步、第 2 步、第 3 步的顺序打印出来。"
+starter:
+  en: |
+    print("Step 1: Warm the milk")
+    print("Step 3: Drink it!")
+    print("Step 2: Stir in the chocolate")
+  zh: |
+    print("第 1 步：把牛奶加热")
+    print("第 3 步：喝掉它！")
+    print("第 2 步：加入巧克力搅一搅")
+solution:
+  en: |
+    print("Step 1: Warm the milk")
+    print("Step 2: Stir in the chocolate")
+    print("Step 3: Drink it!")
+  zh: |
+    print("第 1 步：把牛奶加热")
+    print("第 2 步：加入巧克力搅一搅")
+    print("第 3 步：喝掉它！")
+tests:
+  - { kind: stdout, expect_stdout: { en: "Step 1: Warm the milk\nStep 2: Stir in the chocolate\nStep 3: Drink it!\n", zh: "第 1 步：把牛奶加热\n第 2 步：加入巧克力搅一搅\n第 3 步：喝掉它！\n" }, visible: true, tags_on_fail: [basics.runs_in_order] }
+hints:
+  - { en: "Run it and read the output. Which step comes out too early?", zh: "运行一下，读一读输出。哪一步出来得太早了？" }
+  - { en: "Python prints in the same order as the lines. To change the output order, change the line order.", zh: "Python 打印的顺序就是代码行的顺序。想改变输出的顺序，就要改变代码行的顺序。" }
+  - { en: "Two lines need to swap places. You don't need to change any words.", zh: "有两行需要交换位置。不用改任何字。" }

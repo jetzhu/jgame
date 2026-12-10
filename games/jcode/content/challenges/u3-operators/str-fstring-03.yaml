@@ -1,0 +1,27 @@
+# Fill in the blanks: the f, and a {variable} inside the text.
+id: str-fstring-03
+kp: str.fstring
+also: [io.input]
+type: fill
+difficulty: 2
+title: { en: Pet facts, zh: 宠物小档案 }
+story:
+  en: "Fill in the blanks so the program prints a sentence about your pet, like: Rex has 4 legs"
+  zh: "填空，让程序打印出一句关于你的宠物的话，比如：Rex有4条腿"
+template:
+  en: |
+    pet = input("Pet's name? ")
+    legs = int(input("How many legs? "))
+    print(___"{pet} has ___ legs")
+  zh: |
+    pet = input("宠物叫什么名字？")
+    legs = int(input("它有几条腿？"))
+    print(___"{pet}有___条腿")
+blanks: ["f", "{legs}"]
+tests:
+  - { kind: stdout, stdin: "Rex\n4\n", expect_stdout: { en: "Rex has 4 legs\n", zh: "Rex有4条腿\n" }, visible: true, tags_on_fail: [str.fstring_missing_f] }
+  - { kind: stdout, stdin: "Polly\n2\n", expect_stdout: { en: "Polly has 2 legs\n", zh: "Polly有2条腿\n" }, visible: true, tags_on_fail: [str.fstring_missing_f] }
+  - { kind: stdout, stdin: "Nemo\n0\n", expect_stdout: { en: "Nemo has 0 legs\n", zh: "Nemo有0条腿\n" }, tags_on_fail: [str.fstring_missing_f] }
+hints:
+  - { en: "Look at how {pet} is written. The number of legs needs to go in the same way.", zh: "看看 {pet} 是怎么写的。腿的数量也要用同样的方法放进去。" }
+  - { en: "Braces only get swapped for values when the text is an f-string. What marks an f-string?", zh: "只有在 f-字符串里，大括号才会被换成值。f-字符串的标志是什么？" }

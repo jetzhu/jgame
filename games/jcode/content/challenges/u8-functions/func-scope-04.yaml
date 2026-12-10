@@ -1,0 +1,37 @@
+# Fill in: return the local result, and store it outside.
+id: func-scope-04
+kp: func.scope
+also: [func.return, io.input]
+type: fill
+difficulty: 2
+title: { en: Treasure Hunt, zh: 寻宝 }
+story:
+  en: "You start with 20 gold and find some more. Fill in the blanks so the program shows your new gold. Remember: total only lives inside add_gold."
+  zh: "你一开始有 20 枚金币，又找到了一些。填空，让程序显示你现在的金币数。记住：total 只活在 add_gold 里面。"
+template:
+  en: |
+    def add_gold(gold, found):
+        total = gold + found
+        ___ total
+
+    gold = 20
+    found = int(input("Gold found? "))
+    ___ = add_gold(gold, found)
+    print("Gold:", gold)
+  zh: |
+    def add_gold(gold, found):
+        total = gold + found
+        ___ total
+
+    gold = 20
+    found = int(input("找到了多少金币？"))
+    ___ = add_gold(gold, found)
+    print("金币", gold)
+blanks: [return, gold]
+tests:
+  - { kind: stdout, stdin: "15\n", expect_stdout: { en: "Gold: 35\n", zh: "金币 35\n" }, visible: true, tags_on_fail: [func.local_var] }
+  - { kind: stdout, stdin: "0\n", expect_stdout: { en: "Gold: 20\n", zh: "金币 20\n" }, tags_on_fail: [func.local_var] }
+  - { kind: stdout, stdin: "7\n", expect_stdout: { en: "Gold: 27\n", zh: "金币 27\n" }, tags_on_fail: [func.local_var] }
+hints:
+  - { en: "How does the value of total get out of the function?", zh: "total 的值要怎样才能离开函数？" }
+  - { en: "The last line prints gold. So the value the function gives back has to be stored in gold.", zh: "最后一行打印的是 gold。所以函数交回的值要存进 gold 里。" }

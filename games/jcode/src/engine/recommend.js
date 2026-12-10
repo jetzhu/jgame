@@ -93,9 +93,12 @@ export function recommend({ content, states = {}, c = {}, history = [], now = Da
     if (rank(level(lastKp)) < rank('proficient') && streak < 3 && hasOpen(k)) pick = { kp: k, reason: 'continue' };
   }
 
-  // next on the frontier, in course order
+  // next on the frontier, in course order; KPs the warm-up or Khan already showed as known (Familiar without practice)
+  // come after the ones the kid has not met, so a kid who knows the basics is not sent back to them
   if (!pick) {
-    const k = frontier.find((x) => x.id !== lastKp) || frontier[0];
+    const presumed = (x) => states[x.id]?.seeded && !states[x.id]?.attempts && rank(level(x.id)) >= rank('familiar');
+    const fresh = frontier.filter((x) => !presumed(x));
+    const k = fresh.find((x) => x.id !== lastKp) || fresh[0] || frontier.find((x) => x.id !== lastKp) || frontier[0];
     if (k) pick = { kp: k, reason: 'next' };
   }
 

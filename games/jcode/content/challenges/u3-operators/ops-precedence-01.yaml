@@ -1,0 +1,23 @@
+# Predict the output: * before +, unless brackets say otherwise.
+id: ops-precedence-01
+kp: ops.precedence
+type: predict
+difficulty: 1
+title: { en: Brackets matter, zh: 括号很重要 }
+story:
+  en: "These two lines use the same numbers and the same signs. What will this program print?"
+  zh: "这两行用的是一样的数字、一样的符号。这个程序会打印出什么？"
+code: |
+  print(2 + 3 * 4)
+  print((2 + 3) * 4)
+choices: ["14\n20", "20\n20", "14\n14", "20\n14"]
+choice_tags:
+  "20\n20": [ops.left_to_right]
+  "14\n14": [ops.left_to_right]
+  "20\n14": [ops.left_to_right]
+explain:
+  en: "Python does * before +, even when the * comes later. So 2 + 3 * 4 is 2 + 12, which is 14. Brackets go first of all, so (2 + 3) * 4 is 5 * 4, which is 20."
+  zh: "Python 先算 *，再算 +，就算 * 写在后面也一样。所以 2 + 3 * 4 就是 2 + 12，等于 14。括号里的最先算，所以 (2 + 3) * 4 就是 5 * 4，等于 20。"
+hints:
+  - { en: "In line 1, which happens first: the + or the *?", zh: "第 1 行里，先算 + 还是先算 *？" }
+  - { en: "* and / go before + and -. But anything in brackets goes first of all.", zh: "* 和 / 比 + 和 - 先算。但括号里的东西最先算。" }

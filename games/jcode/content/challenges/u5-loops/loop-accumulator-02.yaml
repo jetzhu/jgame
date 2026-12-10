@@ -1,0 +1,23 @@
+# Parsons: set the total once before the loop, add inside, print once after.
+id: loop-accumulator-02
+kp: loop.accumulator
+also: [loop.range_args]
+type: parsons
+difficulty: 2
+title: { en: Saving up, zh: 攒零花钱 }
+story:
+  en: "Lin saves 1 coin on day 1, 2 coins on day 2, and so on up to day 10. Put the lines in order (and indent them) so the program prints how many coins she has at the end."
+  zh: "小林第 1 天存 1 枚硬币，第 2 天存 2 枚，就这样一直存到第 10 天。把这几行排好顺序（并设置好缩进），让程序打印她最后一共有多少枚硬币。"
+solution: |
+  total = 0
+  for day in range(1, 11):
+      total = total + day
+  print(total)
+indent: kid
+distractors: ["total = total + 1"]
+tests:
+  - { kind: stdout, expect_stdout: "55\n", visible: true, tags_on_fail: [loop.reset_inside, loop.print_inside] }
+hints:
+  - { en: "Which line happens once at the start, which happens every day, and which happens once at the end?", zh: "哪一行在开头只做一次？哪一行每天都要做？哪一行在最后只做一次？" }
+  - { en: "On day 3 she adds 3 coins, not 1. Which adding line uses the day?", zh: "第 3 天她存的是 3 枚，不是 1 枚。哪一行加法用到了 day？" }
+  - { en: "Only the adding line goes inside the loop. If the total starts at 0 inside the loop, it is wiped every day.", zh: "只有加法那一行放在循环里面。如果把 total 设成 0 的那行放进循环，每天都会被清零。" }

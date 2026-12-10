@@ -1,0 +1,50 @@
+# Parsons: a coin-flip game built from a small function, a loop and a counter.
+id: func-random-games-03
+kp: func.random_games
+also: [loop.accumulator, mod.import_random]
+type: parsons
+difficulty: 3
+title: { en: Three Coin Flips, zh: 抛三次硬币 }
+story:
+  en: "Put the lines in order (and indent them). The program flips a coin 3 times, prints each side, then prints how many heads it got, like Heads: 2."
+  zh: "把这些代码排好顺序（并缩进好）。程序要抛 3 次硬币，打印每次朝上的面，最后打印正面一共出现了几次，比如：正面次数 2。"
+solution:
+  en: |
+    import random
+
+    def flip():
+        return random.choice(["heads", "tails"])
+
+    heads = 0
+    for i in range(3):
+        side = flip()
+        print(side)
+        if side == "heads":
+            heads = heads + 1
+    print("Heads:", heads)
+  zh: |
+    import random
+
+    def flip():
+        return random.choice(["正面", "反面"])
+
+    heads = 0
+    for i in range(3):
+        side = flip()
+        print(side)
+        if side == "正面":
+            heads = heads + 1
+    print("正面次数", heads)
+distractors: ["side = flip"]
+tests:
+  - kind: stdout
+    check: "len(lines) == 4 and all(s in ('heads', 'tails', '正面', '反面') for s in lines[:3]) and lines[3].split()[-1] == str(sum(s in ('heads', '正面') for s in lines[:3]))"
+    check_text: { en: "three lines of heads or tails, then the right number of heads", zh: "三行“正面”或“反面”，然后是正确的正面次数" }
+    repeat: 40
+    visible: true
+    tags_on_fail: [loop.reset_inside]
+  - { kind: call, fn: flip, args: [], check: "result in ('heads', 'tails', '正面', '反面')", check_text: { en: "heads or tails", zh: "正面或反面" }, repeat: 20, tags_on_fail: [func.print_not_return] }
+hints:
+  - { en: "What has to happen before the loop, and what has to happen 3 times inside it?", zh: "哪些事要在循环之前做？哪些事要在循环里做 3 遍？" }
+  - { en: "The counter starts at 0 once, before the loop. Each round: flip, print the side, and add 1 if it is heads.", zh: "计数器只在循环之前设为 0 一次。每一轮：抛硬币，打印朝上的面，如果是正面就加 1。" }
+  - { en: "One line is extra: calling a function needs () after its name.", zh: "有一行是多余的：调用函数时，名字后面要加 ()。" }

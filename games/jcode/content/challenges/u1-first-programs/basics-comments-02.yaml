@@ -1,0 +1,29 @@
+# Predict the output: a comment at the end of a line, and a # inside quotes (which is just text).
+id: basics-comments-02
+kp: basics.comments
+also: [basics.strings_literal]
+type: predict
+difficulty: 2
+title: { en: "Team #1", zh: "第 #1 队" }
+story:
+  en: "Omar's program has a # in two places. What will it print?"
+  zh: "小欧的程序里有两个地方出现了 #。它会打印出什么？"
+code:
+  en: |
+    print(4 + 3)  # + 10
+    print("We are #1!")
+  zh: |
+    print(4 + 3)  # + 10
+    print("我们是 #1！")
+choices:
+  en: ["7\nWe are #1!", "17\nWe are #1!", "7\nWe are", "7"]
+  zh: ["7\n我们是 #1！", "17\n我们是 #1！", "7\n我们是", "7"]
+choice_tags:
+  "17\nWe are #1!": [basics.comment_runs]
+  "7\nWe are": [basics.hash_in_quotes]
+explain:
+  en: "On line 1, everything after the # is a comment, so Python only works out 4 + 3, which is 7. On line 2 the # is inside quotes, so it is just part of the text, and it gets printed."
+  zh: "第 1 行 # 后面的内容是注释，所以 Python 只算 4 + 3，得到 7。第 2 行的 # 在引号里面，它只是文字的一部分，所以会被打印出来。"
+hints:
+  - { en: "On line 1, which part comes before the #? That is the part Python runs.", zh: "第 1 行里，# 前面是哪一部分？Python 只运行那一部分。" }
+  - { en: "A # inside quotes is just a character in the text, like a letter. It does not start a comment.", zh: "引号里面的 # 只是文字里的一个字符，就像一个字母一样，它不会开始一段注释。" }

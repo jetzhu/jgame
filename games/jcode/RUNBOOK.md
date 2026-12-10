@@ -39,6 +39,10 @@ person who opens the link chooses their own password, so nobody else ever sees i
   - Lockouts are kept in memory, so restarting the service clears them.
 - **Kid sign-in on a new computer:** a parent signs in on that computer, turns on **Kids can sign in on this
   computer** on the Family page, then signs out.
+- **Starting levels:** on the child's **Edit** form, set **Khan Academy unit** to the unit they are on now; earlier
+  units start as *Familiar*. Kids are also offered the **warm-up quests** on their home page until they have done
+  them (or tried 15 challenges); a kid can always open them again at `#/warmup`. Neither ever lowers a skill they
+  have practiced.
 
 ## Health and logs
 

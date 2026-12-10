@@ -1,0 +1,41 @@
+# Type detective (value): no if matches, so the function falls off the end and gives back None.
+id: func-return-patterns-03
+kp: func.return_patterns
+also: [func.return]
+type: type_detective
+difficulty: 2
+title: { en: No Medal?, zh: 没有奖牌？ }
+story:
+  en: "medal gives a prize for running a race fast. Leo runs it in 75 seconds. What is in prize? (Text is shown with quotes.)"
+  zh: "medal 会根据赛跑的快慢发奖牌。小乐跑了 75 秒。prize 里面是什么？（文字会带着引号显示。）"
+code:
+  en: |
+    def medal(seconds):
+        if seconds < 30:
+            return "gold"
+        elif seconds < 60:
+            return "silver"
+
+    prize = medal(75)
+  zh: |
+    def medal(seconds):
+        if seconds < 30:
+            return "金牌"
+        elif seconds < 60:
+            return "银牌"
+
+    prize = medal(75)
+ask: value
+probe: prize
+choices:
+  en: ["None", "'silver'", "''"]
+  zh: ["None", "'银牌'", "''"]
+choice_tags:
+  "'silver'": [func.return_none]
+  "''": [func.return_none]
+explain:
+  en: "75 is not less than 30 and not less than 60, so neither return runs. The function reaches its end without a return, and a function that ends that way gives back None. To give every runner something, add an else with its own return."
+  zh: "75 既不小于 30，也不小于 60，所以两个 return 都没有运行。函数一直走到结尾都没碰到 return，这样结束的函数会交回 None。想让每个人都有奖，就加一个 else，在里面也写一个 return。"
+hints:
+  - { en: "Is 75 < 30? Is 75 < 60? Which return line runs?", zh: "75 < 30 吗？75 < 60 吗？哪一行 return 会运行？" }
+  - { en: "If no return runs, the function still gives something back: a special value that means \"nothing\".", zh: "如果一个 return 都没运行，函数还是会交回一个东西：一个表示“什么都没有”的特别值。" }

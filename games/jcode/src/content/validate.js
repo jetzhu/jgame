@@ -1,11 +1,13 @@
 // Content validation: structure, both languages, references and coverage. Pure (no I/O).
 // Python-level correctness (solutions pass, starters fail, read-type answers) is checked by test/content.test.js.
-import { isLocalized, forLocale } from './answers.js';
+import { isLocalized, forLocale, codeLines, splitTemplate, parsonsBlocks } from './answers.js';
 
 export const LOCALES = ['en', 'zh'];
 export const READ_TYPES = ['predict', 'type_detective'];
+export const PUZZLE_TYPES = ['parsons', 'fill']; // graded by tests, like code challenges, but built from pieces
 export const CODE_TYPES = ['fix_bug', 'write_function', 'write_program'];
-export const TYPES = [...READ_TYPES, ...CODE_TYPES];
+export const TESTED_TYPES = [...PUZZLE_TYPES, ...CODE_TYPES];
+export const TYPES = [...READ_TYPES, ...TESTED_TYPES];
 export const MIN_CHALLENGES_PER_KP = 3;
 const CJK = /[一-鿿]/;
 
@@ -29,7 +31,7 @@ export function validate({ curriculum, misconceptions, challenges }) {
   const checkKhan = (where, k, { kp }) => {
     if (k == null) return;
     if (!course?.units?.[k.unit]) return err(where, `khan.unit ${k.unit} is not in khan_course.units`);
-    if (!kp) return;
+    if (!kp || !('lesson' in k)) return; // a skill Khan has no page for links to its unit
     if (!/^[a-z0-9-]+$/.test(k.lesson || '')) err(where, 'khan.lesson must be the lesson slug');
     if (!/^[av]\/[a-z0-9-]+$/.test(k.page || '')) err(where, 'khan.page must look like a/<slug> or v/<slug>');
     if (typeof k.title !== 'string' || !k.title) err(where, "khan.title (Khan's page title) missing");
@@ -110,6 +112,18 @@ export function validate({ curriculum, misconceptions, challenges }) {
       }
     };
 
+    if (c.files != null) {
+      for (const l of LOCALES) {
+        const f = forLocale(c.files, l);
+        if (!f || typeof f !== 'object' || Array.isArray(f) || !Object.keys(f).length) err(w, `files (${l}) must map file names to code`);
+        else
+          for (const [name, text] of Object.entries(f)) {
+            if (!/^[a-z][a-z0-9_]*\.py$/.test(name)) err(w, `files: "${name}" must be a lowercase name ending in .py`);
+            if (typeof text !== 'string' || !text.trim()) err(w, `files: ${name} (${l}) is empty`);
+          }
+      }
+    }
+
     if (READ_TYPES.includes(c.type)) {
       code(c.code, 'code');
       text(`${w} explain`, c.explain);
@@ -131,27 +145,59 @@ export function validate({ curriculum, misconceptions, challenges }) {
           checkTags(`${w} choice_tags[${choice}]`, list);
         }
       }
-    } else if (CODE_TYPES.includes(c.type)) {
-      code(c.starter, 'starter');
-      code(c.solution, 'solution');
+    } else if (TESTED_TYPES.includes(c.type)) {
+      if (c.type === 'parsons') {
+        code(c.solution, 'solution');
+        if (c.starter != null) err(w, 'parsons has no starter: the blocks come from the solution');
+        if (!['kid', 'given'].includes(c.indent ?? 'kid')) err(w, 'indent must be kid (the kid sets it) or given');
+        const counts = LOCALES.map((l) => codeLines(forLocale(c.solution, l)).length);
+        if (counts[0] < 3 || counts[0] > 12) err(w, `a parsons solution needs 3-12 lines (has ${counts[0]})`);
+        const dist = LOCALES.map((l) => forLocale(c.distractors, l) || []);
+        if (c.distractors != null && dist.some((d) => !Array.isArray(d))) err(w, 'distractors must be a list of lines');
+        if (counts[0] + dist[0].length !== counts[1] + dist[1].length) err(w, 'en and zh solutions (with distractors) must have the same number of lines');
+        for (const l of LOCALES) {
+          const sol = new Set(codeLines(forLocale(c.solution, l)).map((x) => x.text));
+          for (const d of forLocale(c.distractors, l) || []) if (sol.has(String(d).trim())) err(w, `distractor "${d}" (${l}) is also a solution line`);
+        }
+      } else if (c.type === 'fill') {
+        code(c.template, 'template');
+        if (c.starter != null || c.solution != null) err(w, 'fill has no starter or solution: give template and blanks');
+        for (const l of LOCALES) {
+          const n = splitTemplate(forLocale(c.template, l)).length - 1;
+          const b = forLocale(c.blanks, l);
+          if (n < 1 || n > 4) err(w, `template (${l}) needs 1-4 blanks written as ___ (has ${n})`);
+          if (!Array.isArray(b) || b.length !== n) err(w, `blanks (${l}) must list one answer per ___ (${n})`);
+          else if (b.some((v) => String(v).includes('\n') || !String(v).trim())) err(w, `blanks (${l}): each answer is a short piece of one line`);
+        }
+      } else {
+        code(c.starter, 'starter');
+        code(c.solution, 'solution');
+      }
       if (c.choices || c.code) err(w, 'choices/code are only for read-type challenges');
       text(`${w} explain`, c.explain, { optional: true });
-      // A program that reads no input prints the same thing every run, so one test is enough; otherwise at least 2.
-      const noInput = (c.tests || []).every((t) => (t.kind || 'stdout') === 'stdout' && !t.stdin);
+      // A program that reads no input (or a function called with no arguments) gets the same input every run, so one
+      // test is enough; otherwise at least 2.
+      const noInput = (c.tests || []).every((t) => ((t.kind || 'stdout') === 'stdout' ? !t.stdin : !(t.args || []).length && !t.args_py));
       if (!Array.isArray(c.tests) || c.tests.length < (noInput ? 1 : 2)) err(w, noInput ? 'needs a test' : 'needs at least 2 tests');
       else if (!c.tests.some((t) => t.visible)) err(w, 'needs at least one visible test');
-      const sig = (t) => JSON.stringify([t.kind || 'stdout', t.fn, t.args, t.args_py, t.stdin, t.expect, t.expect_py, t.expect_stdout]);
+      const sig = (t) => JSON.stringify([t.kind || 'stdout', t.fn, t.args, t.args_py, t.stdin, t.expect, t.expect_py, t.expect_stdout, t.check]);
       const sigs = (c.tests || []).map(sig);
       if (new Set(sigs).size !== sigs.length) err(w, 'has two identical tests (merge their tags_on_fail into one)');
       (c.tests || []).forEach((t, i) => {
         const tw = `${w} test ${i + 1}`;
         const kind = t.kind || 'stdout';
+        if (t.check != null) {
+          if (typeof t.check !== 'string' || !t.check.trim()) err(tw, 'check must be a Python expression');
+          text(`${tw} check_text`, t.check_text);
+          if ('expect' in t || 'expect_py' in t || 'expect_stdout' in t) err(tw, 'give either check or an expected value, not both');
+        } else if (t.check_text != null) err(tw, 'check_text without check');
+        if (t.repeat != null && (!Number.isInteger(t.repeat) || t.repeat < 1 || t.repeat > 200)) err(tw, 'repeat must be 1-200');
         if (kind === 'call') {
           if (!t.fn) err(tw, 'call test needs fn');
           if (!('args' in t) && !('args_py' in t)) err(tw, 'call test needs args (or args_py)');
-          if (!('expect' in t) && !('expect_py' in t)) err(tw, 'call test needs expect (or expect_py)');
+          if (!('expect' in t) && !('expect_py' in t) && t.check == null) err(tw, 'call test needs expect (or expect_py, or check)');
         } else if (kind === 'stdout') {
-          for (const l of LOCALES) if (typeof forLocale(t.expect_stdout, l) !== 'string') err(tw, `stdout test needs expect_stdout (${l})`);
+          if (t.check == null) for (const l of LOCALES) if (typeof forLocale(t.expect_stdout, l) !== 'string') err(tw, `stdout test needs expect_stdout (${l})`);
         } else err(tw, `unknown test kind ${kind}`);
         if (t.tags_on_fail) checkTags(`${tw} tags_on_fail`, t.tags_on_fail);
       });
@@ -180,7 +226,8 @@ export function compile({ curriculum, misconceptions, challenges }) {
   const byKp = new Map();
   const sorted = [...challenges].sort((a, b) => a.difficulty - b.difficulty || a.id.localeCompare(b.id));
   for (const c of sorted) byKp.set(c.kp, [...(byKp.get(c.kp) || []), c.id]);
-  const out = { course: course && { title: course.title, url: course.url }, units: [], challenges: {}, misconceptions: {} };
+  const courseUnits = course ? Object.fromEntries(Object.entries(course.units).map(([n, u]) => [n, u.title])) : {};
+  const out = { course: course && { title: course.title, url: course.url, units: courseUnits }, units: [], challenges: {}, misconceptions: {} };
   for (const u of curriculum.units) {
     out.units.push({
       id: u.id,
@@ -191,7 +238,11 @@ export function compile({ curriculum, misconceptions, challenges }) {
     });
   }
   for (const c of sorted) {
-    const { solution, _file, _dir, ...pub } = c; // solutions never reach the browser
+    const { solution, blanks, distractors, _file, _dir, ...pub } = c; // solutions never reach the browser
+    if (c.type === 'parsons') {
+      const blocks = Object.fromEntries(LOCALES.map((l) => [l, parsonsBlocks(c, l)]));
+      pub.blocks = JSON.stringify(blocks.en) === JSON.stringify(blocks.zh) ? blocks.en : blocks;
+    }
     out.challenges[c.id] = pub;
   }
   for (const m of misconceptions.misconceptions) out.misconceptions[m.id] = { kps: m.kps, coach: m.coach };

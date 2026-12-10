@@ -1,0 +1,54 @@
+# Predict: import runs the helper file once, top to bottom; then its functions are used with the shapes. prefix.
+id: func-modules-01
+kp: func.modules
+also: [func.trace]
+type: predict
+difficulty: 2
+title: { en: Opening the Toolbox, zh: 打开工具箱 }
+story:
+  en: "The file shapes.py holds two functions and one print line. The program imports it. What will the program print?"
+  zh: "文件 shapes.py 里有两个函数和一行 print。程序导入了它。这个程序会打印出什么？"
+files:
+  en:
+    shapes.py: |
+      print("Loading shapes...")
+
+      def square(n):
+          return n * n
+
+      def triangle(base, height):
+          return base * height // 2
+  zh:
+    shapes.py: |
+      print("正在加载 shapes……")
+
+      def square(n):
+          return n * n
+
+      def triangle(base, height):
+          return base * height // 2
+code:
+  en: |
+    import shapes
+
+    print("Start")
+    print(shapes.square(4))
+    print(shapes.triangle(6, 3))
+  zh: |
+    import shapes
+
+    print("开始")
+    print(shapes.square(4))
+    print(shapes.triangle(6, 3))
+choices:
+  en: ["Loading shapes...\nStart\n16\n9", "Start\n16\n9", "Start\nLoading shapes...\n16\n9"]
+  zh: ["正在加载 shapes……\n开始\n16\n9", "开始\n16\n9", "开始\n正在加载 shapes……\n16\n9"]
+choice_tags:
+  "Start\n16\n9": [func.import_runs]
+  "Start\nLoading shapes...\n16\n9": [func.import_runs]
+explain:
+  en: "import shapes runs the whole file shapes.py once, from top to bottom, right at the import line. Its print runs then, and its defs teach Python square and triangle. After that the program prints Start, then shapes.square(4) = 16 and shapes.triangle(6, 3) = 18 // 2 = 9."
+  zh: "import shapes 会在导入的那一行，把整个 shapes.py 从上到下运行一遍。它里面的 print 这时就会运行，它的 def 让 Python 学会了 square 和 triangle。之后程序打印“开始”，然后 shapes.square(4) 得到 16，shapes.triangle(6, 3) 得到 18 // 2，也就是 9。"
+hints:
+  - { en: "What does Python do with shapes.py at the import line?", zh: "到了 import 那一行，Python 会对 shapes.py 做什么？" }
+  - { en: "Importing a file runs it once, top to bottom. A print that is not inside a def runs right away.", zh: "导入一个文件，就是把它从上到下运行一遍。不在 def 里面的 print 会马上运行。" }

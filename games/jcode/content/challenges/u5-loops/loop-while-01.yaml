@@ -1,0 +1,34 @@
+# Predict: a while loop that counts down; the condition is checked before every round.
+id: loop-while-01
+kp: loop.while
+type: predict
+difficulty: 1
+title: { en: "Ready, set…", zh: 预备…… }
+story:
+  en: "What will this program print?"
+  zh: "这个程序会打印出什么？"
+code:
+  en: |
+    count = 3
+    while count > 0:
+        print(count)
+        count = count - 1
+    print("Go!")
+  zh: |
+    count = 3
+    while count > 0:
+        print(count)
+        count = count - 1
+    print("出发！")
+choices:
+  en: ["3\n2\n1\nGo!", "3\n2\n1\n0\nGo!", "2\n1\n0\nGo!", "Go!"]
+  zh: ["3\n2\n1\n出发！", "3\n2\n1\n0\n出发！", "2\n1\n0\n出发！", "出发！"]
+choice_tags:
+  "3\n2\n1\n0\nGo!": [cond.boundary]
+  "2\n1\n0\nGo!": [var.order]
+explain:
+  en: "Before every round, while asks: is count > 0? With 3, 2 and 1 the answer is True, so they are printed. When count becomes 0, 0 > 0 is False, so the loop ends and Go! is printed."
+  zh: "每一轮开始前，while 都会问：count > 0 吗？count 是 3、2、1 时答案是 True，所以它们被打印出来。当 count 变成 0 时，0 > 0 是 False，循环结束，接着打印“出发！”。"
+hints:
+  - { en: "Each round prints count first, then makes it 1 smaller.", zh: "每一轮先打印 count，然后让它减 1。" }
+  - { en: "When count is 0, is 0 > 0 True or False?", zh: "当 count 是 0 时，0 > 0 是 True 还是 False？" }

@@ -6,6 +6,7 @@ import { useProgress, levelOf, localAttempts, importLocal, clearLocal } from './
 import { useSession } from './session.js';
 import { recommend } from '../engine/recommend.js';
 import { masteryPercent, LEVELS } from '../engine/mastery.js';
+import { WarmupOffer } from './placement.jsx';
 
 export function LevelBadge({ level }) {
   return <span class={`level ${level}`}>{t(`level.${level}`)}</span>;
@@ -76,6 +77,7 @@ export function Home({ checks }) {
         <p class="bad">{t('content.error')}</p>
       ) : (
         <>
+          {(!session.user || session.user.role === 'learner') && <WarmupOffer progress={progress} />}
           <Continue data={data} progress={progress} />
           {!session.user && !session.offline && session.loaded && <p class="muted guest-note">{t('home.guestNote')}</p>}
           <SkillMap data={data} progress={progress} />

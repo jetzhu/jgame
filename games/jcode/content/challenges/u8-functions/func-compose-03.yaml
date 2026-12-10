@@ -1,0 +1,53 @@
+# Write a function: build a bigger job out of a smaller function, calling it twice.
+id: func-compose-03
+kp: func.compose
+also: [cond.if]
+type: write_function
+difficulty: 3
+title: { en: Top Score, zh: 最高分 }
+story:
+  en: "bigger(a, b) already gives back the bigger of two numbers. Use it to write best_of_three(a, b, c), which gives back the biggest of three scores. best_of_three(3, 9, 5) should give back 9."
+  zh: "bigger(a, b) 已经能交回两个数中较大的那个。用它来编写 best_of_three(a, b, c)，交回三个得分里最高的那个。best_of_three(3, 9, 5) 应该交回 9。"
+starter:
+  en: |
+    def bigger(a, b):
+        if a > b:
+            return a
+        return b
+
+    def best_of_three(a, b, c):
+        # your code here: use bigger()
+        pass
+
+
+    print(best_of_three(3, 9, 5))
+  zh: |
+    def bigger(a, b):
+        if a > b:
+            return a
+        return b
+
+    def best_of_three(a, b, c):
+        # 在这里写代码：用上 bigger()
+        pass
+
+
+    print(best_of_three(3, 9, 5))
+solution: |
+  def bigger(a, b):
+      if a > b:
+          return a
+      return b
+
+  def best_of_three(a, b, c):
+      return bigger(bigger(a, b), c)
+tests:
+  - { kind: call, fn: best_of_three, args: [3, 9, 5], expect: 9, visible: true, tags_on_fail: [func.print_not_return] }
+  - { kind: call, fn: best_of_three, args: [7, 2, 1], expect: 7, visible: true, tags_on_fail: [func.print_not_return] }
+  - { kind: call, fn: best_of_three, args: [1, 2, 8], expect: 8 }
+  - { kind: call, fn: best_of_three, args: [4, 4, 4], expect: 4 }
+  - { kind: call, fn: best_of_three, args: [-5, -2, -9], expect: -2 }
+hints:
+  - { en: "bigger only compares two numbers at a time. How would you find the biggest of three by comparing two at a time?", zh: "bigger 一次只能比较两个数。一次比两个，怎样才能找出三个里最大的？" }
+  - { en: "First find the bigger of a and b. Then compare that winner with c.", zh: "先找出 a 和 b 里较大的那个，再拿这个胜出者和 c 比。" }
+  - { en: "You can do it in one return line by calling bigger twice, one call inside the other, or in two lines with a variable.", zh: "可以写成一行 return，调用两次 bigger，一个套在另一个里面；也可以用一个变量写成两行。" }

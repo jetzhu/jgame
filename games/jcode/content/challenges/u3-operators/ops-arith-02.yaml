@@ -1,0 +1,23 @@
+# Predict the output: * multiplies, ** raises to a power.
+id: ops-arith-02
+kp: ops.arith
+type: predict
+difficulty: 1
+title: { en: One star or two?, zh: 一颗星还是两颗星？ }
+story:
+  en: "Kai draws a square with sides of 3. What will this program print?"
+  zh: "小凯画了一个边长为 3 的正方形。这个程序会打印出什么？"
+code: |
+  side = 3
+  print(side * 2)
+  print(side ** 2)
+choices: ["6\n9", "6\n6", "9\n6", "9\n9"]
+choice_tags:
+  "6\n6": [ops.caret_power]
+  "9\n6": [ops.caret_power]
+explain:
+  en: "One star * means times: 3 * 2 is 6. Two stars ** means \"to the power of\": 3 ** 2 is 3 times 3, which is 9. That is the area of the square."
+  zh: "一个星号 * 表示乘：3 * 2 等于 6。两个星号 ** 表示“乘方”：3 ** 2 就是 3 乘 3，等于 9，正好是这个正方形的面积。"
+hints:
+  - { en: "The two print lines look alike. Count the stars in each one.", zh: "两行 print 看起来很像。数一数每行有几个星号。" }
+  - { en: "* is times. ** multiplies a number by itself: 3 ** 2 means two 3s multiplied together.", zh: "* 是乘号。** 是让一个数自己乘自己：3 ** 2 表示两个 3 相乘。" }

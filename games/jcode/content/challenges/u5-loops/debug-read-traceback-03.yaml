@@ -1,0 +1,42 @@
+# Fix the bug: the error message names the misspelled variable and its line.
+id: debug-read-traceback-03
+kp: debug.read_traceback
+also: [var.naming]
+type: fix_bug
+difficulty: 1
+title: { en: The error tells you, zh: 错误信息会告诉你 }
+story:
+  en: "Kai's lap counter crashes at the end. Read the last line of the error message: it names the problem, and the line number says where. Then fix it."
+  zh: "阿凯的计圈程序在最后崩溃了。读一读错误信息的最后一行：它说明了问题是什么，行号告诉你在哪里。然后把它修好。"
+starter:
+  en: |
+    laps = 0
+    for i in range(4):
+        laps = laps + 1
+        print("Lap", laps, "done")
+    print("Finished", Laps, "laps!")
+  zh: |
+    laps = 0
+    for i in range(4):
+        laps = laps + 1
+        print("第", laps, "圈跑完了")
+    print("一共跑了", Laps, "圈！")
+solution:
+  en: |
+    laps = 0
+    for i in range(4):
+        laps = laps + 1
+        print("Lap", laps, "done")
+    print("Finished", laps, "laps!")
+  zh: |
+    laps = 0
+    for i in range(4):
+        laps = laps + 1
+        print("第", laps, "圈跑完了")
+    print("一共跑了", laps, "圈！")
+tests:
+  - { kind: stdout, expect_stdout: { en: "Lap 1 done\nLap 2 done\nLap 3 done\nLap 4 done\nFinished 4 laps!\n", zh: "第 1 圈跑完了\n第 2 圈跑完了\n第 3 圈跑完了\n第 4 圈跑完了\n一共跑了 4 圈！\n" }, visible: true, tags_on_fail: [var.typo_name, debug.traceback_reading] }
+hints:
+  - { en: "Run it. Which line number does the error point at?", zh: "运行一下。错误信息指向第几行？" }
+  - { en: "NameError means Python met a name it doesn't know. Which name does the message show in quotes?", zh: "NameError 的意思是 Python 遇到了一个它不认识的名字。错误信息里用引号括起来的是哪个名字？" }
+  - { en: "Python cares about capital letters. Compare that name with the variable made on line 1.", zh: "Python 很在意大小写。把那个名字和第 1 行创建的变量比一比。" }

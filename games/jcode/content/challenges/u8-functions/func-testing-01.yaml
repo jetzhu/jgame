@@ -1,0 +1,36 @@
+# Type detective (error): one passing test is not enough; the second assert catches the bug.
+id: func-testing-01
+kp: func.testing
+type: type_detective
+difficulty: 2
+title: { en: Lucky First Test, zh: 第一个测试碰巧过了 }
+story:
+  en: "Sam wrote twice(n) and two tests for it. Look closely at the function. What happens when the program runs?"
+  zh: "小山写了 twice(n)，还给它写了两个测试。仔细看看这个函数。程序运行时会发生什么？"
+code:
+  en: |
+    def twice(n):
+        return n + 2
+
+    assert twice(2) == 4
+    print("Test 1 passed")
+    assert twice(5) == 10
+    print("Test 2 passed")
+  zh: |
+    def twice(n):
+        return n + 2
+
+    assert twice(2) == 4
+    print("测试 1 通过")
+    assert twice(5) == 10
+    print("测试 2 通过")
+ask: error
+choices: [none, AssertionError, TypeError]
+choice_tags:
+  none: [debug.no_error_means_right]
+explain:
+  en: "twice should multiply by 2, but it adds 2. For n = 2 that gives 4 by luck, so the first test passes. For n = 5 it gives 7, not 10, so the second assert fails: AssertionError. That's why good tests try more than one input."
+  zh: "twice 应该乘以 2，可它加的是 2。n 是 2 时碰巧得到 4，所以第一个测试通过了。n 是 5 时得到的是 7，不是 10，所以第二个 assert 失败：AssertionError。这就是为什么好的测试要多试几个输入。"
+hints:
+  - { en: "Work out twice(2) and twice(5) by hand with the code as written.", zh: "照着写好的代码，用手算出 twice(2) 和 twice(5)。" }
+  - { en: "assert does nothing when its check is True. When the check is False, it stops the program with an error.", zh: "assert 检查的结果是 True 时什么也不做；是 False 时，它会用一个错误让程序停下。" }

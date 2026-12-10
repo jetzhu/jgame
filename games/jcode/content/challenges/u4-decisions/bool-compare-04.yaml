@@ -1,0 +1,29 @@
+# Write a program: print a comparison; "at least" includes the edge.
+id: bool-compare-04
+kp: bool.compare
+also: [io.input]
+type: write_program
+difficulty: 2
+title: { en: Tall enough?, zh: 够高了吗？ }
+story:
+  en: "To ride the roller coaster you must be at least 120 cm tall. Read a height and print True if the rider can go on, or False if not."
+  zh: "过山车要求身高至少 120 厘米。读入一个身高，如果可以坐就打印 True，不可以就打印 False。"
+starter:
+  en: |
+    height = int(input("How tall are you (cm)? "))
+    # print True or False here
+  zh: |
+    height = int(input("你有多高（厘米）？"))
+    # 在这里打印 True 或 False
+solution: |
+  height = int(input("How tall are you (cm)? "))
+  print(height >= 120)
+tests:
+  - { kind: stdout, stdin: "135\n", expect_stdout: "True\n", visible: true }
+  - { kind: stdout, stdin: "100\n", expect_stdout: "False\n", visible: true }
+  - { kind: stdout, stdin: "120\n", expect_stdout: "True\n", tags_on_fail: [cond.boundary] }
+  - { kind: stdout, stdin: "119\n", expect_stdout: "False\n", tags_on_fail: [cond.boundary] }
+hints:
+  - { en: "A comparison like 5 < 3 already is True or False. You can print it straight away.", zh: "像 5 < 3 这样的比较，本身就是 True 或 False，可以直接打印出来。" }
+  - { en: "\"At least 120\" means 120 is allowed too. Which sign lets the edge in: > or >=?", zh: "“至少 120”的意思是正好 120 也可以。哪个符号包括边界：> 还是 >=？" }
+  - { en: "Replace the comment with one print line that compares height with 120.", zh: "把注释换成一行 print，在里面拿 height 和 120 比较。" }

@@ -1,0 +1,24 @@
+# Fill in the blank: "comment out" an unfinished line so Python skips it.
+id: basics-comments-04
+kp: basics.comments
+type: fill
+difficulty: 1
+title: { en: Skip it for now, zh: 先跳过它 }
+story:
+  en: "Kai's middle line isn't finished yet, so Python can't run the program. He doesn't want to delete it. Fill in the blank so Python skips that line and prints the other two."
+  zh: "小凯中间那行还没写完，所以 Python 运行不了这个程序。他不想把它删掉。填空，让 Python 跳过那一行，只打印另外两行。"
+template:
+  en: |
+    print("Ready...")
+    ___ print("Set... (I will finish this later"
+    print("Go!")
+  zh: |
+    print("预备……")
+    ___ print("各就各位……（这行以后再写完"
+    print("跑！")
+blanks: ["#"]
+tests:
+  - { kind: stdout, expect_stdout: { en: "Ready...\nGo!\n", zh: "预备……\n跑！\n" }, visible: true, tags_on_fail: [basics.comment_runs] }
+hints:
+  - { en: "How can you make Python skip a line without deleting it?", zh: "怎样才能让 Python 跳过一行，又不用把它删掉？" }
+  - { en: "Turning a line into a comment is a handy way to switch it off for now.", zh: "把一行变成注释，是暂时“关掉”它的好办法。" }

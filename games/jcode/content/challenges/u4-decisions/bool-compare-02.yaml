@@ -1,0 +1,30 @@
+# Fill in: != asks "are these different?"
+id: bool-compare-02
+kp: bool.compare
+also: [io.input, str.fstring]
+type: fill
+difficulty: 1
+title: { en: Wrong code alarm, zh: 密码错误警报 }
+story:
+  en: "Kai's lock opens with the code 2580. The alarm should be True when the code typed is NOT 2580, and False when it is right. Fill in the blank."
+  zh: "小凯的密码锁要输入 2580 才能打开。输入的密码“不是” 2580 时，警报应该是 True；密码对了，警报就是 False。把空填上。"
+template:
+  en: |
+    code = int(input("Code: "))
+    alarm = code ___ 2580
+    print(f"Alarm: {alarm}")
+  zh: |
+    code = int(input("密码："))
+    alarm = code ___ 2580
+    print(f"警报：{alarm}")
+blanks: ["!="]
+tests:
+  - { kind: stdout, stdin: "1234\n", expect_stdout: { en: "Alarm: True\n", zh: "警报：True\n" }, visible: true }
+  - { kind: stdout, stdin: "2580\n", expect_stdout: { en: "Alarm: False\n", zh: "警报：False\n" }, visible: true }
+  - { kind: stdout, stdin: "2581\n", expect_stdout: { en: "Alarm: True\n", zh: "警报：True\n" } }
+explain:
+  en: "!= asks \"are these two different?\" It is the opposite of ==. 1234 != 2580 is True, so the alarm rings. 2580 != 2580 is False."
+  zh: "!= 问的是“这两个不一样吗？”，它和 == 正好相反。1234 != 2580 是 True，所以警报会响；2580 != 2580 是 False。"
+hints:
+  - { en: "== asks \"are these equal?\" Here you need the opposite question: \"are these different?\"", zh: "== 问的是“它们相等吗？”。这里要问的正好相反：“它们不一样吗？”" }
+  - { en: "Python writes \"not equal\" with two symbols: an exclamation mark and an equals sign.", zh: "在 Python 里，“不等于”用两个符号来写：一个感叹号加一个等号。" }

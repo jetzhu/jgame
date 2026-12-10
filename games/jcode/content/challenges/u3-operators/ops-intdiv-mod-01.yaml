@@ -1,0 +1,23 @@
+# Predict the output: // is how many whole times, % is what is left over.
+id: ops-intdiv-mod-01
+kp: ops.intdiv_mod
+type: predict
+difficulty: 1
+title: { en: Sticker packs, zh: 贴纸包 }
+story:
+  en: "Mia has 17 stickers. She puts them into packs of 5. The first line says how many full packs she makes, the second how many stickers are left over. What will it print?"
+  zh: "米娅有 17 张贴纸，她把它们按每包 5 张装好。第一行算能装满几包，第二行算还剩几张。它会打印出什么？"
+code: |
+  print(17 // 5)
+  print(17 % 5)
+choices: ["3\n2", "2\n3", "3.4\n2", "3\n0.4"]
+choice_tags:
+  "2\n3": [ops.intdiv_vs_mod]
+  "3.4\n2": [ops.intdiv_vs_mod]
+  "3\n0.4": [ops.intdiv_vs_mod]
+explain:
+  en: "5 fits into 17 three whole times (5 + 5 + 5 = 15), so 17 // 5 is 3. That leaves 17 - 15 = 2 stickers, so 17 % 5 is 2. // never gives a decimal like 3.4, and % gives a whole leftover, not a decimal part."
+  zh: "17 里面能完整地装下 3 个 5（5 + 5 + 5 = 15），所以 17 // 5 等于 3。剩下 17 - 15 = 2 张，所以 17 % 5 等于 2。// 不会得到 3.4 这样的小数，% 给的是剩下的个数，也不是小数部分。"
+hints:
+  - { en: "How many full packs of 5 can you make from 17? Count by fives.", zh: "17 张能装满几包 5 张的？五个五个地数。" }
+  - { en: "// gives the number of full packs. % gives the stickers that are left over.", zh: "// 得到装满的包数，% 得到剩下的贴纸数。" }

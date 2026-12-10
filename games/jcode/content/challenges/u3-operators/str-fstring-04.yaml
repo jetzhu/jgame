@@ -1,0 +1,31 @@
+# Parsons: read, compute, then print with an f-string. The distractor forgets the f.
+id: str-fstring-04
+kp: str.fstring
+also: [ops.intdiv_mod, io.input]
+type: parsons
+difficulty: 2
+title: { en: Cookie party, zh: 饼干派对 }
+story:
+  en: "Put the lines in order: read the number of cookies, then the number of friends, share the cookies, and print how many each friend gets. One line doesn't belong."
+  zh: "把这几行排好顺序：先读入饼干的数量，再读入朋友的人数，然后分饼干，最后打印每个朋友分到几块。有一行是多余的。"
+solution:
+  en: |
+    cookies = int(input("Cookies: "))
+    friends = int(input("Friends: "))
+    each = cookies // friends
+    print(f"Each friend gets {each} cookies")
+  zh: |
+    cookies = int(input("饼干数："))
+    friends = int(input("朋友人数："))
+    each = cookies // friends
+    print(f"每个朋友分到{each}块饼干")
+distractors:
+  en: ["print(\"Each friend gets {each} cookies\")"]
+  zh: ["print(\"每个朋友分到{each}块饼干\")"]
+indent: given
+tests:
+  - { kind: stdout, stdin: "12\n3\n", expect_stdout: { en: "Each friend gets 4 cookies\n", zh: "每个朋友分到4块饼干\n" }, visible: true, tags_on_fail: [str.fstring_missing_f] }
+  - { kind: stdout, stdin: "10\n4\n", expect_stdout: { en: "Each friend gets 2 cookies\n", zh: "每个朋友分到2块饼干\n" }, tags_on_fail: [str.fstring_missing_f] }
+hints:
+  - { en: "Which value has to exist before you can share the cookies? And before you can print the answer?", zh: "要分饼干，得先有哪些值？要打印答案之前，又得先有什么？" }
+  - { en: "Two print lines look almost the same. Which one will swap {each} for the number?", zh: "有两行 print 几乎一模一样。哪一行会把 {each} 换成数字？" }

@@ -199,3 +199,235 @@ misconceptions:
     coach:
       en: "To change a variable, store the new value back into it: x = x + 2. Writing x = 2 throws the old value away."
       zh: "想改变一个变量，要把新值存回去：x = x + 2。写成 x = 2 会把旧的值扔掉。"
+
+  # ---- first programs (M5)
+  - id: basics.print_quotes_shown
+    kps: [basics.strings_literal, basics.print]
+    coach:
+      en: "The quotes tell Python where the text starts and ends. print shows the text, not the quotes."
+      zh: "引号告诉 Python 文字从哪里开始、到哪里结束。print 显示的是文字，不显示引号。"
+  - id: basics.unquoted_text
+    kps: [basics.strings_literal, types.quotes]
+    coach:
+      en: "Without quotes, Python thinks a word is a variable name. Words you want to show need quotes."
+      zh: "没有引号的话，Python 会以为这个词是变量名。想显示的文字要加引号。"
+  - id: basics.print_comma_space
+    kps: [basics.print]
+    coach:
+      en: "When print gets several things separated by commas, it puts one space between them."
+      zh: "print 收到用逗号隔开的几样东西时，会在它们中间放一个空格。"
+  - id: basics.comment_runs
+    kps: [basics.comments]
+    coach:
+      en: "Everything after a # on a line is a note for people. Python skips it completely."
+      zh: "一行里 # 后面的所有内容都是写给人看的说明，Python 会完全跳过。"
+  - id: debug.error_kind_mixup
+    kps: [debug.error_kinds]
+    coach:
+      en: "Ask: did the program even start? No: syntax error. Stopped in the middle: runtime error. Finished with a wrong answer: logic error."
+      zh: "问问自己：程序开始运行了吗？没有：语法错误。中途停下：运行时错误。运行完但答案不对：逻辑错误。"
+  - id: debug.no_error_means_right
+    kps: [debug.error_kinds, debug.trace_by_hand]
+    coach:
+      en: "No red error does not mean the answer is right. Check what it printed against what you expected."
+      zh: "没有红色的报错不代表答案就对。把它打印的内容和你期望的比一比。"
+
+  # ---- operators (M5)
+  - id: ops.intdiv_vs_mod
+    kps: [ops.intdiv_mod]
+    coach:
+      en: "// tells you how many whole times it fits. % tells you what is left over."
+      zh: "// 告诉你能完整地分几次。% 告诉你还剩下多少。"
+  - id: ops.left_to_right
+    kps: [ops.precedence]
+    coach:
+      en: "Python does * and / before + and -, even if they come later. Use brackets to change the order."
+      zh: "Python 先算 * 和 /，再算 + 和 -，就算它们写在后面。想改变顺序就加括号。"
+  - id: ops.caret_power
+    kps: [ops.arith]
+    coach:
+      en: "In Python, powers use two stars: 2 ** 3 is 8. The ^ sign means something else."
+      zh: "在 Python 里，乘方用两个星号：2 ** 3 等于 8。^ 号的意思不一样。"
+  - id: ops.result_not_saved
+    kps: [ops.builtins]
+    coach:
+      en: "round, abs, max and min hand back a new value. Store it in a variable or print it, or it is lost."
+      zh: "round、abs、max 和 min 会交回一个新的值。要把它存进变量或者打印出来，不然就丢了。"
+  - id: str.fstring_missing_f
+    kps: [str.fstring]
+    coach:
+      en: "Without the f before the quote, Python prints the braces as they are. Put f right before the first quote."
+      zh: "引号前面没有 f 的话，Python 会原样打印大括号。在第一个引号前面加上 f。"
+
+  # ---- decisions (M5)
+  - id: bool.case_matters
+    kps: [bool.compare]
+    coach:
+      en: "\"Yes\" and \"yes\" are different text to Python. Capital letters count when comparing."
+      zh: "对 Python 来说，\"Yes\" 和 \"yes\" 是不同的文字。比较的时候大小写也算数。"
+  - id: bool.or_shortcut
+    kps: [bool.logic]
+    coach:
+      en: "x == 1 or 2 is always True! Each side of or needs its own full question: x == 1 or x == 2."
+      zh: "x == 1 or 2 永远是 True！or 的每一边都要是完整的问题：x == 1 or x == 2。"
+  - id: bool.and_or_mixup
+    kps: [bool.logic]
+    coach:
+      en: "and needs both sides to be True. or needs only one. Which one does the story ask for?"
+      zh: "and 要两边都是 True，or 只要一边是 True。故事里要的是哪一种？"
+  - id: cond.boundary
+    kps: [bool.compare, cond.if]
+    coach:
+      en: "Check the edge: is exactly 10 included? < leaves it out, <= lets it in."
+      zh: "检查一下边界：正好等于 10 算不算？< 不包括它，<= 包括它。"
+  - id: cond.order_matters
+    kps: [cond.else_elif]
+    coach:
+      en: "Python checks if and elif from the top and stops at the first True one. Put the narrowest question first."
+      zh: "Python 从上往下检查 if 和 elif，遇到第一个 True 就停下。把范围最小的条件放在前面。"
+  - id: cond.separate_ifs
+    kps: [cond.else_elif]
+    coach:
+      en: "Separate ifs are all checked, so more than one can run. elif makes them a chain where only one runs."
+      zh: "分开写的几个 if 每个都会检查，所以可能有好几个都运行。elif 把它们连成一串，只运行其中一个。"
+  - id: cond.else_belongs
+    kps: [cond.nested, syntax.indent_blocks]
+    coach:
+      en: "An else belongs to the if that is lined up with it. Check how far each one is indented."
+      zh: "else 属于和它对齐的那个 if。看看每一行缩进了多少。"
+
+  # ---- loops and random (M5)
+  - id: random.not_imported
+    kps: [mod.import_random]
+    coach:
+      en: "Python needs import random at the top before you can use random.randint or random.choice."
+      zh: "要用 random.randint 或 random.choice，得先在最上面写 import random。"
+  - id: random.randint_range
+    kps: [mod.import_random]
+    coach:
+      en: "random.randint(1, 6) can give 1 and 6 and everything between. Both ends are included."
+      zh: "random.randint(1, 6) 可能给出 1、6 以及中间的所有数，两头都包括。"
+  - id: loop.range_end
+    kps: [loop.for_range, loop.range_args]
+    coach:
+      en: "range stops just before the stop number: range(1, 5) gives 1, 2, 3, 4."
+      zh: "range 在结束数字之前停下：range(1, 5) 给出 1、2、3、4。"
+  - id: loop.range_from_zero
+    kps: [loop.for_range]
+    coach:
+      en: "range(5) starts at 0, not 1: it gives 0, 1, 2, 3, 4."
+      zh: "range(5) 从 0 开始，不是从 1：它给出 0、1、2、3、4。"
+  - id: loop.reset_inside
+    kps: [loop.accumulator]
+    coach:
+      en: "If total = 0 is inside the loop, it starts over every round. Set it up once, before the loop."
+      zh: "如果 total = 0 写在循环里面，每一轮都会重新开始。在循环前面设置一次就好。"
+  - id: loop.print_inside
+    kps: [loop.accumulator, syntax.indent_blocks]
+    coach:
+      en: "A print that is indented under the loop runs every round. To print once at the end, move it left."
+      zh: "缩进在循环下面的 print 每一轮都会运行。想只在最后打印一次，就把它往左移。"
+  - id: loop.break_vs_continue
+    kps: [loop.break_continue]
+    coach:
+      en: "break leaves the whole loop. continue only skips the rest of this round."
+      zh: "break 跳出整个循环。continue 只跳过这一轮剩下的部分。"
+  - id: loop.nested_count
+    kps: [loop.nested]
+    coach:
+      en: "The inner loop runs completely for every round of the outer loop: 3 rounds × 4 = 12 times."
+      zh: "外层循环每转一圈，内层循环都会完整地跑一遍：3 圈 × 4 = 12 次。"
+  - id: debug.traceback_reading
+    kps: [debug.read_traceback]
+    coach:
+      en: "Read an error from the bottom: the last line names the problem, and the line number above says where."
+      zh: "看错误信息要从下往上：最后一行说明问题是什么，上面的行号告诉你在哪里。"
+
+  # ---- more functions (M5)
+  - id: func.return_in_loop
+    kps: [func.return_patterns, loop.accumulator]
+    coach:
+      en: "return ends the whole function. If it is inside the loop, the loop stops after the first round."
+      zh: "return 会结束整个函数。如果它在循环里面，循环第一轮之后就停了。"
+  - id: func.assert_silent
+    kps: [func.testing]
+    coach:
+      en: "A passing assert prints nothing at all. Only a failing one stops the program with AssertionError."
+      zh: "通过的 assert 什么也不打印。只有失败的 assert 才会用 AssertionError 让程序停下。"
+  - id: func.default_order
+    kps: [func.defaults]
+    coach:
+      en: "Parameters with a default value go after the ones without: def greet(name, times=1)."
+      zh: "有默认值的参数要放在没有默认值的参数后面：def greet(name, times=1)。"
+  - id: func.module_prefix
+    kps: [func.modules]
+    coach:
+      en: "After import shapes, the functions live inside shapes: call shapes.square(3), not square(3)."
+      zh: "import shapes 之后，函数都在 shapes 里面：要写 shapes.square(3)，而不是 square(3)。"
+  - id: func.inner_first
+    kps: [func.compose, func.trace]
+    coach:
+      en: "In double(add(2, 3)), the inside call runs first: add(2, 3) gives 5, then double(5)."
+      zh: "在 double(add(2, 3)) 里，里面的调用先运行：add(2, 3) 得到 5，然后再算 double(5)。"
+
+  # ---- proposed by the M5 content pass
+  - id: basics.runs_in_order
+    kps: [basics.sequence]
+    coach:
+      en: "Python doesn't know what you mean. It runs the lines exactly in the order you wrote them, top to bottom."
+      zh: "Python 不知道你心里想的是什么，它只会按照你写的顺序，从上往下一行一行地运行。"
+  - id: basics.quote_inside_text
+    kps: [basics.strings_literal]
+    coach:
+      en: "If your text has a ' in it, like Let's, wrap it in double quotes. The ' would end text that started with '."
+      zh: "如果文字里有 '（比如 Let's），就用双引号把它包起来。用 ' 开头的文字，碰到下一个 ' 就结束了。"
+  - id: basics.hash_in_quotes
+    kps: [basics.comments, basics.strings_literal]
+    coach:
+      en: "A # inside quotes is just part of the text. It only starts a comment outside quotes."
+      zh: "引号里的 # 只是文字的一部分。只有在引号外面，# 才表示注释。"
+  - id: ops.round_chops
+    kps: [ops.builtins]
+    coach:
+      en: "round goes to the nearest whole number: round(3.7) is 4. It doesn't just cut off the decimals."
+      zh: "round 取最接近的整数：round(3.7) 是 4。它不是直接把小数部分砍掉。"
+  - id: bool.not_flip
+    kps: [bool.logic]
+    coach:
+      en: "not turns the answer around: not True is False, and not False is True."
+      zh: "not 会把答案反过来：not True 是 False，not False 是 True。"
+  - id: cond.if_always_runs
+    kps: [cond.if]
+    coach:
+      en: "The lines inside an if only run when its question is True. Otherwise Python skips them."
+      zh: "if 里面的代码只有在条件是 True 时才运行，否则 Python 会跳过它们。"
+  - id: loop.nested_reset
+    kps: [loop.nested, loop.accumulator]
+    coach:
+      en: "Something that should start fresh for each row must be set inside the outer loop, just before the inner loop."
+      zh: "每一行都要重新开始的东西，要放在外层循环里面、内层循环前面设置。"
+  - id: loop.accumulator_start
+    kps: [loop.accumulator]
+    coach:
+      en: "When you multiply in a loop, start at 1. Starting at 0 keeps the answer at 0 forever."
+      zh: "在循环里做乘法时要从 1 开始。从 0 开始的话，答案永远是 0。"
+  - id: loop.while_checks_top
+    kps: [loop.while, debug.trace_by_hand]
+    coach:
+      en: "while only asks its question at the top of each round. The last round can carry you past the goal."
+      zh: "while 只在每一轮开头问一次问题。最后一轮可能会让你超过目标。"
+  - id: func.import_runs
+    kps: [func.modules]
+    coach:
+      en: "import runs the whole file once, top to bottom, right at the import line. Any print that is not inside a def runs then."
+      zh: "import 会在导入的那一行，把整个文件从上到下运行一遍。不在 def 里面的 print 那时就会运行。"
+  - id: func.default_always
+    kps: [func.defaults]
+    coach:
+      en: "A default is only used when you leave that value out. If you pass a value, your value wins."
+      zh: "只有你没给某个值时，才会用默认值。你传了值，就用你传的值。"
+  - id: func.wrong_test_case
+    kps: [func.testing]
+    coach:
+      en: "A failing test can be wrong too. Work out the expected answer by hand before blaming the function."
+      zh: "失败的测试也可能是测试本身写错了。先用手算出期望的答案，再去怪函数。"

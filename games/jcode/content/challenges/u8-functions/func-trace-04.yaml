@@ -1,0 +1,48 @@
+# Fix the bug: the function is called before the variable gets its new value.
+id: func-trace-04
+kp: func.trace
+also: [basics.sequence, io.input]
+type: fix_bug
+difficulty: 2
+title: { en: Too Soon, zh: 太早了 }
+story:
+  en: "This game adds a bonus of 10 to your points, then should show the new score. But it shows the old score. Fix it!"
+  zh: "这个游戏会给你的得分加上 10 分奖励，然后应该显示新的分数。可它显示的是旧分数。把它修好！"
+starter:
+  en: |
+    def show_score(points):
+        print("Score:", points)
+
+    points = int(input("Points? "))
+    show_score(points)
+    points = points + 10
+  zh: |
+    def show_score(points):
+        print("得分", points)
+
+    points = int(input("你的得分？"))
+    show_score(points)
+    points = points + 10
+solution:
+  en: |
+    def show_score(points):
+        print("Score:", points)
+
+    points = int(input("Points? "))
+    points = points + 10
+    show_score(points)
+  zh: |
+    def show_score(points):
+        print("得分", points)
+
+    points = int(input("你的得分？"))
+    points = points + 10
+    show_score(points)
+tests:
+  - { kind: stdout, stdin: "5\n", expect_stdout: { en: "Score: 15\n", zh: "得分 15\n" }, visible: true, tags_on_fail: [var.order] }
+  - { kind: stdout, stdin: "0\n", expect_stdout: { en: "Score: 10\n", zh: "得分 10\n" }, visible: true, tags_on_fail: [var.order] }
+  - { kind: stdout, stdin: "42\n", expect_stdout: { en: "Score: 52\n", zh: "得分 52\n" }, tags_on_fail: [var.order] }
+hints:
+  - { en: "When show_score runs, what is inside points at that moment?", zh: "show_score 运行的那一刻，points 里装的是什么？" }
+  - { en: "A function call uses the values as they are right now. Changing points later does not change what was already shown.", zh: "调用函数时，用的是变量此刻的值。之后再改 points，也改不了已经显示出来的东西。" }
+  - { en: "You don't need new code. Two lines just need to swap places.", zh: "不需要写新代码，只要把两行换个位置。" }

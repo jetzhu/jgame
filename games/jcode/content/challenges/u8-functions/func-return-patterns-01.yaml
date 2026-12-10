@@ -1,0 +1,32 @@
+# Predict: return inside an if ends the function at once; later returns never run.
+id: func-return-patterns-01
+kp: func.return_patterns
+also: [cond.else_elif]
+type: predict
+difficulty: 2
+title: { en: Zoo Tickets, zh: 动物园门票 }
+story:
+  en: "ticket_price gives back the price of a zoo ticket for each age. What will this program print?"
+  zh: "ticket_price 会根据年龄交回动物园门票的价格。这个程序会打印出什么？"
+code: |
+  def ticket_price(age):
+      if age < 5:
+          return 0
+      if age < 13:
+          return 5
+      return 8
+
+  print(ticket_price(3))
+  print(ticket_price(10))
+  print(ticket_price(13))
+choices: ["0\n5\n8", "8\n8\n8", "0\n5\n5"]
+choice_tags:
+  "8\n8\n8": [func.code_after_return]
+  "0\n5\n5": [cond.boundary]
+explain:
+  en: "For age 3, age < 5 is True, so return 0 hands back 0 and the function ends right there. For 10, the first if is False, the second is True: 5. For 13, both ifs are False (13 < 13 is False), so Python reaches the last line: 8."
+  zh: "年龄是 3 时，age < 5 是 True，于是 return 0 交回 0，函数当场结束。年龄是 10 时，第一个 if 是 False，第二个是 True，得到 5。年龄是 13 时，两个 if 都是 False（13 < 13 是 False），Python 走到最后一行，得到 8。"
+hints:
+  - { en: "For ticket_price(3), which return line does Python reach first?", zh: "调用 ticket_price(3) 时，Python 最先碰到的是哪一行 return？" }
+  - { en: "A return ends the function right away. The lines below it are skipped for that call.", zh: "return 会立刻结束函数。这一次调用里，它下面的代码都会被跳过。" }
+  - { en: "Check 13 carefully: is 13 < 13 True or False?", zh: "仔细看 13：13 < 13 是 True 还是 False？" }

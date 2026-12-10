@@ -97,7 +97,8 @@ test('Khan Academy links: every unit and most skills point at the real course pa
   );
   assert.equal(fp.unit_title, 'Playing games with functions');
   for (const u of out.units.filter((x) => x.khan)) assert.match(u.khan.url, /intro-to-python-fundamentals\/x5279a44ae0ab15d6:[a-z-]+$/);
-  for (const k of kps.filter((x) => x.challenges.length)) assert.ok(k.khan?.title, `${k.id} has no Khan link`);
+  for (const k of kps.filter((x) => x.challenges.length)) assert.ok(k.khan?.url, `${k.id} has no Khan link`);
+  assert.ok(kps.filter((x) => x.challenges.length && !x.khan.title).length <= 2, 'most practiced skills link to a page, not just a unit');
   const broken = structuredClone(content);
   broken.curriculum.units[0].kps[0].khan = { unit: 9, lesson: 'x', page: 'a/y', title: 'T' };
   broken.curriculum.units[1].kps[0].khan = { unit: 1, lesson: 'Bad Slug', page: 'q', title: '' };

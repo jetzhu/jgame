@@ -1,0 +1,37 @@
+# Fix the bug: return inside the loop ends the function after the first round.
+id: func-return-patterns-02
+kp: func.return_patterns
+also: [loop.accumulator]
+type: fix_bug
+difficulty: 2
+title: { en: Star Collector, zh: 收集星星 }
+story:
+  en: "Every level you finish gives 3 stars. total_stars(4) should give back 12, but it gives back 3. Fix it!"
+  zh: "每通过一关可以得到 3 颗星。total_stars(4) 应该交回 12，可它交回的是 3。把它修好！"
+starter: |
+  def total_stars(levels):
+      stars = 0
+      for level in range(levels):
+          stars = stars + 3
+          return stars
+
+
+  print(total_stars(4))
+solution: |
+  def total_stars(levels):
+      stars = 0
+      for level in range(levels):
+          stars = stars + 3
+      return stars
+
+
+  print(total_stars(4))
+tests:
+  - { kind: call, fn: total_stars, args: [4], expect: 12, visible: true, tags_on_fail: [func.return_in_loop] }
+  - { kind: call, fn: total_stars, args: [2], expect: 6, visible: true, tags_on_fail: [func.return_in_loop] }
+  - { kind: call, fn: total_stars, args: [0], expect: 0, tags_on_fail: [func.return_none] }
+  - { kind: call, fn: total_stars, args: [10], expect: 30, tags_on_fail: [func.return_in_loop] }
+hints:
+  - { en: "How many times does the loop really go around before the function gives back an answer?", zh: "函数交回答案之前，循环真的转了几圈？" }
+  - { en: "return ends the whole function, even in the middle of a loop. Add up all the stars first, then give back the total.", zh: "return 会结束整个函数，就算在循环中间也一样。先把所有星星加完，再交回总数。" }
+  - { en: "Look at how far the return line is pushed in. It should not be inside the loop.", zh: "看看 return 那一行缩进了多少。它不应该在循环里面。" }

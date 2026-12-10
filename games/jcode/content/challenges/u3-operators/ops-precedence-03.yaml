@@ -1,0 +1,24 @@
+# Type detective (value): / happens before +, and / gives a float.
+id: ops-precedence-03
+kp: ops.precedence
+also: [types.int_float]
+type: type_detective
+difficulty: 2
+title: { en: Movie snacks, zh: 看电影的零食 }
+story:
+  en: "A movie ticket costs 3 coins. A big 12-coin popcorn is shared by 4 friends. After this code runs, what is in cost?"
+  zh: "一张电影票 3 个金币。一桶 12 个金币的大爆米花由 4 个朋友平分。这段代码运行之后，cost 里面是什么？"
+code: |
+  cost = 3 + 12 / 4
+ask: value
+probe: cost
+choices: ["6.0", "6", "3.75", "3.0"]
+choice_tags:
+  "6": [types.float_int_div]
+  "3.75": [ops.left_to_right]
+explain:
+  en: "Python does / before +, so it works out 12 / 4 first, which is 3.0 (/ always gives a decimal). Then 3 + 3.0 is 6.0. Going left to right, (3 + 12) / 4 would be 3.75, but that's not the order Python uses."
+  zh: "Python 先算 / 再算 +，所以先算 12 / 4，得到 3.0（/ 总是得到小数）。然后 3 + 3.0 等于 6.0。如果从左往右算，(3 + 12) / 4 会是 3.75，但 Python 不是按这个顺序算的。"
+hints:
+  - { en: "Which happens first, the + or the /?", zh: "先算 + 还是先算 /？" }
+  - { en: "After the / is done, is the answer a whole number like 3, or a decimal like 3.0?", zh: "/ 算完以后，结果是像 3 这样的整数，还是像 3.0 这样的小数？" }

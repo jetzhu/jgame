@@ -1,0 +1,29 @@
+# Fill in: give a parameter a default value.
+id: func-defaults-02
+kp: func.defaults
+also: [func.params]
+type: fill
+difficulty: 2
+title: { en: Warm-Up Laps, zh: 热身跑圈 }
+story:
+  en: "In gym class, everyone runs 2 laps unless the coach says another number. Fill in the blank so run(\"Ava\") means 2 laps, and run(\"Leo\", 3) means 3 laps."
+  zh: "体育课上，除非老师说别的数字，每个人都跑 2 圈。填空，让 run(\"Ava\") 表示跑 2 圈，run(\"Leo\", 3) 表示跑 3 圈。"
+template:
+  en: |
+    def run(name, ___):
+        print(name, "runs", laps, "laps")
+
+    run("Ava")
+    run("Leo", 3)
+  zh: |
+    def run(name, ___):
+        print(name, "跑", laps, "圈")
+
+    run("Ava")
+    run("Leo", 3)
+blanks: ["laps=2"]
+tests:
+  - { kind: stdout, expect_stdout: { en: "Ava runs 2 laps\nLeo runs 3 laps\n", zh: "Ava 跑 2 圈\nLeo 跑 3 圈\n" }, visible: true, tags_on_fail: [func.missing_args] }
+hints:
+  - { en: "The function uses laps, but the def line doesn't have it yet. What should laps be when the call leaves it out?", zh: "函数里用到了 laps，可 def 那一行还没有它。调用时没给 laps 的话，它应该是多少？" }
+  - { en: "In the def line, a parameter can get a default with = and a value, just like def greet(name, times=1).", zh: "在 def 那一行里，参数可以用 = 加一个值来设默认值，就像 def greet(name, times=1)。" }

@@ -1,0 +1,40 @@
+# Fix the bug: one = stores a value, two == asks a question.
+id: bool-compare-03
+kp: bool.compare
+also: [cond.if, io.input]
+type: fix_bug
+difficulty: 2
+title: { en: Secret door, zh: 秘密之门 }
+story:
+  en: "The secret door should open when you type 42. But Python won't even run the program. Fix it!"
+  zh: "输入 42 的时候，秘密之门应该打开。可 Python 连程序都不肯运行。把它修好！"
+starter:
+  en: |
+    code = int(input("Secret code: "))
+    if code = 42:
+        print("The door opens!")
+    print("Goodbye")
+  zh: |
+    code = int(input("暗号："))
+    if code = 42:
+        print("门开了！")
+    print("再见")
+solution:
+  en: |
+    code = int(input("Secret code: "))
+    if code == 42:
+        print("The door opens!")
+    print("Goodbye")
+  zh: |
+    code = int(input("暗号："))
+    if code == 42:
+        print("门开了！")
+    print("再见")
+tests:
+  - { kind: stdout, stdin: "42\n", expect_stdout: { en: "The door opens!\nGoodbye\n", zh: "门开了！\n再见\n" }, visible: true, tags_on_fail: [bool.assign_vs_equal] }
+  - { kind: stdout, stdin: "7\n", expect_stdout: { en: "Goodbye\n", zh: "再见\n" }, visible: true, tags_on_fail: [bool.assign_vs_equal] }
+  - { kind: stdout, stdin: "24\n", expect_stdout: { en: "Goodbye\n", zh: "再见\n" } }
+hints:
+  - { en: "Read the error message. Which line does Python point at?", zh: "读一读错误信息。Python 指的是哪一行？" }
+  - { en: "One = puts a value into a variable. To ask \"is it equal?\" Python needs something else.", zh: "一个 = 是把值放进变量里。想问“它们相等吗？”，Python 要用别的写法。" }
+  - { en: "Look at the if line. One small symbol is missing.", zh: "看 if 那一行，少了一个小符号。" }

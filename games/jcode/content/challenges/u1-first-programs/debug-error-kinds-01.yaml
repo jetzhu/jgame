@@ -1,0 +1,28 @@
+# Type detective (error): a syntax error stops the program before ANY line runs.
+id: debug-error-kinds-01
+kp: debug.error_kinds
+also: [basics.print]
+type: type_detective
+difficulty: 1
+title: { en: Never started, zh: 根本没开始 }
+story:
+  en: "Leo's program has two lines. What happens when he runs it? (Think about line 1 too: does it get printed?)"
+  zh: "小乐的程序有两行。他运行的时候会发生什么？（也想想第 1 行：它会被打印出来吗？）"
+code:
+  en: |
+    print("Ready?")
+    print("Hello"
+  zh: |
+    print("准备好了吗？")
+    print("你好"
+ask: error
+choices: [SyntaxError, NameError, none]
+choice_tags:
+  NameError: [debug.error_kind_mixup]
+explain:
+  en: "Line 2 is missing its closing bracket ). Before running anything, Python reads the whole program to check the grammar. It finds the problem and stops with a SyntaxError, so not even line 1 is printed. A syntax error means the program never starts."
+  zh: "第 2 行少了右括号 )。Python 在运行之前，会先把整个程序读一遍，检查“语法”。它发现了这个问题，就报 SyntaxError 停下了，所以连第 1 行都不会打印。语法错误的意思是：程序根本开始不了。"
+hints:
+  - { en: "Look at the end of line 2. Is anything missing?", zh: "看看第 2 行的结尾。少了什么吗？" }
+  - { en: "Every ( needs a matching ). When the grammar of the code is broken, Python can't start at all.", zh: "每个 ( 都要有一个配对的 )。代码的写法（语法）出错时，Python 根本没法开始。" }
+  - { en: "Mistakes in how the code is written are called syntax errors.", zh: "代码写法上的错误，叫作语法错误。" }

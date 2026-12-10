@@ -1,0 +1,45 @@
+# Fix the bug: a line that should be inside the block is not indented.
+id: syntax-indent-blocks-03
+kp: syntax.indent_blocks
+also: [cond.if, io.input]
+type: fix_bug
+difficulty: 2
+title: { en: Club sign-up, zh: 俱乐部注册 }
+story:
+  en: "Only kids who are 13 or older can make an account, so only they should be asked to pick a username. But Ava is 10, and she is asked too. Fix it!"
+  zh: "只有 13 岁及以上的小朋友才能注册账号，所以只有他们才应该被叫去取用户名。可是艾娃才 10 岁，也被叫去取了。把它修好！"
+starter:
+  en: |
+    age = int(input("How old are you? "))
+    if age >= 13:
+        print("You can make an account.")
+    print("Pick a cool username!")
+    print("Thanks for visiting")
+  zh: |
+    age = int(input("你几岁了？"))
+    if age >= 13:
+        print("你可以注册账号了。")
+    print("取一个酷酷的用户名吧！")
+    print("谢谢光临")
+solution:
+  en: |
+    age = int(input("How old are you? "))
+    if age >= 13:
+        print("You can make an account.")
+        print("Pick a cool username!")
+    print("Thanks for visiting")
+  zh: |
+    age = int(input("你几岁了？"))
+    if age >= 13:
+        print("你可以注册账号了。")
+        print("取一个酷酷的用户名吧！")
+    print("谢谢光临")
+tests:
+  - { kind: stdout, stdin: "10\n", expect_stdout: { en: "Thanks for visiting\n", zh: "谢谢光临\n" }, visible: true, tags_on_fail: [syntax.indent] }
+  - { kind: stdout, stdin: "15\n", expect_stdout: { en: "You can make an account.\nPick a cool username!\nThanks for visiting\n", zh: "你可以注册账号了。\n取一个酷酷的用户名吧！\n谢谢光临\n" }, visible: true, tags_on_fail: [syntax.indent] }
+  - { kind: stdout, stdin: "13\n", expect_stdout: { en: "You can make an account.\nPick a cool username!\nThanks for visiting\n", zh: "你可以注册账号了。\n取一个酷酷的用户名吧！\n谢谢光临\n" }, tags_on_fail: [cond.boundary] }
+  - { kind: stdout, stdin: "12\n", expect_stdout: { en: "Thanks for visiting\n", zh: "谢谢光临\n" }, tags_on_fail: [syntax.indent] }
+hints:
+  - { en: "Which lines are inside the if block right now? Look at how far each line starts from the left.", zh: "现在哪些行在 if 的代码块里？看看每一行离左边有多远。" }
+  - { en: "Only the lines moved right under the if belong to it. A line at the left edge always runs.", zh: "只有缩进到 if 下面的行才属于它。靠最左边的行每次都会运行。" }
+  - { en: "One line needs to move right by 4 spaces. Don't change any words.", zh: "有一行需要往右移 4 个空格。一个字都不用改。" }

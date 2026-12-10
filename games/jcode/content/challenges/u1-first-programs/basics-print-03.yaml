@@ -1,0 +1,30 @@
+# Fix the bug: Print with a capital P is not a name Python knows.
+id: basics-print-03
+kp: basics.print
+also: [debug.error_kinds]
+type: fix_bug
+difficulty: 1
+title: { en: "Hello, planets!", zh: 你好，星球！ }
+story:
+  en: "Ava wants to say hello to two planets. The first line works, but then Python stops with an error. Fix it!"
+  zh: "小艾想跟两个星球打招呼。第一行没问题，可接着 Python 就报错停下了。把它修好！"
+starter:
+  en: |
+    print("Hello, Earth!")
+    Print("Hello, Mars!")
+  zh: |
+    print("你好，地球！")
+    Print("你好，火星！")
+solution:
+  en: |
+    print("Hello, Earth!")
+    print("Hello, Mars!")
+  zh: |
+    print("你好，地球！")
+    print("你好，火星！")
+tests:
+  - { kind: stdout, expect_stdout: { en: "Hello, Earth!\nHello, Mars!\n", zh: "你好，地球！\n你好，火星！\n" }, visible: true, tags_on_fail: [var.typo_name] }
+hints:
+  - { en: "Run it. The error says a name is not defined. Which name?", zh: "运行一下。报错说有个名字没有定义。是哪个名字？" }
+  - { en: "Python cares about big and small letters. Print and print are two different words to Python.", zh: "Python 很在意大小写。对 Python 来说，Print 和 print 是两个不同的词。" }
+  - { en: "Compare the first letter of line 1 and line 2.", zh: "比一比第 1 行和第 2 行的第一个字母。" }

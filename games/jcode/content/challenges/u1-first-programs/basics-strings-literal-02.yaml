@@ -1,0 +1,26 @@
+# Type detective (error): a word without quotes is read as a variable name.
+id: basics-strings-literal-02
+kp: basics.strings_literal
+also: [debug.error_kinds]
+type: type_detective
+difficulty: 1
+title: { en: Where are the quotes?, zh: 引号去哪了？ }
+story:
+  en: "Ava wants to print a greeting, but she forgot something. What happens when this code runs?"
+  zh: "小艾想打印一句问候，可是她忘了点东西。这段代码运行时会发生什么？"
+code:
+  en: |
+    print(Hello)
+  zh: |
+    print(你好)
+ask: error
+choices: [NameError, SyntaxError, none]
+choice_tags:
+  none: [basics.unquoted_text]
+explain:
+  en: "Without quotes, Python thinks Hello is the name of a variable, like a labelled box. No box called Hello exists, so Python stops with NameError: name 'Hello' is not defined. With quotes, \"Hello\" would just be text."
+  zh: "没有引号的话，Python 会以为“你好”是一个变量的名字，就像一个贴了标签的盒子。可是并没有叫这个名字的盒子，所以 Python 报错停下：NameError: name '你好' is not defined。加上引号，\"你好\" 就只是一段文字了。"
+hints:
+  - { en: "What is missing around the word inside print?", zh: "print 里面那个词的两边少了什么？" }
+  - { en: "Without quotes, Python looks for something with that name. Has the program made anything with that name?", zh: "没有引号时，Python 会去找叫这个名字的东西。程序里有做过叫这个名字的东西吗？" }
+  - { en: "When Python meets a name it has never seen, the error is about the name.", zh: "当 Python 遇到一个从没见过的名字时，报的错误和“名字”有关。" }

@@ -1,0 +1,27 @@
+# Predict: trace a while loop with an if/else inside (the hailstone numbers).
+id: debug-trace-by-hand-03
+kp: debug.trace_by_hand
+also: [loop.while, cond.else_elif, ops.intdiv_mod]
+type: predict
+difficulty: 3
+title: { en: Hailstone numbers, zh: 冰雹数 }
+story:
+  en: "Hailstone numbers bounce up and down: halve an even number, or triple an odd one and add 1. Trace it by hand. What does it print?"
+  zh: "冰雹数会忽高忽低：偶数就除以 2，奇数就乘 3 再加 1。用手跟着走一遍。它会打印出什么？"
+code: |
+  n = 5
+  steps = 0
+  while n != 1:
+      if n % 2 == 0:
+          n = n // 2
+      else:
+          n = n * 3 + 1
+      steps = steps + 1
+  print(steps)
+choices: ["5", "4", "6", "16"]
+explain:
+  en: "n goes 5 → 16 → 8 → 4 → 2 → 1. That is 5 changes, so steps is 5. When n reaches 1, the question n != 1 is False and the loop stops."
+  zh: "n 的变化是：5 → 16 → 8 → 4 → 2 → 1。一共变了 5 次，所以 steps 是 5。当 n 变成 1 时，n != 1 是 False，循环就停了。"
+hints:
+  - { en: "5 is odd, so the first step makes it 5 × 3 + 1. What is that?", zh: "5 是奇数，所以第一步把它变成 5 × 3 + 1。那是多少？" }
+  - { en: "Keep a list of n after each round, and count the rounds until n is 1.", zh: "把每一轮之后的 n 记下来，数一数要几轮 n 才变成 1。" }

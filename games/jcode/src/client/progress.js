@@ -1,4 +1,4 @@
-// Progress, in one shape for every screen: {mode, c, states, history}
+// Progress, in one shape for every screen: {mode, c, states, history, placement_at}
 //   c        {challenge_id: {tries, solved, first, hints, revealed}}
 //   states   {kp: mastery state} (src/engine/mastery.js)
 //   history  recent attempts, oldest first: [{challenge_id, outcome, tags, hints, at}]
@@ -21,7 +21,7 @@ let server = null; // {c, states, history} while a learner is signed in
 let view = emptyView('guest');
 
 function emptyView(mode) {
-  return { mode, c: {}, states: {}, history: [] };
+  return { mode, c: {}, states: {}, history: [], placement_at: null };
 }
 
 function readLocal() {
@@ -42,13 +42,17 @@ function saveLocal() {
 }
 
 const asAttempt = (e) => ({ challenge_id: e.id, outcome: e.o, tags: e.tags || [], hints: e.h || 0, at: e.at });
+// the log holds attempts and, for a guest's warm-up, seeds ({s: 'placement', kps, at})
+const isSeed = (e) => !!e.s;
+const asSeed = (e) => ({ source: e.s, kps: e.kps || {}, at: e.at });
 
 function recompute() {
-  if (server) view = { mode: 'learner', ...server };
+  if (server) view = { mode: 'learner', placement_at: null, ...server };
   else if (content) {
-    const attempts = local.log.map(asAttempt);
-    const r = replay(attempts, content);
-    view = { mode: 'guest', c: r.c, states: r.states, history: attempts.slice(-20) };
+    const attempts = local.log.filter((e) => !isSeed(e)).map(asAttempt);
+    const seeds = local.log.filter(isSeed).map(asSeed);
+    const r = replay(attempts, content, undefined, seeds);
+    view = { mode: 'guest', c: r.c, states: r.states, history: attempts.slice(-20), placement_at: seeds.at(-1)?.at ?? null };
   } else view = emptyView('guest');
   subs.forEach((f) => f(view));
 }
@@ -113,10 +117,23 @@ export async function record(id, outcome, details = {}) {
   return { events };
 }
 
+/** Save the warm-up's findings ({kp: p}): to the server for a signed-in kid, in this browser for a guest. */
+export async function savePlacement(kps) {
+  if (server) {
+    const r = await api('POST', 'placement', { kps });
+    server = r.progress;
+    recompute();
+    return;
+  }
+  local.log = [...local.log, { s: 'placement', kps, at: Date.now() }].slice(-MAX_LOG);
+  saveLocal();
+  recompute();
+}
+
 /** Guest attempts waiting in this browser (offered for import after a kid signs in). */
 export function localAttempts() {
   local = readLocal(); // another tab may have added some
-  return local.log.map(asAttempt);
+  return local.log.filter((e) => !isSeed(e)).map(asAttempt);
 }
 
 export async function importLocal() {

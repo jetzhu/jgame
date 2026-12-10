@@ -1,0 +1,52 @@
+# Write a program: use two functions from a helper file, one feeding the other.
+id: func-modules-04
+kp: func.modules
+also: [func.compose, io.input]
+type: write_program
+difficulty: 3
+title: { en: Star Rating, zh: 星级评分 }
+story:
+  en: "levels.py has two functions. stars(points) gives back 1, 2 or 3. star_text(n) gives back n stars as text, like \"**\". Write the program: read the points and print the stars, like ***. Use the functions from levels.py."
+  zh: "levels.py 里有两个函数。stars(points) 交回 1、2 或 3。star_text(n) 交回由 n 个星号组成的文字，比如 \"**\"。编写程序：读入得分，打印出星星，比如 ***。要用上 levels.py 里的函数。"
+files:
+  levels.py: |
+    def stars(points):
+        if points >= 100:
+            return 3
+        if points >= 50:
+            return 2
+        return 1
+
+    def star_text(n):
+        return "*" * n
+starter:
+  en: |
+    import levels
+
+    points = int(input("Points? "))
+    # print the stars for these points
+  zh: |
+    import levels
+
+    points = int(input("你的得分？"))
+    # 打印这个得分对应的星星
+solution:
+  en: |
+    import levels
+
+    points = int(input("Points? "))
+    print(levels.star_text(levels.stars(points)))
+  zh: |
+    import levels
+
+    points = int(input("你的得分？"))
+    print(levels.star_text(levels.stars(points)))
+tests:
+  - { kind: stdout, stdin: "120\n", expect_stdout: "***\n", visible: true, tags_on_fail: [func.module_prefix] }
+  - { kind: stdout, stdin: "60\n", expect_stdout: "**\n", visible: true, tags_on_fail: [func.inner_first] }
+  - { kind: stdout, stdin: "10\n", expect_stdout: "*\n", tags_on_fail: [func.inner_first] }
+  - { kind: stdout, stdin: "100\n", expect_stdout: "***\n", tags_on_fail: [func.inner_first] }
+hints:
+  - { en: "Which function turns the points into a number of stars? Which one turns that number into text?", zh: "哪个函数把得分变成星星的个数？哪个函数把这个个数变成文字？" }
+  - { en: "Feed the answer of stars into star_text. Both functions live inside levels, so each call needs levels. in front.", zh: "把 stars 的答案送进 star_text。两个函数都住在 levels 里，所以每次调用前面都要加 levels.。" }
+  - { en: "You can do it with one print line, or store the number of stars in a variable first.", zh: "可以只用一行 print，也可以先把星星的个数存进一个变量。" }

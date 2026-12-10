@@ -140,6 +140,8 @@ export function createApi({ store, tutor = null, base = '', now = Date.now }) {
       levels,
       ai_enabled: !!l.ai_enabled,
       ai_daily_cap: l.ai_daily_cap,
+      khan_unit: l.khan_unit ?? null,
+      placement_at: p.placement_at,
     };
   }
 
@@ -161,7 +163,18 @@ export function createApi({ store, tutor = null, base = '', now = Date.now }) {
     if ('locale' in body) f.locale = LOCALES.includes(body.locale) ? body.locale : null;
     if ('ai_enabled' in body) f.ai_enabled = body.ai_enabled ? 1 : 0;
     if ('ai_daily_cap' in body) f.ai_daily_cap = body.ai_daily_cap === null || body.ai_daily_cap === '' ? null : int(body.ai_daily_cap, 0, 100000, null);
+    // where the kid is in Khan Academy's course (unit 1-7), or null: not using it
+    if ('khan_unit' in body) {
+      f.khan_unit = body.khan_unit === null || body.khan_unit === '' ? null : int(body.khan_unit, 1, 7, null);
+      if (f.khan_unit === null && body.khan_unit !== null && body.khan_unit !== '') fail(400, 'bad_khan_unit');
+    }
     return f;
+  }
+
+  /** A new Khan unit becomes a seed (only the latest counts); clearing it is a seed for unit 0 (nothing presumed). */
+  function khanChanged(l, f) {
+    if (!('khan_unit' in f) || (f.khan_unit ?? null) === (l.khan_unit ?? null)) return;
+    store.addSeed(l.id, 'khan', { unit: f.khan_unit ?? 0 });
   }
 
   function cleanAttempt(b) {
@@ -180,6 +193,7 @@ export function createApi({ store, tutor = null, base = '', now = Date.now }) {
       choice: typeof b.choice === 'string' ? b.choice.slice(0, 500) : null,
       code: typeof b.code === 'string' ? b.code.slice(0, 20000) : null,
       duration_ms: int(b.duration_ms, 0, 864e5),
+      source: b.source === 'placement' ? 'placement' : 'live',
     };
   }
 
@@ -304,6 +318,10 @@ export function createApi({ store, tutor = null, base = '', now = Date.now }) {
       const f = learnerFields(await readJson(req), { creating: true });
       if (store.learners(u.family_id).length >= 12) fail(400, 'too_many_learners');
       const id = store.createUser({ ...f, family_id: u.family_id, role: 'learner' });
+      if (f.khan_unit) {
+        store.updateUser(id, { khan_unit: f.khan_unit });
+        store.addSeed(id, 'khan', { unit: f.khan_unit });
+      }
       return { learner: learnerSummary(store.user(id)) };
     },
 
@@ -313,6 +331,7 @@ export function createApi({ store, tutor = null, base = '', now = Date.now }) {
       const b = await readJson(req);
       const f = learnerFields(b, { creating: false });
       store.updateUser(l.id, f);
+      khanChanged(l, f);
       if (f.pin_hash) {
         store.dropSessionsOf(l.id);
         pinLock.ok(`pin:${l.id}`);
@@ -431,6 +450,20 @@ export function createApi({ store, tutor = null, base = '', now = Date.now }) {
       if (!attemptLimit.take(`a:${l.id}`)) fail(429, 'slow_down');
       const r = store.recordAttempt(l.id, cleanAttempt(await readJson(req)));
       return { attempt_id: r.attempt_id, events: r.events, challenge_status: r.status, states: r.states };
+    },
+
+    // the warm-up's findings: {kps: {kp: p}} (its answers were saved as attempts on the way)
+    'POST /api/placement': async (req) => {
+      const l = requireLearner(who(req).user);
+      if (!attemptLimit.take(`a:${l.id}`)) fail(429, 'slow_down');
+      const b = await readJson(req);
+      const kps = {};
+      const known = new Set(store.content.units.flatMap((u) => u.kps.map((k) => k.id)));
+      for (const [kp, p] of Object.entries(b.kps && typeof b.kps === 'object' ? b.kps : {}).slice(0, 200)) {
+        if (known.has(kp) && typeof p === 'number' && p >= 0.01 && p <= 0.99) kps[kp] = Math.round(p * 100) / 100;
+      }
+      store.addSeed(l.id, 'placement', { kps });
+      return { progress: store.progress(l.id) };
     },
 
     'POST /api/import': async (req) => {

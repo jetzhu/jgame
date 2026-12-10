@@ -1,0 +1,44 @@
+# Predict: defaults fill only the parameters you leave out; arguments still fill parameters in order.
+id: func-defaults-01
+kp: func.defaults
+also: [func.params]
+type: predict
+difficulty: 3
+title: { en: Lunch Order, zh: 午餐点单 }
+story:
+  en: "order has a default size and a default drink. Omar orders three lunches. What will this program print?"
+  zh: "order 有默认的份量和默认的饮料。小欧点了三份午餐。这个程序会打印出什么？"
+code:
+  en: |
+    def order(food, size="medium", drink="water"):
+        print(size, food, "with", drink)
+
+    order("pizza")
+    order("taco", "large")
+    order("soup", "juice")
+  zh: |
+    def order(food, size="中份", drink="白开水"):
+        print(size, food, "配", drink)
+
+    order("披萨")
+    order("卷饼", "大份")
+    order("汤", "果汁")
+choices:
+  en:
+    - "medium pizza with water\nlarge taco with water\njuice soup with water"
+    - "medium pizza with water\nlarge taco with water\nmedium soup with juice"
+    - "medium pizza with water\nmedium taco with water\nmedium soup with water"
+  zh:
+    - "中份 披萨 配 白开水\n大份 卷饼 配 白开水\n果汁 汤 配 白开水"
+    - "中份 披萨 配 白开水\n大份 卷饼 配 白开水\n中份 汤 配 果汁"
+    - "中份 披萨 配 白开水\n中份 卷饼 配 白开水\n中份 汤 配 白开水"
+choice_tags:
+  "medium pizza with water\nlarge taco with water\nmedium soup with juice": [func.arg_order]
+  "medium pizza with water\nmedium taco with water\nmedium soup with water": [func.default_always]
+explain:
+  en: "A default is used only when you leave that value out. order(\"pizza\") leaves out both, so it gets medium and water. order(\"taco\", \"large\") gives a second value, so size is large. In order(\"soup\", \"juice\"), the second value always goes into the second parameter, size, even though juice is a drink! Only drink keeps its default."
+  zh: "只有你没给某个值时，才会用默认值。order(\"披萨\") 两个都没给，所以是中份配白开水。order(\"卷饼\", \"大份\") 给了第二个值，所以 size 是大份。在 order(\"汤\", \"果汁\") 里，第二个值总是放进第二个参数 size，哪怕果汁是饮料！只有 drink 还用默认值。"
+hints:
+  - { en: "When is a default value used: always, or only when that value is left out?", zh: "什么时候会用默认值：每次都用，还是只有没给那个值的时候才用？" }
+  - { en: "Values still fill the parameters in order: first, second, third. Python does not look at what the words mean.", zh: "值还是按顺序填进参数：第一个、第二个、第三个。Python 不管这些词是什么意思。" }
+  - { en: "In the last call, which parameter does \"juice\" land in?", zh: "在最后一次调用里，\"果汁\" 落进了哪个参数？" }

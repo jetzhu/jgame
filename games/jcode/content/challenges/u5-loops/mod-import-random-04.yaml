@@ -1,0 +1,19 @@
+# Fill: import random and use random.choice to flip a coin.
+id: mod-import-random-04
+kp: mod.import_random
+type: fill
+difficulty: 1
+title: { en: Flip a coin, zh: 抛硬币 }
+story:
+  en: "Mia and Sam can't decide who goes first. Fill in the blanks so the program prints heads or tails at random."
+  zh: "米娅和萨姆决定不了谁先来。把空填好，让程序随机打印 heads（正面）或 tails（反面）。"
+template: |
+  import ___
+  coin = random.___(["heads", "tails"])
+  print(coin)
+blanks: [random, choice]
+tests:
+  - { kind: stdout, check: "out in ('heads', 'tails')", check_text: { en: heads or tails, zh: heads 或 tails }, repeat: 20, visible: true, tags_on_fail: [random.not_imported] }
+hints:
+  - { en: "What must the first line bring in before you can use random.anything?", zh: "在使用 random 里的任何工具之前，第一行要先导入什么？" }
+  - { en: "randint picks a number. Another tool in random picks one thing from a list in [ ].", zh: "randint 是挑一个数。random 里还有一个工具，可以从 [ ] 里的几样东西中挑出一样。" }

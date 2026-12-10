@@ -1,0 +1,23 @@
+# Predict: the inner loop finishes all its rounds before the outer loop moves on.
+id: loop-nested-02
+kp: loop.nested
+type: predict
+difficulty: 2
+title: { en: Who plays when?, zh: 谁在什么时候上场？ }
+story:
+  en: "Mia and Leo play 2 games of ping-pong, and both serve once in each game. What will this program print?"
+  zh: "米娅和利奥打 2 局乒乓球，每局两个人各发一次球。这个程序会打印出什么？"
+code: |
+  for game in range(1, 3):
+      for player in ["Mia", "Leo"]:
+          print(game, player)
+choices: ["1 Mia\n1 Leo\n2 Mia\n2 Leo", "1 Mia\n2 Mia\n1 Leo\n2 Leo", "1 Mia\n2 Leo", "1 Mia\n1 Leo"]
+choice_tags:
+  "1 Mia\n2 Mia\n1 Leo\n2 Leo": [loop.nested_count]
+  "1 Mia\n2 Leo": [loop.nested_count]
+explain:
+  en: "The outer loop starts with game 1. Then the inner loop runs all the way: Mia, then Leo. Only then does the outer loop move on to game 2, and the inner loop runs again: Mia, Leo."
+  zh: "外层循环先从第 1 局开始。接着内层循环完整地跑一遍：先 Mia，再 Leo。然后外层循环才进入第 2 局，内层循环再跑一遍：Mia、Leo。"
+hints:
+  - { en: "Which loop finishes all its rounds first: the outer one or the inner one?", zh: "哪个循环先把所有轮次跑完：外层的还是内层的？" }
+  - { en: "While game is 1, the inner loop goes through both players before game changes.", zh: "在 game 还是 1 的时候，内层循环要先把两个人都过一遍，game 才会变。" }

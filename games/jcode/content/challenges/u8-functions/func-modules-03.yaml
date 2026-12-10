@@ -1,0 +1,33 @@
+# Fill in: from ... import ... brings one function in, so no prefix is needed.
+id: func-modules-03
+kp: func.modules
+also: [io.input, ops.intdiv_mod]
+type: fill
+difficulty: 2
+title: { en: Coins to Gems, zh: 金币换宝石 }
+story:
+  en: "gems.py has a function gems_for(coins): every 10 coins buy 1 gem. The program calls gems_for without gems. in front. Fill in the first line so that works."
+  zh: "gems.py 里有一个函数 gems_for(coins)：每 10 枚金币能换 1 颗宝石。程序调用 gems_for 时前面没有写 gems.。填好第一行，让它能运行。"
+files:
+  gems.py: |
+    def gems_for(coins):
+        return coins // 10
+template:
+  en: |
+    ___ gems ___ gems_for
+
+    coins = int(input("Coins? "))
+    print("Gems:", gems_for(coins))
+  zh: |
+    ___ gems ___ gems_for
+
+    coins = int(input("你有多少金币？"))
+    print("宝石", gems_for(coins))
+blanks: [from, import]
+tests:
+  - { kind: stdout, stdin: "50\n", expect_stdout: { en: "Gems: 5\n", zh: "宝石 5\n" }, visible: true, tags_on_fail: [func.module_prefix] }
+  - { kind: stdout, stdin: "99\n", expect_stdout: { en: "Gems: 9\n", zh: "宝石 9\n" }, tags_on_fail: [func.module_prefix] }
+  - { kind: stdout, stdin: "5\n", expect_stdout: { en: "Gems: 0\n", zh: "宝石 0\n" }, tags_on_fail: [func.module_prefix] }
+hints:
+  - { en: "import gems would make you write gems.gems_for. Is there a way to bring in just the one function?", zh: "如果写 import gems，就得写 gems.gems_for。有没有办法只把这一个函数带进来？" }
+  - { en: "The line reads like a sentence: out of the file gems, bring in gems_for.", zh: "这一行读起来像一句话：从文件 gems 里，导入 gems_for。" }

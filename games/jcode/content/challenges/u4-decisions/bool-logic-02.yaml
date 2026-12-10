@@ -1,0 +1,33 @@
+# Fill in: "kids under 6, and also people 65 or older" needs or, not and.
+id: bool-logic-02
+kp: bool.logic
+also: [bool.compare, str.fstring]
+type: fill
+difficulty: 2
+title: { en: Free zoo ticket, zh: 动物园免费票 }
+story:
+  en: "At the zoo, kids under 6 get in free. People who are 65 or older get in free too. Fill in the blanks so free is True for both groups."
+  zh: "在动物园，不满 6 岁的小朋友可以免费进。65 岁或以上的人也可以免费进。把空填上，让这两种人的 free 都是 True。"
+template:
+  en: |
+    age = int(input("How old are you? "))
+    free = age < 6 ___ age ___ 65
+    print(f"Free ticket: {free}")
+  zh: |
+    age = int(input("你几岁了？"))
+    free = age < 6 ___ age ___ 65
+    print(f"免费：{free}")
+blanks: ["or", ">="]
+tests:
+  - { kind: stdout, stdin: "4\n", expect_stdout: { en: "Free ticket: True\n", zh: "免费：True\n" }, visible: true, tags_on_fail: [bool.and_or_mixup] }
+  - { kind: stdout, stdin: "30\n", expect_stdout: { en: "Free ticket: False\n", zh: "免费：False\n" }, visible: true }
+  - { kind: stdout, stdin: "70\n", expect_stdout: { en: "Free ticket: True\n", zh: "免费：True\n" }, tags_on_fail: [bool.and_or_mixup] }
+  - { kind: stdout, stdin: "65\n", expect_stdout: { en: "Free ticket: True\n", zh: "免费：True\n" }, tags_on_fail: [cond.boundary] }
+  - { kind: stdout, stdin: "6\n", expect_stdout: { en: "Free ticket: False\n", zh: "免费：False\n" }, tags_on_fail: [cond.boundary] }
+explain:
+  en: "Nobody is under 6 and 65 or older at the same time, so and would never be True. or is True when at least one side is True. \"65 or older\" includes 65, so it needs >=."
+  zh: "没有人能同时不满 6 岁又 65 岁以上，所以用 and 永远不会是 True。只要有一边是 True，or 的结果就是 True。“65 岁或以上”包括 65 岁，所以要用 >=。"
+hints:
+  - { en: "Can someone be under 6 and 65 or older at the same time? So does free need both sides, or just one?", zh: "有人能同时不满 6 岁又 65 岁以上吗？那 free 需要两边都成立，还是只要一边成立？" }
+  - { en: "and needs both sides True. or needs at least one. Also: does \"65 or older\" include 65 itself?", zh: "and 要两边都是 True，or 只要一边是 True。还有：“65 岁或以上”包括 65 岁吗？" }
+  - { en: "The first blank joins the two questions. The second blank is a comparison sign.", zh: "第一个空把两个问题连起来，第二个空是一个比较符号。" }

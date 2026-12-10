@@ -1,0 +1,30 @@
+# Fix the bug: a note without a # is read as code.
+id: basics-comments-03
+kp: basics.comments
+also: [debug.error_kinds]
+type: fix_bug
+difficulty: 1
+title: { en: A note for Rex, zh: 给 Rex 的话 }
+story:
+  en: "Lin wrote a note at the top of her program, but now Python won't run it. Fix it so the note stays and the program says hi to her dog."
+  zh: "小林在程序的第一行写了一句说明，可现在 Python 不肯运行了。把它修好：说明要留着，程序要向她的狗狗问好。"
+starter:
+  en: |
+    This program says hi to my dog
+    print("Hi, Rex!")
+  zh: |
+    这个程序会向我的狗狗 Rex 问好
+    print("你好，Rex！")
+solution:
+  en: |
+    # This program says hi to my dog
+    print("Hi, Rex!")
+  zh: |
+    # 这个程序会向我的狗狗 Rex 问好
+    print("你好，Rex！")
+tests:
+  - { kind: stdout, expect_stdout: { en: "Hi, Rex!\n", zh: "你好，Rex！\n" }, visible: true, tags_on_fail: [basics.comment_runs] }
+hints:
+  - { en: "Python tries to run line 1 as code. Is it code, or a note for people?", zh: "Python 想把第 1 行当成代码来运行。它是代码，还是写给人看的说明？" }
+  - { en: "A note for people needs a special mark at the start so Python skips it.", zh: "写给人看的说明，开头要有一个特别的符号，Python 才会跳过它。" }
+  - { en: "Add one character at the very start of line 1. Don't delete the note.", zh: "在第 1 行的最前面加一个字符。不要把说明删掉。" }

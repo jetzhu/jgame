@@ -1,7 +1,7 @@
 // jcode client entry: header (Python status, language), hash routes, and the browser capability check.
 // Routes: #/ home · #/play playground · #/kp/<id> a skill · #/c/<id> a challenge (#/try/<id>: old M1 demo links)
 //         #/login · #/invite/<token> (setup, family invite, password reset) · #/family · #/family/<learner id>
-//         #/admin/ai (AI tutor settings, site admin only)
+//         #/admin/ai (AI tutor settings, site admin only) · #/warmup (the warm-up quests: placement)
 import { render } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 import { LOCALES, initialLocale, setLocale, getLocale, t } from './i18n.js';
@@ -11,6 +11,7 @@ import { Challenge } from './challenge.jsx';
 import { loadContentData } from './content.js';
 import { LoginPage, InvitePage, FamilyPage, LearnerPage, UserMenu } from './account.jsx';
 import { AiAdminPage } from './ai-admin.jsx';
+import { Warmup } from './placement.jsx';
 import { refreshSession, onSessionChange, useSession } from './session.js';
 import { setContent, switchToServer } from './progress.js';
 import './py.js'; // starts loading Python right away
@@ -90,6 +91,7 @@ function App() {
   else if (path[0] === 'family' && path[1]) page = <LearnerPage id={path[1]} key={path[1]} />;
   else if (path[0] === 'family') page = <FamilyPage />;
   else if (path[0] === 'admin' && path[1] === 'ai') page = <AiAdminPage />;
+  else if (path[0] === 'warmup') page = <Warmup key={getLocale()} />;
   else page = <Home checks={<SystemCheck />} />;
 
   return (

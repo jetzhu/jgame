@@ -1,0 +1,33 @@
+# Parsons (kid indents): which lines go inside the if block, and which stay outside.
+id: syntax-indent-blocks-02
+kp: syntax.indent_blocks
+also: [cond.if, str.fstring, io.input]
+type: parsons
+difficulty: 2
+title: { en: Cookie limit, zh: 饼干限量 }
+story:
+  en: "Omar may eat at most 10 cookies. If he asks for more than 10, say \"Too many cookies!\" and change the number to 10. Then always say how many he eats. Put the lines in order and indent them."
+  zh: "奥马尔最多只能吃 10 块饼干。如果他想吃的超过 10 块，就说“饼干太多了！”，并把数量改成 10。最后总要说出他吃了几块。把代码排好顺序并缩进好。"
+indent: kid
+solution:
+  en: |
+    cookies = int(input("How many cookies? "))
+    if cookies > 10:
+        print("Too many cookies!")
+        cookies = 10
+    print(f"You eat {cookies} cookies")
+  zh: |
+    cookies = int(input("你想吃几块饼干？"))
+    if cookies > 10:
+        print("饼干太多了！")
+        cookies = 10
+    print(f"你吃了 {cookies} 块饼干")
+tests:
+  - { kind: stdout, stdin: "15\n", expect_stdout: { en: "Too many cookies!\nYou eat 10 cookies\n", zh: "饼干太多了！\n你吃了 10 块饼干\n" }, visible: true, tags_on_fail: [syntax.indent] }
+  - { kind: stdout, stdin: "4\n", expect_stdout: { en: "You eat 4 cookies\n", zh: "你吃了 4 块饼干\n" }, visible: true, tags_on_fail: [syntax.indent] }
+  - { kind: stdout, stdin: "10\n", expect_stdout: { en: "You eat 10 cookies\n", zh: "你吃了 10 块饼干\n" }, tags_on_fail: [cond.boundary] }
+  - { kind: stdout, stdin: "3\n", expect_stdout: { en: "You eat 3 cookies\n", zh: "你吃了 3 块饼干\n" }, tags_on_fail: [syntax.indent] }
+hints:
+  - { en: "Which things should happen ONLY when he asks for too many? Which should happen every time?", zh: "哪些事情“只有”在他想吃太多时才做？哪些事情每次都要做？" }
+  - { en: "Lines that happen only when the if is True are moved right under it. Lines that always happen stay at the left edge.", zh: "只在 if 为 True 时才做的行，要缩进到 if 下面；每次都要做的行，靠最左边放。" }
+  - { en: "Two lines go inside the if block, and the message about how many he eats comes last.", zh: "有两行放在 if 的代码块里，说他吃了几块的那一行放在最后。" }

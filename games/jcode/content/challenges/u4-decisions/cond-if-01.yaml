@@ -1,0 +1,37 @@
+# Predict: an if only runs its line when the question is True; > leaves out the edge.
+id: cond-if-01
+kp: cond.if
+also: [bool.compare]
+type: predict
+difficulty: 1
+title: { en: Shopping trip, zh: 去商店 }
+story:
+  en: "Mia has exactly 10 coins. The sword costs more than 10 coins. The shield costs 10. What will this program print?"
+  zh: "米娅正好有 10 枚金币。宝剑要 10 枚以上，盾牌要 10 枚。这个程序会打印出什么？"
+code:
+  en: |
+    coins = 10
+    if coins > 10:
+        print("You buy the sword!")
+    if coins >= 10:
+        print("You buy the shield!")
+    print("Shop closed")
+  zh: |
+    coins = 10
+    if coins > 10:
+        print("你买下了宝剑！")
+    if coins >= 10:
+        print("你买下了盾牌！")
+    print("商店关门了")
+choices:
+  en: ["You buy the shield!\nShop closed", "You buy the sword!\nYou buy the shield!\nShop closed", "Shop closed"]
+  zh: ["你买下了盾牌！\n商店关门了", "你买下了宝剑！\n你买下了盾牌！\n商店关门了", "商店关门了"]
+choice_tags:
+  "You buy the sword!\nYou buy the shield!\nShop closed": [cond.boundary]
+  "Shop closed": [cond.boundary]
+explain:
+  en: "coins > 10 is False, because 10 is not bigger than 10, so the sword line is skipped. coins >= 10 is True, so the shield line runs. The last print is not indented, so it always runs."
+  zh: "coins > 10 是 False，因为 10 并不比 10 大，所以买宝剑那一行被跳过了。coins >= 10 是 True，所以买盾牌那一行会运行。最后一个 print 没有缩进，所以它总是会运行。"
+hints:
+  - { en: "For each if, ask: is the question True? Only then does the indented line run.", zh: "每个 if 都问一问：这个条件是 True 吗？是的话，缩进的那一行才会运行。" }
+  - { en: "Is 10 > 10? Is 10 >= 10? Be careful with the edge.", zh: "10 > 10 成立吗？10 >= 10 呢？小心边界。" }

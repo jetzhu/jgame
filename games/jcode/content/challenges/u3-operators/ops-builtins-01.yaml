@@ -1,0 +1,22 @@
+# Predict the output: round, abs and max each hand back one answer.
+id: ops-builtins-01
+kp: ops.builtins
+type: predict
+difficulty: 1
+title: { en: Three helpers, zh: 三个小帮手 }
+story:
+  en: "round, abs and max are tools that come with Python. What will this program print?"
+  zh: "round、abs 和 max 是 Python 自带的工具。这个程序会打印出什么？"
+code: |
+  print(round(3.7))
+  print(abs(-5))
+  print(max(4, 9, 2))
+choices: ["4\n5\n9", "3\n5\n9", "4\n-5\n9", "4\n5\n2"]
+choice_tags:
+  "3\n5\n9": [ops.round_chops]
+explain:
+  en: "round(3.7) goes to the nearest whole number, 4 (it doesn't just chop off the .7). abs(-5) is how far -5 is from 0, which is 5. max(4, 9, 2) picks the biggest, 9. (min would pick the smallest.)"
+  zh: "round(3.7) 取最接近的整数，也就是 4（它不是直接把 .7 砍掉）。abs(-5) 是 -5 离 0 有多远，也就是 5。max(4, 9, 2) 选出最大的，也就是 9。（min 才是选最小的。）"
+hints:
+  - { en: "Is 3.7 closer to 3 or to 4?", zh: "3.7 离 3 近，还是离 4 近？" }
+  - { en: "abs always gives a number that is 0 or more. max picks the biggest of its numbers.", zh: "abs 得到的数总是大于或等于 0。max 会从几个数里选出最大的。" }

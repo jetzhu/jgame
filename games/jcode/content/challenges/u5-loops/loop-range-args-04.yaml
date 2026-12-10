@@ -1,0 +1,33 @@
+# Fix the bug: the countdown stops at 2 because range stops before the stop number.
+id: loop-range-args-04
+kp: loop.range_args
+type: fix_bug
+difficulty: 2
+title: { en: Rocket countdown, zh: 火箭倒计时 }
+story:
+  en: "The rocket should count 10, 9, 8 … 1 and then print Liftoff! But the countdown never says 1. Fix it."
+  zh: "火箭应该倒数 10、9、8……1，然后打印“发射！”。可倒计时从来没数到 1。把它修好。"
+starter:
+  en: |
+    for n in range(10, 1, -1):
+        print(n)
+    print("Liftoff!")
+  zh: |
+    for n in range(10, 1, -1):
+        print(n)
+    print("发射！")
+solution:
+  en: |
+    for n in range(10, 0, -1):
+        print(n)
+    print("Liftoff!")
+  zh: |
+    for n in range(10, 0, -1):
+        print(n)
+    print("发射！")
+tests:
+  - { kind: stdout, expect_stdout: { en: "10\n9\n8\n7\n6\n5\n4\n3\n2\n1\nLiftoff!\n", zh: "10\n9\n8\n7\n6\n5\n4\n3\n2\n1\n发射！\n" }, visible: true, tags_on_fail: [loop.range_end] }
+hints:
+  - { en: "Run it. What is the last number before Liftoff!?", zh: "运行一下。“发射！”前面的最后一个数是几？" }
+  - { en: "range stops just before the stop number. Counting down, that is one step too early here.", zh: "range 在结束数字之前停下。往下数时，这里就早停了一步。" }
+  - { en: "Change the middle number inside range.", zh: "改一改 range 里中间的那个数。" }

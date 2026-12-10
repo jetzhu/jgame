@@ -8,15 +8,15 @@
 // Levels follow the requirements (R-KM-3), and every level change carries a reason record (NFR-8).
 
 // Bump when the model or its parameters change: the server then replays every learner's attempts.
-export const ENGINE_VERSION = 1;
+export const ENGINE_VERSION = 2; // 2: parsons and fill; seeds (warm-up and Khan starting point)
 
 export const PARAMS = {
   p_init: 0.2,
   slip: 0.1,
   learn: 0.15,
-  guess: { predict: 0.35, type_detective: 0.35, fix_bug: 0.2, write_function: 0.15, write_program: 0.15 },
+  guess: { predict: 0.35, type_detective: 0.35, parsons: 0.25, fill: 0.2, fix_bug: 0.2, write_function: 0.15, write_program: 0.15 },
   // a harder kind of challenge is stronger evidence (R-KM-4)
-  typeWeight: { predict: 0.7, type_detective: 0.7, fix_bug: 0.9, write_function: 1, write_program: 1 },
+  typeWeight: { predict: 0.7, type_detective: 0.7, parsons: 0.8, fill: 0.85, fix_bug: 0.9, write_function: 1, write_program: 1 },
   hintWeight: [1, 0.7, 0.45, 0.3], // by hints used (3 or more: the last value)
   alsoWeight: 0.5, // other KPs the challenge touches, and KPs a detected misconception points at
   familiar: { p: 0.6, recentShare: 0.7, recentMin: 3 },
@@ -28,6 +28,7 @@ export const PARAMS = {
 
 export const LEVELS = ['new', 'attempted', 'familiar', 'proficient', 'mastered'];
 export const WRITE_TYPES = ['fix_bug', 'write_function', 'write_program'];
+export const CHOICE_TYPES = ['predict', 'type_detective']; // answered by picking: a retry is mostly elimination
 const DAY = 86400000;
 const rank = (l) => LEVELS.indexOf(l);
 const round = (x) => Math.round(x * 100) / 100;
@@ -56,7 +57,7 @@ export function observe(p, correct, weight, guess, P = PARAMS) {
 export function attemptWeight(a, P = PARAMS) {
   const type = P.typeWeight[a.type] ?? 0.6;
   const hints = P.hintWeight[Math.min(a.hints || 0, P.hintWeight.length - 1)];
-  const read = !WRITE_TYPES.includes(a.type);
+  const read = CHOICE_TYPES.includes(a.type);
   if (a.outcome === 'revealed') return 0.3 * type;
   let retry = 1;
   if (a.solved_before) retry = 0.5;
@@ -162,22 +163,81 @@ export function engineContext(content) {
   for (const u of content.units) {
     for (const k of u.kps) {
       const types = k.challenges.map((id) => content.challenges[id]?.type);
-      kps[k.id] = { hasWrite: types.length ? types.some((t) => WRITE_TYPES.includes(t)) : true, hasContent: types.length > 0 };
+      kps[k.id] = { hasWrite: types.length ? types.some((t) => WRITE_TYPES.includes(t)) : true, hasContent: types.length > 0, khanUnit: k.khan?.unit ?? null };
     }
   }
   return { kps, misconceptions: content.misconceptions };
 }
 
+// ------------------------------------------------------------------------------------------ seeds
+
+/** How sure a seed is that a KP is known. Khan's "presumed familiar" sits right at the Familiar line. */
+export const SEED_P = { khan: 0.6, known: 0.75, inferred: 0.7 };
+
+/**
+ * The KPs a seed sets, {kp: p}. A seed sets starting levels without practice:
+ *   {source: 'khan', unit}        where the kid is in Khan Academy's course: KPs of earlier Khan units are presumed
+ *                                 Familiar (expanded with the current content, so new KPs are covered too);
+ *   {source: 'placement', kps}    what the warm-up found: {kp: p}, high for known, low for not yet.
+ */
+export function seedValues(seed, ctx) {
+  if (seed.source === 'khan') {
+    const out = {};
+    for (const [kp, info] of Object.entries(ctx.kps || {})) if (info.hasContent && info.khanUnit != null && info.khanUnit < seed.unit) out[kp] = SEED_P.khan;
+    return out;
+  }
+  return seed.kps || {};
+}
+
+/**
+ * Apply a seed. Practice always counts more than a seed: a Khan seed only touches KPs the kid has not practiced, and a
+ * warm-up seed can raise any KP but lowers only unpracticed ones. Returns {states, events} like applyAttempt.
+ */
+export function applySeed(states, seed, ctx, P = PARAMS) {
+  const out = {};
+  const events = [];
+  const at = seed.at ?? Date.now();
+  for (const [kp, v] of Object.entries(seedValues(seed, ctx))) {
+    if (ctx.kps && !(kp in ctx.kps)) continue;
+    const prev = states[kp] || newState(P);
+    const practiced = prev.attempts > 0;
+    if (seed.source === 'khan' && practiced) continue;
+    if (practiced && v <= prev.p) continue;
+    const s = { ...prev, recent: [...prev.recent], misc: { ...prev.misc }, p: Math.min(0.99, Math.max(0.01, v)), seeded: seed.source, last: prev.last ?? at };
+    let level = prev.level;
+    if (!practiced) level = s.p >= P.familiar.p ? 'familiar' : 'new';
+    else if (s.p >= P.familiar.p && rank(level) < rank('familiar')) level = 'familiar';
+    s.level = level;
+    out[kp] = s;
+    if (level !== prev.level) events.push({ kp, from: prev.level, to: level, rule: seed.source, p: round(s.p), successes: s.successes, write_success: s.write_success, challenge_id: null, at });
+  }
+  return { states: out, events };
+}
+
+/** Only the latest Khan seed counts (the parent changed where the kid is); every warm-up counts. */
+export function activeSeeds(seeds) {
+  const lastKhan = seeds.filter((x) => x.source === 'khan').at(-1);
+  return seeds.filter((x) => x.source !== 'khan' || x === lastKhan);
+}
+
 /**
  * Replay attempts (oldest first) from nothing: states per KP plus per-challenge status.
  * attempts: [{challenge_id, outcome, tags, hints, at}] (kp/type/also are looked up in content).
+ * seeds:    [{source, unit | kps, at}] (see applySeed), merged in by time.
  */
-export function replay(attempts, content, P = PARAMS) {
+export function replay(attempts, content, P = PARAMS, seeds = []) {
   const ctx = engineContext(content);
   const states = {};
   const c = {};
   const events = [];
-  for (const a of attempts) {
+  const stream = [...attempts.map((a) => ({ a })), ...activeSeeds(seeds).map((seed) => ({ seed }))].sort((x, y) => ((x.a || x.seed).at ?? 0) - ((y.a || y.seed).at ?? 0));
+  for (const { a, seed } of stream) {
+    if (seed) {
+      const r = applySeed(states, seed, ctx, P);
+      Object.assign(states, r.states);
+      events.push(...r.events);
+      continue;
+    }
     const ch = content.challenges[a.challenge_id];
     if (!ch) continue;
     const full = enrich(a, ch, c[a.challenge_id]);

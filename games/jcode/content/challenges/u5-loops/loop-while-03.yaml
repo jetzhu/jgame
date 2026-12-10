@@ -1,0 +1,45 @@
+# Write a program: a while loop whose variable shrinks until the condition is False.
+id: loop-while-03
+kp: loop.while
+also: [ops.intdiv_mod, io.input]
+type: write_program
+difficulty: 3
+title: { en: Bouncing ball, zh: 弹跳的小球 }
+story:
+  en: "Kai drops a ball. Each bounce goes half as high as the one before (use // 2, so 25 becomes 12). Ask for the starting height and print how many bounces it takes until the height is 0."
+  zh: "阿凯把一个球丢下去。每次弹起的高度是上一次的一半（用 // 2，所以 25 会变成 12）。先问开始的高度，然后打印要弹几次，高度才会变成 0。"
+starter:
+  en: |
+    height = int(input("Starting height? "))
+    bounces = 0
+    # your code here
+    print(bounces)
+  zh: |
+    height = int(input("开始的高度是多少？"))
+    bounces = 0
+    # 在这里写代码
+    print(bounces)
+solution:
+  en: |
+    height = int(input("Starting height? "))
+    bounces = 0
+    while height > 0:
+        height = height // 2
+        bounces = bounces + 1
+    print(bounces)
+  zh: |
+    height = int(input("开始的高度是多少？"))
+    bounces = 0
+    while height > 0:
+        height = height // 2
+        bounces = bounces + 1
+    print(bounces)
+tests:
+  - { kind: stdout, stdin: "8\n", expect_stdout: "4\n", visible: true, tags_on_fail: [loop.infinite_while] }
+  - { kind: stdout, stdin: "100\n", expect_stdout: "7\n", visible: true, tags_on_fail: [loop.infinite_while] }
+  - { kind: stdout, stdin: "1\n", expect_stdout: "1\n", tags_on_fail: [cond.boundary] }
+  - { kind: stdout, stdin: "0\n", expect_stdout: "0\n" }
+hints:
+  - { en: "Try it on paper with 8: 8 → 4 → 2 → 1 → 0. How many bounces is that?", zh: "先在纸上用 8 试试：8 → 4 → 2 → 1 → 0。一共弹了几次？" }
+  - { en: "Keep going while the height is more than 0. Each round, halve the height and count one bounce.", zh: "只要高度大于 0 就继续。每一轮把高度减半，并且多数一次弹跳。" }
+  - { en: "Write a while line, then two indented lines: one changes height, one adds 1 to bounces.", zh: "写一行 while，再写两行缩进的代码：一行改变 height，一行给 bounces 加 1。" }

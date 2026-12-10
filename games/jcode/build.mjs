@@ -6,6 +6,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { loadContent } from './src/content/load.js';
 import { validate, compile } from './src/content/validate.js';
+import { solutionOf } from './src/content/answers.js';
 
 const root = path.dirname(new URL(import.meta.url).pathname); // games/jcode
 const src = (p) => path.join(root, 'src', p);
@@ -39,7 +40,13 @@ fs.writeFileSync(out('content.json'), JSON.stringify(compile(content)));
 fs.mkdirSync(path.join(import.meta.dirname, 'build'), { recursive: true });
 fs.writeFileSync(
   path.join(import.meta.dirname, 'build', 'solutions.json'),
-  JSON.stringify(Object.fromEntries(content.challenges.filter((c) => c.solution != null).map((c) => [c.id, c.solution]))),
+  JSON.stringify(
+    Object.fromEntries(
+      content.challenges
+        .filter((c) => c.solution != null || c.type === 'fill')
+        .map((c) => [c.id, c.type === 'fill' ? { en: solutionOf(c, 'en'), zh: solutionOf(c, 'zh') } : c.solution]),
+    ),
+  ),
 );
 
 const app = await build({

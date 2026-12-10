@@ -1,0 +1,29 @@
+# Type detective (error): an if with nothing indented under it is an IndentationError.
+id: syntax-indent-blocks-04
+kp: syntax.indent_blocks
+also: [cond.if]
+type: type_detective
+difficulty: 1
+title: { en: Empty block, zh: 空空的代码块 }
+story:
+  en: "Kai wrote a tiny game ending. What happens when he runs it? Pick the error Python shows, or none if it runs fine."
+  zh: "小凯给游戏写了一个小小的结尾。他运行的时候会发生什么？选出 Python 会报的错误，如果能正常运行就选 none。"
+code:
+  en: |
+    lives = 0
+    if lives == 0:
+    print("Game over")
+  zh: |
+    lives = 0
+    if lives == 0:
+    print("游戏结束")
+ask: error
+choices: [IndentationError, NameError, none]
+choice_tags:
+  none: [syntax.indent]
+explain:
+  en: "A line that ends with a colon starts a block, and Python needs at least one line moved right under it. Here the print is at the left edge, so the if has an empty block: IndentationError."
+  zh: "以冒号结尾的行会开始一个代码块，Python 要求它下面至少有一行往右缩进。这里的 print 靠在最左边，所以 if 的代码块是空的：IndentationError（缩进错误）。"
+hints:
+  - { en: "What should come right after a line that ends with a colon?", zh: "以冒号结尾的行下面，应该紧跟着什么？" }
+  - { en: "The lines inside an if must be moved right. Is the print moved right?", zh: "if 里面的行必须往右缩进。这个 print 缩进了吗？" }

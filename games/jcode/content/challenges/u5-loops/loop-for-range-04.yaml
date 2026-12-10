@@ -1,0 +1,34 @@
+# Write a program: repeat a line as many times as the user asks.
+id: loop-for-range-04
+kp: loop.for_range
+also: [io.input, types.convert]
+type: write_program
+difficulty: 2
+title: { en: Jump rope, zh: 跳绳 }
+story:
+  en: "Zoe wants a jump-rope helper. The program asks how many jumps, then prints Jump! that many times, one per line."
+  zh: "佐伊想要一个跳绳小助手。程序先问要跳几下，然后打印同样多次“跳！”，每次一行。"
+starter:
+  en: |
+    jumps = int(input("How many jumps? "))
+    # your code here: print Jump! that many times
+  zh: |
+    jumps = int(input("要跳几下？"))
+    # 在这里写代码：把“跳！”打印这么多次
+solution:
+  en: |
+    jumps = int(input("How many jumps? "))
+    for i in range(jumps):
+        print("Jump!")
+  zh: |
+    jumps = int(input("要跳几下？"))
+    for i in range(jumps):
+        print("跳！")
+tests:
+  - { kind: stdout, stdin: "3\n", expect_stdout: { en: "Jump!\nJump!\nJump!\n", zh: "跳！\n跳！\n跳！\n" }, visible: true, tags_on_fail: [loop.range_end] }
+  - { kind: stdout, stdin: "1\n", expect_stdout: { en: "Jump!\n", zh: "跳！\n" }, visible: true, tags_on_fail: [loop.range_end] }
+  - { kind: stdout, stdin: "5\n", expect_stdout: { en: "Jump!\nJump!\nJump!\nJump!\nJump!\n", zh: "跳！\n跳！\n跳！\n跳！\n跳！\n" }, tags_on_fail: [loop.range_end] }
+hints:
+  - { en: "Which line should happen many times? How many times exactly?", zh: "哪一行要发生很多次？到底要几次？" }
+  - { en: "for i in range(n) repeats the indented lines n times. Here, n is a variable.", zh: "for i in range(n) 会把缩进的行重复 n 次。这里的 n 可以是一个变量。" }
+  - { en: "Under the input line, write a for line using jumps, then an indented print.", zh: "在 input 那一行下面，写一行用到 jumps 的 for，再写一行缩进的 print。" }

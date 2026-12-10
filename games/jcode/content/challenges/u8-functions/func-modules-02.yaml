@@ -1,0 +1,44 @@
+# Fix the bug: after import shapes, the function must be called as shapes.square.
+id: func-modules-02
+kp: func.modules
+also: [io.input, debug.read_traceback]
+type: fix_bug
+difficulty: 2
+title: { en: Where Is square?, zh: square 在哪里？ }
+story:
+  en: "square lives in the file shapes.py. The program imports shapes, but it crashes when it uses square. Fix it!"
+  zh: "square 住在文件 shapes.py 里。程序导入了 shapes，可一用 square 就崩溃了。把它修好！"
+files:
+  shapes.py: |
+    def square(n):
+        return n * n
+starter:
+  en: |
+    import shapes
+
+    side = int(input("Side length? "))
+    print("Area:", square(side))
+  zh: |
+    import shapes
+
+    side = int(input("边长是多少？"))
+    print("面积", square(side))
+solution:
+  en: |
+    import shapes
+
+    side = int(input("Side length? "))
+    print("Area:", shapes.square(side))
+  zh: |
+    import shapes
+
+    side = int(input("边长是多少？"))
+    print("面积", shapes.square(side))
+tests:
+  - { kind: stdout, stdin: "3\n", expect_stdout: { en: "Area: 9\n", zh: "面积 9\n" }, visible: true, tags_on_fail: [func.module_prefix] }
+  - { kind: stdout, stdin: "5\n", expect_stdout: { en: "Area: 25\n", zh: "面积 25\n" }, visible: true, tags_on_fail: [func.module_prefix] }
+  - { kind: stdout, stdin: "0\n", expect_stdout: { en: "Area: 0\n", zh: "面积 0\n" }, tags_on_fail: [func.module_prefix] }
+hints:
+  - { en: "Read the error: which name does Python say is not defined?", zh: "读一读错误信息：Python 说哪个名字没有定义？" }
+  - { en: "import shapes brings in the whole file as shapes. Its functions live inside it, so you have to say where to find them.", zh: "import shapes 会把整个文件当作 shapes 带进来。函数都住在它里面，所以你得说清楚去哪里找。" }
+  - { en: "Change the call on the last line: put the module's name and a dot in front of the function name.", zh: "改最后一行的调用：在函数名前面加上模块名和一个点。" }

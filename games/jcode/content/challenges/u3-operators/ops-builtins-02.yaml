@@ -1,0 +1,36 @@
+# Fix the bug: round() hands back a new value, but it was never stored.
+id: ops-builtins-02
+kp: ops.builtins
+also: [var.reassign]
+type: fix_bug
+difficulty: 2
+title: { en: Round it off, zh: 四舍五入 }
+story:
+  en: "Lin's program should round a score to a whole number. But for 7.6 it still prints 7.6 instead of 8. Fix it!"
+  zh: "小林的程序应该把分数四舍五入成整数。可是输入 7.6 时，它还是打印 7.6，而不是 8。把它修好！"
+starter:
+  en: |
+    score = float(input("Your score: "))
+    round(score)
+    print("Rounded:", score)
+  zh: |
+    score = float(input("你的分数："))
+    round(score)
+    print("四舍五入是", score)
+solution:
+  en: |
+    score = float(input("Your score: "))
+    score = round(score)
+    print("Rounded:", score)
+  zh: |
+    score = float(input("你的分数："))
+    score = round(score)
+    print("四舍五入是", score)
+tests:
+  - { kind: stdout, stdin: "7.6\n", expect_stdout: { en: "Rounded: 8\n", zh: "四舍五入是 8\n" }, visible: true, tags_on_fail: [ops.result_not_saved] }
+  - { kind: stdout, stdin: "3.2\n", expect_stdout: { en: "Rounded: 3\n", zh: "四舍五入是 3\n" }, visible: true, tags_on_fail: [ops.result_not_saved] }
+  - { kind: stdout, stdin: "9.9\n", expect_stdout: { en: "Rounded: 10\n", zh: "四舍五入是 10\n" }, tags_on_fail: [ops.result_not_saved] }
+hints:
+  - { en: "round(score) works out the answer. Where does that answer go?", zh: "round(score) 算出了答案。这个答案去哪儿了？" }
+  - { en: "round does not change score. It hands back a new number, and you have to keep it.", zh: "round 不会改变 score。它交回一个新的数，你得把它留住。" }
+  - { en: "On line 2, store what round gives back, or print it directly.", zh: "在第 2 行，把 round 交回的值存起来，或者直接把它打印出来。" }

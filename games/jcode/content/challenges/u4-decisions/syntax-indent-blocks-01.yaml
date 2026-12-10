@@ -1,0 +1,34 @@
+# Predict: every indented line under the if belongs to its block, not just the first one.
+id: syntax-indent-blocks-01
+kp: syntax.indent_blocks
+also: [cond.if, str.fstring]
+type: predict
+difficulty: 1
+title: { en: Hat shop, zh: 帽子店 }
+story:
+  en: "Zoe has 3 coins. A hat costs 5 coins. What will this program print?"
+  zh: "佐伊有 3 枚金币，一顶帽子要 5 枚金币。这个程序会打印出什么？"
+code:
+  en: |
+    coins = 3
+    if coins >= 5:
+        print("You buy a hat!")
+        coins = coins - 5
+    print(f"Coins left: {coins}")
+  zh: |
+    coins = 3
+    if coins >= 5:
+        print("你买了一顶帽子！")
+        coins = coins - 5
+    print(f"剩下的金币：{coins}")
+choices:
+  en: ["Coins left: 3", "Coins left: -2", "You buy a hat!\nCoins left: -2"]
+  zh: ["剩下的金币：3", "剩下的金币：-2", "你买了一顶帽子！\n剩下的金币：-2"]
+choice_tags:
+  "Coins left: -2": [syntax.indent]
+explain:
+  en: "Both lines moved right under the if are inside its block. 3 >= 5 is False, so Python skips both of them, and coins stays 3. The last print is not moved right, so it always runs."
+  zh: "if 下面往右缩进的两行都在它的代码块里。3 >= 5 是 False，所以 Python 把这两行都跳过了，coins 还是 3。最后的 print 没有缩进，所以它总是会运行。"
+hints:
+  - { en: "Is 3 >= 5 True or False?", zh: "3 >= 5 是 True 还是 False？" }
+  - { en: "Count the lines that are moved right under the if. All of them belong to the if, not just the first.", zh: "数一数 if 下面往右缩进了几行。它们全都属于这个 if，不只是第一行。" }

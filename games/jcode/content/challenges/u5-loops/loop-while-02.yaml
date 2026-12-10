@@ -1,0 +1,53 @@
+# Fix the bug: the counter line is not indented, so it is outside the while loop.
+id: loop-while-02
+kp: loop.while
+also: [syntax.indent_blocks, io.input]
+type: fix_bug
+difficulty: 2
+title: { en: Saving for a game, zh: 攒钱买游戏 }
+story:
+  en: "Mia saves 7 coins every week. The program asks the price of a game and should print how many weeks she needs to save. It always says 1 week! Fix it."
+  zh: "米娅每周存 7 个硬币。程序先问游戏的价格，然后应该打印她要存几周。可它总是说 1 周！把它修好。"
+starter:
+  en: |
+    price = int(input("Price of the game? "))
+    money = 0
+    weeks = 0
+    while money < price:
+        money = money + 7
+    weeks = weeks + 1
+    print(weeks)
+  zh: |
+    price = int(input("游戏的价格是多少？"))
+    money = 0
+    weeks = 0
+    while money < price:
+        money = money + 7
+    weeks = weeks + 1
+    print(weeks)
+solution:
+  en: |
+    price = int(input("Price of the game? "))
+    money = 0
+    weeks = 0
+    while money < price:
+        money = money + 7
+        weeks = weeks + 1
+    print(weeks)
+  zh: |
+    price = int(input("游戏的价格是多少？"))
+    money = 0
+    weeks = 0
+    while money < price:
+        money = money + 7
+        weeks = weeks + 1
+    print(weeks)
+tests:
+  - { kind: stdout, stdin: "30\n", expect_stdout: "5\n", visible: true, tags_on_fail: [syntax.indent] }
+  - { kind: stdout, stdin: "14\n", expect_stdout: "2\n", visible: true, tags_on_fail: [syntax.indent] }
+  - { kind: stdout, stdin: "50\n", expect_stdout: "8\n", tags_on_fail: [syntax.indent] }
+  - { kind: stdout, stdin: "0\n", expect_stdout: "0\n", tags_on_fail: [syntax.indent] }
+hints:
+  - { en: "Which lines should happen every week? Are they all inside the loop?", zh: "哪些行应该每周都做一次？它们都在循环里面吗？" }
+  - { en: "Only the indented lines under while repeat. A line moved back to the left runs once, after the loop ends.", zh: "只有 while 下面缩进的行才会重复。退回到左边的行只在循环结束后运行一次。" }
+  - { en: "Look at the line that adds 1 to weeks. How far is it indented?", zh: "看看给 weeks 加 1 的那一行。它缩进了多少？" }

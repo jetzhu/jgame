@@ -1,0 +1,26 @@
+# Predict: and needs both, or needs one, not flips.
+id: bool-logic-01
+kp: bool.logic
+type: predict
+difficulty: 1
+title: { en: Beach day?, zh: 去海边吗？ }
+story:
+  en: "Lin wants to go to the beach. Today it is sunny, but it is not warm. What will this program print?"
+  zh: "小林想去海边。今天出太阳了，可是不暖和。这个程序会打印出什么？"
+code: |
+  sunny = True
+  warm = False
+  print(sunny and warm)
+  print(sunny or warm)
+  print(not warm)
+choices: ["False\nTrue\nTrue", "True\nFalse\nTrue", "True\nTrue\nTrue", "False\nFalse\nTrue"]
+choice_tags:
+  "True\nFalse\nTrue": [bool.and_or_mixup]
+  "True\nTrue\nTrue": [bool.and_or_mixup]
+  "False\nFalse\nTrue": [bool.and_or_mixup]
+explain:
+  en: "and is True only when both sides are True. warm is False, so sunny and warm is False. or needs just one True side: sunny is True, so it is True. not flips a value: not False is True."
+  zh: "and 只有两边都是 True 时才是 True。warm 是 False，所以 sunny and warm 是 False。or 只要有一边是 True 就行：sunny 是 True，所以结果是 True。not 会把值反过来：not False 就是 True。"
+hints:
+  - { en: "and asks: are BOTH True? or asks: is AT LEAST ONE True?", zh: "and 问的是：两个都是 True 吗？or 问的是：至少有一个是 True 吗？" }
+  - { en: "not turns True into False, and False into True.", zh: "not 会把 True 变成 False，把 False 变成 True。" }

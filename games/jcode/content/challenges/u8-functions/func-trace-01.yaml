@@ -1,0 +1,41 @@
+# Predict: the body runs at the moment of the call, even when the result is stored in a variable.
+id: func-trace-01
+kp: func.trace
+also: [func.return]
+type: predict
+difficulty: 2
+title: { en: Pizza Shop, zh: 披萨店 }
+story:
+  en: "make_pizza prints a message while it works, then gives back the pizza. What will this program print, in what order?"
+  zh: "make_pizza 在干活时会打印一句话，然后交回做好的披萨。这个程序会按什么顺序打印出什么？"
+code:
+  en: |
+    def make_pizza(topping):
+        print("Making", topping)
+        return topping + " pizza"
+
+    print("Order up!")
+    food = make_pizza("cheese")
+    print("Here is your", food)
+  zh: |
+    def make_pizza(topping):
+        print("正在做", topping)
+        return topping + "披萨"
+
+    print("来订单啦！")
+    food = make_pizza("芝士")
+    print("你的", food, "做好了")
+choices:
+  en: ["Order up!\nMaking cheese\nHere is your cheese pizza", "Making cheese\nOrder up!\nHere is your cheese pizza", "Order up!\nHere is your cheese pizza", "Order up!\nHere is your cheese pizza\nMaking cheese"]
+  zh: ["来订单啦！\n正在做 芝士\n你的 芝士披萨 做好了", "正在做 芝士\n来订单啦！\n你的 芝士披萨 做好了", "来订单啦！\n你的 芝士披萨 做好了", "来订单啦！\n你的 芝士披萨 做好了\n正在做 芝士"]
+choice_tags:
+  "Making cheese\nOrder up!\nHere is your cheese pizza": [func.def_runs]
+  "Order up!\nHere is your cheese pizza": [func.def_runs]
+  "Order up!\nHere is your cheese pizza\nMaking cheese": [func.def_runs]
+explain:
+  en: "The def prints nothing by itself. Python prints Order up! first. On the next line it calls make_pizza: it jumps into the function, prints Making cheese, and comes back with \"cheese pizza\", which goes into food. Then the last line prints it."
+  zh: "def 自己什么也不打印。Python 先打印“来订单啦！”。下一行调用 make_pizza：Python 跳进函数，打印“正在做 芝士”，然后带着 \"芝士披萨\" 回来，存进 food。最后一行再把它打印出来。"
+hints:
+  - { en: "Which line runs first: the def, or the first print outside it?", zh: "先运行的是哪一行：def，还是函数外面的第一个 print？" }
+  - { en: "food = make_pizza(...) does two things: it runs the function right now, then stores what comes back.", zh: "food = make_pizza(...) 做了两件事：马上运行这个函数，再把交回来的值存起来。" }
+  - { en: "Follow Python into the function and back out, one line at a time.", zh: "跟着 Python 一行一行地走进函数，再走出来。" }

@@ -101,18 +101,18 @@ export class PyRunner {
   }
 
   /** Run a whole program. Resolves {ok, error, interrupted, truncated, reason?: 'timeout'|'stopped'}. */
-  run(code, { showTypes = false } = {}) {
-    return this.submit({ type: 'run', code, showTypes });
+  run(code, { showTypes = false, files = null } = {}) {
+    return this.submit({ type: 'run', code, showTypes, files });
   }
 
   /** Run challenge tests. Resolves {compile_error, results, passed, total, timed_out, reason?}. */
-  test(code, tests, { onTest } = {}) {
-    return this.submit({ type: 'test', code, tests }, onTest);
+  test(code, tests, { onTest, files = null } = {}) {
+    return this.submit({ type: 'test', code, tests, files }, onTest);
   }
 
   /** Run a snippet the learner reads: {stdout, error, value_repr, type_name} (predict / type-detective answers). */
-  inspect(code, probe) {
-    return this.submit({ type: 'inspect', code, probe });
+  inspect(code, probe, files = null) {
+    return this.submit({ type: 'inspect', code, probe, files });
   }
 
   /** Static findings (AST signals) for the classifier. */

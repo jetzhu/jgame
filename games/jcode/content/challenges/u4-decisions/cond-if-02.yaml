@@ -1,0 +1,40 @@
+# Fix the bug: an if line ends with a colon.
+id: cond-if-02
+kp: cond.if
+also: [bool.compare, io.input]
+type: fix_bug
+difficulty: 1
+title: { en: Hot day, zh: 大热天 }
+story:
+  en: "Leo's weather helper should say \"Hot! Drink lots of water.\" when it is over 30 degrees. But Python won't run it. Fix it!"
+  zh: "小乐的天气小助手在气温超过 30 度时，应该说“好热！多喝水。”。可 Python 不肯运行它。把它修好！"
+starter:
+  en: |
+    temp = int(input("Temperature: "))
+    if temp > 30
+        print("Hot! Drink lots of water.")
+    print("Have a nice day")
+  zh: |
+    temp = int(input("今天多少度？"))
+    if temp > 30
+        print("好热！多喝水。")
+    print("祝你今天愉快")
+solution:
+  en: |
+    temp = int(input("Temperature: "))
+    if temp > 30:
+        print("Hot! Drink lots of water.")
+    print("Have a nice day")
+  zh: |
+    temp = int(input("今天多少度？"))
+    if temp > 30:
+        print("好热！多喝水。")
+    print("祝你今天愉快")
+tests:
+  - { kind: stdout, stdin: "35\n", expect_stdout: { en: "Hot! Drink lots of water.\nHave a nice day\n", zh: "好热！多喝水。\n祝你今天愉快\n" }, visible: true, tags_on_fail: [syntax.missing_colon] }
+  - { kind: stdout, stdin: "20\n", expect_stdout: { en: "Have a nice day\n", zh: "祝你今天愉快\n" }, visible: true, tags_on_fail: [syntax.missing_colon] }
+  - { kind: stdout, stdin: "30\n", expect_stdout: { en: "Have a nice day\n", zh: "祝你今天愉快\n" }, tags_on_fail: [cond.boundary] }
+hints:
+  - { en: "Read the error. Which line does Python complain about?", zh: "读一读错误信息。Python 在抱怨哪一行？" }
+  - { en: "A line that starts a block, like an if, must end with a special mark. Then the block is indented under it.", zh: "开始一个代码块的行（比如 if）结尾必须有一个特别的符号，下面的代码块再往右缩进。" }
+  - { en: "Look at the very end of the if line.", zh: "看看 if 那一行的最末尾。" }

@@ -1,0 +1,40 @@
+# Write a function: return early from inside a loop as soon as the answer is found.
+id: func-return-patterns-04
+kp: func.return_patterns
+also: [loop.range_args, ops.intdiv_mod]
+type: write_function
+difficulty: 3
+title: { en: Next Boss Level, zh: 下一个 Boss 关 }
+story:
+  en: "In Ava's game, every level number that divides evenly by 7 has a boss (7, 14, 21...). Write next_boss(level) that gives back the first boss level after level. next_boss(10) should give back 14."
+  zh: "在艾娃的游戏里，关卡号能被 7 整除的关都有 Boss（7、14、21……）。编写函数 next_boss(level)，交回 level 之后的第一个 Boss 关。next_boss(10) 应该交回 14。"
+starter:
+  en: |
+    def next_boss(level):
+        # your code here
+        pass
+
+
+    print(next_boss(10))
+  zh: |
+    def next_boss(level):
+        # 在这里写代码
+        pass
+
+
+    print(next_boss(10))
+solution: |
+  def next_boss(level):
+      for n in range(level + 1, level + 8):
+          if n % 7 == 0:
+              return n
+tests:
+  - { kind: call, fn: next_boss, args: [10], expect: 14, visible: true, tags_on_fail: [func.return_in_loop] }
+  - { kind: call, fn: next_boss, args: [0], expect: 7, visible: true, tags_on_fail: [func.return_in_loop] }
+  - { kind: call, fn: next_boss, args: [14], expect: 21, tags_on_fail: [cond.boundary] }
+  - { kind: call, fn: next_boss, args: [20], expect: 21, tags_on_fail: [func.return_in_loop] }
+  - { kind: call, fn: next_boss, args: [6], expect: 7, tags_on_fail: [cond.boundary] }
+hints:
+  - { en: "Try it by hand: after level 10, check 11, 12, 13, 14... Where do you stop?", zh: "先用手算：10 之后，检查 11、12、13、14……你在哪里停下？" }
+  - { en: "Use a loop that counts up from the level after this one. The moment a number divides evenly by 7 (remainder 0), return it. That ends the loop and the function together.", zh: "用循环从下一关开始往上数。一旦某个数能被 7 整除（余数是 0），马上 return 它。这样循环和函数会一起结束。" }
+  - { en: "Be careful: next_boss(14) must not give back 14. The answer comes after level. Don't put a return in an else inside the loop.", zh: "小心：next_boss(14) 不能交回 14，答案要在 level 之后。也不要在循环里的 else 中写 return。" }

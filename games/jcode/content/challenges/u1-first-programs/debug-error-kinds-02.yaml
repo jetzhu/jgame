@@ -1,0 +1,28 @@
+# Type detective (error): a logic error is NOT an error message. The program runs and gives a wrong answer.
+id: debug-error-kinds-02
+kp: debug.error_kinds
+also: [basics.comments]
+type: type_detective
+difficulty: 2
+title: { en: Dog legs, zh: 狗狗的腿 }
+story:
+  en: "Omar wants to know how many legs 3 dogs have (4 legs each). Will Python stop with an error?"
+  zh: "小欧想知道 3 只狗一共有几条腿（每只 4 条）。Python 会报错停下吗？"
+code:
+  en: |
+    # How many legs do 3 dogs have?
+    print("Legs:", 3 + 4)
+  zh: |
+    # 3 只狗一共有几条腿？
+    print("腿的数量：", 3 + 4)
+ask: error
+choices: [none, SyntaxError, NameError]
+choice_tags:
+  SyntaxError: [debug.error_kind_mixup]
+  NameError: [debug.error_kind_mixup]
+explain:
+  en: "The code is written correctly, so Python runs it happily and prints 7. But 3 dogs have 3 * 4 = 12 legs! Python can't know what Omar meant. A program that runs fine but gives the wrong answer has a logic error, and only a person checking the answer can catch it."
+  zh: "这段代码的写法没有问题，所以 Python 高高兴兴地运行了，打印出 7。可是 3 只狗有 3 * 4 = 12 条腿！Python 不知道小欧心里想的是什么。程序能顺利运行、答案却不对，这叫逻辑错误，只有人去检查答案才能发现。"
+hints:
+  - { en: "Is there anything wrong with how the code is written: brackets, quotes, names?", zh: "代码的写法有问题吗？比如括号、引号、名字？" }
+  - { en: "Python does exactly what you write, not what you mean. Does 3 + 4 give the number of legs?", zh: "Python 只做你写的事，不管你心里想的是什么。3 + 4 算出来的是腿的数量吗？" }

@@ -1,0 +1,55 @@
+# Fix the bug: the function returns the new value, but the caller never stores it.
+id: func-scope-03
+kp: func.scope
+also: [func.return]
+type: fix_bug
+difficulty: 2
+title: { en: Hungry Dragon, zh: 饥饿的小龙 }
+story:
+  en: "Your pet dragon starts with hunger 10. Each feed lowers it by 2. After two meals it should be 6, but the program still says 10. Fix it!"
+  zh: "你的宠物小龙一开始的饥饿值是 10。每喂一次会降低 2。喂两次以后应该是 6，可程序显示的还是 10。把它修好！"
+starter:
+  en: |
+    def feed(hunger):
+        hunger = hunger - 2
+        return hunger
+
+    hunger = 10
+    feed(hunger)
+    feed(hunger)
+    print("Hunger:", hunger)
+  zh: |
+    def feed(hunger):
+        hunger = hunger - 2
+        return hunger
+
+    hunger = 10
+    feed(hunger)
+    feed(hunger)
+    print("饥饿值", hunger)
+solution:
+  en: |
+    def feed(hunger):
+        hunger = hunger - 2
+        return hunger
+
+    hunger = 10
+    hunger = feed(hunger)
+    hunger = feed(hunger)
+    print("Hunger:", hunger)
+  zh: |
+    def feed(hunger):
+        hunger = hunger - 2
+        return hunger
+
+    hunger = 10
+    hunger = feed(hunger)
+    hunger = feed(hunger)
+    print("饥饿值", hunger)
+tests:
+  - { kind: stdout, expect_stdout: { en: "Hunger: 6\n", zh: "饥饿值 6\n" }, visible: true, tags_on_fail: [func.local_var, var.forgot_store_back] }
+  - { kind: call, fn: feed, args: [7], expect: 5, tags_on_fail: [func.return_none] }
+hints:
+  - { en: "feed changes hunger inside the function. Is that the same hunger as the one outside?", zh: "feed 在函数里面改了 hunger。它和外面的 hunger 是同一个吗？" }
+  - { en: "The hunger inside feed is a local variable. The only way the new value gets out is the return, and someone has to catch it.", zh: "feed 里面的 hunger 是局部变量。新值只能靠 return 带出来，而且外面得有人把它接住。" }
+  - { en: "Change the two lines that call feed so the value it gives back is stored.", zh: "改一改调用 feed 的那两行，把它交回的值存起来。" }

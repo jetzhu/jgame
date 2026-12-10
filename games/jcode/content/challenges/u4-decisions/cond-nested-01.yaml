@@ -1,0 +1,43 @@
+# Predict: an inner if/else, and an outer else that belongs to the outer if.
+id: cond-nested-01
+kp: cond.nested
+also: [cond.else_elif, syntax.indent_blocks]
+type: predict
+difficulty: 2
+title: { en: Rainy morning, zh: 下雨的早上 }
+story:
+  en: "It is raining, and Kai left his umbrella at home. How will he get to school? What will this program print?"
+  zh: "外面在下雨，小凯把伞忘在家里了。他会怎么去学校？这个程序会打印出什么？"
+code:
+  en: |
+    raining = True
+    has_umbrella = False
+    if raining:
+        if has_umbrella:
+            print("Walk to school")
+        else:
+            print("Take the bus")
+    else:
+        print("Ride your bike")
+  zh: |
+    raining = True
+    has_umbrella = False
+    if raining:
+        if has_umbrella:
+            print("走路去学校")
+        else:
+            print("坐公交车")
+    else:
+        print("骑自行车")
+choices:
+  en: ["Take the bus", "Ride your bike", "Take the bus\nRide your bike"]
+  zh: ["坐公交车", "骑自行车", "坐公交车\n骑自行车"]
+choice_tags:
+  "Ride your bike": [cond.else_belongs]
+  "Take the bus\nRide your bike": [cond.else_belongs]
+explain:
+  en: "raining is True, so Python goes inside the outer if. There it asks the inner question: has_umbrella is False, so the inner else runs: Take the bus. The last else is lined up with the outer if, so it only runs when it is not raining."
+  zh: "raining 是 True，所以 Python 进入外面那个 if。在里面它再问里面的问题：has_umbrella 是 False，所以运行里面的 else：坐公交车。最后那个 else 和外面的 if 对齐，所以只有不下雨的时候它才会运行。"
+hints:
+  - { en: "Start with the outer question: is it raining? Then go inside and ask the inner one.", zh: "先看外面的问题：在下雨吗？然后进到里面，再问里面的问题。" }
+  - { en: "An else belongs to the if it is lined up with. Which if is the last else lined up with?", zh: "else 属于和它对齐的那个 if。最后那个 else 和哪个 if 对齐？" }

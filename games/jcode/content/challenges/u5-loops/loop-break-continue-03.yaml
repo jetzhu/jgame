@@ -1,0 +1,48 @@
+# Fix the bug: continue should be break, so the search stops once the treasure is found.
+id: loop-break-continue-03
+kp: loop.break_continue
+also: [cond.if, io.input]
+type: fix_bug
+difficulty: 2
+title: { en: Treasure hunt, zh: 寻宝 }
+story:
+  en: "The treasure is hidden in one of 10 boxes. The program opens box 1, 2, 3… and should stop as soon as it finds the treasure. But it keeps opening boxes! Fix it."
+  zh: "宝藏藏在 10 个箱子中的一个里。程序依次打开 1 号、2 号、3 号箱子……找到宝藏就应该马上停下。可它还在一直开箱子！把它修好。"
+starter:
+  en: |
+    treasure = int(input("Which box has the treasure? "))
+    for box in range(1, 11):
+        print("Opening box", box)
+        if box == treasure:
+            print("Found it!")
+            continue
+  zh: |
+    treasure = int(input("宝藏在几号箱子？"))
+    for box in range(1, 11):
+        print("打开", box, "号箱子")
+        if box == treasure:
+            print("找到了！")
+            continue
+solution:
+  en: |
+    treasure = int(input("Which box has the treasure? "))
+    for box in range(1, 11):
+        print("Opening box", box)
+        if box == treasure:
+            print("Found it!")
+            break
+  zh: |
+    treasure = int(input("宝藏在几号箱子？"))
+    for box in range(1, 11):
+        print("打开", box, "号箱子")
+        if box == treasure:
+            print("找到了！")
+            break
+tests:
+  - { kind: stdout, stdin: "3\n", expect_stdout: { en: "Opening box 1\nOpening box 2\nOpening box 3\nFound it!\n", zh: "打开 1 号箱子\n打开 2 号箱子\n打开 3 号箱子\n找到了！\n" }, visible: true, tags_on_fail: [loop.break_vs_continue] }
+  - { kind: stdout, stdin: "1\n", expect_stdout: { en: "Opening box 1\nFound it!\n", zh: "打开 1 号箱子\n找到了！\n" }, visible: true, tags_on_fail: [loop.break_vs_continue] }
+  - { kind: stdout, stdin: "10\n", expect_stdout: { en: "Opening box 1\nOpening box 2\nOpening box 3\nOpening box 4\nOpening box 5\nOpening box 6\nOpening box 7\nOpening box 8\nOpening box 9\nOpening box 10\nFound it!\n", zh: "打开 1 号箱子\n打开 2 号箱子\n打开 3 号箱子\n打开 4 号箱子\n打开 5 号箱子\n打开 6 号箱子\n打开 7 号箱子\n打开 8 号箱子\n打开 9 号箱子\n打开 10 号箱子\n找到了！\n" } }
+hints:
+  - { en: "Type 3. After Found it!, what does the program do next?", zh: "输入 3。打印“找到了！”以后，程序接着做了什么？" }
+  - { en: "continue only skips to the next round, so the loop goes on. Which word leaves the loop completely?", zh: "continue 只是跳到下一轮，所以循环还会继续。哪个词能让程序彻底跳出循环？" }
+  - { en: "Change the last line of the program.", zh: "改一改程序的最后一行。" }

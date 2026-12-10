@@ -1,0 +1,34 @@
+# Predict the output: with f, {name} is replaced by the value; without f, the braces print as they are.
+id: str-fstring-01
+kp: str.fstring
+also: [var.assign]
+type: predict
+difficulty: 1
+title: { en: The magic f, zh: 神奇的 f }
+story:
+  en: "The two print lines are almost the same. Spot the difference! What will this program print?"
+  zh: "这两行 print 几乎一模一样。找找不同！这个程序会打印出什么？"
+code:
+  en: |
+    name = "Zoe"
+    age = 11
+    print(f"{name} is {age}")
+    print("{name} is {age}")
+  zh: |
+    name = "佐伊"
+    age = 11
+    print(f"{name}今年{age}岁")
+    print("{name}今年{age}岁")
+choices:
+  en: ["Zoe is 11\n{name} is {age}", "Zoe is 11\nZoe is 11", "{name} is {age}\n{name} is {age}", "name is age\n{name} is {age}"]
+  zh: ["佐伊今年11岁\n{name}今年{age}岁", "佐伊今年11岁\n佐伊今年11岁", "{name}今年{age}岁\n{name}今年{age}岁", "name今年age岁\n{name}今年{age}岁"]
+choice_tags:
+  "Zoe is 11\nZoe is 11": [str.fstring_missing_f]
+  "{name} is {age}\n{name} is {age}": [str.fstring_missing_f]
+  "name is age\n{name} is {age}": [types.name_vs_text]
+explain:
+  en: "The f before the quote makes an f-string: Python swaps each {name} for the value in that variable, so line 3 prints Zoe is 11. Line 4 has no f, so it is plain text and the braces are printed just as they are."
+  zh: "引号前面的 f 让它变成 f-字符串：Python 会把每个 {name} 换成那个变量里的值，所以第 3 行打印“佐伊今年11岁”。第 4 行没有 f，它只是普通的文字，大括号会原样打印出来。"
+hints:
+  - { en: "Look right before the first quote on each print line. What is different?", zh: "看看每行 print 第一个引号的前面。有什么不同？" }
+  - { en: "In an f-string, {name} means \"put the value of name here\". Without the f, it is just text.", zh: "在 f-字符串里，{name} 表示“把 name 的值放在这里”。没有 f 的话，它就只是文字。" }

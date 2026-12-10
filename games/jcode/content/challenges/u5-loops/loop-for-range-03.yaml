@@ -1,0 +1,29 @@
+# Fix the bug: range(5) starts at 0, so the laps print 0-4 instead of 1-5.
+id: loop-for-range-03
+kp: loop.for_range
+type: fix_bug
+difficulty: 2
+title: { en: Lap zero?, zh: 第 0 圈？ }
+story:
+  en: "Leo runs 5 laps. The program should print Lap 1 up to Lap 5, but it starts at Lap 0. Fix it."
+  zh: "利奥要跑 5 圈。程序应该打印第 1 圈到第 5 圈，可它却从第 0 圈开始。把它修好。"
+starter:
+  en: |
+    for lap in range(5):
+        print("Lap", lap)
+  zh: |
+    for lap in range(5):
+        print("第", lap, "圈")
+solution:
+  en: |
+    for lap in range(5):
+        print("Lap", lap + 1)
+  zh: |
+    for lap in range(5):
+        print("第", lap + 1, "圈")
+tests:
+  - { kind: stdout, expect_stdout: { en: "Lap 1\nLap 2\nLap 3\nLap 4\nLap 5\n", zh: "第 1 圈\n第 2 圈\n第 3 圈\n第 4 圈\n第 5 圈\n" }, visible: true, tags_on_fail: [loop.range_from_zero] }
+hints:
+  - { en: "Run it. The loop runs 5 times, which is right. What is wrong with the numbers?", zh: "运行一下。循环跑了 5 次，这没错。那数字哪里不对？" }
+  - { en: "range(5) gives 0, 1, 2, 3, 4. Each number is one smaller than the lap number you want.", zh: "range(5) 给出 0、1、2、3、4。每个数都比你想要的圈数小 1。" }
+  - { en: "Change what gets printed, so it shows a number one bigger than lap.", zh: "改一改打印的内容，让它显示比 lap 大 1 的数。" }

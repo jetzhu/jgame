@@ -1,0 +1,39 @@
+# Write a program: a multiplying accumulator starts at 1, not 0.
+id: loop-accumulator-04
+kp: loop.accumulator
+also: [io.input]
+type: write_program
+difficulty: 3
+title: { en: The magic bean, zh: 魔法豆 }
+story:
+  en: "Omar's magic bean plant is 1 cm tall. Every day it doubles: 2 cm, then 4 cm, then 8 cm… Ask how many days pass, then use a loop to print how tall the plant is."
+  zh: "奥马尔的魔法豆苗有 1 厘米高。它每天长到原来的 2 倍：2 厘米、4 厘米、8 厘米……先问过了几天，再用循环算出并打印豆苗有多高。"
+starter:
+  en: |
+    days = int(input("How many days? "))
+    # your code here
+  zh: |
+    days = int(input("过了几天？"))
+    # 在这里写代码
+solution:
+  en: |
+    days = int(input("How many days? "))
+    height = 1
+    for day in range(days):
+        height = height * 2
+    print(height)
+  zh: |
+    days = int(input("过了几天？"))
+    height = 1
+    for day in range(days):
+        height = height * 2
+    print(height)
+tests:
+  - { kind: stdout, stdin: "3\n", expect_stdout: "8\n", visible: true, tags_on_fail: [loop.accumulator_start, loop.reset_inside, loop.print_inside] }
+  - { kind: stdout, stdin: "1\n", expect_stdout: "2\n", visible: true, tags_on_fail: [loop.range_end] }
+  - { kind: stdout, stdin: "0\n", expect_stdout: "1\n" }
+  - { kind: stdout, stdin: "10\n", expect_stdout: "1024\n", tags_on_fail: [loop.reset_inside, loop.print_inside] }
+hints:
+  - { en: "Before the loop, how tall is the plant? That is where your variable starts.", zh: "循环开始前，豆苗有多高？你的变量就从这个数开始。" }
+  - { en: "Each day, the new height is the old height times 2. Store it back in the same variable.", zh: "每过一天，新的高度 = 旧的高度 × 2。把结果存回同一个变量。" }
+  - { en: "Set the height before the loop, double it inside the loop, and print it once after the loop.", zh: "在循环前设好高度，在循环里把它翻倍，在循环后打印一次。" }

@@ -1,0 +1,58 @@
+# Fix the bug: the else is lined up with the outer if, but it belongs to the inner one.
+id: cond-nested-04
+kp: cond.nested
+also: [syntax.indent_blocks, io.input]
+type: fix_bug
+difficulty: 3
+title: { en: Grow a bit more, zh: 再长高一点 }
+story:
+  en: "Kids 8 and older get measured. If they are shorter than 120 cm, the sign should say \"Grow a bit more!\". Younger kids only hear \"Next, please!\". But Mia (9 years, 110 cm) gets no message, and Sam (6 years) is told to grow! Fix it."
+  zh: "8 岁及以上的小朋友要量身高。如果不到 120 厘米，牌子应该说“再长高一点吧！”。年龄更小的小朋友只会听到“下一位！”。可是米娅（9 岁，110 厘米）什么提示都没收到，小山（6 岁）却被叫去长高！把它修好。"
+starter:
+  en: |
+    age = int(input("How old are you? "))
+    height = int(input("How tall are you (cm)? "))
+    if age >= 8:
+        if height >= 120:
+            print("Have fun on the ride!")
+    else:
+        print("Grow a bit more!")
+    print("Next, please!")
+  zh: |
+    age = int(input("你几岁了？"))
+    height = int(input("你多高（厘米）？"))
+    if age >= 8:
+        if height >= 120:
+            print("玩得开心！")
+    else:
+        print("再长高一点吧！")
+    print("下一位！")
+solution:
+  en: |
+    age = int(input("How old are you? "))
+    height = int(input("How tall are you (cm)? "))
+    if age >= 8:
+        if height >= 120:
+            print("Have fun on the ride!")
+        else:
+            print("Grow a bit more!")
+    print("Next, please!")
+  zh: |
+    age = int(input("你几岁了？"))
+    height = int(input("你多高（厘米）？"))
+    if age >= 8:
+        if height >= 120:
+            print("玩得开心！")
+        else:
+            print("再长高一点吧！")
+    print("下一位！")
+tests:
+  - { kind: stdout, stdin: "9\n110\n", expect_stdout: { en: "Grow a bit more!\nNext, please!\n", zh: "再长高一点吧！\n下一位！\n" }, visible: true, tags_on_fail: [cond.else_belongs] }
+  - { kind: stdout, stdin: "6\n130\n", expect_stdout: { en: "Next, please!\n", zh: "下一位！\n" }, visible: true, tags_on_fail: [cond.else_belongs] }
+  - { kind: stdout, stdin: "10\n125\n", expect_stdout: { en: "Have fun on the ride!\nNext, please!\n", zh: "玩得开心！\n下一位！\n" }, visible: true }
+  - { kind: stdout, stdin: "8\n120\n", expect_stdout: { en: "Have fun on the ride!\nNext, please!\n", zh: "玩得开心！\n下一位！\n" }, tags_on_fail: [cond.boundary] }
+  - { kind: stdout, stdin: "12\n119\n", expect_stdout: { en: "Grow a bit more!\nNext, please!\n", zh: "再长高一点吧！\n下一位！\n" }, tags_on_fail: [cond.else_belongs] }
+hints:
+  - { en: "The \"Grow a bit more!\" message answers the height question. Which if asks about height?", zh: "“再长高一点吧！”回答的是身高问题。哪个 if 在问身高？" }
+  - { en: "An else belongs to the if it is lined up with. Right now it is lined up with the age question.", zh: "else 属于和它对齐的那个 if。现在它和问年龄的那个 if 对齐了。" }
+  - { en: "Don't change any words. Move the else and the line under it to the right.", zh: "一个字都不用改。把 else 和它下面那一行往右移。" }

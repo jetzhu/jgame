@@ -1,0 +1,25 @@
+# Type detective (error): using total before it has a value is a NameError.
+id: debug-read-traceback-01
+kp: debug.read_traceback
+also: [loop.accumulator]
+type: type_detective
+ask: error
+difficulty: 1
+title: { en: Missing start, zh: 少了开头 }
+story:
+  en: "Omar wants to add up 1 to 5. What happens when this code runs?"
+  zh: "奥马尔想把 1 到 5 加起来。这段代码运行时会发生什么？"
+code: |
+  for n in range(1, 6):
+      total = total + n
+  print(total)
+choices: [NameError, TypeError, SyntaxError, none]
+choice_tags:
+  none: [var.order]
+  SyntaxError: [debug.error_kind_mixup]
+explain:
+  en: "In the first round, Python must work out total + n. But total was never given a value, so Python doesn't know that name yet: NameError: name 'total' is not defined. The fix is total = 0 before the loop."
+  zh: "第一轮时，Python 要算 total + n。可是 total 从来没被赋过值，Python 还不认识这个名字，所以报错：NameError: name 'total' is not defined。修好它的办法是在循环前面写 total = 0。"
+hints:
+  - { en: "In the very first round, what is in total?", zh: "在第一轮的时候，total 里面是什么？" }
+  - { en: "A variable must get a value before you use it. A name Python has never seen gives a NameError.", zh: "变量必须先有值，然后才能使用。Python 从没见过的名字会引起 NameError。" }

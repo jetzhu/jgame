@@ -1,0 +1,54 @@
+# Fix the bug: two separate ifs can both run; elif makes one chain.
+id: cond-else-elif-02
+kp: cond.else_elif
+also: [bool.compare, io.input]
+type: fix_bug
+difficulty: 2
+title: { en: What to wear, zh: 穿什么好 }
+story:
+  en: "On a hot day, Ava's weather helper tells her to wear shorts AND a T-shirt. It should give just one tip for each temperature. Fix it!"
+  zh: "大热天里，艾娃的天气小助手让她穿短裤，又让她穿 T 恤。每个气温应该只给一条建议。把它修好！"
+starter:
+  en: |
+    temp = int(input("Temperature: "))
+    if temp >= 30:
+        print("Hot! Wear shorts.")
+    if temp >= 15:
+        print("Nice! Wear a T-shirt.")
+    else:
+        print("Cold! Wear a coat.")
+  zh: |
+    temp = int(input("气温："))
+    if temp >= 30:
+        print("好热！穿短裤。")
+    if temp >= 15:
+        print("真舒服！穿 T 恤。")
+    else:
+        print("好冷！穿外套。")
+solution:
+  en: |
+    temp = int(input("Temperature: "))
+    if temp >= 30:
+        print("Hot! Wear shorts.")
+    elif temp >= 15:
+        print("Nice! Wear a T-shirt.")
+    else:
+        print("Cold! Wear a coat.")
+  zh: |
+    temp = int(input("气温："))
+    if temp >= 30:
+        print("好热！穿短裤。")
+    elif temp >= 15:
+        print("真舒服！穿 T 恤。")
+    else:
+        print("好冷！穿外套。")
+tests:
+  - { kind: stdout, stdin: "35\n", expect_stdout: { en: "Hot! Wear shorts.\n", zh: "好热！穿短裤。\n" }, visible: true, tags_on_fail: [cond.separate_ifs] }
+  - { kind: stdout, stdin: "20\n", expect_stdout: { en: "Nice! Wear a T-shirt.\n", zh: "真舒服！穿 T 恤。\n" }, visible: true }
+  - { kind: stdout, stdin: "30\n", expect_stdout: { en: "Hot! Wear shorts.\n", zh: "好热！穿短裤。\n" }, tags_on_fail: [cond.separate_ifs] }
+  - { kind: stdout, stdin: "15\n", expect_stdout: { en: "Nice! Wear a T-shirt.\n", zh: "真舒服！穿 T 恤。\n" }, tags_on_fail: [cond.boundary] }
+  - { kind: stdout, stdin: "-5\n", expect_stdout: { en: "Cold! Wear a coat.\n", zh: "好冷！穿外套。\n" } }
+hints:
+  - { en: "Try 35. Is 35 >= 30 True? Is 35 >= 15 True too?", zh: "试试 35。35 >= 30 成立吗？35 >= 15 是不是也成立？" }
+  - { en: "Two separate ifs are both checked, so both can run. A chain of if, elif and else runs only one branch.", zh: "分开写的两个 if 都会被检查，所以两个都可能运行。if、elif、else 连成一串时，只会运行一个分支。" }
+  - { en: "Change one word at the start of the second question.", zh: "把第二个问题开头的那个词换掉。" }

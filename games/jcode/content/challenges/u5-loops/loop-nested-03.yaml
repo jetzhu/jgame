@@ -1,0 +1,22 @@
+# Parsons: a small times table; the separator line belongs to the outer loop.
+id: loop-nested-03
+kp: loop.nested
+also: [loop.range_args]
+type: parsons
+difficulty: 3
+title: { en: Times table, zh: 乘法表 }
+story:
+  en: "Ava wants the times tables for 1, 2 and 3, each up to × 3, with a line of dashes after each table. Put the lines in order and indent them."
+  zh: "艾娃想要 1、2、3 的乘法表，每张都乘到 3 为止，每张表后面画一行短横线。把这几行排好顺序，并设置好缩进。"
+solution: |
+  for a in range(1, 4):
+      for b in range(1, 4):
+          print(a, "x", b, "=", a * b)
+      print("---")
+indent: kid
+tests:
+  - { kind: stdout, expect_stdout: "1 x 1 = 1\n1 x 2 = 2\n1 x 3 = 3\n---\n2 x 1 = 2\n2 x 2 = 4\n2 x 3 = 6\n---\n3 x 1 = 3\n3 x 2 = 6\n3 x 3 = 9\n---\n", visible: true, tags_on_fail: [loop.nested_count, syntax.indent] }
+hints:
+  - { en: "Which loop picks the table (1, 2, 3), and which one picks what you multiply by?", zh: "哪个循环选的是第几张表（1、2、3）？哪个循环选的是乘几？" }
+  - { en: "The dashes come once per table, not once per line. So they belong to the outer loop.", zh: "短横线每张表画一次，不是每一行画一次。所以它属于外层循环。" }
+  - { en: "The multiply line is indented twice. The dashes line is indented once.", zh: "做乘法的那一行缩进两次，画短横线的那一行缩进一次。" }

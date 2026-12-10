@@ -1,0 +1,21 @@
+# Fix the bug: an apostrophe inside single quotes ends the text too early.
+id: basics-strings-literal-04
+kp: basics.strings_literal
+type: fix_bug
+difficulty: 2
+title: { en: "Let's play!", zh: 一起玩吧！ }
+story:
+  en: "Mia wants to print Let's play! but Python says there is a problem with the text. Fix it so it prints exactly: Let's play!"
+  zh: "米娅想打印英文句子 Let's play!（“我们来玩吧！”），可 Python 说文字有问题。把它修好，让它正好打印出：Let's play!"
+starter: |
+  print("Game time!")
+  print('Let's play!')
+solution: |
+  print("Game time!")
+  print("Let's play!")
+tests:
+  - { kind: stdout, expect_stdout: "Game time!\nLet's play!\n", visible: true, tags_on_fail: [basics.quote_inside_text] }
+hints:
+  - { en: "Look at line 2 and count the ' marks. Where does Python think the text ends?", zh: "看第 2 行，数一数有几个 ' 符号。Python 会以为文字在哪里结束？" }
+  - { en: "The ' in Let's looks just like a closing quote, so Python thinks the text is only Let.", zh: "Let's 里的 ' 看起来和结尾的引号一模一样，所以 Python 以为文字只有 Let。" }
+  - { en: "Text can also go inside the other kind of quotes. Line 1 shows how.", zh: "文字也可以放在另一种引号里。第 1 行就是这样写的。" }

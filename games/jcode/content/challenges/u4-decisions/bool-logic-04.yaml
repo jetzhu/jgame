@@ -1,0 +1,33 @@
+# Write a program: and needs both conditions; "at least" includes the edge.
+id: bool-logic-04
+kp: bool.logic
+also: [bool.compare, io.input]
+type: write_program
+difficulty: 3
+title: { en: Space camp, zh: 太空营 }
+story:
+  en: "Space camp takes kids who are at least 10 years old and got at least 50 points on the science quiz. Read the age, then the points. Print True if the kid can join, or False if not."
+  zh: "太空营招收至少 10 岁、并且科学小测验至少得了 50 分的小朋友。先读入年龄，再读入分数。可以参加就打印 True，不可以就打印 False。"
+starter:
+  en: |
+    age = int(input("Age: "))
+    points = int(input("Quiz points: "))
+    # print True or False here
+  zh: |
+    age = int(input("年龄："))
+    points = int(input("测验分数："))
+    # 在这里打印 True 或 False
+solution: |
+  age = int(input("Age: "))
+  points = int(input("Quiz points: "))
+  print(age >= 10 and points >= 50)
+tests:
+  - { kind: stdout, stdin: "12\n80\n", expect_stdout: "True\n", visible: true }
+  - { kind: stdout, stdin: "9\n90\n", expect_stdout: "False\n", visible: true, tags_on_fail: [bool.and_or_mixup] }
+  - { kind: stdout, stdin: "11\n30\n", expect_stdout: "False\n", tags_on_fail: [bool.and_or_mixup] }
+  - { kind: stdout, stdin: "10\n50\n", expect_stdout: "True\n", tags_on_fail: [cond.boundary] }
+  - { kind: stdout, stdin: "8\n20\n", expect_stdout: "False\n" }
+hints:
+  - { en: "There are two questions: is the age big enough? Are the points high enough? Must both be True, or just one?", zh: "这里有两个问题：年龄够大吗？分数够高吗？要两个都是 True，还是一个就够？" }
+  - { en: "and joins two questions and is True only if both are True. \"At least 10\" includes 10.", zh: "and 把两个问题连起来，只有两个都是 True 时才是 True。“至少 10 岁”包括 10 岁。" }
+  - { en: "Replace the comment with one print. Inside it, write two full comparisons joined by one word.", zh: "把注释换成一行 print。在括号里写两个完整的比较，中间用一个词连起来。" }

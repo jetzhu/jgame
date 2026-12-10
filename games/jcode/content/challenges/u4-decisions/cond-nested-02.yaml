@@ -1,0 +1,43 @@
+# Type detective (value): an inner if with no else; the outer else does not catch the inner False.
+id: cond-nested-02
+kp: cond.nested
+also: [cond.else_elif, syntax.indent_blocks]
+type: type_detective
+difficulty: 3
+title: { en: The ride sign, zh: 游乐设施的牌子 }
+story:
+  en: "Leo is 12 years old and 115 cm tall. After this code runs, what does the sign say? (Text is shown with quotes, the way Python shows it.)"
+  zh: "小乐 12 岁，身高 115 厘米。这段代码运行之后，sign 里是什么？（文字会带着引号显示，就像 Python 显示的那样。）"
+code:
+  en: |
+    age = 12
+    height = 115
+    sign = "Bye"
+    if age >= 8:
+        if height >= 120:
+            sign = "Ride!"
+    else:
+        sign = "Too young"
+  zh: |
+    age = 12
+    height = 115
+    sign = "再见"
+    if age >= 8:
+        if height >= 120:
+            sign = "上车吧！"
+    else:
+        sign = "年龄太小"
+ask: value
+probe: sign
+choices:
+  en: ["'Bye'", "'Too young'", "'Ride!'"]
+  zh: ["'再见'", "'年龄太小'", "'上车吧！'"]
+choice_tags:
+  "'Too young'": [cond.else_belongs]
+explain:
+  en: "age >= 8 is True, so Python goes inside the outer if. height >= 120 is False, and the inner if has no else, so nothing changes. The else is lined up with the outer if, so it is skipped too. sign still holds \"Bye\"."
+  zh: "age >= 8 是 True，所以 Python 进入外面的 if。height >= 120 是 False，而里面的 if 没有 else，所以什么都没变。那个 else 和外面的 if 对齐，所以也被跳过了。sign 里还是 \"再见\"。"
+hints:
+  - { en: "Is age >= 8 True? Then which question does Python ask next?", zh: "age >= 8 成立吗？那 Python 接下来问哪个问题？" }
+  - { en: "The else is lined up with the outer if. It only runs when age >= 8 is False.", zh: "这个 else 和外面的 if 对齐。只有 age >= 8 是 False 时它才运行。" }
+  - { en: "If no line changes sign, what was it set to at the start?", zh: "如果没有哪一行改过 sign，它一开始是什么？" }

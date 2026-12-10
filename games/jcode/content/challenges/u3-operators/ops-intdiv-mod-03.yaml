@@ -1,0 +1,40 @@
+# Fix the bug: / gives a decimal; whole hours need //.
+id: ops-intdiv-mod-03
+kp: ops.intdiv_mod
+also: [io.input, types.int_float]
+type: fix_bug
+difficulty: 2
+title: { en: Hours and minutes, zh: 几小时几分钟 }
+story:
+  en: "Kai's program turns minutes into hours and minutes. For 125 minutes it should print 2 h 5 min, but the hours come out as a long decimal. Fix it!"
+  zh: "小凯的程序把分钟换算成几小时几分钟。输入 125 分钟时，应该打印 2 小时 5 分钟，可小时数却变成了一个很长的小数。把它修好！"
+starter:
+  en: |
+    minutes = int(input("Minutes: "))
+    hours = minutes / 60
+    extra = minutes % 60
+    print(hours, "h", extra, "min")
+  zh: |
+    minutes = int(input("分钟数："))
+    hours = minutes / 60
+    extra = minutes % 60
+    print(hours, "小时", extra, "分钟")
+solution:
+  en: |
+    minutes = int(input("Minutes: "))
+    hours = minutes // 60
+    extra = minutes % 60
+    print(hours, "h", extra, "min")
+  zh: |
+    minutes = int(input("分钟数："))
+    hours = minutes // 60
+    extra = minutes % 60
+    print(hours, "小时", extra, "分钟")
+tests:
+  - { kind: stdout, stdin: "125\n", expect_stdout: { en: "2 h 5 min\n", zh: "2 小时 5 分钟\n" }, visible: true, tags_on_fail: [types.float_int_div] }
+  - { kind: stdout, stdin: "60\n", expect_stdout: { en: "1 h 0 min\n", zh: "1 小时 0 分钟\n" }, visible: true, tags_on_fail: [types.float_int_div] }
+  - { kind: stdout, stdin: "59\n", expect_stdout: { en: "0 h 59 min\n", zh: "0 小时 59 分钟\n" }, tags_on_fail: [types.float_int_div] }
+hints:
+  - { en: "Run it with 125. Which number looks wrong: the hours or the minutes?", zh: "输入 125 运行一下。哪个数看起来不对：小时还是分钟？" }
+  - { en: "/ gives a decimal. You want only the whole hours, with the rest going to the minutes.", zh: "/ 会得到小数。你只想要完整的小时数，剩下的算到分钟里。" }
+  - { en: "Change one sign on line 2.", zh: "改一改第 2 行的一个符号。" }

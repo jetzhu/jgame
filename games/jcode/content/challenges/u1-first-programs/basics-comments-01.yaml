@@ -1,0 +1,32 @@
+# Predict the output: comment lines (even one that looks like code) are skipped.
+id: basics-comments-01
+kp: basics.comments
+also: [basics.print]
+type: predict
+difficulty: 1
+title: { en: Notes for people, zh: 写给人看的话 }
+story:
+  en: "Mia added some notes to her program. What will it print?"
+  zh: "米娅在她的程序里加了一些说明。它会打印出什么？"
+code:
+  en: |
+    # Say hi to the class
+    print("Hi, class!")
+    # print("Bye, class!")
+  zh: |
+    # 向全班问好
+    print("大家好！")
+    # print("大家再见！")
+choices:
+  en: ["Hi, class!", "Say hi to the class\nHi, class!", "Hi, class!\nBye, class!", "Say hi to the class\nHi, class!\nBye, class!"]
+  zh: ["大家好！", "向全班问好\n大家好！", "大家好！\n大家再见！", "向全班问好\n大家好！\n大家再见！"]
+choice_tags:
+  "Say hi to the class\nHi, class!": [basics.comment_runs]
+  "Hi, class!\nBye, class!": [basics.comment_runs]
+  "Say hi to the class\nHi, class!\nBye, class!": [basics.comment_runs]
+explain:
+  en: "Lines that start with # are comments: notes for people. Python skips them. That is true for line 3 too, even though it looks like code. Only line 2 runs."
+  zh: "以 # 开头的行是注释，是写给人看的说明，Python 会跳过它们。第 3 行也一样，虽然它看起来像代码。只有第 2 行会运行。"
+hints:
+  - { en: "Which lines start with #?", zh: "哪几行是以 # 开头的？" }
+  - { en: "Python skips everything after a #. It doesn't matter what the rest of the line looks like.", zh: "Python 会跳过 # 后面的所有内容，不管这一行剩下的部分看起来像什么。" }

@@ -1,0 +1,30 @@
+# Fill in: the if keyword and a comparison that includes the edge.
+id: cond-if-03
+kp: cond.if
+also: [bool.compare, io.input]
+type: fill
+difficulty: 1
+title: { en: Level up, zh: 升级啦 }
+story:
+  en: "In Zoe's game, you go up a level when you have 100 points or more. Fill in the blanks so \"Level up!\" shows only then."
+  zh: "在佐伊的游戏里，分数达到 100 分或以上就能升一级。把空填上，让“升级啦！”只在这时候出现。"
+template:
+  en: |
+    points = int(input("Points: "))
+    ___ points ___ 100:
+        print("Level up!")
+    print("Keep playing")
+  zh: |
+    points = int(input("分数："))
+    ___ points ___ 100:
+        print("升级啦！")
+    print("继续加油")
+blanks: ["if", ">="]
+tests:
+  - { kind: stdout, stdin: "150\n", expect_stdout: { en: "Level up!\nKeep playing\n", zh: "升级啦！\n继续加油\n" }, visible: true }
+  - { kind: stdout, stdin: "40\n", expect_stdout: { en: "Keep playing\n", zh: "继续加油\n" }, visible: true }
+  - { kind: stdout, stdin: "100\n", expect_stdout: { en: "Level up!\nKeep playing\n", zh: "升级啦！\n继续加油\n" }, tags_on_fail: [cond.boundary] }
+  - { kind: stdout, stdin: "99\n", expect_stdout: { en: "Keep playing\n", zh: "继续加油\n" }, tags_on_fail: [cond.boundary] }
+hints:
+  - { en: "Which word starts a question that decides whether a line runs?", zh: "哪个词用来开始一个问题，决定下面那一行要不要运行？" }
+  - { en: "\"100 or more\" means exactly 100 counts too. Which sign includes the edge?", zh: "“100 分或以上”的意思是正好 100 分也算。哪个符号包括边界？" }

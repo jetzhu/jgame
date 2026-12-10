@@ -1,0 +1,29 @@
+# Fix the bug: a logic error. No error message, just a wrong answer.
+id: debug-error-kinds-05
+kp: debug.error_kinds
+type: fix_bug
+difficulty: 2
+title: { en: Movie marathon, zh: 电影马拉松 }
+story:
+  en: "A movie marathon lasts 3 hours, and each hour has 60 minutes. Sam's program runs without any error, but it says 63 minutes. That's a logic error! Fix it so it prints the right number of minutes."
+  zh: "一场电影马拉松要 3 个小时，每小时有 60 分钟。小山的程序运行时没有报错，可它说是 63 分钟。这是一个逻辑错误！把它修好，让它打印出正确的分钟数。"
+starter:
+  en: |
+    # 3 hours, 60 minutes in each hour
+    print("That is", 3 + 60, "minutes")
+  zh: |
+    # 3 个小时，每小时 60 分钟
+    print("一共是", 3 + 60, "分钟")
+solution:
+  en: |
+    # 3 hours, 60 minutes in each hour
+    print("That is", 3 * 60, "minutes")
+  zh: |
+    # 3 个小时，每小时 60 分钟
+    print("一共是", 3 * 60, "分钟")
+tests:
+  - { kind: stdout, expect_stdout: { en: "That is 180 minutes\n", zh: "一共是 180 分钟\n" }, visible: true, tags_on_fail: [debug.no_error_means_right] }
+hints:
+  - { en: "Is 63 minutes really 3 hours? Work it out on paper first.", zh: "63 分钟真的是 3 个小时吗？先在纸上算一算。" }
+  - { en: "3 hours means 60 minutes, three times over. Which math sign means \"times\" in Python?", zh: "3 个小时就是 3 个 60 分钟。在 Python 里，哪个符号表示“乘”？" }
+  - { en: "Only the math sign in the print line needs to change.", zh: "只需要改 print 那一行里的运算符号。" }

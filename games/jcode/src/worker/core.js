@@ -101,6 +101,9 @@ export function createSession({ loadPyodide, harnessSource, post, loadOptions = 
     if (interrupt) Atomics.store(interrupt, 0, 0);
   }
 
+  /** A challenge's helper modules as JSON for the harness (undefined: none, which also removes the last ones). */
+  const files = (msg) => (msg.files && Object.keys(msg.files).length ? JSON.stringify(msg.files) : undefined);
+
   function handle(msg) {
     if (msg.type === 'init') return init(msg);
     if (!harness) return post({ type: 'done', id: msg.id, result: { ok: false, error: { type: 'NotReady', message: 'Python is not loaded yet' } } });
@@ -109,12 +112,12 @@ export function createSession({ loadPyodide, harnessSource, post, loadOptions = 
     let result;
     if (msg.type === 'run') {
       const w = makeWriter(msg.id);
-      result = JSON.parse(harness.run_code(msg.code, w.write, makeReadLine(msg.id, w.flush), !!msg.showTypes));
+      result = JSON.parse(harness.run_code(msg.code, w.write, makeReadLine(msg.id, w.flush), !!msg.showTypes, files(msg)));
       w.flush();
     } else if (msg.type === 'test') {
-      result = JSON.parse(harness.run_tests(msg.code, JSON.stringify(msg.tests), (i) => post({ type: 'test_started', id: msg.id, i })));
+      result = JSON.parse(harness.run_tests(msg.code, JSON.stringify(msg.tests), (i) => post({ type: 'test_started', id: msg.id, i }), files(msg)));
     } else if (msg.type === 'inspect') {
-      result = JSON.parse(harness.inspect_code(msg.code, msg.probe ?? null));
+      result = JSON.parse(harness.inspect_code(msg.code, msg.probe ?? null, files(msg)));
     } else if (msg.type === 'check') {
       result = JSON.parse(harness.static_checks(msg.code));
     } else {

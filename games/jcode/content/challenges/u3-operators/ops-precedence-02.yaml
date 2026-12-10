@@ -1,0 +1,40 @@
+# Fix the bug: an average needs brackets around the sum.
+id: ops-precedence-02
+kp: ops.precedence
+also: [io.input]
+type: fix_bug
+difficulty: 2
+title: { en: Average score, zh: 平均分 }
+story:
+  en: "Ava's program should print the average of two test scores. For 80 and 90 it should say 85.0, but it says 125.0! Fix it."
+  zh: "小艾的程序应该打印两次测验的平均分。输入 80 和 90 时应该是 85.0，可它说是 125.0！把它修好。"
+starter:
+  en: |
+    test1 = int(input("Test 1: "))
+    test2 = int(input("Test 2: "))
+    average = test1 + test2 / 2
+    print("Average:", average)
+  zh: |
+    test1 = int(input("第 1 次测验："))
+    test2 = int(input("第 2 次测验："))
+    average = test1 + test2 / 2
+    print("平均分", average)
+solution:
+  en: |
+    test1 = int(input("Test 1: "))
+    test2 = int(input("Test 2: "))
+    average = (test1 + test2) / 2
+    print("Average:", average)
+  zh: |
+    test1 = int(input("第 1 次测验："))
+    test2 = int(input("第 2 次测验："))
+    average = (test1 + test2) / 2
+    print("平均分", average)
+tests:
+  - { kind: stdout, stdin: "80\n90\n", expect_stdout: { en: "Average: 85.0\n", zh: "平均分 85.0\n" }, visible: true, tags_on_fail: [ops.left_to_right] }
+  - { kind: stdout, stdin: "70\n70\n", expect_stdout: { en: "Average: 70.0\n", zh: "平均分 70.0\n" }, visible: true, tags_on_fail: [ops.left_to_right] }
+  - { kind: stdout, stdin: "6\n10\n", expect_stdout: { en: "Average: 8.0\n", zh: "平均分 8.0\n" }, tags_on_fail: [ops.left_to_right] }
+hints:
+  - { en: "To get an average, you add the two scores first, then divide by 2. Is that what line 3 does?", zh: "求平均分要先把两个分数加起来，再除以 2。第 3 行是这样算的吗？" }
+  - { en: "Python does / before +, so right now only test2 gets divided by 2.", zh: "Python 先算 / 再算 +，所以现在只有 test2 被除以 2 了。" }
+  - { en: "Add a pair of brackets on line 3 to make the adding happen first.", zh: "在第 3 行加一对括号，让加法先算。" }

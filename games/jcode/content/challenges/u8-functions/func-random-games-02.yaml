@@ -1,0 +1,45 @@
+# Fix the bug: randint(0, 3) sometimes picks 0, no if matches, and the function gives back None.
+id: func-random-games-02
+kp: func.random_games
+also: [func.return_patterns, mod.import_random]
+type: fix_bug
+difficulty: 2
+title: { en: The Silent Robot, zh: 不出拳的机器人 }
+story:
+  en: "computer_move() should pick \"rock\", \"paper\" or \"scissors\" at random for rock-paper-scissors. But sometimes the robot gives back None! Run it a few times, then fix it."
+  zh: "在石头剪刀布游戏里，computer_move() 应该随机选出 \"rock\"（石头）、\"paper\"（布）或 \"scissors\"（剪刀）。可机器人有时会交回 None！多运行几次，然后把它修好。"
+starter: |
+  import random
+
+  def computer_move():
+      n = random.randint(0, 3)
+      if n == 1:
+          return "rock"
+      elif n == 2:
+          return "paper"
+      elif n == 3:
+          return "scissors"
+
+
+  print(computer_move())
+solution: |
+  import random
+
+  def computer_move():
+      n = random.randint(1, 3)
+      if n == 1:
+          return "rock"
+      elif n == 2:
+          return "paper"
+      elif n == 3:
+          return "scissors"
+
+
+  print(computer_move())
+tests:
+  - { kind: call, fn: computer_move, args: [], check: "result in ('rock', 'paper', 'scissors')", check_text: { en: "\"rock\", \"paper\" or \"scissors\" (never None)", zh: "\"rock\"、\"paper\" 或 \"scissors\"（绝不能是 None）" }, repeat: 60, visible: true, tags_on_fail: [random.randint_range, func.return_none] }
+  - { kind: stdout, check: "out in ('rock', 'paper', 'scissors')", check_text: { en: "prints rock, paper or scissors", zh: "打印 rock、paper 或 scissors" }, repeat: 60, tags_on_fail: [random.randint_range] }
+hints:
+  - { en: "Which numbers can random.randint(0, 3) give? Is there an if for each of them?", zh: "random.randint(0, 3) 可能给出哪些数？每个数都有对应的 if 吗？" }
+  - { en: "When n is 0, no return runs, so the function falls off the end and gives back None.", zh: "当 n 是 0 时，一个 return 都不会运行，函数一直走到结尾，交回 None。" }
+  - { en: "Change the numbers in the randint line so it can only give numbers that have an if.", zh: "改 randint 那一行里的数字，让它只会给出有对应 if 的数。" }

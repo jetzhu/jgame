@@ -1,0 +1,24 @@
+# Type detective (error): a for line with nothing indented under it is an IndentationError.
+id: debug-read-traceback-02
+kp: debug.read_traceback
+also: [syntax.indent_blocks]
+type: type_detective
+ask: error
+difficulty: 2
+title: { en: Flat loop, zh: 扁平的循环 }
+story:
+  en: "Sam forgot something when he typed this loop. What happens when it runs?"
+  zh: "萨姆打这个循环的时候漏掉了一样东西。它运行时会发生什么？"
+code: |
+  for i in range(3):
+  print("Hello")
+choices: [IndentationError, NameError, TypeError, none]
+choice_tags:
+  none: [syntax.indent]
+  NameError: [debug.traceback_reading]
+explain:
+  en: "A line ending in a colon must have at least one indented line under it. Here print is not indented, so Python can't even start: IndentationError: expected an indented block after 'for' statement on line 1."
+  zh: "以冒号结尾的行，下面至少要有一行缩进的代码。这里的 print 没有缩进，所以 Python 根本开始不了，报错：IndentationError: expected an indented block after 'for' statement on line 1。"
+hints:
+  - { en: "Look at the space at the start of the second line. Is there any?", zh: "看看第二行开头的空格。有吗？" }
+  - { en: "After a line ending in a colon, Python expects the next line to be moved right. The error's name says what is missing.", zh: "在以冒号结尾的行后面，Python 期望下一行往右缩进。错误的名字会告诉你少了什么。" }

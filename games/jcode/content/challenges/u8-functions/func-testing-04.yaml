@@ -1,0 +1,65 @@
+# Write a program: write the function so that all the given asserts pass.
+id: func-testing-04
+kp: func.testing
+also: [func.return_patterns, cond.if]
+type: write_program
+difficulty: 3
+title: { en: Robot Battery, zh: 机器人电池 }
+story:
+  en: "A robot's battery drops by 2 every minute, but it can never go below 0. Write battery_after(battery, minutes) so every assert passes and the program prints All tests passed!"
+  zh: "机器人的电量每分钟下降 2，但最低只会到 0，不会变成负数。编写 battery_after(battery, minutes)，让所有 assert 都通过，程序打印出“全部测试通过！”。"
+starter:
+  en: |
+    def battery_after(battery, minutes):
+        # your code here
+        pass
+
+
+    assert battery_after(100, 10) == 80
+    assert battery_after(50, 0) == 50
+    assert battery_after(10, 20) == 0
+    print("All tests passed!")
+  zh: |
+    def battery_after(battery, minutes):
+        # 在这里写代码
+        pass
+
+
+    assert battery_after(100, 10) == 80
+    assert battery_after(50, 0) == 50
+    assert battery_after(10, 20) == 0
+    print("全部测试通过！")
+solution:
+  en: |
+    def battery_after(battery, minutes):
+        left = battery - minutes * 2
+        if left < 0:
+            return 0
+        return left
+
+
+    assert battery_after(100, 10) == 80
+    assert battery_after(50, 0) == 50
+    assert battery_after(10, 20) == 0
+    print("All tests passed!")
+  zh: |
+    def battery_after(battery, minutes):
+        left = battery - minutes * 2
+        if left < 0:
+            return 0
+        return left
+
+
+    assert battery_after(100, 10) == 80
+    assert battery_after(50, 0) == 50
+    assert battery_after(10, 20) == 0
+    print("全部测试通过！")
+tests:
+  - { kind: stdout, expect_stdout: { en: "All tests passed!\n", zh: "全部测试通过！\n" }, visible: true, tags_on_fail: [func.print_not_return] }
+  - { kind: call, fn: battery_after, args: [30, 15], expect: 0 }
+  - { kind: call, fn: battery_after, args: [7, 3], expect: 1 }
+  - { kind: call, fn: battery_after, args: [5, 3], expect: 0 }
+hints:
+  - { en: "Read each assert as a test case: an input and the answer it expects. Work out the first one by hand.", zh: "把每个 assert 当成一个测试用例来读：一个输入，加上它期望的答案。先用手算出第一个。" }
+  - { en: "First work out the battery minus 2 for each minute. If that is below 0, the answer is 0 instead.", zh: "先算出电量减去每分钟 2 之后剩多少。如果结果小于 0，答案就改成 0。" }
+  - { en: "The function must return the number. If the asserts fail, check that you are not printing it instead.", zh: "函数必须 return 这个数。如果 assert 失败了，检查一下你是不是用 print 代替了 return。" }

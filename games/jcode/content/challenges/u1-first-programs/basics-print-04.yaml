@@ -1,0 +1,23 @@
+# Parsons: each print makes the next line of a picture, so the order of the prints is the order of the picture.
+id: basics-print-04
+kp: basics.print
+also: [basics.sequence]
+type: parsons
+difficulty: 1
+title: { en: Draw a tree, zh: 画一棵树 }
+story:
+  en: "Each print draws one row of a little tree. Put the lines in order so the tree stands the right way up: point at the top, trunk at the bottom."
+  zh: "每个 print 画出小树的一行。把这些行排好顺序，让小树正着站：尖尖在上，树干在下。"
+solution: |
+  print("   *")
+  print("  ***")
+  print(" *****")
+  print("*******")
+  print("   |")
+indent: given
+tests:
+  - { kind: stdout, expect_stdout: "   *\n  ***\n *****\n*******\n   |\n", visible: true }
+hints:
+  - { en: "Which row goes at the very top of a tree? Which one at the very bottom?", zh: "树最上面是哪一行？最下面是哪一行？" }
+  - { en: "Every print starts a new line, so the first print is the top row of the picture.", zh: "每个 print 都会另起一行，所以第一个 print 就是图的最上面一行。" }
+  - { en: "The rows get wider going down, and the trunk comes last.", zh: "越往下越宽，树干放在最后。" }

@@ -102,6 +102,17 @@ const MIGRATIONS = [
    CREATE INDEX tutor_by_time ON tutor_messages (created_at);
    ALTER TABLE users ADD COLUMN ai_enabled INTEGER NOT NULL DEFAULT 1;
    ALTER TABLE users ADD COLUMN ai_daily_cap INTEGER;`,
+
+  // 3: starting points. A seed sets starting levels without practice: the warm-up's findings (source 'placement',
+  // data {kps: {kp: p}}) or where the kid is in Khan Academy's course (source 'khan', data {unit}); see applySeed.
+  `CREATE TABLE seeds (
+     id INTEGER PRIMARY KEY,
+     learner_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+     source TEXT NOT NULL CHECK (source IN ('placement', 'khan')),
+     data TEXT NOT NULL,
+     created_at INTEGER NOT NULL);
+   CREATE INDEX seeds_by_learner ON seeds (learner_id, created_at);
+   ALTER TABLE users ADD COLUMN khan_unit INTEGER;`,
 ];
 
 const json = (s, fallback) => {
@@ -176,12 +187,12 @@ export class Store {
     return true;
   }
 
-  /** Replay one learner's attempts into kp_state and level_events. */
+  /** Replay one learner's attempts (and seeds) into kp_state and level_events. */
   rederive(learnerId) {
     const attempts = this.q('SELECT challenge_id, outcome, tags, hints, created_at FROM attempts WHERE learner_id = ? ORDER BY created_at, id')
       .all(learnerId)
       .map((a) => ({ challenge_id: a.challenge_id, outcome: a.outcome, tags: json(a.tags, []), hints: a.hints, at: a.created_at }));
-    const r = replay(attempts, this.content);
+    const r = replay(attempts, this.content, undefined, this.seeds(learnerId));
     this.tx(() => {
       this.q('DELETE FROM kp_state WHERE learner_id = ?').run(learnerId);
       this.q('DELETE FROM level_events WHERE learner_id = ?').run(learnerId);
@@ -215,7 +226,7 @@ export class Store {
   }
 
   updateUser(id, fields) {
-    const allowed = ['display_name', 'avatar', 'pw_hash', 'pin_hash', 'locale', 'grade', 'disabled', 'ai_enabled', 'ai_daily_cap'];
+    const allowed = ['display_name', 'avatar', 'pw_hash', 'pin_hash', 'locale', 'grade', 'disabled', 'ai_enabled', 'ai_daily_cap', 'khan_unit'];
     const keys = Object.keys(fields).filter((k) => allowed.includes(k));
     if (!keys.length) return;
     this.q(`UPDATE users SET ${keys.map((k) => `${k} = ?`).join(', ')} WHERE id = ?`).run(...keys.map((k) => fields[k] ?? null), id);
@@ -298,7 +309,7 @@ export class Store {
       const id = Number(
         this.q(
           'INSERT INTO attempts (learner_id, challenge_id, kp_id, outcome, tags, hints, passed, total, error_type, choice, code, duration_ms, source, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
-        ).run(learnerId, a.challenge_id, ch.kp, a.outcome, JSON.stringify(a.tags || []), a.hints || 0, a.passed ?? null, a.total ?? null, a.error_type ?? null, a.choice ?? null, a.code ?? null, a.duration_ms ?? null, 'live', at).lastInsertRowid,
+        ).run(learnerId, a.challenge_id, ch.kp, a.outcome, JSON.stringify(a.tags || []), a.hints || 0, a.passed ?? null, a.total ?? null, a.error_type ?? null, a.choice ?? null, a.code ?? null, a.duration_ms ?? null, a.source === 'placement' ? 'placement' : 'live', at).lastInsertRowid,
       );
       const put = this.q(
         'INSERT INTO kp_state (learner_id, kp_id, state, updated_at) VALUES (?, ?, ?, ?) ON CONFLICT (learner_id, kp_id) DO UPDATE SET state = excluded.state, updated_at = excluded.updated_at',
@@ -324,6 +335,25 @@ export class Store {
     });
     this.rederive(learnerId);
     return n;
+  }
+
+  /** Seeds in time order: [{source, unit | kps, at}]. */
+  seeds(learnerId) {
+    return this.q('SELECT source, data, created_at FROM seeds WHERE learner_id = ? ORDER BY created_at, id')
+      .all(learnerId)
+      .map((r) => ({ ...json(r.data, {}), source: r.source, at: r.created_at }));
+  }
+
+  /** Add a seed (the warm-up's findings, or a new Khan unit) and replay the learner. */
+  addSeed(learnerId, source, data) {
+    this.q('INSERT INTO seeds (learner_id, source, data, created_at) VALUES (?, ?, ?, ?)').run(learnerId, source, JSON.stringify(data), this.now());
+    return this.rederive(learnerId);
+  }
+
+  /** The last warm-up: {at, kps} or null. */
+  lastPlacement(learnerId) {
+    const r = this.q("SELECT data, created_at FROM seeds WHERE learner_id = ? AND source = 'placement' ORDER BY created_at DESC, id DESC LIMIT 1").get(learnerId);
+    return r ? { at: r.created_at, ...json(r.data, {}) } : null;
   }
 
   kpStates(learnerId, kps = null) {
@@ -352,7 +382,7 @@ export class Store {
 
   /** What the browser needs to show progress and pick the next challenge. */
   progress(learnerId) {
-    return { c: this.challengeStatuses(learnerId), states: this.kpStates(learnerId), history: this.history(learnerId) };
+    return { c: this.challengeStatuses(learnerId), states: this.kpStates(learnerId), history: this.history(learnerId), placement_at: this.lastPlacement(learnerId)?.at ?? null };
   }
 
   /** For parents: recent attempts with code, and recent level changes. */
@@ -366,7 +396,12 @@ export class Store {
       .all(learnerId, limit)
       .map((e) => ({ ...e, reason: json(e.reason, {}) }));
     const total = this.q('SELECT COUNT(*) AS n, MIN(created_at) AS first, MAX(created_at) AS last FROM attempts WHERE learner_id = ?').get(learnerId);
-    return { attempts, levels, total };
+    // the last 14 days, by the server's local date: [{day: 'YYYY-MM-DD', n, solved}]
+    const daily = this.q(
+      `SELECT date(created_at / 1000, 'unixepoch', 'localtime') AS day, COUNT(*) AS n, SUM(outcome = 'solved') AS solved
+       FROM attempts WHERE learner_id = ? AND created_at >= ? GROUP BY day ORDER BY day`,
+    ).all(learnerId, this.now() - 15 * 86400000);
+    return { attempts, levels, total, daily };
   }
 
   // ------------------------------------------------------------------------------------------ settings + tutor log

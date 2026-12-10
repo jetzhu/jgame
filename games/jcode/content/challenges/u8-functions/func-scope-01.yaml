@@ -1,0 +1,41 @@
+# Predict: a variable made inside a function is a different variable, even with the same name.
+id: func-scope-01
+kp: func.scope
+type: predict
+difficulty: 2
+title: { en: Two Piggy Banks, zh: 两个存钱罐 }
+story:
+  en: "There is a coins outside the function and a coins inside it. What will this program print?"
+  zh: "函数外面有一个 coins，函数里面也有一个 coins。这个程序会打印出什么？"
+code:
+  en: |
+    coins = 10
+
+    def spend():
+        coins = 3
+        print("inside:", coins)
+
+    spend()
+    print("outside:", coins)
+  zh: |
+    coins = 10
+
+    def spend():
+        coins = 3
+        print("里面", coins)
+
+    spend()
+    print("外面", coins)
+choices:
+  en: ["inside: 3\noutside: 10", "inside: 3\noutside: 3", "inside: 3\noutside: 7", "inside: 10\noutside: 10"]
+  zh: ["里面 3\n外面 10", "里面 3\n外面 3", "里面 3\n外面 7", "里面 10\n外面 10"]
+choice_tags:
+  "inside: 3\noutside: 3": [func.local_var]
+  "inside: 3\noutside: 7": [func.local_var]
+  "inside: 10\noutside: 10": [func.local_var]
+explain:
+  en: "coins = 3 inside spend makes a brand-new local variable that only lives inside the function. It does not touch the coins outside. So inside it is 3, and outside it is still 10."
+  zh: "spend 里面的 coins = 3 创建了一个全新的局部变量，它只活在函数里面，碰不到外面的 coins。所以里面是 3，外面还是 10。"
+hints:
+  - { en: "Which coins does each print line see: the one inside the function or the one outside?", zh: "每一行 print 看到的是哪个 coins：函数里面的，还是外面的？" }
+  - { en: "Giving a variable a value inside a function makes a new variable that belongs to that function only, even if the name is the same.", zh: "在函数里面给变量赋值，会创建一个只属于这个函数的新变量，就算名字一样也是这样。" }

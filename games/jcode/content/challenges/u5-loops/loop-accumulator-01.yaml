@@ -1,0 +1,25 @@
+# Predict: a print inside the loop shows the running total every round.
+id: loop-accumulator-01
+kp: loop.accumulator
+also: [syntax.indent_blocks]
+type: predict
+difficulty: 2
+title: { en: Piggy bank, zh: 存钱罐 }
+story:
+  en: "Ava puts 1, then 2, then 3 coins in her piggy bank. What will this program print?"
+  zh: "艾娃往存钱罐里先放 1 枚硬币，再放 2 枚，再放 3 枚。这个程序会打印出什么？"
+code: |
+  total = 0
+  for coins in range(1, 4):
+      total = total + coins
+      print(total)
+choices: ["1\n3\n6", "6", "1\n2\n3", "0\n1\n3"]
+choice_tags:
+  "6": [loop.print_inside]
+  "1\n2\n3": [loop.reset_inside]
+explain:
+  en: "The print is indented, so it is inside the loop and runs every round: after adding 1 the total is 1, after adding 2 it is 3, after adding 3 it is 6."
+  zh: "print 有缩进，所以它在循环里面，每一轮都会运行：加上 1 之后总数是 1，加上 2 之后是 3，加上 3 之后是 6。"
+hints:
+  - { en: "Is the print inside the loop or after it? How many times will it run?", zh: "print 是在循环里面还是循环后面？它会运行几次？" }
+  - { en: "Write down total after each round: round 1, round 2, round 3.", zh: "把每一轮之后的 total 写下来：第 1 轮、第 2 轮、第 3 轮。" }

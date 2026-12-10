@@ -1,0 +1,25 @@
+# Predict: continue skips only one round; the loop keeps going.
+id: loop-break-continue-01
+kp: loop.break_continue
+also: [cond.if]
+type: predict
+difficulty: 2
+title: { en: Skip the 3, zh: 跳过 3 }
+story:
+  en: "What will this program print?"
+  zh: "这个程序会打印出什么？"
+code: |
+  for n in range(1, 6):
+      if n == 3:
+          continue
+      print(n)
+choices: ["1\n2\n4\n5", "1\n2", "1\n2\n3\n4\n5", "3"]
+choice_tags:
+  "1\n2": [loop.break_vs_continue]
+  "3": [loop.break_vs_continue]
+explain:
+  en: "When n is 3, continue jumps straight to the next round, so the print is skipped just that once. The loop keeps going with 4 and 5. (break would have ended the whole loop.)"
+  zh: "当 n 是 3 时，continue 直接跳到下一轮，所以只有这一次跳过了 print。循环接着处理 4 和 5。（如果是 break，整个循环就结束了。）"
+hints:
+  - { en: "Does continue end the whole loop, or just this round?", zh: "continue 是结束整个循环，还是只结束这一轮？" }
+  - { en: "continue skips the rest of this round and goes on with the next number.", zh: "continue 跳过这一轮剩下的部分，接着处理下一个数。" }

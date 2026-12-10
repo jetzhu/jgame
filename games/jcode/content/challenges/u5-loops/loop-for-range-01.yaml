@@ -1,0 +1,22 @@
+# Predict: range(3) gives 0, 1, 2.
+id: loop-for-range-01
+kp: loop.for_range
+type: predict
+difficulty: 1
+title: { en: Where does it start?, zh: 从几开始？ }
+story:
+  en: "What will this program print?"
+  zh: "这个程序会打印出什么？"
+code: |
+  for i in range(3):
+      print(i)
+choices: ["0\n1\n2", "1\n2\n3", "0\n1\n2\n3", "3"]
+choice_tags:
+  "1\n2\n3": [loop.range_from_zero]
+  "0\n1\n2\n3": [loop.range_end]
+explain:
+  en: "range(3) gives 3 numbers, starting at 0: 0, 1, 2. It stops just before 3. The loop runs once for each number, so print runs 3 times."
+  zh: "range(3) 给出 3 个数，从 0 开始：0、1、2。它在 3 之前就停下了。每个数循环运行一次，所以 print 运行了 3 次。"
+hints:
+  - { en: "How many times does the loop run? What is i the first time?", zh: "这个循环运行几次？第一次的时候 i 是几？" }
+  - { en: "Python starts counting at 0, and range stops just before the number you give it.", zh: "Python 从 0 开始数，而 range 会在你给的那个数之前停下。" }

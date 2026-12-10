@@ -1,0 +1,27 @@
+# Type detective (value): the inner loop runs fully for every outer round: 3 × 4 = 12.
+id: loop-nested-01
+kp: loop.nested
+also: [loop.accumulator]
+type: type_detective
+difficulty: 2
+title: { en: Cinema seats, zh: 电影院的座位 }
+story:
+  en: "A tiny cinema has 3 rows with 4 seats in each row. The code counts the seats. After it runs, what is in count?"
+  zh: "一个小电影院有 3 排座位，每排 4 个。这段代码在数座位。运行之后，count 里是多少？"
+code: |
+  count = 0
+  for row in range(3):
+      for seat in range(4):
+          count = count + 1
+ask: value
+probe: count
+choices: ["12", "7", "4", "3"]
+choice_tags:
+  "7": [loop.nested_count]
+  "4": [loop.nested_count]
+explain:
+  en: "For each of the 3 rows, the inner loop runs all the way through: 4 seats. So count goes up 4 times, 3 times over: 3 × 4 = 12."
+  zh: "外层的 3 排，每一排内层循环都要完整地跑一遍：4 个座位。所以 count 每排加 4 次，一共 3 排：3 × 4 = 12。"
+hints:
+  - { en: "How many times does the inner loop run for one row?", zh: "对于一排座位，内层循环要跑几次？" }
+  - { en: "The inner loop starts over for every round of the outer loop.", zh: "外层循环每转一圈，内层循环都要从头再跑一遍。" }

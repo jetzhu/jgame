@@ -1,0 +1,29 @@
+# Predict the output: quotes (double or single) are not printed.
+id: basics-strings-literal-01
+kp: basics.strings_literal
+also: [basics.print]
+type: predict
+difficulty: 1
+title: { en: Pizza chat, zh: 披萨聊天 }
+story:
+  en: "One line uses double quotes and one uses single quotes. What will this program print?"
+  zh: "一行用的是双引号，一行用的是单引号。这个程序会打印出什么？"
+code:
+  en: |
+    print("I love pizza!")
+    print('Me too!')
+  zh: |
+    print("我爱吃披萨！")
+    print('我也是！')
+choices:
+  en: ["I love pizza!\nMe too!", "\"I love pizza!\"\n'Me too!'", "I love pizza!\n'Me too!'"]
+  zh: ["我爱吃披萨！\n我也是！", "\"我爱吃披萨！\"\n'我也是！'", "我爱吃披萨！\n'我也是！'"]
+choice_tags:
+  "\"I love pizza!\"\n'Me too!'": [basics.print_quotes_shown]
+  "I love pizza!\n'Me too!'": [basics.print_quotes_shown]
+explain:
+  en: "Quotes tell Python where the text starts and ends. Double quotes and single quotes both work the same way. print shows only the text inside, never the quotes."
+  zh: "引号告诉 Python 文字从哪里开始、到哪里结束。双引号和单引号的作用一样。print 只显示引号里面的文字，从来不显示引号。"
+hints:
+  - { en: "What job do the quotes do? Are they part of the message?", zh: "引号是干什么用的？它们是消息的一部分吗？" }
+  - { en: "\"...\" and '...' are two ways to write text. Neither kind of quote is printed.", zh: "\"...\" 和 '...' 是两种写文字的方法。哪种引号都不会被打印出来。" }

@@ -1,0 +1,31 @@
+# Predict: in a call inside a call, the inside one runs first.
+id: func-compose-01
+kp: func.compose
+also: [func.trace]
+type: predict
+difficulty: 2
+title: { en: The Magic Machines, zh: 魔法机器 }
+story:
+  en: "add and square are two little number machines. Each line feeds one machine's answer into the other. What will this program print?"
+  zh: "add 和 square 是两台数字小机器。每一行都把一台机器的答案送进另一台。这个程序会打印出什么？"
+code: |
+  def add(a, b):
+      return a + b
+
+  def square(n):
+      return n * n
+
+  print(square(add(1, 2)))
+  print(add(square(1), 2))
+choices: ["9\n3", "3\n9", "9\n9", "3\n3"]
+choice_tags:
+  "3\n9": [func.inner_first]
+  "9\n9": [func.inner_first]
+  "3\n3": [func.inner_first]
+explain:
+  en: "Python works from the inside out. Line 1: add(1, 2) runs first and gives 3, then square(3) gives 9. Line 2: square(1) runs first and gives 1, then add(1, 2) gives 3."
+  zh: "Python 从里往外算。第一行：先算 add(1, 2)，得到 3，再算 square(3)，得到 9。第二行：先算 square(1)，得到 1，再算 add(1, 2)，得到 3。"
+hints:
+  - { en: "In square(add(1, 2)), square needs a number to work on. Where does that number come from?", zh: "在 square(add(1, 2)) 里，square 需要一个数才能干活。这个数从哪里来？" }
+  - { en: "The call on the inside runs first. Its answer takes its place, then the outside call runs.", zh: "里面的调用先运行。它的答案会放在它原来的位置上，然后再运行外面的调用。" }
+  - { en: "Work out each line on its own, from the innermost () outward.", zh: "每一行单独算，从最里面的 () 往外算。" }

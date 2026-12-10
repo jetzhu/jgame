@@ -1,0 +1,26 @@
+# Fix the bug: tracing shows the print happens before the doubling.
+id: debug-trace-by-hand-04
+kp: debug.trace_by_hand
+also: [loop.accumulator, basics.sequence]
+type: fix_bug
+difficulty: 2
+title: { en: Splitting cells, zh: 细胞分裂 }
+story:
+  en: "One cell splits into two every minute. The program should print the number of cells after minutes 1 to 5: 2, 4, 8, 16, 32. It runs with no error, but the numbers are wrong. Trace it by hand, then fix it."
+  zh: "一个细胞每分钟分裂成两个。程序应该打印第 1 到第 5 分钟后的细胞数：2、4、8、16、32。它运行时没有报错，但数字不对。先用手跟着走一遍，再把它修好。"
+starter: |
+  cells = 1
+  for minute in range(5):
+      print(cells)
+      cells = cells * 2
+solution: |
+  cells = 1
+  for minute in range(5):
+      cells = cells * 2
+      print(cells)
+tests:
+  - { kind: stdout, expect_stdout: "2\n4\n8\n16\n32\n", visible: true, tags_on_fail: [debug.no_error_means_right, var.order] }
+hints:
+  - { en: "In the first round, what is cells when the print line runs?", zh: "第一轮运行 print 那一行时，cells 是多少？" }
+  - { en: "The program prints the number from before the split. You want the number after it.", zh: "程序打印的是分裂之前的数，而你想要的是分裂之后的数。" }
+  - { en: "The two lines inside the loop are in the wrong order.", zh: "循环里面的两行顺序反了。" }

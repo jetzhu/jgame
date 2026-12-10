@@ -1,0 +1,29 @@
+# Parsons: put the lines of a joke in order. The output order is the line order.
+id: basics-sequence-02
+kp: basics.sequence
+also: [basics.print]
+type: parsons
+difficulty: 1
+title: { en: Knock knock, zh: 咚咚咚 }
+story:
+  en: "Kai's knock-knock joke got all mixed up. Put the lines in order so the joke makes sense."
+  zh: "小凯的敲门笑话被打乱了。把这几行排好顺序，让笑话讲得通。"
+solution:
+  en: |
+    print("Knock, knock!")
+    print("Who's there?")
+    print("Boo.")
+    print("Boo who?")
+    print("Don't cry, it's only a joke!")
+  zh: |
+    print("咚咚咚！")
+    print("谁呀？")
+    print("是我，喵。")
+    print("哪个喵？")
+    print("喵喵喵，就是我呀！")
+indent: given
+tests:
+  - { kind: stdout, expect_stdout: { en: "Knock, knock!\nWho's there?\nBoo.\nBoo who?\nDon't cry, it's only a joke!\n", zh: "咚咚咚！\n谁呀？\n是我，喵。\n哪个喵？\n喵喵喵，就是我呀！\n" }, visible: true, tags_on_fail: [basics.runs_in_order] }
+hints:
+  - { en: "How does a knock-knock joke always start?", zh: "敲门笑话总是怎么开头的？" }
+  - { en: "Python prints the lines in the order you put them, from top to bottom. So put them in the order people would say them.", zh: "Python 会按照你排的顺序，从上往下打印。所以按照人说话的顺序来排。" }

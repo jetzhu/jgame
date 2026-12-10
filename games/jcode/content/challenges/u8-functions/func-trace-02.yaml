@@ -1,0 +1,47 @@
+# Predict: a function that calls another function; Python comes back to where it left off.
+id: func-trace-02
+kp: func.trace
+also: [func.compose, func.define_call]
+type: predict
+difficulty: 2
+title: { en: Loading the Game, zh: 加载游戏 }
+story:
+  en: "start calls greet in the middle of its work. Follow the calls. What will this program print?"
+  zh: "start 在干活的中途调用了 greet。跟着这些调用走一遍。这个程序会打印出什么？"
+code:
+  en: |
+    def greet(name):
+        print("Hi", name)
+
+    def start(name):
+        print("Loading...")
+        greet(name)
+        print("Ready!")
+
+    start("Ava")
+    print("Bye")
+  zh: |
+    def greet(name):
+        print("你好", name)
+
+    def start(name):
+        print("加载中……")
+        greet(name)
+        print("准备好了！")
+
+    start("艾娃")
+    print("再见")
+choices:
+  en: ["Loading...\nHi Ava\nReady!\nBye", "Hi Ava\nLoading...\nReady!\nBye", "Loading...\nReady!\nHi Ava\nBye", "Loading...\nReady!\nBye"]
+  zh: ["加载中……\n你好 艾娃\n准备好了！\n再见", "你好 艾娃\n加载中……\n准备好了！\n再见", "加载中……\n准备好了！\n你好 艾娃\n再见", "加载中……\n准备好了！\n再见"]
+choice_tags:
+  "Hi Ava\nLoading...\nReady!\nBye": [func.def_runs]
+  "Loading...\nReady!\nHi Ava\nBye": [func.def_runs]
+  "Loading...\nReady!\nBye": [func.not_called]
+explain:
+  en: "Nothing runs until start(\"Ava\") on the second-to-last line. Inside start, Python prints Loading..., then jumps into greet and prints Hi Ava. When greet is done, Python comes back to the line after greet(name) and prints Ready!. Then start is done, and the last line prints Bye."
+  zh: "在倒数第二行的 start(\"艾娃\") 之前，什么都不会运行。进入 start 后，Python 先打印“加载中……”，再跳进 greet 打印“你好 艾娃”。greet 运行完，Python 回到 greet(name) 的下一行，打印“准备好了！”。start 运行完后，最后一行打印“再见”。"
+hints:
+  - { en: "Which line is the first one that really runs something?", zh: "哪一行才是第一个真正运行起来的？" }
+  - { en: "When a function calls another function, Python goes into the second one, finishes it, then comes back to the exact spot it left.", zh: "一个函数调用另一个函数时，Python 会进入第二个函数，把它运行完，再回到刚才离开的地方。" }
+  - { en: "Write down each print in order as you follow start line by line.", zh: "一行一行地跟着 start 走，按顺序记下每一次打印。" }

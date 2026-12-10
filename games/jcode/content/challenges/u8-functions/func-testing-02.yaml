@@ -1,0 +1,36 @@
+# Predict: passing asserts print nothing.
+id: func-testing-02
+kp: func.testing
+type: predict
+difficulty: 2
+title: { en: Quiet Tests, zh: 安静的测试 }
+story:
+  en: "Zoe tests her lives_left function with two asserts. Both tests pass. What will this program print?"
+  zh: "小柔用两个 assert 测试她的 lives_left 函数。两个测试都通过了。这个程序会打印出什么？"
+code:
+  en: |
+    def lives_left(lives, hits):
+        return lives - hits
+
+    assert lives_left(3, 1) == 2
+    assert lives_left(5, 5) == 0
+    print("All tests passed!")
+  zh: |
+    def lives_left(lives, hits):
+        return lives - hits
+
+    assert lives_left(3, 1) == 2
+    assert lives_left(5, 5) == 0
+    print("全部测试通过！")
+choices:
+  en: ["All tests passed!", "True\nTrue\nAll tests passed!", "2\n0\nAll tests passed!"]
+  zh: ["全部测试通过！", "True\nTrue\n全部测试通过！", "2\n0\n全部测试通过！"]
+choice_tags:
+  "True\nTrue\nAll tests passed!": [func.assert_silent]
+  "2\n0\nAll tests passed!": [func.assert_silent]
+explain:
+  en: "An assert that passes is completely silent: it prints nothing, not even True. Only a failing assert makes noise, by stopping the program with AssertionError. So the only line printed is the last one."
+  zh: "通过的 assert 完全不出声：它什么也不打印，连 True 也不打印。只有失败的 assert 才会“出声”，用 AssertionError 让程序停下。所以唯一打印出来的就是最后一行。"
+hints:
+  - { en: "Is there a print on the assert lines?", zh: "assert 那两行里有 print 吗？" }
+  - { en: "assert only checks. If the check is True, Python just moves on to the next line.", zh: "assert 只负责检查。检查结果是 True，Python 就直接去下一行。" }

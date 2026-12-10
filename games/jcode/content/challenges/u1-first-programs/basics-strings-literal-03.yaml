@@ -1,0 +1,29 @@
+# Fix the bug: text in print needs quotes.
+id: basics-strings-literal-03
+kp: basics.strings_literal
+also: [basics.print]
+type: fix_bug
+difficulty: 1
+title: { en: Lunch bell, zh: 午饭铃 }
+story:
+  en: "Sam's school bell program should print two lines, but Python won't even start it. Fix it!"
+  zh: "小山的学校打铃程序应该打印两行，可 Python 连开始都开始不了。把它修好！"
+starter:
+  en: |
+    print("Ding, ding!")
+    print(Lunch time!)
+  zh: |
+    print("叮铃铃！")
+    print(开饭啦！)
+solution:
+  en: |
+    print("Ding, ding!")
+    print("Lunch time!")
+  zh: |
+    print("叮铃铃！")
+    print("开饭啦！")
+tests:
+  - { kind: stdout, expect_stdout: { en: "Ding, ding!\nLunch time!\n", zh: "叮铃铃！\n开饭啦！\n" }, visible: true, tags_on_fail: [basics.unquoted_text] }
+hints:
+  - { en: "Compare line 1 and line 2. What does line 1 have that line 2 doesn't?", zh: "比一比第 1 行和第 2 行。第 1 行有什么，是第 2 行没有的？" }
+  - { en: "Words you want to show on the screen must be inside quotes.", zh: "想在屏幕上显示的文字，必须放在引号里。" }

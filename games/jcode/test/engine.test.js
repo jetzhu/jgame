@@ -100,7 +100,8 @@ test('replay keeps per-challenge status; course mastery %', () => {
 
 test('recommender: a new learner starts at the beginning of the course with an easy one', () => {
   const r = recommend({ content });
-  assert.equal(r.kp, 'var.assign');
+  const first = content.units.flatMap((u) => u.kps).find((k) => k.challenges.length && !k.needs.some((n) => content.units.some((u) => u.kps.some((x) => x.id === n && x.challenges.length))));
+  assert.equal(r.kp, first.id);
   assert.equal(r.reason, 'next');
   assert.ok(content.challenges[r.id].difficulty <= 2);
   assert.ok(predictSuccess(undefined, content.challenges[r.id]) > 0.3);
@@ -159,7 +160,8 @@ test('simulated learner who knows everything but types: the types gap shows up a
   const levels = Object.fromEntries(Object.entries(r.states).map(([k, s]) => [k, s.level]));
   for (const k of ['types.quotes', 'types.convert', 'io.input']) assert.ok(['attempted', 'new'].includes(levels[k] ?? 'new'), `${k}: ${levels[k]}`);
   // (var.* KPs are rightly pulled down too: type mistakes like types.name_vs_text implicate var.assign)
-  for (const k of ['var.naming', 'func.define_call']) assert.ok(['proficient', 'mastered'].includes(levels[k]), `${k}: ${levels[k]}`);
+  const firstKp = content.units.flatMap((u) => u.kps).find((k) => k.challenges.length).id;
+  for (const k of ['var.naming', firstKp]) assert.ok(['proficient', 'mastered'].includes(levels[k]), `${k}: ${levels[k]}`);
   // func.params needs types.quotes: it stays locked (not recommended) while that prerequisite is weak
   assert.ok(!r.recs.some((x) => x.kp === 'func.params'), 'func.params was recommended before its prerequisite');
   assert.ok(r.recs.some((x) => x.reason === 'break'), 'after repeated misses there was a break');

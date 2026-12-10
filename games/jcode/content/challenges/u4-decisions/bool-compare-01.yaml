@@ -1,0 +1,25 @@
+# Predict: > leaves the edge out, >= lets it in, and capital letters count in ==.
+id: bool-compare-01
+kp: bool.compare
+type: predict
+difficulty: 1
+title: { en: Ask Python, zh: 问问 Python }
+story:
+  en: "Each print asks Python a question, and the answer is True or False. What will this program print?"
+  zh: "每个 print 都在问 Python 一个问题，答案是 True 或 False。这个程序会打印出什么？"
+code: |
+  score = 10
+  print(score > 10)
+  print(score >= 10)
+  print("Cat" == "cat")
+choices: ["False\nTrue\nFalse", "True\nTrue\nFalse", "False\nFalse\nFalse", "False\nTrue\nTrue"]
+choice_tags:
+  "True\nTrue\nFalse": [cond.boundary]
+  "False\nFalse\nFalse": [cond.boundary]
+  "False\nTrue\nTrue": [bool.case_matters]
+explain:
+  en: "score is exactly 10. 10 > 10 asks \"is 10 bigger than 10?\" No, so False. 10 >= 10 asks \"is 10 bigger than or equal to 10?\" Yes, so True. \"Cat\" and \"cat\" are different text because of the capital C, so == gives False."
+  zh: "score 正好是 10。10 > 10 问的是“10 比 10 大吗？”不大，所以是 False。10 >= 10 问的是“10 大于或等于 10 吗？”是的，所以是 True。\"Cat\" 和 \"cat\" 因为有个大写的 C，是不同的文字，所以 == 的结果是 False。"
+hints:
+  - { en: "score is exactly 10. Is 10 bigger than 10?", zh: "score 正好是 10。10 比 10 大吗？" }
+  - { en: ">= means \"bigger than or equal to\", so being exactly equal counts. When text is compared, capital letters count too.", zh: ">= 的意思是“大于或等于”，所以正好相等也算。比较文字的时候，大小写也算数。" }

@@ -1,0 +1,39 @@
+# Predict: Python stops at the first True branch, so the order of if/elif matters.
+id: cond-else-elif-01
+kp: cond.else_elif
+also: [bool.compare]
+type: predict
+difficulty: 2
+title: { en: Gold star?, zh: 能拿金星吗？ }
+story:
+  en: "Omar got 95 on his test and hoped for a gold star. What will this program print?"
+  zh: "奥马尔考了 95 分，他很想得到一颗金星。这个程序会打印出什么？"
+code:
+  en: |
+    score = 95
+    if score >= 50:
+        print("You pass!")
+    elif score >= 90:
+        print("Gold star!")
+    else:
+        print("Try again")
+  zh: |
+    score = 95
+    if score >= 50:
+        print("及格了！")
+    elif score >= 90:
+        print("得到金星！")
+    else:
+        print("再试一次")
+choices:
+  en: ["You pass!", "Gold star!", "You pass!\nGold star!"]
+  zh: ["及格了！", "得到金星！", "及格了！\n得到金星！"]
+choice_tags:
+  "Gold star!": [cond.order_matters]
+  "You pass!\nGold star!": [cond.separate_ifs]
+explain:
+  en: "Python checks from the top and stops at the first True question. 95 >= 50 is True, so it prints \"You pass!\" and skips the rest of the chain. The gold star question is never asked. To fix it, ask score >= 90 first."
+  zh: "Python 从上往下检查，遇到第一个 True 就停下。95 >= 50 是 True，所以打印“及格了！”，后面的分支全部跳过，金星那个问题根本没被问到。想改对的话，要先问 score >= 90。"
+hints:
+  - { en: "Start at the top. Is 95 >= 50 True?", zh: "从最上面开始。95 >= 50 成立吗？" }
+  - { en: "In an if / elif / else chain, only ONE branch runs: the first one whose question is True.", zh: "在 if / elif / else 这一串里，只会运行“一个”分支：第一个条件为 True 的那个。" }

@@ -1,0 +1,71 @@
+# Write a program: a dice battle built on a roll() function; random output checked by a rule.
+id: func-random-games-04
+kp: func.random_games
+also: [func.compose, cond.else_elif, mod.import_random]
+type: write_program
+difficulty: 4
+title: { en: Dice Battle, zh: 骰子大战 }
+story:
+  en: "Use roll() to roll one die for you and one for the computer. Print You: and your roll, then Computer: and its roll. Then print You win!, Computer wins! or Tie!"
+  zh: "用 roll() 给你和电脑各掷一次骰子。先打印“你掷出了”和你的点数，再打印“电脑掷出了”和电脑的点数。然后打印“你赢了！”“电脑赢了！”或“平局！”。"
+starter:
+  en: |
+    import random
+
+    def roll():
+        return random.randint(1, 6)
+
+    # roll for you and for the computer,
+    # print both rolls, then print who wins
+  zh: |
+    import random
+
+    def roll():
+        return random.randint(1, 6)
+
+    # 给你和电脑各掷一次骰子，
+    # 打印两个点数，再打印谁赢了
+solution:
+  en: |
+    import random
+
+    def roll():
+        return random.randint(1, 6)
+
+    me = roll()
+    computer = roll()
+    print("You:", me)
+    print("Computer:", computer)
+    if me > computer:
+        print("You win!")
+    elif me < computer:
+        print("Computer wins!")
+    else:
+        print("Tie!")
+  zh: |
+    import random
+
+    def roll():
+        return random.randint(1, 6)
+
+    me = roll()
+    computer = roll()
+    print("你掷出了", me)
+    print("电脑掷出了", computer)
+    if me > computer:
+        print("你赢了！")
+    elif me < computer:
+        print("电脑赢了！")
+    else:
+        print("平局！")
+tests:
+  - kind: stdout
+    check: "len(lines) == 3 and lines[0].split()[-1] in ('1', '2', '3', '4', '5', '6') and lines[1].split()[-1] in ('1', '2', '3', '4', '5', '6') and lines[2] in (('You win!', '你赢了！') if int(lines[0].split()[-1]) > int(lines[1].split()[-1]) else ('Computer wins!', '电脑赢了！') if int(lines[0].split()[-1]) < int(lines[1].split()[-1]) else ('Tie!', '平局！'))"
+    check_text: { en: "You: and a roll from 1 to 6, Computer: and a roll from 1 to 6, then the right winner", zh: "“你掷出了”加 1 到 6 的点数，“电脑掷出了”加 1 到 6 的点数，然后是正确的胜负结果" }
+    repeat: 60
+    visible: true
+  - { kind: call, fn: roll, args: [], check: "type(result) is int and 1 <= result <= 6", check_text: { en: "a whole number from 1 to 6", zh: "1 到 6 之间的整数" }, repeat: 30, tags_on_fail: [random.randint_range] }
+hints:
+  - { en: "Call roll() two times and keep each result in its own variable. Why can't you just call roll() again when you compare?", zh: "调用 roll() 两次，把每次的结果存进各自的变量。为什么比较的时候不能再调用一次 roll()？" }
+  - { en: "Each call to roll() gives a new random number. Store the rolls once, then print them and compare the stored values.", zh: "每调用一次 roll() 都会得到一个新的随机数。先把点数存好，再打印它们、比较存好的值。" }
+  - { en: "Use if, elif and else to pick one of the three endings: bigger, smaller, or the same.", zh: "用 if、elif 和 else 从三种结果里选一个：更大、更小，或者一样。" }

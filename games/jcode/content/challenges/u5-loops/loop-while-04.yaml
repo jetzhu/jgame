@@ -1,0 +1,32 @@
+# Parsons: ask again inside the while loop, or the guess never changes.
+id: loop-while-04
+kp: loop.while
+also: [bool.compare, io.input]
+type: parsons
+difficulty: 3
+title: { en: Secret password, zh: 秘密口令 }
+story:
+  en: "Zoe's clubhouse door keeps asking for the password until you type banana. Put the lines in order and indent them. (One line is used twice!)"
+  zh: "佐伊的俱乐部大门会一直问口令，直到你输入 banana 为止。把这几行排好顺序，并设置好缩进。（有一行要用两次！）"
+solution:
+  en: |
+    guess = input("Password? ")
+    while guess != "banana":
+        print("Try again")
+        guess = input("Password? ")
+    print("Welcome!")
+  zh: |
+    guess = input("口令？")
+    while guess != "banana":
+        print("再试一次")
+        guess = input("口令？")
+    print("欢迎！")
+indent: kid
+tests:
+  - { kind: stdout, stdin: "apple\nkiwi\nbanana\n", expect_stdout: { en: "Try again\nTry again\nWelcome!\n", zh: "再试一次\n再试一次\n欢迎！\n" }, visible: true, tags_on_fail: [loop.infinite_while] }
+  - { kind: stdout, stdin: "banana\n", expect_stdout: { en: "Welcome!\n", zh: "欢迎！\n" }, visible: true }
+  - { kind: stdout, stdin: "pear\nbanana\n", expect_stdout: { en: "Try again\nWelcome!\n", zh: "再试一次\n欢迎！\n" }, tags_on_fail: [loop.infinite_while] }
+hints:
+  - { en: "You need a guess before while can check it. Which line goes first?", zh: "while 要检查 guess，就得先有一个 guess。哪一行放在最前面？" }
+  - { en: "If the guess never changes inside the loop, the loop never ends.", zh: "如果在循环里面 guess 一直不变，循环就永远不会结束。" }
+  - { en: "Inside the loop: say try again, then ask again. After the loop: welcome.", zh: "循环里面：先说再试一次，再问一次。循环后面：欢迎。" }
