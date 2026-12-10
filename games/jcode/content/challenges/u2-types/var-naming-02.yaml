@@ -1,0 +1,32 @@
+# Predict: pet and Pet are two different variables.
+id: var-naming-02
+kp: var.naming
+type: predict
+difficulty: 2
+title: { en: "pet or Pet?", zh: "pet 还是 Pet？" }
+story:
+  en: "Lin has a cat and a dog. What does this program print?"
+  zh: "Lin 养了一只小猫和一只小狗。这个程序会打印什么？"
+code:
+  en: |
+    pet = "cat"
+    Pet = "dog"
+    print(pet)
+    print(Pet)
+  zh: |
+    pet = "小猫"
+    Pet = "小狗"
+    print(pet)
+    print(Pet)
+choices:
+  en: ["cat\ndog", "dog\ndog", "pet\nPet", "dog\ncat"]
+  zh: ["小猫\n小狗", "小狗\n小狗", "pet\nPet", "小狗\n小猫"]
+choice_tags:
+  "dog\ndog": [var.typo_name]
+  "pet\nPet": [types.name_vs_text]
+explain:
+  en: "pet and Pet look almost the same, but to Python they are two different boxes. pet holds cat and Pet holds dog. Line 2 makes a new box; it doesn't replace pet."
+  zh: "pet 和 Pet 看起来几乎一样，但对 Python 来说，它们是两个不同的盒子。pet 里是小猫，Pet 里是小狗。第 2 行做了一个新盒子，并没有替换 pet。"
+hints:
+  - { en: "Look closely at the first letter of each name.", zh: "仔细看看每个名字的第一个字母。" }
+  - { en: "A capital letter makes a different name. Does line 2 change pet, or make a brand-new box?", zh: "换成大写字母，就是另一个名字了。第 2 行是在改 pet，还是做了一个全新的盒子？" }

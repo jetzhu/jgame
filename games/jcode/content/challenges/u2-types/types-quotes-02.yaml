@@ -1,0 +1,31 @@
+# Predict the output: a variable name vs the same word in quotes.
+id: types-quotes-02
+kp: types.quotes
+also: [var.assign]
+type: predict
+difficulty: 1
+title: { en: Name or text?, zh: 名字还是文字？ }
+story:
+  en: "What will this program print?"
+  zh: "这个程序会打印出什么？"
+code:
+  en: |
+    name = "Mia"
+    print("name")
+    print(name)
+  zh: |
+    name = "米娅"
+    print("name")
+    print(name)
+choices:
+  en: ["name\nMia", "Mia\nMia", "name\nname", "Mia\nname"]
+  zh: ["name\n米娅", "米娅\n米娅", "name\nname", "米娅\nname"]
+choice_tags:
+  "Mia\nMia": [types.name_vs_text]
+  "Mia\nname": [types.name_vs_text]
+explain:
+  en: "\"name\" with quotes is just the word name. name without quotes is the variable, which holds Mia."
+  zh: "带引号的 \"name\" 只是单词 name。不带引号的 name 是变量，里面存的是米娅。"
+hints:
+  - { en: "The two print lines are different. One has quotes, one doesn't.", zh: "两行 print 不一样：一行有引号，一行没有。" }
+  - { en: "With quotes, Python prints exactly what is inside. Without quotes, it looks up the variable.", zh: "有引号时，Python 原样打印引号里的内容；没有引号时，它会去查变量里存的值。" }

@@ -1,0 +1,26 @@
+# Predict: adding two returned text values glues them together.
+id: func-return-types-02
+kp: func.return_types
+also: [types.plus_depends]
+type: predict
+difficulty: 2
+title: { en: Treasure Chests, zh: 宝箱 }
+story:
+  en: "Each treasure chest has 5 coins. Sam opens two chests and adds them up. What will this print?"
+  zh: "每个宝箱里有 5 枚金币。小山打开两个宝箱，把金币加起来。这会打印出什么？"
+code: |
+  def coins_in_chest():
+      return "5"
+
+  total = coins_in_chest() + coins_in_chest()
+  print(total)
+choices: ["10", "55", "'55'"]
+choice_tags:
+  "10": [func.return_str_not_number]
+  "'55'": [types.print_hides_type]
+explain:
+  en: "coins_in_chest() gives back \"5\" in quotes: text, not a number. Text + text glues the pieces together, so total is \"55\". print shows it without quotes: 55."
+  zh: "coins_in_chest() 交回的是带引号的 \"5\"：是文字，不是数字。文字 + 文字会把它们拼在一起，所以 total 是 \"55\"。print 打印时不带引号：55。"
+hints:
+  - { en: "Look at the return line. Is the 5 in quotes?", zh: "看 return 那一行。5 外面有引号吗？" }
+  - { en: "What a function gives back keeps its type. For text, + means \"stick together\", not \"add\".", zh: "函数交回的值会保持原来的类型。对文字来说，+ 的意思是“拼在一起”，不是“相加”。" }

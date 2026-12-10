@@ -1,0 +1,26 @@
+# Type detective (value): text compares letter by letter, so "10" < "9".
+id: types-compare-02
+kp: types.compare
+also: [bool.compare]
+type: type_detective
+difficulty: 2
+title: { en: Dictionary order, zh: 字典顺序 }
+story:
+  en: "For numbers, 10 < 9 is False. Is it the same for text? What is in b?"
+  zh: "对数字来说，10 < 9 是 False。对文字来说也一样吗？b 里面是什么？"
+code: |
+  a = 10 < 9
+  b = "10" < "9"
+ask: value
+probe: b
+choices: ["True", "False", "'True'"]
+choice_tags:
+  "False": [types.str_compare]
+  "'True'": [types.bool_is_not_text]
+explain:
+  en: "Text is compared one character at a time, like words in a dictionary. The first characters are \"1\" and \"9\", and \"1\" comes first, so \"10\" < \"9\" is True. a is False because 10 and 9 are compared as numbers."
+  zh: "文字是一个字符一个字符地比较的，就像查字典。先比第一个字符：\"1\" 和 \"9\"，\"1\" 排在前面，所以 \"10\" < \"9\" 是 True。a 是 False，因为 10 和 9 是按数字比较的。"
+hints:
+  - { en: "Are the values in line 2 numbers or text?", zh: "第 2 行里的值是数字还是文字？" }
+  - { en: "Text is compared like words in a dictionary: first character first. Which comes first, \"1\" or \"9\"?", zh: "文字像字典里的单词一样比较：先比第一个字符。\"1\" 和 \"9\" 哪个排在前面？" }
+  - { en: "A comparison gives a bool, with no quotes.", zh: "比较的结果是布尔值，没有引号。" }

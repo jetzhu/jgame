@@ -67,8 +67,11 @@ test('every UI string key used in the client exists', async () => {
     const src = fs.readFileSync(path.join(dir, f), 'utf8');
     for (const m of src.matchAll(/'([a-z]+)\.([a-zA-Z0-9.]+)'/g)) if (namespaces.has(m[1])) used.add(`${m[1]}.${m[2]}`);
   }
-  const { DEMO_CHALLENGES } = await import('../src/client/demo-challenges.js');
-  for (const c of DEMO_CHALLENGES) used.add(`type.${c.type}`);
+  // keys built at run time: t(`type.${ch.type}`), t(`level.${l}`), t(`read.ask.${ch.ask}`)
+  const { TYPES } = await import('../src/content/validate.js');
+  for (const ty of TYPES) used.add(`type.${ty}`);
+  for (const l of ['new', 'attempted', 'familiar', 'proficient', 'mastered']) used.add(`level.${l}`);
+  for (const a of ['type', 'value', 'error']) used.add(`read.ask.${a}`);
   const missing = [...used].filter((k) => !keys.has(k));
   assert.deepEqual(missing, []);
   assert.ok(used.size > 40, `found ${used.size} keys in use`);

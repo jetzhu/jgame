@@ -1,0 +1,23 @@
+# Type detective (type): 7.0 is a float even though it's a whole amount.
+id: types-int-float-01
+kp: types.int_float
+type: type_detective
+difficulty: 1
+title: { en: "Same amount, different type", zh: "一样多，类型却不同" }
+story:
+  en: "a holds 7 and b holds 7.0. That's the same amount! But what type is b?"
+  zh: "a 里是 7，b 里是 7.0。数量一样多！可 b 是什么类型呢？"
+code: |
+  a = 7
+  b = 7.0
+ask: type
+probe: b
+choices: [int, float, str]
+choice_tags:
+  int: [types.float_has_point]
+explain:
+  en: "A number with a decimal point is a float, even when it ends in .0. So 7 is an int (a whole number) and 7.0 is a float (a decimal number)."
+  zh: "带小数点的数字是 float（小数），就算结尾是 .0 也一样。所以 7 是 int（整数），7.0 是 float（小数）。"
+hints:
+  - { en: "Look for a dot inside each number.", zh: "看看每个数字里有没有小数点。" }
+  - { en: "Whole numbers like 7 are int. Numbers with a decimal point are float.", zh: "像 7 这样的整数是 int，带小数点的数字是 float。" }

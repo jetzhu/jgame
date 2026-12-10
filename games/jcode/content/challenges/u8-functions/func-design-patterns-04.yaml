@@ -1,0 +1,65 @@
+# Write a program: two functions with two different shapes.
+id: func-design-patterns-04
+kp: func.design_patterns
+also: [func.return, func.define_call]
+type: write_program
+difficulty: 3
+title: { en: Game Over Screen, zh: 游戏结束画面 }
+story:
+  en: "Finish two functions. show_banner() takes nothing and prints *** DICE DUEL ***. final_score(points, lives) gives back points + lives * 10. The bottom part is already written."
+  zh: "把两个函数写完。show_banner() 不需要输入，打印 *** DICE DUEL ***。final_score(points, lives) 交回 points + lives * 10 的结果。最下面的部分已经写好了。"
+starter:
+  en: |
+    def show_banner():
+        # print the banner
+        pass
+
+    def final_score(points, lives):
+        # give back points + lives * 10
+        pass
+
+
+    show_banner()
+    print("Final score:", final_score(50, 2))
+  zh: |
+    def show_banner():
+        # 打印横幅
+        pass
+
+    def final_score(points, lives):
+        # 交回 points + lives * 10
+        pass
+
+
+    show_banner()
+    print("最终得分", final_score(50, 2))
+solution:
+  en: |
+    def show_banner():
+        print("*** DICE DUEL ***")
+
+    def final_score(points, lives):
+        return points + lives * 10
+
+
+    show_banner()
+    print("Final score:", final_score(50, 2))
+  zh: |
+    def show_banner():
+        print("*** DICE DUEL ***")
+
+    def final_score(points, lives):
+        return points + lives * 10
+
+
+    show_banner()
+    print("最终得分", final_score(50, 2))
+tests:
+  - { kind: stdout, expect_stdout: { en: "*** DICE DUEL ***\nFinal score: 70\n", zh: "*** DICE DUEL ***\n最终得分 70\n" }, visible: true, tags_on_fail: [func.wrong_shape] }
+  - { kind: call, fn: final_score, args: [50, 2], expect: 70, visible: true, tags_on_fail: [func.wrong_shape, func.print_not_return] }
+  - { kind: call, fn: final_score, args: [0, 0], expect: 0, tags_on_fail: [func.wrong_shape] }
+  - { kind: call, fn: final_score, args: [12, 3], expect: 42, tags_on_fail: [func.wrong_shape] }
+hints:
+  - { en: "For each function, ask: does it need inputs? Should it show something, or give something back?", zh: "对每个函数都问一问：它需要输入吗？它应该显示东西，还是交回东西？" }
+  - { en: "show_banner only shows words, so it uses print. final_score's answer is used by the line at the bottom, so it must hand the number back.", zh: "show_banner 只是显示文字，所以用 print。final_score 的结果要给最下面那一行使用，所以它必须把数字交回来。" }
+  - { en: "Replace each pass with one line: a print line in show_banner, and a return line in final_score.", zh: "把每个 pass 换成一行代码：show_banner 里换成 print 那一行，final_score 里换成 return 那一行。" }

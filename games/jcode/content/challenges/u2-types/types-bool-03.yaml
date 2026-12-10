@@ -1,0 +1,34 @@
+# Fix the bug: "True" in quotes is text, not a bool.
+id: types-bool-03
+kp: types.bool
+also: [types.type_func]
+type: fix_bug
+difficulty: 2
+title: { en: Robot battery, zh: 机器人的电池 }
+story:
+  en: "Kai's robot should remember a real yes/no value, so the last line should print <class 'bool'>. It prints <class 'str'> instead. Fix it!"
+  zh: "小凯的机器人应该记住一个真正的“是/否”值，所以最后一行应该打印 <class 'bool'>。可它打印的是 <class 'str'>。把它修好！"
+starter:
+  en: |
+    charged = "True"
+    print("Charged:", charged)
+    print(type(charged))
+  zh: |
+    charged = "True"
+    print("充电状态", charged)
+    print(type(charged))
+solution:
+  en: |
+    charged = True
+    print("Charged:", charged)
+    print(type(charged))
+  zh: |
+    charged = True
+    print("充电状态", charged)
+    print(type(charged))
+tests:
+  - { kind: stdout, expect_stdout: { en: "Charged: True\n<class 'bool'>\n", zh: "充电状态 True\n<class 'bool'>\n" }, visible: true, tags_on_fail: [types.bool_is_not_text] }
+hints:
+  - { en: "The first output line already says True. So what makes the type come out as str?", zh: "第一行输出已经是 True 了。那为什么类型会是 str 呢？" }
+  - { en: "True in quotes is just text. The bool True has no quotes.", zh: "带引号的 True 只是文字。布尔值 True 是没有引号的。" }
+  - { en: "Change only the first line. The print lines are fine.", zh: "只改第一行就行，几行 print 都没问题。" }

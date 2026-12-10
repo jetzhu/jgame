@@ -1,0 +1,23 @@
+# Type detective (error): int("3.5") is a ValueError.
+id: types-convert-02
+kp: types.convert
+type: type_detective
+difficulty: 2
+title: { en: Puppy on the scale, zh: 小狗称体重 }
+story:
+  en: "Kai's puppy weighs 3.5 kg, saved as text. Kai turns it into a number with int(). What happens when this code runs?"
+  zh: "小凯的小狗重 3.5 千克，是用文字存的。小凯用 int() 把它变成数字。这段代码运行时会发生什么？"
+code: |
+  weight = "3.5"
+  kg = int(weight)
+ask: error
+choices: [ValueError, TypeError, none]
+choice_tags:
+  none: [types.int_of_float_text]
+explain:
+  en: "int() only understands whole-number text like \"12\". \"3.5\" has a dot in it, so int() gives up with a ValueError. float(\"3.5\") would work and give 3.5."
+  zh: "int() 只认识像 \"12\" 这样的整数文字。\"3.5\" 里面有个小数点，所以 int() 没办法，报了 ValueError。换成 float(\"3.5\") 就可以，会得到 3.5。"
+hints:
+  - { en: "int means a whole number. Is 3.5 a whole number?", zh: "int 表示整数。3.5 是整数吗？" }
+  - { en: "int() can read text like \"12\", but not text with a decimal point.", zh: "int() 能读懂像 \"12\" 这样的文字，但读不懂带小数点的文字。" }
+  - { en: "ValueError means: the type is OK, but this value doesn't make sense here.", zh: "ValueError 的意思是：类型没问题，但这个值在这里说不通。" }

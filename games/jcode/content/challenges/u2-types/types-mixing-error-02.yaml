@@ -1,0 +1,24 @@
+# Type detective (error): int + float is fine; only text and numbers don't mix.
+id: types-mixing-error-02
+kp: types.mixing_error
+also: [types.int_float]
+type: type_detective
+difficulty: 2
+title: { en: Cups of juice, zh: 几杯果汁 }
+story:
+  en: "cups is an int and juice is a float. Is that mixing types too? What happens when this code runs?"
+  zh: "cups 是 int，juice 是 float。这也算混用类型吗？这段代码运行时会发生什么？"
+code: |
+  cups = 2
+  juice = 0.5
+  total = cups + juice
+ask: error
+choices: [TypeError, ValueError, none]
+choice_tags:
+  TypeError: [types.int_float_mix]
+explain:
+  en: "int and float are both numbers, so + adds them just fine: total is 2.5. The trouble only starts when you mix text with a number."
+  zh: "int 和 float 都是数字，所以 + 可以正常相加：total 是 2.5。只有把文字和数字混在一起时才会出问题。"
+hints:
+  - { en: "Are there any quotes in this code?", zh: "这段代码里有引号吗？" }
+  - { en: "2 and 0.5 are both numbers. Can you add a whole number and a decimal in math class?", zh: "2 和 0.5 都是数字。数学课上，整数和小数能相加吗？" }

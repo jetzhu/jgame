@@ -4,6 +4,8 @@ import { build } from 'esbuild';
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
+import { loadContent } from './src/content/load.js';
+import { validate, compile } from './src/content/validate.js';
 
 const root = path.dirname(new URL(import.meta.url).pathname); // games/jcode
 const src = (p) => path.join(root, 'src', p);
@@ -25,12 +27,24 @@ const worker = await build({
   define: { __PYODIDE_VERSION__: JSON.stringify(PYODIDE_VERSION) },
   outfile: out('py-worker.js'),
 });
+// Content: validate (structure + both languages; the Python self-test runs in npm test), then compile without solutions.
+const content = loadContent();
+const contentErrors = validate(content);
+if (contentErrors.length) {
+  console.error(contentErrors.map((e) => `✖ ${e}`).join('\n'));
+  throw new Error(`content has ${contentErrors.length} error(s); see content/AUTHORING.md`);
+}
+fs.writeFileSync(out('content.json'), JSON.stringify(compile(content)));
+
 const app = await build({
   ...common,
   entryPoints: [src('client/main.jsx')],
   jsx: 'automatic',
   jsxImportSource: 'preact',
-  define: { __WORKER_URL__: JSON.stringify(`py-worker.js?v=${hash(out('py-worker.js'))}`) },
+  define: {
+    __WORKER_URL__: JSON.stringify(`py-worker.js?v=${hash(out('py-worker.js'))}`),
+    __CONTENT_URL__: JSON.stringify(`content.json?v=${hash(out('content.json'))}`),
+  },
   outfile: out('app.js'),
 });
 
@@ -76,4 +90,4 @@ const html = fs
   .replace('__JS_HASH__', hash(out('app.js')))
   .replace('__CSS_HASH__', hash(out('style.css')));
 fs.writeFileSync(out('index.html'), html);
-console.log(`jcode build done (pyodide ${PYODIDE_VERSION}, ${pkgs.size} third-party packages)`);
+console.log(`jcode build done (pyodide ${PYODIDE_VERSION}, ${pkgs.size} third-party packages, ${content.challenges.length} challenges)`);

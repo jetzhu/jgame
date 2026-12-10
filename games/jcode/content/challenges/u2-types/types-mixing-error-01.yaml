@@ -1,0 +1,23 @@
+# Type detective (error): text + a number is a TypeError.
+id: types-mixing-error-01
+kp: types.mixing_error
+type: type_detective
+difficulty: 1
+title: { en: One year older, zh: 又长了一岁 }
+story:
+  en: "Zoe saved her age, then tried to add 1 to it. What happens when this code runs?"
+  zh: "佐伊把她的年龄存了起来，然后想给它加 1。这段代码运行时会发生什么？"
+code: |
+  age = "10"
+  next_year = age + 1
+ask: error
+choices: [TypeError, ValueError, none]
+choice_tags:
+  none: [types.mixing_error]
+explain:
+  en: "age is the text \"10\", and 1 is a number. Python won't use + on text and a number together, so it stops with a TypeError."
+  zh: "age 是文字 \"10\"，而 1 是数字。Python 不肯用 + 把文字和数字放在一起，所以它会停下来，报 TypeError。"
+hints:
+  - { en: "Is age a number or text? And what about 1?", zh: "age 是数字还是文字？那 1 呢？" }
+  - { en: "+ can add two numbers or glue two texts. It can't do text + number.", zh: "+ 可以把两个数字相加，也可以把两段文字拼起来，但不能做“文字 + 数字”。" }
+  - { en: "TypeError means: these types don't go together.", zh: "TypeError 的意思是：这几种类型不能放在一起用。" }

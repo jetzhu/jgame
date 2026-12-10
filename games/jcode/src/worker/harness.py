@@ -303,6 +303,43 @@ def run_tests(code, tests_json, started=None):
     return json.dumps(out)
 
 
+# ----------------------------------------------------------------------------------------------- inspect (read-type challenges)
+
+
+def inspect_code(code, probe=None):
+    """Run a short snippet the learner reads (predict / type-detective challenges) and report what really happens.
+
+    No stdin (input() raises EOFError). If `probe` is given and the code ran without error, it is evaluated in the
+    program's namespace. Returns JSON: {stdout, error: {type, message, line} | None, value_repr, type_name}.
+    The answer to a read-type challenge is always computed here, never typed in by an author.
+    """
+    code = str(code)
+    _register_source(code)
+    captured = []
+    budget = {"left": MAX_OUTPUT, "truncated": False}
+    sink = _Sink("stdout", lambda _n, s: captured.append(s), budget)
+
+    def no_input(prompt=""):
+        raise EOFError("EOF when reading a line")
+
+    ns = _fresh_namespace(no_input)
+    out = {"stdout": "", "error": None, "value_repr": None, "type_name": None}
+    try:
+        with contextlib.redirect_stdout(sink), contextlib.redirect_stderr(sink):
+            exec(compile(code, USER_FILE, "exec"), ns)
+            if probe:
+                value = eval(compile(str(probe), "<probe>", "eval"), ns)
+                out["value_repr"] = _short_repr(value)
+                out["type_name"] = type(value).__name__
+    except KeyboardInterrupt:
+        raise
+    except BaseException as e:  # noqa: BLE001
+        info = _error_info(e, code)
+        out["error"] = {"type": info["type"], "message": info["message"], "line": info["line"]}
+    out["stdout"] = "".join(captured)
+    return json.dumps(out)
+
+
 # ----------------------------------------------------------------------------------------------- static checks
 
 _STR_METHODS_RETURNING_NEW = {
@@ -449,6 +486,8 @@ def static_checks(code):
             sides = [node.left, node.right]
             if any(isinstance(s, ast.Name) and s.id in raw_input_names for s in sides) and any(map(_is_number, sides)):
                 add("input_used_as_number", node, kind="math")
+            elif isinstance(node.op, ast.Add) and all(isinstance(s, ast.Name) and s.id in raw_input_names for s in sides):
+                add("input_used_as_number", node, kind="join")  # input() + input(): "3" + "4" is "34"
 
     found.sort(key=lambda f: (f["line"] or 0, f["id"]))
     return json.dumps(found)

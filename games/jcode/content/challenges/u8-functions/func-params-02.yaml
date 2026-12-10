@@ -1,0 +1,31 @@
+# Type detective (error): calling with too few arguments.
+id: func-params-02
+kp: func.params
+type: type_detective
+difficulty: 2
+title: { en: One Is Missing, zh: 少了一个 }
+story:
+  en: "show_hp needs a name and a number of health points. Zoe calls it with just her name. What happens?"
+  zh: "show_hp 需要一个名字和一个生命值。小柔调用它时只给了自己的名字。会发生什么？"
+code:
+  en: |
+    def show_hp(name, hp):
+        print(name, "has", hp, "HP")
+
+    show_hp("Zoe")
+  zh: |
+    def show_hp(name, hp):
+        print(name, "还有", hp, "点生命值")
+
+    show_hp("小柔")
+ask: error
+choices: [none, TypeError, NameError]
+choice_tags:
+  none: [func.missing_args]
+  NameError: [func.missing_args]
+explain:
+  en: "show_hp has two parameters, name and hp, but the call gives only one value. Python stops before the function even starts: TypeError: show_hp() missing 1 required positional argument: 'hp'."
+  zh: "show_hp 有两个参数 name 和 hp，可调用时只给了一个值。函数还没开始运行，Python 就报错停下了：TypeError: show_hp() missing 1 required positional argument: 'hp'。"
+hints:
+  - { en: "Count the parameters in the def line. Now count the values in the call.", zh: "数一数 def 那一行有几个参数，再数一数调用时给了几个值。" }
+  - { en: "Every parameter must get a value when you call the function. If one is missing, Python complains about the call itself.", zh: "调用函数时，每个参数都必须拿到一个值。少了一个，Python 会直接说这次调用有问题。" }

@@ -1,0 +1,36 @@
+# Predict: code after return never runs.
+id: func-return-03
+kp: func.return
+type: predict
+difficulty: 2
+title: { en: The Silent Potion, zh: 安静的药水 }
+story:
+  en: "heal adds 20 health points and should say \"Healed!\". What does this program really print?"
+  zh: "heal 会加 20 点生命值，还应该说一声“回血了！”。这个程序实际会打印出什么？"
+code:
+  en: |
+    def heal(hp):
+        return hp + 20
+        print("Healed!")
+
+    new_hp = heal(50)
+    print(new_hp)
+  zh: |
+    def heal(hp):
+        return hp + 20
+        print("回血了！")
+
+    new_hp = heal(50)
+    print(new_hp)
+choices:
+  en: ["70", "Healed!\n70", "70\nHealed!"]
+  zh: ["70", "回血了！\n70", "70\n回血了！"]
+choice_tags:
+  "Healed!\n70": [func.code_after_return]
+  "70\nHealed!": [func.code_after_return]
+explain:
+  en: "return hands back 70 and ends the function right away. The print line after it never runs, so only 70 is printed."
+  zh: "return 把 70 交回去，同时立刻结束函数。它后面那行 print 永远不会运行，所以只打印出 70。"
+hints:
+  - { en: "Which line inside heal runs first?", zh: "heal 里面先运行的是哪一行？" }
+  - { en: "return gives back a value and leaves the function at once, like walking out a door.", zh: "return 交回一个值，并马上离开函数，就像走出一扇门。" }

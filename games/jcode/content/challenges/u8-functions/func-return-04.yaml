@@ -1,0 +1,44 @@
+# Fix the bug: print instead of return breaks the math that uses the result.
+id: func-return-04
+kp: func.return
+type: fix_bug
+difficulty: 2
+title: { en: Level Bonus, zh: 关卡奖励 }
+story:
+  en: "level_bonus should give back 10 points per level, so the game can add it to 100. Right now it prints the bonus and the game crashes. Fix level_bonus."
+  zh: "level_bonus 应该按每关 10 分交回奖励分，好让游戏把它加到 100 上。现在它只是把奖励打印出来，游戏就崩溃了。修好 level_bonus。"
+starter:
+  en: |
+    def level_bonus(level):
+        print(level * 10)
+
+    bonus = level_bonus(3)
+    print("Total:", 100 + bonus)
+  zh: |
+    def level_bonus(level):
+        print(level * 10)
+
+    bonus = level_bonus(3)
+    print("总分", 100 + bonus)
+solution:
+  en: |
+    def level_bonus(level):
+        return level * 10
+
+    bonus = level_bonus(3)
+    print("Total:", 100 + bonus)
+  zh: |
+    def level_bonus(level):
+        return level * 10
+
+    bonus = level_bonus(3)
+    print("总分", 100 + bonus)
+tests:
+  - { kind: stdout, expect_stdout: { en: "Total: 130\n", zh: "总分 130\n" }, visible: true, tags_on_fail: [func.print_not_return] }
+  - { kind: call, fn: level_bonus, args: [3], expect: 30, visible: true, tags_on_fail: [func.print_not_return] }
+  - { kind: call, fn: level_bonus, args: [0], expect: 0, tags_on_fail: [func.print_not_return] }
+  - { kind: call, fn: level_bonus, args: [7], expect: 70, tags_on_fail: [func.return_none] }
+hints:
+  - { en: "The error is on the last line. What is inside bonus when Python tries 100 + bonus?", zh: "错误出在最后一行。Python 计算 100 + bonus 的时候，bonus 里装的是什么？" }
+  - { en: "A function that only prints gives back None, and you can't add None to a number. The function must hand the value back.", zh: "只打印的函数会交回 None，而 None 不能和数字相加。函数必须把值交回来。" }
+  - { en: "Change the line inside level_bonus. The program should show only the total, not the bonus by itself.", zh: "改函数 level_bonus 里面那一行。程序最后只应该显示总分，不要单独显示奖励分。" }

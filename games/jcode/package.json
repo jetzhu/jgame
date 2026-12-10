@@ -9,7 +9,8 @@
     "test": "node --test 'test/**/*.test.js'",
     "build": "node build.mjs",
     "start": "node server.js",
-    "e2e": "node scripts/e2e.mjs"
+    "e2e": "node scripts/e2e.mjs",
+    "content": "node scripts/check-content.mjs"
   },
   "dependencies": {
     "@codemirror/commands": "^6.11.2",
@@ -23,6 +24,7 @@
     "pyodide": "^314.0.8"
   },
   "devDependencies": {
-    "esbuild": "^0.28.2"
+    "esbuild": "^0.28.2",
+    "yaml": "^2.9.1"
   }
 }

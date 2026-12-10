@@ -1,0 +1,34 @@
+# Predict: arguments fill parameters in order, not by meaning.
+id: func-params-01
+kp: func.params
+type: predict
+difficulty: 1
+title: { en: Who Hits Whom?, zh: 谁打中了谁？ }
+story:
+  en: "attack is called two times with the same two names. What will this program print?"
+  zh: "attack 被调用了两次，用的是同样的两个名字。这个程序会打印出什么？"
+code:
+  en: |
+    def attack(hero, monster):
+        print(hero, "hits", monster)
+
+    attack("Kai", "Dragon")
+    attack("Dragon", "Kai")
+  zh: |
+    def attack(hero, monster):
+        print(hero, "打中了", monster)
+
+    attack("小凯", "恶龙")
+    attack("恶龙", "小凯")
+choices:
+  en: ["Kai hits Dragon\nDragon hits Kai", "Kai hits Dragon\nKai hits Dragon", "hero hits monster\nhero hits monster"]
+  zh: ["小凯 打中了 恶龙\n恶龙 打中了 小凯", "小凯 打中了 恶龙\n小凯 打中了 恶龙", "hero 打中了 monster\nhero 打中了 monster"]
+choice_tags:
+  "Kai hits Dragon\nKai hits Dragon": [func.arg_order]
+  "hero hits monster\nhero hits monster": [types.name_vs_text]
+explain:
+  en: "Python fills the parameters in order: the first value goes into hero, the second into monster. It doesn't know who is the hero! In the second call, \"Dragon\" comes first, so the dragon is the hero."
+  zh: "Python 按顺序填参数：第一个值放进 hero，第二个值放进 monster。它可不知道谁才是英雄！第二次调用时 \"恶龙\" 排在第一个，所以恶龙成了 hero。"
+hints:
+  - { en: "In the second call, which name comes first?", zh: "第二次调用时，哪个名字排在第一个？" }
+  - { en: "The first value always goes into the first parameter, and the second value into the second. Python never looks at what the names mean.", zh: "第一个值总是放进第一个参数，第二个值放进第二个参数。Python 从来不管名字是什么意思。" }

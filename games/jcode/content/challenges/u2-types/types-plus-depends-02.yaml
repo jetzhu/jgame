@@ -1,0 +1,23 @@
+# Type detective (value): text * number repeats the text.
+id: types-plus-depends-02
+kp: types.plus_depends
+type: type_detective
+difficulty: 1
+title: { en: Robot laugh, zh: 机器人在笑 }
+story:
+  en: "Leo's robot is laughing. What is in laugh? (Text is shown with quotes, the way Python shows it.)"
+  zh: "利奥的机器人在哈哈大笑。laugh 里面是什么？（文字会带着引号显示，就像 Python 显示的那样。）"
+code: |
+  laugh = "ha" * 3
+ask: value
+probe: laugh
+choices: ["'hahaha'", "'ha3'", "'ha ha ha'"]
+choice_tags:
+  "'ha3'": [types.str_repeat]
+  "'ha ha ha'": [types.str_repeat]
+explain:
+  en: "Text times a number repeats the text that many times, with nothing in between: \"ha\" * 3 is \"hahaha\"."
+  zh: "文字乘以一个数字，会把文字重复那么多次，中间不加任何东西：\"ha\" * 3 就是 \"hahaha\"。"
+hints:
+  - { en: "* means times. What could \"ha\" three times mean?", zh: "* 表示“乘”。“ha 乘 3”可能是什么意思？" }
+  - { en: "Text * a number makes copies of the text and sticks them together. No spaces are added.", zh: "文字 * 数字，会把文字复制几份再拼在一起，不会自动加空格。" }

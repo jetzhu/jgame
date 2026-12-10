@@ -1,0 +1,46 @@
+# Fix the bug: comparing scores as text puts "10" below "9".
+id: types-compare-04
+kp: types.compare
+also: [io.input, cond.if]
+type: fix_bug
+difficulty: 3
+title: { en: New record?, zh: 新纪录？ }
+story:
+  en: "Sam scored 10 and the old record was 9, but the game doesn't say \"New record!\". With 8 against 12, it does! Fix it."
+  zh: "山姆得了 10 分，原来的纪录是 9 分，可游戏没说“新纪录！”。输入 8 和 12 时，它反而说了！把它修好。"
+starter:
+  en: |
+    score = input("Your score: ")
+    record = input("Old record: ")
+    if score > record:
+        print("New record!")
+    print("Game over")
+  zh: |
+    score = input("你的分数：")
+    record = input("原来的纪录：")
+    if score > record:
+        print("新纪录！")
+    print("游戏结束")
+solution:
+  en: |
+    score = int(input("Your score: "))
+    record = int(input("Old record: "))
+    if score > record:
+        print("New record!")
+    print("Game over")
+  zh: |
+    score = int(input("你的分数："))
+    record = int(input("原来的纪录："))
+    if score > record:
+        print("新纪录！")
+    print("游戏结束")
+tests:
+  - { kind: stdout, stdin: "10\n9\n", expect_stdout: { en: "New record!\nGame over\n", zh: "新纪录！\n游戏结束\n" }, visible: true, tags_on_fail: [types.str_compare] }
+  - { kind: stdout, stdin: "8\n12\n", expect_stdout: { en: "Game over\n", zh: "游戏结束\n" }, visible: true, tags_on_fail: [types.str_compare] }
+  - { kind: stdout, stdin: "30\n25\n", expect_stdout: { en: "New record!\nGame over\n", zh: "新纪录！\n游戏结束\n" } }
+  - { kind: stdout, stdin: "5\n5\n", expect_stdout: { en: "Game over\n", zh: "游戏结束\n" } }
+  - { kind: stdout, stdin: "100\n99\n", expect_stdout: { en: "New record!\nGame over\n", zh: "新纪录！\n游戏结束\n" }, tags_on_fail: [types.str_compare] }
+hints:
+  - { en: "What type do score and record have when they are compared?", zh: "比较的时候，score 和 record 是什么类型？" }
+  - { en: "Text is compared like words in a dictionary, so \"10\" comes before \"9\". Numbers are compared by size.", zh: "文字像字典里的单词一样比较，所以 \"10\" 排在 \"9\" 前面。数字才是按大小比较。" }
+  - { en: "Change the two input() lines so both values become numbers before the if.", zh: "改一改两行 input()，让两个值在 if 之前都变成数字。" }

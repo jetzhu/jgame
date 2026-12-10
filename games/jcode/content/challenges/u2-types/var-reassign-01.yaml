@@ -1,0 +1,24 @@
+# Type detective (value): x = x + 5 takes the old value, adds, and stores it back.
+id: var-reassign-01
+kp: var.reassign
+type: type_detective
+difficulty: 1
+title: { en: "Bonus points", zh: "奖励分" }
+story:
+  en: "Mia has 10 points. Then she wins a bonus. After this code runs, what is in score? (Text is shown with quotes.)"
+  zh: "Mia 有 10 分，后来又赢得了奖励分。这段代码运行之后，score 里是多少？（文字会带着引号显示。）"
+code: |
+  score = 10
+  score = score + 5
+ask: value
+probe: score
+choices: ["15", "10", "5", "'score + 5'"]
+choice_tags:
+  "10": [var.math_equation]
+  "'score + 5'": [var.math_equation]
+explain:
+  en: "Python works out the right side first: score is 10, so score + 5 is 15. Then 15 is stored back in score. The old 10 is gone."
+  zh: "Python 先算右边：score 是 10，所以 score + 5 是 15。然后把 15 存回 score 里，原来的 10 就被换掉了。"
+hints:
+  - { en: "In math, score = score + 5 could never be true. In Python, = means \"store\", not \"is equal to\".", zh: "在数学里，score = score + 5 永远不可能成立。但在 Python 里，= 的意思是“存进去”，不是“等于”。" }
+  - { en: "First work out the right side using the old value of score. Then store the answer in score.", zh: "先用 score 原来的值算出右边，再把答案存进 score。" }

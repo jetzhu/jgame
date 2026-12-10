@@ -1,0 +1,27 @@
+# Type detective (value): the right side of = is worked out first, then stored.
+id: var-assign-01
+kp: var.assign
+type: type_detective
+difficulty: 1
+title: { en: "Fruit basket", zh: "水果篮" }
+story:
+  en: "Sam puts apples and pears into one basket. After this code runs, what is in fruit? (Text is shown with quotes, the way Python shows it.)"
+  zh: "Sam 把苹果和梨放进同一个篮子里。这段代码运行之后，fruit 里面是什么？（文字会带着引号显示，就像 Python 显示的那样。）"
+code: |
+  apples = 3
+  pears = 5
+  fruit = apples + pears
+ask: value
+probe: fruit
+choices: ["8", "'apples + pears'", "35", "'8'"]
+choice_tags:
+  "'apples + pears'": [var.math_equation]
+  "35": [types.str_join_not_add]
+  "'8'": [types.quoted_number]
+explain:
+  en: "Python works out the right side of = first: apples + pears is 3 + 5, which is 8. Then it puts the number 8 into the box called fruit. The box keeps the answer, not the math."
+  zh: "Python 先算出 = 右边的结果：apples + pears 就是 3 + 5，等于 8。然后把数字 8 放进叫 fruit 的盒子里。盒子里存的是答案，不是算式。"
+hints:
+  - { en: "Which side of = does Python work out first?", zh: "Python 先算 = 的哪一边？" }
+  - { en: "Python works out the right side using the values in the boxes. The answer goes into the box on the left.", zh: "Python 先用盒子里的值算出右边，再把答案放进左边的盒子。" }
+  - { en: "Look at lines 1 and 2. What is in apples and pears? Do they have quotes?", zh: "看第 1 行和第 2 行。apples 和 pears 里各是什么？它们有引号吗？" }

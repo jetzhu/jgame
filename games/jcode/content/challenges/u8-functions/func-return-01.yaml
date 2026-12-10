@@ -1,0 +1,37 @@
+# Write a function: return (not print) a number.
+id: func-return-01
+kp: func.return
+also: [func.return_types]
+type: write_function
+difficulty: 2
+title: { en: Double It, zh: 翻倍 }
+story:
+  en: "Write a function double(n) that gives back n times 2. double(5) should give back the number 10."
+  zh: "编写一个函数 double(n)，返回 n 乘以 2 的结果。double(5) 应该返回数字 10。"
+starter:
+  en: |
+    def double(n):
+        # your code here
+        pass
+
+
+    print(double(5))
+  zh: |
+    def double(n):
+        # 在这里写代码
+        pass
+
+
+    print(double(5))
+solution: |
+  def double(n):
+      return n * 2
+tests:
+  - { kind: call, fn: double, args: [5], expect: 10, visible: true, tags_on_fail: [func.print_not_return] }
+  - { kind: call, fn: double, args: [0], expect: 0, visible: true, tags_on_fail: [func.print_not_return] }
+  - { kind: call, fn: double, args: [-3], expect: -6, tags_on_fail: [func.print_not_return] }
+  - { kind: call, fn: double, args: [21], expect: 42, tags_on_fail: [func.return_str_not_number] }
+hints:
+  - { en: "What should the function give back when n is 5?", zh: "当 n 是 5 时，这个函数应该返回什么？" }
+  - { en: "print only shows a value. return hands it back to whoever called double().", zh: "print 只是把值显示出来。return 才会把值交还给调用 double() 的地方。" }
+  - { en: "Replace pass with one line that starts with return.", zh: "把 pass 换成一行以 return 开头的代码。" }

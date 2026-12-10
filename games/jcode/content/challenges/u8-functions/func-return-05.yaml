@@ -1,0 +1,26 @@
+# Type detective (error): a variable made inside a function stays inside.
+id: func-return-05
+kp: func.return
+also: [func.scope]
+type: type_detective
+difficulty: 2
+title: { en: Locked Inside, zh: 锁在里面 }
+story:
+  en: "add_points makes a variable new_score. Then the program tries to print new_score. What happens?"
+  zh: "add_points 在里面创建了变量 new_score。然后程序想打印 new_score。会发生什么？"
+code: |
+  def add_points(score):
+      new_score = score + 5
+
+  add_points(10)
+  print(new_score)
+ask: error
+choices: [none, NameError, TypeError]
+choice_tags:
+  none: [func.local_var, func.return_none]
+explain:
+  en: "new_score only lives inside add_points. When the function ends, it is gone. Outside, Python has never heard of it: NameError: name 'new_score' is not defined. To use the value outside, return it and store what the call gives back."
+  zh: "new_score 只活在 add_points 里面，函数一结束它就没了。在函数外面，Python 根本不认识它：NameError: name 'new_score' is not defined。想在外面用这个值，就要 return 它，再把调用的结果存起来。"
+hints:
+  - { en: "Where was new_score created: inside the function or outside?", zh: "new_score 是在哪里创建的：函数里面还是外面？" }
+  - { en: "Variables made inside a function disappear when the function ends. Only a return can carry a value out.", zh: "在函数里面创建的变量，函数结束时就消失了。只有 return 能把值带出来。" }

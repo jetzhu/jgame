@@ -1,0 +1,25 @@
+# Predict: type() shows what print hides.
+id: types-type-func-02
+kp: types.type_func
+also: [types.quotes]
+type: predict
+difficulty: 1
+title: { en: "Ask Python", zh: "问问 Python" }
+story:
+  en: "print can't show the difference between 11 and \"11\", but type() can! What does this program print?"
+  zh: "print 看不出 11 和 \"11\" 的区别，但 type() 可以！这个程序会打印什么？"
+code: |
+  a = 11
+  b = "11"
+  print(type(a))
+  print(type(b))
+choices: ["<class 'int'>\n<class 'str'>", "<class 'int'>\n<class 'int'>", "<class 'str'>\n<class 'str'>", "11\n11"]
+choice_tags:
+  "<class 'int'>\n<class 'int'>": [types.quoted_number]
+  "11\n11": [types.print_hides_type]
+explain:
+  en: "type() tells you what kind of value is in the box. Python shows <class 'int'> for a whole number and <class 'str'> for text. a has no quotes, so it is an int. b has quotes, so it is a str."
+  zh: "type() 告诉你盒子里装的是哪种值。整数显示成 <class 'int'>，文字显示成 <class 'str'>。a 没有引号，所以是 int；b 有引号，所以是 str。"
+hints:
+  - { en: "Look at how a and b were made. Which one has quotes?", zh: "看看 a 和 b 是怎么写的。哪一个有引号？" }
+  - { en: "type() answers with the type's name inside <class '...'>. int means a whole number, str means text.", zh: "type() 会把类型的名字写在 <class '...'> 里面。int 表示整数，str 表示文字。" }

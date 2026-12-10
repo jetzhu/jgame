@@ -1,0 +1,32 @@
+# Fix the bug: quotes around a variable name.
+id: types-quotes-04
+kp: types.quotes
+also: [var.assign, io.input]
+type: fix_bug
+difficulty: 2
+title: { en: "Hello, name!", zh: 你好，name！ }
+story:
+  en: "This program should greet you by name. But it always says \"Hello name\". Fix it!"
+  zh: "这个程序应该叫出你的名字来打招呼。可它总是说“你好 name”。把它修好！"
+starter:
+  en: |
+    name = input("What's your name? ")
+    print("Hello", "name")
+  zh: |
+    name = input("你叫什么名字？")
+    print("你好", "name")
+solution:
+  en: |
+    name = input("What's your name? ")
+    print("Hello", name)
+  zh: |
+    name = input("你叫什么名字？")
+    print("你好", name)
+tests:
+  - { kind: stdout, stdin: "Mia\n", expect_stdout: { en: "Hello Mia\n", zh: "你好 Mia\n" }, visible: true, tags_on_fail: [types.name_vs_text] }
+  - { kind: stdout, stdin: "Leo\n", expect_stdout: { en: "Hello Leo\n", zh: "你好 Leo\n" }, visible: true, tags_on_fail: [types.name_vs_text] }
+  - { kind: stdout, stdin: "Ada\n", expect_stdout: { en: "Hello Ada\n", zh: "你好 Ada\n" }, tags_on_fail: [types.name_vs_text] }
+hints:
+  - { en: "Run it and type your name. Which word comes out instead of your name?", zh: "运行它并输入你的名字。出来的是哪个词，而不是你的名字？" }
+  - { en: "\"name\" in quotes is the word name. name without quotes is the variable that holds what you typed.", zh: "带引号的 \"name\" 是单词 name；不带引号的 name 才是存着你输入内容的变量。" }
+  - { en: "Look at the print line. Which quotes should go?", zh: "看 print 那一行。哪一对引号应该去掉？" }

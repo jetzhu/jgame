@@ -1,0 +1,22 @@
+# Predict: what input() gives back is text, even when you type a number.
+id: io-input-01
+kp: io.input
+also: [types.plus_depends]
+type: predict
+difficulty: 1
+title: { en: Kai types 10, zh: 小凯输入了 10 }
+story:
+  en: "Kai's program runs age = input(\"Age? \") and he types 10. Line 1 below holds exactly what input() gave back. What gets printed?"
+  zh: "小凯的程序运行了 age = input(\"你几岁了？\")，他输入了 10。下面的第 1 行就是 input() 交回来的东西，一模一样。会打印出什么？"
+code: |
+  age = "10"
+  print(age + age)
+choices: ["20", "1010", "10 10"]
+choice_tags:
+  "20": [io.input_is_str]
+explain:
+  en: "input() always gives back text, even when you type a number. So age is \"10\", and text + text glues: 1010. To do math, convert it first with int()."
+  zh: "input() 交回来的永远是文字，就算你输入的是数字也一样。所以 age 是 \"10\"，文字 + 文字是拼接：1010。想做数学，要先用 int() 转换。"
+hints:
+  - { en: "Kai typed a number. But what type did input() hand back? Look at line 1.", zh: "小凯输入的是数字。可 input() 交回来的是什么类型？看第 1 行。" }
+  - { en: "input() always gives text. For text, + sticks the pieces together.", zh: "input() 给的永远是文字。对文字来说，+ 是把它们拼在一起。" }

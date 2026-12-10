@@ -1,0 +1,29 @@
+# Write a program: convert two number texts and add them.
+id: types-convert-04
+kp: types.convert
+also: [types.plus_depends]
+type: write_program
+difficulty: 2
+title: { en: Marble count, zh: 数弹珠 }
+story:
+  en: "A marble counter saved the counts as text. Print the total number of marbles (it should be 42). Don't change the first two lines!"
+  zh: "一个弹珠计数器把数量存成了文字。打印出弹珠的总数（应该是 42）。不要改前两行！"
+starter:
+  en: |
+    red = "12"
+    blue = "30"
+    # print the total number of marbles
+  zh: |
+    red = "12"
+    blue = "30"
+    # 打印弹珠的总数
+solution: |
+  red = "12"
+  blue = "30"
+  print(int(red) + int(blue))
+tests:
+  - { kind: stdout, expect_stdout: "42\n", visible: true, tags_on_fail: [types.str_join_not_add, types.mixing_error] }
+hints:
+  - { en: "What would red + blue give, if they are both text?", zh: "如果 red 和 blue 都是文字，red + blue 会得到什么？" }
+  - { en: "Turn each text into a number with int() first. Then + adds.", zh: "先用 int() 把每段文字都变成数字，然后 + 才会相加。" }
+  - { en: "Write one print line. Inside it, convert both red and blue, not just one of them.", zh: "写一行 print。在里面把 red 和 blue 都转换一下，不能只转一个。" }

@@ -1,0 +1,37 @@
+# Fix the bug: text + number in a print line. Use commas instead of +.
+id: types-mixing-error-04
+kp: types.mixing_error
+also: [basics.print]
+type: fix_bug
+difficulty: 3
+title: { en: Coin counter, zh: 金币计数器 }
+story:
+  en: "Ava has 7 coins and wins 3 more. The program should print \"You have 10 coins\", but it crashes. Fix it!"
+  zh: "艾娃有 7 枚金币，又赢了 3 枚。程序应该打印“你有 10 枚金币”，可它崩溃了。把它修好！"
+starter:
+  en: |
+    coins = 7
+    bonus = 3
+    print("You have " + coins + bonus + " coins")
+  zh: |
+    coins = 7
+    bonus = 3
+    print("你有 " + coins + bonus + " 枚金币")
+solution:
+  en: |
+    coins = 7
+    bonus = 3
+    print("You have", coins + bonus, "coins")
+  zh: |
+    coins = 7
+    bonus = 3
+    print("你有", coins + bonus, "枚金币")
+tests:
+  - { kind: stdout, expect_stdout: { en: "You have 10 coins\n", zh: "你有 10 枚金币\n" }, visible: true, tags_on_fail: [types.mixing_error, types.str_join_not_add] }
+explain:
+  en: "+ can't join text and a number. Add the numbers first (coins + bonus), then let print show the pieces, separated by commas. print puts one space between them for you."
+  zh: "+ 不能把文字和数字连在一起。先把数字加起来（coins + bonus），再用逗号把几部分分开交给 print。print 会自动在它们中间加一个空格。"
+hints:
+  - { en: "On the print line, which pieces are text and which are numbers?", zh: "在 print 那一行，哪些是文字，哪些是数字？" }
+  - { en: "+ can't join text and a number. But print can show several things if you separate them with commas, and it puts a space between them.", zh: "+ 不能把文字和数字连在一起。不过 print 可以同时显示好几样东西，只要用逗号隔开，它还会自动在中间加空格。" }
+  - { en: "Only change the print line: add the two numbers on their own, and use commas instead of + around the words. Watch out for 73!", zh: "只改 print 那一行：先单独把两个数字加起来，再把文字两边的 + 换成逗号。小心别得到 73！" }

@@ -1,0 +1,25 @@
+# Predict: print hides the quotes, so 11 and "11" look the same.
+id: types-type-func-01
+kp: types.type_func
+also: [types.quotes]
+type: predict
+difficulty: 1
+title: { en: "Spot the difference", zh: "找不同" }
+story:
+  en: "a is a number and b is text. What will the screen show?"
+  zh: "a 是数字，b 是文字。屏幕上会显示什么？"
+code: |
+  a = 11
+  b = "11"
+  print(a)
+  print(b)
+choices: ["11\n11", "11\n\"11\"", "11\n'11'"]
+choice_tags:
+  "11\n\"11\"": [types.print_hides_type]
+  "11\n'11'": [types.print_hides_type]
+explain:
+  en: "print shows text without its quotes, so both lines show 11. They look the same, but a is an int and b is a str. print hides the quotes!"
+  zh: "print 显示文字时不带引号，所以两行都显示 11。它们看起来一样，但 a 是 int，b 是 str。print 把引号藏起来了！"
+hints:
+  - { en: "When you run print(\"Hi\"), do you see quotes on the screen?", zh: "运行 print(\"Hi\") 的时候，屏幕上会出现引号吗？" }
+  - { en: "print shows only what is inside the quotes, never the quotes themselves.", zh: "print 只显示引号里面的内容，从来不显示引号本身。" }

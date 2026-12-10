@@ -1,0 +1,22 @@
+# Predict: a number and text are never equal.
+id: types-compare-01
+kp: types.compare
+also: [bool.compare]
+type: predict
+difficulty: 1
+title: { en: Equal or not?, zh: 相等吗？ }
+story:
+  en: "== asks: are these two equal? What will this program print?"
+  zh: "== 是在问：这两个相等吗？这个程序会打印出什么？"
+code: |
+  print(5 == 5)
+  print(5 == "5")
+choices: ["True\nFalse", "True\nTrue", "False\nFalse"]
+choice_tags:
+  "True\nTrue": [types.equal_across_types]
+explain:
+  en: "5 == 5 compares two numbers: True. 5 == \"5\" compares a number with text. They are different types, so they are never equal: False."
+  zh: "5 == 5 是两个数字比较，结果是 True。5 == \"5\" 是数字和文字比较，它们类型不同，所以永远不相等，结果是 False。"
+hints:
+  - { en: "Look at the second line. Is the second 5 a number or text?", zh: "看第二行。第二个 5 是数字还是文字？" }
+  - { en: "A number and a text are never equal, even if they look the same when printed.", zh: "数字和文字永远不相等，就算打印出来看着一样也不行。" }

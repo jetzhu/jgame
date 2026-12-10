@@ -1,0 +1,41 @@
+# Fix the bug: "False" in quotes is text, and if treats any non-empty text as a yes.
+id: types-bool-04
+kp: types.bool
+also: [cond.if]
+type: fix_bug
+difficulty: 3
+title: { en: "No ticket, no movie", zh: 没票不能进 }
+story:
+  en: "Omar has no ticket, so the gate should only say \"Next, please!\". But it also says \"Enjoy the movie!\". Fix the bug."
+  zh: "奥马尔没有票，所以检票口只应该说“下一位！”。可它还说了“祝你看得开心！”。把这个 bug 修好。"
+starter:
+  en: |
+    has_ticket = "False"
+    print("Next, please!")
+    if has_ticket:
+        print("Enjoy the movie!")
+  zh: |
+    has_ticket = "False"
+    print("下一位！")
+    if has_ticket:
+        print("祝你看得开心！")
+solution:
+  en: |
+    has_ticket = False
+    print("Next, please!")
+    if has_ticket:
+        print("Enjoy the movie!")
+  zh: |
+    has_ticket = False
+    print("下一位！")
+    if has_ticket:
+        print("祝你看得开心！")
+tests:
+  - { kind: stdout, expect_stdout: { en: "Next, please!\n", zh: "下一位！\n" }, visible: true, tags_on_fail: [types.text_truthy, types.bool_is_not_text] }
+explain:
+  en: "if asks: does this count as yes? Any text that is not empty counts as yes, even the text \"False\". Only the real value False, with no quotes, makes if skip its line."
+  zh: "if 会问：这个算不算“是”？只要文字不是空的，就算“是”，连文字 \"False\" 也一样。只有不带引号的 False 才会让 if 跳过它下面那一行。"
+hints:
+  - { en: "has_ticket should mean \"no\". Is it holding the value False, or some text?", zh: "has_ticket 应该表示“没有”。它里面存的是 False 这个值，还是一段文字？" }
+  - { en: "\"False\" in quotes is text, and if treats any text that isn't empty as a yes. Only False without quotes means no.", zh: "带引号的 \"False\" 是文字，而 if 会把任何不是空的文字都当成“是”。只有不带引号的 False 才表示“否”。" }
+  - { en: "Look at the first line. The if part is fine.", zh: "看第一行。if 那部分没有问题。" }

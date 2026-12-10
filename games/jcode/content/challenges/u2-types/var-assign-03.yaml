@@ -1,0 +1,38 @@
+# Write a program: make a variable that the rest of the program uses.
+id: var-assign-03
+kp: var.assign
+also: [io.input]
+type: write_program
+difficulty: 2
+title: { en: "Ready, player!", zh: "玩家准备！" }
+story:
+  en: "The game already asks for the player's name. Make a variable called lives that holds the number 3, so the last line works."
+  zh: "游戏已经会问玩家的名字了。请创建一个叫 lives 的变量，里面放数字 3，让最后一行能正常运行。"
+starter:
+  en: |
+    player = input("Player name? ")
+    # make a variable called lives here
+
+    print(player, "has", lives, "lives")
+  zh: |
+    player = input("玩家名字？")
+    # 在这里创建一个叫 lives 的变量
+
+    print(player, "有", lives, "条命")
+solution:
+  en: |
+    player = input("Player name? ")
+    lives = 3
+    print(player, "has", lives, "lives")
+  zh: |
+    player = input("玩家名字？")
+    lives = 3
+    print(player, "有", lives, "条命")
+tests:
+  - { kind: stdout, stdin: "Kai\n", expect_stdout: { en: "Kai has 3 lives\n", zh: "Kai 有 3 条命\n" }, visible: true, tags_on_fail: [var.order] }
+  - { kind: stdout, stdin: "Zoe\n", expect_stdout: { en: "Zoe has 3 lives\n", zh: "Zoe 有 3 条命\n" }, visible: true, tags_on_fail: [var.order] }
+  - { kind: stdout, stdin: "Omar\n", expect_stdout: { en: "Omar has 3 lives\n", zh: "Omar 有 3 条命\n" }, tags_on_fail: [var.order] }
+hints:
+  - { en: "Run it. Which name does the last line need that doesn't exist yet?", zh: "运行一下。最后一行需要哪个名字，而它现在还不存在？" }
+  - { en: "x = 5 puts 5 into a box called x. The name goes on the left of =, the value on the right.", zh: "x = 5 会把 5 放进叫 x 的盒子里。名字写在 = 的左边，值写在右边。" }
+  - { en: "Write one line where the comment is, before the print line.", zh: "在注释那里写一行代码，要写在 print 那一行的前面。" }

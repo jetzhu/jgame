@@ -1,0 +1,25 @@
+# Fix the bug: make both values numbers so + can add them.
+id: types-mixing-error-03
+kp: types.mixing_error
+type: fix_bug
+difficulty: 2
+title: { en: Sticker crash, zh: 贴纸程序崩溃了 }
+story:
+  en: "Lin had 12 stickers and got 3 more. The program stops with a TypeError. Fix it so it prints 15."
+  zh: "小林有 12 张贴纸，又得到了 3 张。程序却停下来报了 TypeError。把它修好，让它打印出 15。"
+starter: |
+  stickers = 12
+  new = "3"
+  total = stickers + new
+  print(total)
+solution: |
+  stickers = 12
+  new = 3
+  total = stickers + new
+  print(total)
+tests:
+  - { kind: stdout, expect_stdout: "15\n", visible: true, tags_on_fail: [types.mixing_error, types.str_join_not_add] }
+hints:
+  - { en: "Read the error message. Which two things is + trying to put together?", zh: "读一读错误信息。+ 想把哪两样东西放在一起？" }
+  - { en: "One of them is a number and one is text. Both must be numbers to add. (If you get 123, both became text!)", zh: "一个是数字，一个是文字。要相加，两个都得是数字。（如果你得到 123，说明两个都变成文字了！）" }
+  - { en: "Look at the line where new gets its value.", zh: "看看给 new 赋值的那一行。" }

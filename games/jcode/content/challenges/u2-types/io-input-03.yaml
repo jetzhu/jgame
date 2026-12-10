@@ -1,0 +1,33 @@
+# Write a program: read an age and print next year's age.
+id: io-input-03
+kp: io.input
+also: [types.convert]
+type: write_program
+difficulty: 2
+title: { en: Next birthday, zh: 下一个生日 }
+story:
+  en: "Ask how old someone is, then tell them how old they will be next year. If they type 11, print: Next year you will be 12"
+  zh: "问问别人几岁了，然后告诉他明年几岁。如果他输入 11，就打印：明年你就 12 岁了"
+starter:
+  en: |
+    age = input("How old are you? ")
+    # print: Next year you will be ...
+  zh: |
+    age = input("你几岁了？")
+    # 打印：明年你就 ... 岁了
+solution:
+  en: |
+    age = int(input("How old are you? "))
+    print("Next year you will be", age + 1)
+  zh: |
+    age = int(input("你几岁了？"))
+    print("明年你就", age + 1, "岁了")
+tests:
+  - { kind: stdout, stdin: "11\n", expect_stdout: { en: "Next year you will be 12\n", zh: "明年你就 12 岁了\n" }, visible: true, tags_on_fail: [io.input_is_str] }
+  - { kind: stdout, stdin: "9\n", expect_stdout: { en: "Next year you will be 10\n", zh: "明年你就 10 岁了\n" }, visible: true, tags_on_fail: [io.input_is_str] }
+  - { kind: stdout, stdin: "13\n", expect_stdout: { en: "Next year you will be 14\n", zh: "明年你就 14 岁了\n" }, tags_on_fail: [types.mixing_error] }
+  - { kind: stdout, stdin: "0\n", expect_stdout: { en: "Next year you will be 1\n", zh: "明年你就 1 岁了\n" }, tags_on_fail: [io.input_is_str] }
+hints:
+  - { en: "What type is age right after input()? Can you add 1 to it?", zh: "刚从 input() 拿到的 age 是什么类型？能直接给它加 1 吗？" }
+  - { en: "input() gives text. Turn it into a number with int(), then add 1.", zh: "input() 给的是文字。先用 int() 把它变成数字，再加 1。" }
+  - { en: "In print, separate the words and the number with commas. print adds the spaces for you.", zh: "在 print 里，用逗号把文字和数字隔开，print 会自动加空格。" }

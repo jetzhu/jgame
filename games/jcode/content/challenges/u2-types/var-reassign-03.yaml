@@ -1,0 +1,42 @@
+# Fix the bug: = replaced the old value instead of adding to it.
+id: var-reassign-03
+kp: var.reassign
+also: [io.input]
+type: fix_bug
+difficulty: 2
+title: { en: "Step counter", zh: "计步器" }
+story:
+  en: "Someone walks 100 steps, then 50 more. The program should say 150 steps, but it says 50. Fix it so the 50 steps are added on!"
+  zh: "有人先走了 100 步，又走了 50 步。程序应该说一共 150 步，可它却说 50 步。把它修好，让这 50 步加上去！"
+starter:
+  en: |
+    walker = input("Who is walking? ")
+    steps = 100
+    # then 50 more steps
+    steps = 50
+    print(walker, "walked", steps, "steps")
+  zh: |
+    walker = input("谁在走路？")
+    steps = 100
+    # 然后又走了 50 步
+    steps = 50
+    print(walker, "走了", steps, "步")
+solution:
+  en: |
+    walker = input("Who is walking? ")
+    steps = 100
+    steps = steps + 50
+    print(walker, "walked", steps, "steps")
+  zh: |
+    walker = input("谁在走路？")
+    steps = 100
+    steps = steps + 50
+    print(walker, "走了", steps, "步")
+tests:
+  - { kind: stdout, stdin: "Kai\n", expect_stdout: { en: "Kai walked 150 steps\n", zh: "Kai 走了 150 步\n" }, visible: true, tags_on_fail: [var.forgot_store_back] }
+  - { kind: stdout, stdin: "Ava\n", expect_stdout: { en: "Ava walked 150 steps\n", zh: "Ava 走了 150 步\n" }, visible: true, tags_on_fail: [var.forgot_store_back] }
+  - { kind: stdout, stdin: "Lin\n", expect_stdout: { en: "Lin walked 150 steps\n", zh: "Lin 走了 150 步\n" }, tags_on_fail: [var.forgot_store_back] }
+hints:
+  - { en: "Run it. Where did the first 100 steps go?", zh: "运行一下。前面那 100 步跑到哪里去了？" }
+  - { en: "steps = 50 throws the old value away. To add to a variable, use its old value on the right side of =.", zh: "steps = 50 会把旧的值扔掉。想给变量加上一些，就要在 = 的右边用上它原来的值。" }
+  - { en: "Change only the line under the comment, so that its right side uses steps too.", zh: "只改注释下面那一行，让它的右边也用上 steps。" }

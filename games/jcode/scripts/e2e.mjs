@@ -190,35 +190,86 @@ await step('playground: an error highlights its line', async () => {
   await shot('error');
 });
 
-await step('challenge: the bug fails the tests, the fix passes them', async () => {
-  await go('#/try/demo-broken-calculator', 'localStorage.clear()');
-  await pyReady();
-  await click('Check my answer');
-  await waitFor('document.querySelector(".results")');
-  let r = await text('.results');
-  expect(r.includes('0 of 3') && r.includes('34') && r.includes('Hidden test 3'), r);
-  await shot('challenge-fail');
-  await go('#/try/demo-broken-calculator', setCode('demo-broken-calculator', 'a = int(input("First number: "))\nb = int(input("Second number: "))\nprint(a + b)\n'));
-  await pyReady();
-  await click('Check my answer');
-  await waitFor('document.querySelector(".results.all")');
-  await shot('challenge-pass');
+const choose = (label) =>
+  js(`(() => { const b = [...document.querySelectorAll("button.choice")].find(b => b.querySelector("pre,code,span").innerText.trim() === ${JSON.stringify(label)}); if (!b) throw new Error("no choice " + ${JSON.stringify(label)}); b.click(); })()`);
+
+await step('home: skill map and the first challenge', async () => {
+  await go('', 'localStorage.clear()');
+  await waitFor('document.querySelector(".skillmap .kp")', 10000, 'skill map');
+  const map = await text('.skillmap');
+  expect(map.includes('Variables and types') && map.includes('Functions') && map.includes('Quotes make text'), map.slice(0, 300));
+  const dots = await js('document.querySelectorAll(".skillmap .dot").length');
+  expect(dots >= 50, `${dots} challenge dots`);
+  expect((await text('.continue')).includes('Start'), await text('.continue'));
+  await shot('home-map');
 });
 
-await step('challenge: returning text instead of a number is caught', async () => {
-  await go('#/try/demo-double-it', setCode('demo-double-it', 'def double(n):\n    return str(n * 2)\n\nprint(double(5))\n'));
+await step('type detective: a wrong answer gets coaching, the right one is checked by Python', async () => {
+  await go('#/c/types-quotes-01', 'localStorage.clear()');
+  await pyReady();
+  await choose('int');
+  await waitFor('document.querySelector(".choice.wrong")');
+  const coach = await text('.coach');
+  expect(coach.includes('Quotes turn anything into text'), coach);
+  await click('Get a hint');
+  expect((await text('.hints')).includes('Hint 1'), await text('.hints'));
+  await choose('str');
+  await waitFor('document.querySelector(".solved")');
+  const solved = await text('.solved');
+  expect(solved.includes("'5'") && solved.includes('str') && solved.includes('Next challenge'), solved);
+  await shot('detective-solved');
+});
+
+await step('predict: choosing the output', async () => {
+  await go('#/c/types-quotes-02');
+  await pyReady();
+  await choose('name\nMia');
+  await waitFor('document.querySelector(".solved")');
+  expect((await text('.solved .really')).includes('Mia'), await text('.solved'));
+});
+
+await step('fix the bug: the starter fails with coaching, the fix passes', async () => {
+  await go('#/c/types-quotes-04');
   await pyReady();
   await click('Check my answer');
   await waitFor('document.querySelector(".results")');
   const r = await text('.results');
-  expect(r.includes("'10'") && r.includes('0 of 4'), r);
+  expect(r.includes('0 of 3') && r.includes('Hello name') && r.includes('Hidden test 3'), r);
+  expect((await text('.coach')).includes('Without quotes'), await text('.coach'));
+  await shot('fix-fail');
+  await go('#/c/types-quotes-04', setCode('types-quotes-04', 'name = input("What\'s your name? ")\nprint("Hello", name)\n'));
+  await pyReady();
+  await click('Check my answer');
+  await waitFor('document.querySelector(".solved")');
+  await shot('fix-pass');
+});
+
+await step('write a function: returning text instead of a number is caught and coached', async () => {
+  await go('#/try/demo-double-it', setCode('func-return-01', 'def double(n):\n    return str(n * 2)\n\nprint(double(5))\n'));
+  await pyReady();
+  await click('Check my answer');
+  await waitFor('document.querySelector(".results")');
+  const r = await text('.results');
+  expect(r.includes("'10'") && r.includes('str') && r.includes('0 of 4'), r);
+  expect((await text('.coach')).includes('looks like a number'), await text('.coach'));
+});
+
+await step('progress: solved challenges show on the skill map', async () => {
+  await go('');
+  await waitFor('document.querySelector(".skillmap .kp")', 10000, 'skill map');
+  const solved = await js('document.querySelectorAll(".skillmap .dot.solved, .skillmap .dot.first").length');
+  expect(solved === 3, `${solved} solved dots`);
+  expect((await text('.continue')).includes('3 of'), await text('.continue'));
 });
 
 await step('中文: the whole page switches language', async () => {
-  await go('?lang=zh#/try/demo-broken-calculator', 'localStorage.clear()');
+  await go('?lang=zh#/c/types-quotes-04', 'localStorage.clear()');
   await pyReady();
   const page = await text('body');
-  expect(page.includes('坏掉的计算器') && page.includes('检查答案') && page.includes('运行'), page.slice(0, 300));
+  expect(page.includes('你叫什么名字') && page.includes('检查答案') && page.includes('运行'), page.slice(0, 300));
+  await click('检查答案');
+  await waitFor('document.querySelector(".results")');
+  expect((await text('.results')).includes('你好 name'), await text('.results'));
   await shot('zh');
 });
 

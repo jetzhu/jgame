@@ -1,0 +1,44 @@
+# Fix the bug: the function needs an input (parameter) to do its job.
+id: func-design-patterns-02
+kp: func.design_patterns
+also: [func.params]
+type: fix_bug
+difficulty: 2
+title: { en: Welcome Anyone, zh: 欢迎每一位 }
+story:
+  en: "welcome() can only welcome Mia, and the program crashes when it passes in a name. Give welcome() an input so it welcomes whoever plays."
+  zh: "welcome() 只会欢迎 Mia，程序把名字传给它时还崩溃了。给 welcome() 加一个输入，让它欢迎每一位玩家。"
+starter:
+  en: |
+    def welcome():
+        print("Welcome Mia")
+
+    name = input("Your name? ")
+    welcome(name)
+  zh: |
+    def welcome():
+        print("欢迎 Mia")
+
+    name = input("你叫什么名字？")
+    welcome(name)
+solution:
+  en: |
+    def welcome(player):
+        print("Welcome", player)
+
+    name = input("Your name? ")
+    welcome(name)
+  zh: |
+    def welcome(player):
+        print("欢迎", player)
+
+    name = input("你叫什么名字？")
+    welcome(name)
+tests:
+  - { kind: stdout, stdin: "Leo\n", expect_stdout: { en: "Welcome Leo\n", zh: "欢迎 Leo\n" }, visible: true, tags_on_fail: [func.wrong_shape] }
+  - { kind: stdout, stdin: "Zoe\n", expect_stdout: { en: "Welcome Zoe\n", zh: "欢迎 Zoe\n" }, visible: true, tags_on_fail: [func.wrong_shape] }
+  - { kind: stdout, stdin: "Lin\n", expect_stdout: { en: "Welcome Lin\n", zh: "欢迎 Lin\n" }, tags_on_fail: [func.wrong_shape] }
+hints:
+  - { en: "Read the error. How many values does welcome() expect, and how many does the call give it?", zh: "读一读错误信息。welcome() 想要几个值？调用时又给了它几个？" }
+  - { en: "This job needs the \"input only\" shape: the function takes a name in and prints with it. Inputs go inside the () of the def line.", zh: "这个任务需要“只有输入”的形状：函数接收一个名字，再用它来打印。输入要写在 def 那一行的 () 里。" }
+  - { en: "Add a parameter to the def line, then print that parameter instead of the fixed name Mia.", zh: "在 def 那一行加一个参数，然后打印这个参数，而不是固定的名字 Mia。" }

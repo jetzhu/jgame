@@ -17,5 +17,6 @@ export async function loadHarness() {
     },
     tests: (code, tests) => JSON.parse(h.run_tests(code, JSON.stringify(tests))),
     checks: (code) => JSON.parse(h.static_checks(code)),
+    inspect: (code, probe = null) => JSON.parse(h.inspect_code(code, probe)),
   };
 }

@@ -1,0 +1,31 @@
+# Type detective (error): calling a function before its def line.
+id: func-define-call-03
+kp: func.define_call
+also: [basics.sequence]
+type: type_detective
+difficulty: 2
+title: { en: Too Early!, zh: 太早了！ }
+story:
+  en: "Kai calls start_game() on the very first line. What happens when this program runs?"
+  zh: "小凯在第一行就调用了 start_game()。这个程序运行时会发生什么？"
+code:
+  en: |
+    start_game()
+
+    def start_game():
+        print("3, 2, 1, go!")
+  zh: |
+    start_game()
+
+    def start_game():
+        print("3、2、1，出发！")
+ask: error
+choices: [none, NameError, TypeError]
+choice_tags:
+  none: [var.order]
+explain:
+  en: "Python runs from top to bottom. On line 1, the def has not happened yet, so Python has never heard of start_game. It stops with NameError: name 'start_game' is not defined. Put the def first, then call it."
+  zh: "Python 从上往下运行。到第 1 行时，def 还没有运行，Python 根本不认识 start_game，于是报错停下：NameError: name 'start_game' is not defined。应该先写 def，再调用。"
+hints:
+  - { en: "Which line does Python run first?", zh: "Python 先运行的是哪一行？" }
+  - { en: "A function only exists after its def line has run, just like a variable only exists after it gets a value.", zh: "函数要等 def 那一行运行过以后才存在，就像变量要先存进值才能使用一样。" }

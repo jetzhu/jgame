@@ -1,0 +1,24 @@
+# Type detective: True without quotes is a bool.
+id: types-bool-01
+kp: types.bool
+also: [types.type_func]
+type: type_detective
+difficulty: 1
+title: { en: Game over?, zh: 游戏结束了吗？ }
+story:
+  en: "In Ava's game, game_over remembers if the game has ended. What type is game_over?"
+  zh: "在艾娃的游戏里，game_over 记着游戏是不是结束了。game_over 是什么类型？"
+code: |
+  lives = 0
+  game_over = True
+ask: type
+probe: game_over
+choices: [str, bool, int]
+choice_tags:
+  str: [types.bool_is_not_text]
+explain:
+  en: "True has no quotes, so it is not text. True and False are Python's yes and no values, and their type is bool."
+  zh: "True 没有引号，所以它不是文字。True 和 False 是 Python 用来表示“是”和“否”的值，它们的类型叫 bool（布尔值）。"
+hints:
+  - { en: "Look at the second line. Are there any quotes around True?", zh: "看第二行。True 外面有引号吗？" }
+  - { en: "True and False (no quotes, capital first letter) are a type of their own, not text and not numbers.", zh: "True 和 False（没有引号，首字母大写）是一种单独的类型，既不是文字，也不是数字。" }

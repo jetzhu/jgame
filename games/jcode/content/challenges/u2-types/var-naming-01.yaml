@@ -1,0 +1,22 @@
+# Type detective (error): a capital letter makes a different name.
+id: var-naming-01
+kp: var.naming
+type: type_detective
+difficulty: 1
+title: { en: "Big S, small s", zh: "大写 S，小写 s" }
+story:
+  en: "Ava saves her score, then prints it. Will this code run? If not, which error will she get?"
+  zh: "Ava 先存下她的分数，再把它打印出来。这段代码能运行吗？如果不能，会出现哪种错误？"
+code: |
+  Score = 7
+  print(score)
+ask: error
+choices: [NameError, SyntaxError, none]
+choice_tags:
+  none: [var.typo_name]
+explain:
+  en: "Score with a big S and score with a small s are two different names. Only Score got a value, so print(score) gives a NameError: Python has never heard of score."
+  zh: "大写 S 的 Score 和小写 s 的 score 是两个不同的名字。只有 Score 存了值，所以 print(score) 会出现 NameError：Python 从没见过 score 这个名字。"
+hints:
+  - { en: "Compare the name on line 1 with the name on line 2, letter by letter.", zh: "把第 1 行和第 2 行的名字一个字母一个字母地对比。" }
+  - { en: "To Python, capital letters and small letters are different. Score and score are two different boxes.", zh: "对 Python 来说，大写字母和小写字母是不一样的。Score 和 score 是两个不同的盒子。" }

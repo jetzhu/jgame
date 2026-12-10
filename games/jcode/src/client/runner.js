@@ -110,6 +110,11 @@ export class PyRunner {
     return this.submit({ type: 'test', code, tests }, onTest);
   }
 
+  /** Run a snippet the learner reads: {stdout, error, value_repr, type_name} (predict / type-detective answers). */
+  inspect(code, probe) {
+    return this.submit({ type: 'inspect', code, probe });
+  }
+
   /** Static findings (AST signals) for the classifier. */
   check(code) {
     return this.submit({ type: 'check', code });

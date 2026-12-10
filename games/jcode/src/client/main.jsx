@@ -1,10 +1,15 @@
 // jcode client entry: header (Python status, language), hash routes, and the browser capability check.
-// Routes: #/ home · #/play playground · #/try/<id> demo challenge.
+// Routes: #/ home · #/play playground · #/kp/<id> a skill · #/c/<id> a challenge (#/try/<id>: old M1 demo links).
 import { render } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 import { LOCALES, initialLocale, setLocale, getLocale, t } from './i18n.js';
-import { Home, Playground, Challenge, PyStatus } from './views.jsx';
+import { Playground, PyStatus } from './views.jsx';
+import { Home, KpPage } from './home.jsx';
+import { Challenge } from './challenge.jsx';
+import { loadContentData } from './content.js';
 import './py.js'; // starts loading Python right away
+
+const OLD_DEMOS = { 'demo-broken-calculator': 'io-input-02', 'demo-double-it': 'func-return-01' };
 
 function capabilities() {
   return [
@@ -69,7 +74,10 @@ function App() {
 
   let page;
   if (path[0] === 'play') page = <Playground />;
-  else if (path[0] === 'try' && path[1]) page = <Challenge id={path[1]} key={path[1]} />;
+  else if ((path[0] === 'c' || path[0] === 'try') && path[1]) {
+    const id = OLD_DEMOS[path[1]] || path[1];
+    page = <Challenge id={id} key={`${id}/${getLocale()}`} />;
+  } else if (path[0] === 'kp' && path[1]) page = <KpPage id={path[1]} />;
   else page = <Home checks={<SystemCheck />} />;
 
   return (
@@ -94,4 +102,5 @@ function App() {
 }
 
 setLocale(initialLocale());
+loadContentData().catch(() => {}); // views show the error if it fails
 render(<App />, document.getElementById('app'));

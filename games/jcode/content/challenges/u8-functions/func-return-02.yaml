@@ -1,0 +1,34 @@
+# Predict: a function that prints but does not return gives back None.
+id: func-return-02
+kp: func.return
+type: predict
+difficulty: 2
+title: { en: Where Did My Coins Go?, zh: 我的金币去哪了？ }
+story:
+  en: "count_coins adds up gold and silver coins. Then the program prints coins. What does it print?"
+  zh: "count_coins 把金币和银币加起来。然后程序打印 coins。会打印出什么？"
+code:
+  en: |
+    def count_coins(gold, silver):
+        print(gold + silver)
+
+    coins = count_coins(4, 3)
+    print("Coins:", coins)
+  zh: |
+    def count_coins(gold, silver):
+        print(gold + silver)
+
+    coins = count_coins(4, 3)
+    print("金币", coins)
+choices:
+  en: ["7\nCoins: None", "7\nCoins: 7", "Coins: 7", "Coins: None"]
+  zh: ["7\n金币 None", "7\n金币 7", "金币 7", "金币 None"]
+choice_tags:
+  "7\nCoins: 7": [func.return_none]
+  "Coins: 7": [func.print_not_return]
+explain:
+  en: "Inside the function, print shows 7 on the screen. But the function has no return, so it gives back None. That None is what goes into coins."
+  zh: "在函数里面，print 把 7 显示在屏幕上。可是这个函数没有 return，所以它交回来的是 None，存进 coins 的就是这个 None。"
+hints:
+  - { en: "The function prints something. Does it also give something back?", zh: "这个函数打印了东西。它有没有把什么交回来？" }
+  - { en: "print only shows a value. Only return hands a value back. With no return, a function gives back None.", zh: "print 只是显示值，只有 return 才会把值交回来。没有 return 的函数会交回 None。" }

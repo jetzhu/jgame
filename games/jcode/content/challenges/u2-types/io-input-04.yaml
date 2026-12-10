@@ -1,0 +1,37 @@
+# Fix the bug: int(cookies) on its own line does not change cookies.
+id: io-input-04
+kp: io.input
+also: [types.convert]
+type: fix_bug
+difficulty: 3
+title: { en: Half cookies, zh: 掰开的饼干 }
+story:
+  en: "Leo cuts every cookie in half. He typed 6, but the program says 66 pieces! There is an int() in there... so what went wrong? Fix it."
+  zh: "利奥把每块饼干都掰成两半。他输入了 6，程序却说有 66 块！代码里明明有 int()……到底哪里出错了？把它修好。"
+starter:
+  en: |
+    cookies = input("How many cookies? ")
+    int(cookies)
+    print("Cut in half, that's", cookies * 2, "pieces")
+  zh: |
+    cookies = input("有几块饼干？")
+    int(cookies)
+    print("每块掰成两半，一共", cookies * 2, "块")
+solution:
+  en: |
+    cookies = input("How many cookies? ")
+    cookies = int(cookies)
+    print("Cut in half, that's", cookies * 2, "pieces")
+  zh: |
+    cookies = input("有几块饼干？")
+    cookies = int(cookies)
+    print("每块掰成两半，一共", cookies * 2, "块")
+tests:
+  - { kind: stdout, stdin: "6\n", expect_stdout: { en: "Cut in half, that's 12 pieces\n", zh: "每块掰成两半，一共 12 块\n" }, visible: true, tags_on_fail: [types.convert_not_saved] }
+  - { kind: stdout, stdin: "1\n", expect_stdout: { en: "Cut in half, that's 2 pieces\n", zh: "每块掰成两半，一共 2 块\n" }, visible: true, tags_on_fail: [types.convert_not_saved] }
+  - { kind: stdout, stdin: "15\n", expect_stdout: { en: "Cut in half, that's 30 pieces\n", zh: "每块掰成两半，一共 30 块\n" }, tags_on_fail: [io.input_is_str] }
+  - { kind: stdout, stdin: "0\n", expect_stdout: { en: "Cut in half, that's 0 pieces\n", zh: "每块掰成两半，一共 0 块\n" }, tags_on_fail: [io.input_is_str] }
+hints:
+  - { en: "66 is \"6\" repeated twice. So what type is cookies when the print line runs?", zh: "66 就是把 \"6\" 重复了两次。那么运行到 print 那一行时，cookies 是什么类型？" }
+  - { en: "int(cookies) makes a new number, but it doesn't change cookies. The number is thrown away unless you store it.", zh: "int(cookies) 会得到一个新数字，但不会改变 cookies。不把这个数字存起来，它就被丢掉了。" }
+  - { en: "Look at line 2. It needs to put the number back into a variable.", zh: "看第 2 行。它需要把这个数字存回变量里。" }

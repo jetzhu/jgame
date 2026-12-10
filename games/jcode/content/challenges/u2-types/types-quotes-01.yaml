@@ -1,0 +1,24 @@
+# Type detective: which type does a variable hold?
+id: types-quotes-01
+kp: types.quotes
+also: [types.type_func]
+type: type_detective
+difficulty: 1
+title: { en: Twins?, zh: 双胞胎？ }
+story:
+  en: "a and b look like twins. But are they the same type? What type is b?"
+  zh: "a 和 b 看起来像双胞胎。可它们是同一种类型吗？b 是什么类型？"
+code: |
+  a = 5
+  b = "5"
+ask: type
+probe: b
+choices: [int, str, float, bool]
+choice_tags:
+  int: [types.quoted_number]
+explain:
+  en: "b has quotes around it, so it is text: a str. a has no quotes, so it is a whole number: an int."
+  zh: "b 外面有引号，所以它是文字，也就是 str。a 没有引号，所以它是整数，也就是 int。"
+hints:
+  - { en: "Look closely: what is around the 5 in the second line?", zh: "仔细看：第二行的 5 外面有什么？" }
+  - { en: "Anything inside quotes is text. In Python, text is called str (short for string).", zh: "引号里的任何东西都是文字。在 Python 里，文字叫作 str（string 的缩写）。" }

@@ -1,0 +1,25 @@
+# Type detective (type): it looks like a number on screen, but it is text.
+id: types-type-func-03
+kp: types.type_func
+also: [types.quotes, var.reassign]
+type: type_detective
+difficulty: 2
+title: { en: "Secret agent", zh: "秘密特工" }
+story:
+  en: "The screen shows 007. Is that a number or text? What type is agent?"
+  zh: "屏幕上显示的是 007。它是数字还是文字？agent 是什么类型？"
+code: |
+  code_name = "007"
+  agent = code_name
+  print(agent)
+ask: type
+probe: agent
+choices: [int, str, float]
+choice_tags:
+  int: [types.print_hides_type]
+explain:
+  en: "code_name holds \"007\" with quotes, so it is text. agent = code_name copies that same text, so agent is a str too. print showed 007 without the quotes, and that's why it looked like a number."
+  zh: "code_name 里存的是带引号的 \"007\"，所以它是文字。agent = code_name 把同样的文字复制了一份，所以 agent 也是 str。print 显示 007 时把引号藏起来了，所以它看起来像个数字。"
+hints:
+  - { en: "Don't trust the screen: print hides quotes. Look at the code instead.", zh: "别相信屏幕：print 会把引号藏起来。去看代码吧。" }
+  - { en: "Follow the value back: where did agent get its value from? Did that value have quotes?", zh: "顺着值往回找：agent 的值是从哪里来的？那个值有引号吗？" }

@@ -1,0 +1,24 @@
+# Fix the bug: the value looks right when printed, but type() shows it is text.
+id: types-type-func-04
+kp: types.type_func
+also: [types.quotes]
+type: fix_bug
+difficulty: 2
+title: { en: "Make it a number", zh: "变成数字" }
+story:
+  en: "Ava's age should be a number (an int). print shows 10, which looks fine. But type(age) says str! Fix it so age is an int."
+  zh: "Ava 的年龄应该是一个数字（int）。print 显示 10，看起来没问题，可 type(age) 却说它是 str！把它修好，让 age 变成 int。"
+starter: |
+  age = "10"
+  print(age)
+  print(type(age))
+solution: |
+  age = 10
+  print(age)
+  print(type(age))
+tests:
+  - { kind: stdout, expect_stdout: "10\n<class 'int'>\n", visible: true, tags_on_fail: [types.quoted_number, types.print_hides_type] }
+hints:
+  - { en: "print(age) shows 10 either way. Which line tells you the truth?", zh: "不管怎样，print(age) 都显示 10。哪一行说出了真相？" }
+  - { en: "Quotes turn 10 into text. A number has no quotes around it.", zh: "引号会把 10 变成文字。数字外面是没有引号的。" }
+  - { en: "Only line 1 needs to change.", zh: "只需要改第 1 行。" }

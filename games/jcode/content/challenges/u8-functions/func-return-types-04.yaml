@@ -1,0 +1,37 @@
+# Write a function: text goes in, a number must come back.
+id: func-return-types-04
+kp: func.return_types
+also: [types.convert]
+type: write_function
+difficulty: 3
+title: { en: Dice Total, zh: 骰子总点数 }
+story:
+  en: "Dice rolls arrive as text, like \"3\" and \"4\". Write dice_total(a, b) that gives back their total as a number. dice_total(\"3\", \"4\") should give back 7, not \"34\"."
+  zh: "掷出的骰子点数是以文字形式传进来的，比如 \"3\" 和 \"4\"。编写函数 dice_total(a, b)，把它们的总和作为数字交回。dice_total(\"3\", \"4\") 应该返回 7，而不是 \"34\"。"
+starter:
+  en: |
+    def dice_total(a, b):
+        # your code here
+        pass
+
+
+    print(dice_total("3", "4"))
+  zh: |
+    def dice_total(a, b):
+        # 在这里写代码
+        pass
+
+
+    print(dice_total("3", "4"))
+solution: |
+  def dice_total(a, b):
+      return int(a) + int(b)
+tests:
+  - { kind: call, fn: dice_total, args: ["3", "4"], expect: 7, visible: true, tags_on_fail: [types.str_join_not_add] }
+  - { kind: call, fn: dice_total, args: ["6", "6"], expect: 12, visible: true, tags_on_fail: [func.return_str_not_number] }
+  - { kind: call, fn: dice_total, args: ["1", "2"], expect: 3, tags_on_fail: [func.return_str_not_number] }
+  - { kind: call, fn: dice_total, args: ["5", "1"], expect: 6, tags_on_fail: [func.return_str_not_number] }
+hints:
+  - { en: "What type are a and b when they come in? What type should the answer be?", zh: "a 和 b 传进来的时候是什么类型？交回的答案应该是什么类型？" }
+  - { en: "\"3\" + \"4\" glues text into \"34\". Turn each roll into a whole number before you add.", zh: "\"3\" + \"4\" 会把文字拼成 \"34\"。相加之前，先把每个点数变成整数。" }
+  - { en: "Use one return line. Make sure what it gives back is a number, not text that looks like one.", zh: "用一行 return。确认它交回的是数字，而不是看起来像数字的文字。" }

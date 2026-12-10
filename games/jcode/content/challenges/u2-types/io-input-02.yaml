@@ -1,0 +1,37 @@
+# Fix the bug: two input() numbers get glued instead of added.
+id: io-input-02
+kp: io.input
+also: [types.convert, types.plus_depends]
+type: fix_bug
+difficulty: 1
+title: { en: Adding machine, zh: 加法机 }
+story:
+  en: "This adding machine says 3 + 4 is 34! Fix it so it really adds the two numbers you type."
+  zh: "这台加法机说 3 + 4 等于 34！把它修好，让它真的把你输入的两个数加起来。"
+starter:
+  en: |
+    a = input("First number: ")
+    b = input("Second number: ")
+    print(a + b)
+  zh: |
+    a = input("第一个数：")
+    b = input("第二个数：")
+    print(a + b)
+solution:
+  en: |
+    a = int(input("First number: "))
+    b = int(input("Second number: "))
+    print(a + b)
+  zh: |
+    a = int(input("第一个数："))
+    b = int(input("第二个数："))
+    print(a + b)
+tests:
+  - { kind: stdout, stdin: "3\n4\n", expect_stdout: "7\n", visible: true, tags_on_fail: [io.input_is_str] }
+  - { kind: stdout, stdin: "10\n5\n", expect_stdout: "15\n", visible: true, tags_on_fail: [io.input_is_str] }
+  - { kind: stdout, stdin: "0\n0\n", expect_stdout: "0\n", tags_on_fail: [io.input_is_str] }
+  - { kind: stdout, stdin: "25\n17\n", expect_stdout: "42\n", tags_on_fail: [types.str_join_not_add] }
+hints:
+  - { en: "34 is 3 and 4 glued together. What type must a and b be?", zh: "34 就是 3 和 4 拼在一起。a 和 b 是什么类型？" }
+  - { en: "input() always gives text, even when you type a number. int() turns number text into a number.", zh: "input() 给的永远是文字，就算你输入的是数字。int() 能把写着数字的文字变成数字。" }
+  - { en: "Use int() on what each input() gives back, before you add.", zh: "在相加之前，用 int() 把每个 input() 交回来的东西都转换一下。" }

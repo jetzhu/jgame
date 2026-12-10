@@ -1,0 +1,24 @@
+# Type detective (value): int() turns number text into a real number.
+id: types-convert-01
+kp: types.convert
+type: type_detective
+difficulty: 1
+title: { en: Text to number, zh: 把文字变成数字 }
+story:
+  en: "text holds \"8\". After this code runs, what is in number? (Text is shown with quotes.)"
+  zh: "text 里存的是 \"8\"。这段代码运行之后，number 里面是什么？（文字会带着引号显示。）"
+code: |
+  text = "8"
+  number = int(text) + 2
+ask: value
+probe: number
+choices: ["10", "'82'", "'10'"]
+choice_tags:
+  "'82'": [types.str_join_not_add]
+  "'10'": [types.convert_result]
+explain:
+  en: "int(\"8\") turns the text \"8\" into the number 8. Then 8 + 2 is the number 10, with no quotes."
+  zh: "int(\"8\") 把文字 \"8\" 变成数字 8。然后 8 + 2 得到数字 10，没有引号。"
+hints:
+  - { en: "What does int( ) do to the text \"8\"?", zh: "int( ) 会把文字 \"8\" 变成什么？" }
+  - { en: "int() makes a whole number out of number text. After that, + really adds.", zh: "int() 能把写着数字的文字变成整数。变成数字以后，+ 就是真的相加了。" }

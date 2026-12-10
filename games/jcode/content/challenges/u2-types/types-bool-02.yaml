@@ -1,0 +1,32 @@
+# Predict: True and "True" print the same, but their types differ.
+id: types-bool-02
+kp: types.bool
+also: [types.type_func]
+type: predict
+difficulty: 2
+title: { en: Look-alikes, zh: 长得一模一样 }
+story:
+  en: "a and b print the same word. But are they the same type? What will this program print?"
+  zh: "a 和 b 打印出来是同一个词。可它们是同一种类型吗？这个程序会打印出什么？"
+code: |
+  a = True
+  b = "True"
+  print(a)
+  print(b)
+  print(type(a))
+  print(type(b))
+choices:
+  - "True\nTrue\n<class 'bool'>\n<class 'str'>"
+  - "True\nTrue\n<class 'bool'>\n<class 'bool'>"
+  - "True\n\"True\"\n<class 'bool'>\n<class 'str'>"
+  - "True\nTrue\n<class 'str'>\n<class 'str'>"
+choice_tags:
+  "True\nTrue\n<class 'bool'>\n<class 'bool'>": [types.bool_is_not_text]
+  "True\nTrue\n<class 'str'>\n<class 'str'>": [types.bool_is_not_text]
+  "True\n\"True\"\n<class 'bool'>\n<class 'str'>": [types.print_hides_type]
+explain:
+  en: "print hides the quotes, so a and b both show up as True. But a is the bool True, and b is the text \"True\", a str. Only type() tells them apart."
+  zh: "print 会把引号藏起来，所以 a 和 b 打印出来都是 True。但 a 是布尔值 True，b 是文字 \"True\"，类型是 str。只有 type() 才能分清它们。"
+hints:
+  - { en: "Does print show the quotes around text?", zh: "print 打印文字的时候，会把引号也打印出来吗？" }
+  - { en: "True without quotes is a bool. \"True\" with quotes is text, a str, even though it spells the same word.", zh: "不带引号的 True 是 bool；带引号的 \"True\" 是文字（str），虽然拼出来是同一个词。" }

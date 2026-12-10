@@ -106,3 +106,6 @@ systemd unit, a `services.txt` line with a health URL, a Caddy `handle_path` rou
 - `src/worker/harness.py` is the only grader (run, tests, AST checks); `src/worker/core.js` is shared by the browser
   worker and the Node tests (`test/runner.test.js` drives real Stop/timeout/input over a worker thread). Change grading
   there, never in JS. After UI changes, `npm run e2e` checks the real thing in headless Chrome (not part of CI).
+- Challenges are YAML in `games/jcode/content/` (format and style: `content/AUTHORING.md`). `npm run content` validates
+  them and runs each one through harness.py (solution passes, starter fails, exactly one right choice). The build fails
+  on validation errors. Quote YAML text that contains a comma: `{ en: Hello, name!, zh: ... }` silently splits.

@@ -1,0 +1,35 @@
+# Type detective (value): a "no output" function gives back None, even though it prints.
+id: func-design-patterns-03
+kp: func.design_patterns
+also: [func.return]
+type: type_detective
+difficulty: 2
+title: { en: What Came Back?, zh: 交回了什么？ }
+story:
+  en: "show_title() prints the game's title. The program stores what the call gives back in title. What is in title? (Text is shown with quotes.)"
+  zh: "show_title() 会打印游戏的名字。程序把调用交回的东西存进了 title。title 里面是什么？（文字会带着引号显示。）"
+code:
+  en: |
+    def show_title():
+        print("Dice Duel")
+
+    title = show_title()
+  zh: |
+    def show_title():
+        print("骰子对决")
+
+    title = show_title()
+ask: value
+probe: title
+choices:
+  en: ["None", "'Dice Duel'", "''"]
+  zh: ["None", "'骰子对决'", "''"]
+choice_tags:
+  "'Dice Duel'": [func.print_not_return, func.wrong_shape]
+  "''": [func.return_none]
+explain:
+  en: "show_title has the \"no input, no output\" shape: it shows words on the screen but has no return. A function with no return gives back None, so title is None. If you need the title as a value, the function must return it."
+  zh: "show_title 是“没有输入，没有输出”的形状：它把文字显示在屏幕上，但是没有 return。没有 return 的函数会交回 None，所以 title 是 None。如果你需要把名字当作一个值来用，函数就必须 return 它。"
+hints:
+  - { en: "Does show_title have a return line?", zh: "show_title 里有 return 这一行吗？" }
+  - { en: "Showing a value on the screen is not the same as giving it back. A function with no return gives back a special value.", zh: "把值显示在屏幕上，和把值交回来不是一回事。没有 return 的函数会交回一个特别的值。" }

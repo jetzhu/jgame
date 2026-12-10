@@ -1,0 +1,201 @@
+# Misconception catalogue: what a mistake reveals, and the coaching line shown when it is detected.
+#
+# Challenges point here with `tags_on_fail` (on a test) and `choice_tags` (on a wrong multiple-choice answer).
+# `kps` are the knowledge points the mistake shows a gap in (used by the mastery model from M3 on).
+# `coach` is one or two short, encouraging sentences. It explains the idea without giving the answer away.
+
+misconceptions:
+  # ---- variables
+  - id: var.math_equation
+    kps: [var.reassign, var.assign]
+    coach:
+      en: "= copies the value right now. It's like writing a number on a sticky note, not gluing two boxes together."
+      zh: "= 只是把此刻的值复制过去，就像在便利贴上写一个数字，而不是把两个盒子粘在一起。"
+  - id: var.typo_name
+    kps: [var.naming, debug.read_traceback]
+    coach:
+      en: "Python is super picky about spelling and capitals. Check that every name matches exactly."
+      zh: "Python 对拼写和大小写非常挑剔。检查每个名字是不是完全一样。"
+  - id: var.order
+    kps: [basics.sequence, var.assign]
+    coach:
+      en: "Python runs your code from top to bottom. A variable must get its value before you use it."
+      zh: "Python 从上往下运行代码。变量必须先有值，然后才能使用。"
+
+  # ---- types
+  - id: types.quoted_number
+    kps: [types.quotes, types.type_func]
+    coach:
+      en: "Quotes turn anything into text. \"5\" is the word five, 5 is the number."
+      zh: "引号会把任何东西变成文字。\"5\" 是文字五，5 才是数字。"
+  - id: types.print_hides_type
+    kps: [types.type_func]
+    coach:
+      en: "print hides the quotes! Use type(x) or the Show types switch to see what you really have."
+      zh: "print 会把引号藏起来！用 type(x) 或“显示类型”开关，看看你真正拿到的是什么。"
+  - id: types.name_vs_text
+    kps: [types.quotes, var.assign]
+    coach:
+      en: "Without quotes, Python looks for a variable with that name. With quotes, it's just text."
+      zh: "不加引号时，Python 会去找同名的变量；加了引号，就只是一段文字。"
+  - id: types.str_join_not_add
+    kps: [types.plus_depends]
+    coach:
+      en: "For text, + glues the pieces together. Turn them into numbers first if you want to add."
+      zh: "对文字来说，+ 是把它们拼在一起。想做加法，要先把它们变成数字。"
+  - id: types.str_repeat
+    kps: [types.plus_depends]
+    coach:
+      en: "Text times a number repeats the text: \"ab\" * 3 is \"ababab\"."
+      zh: "文字乘以数字会重复文字：\"ab\" * 3 是 \"ababab\"。"
+  - id: types.mixing_error
+    kps: [types.mixing_error, types.convert]
+    coach:
+      en: "Python won't mix text and numbers with +. Convert one of them so both are the same type."
+      zh: "Python 不会用 + 把文字和数字混在一起。先转换其中一个，让两边类型一样。"
+  - id: types.float_int_div
+    kps: [types.int_float]
+    coach:
+      en: "/ always gives a decimal (a float), even for 6 / 3. Use // if you need a whole number."
+      zh: "/ 总是得到小数（float），就算是 6 / 3 也一样。需要整数时用 //。"
+  - id: types.bool_is_not_text
+    kps: [types.bool]
+    coach:
+      en: "True and False have no quotes. \"True\" with quotes is just text."
+      zh: "True 和 False 没有引号。带引号的 \"True\" 只是一段文字。"
+  - id: types.int_of_float_text
+    kps: [types.convert]
+    coach:
+      en: "int() only understands whole-number text like \"12\". For \"3.5\", use float() first."
+      zh: "int() 只认识像 \"12\" 这样的整数文字。遇到 \"3.5\"，先用 float()。"
+  - id: types.convert_not_saved
+    kps: [types.convert]
+    coach:
+      en: "int(x) makes a new number but doesn't change x. Save it: x = int(x)."
+      zh: "int(x) 会得到一个新数字，但不会改变 x。要把它存起来：x = int(x)。"
+  - id: types.str_compare
+    kps: [types.compare]
+    coach:
+      en: "Text compares letter by letter, like in a dictionary, so \"10\" comes before \"9\". Compare numbers as numbers."
+      zh: "文字是一个字一个字地比较，就像查字典，所以 \"10\" 排在 \"9\" 前面。比较数字要用数字。"
+  - id: types.equal_across_types
+    kps: [types.compare, io.input]
+    coach:
+      en: "\"5\" and 5 are never equal: one is text and one is a number."
+      zh: "\"5\" 和 5 永远不相等：一个是文字，一个是数字。"
+  - id: io.input_is_str
+    kps: [io.input, types.convert]
+    coach:
+      en: "input() always gives you text, even when you type a number. Wrap it in int() to do math."
+      zh: "input() 给你的永远是文字，就算你输入的是数字。用 int() 包起来才能做数学。"
+
+  # ---- syntax and output
+  - id: bool.assign_vs_equal
+    kps: [bool.compare]
+    coach:
+      en: "One = stores a value. Two == asks a question: are these equal?"
+      zh: "一个 = 是存值，两个 == 是在提问：它们相等吗？"
+  - id: syntax.missing_colon
+    kps: [cond.if, func.define_call]
+    coach:
+      en: "Lines that start a block, like if, for, while and def, end with a colon (:)."
+      zh: "开始一个代码块的行（比如 if、for、while、def）结尾要有冒号（:）。"
+  - id: syntax.indent
+    kps: [syntax.indent_blocks]
+    coach:
+      en: "The spaces at the start of a line decide what's inside the block. Line things up with 4 spaces."
+      zh: "行首的空格决定了哪些代码在代码块里面。用 4 个空格对齐。"
+  - id: output.format
+    kps: [basics.print]
+    coach:
+      en: "So close! Look carefully at spaces, capital letters and punctuation."
+      zh: "就差一点！仔细看看空格、大小写和标点。"
+  - id: loop.infinite_while
+    kps: [loop.while]
+    coach:
+      en: "Your loop never ended. What changes each time so the condition can become False?"
+      zh: "你的循环一直没有结束。每次循环有什么在变化，让条件最终变成 False？"
+
+  # ---- functions
+  - id: func.not_called
+    kps: [func.define_call]
+    coach:
+      en: "You built the machine but never pressed its button. Call the function: name, then ()."
+      zh: "你造好了机器，却没有按下按钮。调用这个函数：写函数名，再加上 ()。"
+  - id: func.print_not_return
+    kps: [func.return]
+    coach:
+      en: "print shows the value on the screen. return hands it back to whoever called the function."
+      zh: "print 把值显示在屏幕上；return 把值交还给调用这个函数的地方。"
+  - id: func.return_none
+    kps: [func.return]
+    coach:
+      en: "A function without return gives back None. If you need the answer later, return it."
+      zh: "没有 return 的函数会返回 None。如果之后还要用这个结果，就要 return 它。"
+  - id: func.missing_args
+    kps: [func.params]
+    coach:
+      en: "The function expects a value for each parameter. Count them in the def line and in your call."
+      zh: "函数的每个参数都需要一个值。数一数 def 那一行和你调用时的参数个数。"
+  - id: func.arg_type
+    kps: [func.params, types.quotes]
+    coach:
+      en: "Check the type of what you pass in. A number in quotes arrives as text."
+      zh: "检查你传进去的值是什么类型。带引号的数字传进去会变成文字。"
+  - id: func.return_str_not_number
+    kps: [func.return_types, types.convert]
+    coach:
+      en: "Your function gives back text that looks like a number. Return the number itself."
+      zh: "你的函数返回的是看起来像数字的文字。直接返回数字本身。"
+  - id: func.wrong_shape
+    kps: [func.design_patterns]
+    coach:
+      en: "Read the task again: does the function need inputs? Should it give something back, or just show it?"
+      zh: "再读一遍题目：这个函数需要输入吗？它应该返回结果，还是只要显示出来？"
+  - id: func.code_after_return
+    kps: [func.return]
+    coach:
+      en: "return ends the function right away. Lines after it never run."
+      zh: "return 会立刻结束函数，它后面的代码永远不会运行。"
+  - id: func.local_var
+    kps: [func.scope, func.return]
+    coach:
+      en: "Variables made inside a function stay inside it. Return the value to use it outside."
+      zh: "在函数里面创建的变量只在函数里面有效。要在外面使用，就把值 return 出来。"
+
+  # ---- added after the first content batch
+  - id: func.def_runs
+    kps: [func.define_call]
+    coach:
+      en: "def only teaches Python the recipe. The body runs each time you call the function, at the spot where you call it."
+      zh: "def 只是把做法教给 Python。每次调用函数时，函数体才会在调用的地方运行一次。"
+  - id: func.arg_order
+    kps: [func.params]
+    coach:
+      en: "Arguments fill the parameters in order: the first value goes into the first parameter, whatever the names mean."
+      zh: "实参按顺序填进参数：第一个值进第一个参数，不管名字是什么意思。"
+  - id: types.float_has_point
+    kps: [types.int_float]
+    coach:
+      en: "A number with a decimal point is a float, even 7.0. A number without one is an int."
+      zh: "带小数点的数字是 float，就算是 7.0 也是。没有小数点的才是 int。"
+  - id: types.int_float_mix
+    kps: [types.mixing_error, types.int_float]
+    coach:
+      en: "Whole numbers and decimals mix just fine: 2 + 0.5 is 2.5. It's text and numbers that don't mix."
+      zh: "整数和小数可以放在一起算：2 + 0.5 是 2.5。不能混在一起的是文字和数字。"
+  - id: types.convert_result
+    kps: [types.convert]
+    coach:
+      en: "int(\"8\") gives back a real number, so you can do math with it right away."
+      zh: "int(\"8\") 返回的是真正的数字，可以马上拿来做数学。"
+  - id: types.text_truthy
+    kps: [types.bool]
+    coach:
+      en: "In an if, any text that isn't empty counts as yes, even \"False\". Use True and False without quotes."
+      zh: "在 if 里，任何不是空的文字都算“是”，就连 \"False\" 也一样。要用不带引号的 True 和 False。"
+  - id: var.forgot_store_back
+    kps: [var.reassign]
+    coach:
+      en: "To change a variable, store the new value back into it: x = x + 2. Writing x = 2 throws the old value away."
+      zh: "想改变一个变量，要把新值存回去：x = x + 2。写成 x = 2 会把旧的值扔掉。"

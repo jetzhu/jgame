@@ -1,0 +1,30 @@
+# Type detective (type): return 50 and return str(50) print the same.
+id: func-return-types-01
+kp: func.return_types
+also: [types.type_func]
+type: type_detective
+difficulty: 1
+title: { en: "Same Look, Different Type", zh: 长得一样，类型不同 }
+story:
+  en: "Both functions print 50. But what type does score_b() really give back?"
+  zh: "两个函数打印出来都是 50。可是 score_b() 交回来的到底是什么类型？"
+code: |
+  def score_a():
+      return 50
+
+  def score_b():
+      return str(50)
+
+  print(score_a())
+  print(score_b())
+ask: type
+probe: score_b()
+choices: [int, str, float]
+choice_tags:
+  int: [types.print_hides_type, func.return_str_not_number]
+explain:
+  en: "str(50) turns the number 50 into the text \"50\", so score_b() gives back a str. print hides the quotes, so both lines look like 50. score_a() gives back the number, an int."
+  zh: "str(50) 把数字 50 变成文字 \"50\"，所以 score_b() 交回的是 str。print 会把引号藏起来，所以两行看起来都是 50。score_a() 交回的是数字，也就是 int。"
+hints:
+  - { en: "Look at the return line in score_b. What does str() do to 50?", zh: "看 score_b 里 return 那一行。str() 对 50 做了什么？" }
+  - { en: "print hides quotes, so you can't trust how it looks. str() always makes text.", zh: "print 会藏起引号，所以不能只看它打印出来的样子。str() 得到的总是文字。" }

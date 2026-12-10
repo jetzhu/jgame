@@ -1,0 +1,32 @@
+# Predict: def alone does not run the body.
+id: func-define-call-01
+kp: func.define_call
+type: predict
+difficulty: 1
+title: { en: Just a Recipe, zh: 只是一份菜谱 }
+story:
+  en: "This program makes a function called cheer. What will it print?"
+  zh: "这个程序创建了一个叫 cheer 的函数。它会打印出什么？"
+code:
+  en: |
+    def cheer():
+        print("Go team!")
+
+    print("Game start")
+  zh: |
+    def cheer():
+        print("加油！")
+
+    print("游戏开始")
+choices:
+  en: ["Game start", "Go team!\nGame start", "Game start\nGo team!"]
+  zh: ["游戏开始", "加油！\n游戏开始", "游戏开始\n加油！"]
+choice_tags:
+  "Go team!\nGame start": [func.def_runs]
+  "Game start\nGo team!": [func.def_runs]
+explain:
+  en: "def only teaches Python a new command. The lines inside run only when you call it, like cheer(). This program never calls cheer, so only Game start is printed."
+  zh: "def 只是教会 Python 一个新命令。只有调用它（比如写 cheer()），里面的代码才会运行。这个程序从来没有调用 cheer，所以只打印出“游戏开始”。"
+hints:
+  - { en: "Look for a line that says cheer(). Is there one?", zh: "找一找有没有写着 cheer() 的那一行。有吗？" }
+  - { en: "def is like writing down a recipe. Nothing gets cooked until someone uses the recipe.", zh: "def 就像写下一份菜谱。没有人照着做，就不会做出菜来。" }

@@ -1,0 +1,24 @@
+# Predict: + adds numbers but glues text.
+id: types-plus-depends-01
+kp: types.plus_depends
+also: [types.quotes]
+type: predict
+difficulty: 1
+title: { en: Add or glue?, zh: 相加还是拼接？ }
+story:
+  en: "Both lines use 3, 4 and a plus sign. What will this program print?"
+  zh: "两行都用到了 3、4 和一个加号。这个程序会打印出什么？"
+code: |
+  print(3 + 4)
+  print("3" + "4")
+choices: ["7\n34", "7\n7", "34\n34", "7\n\"34\""]
+choice_tags:
+  "7\n7": [types.str_join_not_add]
+  "34\n34": [types.quoted_number]
+  "7\n\"34\"": [types.print_hides_type]
+explain:
+  en: "3 + 4 adds two numbers: 7. \"3\" + \"4\" has quotes, so they are text, and + glues text together: 34. print does not show the quotes."
+  zh: "3 + 4 是两个数字相加，得到 7。\"3\" + \"4\" 带引号，是文字，而 + 会把文字拼在一起，得到 34。print 不会打印出引号。"
+hints:
+  - { en: "What is different between the two lines?", zh: "这两行有什么不一样？" }
+  - { en: "For numbers, + adds. For text, + sticks the pieces together, one after the other.", zh: "对数字来说，+ 是相加；对文字来说，+ 是把它们一个接一个地拼起来。" }

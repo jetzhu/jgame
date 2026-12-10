@@ -1,0 +1,22 @@
+# Predict: / always gives a float, even when it divides evenly.
+id: types-int-float-02
+kp: types.int_float
+type: predict
+difficulty: 2
+title: { en: "Pizza party", zh: "披萨派对" }
+story:
+  en: "6 pizzas, 3 friends. How many pizzas does each friend get? What does Python print?"
+  zh: "6 个披萨，3 个朋友。每人能分到几个披萨？Python 会打印什么？"
+code: |
+  pizzas = 6
+  friends = 3
+  print(pizzas / friends)
+choices: ["2.0", "2", "0.5"]
+choice_tags:
+  "2": [types.float_int_div]
+explain:
+  en: "/ always gives a float, even when the answer is a whole number. So 6 / 3 is 2.0, not 2."
+  zh: "/ 总是得到 float（小数），就算答案正好是整数也一样。所以 6 / 3 是 2.0，而不是 2。"
+hints:
+  - { en: "6 shared by 3 is 2 each. But how does Python write the answer of / ?", zh: "6 个分给 3 个人，每人 2 个。可是 Python 会怎么写出 / 的结果呢？" }
+  - { en: "/ always gives a decimal number (a float), and a float is always shown with a decimal point.", zh: "/ 总是得到小数（float），而 float 显示的时候总是带着小数点。" }

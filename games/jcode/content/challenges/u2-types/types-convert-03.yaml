@@ -1,0 +1,24 @@
+# Predict: int(score) on its own line does not change score.
+id: types-convert-03
+kp: types.convert
+also: [types.plus_depends]
+type: predict
+difficulty: 2
+title: { en: Double score?, zh: 分数翻倍？ }
+story:
+  en: "Ava turns her score into a number, then doubles it. Or does she? What will this program print?"
+  zh: "艾娃先把分数变成数字，再让它翻倍。真的是这样吗？这个程序会打印出什么？"
+code: |
+  score = "5"
+  int(score)
+  print(score * 2)
+choices: ["10", "55", "5 5"]
+choice_tags:
+  "10": [types.convert_not_saved]
+  "5 5": [types.str_repeat]
+explain:
+  en: "int(score) makes the number 5, but nobody saves it, so it is thrown away. score is still the text \"5\", and text * 2 repeats it: 55. To keep the number, write score = int(score)."
+  zh: "int(score) 确实得到了数字 5，可是没有把它存起来，所以它就被丢掉了。score 仍然是文字 \"5\"，文字 * 2 会重复它：55。想留住这个数字，要写 score = int(score)。"
+hints:
+  - { en: "Line 2 makes a number. Where does that number go?", zh: "第 2 行得到了一个数字。这个数字跑到哪里去了？" }
+  - { en: "int(score) gives back a new number, but it does not change score itself. Only = puts something into a variable.", zh: "int(score) 会给你一个新数字，但不会改变 score 本身。只有 = 才能把东西放进变量。" }

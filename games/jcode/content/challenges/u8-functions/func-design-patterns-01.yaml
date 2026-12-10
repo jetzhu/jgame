@@ -1,0 +1,59 @@
+# Predict: the four shapes side by side; a returned value only shows if something prints it.
+id: func-design-patterns-01
+kp: func.design_patterns
+also: [func.return]
+type: predict
+difficulty: 2
+title: { en: Four Shapes, zh: 四种形状 }
+story:
+  en: "This program has one function of each shape. Some print, some give back a value. What does it print?"
+  zh: "这个程序里，每种形状的函数各有一个。有的会打印，有的会交回一个值。它会打印出什么？"
+code:
+  en: |
+    def show_title():       # no input, no output
+        print("Dice Duel")
+
+    def greet(name):        # input only
+        print("Hi", name)
+
+    def max_level():        # output only
+        return 10
+
+    def double(n):          # input -> output
+        return n * 2
+
+    show_title()
+    greet("Ava")
+    max_level()
+    double(4)
+    print(max_level() + double(4))
+  zh: |
+    def show_title():       # 没有输入，没有输出
+        print("骰子对决")
+
+    def greet(name):        # 只有输入
+        print("你好", name)
+
+    def max_level():        # 只有输出
+        return 10
+
+    def double(n):          # 输入 -> 输出
+        return n * 2
+
+    show_title()
+    greet("艾娃")
+    max_level()
+    double(4)
+    print(max_level() + double(4))
+choices:
+  en: ["Dice Duel\nHi Ava\n18", "Dice Duel\nHi Ava\n10\n8\n18", "Hi Ava\n18"]
+  zh: ["骰子对决\n你好 艾娃\n18", "骰子对决\n你好 艾娃\n10\n8\n18", "你好 艾娃\n18"]
+choice_tags:
+  "Dice Duel\nHi Ava\n10\n8\n18": [func.print_not_return]
+explain:
+  en: "show_title and greet print, so their words appear. max_level() and double(4) on their own lines give back 10 and 8, but nobody prints or stores them, so they are lost. The last line prints 10 + 8, which is 18."
+  zh: "show_title 和 greet 会打印，所以它们的文字会出现。单独一行的 max_level() 和 double(4) 交回了 10 和 8，可是没人打印也没人存起来，这两个值就丢掉了。最后一行打印 10 + 8，也就是 18。"
+hints:
+  - { en: "Which functions use print, and which use return?", zh: "哪些函数用的是 print，哪些用的是 return？" }
+  - { en: "A returned value is handed back to the line that called the function. It only shows up if that line prints it.", zh: "return 的值会交回给调用函数的那一行。只有那一行把它打印出来，它才会显示。" }
+  - { en: "Look at the lines max_level() and double(4). Is there a print on them?", zh: "看 max_level() 和 double(4) 这两行。它们有 print 吗？" }

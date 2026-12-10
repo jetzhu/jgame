@@ -1,0 +1,44 @@
+# Fix the bug: passing text from input() into a function that does math.
+id: func-params-04
+kp: func.params
+also: [io.input, types.convert]
+type: fix_bug
+difficulty: 2
+title: { en: Bonus Time, zh: 奖励时间 }
+story:
+  en: "This game asks for your score and adds a bonus of 10. But it crashes! Fix it so it shows the total."
+  zh: "这个游戏会问你的得分，再加上 10 分奖励。可是它崩溃了！把它修好，让它显示总分。"
+starter:
+  en: |
+    def show_total(score, bonus):
+        print("Total:", score + bonus)
+
+    score = input("Your score? ")
+    show_total(score, 10)
+  zh: |
+    def show_total(score, bonus):
+        print("总分", score + bonus)
+
+    score = input("你的得分？")
+    show_total(score, 10)
+solution:
+  en: |
+    def show_total(score, bonus):
+        print("Total:", score + bonus)
+
+    score = input("Your score? ")
+    show_total(int(score), 10)
+  zh: |
+    def show_total(score, bonus):
+        print("总分", score + bonus)
+
+    score = input("你的得分？")
+    show_total(int(score), 10)
+tests:
+  - { kind: stdout, stdin: "40\n", expect_stdout: { en: "Total: 50\n", zh: "总分 50\n" }, visible: true, tags_on_fail: [func.arg_type] }
+  - { kind: stdout, stdin: "0\n", expect_stdout: { en: "Total: 10\n", zh: "总分 10\n" }, visible: true, tags_on_fail: [func.arg_type] }
+  - { kind: stdout, stdin: "95\n", expect_stdout: { en: "Total: 105\n", zh: "总分 105\n" }, tags_on_fail: [func.arg_type] }
+hints:
+  - { en: "Read the error message. What two types is + trying to add?", zh: "读一读错误信息。+ 想把哪两种类型加在一起？" }
+  - { en: "input() always gives text, so score arrives in the function as text like \"40\". The function needs a number.", zh: "input() 给的总是文字，所以 score 传进函数时是像 \"40\" 这样的文字。函数需要的是数字。" }
+  - { en: "Turn score into a whole number before (or while) you pass it to show_total.", zh: "在把 score 传给 show_total 之前（或者传的时候），先把它变成整数。" }

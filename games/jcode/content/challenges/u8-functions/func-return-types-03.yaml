@@ -1,0 +1,53 @@
+# Fix the bug: the function returns text, so comparing it with a number crashes.
+id: func-return-types-03
+kp: func.return_types
+also: [types.compare]
+type: fix_bug
+difficulty: 2
+title: { en: High Score?, zh: 新纪录？ }
+story:
+  en: "add_score adds points to a score. The score prints fine, but then the game crashes on the if line. Fix add_score so it gives back a number."
+  zh: "add_score 把得分加起来。分数能正常打印，可游戏一到 if 那一行就崩溃了。修好 add_score，让它交回一个数字。"
+starter:
+  en: |
+    def add_score(score, points):
+        return str(score + points)
+
+    new_score = add_score(10, 5)
+    print("Score:", new_score)
+    if new_score > 12:
+        print("High score!")
+  zh: |
+    def add_score(score, points):
+        return str(score + points)
+
+    new_score = add_score(10, 5)
+    print("得分", new_score)
+    if new_score > 12:
+        print("新纪录！")
+solution:
+  en: |
+    def add_score(score, points):
+        return score + points
+
+    new_score = add_score(10, 5)
+    print("Score:", new_score)
+    if new_score > 12:
+        print("High score!")
+  zh: |
+    def add_score(score, points):
+        return score + points
+
+    new_score = add_score(10, 5)
+    print("得分", new_score)
+    if new_score > 12:
+        print("新纪录！")
+tests:
+  - { kind: stdout, expect_stdout: { en: "Score: 15\nHigh score!\n", zh: "得分 15\n新纪录！\n" }, visible: true, tags_on_fail: [func.return_str_not_number] }
+  - { kind: call, fn: add_score, args: [10, 5], expect: 15, visible: true, tags_on_fail: [func.return_str_not_number] }
+  - { kind: call, fn: add_score, args: [0, 0], expect: 0, tags_on_fail: [func.return_str_not_number] }
+  - { kind: call, fn: add_score, args: [7, 1], expect: 8, tags_on_fail: [func.return_str_not_number] }
+hints:
+  - { en: "Read the error on the if line. What two types is > trying to compare?", zh: "读一读 if 那一行的错误信息。> 想比较的是哪两种类型？" }
+  - { en: "Score: 15 looks like a number, but print hides quotes. Look at what add_score really gives back.", zh: "打印出来的 15 看起来像数字，可是 print 会藏起引号。看看 add_score 真正交回的是什么。" }
+  - { en: "The bug is in the return line. Something there turns the number into text.", zh: "问题出在 return 那一行。那里有个东西把数字变成了文字。" }

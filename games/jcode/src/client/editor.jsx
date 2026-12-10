@@ -36,7 +36,7 @@ const kidTheme = EditorView.theme({
   '&.cm-focused': { outline: '2px solid var(--accent)' },
 });
 
-export function CodeEditor({ value, onChange, onRun, errorLine, label }) {
+export function CodeEditor({ value, onChange, onRun, errorLine, label, readOnly = false }) {
   const host = useRef(null);
   const view = useRef(null);
   const handlers = useRef({ onChange, onRun });
@@ -60,6 +60,8 @@ export function CodeEditor({ value, onChange, onRun, errorLine, label }) {
           oneDark,
           kidTheme,
           errorLineField,
+          EditorState.readOnly.of(readOnly),
+          EditorView.editable.of(!readOnly),
           EditorView.contentAttributes.of({ 'aria-label': label || 'Python code', spellcheck: 'false', autocapitalize: 'off' }),
           EditorView.updateListener.of((u) => {
             if (u.docChanged) handlers.current.onChange?.(u.state.doc.toString());
@@ -80,5 +82,5 @@ export function CodeEditor({ value, onChange, onRun, errorLine, label }) {
     view.current?.dispatch({ effects: setErrorLine.of(errorLine ?? null) });
   }, [errorLine]);
 
-  return <div class="editor" ref={host} />;
+  return <div class={readOnly ? 'editor readonly' : 'editor'} ref={host} />;
 }

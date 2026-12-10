@@ -1,0 +1,28 @@
+# Type detective (error): using a variable before it gets a value.
+id: var-assign-02
+kp: var.assign
+also: [basics.sequence]
+type: type_detective
+difficulty: 1
+title: { en: "Too early!", zh: "太早了！" }
+story:
+  en: "Kai wrote this code for his game. Will it run? If not, which error will he get?"
+  zh: "Kai 给他的游戏写了这段代码。它能运行吗？如果不能，会出现哪种错误？"
+code:
+  en: |
+    print("Lives:", lives)
+    lives = 3
+  zh: |
+    print("生命：", lives)
+    lives = 3
+ask: error
+choices: [NameError, TypeError, none]
+choice_tags:
+  none: [var.order]
+explain:
+  en: "Python runs from top to bottom. On line 1 the box called lives has not been made yet, so Python doesn't know that name: NameError. Line 2 comes too late."
+  zh: "Python 从上往下运行。到第 1 行时，叫 lives 的盒子还没有做出来，Python 不认识这个名字，所以出现 NameError。第 2 行来得太晚了。"
+hints:
+  - { en: "Which line runs first?", zh: "哪一行先运行？" }
+  - { en: "A variable only exists after a line with = gives it a value.", zh: "变量只有在某一行用 = 给了它值以后，才真正存在。" }
+  - { en: "When Python meets a name it has never seen, the error is about the name.", zh: "当 Python 遇到一个从没见过的名字时，报的错误和“名字”有关。" }

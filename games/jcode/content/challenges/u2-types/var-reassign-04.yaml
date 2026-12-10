@@ -1,0 +1,46 @@
+# Fix the bug: swapping two variables loses a value unless you save it first.
+id: var-reassign-04
+kp: var.reassign
+also: [io.input]
+type: fix_bug
+difficulty: 3
+title: { en: "Swap the cups", zh: "交换杯子" }
+story:
+  en: "Zoe wants to swap the drinks in her two cups. The program should print the drinks in swapped order, but both cups end up with the same drink! Fix it."
+  zh: "Zoe 想把两个杯子里的饮料换一换。程序应该按交换后的顺序打印两种饮料，可最后两个杯子里装的却是同一种饮料！把它修好。"
+starter:
+  en: |
+    left = input("Drink in the left cup? ")
+    right = input("Drink in the right cup? ")
+    left = right
+    right = left
+    print(left, right)
+  zh: |
+    left = input("左边杯子里是什么饮料？")
+    right = input("右边杯子里是什么饮料？")
+    left = right
+    right = left
+    print(left, right)
+solution:
+  en: |
+    left = input("Drink in the left cup? ")
+    right = input("Drink in the right cup? ")
+    spare = left
+    left = right
+    right = spare
+    print(left, right)
+  zh: |
+    left = input("左边杯子里是什么饮料？")
+    right = input("右边杯子里是什么饮料？")
+    spare = left
+    left = right
+    right = spare
+    print(left, right)
+tests:
+  - { kind: stdout, stdin: { en: "milk\njuice\n", zh: "牛奶\n果汁\n" }, expect_stdout: { en: "juice milk\n", zh: "果汁 牛奶\n" }, visible: true, tags_on_fail: [var.math_equation] }
+  - { kind: stdout, stdin: { en: "tea\ncola\n", zh: "茶\n可乐\n" }, expect_stdout: { en: "cola tea\n", zh: "可乐 茶\n" }, visible: true, tags_on_fail: [var.math_equation] }
+  - { kind: stdout, stdin: { en: "lemonade\nwater\n", zh: "柠檬水\n白开水\n" }, expect_stdout: { en: "water lemonade\n", zh: "白开水 柠檬水\n" }, tags_on_fail: [var.math_equation] }
+hints:
+  - { en: "After line 3 runs, what is in left? Is the first drink still saved anywhere?", zh: "第 3 行运行完以后，left 里是什么？第一种饮料还存在什么地方吗？" }
+  - { en: "left = right copies the right drink into left, and the old left drink is lost. In real life, you would grab a third, empty cup to help.", zh: "left = right 把右边的饮料复制进 left，left 原来的饮料就丢了。在现实中，你会再拿一个空杯子来帮忙。" }
+  - { en: "Before line 3, save the left drink in a new variable. Then use that variable when you fill the right cup.", zh: "在第 3 行之前，先把左边的饮料存进一个新变量。等到装右边杯子的时候，再用这个变量。" }

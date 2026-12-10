@@ -1,0 +1,26 @@
+# Type detective (value): a quoted number times 3 is repeated text, not math.
+id: types-plus-depends-03
+kp: types.plus_depends
+also: [types.quotes]
+type: type_detective
+difficulty: 2
+title: { en: Triple cookies, zh: 三倍饼干 }
+story:
+  en: "Mia wants 3 times as many cookie boxes. What does cookies really hold? (Text is shown with quotes.)"
+  zh: "米娅想要 3 倍的饼干盒。cookies 里面到底是什么？（文字会带着引号显示。）"
+code: |
+  boxes = "2"
+  cookies = boxes * 3
+ask: value
+probe: cookies
+choices: ["6", "'6'", "'222'", "'2 2 2'"]
+choice_tags:
+  "6": [types.quoted_number, types.str_repeat]
+  "'6'": [types.str_repeat]
+  "'2 2 2'": [types.str_repeat]
+explain:
+  en: "boxes is \"2\" in quotes, so it is text. Text * 3 repeats the text three times: \"222\". No math happens."
+  zh: "boxes 是带引号的 \"2\"，所以它是文字。文字 * 3 会把文字重复三次，得到 \"222\"，根本没有做乘法。"
+hints:
+  - { en: "Is boxes a number or text? Look at line 1.", zh: "boxes 是数字还是文字？看第 1 行。" }
+  - { en: "Text * a number does not multiply. It makes copies of the text and sticks them together.", zh: "文字 * 数字不是做乘法，而是把文字复制几份再拼在一起。" }

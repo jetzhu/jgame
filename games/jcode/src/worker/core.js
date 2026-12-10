@@ -2,7 +2,7 @@
 // tests wrap it in a Node worker thread, so Stop, timeouts and input() are tested in CI without a browser.
 //
 // Messages in:  {type:'init', interrupt?, input?}  {type:'run', id, code, showTypes}  {type:'test', id, code, tests}
-//               {type:'check', id, code}
+//               {type:'check', id, code}  {type:'inspect', id, code, probe?}
 // Messages out: {type:'ready', python}  {type:'init_error', message}  {type:'started', id}  {type:'out', id, stream, text}
 //               {type:'input', id, prompt}  {type:'test_started', id, i}  {type:'done', id, result}
 //
@@ -100,6 +100,8 @@ export function createSession({ loadPyodide, harnessSource, post, loadOptions = 
       w.flush();
     } else if (msg.type === 'test') {
       result = JSON.parse(harness.run_tests(msg.code, JSON.stringify(msg.tests), (i) => post({ type: 'test_started', id: msg.id, i })));
+    } else if (msg.type === 'inspect') {
+      result = JSON.parse(harness.inspect_code(msg.code, msg.probe ?? null));
     } else if (msg.type === 'check') {
       result = JSON.parse(harness.static_checks(msg.code));
     } else {

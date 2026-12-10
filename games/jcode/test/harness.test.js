@@ -206,3 +206,30 @@ test('checks: loop shapes - remove while iterating, return on the first item, ra
 test('checks: a syntax error gives no findings (the error itself is the signal)', () => {
   assert.deepEqual(H.checks('if x = 5:\n  pass'), []);
 });
+
+// ------------------------------------------------------------------------------------------------ inspect
+
+test('inspect: output, value and type of a probe expression', () => {
+  const r = H.inspect('a = "3"\nb = "4"\nc = a + b\nprint(c)', 'c');
+  assert.equal(r.stdout, '34\n');
+  assert.equal(r.value_repr, "'34'");
+  assert.equal(r.type_name, 'str');
+  assert.equal(r.error, null);
+  assert.equal(H.inspect('x = 7 / 7', 'x').value_repr, '1.0');
+  assert.equal(H.inspect('x = 7 / 7', 'x').type_name, 'float');
+});
+
+test('inspect: errors are reported by type, and input() is not available', () => {
+  assert.equal(H.inspect('print("a" + 1)').error.type, 'TypeError');
+  assert.equal(H.inspect('print(int("3.5"))').error.type, 'ValueError');
+  assert.equal(H.inspect('x = input()').error.type, 'EOFError');
+  const r = H.inspect('print("before")\nprint(1 + "x")', 'nothing');
+  assert.equal(r.stdout, 'before\n');
+  assert.equal(r.value_repr, null, 'the probe is skipped after an error');
+});
+
+test('checks: adding two raw input() values is flagged', () => {
+  const f = H.checks('a = input()\nb = input()\nprint(a + b)');
+  assert.deepEqual(f.map((x) => [x.id, x.kind, x.line]), [['input_used_as_number', 'join', 3]]);
+  assert.deepEqual(H.checks('a = int(input())\nb = int(input())\nprint(a + b)'), []);
+});

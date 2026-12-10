@@ -1,0 +1,37 @@
+# Fix the bug: / gave 4.0, but stickers should be counted as a whole number.
+id: types-int-float-04
+kp: types.int_float
+type: fix_bug
+difficulty: 3
+title: { en: "Sticker share", zh: "分贴纸" }
+story:
+  en: "Sam shares 12 stickers with 3 friends. The program says each friend gets 4.0 stickers. Nobody has 4.0 stickers! Make it say 4."
+  zh: "Sam 把 12 张贴纸分给 3 个朋友。程序说每个朋友分到 4.0 张贴纸。哪有 4.0 张贴纸呀！让它显示 4。"
+starter:
+  en: |
+    stickers = 12
+    friends = 3
+    each = stickers / friends
+    print("Each friend gets", each, "stickers")
+  zh: |
+    stickers = 12
+    friends = 3
+    each = stickers / friends
+    print("每个朋友分到", each, "张贴纸")
+solution:
+  en: |
+    stickers = 12
+    friends = 3
+    each = int(stickers / friends)
+    print("Each friend gets", each, "stickers")
+  zh: |
+    stickers = 12
+    friends = 3
+    each = int(stickers / friends)
+    print("每个朋友分到", each, "张贴纸")
+tests:
+  - { kind: stdout, expect_stdout: { en: "Each friend gets 4 stickers\n", zh: "每个朋友分到 4 张贴纸\n" }, visible: true, tags_on_fail: [types.float_int_div] }
+hints:
+  - { en: "Which line turns each into a float?", zh: "是哪一行让 each 变成了 float？" }
+  - { en: "/ always gives a float, like 4.0. To show 4, each must be an int instead.", zh: "/ 总是得到 float，比如 4.0。想显示 4，each 就得是 int 才行。" }
+  - { en: "Change line 3. The built-in int() can turn a float like 4.0 into the int 4.", zh: "改第 3 行。Python 自带的 int() 可以把 4.0 这样的 float 变成整数 4。" }

@@ -1,0 +1,50 @@
+# Fix the bug: a function name without () is not a call.
+id: func-define-call-04
+kp: func.define_call
+type: fix_bug
+difficulty: 1
+title: { en: The Missing Menu, zh: 消失的菜单 }
+story:
+  en: "After saying hi, this game should show its menu. But the menu never shows up. Fix it!"
+  zh: "这个游戏打完招呼后，应该显示菜单。可是菜单一直没有出现。把它修好！"
+starter:
+  en: |
+    def show_menu():
+        print("1. Play")
+        print("2. Quit")
+
+    name = input("Your name? ")
+    print("Hi", name)
+    show_menu
+  zh: |
+    def show_menu():
+        print("1. 开始游戏")
+        print("2. 退出")
+
+    name = input("你叫什么名字？")
+    print("你好", name)
+    show_menu
+solution:
+  en: |
+    def show_menu():
+        print("1. Play")
+        print("2. Quit")
+
+    name = input("Your name? ")
+    print("Hi", name)
+    show_menu()
+  zh: |
+    def show_menu():
+        print("1. 开始游戏")
+        print("2. 退出")
+
+    name = input("你叫什么名字？")
+    print("你好", name)
+    show_menu()
+tests:
+  - { kind: stdout, stdin: "Mia\n", expect_stdout: { en: "Hi Mia\n1. Play\n2. Quit\n", zh: "你好 Mia\n1. 开始游戏\n2. 退出\n" }, visible: true, tags_on_fail: [func.not_called] }
+  - { kind: stdout, stdin: "Omar\n", expect_stdout: { en: "Hi Omar\n1. Play\n2. Quit\n", zh: "你好 Omar\n1. 开始游戏\n2. 退出\n" }, tags_on_fail: [func.not_called] }
+hints:
+  - { en: "The function is there. Is it ever really called?", zh: "函数已经写好了。它真的被调用了吗？" }
+  - { en: "Writing just a function's name does not run it. A call needs something after the name.", zh: "只写函数名并不会运行它。调用函数时，名字后面还要加点东西。" }
+  - { en: "Look at the last line. Compare it with how you call print or input.", zh: "看最后一行。和你调用 print 或 input 的写法比一比。" }
