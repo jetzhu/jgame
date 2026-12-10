@@ -21,14 +21,37 @@ export class ProviderError extends Error {
 export const TIMEOUT_MS = 30000;
 // Thinking counts toward max_tokens on Claude models with thinking always on, so leave room beyond the short reply.
 const CLAUDE_MAX_TOKENS = 3000;
-const OPENAI_MAX_TOKENS = 600;
+// Reasoning models (vLLM, Ollama) count their thinking toward max_tokens too.
+const OPENAI_MAX_TOKENS = 2000;
 const FALLBACK_BETA = 'server-side-fallback-2026-07-01';
 /** Models that take server-side refusal fallbacks (Haiku has none). */
 const takesFallbacks = (model) => /^claude-(opus|fable|mythos)-/.test(model);
 
 /** Env var names a provider may read its key from (so a setting can't be pointed at some other secret). */
 export const KEY_ENV = /^(ANTHROPIC_API_KEY|OPENAI_API_KEY|JCODE_[A-Z0-9_]{1,40})$/;
-export const keyFor = (p) => (p.key_env && KEY_ENV.test(p.key_env) ? process.env[p.key_env] || '' : '');
+let secrets = null;
+/** Where keys saved from the admin page live (src/server/ai/secrets.js). */
+export const useSecrets = (s) => {
+  secrets = s;
+};
+
+/**
+ * The key for a provider: one typed for a connection test (api_key, never saved by this), else one saved from the
+ * admin page (key_ref), else an environment variable (key_env).
+ */
+export function keyFor(p) {
+  if (typeof p.api_key === 'string' && p.api_key.trim()) return p.api_key.trim();
+  const saved = p.key_ref && secrets ? secrets.get(p.key_ref) : '';
+  if (saved) return saved;
+  return p.key_env && KEY_ENV.test(p.key_env) ? process.env[p.key_env] || '' : '';
+}
+/** Where the key comes from: 'typed' | 'saved' | 'env' | null. */
+export function keySource(p) {
+  if (typeof p.api_key === 'string' && p.api_key.trim()) return 'typed';
+  if (p.key_ref && secrets?.get(p.key_ref)) return 'saved';
+  if (p.key_env && KEY_ENV.test(p.key_env) && process.env[p.key_env]) return 'env';
+  return null;
+}
 export const mockAllowed = () => process.env.JCODE_AI_MOCK === '1';
 
 /** Can this provider be called at all (configured, key present when needed)? */
@@ -117,7 +140,10 @@ function openaiProvider(p, fetchImpl) {
       }
       if (!res.ok) throw new ProviderError(res.status === 401 ? 'bad_key' : res.status === 404 ? 'bad_model' : `http_${res.status}`, (await res.text().catch(() => '')).slice(0, 200));
       const d = await res.json().catch(() => null);
-      const text = d?.choices?.[0]?.message?.content;
+      const choice = d?.choices?.[0];
+      const text = choice?.message?.content;
+      // a reasoning model that ran out of room while thinking has no answer yet
+      if (choice?.finish_reason === 'length' && !cleanReply(text)) throw new ProviderError('truncated');
       if (typeof text !== 'string') throw new ProviderError('bad_response');
       return { text: cleanReply(text), model: d.model || p.model, usage: { input: d.usage?.prompt_tokens || 0, output: d.usage?.completion_tokens || 0, cache_read: 0, cache_write: 0 } };
     },

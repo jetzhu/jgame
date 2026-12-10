@@ -7,6 +7,22 @@ import { api, useSession } from './session.js';
 
 const money = (v) => `$${(v ?? 0).toFixed(!v || v >= 1 ? 2 : 4)}`;
 const CLAUDE_MODELS = ['claude-opus-5-5', 'claude-sonnet-5-5', 'claude-haiku-5-5'];
+// OpenAI-compatible services (the model names and prices are theirs to look up).
+const BASE_URLS = [
+  ['https://api.openai.com/v1', 'OpenAI'],
+  ['https://openrouter.ai/api/v1', 'OpenRouter'],
+  ['https://api.deepseek.com/v1', 'DeepSeek'],
+  ['https://dashscope-intl.aliyuncs.com/compatible-mode/v1', 'Qwen (Alibaba Cloud)'],
+  ['http://localhost:11434/v1', 'Ollama'],
+  ['http://localhost:8000/v1', 'vLLM'],
+];
+
+/** Where the key comes from, in words. */
+function KeyStatus({ p }) {
+  if (p.key_source === 'saved') return <small class="ok">✓ {t('ai.keySaved', { hint: p.key_hint })}</small>;
+  if (p.key_source === 'env') return <small class="ok">✓ {t('ai.keyFromEnv', { name: p.key_env, hint: p.key_hint })}</small>;
+  return <small class="muted">{p.kind === 'anthropic' ? `✗ ${t('ai.keyMissing')}` : t('ai.keyNone')}</small>;
+}
 
 function ProviderEditor({ label, value, onChange, prices, mock, onTest }) {
   const p = value;
@@ -58,7 +74,12 @@ function ProviderEditor({ label, value, onChange, prices, mock, onTest }) {
         <>
           <label>
             {t('ai.baseUrl')}
-            <input value={p.base_url} placeholder="http://192.168.1.20:11434/v1" onInput={(e) => set({ base_url: e.currentTarget.value.trim() })} />
+            <input list="base-urls" value={p.base_url} placeholder="http://192.168.1.20:11434/v1" onInput={(e) => set({ base_url: e.currentTarget.value.trim(), local: /^http:\/\/(localhost|127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(e.currentTarget.value.trim()) })} />
+            <datalist id="base-urls">
+              {BASE_URLS.map(([u, name]) => (
+                <option value={u}>{name}</option>
+              ))}
+            </datalist>
             <small class="muted">{t('ai.baseUrlHint')}</small>
           </label>
           <label>
@@ -72,11 +93,32 @@ function ProviderEditor({ label, value, onChange, prices, mock, onTest }) {
         </>
       )}
       {(p.kind === 'anthropic' || p.kind === 'openai') && (
-        <label>
-          {t('ai.keyEnv')}
-          <input value={p.key_env} placeholder={p.kind === 'openai' ? 'JCODE_OPENAI_KEY' : 'ANTHROPIC_API_KEY'} onInput={(e) => set({ key_env: e.currentTarget.value.trim() })} />
-          <small class={p.key_set ? 'ok' : 'muted'}>{p.key_env ? (p.key_set ? `✓ ${t('ai.keySet')}` : `✗ ${t('ai.keyMissing')}`) : t('ai.keyNone')}</small>
-        </label>
+        <div class="key-box">
+          <label>
+            {t('ai.apiKey')}
+            <input
+              type="password"
+              autocomplete="off"
+              value={p.api_key || ''}
+              placeholder={p.key_source === 'saved' ? t('ai.apiKeyKeep') : t('ai.apiKeyPaste')}
+              onInput={(e) => set({ api_key: e.currentTarget.value })}
+            />
+            {p.api_key ? <small class="muted">{t('ai.apiKeyOnSave')}</small> : <KeyStatus p={p} />}
+          </label>
+          {p.key_source === 'saved' && !p.api_key && (
+            <button type="button" class="small ghost" onClick={() => set({ key_ref: '', key_source: null, key_set: false })}>
+              {t('ai.removeKey')}
+            </button>
+          )}
+          <details class="advanced">
+            <summary>{t('ai.keyEnvTitle')}</summary>
+            <label>
+              {t('ai.keyEnv')}
+              <input value={p.key_env} placeholder={p.kind === 'openai' ? 'JCODE_OPENAI_KEY' : 'ANTHROPIC_API_KEY'} onInput={(e) => set({ key_env: e.currentTarget.value.trim() })} />
+              <small class="muted">{t('ai.keyEnvHint')}</small>
+            </label>
+          </details>
+        </div>
       )}
       {p.kind !== 'none' && !p.local && <div class="prices">{['price_in', 'price_out', 'price_cache_read', 'price_cache_write'].map(num)}</div>}
       {p.kind !== 'none' && (

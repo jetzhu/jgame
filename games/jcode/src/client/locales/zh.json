@@ -269,8 +269,7 @@
   "ai.baseUrlHint": "例如 Ollama：http://<电脑>:11434/v1 · LM Studio：http://<电脑>:1234/v1",
   "ai.local": "我局域网里的本地模型（免费：只受每日次数限制）",
   "ai.keyEnv": "API 密钥：环境变量名",
-  "ai.keySet": "服务器上已设置",
-  "ai.keyMissing": "未设置：把它加到 ~/.config/jcode/env 并重启 jcode（见 RUNBOOK.md）",
+  "ai.keyMissing": "还没有密钥：请在上面粘贴",
   "ai.keyNone": "无密钥（大多数本地模型不需要）",
   "ai.price_in": "每百万输入 token 美元",
   "ai.price_out": "每百万输出 token 美元",
@@ -297,5 +296,14 @@
   "ai.localTag": "本地",
   "ai.recent": "最近的调用",
   "err.tutor_unavailable": "这个服务器还没有设置 AI 教练。",
-  "err.bad_provider": "请检查服务设置。"
+  "err.bad_provider": "请检查服务设置。",
+  "ai.apiKey": "API 密钥",
+  "ai.apiKeyPaste": "把密钥粘贴到这里",
+  "ai.apiKeyKeep": "已保存。粘贴新的密钥可以替换它",
+  "ai.apiKeyOnSave": "按“保存”后会保存在服务器上，之后不会再显示。",
+  "ai.keySaved": "密钥已保存在服务器上（{hint}）",
+  "ai.keyFromEnv": "密钥来自服务器的 {name} 变量（{hint}）",
+  "ai.removeKey": "删除已保存的密钥",
+  "ai.keyEnvTitle": "高级：从环境变量读取密钥",
+  "ai.keyEnvHint": "在 ~/.config/jcode/env 里设置并重启 jcode。变量名：ANTHROPIC_API_KEY、OPENAI_API_KEY 或 JCODE_…。上面保存的密钥优先。"
 }

@@ -258,3 +258,6 @@ table.usage { width: 100%; border-collapse: collapse; font-size: .9rem; }
 table.usage th, table.usage td { text-align: left; padding: 6px 8px; border-top: 1px solid #ffffff12; }
 .recent-calls { padding-left: 18px; font-size: .85rem; }
 .form label.toggle, fieldset label.toggle { flex-direction: row; align-items: center; gap: 8px; }
+.key-box { display: flex; flex-direction: column; gap: 6px; }
+details.advanced summary { font-size: .85rem; color: var(--muted); cursor: pointer; }
+details.advanced label { margin-top: 6px; }

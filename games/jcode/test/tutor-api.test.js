@@ -86,3 +86,16 @@ test('input checks: unknown challenge, empty question, parents cannot ask', asyn
   assert.equal((await ask({ question: '   ' })).error, 'question_required');
   assert.equal((await parent.post('/api/tutor', { challenge_id: 'io-input-02', question: 'x' })).error, 'learners_only');
 });
+
+test('admin page: a pasted API key is saved on the server, shown only as its last 4 characters, and can be removed', async () => {
+  const cur = (await parent.get('/api/admin/ai')).settings;
+  const key = 'sk-or-pasted-0123456789-QRST';
+  const fallback = { kind: 'openai', model: 'some/model', base_url: 'https://openrouter.ai/api/v1', key_env: '', local: false, price_in: 1, price_out: 2, api_key: key };
+  const r = await parent.put('/api/admin/ai', { ...cur, fallback });
+  assert.equal(r.status, 200);
+  assert.deepEqual([r.settings.fallback.key_source, r.settings.fallback.key_hint], ['saved', '…QRST']);
+  assert.doesNotMatch(JSON.stringify(r), /pasted/);
+  assert.doesNotMatch(JSON.stringify(await parent.get('/api/admin/ai')), /pasted/);
+  const removed = await parent.put('/api/admin/ai', { ...r.settings, fallback: { ...r.settings.fallback, key_ref: '' } });
+  assert.equal(removed.settings.fallback.key_source, null);
+});

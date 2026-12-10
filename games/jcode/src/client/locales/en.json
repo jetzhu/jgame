@@ -269,8 +269,7 @@
   "ai.baseUrlHint": "For example Ollama: http://<computer>:11434/v1 · LM Studio: http://<computer>:1234/v1",
   "ai.local": "Local model on my network (free: only the daily limit applies)",
   "ai.keyEnv": "API key: environment variable name",
-  "ai.keySet": "set on the server",
-  "ai.keyMissing": "not set: add it to ~/.config/jcode/env and restart jcode (see RUNBOOK.md)",
+  "ai.keyMissing": "no key yet: paste one above",
   "ai.keyNone": "no key (fine for most local models)",
   "ai.price_in": "$ / 1M input tokens",
   "ai.price_out": "$ / 1M output tokens",
@@ -297,5 +296,14 @@
   "ai.localTag": "local",
   "ai.recent": "Latest calls",
   "err.tutor_unavailable": "The AI tutor isn't set up on this server.",
-  "err.bad_provider": "Check the provider settings."
+  "err.bad_provider": "Check the provider settings.",
+  "ai.apiKey": "API key",
+  "ai.apiKeyPaste": "Paste the key here",
+  "ai.apiKeyKeep": "Saved. Paste a new key to replace it",
+  "ai.apiKeyOnSave": "Will be saved on the server when you press Save. It is never shown again.",
+  "ai.keySaved": "Key saved on the server ({hint})",
+  "ai.keyFromEnv": "Key from the server's {name} variable ({hint})",
+  "ai.removeKey": "Remove the saved key",
+  "ai.keyEnvTitle": "Advanced: read the key from an environment variable",
+  "ai.keyEnvHint": "Set it in ~/.config/jcode/env and restart jcode. Names: ANTHROPIC_API_KEY, OPENAI_API_KEY or JCODE_…. A key saved above wins."
 }

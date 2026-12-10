@@ -5,7 +5,8 @@
 // reached; call it; check the reply (guard.js), and if it fails, ask once more with a stricter instruction. If no
 // provider gives a reply that passes, the kid gets the next authored hint instead. Every question and reply is logged
 // (tutor_messages) with the model, tokens and estimated cost, and parents can read them.
-import { createProvider, usable, keyFor, mockAllowed, KEY_ENV, testProvider } from './providers.js';
+import { createProvider, usable, keyFor, keySource, mockAllowed, KEY_ENV, testProvider, useSecrets } from './providers.js';
+import { Secrets, REF, hint } from './secrets.js';
 import { checkReply } from './guard.js';
 import { systemPrompt, userTurn, STRICTER } from './prompt.js';
 
@@ -22,7 +23,7 @@ const priced = (model) => {
 };
 
 export const DEFAULT_PROVIDER = { kind: 'anthropic', model: 'claude-opus-5-5', base_url: '', key_env: 'ANTHROPIC_API_KEY', local: false, ...priced('claude-opus-5-5') };
-export const NO_PROVIDER = { kind: 'none', model: '', base_url: '', key_env: '', local: false, price_in: 0, price_out: 0, price_cache_read: 0, price_cache_write: 0 };
+export const NO_PROVIDER = { kind: 'none', model: '', base_url: '', key_env: '', key_ref: '', local: false, price_in: 0, price_out: 0, price_cache_read: 0, price_cache_write: 0 };
 
 export const DEFAULT_SETTINGS = {
   enabled: true,
@@ -51,11 +52,11 @@ export function cleanProvider(p, fallbackDefault = NO_PROVIDER) {
   if (kind === 'openai' && !/^https?:\/\/[^\s]+$/.test(base_url)) throw new Error('bad_provider: base_url');
   const key_env = typeof p.key_env === 'string' ? p.key_env.trim() : '';
   if (key_env && !KEY_ENV.test(key_env)) throw new Error('bad_provider: key_env');
-  if (kind === 'anthropic' && !key_env) throw new Error('bad_provider: key_env');
+  const key_ref = typeof p.key_ref === 'string' && REF.test(p.key_ref) ? p.key_ref : '';
   const local = kind === 'openai' && !!p.local;
   // Local models cost nothing.
   const price = (k) => (local ? 0 : num(p[k], 0, 1000, 0));
-  return { kind, model, base_url: kind === 'openai' ? base_url : '', key_env, local, price_in: price('price_in'), price_out: price('price_out'), price_cache_read: price('price_cache_read'), price_cache_write: price('price_cache_write') };
+  return { kind, model, base_url: kind === 'openai' ? base_url : '', key_env, key_ref, local, price_in: price('price_in'), price_out: price('price_out'), price_cache_read: price('price_cache_read'), price_cache_write: price('price_cache_write') };
 }
 
 export function cleanSettings(s = {}) {
@@ -91,7 +92,8 @@ const startOfMonth = (ms) => {
  * @param {() => number} [o.now]
  * @param {(p: object) => {complete: Function}} [o.providerFor] for tests
  */
-export function createTutor({ store, solutions = {}, now = Date.now, providerFor = createProvider }) {
+export function createTutor({ store, solutions = {}, now = Date.now, providerFor = createProvider, secrets = new Secrets(store.dir) }) {
+  useSecrets(secrets);
   const settings = () => cleanSettingsSafe(store.setting('ai', null));
 
   function cleanSettingsSafe(raw) {
@@ -251,15 +253,28 @@ export function createTutor({ store, solutions = {}, now = Date.now, providerFor
     ask,
     /** Admin view of the settings: key values never leave the server, only whether they are set. */
     publicSettings(s = settings()) {
-      const show = (p) => ({ ...p, key_set: !!keyFor(p) });
+      const show = (p) => ({ ...p, key_set: !!keyFor(p), key_source: keySource(p), key_hint: hint(keyFor(p)) });
       return { ...s, primary: show(s.primary), fallback: show(s.fallback), mock_available: mockAllowed(), prices: CLAUDE_PRICES };
     },
+    /** Save settings. A key pasted for a provider (api_key) is stored in the secrets file, never in the settings. */
     save(raw) {
-      const s = cleanSettings(raw);
+      const input = { ...raw };
+      for (const slot of ['primary', 'fallback']) {
+        const p = input[slot];
+        if (!p || typeof p !== 'object') continue;
+        const typed = typeof p.api_key === 'string' ? p.api_key.trim() : '';
+        input[slot] = { ...p, api_key: undefined, key_ref: typed ? secrets.add(typed) : p.key_ref };
+      }
+      const s = cleanSettings(input);
       store.setSetting('ai', s);
+      secrets.keepOnly([s.primary.key_ref, s.fallback.key_ref]);
       return s;
     },
-    test: (p) => testProvider(cleanProvider(p)),
+    /** Try a provider as typed on the page (a pasted key is used for the test but not saved). */
+    test: (p) => {
+      const typed = typeof p?.api_key === 'string' ? p.api_key : undefined;
+      return testProvider({ ...cleanProvider(p), api_key: typed });
+    },
     usage() {
       const since = startOfMonth(now());
       return { ...siteStatus(), month_start: since, ...store.aiUsage(since) };

@@ -109,8 +109,9 @@ npm run e2e                # real browser check (needs Chrome; SHOTS=dir saves s
   fine for practice.
 - **CI never needs an AI key.** AI tests use scripted providers, a faked network for the Claude and OpenAI adapters,
   and a mock provider that exists only when `JCODE_AI_MOCK=1` (the tests and `npm run e2e` set it).
-- **API keys** live only in the server's environment (`~/.config/jcode/env`), named by the settings
-  (`ANTHROPIC_API_KEY`, `OPENAI_API_KEY` or `JCODE_*`). They are never stored in the database or sent to the browser.
+- **API keys** are pasted on the admin page and saved in `$JCODE_DATA/secrets.json` (mode 600, not in the database or
+  its backups), or read from an environment variable named in the settings (`ANTHROPIC_API_KEY`, `OPENAI_API_KEY` or
+  `JCODE_*`, from `~/.config/jcode/env`). The browser only ever sees whether a key is set and its last 4 characters.
 
 ## Milestones
 

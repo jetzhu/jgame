@@ -5,6 +5,9 @@
 //   JCODE_DATA=~/srv/jcode-data node scripts/admin.mjs invite             # link for a new family (parent account)
 //   JCODE_DATA=~/srv/jcode-data node scripts/admin.mjs reset <username>   # link to set a new password
 //   JCODE_DATA=~/srv/jcode-data node scripts/admin.mjs list               # families and accounts
+//   JCODE_DATA=~/srv/jcode-data node scripts/admin.mjs ai                 # AI tutor settings (keys never shown)
+//   JCODE_DATA=~/srv/jcode-data node scripts/admin.mjs ai-backup <base_url> <model>   # a local model as the backup AI
+//   JCODE_DATA=~/srv/jcode-data node scripts/admin.mjs ai-backup off
 //
 // JCODE_URL sets the site address in the printed links (default https://jgame.duckdns.org/jcode/).
 import fs from 'node:fs';
@@ -12,6 +15,7 @@ import path from 'node:path';
 import { Store } from '../src/server/store.js';
 import { newToken, tokenHash } from '../src/server/auth.js';
 import { TTL } from '../src/server/api.js';
+import { cleanSettings, DEFAULT_SETTINGS, NO_PROVIDER } from '../src/server/ai/tutor.js';
 
 const root = path.resolve(import.meta.dirname, '..');
 const DATA = path.resolve(process.env.JCODE_DATA || path.join(root, 'data'));
@@ -36,11 +40,30 @@ try {
     const t = newToken();
     store.addInvite(tokenHash(t), 'reset', { userId: u.id, ttlMs: TTL.reset });
     console.log(`Password reset link for ${u.username} (one use, valid ${hours(TTL.reset)}):\n${link(t)}`);
+  } else if (cmd === 'ai' || cmd === 'ai-backup') {
+    let s = cleanSettings(store.setting('ai', null) || DEFAULT_SETTINGS);
+    if (cmd === 'ai-backup') {
+      const [, url, model] = process.argv.slice(2);
+      if (url === 'off') s = cleanSettings({ ...s, fallback: NO_PROVIDER });
+      else {
+        if (!url || !model) throw new Error('usage: admin.mjs ai-backup <base_url> <model>   (or: ai-backup off)');
+        s = cleanSettings({ ...s, fallback: { kind: 'openai', base_url: url, model, key_env: '', local: true } });
+      }
+      store.setSetting('ai', s);
+      console.log('saved (the running server uses it from the next question)');
+    }
+    const keyNote = (p) => (p.key_ref ? ' [key: saved]' : p.key_env ? ` [key: env var ${p.key_env}, if set]` : '');
+    const show = (p) => (p.kind === 'none' ? 'none' : `${p.kind} ${p.model}${p.base_url ? ` at ${p.base_url}` : ''}${p.local ? ' (local, free)' : ''}${keyNote(p)}`);
+    const cap = s.monthly_cap_usd == null ? 'none' : `${s.monthly_cap_usd} USD`;
+    console.log(`AI for Coach: ${s.enabled ? 'on' : 'off'}`);
+    console.log(`  primary:  ${show(s.primary)}`);
+    console.log(`  fallback: ${show(s.fallback)}`);
+    console.log(`  monthly cap: ${cap}; per child per day: ${s.daily_cap_cloud} cloud, ${s.daily_cap_local} local`);
   } else if (cmd === 'list') {
     console.log(`database: ${store.file}`);
     for (const f of store.families()) console.log(`#${f.id} ${f.name}: parents ${f.parents || '-'}, ${f.learners} learner(s)`);
   } else {
-    console.log('usage: node scripts/admin.mjs setup | invite | reset <username> | list');
+    console.log('usage: node scripts/admin.mjs setup | invite | reset <username> | list | ai | ai-backup <base_url> <model> | ai-backup off');
     process.exitCode = 2;
   }
 } catch (e) {

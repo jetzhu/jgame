@@ -85,17 +85,30 @@ instead, so the site works without it.
 **Turn on Claude (the default):**
 
 1. Get an API key from the Claude Console (console.anthropic.com, under API keys).
-2. Put it in the server's environment file. Only this machine has it, and the browser never sees it:
+2. Sign in as the admin, open **Family → AI tutor settings**, paste the key into **API key** under Primary AI, and click
+   **Test connection**, then **Save**.
+   - The key is saved on the server in `~/srv/jcode-data/secrets.json` (mode 600). It's kept outside the database, so
+     it isn't in the backups. The page only ever shows its last 4 characters.
+   - Alternative: put it in the environment file instead. Under **Advanced**, the settings name the variable to read.
+     A key saved on the page wins.
 
-   ```sh
-   mkdir -p ~/.config/jcode && chmod 700 ~/.config/jcode
-   nano ~/.config/jcode/env          # one line: ANTHROPIC_API_KEY=sk-ant-...
-   chmod 600 ~/.config/jcode/env
-   systemctl --user restart jcode
-   ```
+     ```sh
+     mkdir -p ~/.config/jcode && chmod 700 ~/.config/jcode
+     nano ~/.config/jcode/env          # one line: ANTHROPIC_API_KEY=sk-ant-...
+     chmod 600 ~/.config/jcode/env
+     systemctl --user restart jcode
+     ```
 
-3. Sign in as the admin, open **Family → AI tutor settings**, and click **Test connection**. The key line should say
-   "set on the server".
+**From the server's command line** (same folder and `JCODE_DATA` as for accounts):
+
+| Task | Command |
+|---|---|
+| Show the AI settings (keys never shown) | `node scripts/admin.mjs ai` |
+| Use a local model as the backup AI | `node scripts/admin.mjs ai-backup http://<host>:<port>/v1 <model>` |
+| Remove the backup AI | `node scripts/admin.mjs ai-backup off` |
+
+While the primary AI has no key, the backup answers every question. Once a key is added, the backup answers only when
+the primary fails, or when the month's budget is used up.
 
 **Settings** (on that page, admin only):
 - **Primary AI.** Claude `claude-opus-5-5` by default, at about $0.01–0.02 a reply. `claude-haiku-5-5` costs far less, and
@@ -115,11 +128,11 @@ instead, so the site works without it.
 Local models cost $0, and only the local daily limit applies. Small models are more likely to give the answer away; the
 safety check catches that and shows a hint instead.
 
-**Another cloud service** (OpenAI, OpenRouter, DeepSeek, …):
-1. Pick **OpenAI-compatible** and set its base URL.
-2. Put its key in `~/.config/jcode/env` under a name such as `JCODE_OPENAI_KEY=...`, and type that name in the settings.
-   Key names must be `ANTHROPIC_API_KEY`, `OPENAI_API_KEY` or start with `JCODE_`.
-3. Enter its prices, so the budget counts it.
+**Another cloud service** (OpenAI, OpenRouter, DeepSeek, Qwen, …):
+1. Pick **OpenAI-compatible**, choose its base URL from the list or type it, and type the model name.
+2. Paste its API key, and leave **Local model** unticked.
+3. Enter its prices from the service's price page, so the budget counts it.
+4. Click **Test connection**, then **Save**.
 
 **What is sent to the AI:** the challenge, the child's code, the test results and suspected mistakes, skill levels and
 the question. The child's name, age and family are never sent. Every question and reply is stored, and parents can

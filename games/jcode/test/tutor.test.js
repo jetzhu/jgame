@@ -200,3 +200,36 @@ test('no API key: the Claude provider is not usable, and the admin view says the
   assert.equal(pub.primary.key_set, true);
   assert.doesNotMatch(JSON.stringify(pub), /sk-secret-value/);
 });
+
+test('keys pasted on the admin page: saved in secrets.json (mode 600), not in the database, never sent back, removed when unused', async () => {
+  delete process.env.ANTHROPIC_API_KEY;
+  const tutor = createTutor({ store, solutions, now, providerFor: scripted });
+  const key = 'sk-ant-pasted-0123456789-wxyz';
+  tutor.save({ ...DEFAULT_SETTINGS, primary: { kind: 'anthropic', model: 'claude-haiku-5-5', key_env: '', api_key: key } });
+  const file = path.join(dir, 'secrets.json');
+  assert.equal(fs.statSync(file).mode & 0o777, 0o600);
+  assert.ok(fs.readFileSync(file, 'utf8').includes(key));
+  const dbText = JSON.stringify(store.setting('ai'));
+  assert.doesNotMatch(dbText, /pasted/);
+  const pub = tutor.publicSettings();
+  assert.deepEqual([pub.primary.key_set, pub.primary.key_source, pub.primary.key_hint], [true, 'saved', '…wxyz']);
+  assert.doesNotMatch(JSON.stringify(pub), /pasted/);
+  assert.equal(tutor.siteStatus().available, true, 'the saved key makes Claude usable');
+
+  // saving the page again without retyping keeps the key; switching the provider away forgets it
+  tutor.save(pub);
+  assert.equal(tutor.publicSettings().primary.key_source, 'saved');
+  tutor.save({ ...pub, primary: { kind: 'none' } });
+  assert.doesNotMatch(fs.readFileSync(file, 'utf8'), /pasted/);
+});
+
+test('a local model as the backup answers while Claude has no key, then becomes the fallback once a key is added', async () => {
+  delete process.env.ANTHROPIC_API_KEY;
+  const tutor = tutorWith({ ...DEFAULT_SETTINGS, fallback: LOCAL });
+  assert.deepEqual(tutor.kidStatus(store.user(kid)), { available: true, remaining: 4000, local: true });
+  await ask(tutor);
+  assert.equal(calls.at(-1).p.model, 'local-model');
+  process.env.ANTHROPIC_API_KEY = 'test-key-not-real';
+  await ask(tutor);
+  assert.equal(calls.at(-1).p.model, 'claude-opus-5-5');
+});
