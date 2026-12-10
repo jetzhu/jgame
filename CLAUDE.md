@@ -2,7 +2,8 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
-Monorepo for the small no-login browser games at https://jgame.duckdns.org. Plain Node (ESM, Node 24 in CI), no
+Monorepo for the small no-login browser games at https://jgame.duckdns.org (plus jcode, the one app that will have
+logins: see `games/jcode/README.md`). Plain Node (ESM, Node 24 in CI), no
 framework, no linter. Each `games/<name>/` and `services/<name>/` folder is self-contained (own `package.json`,
 `node_modules`, build and tests). The root `README.md` and `games/chess/README.md` describe features and operations in
 detail (each game also has its own README). Read them before changing deploy or online-play behavior.
@@ -38,7 +39,7 @@ retried (`FORCE=1` retries it). Because of this:
 - Change `deploy/caddy/jgame.caddy`, `deploy/systemd/*` and `site/` in the repo, never their installed copies.
 - Deploy log: `journalctl --user -u jgame-deploy`. Live commit: `readlink ~/srv/jgame/current`.
 
-To add a game, follow "Adding a game" in the root README: pick a port (chess 3100, horde 3101, STUN health 3479), add a
+To add a game, follow "Adding a game" in the root README: pick a port (chess 3100, horde 3101, jcode 3102, STUN health 3479), add a
 systemd unit, a `services.txt` line with a health URL, a Caddy `handle_path` route, and a card in `site/index.html`.
 
 ## Chess architecture (`games/chess/`)
@@ -92,3 +93,13 @@ systemd unit, a `services.txt` line with a health URL, a Caddy `handle_path` rou
   leftover damage after a kill, so total DPS = soldiers × rate × damage regardless of how many bullets are drawn.
 - `#debug` in the page URL exposes `window.__hg` (`startRun`, `ff(secs)` bot fast-forward, `S.autoplay`); `#debug&level=N`
   starts at level N. Use it with headless Chrome (playwright) to screenshot late-game content.
+
+## jcode (`games/jcode/`)
+
+- Adaptive Python practice for kids. Python runs **only in the browser** (Pyodide in a Web Worker); the server never
+  executes learner code. `src/server/app.js` sets COOP/COEP/CORP on every response (cross-origin isolation for Pyodide),
+  so every asset must be self-hosted and every client URL relative (served under `/jcode/`).
+- Unlike the games, it will hold accounts and learner data: SQLite in `~/srv/jcode-data`, secrets in `~/.config/jcode/env`
+  (optional `EnvironmentFile`). Never commit either. Tests and CI must pass without an AI key (mock provider).
+- UI text lives in `src/client/locales/{en,zh}.json` (English + Simplified Chinese). `test/i18n.test.js` fails if the two
+  drift apart, so add every new string to both.

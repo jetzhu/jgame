@@ -1,0 +1,57 @@
+// Every UI string exists in English and Simplified Chinese (R-I18N-1, R-I18N-5).
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { LOCALES, DEFAULT_LOCALE, initialLocale, setLocale, getLocale, t } from '../src/client/i18n.js';
+
+const memStore = (init = {}) => {
+  const m = new Map(Object.entries(init));
+  return { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => m.set(k, String(v)) };
+};
+
+test('en and zh have exactly the same keys, all non-empty', () => {
+  const en = Object.keys(LOCALES.en.strings).sort();
+  const zh = Object.keys(LOCALES.zh.strings).sort();
+  assert.deepEqual(zh, en);
+  for (const [code, { strings }] of Object.entries(LOCALES)) {
+    for (const [k, v] of Object.entries(strings)) assert.ok(typeof v === 'string' && v.trim(), `${code}:${k} is empty`);
+  }
+});
+
+test('Chinese strings are actually Chinese (except names kept in Latin script)', () => {
+  const keepLatin = new Set(['app.name', 'check.wasm']);
+  for (const [k, v] of Object.entries(LOCALES.zh.strings)) {
+    if (keepLatin.has(k)) continue;
+    assert.match(v, /[一-鿿]/, `zh:${k} has no Chinese characters: ${v}`);
+  }
+});
+
+test('placeholders match between languages', () => {
+  const vars = (s) => [...s.matchAll(/\{(\w+)\}/g)].map((m) => m[1]).sort();
+  for (const [k, v] of Object.entries(LOCALES.en.strings)) assert.deepEqual(vars(LOCALES.zh.strings[k]), vars(v), k);
+});
+
+test('English is the default; a saved choice wins', () => {
+  assert.equal(DEFAULT_LOCALE, 'en');
+  assert.equal(initialLocale(memStore()), 'en');
+  assert.equal(initialLocale(memStore({ 'jcode.locale': 'zh' })), 'zh');
+  assert.equal(initialLocale(memStore({ 'jcode.locale': 'xx' })), 'en');
+});
+
+test('a ?lang= link overrides the saved choice; unknown values are ignored', () => {
+  assert.equal(initialLocale(memStore(), '?lang=zh'), 'zh');
+  assert.equal(initialLocale(memStore({ 'jcode.locale': 'zh' }), '?lang=en'), 'en');
+  assert.equal(initialLocale(memStore({ 'jcode.locale': 'zh' }), '?lang=fr'), 'zh');
+});
+
+test('t() follows the current locale and falls back to the key', () => {
+  const store = memStore();
+  setLocale('zh', store);
+  assert.equal(getLocale(), 'zh');
+  assert.equal(t('check.ok'), '就绪');
+  assert.equal(store.getItem('jcode.locale'), 'zh');
+  setLocale('en', store);
+  assert.equal(t('check.ok'), 'ready');
+  assert.equal(t('no.such.key'), 'no.such.key');
+  setLocale('xx', store);
+  assert.equal(getLocale(), 'en', 'unknown locales are ignored');
+});

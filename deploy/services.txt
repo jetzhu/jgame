@@ -3,3 +3,4 @@
 chess-playground.service http://127.0.0.1:3100/healthz
 jgame-stun.service http://127.0.0.1:3479/healthz
 horde-gate.service http://127.0.0.1:3101/healthz
+jcode.service http://127.0.0.1:3102/healthz

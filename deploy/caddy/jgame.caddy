@@ -18,6 +18,13 @@ jgame.duckdns.org {
 		reverse_proxy 127.0.0.1:3101
 	}
 
+	# jcode: games/jcode (node server.js, user unit jcode.service). server.js sets the COOP/COEP headers
+	# (cross-origin isolation for Pyodide) itself, so local runs match production.
+	redir /jcode /jcode/ 308
+	handle_path /jcode/* {
+		reverse_proxy 127.0.0.1:3102
+	}
+
 	handle {
 		root * /srv/www/jgame
 		file_server

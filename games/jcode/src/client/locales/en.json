@@ -1,0 +1,22 @@
+{
+  "app.name": "jcode",
+  "app.tagline": "Python practice that finds what you know, what you need to practice, and what you've mastered.",
+  "lang.label": "Language",
+  "home.soon.title": "Coming soon",
+  "home.soon.body": "Challenges that start easy and grow with you, friendly help when your code goes the wrong way, and a skill map that lights up as you learn.",
+  "home.steps.title": "How it will work",
+  "home.steps.1": "Solve short Python challenges right here in the browser.",
+  "home.steps.2": "When something goes wrong, get a hint, not the answer.",
+  "home.steps.3": "Your mistakes show which skills need practice, and the next challenge is picked for you.",
+  "check.title": "System check",
+  "check.intro": "These are needed to run Python in your browser.",
+  "check.isolated": "Cross-origin isolation (Stop button, time limit, input)",
+  "check.sab": "Shared memory",
+  "check.worker": "Background workers",
+  "check.wasm": "WebAssembly",
+  "check.ok": "ready",
+  "check.missing": "missing",
+  "check.allOk": "All set! This browser can run Python.",
+  "check.someMissing": "Some features are missing. Try a recent Chrome, Edge, Firefox or Safari.",
+  "footer.back": "More games on jgame"
+}

@@ -1,0 +1,19 @@
+{
+  "name": "jcode",
+  "version": "0.1.0",
+  "description": "jcode: adaptive Python practice for kids, at jgame.duckdns.org/jcode/",
+  "license": "GPL-3.0-or-later",
+  "type": "module",
+  "private": true,
+  "scripts": {
+    "test": "node --test 'test/**/*.test.js'",
+    "build": "node build.mjs",
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "preact": "^11.3.0"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2"
+  }
+}

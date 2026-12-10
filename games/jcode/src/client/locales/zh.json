@@ -1,0 +1,22 @@
+{
+  "app.name": "jcode",
+  "app.tagline": "Python 练习：找出你已经会的、需要多练的，以及已经掌握的知识点。",
+  "lang.label": "语言",
+  "home.soon.title": "即将推出",
+  "home.soon.body": "从简单开始、随你一起成长的编程挑战；代码走错方向时的友好帮助；还有一张随着学习逐渐点亮的技能地图。",
+  "home.steps.title": "它将如何运作",
+  "home.steps.1": "直接在浏览器里完成简短的 Python 挑战。",
+  "home.steps.2": "遇到问题时，你会得到提示，而不是答案。",
+  "home.steps.3": "你犯的错误会显示哪些技能需要练习，下一道挑战会为你量身挑选。",
+  "check.title": "系统检查",
+  "check.intro": "在浏览器中运行 Python 需要以下功能。",
+  "check.isolated": "跨源隔离（停止按钮、时间限制、输入）",
+  "check.sab": "共享内存",
+  "check.worker": "后台线程",
+  "check.wasm": "WebAssembly",
+  "check.ok": "就绪",
+  "check.missing": "缺失",
+  "check.allOk": "一切就绪！这个浏览器可以运行 Python。",
+  "check.someMissing": "缺少部分功能。请使用较新版本的 Chrome、Edge、Firefox 或 Safari。",
+  "footer.back": "jgame 上的更多游戏"
+}

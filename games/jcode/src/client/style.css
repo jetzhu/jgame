@@ -1,0 +1,30 @@
+:root {
+  --bg: #1d1c1a; --card: #2a2926; --text: #fff; --muted: #a9a7a2; --accent: #4c8bb6; --ok: #81b64c; --bad: #e0453a;
+  color-scheme: dark;
+  /* Latin first, then CJK (R-I18N-6). */
+  --font: system-ui, -apple-system, "Segoe UI", Roboto, "PingFang SC", "Noto Sans CJK SC", "Microsoft YaHei", sans-serif;
+  --mono: ui-monospace, "SFMono-Regular", Menlo, Consolas, "Noto Sans Mono CJK SC", monospace;
+}
+* { box-sizing: border-box; }
+body { margin: 0; min-height: 100vh; background: var(--bg); color: var(--text); font: 18px/1.6 var(--font); }
+#app { max-width: 860px; margin: 0 auto; padding: 32px 16px 40px; }
+.top { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+h1 { font: 800 clamp(2rem, 6vw, 3rem) / 1.1 var(--mono); margin: 0; letter-spacing: -.02em; }
+h1 span { color: var(--accent); }
+.lead { color: var(--muted); font-size: 1.15rem; margin: 12px 0 28px; }
+.card { background: var(--card); border-radius: 12px; padding: 20px 22px; margin-bottom: 18px; }
+.card h2 { margin: 0 0 8px; font-size: 1.25rem; }
+.card h3 { margin: 18px 0 4px; font-size: 1.05rem; }
+.muted { color: var(--muted); margin-top: 0; }
+.lang select { font: inherit; font-size: .95rem; background: var(--card); color: var(--text); border: 1px solid #ffffff2a; border-radius: 8px; padding: 6px 10px; }
+.checks { list-style: none; padding: 0; margin: 12px 0; }
+.checks li { display: grid; grid-template-columns: 1.5em 1fr auto; gap: 8px; padding: 6px 0; border-bottom: 1px solid #ffffff10; }
+.checks .ok .mark, .checks .ok .state { color: var(--ok); }
+.checks .bad .mark, .checks .bad .state { color: var(--bad); }
+.verdict { font-weight: 600; margin-bottom: 0; }
+.verdict.ok { color: var(--ok); }
+.verdict.bad { color: var(--bad); }
+footer { margin-top: 32px; font-size: .9rem; }
+footer a { color: var(--muted); }
+footer a:hover { color: var(--text); }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
