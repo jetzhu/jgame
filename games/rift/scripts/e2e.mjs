@@ -173,6 +173,29 @@ await step('right click issues a move order', async () => {
   await mouse('mouseReleased', sp[0], sp[1], 'right');
   await waitFor(`(() => { const e = window.__rift.S.session.game.byId.get(window.__w); return e && e.orders[0] && e.orders[0].k === 'move'; })()`, 3000, 'move order');
 });
+await step('right click on a finished extractor sends a worker to pump flux', async () => {
+  // build the extractor on the vent nearest the hub (fast-forwarded), then right-click it on screen
+  await js(`(() => { const S = window.__rift.S, g = S.session.game, seat = S.session.seat;
+    const ext = Object.keys(window.__rift.TYPES).find(k => { const T = window.__rift.TYPES[k]; return T.faction === g.players[seat].faction && T.tags.includes('extractor'); });
+    const hub = g.ents.find(e => e.owner === seat && window.__rift.TYPES[e.t].tags.includes('hub'));
+    const vent = g.ents.filter(e => e.t === 'vent' && !e.link).sort((a, b) => Math.hypot(a.x - hub.x, a.y - hub.y) - Math.hypot(b.x - hub.x, b.y - hub.y))[0];
+    const ws = g.ents.filter(e => e.owner === seat && e.orders && window.__rift.TYPES[e.t].tags.includes('worker'));
+    g.players[seat].ore += 500;
+    S.session.send({ t: 'build', ids: [ws[0].id], type: ext, tx: vent.tx, ty: vent.ty });
+    S.session.speed = 16; window.__vent = vent.id; window.__w2 = ws[ws.length - 1].id; })()`);
+  await waitFor(`(() => { const g = window.__rift.S.session.game, v = g.byId.get(window.__vent), x = v.link && g.byId.get(v.link); return !!(x && x.done); })()`, 30000, 'extractor finished');
+  await js(`window.__rift.S.session.speed = 1`);
+  const sp = await js(`(() => { const S = window.__rift.S, g = S.session.game, x = g.byId.get(g.byId.get(window.__vent).link);
+    S.ui.setSelection([window.__w2]); S.ui.centerOn(x.x, x.y); window.__ext = x.id; return S.ui.toScreen(x.x + 100, x.y + 100); })()`);
+  await mouse('mouseMoved', sp[0], sp[1]);
+  await sleep(150);
+  const cursor = await js(`window.__rift.S.ui.canvas.style.cursor`);
+  if (cursor !== 'pointer') throw new Error(`hover cursor over own extractor is '${cursor}'`);
+  await mouse('mousePressed', sp[0], sp[1], 'right');
+  await mouse('mouseReleased', sp[0], sp[1], 'right');
+  await waitFor(`(() => { const e = window.__rift.S.session.game.byId.get(window.__w2); return e && e.orders[0] && e.orders[0].k === 'gather' && e.orders[0].target === window.__ext; })()`, 3000, 'gather order on the extractor');
+  await shot('extractor');
+});
 await step('menu pauses the game', async () => {
   await key('F10');
   await waitFor('!document.getElementById("menu").hidden', 3000);

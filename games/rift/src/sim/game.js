@@ -303,6 +303,12 @@ function applyCommandUnsafe(game, seat, c) {
   if (!pl || !pl.alive) return;
   const q = c.q === true;
   const W = game.map.w, H = game.map.h;
+  // a vent covered by an extractor: the click meant the extractor (same footprint)
+  if (isId(c.target)) {
+    const v = entity(game, c.target);
+    const ex = v && v.t === 'vent' && v.link ? entity(game, v.link) : null;
+    if (ex && !ex.dead) c = { ...c, target: ex.id };
+  }
   switch (c.t) {
     case 'move':
     case 'attack': {

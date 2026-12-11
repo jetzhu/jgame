@@ -116,7 +116,8 @@ export class GameUI {
       if (T.size) {
         const hw = (T.size[0] * TILE) / 2, hh = (T.size[1] * TILE) / 2;
         if (Math.abs(wx - e.x) <= hw && Math.abs(wy - e.y) <= hh) {
-          const d = 1e9 + Math.abs(wx - e.x) + Math.abs(wy - e.y);
+          // units beat structures, structures beat the resource under them (an extractor covers its vent exactly)
+          const d = (T.kind === 'resource' ? 2e9 : 1e9) + Math.abs(wx - e.x) + Math.abs(wy - e.y);
           if (d < bd) { bd = d; best = e; }
         }
       } else {
@@ -282,6 +283,16 @@ export class GameUI {
       return sx >= 0 && sy >= 0 && sx <= W && sy <= H;
     }).map((e) => e.id);
     this.setSelection(ids);
+  }
+
+  /** right-click preview: crosshair = attack, pointer = workers will gather from it */
+  hoverCursor(h) {
+    if (!h) return '';
+    const own = this.ownSelected();
+    if (h.owner >= 0 && h.owner !== this.seat && !this.allies.has(h.owner)) return own.some((e) => e.orders) ? 'crosshair' : '';
+    const T = TYPES[h.t];
+    const gatherable = (h.t === 'ore' && h.amount > 0) || (h.owner === this.seat && h.done && T.tags.includes('extractor'));
+    return gatherable && own.some((e) => TYPES[e.t].tags.includes('worker')) ? 'pointer' : '';
   }
 
   ownSelected() {
@@ -520,7 +531,7 @@ export class GameUI {
     if (this.mouse.in && !this.touch) {
       const h = this.pick(this.mouse.x, this.mouse.y);
       this.hover = h ? h.id : 0;
-      if (!this.mode) this.canvas.style.cursor = h && h.owner >= 0 && h.owner !== this.seat && !this.allies.has(h.owner) && this.ownSelected().some((e) => e.orders) ? 'crosshair' : '';
+      if (!this.mode) this.canvas.style.cursor = this.hoverCursor(h);
     }
     const ghost = this.mode && this.mode.k === 'build' && this.mouse.in ? this.ghostAt(this.mouse.x, this.mouse.y) : null;
     const selSet = new Set(this.sel);

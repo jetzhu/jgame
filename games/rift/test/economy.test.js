@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { applyCommand, step, TYPES, _test } from '../src/sim/game.js';
 import { walkTile } from '../src/sim/path.js';
 import { RESOURCE, START_ORE, START_WORKERS } from '../src/sim/data.js';
-import { newGame, run, building, ofType, units, hub, collect } from './sim-helpers.js';
+import { newGame, run, unit, building, ofType, units, hub, collect } from './sim-helpers.js';
 
 const mainBase = (g, seat) => {
   const h = hub(g, seat);
@@ -74,8 +74,28 @@ test('extractor: flux is pumped one worker at a time and carried to the hub', ()
   applyCommand(g2, 1, { t: 'gather', ids: [enemyW.id], target: e2.id, q: false });
   assert.notEqual(enemyW.orders[0].target, e2.id);
   const w0 = units(g2, 0)[0];
-  applyCommand(g2, 0, { t: 'gather', ids: [w0.id], target: ventAt(g2, v2).id });
-  assert.notEqual(w0.orders[0].target, ventAt(g2, v2).id);
+  const bare = mainBase(g2, 0).vents[1];
+  applyCommand(g2, 0, { t: 'gather', ids: [w0.id], target: ventAt(g2, bare).id });
+  assert.notEqual(w0.orders[0].target, ventAt(g2, bare).id, 'a bare vent cannot be gathered');
+});
+
+test('a click on a vent covered by an extractor means the extractor (gather, smart, enemy attack)', () => {
+  const g = newGame({ factions: ['forge', 'thorn'] });
+  const v = mainBase(g, 0).vents[0];
+  const ext = building(g, 'f_extract', 0, v.x, v.y);
+  const vent = ventAt(g, v);
+  const [a, b] = units(g, 0);
+  applyCommand(g, 0, { t: 'gather', ids: [a.id], target: vent.id });
+  assert.deepEqual([a.orders[0].k, a.orders[0].target], ['gather', ext.id]);
+  applyCommand(g, 0, { t: 'smart', ids: [b.id], x: vent.x, y: vent.y, target: vent.id });
+  assert.deepEqual([b.orders[0].k, b.orders[0].target], ['gather', ext.id]);
+  const flux0 = g.players[0].stats.flux;
+  for (let i = 0; i < 1200; i++) step(g);
+  assert.ok(g.players[0].stats.flux > flux0, 'engineers ordered onto the vent pump flux');
+  // an enemy right-clicking the same spot attacks the extractor
+  const foe = unit(g, 't_skitter', 1, v.x + 4, v.y);
+  applyCommand(g, 1, { t: 'smart', ids: [foe.id], x: vent.x, y: vent.y, target: vent.id });
+  assert.deepEqual([foe.orders[0].k, foe.orders[0].target], ['attack', ext.id]);
 });
 
 test('an extractor destroyed with a worker inside releases the worker', () => {
