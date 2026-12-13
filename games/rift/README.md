@@ -22,12 +22,15 @@ src/sim/       the deterministic simulation (pure, integer-only, runs in browser
   path.js      flow-field pathfinding (Dial's bucket queue, LRU cache)
   ai.js        computer players (run inside the sim, so they are free in multiplayer)
   math.js      TILE/TPS, isqrt, seeded RNG, hashing
-src/client/    browser UI: main.js (screens, lobby), play.js (input, camera, loop), render.js (canvas),
-               hud.js (minimap, panel, command card), vision.js (fog), session.js (local + lockstep net), audio.js
+src/client/    browser UI: main.js (screens, lobby), play.js (input, camera, loop), render.js (frame layers),
+               terrain*.js / art*.js / fx*.js (procedural art: ground, units+structures+icons, effects),
+               hud.js (minimap, panel, command card), vision.js (fog), session.js (local + lockstep net), audio.js,
+               gallery.js (debug art scenes)
 src/server/    rooms.js: transport-agnostic lobby + turn clock + command relay (never simulates)
 server.js      static files, /healthz, /status, WebSocket /ws
 build.mjs      esbuild bundle -> public/app.js + about.js; cache-busting; GPL source tarball
-scripts/       aimatch.mjs (AI balance matches), ascii.mjs (print maps), e2e.mjs (headless Chrome smoke test)
+scripts/       aimatch.mjs (AI balance matches), ascii.mjs (print maps), e2e.mjs (headless Chrome smoke test),
+               shots.mjs (art gallery screenshots + renderer timing), cdp.mjs (shared Chrome helpers)
 ```
 
 ## Develop

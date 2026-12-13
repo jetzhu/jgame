@@ -501,6 +501,9 @@ export class GameUI {
     this.lastFrame = now;
     // adaptive resolution: slow frames for ~3 s on a high-DPI canvas -> render at 1 px per CSS px
     this.slowAvg = (this.slowAvg || 16) * 0.97 + dt * 0.03;
+    // effects quality follows the frame time: slow frames (<~45 fps) thin effects out, fast ones restore them
+    const fx = this.renderer.effects;
+    fx.perfQ = Math.max(0.35, Math.min(1, (fx.perfQ ?? 1) + (this.slowAvg > 22 ? -0.01 : this.slowAvg < 18 ? 0.004 : 0)));
     if (!this.lowRes && this.dpr > 1 && this.slowAvg > 30 && now - (this.startT || (this.startT = now)) > 3000) { this.lowRes = true; this.resize(); }
     const alpha = this.session.update(dt);
     const g = this.game;

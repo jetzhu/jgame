@@ -141,4 +141,9 @@ systemd unit, a `services.txt` line with a health URL, a Caddy `handle_path` rou
 - Computer players (`src/sim/ai.js`) run inside the sim and issue ordinary commands, so they cost nothing online and
   can take over a leaver's seat via the system command `[-1, {t:'ai', seat, level}]`. Balance is checked with
   AI-vs-AI games (`scripts/aimatch.mjs`, `test/ai.test.js`); retune `data.js` numbers with them, not by hand.
-- `#debug` in the URL exposes `window.__rift`; `npm run e2e` is a headless-Chrome smoke test (not in CI).
+- Rendering: `render.js` orders the frame layers. Art is procedural and original, in `terrain*.js`, `art*.js` (units,
+  structures, icons) and `fx*.js`. The host has no GPU (software raster), so expensive drawing is pre-rendered into
+  caches and blitted. Avoid per-frame gradients, filters, shadowBlur and rotated full-screen blits.
+- `#debug` in the URL exposes `window.__rift` (`gallery(scene)` shows fixed art scenes). `npm run e2e` is a
+  headless-Chrome smoke test, not run in CI. `npm run shots <dir>` screenshots the gallery and prints renderer time.
+  Compare before and after any art change.

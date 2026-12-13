@@ -151,6 +151,52 @@ table.stats th:first-child, table.stats td:first-child, table.stats th:nth-child
 #tip .ore::before { background: var(--ore); } #tip .flux::before { background: var(--flux); border-radius: 50% !important; } #tip .sup::before { background: #b8c4d0; } #tip .time::before { background: none; content: '⏱'; width: auto; height: auto; }
 #tip .no { color: var(--danger); } #tip .why { color: #ffb0a8; } #tip .dim { color: var(--muted); }
 
+/* ---------------- console skin: framed metal panels, faction accent ---------------- */
+#hud { --fac: #6ab8ff; --fac-dim: #6ab8ff33; }
+#hud[data-fac="forge"] { --fac: #ffb347; --fac-dim: #ffb34733; }
+#hud[data-fac="thorn"] { --fac: #b6e35a; --fac-dim: #b6e35a33; }
+#hud[data-fac="lumen"] { --fac: #5ee8e0; --fac-dim: #5ee8e033; }
+#bottom > * {
+  position: relative; border: 1px solid #3c4b5c; border-top: 2px solid var(--fac); border-radius: 6px;
+  background: linear-gradient(180deg, #1c2632f4 0%, #111922f4 55%, #0b1118f4 100%);
+  box-shadow: inset 0 1px 0 #ffffff14, inset 0 0 0 3px #0a0f14, inset 0 0 0 4px #ffffff0d, 0 6px 18px #000a;
+}
+/* corner brackets */
+#bottom > *::before, #bottom > *::after {
+  content: ''; position: absolute; width: 14px; height: 14px; pointer-events: none; border: 2px solid var(--fac); opacity: .85;
+}
+#bottom > *::before { left: -1px; bottom: -1px; border-right: 0; border-top: 0; border-bottom-left-radius: 6px; }
+#bottom > *::after { right: -1px; bottom: -1px; border-left: 0; border-top: 0; border-bottom-right-radius: 6px; }
+#mmWrap { padding: 4px; }
+#minimap { border-radius: 3px; box-shadow: 0 0 0 1px #000, 0 0 0 2px #ffffff12; }
+#panel { background: radial-gradient(120% 140% at 50% 0%, var(--fac-dim), transparent 60%), linear-gradient(180deg, #17212bf4, #0b1118f4); }
+.portrait { background: radial-gradient(circle at 50% 40%, #243444, #070b10 75%); border: 1px solid #3c4b5c;
+  box-shadow: inset 0 0 12px #000, 0 0 0 1px #000; }
+.cmd { border-radius: 5px; border: 1px solid #3a4e62;
+  background: linear-gradient(180deg, #2b3a4a 0%, #18222d 52%, #111921 100%);
+  box-shadow: inset 0 1px 0 #ffffff24, inset 0 -2px 0 #0007, 0 1px 2px #000a; transition: box-shadow .12s, border-color .12s; }
+.cmd:hover { border-color: var(--fac); background: linear-gradient(180deg, #33465a 0%, #1c2834 52%, #131c25 100%);
+  box-shadow: inset 0 1px 0 #ffffff30, inset 0 -2px 0 #0007, 0 0 10px var(--fac-dim); }
+.cmd:active { transform: translateY(1px); box-shadow: inset 0 2px 4px #000a; }
+.cmd kbd { color: var(--fac); text-shadow: 0 1px 1px #000; }
+.cmd.empty { background: linear-gradient(180deg, #0f161d, #0b1117); border-color: #1a2430; box-shadow: inset 0 1px 3px #000c; }
+.cmd.active { border-color: var(--ok); box-shadow: inset 0 0 0 1px var(--ok), 0 0 10px #5dff8655; }
+.mini-unit, .qitem { border-radius: 4px; border-color: #34465a; background: radial-gradient(circle at 50% 35%, #1d2a38, #080c11 80%);
+  box-shadow: inset 0 1px 0 #ffffff12; }
+.mini-unit:hover, .qitem:hover { border-color: var(--fac); }
+.hpbar, .shbar { border-radius: 2px; box-shadow: inset 0 1px 2px #000c, 0 0 0 1px #000; }
+.hpbar i { background: linear-gradient(180deg, #6ff07c, #2fae3e 55%, #23862f); }
+.shbar i { background: linear-gradient(180deg, #8fdcff, #3a9ee0 55%, #2a78b0); }
+#topbar { background: linear-gradient(180deg, #0a0f15f2, #0a0f15b0 70%, #0a0f1500); padding: 6px 10px 10px; border-bottom-left-radius: 14px;
+  border-left: 1px solid #ffffff10; }
+.res { border-radius: 4px; border: 1px solid #34465a; border-bottom: 2px solid var(--fac-dim);
+  background: linear-gradient(180deg, #1a242ff0, #0c1218f0); box-shadow: inset 0 1px 0 #ffffff14; text-shadow: 0 1px 1px #000; }
+.res.ore i { box-shadow: 0 0 6px var(--ore); } .res.flux i { box-shadow: 0 0 6px var(--flux); }
+.ghost { border-radius: 4px; background: linear-gradient(180deg, #1a242ff0, #0c1218f0); border-color: #34465a; box-shadow: inset 0 1px 0 #ffffff14; }
+.ghost:hover { border-color: var(--fac); }
+.alert { border-radius: 4px; background: linear-gradient(180deg, #121a23ee, #0a0f15ee); border-color: #3c4b5c; text-shadow: 0 1px 2px #000; }
+#tip { border-radius: 5px; border-color: #3c4b5c; border-top: 2px solid var(--fac); box-shadow: 0 8px 24px #000c; }
+
 @media (max-width: 900px) {
   #bottom { grid-template-columns: 140px 1fr 210px; height: 150px; }
   #mmWrap { width: 136px; height: 136px; }

@@ -4,7 +4,7 @@
 import { TYPES } from '../sim/data.js';
 import { TILE } from '../sim/math.js';
 import { CHUNK, THEMES, buildChunk, buildMinimapBase, drawTerrainAnim, shade } from './terrain.js';
-import { drawUnit, drawBuilding, drawResource, lerpAngle, iconURL } from './art.js';
+import { drawUnit, drawBuilding, drawResource, drawAirShadow, lerpAngle, iconURL } from './art.js';
 import { Effects } from './fx.js';
 export { shade, iconURL };
 
@@ -36,6 +36,52 @@ export class Renderer {
     let c = this.chunks.get(k);
     if (!c) { c = buildChunk(this.game, this.theme, cx, cy); this.chunks.set(k, c); }
     return c;
+  }
+
+  /** build the terrain chunks not yet seen in idle time, nearest the camera first, so panning never hitches */
+  prebuild(cam) {
+    if (this.prebuilding || typeof requestIdleCallback !== 'function') return;
+    const m = this.game.map, nx = Math.ceil(m.w / CHUNK), ny = Math.ceil(m.h / CHUNK);
+    if (this.chunks.size >= nx * ny) return;
+    this.prebuilding = true;
+    const game = this.game;
+    requestIdleCallback(() => {
+      this.prebuilding = false;
+      if (this.game !== game) return;
+      let best = null, bd = Infinity;
+      const ccx = (cam.x + 20) / CHUNK, ccy = (cam.y + 12) / CHUNK;
+      for (let y = 0; y < ny; y++) for (let x = 0; x < nx; x++) {
+        if (this.chunks.has(y * 1000 + x)) continue;
+        const d = (x + 0.5 - ccx) ** 2 + (y + 0.5 - ccy) ** 2;
+        if (d < bd) { bd = d; best = [x, y]; }
+      }
+      if (best) this.chunk(best[0], best[1]);
+    }, { timeout: 2000 });
+  }
+
+  /** darkened screen edges: four cached gradient strips blitted without transforms (rotated blits are slow
+   *  in software rasterisers) */
+  drawVignette(ctx, W, H) {
+    const k = Math.round(Math.min(W, H) * 0.12);
+    if (k < 8) return;
+    if (!this.vig || this.vig.k !== k) {
+      const strip = (w, h, x0, y0, x1, y1) => {
+        const c = document.createElement('canvas');
+        c.width = w; c.height = h;
+        const g = c.getContext('2d');
+        const gr = g.createLinearGradient(x0, y0, x1, y1);
+        gr.addColorStop(0, 'rgba(0,0,0,0.42)');
+        gr.addColorStop(1, 'rgba(0,0,0,0)');
+        g.fillStyle = gr; g.fillRect(0, 0, w, h);
+        return c;
+      };
+      this.vig = { k, top: strip(1, k, 0, 0, 0, k), bottom: strip(1, k, 0, k, 0, 0), left: strip(k, 1, 0, 0, k, 0), right: strip(k, 1, k, 0, 0, 0) };
+    }
+    const v = this.vig;
+    ctx.drawImage(v.top, 0, 0, W, k);
+    ctx.drawImage(v.bottom, 0, H - k, W, k);
+    ctx.drawImage(v.left, 0, 0, k, H);
+    ctx.drawImage(v.right, W - k, 0, k, H);
   }
 
   addEvents(events, isVisible, now) { this.effects.addEvents(events, isVisible, now); }
@@ -102,24 +148,38 @@ export class Renderer {
       }
       (T.air ? air : ground).push([e, x, y]);
     }
-    // selection rings under everything
+    // selection rings under everything: a dark under-stroke keeps them readable on any ground
     for (const [e, x, y] of ground.concat(air)) {
-      if (!view.sel.has(e.id) && view.hover !== e.id) continue;
+      const selected = view.sel.has(e.id);
+      if (!selected && view.hover !== e.id) continue;
       const T = TYPES[e.t];
       const own = e.owner === view.seat;
       const col = e.owner < 0 ? '#e8d26a' : own ? '#4dff7a' : view.allies && view.allies.has(e.owner) ? '#6ab8ff' : '#ff5050';
-      ctx.strokeStyle = col;
-      ctx.lineWidth = Math.max(1.5, z / 18);
-      ctx.globalAlpha = view.sel.has(e.id) ? 1 : 0.5;
-      ctx.beginPath();
+      let ex = S(x), ey, rx, ry;
       if (T.size) {
-        const hw = (T.size[0] / 2) * z + 3, hh = (T.size[1] / 2) * z + 3;
-        ctx.ellipse(S(x), Sy(y) + hh * 0.08, hw * 1.12, hh * 1.0, 0, 0, Math.PI * 2);
+        const hw = (T.size[0] / 2) * z, hh = (T.size[1] / 2) * z;
+        ey = Sy(y) + hh * 0.06; rx = hw * 1.18 + 2; ry = hh * 1.05 + 2;
       } else {
-        const r = (T.radius / TILE) * z + 3;
-        ctx.ellipse(S(x), Sy(y) + (T.air ? z * 0.7 : r * 0.25), r * 1.1, r * 0.8, 0, 0, Math.PI * 2);
+        const r = (T.radius / TILE) * z;
+        ey = Sy(y) + (T.air ? z * 0.12 : r * 0.3); rx = r * 1.25 + 3; ry = r * 0.95 + 2;
       }
+      const lw = selected ? Math.max(1.6, z / 16) : Math.max(1, z / 28);
+      ctx.beginPath();
+      ctx.ellipse(ex, ey, rx, ry, 0, 0, Math.PI * 2);
+      ctx.globalAlpha = selected ? 0.55 : 0.3;
+      ctx.strokeStyle = '#000';
+      ctx.lineWidth = lw + 2;
       ctx.stroke();
+      ctx.globalAlpha = selected ? 1 : 0.6;
+      ctx.strokeStyle = col;
+      ctx.lineWidth = lw;
+      ctx.stroke();
+      if (selected) {
+        // soft inner fill so a selected group reads as a group
+        ctx.globalAlpha = 0.12;
+        ctx.fillStyle = col;
+        ctx.fill();
+      }
       ctx.globalAlpha = 1;
     }
     // ground layer (resources & buildings first, then units)
@@ -128,14 +188,8 @@ export class Renderer {
     // ground effects, then ambient effects on visible entities (smoke/fire on damaged structures, ...)
     this.effects.draw(ctx, S, Sy, z, now, false, game.players);
     this.effects.drawAmbient(ctx, ground, S, Sy, z, now);
-    // air units: shadow + body raised
-    for (const [e, x, y] of air) {
-      const T = TYPES[e.t];
-      ctx.fillStyle = 'rgba(0,0,0,0.28)';
-      ctx.beginPath();
-      ctx.ellipse(S(x) + z * 0.25, Sy(y) + z * 0.55, (T.radius / TILE) * z, (T.radius / TILE) * z * 0.6, 0, 0, Math.PI * 2);
-      ctx.fill();
-    }
+    // air units: silhouette shadow on the ground, body raised
+    for (const [e, x, y] of air) drawAirShadow(ctx, e, TYPES[e.t], S(x), Sy(y), z);
     for (const [e, x, y] of air) this.drawEntity(ctx, e, S(x), Sy(y) - z * 0.5, z, now);
     this.effects.draw(ctx, S, Sy, z, now, true, game.players);
     // health bars
@@ -180,6 +234,7 @@ export class Renderer {
     }
     // fog
     if (!view.showAll) vis.drawFog(ctx, cx, cy, z, W, H);
+    this.drawVignette(ctx, W, H);
     // placement ghost
     if (view.ghost) this.drawGhost(ctx, view.ghost, cx, cy, z);
     // selection box
@@ -193,35 +248,56 @@ export class Renderer {
     }
     // expire effects
     this.effects.expire(now);
+    this.prebuild(view.cam);
   }
 
   drawFlag(ctx, x, y, z) {
-    ctx.strokeStyle = '#cfe'; ctx.lineWidth = 2;
-    ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x, y - z * 0.8); ctx.stroke();
-    ctx.fillStyle = '#5dff86';
-    ctx.beginPath(); ctx.moveTo(x, y - z * 0.8); ctx.lineTo(x + z * 0.45, y - z * 0.65); ctx.lineTo(x, y - z * 0.5); ctx.fill();
+    const hgt = z * 0.9, wave = Math.sin(this.time / 220) * z * 0.06;
+    ctx.fillStyle = 'rgba(0,0,0,0.35)';
+    ctx.beginPath(); ctx.ellipse(x + z * 0.08, y + z * 0.04, z * 0.18, z * 0.08, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = '#d8e4ea'; ctx.lineWidth = Math.max(1.5, z / 20);
+    ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x, y - hgt); ctx.stroke();
+    ctx.fillStyle = '#4dff7a';
+    ctx.beginPath(); ctx.moveTo(x, y - hgt); ctx.quadraticCurveTo(x + z * 0.25, y - hgt + wave, x + z * 0.5, y - hgt + z * 0.14 + wave);
+    ctx.quadraticCurveTo(x + z * 0.25, y - hgt + z * 0.3 - wave, x, y - hgt + z * 0.36); ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = 'rgba(0,0,0,0.45)'; ctx.lineWidth = 1; ctx.stroke();
   }
 
   drawBars(ctx, e, T, x, y, z) {
-    const w = T.size ? T.size[0] * z * 0.8 : Math.max(z * 0.8, (T.radius / TILE) * z * 2.2);
-    const top = T.size ? y - (T.size[1] / 2) * z - 6 : y - (T.radius / TILE) * z - 8;
+    const w = Math.round(T.size ? T.size[0] * z * 0.78 : Math.max(z * 0.9, (T.radius / TILE) * z * 2.4));
+    const hgt = Math.max(3, Math.round(z / 9));
+    const left = Math.round(x - w / 2);
+    let top = Math.round(T.size ? y - (T.size[1] / 2 + 0.5) * z - hgt - 4 : y - (T.radius / TILE) * z - hgt - 6);
+    const bar = (frac, fill, h, segHp, maxHp) => {
+      ctx.fillStyle = 'rgba(0,0,0,0.75)';
+      ctx.fillRect(left - 1, top - 1, w + 2, h + 2);
+      ctx.fillStyle = 'rgba(40,44,52,0.9)';
+      ctx.fillRect(left, top, w, h);
+      ctx.fillStyle = fill;
+      ctx.fillRect(left, top, Math.round(w * Math.max(0, Math.min(1, frac))), h);
+      // top highlight
+      ctx.fillStyle = 'rgba(255,255,255,0.28)';
+      ctx.fillRect(left, top, Math.round(w * Math.max(0, Math.min(1, frac))), Math.max(1, h >> 2));
+      // segment ticks (one per segHp), only when they are far enough apart to read
+      const n = Math.floor(maxHp / segHp);
+      if (segHp && n > 1 && w / n >= 4) {
+        ctx.fillStyle = 'rgba(0,0,0,0.55)';
+        for (let i = 1; i <= n; i++) {
+          const px = left + Math.round((w * i * segHp) / maxHp);
+          if (px < left + w) ctx.fillRect(px, top, 1, h);
+        }
+      }
+      top -= h + 2;
+    };
     const f = Math.max(0, e.hp / T.hp);
-    ctx.fillStyle = 'rgba(0,0,0,0.65)';
-    ctx.fillRect(x - w / 2 - 1, top - 1, w + 2, 5);
-    ctx.fillStyle = f > 0.6 ? '#4cdc5a' : f > 0.3 ? '#e8c440' : '#e8483c';
-    ctx.fillRect(x - w / 2, top, w * f, 3);
-    if (T.shields) {
-      ctx.fillStyle = 'rgba(0,0,0,0.65)';
-      ctx.fillRect(x - w / 2 - 1, top - 5, w + 2, 4);
-      ctx.fillStyle = '#58c8ff';
-      ctx.fillRect(x - w / 2, top - 4, (w * e.sh) / T.shields, 2);
-    }
     if (!e.done && T.kind === 'building') {
-      ctx.fillStyle = 'rgba(0,0,0,0.65)';
-      ctx.fillRect(x - w / 2 - 1, top + 5, w + 2, 4);
-      ctx.fillStyle = '#f0f0f0';
-      ctx.fillRect(x - w / 2, top + 6, (w * e.prog) / T.time, 2);
+      ctx.fillStyle = 'rgba(0,0,0,0.75)';
+      ctx.fillRect(left - 1, top + hgt + 2, w + 2, 4);
+      ctx.fillStyle = '#e8eef4';
+      ctx.fillRect(left, top + hgt + 3, Math.round((w * e.prog) / T.time), 2);
     }
+    bar(f, f > 0.6 ? '#3fd45a' : f > 0.3 ? '#e8c440' : '#e8483c', hgt, T.kind === 'building' ? 250 : 50, T.hp);
+    if (T.shields) bar(e.sh / T.shields, '#4fc3ff', Math.max(2, hgt - 1), T.kind === 'building' ? 250 : 50, T.shields);
   }
 
   drawGhost(ctx, gh, cx, cy, z) {
@@ -243,7 +319,7 @@ export class Renderer {
     const T = TYPES[e.t];
     if (T.kind === 'resource') return drawResource(ctx, e, x, y, z, now);
     const color = this.game.players[e.owner].color;
-    if (T.kind === 'building') return drawBuilding(ctx, e, x, y, z, color, T, now);
+    if (T.kind === 'building') return drawBuilding(ctx, e, x, y, z, color, T, now, this.facing.get(e.id));
     // facing from motion or last shot
     let ang = this.facing.get(e.id);
     const mx = e.x - e.px, my = e.y - e.py;

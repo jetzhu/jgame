@@ -35,6 +35,9 @@ const el = (id) => document.getElementById(id);
 export class Hud {
   constructor(ui) {
     this.ui = ui; // the controller (main.js) with game, seat, sel, mode, send(), etc.
+    // console accent follows the local player's faction (style.css #hud[data-fac])
+    const me = ui.seat >= 0 ? ui.game.players[ui.seat] : null;
+    document.getElementById('hud').dataset.fac = me ? me.faction : 'spec';
     this.cardSig = '';
     this.panelSig = '';
     this.msgs = [];

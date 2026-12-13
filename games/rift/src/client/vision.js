@@ -52,11 +52,22 @@ export class Vision {
       const e = game.byId.get(id);
       if (!e || e.dead) this.memory.delete(id);
     }
-    // fog image: 0 = clear, 140 = explored, 255 = unexplored
+    // fog image: 0 = clear, 150 = explored, 250 = unexplored; a 3x3 blur of the alpha softens the edges,
+    // so after the bilinear upscale sight reads as round soft circles instead of tile steps
     const d = this.img.data;
-    for (let i = 0; i < w * h; i++) {
-      d[i * 4] = 4; d[i * 4 + 1] = 6; d[i * 4 + 2] = 10;
-      d[i * 4 + 3] = vis[i] ? 0 : explored[i] ? 150 : 250;
+    const a = this.alpha || (this.alpha = new Uint8Array(w * h));
+    for (let i = 0; i < w * h; i++) a[i] = vis[i] ? 0 : explored[i] ? 150 : 250;
+    for (let y = 0; y < h; y++) {
+      const y0 = y > 0 ? y - 1 : y, y1 = y < h - 1 ? y + 1 : y;
+      for (let x = 0; x < w; x++) {
+        const x0 = x > 0 ? x - 1 : x, x1 = x < w - 1 ? x + 1 : x;
+        // centre weighted 4, edges 2, corners 1 (sum 16)
+        const s = a[y0 * w + x0] + a[y0 * w + x1] + a[y1 * w + x0] + a[y1 * w + x1]
+          + 2 * (a[y0 * w + x] + a[y1 * w + x] + a[y * w + x0] + a[y * w + x1]) + 4 * a[y * w + x];
+        const i = (y * w + x) * 4;
+        d[i] = 4; d[i + 1] = 7; d[i + 2] = 12;
+        d[i + 3] = s >> 4;
+      }
     }
     this.cctx.putImageData(this.img, 0, 0);
   }

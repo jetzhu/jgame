@@ -229,12 +229,25 @@ messages per second per connection; the server pings every 30 s and drops dead s
 
 ## 4. Client
 
-* **Renderer** (`render.js`): Canvas 2D, top-down. The terrain is pre-rendered once per map to an offscreen canvas
-  (noise-shaded ground, rock clusters, water). Entities are drawn as original vector shapes. Each faction has its
-  own shape language: Forge is angular plates, Thornkin is rounded bodies with spikes, Lumen is crystal facets.
-  They are tinted with the player colour, have drop shadows, and positions are interpolated between ticks. Effects
-  (tracers, beams, splashes, explosions) come from `game.events`. Fog is a low-resolution canvas (one pixel per
-  tile) scaled up with smoothing and recomputed 5 times per second from allied units' sight.
+* **Renderer** (`render.js` orchestrates the frame; art lives in three modules). Canvas 2D, top-down, light from
+  the top-left. All art is procedural and original (no image assets). The machine it was tuned on has no GPU, so
+  everything costly is pre-rendered and blitted:
+  * `terrain.js` (+ `terrain-*.js`): per-theme baked ground materials blended by height, distance fields that give
+    rock its rounded outline, raised plateaus with lit tops and shaded south and east walls, water and lava with
+    depth and shorelines. Built per 32-tile chunk, cached; chunks not yet seen are built in idle time, nearest the
+    camera first. `drawTerrainAnim` adds cheap water glints and lava loops.
+  * `art.js` (+ `art-*.js`): units, structures, resources and HUD icons. Lit models are pre-rendered into an LRU
+    sprite cache (key: type, colour, one of 32 facings, animation frame, zoom step), capped at 80 MB, with a 3 ms
+    per-frame drawing budget and idle-time fill. Structures fill their footprint exactly and have
+    construction styles per faction (scaffold, cocoon, warp-in), damage looks and live parts.
+  * `fx.js` (+ `fx-sprites.js`): effects from `game.events` (tracers, shells, acid, beams, arcs, shield ripples,
+    faction-specific deaths, rings, click markers), decals, and smoke, fire, ooze and sparks on damaged structures.
+    Sprites are cached per colour, and particles move as a function of age. Particle counts are capped and scale
+    down with load, zoom and the measured frame time (`perfQ`, set by `play.js`).
+  Positions are interpolated between ticks. Fog is a one-pixel-per-tile canvas with a small blur on its alpha, scaled
+  up with smoothing and recomputed about 5 times per second from allied units' sight.
+  `#debug` + `window.__rift.gallery(scene)` shows fixed art scenes. `npm run shots` screenshots them and prints
+  renderer time.
 * **Input** (`input.js`): camera (edge scroll, arrows, middle drag, minimap), box selection, smart right click,
   hotkeys and control groups, structure placement ghost (green or red per tile), and touch gestures.
 * **HUD** (`hud.js`): DOM overlay with resources, minimap canvas, selection panel and command card. The command card
