@@ -112,6 +112,7 @@ function renderMaps(box, current, onPick, disabled) {
 }
 
 import { getMap } from '../sim/maps.js';
+import { gallerySession } from './gallery.js';
 function drawMapThumb(c, id) {
   const m = getMap(id);
   const g = c.getContext('2d');
@@ -428,4 +429,12 @@ window.addEventListener('beforeunload', (e) => {
   if (S.session && !S.session.game.over && S.session.seat >= 0) { e.preventDefault(); e.returnValue = ''; }
 });
 // debug hook for automated browser tests
-if (location.hash.includes('debug')) window.__rift = { S, TYPES, startSkirmish, openSkirmish, SK };
+if (location.hash.includes('debug')) {
+  const gallery = (scene) => {
+    const { session, view } = gallerySession(scene);
+    startGame(session);
+    S.ui.cam.zoom = view.zoom;
+    S.ui.centerOn(view.x, view.y);
+  };
+  window.__rift = { S, TYPES, startSkirmish, openSkirmish, SK, gallery };
+}
