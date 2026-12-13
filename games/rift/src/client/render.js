@@ -24,6 +24,7 @@ export class Renderer {
     this.game = game;
     this.chunks.clear();
     this.effects.reset();
+    this.effects.game = game;
     this.facing.clear();
     this.mapId = game.map.id;
     this.theme = THEMES[game.map.id] || THEMES.crossing;
@@ -124,8 +125,9 @@ export class Renderer {
     // ground layer (resources & buildings first, then units)
     ground.sort((p, q) => (TYPES[q[0].t].kind === 'unit' ? 0 : 1) - (TYPES[p[0].t].kind === 'unit' ? 0 : 1) || p[2] - q[2]);
     for (const [e, x, y] of ground) this.drawEntity(ctx, e, S(x), Sy(y), z, now);
-    // ground effects
+    // ground effects, then ambient effects on visible entities (smoke/fire on damaged structures, ...)
     this.effects.draw(ctx, S, Sy, z, now, false, game.players);
+    this.effects.drawAmbient(ctx, ground, S, Sy, z, now);
     // air units: shadow + body raised
     for (const [e, x, y] of air) {
       const T = TYPES[e.t];

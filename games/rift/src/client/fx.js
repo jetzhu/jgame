@@ -8,6 +8,7 @@ export class Effects {
     this.fx = [];
     this.decals = [];
     this.facing = null; // Map id -> angle, shared with the renderer (units turn toward what they shoot)
+    this.game = null; // read-only access to the live game (e.g. is the shot's target shielded?)
   }
   reset() { this.fx = []; this.decals = []; }
 
@@ -142,6 +143,9 @@ export class Effects {
       }
     }
   }
+
+  /** list: visible ground entities as [e, worldX, worldY] (interpolated); called after ground entities and effects */
+  drawAmbient(ctx, list, S, Sy, z, now) {}
 
   expire(now) { this.fx = this.fx.filter((f) => now - f.t0 < f.dur); }
 }
