@@ -5,36 +5,58 @@ import { DT_MS } from '../sim/math.js';
 
 const MAX_STEPS_PER_FRAME = 8;
 
+/**
+ * Build id of this bundle: the `?v=<hash>` cache-buster that build.mjs writes into index.html for app.js (5.6). Node
+ * tests and unbundled runs get 'dev'. A saved battle from another build is not resumed (the simulation may differ).
+ */
+export const BUILD_ID = (() => {
+  try { return new URL(import.meta.url).searchParams.get('v') || 'dev'; } catch { return 'dev'; }
+})();
+
 export class LocalSession {
   constructor(setup, seat) {
     this.setup = setup;
     this.seat = seat;
     this.game = createGame(setup);
     this.pending = [];
+    this.sysq = []; // system commands (seat -1): their own queue, accepted while paused (5.3)
     this.speed = 1;
     this.paused = false;
     this.acc = 0;
     this.events = [];
-    this.log = []; // [tick, seat, cmd] for replays
+    this.log = []; // [tick, seat, cmd] for replays and resuming
     this.online = false;
   }
   send(cmd) {
     if (!this.paused) this.pending.push(cmd);
+  }
+  /** Queue a system command (spawn, grant): applied with seat -1 before the next tick that runs, and logged. */
+  system(cmd) {
+    if (cmd && typeof cmd === 'object') this.sysq.push(cmd);
+  }
+  /** Run one tick now: queued system commands, then the player's commands, then the step. Ignores pause and speed. */
+  tick() {
+    const g = this.game;
+    if (g.over) return;
+    for (const c of this.sysq) {
+      applyCommand(g, -1, c);
+      this.log.push([g.tick, -1, c]);
+    }
+    this.sysq.length = 0;
+    for (const c of this.pending) {
+      applyCommand(g, this.seat, c);
+      this.log.push([g.tick, this.seat, c]);
+    }
+    this.pending.length = 0;
+    step(g);
+    for (const ev of g.events) this.events.push(ev);
   }
   update(dt) {
     if (this.paused || this.game.over) return this.game.over ? 1 : this.acc / DT_MS;
     this.acc += Math.min(dt, 250) * this.speed;
     let n = 0;
     while (this.acc >= DT_MS && n < MAX_STEPS_PER_FRAME) {
-      for (const c of this.pending) {
-        applyCommand(this.game, this.seat, c);
-        this.log.push([this.game.tick, this.seat, c]);
-      }
-      this.pending.length = 0;
-      const before = this.game.events.length;
-      step(this.game);
-      for (const ev of this.game.events) this.events.push(ev);
-      void before;
+      this.tick();
       this.acc -= DT_MS;
       n++;
       if (this.game.over) break;
@@ -49,6 +71,67 @@ export class LocalSession {
   }
   replay() {
     return { setup: this.setup, seat: this.seat, log: this.log, ticks: this.game.tick };
+  }
+  /**
+   * The battle-in-progress entry of 5.6: replay() plus the state hash and the build id. `extra` is copied in as is
+   * (the campaign controller adds its own fields, e.g. the tutorial step). Plain JSON.
+   * `sysq` holds system commands queued but not applied yet (sent while paused, or between the frame that queued them
+   * and the next tick): the tutorial or director state saved next to it already counts them as sent, so resume()
+   * queues them again and they are applied before the next tick, as they would have been.
+   */
+  snapshot(extra = {}) {
+    return { ...extra, ...this.replay(), log: this.log.slice(), sysq: this.sysq.slice(), hash: hashGame(this.game), build: BUILD_ID };
+  }
+
+  /**
+   * Why a stored battle cannot be resumed, or null if it can: 'bad' (malformed), 'build' (another build id).
+   * The hash is checked by resume() after the rebuild ('hash').
+   */
+  static resumeProblem(rep, build = BUILD_ID) {
+    if (!rep || typeof rep !== 'object' || !rep.setup || !Array.isArray(rep.log) || !Number.isInteger(rep.ticks) || rep.ticks < 0) return 'bad';
+    if (rep.sysq !== undefined && (!Array.isArray(rep.sysq) || rep.sysq.some((c) => !c || typeof c !== 'object'))) return 'bad';
+    if (rep.build !== build) return 'build';
+    return null;
+  }
+
+  /**
+   * Rebuild a battle from a stored entry (5.6): create the game from `setup`, apply the log entries at their ticks
+   * without rendering, check the hash at `ticks`. Runs in slices of ~30 ms (onProgress(fraction) after each) so a
+   * browser stays responsive; `opts.slice = 0` runs it in one go (tests).
+   * Resolves { ok: true, session } with a normal LocalSession, paused, holding the old log and the stored system
+   * queue (`sysq`, applied before its next tick); or { ok: false, reason }
+   * with reason 'bad' | 'build' | 'hash'. The caller restarts the battle from its briefing on a failure.
+   */
+  static async resume(rep, onProgress, opts = {}) {
+    const why = LocalSession.resumeProblem(rep, opts.build ?? BUILD_ID);
+    if (why) return { ok: false, reason: why };
+    let s;
+    try { s = new LocalSession(rep.setup, rep.seat); } catch { return { ok: false, reason: 'bad' }; }
+    const g = s.game;
+    const log = rep.log;
+    let ix = 0;
+    const slice = opts.slice ?? 30;
+    const now = () => (typeof performance !== 'undefined' ? performance.now() : Date.now());
+    while (g.tick < rep.ticks && !g.over) {
+      const t0 = now();
+      while (g.tick < rep.ticks && !g.over) {
+        while (ix < log.length && log[ix][0] < g.tick) ix++; // entries for ticks already run: cannot happen in a sane log
+        while (ix < log.length && log[ix][0] === g.tick) {
+          applyCommand(g, log[ix][1], log[ix][2]);
+          ix++;
+        }
+        step(g);
+        if (slice && now() - t0 > slice) break;
+      }
+      if (onProgress) onProgress(Math.min(1, g.tick / Math.max(1, rep.ticks)));
+      if (slice) await new Promise((r) => setTimeout(r, 0));
+    }
+    if (g.tick !== rep.ticks || (rep.hash !== undefined && hashGame(g) !== rep.hash)) return { ok: false, reason: 'hash' };
+    s.log = log.slice(0, ix);
+    s.sysq = rep.sysq ? rep.sysq.slice() : [];
+    s.paused = true;
+    s.events = [];
+    return { ok: true, session: s };
   }
 }
 

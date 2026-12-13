@@ -5,11 +5,17 @@ import { LocalSession, NetSession, ReplaySession, Net } from './session.js';
 import { GameUI } from './play.js';
 import { esc } from './hud.js';
 import { sfx, isMuted, setMuted, unlockAudio } from './audio.js';
+import { TutorialUI } from './tutorial-ui.js';
+import { tutorialSetup } from '../campaign/tutorial.js';
+import { createStore, browserStorage } from '../campaign/store.js';
+import { BRIEFINGS } from '../campaign/story.js';
 
 const $ = (id) => document.getElementById(id);
-const screens = ['home', 'skirmish', 'online', 'lobby', 'loading', 'result'];
+const screens = ['home', 'skirmish', 'online', 'lobby', 'loading', 'result', 'campaign', 'briefing', 'debrief'];
 const AI_LEVELS = [['easy', 'Easy'], ['normal', 'Normal'], ['hard', 'Hard']];
-const S = { ui: null, session: null, net: null, room: null, lastReplay: null, pendingJoin: null, token: sessionStorage.getItem('rift.token') || '' };
+const S = { ui: null, session: null, net: null, room: null, lastReplay: null, pendingJoin: null, token: sessionStorage.getItem('rift.token') || '', tut: null };
+let store = null;
+try { store = createStore(browserStorage(localStorage)); } catch { store = createStore({ get: () => null, set: () => {}, remove: () => {} }); }
 
 function show(id) {
   for (const s of screens) $(s).hidden = s !== id;
@@ -31,18 +37,112 @@ const playerName = () => (localStorage.getItem('rift.name') || '').slice(0, 24) 
 // ------------------------------------------------------------------ home
 function initHome() {
   $('btnSkirmish').onclick = () => { unlockAudio(); openSkirmish(); };
+  $('btnCampaign').onclick = () => { unlockAudio(); openCampaign(); };
+  campaignLabel();
   $('btnOnline').onclick = () => { unlockAudio(); openOnline(); };
   const snd = $('btnSound');
   const label = () => (snd.textContent = isMuted() ? '🔇 Sound off' : '🔊 Sound on');
   label();
   snd.onclick = () => { setMuted(!isMuted()); label(); };
-  for (const b of document.querySelectorAll('[data-back]')) b.onclick = () => { leaveOnline(); show('home'); };
+  for (const b of document.querySelectorAll('[data-back]')) b.onclick = () => { leaveOnline(); goHome(); };
   for (const f of FACTION_IDS) {
     const d = document.createElement('div');
     d.className = `faction ${f}`;
     d.innerHTML = `<b>${FACTIONS[f].name}</b><span>${FACTIONS[f].blurb}</span>`;
     $('factionList').appendChild(d);
   }
+}
+
+function goHome() {
+  campaignLabel();
+  show('home');
+}
+
+// ------------------------------------------------------------------ campaign (milestone 2: the tutorial only)
+// The campaign controller (campaign.js, the star map) comes next; for now the Campaign entry offers the tutorial and
+// resumes a tutorial battle in progress (docs/CAMPAIGN.md 5.6, 7, 8.1).
+const savedTutorial = () => { const b = store.loadBattle(); return b && b.kind === 'tutorial' ? b : null; };
+
+function campaignLabel() {
+  const b = $('btnCampaign');
+  if (b) b.querySelector('small').textContent = savedTutorial() ? 'Resume the tutorial battle' : 'Play the tutorial';
+}
+
+function openCampaign() {
+  const saved = savedTutorial();
+  $('cmpResume').hidden = !saved;
+  $('cmpResume').onclick = () => resumeTutorial();
+  $('cmpTutorial').textContent = saved ? 'Start the tutorial again' : 'Play the tutorial';
+  $('cmpTutorial').onclick = () => startTutorial();
+  $('cmpDone').hidden = !store.loadProfile().tutorialDone;
+  show('campaign');
+}
+
+function startTutorial() {
+  if (savedTutorial()) store.clearBattle();
+  runTutorial(new LocalSession(tutorialSetup(playerName()), 0), null, null, false);
+}
+
+async function resumeTutorial() {
+  const rep = savedTutorial();
+  if (!rep) return startTutorial();
+  show('loading');
+  $('loadText').textContent = 'Resuming the battle…';
+  $('loadBar').style.width = '0%';
+  const r = await LocalSession.resume(rep, (f) => ($('loadBar').style.width = `${Math.round(f * 100)}%`));
+  if (!r.ok) {
+    store.clearBattle();
+    toast('This battle could not be resumed after an update. It starts again.');
+    return startTutorial();
+  }
+  runTutorial(r.session, rep.tutorial || null, rep.story || null, true);
+}
+
+/** Write the tutorial battle in progress (never over a campaign battle). */
+function saveTutorial() {
+  const sess = S.session;
+  if (!S.tut || !sess || sess.game.over || S.tut.finished) return;
+  const cur = store.loadBattle();
+  if (cur && cur.kind !== 'tutorial') return;
+  store.saveBattle(sess.snapshot({ kind: 'tutorial', tutorial: S.tut.save(), story: S.ui && S.ui.story ? S.ui.story.snapshot() : null }));
+}
+
+function runTutorial(session, restore, storyRestore, resumed) {
+  if (S.tut) S.tut.destroy();
+  const brief = BRIEFINGS.kettle || { lines: [], objectives: [] };
+  const tut = new TutorialUI({
+    restore,
+    statsHTML: (g) => statsTable(g),
+    showScreen: (id) => show(id),
+    onEnd: (kind, result) => endTutorial(kind, result),
+  });
+  S.tut = tut;
+  startGame(session, {
+    campaign: { kind: 'tutorial' },
+    briefing: brief.lines, objectives: brief.objectives, storyRestore,
+    comms: store.loadProfile().comms,
+    onSave: () => saveTutorial(),
+    onFrame: (ui, now) => tut.frame(ui, now),
+    onEnd: () => {}, // the tutorial shows its own debrief (step 18) or restarts
+  });
+  const bar = $('resumeBar');
+  bar.hidden = !resumed;
+  $('resumeBtn').onclick = () => { bar.hidden = true; if (S.session) S.session.paused = false; };
+}
+
+function endTutorial(kind, result) {
+  if (savedTutorial()) store.clearBattle();
+  if (S.ui) { S.ui.destroy(); S.ui = null; }
+  if (S.tut) { S.tut.destroy(); S.tut = null; }
+  S.session = null;
+  $('resumeBar').hidden = true;
+  if (kind === 'restart') { startTutorial(); return; }
+  const prof = store.loadProfile();
+  prof.tutorialDone = true;
+  prof.tutorialTips = result && result.tips ? result.tips : [];
+  store.saveProfile(prof);
+  goHome();
+  toast(kind === 'won' ? 'Tutorial complete. Kettle Yard is yours.' : 'Tutorial skipped.');
 }
 
 // ------------------------------------------------------------------ skirmish setup
@@ -168,18 +268,22 @@ function startSkirmish() {
 }
 
 // ------------------------------------------------------------------ in game
-function startGame(session) {
+/** extra: GameUI options for a campaign battle (see play.js), plus `campaign` ({ kind }) */
+function startGame(session, extra = {}) {
   if (S.ui) S.ui.destroy();
+  if (!extra.campaign && S.tut) { S.tut.destroy(); S.tut = null; }
   S.session = session;
   show(null);
   $('menuBtn').onclick = () => openMenu();
   $('chatLog').innerHTML = '';
   $('chatWrap').hidden = !session.online;
   $('boxBtn').hidden = !matchMedia('(pointer: coarse)').matches;
+  $('resumeBar').hidden = true;
   S.ui = new GameUI(session, {
     onEnd: (game, sess) => endGame(game, sess),
     onMenu: () => openMenu(),
     chat: session.online ? () => openChat() : null,
+    ...extra,
   });
 }
 
@@ -197,10 +301,11 @@ function openMenu() {
     b.onclick = () => { sess.speed = Number(b.dataset.speed); openMenu(); };
   }
   $('menuResume').onclick = () => { m.hidden = true; if (local) sess.paused = false; };
-  $('menuSurrender').hidden = sess.seat < 0 || sess.game.over;
+  $('menuSurrender').hidden = sess.seat < 0 || sess.game.over || !!S.tut; // the tutorial cannot be lost (7)
   $('menuSurrender').onclick = () => { m.hidden = true; if (local) sess.paused = false; sess.send({ t: 'surrender' }); };
-  $('menuQuit').textContent = sess.online ? 'Leave game' : 'Quit to menu';
-  $('menuQuit').onclick = () => { m.hidden = true; quitGame(); };
+  $('menuQuit').textContent = S.tut ? 'Save and exit' : sess.online ? 'Leave game' : 'Quit to menu';
+  $('menuQuit').title = S.tut ? 'The battle resumes where you left it.' : '';
+  $('menuQuit').onclick = () => { m.hidden = true; if (S.tut) saveTutorial(); quitGame(); };
   const snd = $('menuSound');
   snd.textContent = isMuted() ? '🔇 Sound off' : '🔊 Sound on';
   snd.onclick = () => { setMuted(!isMuted()); openMenu(); };
@@ -208,10 +313,23 @@ function openMenu() {
 
 function quitGame() {
   if (S.ui) { S.ui.destroy(); S.ui = null; }
+  if (S.tut) { S.tut.destroy(); S.tut = null; }
+  $('resumeBar').hidden = true;
   const online = S.session && S.session.online;
   S.session = null;
   if (online) { S.net.send({ t: 'leave' }); S.room = null; openOnline(); }
-  else show('home');
+  else goHome();
+}
+
+/** The results table (the result screen; the campaign debrief shows it behind "Battle statistics"). */
+function statsTable(game) {
+  const mins = Math.floor(game.tick / 20 / 60), secs = Math.floor(game.tick / 20) % 60;
+  let html = `<p class="dim">Game time ${mins}:${String(secs).padStart(2, '0')}</p><table class="stats"><tr><th>Player</th><th>Faction</th><th>Units built</th><th>Units lost</th><th>Kills</th><th>Structures</th><th>Ore</th><th>Flux</th></tr>`;
+  for (const p of game.players) {
+    const s = p.stats;
+    html += `<tr><td><span class="swatch" style="background:${p.color}"></span>${esc(p.name)}${p.team === game.winner ? ' 🏆' : ''}</td><td>${FACTIONS[p.faction].name}</td><td>${s.unitsBuilt}</td><td>${s.unitsLost}</td><td>${s.kills}</td><td>${s.structuresBuilt}</td><td>${s.ore}</td><td>${s.flux}</td></tr>`;
+  }
+  return html + '</table>';
 }
 
 function endGame(game, sess) {
@@ -223,14 +341,7 @@ function endGame(game, sess) {
   $('resVerdict').className = `verdict ${!me ? '' : won ? 'win' : 'lose'}`;
   const winners = game.players.filter((p) => p.team === game.winner).map((p) => p.name);
   $('resTitle').textContent = game.winner < 0 ? 'Draw' : `${winners.join(' & ')} ${winners.length > 1 ? 'win' : 'wins'}`;
-  const mins = Math.floor(game.tick / 20 / 60), secs = Math.floor(game.tick / 20) % 60;
-  let html = `<p class="dim">Game time ${mins}:${String(secs).padStart(2, '0')}</p><table class="stats"><tr><th>Player</th><th>Faction</th><th>Units built</th><th>Units lost</th><th>Kills</th><th>Structures</th><th>Ore</th><th>Flux</th></tr>`;
-  for (const p of game.players) {
-    const s = p.stats;
-    html += `<tr><td><span class="swatch" style="background:${p.color}"></span>${esc(p.name)}${p.team === game.winner ? ' 🏆' : ''}</td><td>${FACTIONS[p.faction].name}</td><td>${s.unitsBuilt}</td><td>${s.unitsLost}</td><td>${s.kills}</td><td>${s.structuresBuilt}</td><td>${s.ore}</td><td>${s.flux}</td></tr>`;
-  }
-  html += '</table>';
-  $('resStats').innerHTML = html;
+  $('resStats').innerHTML = statsTable(game);
   if (sess instanceof LocalSession && !(sess instanceof ReplaySession)) {
     S.lastReplay = sess.replay();
     try { localStorage.setItem('rift.replay', JSON.stringify(S.lastReplay)); } catch { /* too big */ }
@@ -239,7 +350,7 @@ function endGame(game, sess) {
   $('resReplay').onclick = () => watchReplay(S.lastReplay);
   $('resHome').onclick = () => {
     if (S.ui) { S.ui.destroy(); S.ui = null; }
-    if (sess.online) { S.room = null; openOnline(); } else show('home');
+    if (sess.online) { S.room = null; openOnline(); } else goHome();
   };
   show('result');
 }
@@ -432,9 +543,10 @@ const m = location.hash.match(/room=([A-Za-z0-9]+)/);
 if (m) {
   S.pendingJoin = m[1].toUpperCase();
   openOnline();
-} else show('home');
+} else goHome();
 window.addEventListener('beforeunload', (e) => {
-  if (S.session && !S.session.game.over && S.session.seat >= 0) { e.preventDefault(); e.returnValue = ''; }
+  // a tutorial battle is saved on pagehide and resumes, so it needs no warning
+  if (S.session && !S.session.game.over && S.session.seat >= 0 && !S.tut) { e.preventDefault(); e.returnValue = ''; }
 });
 // debug hook for automated browser tests
 if (location.hash.includes('debug')) {
@@ -444,5 +556,5 @@ if (location.hash.includes('debug')) {
     S.ui.cam.zoom = view.zoom;
     S.ui.centerOn(view.x, view.y);
   };
-  window.__rift = { S, TYPES, startSkirmish, openSkirmish, SK, gallery };
+  window.__rift = { S, TYPES, startSkirmish, openSkirmish, SK, gallery, startTutorial, resumeTutorial, store };
 }

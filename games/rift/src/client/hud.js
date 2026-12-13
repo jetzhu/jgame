@@ -49,6 +49,61 @@ export class Hud {
     this.buttons = [];
     this.cardEl.addEventListener('mousemove', (ev) => this.showTip(ev));
     this.cardEl.addEventListener('mouseleave', () => (this.tip.hidden = true));
+    this.initGroups();
+  }
+
+  // ------------------------------------------------------------------ group chips (docs/CAMPAIGN.md 7.2)
+  // Four chips beside the selection panel. Tap an empty chip: save the selection. Tap a filled chip: select the
+  // group (twice: centre on it). Press and hold a filled chip: replace it with the current selection.
+  initGroups() {
+    const box = el('groups');
+    this.groupsEl = box;
+    this.groupSig = '';
+    if (!box) return;
+    box.hidden = this.ui.seat < 0;
+    box.innerHTML = '';
+    for (let n = 1; n <= 4; n++) {
+      const b = document.createElement('button');
+      b.className = 'grp';
+      b.id = `grp${n}`;
+      b.dataset.n = n;
+      b.title = `Group ${n}: tap to save or select, hold to replace`;
+      b.innerHTML = `<kbd>${n}</kbd><span></span>`;
+      let timer = 0, held = false;
+      const down = (ev) => {
+        ev.preventDefault();
+        held = false;
+        clearTimeout(timer);
+        if (this.ui.group(n).length) timer = setTimeout(() => { held = true; this.ui.groupSet(n); this.message(`Group ${n} replaced`); }, 550);
+      };
+      const up = (ev) => {
+        ev.preventDefault();
+        clearTimeout(timer);
+        if (held) return;
+        if (this.ui.group(n).length) this.ui.groupRecall(n);
+        else if (this.ui.ownSelected().length) { this.ui.groupSet(n); this.message(`Group ${n} saved`); }
+      };
+      b.addEventListener('pointerdown', down);
+      b.addEventListener('pointerup', up);
+      b.addEventListener('pointerleave', () => clearTimeout(timer));
+      b.addEventListener('contextmenu', (ev) => ev.preventDefault());
+      box.appendChild(b);
+    }
+    this.updateGroups(true);
+  }
+
+  updateGroups(force) {
+    if (!this.groupsEl || this.ui.seat < 0) return;
+    const G = this.ui.groups || {};
+    const counts = [1, 2, 3, 4].map((n) => (G[n] || []).filter((id) => { const e = this.ui.game.byId.get(id); return e && !e.dead; }).length);
+    const sig = counts.join(',');
+    if (!force && sig === this.groupSig) return;
+    this.groupSig = sig;
+    counts.forEach((c, i) => {
+      const b = this.groupsEl.children[i];
+      b.classList.toggle('filled', c > 0);
+      b.querySelector('span').textContent = c ? String(c) : '+';
+    });
   }
 
   // ------------------------------------------------------------------ top bar
@@ -63,6 +118,7 @@ export class Hud {
       sup.textContent = `${pl.supply}/${pl.supplyCap}`;
       sup.parentElement.classList.toggle('blocked', pl.supply >= pl.supplyCap && pl.supplyCap < MAX_SUPPLY);
     }
+    this.updateGroups(false);
     const s = Math.floor(game.tick / TPS);
     el('clock').textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
   }

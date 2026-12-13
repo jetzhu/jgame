@@ -1,0 +1,136 @@
+// Resuming a battle (docs/CAMPAIGN.md 5.3, 5.6, tests of 10.2): a game rebuilt from { setup, log } reaches the same
+// hash at the same tick, with system commands in the log; a changed build id or a hash mismatch reports a restart.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { hashGame } from '../src/sim/game.js';
+import { LocalSession, ReplaySession, BUILD_ID } from '../src/client/session.js';
+import { tutorialSetup } from '../src/campaign/tutorial.js';
+
+const skirmish = () => ({
+  seed: -123456789, map: 'kettle',
+  players: [
+    { name: 'A', faction: 'forge', team: 0, ai: 'normal' },
+    { name: 'B', faction: 'thorn', team: 1, ai: 'normal' },
+  ],
+});
+
+/** A session with player commands and system commands sprinkled over `ticks` ticks. */
+function played(setup, ticks) {
+  const s = new LocalSession(setup, 0);
+  for (let i = 0; i < ticks; i++) {
+    const g = s.game;
+    if (i === 10) s.system({ t: 'grant', seat: 0, ore: 300 });
+    if (i === 30) s.system({ t: 'spawn', seat: 1, type: 't_skitter', n: 3, tx: 38, ty: 38, amove: [10, 10] });
+    if (i % 97 === 5) {
+      const ws = g.ents.filter((e) => !e.dead && e.owner === 0 && e.t === 'f_worker');
+      const ore = g.ents.find((e) => !e.dead && e.t === 'ore');
+      if (ws.length && ore) s.send({ t: 'gather', ids: ws.map((e) => e.id), target: ore.id });
+    }
+    if (i === 200) s.send({ t: 'train', ids: [g.ents.find((e) => e.owner === 0 && e.t === 'f_hub').id], type: 'f_worker' });
+    s.tick();
+  }
+  return s;
+}
+
+test('LocalSession.system: its own queue, applied as seat -1 before the next tick even if sent while paused, and logged', () => {
+  const s = new LocalSession(tutorialSetup('T'), 0);
+  s.paused = true;
+  s.send({ t: 'stop', ids: [1] });
+  s.system({ t: 'grant', seat: 0, ore: 100 });
+  assert.equal(s.pending.length, 0, 'send() drops commands while paused');
+  assert.equal(s.sysq.length, 1, 'system() queues while paused');
+  s.update(1000);
+  assert.equal(s.game.tick, 0, 'nothing runs while paused');
+  s.paused = false;
+  s.update(50);
+  assert.equal(s.game.tick, 1);
+  assert.equal(s.game.players[0].ore, 400);
+  assert.deepEqual(s.log[0], [0, -1, { t: 'grant', seat: 0, ore: 100 }]);
+});
+
+test('a game rebuilt from { setup, log } reaches the same hash at the same tick (system commands in the log)', async () => {
+  for (const setup of [tutorialSetup('T'), skirmish()]) {
+    const s = played(setup, 900);
+    assert.ok(s.log.some((l) => l[1] === -1), 'system commands logged');
+    const rep = JSON.parse(JSON.stringify(s.snapshot({ kind: 'test', tutorial: { step: 7 } })));
+    assert.equal(rep.build, BUILD_ID);
+    assert.equal(rep.ticks, 900);
+    assert.equal(rep.kind, 'test');
+    let calls = 0;
+    const r = await LocalSession.resume(rep, () => calls++, { slice: 0 });
+    assert.ok(r.ok, `resume failed: ${r.reason}`);
+    assert.equal(r.session.game.tick, s.game.tick);
+    assert.equal(hashGame(r.session.game), hashGame(s.game));
+    assert.ok(r.session.paused, 'resumed paused');
+    assert.equal(r.session.log.length, s.log.length);
+    assert.ok(calls >= 1);
+    // both continue identically
+    for (const x of [s, r.session]) {
+      x.system({ t: 'grant', seat: 1, ore: 50 });
+      for (let i = 0; i < 300; i++) x.tick();
+    }
+    assert.equal(hashGame(r.session.game), hashGame(s.game));
+  }
+});
+
+test('resume in slices (the browser path) gives the same game', async () => {
+  const s = played(skirmish(), 600);
+  const rep = JSON.parse(JSON.stringify(s.snapshot()));
+  const fr = [];
+  const r = await LocalSession.resume(rep, (f) => fr.push(f), { slice: 1 });
+  assert.ok(r.ok);
+  assert.equal(hashGame(r.session.game), hashGame(s.game));
+  assert.equal(fr[fr.length - 1], 1);
+  for (let i = 1; i < fr.length; i++) assert.ok(fr[i] >= fr[i - 1]);
+});
+
+test('a changed build id or a hash mismatch reports a restart; a malformed entry too', async () => {
+  const s = played(tutorialSetup('T'), 300);
+  const rep = JSON.parse(JSON.stringify(s.snapshot()));
+  assert.deepEqual(await LocalSession.resume({ ...rep, build: 'other' }, null, { slice: 0 }), { ok: false, reason: 'build' });
+  assert.deepEqual(await LocalSession.resume({ ...rep, hash: (rep.hash + 1) | 0 }, null, { slice: 0 }), { ok: false, reason: 'hash' });
+  // a log edited behind our back changes the game: the hash catches it
+  const log = rep.log.map((l) => (l[1] === -1 && l[2].t === 'grant' ? [l[0], -1, { ...l[2], ore: 1 }] : l));
+  assert.deepEqual(await LocalSession.resume({ ...rep, log }, null, { slice: 0 }), { ok: false, reason: 'hash' });
+  for (const bad of [null, {}, { ...rep, log: null }, { ...rep, ticks: -1 }, { ...rep, ticks: 1.5 }]) {
+    assert.equal((await LocalSession.resume(bad, null, { slice: 0 })).reason, 'bad');
+  }
+  assert.equal(LocalSession.resumeProblem(rep), null);
+  assert.equal(LocalSession.resumeProblem(rep, 'v2'), 'build');
+});
+
+test('system commands queued but not applied yet are saved and resumed (paused save right after a tutorial spawn)', async () => {
+  const s = played(tutorialSetup('T'), 120);
+  const spawn = { t: 'spawn', seat: 1, type: 't_skitter', n: 2, tx: 30, ty: 30, amove: [10, 10] };
+  s.paused = true; // pause menu or hidden tab: the director/tutorial already counts the command as sent
+  s.system(spawn);
+  s.system({ t: 'grant', seat: 0, ore: 75 });
+  const rep = JSON.parse(JSON.stringify(s.snapshot({ tutorial: { step: 14 } })));
+  assert.equal(rep.log.filter((l) => l[1] === -1 && l[0] >= 120).length, 0, 'not applied yet, so not in the log');
+  assert.deepEqual(rep.sysq, [spawn, { t: 'grant', seat: 0, ore: 75 }]);
+  const r = await LocalSession.resume(rep, null, { slice: 0 });
+  assert.ok(r.ok, `resume failed: ${r.reason}`);
+  assert.deepEqual(r.session.sysq, rep.sysq);
+  for (const x of [s, r.session]) {
+    x.paused = false;
+    for (let i = 0; i < 200; i++) x.tick();
+  }
+  assert.equal(hashGame(r.session.game), hashGame(s.game));
+  assert.deepEqual(r.session.log, s.log, 'the queued commands land in the log at the same tick');
+  assert.ok(r.session.log.some((l) => l[0] === 120 && l[1] === -1 && l[2].t === 'spawn'));
+  // older entries without sysq still resume; a malformed one does not
+  const { sysq, ...old } = rep;
+  assert.equal(sysq.length, 2);
+  const r2 = await LocalSession.resume(old, null, { slice: 0 });
+  assert.ok(r2.ok);
+  assert.deepEqual(r2.session.sysq, []);
+  for (const bad of [{ ...rep, sysq: 'x' }, { ...rep, sysq: [null] }]) assert.equal(LocalSession.resumeProblem(bad), 'bad');
+});
+
+test('a replay of a log with system commands matches the live game', () => {
+  const s = played(tutorialSetup('T'), 500);
+  const rp = new ReplaySession(s.replay());
+  while (rp.game.tick < s.game.tick) rp.update(50);
+  assert.equal(rp.game.tick, s.game.tick);
+  assert.equal(hashGame(rp.game), hashGame(s.game));
+});

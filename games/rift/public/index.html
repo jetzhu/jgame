@@ -7,7 +7,7 @@
   <meta name="description" content="Rift Command: a free real-time strategy game in your browser. Build a base, gather ore and flux, command three unique factions against the computer or friends online. No login.">
   <meta name="theme-color" content="#0b1016">
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="style.css?v=3a552bbac1">
+  <link rel="stylesheet" href="style.css?v=66e5f81de7">
 </head>
 <body>
   <canvas id="game"></canvas>
@@ -20,9 +20,37 @@
       <div class="res supply" title="Supply (used / capacity)"><i></i><span id="resSupply">0/0</span></div>
       <div class="clock" id="clock">0:00</div>
       <button id="boxBtn" class="ghost" hidden title="Box select (touch)">⬚ Select</button>
+      <button id="logBtn" class="ghost" hidden title="Comms log (L)">✉ Log</button>
       <button id="menuBtn" class="ghost" title="Menu (F10)">☰ Menu</button>
     </div>
     <div id="alerts"></div>
+    <!-- campaign battles (docs/CAMPAIGN.md 7.2, 8.5): objective line, radio, tip slot, group chips, tutorial panel -->
+    <div id="objective" hidden></div>
+    <div id="commsStack"><div id="radio" hidden></div><div id="tipSlot" hidden></div></div>
+    <div id="radioTicker" hidden></div>
+    <div id="groups"></div>
+    <div id="tutPanel" hidden>
+      <img id="tutFace" class="face" width="48" height="48" alt="">
+      <div class="tbody">
+        <div class="thead"><b id="tutTitle"></b><span id="tutCount"></span><button id="tutChev" class="chev" title="Show more">▾</button></div>
+        <p id="tutText"></p>
+        <p id="tutControl" class="ctl"></p>
+        <p id="tutExtra" class="extra" hidden></p>
+        <div id="tutDots"></div>
+        <div class="tbtns">
+          <button id="tutContinue" class="tb primary">Continue</button>
+          <button id="tutSkip" class="tb" hidden>Skip step</button>
+          <button id="tutSkipAll" class="tb quiet">Skip tutorial</button>
+        </div>
+        <div id="tutConfirm" hidden><span id="tutConfirmText"></span><button id="tutYes" class="tb">Skip</button><button id="tutNo" class="tb primary">Stay</button></div>
+      </div>
+    </div>
+    <div id="tutHl"></div>
+    <div id="commsLog" hidden>
+      <div class="clhead"><b>Comms log</b><button id="commsLogClose" class="ghost" title="Close (L)">✕</button></div>
+      <div id="commsLogList"></div>
+    </div>
+    <div id="resumeBar" hidden><button id="resumeBtn" class="big primary">▶ Resume battle</button></div>
     <div id="chatWrap" hidden>
       <div id="chatLog"></div>
       <form id="chatForm" hidden><input id="chatInput" maxlength="200" placeholder="Say something… (Enter)" autocomplete="off"></form>
@@ -40,7 +68,8 @@
     <div class="card title">
       <h1>RIFT <span>COMMAND</span></h1>
       <p class="tag">Real-time strategy in your browser. Build, expand, outplay.</p>
-      <button class="big primary" id="btnSkirmish">Play vs computer <small>Skirmish</small></button>
+      <button class="big primary" id="btnCampaign">Campaign <small>Play the tutorial</small></button>
+      <button class="big" id="btnSkirmish">Play vs computer <small>Skirmish</small></button>
       <button class="big" id="btnOnline">Play online <small>Friends + computer players</small></button>
       <div id="factionList"></div>
       <div class="row small">
@@ -48,6 +77,53 @@
         <a class="link" href="about.html">How to play · About</a>
         <a class="link" href="/">More games</a>
       </div>
+    </div>
+  </section>
+
+  <!-- ===================== campaign menu ===================== -->
+  <section class="screen" id="campaign" hidden>
+    <div class="card">
+      <h2>Campaign <small class="dim">The Cinder Reach</small></h2>
+      <p class="dim small">Kettle Yard, the last Union pump yard in the Cinder Reach, stopped answering nine days ago. Start with the tutorial: about ten minutes, and Chief Engineer Varga talks you through it.</p>
+      <button class="big primary" id="cmpResume" hidden>Resume the tutorial battle</button>
+      <button class="big" id="cmpTutorial">Play the tutorial</button>
+      <p class="dim small" id="cmpDone" hidden>Tutorial complete. The star map arrives in a later update.</p>
+      <div class="row"><button class="big" data-back>Back</button></div>
+    </div>
+  </section>
+
+  <!-- ===================== campaign briefing (comms.js renderBriefing) ===================== -->
+  <section class="screen" id="briefing" hidden>
+    <div class="card wide brief">
+      <div class="kicker" id="brfKicker"></div>
+      <div class="brfhead"><div id="brfPreview"></div><h2 id="brfTitle"></h2></div>
+      <div id="brfLines" class="lines"></div>
+      <h3>Objectives</h3>
+      <ul id="brfObjectives" class="objectives"></ul>
+      <div class="fold" id="brfIntel" hidden><button class="link">Intel ▸</button></div>
+      <div id="brfIntelBody" hidden></div>
+      <div class="row">
+        <button class="big" id="brfBack">Back to the map</button>
+        <button class="big primary" id="brfBegin">Begin</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===================== campaign debrief (comms.js renderDebrief) ===================== -->
+  <section class="screen" id="debrief" hidden>
+    <div class="card wide brief">
+      <div class="verdict" id="dbfVerdict">VICTORY</div>
+      <h2 id="dbfTitle"></h2>
+      <div id="dbfLines" class="lines"></div>
+      <ul id="dbfObjectives" class="objectives"></ul>
+      <ul id="dbfResults" class="results"></ul>
+      <div id="dbfBeat" class="lines beat" hidden></div>
+      <div class="fold" id="dbfRecapRow" hidden><button class="link">Comms recap ▸</button></div>
+      <div id="dbfRecap" class="lines" hidden></div>
+      <div class="fold" id="dbfStatsRow" hidden><button class="link">Battle statistics ▸</button></div>
+      <div id="dbfStats" hidden></div>
+      <div class="row" id="dbfChoices"></div>
+      <div class="row"><button class="big primary" id="dbfContinue">Continue</button></div>
     </div>
   </section>
 
@@ -137,12 +213,12 @@
       <button class="big" id="menuSound">🔊 Sound on</button>
       <button class="big danger" id="menuSurrender">Surrender</button>
       <button class="big" id="menuQuit">Quit to menu</button>
-      <p class="dim small keys">Right click: order · A: attack-move · S: stop · H: hold · B: build · Ctrl+1–9: groups · F1: idle worker · Space: last alert · Shift: queue orders</p>
+      <p class="dim small keys">Right click: order · A: attack-move · S: stop · H: hold · B: build · Shift+1–9: save group, 1–9: select it · L: comms log · F1: idle worker · Space: last alert · Shift: queue orders</p>
     </div>
   </section>
 
   <div id="toast" hidden></div>
   <noscript><p class="noscript">Rift Command needs JavaScript.</p></noscript>
-  <script type="module" src="app.js?v=3a552bbac1"></script>
+  <script type="module" src="app.js?v=66e5f81de7"></script>
 </body>
 </html>

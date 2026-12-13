@@ -82,8 +82,13 @@ const SOUNDS = {
   alert: () => { tone(520, 0.18, 'square', 0.08); tone(390, 0.25, 'square', 0.08, 1, 0.2); },
   victory: () => [523, 659, 784, 1046].forEach((f, i) => tone(f, 0.4, 'triangle', 0.12, 1, i * 0.15)),
   defeat: () => [392, 330, 262, 196].forEach((f, i) => tone(f, 0.45, 'triangle', 0.12, 1, i * 0.18)),
+  // radio blips per speaker family (docs/CAMPAIGN.md 8.5): Forge click, Thornkin wet chirp, Accord chime, Board two-tone
+  blip_forge: () => { noise(0.025, 3800, 3, 0.1); tone(1250, 0.04, 'square', 0.035, 0.9, 0.03); },
+  blip_thorn: () => { tone(320, 0.14, 'sine', 0.09, 2.4); noise(0.08, 900, 5, 0.05, 'bandpass', 0.03); },
+  blip_lumen: () => { tone(1568, 0.5, 'sine', 0.05); tone(2349, 0.42, 'sine', 0.03, 1, 0.05); },
+  blip_board: () => { tone(880, 0.09, 'triangle', 0.06); tone(660, 0.12, 'triangle', 0.06, 1, 0.1); },
 };
-const MIN_GAP = { bullet: 50, spit: 60, bite: 60, beam: 60, shell: 80, cannon: 90, arc: 90, boom: 70, bigboom: 150, select: 40, move: 60, trained: 120 };
+const MIN_GAP = { bullet: 50, spit: 60, bite: 60, beam: 60, shell: 80, cannon: 90, arc: 90, boom: 70, bigboom: 150, select: 40, move: 60, trained: 120, blip_forge: 250, blip_thorn: 250, blip_lumen: 250, blip_board: 250 };
 
 export function sfx(name) {
   if (muted || !SOUNDS[name]) return;
@@ -93,3 +98,6 @@ export function sfx(name) {
   lastPlay.set(name, now);
   try { SOUNDS[name](); } catch { /* audio not available */ }
 }
+
+/** The radio blip of a speaker family ('forge' | 'thorn' | 'lumen' | 'board'). */
+export function blip(family) { sfx(`blip_${family || 'forge'}`); }

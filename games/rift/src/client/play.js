@@ -1,4 +1,8 @@
 // In-game controller: owns the camera, selection, input modes, control groups and the frame loop.
+// Campaign battles (setup.scenario.client present, docs/CAMPAIGN.md 5.4-5.6, 7.2, 8.5) also get: the story director
+// (evaluated about four times a second and on every batch of events) feeding the radio panel; client.reveal applied
+// to the vision; input flags for the tutorial (this.used); map marks (this.marks: rings with an edge arrow when off
+// screen); the end of the battle when the commander's own seat is defeated; and autosave triggers (opts.onSave).
 import { TYPES, FACTIONS } from '../sim/data.js';
 import { TILE } from '../sim/math.js';
 import { canPlace } from '../sim/game.js';
@@ -6,13 +10,23 @@ import { walkTile } from '../sim/path.js';
 import { Renderer, unitBoost } from './render.js';
 import { Vision } from './vision.js';
 import { Hud } from './hud.js';
-import { sfx } from './audio.js';
+import { sfx, blip } from './audio.js';
+import { createDirector } from '../campaign/director.js';
+import { BANKS, SPEAKERS } from '../campaign/story.js';
+import { Radio, TOUCH_STORY_MS } from './comms.js';
 
 const EDGE = 10;
 const ZMIN = 14, ZMAX = 56;
 
 export class GameUI {
-  /** opts: { onEnd(game, session), onMenu(), chat(text) } */
+  /**
+   * opts: { onEnd(game, session, info), onMenu(), chat(text),
+   *   campaign only: comms ('all' | 'story' | 'off'), storyRestore (director.snapshot() of a resumed battle),
+   *   briefing ([[speaker, text]] seeded into the comms log), objectives ([text], the line under the clock),
+   *   onSave(reason) (write the battle in progress: 'timer' every 30 s of play, 'pause', 'hidden', 'pagehide'),
+   *   onFrame(ui, now) (called every frame after drawing; the tutorial UI hangs off it) }
+   * onEnd's info is { eliminated: true } when the commander's seat was defeated while an ally fought on.
+   */
   constructor(session, opts) {
     this.session = session;
     this.game = session.game;
@@ -44,17 +58,77 @@ export class GameUI {
     this.lastFrame = performance.now();
     this.ended = false;
     this.touchBox = false;
+    this.used = { pan: false, minimap: false, group1recall: false }; // input flags for the tutorial (7.3)
+    this.marks = []; // map marks: { x, y, r (tiles), color } in world sub-tiles; off screen they get an edge arrow
+    this.client = (session.setup && session.setup.scenario && session.setup.scenario.client) || null;
     // camera starts on our base
     const startSeat = this.seat >= 0 ? this.seat : (session.watchSeat ?? 0);
     const sp = g.players[startSeat] || g.players[0];
     if (window.innerWidth < 700) this.cam.zoom = 24;
     this.centerOn(sp.startX, sp.startY);
+    if (this.client && !this.spectator) this.initCampaign(opts);
     this.vision.update(g);
     this.bind();
     this.hud.refreshCard(true);
     this.hud.updatePanel(true);
     this.resize();
     requestAnimationFrame((t) => this.frame(t));
+  }
+
+  // ------------------------------------------------------------------ campaign
+  initCampaign(opts) {
+    const g = this.game, c = this.client;
+    // reveal: discs [tx, ty, r] marked explored at the start; enemy structures in them are remembered
+    for (const d of Array.isArray(c.reveal) ? c.reveal : []) {
+      const [cx, cy, r] = d;
+      for (let y = cy - r; y <= cy + r; y++)
+        for (let x = cx - r; x <= cx + r; x++) {
+          if (x < 0 || y < 0 || x >= g.map.w || y >= g.map.h || (x - cx) ** 2 + (y - cy) ** 2 > r * r) continue;
+          this.vision.explored[y * g.map.w + x] = 1;
+        }
+      for (const e of g.ents) {
+        if (e.dead || e.owner < 0 || this.allies.has(e.owner) || TYPES[e.t].kind !== 'building') continue;
+        if ((e.x / TILE - cx) ** 2 + (e.y / TILE - cy) ** 2 <= r * r) this.vision.memory.set(e.id, { t: e.t, x: e.x, y: e.y, owner: e.owner });
+      }
+    }
+    const touch = matchMedia('(pointer: coarse)').matches;
+    this.story = createDirector({
+      script: c.script || [], seat: c.seat ?? this.seat, seed: g.seed, banks: BANKS, comms: opts.comms || 'all', restore: opts.storyRestore || null,
+      storyMinMs: touch ? TOUCH_STORY_MS : 0, // the touch story card stays 12 s (8.5): hold the next line as long
+    });
+    this.radio = new Radio({ touch, onDismiss: () => this.story.dismiss() });
+    this.radio.logLines(opts.briefing || []);
+    this.lastStory = 0;
+    this.playMs = 0;
+    const obj = document.getElementById('objective');
+    if (obj) { obj.textContent = (opts.objectives || []).join(' '); obj.hidden = !(opts.objectives || []).length; }
+    if (opts.onSave) {
+      const hidden = () => { if (document.visibilityState === 'hidden') this.save('hidden'); };
+      this.saveHandlers = [['visibilitychange', hidden, document], ['pagehide', () => this.save('pagehide'), window]];
+      for (const [ev, fn, t] of this.saveHandlers) t.addEventListener(ev, fn);
+    }
+  }
+  save(reason) {
+    if (!this.opts.onSave || this.ended || this.game.over) return;
+    try { this.opts.onSave(reason); } catch { /* the controller's problem; never break the frame loop */ }
+  }
+  /** Run the director: on every batch of events and about four times a second. */
+  runStory(evs, now) {
+    if (!this.story) return;
+    const out = this.story.update(this.game, evs, (x, y) => this.vision.visibleAt(x, y), now);
+    for (const c of out.cmds) this.session.system && this.session.system(c);
+    for (const l of out.log) this.radio.log(l);
+    for (const l of out.lines) this.showLine(l, now);
+  }
+  showLine(l, now) {
+    this.radio.show(l, now);
+    const sp = SPEAKERS[l.speaker];
+    blip(sp ? sp.blip : 'forge');
+  }
+  /** An ad-hoc radio line (the tutorial): queued through the director, so it obeys the same queue. */
+  say(line, pri = 'story') {
+    if (!this.story) return;
+    this.story.say(line, this.animT ?? 0, pri);
   }
 
   // ------------------------------------------------------------------ helpers
@@ -158,8 +232,10 @@ export class GameUI {
     on(mm, 'mousedown', (e) => {
       e.preventDefault();
       const [x, y] = mmAct(e);
-      if (e.button === 2 || (this.mode && e.button === 0)) { this.commandAt(Math.round(x), Math.round(y), null, e.shiftKey, e.button === 2); return; }
+      // with Move or Attack armed a left click on the minimap gives the target point (7.2)
+      if (e.button === 2 || (this.mode && this.mode.k !== 'build' && e.button === 0)) { this.commandAt(Math.round(x), Math.round(y), null, e.shiftKey, e.button === 2); return; }
       this.mmDrag = true;
+      this.used.minimap = true;
       this.centerOn(x, y);
     });
     on(window, 'mousemove', (e) => { if (this.mmDrag) { const [x, y] = mmAct(e); this.centerOn(x, y); } });
@@ -168,8 +244,16 @@ export class GameUI {
     on(c, 'touchstart', (e) => this.onTouch(e, 'start'), { passive: false });
     on(c, 'touchmove', (e) => this.onTouch(e, 'move'), { passive: false });
     on(c, 'touchend', (e) => this.onTouch(e, 'end'), { passive: false });
-    on(mm, 'touchstart', (e) => { e.preventDefault(); const t = e.touches[0]; const [x, y] = mmAct(t); this.centerOn(x, y); }, { passive: false });
-    on(mm, 'touchmove', (e) => { e.preventDefault(); const t = e.touches[0]; const [x, y] = mmAct(t); this.centerOn(x, y); }, { passive: false });
+    on(mm, 'touchstart', (e) => {
+      e.preventDefault();
+      const t = e.touches[0];
+      const [x, y] = mmAct(t);
+      if (this.mode && this.mode.k !== 'build') { this.mmOrder = true; this.commandAt(Math.round(x), Math.round(y), null, false, false); return; }
+      this.mmOrder = false;
+      this.used.minimap = true;
+      this.centerOn(x, y);
+    }, { passive: false });
+    on(mm, 'touchmove', (e) => { e.preventDefault(); if (this.mmOrder) return; const t = e.touches[0]; const [x, y] = mmAct(t); this.centerOn(x, y); }, { passive: false });
     const boxBtn = document.getElementById('boxBtn');
     if (boxBtn) on(boxBtn, 'click', () => { this.touchBox = !this.touchBox; boxBtn.classList.toggle('on', this.touchBox); });
   }
@@ -177,6 +261,11 @@ export class GameUI {
   destroy() {
     this.running = false;
     for (const [t, ev, fn, o] of this.handlers) t.removeEventListener(ev, fn, o);
+    for (const [ev, fn, t] of this.saveHandlers || []) t.removeEventListener(ev, fn);
+    this.saveHandlers = null;
+    if (this.radio) this.radio.destroy();
+    const obj = document.getElementById('objective');
+    if (obj) obj.hidden = true;
   }
 
   resize() {
@@ -213,6 +302,7 @@ export class GameUI {
     this.mouse.x = e.clientX; this.mouse.y = e.clientY;
     if (e.target === this.canvas) this.mouse.in = true;
     if (this.pan) {
+      this.used.pan = true;
       this.cam.x = this.pan.cx - (e.clientX - this.pan.x) / this.cam.zoom;
       this.cam.y = this.pan.cy - (e.clientY - this.pan.y) / this.cam.zoom;
       this.clampCam();
@@ -392,23 +482,17 @@ export class GameUI {
       if (this.sub) { this.sub = null; this.hud.refreshCard(true); }
       return;
     }
-    if (/^[0-9]$/.test(k)) {
+    // Shift+digit is ")!@#..." on many layouts: read the digit from the physical key as well
+    const digit = /^[0-9]$/.test(k) ? k : /^Digit[0-9]$/.test(e.code || '') && (e.shiftKey || e.ctrlKey || e.metaKey) ? e.code.slice(5) : null;
+    if (digit !== null) {
       e.preventDefault();
-      const n = Number(k);
-      if (e.ctrlKey || e.metaKey) { this.groups[n] = this.sel.slice(); this.hud.message(`Control group ${n} set`); return; }
-      if (e.shiftKey) { this.groups[n] = [...new Set((this.groups[n] || []).concat(this.sel))]; return; }
-      const ids = (this.groups[n] || []).filter((id) => { const x = this.game.byId.get(id); return x && !x.dead; });
-      this.groups[n] = ids;
-      if (!ids.length) return;
-      const now = performance.now();
-      if (this.lastGroupTap.n === n && now - this.lastGroupTap.t < 350) {
-        const e0 = this.game.byId.get(ids[0]);
-        this.centerOn(e0.x, e0.y);
-      }
-      this.lastGroupTap = { n, t: now };
-      this.setSelection(ids);
+      const n = Number(digit);
+      if (e.ctrlKey || e.metaKey) { this.groupSet(n); this.hud.message(`Control group ${n} set`); return; }
+      if (e.shiftKey) { this.groupAdd(n); return; }
+      this.groupRecall(n);
       return;
     }
+    if ((k === 'l' || k === 'L') && this.radio && !e.ctrlKey && !e.metaKey && !e.altKey) { e.preventDefault(); this.radio.toggleLog(); return; }
     if (k === 'F1') { e.preventDefault(); this.idleWorker(); return; }
     if (k === ' ') { e.preventDefault(); if (this.lastAlert) this.centerOn(this.lastAlert.x, this.lastAlert.y); return; }
     if (k.startsWith('Arrow')) { this.keys.add(k); e.preventDefault(); return; }
@@ -417,6 +501,30 @@ export class GameUI {
     if (e.ctrlKey || e.metaKey || e.altKey) return;
     if (this.hud.hotkey(k, e)) { e.preventDefault(); return; }
     if (k === 'Tab') e.preventDefault();
+  }
+
+  // ------------------------------------------------------------------ control groups (keys and the group chips)
+  /** live ids of group n (dead ones pruned) */
+  group(n) {
+    const ids = (this.groups[n] || []).filter((id) => { const x = this.game.byId.get(id); return x && !x.dead; });
+    this.groups[n] = ids;
+    return ids;
+  }
+  groupSet(n) { this.groups[n] = this.ownSelected().map((e) => e.id); this.hud.updateGroups(true); }
+  groupAdd(n) { this.groups[n] = [...new Set(this.group(n).concat(this.ownSelected().map((e) => e.id)))]; this.hud.updateGroups(true); }
+  /** select group n; a second recall within 350 ms centres the view on it */
+  groupRecall(n) {
+    const ids = this.group(n);
+    if (!ids.length) return false;
+    const now = performance.now();
+    if (this.lastGroupTap.n === n && now - this.lastGroupTap.t < 350) {
+      const e0 = this.game.byId.get(ids[0]);
+      this.centerOn(e0.x, e0.y);
+    }
+    this.lastGroupTap = { n, t: now };
+    this.setSelection(ids);
+    if (n === 1) this.used.group1recall = true;
+    return true;
   }
 
   idleWorker() {
@@ -463,6 +571,7 @@ export class GameUI {
       if (Math.hypot(t.clientX - this.touch.x0, t.clientY - this.touch.y0) > 12) this.touch.moved = true;
       if (this.box) { this.box.x1 = t.clientX; this.box.y1 = t.clientY; return; }
       if (this.touch.moved) {
+        this.used.pan = true;
         this.cam.x = this.touch.cx - (t.clientX - this.touch.x0) / this.cam.zoom;
         this.cam.y = this.touch.cy - (t.clientY - this.touch.y0) / this.cam.zoom;
         this.clampCam();
@@ -524,11 +633,22 @@ export class GameUI {
       if (this.mouse.y <= EDGE) dy -= 1;
       if (this.mouse.y >= window.innerHeight - EDGE) dy += 1;
     }
-    if (dx || dy) { this.cam.x += (dx * sp * dt) / 1000 / 1; this.cam.y += (dy * sp * dt) / 1000; this.clampCam(); }
+    if (dx || dy) { this.cam.x += (dx * sp * dt) / 1000 / 1; this.cam.y += (dy * sp * dt) / 1000; this.clampCam(); this.used.pan = true; }
     // events
     const evs = this.session.drainEvents();
     if (evs.length) this.handleEvents(evs, anim);
     if (now - this.lastVis > 180) { this.vision.update(g); this.lastVis = now; }
+    if (this.story) {
+      if (evs.length || now - this.lastStory >= 250) { this.lastStory = now; this.runStory(evs, anim); }
+      this.radio.tick(anim);
+      // autosave: every 30 s of play, and when the game is paused (5.6)
+      if (!this.session.paused && !g.over) {
+        this.playMs += dt;
+        if (this.playMs >= 30000) { this.playMs = 0; this.save('timer'); }
+      }
+      if (this.session.paused && !this.wasPaused) this.save('pause');
+      this.wasPaused = this.session.paused;
+    }
     // prune dead selection
     if (this.sel.length && this.sel.some((id) => { const e = g.byId.get(id); return !e || e.dead; })) {
       this.sel = this.sel.filter((id) => { const e = g.byId.get(id); return e && !e.dead; });
@@ -546,6 +666,7 @@ export class GameUI {
       cam: this.cam, alpha, seat: this.seat, sel: selSet, hover: this.hover, box: this.box, ghost, vision: this.vision,
       now: anim, showAll: this.spectator, allies: this.allies, dpr: this.dpr, showPaths: this.keys.has('Shift'),
     });
+    if (this.marks.length) this.drawMarks(now);
     if (!this.hudT || now - this.hudT > 120) {
       this.hudT = now;
       this.hud.updateTop(g, this.seat);
@@ -557,7 +678,47 @@ export class GameUI {
       this.ended = true;
       setTimeout(() => this.opts.onEnd(g, this.session), 1800);
     }
+    if (this.opts.onFrame) this.opts.onFrame(this, now);
     requestAnimationFrame((t) => this.frame(t));
+  }
+
+  /** pulsing rings on the map; a mark off screen gets an arrow at the screen edge pointing to it */
+  drawMarks(now) {
+    const ctx = this.renderer.ctx;
+    const W = this.canvas.clientWidth, H = this.canvas.clientHeight;
+    const bottom = H - (W < 600 ? 130 : W < 900 ? 160 : 210); // keep arrows above the bottom HUD
+    ctx.save();
+    ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+    const pulse = 0.5 + 0.5 * Math.sin(now / 180);
+    for (const m of this.marks) {
+      const [sx, sy] = this.toScreen(m.x, m.y);
+      const r = Math.max(10, (m.r || 1) * this.cam.zoom) * (1 + 0.12 * pulse);
+      const col = m.color || '#ffd23a';
+      if (sx >= -r && sx <= W + r && sy >= -r && sy <= H + r) {
+        ctx.lineWidth = 3;
+        ctx.strokeStyle = col;
+        ctx.globalAlpha = 0.55 + 0.45 * pulse;
+        ctx.beginPath(); ctx.arc(sx, sy, r, 0, Math.PI * 2); ctx.stroke();
+        ctx.lineWidth = 1.5;
+        ctx.globalAlpha = 0.35;
+        ctx.beginPath(); ctx.arc(sx, sy, r + 6 + 6 * pulse, 0, Math.PI * 2); ctx.stroke();
+        ctx.globalAlpha = 1;
+        continue;
+      }
+      // edge arrow
+      const cx = W / 2, cy = Math.min(H / 2, bottom / 2);
+      const ang = Math.atan2(sy - cy, sx - cx);
+      const ax = Math.max(28, Math.min(W - 28, cx + Math.cos(ang) * W));
+      const ay = Math.max(70, Math.min(bottom - 20, cy + Math.sin(ang) * H));
+      ctx.translate(ax, ay);
+      ctx.rotate(ang);
+      ctx.fillStyle = col;
+      ctx.globalAlpha = 0.6 + 0.4 * pulse;
+      ctx.beginPath(); ctx.moveTo(16, 0); ctx.lineTo(-10, -11); ctx.lineTo(-4, 0); ctx.lineTo(-10, 11); ctx.closePath(); ctx.fill();
+      ctx.globalAlpha = 1;
+      ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+    }
+    ctx.restore();
   }
 
   handleEvents(evs, now) {
@@ -606,6 +767,11 @@ export class GameUI {
           break;
         case 'defeat':
           this.hud.message(`${g.players[ev.owner].name} has been defeated`, ev.owner === seat ? 'danger' : 'info');
+          // a campaign battle ends when the commander's own seat is out, even while an ally fights on (5.4)
+          if (this.client && ev.owner === seat && !g.over && !this.ended) {
+            this.ended = true;
+            setTimeout(() => { this.session.paused = true; this.opts.onEnd(g, this.session, { eliminated: true }); }, 1800);
+          }
           break;
         case 'aiTakeover':
           this.hud.message(`${g.players[ev.owner].name} left: the computer takes over`);

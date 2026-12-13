@@ -150,6 +150,89 @@ await step('surrender shows the result screen', async () => {
   if (v !== 'DEFEAT') throw new Error(`verdict ${v}`);
   await shot('result');
 });
+// ---------------------------------------------------------------- tutorial (docs/CAMPAIGN.md 7, 10.2)
+const tutTitle = () => js('document.getElementById("tutTitle").textContent');
+const waitTitle = (t, ms = 8000) => waitFor(`document.getElementById("tutTitle").textContent === ${JSON.stringify(t)}`, ms, `tutorial step "${t}"`);
+await step('tutorial: start from the home screen, the first steps advance the panel', async () => {
+  await open('#debug');
+  await js('localStorage.removeItem("rift.campaign.battle.v1")');
+  await click('#btnCampaign');
+  await waitFor('!document.getElementById("campaign").hidden', 3000, 'campaign menu');
+  await click('#cmpTutorial');
+  await waitFor('!document.getElementById("tutPanel").hidden', 5000, 'tutorial panel');
+  await waitTitle('Welcome');
+  const t0 = await js('window.__rift.S.session.game.tick');
+  await sleep(400);
+  if ((await js('window.__rift.S.session.game.tick')) !== t0) throw new Error('step 0 should pause the game');
+  await shot('tutorial-welcome');
+  await click('#tutContinue');
+  await waitTitle('Look around');
+  // step 1: pan the view with the arrow keys
+  for (const k of ['ArrowDown', 'ArrowRight']) {
+    await chrome.send('Input.dispatchKeyEvent', { type: 'keyDown', key: k, code: k });
+    await sleep(900);
+    await chrome.send('Input.dispatchKeyEvent', { type: 'keyUp', key: k, code: k });
+  }
+  await waitTitle('The minimap');
+  // step 2: click the minimap away from the yard, then on the yard
+  const mmAt = (tx, ty) => js(`(() => { const ui = window.__rift.S.ui, mm = document.getElementById('minimap'), r = mm.getBoundingClientRect(), k = ui.hud.mk;
+    return [r.left + (k.ox + ${tx} * k.k) * r.width / mm.width, r.top + (k.oy + ${ty} * k.k) * r.height / mm.height]; })()`);
+  for (const [tx, ty] of [[50, 50], [12, 12]]) {
+    const [x, y] = await mmAt(tx, ty);
+    await mouse('mousePressed', x, y);
+    await mouse('mouseReleased', x, y);
+    await sleep(300);
+  }
+  await waitTitle('Select');
+  // step 3: click an Engineer on the canvas
+  const p = await js(`(() => { const S = window.__rift.S, g = S.session.game; const w = g.ents.find(e => e.owner === 0 && e.t === 'f_worker'); return S.ui.toScreen(w.x, w.y); })()`);
+  await mouse('mouseMoved', p[0], p[1]);
+  await mouse('mousePressed', p[0], p[1]);
+  await mouse('mouseReleased', p[0], p[1]);
+  await waitTitle('Select several');
+  if (!(await js('document.querySelectorAll("#tutDots i.done").length >= 3'))) throw new Error('progress dots did not advance');
+  await shot('tutorial-select');
+});
+await step('tutorial: save and exit, then resume at the same step', async () => {
+  await key('F10');
+  await waitFor('!document.getElementById("menu").hidden', 3000);
+  const q = await js('document.getElementById("menuQuit").textContent');
+  if (q !== 'Save and exit') throw new Error(`quit button reads ${q}`);
+  if (!(await js('document.getElementById("menuSurrender").hidden'))) throw new Error('the tutorial offers no Surrender');
+  await click('#menuQuit');
+  await waitFor('!document.getElementById("home").hidden', 3000, 'home');
+  await waitFor('JSON.parse(localStorage.getItem("rift.campaign.battle.v1") || "{}").kind === "tutorial"', 3000, 'saved battle');
+  await click('#btnCampaign');
+  await waitFor('!document.getElementById("cmpResume").hidden', 3000, 'resume button');
+  await click('#cmpResume');
+  await waitFor('window.__rift.S.session && !document.getElementById("resumeBar").hidden', 10000, 'resumed, paused');
+  await waitTitle('Select several');
+  await click('#resumeBtn');
+  await waitFor('!window.__rift.S.session.paused', 3000, 'running again');
+});
+await step('tutorial: at phone size the panel never covers a highlight', async () => {
+  await chrome.send('Emulation.setDeviceMetricsOverride', { width: 390, height: 780, deviceScaleFactor: 2, mobile: true });
+  await chrome.send('Emulation.setTouchEmulationEnabled', { enabled: true });
+  await open('#debug');
+  await js('localStorage.removeItem("rift.campaign.battle.v1")');
+  await js('window.__rift.startTutorial()');
+  await waitFor('window.__rift.S.tut && window.__rift.S.tut.view', 5000, 'tutorial running');
+  const bad = [];
+  for (let n = 1; n <= 17; n++) {
+    await js(`(() => { const T = window.__rift.S.tut, g = window.__rift.S.session.game; window.__rift.S.session.paused = false;
+      T.tut.state.step = ${n}; T.tut.state.mark = { tick: g.tick, target: g.ents.find(e => e.owner === 0 && e.t === 'f_hub').id }; T.evaluate(true); })()`);
+    await sleep(450);
+    const r = await js(`(() => { const T = window.__rift.S.tut, p = document.getElementById('tutPanel').getBoundingClientRect();
+      const hit = (T.rects || []).filter(r => r.left < p.right && r.right > p.left && r.top < p.bottom && r.bottom > p.top);
+      return { step: T.tut.step, hits: hit.length, n: (T.rects || []).length }; })()`);
+    if (r.hits) bad.push(`step ${r.step}: ${r.hits} of ${r.n} highlights under the panel`);
+    if (n === 5) await shot('tutorial-phone');
+  }
+  await chrome.send('Emulation.setTouchEmulationEnabled', { enabled: false });
+  await chrome.send('Emulation.clearDeviceMetricsOverride');
+  await js('window.__rift.S.ui && document.getElementById("menuQuit").click()');
+  if (bad.length) throw new Error(bad.join('; '));
+});
 await step('online: create a room, add a computer, start, simulate in lockstep', async () => {
   await open('#debug');
   await click('#btnOnline');
