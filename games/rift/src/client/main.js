@@ -98,6 +98,10 @@ function teamSelect(v) {
 }
 
 function renderMaps(box, current, onPick, disabled) {
+  // ten maps: the list scrolls on its own so the player rows below stay in view, and keeps its place on a re-render
+  const top = box.scrollTop, fresh = !box.childElementCount;
+  box.style.maxHeight = 'min(400px, 48vh)';
+  box.style.overflowY = 'auto';
   box.innerHTML = '';
   for (const id of MAP_IDS) {
     const m = MAP_INFO[id];
@@ -109,18 +113,22 @@ function renderMaps(box, current, onPick, disabled) {
     b.onclick = () => onPick(id);
     box.appendChild(b);
   }
+  const on = box.querySelector('.mapcard.on');
+  if (fresh && on) box.scrollTop = Math.max(0, on.offsetTop - box.offsetTop - 8);
+  else box.scrollTop = top;
 }
 
 import { getMap } from '../sim/maps.js';
 import { gallerySession } from './gallery.js';
 function drawMapThumb(c, id) {
   const m = getMap(id);
+  const th = m.theme || id;
   const g = c.getContext('2d');
   const k = c.width / m.w;
   const img = g.createImageData(m.w, m.h);
   for (let i = 0; i < m.w * m.h; i++) {
     const t = m.tiles[i];
-    const col = t === 1 ? [70, 66, 60] : t === 2 ? (id === 'duel' ? [220, 100, 30] : [40, 100, 140]) : id === 'duel' ? [110, 72, 54] : id === 'winds' ? [116, 108, 70] : [86, 88, 82];
+    const col = t === 1 ? [70, 66, 60] : t === 2 ? (th === 'duel' ? [220, 100, 30] : [40, 100, 140]) : th === 'duel' ? [110, 72, 54] : th === 'winds' ? [116, 108, 70] : [86, 88, 82];
     img.data.set([...col, 255], i * 4);
   }
   const tmp = document.createElement('canvas');

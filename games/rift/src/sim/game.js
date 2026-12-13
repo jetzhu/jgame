@@ -4,7 +4,7 @@ import { TILE, TPS, isqrt, dist2, hmix, makeRng, rint, clamp, scaleTo, sec, tile
 import { TYPES, FACTIONS, UPGRADES, RESOURCE, MAX_SUPPLY, QUEUE_MAX, SHIELD_DELAY, SHIELD_RATE, START_ORE, START_WORKERS, COLORS, hasTech } from './data.js';
 import { getMap } from './maps.js';
 import { makePather, walkTile, walkAt, stepWalkable, setRect, nearestWalkable, getField, steerPoint, lineWalkable, INF } from './path.js';
-import { think as aiThink, AI_PERIOD } from './ai.js';
+import { think as aiThink, newAi, AI_PERIOD } from './ai.js';
 
 const CELL = 4 * TILE; // spatial hash cell
 const ACQUIRE_EVERY = 4;
@@ -18,6 +18,7 @@ const SHIELD_EVERY = Math.max(1, Math.floor(TPS / SHIELD_RATE)); // ticks per sh
 export function createGame(setup) {
   const map = getMap(setup.map);
   const seats = setup.players.length;
+  const kits = scenarioKits(setup, seats); // campaign seat kits (docs/CAMPAIGN.md 5.1); all null without a scenario
   const game = {
     tick: 0,
     seed: setup.seed | 0,
@@ -29,7 +30,7 @@ export function createGame(setup) {
       faction: FACTIONS[p.faction] ? p.faction : 'forge',
       team: Number.isInteger(p.team) ? p.team : i,
       color: p.color || COLORS[i % COLORS.length],
-      ai: p.ai ? newAi(p.ai, setup.seed, i) : null,
+      ai: p.ai ? newAi(p.ai, setup.seed, i, kits[i] ? kits[i].aiTune : null) : null,
       ore: START_ORE, flux: 0, supply: 0, supplyCap: 0,
       up: { w: 0, a: 0 }, busy: {}, have: {}, alive: true, attackedAt: -1000,
       stats: { unitsBuilt: 0, unitsLost: 0, structuresBuilt: 0, structuresLost: 0, kills: 0, ore: 0, flux: 0 },
@@ -41,6 +42,7 @@ export function createGame(setup) {
     events: [],
     over: false,
     winner: -1,
+    scenarioSkipped: 0, // scenario entries that could not be applied (tests assert 0 for every campaign kit)
     P: makePather(map.w, map.h, map.tiles),
   };
   game.P.lazy = true; // fields survive grid changes that only open tiles (see path.js)
@@ -51,7 +53,7 @@ export function createGame(setup) {
     for (const v of base.vents) spawnRes(game, 'vent', v.x, v.y, v.amount);
   }
   // start bases
-  const order = startOrder(map.starts.length, seats);
+  const order = kitStarts(kits, map.starts.length) || startOrder(map.starts.length, seats);
   for (let i = 0; i < seats; i++) {
     const s = map.starts[order[i]];
     const pl = game.players[i];
@@ -62,7 +64,9 @@ export function createGame(setup) {
     const cx = (map.w * TILE) / 2, cy = (map.h * TILE) / 2;
     // 4.2 tiles keeps the whole 4x2 block of workers outside the 4x4 hub, also on the diagonal
     const [fx, fy] = scaleTo(cx - hub.x, cy - hub.y, tiles(4.2));
-    for (let k = 0; k < START_WORKERS; k++) {
+    const nWorkers = kits[i] ? kitInt(kits[i].workers, 0, 16, START_WORKERS) : START_WORKERS;
+    const gather = !(kits[i] && kits[i].gather === false);
+    for (let k = 0; k < nWorkers; k++) {
       const ox = ((k % 4) - 1.5) * 0.7 * TILE, oy = (Math.floor(k / 4) - 0.5) * 0.7 * TILE;
       let wx = hub.x + fx + Math.trunc(ox), wy = hub.y + fy + Math.trunc(oy);
       if (!walkAt(game.P, wx, wy)) {
@@ -70,22 +74,125 @@ export function createGame(setup) {
         if (n) { wx = n[0] * TILE + HALF; wy = n[1] * TILE + HALF; }
       }
       const w = spawnUnit(game, f.worker, i, wx, wy);
-      autoGather(game, w);
+      if (gather) autoGather(game, w);
     }
   }
+  for (let i = 0; i < seats; i++) if (kits[i]) applyKit(game, i, kits[i]);
   recount(game);
   return game;
+}
+
+// ---------------------------------------------------------------- campaign scenario (docs/CAMPAIGN.md 5.1, 5.2)
+// Applied once, here. Plain data only; malformed entries are skipped (counted in game.scenarioSkipped), never thrown.
+
+const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
+/** a number clamped to [lo, hi] and truncated to an integer; `def` for anything that is not a finite number */
+const kitInt = (v, lo, hi, def) => (typeof v === 'number' && Number.isFinite(v) ? clamp(Math.trunc(v), lo, hi) || 0 : def); // || 0: no -0
+const PRE_MAX = 32, UNITS_MAX = 16;
+
+function scenarioKits(setup, seats) {
+  const sc = setup.scenario;
+  const list = isObj(sc) && Array.isArray(sc.seats) ? sc.seats : [];
+  const kits = [];
+  for (let i = 0; i < seats; i++) kits.push(isObj(list[i]) ? list[i] : null);
+  return kits;
+}
+
+/** start slots from the kits: all present, in range and distinct, or null (then startOrder() applies to every seat) */
+function kitStarts(kits, n) {
+  if (!kits.length) return null;
+  const used = new Set();
+  for (const k of kits) {
+    if (!k || !Number.isInteger(k.start) || k.start < 0 || k.start >= n || used.has(k.start)) return null;
+    used.add(k.start);
+  }
+  return kits.map((k) => k.start);
+}
+
+function applyKit(game, seat, kit) {
+  const pl = game.players[seat];
+  const fac = pl.faction;
+  pl.ore = kitInt(kit.ore, 0, 99999, START_ORE);
+  pl.flux = kitInt(kit.flux, 0, 99999, 0);
+  if (isObj(kit.up)) {
+    pl.up.w = kitInt(kit.up.w, 0, 2, 0);
+    pl.up.a = kitInt(kit.up.a, 0, 2, 0);
+  }
+  const hub = game.ents.find((e) => !e.dead && e.owner === seat && TYPES[e.t].tags.includes('hub'));
+  if (!hub) return;
+  const hx = Math.floor(hub.x / TILE), hy = Math.floor(hub.y / TILE);
+  const [frx, fry] = scaleTo((game.map.w * TILE) / 2 - hub.x, (game.map.h * TILE) / 2 - hub.y, tiles(7));
+  const fx = Math.floor((hub.x + frx) / TILE), fy = Math.floor((hub.y + fry) / TILE);
+  if (Array.isArray(kit.pre)) {
+    if (kit.pre.length > PRE_MAX) game.scenarioSkipped += kit.pre.length - PRE_MAX;
+    for (const entry of kit.pre.slice(0, PRE_MAX)) if (!preBuild(game, seat, fac, hub, hx, hy, fx, fy, entry)) game.scenarioSkipped++;
+  }
+  if (Array.isArray(kit.units)) {
+    if (kit.units.length > UNITS_MAX) game.scenarioSkipped += kit.units.length - UNITS_MAX;
+    let supply = 0;
+    for (const e of game.ents) if (!e.dead && e.owner === seat && e.orders) supply += TYPES[e.t].supply;
+    let k = 0;
+    for (const entry of kit.units.slice(0, UNITS_MAX)) {
+      const T = Array.isArray(entry) && typeof entry[0] === 'string' ? TYPES[entry[0]] : null;
+      if (!T || T.kind !== 'unit' || T.faction !== fac || typeof entry[1] !== 'number' || !Number.isFinite(entry[1])) { game.scenarioSkipped++; continue; }
+      const n = kitInt(entry[1], 1, 32, 1);
+      const hold = entry[2] === 'hold';
+      for (let j = 0; j < n; j++) {
+        if (supply + T.supply > MAX_SUPPLY) { game.scenarioSkipped++; continue; }
+        const x = hub.x + frx + ((k % 6) - 3) * 200 + 100, y = hub.y + fry + (Math.floor(k / 6) - 1) * 200;
+        const u = placeUnit(game, T.id, seat, x, y);
+        if (!u) { game.scenarioSkipped++; continue; }
+        k++;
+        supply += T.supply;
+        if (hold) u.orders.push({ k: 'hold' });
+      }
+    }
+  }
+}
+
+/** one `pre` entry: a finished structure, placed by the rules of 5.2. Returns false when skipped. */
+function preBuild(game, seat, fac, hub, hx, hy, fx, fy, entry) {
+  const explicit = Array.isArray(entry);
+  const type = explicit ? entry[0] : entry;
+  const T = typeof type === 'string' && Object.prototype.hasOwnProperty.call(TYPES, type) ? TYPES[type] : null;
+  if (!T || T.kind !== 'building' || T.faction !== fac || T.tags.includes('hub')) return false; // no second hub in the first release
+  let at = null;
+  if (explicit) {
+    if (canPlace(game, seat, type, entry[1], entry[2])) at = [entry[1], entry[2]];
+  } else if (T.tags.includes('extractor')) {
+    let best = null, bd = tiles(12) * tiles(12) + 1;
+    for (const v of game.ents) {
+      if (v.dead || v.t !== 'vent' || v.link || v.amount <= 0) continue;
+      const d = dist2(v.x, v.y, hub.x, hub.y);
+      if (d < bd) { bd = d; best = v; } // ents are in id order: ties keep the lowest id
+    }
+    if (best) at = [best.tx, best.ty];
+  } else if (T.tags.includes('tower')) {
+    at = findPlacement(game, seat, type, fx, fy, 18, 1);
+  } else {
+    at = findPlacement(game, seat, type, hx, hy, 18, 1);
+  }
+  if (!at) return false;
+  spawnBuilding(game, type, seat, at[0], at[1], true);
+  return true;
+}
+
+/** a unit at sub-tile point (x, y) clamped into the map; a ground unit on a blocked point moves to the nearest walkable tile */
+function placeUnit(game, t, owner, x, y) {
+  const W = game.map.w * TILE, H = game.map.h * TILE;
+  x = clamp(x, TILE + HALF, W - TILE - HALF); y = clamp(y, TILE + HALF, H - TILE - HALF);
+  if (!TYPES[t].air && !walkAt(game.P, x, y)) {
+    const n = nearestWalkable(game.P, Math.floor(x / TILE), Math.floor(y / TILE), 10);
+    if (!n) return null;
+    x = n[0] * TILE + HALF; y = n[1] * TILE + HALF;
+  }
+  return spawnUnit(game, t, owner, x, y);
 }
 
 function startOrder(n, seats) {
   if (n === 4 && seats === 2) return [0, 2];
   if (n === 4 && seats === 3) return [0, 1, 2];
   return Array.from({ length: n }, (_, i) => i);
-}
-
-function newAi(level, seed, seat) {
-  const lv = ['easy', 'normal', 'hard'].includes(level) ? level : 'normal';
-  return { level: lv, rng: makeRng((seed ^ Math.imul(seat + 1, 0x9e3779b1)) | 0), mem: {} };
 }
 
 function baseEnt(game, t, owner, x, y) {
@@ -295,7 +402,8 @@ function applyCommandUnsafe(game, seat, c) {
     if (c.t === 'ai' && Number.isInteger(c.seat) && game.players[c.seat] && !game.players[c.seat].ai) {
       game.players[c.seat].ai = newAi(c.level || 'normal', game.seed, c.seat);
       game.events.push({ k: 'aiTakeover', owner: c.seat });
-    }
+    } else if (c.t === 'spawn') systemSpawn(game, c);
+    else if (c.t === 'grant') systemGrant(game, c);
     return;
   }
   if (!Number.isInteger(seat)) return; // e.g. '0' would find players['0'] but own nothing (owner ids are numbers)
@@ -436,6 +544,41 @@ function applyCommandUnsafe(game, seat, c) {
   }
 }
 
+// System commands (seat -1 only; docs/CAMPAIGN.md 5.3). The server never relays them from clients.
+const SPAWN_MAX = 24, GRANT_MAX = 5000;
+
+function systemSpawn(game, c) {
+  const pl = Number.isInteger(c.seat) ? game.players[c.seat] : null;
+  if (!pl || !pl.alive) return;
+  const T = typeof c.type === 'string' && Object.prototype.hasOwnProperty.call(TYPES, c.type) ? TYPES[c.type] : null;
+  if (!T || T.kind !== 'unit' || T.faction !== pl.faction) return;
+  if (!Number.isInteger(c.n) || !Number.isInteger(c.tx) || !Number.isInteger(c.ty)) return;
+  const n = clamp(c.n, 1, SPAWN_MAX);
+  const W = game.map.w, H = game.map.h;
+  const tx = clamp(c.tx, 1, W - 2), ty = clamp(c.ty, 1, H - 2);
+  let am = null;
+  if (Array.isArray(c.amove) && Number.isInteger(c.amove[0]) && Number.isInteger(c.amove[1])) {
+    am = { x: clamp(c.amove[0], 0, W - 1) * TILE + HALF, y: clamp(c.amove[1], 0, H - 1) * TILE + HALF, gid: ++game.gid };
+  }
+  const made = [];
+  for (let k = 0; k < n; k++) {
+    if (pl.supply + T.supply > MAX_SUPPLY) break;
+    const x = tx * TILE + HALF + ((k % 6) - 3) * 200 + 100, y = ty * TILE + HALF + (Math.floor(k / 6) - 1) * 200;
+    const u = placeUnit(game, T.id, c.seat, x, y);
+    if (!u) break;
+    pl.supply += T.supply;
+    made.push(u);
+  }
+  if (am) for (const u of made) u.orders.push({ k: 'amove', x: am.x, y: am.y, gid: am.gid, n: made.length });
+}
+
+function systemGrant(game, c) {
+  const pl = Number.isInteger(c.seat) ? game.players[c.seat] : null;
+  if (!pl) return;
+  if (Number.isInteger(c.ore)) pl.ore += clamp(c.ore, 0, GRANT_MAX);
+  if (Number.isInteger(c.flux)) pl.flux += clamp(c.flux, 0, GRANT_MAX);
+}
+
 function err(game, seat, msg) {
   game.events.push({ k: 'err', owner: seat, msg });
 }
@@ -525,7 +668,7 @@ function applyDamage(game, a, t, dmg) {
   const pl = game.players[t.owner];
   if (pl && game.tick - pl.attackedAt > sec(4)) {
     pl.attackedAt = game.tick;
-    game.events.push({ k: 'attacked', owner: t.owner, x: t.x, y: t.y });
+    game.events.push({ k: 'attacked', id: t.id, owner: t.owner, x: t.x, y: t.y });
   }
   if (t.hp <= 0) kill(game, t, a.owner);
 }

@@ -6,7 +6,7 @@
 // Transport-agnostic: connections are opaque keys, output goes through `send(conn, msg)`, and time comes from the
 // injected `now()`. The owner calls `tick()` often (server.js: every 25 ms; tests: a manual clock).
 import crypto from 'node:crypto';
-import { FACTION_IDS, COLORS } from '../sim/data.js';
+import { FACTION_IDS, COLORS, SYSTEM_CMDS } from '../sim/data.js';
 import { MAP_INFO } from '../sim/maps.js';
 
 export const TURN_MS = 100;
@@ -648,7 +648,7 @@ export class RoomHub {
     }
     cl.cmdTokens -= 1;
     const c = msg.c;
-    if (!isObj(c) || typeof c.t !== 'string' || c.t.length > 16 || c.t === 'ai') return this.error(conn, 'bad-cmd', 'bad command', 'cmd');
+    if (!isObj(c) || typeof c.t !== 'string' || c.t.length > 16 || SYSTEM_CMDS.includes(c.t)) return this.error(conn, 'bad-cmd', 'bad command', 'cmd');
     let size;
     try {
       size = JSON.stringify(c).length;

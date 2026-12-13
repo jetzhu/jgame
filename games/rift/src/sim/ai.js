@@ -3,7 +3,7 @@
 // only state is ai.mem (plain objects/arrays of integers, strings and booleans). It acts only through issue(cmd), the
 // same validated commands a human sends. It reads the whole game state (full map knowledge).
 import { TYPES, FACTIONS, UPGRADES, MAX_SUPPLY, hasTech } from './data.js';
-import { TILE, isqrt, dist2, rint, sec, scaleTo } from './math.js';
+import { TILE, isqrt, dist2, rint, sec, scaleTo, makeRng, clamp } from './math.js';
 import { nearestWalkable, walkAt } from './path.js';
 // game.js imports this module; these bindings are only used inside functions (ESM cycle is safe).
 import { canPlace, findPlacement, entity } from './game.js';
@@ -34,6 +34,30 @@ const LV = {
     rebuildHub: true, workerDefense: true, recallPct: 35, adapt: 2,
   },
 };
+
+// Keys a campaign scenario may override per computer seat (docs/CAMPAIGN.md 5.2). Values must be integers or booleans
+// (matching the type of the level's own value); anything else is ignored.
+export const AI_TUNE_KEYS = ['first', 'need', 'ratio', 'stage', 'group', 'maxWorkers', 'maxProd', 'maxHubs', 'expandAt', 'towers', 'towerAt', 'bank', 'retreat'];
+const TUNE_MIN = -1, TUNE_MAX = 1000000;
+
+/**
+ * A computer player's state. ai.lv is the level's tuning merged once with the whitelisted `tune` overrides; think()
+ * reads only ai.lv. ai.rng and ai.mem are the rest of its lockstep state.
+ */
+export function newAi(level, seed, seat, tune) {
+  const name = Object.prototype.hasOwnProperty.call(LV, level) ? level : 'normal';
+  const base = LV[name];
+  const lv = { ...base, res: base.res.slice() };
+  if (tune && typeof tune === 'object' && !Array.isArray(tune)) {
+    for (const k of AI_TUNE_KEYS) {
+      if (!Object.prototype.hasOwnProperty.call(tune, k)) continue;
+      const v = tune[k];
+      if (typeof base[k] === 'boolean') { if (typeof v === 'boolean') lv[k] = v; }
+      else if (Number.isSafeInteger(v)) lv[k] = clamp(v, TUNE_MIN, TUNE_MAX);
+    }
+  }
+  return { level: name, rng: makeRng(((seed | 0) ^ Math.imul(seat + 1, 0x9e3779b1)) | 0), mem: {}, lv };
+}
 
 // Per faction: opening (structures in order), army mix (weights), extra weight per 25 % enemy air / armoured share.
 const FX = {
@@ -85,7 +109,7 @@ const canHitT = (w, t) => (F[t.t].air ? w.air : w.ground);
 
 export function think(game, seat, ai, issue) {
   const pl = game.players[seat];
-  const lv = LV[ai.level] || LV.normal;
+  const lv = ai.lv || LV[ai.level] || LV.normal;
   const fx = FX[pl.faction];
   const m = ai.mem;
   if (!m.init) {

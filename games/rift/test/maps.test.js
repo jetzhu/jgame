@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { getMap, MAP_IDS, MAP_INFO, GROUND } from '../src/sim/maps.js';
+import { getMap, MAP_IDS, MAP_INFO, GROUND, THEME_IDS } from '../src/sim/maps.js';
 import { makePather, setRect, walkTile, getField, INF } from '../src/sim/path.js';
 import { TYPES, FACTIONS, FACTION_IDS, START_WORKERS } from '../src/sim/data.js';
 import { createGame, canPlace } from '../src/sim/game.js';
@@ -57,6 +57,25 @@ test('MAP_INFO lists at least three maps including a duel, an expansion map and 
   assert.ok(MAP_IDS.filter((id) => MAP_INFO[id].players === 2).length >= 2);
   assert.throws(() => getMap('nope'));
   assert.equal(getMap('duel'), getMap('duel'), 'maps are cached');
+});
+
+test('every map names a known terrain theme; the original maps keep their own look', () => {
+  assert.deepEqual(THEME_IDS, ['duel', 'crossing', 'winds']);
+  for (const id of MAP_IDS) {
+    assert.ok(THEME_IDS.includes(MAP_INFO[id].theme), `${id} theme ${MAP_INFO[id].theme}`);
+    assert.equal(getMap(id).theme, MAP_INFO[id].theme, `${id}: map.theme`);
+  }
+  for (const id of THEME_IDS) assert.equal(MAP_INFO[id].theme, id);
+});
+
+test('the seven campaign battlefields exist with their shapes (docs/CAMPAIGN.md 3.5)', () => {
+  const want = { kettle: [64, 2], drift: [64, 2], ford: [64, 2], rim: [96, 4], yard: [96, 4], verge: [96, 2], throat: [128, 4] };
+  for (const [id, [size, players]] of Object.entries(want)) {
+    assert.ok(MAP_INFO[id], id);
+    assert.deepEqual([MAP_INFO[id].w, MAP_INFO[id].h, MAP_INFO[id].players], [size, size, players], id);
+  }
+  assert.equal(getMap('verge').bases.length, 6, 'verge: mains, naturals and a third each');
+  assert.equal(getMap('throat').bases.length, 12);
 });
 
 for (const id of MAP_IDS) {

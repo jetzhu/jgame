@@ -48,7 +48,7 @@ export function baseLayout(cx, cy, dir) {
 // c: circle [x, y, r, terrain]; s: capsule [x0, y0, x1, y1, r, terrain]
 const DEFS = {
   duel: {
-    name: 'Ember Basin', w: 64, h: 64, sym: 2, players: 2,
+    name: 'Ember Basin', w: 64, h: 64, sym: 2, players: 2, theme: 'duel',
     blurb: 'A small two-player map for quick games. One expansion each and a lava lake in the middle.',
     feats: [
       { s: [1, 19, 12, 19, 1.6, ROCK] }, { s: [19, 1, 19, 12, 1.6, ROCK] },
@@ -58,7 +58,7 @@ const DEFS = {
     bases: [{ cx: 9, cy: 9, dir: 7, main: true }, { cx: 9, cy: 32, dir: 6 }],
   },
   crossing: {
-    name: 'Ashen Crossing', w: 96, h: 96, sym: 2, players: 2,
+    name: 'Ashen Crossing', w: 96, h: 96, sym: 2, players: 2, theme: 'crossing',
     blurb: 'Two players. A river splits the map with two crossings. Mains, naturals and an exposed third base.',
     feats: [
       { s: [1, 21, 15, 21, 1.6, ROCK] }, { s: [21, 1, 21, 15, 1.6, ROCK] },
@@ -69,7 +69,7 @@ const DEFS = {
     bases: [{ cx: 10, cy: 10, dir: 7, main: true }, { cx: 10, cy: 35, dir: 6 }, { cx: 37, cy: 10, dir: 0 }],
   },
   winds: {
-    name: 'Four Winds', w: 128, h: 128, sym: 4, players: 4,
+    name: 'Four Winds', w: 128, h: 128, sym: 4, players: 4, theme: 'winds',
     blurb: 'Four players in the corners, for free-for-all or 2v2. Each side has a natural and a forward third base. A rock ring guards the centre.',
     feats: [
       { s: [1, 23, 17, 23, 1.6, ROCK] }, { s: [23, 1, 23, 17, 1.6, ROCK] },
@@ -79,10 +79,82 @@ const DEFS = {
     ],
     bases: [{ cx: 12, cy: 12, dir: 7, main: true }, { cx: 12, cy: 37, dir: 6 }, { cx: 38, cy: 40, dir: 7 }],
   },
+  // Campaign battlefields (docs/CAMPAIGN.md 3.5); also offered in skirmish and online play.
+  kettle: {
+    name: 'Kettle Yard', w: 64, h: 64, sym: 2, players: 2, theme: 'crossing',
+    blurb: 'A small two-player yard split by a coolant canal with one wide bridge. One expansion each.',
+    feats: [
+      { s: [1, 19, 11, 19, 1.6, ROCK] }, { s: [19, 1, 19, 11, 1.6, ROCK] },
+      { s: [2, 62, 27, 37, 2.5, WATER] },
+      { c: [24, 24, 2.2, ROCK] }, { c: [40, 14, 2.5, ROCK] }, { c: [30, 50, 2, ROCK] },
+    ],
+    bases: [{ cx: 10, cy: 10, dir: 7, main: true }, { cx: 10, cy: 32, dir: 6 }],
+  },
+  drift: {
+    name: 'Tallow Drift', w: 64, h: 64, sym: 2, players: 2, theme: 'winds',
+    blurb: 'A small, open two-player map. Mains face each other across a plain with two ponds; the expansions sit on the flanks.',
+    feats: [
+      { c: [30, 16, 4, WATER] }, { c: [24, 37, 2.5, ROCK] }, { c: [6, 44, 3, ROCK] },
+    ],
+    bases: [{ cx: 10, cy: 22, dir: 6, main: true }, { cx: 20, cy: 52, dir: 4 }],
+  },
+  ford: {
+    name: 'Pale Ford', w: 64, h: 64, sym: 2, players: 2, theme: 'crossing',
+    blurb: 'A small two-player map. A river runs between the bases and can be crossed at two fords, one near each expansion.',
+    feats: [
+      { s: [1, 19, 11, 19, 1.6, ROCK] }, { s: [19, 1, 19, 11, 1.6, ROCK] },
+      { s: [24, 40, 40, 24, 2.2, WATER] }, { s: [2, 62, 11, 53, 2.2, WATER] },
+      { c: [27, 21, 2.2, ROCK] }, { c: [44, 8, 2.5, ROCK] },
+    ],
+    bases: [{ cx: 10, cy: 10, dir: 7, main: true }, { cx: 10, cy: 32, dir: 6 }],
+  },
+  rim: {
+    name: 'Crater Rim', w: 96, h: 96, sym: 4, players: 4, theme: 'duel',
+    blurb: 'Four starts around a lava crater. Ground armies must go around it; an expansion lies on the way to each neighbour.',
+    feats: [
+      { s: [1, 21, 15, 21, 1.6, ROCK] }, { s: [21, 1, 21, 15, 1.6, ROCK] },
+      { c: [48, 48, 11, WATER] },
+      { c: [31, 31, 3, ROCK] }, { c: [48, 24, 2.5, ROCK] }, { c: [36, 8, 2.2, ROCK] },
+    ],
+    bases: [{ cx: 12, cy: 12, dir: 7, main: true }, { cx: 12, cy: 37, dir: 6 }],
+  },
+  yard: {
+    name: 'Muster Yard', w: 96, h: 96, sym: 4, players: 4, theme: 'crossing',
+    blurb: 'Four starts in the corners of a works yard. Canals close the edges, so every road leads through the central plaza.',
+    feats: [
+      { s: [1, 21, 15, 21, 1.6, ROCK] }, { s: [21, 1, 21, 15, 1.6, ROCK] },
+      { s: [48, 1, 48, 24, 2, WATER] },
+      { c: [35, 35, 3.5, ROCK] }, { c: [48, 48, 3, ROCK] }, { c: [48, 34, 2, ROCK] },
+    ],
+    bases: [{ cx: 12, cy: 12, dir: 7, main: true }, { cx: 12, cy: 37, dir: 6 }],
+  },
+  verge: {
+    name: 'Glass Verge', w: 96, h: 96, sym: 2, players: 2, theme: 'winds',
+    blurb: 'Two players. Open grassland around three shallow lakes, with wide flanks that are hard to wall. Mains, naturals and a forward third base.',
+    feats: [
+      { s: [1, 23, 15, 23, 1.6, ROCK] }, { s: [23, 1, 23, 15, 1.6, ROCK] },
+      { c: [48, 48, 6, WATER] }, { c: [28, 64, 5, WATER] },
+      { c: [34, 34, 2.5, ROCK] }, { c: [56, 28, 2.5, ROCK] }, { c: [44, 70, 2.2, ROCK] }, { c: [70, 10, 2.5, ROCK] },
+    ],
+    bases: [{ cx: 11, cy: 11, dir: 7, main: true }, { cx: 11, cy: 38, dir: 6 }, { cx: 40, cy: 12, dir: 0 }],
+  },
+  throat: {
+    name: 'The Throat', w: 128, h: 128, sym: 4, players: 4, theme: 'duel',
+    blurb: 'Four starts around the Rift crater. Each side has a natural and a forward third base. A broken rock rim rings the lava.',
+    feats: [
+      { s: [1, 23, 17, 23, 1.6, ROCK] }, { s: [23, 1, 23, 17, 1.6, ROCK] },
+      { c: [64, 64, 11, WATER] }, { s: [47, 59, 59, 47, 2.2, ROCK] },
+      { c: [42, 18, 3, ROCK] }, { c: [28, 62, 3.5, WATER] }, { c: [50, 36, 2, ROCK] },
+    ],
+    bases: [{ cx: 12, cy: 12, dir: 7, main: true }, { cx: 12, cy: 37, dir: 6 }, { cx: 38, cy: 40, dir: 7 }],
+  },
 };
 
+/** The terrain looks the renderer knows; every map description names one in `theme`. */
+export const THEME_IDS = ['duel', 'crossing', 'winds'];
+
 export const MAP_IDS = Object.keys(DEFS);
-export const MAP_INFO = Object.fromEntries(MAP_IDS.map((id) => [id, { id, name: DEFS[id].name, w: DEFS[id].w, h: DEFS[id].h, players: DEFS[id].players, blurb: DEFS[id].blurb }]));
+export const MAP_INFO = Object.fromEntries(MAP_IDS.map((id) => [id, { id, name: DEFS[id].name, w: DEFS[id].w, h: DEFS[id].h, players: DEFS[id].players, theme: DEFS[id].theme, blurb: DEFS[id].blurb }]));
 
 // symmetry transforms of a grid-corner point (x, y) for copy i
 function xfPoint(def, i, x, y) {
@@ -147,7 +219,7 @@ export function getMap(id) {
       if (bd.main) starts.push({ x: cx, y: cy });
     }
   }
-  const map = { id, name: def.name, w, h, players: def.players, tiles, bases, starts };
+  const map = { id, name: def.name, theme: def.theme, w, h, players: def.players, tiles, bases, starts };
   cache.set(id, map);
   return map;
 }

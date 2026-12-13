@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { RoomHub, TURN_MS, TICKS_PER_TURN, LIMITS } from '../src/server/rooms.js';
-import { COLORS } from '../src/sim/data.js';
+import { COLORS, SYSTEM_CMDS } from '../src/sim/data.js';
 
 function makeHub() {
   let t = 1_000_000;
@@ -321,6 +321,19 @@ test('cmd: refused outside a running game, from spectators, and when malformed o
   h.advance(TURN_MS);
   assert.deepEqual(a.last('turn').c, []);
   assert.deepEqual(s.last('turn'), a.last('turn'));
+});
+
+test('cmd: every system command type (SYSTEM_CMDS) from a client is dropped', () => {
+  const { h, a } = started();
+  assert.deepEqual(SYSTEM_CMDS, ['ai', 'spawn', 'grant']);
+  const cmds = { ai: { t: 'ai', seat: 1, level: 'hard' }, spawn: { t: 'spawn', seat: 0, type: 'f_rifle', n: 5, tx: 10, ty: 10 }, grant: { t: 'grant', seat: 0, ore: 5000 } };
+  for (const t of SYSTEM_CMDS) {
+    a.clear();
+    a.send({ t: 'cmd', c: cmds[t] || { t } });
+    assert.equal(a.last('error').code, 'bad-cmd', t);
+  }
+  h.advance(TURN_MS);
+  assert.deepEqual(a.last('turn').c, []);
 });
 
 test('cmd rate limit: about 30 per second per connection', () => {

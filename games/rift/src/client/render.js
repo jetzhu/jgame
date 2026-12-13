@@ -32,7 +32,7 @@ export class Renderer {
     this.effects.game = game;
     this.facing.clear();
     this.mapId = game.map.id;
-    this.theme = THEMES[game.map.id] || THEMES.crossing;
+    this.theme = THEMES[game.map.theme] || THEMES[game.map.id] || THEMES.crossing;
     this.minimapBase = buildMinimapBase(game, this.theme);
   }
 
