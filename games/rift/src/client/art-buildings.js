@@ -3,13 +3,13 @@
 // crystals). Coordinates: tiles, origin at the footprint centre, y down (south).
 import { TYPES } from '../sim/data.js';
 import { TAU, ZB, Kit, cache, budget, clock, canvas, silhouette, glowSprite, blobShadow, rgbOf, css, tint, mixc, teamTone, hash, pPoly, pBlob, pEll, pRect, regular, sym } from './art-kit.js';
-import { BKit, K } from './art-bkit.js';
+import { BKit, K, sEll, lens } from './art-bkit.js';
 
 // ---- palettes
 const STEEL = '#6f7882', STEEL_L = '#838c96', GUN = '#454c55', DARK = '#23282e', OLIVE = '#636f42', CONCRETE = '#7a7d78';
 const HAZARD = '#f2a51f', GLASS = '#8fe6ff', HOT = '#ff8a2a';
 const BONE = '#dccfa8', BONE_D = '#b3a47a', FLESH = '#5b6e31', FLESH_D = '#3a4720', MAT = '#3d4423', AMBER = '#ffad2e';
-const PEARL = '#e6ebf0', SILVER = '#aab6c3', TEAL = '#5ff2e2', VIOLET = '#a88cff';
+const PEARL = '#bfc7d2', PEARL_L = '#d3d9e1', GOLD = '#c9a65a', TEAL = '#5ff2e2', VIOLET = '#9d84f5';
 const FLUX = '#7dff8e';
 
 // margins around the footprint in the sprite (tiles): tall parts rise above, shadows fall right/down
@@ -202,27 +202,61 @@ const FORGE = {
 
 // ================================================================== Thornkin
 function creep(b, W, H, seed) {
-  const pts = b.blob(0, 0.03, W * 0.5, H * 0.5, 0, MAT, seed, { n: 16, jit: 0.07 });
-  b.mound(pts, 0.06, MAT, { lo: 0.4, hi: 0.15, gloss: 0 });
+  // living mat spreading a little past the footprint, lobed at the edge
+  const pts = b.blob(0, 0.03, W * 0.5 + 0.1, H * 0.5 + 0.1, 0, MAT, seed, { n: 22, jit: 0.1 });
+  b.mound(pts, 0.05, MAT, { lo: 0.45, hi: 0.12, gloss: 0, top: 0.9 });
   if (!b.drawing) return;
-  // thick roots creeping toward the corners, and a few moss patches
   const { ctx } = b;
-  ctx.lineCap = 'round';
-  for (let i = 0; i < 8; i++) {
-    const a = (i / 8) * TAU + hash(seed, i) * 0.4 + 0.2;
+  // veins radiating through the mat (one path): dark grooves with a pale sinew line, forking toward the edge
+  ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  const path = new Path2D();
+  for (let i = 0; i < 12; i++) {
+    const a = (i / 12) * TAU + hash(seed, i) * 0.4;
     const c = Math.cos(a), s = Math.sin(a);
-    const k = 1 / Math.max(Math.abs(c) / (W / 2), Math.abs(s) / (H / 2)); // distance to the footprint edge
-    const r0 = k * 0.45, r1 = k * (0.8 + hash(seed, i, 2) * 0.12);
-    const x0 = c * r0, y0 = s * r0, x1 = c * r1, y1 = s * r1;
-    const mx = (x0 + x1) / 2 - s * 0.15, my = (y0 + y1) / 2 + c * 0.15;
-    for (const [w, col] of [[0.14, '#1f2610'], [0.1, FLESH_D], [0.035, SINEW_L]]) {
-      ctx.lineWidth = w; ctx.strokeStyle = css(col, w < 0.05 ? 0.6 : 1);
-      ctx.beginPath(); ctx.moveTo(x0, y0); ctx.quadraticCurveTo(mx, my, x1, y1); ctx.stroke();
-    }
+    const k = 0.95 / Math.hypot(c / (W / 2 + 0.1), s / (H / 2 + 0.1)); // distance to the (elliptical) mat edge
+    // a smooth curved vein from under the body to the mat edge, with one fork
+    const bend = (hash(seed, i, 1) - 0.5) * 0.5;
+    const x0 = c * k * 0.4, y0 = s * k * 0.4, x1 = c * k, y1 = s * k;
+    const mx = (x0 + x1) / 2 - s * bend, my = (y0 + y1) / 2 + c * bend;
+    path.moveTo(x0, b.Y(y0, 0.05)); path.quadraticCurveTo(mx, b.Y(my, 0.05), x1, b.Y(y1, 0.05));
+    const fa = a + (hash(seed, i, 9) < 0.5 ? 0.7 : -0.7), fl = k * 0.22;
+    path.moveTo(mx, b.Y(my, 0.05)); path.quadraticCurveTo(mx + Math.cos(a) * fl * 0.6, b.Y(my + Math.sin(a) * fl * 0.6, 0.05), mx + Math.cos(fa) * fl, b.Y(my + Math.sin(fa) * fl, 0.05));
   }
+  ctx.lineWidth = 0.065; ctx.strokeStyle = 'rgba(18,24,6,0.5)'; ctx.stroke(path);
+  ctx.lineWidth = 0.02; ctx.strokeStyle = css(SINEW_L, 0.22); ctx.stroke(path);
+  // moss patches and glowing nodules
   for (let i = 0; i < 10; i++) {
-    const x = (hash(seed, i, 5) - 0.5) * W * 0.8, y = (hash(seed, i, 6) - 0.5) * H * 0.8;
-    b.flat(b.blob(x, y, 0.08 + hash(seed, i, 7) * 0.08, 0.06, 0, 0, i, { n: 6, jit: 0.3 }), 0.06, i % 3 ? '#4c5a26' : '#2a3216', { a: 0.8 });
+    const x = (hash(seed, i, 5) - 0.5) * W * 0.85, y = (hash(seed, i, 6) - 0.5) * H * 0.85;
+    b.flat(b.blob(x, y, 0.08 + hash(seed, i, 7) * 0.08, 0.06, 0, 0, i, { n: 6, jit: 0.3 }), 0.05, i % 3 ? '#4c5a26' : '#2a3216', { a: 0.8 });
+  }
+  for (let i = 0; i < 6; i++) {
+    const a = hash(seed, i, 13) * TAU, c = Math.cos(a), s = Math.sin(a);
+    const k = 1 / Math.max(Math.abs(c) / (W / 2), Math.abs(s) / (H / 2)) * (0.75 + hash(seed, i, 14) * 0.15);
+    const nx = c * k, ny = b.Y(s * k, 0.05);
+    ctx.fillStyle = css(AMBER, 0.18); ctx.beginPath(); ctx.arc(nx, ny, 0.08, 0, TAU); ctx.fill();
+    ctx.fillStyle = css('#ffd58a', 0.9); ctx.beginPath(); ctx.arc(nx, ny, 0.022, 0, TAU); ctx.fill();
+  }
+}
+/** filled root/tendril tapering from width w at (x0,y0) to a point at (x1,y1), bent sideways by `bend` */
+function tendril(ctx, x0, y0, x1, y1, bend, w, col, a = 1, hi) {
+  const dx = x1 - x0, dy = y1 - y0, l = Math.hypot(dx, dy) || 1, nx = -dy / l, ny = dx / l;
+  const mx = (x0 + x1) / 2 + nx * bend * l, my = (y0 + y1) / 2 + ny * bend * l;
+  const P = (t) => { const u = 1 - t; return [u * u * x0 + 2 * u * t * mx + t * t * x1, u * u * y0 + 2 * u * t * my + t * t * y1]; };
+  const L = [], R = [], N = 8;
+  for (let i = 0; i <= N; i++) {
+    const t = i / N, [px, py] = P(t), [qx, qy] = P(Math.min(1, t + 0.01));
+    const ex = qx - px, ey = qy - py, el = Math.hypot(ex, ey) || 1, hw = (w / 2) * (1 - t) ** 0.8;
+    L.push(px - (ey / el) * hw, py + (ex / el) * hw); R.push(px + (ey / el) * hw, py - (ex / el) * hw);
+  }
+  const p = new Path2D();
+  p.moveTo(L[0], L[1]);
+  for (let i = 2; i < L.length; i += 2) p.lineTo(L[i], L[i + 1]);
+  for (let i = R.length - 2; i >= 0; i -= 2) p.lineTo(R[i], R[i + 1]);
+  p.closePath();
+  ctx.fillStyle = css(col, a); ctx.fill(p);
+  if (hi) {
+    ctx.beginPath(); ctx.moveTo(x0 - w * 0.15, y0 - w * 0.2); ctx.quadraticCurveTo(mx - w * 0.15, my - w * 0.2, (x1 + mx) / 2, (y1 + my) / 2);
+    ctx.lineCap = 'round'; ctx.lineWidth = w * 0.25; ctx.strokeStyle = css(hi, 0.45); ctx.stroke();
   }
 }
 const SINEW_L = '#8fa04a';
@@ -253,34 +287,125 @@ function fleshDetail(b, cx, cy, rx, ry, z, seed, T) {
     }
     ctx.beginPath(); ctx.moveTo(pts[0], pts[1]);
     for (let j = 2; j < pts.length; j += 2) ctx.lineTo(pts[j], pts[j + 1]);
-    ctx.lineWidth = 0.05; ctx.strokeStyle = 'rgba(25,30,10,0.5)'; ctx.stroke();
-    ctx.lineWidth = 0.018; ctx.strokeStyle = css(T, 0.55); ctx.stroke();
+    ctx.lineWidth = 0.06; ctx.strokeStyle = 'rgba(22,28,8,0.45)'; ctx.stroke();
+    ctx.lineWidth = 0.016; ctx.strokeStyle = css(mixc(T, AMBER, 0.55), 0.4); ctx.stroke();
   }
   ctx.restore();
 }
+/** colour of a sac membrane: the team colour, desaturated toward old leather, faintly warm */
+function membrane(T) {
+  const c = rgbOf(T), l = (c[0] + c[1] + c[2]) / 3;
+  return tint(mixc(mixc(c, [l, l, l], 0.4), '#5a4630', 0.4), -0.15);
+}
+/**
+ * organic sac: an uneven, veined, matte membrane half sunk into flesh, lit from inside (amber mixed with the team
+ * colour), with a flesh lip and tendrils gripping its base. o: {lip (colour), h (height factor), seed, glow}
+ */
 function sac(b, x, y, z, r, T, o = {}) {
-  b.glow(x, y, z + r * 0.4, r * 2.0, T, 0.3);
-  b.dome(x, y, r * 1.12, r * 0.9, '#3c4a20', { z0: z, hi: 0.2, lo: 0.5, ol: 0.6, ...o });
-  b.dome(x, y - r * 0.05, r, r * 1.0, T, { z0: z, hi: 0.45, lo: 0.55, gloss: 0.45, cast: false, ol: 0 });
-  if (b.drawing) {
-    const { ctx } = b;
-    const cy = b.Y(y, z + r * 0.45);
-    ctx.lineWidth = Math.max(b.px, r * 0.07);
-    ctx.strokeStyle = css(tint(T, -0.55), 0.6);
-    for (const k of [-0.5, 0.1, 0.6]) { ctx.beginPath(); ctx.moveTo(x + k * r, cy + r * 0.6); ctx.quadraticCurveTo(x + k * r * 0.6, cy - r * 0.1, x + k * 0.2 * r, cy - r * 0.55); ctx.stroke(); }
+  const hgt = r * 0.8 * (o.h ?? 1);
+  if (b.pass !== 'draw') { b.dome(x, y, r, hgt, FLESH, { z0: z, ...o }); return; }
+  const { ctx } = b;
+  const seed = o.seed ?? ((x * 73 + y * 131 + z * 17) * 10) | 0;
+  const mem = membrane(T), core = mixc(T, AMBER, 0.4);
+  const y0 = b.Y(y, z), rise = hgt * K * b.hs, ry = r * 0.78, top = Math.sqrt(ry * ry + rise * rise);
+  const fine = r / b.px > 9; // skip the small details when the sac is only a few pixels wide
+  if (fine) b.glow(x, y, z + hgt * 0.4, r * 1.7, mixc(T, AMBER, 0.4), (o.glow ?? 1) * 0.16);
+  // socket: a dark wet ring the sac sits in
+  ctx.fillStyle = 'rgba(14,16,6,0.75)';
+  ctx.beginPath(); ctx.ellipse(x + r * 0.04, y0 + r * 0.04, r * 1.1, ry * 1.12, 0, 0, TAU); ctx.fill();
+  // uneven outline: lobed, flattened where it meets the flesh
+  const n = 14, pts = [];
+  for (let i = 0; i < n; i++) {
+    const a = (i / n) * TAU, k = 1 + (hash(seed, i, 1) - 0.5) * 0.24, sa = Math.sin(a);
+    pts.push(x + Math.cos(a) * r * k, y0 + sa * (sa > 0 ? ry * 0.92 : top) * k);
   }
-  b.glow(x - r * 0.1, y, z + r * 0.6, r * 0.55, mixc(T, AMBER, 0.45), 0.7, true);
+  const body = pBlob(pts);
+  const cx = x + r * 0.08, cyy = y0 - rise * 0.32;
+  const g = ctx.createRadialGradient(cx, cyy, 0, cx, cyy - r * 0.05, r * 1.1);
+  g.addColorStop(0, css(tint(core, 0.45)));
+  g.addColorStop(0.22, css(core));
+  g.addColorStop(0.5, css(mixc(core, mem, 0.7)));
+  g.addColorStop(0.8, css(tint(mem, -0.3)));
+  g.addColorStop(1, css(tint(mem, -0.7)));
+  ctx.fillStyle = g; ctx.fill(body);
+  ctx.save(); ctx.clip(body);
+  // shade the lower right where the membrane turns away from the light
+  ctx.fillStyle = 'rgba(10,8,4,0.3)';
+  ctx.beginPath(); ctx.ellipse(x + r * 0.75, y0 + ry * 0.2, r * 0.7, top * 0.9, -0.5, 0, TAU); ctx.fill();
+  // veins: dark branching grooves, all in one path
+  ctx.lineCap = 'round';
+  const veins = new Path2D();
+  for (let i = 0; i < (fine ? 4 : 2); i++) {
+    // veins wander up from the base, fork once and fade out on the dome
+    const a0 = Math.PI * (0.1 + 0.8 * (i / 3)) + (hash(seed, i, 2) - 0.5) * 0.5;
+    const px = x + Math.cos(a0) * r, py = y0 + Math.sin(a0) * ry;
+    const ta = a0 + Math.PI + (hash(seed, i, 3) - 0.5) * 1.2, tr = r * (0.25 + hash(seed, i, 4) * 0.35);
+    const tx = x + Math.cos(ta) * tr, ty = y0 - rise * 0.45 + Math.sin(ta) * tr * 0.7;
+    const mx = (px + tx) / 2 + (hash(seed, i, 5) - 0.5) * r * 0.6, my = (py + ty) / 2 + (hash(seed, i, 6) - 0.5) * r * 0.3;
+    veins.moveTo(px, py); veins.quadraticCurveTo(mx, my, tx, ty);
+    veins.moveTo((px + mx) / 2, (py + my) / 2);
+    veins.quadraticCurveTo(mx + (hash(seed, i, 7) - 0.5) * r * 0.5, my, mx + (hash(seed, i, 8) - 0.5) * r * 0.8, my - r * 0.3);
+  }
+  ctx.lineWidth = Math.max(b.px, r * 0.055); ctx.strokeStyle = css(tint(mem, -0.75), 0.5); ctx.stroke(veins);
+  // matte skin: soft mottling and a small wet highlight
+  for (let i = 0; i < (fine ? 4 : 0); i++) {
+    const a = hash(seed, i, 7) * TAU, d = Math.sqrt(hash(seed, i, 8)) * r * 0.75;
+    ctx.fillStyle = css(tint(mem, -0.5), 0.18);
+    ctx.beginPath(); ctx.ellipse(x + Math.cos(a) * d, y0 - rise * 0.4 + Math.sin(a) * d * 0.7, r * 0.12, r * 0.08, a, 0, TAU); ctx.fill();
+  }
+  const hx = x - r * 0.38, hy = y0 - rise * 0.55 - ry * 0.3;
+  const hg = ctx.createRadialGradient(hx, hy, 0, hx, hy, r * 0.32);
+  hg.addColorStop(0, 'rgba(255,250,235,0.26)'); hg.addColorStop(1, 'rgba(255,250,235,0)');
+  ctx.fillStyle = hg; ctx.fillRect(hx - r * 0.4, hy - r * 0.4, r * 0.8, r * 0.8);
+  ctx.restore();
+  ctx.lineWidth = b.px; ctx.strokeStyle = 'rgba(12,10,4,0.6)'; ctx.stroke(body);
+  // flesh lip over the front of the base, and tendrils gripping the sac
+  const lip = o.lip || FLESH;
+  ctx.lineCap = 'round';
+  const l0 = 0.08 + hash(seed, 3, 12) * 0.15, l1 = 0.92 - hash(seed, 4, 12) * 0.15;
+  ctx.beginPath(); ctx.ellipse(x, y0 + r * 0.04, r * 1.0, ry * 0.95, 0, Math.PI * l0, Math.PI * l1);
+  ctx.lineWidth = r * 0.24; ctx.strokeStyle = css(tint(lip, -0.4)); ctx.stroke();
+  ctx.lineWidth = r * 0.15; ctx.strokeStyle = css(lip); ctx.stroke();
+  ctx.lineWidth = r * 0.05; ctx.strokeStyle = css(tint(lip, 0.3), 0.5);
+  ctx.beginPath(); ctx.ellipse(x, y0 - r * 0.02, r * 0.98, ry * 0.9, 0, Math.PI * (l0 + 0.1), Math.PI * (l1 - 0.1)); ctx.stroke();
+  for (let i = 0; i < (fine ? 2 : 0); i++) {
+    const a = Math.PI * (0.3 + 0.4 * i) + (hash(seed, i, 9) - 0.5) * 0.3;
+    const bx = x + Math.cos(a) * r * 0.95, by = y0 + Math.sin(a) * ry * 0.85;
+    const ex = x + Math.cos(a) * r * 0.6, ey = y0 - rise * (0.1 + hash(seed, i, 11) * 0.25);
+    tendril(ctx, bx, by, ex, ey, (hash(seed, i, 10) - 0.5) * 0.6, r * 0.2, tint(lip, -0.1), 1);
+  }
 }
 function boneSpike(b, x, y, z0, r, h, o = {}) {
   b.spire(x, y, r, h, BONE, { n: 5, z0, rot: hash(x * 13, y * 7) * 3, ax: o.ax || 0, ay: o.ay || 0, hi: 0.5, lo: 0.45 });
 }
-function plate(b, cx, cy, ang, len, wid, z, T, mark = true) {
-  // curved bone plate lying on a mound, team-coloured marking along it
-  const c = Math.cos(ang), s = Math.sin(ang);
-  const P = (u, v) => [cx + c * u - s * v, cy + s * u + c * v];
-  const pts = [...P(len, 0), ...P(len * 0.6, -wid), ...P(-len * 0.4, -wid * 0.8), ...P(-len * 0.55, 0), ...P(-len * 0.4, wid * 0.8), ...P(len * 0.6, wid)];
-  b.prism(pts, 0.06, BONE, { z0: z, bev: 0.05 });
-  if (mark) b.flat([...P(len * 0.7, 0), ...P(len * 0.35, -wid * 0.45), ...P(-len * 0.25, -wid * 0.3), ...P(-len * 0.25, wid * 0.3), ...P(len * 0.35, wid * 0.45)], z + 0.06, T);
+/**
+ * segmented chitin carapace: overlapping flattened shell bands laid back to front (each one hides the lower edge of
+ * the band behind it), with a team-tinted seam glow and a pale crest on every band
+ */
+function carapace(b, cx, y0, y1, rx, h, n, z0, T, seed) {
+  for (let i = 0; i < n; i++) {
+    const t = n > 1 ? i / (n - 1) : 0.5, y = y0 + (y1 - y0) * t;
+    const m = Math.sin(Math.PI * (0.18 + 0.64 * t)); // widest and tallest in the middle
+    const r = rx * (0.72 + 0.28 * m), hh = h * (0.7 + 0.3 * m);
+    const step = Math.abs(y1 - y0) / Math.max(1, n - 1);
+    const col = i % 2 ? '#9a8b64' : '#8c7e5a';
+    b.dome(cx + (hash(seed, i) - 0.5) * 0.06, y, r * (0.96 + hash(seed, i, 1) * 0.08), hh, col, { z0, sq: Math.max(0.3, (step * 1.6) / r), hi: 0.24, lo: 0.62, ol: 1.2 });
+    if (b.drawing) {
+      // the seam between this band and the next: a thin warm glow
+      const { ctx } = b;
+      const ey = b.Y(y, z0), ry = Math.max(0.3, (step * 1.6) / r) * r;
+      ctx.lineCap = 'round';
+      ctx.beginPath(); ctx.ellipse(cx, ey, r * 0.94, ry * 0.94, 0, Math.PI * 0.12, Math.PI * 0.88);
+      ctx.lineWidth = 0.05; ctx.strokeStyle = css(mixc(T, AMBER, 0.3), 0.6); ctx.stroke();
+      ctx.lineWidth = 0.018; ctx.strokeStyle = css(tint(mixc(T, AMBER, 0.3), 0.5), 0.8); ctx.stroke();
+      // a pale crest line and growth grooves on top of the band
+      const top = ey - hh * K * b.hs;
+      ctx.beginPath(); ctx.ellipse(cx - r * 0.05, top + ry * 0.35, r * 0.6, ry * 0.35, 0, Math.PI * 1.1, Math.PI * 1.9);
+      ctx.lineWidth = 0.03; ctx.strokeStyle = 'rgba(250,240,210,0.35)'; ctx.stroke();
+      ctx.lineWidth = b.px * 1.2; ctx.strokeStyle = 'rgba(60,50,30,0.4)';
+      for (const k of [-0.45, 0, 0.45]) { ctx.beginPath(); ctx.moveTo(cx + k * r, top + ry * 0.3); ctx.lineTo(cx + k * r * 1.15, ey + ry * 0.7); ctx.stroke(); }
+    }
+  }
 }
 
 const THORN = {
@@ -289,27 +414,24 @@ const THORN = {
     const body = b.blob(0, 0.1, 1.72, 1.6, 0, FLESH, 5, { n: 14, jit: 0.08 });
     b.mound(body, 0.75, FLESH, { gloss: 0.25 });
     fleshDetail(b, 0, 0.1, 1.6, 1.5, 0.75, 5, T);
-    // ring of bone plates arching over the mound
-    for (let i = 0; i < 8; i++) {
-      const a = (i / 8) * TAU + 0.2;
-      plate(b, Math.cos(a) * 1.05, Math.sin(a) * 0.98 + 0.1, a, 0.55, 0.3, 0.42 + (Math.sin(a) < 0 ? 0.12 : 0), T);
-    }
-    // maw openings
-    b.flat(b.blob(-0.7, 1.2, 0.28, 0.14, 0, 0, 2, { n: 8, jit: 0.1 }), 0.28, '#140f08');
-    b.flat(b.blob(0.75, 1.15, 0.24, 0.12, 0, 0, 3, { n: 8, jit: 0.1 }), 0.28, '#140f08');
+    // maw openings at the front
+    b.flat(b.blob(-0.95, 1.05, 0.24, 0.12, 0, 0, 2, { n: 8, jit: 0.1 }), 0.3, '#140f08');
+    b.flat(b.blob(0.98, 1.0, 0.2, 0.1, 0, 0, 3, { n: 8, jit: 0.1 }), 0.3, '#140f08');
+    // a segmented carapace over the back of the mound
+    carapace(b, 0, -1.05, 0.05, 1.42, 0.62, 5, 0.32, T, 5);
     // bone spires on the rim
     for (const [x, y, h] of [[-1.35, -0.9, 1.1], [1.4, -0.75, 0.95], [-1.5, 0.55, 0.7], [1.45, 0.75, 0.75], [0.1, -1.5, 1.2]]) boneSpike(b, x, y, 0.1, 0.13, h, { ax: x * 0.1, ay: -0.1 });
     // the heart: a big glowing team sac with an amber core
-    sac(b, 0, 0.0, 0.7, 0.58, T);
-    b.glow(0, 0.0, 1.1, 0.35, AMBER, 0.7, true);
+    b.flat(b.blob(0, 0.72, 0.62, 0.42, 0, 0, 6, { n: 12, jit: 0.1 }), 0.55, '#1e2410');
+    sac(b, 0, 0.72, 0.5, 0.52, T, { h: 0.9, seed: 9 });
   },
   t_supply(b, W, H, T) {
     creep(b, W, H, 21);
     b.mound(b.blob(0, 0.08, 0.82, 0.76, 0, FLESH_D, 4, { n: 10 }), 0.18, FLESH_D, {});
     for (let i = 0; i < 6; i++) { const a = (i / 6) * TAU; boneSpike(b, Math.cos(a) * 0.72, Math.sin(a) * 0.66 + 0.08, 0.05, 0.08, 0.4, { ax: -Math.cos(a) * 0.15, ay: -Math.sin(a) * 0.15 }); }
-    sac(b, -0.28, -0.12, 0.16, 0.33, T);
-    sac(b, 0.3, -0.05, 0.16, 0.3, T);
-    sac(b, 0.0, 0.32, 0.16, 0.32, T);
+    sac(b, -0.28, -0.12, 0.14, 0.33, T, { lip: FLESH_D, seed: 1 });
+    sac(b, 0.3, -0.05, 0.14, 0.3, T, { lip: FLESH_D, seed: 2 });
+    sac(b, 0.0, 0.32, 0.14, 0.32, T, { lip: FLESH_D, seed: 3 });
   },
   t_extract(b, W, H, T) {
     creep(b, W, H, 31);
@@ -319,7 +441,11 @@ const THORN = {
     // the funnel mouth over the vent, glowing with sap
     b.flat(b.blob(0, 0.08, 0.36, 0.32, 0, 0, 8, { n: 10, jit: 0.08 }), 0.42, '#1b2410');
     b.glow(0, 0.08, 0.44, 0.42, FLUX, 0.75, true);
-    for (let i = 0; i < 5; i++) { const a = (i / 5) * TAU + 0.4; plate(b, Math.cos(a) * 0.62, Math.sin(a) * 0.58 + 0.05, a, 0.28, 0.16, 0.3, T, i % 2 === 0); }
+    // curved bone fangs ringing the funnel, back ones first
+    const fangs = [];
+    for (let i = 0; i < 6; i++) fangs.push((i / 6) * TAU + 0.3);
+    fangs.sort((p, q) => Math.sin(p) - Math.sin(q));
+    for (const a of fangs) boneSpike(b, Math.cos(a) * 0.55, Math.sin(a) * 0.5 + 0.06, 0.32, 0.08, 0.42, { ax: -Math.cos(a) * 0.22, ay: -Math.sin(a) * 0.2 });
     sac(b, 0.58, -0.5, 0.2, 0.22, T);
   },
   t_den(b, W, H, T) {
@@ -327,8 +453,8 @@ const THORN = {
     const body = b.blob(0, -0.05, 1.32, 1.2, 0, FLESH, 9, { n: 12, jit: 0.1 });
     b.mound(body, 0.72, FLESH, { gloss: 0.25 });
     fleshDetail(b, 0, -0.05, 1.25, 1.1, 0.72, 9, T);
-    // dorsal plates
-    for (let i = 0; i < 3; i++) plate(b, -0.55 + i * 0.55, -0.55, -Math.PI / 2, 0.55, 0.28, 0.62, T);
+    // dorsal carapace
+    carapace(b, 0, -0.85, 0.05, 0.95, 0.5, 4, 0.3, T, 9);
     // great maw at the front ringed with teeth
     const mx = 0, my = 0.75;
     b.flat(b.blob(mx, my, 0.55, 0.3, 0, 0, 12, { n: 10, jit: 0.06 }), 0.32, '#3a1c12');
@@ -355,9 +481,9 @@ const THORN = {
     }
     b.glow(0, 0.06, 0.25, 0.9, '#b8ff5a', 0.35);
     for (const [x, y] of [[-1.15, -0.45], [1.15, -0.4], [-1.1, 0.55], [1.12, 0.5]]) boneSpike(b, x, y, 0.15, 0.09, 0.5, { ax: -x * 0.15 });
-    sac(b, -0.45, -0.72, 0.18, 0.2, T);
-    sac(b, 0.5, -0.74, 0.18, 0.22, T);
-    sac(b, 0.0, 0.78, 0.15, 0.2, T);
+    sac(b, -0.45, -0.72, 0.18, 0.2, T, { lip: BONE_D, seed: 4 });
+    sac(b, 0.5, -0.74, 0.18, 0.22, T, { lip: BONE_D, seed: 5 });
+    sac(b, 0.0, 0.78, 0.15, 0.2, T, { lip: BONE_D, seed: 6 });
   },
   t_pit(b, W, H, T) {
     creep(b, W, H, 61);
@@ -371,7 +497,7 @@ const THORN = {
         const x0 = s * 1.1;
         b.pipe(x0, y, 0.15, s * 0.65, y, 0.95, 0.15, BONE);
         b.pipe(s * 0.65, y, 0.95, s * 0.12, y, 1.05, 0.11, BONE);
-        b.rectOn(x0 - 0.12, y - 0.1, 0.24, 0.2, 0.15, T);
+        sac(b, x0, y, 0.12, 0.13, T, { lip: FLESH_D, glow: 0.6 });
       }
     }
     b.glow(0, 0.1, 0.1, 0.6, AMBER, 0.25);
@@ -381,27 +507,32 @@ const THORN = {
     creep(b, W, H, 71);
     b.mound(b.blob(0, 0.2, 1.2, 1.05, 0, FLESH, 20, { n: 12 }), 0.4, FLESH, { gloss: 0.2 });
     fleshDetail(b, 0, 0.2, 1.15, 1.0, 0.4, 20, T);
-    // twisted spire with comb cells
-    b.spire(0, 0.15, 0.78, 2.6, BONE_D, { n: 7, z0: 0.3, ax: 0.15, ay: -0.2, rot: 0.3 });
-    if (b.drawing) {
-      for (let i = 0; i < 9; i++) {
-        const t = 0.15 + (i / 9) * 0.65, a = i * 2.1;
-        const r = 0.78 * (1 - t) * 0.75;
-        const x = Math.cos(a) * r + 0.15 * t, y = Math.sin(a) * r * 0.4 + 0.15 + 0.3 - 0.2 * t;
-        if (Math.sin(a) < -0.2) continue;
-        b.flat(b.blob(x, y, 0.07 * (1 - t) + 0.04, 0.05, 0, 0, i, { n: 6, jit: 0.1 }), 0.3 + t * 2.6, '#1a1408');
+    // a leaning paper-wasp tower: stacked rounded bands narrowing upward, comb cells, a bone tip
+    const bands = 6;
+    for (let i = 0; i < bands; i++) {
+      const t = i / bands, r = 0.82 * (1 - t * 0.72), x = 0.03 + t * t * 0.22, y = 0.18 - t * 0.28;
+      const z0 = 0.3 + t * 2.05;
+      b.dome(x, y, r, 0.5, i % 2 ? '#a8996c' : BONE_D, { z0, hi: 0.35, lo: 0.6, sq: 0.85, ol: 1 });
+      if (b.drawing) {
+        // comb cells on the lit front of each band
+        for (let j = 0; j < 4; j++) {
+          const a = Math.PI * (0.25 + j * 0.17) + i * 0.4;
+          const cx = x + Math.cos(a) * r * 0.62, cy = y + Math.sin(a) * r * 0.85 * 0.62;
+          b.flat(regular(cx, cy, 0.035 + r * 0.04, 6, 0.3), z0 + 0.18, '#1a1408');
+        }
       }
     }
-    sac(b, 0.15, -0.1, 1.55, 0.2, T, { cast: false });
-    sac(b, -0.72, 0.62, 0.3, 0.24, T);
-    sac(b, 0.75, 0.66, 0.3, 0.22, T);
-    b.glow(0.17, -0.05, 2.9, 0.14, AMBER, 0.9, true);
+    boneSpike(b, 0.25, -0.12, 2.3, 0.14, 0.6, { ax: 0.05, ay: -0.05 });
+    sac(b, 0.12, 0.18, 1.2, 0.17, T, { cast: false, seed: 8, lip: BONE_D });
+    sac(b, -0.72, 0.62, 0.3, 0.24, T, { seed: 11 });
+    sac(b, 0.75, 0.66, 0.3, 0.22, T, { seed: 12 });
+    b.glow(0.27, -0.14, 2.85, 0.14, AMBER, 0.9, true);
   },
   t_spine(b, W, H, T) {
     creep(b, W, H, 81);
     b.mound(b.blob(0, 0.1, 0.78, 0.7, 0, FLESH, 22, { n: 10 }), 0.42, FLESH, { gloss: 0.3 });
     fleshDetail(b, 0, 0.1, 0.75, 0.68, 0.42, 22, T);
-    b.dome(0, 0.12, 0.38, 0.3, T, { z0: 0.3, hi: 0.6, gloss: 0.6 });
+    sac(b, 0, 0.12, 0.32, 0.38, T, { h: 0.8, seed: 7 });
     for (const [x, y, h, ax, ay] of [[-0.35, -0.2, 1.3, -0.2, -0.15], [0.35, -0.22, 1.2, 0.18, -0.2], [0, -0.42, 1.55, 0, -0.25], [-0.45, 0.25, 0.9, -0.25, 0.05], [0.48, 0.28, 0.95, 0.25, 0.05]])
       boneSpike(b, x, y, 0.3, 0.12, h, { ax, ay });
     b.glow(0, 0.12, 0.75, 0.22, AMBER, 0.85, true);
@@ -409,173 +540,297 @@ const THORN = {
 };
 
 // ================================================================== Lumen Accord
-function octo(W, H, inset = 0.04, cut = 0.32) {
-  const w2 = W / 2 - inset, h2 = H / 2 - inset, c = Math.min(cut, w2, h2);
-  return [-w2 + c, -h2, w2 - c, -h2, w2, -h2 + c, w2, h2 - c, w2 - c, h2, -w2 + c, h2, -w2, h2 - c, -w2, -h2 + c];
-}
-function platform(b, W, H, T, h = 0.14) {
-  const m = Math.min(W, H);
-  b.prism(octo(W, H, 0.04, m * 0.22), h * 0.6, '#76869a', { bev: 0.04, roof: '#a4b1c0', wall: '#66768a' });
-  b.prism(octo(W, H, 0.16, m * 0.19), h * 0.4, '#cfd8e2', { z0: h * 0.6, bev: 0.05, roof: '#cdd6e0', wall: '#94a2b2' });
+// Design language: rounded, layered pearl shells over a deep slate hull, with dark inlaid panels, thin gold trim,
+// team-coloured light channels and violet halos around floating crystals. Each structure has its own silhouette.
+const HULL = '#2c3349', HULL_D = '#1d2234', HULL_L = '#3e4764', DECK = '#434c66', PEARL_W = '#7f8a9c';
+/** foundation shared by most Lumen structures: slate hull, pearl rim, recessed dark deck with team light arcs */
+function lbase(b, W, H, T, e = 3, o = {}) {
+  const rx = W / 2 - 0.05, ry = H / 2 - 0.05, n = 44;
+  b.shell(sEll(0, 0, rx, ry, e, n), 0.08, HULL, { wall: '#262c40', roof: HULL_L, lip: 0.02 });
+  b.shell(sEll(0, 0, rx - 0.07, ry - 0.07, e, n), 0.07, PEARL, { z0: 0.08, wall: PEARL_W, lip: 0.03 });
+  const deck = sEll(0, 0, rx - 0.21, ry - 0.21, e, n);
+  const dp = b.flat(deck, 0.15, DECK, { inset: true });
   if (!b.drawing) return;
   const { ctx } = b;
-  const ring = (ins, cut, col, w, a = 1) => {
-    const q = octo(W, H, ins, cut);
-    const p = []; for (let i = 0; i < q.length; i += 2) p.push(q[i], b.Y(q[i + 1], h));
-    ctx.lineWidth = w; ctx.strokeStyle = css(col, a); ctx.stroke(pPoly(p));
-    return q;
-  };
-  // seams
-  const q = octo(W, H, 0.16, m * 0.19);
-  ctx.lineWidth = b.px * 1.2; ctx.strokeStyle = 'rgba(80,96,112,0.5)';
-  for (let i = 0; i < q.length; i += 2) {
-    ctx.beginPath(); ctx.moveTo(q[i] * 0.55, b.Y(q[i + 1] * 0.55, h)); ctx.lineTo(q[i] * 0.97, b.Y(q[i + 1] * 0.97, h)); ctx.stroke();
+  const dg = ctx.createRadialGradient(-rx * 0.4, b.Y(-ry * 0.4, 0.15), 0, 0, b.Y(0, 0.15), Math.max(rx, ry) * 1.2);
+  dg.addColorStop(0, 'rgba(190,205,235,0.22)'); dg.addColorStop(1, 'rgba(10,12,30,0.3)');
+  ctx.fillStyle = dg; ctx.fill(dp);
+  // panel seams across the deck
+  ctx.lineWidth = b.px * 1.4; ctx.strokeStyle = 'rgba(18,22,38,0.45)';
+  const ns = o.seams ?? 8;
+  for (let i = 0; i < ns; i++) {
+    const a = (i / ns) * TAU + (o.seamRot ?? Math.PI / ns);
+    const c = Math.cos(a), s = Math.sin(a);
+    ctx.beginPath(); ctx.moveTo(c * rx * 0.35, b.Y(s * ry * 0.35, 0.15)); ctx.lineTo(c * (rx - 0.24), b.Y(s * (ry - 0.24), 0.15)); ctx.stroke();
   }
-  // radial shading of the deck and team light slits along the front walls
-  const rg = ctx.createRadialGradient(-W * 0.15, b.Y(-H * 0.15, h), m * 0.1, 0, b.Y(0, h), m * 0.75);
-  rg.addColorStop(0, 'rgba(255,255,255,0.25)');
-  rg.addColorStop(1, 'rgba(70,90,120,0.22)');
-  const deck = octo(W, H, 0.16, m * 0.19), dq = [];
-  for (let i = 0; i < deck.length; i += 2) dq.push(deck[i], b.Y(deck[i + 1], h));
-  ctx.fillStyle = rg; ctx.fill(pPoly(dq));
-  // team-coloured energy inlay with a white-hot core
-  ring(0.3, m * 0.16, T, 0.22, 0.25);
-  ring(0.3, m * 0.16, T, 0.1, 0.95);
-  ring(0.3, m * 0.16, tint(T, 0.7), 0.025, 0.9);
-  b.glow(0, 0, h, m * 0.55, VIOLET, 0.16);
+  b.trim(b.path(sEll(0, 0, rx - 0.18, ry - 0.18, e, n), 0.15, true), b.px * 1.3, GOLD);
+  // team light arcs in the deck
+  const arcs = o.arcs ?? 4, span = o.span ?? 0.55, ring = sEll(0, 0, rx - 0.34, ry - 0.34, e, 64);
+  for (let k = 0; k < arcs; k++) {
+    const c0 = Math.round(((k + 0.5) / arcs + (o.arcRot ?? 0)) * 64), half = Math.round((span * 32) / arcs);
+    const pts = [];
+    for (let i = -half; i <= half; i++) { const j = (((c0 + i) % 64) + 64) % 64; pts.push(ring[2 * j], ring[2 * j + 1]); }
+    b.energy(b.path(pts, 0.15), 0.045, T);
+  }
+  // team light slits on the front of the rim
+  for (const x of o.lights ?? [-rx * 0.5, 0, rx * 0.5]) {
+    const yS = ry * Math.pow(Math.max(0, 1 - Math.abs(x / rx) ** e), 1 / e) - 0.07;
+    b.onWall(x - 0.07, 0.14, yS, 0.095, 0.125, tint(T, 0.35), { ol: 0 });
+  }
+}
+/** violet (or given colour) halo ring hovering at height z */
+function halo(b, x, y, z, rx, ry, col = VIOLET, a = 0.8) {
+  if (!b.drawing) return;
+  const p = new Path2D();
+  p.ellipse(x, b.Y(y, z), rx, ry, 0, 0, TAU);
+  b.energy(p, 0.035, col, a);
+}
+/** curved pearl blade (lens) with a dark inlaid panel, gold edge and a team light channel */
+function blade(b, x0, y0, x1, y1, w, h, z0, T, o = {}) {
+  b.shell(lens(x0, y0, x1, y1, w, 10, o.bias ?? 0), h, PEARL, { z0, wall: PEARL_W, lip: 0.03 });
+  const z = z0 + h, dx = x1 - x0, dy = y1 - y0;
+  const ip = lens(x0 + dx * 0.16, y0 + dy * 0.16, x1 - dx * 0.12, y1 - dy * 0.12, w * 0.36, 10, o.bias ?? 0);
+  b.flat(ip, z, HULL_L, { inset: true });
+  b.trim(b.path(ip, z, true), b.px * 1.1, GOLD);
+  b.energy(b.path([x0 + dx * 0.25, y0 + dy * 0.25, x1 - dx * 0.2, y1 - dy * 0.2], z), 0.03, T);
 }
 function pylon(b, x, y, h, T) {
-  // slender curved pearl fin, standing tangent to the platform, with a team crystal tip
+  // slender curved pearl fin, standing tangent to the platform, dark face inlay, team crystal tip
   const a = Math.atan2(y, x);
   const c = Math.cos(a), s = Math.sin(a);
   const P = (u, v) => [x - s * u + c * v, y + c * u + s * v];
   const pts = [];
-  for (let i = 0; i <= 6; i++) { const u = -0.24 + (i / 6) * 0.48, q = 1 - (u / 0.24) ** 2; pts.push(...P(u, 0.03 + 0.07 * q)); }
-  for (let i = 5; i >= 1; i--) { const u = -0.24 + (i / 6) * 0.48, q = 1 - (u / 0.24) ** 2; pts.push(...P(u, 0.03 - 0.06 * q)); }
-  b.prism(pts, h, PEARL, { z0: 0.14, bev: 0.025, roof: '#f6f8fb', wall: '#b4bfcc' });
-  b.crystal(x, y, 0.07, 0.34, T, { z0: 0.16 + h, glowA: 0.55, glowR: 3 });
+  for (let i = 0; i <= 6; i++) { const u = -0.22 + (i / 6) * 0.44, q = 1 - (u / 0.22) ** 2; pts.push(...P(u, 0.03 + 0.07 * q)); }
+  for (let i = 5; i >= 1; i--) { const u = -0.22 + (i / 6) * 0.44, q = 1 - (u / 0.22) ** 2; pts.push(...P(u, 0.03 - 0.05 * q)); }
+  b.shell(pts, h, PEARL, { z0: 0.15, wall: PEARL_W, lip: 0.02 });
+  b.line([...P(-0.12, 0.03), ...P(0.12, 0.03)], 0.15 + h, 0.035, GOLD);
+  b.crystal(x, y, 0.07, 0.32, T, { z0: 0.2 + h, glowA: 0.45, glowR: 2.6 });
 }
 const LUMEN = {
   l_hub: {
     draw(b, W, H, T) {
-      platform(b, W, H, T, 0.14);
-      b.prism(octo(2.6, 2.6, 0, 0.6), 0.22, SILVER, { z0: 0.14, bev: 0.06, roof: '#d4dce5', wall: '#8995a3' });
-      b.prism(octo(1.6, 1.6, 0, 0.4), 0.16, PEARL, { z0: 0.36, bev: 0.05 });
-      b.glow(0, 0, 0.52, 0.9, T, 0.45);
-      b.glow(0, 0, 0.52, 0.45, TEAL, 0.6, true);
-      for (const [x, y] of [[-1.18, -1.18], [1.18, -1.18], [-1.18, 1.18], [1.18, 1.18]]) pylon(b, x, y, 1.1, T);
-      for (const [x, y] of [[0, -1.6], [1.6, 0], [0, 1.6], [-1.6, 0]]) b.crystal(x, y, 0.13, 0.42, T, { z0: 0.18, glowA: 0.3 });
+      lbase(b, W, H, T, 3.4, { arcs: 4, arcRot: 0, span: 0.4 });
+      // four petal wings on the diagonals, each ending in a fin with a crystal
+      for (const a of [-0.75 * Math.PI, -0.25 * Math.PI, 0.25 * Math.PI, 0.75 * Math.PI]) {
+        const c = Math.cos(a), s = Math.sin(a);
+        b.shell(sEll(c * 1.22, s * 1.22, 0.64, 0.34, 2.4, 36, a), 0.28, PEARL, { z0: 0.15, wall: PEARL_W, lip: 0.04 });
+        b.flat(sEll(c * 1.26, s * 1.26, 0.44, 0.15, 2.4, 28, a), 0.43, HULL_L, { inset: true });
+        b.energy(b.path([c * 0.98, s * 0.98, c * 1.56, s * 1.56], 0.43), 0.035, T);
+        b.trim(b.path(sEll(c * 1.22, s * 1.22, 0.55, 0.26, 2.4, 36, a), 0.43, true), b.px * 1.2, GOLD);
+      }
+      for (const a of [-0.75 * Math.PI, -0.25 * Math.PI]) pylon(b, Math.cos(a) * 1.78, Math.sin(a) * 1.78, 0.9, T);
+      // central rotunda: pearl drum, gold trim, dark well, inner dais
+      b.shell(sEll(0, 0, 1.02, 0.98, 2, 48), 0.3, PEARL, { z0: 0.15, wall: PEARL_W, lip: 0.04 });
+      b.trim(b.path(sEll(0, 0, 0.93, 0.89, 2, 48), 0.45, true), 0.025, GOLD);
+      b.flat(sEll(0, 0, 0.8, 0.76, 2, 40), 0.45, HULL_D, { inset: true });
+      for (let i = 0; i < 6; i++) {
+        const a = (i / 6) * TAU + 0.26, c = Math.cos(a), s = Math.sin(a);
+        b.energy(b.path([c * 0.56, s * 0.53, c * 0.74, s * 0.7], 0.45), 0.035, T);
+      }
+      b.shell(sEll(0, 0, 0.46, 0.44, 2, 32), 0.08, HULL_L, { z0: 0.45, lip: 0.025 });
+      b.glow(0, 0, 0.55, 0.62, T, 0.4);
+      b.glow(0, 0, 0.55, 0.3, TEAL, 0.55, true);
+      for (const a of [0.75 * Math.PI, 0.25 * Math.PI]) pylon(b, Math.cos(a) * 1.78, Math.sin(a) * 1.78, 0.9, T);
+      halo(b, 0, 0, 1.05, 0.62, 0.42, VIOLET, 0.75);
     },
-    float(b, T) { b.crystal(0, 0, 0.36, 2.2, T, { z0: 0.7, glowR: 2.6, glowA: 0.6, waist: 0.3 }); },
+    float(b, T) { b.crystal(0, 0, 0.33, 2.1, T, { z0: 0.75, glowR: 2.4, glowA: 0.45, waist: 0.3 }); },
     fbox: [-0.9, -2.0, 0.9, 0.5],
   },
   l_supply: {
     draw(b, W, H, T) {
-      platform(b, W, H, T, 0.12);
-      b.prism(regular(0, 0, 0.4, 6, 0), 0.2, SILVER, { z0: 0.12, bev: 0.04, roof: '#d4dce5' });
-      for (let i = 0; i < 3; i++) { const a = (i / 3) * TAU - Math.PI / 2; pylon(b, Math.cos(a) * 0.6, Math.sin(a) * 0.6, 0.45, T); }
+      lbase(b, W, H, T, 2.2, { arcs: 3, arcRot: 1 / 6, span: 0.5, seams: 6, lights: [0] });
+      b.flat(sEll(0, 0, 0.3, 0.3, 2, 24), 0.15, '#132a30');
+      b.glow(0, 0, 0.16, 0.38, TEAL, 0.55, true);
+      // three upswept petals cupping the floating prism
+      for (let i = 0; i < 3; i++) {
+        const a = (i / 3) * TAU - Math.PI / 2, c = Math.cos(a), s = Math.sin(a);
+        blade(b, c * 0.26, s * 0.26, c * 0.82, s * 0.82, 0.17, 0.38 + (s > 0 ? 0 : 0.06), 0.15, T, { bias: 0.3 });
+      }
+      halo(b, 0, 0, 0.62, 0.34, 0.24, VIOLET, 0.7);
     },
-    float(b, T) { b.crystal(0, 0, 0.2, 1.1, T, { z0: 0.45, glowA: 0.5 }); },
+    float(b, T) { b.crystal(0, 0, 0.19, 1.0, T, { z0: 0.5, glowA: 0.45 }); },
     fbox: [-0.6, -1.3, 0.6, 0.4],
   },
   l_extract: {
     draw(b, W, H, T) {
-      b.prism(regular(0, 0, 0.96, 8, Math.PI / 8), 0.14, PEARL, { bev: 0.06, wall: '#9aa6b4' });
-      b.flat(regular(0, 0, 0.52, 8, Math.PI / 8), 0.14, '#1d3a3a');
-      b.glow(0, 0, 0.14, 0.62, FLUX, 0.7, true);
-      b.glow(0, 0, 0.6, 0.5, TEAL, 0.35);
-      for (let i = 0; i < 3; i++) { const a = (i / 3) * TAU + Math.PI / 6; pylon(b, Math.cos(a) * 0.72, Math.sin(a) * 0.72, 0.7, T); }
+      b.shell(sEll(0, 0, 0.97, 0.97, 2, 44), 0.08, HULL, { wall: '#262c40', roof: HULL_L, lip: 0.02 });
+      b.shell(sEll(0, 0, 0.9, 0.9, 2, 44), 0.08, PEARL, { z0: 0.08, wall: PEARL_W });
+      b.trim(b.path(sEll(0, 0, 0.74, 0.74, 2, 40), 0.16, true), b.px * 1.3, GOLD);
+      b.flat(sEll(0, 0, 0.62, 0.62, 2, 36), 0.16, '#122a2a', { inset: true });
+      b.glow(0, 0, 0.16, 0.6, FLUX, 0.65, true);
+      b.glow(0, 0, 0.6, 0.45, TEAL, 0.3);
+      // three condenser clamps leaning over the vent
+      for (let i = 0; i < 3; i++) {
+        const a = (i / 3) * TAU + Math.PI / 6, c = Math.cos(a), s = Math.sin(a);
+        blade(b, c * 0.42, s * 0.42, c * 0.96, s * 0.96, 0.2, 0.3, 0.12, T, { bias: 0.4 });
+      }
+      halo(b, 0, 0, 0.7, 0.42, 0.3, VIOLET, 0.55);
     },
-    float(b, T) { b.crystal(-0.25, -0.05, 0.13, 0.5, T, { z0: 0.75, glowA: 0.35 }); b.crystal(0.25, 0.05, 0.13, 0.5, T, { z0: 0.85, glowA: 0.35 }); },
+    float(b, T) { b.crystal(-0.25, -0.05, 0.12, 0.48, T, { z0: 0.78, glowA: 0.35 }); b.crystal(0.25, 0.05, 0.12, 0.48, T, { z0: 0.88, glowA: 0.35 }); },
     fbox: [-0.6, -1.1, 0.6, 0.4],
   },
   l_sanctum: {
     draw(b, W, H, T) {
-      platform(b, W, H, T, 0.14);
-      b.dome(0, -0.25, 1.0, 0.75, PEARL, { z0: 0.14, gloss: 0.35, lo: 0.4 });
+      lbase(b, W, H, T, 3, { arcs: 2, arcRot: 0.25, span: 0.5, lights: [-0.9, 0.9] });
+      // a split pearl shell over a dark inner dome, with a light seam down the middle
+      const cy = -0.22, R = 1.08, Hd = 0.82;
+      b.dome(0, cy, R, Hd, HULL_L, { z0: 0.15, hi: 0.3, lo: 0.55 });
       if (b.drawing) {
-        // ribs over the dome
         const { ctx } = b;
-        const y0 = b.Y(-0.25, 0.14), rise = 0.75 * K;
-        for (const k of [0.38, 0.75]) {
-          for (const [dx, col, w] of [[0.012, 'rgba(60,70,90,0.45)', 0.05], [-0.012, 'rgba(255,255,255,0.8)', 0.025]]) {
-            ctx.lineWidth = w; ctx.strokeStyle = col;
-            ctx.beginPath(); ctx.ellipse(dx, y0, k, Math.sqrt(1 + rise * rise), 0, Math.PI * 1.05, Math.PI * 1.95); ctx.stroke();
-          }
+        const y0 = b.Y(cy, 0.15), rise = Hd * K;
+        const domeP = new Path2D();
+        domeP.ellipse(0, y0, R * 1.01, R * 1.01, 0, 0, Math.PI);
+        domeP.ellipse(0, y0, R * 1.01, Math.sqrt(R * R * 1.02 + rise * rise * 1.04), 0, Math.PI, TAU);
+        domeP.closePath();
+        for (const sd of [-1, 1]) {
+          ctx.save();
+          ctx.clip(domeP);
+          const clip = new Path2D();
+          const gx = sd * 0.1;
+          clip.moveTo(gx, -3); clip.quadraticCurveTo(gx + sd * 0.32, y0 - Hd * K, gx, 2); clip.lineTo(sd * 3, 2); clip.lineTo(sd * 3, -3); clip.closePath();
+          ctx.clip(clip);
+          const edge = new Path2D(); edge.moveTo(gx, -3); edge.quadraticCurveTo(gx + sd * 0.32, y0 - Hd * K, gx, 2);
+          b.dome(0, cy, R * 1.01, Hd * 1.02, '#aab3c0', { z0: 0.15, hi: 0.22, lo: 0.65 });
+          ctx.save(); ctx.translate(sd * 0.012, 0); ctx.lineWidth = 0.05; ctx.strokeStyle = css(sd < 0 ? PEARL_L : PEARL_W, 0.9); ctx.stroke(edge); ctx.restore();
+          // gold edge along the seam
+          ctx.lineWidth = 0.025; ctx.strokeStyle = css(GOLD);
+          ctx.save(); ctx.translate(sd * 0.04, 0); ctx.stroke(edge); ctx.restore();
+          ctx.restore();
         }
-        ctx.lineWidth = 0.06; ctx.strokeStyle = css(T, 0.8);
-        ctx.beginPath(); ctx.ellipse(0, y0, 0.98, 0.98, 0, Math.PI * 0.05, Math.PI * 0.95); ctx.stroke();
+        // a recessed dark band around the front of the dome, with team lights
+        const lat = (f) => [R * Math.sqrt(1 - f * f), y0 - rise * f];
+        const [r1, c1] = lat(0.14), [r2, c2] = lat(0.42);
+        const band = new Path2D();
+        band.ellipse(0, c1, r1, r1, 0, 0.08, Math.PI - 0.08);
+        band.ellipse(0, c2, r2, r2, 0, Math.PI - 0.12, 0.12, true);
+        band.closePath();
+        ctx.fillStyle = css(HULL); ctx.fill(band);
+        ctx.lineWidth = b.px * 1.5; ctx.strokeStyle = css(GOLD, 0.9); ctx.stroke(band);
+        for (let i = 0; i < 7; i++) {
+          if (i === 3) continue;
+          const a = Math.PI * (0.18 + (i / 6) * 0.64), rr = (r1 + r2) / 2, cc = (c1 + c2) / 2;
+          const lx = Math.cos(a) * rr, ly = cc + Math.sin(a) * rr;
+          ctx.fillStyle = css(T); ctx.fillRect(lx - 0.035, ly - 0.03, 0.07, 0.06);
+          ctx.fillStyle = css(tint(T, 0.6)); ctx.fillRect(lx - 0.015, ly - 0.015, 0.03, 0.03);
+        }
+        // seam light
+        const seam = new Path2D();
+        seam.moveTo(0, y0 + R * 0.95); seam.lineTo(0, y0 - Math.sqrt(R * R + rise * rise) + 0.05);
+        b.energy(seam, 0.06, T, 0.9);
       }
-      // team crystal inlays on the dome
-      for (const [x, y] of [[-0.62, -0.15], [0.62, -0.15], [0, -0.85]]) b.crystal(x, y, 0.1, 0.4, T, { z0: 0.55, glowA: 0.4 });
       // warp gate arch at the front
       if (b.drawing) {
         const { ctx } = b;
-        const gx = 0, gy = b.Y(0.95, 0.14), r = 0.5;
+        const gx = 0, gy = b.Y(1.05, 0.15), r = 0.48;
         const arch = new Path2D();
         arch.ellipse(gx, gy - r * 0.55, r, r * 0.95, 0, Math.PI, TAU);
         arch.lineTo(gx + r * 0.72, gy);
         arch.ellipse(gx, gy - r * 0.55, r * 0.72, r * 0.68, 0, TAU, Math.PI, true);
         arch.lineTo(gx - r, gy - r * 0.55);
-        const g = ctx.createRadialGradient(gx, gy - r * 0.5, 0, gx, gy - r * 0.5, r * 0.75);
-        g.addColorStop(0, css(tint(T, 0.7), 0.95)); g.addColorStop(0.6, css(T, 0.75)); g.addColorStop(1, css(TEAL, 0.4));
-        ctx.fillStyle = g;
+        const g = ctx.createRadialGradient(gx, gy - r * 0.45, 0, gx, gy - r * 0.45, r * 0.75);
+        g.addColorStop(0, css(tint(T, 0.6), 0.95)); g.addColorStop(0.55, css(T, 0.8)); g.addColorStop(1, css(tint(T, -0.5), 0.9));
+        ctx.fillStyle = css(HULL_D);
         ctx.beginPath(); ctx.ellipse(gx, gy - r * 0.55, r * 0.72, r * 0.68, 0, Math.PI, TAU); ctx.lineTo(gx + r * 0.72, gy); ctx.lineTo(gx - r * 0.72, gy); ctx.fill();
+        ctx.fillStyle = g; ctx.fill();
         const ag = ctx.createLinearGradient(gx - r, 0, gx + r, 0);
-        ag.addColorStop(0, '#ffffff'); ag.addColorStop(0.5, PEARL); ag.addColorStop(1, '#8e9aa8');
+        ag.addColorStop(0, '#d4dae2'); ag.addColorStop(0.45, PEARL); ag.addColorStop(1, '#6d7889');
         ctx.fillStyle = ag; ctx.fill(arch);
-        ctx.lineWidth = b.px; ctx.strokeStyle = 'rgba(10,14,20,0.55)'; ctx.stroke(arch);
+        ctx.lineWidth = b.px; ctx.strokeStyle = 'rgba(10,14,20,0.6)'; ctx.stroke(arch);
+        ctx.lineWidth = 0.025; ctx.strokeStyle = css(GOLD);
+        ctx.beginPath(); ctx.ellipse(gx, gy - r * 0.55, r * 0.86, r * 0.82, 0, Math.PI * 1.04, Math.PI * 1.96); ctx.stroke();
       }
+      b.crystal(0, cy, 0.09, 0.32, T, { z0: 0.15 + Hd + 0.05, glowA: 0.5 });
+      halo(b, 0, cy, 0.15 + Hd + 0.12, 0.3, 0.2, VIOLET, 0.8);
     },
   },
   l_archive: {
     draw(b, W, H, T) {
-      platform(b, W, H, T, 0.12);
-      b.prism(octo(2.3, 0.9, 0, 0.3), 0.32, PEARL, { z0: 0.12, bev: 0.1, roof: '#eef2f6', wall: '#a6b2bf' });
-      for (let i = 0; i < 3; i++) b.rectOn(-0.85 + i * 0.6, -0.12, 0.5, 0.18, 0.44, '#264648', { inset: true });
-      for (let i = 0; i < 3; i++) b.glow(-0.6 + i * 0.6, -0.03, 0.44, 0.3, TEAL, 0.5);
+      lbase(b, W, H, T, 3.2, { arcs: 2, arcRot: 0, span: 0.35, lights: [-1, -0.35, 0.35, 1] });
+      // long capsule hall with a recessed dark glass roof holding the data lights
+      b.shell(sEll(0, -0.1, 1.24, 0.5, 2.8, 48), 0.3, PEARL, { z0: 0.15, wall: PEARL_W, lip: 0.04 });
+      const rec = sEll(0, -0.1, 0.98, 0.27, 2.8, 40);
+      b.trim(b.path(sEll(0, -0.1, 1.06, 0.34, 2.8, 40), 0.45, true), 0.022, GOLD);
+      b.flat(rec, 0.45, HULL_D, { inset: true });
+      for (let i = 0; i < 5; i++) b.energy(b.path([-0.72 + i * 0.36, -0.22, -0.72 + i * 0.36, 0.02], 0.45), 0.04, i % 2 ? TEAL : T, 0.9);
+      // end towers
+      for (const s of [-1, 1]) {
+        b.shell(sEll(s * 1.08, -0.1, 0.27, 0.27, 2, 28), 0.42, PEARL, { z0: 0.15, wall: PEARL_W, lip: 0.03 });
+        b.flat(sEll(s * 1.08, -0.1, 0.15, 0.15, 2, 20), 0.57, HULL_D, { inset: true });
+        b.glow(s * 1.08, -0.1, 0.57, 0.18, T, 0.8, true);
+      }
     },
-    float(b, T) { for (let i = 0; i < 3; i++) b.crystal(-0.85 + i * 0.85, -0.05, 0.13, 0.75, T, { z0: 0.65 + (i === 1 ? 0.15 : 0), glowA: 0.4, n: 4 }); },
+    float(b, T) {
+      for (let i = 0; i < 3; i++) b.crystal(-0.62 + i * 0.62, -0.1, 0.11, 0.6, T, { z0: 0.72 + (i === 1 ? 0.12 : 0), glowA: 0.4, n: 4 });
+      halo(b, 0, -0.1, 0.98, 0.3, 0.2, VIOLET, 0.6);
+    },
     fbox: [-1.3, -1.35, 1.3, 0.3],
   },
   l_resonator: {
     draw(b, W, H, T) {
-      platform(b, W, H, T, 0.14);
+      lbase(b, W, H, T, 2.3, { arcs: 2, arcRot: 0, span: 0.35, lights: [0] });
       for (const s of [-1, 1]) {
         const pts = [];
-        for (let i = 0; i <= 6; i++) { const a = -Math.PI / 2 + (i / 6) * Math.PI; pts.push(s * (0.55 + Math.cos(a) * 0.55), Math.sin(a) * 0.95); }
-        for (let i = 6; i >= 0; i--) { const a = -Math.PI / 2 + (i / 6) * Math.PI; pts.push(s * (0.55 + Math.cos(a) * 0.32), Math.sin(a) * 0.78); }
-        b.prism(pts, 1.25, PEARL, { z0: 0.14, bev: 0.05, roof: '#f2f5f8', wall: '#aab5c2' });
-        b.prism([s * 0.95, -0.15, s * 1.05, 0, s * 0.95, 0.15, s * 0.88, 0], 0.06, T, { z0: 1.39, bev: 0, ol: 0 });
+        for (let i = 0; i <= 8; i++) { const a = -Math.PI / 2 + (i / 8) * Math.PI; pts.push(s * (0.5 + Math.cos(a) * 0.55), Math.sin(a) * 0.95); }
+        for (let i = 8; i >= 0; i--) { const a = -Math.PI / 2 + (i / 8) * Math.PI; pts.push(s * (0.5 + Math.cos(a) * 0.32), Math.sin(a) * 0.76); }
+        b.prism(pts, 1.2, PEARL, { z0: 0.15, bev: 0.04, roof: PEARL_L, wall: PEARL_W });
+        // dark inlay and team channel along the crest
+        const mid = [];
+        for (let i = 1; i < 8; i++) { const a = -Math.PI / 2 + (i / 8) * Math.PI; mid.push(s * (0.5 + Math.cos(a) * 0.435), Math.sin(a) * 0.855); }
+        const p = b.path(mid, 1.35);
+        if (b.drawing) { b.ctx.lineWidth = 0.11; b.ctx.lineCap = 'round'; b.ctx.strokeStyle = css(HULL); b.ctx.stroke(p); }
+        b.energy(p, 0.035, T);
+        b.trim(b.path(pts.slice(0, 18), 1.35), b.px * 1.2, GOLD);
+        b.crystal(s * 0.5, -0.86, 0.06, 0.24, T, { z0: 1.36, glowA: 0.45 });
       }
-      b.cyl(0, 0, 0.3, 0.2, SILVER, { z0: 0.14 });
-      b.glow(0, 0, 0.34, 0.5, TEAL, 0.5, true);
+      b.shell(sEll(0, 0, 0.32, 0.32, 2, 28), 0.18, HULL_L, { z0: 0.15 });
+      b.glow(0, 0, 0.33, 0.45, TEAL, 0.5, true);
+      halo(b, 0, 0, 0.5, 0.42, 0.3, VIOLET, 0.7);
+      halo(b, 0, 0, 1.25, 0.3, 0.2, VIOLET, 0.6);
     },
-    float(b, T) { b.crystal(0, 0, 0.18, 1.1, T, { z0: 0.55, glowA: 0.5 }); },
+    float(b, T) { b.crystal(0, 0, 0.17, 1.05, T, { z0: 0.55, glowA: 0.45 }); },
     fbox: [-0.7, -1.4, 0.7, 0.4],
   },
   l_skyloom: {
     draw(b, W, H, T) {
-      platform(b, W, H, T, 0.14);
-      b.cyl(0, 0, 0.28, 0.9, PEARL, { z0: 0.14, roof: '#f4f7fa' });
+      lbase(b, W, H, T, 2.4, { arcs: 3, arcRot: 0, span: 0.3, seams: 6, lights: [-0.7, 0.7] });
+      const legs = [];
       for (let i = 0; i < 3; i++) {
         const a = (i / 3) * TAU - Math.PI / 2;
-        const c = Math.cos(a), s = Math.sin(a);
-        b.pipe(c * 1.15, s * 1.15, 0.14, c * 0.95, s * 0.95, 0.9, 0.14, PEARL);
-        b.pipe(c * 0.95, s * 0.95, 0.9, c * 0.3, s * 0.3, 1.05, 0.1, SILVER);
-        b.crystal(c * 1.15, s * 1.15, 0.1, 0.35, T, { z0: 0.16, glowA: 0.35 });
+        legs.push([Math.cos(a), Math.sin(a)]);
       }
-      b.glow(0, 0, 1.05, 0.35, TEAL, 0.7, true);
+      // landing pads at the feet of the arms
+      for (const [c, s] of legs) {
+        b.shell(sEll(c * 1.0, s * 1.0, 0.24, 0.24, 2, 24), 0.05, HULL_L, { z0: 0.15, lip: 0.015 });
+        halo(b, c * 1.0, s * 1.0, 0.21, 0.17, 0.17, T, 0.9);
+      }
+      const back = legs.filter(([, s]) => s < 0), front = legs.filter(([, s]) => s >= 0);
+      const arm = ([c, s]) => {
+        b.pipe(c * 1.0, s * 1.0, 0.2, c * 0.88, s * 0.88, 0.95, 0.15, PEARL);
+        b.pipe(c * 0.88, s * 0.88, 0.95, c * 0.3, s * 0.3, 1.1, 0.11, PEARL);
+        b.line([c * 0.93, s * 0.93, c * 0.88, s * 0.88], 0.6, 0.06, GOLD);
+      };
+      back.forEach(arm);
+      // the spindle: pearl drum with dark bands and gold rings
+      b.cyl(0, 0, 0.3, 0.95, PEARL, { z0: 0.15, wall: '#a8b1be', roof: PEARL_L });
+      b.cyl(0, 0, 0.31, 0.12, HULL, { z0: 0.42, cast: false, rim: false });
+      b.cyl(0, 0, 0.31, 0.05, GOLD, { z0: 0.78, cast: false, rim: false });
+      b.flat(sEll(0, 0, 0.18, 0.18, 2, 20), 1.1, HULL_D, { inset: true });
+      front.forEach(arm);
+      b.glow(0, 0, 1.12, 0.32, TEAL, 0.6, true);
+      halo(b, 0, 0, 1.25, 0.46, 0.32, VIOLET, 0.75);
     },
   },
   l_obelisk: {
     draw(b, W, H, T) {
-      platform(b, W, H, T, 0.12);
-      b.prism(regular(0, 0.05, 0.42, 4, Math.PI / 4), 0.25, SILVER, { z0: 0.12, bev: 0.05 });
-      b.spire(0, 0.05, 0.3, 1.9, PEARL, { n: 4, z0: 0.37, rot: Math.PI / 4, hi: 0.35, lo: 0.4 });
-      b.glow(0, 0.05, 1.0, 0.25, T, 0.4);
+      lbase(b, W, H, T, 1.7, { arcs: 4, arcRot: 0.125, span: 0.35, seams: 4, seamRot: 0, lights: [0] });
+      b.shell(sEll(0, 0.05, 0.42, 0.42, 1.6, 24, 0), 0.22, PEARL, { z0: 0.15, wall: PEARL_W });
+      b.trim(b.path(sEll(0, 0.05, 0.34, 0.34, 1.6, 24, 0), 0.37, true), 0.02, GOLD);
+      b.spire(0, 0.05, 0.28, 1.85, PEARL, { n: 4, z0: 0.37, rot: 0, hi: 0.3, lo: 0.55 });
+      b.spire(0, 0.05, 0.13, 1.6, HULL_L, { n: 4, z0: 0.37, rot: 0, hi: 0.25, lo: 0.4, noShadow: true });
+      b.glow(0, 0.05, 1.0, 0.24, T, 0.45);
+      halo(b, 0, 0.05, 2.0, 0.26, 0.17, VIOLET, 0.7);
     },
-    float(b, T) { b.crystal(0, 0.05, 0.18, 0.6, T, { z0: 2.2, glowA: 0.6, glowR: 3 }); },
+    float(b, T) { b.crystal(0, 0.05, 0.16, 0.55, T, { z0: 2.25, glowA: 0.55, glowR: 2.6 }); },
     fbox: [-0.6, -2.05, 0.6, -0.8],
   },
 };
@@ -864,9 +1119,9 @@ export function drawBuildingSprite(ctx, e, x, y, z, color, T, now, zb, ang) {
   }
   // live parts
   if (m.float) {
-    const f = floatSprite(T, color, zb);
+    const f = floatSprite(T, color, zb), fs = z / zb; // the float sprite is always drawn for zb (the body may be a fallback zoom)
     const bob = Math.sin(now / 650 + seed) * z * 0.06;
-    ctx.drawImage(f.c, x - f.ax * s, y - f.ay * s + bob, f.c.width * s, f.c.height * s);
+    ctx.drawImage(f.c, x - f.ax * fs, y - f.ay * fs + bob, f.c.width * fs, f.c.height * fs);
   }
   live(ctx, e, T, x, y, z, color, now, zb, ang, seed);
 }
@@ -936,7 +1191,7 @@ function live(ctx, e, T, x, y, z, color, now, zb, ang, seed) {
     // pulsing glow of the heart / sacs
     const gs = glowSprite(color);
     const r = z * Math.min(T.size[0], T.size[1]) * 0.32;
-    const hy = id === 't_spire' ? -2.2 : id === 't_hub' ? -0.75 : -0.35;
+    const hy = id === 't_spire' ? -1.6 : id === 't_hub' ? 0.25 : -0.35;
     ctx.globalCompositeOperation = 'lighter';
     ctx.globalAlpha = pa * (0.12 + 0.1 * Math.sin(now / 520 + seed));
     ctx.drawImage(gs, x - r, y + hy * z - r, r * 2, r * 2);

@@ -136,10 +136,11 @@ await step('right click on a finished extractor sends a worker to pump flux', as
 await step('menu pauses the game', async () => {
   await key('F10');
   await waitFor('!document.getElementById("menu").hidden', 3000);
-  const t0 = await js('window.__rift.S.session.game.tick');
+  const t0 = await js('window.__rift.S.session.game.tick'), a0 = await js('window.__rift.S.ui.animT');
   await sleep(400);
-  const t1 = await js('window.__rift.S.session.game.tick');
+  const t1 = await js('window.__rift.S.session.game.tick'), a1 = await js('window.__rift.S.ui.animT');
   if (t1 !== t0) throw new Error('game did not pause');
+  if (a1 !== a0) throw new Error('animations kept running while paused');
   await click('#menuResume');
 });
 await step('surrender shows the result screen', async () => {

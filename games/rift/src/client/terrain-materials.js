@@ -1,8 +1,10 @@
 // Terrain materials: per theme, small seamless textures baked once (P x P tiles at the chunk resolution), the way a
 // 3D engine paints terrain with tiling materials. Chunks blend the ground materials per pixel (height-based, so
 // grass tufts and slabs poke through crisply) and add lighting, cliffs and shores on top (terrain.js).
-// Every lookup here is periodic over P tiles: noise tables are sampled at multiples of 16 texels per tile, sines use
-// whole cycles per period, scattered stones and tufts stay inside their own cell.
+// Every lookup in the bake is periodic over P tiles: noise tables are sampled at multiples of 16 texels per tile, sines
+// use whole cycles per period, scattered stones and tufts stay inside their own cell. Chunks hide the period (hashed
+// offsets per cell, see terrain.js), and the parts that must never repeat are laid out in world space here: concrete
+// slab layouts (slab()) and decals (decalsFor(), softDecal(), applyDecal()).
 import { hash2, FBM, CELL, CELL2, R, samp1, samp3, cell } from './terrain-noise.js';
 
 export const P = 16; // tiles per texture period
@@ -68,10 +70,14 @@ function crack(wx, wy, k, o, w) {
   return r < w ? 1 - r / w : 0;
 }
 
+// tone variation inside a material, weak at the texture period (chunks vary it in world space instead, and cells of
+// differently offset texture then meet without a visible step)
+const mottle = (m, wx, wy) => 0.5 + (samp1(FBM, wx * 32 + 7 + m * 40, wy * 32 + 61) - 0.5) * 0.8;
+
 // ------------------------------------------------------------------ ground materials (return height 0..1)
 // index 0 base, 1 alt, 2 alt2, 3 alt3 (THEMES[..].g)
 function winds(m, g, wx, wy) {
-  const M2 = samp1(FBM, wx * 16 + 5 + m * 40, wy * 16 + 9);
+  const M2 = mottle(m, wx, wy);
   if (m === 0) { // sand with grit and stones
     set(g.base, 0.93 + 0.14 * M2);
     mul(grit(wx, wy, 3, 7));
@@ -103,14 +109,14 @@ function winds(m, g, wx, wy) {
   }
   // pale wind-rippled sand
   const warp = samp1(FBM, wx * 16 + 70, wy * 16 + 11);
-  const rip = Math.sin(TAU * (wx * 44 + wy * 12) / P + warp * 9);
+  const rip = Math.sin(TAU * (wx * 30 + wy * 34) / P + warp * 9); // near-diagonal: chunks may mirror it on the diagonal
   set(g.alt3, (0.95 + 0.1 * M2) * (1 + 0.055 * rip));
   mul(grit(wx, wy, 31, 3));
   return 0.45 + 0.12 * rip + 0.1 * M2;
 }
 
 function duel(m, g, wx, wy) {
-  const M2 = samp1(FBM, wx * 16 + 5 + m * 40, wy * 16 + 9);
+  const M2 = mottle(m, wx, wy);
   if (m === 0) { // basalt grit
     set(g.base, 0.9 + 0.2 * M2);
     mul(grit(wx, wy, 3, 9));
@@ -150,7 +156,7 @@ function duel(m, g, wx, wy) {
 }
 
 function crossing(m, g, wx, wy) {
-  const M2 = samp1(FBM, wx * 16 + 5 + m * 40, wy * 16 + 9);
+  const M2 = mottle(m, wx, wy);
   if (m === 0) { // ash and grit
     set(g.base, 0.93 + 0.14 * M2);
     mul(grit(wx, wy, 3, 6));
@@ -167,27 +173,14 @@ function crossing(m, g, wx, wy) {
     if (p === 2) mul(1 - 0.3 * PB[1]);
     return 0.4 + 0.2 * M2;
   }
-  if (m === 2) { // old concrete pad: 4 x 4 tile slabs, cracked, partly broken out, dusted with ash
-    const u = wx / 4, col = Math.floor(u), v = wy / 4 + (col & 1) * 0.5, row = Math.floor(v) % (P / 4);
-    const fu = u - col, fv = v - Math.floor(v);
-    const e = Math.min(fu, 1 - fu, fv, 1 - fv) * 4; // tiles to the slab edge
-    cell(wx * 16 + 41, wy * 16 + 13, CELL2); // 2-tile pieces
-    const broken = R[2] < 0.07 && R[1] > 0.03 && M2 > 0.45;
-    const cr = Math.max(1 - smooth(0.005, 0.03, R[1]), crack(wx, wy, 32, 9, 0.04) * 0.8);
-    if (broken) { // broken-out piece: gravel and ash
-      set(g.alt2, 0.74 + 0.12 * M2);
-      lerpTo(g.base, 0.5);
-      mul(grit(wx, wy, 5, 9));
-      return 0.08;
-    }
-    set(g.alt2, (0.96 + 0.06 * hash2(col, row, 64)) * (0.95 + 0.1 * M2));
+  if (m === 2) { // concrete surface only (slab layout, holes and stains are laid out in world space: slab())
+    set(g.alt2, 0.95 + 0.1 * M2);
     const dust = smooth(0.42, 0.72, samp1(FBM, wx * 32 + 17, wy * 32 + 91));
-    lerpTo(g.base, dust * 0.55);
+    lerpTo(g.base, dust * 0.5);
     mul(grit(wx, wy, 19, 3));
-    if (e < 0.035) mul(0.72);
-    else if (e < 0.08) mul(fu < 0.03 || fv < 0.03 ? 1.05 : 0.93); // lit / shaded slab edges
-    mul(1 - 0.3 * cr);
-    return e < 0.035 ? 0.3 : 0.78 - 0.3 * dust - 0.3 * cr;
+    const cr = crack(wx, wy, 32, 9, 0.035) * smooth(0.4, 0.6, M2);
+    mul(1 - 0.25 * cr);
+    return 0.78 - 0.3 * dust - 0.3 * cr;
   }
   // rust-stained ground with scattered scrap plates
   set(g.alt3, 0.9 + 0.2 * M2);
@@ -264,30 +257,313 @@ function liquid(th, wx, wy, out, o) {
 // ------------------------------------------------------------------ bake
 const cache = new Map();
 
-/** baked textures for a theme at ts px per tile: { tp, g: [4 x RGBA(height)], top: RGBA, liq: RGBA } */
+/** baked textures for a theme at ts px per tile: { tp, g: 4 x RGBA(height) per texel, top: RGBA, liq: RGBA } (g and
+ * top: tp x tp texels, then the same mirrored on the diagonal) */
 export function materials(th, ts) {
   const key = th.kind + ':' + ts;
   let mt = cache.get(key);
   if (mt) return mt;
-  const tp = P * ts;
-  const g = [0, 1, 2, 3].map(() => new Uint8ClampedArray(tp * tp * 4));
-  const topT = new Uint8ClampedArray(tp * tp * 4), liq = new Uint8ClampedArray(tp * tp * 4);
+  const tp = P * ts, n = tp * tp;
+  // The four ground materials are interleaved (16 bytes per texel: a pixel's blend reads one cache line), and the
+  // ground and top textures carry a copy mirrored on the diagonal in their second half (chunks use it to break up
+  // repetition; reading a mirrored copy keeps lookups sequential, which matters for the CPU cache).
+  const G = new Uint8ClampedArray(n * 32), topT = new Uint8ClampedArray(n * 8), liq = new Uint8ClampedArray(n * 4);
   const fn = GROUND[th.kind];
   for (let y = 0; y < tp; y++) {
     const wy = (y + 0.5) / ts;
     for (let x = 0; x < tp; x++) {
-      const wx = (x + 0.5) / ts, o = (y * tp + x) * 4;
+      const wx = (x + 0.5) / ts, o = (y * tp + x) * 4, om = (x * tp + y) * 4 + n * 4;
       for (let m = 0; m < 4; m++) {
         const h = fn(m, th.g, wx, wy);
-        const a = g[m];
-        a[o] = C[0]; a[o + 1] = C[1]; a[o + 2] = C[2]; a[o + 3] = h * 255;
+        const a = o * 4 + m * 4, b = om * 4 + m * 4;
+        G[a] = G[b] = C[0]; G[a + 1] = G[b + 1] = C[1]; G[a + 2] = G[b + 2] = C[2]; G[a + 3] = G[b + 3] = h * 255;
       }
       top(th, wx, wy);
-      topT[o] = C[0]; topT[o + 1] = C[1]; topT[o + 2] = C[2]; topT[o + 3] = 255;
+      topT[o] = topT[om] = C[0]; topT[o + 1] = topT[om + 1] = C[1]; topT[o + 2] = topT[om + 2] = C[2]; topT[o + 3] = topT[om + 3] = 255;
       liquid(th, wx, wy, liq, o);
     }
   }
-  mt = { tp, g, top: topT, liq };
+  mt = { tp, g: G, top: topT, liq };
   cache.set(key, mt);
   return mt;
+}
+
+// ------------------------------------------------------------------ concrete pads (world space)
+// The baked concrete texture is only the surface. The layout is a pure function of world position, so it never
+// repeats: the ground is cut into poured sections (blocks of 10 to 22 tiles with jittered edges, separated by wider
+// expansion joints); each block has its own orientation, slab module (3 to 6 tiles), slab length (square, 1.5x, 2x),
+// stagger, age and tone. Slabs get their own tone and weathering gradient, and by hash meandering cracks, an oil or
+// rust stain, a broken-out corner, or go missing altogether (gravel, rubble and rebar show in the hole). Larger broken
+// areas follow a low-frequency noise. Light from the top-left: slab edges are lit on their top/left side, holes are
+// shaded there. Block and slab parameters are cached: consecutive pixels mostly fall in the same slab.
+export const SLC = new Float64Array(4); // slab() output: r, g, b, height 0..1
+const BS = 16;
+const MODS = [3, 4, 5, 6], LENS = [1, 1, 1.5, 2];
+const OIL = [34, 34, 38], RUST = [112, 78, 56], REBAR = [104, 72, 56];
+const jitY = (J) => (hash2(J, 7, 601) - 0.5) * 6;
+const jitX = (I, J) => (hash2(I, J, 603) - 0.5) * 6;
+const seamAt = (i, seed, L) => i * L + (hash2(i, seed, 617) - 0.5) * 0.36 * L;
+
+// current block: world rect, params
+let bx0 = 0, bx1 = -1, by0 = 0, by1 = -1, bI = 0, bJ = 0, bOr = false, bLA = 0, bLB = 0, bNR = 1, bRH = 1, bL = 1;
+let bStag = 0, bAge = 0, bTone = 0, bGen = 0;
+// current slab: block-local rect (a along rows, b across), params
+let sGen = -1, sa0 = 0, sa1 = -1, sb0 = 0, sb1 = -1, sJa0 = false, sJa1 = false, sJb0 = false, sJb1 = false;
+let sHole = 0, sCorner = 0, sRc = 0, sK = 1, sGrad = 0, sWarm = 0, sStain = 0, sCa = 0, sCb = 0, sRad = 0, sCrack = false, sSeedC = 0;
+
+function block(wx, wy) {
+  let J = Math.floor(wy / BS), y0 = J * BS + jitY(J);
+  if (wy < y0) { J--; y0 = J * BS + jitY(J); }
+  let y1 = (J + 1) * BS + jitY(J + 1);
+  if (wy >= y1) { J++; y0 = y1; y1 = (J + 1) * BS + jitY(J + 1); }
+  const oJ = hash2(J, 3, 602) * BS, xs = wx - oJ;
+  let I = Math.floor(xs / BS), x0 = I * BS + jitX(I, J);
+  if (xs < x0) { I--; x0 = I * BS + jitX(I, J); }
+  let x1 = (I + 1) * BS + jitX(I + 1, J);
+  if (xs >= x1) { I++; x0 = x1; x1 = (I + 1) * BS + jitX(I + 1, J); }
+  bx0 = x0 + oJ; bx1 = x1 + oJ; by0 = y0; by1 = y1; bI = I; bJ = J;
+  bOr = hash2(I, J, 611) < 0.5;
+  const mod = MODS[(hash2(I, J, 612) * 4) | 0], lf = LENS[(hash2(I, J, 613) * 4) | 0];
+  bAge = hash2(I, J, 614); bStag = hash2(I, J, 615); bTone = hash2(I, J, 619);
+  bLA = bOr ? by1 - by0 : bx1 - bx0; bLB = bOr ? bx1 - bx0 : by1 - by0;
+  bNR = Math.max(1, Math.round(bLB / mod)); bRH = bLB / bNR; bL = Math.min(bRH * lf, 8);
+  bGen++;
+}
+
+function slabParams(la, lb) {
+  let r = Math.floor(lb / bRH);
+  if (r >= bNR) r = bNR - 1; else if (r < 0) r = 0;
+  let b0 = r * bRH, b1 = b0 + bRH;
+  const L = bL;
+  const off = (bStag < 0.45 ? 0.5 * (r & 1) : bStag < 0.65 ? 0 : hash2(r, bI * 31 + bJ, 616)) * L;
+  const seed = (bI * 7919 + bJ * 104729 + r * 31) | 0;
+  const p = la + off;
+  let i = Math.floor(p / L), s0 = seamAt(i, seed, L);
+  if (p < s0) { i--; s0 = seamAt(i, seed, L); }
+  let s1 = seamAt(i + 1, seed, L);
+  if (p >= s1) { i++; s0 = s1; s1 = seamAt(i + 1, seed, L); }
+  let a0 = s0 - off, a1 = s1 - off;
+  let ja0 = a0 <= 0, ja1 = a1 >= bLA, jb0 = r === 0, jb1 = r === bNR - 1; // block edges: expansion joints
+  if (ja0) a0 = 0;
+  if (ja1) a1 = bLA;
+  // some slabs are cut in two
+  let sub = 0;
+  const hs = hash2(i, seed, 618);
+  if (hs < 0.14 && a1 - a0 > 2.4) {
+    const mid = (a0 + a1) * 0.5;
+    if (la < mid) { a1 = mid; ja1 = false; } else { a0 = mid; ja0 = false; sub = 1; }
+  } else if (hs > 0.88 && bRH > 2.4) {
+    const mid = b0 + bRH * 0.5;
+    if (lb < mid) { b1 = mid; jb1 = false; } else { b0 = mid; jb0 = false; sub = 2; }
+  }
+  const id = (i * 3 + sub) | 0;
+  sa0 = a0; sa1 = a1; sb0 = b0; sb1 = b1; sJa0 = ja0; sJa1 = ja1; sJb0 = jb0; sJb1 = jb1; sGen = bGen;
+  // missing slab or broken corner
+  const hm = hash2(id, seed, 621);
+  sHole = hm < 0.025 + 0.05 * bAge ? 1 : 0;
+  sCorner = hm > 0.86 - 0.1 * bAge ? 1 + ((hash2(id, seed, 622) * 4) | 0) : 0;
+  sRc = 0.5 + 1.1 * hash2(id, seed, 623);
+  // tone: block and slab, a gentle gradient across the slab, a slight warm/cool cast
+  sK = (0.93 + 0.12 * bTone) * (0.93 + 0.11 * hash2(id, seed, 624));
+  sGrad = (hash2(id, seed, 625) - 0.5) * 0.14;
+  sWarm = (hash2(id, seed, 626) - 0.5) * 0.07;
+  // stain: oil (dark) or rust
+  const hst = hash2(id, seed, 627);
+  sStain = hst < 0.09 ? 1 : hst < 0.13 ? 2 : 0;
+  sCa = a0 + (a1 - a0) * (0.15 + 0.7 * hash2(id, seed, 628)); sCb = b0 + (b1 - b0) * (0.15 + 0.7 * hash2(id, seed, 629));
+  sRad = 0.5 + 0.9 * hash2(id, seed, 632);
+  // cracked slab (cracks follow a meandering noise ridge)
+  sCrack = hash2(id, seed, 630) < 0.18 + 0.4 * bAge;
+  sSeedC = hash2(id, seed, 633) * 120;
+}
+
+/** concrete at world (wx, wy): G the baked ground materials (interleaved, see materials()), ti the texel; fills SLC */
+export function slab(wx, wy, G, ti) {
+  if (!(wx >= bx0 && wx < bx1 && wy >= by0 && wy < by1)) block(wx, wy);
+  const la = bOr ? wy - by0 : wx - bx0, lb = bOr ? wx - bx0 : wy - by0;
+  if (sGen !== bGen || la < sa0 || la >= sa1 || lb < sb0 || lb >= sb1) slabParams(la, lb);
+  const da0 = la - sa0, da1 = sa1 - la, db0 = lb - sb0, db1 = sb1 - lb;
+  let e = da0, lit = 1, joint = sJa0;
+  if (db0 < e) { e = db0; joint = sJb0; }
+  if (da1 < e) { e = da1; lit = 0; joint = sJa1; }
+  if (db1 < e) { e = db1; lit = 0; joint = sJb1; }
+  const chip = samp1(FBM, wx * 7.3 + 11, wy * 7.3 + 5);
+
+  // holes: missing slabs, broken corners, broken areas
+  let hole = sHole;
+  if (!hole && sCorner) {
+    const cu = sCorner & 1 ? da0 : da1, cv = sCorner & 2 ? db0 : db1, rc = sRc * (0.7 + 0.6 * chip);
+    if (cu * cu + cv * cv < rc * rc) hole = 2;
+  }
+  const hn = samp1(FBM, wx * 4.7 + 141, wy * 4.7 + 37) + (chip - 0.5) * 0.12;
+  const thr = 0.76 - 0.05 * bAge;
+  if (!hole && hn > thr) hole = 3;
+  if (hole) {
+    // gravel and ash in the hole, rubble, a few rebars; shaded under the top/left walls
+    const sh = hole === 1 ? (da0 < db0 ? da0 : db0) : hole === 3 ? (hn - thr) * 12 : 0.5;
+    SLC[0] = G[ti] * 0.8; SLC[1] = G[ti + 1] * 0.8; SLC[2] = G[ti + 2] * 0.8;
+    let k = 0.62 + 0.38 * smooth(0, 0.3, sh);
+    if (hole === 3 && hn - thr < 0.012) { samp3(FBM, wx * 4.7 + 141, wy * 4.7 + 37); k *= R[1] * -0.8 + R[2] * -0.6 > 0 ? 1.25 : 0.6; } // broken lip
+    const pb = pebbles(wx, wy, 5, 0.3, 631);
+    if (pb === 1) { const t = PB[0] * (0.75 + 0.3 * PB[2]); SLC[0] = G[ti + 8] * t; SLC[1] = G[ti + 9] * t; SLC[2] = G[ti + 10] * t; }
+    else if (pb === 2) k *= 1 - 0.35 * PB[1];
+    else if (hole === 1) {
+      const ra = la * 1.25 + 0.4 - Math.floor(la * 1.25 + 0.4);
+      if (ra < 0.04 && samp1(FBM, wx * 4.7 + 61, wy * 4.7 + 13) > 0.58) { // bent, broken bars
+        SLC[0] = REBAR[0]; SLC[1] = REBAR[1]; SLC[2] = REBAR[2];
+        k = ra < 0.02 ? 1.15 : 0.7;
+      }
+    }
+    SLC[0] *= k; SLC[1] *= k; SLC[2] *= k; SLC[3] = 0.05;
+    return;
+  }
+  // slab surface
+  let k = sK * (1 + sGrad * (sGrad > 0 ? da0 / (sa1 - sa0) - 0.5 : db0 / (sb1 - sb0) - 0.5));
+  let cr = G[ti + 8] * (1 + sWarm), cg = G[ti + 9], cb = G[ti + 10] * (1 - sWarm);
+  const dust = bAge * 0.4 * smooth(0.3, 0.7, hn); // dustier towards the broken areas
+  cr += (G[ti] - cr) * dust; cg += (G[ti + 1] - cg) * dust; cb += (G[ti + 2] - cb) * dust;
+  let h = G[ti + 11] * (1 / 255);
+  if (sStain) {
+    const dd = Math.sqrt((la - sCa) * (la - sCa) + (lb - sCb) * (lb - sCb)) / sRad;
+    if (dd < 1.6) {
+      const d2 = dd + (samp1(FBM, wx * 4.1 + 33, wy * 4.1 + 9) - 0.5) * 1.3 + (chip - 0.5) * 0.3;
+      if (d2 < 1) {
+        const t = smooth(1, 0.3, d2), c = sStain === 1 ? OIL : RUST, s = (sStain === 1 ? 0.42 : 0.26) * t;
+        cr += (c[0] - cr) * s; cg += (c[1] - cg) * s; cb += (c[2] - cb) * s;
+      }
+    }
+  }
+  if (sCrack && e > 0.05) {
+    // angular cracks: some edges of a cellular pattern (offset per slab), broken up by noise
+    cell(wx * 19 + sSeedC, wy * 19 + sSeedC * 0.7, CELL2);
+    const f = R[1], wv = 0.026 * clamp01((samp1(FBM, wx * 9.1 + sSeedC, wy * 9.1 + 7) - 0.5) * 6);
+    if (f < wv) { k *= 0.6 + 0.3 * f / wv; h -= 0.2; } else if (f < wv * 1.8) k *= 1.05;
+  }
+  // seams: dark groove, wider and dirtier at expansion joints; the bevel is lit on the top/left side
+  const jw = (joint ? 0.07 : 0.034) * (0.6 + 0.8 * chip);
+  if (e < jw) {
+    k *= joint ? 0.52 : 0.62;
+    if (joint) { cr += (G[ti] - cr) * 0.5; cg += (G[ti + 1] - cg) * 0.5; cb += (G[ti + 2] - cb) * 0.5; }
+    h = 0.25;
+  } else if (e < jw + 0.07) k *= lit ? 1.07 : 0.9;
+  SLC[0] = cr * k; SLC[1] = cg * k; SLC[2] = cb * k; SLC[3] = h;
+}
+
+// ------------------------------------------------------------------ decals (world space, placed by hash)
+// Stains, craters, tyre tracks, rubble and stone clusters, at most one candidate per DC x DC cell, at a hashed position,
+// rejected near rock and water. Records (stride DS): type, x, y, r, ux, uy, len, seed, cr, cg, cb, strength.
+// Types: 0 soft patch / stain, 1 crater, 2 tyre track, 3 rubble / stones. Colours tint multiplicatively (the ground's
+// grain shows through), except the stones' own colour. len: a stain's elongation along (ux, uy),
+// a track's curvature.
+export const DS = 12;
+const DC = 6;
+const dcache = new WeakMap();
+const DECALS = [
+  // duel (volcanic): craters, soot, pale ash, cinders
+  [[1, 0.13, 0.5, 1.3, [0.42, 0.38, 0.38], 0.8], [0, 0.16, 0.8, 2.2, [0.5, 0.46, 0.46], 0.75], [0, 0.1, 1.2, 2.6, [1.3, 1.28, 1.26], 0.7], [3, 0.1, 0.6, 1.2, [36, 32, 32], 1]],
+  // crossing (industrial): oil stains, craters, tyre tracks, rubble
+  [[0, 0.14, 0.5, 2, [0.42, 0.42, 0.47], 0.8], [1, 0.08, 0.5, 1.2, [0.48, 0.46, 0.44], 0.8], [2, 0.12, 3, 7, [0.6, 0.6, 0.58], 0.8], [3, 0.1, 0.6, 1.3, [128, 126, 120], 1]],
+  // winds (savanna): pale sand, darker damp earth, stone clusters
+  [[0, 0.1, 1.2, 2.8, [1.2, 1.18, 1.1], 0.75], [0, 0.09, 0.9, 2.2, [0.74, 0.68, 0.62], 0.7], [3, 0.1, 0.6, 1.3, [176, 150, 112], 1]],
+];
+
+/** decal records for a map (cached); ok(x, y, r) says whether a decal of radius r may sit at (x, y) */
+export function decalsFor(m, kind, ok) {
+  let d = dcache.get(m);
+  if (d) return d;
+  const list = [], types = DECALS[kind];
+  for (let cj = 0; cj < Math.ceil(m.h / DC); cj++)
+    for (let ci = 0; ci < Math.ceil(m.w / DC); ci++) {
+      let u = hash2(ci, cj, 801);
+      let t = null;
+      for (const ty of types) { if (u < ty[1]) { t = ty; break; } u -= ty[1]; }
+      if (!t) continue;
+      const s = hash2(ci, cj, 802);
+      const r = t[2] + (t[3] - t[2]) * hash2(ci, cj, 803);
+      const x = (ci + 0.15 + 0.7 * hash2(ci, cj, 804)) * DC, y = (cj + 0.15 + 0.7 * hash2(ci, cj, 805)) * DC;
+      // tracks mostly follow the axes, like vehicles on roads and pads
+      const ang = t[0] === 2 ? (Math.floor(hash2(ci, cj, 806) * 4) * Math.PI) / 2 + (hash2(ci, cj, 807) - 0.5) * 0.6 : hash2(ci, cj, 806) * 6.283;
+      const ux = Math.cos(ang), uy = Math.sin(ang);
+      const reach = t[0] === 2 ? 0.8 : t[0] === 1 ? r * 1.8 : r;
+      if (x < 2 + reach || y < 2 + reach || x > m.w - 2 - reach || y > m.h - 2 - reach) continue;
+      if (t[0] === 2) { if (!ok(x, y, 0.8) || !ok(x + ux * r, y + uy * r, 0.8) || !ok(x - ux * r, y - uy * r, 0.8)) continue; }
+      else if (!ok(x, y, reach)) continue;
+      const cv = t[0] === 3 ? 0.9 + 0.2 * hash2(ci, cj, 808) : 1;
+      list.push(t[0], x, y, r, ux, uy, t[0] === 2 ? (hash2(ci, cj, 809) - 0.5) * 0.06 : t[0] === 0 ? 1 + 1.4 * hash2(ci, cj, 809) : 0, s, t[4][0] * cv, t[4][1] * cv, t[4][2] * cv, t[5] * (t[0] === 3 ? 1 : 0.5 + 0.6 * hash2(ci, cj, 810)));
+    }
+  d = Float64Array.from(list);
+  dcache.set(m, d);
+  return d;
+}
+
+/** does decal at record offset o touch the tile centred at (cx, cy)? (conservative) */
+export function decalTouches(D, o, cx, cy) {
+  const dx = cx - D[o + 1], dy = cy - D[o + 2], r = D[o + 3];
+  if (D[o] === 2) {
+    const s = dx * D[o + 4] + dy * D[o + 5], q = -dx * D[o + 5] + dy * D[o + 4];
+    return Math.abs(s) < r + 0.8 && Math.abs(q - D[o + 6] * s * s) < 1.5;
+  }
+  const reach = (D[o] === 1 ? r * 1.8 : D[o] === 0 ? r * 1.4 * Math.sqrt(D[o + 6]) : r * 1.25) + 0.75;
+  return dx * dx + dy * dy < reach * reach;
+}
+
+/** soft stain or patch (type 0) at record offset o: light multiplier at world (wx, wy), evaluated on the control grid */
+export function softDecal(D, o, wx, wy) {
+  const dx = wx - D[o + 1], dy = wy - D[o + 2], r = D[o + 3], sd = D[o + 7] * 200;
+  const s = dx * D[o + 4] + dy * D[o + 5], q = -dx * D[o + 5] + dy * D[o + 4], el = D[o + 6];
+  const d2 = ((s * s) / el + q * q * el) / (r * r);
+  if (d2 > 3.4) return 1;
+  const d = Math.sqrt(d2) + (samp1(FBM, wx * 3.9 + sd, wy * 3.9 + sd * 0.7) - 0.5) * 1.3
+    + (samp1(FBM, wx * 9.7 + sd, wy * 9.7 + 3) - 0.5) * 0.35;
+  if (d >= 1) return 1;
+  return 1 + ((D[o + 8] + D[o + 9] + D[o + 10]) / 3 - 1) * smooth(1, 0.35, d) * D[o + 11];
+}
+
+/** applies a crater, track or rubble decal at record offset o to colour C (in place) at world (wx, wy) */
+export function applyDecal(D, o, wx, wy, C) {
+  const type = D[o], dx = wx - D[o + 1], dy = wy - D[o + 2], r = D[o + 3], sd = D[o + 7] * 200;
+  const cr = D[o + 8], cg = D[o + 9], cb = D[o + 10], st = D[o + 11];
+  if (type === 1) {
+    // bowl lit on its far (bottom-right) inner wall, raised rim lit on the top-left, scorched ejecta around
+    const dist = Math.sqrt(dx * dx + dy * dy);
+    if (dist > r * 2.1) return;
+    const n = samp1(FBM, wx * 6.3 + sd, wy * 6.3 + sd * 0.3) - 0.5 + (samp1(FBM, wx * 17.1 + sd, wy * 17.1) - 0.5) * 0.4;
+    const d = dist / r + n * 0.4;
+    if (d > 1.8) return;
+    const lx = dist > 1e-6 ? (dx * -0.8 + dy * -0.6) / dist : 0; // > 0: this side faces the light
+    let k = 1;
+    if (d < 0.85) {
+      const s = d / 0.85;
+      k = (0.62 + 0.25 * s) * (1 - 0.45 * lx * s);
+      const t = st * (1 - s * 0.6);
+      C[0] *= 1 + (cr - 1) * t; C[1] *= 1 + (cg - 1) * t; C[2] *= 1 + (cb - 1) * t;
+    } else if (d < 1.15) {
+      const s = 1 - Math.abs(d - 1) / 0.15;
+      k = 1 + 0.28 * lx * s + 0.05 * s;
+    } else {
+      const t = smooth(1.8, 1.1, d) * st * 0.5 * (0.6 + 0.8 * (samp1(FBM, wx * 13 + sd, wy * 13) - 0.3));
+      if (t > 0) { C[0] *= 1 + (cr - 1) * t; C[1] *= 1 + (cg - 1) * t; C[2] *= 1 + (cb - 1) * t; }
+      const p = pebbles(wx, wy, 6, 0.3 * smooth(1.8, 1.1, d), 641);
+      if (p === 1) k = PB[0] * (0.7 + 0.3 * PB[2]);
+      else if (p === 2) k = 1 - 0.3 * PB[1];
+    }
+    C[0] *= k; C[1] *= k; C[2] *= k;
+  } else if (type === 2) {
+    // tyre tracks: two treaded bands along a gently curved line, fading at the ends
+    const s = dx * D[o + 4] + dy * D[o + 5], q = -dx * D[o + 5] + dy * D[o + 4] - D[o + 6] * s * s;
+    const as = Math.abs(s), aq = Math.abs(q);
+    if (as > r || aq < 0.3 || aq > 0.58) return;
+    const fade = smooth(r, r - 1.6, as) * (0.55 + 0.45 * samp1(FBM, wx * 3.7 + sd, wy * 3.7 + 9));
+    const edge = aq < 0.33 || aq > 0.55 ? 0.6 : 1;
+    const tread = Math.sin(s * 25.1) > 0.2 ? 1 : 0.55;
+    const t = st * fade * edge * tread;
+    C[0] *= 1 + (cr - 1) * t; C[1] *= 1 + (cg - 1) * t; C[2] *= 1 + (cb - 1) * t;
+  } else {
+    // rubble or stones scattered around the centre
+    const f = 1 - Math.sqrt(dx * dx + dy * dy) / (r * 1.25);
+    if (f <= 0) return;
+    const p = pebbles(wx, wy, 5, Math.min(0.75, f * 1.2), 651 + (sd | 0) % 7);
+    if (p === 1) { const k = PB[0] * (0.8 + 0.35 * PB[2]); C[0] = cr * k; C[1] = cg * k; C[2] = cb * k; }
+    else if (p === 2) { const k = 1 - 0.4 * PB[1]; C[0] *= k; C[1] *= k; C[2] *= k; }
+  }
 }

@@ -126,8 +126,8 @@ export class Hud {
       ctx.imageSmoothingEnabled = true;
       ctx.drawImage(vis.canvas, ox, oy, m.w * k, m.h * k);
     }
-    // pings
-    const now = performance.now();
+    // pings (stamped and aged on the animation clock, so they freeze during a pause)
+    const now = this.ui.animT ?? performance.now();
     for (const p of this.ui.pings) {
       const t = (now - p.t0) / 2500;
       if (t > 1) continue;

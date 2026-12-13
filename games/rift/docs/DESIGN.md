@@ -235,19 +235,30 @@ messages per second per connection; the server pings every 30 s and drops dead s
   * `terrain.js` (+ `terrain-*.js`): per-theme baked ground materials blended by height, distance fields that give
     rock its rounded outline, raised plateaus with lit tops and shaded south and east walls, water and lava with
     depth and shorelines. Built per 32-tile chunk, cached; chunks not yet seen are built in idle time, nearest the
-    camera first. `drawTerrainAnim` adds cheap water glints and lava loops.
+    camera first. To hide tiling, the ground is cut into warped 10-tile cells that each read the baked textures at
+    their own hashed offset (half of them mirrored on the diagonal, which keeps the light direction), and stains,
+    craters, tracks and stones are placed by world-position hash. Concrete pads (industrial map) are laid out in
+    world space: poured sections with their own orientation, slab size, age and tone; slabs crack, stain, break or
+    go missing by hash. `drawTerrainAnim` adds cheap water glints and lava loops.
   * `art.js` (+ `art-*.js`): units, structures, resources and HUD icons. Lit models are pre-rendered into an LRU
     sprite cache (key: type, colour, one of 32 facings, animation frame, zoom step), capped at 80 MB, with a 3 ms
-    per-frame drawing budget and idle-time fill. Structures fill their footprint exactly and have
-    construction styles per faction (scaffold, cocoon, warp-in), damage looks and live parts.
+    per-frame drawing budget and idle-time fill (the renderer starts each frame's budget with `newFrame()`). A look
+    missing on a busy frame falls back to a cached nearby facing, then to the same look at another zoom step, and
+    only then to a plain disc; each player's units are pre-warmed in idle time whenever the zoom step changes.
+    Structures fill their footprint exactly and have construction styles per faction (scaffold, cocoon, warp-in),
+    damage looks and live parts. At far zoom (under 26 px per tile) units are drawn up to 1.35x larger
+    (`unitBoost`, also used for picking), sit on team-coloured discs, and health bars slim down.
   * `fx.js` (+ `fx-sprites.js`): effects from `game.events` (tracers, shells, acid, beams, arcs, shield ripples,
-    faction-specific deaths, rings, click markers), decals, and smoke, fire, ooze and sparks on damaged structures.
+    faction-specific deaths, rings, click markers), decals, and damage looks that grow as hp falls (smoke under
+    60%, fire under 35%: layered flame sprites under wind-blown smoke for Forge, wounds, ichor drips and vapour for
+    Thornkin, failing shield arcs and sparks for Lumen; crippled vehicles smoke too).
     Sprites are cached per colour, and particles move as a function of age. Particle counts are capped and scale
     down with load, zoom and the measured frame time (`perfQ`, set by `play.js`).
-  Positions are interpolated between ticks. Fog is a one-pixel-per-tile canvas with a small blur on its alpha, scaled
+  Everything animates on `play.js`'s animation clock (`view.now`), which stands still while the game is paused, so
+  a pause freezes the whole picture. Positions are interpolated between ticks. Fog is a one-pixel-per-tile canvas with a small blur on its alpha, scaled
   up with smoothing and recomputed about 5 times per second from allied units' sight.
-  `#debug` + `window.__rift.gallery(scene)` shows fixed art scenes. `npm run shots` screenshots them and prints
-  renderer time.
+  `#debug` + `window.__rift.gallery(scene)` shows fixed art scenes (units, buildings, battle, base, terrain, far,
+  ash, damaged). `npm run shots` screenshots them and prints renderer time.
 * **Input** (`input.js`): camera (edge scroll, arrows, middle drag, minimap), box selection, smart right click,
   hotkeys and control groups, structure placement ghost (green or red per tile), and touch gestures.
 * **HUD** (`hud.js`): DOM overlay with resources, minimap canvas, selection panel and command card. The command card

@@ -137,7 +137,7 @@ export function muzzle(c) {
   });
 }
 
-/** soft puff with lumpy outline, lit from the top-left. tone: smoke | dust | vapour | haze | steam. 4 variants. */
+/** soft puff with lumpy outline, lit from the top-left. tone: a key of TONES. 4 variants. */
 const TONES = {
   smoke: [[104, 98, 92], [44, 41, 39], 0.85],
   grey: [[158, 154, 148], [86, 82, 78], 0.8],
@@ -147,6 +147,7 @@ const TONES = {
   bile: [[118, 128, 50], [46, 54, 20], 0.9],
   haze: [[196, 170, 255], [104, 84, 170], 0.55],
   steam: [[235, 240, 245], [150, 160, 172], 0.7],
+  miasma: [[214, 236, 168], [128, 156, 84], 0.75],
 };
 export function puff(tone, v = 0) {
   return memo(`p${tone}${v & 3}`, () => {
@@ -176,9 +177,40 @@ export function puff(tone, v = 0) {
   });
 }
 
+/**
+ * Soft billow for smoke columns: a few broad, soft-edged lumps (shadowed base, lit cap to the top-left) so that
+ * overlapping billows merge into one continuous plume. Same tones as puff(); 4 variants.
+ */
+export function plume(tone, v = 0) {
+  return memo(`pl${tone}${v & 3}`, () => {
+    const n = 64, cv = canvas(n, n), g = cv.getContext('2d');
+    const [lit, dark, op] = TONES[tone];
+    const r = rng(613 + (v & 3) * 37 + tone.length * 11);
+    const blobs = [[n / 2, n / 2, n * 0.3]];
+    for (let i = 0; i < 5; i++) {
+      const a = r() * Math.PI * 2, d = n * (0.08 + r() * 0.1);
+      blobs.push([n / 2 + Math.cos(a) * d, n / 2 + Math.sin(a) * d, n * (0.15 + r() * 0.07)]);
+    }
+    for (const [pass, col, dx, a] of [[0, dark, 0.1, op * 0.9], [1, lit, -0.25, op * 0.55]]) {
+      for (const [x, y, rad] of blobs) {
+        const px = x + dx * rad, py = y + dx * rad, R = rad * (pass ? 0.8 : 1.15);
+        const gr = g.createRadialGradient(px, py, 0, px, py, R);
+        gr.addColorStop(0, `rgba(${col},${a})`);
+        gr.addColorStop(0.5, `rgba(${col},${a * 0.7})`);
+        gr.addColorStop(1, `rgba(${col},0)`);
+        g.fillStyle = gr;
+        g.beginPath();
+        g.arc(px, py, R, 0, Math.PI * 2);
+        g.fill();
+      }
+    }
+    return cv;
+  });
+}
+
 /** fire puff (normal blend, fairly opaque): white-yellow core, orange body, red ragged rim. 4 variants. */
 const FIRE = {
-  fire: ['255,248,210', '255,160,40', '214,60,14', '70,40,26'],
+  fire: ['255,246,206', '255,172,52', '228,96,22', '66,42,30'],
 };
 export function fire(pal, v = 0) {
   return memo(`fi${pal}${v & 3}`, () => {
@@ -194,15 +226,16 @@ export function fire(pal, v = 0) {
     blobs.sort((p, q) => Math.hypot(q[0] - n / 2, q[1] - n / 2) - Math.hypot(p[0] - n / 2, p[1] - n / 2));
     for (const [x, y, rad] of blobs.slice(0, 4)) {
       const gr = g.createRadialGradient(x, y, 0, x, y, rad * 1.3);
-      gr.addColorStop(0, rgba(c3, 0.55));
+      gr.addColorStop(0, rgba(c3, 0.6));
       gr.addColorStop(1, rgba(c3, 0));
       g.fillStyle = gr;
       g.beginPath(); g.arc(x, y, rad * 1.3, 0, Math.PI * 2); g.fill();
     }
     for (const [x, y, rad] of blobs) {
       const gr = g.createRadialGradient(x, y, 0, x, y, rad * 1.15);
-      gr.addColorStop(0, rgba(c1, 0.95));
-      gr.addColorStop(0.55, rgba(c2, 0.75));
+      gr.addColorStop(0, rgba(c1, 1));
+      gr.addColorStop(0.5, rgba(c1, 0.85));
+      gr.addColorStop(0.8, rgba(c2, 0.6));
       gr.addColorStop(1, rgba(c2, 0));
       g.fillStyle = gr;
       g.beginPath(); g.arc(x, y, rad * 1.15, 0, Math.PI * 2); g.fill();
@@ -216,6 +249,75 @@ export function fire(pal, v = 0) {
       g.beginPath();
       g.arc(x, y, rad, 0, Math.PI * 2);
       g.fill();
+    }
+    return cv;
+  });
+}
+
+/** soft dab of colour along a spine: the building block of the flame sprites (build time only) */
+function dab(g, x, y, R, col, a) {
+  if (R < 0.4 || a <= 0) return;
+  const gr = g.createRadialGradient(x, y, 0, x, y, R);
+  gr.addColorStop(0, rgba(col, a));
+  gr.addColorStop(0.45, rgba(col, a * 0.7));
+  gr.addColorStop(1, rgba(col, 0));
+  g.fillStyle = gr;
+  g.beginPath();
+  g.arc(x, y, R, 0, Math.PI * 2);
+  g.fill();
+}
+
+/**
+ * Flame clump, 48x64, anchored at its base (24, 52): four tongues from a shared base (the middle one tallest, the
+ * others leaning out), each layered from soft dabs along a wavering spine. Dark red rim and tips, orange body,
+ * white-yellow heart low down. The tips lean downwind (WIND_LEAN px, +x), so it can be drawn without a skew. Normal
+ * blend; 4 variants.
+ */
+const WIND_LEAN = 7;
+export function flameTongue(v = 0) {
+  return memo(`ft${v & 3}`, () => {
+    const w = 48, h = 64, cv = canvas(w, h), g = cv.getContext('2d');
+    const r = rng(71 + (v & 3) * 29);
+    const lobes = [[0, 1], [-1, 0.62 + r() * 0.25], [1, 0.55 + r() * 0.3], [r() < 0.5 ? -0.5 : 0.5, 0.75 + r() * 0.2]].map(([side, len]) => ({
+      x0: 24 + side * (5 + r() * 3), H: 42 * len, lean: side * (4 + r() * 5) + (r() - 0.5) * 4,
+      ph: r() * 6.28, amp: 1 + r() * 2, w0: side ? 6.5 - Math.abs(side) : 9,
+    }));
+    const at = (L, u) => [L.x0 + (L.lean + WIND_LEAN) * u * u + Math.sin(u * 5 + L.ph) * L.amp * u, 52 - u * L.H];
+    const wd = (L, u) => L.w0 * (1 - Math.pow(u, 1.7)) * (0.82 + 0.18 * Math.sin(u * 11 + L.ph)) + 0.8;
+    const N = 22;
+    const layer = (scale, maxU, a, col) => {
+      for (const L of lobes) {
+        for (let i = 0; i <= N; i++) {
+          const u = (i / N) * maxU, [x, y] = at(L, u);
+          dab(g, x, y, wd(L, u) * scale, col(u), a);
+        }
+      }
+    };
+    layer(1.35, 1, 0.26, (u) => (u < 0.5 ? '206,56,12' : '138,26,8'));
+    layer(1, 0.82, 0.32, (u) => (u < 0.3 ? '255,170,48' : u < 0.55 ? '250,130,30' : '236,92,18'));
+    // one hot heart low in the middle tongue, spreading into the shared base
+    g.globalCompositeOperation = 'lighter';
+    const M = lobes[0];
+    for (let i = 0; i <= N; i++) {
+      const u = (i / N) * 0.42, [x, y] = at(M, u);
+      dab(g, x, y, wd(M, u) * (0.55 + (0.42 - u)), u < 0.2 ? '255,236,180' : '255,186,76', 0.09);
+    }
+    dab(g, 24, 48, 10, '255,170,60', 0.14);
+    return cv;
+  });
+}
+
+/**
+ * Small flame lick (24x32, centred): rising bits of fire. stage 0 hot (white-yellow into orange, draw with
+ * 'lighter'), 1 orange into red ('lighter'), 2 dark red going to soot (normal blend).
+ */
+export function flameBit(stage) {
+  return memo(`fb${stage}`, () => {
+    const w = 24, h = 32, cv = canvas(w, h), g = cv.getContext('2d');
+    const [c0, c1, a] = stage === 0 ? ['255,226,150', '255,140,36', 0.3] : stage === 1 ? ['255,124,28', '196,46,12', 0.28] : ['120,32,12', '50,22,14', 0.3];
+    for (let i = 0; i <= 12; i++) {
+      const u = i / 12, R = 10 * (1 - Math.pow(u, 1.5)) + 1;
+      dab(g, 12, 21 - u * 13, R, u < 0.45 ? c0 : c1, a * (1 - u * 0.5));
     }
     return cv;
   });
@@ -290,13 +392,13 @@ export function decal(kind, v = 0) {
       blob(c, c, n * 0.48, '46,36,26', 0.28);
       for (let i = 0; i < 8; i++) {
         const a = r() * Math.PI * 2, d = r() * n * 0.13;
-        blob(c + Math.cos(a) * d, c + Math.sin(a) * d, n * (0.13 + r() * 0.12), '22,18,14', 0.32);
+        blob(c + Math.cos(a) * d, c + Math.sin(a) * d, n * (0.13 + r() * 0.12), '30,24,18', 0.26);
       }
       for (let i = 0; i < 9; i++) {
         const a = r() * Math.PI * 2, d = n * (0.2 + r() * 0.14);
         blob(c + Math.cos(a) * d, c + Math.sin(a) * d * 0.9, n * (0.05 + r() * 0.05), '30,24,18', 0.25);
       }
-      blob(c, c, n * 0.17, '12,10,8', 0.5);
+      blob(c, c, n * 0.17, '24,18,13', 0.34);
       for (let i = 0; i < 14; i++) {
         const a = r() * Math.PI * 2, d = n * (0.12 + r() * 0.24);
         g.fillStyle = `rgba(${r() < 0.5 ? '64,52,40' : '30,26,22'},0.45)`;

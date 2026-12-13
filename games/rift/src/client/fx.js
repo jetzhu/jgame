@@ -7,7 +7,7 @@
 // clock freezes them. Positions are world units (256 per tile); `h` is height above the ground (drawn upward).
 import { TYPES } from '../sim/data.js';
 import { TILE } from '../sim/math.js';
-import { glow, flare, ring, band, muzzle, puff, fire, chunk, drop, decal } from './fx-sprites.js';
+import { glow, flare, ring, band, muzzle, puff, plume, fire, flameTongue, flameBit, chunk, drop, decal } from './fx-sprites.js';
 
 const V = TILE / 1000; // 1 tile per second, in world units per ms
 const G = (TILE * 18) / 1e6; // debris gravity: 18 tiles/s²
@@ -16,6 +16,12 @@ const MAX_PARTS = 2200;
 const MAX_FX = 700;
 const MAX_DECALS = 90;
 const TAU = Math.PI * 2;
+// damaged structures smoke below SMOKE_HP of their health and burn (ooze, crackle) below FIRE_HP
+const SMOKE_HP = 0.6;
+const FIRE_HP = 0.35;
+// one wind for all smoke, embers and flames: screen direction smoke drifts in as it rises
+const WIND_X = 0.85;
+const WIND_Y = -0.25;
 
 // faction palettes ('r,g,b')
 const C = {
@@ -37,6 +43,13 @@ const hexRgb = (hex) => {
   return Number.isFinite(n) ? `${(n >> 16) & 255},${(n >> 8) & 255},${n & 255}` : '255,255,255';
 };
 const ease = (t) => 1 - (1 - t) * (1 - t);
+/** how much of a smoke column to draw for an ambient budget aq (0.35..1) */
+const colL = (aq) => Math.min(1, 0.55 + 0.45 * aq);
+/** smooth value noise in 0..1 (flicker): t in knots, s a seed */
+function vn(t, s) {
+  const i = Math.floor(t), f = t - i, u = f * f * (3 - 2 * f);
+  return hh(i, s) * (1 - u) + hh(i + 1, s) * u;
+}
 
 /** soft glow band from (x0,y0) to (x1,y1), w px wide (current composite and alpha) */
 function bandLine(ctx, img, x0, y0, x1, y1, w) {
@@ -531,15 +544,14 @@ export class Effects {
       ctx.setTransform(c, sn * 0.8, -sn, c * 0.8, x, y);
       ctx.drawImage(d.img, -48, -48);
       ctx.setTransform(1, 0, 0, 1, 0, 0);
-      if (d.burn && age < 6000) {
-        // small fires on the rubble for a few seconds
-        ctx.globalCompositeOperation = 'lighter';
+      if (d.burn && age < 7000) {
+        // the rubble keeps burning for a few seconds, dying down
+        const A = Math.min(1, age / 300, (7000 - age) / 2500), aq = this.ambientQ(z) * 0.6;
         for (let i = 0; i < d.burn; i++) {
-          const fx = x + (hh(i, d.t0 | 0, 1) - 0.5) * s * 0.7, fy = y + (hh(i, d.t0 | 0, 2) - 0.5) * s * 0.5;
-          const fl = 0.6 + 0.4 * Math.sin(now * 0.023 + i * 2.1) * Math.sin(now * 0.011 + i);
-          const fs = z * 0.5 * (0.8 + 0.3 * fl);
-          ctx.globalAlpha = Math.min(1, (6000 - age) / 1500) * 0.75 * fl;
-          ctx.drawImage(fire('fire', i), fx - fs / 2, fy - fs * 0.75, fs, fs);
+          const fx = x + (hh(i, d.t0 | 0, 1) - 0.5) * s * 0.6, fy = y + (hh(i, d.t0 | 0, 2) - 0.5) * s * 0.45;
+          // one smoke column for the wreck; the other spots just burn
+          if (i) this.flames(ctx, fx, fy, z * 0.5, now, 0.3 + 0.5 * A, (hh(i, d.t0 | 0, 3) * 1e4) | 0, aq, A);
+          else this.burn(ctx, fx, fy, z, now, 1, 0.3 + 0.5 * A, hh(i, d.t0 | 0, 3), 0.5, aq, A);
         }
         ctx.globalCompositeOperation = 'source-over';
       } else if (d.twinkle && age < 8000) {
@@ -704,11 +716,17 @@ export class Effects {
     const tt = Math.max(0, t - lf);
     const tx = x0 + (x1 - x0) * tt, ty = y0 + (y1 - y0) * tt;
     const lw = Math.max(1, z * 0.04 * f.lw);
+    // the glow trail tapers: thin and faint at the tail, wide and strong at the head
+    ctx.strokeStyle = f.slug ? 'rgb(235,110,30)' : 'rgb(230,140,40)';
+    for (let i = 0; i < 3; i++) {
+      const u0 = i / 3, u1 = (i + 1) / 3;
+      ctx.globalAlpha = (f.slug ? 0.2 : 0.14) * (i + 1);
+      ctx.lineWidth = lw * (1.2 + 0.6 * i);
+      ctx.lineCap = i === 2 ? 'round' : 'butt';
+      ctx.beginPath(); ctx.moveTo(tx + (hx - tx) * u0, ty + (hy - ty) * u0); ctx.lineTo(tx + (hx - tx) * u1, ty + (hy - ty) * u1); ctx.stroke();
+    }
     ctx.lineCap = 'round';
     ctx.globalAlpha = 1;
-    ctx.strokeStyle = f.slug ? 'rgba(235,110,30,0.6)' : 'rgba(230,140,40,0.45)';
-    ctx.lineWidth = lw * 2.4;
-    ctx.beginPath(); ctx.moveTo(tx, ty); ctx.lineTo(hx, hy); ctx.stroke();
     ctx.globalCompositeOperation = 'lighter';
     const mx = (tx + hx) / 2, my = (ty + hy) / 2;
     ctx.strokeStyle = f.slug ? 'rgb(255,236,190)' : `rgb(${C.tracer})`;
@@ -991,171 +1009,376 @@ export class Effects {
   }
 
   // ------------------------------------------------------------------ ambient
-  /** list: visible ground entities as [e, worldX, worldY]: smoke/fire/drips/sparks on damaged structures */
+  /** budget for ambient effects: thins out under load (perfQ) and when zoomed far out */
+  ambientQ(z) { return Math.max(0.35, this.perfQ ?? 1) * Math.min(1, Math.max(0.45, z / 32)); }
+
+  /** list: visible ground entities as [e, worldX, worldY]: smoke/fire/ooze/sparks on damaged structures */
   drawAmbient(ctx, list, S, Sy, z, now) {
+    const aq = this.ambientQ(z);
     for (const [e, wx, wy] of list) {
       const T = TYPES[e.t];
       if (T.kind === 'resource' || e.owner < 0) continue;
       const f = e.hp / T.hp;
       if (T.kind === 'building') {
-        if (!e.done || f >= 0.5) continue;
-        this.damaged(ctx, e, T, S(wx), Sy(wy), z, now, f < 0.25 ? 2 : 1);
-      } else if (f < 0.35 && T.tags.includes('mech')) {
-        // a thin trail of smoke from a crippled vehicle
-        const x = S(wx), y = Sy(wy);
-        for (let j = 0; j < 3; j++) {
-          const ph = ((now / 900 + j / 3 + hh(e.id, j)) % 1);
-          const s = z * (0.25 + 0.4 * ph);
-          ctx.globalAlpha = 0.45 * Math.min(1, ph * 6) * (1 - ph);
-          ctx.drawImage(puff('smoke', j), x + ph * z * 0.3 - s / 2, y - z * 0.2 - ph * z * 0.8 - s / 2, s, s);
-        }
-        ctx.globalAlpha = 1;
-      }
+        if (e.done && f < SMOKE_HP) this.damaged(ctx, e, T, S(wx), Sy(wy), z, now, f, aq);
+      } else if (f < 0.35 && T.tags.includes('mech')) this.crippled(ctx, e, S(wx), Sy(wy), z, now, f, aq);
     }
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.globalAlpha = 1;
   }
 
-  damaged(ctx, e, T, x, y, z, now, sev) {
+  /** a crippled vehicle trails dark smoke; nearly dead, it burns */
+  crippled(ctx, e, x, y, z, now, f, aq) {
+    const sd = (e.id * 7919) & 0xffff;
+    this.smokeColumn(ctx, x, y - z * 0.15, z * 0.42, now, 'soot', 0.65, 0.9, 4, 1200, sd, 1, colL(aq));
+    if (f < 0.15) this.flames(ctx, x, y - z * 0.05, z * 0.36, now, 0.45, sd, aq * 0.4, 1);
+  }
+
+  /**
+   * Damaged structure. Below SMOKE_HP a thin smoke (steam, haze) rises from one spot; below FIRE_HP it burns
+   * (oozes, crackles), from two spots on big structures, harder the lower its health.
+   */
+  damaged(ctx, e, T, x, y, z, now, f, aq) {
     const [w, hgt] = T.size;
-    const np = (w >= 3 ? 2 : 1) + (sev === 2 ? 1 : 0);
-    const sc = Math.min(1.4, 0.7 + w * 0.15);
+    const sm = Math.min(1, (SMOKE_HP - f) / (SMOKE_HP - FIRE_HP));
+    const fi = f < FIRE_HP ? Math.min(1, 0.35 + (0.65 * (FIRE_HP - f)) / (FIRE_HP - 0.08)) : 0;
+    const big = w >= 3;
+    const np = fi && big ? 2 : 1;
+    const sc = Math.min(1.35, 0.7 + w * 0.14);
+    if (T.faction === 'lumen') this.shell(ctx, e, T, x, y, z, now, sm, fi);
     for (let i = 0; i < np; i++) {
-      const px = x + (hh(e.id, i, 1) - 0.5) * w * z * 0.6;
-      const py = y + (hh(e.id, i, 2) - 0.5) * hgt * z * 0.5 - z * 0.25;
-      const seed = hh(e.id, i, 3) * 10;
-      if (T.faction === 'thorn') this.ooze(ctx, px, py, z, now, sev, seed, sc);
-      else if (T.faction === 'lumen') this.flicker(ctx, px, py, z, now, sev, seed, sc);
-      else this.burn(ctx, px, py, z, now, sev, seed, sc);
+      const px = x + (hh(e.id, i, 1) - 0.5) * w * z * 0.55;
+      const py = y + (hh(e.id, i, 2) - 0.5) * hgt * z * 0.42 - z * 0.12;
+      const seed = hh(e.id, i, 3);
+      const pf = fi * (i ? 0.8 : 1);
+      const s = sc * (i ? 0.85 : 1);
+      // the second spot gets a lighter smoke budget
+      const q = i ? aq * 0.5 : aq;
+      if (T.faction === 'thorn') this.ooze(ctx, px, py, z, now, sm, pf, seed, s, q);
+      else if (T.faction === 'lumen') this.flicker(ctx, px, py, z, now, sm, pf, seed, s, q);
+      else this.burn(ctx, px, py, z, now, sm, pf, seed, s, q);
     }
     ctx.globalCompositeOperation = 'source-over';
     ctx.globalAlpha = 1;
   }
 
-  burn(ctx, x, y, z, now, sev, seed, sc) {
-    // smoke first (behind the flames), rising and drifting right
-    const n = sev === 2 ? 7 : 5, P = sev === 2 ? 2200 : 2800;
-    for (let j = 0; j < n; j++) {
-      const ph = ((now / P + j / n + seed) % 1);
-      const s = z * sc * (0.45 + 1.0 * ph);
-      ctx.globalAlpha = (sev === 2 ? 0.8 : 0.65) * Math.min(1, ph * 5) * (1 - ph);
-      ctx.drawImage(puff('soot', j), x + ph * z * 0.9 * sc - s / 2, y - z * 0.25 - ph * z * 2 * sc - s / 2, s, s);
-    }
-    if (sev === 2) {
-      // tongues of flame: fire sprites stretched upward from a common base, flickering in height
-      for (let j = 0; j < 3; j++) {
-        const fl = 0.6 + 0.4 * Math.sin(now * 0.023 + j * 2.3 + seed) * Math.sin(now * 0.014 + j * 1.7 + seed);
-        const w = z * sc * (j === 1 ? 0.42 : 0.3), hgt = w * (1.4 + 0.8 * fl);
-        ctx.globalAlpha = 0.85 + 0.15 * fl;
-        ctx.drawImage(fire('fire', j), x + (j - 1) * z * 0.13 * sc - w / 2, y + w * 0.15 - hgt, w, hgt);
-      }
-      ctx.globalCompositeOperation = 'lighter';
-      const fl = 0.7 + 0.3 * Math.sin(now * 0.017 + seed);
-      let s = z * 0.9 * sc;
-      ctx.globalAlpha = 0.35 * fl;
-      ctx.drawImage(glow(C.fireLight), x - s / 2, y - s * 0.6, s, s);
-      // embers
-      for (let j = 0; j < 3; j++) {
-        const ph = (now / 1100 + j / 3 + seed) % 1;
-        s = z * 0.12;
-        ctx.globalAlpha = 1 - ph;
-        ctx.drawImage(glow(C.fireLight, true), x + Math.sin(ph * 6 + j * 2 + seed) * z * 0.25 + ph * z * 0.3 - s / 2, y - z * 0.3 - ph * z * 1.4 - s / 2, s, s);
-      }
-      ctx.globalCompositeOperation = 'source-over';
-    }
-  }
-
-  ooze(ctx, x, y, z, now, sev, seed, sc) {
-    // a pulsing amber wound (normal blend so it reads on green flesh, then a hot additive heart)
-    const pu = 0.5 + 0.5 * Math.sin(now * 0.004 + seed * 3);
-    let s = z * 0.6 * sc * (0.85 + 0.25 * pu);
-    ctx.globalAlpha = 0.35 + 0.2 * pu;
-    ctx.drawImage(glow(C.amber), x - s / 2, y - s / 2, s, s);
-    ctx.globalCompositeOperation = 'lighter';
-    s *= 0.45;
-    ctx.globalAlpha = 0.35 + 0.35 * pu;
-    ctx.drawImage(glow(C.amber, true), x - s / 2, y - s / 2, s, s);
+  /**
+   * Rising, widening puffs that drift with the wind: a smoke column from (x, y), U px per unit, n puffs per period
+   * P ms; A scales the alpha. The smoke thins out (and so looks lighter) as it rises. Under load (L < 1) the column
+   * gets shorter rather than sparser: puffs fade out after L of their rise, and the big old ones are skipped.
+   */
+  smokeColumn(ctx, x, y, U, now, tone, a, tall, n, P, sd, A, L = 1) {
     ctx.globalCompositeOperation = 'source-over';
-    // bubbles swelling and popping in the wound
-    for (let j = 0; j < 3; j++) {
-      const ph = (now / 1300 + j / 3 + seed * 0.37) % 1;
-      const bx = x + (hh(j, seed * 100 | 0, 5) - 0.5) * z * 0.35 * sc, by = y + (hh(j, seed * 100 | 0, 6) - 0.5) * z * 0.25 * sc;
-      s = z * 0.2 * ph;
-      ctx.globalAlpha = ph < 0.9 ? 0.95 : (1 - ph) * 9;
-      ctx.drawImage(drop('ichor'), bx - s / 2, by - s / 2, s, s);
-    }
-    // drips running down the side and splashing
-    const n = sev === 2 ? 5 : 3;
+    const off = (sd % 997) / 997;
     for (let j = 0; j < n; j++) {
-      const ph = (now / 1500 + j / n + seed) % 1;
-      const dx = x + (hh(j, seed * 100 | 0) - 0.5) * z * 0.7 * sc;
-      if (ph < 0.8) {
-        const u = ph / 0.8;
-        s = z * 0.17 * (0.5 + 0.5 * Math.min(1, u * 3));
-        ctx.globalAlpha = 1;
-        ctx.drawImage(drop('ichor'), dx - s / 2, y + u * u * z * 0.7 - s / 2, s, s * (1 + u * 0.7));
-      } else {
-        const u = (ph - 0.8) / 0.2;
-        ctx.globalAlpha = 0.8 * (1 - u);
-        ctx.fillStyle = '#34401a';
-        ctx.beginPath(); ctx.ellipse(dx, y + z * 0.72, z * 0.14 * (0.5 + u), z * 0.06 * (0.5 + u), 0, 0, TAU); ctx.fill();
-      }
-    }
-    if (sev === 2) {
-      for (let j = 0; j < 3; j++) {
-        const ph = (now / 2400 + j / 3 + seed) % 1;
-        s = z * sc * (0.4 + 0.7 * ph);
-        ctx.globalAlpha = 0.5 * Math.min(1, ph * 5) * (1 - ph);
-        ctx.drawImage(puff('vapour', j), x + ph * z * 0.5 - s / 2, y - z * 0.2 - ph * z * 1.3 - s / 2, s, s);
-      }
+      const tt = now / P + j / n + off;
+      const c = Math.floor(tt), ph = tt - c;
+      if (ph >= L) continue;
+      const r1 = hh(c, j, sd + 31), r2 = hh(c, j, sd + 32);
+      const rise = (0.35 * ph + 0.65 * ph * ph) * U * 2.5 * tall; // slow at the base, so the column starts dense
+      const drift = (0.3 * ph + 0.7 * ph * ph) * U * 1.8 * tall;
+      const px = x + (r1 - 0.5) * U * 0.22 + drift * WIND_X + Math.sin(ph * 4 + r2 * 6) * U * 0.06;
+      const py = y - rise + drift * WIND_Y;
+      const s = U * (0.55 + 1.15 * ph) * (0.8 + 0.4 * r2) * (0.75 + 0.25 * tall);
+      const al = A * a * Math.min(1, ph * 6) * Math.pow(1 - ph / L, 0.75);
+      if (al < 0.04) continue;
+      ctx.globalAlpha = al;
+      ctx.drawImage(plume(tone, (c + j) & 3), px - s / 2, py - s / 2, s, s);
     }
   }
 
-  flicker(ctx, x, y, z, now, sev, seed, sc) {
-    // a wounded crystal: its glow stutters (normal-blend teal so it shows on pearl surfaces, plus a hot core)
-    const b = Math.floor(now / 70);
-    const on = hh(b, seed * 1000 | 0) > (sev === 2 ? 0.45 : 0.3);
-    let s = z * 0.75 * sc;
-    ctx.globalAlpha = on ? 0.55 : 0.15;
+  /** Forge: a burning wound. Light damage smokes; heavy damage burns with a thick black column, embers and light. */
+  burn(ctx, x, y, z, now, sm, fi, seed, sc, aq, A = 1) {
+    const U = z * sc, sd = (seed * 1e4) | 0;
+    if (!fi) {
+      this.smokeColumn(ctx, x, y - U * 0.1, U * 0.85, now, 'soot', 0.3 + 0.25 * sm, 0.85, 5 + Math.round(2 * sm), 3600, sd, A, colL(aq));
+      return;
+    }
+    this.smokeColumn(ctx, x, y - U * (0.22 + 0.3 * fi), U * 1.1, now, 'soot', 0.95, 1 + 0.4 * fi, 9 + Math.round(4 * fi), 3400 - 600 * fi, sd, A, colL(aq));
+    this.flames(ctx, x, y, U, now, fi, sd, aq, A);
+  }
+
+  /**
+   * A fire at (x, y) (its base), U px per unit, fi 0..1 how hard it burns: warm light on what's beneath, dark red
+   * licks that break off and turn to soot, flickering flame tongues leaning with the wind, hot additive licks,
+   * a white-yellow heart and embers. All motion is a function of `now`.
+   */
+  flames(ctx, x, y, U, now, fi, sd, aq, A = 1) {
+    const fl = vn(now * 0.011, sd) * 0.6 + vn(now * 0.027, sd + 7) * 0.4;
+    ctx.globalCompositeOperation = 'lighter';
+    let s = U * (1.3 + 0.7 * fi) * (0.9 + 0.2 * fl);
+    ctx.globalAlpha = A * (0.16 + 0.2 * fl) * (0.55 + 0.45 * fi);
+    ctx.drawImage(glow(C.fireLight), x - s / 2, y - s * 0.34, s, s * 0.62);
+    // rising licks: each is born hot at the base, rises, shrinks and cools to dark red, then soot
+    const m = Math.max(3, Math.round((4 + 5 * fi) * (0.4 + 0.6 * aq)));
+    const lick = (j, wantDark) => {
+      const P = 460 + 300 * hh(j, sd, 9);
+      const tt = now / P + hh(j, sd, 10), c = Math.floor(tt), ph = tt - c;
+      const st = ph < 0.38 ? 0 : ph < 0.7 ? 1 : 2;
+      if ((st === 2) !== wantDark) return;
+      const r1 = hh(c, j, sd + 3), r2 = hh(c, j, sd + 4);
+      const rise = ph * U * (0.45 + 0.45 * fi) * (0.75 + 0.5 * r2);
+      const px = x + (r1 - 0.5) * U * 0.42 * (1 - ph * 0.4) + WIND_X * ph * ph * U * 0.4 + Math.sin(ph * 6 + r2 * 6) * U * 0.035;
+      const py = y - U * 0.06 - rise;
+      const q = U * (0.26 + 0.16 * fi) * (1 - ph * 0.75) * (ph < 0.1 ? 0.5 + ph * 5 : 1);
+      ctx.globalAlpha = A * (st === 2 ? (0.7 * (1 - ph)) / 0.3 : st === 1 ? 0.65 - (ph - 0.38) : 0.75);
+      ctx.drawImage(flameBit(st), px - q * 0.3, py - q * 0.7, q * 0.6, q);
+    };
+    ctx.globalCompositeOperation = 'source-over';
+    for (let j = 0; j < m; j++) lick(j, true);
+    // flame clumps: each flickers in height and sways, and morphs by cross-fading between sprite variants that
+    // change every ~110 ms
+    const K = 1 + Math.round(1.6 * fi);
+    for (let k = 0; k < K; k++) {
+      const u = K > 1 ? k / (K - 1) - 0.5 : 0;
+      const n1 = vn(now * 0.013 + k * 7.3, sd + k), n2 = vn(now * 0.019 + k * 3.1, sd + k + 50);
+      const mid = 1 - Math.abs(u);
+      const fh = U * (0.55 + 0.5 * fi) * (0.7 + 0.45 * n1) * (0.62 + 0.38 * mid);
+      const fw = U * (0.5 + 0.3 * fi) * (0.88 + 0.24 * n2) * (0.75 + 0.25 * mid);
+      // sway: the clump slides a little sideways (the sprites already lean downwind)
+      const bx = x + u * U * 0.3 + (n2 - 0.5) * U * 0.07 - fw / 2, by = y + Math.abs(u) * U * 0.05 - fh * (52 / 44);
+      const ft = now / (95 + k * 17) + k * 0.37, fv = Math.floor(ft), fm = ft - fv, dh = fh * (64 / 44);
+      ctx.globalAlpha = A * 0.95 * (1 - fm);
+      ctx.drawImage(flameTongue(fv + sd + k), bx, by, fw, dh);
+      ctx.globalAlpha = A * 0.95 * fm;
+      ctx.drawImage(flameTongue(fv + 1 + sd + k), bx, by, fw, dh);
+    }
+    ctx.globalCompositeOperation = 'lighter';
+    for (let j = 0; j < m; j++) lick(j, false);
+    // white-yellow heart
+    s = U * (0.3 + 0.2 * fi) * (0.85 + 0.3 * fl);
+    ctx.globalAlpha = A * (0.18 + 0.2 * fl);
+    ctx.drawImage(glow('255,170,60', true), x - s / 2, y - s * 0.55, s, s * 0.7);
+    // embers: carried up and downwind, twinkling
+    const ne = Math.round((2 + 5 * fi) * aq);
+    const er = Math.max(2, U * 0.075);
+    for (let j = 0; j < ne; j++) {
+      const P = 1300 + 900 * hh(j, sd, 21);
+      const tt = now / P + hh(j, sd, 22), c = Math.floor(tt), ph = tt - c;
+      const r1 = hh(c, j, sd + 23), r2 = hh(c, j, sd + 24);
+      const px = x + (r1 - 0.5) * U * 0.5 + WIND_X * ph * U * (0.7 + r2) + Math.sin(ph * 10 + r2 * 9) * U * 0.08;
+      const py = y - U * 0.2 - ph * U * (1.2 + r2 * 0.9);
+      const tw = 0.55 + 0.45 * Math.sin(now * 0.04 + j * 2.7 + r2 * 6);
+      s = er * (1 - ph * 0.5);
+      ctx.globalAlpha = A * (1 - ph) * tw;
+      ctx.drawImage(glow('255,168,64', true), px - s / 2, py - s / 2, s, s);
+    }
+    ctx.globalCompositeOperation = 'source-over';
+  }
+
+  /** Thornkin: a wet amber wound that throbs, bubbles, drips ichor down the hide and steams; spurts when bad */
+  ooze(ctx, x, y, z, now, sm, fi, seed, sc, aq) {
+    const U = z * sc, sd = (seed * 1e4) | 0;
+    const hv = fi > 0;
+    // steam (light damage) or sour yellow-green vapour (heavy) rising from the wound, behind everything
+    this.smokeColumn(ctx, x, y - U * 0.15, U * (hv ? 0.8 : 0.65), now, hv ? 'miasma' : 'steam', hv ? 0.55 + 0.25 * fi : 0.35 + 0.2 * sm, hv ? 1 : 0.7, hv ? 6 + Math.round(2 * fi) : 4, hv ? 2600 : 3200, sd, 1, colL(aq));
+    // heartbeat: two quick throbs, then rest
+    const bt = ((now + seed * 4000) % 1100) / 1100;
+    const pu = Math.exp(-bt * 14) + 0.6 * Math.exp(-Math.abs(bt - 0.2) * 22);
+    const W = U * (hv ? 0.85 + 0.3 * fi : 0.55);
+    // drips (under the wound): tapering wet runs down the hide; a bead swells at the lip, runs down its streak and
+    // joins the bead hanging at its end
+    let s;
+    const n = hv ? 1 + Math.round(2 * fi * Math.min(1, aq * 1.5)) : 1;
+    for (let j = 0; j < n; j++) {
+      const dx = x + (hh(j, sd, 13) - 0.5) * W * 0.7, y0 = y + W * 0.12;
+      const fall = U * (0.45 + 0.5 * hh(j, sd, 14)) * (hv ? 1 : 0.7);
+      const P = 1500 + 700 * hh(j, sd, 11);
+      const tt = now / P + hh(j, sd, 12), ph = tt - Math.floor(tt);
+      const lw = Math.max(1.2, U * 0.05), wb = (hh(j, sd, 15) - 0.5) * U * 0.12, ye = y0 + fall;
+      // a tapering wet run, wide where it leaves the wound, slightly wavering
+      ctx.globalAlpha = 0.75;
+      ctx.fillStyle = '#26300c';
+      ctx.beginPath();
+      ctx.moveTo(dx - lw * 1.6, y0 - lw);
+      ctx.quadraticCurveTo(dx - lw * 0.5 + wb, y0 + fall * 0.5, dx - lw * 0.55, ye);
+      ctx.lineTo(dx + lw * 0.55, ye);
+      ctx.quadraticCurveTo(dx + lw * 0.5 + wb, y0 + fall * 0.5, dx + lw * 1.6, y0 - lw);
+      ctx.closePath();
+      ctx.fill();
+      // the bead hanging at the end of the run swells as each drop arrives
+      const sw = ph > 0.75 ? 1 + 0.35 * Math.sin(((ph - 0.75) / 0.25) * Math.PI) : 1;
+      s = U * 0.15 * sw;
+      ctx.globalAlpha = 1;
+      ctx.drawImage(drop('ichor'), dx - s / 2, ye - s * 0.45, s, s * 1.1);
+      ctx.globalAlpha = 1;
+      if (ph < 0.3) {
+        s = U * 0.19 * (0.35 + 0.65 * (ph / 0.3));
+        ctx.drawImage(drop('ichor'), dx - s / 2, y0 - s / 2, s, s * (1 + ph));
+      } else if (ph < 0.75) {
+        const u = (ph - 0.3) / 0.45;
+        s = U * 0.19;
+        ctx.drawImage(drop('ichor'), dx - s / 2, y0 + u * u * fall - s * 0.7, s, s * 1.4);
+      }
+    }
+    // dark wet wound, then a throbbing amber glow inside it
+    ctx.globalAlpha = hv ? 0.95 : 0.75;
+    ctx.drawImage(puff('bile', sd & 3), x - W * 0.6, y - W * 0.5, W * 1.2, W);
+    ctx.globalAlpha = (hv ? 0.45 : 0.3) + 0.3 * pu;
+    s = W * (1.25 + 0.25 * pu);
+    ctx.drawImage(glow(C.amber), x - s / 2, y - s * 0.4, s, s * 0.8);
+    ctx.globalCompositeOperation = 'lighter';
+    s = W * (0.75 + 0.4 * pu);
+    ctx.globalAlpha = hv ? 0.5 + 0.5 * pu : 0.15 + 0.35 * pu;
+    ctx.drawImage(glow(C.amber, true), x - s / 2, y - s * 0.4, s, s * 0.8);
+    ctx.globalCompositeOperation = 'source-over';
+    // bubbles swell and pop in the wound
+    const nb = hv ? 3 : 1;
+    for (let j = 0; j < nb; j++) {
+      const P = 900 + 500 * hh(j, sd, 5);
+      const tt = now / P + hh(j, sd, 6), c = Math.floor(tt), ph = tt - c;
+      const bx = x + (hh(c, j, sd + 7) - 0.5) * W * 0.6, by = y + (hh(c, j, sd + 8) - 0.5) * W * 0.4;
+      if (ph < 0.85) {
+        s = U * 0.2 * Math.sqrt(ph / 0.85);
+        ctx.globalAlpha = 0.95;
+        ctx.drawImage(drop('ichor'), bx - s / 2, by - s / 2, s, s);
+      } else {
+        // pop: a quick amber ring of spray
+        const u = (ph - 0.85) / 0.15;
+        s = U * (0.14 + 0.2 * u);
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.globalAlpha = 0.6 * (1 - u);
+        ctx.drawImage(ring(C.amber), bx - s / 2, by - s * 0.4, s, s * 0.8);
+        ctx.globalCompositeOperation = 'source-over';
+      }
+    }
+    if (!hv) return;
+    // spurts: every so often the wound squirts a few droplets that arc out and fall
+    {
+      const P = 1700 + 600 * hh(sd, 3), tt = now / P + hh(sd, 4), c = Math.floor(tt), ph = tt - c;
+      if (ph < 0.32) {
+        const u = ph / 0.32, nd = 2 + Math.round(3 * fi);
+        for (let j = 0; j < nd; j++) {
+          const a = hh(c, j, sd + 40) * TAU, sp = U * (0.4 + 0.5 * hh(c, j, sd + 41));
+          const hz = U * (0.5 + 0.4 * hh(c, j, sd + 42)) * 4 * u * (1 - u) - u * U * 0.25;
+          s = U * 0.13 * (1 - u * 0.3);
+          ctx.globalAlpha = 1 - u * 0.4;
+          ctx.drawImage(drop('ichor'), x + Math.cos(a) * sp * u - s / 2, y + Math.sin(a) * sp * u * 0.7 - hz - s / 2, s, s);
+        }
+      }
+    }
+    // spores: amber motes drifting up and downwind
+    ctx.globalCompositeOperation = 'lighter';
+    const ns = Math.round((2 + 4 * fi) * aq);
+    for (let j = 0; j < ns; j++) {
+      const P = 2200 + 1200 * hh(j, sd, 51);
+      const tt = now / P + hh(j, sd, 52), c = Math.floor(tt), ph = tt - c;
+      const r1 = hh(c, j, sd + 53), r2 = hh(c, j, sd + 54);
+      const px = x + (r1 - 0.5) * U * 0.6 + WIND_X * ph * U * 0.6 + Math.sin(ph * 7 + r2 * 9) * U * 0.1;
+      const py = y - ph * U * (0.9 + r2 * 0.6);
+      s = Math.max(2, U * 0.11);
+      ctx.globalAlpha = 0.9 * Math.sin(ph * Math.PI);
+      ctx.drawImage(glow(C.amber, true), px - s / 2, py - s / 2, s, s);
+    }
+    ctx.globalCompositeOperation = 'source-over';  ctx.globalAlpha = 1;
+  }
+
+  /** Lumen: its failing shield shell flickers in broken arcs around the structure (once per structure) */
+  shell(ctx, e, T, x, y, z, now, sm, fi) {
+    const b = Math.floor(now / 90), id = e.id;
+    const on = hh(b, id, 61) < (fi ? 0.08 + 0.12 * fi : 0.04 + 0.04 * sm);
+    if (!on) return;
+    ctx.globalAlpha = 1;
+    const rx = T.size[0] * 0.6 * z, ry = T.size[1] * 0.52 * z;
+    const a0 = hh(b, id, 62) * TAU, segs = 2 + (hh(b, id, 63) * 3 | 0);
+    const al = 0.5 + 0.5 * hh(b, id, 64);
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.lineCap = 'round';
+    ctx.strokeStyle = `rgba(150,235,255,${al})`;
+    ctx.lineWidth = Math.max(1.5, z * 0.04);
+    ctx.beginPath();
+    for (let i = 0; i < segs; i++) {
+      const s0 = a0 + (i / segs) * TAU, len = 0.4 + hh(b, id, 70 + i) * 0.9;
+      ctx.moveTo(x + Math.cos(s0) * rx, y + Math.sin(s0) * ry);
+      ctx.ellipse(x, y, rx, ry, 0, s0, s0 + len);
+    }
+    ctx.stroke();
+    ctx.lineCap = 'butt';
+    ctx.globalAlpha = 0.4 * al;
+    const s = Math.max(rx, ry) * 0.5;
+    ctx.drawImage(glow(C.shield, true), x + Math.cos(a0) * rx - s / 2, y + Math.sin(a0) * ry - s / 2, s, s);
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.globalAlpha = 1;
+  }
+
+  /** Lumen: a wounded crystal. Its glow stutters, arcs crackle out and spit sparks, violet haze and motes rise. */
+  flicker(ctx, x, y, z, now, sm, fi, seed, sc, aq) {
+    const U = z * sc, sd = (seed * 1e4) | 0, hv = fi > 0;
+    this.smokeColumn(ctx, x, y - U * 0.1, U * (hv ? 0.65 : 0.5), now, 'haze', hv ? 0.55 + 0.3 * fi : 0.25 + 0.15 * sm, 0.8, hv ? 4 + Math.round(2 * fi) : 3, 2800, sd, 1, colL(aq));
+    // the glow stutters: mostly on, dropping out in short irregular gaps
+    const b = Math.floor(now / 60);
+    const lvl = hh(b, sd, 1);
+    const on = lvl > (hv ? 0.3 + 0.2 * fi : 0.15);
+    let s = U * (hv ? 1.1 : 0.7);
+    ctx.globalAlpha = on ? 0.5 + 0.25 * lvl : 0.12;
     ctx.drawImage(glow('30,200,196'), x - s / 2, y - s / 2, s, s);
     if (on) {
       ctx.globalCompositeOperation = 'lighter';
-      s *= 0.4;
-      ctx.globalAlpha = 0.7;
+      s *= 0.42;
+      ctx.globalAlpha = 0.5 + 0.4 * lvl;
       ctx.drawImage(glow(C.cyan, true), x - s / 2, y - s / 2, s, s);
       ctx.globalCompositeOperation = 'source-over';
     }
-    // crackling arcs
-    const ba = Math.floor(now / 110);
-    const n = sev === 2 ? 2 : 1;
+    // crackling arcs: each lasts one 100 ms beat, branches once and throws sparks from its end
+    const ba = Math.floor(now / 100), bu = (now % 100) / 100;
+    const n = hv ? 1 + Math.round(2 * fi) : 1;
     ctx.lineJoin = 'round';
+    ctx.lineCap = 'round';
     for (let j = 0; j < n; j++) {
-      if (hh(ba, j, seed * 1000 | 0) > (sev === 2 ? 0.55 : 0.35)) continue;
-      const a0 = hh(ba, j, 7) * TAU, L = z * (0.35 + 0.35 * hh(ba, j, 8)) * sc;
-      ctx.beginPath();
+      if (hh(ba, j, sd) > (hv ? 0.5 + 0.25 * fi : 0.2 + 0.15 * sm)) continue;
+      const a0 = hh(ba, j, 7) * TAU, L = U * (hv ? 0.5 + 0.5 * hh(ba, j, 8) : 0.35 + 0.3 * hh(ba, j, 8));
+      const pts = [[x, y]];
       let px = x, py = y;
-      ctx.moveTo(px, py);
-      for (let i = 1; i <= 4; i++) {
-        const a = a0 + (hh(ba, i, j + 11) - 0.5) * 1.6;
-        px += Math.cos(a) * L / 4; py += Math.sin(a) * L / 4 * 0.8;
-        ctx.lineTo(px, py);
+      for (let i = 1; i <= 5; i++) {
+        const a = a0 + (hh(ba, i, j + 11) - 0.5) * 1.7;
+        px += (Math.cos(a) * L) / 5; py += (Math.sin(a) * L) / 5 * 0.8;
+        pts.push([px, py]);
       }
-      ctx.globalAlpha = 0.9;
+      const [bx0, by0] = pts[2], ab = a0 + (hh(ba, j, 9) < 0.5 ? -1 : 1) * 0.9;
+      const bx1 = bx0 + Math.cos(ab) * L * 0.35, by1 = by0 + Math.sin(ab) * L * 0.28;
+      const path = () => {
+        ctx.beginPath();
+        pts.forEach(([qx, qy], i) => (i ? ctx.lineTo(qx, qy) : ctx.moveTo(qx, qy)));
+        ctx.moveTo(bx0, by0); ctx.lineTo(bx1, by1);
+      };
+      const I = 1 - bu * 0.6;
       ctx.globalCompositeOperation = 'source-over';
-      ctx.strokeStyle = 'rgba(110,70,210,0.55)'; ctx.lineWidth = Math.max(2.5, z * 0.08); ctx.stroke();
-      ctx.strokeStyle = 'rgb(20,190,190)'; ctx.lineWidth = Math.max(1.4, z * 0.035); ctx.stroke();
+      path();
+      ctx.globalAlpha = 0.7 * I; ctx.strokeStyle = 'rgb(90,90,220)'; ctx.lineWidth = Math.max(2.5, z * 0.075); ctx.stroke();
       ctx.globalCompositeOperation = 'lighter';
-      ctx.strokeStyle = 'rgb(200,255,250)'; ctx.lineWidth = Math.max(1, z * 0.014); ctx.stroke();
-      s = z * 0.3;
+      ctx.globalAlpha = I; ctx.strokeStyle = 'rgb(210,255,250)'; ctx.lineWidth = Math.max(1, z * 0.014); ctx.stroke();
+      s = U * 0.32 * I;
       ctx.drawImage(flare(C.cyan), px - s / 2, py - s / 2, s, s);
+      // sparks spraying from where the arc grounds
+      ctx.strokeStyle = `rgb(${C.cyan})`;
+      ctx.lineWidth = Math.max(1, z * 0.025);
+      ctx.beginPath();
+      for (let i = 0; i < 4; i++) {
+        const a = hh(ba, i, j + 30) * TAU, d = U * (0.1 + 0.22 * hh(ba, i, j + 31)) * (0.3 + bu);
+        const sx = px + Math.cos(a) * d, sy = py + Math.sin(a) * d * 0.8 + bu * bu * U * 0.12;
+        ctx.moveTo(sx - Math.cos(a) * U * 0.06, sy - Math.sin(a) * U * 0.05);
+        ctx.lineTo(sx, sy);
+      }
+      ctx.stroke();
     }
     ctx.lineJoin = 'miter';
-    ctx.globalCompositeOperation = 'source-over';
-    if (sev === 2) {
-      for (let j = 0; j < 3; j++) {
-        const ph = (now / 2600 + j / 3 + seed) % 1;
-        s = z * sc * (0.35 + 0.6 * ph);
-        ctx.globalAlpha = 0.35 * Math.min(1, ph * 5) * (1 - ph);
-        ctx.drawImage(puff('haze', j), x + ph * z * 0.4 - s / 2, y - z * 0.2 - ph * z * 1.1 - s / 2, s, s);
-      }
+    ctx.lineCap = 'butt';
+    // crystal motes: teal glints drifting up, twinkling
+    ctx.globalCompositeOperation = 'lighter';
+    const nm = Math.round((hv ? 2 + 3 * fi : 1) * aq);
+    for (let j = 0; j < nm; j++) {
+      const P = 1800 + 900 * hh(j, sd, 81);
+      const tt = now / P + hh(j, sd, 82), c = Math.floor(tt), ph = tt - c;
+      const r1 = hh(c, j, sd + 83), r2 = hh(c, j, sd + 84);
+      const px = x + (r1 - 0.5) * U * 0.6 + WIND_X * ph * U * 0.3;
+      const py = y - ph * U * (0.8 + r2 * 0.6);
+      const tw = Math.max(0, Math.sin(now * 0.02 + j * 3.1 + r2 * 6));
+      s = U * 0.22 * (0.4 + 0.6 * tw);
+      ctx.globalAlpha = Math.sin(ph * Math.PI) * (0.4 + 0.6 * tw);
+      ctx.drawImage(flare(j & 1 ? C.violet : C.teal), px - s / 2, py - s / 2, s, s);
     }
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.globalAlpha = 1;
   }
 }

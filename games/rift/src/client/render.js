@@ -3,8 +3,12 @@
 // Reads the simulation; never mutates it. Positions are interpolated between ticks with `alpha`.
 import { TYPES } from '../sim/data.js';
 import { TILE } from '../sim/math.js';
-import { CHUNK, THEMES, buildChunk, buildMinimapBase, drawTerrainAnim, shade } from './terrain.js';
-import { drawUnit, drawBuilding, drawResource, drawAirShadow, lerpAngle, iconURL } from './art.js';
+import { CHUNK, THEMES, buildChunk, buildChunkPiece, newChunkCanvas, buildMinimapBase, drawTerrainAnim, shade } from './terrain.js';
+import { drawUnit, drawBuilding, drawResource, drawAirShadow, drawTeamRing, prewarmUnits, lerpAngle, iconURL } from './art.js';
+import { zBucket, newFrame } from './art-kit.js';
+
+// far zoom: units are drawn larger (up to 1.35x at the farthest zoom) so their shapes still read
+export const unitBoost = (z) => (z < 26 ? Math.min(1.35, 1 + (26 - z) / 34) : 1);
 import { Effects } from './fx.js';
 export { shade, iconURL };
 
@@ -23,6 +27,7 @@ export class Renderer {
   setGame(game) {
     this.game = game;
     this.chunks.clear();
+    this.partial = null;
     this.effects.reset();
     this.effects.game = game;
     this.facing.clear();
@@ -45,17 +50,28 @@ export class Renderer {
     if (this.chunks.size >= nx * ny) return;
     this.prebuilding = true;
     const game = this.game;
-    requestIdleCallback(() => {
+    // a chunk is built in PIECE x PIECE tile pieces, as many per idle callback as fit, so no idle task is long
+    const PIECE = 8, NP = (CHUNK / PIECE) ** 2;
+    requestIdleCallback((dl) => {
       this.prebuilding = false;
       if (this.game !== game) return;
-      let best = null, bd = Infinity;
-      const ccx = (cam.x + 20) / CHUNK, ccy = (cam.y + 12) / CHUNK;
-      for (let y = 0; y < ny; y++) for (let x = 0; x < nx; x++) {
-        if (this.chunks.has(y * 1000 + x)) continue;
-        const d = (x + 0.5 - ccx) ** 2 + (y + 0.5 - ccy) ** 2;
-        if (d < bd) { bd = d; best = [x, y]; }
-      }
-      if (best) this.chunk(best[0], best[1]);
+      do {
+        let p = this.partial;
+        if (!p || this.chunks.has(p.k)) {
+          let best = null, bd = Infinity;
+          const ccx = (cam.x + 20) / CHUNK, ccy = (cam.y + 12) / CHUNK;
+          for (let y = 0; y < ny; y++) for (let x = 0; x < nx; x++) {
+            if (this.chunks.has(y * 1000 + x)) continue;
+            const d = (x + 0.5 - ccx) ** 2 + (y + 0.5 - ccy) ** 2;
+            if (d < bd) { bd = d; best = [x, y]; }
+          }
+          if (!best) { this.partial = null; return; }
+          p = this.partial = { k: best[1] * 1000 + best[0], cx: best[0], cy: best[1], c: newChunkCanvas(), i: 0 };
+        }
+        const per = CHUNK / PIECE;
+        buildChunkPiece(game, this.theme, p.c, p.cx, p.cy, (p.i % per) * PIECE, Math.floor(p.i / per) * PIECE, PIECE);
+        if (++p.i >= NP) { this.chunks.set(p.k, p.c); this.partial = null; }
+      } while (dl.timeRemaining() > 6);
     }, { timeout: 2000 });
   }
 
@@ -98,6 +114,8 @@ export class Renderer {
     const cx = view.cam.x, cy = view.cam.y;
     const now = view.now;
     this.time = now;
+    this.dpr = dpr;
+    newFrame();
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.fillStyle = '#05070a';
     ctx.fillRect(0, 0, W, H);
@@ -148,6 +166,22 @@ export class Renderer {
       }
       (T.air ? air : ground).push([e, x, y]);
     }
+    const zu = z * unitBoost(z / dpr) ; // unit drawing scale
+    const zb = zBucket(zu);
+    // once the zoom has settled on a new step (300 ms), pre-render every player's units for it in idle time
+    if (zb !== this.seenZb) { this.seenZb = zb; this.seenZbT = performance.now(); }
+    else if (zb !== this.warmZb && performance.now() - this.seenZbT > 300) { this.warmZb = zb; prewarmUnits(game.players, zu); }
+    this.zu = zu;
+    // far zoom: team-coloured ground rings under units, fading in as the camera pulls back
+    const ringA = Math.min(1, (24 - z / dpr) / 6);
+    if (ringA > 0) {
+      for (const [e, x, y] of ground.concat(air)) {
+        const T = TYPES[e.t];
+        if (T.kind !== 'unit') continue;
+        const r = (T.radius / TILE) * zu * 1.02 + 1;
+        drawTeamRing(ctx, S(x) + (T.air ? z * 0.22 : 0), Sy(y) + (T.air ? z * 0.3 : 0), r, game.players[e.owner].color, ringA * (T.air ? 0.5 : 0.8));
+      }
+    }
     // selection rings under everything: a dark under-stroke keeps them readable on any ground
     for (const [e, x, y] of ground.concat(air)) {
       const selected = view.sel.has(e.id);
@@ -160,7 +194,7 @@ export class Renderer {
         const hw = (T.size[0] / 2) * z, hh = (T.size[1] / 2) * z;
         ey = Sy(y) + hh * 0.06; rx = hw * 1.18 + 2; ry = hh * 1.05 + 2;
       } else {
-        const r = (T.radius / TILE) * z;
+        const r = (T.radius / TILE) * zu;
         ey = Sy(y) + (T.air ? z * 0.12 : r * 0.3); rx = r * 1.25 + 3; ry = r * 0.95 + 2;
       }
       const lw = selected ? Math.max(1.6, z / 16) : Math.max(1, z / 28);
@@ -189,7 +223,7 @@ export class Renderer {
     this.effects.draw(ctx, S, Sy, z, now, false, game.players);
     this.effects.drawAmbient(ctx, ground, S, Sy, z, now);
     // air units: silhouette shadow on the ground, body raised
-    for (const [e, x, y] of air) drawAirShadow(ctx, e, TYPES[e.t], S(x), Sy(y), z);
+    for (const [e, x, y] of air) drawAirShadow(ctx, e, TYPES[e.t], S(x), Sy(y), zu);
     for (const [e, x, y] of air) this.drawEntity(ctx, e, S(x), Sy(y) - z * 0.5, z, now);
     this.effects.draw(ctx, S, Sy, z, now, true, game.players);
     // health bars
@@ -264,10 +298,12 @@ export class Renderer {
   }
 
   drawBars(ctx, e, T, x, y, z) {
-    const w = Math.round(T.size ? T.size[0] * z * 0.78 : Math.max(z * 0.9, (T.radius / TILE) * z * 2.4));
-    const hgt = Math.max(3, Math.round(z / 9));
+    // far zoom (z < 20 css px per tile): slim bars that don't bury the units
+    const far = z / (this.dpr || 1) < 20, zu = T.size ? z : this.zu || z;
+    const w = Math.round(T.size ? T.size[0] * z * 0.78 : Math.max(z * (far ? 0.8 : 0.9), (T.radius / TILE) * zu * (far ? 2 : 2.4)));
+    const hgt = far ? 2 * (this.dpr || 1) : Math.max(3, Math.round(z / 9));
     const left = Math.round(x - w / 2);
-    let top = Math.round(T.size ? y - (T.size[1] / 2 + 0.5) * z - hgt - 4 : y - (T.radius / TILE) * z - hgt - 6);
+    let top = Math.round(T.size ? y - (T.size[1] / 2 + 0.5) * z - hgt - 4 : y - (T.radius / TILE) * zu - hgt - (far ? 3 : 6));
     const bar = (frac, fill, h, segHp, maxHp) => {
       ctx.fillStyle = 'rgba(0,0,0,0.75)';
       ctx.fillRect(left - 1, top - 1, w + 2, h + 2);
@@ -330,6 +366,6 @@ export class Renderer {
     }
     if (ang === undefined) { ang = (e.id % 8) * (Math.PI / 4); this.facing.set(e.id, ang); }
     const moving = mx !== 0 || my !== 0;
-    drawUnit(ctx, e, T, x, y, z, color, ang, now, moving);
+    drawUnit(ctx, e, T, x, y, this.zu || z, color, ang, now, moving);
   }
 }

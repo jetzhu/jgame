@@ -3,7 +3,7 @@ import { TYPES, FACTIONS } from '../sim/data.js';
 import { TILE } from '../sim/math.js';
 import { canPlace } from '../sim/game.js';
 import { walkTile } from '../sim/path.js';
-import { Renderer } from './render.js';
+import { Renderer, unitBoost } from './render.js';
 import { Vision } from './vision.js';
 import { Hud } from './hud.js';
 import { sfx } from './audio.js';
@@ -122,7 +122,7 @@ export class GameUI {
         }
       } else {
         const ey = T.air ? e.y - TILE / 2 : e.y;
-        const r = T.radius + TILE * 0.25;
+        const r = T.radius * (T.size ? 1 : unitBoost(this.cam.zoom)) + TILE * 0.25;
         const d = (wx - e.x) ** 2 + (wy - ey) ** 2;
         if (d <= r * r && d < bd) { bd = d; best = e; }
       }
@@ -237,7 +237,7 @@ export class GameUI {
       if (e.dead || e.inside || e.owner !== this.seat) continue;
       const T = TYPES[e.t];
       const [sx, sy] = this.toScreen(e.x, T.air ? e.y - TILE / 2 : e.y);
-      const r = T.size ? 0 : (T.radius / TILE) * this.cam.zoom;
+      const r = T.size ? 0 : (T.radius / TILE) * this.cam.zoom * unitBoost(this.cam.zoom);
       if (sx + r >= x0 && sx - r <= x1 && sy + r >= y0 && sy - r <= y1) inBox.push(e);
     }
     let pick = inBox.filter((e) => e.orders);
@@ -315,7 +315,7 @@ export class GameUI {
     if (!m) {
       this.send({ t: 'smart', ids, x, y, target: t ? t.id : 0, q: shift });
       const enemy = t && t.owner >= 0 && t.owner !== this.seat && !this.allies.has(t.owner);
-      this.renderer.addEvents([{ k: 'click', x, y, color: enemy ? '#ff5050' : t && t.owner < 0 ? '#ffd23a' : '#5dff86' }], () => true, performance.now());
+      this.renderer.addEvents([{ k: 'click', x, y, color: enemy ? '#ff5050' : t && t.owner < 0 ? '#ffd23a' : '#5dff86' }], () => true, this.animT ?? performance.now());
       if (units.length) sfx(enemy ? 'attack' : 'move');
       return;
     }
@@ -324,7 +324,7 @@ export class GameUI {
     else if (m.k === 'attack') {
       if (t && t.owner >= 0 && t.owner !== this.seat) this.send({ t: 'attack', ids: units.map((e) => e.id), target: t.id, q: shift });
       else this.send({ t: 'attack', ids: units.map((e) => e.id), x, y, q: shift });
-      this.renderer.addEvents([{ k: 'click', x, y, color: '#ff5050' }], () => true, performance.now());
+      this.renderer.addEvents([{ k: 'click', x, y, color: '#ff5050' }], () => true, this.animT ?? performance.now());
       sfx('attack');
     } else if (m.k === 'gather') {
       if (t) this.send({ t: 'gather', ids: units.map((e) => e.id), target: t.id, q: shift });
@@ -507,6 +507,10 @@ export class GameUI {
     if (!this.lowRes && this.dpr > 1 && this.slowAvg > 30 && now - (this.startT || (this.startT = now)) > 3000) { this.lowRes = true; this.resize(); }
     const alpha = this.session.update(dt);
     const g = this.game;
+    // animation clock: everything drawn (units, effects, terrain) animates on it, so a pause freezes the picture
+    if (this.animT === undefined) this.animT = now;
+    else if (!this.session.paused) this.animT += dt;
+    const anim = this.animT;
     // camera scroll
     const sp = (this.cam.zoom < 30 ? 30 : this.cam.zoom) * 0 + 900 / this.cam.zoom;
     let dx = 0, dy = 0;
@@ -523,7 +527,7 @@ export class GameUI {
     if (dx || dy) { this.cam.x += (dx * sp * dt) / 1000 / 1; this.cam.y += (dy * sp * dt) / 1000; this.clampCam(); }
     // events
     const evs = this.session.drainEvents();
-    if (evs.length) this.handleEvents(evs, now);
+    if (evs.length) this.handleEvents(evs, anim);
     if (now - this.lastVis > 180) { this.vision.update(g); this.lastVis = now; }
     // prune dead selection
     if (this.sel.length && this.sel.some((id) => { const e = g.byId.get(id); return !e || e.dead; })) {
@@ -540,7 +544,7 @@ export class GameUI {
     const selSet = new Set(this.sel);
     this.renderer.draw({
       cam: this.cam, alpha, seat: this.seat, sel: selSet, hover: this.hover, box: this.box, ghost, vision: this.vision,
-      now, showAll: this.spectator, allies: this.allies, dpr: this.dpr, showPaths: this.keys.has('Shift'),
+      now: anim, showAll: this.spectator, allies: this.allies, dpr: this.dpr, showPaths: this.keys.has('Shift'),
     });
     if (!this.hudT || now - this.hudT > 120) {
       this.hudT = now;

@@ -105,13 +105,22 @@ export const cache = new SpriteCache(80 * 1024 * 1024);
 
 /** per-frame pre-render budget (ms); callers fall back to a nearby cached sprite once it is spent */
 export const budget = { frame: -1, spent: 0, limit: 3, made: 0, total: 0 };
+function resetBudget() {
+  budget.total += budget.spent;
+  budget.spent = 0;
+  cache.tick++;
+}
+/** the renderer calls this once per drawn frame (the animation clock stands still while paused, so a frame can't be
+ *  told from the clock alone); drawing outside the renderer falls back to beginFrame(now) */
+export function newFrame() {
+  budget.driven = true;
+  budget.frame++;
+  resetBudget();
+}
 export function beginFrame(now) {
-  if (now !== budget.frame) {
-    budget.frame = now;
-    budget.total += budget.spent;
-    budget.spent = 0;
-    cache.tick++;
-  }
+  if (budget.driven || now === budget.frame) return;
+  budget.frame = now;
+  resetBudget();
 }
 // debug builds (#debug in the URL) can read the sprite cache stats
 if (typeof location !== 'undefined' && location.hash.includes('debug')) globalThis.__riftArt = { budget, cache };

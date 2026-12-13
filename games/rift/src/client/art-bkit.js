@@ -373,6 +373,114 @@ export class BKit {
     return p;
   }
   rectOn(x, y, w, d, z, col, o) { return this.flat([x, y, x + w, y, x + w, y + d, x, y + d], z, col, o); }
+  /** screen points of a ground outline lifted to height z */
+  lift(pts, z) {
+    const q = [];
+    for (let i = 0; i < pts.length; i += 2) q.push(pts[i], this.Y(pts[i + 1], z));
+    return q;
+  }
+  /**
+   * smooth extrusion of a convex curved outline (dense pts): one wall band lit across its width and a bevelled roof.
+   * Cheaper and rounder than prism() for many-sided shapes. o: {z0, roof, wall, lip, ol, cast, gloss, noShadow}
+   */
+  shell(pts, h, col, o = {}) {
+    const { ctx, pass } = this;
+    const z0 = o.z0 || 0, z1 = z0 + h, hs = this.hs;
+    if (pass === 'shadow') {
+      if (o.noShadow) return;
+      const s = [];
+      for (let i = 0; i < pts.length; i += 2) {
+        s.push(pts[i] + SHV[0] * z0 * hs, pts[i + 1] + SHV[1] * z0 * hs);
+        s.push(pts[i] + SHV[0] * z1 * hs, pts[i + 1] + SHV[1] * z1 * hs);
+      }
+      ctx.fillStyle = '#000';
+      ctx.fill(pPoly(hull(s)));
+      return;
+    }
+    const bot = this.lift(pts, z0), top = this.lift(pts, z1);
+    if (pass === 'wire') {
+      ctx.strokeStyle = this.wire; ctx.lineWidth = this.px * 1.2;
+      ctx.stroke(pPoly(top));
+      if (h > 0.05) ctx.stroke(pPoly(bot));
+      return;
+    }
+    let minx = 1e9, maxx = -1e9, miny = 1e9, maxy = -1e9;
+    for (let i = 0; i < top.length; i += 2) {
+      minx = Math.min(minx, top[i]); maxx = Math.max(maxx, top[i]);
+      miny = Math.min(miny, top[i + 1]); maxy = Math.max(maxy, bot[i + 1]);
+    }
+    if (z0 > 0 && o.cast !== false) {
+      const s = [];
+      for (let i = 0; i < pts.length; i += 2) s.push(bot[i], bot[i + 1], bot[i] + SHV[0] * h * hs, bot[i + 1] + SHV[1] * h * hs);
+      ctx.save(); ctx.globalCompositeOperation = 'source-atop'; ctx.fillStyle = 'rgba(0,0,0,0.3)';
+      ctx.fill(pPoly(hull(s))); ctx.restore();
+    }
+    const roofC = rgbOf(o.roof || col), wallC = rgbOf(o.wall || tint(col, -0.18));
+    if (h > 0) {
+      const sil = pPoly(hull(bot.concat(top)));
+      const g = ctx.createLinearGradient(minx, 0, maxx, 0);
+      g.addColorStop(0, css(tint(wallC, -0.08)));
+      g.addColorStop(0.28, css(tint(wallC, 0.1)));
+      g.addColorStop(0.7, css(tint(wallC, -0.3)));
+      g.addColorStop(1, css(tint(wallC, -0.5)));
+      ctx.fillStyle = g; ctx.fill(sil);
+      ctx.lineWidth = this.px; ctx.strokeStyle = 'rgba(6,8,12,0.6)'; ctx.stroke(sil);
+    }
+    const rp = pPoly(top);
+    const cx = (minx + maxx) / 2, r = Math.max(maxx - minx, maxy - miny) / 2;
+    const g = ctx.createLinearGradient(minx, miny, maxx, maxy);
+    g.addColorStop(0, css(tint(roofC, 0.12)));
+    g.addColorStop(1, css(tint(roofC, -0.2)));
+    ctx.fillStyle = g; ctx.fill(rp);
+    if (o.gloss) {
+      const hx = cx - r * 0.35, hy = miny + (maxy - miny) * 0.25;
+      const gg = ctx.createRadialGradient(hx, hy, 0, hx, hy, r * 0.8);
+      gg.addColorStop(0, `rgba(255,255,255,${o.gloss})`); gg.addColorStop(1, 'rgba(255,255,255,0)');
+      ctx.fillStyle = gg; ctx.fill(rp);
+    }
+    const lip = o.lip ?? 0.035;
+    if (lip > 0) {
+      // bevel: one stroke just inside the roof outline (the outline scaled in by lip/2; no clip, clips are slow in
+      // software), light on the top-left rim and dark on the bottom-right
+      const lg = ctx.createLinearGradient(minx, miny, maxx, maxy);
+      lg.addColorStop(0, css(tint(roofC, 0.45), 0.9));
+      lg.addColorStop(0.5, css(tint(roofC, 0.1), 0.3));
+      lg.addColorStop(1, css(tint(roofC, -0.5), 0.8));
+      let tmax = -1e9;
+      for (let i = 1; i < top.length; i += 2) tmax = Math.max(tmax, top[i]);
+      const cy = (miny + tmax) / 2, hw = (maxx - minx) / 2, hh = Math.max(lip, (tmax - miny) / 2);
+      ctx.save();
+      ctx.translate(cx, cy); ctx.scale(Math.max(0.1, 1 - lip / 2 / hw), Math.max(0.1, 1 - lip / 2 / hh)); ctx.translate(-cx, -cy);
+      ctx.lineWidth = lip; ctx.strokeStyle = lg; ctx.stroke(rp);
+      ctx.restore();
+    }
+    if (o.ol !== 0) { ctx.lineWidth = this.px * (o.ol || 1); ctx.strokeStyle = 'rgba(6,8,12,0.6)'; ctx.stroke(rp); }
+    return rp;
+  }
+  /** open or closed polyline of ground points at height z (screen path) */
+  path(pts, z, closed = false) {
+    const p = new Path2D();
+    for (let i = 0; i < pts.length; i += 2) p[i ? 'lineTo' : 'moveTo'](pts[i], this.Y(pts[i + 1], z));
+    if (closed) p.closePath();
+    return p;
+  }
+  /** glowing energy line: wide faint halo, coloured body, pale core */
+  energy(p, w, col, a = 1) {
+    if (!this.drawing) return;
+    const { ctx } = this;
+    ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    ctx.lineWidth = w * 3.2; ctx.strokeStyle = css(col, 0.18 * a); ctx.stroke(p);
+    ctx.lineWidth = w; ctx.strokeStyle = css(col, 0.95 * a); ctx.stroke(p);
+    ctx.lineWidth = w * 0.35; ctx.strokeStyle = css(tint(col, 0.75), 0.9 * a); ctx.stroke(p);
+  }
+  /** thin metal trim along a path: dark groove below a bright line */
+  trim(p, w, col) {
+    if (!this.drawing) return;
+    const { ctx } = this;
+    ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    ctx.lineWidth = w * 1.9; ctx.strokeStyle = 'rgba(8,10,18,0.55)'; ctx.stroke(p);
+    ctx.lineWidth = w; ctx.strokeStyle = css(col); ctx.stroke(p);
+  }
   /** rectangle painted on a south wall at ground line yS, from height za to zb */
   onWall(x, w, yS, za, zb, col, o = {}) {
     if (!this.drawing) return;
@@ -514,3 +622,29 @@ export class BKit {
   }
 }
 export { hash, mixc, tint, css, rgbOf };
+
+/** superellipse outline (e = 2 ellipse, larger = squarer), `segs` points, optional rotation */
+export function sEll(cx, cy, rx, ry, e = 2, segs = 32, rot = 0) {
+  const pts = [], k = 2 / e, c = Math.cos(rot), s = Math.sin(rot);
+  for (let i = 0; i < segs; i++) {
+    const a = (i / segs) * TAU, ca = Math.cos(a), sa = Math.sin(a);
+    const x = Math.sign(ca) * Math.abs(ca) ** k * rx, y = Math.sign(sa) * Math.abs(sa) ** k * ry;
+    pts.push(cx + x * c - y * s, cy + x * s + y * c);
+  }
+  return pts;
+}
+/** pointed lens (vesica) from (x0,y0) to (x1,y1), half width w; `b` > 0 pushes the widest point toward the end */
+export function lens(x0, y0, x1, y1, w, segs = 8, b = 0) {
+  const dx = x1 - x0, dy = y1 - y0, l = Math.hypot(dx, dy) || 1, nx = -dy / l, ny = dx / l;
+  const pts = [];
+  for (let side = 1; side >= -1; side -= 2) {
+    for (let i = 0; i <= segs; i++) {
+      const t = side > 0 ? i / segs : 1 - i / segs;
+      if (side < 0 && (i === 0 || i === segs)) continue;
+      const tt = Math.min(1, Math.max(0, t + b * t * (1 - t)));
+      const q = Math.sin(Math.PI * tt) * w * side;
+      pts.push(x0 + dx * t + nx * q, y0 + dy * t + ny * q);
+    }
+  }
+  return pts;
+}

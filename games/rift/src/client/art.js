@@ -8,7 +8,7 @@
 import { TYPES } from '../sim/data.js';
 import { TILE } from '../sim/math.js';
 import { shade } from './terrain.js';
-import { TAU, LIGHT, Kit, cache, budget, beginFrame, clock, zBucket, canvas, silhouette, glowSprite, blobShadow, hash, css, tint } from './art-kit.js';
+import { TAU, LIGHT, Kit, cache, budget, beginFrame, clock, zBucket, ZB, canvas, silhouette, glowSprite, blobShadow, hash, css, tint } from './art-kit.js';
 import { MODELS } from './art-units.js';
 import { BKit, K } from './art-bkit.js';
 import { drawBuildingSprite, drawBuildingIcon } from './art-buildings.js';
@@ -107,10 +107,19 @@ function unitSprite(t, color, dir, frame, cargo, zb, idle = false) {
 // battle warms the cache without stalling frames.
 const pending = new Map();
 let idleQueued = false;
-function warm(t, color, frame, cargo, zb) {
+// On-demand looks (needed on screen now) go to the front of the queue; prewarm() looks go to the back, and only
+// for the current zoom step: a zoom change drops the prewarm entries of steps already left.
+function warm(t, color, frame, cargo, zb, pre = false) {
   const k = `${t}|${color}|${frame}|${cargo}|${zb}`;
-  if (pending.has(k)) return;
-  pending.set(k, [t, color, frame, cargo, zb, 0]);
+  const w = pending.get(k);
+  if (w && (pre || !w[6])) return;
+  if (w || !pre) {
+    // (re)insert at the front
+    const rest = [...pending];
+    pending.clear();
+    pending.set(k, w ? (w[6] = false, w) : [t, color, frame, cargo, zb, 0, false]);
+    for (const [k2, v] of rest) if (k2 !== k) pending.set(k2, v);
+  } else pending.set(k, [t, color, frame, cargo, zb, 0, true]);
   if (!idleQueued) {
     idleQueued = true;
     const ric = typeof requestIdleCallback === 'function' ? requestIdleCallback : (f) => setTimeout(() => f({ timeRemaining: () => 8 }), 30);
@@ -143,6 +152,14 @@ function unitLook(t, color, dir, frame, cargo, zb) {
         if (v) return v;
       }
     if (frame) return unitLook(t, color, dir, 0, cargo, zb);
+    // after a zoom: the same look cached at another zoom step, scaled (v.zb says which)
+    const i = ZB.indexOf(zb);
+    for (let d = 1; d < ZB.length; d++)
+      for (const j of [i - d, i + d]) {
+        if (j < 0 || j >= ZB.length) continue;
+        const v = cache.get(ukey(t, color, dir, 0, cargo, ZB[j]));
+        if (v) { warm(t, color, 0, cargo, zb); return Object.assign(Object.create(v), { zb: ZB[j] }); }
+      }
     if (budget.spent > budget.limit * 3) return null; // brand-new look on a busy frame: placeholder for a frame or two
   }
   return unitSprite(t, color, dir, frame, cargo, zb);
@@ -191,13 +208,15 @@ export function drawUnit(ctx, e, T, x, y, z, color, ang, now, moving) {
   }
   const v = unitLook(e.t, color, dir, frame, cargo, zb);
   if (!v) {
-    ctx.fillStyle = color;
+    ctx.fillStyle = 'rgba(0,0,0,0.3)';
+    ctx.beginPath(); ctx.arc(x + r * 0.15, y + r * 0.2, r * 0.75, 0, TAU); ctx.fill();
+    ctx.fillStyle = shade(color, 0.7);
     ctx.strokeStyle = 'rgba(0,0,0,0.6)';
     ctx.lineWidth = 1;
     ctx.beginPath(); ctx.arc(x, y, r * 0.7, 0, TAU); ctx.fill(); ctx.stroke();
     return;
   }
-  const s = z / zb;
+  const s = z / (v.zb || zb);
   let yy = y;
   if (M.hover) {
     const bob = Math.sin(now / 420 + (e.id || 0) * 1.3) * r * 0.08;
@@ -238,6 +257,41 @@ export function drawUnit(ctx, e, T, x, y, z, color, ang, now, moving) {
   }
 }
 
+/** queue the standing and first moving look of every unit of each player's faction for zoom z (idle time) */
+export function prewarmUnits(players, z) {
+  const zb = zBucket(z);
+  for (const [k, w] of pending) if (w[6] && w[4] !== zb) pending.delete(k);
+  for (const p of players) {
+    if (!p || !p.color) continue;
+    for (const T of Object.values(TYPES)) {
+      if (T.kind !== 'unit' || T.faction !== p.faction || !MODELS[T.id]) continue;
+      warm(T.id, p.color, 0, 0, zb, true);
+      if (MODELS[T.id].frames > 1) warm(T.id, p.color, 1, 0, zb, true);
+    }
+  }
+}
+
+/** far zoom: a team-coloured ground ring under a unit so owners read at a glance; a = opacity 0..1 */
+export function drawTeamRing(ctx, x, y, r, color, a) {
+  const key = `ring|${color}`;
+  let v = cache.get(key);
+  if (!v) {
+    const R = 32, c = canvas(R * 2, R * 2), g = c.getContext('2d');
+    g.translate(R, R);
+    g.globalAlpha = 0.45;
+    g.fillStyle = color;
+    g.beginPath(); g.ellipse(0, 0, R - 3, (R - 3) * 0.8, 0, 0, TAU); g.fill();
+    g.globalAlpha = 0.9;
+    g.strokeStyle = color; g.lineWidth = 4;
+    g.beginPath(); g.ellipse(0, 0, R - 3, (R - 3) * 0.8, 0, 0, TAU); g.stroke();
+    v = cache.put(key, c, R, R);
+  }
+  const pa = ctx.globalAlpha;
+  ctx.globalAlpha = pa * a;
+  ctx.drawImage(v.c, x - r, y - r + r * 0.25, r * 2, r * 2);
+  ctx.globalAlpha = pa;
+}
+
 /** ground shadow of an air unit at its ground position (x, y): its silhouette, offset toward the bottom-right */
 export function drawAirShadow(ctx, e, T, x, y, z) {
   const M = MODELS[e.t];
@@ -249,7 +303,7 @@ export function drawAirShadow(ctx, e, T, x, y, z) {
   let v = cache.get(key);
   if (!v) {
     const body = unitLook(e.t, '#808080', dir, M.frames > 1 ? 1 : 0, 0, zb);
-    if (!body) return;
+    if (!body || (body.zb && body.zb !== zb)) return; // a look from another zoom step: skip the shadow this frame
     const rot = (dir - body.dir) * STEP;
     v = cache.put(key, silhouette(body.c, 'rgba(0,0,0,0.3)'), body.ax, body.ay);
     v.rot = rot;

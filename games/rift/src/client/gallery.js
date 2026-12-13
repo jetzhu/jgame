@@ -8,11 +8,12 @@ import { LocalSession } from './session.js';
 const FACS = ['forge', 'thorn', 'lumen'];
 const at = (t) => t * TILE + TILE / 2;
 
-/** scenes: units, buildings, battle, base (a lived-in main base per faction), terrain */
+/** scenes: units, buildings, battle, base (a lived-in main base per faction), terrain,
+ *  far (battle at the farthest zoom), ash (the industrial map's concrete pads), damaged (burning structures, live) */
 export function gallerySession(scene) {
   const setup = {
-    seed: 7, map: 'winds',
-    players: ['forge', 'thorn', 'lumen', 'forge'].map((f, i) => ({ name: `P${i + 1}`, faction: f, team: i, color: COLORS[i], ai: null })),
+    seed: 7, map: scene === 'ash' ? 'crossing' : 'winds',
+    players: (scene === 'ash' ? ['forge', 'thorn'] : ['forge', 'thorn', 'lumen', 'forge']).map((f, i) => ({ name: `P${i + 1}`, faction: f, team: i, color: COLORS[i], ai: null })),
   };
   const s = new LocalSession(setup, -1);
   const g = s.game;
@@ -45,7 +46,19 @@ export function gallerySession(scene) {
     _test.recount(g);
     Object.assign(view, { x: at(30), y: at(34), zoom: 30 });
     s.paused = true;
-  } else if (scene === 'battle') {
+  } else if (scene === 'damaged') {
+    // every faction's main structures at a third of their health, so damage art and burning run live
+    FACS.forEach((f, row) => {
+      let x = 14;
+      for (const T of Object.values(TYPES).filter((T) => T.kind === 'building' && T.faction === f && !T.tags.includes('extractor')).slice(0, 5)) {
+        const b = _test.spawnBuilding(g, T.id, row, x, 26 + row * 6, true);
+        b.hp = Math.max(1, Math.floor(T.hp * (0.15 + 0.1 * (x % 3))));
+        x += T.size[0] + 1;
+      }
+    });
+    _test.recount(g);
+    Object.assign(view, { x: at(24), y: at(32), zoom: 34 });
+  } else if (scene === 'battle' || scene === 'far') {
     // three armies meet in the middle of the map; runs live
     const mk = (owner, f, cx, cy) => {
       const types = Object.values(TYPES).filter((T) => T.kind === 'unit' && T.faction === f && !T.tags.includes('worker'));
@@ -60,11 +73,16 @@ export function gallerySession(scene) {
       const ids = g.ents.filter((e) => e.owner === seat && e.orders && !TYPES[e.t].tags.includes('worker')).map((e) => e.id);
       applyCommand(g, seat, { t: 'attack', ids, x: at(61), y: at(44) });
     }
-    Object.assign(view, { x: at(61), y: at(44), zoom: 36 });
+    Object.assign(view, { x: at(61), y: at(44), zoom: scene === 'far' ? 14 : 36 });
   } else if (scene === 'base') {
     // the forge player's start, a few minutes in, with workers mining (runs live)
     const p = g.players[0];
     Object.assign(view, { x: p.startX + 4 * TILE, y: p.startY + 2 * TILE, zoom: 32 });
+  } else if (scene === 'ash') {
+    // a start base area on the industrial map: concrete pads, rubble, ash
+    const p = g.players[0];
+    Object.assign(view, { x: p.startX + 6 * TILE, y: p.startY + 4 * TILE, zoom: 20 });
+    s.paused = true;
   } else {
     // terrain: a view with cliffs, water, ore and vents, nothing else
     Object.assign(view, { x: at(60), y: at(30), zoom: 26 });
