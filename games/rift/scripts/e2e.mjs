@@ -197,7 +197,7 @@ await step('tutorial: save and exit, then resume at the same step', async () => 
   await key('F10');
   await waitFor('!document.getElementById("menu").hidden', 3000);
   const q = await js('document.getElementById("menuQuit").textContent');
-  if (q !== 'Save and exit') throw new Error(`quit button reads ${q}`);
+  if (!q.startsWith('Save and exit')) throw new Error(`quit button reads ${q}`);
   if (!(await js('document.getElementById("menuSurrender").hidden'))) throw new Error('the tutorial offers no Surrender');
   await click('#menuQuit');
   await waitFor('!document.getElementById("home").hidden', 3000, 'home');
@@ -232,6 +232,190 @@ await step('tutorial: at phone size the panel never covers a highlight', async (
   await chrome.send('Emulation.clearDeviceMetricsOverride');
   await js('window.__rift.S.ui && document.getElementById("menuQuit").click()');
   if (bad.length) throw new Error(bad.join('; '));
+});
+// ---------------------------------------------------------------- campaign (docs/CAMPAIGN.md 4.2, 5.6, 8)
+const visible = (id) => `!document.getElementById(${JSON.stringify(id)}).hidden`;
+const C = 'window.__riftCampaign';
+/** Tap a system on the star map (a real pointer event on the canvas) and press the card's launch button. */
+async function openCard(sys) {
+  await waitFor('window.__riftStarmap && window.__riftStarmap.positions()[' + JSON.stringify(sys) + ']', 3000, 'star map positions');
+  await js('window.__riftStarmap.skip()');
+  const [x, y] = await js(`window.__riftStarmap.positions()[${JSON.stringify(sys)}]`);
+  await mouse('mousePressed', x, y);
+  await mouse('mouseReleased', x, y);
+  await waitFor('document.querySelector("#starmapRoot [data-act=commit]:not([disabled])")', 3000, `target card of ${sys}`);
+}
+async function launchFromCard(sys) {
+  await openCard(sys);
+  await click('#starmapRoot [data-act=commit]');
+  await waitFor(visible('briefing'), 3000, 'briefing');
+  if (!(await js('document.querySelectorAll("#brfLines .sayline").length >= 2'))) throw new Error('briefing has no speaker lines');
+  await click('#brfBegin');
+  await waitFor(`window.__rift.S.cmpBattle && window.__rift.S.session && window.__rift.S.session.game.tick > 20`, 10000, 'campaign battle running');
+}
+await step('campaign: new campaign, skip the tutorial, the star map shows the first report', async () => {
+  await open('#debug');
+  await js('localStorage.removeItem("rift.campaign.v1"); localStorage.removeItem("rift.campaign.battle.v1")');
+  await open('#debug');
+  await click('#btnCampaign');
+  await waitFor(visible('campaign'), 3000, 'campaign menu');
+  await click('#cmpNew');
+  await waitFor(visible('actcard'), 3000, 'opening card');
+  await click('#actContinue');
+  await waitFor('!document.getElementById("tutPanel").hidden', 5000, 'tutorial panel');
+  await click('#tutSkipAll');
+  await waitFor(visible('tutConfirm'), 2000, 'skip confirmation');
+  await click('#tutYes');
+  await waitFor(visible('starmap'), 5000, 'star map');
+  const st = await js(`(() => { const s = ${C}.state; return { turn: s.turn, phase: s.phase, beat: s.report && s.report.beat && s.report.beat.id }; })()`);
+  if (st.turn !== 1 || st.phase !== 'report' || st.beat !== 'kettle') throw new Error(`after the tutorial: ${JSON.stringify(st)}`);
+  await waitFor('document.querySelector("#starmapRoot .sm-report:not([hidden]) .sayline")', 3000, 'situation report panel');
+  if (!(await js('/pump galleries/.test(document.querySelector("#starmapRoot .sm-report").textContent)'))) throw new Error('the skipped tutorial\'s clues are missing');
+  await shot('campaign-starmap');
+  await click('#starmapRoot [data-act=orders]');
+  await waitFor(`${C}.state.phase === 'orders'`, 2000, 'phase orders after the Orders button');
+});
+await step('campaign: open a target card, launch, force a win, debrief, enemy phase, next report', async () => {
+  await launchFromCard('tallow');
+  await shot('campaign-battle');
+  await js(`${C}.winBattle()`);
+  await waitFor(visible('debrief'), 5000, 'debrief');
+  const v = await js('document.getElementById("dbfVerdict").textContent');
+  if (v !== 'VICTORY') throw new Error(`verdict ${v}`);
+  if (!(await js('[...document.querySelectorAll("#dbfResults li")].some(li => /Tallow Drift is yours/.test(li.textContent))'))) throw new Error('no result line');
+  if (await js('localStorage.getItem("rift.campaign.battle.v1")')) throw new Error('the battle entry outlived the battle');
+  await shot('campaign-debrief');
+  await click('#dbfContinue');
+  await waitFor(visible('starmap'), 5000, 'star map after the enemy phase');
+  const st = await js(`(() => { const s = ${C}.state; return { turn: s.turn, phase: s.phase, owner: s.sys.tallow.owner, beat: s.report && s.report.beat }; })()`);
+  if (st.turn !== 2 || st.phase !== 'report' || st.owner !== 'P' || st.beat !== 'wren_call') throw new Error(`turn 2: ${JSON.stringify(st)}`);
+  await js('window.__riftStarmap.skip()'); // the enemy phase animation: a tap skips to the end (8.3)
+  await waitFor('document.querySelector("#starmapRoot .sm-report:not([hidden])")', 3000, 'turn 2 report panel');
+  await shot('campaign-report-2');
+  await click('#starmapRoot [data-act=orders]');
+});
+await step('campaign: Save and exit during a battle, Continue resumes it paused', async () => {
+  await launchFromCard('cinder');
+  await sleep(600);
+  await key('F10');
+  await waitFor(visible('menu'), 3000, 'pause menu');
+  const labels = await js('[document.getElementById("menuSurrender").textContent, document.getElementById("menuQuit").textContent]');
+  if (!labels[0].startsWith('Withdraw') || !labels[1].startsWith('Save and exit')) throw new Error(`menu reads ${labels.join(' / ')}`);
+  const tick = await js('window.__rift.S.session.game.tick');
+  await click('#menuQuit');
+  await waitFor(visible('campaign'), 3000, 'campaign menu');
+  await waitFor('JSON.parse(localStorage.getItem("rift.campaign.battle.v1") || "{}").kind === "campaign"', 3000, 'saved battle');
+  await click('#cmpContinue');
+  await waitFor('window.__rift.S.session && !document.getElementById("resumeBar").hidden', 10000, 'resumed, paused');
+  const t2 = await js('window.__rift.S.session.game.tick');
+  if (t2 !== tick) throw new Error(`resumed at tick ${t2}, saved at ${tick}`);
+  if (!(await js('window.__rift.S.session.paused'))) throw new Error('a resumed battle starts paused');
+  await click('#resumeBtn');
+  await waitFor(`window.__rift.S.session.game.tick > ${tick + 10}`, 5000, 'running again');
+});
+await step('campaign: Withdraw concedes the battle and shows a defeat debrief', async () => {
+  await key('F10');
+  await waitFor(visible('menu'), 3000, 'pause menu');
+  await click('#menuSurrender');
+  // the result is saved the moment the battle is decided, before the debrief (4.16, 5.6): no reload or Save and
+  // exit in the pause before the debrief can bring the battle back
+  await waitFor('JSON.parse(localStorage.getItem("rift.campaign.v1") || "{}").phase === "debrief" && !localStorage.getItem("rift.campaign.battle.v1")', 1500, 'result saved at once');
+  if (await js(visible('debrief'))) throw new Error('the debrief came too early for this check');
+  await key('F10');
+  await waitFor(visible('menu'), 3000, 'pause menu after the battle is decided');
+  const m = await js('[document.getElementById("menuSurrender").hidden, document.getElementById("menuQuit").textContent]');
+  if (!m[0] || /Save and exit/.test(m[1])) throw new Error(`a decided battle still offers ${JSON.stringify(m)}`);
+  await click('#menuQuit');
+  await waitFor(visible('debrief'), 10000, 'debrief');
+  const v = await js('document.getElementById("dbfVerdict").textContent');
+  if (v !== 'DEFEAT') throw new Error(`verdict ${v}`);
+  const rec = await js(`(() => { const s = ${C}.state; return { defeats: s.record.defeats, streak: s.record.streak, phase: s.phase }; })()`);
+  if (rec.defeats !== 1 || rec.streak !== 0 || rec.phase !== 'debrief') throw new Error(`record ${JSON.stringify(rec)}`);
+  await click('#dbfContinue');
+  await waitFor(`${visible('starmap')} && ${C}.state.turn === 3`, 5000, 'turn 3');
+});
+await step('campaign: win through to the decision and the epilogue (act card, relay choice, the end)', async () => {
+  const prefer = ['cinder', 'brink', 'rootfall', 'deepbriar', 'sunder', 'pale', 'wren', 'narrows', 'gate'];
+  const seen = new Set();
+  for (let n = 0; n < 14; n++) {
+    const op = await js(`(() => { const ops = ${C}.ops(); const p = ${JSON.stringify(prefer)};
+      for (const id of p) { const o = ops.find(o => o.sys === id && (o.op === 'assault' || o.op === 'relieve')); if (o) return o; }
+      return ops.find(o => o.op === 'defend') || ops.find(o => o.op === 'assault'); })()`);
+    await js(`${C}.order(${JSON.stringify({ op: op.op, sys: op.sys })})`);
+    await waitFor(visible('briefing'), 3000, `briefing ${op.sys}`);
+    await click('#brfBegin');
+    await waitFor('window.__rift.S.cmpBattle && window.__rift.S.session', 10000, `battle ${op.sys}`);
+    await sleep(200);
+    await js(`${C}.winBattle()`);
+    let scr = '';
+    for (let i = 0; i < 20; i++) {
+      await sleep(120);
+      scr = await js(`['debrief', 'actcard', 'relay', 'decision', 'epilogue', 'starmap'].find(id => !document.getElementById(id).hidden) || ''`);
+      seen.add(scr);
+      if (scr === 'starmap' || scr === 'decision') break;
+      if (scr === 'debrief' && (await js(`${C}.state.phase`)) === 'decision' && !seen.has('finale-reload')) {
+        // a reload on the finale's debrief draws the debrief again; its Continue still leads to the decision (8.1)
+        seen.add('finale-reload');
+        await js('location.reload()');
+        await waitFor('window.__riftCampaign && document.getElementById("btnCampaign")', 5000, 'reloaded');
+        await click('#btnCampaign');
+        await waitFor(visible('campaign'), 3000, 'campaign menu');
+        await click('#cmpContinue');
+        await waitFor(visible('debrief'), 3000, 'the finale debrief again after a reload');
+        if (!/Deepbriar/.test(await js('document.getElementById("dbfTitle").textContent'))) throw new Error('not the Deepbriar debrief');
+        continue;
+      }
+      if (scr === 'debrief') await click('#dbfContinue');
+      else if (scr === 'actcard') { await shot(`campaign-act-${n}`); await click('#actContinue'); }
+      else if (scr === 'relay') {
+        if (await js(visible('relayNext'))) await click('#relayNext');
+        else { await shot('campaign-relay'); await click('#relayChoices [data-relay=shut]'); }
+      }
+    }
+    if (scr === 'decision') break;
+  }
+  for (const s of ['actcard', 'relay', 'decision', 'finale-reload']) if (!seen.has(s)) throw new Error(`never saw the ${s} screen (saw ${[...seen].join(', ')})`);
+  await shot('campaign-decision');
+  if (!(await js('document.querySelector("#decChoices [data-ending=closing]").disabled'))) throw new Error('The Closing needs the Pact');
+  await click('#decChoices [data-ending=watch]');
+  await waitFor(visible('epilogue'), 3000, 'epilogue');
+  for (let i = 0; i < 6 && (await js(visible('epiNext'))); i++) await click('#epiNext');
+  await waitFor(visible('epiEnd'), 2000, 'closing card and record');
+  if (!(await js('/Gold|Silver|Bronze/.test(document.getElementById("epiMedal").textContent)'))) throw new Error('no medal');
+  if ((await js(`${C}.state.phase`)) !== 'done') throw new Error('phase is not done');
+  await shot('campaign-epilogue');
+});
+await step('campaign: at phone size the briefing and the debrief fit with their buttons reachable', async () => {
+  await chrome.send('Emulation.setDeviceMetricsOverride', { width: 390, height: 780, deviceScaleFactor: 2, mobile: true });
+  await chrome.send('Emulation.setTouchEmulationEnabled', { enabled: true });
+  await js('localStorage.removeItem("rift.campaign.v1"); localStorage.removeItem("rift.campaign.battle.v1")');
+  await open('#debug');
+  await js(`(() => { const c = ${C}.campaign; c.newCampaign(); c.tutorialEnded('skipped'); })()`);
+  await waitFor(visible('starmap'), 3000, 'star map');
+  await js('document.querySelector("#starmapRoot [data-act=orders]") && document.querySelector("#starmapRoot [data-act=orders]").click()');
+  await js(`window.__riftStarmap.tap('pale')`);
+  await waitFor('document.querySelector("#starmapRoot [data-act=commit]:not([disabled])")', 3000, 'bottom sheet');
+  await sleep(600); // the sheet slides in
+  const sheet = await js(`(() => { const c = document.querySelector('#starmapRoot .sm-card'), b = document.querySelector('#starmapRoot [data-act=commit]').getBoundingClientRect(); return [c.getBoundingClientRect().height / innerHeight, b.bottom <= innerHeight + 1, b.height]; })()`);
+  if (!sheet[1] || sheet[2] < 44) throw new Error(`the sheet's launch button ${JSON.stringify(sheet)}`);
+  const small = await js(`[...document.querySelectorAll('#starmapRoot .sm-head button, #starmapRoot .sm-card.open button')]
+    .filter((b) => b.offsetParent).map((b) => [b.dataset.act, b.getBoundingClientRect()]).filter(([, r]) => r.width < 44 || r.height < 44).map(([a, r]) => a + ' ' + Math.round(r.width) + 'x' + Math.round(r.height))`);
+  if (small.length) throw new Error(`tap targets under 44 px: ${small.join(', ')}`);
+  await shot('campaign-sheet-phone');
+  await click('#starmapRoot [data-act=commit]');
+  await waitFor(visible('briefing'), 3000, 'briefing');
+  const r = await js(`(() => { const b = document.getElementById('brfBegin'); b.scrollIntoView(); const q = b.getBoundingClientRect(); return [q.width, q.height, q.bottom <= innerHeight + 1]; })()`);
+  if (r[1] < 44 || !r[2]) throw new Error(`Begin button ${JSON.stringify(r)}`);
+  await shot('campaign-briefing-phone');
+  await click('#brfBack');
+  await waitFor(`${visible('starmap')} && ${C}.state.phase === 'orders' && !${C}.state.battle`, 3000, 'back on the map, nothing spent');
+  // a sheet opened and closed: the Report tab comes back (8.3: the report can always be reopened)
+  await js(`window.__riftStarmap.tap('pale')`);
+  await waitFor('document.querySelector("#starmapRoot .sm-card.open")', 3000, 'sheet again');
+  await js('window.__riftStarmap.tapAt(5, 5)');
+  await waitFor('!document.querySelector("#starmapRoot .sm-card.open") && !document.querySelector("#starmapRoot .sm-reportTab").hidden', 3000, 'Report tab back after the sheet closed');
+  await chrome.send('Emulation.setTouchEmulationEnabled', { enabled: false });
+  await chrome.send('Emulation.clearDeviceMetricsOverride');
 });
 await step('online: create a room, add a computer, start, simulate in lockstep', async () => {
   await open('#debug');

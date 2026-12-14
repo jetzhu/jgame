@@ -79,14 +79,33 @@ export class Radio {
     $('commsLogClose').onclick = () => this.closeLog();
   }
 
+  /** Touch: the card and the ticker sit just under the top bar, which wraps taller on a narrow phone. */
+  dock() {
+    const bar = typeof document !== 'undefined' && document.getElementById('topbar');
+    if (!bar || !bar.children || typeof bar.children[Symbol.iterator] !== 'function') return;
+    let bottom = 40;
+    for (const c of bar.children) if (!c.hidden && c.offsetParent && c.getBoundingClientRect) bottom = Math.max(bottom, c.getBoundingClientRect().bottom);
+    const top = `${Math.round(bottom + 6)}px`;
+    this.el.style.top = top;
+    if (this.tickerEl) this.tickerEl.style.top = top;
+    // a narrow phone stacks the tip slot at the top too (style.css): keep it clear of the story card
+    const stack = this.tipEl && this.tipEl.parentElement;
+    if (stack && stack.style && typeof matchMedia === 'function' && matchMedia('(max-width: 600px)').matches) {
+      const r = !this.el.hidden && this.el.getBoundingClientRect ? this.el.getBoundingClientRect() : null;
+      stack.style.top = `${Math.round((r && r.height ? r.bottom : bottom) + 6)}px`;
+    }
+  }
+
   show(line, now) {
     if (!line) return;
     if (line.slot === 'tip') {
       this.tipEl.innerHTML = `<b>Tip</b> ${richText(line.text)}`;
       this.tipEl.hidden = false;
+      if (this.touch) this.dock();
       this.tipCur = { line, until: now + (line.ms || 6000) };
       return;
     }
+    if (this.touch) this.dock();
     if (this.touch && line.pri !== 'story') {
       const sp = speaker(line.speaker);
       this.tickerEl.innerHTML = `<b style="color:${sp.color}">${esc(sp.name)}:</b> ${richText(line.text)}`;
@@ -101,6 +120,7 @@ export class Radio {
     this.el.classList.remove('in');
     void this.el.offsetWidth;
     this.el.classList.add('in');
+    if (this.touch) this.dock(); // again, now that the card has its height
     this.cur = { line, until: now + ms };
   }
 
@@ -145,6 +165,20 @@ export class Radio {
 
 // ---------------------------------------------------------------- briefing (8.4)
 
+/** A disclosure row (Intel, Comms recap, Battle statistics): starts closed; its arrow and aria-expanded follow. */
+function foldRow(row, body) {
+  const btn = row.querySelector('button');
+  const set = (open) => {
+    body.hidden = !open;
+    row.classList.toggle('open', open);
+    btn.setAttribute('aria-expanded', String(open));
+    btn.textContent = btn.textContent.replace(/[▸▾]\s*$/, open ? '▾' : '▸');
+  };
+  if (body.id) btn.setAttribute('aria-controls', body.id);
+  set(false);
+  btn.onclick = () => set(body.hidden);
+}
+
 export function renderBriefing({ kicker = '', title = '', preview = null, lines = [], objectives = [], intel = null,
   beginLabel = 'Begin', backLabel = 'Back to the map', onBegin = null, onBack = null } = {}) {
   $('brfKicker').textContent = kicker;
@@ -157,8 +191,7 @@ export function renderBriefing({ kicker = '', title = '', preview = null, lines 
   $('brfObjectives').innerHTML = objectives.map((o) => `<li>${esc(o)}</li>`).join('');
   const row = $('brfIntel'), body = $('brfIntelBody');
   row.hidden = !intel;
-  body.hidden = true;
-  row.querySelector('button').onclick = () => { body.hidden = !body.hidden; row.classList.toggle('open', !body.hidden); };
+  foldRow(row, body);
   body.innerHTML = '';
   if (intel) { if (typeof intel === 'string') body.innerHTML = intel; else body.appendChild(intel); }
   const begin = $('brfBegin'), back = $('brfBack');
@@ -187,10 +220,8 @@ export function renderDebrief({ won = true, title = '', lines = [], objectives =
   const fold = (rowId, bodyId, html) => {
     const row = $(rowId), body = $(bodyId);
     row.hidden = !html;
-    body.hidden = true;
-    row.classList.remove('open');
+    foldRow(row, body);
     body.innerHTML = html || '';
-    row.querySelector('button').onclick = () => { body.hidden = !body.hidden; row.classList.toggle('open', !body.hidden); };
   };
   fold('dbfRecapRow', 'dbfRecap', recap && recap.length ? recap.map((l) => lineHTML(l, 32)).join('') : '');
   fold('dbfStatsRow', 'dbfStats', stats);

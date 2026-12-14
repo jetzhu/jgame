@@ -341,6 +341,15 @@ test('an early win jumps to the debrief and turns the steps not done into tips',
   assert.equal(t.tut.cont(t.bot.ctx()), 'won');
 });
 
+test('Skip tutorial turns every skill step not done into a tip, like running ahead', () => {
+  const t = at(5);
+  assert.equal(t.tut.skipAll(), 'skipped');
+  const r = t.tut.result();
+  assert.equal(r.end, 'skipped');
+  for (const tip of ['supply', 'noflux', 'double', 'groups', 'repair', 'amove']) assert.ok(r.tips.includes(tip), `tip ${tip}`);
+  assert.ok(r.skipped.every((n) => n >= 5), 'steps already done stay done');
+});
+
 test('a step already done when entered completes after 1.5 s; Skip step only after 20 s on skill steps', () => {
   const t = at(3);
   t.bot.sel = own(t.g, 'f_worker').map((e) => e.id); // select all four already: steps 3 and 4 are both true

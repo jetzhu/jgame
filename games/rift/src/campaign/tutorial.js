@@ -348,6 +348,10 @@ export function createTutorial({ restore = null } = {}) {
       return;
     }
   }
+  /** The skill steps from here to the win that were not done: skipped (their tips teach them later, 7.6). */
+  function skipRest() {
+    for (let n = S.step; n < WIN_STEP; n++) if (!S.done.includes(n) && !S.skipped.includes(n) && STEPS[n].skill) S.skipped.push(n);
+  }
   function complete(h) {
     const n = S.step;
     if (!S.done.includes(n)) S.done.push(n);
@@ -405,7 +409,7 @@ export function createTutorial({ restore = null } = {}) {
       }
       // the nest razed before the last step: straight to the debrief
       if (g.over && g.winner === 0 && S.step < WIN_STEP) {
-        for (let n = S.step; n < WIN_STEP; n++) if (!S.done.includes(n) && !S.skipped.includes(n) && STEPS[n].skill) S.skipped.push(n);
+        skipRest();
         S.ahead = true;
         act.say(['varga', TEXT.skippedAhead], 'story');
         go(DEBRIEF_STEP, h);
@@ -439,8 +443,9 @@ export function createTutorial({ restore = null } = {}) {
       go(S.step + 1, helpers(ctx));
       return true;
     },
-    /** Skip tutorial (after the player confirmed): ends the battle as if it had been won. */
-    skipAll() { S.end = 'skipped'; return 'skipped'; },
+    /** Skip tutorial (after the player confirmed): ends the battle as if it had been won. The steps not done yet
+     *  count as skipped, so the first battles' tips teach them (7.6), as when the player runs ahead. */
+    skipAll() { skipRest(); S.end = 'skipped'; return 'skipped'; },
     /** Everything the panel shows for the current step. */
     view(ctx) {
       const n = S.step;

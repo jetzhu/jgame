@@ -24,8 +24,10 @@ export class GameUI {
    *   campaign only: comms ('all' | 'story' | 'off'), storyRestore (director.snapshot() of a resumed battle),
    *   briefing ([[speaker, text]] seeded into the comms log), objectives ([text], the line under the clock),
    *   onSave(reason) (write the battle in progress: 'timer' every 30 s of play, 'pause', 'hidden', 'pagehide'),
-   *   onFrame(ui, now) (called every frame after drawing; the tutorial UI hangs off it) }
-   * onEnd's info is { eliminated: true } when the commander's seat was defeated while an ally fought on.
+   *   onFrame(ui, now) (called every frame after drawing; the tutorial UI hangs off it),
+   *   onDecided(game, session, info) (called at once when the battle is decided, ~1.8 s before onEnd: commit the
+   *   result there, so a reload or a menu choice in between cannot undo it) }
+   * onEnd's and onDecided's info is { eliminated: true } when the commander's seat was defeated while an ally fought on.
    */
   constructor(session, opts) {
     this.session = session;
@@ -107,6 +109,11 @@ export class GameUI {
       this.saveHandlers = [['visibilitychange', hidden, document], ['pagehide', () => this.save('pagehide'), window]];
       for (const [ev, fn, t] of this.saveHandlers) t.addEventListener(ev, fn);
     }
+  }
+  /** The battle is decided: tell the controller now (onDecided); the end screen follows after a pause (onEnd). */
+  decided(info) {
+    if (!this.opts.onDecided) return;
+    try { this.opts.onDecided(this.game, this.session, info); } catch (e) { console.error(e); }
   }
   save(reason) {
     if (!this.opts.onSave || this.ended || this.game.over) return;
@@ -676,6 +683,7 @@ export class GameUI {
     }
     if (g.over && !this.ended) {
       this.ended = true;
+      this.decided();
       setTimeout(() => this.opts.onEnd(g, this.session), 1800);
     }
     if (this.opts.onFrame) this.opts.onFrame(this, now);
@@ -770,6 +778,7 @@ export class GameUI {
           // a campaign battle ends when the commander's own seat is out, even while an ally fights on (5.4)
           if (this.client && ev.owner === seat && !g.over && !this.ended) {
             this.ended = true;
+            this.decided({ eliminated: true });
             setTimeout(() => { this.session.paused = true; this.opts.onEnd(g, this.session, { eliminated: true }); }, 1800);
           }
           break;

@@ -23,6 +23,10 @@
 //   brood                       Deepbriar only: the Gate brood stands there
 //   relayShut, relayRestored    the relay choice (state.relay)
 //   noRootfall                  Rootfall has never been taken (Deepbriar debrief)
+//   rootfallHeld                you hold Rootfall now (the relay choice only matters while you do)
+//   wrenCalled, accordMet       the wren_call / contact beats were shown: first-visit lines that set them up give way
+//   (derived by flagsOf: relayKnown = the relay choice was made; relayDark / relayFiring = shut / restored and
+//    Rootfall held)
 //   keepLost                    relief won but Strand's Command Yard was lost
 //   wrenFallen                  Wren Hold fell; its battle is an ordinary assault
 //   situational fields (briefingFor): retake, reliefAccepted, favour, cut, strikeSource, support, reserve
@@ -70,8 +74,9 @@ export const ACT_CARDS = {
   1: { title: OPENING.title, text: OPENING.text },
   2: {
     title: 'Act II: The Widening',
-    text: 'Every nest in the Reach is growing at once. The Board has set your course for the Throat at Deepbriar, ' +
-      'and the clock is already running.',
+    // Act II usually begins before the Bloom is introduced (bloom1, turn 5): the card must not tell that news first
+    text: 'The Board has set your course for the Throat at Deepbriar. Every lane between here and there belongs to ' +
+      'the swarm, and it will not give them up quietly.',
   },
   3: {
     title: 'Act III: The Throat',
@@ -188,6 +193,15 @@ export const BRIEFINGS = {
       ['varga', "Flux fields. Take them and every landing after this starts with a pump running and a full tank."],
       ['penn', "Also, there are lights on the southern lane. Not ours. They're just watching."],
     ],
+    // `alt`: the first entry whose condition holds replaces `lines` (after a beat already answered them)
+    alt: [{
+      if: 'accordMet',
+      lines: [
+        ['penn', "Tallow Drift. Flat, wet, and the vents here run rich. One small nest, sitting right on them."],
+        ['varga', "Flux fields. Take them and every landing after this starts with a pump running and a full tank."],
+        ['penn', "Ilun's lights are on the southern lane again. The Accord is still watching."],
+      ],
+    }],
     objectives: [DESTROY],
   },
   cinder: {
@@ -197,6 +211,14 @@ export const BRIEFINGS = {
       ['penn', "Small nest by the slag lake. And I'm picking up a carrier wave from the north. Union band. Weak."],
       ['hale', "Disregard stray signals. The ore is the deliverable."],
     ],
+    alt: [{
+      if: 'wrenCalled', // Strand has already spoken on the channel (wren_call)
+      lines: [
+        ['varga', "Cinder Step. The old smelter world. The ore is still there, under about a thousand legs."],
+        ['penn', "Small nest by the slag lake. Wren Hold is one lane north of it."],
+        ['hale', "The ore is the deliverable, Commander."],
+      ],
+    }],
     objectives: [DESTROY],
   },
   pale: {
@@ -281,6 +303,13 @@ export const BRIEFINGS = {
       ['hale', "There is a Board relay at Rootfall. Secure it. Do not access it."],
       ['varga', "A relay that isn't on any chart I own. Hold the first four minutes. Then we go and look."],
     ],
+    alt: [{
+      if: 'relayKnown', // a retake: the relay was opened and decided on the first capture
+      lines: [
+        ['penn', "Rootfall again. They came back up through the same ground, and they came fast."],
+        ['varga', "We know what's under that hatch now. Hold the first four minutes, then take it back."],
+      ],
+    }],
     objectives: [DESTROY],
   },
   gate: {
@@ -348,13 +377,15 @@ export const SCRIPTS = {
   ],
   tallow: [
     story('open', at(5), 'varga', "Open ground, no walls. Get Riflemen out early and keep your Engineers mining."),
-    story('lights', time(240), 'penn', "Those lights again, south ridge. Crystal. They're not moving. Just counting us, I think."),
+    story('lights', time(240), 'penn', "Those lights again, south ridge. Crystal. They're not moving. Just counting us, I think.", { if: '!accordMet' }),
+    story('lights', time(240), 'penn', "Accord lights on the south ridge. Not moving. Ilun is keeping count.", { if: 'accordMet' }),
     story('pump', { k: 'built', type: 'f_extract' }, 'varga', "Pump's down on the vent. Put three Engineers inside and it pays for itself."),
     story('hubdown', HUBDOWN, 'marrow', "the sweet ground. taken. the cold comes up behind us."),
   ],
   cinder: [
     story('open', at(5), 'varga', "Lava on both flanks. The roads are narrow, so the fight comes to you along them."),
-    story('signal', time(200), 'penn', "That signal again. It's a loop. 'Wren Hold, still holding.' Somebody's alive up there."),
+    story('signal', time(200), 'penn', "That signal again. It's a loop. 'Wren Hold, still holding.' Somebody's alive up there.", { if: '!wrenCalled' }),
+    story('signal', time(200), 'penn', "Strand's loop is still on the band. 'Wren Hold, still holding.' One lane north.", { if: 'wrenCalled' }),
     story('hubdown', HUBDOWN, 'marrow', "heart-hurt. scatter. scatter."),
   ],
   pale: [
@@ -398,7 +429,9 @@ export const SCRIPTS = {
     story('open', at(5), 'varga', "Open flanks, no walls. They rush early. Riflemen and a turret, now."),
     story('turret', { k: 'built', type: 'f_turret' }, 'varga', "Turret's up. They'll hit it first. Let them."),
     story('burning', time(480), 'marrow', "burning below. burning above. where. where do we go."),
-    story('hubdown', HUBDOWN, 'varga', "Relay Six. It's still transmitting. Straight down. Into the Throat."),
+    story('hubdown', HUBDOWN, 'varga', "Relay Six. It's still transmitting. Straight down. Into the Throat.", { if: '!relayKnown' }),
+    story('hubdown', HUBDOWN, 'varga', "Rootfall is ours again. The hatch is still welded. Relay Six stays dark.", { if: 'relayShut' }),
+    story('hubdown', HUBDOWN, 'varga', "Rootfall is ours again. Relay Six never stopped transmitting.", { if: 'relayRestored' }),
   ],
   gate: [
     story('open', at(5), 'varga', "Towers on the rim cover both roads. Pick one road and break it properly."),
@@ -496,11 +529,20 @@ export const DEBRIEFS = {
     loss: [['penn', "Their shields came back faster than we could chip them. We hit harder next time, all at once."]],
   },
   rootfall: {
-    // The first capture follows these with the `relay` beat and the relay choice (RELAY). A retake shows only these.
+    // The first capture follows this with the `relay` beat and the relay choice (RELAY). Nothing here may promise
+    // what the Bloom does next: that depends on the choice still to come.
     win: [
       ['varga', "Rootfall is ours, and the relay with it. Give me a minute with that hatch."],
-      ['penn', "Nests are going quiet all along the ridge. First time since we landed."],
     ],
+    // a retake (the relay was decided on the first capture): no hatch, the relay as it was left
+    winAlt: [{
+      if: 'relayKnown',
+      lines: [['varga', "Rootfall is ours again."]],
+      extra: [
+        { if: 'relayShut', line: ['varga', "The hatch is still welded. Relay Six stays dark, and the nests should go quiet again."] },
+        { if: 'relayRestored', line: ['varga', "Relay Six is still transmitting. Hale will be pleased. The swarm won't."] },
+      ],
+    }],
     loss: [['penn', "Too many, too fast. We need a wall up before the four-minute mark."]],
   },
   gate: {
@@ -521,8 +563,8 @@ export const DEBRIEFS = {
     // Then the `throat` beat (Old Marrow), the decision (DECISION) and the epilogue (EPILOGUE).
     win: [['varga', "It's over. The Throat is ours."]],
     extra: [
-      { if: 'relayShut', line: ['varga', "Relay Six is still dark. Hale's shuttle is already on its way down."] },
-      { if: 'relayRestored', line: ['varga', "Relay Six is still firing. I can hear it from here."] },
+      { if: 'relayDark', line: ['varga', "Relay Six is still dark. Hale's shuttle is already on its way down."] },
+      { if: 'relayFiring', line: ['varga', "Relay Six is still firing. I can hear it from here."] },
       { if: 'noRootfall', line: ['varga', "Commander. There are Union charge casings in the crater. Hundreds. Old ones " +
         "and new ones."] },
     ],
@@ -594,9 +636,10 @@ export const BEATS = {
         "I'm only saying."],
     ],
   },
-  // The strike announcement itself is the report's status line (REPORT.strikeAnnounced), shown beside this beat.
+  // The strike announcement itself is the report's status line (REPORT.strikeAnnounced), shown above this beat
+  // (statusFirst: the beat explains the strike line, 6.17).
   strike1: {
-    show: ['garrison'],
+    show: ['garrison'], statusFirst: ['strikeAnnounced'],
     lines: [
       ['varga', "A Garrison of {S} holds it without us. Less, and it falls. We can post a Reserve, fortify, defend " +
         "it ourselves, or hit {source} first."],
@@ -635,7 +678,7 @@ export const BEATS = {
   wren_saved: {
     lines: [
       ['strand', "Wren militia, stand to. From today we march with the Corps."],
-      ['varga', "Wren Hold is on the map in our colours. Hale has gone very quiet on the channel."],
+      ['varga', "Wren Hold is on the map in our colours. Hale can put that in his quarterly report."],
     ],
   },
   wren_fallen: {
@@ -800,6 +843,8 @@ export const EPILOGUE = {
     pactClosing: ['varga', "A generation of flux left. So we learn to build without it. Engineers are good at that."],
     pact: ['ilun', "You stood beside us, and then you closed your hand. We will remember both."],
     war: ['penn', "Chime Deep is dark now. It used to sing, on the long-range. I never told anyone I listened."],
+    // at war, but Chime Deep was never taken: it still sings
+    warChime: ['penn', "Chime Deep still sings on the long-range. Angrier now. I never told anyone I listened."],
     neutral: ['ilun', "You kept your distance, short-lived. So shall we."],
   },
   extra: {
@@ -846,7 +891,7 @@ export const REPORT = {
   /** { tgt, site (its site id; losing the system loses the site), cut: [ids of our systems now cut off] } */
   strikeFell: said('varga', ({ tgt, site, cut = [] }) => {
     const cost = [];
-    if (site && SYSTEMS[tgt]) cost.push(`The ${siteNoun(tgt)} goes with it.`);
+    if (site && SYSTEMS[tgt]) cost.push(`The ${siteNoun(tgt)} ${SYSTEMS[tgt].site === 'flux' ? 'go' : 'goes'} with it.`);
     if (cut.length) cost.push(`${list(cut)} ${cut.length > 1 ? 'are' : 'is'} cut off.`);
     return `We lost ${nm(tgt)}. ${cost.length ? cost.join(' ') + ' ' : ''}They are building a camp there.`;
   }),
@@ -1162,6 +1207,9 @@ export function flagsOf(ctx = {}) {
   f.reliefNoFavour = !!ctx.reliefAccepted && (ctx.favour | 0) < 1;
   f.support1 = ctx.support === 1;
   f.support3 = ctx.support === 3;
+  f.relayKnown = !!ctx.relayShut || !!ctx.relayRestored;
+  f.relayDark = !!ctx.relayShut && !!ctx.rootfallHeld;
+  f.relayFiring = !!ctx.relayRestored && !!ctx.rootfallHeld;
   return f;
 }
 
@@ -1199,7 +1247,8 @@ export function briefingFor(key, ctx = {}) {
   let b = BRIEFINGS[key];
   if (!b) throw new Error(`no briefing for ${key}`);
   if (key === 'wren' && f.wrenFallen) b = b.fallen;
-  const lines = merge(b.lines, b.extra, f);
+  const alt = (b.alt || []).find((a) => holds(a.if, f));
+  const lines = merge(alt ? alt.lines : b.lines, b.extra, f);
   const sit = key === 'kettle' ? null : BRIEFING_SITUATION.find((s) => holds(s.if, f));
   if (sit) lines.push([...sit.line]);
   return { title: b.title, lines, objectives: [...b.objectives] };
@@ -1219,6 +1268,8 @@ export function debriefFor(key, won, ctx = {}, pick = 0) {
     const bank = BANKS[won ? 'debrief.win' : 'debrief.loss'];
     return [[...bank[(pick >>> 0) % bank.length]]];
   }
+  const alt = won && (d.winAlt || []).find((a) => holds(a.if, f));
+  if (alt) return merge(alt.lines, alt.extra, f);
   return won ? merge(lines, d.extra, f) : lines.map((l) => [...l]);
 }
 
@@ -1238,13 +1289,15 @@ export function scriptFor(key, ctx = {}) {
 
 /**
  * The epilogue panels in order (2.7): two for the ending, then Wren Hold, the Accord, and the extra panel if any.
- * ctx = { ending: 'well' | 'watch' | 'closing', wren: 'saved' | 'fallen' | 'besieged', stance, relay, rootfall }
+ * ctx = { ending: 'well' | 'watch' | 'closing', wren: 'saved' | 'fallen' | 'besieged', stance, relay, rootfall,
+ *         chime (you hold Chime Deep; at war without it, Chime Deep is not "dark"; omitted = held) }
  */
-export function epiloguePanels({ ending, wren, stance, relay, rootfall }) {
+export function epiloguePanels({ ending, wren, stance, relay, rootfall, chime = true }) {
   const E = ENDINGS[ending];
   const out = E.panels.map((l) => [...l]);
   out.push([...(EPILOGUE.wren[wren] || EPILOGUE.wren.besieged)]);
   if (stance === 'pact') out.push([...(ending === 'closing' ? EPILOGUE.accord.pactClosing : EPILOGUE.accord.pact)]);
+  else if (stance === 'war' && !chime) out.push([...EPILOGUE.accord.warChime]);
   else out.push([...(EPILOGUE.accord[stance] || EPILOGUE.accord.neutral)]);
   if (ending === 'well' && relay === 'restored') out.push([...EPILOGUE.extra.wellRestored]);
   else if (ending === 'well' && !rootfall) out.push([...EPILOGUE.extra.wellNoRootfall]);

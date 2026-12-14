@@ -7,7 +7,8 @@
   <meta name="description" content="Rift Command: a free real-time strategy game in your browser. Build a base, gather ore and flux, command three unique factions against the computer or friends online. No login.">
   <meta name="theme-color" content="#0b1016">
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="style.css?v=66e5f81de7">
+  <link rel="stylesheet" href="style.css?v=5d246155fa">
+  <link rel="stylesheet" href="starmap.css?v=5d246155fa">
 </head>
 <body>
   <canvas id="game"></canvas>
@@ -19,9 +20,9 @@
       <div class="res flux" title="Flux"><i></i><span id="resFlux">0</span></div>
       <div class="res supply" title="Supply (used / capacity)"><i></i><span id="resSupply">0/0</span></div>
       <div class="clock" id="clock">0:00</div>
-      <button id="boxBtn" class="ghost" hidden title="Box select (touch)">⬚ Select</button>
-      <button id="logBtn" class="ghost" hidden title="Comms log (L)">✉ Log</button>
-      <button id="menuBtn" class="ghost" title="Menu (F10)">☰ Menu</button>
+      <button id="boxBtn" class="ghost" hidden title="Box select (touch)" aria-label="Box select">⬚<span class="lbl"> Select</span></button>
+      <button id="logBtn" class="ghost" hidden title="Comms log (L)" aria-label="Comms log">✉<span class="lbl"> Log</span></button>
+      <button id="menuBtn" class="ghost" title="Menu (F10)" aria-label="Menu">☰<span class="lbl"> Menu</span></button>
     </div>
     <div id="alerts"></div>
     <!-- campaign battles (docs/CAMPAIGN.md 7.2, 8.5): objective line, radio, tip slot, group chips, tutorial panel -->
@@ -80,15 +81,77 @@
     </div>
   </section>
 
-  <!-- ===================== campaign menu ===================== -->
+  <!-- ===================== campaign menu (docs/CAMPAIGN.md 8.1) ===================== -->
   <section class="screen" id="campaign" hidden>
-    <div class="card">
+    <div class="card cmpmenu">
       <h2>Campaign <small class="dim">The Cinder Reach</small></h2>
-      <p class="dim small">Kettle Yard, the last Union pump yard in the Cinder Reach, stopped answering nine days ago. Start with the tutorial: about ten minutes, and Chief Engineer Varga talks you through it.</p>
-      <button class="big primary" id="cmpResume" hidden>Resume the tutorial battle</button>
-      <button class="big" id="cmpTutorial">Play the tutorial</button>
-      <p class="dim small" id="cmpDone" hidden>Tutorial complete. The star map arrives in a later update.</p>
-      <div class="row"><button class="big" data-back>Back</button></div>
+      <p class="dim small">Kettle Yard, the last Union pump yard in the Cinder Reach, stopped answering nine days ago. Take the Reach back, one system at a time. The first battle is a tutorial: Chief Engineer Varga talks you through it.</p>
+      <button class="big primary" id="cmpContinue" hidden>Continue</button>
+      <button class="big" id="cmpResume" hidden>Resume the tutorial battle</button>
+      <button class="big" id="cmpNew">New campaign</button>
+      <button class="big" id="cmpTutorial">Replay tutorial</button>
+      <div class="setrow"><span id="cmpCommsLabel">Comms</span><div class="seg" id="cmpComms"><button data-comms="all">All</button><button data-comms="story">Story only</button><button data-comms="off">Off</button></div></div>
+      <div class="setrow"><span id="cmpAssistLabel">Assist</span><div class="seg"><button id="cmpAssist">Off</button></div></div>
+      <p class="dim small" id="cmpAssistHelp"></p>
+      <div class="row"><button class="big" data-back>Back</button><button class="big danger" id="cmpReset" hidden>Reset progress</button></div>
+    </div>
+  </section>
+
+  <!-- ===================== campaign star map (starmap.js draws inside #starmapRoot) ===================== -->
+  <section class="screen mapscreen" id="starmap" hidden><div id="starmapRoot"></div></section>
+
+  <!-- ===================== act card: the opening card, Act II and III, the Pact (campaign.js) ===================== -->
+  <section class="screen" id="actcard" hidden>
+    <div class="card brief actcard">
+      <div class="kicker" id="actKicker" hidden></div>
+      <h2 id="actTitle"></h2>
+      <p class="acttext" id="actText"></p>
+      <div id="actLines" class="lines" hidden></div>
+      <div class="row"><button class="big primary" id="actContinue">Continue</button></div>
+    </div>
+  </section>
+
+  <!-- ===================== relay choice (2.6) ===================== -->
+  <section class="screen" id="relay" hidden>
+    <div class="card brief choice">
+      <div class="kicker">Rootfall</div>
+      <h2 id="relayTitle">Relay Six</h2>
+      <div id="relayLines" class="lines"></div>
+      <p class="prompt" id="relayPrompt"></p>
+      <div class="choices" id="relayChoices"></div>
+      <div id="relayReply" class="lines beat" hidden></div>
+      <div class="row"><button class="big primary" id="relayNext" hidden>Continue</button></div>
+    </div>
+  </section>
+
+  <!-- ===================== the decision at the Throat (2.6) ===================== -->
+  <section class="screen" id="decision" hidden>
+    <div class="card brief choice">
+      <div class="kicker">Deepbriar</div>
+      <h2 id="decTitle">The Throat</h2>
+      <div id="decLines" class="lines"></div>
+      <p class="prompt" id="decPrompt"></p>
+      <div class="choices" id="decChoices"></div>
+    </div>
+  </section>
+
+  <!-- ===================== epilogue (2.7) ===================== -->
+  <section class="screen" id="epilogue" hidden>
+    <div class="card brief epilogue">
+      <div class="kicker">Epilogue <span id="epiCount"></span></div>
+      <h2 id="epiTitle"></h2>
+      <div id="epiPanel" class="lines epipanel"></div>
+      <div id="epiEnd" hidden>
+        <div id="epiHale" class="lines"></div>
+        <p class="closing" id="epiClosing"></p>
+        <p class="medalrow" id="epiMedal"></p>
+        <div id="epiRecord"></div>
+      </div>
+      <div class="row">
+        <button class="big" id="epiHome" hidden>Home</button>
+        <button class="big" id="epiAgain" hidden>New campaign</button>
+        <button class="big primary" id="epiNext">Continue</button>
+      </div>
     </div>
   </section>
 
@@ -217,8 +280,13 @@
     </div>
   </section>
 
+  <!-- a confirmation over any screen (campaign.js confirmBox) -->
+  <div id="cmpConfirm" class="confirm" hidden>
+    <div class="card"><p id="cmpConfirmText"></p><div class="row"><button class="big" id="cmpConfirmNo">No</button><button class="big primary" id="cmpConfirmYes">Yes</button></div></div>
+  </div>
+
   <div id="toast" hidden></div>
   <noscript><p class="noscript">Rift Command needs JavaScript.</p></noscript>
-  <script type="module" src="app.js?v=66e5f81de7"></script>
+  <script type="module" src="app.js?v=5d246155fa"></script>
 </body>
 </html>

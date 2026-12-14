@@ -24,7 +24,7 @@ const BATTLES = [...SYSTEM_IDS.filter((id) => id !== 'anchor'), 'kettle'];
 const BEAT_IDS = ['premise', 'kettle', 'drinking', 'wren_call', 'strike1', 'contact', 'bloom1', 'offer', 'act2',
   'wren_saved', 'wren_fallen', 'pact', 'war', 'relay', 'act3', 'throat'];
 const CONDS = ['thorn', 'lumen', 'militia', 'host', 'home', 'brood', 'relayShut', 'relayRestored', 'noRootfall',
-  'keepLost', 'wrenFallen'];
+  'keepLost', 'wrenFallen', 'rootfallHeld', 'wrenCalled', 'accordMet', 'relayKnown', 'relayDark', 'relayFiring'];
 
 const words = (s) => s.split(/\s+/).filter(Boolean).length;
 const isLine = (l) => Array.isArray(l) && l.length === 2 && typeof l[0] === 'string' && typeof l[1] === 'string';
@@ -251,12 +251,39 @@ test('every system has both debriefs', () => {
   }
 });
 
+test('story continuity: lines written for a first visit give way once a beat or a choice has answered them', () => {
+  const said = (key, ctx) => scriptFor(key, { faction: 'thorn', ...ctx }).filter((e) => e.say).map((e) => e.say[1]).join(' | ');
+  const brief = (key, ctx) => briefingFor(key, ctx).lines.map((l) => l[1]).join(' | ');
+  // Cinder Step after Strand spoke (wren_call), Tallow Drift after the Accord made contact
+  assert.match(brief('cinder', {}), /carrier wave/);
+  assert.doesNotMatch(brief('cinder', { wrenCalled: true }), /carrier wave|stray signals/);
+  assert.match(said('cinder', {}), /Somebody's alive up there/);
+  assert.doesNotMatch(said('cinder', { wrenCalled: true }), /Somebody's alive up there/);
+  assert.match(brief('tallow', {}), /Not ours/);
+  assert.doesNotMatch(brief('tallow', { accordMet: true }), /Not ours/);
+  assert.doesNotMatch(said('tallow', { accordMet: true }), /counting us/);
+  // Rootfall retaken after the relay choice: no "do not access it", no hatch, no promise about the nests
+  for (const ctx of [{ relayShut: true }, { relayRestored: true }]) {
+    assert.doesNotMatch(brief('rootfall', { ...ctx, retake: true }), /Do not access it|go and look/);
+    const d = debriefFor('rootfall', true, ctx).map((l) => l[1]).join(' | ');
+    assert.doesNotMatch(d, /hatch\.|going quiet/);
+    assert.match(d, /ours again/);
+    assert.doesNotMatch(said('rootfall', ctx), /still transmitting\. Straight down/);
+  }
+  assert.match(debriefFor('rootfall', true, { relayRestored: true }).map((l) => l[1]).join(' '), /still transmitting/);
+  assert.doesNotMatch(debriefFor('rootfall', true, {}).map((l) => l[1]).join(' '), /going quiet/, 'the relay choice is still to come');
+  // Act II must not announce the Bloom before bloom1 teaches it; wren_saved must not contradict Hale's "Noted"
+  assert.doesNotMatch(ACT_CARDS[2].text, /grow|clock/i);
+  assert.doesNotMatch(BEATS.wren_saved.lines.map((l) => l[1]).join(' '), /quiet/);
+});
+
 test('debriefFor: variants and the generic bank', () => {
   assert.match(debriefFor('wren', true, { keepLost: true })[0][1], /lost the Yard/);
   assert.match(debriefFor('wren', true, {})[0][1], /stands with you/);
   assert.match(debriefFor('wren', true, { wrenFallen: true })[0][1], /No militia/);
   assert.equal(debriefFor('deepbriar', true, {}).length, 1);
-  assert.match(debriefFor('deepbriar', true, { relayShut: true })[1][1], /still dark/);
+  assert.match(debriefFor('deepbriar', true, { relayShut: true, rootfallHeld: true })[1][1], /still dark/);
+  assert.equal(debriefFor('deepbriar', true, { relayShut: true }).length, 1, 'Rootfall lost: the relay is not dark any more');
   assert.match(debriefFor('deepbriar', true, { noRootfall: true })[1][1], /charge casings/);
   // a key with no authored debrief falls back to the bank; a negative seed still picks a valid variant
   const g = debriefFor('nowhere', false, {}, -123456789);
@@ -372,6 +399,9 @@ test('relay choice, decision, endings and epilogue', () => {
   assert.deepEqual(epiloguePanels({ ending: 'closing', wren: 'saved', stance: 'pact', relay: 'shut', rootfall: true })[3],
     EPILOGUE.accord.pactClosing);
   assert.equal(epiloguePanels({ ending: 'well', wren: 'fallen', stance: 'war', relay: null, rootfall: false }).length, 5);
+  // at war, Chime Deep is "dark" only once you took it
+  assert.deepEqual(epiloguePanels({ ending: 'watch', wren: 'saved', stance: 'war', relay: 'shut', rootfall: true, chime: true })[3], EPILOGUE.accord.war);
+  assert.deepEqual(epiloguePanels({ ending: 'watch', wren: 'saved', stance: 'war', relay: 'shut', rootfall: true, chime: false })[3], EPILOGUE.accord.warChime);
 });
 
 // ---------------------------------------------------------------- report and the rest

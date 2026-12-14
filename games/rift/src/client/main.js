@@ -8,12 +8,13 @@ import { sfx, isMuted, setMuted, unlockAudio } from './audio.js';
 import { TutorialUI } from './tutorial-ui.js';
 import { tutorialSetup } from '../campaign/tutorial.js';
 import { createStore, browserStorage } from '../campaign/store.js';
-import { BRIEFINGS } from '../campaign/story.js';
+import { BRIEFINGS, UI } from '../campaign/story.js';
+import { Campaign, CAMPAIGN_SCREENS, confirmBox } from './campaign.js';
 
 const $ = (id) => document.getElementById(id);
-const screens = ['home', 'skirmish', 'online', 'lobby', 'loading', 'result', 'campaign', 'briefing', 'debrief'];
+const screens = ['home', 'skirmish', 'online', 'lobby', 'loading', 'result', 'campaign', ...CAMPAIGN_SCREENS];
 const AI_LEVELS = [['easy', 'Easy'], ['normal', 'Normal'], ['hard', 'Hard']];
-const S = { ui: null, session: null, net: null, room: null, lastReplay: null, pendingJoin: null, token: sessionStorage.getItem('rift.token') || '', tut: null };
+const S = { ui: null, session: null, net: null, room: null, lastReplay: null, pendingJoin: null, token: sessionStorage.getItem('rift.token') || '', tut: null, cmpBattle: false };
 let store = null;
 try { store = createStore(browserStorage(localStorage)); } catch { store = createStore({ get: () => null, set: () => {}, remove: () => {} }); }
 
@@ -58,23 +59,82 @@ function goHome() {
   show('home');
 }
 
-// ------------------------------------------------------------------ campaign (milestone 2: the tutorial only)
-// The campaign controller (campaign.js, the star map) comes next; for now the Campaign entry offers the tutorial and
-// resumes a tutorial battle in progress (docs/CAMPAIGN.md 5.6, 7, 8.1).
+// ------------------------------------------------------------------ campaign
+// The flow of a campaign lives in campaign.js (star map, briefing, battle, debrief, enemy phase, the end). Here: the
+// Campaign menu (docs/CAMPAIGN.md 8.1) and the tutorial battle, which the campaign starts in phase 'tutorial' and
+// which can be replayed from the menu without touching the save (a replay ends back on the home screen).
 const savedTutorial = () => { const b = store.loadBattle(); return b && b.kind === 'tutorial' ? b : null; };
+const campaign = new Campaign({
+  store,
+  show: (id) => show(id),
+  startGame: (session, extra) => { startGame(session, extra); return S.ui; },
+  leaveGame: () => leaveGame(),
+  toast: (t) => toast(t),
+  statsHTML: (g) => statsTable(g),
+  mapThumb: (c, id) => drawMapThumb(c, id),
+  playerName: () => playerName(),
+  menu: () => openCampaign(),
+  home: () => goHome(),
+  startTutorial: () => startTutorial(),
+  resumeTutorial: () => resumeTutorial(),
+});
 
 function campaignLabel() {
   const b = $('btnCampaign');
-  if (b) b.querySelector('small').textContent = savedTutorial() ? 'Resume the tutorial battle' : 'Play the tutorial';
+  if (!b) return;
+  const cont = campaign.continueLabel();
+  b.querySelector('small').textContent = cont || (savedTutorial() ? 'Resume the tutorial battle' : UI.menu.newCampaign);
 }
 
+/** The Campaign menu (8.1): Continue, New campaign, Replay tutorial, Comms, Assist, Reset progress. */
 function openCampaign() {
-  const saved = savedTutorial();
-  $('cmpResume').hidden = !saved;
+  const st = campaign.load();
+  const prof = store.loadProfile();
+  const cont = $('cmpContinue');
+  cont.hidden = !st;
+  cont.innerHTML = st ? `${esc(UI.menu.continue)}<small>${esc(campaign.continueLabel() || '')}</small>` : '';
+  cont.onclick = () => { unlockAudio(); campaign.open(); };
+  $('cmpNew').onclick = async () => {
+    unlockAudio();
+    if (campaign.load() && !(await confirmBox(UI.menu.newConfirm, { yes: UI.menu.newCampaign, danger: true }))) return;
+    campaign.newCampaign();
+  };
+  $('cmpNew').classList.toggle('primary', !st);
+  // a replayed tutorial in progress (the campaign is past its tutorial, or there is none)
+  const replay = savedTutorial() && !(st && st.phase === 'tutorial');
+  $('cmpResume').hidden = !replay;
   $('cmpResume').onclick = () => resumeTutorial();
-  $('cmpTutorial').textContent = saved ? 'Start the tutorial again' : 'Play the tutorial';
-  $('cmpTutorial').onclick = () => startTutorial();
-  $('cmpDone').hidden = !store.loadProfile().tutorialDone;
+  $('cmpTutorial').textContent = UI.menu.replayTutorial;
+  $('cmpTutorial').onclick = () => { unlockAudio(); startTutorial(); };
+  $('cmpCommsLabel').textContent = UI.menu.comms;
+  for (const b of document.querySelectorAll('#cmpComms button')) {
+    const v = b.dataset.comms;
+    b.textContent = v === 'all' ? UI.menu.commsAll : v === 'story' ? UI.menu.commsStory : UI.menu.commsOff;
+    b.classList.toggle('on', prof.comms === v);
+    b.onclick = () => { const p = store.loadProfile(); p.comms = v; store.saveProfile(p); openCampaign(); };
+  }
+  const assistOn = st ? !!st.assist : !!prof.assist;
+  const ab = $('cmpAssist');
+  $('cmpAssistLabel').textContent = UI.menu.assist;
+  $('cmpAssistHelp').textContent = UI.menu.assistHelp;
+  ab.textContent = assistOn ? 'On' : 'Off';
+  ab.classList.toggle('on', assistOn);
+  ab.disabled = !!(st && st.phase === 'battle'); // between battles only (4.15)
+  ab.onclick = () => {
+    const p = store.loadProfile();
+    p.assist = !assistOn;
+    store.saveProfile(p);
+    if (st && st.phase !== 'done') campaign.free({ a: 'assist', on: !assistOn }, { quiet: true });
+    openCampaign();
+  };
+  $('cmpReset').textContent = UI.menu.reset;
+  $('cmpReset').hidden = !st;
+  $('cmpReset').onclick = async () => {
+    if (!(await confirmBox(UI.menu.resetConfirm, { yes: UI.menu.reset, danger: true }))) return;
+    store.reset();
+    campaign.load();
+    openCampaign();
+  };
   show('campaign');
 }
 
@@ -104,7 +164,7 @@ function saveTutorial() {
   if (!S.tut || !sess || sess.game.over || S.tut.finished) return;
   const cur = store.loadBattle();
   if (cur && cur.kind !== 'tutorial') return;
-  store.saveBattle(sess.snapshot({ kind: 'tutorial', tutorial: S.tut.save(), story: S.ui && S.ui.story ? S.ui.story.snapshot() : null }));
+  store.saveBattle(sess.snapshot({ kind: 'tutorial', tutorial: S.tut.save(), story: S.ui && S.ui.story ? S.ui.story.snapshot(S.ui.animT) : null }));
 }
 
 function runTutorial(session, restore, storyRestore, resumed) {
@@ -141,6 +201,8 @@ function endTutorial(kind, result) {
   prof.tutorialDone = true;
   prof.tutorialTips = result && result.tips ? result.tips : [];
   store.saveProfile(prof);
+  // the campaign's own tutorial leads into turn 1 on the star map (rules.finishTutorial); a replay goes home
+  if (campaign.tutorialEnded(kind)) return;
   goHome();
   toast(kind === 'won' ? 'Tutorial complete. Kettle Yard is yours.' : 'Tutorial skipped.');
 }
@@ -272,6 +334,7 @@ function startSkirmish() {
 function startGame(session, extra = {}) {
   if (S.ui) S.ui.destroy();
   if (!extra.campaign && S.tut) { S.tut.destroy(); S.tut = null; }
+  S.cmpBattle = !!(extra.campaign && extra.campaign.kind === 'battle');
   S.session = session;
   show(null);
   $('menuBtn').onclick = () => openMenu();
@@ -301,17 +364,42 @@ function openMenu() {
     b.onclick = () => { sess.speed = Number(b.dataset.speed); openMenu(); };
   }
   $('menuResume').onclick = () => { m.hidden = true; if (local) sess.paused = false; };
-  $('menuSurrender').hidden = sess.seat < 0 || sess.game.over || !!S.tut; // the tutorial cannot be lost (7)
-  $('menuSurrender').onclick = () => { m.hidden = true; if (local) sess.paused = false; sess.send({ t: 'surrender' }); };
-  $('menuQuit').textContent = S.tut ? 'Save and exit' : sess.online ? 'Leave game' : 'Quit to menu';
-  $('menuQuit').title = S.tut ? 'The battle resumes where you left it.' : '';
-  $('menuQuit').onclick = () => { m.hidden = true; if (S.tut) saveTutorial(); quitGame(); };
+  // a campaign battle: Surrender is Withdraw and Quit is Save and exit (8.5); the tutorial cannot be lost (7)
+  const cmp = S.cmpBattle && campaign.inBattle();
+  const cmpDone = S.cmpBattle && campaign.battleDecided(); // decided and saved: only the debrief is left
+  const sur = $('menuSurrender');
+  sur.hidden = sess.seat < 0 || sess.game.over || !!S.tut || cmpDone;
+  sur.innerHTML = cmp ? `${esc(UI.withdraw)}<small>${esc(UI.withdrawHelp)}</small>` : 'Surrender';
+  sur.onclick = () => {
+    m.hidden = true;
+    if (cmp) { campaign.withdraw(); return; }
+    if (local) sess.paused = false;
+    sess.send({ t: 'surrender' });
+  };
+  const quit = $('menuQuit');
+  quit.innerHTML = cmpDone ? esc(UI.continue) : S.tut || cmp ? `${esc(UI.saveExit)}<small>${esc(UI.saveExitHelp)}</small>` : sess.online ? 'Leave game' : 'Quit to menu';
+  quit.onclick = () => {
+    m.hidden = true;
+    if (cmp || cmpDone) { campaign.saveExit(); return; }
+    if (S.tut) saveTutorial();
+    quitGame();
+  };
   const snd = $('menuSound');
   snd.textContent = isMuted() ? '🔇 Sound off' : '🔊 Sound on';
   snd.onclick = () => { setMuted(!isMuted()); openMenu(); };
 }
 
+/** Close the game view without going anywhere (the campaign controller decides what comes next). */
+function leaveGame() {
+  if (S.ui) { S.ui.destroy(); S.ui = null; }
+  $('menu').hidden = true;
+  $('resumeBar').hidden = true;
+  S.session = null;
+  S.cmpBattle = false;
+}
+
 function quitGame() {
+  S.cmpBattle = false;
   if (S.ui) { S.ui.destroy(); S.ui = null; }
   if (S.tut) { S.tut.destroy(); S.tut = null; }
   $('resumeBar').hidden = true;
@@ -546,7 +634,7 @@ if (m) {
 } else goHome();
 window.addEventListener('beforeunload', (e) => {
   // a tutorial battle is saved on pagehide and resumes, so it needs no warning
-  if (S.session && !S.session.game.over && S.session.seat >= 0 && !S.tut) { e.preventDefault(); e.returnValue = ''; }
+  if (S.session && !S.session.game.over && S.session.seat >= 0 && !S.tut && !S.cmpBattle) { e.preventDefault(); e.returnValue = ''; }
 });
 // debug hook for automated browser tests
 if (location.hash.includes('debug')) {
@@ -556,5 +644,6 @@ if (location.hash.includes('debug')) {
     S.ui.cam.zoom = view.zoom;
     S.ui.centerOn(view.x, view.y);
   };
-  window.__rift = { S, TYPES, startSkirmish, openSkirmish, SK, gallery, startTutorial, resumeTutorial, store };
+  window.__rift = { S, TYPES, startSkirmish, openSkirmish, SK, gallery, startTutorial, resumeTutorial, store, openCampaign };
+  window.__riftCampaign = campaign.debugHooks();
 }
