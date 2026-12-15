@@ -1092,11 +1092,11 @@ await step('touch: iPad landscape with real finger sizes (contact radius 20 to 4
       if (Math.hypot(cam1[0] - cam0[0], cam1[1] - cam0[1]) < 1) throw new Error(`a drag with a ${r} px finger radius did not pan (${cam0} -> ${cam1})`);
     }
     fingerR = 35;
-    const w = await js(`(() => { const S = window.__rift.S, ui = S.ui, g = S.session.game, T = window.__rift.TYPES;
-      const ws = g.ents.filter(e => e.owner === S.session.seat && e.orders && T[e.t].tags.includes('worker'));
-      ui.centerOn(ws[0].x, ws[0].y); ui.setSelection([]); const [x, y] = ui.toScreen(ws[0].x, ws[0].y); return { x, y }; })()`);
+    // a tap selects too: aim at the Command Yard (a worker walks out from under a tap on a loaded machine)
+    const w = await js(`(() => { const ui = ${U}, h = ${hubJS}; ui.centerOn(h.x, h.y); ui.setSelection([]); window.__th = h.id; const [x, y] = ui.toScreen(h.x, h.y); return { x, y }; })()`);
+    await sleep(150);
     await tap(w.x, w.y);
-    await waitFor(`${U}.sel.length === 1`, 2000, 'a tap with a 35 px finger radius selects a worker');
+    await waitFor(`${U}.sel.length === 1 && ${U}.sel[0] === window.__th`, 2000, 'a tap with a 35 px finger radius selects the Command Yard');
   } finally {
     fingerR = 4;
     await endTouch();
