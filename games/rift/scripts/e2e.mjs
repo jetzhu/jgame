@@ -467,7 +467,10 @@ await step('desktop: a mouse-only browser gets no touch UI, and the battle HUD k
   }
 });
 /** CDP touch input (Emulation.setTouchEmulationEnabled must be on) */
-const touchPt = ([x, y], i) => ({ x, y, id: i, radiusX: 4, radiusY: 4, force: 1 });
+// fingerR: the contact radius in CSS px. Chrome and WebKit report PointerEvent.width as twice it; a real iPad finger
+// reports a radius of about 20 to 45, which the e2e steps must not filter as a palm.
+let fingerR = 4;
+const touchPt = ([x, y], i) => ({ x, y, id: i, radiusX: fingerR, radiusY: fingerR, force: 1 });
 const touch = (type, pts) => chrome.send('Input.dispatchTouchEvent', { type, touchPoints: pts.map(touchPt) });
 const tap = async (x, y) => { await touch('touchStart', [[x, y]]); await sleep(60); await touch('touchEnd', []); await sleep(80); };
 const hold = async (x, y, ms = 550) => { await touch('touchStart', [[x, y]]); await sleep(ms); };
@@ -1073,6 +1076,29 @@ await step('touch: iPad landscape: a location alert (a finished structure) in th
     const c = await js(`(() => { const ui = ${U}, v = ui.viewRect(); return ui.toWorld(v.left + v.w / 2, v.top + v.h / 2); })()`);
     if (Math.hypot(c[0] - at[0], c[1] - at[1]) > 2 * 256) throw new Error(`the alert centred at ${c}, not ${at}`);
   } finally {
+    await endTouch();
+  }
+});
+await step('touch: iPad landscape with real finger sizes (contact radius 20 to 45 px): drag pans, tap selects', async () => {
+  await bootTouch(1180, 820);
+  try {
+    for (const r of [21, 28, 35, 42]) {
+      fingerR = r;
+      const cam0 = await js(`[${U}.cam.x, ${U}.cam.y]`);
+      const gx = 600, gy = 300;
+      await touch('touchStart', [[gx, gy]]);
+      await dragTo([[gx, gy], [gx - 30, gy], [gx - 90, gy - 15], [gx - 150, gy - 30]]);
+      const cam1 = await js(`[${U}.cam.x, ${U}.cam.y]`);
+      if (Math.hypot(cam1[0] - cam0[0], cam1[1] - cam0[1]) < 1) throw new Error(`a drag with a ${r} px finger radius did not pan (${cam0} -> ${cam1})`);
+    }
+    fingerR = 35;
+    const w = await js(`(() => { const S = window.__rift.S, ui = S.ui, g = S.session.game, T = window.__rift.TYPES;
+      const ws = g.ents.filter(e => e.owner === S.session.seat && e.orders && T[e.t].tags.includes('worker'));
+      ui.centerOn(ws[0].x, ws[0].y); ui.setSelection([]); const [x, y] = ui.toScreen(ws[0].x, ws[0].y); return { x, y }; })()`);
+    await tap(w.x, w.y);
+    await waitFor(`${U}.sel.length === 1`, 2000, 'a tap with a 35 px finger radius selects a worker');
+  } finally {
+    fingerR = 4;
     await endTouch();
   }
 });

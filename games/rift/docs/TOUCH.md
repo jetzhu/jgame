@@ -517,9 +517,11 @@ are one tap away: Stop on the card, Clear on the rail, or a new order.
 ### 3.7 Other guards
 
 - **A selection made by a box on touch** puts combat units first, as today (and see 2.3.1 for empty boxes).
-- **Palm and edge:** ignore a pointer whose contact `width` is greater than 60 CSS px (PointerEvent `width`). iPadOS
-  already rejects most palms. Ignore a touch that starts within 8 px of the screen edge when the edge has no HUD,
-  because iOS uses edge swipes for system gestures.
+- **Edge:** ignore a touch that starts within 8 px of the screen edge when the edge has no HUD, because iOS uses edge
+  swipes for system gestures. **No palm check by contact size:** iPadOS and Android already reject palms, and WebKit
+  reports PointerEvent `width` as twice the touch radius, so an ordinary iPad finger reads 40 to 90 px wide. The
+  first build ignored contacts over 60 px, which swallowed most finger drags on a real iPad (fixed 2026-12-15; the
+  e2e step "real finger sizes" touches with radii 21 to 42).
 
 ---
 
@@ -1742,8 +1744,8 @@ Done:
 - **Confirm orders** (3.5): pause menu → Controls → Confirm orders (`rift.touch.v1` `confirm`). The first order tap
   (smart order or armed mode) leaves a dashed marker "Verb? Tap again"; a second tap within 40 px and 2.5 s gives the
   order; Clear drops the marker (Clear label "Cancel"). Pure core: `confirmStep` in `picking.js`.
-- **Left over from stages 1 and 2, now done:** palm and edge rejection (`rejectTouch` in `gestures.js`: contact width
-  over 60 px, or a touch starting within 8 px of the screen edge; pens never), edge scroll while a finger drags a box
+- **Left over from stages 1 and 2, now done:** edge rejection (`rejectTouch` in `gestures.js`: a touch starting within 8 px of the
+  screen edge; pens never; the 60 px palm check was removed after it broke drags on a real iPad, see 3.7), edge scroll while a finger drags a box
   (the first corner is kept in the world), and the keyboard filter of 5.6 (with the touch UI, a resize that keeps the
   width while a text field has focus is skipped; the map re-lays when the field loses focus; `visualViewport`
   resizes re-lay only when no field has focus).

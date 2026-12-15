@@ -249,12 +249,12 @@ test('thresholds are the documented constants', () => {
   assert.equal(G.TWO_TAP_MS, 250);
 });
 
-test('palm and edge rejection: wide contacts and touches at the screen edge start nothing; a pen always counts (3.7)', async () => {
+test('edge rejection: touches at the screen edge start nothing; any finger size counts; a pen always counts (3.7)', async () => {
   const { rejectTouch } = await import('../src/client/gestures.js');
   const at = (o) => rejectTouch({ type: 'touch', width: 8, x: 400, y: 200, W: 844, H: 390, ...o });
   assert.equal(at({}), false);
-  assert.equal(at({ width: 61 }), true);
-  assert.equal(at({ width: 60 }), false);
+  // an iPad finger pressed flat reports width 70 to 90 (twice the radius): it must count (no palm check)
+  for (const width of [42, 61, 70, 90, 140]) assert.equal(at({ width }), false);
   assert.equal(at({ x: 7 }), true);
   assert.equal(at({ x: 8 }), false);
   assert.equal(at({ y: 385 }), true);

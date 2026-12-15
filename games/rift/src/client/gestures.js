@@ -250,15 +250,16 @@ export function createGestures(cfg = G) {
 }
 
 /**
- * Palm and screen-edge rejection (TOUCH.md 3.7): a finger whose contact is wider than PALM_PX CSS px (PointerEvent
- * width), or one that lands within EDGE_REJECT_PX of the screen edge (where iOS starts its system swipes), starts
- * no gesture. A pen is never rejected. The canvas only receives touches where no HUD covers the edge.
+ * Screen-edge rejection (TOUCH.md 3.7): a touch that lands within EDGE_REJECT_PX of the screen edge (where iOS starts
+ * its system swipes) starts no gesture. A pen is never rejected. The canvas only receives touches where no HUD covers
+ * the edge.
+ * There is no palm check by contact size: iPadOS and Android already reject palms, and WebKit reports PointerEvent
+ * width as twice the touch radius, so an ordinary iPad finger (radius about 20 to 45 px) reads 40 to 90 px wide. A
+ * 60 px palm limit swallowed most finger drags on a real iPad. `width` is still accepted and ignored.
  */
-export const PALM_PX = 60;
 export const EDGE_REJECT_PX = 8;
-export function rejectTouch({ type, width = 0, x, y, W, H }) {
+export function rejectTouch({ type, x, y, W, H }) {
   if (type !== 'touch') return false;
-  if (width > PALM_PX) return true;
   return x < EDGE_REJECT_PX || y < EDGE_REJECT_PX || x > W - EDGE_REJECT_PX || y > H - EDGE_REJECT_PX;
 }
 
