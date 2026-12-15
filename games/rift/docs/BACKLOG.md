@@ -15,8 +15,24 @@ Balance and design risks still open after tuning:
   without the Gathering's ore. Not traced; perhaps the Apex commander's first-attack timing.
 - **The Pact is the easy road:** 8 turns, no defeat and Gold in 5 of 6 policy campaigns. Knobs: the host's kit, the
   turn the Pact can be signed.
-- **A second side does not show at Marrow Gate** (from both sides 5 of 16, from Rootfall alone 6 of 16). Needs a
-  forward base that still matters at 8:00: a rule in `setup.js`, not a table value.
+- **Marrow Gate's second road is one battle's rule** (`KIT.column`, `CAMPAIGN.md` 4.4 and exception 1 of 9.3): a
+  column of 4 Riflemen and 2 Grenadiers in place of the forward base's Gun Turret. With it two sides win 14 of 16
+  where one side wins 6 (44 and 23 of 52); before it they won 5 and the card marked them Even. Still open:
+  - On 52 seeds the gap is 2.4 of 6, a little under the 3 that 9.2 asks for (3.0 on the 16 documented seeds).
+  - The Narrows, the other Fortress, keeps the ordinary forward base. From Pale Ford it reads one band kind (Even
+    on the card, 3 and 4 of 16). The same column there gave 12 and 6 of 16, which makes the centre road's first
+    fortress easy: a design decision, not a number.
+  - The Pact road to Marrow Gate without the host reads one band kind (Even, 3 of 16, 18 of 52): without the flux
+    fields the stand-in is one Armor level behind at 8:00, and strength does not count that.
+  - Half of the old gap was a habit of the computer player, not of a person (next item), so for a person the
+    column may be worth more than the card says. Playtests decide whether two sides at the Gate are too generous.
+- **The computer player's tower rule (`src/sim/ai.js`, "a tower per base")** tries the main base first and stops
+  there. In a corner pocket of Crater Rim the placement mostly fails (no tower at 8:00 in 9 games of 12). When a
+  pre-built Gun Turret already covers the main base, its one tower goes to the second base, a Fortress sortie
+  goes for it (34 games of 34), and the stand-in wins about half as often. This is why a forward base's turret
+  made two sides worse than one at Marrow Gate. Not changed: `ai.js` is also the skirmish and online computer
+  player, and its balance is checked with `aimatch`. A forward base also adds nothing to the stand-in's army by
+  8:00 (the ore becomes Engineers), so at any Fortress only standing soldiers count.
 - **Retaking is a knife edge:** Cinder Step from Anchor is 6 of 8 at Bloom 0 and 0 of 8 at Bloom 1 (an override marks
   it Desperate). Any battle on the 400-ore kit is a cliff. A gentler slope needs the lost camp to scale with what you
   bring (`rules.js`).
@@ -27,9 +43,6 @@ Balance and design risks still open after tuning:
   is the strongest western site for the stand-in. **The war road** takes 17 to 25 turns against 13 on paper.
 - **Eight seeds are noisy:** Rootfall at Bloom 2 (6 of 8, 9 of 16) and the finale after two turns of the Gathering
   (1 of 8, 3 of 32) sit at the edge of their targets.
-- **`campaignsim` lags the doc:** it measures the retake rows (6.16j to 6.16l) at Bloom 0 and checks the cap rows
-  (9.3e, 9.3f) against "about 3 of 6", so `odds` keeps listing them as outside target; its "doc result" column is
-  stale.
 
 Not built from the Should list: animated portraits for Old Marrow and Ilun. Measured overrides are half done:
 `campaignsim odds --emit` prints entries, but `overrides.js` holds only three hand-entered rows.

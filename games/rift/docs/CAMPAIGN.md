@@ -387,8 +387,8 @@ Checked with a graph script against the lanes above.
 - **One door is not enough.** Deepbriar from Rootfall alone was 0 wins of 8 and 3 of 8 with a Reserve, because the
   Gate brood stands there too. The second door is the real choice of the last act, and each one was won by the
   stand-in (9.3):
-  - **Marrow Gate**, by assault: a fortress battle that wants a Reserve (2 wins of 8 without one, 8 of 8 with
-    one). It removes the brood for good.
+  - **Marrow Gate**, by assault: a fortress battle that wants a Reserve or a second side (from Rootfall alone
+    6 wins of 16, with a Reserve 14, from Rootfall and The Narrows 14). It removes the brood for good.
   - **The Pact:** the corridor through Lantern Shoal counts as a supporting system, and the host holds the Gate
     brood off while it fights beside you. No fortress battle, at the Pact's price.
   - **Lantern Shoal**, by conquest: three extra battles through Accord space, paid back with both upgrades and
@@ -639,11 +639,12 @@ workers = 8, or 10 if you hold Cinder Step in supply
 ```
 
 The range runs from 400 ore and nothing else, to 1,400 ore, 200 flux, ten Engineers, seven pre-built structures,
-twelve starting units and both upgrades.
+twelve starting units and both upgrades. Marrow Gate alone can add twelve more units (the second road, below).
 
 | Part of the kit | Rule | Setup field (section 5) |
 |---|---|---|
 | Forward base (assault, relief) | Support 1: nothing. Support 2: Habitat, Barracks, Gun Turret. Support 3: + a second Barracks and a second Gun Turret | `pre` |
+| The second road (an assault on Marrow Gate while it is a Fortress) | Each Gun Turret of the forward base is left out. A column of 4 Riflemen and 2 Grenadiers stands in your base in its place: one column at support 2, two at support 3 | `units` |
 | Garrison base (defence) | The Garrison table in 4.9, in place of the forward base | `pre`, `units` |
 | Flux fields (Tallow Drift in supply) | A Flux Pump on the nearest vent, and the 200 flux above | `pre`, `flux` |
 | Ore world (Cinder Step in supply) | The 300 ore and the 2 extra Engineers above | `ore`, `workers` |
@@ -658,6 +659,18 @@ twelve starting units and both upgrades.
 **Supply rule for starting units (both sides).** After the kit is assembled, the builder appends supply structures
 (Habitat, Brood Nest or Prism) to `pre` until the supply cap is at least 6 above the starting supply. Without this,
 free units block worker production. The card lists these structures like any other.
+
+**The second road (Marrow Gate only).** A Fortress garrison stays in until 8:00 and then comes out once, with
+everything it has. A forward base does not reach that fight. Measured at 8:00 over 12 seeds, the stand-in's army
+was worth 4,490 ore from one side and 4,504 from two (against 5,446 and 5,383): the extra 200 ore and the Barracks
+had become six more Engineers. And its Gun Turret did harm (9.3). Soldiers that stand in your base from the first
+second are still there at 8:00. So at Marrow Gate, while it is a Fortress, every side after the first sends a
+column in place of its Gun Turret: 4 Riflemen and 2 Grenadiers, the soldiers of a Reserve company without its ore.
+The column is a row of its own on the card ("the second road"), and its cost is in your strength like any unit:
+450 for the column and 100 for the Habitat the supply rule adds, where the turret was 100. The Pact's corridor
+counts as a side here as everywhere. The rule is a table entry (`KIT.column` in `map.js`: where, under which
+doctrine, which units). A Gate you took and lost again is a Camp under the Garrison doctrine, and retaking it
+brings the ordinary forward base. The Narrows is a Fortress too and keeps its turret: 9.3 says why.
 
 ### 4.5 The enemy's kit and its strength
 
@@ -1827,11 +1840,14 @@ regroup. We come back smarter." / Hale: "Regrettable. The Board expects better."
 
 - **System:** `gate`. **Map:** `rim`. **Enemy:** Thornkin, Fortress, Organised, Fortress doctrine. The Accord host
   may be called here. Capturing it removes the Gate brood from Deepbriar.
-- Marrow Gate is the battle a Reserve is for. Without one it is Hard from every approach: 2 wins of 16 from The
-  Narrows alone, 6 from Rootfall alone, 5 from both. With one, the approach decides how sure it is: 10, 14 and 16
-  of 16. The host does the same work as a Reserve (8 of 8 against 2 without it). A second side alone does not show
-  here, because the garrison comes out all at once at 8:00 and a forward base weighs little that late (9.3). The
-  first six rows were run with 16 seeds.
+- Marrow Gate is the battle a Reserve or a second side is for. From one side without a Reserve it is Hard: 2 wins
+  of 16 from The Narrows alone, 6 from Rootfall alone. A Reserve turns either (10 and 14 of 16). So does the
+  second side: from Rootfall and The Narrows 14 of 16, and 16 of 16 with a Reserve as well. Under the Pact the
+  host does that work (16 of 16 against 3 with the same kit and no host).
+- The second side counts here because of the second road (4.4): the garrison comes out all at once at 8:00, so
+  the forward base brings a column of 4 Riflemen and 2 Grenadiers in place of its Gun Turret. Before that rule
+  two sides were won 5 times of 16 against 6 from one, and the card marked the worse of the two Even (9.3,
+  exception 1). All seven rows were run with 16 seeds, the first and the third with 52 as well.
 - **Briefing**
   - Varga: "Marrow Gate. The pass down to the Throat. As long as they hold it, its brood stands at Deepbriar too."
   - Penn: "Fortress brood. Six towers on the crater rim, and a lot of teeth behind them."
@@ -1839,13 +1855,13 @@ regroup. We come back smarter." / Hale: "Regrettable. The Board expects better."
 
 | Variant | You bring | They have | Strength | Marks | Stand-in |
 |---|---|---|---|---|---|
-| From Rootfall alone (the northern systems held), Bloom 1 | 700 ore, 200 flux · support 1 · 10 Engineers · Flux Pump, Armory, Habitat · 4 Riflemen | 1,000 ore, 250 flux · Fortress, 6 towers · 14 Skitters, 5 Spitters · Organised, from 8:00 | 1,550 vs 3,385 | ●●● Hard | 0–8 · patient 2–6. 16 seeds: 0–16 · patient 6–10 |
+| From Rootfall alone (the northern systems held), Bloom 1 | 700 ore, 200 flux · support 1 · 10 Engineers · Flux Pump, Armory, Habitat · 4 Riflemen | 1,000 ore, 250 flux · Fortress, 6 towers · 14 Skitters, 5 Spitters · Organised, from 8:00 | 1,550 vs 3,385 | ●●● Hard | 0–8 · patient 2–6. 16 seeds: 0–16 · patient 6–10. 52 seeds: 0–52 · patient 23–29 |
 | The same with a Reserve | 1,000 ore, 200 flux · support 1 · 10 Engineers · Flux Pump, Armory, 2 Habitats · 8 Riflemen, 2 Grenadiers | 1,000 ore, 250 flux · Fortress, 6 towers · 14 Skitters, 5 Spitters · Organised, from 8:00 | 2,400 vs 3,385 | ●● Even | 0–8 · patient 8–0. 16 seeds: 1–15 · patient 14–2 |
-| From Rootfall and The Narrows, Bloom 1 | 900 ore, 200 flux · support 2 · 10 Engineers · Habitat, Barracks, Gun Turret, Flux Pump, Armory · 4 Riflemen | 1,000 ore, 250 flux · Fortress, 6 towers · 12 Skitters, 5 Spitters · Organised, from 8:00 | 2,000 vs 3,305 | ●● Even | 1–7 · patient 3–5. 16 seeds: 1–15 · patient 5–11 |
-| The same with a Reserve | 1,200 ore, 200 flux · support 2 · 10 Engineers · 2 Habitats, Barracks, Gun Turret, Flux Pump, Armory · 8 Riflemen, 2 Grenadiers | 1,000 ore, 250 flux · Fortress, 6 towers · 12 Skitters, 5 Spitters · Organised, from 8:00 | 2,850 vs 3,305 | ● Favourable | 2–6 · patient 8–0. 16 seeds: 3–13 · patient 16–0 |
+| From Rootfall and The Narrows, Bloom 1 | 900 ore, 200 flux · support 2 · 10 Engineers · 2 Habitats, Barracks, Flux Pump, Armory · 8 Riflemen, 2 Grenadiers (the column and the Muster yard) | 1,000 ore, 250 flux · Fortress, 6 towers · 12 Skitters, 5 Spitters · Organised, from 8:00 | 2,450 vs 3,305 | ●● Even | 2–6 · patient 8–0. 16 seeds: 5–11 · patient 14–2. 52 seeds: 21–31 · patient 44–8 |
+| The same with a Reserve | 1,200 ore, 200 flux · support 2 · 10 Engineers · 3 Habitats, Barracks, Flux Pump, Armory · 12 Riflemen, 4 Grenadiers | 1,000 ore, 250 flux · Fortress, 6 towers · 12 Skitters, 5 Spitters · Organised, from 8:00 | 3,300 vs 3,305 | ● Favourable | 7–1 · patient 8–0. 16 seeds: 15–1 · patient 16–0 |
 | Centre: from The Narrows alone (the western systems held), Bloom 1 | 700 ore, 200 flux · support 1 · 10 Engineers · Flux Pump, Habitat | 1,000 ore, 250 flux · Fortress, 6 towers · 14 Skitters, 5 Spitters · Organised, from 8:00 | 1,175 vs 3,385 | ●●●● Desperate | 0–8 · patient 2–6. 16 seeds: 0–16 · patient 2–14 |
 | The same with a Reserve | 1,000 ore, 200 flux · support 1 · 10 Engineers · Flux Pump, Habitat · 4 Riflemen, 2 Grenadiers | 1,000 ore, 250 flux · Fortress, 6 towers · 14 Skitters, 5 Spitters · Organised, from 8:00 | 1,925 vs 3,385 | ●● Even | 0–8 · patient 5–3. 16 seeds: 0–16 · patient 10–6 |
-| Pact: from Rootfall and the corridor, the host called, Bloom 1 | 900 ore · support 2 · 10 Engineers · Habitat, Barracks, Gun Turret, Armory · 4 Riflemen · the Accord host | 1,000 ore, 250 flux · Fortress, 6 towers · 14 Skitters, 5 Spitters · Organised, from 8:00 | 1,725 vs 3,385 | ●● Even | 7–1 · patient 8–0 |
+| Pact: from Rootfall and the corridor, the host called, Bloom 1 | 900 ore · support 2 · 10 Engineers · 2 Habitats, Barracks, Armory · 8 Riflemen, 2 Grenadiers · the Accord host | 1,000 ore, 250 flux · Fortress, 6 towers · 14 Skitters, 5 Spitters · Organised, from 8:00 | 2,175 vs 3,385 | ● Favourable | 7–1 · patient 8–0. 16 seeds: 12–4 · patient 16–0 |
 
 | Trigger | Speaker | Line |
 |---|---|---|
@@ -2369,18 +2385,22 @@ node scripts/campaignsim.mjs odds   [row filter] [--seeds 8] [--cache games.json
   holds until the enemy has come out. A case is judged by the better of the two, because a human can choose.
 - A policy plays a whole campaign with the rule engine, choosing operations by a fixed script and deciding each
   battle by simulation, and prints the route, turns, defeats and final kit.
-- `odds` measures the variant rows of section 6 and the extra levers of 9.3 (87 battles) with both profiles,
+- `odds` measures the variant rows of section 6 and the extra levers of 9.3 (93 battles) with both profiles,
   prints each row's band beside its marks and checks the targets of 9.2. With `--battles` it measures every battle
-  the policies met instead. `--emit` prints `overrides.js` entries.
+  the policies met instead. `--emit` prints `overrides.js` entries. With `--cache` every game is kept in a file
+  under its row and a fingerprint of the battle's two kits, so after a change to a rule or a table only the
+  battles it touched are played again.
 - **Bands.** Wins of the better profile, scaled to 6 games: 4.5 or more Favourable, 2.5 or more Even, 0.5 or more
   Hard, less Desperate. On 8 seeds that is 6 to 8 wins, 4 or 5, 1 to 3, and 0.
 
 **Where the numbers in this document come from.** Since 2026-12-14 every stand-in figure is a result of
-`campaignsim` on the shipped rules and maps: the 87 rows of `odds` with 8 seeds and both profiles (1,392 games),
-19 of them again with 16 seeds and four with 32, six retake battles with `case`, and 30 whole campaigns with
-`policy`. The first two revisions of this document were written from a scratch model beside a scratch copy of
-the simulation (154 runs of 6 seeds, 924 games), which is not in the repository. Section 9.3 calls that the first
-measurement. Its figures were in wins of 6. Where one of them did not hold, 9.3 and 9.4 say so.
+`campaignsim` on the shipped rules and maps: the 93 rows of `odds` with 8 seeds and both profiles (1,488 games),
+19 of them again with 16 seeds, four with 32 and two with 52, and 30 whole campaigns with `policy`. The second
+road at Marrow Gate (4.4) was added after that run. The four battles it changes were measured again with 16 seeds,
+and the war policy was played again. The first two revisions of this document were written from a scratch model
+beside a scratch copy of the simulation (154 runs of 6 seeds, 924 games), which is not in the repository. Section
+9.3 calls that the first measurement. Its figures were in wins of 6. Where one of them did not hold, 9.3 and 9.4
+say so.
 
 ### 9.2 Targets
 
@@ -2409,14 +2429,14 @@ run with 16 seeds because a decision hangs on them. The points that carry the de
 
 | Lever | Measured (wins of 8, or of 16 where it says so) |
 |---|---|
-| **Sides** (support and feeding together) | Brink from one side 4, from two with the militia 8. Rootfall at Bloom 1 from one side 1 of 16, from two 16 of 16. Pale Ford on turn 1: 4, after one western neighbour 7 or 8, after both 8. Cinder Step retaken at Bloom 1 from Anchor alone 0, from three sides 6. Marrow Gate is the exception: from Rootfall 6 of 16, from Rootfall and The Narrows 5 of 16 |
-| **A Reserve** | Brink thin 4 → 7. Rootfall from one side 1 → 8 (Bloom 1) and 4 → 8 (Bloom 0). Rootfall at Bloom 3 from two sides 3 → 16 of 16. Rootfall from Marrow Gate at Bloom 2: 0 → 7. The Narrows 1 → 5. Marrow Gate, of 16: from The Narrows 2 → 10, from Rootfall 6 → 14, from both 5 → 16. Glass Verge 4 → 8. Chime Deep 4 → 7. The one-door finale 0 → 3. The two-door finale at the Gathering's cap 3 → 16 of 16 |
+| **Sides** (support and feeding together) | Brink from one side 4, from two with the militia 8. Rootfall at Bloom 1 from one side 1 of 16, from two 16 of 16. Pale Ford on turn 1: 4, after one western neighbour 7 or 8, after both 8. Cinder Step retaken at Bloom 1 from Anchor alone 0, from three sides 6. Marrow Gate, of 16: from Rootfall 6, from Rootfall and The Narrows 14 (5 before the second road: exception 1) |
+| **A Reserve** | Brink thin 4 → 7. Rootfall from one side 1 → 8 (Bloom 1) and 4 → 8 (Bloom 0). Rootfall at Bloom 3 from two sides 3 → 16 of 16. Rootfall from Marrow Gate at Bloom 2: 0 → 7. The Narrows 1 → 5. Marrow Gate, of 16: from The Narrows 2 → 10, from Rootfall 6 → 14, from both 14 → 16. Glass Verge 4 → 8. Chime Deep 4 → 7. The one-door finale 0 → 3. The two-door finale at the Gathering's cap 3 → 16 of 16 |
 | **The Bloom** | Rootfall from two sides, of 16: Bloom 1: 16. Bloom 2: 9. Bloom 3: 3. Cinder Step retaken from Anchor alone: Bloom 0: 6. Bloom 1: 0 |
 | **Cut off** | The Narrows 1 → 8. Tallow Drift, Sunder Rock, Brink, Glass Verge, Lantern Shoal: 8 |
 | **The Gate brood** | The finale from Rootfall alone 0 (3 with a Reserve). With Marrow Gate taken 13 of 16 |
 | **The Gathering** | Two-door finale after 0, 1, 2 and 3 turns, of 16: 13, 8, 2, 3 (of 32: 26, 13, 3, 7). With a Reserve: 8, 8, 7, 8 (16 of 16 at the cap). With relief at the cap 12 of 16 |
 | **The militia** | Brink with it 8 (one side without it 4). Sunder Rock 8 |
-| **The host** | Marrow Gate 8 (2 with the same kit and no host). The Pact finale from Rootfall and the corridor 6, 5 after 2 turns of the Gathering, 8 with a Reserve |
+| **The host** | Marrow Gate 16 of 16 (3 of 16 with the same kit and no host). The Pact finale from Rootfall and the corridor 6, 5 after 2 turns of the Gathering, 8 with a Reserve |
 | **The second door** | Marrow Gate 13 of 16. The Pact host 6. Lantern Shoal with Accord technology (the war finale, with the Gate brood present) 4. No second door 0. No Rootfall 0 (1 with a Reserve, 0 with the host) |
 | **Sites** | The Narrows with a Reserve 5, and 7 with the Muster yard as well. Cinder Step retaken at Bloom 1: 0, and 2 with the flux fields behind you. A defence at Garrison 0: 6 with the ore world behind it, 8 with the Muster yard, 0 with neither |
 | **Command** | Western Outposts under Scattered commanders 8. The same ground as a Camp under an Organised commander, from one side: Tallow Drift 7, Cinder Step 6 at Bloom 0 and 0 at Bloom 1. Relief, which lowers Command one step and brings the Reserve kit: 8 |
@@ -2428,7 +2448,7 @@ run with 16 seeds because a decision hangs on them. The points that carry the de
 |---|---|---|
 | The two gentle turn-1 targets: 6 of 6 | 8 of 8 each | Yes |
 | Pale Ford on turn 1: 3 or 4 of 6 | 4 of 8 | Yes |
-| One side against two or three: at least 3 of 6 apart | Pale Ford 4 and 8. Brink 4 and 8. Rootfall 1 and 8. Cinder Step retaken at Bloom 1: 0 and 6 | Yes, except at Marrow Gate (6 and 5 of 16): exception 1 |
+| One side against two or three: at least 3 of 6 apart | Pale Ford 4 and 8. Brink 4 and 8. Rootfall 1 and 8. Cinder Step retaken at Bloom 1: 0 and 6. Marrow Gate 6 and 14 of 16 | Yes. At Marrow Gate only since the second road (exception 1), and only just: on 52 seeds 23 and 44, which is 2.7 and 5.1 of 6 |
 | Cut off: at least 5 of 6 | 8 of 8 in all six rows | Yes |
 | A Reserve on a battle marked Hard: at least 3 of 6 better | Rootfall 4 → 8 and 1 → 8. Marrow Gate from Rootfall 6 → 14 of 16. The finale after 1, 2 and 3 turns of the Gathering 3 → 8, 1 → 7 and 2 → 8 | Yes |
 | Each Bloom level at Rootfall visibly worse, and winnable again with a Reserve | 16, 9 and 3 of 16. With a Reserve at Bloom 3: 16 of 16 | Yes. On 8 seeds Bloom 2 read 6 of 8 |
@@ -2438,25 +2458,49 @@ run with 16 seeds because a decision hangs on them. The points that carry the de
 | Defence at Garrison 1 or more behind a full kit: at least 5 of 6 | 8 of 8 in three rows | Yes |
 | Defence at Garrison 0 with a thin kit: 0 or 1 of 6, and marked Desperate | 0 of 8 in three rows, all marked Desperate (two by override) | Yes |
 | Retaking from one side 1 or 2 of 6, with relief at least 5 of 6 | Cinder Step at Bloom 1: 0 from Anchor with nothing else held, 2 with Tallow Drift held, 8 with relief | Partly: exception 3 |
-| The threat marks: the stand-in's band or the next one in 95 percent | 87 of 87 rows, and all six retake battles | Yes |
+| The threat marks: the stand-in's band or the next one in 95 percent | 93 of 93 rows | Yes |
 | Three whole-campaign policies finish by different final doors | North, Pact and war: 6 of 6 campaigns each | Yes |
 
-`campaignsim odds` on 8 seeds still prints eight rows as outside their target. Rootfall at Bloom 2 (6 of 8) is in
-its target on 16 seeds. The finale after two turns of the Gathering (1 of 8, where the tool asks for 1 of 6) and
-at the cap (2 of 8, above the row before it) are the last step of the ladder above. One row is exception 1, two
-are exception 2, and two are exception 3: the tool's retake rows are the Bloom 0 case, and its cap rows ask for
-about 3 of 6.
+`campaignsim odds` on 8 seeds prints three rows as outside their target. Rootfall at Bloom 2 (6 of 8) is in its
+target on 16 seeds. The finale after two turns of the Gathering (1 of 8, where the tool asks for 1 of 6) and at
+the cap (2 of 8, above the row before it) are the last step of the ladder above. The tool's rows and targets
+follow exceptions 2 and 3: it asks of the finale at the cap with a Reserve or with relief only that it is at
+least 3 of 6, and it measures retaking at Bloom 1 (rows 6.16j to 6.16n; the Bloom 0 battles are 6.16o to 6.16q).
 
 **The three exceptions**
 
-1. **A second side does not show at Marrow Gate.** From Rootfall alone the patient stand-in won 6 of 16, from
-   Rootfall and The Narrows 5 of 16. A Fortress garrison comes out once, at 8:00, with everything it has built
-   by then. Against that, a forward base (a Barracks, a Gun Turret, 200 ore, two Skitters fewer) weighs about as
-   much as 200 ore in the enemy bank. Moving the first attack to 5:00, 6:00 or 10:00, a bank of 700 and an Elite
-   commander were all tried (table below). None separated the two rows, except where the one-side row had dropped
-   to zero. The numbers that would separate them (the forward base, the feeders) belong to every battle on the map
-   and were left alone. What the approach decides at Marrow Gate is how sure a Reserve is (10, 14 and 16 of 16 from
-   The Narrows, from Rootfall and from both), and which sites and which ally you bring.
+1. **A second side did not show at Marrow Gate, and does since the second road.** With the forward base of
+   every other battle, the patient stand-in won 6 of 16 from Rootfall alone and 5 of 16 from Rootfall and The
+   Narrows (23 and 10 of 52), and the card marked the first Hard and the second Even. Two causes were found.
+   - *A forward base does not reach the fight.* A Fortress garrison comes out once, at 8:00. At that moment the
+     stand-in's army was worth 4,490 ore from one side and 4,504 from two (12 seeds), against 5,446 and 5,383.
+     The 200 ore and the Barracks had become six more Engineers, and all that was left of the second side was two
+     Skitters fewer. Moving the first attack to 5:00, 6:00 or 10:00, a bank of 700 and an Elite commander had been
+     tried before (table below). None separated the rows.
+   - *The Gun Turret misled the stand-in.* A computer player builds one tower for each base, the main base first.
+     In the corner pocket of Crater Rim that placement mostly fails, and then it builds none: from one side it
+     had no tower at 8:00 in 9 games of 12 and none at its second base in any. With the forward base's turret
+     already beside its Command Yard, its own tower stood at its second base in 12 of 12. The sortie goes for the
+     nearest structure, and that was now the tower: in 34 games of 34, against 3 of 34 from one side. Over 102
+     games (one side, two sides, and two sides without the turret) the stand-in won 12 of the 49 in which the
+     sortie went for a tower and 26 of the other 53. Without the turret two sides won 28 of 52. With the turret
+     and no tower at the second base 20. With the turret in a far corner of the base 17. Why the fight at the
+     tower goes worse was looked at in single replays only: the garrison reaches the tower in one body and the
+     stand-in's army walks into it.
+
+   So the turret had to go, and what takes its place had to be something that is still there at 8:00, which is
+   soldiers. A column of 2 Riflemen won 30 of 52, 4 Riflemen 33, 4 Riflemen and 2 Grenadiers 44. The last is the
+   rule (4.4). With it the stand-in's army at 8:00 is worth 5,079, and two sides win 14 of 16 against 6 (44 of
+   52 against 23, and 21 against 0 with the default profile). With a Reserve as well 16 of 16, where the default
+   profile went from 3 to 15. The Pact road from Rootfall and the corridor went from 6 to 18 of 52 without the
+   host (3 of 16), and is 16 of 16 with it. From three sides (two columns, on the war road at Bloom 2 with both
+   upgrades) it was 16 of 16 with either profile. One side is unchanged: no forward base, no column.
+
+   The rule names Marrow Gate alone. The Narrows is the other Fortress, and the same column was measured there
+   (16 seeds): from Pale Ford at Bloom 0 it went from 3 to 12, at Bloom 1 from 4 to 6, with a Reserve from 9 to
+   15. That makes the first fortress of the centre road easy where 4.17 wants it to cost a Reserve, and at The
+   Narrows the card never ranked a worse approach above a better one. Leaving out its turret and adding nothing
+   gave 2 of 16 at Bloom 0 and 9 at Bloom 1, where the shipped kit gives 3 and 4: not settled on 16 seeds (9.4).
 2. **A Reserve cancels the Gathering.** At the cap a Reserve won 16 of 16 and relief 12 of 16, where the target was
    about 3 of 6. No value tried brought the Reserve row down: at 100 ore and 1 Ravager per turn it was still
    7 of 8, while the finale without a Reserve went 7, 2, 0, 0. The Reserve's six soldiers stand in your base from
@@ -2474,7 +2518,8 @@ about 3 of 6.
 **Numbers that were changed because of a measurement**
 
 The first seven questions are from the first measurement and are in wins of 6. The last four are from 2026-12-14
-and are in wins of 8, or of 16 where it says so.
+and are in wins of 8, or of 16 or 52 where it says so. The rows of 52 are the patient profile on seeds 1 to 34 and
+101 to 118.
 
 | Question | Tried | Result | Decision |
 |---|---|---|---|
@@ -2501,7 +2546,12 @@ and are in wins of 8, or of 16 where it says so.
 | | Bank 900 | Of 16: from The Narrows 2, with a Reserve 10. From Rootfall 6 and 14. From both 5 and 16. With the host 8 of 8, with the same kit and no host 2 | **Chosen** |
 | Can a second side be made to show at Marrow Gate? | Bank 900, first attack at 10:00 | One side 0, two sides 2 | No |
 | | Bank 900, first attack at 5:00 | One side 0, two sides 4. With a Reserve from Rootfall 5, from The Narrows 0 | No: a gap only because one side fell to 0, and the Reserve stopped working |
-| | Bank 700, first attack at 5:00 | One side 4, two sides 4 | No. Left as exception 1. The briefings also name six towers and eight minutes |
+| | Bank 700, first attack at 5:00 | One side 4, two sides 4 | No. The briefings also name six towers and eight minutes |
+| | Bank 900, the forward base without its Gun Turret | Of 52: one side 23, two sides 28 (10 with the turret) | No longer worse, and no better |
+| | The turret in a far corner of the base. The turret kept, and no tower of the stand-in's at its second base | Of 52: 17 and 20 | No: both halves of the harm are real, and neither is a kit |
+| | A column in place of the turret: 2 Riflemen. 4 Riflemen | Of 52: 30 and 33 | Not clearly better than one side |
+| | A column of 4 Riflemen and 2 Grenadiers in place of the turret | Of 52: 44. Of 16: 14, with a Reserve 16, under the Pact 16 with the host and 3 without | **Chosen**: the second road (4.4, exception 1) |
+| | The same column at The Narrows as well | Of 16: at Bloom 0 3 → 12, at Bloom 1 4 → 6, with a Reserve 9 → 15 | Not adopted: the centre road's first fortress would no longer ask for a Reserve |
 | How hard should each turn of the Gathering bite? | 100 ore and 1 Ravager (the first value) | After 0 to 3 turns: 7, 2, 0, 0. With a Reserve at the cap 7 | Too steep after one turn |
 | | 1 Ravager, no ore | Of 16: 13, 6, 3, 7. With a Reserve at the cap 16 | No: the cap was no harder than one turn |
 | | 50 ore and 1 Ravager | Of 16: 13, 8, 2, 3. With a Reserve at the cap 16, with relief 12 | **Chosen** |
@@ -2509,8 +2559,8 @@ and are in wins of 8, or of 16 where it says so.
 | | The Camp row as 6 Skitters and 1 Spitter, as 8 and 1, as 8 and 2 | 0, 1, 0. From three sides 8, 7, 8 | No: it changes every Camp on the map and the cliff stays |
 | | No change, measured at Bloom 1 | 0. With Tallow Drift held 2. From three sides 6. With relief 8 | **Chosen**, with an override for the first row (exception 3) |
 
-**The threat formula against the measurements.** Over the 93 battles (the 87 rows of `odds` and the six retake
-battles), taking the better profile as the stand-in's band (9.1):
+**The threat formula against the measurements.** Over the 93 rows of `odds`, each at the number of seeds its
+table row gives (8 or 16), taking the better profile as the stand-in's band (9.1):
 
 | Formula against stand-in | Cases |
 |---|---|
@@ -2518,8 +2568,14 @@ battles), taking the better profile as the stand-in's band (9.1):
 | One band apart | 32 (24 of them harsher than the stand-in) |
 | Two or more bands apart | 2 |
 
-The marks a card shows are in the stand-in's band in 62 and one band away in 31. The two misses and one more row
-ship as hand-entered overrides (4.8):
+The marks a card shows are in the stand-in's band in 62 and one band away in 31. The counts are the same as before
+the second road: with it the Pact host at Marrow Gate moved into the stand-in's band (Favourable), and the same
+battle without the host moved out of it (Even on the card, 3 of 16: the column lifted the card one band and the
+stand-in from 6 to 18 of 52, which is still Hard). Marrow Gate from two sides was one band kind (Even on the card,
+5 of 16) and is now one band harsh (Even, 14 of 16). Seven cards read one band kinder than the stand-in: the Pact
+road to Marrow Gate without the host, The Narrows from Pale Ford at Bloom 0 and at Bloom 1, Rootfall from two
+sides at Bloom 3, Rootfall from Marrow Gate and Brink, the finale without Rootfall with the host, and Cinder Step
+retaken with Tallow Drift held. The two misses and one more row ship as hand-entered overrides (4.8):
 
 | Battle | Formula | Stand-in | Override |
 |---|---|---|---|
@@ -2544,6 +2600,9 @@ Desperate and the stand-in Hard, so the card shows the formula again.
   Rootfall with Marrow Gate and Lantern Shoal.
 - The north policy spends its Reserve at Marrow Gate, reaches Deepbriar at the Gathering's cap without one, loses
   there once or twice and wins with relief or on the next try. That is the price 4.10 describes.
+- Only the war policy attacks Marrow Gate from two sides (from The Narrows and Rootfall, at Bloom 2 or 3, without
+  a Reserve). It was played again with the second road. Its row did not change. It took the Gate at the first
+  attempt in three campaigns of six, where it had been two, and at the second attempt in the others.
 - The rushes do not finish. The stand-in cannot win Deepbriar from Rootfall alone or without Rootfall, and the
   policy keeps trying. The two rush rows are from the run before the two changes of this measurement. Neither
   change helps a rusher: Marrow Gate is harder now, and the one-door finale is 0 of 8 before the Gathering starts.
@@ -2592,19 +2651,23 @@ the seat.
     campaigns, and the Pact finale is Favourable or Even in every row of 6.15. The Pact has a price in the story
     and in the ending. Whether it also needs one on the map is a playtest question. The knobs: the host's kit, and
     the turn from which the Pact can be signed.
-11. **A second side does not show at Marrow Gate** (exception 1 of 9.3). There the pillar holds through the
-    Reserve, the sites and the host, not through support. A fix needs a forward base that still matters at 8:00,
-    which is a rule in `setup.js`, not a table value.
+11. **The second road is one battle's rule** (exception 1 of 9.3). The two findings behind it are general: a
+    forward base adds nothing to the stand-in's army by 8:00, and a tower of its own draws a Fortress sortie onto
+    its second base. The Narrows, the other Fortress, keeps the ordinary forward base. Its two rows from Pale Ford
+    read one band kind (Even on the card, 3 and 4 of 16), and with the column they were 12 and 6. Whether the
+    centre road should be that much easier is a design decision, not a number. Half of the old gap at the Gate
+    was the stand-in's own tower habit (`ai.js`), which a person does not have: for a person the column may be
+    worth more than the card says. Playtests decide whether two sides at the Gate are now too generous.
 12. **Retaking is a knife edge** (exception 3 of 9.3), and so is any battle fought with the 400-ore kit: two
     Skitters and a Spitter turn 6 of 8 into 0 of 8. The lost camp's fort and Command are in `rules.js`. A gentler
     slope needs the lost camp to scale with what you bring, which is also a rule.
 13. **Command is a weak lever for the stand-in.** Tallow Drift as a Camp under an Organised commander is 7 of 8
     where the first measurement said 1 of 6, and an Elite Marrow Gate was easier than an Organised one. The
     formula's Command weights were fitted to the first measurement and may now be on the harsh side.
-14. **The tool lags the document in two places.** `campaignsim` measures the retake rows at Bloom 0 and checks the
-    finale at the cap against "about 3 of 6", so `odds` keeps printing four rows as outside their target
-    (6.16j, 6.16l, 9.3e, 9.3f). Its rows and targets should follow 9.3: retake rows at Bloom 1, and the cap rows
-    as "at least 3 of 6 with a Reserve or relief".
+14. **The Pact road to Marrow Gate without the host reads one band kind.** Even on the card, 3 of 16 and 18 of
+    52 for the stand-in. The Pact gave up the flux fields, so the stand-in reaches 8:00 one Armor level behind
+    (measured), and strength does not count research that has not happened yet. The same holds for any Fortress
+    attacked without Tallow Drift. The host is the Pact's answer here (16 of 16, marked Favourable).
 
 ---
 
@@ -2671,7 +2734,7 @@ packs `src`, `test`, `docs` and `scripts` whole, so the source tarball needs no 
 | `test/rooms.test.js` (existing) | A client command with `t` in `SYSTEM_CMDS` is dropped |
 | `test/campaign-rules.test.js` | The supply search and every cut case of 3.4. Starting strengths equal the table in 3.3. The enemy phase follows the order of 4.11 and is deterministic. A legal operation always exists. Anchor is never a strike target. Strike targeting and resolution. A defence won in person skips the next announcement. The Gathering starts the turn after Rootfall is first taken and stops at 3. A system lost to a strike becomes a Camp under an Organised commander. A cut-off system never changes owner by itself. The Bloom gains a pip on every turn, also after a defeat and a Withdraw. Wren Hold's deadline. The three Accord stances, the corridor and the closing of the offer. Board favour and both dispatches. A Withdraw before 6:00 does not count towards relief. Scripted policies that win every battle finish in the turn counts of 4.2 |
 | `test/campaign-teaching.test.js` | The rule engine plays the balanced route turn by turn and checks every report: at most one beat, at most two status lines, and no header element or rule named before the turn that introduces it (4.2) |
-| `test/campaign-setup.test.js` | Every number on a card equals the number in the setup built for it. Every system in supply and cut off, at support 1 to 3, at Bloom 0 to 3, and every defence at Garrison 0 to 3 builds a game with `scenarioSkipped === 0`, a supply limit at least 6 above the starting supply, and the same hash twice. The first-attack time on the card equals the merged `first` of the computer seat. Each threat mark of the measured cases of 9.3 is within one step of the measured band |
+| `test/campaign-setup.test.js` | Every number on a card equals the number in the setup built for it. Every system in supply and cut off, at support 1 to 3, at Bloom 0 to 3, and every defence at Garrison 0 to 3 builds a game with `scenarioSkipped === 0`, a supply limit at least 6 above the starting supply, and the same hash twice. The first-attack time on the card equals the merged `first` of the computer seat. Each threat mark of the measured cases of 9.3 is within one step of the measured band. The second road of 4.4 applies at Marrow Gate as a Fortress and nowhere else, and no approach to Marrow Gate is marked easier than one that was measured better |
 | `test/campaign-story.test.js` | Every script entry names a known speaker, trigger kind and type id. Every radio line is at most 110 characters and every briefing at most 50 words. Every system has a briefing and both debriefs. Every beat has text |
 | `test/director.test.js` | Each trigger kind fires once on a hand-made event list. Story lines are never dropped. A negative battle seed picks a valid bank variant |
 | `test/tutorial.test.js` | The tutorial setup is deterministic. A bot issues the commands each step expects and every step completes in order. The battle is won within 15 game minutes. The failsafes fire in the situations of 7.5. An early win jumps to the debrief |

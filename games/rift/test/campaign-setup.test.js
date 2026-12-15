@@ -6,7 +6,7 @@ import { createGame, step, hashGame } from '../src/sim/game.js';
 import { TYPES, FACTIONS, COLORS, START_ORE, MAX_SUPPLY } from '../src/sim/data.js';
 import { newAi } from '../src/sim/ai.js';
 import { MAP_INFO } from '../src/sim/maps.js';
-import { SYSTEMS, SYSTEM_IDS, LANES, NEIGHBOURS, FORT, COMMANDS, DOCTRINES, THREAT } from '../src/campaign/map.js';
+import { SYSTEMS, SYSTEM_IDS, LANES, NEIGHBOURS, KIT, FORT, COMMANDS, DOCTRINES, THREAT } from '../src/campaign/map.js';
 import { OVERRIDES } from '../src/campaign/overrides.js';
 import { buildBattle, strength, threat, supplied, fixtureState, battleSeed, round50, clock } from '../src/campaign/setup.js';
 
@@ -255,6 +255,59 @@ test('every defence at Garrison 0 to 3 builds a clean game (both strikers, stren
   assert.ok(built >= 13 * 2 * 4 * 4);
 });
 
+test('the second road at Marrow Gate: a column in place of each Gun Turret of the forward base (4.4)', () => {
+  const kit = (opts, op) => {
+    const { setup, card } = checkCardMatchesSetup(fixtureState(opts), op);
+    checkGame(setup);
+    const k = setup.scenario.seats[0];
+    const count = (list, t) => (list || []).filter((x) => x === t).length;
+    const u = unitTotals(k.units);
+    return { card, turrets: count(k.pre, 'f_turret'), barracks: count(k.pre, 'f_barracks'), rifles: u.f_rifle || 0, grens: u.f_gren || 0, column: card.why.find((m) => m.src === 'column') };
+  };
+  assert.deepEqual(KIT.column, { at: ['gate'], doc: 'fortress', units: [['f_rifle', 4], ['f_gren', 2]] });
+  assert.equal(SYSTEMS.gate.doc, 'fortress');
+  // from Rootfall and The Narrows (support 2): Habitat and Barracks, no turret, and the column beside the Muster yard's four
+  const two = kit({ hold: [...N, 'pale', 'narrows'], bloom: 1 }, { op: 'assault', sys: 'gate' });
+  assert.deepEqual([two.card.you.support, two.turrets, two.barracks, two.rifles, two.grens], [2, 0, 1, 8, 2]);
+  assert.deepEqual(two.column.units, KIT.column.units);
+  assert.ok(!two.card.why.find((m) => m.src === 'forward').pre.includes('f_turret'));
+  // a Reserve comes on top of it
+  const res = kit({ hold: [...N, 'pale', 'narrows'], bloom: 1 }, { op: 'assault', sys: 'gate', reserve: true });
+  assert.deepEqual([res.turrets, res.rifles, res.grens], [0, 12, 4]);
+  // the Pact corridor is a second side too
+  const pact = kit({ hold: ['cinder', 'brink', 'sunder', 'wren', 'rootfall'], bloom: 1, stance: 'pact' }, { op: 'assault', sys: 'gate', host: true });
+  assert.deepEqual([pact.card.you.support, pact.turrets, pact.rifles, pact.grens], [2, 0, 8, 2]);
+  // from three sides (the war road, with Chime Deep): both Barracks, no turret, two columns in one row of the card
+  const three = kit({ hold: [...N, 'pale', 'narrows', 'glass', 'chime'], bloom: 2, stance: 'war' }, { op: 'assault', sys: 'gate' });
+  assert.deepEqual([three.card.you.support, three.turrets, three.barracks, three.rifles, three.grens], [3, 0, 2, 12, 4]);
+  assert.match(three.column.label, /2 columns in place of the Gun Turrets/);
+  // from one side there is no forward base, so no column either
+  for (const hold of [N, [...W, 'narrows']]) {
+    const one = kit({ hold, bloom: 1 }, { op: 'assault', sys: 'gate' });
+    assert.deepEqual([one.card.you.support, one.turrets, one.grens, one.column], [1, 0, 0, undefined]);
+  }
+  // support 3 would bring two columns: reduced from the table, whatever the support
+  for (let support = 2; support < KIT.forward.length; support++) {
+    const towers = KIT.forward[support].filter((t) => t === 'f_turret').length;
+    assert.equal(towers, support - 1, 'one Gun Turret, so one column, for each side after the first');
+  }
+  // every other battle keeps its Gun Turret: the other Fortress, the other battle on Crater Rim, a Garrison camp at
+  // the Gate after it was lost, and the Gate's own defence
+  const lost = fixtureState({ hold: [...N, 'pale', 'narrows'], bloom: 1 });
+  lost.sys.gate = { ...lost.sys.gate, F: 1, cmd: 1, doc: 'garrison' };
+  for (const [state, op] of [
+    [fixtureState({ hold: W }), { op: 'assault', sys: 'narrows' }],
+    [fixtureState({ hold: [...W, 'wren', 'brink', 'rootfall'], bloom: 1 }), { op: 'assault', sys: 'sunder' }],
+    [fixtureState({ hold: [...W, 'wren', 'brink', 'sunder'], bloom: 1 }), { op: 'assault', sys: 'rootfall' }],
+    [lost, { op: 'assault', sys: 'gate' }],
+  ]) {
+    const { card } = checkCardMatchesSetup(state, op);
+    assert.ok(card.you.support >= 2 && card.you.pre.includes('f_turret') && !card.why.some((m) => m.src === 'column'), `${op.sys} keeps its turret`);
+  }
+  const held = kit({ hold: [...N, 'gate'], bloom: 2, strikes: [{ src: 'deepbriar', tgt: 'gate', S: 3 }] }, { op: 'defend', sys: 'gate' });
+  assert.ok(held.turrets >= 2 && !held.column);
+});
+
 test('an ally starts with the ore its card shows', () => {
   const militia = checkCardMatchesSetup(fixtureState({ turn: 5, hold: ['cinder', 'wren', 'tallow'], wren: 'saved', bloom: 1 }), { op: 'assault', sys: 'brink', reserve: true });
   const al = militia.card.allies[0];
@@ -332,11 +385,12 @@ const CASES = [
   ['Rootfall from Marrow Gate and Brink, Bloom 2', { hold: [...W, 'narrows', 'gate', 'brink'], bloom: 2 }, { op: 'assault', sys: 'rootfall' }, 1825, 2697, 2, 3],
   ['Marrow Gate from Rootfall, Bloom 1', { hold: N, bloom: 1 }, { op: 'assault', sys: 'gate' }, 1550, 3385, 3, 3],
   ['Marrow Gate from Rootfall, Reserve', { hold: N, bloom: 1 }, { op: 'assault', sys: 'gate', reserve: true }, 2400, 3385, 2, 1],
-  ['Marrow Gate from Rootfall and The Narrows', { hold: [...N, 'pale', 'narrows'], bloom: 1 }, { op: 'assault', sys: 'gate' }, 2000, 3305, 2, 3],
-  ['Marrow Gate from Rootfall and The Narrows, Reserve', { hold: [...N, 'pale', 'narrows'], bloom: 1 }, { op: 'assault', sys: 'gate', reserve: true }, 2850, 3305, 1, 1],
+  ['Marrow Gate from Rootfall and The Narrows', { hold: [...N, 'pale', 'narrows'], bloom: 1 }, { op: 'assault', sys: 'gate' }, 2450, 3305, 2, 1],
+  ['Marrow Gate from Rootfall and The Narrows, Reserve', { hold: [...N, 'pale', 'narrows'], bloom: 1 }, { op: 'assault', sys: 'gate', reserve: true }, 3300, 3305, 1, 1],
   ['Marrow Gate from The Narrows alone', { hold: [...W, 'narrows'], bloom: 1 }, { op: 'assault', sys: 'gate' }, 1175, 3385, 4, 3],
   ['Marrow Gate from The Narrows, Reserve', { hold: [...W, 'narrows'], bloom: 1 }, { op: 'assault', sys: 'gate', reserve: true }, 1925, 3385, 2, 2],
-  ['Marrow Gate, Pact host', { hold: ['cinder', 'brink', 'sunder', 'wren', 'rootfall'], bloom: 1, stance: 'pact' }, { op: 'assault', sys: 'gate', host: true }, 1725, 3385, 2, 1],
+  ['Marrow Gate, Pact host', { hold: ['cinder', 'brink', 'sunder', 'wren', 'rootfall'], bloom: 1, stance: 'pact' }, { op: 'assault', sys: 'gate', host: true }, 2175, 3385, 1, 1],
+  ['Marrow Gate, Pact, no host', { hold: ['cinder', 'brink', 'sunder', 'wren', 'rootfall'], bloom: 1, stance: 'pact' }, { op: 'assault', sys: 'gate' }, 2175, 3385, 2, 3],
   ['Chime Deep', { hold: [...W, 'narrows', 'glass', 'gate', 'brink', 'rootfall'], stance: 'war', tech: { w: 1, a: 0 } }, { op: 'assault', sys: 'chime' }, 2025, 2500, 2, 2],
   ['Deepbriar north rush', { hold: ['cinder', 'brink', 'rootfall'], bloom: 1, gather: 0 }, { op: 'assault', sys: 'deepbriar' }, 1100, 4795, 4, 4],
   ['Deepbriar one door', { hold: N, bloom: 1, gather: 0 }, { op: 'assault', sys: 'deepbriar' }, 1550, 4795, 4, 4],
@@ -392,6 +446,18 @@ test('measured cases of section 6: strengths and marks as documented, marks with
   }
   assert.ok(measured >= 60);
   assert.ok(same * 2 >= measured, `formula in the stand-in's band for ${same} of ${measured}`);
+});
+
+test('Marrow Gate: the card never marks an approach easier than one the stand-in found better (9.3, exception 1)', () => {
+  const gate = CASES.filter(([, , op, , , marks, band]) => op.sys === 'gate' && op.op === 'assault' && marks !== null && band !== null);
+  assert.ok(gate.length >= 8);
+  for (const [a, , , , , ma, ba] of gate) {
+    for (const [b, , , , , mb, bb] of gate) if (ma < mb) assert.ok(ba <= bb, `"${a}" is marked easier than "${b}" and was measured harder`);
+  }
+  // pillar 1: the second side is a step easier than one side, on the card and for the stand-in (14 against 6 of 16)
+  const row = (name) => gate.find((c) => c[0] === name);
+  const one = row('Marrow Gate from Rootfall, Bloom 1'), two = row('Marrow Gate from Rootfall and The Narrows');
+  assert.ok(two[5] < one[5] && two[6] < one[6]);
 });
 
 test('the three hand-entered overrides of 4.8 apply to exactly their battles', () => {

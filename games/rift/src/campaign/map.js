@@ -83,6 +83,12 @@ export const KIT = {
   reserve: { ore: 300, units: [['f_rifle', 4], ['f_gren', 2]] }, // a committed Reserve, and the relief kit (4.15)
   // forward base by support (assault, relief)
   forward: [[], [], ['f_supply', 'f_barracks', 'f_turret'], ['f_supply', 'f_barracks', 'f_turret', 'f_barracks', 'f_turret']],
+  // The second road (4.4): in an assault on a system of `at` while its doctrine is `doc`, each Gun Turret of the
+  // forward base is left out and a column of soldiers stands in your base in its place. Marrow Gate's garrison comes
+  // out once, at 8:00: by then a forward base has added nothing to your army, and its turret sent the stand-in's own
+  // tower to its second base, where the sortie then struck. With it two sides measured worse than one (9.3,
+  // exception 1). The Narrows is not in `at`: the same column made the centre road's first fortress easy
+  column: { at: ['gate'], doc: 'fortress', units: [['f_rifle', 4], ['f_gren', 2]] },
   // Garrison base (defence), cumulative by Garrison 0..3 (4.9); the Command Yard is the starting hub
   garrison: {
     pre: [['f_supply'], ['f_barracks', 'f_turret', 'f_turret'], ['f_armory', 'f_turret', 'f_turret'], ['f_foundry']],

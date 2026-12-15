@@ -348,7 +348,16 @@ function yourMods(state, op, X, sup, mods, sp) {
     for (let i = 0; i <= g; i++) { pre.push(...KIT.garrison.pre[i]); units.push(...KIT.garrison.units[i].map((u) => u.slice())); }
     mods.push({ seat: 0, src: 'garrison', label: `Garrison ${g} base`, pre, units });
   } else if (KIT.forward[sp.support].length) {
-    mods.push({ seat: 0, src: 'forward', label: `forward base, support ${sp.support}`, pre: KIT.forward[sp.support].slice() });
+    // the second road (4.4): at Marrow Gate while it is a Fortress, a column of soldiers for each Gun Turret
+    const tower = FACTIONS.forge.tower, col = KIT.column;
+    const marches = op.op === 'assault' && col.at.includes(X) && state.sys[X].doc === col.doc;
+    const columns = marches ? KIT.forward[sp.support].filter((t) => t === tower).length : 0;
+    const pre = KIT.forward[sp.support].filter((t) => !columns || t !== tower);
+    mods.push({ seat: 0, src: 'forward', label: `forward base, support ${sp.support}`, pre });
+    if (columns) {
+      mods.push({ seat: 0, src: 'column', label: `the second road: ${columns > 1 ? `${columns} columns` : 'a column'} in place of the ${TYPES[tower].name}${columns > 1 ? 's' : ''}`,
+        units: times(col.units, columns) });
+    }
   }
   if (holds(state, sup, 'tallow')) mods.push({ seat: 0, src: 'fluxFields', label: 'flux fields: a Flux Pump', pre: KIT.fluxFields.pre.slice() });
   if (holds(state, sup, 'sunder')) {

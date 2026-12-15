@@ -2,7 +2,7 @@
 // and 9.3, the targets of 9.2 and the scripted policies. No battle is simulated here (campaignsim is not part of CI).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { bandOf, ROWS, TARGETS, POLICIES, routeOp, policyTurn } from '../scripts/campaignsim.mjs';
+import { bandOf, ROWS, TARGETS, POLICIES, routeOp, policyTurn, kitHash } from '../scripts/campaignsim.mjs';
 import { buildBattle, fixtureState } from '../src/campaign/setup.js';
 import { newCampaign, finishTutorial, reportFor, isLegal, launch, applyResult, enemyPhase, applyFree } from '../src/campaign/rules.js';
 import { SYSTEMS } from '../src/campaign/map.js';
@@ -24,6 +24,42 @@ test('every measured row builds its battle, ids are unique and every target name
     assert.ok(setup.players.length >= 2, r.id);
   }
   for (const t of TARGETS) for (const id of t.rows) assert.ok(ids.has(id), `${t.what}: row ${id}`);
+});
+
+test('rows and targets follow 9.3: retaking is measured at Bloom 1, the finale at the cap has a floor', () => {
+  const row = (id) => ROWS.find((r) => r.id === id);
+  // 4.9: a system cannot fall before the end of turn 5, so Bloom 1 is the retake that happens
+  for (const id of ['6.16j', '6.16k', '6.16l', '6.16m', '6.16n']) {
+    assert.deepEqual([row(id).op.sys, row(id).opts.bloom, row(id).opts.lost], ['cinder', 1, ['cinder']], id);
+  }
+  assert.equal(buildBattle(fixtureState({ ...row('6.16j').opts, seed: 1 }), row('6.16j').op).card.threat.marks, 4);
+  const target = (id) => TARGETS.filter((t) => t.rows.length === 1 && t.rows[0] === id);
+  for (const id of ['9.3e', '9.3f']) {
+    const [t, ...rest] = target(id);
+    assert.equal(rest.length, 0, id);
+    assert.match(t.what, /at least 3 of 6/);
+    assert.deepEqual([2.9, 3, 6].map((w) => t.ok(() => w)), [false, true, true], id);
+  }
+  const [alone] = target('6.16j');
+  assert.deepEqual([[0, 4], [1, 4], [2, 4], [0, 3]].map(([w, m]) => alone.ok(() => w, () => m)), [true, true, false, false]);
+  // every row says how many seeds its documented result has
+  for (const r of ROWS) assert.ok([8, 16].includes(r.doc.n) && r.doc.d <= r.doc.n && r.doc.p <= r.doc.n, r.id);
+});
+
+test('kitHash: the cache key of odds follows the kits of a battle and not its seed', () => {
+  const N = ['cinder', 'tallow', 'brink', 'sunder', 'rootfall'];
+  const kit = (opts, op, seed = 1) => kitHash(buildBattle(fixtureState({ ...opts, seed }), op).setup);
+  const gate = { op: 'assault', sys: 'gate' };
+  const one = kit({ hold: N, bloom: 1 }, gate);
+  assert.match(one, /^[0-9a-f]{8}$/);
+  assert.equal(kit({ hold: N, bloom: 1 }, gate, 99), one);
+  const others = [
+    kit({ hold: N, bloom: 2 }, gate), // the enemy's bank
+    kit({ hold: N, bloom: 1 }, { ...gate, reserve: true }), // your units
+    kit({ hold: [...N, 'pale', 'narrows'], bloom: 1 }, gate), // a second side
+    kit({ hold: N, bloom: 1 }, { op: 'assault', sys: 'deepbriar' }), // another battle
+  ];
+  assert.equal(new Set([one, ...others]).size, others.length + 1);
 });
 
 test('policies: routes are real systems and the first turn takes the first route target', () => {
