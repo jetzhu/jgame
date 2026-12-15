@@ -19,6 +19,9 @@
     .fac { border-left: 4px solid; padding-left: 14px; } .fac.forge { border-color: #ffd23a; } .fac.thorn { border-color: #8bd64a; } .fac.lumen { border-color: #8fe8ff; }
     ul.keys li { margin: 3px 0; }
     .back { display: inline-block; margin-bottom: 16px; }
+    table.controls td:first-child { font-weight: 600; width: 24%; } table.controls td { vertical-align: top; }
+    table.controls tr.grp th { color: #3fd0ff; padding-top: 16px; font-size: .95rem; }
+    @media (max-width: 600px) { table.controls { font-size: .8rem; } table.controls th, table.controls td { padding: 5px 4px; } }
   </style>
 </head>
 <body>
@@ -31,34 +34,55 @@
     <p>Each side starts with a main base and a few workers. Gather <b>ore</b> (amber nodes) and <b>flux</b> (green vents; build an extractor on the vent first), build supply structures to raise your supply cap, build production structures, train an army and <b>destroy every enemy structure</b>. Players on the same team share vision and win together.</p>
 
     <h2>Controls</h2>
-    <ul class="keys">
-      <li><b>Select:</b> left click, or drag a box. <kbd>Shift</kbd>+click adds or removes. Double click (or <kbd>Ctrl</kbd>+click) selects all of that type on screen.</li>
-      <li><b>Order:</b> right click. It does the sensible thing: move, attack an enemy, gather from an ore node or your own finished extractor (the pointer turns into a hand when the selected workers can gather there), resume or repair a structure, set a rally point for a selected structure.</li>
-      <li><kbd>A</kbd> then click: attack-move (fight anything on the way). <kbd>M</kbd> move, <kbd>S</kbd> stop, <kbd>H</kbd> hold position. <kbd>Shift</kbd> queues orders.</li>
-      <li>Workers: <kbd>B</kbd> opens the build menu, then the structure's key. <kbd>G</kbd> gather, <kbd>C</kbd> return cargo, <kbd>R</kbd> repair (Forge Union).</li>
-      <li>Structures: the key on each button trains or researches. <kbd>Shift</kbd>+click queues 5. <kbd>Esc</kbd> cancels the last item.</li>
-      <li><kbd>Ctrl</kbd>+<kbd>1</kbd>–<kbd>9</kbd> sets a control group, <kbd>1</kbd>–<kbd>9</kbd> selects it (twice to jump there). <kbd>F1</kbd> next idle worker, <kbd>Space</kbd> last alert.</li>
-      <li>Camera: arrow keys, screen edges, middle-drag, or the minimap. Mouse wheel or <kbd>+</kbd>/<kbd>-</kbd> to zoom.</li>
-      <li>Touch: see <a href="#touch">Play on a phone or tablet</a> below.</li>
-      <li><kbd>Esc</kbd> or <kbd>F10</kbd>: menu (pause and game speed against the computer). <kbd>Enter</kbd>: chat online.</li>
-    </ul>
+    <p>The game works with a mouse and keyboard or by touch, and you can switch between them at any time (an iPad with a keyboard or trackpad accepts both). The <b>rail</b> is the column of touch buttons beside the minimap: Select, Army, Idle, Alert, Clear and Queue.</p>
+    <table class="controls">
+      <tr><th>To</th><th>Mouse and keyboard</th><th>Touch</th></tr>
+      <tr class="grp"><th colspan="3">Camera</th></tr>
+      <tr><td>Move the camera</td><td>arrow keys, push the mouse to the screen edge, or drag with the middle button</td><td>drag one finger on the map</td></tr>
+      <tr><td>Zoom</td><td>mouse wheel, or <kbd>+</kbd> / <kbd>-</kbd></td><td>pinch with two fingers</td></tr>
+      <tr><td>Jump somewhere</td><td>click or drag on the minimap</td><td>tap or drag on the minimap</td></tr>
+      <tr class="grp"><th colspan="3">Selecting</th></tr>
+      <tr><td>Select one unit or building</td><td>left click it</td><td>tap it</td></tr>
+      <tr><td>Select several</td><td>drag a box with the left button (<kbd>Shift</kbd> adds)</td><td>hold the map until the ring fills, then drag a box; or tap <b>Select</b> on the rail, then drag</td></tr>
+      <tr><td>Select all of one type on screen</td><td>double click a unit (or <kbd>Ctrl</kbd>+click)</td><td>double-tap a unit</td></tr>
+      <tr><td>Keep only one type in the selection</td><td><kbd>Ctrl</kbd>+click its icon in the selection panel</td><td>phone: tap its type chip; tablet: hold its icon and pick <b>Only this type</b></td></tr>
+      <tr><td>Remove one type from the selection</td><td><kbd>Shift</kbd>+click its icon</td><td>phone: hold its type chip; tablet: hold its icon and pick <b>Remove type</b></td></tr>
+      <tr><td>Select the whole army</td><td><kbd>F2</kbd></td><td><b>Army</b> on the rail</td></tr>
+      <tr><td>Next idle worker</td><td><kbd>F1</kbd></td><td><b>Idle</b> on the rail (it shows how many are idle)</td></tr>
+      <tr><td>Deselect</td><td>click empty ground</td><td><b>Clear</b> on the rail, or tap with two fingers</td></tr>
+      <tr class="grp"><th colspan="3">Orders</th></tr>
+      <tr><td>Move, attack, mine, pump flux, help build or repair</td><td>right click the ground or the target: it does the sensible thing (the pointer turns into a hand where workers can gather)</td><td>with your units selected, tap the ground or the target. The hint line says what a tap will do</td></tr>
+      <tr><td>Attack-move (fight anything on the way)</td><td><kbd>A</kbd>, then click the map or the minimap</td><td>tap <b>Attack</b>, then tap the map or the minimap</td></tr>
+      <tr><td>Move without fighting</td><td><kbd>M</kbd>, then click</td><td>tap <b>Move</b>, then tap the map or the minimap</td></tr>
+      <tr><td>Stop, hold position, gather</td><td><kbd>S</kbd>, <kbd>H</kbd>, <kbd>G</kbd></td><td>the command buttons</td></tr>
+      <tr><td>Return cargo, repair (Forge Union)</td><td><kbd>C</kbd>, <kbd>R</kbd> (or right click)</td><td>the command buttons, or the buttons on the hold card</td></tr>
+      <tr><td>Queue several orders</td><td>hold <kbd>Shift</kbd></td><td>turn on <b>Queue</b> on the rail</td></tr>
+      <tr><td>Set a rally point</td><td>select the production building, then right click</td><td>select the production building, then tap the ground</td></tr>
+      <tr><td>Look at an enemy without attacking</td><td>left click it</td><td>hold your finger on it: an info card appears and no order is given</td></tr>
+      <tr><td>Look at your own unit or building</td><td>left click it</td><td>hold it and lift without moving: a hold card with its info and action buttons</td></tr>
+      <tr><td>Cancel an armed order (Attack, Move)</td><td><kbd>Esc</kbd></td><td>tap the button again, ✕ on the mode bar, or tap with two fingers</td></tr>
+      <tr class="grp"><th colspan="3">Building and producing</th></tr>
+      <tr><td>Build a structure</td><td><kbd>B</kbd>, then the structure's key, then click (a preview follows the mouse)</td><td>tap <b>Build</b>, then the structure; drag the preview (or tap where it should go), then tap <b>✓</b> (<b>✕</b> cancels)</td></tr>
+      <tr><td>Train or research</td><td>click the button or press its key; <kbd>Shift</kbd>+click queues 5</td><td>tap the button; with Queue on, a tap queues 5</td></tr>
+      <tr><td>See a button's cost</td><td>hover over it</td><td>the cost is on the button; hold it for the details</td></tr>
+      <tr><td>Cancel construction or the last queued item</td><td><kbd>Esc</kbd>, or the ✖ button</td><td>the ✖ button, tapped twice</td></tr>
+      <tr class="grp"><th colspan="3">Control groups</th></tr>
+      <tr><td>Save a group</td><td><kbd>Ctrl</kbd>+<kbd>1</kbd>–<kbd>9</kbd></td><td>tap an empty group chip (1–4)</td></tr>
+      <tr><td>Select a group</td><td><kbd>1</kbd>–<kbd>9</kbd></td><td>tap a filled chip</td></tr>
+      <tr><td>Jump the camera to a group</td><td>press its number twice</td><td>tap its chip twice</td></tr>
+      <tr><td>Add the selection to a group</td><td><kbd>Shift</kbd>+number</td><td>with Queue on, tap the chip</td></tr>
+      <tr><td>Replace a group</td><td><kbd>Ctrl</kbd>+number</td><td>hold the chip until its ring fills</td></tr>
+      <tr class="grp"><th colspan="3">Alerts, messages and menu</th></tr>
+      <tr><td>Jump to the latest alert</td><td><kbd>Space</kbd></td><td><b>Alert (!)</b> on the rail, or tap the alert message</td></tr>
+      <tr><td>Jump to your base</td><td><kbd>Backspace</kbd></td><td><b>Alert (!)</b> when there is no recent alert</td></tr>
+      <tr><td>Chat (online games)</td><td><kbd>Enter</kbd></td><td>the chat button in the top bar</td></tr>
+      <tr><td>Radio log</td><td><kbd>L</kbd>, or the Log button</td><td>✉ in the top bar</td></tr>
+      <tr><td>Objective</td><td>always shown</td><td>tablets: always shown; phones: tap the clock</td></tr>
+      <tr><td>Pause, game speed, menu</td><td><kbd>Esc</kbd>, <kbd>F10</kbd> or the Menu button</td><td>☰ in the top bar</td></tr>
+    </table>
 
     <h2 id="touch">Play on a phone or tablet</h2>
-    <p>Everything works by touch. On a phone, turn it sideways for the widest view (portrait works too). For full screen without the browser bars, use <b>Add to Home Screen</b> (Safari: the Share button; Chrome: the ⋮ menu) and start the game from its icon. The pause menu has a <b>Battery saver</b> that draws fewer frames, <b>Confirm orders</b>, which asks for a second tap before an order is given, and on iPad and Android <b>Full screen</b>. No sound on an iPhone? Check the silent switch.</p>
-    <table>
-      <tr><th>To</th><th>Touch</th></tr>
-      <tr><td>Pan, zoom</td><td>drag the map; pinch</td></tr>
-      <tr><td>Select</td><td>tap a unit or structure; double-tap a unit for every unit of its type on screen</td></tr>
-      <tr><td>Select several</td><td>hold the ground until the ring fills, then drag a box (or tap <b>Select</b> on the rail, then drag)</td></tr>
-      <tr><td>Order</td><td>with your units selected, tap the ground, an enemy, ore or your pump. The hint line says what a tap will do.</td></tr>
-      <tr><td>Attack-move, Move, Repair</td><td>tap the card button, then the map or the minimap; tap the button again (or ✕) to cancel</td></tr>
-      <tr><td>Details</td><td>hold any unit or building</td></tr>
-      <tr><td>Build</td><td>tap Build, then the structure: drag the ghost or tap where it should go, then tap ✓</td></tr>
-      <tr><td>Deselect, cancel</td><td><b>Clear</b> on the rail, or tap with two fingers</td></tr>
-      <tr><td>Rail</td><td><b>Army</b> selects every soldier, <b>Idle</b> finds an idle worker, <b>Alert</b> jumps to the latest attack (or your base), <b>Queue</b> lines up orders as Shift does</td></tr>
-      <tr><td>Groups</td><td>tap an empty chip to save the selection, a filled chip to select it (twice: jump there), hold a chip to replace it</td></tr>
-      <tr><td>Objective, menu</td><td>tap the clock (phones); ☰ pauses</td></tr>
-    </table>
+    <p>Everything works by touch. On a phone, turn it sideways for the widest view (portrait works too). For full screen without the browser bars, use <b>Add to Home Screen</b> (Safari: the Share button; Chrome: the ⋮ menu) and start the game from its icon. The pause menu has a <b>Battery saver</b> that draws fewer frames, <b>Confirm orders</b>, which asks for a second tap before an order is given, and on iPad and Android <b>Full screen</b>. On a touch screen a battle against the computer pauses when you switch to another app. No sound on an iPhone? Check the silent switch.</p>
 
     <h2>Playing online</h2>
     <p>Choose <b>Play online</b>, create a game and send the link (or the 5-letter code) to friends. The host can fill empty seats with computer players at any difficulty and pick teams: 1v1, 2v2, free-for-all, or friends together against computers. Every player's browser runs the same simulation in lockstep and the server only relays orders, so games stay smooth with little bandwidth. If your connection drops you can rejoin within two minutes; after that, or if you leave, a computer player takes over your side.</p>
