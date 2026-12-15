@@ -81,4 +81,7 @@ Known gaps:
 
 - Hard AI is only a little stronger than Normal (about 14–10 head to head); the AI does no unit micro.
 - Online games live in memory only: a deploy or restart ends them.
-- Not yet tested on real phones and tablets, or online between two people on separate machines.
+- **Real devices:** played on an Android phone and an iPad (2026-12-15); map drag works on both since the iPad fix
+  in d345005 (the old palm check dropped normal iPad fingers). Still open: the rest of the `TOUCH.md` 8.4 checklist
+  (hold timings in real hands, iOS sound and page zoom, the map area on a small portrait phone), and online play
+  between two people on separate machines.

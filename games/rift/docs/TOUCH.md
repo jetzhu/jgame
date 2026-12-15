@@ -209,7 +209,7 @@ export function layoutClass(win = window)    // 'phoneL' | 'phoneP' | 'compact' 
 
 | Action | Mouse and keyboard (today, kept) | Touch |
 |---|---|---|
-| Save a group | Shift+1..9, or Ctrl+1..9 where the browser allows it | tap an empty chip 1 to 4 |
+| Save a group | Ctrl+1..9 (Cmd+1..9 on a Mac) | tap an empty chip 1 to 4 |
 | Recall a group | 1..9 | tap a filled chip |
 | Jump to a group | 1..9 twice | tap the filled chip twice within `PAIR_MS` |
 | Add to a group (new on touch) | Shift+number | with **Queue** on, tap a filled chip: the selection is added to the group ("Group n: +3") |
