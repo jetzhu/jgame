@@ -51,6 +51,8 @@ async function key(k) {
 
 const results = [];
 async function step(name, fn) {
+  // ONLY=<regex> runs the matching steps (and the home page) while working on them
+  if (process.env.ONLY && name !== 'home page loads' && !new RegExp(process.env.ONLY).test(name)) return;
   const t0 = Date.now();
   try {
     await fn();
@@ -105,7 +107,10 @@ await step('command card + build placement via keyboard and mouse', async () => 
 });
 await step('right click issues a move order', async () => {
   const before = await js(`(() => { const S = window.__rift.S; const g = S.session.game; const w = g.ents.find(e => e.owner === S.session.seat && e.orders); S.ui.setSelection([w.id]); window.__w = w.id; return [w.x, w.y]; })()`);
-  const sp = await js(`window.__rift.S.ui.toScreen(${before[0]} + 1024, ${before[1]})`);
+  // four tiles away on bare ground (a right click on the Command Yard would mean something else)
+  const sp = await js(`(() => { const ui = window.__rift.S.ui; for (const [dx, dy] of [[1024, 0], [0, 1024], [-1024, 0], [0, -1024], [1024, 1024]]) {
+    const [x, y] = ui.toScreen(${before[0]} + dx, ${before[1]} + dy); if (!ui.pick(x, y) && document.elementFromPoint(x, y) && document.elementFromPoint(x, y).id === 'game') return [x, y]; }
+    return ui.toScreen(${before[0]} + 1024, ${before[1]}); })()`);
   await mouse('mousePressed', sp[0], sp[1], 'right');
   await mouse('mouseReleased', sp[0], sp[1], 'right');
   await waitFor(`(() => { const e = window.__rift.S.session.game.byId.get(window.__w); return e && e.orders[0] && e.orders[0].k === 'move'; })()`, 3000, 'move order');
@@ -356,8 +361,10 @@ await step('campaign: win through to the decision and the epilogue (act card, re
       if (scr === 'debrief' && (await js(`${C}.state.phase`)) === 'decision' && !seen.has('finale-reload')) {
         // a reload on the finale's debrief draws the debrief again; its Continue still leads to the decision (8.1)
         seen.add('finale-reload');
-        await js('location.reload()');
-        await waitFor('window.__riftCampaign && document.getElementById("btnCampaign")', 5000, 'reloaded');
+        await js('window.__beforeReload = 1; setTimeout(() => location.reload(), 0)');
+        await sleep(400);
+        // the old page answers the wait until the new one replaces it: wait for a page without the marker
+        await waitFor('!window.__beforeReload && document.readyState === "complete" && window.__riftCampaign && document.getElementById("btnCampaign")', 8000, 'reloaded');
         await click('#btnCampaign');
         await waitFor(visible('campaign'), 3000, 'campaign menu');
         await click('#cmpContinue');
@@ -428,6 +435,886 @@ await step('online: create a room, add a computer, start, simulate in lockstep',
   await shot('lobby');
   await click('#btnStart');
   await waitFor('window.__rift.S.session && window.__rift.S.session.online && window.__rift.S.session.game.tick > 40', 10000, 'online ticks');
+  // the chat button belongs to the touch UI (TOUCH.md 5.1): a desktop keeps Enter, and its top bar does not change
+  const chat = await js(`[document.getElementById('chatBtn').hidden, getComputedStyle(document.getElementById('chatBtn')).display, getComputedStyle(document.getElementById('rail')).display]`);
+  if (chat[0] || chat[1] !== 'none' || chat[2] !== 'none') throw new Error(`desktop online: chat button / rail ${JSON.stringify(chat)}`);
+});
+// ---------------------------------------------------------------- touch (docs/TOUCH.md 8.3, steps 1-3 of 8.1)
+await step('desktop: a mouse-only browser gets no touch UI, and the battle HUD keeps its pre-touch geometry', async () => {
+  await chrome.send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 600, deviceScaleFactor: 1, mobile: false });
+  try {
+    await chrome.send('Page.navigate', { url: 'about:blank' });
+    await sleep(300);
+    await open('#debug');
+    await waitFor('window.__rift && !document.getElementById("home").hidden', 10000, 'home page');
+    await js(`(() => { const R = window.__rift; R.openSkirmish(); R.startSkirmish(); })()`);
+    await waitFor('window.__rift.S.session && !document.getElementById("hud").hidden', 10000, 'skirmish');
+    const r = await js(`({ cls: document.documentElement.className, input: document.documentElement.dataset.input,
+      rects: ['#bottom', '#card', '#groups'].map((s) => { const b = document.querySelector(s).getBoundingClientRect(); return [b.left, b.top, b.width, b.height].map(Math.round).join(','); }) })`);
+    if (/touchui/.test(r.cls) || r.input !== 'mouse') throw new Error(`desktop input state ${JSON.stringify(r)}`);
+    // recorded from the build before the touch work (TOUCH.md 8.3 desktop guard)
+    const want = ['0,400,1280,200', '982,420,290,172', '216,404,188,30'];
+    if (r.rects.join(' ') !== want.join(' ')) throw new Error(`desktop HUD moved: ${r.rects.join(' ')} (want ${want.join(' ')})`);
+    // the page hidden and shown again: the desktop battle carries on, no Resume battle bar (auto-pause is touch only)
+    await js(`(() => { Object.defineProperty(document, 'visibilityState', { value: 'hidden', configurable: true }); document.dispatchEvent(new Event('visibilitychange')); })()`);
+    await js(`(() => { Object.defineProperty(document, 'visibilityState', { value: 'visible', configurable: true }); document.dispatchEvent(new Event('visibilitychange')); delete document.visibilityState; })()`);
+    await sleep(200);
+    const vis = await js(`({ paused: window.__rift.S.session.paused, bar: !document.getElementById('resumeBar').hidden })`);
+    if (vis.paused || vis.bar) throw new Error(`desktop tab switch paused the battle: ${JSON.stringify(vis)}`);
+  } finally {
+    await chrome.send('Emulation.clearDeviceMetricsOverride');
+    await js('window.__rift && window.__rift.S.ui && document.getElementById("menuQuit").click()').catch(() => {});
+  }
+});
+/** CDP touch input (Emulation.setTouchEmulationEnabled must be on) */
+const touchPt = ([x, y], i) => ({ x, y, id: i, radiusX: 4, radiusY: 4, force: 1 });
+const touch = (type, pts) => chrome.send('Input.dispatchTouchEvent', { type, touchPoints: pts.map(touchPt) });
+const tap = async (x, y) => { await touch('touchStart', [[x, y]]); await sleep(60); await touch('touchEnd', []); await sleep(80); };
+const hold = async (x, y, ms = 550) => { await touch('touchStart', [[x, y]]); await sleep(ms); };
+async function dragTo(path, ms = 300) {
+  for (let i = 1; i < path.length; i++) { await touch('touchMove', [path[i]]); await sleep(ms / path.length); }
+  await touch('touchEnd', []);
+  await sleep(100);
+}
+// ---------------------------------------------------------------- touch, steps 4-6 of TOUCH.md 8.1 (8.3 steps 1, 7-13)
+// These run before the phone gesture step: its emulated two-finger touches can upset later CDP touches.
+const U = 'window.__rift.S.ui';
+const rectOf = (sel) => js(`(() => { const e = document.querySelector(${JSON.stringify(sel)}); if (!e) return null; const r = e.getBoundingClientRect(); return r.width ? [r.left + r.width / 2, r.top + r.height / 2, r.width, r.height] : null; })()`);
+async function tapEl(sel) {
+  // a control below the fold of a scrolling screen (the pause menu on a small phone) is scrolled to first, as a player would
+  await js(`(() => { const e = document.querySelector(${JSON.stringify(sel)}); if (e) e.scrollIntoView({ block: 'nearest' }); })()`);
+  const r = await rectOf(sel);
+  if (!r) throw new Error(`no visible ${sel}`);
+  await tap(r[0], r[1]);
+}
+/** a fresh page under phone or tablet emulation, a Forge skirmish without the enemy computer player, ore topped up */
+async function bootTouch(width, height, coach = [1, 2, 3]) {
+  await chrome.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 2, mobile: true, screenOrientation: width > height ? { type: 'landscapePrimary', angle: 90 } : { type: 'portraitPrimary', angle: 0 } });
+  await chrome.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
+  await chrome.send('Page.navigate', { url: 'about:blank' });
+  await sleep(300);
+  await open('#debug');
+  await waitFor('window.__rift && !document.getElementById("home").hidden', 10000, 'home page');
+  await js(`localStorage.setItem('rift.touch.v1', JSON.stringify({ coach: ${JSON.stringify(coach)} })); localStorage.setItem('rift.faction', 'forge'); localStorage.setItem('rift.map', 'duel')`);
+  await js(`(() => { const R = window.__rift; R.SK.rows = null; R.SK.map = 'duel'; R.openSkirmish(); R.startSkirmish(); })()`);
+  await waitFor('window.__rift.S.session && window.__rift.S.session.game.tick > 20 && !document.getElementById("hud").hidden', 15000, 'touch skirmish');
+  await js(`(() => { const S = window.__rift.S, g = S.session.game; for (const p of g.players) if (p.seat !== S.session.seat) p.ai = null; g.players[S.session.seat].ore = 5000;
+    window.__sent = []; const s0 = S.session.send.bind(S.session); S.session.send = (c) => { window.__sent.push(c); s0(c); }; })()`);
+}
+async function endTouch() {
+  await chrome.send('Emulation.setTouchEmulationEnabled', { enabled: false });
+  await chrome.send('Emulation.clearDeviceMetricsOverride');
+  await js('window.__rift && window.__rift.S.ui && document.getElementById("menuQuit").click()').catch(() => {});
+}
+const workersJS = `window.__rift.S.session.game.ents.filter(e => !e.dead && e.owner === window.__rift.S.session.seat && e.orders && window.__rift.TYPES[e.t].tags.includes('worker'))`;
+const hubJS = `window.__rift.S.session.game.ents.find(e => !e.dead && e.owner === window.__rift.S.session.seat && window.__rift.TYPES[e.t].tags.includes('hub'))`;
+const modeBarText = () => js(`document.getElementById('modeBar').hidden ? '' : document.getElementById('modeText').textContent`);
+
+await step('touch: rail, mode bar, Queue, Clear, the two-tap guard, the card hold, Surrender confirm (phone landscape)', async () => {
+  await bootTouch(844, 390);
+  try {
+    const rail = await js(`[...document.querySelectorAll('#rail .rb')].map(b => { const r = b.getBoundingClientRect(); return [b.id, Math.round(r.width), Math.round(r.height)]; }).filter(([, w]) => w > 0)`);
+    if (rail.length !== 6 || rail.some(([, w, h]) => w < 44 || h < 44)) throw new Error(`rail ${JSON.stringify(rail)}`);
+    if (!(await js(`document.getElementById('chatBtn').hidden`))) throw new Error('a chat button offline');
+    await js(`${U}.setSelection(${workersJS}.map(e => e.id))`);
+    await sleep(200);
+    // costs on the button faces (4.2): the build menu shows the Habitat's ore cost
+    await tapEl('#card .cmd[data-i="10"]');
+    await waitFor(`document.querySelector('#card .cmd[data-i="1"] .cost')`, 2000, 'cost label on the Habitat button');
+    await tapEl('#clearBtn');
+    await waitFor(`!${U}.sub`, 2000, 'Clear goes back from the build menu');
+    // Attack, then Attack again: disarmed (a desktop A, A re-arms; a finger toggles, 3.3)
+    await tapEl('#card .cmd[data-i="3"]');
+    await waitFor(`${U}.mode && ${U}.mode.k === 'attack'`, 2000, 'Attack armed');
+    await sleep(150);
+    if (!/^Attack/.test(await modeBarText())) throw new Error(`mode bar reads "${await modeBarText()}"`);
+    await tapEl('#card .cmd[data-i="3"]');
+    await waitFor(`!${U}.mode`, 2000, 'a second tap on Attack disarms it');
+    await tapEl('#card .cmd[data-i="3"]');
+    await waitFor(`${U}.mode && ${U}.mode.k === 'attack'`, 2000, 'Attack armed again');
+    await sleep(150);
+    await tapEl('#modeX');
+    await waitFor(`!${U}.mode && document.getElementById('modeBar').hidden`, 2000, '✕ on the mode bar disarms');
+    // Queue: the mode bar says so; it goes off by itself after a while without input (10 s; shortened here)
+    await js(`${U}.queueIdleMs = 1500`);
+    await tapEl('#queueBtn');
+    await waitFor(`${U}.queue`, 1000, 'Queue on');
+    await sleep(200);
+    if (!/^Queue on/.test(await modeBarText())) throw new Error(`mode bar with Queue reads "${await modeBarText()}"`);
+    await waitFor(`!${U}.queue`, 5000, 'Queue off after the idle time');
+    await js(`${U}.queueIdleMs = 10000`);
+    // with Queue on, a tap on a filled chip adds the selection to the group
+    await js(`${U}.setSelection(${workersJS}.slice(0, 2).map(e => e.id))`);
+    await sleep(200);
+    await tapEl('#grp1');
+    await waitFor(`${U}.group(1).length === 2`, 2000, 'group 1 saved');
+    await js(`${U}.setSelection(${workersJS}.slice(2, 4).map(e => e.id))`);
+    await tapEl('#queueBtn');
+    await tapEl('#grp1');
+    await waitFor(`${U}.group(1).length === 4`, 2000, 'Queue + chip adds to group 1');
+    if ((await js(`${U}.sel.length`)) !== 2) throw new Error('the chip with Queue changed the selection');
+    await tapEl('#clearBtn'); // Queue off
+    if (await js(`${U}.queue`)) throw new Error('Clear did not switch Queue off');
+    // an unfinished structure: Clear deselects it and never cancels it; Cancel construction takes two taps
+    await js(`(() => { const S = window.__rift.S, ws = ${workersJS}, w = ws[ws.length - 1], h = ${hubJS};
+      S.session.send({ t: 'stop', ids: ws.map(e => e.id) });
+      S.session.send({ t: 'build', ids: [w.id], type: 'f_supply', tx: h.tx + 6, ty: h.ty + 5 }); S.session.speed = 4; })()`);
+    await waitFor(`window.__rift.S.session.game.ents.some(e => !e.dead && e.t === 'f_supply' && !e.done)`, 15000, 'a Habitat site');
+    await js(`window.__rift.S.session.speed = 1`);
+    const site = await js(`window.__rift.S.session.game.ents.find(e => !e.dead && e.t === 'f_supply' && !e.done).id`);
+    await js(`${U}.setSelection([${site}])`);
+    await sleep(200);
+    await tapEl('#clearBtn');
+    await waitFor(`${U}.sel.length === 0`, 2000, 'Clear deselects the site');
+    if (!(await js(`!!window.__rift.S.session.game.byId.get(${site}) && !window.__rift.S.session.game.byId.get(${site}).dead`))) throw new Error('Clear cancelled the construction');
+    await js(`${U}.setSelection([${site}])`);
+    await sleep(200);
+    await tapEl('#card .cmd[data-i="14"]');
+    await sleep(300);
+    if (!(await js(`document.querySelector('#card .cmd[data-i="14"]').classList.contains('confirm')`))) throw new Error('the first tap on Cancel construction did not ask again');
+    if (await js(`window.__sent.some(c => c.t === 'cancel')`)) throw new Error('one tap cancelled the construction');
+    await tapEl('#card .cmd[data-i="14"]');
+    await waitFor(`window.__sent.some(c => c.t === 'cancel' && c.id === ${site})`, 2000, 'the second tap cancels');
+    // card hold: the tooltip, never a press, even when the card rebuilds under the finger (ore changes)
+    await js(`(() => { const h = ${hubJS}; ${U}.setSelection([h.id]); window.__sent.length = 0; })()`);
+    await sleep(300);
+    const eb = await rectOf('#card .cmd[data-i="0"]');
+    await touch('touchStart', [[eb[0], eb[1]]]);
+    await sleep(250);
+    await js(`window.__rift.S.session.game.players[window.__rift.S.session.seat].ore -= 7`);
+    await sleep(400);
+    const tipUp = await js(`!document.getElementById('tip').hidden`);
+    await touch('touchEnd', []);
+    await sleep(250);
+    if (!tipUp) throw new Error('no tooltip after a 650 ms hold');
+    if (await js(`window.__sent.some(c => c.t === 'train')`)) throw new Error('the hold trained a unit');
+    if (await js(`document.getElementById('tip').hidden`)) throw new Error('the tooltip went at once after the release');
+    await tap(420, 120); // closes the tooltip and is consumed
+    if (!(await js(`document.getElementById('tip').hidden`))) throw new Error('a tap did not close the tooltip');
+    if ((await js(`${U}.sel.length`)) !== 1) throw new Error('the tap that closed the tooltip did something');
+    await tapEl('#card .cmd[data-i="0"]');
+    await waitFor(`window.__sent.filter(c => c.t === 'train').length === 1`, 2000, 'a tap trains one');
+    await tapEl('#queueBtn');
+    await tapEl('#card .cmd[data-i="0"]');
+    await waitFor(`window.__sent.filter(c => c.t === 'train').length === 6`, 2000, 'with Queue on, a tap queues five');
+    await tapEl('#clearBtn');
+    // rail: Idle selects an idle worker and centres on it
+    await js(`(() => { window.__rift.S.session.send({ t: 'stop', ids: ${workersJS}.map(e => e.id) }); ${U}.setSelection([]); })()`);
+    await sleep(300);
+    await tapEl('#idleBtn');
+    await waitFor(`${U}.sel.length === 1`, 2000, 'Idle selects one worker');
+    // centred on it, or as near as the map's edge lets the camera go: in the clear map rect
+    const idle = await js(`(() => { const ui = ${U}, e = ui.selected()[0], v = ui.viewRect(), [x, y] = ui.toScreen(e.x, e.y); return [x >= v.left && x <= v.right && y >= v.top && y <= v.bottom, e.orders.length, x, y, v]; })()`);
+    if (!idle[0] || idle[1]) throw new Error(`Idle: ${JSON.stringify(idle)}`);
+    // Alert centres on an attack (injected), and its dot lights
+    const at = await js(`(() => { const g = window.__rift.S.session.game; const x = (g.map.w >> 1) * 256, y = (g.map.h >> 1) * 256;
+      ${U}.handleEvents([{ k: 'attacked', owner: window.__rift.S.session.seat, x, y }], ${U}.animT); return [x, y]; })()`);
+    await sleep(300);
+    if (await js(`document.querySelector('#alertBtn .dot').hidden`)) throw new Error('no alert dot');
+    await tapEl('#alertBtn');
+    const ac = await js(`(() => { const ui = ${U}, v = ui.viewRect(), [x, y] = ui.toWorld(v.left + v.w / 2, v.top + v.h / 2); return [x, y]; })()`);
+    if (Math.hypot(ac[0] - at[0], ac[1] - at[1]) > 2 * 256) throw new Error(`Alert centred at ${ac}, not ${at}`);
+    // Army selects every non-worker
+    await js(`(() => { const h = ${hubJS}; window.__rift.S.session.system({ t: 'spawn', seat: window.__rift.S.session.seat, type: 'f_rifle', n: 3, tx: (h.tx + 8), ty: (h.ty + 2) }); })()`);
+    await waitFor(`window.__rift.S.session.game.ents.filter(e => !e.dead && e.t === 'f_rifle').length === 3`, 3000, 'three riflemen');
+    await tapEl('#armyBtn');
+    await waitFor(`${U}.sel.length === 3 && ${U}.selected().every(e => e.t === 'f_rifle')`, 2000, 'Army selects the riflemen');
+    // Surrender asks first on touch
+    await tapEl('#menuBtn');
+    await waitFor(visible('menu'), 2000, 'menu');
+    await tapEl('#menuSurrender');
+    await waitFor(visible('surConfirm'), 2000, 'surrender confirmation');
+    await tapEl('#surNo');
+    await sleep(200);
+    if (await js(`window.__rift.S.session.game.over`)) throw new Error('surrendered without confirming');
+    await tapEl('#menuResume');
+    await shot('touch-rail');
+  } finally {
+    await endTouch();
+  }
+});
+
+await step('touch: coach mark, info card, hold card with Repair, touch placement with the ghost, ✓ and ✕ (iPad landscape)', async () => {
+  await bootTouch(1180, 820, [2, 3]);
+  try {
+    // coach mark 1 shows after 10 s of battle (the clock is moved on here) and goes when the player boxes
+    await js(`${U}.animT += 11000`);
+    await waitFor(`!document.getElementById('coach').hidden && /Hold the ground/.test(document.getElementById('coachText').textContent)`, 3000, 'coach mark 1');
+    const g0 = await js(`(() => { const ui = ${U}; const v = ui.viewRect(); for (let y = v.top + 80; y < v.bottom - 120; y += 23) for (let x = v.left + 80; x < v.right - 200; x += 31) if (ui.holdAsAt(x, y, 'touch').holdAs === 'box') { const el = document.elementFromPoint(x, y), el2 = document.elementFromPoint(x + 100, y + 60); if (el && el.id === 'game' && el2 && el2.id === 'game') return [x, y]; } return null; })()`);
+    if (!g0) throw new Error('no free ground for a box');
+    await hold(g0[0], g0[1], 560);
+    await dragTo([g0, [g0[0] + 50, g0[1] + 30], [g0[0] + 100, g0[1] + 60]]);
+    await waitFor(`document.getElementById('coach').hidden && JSON.parse(localStorage.getItem('rift.touch.v1')).coach.includes(1)`, 3000, 'coach mark 1 learnt by a box');
+    // info card: riflemen far away are selected; hold an enemy near the hub: the card shows, no order
+    const enemyWorker = await js(`(() => { const S = window.__rift.S, g = S.session.game, me = S.session.seat, en = g.players.find(p => p.seat !== me);
+      const f = { forge: 'f', thorn: 't', lumen: 'l' }[en.faction] + '_worker', h = ${hubJS};
+      S.session.system({ t: 'spawn', seat: en.seat, type: f, n: 1, tx: h.tx + 6, ty: h.ty + 1 });
+      S.session.system({ t: 'spawn', seat: me, type: 'f_rifle', n: 2, tx: Math.min(g.map.w - 3, h.tx + 22), ty: Math.min(g.map.h - 3, h.ty + 18) });
+      S.session.paused = true; S.session.tick(); // spawned now; paused, so the enemy worker stays put
+      return f; })()`);
+    await waitFor(`window.__rift.S.session.game.ents.some(e => !e.dead && e.t === '${enemyWorker}' && e.owner !== window.__rift.S.session.seat) && window.__rift.S.session.game.ents.filter(e => !e.dead && e.t === 'f_rifle').length === 2`, 3000, 'spawned');
+    // the game is paused for the hold (the enemy worker walks home otherwise); orders show in what the UI sends
+    const ep = await js(`(() => { const S = window.__rift.S, ui = S.ui, g = S.session.game; const en = g.ents.filter(e => !e.dead && e.t === '${enemyWorker}' && e.owner !== S.session.seat).pop(); // the spawned one
+      S.session.paused = true; ui.setSelection(g.ents.filter(e => !e.dead && e.t === 'f_rifle').map(e => e.id)); ui.centerOn(en.x, en.y); ui.vision.update(g); window.__sent.length = 0; return ui.toScreen(en.x, en.y); })()`);
+    await sleep(200);
+    await touch('touchStart', [ep]);
+    await sleep(500);
+    const card = await js(`[!document.getElementById('inspect').hidden, document.getElementById('inspect').dataset.kind, window.__sent.length]`);
+    await shot('touch-inspect');
+    await touch('touchEnd', []);
+    await sleep(150);
+    if (!card[0] || card[1] !== 'info') throw new Error(`info card ${JSON.stringify(card)}`);
+    if (card[2]) throw new Error(`holding the enemy gave orders: ${card[2]}`);
+    if (await js(`document.getElementById('inspect').hidden`)) throw new Error('the info card went at once after the release');
+    await tap(g0[0], g0[1]); // within its 1.5 s: closes the card and is consumed, no move order for the riflemen
+    await sleep(300);
+    if (!(await js(`document.getElementById('inspect').hidden`))) throw new Error('a tap did not close the info card');
+    if (await js(`window.__sent.length`)) throw new Error('the tap that closed the card ordered the riflemen');
+    if ((await js(`${U}.sel.length`)) !== 2) throw new Error('the tap that closed the card changed the selection');
+    await js(`window.__rift.S.session.paused = false`);
+    // hold card: Engineers selected, hold the damaged Command Yard and lift: Repair; a tap on it repairs
+    const hp = await js(`(() => { const ui = ${U}, h = ${hubJS}; h.hp = window.__rift.TYPES[h.t].hp - 400; ui.setSelection(${workersJS}.map(e => e.id)); ui.centerOn(h.x, h.y); return ui.toScreen(h.x, h.y); })()`);
+    await sleep(250);
+    await hold(hp[0], hp[1], 600);
+    await touch('touchEnd', []);
+    await sleep(250);
+    const hc = await js(`[!document.getElementById('inspect').hidden, document.getElementById('inspect').dataset.kind, [...document.querySelectorAll('#inspect [data-a]')].map(b => b.dataset.a).join(), document.querySelector('#inspect .itap') && document.querySelector('#inspect .itap').textContent]`);
+    if (!hc[0] || hc[1] !== 'hold' || !/repair/.test(hc[2])) throw new Error(`hold card ${JSON.stringify(hc)}`);
+    await shot('touch-holdcard');
+    await tapEl('#inspect [data-a="repair"]');
+    await waitFor(`window.__sent.some(c => c.t === 'repair')`, 2000, 'Repair from the hold card');
+    // a two-finger tap while the hold card is open only closes it: no order from the second finger (2.3.4)
+    await hold(hp[0], hp[1], 600);
+    await touch('touchEnd', []);
+    await sleep(250);
+    if (await js(`document.getElementById('inspect').hidden`)) throw new Error('the hold card did not open again');
+    const ff = await js(`(() => { const ui = ${U}, v = ui.viewRect(); const ok = (x, y) => document.elementFromPoint(x, y) === ui.canvas && !ui.pick(x, y, 'touch');
+      for (let y = v.top + 40; y < v.bottom - 40; y += 13) for (let x = v.left + 40; x < v.right - 120; x += 17) if (ok(x, y) && ok(x + 70, y)) return [x, y]; return null; })()`);
+    if (!ff) throw new Error('no free ground for the two-finger tap');
+    const n2 = await js(`window.__sent.length`);
+    await touch('touchStart', [ff, [ff[0] + 70, ff[1]]]);
+    await sleep(60);
+    await touch('touchEnd', []);
+    await sleep(300);
+    if (!(await js(`document.getElementById('inspect').hidden`))) throw new Error('a two-finger tap did not close the hold card');
+    const after2 = await js(`window.__sent.slice(${n2}).map(c => c.t)`);
+    if (after2.length) throw new Error(`a two-finger tap on an open hold card gave orders: ${after2}`);
+    if ((await js(`${U}.sel.length`)) < 2) throw new Error('a two-finger tap on an open hold card cleared the selection');
+    // a plain tap on the structure selects it
+    await js(`${U}.setSelection(${workersJS}.map(e => e.id))`);
+    await sleep(200);
+    await tap(hp[0], hp[1]);
+    await waitFor(`${U}.sel.length === 1 && ${U}.sel[0] === ${hubJS}.id`, 2000, 'a tap on the Command Yard selects it');
+    // placement: Build, Habitat: the ghost appears in view, the card shows only ✓ and ✕
+    await js(`(() => { window.__rift.S.session.send({ t: 'stop', ids: ${workersJS}.map(e => e.id) }); ${U}.setSelection(${workersJS}.map(e => e.id)); window.__sent.length = 0; })()`);
+    await sleep(250);
+    await tapEl('#card .cmd[data-i="10"]');
+    await sleep(150);
+    await tapEl('#card .cmd[data-i="1"]');
+    await waitFor(`${U}.place && ${U}.place.type === 'f_supply'`, 2000, 'touch placement');
+    await sleep(200);
+    const pl = await js(`(() => { const ui = ${U}, r = ui.ghostRect(), v = ui.viewRect(), b = document.getElementById('placeBar').getBoundingClientRect();
+      return { inView: r.left >= v.left && r.right <= v.right && r.top >= v.top && r.bottom <= v.bottom, slots: [...document.querySelectorAll('#card .cmd:not(.empty)')].map(b => b.dataset.i).join(),
+        bar: !document.getElementById('placeBar').hidden && b.left >= v.left - 1 && b.right <= v.right + 1 && b.top >= v.top - 1 && b.bottom <= v.bottom + 1, ok: ui.place.ok, w: Math.round(b.width), h: Math.round(b.height) }; })()`);
+    if (!pl.inView || pl.slots !== '13,14' || !pl.bar || !pl.ok) throw new Error(`placement ${JSON.stringify(pl)}`);
+    const okR = await rectOf('#placeOk');
+    if (okR[2] < 52 || okR[3] < 44) throw new Error(`✓ is ${okR[2]}x${okR[3]}`);
+    await shot('touch-place');
+    // a pan elsewhere moves the camera, never builds; a hold elsewhere never boxes (the builders stay selected)
+    const t0 = await js(`[${U}.place.tx, ${U}.place.ty, ${U}.cam.x, ${U}.cam.y, ${U}.sel.length]`);
+    const far = await js(`(() => { const ui = ${U}, v = ui.viewRect(); for (let y = v.top + 60; y < v.bottom - 60; y += 20) for (let x = v.left + 160; x < v.right - 60; x += 20) if (!ui.onGhost(x, y, 40) && !ui.onGhost(x - 100, y, 40) && (document.elementFromPoint(x, y) || {}).id === 'game' && (document.elementFromPoint(x - 100, y) || {}).id === 'game') return [x, y]; return null; })()`);
+    await touch('touchStart', [far]);
+    await dragTo([far, [far[0] - 50, far[1]], [far[0] - 100, far[1]]]);
+    const t1 = await js(`[${U}.place.tx, ${U}.place.ty, ${U}.cam.x, ${U}.cam.y, ${U}.sel.length]`);
+    if (t1[0] !== t0[0] || t1[1] !== t0[1] || Math.abs(t1[2] - t0[2]) < 1) throw new Error(`pan during placement ${t0} -> ${t1}`);
+    if (await js(`window.__sent.some(c => c.t === 'build')`)) throw new Error('a pan built');
+    await hold(far[0] - 100, far[1], 600);
+    await touch('touchEnd', []);
+    await sleep(200);
+    if ((await js(`${U}.sel.length`)) !== t0[4] || (await js(`window.__sent.some(c => c.t === 'build')`))) throw new Error('a hold during placement boxed or built');
+    // drag the ghost by three tiles, then ✓: the build order goes to the new tiles
+    const spot = await js(`(() => { const ui = ${U}, h = ${hubJS}; for (let r = 6; r < 16; r++) for (let dy = 2; dy <= r; dy++) for (let dx = 2; dx <= r; dx++) {
+      const tx = h.tx + dx, ty = h.ty + dy; if (ui.ghostAtTile('f_supply', tx, ty).ok && ui.ghostAtTile('f_supply', tx + 3, ty).ok) { ui.startPlace('f_supply', [tx, ty]); ui.centerOn((tx + 2) * 256, (ty + 1) * 256); return [tx, ty]; } } return null; })()`);
+    if (!spot) throw new Error('no free spot for the ghost drag');
+    await sleep(200);
+    const gr = await js(`(() => { const ui = ${U}, r = ui.ghostRect(); return [(r.left + r.right) / 2, (r.top + r.bottom) / 2, ui.cam.zoom, ui.place.tx, ui.place.ty, ui.place.ok]; })()`);
+    if (!gr[5]) throw new Error('the test spot for the ghost is not valid');
+    await touch('touchStart', [[gr[0], gr[1]]]);
+    await dragTo([[gr[0], gr[1]], [gr[0] + gr[2], gr[1]], [gr[0] + 2 * gr[2], gr[1]], [gr[0] + 3 * gr[2], gr[1]]]);
+    const moved = await js(`[${U}.place.tx, ${U}.place.ty, ${U}.place.ok]`);
+    if (moved[0] !== gr[3] + 3 || moved[1] !== gr[4]) throw new Error(`ghost drag: ${gr.slice(3, 5)} -> ${moved}`);
+    if (!moved[2]) throw new Error('the dragged-to spot is not valid');
+    // a double tap on ✓: the second tap lands where ✓ was, on the map, and must not replace the build order
+    const okP = await rectOf('#placeOk');
+    const nOk = await js(`window.__sent.length`);
+    await tap(okP[0], okP[1]);
+    await tap(okP[0] + 2, okP[1] + 1);
+    await sleep(300);
+    const afterOk = await js(`window.__sent.slice(${nOk}).map(c => c.t)`);
+    if (afterOk.join() !== 'build') throw new Error(`a double tap on ✓ sent ${afterOk}`);
+    await waitFor(`window.__sent.some(c => c.t === 'build' && c.type === 'f_supply' && c.tx === ${moved[0]} && c.ty === ${moved[1]})`, 2000, 'build order at the dragged spot');
+    if (await js(`!!${U}.place`)) throw new Error('the placement did not end after ✓');
+    // ✓ on an invalid spot: nothing is built, and a warning says why; ✕ ends the placement
+    await tapEl('#card .cmd[data-i="10"]');
+    await sleep(150);
+    await tapEl('#card .cmd[data-i="1"]');
+    await waitFor(`${U}.place`, 2000, 'placement again');
+    await js(`window.__sent.length = 0`);
+    const hs = await js(`(() => { const ui = ${U}, h = ${hubJS}; ui.centerOn(h.x, h.y); return ui.toScreen(h.x, h.y); })()`);
+    await sleep(150);
+    await tap(hs[0], hs[1]); // the ghost moves onto the Command Yard
+    await waitFor(`${U}.place && !${U}.place.ok`, 2000, 'the ghost on the Command Yard is invalid');
+    await tapEl('#placeOk');
+    await sleep(300);
+    if (await js(`window.__sent.some(c => c.t === 'build')`)) throw new Error('✓ on an invalid spot built');
+    if (!(await js(`[...document.querySelectorAll('#alerts .alert')].some(a => /Cannot build there/.test(a.textContent))`))) throw new Error('no warning for the invalid spot');
+    await tapEl('#placeCancel');
+    await waitFor(`!${U}.place && !${U}.mode`, 2000, '✕ ends the placement');
+  } finally {
+    await endTouch();
+  }
+});
+// ---------------------------------------------------------------- touch, steps 7-9 of TOUCH.md 8.1 (8.3 steps 1-3, 14, 15)
+// The four layouts at six sizes with a simulated notch: 44 px targets, no overlapping chrome, everything inside the
+// safe area, one lane item on phones, the clear map share; a mode armed, a placement up and a story line forced in turn.
+const NOTCH = { land: ':root { --sal: 47px; --sar: 47px; --sab: 21px; }', port: ':root { --sat: 47px; --sab: 34px; }' };
+async function notch(w, h) {
+  await js(`(() => { let s = document.getElementById('e2eNotch'); if (!s) { s = document.createElement('style'); s.id = 'e2eNotch'; document.head.appendChild(s); }
+    s.textContent = ${JSON.stringify(w > h ? NOTCH.land : NOTCH.port)}; dispatchEvent(new Event('resize')); })()`);
+  await sleep(350);
+}
+/** in the page: every layout rule of 8.3 steps 1-3 that fails, as text */
+const PROBE = `window.__probe = (what) => {
+  const W = innerWidth, H = innerHeight, cs0 = getComputedStyle(document.documentElement);
+  const ins = ['--sat', '--sar', '--sab', '--sal'].map((k) => parseFloat(cs0.getPropertyValue(k)) || 0);
+  const shown = (e) => { if (!e) return null; for (let p = e; p && p !== document.body; p = p.parentElement) { const c = getComputedStyle(p); if (c.display === 'none' || c.visibility === 'hidden') return null; }
+    const r = e.getBoundingClientRect(); return r.width > 0.5 && r.height > 0.5 ? r : null; };
+  const name = (e) => '#' + (e.id || e.className.split(' ')[0] || e.tagName) + (e.dataset && e.dataset.i ? '[' + e.dataset.i + ']' : '');
+  const bad = [];
+  // 1. targets: 44x44 (card buttons 40x44 under 380 px)
+  for (const e of document.querySelectorAll('#hud button, #hud .cmd, #hud .grp, #hud select, #hud a')) {
+    const r = shown(e); if (!r || r.right <= 0 || r.left >= W || r.bottom <= 0 || r.top >= H) continue;
+    if (e.closest('#tutConfirm, #commsLog')) continue;
+    const minW = e.classList.contains('cmd') && W < 380 ? 40 : 44;
+    if (r.width < minW - 0.5 || r.height < 43.5) bad.push('small ' + name(e) + ' ' + Math.round(r.width) + 'x' + Math.round(r.height));
+  }
+  // 2. no overlap between the chrome and the lane items; all inside the safe area
+  const laneKids = [...document.querySelectorAll('#lane > *')].filter((e) => shown(e));
+  const ids = ['topbar', 'mmWrap', 'panel', 'card', 'groups', 'rail', 'strip', 'tutPanel', 'objective', 'placeBar', 'inspect', 'commsStack', 'radioTicker', 'alerts', 'modeBar', 'coach'];
+  const els = [...new Set([...ids.map((id) => document.getElementById(id)), ...laneKids])].filter((e) => e && shown(e));
+  const R = els.map((e) => [e, shown(e)]);
+  for (let i = 0; i < R.length; i++) for (let j = i + 1; j < R.length; j++) {
+    const [a, ra] = R[i], [b, rb] = R[j];
+    if (a.contains(b) || b.contains(a)) continue;
+    const ox = Math.min(ra.right, rb.right) - Math.max(ra.left, rb.left), oy = Math.min(ra.bottom, rb.bottom) - Math.max(ra.top, rb.top);
+    if (ox > 1 && oy > 1) bad.push('overlap ' + name(a) + ' / ' + name(b));
+  }
+  for (const [e, r] of R) {
+    const box = e.id === 'topbar' ? [...e.children].map(shown).filter(Boolean) : [r];
+    for (const q of box) if (q.left < ins[3] - 0.5 || q.top < ins[0] - 0.5 || q.right > W - ins[1] + 0.5 || q.bottom > H - ins[2] + 0.5)
+      bad.push('outside the safe area ' + name(e) + ' ' + [q.left, q.top, q.right, q.bottom].map(Math.round));
+  }
+  // phones: at most one lane item
+  const lay = document.documentElement.dataset.layout;
+  if (/^phone/.test(lay) && laneKids.length > 1) bad.push('lane shows ' + laneKids.map(name).join(' + '));
+  // 3. the clear map share
+  // the map not covered by fixed chrome (the top bar's content, the bottom HUD or the phone columns and dock, the
+  // chips, the rail, the strip), sampled every 8 px; and the clear rectangle viewRect() that centring uses
+  const fixed = ['mmWrap', 'panel', 'card', 'groups', 'rail', 'strip'].map((id) => shown(document.getElementById(id)))
+    .concat([...document.getElementById('topbar').children].map(shown)).filter(Boolean);
+  let free = 0, all = 0;
+  for (let y = 4; y < H; y += 8) for (let x = 4; x < W; x += 8) { all++; if (!fixed.some((r) => x >= r.left && x < r.right && y >= r.top && y < r.bottom)) free++; }
+  const v = window.__rift.S.ui.viewRect();
+  return { bad: bad.map((s) => what + ': ' + s), share: free / all, rect: (v.w * v.h) / (W * H), lay, lane: laneKids.map(name) };
+};`;
+async function probe(what) { return js(`window.__probe(${JSON.stringify(what)})`); }
+
+async function layoutRun(lay, width, height, minShare) {
+  await bootTouch(width, height);
+  const bad = [];
+  try {
+    await js(PROBE);
+    await notch(width, height);
+    const got = await js(`document.documentElement.dataset.layout`);
+    if (got !== lay) throw new Error(`layout ${got} at ${width}x${height}, want ${lay}`);
+    // nothing selected, then workers selected
+    let p = await probe('empty');
+    bad.push(...p.bad);
+    await js(`${U}.setSelection(${workersJS}.map(e => e.id))`);
+    await sleep(300);
+    p = await probe('workers');
+    bad.push(...p.bad);
+    console.log(`    ${lay} ${width}x${height}: map clear of the HUD ${(p.share * 100).toFixed(0)}%, viewRect ${(p.rect * 100).toFixed(0)}%`);
+    if (p.share < minShare) bad.push(`clear map ${(p.share * 100).toFixed(0)}% < ${Math.round(minShare * 100)}%`);
+    await shot(`layout-${lay}-${width}x${height}`);
+    // a mode armed (the mode bar takes the lane)
+    await tapEl('#card .cmd[data-i="3"]');
+    await waitFor(`${U}.mode && ${U}.mode.k === 'attack' && !document.getElementById('modeBar').hidden`, 2000, 'Attack armed');
+    await sleep(300);
+    p = await probe('mode');
+    bad.push(...p.bad);
+    if (!p.lane.includes('#modeBar')) bad.push(`the mode bar is not in the lane (${p.lane})`);
+    await tapEl('#modeX');
+    await waitFor(`!${U}.mode`, 2000, 'mode off');
+    // a placement up: the ghost, ✓ and ✕
+    await tapEl('#card .cmd[data-i="10"]');
+    await sleep(150);
+    await tapEl('#card .cmd[data-i="1"]');
+    await waitFor(`${U}.place && !document.getElementById('placeBar').hidden`, 2000, 'touch placement');
+    await sleep(300);
+    p = await probe('placement');
+    bad.push(...p.bad);
+    await shot(`layout-${lay}-${width}x${height}-place`);
+    await tapEl('#placeCancel');
+    await waitFor(`!${U}.place`, 2000, 'placement cancelled');
+    // ⋯: on short screens Idle, Alert and Queue fold behind it; the popover opens and closes
+    if (await js(`getComputedStyle(document.getElementById('moreBtn')).display !== 'none'`)) {
+      if (await js(`getComputedStyle(document.getElementById('idleBtn')).display !== 'none' && document.getElementById('idleBtn').getBoundingClientRect().width > 0`)) bad.push('⋯ shown while Idle is on the rail');
+      await tapEl('#moreBtn');
+      await waitFor(`document.getElementById('rail').classList.contains('more-open') && document.getElementById('idleBtn').getBoundingClientRect().width >= 44`, 2000, 'the ⋯ popover');
+      p = await probe('more');
+      bad.push(...p.bad.filter((s) => !/railMore|idleBtn|alertBtn|queueBtn/.test(s))); // the popover is an overlay
+      await tapEl('#idleBtn');
+      await waitFor(`!document.getElementById('rail').classList.contains('more-open')`, 2000, 'the popover closes after a button');
+    }
+    return bad;
+  } finally {
+    await endTouch();
+  }
+}
+/** the tutorial at a size: steps 1-17 with the panel never over a highlight, the chips, the rail, the strip or the
+ *  placement bar; the collapsed line stays one line; a forced story line keeps the lane to one item on phones */
+async function tutorialRun(width, height) {
+  await chrome.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 2, mobile: true, screenOrientation: width > height ? { type: 'landscapePrimary', angle: 90 } : { type: 'portraitPrimary', angle: 0 } });
+  await chrome.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
+  const bad = [];
+  try {
+    await chrome.send('Page.navigate', { url: 'about:blank' });
+    await sleep(300);
+    await open('#debug');
+    await waitFor('window.__rift && !document.getElementById("home").hidden', 10000, 'home page');
+    await js('localStorage.removeItem("rift.campaign.battle.v1")');
+    await js('window.__rift.startTutorial()');
+    await waitFor('window.__rift.S.tut && window.__rift.S.tut.view && window.__rift.S.ui', 8000, 'tutorial running');
+    await js(PROBE);
+    await notch(width, height);
+    for (let n = 1; n <= 17; n++) {
+      await js(`(() => { const T = window.__rift.S.tut, g = window.__rift.S.session.game; window.__rift.S.session.paused = false;
+        T.tut.state.step = ${n}; T.tut.state.mark = { tick: g.tick, target: g.ents.find(e => e.owner === 0 && e.t === 'f_hub').id }; T.evaluate(true); })()`);
+      await sleep(800); // the alt position follows at the HUD rate, the camera nudge 300 ms later
+      const measure = () => js(`(() => { const T = window.__rift.S.tut, P = document.getElementById('tutPanel'), p = P.getBoundingClientRect();
+        const ov = (r) => r.left < p.right - 1 && r.right > p.left + 1 && r.top < p.bottom - 1 && r.bottom > p.top + 1;
+        const hit = (T.rects || []).filter(ov).length;
+        const never = ['groups', 'rail', 'strip', 'placeBar'].filter((id) => { const e = document.getElementById(id); if (!e || e.hidden || getComputedStyle(e).display === 'none') return false; const r = e.getBoundingClientRect(); return r.width && ov(r); });
+        const c = document.getElementById('tutControl'), lh = parseFloat(getComputedStyle(c).lineHeight) || 20;
+        const lines = P.classList.contains('open') || c.hidden || !c.textContent ? 1 : c.getBoundingClientRect().height / lh;
+        const R = (r) => [r.left, r.top, r.right, r.bottom].map(Math.round).join(',');
+        return { step: T.tut.step, hit, never, lines, alt: P.classList.contains('alt'), text: c.textContent, where: 'cam ' + [window.__rift.S.ui.cam.x, window.__rift.S.ui.cam.y, window.__rift.S.ui.cam.zoom].map(v => v.toFixed(2)) + ' alt ' + T.alt + ' nudged ' + T.nudged + ' panel ' + R(p) + ' marks ' + (T.rects || []).filter(ov).map(R).join(' ') }; })()`);
+      let r = await measure();
+      // a mark on a walking unit can meet the panel just now: the panel moves (alt) at the HUD rate, the nudge 300 ms on
+      if (r.hit) { await sleep(700); r = await measure(); }
+      if (r.hit) bad.push(`step ${r.step}: ${r.hit} highlights under the panel (${r.where})`);
+      if (r.never.length) bad.push(`step ${r.step}: the panel covers ${r.never.join(', ')}`);
+      if (r.lines > 1.6) bad.push(`step ${r.step}: the collapsed line takes ${r.lines.toFixed(1)} lines ("${r.text}")`);
+      if (n === 7) await shot(`tutorial-${width}x${height}`);
+    }
+    // a story line on the radio: on phones the lane still shows one item (the tutorial panel in the lane outranks it)
+    await js(`(() => { const T = window.__rift.S.tut, g = window.__rift.S.session.game; T.tut.state.step = 5; T.tut.state.mark = { tick: g.tick }; T.evaluate(true);
+      window.__rift.S.ui.say(['varga', 'A forced story line for the lane check.'], 'story'); })()`);
+    await sleep(900);
+    const p = await probe(`tutorial story ${width}x${height}`);
+    bad.push(...p.bad.filter((s) => !/small/.test(s)));
+    await shot(`tutorial-${width}x${height}-story`);
+    return bad;
+  } finally {
+    await endTouch();
+  }
+}
+const DEVICES = [
+  // [layout, width, height, clear map share]: phones 55%, tablets 70% (8.3 step 3); the 375x667 phone in portrait
+  // gets the accepted 375x290 map (TOUCH.md 9, question 2)
+  ['phoneL', 844, 390, 0.55], ['phoneP', 390, 844, 0.55], ['phoneP', 375, 667, 0.4],
+  ['desk', 1180, 820, 0.7], ['compact', 820, 1180, 0.7], ['phoneL', 667, 320, 0.55],
+];
+for (const [lay, w, h, share] of DEVICES) {
+  await step(`touch layout: ${lay} ${w}x${h}: 44 px targets, no overlap, safe areas, one lane item on phones, clear map, the tutorial panel`, async () => {
+    const bad = [...await layoutRun(lay, w, h, share), ...await tutorialRun(w, h)];
+    if (bad.length) throw new Error(bad.slice(0, 12).join('; ') + (bad.length > 12 ? ` (+${bad.length - 12} more)` : ''));
+  });
+}
+await step('touch layout: rotating keeps the world point at the view centre and re-lays the HUD (phoneL to phoneP)', async () => {
+  await bootTouch(844, 390);
+  try {
+    await js(PROBE);
+    await notch(844, 390);
+    // away from the map edges, where the camera clamp may move the view
+    const before = await js(`(() => { const ui = ${U}, m = ui.game.map; ui.centerOn(m.w * 128, m.h * 128); const v = ui.viewRect(); return ui.toWorld(v.left + v.w / 2, v.top + v.h / 2); })()`);
+    await chrome.send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 2, mobile: true, screenOrientation: { type: 'portraitPrimary', angle: 0 } });
+    await notch(390, 844);
+    await sleep(400);
+    const after = await js(`(() => { const ui = ${U}, v = ui.viewRect(); return { w: ui.toWorld(v.left + v.w / 2, v.top + v.h / 2), lay: document.documentElement.dataset.layout }; })()`);
+    if (after.lay !== 'phoneP') throw new Error(`layout after rotating: ${after.lay}`);
+    const d = Math.hypot(after.w[0] - before[0], after.w[1] - before[1]) / 256;
+    if (d > 1) throw new Error(`the view centre moved ${d.toFixed(2)} tiles`);
+    await js(`${U}.setSelection(${workersJS}.map(e => e.id))`);
+    await sleep(300);
+    const p = await probe('rotated');
+    if (p.bad.length) throw new Error(p.bad.join('; '));
+    await shot('layout-rotated');
+  } finally {
+    await endTouch();
+  }
+});
+// ---------------------------------------------------------------- touch, steps 7-9 of TOUCH.md 8.1: the phone strip,
+// the platform (6.4-6.7) and the tutorial played by touch (8.3 step 15)
+await step('touch: phone portrait 375x667: portrait hint, strip and ⓘ sheet, failures and alerts off the lane, battery saver, auto-pause, menu controls, home-screen files', async () => {
+  await bootTouch(375, 667);
+  try {
+    if ((await js(`document.documentElement.dataset.layout`)) !== 'phoneP') throw new Error('not phoneP');
+    // the first portrait battle: the turn-sideways hint in the strip, remembered
+    await waitFor(`!document.getElementById('stripMsg').hidden && /sideways/.test(document.getElementById('stripMsg').textContent)`, 3000, 'the portrait hint');
+    if (!(await js(`JSON.parse(localStorage.getItem('rift.touch.v1')).portraitHint === true`))) throw new Error('the portrait hint is not remembered');
+    await js(`document.getElementById('stripMsg').hidden = true`);
+    // the strip: the empty hint, one entity, type chips, ⓘ
+    await js(`${U}.setSelection([])`);
+    await waitFor(`/^Tap a unit/.test(document.getElementById('stripMain').textContent)`, 2000, 'the touch empty hint in the strip');
+    const w0 = await js(`${workersJS}[0].id`);
+    await js(`${U}.setSelection([${w0}])`);
+    await waitFor(`document.querySelector('#stripMain .sn b') && /Tap map/.test(document.getElementById('stripHint').textContent)`, 2000, 'one Engineer in the strip, with the tap hint');
+    await tapEl('#stripInfo');
+    await waitFor(visible('sheet'), 2000, 'the ⓘ sheet');
+    const sent0 = await js(`window.__sent.length`);
+    const g = await js(`(() => { const v = ${U}.viewRect(); return [v.left + v.w / 2, v.top + 30]; })()`);
+    await tap(g[0], g[1]);
+    await waitFor(`document.getElementById('sheet').hidden`, 2000, 'a tap outside closes the sheet');
+    await sleep(200);
+    if ((await js(`window.__sent.length`)) !== sent0) throw new Error('the tap that closed the sheet also gave an order');
+    // several types: one chip per type; a tap on a chip narrows to it
+    await js(`${U}.setSelection([...${workersJS}.map(e => e.id), ${hubJS}.id])`);
+    await waitFor(`document.querySelectorAll('#stripMain .tchip').length === 2`, 2000, 'two type chips');
+    await tapEl(`#stripMain .tchip[data-t="f_worker"]`);
+    await waitFor(`${U}.sel.length > 1 && ${U}.selected().every(e => e.t === 'f_worker')`, 2000, 'the chip narrows to Engineers');
+    // a failure of the player's own action goes to the strip; a location alert lights the Alert dot, not the lane
+    await js(`${U}.hud.message('Not enough ore', 'warn')`);
+    await waitFor(`!document.getElementById('stripMsg').hidden && /Not enough ore/.test(document.getElementById('stripMsg').textContent)`, 2000, 'the failure in the strip');
+    await js(`(() => { const g = window.__rift.S.session.game; ${U}.handleEvents([{ k: 'attacked', owner: window.__rift.S.session.seat, x: (g.map.w >> 1) * 256, y: (g.map.h >> 1) * 256 }], ${U}.animT); })()`);
+    await sleep(400);
+    const al = await js(`({ dot: !document.querySelector('#alertBtn .dot').hidden || !document.querySelector('#moreBtn .dot').hidden, lane: document.querySelectorAll('#lane #alerts .alert').length })`);
+    if (!al.dot || al.lane) throw new Error(`alert on a phone: ${JSON.stringify(al)}`);
+    // the backing store: a phone (short side under 500 px) at most 1.5 device px per CSS px; the battery saver 1
+    // (1 also once slow frames dropped the resolution, which a loaded test machine can do: lowRes)
+    const dprOk = `${U}.dpr === (${U}.lowRes ? 1 : 1.5)`;
+    if (!(await js(dprOk))) throw new Error(`phone dpr ${await js(`${U}.dpr`)}, want 1.5`);
+    await tapEl('#menuBtn');
+    await waitFor(visible('menu'), 2000, 'menu');
+    const m = await js(`(() => { const sh = (id) => { const e = document.getElementById(id); return !!e && getComputedStyle(e).display !== 'none' && !e.hidden; };
+      return { ctl: sh('ctlRow'), silent: sh('silentHint'), kt: getComputedStyle(document.querySelector('.keys-touch')).display !== 'none', km: getComputedStyle(document.querySelector('.keys-mouse')).display === 'none',
+        full: document.getElementById('menuFull').hidden === !(document.fullscreenEnabled || document.webkitFullscreenEnabled) }; })()`);
+    if (Object.values(m).some((x) => !x)) throw new Error(`pause menu on touch: ${JSON.stringify(m)}`);
+    await tapEl('#menuBattery');
+    await waitFor(`${U}.battery && ${U}.dpr === 1 && document.getElementById('menuBattery').getAttribute('aria-pressed') === 'true'`, 2000, 'the battery saver on');
+    if (!(await js(`JSON.parse(localStorage.getItem('rift.touch.v1')).battery === true`))) throw new Error('the battery saver is not stored');
+    await tapEl('#menuBattery');
+    await waitFor(`!${U}.battery && ${dprOk}`, 2000, 'the battery saver off');
+    // Confirm orders (3.5): the first order tap marks, a second tap on the spot gives the order, Clear drops the mark
+    await tapEl('#menuConfirm');
+    await waitFor(`${U}.confirmOrders && JSON.parse(localStorage.getItem('rift.touch.v1')).confirm === true`, 2000, 'Confirm orders on');
+    await tapEl('#menuResume');
+    await waitFor(`document.getElementById('menu').hidden && !window.__rift.S.session.paused`, 2000, 'resumed');
+    await js(`${U}.setSelection(${workersJS}.slice(0, 2).map(e => e.id))`);
+    await sleep(200);
+    const gp = await js(`(() => { const ui = ${U}, v = ui.viewRect(); for (let y = v.top + 20; y < v.bottom - 20; y += 12) for (let x = v.left + 20; x < v.right - 20; x += 12)
+      if (!ui.pick(x, y, 'touch') && document.elementFromPoint(x, y) === ui.canvas) return [x, y]; return null; })()`);
+    const moves = () => js(`window.__sent.filter(c => c.t === 'smart' || c.t === 'move').length`);
+    const m0 = await moves();
+    await tap(gp[0], gp[1]);
+    await sleep(150);
+    if ((await moves()) !== m0 || !(await js(`!!${U}.pendingOrder`))) throw new Error('Confirm orders: the first tap gave an order or left no marker');
+    await tapEl('#clearBtn');
+    await waitFor(`!${U}.pendingOrder && ${U}.sel.length === 2`, 2000, 'Clear drops the marker and keeps the selection');
+    await tap(gp[0], gp[1]);
+    await sleep(400); // not a double tap
+    await tap(gp[0] + 10, gp[1] + 6);
+    await waitFor(`window.__sent.filter(c => c.t === 'smart' || c.t === 'move').length === ${m0} + 1`, 2000, 'the second tap gives the order');
+    await js(`${U}.setConfirmOrders(false)`);
+    // the page hidden: a local battle pauses; back: Resume battle
+    await js(`(() => { Object.defineProperty(document, 'visibilityState', { value: 'hidden', configurable: true }); document.dispatchEvent(new Event('visibilitychange')); })()`);
+    if (!(await js(`window.__rift.S.session.paused`))) throw new Error('hiding the page did not pause the battle');
+    await js(`(() => { Object.defineProperty(document, 'visibilityState', { value: 'visible', configurable: true }); document.dispatchEvent(new Event('visibilitychange')); delete document.visibilityState; })()`);
+    await waitFor(visible('resumeBar'), 2000, 'Resume battle after the page came back');
+    await tapEl('#resumeBtn');
+    await waitFor(`!window.__rift.S.session.paused && document.getElementById('resumeBar').hidden`, 2000, 'Resume battle resumes');
+    // again, but resumed from the pause menu: the Resume battle bar must not stay over the running map
+    await js(`(() => { Object.defineProperty(document, 'visibilityState', { value: 'hidden', configurable: true }); document.dispatchEvent(new Event('visibilitychange')); })()`);
+    await js(`(() => { Object.defineProperty(document, 'visibilityState', { value: 'visible', configurable: true }); document.dispatchEvent(new Event('visibilitychange')); delete document.visibilityState; })()`);
+    await waitFor(visible('resumeBar'), 2000, 'Resume battle after the page came back (2)');
+    await tapEl('#menuBtn');
+    await waitFor(visible('menu'), 2000, 'pause menu');
+    await tapEl('#menuResume');
+    await waitFor(`!window.__rift.S.session.paused && document.getElementById('resumeBar').hidden`, 2000, 'the menu\'s Resume also hides the Resume battle bar');
+    // home-screen play: the manifest and its icons are served, the tags are in the page
+    const hs = await js(`(async () => { const l = document.querySelector('link[rel=manifest]'); const r = await fetch(l.href); const mf = await r.json();
+      const icons = [...mf.icons.map((i) => i.src), document.querySelector('link[rel=apple-touch-icon]').getAttribute('href')];
+      const ok = await Promise.all(icons.map(async (s) => (await fetch(new URL(s, l.href))).ok));
+      return { type: r.headers.get('content-type'), display: mf.display, start: mf.start_url, ok, meta: !!document.querySelector('meta[name=apple-mobile-web-app-capable][content=yes]') }; })()`);
+    if (hs.display !== 'fullscreen' || hs.start !== './' || hs.ok.some((x) => !x) || !hs.meta) throw new Error(`home-screen files ${JSON.stringify(hs)}`);
+    await shot('touch-phoneP-375');
+  } finally {
+    await endTouch();
+  }
+});
+await step('touch: iPad landscape: a location alert (a finished structure) in the lane is tappable and centres there', async () => {
+  await bootTouch(1180, 820);
+  try {
+    const at = await js(`(() => { const g = window.__rift.S.session.game, h = ${hubJS}; const x = Math.min(g.map.w - 12, h.tx + 30) * 256, y = Math.min(g.map.h - 12, h.ty + 20) * 256;
+      ${U}.handleEvents([{ k: 'built', owner: window.__rift.S.session.seat, t: 'f_supply', x, y }], ${U}.animT); return [x, y]; })()`);
+    await waitFor(`document.querySelector('#lane #alerts .alert.loc')`, 2000, 'a tappable alert in the lane');
+    await tapEl('#lane #alerts .alert.loc');
+    const c = await js(`(() => { const ui = ${U}, v = ui.viewRect(); return ui.toWorld(v.left + v.w / 2, v.top + v.h / 2); })()`);
+    if (Math.hypot(c[0] - at[0], c[1] - at[1]) > 2 * 256) throw new Error(`the alert centred at ${c}, not ${at}`);
+  } finally {
+    await endTouch();
+  }
+});
+await step('touch: the tutorial played by touch at 844x390 (steps 3, 4, 6, 7, 8, 9, 10, 13, 15)', async () => {
+  await chrome.send('Emulation.setDeviceMetricsOverride', { width: 844, height: 390, deviceScaleFactor: 2, mobile: true, screenOrientation: { type: 'landscapePrimary', angle: 90 } });
+  await chrome.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
+  const T = 'window.__rift.S.tut';
+  const at = async (n) => {
+    await js(`(() => { const T = ${T}, g = window.__rift.S.session.game; window.__rift.S.session.paused = false; g.players[0].ore = Math.max(g.players[0].ore, 3000); T.tut.state.step = ${n};
+      T.tut.state.mark = { tick: g.tick, target: ${hubJS}.id }; T.evaluate(true); })()`);
+    await sleep(500);
+  };
+  const done = (n, ms = 8000) => waitFor(`${T}.tut.step > ${n}`, ms, `tutorial step ${n} completes by touch`);
+  const now = () => js(`document.getElementById('tutControl').textContent`);
+  const expectNow = (n, want) => waitFor(`document.getElementById('tutControl').textContent === ${JSON.stringify(want)}`, 2000, `step ${n}: the collapsed line reads "${want}"`).catch(async () => { throw new Error(`step ${n} line "${await now()}", want "${want}"`); });
+  /** tap an entity, centring it in the clear map first */
+  const tapEnt = async (expr) => {
+    const p = await js(`(() => { const ui = ${U}, e = ${expr}; ui.centerOn(e.x, e.y); return ui.toScreen(e.x, e.y); })()`);
+    await sleep(150);
+    await tap(p[0], p[1]);
+  };
+  const tapKey = async (k) => {
+    const sel = await js(`(() => { const b = [...document.querySelectorAll('#card .cmd')].find((b) => { const q = b.querySelector('kbd'); return q && q.textContent === ${JSON.stringify(k)}; }); return b ? '#card .cmd[data-i="' + b.dataset.i + '"]' : null; })()`);
+    if (!sel) throw new Error(`no card button ${k}`);
+    await tapEl(sel);
+  };
+  const worker = `window.__rift.S.session.game.ents.find(e => !e.dead && e.owner === 0 && e.t === 'f_worker' && !e.inside)`;
+  try {
+    await chrome.send('Page.navigate', { url: 'about:blank' });
+    await sleep(300);
+    await open('#debug');
+    await waitFor('window.__rift && !document.getElementById("home").hidden', 10000, 'home page');
+    await js('localStorage.removeItem("rift.campaign.battle.v1")');
+    await js('window.__rift.startTutorial()');
+    await waitFor(`${T} && ${T}.view && ${U}`, 8000, 'tutorial running');
+    // 3: tap an Engineer; no hold-to-box yet (7.2)
+    await at(3);
+    if (await js(`${U}.touchOpts.holdBox`)) throw new Error('hold-to-box is on in step 3');
+    await tapEnt(worker);
+    await done(3);
+    // 4: Select on the rail, then a box around the Engineers; hold-to-box is on from here
+    await js(`${U}.setSelection([])`);
+    await sleep(300);
+    if (!(await js(`${U}.touchOpts.holdBox`))) throw new Error('hold-to-box is off in step 4');
+    await expectNow(4, 'Tap Select on the rail');
+    const bx = await js(`(() => { const ui = ${U}, ws = ${workersJS}; const cx = ws.reduce((s, e) => s + e.x, 0) / ws.length, cy = ws.reduce((s, e) => s + e.y, 0) / ws.length; ui.centerOn(cx, cy);
+      const pts = ws.map(e => ui.toScreen(e.x, e.y)); const m = 26;
+      return [Math.min(...pts.map(p => p[0])) - m, Math.min(...pts.map(p => p[1])) - m, Math.max(...pts.map(p => p[0])) + m, Math.max(...pts.map(p => p[1])) + m]; })()`);
+    await tapEl('#boxBtn');
+    await waitFor(`${U}.touchBox`, 1500, 'Select armed');
+    await touch('touchStart', [[bx[0], bx[1]]]);
+    await dragTo([[bx[0], bx[1]], [(bx[0] + bx[2]) / 2, (bx[1] + bx[3]) / 2], [bx[2], bx[3]]]);
+    await done(4);
+    // 6: with the mining Engineers still selected, a tap on the Yard selects it; then the Engineer button twice
+    await at(6);
+    await js(`${U}.setSelection(${workersJS}.map(e => e.id))`);
+    await tapEnt(hubJS);
+    await waitFor(`${U}.selected().length === 1 && ${U}.selected()[0].t === 'f_hub'`, 2000, 'a tap on the Yard selects it with Engineers selected');
+    await expectNow(6, 'Tap the Engineer button');
+    for (let i = 0; i < 3; i++) { await tapKey('E'); await sleep(250); }
+    await done(6);
+    // 7 and 8: Engineer, Build, the structure: the ghost appears on the mark; ✓ places it, without a drag
+    // a test shortcut: an Engineer helps, and the site jumps to its last ticks
+    const finish = (t) => js(`(() => { const S = window.__rift.S, x = S.session.game.ents.find(e => !e.dead && e.owner === 0 && e.t === '${t}'); if (x.done) return;
+      const w = ${workersJS}.filter(e => !e.inside).sort((a, b) => Math.hypot(a.x - x.x, a.y - x.y) - Math.hypot(b.x - x.x, b.y - x.y))[0];
+      S.session.send({ t: 'smart', ids: [w.id], x: x.x, y: x.y, target: x.id, q: false }); x.prog = Math.max(x.prog, window.__rift.TYPES.${t}.time - 2); })()`)
+      .then(() => waitFor(`window.__rift.S.session.game.ents.some(e => !e.dead && e.owner === 0 && e.t === '${t}' && e.done)`, 30000, `the ${t} finished`));
+    for (const [n, k] of [[7, 'S'], [8, 'F'], [9, 'B']]) {
+      if (n === 9) await finish('f_supply'); // the Barracks needs a finished Habitat
+      await at(n);
+      await tapEnt(worker);
+      await waitFor(`${U}.selected().some(e => e.t === 'f_worker')`, 2000, `step ${n}: an Engineer selected`);
+      await tapKey('B');
+      await sleep(200);
+      await tapKey(k);
+      await waitFor(`${U}.place && !document.getElementById('placeBar').hidden`, 2000, `step ${n}: the touch placement`);
+      await expectNow(n, 'Tap ✓');
+      await tapEl('#placeOk');
+      await done(n).catch(async (err) => {
+        throw new Error(`${err.message}: ${JSON.stringify(await js(`(() => { const ui = ${U}; return { place: ui.place, mode: ui.mode, step: ${T}.tut.step, strip: document.getElementById('stripMsg').textContent,
+          sites: window.__rift.S.session.game.ents.filter(e => e.owner === 0 && window.__rift.TYPES[e.t].kind === 'building').map(e => e.t + (e.done ? '' : '*')) }; })()`))}`);
+      });
+    }
+    // 10: three Engineers selected, a tap on the (finished) pump crews it
+    await finish('f_extract');
+    await at(10);
+    await js(`${U}.setSelection(${workersJS}.filter(e => !e.inside).slice(0, 3).map(e => e.id))`);
+    await sleep(200);
+    await expectNow(10, 'Tap the pump');
+    const pump = `window.__rift.S.session.game.ents.find(e => !e.dead && e.owner === 0 && e.t === 'f_extract')`;
+    const crew = await js(`${U}.sel.slice()`);
+    await tapEnt(pump);
+    await waitFor(`(() => { const p = ${pump}, g = window.__rift.S.session.game; return ${JSON.stringify(crew)}.map(id => g.byId.get(id)).every(e => e.inside || (e.orders[0] && e.orders[0].target === p.id)); })()`, 3000, 'the tap on the pump sends the crew');
+    if (await js(`${U}.selected().some(e => e.t === 'f_extract')`)) throw new Error('the tap selected the pump');
+    await done(10, 40000);
+    // 13: chip 1, Clear, chip 1 again
+    await js(`(() => { const h = ${hubJS}; window.__rift.S.session.system({ t: 'spawn', seat: 0, type: 'f_rifle', n: 3, tx: h.tx + 4, ty: h.ty + 4 }); })()`);
+    await waitFor(`window.__rift.S.session.game.ents.filter(e => !e.dead && e.owner === 0 && e.t === 'f_rifle').length >= 3`, 3000, 'riflemen');
+    await at(13);
+    await js(`${U}.setSelection(window.__rift.S.session.game.ents.filter(e => !e.dead && e.owner === 0 && e.t === 'f_rifle').map(e => e.id))`);
+    await sleep(200);
+    await tapEl('#grp1');
+    await waitFor(`${U}.group(1).length >= 2`, 2000, 'chip 1 saves the squad');
+    await sleep(300);
+    await expectNow(13, 'Tap Clear');
+    await tapEl('#clearBtn');
+    await waitFor(`${U}.sel.length === 0`, 2000, 'Clear deselects');
+    await sleep(400); // a second tap on a chip within PAIR_MS would centre instead
+    await tapEl('#grp1');
+    await done(13);
+    // 15: Engineer, Repair, the damaged building
+    await js(`(() => { const h = ${hubJS}; h.hp = window.__rift.TYPES[h.t].hp - 3; })()`);
+    await at(15);
+    await tapEnt(worker);
+    await waitFor(`${U}.selected().some(e => e.t === 'f_worker')`, 2000, 'step 15: an Engineer selected');
+    await tapKey('R');
+    await waitFor(`${U}.mode && ${U}.mode.k === 'repair'`, 2000, 'Repair armed');
+    await tapEnt(hubJS);
+    await done(15, 20000);
+    await shot('tutorial-by-touch');
+  } finally {
+    await endTouch();
+  }
+});
+await step('touch: phone landscape: touch UI, safe areas, tap select with slop, pan, hold-to-box, tap order, double tap, two-finger clear', async () => {
+  await chrome.send('Emulation.setDeviceMetricsOverride', { width: 844, height: 390, deviceScaleFactor: 2, mobile: true, screenOrientation: { type: 'landscapePrimary', angle: 90 } });
+  await chrome.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
+  try {
+    await chrome.send('Page.navigate', { url: 'about:blank' }); // a fresh document boots with the phone's pointer
+    await sleep(300);
+    await open('#debug');
+    await waitFor('window.__rift && !document.getElementById("home").hidden', 10000, 'home page on the phone');
+    await js(`localStorage.setItem('rift.touch.v1', JSON.stringify({ coach: [1, 2, 3] }))`); // no coach bubble over the taps
+    await js(`(() => { const R = window.__rift; R.openSkirmish(); R.startSkirmish(); })()`);
+    await waitFor('window.__rift.S.session && window.__rift.S.session.game.tick > 20 && !document.getElementById("hud").hidden', 15000, 'touch skirmish');
+    // test shortcuts: no enemy computer player, plenty of ore
+    await js(`(() => { const S = window.__rift.S, g = S.session.game; for (const p of g.players) if (p.seat !== S.session.seat) p.ai = null; g.players[S.session.seat].ore = 5000; })()`);
+    const st = await js(`(() => { const S = window.__rift.S; S.ui.setSelection(S.session.game.ents.filter(e => e.owner === S.session.seat && e.orders).map(e => e.id));
+      return { cls: document.documentElement.className, input: document.documentElement.dataset.input, zoom: S.ui.cam.zoom, box: !document.getElementById('boxBtn').hidden, kbd: getComputedStyle(document.querySelector('#card .cmd kbd')).display }; })()`);
+    if (!/touchui/.test(st.cls) || st.input !== 'touch' || st.kbd !== 'none') throw new Error(`input state ${JSON.stringify(st)}`);
+    if (st.zoom !== 24) throw new Error(`phone landscape starts at zoom ${st.zoom}, not 24`);
+    if (!st.box) throw new Error('the Select (box) button is hidden on touch');
+    // safe areas: a notch on both sides and a home indicator keep the HUD inside
+    await js(`(() => { const s = document.createElement('style'); s.id = 'e2eNotch'; s.textContent = ':root { --sal: 47px; --sar: 47px; --sab: 21px; }'; document.head.appendChild(s); dispatchEvent(new Event('resize')); })()`);
+    await sleep(200);
+    const out = await js(`[...document.querySelectorAll('#topbar, #bottom > *, #groups')].map((e) => [e.id, e.getBoundingClientRect()]).filter(([, r]) => r.width && (r.left < 47 - 0.5 || r.right > innerWidth - 47 + 0.5 || r.bottom > innerHeight - 21 + 0.5)).map(([id, r]) => id + ' ' + Math.round(r.left) + '..' + Math.round(r.right) + ' bottom ' + Math.round(r.bottom))`);
+    // the top bar's background runs to the edge; its content is padded instead
+    const bad = out.filter((s) => !s.startsWith('topbar'));
+    const tb = await js(`(() => { const t = document.getElementById('topbar'), cs = getComputedStyle(t); return parseFloat(cs.paddingRight); })()`);
+    if (bad.length || tb < 47) throw new Error(`HUD outside the safe area: ${bad.join(', ')}; top bar right padding ${tb}`);
+    const vr = await js(`(() => { const v = window.__rift.S.ui.viewRect(); return [v.left, v.top, v.right, v.bottom]; })()`);
+    if (!(vr[2] > vr[0] && vr[3] > vr[1] && vr[3] <= 390)) throw new Error(`viewRect ${vr}`);
+    // the map's corners reach the clear map rect past the side columns (the camera clamp follows viewRect)
+    const corners = await js(`(() => { const ui = window.__rift.S.ui, m = ui.game.map, v = ui.viewRect(), c0 = { ...ui.cam }, out = [];
+      for (const [tx, ty] of [[0, 0], [m.w - 1, m.h - 1]]) { ui.centerOn((tx + 0.5) * 256, (ty + 0.5) * 256); const [x, y] = ui.toScreen((tx + 0.5) * 256, (ty + 0.5) * 256); out.push(x >= v.left && x <= v.right && y >= v.top && y <= v.bottom ? 'in' : Math.round(x) + ',' + Math.round(y)); }
+      Object.assign(ui.cam, c0); return out.join(' '); })()`);
+    if (corners !== 'in in') throw new Error(`a map corner stays under the HUD: ${corners} (viewRect ${vr})`);
+    await shot('touch-phoneL');
+    // select: a tap 1.5 drawn radii beside a worker selects it
+    const w = await js(`(() => { const S = window.__rift.S, ui = S.ui, g = S.session.game, T = window.__rift.TYPES;
+      const ws = g.ents.filter(e => e.owner === S.session.seat && e.orders && T[e.t].tags.includes('worker'));
+      ui.centerOn(ws[0].x, ws[0].y); ui.setSelection([]);
+      const [x, y] = ui.toScreen(ws[0].x, ws[0].y); const c = ui.pickCands(x, y, 'touch').find(c => c.id === ws[0].id);
+      window.__tw = ws[0].id; return { x, y, r: c.r, n: ws.length }; })()`);
+    const dx = Math.max(2, w.r * 1.5);
+    await tap(w.x + dx, w.y);
+    await waitFor(`window.__rift.S.ui.sel.length === 1`, 2000, `a tap ${dx.toFixed(1)} px beside a worker selects one`);
+    // pan: a plain drag moves the camera and leaves the selection alone
+    const cam0 = await js(`[window.__rift.S.ui.cam.x, window.__rift.S.ui.cam.y]`);
+    const sel0 = await js(`window.__rift.S.ui.sel.join()`);
+    const gx = 422, gy = 150;
+    await touch('touchStart', [[gx, gy]]);
+    await dragTo([[gx, gy], [gx - 20, gy], [gx - 60, gy - 10], [gx - 100, gy - 20]]);
+    const cam1 = await js(`[window.__rift.S.ui.cam.x, window.__rift.S.ui.cam.y]`);
+    if (Math.hypot(cam1[0] - cam0[0], cam1[1] - cam0[1]) < 1) throw new Error(`the drag did not pan (${cam0} -> ${cam1})`);
+    if ((await js(`window.__rift.S.ui.sel.join()`)) !== sel0) throw new Error('the pan changed the selection');
+    // hold the ground until the box starts, then drag around the workers
+    const bx = await js(`(() => { const S = window.__rift.S, ui = S.ui, g = S.session.game, T = window.__rift.TYPES;
+      const ws = g.ents.filter(e => e.owner === S.session.seat && e.orders && T[e.t].tags.includes('worker'));
+      ui.centerOn(ws[0].x, ws[0].y); ui.setSelection([]);
+      const pts = ws.map(e => ui.toScreen(e.x, e.y)); const x0 = Math.min(...pts.map(p => p[0])), x1 = Math.max(...pts.map(p => p[0])), y0 = Math.min(...pts.map(p => p[1])), y1 = Math.max(...pts.map(p => p[1]));
+      for (let m = 30; m < 120; m += 6) for (const [ax, ay, bx, by] of [[x0 - m, y0 - m, x1 + m, y1 + m], [x1 + m, y0 - m, x0 - m, y1 + m], [x0 - m, y1 + m, x1 + m, y0 - m], [x1 + m, y1 + m, x0 - m, y0 - m]])
+        if (ui.holdAsAt(ax, ay, 'touch').holdAs === 'box' && ax > 60 && ay > 50 && ax < innerWidth - 60 && document.elementFromPoint(ax, ay) === ui.canvas) return { a: [ax, ay], b: [bx, by], n: ws.length };
+      return null; })()`);
+    if (!bx) throw new Error('no free ground beside the workers to start a box');
+    await hold(bx.a[0], bx.a[1], 560);
+    await dragTo([bx.a, [(bx.a[0] + bx.b[0]) / 2, (bx.a[1] + bx.b[1]) / 2], bx.b]);
+    const nb = await js(`window.__rift.S.ui.sel.length`);
+    if (nb < Math.min(4, bx.n)) throw new Error(`hold-to-box selected ${nb} of ${bx.n} workers`);
+    // a 300 ms rest, then a drag, still pans
+    const sel1 = await js(`window.__rift.S.ui.sel.join()`);
+    await hold(gx, gy + 40, 300);
+    await dragTo([[gx, gy + 40], [gx + 60, gy + 40], [gx + 120, gy + 40]]);
+    if ((await js(`window.__rift.S.ui.sel.join()`)) !== sel1) throw new Error('a rest then drag changed the selection');
+    // order: with workers selected, a tap on ore gathers
+    const ore = await js(`(() => { const S = window.__rift.S, ui = S.ui, g = S.session.game; const sel = ui.selected();
+      const o = g.ents.filter(e => e.t === 'ore' && !e.dead).sort((a, b) => Math.hypot(a.x - sel[0].x, a.y - sel[0].y) - Math.hypot(b.x - sel[0].x, b.y - sel[0].y))[0];
+      ui.centerOn(o.x, o.y); window.__ore = o.id; return ui.toScreen(o.x, o.y); })()`);
+    await tap(ore[0], ore[1]);
+    await waitFor(`window.__rift.S.ui.selected().every(e => e.orders[0] && e.orders[0].k === 'gather')`, 3000, 'gather orders from a tap on ore');
+    // double tap a worker: every worker on screen
+    // (stop the workers first, so the one tapped is not walking away from the finger)
+    await js(`(() => { const S = window.__rift.S; S.session.send({ t: 'stop', ids: S.ui.sel.slice() }); S.ui.setSelection([]); })()`);
+    await sleep(400);
+    const w2 = await js(`(() => { const S = window.__rift.S, ui = S.ui, e = S.session.game.byId.get(window.__tw); ui.centerOn(e.x, e.y); return ui.toScreen(e.x, e.y); })()`);
+    // the two taps back to back (DOUBLE_MS is 300 ms; the usual tap helper's pauses can pass it on a loaded machine)
+    for (let i = 0; i < 2; i++) { await touch('touchStart', [w2]); await sleep(30); await touch('touchEnd', []); }
+    await waitFor(`window.__rift.S.ui.sel.length > 1`, 2000, 'a double tap selects every worker on screen');
+    // two-finger tap clears the selection
+    await touch('touchStart', [[300, 150]]);
+    await touch('touchStart', [[300, 150], [380, 160]]);
+    await sleep(40);
+    await touch('touchEnd', []);
+    await waitFor(`window.__rift.S.ui.sel.length === 0`, 2000, 'a two-finger tap clears the selection');
+    // pinch last (an emulated pinch can stop later touches): zoom in around the midpoint
+    const z0 = await js(`window.__rift.S.ui.cam.zoom`);
+    await touch('touchStart', [[380, 180]]);
+    await touch('touchStart', [[380, 180], [460, 180]]);
+    for (let i = 1; i <= 8; i++) { await touch('touchMove', [[380 - i * 8, 180], [460 + i * 8, 180]]); await sleep(16); }
+    await touch('touchEnd', []);
+    const z1 = await js(`window.__rift.S.ui.cam.zoom`);
+    if (!(z1 > z0 * 1.3)) throw new Error(`pinch zoom ${z0} -> ${z1}`);
+    // a pinch that starts on the command card: no tooltip from the first finger's hold, nothing pressed, and the
+    // next tap still works (the hold timer used to fire a tooltip overlay that swallowed it)
+    await js(`(() => { const S = window.__rift.S; S.ui.setSelection(S.session.game.ents.filter(e => e.owner === S.session.seat && e.t === 'f_worker').map(e => e.id)); })()`);
+    await sleep(300);
+    const cr = await rectOf('#card');
+    await touch('touchStart', [[cr[0] - 20, cr[1]]]);
+    await touch('touchStart', [[cr[0] - 20, cr[1]], [cr[0] + 20, cr[1]]]);
+    for (let i = 1; i <= 8; i++) { await touch('touchMove', [[cr[0] - 20 - i * 4, cr[1]], [cr[0] + 20 + i * 4, cr[1]]]); await sleep(16); }
+    await touch('touchEnd', []);
+    await sleep(800);
+    const after = await js(`(() => { const ui = window.__rift.S.ui; return { tip: !document.getElementById('tip').hidden, overlay: !!ui.hud.overlayOpen(), mode: ui.mode, place: !!ui.place }; })()`);
+    if (after.tip || after.overlay || after.mode || after.place) throw new Error(`a pinch on the card left ${JSON.stringify(after)}`);
+    await tapEl('#menuBtn');
+    await waitFor(`!document.getElementById('menu').hidden`, 2000, 'the tap after a pinch on the card opens the menu');
+    await shot('touch-phoneL-end');
+  } finally {
+    await chrome.send('Emulation.setTouchEmulationEnabled', { enabled: false });
+    await chrome.send('Emulation.clearDeviceMetricsOverride');
+    await js('window.__rift && window.__rift.S.ui && document.getElementById("menuQuit").click()').catch(() => {});
+  }
 });
 await step('about page renders the unit reference', async () => {
   await open('about.html');

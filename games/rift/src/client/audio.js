@@ -17,7 +17,7 @@ function ctx() {
     const d = noiseBuf.getChannelData(0);
     for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
   }
-  if (ac.state === 'suspended') ac.resume();
+  if (ac.state === 'suspended' || ac.state === 'interrupted') ac.resume().catch(() => {});
   return ac;
 }
 
@@ -26,7 +26,27 @@ export function setMuted(m) {
   muted = m;
   localStorage.setItem('rift.muted', m ? '1' : '0');
 }
-export function unlockAudio() { if (!muted) ctx(); }
+/**
+ * Unlock in a user gesture (TOUCH.md 6.4): resume the context and play one silent sample in the same call stack,
+ * which iOS needs. Safe to call again: it only does work while the context is not running (iOS reports
+ * 'suspended' or 'interrupted' after a call or an app switch).
+ */
+export function unlockAudio() {
+  if (muted) return;
+  const a = ctx();
+  if (!a) return;
+  try {
+    const b = a.createBuffer(1, 1, a.sampleRate);
+    const src = a.createBufferSource();
+    src.buffer = b;
+    src.connect(a.destination);
+    src.start(0);
+  } catch { /* nothing to unlock */ }
+}
+/** true while the context exists and is not running (the next gesture should unlock it) */
+export function audioNeedsUnlock() { return !!ac && ac.state !== 'running'; }
+/** the page is hidden: stop the audio thread; the next gesture resumes it */
+export function suspendAudio() { if (ac && ac.state === 'running') ac.suspend().catch(() => {}); }
 
 function tone(freq, dur, type = 'sine', vol = 0.3, slide = 0, delay = 0) {
   const a = ctx();

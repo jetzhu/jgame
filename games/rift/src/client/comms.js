@@ -9,6 +9,10 @@
 //   radio.log(line)           add to the comms log (every line that fired, also hidden ones); seed it with the
 //                             briefing lines: radio.log({ speaker, text, pri: 'story' }) or radio.logLines(lines)
 //   radio.openLog() / closeLog() / toggleLog()   the comms log: the last 30 lines (Log button, key L)
+//   radio.setTouch(b)         switch between the touch card and ticker and the desktop panel (a hybrid device)
+//   radio.hold(b, nowMs, slot) the touch message lane shows something more important: the line on show in that slot
+//                             ('radio' | 'tip') keeps its remaining time (docs/TOUCH.md 5.1)
+//   radio.laned = true        the message lane places the card, ticker and tip slot (no docking of its own)
 //   radio.destroy()
 //   Non-blocking: the panel takes pointer events only on its own dismiss and log buttons (and, on touch, a story
 //   card, which stays until tapped or 12 s have passed). The director must hold its radio slot just as long:
@@ -62,6 +66,8 @@ export class Radio {
     this.cur = null; // { line, until }
     this.tipCur = null;
     this.tickCur = null;
+    this.heldAt = { radio: null, tip: null };
+    this.laned = false;
     this.el.hidden = true;
     this.tipEl.hidden = true;
     this.tickerEl.hidden = true;
@@ -79,8 +85,28 @@ export class Radio {
     $('commsLogClose').onclick = () => this.closeLog();
   }
 
+  /** The touch card and ticker, or the desktop panel; the line on show moves over at its next show. */
+  setTouch(b) {
+    b = !!b;
+    if (b === this.touch) return;
+    this.touch = b;
+    this.el.classList.toggle('touch', b);
+    if (!b) for (const x of [this.el, this.tickerEl, this.tipEl && this.tipEl.parentElement]) if (x && x.style) x.style.top = '';
+  }
+
+  /** Pause (true) or resume the timers of a slot: 'radio' covers the story card and the ticker, 'tip' the tip slot. */
+  hold(b, now, slot = 'radio') {
+    const s = slot === 'tip' ? 'tip' : 'radio';
+    if (b) { if (this.heldAt[s] === null) this.heldAt[s] = now; return; }
+    if (this.heldAt[s] === null) return;
+    const d = Math.max(0, now - this.heldAt[s]);
+    this.heldAt[s] = null;
+    if (s === 'tip') { if (this.tipCur) this.tipCur.until += d; } else { if (this.cur) this.cur.until += d; if (this.tickCur) this.tickCur.until += d; }
+  }
+
   /** Touch: the card and the ticker sit just under the top bar, which wraps taller on a narrow phone. */
   dock() {
+    if (this.laned) return;
     const bar = typeof document !== 'undefined' && document.getElementById('topbar');
     if (!bar || !bar.children || typeof bar.children[Symbol.iterator] !== 'function') return;
     let bottom = 40;
@@ -127,6 +153,9 @@ export class Radio {
   hide() { this.el.hidden = true; this.cur = null; }
 
   tick(now) {
+    // a held slot does not age
+    if (this.heldAt.radio !== null) { const d = now - this.heldAt.radio; if (this.cur) this.cur.until += d; if (this.tickCur) this.tickCur.until += d; this.heldAt.radio = now; }
+    if (this.heldAt.tip !== null) { if (this.tipCur) this.tipCur.until += now - this.heldAt.tip; this.heldAt.tip = now; }
     if (this.cur && now >= this.cur.until) this.hide();
     if (this.tipCur && now >= this.tipCur.until) { this.tipEl.hidden = true; this.tipCur = null; }
     if (this.tickCur && now >= this.tickCur.until) { this.tickerEl.hidden = true; this.tickCur = null; }

@@ -1,8 +1,23 @@
 // HUD: resource bar, minimap, selection panel, command card, alerts. Plain DOM, rebuilt only when its inputs change.
-import { TYPES, FACTIONS, UPGRADES, MAX_SUPPLY, hasTech } from '../sim/data.js';
+// Touch additions (docs/TOUCH.md 3.3, 3.4, 4.2-4.4, 5.1): one delegated listener on the card (the press type, the
+// hold tooltip, deferred rebuilds, the two-tap guard of costly buttons, a second tap disarming a mode), cost labels
+// on the button faces, the info card and hold card (#inspect), the selection-icon hold menu, the standing tap hint,
+// the action rail's state and the mode bar. Overlays (a held tooltip, #inspect, the icon menu) close on the next
+// touch, which they consume (GameUI.overlayOpen / closeOverlays, 2.3.4).
+// Step 7 (5.1-5.5): the phone info strip (#strip) and its sheet, the message lane (#lane, lane.js), messages routed
+// by layout (failures to the strip on phones, location alerts tappable on tablets and the Alert dot on phones), and
+// the rail's ⋯ popover on short screens.
+import { TYPES, UPGRADES, MAX_SUPPLY } from '../sim/data.js';
 import { TILE, TPS } from '../sim/math.js';
-import { canTrain, canResearch } from '../sim/game.js';
 import { iconURL } from './render.js';
+import { cardSlots, armorName } from './card.js';
+import { input, layoutClass } from './input-mode.js';
+import { arbitrate, laneMode } from './lane.js';
+import { G } from './gestures.js';
+
+/** a press that has moved past its slop (a slide, not a hold): `at` is { x, y, slop } from its pointerdown */
+const slid = (at, ev) => !!at && Math.hypot(ev.clientX - at.x, ev.clientY - at.y) > at.slop;
+import { tapHint, tapLabel, holdActions } from './picking.js';
 
 export const DESC = {
   f_worker: 'Gathers ore and flux, builds and repairs structures and machines. Stays on site while building.',
@@ -31,6 +46,58 @@ export const DESC = {
 };
 
 const el = (id) => document.getElementById(id);
+const touchType = (t) => !!t && t !== 'mouse';
+/** the Clear rail label for each level of GameUI.clear() (3.3) */
+const CLEAR_LABEL = { overlay: 'Close', confirm: 'Cancel', place: 'Cancel', mode: 'Cancel', sub: 'Back', queue: 'Queue off', selection: 'Clear' };
+const ACT_LABEL = { repair: 'Repair', return: 'Return cargo', select: 'Select', selectType: 'Select type', rally: 'Rally here', gather: 'Gather', move: 'Move here' };
+
+/**
+ * The body of an entity's info: name, owner, bars, armor, weapon, cargo, construction, flux left, description. The
+ * selection panel (with its production queue) and the info / hold card share it (4.3).
+ */
+export function entityCardHTML(e, game, seat, { queue = false, portrait = 96 } = {}) {
+  const T = TYPES[e.t];
+  const owner = e.owner >= 0 ? game.players[e.owner] : null;
+  const color = owner ? owner.color : '#cccccc';
+  let html = `<div class="single"><img class="portrait" src="${iconURL(e.t, color, portrait)}" alt=""><div class="info">`;
+  html += `<div class="name">${T.name}${owner ? ` <small style="color:${color}">${esc(owner.name)}</small>` : ''}</div>`;
+  if (T.kind === 'resource') {
+    html += `<div class="stat">${e.t === 'ore' ? 'Ore' : 'Flux'} remaining: <b>${e.amount}</b></div>`;
+  } else {
+    html += `<div class="bars"><div class="hpbar"><i style="width:${(100 * e.hp) / T.hp}%"></i><span>${Math.max(0, e.hp)} / ${T.hp}</span></div>`;
+    if (T.shields) html += `<div class="shbar"><i style="width:${(100 * e.sh) / T.shields}%"></i><span>${e.sh} / ${T.shields}</span></div>`;
+    html += `</div>`;
+    const up = owner ? owner.up : { w: 0, a: 0 };
+    const armor = T.armor + (T.kind === 'unit' ? up.a : 0);
+    html += `<div class="stat">Armor <b>${armor}</b>`;
+    if (T.weapon) {
+      const w = T.weapon;
+      html += ` · Damage <b>${w.dmg + w.up * up.w}</b>${w.bonus ? ` (+${w.bonus.armored} vs armored)` : ''}${w.splash ? ' splash' : ''} · Range <b>${Math.max(1, Math.round(w.range / TILE))}</b> · ${w.air && w.ground ? 'ground & air' : w.air ? 'air' : 'ground'}`;
+    }
+    html += `</div>`;
+    if (e.carry) html += `<div class="stat">Carrying ${e.carry} ${e.carryKind === 1 ? 'ore' : 'flux'}</div>`;
+    if (T.kind === 'building' && !e.done) html += `<div class="stat">Under construction: ${Math.floor((100 * e.prog) / T.time)}%</div>`;
+    if (T.tags.includes('extractor')) {
+      const v = game.byId.get(e.link);
+      html += `<div class="stat">Flux remaining: <b>${v ? v.amount : 0}</b></div>`;
+    }
+    if (queue && e.owner === seat && e.queue && (e.queue.length || e.res)) {
+      html += `<div class="queue">`;
+      if (e.res) {
+        const U = UPGRADES[e.res.up];
+        html += `<button class="qitem" data-cancel="${e.id}" title="Cancel research"><span class="up">${U.name}</span><i style="width:${(100 * e.res.prog) / U.time}%"></i></button>`;
+      }
+      e.queue.forEach((q, i) => {
+        const f = i === 0 ? (100 * e.qprog) / TYPES[q].time : 0;
+        html += `<button class="qitem" data-cancel="${e.id}" title="Cancel (refund)"><img src="${iconURL(q, color, 48)}" alt=""><i style="width:${f}%"></i></button>`;
+      });
+      html += `</div>`;
+    }
+    if (T.desc || DESC[e.t]) html += `<div class="desc">${DESC[e.t] || ''}</div>`;
+  }
+  html += `</div></div>`;
+  return html;
+}
 
 export class Hud {
   constructor(ui) {
@@ -46,15 +113,47 @@ export class Hud {
     this.cardEl = el('card');
     this.panelEl = el('panel');
     this.tip = el('tip');
+    this.inspectEl = el('inspect');
+    this.selMenu = el('selMenu');
     this.buttons = [];
-    this.cardEl.addEventListener('mousemove', (ev) => this.showTip(ev));
-    this.cardEl.addEventListener('mouseleave', () => (this.tip.hidden = true));
+    this.handlers = [];
+    this.pressing = null; // the card press in progress: { i, name, id, timer }
+    this.cardDirty = false; // a rebuild was deferred while a button is pressed
+    this.lastPressType = input.last; // pointerType of the last card press; hotkeys set it from input.last
+    this.suppressClick = null; // slot name whose next click does nothing (a hold showed the tooltip)
+    this.armed = null; // the two-tap guard: { name, until }
+    this.tipHeld = false; // a hold showed the tooltip; after release it stays as an overlay
+    this.tipOverlay = false;
+    this.panelPress = false; // a pointer is down on the panel: defer its rebuild so the click lands
+    this.panelDirty = false;
+    this.inspectKind = null; // 'info' | 'hold' while #inspect shows
+    this.bindCard();
+    this.bindPanel();
+    this.bindTouchBits();
+    this.bindStrip();
     this.initGroups();
+  }
+
+  on(t, ev, fn, o) { if (!t) return; t.addEventListener(ev, fn, o); this.handlers.push([t, ev, fn, o]); }
+  destroy() {
+    for (const [t, ev, fn, o] of this.handlers) t.removeEventListener(ev, fn, o);
+    this.handlers = [];
+    if (this.pressing) clearTimeout(this.pressing.timer);
+    clearTimeout(this.tipTimer); clearTimeout(this.inspectTimer); clearTimeout(this.selTimer); clearTimeout(this.stripMsgTimer); clearTimeout(this.chipTimer);
+    this.tip.hidden = true;
+    this.laneRestore();
+    const sm = el('stripMsg'); if (sm) sm.hidden = true;
+    const sh = el('sheet'); if (sh) sh.hidden = true;
+    const mn = el('stripMain'); if (mn) mn.innerHTML = '';
+    el('rail')?.classList.remove('more-open');
+    if (this.inspectEl) this.inspectEl.hidden = true;
+    if (this.selMenu) this.selMenu.hidden = true;
   }
 
   // ------------------------------------------------------------------ group chips (docs/CAMPAIGN.md 7.2)
   // Four chips beside the selection panel. Tap an empty chip: save the selection. Tap a filled chip: select the
-  // group (twice: centre on it). Press and hold a filled chip: replace it with the current selection.
+  // group (twice: centre on it); with Queue on, add the selection to it. Press and hold a filled chip: replace it
+  // with the current selection.
   initGroups() {
     const box = el('groups');
     this.groupsEl = box;
@@ -69,23 +168,42 @@ export class Hud {
       b.dataset.n = n;
       b.title = `Group ${n}: tap to save or select, hold to replace`;
       b.innerHTML = `<kbd>${n}</kbd><span></span>`;
-      let timer = 0, held = false;
+      let timer = 0, held = false, at = null;
       const down = (ev) => {
         ev.preventDefault();
         held = false;
         clearTimeout(timer);
-        if (this.ui.group(n).length) timer = setTimeout(() => { held = true; this.ui.groupSet(n); this.message(`Group ${n} replaced`); }, 550);
+        at = ev.pointerType === 'mouse' ? null : { x: ev.clientX, y: ev.clientY, slop: G.SLOP[ev.pointerType] ?? G.SLOP.touch };
+        if (this.ui.touchInput) this.ui.touchInput();
+        if (this.ui.group(n).length) {
+          b.classList.add('hold');
+          timer = setTimeout(() => { held = true; b.classList.remove('hold'); this.ui.groupSet(n); this.message(`Group ${n} replaced`); if (navigator.vibrate) navigator.vibrate(8); }, G.CHIP_HOLD_MS);
+        }
       };
       const up = (ev) => {
         ev.preventDefault();
         clearTimeout(timer);
+        b.classList.remove('hold');
         if (held) return;
-        if (this.ui.group(n).length) this.ui.groupRecall(n);
-        else if (this.ui.ownSelected().length) { this.ui.groupSet(n); this.message(`Group ${n} saved`); }
+        if (this.ui.group(n).length) {
+          // with Queue on, a tap on a filled chip adds the selection to the group (2.2)
+          const own = this.ui.ownSelected();
+          if (this.ui.queue && own.length) {
+            const before = this.ui.group(n).length;
+            this.ui.groupAdd(n);
+            this.message(`Group ${n}: +${this.ui.group(n).length - before}`);
+          } else this.ui.groupRecall(n);
+        } else if (this.ui.ownSelected().length) { this.ui.groupSet(n); this.message(`Group ${n} saved`); }
       };
       b.addEventListener('pointerdown', down);
       b.addEventListener('pointerup', up);
-      b.addEventListener('pointerleave', () => clearTimeout(timer));
+      // a finger sliding off the chip (touch is captured, so the up still lands here) is neither a tap nor a hold
+      b.addEventListener('pointermove', (ev) => {
+        if (!at || held || Math.hypot(ev.clientX - at.x, ev.clientY - at.y) <= at.slop) return;
+        clearTimeout(timer); held = true; at = null; b.classList.remove('hold');
+      });
+      b.addEventListener('pointerleave', () => { clearTimeout(timer); b.classList.remove('hold'); });
+      b.addEventListener('pointercancel', () => { clearTimeout(timer); held = true; b.classList.remove('hold'); }); // a system interruption: no tap
       b.addEventListener('contextmenu', (ev) => ev.preventDefault());
       box.appendChild(b);
     }
@@ -94,8 +212,8 @@ export class Hud {
 
   updateGroups(force) {
     if (!this.groupsEl || this.ui.seat < 0) return;
-    const G = this.ui.groups || {};
-    const counts = [1, 2, 3, 4].map((n) => (G[n] || []).filter((id) => { const e = this.ui.game.byId.get(id); return e && !e.dead; }).length);
+    const Gs = this.ui.groups || {};
+    const counts = [1, 2, 3, 4].map((n) => (Gs[n] || []).filter((id) => { const e = this.ui.game.byId.get(id); return e && !e.dead; }).length);
     const sig = counts.join(',');
     if (!force && sig === this.groupSig) return;
     this.groupSig = sig;
@@ -123,19 +241,69 @@ export class Hud {
     el('clock').textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
   }
 
+  /** A tap on a top bar item explains it in one sentence (4.4); the clock shows the objective. Touch UI only. */
+  explain(what) {
+    const { game, seat } = this.ui;
+    if (seat < 0) return;
+    const pl = game.players[seat];
+    const named = (tag) => { const k = Object.keys(TYPES).find((t) => TYPES[t].faction === pl.faction && TYPES[t].kind === 'building' && TYPES[t].tags.includes(tag)); return k ? TYPES[k].name : ''; };
+    const supplyName = (() => { const k = Object.keys(TYPES).find((t) => TYPES[t].faction === pl.faction && TYPES[t].provides === 10); return k ? TYPES[k].name : 'supply structure'; })();
+    let text = '';
+    if (what === 'ore') text = `Ore: ${pl.ore}. Workers mine it from ore nodes. Almost everything costs ore.`;
+    else if (what === 'flux') text = `Flux: ${pl.flux}. Build a ${named('extractor') || 'pump'} on a vent and send workers into it.`;
+    else if (what === 'supply') {
+      const blocked = pl.supply >= pl.supplyCap && pl.supplyCap < MAX_SUPPLY;
+      text = blocked ? `Supply blocked: build a ${supplyName}.` : `Supply: ${pl.supply} used of ${pl.supplyCap}. Build a ${supplyName} for 10 more.`;
+    } else if (what === 'clock') {
+      const obj = el('objective');
+      // phones and narrow tablets keep the objective behind the clock: it shows in the lane for 4 s (5.1)
+      if (obj && !obj.hidden && obj.textContent.trim() && laneMode(layoutClass(), window.innerWidth) === 'one') { this.ui.flashObjective(4000); return; }
+      const t = obj && obj.textContent.trim();
+      text = `Objective: ${t || 'destroy every enemy structure.'}`;
+    }
+    if (text) this.message(text, 'info', 4000);
+  }
+
   // ------------------------------------------------------------------ alerts
-  message(text, kind = 'info') {
-    const box = el('alerts');
+  /**
+   * A message. at: { x, y } world point of a location alert (an attack, a finished structure): on tablets the alert
+   * is tappable and centres there; on phones it only lights the rail's Alert dot (the lane holds no alerts, 5.1).
+   * Other messages (failures of the player's own action, short notes) go to the info strip on phones (3.2).
+   * Without the touch UI everything is as before.
+   */
+  message(text, kind = 'info', ms = 2600, at = null) {
     const now = performance.now();
     if (this.msgs.some((m) => m.text === text && now - m.t < 1500)) return;
+    const lm = input.touchUI ? laneMode(layoutClass(), window.innerWidth) : 'off';
+    const phone = input.touchUI && /^phone/.test(layoutClass());
+    // the 1.5 s dedupe list keeps the last 20 on every path (a long phone battle must not grow it without end)
+    const remember = (m) => { this.msgs.push(m); if (this.msgs.length > 20) this.msgs.splice(0, this.msgs.length - 20); };
+    if (lm === 'one' && at) { remember({ text, t: now }); return; } // the Alert dot carries it
+    if (phone) { remember({ text, t: now }); this.stripMessage(text, kind, Math.max(ms, 2000)); return; }
+    const box = el('alerts');
     const d = document.createElement('div');
     d.className = `alert ${kind}`;
     d.textContent = text;
+    if (at && input.touchUI) {
+      d.classList.add('loc');
+      d.addEventListener('click', () => { this.ui.centerOn(at.x, at.y); d.remove(); });
+    }
     box.appendChild(d);
-    this.msgs.push({ text, t: now, d });
+    remember({ text, t: now, d });
     while (box.children.length > 4) box.firstChild.remove();
-    setTimeout(() => d.classList.add('fade'), 2600);
-    setTimeout(() => d.remove(), 3400);
+    setTimeout(() => d.classList.add('fade'), ms);
+    setTimeout(() => d.remove(), ms + 800);
+  }
+
+  /** A line in the phone info strip for ms (dismiss: with a ✕, until tapped or ms). */
+  stripMessage(text, kind = 'info', ms = 2000, dismiss = false) {
+    const m = el('stripMsg');
+    if (!m) return;
+    m.className = `${kind}${dismiss ? ' dismiss' : ''}`;
+    m.querySelector('span').textContent = text;
+    m.hidden = false;
+    clearTimeout(this.stripMsgTimer);
+    this.stripMsgTimer = setTimeout(() => { m.hidden = true; }, ms);
   }
 
   // ------------------------------------------------------------------ minimap
@@ -208,64 +376,74 @@ export class Hud {
   }
 
   // ------------------------------------------------------------------ selection panel
+  bindPanel() {
+    const P = this.panelEl;
+    if (!P) return;
+    // after the release, the click still has to land on the same element: keep deferring briefly (the next HUD
+    // tick rebuilds once the click is in, or 350 ms later)
+    const endPress = () => {
+      this.panelPress = false;
+      this.panelHoldUntil = performance.now() + 350;
+      clearTimeout(this.selTimer);
+    };
+    this.on(P, 'pointerdown', (ev) => {
+      this.panelPress = true;
+      this.suppressPanel = null;
+      // tablets: hold a selection icon for the menu with Only this type / Remove type (4.4)
+      const m = ev.target.closest && ev.target.closest('.mini-unit');
+      clearTimeout(this.selTimer);
+      this.panelDown = null;
+      if (m && touchType(ev.pointerType)) {
+        const id = Number(m.dataset.id);
+        this.panelDown = { x: ev.clientX, y: ev.clientY, slop: G.SLOP[ev.pointerType] ?? G.SLOP.touch };
+        this.selTimer = setTimeout(() => { this.suppressPanel = id; this.openSelMenu(id, m.getBoundingClientRect()); }, G.HOLD_MS);
+      }
+    });
+    for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) this.on(P, ev, endPress);
+    // a slide past the slop is no hold
+    this.on(P, 'pointermove', (ev) => { if (slid(this.panelDown, ev)) { this.panelDown = null; clearTimeout(this.selTimer); } });
+    this.on(P, 'click', (ev) => {
+      this.panelHoldUntil = 0;
+      const q = ev.target.closest('[data-cancel]');
+      if (q) { this.ui.send({ t: 'cancel', id: Number(q.dataset.cancel) }); return; }
+      const b = ev.target.closest('.mini-unit');
+      if (!b) return;
+      const id = Number(b.dataset.id);
+      if (this.suppressPanel === id) { this.suppressPanel = null; return; }
+      const { game } = this.ui;
+      if (ev.shiftKey) this.ui.setSelection(this.ui.sel.filter((x) => x !== id));
+      else if (ev.ctrlKey) { const t = game.byId.get(id).t; this.ui.setSelection(this.ui.sel.filter((x) => game.byId.get(x) && game.byId.get(x).t === t)); }
+      else this.ui.setSelection([id]);
+    });
+  }
+
   updatePanel(force) {
     const { game, seat } = this.ui;
     const sel = this.ui.selected();
-    const sig = sel.map((e) => `${e.id}:${e.hp}:${e.sh}:${e.queue ? e.queue.join(',') + e.qprog : ''}:${e.res ? e.res.prog : ''}:${e.prog}:${e.done}:${e.carry}:${e.amount}`).join('|') + (seat >= 0 ? game.players[seat].up.w + ':' + game.players[seat].up.a : '');
+    const sig = sel.map((e) => `${e.id}:${e.hp}:${e.sh}:${e.queue ? e.queue.join(',') + e.qprog : ''}:${e.res ? e.res.prog : ''}:${e.prog}:${e.done}:${e.carry}:${e.amount}`).join('|') + (seat >= 0 ? game.players[seat].up.w + ':' + game.players[seat].up.a : '') + (sel.length ? '' : ':' + input.last);
+    this.updateTapHint(sel);
+    this.refreshInspect();
+    this.updateStrip(sel, sig, force);
+    this.updateSheet(sel, sig, force);
+    if (this.panelDirty) { force = true; }
     if (!force && sig === this.panelSig) return;
+    if (this.panelPress || performance.now() < (this.panelHoldUntil || 0)) { this.panelDirty = true; return; }
+    this.panelDirty = false;
     this.panelSig = sig;
-    const P = this.panelEl;
-    if (!sel.length) {
-      P.innerHTML = `<div class="hint">${seat < 0 ? 'Spectating' : 'Select units or structures. Drag a box, or click.'}</div>`;
-      return;
-    }
-    if (sel.length === 1) {
-      const e = sel[0];
-      const T = TYPES[e.t];
-      const owner = e.owner >= 0 ? game.players[e.owner] : null;
-      const color = owner ? owner.color : '#cccccc';
-      let html = `<div class="single"><img class="portrait" src="${iconURL(e.t, color, 96)}" alt=""><div class="info">`;
-      html += `<div class="name">${T.name}${owner ? ` <small style="color:${color}">${esc(owner.name)}</small>` : ''}</div>`;
-      if (T.kind === 'resource') {
-        html += `<div class="stat">${e.t === 'ore' ? 'Ore' : 'Flux'} remaining: <b>${e.amount}</b></div>`;
-      } else {
-        html += `<div class="bars"><div class="hpbar"><i style="width:${(100 * e.hp) / T.hp}%"></i><span>${Math.max(0, e.hp)} / ${T.hp}</span></div>`;
-        if (T.shields) html += `<div class="shbar"><i style="width:${(100 * e.sh) / T.shields}%"></i><span>${e.sh} / ${T.shields}</span></div>`;
-        html += `</div>`;
-        const up = owner ? owner.up : { w: 0, a: 0 };
-        const armor = T.armor + (T.kind === 'unit' ? up.a : 0);
-        html += `<div class="stat">Armor <b>${armor}</b>`;
-        if (T.weapon) {
-          const w = T.weapon;
-          html += ` · Damage <b>${w.dmg + w.up * up.w}</b>${w.bonus ? ` (+${w.bonus.armored} vs armored)` : ''}${w.splash ? ' splash' : ''} · Range <b>${Math.max(1, Math.round(w.range / TILE))}</b> · ${w.air && w.ground ? 'ground & air' : w.air ? 'air' : 'ground'}`;
-        }
-        html += `</div>`;
-        if (e.carry) html += `<div class="stat">Carrying ${e.carry} ${e.carryKind === 1 ? 'ore' : 'flux'}</div>`;
-        if (T.kind === 'building' && !e.done) html += `<div class="stat">Under construction: ${Math.floor((100 * e.prog) / T.time)}%</div>`;
-        if (T.tags.includes('extractor')) {
-          const v = game.byId.get(e.link);
-          html += `<div class="stat">Flux remaining: <b>${v ? v.amount : 0}</b></div>`;
-        }
-        if (e.owner === seat && e.queue && (e.queue.length || e.res)) {
-          html += `<div class="queue">`;
-          if (e.res) {
-            const U = UPGRADES[e.res.up];
-            html += `<button class="qitem" data-cancel="1" title="Cancel research"><span class="up">${U.name}</span><i style="width:${(100 * e.res.prog) / U.time}%"></i></button>`;
-          }
-          e.queue.forEach((q, i) => {
-            const f = i === 0 ? (100 * e.qprog) / TYPES[q].time : 0;
-            html += `<button class="qitem" data-cancel="1" title="Cancel (refund)"><img src="${iconURL(q, color, 48)}" alt=""><i style="width:${f}%"></i></button>`;
-          });
-          html += `</div>`;
-        }
-        if (T.desc || DESC[e.t]) html += `<div class="desc">${DESC[e.t] || ''}</div>`;
-      }
-      html += `</div></div>`;
-      P.innerHTML = html;
-      for (const b of P.querySelectorAll('[data-cancel]')) b.onclick = () => this.ui.send({ t: 'cancel', id: e.id });
-      return;
-    }
-    // multi
+    this.panelEl.innerHTML = this.panelHTML(sel);
+    this.hintEl = null;
+    this.updateTapHint(sel);
+  }
+
+  /** the empty hint follows the last input (4.4) */
+  emptyHint() {
+    return this.ui.seat < 0 ? 'Spectating' : input.last === 'mouse' ? 'Select units or structures. Drag a box, or click.' : 'Tap a unit. Hold the ground, then drag, to select several.';
+  }
+  /** the selection panel's content (also the phone sheet's) */
+  panelHTML(sel) {
+    const { game, seat } = this.ui;
+    if (!sel.length) return `<div class="hint">${this.emptyHint()}</div>`;
+    if (sel.length === 1) return entityCardHTML(sel[0], game, seat, { queue: true });
     let html = '<div class="multi">';
     for (const e of sel.slice(0, 40)) {
       const T = TYPES[e.t];
@@ -273,89 +451,524 @@ export class Hud {
       html += `<button class="mini-unit" data-id="${e.id}" title="${T.name}"><img src="${iconURL(e.t, color, 48)}" alt=""><i style="width:${(100 * e.hp) / T.hp}%"></i>${T.shields ? `<b style="width:${(100 * e.sh) / T.shields}%"></b>` : ''}</button>`;
     }
     if (sel.length > 40) html += `<span class="more">+${sel.length - 40}</span>`;
-    html += '</div>';
-    P.innerHTML = html;
-    for (const b of P.querySelectorAll('.mini-unit')) {
-      b.onclick = (ev) => {
-        const id = Number(b.dataset.id);
-        if (ev.shiftKey) this.ui.setSelection(this.ui.sel.filter((x) => x !== id));
-        else if (ev.ctrlKey) { const t = game.byId.get(id).t; this.ui.setSelection(this.ui.sel.filter((x) => game.byId.get(x) && game.byId.get(x).t === t)); }
-        else this.ui.setSelection([id]);
-      };
+    return html + '</div>';
+  }
+
+  // ------------------------------------------------------------------ phone info strip and sheet (4.4)
+  phoneUI() { return input.touchUI && /^phone/.test(layoutClass()); }
+  /** The strip: the hint, one entity (portrait, name, HP, queue) or type chips; the tap hint; ⓘ opens the sheet. */
+  updateStrip(sel, sig, force) {
+    const S = el('stripMain');
+    if (!S) return;
+    if (!this.phoneUI()) { if (this.stripSig) { this.stripSig = ''; S.innerHTML = ''; } return; }
+    const H = el('stripHint');
+    const own = this.ui.ownSelected();
+    const hint = input.last !== 'mouse' && own.length && this.ui.seat >= 0 ? tapHint(this.ui.selFlags(), { mode: this.ui.mode ? this.ui.mode.k : null, extractor: this.extractorName() }) : '';
+    if (H && H.textContent !== hint) H.textContent = hint;
+    const key = sig + ':' + input.last;
+    if (this.stripDirty) force = true;
+    if (!force && key === this.stripSig) return;
+    if (this.stripPress || performance.now() < (this.stripHoldUntil || 0)) { this.stripDirty = true; return; }
+    this.stripDirty = false;
+    this.stripSig = key;
+    const { game, seat } = this.ui;
+    if (!sel.length) { S.innerHTML = `<span class="shint">${this.emptyHint()}</span>`; return; }
+    if (sel.length === 1) {
+      const e = sel[0], T = TYPES[e.t];
+      const owner = e.owner >= 0 ? game.players[e.owner] : null;
+      const color = owner ? owner.color : '#cccccc';
+      let html = `<img class="sp" src="${iconURL(e.t, color, 48)}" alt=""><div class="sn"><b>${T.name}</b>`;
+      if (T.kind === 'resource') html += `<span class="stat">${e.amount} left</span></div>`;
+      else {
+        html += `<div class="hpbar"><i style="width:${(100 * e.hp) / T.hp}%"></i><span></span></div></div>`;
+        if (T.kind === 'building' && !e.done) html += `<span class="stat">${Math.floor((100 * e.prog) / T.time)}%</span>`;
+        if (e.owner === seat && e.queue && (e.queue.length || e.res)) {
+          html += '<div class="squeue">';
+          if (e.res) { const U = UPGRADES[e.res.up]; html += `<button class="qitem" data-cancel="${e.id}" title="Cancel research"><span class="up">${U.name}</span><i style="width:${(100 * e.res.prog) / U.time}%"></i></button>`; }
+          e.queue.forEach((q, i) => {
+            const f = i === 0 ? (100 * e.qprog) / TYPES[q].time : 0;
+            html += `<button class="qitem" data-cancel="${e.id}" title="Cancel (refund)"><img src="${iconURL(q, color, 48)}" alt=""><i style="width:${f}%"></i></button>`;
+          });
+          html += '</div>';
+        }
+      }
+      S.innerHTML = html;
+      return;
+    }
+    // several: one chip per type (icon and count); tap narrows to the type, hold removes it
+    const counts = new Map();
+    for (const e of sel) counts.set(e.t, (counts.get(e.t) || 0) + 1);
+    let html = '<div class="chips">';
+    for (const [t, n] of counts) {
+      const e = sel.find((x) => x.t === t);
+      const color = e.owner >= 0 ? game.players[e.owner].color : '#ccc';
+      html += `<button class="tchip" data-t="${t}" title="${TYPES[t].name}: tap for only these, hold to remove"><img src="${iconURL(t, color, 48)}" alt=""><b>${n}</b></button>`;
+    }
+    S.innerHTML = html + '</div>';
+  }
+  /** the ⓘ sheet: the full panel content above the strip; an overlay (a touch outside closes it) */
+  updateSheet(sel, sig, force) {
+    const sh = el('sheet');
+    if (!sh || sh.hidden) return;
+    if (!this.phoneUI()) { this.closeSheet(); return; }
+    if (!force && sig === this.sheetSig) return;
+    if (this.sheetPress) return;
+    this.sheetSig = sig;
+    sh.innerHTML = this.panelHTML(sel);
+  }
+  openSheet() {
+    const sh = el('sheet');
+    if (!sh) return;
+    this.sheetSig = '';
+    sh.hidden = false;
+    el('stripInfo')?.classList.add('on');
+    this.updateSheet(this.ui.selected(), '', true);
+  }
+  closeSheet() {
+    const sh = el('sheet');
+    if (sh) sh.hidden = true;
+    el('stripInfo')?.classList.remove('on');
+  }
+  bindStrip() {
+    const strip = el('strip');
+    if (!strip) return;
+    const endPress = () => { this.stripPress = false; this.stripHoldUntil = performance.now() + 350; clearTimeout(this.chipTimer); strip.querySelectorAll('.tchip.hold').forEach((c) => c.classList.remove('hold')); };
+    this.on(strip, 'pointerdown', (ev) => {
+      this.stripPress = true;
+      this.suppressChip = null;
+      clearTimeout(this.chipTimer);
+      const c = ev.target.closest && ev.target.closest('.tchip');
+      this.stripDown = null;
+      if (c) {
+        c.classList.add('hold');
+        this.stripDown = ev.pointerType === 'mouse' ? null : { x: ev.clientX, y: ev.clientY, slop: G.SLOP[ev.pointerType] ?? G.SLOP.touch };
+        this.chipTimer = setTimeout(() => {
+          c.classList.remove('hold');
+          const t = c.dataset.t;
+          this.suppressChip = t;
+          const { game } = this.ui;
+          this.ui.setSelection(this.ui.sel.filter((id) => { const e = game.byId.get(id); return e && e.t !== t; }));
+          if (navigator.vibrate) navigator.vibrate(8);
+        }, G.HOLD_MS);
+      }
+    });
+    for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) this.on(strip, ev, endPress);
+    // a slide past the slop is no hold (the type stays in the selection)
+    this.on(strip, 'pointermove', (ev) => {
+      if (!slid(this.stripDown, ev)) return;
+      this.stripDown = null;
+      clearTimeout(this.chipTimer);
+      strip.querySelectorAll('.tchip.hold').forEach((c) => c.classList.remove('hold'));
+    });
+    this.on(strip, 'click', (ev) => {
+      this.stripHoldUntil = 0;
+      if (ev.target.closest('#stripInfo')) { if (el('sheet').hidden) this.openSheet(); else this.closeSheet(); return; }
+      if (ev.target.closest('#stripMsg button')) { el('stripMsg').hidden = true; if (this.onStripDismiss) { const f = this.onStripDismiss; this.onStripDismiss = null; f(); } return; }
+      const q = ev.target.closest('[data-cancel]');
+      if (q) { this.ui.send({ t: 'cancel', id: Number(q.dataset.cancel) }); return; }
+      const c = ev.target.closest('.tchip');
+      if (!c) return;
+      const t = c.dataset.t;
+      if (this.suppressChip === t) { this.suppressChip = null; return; }
+      const { game } = this.ui;
+      this.ui.setSelection(this.ui.sel.filter((id) => { const e = game.byId.get(id); return e && e.t === t; }));
+    });
+    const sh = el('sheet');
+    this.on(sh, 'pointerdown', () => { this.sheetPress = true; });
+    for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) this.on(sh, ev, () => { this.sheetPress = false; });
+    this.on(sh, 'click', (ev) => {
+      const q = ev.target.closest('[data-cancel]');
+      if (q) { this.ui.send({ t: 'cancel', id: Number(q.dataset.cancel) }); return; }
+      const b = ev.target.closest('.mini-unit');
+      if (b) { this.closeSheet(); this.ui.setSelection([Number(b.dataset.id)]); }
+    });
+  }
+
+  // ------------------------------------------------------------------ the message lane (5.1, lane.js)
+  /**
+   * Arbitrate the lane (HUD rate): the items that want it are moved into #lane, the shown ones are visible and the
+   * others hidden (.laneHide). Story lines and tips held there keep their time (GameUI.laneHeld). Without the touch
+   * UI every item goes back to its own place.
+   */
+  updateLane(now) {
+    const lane = el('lane');
+    if (!lane) return;
+    if (!this.laneEls) {
+      this.laneEls = [['mode', 'modeBar'], ['tutorial', 'tutPanel'], ['story', 'radio'], ['story', 'radioTicker'], ['story', 'objective'],
+        ['tip', 'tipSlot'], ['warn', 'alerts'], ['coach', 'coach']].map(([id, x]) => [id, el(x)]).filter(([, e]) => e);
+      this.laneHomes = new Map();
+    }
+    const layout = input.touchUI ? layoutClass() : 'mouse';
+    if (layout === 'mouse') { this.laneRestore(); return; }
+    this.laneOn = true;
+    const ui = this.ui, W = window.innerWidth;
+    const mode = laneMode(layout, W);
+    const per = new Map();
+    const wants = {};
+    for (const [id, e] of this.laneEls) {
+      let w = !e.hidden;
+      if (w && e.id === 'tutPanel') w = e.classList.contains('alt');
+      else if (w && e.id === 'objective') w = mode === 'one' && now < (ui.objFlashUntil || 0) && !!e.textContent.trim();
+      else if (w && e.id === 'alerts') w = e.children.length > 0;
+      else if (w && e.id === 'radio') w = e.classList.contains('touch');
+      per.set(e, w);
+      if (w) wants[id] = true;
+    }
+    if (ui.lastAlert && now - ui.lastAlert.t < 15000) wants.alert = true;
+    const r = arbitrate(wants, layout, W);
+    if (lane.dataset.mode !== r.mode) lane.dataset.mode = r.mode;
+    const ORDER = { mode: 1, story: 2, warn: 3, alert: 3, tutorial: 4, tip: 5, coach: 6 };
+    let storyShown = false;
+    for (const [id, e] of this.laneEls) {
+      // in the tablet stack the tip slot and the objective keep their own places; the tutorial joins only when alt
+      const home = (r.mode === 'stack' && (id === 'tip' || e.id === 'objective')) || (e.id === 'tutPanel' && !per.get(e)) || (e.id === 'radio' && !e.classList.contains('touch'));
+      if (home) { this.laneHome(e); e.classList.remove('laneHide'); continue; }
+      if (e.parentElement !== lane) {
+        if (!this.laneHomes.has(e)) this.laneHomes.set(e, [e.parentElement, e.nextElementSibling]);
+        lane.appendChild(e);
+      }
+      e.style.order = ORDER[id];
+      let show = per.get(e) && r.show.has(id);
+      if (show && id === 'story') { show = !storyShown; storyShown = true; } // one story element: radio, ticker, objective
+      e.classList.toggle('laneHide', !show);
+    }
+    // the lane starts under the top bar (it wraps taller on a narrow phone)
+    const tb = el('topbar');
+    if (tb) {
+      const top = `${Math.round(tb.getBoundingClientRect().bottom + 4)}px`;
+      if (lane.style.top !== top) lane.style.top = top;
+      // the objective at home (the tablet stack) sits under the touch-sized top bar, which is taller than 44 px
+      const obj = el('objective');
+      if (obj) { const want = obj.parentElement !== lane ? top : ''; if (obj.style.top !== want) obj.style.top = want; }
+    }
+    // the tablet stack: the tip at home (#commsStack, bottom left) sat behind the docked tutorial panel; it moves up
+    // above the panel while both are there
+    const cs = el('commsStack'), tp = el('tutPanel');
+    if (cs) {
+      let want = '';
+      if (tp && !tp.hidden && tp.parentElement !== lane) {
+        const pr = tp.getBoundingClientRect(), cr = cs.getBoundingClientRect(), H = window.innerHeight;
+        if (pr.height && pr.top > H / 2 && cr.left < pr.right && cr.right > pr.left) want = `${Math.round(H - pr.top + 6)}px`;
+      }
+      if (cs.style.bottom !== want) cs.style.bottom = want;
+    }
+    if (ui.laneHeld) ui.laneHeld(r.held.has('story'), r.held.has('tip'), r);
+  }
+  laneHome(e) {
+    const h = this.laneHomes && this.laneHomes.get(e);
+    if (!h || e.parentElement !== el('lane')) return;
+    const [parent, next] = h;
+    if (next && next.parentElement === parent) parent.insertBefore(e, next); else parent.appendChild(e);
+    e.style.order = '';
+  }
+  laneRestore() {
+    if (!this.laneOn || !this.laneEls) return;
+    this.laneOn = false;
+    for (const [, e] of this.laneEls) { this.laneHome(e); e.classList.remove('laneHide'); }
+    const lane = el('lane');
+    if (lane) { delete lane.dataset.mode; lane.style.top = ''; }
+    const obj = el('objective');
+    if (obj) obj.style.top = '';
+    const cs = el('commsStack');
+    if (cs) cs.style.bottom = '';
+    if (this.ui.laneHeld) this.ui.laneHeld(false, false, null);
+  }
+
+  /** The standing tap hint (4.4): one muted line at the end of the panel, on touch only. */
+  updateTapHint(sel) {
+    const P = this.panelEl;
+    if (!P) return;
+    const show = input.touchUI && input.last !== 'mouse' && sel.length > 0 && this.ui.seat >= 0;
+    let text = '';
+    if (show) {
+      const m = this.ui.mode;
+      const own = this.ui.ownSelected();
+      text = own.length ? tapHint(this.ui.selFlags(), { mode: m ? m.k : null, extractor: this.extractorName() }) : '';
+    }
+    if (!text) { if (this.hintEl) { this.hintEl.remove(); this.hintEl = null; } return; }
+    if (!this.hintEl || !this.hintEl.isConnected) {
+      this.hintEl = document.createElement('div');
+      this.hintEl.className = 'taphint';
+      P.appendChild(this.hintEl);
+    }
+    if (this.hintEl.textContent !== text) this.hintEl.textContent = text;
+  }
+  extractorName() {
+    const { game, seat } = this.ui;
+    if (seat < 0) return '';
+    const f = game.players[seat].faction;
+    const k = Object.keys(TYPES).find((t) => TYPES[t].faction === f && TYPES[t].tags.includes('extractor'));
+    return k ? TYPES[k].name.split(' ').pop() : '';
+  }
+
+  openSelMenu(id, r) {
+    const M = this.selMenu;
+    if (!M) return;
+    M.dataset.id = id;
+    M.hidden = false;
+    const w = M.offsetWidth, h = M.offsetHeight;
+    M.style.left = `${Math.max(8, Math.min(window.innerWidth - w - 8, r.left + r.width / 2 - w / 2))}px`;
+    M.style.top = `${Math.max(8, r.top - h - 8)}px`;
+    if (navigator.vibrate) navigator.vibrate(8);
+  }
+
+  // ------------------------------------------------------------------ info card and hold card (4.3)
+  /** hold an enemy or allied entity: the info card, scrubbed while the finger moves */
+  inspect(e, sx, sy) { this.showInspect(e, sx, sy, 'info'); }
+  /** hold an own entity or a resource and lift: the same body, the tap line and action buttons */
+  holdCard(e, sx, sy) { this.showInspect(e, sx, sy, 'hold'); }
+  /** hide the card now (ms 0) or after ms */
+  uninspect(ms = 0) {
+    clearTimeout(this.inspectTimer);
+    if (!this.inspectEl || this.inspectEl.hidden) return;
+    if (!ms) { this.hideInspect(); return; }
+    this.inspectTimer = setTimeout(() => this.hideInspect(), ms);
+    this.inspectReleased = true;
+  }
+  hideInspect() {
+    clearTimeout(this.inspectTimer);
+    if (this.inspectEl) this.inspectEl.hidden = true;
+    this.inspectKind = null;
+    this.inspectId = 0;
+    this.inspectReleased = false;
+  }
+  showInspect(e, sx, sy, kind) {
+    const box = this.inspectEl;
+    if (!box || !e) return;
+    clearTimeout(this.inspectTimer);
+    const { game, seat } = this.ui;
+    const same = this.inspectKind === kind && this.inspectId === e.id && !box.hidden;
+    this.inspectKind = kind;
+    this.inspectId = e.id;
+    this.inspectReleased = kind === 'hold';
+    if (!same) {
+      box.dataset.kind = kind;
+      let html = `<div class="ibody">${entityCardHTML(e, game, seat, { portrait: 64 })}</div>`;
+      if (kind === 'hold') {
+        const sel = this.ui.selFlags();
+        const tf = this.ui.targetFlags(e, sel);
+        const label = tapLabel(sel, tf);
+        if (label) html += `<div class="itap">A tap here: <b>${label}</b></div>`;
+        const acts = holdActions({ ...sel, carrying: this.ui.ownSelected().some((u) => u.carry) }, { ...tf, gatherable: TYPES[e.t].tags.includes('ore'), repairable: this.ui.canRepairTarget(e), drop: e.owner === seat && e.done && TYPES[e.t].tags.includes('drop') });
+        if (acts.length) html += `<div class="iacts">${acts.map((a) => `<button data-a="${a}">${ACT_LABEL[a]}</button>`).join('')}</div>`;
+      }
+      box.innerHTML = html;
+      this.inspectSig = '';
+      box.hidden = false;
+    }
+    this.placeInspect(sx, sy);
+    if (kind === 'hold') this.inspectTimer = setTimeout(() => this.hideInspect(), 6000);
+    if (this.ui.onCardOpened) this.ui.onCardOpened();
+  }
+  /** 64 px above the finger, inside the clear map rect, below the finger when there is no room above */
+  placeInspect(sx, sy) {
+    const box = this.inspectEl;
+    const v = this.ui.viewRect ? this.ui.viewRect() : { left: 0, top: 0, right: window.innerWidth, bottom: window.innerHeight };
+    const w = box.offsetWidth, h = box.offsetHeight;
+    let top = sy - 64 - h;
+    if (top < v.top + 4) top = sy + 40;
+    top = Math.max(v.top + 4, Math.min(Math.max(v.top + 4, v.bottom - h - 4), top));
+    const left = Math.max(v.left + 4, Math.min(v.right - w - 4, sx - w / 2));
+    box.style.left = `${Math.round(left)}px`;
+    box.style.top = `${Math.round(top)}px`;
+  }
+  /** keep the open card's numbers live (HP, construction, cargo) */
+  refreshInspect() {
+    if (!this.inspectEl || this.inspectEl.hidden || !this.inspectId) return;
+    const e = this.ui.game.byId.get(this.inspectId);
+    if (!e || e.dead) { this.hideInspect(); return; }
+    const sig = `${e.hp}:${e.sh}:${e.prog}:${e.done}:${e.carry}:${e.amount}`;
+    if (sig === this.inspectSig) return;
+    const first = !this.inspectSig;
+    this.inspectSig = sig;
+    if (first) return;
+    const body = this.inspectEl.querySelector('.ibody');
+    if (body) body.innerHTML = entityCardHTML(e, this.ui.game, this.ui.seat, { portrait: 64 });
+  }
+
+  // ------------------------------------------------------------------ overlays (2.3.4)
+  overlayOpen() {
+    return this.tipOverlay || (this.inspectEl && !this.inspectEl.hidden && this.inspectReleased) || (this.selMenu && !this.selMenu.hidden)
+      || (el('sheet') && !el('sheet').hidden) || !!el('rail')?.classList.contains('more-open');
+  }
+  closeOverlays() {
+    this.hideTip();
+    this.hideInspect();
+    if (this.selMenu) this.selMenu.hidden = true;
+    this.closeSheet();
+    this.closeMore();
+  }
+  /** an element inside an overlay acts on the overlay instead of closing it (ⓘ and ⋯ toggle their own) */
+  inOverlay(t) { return !!(t && t.closest && t.closest('#inspect, #selMenu, #sheet, #stripInfo, #railMore, #moreBtn')); }
+  /** the rail's ⋯ popover on short screens (5.4): Idle, Alert and Queue */
+  toggleMore() { const r = el('rail'); if (!r) return; r.classList.toggle('more-open'); el('moreBtn')?.classList.toggle('on', r.classList.contains('more-open')); }
+  closeMore() { el('rail')?.classList.remove('more-open'); el('moreBtn')?.classList.remove('on'); }
+
+  bindTouchBits() {
+    // the hold card's buttons and the selection-icon menu
+    this.on(this.inspectEl, 'click', (ev) => {
+      const b = ev.target.closest('[data-a]');
+      if (!b) return;
+      const e = this.ui.game.byId.get(this.inspectId);
+      this.hideInspect();
+      if (e && !e.dead) this.ui.holdAction(b.dataset.a, e);
+    });
+    this.on(this.selMenu, 'click', (ev) => {
+      const b = ev.target.closest('[data-a]');
+      if (!b) return;
+      const { game } = this.ui;
+      const e = game.byId.get(Number(this.selMenu.dataset.id));
+      this.selMenu.hidden = true;
+      if (!e) return;
+      const same = (x) => { const o = game.byId.get(x); return o && o.t === e.t; };
+      this.ui.setSelection(b.dataset.a === 'only' ? this.ui.sel.filter(same) : this.ui.sel.filter((x) => !same(x)));
+    });
+    // top bar items explain themselves on a tap (touch UI)
+    for (const [sel, what] of [['#topbar .res.ore', 'ore'], ['#topbar .res.flux', 'flux'], ['#topbar .res.supply', 'supply'], ['#clock', 'clock']]) {
+      this.on(document.querySelector(sel), 'click', () => { if (input.touchUI) this.explain(what); });
     }
   }
 
+  // ------------------------------------------------------------------ action rail and mode bar (3.3, 5.1)
+  updateRail(now) {
+    const rail = el('rail');
+    if (!rail || !input.touchUI) return;
+    const ui = this.ui;
+    const { game, seat } = ui;
+    let idle = 0;
+    if (seat >= 0) for (const e of game.ents) if (!e.dead && e.owner === seat && e.orders && !e.orders.length && !e.inside && TYPES[e.t].tags.includes('worker')) idle++;
+    const badge = el('idleBtn') && el('idleBtn').querySelector('.badge');
+    if (badge) { badge.hidden = !idle; badge.textContent = String(idle); }
+    el('idleBtn')?.classList.toggle('dim', !idle);
+    const dot = el('alertBtn') && el('alertBtn').querySelector('.dot');
+    const hot = !!(ui.lastAlert && ui.lastAlert.t !== undefined && now - ui.lastAlert.t < 15000);
+    if (dot) dot.hidden = !hot;
+    const mdot = el('moreBtn') && el('moreBtn').querySelector('.dot');
+    if (mdot) mdot.hidden = !hot; // the Alert dot shows on ⋯ while Alert is folded away
+    const lvl = ui.clearLevel();
+    const lbl = el('clearLbl');
+    if (lbl) lbl.textContent = CLEAR_LABEL[lvl] || 'Clear';
+    el('clearBtn')?.classList.toggle('dim', !lvl);
+    el('queueBtn')?.classList.toggle('on', !!ui.queue);
+    el('boxBtn')?.classList.toggle('on', !!ui.touchBox);
+    let army = 0;
+    if (seat >= 0) for (const e of game.ents) if (!e.dead && e.owner === seat && e.orders && !TYPES[e.t].tags.includes('worker')) army++;
+    el('armyBtn')?.classList.toggle('dim', !army);
+  }
+  updateModeBar() {
+    const bar = el('modeBar');
+    if (!bar) return;
+    const ui = this.ui;
+    const m = ui.mode && ui.mode.k !== 'build' ? ui.mode.k : null;
+    if (!input.touchUI || ui.seat < 0 || (!m && !ui.queue)) { bar.hidden = true; return; }
+    const text = m ? tapHint({}, { mode: m }) + (ui.queue ? ' · Queue' : '') : 'Queue on: orders line up';
+    const t = el('modeText');
+    if (t.textContent !== text) t.textContent = text;
+    bar.dataset.mode = m || 'queue';
+    bar.hidden = false;
+  }
+
   // ------------------------------------------------------------------ command card
+  /** The slots with their icons (the slot logic lives in card.js). */
   buildCard() {
     const ui = this.ui;
     const { game, seat } = ui;
     const sel = ui.selected().filter((e) => e.owner === seat);
+    const slots = cardSlots(game, seat, sel, ui.sub, ui.place, ui);
     const pl = seat >= 0 ? game.players[seat] : null;
-    const slots = new Array(15).fill(null);
-    if (!pl || !sel.length) return slots;
-    const units = sel.filter((e) => e.orders);
-    const builds = sel.filter((e) => e.queue);
-    if (ui.sub === 'build' && units.some((e) => TYPES[e.t].builds)) {
-      const w = units.find((e) => TYPES[e.t].builds);
-      TYPES[w.t].builds.forEach((bt, i) => {
-        const T = TYPES[bt];
-        const tech = hasTech(game, seat, T.req);
-        slots[i] = { icon: iconURL(bt, pl.color), hotkey: T.hotkey, name: `Build ${T.name}`, type: bt, cost: T.cost, time: T.time, disabled: !tech,
-          why: tech ? '' : `Requires ${T.req.map((r) => TYPES[r].name).join(', ')}`, act: () => ui.setMode({ k: 'build', type: bt }) };
-      });
-      slots[14] = { label: '↩', hotkey: 'Escape', name: 'Back', act: () => { ui.sub = null; ui.setMode(null); } };
-      return slots;
-    }
-    if (units.length) {
-      slots[0] = { label: '➜', hotkey: 'M', name: 'Move', tipx: 'Move without stopping to fight.', act: () => ui.setMode({ k: 'move' }) };
-      slots[1] = { label: '■', hotkey: 'S', name: 'Stop', act: () => ui.send({ t: 'stop', ids: units.map((e) => e.id) }) };
-      slots[2] = { label: '✋', hotkey: 'H', name: 'Hold position', tipx: 'Fire at enemies in range without moving.', act: () => ui.send({ t: 'hold', ids: units.map((e) => e.id) }) };
-      slots[3] = { label: '⚔', hotkey: 'A', name: 'Attack', tipx: 'Attack a target, or attack-move: fight anything on the way.', act: () => ui.setMode({ k: 'attack' }) };
-      const workers = units.filter((e) => TYPES[e.t].builds);
-      if (workers.length && workers.length === units.length) {
-        slots[5] = { label: '⛏', hotkey: 'G', name: 'Gather', tipx: 'Gather from an ore node or your extractor.', act: () => ui.setMode({ k: 'gather' }) };
-        slots[6] = { label: '⇩', hotkey: 'C', name: 'Return cargo', act: () => ui.send({ t: 'return', ids: workers.map((e) => e.id) }) };
-        if (FACTIONS[pl.faction].build === 'stay') slots[7] = { label: '🔧', hotkey: 'R', name: 'Repair', tipx: 'Repair a structure or machine (costs a little ore).', act: () => ui.setMode({ k: 'repair' }) };
-        slots[10] = { label: '⚒', hotkey: 'B', name: 'Build', tipx: 'Choose a structure to build.', act: () => { ui.sub = 'build'; ui.refreshCard(); } };
-      }
-      return slots;
-    }
-    // structures: all of the first selected type
-    const t0 = builds[0].t;
-    const same = builds.filter((b) => b.t === t0);
-    const T0 = TYPES[t0];
-    if (!same[0].done) {
-      slots[14] = { label: '✖', hotkey: 'Escape', name: 'Cancel construction', tipx: 'Refunds 75% of the cost.', act: () => ui.send({ t: 'cancel', id: same[0].id }) };
-      return slots;
-    }
-    T0.trains.forEach((ut, i) => {
-      const T = TYPES[ut];
-      const tech = hasTech(game, seat, T.req);
-      slots[i] = { icon: iconURL(ut, pl.color), hotkey: T.hotkey, name: `Train ${T.name}`, type: ut, cost: T.cost, supply: T.supply, time: T.time, disabled: !tech,
-        why: tech ? '' : `Requires ${T.req.map((r) => TYPES[r].name).join(', ')}`,
-        act: (ev) => { for (let k = 0; k < (ev && ev.shiftKey ? 5 : 1); k++) ui.send({ t: 'train', ids: same.map((b) => b.id), type: ut }); } };
-    });
-    if (T0.research) {
-      const nextW = pl.up.w < 2 ? (pl.up.w === 0 ? 'w1' : 'w2') : null;
-      const nextA = pl.up.a < 2 ? (pl.up.a === 0 ? 'a1' : 'a2') : null;
-      [nextW, nextA].forEach((up, i) => {
-        if (!up) return;
-        const U = UPGRADES[up];
-        const busy = pl.busy[up];
-        slots[i] = { label: up[0] === 'w' ? '⚔' + U.level : '⛨' + U.level, hotkey: U.hotkey, name: `Research ${armorName(pl.faction, up)}`, cost: U.cost, time: U.time, disabled: busy, why: busy ? 'Researching…' : '',
-          tipx: up[0] === 'w' ? 'Increases the damage of all your units.' : 'Increases the armor of all your units by 1.',
-          act: () => ui.send({ t: 'research', id: (same.find((b) => !b.res) || same[0]).id, up }) };
-      });
-    }
-    if (same.some((b) => b.queue.length || b.res)) slots[14] = { label: '✖', hotkey: 'Escape', name: 'Cancel last', tipx: 'Cancel the last queued item (full refund).', act: () => ui.send({ t: 'cancel', id: (same.find((b) => b.queue.length || b.res) || same[0]).id }) };
+    for (const s of slots) if (s && s.iconType && pl) s.icon = iconURL(s.iconType, pl.color);
     return slots;
+  }
+
+  bindCard() {
+    const C = this.cardEl;
+    const slotEl = (ev) => { const b = ev.target && ev.target.closest && ev.target.closest('.cmd'); return b && C.contains(b) ? b : null; };
+    // the mouse tooltip follows the pointer (pointermove of a real mouse only, so a tap's compatibility events
+    // never leave it stuck over the map, 4.2)
+    this.on(C, 'pointermove', (ev) => {
+      if (ev.pointerType === 'mouse') { this.showTip(slotEl(ev), false); return; }
+      // a finger that slides off its spot is not holding a button: no tooltip (the click is the browser's to drop)
+      const p = this.pressing;
+      if (p && p.timer && ev.pointerId === p.id && Math.hypot(ev.clientX - p.x, ev.clientY - p.y) > G.SLOP.touch) { clearTimeout(p.timer); p.timer = 0; }
+    });
+    this.on(C, 'mouseleave', () => { if (!this.tipOverlay && !this.tipHeld) this.tip.hidden = true; });
+    this.on(C, 'pointerdown', (ev) => {
+      this.lastPressType = ev.pointerType || 'mouse';
+      this.suppressClick = null;
+      if (this.ui.touchInput) this.ui.touchInput();
+      if (!touchType(ev.pointerType)) return;
+      this.hideTip();
+      // a second finger on the card (a pinch, a palm): neither finger is a hold or a press
+      // (a press older than 5 s lost its pointerup somewhere: start afresh)
+      if (this.pressing && performance.now() - this.pressing.t < 5000) { clearTimeout(this.pressing.timer); this.pressing.timer = 0; this.suppressClick = this.pressing.name; return; }
+      if (this.pressing) clearTimeout(this.pressing.timer);
+      const b = slotEl(ev);
+      const s = b && this.slots ? this.slots[Number(b.dataset.i)] : null;
+      if (!s) { this.pressing = null; return; }
+      const i = Number(b.dataset.i);
+      // a hold shows the tooltip and never presses (4.1)
+      this.pressing = { i, name: s.name, id: ev.pointerId, x: ev.clientX, y: ev.clientY, t: performance.now(), timer: setTimeout(() => this.holdTip(i), G.HOLD_MS) };
+    });
+    const end = (ev, cancel) => {
+      const p = this.pressing;
+      if (!p || ev.pointerId !== p.id) return;
+      clearTimeout(p.timer);
+      this.pressing = null;
+      if (cancel) this.suppressClick = p.name;
+      if (this.tipHeld) {
+        this.tipHeld = false;
+        this.tipOverlay = true; // until the next touch anywhere (consumed) or 2 s
+        clearTimeout(this.tipTimer);
+        this.tipTimer = setTimeout(() => this.hideTip(), 2000);
+      }
+      this.cardHoldUntil = performance.now() + 350; // the click still has to land on this button
+    };
+    this.on(C, 'pointerup', (ev) => end(ev, false));
+    this.on(C, 'pointercancel', (ev) => end(ev, true));
+    this.on(C, 'click', (ev) => {
+      const b = slotEl(ev);
+      if (!b || b.classList.contains('empty')) return;
+      const i = Number(b.dataset.i);
+      const s = this.slots && this.slots[i];
+      this.cardHoldUntil = 0;
+      if (s && this.suppressClick === s.name) { this.suppressClick = null; return; }
+      this.suppressClick = null;
+      this.press(i, ev);
+    });
+    this.on(C, 'contextmenu', (ev) => { if (touchType(this.lastPressType)) ev.preventDefault(); });
+  }
+
+  holdTip(i) {
+    const p = this.pressing;
+    if (!p || p.i !== i) return;
+    const b = this.cardEl.querySelector(`.cmd[data-i="${i}"]`);
+    if (!b) return;
+    this.suppressClick = p.name;
+    this.tipHeld = true;
+    this.showTip(b, true);
+    if (navigator.vibrate) navigator.vibrate(8);
+  }
+  hideTip() {
+    clearTimeout(this.tipTimer);
+    this.tip.hidden = true;
+    this.tipOverlay = false;
+    this.tipHeld = false;
   }
 
   refreshCard(force) {
     const { game, seat } = this.ui;
     const slots = this.buildCard();
     const pl = seat >= 0 ? game.players[seat] : null;
-    const sig = slots.map((s) => (s ? `${s.name}:${s.disabled ? 1 : 0}:${s.cost && pl ? (pl.ore >= s.cost.ore && pl.flux >= s.cost.flux ? 1 : 0) : ''}` : '-')).join('|') + (this.ui.mode ? this.ui.mode.k + this.ui.mode.type : '');
+    const now = performance.now();
+    const armed = this.armed && now < this.armed.until ? this.armed.name : '';
+    if (this.armed && !armed) this.armed = null;
+    const place = this.ui.place;
+    const sig = slots.map((s) => (s ? `${s.name}:${s.disabled ? 1 : 0}:${s.cost && pl ? (pl.ore >= s.cost.ore ? 1 : 0) + (pl.flux >= s.cost.flux ? 2 : 0) : ''}` : '-')).join('|')
+      + (this.ui.mode ? this.ui.mode.k + this.ui.mode.type : '') + ':' + armed + (place ? `:P${place.ok ? 1 : 0}` : '');
+    if (this.cardDirty) force = true;
+    // a press in progress (or its click still to come): keep the buttons, rebuild afterwards
+    if (this.pressing || now < (this.cardHoldUntil || 0)) { this.slots = this.slots || slots; if (force || sig !== this.cardSig) this.cardDirty = true; return; }
+    this.cardDirty = false;
     this.slots = slots;
     if (!force && sig === this.cardSig) return;
     this.cardSig = sig;
@@ -366,12 +979,18 @@ export class Hud {
       b.className = 'cmd';
       b.dataset.i = i;
       if (!s) { b.disabled = true; b.classList.add('empty'); C.appendChild(b); return; }
-      const afford = !s.cost || !pl || (pl.ore >= s.cost.ore && pl.flux >= s.cost.flux);
+      const okOre = !s.cost || !pl || pl.ore >= s.cost.ore, okFlux = !s.cost || !pl || pl.flux >= s.cost.flux;
       if (s.disabled) b.classList.add('locked');
-      if (!afford) b.classList.add('poor');
-      if (this.ui.mode && ((s.type && this.ui.mode.type === s.type) || (!s.type && s.name.toLowerCase().startsWith(this.ui.mode.k)))) b.classList.add('active');
-      b.innerHTML = (s.icon ? `<img src="${s.icon}" alt="">` : `<span class="glyph">${s.label}</span>`) + `<kbd>${s.hotkey === 'Escape' ? 'Esc' : s.hotkey}</kbd>`;
-      b.onclick = (ev) => this.press(i, ev);
+      if (!(okOre && okFlux)) b.classList.add('poor');
+      if (s.place) { b.classList.add(`place-${s.place}`); if (s.place === 'ok' && place && !place.ok) b.classList.add('bad'); }
+      if (s.name === armed) b.classList.add('confirm');
+      if (this.ui.mode && ((s.type && this.ui.mode.type === s.type) || (!s.type && s.mode === this.ui.mode.k))) b.classList.add('active');
+      let html = s.name === armed ? `<span class="glyph again">Tap again</span>` : s.icon ? `<img src="${s.icon}" alt="">` : `<span class="glyph">${s.label}</span>`;
+      html += `<kbd>${s.hotkey === 'Escape' ? 'Esc' : s.hotkey}</kbd>`;
+      // the cost on the face, for every input (4.2): ore, and flux beneath it when not zero (CSS hides flux on narrow buttons)
+      if (s.cost) html += `<span class="cost"><span class="or${okOre ? '' : ' no'}">${s.cost.ore}</span>${s.cost.flux ? `<span class="fx${okFlux ? '' : ' no'}">${s.cost.flux}</span>` : ''}</span>`;
+      if (s.disabled && s.why && /^Requires/.test(s.why)) html += `<span class="lock" aria-hidden="true">🔒</span>`;
+      b.innerHTML = html;
       C.appendChild(b);
     });
   }
@@ -379,7 +998,22 @@ export class Hud {
   press(i, ev) {
     const s = this.slots && this.slots[i];
     if (!s) return false;
-    if (s.disabled) { this.message(s.why || 'Not available', 'warn'); return true; }
+    const ui = this.ui;
+    if (s.disabled) { this.message(s.why || 'Not available', 'warn', s.why ? 3000 : 2600); return true; }
+    const touch = touchType(this.lastPressType);
+    // a second tap on the armed mode's button disarms it (touch and pen only: a desktop A, A re-arms, 3.3)
+    if (touch && s.mode && ui.mode && ui.mode.k === s.mode) { ui.setMode(null); this.refreshCard(true); return true; }
+    // costly buttons take two taps on touch (3.4)
+    if (touch && s.guard) {
+      const now = performance.now();
+      if (!(this.armed && this.armed.name === s.name && now < this.armed.until)) {
+        this.armed = { name: s.name, until: now + 2000 };
+        this.refreshCard(true);
+        setTimeout(() => { if (this.armed && performance.now() >= this.armed.until) this.refreshCard(true); }, 2050);
+        return true;
+      }
+    }
+    this.armed = null;
     s.act(ev);
     this.refreshCard(true);
     return true;
@@ -391,15 +1025,18 @@ export class Hud {
     const k = key.length === 1 ? key.toUpperCase() : key;
     const i = this.slots.findIndex((s) => s && s.hotkey === k);
     if (i < 0) return false;
+    this.lastPressType = input.last;
     return this.press(i, ev);
   }
 
-  showTip(ev) {
-    const b = ev.target.closest('.cmd');
+  /** the tooltip of a card button: on mouse hover (follows the pointer), or after a hold on touch (above the button) */
+  showTip(b, touch) {
     const s = b && this.slots ? this.slots[Number(b.dataset.i)] : null;
-    if (!s) { this.tip.hidden = true; return; }
+    if (!s) { if (!this.tipOverlay && !this.tipHeld) this.tip.hidden = true; return; }
     const pl = this.ui.seat >= 0 ? this.ui.game.players[this.ui.seat] : null;
-    let html = `<b>${s.name}</b> <kbd>${s.hotkey === 'Escape' ? 'Esc' : s.hotkey}</kbd>`;
+    const key = s.hotkey === 'Escape' ? 'Esc' : s.hotkey;
+    const showKey = !!key && (!touch || input.keyboard);
+    let html = `<b>${s.name}</b>${showKey ? ` <kbd>${key}</kbd>` : ''}`;
     if (s.cost) {
       html += `<div class="cost"><span class="ore ${pl && pl.ore < s.cost.ore ? 'no' : ''}">${s.cost.ore}</span>`;
       if (s.cost.flux) html += `<span class="flux ${pl && pl.flux < s.cost.flux ? 'no' : ''}">${s.cost.flux}</span>`;
@@ -410,19 +1047,26 @@ export class Hud {
     if (s.type && DESC[s.type]) html += `<div>${DESC[s.type]}</div>`;
     if (s.tipx) html += `<div>${s.tipx}</div>`;
     if (s.why) html += `<div class="why">${s.why}</div>`;
-    if (s.type && s.name.startsWith('Train')) html += `<div class="dim">Shift+click: queue 5</div>`;
+    if (s.type && s.name.startsWith('Train')) html += `<div class="dim">${touch ? 'With Queue on, a tap queues 5' : 'Shift+click: queue 5'}</div>`;
+    if (s.guard && touch) html += `<div class="dim">Tap twice to confirm.</div>`;
     this.tip.innerHTML = html;
     this.tip.hidden = false;
     const r = b.getBoundingClientRect();
-    this.tip.style.left = `${Math.max(8, Math.min(window.innerWidth - 268, r.left - 100))}px`;
-    this.tip.style.bottom = `${window.innerHeight - r.top + 8}px`;
+    if (!touch) {
+      this.tip.style.top = '';
+      this.tip.style.left = `${Math.max(8, Math.min(window.innerWidth - 268, r.left - 100))}px`;
+      this.tip.style.bottom = `${window.innerHeight - r.top + 8}px`;
+      return;
+    }
+    // touch: centred above the button, below it when there is no room
+    const w = this.tip.offsetWidth, h = this.tip.offsetHeight;
+    let top = r.top - 8 - h;
+    if (top < 8) top = r.bottom + 8;
+    this.tip.style.bottom = 'auto';
+    this.tip.style.top = `${Math.round(top)}px`;
+    this.tip.style.left = `${Math.round(Math.max(8, Math.min(window.innerWidth - w - 8, r.left + r.width / 2 - w / 2)))}px`;
   }
 }
 
-function armorName(faction, up) {
-  const U = UPGRADES[up];
-  if (up[0] === 'w') return U.name;
-  return (faction === 'thorn' ? 'Carapace ' : faction === 'lumen' ? 'Shell ' : 'Armor ') + (U.level === 1 ? 'I' : 'II');
-}
-
+export { armorName };
 export const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);

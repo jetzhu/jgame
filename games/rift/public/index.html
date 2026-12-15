@@ -7,8 +7,15 @@
   <meta name="description" content="Rift Command: a free real-time strategy game in your browser. Build a base, gather ore and flux, command three unique factions against the computer or friends online. No login.">
   <meta name="theme-color" content="#0b1016">
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="style.css?v=5d246155fa">
-  <link rel="stylesheet" href="starmap.css?v=5d246155fa">
+  <!-- home-screen play (TOUCH.md 6.7) -->
+  <link rel="manifest" href="manifest.json?v=9d636f5c16">
+  <link rel="apple-touch-icon" href="icon-180.png">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Rift">
+  <link rel="stylesheet" href="style.css?v=9d636f5c16">
+  <link rel="stylesheet" href="starmap.css?v=9d636f5c16">
 </head>
 <body>
   <canvas id="game"></canvas>
@@ -20,7 +27,7 @@
       <div class="res flux" title="Flux"><i></i><span id="resFlux">0</span></div>
       <div class="res supply" title="Supply (used / capacity)"><i></i><span id="resSupply">0/0</span></div>
       <div class="clock" id="clock">0:00</div>
-      <button id="boxBtn" class="ghost" hidden title="Box select (touch)" aria-label="Box select">⬚<span class="lbl"> Select</span></button>
+      <button id="chatBtn" class="ghost" hidden title="Chat (Enter)" aria-label="Chat">💬<span class="lbl"> Chat</span></button>
       <button id="logBtn" class="ghost" hidden title="Comms log (L)" aria-label="Comms log">✉<span class="lbl"> Log</span></button>
       <button id="menuBtn" class="ghost" title="Menu (F10)" aria-label="Menu">☰<span class="lbl"> Menu</span></button>
     </div>
@@ -30,6 +37,29 @@
     <div id="commsStack"><div id="radio" hidden></div><div id="tipSlot" hidden></div></div>
     <div id="radioTicker" hidden></div>
     <div id="groups"></div>
+    <!-- ---- touch (docs/TOUCH.md 3.3, 4.3, 4.5, 5.1, 2.5): the action rail, the mode bar, the placement bar, the info
+         and hold card, the selection-icon menu and the coach bubble; all hidden without the touch UI ---- -->
+    <div id="rail" aria-label="Actions">
+      <button id="boxBtn" class="rb" hidden title="Box select: then drag a box" aria-label="Select (box)"><i class="ri">⬚</i><span class="rl">Select</span></button>
+      <button id="armyBtn" class="rb" title="Select your army (F2); twice: jump to it" aria-label="Army"><i class="ri"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><g fill="currentColor"><circle cx="5" cy="7" r="2.3"/><circle cx="12" cy="5" r="2.6"/><circle cx="19" cy="7" r="2.3"/><path d="M1.5 19c0-4 1.6-8 3.5-8s3.5 4 3.5 8z"/><path d="M8 19c0-5 1.8-10 4-10s4 5 4 10z"/><path d="M15.5 19c0-4 1.6-8 3.5-8s3.5 4 3.5 8z"/></g></svg></i><span class="rl">Army</span></button>
+      <div class="rmore" id="railMore">
+      <button id="idleBtn" class="rb" title="Next idle worker (F1)" aria-label="Idle worker"><i class="ri"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M3 15a9 8 0 0 1 18 0z" fill="currentColor"/><rect x="2" y="15" width="20" height="3" rx="1.5" fill="currentColor"/><text x="15" y="11" font-size="8" font-weight="900" fill="#0b1016">z</text></svg></i><span class="rl">Idle</span><b class="badge" hidden>0</b></button>
+      <button id="alertBtn" class="rb" title="Last alert (Space), or your base (Backspace)" aria-label="Alert"><i class="ri">!</i><span class="rl">Alert</span><b class="dot" hidden></b></button>
+      <button id="queueBtn" class="rb" title="Queue orders, as holding Shift" aria-label="Queue"><i class="ri">⇉</i><span class="rl">Queue</span></button>
+      </div>
+      <button id="clearBtn" class="rb" title="Close, cancel or deselect" aria-label="Clear"><i class="ri">✕</i><span class="rl" id="clearLbl">Clear</span></button>
+      <button id="moreBtn" class="rb" title="Idle, Alert, Queue" aria-label="More"><i class="ri">⋯</i><span class="rl">More</span><b class="dot" hidden></b></button>
+    </div>
+    <!-- the message lane under the top bar (TOUCH.md 5.1, lane.js): Hud moves the lane items in on the touch UI -->
+    <div id="lane"></div>
+    <!-- the phone info strip and its sheet (TOUCH.md 4.4) -->
+    <div id="strip"><div id="stripMain"></div><div id="stripHint"></div><button id="stripInfo" aria-label="Details" title="Details">ⓘ</button><div id="stripMsg" hidden><span></span><button aria-label="Dismiss">✕</button></div></div>
+    <div id="sheet" hidden></div>
+    <div id="modeBar" hidden><span id="modeText"></span><button id="modeX" aria-label="Cancel">✕</button></div>
+    <div id="placeBar" hidden><button id="placeOk">✓ Place</button><button id="placeCancel" aria-label="Cancel">✕</button></div>
+    <div id="inspect" hidden></div>
+    <div id="selMenu" hidden><button data-a="only">Only this type</button><button data-a="remove">Remove type</button></div>
+    <div id="coach" hidden><span id="coachText"></span><button id="coachX" aria-label="Dismiss">✕</button></div>
     <div id="tutPanel" hidden>
       <img id="tutFace" class="face" width="48" height="48" alt="">
       <div class="tbody">
@@ -274,9 +304,13 @@
       <button class="big primary" id="menuResume">Resume</button>
       <div class="row speed" id="speedRow"><span>Speed</span><button data-speed="0.5">½×</button><button data-speed="1">1×</button><button data-speed="1.5">1½×</button><button data-speed="2">2×</button></div>
       <button class="big" id="menuSound">🔊 Sound on</button>
+      <p class="dim small touchonly" id="silentHint">No sound? Check the silent switch.</p>
+      <div class="setrow touchonly" id="ctlRow"><span>Controls</span><div class="seg"><button id="menuConfirm" aria-pressed="false" title="An order tap needs a second tap on the same spot">Confirm orders</button><button id="menuBattery" aria-pressed="false">Battery saver</button><button id="menuFull" hidden>Full screen</button></div></div>
       <button class="big danger" id="menuSurrender">Surrender</button>
+      <div id="surConfirm" hidden><p>Surrender this battle?</p><div class="row"><button class="big" id="surNo">Keep fighting</button><button class="big primary danger" id="surYes">Surrender</button></div></div>
       <button class="big" id="menuQuit">Quit to menu</button>
-      <p class="dim small keys">Right click: order · A: attack-move · S: stop · H: hold · B: build · Shift+1–9: save group, 1–9: select it · L: comms log · F1: idle worker · Space: last alert · Shift: queue orders</p>
+      <p class="dim small keys keys-mouse">Right click: order · A: attack-move · S: stop · H: hold · B: build · Shift+1–9: save group, 1–9: select it · L: comms log · F1: idle worker · F2: army · Space: last alert · Backspace: base · Shift: queue orders</p>
+      <p class="dim small keys keys-touch">Tap: select or order · Hold the ground, then drag: select several · Hold anything: info · Two fingers: zoom, or tap to clear · Rail: Select, Army, Idle, Alert, Queue, Clear.</p>
     </div>
   </section>
 
@@ -287,6 +321,6 @@
 
   <div id="toast" hidden></div>
   <noscript><p class="noscript">Rift Command needs JavaScript.</p></noscript>
-  <script type="module" src="app.js?v=5d246155fa"></script>
+  <script type="module" src="app.js?v=9d636f5c16"></script>
 </body>
 </html>

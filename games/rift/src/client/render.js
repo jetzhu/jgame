@@ -265,6 +265,35 @@ export class Renderer {
         }
         ctx.stroke();
       }
+      // touch UI: each waypoint gets its number (1, 2, 3...), once per spot (docs/TOUCH.md 3.3)
+      if (view.wpNums) {
+        const seen = new Set();
+        const r = 7 * dpr;
+        ctx.font = `700 ${Math.round(10 * dpr)}px system-ui, sans-serif`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        for (const id of view.sel) {
+          const e = game.byId.get(id);
+          if (!e || e.dead || e.owner !== view.seat || !e.orders) continue;
+          let n = 0;
+          for (const o of e.orders) {
+            if (o.x === undefined) continue;
+            n++;
+            const key = `${Math.round(o.x / 64)},${Math.round(o.y / 64)},${n}`;
+            if (seen.has(key)) continue;
+            seen.add(key);
+            const x = S(o.x), y = Sy(o.y);
+            ctx.fillStyle = 'rgba(10,20,14,0.85)';
+            ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
+            ctx.strokeStyle = 'rgba(120,255,140,0.9)';
+            ctx.stroke();
+            ctx.fillStyle = '#c8ffd2';
+            ctx.fillText(String(n), x, y + 0.5);
+          }
+        }
+        ctx.textAlign = 'start';
+        ctx.textBaseline = 'alphabetic';
+      }
     }
     // fog
     if (!view.showAll) vis.drawFog(ctx, cx, cy, z, W, H);
@@ -348,6 +377,12 @@ export class Renderer {
     ctx.globalAlpha = 0.6;
     drawBuilding(ctx, { t: gh.type, done: true, owner: gh.owner, hp: 1, prog: 0, queue: [], x: 0, y: 0 }, (gh.tx + w / 2 - cx) * z, (gh.ty + h / 2 - cy) * z, z, gh.color, T, this.time);
     ctx.globalAlpha = 1;
+    // the touch placement: an outline round the whole ghost, red while it cannot be built (docs/TOUCH.md 2.5)
+    if (gh.outline) {
+      ctx.lineWidth = Math.max(2, z / 14) * (gh.flash ? 2 : 1);
+      ctx.strokeStyle = gh.ok && !gh.flash ? 'rgba(93,255,134,0.9)' : '#ff4040';
+      ctx.strokeRect((gh.tx - cx) * z, (gh.ty - cy) * z, w * z, h * z);
+    }
   }
 
   // ------------------------------------------------------------- entities

@@ -10,6 +10,7 @@ import { tutorialSetup } from '../campaign/tutorial.js';
 import { createStore, browserStorage } from '../campaign/store.js';
 import { BRIEFINGS, UI } from '../campaign/story.js';
 import { Campaign, CAMPAIGN_SCREENS, confirmBox } from './campaign.js';
+import { input, initInputMode } from './input-mode.js';
 
 const $ = (id) => document.getElementById(id);
 const screens = ['home', 'skirmish', 'online', 'lobby', 'loading', 'result', 'campaign', ...CAMPAIGN_SCREENS];
@@ -340,14 +341,27 @@ function startGame(session, extra = {}) {
   $('menuBtn').onclick = () => openMenu();
   $('chatLog').innerHTML = '';
   $('chatWrap').hidden = !session.online;
-  $('boxBtn').hidden = !matchMedia('(pointer: coarse)').matches;
+  $('boxBtn').hidden = !input.touchUI;
+  // online chat without a keyboard: the top bar's chat button (TOUCH.md 5.1; CSS shows it on the touch UI only)
+  $('chatBtn').hidden = !session.online;
+  $('chatBtn').onclick = () => openChat();
   $('resumeBar').hidden = true;
+  resetPageZoom();
   S.ui = new GameUI(session, {
     onEnd: (game, sess) => endGame(game, sess),
     onMenu: () => openMenu(),
     chat: session.online ? () => openChat() : null,
     ...extra,
   });
+}
+
+/** A menu pinched bigger leaves the page zoomed: re-setting the viewport tag makes Safari reset it (TOUCH.md 6.2). */
+function resetPageZoom() {
+  const vv = window.visualViewport, m = document.querySelector('meta[name=viewport]');
+  if (!vv || !m || vv.scale <= 1.01) return;
+  const content = m.content;
+  m.content = content.replace(/,\s*maximum-scale=[\d.]+/, '');
+  requestAnimationFrame(() => { m.content = content; });
 }
 
 function openMenu() {
@@ -370,12 +384,20 @@ function openMenu() {
   const sur = $('menuSurrender');
   sur.hidden = sess.seat < 0 || sess.game.over || !!S.tut || cmpDone;
   sur.innerHTML = cmp ? `${esc(UI.withdraw)}<small>${esc(UI.withdrawHelp)}</small>` : 'Surrender';
-  sur.onclick = () => {
+  const surrender = () => {
     m.hidden = true;
-    if (cmp) { campaign.withdraw(); return; }
     if (local) sess.paused = false;
     sess.send({ t: 'surrender' });
   };
+  // Surrender asks first on the touch UI (TOUCH.md 3.4; a desktop click keeps today's one step)
+  $('surConfirm').hidden = true;
+  sur.onclick = () => {
+    if (cmp) { m.hidden = true; campaign.withdraw(); return; }
+    if (input.touchUI) { $('surConfirm').hidden = false; sur.hidden = true; return; }
+    surrender();
+  };
+  $('surYes').onclick = () => { $('surConfirm').hidden = true; surrender(); };
+  $('surNo').onclick = () => { $('surConfirm').hidden = true; sur.hidden = false; };
   const quit = $('menuQuit');
   quit.innerHTML = cmpDone ? esc(UI.continue) : S.tut || cmp ? `${esc(UI.saveExit)}<small>${esc(UI.saveExitHelp)}</small>` : sess.online ? 'Leave game' : 'Quit to menu';
   quit.onclick = () => {
@@ -386,7 +408,34 @@ function openMenu() {
   };
   const snd = $('menuSound');
   snd.textContent = isMuted() ? '🔇 Sound off' : '🔊 Sound on';
-  snd.onclick = () => { setMuted(!isMuted()); openMenu(); };
+  snd.onclick = () => { setMuted(!isMuted()); if (!isMuted()) unlockAudio(); openMenu(); };
+  // Controls (touch UI, TOUCH.md 3.5, 6.6, 6.7): Confirm orders, the battery saver, and full screen where the browser
+  // has it (not iPhone)
+  const cfm = $('menuConfirm');
+  const cOn = !!(S.ui && S.ui.confirmOrders);
+  cfm.classList.toggle('on', cOn);
+  cfm.setAttribute('aria-pressed', String(cOn));
+  cfm.onclick = () => { if (S.ui) S.ui.setConfirmOrders(!S.ui.confirmOrders); openMenu(); };
+  const bat = $('menuBattery');
+  const on = !!(S.ui && S.ui.battery);
+  bat.classList.toggle('on', on);
+  bat.setAttribute('aria-pressed', String(on));
+  bat.onclick = () => { if (S.ui) S.ui.setBattery(!S.ui.battery); openMenu(); };
+  const full = $('menuFull');
+  const canFull = !!(document.fullscreenEnabled || document.webkitFullscreenEnabled);
+  const isFull = !!(document.fullscreenElement || document.webkitFullscreenElement);
+  full.hidden = !canFull;
+  full.textContent = isFull ? 'Exit full screen' : 'Full screen';
+  full.onclick = () => { toggleFullscreen(); setTimeout(openMenu, 300); };
+}
+
+/** The root element, not the canvas, so the DOM HUD stays visible (TOUCH.md 6.7). Called from the tap handler. */
+function toggleFullscreen() {
+  const d = document, r = d.documentElement;
+  try {
+    const p = d.fullscreenElement || d.webkitFullscreenElement ? (d.exitFullscreen || d.webkitExitFullscreen).call(d) : (r.requestFullscreen || r.webkitRequestFullscreen).call(r);
+    if (p && p.catch) p.catch(() => {});
+  } catch { /* not allowed here */ }
 }
 
 /** Close the game view without going anywhere (the campaign controller decides what comes next). */
@@ -626,6 +675,8 @@ function openChat() {
 }
 
 // ------------------------------------------------------------------ boot
+initInputMode(window); // html.touchui / html.kbd / data-input (docs/TOUCH.md 1.3)
+input.on(() => { $('boxBtn').hidden = !input.touchUI; });
 initHome();
 const m = location.hash.match(/room=([A-Za-z0-9]+)/);
 if (m) {

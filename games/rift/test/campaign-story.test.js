@@ -450,7 +450,7 @@ test('report lines: known speakers, no placeholder left', () => {
 });
 
 test('tips, terms, tutorial text and UI labels are complete', () => {
-  const tipIds = ['supply', 'idle', 'noflux', 'armory', 'foundry', 'alert', 'towers', 'turret', 'repair', 'amove', 'touch', 'groups', 'air', 'double'];
+  const tipIds = ['supply', 'idle', 'noflux', 'armory', 'foundry', 'alert', 'towers', 'turret', 'repair', 'amove', 'touch', 'groups', 'army', 'air', 'double'];
   assert.deepEqual(Object.keys(TIPS).sort(), [...tipIds].sort());
   for (const [id, t] of Object.entries(TIPS)) assert.ok(SPEAKERS[t.speaker] && t.text, id);
   for (const [id, t] of Object.entries(TERMS)) assert.ok(t.term && t.text, id);

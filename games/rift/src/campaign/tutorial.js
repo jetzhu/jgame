@@ -26,27 +26,29 @@ export const SKIP_AFTER = 20 * SEC; // "Skip step" appears after 20 s
 export const WIN_STEP = 17;
 export const DEBRIEF_STEP = 18;
 
-// The step text of 7.4 (title, Varga's instruction, mouse-and-keyboard and touch control lines, extra lines).
+// The step text of 7.4 (title, Varga's instruction, mouse-and-keyboard and touch control lines, extra lines). Touch
+// variants (docs/TOUCH.md 7.3): textTouch, doneTouch, extraTouch, and `now` (the collapsed panel's micro-actions,
+// chosen by touchNow()); they are used when ctx.touch (the last input was a finger or a pen).
 // story.js may carry the same table as TUTORIAL.steps (10.4: text as data); when it does, that one is used.
 const LOCAL_TEXT = {
   steps: [
     { title: 'Welcome', text: "Commander, welcome to Kettle Yard. What's left of it. Hale wants flux flowing by the end of the week, and Penn says there's a nest across the canal. Let's get the lights on.", mouse: 'Continue', touch: 'Continue' },
     { title: 'Look around', text: 'Move the view away from the Command Yard.', mouse: 'Arrow keys, push the pointer against a screen edge, or drag with the middle button.', touch: 'Drag with one finger.' },
-    { title: 'The minimap', text: 'The minimap shows the whole yard. Click it to jump there. Then jump back to the Command Yard.', mouse: 'Click the minimap.', touch: 'Tap the minimap.' },
+    { title: 'The minimap', text: 'The minimap shows the whole yard. Click it to jump there. Then jump back to the Command Yard.', textTouch: 'The minimap shows the whole yard. Tap it to jump there. Then jump back to the Command Yard.', mouse: 'Click the minimap.', touch: 'Tap the minimap.' },
     { title: 'Select', text: 'Select an Engineer.', mouse: 'Left-click it.', touch: 'Tap it.' },
-    { title: 'Select several', text: 'Select all four Engineers.', mouse: 'Drag a box around them.', touch: 'Tap Select in the top bar, then drag a box.' },
+    { title: 'Select several', text: 'Select all four Engineers.', mouse: 'Drag a box around them.', touch: 'Tap Select, then drag a box around them.', extraTouch: 'Or hold the ground until the ring fills, then drag.', now: { toggle: 'Tap Select on the rail', drag: 'Drag a box around them' } },
     { title: 'Mine ore', text: 'Ore pays for everything. Send the Engineers to an ore node. They carry it back to the Command Yard.', mouse: 'Right-click an ore node.', touch: 'Tap an ore node.' },
-    { title: 'More Engineers', text: 'More Engineers, more ore. Select the Command Yard and train two.', mouse: 'Click the Yard, press E twice.', touch: 'Tap the Yard, tap the Engineer button twice.', done: 'With the Yard selected, right-click an ore node. New Engineers will go straight to work.' },
-    { title: 'Supply', text: 'Every unit uses supply (top bar: used / limit). A Habitat adds 10. Build one.', mouse: 'Select an Engineer, press B, then S, and click the marked spot.', touch: 'Tap an Engineer, tap Build, tap Habitat, tap the marked spot.' },
-    { title: 'A flux pump', text: 'That steaming crack is a flux vent. A Flux Pump on a vent turns it into flux, which pays for advanced units and research. Build one on the glowing vent.', mouse: 'Engineer, B, F, click the vent.', touch: 'Engineer, Build, Flux Pump, tap the vent.' },
-    { title: 'Barracks', text: 'Soldiers come from a Barracks. It needs a finished Habitat.', mouse: 'Engineer, B, then B, click the marked spot.', touch: 'Engineer, Build, Barracks, tap the marked spot.', wait: 'The Habitat is almost done.' },
-    { title: 'Pump crew', text: 'A pump needs a crew. Send three Engineers into it.', mouse: 'Select three Engineers, right-click the pump.', touch: 'Select three, tap the pump.' },
-    { title: 'Riflemen', text: 'Train four Riflemen. They can shoot ground and air.', mouse: 'Select the Barracks, press R four times.', touch: 'Tap the Barracks, tap the Rifleman button four times.', done: 'Right-click the ground with the Barracks selected to set where new soldiers gather.' },
-    { title: 'Select a whole squad', text: 'Select every Rifleman at once.', mouse: 'Double-click a Rifleman.', touch: 'Tap Select, then drag a box around them.', wait: 'Waiting for two Riflemen.' },
-    { title: 'Save the squad', text: 'Save them as group 1, so one key brings them back.', mouse: 'Press Shift+1, click empty ground, then press 1.', touch: 'Tap group chip 1, tap empty ground, tap chip 1 again.' },
-    { title: 'Defend', say: ['penn', 'Movement at the bridge! Small swarm, heading for the yard.'], text: 'Right-click the ground to move your Riflemen between the bridge and the Command Yard. They fire at anything in range.', mouse: 'Right-click the ground.', touch: 'Tap the ground to move them there.' },
-    { title: 'Repair', text: 'Engineers repair. Select one, press R, then click the damaged building.', mouse: 'Engineer, R, click the building.', touch: 'Tap an Engineer, tap Repair, tap the building.' },
-    { title: 'Attack-move', text: 'Attack-move fights everything on the way. Send your army to the nest across the bridge.', mouse: 'Press 1, press A, click the nest on the map or the minimap.', touch: 'Tap chip 1, tap Attack, tap the nest on the minimap.', few: 'Train more Riflemen first: you have fewer than three.' },
+    { title: 'More Engineers', text: 'More Engineers, more ore. Select the Command Yard and train two.', mouse: 'Click the Yard, press E twice.', touch: 'Tap the Yard, tap the Engineer button twice.', done: 'With the Yard selected, right-click an ore node. New Engineers will go straight to work.', doneTouch: 'With the Yard selected, tap an ore node. New Engineers will go straight to work.', now: { select: 'Tap the Yard', train: 'Tap the Engineer button' } },
+    { title: 'Supply', text: 'Every unit uses supply (top bar: used / limit). A Habitat adds 10. Build one.', mouse: 'Select an Engineer, press B, then S, and click the marked spot.', touch: 'Tap an Engineer, tap Build, tap Habitat, then tap ✓.', now: { select: 'Tap an Engineer', build: 'Tap Build', pick: 'Tap Habitat', place: 'Tap the marked spot', confirm: 'Tap ✓' } },
+    { title: 'A flux pump', text: 'That steaming crack is a flux vent. A Flux Pump on a vent turns it into flux, which pays for advanced units and research. Build one on the glowing vent.', mouse: 'Engineer, B, F, click the vent.', touch: 'Engineer, Build, Flux Pump, then tap ✓. It snaps to the vent.', now: { select: 'Tap an Engineer', build: 'Tap Build', pick: 'Tap Flux Pump', place: 'Tap the vent', confirm: 'Tap ✓' } },
+    { title: 'Barracks', text: 'Soldiers come from a Barracks. It needs a finished Habitat.', mouse: 'Engineer, B, then B, click the marked spot.', touch: 'Engineer, Build, Barracks, then tap ✓.', now: { select: 'Tap an Engineer', build: 'Tap Build', pick: 'Tap Barracks', place: 'Tap the marked spot', confirm: 'Tap ✓', help: 'Tap the Habitat' }, wait: 'The Habitat is almost done.', stalled: 'Nobody is building your Habitat. Select an Engineer and right-click the Habitat to finish it.', stalledTouch: 'Nobody is building your Habitat. Tap an Engineer, then tap the Habitat to finish it.' },
+    { title: 'Pump crew', text: 'A pump needs a crew. Send three Engineers into it.', mouse: 'Select three Engineers, right-click the pump.', touch: 'Select three, tap the pump.', now: { select: 'Box three Engineers', order: 'Tap the pump' } },
+    { title: 'Riflemen', text: 'Train four Riflemen. They can shoot ground and air.', mouse: 'Select the Barracks, press R four times.', touch: 'Tap the Barracks, tap the Rifleman button four times.', done: 'Right-click the ground with the Barracks selected to set where new soldiers gather.', doneTouch: 'Tap the ground with the Barracks selected to set where new soldiers gather.', now: { select: 'Tap the Barracks', train: 'Tap the Rifleman button', worker: 'Tap an Engineer', help: 'Tap the Barracks' }, stalled: 'Nobody is building your Barracks. Select an Engineer and right-click the Barracks to finish it.', stalledTouch: 'Nobody is building your Barracks. Tap an Engineer, then tap the Barracks to finish it.' },
+    { title: 'Select a whole squad', text: 'Select every Rifleman at once.', mouse: 'Double-click a Rifleman.', touch: 'Double-tap a Rifleman.', extraTouch: 'Or hold the ground and drag a box.', wait: 'Waiting for two Riflemen.' },
+    { title: 'Save the squad', text: 'Save them as group 1, so one key brings them back.', textTouch: 'Save them as group 1, so one tap brings them back.', mouse: 'Press Shift+1, click empty ground, then press 1.', touch: 'Tap group chip 1, tap Clear, then tap chip 1 again.', now: { save: 'Tap chip 1', clear: 'Tap Clear', recall: 'Tap chip 1 again' } },
+    { title: 'Defend', say: ['penn', 'Movement at the bridge! Small swarm, heading for the yard.'], text: 'Right-click the ground to move your Riflemen between the bridge and the Command Yard. They fire at anything in range.', textTouch: 'Tap Army on the rail, then tap the ground to move every Rifleman between the bridge and the Command Yard. They fire at anything in range.', mouse: 'Right-click the ground.', touch: 'Tap Army on the rail, then tap the ground there.', now: { army: 'Tap Army on the rail', order: 'Tap the ground there' } },
+    { title: 'Repair', text: 'Engineers repair. Select one, press R, then click the damaged building.', textTouch: 'Engineers repair. Select one, tap Repair, then tap the damaged building.', mouse: 'Engineer, R, click the building.', touch: 'Tap an Engineer, tap Repair, tap the building.', now: { select: 'Tap an Engineer', arm: 'Tap Repair', order: 'Tap the building' } },
+    { title: 'Attack-move', text: 'Attack-move fights everything on the way. Send your army to the nest across the bridge.', mouse: 'Press 1, press A, click the nest on the map or the minimap.', touch: 'Tap chip 1, tap Attack, tap the nest on the minimap.', now: { recall: 'Tap chip 1', arm: 'Tap Attack', order: 'Tap the nest on the minimap', army: 'Tap Army on the rail', train: 'Train more Riflemen' }, few: 'Train more Riflemen first: you have fewer than three.' },
     { title: 'Destroy the nest', text: 'Destroy every enemy structure. That is how every battle is won. Keep training Riflemen while you fight.', mouse: '', touch: '', say: ['penn', 'Almost clean!'] },
     { title: 'Debrief', text: '', mouse: 'Continue', touch: 'Continue' },
   ],
@@ -141,12 +143,24 @@ function freeVent(g) {
 function ownVent(h) {
   return nearestTo(h.placed('f_extract'), HOME) || freeVent(h.game);
 }
+/** an Engineer for the next job: the nearest to the yard that is not building something (giving a builder a new
+ *  build order would leave its site unfinished, and the Barracks then waits for a Habitat nobody builds) */
+function freeWorker(h) {
+  const w = h.mine('f_worker').filter((e) => !e.inside);
+  return nearestTo(w.filter((e) => h.ord(e) !== 'build'), HOME) || nearestTo(w, HOME);
+}
+/** a placed, unfinished structure of type t that no Engineer is building, while none of that type is finished */
+export function stalledSite(h, t) {
+  if (h.mine(t).length) return null;
+  const building = (s) => h.mine('f_worker').some((w) => (w.orders || []).some((o) => o.k === 'build' && (o.site === s.id || (o.type === t && o.tx === s.tx && o.ty === s.ty))));
+  return h.placed(t).find((s) => !s.done && !building(s)) || null;
+}
 /** Where the step asks for a structure: a free spot near the yard (the map ring of steps 7 and 9). */
 export function spot(game, type) {
   const at = findPlacement(game, 0, type, HOME[0], HOME[1], 18, 1);
   return at ? centreOf(type, at) : null;
 }
-const buildState = (ctx, type) => {
+export const buildState = (ctx, type) => {
   const ui = ctx.ui || {};
   const h = helpers(ctx);
   if (ui.mode && ui.mode.k === 'build' && ui.mode.type === type) return 'place';
@@ -154,6 +168,48 @@ const buildState = (ctx, type) => {
   if (h.selType('f_worker')) return 'build';
   return 'select';
 };
+
+const BUILD_TYPE = { 7: 'f_supply', 8: 'f_extract', 9: 'f_barracks' };
+/**
+ * The current micro-action of a step on touch (docs/TOUCH.md 7.3): a key of TEXT.steps[i].now, or null for steps
+ * without one. ctx.ui carries { sub, mode, place, box } (place: the touch placement is up; box: the Select toggle).
+ */
+export function touchNow(i, ctx) {
+  const h = helpers(ctx);
+  const ui = ctx.ui || {};
+  const mode = ui.mode && ui.mode.k;
+  const sel = ctx.sel || [];
+  switch (i) {
+    case 4: return ui.box ? 'drag' : 'toggle';
+    case 6: return h.selType('f_hub') ? 'train' : 'select';
+    case 9: if (!ui.place && stalledSite(h, 'f_supply')) return h.selType('f_worker') ? 'help' : 'select';
+      return ui.place ? 'confirm' : buildState(ctx, BUILD_TYPE[i]);
+    case 7: case 8: return ui.place ? 'confirm' : buildState(ctx, BUILD_TYPE[i]);
+    case 10: return h.sel('f_worker').length >= 3 ? 'order' : 'select';
+    case 11: if (stalledSite(h, 'f_barracks')) return h.selType('f_worker') ? 'help' : 'worker';
+      return h.selType('f_barracks') ? 'train' : 'select';
+    case 13: {
+      const g1 = (ctx.groups && ctx.groups[1]) || [];
+      const n = g1.filter((id) => { const e = h.game.byId.get(id); return e && !e.dead && e.owner === 0 && e.t === 'f_rifle'; }).length;
+      if (n < 2) return 'save';
+      return sel.length ? 'clear' : 'recall';
+    }
+    case 14: { // every Rifleman, not only group 1: the ones trained since then wait at the Barracks
+      const r = h.mine('f_rifle');
+      return r.length && r.every((e) => sel.includes(e)) ? 'order' : 'army';
+    }
+    case 15: return h.selType('f_worker') ? (mode === 'repair' ? 'order' : 'arm') : 'select';
+    case 16: {
+      const army = h.army();
+      if (army.length < 3) return 'train'; // the step's extra line says why
+      if (army.some((e) => sel.includes(e))) return mode === 'attack' ? 'order' : 'arm';
+      // group 1 lost in the fight at the bridge: the rail's Army selects whoever is left
+      const g1 = (ctx.groups && ctx.groups[1]) || [];
+      return army.some((e) => g1.includes(e.id)) ? 'recall' : 'army';
+    }
+    default: return null;
+  }
+}
 
 // ---------------------------------------------------------------- the step table (7.4)
 // Fields: skip (Skip step after 20 s), paused, skill (the 7.6 tip that teaches it if the step is not completed),
@@ -220,6 +276,7 @@ export const STEPS = [
       const out = v ? [{ ents: [v.id] }] : [];
       if (s === 'pick') out.push({ key: 'F' });
       else if (s === 'build') out.push({ key: 'B' });
+      else if (s === 'select') out.push({ ents: ids([freeWorker(h)]) }); // not the Habitat's builder
       return out;
     },
   },
@@ -227,8 +284,15 @@ export const STEPS = [
     skill: 'supply',
     need: (h) => (h.placed('f_barracks').length ? 0 : h.cost('f_barracks')),
     test: (h) => h.placed('f_barracks').length >= 1,
-    extra: (h) => (h.mine('f_supply').length ? '' : TEXT.steps[9].wait || ''),
+    extra: (h) => {
+      if (h.mine('f_supply').length) return '';
+      const T = TEXT.steps[9];
+      return (stalledSite(h, 'f_supply') ? (h.ctx.touch && T.stalledTouch) || T.stalled : T.wait) || '';
+    },
     hl: (h) => {
+      // the Habitat's builder went elsewhere: an Engineer has to finish it first
+      const site = stalledSite(h, 'f_supply');
+      if (site) return h.selType('f_worker') ? [{ ents: [site.id] }] : [{ ents: ids([freeWorker(h), site]) }];
       const s = buildState(h.ctx, 'f_barracks');
       if (s === 'pick' || s === 'build') return [{ key: 'B' }];
       const at = spot(h.game, 'f_barracks');
@@ -243,8 +307,14 @@ export const STEPS = [
   { // 11 Riflemen
     need: (h) => Math.max(0, 4 - h.mine('f_rifle').length - h.queued('f_rifle')) * h.cost('f_rifle'),
     test: (h) => h.mine('f_rifle').length + h.queued('f_rifle') >= 4,
-    tick: (h, mark, act) => { if (!mark.tip && h.mine('f_rifle').length >= 1) { mark.tip = 1; act.say(['varga', TEXT.steps[11].done], 'tip'); } },
-    hl: (h) => (h.selType('f_barracks') ? [{ key: 'R' }] : [{ ents: ids(h.mine('f_barracks')) }]),
+    tick: (h, mark, act) => { if (!mark.tip && h.mine('f_rifle').length >= 1) { mark.tip = 1; act.say(['varga', doneText(11, h.ctx)], 'tip'); } },
+    // the Barracks' builder went into the pump (step 10): an Engineer has to finish it first
+    extra: (h) => (stalledSite(h, 'f_barracks') ? (h.ctx.touch && TEXT.steps[11].stalledTouch) || TEXT.steps[11].stalled || '' : ''),
+    hl: (h) => {
+      const site = stalledSite(h, 'f_barracks');
+      if (site) return h.selType('f_worker') ? [{ ents: [site.id] }] : [{ ents: ids([freeWorker(h), site]) }];
+      return h.selType('f_barracks') ? [{ key: 'R' }] : [{ ents: ids(h.mine('f_barracks')) }];
+    },
   },
   { // 12 Select a whole squad
     skip: true, skill: 'double',
@@ -259,14 +329,23 @@ export const STEPS = [
       const n = g1.filter((id) => { const e = h.game.byId.get(id); return e && !e.dead && e.owner === 0 && e.t === 'f_rifle'; }).length;
       return n >= 2 && !!h.ctx.used.group1recall;
     },
-    hl: () => [{ dom: '#grp1' }],
+    // on touch, after chip 1 saved the squad, Clear is the next thing to tap (TOUCH.md 7.3)
+    hl: (h) => (h.ctx.touch && touchNow(13, h.ctx) === 'clear' ? [{ dom: '#clearBtn' }] : [{ dom: '#grp1' }]),
   },
   { // 14 Defend: the one scripted wave. `keep`: the wave's sent/fromId outlive the step, so a go-back failsafe (Habitat
     // or Barracks lost) and the return here never send a second wave (7.1); the kill test then watches the first one.
     once: true, keep: true,
     tick: (h, mark, act) => {
       if (mark.sent !== undefined) return;
-      if (h.mine('f_rifle').length >= 4 || h.game.tick - mark.tick >= 45 * SEC) {
+      // on touch the fourth Rifleman leaves the Barracks alone: give it 15 s to join the others (Army, tap the
+      // ground), or the wave meets three and a straggler, which it beats, and then razes the yard (a drill restart).
+      // The mouse keeps the old pacing (4 Riflemen or 45 s): the desktop is unchanged (TOUCH.md 1.1 #7).
+      const four = h.mine('f_rifle').length >= 4;
+      if (mark.four === undefined && four) mark.four = h.game.tick;
+      const go = h.ctx.touch
+        ? (mark.four !== undefined && h.game.tick - mark.four >= 15 * SEC) || h.game.tick - mark.tick >= 60 * SEC
+        : four || h.game.tick - mark.tick >= 45 * SEC;
+      if (go) {
         mark.fromId = h.game.nextId;
         mark.sent = h.game.tick;
         act.cmd({ t: 'spawn', seat: 1, type: 't_skitter', n: 4, tx: WAVE_AT[0], ty: WAVE_AT[1], amove: [HOME[0], HOME[1]] });
@@ -274,7 +353,10 @@ export const STEPS = [
       }
     },
     test: (h, mark) => mark.sent !== undefined && h.game.tick > mark.sent + 2 && !h.enemyUnits().some((e) => e.id >= mark.fromId),
-    hl: (h, mark) => (mark.sent !== undefined ? [{ ring: DEFEND_AT, r: 3 }, { ping: DEFEND_AT }] : [{ ring: DEFEND_AT, r: 3 }]),
+    hl: (h, mark) => [
+      ...(h.ctx.touch && touchNow(14, h.ctx) === 'army' ? [{ dom: '#armyBtn', touch: true }] : []),
+      ...(mark.sent !== undefined ? [{ ring: DEFEND_AT, r: 3 }, { ping: DEFEND_AT }] : [{ ring: DEFEND_AT, r: 3 }]),
+    ],
   },
   { // 15 Repair: only if something of yours is damaged
     once: true, skip: true, skill: 'repair',
@@ -302,6 +384,7 @@ export const STEPS = [
       const ui = h.ctx.ui || {};
       if (ui.mode && ui.mode.k === 'attack') return [{ ring: NEST, r: 4 }, { ping: NEST }];
       if (h.army().some((e) => h.ctx.sel && h.ctx.sel.includes(e))) return [{ key: 'A' }];
+      if (h.ctx.touch && touchNow(16, h.ctx) === 'army') return [{ dom: '#armyBtn', touch: true }];
       return [{ dom: '#grp1' }];
     },
   },
@@ -319,6 +402,8 @@ export const STEPS = [
   },
 ];
 export const STEP_COUNT = STEPS.length;
+/** a step's done tip in the words of the last input */
+const doneText = (n, ctx) => { const T = TEXT.steps[n] || {}; return (ctx && ctx.touch && T.doneTouch) || T.done; };
 
 // ---------------------------------------------------------------- the controller
 
@@ -356,14 +441,22 @@ export function createTutorial({ restore = null } = {}) {
     const n = S.step;
     if (!S.done.includes(n)) S.done.push(n);
     const d = STEPS[n];
-    if (d.done && TEXT.steps[n].done) act.say(['varga', TEXT.steps[n].done], 'tip');
+    if (d.done && TEXT.steps[n].done) act.say(['varga', doneText(n, h.ctx)], 'tip');
     go(n + 1, h);
   }
 
   function failsafes(h) {
     const g = h.game, pl = h.pl, t = g.tick;
     const eng = h.mine('f_worker');
-    if (eng.some((e) => { const k = h.ord(e); return k === 'gather' || k === 'return'; })) S.lastMining = t;
+    // ore only: a pump crew gathers too (flux), and a player whose other Engineers stand idle gets no ore from it
+    const oreJob = (e) => {
+      const o = e.orders && e.orders[0];
+      if (!o) return false;
+      if (o.k === 'return') return e.carryKind === 1;
+      const n = o.k === 'gather' ? g.byId.get(o.target) : null;
+      return !!n && n.t === 'ore';
+    };
+    if (eng.some(oreJob)) S.lastMining = t;
     // a purchase the player cannot pay for, with nobody mining: the loan
     const d = STEPS[S.step];
     const need = d && d.need ? d.need(h) : 0;
@@ -452,12 +545,14 @@ export function createTutorial({ restore = null } = {}) {
       const d = STEPS[n];
       const T = TEXT.steps[n] || {};
       const h = helpers(ctx);
-      let text = T.text || '';
+      let text = (ctx.touch && T.textTouch) || T.text || '';
       if (n === DEBRIEF_STEP) text = DEBRIEF_WIN.map((l) => l[1]).join(' ');
+      const nowKey = ctx.touch && T.now ? touchNow(n, ctx) : null;
       return {
         step: n, count: STEP_COUNT, title: T.title || '', text,
         control: ctx.touch ? T.touch || '' : T.mouse || '',
-        extra: S.mark.already !== undefined ? TEXT.alreadyDone : (d.extra ? d.extra(h, S.mark) : ''),
+        now: (nowKey && T.now[nowKey]) || '',
+        extra: S.mark.already !== undefined ? TEXT.alreadyDone : (d.extra ? d.extra(h, S.mark) : '') || (ctx.touch && T.extraTouch) || '',
         highlights: d.hl ? d.hl(h, S.mark).filter((x) => !x.touch || ctx.touch) : [],
         paused: !!d.paused, canSkip: this.canSkip(ctx), canContinue: !!d.paused, debrief: n === DEBRIEF_STEP ? DEBRIEF_WIN : null,
       };

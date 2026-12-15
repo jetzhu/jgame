@@ -30,6 +30,7 @@ import { FACTIONS, TYPES } from '../sim/data.js';
 import { siteIcon, threatMark } from './portraits.js';
 import { lineHTML } from './comms.js';
 import { esc } from './hud.js';
+import { input } from './input-mode.js';
 
 // ---------------------------------------------------------------- constants
 
@@ -530,7 +531,7 @@ export class StarMap {
 
   isNarrow() {
     const w = this.root.clientWidth || window.innerWidth;
-    const coarse = typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches;
+    const coarse = input.touchUI; // the touch-sized layout (docs/TOUCH.md 1.3)
     return w < 820 || (coarse && w < 1100);
   }
 
@@ -986,6 +987,10 @@ export class StarMap {
     this.root.classList.toggle('sm-narrow', narrow);
     const sheet = narrow && !!this.mode;
     this.root.classList.toggle('sm-sheet', sheet);
+    // a phone on its side: a bottom sheet would leave the chart a strip too short to tap a system in, so the card
+    // docks on the right at full height instead (TOUCH.md 5.4). Touch UI only: a short mouse window keeps the sheet.
+    const side = input.touchUI && narrow && window.innerHeight < 500 && window.innerWidth >= window.innerHeight * 1.5;
+    this.root.classList.toggle('sm-side', side);
     const w = wrap.clientWidth, h = wrap.clientHeight;
     if (!w || !h) return;
     const dpr = Math.min(2, window.devicePixelRatio || 1);
@@ -1018,7 +1023,12 @@ export class StarMap {
       const rect = { x: 0, y: top, w, h: h - top };
       tf = fitView(FULL_BOX, rect, pad(w, rect.h), { aspect });
     }
-    if (sheet && this.sel) {
+    if (sheet && side) {
+      const cw = this.el.card.offsetWidth || 0;
+      const rect = { x: 0, y: 0, w: Math.max(200, w - cw), h };
+      tf = this.sel ? fitView(focusBox(this.state, this.sel), rect, pad(rect.w, h), { aspect: 1.8, maxScale: Math.max(this.fullTf.sx, this.fullTf.sy) * 2.4 })
+        : fitView(FULL_BOX, rect, pad(rect.w, h), { aspect });
+    } else if (sheet && this.sel) {
       const sh = this.el.card.offsetHeight || 0;
       const rect = { x: 0, y: 0, w, h: Math.max(120, h - sh) };
       const fb = focusBox(this.state, this.sel);

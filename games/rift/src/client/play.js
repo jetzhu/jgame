@@ -5,18 +5,48 @@
 // screen); the end of the battle when the commander's own seat is defeated; and autosave triggers (opts.onSave).
 import { TYPES, FACTIONS } from '../sim/data.js';
 import { TILE } from '../sim/math.js';
-import { canPlace } from '../sim/game.js';
+import { canPlace, findPlacement } from '../sim/game.js';
 import { walkTile } from '../sim/path.js';
 import { Renderer, unitBoost } from './render.js';
 import { Vision } from './vision.js';
 import { Hud } from './hud.js';
-import { sfx, blip } from './audio.js';
+import { sfx, blip, unlockAudio, audioNeedsUnlock, suspendAudio } from './audio.js';
 import { createDirector } from '../campaign/director.js';
 import { BANKS, SPEAKERS } from '../campaign/story.js';
 import { Radio, TOUCH_STORY_MS } from './comms.js';
+import { input, layoutClass, clearRect } from './input-mode.js';
+import { createGestures, createTouchGuard, G, rejectTouch } from './gestures.js';
+import { HIT, rankPick, tapIntent, tapLabel, confirmStep, CONFIRM } from './picking.js';
+import { createCoach, loadTouchPrefs, saveTouchPrefs } from './coach.js';
+import { laneMode } from './lane.js';
 
 const EDGE = 10;
+const MAX_PIXELS = 2.6e6; // backing-store cap on the touch UI (TOUCH.md 6.6)
 const ZMIN = 14, ZMAX = 56;
+/** wheel zoom factor: a trackpad pinch (ctrlKey, small pixel deltas) scales with deltaY; a mouse wheel keeps ×1.12 */
+function wheelZoom(e) {
+  if (e.ctrlKey && e.deltaMode === 0 && Math.abs(e.deltaY) < 50) return Math.max(0.5, Math.min(2, Math.exp(-e.deltaY * 0.01)));
+  return e.deltaY < 0 ? 1.12 : 1 / 1.12;
+}
+const isWorker = (e) => TYPES[e.t].tags.includes('worker');
+/** client mirror of the simulation's canHit (src/sim/game.js): can attacker e shoot target t at all */
+const canHit = (e, t) => { const w = TYPES[e.t].weapon; return !!(w && t && !t.dead && t.owner >= 0 && (TYPES[t.t].air ? w.air : w.ground)); };
+/**
+ * The fixed chrome that bounds the clear map rect (TOUCH.md 5.1), per layout: [selector, edge]. Tablets: the top bar
+ * and the bottom HUD with the chips and the rail above it. phoneL: the left column (minimap, chips) and the right
+ * column (rail, card); the strip floats between them and does not count. phoneP: the dock (strip, minimap, chips,
+ * card) and the upright rail. Elements that come and go (the lane, the tutorial, cards) never count.
+ */
+const CHROME = {
+  desk: [['#topbar', 'top'], ['#bottom > *', 'bottom'], ['#groups', 'bottom'], ['#rail', 'bottom']],
+  phoneL: [['#topbar', 'top'], ['#mmWrap', 'left'], ['#groups', 'left'], ['#rail', 'right'], ['#card', 'right'], ['#strip', 'bottom']],
+  phoneP: [['#topbar', 'top'], ['#mmWrap', 'bottom'], ['#card', 'bottom'], ['#groups', 'bottom'], ['#strip', 'bottom'], ['#rail', 'right']],
+};
+CHROME.compact = CHROME.desk;
+const $ = (id) => document.getElementById(id);
+/** the touch HUD elements a battle owns; hidden again when it ends */
+const TOUCH_BITS = ['modeBar', 'placeBar', 'inspect', 'selMenu', 'coach'];
+const storage = () => { try { return typeof localStorage !== 'undefined' ? localStorage : null; } catch { return null; } };
 
 export class GameUI {
   /**
@@ -60,15 +90,41 @@ export class GameUI {
     this.lastFrame = performance.now();
     this.ended = false;
     this.touchBox = false;
+    this.gest = createGestures(); // touch and pen gestures on the canvas (TOUCH.md 2.3)
+    this.tguard = createTouchGuard(); // the rest of a consumed touch, a double tap through a hidden control (2.3.4)
+    this.touchOpts = { holdBox: true }; // hold-to-box allowed (the tutorial turns it off for its first steps)
+    this.ring = null; // the hold feedback ring under the finger: { x, y, f, label }
+    this.pickFlash = null; // { id, until }: the outline flashed after a touch selects (2.4)
     this.used = { pan: false, minimap: false, group1recall: false }; // input flags for the tutorial (7.3)
+    this.queue = false; // the Queue toggle of the rail: every order behaves as with Shift held (TOUCH.md 3.3)
+    this.queueT = 0; // last map, card or chip input (Queue switches itself off after G.QUEUE_IDLE_MS)
+    this.queueIdleMs = G.QUEUE_IDLE_MS;
+    this.place = null; // the touch placement (2.5): { type, tx, ty, ok, by: 'touch' }
+    this.lastPlace = {}; // last valid spot per structure type in this battle
+    this.pendingSites = []; // spots just ordered (Queue placement skips them): { tx, ty, w, h, t }
+    this.ghostDrag = null; // { ox, oy, x, y }: grab offset and finger while the ghost is dragged
+    this.ghostFlash = 0; // the ghost outline flashes red until this time (an invalid ✓)
     this.marks = []; // map marks: { x, y, r (tiles), color } in world sub-tiles; off screen they get an edge arrow
     this.client = (session.setup && session.setup.scenario && session.setup.scenario.client) || null;
     // camera starts on our base
     const startSeat = this.seat >= 0 ? this.seat : (session.watchSeat ?? 0);
     const sp = g.players[startSeat] || g.players[0];
-    if (window.innerWidth < 700) this.cam.zoom = 24;
+    // phones start closer in (5.6); without the touch UI the old width rule stands
+    const lc = layoutClass();
+    if (lc === 'phoneL' || lc === 'phoneP' || (lc === 'mouse' && window.innerWidth < 700)) this.cam.zoom = 24;
     this.centerOn(sp.startX, sp.startY);
     if (this.client && !this.spectator) this.initCampaign(opts);
+    // coach marks: touch skirmishes against the computer only (TOUCH.md 4.5; not online, not campaign or tutorial)
+    if (!this.spectator && !session.online && !opts.campaign && !this.client) {
+      this.coachPrefs = loadTouchPrefs(storage());
+      this.coach = createCoach({ seen: this.coachPrefs.coach || [] });
+      if (this.coach.finished()) this.coach = null;
+    }
+    this.local = !session.online && !session.rep; // auto-pause on hidden (TOUCH.md 6.5)
+    this.resumeBar = $('resumeBar');
+    this.battery = !!loadTouchPrefs(storage()).battery; // the battery saver (6.6)
+    this.confirmOrders = !!loadTouchPrefs(storage()).confirm; // Confirm orders (3.5): a touch order needs a second tap
+    this.pendingOrder = null;
     this.vision.update(g);
     this.bind();
     this.hud.refreshCard(true);
@@ -93,17 +149,19 @@ export class GameUI {
         if ((e.x / TILE - cx) ** 2 + (e.y / TILE - cy) ** 2 <= r * r) this.vision.memory.set(e.id, { t: e.t, x: e.x, y: e.y, owner: e.owner });
       }
     }
-    const touch = matchMedia('(pointer: coarse)').matches;
+    const touch = input.touchUI; // the touch story card and its 12 s hold follow the touch-sized HUD (1.3)
     this.story = createDirector({
       script: c.script || [], seat: c.seat ?? this.seat, seed: g.seed, banks: BANKS, comms: opts.comms || 'all', restore: opts.storyRestore || null,
       storyMinMs: touch ? TOUCH_STORY_MS : 0, // the touch story card stays 12 s (8.5): hold the next line as long
     });
     this.radio = new Radio({ touch, onDismiss: () => this.story.dismiss() });
+    this.radio.laned = true; // on the touch UI the message lane places the card, the ticker and the tip slot (5.1)
     this.radio.logLines(opts.briefing || []);
     this.lastStory = 0;
     this.playMs = 0;
     const obj = document.getElementById('objective');
     if (obj) { obj.textContent = (opts.objectives || []).join(' '); obj.hidden = !(opts.objectives || []).length; }
+    this.flashObjective(4000); // phones keep the objective behind the clock: it shows in the lane at the start (5.1)
     if (opts.onSave) {
       const hidden = () => { if (document.visibilityState === 'hidden') this.save('hidden'); };
       this.saveHandlers = [['visibilitychange', hidden, document], ['pagehide', () => this.save('pagehide'), window]];
@@ -138,6 +196,21 @@ export class GameUI {
     this.story.say(line, this.animT ?? 0, pri);
   }
 
+  /** the objective in the lane for ms (phones and narrow tablets; elsewhere it always shows under the clock) */
+  flashObjective(ms = 4000) { this.objFlashUntil = performance.now() + ms; }
+  /** the lane holds the story line or the tip: their timers pause until it shows them again (5.1, 7.1) */
+  laneHeld(story, tip) {
+    const t = this.animT ?? 0;
+    if (this.story) { this.story.hold(!!story, t, 'radio'); this.story.hold(!!tip, t, 'tip'); }
+    if (this.radio) { this.radio.hold(!!story, t, 'radio'); this.radio.hold(!!tip, t, 'tip'); }
+  }
+  /** a hybrid device switched input: the Radio re-docks and the story pacing changes from the next line (7.1) */
+  inputChanged() {
+    if (this.radio) this.radio.setTouch(input.touchUI);
+    if (this.story && this.story.setStoryMinMs) this.story.setStoryMinMs(input.touchUI ? TOUCH_STORY_MS : 0);
+    if (!input.touchUI) this.hud.closeOverlays();
+  }
+
   // ------------------------------------------------------------------ helpers
   send(cmd) {
     if (this.spectator) return;
@@ -151,27 +224,67 @@ export class GameUI {
     }
     return out;
   }
-  setSelection(ids) {
+  /** keepQueue: the change came from a Queue action (a box that adds); any other selection change ends Queue (3.3) */
+  setSelection(ids, keepQueue = false) {
     this.sel = ids.slice(0, 255);
     this.sub = null;
+    if (!keepQueue) this.queue = false;
     if (this.mode && this.mode.k !== 'build') this.mode = null;
     this.hud.refreshCard(true);
     this.hud.updatePanel(true);
   }
   setMode(m) {
     this.mode = m;
+    if (!m || m.k !== 'build') { this.place = null; this.ghostDrag = null; }
     this.canvas.style.cursor = m ? 'crosshair' : '';
     this.hud.refreshCard(true);
   }
   refreshCard() { this.hud.refreshCard(true); }
   centerOn(x, y) {
-    const c = this.canvas;
-    this.cam.x = x / TILE - c.clientWidth / this.cam.zoom / 2;
-    this.cam.y = y / TILE - (c.clientHeight - 150) / this.cam.zoom / 2;
+    const v = this.viewRect();
+    this.cam.x = x / TILE - (v.left + v.w / 2) / this.cam.zoom;
+    this.cam.y = y / TILE - (v.top + v.h / 2) / this.cam.zoom;
     this.clampCam();
+  }
+  /**
+   * The clear map rect in CSS px (TOUCH.md 5.1): the window minus the fixed chrome. Without the touch UI it is
+   * today's constant (the bottom 150 px are HUD), so the desktop does not change. Measured lazily and again after
+   * a resize or an input change; the first frame re-measures once the HUD has its layout.
+   */
+  viewRect() {
+    const c = this.canvas;
+    const W = c.clientWidth || window.innerWidth, H = c.clientHeight || window.innerHeight;
+    if (!input.touchUI) return { left: 0, top: 0, right: W, bottom: H - 150, w: W, h: H - 150 };
+    if (this.vr && this.vr.W === W && this.vr.H === H) return this.vr;
+    const rects = [];
+    for (const [sel, edge] of CHROME[layoutClass()] || CHROME.desk) for (const el of document.querySelectorAll(sel)) {
+      const r = el.getBoundingClientRect();
+      rects.push({ left: r.left, top: r.top, right: r.right, bottom: r.bottom, width: r.width, height: r.height, edge });
+    }
+    this.vr = { ...clearRect(W, H, rects), W, H };
+    return this.vr;
+  }
+  /** Re-measure the clear map rect and keep the world point at its centre in place (rotation, layout change). */
+  remeasure() {
+    if (!input.touchUI) { this.vr = null; return; }
+    const old = this.vr;
+    this.vr = null;
+    if (!old) return;
+    const [wx, wy] = this.toWorld(old.left + old.w / 2, old.top + old.h / 2);
+    this.centerOn(wx, wy);
   }
   clampCam() {
     const m = this.game.map;
+    if (input.touchUI) {
+      // the touch HUD covers the screen's edges: let the map's edges reach the clear map rect, with the same 2-tile
+      // margin (touch pass: on a landscape phone the left column hid the first five columns of tiles for good, the
+      // Command Yard's ore line on a corner start among them); a map smaller than the rect is centred in it
+      const v = this.viewRect(), z = this.cam.zoom;
+      const fit = (c, lo, hi) => (hi < lo ? (lo + hi) / 2 : Math.max(lo, Math.min(hi, c)));
+      this.cam.x = fit(this.cam.x, -2 - v.left / z, m.w + 2 - v.right / z);
+      this.cam.y = fit(this.cam.y, -2 - v.top / z, m.h + 2 - v.bottom / z);
+      return;
+    }
     const vw = this.canvas.clientWidth / this.cam.zoom, vh = this.canvas.clientHeight / this.cam.zoom;
     this.cam.x = Math.max(-2, Math.min(m.w - vw + 2, this.cam.x));
     this.cam.y = Math.max(-2, Math.min(m.h - vh + 6, this.cam.y));
@@ -187,8 +300,12 @@ export class GameUI {
     if (TYPES[e.t].kind === 'resource') return this.vision.exploredAt(e.x, e.y);
     return this.vision.visibleAt(e.x, e.y);
   }
-  /** entity under screen point (units first, then structures/resources) */
-  pick(sx, sy) {
+  /**
+   * Entity under screen point (units first, then structures/resources). kind 'touch' or 'pen' uses the touch hit
+   * slop and the tap rules (TOUCH.md 2.4, rankPick); the mouse (no kind) keeps today's radius.
+   */
+  pick(sx, sy, kind) {
+    if (kind === 'touch' || kind === 'pen') { const c = rankPick(this.pickCands(sx, sy, kind), { ordering: this.selFlags().units }); return c ? c.e : null; }
     const [wx, wy] = this.toWorld(sx, sy);
     let best = null, bd = Infinity;
     for (const e of this.game.ents) {
@@ -211,12 +328,91 @@ export class GameUI {
     return best;
   }
 
+  /** touch and pen pick candidates around a screen point, for rankPick (TOUCH.md 2.4) */
+  pickCands(sx, sy, kind) {
+    const z = this.cam.zoom, px = TILE / z; // world sub-units per CSS px
+    const [wx, wy] = this.toWorld(sx, sy);
+    const hit = HIT[kind] || HIT.touch;
+    const sel = this.selFlags();
+    const out = [];
+    for (const e of this.game.ents) {
+      if (e.dead || e.inside || !this.isVisibleEnt(e)) continue;
+      const T = TYPES[e.t];
+      let exact, d, r;
+      if (T.size) {
+        const hw = (T.size[0] * TILE) / 2, hh = (T.size[1] * TILE) / 2, pad = HIT.pad * px;
+        const dx = Math.abs(wx - e.x), dy = Math.abs(wy - e.y);
+        if (dx > hw + pad || dy > hh + pad) continue;
+        exact = dx <= hw && dy <= hh;
+        d = Math.hypot(dx, dy) / px;
+        r = Math.max(hw, hh) / px;
+      } else {
+        const ey = T.air ? e.y - TILE / 2 : e.y;
+        r = (T.radius * unitBoost(z)) / px;
+        d = Math.hypot(wx - e.x, wy - ey) / px;
+        if (d > Math.max(r * hit.k, hit.min)) continue;
+        exact = d <= r;
+      }
+      const target = this.targetFlags(e, sel);
+      out.push({ id: e.id, e, kind: T.kind, rel: target.rel, exact, d, r, intent: tapIntent(sel, target) });
+    }
+    return out;
+  }
+  /** the selection as tapIntent's flags (own entities only, TOUCH.md 3.1) */
+  selFlags() {
+    const own = this.ownSelected();
+    const units = own.filter((e) => e.orders);
+    const combat = units.filter((e) => !isWorker(e));
+    const structs = own.filter((e) => TYPES[e.t].kind === 'building');
+    return {
+      units: units.length > 0, workers: units.length > combat.length, combat: combat.length > 0, combatUnits: combat,
+      structures: structs.length > 0, producers: structs.some((b) => b.done && TYPES[b.t].trains.length > 0), any: this.sel.length > 0,
+    };
+  }
+  /** an entity as tapIntent's target flags */
+  targetFlags(t, sel = this.selFlags()) {
+    const T = TYPES[t.t];
+    const rel = t.owner === this.seat ? 'own' : t.owner < 0 ? 'neutral' : this.allies.has(t.owner) ? 'ally' : 'enemy';
+    const me = this.seat >= 0 ? this.game.players[this.seat] : null;
+    const own = rel === 'own' && T.kind === 'building';
+    return {
+      kind: T.kind, rel,
+      unfinished: own && !t.done,
+      // the simulation has no crew limit (workers queue at the pump), so every finished, linked extractor has room
+      crewRoom: own && t.done && T.tags.includes('extractor') && !!t.link,
+      stayBuild: own && !t.done && !!me && FACTIONS[me.faction].build === 'stay',
+      canHit: rel === 'enemy' && sel.combatUnits.some((e) => canHit(e, t)),
+    };
+  }
+  /** what a touch hold at a screen point would mean (TOUCH.md 2.3), from exact hits only */
+  holdAsAt(sx, sy, kind) {
+    // a touch placement: the ghost (its footprint plus 16 px) drags; elsewhere a drag pans and nothing holds
+    if (this.place) return { holdAs: 'none', on: this.onGhost(sx, sy, 16) ? 'ghost' : 'map' };
+    if (this.mode) return { holdAs: 'none', on: 'map' }; // armed modes never hold
+    const hit = rankPick(this.pickCands(sx, sy, kind).filter((c) => c.exact));
+    const box = this.touchOpts.holdBox;
+    if (hit && (hit.rel === 'enemy' || hit.rel === 'ally')) return { holdAs: 'inspect', on: 'map' };
+    if (hit) return { holdAs: box ? 'hold' : 'card', on: 'map' };
+    return { holdAs: box ? 'box' : 'none', on: 'map' };
+  }
+
   // ------------------------------------------------------------------ input binding
   bind() {
     const c = this.canvas;
     this.handlers = [];
     const on = (t, ev, fn, o) => { t.addEventListener(ev, fn, o); this.handlers.push([t, ev, fn, o]); };
-    on(window, 'resize', () => this.resize());
+    // a text field raising the on-screen keyboard (chat) must not re-lay the map (TOUCH.md 5.6): with the touch UI,
+    // a resize that keeps the width while a text field has focus is skipped, and the map re-lays when it loses focus
+    const typing = () => { const a = document.activeElement; return !!a && (a.tagName === 'INPUT' || a.tagName === 'TEXTAREA' || a.isContentEditable); };
+    const onResize = () => { if (input.touchUI && typing() && this.canvas.width === Math.floor(this.canvas.clientWidth * this.dpr)) return; this.resize(); };
+    on(window, 'resize', onResize);
+    if (window.visualViewport) on(window.visualViewport, 'resize', () => { if (!typing() && (this.canvas.width !== Math.floor(this.canvas.clientWidth * this.dpr) || this.canvas.height !== Math.floor(this.canvas.clientHeight * this.dpr))) this.resize(); });
+    on(document, 'focusout', () => { if (input.touchUI) setTimeout(() => { if (this.running && !typing()) this.resize(); }, 120); });
+    // iOS reports the old size during orientationchange: resize once more a moment later (TOUCH.md 5.6)
+    on(window, 'orientationchange', () => setTimeout(() => { if (this.running) this.resize(); }, 150));
+    // the touch UI switching on or off changes the layout (a hybrid device)
+    this.onInput = () => { if (this.running) { this.resize(); this.inputChanged(); } };
+    input.on(this.onInput);
     on(c, 'contextmenu', (e) => e.preventDefault());
     on(c, 'mousedown', (e) => this.onDown(e));
     on(window, 'mousemove', (e) => this.onMove(e));
@@ -224,10 +420,40 @@ export class GameUI {
     on(c, 'mouseenter', () => (this.mouse.in = true));
     on(document, 'mouseleave', () => (this.mouse.in = false));
     on(c, 'dblclick', (e) => this.onDouble(e));
-    on(c, 'wheel', (e) => { e.preventDefault(); this.zoomAt(e.clientX, e.clientY, e.deltaY < 0 ? 1.12 : 1 / 1.12); }, { passive: false });
+    on(c, 'wheel', (e) => { e.preventDefault(); if (e.ctrlKey) this.ctrlWheelT = performance.now(); this.zoomAt(e.clientX, e.clientY, wheelZoom(e)); }, { passive: false });
     on(window, 'keydown', (e) => this.onKey(e));
     on(window, 'keyup', (e) => this.keys.delete(e.key));
-    on(window, 'blur', () => { this.keys.clear(); this.mouse.in = false; });
+    on(window, 'blur', () => { this.keys.clear(); this.mouse.in = false; this.cancelGesture(); this.tguard.reset(); });
+    on(document, 'visibilitychange', () => this.visibility(document.visibilityState));
+    // iOS page pinch while a battle runs (TOUCH.md 6.2): Safari ignores user-scalable=no, so block its gesture events.
+    // A trackpad pinch on a hybrid iPad or a Mac also arrives as gesturechange: it zooms the map, but only while no
+    // finger or pen is on the canvas and no ctrlKey wheel came in the last 100 ms (those zoom by themselves).
+    on(document, 'gesturestart', (e) => { e.preventDefault(); this.gScale = e.scale || 1; }, { passive: false });
+    on(document, 'gesturechange', (e) => {
+      e.preventDefault();
+      const k = (e.scale || 1) / (this.gScale || 1);
+      this.gScale = e.scale || 1;
+      if (this.gest.state() !== 'idle' || performance.now() - (this.ctrlWheelT || -1e9) < 100 || !isFinite(k) || k <= 0) return;
+      const x = e.clientX ?? this.canvas.clientWidth / 2, y = e.clientY ?? this.canvas.clientHeight / 2;
+      this.zoomAt(x, y, Math.max(0.5, Math.min(2, k)));
+    }, { passive: false });
+    on(document, 'gestureend', (e) => e.preventDefault(), { passive: false });
+    // the window moved to a screen with another pixel ratio: resize the backing store (6.6)
+    this.watchDpr();
+    on(document, 'fullscreenchange', () => this.resize());
+    on(document, 'webkitfullscreenchange', () => this.resize());
+    // touch and pen: Pointer Events (6.3); the mouse keeps the handlers above
+    on(c, 'pointerdown', (e) => this.onPointer(e, 'down'));
+    on(c, 'pointermove', (e) => this.onPointer(e, 'move'));
+    on(c, 'pointerup', (e) => this.onPointer(e, 'up'));
+    on(c, 'pointercancel', (e) => this.onPointer(e, 'cancel'));
+    on(c, 'lostpointercapture', (e) => this.onPointer(e, 'lost'));
+    // belt and braces against iOS page scroll, double-tap zoom, the callout and compatibility clicks
+    const stop = (e) => { if (e.cancelable) e.preventDefault(); };
+    on(c, 'touchstart', stop, { passive: false });
+    on(c, 'touchmove', stop, { passive: false });
+    on(c, 'touchend', stop, { passive: false });
+    on(c, 'touchcancel', () => this.cancelGesture());
     // minimap
     const mm = document.getElementById('minimap');
     const mmAct = (e) => {
@@ -247,27 +473,114 @@ export class GameUI {
     });
     on(window, 'mousemove', (e) => { if (this.mmDrag) { const [x, y] = mmAct(e); this.centerOn(x, y); } });
     on(window, 'mouseup', () => (this.mmDrag = false));
-    // touch
-    on(c, 'touchstart', (e) => this.onTouch(e, 'start'), { passive: false });
-    on(c, 'touchmove', (e) => this.onTouch(e, 'move'), { passive: false });
-    on(c, 'touchend', (e) => this.onTouch(e, 'end'), { passive: false });
-    on(mm, 'touchstart', (e) => {
+    // minimap by touch and pen: down and drag centre the camera; with Move or Attack armed a tap orders. No hold.
+    on(mm, 'pointerdown', (e) => {
+      if (e.pointerType === 'mouse' || this.mmPtr != null) return;
       e.preventDefault();
-      const t = e.touches[0];
-      const [x, y] = mmAct(t);
+      try { mm.setPointerCapture(e.pointerId); } catch { /* not capturable */ }
+      this.mmPtr = e.pointerId;
+      const [x, y] = mmAct(e);
       if (this.mode && this.mode.k !== 'build') { this.mmOrder = true; this.commandAt(Math.round(x), Math.round(y), null, false, false); return; }
       this.mmOrder = false;
       this.used.minimap = true;
       this.centerOn(x, y);
-    }, { passive: false });
-    on(mm, 'touchmove', (e) => { e.preventDefault(); if (this.mmOrder) return; const t = e.touches[0]; const [x, y] = mmAct(t); this.centerOn(x, y); }, { passive: false });
+    });
+    on(mm, 'pointermove', (e) => { if (e.pointerId !== this.mmPtr || this.mmOrder) return; const [x, y] = mmAct(e); this.centerOn(x, y); });
+    const mmEnd = (e) => { if (e.pointerId === this.mmPtr) this.mmPtr = null; };
+    for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) on(mm, ev, mmEnd);
+    on(mm, 'touchstart', stop, { passive: false });
+    on(mm, 'touchmove', stop, { passive: false });
     const boxBtn = document.getElementById('boxBtn');
     if (boxBtn) on(boxBtn, 'click', () => { this.touchBox = !this.touchBox; boxBtn.classList.toggle('on', this.touchBox); });
+    // the action rail, the mode bar, the placement bar and the coach bubble (TOUCH.md 3.3, 5.1, 2.5, 4.5)
+    const btn = (id, fn) => { const b = $(id); if (b) on(b, 'click', fn); };
+    btn('armyBtn', () => this.selectArmy());
+    btn('idleBtn', () => this.idleWorker());
+    btn('alertBtn', () => this.jumpAlertOrHome('auto'));
+    btn('queueBtn', () => this.toggleQueue());
+    btn('clearBtn', () => { if (this.clear()) this.coachDone(3); });
+    btn('moreBtn', () => this.hud.toggleMore());
+    // a button in the ⋯ popover acts, then the popover closes
+    const more = $('railMore');
+    if (more) on(more, 'click', () => setTimeout(() => this.hud.closeMore(), 0));
+    btn('modeX', () => { if (this.mode) this.cancelMode(); else this.queue = false; this.hud.updateModeBar(); });
+    btn('placeOk', () => this.placeConfirm());
+    btn('placeCancel', () => this.placeCancel());
+    btn('coachX', () => this.coachDismiss());
+    // overlays (the held tooltip, the info and hold card, the icon menu): the next touch outside closes them and is
+    // consumed: no tap, no order, no button (2.3.4). A tap's leftover mouse tooltip goes too (4.2).
+    on(window, 'pointerdown', (e) => {
+      // audio: the first press of a battle (and any press while iOS has suspended it) unlocks it (6.4)
+      if (this.running && (!this.audioOk || audioNeedsUnlock())) { this.audioOk = true; unlockAudio(); }
+      if (e.pointerType === 'mouse' || !this.running) return;
+      // a new press: the consumed one's click (if the browser sent one at all: a canvas touch sends none) is past
+      this.swallowClick = 0;
+      if (e.target !== this.canvas) this.tguard.hud(e.clientX, e.clientY, performance.now());
+      const H = this.hud;
+      if (!H.overlayOpen()) { if (!H.tipHeld && !H.tip.hidden) H.hideTip(); return; }
+      if (H.inOverlay(e.target)) return;
+      H.closeOverlays();
+      e.preventDefault();
+      e.stopPropagation();
+      this.swallowClick = performance.now() + 700;
+      this.tguard.consume(e.pointerId, performance.now()); // a second finger of the same touch gives nothing either
+    }, true);
+    const lift = (e) => {
+      if (e.pointerType === 'mouse' || !this.running) return;
+      const t = performance.now();
+      this.tguard.lift(e.pointerId, t);
+      if (e.type === 'pointerup' && e.target !== this.canvas) this.tguard.hud(e.clientX, e.clientY, t);
+    };
+    on(window, 'pointerup', lift, true);
+    on(window, 'pointercancel', lift, true);
+    on(window, 'click', (e) => {
+      if (performance.now() < (this.swallowClick || 0)) { this.swallowClick = 0; e.preventDefault(); e.stopPropagation(); return; }
+      // a control acts (and may hide) on its click: the touch guard's window runs from here too
+      if (this.running && e.detail && (e.pointerType || input.last) !== 'mouse' && e.target !== this.canvas) this.tguard.hud(e.clientX, e.clientY, performance.now());
+    }, true);
+  }
+
+  /** page hidden: stop gestures, suspend audio, pause a local battle; shown again: offer Resume (6.4, 6.5).
+   *  Touch UI only: the desktop (mouse and keyboard) keeps running as before when its tab comes back (1.1 #7). */
+  visibility(state) {
+    if (state === 'hidden') {
+      this.cancelGesture();
+      this.tguard.reset();
+      if (!input.touchUI) return;
+      suspendAudio();
+      if (this.local && !this.session.paused && !this.game.over && !this.ended && this.seat >= 0) { this.session.paused = true; this.autoPaused = true; }
+      return;
+    }
+    if (audioNeedsUnlock()) unlockAudio();
+    if (!this.autoPaused) return;
+    this.autoPaused = false;
+    const bar = $('resumeBar'), b = $('resumeBtn');
+    if (!bar || !b) { this.session.paused = false; return; }
+    bar.hidden = false;
+    b.onclick = () => { bar.hidden = true; this.session.paused = false; };
+  }
+  /** re-run resize() when devicePixelRatio changes (a window moving between screens) */
+  watchDpr() {
+    if (typeof matchMedia !== 'function' || !this.running) return;
+    if (this.dprMq) this.dprMq.removeEventListener('change', this.dprFn);
+    this.dprMq = matchMedia(`(resolution: ${window.devicePixelRatio || 1}dppx)`);
+    this.dprFn = () => { if (this.running) { this.resize(); this.watchDpr(); } };
+    this.dprMq.addEventListener('change', this.dprFn);
+  }
+  /** the battery saver (pause menu, rift.touch.v1): about 30 fps drawing, 1 px per CSS px, fewer effects (6.6) */
+  setBattery(b) {
+    this.battery = !!b;
+    saveTouchPrefs(storage(), { ...loadTouchPrefs(storage()), battery: this.battery });
+    this.resize();
   }
 
   destroy() {
     this.running = false;
+    if (this.dprMq) this.dprMq.removeEventListener('change', this.dprFn);
     for (const [t, ev, fn, o] of this.handlers) t.removeEventListener(ev, fn, o);
+    this.hud.destroy();
+    for (const id of TOUCH_BITS) { const x = $(id); if (x) x.hidden = true; }
+    input.off(this.onInput);
     for (const [ev, fn, t] of this.saveHandlers || []) t.removeEventListener(ev, fn);
     this.saveHandlers = null;
     if (this.radio) this.radio.destroy();
@@ -275,12 +588,21 @@ export class GameUI {
     if (obj) obj.hidden = true;
   }
 
+  /**
+   * The backing store (6.6): at most 2 device pixels per CSS px; with the touch UI also at most 2.6 megapixels, and
+   * on a phone (short side under 500 px) at most 1.5; 1 after sustained slow frames or with the battery saver.
+   * A mouse-only desktop keeps today's rule (2, or 1 when slow).
+   */
   resize() {
     const c = this.canvas;
-    const dpr = this.lowRes ? 1 : Math.min(2, window.devicePixelRatio || 1);
+    const cw = c.clientWidth || window.innerWidth, ch = c.clientHeight || window.innerHeight;
+    let dpr = Math.min(2, window.devicePixelRatio || 1);
+    if (input.touchUI) dpr = Math.max(Math.min(1, dpr), Math.min(dpr, Math.sqrt(MAX_PIXELS / Math.max(1, cw * ch)), Math.min(cw, ch) < 500 ? 1.5 : 2));
+    if (this.lowRes || this.battery) dpr = 1;
     this.dpr = dpr;
     c.width = Math.floor(c.clientWidth * dpr);
     c.height = Math.floor(c.clientHeight * dpr);
+    this.remeasure();
     this.clampCam();
   }
 
@@ -301,7 +623,11 @@ export class GameUI {
       return;
     }
     if (e.button !== 0) return;
-    if (this.mode) { this.modeClick(e.clientX, e.clientY, e.shiftKey); return; }
+    if (this.mode) {
+      if (this.place) { this.place = null; this.refreshCard(); } // a mouse click during a touch placement: the mouse flow
+      this.modeClick(e.clientX, e.clientY, e.shiftKey);
+      return;
+    }
     this.box = { x0: e.clientX, y0: e.clientY, x1: e.clientX, y1: e.clientY, shift: e.shiftKey, ctrl: e.ctrlKey || e.metaKey };
   }
 
@@ -327,7 +653,8 @@ export class GameUI {
     else this.clickSelect(b.x0, b.y0, b.shift, b.ctrl);
   }
 
-  boxSelect(b, add) {
+  /** touch: with own units selected, a box without an own unit changes nothing (TOUCH.md 2.3.1) */
+  boxSelect(b, add, touch = false) {
     const x0 = Math.min(b.x0, b.x1), x1 = Math.max(b.x0, b.x1), y0 = Math.min(b.y0, b.y1), y1 = Math.max(b.y0, b.y1);
     const inBox = [];
     for (const e of this.game.ents) {
@@ -338,6 +665,7 @@ export class GameUI {
       if (sx + r >= x0 && sx - r <= x1 && sy + r >= y0 && sy - r <= y1) inBox.push(e);
     }
     let pick = inBox.filter((e) => e.orders);
+    if (touch && !pick.length && this.ownSelected().some((e) => e.orders)) return;
     if (!pick.length) pick = inBox.filter((e) => e.queue).slice(0, 1).flatMap((b0) => inBox.filter((e) => e.t === b0.t));
     if (!pick.length && !add) {
       if (this.spectator) {
@@ -350,7 +678,7 @@ export class GameUI {
     const army = pick.filter((e) => !TYPES[e.t].tags.includes('worker'));
     if (army.length && army.length < pick.length && !add) pick = army.concat(pick.filter((e) => TYPES[e.t].tags.includes('worker')));
     const ids = pick.map((e) => e.id);
-    this.setSelection(add ? [...new Set(this.sel.concat(ids))] : ids);
+    this.setSelection(add ? [...new Set(this.sel.concat(ids))] : ids, touch && add); // a Queue box keeps Queue on
     if (pick.length) sfx('select');
   }
 
@@ -396,9 +724,9 @@ export class GameUI {
     return this.selected().filter((e) => e.owner === this.seat);
   }
 
-  smartAt(sx, sy, shift) {
+  smartAt(sx, sy, shift, kind) {
     const [wx, wy] = this.toWorld(sx, sy);
-    const t = this.pick(sx, sy);
+    const t = this.pick(sx, sy, kind);
     this.commandAt(Math.round(wx), Math.round(wy), t, shift, true);
   }
 
@@ -406,13 +734,17 @@ export class GameUI {
   commandAt(x, y, t, shift, smart) {
     const own = this.ownSelected();
     if (!own.length) return;
+    shift = shift || this.queue; // the rail's Queue acts as Shift (3.3)
+    const big = !!this.fxBig; // a touch order: a larger, longer marker and a flash on the target (3.2)
     const ids = own.map((e) => e.id);
     const units = own.filter((e) => e.orders);
     const m = smart ? null : this.mode;
     if (!m) {
       this.send({ t: 'smart', ids, x, y, target: t ? t.id : 0, q: shift });
       const enemy = t && t.owner >= 0 && t.owner !== this.seat && !this.allies.has(t.owner);
-      this.renderer.addEvents([{ k: 'click', x, y, color: enemy ? '#ff5050' : t && t.owner < 0 ? '#ffd23a' : '#5dff86' }], () => true, this.animT ?? performance.now());
+      const color = enemy ? '#ff5050' : t && (t.owner < 0 || t.owner === this.seat) ? '#ffd23a' : units.length ? '#5dff86' : '#4dc3ff';
+      this.renderer.addEvents([{ k: 'click', x, y, color: big ? color : enemy ? '#ff5050' : t && t.owner < 0 ? '#ffd23a' : '#5dff86', big }], () => true, this.animT ?? performance.now());
+      if (big && t) this.flashPick(t, color, 400);
       if (units.length) sfx(enemy ? 'attack' : 'move');
       return;
     }
@@ -421,18 +753,23 @@ export class GameUI {
     else if (m.k === 'attack') {
       if (t && t.owner >= 0 && t.owner !== this.seat) this.send({ t: 'attack', ids: units.map((e) => e.id), target: t.id, q: shift });
       else this.send({ t: 'attack', ids: units.map((e) => e.id), x, y, q: shift });
-      this.renderer.addEvents([{ k: 'click', x, y, color: '#ff5050' }], () => true, this.animT ?? performance.now());
+      this.renderer.addEvents([{ k: 'click', x, y, color: '#ff5050', big }], () => true, this.animT ?? performance.now());
+      if (big && t) this.flashPick(t, '#ff5050', 400);
       sfx('attack');
     } else if (m.k === 'gather') {
       if (t) this.send({ t: 'gather', ids: units.map((e) => e.id), target: t.id, q: shift });
     } else if (m.k === 'repair') {
       if (t) this.send({ t: 'repair', ids: units.map((e) => e.id), target: t.id, q: shift });
     }
+    if (big && m.k !== 'attack') {
+      this.renderer.addEvents([{ k: 'click', x, y, color: m.k === 'move' ? '#5dff86' : '#ffd23a', big }], () => true, this.animT ?? performance.now());
+      if (t && m.k !== 'move') this.flashPick(t, '#ffd23a', 400);
+    }
     if (m.k !== 'move' && m.k !== 'attack') sfx('move');
     if (!keep) this.setMode(null);
   }
 
-  modeClick(sx, sy, shift) {
+  modeClick(sx, sy, shift, kind) {
     const m = this.mode;
     if (m.k === 'build') {
       const gh = this.ghostAt(sx, sy);
@@ -440,35 +777,211 @@ export class GameUI {
       if (!gh.ok) { this.hud.message('Cannot build there', 'warn'); sfx('error'); return; }
       const workers = this.ownSelected().filter((e) => (TYPES[e.t].builds || []).includes(m.type));
       if (!workers.length) { this.setMode(null); return; }
-      this.send({ t: 'build', ids: workers.map((e) => e.id), type: m.type, tx: gh.tx, ty: gh.ty, q: shift });
+      const q = shift || this.queue;
+      this.send({ t: 'build', ids: workers.map((e) => e.id), type: m.type, tx: gh.tx, ty: gh.ty, q });
       sfx('place');
-      if (!shift) { this.setMode(null); this.sub = null; this.hud.refreshCard(true); }
+      if (!q) { this.setMode(null); this.sub = null; this.hud.refreshCard(true); }
       return;
     }
     const [wx, wy] = this.toWorld(sx, sy);
-    this.commandAt(Math.round(wx), Math.round(wy), this.pick(sx, sy), shift, false);
+    this.commandAt(Math.round(wx), Math.round(wy), this.pick(sx, sy, kind), shift, false);
   }
 
+  /** the mouse ghost under a screen point (the tile under the cursor, extractors snap to a free vent) */
   ghostAt(sx, sy) {
     const m = this.mode;
     if (!m || m.k !== 'build') return null;
-    const T = TYPES[m.type];
+    const [tx, ty] = this.tileAt(m.type, sx, sy);
+    return this.ghostAtTile(m.type, tx, ty);
+  }
+  /** the top-left tile a structure would take with its centre at screen point (sx, sy); extractors snap to the
+   * nearest free vent within 3 tiles (TOUCH.md 2.5) */
+  tileAt(type, sx, sy) {
+    const T = TYPES[type];
     const [wx, wy] = this.toWorld(sx, sy);
     let tx = Math.round(wx / TILE - T.size[0] / 2), ty = Math.round(wy / TILE - T.size[1] / 2);
     if (T.tags.includes('extractor')) {
-      // snap to the vent under / near the cursor
       let best = null, bd = Infinity;
       for (const v of this.game.ents) {
-        if (v.dead || v.t !== 'vent') continue;
+        if (!this.freeVent(v)) continue;
         const d = (v.x - wx) ** 2 + (v.y - wy) ** 2;
         if (d < bd) { bd = d; best = v; }
       }
       if (best && bd < (3 * TILE) ** 2) { tx = best.tx; ty = best.ty; }
     }
-    const ok = canPlace(this.game, this.seat, m.type, tx, ty) && this.vision.exploredAt((tx + 1) * TILE, (ty + 1) * TILE);
+    return [tx, ty];
+  }
+  /** a vent nothing stands on, with flux left (the tutorial's freeVent test) */
+  freeVent(v) { return !!v && !v.dead && v.t === 'vent' && !v.link && v.amount > 0 && !this.pendingSites.some((p) => p.tx === v.tx && p.ty === v.ty); }
+  /** the placement ghost of `type` at tile (tx, ty): ok, per-tile validity, and why it is not ok */
+  ghostAtTile(type, tx, ty) {
+    const T = TYPES[type];
+    const explored = this.vision.exploredAt((tx + 1) * TILE, (ty + 1) * TILE);
+    const ok = canPlace(this.game, this.seat, type, tx, ty) && explored;
     const P = this.game.P;
     const ext = T.tags.includes('extractor');
-    return { type: m.type, tx, ty, ok, owner: this.seat, color: this.game.players[this.seat].color, tileOk: ext ? null : (x, y) => walkTile(P, x, y) && this.vision.tileVisible(x, y) !== undefined && this.vision.explored[y * P.w + x] === 1 };
+    return { type, tx, ty, ok, why: ok ? '' : explored ? 'Cannot build there' : 'Not explored', owner: this.seat, color: this.game.players[this.seat].color,
+      tileOk: ext ? null : (x, y) => walkTile(P, x, y) && this.vision.tileVisible(x, y) !== undefined && this.vision.explored[y * P.w + x] === 1 };
+  }
+
+  // ------------------------------------------------------------------ touch placement (TOUCH.md 2.5)
+  /** A structure button: the touch flow (ghost, ✓, ✕) when a finger or pen pressed it, the hover ghost otherwise. */
+  chooseBuild(type) {
+    this.setMode({ k: 'build', type });
+    if (this.hud.lastPressType && this.hud.lastPressType !== 'mouse') this.startPlace(type);
+  }
+  /** Start (or move) the touch placement; at: [tx, ty] or a suggested spot. Centres the camera when it is off screen. */
+  startPlace(type, at = null) {
+    if (!this.mode || this.mode.k !== 'build' || this.mode.type !== type) this.mode = { k: 'build', type };
+    const [tx, ty] = at || this.suggestPlace(type);
+    this.place = { type, tx, ty, ok: false, by: 'touch' };
+    this.place.ok = this.ghostAtTile(type, tx, ty).ok;
+    const T = TYPES[type];
+    const c = [(tx + T.size[0] / 2) * TILE, (ty + T.size[1] / 2) * TILE];
+    // the whole ghost in the clear map, not only its centre (touch pass: a Habitat ghost half under a phone's
+    // left column, a Barracks ghost under the strip)
+    const r = this.ghostRect(), v = this.viewRect();
+    if (r.left < v.left + 4 || r.right > v.right - 4 || r.top < v.top + 4 || r.bottom > v.bottom - 4) this.centerOn(c[0], c[1]);
+    this.canvas.style.cursor = '';
+    this.hud.refreshCard(true);
+  }
+  /** where the ghost first appears: the hook (the tutorial's marked spot), the last spot, near the builder, a free vent */
+  suggestPlace(type) {
+    const T = TYPES[type];
+    const ok = (at) => at && this.ghostAtTile(type, at[0], at[1]).ok && !this.reserved(type, at[0], at[1]);
+    const v = this.viewRect();
+    const onScreen = (at) => { const [sx, sy] = this.toScreen((at[0] + T.size[0] / 2) * TILE, (at[1] + T.size[1] / 2) * TILE); return sx >= v.left && sx <= v.right && sy >= v.top && sy <= v.bottom; };
+    const hook = this.placeHint || this.opts.placeHint;
+    const hint = hook ? hook(type) : null;
+    if (ok(hint)) return hint;
+    const last = this.lastPlace[type];
+    if (ok(last) && onScreen(last)) return last;
+    const [cwx, cwy] = this.toWorld(v.left + v.w / 2, v.top + v.h / 2);
+    const workers = this.ownSelected().filter((e) => (TYPES[e.t].builds || []).includes(type));
+    let w = null, wd = Infinity;
+    for (const e of workers) { const d = (e.x - cwx) ** 2 + (e.y - cwy) ** 2; if (d < wd) { wd = d; w = e; } }
+    const ox = w ? w.x : cwx, oy = w ? w.y : cwy;
+    if (T.tags.includes('extractor')) {
+      // the nearest free vent, preferring one in view
+      let best = null, bd = Infinity;
+      for (const e of this.game.ents) {
+        if (!this.freeVent(e) || !this.vision.exploredAt(e.x, e.y)) continue;
+        const d = (e.x - ox) ** 2 + (e.y - oy) ** 2 + (onScreen([e.tx, e.ty]) ? 0 : 1e12);
+        if (d < bd) { bd = d; best = e; }
+      }
+      if (best) return [best.tx, best.ty];
+    } else {
+      // the simulation's search keeps a free border (not on the ore line); the client's ring search is the fallback
+      const cx = Math.floor(ox / TILE), cy = Math.floor(oy / TILE);
+      const f = findPlacement(this.game, this.seat, type, cx, cy, 14, 1);
+      if (ok(f)) return f;
+      const at = this.nextSpot(type, cx - (T.size[0] >> 1), cy - (T.size[1] >> 1), true);
+      if (at) return at;
+    }
+    return [Math.round(cwx / TILE - T.size[0] / 2), Math.round(cwy / TILE - T.size[1] / 2)];
+  }
+  /** drop ordered spots no own worker still holds a build order for (failed: not enough ore, cancelled, lost); a
+   *  spot keeps a 2 s grace while its command is on its way to the simulation, and none outlives 30 s */
+  prunePending(now) {
+    if (!this.pendingSites.length) return;
+    const held = new Set();
+    for (const e of this.game.ents) {
+      if (e.dead || e.owner !== this.seat || !e.orders) continue;
+      for (const o of e.orders) if (o.k === 'build') held.add(`${o.tx},${o.ty}`);
+    }
+    this.pendingSites = this.pendingSites.filter((p) => now - p.t < 30000 && (now - p.t < 2000 || held.has(`${p.tx},${p.ty}`)));
+  }
+  /** a spot ordered a moment ago (its site is not up yet) */
+  reserved(type, tx, ty) {
+    const [w, h] = TYPES[type].size;
+    return this.pendingSites.some((p) => tx < p.tx + p.w && tx + w > p.tx && ty < p.ty + p.h && ty + h > p.ty);
+  }
+  /** the nearest valid spot around tile (tx, ty), ring by ring, skipping spots just ordered (Queue: tap, tap, tap) */
+  nextSpot(type, tx, ty, includeSelf = false) {
+    const T = TYPES[type];
+    if (T.tags.includes('extractor')) {
+      let best = null, bd = Infinity;
+      for (const e of this.game.ents) {
+        if (!this.freeVent(e) || !this.vision.exploredAt(e.x, e.y)) continue;
+        const d = (e.tx - tx) ** 2 + (e.ty - ty) ** 2;
+        if (d < bd) { bd = d; best = e; }
+      }
+      return best ? [best.tx, best.ty] : null;
+    }
+    for (let r = includeSelf ? 0 : 1; r <= 12; r++) {
+      for (let dy = -r; dy <= r; dy++)
+        for (let dx = -r; dx <= r; dx++) {
+          if (Math.abs(dx) !== r && Math.abs(dy) !== r) continue;
+          const x = tx + dx, y = ty + dy;
+          if (this.reserved(type, x, y) || !this.ghostAtTile(type, x, y).ok) continue;
+          return [x, y];
+        }
+    }
+    // the simulation's own search (a spot with a free border) as a last resort
+    return findPlacement(this.game, this.seat, type, tx + (T.size[0] >> 1), ty + (T.size[1] >> 1));
+  }
+  /** move the touch ghost so its centre sits at screen point (sx, sy) */
+  moveGhostTo(sx, sy) {
+    const p = this.place;
+    if (!p) return;
+    const [tx, ty] = this.tileAt(p.type, sx, sy);
+    if (tx === p.tx && ty === p.ty) return;
+    p.tx = tx; p.ty = ty;
+    p.ok = this.ghostAtTile(p.type, tx, ty).ok && !this.reserved(p.type, tx, ty);
+    this.hud.refreshCard(false);
+  }
+  /** the ghost's screen rect (CSS px) */
+  ghostRect() {
+    const p = this.place;
+    if (!p) return null;
+    const T = TYPES[p.type];
+    const [x0, y0] = this.toScreen(p.tx * TILE, p.ty * TILE);
+    const [x1, y1] = this.toScreen((p.tx + T.size[0]) * TILE, (p.ty + T.size[1]) * TILE);
+    return { left: x0, top: y0, right: x1, bottom: y1 };
+  }
+  onGhost(sx, sy, pad = 0) {
+    const r = this.ghostRect();
+    return !!r && sx >= r.left - pad && sx <= r.right + pad && sy >= r.top - pad && sy <= r.bottom + pad;
+  }
+  /** ✓: build where the ghost stands (q with Queue on); an invalid spot only explains why */
+  placeConfirm() {
+    const p = this.place;
+    if (!p) return;
+    this.prunePending(performance.now());
+    const gh = this.ghostAtTile(p.type, p.tx, p.ty);
+    if (!gh.ok || this.reserved(p.type, p.tx, p.ty)) {
+      this.hud.message(gh.why || 'Cannot build there', 'warn');
+      sfx('error');
+      this.ghostFlash = performance.now() + 500;
+      return;
+    }
+    const workers = this.ownSelected().filter((e) => (TYPES[e.t].builds || []).includes(p.type));
+    if (!workers.length) { this.placeCancel(); return; }
+    const T = TYPES[p.type];
+    this.send({ t: 'build', ids: workers.map((e) => e.id), type: p.type, tx: p.tx, ty: p.ty, q: this.queue });
+    sfx('place');
+    this.lastPlace[p.type] = [p.tx, p.ty];
+    const now = performance.now();
+    this.pendingSites = this.pendingSites.filter((s) => now - s.t < 30000);
+    this.pendingSites.push({ tx: p.tx, ty: p.ty, w: T.size[0], h: T.size[1], t: now });
+    this.renderer.addEvents([{ k: 'click', x: (p.tx + T.size[0] / 2) * TILE, y: (p.ty + T.size[1] / 2) * TILE, color: '#ffd23a', big: true }], () => true, this.animT ?? now);
+    if (this.queue) {
+      // Queue: the ghost stays, on the next valid spot beside the one just placed
+      const at = this.nextSpot(p.type, p.tx, p.ty);
+      if (at) { p.tx = at[0]; p.ty = at[1]; p.ok = this.ghostAtTile(p.type, at[0], at[1]).ok; }
+      else p.ok = false;
+      this.hud.refreshCard(true);
+      return;
+    }
+    this.setMode(null);
+    this.sub = null;
+    this.hud.refreshCard(true);
+  }
+  /** ✕: end the placement (back to the build menu); Queue switches off with it (3.3) */
+  placeCancel() {
+    this.queue = false;
+    this.setMode(null);
+    this.hud.refreshCard(true);
   }
 
   onKey(e) {
@@ -501,7 +1014,9 @@ export class GameUI {
     }
     if ((k === 'l' || k === 'L') && this.radio && !e.ctrlKey && !e.metaKey && !e.altKey) { e.preventDefault(); this.radio.toggleLog(); return; }
     if (k === 'F1') { e.preventDefault(); this.idleWorker(); return; }
+    if (k === 'F2') { e.preventDefault(); this.selectArmy(); return; }
     if (k === ' ') { e.preventDefault(); if (this.lastAlert) this.centerOn(this.lastAlert.x, this.lastAlert.y); return; }
+    if (k === 'Backspace') { e.preventDefault(); this.jumpAlertOrHome('home'); return; }
     if (k.startsWith('Arrow')) { this.keys.add(k); e.preventDefault(); return; }
     if (k === '+' || k === '=') { this.zoomAt(this.canvas.clientWidth / 2, this.canvas.clientHeight / 2, 1.15); return; }
     if (k === '-' || k === '_') { this.zoomAt(this.canvas.clientWidth / 2, this.canvas.clientHeight / 2, 1 / 1.15); return; }
@@ -534,6 +1049,100 @@ export class GameUI {
     return true;
   }
 
+  /** every own non-worker unit on the map (F2, Army on the rail); a second call within PAIR_MS centres on it */
+  selectArmy() {
+    const army = this.game.ents.filter((e) => !e.dead && e.owner === this.seat && e.orders && !e.inside && !isWorker(e));
+    if (!army.length) { this.hud.message('No army yet'); return; }
+    const now = performance.now();
+    const again = now - (this.lastArmyTap || -1e9) < G.PAIR_MS;
+    this.lastArmyTap = now;
+    this.setSelection(army.map((e) => e.id));
+    sfx('select');
+    if (again) {
+      let x = 0, y = 0;
+      for (const e of army) { x += e.x; y += e.y; }
+      x /= army.length; y /= army.length;
+      // the unit nearest the middle, so a split army does not centre on empty ground
+      let best = army[0], bd = Infinity;
+      for (const e of army) { const d = (e.x - x) ** 2 + (e.y - y) ** 2; if (d < bd) { bd = d; best = e; } }
+      this.centerOn(best.x, best.y);
+    }
+  }
+  /** 'alert' (Space): the last alert; 'home' (Backspace): the main buildings in turn; 'auto' (Alert on the rail):
+   * the last alert while it is under 15 s old, else home */
+  jumpAlertOrHome(kind = 'auto') {
+    const a = this.lastAlert;
+    const recent = a && performance.now() - (a.t || 0) < 15000;
+    if (kind === 'alert' || (kind === 'auto' && recent)) { if (a) this.centerOn(a.x, a.y); return; }
+    const hubs = this.game.ents.filter((e) => !e.dead && e.owner === this.seat && TYPES[e.t].tags.includes('hub')).sort((p, q) => p.id - q.id);
+    if (!hubs.length) { if (a) this.centerOn(a.x, a.y); return; }
+    this.homeIx = this.homeIx === undefined ? 0 : (this.homeIx + 1) % hubs.length;
+    const h = hubs[this.homeIx % hubs.length];
+    this.centerOn(h.x, h.y);
+  }
+  /** the rail's Queue: every order, placement and box behaves as with Shift held until it goes off (3.3) */
+  toggleQueue() {
+    this.queue = !this.queue;
+    this.queueT = performance.now();
+    this.hud.updateRail(performance.now());
+    this.hud.updateModeBar();
+  }
+  /** a map, card or chip input: Queue stays on while the player keeps playing */
+  touchInput() { this.queueT = performance.now(); }
+  /** disarm Move, Attack, Gather or Repair (✕ on the mode bar, Clear): Queue goes with it */
+  cancelMode() {
+    this.queue = false;
+    this.setMode(null);
+  }
+  /** the hold card's buttons (4.3): the same commands as the card or a right click, then the card closes */
+  holdAction(a, e) {
+    const own = this.ownSelected();
+    const units = own.filter((u) => u.orders);
+    const workers = units.filter(isWorker);
+    const q = this.queue;
+    const mark = (color) => { this.renderer.addEvents([{ k: 'click', x: e.x, y: e.y, color, big: true }], () => true, this.animT ?? performance.now()); this.flashPick(e, color, 400); };
+    switch (a) {
+      case 'repair': this.send({ t: 'repair', ids: workers.map((u) => u.id), target: e.id, q }); mark('#ffd23a'); sfx('move'); break;
+      case 'return': this.send({ t: 'return', ids: workers.filter((u) => u.carry).map((u) => u.id), q }); mark('#ffd23a'); sfx('move'); break;
+      case 'gather': this.send({ t: 'gather', ids: workers.map((u) => u.id), target: e.id, q }); mark('#ffd23a'); sfx('move'); break;
+      case 'move': this.send({ t: 'move', ids: units.map((u) => u.id), x: e.x, y: e.y, q }); mark('#5dff86'); sfx('move'); break;
+      case 'rally': this.fxBig = true; this.commandAt(e.x, e.y, e, false, true); this.fxBig = false; break;
+      case 'selectType': this.selectSameType(e); break;
+      default: this.setSelection([e.id]); if (e.owner === this.seat) sfx('select'); this.flashPick(e);
+    }
+  }
+  /** client mirror of the simulation's canRepair (src/sim/game.js) for the selected workers */
+  canRepairTarget(t) {
+    if (!t || t.owner !== this.seat || this.seat < 0) return false;
+    if (FACTIONS[this.game.players[this.seat].faction].build !== 'stay') return false;
+    if (!this.ownSelected().some((e) => isWorker(e) && e !== t)) return false;
+    const T = TYPES[t.t];
+    if (T.kind === 'building') return t.done && t.hp < T.hp;
+    return T.tags.includes('mech') && t.hp < T.hp;
+  }
+  /** the info or hold card opened: coach mark 2 is learnt */
+  onCardOpened() { this.coachDone(2); }
+  coachDone(id) {
+    if (!this.coach || input.last === 'mouse') return;
+    if (this.coach.done(id)) this.coachSave();
+  }
+  coachDismiss() { if (this.coach && this.coach.dismiss()) this.coachSave(); const c = $('coach'); if (c) c.hidden = true; }
+  coachSave() {
+    this.coachPrefs = { ...loadTouchPrefs(storage()), coach: this.coach.seen() };
+    saveTouchPrefs(storage(), this.coachPrefs);
+    if (this.coach.finished()) { this.coach = null; const c = $('coach'); if (c) c.hidden = true; }
+  }
+
+  /** the first portrait battle on a phone: a dismissible tip in the strip (5.5), remembered in rift.touch.v1 */
+  portraitHint() {
+    if (this.portraitDone || this.spectator || !input.touchUI || layoutClass() !== 'phoneP') return;
+    this.portraitDone = true;
+    const prefs = loadTouchPrefs(storage());
+    if (prefs.portraitHint) return;
+    saveTouchPrefs(storage(), { ...prefs, portraitHint: true });
+    this.hud.stripMessage('Tip: turn your phone sideways for a wider view.', 'info', 8000, true);
+  }
+
   idleWorker() {
     const idle = this.game.ents.filter((e) => !e.dead && e.owner === this.seat && e.orders && TYPES[e.t].tags.includes('worker') && !e.orders.length && !e.inside);
     if (!idle.length) { this.hud.message('No idle workers'); return; }
@@ -543,71 +1152,298 @@ export class GameUI {
     this.centerOn(w.x, w.y);
   }
 
-  // ------------------------------------------------------------------ touch
-  onTouch(e, phase) {
-    e.preventDefault();
-    const ts = e.touches;
-    if (phase === 'start') {
-      if (ts.length === 2) {
-        const [a, b] = [ts[0], ts[1]];
-        this.pinch = { d: Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY), z: this.cam.zoom, mx: (a.clientX + b.clientX) / 2, my: (a.clientY + b.clientY) / 2, cx: this.cam.x, cy: this.cam.y };
-        this.touch = null;
-        return;
+  // ------------------------------------------------------------------ touch and pen (TOUCH.md 2.3, 6.3)
+  /** Pointer Events on the canvas for touch and pen; the mouse returns at once (its own handlers stay). */
+  onPointer(e, phase) {
+    if (e.pointerType === 'mouse') return;
+    const type = e.pointerType === 'pen' ? 'pen' : 'touch';
+    const x = e.clientX, y = e.clientY, t = performance.now();
+    if (phase === 'down') {
+      e.preventDefault(); // no compatibility mouse events
+      if (!this.running) return;
+      // an open overlay (the info card, hold card, sheets: step 5) takes the touch that closes it (2.3.4)
+      if (this.overlayOpen && this.overlayOpen()) { this.closeOverlays(); return; }
+      // part of a touch that closed an overlay, or a double tap's second tap through a control that hid itself
+      if (this.tguard.drop(e.pointerId, x, y, t)) return;
+      // a palm, or a finger landing on the screen edge (an iOS system swipe), starts nothing (3.7)
+      if (rejectTouch({ type, width: e.width, x, y, W: window.innerWidth, H: window.innerHeight })) return;
+      try { this.canvas.setPointerCapture(e.pointerId); } catch { /* synthetic pointer */ }
+      // a pen barrel button acts as a right click
+      if (type === 'pen' && e.button === 2) { if (this.mode) this.setMode(null); else this.smartAt(x, y, false, 'pen'); return; }
+      this.lastKind = type;
+      this.touchInput();
+      const { holdAs, on } = this.gest.state() === 'idle' ? this.holdAsAt(x, y, type) : { holdAs: 'none', on: 'map' };
+      const boxNow = this.touchBox && !this.mode;
+      this.onGesture(this.gest.down({ id: e.pointerId, x, y, t, type, holdAs, on, boxNow }));
+    } else if (phase === 'move') {
+      if (this.gest.has(e.pointerId)) this.onGesture(this.gest.move({ id: e.pointerId, x, y, t }));
+    } else if (phase === 'up') {
+      if (this.gest.has(e.pointerId)) this.onGesture(this.gest.up({ id: e.pointerId, x, y, t }));
+    } else if (this.gest.has(e.pointerId)) {
+      // pointercancel, or capture lost while the pointer was still part of a gesture (pointerup releases it first)
+      this.cancelGesture();
+    }
+  }
+
+  /** a touch box in screen px: its first corner from the world point where it started (it may have scrolled) */
+  boxFrom(ev) {
+    if (!this.boxW) return { x0: ev.x0, y0: ev.y0, x1: ev.x1, y1: ev.y1 };
+    const [x0, y0] = this.toScreen(this.boxW[0], this.boxW[1]);
+    return { x0, y0, x1: ev.x1, y1: ev.y1 };
+  }
+  /** System interruption: no tap, no box select, no order; the camera keeps its place. */
+  cancelGesture() {
+    if (!this.gest) return;
+    this.onGesture(this.gest.cancel(performance.now()));
+  }
+
+  /** Map gesture events to actions. */
+  onGesture(evs) {
+    const kind = this.lastKind || 'touch';
+    for (const ev of evs) {
+      switch (ev.k) {
+        case 'tap':
+          this.box = null; this.boxW = null; this.ring = null;
+          this.tapAt(ev.x, ev.y, ev.n, kind);
+          break;
+        case 'pan':
+          if (!ev.dx && !ev.dy) break;
+          this.used.pan = true;
+          this.cam.x -= ev.dx / this.cam.zoom;
+          this.cam.y -= ev.dy / this.cam.zoom;
+          this.clampCam();
+          break;
+        case 'panStart': this.ring = null; break;
+        case 'holdFeedback': this.ring = { x: ev.x, y: ev.y, f: ev.f, label: ev.label }; break;
+        case 'held': this.ring = { x: ev.x, y: ev.y, f: 1, label: 'info' }; break;
+        // the box's first corner is kept in the world, so the edge scroll in frame() can move the camera under it
+        case 'boxStart': this.ring = null; this.boxW = this.toWorld(ev.x, ev.y); this.box = { x0: ev.x, y0: ev.y, x1: ev.x, y1: ev.y }; break;
+        case 'box': this.box = this.boxFrom(ev); break;
+        case 'boxEnd':
+          this.box = null;
+          this.boxSelect(this.boxFrom(ev), this.queue, true);
+          this.boxW = null; // with Queue on, a box adds to the selection (2.2)
+          if (this.touchBox) { this.touchBox = false; document.getElementById('boxBtn')?.classList.remove('on'); }
+          this.coachDone(1);
+          break;
+        case 'card': {
+          this.ring = null;
+          // hold and lift on an own entity or a resource: the hold card (4.3); nothing exact under the finger: a tap
+          const hit = rankPick(this.pickCands(ev.x, ev.y, kind).filter((c) => c.exact));
+          if (hit) { this.hud.holdCard(hit.e, ev.x, ev.y); if (navigator.vibrate) navigator.vibrate(8); }
+          else this.tapAt(ev.x, ev.y, 1, kind);
+          break;
+        }
+        case 'inspect': {
+          // the info card follows the entity under the finger; moving onto ground keeps the last one (4.3)
+          this.ring = null;
+          const hit = rankPick(this.pickCands(ev.x, ev.y, kind).filter((c) => c.exact));
+          if (hit) this.hud.inspect(hit.e, ev.x, ev.y);
+          else if (this.hud.inspectId) { const e0 = this.game.byId.get(this.hud.inspectId); if (e0 && !e0.dead) this.hud.placeInspect(ev.x, ev.y); }
+          break;
+        }
+        case 'inspectEnd': this.hud.uninspect(1500); break;
+        case 'ghostStart': {
+          // drag the ghost by where it was grabbed, so it does not jump under the finger
+          const r = this.ghostRect();
+          if (!r) break;
+          this.ghostDrag = { ox: (r.left + r.right) / 2 - ev.x, oy: (r.top + r.bottom) / 2 - ev.y, x: ev.x, y: ev.y, sx: ev.x, sy: ev.y };
+          break;
+        }
+        case 'ghost':
+          if (!this.ghostDrag) break;
+          this.ghostDrag.x = ev.x; this.ghostDrag.y = ev.y;
+          this.moveGhostTo(ev.x + this.ghostDrag.ox, ev.y + this.ghostDrag.oy);
+          break;
+        case 'ghostEnd': this.ghostDrag = null; break;
+        case 'pinchStart':
+          this.ring = null; this.box = null;
+          this.pinch = { d: Math.max(1, ev.d), z: this.cam.zoom, mx: ev.mx, my: ev.my, cx: this.cam.x, cy: this.cam.y };
+          break;
+        case 'pinch': {
+          const P = this.pinch;
+          if (!P) break;
+          // zoom around the midpoint and pan with it: the world point under the first midpoint follows the fingers
+          const z = Math.max(ZMIN, Math.min(ZMAX, P.z * (ev.d / P.d)));
+          const wx = P.cx + P.mx / P.z, wy = P.cy + P.my / P.z;
+          this.cam.zoom = z;
+          this.cam.x = wx - ev.mx / z;
+          this.cam.y = wy - ev.my / z;
+          this.clampCam();
+          break;
+        }
+        case 'pinchEnd': this.pinch = null; break;
+        case 'twoTap': if (this.clear()) this.coachDone(3); break;
+        case 'cancel':
+          this.box = null; this.boxW = null; this.ring = null; this.pinch = null; this.ghostDrag = null;
+          this.hud.uninspect(0);
+          break;
+        default: // panEnd
       }
-      const t = ts[0];
-      this.touch = { x0: t.clientX, y0: t.clientY, x: t.clientX, y: t.clientY, t0: performance.now(), cx: this.cam.x, cy: this.cam.y, moved: false };
-      if (this.touchBox) this.box = { x0: t.clientX, y0: t.clientY, x1: t.clientX, y1: t.clientY };
+    }
+  }
+
+  /** A touch tap at a screen point: an armed mode takes it; otherwise the tap rules decide (TOUCH.md 3.1). */
+  tapAt(sx, sy, n, kind) {
+    // a touch placement: a tap on the ground moves the ghost there (only ✓ builds, 2.5)
+    if (this.place) { if (!this.onGhost(sx, sy)) this.moveGhostTo(sx, sy); return; }
+    // a touch during a mouse placement switches to the touch flow, with the ghost at the tap
+    if (this.mode && this.mode.k === 'build') { this.startPlace(this.mode.type, this.tileAt(this.mode.type, sx, sy)); return; }
+    if (this.mode) {
+      if (this.confirmGate(sx, sy, this.mode.k[0].toUpperCase() + this.mode.k.slice(1))) return;
+      this.fxBig = true; try { this.modeClick(sx, sy, false, kind); } finally { this.fxBig = false; } return;
+    }
+    let t = this.pick(sx, sy, kind);
+    // the second tap of a double tap means the unit the first tap picked: that tap selected it, so this one would
+    // otherwise need an exact hit (2.4) and a finger a few px off would give a move order instead
+    const prev = this.lastTapPick;
+    if (n === 2 && prev && performance.now() - prev.t < 1000) { const e = this.game.byId.get(prev.id); if (e && !e.dead && (!t || t.id !== e.id)) t = e; }
+    this.lastTapPick = null;
+    const sel = this.selFlags();
+    const intent = tapIntent(sel, t ? this.targetFlags(t, sel) : null);
+    if (intent === 'order' && this.confirmGate(sx, sy, tapLabel(sel, t ? this.targetFlags(t, sel) : null) || 'Order')) return;
+    // double tap a unit: every unit of that type on screen (a second order tap on a building stays an order)
+    if (n === 2 && t && t.owner === this.seat && (TYPES[t.t].kind === 'unit' || intent === 'select')) { this.selectSameType(t); this.flashPick(t); return; }
+    if (intent === 'order') {
+      const [wx, wy] = this.toWorld(sx, sy);
+      this.fxBig = true;
+      try { this.commandAt(Math.round(wx), Math.round(wy), t, false, true); } finally { this.fxBig = false; }
       return;
     }
-    if (phase === 'move') {
-      if (this.pinch && ts.length === 2) {
-        const [a, b] = [ts[0], ts[1]];
-        const d = Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY);
-        const mx = (a.clientX + b.clientX) / 2, my = (a.clientY + b.clientY) / 2;
-        const z = Math.max(ZMIN, Math.min(ZMAX, this.pinch.z * (d / this.pinch.d)));
-        const wx = this.pinch.cx + this.pinch.mx / this.pinch.z, wy = this.pinch.cy + this.pinch.my / this.pinch.z;
-        this.cam.zoom = z;
-        this.cam.x = wx - mx / z;
-        this.cam.y = wy - my / z;
-        this.clampCam();
-        return;
+    if (intent !== 'select') return;
+    if (!t) { this.setSelection([]); return; }
+    this.setSelection([t.id]);
+    if (t.owner === this.seat) { sfx('select'); this.lastTapPick = { id: t.id, t: performance.now() }; }
+    this.flashPick(t);
+  }
+  /**
+   * Confirm orders (3.5, pause menu, off by default): the first order tap leaves a dashed marker with the verb and
+   * returns true (the caller gives no order); a second tap within 40 px and 2.5 s returns false, and the order is
+   * given there. A tap elsewhere moves the marker; Clear drops it. Without the setting: false at once.
+   */
+  confirmGate(sx, sy, verb) {
+    if (!this.confirmOrders) return false;
+    const now = performance.now(), P = this.pendingOrder;
+    const at = P ? this.toScreen(P.wx, P.wy) : null;
+    if (confirmStep(P && { sx: at[0], sy: at[1], t: P.t }, sx, sy, now) === 'commit') { this.pendingOrder = null; return false; }
+    const [wx, wy] = this.toWorld(sx, sy);
+    this.pendingOrder = { wx, wy, t: now, verb };
+    return true;
+  }
+  setConfirmOrders(b) {
+    this.confirmOrders = !!b;
+    this.pendingOrder = null;
+    saveTouchPrefs(storage(), { ...loadTouchPrefs(storage()), confirm: this.confirmOrders });
+  }
+  /** outline an entity for a moment: white after a touch selects it (2.4), the order colour after an order (3.2) */
+  flashPick(t, color = '#ffffff', ms = 300) { this.pickFlash = { id: t.id, until: performance.now() + ms, ms, color }; }
+
+  overlayOpen() { return !!this.hud.overlayOpen(); }
+  closeOverlays() { this.hud.closeOverlays(); }
+  /** what clear() would do now (the rail label, 3.3) */
+  clearLevel() {
+    if (this.overlayOpen()) return 'overlay';
+    if (this.pendingOrder) return 'confirm';
+    if (this.place) return 'place';
+    if (this.mode) return 'mode';
+    if (this.sub) return 'sub';
+    if (this.queue) return 'queue';
+    if (this.sel.length) return 'selection';
+    return null;
+  }
+  /**
+   * Clear, in its own order (TOUCH.md 3.3): an open overlay, a placement, an armed mode, the build submenu, Queue,
+   * the selection. Never presses an Esc card button (Cancel construction, Cancel last). Returns what it cleared.
+   */
+  clear() {
+    const lvl = this.clearLevel();
+    switch (lvl) {
+      case 'overlay': this.closeOverlays(); break;
+      case 'confirm': this.pendingOrder = null; break;
+      case 'place': this.placeCancel(); break;
+      case 'mode': this.cancelMode(); break;
+      case 'sub': this.sub = null; this.hud.refreshCard(true); break;
+      case 'queue': this.queue = false; break;
+      case 'selection': this.setSelection([]); break;
+      default:
+    }
+    if (lvl) { this.hud.updateRail(performance.now()); this.hud.updateModeBar(); }
+    return lvl;
+  }
+
+  /** edge scrolling needs a real mouse or trackpad somewhere (any-pointer: an iPad trackpad counts, 1.3) */
+  finePointer() {
+    if (this.fineMq === undefined) this.fineMq = typeof matchMedia === 'function' ? matchMedia('(any-pointer: fine)') : null;
+    return !!(this.fineMq && this.fineMq.matches);
+  }
+
+  /** the hold ring and the pick flash, drawn over the map in CSS px */
+  drawTouch(now) {
+    const ctx = this.renderer.ctx;
+    ctx.save();
+    ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+    const R = this.ring;
+    if (R) {
+      const r = 30;
+      ctx.lineWidth = 4;
+      ctx.strokeStyle = '#0009';
+      ctx.beginPath(); ctx.arc(R.x, R.y, r, 0, Math.PI * 2); ctx.stroke();
+      ctx.strokeStyle = R.label === 'box' ? '#5dff86' : '#3fd0ff';
+      ctx.beginPath(); ctx.arc(R.x, R.y, r, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * Math.max(0, Math.min(1, R.f))); ctx.stroke();
+      ctx.font = '700 12px system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.lineWidth = 3;
+      ctx.strokeStyle = '#000c';
+      ctx.strokeText(R.label === 'box' ? 'Box' : 'Info', R.x, R.y - r - 8);
+      ctx.fillStyle = '#fff';
+      ctx.fillText(R.label === 'box' ? 'Box' : 'Info', R.x, R.y - r - 8);
+    }
+    // spots ordered by the touch placement whose site is not up yet: a dashed outline, so Queue walls read
+    if (this.place && this.pendingSites.length) {
+      ctx.setLineDash([5, 4]);
+      ctx.lineWidth = 2;
+      ctx.strokeStyle = 'rgba(255,210,58,0.8)';
+      for (const p of this.pendingSites) {
+        if (this.game.ents.some((e) => !e.dead && e.queue && e.tx === p.tx && e.ty === p.ty)) continue; // the site is up
+        const [x0, y0] = this.toScreen(p.tx * TILE, p.ty * TILE);
+        ctx.strokeRect(x0 + 2, y0 + 2, p.w * this.cam.zoom - 4, p.h * this.cam.zoom - 4);
       }
-      if (!this.touch) return;
-      const t = ts[0];
-      this.touch.x = t.clientX; this.touch.y = t.clientY;
-      if (Math.hypot(t.clientX - this.touch.x0, t.clientY - this.touch.y0) > 12) this.touch.moved = true;
-      if (this.box) { this.box.x1 = t.clientX; this.box.y1 = t.clientY; return; }
-      if (this.touch.moved) {
-        this.used.pan = true;
-        this.cam.x = this.touch.cx - (t.clientX - this.touch.x0) / this.cam.zoom;
-        this.cam.y = this.touch.cy - (t.clientY - this.touch.y0) / this.cam.zoom;
-        this.clampCam();
+      ctx.setLineDash([]);
+    }
+    const C = this.pendingOrder;
+    if (C) { // Confirm orders: the dashed marker with its verb, until the second tap (3.5)
+      const [x, y] = this.toScreen(C.wx, C.wy);
+      ctx.globalAlpha = Math.max(0.3, 1 - (now - C.t) / CONFIRM.ms);
+      ctx.setLineDash([6, 5]);
+      ctx.lineWidth = 3;
+      ctx.strokeStyle = '#ffd23a';
+      ctx.beginPath(); ctx.arc(x, y, 22, 0, Math.PI * 2); ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.font = '700 13px system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.lineWidth = 3;
+      ctx.strokeStyle = '#000c';
+      const label = `${C.verb}? Tap again`;
+      ctx.strokeText(label, x, y - 30);
+      ctx.fillStyle = '#fff';
+      ctx.fillText(label, x, y - 30);
+      ctx.globalAlpha = 1;
+    }
+    const F = this.pickFlash;
+    if (F) {
+      const e = now < F.until ? this.game.byId.get(F.id) : null;
+      if (!e || e.dead) this.pickFlash = null;
+      else {
+        const T = TYPES[e.t];
+        const [sx, sy] = this.toScreen(e.x, T.air ? e.y - TILE / 2 : e.y);
+        const r = T.size ? (Math.max(T.size[0], T.size[1]) * this.cam.zoom) / 2 + 4 : (T.radius / TILE) * this.cam.zoom * unitBoost(this.cam.zoom) + 6;
+        ctx.globalAlpha = Math.max(0, (F.until - now) / (F.ms || 300));
+        ctx.lineWidth = 3;
+        ctx.strokeStyle = F.color || '#ffffff';
+        ctx.beginPath(); ctx.arc(sx, sy, r, 0, Math.PI * 2); ctx.stroke();
       }
-      return;
     }
-    // end
-    if (this.pinch) { if (ts.length < 2) this.pinch = null; return; }
-    const tc = this.touch;
-    this.touch = null;
-    if (!tc) return;
-    if (this.box) {
-      const b = this.box;
-      this.box = null;
-      if (tc.moved) { this.boxSelect(b, false); this.touchBox = false; document.getElementById('boxBtn')?.classList.remove('on'); return; }
-    }
-    if (tc.moved) return;
-    const { x0: x, y0: y } = tc;
-    if (this.mode) { this.modeClick(x, y, false); return; }
-    const t = this.pick(x, y);
-    const own = this.ownSelected();
-    if (t && t.owner === this.seat && (!own.length || !own.some((e) => e.orders) || !(TYPES[t.t].kind === 'building' && !t.done))) {
-      if (performance.now() - (this.lastTap || 0) < 350 && this.lastTapId === t.id) this.selectSameType(t);
-      else this.setSelection([t.id]);
-      this.lastTap = performance.now(); this.lastTapId = t.id;
-      return;
-    }
-    if (own.length) this.smartAt(x, y, false);
-    else if (t) this.setSelection([t.id]);
+    ctx.restore();
   }
 
   // ------------------------------------------------------------------ frame loop
@@ -619,7 +1455,8 @@ export class GameUI {
     this.slowAvg = (this.slowAvg || 16) * 0.97 + dt * 0.03;
     // effects quality follows the frame time: slow frames (<~45 fps) thin effects out, fast ones restore them
     const fx = this.renderer.effects;
-    fx.perfQ = Math.max(0.35, Math.min(1, (fx.perfQ ?? 1) + (this.slowAvg > 22 ? -0.01 : this.slowAvg < 18 ? 0.004 : 0)));
+    fx.perfQ = Math.max(0.35, Math.min(this.battery ? 0.6 : 1, (fx.perfQ ?? 1) + (this.slowAvg > 22 ? -0.01 : this.slowAvg < 18 ? 0.004 : 0)));
+    this.slowTip(now);
     if (!this.lowRes && this.dpr > 1 && this.slowAvg > 30 && now - (this.startT || (this.startT = now)) > 3000) { this.lowRes = true; this.resize(); }
     const alpha = this.session.update(dt);
     const g = this.game;
@@ -627,6 +1464,10 @@ export class GameUI {
     if (this.animT === undefined) this.animT = now;
     else if (!this.session.paused) this.animT += dt;
     const anim = this.animT;
+    // touch holds fire on time even while the finger is still; the first frame measures the clear map rect
+    const gev = this.gest.tick(now);
+    if (gev.length) this.onGesture(gev);
+    if (!this.measured) { this.measured = true; this.remeasure(); }
     // camera scroll
     const sp = (this.cam.zoom < 30 ? 30 : this.cam.zoom) * 0 + 900 / this.cam.zoom;
     let dx = 0, dy = 0;
@@ -634,13 +1475,38 @@ export class GameUI {
     if (this.keys.has('ArrowRight')) dx += 1;
     if (this.keys.has('ArrowUp')) dy -= 1;
     if (this.keys.has('ArrowDown')) dy += 1;
-    if (this.mouse.in && !this.box && !this.pan && document.hasFocus() && matchMedia('(pointer: fine)').matches) {
+    if (this.mouse.in && !this.box && !this.pan && document.hasFocus() && input.last === 'mouse' && this.finePointer()) {
       if (this.mouse.x <= EDGE) dx -= 1;
       if (this.mouse.x >= window.innerWidth - EDGE) dx += 1;
       if (this.mouse.y <= EDGE) dy -= 1;
       if (this.mouse.y >= window.innerHeight - EDGE) dy += 1;
     }
     if (dx || dy) { this.cam.x += (dx * sp * dt) / 1000 / 1; this.cam.y += (dy * sp * dt) / 1000; this.clampCam(); this.used.pan = true; }
+    // a finger dragging the ghost near the edge of the clear map scrolls the camera (TOUCH.md 2.1 EDGE_PX)
+    if (this.ghostDrag && this.place && this.gest.state() === 'ghost') {
+      // only toward an edge the finger moved to: a ghost grabbed near the edge and dragged inwards stays put
+      const v = this.viewRect(), f = this.ghostDrag;
+      const ex = f.x < v.left + G.EDGE_PX && f.x < f.sx ? -1 : f.x > v.right - G.EDGE_PX && f.x > f.sx ? 1 : 0;
+      const ey = f.y < v.top + G.EDGE_PX && f.y < f.sy ? -1 : f.y > v.bottom - G.EDGE_PX && f.y > f.sy ? 1 : 0;
+      if (ex || ey) {
+        const k = ((G.EDGE_SPEED / this.cam.zoom) * dt) / 1000;
+        this.cam.x += ex * k; this.cam.y += ey * k;
+        this.clampCam();
+        this.moveGhostTo(f.x + f.ox, f.y + f.oy);
+      }
+    }
+    // the same while a finger drags a box (2.1): the first corner stays on its world point
+    if (this.boxW && this.box && this.gest.state() === 'box') {
+      const v = this.viewRect(), b = this.box;
+      const ex = b.x1 < v.left + G.EDGE_PX && b.x1 < b.x0 ? -1 : b.x1 > v.right - G.EDGE_PX && b.x1 > b.x0 ? 1 : 0;
+      const ey = b.y1 < v.top + G.EDGE_PX && b.y1 < b.y0 ? -1 : b.y1 > v.bottom - G.EDGE_PX && b.y1 > b.y0 ? 1 : 0;
+      if (ex || ey) {
+        const k = ((G.EDGE_SPEED / this.cam.zoom) * dt) / 1000;
+        this.cam.x += ex * k; this.cam.y += ey * k;
+        this.clampCam();
+        this.box = this.boxFrom(b);
+      }
+    }
     // events
     const evs = this.session.drainEvents();
     if (evs.length) this.handleEvents(evs, anim);
@@ -662,23 +1528,46 @@ export class GameUI {
       this.hud.refreshCard(true);
     }
     // hover
-    if (this.mouse.in && !this.touch) {
+    const mouseLive = this.mouse.in && input.last === 'mouse' && this.gest.state() === 'idle';
+    if (mouseLive) {
       const h = this.pick(this.mouse.x, this.mouse.y);
       this.hover = h ? h.id : 0;
       if (!this.mode) this.canvas.style.cursor = this.hoverCursor(h);
     }
-    const ghost = this.mode && this.mode.k === 'build' && this.mouse.in ? this.ghostAt(this.mouse.x, this.mouse.y) : null;
+    // the touch placement's ghost stays where it was put; the mouse ghost follows the cursor
+    const P = this.place;
+    const ghost = P ? { ...this.ghostAtTile(P.type, P.tx, P.ty), ok: P.ok, outline: true, flash: now < this.ghostFlash }
+      : this.mode && this.mode.k === 'build' && mouseLive ? this.ghostAt(this.mouse.x, this.mouse.y) : null;
     const selSet = new Set(this.sel);
-    this.renderer.draw({
+    // the battery saver draws every second frame while frames are fast (about 30 fps); the simulation is unaffected
+    this.skipDraw = this.battery && dt < 25 && !this.skipDraw;
+    if (!this.skipDraw) this.renderer.draw({
       cam: this.cam, alpha, seat: this.seat, sel: selSet, hover: this.hover, box: this.box, ghost, vision: this.vision,
-      now: anim, showAll: this.spectator, allies: this.allies, dpr: this.dpr, showPaths: this.keys.has('Shift'),
+      now: anim, showAll: this.spectator, allies: this.allies, dpr: this.dpr,
+      // queued orders' waypoint lines: while Shift is held, or while Queue is on; numbered on the touch UI (3.3)
+      showPaths: this.keys.has('Shift') || (this.queue && input.touchUI), wpNums: input.touchUI,
     });
-    if (this.marks.length) this.drawMarks(now);
+    if (this.marks.length && !this.skipDraw) this.drawMarks(now);
+    if (this.pendingOrder && now - this.pendingOrder.t > CONFIRM.ms) this.pendingOrder = null;
+    if ((this.ring || this.pickFlash || this.pendingOrder || (this.place && this.pendingSites.length)) && !this.skipDraw) this.drawTouch(now);
+    this.updatePlaceBar();
+    // the Resume bar goes once the battle runs again by any route (the pause menu's Resume, a speed button)
+    if (!this.session.paused && this.resumeBar && !this.resumeBar.hidden) { this.resumeBar.hidden = true; this.autoPaused = false; }
     if (!this.hudT || now - this.hudT > 120) {
       this.hudT = now;
+      // Queue goes off by itself after a while without map, card or chip input, while nothing is armed (3.3)
+      if (this.queue && !this.mode && now - this.queueT > this.queueIdleMs) this.queue = false;
+      this.prunePending(now);
+      // units walking into the ghost's footprint make it invalid
+      if (P) P.ok = this.ghostAtTile(P.type, P.tx, P.ty).ok && !this.reserved(P.type, P.tx, P.ty);
       this.hud.updateTop(g, this.seat);
       this.hud.updatePanel(false);
       this.hud.refreshCard(false);
+      this.hud.updateRail(now);
+      this.hud.updateModeBar();
+      this.updateCoach();
+      this.hud.updateLane(now);
+      this.portraitHint();
       this.hud.drawMinimap({ vision: this.vision, seat: this.seat, showAll: this.spectator, allies: this.allies });
     }
     if (g.over && !this.ended) {
@@ -690,11 +1579,56 @@ export class GameUI {
     requestAnimationFrame((t) => this.frame(t));
   }
 
+  /** a phone battle under 40 fps for 20 s: one tip, ever, that the battery saver exists (6.6) */
+  slowTip(now) {
+    if (this.batteryTipped || this.battery || !input.touchUI || !/^phone/.test(layoutClass())) return;
+    if (this.slowAvg <= 25 || this.session.paused) { this.slowSince = 0; return; }
+    if (!this.slowSince) { this.slowSince = now; return; }
+    if (now - this.slowSince < 20000) return;
+    this.batteryTipped = true;
+    const prefs = loadTouchPrefs(storage());
+    if (prefs.batteryTip) return;
+    saveTouchPrefs(storage(), { ...prefs, batteryTip: true });
+    this.hud.stripMessage('Running slow? Menu ☰, then Battery saver.', 'info', 6000, true);
+  }
+
+  /** #placeBar: 12 px below the ghost, else above, beside it, whichever lies fully in the clear map (2.5) */
+  updatePlaceBar() {
+    const bar = $('placeBar');
+    if (!bar) return;
+    const P = this.place;
+    if (!P || !input.touchUI) { if (!bar.hidden) bar.hidden = true; return; }
+    if (bar.hidden) { bar.hidden = false; this.pbSize = null; }
+    if (!this.pbSize) this.pbSize = [bar.offsetWidth, bar.offsetHeight];
+    const [bw, bh] = this.pbSize;
+    const r = this.ghostRect(), v = this.viewRect();
+    const cx = (r.left + r.right) / 2, cy = (r.top + r.bottom) / 2;
+    const spots = [[cx - bw / 2, r.bottom + 12], [cx - bw / 2, r.top - 12 - bh], [r.right + 12, cy - bh / 2], [r.left - 12 - bw, cy - bh / 2]];
+    const inside = ([x, y]) => x >= v.left && y >= v.top && x + bw <= v.right && y + bh <= v.bottom;
+    let at = spots.find(inside);
+    if (!at) at = [Math.max(v.left, Math.min(v.right - bw, spots[0][0])), Math.max(v.top, Math.min(v.bottom - bh, spots[0][1]))];
+    bar.style.transform = `translate(${Math.round(at[0])}px, ${Math.round(at[1])}px)`;
+    const ok = $('placeOk');
+    if (ok && ok.classList.contains('bad') === !!P.ok) ok.classList.toggle('bad', !P.ok);
+  }
+  /** the coach bubble (4.5): one mark at a time, on touch, while no mode bar is up */
+  updateCoach() {
+    const box = $('coach');
+    if (!box) return;
+    const mark = this.coach && input.touchUI && input.last !== 'mouse' ? this.coach.update(this.animT ?? 0) : null;
+    const show = !!mark; // the lane decides whether it shows now (lowest priority, 5.1)
+    if (show && $('coachText').textContent !== mark.text) $('coachText').textContent = mark.text;
+    if (box.hidden === show) box.hidden = !show;
+  }
+
   /** pulsing rings on the map; a mark off screen gets an arrow at the screen edge pointing to it */
   drawMarks(now) {
     const ctx = this.renderer.ctx;
     const W = this.canvas.clientWidth, H = this.canvas.clientHeight;
-    const bottom = H - (W < 600 ? 130 : W < 900 ? 160 : 210); // keep arrows above the bottom HUD
+    // keep arrows inside the clear map: today's constants with a mouse, the measured rect with the touch UI
+    const vr = input.touchUI ? this.viewRect() : null;
+    const bottom = vr ? vr.bottom : H - (W < 600 ? 130 : W < 900 ? 160 : 210);
+    const top = vr ? vr.top + 24 : 70, minX = vr ? vr.left + 28 : 28, maxX = vr ? vr.right - 28 : W - 28;
     ctx.save();
     ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
     const pulse = 0.5 + 0.5 * Math.sin(now / 180);
@@ -702,6 +1636,9 @@ export class GameUI {
       const [sx, sy] = this.toScreen(m.x, m.y);
       const r = Math.max(10, (m.r || 1) * this.cam.zoom) * (1 + 0.12 * pulse);
       const col = m.color || '#ffd23a';
+      // touch UI: a ring whose centre is under the HUD (or just past the screen edge with its rim showing) is
+      // hidden by the chrome, so it gets the arrow too (touch pass: the Defend mark under a phone's card)
+      const hidden = vr && (sx < vr.left - r / 2 || sx > vr.right + r / 2 || sy < vr.top - r / 2 || sy > vr.bottom + r / 2);
       if (sx >= -r && sx <= W + r && sy >= -r && sy <= H + r) {
         ctx.lineWidth = 3;
         ctx.strokeStyle = col;
@@ -711,13 +1648,19 @@ export class GameUI {
         ctx.globalAlpha = 0.35;
         ctx.beginPath(); ctx.arc(sx, sy, r + 6 + 6 * pulse, 0, Math.PI * 2); ctx.stroke();
         ctx.globalAlpha = 1;
-        continue;
+        if (!hidden) continue;
       }
       // edge arrow
-      const cx = W / 2, cy = Math.min(H / 2, bottom / 2);
+      const cx = vr ? (vr.left + vr.right) / 2 : W / 2, cy = vr ? (vr.top + vr.bottom) / 2 : Math.min(H / 2, bottom / 2);
       const ang = Math.atan2(sy - cy, sx - cx);
-      const ax = Math.max(28, Math.min(W - 28, cx + Math.cos(ang) * W));
-      const ay = Math.max(70, Math.min(bottom - 20, cy + Math.sin(ang) * H));
+      const ax = Math.max(minX, Math.min(maxX, cx + Math.cos(ang) * W));
+      let ay = Math.max(top, Math.min(bottom - 20, cy + Math.sin(ang) * H));
+      // never under the docked tutorial panel (touch UI): step past it on the side away from the clear map's edge
+      const tp = vr && $('tutPanel');
+      if (tp && !tp.hidden) {
+        const p = tp.getBoundingClientRect();
+        if (p.width && ax > p.left - 16 && ax < p.right + 16 && ay > p.top - 16 && ay < p.bottom + 16) ay = (p.top + p.bottom) / 2 > cy ? p.top - 18 : p.bottom + 18;
+      }
       ctx.translate(ax, ay);
       ctx.rotate(ang);
       ctx.fillStyle = col;
@@ -753,10 +1696,10 @@ export class GameUI {
               this.lastAttackMsg = now;
               const e = this.game.ents.find((x) => !x.dead && x.owner === seat && Math.abs(x.x - ev.x) < 2 && Math.abs(x.y - ev.y) < 2);
               const building = e ? TYPES[e.t].kind === 'building' : false;
-              this.hud.message(building ? 'Your base is under attack' : 'Your forces are under attack', 'danger');
+              this.hud.message(building ? 'Your base is under attack' : 'Your forces are under attack', 'danger', 2600, { x: ev.x, y: ev.y });
               sfx('alert');
             }
-            this.lastAlert = { x: ev.x, y: ev.y };
+            this.lastAlert = { x: ev.x, y: ev.y, t: performance.now() };
             this.pings.push({ x: ev.x, y: ev.y, t0: now, color: '#ff4040' });
             if (this.pings.length > 12) this.pings.shift();
           }
@@ -765,7 +1708,7 @@ export class GameUI {
           if (ev.owner === seat) { this.hud.message(ev.msg, 'warn'); sfx('error'); }
           break;
         case 'built':
-          if (ev.owner === seat) { this.hud.message(`${TYPES[ev.t].name} complete`); sfx('built'); this.lastAlert = { x: ev.x, y: ev.y }; }
+          if (ev.owner === seat) { this.lastAlert = { x: ev.x, y: ev.y, t: performance.now() }; this.hud.message(`${TYPES[ev.t].name} complete`, 'info', 2600, { x: ev.x, y: ev.y }); sfx('built'); }
           break;
         case 'trained':
           if (ev.owner === seat && onScreen(ev.x, ev.y)) sfx('trained');

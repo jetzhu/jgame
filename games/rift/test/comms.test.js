@@ -53,3 +53,28 @@ test('desktop: only the dismiss button dismisses; a click on the panel does noth
   assert.equal(n, 1);
   r.destroy();
 });
+
+test('setTouch switches the card behaviour; hold() keeps a held line on (TOUCH.md 5.1, 7.1)', () => {
+  let n = 0;
+  const r = new Radio({ touch: false, onDismiss: () => n++ });
+  r.setTouch(true);
+  r.show(line('story'), 0);
+  r.el.onclick({ target: target(false) });
+  assert.equal(r.el.hidden, true, 'a tap on the touch card dismisses it');
+  assert.equal(n, 1);
+  // held by the lane for 10 s: still on show past its 12 s
+  r.show(line('story'), 0);
+  r.hold(true, 2000);
+  r.tick(6000);
+  r.tick(12000);
+  r.hold(false, 12000);
+  r.tick(TOUCH_STORY_MS + 9000);
+  assert.equal(r.el.hidden, false, 'ten held seconds are added');
+  r.tick(TOUCH_STORY_MS + 10000);
+  assert.equal(r.el.hidden, true);
+  r.setTouch(false);
+  r.show(line('story'), 0);
+  r.el.onclick({ target: target(false) });
+  assert.equal(r.el.hidden, false, 'back on the desktop panel a click does nothing');
+  r.destroy();
+});

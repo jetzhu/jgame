@@ -25,6 +25,7 @@ import { StarMap, intelCardHTML } from './starmap.js';
 import { createTips, tipShown } from '../campaign/tips.js';
 import { esc } from './hud.js';
 import { sfx } from './audio.js';
+import { input } from './input-mode.js';
 import {
   isBattle, briefingView, begin, restart, afterBattle, nextTurn, currentReport, afterTutorial, resultOf, battleMatches,
   decisionView, epilogueView, ctlOf, toOrders, playing,
@@ -240,7 +241,8 @@ export class Campaign {
     // the tips of the first two campaign battles (7.6), once per profile
     if (client.tips) {
       const prof = this.store.loadProfile();
-      b.tips = createTips({ seen: prof.tips, taught: prof.tutorialTips || [], touch: matchMedia('(pointer: coarse)').matches });
+      b.tips = createTips({ seen: prof.tips, taught: prof.tutorialTips || [] });
+      b.second = ((this.state && this.state.record && this.state.record.battles) | 0) === 1; // the army tip (TOUCH.md 7.4)
       b.tipT = 0;
       b.tipSeen = { idle: new Map(), hp: new Map(), hitAt: -1e9, attack: b.ui.lastAttackMsg };
     }
@@ -262,9 +264,11 @@ export class Campaign {
     const b = this.battle;
     if (!b || !b.tips || b.ended || ui !== b.ui || now - b.tipT < 250 || b.session.paused) return;
     b.tipT = now;
-    const tip = b.tips.update(tipContext(ui, b.tipSeen, now), now);
+    const touch = input.last !== 'mouse';
+    const tip = b.tips.update({ ...tipContext(ui, b.tipSeen, now), touch, second: b.second }, now);
     if (!tip) return;
-    ui.say({ id: `tip_${tip.id}`, speaker: tip.speaker, text: tip.text }, 'tip');
+    // the words follow the input of the moment the tip shows (TOUCH.md 7.4)
+    ui.say({ id: `tip_${tip.id}`, speaker: tip.speaker, text: touch && tip.touch ? tip.touch : tip.text }, 'tip');
     this.store.saveProfile(tipShown(this.store.loadProfile(), tip.id));
   }
 

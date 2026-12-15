@@ -95,7 +95,8 @@ export class Effects {
           if (isVisible(ev.x, ev.y)) this.spawnRing(ev, now);
           break;
         case 'click':
-          this.addFx({ k: 'click', x: ev.x, y: ev.y, t0: now, dur: 520, col: hexRgb(ev.color || '#5dff86'), top: true });
+          // a touch order's marker is half again as large and lasts 600 ms (docs/TOUCH.md 3.2)
+          this.addFx({ k: 'click', x: ev.x, y: ev.y, t0: now, dur: ev.big ? 600 : 520, col: hexRgb(ev.color || '#5dff86'), top: true, s: ev.big ? 1.5 : 1 });
           break;
         default:
       }
@@ -970,12 +971,12 @@ export class Effects {
   drawClick(ctx, f, t, ox, oy, k, z) {
     const x = ox + f.x * k, y = oy + f.y * k;
     const e = ease(Math.min(1, t * 1.4));
-    const r = z * (0.62 - 0.36 * e);
+    const r = z * (0.62 - 0.36 * e) * (f.s || 1);
     const al = t < 0.7 ? 1 : (1 - t) / 0.3;
     const col = f.col;
     ctx.globalCompositeOperation = 'lighter';
     ctx.globalAlpha = 0.5 * (1 - t);
-    const gs = z * 0.9 * (1 - t * 0.5);
+    const gs = z * 0.9 * (1 - t * 0.5) * (f.s || 1);
     ctx.drawImage(glow(col), x - gs / 2, y - gs * 0.36, gs, gs * 0.72);
     ctx.globalCompositeOperation = 'source-over';
     // dark under-stroke keeps it crisp on bright ground

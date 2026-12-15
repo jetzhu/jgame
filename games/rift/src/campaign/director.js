@@ -21,6 +21,10 @@
 // storyMinMs (touch: 12 s, 8.5) holds the slot for at least that long after a story line, matching the touch story
 // card that stays until it is tapped (dismiss()) or that time has passed, so the next line never replaces it early.
 //
+// setStoryMinMs(ms) changes that hold from the next line (a hybrid device switching between touch and the mouse).
+// hold(b, nowMs, slot) pauses the timer of the line on show in a slot ('radio' or 'tip') while the touch message lane
+// shows something more important (docs/TOUCH.md 5.1, 7.1): a held line runs late rather than being cut short.
+//
 // say(line, nowMs) queues an ad-hoc line (the tutorial's step lines and failsafe lines use it).
 // snapshot(nowMs) / createDirector({ ..., restore }) carry the fired ids across a resumed battle, so story lines that
 // were already shown do not play again, and the lines not yet shown (story and tip lines waiting, plus the radio line
@@ -66,6 +70,7 @@ export function createDirector({ script = [], seat = 0, seed = 0, banks = {}, co
   let showing = null; // { line, until }
   let tipShowing = null;
   let mode = comms;
+  const heldAt = { radio: null, tip: null }; // nowMs when the slot's timer was paused (hold), or null
   const sayLog = []; // ad-hoc lines, reported in the next update's log
   if (restore && Array.isArray(restore.fired)) for (const [id, n] of restore.fired) fired.set(id, n | 0);
   if (restore && Array.isArray(restore.pending)) {
@@ -175,7 +180,15 @@ export function createDirector({ script = [], seat = 0, seed = 0, banks = {}, co
     queue.push({ line, at: now });
   }
 
+  /** a held slot's line does not age: push its end out by the time held so far */
+  function sync(now) {
+    if (now === undefined) return;
+    if (heldAt.radio !== null) { if (showing) showing.until += now - heldAt.radio; heldAt.radio = now; }
+    if (heldAt.tip !== null) { if (tipShowing) tipShowing.until += now - heldAt.tip; heldAt.tip = now; }
+  }
+
   function release(now, out) {
+    sync(now);
     // drop stale event lines
     for (let i = queue.length - 1; i >= 0; i--) if (queue[i].line.pri === 'event' && now - queue[i].at > EVENT_TTL) queue.splice(i, 1);
     if (!showing || now >= showing.until) {
@@ -206,8 +219,19 @@ export function createDirector({ script = [], seat = 0, seed = 0, banks = {}, co
   return {
     get comms() { return mode; },
     setComms(m) { mode = m; },
+    /** The touch story card's minimum time (TOUCH_STORY_MS on touch, 0 with the mouse), from the next line on. */
+    setStoryMinMs(ms) { storyMinMs = Math.max(0, Number(ms) || 0); },
+    /** Pause (true) or resume (false) the timer of the line on show in a slot ('radio' | 'tip'). */
+    hold(b, now = 0, slot = 'radio') {
+      const s = slot === 'tip' ? 'tip' : 'radio';
+      const cur = s === 'tip' ? tipShowing : showing;
+      if (b) { if (heldAt[s] === null) heldAt[s] = now; return; }
+      if (heldAt[s] !== null && cur) cur.until += Math.max(0, now - heldAt[s]);
+      heldAt[s] = null;
+    },
     /** The line on the radio now (or null), and the tip on show. */
     current(now) {
+      sync(now);
       return {
         radio: showing && now < showing.until ? showing.line : null,
         tip: tipShowing && now < tipShowing.until ? tipShowing.line : null,
@@ -224,6 +248,7 @@ export function createDirector({ script = [], seat = 0, seed = 0, banks = {}, co
     /** Saved state for a resumed battle: fired ids and the story/tip lines not yet (fully) shown. Without nowMs the
      *  radio line on show counts as not fully shown. */
     snapshot(now) {
+      sync(now);
       const keep = (l) => ({ id: l.id, speaker: l.speaker, text: l.text, pri: l.pri, kind: l.kind ?? null });
       const pending = [];
       const live = (s) => s && (now === undefined || now < s.until);

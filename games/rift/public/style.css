@@ -2,15 +2,21 @@
   --bg: #0b1016; --panel: #121a23ee; --panel2: #18222e; --line: #2a3a4c; --text: #e8eef4; --muted: #8fa1b3;
   --accent: #3fd0ff; --accent2: #ffb52e; --ore: #f0a03a; --flux: #7dff8e; --danger: #ff5a4f; --ok: #5dff86;
   color-scheme: dark;
+  /* ---- touch: safe areas (docs/TOUCH.md 5.1); 0 on a desktop, so every offset below is unchanged there ---- */
+  --sat: env(safe-area-inset-top, 0px); --sar: env(safe-area-inset-right, 0px);
+  --sab: env(safe-area-inset-bottom, 0px); --sal: env(safe-area-inset-left, 0px);
 }
 * { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; overflow: hidden; background: var(--bg); color: var(--text);
-  font: 14px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; user-select: none; -webkit-user-select: none; }
+  font: 14px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; user-select: none; -webkit-user-select: none;
+  /* ---- touch (6.2): no rubber-band, tap flash, text inflation or double-tap zoom; menus keep pinch zoom ---- */
+  overscroll-behavior: none; -webkit-tap-highlight-color: transparent; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; touch-action: manipulation; }
 button, input, select { font: inherit; color: inherit; }
-#game { position: fixed; inset: 0; width: 100vw; height: 100vh; display: block; touch-action: none; }
+#game { position: fixed; inset: 0; width: 100vw; height: 100vh; height: 100dvh; display: block; touch-action: none; }
 
 /* ---------------- screens ---------------- */
-.screen { position: fixed; inset: 0; display: grid; place-items: center; overflow-y: auto; padding: 20px;
+.screen { position: fixed; inset: 0; display: grid; place-items: center; overflow-y: auto;
+  padding: calc(20px + var(--sat)) calc(20px + var(--sar)) calc(20px + var(--sab)) calc(20px + var(--sal));
   background: radial-gradient(1200px 700px at 30% 20%, #16314a 0%, #0b1016 60%), #0b1016; z-index: 10; }
 .screen.overlay { background: #000a; backdrop-filter: blur(2px); z-index: 30; }
 .screen[hidden] { display: none; }
@@ -82,7 +88,7 @@ table.stats th:first-child, table.stats td:first-child, table.stats th:nth-child
 .speed button { flex: 1; padding: 8px; border-radius: 8px; border: 1px solid var(--line); background: var(--panel2); cursor: pointer; }
 .speed button.on { border-color: var(--accent); color: var(--accent); }
 .keys { line-height: 1.6; }
-#toast { position: fixed; left: 50%; top: 18px; transform: translateX(-50%); background: #1d2a38; border: 1px solid var(--line); padding: 10px 18px; border-radius: 10px; z-index: 50; box-shadow: 0 10px 30px #0008; }
+#toast { position: fixed; left: 50%; top: calc(18px + var(--sat)); transform: translateX(-50%); background: #1d2a38; border: 1px solid var(--line); padding: 10px 18px; border-radius: 10px; z-index: 50; box-shadow: 0 10px 30px #0008; }
 .noscript { position: fixed; inset: 0; display: grid; place-items: center; }
 
 /* ---------------- HUD ---------------- */
@@ -96,13 +102,14 @@ table.stats th:first-child, table.stats td:first-child, table.stats th:nth-child
 .clock { color: var(--muted); padding: 0 8px; font-variant-numeric: tabular-nums; }
 .ghost { background: #0b1016cc; border: 1px solid var(--line); border-radius: 8px; padding: 4px 10px; cursor: pointer; }
 .ghost.on { border-color: var(--ok); color: var(--ok); }
-#alerts { position: fixed; top: 54px; left: 50%; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 4px; pointer-events: none; z-index: 6; }
+#alerts { position: fixed; top: calc(54px + var(--sat)); left: 50%; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 4px; pointer-events: none; z-index: 6; }
 .alert { background: #0b1016dd; border: 1px solid var(--line); padding: 5px 14px; border-radius: 8px; font-weight: 600; transition: opacity .8s; }
 .alert.warn { color: #ffd76a; } .alert.danger { color: #ff8a80; border-color: #a33; } .alert.fade { opacity: 0; }
-#chatWrap { position: fixed; left: 10px; bottom: 210px; width: min(420px, 60vw); z-index: 6; pointer-events: none; }
+#chatWrap { position: fixed; left: calc(10px + var(--sal)); bottom: calc(210px + var(--sab)); width: min(420px, 60vw); z-index: 6; pointer-events: none; }
 #chatLog { font-size: .86rem; text-shadow: 0 1px 2px #000; max-height: 140px; overflow: hidden; }
 #chatForm { pointer-events: auto; margin-top: 4px; } #chatInput { width: 100%; }
-#bottom { position: fixed; left: 0; right: 0; bottom: 0; height: 200px; display: grid; grid-template-columns: 200px 1fr 290px; gap: 8px; padding: 0 8px 8px;
+#bottom { position: fixed; left: 0; right: 0; bottom: 0; height: calc(200px + var(--sab)); display: grid; grid-template-columns: 200px 1fr 290px; gap: 8px;
+  padding: 0 calc(8px + var(--sar)) calc(8px + var(--sab)) calc(8px + var(--sal));
   z-index: 5; pointer-events: none; }
 #bottom > * { pointer-events: auto; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; }
 #mmWrap { padding: 0; overflow: hidden; align-self: end; height: 192px; width: 192px; }
@@ -187,7 +194,7 @@ table.stats th:first-child, table.stats td:first-child, table.stats th:nth-child
 .hpbar, .shbar { border-radius: 2px; box-shadow: inset 0 1px 2px #000c, 0 0 0 1px #000; }
 .hpbar i { background: linear-gradient(180deg, #6ff07c, #2fae3e 55%, #23862f); }
 .shbar i { background: linear-gradient(180deg, #8fdcff, #3a9ee0 55%, #2a78b0); }
-#topbar { background: linear-gradient(180deg, #0a0f15f2, #0a0f15b0 70%, #0a0f1500); padding: 6px 10px 10px; border-bottom-left-radius: 14px;
+#topbar { background: linear-gradient(180deg, #0a0f15f2, #0a0f15b0 70%, #0a0f1500); padding: calc(6px + var(--sat)) calc(10px + var(--sar)) 10px 10px; border-bottom-left-radius: 14px;
   border-left: 1px solid #ffffff10; }
 .res { border-radius: 4px; border: 1px solid #34465a; border-bottom: 2px solid var(--fac-dim);
   background: linear-gradient(180deg, #1a242ff0, #0c1218f0); box-shadow: inset 0 1px 0 #ffffff14; text-shadow: 0 1px 1px #000; }
@@ -198,18 +205,18 @@ table.stats th:first-child, table.stats td:first-child, table.stats th:nth-child
 #tip { border-radius: 5px; border-color: #3c4b5c; border-top: 2px solid var(--fac); box-shadow: 0 8px 24px #000c; }
 
 @media (max-width: 900px) {
-  #bottom { grid-template-columns: 140px 1fr 210px; height: 150px; }
+  #bottom { grid-template-columns: 140px 1fr 210px; height: calc(150px + var(--sab)); }
   #mmWrap { width: 136px; height: 136px; }
   #panel { height: 110px; }
   .portrait { width: 64px; height: 64px; }
   #card { height: 140px; }
   .cmd .glyph { font-size: 1rem; }
   .res { min-width: 0; padding: 3px 7px; }
-  #chatWrap { bottom: 160px; }
+  #chatWrap { bottom: calc(160px + var(--sab)); }
 }
 /* a phone: four-digit ore (campaign battles start with 600 to 1,250+) must fit, so the top bar's buttons show icons */
 @media (max-width: 480px) {
-  #topbar { gap: 4px; padding: 4px 6px 8px; }
+  #topbar { gap: 4px; padding: calc(4px + var(--sat)) calc(6px + var(--sar)) 8px 6px; }
   #topbar .ghost { min-width: 44px; min-height: 40px; padding: 4px 6px; }
   #topbar .ghost .lbl { display: none; }
   .res { gap: 4px; padding: 3px 6px; }
@@ -236,12 +243,12 @@ table.stats th:first-child, table.stats td:first-child, table.stats th:nth-child
 .lines .sayline { background: #0e151d; border-radius: 8px; padding: 8px 10px; border-left: 2px solid #ffffff14; }
 
 /* the objective line under the clock */
-#objective { position: fixed; top: 44px; right: 12px; z-index: 5; max-width: min(360px, 60vw); font-size: .78rem; color: var(--muted);
+#objective { position: fixed; top: calc(44px + var(--sat)); right: calc(12px + var(--sar)); z-index: 5; max-width: min(360px, 60vw); font-size: .78rem; color: var(--muted);
   text-align: right; text-shadow: 0 1px 2px #000; pointer-events: none; }
 #objective::before { content: '◆ '; color: var(--fac); }
 
 /* radio panel: left, above the minimap; never covers the card, the selection panel or the minimap */
-#commsStack { position: fixed; left: 8px; bottom: 210px; width: min(360px, calc(100vw - 16px)); z-index: 7; pointer-events: none;
+#commsStack { position: fixed; left: calc(8px + var(--sal)); bottom: calc(210px + var(--sab)); width: min(360px, calc(100vw - 16px)); z-index: 7; pointer-events: none;
   display: flex; flex-direction: column; gap: 6px; }
 #radio { position: relative; pointer-events: none;
   padding: 9px 30px 9px 10px; border: 1px solid #3c4b5c; border-left: 3px solid var(--fac); border-radius: 6px;
@@ -256,11 +263,11 @@ table.stats th:first-child, table.stats td:first-child, table.stats th:nth-child
 #radio .said span { font-size: .9rem; }
 #tipSlot { pointer-events: none; padding: 6px 10px; font-size: .82rem; border-radius: 5px; background: #0b1118e8; border: 1px dashed #3c4b5c; color: #d7e3ee; }
 #tipSlot b { color: var(--accent2); margin-right: 4px; text-transform: uppercase; font-size: .7rem; letter-spacing: .08em; }
-#radioTicker { position: fixed; top: 46px; left: 8px; right: 8px; z-index: 7; pointer-events: none; font-size: .82rem;
+#radioTicker { position: fixed; top: calc(46px + var(--sat)); left: calc(8px + var(--sal)); right: calc(8px + var(--sar)); z-index: 7; pointer-events: none; font-size: .82rem;
   padding: 4px 10px; background: #0b1118e0; border-radius: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-shadow: 0 1px 1px #000; }
 
 /* group chips (7.2): beside the selection panel */
-#groups { position: fixed; left: 216px; bottom: 166px; z-index: 6; display: flex; gap: 4px; }
+#groups { position: fixed; left: calc(216px + var(--sal)); bottom: calc(166px + var(--sab)); z-index: 6; display: flex; gap: 4px; }
 .grp { position: relative; width: 44px; height: 30px; padding: 0 0 0 14px; border-radius: 4px; border: 1px solid #34465a; cursor: pointer;
   background: linear-gradient(180deg, #1a242ff0, #0c1218f0); box-shadow: inset 0 1px 0 #ffffff14; color: var(--muted); font-weight: 700;
   touch-action: none; -webkit-touch-callout: none; }
@@ -269,10 +276,10 @@ table.stats th:first-child, table.stats td:first-child, table.stats th:nth-child
 .grp:hover { border-color: var(--fac); }
 
 /* tutorial panel: top centre under the top bar (desktop); .alt moves it to the other side when a highlight is under it */
-#tutPanel { position: fixed; top: 52px; left: 50%; transform: translateX(-50%); width: min(520px, calc(100vw - 16px)); z-index: 8;
+#tutPanel { position: fixed; top: calc(52px + var(--sat)); left: 50%; transform: translateX(-50%); width: min(520px, calc(100vw - 16px)); z-index: 8;
   display: flex; gap: 12px; padding: 12px 14px; border: 1px solid #3c4b5c; border-top: 2px solid var(--fac); border-radius: 6px;
   background: linear-gradient(180deg, #1c2632f6, #0b1118f6); box-shadow: inset 0 1px 0 #ffffff14, 0 10px 28px #000c; }
-#tutPanel.alt { top: auto; bottom: 214px; }
+#tutPanel.alt { top: auto; bottom: calc(214px + var(--sab)); }
 #tutPanel.flash { animation: tutFlash .5s ease-out; }
 @keyframes tutFlash { from { box-shadow: 0 0 0 2px var(--fac), 0 10px 28px #000c; } to { box-shadow: inset 0 1px 0 #ffffff14, 0 10px 28px #000c; } }
 #tutPanel .face { flex: none; width: 48px; height: 48px; border-radius: 6px; }
@@ -307,7 +314,7 @@ table.stats th:first-child, table.stats td:first-child, table.stats th:nth-child
 @keyframes hlPulse { 0%, 100% { opacity: 1; transform: scale(1); } 50% { opacity: .55; transform: scale(1.04); } }
 
 /* comms log */
-#commsLog { position: fixed; top: 50px; right: 10px; width: min(420px, calc(100vw - 20px)); max-height: min(70vh, 520px); z-index: 12;
+#commsLog { position: fixed; top: calc(50px + var(--sat)); right: calc(10px + var(--sar)); width: min(420px, calc(100vw - 20px)); max-height: min(70vh, 520px); z-index: 12;
   display: flex; flex-direction: column; border: 1px solid #3c4b5c; border-top: 2px solid var(--fac); border-radius: 6px;
   background: linear-gradient(180deg, #17212bf8, #0b1118f8); box-shadow: 0 12px 30px #000c; }
 #commsLog .clhead { display: flex; align-items: center; justify-content: space-between; padding: 8px 10px; border-bottom: 1px solid #ffffff10; }
@@ -334,27 +341,27 @@ table.stats th:first-child, table.stats td:first-child, table.stats th:nth-child
 .beat { border-top: 1px solid var(--line); padding-top: 10px; }
 
 @media (max-width: 900px) {
-  #commsStack { bottom: 160px; }
-  #groups { left: 156px; bottom: 124px; }
-  #tutPanel.alt { bottom: 164px; }
+  #commsStack { bottom: calc(160px + var(--sab)); }
+  #groups { left: calc(156px + var(--sal)); bottom: calc(124px + var(--sab)); }
+  #tutPanel.alt { bottom: calc(164px + var(--sab)); }
 }
 /* touch: the tutorial panel is one line docked bottom left above the bottom HUD, the chevron expands it; the radio
    shows event lines as a ticker under the top bar and story lines as a card that stays until tapped */
-#tutPanel.touch { top: auto; bottom: 166px; left: 8px; transform: none; width: min(420px, calc(100vw - 16px)); padding: 8px 10px; }
-#tutPanel.touch.alt { bottom: auto; top: 50px; }
+#tutPanel.touch { top: auto; bottom: calc(166px + var(--sab)); left: calc(8px + var(--sal)); transform: none; width: min(420px, calc(100vw - 16px)); padding: 8px 10px; }
+#tutPanel.touch.alt { bottom: auto; top: calc(50px + var(--sat)); }
 #tutPanel.touch .face { width: 32px; height: 32px; }
 #tutPanel.touch .chev { display: inline-block; margin-left: 4px; min-width: 44px; min-height: 32px; border: 1px solid #3a4e62; border-radius: 4px; background: #0c1218; cursor: pointer; }
 #tutPanel.touch:not(.open) #tutText, #tutPanel.touch:not(.open) #tutDots { display: none; }
 #tutPanel.touch.open .chev { transform: rotate(180deg); }
 #tutPanel.touch .tb { min-height: 44px; }
-#radio.touch { position: fixed; top: 46px; left: 8px; width: min(360px, calc(100vw - 16px)); pointer-events: auto; z-index: 7; }
+#radio.touch { position: fixed; top: calc(46px + var(--sat)); left: calc(8px + var(--sal)); width: min(360px, calc(100vw - 16px)); pointer-events: auto; z-index: 7; }
 #radio.touch .said span { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-@media (max-width: 900px) { #tutPanel.touch { bottom: 124px; } }
+@media (max-width: 900px) { #tutPanel.touch { bottom: calc(124px + var(--sab)); } }
 @media (max-width: 600px) {
-  #groups { left: 120px; bottom: 120px; }
+  #groups { left: calc(120px + var(--sal)); bottom: calc(120px + var(--sab)); }
   .grp { width: 40px; height: 44px; }
-  #tutPanel.touch { bottom: 170px; }
-  #commsStack { bottom: auto; top: 112px; }
+  #tutPanel.touch { bottom: calc(170px + var(--sab)); }
+  #commsStack { bottom: auto; top: calc(112px + var(--sat)); }
   #objective { display: none; }
 }
 
@@ -396,7 +403,8 @@ table.stats th:first-child, table.stats td:first-child, table.stats th:nth-child
 /* pause menu buttons with a help line (Withdraw, Save and exit) */
 #menu .big small { display: block; }
 /* confirmation over any screen */
-.confirm { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; padding: 20px; background: #000b; }
+.confirm { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center;
+  padding: calc(20px + var(--sat)) calc(20px + var(--sar)) calc(20px + var(--sab)) calc(20px + var(--sal)); background: #000b; }
 .confirm[hidden] { display: none; }
 .confirm .card { width: min(420px, 100%); border-radius: 6px; border-top: 2px solid #ffb347; }
 .confirm p { margin: 0 0 6px; font-size: 1.02rem; line-height: 1.45; }
@@ -405,8 +413,308 @@ table.stats th:first-child, table.stats td:first-child, table.stats th:nth-child
 #epiRecord h3 { justify-content: center; }
 .fold .link { min-height: 44px; }
 @media (max-width: 600px) {
-  #campaign, #briefing, #debrief, #actcard, #relay, #decision, #epilogue { padding: 10px; }
+  #campaign, #briefing, #debrief, #actcard, #relay, #decision, #epilogue {
+    padding: calc(10px + var(--sat)) calc(10px + var(--sar)) calc(10px + var(--sab)) calc(10px + var(--sal)); }
   .card.brief, .card.cmpmenu { padding: 16px 14px; }
   .brfhead { gap: 10px; }
   #brfPreview canvas { width: 72px; height: 72px; }
 }
+
+/* ---- touch (docs/TOUCH.md 1.3, 6.2) ---------------------------------------------------------------------------
+   The battle HUD never pinch- or double-tap-zooms the page; the scrolling comms log scrolls; no long-press callout
+   or image drag in battle. Hotkey labels hide on the touch UI until a key is pressed (CSS only: the tutorial finds
+   card buttons by their <kbd> text). */
+#hud #topbar, #hud #bottom, #groups, #tutPanel, #commsStack, #radioTicker, #alerts, #objective { touch-action: none; }
+#commsLogList { touch-action: pan-y; }
+#hud, #hud * { -webkit-touch-callout: none; }
+#hud img, .screen img { -webkit-user-drag: none; pointer-events: none; }
+html.touchui:not(.kbd) .cmd kbd { display: none; }
+/* touch-only menu help and the chat button (4.4, 5.1) */
+.keys-touch { display: none; }
+html[data-input="touch"] .keys-touch, html[data-input="pen"] .keys-touch { display: block; }
+html[data-input="touch"] .keys-mouse, html[data-input="pen"] .keys-mouse { display: none; }
+html:not(.touchui) #chatBtn { display: none; }
+#surConfirm p { margin: 0 0 6px; color: #ffd76a; }
+
+/* ---- touch: command card faces (4.2): the cost on every button, for every input; a lock on missing tech; the
+   two-tap guard; the placement's ✓ and ✕ ---- */
+#card .cmd { container-type: inline-size; }
+.cmd .cost { position: absolute; right: 3px; bottom: 2px; display: flex; flex-direction: column; align-items: flex-end; gap: 1px;
+  font: 700 .6rem/1 system-ui, sans-serif; color: #ffd38a; text-shadow: 0 1px 1px #000, 0 0 3px #000; pointer-events: none; }
+.cmd .cost .fx { color: var(--flux); }
+.cmd .cost .no { color: var(--danger); }
+@container (max-width: 47px) { .cmd .cost .fx { display: none; } }
+.cmd .lock { position: absolute; right: 2px; top: 1px; font-size: .6rem; line-height: 1; pointer-events: none; }
+.cmd.confirm { border-color: var(--danger); background: linear-gradient(180deg, #6a2a24, #3a1512); }
+.cmd .glyph.again { font-size: .62rem; line-height: 1.1; color: #fff; text-align: center; padding: 0 2px; }
+.cmd.place-ok { border-color: var(--ok); } .cmd.place-ok .glyph { color: var(--ok); font-size: 1.5rem; }
+.cmd.place-ok.bad { opacity: .5; }
+.cmd.place-cancel .glyph { color: #ffb0a8; }
+/* the standing tap hint at the end of the selection panel (4.4) */
+#panel .taphint { position: absolute; left: 10px; right: 10px; bottom: 4px; font-size: .74rem; color: var(--muted); white-space: nowrap; overflow: hidden;
+  text-overflow: ellipsis; pointer-events: none; text-align: right; text-shadow: 0 1px 1px #000; }
+html.touchui .qitem { width: 44px; height: 44px; }
+html.touchui .qitem:first-child { width: 46px; height: 46px; }
+
+/* ---- touch: the action rail (5.1), shown only with the touch UI; placed per layout below ---- */
+#rail, #modeBar, #placeBar, #inspect, #selMenu, #coach, #lane, #strip, #stripMsg { touch-action: none; }
+#rail { display: none; }
+html.touchui #rail { position: fixed; right: calc(8px + var(--sar)); bottom: calc(184px + var(--sab)); z-index: 6; display: flex; gap: 4px; padding: 3px;
+  border-radius: 6px; border: 1px solid #4b5d72; background: linear-gradient(180deg, #223042ee, #151e29ee); box-shadow: 0 4px 14px #0009; }
+.rmore { display: contents; }
+#moreBtn { display: none; }
+.rb { position: relative; width: 44px; height: 44px; padding: 1px 0 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0;
+  border-radius: 4px; border: 1px solid #50647c; background: linear-gradient(180deg, #2c3a4c, #1a2431); color: #d8e4f0; cursor: pointer; -webkit-touch-callout: none; }
+.rb[hidden] { display: none; }
+.rb .ri { font-style: normal; font-size: 18px; line-height: 1; height: 22px; display: grid; place-items: center; font-weight: 900; }
+.rb .rl { font-size: 10px; line-height: 12px; color: #b4c4d4; white-space: nowrap; }
+.rb.on { border-color: var(--ok); color: var(--ok); box-shadow: 0 0 8px #5dff8666, inset 0 0 0 1px var(--ok); }
+.rb.on .rl { color: var(--ok); }
+.rb.dim { opacity: .45; }
+.rb .badge { position: absolute; top: -6px; right: -6px; min-width: 17px; height: 17px; padding: 0 4px; border-radius: 9px; background: var(--accent2); color: #000;
+  font-size: 10px; line-height: 17px; text-align: center; }
+.rb .dot { position: absolute; top: 3px; right: 3px; width: 9px; height: 9px; border-radius: 50%; background: var(--danger); box-shadow: 0 0 6px var(--danger); }
+.rb .badge[hidden], .rb .dot[hidden] { display: none; }
+#alertBtn .ri { color: #ffb0a8; }
+/* the group chip being held fills a bar before it replaces the group (4.1) */
+html.touchui .grp.hold::after { content: ''; position: absolute; left: 0; bottom: 0; height: 3px; background: var(--fac); animation: chipHold .55s linear forwards; }
+@keyframes chipHold { from { width: 0; } to { width: 100%; } }
+
+/* ---- touch: the mode bar (3.3) and the coach bubble (4.5), centred under the top bar ---- */
+#modeBar, #coach { position: fixed; top: calc(50px + var(--sat)); left: 50%; transform: translateX(-50%); z-index: 9; display: flex; align-items: center; gap: 8px;
+  min-height: 44px; max-width: calc(100vw - 16px - var(--sal) - var(--sar)); padding: 0 0 0 12px; border-radius: 6px; border: 1px solid #3c4b5c;
+  border-left: 3px solid var(--ok); background: linear-gradient(180deg, #17212bf4, #0b1118f4); box-shadow: 0 8px 22px #000b; font-weight: 600; }
+#modeBar[data-mode="attack"] { border-left-color: var(--danger); }
+#modeBar[data-mode="gather"], #modeBar[data-mode="repair"] { border-left-color: var(--accent2); }
+#modeBar[data-mode="queue"] { border-left-color: var(--accent); }
+#modeBar span, #coach span { min-width: 0; }
+#modeBar button, #coach button { flex: none; width: 44px; height: 44px; border: 0; border-left: 1px solid #ffffff18; background: transparent; cursor: pointer; font-size: 1.1rem; }
+#coach { top: calc(100px + var(--sat)); border-left-color: var(--accent2); font-weight: 500; font-size: .9rem; }
+#modeBar[hidden], #coach[hidden], #placeBar[hidden], #inspect[hidden], #selMenu[hidden] { display: none; }
+
+/* ---- touch: the placement bar beside the ghost (2.5); play.js moves it every frame ---- */
+#placeBar { position: fixed; left: 0; top: 0; z-index: 8; display: flex; gap: 6px; }
+#placeBar button { min-width: 52px; height: 44px; padding: 0 8px; border-radius: 5px; border: 1px solid #4b5d72; font-weight: 800; font-size: .9rem; cursor: pointer;
+  background: linear-gradient(180deg, #2c3a4c, #1a2431); box-shadow: 0 4px 12px #000a; }
+#placeOk { border-color: var(--ok) !important; color: #eafff0; background: linear-gradient(180deg, #2f8a48, #1b5a2c) !important; }
+#placeOk.bad { opacity: .5; }
+#placeCancel { color: #ffb0a8; }
+
+/* ---- touch: the info card and hold card (4.3), and the selection-icon menu (4.4) ---- */
+#inspect { position: fixed; left: 0; top: 0; z-index: 15; width: 260px; padding: 8px 10px; border-radius: 6px; border: 1px solid #3c4b5c; border-top: 2px solid var(--fac);
+  background: linear-gradient(180deg, #17212bf6, #0b1118f6); box-shadow: 0 10px 28px #000c; display: flex; flex-direction: column; gap: 6px; }
+#inspect .single { gap: 8px; }
+#inspect .portrait { width: 64px; height: 64px; }
+#inspect .name { font-size: .95rem; }
+#inspect .desc { -webkit-line-clamp: 3; }
+#inspect .itap { font-size: .82rem; color: var(--muted); } #inspect .itap b { color: var(--accent2); }
+#inspect .iacts { display: flex; flex-wrap: wrap; gap: 6px; }
+#inspect .iacts button, #selMenu button { flex: 1 1 auto; min-height: 44px; padding: 0 10px; border-radius: 4px; border: 1px solid #3a4e62; cursor: pointer; font-weight: 600;
+  background: linear-gradient(180deg, #2b3a4a, #18222d); box-shadow: inset 0 1px 0 #ffffff24; }
+@media (max-height: 500px), (max-width: 600px) { #inspect { width: 240px; } }
+#selMenu { position: fixed; left: 0; top: 0; z-index: 16; display: flex; gap: 6px; padding: 6px; border-radius: 6px; border: 1px solid #3c4b5c;
+  background: #0b1118f4; box-shadow: 0 8px 22px #000c; }
+
+/* ======================================================================================================
+   ---- touch: the four layouts (docs/TOUCH.md 1.2, 5.2-5.5). Only under html.touchui; html[data-layout] is set by
+   input-mode.js from the same media queries as layoutClass(), so the CSS and the JS never disagree. Without the touch
+   UI none of this applies and the 900 / 600 / 480 px rules above stand.
+   ====================================================================================================== */
+.touchonly { display: none; }
+html.touchui p.touchonly { display: block; }
+html.touchui .setrow.touchonly { display: flex; }
+/* common (5.1): fonts, 44 px targets, the chips */
+html.touchui .res { font-size: 15px; }
+html.touchui #topbar .ghost { min-width: 44px; min-height: 44px; }
+html.touchui .clock { display: grid; place-items: center; min-width: 44px; min-height: 40px; cursor: pointer; }
+html.touchui .alert, html.touchui #tipSlot, html.touchui #objective { font-size: 13px; }
+html.touchui #tutText, html.touchui #tutPanel .ctl, html.touchui #radio .said span, html.touchui #radioTicker { font-size: 15px; }
+html.touchui .grp { width: 52px; height: 44px; }
+html.touchui #radio.touch .rx { display: none; } /* the whole touch card dismisses on a tap */
+html.touchui #commsLogClose { min-width: 44px; min-height: 44px; }
+html.touchui #tutPanel.touch .chev { min-height: 44px; }
+html.touchui #tutPanel.touch:not(.open) .ctl { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+html.touchui #tutPanel.touch:not(.open) #tutSkipAll { display: none; }
+/* menus and screens (step 7): links, dropdowns, speed buttons and small buttons get 44 px */
+html.touchui .link { min-height: 44px; display: inline-flex; align-items: center; justify-content: center; padding: 0 6px; }
+html.touchui select, html.touchui .field input, html.touchui .inline input, html.touchui .share input { min-height: 44px; }
+html.touchui .speed button, html.touchui .inline button, html.touchui .share button, html.touchui .roomrow button { min-height: 44px; min-width: 44px; }
+html.touchui .fold .link { min-height: 44px; }
+html.touchui[data-layout^="phone"] #skirmish .card > .row:last-child { position: sticky; bottom: -24px; margin: 0 -26px -24px; padding: 10px 26px 12px;
+  background: linear-gradient(180deg, #121a2300, #121a23 30%); z-index: 1; }
+/* the campaign briefing and debrief on phones: Begin / Continue stay in reach without scrolling past the dialogue */
+html.touchui[data-layout^="phone"] :is(#briefing, #debrief) .card > .row:last-child { position: sticky; bottom: -24px; margin: 0 -26px -24px; padding: 10px 26px 12px;
+  background: linear-gradient(180deg, #0f161e00, #0f161e 30%); z-index: 1; }
+@media (max-width: 600px) {
+  html.touchui[data-layout^="phone"] :is(#briefing, #debrief) .card > .row:last-child { bottom: -16px; margin: 0 -14px -16px; padding: 10px 14px 12px; }
+}
+
+/* the message lane (5.1): Hud moves the shown items into it; one at a time on phones, a stack on tablets */
+#lane { display: none; }
+html.touchui #lane { display: flex; position: fixed; z-index: 9; top: calc(50px + var(--sat)); left: 50%; transform: translateX(-50%); width: min(560px, calc(100vw - 760px));
+  flex-direction: column; gap: 4px; pointer-events: none; }
+html.touchui #lane[data-mode="one"] { width: min(560px, calc(100vw - 16px - var(--sal) - var(--sar))); }
+html.touchui[data-layout="phoneL"] #lane { left: calc(120px + var(--sal)); right: calc(176px + var(--sar)); width: auto; transform: none; }
+html.touchui[data-layout="phoneP"] #lane { left: calc(6px + var(--sal)); right: calc(68px + var(--sar)); width: auto; transform: none; }
+#lane > * { pointer-events: auto; position: relative !important; inset: auto !important; transform: none !important; width: auto !important; max-width: none !important; margin: 0 !important; }
+.laneHide { display: none !important; }
+#lane > #alerts { pointer-events: none; align-items: stretch; }
+#lane #alerts .alert { text-align: center; }
+#lane #alerts .alert.loc { pointer-events: auto; cursor: pointer; }
+#lane #alerts .alert.loc::after { content: ' ›'; color: var(--accent); }
+#lane > #objective { display: block; text-align: center; padding: 8px 10px; background: #0b1118e8; border-radius: 4px; color: #d7e3ee; pointer-events: none; }
+#lane > #tipSlot { pointer-events: none; }
+#lane > #radioTicker { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+#lane > #tutPanel { z-index: auto; }
+
+/* the info strip and its sheet (4.4): phones only */
+#strip, #sheet { display: none; }
+html.touchui[data-layout^="phone"] #strip { display: flex; position: fixed; z-index: 6; height: 48px; align-items: center; gap: 6px; padding: 0 0 0 6px;
+  border-radius: 6px; border: 1px solid #3c4b5c; border-top: 2px solid var(--fac); background: linear-gradient(180deg, #17212bee, #0b1118ee); box-shadow: 0 6px 18px #000a; }
+#stripMain { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: 6px; height: 100%; overflow: hidden; }
+#stripMain .shint { color: var(--muted); font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#stripMain .sp { width: 36px; height: 36px; border-radius: 4px; flex: none; }
+#stripMain .sn { min-width: 0; flex: 0 1 auto; display: flex; flex-direction: column; gap: 3px; max-width: 150px; }
+#stripMain .sn b { font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#stripMain .sn .hpbar { height: 8px; width: 100px; } #stripMain .sn .hpbar span { display: none; }
+#stripMain .squeue { display: flex; gap: 3px; flex: none; }
+html.touchui #stripMain .qitem, html.touchui #stripMain .qitem:first-child { width: 44px; height: 44px; }
+#stripMain .chips { display: flex; gap: 4px; overflow-x: auto; touch-action: pan-x; height: 100%; align-items: center; scrollbar-width: none; flex: 1 1 auto; min-width: 0; }
+#stripMain .chips::-webkit-scrollbar { display: none; }
+.tchip { flex: none; position: relative; height: 44px; min-width: 52px; display: flex; align-items: center; gap: 2px; padding: 0 8px 0 2px; border-radius: 4px; border: 1px solid #34465a;
+  background: radial-gradient(circle at 50% 35%, #1d2a38, #080c11 80%); cursor: pointer; touch-action: pan-x; -webkit-touch-callout: none; }
+.tchip img { width: 34px; height: 34px; }
+.tchip b { font-size: 13px; }
+.tchip.hold::after { content: ''; position: absolute; left: 0; bottom: 0; height: 3px; background: var(--danger); animation: chipHold .45s linear forwards; }
+#stripHint { flex: 0 1 auto; min-width: 0; max-width: 45%; font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; pointer-events: none; }
+#stripHint:empty { display: none; }
+#stripInfo { flex: none; width: 44px; height: 44px; border: 0; border-left: 1px solid #ffffff18; background: transparent; font-size: 1.2rem; cursor: pointer; }
+#stripInfo.on { color: var(--accent); }
+#stripMsg { position: absolute; inset: 0; display: flex; align-items: center; gap: 6px; padding-left: 10px; border-radius: 6px; background: #1a2430f8; font-weight: 600; font-size: 13px; }
+#stripMsg[hidden] { display: none; }
+#stripMsg.warn { color: #ffd76a; } #stripMsg.danger { color: #ff8a80; }
+#stripMsg span { flex: 1; min-width: 0; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; line-height: 1.25; }
+#stripMsg button { flex: none; width: 44px; height: 44px; border: 0; border-left: 1px solid #ffffff18; background: transparent; cursor: pointer; }
+#stripMsg:not(.dismiss) button { display: none; }
+html.touchui[data-layout^="phone"] #sheet:not([hidden]) { display: block; position: fixed; z-index: 14; max-height: 60vh; max-height: 60dvh; overflow-y: auto; touch-action: pan-y; padding: 10px;
+  border-radius: 6px; border: 1px solid #3c4b5c; border-top: 2px solid var(--fac); background: linear-gradient(180deg, #17212bf8, #0b1118f8); box-shadow: 0 10px 28px #000c; }
+#sheet .single, #sheet .multi { height: auto; }
+#sheet .mini-unit { width: 44px; height: 44px; }
+
+/* desk (5.2): today's bottom HUD; chips on the panel, the rail as a row above the card */
+html.touchui[data-layout="desk"] #groups { left: calc(216px + var(--sal)); bottom: calc(162px + var(--sab)); }
+html.touchui[data-layout="desk"] #rail { right: calc(8px + var(--sar)); bottom: calc(184px + var(--sab)); }
+
+/* compact (5.3): tablet sizes in a narrower bottom HUD */
+html.touchui[data-layout="compact"] #bottom { grid-template-columns: 168px 1fr 268px; grid-template-rows: none; height: calc(184px + var(--sab)); }
+html.touchui[data-layout="compact"] #mmWrap { width: 168px; height: 168px; grid-row: auto; }
+html.touchui[data-layout="compact"] #panel { display: block; height: 140px; }
+html.touchui[data-layout="compact"] #card { height: 164px; grid-column: auto; }
+html.touchui[data-layout="compact"] #groups { left: calc(184px + var(--sal)); bottom: calc(152px + var(--sab)); }
+html.touchui[data-layout="compact"] #rail { right: calc(8px + var(--sar)); bottom: calc(176px + var(--sab)); }
+html.touchui[data-layout="compact"] #commsStack, html.touchui[data-layout="compact"] #chatWrap { bottom: calc(232px + var(--sab)); top: auto; }
+
+/* phones (5.4, 5.5): no bottom strip; the panels sit in edge columns or a dock, the card flows */
+html.touchui[data-layout^="phone"] #bottom { display: block; height: 0; padding: 0; grid-template-columns: none; }
+html.touchui[data-layout^="phone"] #panel { display: none; }
+html.touchui[data-layout^="phone"] .cmd.empty { display: none; }
+html.touchui[data-layout^="phone"] #topbar { gap: 4px; padding: calc(2px + var(--sat)) calc(6px + var(--sar)) 2px 6px; }
+html.touchui[data-layout^="phone"] #topbar .ghost { min-height: 40px; padding: 2px 6px; }
+html.touchui[data-layout^="phone"] #topbar .lbl { display: none; }
+html.touchui[data-layout^="phone"] .res { min-width: 0; gap: 4px; padding: 3px 6px; }
+html.touchui[data-layout^="phone"] #commsStack { top: auto; bottom: auto; }
+html.touchui[data-layout^="phone"] #objective { display: none; }
+html.touchui[data-layout^="phone"] #lane > #objective { display: block; }
+/* phoneL: minimap and chips on the left, rail and card on the right, the strip between them */
+html.touchui[data-layout="phoneL"] #mmWrap { position: fixed; left: calc(6px + var(--sal)); bottom: calc(6px + var(--sab)); width: 108px; height: 108px; }
+html.touchui[data-layout="phoneL"] #card { position: fixed; right: calc(6px + var(--sar)); bottom: calc(6px + var(--sab)); width: 164px; height: 152px;
+  grid-template-columns: repeat(3, 1fr); grid-template-rows: none; grid-auto-rows: 44px; align-content: start; }
+html.touchui[data-layout="phoneL"] #groups { left: calc(6px + var(--sal)); bottom: calc(120px + var(--sab)); display: grid; grid-template-columns: 52px 52px; }
+html.touchui[data-layout="phoneL"] #rail { right: calc(6px + var(--sar)); bottom: calc(162px + var(--sab)); width: 164px; display: grid; grid-template-columns: 1fr 1fr;
+  border-bottom: 2px solid #8aa0b8; }
+html.touchui[data-layout="phoneL"] .rb { width: auto; flex-direction: row; gap: 5px; padding: 0 4px; }
+html.touchui[data-layout="phoneL"] #strip, html.touchui[data-layout="phoneL"] #sheet { left: calc(120px + var(--sal)); right: calc(176px + var(--sar)); }
+html.touchui[data-layout="phoneL"] #strip { bottom: calc(6px + var(--sab)); }
+html.touchui[data-layout="phoneL"] #sheet { bottom: calc(60px + var(--sab)); }
+html.touchui[data-layout="phoneL"] #chatWrap { left: calc(120px + var(--sal)); right: calc(176px + var(--sar)); width: auto; bottom: calc(110px + var(--sab)); }
+/* phoneP: the dock (strip, then minimap beside chips over the card), the rail upright on the right */
+html.touchui[data-layout="phoneP"] #mmWrap { position: fixed; left: calc(6px + var(--sal)); bottom: calc(6px + var(--sab)); width: 112px; height: 112px; grid-row: auto; }
+html.touchui[data-layout="phoneP"] #card { position: fixed; left: calc(124px + var(--sal)); right: calc(6px + var(--sar)); bottom: calc(6px + var(--sab)); width: auto; height: 112px;
+  grid-column: auto; grid-template-columns: repeat(5, 1fr); grid-template-rows: none; grid-auto-rows: 48px; align-content: start; }
+html.touchui[data-layout="phoneP"] #groups { left: calc(124px + var(--sal)); right: calc(6px + var(--sar)); bottom: calc(122px + var(--sab)); display: grid; grid-template-columns: repeat(4, 1fr); }
+html.touchui[data-layout="phoneP"] .grp { width: auto; }
+html.touchui[data-layout="phoneP"] #strip, html.touchui[data-layout="phoneP"] #sheet { left: calc(6px + var(--sal)); right: calc(6px + var(--sar)); }
+html.touchui[data-layout="phoneP"] #strip { bottom: calc(172px + var(--sab)); }
+html.touchui[data-layout="phoneP"] #sheet { bottom: calc(226px + var(--sab)); }
+html.touchui[data-layout="phoneP"] #rail { right: calc(6px + var(--sar)); bottom: calc(226px + var(--sab)); flex-direction: column; }
+html.touchui[data-layout="phoneP"] .rb { width: 48px; }
+/* a portrait strip is too narrow for one line of instructions: the empty-selection hint and the tap hint wrap to two */
+html.touchui[data-layout="phoneP"] #stripMain .shint, html.touchui[data-layout="phoneP"] #stripHint { white-space: normal; display: -webkit-box;
+  -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; line-height: 1.2; font-size: 12px; overflow-wrap: anywhere; }
+html.touchui[data-layout="phoneP"] #stripHint { max-width: 55%; font-size: 11px; }
+html.touchui[data-layout="phoneP"] #stripHint:empty { display: none; }
+html.touchui[data-layout="phoneP"] #chatWrap { left: calc(6px + var(--sal)); right: calc(68px + var(--sar)); width: auto; bottom: calc(232px + var(--sab)); }
+/* narrow phones (iPhone SE, mini): a smaller minimap and 40x44 card buttons (5.5) */
+@media (max-width: 379px) {
+  html.touchui[data-layout="phoneP"] #mmWrap { width: 100px; height: 100px; }
+  html.touchui[data-layout="phoneP"] #card { left: calc(112px + var(--sal)); height: 104px; grid-auto-rows: 44px; }
+  html.touchui[data-layout="phoneP"] #groups { left: calc(112px + var(--sal)); bottom: calc(114px + var(--sab)); }
+  html.touchui[data-layout="phoneP"] #strip { bottom: calc(164px + var(--sab)); }
+  html.touchui[data-layout="phoneP"] #sheet, html.touchui[data-layout="phoneP"] #rail { bottom: calc(218px + var(--sab)); }
+  html.touchui[data-layout="phoneP"] .cmd .cost .fx { display: none; }
+}
+/* a short screen: the rail keeps Select, Army and Clear; Idle, Alert and Queue move behind ⋯ (an overlay) */
+@media (max-height: 359px) {
+  html.touchui[data-layout="phoneL"] .rmore { display: none; }
+  html.touchui[data-layout="phoneL"] #moreBtn { display: flex; }
+}
+@media (max-height: 619px) {
+  html.touchui[data-layout="phoneP"] .rmore { display: none; }
+  html.touchui[data-layout="phoneP"] #moreBtn { display: flex; }
+}
+html.touchui #rail.more-open .rmore { display: flex; position: absolute; right: calc(100% + 6px); bottom: 0; flex-direction: column; gap: 4px; padding: 3px;
+  border-radius: 6px; border: 1px solid #4b5d72; background: linear-gradient(180deg, #223042f4, #151e29f4); box-shadow: 0 6px 18px #000b; }
+html.touchui #rail.more-open .rmore .rb { width: 76px; flex-direction: row; gap: 5px; }
+#moreBtn.on { border-color: var(--accent); }
+#groups[hidden] { display: none !important; }
+/* ---- touch: stage 3 fixes from the layout e2e (8.3 steps 1-3) ---- */
+/* 44 px targets on phones too: the top bar buttons and the tablet selection icons */
+html.touchui[data-layout^="phone"] #topbar .ghost { min-height: 44px; min-width: 44px; }
+html.touchui .mini-unit { width: 44px; height: 44px; }
+/* a short landscape phone: the rail is one row (Select, Army, Clear, ⋯) of 44 px buttons, wider than the card */
+@media (max-height: 359px) {
+  html.touchui[data-layout="phoneL"] #rail { width: auto; grid-template-columns: repeat(4, 44px); }
+  html.touchui[data-layout="phoneL"] .rb { width: 44px; flex-direction: column; gap: 0; padding: 1px 0 0; }
+  html.touchui[data-layout="phoneL"] #rail.more-open .rmore .rb { width: 76px; flex-direction: row; gap: 5px; }
+  html.touchui[data-layout="phoneL"] #strip, html.touchui[data-layout="phoneL"] #sheet, html.touchui[data-layout="phoneL"] #lane { right: calc(206px + var(--sar)); }
+}
+/* phones: the collapsed tutorial panel is one 44 px line (the next action, Continue when it is offered, the chevron) */
+html.touchui[data-layout^="phone"] #tutPanel.touch:not(.open) { padding: 0 0 0 10px; min-height: 44px; align-items: center; }
+html.touchui[data-layout^="phone"] #tutPanel.touch:not(.open) .face,
+html.touchui[data-layout^="phone"] #tutPanel.touch:not(.open) #tutTitle,
+html.touchui[data-layout^="phone"] #tutPanel.touch:not(.open) #tutCount,
+html.touchui[data-layout^="phone"] #tutPanel.touch:not(.open) #tutExtra { display: none; }
+html.touchui[data-layout^="phone"] #tutPanel.touch:not(.open) .tbody { flex-direction: row; align-items: center; gap: 6px; }
+html.touchui[data-layout^="phone"] #tutPanel.touch:not(.open) #tutControl { order: 1; flex: 1 1 auto; min-width: 0; }
+html.touchui[data-layout^="phone"] #tutPanel.touch:not(.open) .tbtns { order: 2; margin: 0; flex-wrap: nowrap; }
+html.touchui[data-layout^="phone"] #tutPanel.touch:not(.open) .tbtns:not(:has(.tb:not([hidden]):not(#tutSkipAll))) { display: none; }
+html.touchui[data-layout^="phone"] #tutPanel.touch:not(.open) .thead { order: 3; }
+html.touchui[data-layout^="phone"] #tutPanel.touch:not(.open) #tutChev { margin: 0; }
+html.touchui[data-layout^="phone"] #tutPanel.touch:not(.open) #tutConfirm { order: 4; }
+html.touchui[data-layout^="phone"] #tutPanel.touch:not(.open):has(#tutControl[hidden]) #tutTitle { display: inline; flex: 1 1 auto; }
+html.touchui[data-layout^="phone"] #tutPanel.touch:not(.open):has(#tutControl[hidden]) .thead { order: 0; flex: 1 1 auto; }
+/* the tablet lane stack is centred, min(560px, 100vw - 760px) wide: the objective at the top right stays clear of it */
+html.touchui:not([data-layout^="phone"]) #objective { max-width: min(360px, calc(50vw - min(280px, 50vw - 380px) - 20px - var(--sar))); }
+#ctlRow .seg { flex-wrap: wrap; justify-content: flex-end; }
+/* the pause menu on a landscape phone: two columns (play on the left, controls and leaving on the right), so
+   Surrender and Quit stay on a 390 px high screen; it still scrolls on smaller ones */
+html.touchui[data-layout="phoneL"] #menu { padding-top: calc(8px + var(--sat)); padding-bottom: calc(8px + var(--sab)); }
+html.touchui[data-layout="phoneL"] #menu .card { width: min(780px, 100%); display: grid; grid-template-columns: 1fr 1fr; grid-auto-flow: row dense;
+  column-gap: 16px; row-gap: 8px; padding: 12px 18px; align-items: center; }
+html.touchui[data-layout="phoneL"] #menu .card > h2, html.touchui[data-layout="phoneL"] #menu .card > .keys { grid-column: 1 / -1; margin: 0; }
+html.touchui[data-layout="phoneL"] #menu .card > h2 { font-size: 1.2rem; }
+html.touchui[data-layout="phoneL"] #menuResume, html.touchui[data-layout="phoneL"] #speedRow, html.touchui[data-layout="phoneL"] #menuSound,
+html.touchui[data-layout="phoneL"] #silentHint { grid-column: 1; margin: 0; }
+html.touchui[data-layout="phoneL"] #ctlRow, html.touchui[data-layout="phoneL"] #menuSurrender, html.touchui[data-layout="phoneL"] #surConfirm,
+html.touchui[data-layout="phoneL"] #menuQuit { grid-column: 2; margin: 0; }
+html.touchui[data-layout="phoneL"] #ctlRow > span { display: none; }

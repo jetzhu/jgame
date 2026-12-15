@@ -300,3 +300,28 @@ test('storyMinMs does not lengthen event lines', () => {
   assert.deepEqual(d.update(g, [], all, 12000).lines.map((l) => l.id), ['e']);
   assert.deepEqual(d.current(12000 + lineMs('line e')).radio, null);
 });
+
+test('setStoryMinMs changes the touch hold from the next line; hold() pauses the line on show (TOUCH.md 7.1)', () => {
+  const g = game();
+  g.tick = 5 * SEC;
+  const script = [say('open', { k: 'start', sec: 5 }), say('mil1', { k: 'start', sec: 5 }), say('host1', { k: 'start', sec: 5 })];
+  const d = createDirector({ script, seat: 0, seed: 1 });
+  const first = d.update(g, [], all, 0).lines;
+  assert.deepEqual(first.map((l) => l.id), ['open']);
+  d.setStoryMinMs(12000); // the player picked up a finger: the next line holds 12 s
+  const t1 = first[0].ms;
+  assert.deepEqual(d.update(g, [], all, t1).lines.map((l) => l.id), ['mil1']);
+  assert.deepEqual(d.update(g, [], all, t1 + 11999).lines, []);
+  // the lane shows the mode bar for 5 s: the story line is held, its timer does not run
+  d.hold(true, t1 + 1000);
+  assert.deepEqual(d.update(g, [], all, t1 + 5000).lines, [], 'held');
+  assert.equal(d.current(t1 + 5500).radio.id, 'mil1');
+  d.hold(false, t1 + 6000);
+  assert.deepEqual(d.update(g, [], all, t1 + 12500).lines, [], 'not at its old end');
+  assert.deepEqual(d.update(g, [], all, t1 + 16999).lines, [], 'runs 5 s late');
+  assert.deepEqual(d.update(g, [], all, t1 + 17000).lines.map((l) => l.id), ['host1']);
+  // back to the mouse: lines keep their own time again
+  d.setStoryMinMs(0);
+  d.dismiss();
+  assert.equal(d.current(t1 + 17001).radio, null);
+});

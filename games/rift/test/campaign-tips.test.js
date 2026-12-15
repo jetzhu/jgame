@@ -46,3 +46,21 @@ test('tipShown marks a tip seen and no longer left to teach', () => {
   assert.deepEqual(p.tutorialTips, ['amove']);
   assert.equal(p.comms, 'all');
 });
+
+test('the variant is picked per update (ctx.touch), and both words come back for the caller (TOUCH.md 7.4)', () => {
+  const t = createTips();
+  const a = t.update({ idleWorker: true, touch: false }, 0);
+  assert.equal(a.id, 'idle');
+  assert.equal(a.text, TIPS.idle.text);
+  assert.equal(a.mouse, TIPS.idle.text);
+  assert.equal(a.touch, TIPS.idle.touch);
+  const b = createTips().update({ idleWorker: true, touch: true }, 0);
+  assert.equal(b.id, 'touch', 'touch only: the touch tip first');
+  assert.equal(createTips().update({ damaged: true, idleNow: true, touch: true }, 0).id, 'touch');
+});
+
+test('the army tip: touch only, in the second campaign battle', () => {
+  assert.equal(createTips({ seen: ['touch'] }).update({ touch: true, second: true }, 0).id, 'army');
+  assert.equal(createTips({ seen: ['touch'] }).update({ touch: false, second: true }, 0), null);
+  assert.equal(createTips({ seen: ['touch'] }).update({ touch: true, second: false }, 0), null);
+});

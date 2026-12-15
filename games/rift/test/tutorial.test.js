@@ -24,7 +24,7 @@ function makeBot(session) {
       return {
         game: g, sel: bot.sel.map((id) => g.byId.get(id)).filter((e) => e && !e.dead), cam: bot.cam,
         view: { x0: bot.cam[0] - 30, x1: bot.cam[0] + 30, y0: bot.cam[1] - 16, y1: bot.cam[1] + 16 },
-        groups: bot.groups, used: bot.used, ui: bot.ui, touch: false,
+        groups: bot.groups, used: bot.used, ui: bot.ui, touch: !!bot.touch,
       };
     },
   };
@@ -301,6 +301,7 @@ test('the scripted wave goes out once, even after a go-back failsafe returns to 
   t.bot.sel = t.bot.groups[1].slice();
   Object.assign(t.bot.used, { pan: true, minimap: true, group1recall: true });
   const waves = (outs) => allCmds(outs).filter((c) => c.t === 'spawn' && c.seat === 1);
+  // the mouse: four Riflemen send the wave at once
   const first = t.run(0.5);
   assert.equal(waves(first).length, 1, 'the wave goes out');
   assert.equal(t.tut.step, 14);
@@ -316,6 +317,25 @@ test('the scripted wave goes out once, even after a go-back failsafe returns to 
   // the saved state keeps it too
   const again = createTutorial({ restore: t.tut.save() });
   assert.deepEqual(again.state.kept, t.tut.state.kept);
+});
+
+test('the scripted wave on touch: the fourth Rifleman gets 15 s to join the others (the mouse keeps the old pacing)', () => {
+  const setup = (g) => {
+    _test.spawnBuilding(g, 'f_supply', 0, 14, 7, true);
+    _test.spawnBuilding(g, 'f_barracks', 0, 16, 12, true);
+    _test.spawnBuilding(g, 'f_extract', 0, 13, 3, true);
+    _test.recount(g);
+    for (let i = 0; i < 4; i++) _test.spawnUnit(g, 'f_rifle', 0, HOME[0] * TILE + 128 + i * 64, (HOME[1] + 2) * TILE + 128);
+    _test.recount(g);
+  };
+  const t = at(14, setup);
+  t.bot.touch = true;
+  t.bot.groups = { 1: own(t.g, 'f_rifle').map((e) => e.id) };
+  t.bot.sel = t.bot.groups[1].slice();
+  Object.assign(t.bot.used, { pan: true, minimap: true, group1recall: true });
+  const waves = (outs) => allCmds(outs).filter((c) => c.t === 'spawn' && c.seat === 1);
+  assert.equal(waves(t.run(14)).length, 0, 'not before 15 s');
+  assert.equal(waves(t.run(1.5)).length, 1, 'the wave goes out');
 });
 
 test('failsafe: the Command Yard destroyed ends the battle as a drill and restarts', () => {
@@ -386,4 +406,168 @@ test('the tutorial state saves and restores; every step has text and highlights 
   }
   assert.ok(spot(t.g, 'f_barracks'));
   assert.equal(STEPS[WIN_STEP].paused, undefined);
+});
+
+// ---------------------------------------------------------------- touch texts (docs/TOUCH.md 7.3, 8.2)
+import { touchNow, buildState, stalledSite, helpers } from '../src/campaign/tutorial.js';
+import { TUTORIAL as STORY_TUTORIAL, TIPS as STORY_TIPS } from '../src/campaign/story.js';
+
+const MOUSE_WORDS = /\bclick|right-click|Shift|\bpress\b|\bkeys?\b/i;
+
+test('touch texts: a step whose text names mouse words has textTouch; a step with done has doneTouch', () => {
+  for (const [i, T] of TEXT.steps.entries()) {
+    if (MOUSE_WORDS.test(T.text || '')) assert.ok(T.textTouch, `step ${i} needs textTouch: "${T.text}"`);
+    if (T.done) assert.ok(T.doneTouch, `step ${i} needs doneTouch`);
+  }
+});
+
+test('touch texts lint: no mouse words, and the rail is "the rail", never "on the right"', () => {
+  const texts = [];
+  for (const [where, steps] of [['LOCAL', TEXT.steps], ['story', STORY_TUTORIAL.steps]]) {
+    steps.forEach((T, i) => {
+      for (const f of ['touch', 'textTouch', 'doneTouch', 'extraTouch']) if (T[f]) texts.push([`${where} step ${i}.${f}`, T[f]]);
+      for (const [k, v] of Object.entries(T.now || {})) texts.push([`${where} step ${i}.now.${k}`, v]);
+    });
+  }
+  for (const [id, T] of Object.entries(STORY_TIPS)) {
+    if (T.touch) texts.push([`TIPS.${id}.touch`, T.touch]);
+    if (id === 'touch' || id === 'army') texts.push([`TIPS.${id}.text`, T.text]);
+  }
+  assert.ok(texts.length > 40);
+  for (const [where, t] of texts) {
+    assert.ok(!MOUSE_WORDS.test(t), `${where}: "${t}"`);
+    assert.ok(!/on the right/i.test(t), `${where}: "${t}"`);
+    if (/\.now\./.test(where)) assert.ok(t.length <= 30, `${where} is a micro-action of at most 30 characters: "${t}"`);
+  }
+});
+
+test('touchNow returns a key of the step\'s `now` for every state, and confirm while the touch placement is up', () => {
+  const session = new LocalSession(tutorialSetup('T'), 0);
+  const g = session.game;
+  const worker = g.ents.find((e) => e.owner === 0 && e.t === 'f_worker');
+  const hub = g.ents.find((e) => e.owner === 0 && e.t === 'f_hub');
+  const ctx = (over = {}) => ({ game: g, sel: [], cam: HOME, view: { x0: 0, y0: 0, x1: 40, y1: 30 }, groups: {}, used: {}, ui: { sub: null, mode: null }, touch: true, ...over });
+  for (const i of [7, 8, 9]) {
+    const type = { 7: 'f_supply', 8: 'f_extract', 9: 'f_barracks' }[i];
+    const states = [ctx(), ctx({ sel: [worker] }), ctx({ sel: [worker], ui: { sub: 'build', mode: null } }), ctx({ sel: [worker], ui: { sub: 'build', mode: { k: 'build', type } } })];
+    assert.deepEqual(states.map((c) => buildState(c, type)), ['select', 'build', 'pick', 'place']);
+    for (const c of states) { const k = touchNow(i, c); assert.ok(TEXT.steps[i].now[k], `step ${i}: ${k}`); }
+    const placing = ctx({ sel: [worker], ui: { sub: 'build', mode: { k: 'build', type }, place: { type } } });
+    assert.equal(touchNow(i, placing), 'confirm');
+    assert.ok(TEXT.steps[i].now.confirm);
+  }
+  const cases = [[4, ctx()], [4, ctx({ ui: { box: true } })], [6, ctx()], [6, ctx({ sel: [hub] })], [10, ctx()], [11, ctx()], [13, ctx()], [15, ctx()],
+    [15, ctx({ sel: [worker] })], [15, ctx({ sel: [worker], ui: { mode: { k: 'repair' } } })], [16, ctx()]];
+  for (const [i, c] of cases) { const k = touchNow(i, c); assert.ok(TEXT.steps[i].now[k], `step ${i}: ${k}`); }
+  assert.equal(touchNow(3, ctx()), null);
+  // the view: the touch words, the micro-action, the extra line
+  const tut = createTutorial({ restore: { step: 4, mark: { tick: 0 }, done: [0, 1, 2, 3], skipped: [] } });
+  const v = tut.view(ctx());
+  assert.equal(v.now, TEXT.steps[4].now.toggle);
+  assert.equal(v.control, TEXT.steps[4].touch);
+  assert.equal(v.extra, TEXT.steps[4].extraTouch);
+  assert.equal(tut.view(ctx({ touch: false })).now, '');
+});
+
+test('step 9: a Habitat left unfinished (its Engineer sent to build the pump) is pointed out, with the touch micro-action', () => {
+  const session = new LocalSession(tutorialSetup('T'), 0);
+  const g = session.game;
+  const ws = g.ents.filter((e) => e.owner === 0 && e.t === 'f_worker');
+  const at = findPlacement(g, 0, 'f_supply', HOME[0], HOME[1], 18, 1);
+  session.send({ t: 'build', ids: [ws[0].id], type: 'f_supply', tx: at[0], ty: at[1] });
+  for (let i = 0; i < 40 * SEC && !g.ents.some((e) => e.t === 'f_supply' && !e.dead); i++) session.tick();
+  const site = g.ents.find((e) => e.t === 'f_supply' && !e.dead);
+  assert.ok(site && !site.done, 'a Habitat site');
+  const ctx = (over = {}) => ({ game: g, sel: [], cam: HOME, view: { x0: 0, y0: 0, x1: 40, y1: 30 }, groups: {}, used: {}, ui: { sub: null, mode: null }, touch: true, ...over });
+  // its builder at work: not stalled, the usual wait line
+  assert.equal(stalledSite(helpers(ctx()), 'f_supply'), null);
+  assert.equal(STEPS[9].extra(helpers(ctx())), TEXT.steps[9].wait);
+  // the same Engineer told to build the pump: the site is left as it is
+  const v = g.ents.find((e) => e.t === 'vent' && !e.link);
+  session.send({ t: 'build', ids: [ws[0].id], type: 'f_extract', tx: v.tx, ty: v.ty });
+  session.tick();
+  const h = helpers(ctx());
+  assert.equal(stalledSite(h, 'f_supply'), site);
+  assert.equal(STEPS[9].extra(h), TEXT.steps[9].stalledTouch);
+  assert.equal(STEPS[9].extra(helpers(ctx({ touch: false }))), TEXT.steps[9].stalled);
+  // nothing selected: a free Engineer (not the pump's builder) and the site are marked; an Engineer selected: the site
+  const hl = STEPS[9].hl(h).flatMap((x) => x.ents || []);
+  assert.ok(hl.includes(site.id) && !hl.includes(ws[0].id), JSON.stringify(hl));
+  assert.equal(touchNow(9, ctx()), 'select');
+  const free = g.byId.get(hl.find((id) => id !== site.id));
+  assert.equal(touchNow(9, ctx({ sel: [free] })), 'help');
+  assert.ok(TEXT.steps[9].now.help);
+  assert.deepEqual(STEPS[9].hl(helpers(ctx({ sel: [free] }))), [{ ents: [site.id] }]);
+  // an Engineer sent to help: no longer stalled
+  session.send({ t: 'smart', ids: [free.id], x: site.x, y: site.y, target: site.id, q: false });
+  session.tick();
+  assert.equal(stalledSite(helpers(ctx()), 'f_supply'), null);
+});
+
+test('step 11: a Barracks left unfinished (its Engineer sent into the pump) is pointed out too', () => {
+  const session = new LocalSession(tutorialSetup('T'), 0);
+  const g = session.game;
+  g.players[0].ore = 2000;
+  const ws = g.ents.filter((e) => e.owner === 0 && e.t === 'f_worker');
+  const at = findPlacement(g, 0, 'f_supply', HOME[0], HOME[1], 18, 1);
+  session.send({ t: 'build', ids: [ws[0].id], type: 'f_supply', tx: at[0], ty: at[1] });
+  for (let i = 0; i < 120 * SEC && !g.ents.some((e) => e.t === 'f_supply' && e.done); i++) session.tick();
+  const bt = findPlacement(g, 0, 'f_barracks', HOME[0], HOME[1], 18, 1);
+  session.send({ t: 'build', ids: [ws[1].id], type: 'f_barracks', tx: bt[0], ty: bt[1] });
+  for (let i = 0; i < 40 * SEC && !g.ents.some((e) => e.t === 'f_barracks' && !e.dead); i++) session.tick();
+  const site = g.ents.find((e) => e.t === 'f_barracks' && !e.dead);
+  assert.ok(site && !site.done, 'a Barracks site');
+  const ctx = (over = {}) => ({ game: g, sel: [], cam: HOME, view: { x0: 0, y0: 0, x1: 40, y1: 30 }, groups: {}, used: {}, ui: { sub: null, mode: null }, touch: true, ...over });
+  assert.equal(STEPS[11].extra(helpers(ctx())), '');
+  session.send({ t: 'stop', ids: [ws[1].id] });
+  session.tick();
+  const h = helpers(ctx());
+  assert.equal(stalledSite(h, 'f_barracks'), site);
+  assert.equal(STEPS[11].extra(h), TEXT.steps[11].stalledTouch);
+  assert.equal(touchNow(11, ctx()), 'worker');
+  assert.equal(touchNow(11, ctx({ sel: [ws[2]] })), 'help');
+  for (const k of ['worker', 'help']) assert.ok(TEXT.steps[11].now[k]);
+  assert.ok(STEPS[11].hl(h).some((x) => (x.ents || []).includes(site.id)));
+});
+
+test('step 16 on touch: "Train more Riflemen" with fewer than three, "Tap Army on the rail" once group 1 is gone', () => {
+  const session = new LocalSession(tutorialSetup('T'), 0);
+  const g = session.game;
+  const ctx = (over = {}) => ({ game: g, sel: [], cam: HOME, view: { x0: 0, y0: 0, x1: 40, y1: 30 }, groups: {}, used: {}, ui: { sub: null, mode: null }, touch: true, ...over });
+  assert.equal(touchNow(16, ctx()), 'train');
+  session.system({ t: 'spawn', seat: 0, type: 'f_rifle', n: 3, tx: HOME[0] + 4, ty: HOME[1] + 4 });
+  session.tick();
+  const rifles = g.ents.filter((e) => !e.dead && e.owner === 0 && e.t === 'f_rifle');
+  assert.equal(rifles.length, 3);
+  assert.equal(touchNow(16, ctx()), 'army');
+  assert.deepEqual(STEPS[16].hl(helpers(ctx())), [{ dom: '#armyBtn', touch: true }]);
+  assert.deepEqual(STEPS[16].hl(helpers(ctx({ touch: false }))), [{ dom: '#grp1' }]);
+  assert.equal(touchNow(16, ctx({ groups: { 1: [rifles[0].id] } })), 'recall');
+  assert.equal(touchNow(16, ctx({ sel: rifles })), 'arm');
+  for (const k of ['train', 'army', 'recall', 'arm', 'order']) assert.ok(TEXT.steps[16].now[k], k);
+});
+
+test('failsafe: Engineers crewing a pump (flux) do not count as mining ore, so the loan still comes', () => {
+  const t = at(11, (g) => { g.players[0].ore = 0; });
+  const crew = (g) => {
+    g.players[0].ore = 0;
+    const pump = g.ents.find((e) => e.owner === 0 && e.t === 'f_hub'); // stands in for the pump: any gather target that is not ore
+    for (const w of g.ents.filter((e) => e.owner === 0 && e.t === 'f_worker')) w.orders = [{ k: 'gather', target: pump.id, ph: 1 }];
+  };
+  const outs = t.run(18, crew);
+  assert.equal(allCmds(outs).filter((c) => c.t === 'grant').length, 1, 'a loan for the Riflemen');
+});
+
+test('step 14 on touch: Army on the rail first (every Rifleman, also those trained after group 1), then the ground', () => {
+  const session = new LocalSession(tutorialSetup('T'), 0);
+  const g = session.game;
+  session.system({ t: 'spawn', seat: 0, type: 'f_rifle', n: 4, tx: HOME[0] + 4, ty: HOME[1] + 4 });
+  session.tick();
+  const r = g.ents.filter((e) => !e.dead && e.owner === 0 && e.t === 'f_rifle');
+  const ctx = (over = {}) => ({ game: g, sel: [], cam: HOME, view: { x0: 0, y0: 0, x1: 40, y1: 30 }, groups: {}, used: {}, ui: { sub: null, mode: null }, touch: true, ...over });
+  assert.equal(touchNow(14, ctx({ sel: r.slice(0, 2) })), 'army');
+  assert.equal(touchNow(14, ctx({ sel: r })), 'order');
+  assert.ok(STEPS[14].hl(helpers(ctx()), {}).some((x) => x.dom === '#armyBtn'));
+  assert.ok(!STEPS[14].hl(helpers(ctx({ sel: r })), {}).some((x) => x.dom === '#armyBtn'));
+  assert.ok(TEXT.steps[14].now.army && TEXT.steps[14].now.order);
 });
