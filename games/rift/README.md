@@ -9,8 +9,20 @@ shielded crystal units, and its structures build themselves. Play single player 
 (Easy, Normal, Hard), or online with 2–4 seats mixing friends and computer players in any team split.
 All factions, units, art, maps and sounds are original.
 
+**Campaign, "The Cinder Reach":** a single-player Forge Union story campaign. It opens with a tutorial battle
+(Kettle Yard) that teaches the controls step by step, then moves to a turn-based star map of 14 systems. Each turn
+you read a short situation report and pick one operation (assault, relieve, defend, fortify or stand by). What you
+hold around a target sets the battle: starting ore, a forward base, the enemy's defenders and its pre-built base,
+all shown on a target card with threat marks before you commit. Enemy strikes are announced a turn ahead, the Bloom
+clock strengthens the swarm until Rootfall falls, and the Union Board and the Lumen Accord offer help at a price.
+Briefings, radio lines in battle, debriefs, act cards, three endings and an epilogue tell the story. Progress is
+saved locally, including a battle in progress, and the campaign cannot be lost. Seven new maps were made for it
+(Kettle Yard, Tallow Drift, Pale Ford, Crater Rim, Muster Yard, Glass Verge, The Throat); they are also offered in
+skirmish and online play.
+
 Docs: [requirements](docs/REQUIREMENTS.md) · [design](docs/DESIGN.md) (architecture, lockstep networking, determinism,
-AI, protocol) · [test plan](docs/TEST_PLAN.md).
+AI, protocol, campaign modules) · [campaign design](docs/CAMPAIGN.md) (story, rules, battles, balance) ·
+[test plan](docs/TEST_PLAN.md) · [backlog](docs/BACKLOG.md).
 
 ## Layout
 
@@ -22,15 +34,27 @@ src/sim/       the deterministic simulation (pure, integer-only, runs in browser
   path.js      flow-field pathfinding (Dial's bucket queue, LRU cache)
   ai.js        computer players (run inside the sim, so they are free in multiplayer)
   math.js      TILE/TPS, isqrt, seeded RNG, hashing
+src/campaign/  the campaign rules (pure, no DOM, tested in Node like the sim; docs/CAMPAIGN.md)
+  map.js       star map, sites, kits, fort/Command/doctrine tables, threat coefficients (all campaign numbers)
+  setup.js     buildBattle(state, op) -> { setup, card }: one modifier list gives both the battle and its card
+  rules.js     turn flow: newCampaign, legalOps, launch, applyResult, enemyPhase, reportFor, endings
+  overrides.js measured threat marks for battles the formula misjudges
+  story.js     all campaign text: speakers, briefings, radio scripts and banks, beats, debriefs, endings
+  director.js  in-battle radio triggers and queue;  tips.js: tips of the first battles
+  tutorial.js  Kettle Yard: setup, step table, failsafes;  store.js: save, load, migrate (injected storage)
 src/client/    browser UI: main.js (screens, lobby), play.js (input, camera, loop), render.js (frame layers),
                terrain*.js / art*.js / fx*.js (procedural art: ground, units+structures+icons, effects),
-               hud.js (minimap, panel, command card), vision.js (fog), session.js (local + lockstep net), audio.js,
-               gallery.js (debug art scenes)
+               hud.js (minimap, panel, command card), vision.js (fog), session.js (local + lockstep net, resume),
+               audio.js, gallery.js (debug art scenes)
+               campaign: campaign.js (controller), campaign-flow.js (its pure parts), starmap.js (star map, target
+               card, report), comms.js (radio panel, briefing, debrief), tutorial-ui.js (tutorial panel,
+               highlights), portraits.js (speaker portraits, site icons, threat marks)
 src/server/    rooms.js: transport-agnostic lobby + turn clock + command relay (never simulates)
 server.js      static files, /healthz, /status, WebSocket /ws
 build.mjs      esbuild bundle -> public/app.js + about.js; cache-busting; GPL source tarball
-scripts/       aimatch.mjs (AI balance matches), ascii.mjs (print maps), e2e.mjs (headless Chrome smoke test),
-               shots.mjs (art gallery screenshots + renderer timing), cdp.mjs (shared Chrome helpers)
+scripts/       aimatch.mjs (AI balance matches), campaignsim.mjs (headless campaign battles and campaigns),
+               ascii.mjs (print maps), e2e.mjs (headless Chrome smoke test), shots.mjs (art gallery screenshots +
+               renderer timing), cdp.mjs (shared Chrome helpers)
 ```
 
 ## Develop
@@ -39,10 +63,15 @@ scripts/       aimatch.mjs (AI balance matches), ascii.mjs (print maps), e2e.mjs
 npm install && npm run build && npm test
 PORT=3203 node server.js        # http://127.0.0.1:3203/
 node scripts/aimatch.mjs        # AI-vs-AI balance runs
+npm run campaignsim -- case brink --hold cinder --both   # one campaign battle, both stand-in profiles
+npm run campaignsim -- odds --jobs 3   # every measured battle of CAMPAIGN.md 6 and 9.3 against the 9.2 targets
+npm run campaignsim -- policy all      # whole campaigns played by scripted strategies
 npm run e2e                     # browser smoke test (needs Chrome; not part of CI)
 ```
 
-`#debug` in the URL exposes `window.__rift` for automated browser tests.
+`#debug` in the URL exposes `window.__rift` (and `window.__riftCampaign` for the campaign) for automated browser
+tests. `campaignsim` is not part of CI: it plays real games (minutes to hours), and every option is listed in its
+header. Balance changes to the campaign are measured with it and recorded in `docs/CAMPAIGN.md` section 9.3.
 
 ## How online play works
 

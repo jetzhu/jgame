@@ -1,0 +1,60 @@
+// Helpers of scripts/campaignsim.mjs (docs/CAMPAIGN.md 9.1): the band of a measurement, the measured rows of section 6
+// and 9.3, the targets of 9.2 and the scripted policies. No battle is simulated here (campaignsim is not part of CI).
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { bandOf, ROWS, TARGETS, POLICIES, routeOp, policyTurn } from '../scripts/campaignsim.mjs';
+import { buildBattle, fixtureState } from '../src/campaign/setup.js';
+import { newCampaign, finishTutorial, reportFor, isLegal, launch, applyResult, enemyPhase, applyFree } from '../src/campaign/rules.js';
+import { SYSTEMS } from '../src/campaign/map.js';
+
+test('bandOf: 5-6 of 6 Favourable, 3-4 Even, 1-2 Hard, 0 Desperate, scaled for other counts', () => {
+  assert.deepEqual([0, 1, 2, 3, 4, 5, 6].map((w) => bandOf(w, 6)), [4, 3, 3, 2, 2, 1, 1]);
+  assert.deepEqual([0, 1, 3, 4, 5, 6, 8].map((w) => bandOf(w, 8)), [4, 3, 3, 2, 2, 1, 1]);
+  assert.equal(bandOf(0, 0), null);
+});
+
+test('every measured row builds its battle, ids are unique and every target names known rows', () => {
+  const ids = new Set();
+  for (const r of ROWS) {
+    assert.ok(!ids.has(r.id), `duplicate row ${r.id}`);
+    ids.add(r.id);
+    const { card, setup } = buildBattle(fixtureState({ ...r.opts, seed: 3 }), r.op);
+    assert.equal(card.sys, r.op.sys, r.id);
+    assert.ok(card.threat.marks >= 1 && card.threat.marks <= 4, r.id);
+    assert.ok(setup.players.length >= 2, r.id);
+  }
+  for (const t of TARGETS) for (const id of t.rows) assert.ok(ids.has(id), `${t.what}: row ${id}`);
+});
+
+test('policies: routes are real systems and the first turn takes the first route target', () => {
+  const s = { ...reportFor(finishTutorial(newCampaign(5)).state, []).state, phase: 'orders' };
+  for (const [name, pol] of Object.entries(POLICIES)) {
+    for (const id of pol.route) assert.ok(SYSTEMS[id], `${name}: ${id}`);
+    assert.equal(pol.route[pol.route.length - 1], 'deepbriar', name);
+    const t = policyTurn(s, pol);
+    assert.equal(t.op.sys, pol.route[0], name);
+    assert.ok(isLegal(t.state, t.op), name);
+  }
+});
+
+test('policy pact signs once the offer is open from its turn, and routes skip the ceded system', () => {
+  let s = finishTutorial(newCampaign(7)).state;
+  let prev = [];
+  const pol = POLICIES.pact;
+  const win = (st, op) => applyResult(launch(st, op).state, { won: true, ticks: 9000, keep: true }).state;
+  let signed = null;
+  for (let i = 0; i < 7; i++) {
+    s = { ...reportFor(s, prev).state, phase: 'orders' };
+    const t = policyTurn(s, pol);
+    if (t.state.accord.stance === 'pact' && signed === null) signed = t.state.turn;
+    s = ['assault', 'relieve', 'defend'].includes(t.op.op) ? win(t.state, t.op) : launch(t.state, t.op).state;
+    if (s.flags.relayPending) s = applyFree(s, { a: 'relay', choice: pol.relay }).state;
+    const e = enemyPhase(s);
+    s = e.state;
+    prev = e.events;
+  }
+  assert.ok(signed >= pol.signTurn, `signed on turn ${signed}`);
+  assert.equal(s.sys.tallow.owner, 'L');
+  const o = routeOp({ ...s, phase: 'orders' }, pol);
+  assert.ok(!o || o.sys !== 'tallow');
+});

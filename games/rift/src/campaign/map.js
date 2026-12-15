@@ -31,7 +31,7 @@ export const SYSTEMS = {
   glass: { name: 'Glass Verge', x: 42, y: 80, links: ['tallow', 'narrows', 'chime'], owner: 'L', map: 'verge', site: 'archive', bank: 400, F: 0, cmd: 1, doc: 'enclave', startStrength: 900 },
   shoal: { name: 'Lantern Shoal', x: 90, y: 78, links: ['chime', 'deepbriar'], owner: 'L', map: 'ford', site: 'foundry', bank: 400, F: 1, cmd: 1, doc: 'enclave', startStrength: 1400 },
   rootfall: { name: 'Rootfall', x: 70, y: 32, links: ['sunder', 'brink', 'gate', 'deepbriar'], owner: 'T', map: 'verge', site: 'relay', bank: 650, F: 2, cmd: 2, doc: 'rush', startStrength: 2150 },
-  gate: { name: 'Marrow Gate', x: 70, y: 56, links: ['narrows', 'chime', 'rootfall', 'deepbriar'], owner: 'T', map: 'rim', site: 'gate', bank: 700, F: 3, cmd: 1, doc: 'fortress', startStrength: 2900 },
+  gate: { name: 'Marrow Gate', x: 70, y: 56, links: ['narrows', 'chime', 'rootfall', 'deepbriar'], owner: 'T', map: 'rim', site: 'gate', bank: 900, F: 3, cmd: 1, doc: 'fortress', startStrength: 3150 },
   chime: { name: 'Chime Deep', x: 68, y: 80, links: ['glass', 'gate', 'shoal'], owner: 'L', map: 'winds', site: 'core', bank: 700, F: 2, cmd: 2, doc: 'enclave', startStrength: 2600 },
   deepbriar: { name: 'Deepbriar', x: 92, y: 50, links: ['shoal', 'rootfall', 'gate'], owner: 'T', map: 'throat', site: 'throat', bank: 800, F: 4, cmd: 3, doc: 'garrison', startStrength: 4550 },
 };
@@ -129,7 +129,7 @@ export const ENEMY = {
   // half an announced strike force still at home, when the strike starts from the target (S = strike strength)
   strikeHome: { thorn: [['t_skitter', 2], ['t_spitter', 1]], lumen: [['l_warden', 1]] }, // thorn: per S; lumen: fixed
   gateBrood: [['t_ravager', 2], ['t_skitter', 6], ['t_spitter', 3]], // at Deepbriar while the Thornkin hold Marrow Gate in supply
-  gathering: { ore: 100, units: [['t_ravager', 1]], max: 3 }, // at Deepbriar, per turn of the Gathering
+  gathering: { ore: 50, units: [['t_ravager', 1]], max: 3 }, // at Deepbriar, per turn of the Gathering (50, not 100: measured, 9.3)
   // the besiegers of Wren Hold: a fixed kit (6.6), growing with the Bloom
   siege: { pre: ['t_supply'], units: [['t_skitter', 8]] },
 };

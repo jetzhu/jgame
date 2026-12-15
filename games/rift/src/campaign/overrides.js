@@ -1,6 +1,8 @@
 // Measured threat overrides (docs/CAMPAIGN.md 4.8, 9.3), keyed by the exact battle. threat() in setup.js looks here
-// before it applies the formula. The first release ships the two hand-entered rows below: the two battles where the
-// formula missed the stand-in's band by two. `campaignsim odds` (Should list) will generate the rest.
+// before it applies the formula. The first release ships the three hand-entered rows below: the two measured defences at
+// Garrison 0 behind a thin kit that the formula does not call Desperate (target of 9.2), and the one measured assault
+// where the formula is two bands kinder than the stand-in. `campaignsim odds --emit` prints entries for battles whose
+// formula is two or more bands from the measured band.
 
 /**
  * The key of one battle: every input that changes either kit.
@@ -19,10 +21,14 @@ export function overrideKey(k) {
 
 /** key -> { marks, note }. marks: 1 Favourable .. 4 Desperate. */
 export const OVERRIDES = {
-  // Defence of Tallow Drift at Garrison 0 against strength 1, held alone: formula Favourable, stand-in 0 of 6.
+  // Defence of Tallow Drift at Garrison 0 against strength 1, held alone: formula Favourable, stand-in 0 of 8.
   [overrideKey({ sys: 'tallow', op: 'defend', fort: 'S1', cmd: 1, support: 1, fed: 0, sites: ['flux'], tech: { w: 0, a: 0 }, reserve: false, relief: false, ally: 'none', bloom: 0, gar: 0, gather: 0 })]:
-    { marks: 4, note: 'measured 0 of 6 (9.3)' },
-  // Marrow Gate from The Narrows alone (the western systems held), Bloom 1: formula Hard, stand-in 0 of 6 but 5 of 6 patient.
-  [overrideKey({ sys: 'gate', op: 'assault', fort: 3, cmd: 1, support: 1, fed: 2, sites: ['flux', 'ore'], tech: { w: 0, a: 0 }, reserve: false, relief: false, ally: 'none', bloom: 1, gar: '-', gather: 0 })]:
-    { marks: 2, note: 'measured 0 of 6, 5 of 6 patient (9.3)' },
+    { marks: 4, note: 'measured 0 of 8 (9.3)' },
+  // The same against strength 2 (Bloom 1): formula Hard, stand-in 0 of 8.
+  [overrideKey({ sys: 'tallow', op: 'defend', fort: 'S2', cmd: 1, support: 1, fed: 0, sites: ['flux'], tech: { w: 0, a: 0 }, reserve: false, relief: false, ally: 'none', bloom: 1, gar: 0, gather: 0 })]:
+    { marks: 4, note: 'measured 0 of 8 (9.3)' },
+  // Cinder Step retaken from Anchor alone with nothing else held, Bloom 1 (the earliest a strike can take a system):
+  // formula Even, stand-in 0 of 8 with either profile.
+  [overrideKey({ sys: 'cinder', op: 'assault', fort: 1, cmd: 1, support: 1, fed: 2, sites: [], tech: { w: 0, a: 0 }, reserve: false, relief: false, ally: 'none', bloom: 1, gar: '-', gather: 0 })]:
+    { marks: 4, note: 'measured 0 of 8 (9.3)' },
 };

@@ -2,6 +2,51 @@
 
 Known weaknesses to improve later. Newest first; move an item out when it is done.
 
+## Campaign (after the 2026-12-14 calibration, `CAMPAIGN.md` 9.3 and 9.4)
+
+Balance and design risks still open after tuning:
+
+- **Untested on people:** the stand-in is a Normal computer player, and its two profiles disagree widely at
+  fortresses (Marrow Gate from Rootfall with a Reserve: 1 and 14 of 16). Playtests decide whether the first three
+  battles need to be gentler, and whether a first-time player reads the target card in about five seconds.
+- **A Reserve or relief cancels the Gathering:** the two-door finale at the cap is 16 of 16 with a Reserve and 12 of
+  16 with relief, against a target of about 3 of 6. More Gathering ore alone did not fix it.
+- **The finale at the Gathering's cap is no harder than after two turns** (7 of 32 against 3 of 32), with and
+  without the Gathering's ore. Not traced; perhaps the Apex commander's first-attack timing.
+- **The Pact is the easy road:** 8 turns, no defeat and Gold in 5 of 6 policy campaigns. Knobs: the host's kit, the
+  turn the Pact can be signed.
+- **A second side does not show at Marrow Gate** (from both sides 5 of 16, from Rootfall alone 6 of 16). Needs a
+  forward base that still matters at 8:00: a rule in `setup.js`, not a table value.
+- **Retaking is a knife edge:** Cinder Step from Anchor is 6 of 8 at Bloom 0 and 0 of 8 at Bloom 1 (an override marks
+  it Desperate). Any battle on the 400-ore kit is a cliff. A gentler slope needs the lost camp to scale with what you
+  bring (`rules.js`).
+- **Command is a weak lever:** Tallow Drift as an Organised Camp is 7 of 8 (the first measurement said 1 of 6), so
+  the formula's Command weights may be harsh.
+- **Rootfall is on every winning road;** if that proves too narrow, let the Gate brood go when both other doors are
+  held. **Defences are decided early** (a build-order test; the camp's `first` time is the knob). **The ore world**
+  is the strongest western site for the stand-in. **The war road** takes 17 to 25 turns against 13 on paper.
+- **Eight seeds are noisy:** Rootfall at Bloom 2 (6 of 8, 9 of 16) and the finale after two turns of the Gathering
+  (1 of 8, 3 of 32) sit at the edge of their targets.
+- **`campaignsim` lags the doc:** it measures the retake rows (6.16j to 6.16l) at Bloom 0 and checks the cap rows
+  (9.3e, 9.3f) against "about 3 of 6", so `odds` keeps listing them as outside target; its "doc result" column is
+  stale.
+
+Not built from the Should list: animated portraits for Old Marrow and Ilun. Measured overrides are half done:
+`campaignsim odds --emit` prints entries, but `overrides.js` holds only three hand-entered rows.
+
+Later list (`CAMPAIGN.md` 1.5; corrected rules in its appendix A.3): an enemy that digs in between turns, lasting
+damage from a failed assault, difficulty levels above the standard one, par times, a hold-the-line objective for
+defences, scheduled waves, breaking a Pact, campaigns for the other two factions, translated text.
+
+Known gaps:
+
+- **Star map:** a strike arrow's label can overlap system names, strength lines or another strike's label where
+  systems are close. The door and broken-chain badges are plain drawings.
+- **Text outside `story.js`:** the card's pros, cons and Why? labels (`setup.js`), the first-attack warning
+  (`setup.js` `FIRST_LINE`, duplicating `story.js` `FIRST_LINES`), the briefing kicker (`campaign-flow.js`
+  `LABELS`) and the tutorial's fallback step text (`tutorial.js`). Move them before any translation.
+- The campaign e2e steps and the tutorial by touch run only in `npm run e2e`, outside CI.
+
 ## Graphics (after the 2026-12-13 polish, tag `multiple-player-20261213`)
 
 - **Concrete joints on the industrial map:** some section-row joints are long straight lines running across a

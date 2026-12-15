@@ -144,6 +144,15 @@ systemd unit, a `services.txt` line with a health URL, a Caddy `handle_path` rou
 - Rendering: `render.js` orders the frame layers. Art is procedural and original, in `terrain*.js`, `art*.js` (units,
   structures, icons) and `fx*.js`. The host has no GPU (software raster), so expensive drawing is pre-rendered into
   caches and blitted. Avoid per-frame gradients, filters, shadowBlur and rotated full-screen blits.
+- The campaign (design: `docs/CAMPAIGN.md`) lives in **`src/campaign/`**: pure modules (no DOM, clock or
+  `Math.random`; one seed drawn at creation) tested in Node like the sim. A battle reaches the sim only as plain
+  data in `setup.scenario`, applied once in `createGame`; online setups never carry one, and `rooms.js` rejects the
+  system commands (`SYSTEM_CMDS`).
+- `buildBattle(state, op)` in `setup.js` is the single source of a battle's numbers: one modifier list yields both
+  the target card and the setup. Never compute a card value elsewhere. Campaign numbers live in `map.js`; change
+  them only with `scripts/campaignsim.mjs` (`odds`, `policy`; `--jobs 3` at most) and record the results in
+  `CAMPAIGN.md` 9.3 and `test/campaign-setup.test.js`.
+- Campaign text (briefings, radio scripts, beats, debriefs, reports, endings) lives only in `src/campaign/story.js`.
 - `#debug` in the URL exposes `window.__rift` (`gallery(scene)` shows fixed art scenes). `npm run e2e` is a
   headless-Chrome smoke test, not run in CI. `npm run shots <dir>` screenshots the gallery and prints renderer time.
   Compare before and after any art change.

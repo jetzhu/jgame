@@ -1,6 +1,7 @@
 # Rift Command: design
 
-See `REQUIREMENTS.md` for what this design must achieve.
+See `REQUIREMENTS.md` for what this design must achieve. The single-player campaign is designed in `CAMPAIGN.md`;
+section 5 here summarises how it is built.
 
 ## 1. Architecture overview
 
@@ -65,7 +66,8 @@ integer after a long AI game.
 
 ```js
 createGame(setup) -> game
-  setup = { seed, map: mapId, players: [{ name, faction, team, color, ai: null|'easy'|'normal'|'hard' }] }
+  setup = { seed, map: mapId, players: [{ name, faction, team, color, ai: null|'easy'|'normal'|'hard' }],
+            scenario? }   // campaign battles only (section 5.3); skirmish and online setups never have one
   // seat i == players[i] == owner id i. Neutral (resources) has owner -1.
 applyCommand(game, seat, cmd)   // validates; silently ignores invalid input (never throws)
 step(game)                      // advances one tick; game.events holds this tick's events
@@ -98,6 +100,11 @@ Every command is a small JSON object. `ids` lists entity ids, and the simulation
 | `rally` | `ids, x, y, target?` | rally point for production structures |
 | `surrender` | | the seat loses and its structures are destroyed |
 | `ai` | `seat, level` | system only (seat -1): a computer player takes over that seat |
+| `spawn` | `seat, type, n, tx, ty, amove?` | system only: `n` (1 to 24) units of the seat's faction appear near the tile, optionally with an attack-move to `amove: [tx, ty]` |
+| `grant` | `seat, ore?, flux?` | system only: adds resources (0 to 5000 each) |
+
+`data.js` exports `SYSTEM_CMDS = ['ai', 'spawn', 'grant']`. `applyCommand` accepts them only from seat −1, and
+`rooms.js` rejects any client command whose `t` is in that list. Only the tutorial sends `spawn` and `grant`.
 
 ### 2.3 Maps (`maps.js`)
 
@@ -110,6 +117,13 @@ in an arc and 2 flux vents (2×2 tiles, 2000 flux). Maps:
 * `duel` *Ember Basin*, 64×64, 2 players, a quick game with one expansion each.
 * `crossing` *Ashen Crossing*, 96×96, 2 players, mains, naturals and a contested middle.
 * `winds` *Four Winds*, 128×128, 4 players in the corners, with naturals and a centre plateau ringed by rocks.
+
+Seven more maps were made as campaign battlefields and are offered in skirmish and online play too: `kettle`
+*Kettle Yard* (the tutorial), `drift` *Tallow Drift*, `ford` *Pale Ford* (64×64, 2 players), `rim` *Crater Rim*,
+`yard` *Muster Yard* (96×96, 4 players), `verge` *Glass Verge* (96×96, 2 players) and `throat` *The Throat*
+(128×128, 4 players). Every description names a `theme` (`duel` volcanic, `crossing` industrial, `winds`
+savanna), copied to `map.theme` and `MAP_INFO[id].theme`; the renderer and the map thumbnails pick their look by
+theme, not by map id.
 
 ### 2.4 Entities and data (`data.js`)
 
@@ -197,7 +211,7 @@ works before `hello`):
 | `{t:'seat', seat, kind?, ai?, faction?, team?, color?}` | lobby only, `seat` = lobby seat index. Host: any seat; `kind` is `open`, `closed` or `ai` (a human moved out keeps watching; not the host's own seat); `ai` is `easy`, `normal` (default) or `hard`, for a computer seat. Everyone: `faction`, `team` and `color` of their own seat (the host also of every seat). `faction` in `FACTION_IDS`, `team` an integer 0..7, `color` from `COLORS` and not used by another filled seat. Any invalid field rejects the whole message |
 | `{t:'map', map}` | host, lobby: changes the map and resizes the seats to its player count (new seats are open; humans in removed seats move to an open seat that remains, or watch) |
 | `{t:'start'}` | host, lobby; needs at least 2 filled seats (human or AI) and at least 2 distinct teams |
-| `{t:'cmd', c}` | seated players of a running game: queued for the next turn as `[simSeat, c]`. `c` is an object with a string `t` (not `ai`), at most 2 KB as JSON; at most 30 per second per connection (token bucket) |
+| `{t:'cmd', c}` | seated players of a running game: queued for the next turn as `[simSeat, c]`. `c` is an object with a string `t` (not one of `SYSTEM_CMDS`), at most 2 KB as JSON; at most 30 per second per connection (token bucket) |
 | `{t:'hash', n, h}` | desync check: `n` = a turn already closed, `h` = number or string. Only seated players are compared |
 | `{t:'chat', text}` | relayed to the room, trimmed to 200 characters; about 1 per second (burst of 5) |
 | `{t:'over'}` | a seated player's client saw the game end. Once every connected seated human has sent it, the clock stops and the room is `finished` |
@@ -265,19 +279,145 @@ messages per second per connection; the server pings every 30 s and drops dead s
   comes from the data (`trains`, `builds`, `research`) with requirement tooltips.
 * **Session** (`session.js`): `LocalSession` (single player: speed, pause, one tick per turn) and `NetSession`
   (WebSocket, turn buffer, catch-up, rejoin, hash reports) share one interface: `send(cmd)`, `update(dtMs)` returns
-  the interpolation alpha, `game`, `seat`.
+  the interpolation alpha, `game`, `seat`. `LocalSession` also has `system(cmd)` (a queue of its own, accepted while
+  paused, applied with seat −1 and logged), `snapshot()` and `LocalSession.resume()` for campaign battles
+  (section 5.6).
 
-## 5. Testing strategy
+## 5. Campaign (`src/campaign/`, campaign client modules)
+
+The single-player campaign "The Cinder Reach" is specified in `CAMPAIGN.md` (story, star map, rules, battles,
+tutorial, interface, balance). This section is the map of the code.
+
+### 5.1 Modules
+
+```
+ src/campaign/ (pure: no DOM, no clock, no Math.random; tested in Node)      src/client/
+ ┌──────────────────────────────────────────────────────────────┐           ┌──────────────────────────────────┐
+ │ map.js       systems, lanes, sites, kits, tables (numbers)   │           │ campaign.js  controller: screens,│
+ │ setup.js     buildBattle(state, op) -> { setup, card }       │◄──────────│   save, battles, results         │
+ │ overrides.js measured threat marks keyed by exact battle     │           │ campaign-flow.js its pure parts  │
+ │ rules.js     newCampaign .. legalOps .. launch .. applyResult│           │ starmap.js   chart, card, report │
+ │              .. enemyPhase .. reportFor .. endings / medal   │           │ comms.js     radio, briefing,    │
+ │ story.js     all text: speakers, briefings, scripts, banks,  │           │              debrief             │
+ │              beats, debriefs, reports, endings, UI words     │           │ tutorial-ui.js  panel, highlights│
+ │ director.js  radio triggers and queue (in battle)            │           │ portraits.js speakers, icons     │
+ │ tips.js      tips of the first battles                       │           │ play.js      runs the director,  │
+ │ tutorial.js  Kettle Yard setup, step table, failsafes        │           │   applies reveal, ends the battle│
+ │ store.js     load/save/migrate through injected storage      │           └──────────────────────────────────┘
+ └──────────────────────────────────────────────────────────────┘
+```
+
+- **One source of numbers.** `buildBattle` builds one list of modifiers (base kit, support, sites, Reserve,
+  relief, Assist, enemy bank, fort, feeding, Bloom, Gathering, ally) and reduces it twice: into
+  `setup.scenario.seats` and into the target card (both strengths, the Why? rows, pros and cons, the first-attack
+  time). The card cannot show a number the battle does not use. `threat(card)` turns the two strengths and the
+  enemy's Command into one to four marks, unless `overrides.js` has a measured entry for that exact battle.
+- **Rules are transitions.** Every function in `rules.js` takes the campaign state (plain JSON, the save of
+  `CAMPAIGN.md` 4.16) and returns `{ state, events }` without mutating its input. Events, beats and status lines
+  are ids with data; `story.js` and the UI turn them into words.
+- The campaign seed is drawn once with `Math.random()` when a campaign is created. Everything after that,
+  including each battle's seed (a hash of campaign seed, turn and system), is a pure function of the state and
+  the battle results, so `scripts/campaignsim.mjs` can play whole campaigns headless.
+
+### 5.2 State flow
+
+```
+newCampaign ─ tutorial ─ finishTutorial ─► report ─► orders ─► briefing ─► battle ─► debrief ─► enemy ─► report ...
+                                           (reportFor) (applyFree, (brief /    (launch) (applyResult)  (enemyPhase,
+                                                       legalOps)   cancelBrief)                         turn + 1)
+Fortify / Stand by: orders ─► launch ─► enemy.   Deepbriar taken: applyResult ─► decision ─► applyFree decide ─► done
+```
+
+- **One operation per turn** is one check: `state.battle` holds the turn's operation, battle or not, and
+  `battle.started` is set at launch, after which the operation, a committed Reserve, the host and relief are spent
+  whatever happens.
+- **Enemy phase** in the fixed order of `CAMPAIGN.md` 4.11: result and supply, strikes land, clocks (the Bloom,
+  Wren Hold's deadline, the Gathering), then announcements (a Thornkin strike on even turns, an Accord strike
+  every third turn of a war).
+- **Reports** carry at most one story beat and two status lines, and nothing is named before the turn that
+  teaches it (`TEACH`, enforced by `test/campaign-teaching.test.js`).
+- The controller keeps its own fields under `state.ctl` (systems lost, the debrief as shown, debrief page,
+  restart flag), which `rules.js` copies through untouched.
+- **Saving:** `store.js` writes `rift.campaign.v1` after every transition, and the battle result in `onEnd`
+  before the debrief is drawn. `rift.profile.v1` holds what belongs to the player (seen tips, tutorial done,
+  comms setting). A missing, corrupt or unknown-version entry loads as a new campaign; nothing throws.
+
+### 5.3 Scenario contract (summary of `CAMPAIGN.md` section 5)
+
+A campaign battle is an ordinary setup plus `setup.scenario = { seats: [SeatKit | null], client: {...} }`.
+
+- **`seats`** is read once by `createGame`: `start` (map start slot; all seats or none), `ore`, `flux`, `workers`,
+  `gather`, `up` (researched levels), `pre` (finished structures, placed by fixed rules, tech requirements
+  ignored, no `built` event), `units` (placed in rows in front of the hub, optionally on hold) and `aiTune`
+  (whitelisted `AI_TUNE_KEYS` merged once over the level's tuning in `newAi`). Numbers are clamped, unknown ids
+  and fields ignored, nothing throws; entries that cannot be placed are counted in `game.scenarioSkipped`
+  (tests require 0 for every campaign kit). No random numbers are drawn, and an empty scenario hashes like none.
+- **`client`** is never read by `src/sim`: `kind` (`tutorial`, `assault`, `relieve`, `defend`), `sys`, `turn`,
+  the commander's `seat`, an optional `keep` seat (bonus objective), `reveal` discs, the radio `script` and `tips`.
+- **Victory stays the simulation's one rule** (a team with no structures is out). The client adds, from read-only
+  state: a loss when the commander's own seat is eliminated while an ally fights on, Withdraw (the `surrender`
+  command), and the keep bonus. The controller reports `{ won, ticks, eliminated, withdrawn, keep }`; a defeat is
+  fought at 6:00 or by elimination.
+- **Online play never sees a scenario:** `rooms.js` builds setups from seat fields only and rejects system
+  commands.
+
+### 5.4 Director, tutorial and tips
+
+- `createDirector({ script, seat, seed, banks, comms })` evaluates the script about four times a second and on
+  every batch of events (`update(game, events, visible, nowMs)`), and returns lines to show, system commands to
+  send and a log. Trigger kinds: `start`, `time`, `sighted`, `baseHit`, `built`, `trained`, `hubDown`,
+  `structuresLeft`, `hubHp`, `defeat`. It only reads state, so it cannot affect determinism.
+- Queue: one radio line at a time; `story` lines are never dropped; at most 3 `event` lines wait (20 s life, 25 s
+  between two of one kind); a line lasts 4 s plus 45 ms per character on the animation clock, so pause freezes it.
+  Tips have their own slot. Comms *Story only* hides `event` and `tip` lines, *Off* hides all (they still reach the
+  comms log and the debrief recap).
+- `buildBattle` generates the `first` warning line at the enemy's merged `first` minus 60 s, so the warning and
+  the card agree with the computer player's real timing. A battle's own line replaces the standard line of the
+  same id.
+- The tutorial's step tests are pure functions of a context (selection, camera, groups, input flags), so a bot
+  drives it in `test/tutorial.test.js`. Everything it does to the game goes out as `spawn` and `grant` system
+  commands through `session.system()`.
+- `tips.js` picks at most one tip at a time in the first battles, once per profile.
+
+### 5.5 System commands
+
+`spawn` and `grant` (section 2.2) exist for the tutorial only. They travel in the command stream as seat −1, so the
+command log and a resumed battle replay them exactly. `LocalSession.system()` has its own queue because `send()`
+drops commands while paused and the tutorial sends from paused steps.
+
+### 5.6 Resume
+
+- `LocalSession.snapshot()` stores `{ setup, seat, log, ticks, sysq, hash, build }` (plus the tutorial step or the
+  director's fired lines) under `rift.campaign.battle.v1`: every 30 s of play, on pause, when the tab hides and on
+  `pagehide`. A refused write removes the entry.
+- **Continue** calls `LocalSession.resume()`: it rebuilds the game from `setup`, applies the log at its ticks in
+  slices of about 30 ms behind a progress bar, checks the hash and returns a paused session. Queued system
+  commands (`sysq`) are applied before the next tick.
+- The build id is the `?v=` hash of `app.js` (`'dev'` in Node). Another build id or a hash mismatch restarts the
+  battle from its briefing with the same seed; this is recorded and is not a defeat.
+- "Save and exit" and a closed tab both resume; the only ways out of a battle are to win, lose or Withdraw.
+
+### 5.7 Balance
+
+`scripts/campaignsim.mjs` (not in CI) plays campaign battles headless with a stand-in (a Normal Forge computer
+player in the commander's seat, default and patient profiles): `case` for one battle, `policy` for whole
+campaigns through `rules.js`, `odds` for every measured row of `CAMPAIGN.md` sections 6 and 9.3 against the
+targets of 9.2 (`--emit` prints `overrides.js` entries). Campaign numbers live in `map.js`; change them only with
+measurements, and record the results in `CAMPAIGN.md` 9.3.
+
+## 6. Testing strategy
 
 * Unit tests of the pure simulation (`node --test`), one file per area: data, maps, path, economy, build, combat,
   commands, determinism, ai.
 * The AI doubles as the balance harness, as in Horde Gate: headless AI-vs-AI games per faction pair and difficulty,
   with bounds on game length and on who wins.
 * Server tests drive `RoomHub` directly plus one spawn of `server.js` over HTTP and WebSocket.
+* The campaign modules are pure and tested like the simulation (rules, battle builder, store, story, director,
+  tutorial, tips, teaching order, the controller's flow). Campaign balance is measured with `campaignsim` (5.7).
 * `scripts/e2e.mjs` drives headless Chrome over the DevTools protocol (same approach as jcode, no extra dependency)
   for a smoke test and screenshots. It is not part of CI.
 
-## 6. Deployment
+## 7. Deployment
 
 `games/rift` is a jgame package: port 3103, `deploy/systemd/rift-command.service`, a `deploy/services.txt` line with
 `/healthz`, a Caddy `handle_path /rift_command/*`, and a card in `site/index.html`. A push to `main` deploys it
