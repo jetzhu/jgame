@@ -29,6 +29,14 @@ Balance and design risks still open after tuning:
 - **Untested on people:** the stand-in is a Normal computer player, and its two profiles disagree widely at
   fortresses (Marrow Gate from Rootfall with a Reserve: 1 and 14 of 16). Playtests decide whether the first three
   battles need to be gentler, and whether a first-time player reads the target card in about five seconds.
+  Since the difficulty levels (`CAMPAIGN.md` 4.18, 9.5) a *casual* stand-in (the same player deciding every 1.5 s,
+  building two thirds of the time, no retreat) stands in for a slow player: on Hard it wins almost nothing after
+  the first battles, so Standard and Easy were measured with it. It is still a model, not a person: it never
+  scouts and never learns, and it does not feel Easy's ¾ speed. Whether Easy and Standard sit where 9.5 says is
+  for playtests too.
+- **Difficulty levels, open after 9.5:** on Standard, Rootfall from one side (1 of 8) and Chime Deep (4 of 16) are
+  below "most battles" for the casual stand-in and the card shows them one band kind (Even); the threat formula
+  is not refitted per level. The full stand-in was not run on Standard or Easy.
 - **A Reserve or relief cancels the Gathering:** the two-door finale at the cap is 16 of 16 with a Reserve and 12 of
   16 with relief, against a target of about 3 of 6. More Gathering ore alone did not fix it.
 - **The finale at the Gathering's cap is no harder than after two turns** (7 of 32 against 3 of 32), with and
@@ -96,6 +104,47 @@ Known gaps:
 - **Smaller notes from the art passes:** Lumen decks leave plain slate on the biggest footprints; the Lumen hub's corner
   fins look boxy at far zoom; soft terrain stains have soft edges (quarter-tile resolution) and craters are fairly
   round; the minimap ignores terrain decals; smoke from a structure just off-screen is not drawn.
+
+## Salvage and wall-in (2026-12-15)
+
+- **Computer players never salvage**, also when one has walled itself in (the AI places with a padded
+  `findPlacement`, which so far has not been seen to seal a base).
+- **The wall-in warning guards the main base only:** the flood starts at the hub nearest the start. A structure that
+  seals a natural expansion, or cuts one start off from another while leaving yours open, gives no warning. It
+  speaks for the army: air units are not considered, and workers walk through their own structures anyway.
+- **The walled-in tip is a HUD message**, also in the campaign (not a radio tip of `tips.js`), once per battle; it
+  checks only orders with a target point, at most every 400 ms.
+- Not tried on people: whether two presses for every salvage (mouse included) annoy more than they protect.
+
+## Spitter size (2026-12-15)
+
+The Spitter's body radius went from 0.35 to 0.40 tiles and its model scale from 1.12 to 1.18 (icon 1.2 to 1.44), so
+it is drawn about 20 % larger: clearly bigger than the Skitter, the size of a Grenadier or Warden
+(`test/unit-art.test.js` keeps every model's scale within 1 to 1.25 of its body).
+
+- **Skirmish balance hardly moved** (`aimatch --all normal`, Thornkin pairings, both seat orders; Thornkin wins
+  before → after): duel, seeds 1-24: against Forge 10 → 9 of 48, against Lumen 34 → 33 of 48; crossing, seeds 1-12:
+  against Forge 6 → 8 of 24 (4 timeouts each), against Lumen 15 → 14 of 24; mirrors unchanged.
+- **Already outside the 34-66 % band before the change:** Thornkin against Forge on duel (about 20 %; seeds 1-12
+  gave 8 of 24, and 9 of 24 at commit 270a295) and Thornkin against Lumen on duel (about 70 %). Not tuned here.
+- **Campaign spot check** (`campaignsim odds`, the 16 rows of 6.9 and 6.12, 8 seeds, better profile): 83 → 78 wins
+  of 128, every mark still within one band. Most of it is one noisy row, The Narrows at Bloom 1 (patient 6-2 →
+  2-6; on 24 seeds 15-9 → 11-13, Even both times). The whole of 9.3 was measured again on 2026-12-16 with
+  the new radius in place (see the next section).
+
+## Workers walk through their own structures (2026-12-15)
+
+- **Hiding in a structure:** a worker deeper inside its own structure than a melee unit's reach is safe from melee
+  (ground attackers skip it and hit the structure or other targets instead; edge tiles are within a bite). Ranged
+  units and splash reach it normally. So a parked worker survives a melee raid as long as its structure stands; watch
+  whether that matters in real play.
+- **Campaign numbers after the rule:** `CAMPAIGN.md` 9.3 was measured again on 2026-12-16 with this rule and
+  salvage in place (93 rows, 8 seeds, 20 rows with 16). Every mark is still within one band, but Hard (the first
+  release's kits, unchanged) now misses four 9.2 targets: Pale Ford on turn 1 is easier (12 of 16), so its second
+  side shows little, the two-door finale is 11 of 16 where the target is 5 of 6, and the Gathering's cap is no
+  harder than one turn. A Reserve no longer turns Marrow Gate from The Narrows, and one of six Pact policy
+  campaigns stuck at the finale. Not retuned (CAMPAIGN.md 9.4 risk 16).
+- The AI does not plan around the rule (it still pads its placements so lanes stay open for everyone).
 
 ## Game
 

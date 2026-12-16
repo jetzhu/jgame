@@ -97,11 +97,63 @@ Every command is a small JSON object. `ids` lists entity ids, and the simulation
 | `train` | `ids, type` | queue a unit in the least busy of the given structures (max 5 per structure) |
 | `research` | `id, up` | `up` is one of `w1 w2 a1 a2` |
 | `cancel` | `id` | cancel the last queue item (full refund) or a structure under construction (75 % refund) |
+| `salvage` | `id, on?` | `on: true` starts, `on: false` stops salvaging one of your finished structures; without `on` it toggles (2.2.1) |
 | `rally` | `ids, x, y, target?` | rally point for production structures |
 | `surrender` | | the seat loses and its structures are destroyed |
 | `ai` | `seat, level` | system only (seat -1): a computer player takes over that seat |
 | `spawn` | `seat, type, n, tx, ty, amove?` | system only: `n` (1 to 24) units of the seat's faction appear near the tile, optionally with an attack-move to `amove: [tx, ty]` |
 | `grant` | `seat, ore?, flux?` | system only: adds resources (0 to 5000 each) |
+
+#### 2.2.1 Salvage
+
+`salvage` is an ordinary player command (not a system command), so it works online like any other. The faction
+names it: Forge Union **Dismantle**, Thornkin **Reabsorb**, Lumen Accord **Recall** (`FACTIONS[f].salvage`).
+
+- Only a finished structure of your own. `salvageBlock(game, seat, b)` gives the reason it cannot start: unfinished
+  ("Finish or cancel the construction first"), or no other structure of yours (finished or not) that is not itself
+  being salvaged ("Cannot salvage your last structure"). Defeat comes with no structures, so salvage never ends a
+  player: when a countdown ends and the structure is the seat's last one, it stops instead (an `err` event).
+- Starting it first refunds everything queued and the research in progress in full (as `cancel` would, item by
+  item), then sets `e.salv = SALVAGE_TIME` (`sec(5)`). The countdown runs in `updateBuilding`; while it runs the
+  structure keeps blocking ground, can be attacked, keeps providing supply and drop-off, towers keep firing, and it
+  cannot train or research (`canTrain`/`canResearch` say "Dismantle in progress"). `on: false` stops it (`salv = 0`);
+  a command that asks for the state the structure is already in does nothing. Without `on` the command toggles, but
+  the client always sends `on`: online two presses of Stop can land in one turn, and two toggles would stop and then
+  restart the countdown.
+- At 0 the structure is removed (`cancelled`, so no `death` event and no loss in the stats) and refunds
+  `SALVAGE_PCT` (50) % of its ore and flux cost, rounded down (`salvageRefund(b)`); a Thornkin structure also gives its
+  Grub back, spawned as `cancel` does. The owner's supply cap is recomputed on that tick (not at the next
+  20-tick recount), so a stale cap never lets the player queue over the real one. Destroyed during the countdown:
+  no refund.
+- Structures the player did not pay for refund nothing (no ore, flux or Grub): the start hub and every structure of a
+  campaign kit's `pre` list carry `free: true` from `createGame`, so salvage is no way to farm a battle's free base.
+- Units already built stay when a supply structure or hub goes, even over the new cap.
+- Events: `salvage {id, t, owner, x, y, on}` when it starts or stops, `salvaged {id, t, owner, x, y, ore, flux}` at
+  the end. `hashGame` mixes `salv` in only while it is non-zero, so every recorded hash of a game without salvage is
+  unchanged. Computer players never salvage.
+- The client (`card.js` `salvagePlan`) turns a selection into one command per structure: every selected finished
+  structure that may go, keeping one of yours (main bases are kept first), or Stop when all of them are already
+  being salvaged. The button (slot 13, key **X**) takes two presses on every input, and the first says what you get
+  and lose ("Dismantle Habitat in 5 s: +50 ore. Supply cap 35 -> 25", "You lose your last main base ..."). The
+  armed state belongs to the structures it was armed for: selecting others disarms it, so a single press never
+  salvages a structure whose cost was not shown. The confirming press replaces the "press again" message with
+  "Dismantling Habitat: 5 s".
+
+**Client-only wall checks** (`src/client/wallin.js`, never in the simulation). Both are 4-neighbour floods over the
+simulation's walkable grid (units move between 8 neighbours without cutting corners, which connects the same tiles).
+They use the pather's grid, where every structure blocks, so they speak for the army: workers walk through their own
+structures (2.6) and always get out, so neither check counts them.
+- *Wall-in warning while placing:* a structure would cut the main base off when the flood from the walkable tiles
+  around the seat's main hub (its hub nearest its start) reaches at least one of the other start locations or the map
+  centre (each taken as its nearest walkable tile) without the structure, and none of them with its footprint
+  blocked. Closing one of several ways out, or a base that is already closed, gives no warning. The flood without
+  the ghost is cached per grid version (`P.ver`) and the ghost's flood runs only when its tile changes (about 1.3 ms
+  per check on the 160×160 Cinder Saltire, measured in Node). The ghost turns orange with "This blocks your base
+  exit", the first click or ✓ there is refused with that message, and a second one on the same spot builds anyway.
+- *Walled-in tip:* when the player orders own non-worker ground units (`move`, `attack`, `smart` with a point) and
+  some of them cannot reach the target on the grid as it is but could with the player's own structures removed, the
+  HUD says once per game "Your base is walled in. Select a structure and use Salvage." (two floods from the target,
+  at most every 400 ms).
 
 `data.js` exports `SYSTEM_CMDS = ['ai', 'spawn', 'grant']`. `applyCommand` accepts them only from seat −1, and
 `rooms.js` rejects any client command whose `t` is in that list. Only the tutorial sends `spawn` and `grant`.
@@ -181,7 +233,8 @@ Factions:
    order: move, attack, attack-move, hold, gather, return, build, repair), weapons fire when off cooldown and in
    range (instant hit; splash hits every enemy in the radius for 50 %).
 5. Movement: flow-field steering, then pairwise separation between ground units (spatial hash). Moving units push
-   idle ones; gathering workers pass through each other. Nobody ends in a blocked tile.
+   idle ones; gathering workers pass through each other. Nobody ends in a blocked tile (for a worker: blocked for
+   its seat, 2.6).
 6. Deaths: removal, refunds of unfinished work, events, stats. The victory check runs every 20 ticks.
 
 ### 2.6 Pathfinding (`path.js`)
@@ -205,6 +258,32 @@ tile made it stale (units slide along the new structure meanwhile), and the buil
 map. All three settings depend only on the map size, so they are deterministic. Steering looks ahead along the field up to 4 tiles and aims at the farthest tile it can reach in a
 straight walkable line, so paths are smooth rather than 45° zig-zags. A unit is at its goal when it is within a radius
 that grows with the group size, or when it touches a group member that has already arrived. Air units fly straight.
+
+**Workers walk through their own player's structures.** Units tagged `worker` (Engineer, Grub, Mote) treat the
+structures of their own seat as open ground; every other unit, and the workers of every other seat (allies too),
+are blocked by every structure. Extractors are no exception to the rule but stand on vents, which block everyone (as
+ore nodes do). The pather keeps, next to its grid (`block`, every structure stamped in), an owner grid (`own`: the
+seat of the structure on each tile, −1 elsewhere) and one **seat view** per seat that has needed one (`seatView(P,
+seat)`, made lazily on a worker's first move): a grid of the same shape with that seat's own structures cleared.
+`setRect(P, ..., on, owner)` updates the grid, the owner grid and every view; the owner's view does not change at all
+when its own structure is placed or removed, so a player's construction never invalidates its workers' fields (other
+seats' views bump their versions as the pather does). A view has the same fields as the pather (`w, h, block, ver,
+bver, open`), so every path function takes either; its fields go into the pather's cache under the key prefix
+`<seat>:` and share its per-tick build budget, LRU size and grace, so CPU and memory stay bounded as before (a view
+costs w × h bytes: 25 KB per seat on 160×160). The simulation picks the grid per unit (`nav(game, e)`: the seat view
+for workers, the pather for the rest) for field steering, straight-line shortcuts, stepping, separation pushes and
+the pop-out from a blocked tile, so separation never pushes a non-worker into any structure and a worker only into
+its own. Views are pure caches of the grid (making one changes no result), so the rule is deterministic.
+A worker may stop and stand inside its own structure (the renderer draws it over the structure, see-through, with its
+selection ring on top). When a structure is placed, the owner's workers standing on its footprint step out to the
+nearest tile open to everyone (as every other unit does), and may walk back in afterwards. Enemy units never enter
+(`canPlace` already refuses a footprint with another seat's unit on it).
+A worker inside its own structure is still a target, but only for attackers that can get their weapon onto it: a
+ground attacker skips a target standing on a tile it cannot walk when the target is deeper than its range reaches
+from the nearest tile it can stand on (`outOfReach` in `game.js`; acquisition, attack-move and idle drop such a
+target, and an explicit attack order on it turns on the structure it stands in). A chase whose goal tile cannot be
+walked presses on straight at the target up to the wall, so melee units bite a worker on a structure's edge tile.
+Without this, one parked worker made a structure immune to melee armies: they locked onto it and stood at the wall.
 
 ### 2.7 Computer players (`ai.js`)
 
@@ -340,7 +419,7 @@ tutorial, interface, balance). This section is the map of the code.
 ```
 
 - **One source of numbers.** `buildBattle` builds one list of modifiers (base kit, support, sites, Reserve,
-  relief, Assist, enemy bank, fort, feeding, Bloom, Gathering, ally) and reduces it twice: into
+  relief, the difficulty level, enemy bank, fort, feeding, Bloom, Gathering, ally) and reduces it twice: into
   `setup.scenario.seats` and into the target card (both strengths, the Why? rows, pros and cons, the first-attack
   time). The card cannot show a number the battle does not use. `threat(card)` turns the two strengths and the
   enemy's Command into one to four marks, unless `overrides.js` has a measured entry for that exact battle.
@@ -380,12 +459,17 @@ A campaign battle is an ordinary setup plus `setup.scenario = { seats: [SeatKit 
 
 - **`seats`** is read once by `createGame`: `start` (map start slot; all seats or none), `ore`, `flux`, `workers`,
   `gather`, `up` (researched levels), `pre` (finished structures, placed by fixed rules, tech requirements
-  ignored, no `built` event), `units` (placed in rows in front of the hub, optionally on hold) and `aiTune`
-  (whitelisted `AI_TUNE_KEYS` merged once over the level's tuning in `newAi`). Numbers are clamped, unknown ids
+  ignored, no `built` event), `units` (placed in rows in front of the hub, optionally on hold), `aiTune`
+  (whitelisted `AI_TUNE_KEYS` merged once over the level's tuning in `newAi`; `period`, `prodUp` and `workUp` slow a
+  computer player down for the campaign's difficulty levels and change nothing at their defaults) and `autoWorkers`
+  (the seat's main base trains workers on its own up to that count, always leaving 3 supply free, and new workers
+  mine: campaign Easy). Numbers are
+  clamped, unknown ids
   and fields ignored, nothing throws; entries that cannot be placed are counted in `game.scenarioSkipped`
   (tests require 0 for every campaign kit). No random numbers are drawn, and an empty scenario hashes like none.
 - **`client`** is never read by `src/sim`: `kind` (`tutorial`, `assault`, `relieve`, `defend`), `sys`, `turn`,
-  the commander's `seat`, an optional `keep` seat (bonus objective), `reveal` discs, the radio `script` and `tips`.
+  the commander's `seat`, an optional `keep` seat (bonus objective), `reveal` discs, the radio `script`, `tips`, the
+  campaign `level` and the `speed` the battle starts at (Easy: 0.75).
 - **Victory stays the simulation's one rule** (a team with no structures is out). The client adds, from read-only
   state: a loss when the commander's own seat is eliminated while an ally fights on, Withdraw (the `surrender`
   command), and the keep bonus. The controller reports `{ won, ticks, eliminated, withdrawn, keep }`; a defeat is

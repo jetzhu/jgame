@@ -2,13 +2,18 @@
 // without localStorage. Three keys:
 //   rift.campaign.v1         the campaign (rules.js state), written after every state change
 //   rift.campaign.battle.v1  the battle in progress: { setup, seat, log, ticks, hash, build, ... } (5.6)
-//   rift.profile.v1          what belongs to the player, not to one campaign: seen tips, tutorial done, comms setting
+//   rift.profile.v1          what belongs to the player, not to one campaign: seen tips, tutorial done, comms setting,
+//                            the difficulty last picked for a new campaign (level)
 // Nothing here throws on bad data: a missing, corrupt or unknown-version entry loads as null (the profile as its
 // defaults), and the caller starts a new campaign. A refused write (quota) returns false.
-import { SYSTEM_IDS } from './map.js';
+import { SYSTEM_IDS, LEVELS, lowerLevel } from './map.js';
 import { newCampaign } from './rules.js';
 
+// The key names keep their first version so a save from an older build is found; the version inside is what counts.
 export const KEYS = { campaign: 'rift.campaign.v1', battle: 'rift.campaign.battle.v1', profile: 'rift.profile.v1' };
+/** Version of the campaign entry. 2: difficulty levels (4.18) in place of the Assist setting. */
+export const CAMPAIGN_VERSION = 2;
+/** Version of the battle and profile entries (unchanged since the first release). */
 export const VERSION = 1;
 
 /** A browser adapter: createStore(browserStorage(localStorage)). */
@@ -34,12 +39,16 @@ export const PROFILE_DEFAULTS = { v: 1, tips: [], tutorialDone: false, comms: 'a
 const COMMS = ['all', 'story', 'off'];
 
 /**
- * Bring a stored campaign to the current version, or null if it cannot be used. Version 1 is the only version; a
- * v1 save from an earlier build may lack the optional fields rules.js added later, so they are filled from a fresh
- * campaign. Structural checks only (every system, integer counters): a broken save starts over instead of crashing.
+ * Bring a stored campaign to the current version, or null if it cannot be used. Missing optional fields (added by
+ * rules.js after a save was written) are filled from a fresh campaign. Structural checks only (every system, integer
+ * counters): a broken save starts over instead of crashing.
+ * Version 1 -> 2 (4.18): the Assist setting becomes a level. Assist on is Easy. Assist off is Hard, the campaign the
+ * save was being played on (the player can lower it in the menu). record.assisted becomes record.lowest: 'easy' if
+ * Assist was ever on, else 'hard' once a battle was fought.
  */
 export function migrate(raw) {
-  if (!isObj(raw) || raw.v !== VERSION) return null;
+  if (!isObj(raw) || (raw.v !== 1 && raw.v !== CAMPAIGN_VERSION)) return null;
+  if (raw.v === 1) raw = fromV1(raw);
   if (!isObj(raw.sys) || !SYSTEM_IDS.every((id) => isObj(raw.sys[id]) && typeof raw.sys[id].owner === 'string')) return null;
   if (!isInt(raw.turn) || !isInt(raw.seed) || typeof raw.phase !== 'string') return null;
   const base = newCampaign(raw.seed);
@@ -49,7 +58,21 @@ export function migrate(raw) {
   if (!Array.isArray(s.seen.beats)) s.seen.beats = base.seen.beats.slice();
   for (const id of SYSTEM_IDS) s.sys[id] = { ...base.sys[id], ...raw.sys[id] };
   if (!isInt(s.reserves) || !isInt(s.favour) || !isInt(s.bloom.level) || !isInt(s.bloom.pips)) return null;
+  if (!LEVELS.includes(s.level)) s.level = base.level;
+  if (s.record.lowest !== null && !LEVELS.includes(s.record.lowest)) s.record.lowest = null;
   return s;
+}
+
+/** a version 1 campaign as version 2 (see migrate) */
+function fromV1(raw) {
+  const { assist, ...rest } = raw;
+  const rec = isObj(raw.record) ? { ...raw.record } : {};
+  const assisted = !!rec.assisted;
+  delete rec.assisted;
+  const level = assist ? 'easy' : 'hard';
+  const fought = isInt(rec.battles) && rec.battles > 0;
+  rec.lowest = assisted ? lowerLevel('easy', fought ? 'hard' : null) : fought ? 'hard' : null;
+  return { ...rest, v: CAMPAIGN_VERSION, level, record: rec };
 }
 
 function parse(text) {
@@ -78,7 +101,7 @@ export function createStore(io) {
       const s = load();
       return s ? { state: s, fresh: false } : { state: newCampaign(seed), fresh: true };
     },
-    save: (state) => write(KEYS.campaign, state),
+    save: (state) => write(KEYS.campaign, { ...state, v: CAMPAIGN_VERSION }),
     reset() { drop(KEYS.campaign); drop(KEYS.battle); },
 
     loadBattle() {
@@ -101,6 +124,10 @@ export function createStore(io) {
       out.tutorialDone = !!p.tutorialDone;
       if (COMMS.includes(p.comms)) out.comms = p.comms;
       for (const [k, v] of Object.entries(p)) if (!(k in out)) out[k] = v; // keep fields other modules add
+      // the first release's Assist preference (4.18): on becomes the Easy level preselected for a new campaign; the
+      // old key is dropped, so the next save no longer carries it
+      if (!LEVELS.includes(out.level) && p.assist === true) out.level = 'easy';
+      delete out.assist;
       return out;
     },
     saveProfile: (profile) => write(KEYS.profile, { ...PROFILE_DEFAULTS, ...profile, v: VERSION }),

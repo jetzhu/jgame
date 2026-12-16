@@ -108,8 +108,42 @@ export const HOST = {
   at: ['gate', 'deepbriar'], // the host can be called to these battles under the Pact
 };
 
-/** Assist (Should list, 4.15): more for you, and no enemy attack before 6:00. Not balanced against anything. */
-export const ASSIST = { ore: 200, pre: ['f_turret'], first: 7200 };
+// ---------------------------------------------------------------- difficulty (4.18)
+/**
+ * The three levels, easiest first. Hard is the campaign as it was first balanced against the full-speed stand-in
+ * (9.3): it has no lever at all. Standard and Easy are measured against the casual stand-in (9.1, 9.5). Every lever
+ * reaches the battle through buildBattle's modifier list (setup.js), so the target card shows it.
+ *   shift      steps the enemy's Command moves (-1: Apex plays as Elite, Elite as Organised, Organised as Scattered;
+ *              never below Scattered)
+ *   maxCmd     the highest Command that plays (2: an Apex commander plays as Elite), after the shift
+ *   cut        percent of the enemy's starting ore and flux taken away (rounded), and of each standing unit count
+ *              (rounded down)
+ *   towerCut   percent of the enemy's pre-built towers taken away (rounded down)
+ *   tune       aiTune for every enemy commander (ai.js): period (ticks per decision), prodUp / workUp (uptime, percent)
+ *   firstMin   no enemy commander attacks before this tick (0: no floor)
+ *   gatherMax  the Gathering counts at most this many turns at Deepbriar
+ *   gatherUnits  false: the Gathering adds its ore but not its units
+ *   you        added to your kit: ore and pre-built structures (what the Assist setting gave before levels)
+ *   autoWorkers  your main base trains workers on its own up to this count, and new workers mine (0: off)
+ *   speed      the game speed a campaign battle starts at (the pause menu still changes it)
+ */
+export const LEVELS = ['easy', 'standard', 'hard'];
+export const DEFAULT_LEVEL = 'standard';
+export const DIFFICULTY = {
+  easy: {
+    shift: -1, maxCmd: 2, cut: 25, towerCut: 50, tune: { period: 40, prodUp: 55, workUp: 65 }, firstMin: 7200, gatherMax: 0, gatherUnits: false,
+    you: { ore: 200, pre: ['f_turret'] }, autoWorkers: 18, speed: 0.75,
+  },
+  standard: {
+    shift: 0, maxCmd: 2, cut: 20, towerCut: 25, tune: { period: 30, prodUp: 65, workUp: 65 }, firstMin: 0, gatherMax: 1, gatherUnits: false,
+    you: null, autoWorkers: 0, speed: 1,
+  },
+  hard: { shift: 0, maxCmd: 3, cut: 0, towerCut: 0, tune: null, firstMin: 0, gatherMax: 3, gatherUnits: true, you: null, autoWorkers: 0, speed: 1 },
+};
+/** the level of a state: a known level, else Hard (fixtures and saves from before levels name none) */
+export const levelOf = (state) => (state && LEVELS.includes(state.level) ? state.level : 'hard');
+/** the lower of two levels (null counts as none) */
+export const lowerLevel = (a, b) => (!LEVELS.includes(a) ? b : !LEVELS.includes(b) ? a : LEVELS[Math.min(LEVELS.indexOf(a), LEVELS.indexOf(b))]);
 
 // ---------------------------------------------------------------- the enemy's kit (4.5, 4.6, 4.10)
 export const FORT_NAMES = ['Outpost', 'Camp', 'Stronghold', 'Fortress', 'Citadel'];

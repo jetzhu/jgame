@@ -9,7 +9,8 @@ const FACS = ['forge', 'thorn', 'lumen'];
 const at = (t) => t * TILE + TILE / 2;
 
 /** scenes: units, buildings, battle, base (a lived-in main base per faction), terrain,
- *  far (battle at the farthest zoom), ash (the industrial map's concrete pads), damaged (burning structures, live) */
+ *  far (battle at the farthest zoom), ash (the industrial map's concrete pads), damaged (burning structures, live),
+ *  salvage (structures of every faction mid-countdown, live), through (workers crossing their own structures, live) */
 export function gallerySession(scene) {
   const setup = {
     seed: 7, map: scene === 'ash' ? 'crossing' : 'winds',
@@ -58,6 +59,38 @@ export function gallerySession(scene) {
     });
     _test.recount(g);
     Object.assign(view, { x: at(24), y: at(32), zoom: 34 });
+  } else if (scene === 'salvage') {
+    // every faction's structures being salvaged at different points of the countdown (runs live: they go one by one)
+    FACS.forEach((f, row) => {
+      let x = 14, k = 0;
+      for (const T of Object.values(TYPES).filter((T) => T.kind === 'building' && T.faction === f && !T.tags.includes('extractor')).slice(0, 6)) {
+        const b = _test.spawnBuilding(g, T.id, row, x, 26 + row * 6, true);
+        if (k > 0) b.salv = [95, 70, 45, 25, 12][k - 1]; // the first one stays (salvage never takes the last structure)
+        x += T.size[0] + 1;
+        k++;
+      }
+    });
+    _test.recount(g);
+    Object.assign(view, { x: at(26), y: at(32), zoom: 34 });
+  } else if (scene === 'through') {
+    // workers walk through their own structures (live): per faction a wall of structures, workers crossing it, one
+    // standing inside, and a soldier sent the same way that has to go around
+    FACS.forEach((f, row) => {
+      const y = 24 + row * 7;
+      const types = Object.values(TYPES).filter((T) => T.kind === 'building' && T.faction === f && !T.tags.includes('extractor') && !T.tags.includes('hub'));
+      let x = 22;
+      for (const T of types.slice(0, 3)) { _test.spawnBuilding(g, T.id, row, x, y, true); x += T.size[0]; }
+      const worker = FACTIONS[f].worker;
+      for (let k = 0; k < 4; k++) {
+        const e = _test.spawnUnit(g, worker, row, at(15 + (k % 2)), at(y + 0.5 + k * 0.6));
+        e.orders.push({ k: 'move', x: at(x + 6), y: at(y + 1), gid: 0, n: 1 });
+      }
+      _test.spawnUnit(g, worker, row, at(23), at(y + 1)).orders.push({ k: 'hold' });
+      const soldier = Object.values(TYPES).find((T) => T.kind === 'unit' && T.faction === f && !T.air && !T.tags.includes('worker'));
+      _test.spawnUnit(g, soldier.id, row, at(14), at(y + 1)).orders.push({ k: 'move', x: at(x + 6), y: at(y + 1), gid: 0, n: 1 });
+    });
+    _test.recount(g);
+    Object.assign(view, { x: at(26), y: at(32), zoom: 30 });
   } else if (scene === 'battle' || scene === 'far') {
     // three armies meet in the middle of the map; runs live
     const mk = (owner, f, cx, cy) => {

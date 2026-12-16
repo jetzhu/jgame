@@ -173,6 +173,10 @@ test('holdActions: the orders a plain tap does not give, from the selection', ()
   assert.deepEqual(holdActions(BARRACKS, ore), ['rally']);
   assert.deepEqual(holdActions(WORKERS, ore), ['gather', 'move', 'select']);
   assert.deepEqual(holdActions(RIFLES, ore), ['move', 'select']);
+  // an own finished structure offers its Salvage button last (start or stop), with any selection
+  assert.deepEqual(holdActions(RIFLES, own({ salvage: 'start' })), ['select', 'salvage']);
+  assert.deepEqual(holdActions(W, own({ repairable: true, salvage: 'stop' })), ['repair', 'select', 'salvage']);
+  assert.deepEqual(holdActions(RIFLES, { ...ownUnit, salvage: 'start' }), ['select', 'selectType'], 'never on a unit');
   assert.deepEqual(holdActions(WORKERS, { ...ore, gatherable: false }), ['move', 'select'], 'a bare vent is not gathered');
   assert.deepEqual(holdActions(NONE, ore), ['select']);
   assert.deepEqual(holdActions(RIFLES, enemy(true)), [], 'the info card has no buttons');

@@ -1,12 +1,12 @@
 // Art review: screenshots of the debug gallery scenes (src/client/gallery.js) plus renderer timing.
 //   npm run build && node scripts/shots.mjs [outDir] [scene ...]
-// Scenes: units buildings battle base terrain far ash damaged (default: all). Prints the mean JS time of Renderer.draw per scene;
+// Scenes: units buildings battle base terrain far ash damaged salvage through (default: all). Prints the mean JS time of Renderer.draw per scene;
 // headless Chrome here rasterises in software, so treat the numbers as relative (before vs after a change).
 import path from 'node:path';
 import { sleep, startServer, startChrome, pageHelpers } from './cdp.mjs';
 
 const out = path.resolve(process.argv[2] || 'shots');
-const scenes = process.argv.slice(3).length ? process.argv.slice(3) : ['units', 'buildings', 'battle', 'base', 'terrain', 'far', 'ash', 'damaged'];
+const scenes = process.argv.slice(3).length ? process.argv.slice(3) : ['units', 'buildings', 'battle', 'base', 'terrain', 'far', 'ash', 'damaged', 'salvage', 'through'];
 const server = process.env.RIFT_URL ? { base: process.env.RIFT_URL, stop() {} } : await startServer();
 const chrome = await startChrome('1600,900');
 const { js, waitFor, open, screenshot } = pageHelpers(chrome, server.base);

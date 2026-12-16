@@ -41,7 +41,7 @@ Contents: 1 Overview · 2 Story · 3 Star map · 4 Strategic rules · 5 Battle s
 
 1. **Where you attack from decides the battle.** The same target ranges from hopeless to easy depending on what
    you hold around it: each neighbour you hold adds ore and a forward base for you and removes defenders from the
-   target. Measured: Rootfall went 1 win of 8 from one supporting system and 8 of 8 from two (section 9).
+   target. Measured: Rootfall went 0 wins of 8 from one supporting system and 16 of 16 from two (section 9).
 2. **The card and the battle cannot disagree.** One list of modifiers produces both the target card and the
    battle setup.
 3. **The enemy's strength is one number you can read.** Every enemy system shows its strength in ore: the ore in
@@ -116,10 +116,11 @@ touching the rest. Nothing under "Later" may be built early.
   - Briefing, radio lines, debrief, the three act cards, the choice at Relay Six, the three endings and the
     epilogue.
 - **Should (same release if time allows, in this order):** authored radio lines for every battle beyond the
-  standard script; the Accord strike; the Assist setting; the comms recap in the debrief;
+  standard script; the Accord strike; the Assist setting (since replaced by difficulty levels, 4.18); the comms
+  recap in the debrief;
   animated portraits; measured threat overrides from `campaignsim odds` (4.8).
 - **Later (not in the first release):** an enemy that digs in between turns (Appendix A gives the corrected rule),
-  lasting damage from a failed assault, difficulty levels above the standard one, par times, a hold-the-line
+  lasting damage from a failed assault, par times, a hold-the-line
   objective for defences, scheduled waves, breaking a Pact, campaigns for the other two factions, translated text.
 
 ---
@@ -282,9 +283,10 @@ medal). Panels 1 and 2 depend on the ending. Panels 3 and 4 depend on flags.
 Hale closes The Well with "Exemplary. The Board rewards results." and the other two with "This will be
 reviewed, Commander. At length."
 
-**Medal** (shown with the record): Gold for 9 turns or fewer with no defeat, no relief accepted and Assist off.
-Silver for 12 turns or fewer with at most two defeats. Bronze otherwise. Board favour at the end is printed
-beside it.
+**Medal** (shown with the record): Gold for 9 turns or fewer with no defeat, no relief accepted and no battle on
+Easy. Silver for 12 turns or fewer with at most two defeats. Bronze otherwise. Board favour at the end is printed
+beside it, and the record names the lowest difficulty a battle was fought on (4.18). A campaign fought entirely on
+Hard carries a separate Hard mark beside its medal.
 
 ---
 
@@ -381,14 +383,14 @@ Checked with a graph script against the lanes above.
 - **Centre:** Pale Ford, The Narrows, Marrow Gate. Two fortresses in a row.
 - **South:** Tallow Drift, then Accord space, by treaty or by force.
 - **Rootfall is the keystone.** Every measured finale without it was lost, with any kit (0 wins of 8 from Marrow
-  Gate alone at Bloom 2, 1 of 8 with a Reserve, 0 of 8 with the Accord host). It stops or slows the Bloom, it is
+  Gate alone at Bloom 2, 2 of 8 with a Reserve, 1 of 8 with the Accord host). It stops or slows the Bloom, it is
   one door into Deepbriar, and it is where the story turns. The roads differ in how you reach it and from how many
   sides.
-- **One door is not enough.** Deepbriar from Rootfall alone was 0 wins of 8 and 3 of 8 with a Reserve, because the
+- **One door is not enough.** Deepbriar from Rootfall alone was 0 wins of 8 and 1 of 8 with a Reserve, because the
   Gate brood stands there too. The second door is the real choice of the last act, and each one was won by the
   stand-in (9.3):
   - **Marrow Gate**, by assault: a fortress battle that wants a Reserve or a second side (from Rootfall alone
-    6 wins of 16, with a Reserve 14, from Rootfall and The Narrows 14). It removes the brood for good.
+    3 wins of 16, with a Reserve 8 of 8, from Rootfall and The Narrows 14 of 16). It removes the brood for good.
   - **The Pact:** the corridor through Lantern Shoal counts as a supporting system, and the host holds the Gate
     brood off while it fights beside you. No fortress battle, at the Pact's price.
   - **Lantern Shoal**, by conquest: three extra battles through Accord space, paid back with both upgrades and
@@ -859,15 +861,15 @@ this one instead of two. That is what a defence buys over Fortify, which is safe
 
 How hard a defence is depends on the Garrison base and on your sites, and the threat marks say so before you
 choose. Measured with the stand-in (9.3): Garrison 1 against strength 2 or 3 was won 8 of 8 behind a full kit and
-2 of 8 behind a thin one. Garrison 0 was won only where the ore world or the Muster yard stood behind it (6 and
-8 of 8), and lost 0 of 8 elsewhere.
+2 of 8 behind a thin one. Garrison 0 was won only where the ore world or the Muster yard stood behind it (8 of 8
+each), and lost 0 of 8 elsewhere.
 
 **A system the enemy takes from you is lost properly.** It becomes a **Camp under an Organised commander**
 (Garrison doctrine) of the power that took it, with its table bank, and stays that way. There is no "lightly held"
 grace period, so "let it fall and take it back" costs a real battle. A strike cannot take a system before the end
 of turn 5 (a system starts at Garrison 1 and the first strike has strength 1), so the camp it leaves stands at
 Bloom 1 or more, unless you took Rootfall in the first four turns. Measured for Cinder Step at Bloom 1 (9.3):
-0 wins of 8 from Anchor with nothing else held, 2 of 8 with the flux fields behind you, 6 of 8 from three sides
+1 win of 8 from Anchor with nothing else held, 3 of 16 with the flux fields behind you, 8 of 8 from three sides
 and 8 of 8 with relief. The site comes back with the system.
 
 **Your answers to a strike**
@@ -896,7 +898,7 @@ Ties always break by the table order of section 3.2.
 - Each level gives every supplied Thornkin system +100 ore and 2 Skitters and 1 Spitter more standing, and adds 1
   to strike strength (to the cap of 3).
 - On the full clock the level is 1 from turn 5, 2 from turn 9 and 3 from turn 13. Measured at Rootfall from two
-  supporting systems, without a Reserve: 16 wins of 16 at Bloom 1, 9 of 16 at Bloom 2 and 3 of 16 at Bloom 3. With
+  supporting systems, without a Reserve: 16 wins of 16 at Bloom 1, 6 of 16 at Bloom 2 and 2 of 16 at Bloom 3. With
   a Reserve at Bloom 3: 16 of 16 (9.3). Arriving late is paid for with a Reserve.
 
 **Wren Hold** falls to the Thornkin at the end of turn 6 if it is still independent. It becomes a Thornkin Camp
@@ -916,11 +918,12 @@ replaces the second enemy commander of the first revision, which the stand-in co
   50 ore and 1 Ravager, **at most three times.** The count is on Deepbriar's disc. It never falls.
 - It exists because the Bloom stops or slows at Rootfall, and without a clock a careful player could sweep every
   remaining system before the finale at no cost.
-- Measured from Rootfall and Marrow Gate (9.3, 16 seeds): without a Reserve the finale went 13 wins of 16 with no
-  Gathering, 8 after one turn, 2 after two and 3 at the cap. With a Reserve it was won 16 of 16 at the cap, and
-  with relief 12 of 16. So each turn spent elsewhere after Rootfall is paid for at Deepbriar by a commander who
+- Measured from Rootfall and Marrow Gate (9.3, 16 seeds, better profile): without a Reserve the finale went 11
+  wins of 16 with no Gathering, 6 after one turn, 3 after two and 6 at the cap. With a Reserve it was won 16 of 16
+  at the cap, and with relief 12 of 16. So each turn spent elsewhere after Rootfall is paid for at Deepbriar by a commander who
   arrives without a Reserve, and the finale is never hopeless: a Reserve kept for it, or relief after two
-  defeats, opens it again. That is easier at the cap than the target of 9.2 asked for (9.3 says why).
+  defeats, opens it again. That is easier at the cap than the target of 9.2 asked for (9.3 says why), and since
+  2026-12-16 the cap measures no harder than one turn (9.3, risk 2 of 9.4).
 - There is one clock at a time for the Thornkin: the Bloom until Rootfall, the Gathering after it. If you restored
   the relay, the Bloom also runs on at half rate.
 
@@ -943,7 +946,7 @@ clocks come before announcements.
 
 - **Committed** to a battle: +300 ore, 4 Riflemen and 2 Grenadiers at the start. It is spent at launch, win or
   lose. Measured, it is the strongest single lever in the campaign: Rootfall from one supporting system went
-  from 1 win of 8 to 8 of 8 with one, Marrow Gate from 2 to 8 (9.3).
+  from 0 wins of 8 to 8 of 8 with one, Marrow Gate from Rootfall from 3 of 16 to 8 of 8 (9.3).
 - **Posted** on a system: +1 Garrison.
 - They are scarce on purpose. A whole campaign sees two to six of them, so where each one goes is a decision.
 
@@ -1114,14 +1117,12 @@ that apply (for Defend: your Garrison base against the camp, "Holds without you"
   record and is not a defeat.
 - **The campaign cannot be lost.** Anchor is never struck, so there is always a system to attack from. In the
   worst case Anchor's three neighbours are Camps under Organised commanders. From Anchor alone at Bloom 1 the
-  stand-in won 7 of 8 at Tallow Drift and 0 of 8 at Cinder Step, and 8 of 8 at Cinder Step with relief, and relief
+  stand-in won 6 of 8 at Tallow Drift and 1 of 8 at Cinder Step, and 8 of 8 at Cinder Step with relief, and relief
   arrives after two tries.
 
-**Assist** (Should list) is a setting in the campaign menu, not a difficulty level, and can be switched between
-battles. While it is on, every battle starts with 200 more ore and one more Gun Turret, and no enemy commander
-attacks before 6:00. It is printed on the medal and rules out Gold. It is not balanced against anything: it exists
-so that a player who is new to the genre has a dial to turn. The first release has one difficulty; levels above
-it are on the Later list.
+**Difficulty.** The first release had one difficulty and an Assist setting (200 more ore, one more Gun Turret, no
+enemy attack before 6:00). Both are replaced by three levels, Easy, Standard and Hard (4.18). Assist is part of
+Easy.
 
 ### 4.16 What persists, and the save
 
@@ -1144,11 +1145,12 @@ campaign currency: Garrison, Reserves, favour and the Bloom carry those meanings
 
 - `rift.campaign.v1`: the campaign, about 1.5 KB, written after every state change.
 - `rift.campaign.battle.v1`: the battle in progress (5.6). Removed when the battle ends.
-- `rift.profile.v1`: what belongs to the player and not to one campaign: seen tips, tutorial done, comms setting.
+- `rift.profile.v1`: what belongs to the player and not to one campaign: seen tips, tutorial done, comms setting,
+  the difficulty last picked for a new campaign (4.18).
 
 ```js
 {
-  v: 1, seed: 123456789, assist: false,
+  v: 2, seed: 123456789, level: 'standard',   // v1 saves had assist: true | false (4.18 migrates them)
   phase: 'report',                 // tutorial | report | orders | briefing | battle | debrief | enemy | decision | done
   turn: 5,
   sys: { brink: { owner: 'T',      // 'P' you, 'T' Thornkin, 'L' Accord, 'I' independent
@@ -1162,7 +1164,8 @@ campaign currency: Garrison, Reserves, favour and the Bloom carry those meanings
   pending: { strikes: [{ power: 'T', src: 'narrows', tgt: 'pale', S: 2 }], skipNext: false },
   battle: null,                    // or { op: 'assault', sys: 'brink', reserve: true, host: false, relief: false, started: true }
   flags: { act: 2, wren: 'saved', wrenFavour: true, depot: false, ending: null },
-  record: { battles: 5, defeats: 1, streak: 0, reliefs: 0, restarts: 0 },   // streak counts fought defeats in a row
+  record: { battles: 5, defeats: 1, streak: 0, reliefs: 0, restarts: 0, lowest: 'standard' },   // streak counts fought
+                                   // defeats in a row; lowest: the lowest level a battle was launched on
   seen: { beats: ['premise', 'kettle'] }
 }
 ```
@@ -1210,6 +1213,78 @@ keeps `phase: 'done'` so the epilogue and record can be shown again, and New cam
 | Endless Space, Civilization | Stances toward a third power, with a price for friendship | Neutral, Pact, War |
 | Advance Wars | A pre-battle intel screen that compares both sides | The target card and the strength pair |
 | Frostpunk, This War of Mine | Orders from above that cost something to refuse | Board favour |
+
+### 4.18 Difficulty levels
+
+**Why.** Every number of this document was first fitted to a stand-in (9.1): a computer player that decides twice a
+second and never leaves a structure idle. A person does neither, and the last battles were close to impossible for
+one. Measured with a casual stand-in (the same player slowed to a person who clicks slowly, 9.1), the first
+release's campaign is won only in its gentle first battles: Pale Ford on turn 1, Rootfall from two sides, Marrow
+Gate and the finale with two doors were 0 of 6 (9.5). So the campaign has three levels, picked on the new campaign
+card and changed between battles in the campaign menu.
+
+- **Hard** is the first release's campaign: the same kits, cards and marks, and the targets of 9.2 are Hard's,
+  measured with the full-speed stand-in (9.3). The simulation itself changed after the first release (workers walk
+  through their own structures, salvage), and on the 2026-12-16 measurement Hard misses four of the 9.2 targets
+  (Pale Ford on turn 1 and its second side are easier, the two-door finale is 11 of 16 where it was 13, and the
+  Gathering's cap is no harder than one turn: 9.3, risk 16). No Hard number was changed for that. It is for
+  players who can match the full-speed stand-in.
+- **Standard** (the default) and **Easy** are new. They are measured with the casual stand-in against their own
+  targets (9.2), and every lever is a modifier in `buildBattle` (4.14, pillar 2), so the target card's numbers,
+  marks and Why? rows show the level.
+
+| Lever (`DIFFICULTY` in `map.js`) | Easy | Standard | Hard |
+|---|---|---|---|
+| Enemy decisions (`period`, 4.18 keys below) | every 2 s | every 1.5 s | every 0.5 s (the level's own) |
+| Enemy production uptime (`prodUp`), worker uptime (`workUp`) | 55 %, 65 % | 65 %, 65 % | 100 % |
+| Command | one step down (Apex plays as Elite, Elite as Organised, Organised as Scattered) | none above Elite (Apex plays as Elite) | as the map says |
+| Enemy ore, flux and standing units (`cut`) | a quarter less | a fifth less | all |
+| Enemy pre-built towers (`towerCut`) | half fewer | a quarter fewer | all |
+| First enemy attack (`firstMin`) | not before 6:00 | as the doctrine says | as the doctrine says |
+| The Gathering at Deepbriar (`gatherMax`, `gatherUnits`) | does not count | counts at most once, its 50 ore without the Ravager | up to three times, ore and Ravager |
+| Your kit (`you`) | +200 ore and a Gun Turret (the old Assist) | — | — |
+| Your workers (`autoWorkers`) | the main base trains them up to 18, leaving 3 supply free, and new workers mine | — | — |
+| Game speed a battle starts at (`speed`) | ¾ (the pause menu changes it) | 1 | 1 |
+| Medal | no Gold | Gold possible | Gold possible, and a Hard mark |
+
+Standard's slowness is the casual stand-in's own (a decision every 1.5 s, two thirds uptime): on Standard the
+enemy commanders play at a person's pace, and the kits of the map do the rest, as they did on Hard between two
+full-speed players. A fifth less, the Apex cap and the capped Gathering were added because that alone still left
+Pale Ford on turn 1 and the finale at 0 of 6 (9.5).
+
+**How each lever works.**
+
+- **Uptime and decisions** are three `aiTune` keys of the computer player (5.2): `period` is the number of ticks
+  between two decisions; below 100, `prodUp` makes an army structure that runs empty wait (a random 0 to 2W ticks
+  from the AI's own random stream, W = training time × (100 − prodUp) / prodUp) before it is given the next unit,
+  one unit at a time, so it is busy about `prodUp` percent of the time. `workUp` does the same for workers at the
+  hubs. At their defaults (the level's period, 100, 100) they change nothing and draw nothing, so skirmish, online
+  and every Hard battle play exactly as before.
+- **Command** moves before the level's tuning is merged, after cut-off and relief, and never below Scattered. The
+  card names the Command that plays and the Command row says what it was ("Easy: an Apex commander, playing as
+  Elite").
+- **The cut** is one row in the enemy's Why? column, reduced from the enemy kit as it stands after every other
+  rule, so it takes the same share of the bank, the Bloom, the feeders, the brood and the Gathering: ore and flux
+  rounded, each unit count rounded down, towers rounded down. It is the only modifier that takes away.
+- **Your Easy kit** is two rows in your column ("Easy" +200 ore, "Easy: a Gun Turret"; at Marrow Gate the second
+  road leaves the turret out as it leaves the forward base's out, 4.4) and a third, "Easy: workers trained
+  automatically up to 18" (the `autoWorkers` seat field, 5.2).
+- **Threat marks** use the same formula on every level, from the reduced strengths and the Command that plays. The
+  three hand-entered overrides of 4.8 are keyed to Hard: the battle key carries the level when it is not Hard.
+
+**Picking and changing.** New campaign opens a card with the three levels (each with one line of help; the last
+level picked is highlighted, Standard the first time). The campaign menu shows a Difficulty row while a campaign is
+in progress; it is locked during a battle (a restart must rebuild the same setup) and after the end. The star map's
+orders panel names the level, with a "Change in Menu" button; the menu opened from the star map (that button or ≡)
+goes back to the map with Back. The level picked last is kept in the profile (`level`) for the next new campaign.
+The record keeps `lowest`, the lowest level a battle was launched on; the epilogue
+prints it, and the medal reads it (2.7).
+
+**Old saves** (version 1 of 4.16) are migrated: Assist on becomes Easy, Assist off becomes Hard (the campaign the
+save was played on; the player can lower it). `record.assisted` becomes `record.lowest`: Easy if Assist was ever
+on, otherwise Hard once a battle was fought. The first release's profile preference `assist: true` becomes
+`level: 'easy'` (the level a new campaign preselects); `assist: false` was its default, not a choice, so it leaves
+Standard preselected. The old key is dropped on the next profile save.
 
 ---
 
@@ -1295,13 +1370,21 @@ Things an implementer must know:
 - `createGame` counts skipped entries in `game.scenarioSkipped` so tests can assert it is 0.
 
 **`aiTune`.** `buildBattle` produces one flat object per computer seat, composed in this order (later entries
-win): Command overrides, doctrine overrides, strike-camp overrides, then battle modifiers (the Wren Hold opener,
-Assist). `newAi(level, seed, seat, tune)` keeps only whitelisted keys with integer or boolean values and merges
+win): Command overrides, doctrine overrides, strike-camp overrides, then battle modifiers (the Wren Hold opener),
+then the difficulty level's tune and its first-attack floor (4.18). `newAi(level, seed, seat, tune)` keeps only whitelisted keys with integer or boolean values and merges
 them over `LV[level]` once, into `ai.lv`, when the seat is created. That is before the first `think()`, which
 matters because `think()` copies `need` into the AI's memory on its first call. `think()` then reads only `ai.lv`
 (today the single place that reads `LV` is the first line of `think()`). Whitelist: `first`, `need`, `ratio`,
-`stage`, `group`, `maxWorkers`, `maxProd`, `maxHubs`, `expandAt`, `towers`, `towerAt`, `bank`, `retreat`. A seat
-taken over by `{ t: 'ai' }` has no tune.
+`stage`, `group`, `maxWorkers`, `maxProd`, `maxHubs`, `expandAt`, `towers`, `towerAt`, `bank`, `retreat`, and the
+three keys of the difficulty levels (4.18): `period` (ticks between decisions, default 30 for the easy level and 10
+otherwise), `prodUp` and `workUp` (production and worker uptime in percent, default 100). At their defaults these
+three change nothing and draw nothing from the AI's random stream. A seat taken over by `{ t: 'ai' }` has no tune.
+
+**`autoWorkers`** (a seat kit field, campaign Easy): the seat's main base, the finished hub nearest its start,
+(not one being salvaged) trains one worker at a time while the seat has fewer workers (trained and queued) than
+the count and at least 3 supply stays free after the worker (so the automatic workers never take the supply the
+army needs; they go on when the player builds supply), checked every 10 ticks through an ordinary `train` command;
+new workers mine even when the hub's rally point is a spot on the ground.
 
 ### 5.3 System commands
 
@@ -1528,7 +1611,8 @@ regroup. We come back smarter." / Hale: "Regrettable. The Board expects better."
 
 - **Strength** is yours against theirs (4.5). **Marks** is the formula of 4.8.
 - **Stand-in** is the measured result of a Normal Forge computer player in the commander's seat on the real map,
-  wins to losses over 8 seeds (section 9.1; `campaignsim odds`, measured 2026-12-14). "patient" is the second
+  wins to losses over 8 seeds, and 16 where a decision hangs on the row (section 9.1; `campaignsim odds`, measured
+  again on 2026-12-16 on Hard after the worker and salvage rules of the simulation, 9.3; first measured 2026-12-14). "patient" is the second
   profile, which holds its army back until after the enemy's first attack. Both are given for every row, and the
   better one counts. "unfinished" games ran to 35 game minutes and count as not won. A stand-in plays faster than
   a new player and worse than a good one, so read the column as a comparison between rows, not as a forecast.
@@ -1610,10 +1694,10 @@ regroup. We come back smarter." / Hale: "Regrettable. The Board expects better."
 
 | Variant | You bring | They have | Strength | Marks | Stand-in |
 |---|---|---|---|---|---|
-| Turn 1, from Anchor alone | 400 ore · support 1 | 250 ore, 62 flux · Camp, 1 tower · 10 Skitters · Organised, from 5:00 | 400 vs 1,012 | ●● Even | 4–4 · patient 4–4 |
-| After Cinder Step | 900 ore · support 2 · 10 Engineers · Habitat, Barracks, Gun Turret | 250 ore, 62 flux · Camp, 1 tower · 8 Skitters · Organised, from 5:00 | 1,350 vs 932 | ● Favourable | 7–1 · patient 7–1 |
+| Turn 1, from Anchor alone | 400 ore · support 1 | 250 ore, 62 flux · Camp, 1 tower · 10 Skitters · Organised, from 5:00 | 400 vs 1,012 | ●● Even | 6–2 · patient 6–2. 16 seeds: 12–4 · patient 12–4 |
+| After Cinder Step | 900 ore · support 2 · 10 Engineers · Habitat, Barracks, Gun Turret | 250 ore, 62 flux · Camp, 1 tower · 8 Skitters · Organised, from 5:00 | 1,350 vs 932 | ● Favourable | 8–0 · patient 7–1 |
 | After Tallow Drift | 600 ore, 200 flux · support 2 · Habitat, Barracks, Gun Turret, Flux Pump | 250 ore, 62 flux · Camp, 1 tower · 8 Skitters · Organised, from 5:00 | 1,225 vs 932 | ● Favourable | 8–0 · patient 8–0 |
-| Third (you hold Cinder Step and Tallow Drift) | 1,100 ore, 200 flux · support 3 · 10 Engineers · Habitat, 2 Barracks, 2 Gun Turrets, Flux Pump | 250 ore, 62 flux · Camp, 1 tower · 6 Skitters · Organised, from 5:00 | 2,075 vs 852 | ● Favourable | 8–0 · patient 8–0 |
+| Third (you hold Cinder Step and Tallow Drift) | 1,100 ore, 200 flux · support 3 · 10 Engineers · Habitat, 2 Barracks, 2 Gun Turrets, Flux Pump | 250 ore, 62 flux · Camp, 1 tower · 6 Skitters · Organised, from 5:00 | 2,075 vs 852 | ● Favourable | 7–1 · patient 7–1. 16 seeds: 15–1 · patient 15–1 |
 
 | Trigger | Speaker | Line |
 |---|---|---|
@@ -1689,8 +1773,8 @@ regroup. We come back smarter." / Hale: "Regrettable. The Board expects better."
 ### 6.8 Brink
 
 - **System:** `brink`. **Map:** `yard`. **Enemy:** Thornkin, Stronghold, Organised, Garrison.
-- Brink is where support is first felt. From Cinder Step alone the stand-in won 4 of 8. With the militia it won
-  8 of 8, with a Reserve 7 of 8.
+- Brink is where support is first felt. From Cinder Step alone the stand-in won 5 of 8. With the militia it won
+  16 of 16, with a Reserve 8 of 8.
 - **Briefing**
   - Varga: "Brink was the Corps' muster yard. There are rifle sections sealed in the bunkers under it. I want
     them back."
@@ -1699,10 +1783,10 @@ regroup. We come back smarter." / Hale: "Regrettable. The Board expects better."
 
 | Variant | You bring | They have | Strength | Marks | Stand-in |
 |---|---|---|---|---|---|
-| Thin: from Cinder Step alone (turn 2) | 700 ore · support 1 · 10 Engineers · Habitat | 400 ore, 100 flux · Stronghold, 2 towers · 6 Skitters, 2 Spitters · Organised, from 5:00 | 900 vs 1,540 | ●● Even | 4–4 · patient 4–4 |
-| The same with the Reserve | 1,000 ore · support 1 · 10 Engineers · Habitat · 4 Riflemen, 2 Grenadiers | 400 ore, 100 flux · Stronghold, 2 towers · 6 Skitters, 2 Spitters · Organised, from 5:00 | 1,650 vs 1,540 | ● Favourable | 7–1 · patient 7–1 |
-| From Cinder Step and Wren Hold, with the militia | 900 ore · support 2 · 10 Engineers · Habitat, Barracks, Gun Turret · the Wren militia | 400 ore, 100 flux · Stronghold, 2 towers · 6 Skitters, 2 Spitters · Organised, from 5:00 | 1,350 vs 1,540 | ● Favourable | 8–0 · patient 8–0 |
-| From Cinder Step alone, with all three western systems, Bloom 1 | 700 ore, 200 flux · support 1 · 10 Engineers · Flux Pump, Habitat | 500 ore, 125 flux · Stronghold, 2 towers · 8 Skitters, 3 Spitters · Organised, from 5:00 | 1,175 vs 1,845 | ●● Even | 6–2 · patient 6–2 |
+| Thin: from Cinder Step alone (turn 2) | 700 ore · support 1 · 10 Engineers · Habitat | 400 ore, 100 flux · Stronghold, 2 towers · 6 Skitters, 2 Spitters · Organised, from 5:00 | 900 vs 1,540 | ●● Even | 5–3 · patient 5–3 |
+| The same with the Reserve | 1,000 ore · support 1 · 10 Engineers · Habitat · 4 Riflemen, 2 Grenadiers | 400 ore, 100 flux · Stronghold, 2 towers · 6 Skitters, 2 Spitters · Organised, from 5:00 | 1,650 vs 1,540 | ● Favourable | 7–1 · patient 8–0 |
+| From Cinder Step and Wren Hold, with the militia | 900 ore · support 2 · 10 Engineers · Habitat, Barracks, Gun Turret · the Wren militia | 400 ore, 100 flux · Stronghold, 2 towers · 6 Skitters, 2 Spitters · Organised, from 5:00 | 1,350 vs 1,540 | ● Favourable | 8–0 · patient 8–0. 16 seeds: 16–0 · patient 16–0 |
+| From Cinder Step alone, with all three western systems, Bloom 1 | 700 ore, 200 flux · support 1 · 10 Engineers · Flux Pump, Habitat | 500 ore, 125 flux · Stronghold, 2 towers · 8 Skitters, 3 Spitters · Organised, from 5:00 | 1,175 vs 1,845 | ●● Even | 7–1 · patient 7–1 |
 | The same from Wren Hold as well, with the militia, Bloom 1 | 900 ore, 200 flux · support 2 · 10 Engineers · Habitat, Barracks, Gun Turret, Flux Pump · the Wren militia | 500 ore, 125 flux · Stronghold, 2 towers · 8 Skitters, 3 Spitters · Organised, from 5:00 | 1,625 vs 1,845 | ● Favourable | 8–0 · patient 8–0 |
 | Cut off (you hold Wren Hold, Sunder Rock and Rootfall), Bloom 1 | 1,100 ore, 200 flux · support 3 · 10 Engineers · Habitat, 2 Barracks, 2 Gun Turrets, Flux Pump, Armory · the Wren militia | 200 ore, 50 flux · Camp, 1 tower · 4 Skitters · Scattered, from 8:00 | 2,250 vs 710 | ● Favourable | 8–0 · patient 8–0 |
 
@@ -1725,10 +1809,10 @@ regroup. We come back smarter." / Hale: "Regrettable. The Board expects better."
 
 | Variant | You bring | They have | Strength | Marks | Stand-in |
 |---|---|---|---|---|---|
-| From Pale Ford with the three western systems, Bloom 0 | 900 ore, 200 flux · support 2 · 10 Engineers · Habitat, Barracks, Gun Turret, Flux Pump | 550 ore, 137 flux · Fortress, 6 towers · 10 Skitters, 4 Spitters · Organised, from 8:00 | 1,625 vs 2,562 | ●● Even | 0–8 · patient 2–6 (1 unfinished) |
-| The same at Bloom 1 | 900 ore, 200 flux · support 2 · 10 Engineers · Habitat, Barracks, Gun Turret, Flux Pump | 650 ore, 162 flux · Fortress, 6 towers · 12 Skitters, 5 Spitters · Organised, from 8:00 | 1,625 vs 2,867 | ●● Even | 1–7 · patient 1–7 (1 unfinished) |
-| The same with a Reserve | 1,200 ore, 200 flux · support 2 · 10 Engineers · Habitat, Barracks, Gun Turret, Flux Pump · 4 Riflemen, 2 Grenadiers | 650 ore, 162 flux · Fortress, 6 towers · 12 Skitters, 5 Spitters · Organised, from 8:00 | 2,375 vs 2,867 | ●● Even | 0–8 (1 unfinished) · patient 5–3 |
-| The same with a Reserve and the Muster yard | 1,200 ore, 200 flux · support 2 · 10 Engineers · 2 Habitats, Barracks, Gun Turret, Flux Pump · 8 Riflemen, 2 Grenadiers | 650 ore, 162 flux · Fortress, 6 towers · 12 Skitters, 5 Spitters · Organised, from 8:00 | 2,675 vs 2,867 | ● Favourable | 7–1 · patient 7–1 |
+| From Pale Ford with the three western systems, Bloom 0 | 900 ore, 200 flux · support 2 · 10 Engineers · Habitat, Barracks, Gun Turret, Flux Pump | 550 ore, 137 flux · Fortress, 6 towers · 10 Skitters, 4 Spitters · Organised, from 8:00 | 1,625 vs 2,562 | ●● Even | 1–7 · patient 3–5 (1 unfinished) |
+| The same at Bloom 1 | 900 ore, 200 flux · support 2 · 10 Engineers · Habitat, Barracks, Gun Turret, Flux Pump | 650 ore, 162 flux · Fortress, 6 towers · 12 Skitters, 5 Spitters · Organised, from 8:00 | 1,625 vs 2,867 | ●● Even | 0–8 · patient 2–6 |
+| The same with a Reserve | 1,200 ore, 200 flux · support 2 · 10 Engineers · Habitat, Barracks, Gun Turret, Flux Pump · 4 Riflemen, 2 Grenadiers | 650 ore, 162 flux · Fortress, 6 towers · 12 Skitters, 5 Spitters · Organised, from 8:00 | 2,375 vs 2,867 | ●● Even | 2–6 · patient 7–1 |
+| The same with a Reserve and the Muster yard | 1,200 ore, 200 flux · support 2 · 10 Engineers · 2 Habitats, Barracks, Gun Turret, Flux Pump · 8 Riflemen, 2 Grenadiers | 650 ore, 162 flux · Fortress, 6 towers · 12 Skitters, 5 Spitters · Organised, from 8:00 | 2,675 vs 2,867 | ● Favourable | 5–3 · patient 8–0 |
 | Cut off (you hold Rootfall and Marrow Gate, not Pale Ford), Bloom 1 | 700 ore · support 1 · 10 Engineers · Habitat · 4 Riflemen | 275 ore, 68 flux · Stronghold, 4 towers · 4 Skitters, 2 Spitters · Scattered, from 8:00 | 1,100 vs 1,503 | ● Favourable | 8–0 · patient 8–0 |
 
 | Trigger | Speaker | Line |
@@ -1752,9 +1836,9 @@ regroup. We come back smarter." / Hale: "Regrettable. The Board expects better."
 
 | Variant | You bring | They have | Strength | Marks | Stand-in |
 |---|---|---|---|---|---|
-| First strike on the Accord: from Tallow Drift, with the three western systems | 700 ore, 200 flux · support 1 · 10 Engineers · Flux Pump, Habitat | 400 ore, 100 flux · Outpost · 1 Warden · Weapons I · Organised, from 7:00 | 1,175 vs 900 | ●● Even | 4–4 · patient 3–5 |
-| The same with a Reserve | 1,000 ore, 200 flux · support 1 · 10 Engineers · Flux Pump, Habitat · 4 Riflemen, 2 Grenadiers | 400 ore, 100 flux · Outpost · 1 Warden · Weapons I · Organised, from 7:00 | 1,925 vs 900 | ● Favourable | 8–0 · patient 8–0 |
-| From Tallow Drift and The Narrows, with the Muster yard | 900 ore, 200 flux · support 2 · 10 Engineers · Habitat, Barracks, Gun Turret, Flux Pump · 4 Riflemen | 400 ore, 100 flux · Outpost · 1 Warden · Weapons I · Organised, from 7:00 | 1,825 vs 900 | ● Favourable | 8–0 · patient 7–1 |
+| First strike on the Accord: from Tallow Drift, with the three western systems | 700 ore, 200 flux · support 1 · 10 Engineers · Flux Pump, Habitat | 400 ore, 100 flux · Outpost · 1 Warden · Weapons I · Organised, from 7:00 | 1,175 vs 900 | ●● Even | 5–3 · patient 3–5 |
+| The same with a Reserve | 1,000 ore, 200 flux · support 1 · 10 Engineers · Flux Pump, Habitat · 4 Riflemen, 2 Grenadiers | 400 ore, 100 flux · Outpost · 1 Warden · Weapons I · Organised, from 7:00 | 1,925 vs 900 | ● Favourable | 8–0 · patient 7–1 |
+| From Tallow Drift and The Narrows, with the Muster yard | 900 ore, 200 flux · support 2 · 10 Engineers · Habitat, Barracks, Gun Turret, Flux Pump · 4 Riflemen | 400 ore, 100 flux · Outpost · 1 Warden · Weapons I · Organised, from 7:00 | 1,825 vs 900 | ● Favourable | 7–1 · patient 7–1 |
 | Cut off (Chime Deep has fallen) | 1,100 ore, 200 flux · support 3 · 10 Engineers · Habitat, 2 Barracks, 2 Gun Turrets, Flux Pump · 4 Riflemen · Armor I | 200 ore, 50 flux · Outpost · Weapons I · Scattered, from 7:00 | 2,475 vs 450 | ● Favourable | 8–0 · patient 8–0 |
 
 | Trigger | Speaker | Line |
@@ -1795,10 +1879,10 @@ regroup. We come back smarter." / Hale: "Regrettable. The Board expects better."
 
 - **System:** `rootfall`. **Map:** `verge`. **Enemy:** Thornkin, Stronghold, Elite, Rush. Capturing it gives the
   `relay` beat and the relay choice, starts the Gathering and, if it is your first approach, Act III.
-- Rootfall is the clearest case of pillar 1. From one side at Bloom 1 it is lost (1 win of 8). From two sides it
-  is won (8 of 8). One Bloom level later it is a coin toss (9 of 16), and at Bloom 3 it wants a Reserve again
-  (3 of 16 without one, 16 of 16 with one). The three Bloom rows were run with 16 seeds because the first 8 seeds
-  flatter Bloom 2.
+- Rootfall is the clearest case of pillar 1. From one side at Bloom 1 it is lost (0 wins of 8). From two sides it
+  is won (16 of 16). One Bloom level later it leans against you (6 of 16), and at Bloom 3 it wants a Reserve again
+  (2 of 16 without one, 16 of 16 with one). The Bloom rows are run with 16 seeds because 8 seeds are noisy at
+  Bloom 2 (6 of 8 on 2026-12-14, 3 of 8 on 2026-12-16).
 - **Briefing**
   - Penn: "Rootfall. This is where they come up. The ground is alive with them, and they come fast."
   - Hale: "There is a Board relay at Rootfall. Secure it. Do not access it."
@@ -1806,16 +1890,16 @@ regroup. We come back smarter." / Hale: "Regrettable. The Board expects better."
 
 | Variant | You bring | They have | Strength | Marks | Stand-in |
 |---|---|---|---|---|---|
-| North rush: from Brink alone, Bloom 0 (you hold Cinder Step, Brink) | 700 ore · support 1 · 10 Engineers · Habitat · 4 Riflemen | 650 ore, 162 flux · Stronghold, 1 tower · 12 Skitters, 3 Spitters · Elite, from 3:30 | 1,100 vs 2,167 | ●●● Hard | 4–4 · patient 4–4 |
+| North rush: from Brink alone, Bloom 0 (you hold Cinder Step, Brink) | 700 ore · support 1 · 10 Engineers · Habitat · 4 Riflemen | 650 ore, 162 flux · Stronghold, 1 tower · 12 Skitters, 3 Spitters · Elite, from 3:30 | 1,100 vs 2,167 | ●●● Hard | 3–5 · patient 3–5 |
 | The same with the Reserve | 1,000 ore · support 1 · 10 Engineers · 2 Habitats · 8 Riflemen, 2 Grenadiers | 650 ore, 162 flux · Stronghold, 1 tower · 12 Skitters, 3 Spitters · Elite, from 3:30 | 1,950 vs 2,167 | ●● Even | 8–0 · patient 8–0 |
-| From Brink alone with the three western systems, Bloom 1 | 700 ore, 200 flux · support 1 · 10 Engineers · Flux Pump, Habitat · 4 Riflemen | 750 ore, 187 flux · Stronghold, 1 tower · 14 Skitters, 4 Spitters · Elite, from 3:30 | 1,375 vs 2,472 | ●●● Hard | 1–7 · patient 0–8 |
+| From Brink alone with the three western systems, Bloom 1 | 700 ore, 200 flux · support 1 · 10 Engineers · Flux Pump, Habitat · 4 Riflemen | 750 ore, 187 flux · Stronghold, 1 tower · 14 Skitters, 4 Spitters · Elite, from 3:30 | 1,375 vs 2,472 | ●●● Hard | 0–8 · patient 0–8 |
 | The same with a Reserve | 1,000 ore, 200 flux · support 1 · 10 Engineers · Flux Pump, 2 Habitats · 8 Riflemen, 2 Grenadiers | 750 ore, 187 flux · Stronghold, 1 tower · 14 Skitters, 4 Spitters · Elite, from 3:30 | 2,225 vs 2,472 | ●● Even | 8–0 · patient 8–0 |
-| Balanced: from Brink and Sunder Rock, Bloom 1 | 900 ore, 200 flux · support 2 · 10 Engineers · Habitat, Barracks, Gun Turret, Flux Pump, Armory · 4 Riflemen | 750 ore, 187 flux · Stronghold, 1 tower · 12 Skitters, 4 Spitters · Elite, from 3:30 | 2,000 vs 2,392 | ●● Even | 8–0 · patient 8–0. 16 seeds: 16–0 |
-| The same at Bloom 2 | 900 ore, 200 flux · support 2 · 10 Engineers · Habitat, Barracks, Gun Turret, Flux Pump, Armory · 4 Riflemen | 850 ore, 212 flux · Stronghold, 1 tower · 14 Skitters, 5 Spitters · Elite, from 3:30 | 2,000 vs 2,697 | ●● Even | 6–2 · patient 6–2. 16 seeds: 9–7 |
-| The same at Bloom 3 | 900 ore, 200 flux · support 2 · 10 Engineers · Habitat, Barracks, Gun Turret, Flux Pump, Armory · 4 Riflemen | 950 ore, 237 flux · Stronghold, 1 tower · 16 Skitters, 6 Spitters · Elite, from 3:30 | 2,000 vs 3,077 | ●● Even | 1–7 · patient 1–7. 16 seeds: 3–13 |
-| The same at Bloom 3 with a Reserve | 1,200 ore, 200 flux · support 2 · 10 Engineers · 2 Habitats, Barracks, Gun Turret, Flux Pump, Armory · 8 Riflemen, 2 Grenadiers | 950 ore, 237 flux · Stronghold, 1 tower · 16 Skitters, 6 Spitters · Elite, from 3:30 | 2,850 vs 3,077 | ●● Even | 8–0 · patient 8–0. 16 seeds: 16–0 |
+| Balanced: from Brink and Sunder Rock, Bloom 1 | 900 ore, 200 flux · support 2 · 10 Engineers · Habitat, Barracks, Gun Turret, Flux Pump, Armory · 4 Riflemen | 750 ore, 187 flux · Stronghold, 1 tower · 12 Skitters, 4 Spitters · Elite, from 3:30 | 2,000 vs 2,392 | ●● Even | 8–0 · patient 8–0. 16 seeds: 16–0 · patient 16–0 |
+| The same at Bloom 2 | 900 ore, 200 flux · support 2 · 10 Engineers · Habitat, Barracks, Gun Turret, Flux Pump, Armory · 4 Riflemen | 850 ore, 212 flux · Stronghold, 1 tower · 14 Skitters, 5 Spitters · Elite, from 3:30 | 2,000 vs 2,697 | ●● Even | 3–5 · patient 3–5. 16 seeds: 6–10 · patient 6–10 |
+| The same at Bloom 3 | 900 ore, 200 flux · support 2 · 10 Engineers · Habitat, Barracks, Gun Turret, Flux Pump, Armory · 4 Riflemen | 950 ore, 237 flux · Stronghold, 1 tower · 16 Skitters, 6 Spitters · Elite, from 3:30 | 2,000 vs 3,077 | ●● Even | 2–6 · patient 2–6. 16 seeds: 2–14 · patient 2–14 |
+| The same at Bloom 3 with a Reserve | 1,200 ore, 200 flux · support 2 · 10 Engineers · 2 Habitats, Barracks, Gun Turret, Flux Pump, Armory · 8 Riflemen, 2 Grenadiers | 950 ore, 237 flux · Stronghold, 1 tower · 16 Skitters, 6 Spitters · Elite, from 3:30 | 2,850 vs 3,077 | ●● Even | 8–0 · patient 8–0. 16 seeds: 16–0 · patient 16–0 |
 | From the centre: from Marrow Gate alone, Bloom 2 | 700 ore, 200 flux · support 1 · 10 Engineers · Flux Pump, Habitat | 850 ore, 212 flux · Stronghold, 1 tower · 16 Skitters, 5 Spitters · Elite, from 3:30 | 1,175 vs 2,777 | ●●●● Desperate | 0–8 · patient 0–8 |
-| The same with a Reserve | 1,000 ore, 200 flux · support 1 · 10 Engineers · Flux Pump, Habitat · 4 Riflemen, 2 Grenadiers | 850 ore, 212 flux · Stronghold, 1 tower · 16 Skitters, 5 Spitters · Elite, from 3:30 | 1,925 vs 2,777 | ●● Even | 7–1 · patient 7–1 |
+| The same with a Reserve | 1,000 ore, 200 flux · support 1 · 10 Engineers · Flux Pump, Habitat · 4 Riflemen, 2 Grenadiers | 850 ore, 212 flux · Stronghold, 1 tower · 16 Skitters, 5 Spitters · Elite, from 3:30 | 1,925 vs 2,777 | ●● Even | 8–0 · patient 8–0 |
 | From Marrow Gate and Brink, Bloom 2 | 900 ore, 200 flux · support 2 · 10 Engineers · Habitat, Barracks, Gun Turret, Flux Pump · 4 Riflemen | 850 ore, 212 flux · Stronghold, 1 tower · 14 Skitters, 5 Spitters · Elite, from 3:30 | 1,825 vs 2,697 | ●● Even | 2–6 · patient 2–6 |
 
 | Trigger | Speaker | Line |
@@ -1840,14 +1924,16 @@ regroup. We come back smarter." / Hale: "Regrettable. The Board expects better."
 
 - **System:** `gate`. **Map:** `rim`. **Enemy:** Thornkin, Fortress, Organised, Fortress doctrine. The Accord host
   may be called here. Capturing it removes the Gate brood from Deepbriar.
-- Marrow Gate is the battle a Reserve or a second side is for. From one side without a Reserve it is Hard: 2 wins
-  of 16 from The Narrows alone, 6 from Rootfall alone. A Reserve turns either (10 and 14 of 16). So does the
-  second side: from Rootfall and The Narrows 14 of 16, and 16 of 16 with a Reserve as well. Under the Pact the
-  host does that work (16 of 16 against 3 with the same kit and no host).
+- Marrow Gate is the battle a Reserve or a second side is for. From one side without a Reserve it is Hard: 3 wins
+  of 16 from The Narrows alone, 3 from Rootfall alone. A Reserve turns the one from Rootfall (8 of 8) but, since
+  the worker rule of 2026-12-15, no longer the one from The Narrows (2 of 8, where it was 10 of 16: 9.3). The
+  second side turns it: from Rootfall and The Narrows 14 of 16, and 8 of 8 with a Reserve as well. Under the Pact
+  the host does that work (8 of 8 against 2 with the same kit and no host).
 - The second side counts here because of the second road (4.4): the garrison comes out all at once at 8:00, so
   the forward base brings a column of 4 Riflemen and 2 Grenadiers in place of its Gun Turret. Before that rule
   two sides were won 5 times of 16 against 6 from one, and the card marked the worse of the two Even (9.3,
-  exception 1). All seven rows were run with 16 seeds, the first and the third with 52 as well.
+  exception 1). All seven rows were run with 16 seeds on 2026-12-14, the first and the third with 52 as well; on
+  2026-12-16 the first, third and fifth with 16, the others with 8.
 - **Briefing**
   - Varga: "Marrow Gate. The pass down to the Throat. As long as they hold it, its brood stands at Deepbriar too."
   - Penn: "Fortress brood. Six towers on the crater rim, and a lot of teeth behind them."
@@ -1855,13 +1941,13 @@ regroup. We come back smarter." / Hale: "Regrettable. The Board expects better."
 
 | Variant | You bring | They have | Strength | Marks | Stand-in |
 |---|---|---|---|---|---|
-| From Rootfall alone (the northern systems held), Bloom 1 | 700 ore, 200 flux · support 1 · 10 Engineers · Flux Pump, Armory, Habitat · 4 Riflemen | 1,000 ore, 250 flux · Fortress, 6 towers · 14 Skitters, 5 Spitters · Organised, from 8:00 | 1,550 vs 3,385 | ●●● Hard | 0–8 · patient 2–6. 16 seeds: 0–16 · patient 6–10. 52 seeds: 0–52 · patient 23–29 |
-| The same with a Reserve | 1,000 ore, 200 flux · support 1 · 10 Engineers · Flux Pump, Armory, 2 Habitats · 8 Riflemen, 2 Grenadiers | 1,000 ore, 250 flux · Fortress, 6 towers · 14 Skitters, 5 Spitters · Organised, from 8:00 | 2,400 vs 3,385 | ●● Even | 0–8 · patient 8–0. 16 seeds: 1–15 · patient 14–2 |
-| From Rootfall and The Narrows, Bloom 1 | 900 ore, 200 flux · support 2 · 10 Engineers · 2 Habitats, Barracks, Flux Pump, Armory · 8 Riflemen, 2 Grenadiers (the column and the Muster yard) | 1,000 ore, 250 flux · Fortress, 6 towers · 12 Skitters, 5 Spitters · Organised, from 8:00 | 2,450 vs 3,305 | ●● Even | 2–6 · patient 8–0. 16 seeds: 5–11 · patient 14–2. 52 seeds: 21–31 · patient 44–8 |
-| The same with a Reserve | 1,200 ore, 200 flux · support 2 · 10 Engineers · 3 Habitats, Barracks, Flux Pump, Armory · 12 Riflemen, 4 Grenadiers | 1,000 ore, 250 flux · Fortress, 6 towers · 12 Skitters, 5 Spitters · Organised, from 8:00 | 3,300 vs 3,305 | ● Favourable | 7–1 · patient 8–0. 16 seeds: 15–1 · patient 16–0 |
-| Centre: from The Narrows alone (the western systems held), Bloom 1 | 700 ore, 200 flux · support 1 · 10 Engineers · Flux Pump, Habitat | 1,000 ore, 250 flux · Fortress, 6 towers · 14 Skitters, 5 Spitters · Organised, from 8:00 | 1,175 vs 3,385 | ●●●● Desperate | 0–8 · patient 2–6. 16 seeds: 0–16 · patient 2–14 |
-| The same with a Reserve | 1,000 ore, 200 flux · support 1 · 10 Engineers · Flux Pump, Habitat · 4 Riflemen, 2 Grenadiers | 1,000 ore, 250 flux · Fortress, 6 towers · 14 Skitters, 5 Spitters · Organised, from 8:00 | 1,925 vs 3,385 | ●● Even | 0–8 · patient 5–3. 16 seeds: 0–16 · patient 10–6 |
-| Pact: from Rootfall and the corridor, the host called, Bloom 1 | 900 ore · support 2 · 10 Engineers · 2 Habitats, Barracks, Armory · 8 Riflemen, 2 Grenadiers · the Accord host | 1,000 ore, 250 flux · Fortress, 6 towers · 14 Skitters, 5 Spitters · Organised, from 8:00 | 2,175 vs 3,385 | ● Favourable | 7–1 · patient 8–0. 16 seeds: 12–4 · patient 16–0 |
+| From Rootfall alone (the northern systems held), Bloom 1 | 700 ore, 200 flux · support 1 · 10 Engineers · Flux Pump, Armory, Habitat · 4 Riflemen | 1,000 ore, 250 flux · Fortress, 6 towers · 14 Skitters, 5 Spitters · Organised, from 8:00 | 1,550 vs 3,385 | ●●● Hard | 0–8 · patient 1–7. 16 seeds: 1–15 · patient 3–13 |
+| The same with a Reserve | 1,000 ore, 200 flux · support 1 · 10 Engineers · Flux Pump, Armory, 2 Habitats · 8 Riflemen, 2 Grenadiers | 1,000 ore, 250 flux · Fortress, 6 towers · 14 Skitters, 5 Spitters · Organised, from 8:00 | 2,400 vs 3,385 | ●● Even | 0–8 · patient 8–0 |
+| From Rootfall and The Narrows, Bloom 1 | 900 ore, 200 flux · support 2 · 10 Engineers · 2 Habitats, Barracks, Flux Pump, Armory · 8 Riflemen, 2 Grenadiers (the column and the Muster yard) | 1,000 ore, 250 flux · Fortress, 6 towers · 12 Skitters, 5 Spitters · Organised, from 8:00 | 2,450 vs 3,305 | ●● Even | 1–7 · patient 8–0. 16 seeds: 5–11 · patient 14–2 |
+| The same with a Reserve | 1,200 ore, 200 flux · support 2 · 10 Engineers · 3 Habitats, Barracks, Flux Pump, Armory · 12 Riflemen, 4 Grenadiers | 1,000 ore, 250 flux · Fortress, 6 towers · 12 Skitters, 5 Spitters · Organised, from 8:00 | 3,300 vs 3,305 | ● Favourable | 8–0 · patient 8–0 |
+| Centre: from The Narrows alone (the western systems held), Bloom 1 | 700 ore, 200 flux · support 1 · 10 Engineers · Flux Pump, Habitat | 1,000 ore, 250 flux · Fortress, 6 towers · 14 Skitters, 5 Spitters · Organised, from 8:00 | 1,175 vs 3,385 | ●●●● Desperate | 0–8 · patient 3–5. 16 seeds: 0–16 · patient 3–13 |
+| The same with a Reserve | 1,000 ore, 200 flux · support 1 · 10 Engineers · Flux Pump, Habitat · 4 Riflemen, 2 Grenadiers | 1,000 ore, 250 flux · Fortress, 6 towers · 14 Skitters, 5 Spitters · Organised, from 8:00 | 1,925 vs 3,385 | ●● Even | 1–7 · patient 2–6 |
+| Pact: from Rootfall and the corridor, the host called, Bloom 1 | 900 ore · support 2 · 10 Engineers · 2 Habitats, Barracks, Armory · 8 Riflemen, 2 Grenadiers · the Accord host | 1,000 ore, 250 flux · Fortress, 6 towers · 14 Skitters, 5 Spitters · Organised, from 8:00 | 2,175 vs 3,385 | ● Favourable | 7–1 · patient 8–0 |
 
 | Trigger | Speaker | Line |
 |---|---|---|
@@ -1883,7 +1969,7 @@ regroup. We come back smarter." / Hale: "Regrettable. The Board expects better."
 
 | Variant | You bring | They have | Strength | Marks | Stand-in |
 |---|---|---|---|---|---|
-| From Glass Verge and Marrow Gate, with the Muster yard | 900 ore, 200 flux · support 2 · 10 Engineers · Habitat, Barracks, Gun Turret, Flux Pump · 4 Riflemen · Weapons I | 700 ore, 175 flux · Stronghold, 2 towers · 3 Wardens, 1 Lancer · Weapons I and Armor I · Elite, from 7:00 | 2,025 vs 2,500 | ●● Even | 0–8 · patient 4–4 |
+| From Glass Verge and Marrow Gate, with the Muster yard | 900 ore, 200 flux · support 2 · 10 Engineers · Habitat, Barracks, Gun Turret, Flux Pump · 4 Riflemen · Weapons I | 700 ore, 175 flux · Stronghold, 2 towers · 3 Wardens, 1 Lancer · Weapons I and Armor I · Elite, from 7:00 | 2,025 vs 2,500 | ●● Even | 1–7 · patient 3–5. 16 seeds: 1–15 · patient 7–9 |
 
 | Trigger | Speaker | Line |
 |---|---|---|
@@ -1913,23 +1999,23 @@ regroup. We come back smarter." / Hale: "Regrettable. The Board expects better."
 |---|---|---|---|---|---|
 | North rush (you hold Cinder Step, Brink, Rootfall), Bloom 1, Gate brood | 700 ore · support 1 · 10 Engineers · Habitat · 4 Riflemen | 900 ore, 225 flux · Citadel, 4 towers · 18 Skitters, 8 Spitters, 4 Ravagers · Apex, from 5:00 | 1,100 vs 4,795 | ●●●● Desperate | 0–8 · patient 0–8 |
 | One door: Rootfall alone (the northern systems held), Bloom 1, Gate brood | 700 ore, 200 flux · support 1 · 10 Engineers · Flux Pump, Armory, Habitat · 4 Riflemen | 900 ore, 225 flux · Citadel, 4 towers · 18 Skitters, 8 Spitters, 4 Ravagers · Apex, from 5:00 | 1,550 vs 4,795 | ●●●● Desperate | 0–8 · patient 0–8 |
-| The same with a Reserve | 1,000 ore, 200 flux · support 1 · 10 Engineers · Flux Pump, Armory, 2 Habitats · 8 Riflemen, 2 Grenadiers | 900 ore, 225 flux · Citadel, 4 towers · 18 Skitters, 8 Spitters, 4 Ravagers · Apex, from 5:00 | 2,400 vs 4,795 | ●●● Hard | 2–6 · patient 3–5 |
-| Two doors: Rootfall and Marrow Gate, Bloom 1, no Gathering | 900 ore, 200 flux · support 2 · 10 Engineers · Habitat, Barracks, Gun Turret, Flux Pump, Armory · 4 Riflemen | 900 ore, 225 flux · Citadel, 4 towers · 10 Skitters, 5 Spitters, 2 Ravagers · Apex, from 5:00 | 2,000 vs 3,575 | ●● Even | 7–1 · patient 6–2. 16 seeds: 13–3 · patient 12–4 |
-| The same after 1 turn of the Gathering | 900 ore, 200 flux · support 2 · 10 Engineers · Habitat, Barracks, Gun Turret, Flux Pump, Armory · 4 Riflemen | 950 ore, 237 flux · Citadel, 4 towers · 10 Skitters, 5 Spitters, 3 Ravagers · Apex, from 5:00 | 2,000 vs 3,937 | ●●● Hard | 2–6 · patient 3–5. 16 seeds: 7–9 · patient 8–8 |
-| The same after 2 turns | 900 ore, 200 flux · support 2 · 10 Engineers · Habitat, Barracks, Gun Turret, Flux Pump, Armory · 4 Riflemen | 1,000 ore, 250 flux · Citadel, 4 towers · 10 Skitters, 5 Spitters, 4 Ravagers · Apex, from 5:00 | 2,000 vs 4,225 | ●●● Hard | 1–7 · patient 1–7. 16 seeds: 2–14 · patient 2–14 |
-| The same after 3 turns (the cap) | 900 ore, 200 flux · support 2 · 10 Engineers · Habitat, Barracks, Gun Turret, Flux Pump, Armory · 4 Riflemen | 1,050 ore, 262 flux · Citadel, 4 towers · 10 Skitters, 5 Spitters, 5 Ravagers · Apex, from 5:00 | 2,000 vs 4,512 | ●●● Hard | 2–6 · patient 2–6. 16 seeds: 3–13 · patient 3–13 |
-| Two doors with a Reserve, no Gathering | 1,200 ore, 200 flux · support 2 · 10 Engineers · 2 Habitats, Barracks, Gun Turret, Flux Pump, Armory · 8 Riflemen, 2 Grenadiers | 900 ore, 225 flux · Citadel, 4 towers · 10 Skitters, 5 Spitters, 2 Ravagers · Apex, from 5:00 | 2,850 vs 3,575 | ●● Even | 8–0 · patient 8–0 (16 seeds: 16–0 · 16–0) |
-| The same after 1 turn of the Gathering | 1,200 ore, 200 flux · support 2 · 10 Engineers · 2 Habitats, Barracks, Gun Turret, Flux Pump, Armory · 8 Riflemen, 2 Grenadiers | 950 ore, 237 flux · Citadel, 4 towers · 10 Skitters, 5 Spitters, 3 Ravagers · Apex, from 5:00 | 2,850 vs 3,937 | ●● Even | 7–1 · patient 8–0 |
-| The same after 2 turns | 1,200 ore, 200 flux · support 2 · 10 Engineers · 2 Habitats, Barracks, Gun Turret, Flux Pump, Armory · 8 Riflemen, 2 Grenadiers | 1,000 ore, 250 flux · Citadel, 4 towers · 10 Skitters, 5 Spitters, 4 Ravagers · Apex, from 5:00 | 2,850 vs 4,225 | ●● Even | 7–1 · patient 6–2 |
-| The same after 3 turns (the cap) | 1,200 ore, 200 flux · support 2 · 10 Engineers · 2 Habitats, Barracks, Gun Turret, Flux Pump, Armory · 8 Riflemen, 2 Grenadiers | 1,050 ore, 262 flux · Citadel, 4 towers · 10 Skitters, 5 Spitters, 5 Ravagers · Apex, from 5:00 | 2,850 vs 4,512 | ●● Even | 8–0 · patient 7–1. 16 seeds: 16–0 · patient 15–1 |
-| Two doors with relief instead of a Reserve, after 3 turns (the cap) | 1,200 ore, 200 flux · support 2 · 10 Engineers · 2 Habitats, Barracks, Gun Turret, Flux Pump, Armory · 8 Riflemen, 2 Grenadiers | 1,050 ore, 262 flux · Citadel, 4 towers · 10 Skitters, 5 Spitters, 5 Ravagers · Elite, from 5:00 | 2,850 vs 4,512 | ●● Even | 7–1 · patient 5–3 (1 unfinished). 16 seeds: 12–4 · patient 10–6 (1 unfinished) |
-| Pact: Rootfall and the corridor, the host called (it holds the Gate brood off), Bloom 1 | 900 ore · support 2 · 10 Engineers · Habitat, Barracks, Gun Turret, Armory · 4 Riflemen · the Accord host | 900 ore, 225 flux · Citadel, 4 towers · 12 Skitters, 5 Spitters, 2 Ravagers · Apex, from 5:00 | 1,725 vs 3,730 | ●● Even | 6–2 (1 unfinished) · patient 5–3 (1 unfinished) |
-| The same after 2 turns of the Gathering | 900 ore · support 2 · 10 Engineers · Habitat, Barracks, Gun Turret, Armory · 4 Riflemen · the Accord host | 1,000 ore, 250 flux · Citadel, 4 towers · 12 Skitters, 5 Spitters, 4 Ravagers · Apex, from 5:00 | 1,725 vs 4,305 | ●● Even | 5–3 · patient 3–5 |
-| The same with a Reserve, no Gathering | 1,200 ore · support 2 · 10 Engineers · 2 Habitats, Barracks, Gun Turret, Armory · 8 Riflemen, 2 Grenadiers · the Accord host | 900 ore, 225 flux · Citadel, 4 towers · 12 Skitters, 5 Spitters, 2 Ravagers · Apex, from 5:00 | 2,575 vs 3,730 | ● Favourable | 4–4 · patient 8–0 |
-| Pact with Marrow Gate taken as well, the host called | 1,100 ore · support 3 · 10 Engineers · Habitat, 2 Barracks, 2 Gun Turrets, Armory · 4 Riflemen · the Accord host | 900 ore, 225 flux · Citadel, 4 towers · 10 Skitters, 5 Spitters, 2 Ravagers · Apex, from 5:00 | 2,175 vs 3,575 | ●● Even | 3–5 · patient 8–0 |
-| War: Rootfall and Lantern Shoal, both upgrades, Walkers, Bloom 2, 1 turn of the Gathering, Gate brood | 900 ore, 200 flux · support 2 · 10 Engineers · 2 Habitats, Barracks, Gun Turret, Flux Pump, Armory · 4 Riflemen, 2 Walkers · Weapons I and Armor I | 1,050 ore, 262 flux · Citadel, 4 towers · 20 Skitters, 9 Spitters, 5 Ravagers · Apex, from 5:00 | 2,950 vs 5,462 | ●●● Hard | 4–4 · patient 0–8 |
+| The same with a Reserve | 1,000 ore, 200 flux · support 1 · 10 Engineers · Flux Pump, Armory, 2 Habitats · 8 Riflemen, 2 Grenadiers | 900 ore, 225 flux · Citadel, 4 towers · 18 Skitters, 8 Spitters, 4 Ravagers · Apex, from 5:00 | 2,400 vs 4,795 | ●●● Hard | 1–7 · patient 1–7 |
+| Two doors: Rootfall and Marrow Gate, Bloom 1, no Gathering | 900 ore, 200 flux · support 2 · 10 Engineers · Habitat, Barracks, Gun Turret, Flux Pump, Armory · 4 Riflemen | 900 ore, 225 flux · Citadel, 4 towers · 10 Skitters, 5 Spitters, 2 Ravagers · Apex, from 5:00 | 2,000 vs 3,575 | ●● Even | 5–3 · patient 5–3. 16 seeds: 11–5 · patient 11–5 |
+| The same after 1 turn of the Gathering | 900 ore, 200 flux · support 2 · 10 Engineers · Habitat, Barracks, Gun Turret, Flux Pump, Armory · 4 Riflemen | 950 ore, 237 flux · Citadel, 4 towers · 10 Skitters, 5 Spitters, 3 Ravagers · Apex, from 5:00 | 2,000 vs 3,937 | ●●● Hard | 3–5 · patient 3–5. 16 seeds: 5–11 · patient 6–10 |
+| The same after 2 turns | 900 ore, 200 flux · support 2 · 10 Engineers · Habitat, Barracks, Gun Turret, Flux Pump, Armory · 4 Riflemen | 1,000 ore, 250 flux · Citadel, 4 towers · 10 Skitters, 5 Spitters, 4 Ravagers · Apex, from 5:00 | 2,000 vs 4,225 | ●●● Hard | 2–6 · patient 1–7. 16 seeds: 3–13 · patient 1–15 |
+| The same after 3 turns (the cap) | 900 ore, 200 flux · support 2 · 10 Engineers · Habitat, Barracks, Gun Turret, Flux Pump, Armory · 4 Riflemen | 1,050 ore, 262 flux · Citadel, 4 towers · 10 Skitters, 5 Spitters, 5 Ravagers · Apex, from 5:00 | 2,000 vs 4,512 | ●●● Hard | 3–5 · patient 3–5. 16 seeds: 6–10 · patient 6–10 |
+| Two doors with a Reserve, no Gathering | 1,200 ore, 200 flux · support 2 · 10 Engineers · 2 Habitats, Barracks, Gun Turret, Flux Pump, Armory · 8 Riflemen, 2 Grenadiers | 900 ore, 225 flux · Citadel, 4 towers · 10 Skitters, 5 Spitters, 2 Ravagers · Apex, from 5:00 | 2,850 vs 3,575 | ●● Even | 7–1 · patient 8–0. 16 seeds: 15–1 · patient 16–0 |
+| The same after 1 turn of the Gathering | 1,200 ore, 200 flux · support 2 · 10 Engineers · 2 Habitats, Barracks, Gun Turret, Flux Pump, Armory · 8 Riflemen, 2 Grenadiers | 950 ore, 237 flux · Citadel, 4 towers · 10 Skitters, 5 Spitters, 3 Ravagers · Apex, from 5:00 | 2,850 vs 3,937 | ●● Even | 8–0 · patient 8–0 |
+| The same after 2 turns | 1,200 ore, 200 flux · support 2 · 10 Engineers · 2 Habitats, Barracks, Gun Turret, Flux Pump, Armory · 8 Riflemen, 2 Grenadiers | 1,000 ore, 250 flux · Citadel, 4 towers · 10 Skitters, 5 Spitters, 4 Ravagers · Apex, from 5:00 | 2,850 vs 4,225 | ●● Even | 7–1 · patient 8–0 |
+| The same after 3 turns (the cap) | 1,200 ore, 200 flux · support 2 · 10 Engineers · 2 Habitats, Barracks, Gun Turret, Flux Pump, Armory · 8 Riflemen, 2 Grenadiers | 1,050 ore, 262 flux · Citadel, 4 towers · 10 Skitters, 5 Spitters, 5 Ravagers · Apex, from 5:00 | 2,850 vs 4,512 | ●● Even | 8–0 · patient 8–0. 16 seeds: 16–0 · patient 16–0 |
+| Two doors with relief instead of a Reserve, after 3 turns (the cap) | 1,200 ore, 200 flux · support 2 · 10 Engineers · 2 Habitats, Barracks, Gun Turret, Flux Pump, Armory · 8 Riflemen, 2 Grenadiers | 1,050 ore, 262 flux · Citadel, 4 towers · 10 Skitters, 5 Spitters, 5 Ravagers · Elite, from 5:00 | 2,850 vs 4,512 | ●● Even | 7–1 · patient 7–1. 16 seeds: 12–4 · patient 12–4 |
+| Pact: Rootfall and the corridor, the host called (it holds the Gate brood off), Bloom 1 | 900 ore · support 2 · 10 Engineers · Habitat, Barracks, Gun Turret, Armory · 4 Riflemen · the Accord host | 900 ore, 225 flux · Citadel, 4 towers · 12 Skitters, 5 Spitters, 2 Ravagers · Apex, from 5:00 | 1,725 vs 3,730 | ●● Even | 7–1 · patient 4–4 |
+| The same after 2 turns of the Gathering | 900 ore · support 2 · 10 Engineers · Habitat, Barracks, Gun Turret, Armory · 4 Riflemen · the Accord host | 1,000 ore, 250 flux · Citadel, 4 towers · 12 Skitters, 5 Spitters, 4 Ravagers · Apex, from 5:00 | 1,725 vs 4,305 | ●● Even | 7–1 · patient 4–4 |
+| The same with a Reserve, no Gathering | 1,200 ore · support 2 · 10 Engineers · 2 Habitats, Barracks, Gun Turret, Armory · 8 Riflemen, 2 Grenadiers · the Accord host | 900 ore, 225 flux · Citadel, 4 towers · 12 Skitters, 5 Spitters, 2 Ravagers · Apex, from 5:00 | 2,575 vs 3,730 | ● Favourable | 6–2 (1 unfinished) · patient 7–1 (1 unfinished) |
+| Pact with Marrow Gate taken as well, the host called | 1,100 ore · support 3 · 10 Engineers · Habitat, 2 Barracks, 2 Gun Turrets, Armory · 4 Riflemen · the Accord host | 900 ore, 225 flux · Citadel, 4 towers · 10 Skitters, 5 Spitters, 2 Ravagers · Apex, from 5:00 | 2,175 vs 3,575 | ●● Even | 6–2 · patient 8–0 |
+| War: Rootfall and Lantern Shoal, both upgrades, Walkers, Bloom 2, 1 turn of the Gathering, Gate brood | 900 ore, 200 flux · support 2 · 10 Engineers · 2 Habitats, Barracks, Gun Turret, Flux Pump, Armory · 4 Riflemen, 2 Walkers · Weapons I and Armor I | 1,050 ore, 262 flux · Citadel, 4 towers · 20 Skitters, 9 Spitters, 5 Ravagers · Apex, from 5:00 | 2,950 vs 5,462 | ●●● Hard | 5–3 · patient 1–7 (1 unfinished) |
 | Without Rootfall: from Marrow Gate alone, Bloom 2 | 700 ore, 200 flux · support 1 · 10 Engineers · Flux Pump, Habitat | 1,000 ore, 250 flux · Citadel, 4 towers · 14 Skitters, 6 Spitters, 2 Ravagers · Apex, from 5:00 | 1,175 vs 4,035 | ●●●● Desperate | 0–8 · patient 0–8 |
-| The same with a Reserve | 1,000 ore, 200 flux · support 1 · 10 Engineers · Flux Pump, Habitat · 4 Riflemen, 2 Grenadiers | 1,000 ore, 250 flux · Citadel, 4 towers · 14 Skitters, 6 Spitters, 2 Ravagers · Apex, from 5:00 | 1,925 vs 4,035 | ●●● Hard | 0–8 · patient 1–7 |
+| The same with a Reserve | 1,000 ore, 200 flux · support 1 · 10 Engineers · Flux Pump, Habitat · 4 Riflemen, 2 Grenadiers | 1,000 ore, 250 flux · Citadel, 4 towers · 14 Skitters, 6 Spitters, 2 Ravagers · Apex, from 5:00 | 1,925 vs 4,035 | ●●● Hard | 2–6 (1 unfinished) · patient 2–6 (1 unfinished) |
 
 | Trigger | Speaker | Line |
 |---|---|---|
@@ -1963,7 +2049,7 @@ camp at the opposite start.
 | Variant | You bring | The camp | Strength | Marks | Stand-in |
 |---|---|---|---|---|---|
 | Cinder Step, Garrison 1, strength 2 (you also hold Tallow Drift) | 700 ore, 200 flux · support 1 · 10 Engineers · Habitat, Barracks, 2 Gun Turrets, Flux Pump | 400 ore, 100 flux · Landing camp · 8 Skitters, 4 Spitters · Organised, from 3:00 | 1,525 vs 1,495 | ● Favourable | 8–0 · patient 8–0 |
-| The same at Garrison 0 | 700 ore, 200 flux · support 1 · 10 Engineers · Habitat, Flux Pump | 400 ore, 100 flux · Landing camp · 8 Skitters, 4 Spitters · Organised, from 3:00 | 1,175 vs 1,495 | ●● Even | 6–2 · patient 6–2 |
+| The same at Garrison 0 | 700 ore, 200 flux · support 1 · 10 Engineers · Habitat, Flux Pump | 400 ore, 100 flux · Landing camp · 8 Skitters, 4 Spitters · Organised, from 3:00 | 1,175 vs 1,495 | ●● Even | 8–0 · patient 8–0 |
 | Tallow Drift, Garrison 0, strength 1, held alone | 400 ore, 200 flux · support 1 · Habitat, Flux Pump | 250 ore, 62 flux · Landing camp · 4 Skitters, 2 Spitters · Organised, from 3:00 | 775 vs 947 | ● Favourable by the formula. Shown as ●●●● Desperate by override (9.3) | 0–8 · patient 0–8 |
 | The same against strength 2 | 400 ore, 200 flux · support 1 · Habitat, Flux Pump | 400 ore, 100 flux · Landing camp · 8 Skitters, 4 Spitters · Organised, from 3:00 | 775 vs 1,495 | ●●● Hard by the formula. Shown as ●●●● Desperate by override (9.3) | 0–8 · patient 0–8 |
 | Pale Ford, Garrison 1, strength 3 (you also hold Tallow Drift) | 600 ore, 200 flux · support 2 · Habitat, Barracks, 2 Gun Turrets, Flux Pump | 550 ore, 137 flux · Landing camp · 12 Skitters, 6 Spitters · Organised, from 3:00 | 1,325 vs 2,042 | ●●● Hard | 2–6 · patient 2–6 |
@@ -1992,12 +2078,12 @@ Bloom 1 or later. The Bloom 0 rows can only happen to a commander who took Rootf
 
 | Variant | You bring | They have | Strength | Marks | Stand-in |
 |---|---|---|---|---|---|
-| Cinder Step, lost, from Anchor alone with nothing else held, Bloom 1 | 400 ore · support 1 | 250 ore, 62 flux · Camp, 1 tower · 10 Skitters, 1 Spitter · Organised, from 5:00 | 400 vs 1,112 | ●● Even by the formula. Shown as ●●●● Desperate by override (9.3) | 0–8 · patient 0–8 |
+| Cinder Step, lost, from Anchor alone with nothing else held, Bloom 1 | 400 ore · support 1 | 250 ore, 62 flux · Camp, 1 tower · 10 Skitters, 1 Spitter · Organised, from 5:00 | 400 vs 1,112 | ●● Even by the formula. Shown as ●●●● Desperate by override (9.3) | 1–7 · patient 1–7 |
 | The same with relief (the Reserve kit, Command one step down) | 700 ore · support 1 · Habitat · 4 Riflemen, 2 Grenadiers | 250 ore, 62 flux · Camp, 1 tower · 10 Skitters, 1 Spitter · Scattered, from 8:00 | 1,250 vs 1,112 | ● Favourable | 8–0 · patient 8–0 |
-| From Anchor alone, with Tallow Drift held, Bloom 1 | 400 ore, 200 flux · support 1 · Flux Pump | 250 ore, 62 flux · Camp, 1 tower · 10 Skitters, 1 Spitter · Organised, from 5:00 | 675 vs 1,112 | ●● Even | 2–6 · patient 2–6 |
+| From Anchor alone, with Tallow Drift held, Bloom 1 | 400 ore, 200 flux · support 1 · Flux Pump | 250 ore, 62 flux · Camp, 1 tower · 10 Skitters, 1 Spitter · Organised, from 5:00 | 675 vs 1,112 | ●● Even | 3–5 · patient 3–5. 16 seeds: 3–13 · patient 3–13 |
 | The same with a Reserve | 700 ore, 200 flux · support 1 · Flux Pump, Habitat · 4 Riflemen, 2 Grenadiers | 250 ore, 62 flux · Camp, 1 tower · 10 Skitters, 1 Spitter · Organised, from 5:00 | 1,525 vs 1,112 | ● Favourable | 7–1 · patient 7–1 |
-| From Anchor and Pale Ford (you also hold Tallow Drift), Bloom 1 | 800 ore, 200 flux · support 3 · Habitat, 2 Barracks, 2 Gun Turrets, Flux Pump | 250 ore, 62 flux · Camp, 1 tower · 8 Skitters, 1 Spitter · Organised, from 5:00 | 1,675 vs 1,032 | ● Favourable | 6–2 · patient 6–2 |
-| Bloom 0: from Anchor alone with nothing else held | 400 ore · support 1 | 150 ore, 37 flux · Camp, 1 tower · 8 Skitters · Organised, from 5:00 | 400 vs 807 | ●● Even | 6–2 · patient 6–2 |
+| From Anchor and Pale Ford (you also hold Tallow Drift), Bloom 1 | 800 ore, 200 flux · support 3 · Habitat, 2 Barracks, 2 Gun Turrets, Flux Pump | 250 ore, 62 flux · Camp, 1 tower · 8 Skitters, 1 Spitter · Organised, from 5:00 | 1,675 vs 1,032 | ● Favourable | 8–0 · patient 8–0 |
+| Bloom 0: from Anchor alone with nothing else held | 400 ore · support 1 | 150 ore, 37 flux · Camp, 1 tower · 8 Skitters · Organised, from 5:00 | 400 vs 807 | ●● Even | 5–3 · patient 5–3 |
 | Bloom 0: the same with relief | 700 ore · support 1 · Habitat · 4 Riflemen, 2 Grenadiers | 150 ore, 37 flux · Camp, 1 tower · 8 Skitters · Scattered, from 8:00 | 1,250 vs 807 | ● Favourable | 8–0 · patient 8–0 |
 | Bloom 0: from Anchor and Pale Ford (you also hold Tallow Drift) | 800 ore, 200 flux · support 3 · Habitat, 2 Barracks, 2 Gun Turrets, Flux Pump | 150 ore, 37 flux · Camp, 1 tower · 6 Skitters · Organised, from 5:00 | 1,675 vs 727 | ● Favourable | 8–0 · patient 8–0 |
 
@@ -2221,16 +2307,19 @@ campaign screens are DOM sections like the existing ones in `public/index.html`.
 ```
 Home ─ Campaign ─┬─ New campaign ─ opening card ─ tutorial (step 0 is its briefing)
                  ├─ Continue ─ wherever the save's phase says (a battle in progress resumes, 5.6)
-                 └─ Replay tutorial · Comms setting · Assist · Reset progress
+                 └─ Replay tutorial · Comms setting · Difficulty · Reset progress
 
 Star map:  report (a panel over the map) ─ orders (target card) ─ briefing ─ battle ─ debrief ─ enemy phase ─ next turn
 ```
 
 - The home screen gets a **Campaign** button above Skirmish. With a save it reads "Continue campaign: turn 5".
-- **Before the first click** a new player reads one card of two sentences (2.1) and Varga's welcome in step 0.
-  There is no difficulty screen, no separate act card and no tutorial briefing screen.
+- **Before the first click** a new player picks a difficulty on one card (three buttons, Standard highlighted, 4.18),
+  then reads one card of two sentences (2.1) and Varga's welcome in step 0. There is no separate act card and no
+  tutorial briefing screen.
 - **Campaign menu:** Continue; New campaign (asks for confirmation when a save exists); Replay tutorial (does not
-  touch the save); Comms: All / Story only / Off; Assist: On / Off (4.15); Reset progress (confirmation).
+  touch the save); Comms: All / Story only / Off; Difficulty: Easy / Standard / Hard (4.18; shown while a
+  campaign is in progress, locked during a battle); Reset progress (confirmation). The star map's orders panel
+  names the level, with a button to this menu.
 - **Save:** written after every change of the campaign state (4.16), and the battle result is written in `onEnd`
   **before** the debrief is drawn, so closing the tab on the debrief cannot undo a result.
 - **Between battles there are three screens, not five:** the debrief, the star map (the enemy phase and the next
@@ -2392,10 +2481,24 @@ node scripts/campaignsim.mjs odds   [row filter] [--seeds 8] [--cache games.json
   battles it touched are played again.
 - **Bands.** Wins of the better profile, scaled to 6 games: 4.5 or more Favourable, 2.5 or more Even, 0.5 or more
   Hard, less Desperate. On 8 seeds that is 6 to 8 wins, 4 or 5, 1 to 3, and 0.
+- **Two stand-ins** (`STANDS` in campaignsim, `--stand`). The **full** stand-in is the one above: every figure of
+  9.3 is the full stand-in on Hard. The **casual** stand-in is the same Normal player with `aiTune { period: 30,
+  prodUp: 65, workUp: 65, retreat: false }` (4.18): a decision every 1.5 s instead of 0.5 s, army structures and
+  the hub busy about two thirds of the time, one unit queued at a time, and no retreat (no unit micro). It stands
+  for a person who clicks slowly and does not babysit production. It plays the same opening and the same attack
+  moves, so it is still not a person: it never scouts, and it never learns. It has both profiles, and is judged
+  by the better one like the full stand-in. The levels Standard and Easy are measured with it (9.5), on Easy
+  with its automatic workers but at the game speed of the simulation (the ¾ start speed of Easy gives a person
+  a third more time per game second, which the stand-in does not model: a margin on top).
+- **Levels.** `--level easy|standard|hard` sets the difficulty of every battle (Hard by default). `odds --levels`
+  measures the 24 rows of `LEVEL_ROWS` (the main roads from turn 1 to each door of the finale, and two defences)
+  against `LEVEL_TARGETS` (9.2).
 
 **Where the numbers in this document come from.** Since 2026-12-14 every stand-in figure is a result of
 `campaignsim` on the shipped rules and maps: the 93 rows of `odds` with 8 seeds and both profiles (1,488 games),
-19 of them again with 16 seeds, four with 32 and two with 52, and 30 whole campaigns with `policy`. The second
+19 of them again with 16 seeds, four with 32 and two with 52, and 30 whole campaigns with `policy`. On 2026-12-16
+the 93 rows were run again on the current simulation (8 seeds, 20 rows with 16) and the three finishing policies
+too; 9.3 says which figures carry that run. The second
 road at Marrow Gate (4.4) was added after that run. The four battles it changes were measured again with 16 seeds,
 and the war policy was played again. The first two revisions of this document were written from a scratch model
 beside a scratch copy of the simulation (154 runs of 6 seeds, 924 games), which is not in the repository. Section
@@ -2421,51 +2524,70 @@ say so.
 | The threat marks | the stand-in's band or the next one in at least 95 percent of measured cases |
 | Three whole-campaign policies (north, Pact, war) | each finishes, by different final doors (milestone 6) |
 
+These are the targets of **Hard**, for the full stand-in. The levels of 4.18 have their own, for the casual
+stand-in on the 24 rows of `LEVEL_ROWS` (better profile, scaled to 6; checked by `odds --levels`):
+
+| Level | Target for the casual stand-in |
+|---|---|
+| Easy | every row about 5 of 6 or better (4.5), the finale included; whole campaigns finish |
+| Standard | it wins most battles: 3 of 6 or better on at least 18 of the 20 rows before the finale, and none below 0.5 (the Hard band). The finale with two doors is a real fight: 2 to 4.5 of 6 at every count of the Gathering. Whole campaigns finish |
+| Hard | not a target: the casual stand-in's figures on Hard are kept as the reason for the levels (9.5) |
+
 ### 9.3 What has been measured
 
-Measured on 2026-12-14 with `campaignsim` on the shipped rules and maps (9.1). Every stand-in figure in sections
-3, 4 and 6 is a result of that run. Figures are wins of 8 with the better profile. "Of 16" marks the rows that were
-run with 16 seeds because a decision hangs on them. The points that carry the design:
+First measured on 2026-12-14 with `campaignsim` on the shipped rules and maps (9.1), and **measured again on
+2026-12-16** (all 93 rows, 8 seeds, both profiles; 20 rows again with 16) after three changes to the simulation
+that every battle feels: workers walk through their own structures, structures can be salvaged, and workers step
+out of a structure they finish. The kits, cards and marks did not change (every row builds the same setup and
+card as before); the battles did. The two lever tables and the verdict below carry the 2026-12-16 figures, and so
+do the stand-in columns of section 6 and the figures quoted in sections 2 to 4. The three exceptions and the table
+of numbers changed because of a measurement are the history of the 2026-12-14 run and keep its figures. All of it
+is the full stand-in on **Hard** (4.18), the first release's campaign; the levels Standard and Easy and the
+casual stand-in are in 9.5. Figures are wins of 8 with the better profile. "Of 16" marks the rows run with 16
+seeds because a decision hangs on them. The points that carry the design:
 
 | Lever | Measured (wins of 8, or of 16 where it says so) |
 |---|---|
-| **Sides** (support and feeding together) | Brink from one side 4, from two with the militia 8. Rootfall at Bloom 1 from one side 1 of 16, from two 16 of 16. Pale Ford on turn 1: 4, after one western neighbour 7 or 8, after both 8. Cinder Step retaken at Bloom 1 from Anchor alone 0, from three sides 6. Marrow Gate, of 16: from Rootfall 6, from Rootfall and The Narrows 14 (5 before the second road: exception 1) |
-| **A Reserve** | Brink thin 4 → 7. Rootfall from one side 1 → 8 (Bloom 1) and 4 → 8 (Bloom 0). Rootfall at Bloom 3 from two sides 3 → 16 of 16. Rootfall from Marrow Gate at Bloom 2: 0 → 7. The Narrows 1 → 5. Marrow Gate, of 16: from The Narrows 2 → 10, from Rootfall 6 → 14, from both 14 → 16. Glass Verge 4 → 8. Chime Deep 4 → 7. The one-door finale 0 → 3. The two-door finale at the Gathering's cap 3 → 16 of 16 |
-| **The Bloom** | Rootfall from two sides, of 16: Bloom 1: 16. Bloom 2: 9. Bloom 3: 3. Cinder Step retaken from Anchor alone: Bloom 0: 6. Bloom 1: 0 |
-| **Cut off** | The Narrows 1 → 8. Tallow Drift, Sunder Rock, Brink, Glass Verge, Lantern Shoal: 8 |
-| **The Gate brood** | The finale from Rootfall alone 0 (3 with a Reserve). With Marrow Gate taken 13 of 16 |
-| **The Gathering** | Two-door finale after 0, 1, 2 and 3 turns, of 16: 13, 8, 2, 3 (of 32: 26, 13, 3, 7). With a Reserve: 8, 8, 7, 8 (16 of 16 at the cap). With relief at the cap 12 of 16 |
-| **The militia** | Brink with it 8 (one side without it 4). Sunder Rock 8 |
-| **The host** | Marrow Gate 16 of 16 (3 of 16 with the same kit and no host). The Pact finale from Rootfall and the corridor 6, 5 after 2 turns of the Gathering, 8 with a Reserve |
-| **The second door** | Marrow Gate 13 of 16. The Pact host 6. Lantern Shoal with Accord technology (the war finale, with the Gate brood present) 4. No second door 0. No Rootfall 0 (1 with a Reserve, 0 with the host) |
-| **Sites** | The Narrows with a Reserve 5, and 7 with the Muster yard as well. Cinder Step retaken at Bloom 1: 0, and 2 with the flux fields behind you. A defence at Garrison 0: 6 with the ore world behind it, 8 with the Muster yard, 0 with neither |
-| **Command** | Western Outposts under Scattered commanders 8. The same ground as a Camp under an Organised commander, from one side: Tallow Drift 7, Cinder Step 6 at Bloom 0 and 0 at Bloom 1. Relief, which lowers Command one step and brings the Reserve kit: 8 |
-| **Defence** (camp attacks from 3:00) | Garrison 1 against strength 2 or 3 behind a full kit: 8. Behind a thin one: 2. Garrison 0 with the ore world or the Muster yard behind it: 6 and 8. Garrison 0 elsewhere: 0. An Accord strike at Garrison 1: 8 |
+| **Sides** (support and feeding together) | Brink from one side 5, from two with the militia 16 of 16. Rootfall at Bloom 1 from one side 0, from two 16 of 16. Pale Ford on turn 1: 12 of 16, after one western neighbour 8, after both 15 of 16. Cinder Step retaken at Bloom 1 from Anchor alone 1, from three sides 8. Marrow Gate, of 16: from Rootfall 3, from Rootfall and The Narrows 14 |
+| **A Reserve** | Brink thin 5 → 8. Rootfall from one side 0 → 8 (Bloom 1) and 3 → 8 (Bloom 0). Rootfall at Bloom 3 from two sides 2 → 16 of 16. Rootfall from Marrow Gate at Bloom 2: 0 → 8. The Narrows 2 → 7. Marrow Gate: from Rootfall 3 of 16 → 8, from both 14 of 16 → 8, but from The Narrows 3 of 16 → 2 (it was 2 → 10 of 16). Glass Verge 5 → 8. Chime Deep, of 16: 7 → 9. The one-door finale 0 → 1. The two-door finale at the Gathering's cap 6 → 16 of 16 |
+| **The Bloom** | Rootfall from two sides, of 16: Bloom 1: 16. Bloom 2: 6. Bloom 3: 2. Cinder Step retaken from Anchor alone: Bloom 0: 5. Bloom 1: 1 |
+| **Cut off** | The Narrows 2 → 8. Tallow Drift, Sunder Rock, Brink, Glass Verge, Lantern Shoal: 8 |
+| **The Gate brood** | The finale from Rootfall alone 0 (1 with a Reserve). With Marrow Gate taken 11 of 16 |
+| **The Gathering** | Two-door finale after 0, 1, 2 and 3 turns, of 16: 11, 6, 3, 6 (2026-12-14: 13, 8, 2, 3). With a Reserve: 16 of 16, 8, 8, 16 of 16. With relief at the cap 12 of 16 |
+| **The militia** | Brink with it 16 of 16 (one side without it 5). Sunder Rock 8 |
+| **The host** | Marrow Gate 8 (2 with the same kit and no host). The Pact finale from Rootfall and the corridor 7, 7 after 2 turns of the Gathering, 7 with a Reserve |
+| **The second door** | Marrow Gate 11 of 16. The Pact host 7. Lantern Shoal with Accord technology (the war finale, with the Gate brood present) 5. No second door 0. No Rootfall 0 (2 with a Reserve, 1 with the host) |
+| **Sites** | The Narrows with a Reserve 7, and 8 with the Muster yard as well. Cinder Step retaken at Bloom 1: 1, and 3 of 16 with the flux fields behind you. A defence at Garrison 0: 8 with the ore world behind it, 8 with the Muster yard, 0 with neither |
+| **Command** | Western Outposts under Scattered commanders 8. The same ground as a Camp under an Organised commander, from one side: Tallow Drift 7, Cinder Step 5 at Bloom 0 and 1 at Bloom 1. Relief, which lowers Command one step and brings the Reserve kit: 8 |
+| **Defence** (camp attacks from 3:00) | Garrison 1 against strength 2 or 3 behind a full kit: 8. Behind a thin one: 2. Garrison 0 with the ore world or the Muster yard behind it: 8 and 8. Garrison 0 elsewhere: 0. An Accord strike at Garrison 1: 8 |
 
 **The targets of 9.2 against the measurement**
 
-| Target | Measured | Met |
+| Target | Measured (2026-12-16) | Met |
 |---|---|---|
 | The two gentle turn-1 targets: 6 of 6 | 8 of 8 each | Yes |
-| Pale Ford on turn 1: 3 or 4 of 6 | 4 of 8 | Yes |
-| One side against two or three: at least 3 of 6 apart | Pale Ford 4 and 8. Brink 4 and 8. Rootfall 1 and 8. Cinder Step retaken at Bloom 1: 0 and 6. Marrow Gate 6 and 14 of 16 | Yes. At Marrow Gate only since the second road (exception 1), and only just: on 52 seeds 23 and 44, which is 2.7 and 5.1 of 6 |
+| Pale Ford on turn 1: 3 or 4 of 6 | 12 of 16 (4.5 of 6) | **No**, a little easier: it was 4 of 8 on 2026-12-14. The card still says Even, one band harsh |
+| One side against two or three: at least 3 of 6 apart | Pale Ford 12 and 15 of 16 (4.5 and 5.6 of 6). Brink 5 of 8 and 16 of 16 (3.75 and 6). Rootfall 0 and 16 of 16. Cinder Step retaken at Bloom 1: 1 and 8. Marrow Gate 3 and 14 of 16 | **Partly**: Rootfall, Cinder Step and Marrow Gate yes. Pale Ford and Brink no, because their one-side rows got easier (the second side still wins nearly every game) |
 | Cut off: at least 5 of 6 | 8 of 8 in all six rows | Yes |
-| A Reserve on a battle marked Hard: at least 3 of 6 better | Rootfall 4 → 8 and 1 → 8. Marrow Gate from Rootfall 6 → 14 of 16. The finale after 1, 2 and 3 turns of the Gathering 3 → 8, 1 → 7 and 2 → 8 | Yes |
-| Each Bloom level at Rootfall visibly worse, and winnable again with a Reserve | 16, 9 and 3 of 16. With a Reserve at Bloom 3: 16 of 16 | Yes. On 8 seeds Bloom 2 read 6 of 8 |
+| A Reserve on a battle marked Hard: at least 3 of 6 better | Rootfall 3 → 8 and 0 → 8. Marrow Gate from Rootfall 3 of 16 → 8 of 8. The finale after 1, 2 and 3 turns of the Gathering 6 of 16 → 8, 3 of 16 → 8 and 6 → 16 of 16 | Yes. Not at Marrow Gate from The Narrows (3 of 16 → 2 of 8), a row marked Desperate that the target does not name |
+| Each Bloom level at Rootfall visibly worse, and winnable again with a Reserve | 16, 6 and 2 of 16. With a Reserve at Bloom 3: 16 of 16 | Yes |
 | The rusher's finale: 0 or 1 of 6 | 0 of 8 from the north rush and from one door | Yes |
-| The two-door finale without a Reserve, by turns of the Gathering: from 5 of 6 down to 1 of 6 | 13, 8, 2 and 3 of 16. On 32 seeds 26, 13, 3 and 7, which is 4.9, 2.4, 0.6 and 1.3 of 6 | Yes, but the last step does not fall: the cap is no harder than two turns (9.4) |
+| The two-door finale without a Reserve, by turns of the Gathering: from 5 of 6 down to 1 of 6 | 11, 6, 3 and 6 of 16, which is 4.1, 2.25, 1.1 and 2.25 of 6 | **No**: the top step is 4.1 of 6, not 5 (it was 13 of 16), and the cap is no harder than one turn (9.4, risk 2) |
 | The finale at the cap with a Reserve or with relief: about 3 of 6 | 16 of 16 and 12 of 16 | No, it is easier: exception 2 |
 | Defence at Garrison 1 or more behind a full kit: at least 5 of 6 | 8 of 8 in three rows | Yes |
 | Defence at Garrison 0 with a thin kit: 0 or 1 of 6, and marked Desperate | 0 of 8 in three rows, all marked Desperate (two by override) | Yes |
-| Retaking from one side 1 or 2 of 6, with relief at least 5 of 6 | Cinder Step at Bloom 1: 0 from Anchor with nothing else held, 2 with Tallow Drift held, 8 with relief | Partly: exception 3 |
-| The threat marks: the stand-in's band or the next one in 95 percent | 93 of 93 rows | Yes |
-| Three whole-campaign policies finish by different final doors | North, Pact and war: 6 of 6 campaigns each | Yes |
+| Retaking from one side 1 or 2 of 6, with relief at least 5 of 6 | Cinder Step at Bloom 1: 1 of 8 from Anchor with nothing else held, 3 of 16 with Tallow Drift held, 8 with relief | Yes (exception 3 still describes the cliff) |
+| The threat marks: the stand-in's band or the next one in 95 percent | 93 of 93 rows on 8 seeds, 20 of 20 on 16 | Yes |
+| Three whole-campaign policies finish by different final doors | North 6, war 6, Pact 5 of 6, through their three doors | **Partly**: one Pact campaign stuck at the finale (below) |
 
-`campaignsim odds` on 8 seeds prints three rows as outside their target. Rootfall at Bloom 2 (6 of 8) is in its
-target on 16 seeds. The finale after two turns of the Gathering (1 of 8, where the tool asks for 1 of 6) and at
-the cap (2 of 8, above the row before it) are the last step of the ladder above. The tool's rows and targets
-follow exceptions 2 and 3: it asks of the finale at the cap with a Reserve or with relief only that it is at
-least 3 of 6, and it measures retaking at Bloom 1 (rows 6.16j to 6.16n; the Bloom 0 battles are 6.16o to 6.16q).
+`campaignsim odds` on 8 seeds prints six rows as outside their target, and four of them remain on 16 seeds: Pale
+Ford on turn 1, the second side at Pale Ford, the two-door finale before the Gathering and at its cap. Brink's
+second side and retaking with Tallow Drift held are within one win of their limits on 8 seeds. No number was
+changed for them: Hard stays the first release's campaign, and Standard and Easy (9.5) were calibrated on the same
+simulation. Risk 16 of 9.4 lists what to look at if Hard should be brought back to the 9.2 targets. The tool's rows
+and targets follow exceptions 2 and 3: it asks of the finale at the cap with a Reserve or with relief only that it
+is at least 3 of 6, and it measures retaking at Bloom 1 (rows 6.16j to 6.16n; the Bloom 0 battles are 6.16o to
+6.16q).
 
 **The three exceptions**
 
@@ -2559,23 +2681,25 @@ and are in wins of 8, or of 16 or 52 where it says so. The rows of 52 are the pa
 | | The Camp row as 6 Skitters and 1 Spitter, as 8 and 1, as 8 and 2 | 0, 1, 0. From three sides 8, 7, 8 | No: it changes every Camp on the map and the cliff stays |
 | | No change, measured at Bloom 1 | 0. With Tallow Drift held 2. From three sides 6. With relief 8 | **Chosen**, with an override for the first row (exception 3) |
 
-**The threat formula against the measurements.** Over the 93 rows of `odds`, each at the number of seeds its
-table row gives (8 or 16), taking the better profile as the stand-in's band (9.1):
+**The threat formula against the measurements.** Over the 93 rows of `odds` (2026-12-16: 8 seeds, 16 on the 20
+rows run again), taking the better profile as the stand-in's band (9.1):
 
 | Formula against stand-in | Cases |
 |---|---|
-| The same band | 59 |
-| One band apart | 32 (24 of them harsher than the stand-in) |
-| Two or more bands apart | 2 |
+| The same band | 57 |
+| One band apart | 35 (23 of them harsher than the stand-in) |
+| Two or more bands apart | 1 (the first override below) |
 
-The marks a card shows are in the stand-in's band in 62 and one band away in 31. The counts are the same as before
-the second road: with it the Pact host at Marrow Gate moved into the stand-in's band (Favourable), and the same
-battle without the host moved out of it (Even on the card, 3 of 16: the column lifted the card one band and the
-stand-in from 6 to 18 of 52, which is still Hard). Marrow Gate from two sides was one band kind (Even on the card,
-5 of 16) and is now one band harsh (Even, 14 of 16). Seven cards read one band kinder than the stand-in: the Pact
-road to Marrow Gate without the host, The Narrows from Pale Ford at Bloom 0 and at Bloom 1, Rootfall from two
-sides at Bloom 3, Rootfall from Marrow Gate and Brink, the finale without Rootfall with the host, and Cinder Step
-retaken with Tallow Drift held. The two misses and one more row ship as hand-entered overrides (4.8):
+The marks a card shows are in the stand-in's band in 59 and one band away in 34 (on 2026-12-14: 62 and 31). Ten
+cards read one band kinder than the stand-in: The Narrows from Pale Ford at Bloom 0 and at Bloom 1, Rootfall from
+one side at Bloom 1, from two sides at Bloom 2 and at Bloom 3, Rootfall from Marrow Gate and Brink, Marrow Gate
+from The Narrows with a Reserve, the Pact road to Marrow Gate without the host, Chime Deep with a Reserve, and
+Cinder Step retaken with Tallow Drift held. The overrides of 4.8 still hold: the two defences are 0 of 8, and the
+retake from Anchor alone 1 of 8 (Hard for the stand-in, Desperate on the card: one band). The history of the
+counts: before the second road and with it, on 2026-12-14, the formula was in the stand-in's band in 59 rows; the
+second road moved the Pact host at Marrow Gate into the stand-in's band and the same battle without the host out
+of it. Three rows ship as hand-entered overrides (4.8), set from the 2026-12-14 run (stand-in column), kept on
+2026-12-16 (the first two still 0 of 8, the third now 1 of 8):
 
 | Battle | Formula | Stand-in | Override |
 |---|---|---|---|
@@ -2586,7 +2710,19 @@ retaken with Tallow Drift held. The two misses and one more row ship as hand-ent
 Marrow Gate from The Narrows alone had an override (Even) while its bank was 700. At 900 the formula says
 Desperate and the stand-in Hard, so the card shows the formula again.
 
-**Whole campaigns** (`campaignsim policy`, 6 campaigns each, better profile, 30-turn cap)
+**Whole campaigns** (`campaignsim policy`, 6 campaigns each, better profile, 30-turn cap). Played again on
+2026-12-16 on the current simulation (the three finishing policies):
+
+| Policy, 2026-12-16 | Finished | Turns | Battles lost | Defend turns | Ending and medal |
+|---|---|---|---|---|---|
+| North | 6 of 6 | 10 to 12, average 11.3 | 0 to 2, average 1.3 | 2 | Watch. Silver in 6 |
+| Pact | **5 of 6** | 8 to 10, average 8.8 | 0 or 1 in the five; the sixth lost 17 | 1 or 2 (7 in the sixth) | Closing. Gold in 3, Silver in 2 |
+| War | 6 of 6 | 17 to 20, average 18.3 | 1 to 3, average 1.8 | 2 to 4 | Watch. Bronze in 6 |
+
+The Pact campaign that did not finish lost Rootfall's first assault, reached Deepbriar a turn late, spent its
+Reserve and the host there in a battle that ran out of time (unfinished at 35 minutes), and then attacked the
+Pact finale without them at the Gathering's cap for 20 turns, with relief every third try, and lost every time.
+The policy never turns to Marrow Gate as a second door; a person would. The figures of 2026-12-14:
 
 | Policy (route of 4.2) | Finished | Turns | Battles lost | Defend turns | Ending and medal |
 |---|---|---|---|---|---|
@@ -2609,7 +2745,8 @@ Desperate and the stand-in Hard, so the card shows the formula again.
 - The policy's own rules matter. A first version never defended once the finale was next, lost Marrow Gate again
   and again, and took 15 to 30 turns on the north road.
 
-**Not measured yet:** the battles the policies met, as a set (`odds --battles`); Assist; Chime Deep and Glass
+**Not measured yet:** the battles the policies met, as a set (`odds --battles`); Assist (since replaced by Easy,
+measured in 9.5); Chime Deep and Glass
 Verge from more than two approaches each; an Accord strike inside a whole campaign; any battle with a human in
 the seat.
 
@@ -2617,8 +2754,9 @@ the seat.
 
 1. **The stand-in is not a player.** Its two profiles disagree widely at fortresses (Marrow Gate from Rootfall
    with a Reserve: 1 and 14 of 16. Chime Deep: 0 and 4 of 8). The marks are fitted to the better profile, which a
-   new player will not match. Mitigations: the formula errs on the harsh side, Assist exists, relief arrives after
-   two fought defeats. Human playtests decide whether the first three battles need to be gentler still.
+   new player will not match. The casual stand-in of 9.1 measured how far: on Hard it wins almost nothing after
+   the first battles (9.5). The levels of 4.18 answer it, measured with that stand-in, but it is still a model of
+   a slow player, not a person: playtests decide whether Easy and Standard sit where 9.5 says.
 2. **Eight seeds are noisy.** One or two wins of 8 either way is ordinary: Rootfall at Bloom 2 read 6 of 8 and
    9 of 16. The rows a decision hangs on were run with 16 seeds. A row within one win of a band's edge is not
    settled. One oddity survived 32 seeds: the finale at the Gathering's cap (7 of 32) is no harder for the
@@ -2668,6 +2806,168 @@ the seat.
     52 for the stand-in. The Pact gave up the flux fields, so the stand-in reaches 8:00 one Armor level behind
     (measured), and strength does not count research that has not happened yet. The same holds for any Fortress
     attacked without Tallow Drift. The host is the Pact's answer here (16 of 16, marked Favourable).
+15. **The levels share one threat formula** (4.18, 9.5). Fitted on Hard, it reads Standard's two hard roads
+    (Rootfall from one side, Chime Deep) one band kind for the casual stand-in. Within the tolerance of 9.2 on all
+    24 level rows, but a per-level refit or override table is the knob if playtests find the card too kind.
+16. **Hard drifted with the simulation.** Measured again on 2026-12-16 after the worker and salvage rules (9.3),
+    Hard misses four targets of 9.2: Pale Ford on turn 1 is 12 of 16 (target 3 or 4 of 6) so its second side
+    adds little, the two-door finale before the Gathering is 11 of 16 (target 5 of 6), and the Gathering's cap
+    (6 of 16) is no harder than one turn (6 of 16). A Reserve no longer turns Marrow Gate from The Narrows (3 of
+    16, 2 of 8 with one), and one of six Pact campaigns stuck at the finale for 20 turns (9.3). Every mark is
+    still within one band. Nothing was retuned, so Hard stays the first
+    release's kits and Standard and Easy stay calibrated on the same simulation. If Hard should meet 9.2 again:
+    Pale Ford's Command or bank (6.5), the finale's starting kit before the Gathering (6.15), and the cap step of
+    the Gathering; each change also moves Standard and Easy, which are built from the same tables (re-run
+    `odds --levels`).
+
+### 9.5 Difficulty levels and the casual stand-in
+
+Measured on 2026-12-16 with `campaignsim odds --levels --level L --stand casual` (the casual stand-in of 9.1,
+better profile, 8 seeds; 16 on the fortresses and the finale) after the levers of 4.18 were settled. The results
+are recorded in `LEVEL_DOC` of campaignsim, which `test/campaignsim.test.js` checks against the targets of 9.2.
+
+**Why the levels exist: the casual stand-in on Hard** (6 seeds). It wins the gentle battles of the first turns
+(Tallow Drift, Cinder Step, the third battle at Pale Ford, Wren Hold, Sunder Rock, the defence of Brink at strength
+3) and almost nothing after them: 0 of 6 at Pale Ford on turn 1, Brink from Cinder Step, both balanced Rootfall
+rows, Marrow Gate, Chime Deep and every row of the finale without a Reserve; 3 of 6 at the finale with a Reserve.
+Marks were within one band of it on only 14 of the 24 rows.
+
+| Row | Default | Patient | Of | Card | Stand-in band |
+|---|---|---|---|---|---|
+| 6.3a Tallow Drift, turn 1 | 6 | 6 | 6 | 1 | 1 Favourable |
+| 6.4a Cinder Step, turn 1 | 6 | 6 | 6 | 1 | 1 Favourable |
+| 6.5a Pale Ford, turn 1 | 0 | 0 | 6 | 2 | 4 Desperate |
+| 6.5d Pale Ford third | 6 | 6 | 6 | 1 | 1 Favourable |
+| 6.6a Wren Hold, second battle | 6 | 6 | 6 | 1 | 1 Favourable |
+| 6.7a Sunder Rock from Wren Hold | 6 | 6 | 6 | 1 | 1 Favourable |
+| 6.8c Brink with the militia | 2 | 2 | 6 | 1 | 3 Hard |
+| 6.8d Brink from Cinder Step, west, Bloom 1 | 0 | 0 | 6 | 2 | 4 Desperate |
+| 6.9d The Narrows, Reserve and Muster yard | 0 | 3 | 6 | 1 | 2 Even |
+| 6.10a Glass Verge, first strike | 1 | 1 | 6 | 2 | 3 Hard |
+| 6.12c Rootfall from Brink, west, Bloom 1 | 0 | 0 | 6 | 3 | 4 Desperate |
+| 6.12e Rootfall balanced, Bloom 1 | 0 | 0 | 6 | 2 | 4 Desperate |
+| 6.12f Rootfall balanced, Bloom 2 | 0 | 0 | 6 | 2 | 4 Desperate |
+| 6.13a Marrow Gate from Rootfall, Bloom 1 | 0 | 0 | 6 | 3 | 4 Desperate |
+| 6.13c Marrow Gate from Rootfall and The Narrows | 0 | 0 | 6 | 2 | 4 Desperate |
+| 6.14a Chime Deep | 0 | 0 | 6 | 2 | 4 Desperate |
+| 6.15d Deepbriar two doors | 0 | 0 | 6 | 2 | 4 Desperate |
+| 6.15e Deepbriar two doors, Gathering 1 | 0 | 0 | 6 | 3 | 4 Desperate |
+| 6.15f Deepbriar two doors, Gathering 2 | 0 | 0 | 6 | 3 | 4 Desperate |
+| 9.3d Deepbriar two doors, Gathering 3 (cap) | 0 | 0 | 6 | 3 | 4 Desperate |
+| 6.15g Deepbriar two doors, Reserve | 3 | 3 | 6 | 2 | 2 Even |
+| 6.15j Deepbriar Pact host | 0 | 0 | 6 | 2 | 4 Desperate |
+| 6.16a Defence: Cinder Step, Garrison 1, strength 2 | 2 | 2 | 6 | 1 | 3 Hard |
+| 6.16g Defence: Brink, Garrison 1, strength 3 | 6 | 6 | 6 | 1 | 1 Favourable |
+
+**How the levers were found** (6 seeds each, casual stand-in):
+
+1. First guess: Easy as in 4.18 but deciding every 1.5 s, building 65 % of the time, the Gathering counted once;
+   Standard with a tenth less and 85 % uptime, at full decision speed. Easy missed Rootfall from one side (2 of 6),
+   Chime Deep (3) and the finale with the Gathering (2). Standard missed 10 rows, the finale at 0 or 1 of 6.
+2. Easy slower (every 2 s, 55 % uptime) and the Gathering not counted: every Easy row 4 or more of 6 (the finale
+   6). Standard given the casual stand-in's own pace (every 1.5 s, 65 % uptime, the Gathering counted twice at
+   most): Pale Ford on turn 1, one-sided Rootfall, Marrow Gate from Rootfall, Chime Deep and the finale still 0 to
+   2.
+3. No commander above Elite on Standard (the finale's and Marrow Gate's Apex) and a fifth less instead of a tenth:
+   every main road 3 of 6 or more except one-sided Rootfall (1) and Chime Deep (2); the finale 4 of 6 without the
+   Gathering and 0 to 2 with it.
+4. The Gathering on Standard: at most one turn (8 seeds: 2 of 8 at every count), then its ore without the Ravager
+   (16 seeds: 9, 6, 3 and 4 of 16 by count), then one turn of ore only, which is the rule: 9 of 16 without the
+   Gathering, 6 of 16 with it.
+
+**Standard** (the default). Card marks are those of Standard; the stand-in band is that of the better profile.
+
+| Row | Default | Patient | Of | Card | Stand-in band |
+|---|---|---|---|---|---|
+| 6.3a Tallow Drift, turn 1 | 8 | 8 | 8 | 1 | 1 Favourable |
+| 6.4a Cinder Step, turn 1 | 8 | 8 | 8 | 1 | 1 Favourable |
+| 6.5a Pale Ford, turn 1 | 4 | 4 | 8 | 2 | 2 Even |
+| 6.5d Pale Ford third | 8 | 8 | 8 | 1 | 1 Favourable |
+| 6.6a Wren Hold, second battle | 8 | 8 | 8 | 1 | 1 Favourable |
+| 6.7a Sunder Rock from Wren Hold | 8 | 8 | 8 | 1 | 1 Favourable |
+| 6.8c Brink with the militia | 8 | 8 | 8 | 1 | 1 Favourable |
+| 6.8d Brink from Cinder Step, west, Bloom 1 | 7 | 7 | 8 | 2 | 1 Favourable |
+| 6.9d The Narrows, Reserve and Muster yard | 3 | 7 | 8 | 1 | 1 Favourable |
+| 6.10a Glass Verge, first strike | 6 | 7 | 8 | 1 | 1 Favourable |
+| 6.12c Rootfall from Brink, west, Bloom 1 | 1 | 1 | 8 | 2 | 3 Hard |
+| 6.12e Rootfall balanced, Bloom 1 | 8 | 8 | 8 | 2 | 1 Favourable |
+| 6.12f Rootfall balanced, Bloom 2 | 7 | 8 | 8 | 2 | 1 Favourable |
+| 6.13a Marrow Gate from Rootfall, Bloom 1 | 11 | 12 | 16 | 2 | 1 Favourable |
+| 6.13c Marrow Gate from Rootfall and The Narrows | 4 | 14 | 16 | 1 | 1 Favourable |
+| 6.14a Chime Deep | 4 | 4 | 16 | 2 | 3 Hard |
+| 6.15d Deepbriar two doors | 8 | 9 | 16 | 2 | 2 Even |
+| 6.15e Deepbriar two doors, Gathering 1 | 6 | 5 | 16 | 2 | 3 Hard |
+| 6.15f Deepbriar two doors, Gathering 2 | 6 | 5 | 16 | 2 | 3 Hard |
+| 9.3d Deepbriar two doors, Gathering 3 (cap) | 6 | 5 | 16 | 2 | 3 Hard |
+| 6.15g Deepbriar two doors, Reserve | 12 | 10 | 16 | 1 | 1 Favourable |
+| 6.15j Deepbriar Pact host | 15 | 13 | 16 | 2 | 1 Favourable |
+| 6.16a Defence: Cinder Step, Garrison 1, strength 2 | 7 | 7 | 8 | 1 | 1 Favourable |
+| 6.16g Defence: Brink, Garrison 1, strength 3 | 8 | 8 | 8 | 1 | 1 Favourable |
+
+- Inside its targets: 18 of the 20 roads before the finale are 3 of 6 or better, none is below the Hard band, and
+  the finale with two doors is 3.4 of 6 before the Gathering and 2.25 of 6 once it has started (target 2 to 4.5).
+- Below 3 of 6, as allowed by the target: **Rootfall from one side** (6.12c, 1 of 8) and **Chime Deep** (6.14a, 4
+  of 16), the two roads 9.3 also marks as the hard ones. The card shows Even for both, one band kinder than the
+  stand-in: the formula is not refitted per level (the band tolerance of 9.2 holds on all 24 rows).
+- The finale with a Reserve (12 of 16) and with the Pact host (15 of 16) stays easier than the plain finale, as on
+  Hard (risk 6 of 9.4).
+
+**Easy.**
+
+| Row | Default | Patient | Of | Card | Stand-in band |
+|---|---|---|---|---|---|
+| 6.3a Tallow Drift, turn 1 | 8 | 8 | 8 | 1 | 1 Favourable |
+| 6.4a Cinder Step, turn 1 | 8 | 8 | 8 | 1 | 1 Favourable |
+| 6.5a Pale Ford, turn 1 | 8 | 8 | 8 | 1 | 1 Favourable |
+| 6.5d Pale Ford third | 8 | 8 | 8 | 1 | 1 Favourable |
+| 6.6a Wren Hold, second battle | 8 | 8 | 8 | 1 | 1 Favourable |
+| 6.7a Sunder Rock from Wren Hold | 8 | 8 | 8 | 1 | 1 Favourable |
+| 6.8c Brink with the militia | 8 | 8 | 8 | 1 | 1 Favourable |
+| 6.8d Brink from Cinder Step, west, Bloom 1 | 8 | 8 | 8 | 1 | 1 Favourable |
+| 6.9d The Narrows, Reserve and Muster yard | 8 | 8 | 8 | 1 | 1 Favourable |
+| 6.10a Glass Verge, first strike | 8 | 8 | 8 | 1 | 1 Favourable |
+| 6.12c Rootfall from Brink, west, Bloom 1 | 7 | 8 | 8 | 2 | 1 Favourable |
+| 6.12e Rootfall balanced, Bloom 1 | 8 | 8 | 8 | 1 | 1 Favourable |
+| 6.12f Rootfall balanced, Bloom 2 | 7 | 7 | 8 | 1 | 1 Favourable |
+| 6.13a Marrow Gate from Rootfall, Bloom 1 | 15 | 16 | 16 | 1 | 1 Favourable |
+| 6.13c Marrow Gate from Rootfall and The Narrows | 16 | 16 | 16 | 1 | 1 Favourable |
+| 6.14a Chime Deep | 8 | 12 | 16 | 1 | 1 Favourable |
+| 6.15d Deepbriar two doors | 12 | 11 | 16 | 2 | 1 Favourable |
+| 6.15e Deepbriar two doors, Gathering 1 | 12 | 11 | 16 | 2 | 1 Favourable |
+| 6.15f Deepbriar two doors, Gathering 2 | 12 | 11 | 16 | 2 | 1 Favourable |
+| 9.3d Deepbriar two doors, Gathering 3 (cap) | 12 | 11 | 16 | 2 | 1 Favourable |
+| 6.15g Deepbriar two doors, Reserve | 13 | 16 | 16 | 1 | 1 Favourable |
+| 6.15j Deepbriar Pact host | 14 | 15 | 16 | 1 | 1 Favourable |
+| 6.16a Defence: Cinder Step, Garrison 1, strength 2 | 8 | 8 | 8 | 1 | 1 Favourable |
+| 6.16g Defence: Brink, Garrison 1, strength 3 | 8 | 8 | 8 | 1 | 1 Favourable |
+
+- Every row is 4.5 of 6 or better. The lowest: Chime Deep 12 of 16 (4.5 of 6), the finale 12 of 16 at every count
+  of the Gathering (4.5 of 6), the finale with a Reserve 16 of 16.
+- The Easy rows were measured again after the automatic workers learned to leave 3 supply free (4.18): the rows
+  above are that run (the finale was 13 of 16 before it, Rootfall from one side 7 and 7, the finale with a Reserve
+  12 and 16). A margin of 5 was tried first and took the finale to 10 of 16 and Chime Deep to 9 of 16: below the
+  target, because the stand-in builds supply only when less than 4 is free, so at 5 its workers stopped early.
+- The stand-in plays Easy at the simulation's speed: the ¾ start speed is a margin on top that it does not
+  model, and so is the Gun Turret's place (it uses the kit's turret as built, 4.15).
+
+**Whole campaigns** (`policy north|pact|war --level L --stand casual`, 6 seeds each):
+
+| Policy | Easy: finished, turns (avg), defeats (avg), medals | Standard: finished, turns (avg), defeats (avg), medals |
+|---|---|---|
+| north | 6 of 6, 9.5, 0.5; 6 Silver | 6 of 6, 15.8, 4.3; 3 Silver, 3 Bronze |
+| pact | 6 of 6, 8.3, 0.3; 6 Silver (Gold needs Standard or Hard) | 6 of 6, 10.2, 1.3; 2 Gold, 3 Silver, 1 Bronze |
+| war | 6 of 6, 16.0, 0.5; 6 Bronze | 6 of 6, 18.7, 2.0; 6 Bronze |
+
+The Easy column was played again after the 3-supply margin of the automatic workers (before it: north 10.5 turns,
+1.0 defeats, 5 Silver and 1 Bronze; pact the same; war 16.3 and 0.7).
+
+Every campaign of both levels finishes, all at Deepbriar. On Standard the north road is the slow one: one
+campaign took 29 turns and 11 defeats at the finale before relief and a Reserve carried it, which is the "real
+fight" of the target; the Pact stays the easy road (risk 10 of 9.4).
+
+**Not measured.** The full stand-in on Standard and Easy (both are strictly easier kits than Hard, measured in
+9.3 on the same simulation); the casual stand-in on the rows of 9.3 outside `LEVEL_ROWS` (the third-power, Glass Verge and side
+battles); people (risk 1 of 9.4).
 
 ---
 
@@ -2766,6 +3066,8 @@ Three engineers can work in parallel after M1: one on the tutorial and message i
   Garrison, cut off) or one of three visible clocks (the Bloom, Wren Hold's deadline, the Gathering).
 - All text is data in `story.js`. Nothing is written in code.
 - Online play is untouched: no scenario, and system commands are rejected by the server.
+- Difficulty (4.18) changes only what a battle starts with and how the enemy commanders are tuned, through the
+  modifier list. Hard keeps the first release's kits, cards and marks unchanged (9.3 measures it).
 
 ---
 
@@ -2787,7 +3089,7 @@ and by a paper playtest from a first-time player's seat (P). This appendix recor
 | The second enemy commander in the finale | The stand-in lost every game against it, with every kit, so it could not be tuned (D9) | The Gate brood: units in Deepbriar's own kit |
 | Strikes of strength 4, strikes every turn at Bloom 3, the defence of Anchor | A spiral for a slow player (D11) and a battle that could trap a weak one (F4) | Strength is capped at 3, the rhythm is fixed, Anchor is never struck |
 | The odds table (about 4,000 headless games) | Six to ten CPU-hours, impossible states, not monotonic (F1, F9, D14) | Threat marks from a formula fitted to 84 measured battles, with an override table |
-| Difficulty levels (Cadet, Veteran) and the Veteran second hub | Scope (F1). Cadet changed nothing in the first three battles (P4) | One difficulty and the Assist setting |
+| Difficulty levels (Cadet, Veteran) and the Veteran second hub | Scope (F1). Cadet changed nothing in the first three battles (P4) | One difficulty and the Assist setting in the first release. Later replaced by three measured levels (4.18): the old difficulty is Hard, and Assist is part of Easy |
 | Accord strikes, measured overrides, animated portraits | Scope (F1) | Should list |
 
 ### A.2 Review points and what was done
@@ -2837,7 +3139,7 @@ and by a paper playtest from a first-time player's seat (P). This appendix recor
 | P1 | Turns 3 and 5 pile up new concepts | **Accepted.** One beat per report, the teaching order of 4.2, and a test that enforces it |
 | P2 | Enemy ore on the map does not show difficulty | **Accepted.** Threat marks under every legal target, "You … vs Them …" on the first line, ranges for far systems, marks never hidden |
 | P3 | The card fails the five-second test | **Accepted** (4.14, 8.2) |
-| P4 | A jump in difficulty after the tutorial | **Partly accepted.** Tallow Drift is pointed out, Penn warns a minute before the first attack, tips have their own slot, Pale Ford's tower is on its card, and Assist gives real help. *Not adopted:* delaying the first attack to 7:00 in battle 1 for everyone. The two gentle targets already cannot attack before 8:00, and on Pale Ford the delay removed the risk the map needs there (measured 5 of 6) |
+| P4 | A jump in difficulty after the tutorial | **Partly accepted.** Tallow Drift is pointed out, Penn warns a minute before the first attack, tips have their own slot, Pale Ford's tower is on its card, and Assist gives real help (Assist is now part of Easy, 4.18). *Not adopted:* delaying the first attack to 7:00 in battle 1 for everyone. The two gentle targets already cannot attack before 8:00, and on Pale Ford the delay removed the risk the map needs there (measured 5 of 6) |
 | P5 | Battle 2 is probably a rush under a deadline | **Accepted.** The besiegers attack from 4:30, or 7:00 when the relief is one of the first two battles, and the militia starts with turrets and six Riflemen. The deadline stays at turn 6 (see D12) |
 | P6 | Ctrl+1 can cost the player the tab | **Accepted.** Group chips and Shift+number. The browser behaviour is to be verified in milestone 2; the fix holds either way |
 | P7 | Chained and redundant tutorial steps | **Accepted,** except pausing the simulation while a build menu is open. `LocalSession` drops commands while paused, and the nest is dormant during those steps, so there is no pressure to remove |
@@ -2857,6 +3159,6 @@ and by a paper playtest from a first-time player's seat (P). This appendix recor
   Only a win denies it.
 - **Lasting damage from a failed assault.** Only for a fought defeat, only as destroyed towers (never ore), and
   never together with any reward for losing.
-- **Difficulty levels.** Must change the first three battles too (Assist shows how), and must be measured with
-  both stand-in profiles before they get a name.
+- **Difficulty levels.** Built (4.18): they change the first battles too, and were measured with both profiles of
+  the casual stand-in (9.5).
 - **Par times.** A record on the debrief only. No reward, and not shown during the battle.

@@ -210,3 +210,8 @@
 /* touch UI on a wide screen (an iPad): the header buttons and the card's toggles get 44 px too (TOUCH.md 6.1) */
 html.touchui .sm-chip, html.touchui .sm-hb, html.touchui .sm-tog, html.touchui .sm-x { min-height: 44px; }
 html.touchui .sm-hb, html.touchui .sm-x { min-width: 44px; }
+.sm-level { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 40px; }
+.sm-level b { font-weight: 600; letter-spacing: .03em; }
+.sm-level.lv-easy b { color: #8fd08a; }
+.sm-level.lv-hard b { color: #ff8a6a; }
+.sm-level .tb { min-height: 44px; } /* a touch target (TOUCH.md) */

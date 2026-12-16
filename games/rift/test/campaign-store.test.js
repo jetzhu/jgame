@@ -73,10 +73,25 @@ test('save round trip: the profile', () => {
   assert.deepEqual(store.loadProfile().tips, ['supply', 'idle']);
 });
 
+test('profile migration: the first release\'s Assist preference becomes the Easy level, and the old key goes', () => {
+  const old = (p, mem) => createStore(mem || memoryStorage({ [KEYS.profile]: JSON.stringify({ v: 1, tips: [], tutorialDone: true, comms: 'all', ...p }) }));
+  const mem = memoryStorage({ [KEYS.profile]: JSON.stringify({ v: 1, tips: [], tutorialDone: true, comms: 'all', assist: true }) });
+  const on = old(null, mem);
+  const p = on.loadProfile();
+  assert.equal(p.level, 'easy');
+  assert.equal('assist' in p, false);
+  on.saveProfile(p);
+  assert.equal('assist' in JSON.parse(mem.dump()[KEYS.profile]), false, 'the next save drops it');
+  // Assist off was the first release's default, not a choice: no level, so a new campaign preselects Standard
+  assert.equal(old({ assist: false }).loadProfile().level, undefined);
+  // a level already picked wins over a stale Assist key
+  assert.equal(old({ assist: true, level: 'hard' }).loadProfile().level, 'hard');
+});
+
 test('an unknown version or corrupt data starts a new campaign without throwing', () => {
   const s = newCampaign(77);
   const cases = {
-    'unknown version': JSON.stringify({ ...s, v: 2 }),
+    'unknown version': JSON.stringify({ ...s, v: 3 }),
     'no version': JSON.stringify({ ...s, v: undefined }),
     'corrupt JSON': '{"v":1,"seed":',
     'not an object': '[1,2,3]',
@@ -109,9 +124,41 @@ test('migrate fills fields a v1 save from an earlier build lacks', () => {
   const old = JSON.parse(JSON.stringify(s));
   delete old.report;
   delete old.flags.cutTeach;
-  delete old.record.assisted;
+  delete old.record.lowest;
   const m = migrate(old);
   assert.deepEqual(m, s);
+});
+
+test('migrate: a version 1 save (Assist setting) becomes version 2 (difficulty levels, 4.18)', () => {
+  const v1 = (s, assist, assisted) => {
+    const o = JSON.parse(JSON.stringify(s));
+    delete o.level;
+    delete o.record.lowest;
+    return { ...o, v: 1, assist, record: { ...o.record, assisted } };
+  };
+  const fresh = newCampaign(5);
+  // Assist on -> Easy; Assist off -> Hard, the campaign the save was being played on
+  const a = migrate(v1(fresh, true, false));
+  assert.deepEqual([a.v, a.level, a.record.lowest, 'assist' in a, 'assisted' in a.record], [2, 'easy', null, false, false]);
+  const h = migrate(v1(fresh, false, false));
+  assert.deepEqual([h.level, h.record.lowest], ['hard', null]);
+  // a save with battles: the record's lowest level is Hard, or Easy if Assist was ever on (it ruled out Gold, as Easy does)
+  const mid = midCampaign();
+  const m1 = migrate(v1(mid, false, false));
+  assert.deepEqual([m1.level, m1.record.lowest, m1.record.battles], ['hard', 'hard', mid.record.battles]);
+  const m2 = migrate(v1(mid, false, true));
+  assert.deepEqual([m2.level, m2.record.lowest], ['hard', 'easy']);
+  // everything else is kept, and the migrated save loads, plays and saves as version 2
+  assert.deepEqual({ ...m1, level: mid.level, record: { ...m1.record, lowest: mid.record.lowest } }, mid);
+  const io = memoryStorage({ [KEYS.campaign]: JSON.stringify(v1(mid, true, true)) });
+  const store = createStore(io);
+  const loaded = store.load();
+  assert.equal(loaded.level, 'easy');
+  store.save(loaded);
+  assert.equal(JSON.parse(io.dump()[KEYS.campaign]).v, 2);
+  assert.deepEqual(store.load(), loaded);
+  // an unknown level in a version 2 save falls back to the default
+  assert.equal(migrate({ ...fresh, level: 'nightmare' }).level, fresh.level);
 });
 
 test('browserStorage adapts a localStorage-like object', () => {

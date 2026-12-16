@@ -5,7 +5,7 @@
 // Everything is drawn from pre-rendered sprites (fx-sprites.js) with drawImage, globalAlpha and 'lighter'; no
 // gradients or blur are created per frame. Particles move analytically (position is a function of age), so a frozen
 // clock freezes them. Positions are world units (256 per tile); `h` is height above the ground (drawn upward).
-import { TYPES } from '../sim/data.js';
+import { TYPES, SALVAGE_TIME } from '../sim/data.js';
 import { TILE } from '../sim/math.js';
 import { glow, flare, ring, band, muzzle, puff, plume, fire, flameTongue, flameBit, chunk, drop, decal } from './fx-sprites.js';
 
@@ -30,6 +30,9 @@ const C = {
   teal: '96,240,228', cyan: '170,250,255', violet: '160,112,255', pearl: '236,240,250',
   shield: '120,220,255',
 };
+
+/** the light of each faction's salvage: torch sparks, amber sap, teal crystal */
+const SALV_COL = { forge: C.spark, thorn: C.amber, lumen: C.teal };
 
 const rnd = Math.random;
 const rr = (a, b) => a + rnd() * (b - a);
@@ -93,6 +96,12 @@ export class Effects {
           break;
         case 'built': case 'trained': case 'placed': case 'research':
           if (isVisible(ev.x, ev.y)) this.spawnRing(ev, now);
+          break;
+        case 'salvage':
+          if (isVisible(ev.x, ev.y)) this.salvageRing(ev, now);
+          break;
+        case 'salvaged':
+          if (isVisible(ev.x, ev.y)) this.salvaged(ev, now);
           break;
         case 'click':
           // a touch order's marker is half again as large and lasts 600 ms (docs/TOUCH.md 3.2)
@@ -483,6 +492,138 @@ export class Effects {
       const a = (i / n) * TAU + rnd() * 0.4;
       const px = ev.x + Math.cos(a) * rx * 0.85 * TILE, py = ev.y + Math.sin(a) * ry * 0.85 * TILE;
       this.part({ img: glow(glowCol, true), x: px, y: py, h: TILE * 0.05, vx: Math.cos(a) * 0.1 * V, vy: Math.sin(a) * 0.1 * V, vh: rr(0.8, 1.6) * V, dr: 0.001, t0: now + rr(0, 200), life: rr(600, 1000), s0: 0.3, s1: 0.1, a: 0.9, cur: 0, add: true, top: true });
+    }
+  }
+
+  // ------------------------------------------------------------------ salvage (Dismantle, Reabsorb, Recall)
+  /** a salvage starts (two rings in the faction's light) or stops (one ring, team colour) */
+  salvageRing(ev, now) {
+    const T = TYPES[ev.t];
+    if (!T || !T.size) return;
+    const pl = this.game && this.game.players[ev.owner];
+    const rx = T.size[0] * 0.62, ry = T.size[1] * 0.55;
+    const col = ev.on ? SALV_COL[T.faction] : pl ? hexRgb(pl.color) : '200,255,220';
+    this.addFx({ k: 'spawn', x: ev.x, y: ev.y, rx, ry, col, t0: now, dur: ev.on ? 600 : 420, rings: ev.on ? 2 : 1, top: true, a: ev.on ? 0.9 : 0.6 });
+  }
+
+  /** the structure is gone: Forge crews take it apart (dust, falling plates, no fire); Thornkin flesh sinks back into
+   *  the ground (a wet slump, sap, vapour); Lumen crystal is called home (implosion, a column of light, rising motes) */
+  salvaged(ev, now) {
+    const T = TYPES[ev.t];
+    if (!T || !T.size) return;
+    const [w, hgt] = T.size;
+    const R = (w + hgt) / 4;
+    const { x, y } = ev;
+    if (T.faction === 'thorn') {
+      for (let i = 0; i < this.q(3 + R * 3); i++) {
+        const a = rnd() * TAU, s = rr(0.2, 0.6) * R * V;
+        this.part({ img: puff('bile', i), x: x + Math.cos(a) * R * 0.3 * TILE, y: y + Math.sin(a) * R * 0.24 * TILE, h: R * 0.25 * TILE, vx: Math.cos(a) * s, vy: Math.sin(a) * s * 0.7, vh: -0.25 * V, dr: 0.004, t0: now + rr(0, 120), life: rr(600, 900), s0: R * 0.9, s1: R * 1.5, a: 0.85, cur: 2 });
+      }
+      for (let i = 0; i < this.q(2 + R * 2); i++)
+        this.part({ img: puff('vapour', i), x: x + rr(-0.4, 0.4) * w * TILE, y: y + rr(-0.3, 0.3) * hgt * TILE, vx: rr(0, 0.25) * V, vh: rr(0.25, 0.5) * V, t0: now + rr(100, 400), life: rr(1000, 1500), s0: R * 0.5, s1: R * 1.3, a: 0.35, cur: 1 });
+      for (let i = 0; i < this.q(2 + R * 2); i++)
+        this.part({ img: glow(C.amber, true), x: x + rr(-0.4, 0.4) * w * TILE, y: y + rr(-0.3, 0.3) * hgt * TILE, h: TILE * 0.1, vh: rr(0.4, 0.9) * V, t0: now + rr(0, 300), life: rr(700, 1200), s0: 0.24, s1: 0.1, a: 0.8, cur: 0, add: true });
+      this.addFx({ k: 'shock', x, y, h: 0, r0: R * 1.4, r1: R * 0.5, t0: now, dur: 380, col: C.acid, a: 0.35, implode: true });
+      this.addDecal('ichor', x, y, R * 1.3, now, 14000, 0.55);
+      return;
+    }
+    if (T.faction === 'lumen') {
+      this.addFx({ k: 'shock', x, y, h: TILE * 0.3, r0: R * 1.6, r1: R * 0.2, t0: now, dur: 260, col: C.teal, a: 0.7, implode: true });
+      this.addFx({ k: 'flash', img: glow(C.cyan, true), x, y, h: TILE * 0.3, size: R * 1.6, t0: now, dur: 300, a: 0.8, swell: true });
+      this.addFx({ k: 'pillar', x, y, size: R * 0.9, t0: now + 180, dur: 900, col: C.teal });
+      for (let i = 0; i < this.q(5 + R * 4); i++) {
+        const a = rnd() * TAU;
+        this.part({ img: flare(i % 3 ? C.teal : C.pearl), x: x + Math.cos(a) * rr(0.1, 0.45) * w * TILE, y: y + Math.sin(a) * rr(0.1, 0.4) * hgt * TILE, h: TILE * 0.2, vh: rr(1.5, 3.2) * V, dr: 0.0008, t0: now + rr(120, 420), life: rr(700, 1100), s0: 0.36, s1: 0.1, a: 1, cur: 0, add: true, rot: rnd() * TAU });
+      }
+      return;
+    }
+    // Forge: the crew lowers it in sections; dust rolls out, a few plates and bolts drop, the team ring closes
+    for (let i = 0; i < this.q(4 + R * 3); i++) {
+      const a = (i / (4 + R * 3)) * TAU + rnd() * 0.4, s = rr(0.6, 1.2) * R * V;
+      this.part({ img: puff('dust', i), x: x + Math.cos(a) * R * 0.35 * TILE, y: y + Math.sin(a) * R * 0.28 * TILE, vx: Math.cos(a) * s, vy: Math.sin(a) * s * 0.7, vh: 0.2 * V, dr: 0.003, t0: now + rr(0, 160), life: rr(800, 1200), s0: R * 0.55, s1: R * 1.25, a: 0.7, cur: 1 });
+    }
+    for (let i = 0; i < this.q(3 + R * 2); i++) {
+      const a = rnd() * TAU, s = rr(0.3, 0.9) * V;
+      this.part({ img: chunk('metal', i), x: x + rr(-0.3, 0.3) * w * TILE, y: y + rr(-0.3, 0.3) * hgt * TILE, h: TILE * rr(0.3, 0.7), vx: Math.cos(a) * s, vy: Math.sin(a) * s * 0.8, vh: rr(0.5, 1.5) * V, g: G, floor: true, t0: now + rr(0, 200), life: rr(700, 1000), s0: rr(0.18, 0.28), rot: rnd() * TAU, vr: rr(-0.02, 0.02), cur: 3 });
+    }
+    const pl = this.game && this.game.players[ev.owner];
+    this.addFx({ k: 'spawn', x, y, rx: w * 0.62, ry: hgt * 0.55, col: pl ? hexRgb(pl.color) : C.flash, t0: now, dur: 700, rings: 2, top: true, a: 0.8 });
+  }
+
+  /** while the countdown runs: welding sparks at the seams (Forge), sap seeping and the flesh pulsing (Thornkin),
+   *  motes of light lifting off the crystal (Lumen). Drawn from the clock, no state; a few sprites per structure. */
+  salvaging(ctx, e, T, x, y, z, now, aq) {
+    const [w, hgt] = T.size;
+    const left = e.salv / SALVAGE_TIME; // 1 at the start, 0 at the end
+    const go = 1 - left;
+    const sd = e.id * 7919;
+    if (T.faction === 'thorn') {
+      // sap wells up round the rim, then the living tissue draws it (and itself) back into the ground
+      ctx.globalCompositeOperation = 'source-over';
+      const n = this.q(3 + w);
+      for (let i = 0; i < n; i++) {
+        const P = 1100 + 300 * hh(sd, i, 5);
+        const tt = now / P + hh(sd, i, 6), ph = tt - Math.floor(tt), c = Math.floor(tt);
+        const a = hh(c, i, sd) * TAU;
+        const px = x + Math.cos(a) * w * z * 0.42, py = y + Math.sin(a) * hgt * z * 0.34 + z * 0.1;
+        const s = z * (0.45 + 0.35 * ph) * (0.8 + 0.3 * go);
+        ctx.globalAlpha = 0.8 * Math.sin(ph * Math.PI);
+        ctx.drawImage(puff('bile', (c + i) & 3), px - s / 2, py - s * 0.35, s, s * 0.7);
+      }
+      ctx.globalCompositeOperation = 'lighter';
+      const pulse = 0.5 + 0.5 * Math.sin(now / (200 - 100 * go));
+      ctx.globalAlpha = (0.3 + 0.35 * go) * pulse;
+      const gs = Math.max(w, hgt) * z * 1.25;
+      ctx.drawImage(glow(C.amber), x - gs / 2, y - gs * 0.4, gs, gs * 0.8);
+      const nm = this.q(5 + w * 2);
+      for (let i = 0; i < nm; i++) {
+        const P = 900 + 400 * hh(sd, i, 11);
+        const tt = now / P + hh(sd, i, 12), ph = tt - Math.floor(tt), c = Math.floor(tt);
+        const a = hh(c, i, sd + 5) * TAU, r = 1 - ph * ph; // drawn in towards the heart
+        const px = x + Math.cos(a) * w * z * 0.55 * r, py = y + Math.sin(a) * hgt * z * 0.45 * r;
+        ctx.globalAlpha = Math.min(1, ph * 4) * (1 - ph) * 0.9;
+        const ms = z * 0.2;
+        ctx.drawImage(glow(C.amber, true), px - ms / 2, py - ms / 2, ms, ms);
+      }
+      return;
+    }
+    if (T.faction === 'lumen') {
+      ctx.globalCompositeOperation = 'lighter';
+      const n = this.q(4 + w * 2);
+      for (let i = 0; i < n; i++) {
+        const P = 900 + 500 * hh(sd, i, 7);
+        const tt = now / P + hh(sd, i, 8), ph = tt - Math.floor(tt), c = Math.floor(tt);
+        const px = x + (hh(c, i, sd + 2) - 0.5) * w * z * 0.75;
+        const py = y + (hh(c, i, sd + 3) - 0.5) * hgt * z * 0.5 - ph * z * (1.2 + go);
+        const s = z * 0.32 * (1 - ph * 0.6);
+        ctx.globalAlpha = Math.min(1, ph * 5) * (1 - ph) * (0.6 + 0.4 * go);
+        ctx.drawImage(glow(i % 3 ? C.teal : C.pearl, true), px - s / 2, py - s / 2, s, s);
+      }
+      ctx.globalAlpha = 0.25 * go * aq;
+      const gw = w * z * 0.9, gh = z * (1.5 + hgt);
+      ctx.drawImage(glow(C.teal), x - gw / 2, y - gh * 0.8, gw, gh);
+      return;
+    }
+    // Forge: two or three torches on the seams, each a flickering white-hot point that throws short sparks
+    ctx.globalCompositeOperation = 'lighter';
+    const nt = w >= 3 ? 3 : 2;
+    for (let i = 0; i < nt; i++) {
+      const slot = Math.floor(now / 1400 + hh(sd, i, 9)); // a torch moves to another seam every 1.4 s
+      const px = x + (hh(slot, i, sd) - 0.5) * w * z * 0.7, py = y + (hh(slot, i, sd + 4) - 0.5) * hgt * z * 0.5 - z * 0.1;
+      const fl = vn(now * 0.04, sd + i * 13);
+      if (fl < 0.25) continue;
+      ctx.globalAlpha = 0.5 + 0.5 * fl;
+      const s = z * (0.35 + 0.35 * fl);
+      ctx.drawImage(glow(C.spark, true), px - s / 2, py - s / 2, s, s);
+      for (let k = 0; k < 3; k++) {
+        const tt = now / 380 + hh(sd, i, k + 20), ph = tt - Math.floor(tt), c = Math.floor(tt);
+        const a = hh(c, k, sd + i) * TAU;
+        const d = ph * z * 0.45;
+        const sx = px + Math.cos(a) * d, sy = py + Math.sin(a) * d * 0.6 + ph * ph * z * 0.35;
+        ctx.globalAlpha = (1 - ph) * fl;
+        const ss = z * 0.1;
+        ctx.drawImage(glow(C.spark, true), sx - ss / 2, sy - ss / 2, ss, ss);
+      }
     }
   }
 
@@ -1022,6 +1163,7 @@ export class Effects {
       const f = e.hp / T.hp;
       if (T.kind === 'building') {
         if (e.done && f < SMOKE_HP) this.damaged(ctx, e, T, S(wx), Sy(wy), z, now, f, aq);
+        if (e.salv) { this.salvaging(ctx, e, T, S(wx), Sy(wy), z, now, aq); ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1; }
       } else if (f < 0.35 && T.tags.includes('mech')) this.crippled(ctx, e, S(wx), Sy(wy), z, now, f, aq);
     }
     ctx.setTransform(1, 0, 0, 1, 0, 0);

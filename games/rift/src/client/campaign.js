@@ -8,7 +8,7 @@
 //   const cmp = new Campaign({ store, show, startGame, leaveGame, toast, statsHTML, mapThumb, playerName, menu,
 //                              startTutorial, resumeTutorial })
 //   cmp.open()                       Continue: wherever the save's phase says
-//   cmp.newCampaign()                the opening card, then the tutorial
+//   cmp.newCampaign(level?)          the difficulty card (without a level), the opening card, then the tutorial
 //   cmp.tutorialEnded(kind)          the campaign's tutorial was won or skipped: turn 1 on the star map
 //   cmp.withdraw() / cmp.saveExit()  the pause menu of a campaign battle (main.js asks cmp.inBattle())
 // Screens it owns (public/index.html): briefing, debrief (comms.js renderers), actcard (also the opening card and
@@ -16,9 +16,9 @@
 import {
   brief, cancelBrief, applyFree, newCampaign as rulesNew, currentBattle, header, legalOps,
 } from '../campaign/rules.js';
-import { SYSTEMS } from '../campaign/map.js';
+import { SYSTEMS, LEVELS, DEFAULT_LEVEL } from '../campaign/map.js';
 import { TYPES } from '../sim/data.js';
-import { OPENING, PACT, RELAY, UI, beatLines, relayChoice, reportLine } from '../campaign/story.js';
+import { OPENING, PACT, RELAY, UI, LEVEL_TEXT, beatLines, relayChoice, reportLine } from '../campaign/story.js';
 import { LocalSession } from './session.js';
 import { renderBriefing, renderDebrief, lineHTML } from './comms.js';
 import { StarMap, intelCardHTML } from './starmap.js';
@@ -34,7 +34,7 @@ import {
 const $ = (id) => document.getElementById(id);
 const clone = (o) => JSON.parse(JSON.stringify(o));
 /** The screens this controller shows (main.js adds them to its screen list). */
-export const CAMPAIGN_SCREENS = ['briefing', 'debrief', 'actcard', 'relay', 'decision', 'epilogue', 'starmap'];
+export const CAMPAIGN_SCREENS = ['briefing', 'debrief', 'actcard', 'relay', 'decision', 'epilogue', 'starmap', 'cmpnew'];
 
 // Labels story.js has no entry for yet (move them to story.UI).
 const TEXT = { loading: 'Resuming the battle…', confirmYes: 'Yes', confirmNo: 'No', home: 'Home' };
@@ -93,12 +93,37 @@ export class Campaign {
 
   // ---------------------------------------------------------------- entry
 
-  /** A new campaign: the opening card (2.1), then the tutorial (step 0 is its briefing). */
-  newCampaign() {
+  /**
+   * A new campaign: the difficulty (4.18) unless `level` is given, then the opening card (2.1), then the tutorial (step
+   * 0 is its briefing). The old save goes only once a level is picked: Back on the difficulty card keeps it.
+   */
+  newCampaign(level = null) {
+    if (!LEVELS.includes(level)) { this.pickLevel(); return; }
     const prof = this.store.loadProfile();
+    if (prof.level !== level) this.store.saveProfile({ ...prof, level });
     this.store.reset();
-    this.save(rulesNew((Math.random() * 2 ** 31) | 0, { assist: !!prof.assist }));
+    this.save(rulesNew((Math.random() * 2 ** 31) | 0, { level }));
     this.actCard({ title: OPENING.title, text: OPENING.text, button: UI.begin, onContinue: () => this.d.startTutorial() });
+  }
+
+  /** The new campaign card: three levels, the one picked last time (or Standard) highlighted. */
+  pickLevel() {
+    const prof = this.store.loadProfile();
+    const pre = LEVELS.includes(prof.level) ? prof.level : DEFAULT_LEVEL;
+    $('newTitle').textContent = UI.menu.newCampaign;
+    $('newPick').textContent = LEVEL_TEXT.pick;
+    const box = $('newLevels');
+    box.innerHTML = '';
+    for (const lv of LEVELS) {
+      const b = document.createElement('button');
+      b.className = `big${lv === pre ? ' primary' : ''}`;
+      b.dataset.level = lv;
+      b.innerHTML = `${esc(LEVEL_TEXT[lv].name)}<small>${esc(LEVEL_TEXT[lv].help)}</small>`;
+      b.onclick = () => this.newCampaign(lv);
+      box.appendChild(b);
+    }
+    $('newBack').onclick = () => this.d.menu();
+    this.screen('cmpnew');
   }
 
   /** Continue: wherever the save's phase says (8.1). */
@@ -147,7 +172,7 @@ export class Campaign {
         onOrder: (op) => this.order(op),
         onBrief: (op) => this.order(op),
         onFree: (action) => this.free(action),
-        onMenu: () => { this.map.hide(); this.d.menu(); },
+        onMenu: () => { this.map.hide(); this.d.menu({ back: 'map' }); }, // its Back returns to the map
         onOrders: () => { const s = toOrders(this.state); if (s !== this.state) this.save(s); },
         // the header explainer was shown this turn: not again after a reload (ctl.explained = the turn)
         onExplained: () => this.save({ ...this.state, ctl: { ...ctlOf(this.state), explained: this.state.turn } }),
@@ -167,7 +192,7 @@ export class Campaign {
     this.runEnemy();
   }
 
-  /** Free actions (4.2): post a Reserve, sign the Pact, Assist. Signing plays the `pact` beat. */
+  /** Free actions (4.2): post a Reserve, sign the Pact, the difficulty. Signing plays the `pact` beat. */
   free(action, { quiet = false } = {}) {
     let r;
     try { r = applyFree(this.state, action); } catch (e) { this.d.toast(String(e.message || e)); return; }
@@ -221,6 +246,7 @@ export class Campaign {
   playBattle(session, { restore = null, resumed = false, keepId, launchEvents = [] } = {}) {
     const s = this.state, op = s.battle;
     const client = session.setup.scenario.client;
+    if (client.speed > 0) session.speed = client.speed; // Easy starts at ¾ speed (4.18); the pause menu changes it
     if (keepId === undefined) {
       const hub = client.keep != null ? session.game.ents.find((e) => e.owner === client.keep && TYPES[e.t].tags.includes('hub')) : null;
       keepId = hub ? hub.id : null;
@@ -506,7 +532,7 @@ export class Campaign {
       $('epiNext').hidden = true;
       $('epiHale').innerHTML = lineHTML(v.hale, 48);
       $('epiClosing').textContent = v.closing;
-      $('epiMedal').innerHTML = `<b class="medal ${esc(v.medal.id)}">${esc(v.medal.name)}</b> <span class="dim">${esc(v.medal.text)}</span>`;
+      $('epiMedal').innerHTML = `<b class="medal ${esc(v.medal.id)}">${esc(v.medal.name)}</b>${v.medal.hard ? ` <b class="medal hardmark">${esc(v.medal.hard)}</b>` : ''} <span class="dim">${esc(v.medal.text)}</span>`;
       $('epiRecord').innerHTML = `<h3>${esc(v.record.title)}</h3><table class="stats">${v.record.rows.map(([k, x]) => `<tr><td>${esc(k)}</td><td>${esc(String(x))}</td></tr>`).join('')}</table>`;
       const h = $('epiHome'), a = $('epiAgain');
       h.hidden = false; a.hidden = false;

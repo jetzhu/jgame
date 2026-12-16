@@ -8,7 +8,8 @@ import { sfx, isMuted, setMuted, unlockAudio } from './audio.js';
 import { TutorialUI } from './tutorial-ui.js';
 import { tutorialSetup } from '../campaign/tutorial.js';
 import { createStore, browserStorage } from '../campaign/store.js';
-import { BRIEFINGS, UI } from '../campaign/story.js';
+import { BRIEFINGS, UI, LEVEL_TEXT } from '../campaign/story.js';
+import { levelOf } from '../campaign/map.js';
 import { Campaign, CAMPAIGN_SCREENS, confirmBox } from './campaign.js';
 import { input, initInputMode } from './input-mode.js';
 
@@ -39,7 +40,7 @@ const playerName = () => (localStorage.getItem('rift.name') || '').slice(0, 24) 
 // ------------------------------------------------------------------ home
 function initHome() {
   $('btnSkirmish').onclick = () => { unlockAudio(); openSkirmish(); };
-  $('btnCampaign').onclick = () => { unlockAudio(); openCampaign(); };
+  $('btnCampaign').onclick = () => { unlockAudio(); openCampaign('home'); };
   campaignLabel();
   $('btnOnline').onclick = () => { unlockAudio(); openOnline(); };
   const snd = $('btnSound');
@@ -74,7 +75,7 @@ const campaign = new Campaign({
   statsHTML: (g) => statsTable(g),
   mapThumb: (c, id) => drawMapThumb(c, id),
   playerName: () => playerName(),
-  menu: () => openCampaign(),
+  menu: (o) => openCampaign(o && o.back === 'map' ? 'map' : 'home'),
   home: () => goHome(),
   startTutorial: () => startTutorial(),
   resumeTutorial: () => resumeTutorial(),
@@ -87,9 +88,18 @@ function campaignLabel() {
   b.querySelector('small').textContent = cont || (savedTutorial() ? 'Resume the tutorial battle' : UI.menu.newCampaign);
 }
 
-/** The Campaign menu (8.1): Continue, New campaign, Replay tutorial, Comms, Assist, Reset progress. */
-function openCampaign() {
+/**
+ * The Campaign menu (8.1): Continue, New campaign, Replay tutorial, Comms, Difficulty, Reset progress. `back`: where
+ * its Back button goes, 'home' or 'map' (opened from the star map, e.g. to change the difficulty); omitted, it stays.
+ */
+let cmpBack = 'home';
+function openCampaign(back) {
+  if (back) cmpBack = back;
   const st = campaign.load();
+  $('campaign').querySelector('[data-back]').onclick = () => {
+    if (cmpBack === 'map' && campaign.load()) { campaign.open(); return; }
+    leaveOnline(); goHome();
+  };
   const prof = store.loadProfile();
   const cont = $('cmpContinue');
   cont.hidden = !st;
@@ -114,20 +124,26 @@ function openCampaign() {
     b.classList.toggle('on', prof.comms === v);
     b.onclick = () => { const p = store.loadProfile(); p.comms = v; store.saveProfile(p); openCampaign(); };
   }
-  const assistOn = st ? !!st.assist : !!prof.assist;
-  const ab = $('cmpAssist');
-  $('cmpAssistLabel').textContent = UI.menu.assist;
-  $('cmpAssistHelp').textContent = UI.menu.assistHelp;
-  ab.textContent = assistOn ? 'On' : 'Off';
-  ab.classList.toggle('on', assistOn);
-  ab.disabled = !!(st && st.phase === 'battle'); // between battles only (4.15)
-  ab.onclick = () => {
-    const p = store.loadProfile();
-    p.assist = !assistOn;
-    store.saveProfile(p);
-    if (st && st.phase !== 'done') campaign.free({ a: 'assist', on: !assistOn }, { quiet: true });
-    openCampaign();
-  };
+  // the difficulty (4.18): picked on the new campaign card, changed here between battles
+  const lvOn = !!st && st.phase !== 'done';
+  $('cmpLevelRow').hidden = $('cmpLevelHelp').hidden = !lvOn;
+  if (lvOn) {
+    const cur = levelOf(st);
+    $('cmpLevelLabel').textContent = LEVEL_TEXT.title;
+    $('cmpLevelHelp').textContent = LEVEL_TEXT[cur].help;
+    for (const b of document.querySelectorAll('#cmpLevel button')) {
+      const lv = b.dataset.level;
+      b.textContent = LEVEL_TEXT[lv].name;
+      b.classList.toggle('on', lv === cur);
+      b.disabled = st.phase === 'battle'; // between battles only
+      b.onclick = () => {
+        if (lv === cur) return;
+        campaign.free({ a: 'level', level: lv }, { quiet: true });
+        store.saveProfile({ ...store.loadProfile(), level: lv });
+        openCampaign();
+      };
+    }
+  }
   $('cmpReset').textContent = UI.menu.reset;
   $('cmpReset').hidden = !st;
   $('cmpReset').onclick = async () => {

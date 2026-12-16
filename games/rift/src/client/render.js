@@ -1,8 +1,8 @@
 // Canvas 2D renderer: frame orchestration (layers, selection, bars, rally, fog, ghost).
 // Art lives in terrain.js (ground), art.js (units, structures, resources, icons) and fx.js (effects).
 // Reads the simulation; never mutates it. Positions are interpolated between ticks with `alpha`.
-import { TYPES } from '../sim/data.js';
-import { TILE } from '../sim/math.js';
+import { TYPES, SALVAGE_TIME } from '../sim/data.js';
+import { TILE, TPS } from '../sim/math.js';
 import { CHUNK, THEMES, buildChunk, buildChunkPiece, newChunkCanvas, buildMinimapBase, drawTerrainAnim, shade } from './terrain.js';
 import { drawUnit, drawBuilding, drawResource, drawAirShadow, drawTeamRing, prewarmUnits, lerpAngle, iconURL } from './art.js';
 import { zBucket, newFrame } from './art-kit.js';
@@ -11,6 +11,9 @@ import { zBucket, newFrame } from './art-kit.js';
 export const unitBoost = (z) => (z < 26 ? Math.min(1.35, 1 + (26 - z) / 34) : 1);
 import { Effects } from './fx.js';
 export { shade, iconURL };
+
+/** the salvage countdown bar: torch amber (Forge), sap green (Thornkin), crystal teal (Lumen) */
+const SALV_BAR = { forge: '#ffb347', thorn: '#b9e24c', lumen: '#7ff0ff' };
 
 export class Renderer {
   constructor(canvas) {
@@ -182,10 +185,11 @@ export class Renderer {
         drawTeamRing(ctx, S(x) + (T.air ? z * 0.22 : 0), Sy(y) + (T.air ? z * 0.3 : 0), r, game.players[e.owner].color, ringA * (T.air ? 0.5 : 0.8));
       }
     }
-    // selection rings under everything: a dark under-stroke keeps them readable on any ground
-    for (const [e, x, y] of ground.concat(air)) {
+    // selection rings under everything: a dark under-stroke keeps them readable on any ground. A worker inside one of
+    // its own structures (workers walk through them) gets its ring over the structure, after the ground layer.
+    const ringOf = (e, x, y) => {
       const selected = view.sel.has(e.id);
-      if (!selected && view.hover !== e.id) continue;
+      if (!selected && view.hover !== e.id) return;
       const T = TYPES[e.t];
       const own = e.owner === view.seat;
       const col = e.owner < 0 ? '#e8d26a' : own ? '#4dff7a' : view.allies && view.allies.has(e.owner) ? '#6ab8ff' : '#ff5050';
@@ -215,10 +219,12 @@ export class Renderer {
         ctx.fill();
       }
       ctx.globalAlpha = 1;
-    }
+    };
+    for (const [e, x, y] of ground.concat(air)) if (!this.inOwnStructure(e)) ringOf(e, x, y);
     // ground layer (resources & buildings first, then units)
     ground.sort((p, q) => (TYPES[q[0].t].kind === 'unit' ? 0 : 1) - (TYPES[p[0].t].kind === 'unit' ? 0 : 1) || p[2] - q[2]);
     for (const [e, x, y] of ground) this.drawEntity(ctx, e, S(x), Sy(y), z, now);
+    for (const [e, x, y] of ground) if (this.inOwnStructure(e)) ringOf(e, x, y);
     // ground effects, then ambient effects on visible entities (smoke/fire on damaged structures, ...)
     this.effects.draw(ctx, S, Sy, z, now, false, game.players);
     this.effects.drawAmbient(ctx, ground, S, Sy, z, now);
@@ -231,8 +237,8 @@ export class Renderer {
       const T = TYPES[e.t];
       if (T.kind === 'resource') continue;
       const show = view.sel.has(e.id) || view.hover === e.id || e.hp < T.hp || (T.shields && e.sh < T.shields) || view.showBars;
-      if (!show) continue;
-      this.drawBars(ctx, e, T, S(x), Sy(y) - (T.air ? z * 0.5 : 0), z);
+      if (show) this.drawBars(ctx, e, T, S(x), Sy(y) - (T.air ? z * 0.5 : 0), z);
+      if (e.salv) this.drawSalvage(ctx, e, T, S(x), Sy(y), z);
     }
     // rally points of selected own structures
     for (const id of view.sel) {
@@ -365,32 +371,111 @@ export class Renderer {
     if (T.shields) bar(e.sh / T.shields, '#4fc3ff', Math.max(2, hgt - 1), T.kind === 'building' ? 250 : 50, T.shields);
   }
 
+  /** the salvage countdown on a structure: a bar across its foot in the faction's light that empties, and the
+   *  seconds left in a small tag at its left end */
+  drawSalvage(ctx, e, T, x, y, z) {
+    const dpr = this.dpr || 1;
+    const col = SALV_BAR[T.faction] || SALV_BAR.forge;
+    const w = Math.round(T.size[0] * z * 0.62), h = Math.max(4 * dpr, Math.round(z / 6));
+    const left = Math.round(x - w / 2 + z * 0.18), top = Math.round(y + (T.size[1] / 2) * z * 0.3);
+    const f = Math.max(0, Math.min(1, e.salv / SALVAGE_TIME));
+    ctx.fillStyle = 'rgba(0,0,0,0.78)';
+    ctx.fillRect(left - 1, top - 1, w + 2, h + 2);
+    ctx.fillStyle = 'rgba(40,44,52,0.92)';
+    ctx.fillRect(left, top, w, h);
+    ctx.fillStyle = col;
+    ctx.fillRect(left, top, Math.round(w * f), h);
+    ctx.fillStyle = 'rgba(255,255,255,0.35)';
+    ctx.fillRect(left, top, Math.round(w * f), Math.max(1, h >> 2));
+    // the tag: seconds left, readable on any ground
+    const fs = Math.max(9 * dpr, Math.round(z * 0.34));
+    ctx.font = `700 ${fs}px system-ui, sans-serif`;
+    ctx.textBaseline = 'middle';
+    ctx.textAlign = 'center';
+    const txt = String(Math.ceil(e.salv / TPS));
+    const tw = Math.max(fs * 1.25, ctx.measureText(txt).width + fs * 0.6), th = fs * 1.2;
+    const tx = left - tw / 2 - 2 * dpr, ty = top + h / 2;
+    ctx.fillStyle = 'rgba(0,0,0,0.8)';
+    ctx.fillRect(Math.round(tx - tw / 2), Math.round(ty - th / 2), Math.round(tw), Math.round(th));
+    ctx.strokeStyle = col;
+    ctx.lineWidth = Math.max(1, dpr);
+    ctx.strokeRect(Math.round(tx - tw / 2) + 0.5, Math.round(ty - th / 2) + 0.5, Math.round(tw) - 1, Math.round(th) - 1);
+    ctx.fillStyle = '#ffffff';
+    ctx.fillText(txt, tx, ty + 0.5);
+    ctx.textAlign = 'start';
+    ctx.textBaseline = 'alphabetic';
+  }
+
   drawGhost(ctx, gh, cx, cy, z) {
     const T = TYPES[gh.type];
     const [w, h] = T.size;
     for (let y = 0; y < h; y++)
       for (let x = 0; x < w; x++) {
         const ok = gh.tileOk ? gh.tileOk(gh.tx + x, gh.ty + y) : gh.ok;
-        ctx.fillStyle = ok ? 'rgba(80,255,120,0.28)' : 'rgba(255,60,60,0.38)';
+        ctx.fillStyle = !ok ? 'rgba(255,60,60,0.38)' : gh.wall ? 'rgba(255,150,40,0.34)' : 'rgba(80,255,120,0.28)';
         ctx.fillRect((gh.tx + x - cx) * z + 1, (gh.ty + y - cy) * z + 1, z - 2, z - 2);
       }
     ctx.globalAlpha = 0.6;
     drawBuilding(ctx, { t: gh.type, done: true, owner: gh.owner, hp: 1, prog: 0, queue: [], x: 0, y: 0 }, (gh.tx + w / 2 - cx) * z, (gh.ty + h / 2 - cy) * z, z, gh.color, T, this.time);
     ctx.globalAlpha = 1;
     // the touch placement: an outline round the whole ghost, red while it cannot be built (docs/TOUCH.md 2.5)
-    if (gh.outline) {
+    if (gh.outline || (gh.wall && gh.ok)) {
       ctx.lineWidth = Math.max(2, z / 14) * (gh.flash ? 2 : 1);
-      ctx.strokeStyle = gh.ok && !gh.flash ? 'rgba(93,255,134,0.9)' : '#ff4040';
+      ctx.strokeStyle = !gh.ok || gh.flash ? '#ff4040' : gh.wall ? '#ff9a2e' : 'rgba(93,255,134,0.9)';
       ctx.strokeRect((gh.tx - cx) * z, (gh.ty - cy) * z, w * z, h * z);
+    }
+    // the wall-in warning (client only): this spot would cut the main base off from the rest of the map
+    if (gh.wall && gh.ok) {
+      const dpr = this.dpr || 1;
+      const fs = Math.round(12 * dpr);
+      ctx.font = `700 ${fs}px system-ui, sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      const txt = 'This blocks your base exit';
+      const tw = ctx.measureText(txt).width + fs, th = fs * 1.7;
+      const mx = (gh.tx + w / 2 - cx) * z, my = (gh.ty - cy) * z - th / 2 - 4 * dpr;
+      ctx.fillStyle = 'rgba(20,12,4,0.86)';
+      ctx.fillRect(Math.round(mx - tw / 2), Math.round(my - th / 2), Math.round(tw), Math.round(th));
+      ctx.strokeStyle = '#ff9a2e';
+      ctx.lineWidth = Math.max(1, dpr);
+      ctx.strokeRect(Math.round(mx - tw / 2) + 0.5, Math.round(my - th / 2) + 0.5, Math.round(tw) - 1, Math.round(th) - 1);
+      ctx.fillStyle = '#ffd7a8';
+      ctx.fillText(txt, mx, my + 0.5);
+      ctx.textAlign = 'start';
+      ctx.textBaseline = 'alphabetic';
     }
   }
 
   // ------------------------------------------------------------- entities
+  /** a ground unit standing on a tile of its owner's structure: only workers can (sim/path.js seatView) */
+  inOwnStructure(e) {
+    if (!e.orders || TYPES[e.t].air) return false;
+    const P = this.game.P, tx = Math.floor(e.x / TILE), ty = Math.floor(e.y / TILE);
+    return tx >= 0 && ty >= 0 && tx < P.w && ty < P.h && P.own[ty * P.w + tx] === e.owner;
+  }
   drawEntity(ctx, e, x, y, z, now) {
     const T = TYPES[e.t];
     if (T.kind === 'resource') return drawResource(ctx, e, x, y, z, now);
     const color = this.game.players[e.owner].color;
-    if (T.kind === 'building') return drawBuilding(ctx, e, x, y, z, color, T, now, this.facing.get(e.id));
+    if (T.kind === 'building') {
+      // a Lumen structure being recalled fades over the last 40% of the countdown
+      if (e.salv && T.faction === 'lumen' && e.salv < SALVAGE_TIME * 0.4) {
+        ctx.globalAlpha = 0.3 + (0.7 * e.salv) / (SALVAGE_TIME * 0.4);
+        drawBuilding(ctx, e, x, y, z, color, T, now, this.facing.get(e.id));
+        ctx.globalAlpha = 1;
+        return;
+      }
+      // a Thornkin structure being reabsorbed sinks into the ground over the last 40%
+      if (e.salv && T.faction === 'thorn' && e.salv < SALVAGE_TIME * 0.4) {
+        const k = 0.72 + (0.28 * e.salv) / (SALVAGE_TIME * 0.4), base = y + (T.size[1] / 2) * z * 0.8;
+        ctx.save();
+        ctx.translate(x, base); ctx.scale(0.9 + 0.1 * k, k); ctx.translate(-x, -base);
+        drawBuilding(ctx, e, x, y, z, color, T, now, this.facing.get(e.id));
+        ctx.restore();
+        return;
+      }
+      return drawBuilding(ctx, e, x, y, z, color, T, now, this.facing.get(e.id));
+    }
     // facing from motion or last shot
     let ang = this.facing.get(e.id);
     const mx = e.x - e.px, my = e.y - e.py;
@@ -401,6 +486,10 @@ export class Renderer {
     }
     if (ang === undefined) { ang = (e.id % 8) * (Math.PI / 4); this.facing.set(e.id, ang); }
     const moving = mx !== 0 || my !== 0;
+    // a worker passing through its own structure is drawn over it, see-through, so it reads as inside
+    const through = this.inOwnStructure(e);
+    if (through) ctx.globalAlpha = 0.55;
     drawUnit(ctx, e, T, x, y, this.zu || z, color, ang, now, moving);
+    if (through) ctx.globalAlpha = 1;
   }
 }

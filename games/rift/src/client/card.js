@@ -10,9 +10,70 @@
 //           act(ev) }
 //   mode: the armed mode the button arms ('move'|'attack'|'gather'|'repair'); a non-mouse press while that mode is
 //   armed disarms it (3.3). guard: a costly button that takes two taps on touch (3.4).
-import { TYPES, FACTIONS, UPGRADES, hasTech } from '../sim/data.js';
+import { TYPES, FACTIONS, UPGRADES, MAX_SUPPLY, SALVAGE_TIME, hasTech } from '../sim/data.js';
+import { TPS } from '../sim/math.js';
+import { salvageRefund } from '../sim/game.js';
 
 export const SLOTS = 15;
+/** the Salvage button's slot on a structure's card (Cancel keeps 14) and its key (free on every card) */
+export const SALVAGE_SLOT = 13, SALVAGE_KEY = 'X';
+
+/** the faction's salvage verb in its forms: Dismantle / dismantling / dismantled */
+export function salvageWords(faction) {
+  const v = (FACTIONS[faction] || FACTIONS.forge).salvage;
+  const low = v.toLowerCase();
+  return { verb: v, ing: low.replace(/e$/, '') + 'ing', past: low + (low.endsWith('e') ? 'd' : 'ed') };
+}
+
+/**
+ * What the Salvage button does for a selection (docs/DESIGN.md 2.2): start on every selected finished structure that
+ * may go, keeping at least one of the seat's structures that is not being salvaged (main bases are kept first), or
+ * stop when every selected finished structure is already being salvaged.
+ *   -> null (no own structure selected) | { mode: 'start' | 'stop', ids, why?, ore, flux, workers, capFrom, capTo,
+ *      hubs (names of main bases that would go), text (what you get and what you lose, one line) }
+ */
+export function salvagePlan(game, seat, sel) {
+  const pl = seat >= 0 ? game.players[seat] : null;
+  if (!pl) return null;
+  const mine = sel.filter((e) => e && !e.dead && e.owner === seat && e.queue);
+  if (!mine.length) return null;
+  const W = salvageWords(pl.faction);
+  const done = mine.filter((b) => b.done);
+  const base = { mode: 'start', ids: [], ore: 0, flux: 0, workers: 0, capFrom: pl.supplyCap, capTo: pl.supplyCap, hubs: [], text: '' };
+  if (!done.length) return { ...base, why: 'Finish or cancel the construction first' };
+  if (done.every((b) => b.salv)) return { ...base, mode: 'stop', ids: done.map((b) => b.id), text: `Stop ${W.ing}` };
+  let left = 0;
+  for (const e of game.ents) if (!e.dead && e.owner === seat && e.queue && !e.salv) left++;
+  const hub = (b) => (TYPES[b.t].tags.includes('hub') ? 1 : 0);
+  const cand = done.filter((b) => !b.salv).sort((a, b) => hub(a) - hub(b) || a.id - b.id);
+  const go = [];
+  for (const b of cand) { if (left <= 1) break; go.push(b); left--; }
+  if (!go.length) return { ...base, why: 'Cannot salvage your last structure' };
+  const plan = { ...base, ids: go.map((b) => b.id) };
+  const gone = new Set(plan.ids);
+  let cap = 0;
+  for (const e of game.ents) if (!e.dead && e.owner === seat && e.queue && e.done && !e.salv && !gone.has(e.id)) cap += TYPES[e.t].provides;
+  plan.capTo = Math.min(MAX_SUPPLY, cap);
+  for (const b of go) {
+    const r = salvageRefund(b);
+    plan.ore += r.ore; plan.flux += r.flux; plan.workers += r.worker ? 1 : 0;
+    if (hub(b)) plan.hubs.push(TYPES[b.t].name);
+  }
+  const what = go.length === 1 ? TYPES[go[0].t].name : `${go.length} structures`;
+  const gain = [plan.ore ? `+${plan.ore} ore` : '', plan.flux ? `+${plan.flux} flux` : '',
+    plan.workers ? `${plan.workers > 1 ? `${plan.workers} ` : ''}${TYPES[FACTIONS[pl.faction].worker].name}${plan.workers > 1 ? 's' : ''} back` : ''].filter(Boolean);
+  const parts = [`${W.verb} ${what} in ${Math.round(SALVAGE_TIME / TPS)} s: ${gain.length ? gain.join(', ') : 'no refund (it came free)'}`];
+  if (plan.capTo < plan.capFrom) parts.push(`Supply cap ${plan.capFrom} -> ${plan.capTo}`);
+  if (plan.hubs.length) {
+    const keep = game.ents.some((e) => !e.dead && e.owner === seat && TYPES[e.t].tags.includes('hub') && !gone.has(e.id) && !e.salv);
+    parts.push(`You lose ${keep ? 'a' : 'your last'} main base (resource drop-off, ${TYPES[FACTIONS[pl.faction].worker].name}s)`);
+  }
+  if (cand.length > go.length) parts.push(`${cand.length - go.length} kept: you must keep one structure`);
+  plan.text = parts.join('. ');
+  // what the confirming press says (it replaces the "press again" line, which would now stop it)
+  plan.doing = `${W.ing[0].toUpperCase()}${W.ing.slice(1)} ${what}: ${Math.round(SALVAGE_TIME / TPS)} s`;
+  return plan;
+}
 /** The touch placement's two slots (2.5): the last row's last two, the same place on every layout. */
 export const PLACE_OK = 13, PLACE_CANCEL = 14;
 
@@ -63,15 +124,18 @@ export function cardSlots(game, seat, sel, sub, place, ui = null) {
   const t0 = builds[0].t;
   const same = builds.filter((b) => b.t === t0);
   const T0 = TYPES[t0];
+  const sv = salvagePlan(game, seat, builds);
+  if (sv) slots[SALVAGE_SLOT] = salvageSlot(pl.faction, sv, ui);
   if (!same[0].done) {
     slots[14] = { label: '✖', hotkey: 'Escape', name: 'Cancel construction', guard: true, tipx: 'Refunds 75% of the cost.', act: () => ui.send({ t: 'cancel', id: same[0].id }) };
     return slots;
   }
+  const busy = same.every((b) => b.salv) ? `${salvageWords(pl.faction).verb} in progress` : '';
   T0.trains.forEach((ut, i) => {
     const T = TYPES[ut];
     const tech = hasTech(game, seat, T.req);
-    slots[i] = { iconType: ut, hotkey: T.hotkey, name: `Train ${T.name}`, type: ut, cost: T.cost, supply: T.supply, time: T.time, disabled: !tech,
-      why: tech ? '' : `Requires ${T.req.map((r) => TYPES[r].name).join(', ')}`,
+    slots[i] = { iconType: ut, hotkey: T.hotkey, name: `Train ${T.name}`, type: ut, cost: T.cost, supply: T.supply, time: T.time, disabled: !tech || !!busy,
+      why: busy || (tech ? '' : `Requires ${T.req.map((r) => TYPES[r].name).join(', ')}`),
       // Shift+click, or a tap with Queue on, queues five (3.3)
       act: (ev) => { const n = (ev && ev.shiftKey) || (ui && ui.queue) ? 5 : 1; for (let k = 0; k < n; k++) ui.send({ t: 'train', ids: same.map((b) => b.id), type: ut }); } };
   });
@@ -81,12 +145,23 @@ export function cardSlots(game, seat, sel, sub, place, ui = null) {
     [nextW, nextA].forEach((up, i) => {
       if (!up) return;
       const U = UPGRADES[up];
-      const busy = pl.busy[up];
-      slots[i] = { label: up[0] === 'w' ? '⚔' + U.level : '⛨' + U.level, hotkey: U.hotkey, name: `Research ${armorName(pl.faction, up)}`, cost: U.cost, time: U.time, disabled: busy, why: busy ? 'Researching…' : '',
+      const res = pl.busy[up];
+      slots[i] = { label: up[0] === 'w' ? '⚔' + U.level : '⛨' + U.level, hotkey: U.hotkey, name: `Research ${armorName(pl.faction, up)}`, cost: U.cost, time: U.time, disabled: res || !!busy, why: res ? 'Researching…' : busy,
         tipx: up[0] === 'w' ? 'Increases the damage of all your units.' : 'Increases the armor of all your units by 1.',
-        act: () => ui.send({ t: 'research', id: (same.find((b) => !b.res) || same[0]).id, up }) };
+        act: () => ui.send({ t: 'research', id: (same.find((b) => !b.res && !b.salv) || same[0]).id, up }) };
     });
   }
   if (same.some((b) => b.queue.length || b.res)) slots[14] = { label: '✖', hotkey: 'Escape', name: 'Cancel last', guard: true, tipx: 'Cancel the last queued item (full refund).', act: () => ui.send({ t: 'cancel', id: (same.find((b) => b.queue.length || b.res) || same[0]).id }) };
   return slots;
+}
+
+/** the Salvage button (slot 13): two presses on every input (confirm), or Stop in one */
+function salvageSlot(faction, sv, ui) {
+  const W = salvageWords(faction);
+  if (sv.mode === 'stop') {
+    return { label: '⟲', hotkey: SALVAGE_KEY, name: `Stop ${W.ing}`, salvage: 'stop', tipx: 'The structure stays, as it is.', act: () => ui.salvage(sv) };
+  }
+  return { label: '♻', hotkey: SALVAGE_KEY, name: W.verb, salvage: 'start', confirm: true, disabled: !!sv.why, why: sv.why || '',
+    tipx: sv.why ? `Salvage: the structure is taken away after ${Math.round(SALVAGE_TIME / TPS)} s and refunds half its cost.` : `${sv.text}.`,
+    confirmMsg: sv.text, doneMsg: sv.doing, armKey: sv.ids.join(','), act: () => ui.salvage(sv) };
 }

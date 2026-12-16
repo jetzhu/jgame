@@ -25,12 +25,14 @@
 //   flags.relayPending  the relay choice is due (Rootfall debrief); flags.dispatchPending: the Act III dispatch waits
 //                   for it (4.12: the favour change comes first); flags.rootfall: turn Rootfall was first taken;
 //                   flags.contactTurn: turn of the `contact` beat; flags.cutTeach: 'none' | 'due' | 'done'
-//   record.assisted  Assist was on for at least one battle (rules out Gold); record.finalTurn
+//   level           the difficulty (4.18): 'easy' | 'standard' | 'hard', chosen with the campaign, changed between
+//                   battles; record.lowest: the lowest level a battle was launched on (null before the first);
+//                   record.finalTurn
 //   report          the last situation report ({ turn, beat, status, more }) so Continue can show it again
-import { SYSTEMS, SYSTEM_IDS, NEIGHBOURS, CAPITALS, ACT3_SYSTEMS, HOST, ENEMY } from './map.js';
+import { SYSTEMS, SYSTEM_IDS, NEIGHBOURS, CAPITALS, ACT3_SYSTEMS, HOST, ENEMY, LEVELS, DEFAULT_LEVEL, levelOf, lowerLevel } from './map.js';
 import { buildBattle, supplied, suppliedIn, round50 } from './setup.js';
 
-export { supplied };
+export { supplied, levelOf };
 
 /** Rule constants (section 4). Plain numbers so tests and the UI read the same values. */
 export const RULES = {
@@ -90,15 +92,18 @@ export function isEnemy(state, id) {
 
 // ---------------------------------------------------------------- a new campaign
 
-/** The campaign of 4.16 before the tutorial. `seed` is drawn once by the client (Math.random), then never again. */
-export function newCampaign(seed, { assist = false } = {}) {
+/**
+ * The campaign of 4.16 before the tutorial. `seed` is drawn once by the client (Math.random), then never again.
+ * `level`: the difficulty picked on the new campaign card (4.18).
+ */
+export function newCampaign(seed, { level = DEFAULT_LEVEL } = {}) {
   const sys = {};
   for (const id of SYSTEM_IDS) {
     const d = SYSTEMS[id];
     sys[id] = { owner: d.owner, F: d.F, cmd: d.cmd, doc: d.doc, gar: 0 };
   }
   return {
-    v: 1, seed: seed | 0, assist: !!assist,
+    v: 2, seed: seed | 0, level: LEVELS.includes(level) ? level : DEFAULT_LEVEL,
     phase: 'tutorial', turn: 0, sys,
     bloom: { level: 0, pips: 0 },
     reserves: RULES.startReserves, favour: RULES.startFavour,
@@ -107,7 +112,7 @@ export function newCampaign(seed, { assist = false } = {}) {
     pending: { strikes: [], skipNext: false },
     battle: null,
     flags: { act: 1, wren: 'besieged', wrenFavour: false, depot: false, ending: null, relayPending: false, dispatchPending: false, rootfall: null, contactTurn: null, cutTeach: 'none' },
-    record: { battles: 0, defeats: 0, streak: 0, reliefs: 0, restarts: 0, assisted: false, finalTurn: null },
+    record: { battles: 0, defeats: 0, streak: 0, reliefs: 0, restarts: 0, lowest: null, finalTurn: null },
     seen: { beats: ['premise'] },
     report: null,
   };
@@ -243,7 +248,7 @@ export function launch(state, op = state.battle) {
   if (b.reserve) s.reserves -= 1;
   if (b.host) s.accord.hostUsed = true;
   if (b.relief) { s.record.reliefs += 1; s.record.streak = 0; events.push({ k: 'relief' }); }
-  if (s.assist) s.record.assisted = true;
+  s.record.lowest = lowerLevel(s.record.lowest, levelOf(s));
   if (b.op === 'relieve' && !s.flags.wrenFavour) {
     s.flags.wrenFavour = true;
     favour(s, -1, 'wren', events);
@@ -303,7 +308,7 @@ function dispatch(s, act, events) {
  *   { a: 'sign' }                 sign the Pact (4.13): Tallow Drift is ceded, favour -1
  *   { a: 'relay', choice }        'shut' | 'restored', in the Rootfall debrief (2.6, 4.12)
  *   { a: 'decide', ending }       'well' | 'watch' | 'closing' (endings(state)), after the finale
- *   { a: 'assist', on }           the Assist setting (Should list), between battles (throws in phase 'battle')
+ *   { a: 'level', level }         the difficulty (4.18), between battles (throws in phase 'battle' and 'done')
  * 'post' and 'sign' are legal only before the operation (freeActionPhase: 'report', 'orders', 'briefing').
  * Committing a Reserve, calling the host and accepting relief are toggles on the operation (launch).
  */
@@ -342,10 +347,12 @@ export function applyFree(state, action) {
     s.flags.ending = action.ending;
     s.phase = 'done';
     events.push({ k: 'ending', ending: action.ending });
-  } else if (a === 'assist') {
+  } else if (a === 'level') {
     // between battles only: switched mid-battle it would change the setup a restart rebuilds (currentBattle)
-    if (state.phase === 'battle') throw new Error('Assist cannot be switched during a battle');
-    s.assist = !!action.on;
+    if (state.phase === 'battle') throw new Error('The difficulty cannot be changed during a battle');
+    if (state.phase === 'done') throw new Error('The campaign is over');
+    if (!LEVELS.includes(action.level)) throw new Error(`unknown difficulty ${action.level}`);
+    s.level = action.level;
   } else {
     throw new Error(`unknown free action ${a}`);
   }
@@ -817,14 +824,18 @@ export function endings(state) {
   return out;
 }
 
-/** The medal of 2.7 with the record: Gold (9 turns or fewer, no defeat, no relief, no Assist), Silver, Bronze. */
+/**
+ * The medal of 2.7 with the record: Gold (9 turns or fewer, no defeat, no relief, never on Easy), Silver, Bronze.
+ * `level` is the lowest difficulty a battle was launched on (4.18); `hard`: every battle was on Hard (its own mark).
+ */
 export function medal(state) {
   const r = state.record;
   const turns = r.finalTurn ?? state.turn;
+  const level = r.lowest || levelOf(state);
   let m = 'bronze';
-  if (turns <= 9 && r.defeats === 0 && r.reliefs === 0 && !r.assisted && !state.assist) m = 'gold';
+  if (turns <= 9 && r.defeats === 0 && r.reliefs === 0 && level !== 'easy') m = 'gold';
   else if (turns <= 12 && r.defeats <= 2) m = 'silver';
-  return { medal: m, turns, battles: r.battles, defeats: r.defeats, reliefs: r.reliefs, restarts: r.restarts, favour: state.favour, assist: !!(r.assisted || state.assist) };
+  return { medal: m, turns, battles: r.battles, defeats: r.defeats, reliefs: r.reliefs, restarts: r.restarts, favour: state.favour, level, hard: level === 'hard' };
 }
 
 /**

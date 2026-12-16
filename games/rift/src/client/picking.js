@@ -121,23 +121,25 @@ export function tapLabel(sel, target) {
  * The hold card's action buttons (4.3): the orders a plain tap does not give, from the current selection.
  * sel: tapIntent's flags plus carrying (a selected worker carries cargo). target: tapIntent's flags plus
  * repairable (selected workers can repair it: damaged, own, a stay-builder faction) and drop (a finished own
- * drop-off structure). Returns ids in display order: 'repair' | 'return' | 'select' | 'selectType' | 'rally' |
- * 'gather' | 'move'. Enemy and allied entities get none (the info card has no buttons).
+ * drop-off structure) and salvage (an own finished structure: 'start' or 'stop', its Salvage button). Returns ids in
+ * display order: 'repair' | 'return' | 'select' | 'selectType' | 'rally' | 'gather' | 'move' | 'salvage'. Enemy and
+ * allied entities get none (the info card has no buttons).
  */
 export function holdActions(sel, target) {
   if (!target) return [];
   const out = [];
   if (target.rel === 'own') {
     const building = target.kind === 'building';
+    const salvage = building && target.salvage ? ['salvage'] : [];
     if (sel.workers) {
       if (target.repairable) out.push('repair');
       if (building && target.drop && sel.carrying) out.push('return');
       out.push('select');
-      return out;
+      return out.concat(salvage);
     }
     out.push('select');
     if (!building) out.push('selectType');
-    return out;
+    return out.concat(salvage);
   }
   if (target.rel === 'neutral') {
     if (sel.units) {

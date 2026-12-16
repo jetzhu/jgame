@@ -1,13 +1,18 @@
 // Headless campaign battles for balance work (docs/CAMPAIGN.md 9.1). Not part of CI.
 //
 //   node scripts/campaignsim.mjs case <system> [--hold a,b,c] [--lost a,b] [--bloom n] [--gather n] [--reserve] [--host]
-//        [--relief] [--pact | --war] [--tech w,a] [--wren besieged|saved|fallen] [--battles n] [--turn n] [--assist]
+//        [--relief] [--pact | --war] [--tech w,a] [--wren besieged|saved|fallen] [--battles n] [--turn n]
 //        [--defend --garrison g --strike s [--power T|L] [--src id]] [--patient | --both] [--seeds 6 | 1-6 | 3,5,9]
-//        [--max 35] [--jobs 3] [-v]
+//        [--level easy|standard|hard] [--stand full|casual] [--max 35] [--jobs 3] [-v]
 //   node scripts/campaignsim.mjs policy <rush|centre|north|pact|war> [--seeds 6] [--profile better|default|patient]
-//        [--relay shut|restored] [--turns 30] [--max 35] [--jobs 3] [--json out.json] [-v]
+//        [--relay shut|restored] [--turns 30] [--level hard] [--stand full] [--max 35] [--jobs 3] [--json out.json] [-v]
 //   node scripts/campaignsim.mjs odds [row filter] [--battles policy.json] [--seeds 6] [--patient | --default]
-//        [--max 35] [--jobs 3] [--cache results.jsonl] [--json out.json] [--emit]
+//        [--level hard] [--stand full] [--levels] [--max 35] [--jobs 3] [--cache results.jsonl] [--json out.json] [--emit]
+//
+// --level: the difficulty (docs/CAMPAIGN.md 4.18) of every battle; default hard, the campaign of 9.3. --stand: who plays
+// the commander's seat (STANDS below): full, the Normal computer player as it is (the figures of 9.3), or casual, the
+// same player slowed down to a person who clicks slowly (9.5). --levels (odds): the rows of LEVEL_ROWS only, judged
+// against the targets of the level (LEVEL_TARGETS) instead of 9.2.
 //
 // case: builds a campaign state (fixtureState in src/campaign/setup.js), calls buildBattle, gives the commander's seat
 // to a Normal Forge computer player (the stand-in) and runs the game to the end or to --max game minutes (unfinished
@@ -43,6 +48,18 @@ import {
 } from '../src/campaign/rules.js';
 
 const PATIENT_DELAY = 2400; // 2:00
+
+/**
+ * Stand-ins for the commander's seat (9.1, 9.5): aiTune on a Normal Forge computer player.
+ *   full    as it is: a decision every 0.5 s, production never idle, retreats when an attack goes badly
+ *   casual  a person who clicks slowly: a decision every 1.5 s, army structures and the hub busy about two thirds of
+ *           the time, one unit queued at a time, and no retreat (no unit micro). It still scouts nothing, builds the
+ *           same opening and attack-moves like the full stand-in.
+ */
+export const STANDS = {
+  full: {},
+  casual: { period: 30, prodUp: 65, workUp: 65, retreat: false },
+};
 const BATTLE_OPS = ['assault', 'relieve', 'defend'];
 const WORDS = ['Favourable', 'Even', 'Hard', 'Desperate'];
 
@@ -52,10 +69,11 @@ const WORDS = ['Favourable', 'Even', 'Hard', 'Desperate'];
  * One headless battle with the stand-in in seat 0. `setup` is not modified.
  * Returns { result: 'win' | 'loss' | 'unfinished', ticks, eliminated, keep, battleSeed }.
  */
-export function runBattle(setup0, card, { patient = false, max = 35 } = {}) {
+export function runBattle(setup0, card, { patient = false, max = 35, stand = 'full' } = {}) {
   const setup = structuredClone(setup0);
   setup.players[0].ai = 'normal';
-  if (patient) setup.scenario.seats[0].aiTune = { first: card.them.first + PATIENT_DELAY };
+  const tune = { ...STANDS[stand], ...(patient ? { first: card.them.first + PATIENT_DELAY } : {}) };
+  if (Object.keys(tune).length) setup.scenario.seats[0].aiTune = tune;
   const g = createGame(setup);
   const keepSeat = setup.scenario.client.keep;
   const hub = keepSeat != null ? g.ents.find((e) => !e.dead && e.owner === keepSeat && TYPES[e.t].tags.includes('hub')) : null;
@@ -73,7 +91,7 @@ export function caseBattle(o, seed) {
   if (o.defend && !hold.includes(o.sys)) hold.push(o.sys);
   const state = fixtureState({
     seed, turn: o.turn, hold, lost: o.lost, bloom: o.bloom, gather: o.gather, stance: o.stance, tech: o.tech, wren: o.wren,
-    battles: o.battles, assist: o.assist, gar: o.defend ? { [o.sys]: o.garrison } : {},
+    battles: o.battles, level: o.level, gar: o.defend ? { [o.sys]: o.garrison } : {},
     strikes: o.defend ? [{ power: o.power, src: o.src, tgt: o.sys, S: o.strike }] : [],
   });
   const op = o.defend ? { op: 'defend', sys: o.sys, reserve: o.reserve, relief: o.relief }
@@ -85,7 +103,7 @@ export function caseBattle(o, seed) {
 /** one case battle (kept for the `case` command and older callers) */
 export function runCase(o, seed, patient) {
   const { setup, card } = caseBattle(o, seed);
-  const r = runBattle(setup, card, { patient, max: o.max });
+  const r = runBattle(setup, card, { patient, max: o.max, stand: o.stand });
   return { seed, patient, result: r.result, ticks: r.ticks, battleSeed: r.battleSeed };
 }
 
@@ -105,7 +123,8 @@ const A = (sys, more = {}) => ({ op: 'assault', sys, ...more });
 
 /**
  * [id, name, fixture options, operation, doc result]. doc: { d, p, n }: the wins of the default and the patient profile
- * that docs/CAMPAIGN.md reports (section 6 tables and 9.3), of n seeds: 16 where the document has 16, else 8.
+ * that docs/CAMPAIGN.md reports (section 6 tables and 9.3; measured 2026-12-16 on Hard), of n seeds: 16 where the
+ * document has 16, else 8.
  * Ids: a row of the variant table of that section (6.5b = second row of 6.5; the retake rows of 6.16 follow its
  * defence rows), or 9.3x for the extra levers of 9.3. An id never changes once results are published under it, so
  * the finale's cap rows keep 9.3d to 9.3f although 6.15 lists them now. Refresh `doc` when the document changes.
@@ -117,76 +136,76 @@ export const ROWS = [
   ['6.4a', 'Cinder Step, turn 1', {}, A('cinder'), { d: 8, p: 8, n: 8 }],
   ['6.4b', 'Cinder Step after Tallow Drift', { hold: ['tallow'] }, A('cinder'), { d: 8, p: 8, n: 8 }],
   ['6.4c', 'Cinder Step third', { hold: ['pale', 'tallow'] }, A('cinder'), { d: 8, p: 8, n: 8 }],
-  ['6.5a', 'Pale Ford, turn 1', {}, A('pale'), { d: 4, p: 4, n: 8 }],
-  ['6.5b', 'Pale Ford after Cinder Step', { hold: ['cinder'] }, A('pale'), { d: 7, p: 7, n: 8 }],
+  ['6.5a', 'Pale Ford, turn 1', {}, A('pale'), { d: 12, p: 12, n: 16 }],
+  ['6.5b', 'Pale Ford after Cinder Step', { hold: ['cinder'] }, A('pale'), { d: 8, p: 7, n: 8 }],
   ['6.5c', 'Pale Ford after Tallow Drift', { hold: ['tallow'] }, A('pale'), { d: 8, p: 8, n: 8 }],
-  ['6.5d', 'Pale Ford third', { hold: ['cinder', 'tallow'] }, A('pale'), { d: 8, p: 8, n: 8 }],
+  ['6.5d', 'Pale Ford third', { hold: ['cinder', 'tallow'] }, A('pale'), { d: 15, p: 15, n: 16 }],
   ['6.6a', 'Wren Hold, second battle', { hold: ['cinder'], battles: 1, turn: 2 }, { op: 'relieve', sys: 'wren' }, { d: 8, p: 8, n: 8 }],
   ['6.6b', 'Wren Hold, later', { hold: ['cinder'], battles: 2, turn: 3 }, { op: 'relieve', sys: 'wren' }, { d: 8, p: 8, n: 8 }],
   ['6.6c', 'Wren Hold, Bloom 1, west held', { hold: W, bloom: 1, battles: 4, turn: 5 }, { op: 'relieve', sys: 'wren' }, { d: 8, p: 8, n: 8 }],
-  ['6.6d', 'Wren Hold fallen, Bloom 1', { hold: W, bloom: 1, wren: 'fallen', turn: 7 }, A('wren'), { d: 7, p: 7, n: 8 }],
+  ['6.6d', 'Wren Hold fallen, Bloom 1', { hold: W, bloom: 1, wren: 'fallen', turn: 7 }, A('wren'), { d: 6, p: 6, n: 8 }],
   ['9.3a', 'Wren Hold relief, Bloom 1, Cinder Step alone', { hold: ['cinder'], bloom: 1, battles: 4, turn: 5 }, { op: 'relieve', sys: 'wren' }, { d: 8, p: 8, n: 8 }],
   ['6.7a', 'Sunder Rock from Wren Hold', { hold: [...W, 'wren'] }, A('sunder'), { d: 8, p: 8, n: 8 }],
   ['6.7b', 'Sunder Rock cut off, Bloom 1', { hold: ['cinder', 'tallow', 'brink', 'rootfall'], bloom: 1 }, A('sunder'), { d: 8, p: 8, n: 8 }],
-  ['6.8a', 'Brink thin', { hold: ['cinder'] }, A('brink'), { d: 4, p: 4, n: 8 }],
-  ['6.8b', 'Brink thin, Reserve', { hold: ['cinder'] }, A('brink', { reserve: true }), { d: 7, p: 7, n: 8 }],
-  ['6.8c', 'Brink with the militia', { hold: ['cinder', 'wren'] }, A('brink'), { d: 8, p: 8, n: 8 }],
-  ['6.8d', 'Brink from Cinder Step, west, Bloom 1', { hold: W, bloom: 1 }, A('brink'), { d: 6, p: 6, n: 8 }],
+  ['6.8a', 'Brink thin', { hold: ['cinder'] }, A('brink'), { d: 5, p: 5, n: 8 }],
+  ['6.8b', 'Brink thin, Reserve', { hold: ['cinder'] }, A('brink', { reserve: true }), { d: 7, p: 8, n: 8 }],
+  ['6.8c', 'Brink with the militia', { hold: ['cinder', 'wren'] }, A('brink'), { d: 16, p: 16, n: 16 }],
+  ['6.8d', 'Brink from Cinder Step, west, Bloom 1', { hold: W, bloom: 1 }, A('brink'), { d: 7, p: 7, n: 8 }],
   ['6.8e', 'Brink with the militia, west, Bloom 1', { hold: [...W, 'wren'], bloom: 1 }, A('brink'), { d: 8, p: 8, n: 8 }],
   ['6.8f', 'Brink cut off, Bloom 1', { hold: ['cinder', 'tallow', 'wren', 'sunder', 'rootfall'], bloom: 1 }, A('brink'), { d: 8, p: 8, n: 8 }],
-  ['6.9a', 'The Narrows from Pale Ford, Bloom 0', { hold: W }, A('narrows'), { d: 0, p: 2, n: 8 }],
-  ['6.9b', 'The Narrows, Bloom 1', { hold: W, bloom: 1 }, A('narrows'), { d: 1, p: 1, n: 8 }],
-  ['6.9c', 'The Narrows, Bloom 1, Reserve', { hold: W, bloom: 1 }, A('narrows', { reserve: true }), { d: 0, p: 5, n: 8 }],
-  ['6.9d', 'The Narrows, Reserve and Muster yard', { hold: [...W, 'brink'], bloom: 1 }, A('narrows', { reserve: true }), { d: 7, p: 7, n: 8 }],
+  ['6.9a', 'The Narrows from Pale Ford, Bloom 0', { hold: W }, A('narrows'), { d: 1, p: 3, n: 8 }],
+  ['6.9b', 'The Narrows, Bloom 1', { hold: W, bloom: 1 }, A('narrows'), { d: 0, p: 2, n: 8 }],
+  ['6.9c', 'The Narrows, Bloom 1, Reserve', { hold: W, bloom: 1 }, A('narrows', { reserve: true }), { d: 2, p: 7, n: 8 }],
+  ['6.9d', 'The Narrows, Reserve and Muster yard', { hold: [...W, 'brink'], bloom: 1 }, A('narrows', { reserve: true }), { d: 5, p: 8, n: 8 }],
   ['6.9e', 'The Narrows cut off', { hold: ['cinder', 'brink', 'rootfall', 'gate'], bloom: 1 }, A('narrows'), { d: 8, p: 8, n: 8 }],
-  ['6.10a', 'Glass Verge, first strike', { hold: W }, A('glass'), { d: 4, p: 3, n: 8 }],
-  ['6.10b', 'Glass Verge, Reserve', { hold: W }, A('glass', { reserve: true }), { d: 8, p: 8, n: 8 }],
-  ['6.10c', 'Glass Verge from Tallow and The Narrows', { hold: [...W, 'narrows', 'brink'] }, A('glass'), { d: 8, p: 7, n: 8 }],
+  ['6.10a', 'Glass Verge, first strike', { hold: W }, A('glass'), { d: 5, p: 3, n: 8 }],
+  ['6.10b', 'Glass Verge, Reserve', { hold: W }, A('glass', { reserve: true }), { d: 8, p: 7, n: 8 }],
+  ['6.10c', 'Glass Verge from Tallow and The Narrows', { hold: [...W, 'narrows', 'brink'] }, A('glass'), { d: 7, p: 7, n: 8 }],
   ['6.10d', 'Glass Verge cut off', { hold: [...W, 'narrows', 'brink', 'gate', 'chime', 'rootfall'], stance: 'war', tech: { w: 0, a: 1 } }, A('glass'), { d: 8, p: 8, n: 8 }],
   ['6.11a', 'Lantern Shoal cut off', { hold: [...W, 'brink', 'glass', 'chime'], stance: 'war', tech: { w: 1, a: 1 } }, A('shoal'), { d: 8, p: 8, n: 8 }],
-  ['6.12a', 'Rootfall north rush, Bloom 0', { hold: ['cinder', 'brink'] }, A('rootfall'), { d: 4, p: 4, n: 8 }],
+  ['6.12a', 'Rootfall north rush, Bloom 0', { hold: ['cinder', 'brink'] }, A('rootfall'), { d: 3, p: 3, n: 8 }],
   ['6.12b', 'Rootfall north rush, Reserve', { hold: ['cinder', 'brink'] }, A('rootfall', { reserve: true }), { d: 8, p: 8, n: 8 }],
-  ['6.12c', 'Rootfall from Brink, west, Bloom 1', { hold: [...W, 'brink'], bloom: 1 }, A('rootfall'), { d: 1, p: 0, n: 8 }],
+  ['6.12c', 'Rootfall from Brink, west, Bloom 1', { hold: [...W, 'brink'], bloom: 1 }, A('rootfall'), { d: 0, p: 0, n: 8 }],
   ['6.12d', 'Rootfall from Brink, west, Bloom 1, Reserve', { hold: [...W, 'brink'], bloom: 1 }, A('rootfall', { reserve: true }), { d: 8, p: 8, n: 8 }],
   ['6.12e', 'Rootfall balanced, Bloom 1', { hold: [...W, 'wren', 'brink', 'sunder'], bloom: 1 }, A('rootfall'), { d: 16, p: 16, n: 16 }],
-  ['6.12f', 'Rootfall balanced, Bloom 2', { hold: [...W, 'wren', 'brink', 'sunder'], bloom: 2 }, A('rootfall'), { d: 9, p: 9, n: 16 }],
-  ['6.12g', 'Rootfall balanced, Bloom 3', { hold: [...W, 'wren', 'brink', 'sunder'], bloom: 3 }, A('rootfall'), { d: 3, p: 3, n: 16 }],
+  ['6.12f', 'Rootfall balanced, Bloom 2', { hold: [...W, 'wren', 'brink', 'sunder'], bloom: 2 }, A('rootfall'), { d: 6, p: 6, n: 16 }],
+  ['6.12g', 'Rootfall balanced, Bloom 3', { hold: [...W, 'wren', 'brink', 'sunder'], bloom: 3 }, A('rootfall'), { d: 2, p: 2, n: 16 }],
   ['6.12h', 'Rootfall balanced, Bloom 3, Reserve', { hold: [...W, 'wren', 'brink', 'sunder'], bloom: 3 }, A('rootfall', { reserve: true }), { d: 16, p: 16, n: 16 }],
   ['6.12i', 'Rootfall from Marrow Gate, Bloom 2', { hold: [...W, 'narrows', 'gate'], bloom: 2 }, A('rootfall'), { d: 0, p: 0, n: 8 }],
-  ['6.12j', 'Rootfall from Marrow Gate, Bloom 2, Reserve', { hold: [...W, 'narrows', 'gate'], bloom: 2 }, A('rootfall', { reserve: true }), { d: 7, p: 7, n: 8 }],
+  ['6.12j', 'Rootfall from Marrow Gate, Bloom 2, Reserve', { hold: [...W, 'narrows', 'gate'], bloom: 2 }, A('rootfall', { reserve: true }), { d: 8, p: 8, n: 8 }],
   ['6.12k', 'Rootfall from Marrow Gate and Brink, Bloom 2', { hold: [...W, 'narrows', 'gate', 'brink'], bloom: 2 }, A('rootfall'), { d: 2, p: 2, n: 8 }],
-  ['6.13a', 'Marrow Gate from Rootfall, Bloom 1', { hold: N, bloom: 1 }, A('gate'), { d: 0, p: 6, n: 16 }],
-  ['6.13b', 'Marrow Gate from Rootfall, Reserve', { hold: N, bloom: 1 }, A('gate', { reserve: true }), { d: 1, p: 14, n: 16 }],
+  ['6.13a', 'Marrow Gate from Rootfall, Bloom 1', { hold: N, bloom: 1 }, A('gate'), { d: 1, p: 3, n: 16 }],
+  ['6.13b', 'Marrow Gate from Rootfall, Reserve', { hold: N, bloom: 1 }, A('gate', { reserve: true }), { d: 0, p: 8, n: 8 }],
   ['6.13c', 'Marrow Gate from Rootfall and The Narrows', { hold: [...N, 'pale', 'narrows'], bloom: 1 }, A('gate'), { d: 5, p: 14, n: 16 }],
-  ['6.13d', 'Marrow Gate from Rootfall and The Narrows, Reserve', { hold: [...N, 'pale', 'narrows'], bloom: 1 }, A('gate', { reserve: true }), { d: 15, p: 16, n: 16 }],
-  ['6.13e', 'Marrow Gate from The Narrows alone', { hold: [...W, 'narrows'], bloom: 1 }, A('gate'), { d: 0, p: 2, n: 16 }],
-  ['6.13f', 'Marrow Gate from The Narrows, Reserve', { hold: [...W, 'narrows'], bloom: 1 }, A('gate', { reserve: true }), { d: 0, p: 10, n: 16 }],
-  ['6.13g', 'Marrow Gate, Pact host', { hold: PACT_N, bloom: 1, stance: 'pact' }, A('gate', { host: true }), { d: 12, p: 16, n: 16 }],
-  ['9.3b', 'Marrow Gate, Pact, no host', { hold: PACT_N, bloom: 1, stance: 'pact' }, A('gate'), { d: 0, p: 3, n: 16 }],
-  ['6.14a', 'Chime Deep', { hold: [...W, 'narrows', 'glass', 'gate', 'brink', 'rootfall'], stance: 'war', tech: { w: 1, a: 0 } }, A('chime'), { d: 0, p: 4, n: 8 }],
-  ['9.3c', 'Chime Deep, Reserve', { hold: [...W, 'narrows', 'glass', 'gate', 'brink', 'rootfall'], stance: 'war', tech: { w: 1, a: 0 } }, A('chime', { reserve: true }), { d: 0, p: 7, n: 8 }],
+  ['6.13d', 'Marrow Gate from Rootfall and The Narrows, Reserve', { hold: [...N, 'pale', 'narrows'], bloom: 1 }, A('gate', { reserve: true }), { d: 8, p: 8, n: 8 }],
+  ['6.13e', 'Marrow Gate from The Narrows alone', { hold: [...W, 'narrows'], bloom: 1 }, A('gate'), { d: 0, p: 3, n: 16 }],
+  ['6.13f', 'Marrow Gate from The Narrows, Reserve', { hold: [...W, 'narrows'], bloom: 1 }, A('gate', { reserve: true }), { d: 1, p: 2, n: 8 }],
+  ['6.13g', 'Marrow Gate, Pact host', { hold: PACT_N, bloom: 1, stance: 'pact' }, A('gate', { host: true }), { d: 7, p: 8, n: 8 }],
+  ['9.3b', 'Marrow Gate, Pact, no host', { hold: PACT_N, bloom: 1, stance: 'pact' }, A('gate'), { d: 0, p: 2, n: 8 }],
+  ['6.14a', 'Chime Deep', { hold: [...W, 'narrows', 'glass', 'gate', 'brink', 'rootfall'], stance: 'war', tech: { w: 1, a: 0 } }, A('chime'), { d: 1, p: 7, n: 16 }],
+  ['9.3c', 'Chime Deep, Reserve', { hold: [...W, 'narrows', 'glass', 'gate', 'brink', 'rootfall'], stance: 'war', tech: { w: 1, a: 0 } }, A('chime', { reserve: true }), { d: 0, p: 9, n: 16 }],
   ['6.15a', 'Deepbriar north rush', { hold: ['cinder', 'brink', 'rootfall'], bloom: 1, gather: 0 }, A('deepbriar'), { d: 0, p: 0, n: 8 }],
   ['6.15b', 'Deepbriar one door', { hold: N, bloom: 1, gather: 0 }, A('deepbriar'), { d: 0, p: 0, n: 8 }],
-  ['6.15c', 'Deepbriar one door, Reserve', { hold: N, bloom: 1, gather: 0 }, A('deepbriar', { reserve: true }), { d: 2, p: 3, n: 8 }],
-  ['6.15d', 'Deepbriar two doors', { hold: [...N, 'gate'], bloom: 1, gather: 0 }, A('deepbriar'), { d: 13, p: 12, n: 16 }],
-  ['6.15e', 'Deepbriar two doors, Gathering 1', { hold: [...N, 'gate'], bloom: 1, gather: 1 }, A('deepbriar'), { d: 7, p: 8, n: 16 }],
-  ['6.15f', 'Deepbriar two doors, Gathering 2', { hold: [...N, 'gate'], bloom: 1, gather: 2 }, A('deepbriar'), { d: 2, p: 2, n: 16 }],
-  ['9.3d', 'Deepbriar two doors, Gathering 3 (cap)', { hold: [...N, 'gate'], bloom: 1, gather: 3 }, A('deepbriar'), { d: 3, p: 3, n: 16 }],
-  ['6.15g', 'Deepbriar two doors, Reserve', { hold: [...N, 'gate'], bloom: 1, gather: 0 }, A('deepbriar', { reserve: true }), { d: 16, p: 16, n: 16 }],
-  ['6.15h', 'Deepbriar two doors, Reserve, Gathering 1', { hold: [...N, 'gate'], bloom: 1, gather: 1 }, A('deepbriar', { reserve: true }), { d: 7, p: 8, n: 8 }],
-  ['6.15i', 'Deepbriar two doors, Reserve, Gathering 2', { hold: [...N, 'gate'], bloom: 1, gather: 2 }, A('deepbriar', { reserve: true }), { d: 7, p: 6, n: 8 }],
-  ['9.3e', 'Deepbriar two doors, Reserve, Gathering 3 (cap)', { hold: [...N, 'gate'], bloom: 1, gather: 3 }, A('deepbriar', { reserve: true }), { d: 16, p: 15, n: 16 }],
-  ['9.3f', 'Deepbriar two doors, relief, Gathering 3 (cap)', { hold: [...N, 'gate'], bloom: 1, gather: 3 }, A('deepbriar', { relief: true }), { d: 12, p: 10, n: 16 }],
-  ['6.15j', 'Deepbriar Pact host', { hold: PACT_N, bloom: 1, gather: 0, stance: 'pact' }, A('deepbriar', { host: true }), { d: 6, p: 5, n: 8 }],
-  ['6.15k', 'Deepbriar Pact host, Gathering 2', { hold: PACT_N, bloom: 1, gather: 2, stance: 'pact' }, A('deepbriar', { host: true }), { d: 5, p: 3, n: 8 }],
-  ['6.15l', 'Deepbriar Pact host, Reserve', { hold: PACT_N, bloom: 1, gather: 0, stance: 'pact' }, A('deepbriar', { host: true, reserve: true }), { d: 4, p: 8, n: 8 }],
-  ['6.15m', 'Deepbriar Pact and Marrow Gate, host', { hold: [...PACT_N, 'gate'], bloom: 1, gather: 0, stance: 'pact' }, A('deepbriar', { host: true }), { d: 3, p: 8, n: 8 }],
-  ['6.15n', 'Deepbriar war', { hold: [...N, 'pale', 'glass', 'chime', 'shoal'], bloom: 2, gather: 1, stance: 'war', tech: { w: 1, a: 1 } }, A('deepbriar'), { d: 4, p: 0, n: 8 }],
+  ['6.15c', 'Deepbriar one door, Reserve', { hold: N, bloom: 1, gather: 0 }, A('deepbriar', { reserve: true }), { d: 1, p: 1, n: 8 }],
+  ['6.15d', 'Deepbriar two doors', { hold: [...N, 'gate'], bloom: 1, gather: 0 }, A('deepbriar'), { d: 11, p: 11, n: 16 }],
+  ['6.15e', 'Deepbriar two doors, Gathering 1', { hold: [...N, 'gate'], bloom: 1, gather: 1 }, A('deepbriar'), { d: 5, p: 6, n: 16 }],
+  ['6.15f', 'Deepbriar two doors, Gathering 2', { hold: [...N, 'gate'], bloom: 1, gather: 2 }, A('deepbriar'), { d: 3, p: 1, n: 16 }],
+  ['9.3d', 'Deepbriar two doors, Gathering 3 (cap)', { hold: [...N, 'gate'], bloom: 1, gather: 3 }, A('deepbriar'), { d: 6, p: 6, n: 16 }],
+  ['6.15g', 'Deepbriar two doors, Reserve', { hold: [...N, 'gate'], bloom: 1, gather: 0 }, A('deepbriar', { reserve: true }), { d: 15, p: 16, n: 16 }],
+  ['6.15h', 'Deepbriar two doors, Reserve, Gathering 1', { hold: [...N, 'gate'], bloom: 1, gather: 1 }, A('deepbriar', { reserve: true }), { d: 8, p: 8, n: 8 }],
+  ['6.15i', 'Deepbriar two doors, Reserve, Gathering 2', { hold: [...N, 'gate'], bloom: 1, gather: 2 }, A('deepbriar', { reserve: true }), { d: 7, p: 8, n: 8 }],
+  ['9.3e', 'Deepbriar two doors, Reserve, Gathering 3 (cap)', { hold: [...N, 'gate'], bloom: 1, gather: 3 }, A('deepbriar', { reserve: true }), { d: 16, p: 16, n: 16 }],
+  ['9.3f', 'Deepbriar two doors, relief, Gathering 3 (cap)', { hold: [...N, 'gate'], bloom: 1, gather: 3 }, A('deepbriar', { relief: true }), { d: 12, p: 12, n: 16 }],
+  ['6.15j', 'Deepbriar Pact host', { hold: PACT_N, bloom: 1, gather: 0, stance: 'pact' }, A('deepbriar', { host: true }), { d: 7, p: 4, n: 8 }],
+  ['6.15k', 'Deepbriar Pact host, Gathering 2', { hold: PACT_N, bloom: 1, gather: 2, stance: 'pact' }, A('deepbriar', { host: true }), { d: 7, p: 4, n: 8 }],
+  ['6.15l', 'Deepbriar Pact host, Reserve', { hold: PACT_N, bloom: 1, gather: 0, stance: 'pact' }, A('deepbriar', { host: true, reserve: true }), { d: 6, p: 7, n: 8 }],
+  ['6.15m', 'Deepbriar Pact and Marrow Gate, host', { hold: [...PACT_N, 'gate'], bloom: 1, gather: 0, stance: 'pact' }, A('deepbriar', { host: true }), { d: 6, p: 8, n: 8 }],
+  ['6.15n', 'Deepbriar war', { hold: [...N, 'pale', 'glass', 'chime', 'shoal'], bloom: 2, gather: 1, stance: 'war', tech: { w: 1, a: 1 } }, A('deepbriar'), { d: 5, p: 1, n: 8 }],
   ['6.15o', 'Deepbriar without Rootfall', { hold: [...W, 'narrows', 'gate'], bloom: 2 }, A('deepbriar'), { d: 0, p: 0, n: 8 }],
-  ['6.15p', 'Deepbriar without Rootfall, Reserve', { hold: [...W, 'narrows', 'gate'], bloom: 2 }, A('deepbriar', { reserve: true }), { d: 0, p: 1, n: 8 }],
-  ['9.3g', 'Deepbriar without Rootfall, Pact host', { hold: ['cinder', 'pale', 'narrows', 'gate'], bloom: 2, stance: 'pact' }, A('deepbriar', { host: true }), { d: 0, p: 0, n: 8 }],
+  ['6.15p', 'Deepbriar without Rootfall, Reserve', { hold: [...W, 'narrows', 'gate'], bloom: 2 }, A('deepbriar', { reserve: true }), { d: 2, p: 2, n: 8 }],
+  ['9.3g', 'Deepbriar without Rootfall, Pact host', { hold: ['cinder', 'pale', 'narrows', 'gate'], bloom: 2, stance: 'pact' }, A('deepbriar', { host: true }), { d: 1, p: 1, n: 8 }],
   ['6.16a', 'Defence: Cinder Step, Garrison 1, strength 2', { hold: ['cinder', 'tallow'], bloom: 1, strikes: [{ src: 'brink', tgt: 'cinder', S: 2 }] }, { op: 'defend', sys: 'cinder' }, { d: 8, p: 8, n: 8 }],
-  ['6.16b', 'Defence: Cinder Step, Garrison 0', { hold: ['cinder', 'tallow'], bloom: 1, gar: { cinder: 0 }, strikes: [{ src: 'brink', tgt: 'cinder', S: 2 }] }, { op: 'defend', sys: 'cinder' }, { d: 6, p: 6, n: 8 }],
+  ['6.16b', 'Defence: Cinder Step, Garrison 0', { hold: ['cinder', 'tallow'], bloom: 1, gar: { cinder: 0 }, strikes: [{ src: 'brink', tgt: 'cinder', S: 2 }] }, { op: 'defend', sys: 'cinder' }, { d: 8, p: 8, n: 8 }],
   ['6.16c', 'Defence: Tallow Drift alone, Garrison 0, strength 1 (override)', { hold: ['tallow'], gar: { tallow: 0 }, strikes: [{ src: 'pale', tgt: 'tallow', S: 1 }] }, { op: 'defend', sys: 'tallow' }, { d: 0, p: 0, n: 8 }],
   ['6.16d', 'Defence: Tallow Drift alone, Garrison 0, strength 2', { hold: ['tallow'], bloom: 1, gar: { tallow: 0 }, strikes: [{ src: 'pale', tgt: 'tallow', S: 2 }] }, { op: 'defend', sys: 'tallow' }, { d: 0, p: 0, n: 8 }],
   ['6.16e', 'Defence: Pale Ford, Garrison 1, strength 3', { hold: ['pale', 'tallow'], bloom: 2, strikes: [{ src: 'narrows', tgt: 'pale', S: 3 }] }, { op: 'defend', sys: 'pale' }, { d: 2, p: 2, n: 8 }],
@@ -194,22 +213,23 @@ export const ROWS = [
   ['6.16g', 'Defence: Brink, Garrison 1, strength 3', { hold: [...W, 'wren', 'sunder', 'brink'], wren: 'fallen', bloom: 2, strikes: [{ src: 'rootfall', tgt: 'brink', S: 3 }] }, { op: 'defend', sys: 'brink' }, { d: 8, p: 8, n: 8 }],
   ['6.16h', 'Defence: Brink, Garrison 0', { hold: [...W, 'wren', 'sunder', 'brink'], wren: 'fallen', bloom: 2, gar: { brink: 0 }, strikes: [{ src: 'rootfall', tgt: 'brink', S: 3 }] }, { op: 'defend', sys: 'brink' }, { d: 8, p: 8, n: 8 }],
   ['6.16i', 'Defence: Tallow Drift, Accord strike', { hold: ['tallow', 'cinder', 'pale'], stance: 'war', strikes: [{ power: 'L', src: 'glass', tgt: 'tallow', S: 2 }] }, { op: 'defend', sys: 'tallow' }, { d: 8, p: 8, n: 8 }],
-  ['6.16j', 'Retake Cinder Step from Anchor, Bloom 1 (override)', { lost: ['cinder'], bloom: 1 }, A('cinder'), { d: 0, p: 0, n: 8 }],
+  ['6.16j', 'Retake Cinder Step from Anchor, Bloom 1 (override)', { lost: ['cinder'], bloom: 1 }, A('cinder'), { d: 1, p: 1, n: 8 }],
   ['6.16k', 'Retake Cinder Step with relief, Bloom 1', { lost: ['cinder'], bloom: 1 }, A('cinder', { relief: true }), { d: 8, p: 8, n: 8 }],
-  ['6.16l', 'Retake Cinder Step from Anchor and Pale Ford, Bloom 1', { hold: ['pale', 'tallow'], lost: ['cinder'], bloom: 1 }, A('cinder'), { d: 6, p: 6, n: 8 }],
-  ['6.16m', 'Retake Cinder Step from Anchor, Tallow Drift held, Bloom 1', { hold: ['tallow'], lost: ['cinder'], bloom: 1 }, A('cinder'), { d: 2, p: 2, n: 8 }],
+  ['6.16l', 'Retake Cinder Step from Anchor and Pale Ford, Bloom 1', { hold: ['pale', 'tallow'], lost: ['cinder'], bloom: 1 }, A('cinder'), { d: 8, p: 8, n: 8 }],
+  ['6.16m', 'Retake Cinder Step from Anchor, Tallow Drift held, Bloom 1', { hold: ['tallow'], lost: ['cinder'], bloom: 1 }, A('cinder'), { d: 3, p: 3, n: 16 }],
   ['6.16n', 'Retake Cinder Step, Tallow Drift held, Reserve, Bloom 1', { hold: ['tallow'], lost: ['cinder'], bloom: 1 }, A('cinder', { reserve: true }), { d: 7, p: 7, n: 8 }],
-  ['6.16o', 'Retake Cinder Step from Anchor, Bloom 0', { lost: ['cinder'] }, A('cinder'), { d: 6, p: 6, n: 8 }],
+  ['6.16o', 'Retake Cinder Step from Anchor, Bloom 0', { lost: ['cinder'] }, A('cinder'), { d: 5, p: 5, n: 8 }],
   ['6.16p', 'Retake Cinder Step with relief, Bloom 0', { lost: ['cinder'] }, A('cinder', { relief: true }), { d: 8, p: 8, n: 8 }],
   ['6.16q', 'Retake Cinder Step from Anchor and Pale Ford, Bloom 0', { hold: ['pale', 'tallow'], lost: ['cinder'] }, A('cinder'), { d: 8, p: 8, n: 8 }],
   ['9.3h', 'Tallow Drift as an Organised Camp, from Anchor (Command)', { lost: ['tallow'] }, A('tallow'), { d: 7, p: 7, n: 8 }],
-  ['9.3i', 'Tallow Drift as an Organised Camp, from Anchor, Bloom 1', { lost: ['tallow'], bloom: 1 }, A('tallow'), { d: 7, p: 7, n: 8 }],
+  ['9.3i', 'Tallow Drift as an Organised Camp, from Anchor, Bloom 1', { lost: ['tallow'], bloom: 1 }, A('tallow'), { d: 6, p: 6, n: 8 }],
 ].map(([id, name, opts, op, doc]) => ({ id, name, opts, op, doc }));
 
 /** a row's (or a policy battle's) state for one seed */
 function specState(spec, seed) {
-  if (spec.state) return { ...structuredClone(spec.state), seed };
-  return fixtureState({ ...spec.opts, seed });
+  const lv = spec.level ? { level: spec.level } : {};
+  if (spec.state) return { ...structuredClone(spec.state), seed, ...lv };
+  return fixtureState({ ...spec.opts, seed, ...lv });
 }
 function specBattle(spec, seed) {
   const state = specState(spec, seed);
@@ -261,6 +281,57 @@ export const TARGETS = [
   { what: 'retaking from one side with a site behind you: 1 or 2 of 6', rows: ['6.16m'], ok: (b) => b('6.16m') >= 1 && b('6.16m') <= 2 },
   { what: 'retaking with relief: 5+', rows: ['6.16k'], ok: (b) => b('6.16k') >= 5 },
 ];
+
+// ---------------------------------------------------------------- 9.5: the levels against the casual stand-in
+
+/**
+ * The rows every difficulty level is measured on (9.5): the battles of the campaign's main roads, from the first
+ * turn to each door of the finale, and two defences. Measured with --levels --level L --stand casual.
+ */
+export const LEVEL_ROWS = [
+  '6.3a', '6.4a', '6.5a', '6.5d', '6.6a', '6.7a', '6.8c', '6.8d', '6.9d', '6.10a', '6.12c', '6.12e', '6.12f', '6.13a', '6.13c',
+  '6.14a', '6.15d', '6.15e', '6.15f', '9.3d', '6.15g', '6.15j', '6.16a', '6.16g',
+];
+const FINALE = ['6.15d', '6.15e', '6.15f', '9.3d'];
+
+/** Targets of 9.2 for the casual stand-in (better profile, scaled to 6), per level. Same shape as TARGETS. */
+const NOT_FINALE = LEVEL_ROWS.filter((id) => !FINALE.includes(id));
+export const LEVEL_TARGETS = {
+  easy: LEVEL_ROWS.map((id) => ({ what: 'Easy: the casual stand-in wins about 5 of 6 or better', rows: [id], ok: (b) => b(id) >= 4.5 })),
+  standard: [
+    // "wins most battles": 3 of 6 or better on all but two of the 20 roads; no road below the Hard band
+    { what: 'Standard: the casual stand-in wins most battles (3 of 6 or better on 18 of the 20 roads)', rows: NOT_FINALE,
+      ok: (b) => NOT_FINALE.filter((id) => b(id) >= 3).length >= NOT_FINALE.length - 2 },
+    ...NOT_FINALE.map((id) => ({ what: 'Standard: no road is Desperate for the casual stand-in (0.5 of 6 or better)', rows: [id], ok: (b) => b(id) >= 0.5 })),
+    ...FINALE.map((id) => ({ what: 'Standard: the finale is a real fight (about half: 2 to 4.5 of 6)', rows: [id], ok: (b) => b(id) >= 2 && b(id) <= 4.5 })),
+  ],
+};
+
+/**
+ * The casual stand-in's results of 9.5, per level and row ({ d, p, n }: wins of the default and the patient profile of
+ * n seeds; 16 on the finale and the fortresses). Shown as the doc column of `odds --levels`; the test checks that they
+ * meet LEVEL_TARGETS. Refresh with the document.
+ */
+export const LEVEL_DOC = {
+  easy: {
+    '6.3a': { d: 8, p: 8 }, '6.4a': { d: 8, p: 8 }, '6.5a': { d: 8, p: 8 }, '6.5d': { d: 8, p: 8 },
+    '6.6a': { d: 8, p: 8 }, '6.7a': { d: 8, p: 8 }, '6.8c': { d: 8, p: 8 }, '6.8d': { d: 8, p: 8 },
+    '6.9d': { d: 8, p: 8 }, '6.10a': { d: 8, p: 8 }, '6.12c': { d: 7, p: 8 }, '6.12e': { d: 8, p: 8 },
+    '6.12f': { d: 7, p: 7 }, '6.13a': { d: 15, p: 16, n: 16 }, '6.13c': { d: 16, p: 16, n: 16 },
+    '6.14a': { d: 8, p: 12, n: 16 }, '6.15d': { d: 12, p: 11, n: 16 }, '6.15e': { d: 12, p: 11, n: 16 },
+    '6.15f': { d: 12, p: 11, n: 16 }, '9.3d': { d: 12, p: 11, n: 16 }, '6.15g': { d: 13, p: 16, n: 16 },
+    '6.15j': { d: 14, p: 15, n: 16 }, '6.16a': { d: 8, p: 8 }, '6.16g': { d: 8, p: 8 },
+  },
+  standard: {
+    '6.3a': { d: 8, p: 8 }, '6.4a': { d: 8, p: 8 }, '6.5a': { d: 4, p: 4 }, '6.5d': { d: 8, p: 8 },
+    '6.6a': { d: 8, p: 8 }, '6.7a': { d: 8, p: 8 }, '6.8c': { d: 8, p: 8 }, '6.8d': { d: 7, p: 7 },
+    '6.9d': { d: 3, p: 7 }, '6.10a': { d: 6, p: 7 }, '6.12c': { d: 1, p: 1 }, '6.12e': { d: 8, p: 8 },
+    '6.12f': { d: 7, p: 8 }, '6.13a': { d: 11, p: 12, n: 16 }, '6.13c': { d: 4, p: 14, n: 16 },
+    '6.14a': { d: 4, p: 4, n: 16 }, '6.15d': { d: 8, p: 9, n: 16 }, '6.15e': { d: 6, p: 5, n: 16 },
+    '6.15f': { d: 6, p: 5, n: 16 }, '9.3d': { d: 6, p: 5, n: 16 }, '6.15g': { d: 12, p: 10, n: 16 },
+    '6.15j': { d: 15, p: 13, n: 16 }, '6.16a': { d: 7, p: 7 }, '6.16g': { d: 8, p: 8 },
+  },
+};
 
 // ---------------------------------------------------------------- whole-campaign policies
 
@@ -331,20 +402,20 @@ export function policyTurn(state, pol) {
 }
 
 /** Decide one campaign battle with the stand-in: 'better' tries the default profile, then the patient one. */
-function decide(setup, card, profile, max) {
+function decide(setup, card, profile, max, stand) {
   const tries = profile === 'better' ? [false, true] : [profile === 'patient'];
   let r = null;
   for (const patient of tries) {
-    r = { ...runBattle(setup, card, { patient, max }), patient };
+    r = { ...runBattle(setup, card, { patient, max, stand }), patient };
     if (r.result === 'win') break;
   }
   return r;
 }
 
 /** Play one whole campaign. Returns { policy, seed, finished, turns, log, battles, final }. */
-export function playCampaign(name, seed, { profile = 'better', relay = null, turns = 30, max = 35 } = {}) {
+export function playCampaign(name, seed, { profile = 'better', relay = null, turns = 30, max = 35, level = 'hard', stand = 'full' } = {}) {
   const pol = { ...POLICIES[name], ...(relay ? { relay } : {}) };
-  let s = finishTutorial(newCampaign(seed)).state;
+  let s = finishTutorial(newCampaign(seed, { level })).state;
   let prev = [];
   const log = [];
   const battles = [];
@@ -358,7 +429,7 @@ export function playCampaign(name, seed, { profile = 'better', relay = null, tur
       const pre = s;
       const L = launch(s, t.op);
       s = L.state;
-      const r = decide(L.setup, L.card, profile, max);
+      const r = decide(L.setup, L.card, profile, max, stand);
       Object.assign(entry, {
         reserve: !!t.op.reserve, host: !!t.op.host, relief: !!t.op.relief, marks: L.card.threat.marks,
         you: L.card.you.strength, them: L.card.them.strength, result: r.result, ticks: r.ticks, patient: r.patient,
@@ -387,7 +458,7 @@ export function playCampaign(name, seed, { profile = 'better', relay = null, tur
     final: {
       battles: s.record.battles, defeats: s.record.defeats, reliefs: s.record.reliefs, reserves: s.reserves, favour: s.favour,
       tech: s.tech, bloom: s.bloom.level, gather: s.gather, stance: s.accord.stance, relay: s.relay, ending: s.flags.ending,
-      wren: s.flags.wren, own, medal: finished ? medal(s).medal : null,
+      wren: s.flags.wren, own, medal: finished ? medal(s).medal : null, level: s.level,
     },
   };
 }
@@ -413,7 +484,7 @@ function work(data, t) {
   if (data.kind === 'policy') return playCampaign(t.policy, t.seed, data.opt);
   const spec = data.specs[t.i];
   const { setup, card } = specBattle(spec, t.seed);
-  const r = runBattle(setup, card, { patient: t.patient, max: data.max });
+  const r = runBattle(setup, card, { patient: t.patient, max: data.max, stand: data.stand });
   return { key: t.key, i: t.i, seed: t.seed, patient: t.patient, result: r.result, ticks: r.ticks, battleSeed: r.battleSeed };
 }
 
@@ -443,7 +514,7 @@ function parseCase(argv) {
   const bloom = Number(opt('bloom', 0));
   return {
     sys, hold: list('hold'), lost: list('lost'), bloom, gather: gather === null ? null : Number(gather),
-    reserve: flag('reserve'), host: flag('host'), relief: flag('relief'), assist: flag('assist'),
+    reserve: flag('reserve'), host: flag('host'), relief: flag('relief'), level: opt('level', 'hard'), stand: opt('stand', 'full'),
     stance: flag('pact') ? 'pact' : flag('war') ? 'war' : 'neutral', tech: { w: tw | 0, a: ta | 0 },
     wren: opt('wren', null), battles: Number(opt('battles', 2)), turn: Number(opt('turn', 1)),
     defend: flag('defend'), garrison: Number(opt('garrison', 1)), strike: Number(opt('strike', Math.min(3, 1 + bloom))),
@@ -521,7 +592,7 @@ async function mainPolicy(argv) {
   const { opt, seeds, jobs } = argTools(argv);
   const names = argv[1] === 'all' ? Object.keys(POLICIES) : String(argv[1] || '').split(',');
   if (!names.every((n) => POLICIES[n])) usage();
-  const o = { profile: opt('profile', 'better'), relay: opt('relay', null), turns: Number(opt('turns', 30)), max: Number(opt('max', 35)) };
+  const o = { profile: opt('profile', 'better'), relay: opt('relay', null), turns: Number(opt('turns', 30)), max: Number(opt('max', 35)), level: opt('level', 'hard'), stand: opt('stand', 'full') };
   const tasks = [];
   for (const policy of names) for (const seed of seeds('6')) tasks.push({ policy, seed });
   const out = [];
@@ -570,6 +641,7 @@ async function mainOdds(argv) {
   const { opt, flag, seeds, jobs } = argTools(argv);
   const filter = argv[1] && !argv[1].startsWith('--') ? new RegExp(argv[1], 'i') : null;
   const max = Number(opt('max', 35));
+  const level = opt('level', null), stand = opt('stand', 'full'), levels = flag('levels');
   const profiles = flag('patient') ? [true] : flag('default') ? [false] : [false, true];
   let specs;
   const battlesFile = opt('battles', null);
@@ -584,10 +656,13 @@ async function mainOdds(argv) {
     }
     specs = [...seen.values()];
   } else {
-    specs = ROWS.map((r) => ({ ...r, key: `row:${r.id}` }));
+    specs = (levels ? ROWS.filter((r) => LEVEL_ROWS.includes(r.id)) : ROWS).map((r) => ({ ...r, key: `row:${r.id}` }));
   }
   if (filter) specs = specs.filter((s) => filter.test(s.id) || filter.test(s.name));
-  specs = specs.map((s) => ({ ...s, key: `${s.key}#${kitHash(specBattle(s, 1).setup)}` }));
+  if (level) specs = specs.map((s) => ({ ...s, level }));
+  if (levels && LEVEL_DOC[level]) specs = specs.map((s) => ({ ...s, doc: LEVEL_DOC[level][s.id] || {} })); // Hard keeps 9.3's
+  // the stand-in is part of the key (a cached game without one was played by the full stand-in)
+  specs = specs.map((s) => ({ ...s, key: `${s.key}#${kitHash(specBattle(s, 1).setup)}${stand === 'full' ? '' : `@${stand}`}` }));
   const cache = opt('cache', null);
   const results = [];
   const have = new Set();
@@ -610,7 +685,7 @@ async function mainOdds(argv) {
   console.log(`${specs.length} battles, ${tasks.length} games to play (${results.length} cached)`);
   const t0 = performance.now();
   let n = 0;
-  await pool(tasks, jobs(), { kind: 'odds', specs, max }, (r) => {
+  await pool(tasks, jobs(), { kind: 'odds', specs, max, stand }, (r) => {
     const rec = { key: r.key, seed: r.seed, patient: r.patient, result: r.result, ticks: r.ticks, battleSeed: r.battleSeed, max };
     results.push(rec);
     if (cache) appendFileSync(cache, `${JSON.stringify(rec)}\n`);
@@ -627,7 +702,7 @@ async function mainOdds(argv) {
   const marksOfRow = (id) => (byId[id] ? byId[id].marks : NaN);
   const verdict = new Map();
   if (!battlesFile) {
-    for (const t of TARGETS) {
+    for (const t of levels ? LEVEL_TARGETS[level || 'hard'] || [] : TARGETS) {
       if (!t.rows.every((id) => byId[id] && byId[id].best.n)) continue;
       if (t.hardOnly && byId[t.hardOnly].marks !== 3 && byId[t.hardOnly].formula !== 3) continue;
       const at = t.row || t.rows[t.rows.length - 1];

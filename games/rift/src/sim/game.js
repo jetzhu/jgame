@@ -1,9 +1,9 @@
 // Rift Command simulation: pure and deterministic. Integers only; entities iterated in id order.
 // API: createGame(setup), applyCommand(game, seat, cmd), step(game), hashGame(game). See docs/DESIGN.md.
 import { TILE, TPS, isqrt, dist2, hmix, makeRng, rint, clamp, scaleTo, sec, tiles } from './math.js';
-import { TYPES, FACTIONS, UPGRADES, RESOURCE, MAX_SUPPLY, QUEUE_MAX, SHIELD_DELAY, SHIELD_RATE, START_ORE, START_WORKERS, COLORS, hasTech } from './data.js';
+import { TYPES, FACTIONS, UPGRADES, RESOURCE, MAX_SUPPLY, QUEUE_MAX, SHIELD_DELAY, SHIELD_RATE, START_ORE, START_WORKERS, COLORS, SALVAGE_TIME, SALVAGE_PCT, hasTech } from './data.js';
 import { getMap } from './maps.js';
-import { makePather, walkTile, walkAt, stepWalkable, setRect, nearestWalkable, getField, fieldDist, steerPoint, lineWalkable, INF } from './path.js';
+import { makePather, seatView, walkTile, walkAt, stepWalkable, setRect, nearestWalkable, getField, fieldDist, steerPoint, lineWalkable, INF } from './path.js';
 import { think as aiThink, newAi, AI_PERIOD } from './ai.js';
 
 const CELL = 4 * TILE; // spatial hash cell
@@ -31,7 +31,7 @@ export function createGame(setup) {
       color: p.color || COLORS[i % COLORS.length],
       ai: p.ai ? newAi(p.ai, setup.seed, i, kits[i] ? kits[i].aiTune : null) : null,
       ore: START_ORE, flux: 0, supply: 0, supplyCap: 0,
-      up: { w: 0, a: 0 }, busy: {}, have: {}, alive: true, attackedAt: -1000,
+      up: { w: 0, a: 0 }, busy: {}, have: {}, alive: true, attackedAt: -1000, autoW: 0,
       stats: { unitsBuilt: 0, unitsLost: 0, structuresBuilt: 0, structuresLost: 0, kills: 0, ore: 0, flux: 0 },
     })),
     ents: [],
@@ -58,6 +58,7 @@ export function createGame(setup) {
     const pl = game.players[i];
     const f = FACTIONS[pl.faction];
     const hub = spawnBuilding(game, f.hub, i, s.x - 2, s.y - 2, true);
+    hub.free = true; // not paid for: salvage refunds nothing
     pl.startX = hub.x; pl.startY = hub.y;
     // workers in front of the hub (towards the map centre)
     const cx = (map.w * TILE) / 2, cy = (map.h * TILE) / 2;
@@ -87,7 +88,7 @@ export function createGame(setup) {
 const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 /** a number clamped to [lo, hi] and truncated to an integer; `def` for anything that is not a finite number */
 const kitInt = (v, lo, hi, def) => (typeof v === 'number' && Number.isFinite(v) ? clamp(Math.trunc(v), lo, hi) || 0 : def); // || 0: no -0
-const PRE_MAX = 32, UNITS_MAX = 16;
+const PRE_MAX = 32, UNITS_MAX = 16, AUTO_MAX = 40;
 
 function scenarioKits(setup, seats) {
   const sc = setup.scenario;
@@ -113,6 +114,7 @@ function applyKit(game, seat, kit) {
   const fac = pl.faction;
   pl.ore = kitInt(kit.ore, 0, 99999, START_ORE);
   pl.flux = kitInt(kit.flux, 0, 99999, 0);
+  pl.autoW = kitInt(kit.autoWorkers, 0, AUTO_MAX, 0); // campaign Easy (CAMPAIGN.md 4.18): automatic workers up to this count
   if (isObj(kit.up)) {
     pl.up.w = kitInt(kit.up.w, 0, 2, 0);
     pl.up.a = kitInt(kit.up.a, 0, 2, 0);
@@ -172,7 +174,7 @@ function preBuild(game, seat, fac, hub, hx, hy, fx, fy, entry) {
     at = findPlacement(game, seat, type, hx, hy, 18, 1);
   }
   if (!at) return false;
-  spawnBuilding(game, type, seat, at[0], at[1], true);
+  spawnBuilding(game, type, seat, at[0], at[1], true).free = true; // a kit structure: salvage refunds nothing
   return true;
 }
 
@@ -211,6 +213,8 @@ function baseEnt(game, t, owner, x, y) {
     // units
     orders: null, cd: 0, target: 0, carry: 0, carryKind: 0, lastHit: -1000, gid: 0, arrived: false, stuck: 0,
     inside: false, anchorX: x, anchorY: y, lastNode: 0, timer: 0, dropId: 0, contact: false, consumed: false, cancelled: false,
+    // salvage: ticks left (0 = not salvaging); free: placed by the game (start hub, campaign kit), so it refunds nothing
+    salv: 0, free: false,
   };
   game.ents.push(e);
   game.byId.set(e.id, e);
@@ -237,11 +241,27 @@ function spawnBuilding(game, t, owner, tx, ty, done) {
     const vent = game.ents.find((v) => v.t === 'vent' && !v.dead && v.tx === tx && v.ty === ty);
     if (vent) { e.link = vent.id; vent.link = e.id; }
   } else {
-    setRect(game.P, tx, ty, w, h, true);
+    setRect(game.P, tx, ty, w, h, true, owner);
+    stepOutWorkers(game, e);
   }
   if (done) onBuilt(game, e, true);
   else game.players[owner].stats.structuresBuilt++;
   return e;
+}
+
+/**
+ * The owner's workers standing on a new structure's footprint step out to the nearest tile walkable for everyone, as
+ * other units do (updateUnit) when a structure is placed on them; afterwards they may walk back in (seatView).
+ */
+function stepOutWorkers(game, b) {
+  const [w, h] = TYPES[b.t].size;
+  for (const e of game.ents) {
+    if (e.dead || !e.orders || e.owner !== b.owner || e.inside || !WORKER.has(e.t)) continue;
+    const ex = Math.floor(e.x / TILE), ey = Math.floor(e.y / TILE);
+    if (ex < b.tx || ey < b.ty || ex >= b.tx + w || ey >= b.ty + h) continue;
+    const n = nearestWalkable(game.P, ex, ey, 8);
+    if (n) { e.x = n[0] * TILE + HALF; e.y = n[1] * TILE + HALF; }
+  }
 }
 
 function spawnUnit(game, t, owner, x, y) {
@@ -311,6 +331,7 @@ export function canTrain(game, seat, b, type) {
   const T = TYPES[type];
   const pl = game.players[seat];
   if (!T || !b || b.owner !== seat || !b.done || !TYPES[b.t].trains.includes(type)) return { ok: false, why: 'Cannot train that here' };
+  if (b.salv) return { ok: false, why: `${FACTIONS[pl.faction].salvage} in progress` };
   if (b.queue.length >= QUEUE_MAX) return { ok: false, why: 'Queue is full' };
   if (!hasTech(game, seat, T.req)) return { ok: false, why: `Requires ${T.req.map((r) => TYPES[r].name).join(', ')}` };
   if (pl.ore < T.cost.ore) return { ok: false, why: 'Not enough ore' };
@@ -323,6 +344,7 @@ export function canResearch(game, seat, b, up) {
   const U = UPGRADES[up];
   const pl = game.players[seat];
   if (!U || !b || b.owner !== seat || !b.done || !TYPES[b.t].research) return { ok: false, why: 'Cannot research here' };
+  if (b.salv) return { ok: false, why: `${FACTIONS[pl.faction].salvage} in progress` };
   if (b.res) return { ok: false, why: 'Already researching' };
   if (pl.up[U.key] >= U.level) return { ok: false, why: 'Already researched' };
   if (pl.up[U.key] !== U.level - 1) return { ok: false, why: `Requires ${U.key === 'w' ? 'Weapons' : 'Armor'} ${U.level - 1}` };
@@ -484,8 +506,9 @@ function applyCommandUnsafe(game, seat, c) {
     case 'train': {
       const T = TYPES[c.type];
       if (!T) return;
-      const bs = ownBuildings(game, seat, c.ids).filter((b) => b.done && TYPES[b.t].trains.includes(c.type));
-      if (!bs.length) return;
+      const all = ownBuildings(game, seat, c.ids).filter((b) => b.done && TYPES[b.t].trains.includes(c.type));
+      const bs = all.filter((b) => !b.salv);
+      if (!bs.length) { if (all.length) err(game, seat, canTrain(game, seat, all[0], c.type).why); return; }
       let best = bs[0];
       for (const b of bs) if (b.queue.length < best.queue.length) best = b;
       const ok = canTrain(game, seat, best, c.type);
@@ -535,6 +558,25 @@ function applyCommandUnsafe(game, seat, c) {
       }
       return;
     }
+    case 'salvage': {
+      // on: true starts, false stops, absent toggles; the client always sends it, so a repeated press online cannot
+      // undo itself (two toggles in one turn would stop and restart)
+      const b = ownBuildings(game, seat, c.id)[0];
+      if (!b || !b.done) return;
+      if (c.on !== undefined && c.on !== true && c.on !== false) return;
+      if (c.on === (b.salv > 0)) return; // already as asked
+      if (b.salv) { // stop
+        b.salv = 0;
+        game.events.push({ k: 'salvage', id: b.id, t: b.t, owner: seat, x: b.x, y: b.y, on: false });
+        return;
+      }
+      const why = salvageBlock(game, seat, b);
+      if (why) return err(game, seat, why);
+      refundWork(pl, b);
+      b.salv = SALVAGE_TIME;
+      game.events.push({ k: 'salvage', id: b.id, t: b.t, owner: seat, x: b.x, y: b.y, on: true });
+      return;
+    }
     case 'rally': {
       const x = pt(game, c.x, W), y = pt(game, c.y, H);
       if (x === null || y === null) return;
@@ -547,6 +589,69 @@ function applyCommandUnsafe(game, seat, c) {
       for (const e of game.ents) if (!e.dead && e.owner === seat) kill(game, e, -1);
       return;
     default:
+  }
+}
+
+// ---------------------------------------------------------------- salvage (docs/DESIGN.md 2.2)
+
+/** Why `seat` cannot start salvaging structure b now, or '' when it can: it must be finished, and another of the
+ *  seat's structures (finished or not) that is not being salvaged must remain, so salvage never ends a player. */
+export function salvageBlock(game, seat, b) {
+  if (!b || b.dead || b.owner !== seat || !b.queue) return 'Cannot salvage that';
+  if (!b.done) return 'Finish or cancel the construction first';
+  for (const e of game.ents) if (e !== b && !e.dead && e.owner === seat && e.queue && !e.salv) return '';
+  return 'Cannot salvage your last structure';
+}
+
+/** what salvaging b gives back: half its cost (floor), nothing for a structure the seat did not pay for */
+export function salvageRefund(b) {
+  const T = TYPES[b.t];
+  if (b.free) return { ore: 0, flux: 0, worker: false };
+  return { ore: Math.floor((T.cost.ore * SALVAGE_PCT) / 100), flux: Math.floor((T.cost.flux * SALVAGE_PCT) / 100), worker: FACTIONS[T.faction].build === 'morph' };
+}
+
+/** full refund of everything queued and the research in progress (what 'cancel' gives, item by item) */
+function refundWork(pl, b) {
+  if (b.res) {
+    const U = UPGRADES[b.res.up];
+    pl.ore += U.cost.ore; pl.flux += U.cost.flux;
+    pl.busy[b.res.up] = false;
+    b.res = null;
+  }
+  while (b.queue.length) {
+    const T = TYPES[b.queue.pop()];
+    pl.ore += T.cost.ore; pl.flux += T.cost.flux; pl.supply -= T.supply;
+  }
+  b.qprog = 0;
+}
+
+/** the countdown of a salvaging structure; at 0 it is removed and refunds (never the seat's last structure) */
+function updateSalvage(game, b) {
+  if (--b.salv > 0) return;
+  const pl = game.players[b.owner];
+  let other = false;
+  for (const e of game.ents) if (e !== b && !e.dead && e.owner === b.owner && e.queue) { other = true; break; }
+  if (!other) {
+    game.events.push({ k: 'salvage', id: b.id, t: b.t, owner: b.owner, x: b.x, y: b.y, on: false });
+    err(game, b.owner, 'Cannot salvage your last structure');
+    return;
+  }
+  const r = salvageRefund(b);
+  pl.ore += r.ore; pl.flux += r.flux;
+  if (r.worker) {
+    // Thornkin: the Grub that grew into the structure comes back, as with a cancelled construction
+    const wt = FACTIONS[pl.faction].worker;
+    if (spawnNear(game, wt, b.owner, b)) pl.supply += TYPES[wt].supply;
+  }
+  game.events.push({ k: 'salvaged', id: b.id, t: b.t, owner: b.owner, x: b.x, y: b.y, ore: r.ore, flux: r.flux });
+  b.cancelled = true; // removed by its owner: no death, not counted as lost
+  kill(game, b, -1);
+  // the supply cap drops now, not at the next recount: the player picks this tick, so a stale cap must not let them
+  // queue over the real one
+  if (TYPES[b.t].provides) {
+    let cap = 0;
+    for (const e of game.ents) if (!e.dead && e.owner === b.owner && e.done && TYPES[e.t].kind === 'building') cap += TYPES[e.t].provides;
+    pl.supplyCap = Math.min(MAX_SUPPLY, cap);
   }
 }
 
@@ -589,7 +694,10 @@ function err(game, seat, msg) {
   game.events.push({ k: 'err', owner: seat, msg });
 }
 
-const isWorker = (e) => TYPES[e.t].tags.includes('worker');
+const WORKER = new Set(Object.keys(TYPES).filter((t) => TYPES[t].tags.includes('worker')));
+const isWorker = (e) => WORKER.has(e.t);
+/** the grid a ground unit moves on: a worker's seat view (its own structures are walkable), the pather for the rest */
+const nav = (game, e) => (WORKER.has(e.t) && e.owner >= 0 ? seatView(game.P, e.owner) : game.P);
 
 function gatherable(game, seat, t) {
   if (!t) return false;
@@ -710,7 +818,7 @@ function kill(game, e, by) {
   const pl = game.players[e.owner];
   if (by >= 0 && by !== e.owner) game.players[by].stats.kills++;
   if (T.kind === 'building') {
-    if (!T.tags.includes('extractor')) setRect(game.P, e.tx, e.ty, T.size[0], T.size[1], false);
+    if (!T.tags.includes('extractor')) setRect(game.P, e.tx, e.ty, T.size[0], T.size[1], false, e.owner);
     else {
       const v = entity(game, e.link);
       if (v) v.link = 0;
@@ -760,7 +868,38 @@ function acquire(game, e, r) {
     let s = d;
     if (!T.weapon || T.tags.includes('worker')) s += tiles(3);
     if (T.kind === 'building' && !T.weapon) s += tiles(6);
-    if (s < bs || (s === bs && o.id < best.id)) { bs = s; best = o; }
+    if ((s < bs || (s === bs && o.id < best.id)) && !outOfReach(game, e, o)) { bs = s; best = o; }
+  });
+  return best;
+}
+
+/**
+ * true when ground unit e can never get its weapon onto t: t stands where e cannot walk (a worker inside its own
+ * structure, docs/DESIGN.md 2.6) deeper than e's range reaches from the nearest tile e can stand on. Such a target is
+ * no target for e (acquire skips it, attack-move and idle drop it), so e hits the structure or something else instead.
+ */
+function outOfReach(game, e, t) {
+  const A = TYPES[e.t], T = TYPES[t.t];
+  if (A.kind !== 'unit' || A.air || T.kind !== 'unit' || T.air) return false;
+  const P = nav(game, e);
+  const ttx = Math.floor(t.x / TILE), tty = Math.floor(t.y / TILE);
+  if (walkTile(P, ttx, tty) || gap(e, t) <= A.weapon.range) return false;
+  const n = nearestWalkable(P, ttx, tty, 8);
+  if (!n) return true;
+  // e can press up to the edge of tile n (chase steps straight at a target it cannot walk to); keep a small margin
+  const cx = clamp(t.x, n[0] * TILE, n[0] * TILE + TILE - 1), cy = clamp(t.y, n[1] * TILE, n[1] * TILE + TILE - 1);
+  return isqrt(dist2(t.x, t.y, cx, cy)) - T.radius - A.radius + tiles(0.1) > A.weapon.range;
+}
+
+/** the structure of t's owner that t stands inside, if any */
+function shelterOf(game, t) {
+  const ttx = Math.floor(t.x / TILE), tty = Math.floor(t.y / TILE);
+  let best = null;
+  forNear(game, t.x, t.y, tiles(3), (b) => {
+    if (b.dead || b.owner !== t.owner || !TYPES[b.t].size || TYPES[b.t].kind !== 'building') return;
+    const [w, h] = TYPES[b.t].size;
+    if (ttx < b.tx || tty < b.ty || ttx >= b.tx + w || tty >= b.ty + h) return;
+    if (!best || b.id < best.id) best = b;
   });
   return best;
 }
@@ -771,6 +910,7 @@ export function makeApi(game) {
     findPlacement: (seat, type, cx, cy, maxR, pad) => findPlacement(game, seat, type, cx, cy, maxR, pad),
     canTrain: (seat, b, type) => canTrain(game, seat, b, type),
     canResearch: (seat, b, up) => canResearch(game, seat, b, up),
+    salvageBlock: (seat, b) => salvageBlock(game, seat, b),
     entity: (id) => entity(game, id),
     walkable: (tx, ty) => walkTile(game.P, tx, ty),
   };
@@ -787,11 +927,13 @@ export function step(game) {
   // 1. computer players
   for (const pl of game.players) {
     if (!pl.ai || !pl.alive) continue;
-    const period = AI_PERIOD[pl.ai.level] || 10;
+    const period = (pl.ai.lv && pl.ai.lv.period) || AI_PERIOD[pl.ai.level] || 10;
     if ((game.tick + pl.seat * 3) % period === 0) {
       aiThink(game, pl.seat, pl.ai, (cmd) => applyCommand(game, pl.seat, cmd));
     }
   }
+  // 1b. automatic workers (a campaign seat kit's autoWorkers, CAMPAIGN.md 4.18)
+  for (const pl of game.players) if (pl.autoW && pl.alive && (game.tick + pl.seat * 7) % AUTO_EVERY === 0) autoWorkers(game, pl);
   for (const e of game.ents) { e.px = e.x; e.py = e.y; }
   // 2-3. structures
   for (const e of game.ents) if (!e.dead && e.queue) updateBuilding(game, e);
@@ -814,6 +956,34 @@ export function step(game) {
   }
   game.tick++;
   if (game.tick % 20 === 0) { recount(game); checkVictory(game); }
+}
+
+const AUTO_EVERY = 10; // ticks between two looks at the main base
+const AUTO_ROOM = 3; // supply the automatic workers always leave free for the army (three Riflemen)
+
+/**
+ * Automatic workers: the main base (the finished hub nearest the start, not being salvaged) trains one worker at a
+ * time while the seat has fewer than pl.autoW workers, trained and queued, the order is legal (ore, supply) and at
+ * least AUTO_ROOM supply stays free after it, so the automatic workers never take the supply the player's army needs
+ * (they resume when the player builds supply). It goes through applyCommand like any order. New workers mine
+ * (rallyUnit).
+ */
+function autoWorkers(game, pl) {
+  const wt = FACTIONS[pl.faction].worker;
+  let n = 0, hub = null, bd = INF;
+  for (const e of game.ents) {
+    if (e.dead || e.owner !== pl.seat) continue;
+    if (e.t === wt) { n++; continue; }
+    if (!e.queue) continue;
+    for (const q of e.queue) if (q === wt) n++;
+    if (e.done && !e.salv && TYPES[e.t].tags.includes('hub')) {
+      const d = dist2(e.x, e.y, pl.startX, pl.startY);
+      if (d < bd) { bd = d; hub = e; }
+    }
+  }
+  if (!hub || n >= pl.autoW || hub.queue.length || pl.supply + TYPES[wt].supply + AUTO_ROOM > pl.supplyCap) return;
+  if (!canTrain(game, pl.seat, hub, wt).ok) return;
+  applyCommand(game, pl.seat, { t: 'train', ids: [hub.id], type: wt });
 }
 
 function recount(game) {
@@ -880,6 +1050,7 @@ function updateBuilding(game, b) {
     return;
   }
   if (T.weapon) towerFire(game, b);
+  if (b.salv) { updateSalvage(game, b); return; } // nothing queued or researched while salvaging
   if (b.res) {
     b.res.prog++;
     if (b.res.prog >= UPGRADES[b.res.up].time) {
@@ -974,7 +1145,8 @@ function rallyUnit(game, b, u) {
   if (isWorker(u)) {
     const tgt = r && r.target ? entity(game, r.target) : null;
     if (tgt && gatherable(game, u.owner, tgt)) { u.orders.push({ k: 'gather', target: tgt.id, ph: 0 }); return; }
-    if (!r) { autoGather(game, u); return; }
+    // with automatic workers (autoW) a new worker mines even when the rally point is a spot on the ground
+    if (!r || game.players[u.owner].autoW) { autoGather(game, u); if (!r || u.orders.length) return; }
   }
   if (r) {
     const tgt = r.target ? entity(game, r.target) : null;
@@ -1024,10 +1196,13 @@ function updateUnit(game, e) {
   const T = TYPES[e.t];
   if (e.cd > 0) e.cd--;
   if (e.inside) { insideExtractor(game, e); return; }
-  // unit standing in a blocked tile (structure placed on it): pop out
-  if (!T.air && !walkAt(game.P, e.x, e.y)) {
-    const n = nearestWalkable(game.P, Math.floor(e.x / TILE), Math.floor(e.y / TILE), 8);
-    if (n) { e.x = n[0] * TILE + HALF; e.y = n[1] * TILE + HALF; }
+  // unit standing in a blocked tile (structure placed on it): pop out (a worker inside its own structure is fine)
+  if (!T.air) {
+    const P = nav(game, e);
+    if (!walkAt(P, e.x, e.y)) {
+      const n = nearestWalkable(P, Math.floor(e.x / TILE), Math.floor(e.y / TILE), 8);
+      if (n) { e.x = n[0] * TILE + HALF; e.y = n[1] * TILE + HALF; }
+    }
   }
   const o = e.orders[0];
   if (!o) return idle(game, e);
@@ -1040,6 +1215,12 @@ function updateUnit(game, e) {
     case 'attack': {
       const t = entity(game, o.target);
       if (!t || !canHit(e, t)) { nextOrder(e); return; }
+      if (outOfReach(game, e, t)) {
+        // a worker inside its own structure that e cannot reach: attack the structure instead
+        const b = shelterOf(game, t);
+        if (b && canHit(e, b)) { o.target = b.id; e.target = b.id; engage(game, e, b); } else nextOrder(e);
+        return;
+      }
       engage(game, e, t);
       return;
     }
@@ -1073,7 +1254,7 @@ function idle(game, e) {
   const T = TYPES[e.t];
   if (!T.weapon || isWorker(e)) return;
   let t = entity(game, e.target);
-  if (t && (!canHit(e, t) || gap(e, t) > tiles(T.sight + 1))) t = null;
+  if (t && (!canHit(e, t) || gap(e, t) > tiles(T.sight + 1) || outOfReach(game, e, t))) t = null;
   if (!t && (game.tick + e.id) % ACQUIRE_EVERY === 0) t = acquire(game, e, tiles(T.sight));
   e.target = t ? t.id : 0;
   if (t) {
@@ -1091,7 +1272,7 @@ function attackMove(game, e, o) {
   const T = TYPES[e.t];
   if (!T.weapon) { if (moveTo(game, e, o.x, o.y, o)) nextOrder(e); return; }
   let t = entity(game, e.target);
-  if (t && (!canHit(e, t) || gap(e, t) > tiles(T.sight + 2))) t = null;
+  if (t && (!canHit(e, t) || gap(e, t) > tiles(T.sight + 2) || outOfReach(game, e, t))) t = null;
   if ((!t || gap(e, t) > T.weapon.range) && (game.tick + e.id) % ACQUIRE_EVERY === 0) {
     const n = acquire(game, e, tiles(T.sight));
     if (n) t = n;
@@ -1130,11 +1311,18 @@ function moveTo(game, e, gx, gy, o, reach = 0) {
   if (T.air) return stepToward(game, e, gx, gy, true);
   let sx = gx, sy = gy;
   const gtx = Math.floor(gx / TILE), gty = Math.floor(gy / TILE);
-  if (d > tiles(10) || !lineWalkable(game.P, e.x, e.y, gx, gy)) {
-    const f = getField(game.P, gtx, gty, gtx + 1, gty + 1);
-    const sp = f && steerPoint(game.P, f, e.x, e.y);
+  const P = nav(game, e);
+  if (d > tiles(10) || !lineWalkable(P, e.x, e.y, gx, gy)) {
+    const f = getField(P, gtx, gty, gtx + 1, gty + 1);
+    const sp = f && steerPoint(P, f, e.x, e.y);
     if (sp) { sx = sp[0]; sy = sp[1]; }
-    else if (f && fieldDist(f, Math.floor(e.x / TILE), Math.floor(e.y / TILE)) === 0) { e.arrived = true; return true; } // goal tile unreachable: closest point reached
+    else if (f && fieldDist(f, Math.floor(e.x / TILE), Math.floor(e.y / TILE)) === 0) {
+      // goal tile unreachable: closest point reached. A chase (reach > 0) presses on straight at the target, up to the
+      // wall: a worker just inside its own structure is then within a melee weapon's reach.
+      if (reach > 0) stepToward(game, e, gx, gy, false);
+      e.arrived = true;
+      return true;
+    }
   }
   stepToward(game, e, sx, sy, false);
   if (e.stuck > TPS * 3) { e.stuck = 0; return true; } // give up
@@ -1150,9 +1338,10 @@ function moveToRect(game, e, tx, ty, w, h, reach) {
   if (d <= reach) return true;
   if (T.air) { stepToward(game, e, cx, cy, true); return false; }
   let sx = cx, sy = cy;
-  if (d > tiles(6) || !lineWalkable(game.P, e.x, e.y, clamp(cx, x0 - HALF, x1 + HALF), clamp(cy, y0 - HALF, y1 + HALF))) {
-    const f = getField(game.P, tx, ty, tx + w, ty + h);
-    const sp = f && steerPoint(game.P, f, e.x, e.y);
+  const P = nav(game, e);
+  if (d > tiles(6) || !lineWalkable(P, e.x, e.y, clamp(cx, x0 - HALF, x1 + HALF), clamp(cy, y0 - HALF, y1 + HALF))) {
+    const f = getField(P, tx, ty, tx + w, ty + h);
+    const sp = f && steerPoint(P, f, e.x, e.y);
     if (sp) { sx = sp[0]; sy = sp[1]; }
   }
   stepToward(game, e, sx, sy, false);
@@ -1171,7 +1360,7 @@ function stepToward(game, e, sx, sy, air) {
     e.y = clamp(e.y + my, HALF, game.map.h * TILE - HALF);
     return d <= T.speed;
   }
-  const P = game.P;
+  const P = nav(game, e);
   if (stepWalkable(P, e.x, e.y, e.x + mx, e.y + my)) { e.x += mx; e.y += my; e.stuck = 0; }
   else if (mx !== 0 && walkAt(P, e.x + mx, e.y)) { e.x += mx; e.stuck++; }
   else if (my !== 0 && walkAt(P, e.x, e.y + my)) { e.y += my; e.stuck++; }
@@ -1239,9 +1428,10 @@ function separate(game) {
 function nudge(game, e, dx, dy) {
   if (dx === 0 && dy === 0) return;
   if (TYPES[e.t].air) { e.x = clamp(e.x + dx, HALF, game.map.w * TILE - HALF); e.y = clamp(e.y + dy, HALF, game.map.h * TILE - HALF); return; }
-  if (stepWalkable(game.P, e.x, e.y, e.x + dx, e.y + dy)) { e.x += dx; e.y += dy; }
-  else if (walkAt(game.P, e.x + dx, e.y)) e.x += dx;
-  else if (walkAt(game.P, e.x, e.y + dy)) e.y += dy;
+  const P = nav(game, e); // non-workers are never pushed into a structure; workers only into their own
+  if (stepWalkable(P, e.x, e.y, e.x + dx, e.y + dy)) { e.x += dx; e.y += dy; }
+  else if (walkAt(P, e.x + dx, e.y)) e.x += dx;
+  else if (walkAt(P, e.x, e.y + dy)) e.y += dy;
 }
 function mobility(e) {
   const o = e.orders[0];
@@ -1424,7 +1614,7 @@ export function hashGame(game) {
   for (const e of game.ents) {
     h = hmix(h, e.id); h = hmix(h, e.x); h = hmix(h, e.y); h = hmix(h, e.hp); h = hmix(h, e.sh);
     if (e.orders) { h = hmix(h, e.orders.length); if (e.orders[0]) h = hmix(h, ORDER_CODE[e.orders[0].k] || 0); h = hmix(h, e.carry); }
-    if (e.queue) { h = hmix(h, e.queue.length); h = hmix(h, e.qprog); h = hmix(h, e.prog); }
+    if (e.queue) { h = hmix(h, e.queue.length); h = hmix(h, e.qprog); h = hmix(h, e.prog); if (e.salv) h = hmix(h, 0x5a1000 + e.salv); }
     if (e.t === 'ore' || e.t === 'vent') h = hmix(h, e.amount);
   }
   return h >>> 0;

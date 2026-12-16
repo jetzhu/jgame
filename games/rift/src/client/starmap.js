@@ -6,7 +6,7 @@
 //     onOrder(op)     Fortify / Stand by: { op: 'fortify', sys } | { op: 'standby' } (rules.launch applies them)
 //     onBrief(op)     a battle: { op: 'assault' | 'relieve' | 'defend', sys, reserve, host, relief } (rules.brief).
 //                     The first assault on a Neutral Accord has already been confirmed on the card.
-//     onFree(action)  { a: 'post', sys } | { a: 'sign' } | { a: 'assist', on } (rules.applyFree)
+//     onFree(action)  { a: 'post', sys } | { a: 'sign' } (rules.applyFree)
 //     onMenu()        the ≡ button
 //     onOrders()      optional: the report's Orders button was pressed (the panel collapses either way)
 //     onExplained()   optional: the once-per-turn explainer of new header elements was shown (the controller
@@ -25,7 +25,7 @@
 import { SYSTEMS, SYSTEM_IDS, LANES, NEIGHBOURS, CAPITALS, SITES, FORT_NAMES, SIEGE_NAME, COMMANDS } from '../campaign/map.js';
 import * as R from '../campaign/rules.js';
 import { buildBattle, num, round50, supplied } from '../campaign/setup.js';
-import { BEATS, RESULTS, TERMS, UI, PACT, SPEAKERS, reportLine, beatLines, fill } from '../campaign/story.js';
+import { BEATS, RESULTS, TERMS, UI, PACT, SPEAKERS, LEVEL_TEXT, reportLine, beatLines, fill } from '../campaign/story.js';
 import { FACTIONS, TYPES } from '../sim/data.js';
 import { siteIcon, threatMark } from './portraits.js';
 import { lineHTML } from './comms.js';
@@ -297,16 +297,22 @@ function plural(name, n) {
 function countList(list) {
   const m = new Map();
   for (const it of list) { const [t, n] = Array.isArray(it) ? it : [it, 1]; m.set(t, (m.get(t) || 0) + (n | 0)); }
-  return [...m].map(([t, n]) => { const nm = (TYPES[t] && TYPES[t].name) || t; return n > 1 ? `${n} ${plural(nm, n)}` : nm; }).join(', ');
+  return [...m].map(([t, n]) => {
+    const nm = (TYPES[t] && TYPES[t].name) || t;
+    if (n < 0) return `−${-n} ${plural(nm, -n)}`; // the difficulty row takes away
+    return n > 1 ? `${n} ${plural(nm, n)}` : nm;
+  }).join(', ');
 }
 /** One Why? row of a modifier: "+300 ore · 2 workers · Habitat, Barracks · 4 Riflemen" */
 export function modParts(m) {
   const p = [];
-  if (m.ore) p.push(`${num(m.ore)} ore`);
-  if (m.flux) p.push(`${num(m.flux)} flux`);
+  const signed = (n) => (n < 0 ? `−${num(-n)}` : num(n));
+  if (m.ore) p.push(`${signed(m.ore)} ore`);
+  if (m.flux) p.push(`${signed(m.flux)} flux`);
   if (m.workers) p.push(`${m.workers} worker${m.workers > 1 ? 's' : ''}`);
   if (m.pre && m.pre.length) p.push(countList(m.pre));
   if (m.units && m.units.length) p.push(countList(m.units));
+  if (m.drop && m.drop.length) p.push(countList(m.drop.map((t) => [t, -1])));
   if (m.up && (m.up.w || m.up.a)) p.push([m.up.w ? `Weapons ${'I'.repeat(m.up.w)}` : '', m.up.a ? `Armor ${'I'.repeat(m.up.a)}` : ''].filter(Boolean).join(', '));
   return p.join(' · ');
 }
@@ -835,9 +841,11 @@ export class StarMap {
           + `<span class="nm"><b>${esc(PACT.title)}</b><small>${esc(FACTIONS.lumen.name)}</small></span></button>`);
       }
     }
-    const assist = R.freeActionPhase(s)
-      ? `<div class="sm-assist"><button class="sm-tog${s.assist ? ' on' : ''}" data-act="assist" role="switch" aria-checked="${!!s.assist}"><i></i><span>${esc(UI.menu.assist)}</span></button><small>${esc(UI.menu.assistHelp)}</small></div>` : '';
-    return `<div class="sm-cbody sm-ov"><h3>${esc(UI.orders)} <small>Turn ${s.turn}</small></h3>${rows.join('')}</div>${assist ? `<div class="sm-cfoot">${assist}</div>` : ''}`;
+    // the difficulty (4.18): shown here, changed in the campaign menu between battles
+    const lv = R.levelOf(s);
+    const level = `<div class="sm-level lv-${lv}" data-level="${lv}"><b>${esc(fill(LEVEL_TEXT.map, { level: LEVEL_TEXT[lv].name }))}</b>`
+      + `<button class="tb quiet" data-act="menu">${esc(UI.menuShort)}</button></div>`;
+    return `<div class="sm-cbody sm-ov"><h3>${esc(UI.orders)} <small>Turn ${s.turn}</small></h3>${rows.join('')}</div><div class="sm-cfoot">${level}</div>`;
   }
 
   // ---------------------------------------------------------------- input
@@ -887,7 +895,6 @@ export class StarMap {
       case 'standby': if (this.canAct && this.h.onOrder) this.h.onOrder({ op: 'standby' }); break;
       case 'pact': this.openMode('pact'); break;
       case 'sign': if (this.canAct && !R.pactBlocked(s) && this.h.onFree) this.h.onFree({ a: 'sign' }); break;
-      case 'assist': if (R.freeActionPhase(s) && this.h.onFree) this.h.onFree({ a: 'assist', on: !s.assist }); break;
       default: break;
     }
   }

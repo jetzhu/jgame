@@ -148,11 +148,16 @@ test('a new campaign: the table of 3.2, Reserves 1, favour 2, Bloom 0; turn 1 af
   assert.deepEqual(turn1, ['tallow', 'cinder', 'pale'], 'three western targets on turn 1');
 });
 
-test('starting strengths equal the table of 3.3', () => {
-  const s = start();
+test('starting strengths equal the table of 3.3 (Hard); Standard and Easy show less (4.18)', () => {
+  const s = { ...start(), level: 'hard' };
   for (const id of SYSTEM_IDS) {
     if (id === 'anchor') { assert.equal(enemyStrength(s, id), null); continue; }
     assert.equal(round50(enemyStrength(s, id)), SYSTEMS[id].startStrength, id);
+  }
+  assert.equal(start().level, 'standard', 'a new campaign is on Standard');
+  for (const id of SYSTEM_IDS.slice(1)) {
+    const st = enemyStrength(start(), id), ez = enemyStrength({ ...start(), level: 'easy' }, id);
+    assert.ok(ez < st && st < enemyStrength(s, id), `${id}: Easy < Standard < Hard`);
   }
 });
 
@@ -397,14 +402,18 @@ test('a restarted battle rebuilds the setup it launched with: nothing can change
   const L = launch(s, opAt(s, 'tallow', 'defend'));
   assert.equal(L.state.phase, 'battle');
   assert.throws(() => applyFree(L.state, { a: 'post', sys: 'tallow' }), /cannot post/);
-  assert.throws(() => applyFree(L.state, { a: 'assist', on: true }), /during a battle/);
+  assert.throws(() => applyFree(L.state, { a: 'level', level: 'easy' }), /during a battle/);
   assert.deepEqual(currentBattle(L.state).setup, L.setup);
-  // Assist is a between-battles setting: in the orders it is taken at launch and recorded
-  const on = applyFree(s, { a: 'assist', on: true }).state;
-  const A = launch(on, opAt(on, 'tallow', 'defend'));
-  assert.equal(A.state.record.assisted, true);
+  // the difficulty is a between-battles setting: in the orders it is taken at launch, and the record keeps the lowest
+  assert.equal(L.state.record.lowest, s.level);
+  const easy = applyFree(s, { a: 'level', level: 'easy' }).state;
+  const A = launch(easy, opAt(easy, 'tallow', 'defend'));
+  assert.equal(A.state.record.lowest, 'easy');
   assert.equal(A.setup.scenario.seats[0].ore, L.setup.scenario.seats[0].ore + 200);
-  assert.equal(applyFree(applyResult(A.state, WIN).state, { a: 'assist', on: false }).state.assist, false, 'switched off in the debrief');
+  const back = applyFree(applyResult(A.state, WIN).state, { a: 'level', level: 'hard' }).state;
+  assert.equal(back.level, 'hard', 'changed in the debrief');
+  assert.equal(back.record.lowest, 'easy', 'the record keeps the lowest level used');
+  assert.throws(() => applyFree(s, { a: 'level', level: 'nightmare' }), /unknown difficulty/);
 });
 
 test('a defence won in person keeps the Garrison and skips the next announcement; a lost one gives the system up', () => {
@@ -548,8 +557,11 @@ test('the Gathering starts the turn after Rootfall is first taken and stops at 3
     counts.push(x.gather);
   }
   assert.deepEqual(counts, [1, 2, 3, 3, 3]);
-  const card = buildBattle(x, { op: 'assault', sys: 'deepbriar' }).card;
+  const card = buildBattle({ ...x, level: 'hard' }, { op: 'assault', sys: 'deepbriar' }).card;
   assert.equal(card.them.gather, 3);
+  // Standard counts one turn's ore at Deepbriar, Easy nothing (4.18); the count itself is the same
+  assert.equal(buildBattle({ ...x, level: 'standard' }, { op: 'assault', sys: 'deepbriar' }).card.them.gather, 1);
+  assert.equal(buildBattle({ ...x, level: 'easy' }, { op: 'assault', sys: 'deepbriar' }).card.them.gather, 0);
   // retaking Rootfall does not restart it
   x.sys.rootfall.owner = 'T';
   const again = applyResult(launch({ ...x, phase: 'orders' }, opAt(x, 'rootfall')).state, WIN).state;
@@ -754,9 +766,15 @@ test('the finale: decision, endings, medal and epilogue', () => {
   const done = applyFree(state, { a: 'decide', ending: 'watch' }).state;
   assert.equal(done.phase, 'done');
   assert.equal(done.flags.ending, 'watch');
-  assert.deepEqual(medal(done), { medal: 'gold', turns: 8, battles: 8, defeats: 0, reliefs: 0, restarts: 0, favour: done.favour, assist: false });
+  assert.deepEqual(medal(done), { medal: 'gold', turns: 8, battles: 8, defeats: 0, reliefs: 0, restarts: 0, favour: done.favour, level: done.level, hard: done.level === 'hard' });
   assert.deepEqual(epilogue(done), { ending: 'watch', panel3: 'saved', panel4: 'neutral', extra: null, hale: 'review' });
-  assert.equal(medal({ ...done, assist: true }).medal, 'silver', 'Assist rules out Gold');
+  // 4.18: Gold on Standard or Hard only; the lowest level used counts; Hard all the way has its own mark
+  const rec = (lowest) => ({ ...done, record: { ...done.record, lowest } });
+  assert.deepEqual([medal(rec('standard')).medal, medal(rec('standard')).hard], ['gold', false]);
+  assert.deepEqual([medal(rec('hard')).medal, medal(rec('hard')).hard, medal(rec('hard')).level], ['gold', true, 'hard']);
+  assert.equal(medal(rec('easy')).medal, 'silver', 'a battle on Easy rules out Gold');
+  assert.equal(medal({ ...rec('hard'), record: { ...done.record, lowest: 'hard', finalTurn: 13 } }).medal, 'bronze');
+  assert.equal(medal({ ...rec('hard'), record: { ...done.record, lowest: 'hard', finalTurn: 13 } }).hard, true, 'the Hard mark is not the medal');
   assert.equal(medal({ ...done, record: { ...done.record, finalTurn: 13 } }).medal, 'bronze');
 });
 
@@ -813,12 +831,13 @@ test('random campaigns are deterministic and stay plain JSON', () => {
 });
 
 test('the map intel of 3.4: exact strength next to you, a range two lanes away, nothing farther', () => {
-  const s = start();
+  const s = { ...start(), level: 'hard' };
   const m = mapIntel(s);
   assert.equal(m.tallow.dist, 1);
   assert.equal(m.tallow.strength, enemyStrength(s, 'tallow'));
   assert.equal(m.narrows.dist, 2);
   assert.deepEqual(m.narrows.range, [2500, 3000]);
+  assert.equal(mapIntel(start()).narrows.range[0] < 2500, true, 'Standard: the same map, weaker');
   assert.equal(m.deepbriar.strength, undefined);
   assert.equal(m.deepbriar.range, undefined);
   assert.deepEqual(m.anchor.legal, []);

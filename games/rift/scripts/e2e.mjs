@@ -258,14 +258,23 @@ async function launchFromCard(sys) {
   await click('#brfBegin');
   await waitFor(`window.__rift.S.cmpBattle && window.__rift.S.session && window.__rift.S.session.game.tick > 20`, 10000, 'campaign battle running');
 }
-await step('campaign: new campaign, skip the tutorial, the star map shows the first report', async () => {
+await step('campaign: new campaign on Easy, skip the tutorial, the star map shows the first report', async () => {
   await open('#debug');
   await js('localStorage.removeItem("rift.campaign.v1"); localStorage.removeItem("rift.campaign.battle.v1")');
   await open('#debug');
   await click('#btnCampaign');
   await waitFor(visible('campaign'), 3000, 'campaign menu');
+  if (!(await js('document.getElementById("cmpLevelRow").hidden'))) throw new Error('a difficulty row without a campaign');
   await click('#cmpNew');
+  // the difficulty (docs/CAMPAIGN.md 4.18): three levels, Standard picked by default
+  await waitFor(visible('cmpnew'), 3000, 'new campaign card');
+  const lv = await js('[...document.querySelectorAll("#newLevels button")].map(b => b.dataset.level + (b.classList.contains("primary") ? "*" : ""))');
+  if (lv.join() !== 'easy,standard*,hard') throw new Error(`levels ${lv}`);
+  if (!(await js('[...document.querySelectorAll("#newLevels button")].every(b => b.getBoundingClientRect().height >= 44)'))) throw new Error('a level button below 44 px');
+  await shot('campaign-level');
+  await click('#newLevels [data-level=easy]');
   await waitFor(visible('actcard'), 3000, 'opening card');
+  if ((await js(`${C}.state.level`)) !== 'easy') throw new Error('the campaign is not on Easy');
   await click('#actContinue');
   await waitFor('!document.getElementById("tutPanel").hidden', 5000, 'tutorial panel');
   await click('#tutSkipAll');
@@ -279,9 +288,32 @@ await step('campaign: new campaign, skip the tutorial, the star map shows the fi
   await shot('campaign-starmap');
   await click('#starmapRoot [data-act=orders]');
   await waitFor(`${C}.state.phase === 'orders'`, 2000, 'phase orders after the Orders button');
+  // the level is on the star map's orders panel
+  await waitFor('document.querySelector("#starmapRoot .sm-level[data-level=easy]")', 2000, 'difficulty on the star map');
+  const t = await js('document.querySelector("#starmapRoot .sm-level").textContent');
+  if (!/Difficulty: Easy/.test(t)) throw new Error(`star map level: ${t}`);
+  await shot('campaign-orders-easy');
+  // "Change in Menu" opens the campaign menu (the level row live between battles); its Back returns to the map
+  await click('#starmapRoot .sm-level [data-act=menu]');
+  await waitFor(visible('campaign'), 3000, 'campaign menu from the star map');
+  const row = await js('[...document.querySelectorAll("#cmpLevel button")].map(b => b.dataset.level + (b.classList.contains("on") ? "*" : "") + (b.disabled ? "-" : ""))');
+  if (row.join() !== 'easy*,standard,hard') throw new Error(`difficulty row between battles: ${row}`);
+  await click('#campaign [data-back]');
+  await waitFor(visible('starmap'), 3000, 'back on the star map');
+  if ((await js(`${C}.state.phase`)) !== 'orders') throw new Error('not back on the orders');
+  await waitFor('document.querySelector("#starmapRoot .sm-level[data-level=easy]")', 2000, 'orders panel again');
 });
 await step('campaign: open a target card, launch, force a win, debrief, enemy phase, next report', async () => {
+  await openCard('tallow');
+  await click('#starmapRoot [data-act=why]');
+  const why = await js('document.querySelector("#starmapRoot .sm-whybox").textContent');
+  if (!/Easy: 25% less ore/.test(why) || !/Easy: workers trained automatically/.test(why)) throw new Error(`Why? rows: ${why}`);
+  await shot('campaign-card-easy');
+  await click('#starmapRoot [data-act=close]');
   await launchFromCard('tallow');
+  const sp = await js('window.__rift.S.session.speed');
+  if (sp !== 0.75) throw new Error(`an Easy battle starts at speed ${sp}`);
+  if ((await js('window.__rift.S.session.game.players[0].autoW')) !== 18) throw new Error('no automatic workers on Easy');
   await shot('campaign-battle');
   await js(`${C}.winBattle()`);
   await waitFor(visible('debrief'), 5000, 'debrief');
@@ -309,6 +341,10 @@ await step('campaign: Save and exit during a battle, Continue resumes it paused'
   const tick = await js('window.__rift.S.session.game.tick');
   await click('#menuQuit');
   await waitFor(visible('campaign'), 3000, 'campaign menu');
+  // the menu shows the level (4.18), locked while a battle is in progress
+  const row = await js('[...document.querySelectorAll("#cmpLevel button")].map(b => b.dataset.level + (b.classList.contains("on") ? "*" : "") + (b.disabled ? "-" : ""))');
+  if (row.join() !== 'easy*-,standard-,hard-') throw new Error(`difficulty row during a battle: ${row}`);
+  await shot('campaign-menu-easy');
   await waitFor('JSON.parse(localStorage.getItem("rift.campaign.battle.v1") || "{}").kind === "campaign"', 3000, 'saved battle');
   await click('#cmpContinue');
   await waitFor('window.__rift.S.session && !document.getElementById("resumeBar").hidden', 10000, 'resumed, paused');
@@ -397,7 +433,7 @@ await step('campaign: at phone size the briefing and the debrief fit with their 
   await chrome.send('Emulation.setTouchEmulationEnabled', { enabled: true });
   await js('localStorage.removeItem("rift.campaign.v1"); localStorage.removeItem("rift.campaign.battle.v1")');
   await open('#debug');
-  await js(`(() => { const c = ${C}.campaign; c.newCampaign(); c.tutorialEnded('skipped'); })()`);
+  await js(`(() => { const c = ${C}.campaign; c.newCampaign('standard'); c.tutorialEnded('skipped'); })()`);
   await waitFor(visible('starmap'), 3000, 'star map');
   await js('document.querySelector("#starmapRoot [data-act=orders]") && document.querySelector("#starmapRoot [data-act=orders]").click()');
   await js(`window.__riftStarmap.tap('pale')`);
@@ -519,15 +555,15 @@ async function tapEl(sel) {
   await tap(r[0], r[1]);
 }
 /** a fresh page under phone or tablet emulation, a Forge skirmish without the enemy computer player, ore topped up */
-async function bootTouch(width, height, coach = [1, 2, 3]) {
+async function bootTouch(width, height, coach = [1, 2, 3], map = 'duel') {
   await chrome.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 2, mobile: true, screenOrientation: width > height ? { type: 'landscapePrimary', angle: 90 } : { type: 'portraitPrimary', angle: 0 } });
   await chrome.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
   await chrome.send('Page.navigate', { url: 'about:blank' });
   await sleep(300);
   await open('#debug');
   await waitFor('window.__rift && !document.getElementById("home").hidden', 10000, 'home page');
-  await js(`localStorage.setItem('rift.touch.v1', JSON.stringify({ coach: ${JSON.stringify(coach)} })); localStorage.setItem('rift.faction', 'forge'); localStorage.setItem('rift.map', 'duel')`);
-  await js(`(() => { const R = window.__rift; R.SK.rows = null; R.SK.map = 'duel'; R.openSkirmish(); R.startSkirmish(); })()`);
+  await js(`localStorage.setItem('rift.touch.v1', JSON.stringify({ coach: ${JSON.stringify(coach)} })); localStorage.setItem('rift.faction', 'forge'); localStorage.setItem('rift.map', '${map}')`);
+  await js(`(() => { const R = window.__rift; R.SK.rows = null; R.SK.map = '${map}'; R.openSkirmish(); R.startSkirmish(); })()`);
   await waitFor('window.__rift.S.session && window.__rift.S.session.game.tick > 20 && !document.getElementById("hud").hidden', 15000, 'touch skirmish');
   await js(`(() => { const S = window.__rift.S, g = S.session.game; for (const p of g.players) if (p.seat !== S.session.seat) p.ai = null; g.players[S.session.seat].ore = 5000;
     window.__sent = []; const s0 = S.session.send.bind(S.session); S.session.send = (c) => { window.__sent.push(c); s0(c); }; })()`);
@@ -541,6 +577,128 @@ const workersJS = `window.__rift.S.session.game.ents.filter(e => !e.dead && e.ow
 const hubJS = `window.__rift.S.session.game.ents.find(e => !e.dead && e.owner === window.__rift.S.session.seat && window.__rift.TYPES[e.t].tags.includes('hub'))`;
 const modeBarText = () => js(`document.getElementById('modeBar').hidden ? '' : document.getElementById('modeText').textContent`);
 
+// ---------------------------------------------------------------- salvage and the wall-in warning (docs/DESIGN.md 2.2)
+const alertSays = (re) => js(`[...document.querySelectorAll('#alerts .alert'), document.querySelector('#stripMsg span')].some(a => a && ${re}.test(a.textContent))`);
+await step('salvage by keyboard and mouse (X X, Stop, a click pair), the wall-in warning and the walled-in tip (Ashen Crossing)', async () => {
+  await chrome.send('Emulation.setDeviceMetricsOverride', { width: 1400, height: 850, deviceScaleFactor: 1, mobile: false });
+  const S = 'window.__rift.S', G = `${S}.session.game`, UI = `${S}.ui`;
+  const me = `${G}.players[${S}.session.seat]`;
+  const mine = (t) => `${G}.ents.filter(e => !e.dead && e.owner === ${S}.session.seat && e.t === '${t}')`;
+  const press = async (sel) => { const r = await rectOf(sel); if (!r) throw new Error(`no ${sel}`); await mouse('mouseMoved', r[0], r[1]); await mouse('mousePressed', r[0], r[1]); await mouse('mouseReleased', r[0], r[1]); await sleep(120); };
+  try {
+    await chrome.send('Page.navigate', { url: 'about:blank' });
+    await sleep(300);
+    await open('#debug');
+    await waitFor('window.__rift && !document.getElementById("home").hidden', 10000, 'home page');
+    await js(`localStorage.setItem('rift.faction', 'forge'); localStorage.setItem('rift.map', 'crossing')`);
+    await js(`(() => { const R = window.__rift; R.SK.rows = null; R.SK.map = 'crossing'; R.openSkirmish(); R.startSkirmish(); })()`);
+    await waitFor(`${S}.session && ${G}.tick > 20 && !document.getElementById("hud").hidden`, 15000, 'skirmish on Ashen Crossing');
+    await js(`(() => { const g = ${G}; for (const p of g.players) if (p.seat !== ${S}.session.seat) p.ai = null; ${me}.ore = 5000; ${me}.have.f_supply = 1;
+      window.__sent = []; const s0 = ${S}.session.send.bind(${S}.session); ${S}.session.send = (c) => { window.__sent.push(c); s0(c); }; })()`);
+    // the wall-in warning: a Barracks spot that seals the main (its exit is a diagonal gap), found by the UI's own check
+    const spot = await js(`(() => { const ui = ${UI}, h = ${hubJS}; ui.setSelection(${workersJS}.map(e => e.id));
+      for (let r = 4; r < 18; r++) for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) { if (Math.max(Math.abs(dx), Math.abs(dy)) !== r) continue;
+        const tx = h.tx + dx, ty = h.ty + dy; if (ui.ghostAtTile('f_barracks', tx, ty).ok && ui.ghostWall('f_barracks', tx, ty)) { ui.centerOn((tx + 1.5) * 256, (ty + 1.5) * 256); return [tx, ty]; } } return null; })()`);
+    if (!spot) throw new Error('no Barracks spot walls the main in');
+    await key('b');
+    await sleep(100);
+    await key('b');
+    await waitFor(`${UI}.mode && ${UI}.mode.type === 'f_barracks'`, 2000, 'Barracks placement');
+    const gp = await js(`${UI}.toScreen((${spot[0]} + 1.5) * 256, (${spot[1]} + 1.5) * 256)`);
+    await mouse('mouseMoved', gp[0], gp[1]);
+    await sleep(250);
+    const free = await js(`(() => { const ui = ${UI}, h = ${hubJS}; return ui.ghostWall('f_barracks', h.tx + 6, h.ty) || ui.ghostWall('f_barracks', h.tx, h.ty + 6); })()`);
+    if (free) throw new Error('a Barracks next to the hub warned too');
+    await shot('wallin-ghost');
+    await mouse('mousePressed', gp[0], gp[1]);
+    await mouse('mouseReleased', gp[0], gp[1]);
+    await sleep(300);
+    if (await js(`window.__sent.some(c => c.t === 'build')`)) throw new Error('the first click on a wall-in spot built');
+    if (!(await alertSays('/This blocks your base exit/'))) throw new Error('no wall-in message');
+    // leaving the placement forgets the refusal: back in, the first click on the spot is refused again
+    await key('Escape');
+    await waitFor(`!${UI}.mode`, 2000, 'placement left');
+    await key('b');
+    await sleep(100);
+    await key('b');
+    await waitFor(`${UI}.mode && ${UI}.mode.type === 'f_barracks'`, 2000, 'Barracks placement again');
+    await mouse('mouseMoved', gp[0] + 1, gp[1]);
+    await mouse('mouseMoved', gp[0], gp[1]);
+    await sleep(250);
+    await mouse('mousePressed', gp[0], gp[1]);
+    await mouse('mouseReleased', gp[0], gp[1]);
+    await sleep(300);
+    if (await js(`window.__sent.some(c => c.t === 'build')`)) throw new Error('after Escape, one click on the wall-in spot built');
+    await mouse('mousePressed', gp[0], gp[1]);
+    await mouse('mouseReleased', gp[0], gp[1]);
+    await waitFor(`window.__sent.some(c => c.t === 'build' && c.type === 'f_barracks' && c.tx === ${spot[0]} && c.ty === ${spot[1]})`, 2000, 'the second click builds anyway');
+    // the walled-in tip: riflemen inside the sealed main ordered out
+    await js(`${S}.session.speed = 8`);
+    await waitFor(`${mine('f_barracks')}.length === 1`, 20000, 'the Barracks site');
+    await js(`(() => { const h = ${hubJS}; ${S}.session.system({ t: 'spawn', seat: ${S}.session.seat, type: 'f_rifle', n: 2, tx: h.tx + 2, ty: h.ty + 6 }); })()`);
+    await waitFor(`${mine('f_rifle')}.length === 2`, 3000, 'two riflemen');
+    await js(`(() => { const g = ${G}, ui = ${UI}; ui.send({ t: 'move', ids: ${mine('f_rifle')}.map(e => e.id), x: (g.map.w >> 1) * 256, y: (g.map.h >> 1) * 256 }); })()`);
+    await sleep(200);
+    if (!(await alertSays('/Your base is walled in\\. Select a structure and use Salvage\\./'))) throw new Error('no walled-in tip');
+    // the Barracks finishes; select it: X arms (no command), X again dismantles; the countdown shows on the structure
+    await waitFor(`${mine('f_barracks')}.some(b => b.done)`, 40000, 'the Barracks finished');
+    await js(`(() => { ${S}.session.speed = 1; const b = ${mine('f_barracks')}[0]; ${UI}.setSelection([b.id]); ${UI}.centerOn(b.x, b.y); window.__sent.length = 0; })()`);
+    await sleep(250);
+    const s13 = '#card .cmd[data-i="13"]';
+    if (!(await js(`/♻/.test(document.querySelector('${s13}').textContent)`))) throw new Error('no Salvage button in slot 13');
+    await key('x');
+    await sleep(200);
+    if (!(await js(`document.querySelector('${s13}').classList.contains('confirm')`))) throw new Error('the first X did not ask to confirm');
+    if (await js(`window.__sent.some(c => c.t === 'salvage')`)) throw new Error('one X salvaged');
+    if (!(await alertSays('/Dismantle Barracks in 5 s: \\+75 ore\\. Press X or click again to confirm\\./'))) throw new Error('no confirm message with the refund');
+    // armed for the Barracks; select the hub: disarmed, so one X there only arms it (and shows what the hub costs)
+    await js(`${UI}.setSelection([${hubJS}.id])`);
+    await sleep(200);
+    if (await js(`document.querySelector('${s13}').classList.contains('confirm')`)) throw new Error('the confirm carried over to the hub');
+    if (await alertSays('/Dismantle Barracks in 5 s/')) throw new Error('the Barracks confirm message stayed');
+    await key('x');
+    await sleep(200);
+    if (await js(`window.__sent.some(c => c.t === 'salvage')`)) throw new Error('one X after a reselect salvaged');
+    if (!(await alertSays('/main base/'))) throw new Error('no hub confirm message');
+    await js(`(() => { const b = ${mine('f_barracks')}[0]; ${UI}.setSelection([b.id]); })()`);
+    await sleep(200);
+    await key('x');
+    await sleep(200);
+    if (await js(`window.__sent.some(c => c.t === 'salvage')`)) throw new Error('one X back on the Barracks salvaged');
+    await key('x');
+    await waitFor(`${mine('f_barracks')}[0].salv > 0`, 2000, 'X X dismantles');
+    if (!(await js(`window.__sent.filter(c => c.t === 'salvage').every(c => c.on === true)`))) throw new Error(`start sent ${JSON.stringify(await js('window.__sent'))}`);
+    // the confirming press takes back "Press X ... to confirm" (pressing again would now stop it)
+    await sleep(200);
+    if (await alertSays('/to confirm/')) throw new Error('the confirm message stayed after confirming');
+    if (!(await alertSays('/Dismantling Barracks: 5 s/'))) throw new Error('no dismantling message');
+    await sleep(1000);
+    await shot('salvage-forge-countdown');
+    // Stop takes one click; the Barracks stays
+    if (!(await js(`/Stop dismantling/.test(${UI}.hud.slots[13].name)`))) throw new Error('no Stop button while dismantling');
+    await press(s13);
+    await waitFor(`${mine('f_barracks')}[0].salv === 0`, 2000, 'Stop by a click');
+    if (await js(`window.__sent.filter(c => c.t === 'salvage').at(-1).on !== false`)) throw new Error('Stop did not send on: false');
+    // a click pair: the first arms, the second dismantles; 5 s later it is gone and half its cost is back
+    const ore0 = await js(`${me}.ore`);
+    await press(s13);
+    if (await js(`${mine('f_barracks')}[0].salv`)) throw new Error('one click dismantled');
+    await press(s13);
+    await waitFor(`${mine('f_barracks')}[0] && ${mine('f_barracks')}[0].salv > 0`, 2000, 'two clicks dismantle');
+    await waitFor(`${mine('f_barracks')}.length === 0`, 9000, 'the Barracks is gone');
+    const got = (await js(`${me}.ore`)) - ore0;
+    if (got < 75) throw new Error(`refund ${got}`);
+    if (!(await alertSays('/Barracks dismantled: \\+75 ore/'))) throw new Error('no dismantled message');
+    await shot('salvage-forge-done');
+    // the hub alone: Salvage is locked, and says why
+    await js(`${UI}.setSelection([${hubJS}.id])`);
+    await sleep(200);
+    if (!(await js(`document.querySelector('${s13}').classList.contains('locked') && ${UI}.hud.slots[13].why === 'Cannot salvage your last structure'`))) throw new Error('the last structure is not locked');
+  } finally {
+    await chrome.send('Emulation.clearDeviceMetricsOverride');
+    await js('window.__rift && window.__rift.S.ui && document.getElementById("menuQuit").click()').catch(() => {});
+  }
+});
 await step('touch: rail, mode bar, Queue, Clear, the two-tap guard, the card hold, Surrender confirm (phone landscape)', async () => {
   await bootTouch(844, 390);
   try {
@@ -665,6 +823,83 @@ await step('touch: rail, mode bar, Queue, Clear, the two-tap guard, the card hol
   }
 });
 
+await step('touch: salvage with two taps on the card and on the hold card, Stop in one, the wall-in ✓ refused once (iPad landscape, Ashen Crossing)', async () => {
+  await bootTouch(1180, 820, [1, 2, 3], 'crossing');
+  const G = 'window.__rift.S.session.game', me = `${G}.players[window.__rift.S.session.seat]`;
+  const habs = `${G}.ents.filter(e => !e.dead && e.owner === window.__rift.S.session.seat && e.t === 'f_supply')`;
+  try {
+    // two Habitats, built at speed
+    await js(`(() => { const ui = ${U}, ws = ${workersJS}, h = ${hubJS}; window.__rift.S.session.send({ t: 'stop', ids: ws.map(e => e.id) }); let n = 0;
+      for (let r = 5; r < 14 && n < 2; r++) for (let dy = -r; dy <= r && n < 2; dy++) for (let dx = -r; dx <= r && n < 2; dx++) {
+        if (Math.max(Math.abs(dx), Math.abs(dy)) !== r || (dx + dy) % 3) continue; const tx = h.tx + dx, ty = h.ty + dy;
+        if (ui.ghostAtTile('f_supply', tx, ty).ok && !ui.ghostWall('f_supply', tx, ty) && !ui.reserved('f_supply', tx, ty)) { window.__rift.S.session.send({ t: 'build', ids: [ws[n].id], type: 'f_supply', tx, ty }); ui.pendingSites.push({ tx: tx - 1, ty: ty - 1, w: 4, h: 4, t: performance.now() }); n++; } }
+      window.__rift.S.session.speed = 8; })()`);
+    await waitFor(`${habs}.length === 2 && ${habs}.every(b => b.done)`, 30000, 'two Habitats');
+    await js(`window.__rift.S.session.speed = 1`);
+    const hab = await js(`(() => { const b = ${habs}[0]; ${U}.setSelection([b.id]); ${U}.centerOn(b.x, b.y); window.__sent.length = 0; return b.id; })()`);
+    await sleep(250);
+    // the card: the first tap asks again (red, "Tap again"), the second dismantles; Stop is one tap
+    const s13 = '#card .cmd[data-i="13"]';
+    await tapEl(s13);
+    await sleep(200);
+    const armed = await js(`[document.querySelector('${s13}').classList.contains('confirm'), document.querySelector('${s13}').textContent]`);
+    if (!armed[0] || !/Tap again/.test(armed[1])) throw new Error(`first tap: ${JSON.stringify(armed)}`);
+    // the armed button stays a button (the overlay class .confirm once made it cover the whole screen)
+    const ar = await rectOf(s13);
+    if (!ar || ar[2] > 120 || ar[3] > 120) throw new Error(`the armed button is ${ar && ar[2]}x${ar && ar[3]}`);
+    if (await js(`window.__sent.some(c => c.t === 'salvage')`)) throw new Error('one tap salvaged');
+    if (!(await alertSays('/Supply cap 35 -> 25\\. Tap again to confirm\\./'))) throw new Error('the confirm message does not show the supply cap');
+    await shot('touch-salvage-armed');
+    await tapEl(s13);
+    await waitFor(`${G}.byId.get(${hab}).salv > 0`, 2000, 'the second tap dismantles');
+    await sleep(300);
+    if (await alertSays('/Tap again to confirm/')) throw new Error('"Tap again to confirm" stayed over a running countdown');
+    await tapEl(s13);
+    await waitFor(`${G}.byId.get(${hab}).salv === 0`, 2000, 'Stop in one tap');
+    // the hold card: Dismantle, two taps; the first says what you get and lose
+    const hp = await js(`(() => { const b = ${G}.byId.get(${hab}); return ${U}.toScreen(b.x, b.y); })()`);
+    // (a busy page can turn the first hold into a tap that selects: deselect and hold again, at most three times)
+    for (let i = 0; i < 3 && !(await js(`!document.getElementById('inspect').hidden && !!document.querySelector('#inspect [data-a="salvage"]')`)); i++) {
+      await js(`${U}.setSelection([])`);
+      await sleep(300);
+      await hold(hp[0], hp[1], 700 + 200 * i);
+      await touch('touchEnd', []);
+      await sleep(300);
+    }
+    const acts = await js(`[...document.querySelectorAll('#inspect [data-a]')].map(b => b.dataset.a + ':' + b.textContent).join()`);
+    if (!/salvage:Dismantle/.test(acts)) throw new Error(`hold card buttons: ${acts} ${JSON.stringify(await js(`(() => { const ui = ${U}; return { h: ui.holdAsAt(${hp[0]}, ${hp[1]}, 'touch'), el: document.elementFromPoint(${hp[0]}, ${hp[1]}).id, sel: ui.sel, ov: ui.overlayOpen(), opts: ui.touchOpts, coach: !document.getElementById('coach').hidden, hp: ${JSON.stringify(hp)} }; })()`))}`);
+    await tapEl('#inspect [data-a="salvage"]');
+    await sleep(200);
+    const hc = await js(`[document.querySelector('#inspect [data-a="salvage"]').className, document.querySelector('#inspect .isalv').hidden, document.querySelector('#inspect .isalv').textContent, document.getElementById('inspect').hidden]`);
+    if (hc[0] !== 'arm' || hc[1] || !/Supply cap 35 -> 25/.test(hc[2]) || hc[3]) throw new Error(`hold card first tap: ${JSON.stringify(hc)}`);
+    if (await js(`window.__sent.filter(c => c.t === 'salvage').length !== 2`)) throw new Error('the first hold-card tap salvaged');
+    await shot('touch-salvage-holdcard');
+    await tapEl('#inspect [data-a="salvage"]');
+    await waitFor(`${G}.byId.get(${hab}).salv > 0`, 2000, 'the second hold-card tap dismantles');
+    if (!(await js(`document.getElementById('inspect').hidden`))) throw new Error('the hold card stayed open');
+    await waitFor(`!${G}.byId.get(${hab}) || ${G}.byId.get(${hab}).dead`, 9000, 'the Habitat is gone');
+    // the wall-in spot by touch: the first ✓ is refused with the warning, the second builds
+    await js(`(() => { ${me}.have.f_supply = 1; ${U}.setSelection(${workersJS}.map(e => e.id)); window.__sent.length = 0; })()`);
+    await sleep(200);
+    await tapEl('#card .cmd[data-i="10"]');
+    await sleep(150);
+    await tapEl('#card .cmd[data-i="3"]');
+    await waitFor(`${U}.place && ${U}.place.type === 'f_barracks'`, 2000, 'Barracks placement');
+    const spot = await js(`(() => { const ui = ${U}, h = ${hubJS}; for (let r = 4; r < 18; r++) for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) { if (Math.max(Math.abs(dx), Math.abs(dy)) !== r) continue;
+        const tx = h.tx + dx, ty = h.ty + dy; if (ui.ghostAtTile('f_barracks', tx, ty).ok && ui.ghostWall('f_barracks', tx, ty)) { ui.startPlace('f_barracks', [tx, ty]); return [tx, ty]; } } return null; })()`);
+    if (!spot) throw new Error('no wall-in spot');
+    await sleep(250);
+    await shot('touch-wallin-ghost');
+    await tapEl('#placeOk');
+    await sleep(300);
+    if (await js(`window.__sent.some(c => c.t === 'build')`)) throw new Error('the first ✓ on a wall-in spot built');
+    if (!(await alertSays('/This blocks your base exit\\. Tap ✓ again to build anyway\\./'))) throw new Error('no wall-in message on touch');
+    await tapEl('#placeOk');
+    await waitFor(`window.__sent.some(c => c.t === 'build' && c.type === 'f_barracks' && c.tx === ${spot[0]} && c.ty === ${spot[1]})`, 2000, 'the second ✓ builds anyway');
+  } finally {
+    await endTouch();
+  }
+});
 await step('touch: coach mark, info card, hold card with Repair, touch placement with the ghost, ✓ and ✕ (iPad landscape)', async () => {
   await bootTouch(1180, 820, [2, 3]);
   try {

@@ -87,3 +87,60 @@ test('no selection, or a spectator, shows an empty card', () => {
   assert.equal(filled(cardSlots(g, 0, [], null, null)).length, 0);
   assert.equal(filled(cardSlots(g, -1, units(g, 0), null, null)).length, 0);
 });
+
+test('Salvage (slot 13, X): confirm on every input, what you get and lose, last-structure and unfinished rules, Stop', async () => {
+  const { SALVAGE_SLOT, salvagePlan } = await import('../src/client/card.js');
+  const { applyCommand } = await import('../src/sim/game.js');
+  const g = newGame();
+  const h = hub(g, 0);
+  const sent = [];
+  const ui = { queue: false, send: (c) => sent.push(c), salvage: (sv) => { for (const id of sv.ids) sent.push({ t: 'salvage', id }); } };
+  // the hub alone: disabled, with the reason
+  let s = cardSlots(g, 0, [h], null, null, ui)[SALVAGE_SLOT];
+  assert.equal(s.name, 'Dismantle');
+  assert.equal(s.hotkey, 'X');
+  assert.ok(s.disabled);
+  assert.equal(s.why, 'Cannot salvage your last structure');
+  // a Habitat: enabled, confirmed on every input, says the refund and the supply cap it costs
+  const hab = building(g, 'f_supply', 0, 20, 30, true);
+  s = cardSlots(g, 0, [hab], null, null, ui)[SALVAGE_SLOT];
+  assert.ok(!s.disabled && s.confirm);
+  assert.match(s.confirmMsg, /^Dismantle Habitat in 5 s: \+50 ore\. Supply cap 25 -> 15$/);
+  // the confirm belongs to these structures (another selection disarms it), and the confirming press says what runs
+  assert.equal(s.armKey, String(hab.id));
+  assert.equal(s.doneMsg, 'Dismantling Habitat: 5 s');
+  s.act({});
+  assert.deepEqual(sent.pop(), { t: 'salvage', id: hab.id });
+  // the free start hub refunds nothing, and losing it is spelt out
+  assert.match(salvagePlan(g, 0, [h]).text, /no refund \(it came free\)\. Supply cap 25 -> 10\. You lose your last main base/);
+  // both selected: the hub is kept (one structure must stay)
+  const both = salvagePlan(g, 0, [h, hab]);
+  assert.deepEqual(both.ids, [hab.id]);
+  assert.match(both.text, /1 kept: you must keep one structure/);
+  // salvaging: the button stops it, in one press; training is locked meanwhile
+  applyCommand(g, 0, { t: 'salvage', id: hab.id });
+  s = cardSlots(g, 0, [hab], null, null, ui)[SALVAGE_SLOT];
+  assert.equal(s.name, 'Stop dismantling');
+  assert.ok(!s.confirm);
+  const bar = building(g, 'f_barracks', 0, 24, 30, true);
+  applyCommand(g, 0, { t: 'salvage', id: bar.id });
+  const bs = cardSlots(g, 0, [bar], null, null, ui);
+  assert.ok(bs[0].disabled);
+  assert.equal(bs[0].why, 'Dismantle in progress');
+  // an unfinished structure: disabled, with the reason, next to Cancel construction
+  const site = building(g, 'f_supply', 0, 28, 30, false);
+  s = cardSlots(g, 0, [site], null, null, ui)[SALVAGE_SLOT];
+  assert.ok(s.disabled);
+  assert.equal(s.why, 'Finish or cancel the construction first');
+  // the faction verbs
+  for (const [f, verb, ing] of [['thorn', 'Reabsorb', 'reabsorbing'], ['lumen', 'Recall', 'recalling']]) {
+    const g2 = newGame({ factions: [f, f] });
+    const b = building(g2, f === 'thorn' ? 't_supply' : 'l_supply', 0, 20, 30, true);
+    assert.equal(cardSlots(g2, 0, [b], null, null, ui)[SALVAGE_SLOT].name, verb);
+    applyCommand(g2, 0, { t: 'salvage', id: b.id });
+    assert.equal(cardSlots(g2, 0, [b], null, null, ui)[SALVAGE_SLOT].name, `Stop ${ing}`);
+  }
+  // Thornkin: the Grub comes back, and the text says so
+  const g3 = newGame({ factions: ['thorn', 'thorn'] });
+  assert.match(salvagePlan(g3, 0, [building(g3, 't_den', 0, 20, 30, true)]).text, /^Reabsorb Spawning Den in 5 s: \+62 ore, Grub back$/);
+});

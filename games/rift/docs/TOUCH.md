@@ -204,6 +204,8 @@ export function layoutClass(win = window)    // 'phoneL' | 'phoneP' | 'compact' 
 |---|---|---|
 | Build | B, then the structure key, then click (a ghost follows the pointer) | tap **Build**, then the structure: the ghost appears at a suggested spot. Drag the ghost, or tap the ground to move it there, then tap **✓**. **✕** cancels (2.5). |
 | Cancel construction or production | Esc or the card | the card button, which on touch needs a second tap (3.4) |
+| Salvage a finished structure (new: Dismantle, Reabsorb, Recall; DESIGN 2.2.1) | X X, or two clicks on ♻ (slot 13); once more stops it | ♻ on the card tapped twice, or the structure's hold card button tapped twice (the first tap turns it red, "Tap again", and the card says what you get and lose); one tap stops it |
+| Build on a spot that walls the base in (new) | the ghost turns orange ("This blocks your base exit"); click the same spot again | the ghost turns orange; tap ✓ again |
 
 **Control groups**
 
@@ -493,9 +495,13 @@ Touch has no hover cursor, so the confirmation must come after the tap:
 
 ### 3.4 Guarding costly buttons
 
+- **Salvage** (DESIGN 2.2.1) takes two presses on every input, mouse and keyboard included, and its first press
+  says what you get and lose. On the hold card it is the same two taps (the button turns red, "Tap again").
 - **Cancel construction** (refunds 75%) and **Cancel last** (in the card) take two taps on touch. The first tap turns
   the button red with "Tap again", for 2 s. The mouse keeps one click. The armed state is kept in `Hud` by slot
-  name (`this.armed = { name, until }`), not on the button element, so a card rebuild in between does not lose it.
+  name (`this.armed = { name, key, until, msg }`), not on the button element, so a card rebuild in between does not
+  lose it. `key` is what it was armed for (Salvage: the structure ids, the slot's `armKey`): a selection change that
+  leaves no matching slot disarms it and takes back its "press again" message.
 - **Surrender and Withdraw** in the pause menu ask for confirmation on every input. Today Surrender does not;
   add a confirm row like the tutorial's `#tutConfirm`.
 
@@ -592,6 +598,7 @@ and the card share it.
     | own unit or mech, workers selected | **Repair** (damaged, `canRepair`), **Select** |
     | own unit, other selection | **Select**, **Select type** (all of that type on screen) |
     | own structure, other selection | **Select** |
+    | own finished structure, any selection | also **Dismantle** / **Reabsorb** / **Recall** last (two taps, 3.4), or **Stop** while it runs |
     | resource, structures selected | **Rally here** |
     | resource, units selected | **Gather** (W), **Move here**, **Select** |
 

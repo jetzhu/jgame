@@ -13,10 +13,12 @@
  *   sites          the sites in effect in your kit, sorted (flux, ore, arsenal, muster, foundry), and tech as 'w1a0'
  *   reserve, relief  0 or 1;  ally: 'none' | 'militia' | 'host'
  *   bloom, gar, gather  Bloom level; your Garrison in a defence ('-' otherwise); turns of the Gathering at Deepbriar
+ *   level          the difficulty (4.18), only when it is not Hard: the rows below were measured on Hard
  */
 export function overrideKey(k) {
   return [k.sys, k.op, `F${k.fort}`, `C${k.cmd}`, `s${k.support}`, `f${k.fed}`, k.sites.join(',') || '-', `w${k.tech.w}a${k.tech.a}`,
-    `r${k.reserve ? 1 : 0}`, `x${k.relief ? 1 : 0}`, k.ally, `b${k.bloom}`, `g${k.gar}`, `G${k.gather}`].join('/');
+    `r${k.reserve ? 1 : 0}`, `x${k.relief ? 1 : 0}`, k.ally, `b${k.bloom}`, `g${k.gar}`, `G${k.gather}`,
+    ...(k.level && k.level !== 'hard' ? [k.level] : [])].join('/');
 }
 
 /** key -> { marks, note }. marks: 1 Favourable .. 4 Desperate. */

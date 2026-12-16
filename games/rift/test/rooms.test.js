@@ -336,6 +336,16 @@ test('cmd: every system command type (SYSTEM_CMDS) from a client is dropped', ()
   assert.deepEqual(a.last('turn').c, []);
 });
 
+test('cmd: salvage is an ordinary player command, relayed in the turn with the sender seat', () => {
+  const { h, a, b } = started();
+  assert.ok(!SYSTEM_CMDS.includes('salvage'));
+  a.send({ t: 'cmd', c: { t: 'salvage', id: 42 } });
+  b.send({ t: 'cmd', c: { t: 'salvage', id: 43 } });
+  assert.equal(a.last('error'), undefined);
+  h.advance(TURN_MS);
+  assert.deepEqual(a.last('turn').c, [[0, { t: 'salvage', id: 42 }], [1, { t: 'salvage', id: 43 }]]);
+});
+
 test('cmd rate limit: about 30 per second per connection', () => {
   const { h, a } = started();
   for (let i = 0; i < 40; i++) a.send({ t: 'cmd', c: { t: 'stop', ids: [i] } });

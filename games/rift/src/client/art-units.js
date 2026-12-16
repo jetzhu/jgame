@@ -272,8 +272,10 @@ const t_skitter = {
   },
 };
 
+// drawn at radius 0.40 x scale 1.18: clearly bigger than the Skitter (0.30 x 1.12), about the size of the Grenadier
+// (0.40 x 1.12) and Warden (0.42 x 1.1) it trades with
 const t_spitter = {
-  icon: 1.2, scale: 1.12, ext: 1.6, frames: 4, h: 0.6,
+  icon: 1.44, scale: 1.18, ext: 1.6, frames: 4, h: 0.65,
   draw(k, team, f) {
     const T = teamTone(team);
     const a = phase(f);

@@ -484,7 +484,7 @@ test('the three hand-entered overrides of 4.8 apply to exactly their battles', (
   ]) assert.equal(buildBattle(fixtureState(opts), op).card.threat.override, false, JSON.stringify(opts));
 });
 
-test('timings come from the merged aiTune: Command, doctrine, camp, the Siege opener and Assist', () => {
+test('timings come from the merged aiTune: Command, doctrine, camp, the Siege opener and the Easy floor', () => {
   const first = (opts, op) => buildBattle(fixtureState(opts), op).card.verdict.first;
   assert.equal(first({}, { op: 'assault', sys: 'tallow' }), '8:00'); // Scattered
   assert.equal(first({}, { op: 'assault', sys: 'pale' }), '5:00'); // Organised
@@ -494,8 +494,9 @@ test('timings come from the merged aiTune: Command, doctrine, camp, the Siege op
   assert.equal(first({ hold: ['cinder'], battles: 1 }, { op: 'relieve', sys: 'wren' }), '7:00'); // Siege opener
   assert.equal(first({ hold: ['cinder'], battles: 2 }, { op: 'relieve', sys: 'wren' }), '4:30'); // Siege
   assert.equal(first({ hold: ['cinder'], strikes: [{ src: 'brink', tgt: 'cinder', S: 1 }] }, { op: 'defend', sys: 'cinder' }), '3:00'); // camp
-  assert.equal(first({ hold: ['cinder', 'brink'], assist: true }, { op: 'assault', sys: 'rootfall' }), '6:00'); // Assist
-  assert.equal(first({ assist: true }, { op: 'assault', sys: 'tallow' }), '8:00');
+  assert.equal(first({ hold: ['cinder', 'brink'], level: 'easy' }, { op: 'assault', sys: 'rootfall' }), '6:00'); // Easy: not before 6:00
+  assert.equal(first({ level: 'easy' }, { op: 'assault', sys: 'tallow' }), '8:00');
+  assert.equal(first({ hold: ['cinder', 'brink'], level: 'standard' }, { op: 'assault', sys: 'rootfall' }), '3:30'); // no floor
   // a cut-off Organised commander is Scattered: easy, 8:00
   const cut = buildBattle(fixtureState({ hold: ['cinder', 'pale'] }), { op: 'assault', sys: 'tallow' }).card;
   assert.equal(cut.command, 'Scattered');
@@ -573,4 +574,24 @@ test('strength() follows 4.5 and the example of 5.7', () => {
   assert.equal(threat(card).marks, 2);
   assert.equal(START_ORE, 50);
   assert.equal(FACTIONS.thorn.supply, 't_supply');
+});
+
+test('difficulty levels (CAMPAIGN.md 4.18, 9.5): pinned cards of the rows the levels were calibrated on', () => {
+  // you / them / marks / Command that plays, per level. Hard is the first release's card, unchanged. Change these only
+  // with a campaignsim run (odds --levels --level L --stand casual) recorded in 9.5.
+  const rows = [
+    [{}, { op: 'assault', sys: 'pale' }, { easy: '700/853/1/Scattered', standard: '400/870/2/Organised', hard: '400/1012/2/Organised' }],
+    [{ hold: ['cinder', 'tallow', 'pale', 'narrows', 'glass', 'gate', 'brink', 'rootfall'], stance: 'war', tech: { w: 1, a: 0 } }, { op: 'assault', sys: 'chime' },
+      { easy: '2325/2156/1/Organised', standard: '2025/2325/2/Elite', hard: '2025/2500/2/Elite' }],
+    [{ hold: ['cinder', 'tallow', 'brink', 'sunder', 'rootfall', 'gate'], bloom: 1, gather: 0 }, { op: 'assault', sys: 'deepbriar' },
+      { easy: '2300/2914/2/Elite', standard: '2000/3070/2/Elite', hard: '2000/3575/2/Apex' }],
+    [{ hold: ['cinder', 'tallow', 'brink', 'sunder', 'rootfall', 'gate'], bloom: 1, gather: 3 }, { op: 'assault', sys: 'deepbriar' },
+      { easy: '2300/2914/2/Elite', standard: '2000/3120/2/Elite', hard: '2000/4512/3/Apex' }],
+  ];
+  for (const [opts, op, want] of rows) {
+    for (const level of ['easy', 'standard', 'hard']) {
+      const c = buildBattle(fixtureState({ ...opts, level }), op).card;
+      assert.equal(`${c.you.strength}/${c.them.strength}/${c.threat.marks}/${c.command}`, want[level], `${op.sys} ${level}`);
+    }
+  }
 });

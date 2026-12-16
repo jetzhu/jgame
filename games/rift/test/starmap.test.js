@@ -160,6 +160,9 @@ test('modParts writes a Why? row: ore, flux, workers, structures and units', () 
   assert.equal(SM.modParts({ units: [['f_rifle', 4], ['f_gren', 2]] }), '4 Riflemen, 2 Grenadiers');
   assert.equal(SM.modParts({ up: { w: 1, a: 1 } }), 'Weapons I, Armor I');
   assert.equal(SM.modParts({ tune: { first: 600 } }), '');
+  // the difficulty row takes away (4.18)
+  assert.equal(SM.modParts({ ore: -1250, flux: -60, units: [['t_skitter', -2], ['t_spitter', -1]], drop: ['t_spine', 't_spine'] }),
+    '−1,250 ore · −60 flux · −2 Skitters, −1 Spitter · −2 Thorn Spines');
 });
 
 test('reportStatus drops a cut-off line that only repeats the systems the strike line already names', () => {

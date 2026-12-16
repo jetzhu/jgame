@@ -14,7 +14,7 @@ import {
 import { SYSTEMS, CAPITALS } from '../campaign/map.js';
 import {
   briefingFor, debriefFor, scriptFor, beatLines, fill, reportLine, RESULTS, BEATS, ACT_CARDS, DECISION, ENDINGS,
-  epiloguePanels, EPILOGUE,
+  epiloguePanels, EPILOGUE, LEVEL_TEXT,
 } from '../campaign/story.js';
 
 const clone = (o) => JSON.parse(JSON.stringify(o));
@@ -287,8 +287,11 @@ export function epilogueView(state) {
   const m = medal(state);
   const R = EPILOGUE.record;
   const rows = [[R.turns, m.turns], [R.battles, m.battles], [R.defeats, m.defeats], [R.reliefs, m.reliefs], [R.restarts, m.restarts], [R.favour, m.favour]];
-  if (m.assist) rows.push([R.assist, '✓']);
-  return { ending, title: E.title, text: E.text, panels, hale: E.hale, closing: E.closing, record: { title: R.title, rows }, medal: { id: m.medal, ...EPILOGUE.medals[m.medal] } };
+  rows.push([LEVEL_TEXT.lowest, LEVEL_TEXT[m.level].name]);
+  return {
+    ending, title: E.title, text: E.text, panels, hale: E.hale, closing: E.closing, record: { title: R.title, rows },
+    medal: { id: m.medal, ...EPILOGUE.medals[m.medal], hard: m.hard ? LEVEL_TEXT.hardMark : null },
+  };
 }
 
 /** The Anchor id, for the menu (never struck, always there). */

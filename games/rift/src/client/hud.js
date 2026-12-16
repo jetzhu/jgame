@@ -10,7 +10,7 @@
 import { TYPES, UPGRADES, MAX_SUPPLY } from '../sim/data.js';
 import { TILE, TPS } from '../sim/math.js';
 import { iconURL } from './render.js';
-import { cardSlots, armorName } from './card.js';
+import { cardSlots, armorName, salvagePlan, salvageWords } from './card.js';
 import { input, layoutClass } from './input-mode.js';
 import { arbitrate, laneMode } from './lane.js';
 import { G } from './gestures.js';
@@ -77,6 +77,7 @@ export function entityCardHTML(e, game, seat, { queue = false, portrait = 96 } =
     html += `</div>`;
     if (e.carry) html += `<div class="stat">Carrying ${e.carry} ${e.carryKind === 1 ? 'ore' : 'flux'}</div>`;
     if (T.kind === 'building' && !e.done) html += `<div class="stat">Under construction: ${Math.floor((100 * e.prog) / T.time)}%</div>`;
+    if (e.salv && owner) html += `<div class="stat salv">${salvageWords(owner.faction).verb}: gone in <b>${Math.ceil(e.salv / TPS)} s</b></div>`;
     if (T.tags.includes('extractor')) {
       const v = game.byId.get(e.link);
       html += `<div class="stat">Flux remaining: <b>${v ? v.amount : 0}</b></div>`;
@@ -121,7 +122,7 @@ export class Hud {
     this.cardDirty = false; // a rebuild was deferred while a button is pressed
     this.lastPressType = input.last; // pointerType of the last card press; hotkeys set it from input.last
     this.suppressClick = null; // slot name whose next click does nothing (a hold showed the tooltip)
-    this.armed = null; // the two-tap guard: { name, until }
+    this.armed = null; // the two-tap guard: { name, key, until, msg }; key: what it was armed for (Salvage: the ids)
     this.tipHeld = false; // a hold showed the tooltip; after release it stays as an overlay
     this.tipOverlay = false;
     this.panelPress = false; // a pointer is down on the panel: defer its rebuild so the click lands
@@ -295,6 +296,16 @@ export class Hud {
     setTimeout(() => d.remove(), ms + 800);
   }
 
+  /** Take back a message that no longer holds (a "press again to confirm" after the press): off the alerts and the
+   *  phone strip, and out of the dedupe list so the same text can show again at once. */
+  retractMessage(text) {
+    if (!text) return;
+    for (const m of this.msgs) if (m.text === text) { if (m.d) m.d.remove(); m.t = -Infinity; }
+    const strip = el('stripMsg');
+    const span = strip && strip.querySelector('span');
+    if (span && !strip.hidden && span.textContent === text) { strip.hidden = true; clearTimeout(this.stripMsgTimer); }
+  }
+
   /** A line in the phone info strip for ms (dismiss: with a ✕, until tapped or ms). */
   stripMessage(text, kind = 'info', ms = 2000, dismiss = false) {
     const m = el('stripMsg');
@@ -422,7 +433,7 @@ export class Hud {
   updatePanel(force) {
     const { game, seat } = this.ui;
     const sel = this.ui.selected();
-    const sig = sel.map((e) => `${e.id}:${e.hp}:${e.sh}:${e.queue ? e.queue.join(',') + e.qprog : ''}:${e.res ? e.res.prog : ''}:${e.prog}:${e.done}:${e.carry}:${e.amount}`).join('|') + (seat >= 0 ? game.players[seat].up.w + ':' + game.players[seat].up.a : '') + (sel.length ? '' : ':' + input.last);
+    const sig = sel.map((e) => `${e.id}:${e.hp}:${e.sh}:${e.queue ? e.queue.join(',') + e.qprog : ''}:${e.res ? e.res.prog : ''}:${e.prog}:${e.done}:${e.carry}:${e.amount}:${Math.ceil((e.salv || 0) / TPS)}`).join('|') + (seat >= 0 ? game.players[seat].up.w + ':' + game.players[seat].up.a : '') + (sel.length ? '' : ':' + input.last);
     this.updateTapHint(sel);
     this.refreshInspect();
     this.updateStrip(sel, sig, force);
@@ -751,8 +762,12 @@ export class Hud {
         const tf = this.ui.targetFlags(e, sel);
         const label = tapLabel(sel, tf);
         if (label) html += `<div class="itap">A tap here: <b>${label}</b></div>`;
-        const acts = holdActions({ ...sel, carrying: this.ui.ownSelected().some((u) => u.carry) }, { ...tf, gatherable: TYPES[e.t].tags.includes('ore'), repairable: this.ui.canRepairTarget(e), drop: e.owner === seat && e.done && TYPES[e.t].tags.includes('drop') });
-        if (acts.length) html += `<div class="iacts">${acts.map((a) => `<button data-a="${a}">${ACT_LABEL[a]}</button>`).join('')}</div>`;
+        const sv = e.owner === seat && e.done && TYPES[e.t].kind === 'building' ? salvagePlan(game, seat, [e]) : null;
+        const acts = holdActions({ ...sel, carrying: this.ui.ownSelected().some((u) => u.carry) }, { ...tf, gatherable: TYPES[e.t].tags.includes('ore'), repairable: this.ui.canRepairTarget(e), drop: e.owner === seat && e.done && TYPES[e.t].tags.includes('drop'), salvage: sv ? sv.mode : null });
+        const W = salvageWords(game.players[seat] ? game.players[seat].faction : 'forge');
+        const actLabel = (a) => (a !== 'salvage' ? ACT_LABEL[a] : sv.mode === 'stop' ? `Stop ${W.ing}` : W.verb);
+        if (acts.length) html += `<div class="iacts">${acts.map((a) => `<button data-a="${a}"${a === 'salvage' && sv.why ? ' class="locked"' : ''}>${actLabel(a)}</button>`).join('')}</div>`;
+        if (sv && sv.mode === 'start') html += `<div class="isalv" hidden></div>`;
       }
       box.innerHTML = html;
       this.inspectSig = '';
@@ -779,7 +794,7 @@ export class Hud {
     if (!this.inspectEl || this.inspectEl.hidden || !this.inspectId) return;
     const e = this.ui.game.byId.get(this.inspectId);
     if (!e || e.dead) { this.hideInspect(); return; }
-    const sig = `${e.hp}:${e.sh}:${e.prog}:${e.done}:${e.carry}:${e.amount}`;
+    const sig = `${e.hp}:${e.sh}:${e.prog}:${e.done}:${e.carry}:${e.amount}:${Math.ceil((e.salv || 0) / TPS)}`;
     if (sig === this.inspectSig) return;
     const first = !this.inspectSig;
     this.inspectSig = sig;
@@ -812,6 +827,29 @@ export class Hud {
       const b = ev.target.closest('[data-a]');
       if (!b) return;
       const e = this.ui.game.byId.get(this.inspectId);
+      // Salvage on the hold card: the same two taps as Cancel on the card (3.4); the first says what you get and lose
+      if (b.dataset.a === 'salvage' && e && !e.dead) {
+        const sv = salvagePlan(this.ui.game, this.ui.seat, [e]);
+        if (!sv) return;
+        if (sv.why) { this.message(sv.why, 'warn', 3000); return; }
+        const now = performance.now();
+        if (sv.mode === 'start' && !(b.classList.contains('arm') && now < (this.salvArmed || 0))) {
+          this.salvArmed = now + 3000;
+          b.classList.add('arm');
+          b.textContent = 'Tap again';
+          const line = this.inspectEl.querySelector('.isalv');
+          if (line) { line.textContent = `${sv.text}.`; line.hidden = false; }
+          clearTimeout(this.inspectTimer);
+          this.inspectTimer = setTimeout(() => this.hideInspect(), 6000);
+          setTimeout(() => { if (performance.now() >= (this.salvArmed || 0) && b.isConnected) { b.classList.remove('arm'); b.textContent = salvageWords(this.ui.game.players[this.ui.seat].faction).verb; } }, 3050);
+          return;
+        }
+        this.salvArmed = 0;
+        this.hideInspect();
+        this.ui.salvage(sv);
+        if (sv.mode === 'start' && sv.doing) this.message(sv.doing, 'info', 2600);
+        return;
+      }
       this.hideInspect();
       if (e && !e.dead) this.ui.holdAction(b.dataset.a, e);
     });
@@ -962,8 +1000,10 @@ export class Hud {
     const slots = this.buildCard();
     const pl = seat >= 0 ? game.players[seat] : null;
     const now = performance.now();
-    const armed = this.armed && now < this.armed.until ? this.armed.name : '';
-    if (this.armed && !armed) this.armed = null;
+    if (this.armed && now >= this.armed.until) this.armed = null;
+    // armed for other structures (the selection changed): disarmed, so one press never acts on what was not shown
+    if (this.armed && !slots.some((s) => this.isArmed(s, now))) { this.retractMessage(this.armed.msg); this.armed = null; }
+    const armed = this.armed ? `${this.armed.name}#${this.armed.key}` : '';
     const place = this.ui.place;
     const sig = slots.map((s) => (s ? `${s.name}:${s.disabled ? 1 : 0}:${s.cost && pl ? (pl.ore >= s.cost.ore ? 1 : 0) + (pl.flux >= s.cost.flux ? 2 : 0) : ''}` : '-')).join('|')
       + (this.ui.mode ? this.ui.mode.k + this.ui.mode.type : '') + ':' + armed + (place ? `:P${place.ok ? 1 : 0}` : '');
@@ -985,9 +1025,10 @@ export class Hud {
       if (s.disabled) b.classList.add('locked');
       if (!(okOre && okFlux)) b.classList.add('poor');
       if (s.place) { b.classList.add(`place-${s.place}`); if (s.place === 'ok' && place && !place.ok) b.classList.add('bad'); }
-      if (s.name === armed) b.classList.add('confirm');
+      const isArmed = this.isArmed(s, now);
+      if (isArmed) b.classList.add('confirm');
       if (this.ui.mode && ((s.type && this.ui.mode.type === s.type) || (!s.type && s.mode === this.ui.mode.k))) b.classList.add('active');
-      let html = s.name === armed ? `<span class="glyph again">Tap again</span>` : s.icon ? `<img src="${s.icon}" alt="">` : `<span class="glyph">${s.label}</span>`;
+      let html = isArmed ? `<span class="glyph again">${touchType(this.lastPressType) ? 'Tap again' : 'Confirm'}</span>` : s.icon ? `<img src="${s.icon}" alt="">` : `<span class="glyph">${s.label}</span>`;
       html += `<kbd>${s.hotkey === 'Escape' ? 'Esc' : s.hotkey}</kbd>`;
       // the cost on the face, for every input (4.2): ore, and flux beneath it when not zero (CSS hides flux on narrow buttons)
       if (s.cost) html += `<span class="cost"><span class="or${okOre ? '' : ' no'}">${s.cost.ore}</span>${s.cost.flux ? `<span class="fx${okFlux ? '' : ' no'}">${s.cost.flux}</span>` : ''}</span>`;
@@ -1005,20 +1046,36 @@ export class Hud {
     const touch = touchType(this.lastPressType);
     // a second tap on the armed mode's button disarms it (touch and pen only: a desktop A, A re-arms, 3.3)
     if (touch && s.mode && ui.mode && ui.mode.k === s.mode) { ui.setMode(null); this.refreshCard(true); return true; }
-    // costly buttons take two taps on touch (3.4)
-    if (touch && s.guard) {
+    // costly buttons take two taps on touch (3.4); a `confirm` button (Salvage) takes two presses on every input
+    if ((touch && s.guard) || s.confirm) {
       const now = performance.now();
-      if (!(this.armed && this.armed.name === s.name && now < this.armed.until)) {
-        this.armed = { name: s.name, until: now + 2000 };
+      if (!this.isArmed(s, now)) {
+        const ms = s.confirm ? 3000 : 2000;
+        if (this.armed) this.retractMessage(this.armed.msg);
+        this.armed = { name: s.name, key: s.armKey || '', until: now + ms, msg: '' };
+        if (s.confirmMsg) {
+          const again = touch ? 'Tap again to confirm.' : `Press ${s.hotkey} or click again to confirm.`;
+          this.armed.msg = `${s.confirmMsg}. ${again}`;
+          this.message(this.armed.msg, 'warn', ms);
+        }
         this.refreshCard(true);
-        setTimeout(() => { if (this.armed && performance.now() >= this.armed.until) this.refreshCard(true); }, 2050);
+        setTimeout(() => { if (this.armed && performance.now() >= this.armed.until) this.refreshCard(true); }, ms + 50);
         return true;
       }
     }
+    // the confirming press: the "press again" line would now stop it, so it gives way to what is happening
+    if (this.armed && this.armed.msg) this.retractMessage(this.armed.msg);
     this.armed = null;
     s.act(ev);
+    if (s.doneMsg) this.message(s.doneMsg, 'info', 2600);
     this.refreshCard(true);
     return true;
+  }
+
+  /** is slot s the armed one (same button, armed for the same thing, not expired)? */
+  isArmed(s, now = performance.now()) {
+    const a = this.armed;
+    return !!(s && a && now < a.until && a.name === s.name && a.key === (s.armKey || ''));
   }
 
   /** hotkey -> button; returns true if handled */
@@ -1051,6 +1108,7 @@ export class Hud {
     if (s.why) html += `<div class="why">${s.why}</div>`;
     if (s.type && s.name.startsWith('Train')) html += `<div class="dim">${touch ? 'With Queue on, a tap queues 5' : 'Shift+click: queue 5'}</div>`;
     if (s.guard && touch) html += `<div class="dim">Tap twice to confirm.</div>`;
+    if (s.confirm && !s.disabled) html += `<div class="dim">${touch ? 'Tap twice to confirm.' : `Press twice to confirm (${key} ${key}, or two clicks).`}</div>`;
     this.tip.innerHTML = html;
     this.tip.hidden = false;
     const r = b.getBoundingClientRect();

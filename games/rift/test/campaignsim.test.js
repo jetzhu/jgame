@@ -2,7 +2,8 @@
 // and 9.3, the targets of 9.2 and the scripted policies. No battle is simulated here (campaignsim is not part of CI).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { bandOf, ROWS, TARGETS, POLICIES, routeOp, policyTurn, kitHash } from '../scripts/campaignsim.mjs';
+import { bandOf, ROWS, TARGETS, POLICIES, routeOp, policyTurn, kitHash, STANDS, LEVEL_ROWS, LEVEL_TARGETS, LEVEL_DOC } from '../scripts/campaignsim.mjs';
+import { AI_TUNE_KEYS } from '../src/sim/ai.js';
 import { buildBattle, fixtureState } from '../src/campaign/setup.js';
 import { newCampaign, finishTutorial, reportFor, isLegal, launch, applyResult, enemyPhase, applyFree } from '../src/campaign/rules.js';
 import { SYSTEMS } from '../src/campaign/map.js';
@@ -62,6 +63,22 @@ test('kitHash: the cache key of odds follows the kits of a battle and not its se
   assert.equal(new Set([one, ...others]).size, others.length + 1);
 });
 
+test('levels (9.5): the casual stand-in is the full one slowed down, and every level row and target is real', () => {
+  assert.deepEqual(STANDS.full, {});
+  for (const k of Object.keys(STANDS.casual)) assert.ok(AI_TUNE_KEYS.includes(k), k);
+  assert.ok(STANDS.casual.period > 10 && STANDS.casual.prodUp < 100 && STANDS.casual.workUp < 100 && STANDS.casual.retreat === false);
+  const ids = new Set(ROWS.map((r) => r.id));
+  for (const id of LEVEL_ROWS) assert.ok(ids.has(id), id);
+  for (const lv of ['easy', 'standard']) {
+    for (const t of LEVEL_TARGETS[lv]) for (const id of t.rows) assert.ok(LEVEL_ROWS.includes(id), `${lv}: ${id}`);
+    assert.equal(new Set(LEVEL_TARGETS[lv].flatMap((t) => t.rows)).size, LEVEL_ROWS.length, `${lv}: a target for every row`);
+  }
+  // the level is part of a battle's kits, so a cached game of one level is never read for another
+  const r = ROWS.find((x) => x.id === '6.15d');
+  const h = ['easy', 'standard', 'hard'].map((level) => kitHash(buildBattle(fixtureState({ ...r.opts, level }), r.op).setup));
+  assert.equal(new Set(h).size, 3);
+});
+
 test('policies: routes are real systems and the first turn takes the first route target', () => {
   const s = { ...reportFor(finishTutorial(newCampaign(5)).state, []).state, phase: 'orders' };
   for (const [name, pol] of Object.entries(POLICIES)) {
@@ -93,4 +110,18 @@ test('policy pact signs once the offer is open from its turn, and routes skip th
   assert.equal(s.sys.tallow.owner, 'L');
   const o = routeOp({ ...s, phase: 'orders' }, pol);
   assert.ok(!o || o.sys !== 'tallow');
+});
+
+test('levels (9.5): the recorded casual stand-in results cover every level row and meet the targets of 9.2', () => {
+  // the figures of CAMPAIGN.md 9.5 (measured with odds --levels --level L --stand casual): change them only with a run
+  for (const lv of ['easy', 'standard']) {
+    const doc = LEVEL_DOC[lv];
+    assert.deepEqual(Object.keys(doc).sort(), [...LEVEL_ROWS].sort(), lv);
+    const best = (id) => (Math.max(doc[id].d, doc[id].p) * 6) / (doc[id].n || 8);
+    for (const t of LEVEL_TARGETS[lv]) assert.ok(t.ok(best), `${lv}: ${t.what} (${t.rows.join(', ')})`);
+  }
+  // pinned rows: the finale is won about 5 of 6 on Easy and about half on Standard (better profile, of 16)
+  assert.deepEqual(LEVEL_DOC.easy['9.3d'], { d: 12, p: 11, n: 16 }); // measured again after the 3-supply margin of autoWorkers
+  assert.deepEqual(LEVEL_DOC.standard['6.15d'], { d: 8, p: 9, n: 16 });
+  assert.deepEqual(LEVEL_DOC.standard['9.3d'], { d: 6, p: 5, n: 16 });
 });

@@ -17,7 +17,7 @@
 //     flags: { act, wren, wrenFavour },  // wren: 'besieged' | 'saved' | 'fallen'; wrenFavour: the relief's favour is paid
 //     record: { battles },     // campaign battles already fought, NOT counting the tutorial (the Siege opener, tips)
 //     seen: { beats: [] },     // 'contact' seen: approach cards warn that the Pact offer ends
-//     assist,                  // Assist setting (Should list)
+//     level,                   // difficulty 'easy' | 'standard' | 'hard' (4.18; none: Hard)
 //   }
 //   op = { op: 'assault' | 'relieve' | 'defend', sys, reserve, host, relief }
 //     reserve: a Reserve is committed; host: the Accord host is called; relief: relief accepted (4.15)
@@ -25,10 +25,11 @@ import { TYPES, FACTIONS, COLORS, MAX_SUPPLY, START_ORE } from '../sim/data.js';
 import { MAP_INFO } from '../sim/maps.js';
 import { newAi } from '../sim/ai.js';
 import {
-  SYSTEMS, SYSTEM_IDS, NEIGHBOURS, CAPITALS, POWER_FACTION, ACT3_SYSTEMS, SITES, KIT, MILITIA, HOST, ASSIST,
-  FORT, FORT_NAMES, SIEGE_NAME, ENEMY, STRIKE_CAMP, COMMANDS, DOCTRINES, STRENGTH, THREAT,
+  SYSTEMS, SYSTEM_IDS, NEIGHBOURS, CAPITALS, POWER_FACTION, ACT3_SYSTEMS, SITES, KIT, MILITIA, HOST,
+  FORT, FORT_NAMES, SIEGE_NAME, ENEMY, STRIKE_CAMP, COMMANDS, DOCTRINES, STRENGTH, THREAT, DIFFICULTY, levelOf,
 } from './map.js';
 import { OVERRIDES, overrideKey } from './overrides.js';
+import { LEVEL_TEXT } from './story.js';
 
 const OPS = ['assault', 'relieve', 'defend'];
 const TPS = 20;
@@ -149,11 +150,13 @@ export function threat(card) {
 
 /**
  * One modifier: what one rule adds to one seat. Every number on the card and in the setup comes from these.
- *   { seat, src, label, ore?, flux?, workers?, pre?, units?, up?, tune? }
- * seat 0 is you, 1 the enemy commander, 2 the ally. `workers` is added (the base row carries the 8).
+ *   { seat, src, label, ore?, flux?, workers?, pre?, drop?, units?, up?, tune?, auto? }
+ * seat 0 is you, 1 the enemy commander, 2 the ally. `workers` is added (the base row carries the 8). Only the
+ * difficulty row takes away: negative ore, flux and unit counts, and `drop`, structures removed from the `pre` before
+ * it (the last of each). `auto`: automatic workers up to this count (the largest wins).
  */
 function reduce(mods, seat) {
-  const k = { ore: 0, flux: 0, workers: 0, pre: [], units: [], up: { w: 0, a: 0 }, tune: {} };
+  const k = { ore: 0, flux: 0, workers: 0, pre: [], units: [], up: { w: 0, a: 0 }, tune: {}, auto: 0 };
   const at = new Map();
   for (const m of mods) {
     if (m.seat !== seat) continue;
@@ -161,6 +164,8 @@ function reduce(mods, seat) {
     k.flux += m.flux || 0;
     k.workers += m.workers || 0;
     if (m.pre) k.pre.push(...m.pre);
+    if (m.drop) for (const t of m.drop) { const i = k.pre.lastIndexOf(t); if (i >= 0) k.pre.splice(i, 1); }
+    if (m.auto) k.auto = Math.max(k.auto, m.auto);
     if (m.units) {
       for (const [t, n, hold] of m.units) {
         if (!n) continue;
@@ -172,6 +177,7 @@ function reduce(mods, seat) {
     if (m.up) { k.up.w = Math.min(2, k.up.w + (m.up.w | 0)); k.up.a = Math.min(2, k.up.a + (m.up.a | 0)); }
     if (m.tune) Object.assign(k.tune, m.tune);
   }
+  k.units = k.units.filter((u) => u[1] > 0);
   return k;
 }
 
@@ -210,6 +216,8 @@ const mergedFirst = (level, tune) => newAi(level, 0, 1, tune).lv.first;
 function enemyMods(state, op, X, sup, mods, hostCalled) {
   const S = SYSTEMS[X];
   const s = state.sys[X];
+  const lvl = levelOf(state), DL = DIFFICULTY[lvl];
+  const shift = (c) => Math.max(0, Math.min(DL.maxCmd, c + DL.shift));
   const bloom = (state.bloom && state.bloom.level) | 0;
   const battles = (state.record && state.record.battles) | 0;
   const tune = [];
@@ -225,12 +233,12 @@ function enemyMods(state, op, X, sup, mods, hostCalled) {
     const flux = faction === 'thorn' ? Math.floor(ore / 4) : camp.flux;
     mods.push({ seat: 1, src: 'camp', label: `landing camp, strength ${Sx}`, ore, flux, workers: KIT.workers, pre: camp.pre.slice(),
       units: faction === 'thorn' ? times(camp.units, Sx) : camp.units.map((u) => u.slice()) });
-    const cmd = op.relief ? 0 : 1;
+    const cmd0 = op.relief ? 0 : 1, cmd = shift(cmd0);
     // 5.2: Command overrides, then the strike camp's (a camp has no doctrine)
     if (COMMANDS[cmd].tune) tune.push(COMMANDS[cmd].tune);
     tune.push(camp.tune);
     Object.assign(info, { power, faction, F: null, fortName: camp.name, cmd, doc: 'camp', docName: 'Landing camp', level: cmd === 0 ? COMMANDS[0].level : camp.level,
-      name: camp.name, strikeS: Sx, strikeSrc: strike.src || null });
+      name: camp.name, strikeS: Sx, strikeSrc: strike.src || null, cmdFrom: cmd !== cmd0 ? cmd0 : null });
   } else {
     const besieged = s.owner === 'I';
     const power = besieged ? 'T' : s.owner;
@@ -240,6 +248,9 @@ function enemyMods(state, op, X, sup, mods, hostCalled) {
     let F = s.F, cmd = s.cmd;
     if (cut) { F = Math.max(0, F - 1); cmd = Math.max(0, cmd - 1); }
     if (op.relief) cmd = Math.max(0, cmd - 1);
+    const cmd0 = cmd;
+    cmd = shift(cmd);
+    info.cmdFrom = cmd !== cmd0 ? cmd0 : null;
     const doc = DOCTRINES[s.doc] ? s.doc : 'garrison';
     const D = DOCTRINES[doc];
     Object.assign(info, { power, faction, F: siege ? null : F, fortName: siege ? SIEGE_NAME : FORT_NAMES[F], cmd, doc, docName: D.name, level: COMMANDS[cmd].level,
@@ -248,8 +259,13 @@ function enemyMods(state, op, X, sup, mods, hostCalled) {
     if (cut) mods.push({ seat: 1, src: 'bank', label: `half the bank of ${num(S.bank)}: cut off`, ore: Math.floor(S.bank / 2) });
     else mods.push({ seat: 1, src: 'bank', label: 'bank', ore: S.bank });
     if (power === 'T' && !cut && bloom > 0) { info.bloom = bloom; mods.push({ seat: 1, src: 'bloom', label: `Bloom ${bloom}`, ore: ENEMY.bloomOre * bloom }); }
-    const gather = X === CAPITALS.T && state.gather ? Math.min(ENEMY.gathering.max, state.gather | 0) : 0;
-    if (gather > 0) { info.gather = gather; mods.push({ seat: 1, src: 'gathering', label: `the Gathering, ${gather} of ${ENEMY.gathering.max}`, ore: ENEMY.gathering.ore * gather }); }
+    const turns = X === CAPITALS.T && state.gather ? Math.min(ENEMY.gathering.max, state.gather | 0) : 0;
+    const gather = Math.min(DL.gatherMax, turns);
+    const gNote = !gather ? LEVEL_TEXT.rows.gatherNone : gather < turns ? LEVEL_TEXT.rows.gather : '';
+    const gLabel = `the Gathering, ${turns} of ${ENEMY.gathering.max}${gNote || (gather && !DL.gatherUnits) ? fillText(LEVEL_TEXT.rows.gatherNote, {
+      level: LEVEL_TEXT[lvl].name, what: [fillText(gNote, { n: gather }), gather && !DL.gatherUnits ? LEVEL_TEXT.rows.gatherOre : ''].filter(Boolean).join(', ') }) : ''}`;
+    if (gather > 0) { info.gather = gather; mods.push({ seat: 1, src: 'gathering', label: gLabel, ore: ENEMY.gathering.ore * gather }); }
+    else if (turns > 0) mods.push({ seat: 1, src: 'gathering', label: gLabel }); // the level does not count it: shown, adds nothing
     const ore = reduce(mods, 1).ore;
     mods.push({ seat: 1, src: 'flux', label: 'a quarter of the ore', flux: Math.floor(ore / 4), workers: KIT.workers });
     // the fort, or the besiegers' fixed kit
@@ -292,20 +308,51 @@ function enemyMods(state, op, X, sup, mods, hostCalled) {
       info.brood = true;
       mods.push({ seat: 1, src: 'gateBrood', label: 'the Gate brood (Marrow Gate held)', units: ENEMY.gateBrood.map((u) => u.slice()) });
     }
-    if (gather > 0) mods.push({ seat: 1, src: 'gathering', label: `the Gathering, ${gather} of ${ENEMY.gathering.max}`, units: times(ENEMY.gathering.units, gather) });
+    if (gather > 0 && DL.gatherUnits) mods.push({ seat: 1, src: 'gathering', label: gLabel, units: times(ENEMY.gathering.units, gather) });
     if (D.up) mods.push({ seat: 1, src: 'doctrine', label: `${D.name}: upgrades`, up: { ...(X === CAPITALS.L && D.capitalUp ? D.capitalUp : D.up) } });
     // timing: Command, then doctrine, then battle modifiers
     if (COMMANDS[cmd].tune) tune.push(COMMANDS[cmd].tune);
     if (D.tune) tune.push(D.tune);
     if (siege && D.opener && battles < 2) { tune.push(D.opener); info.opener = true; }
   }
+  // difficulty (4.18): the enemy's slowness, and a later first attack
+  if (DL.tune) tune.push(DL.tune);
   let t = Object.assign({}, ...tune);
-  if (state.assist && mergedFirst(info.level, t) < ASSIST.first) { t = { ...t, first: ASSIST.first }; info.assist = true; }
+  if (DL.firstMin && mergedFirst(info.level, t) < DL.firstMin) { t = { ...t, first: DL.firstMin }; info.firstFloor = true; }
   info.tune = t;
   info.first = mergedFirst(info.level, t);
-  mods.push({ seat: 1, src: 'command', label: `${COMMANDS[info.cmd].name} (${info.level}), can attack from ${clock(info.first)}`, tune: t });
+  info.lvl = lvl;
+  difficultyCut(mods, info, DL, LEVEL_TEXT[lvl].name);
+  const lt = LEVEL_TEXT.rows;
+  const notes = [info.cmdFrom != null ? fillText(lt.shift, { level: LEVEL_TEXT[lvl].name, from: COMMANDS[info.cmdFrom].name, to: COMMANDS[info.cmd].name }) : '', DL.tune ? fillText(lt.slow, { level: LEVEL_TEXT[lvl].name, up: t.prodUp ?? 100, sec: ((t.period || 10) / TPS).toFixed(1).replace(/\.0$/, '') }) : ''].filter(Boolean);
+  mods.push({ seat: 1, src: 'command', label: `${COMMANDS[info.cmd].name} (${info.level}), can attack from ${clock(info.first)}${notes.length ? `; ${notes.join('; ')}` : ''}`, tune: t });
   supplyRule(mods, 1, info.faction);
   return info;
+}
+
+/** {placeholders} in a LEVEL_TEXT row */
+const fillText = (text, vars) => String(text).replace(/\{(\w+)\}/g, (m, k) => (k in vars ? String(vars[k]) : m));
+
+/**
+ * The difficulty row of the enemy's kit (4.18): `cut` percent of its ore and flux (rounded) and of each standing unit
+ * count (rounded down), and `towerCut` percent of its towers (rounded down). Reduced from the kit as it stands, so it
+ * takes the same share of every rule before it. No row when nothing is taken.
+ */
+function difficultyCut(mods, info, DL, name) {
+  if (!DL.cut && !DL.towerCut) return;
+  const k = reduce(mods, 1);
+  const pct = (n, p) => Math.floor((n * p + 50) / 100);
+  const ore = pct(k.ore, DL.cut), flux = pct(k.flux, DL.cut);
+  const units = k.units.map(([t, n]) => [t, -Math.floor((n * DL.cut) / 100)]).filter(([, n]) => n < 0);
+  const tower = FACTIONS[info.faction].tower;
+  const nT = k.pre.filter((t) => t === tower).length;
+  const drop = Array(Math.floor((nT * DL.towerCut) / 100)).fill(tower);
+  if (!ore && !flux && !units.length && !drop.length) return;
+  const m = { seat: 1, src: 'difficulty', label: fillText(LEVEL_TEXT.rows.cut, { level: name, pct: DL.cut }), ore: -ore, flux: -flux };
+  if (units.length) m.units = units;
+  if (drop.length) { m.drop = drop; m.label += fillText(LEVEL_TEXT.rows.towers, { n: drop.length, of: nT }); }
+  info.cut2 = { ore, flux, units, drop: drop.length };
+  mods.push(m);
 }
 
 /** the strike that lands on X (defence): the pending one, else op.strike, else strength 1 + Bloom */
@@ -338,7 +385,8 @@ function yourMods(state, op, X, sup, mods, sp) {
   if (holds(state, sup, 'cinder')) { sites.push('ore'); mods.push({ seat: 0, src: 'oreWorld', label: 'ore world (Cinder Step)', ore: KIT.oreWorld.ore, workers: KIT.oreWorld.workers }); }
   if (op.reserve) mods.push({ seat: 0, src: 'reserve', label: 'Reserve company', ore: KIT.reserve.ore, units: KIT.reserve.units.map((u) => u.slice()) });
   if (op.relief) mods.push({ seat: 0, src: 'relief', label: 'relief (the Reserve kit)', ore: KIT.reserve.ore, units: KIT.reserve.units.map((u) => u.slice()) });
-  if (state.assist) mods.push({ seat: 0, src: 'assist', label: 'Assist', ore: ASSIST.ore });
+  const lvl = levelOf(state), DL = DIFFICULTY[lvl];
+  if (DL.you && DL.you.ore) mods.push({ seat: 0, src: 'difficulty', label: LEVEL_TEXT[lvl].name, ore: DL.you.ore });
   if (holds(state, sup, 'tallow')) sites.push('flux');
   if (holds(state, sup, 'tallow')) mods.push({ seat: 0, src: 'fluxFields', label: 'flux fields (Tallow Drift)', flux: KIT.fluxFields.flux });
   // structures: the forward base or the Garrison base, then the sites
@@ -365,7 +413,9 @@ function yourMods(state, op, X, sup, mods, sp) {
     // one Armory: a Garrison base that already has one is not given a second
     if (!reduce(mods, 0).pre.includes('f_armory')) mods.push({ seat: 0, src: 'arsenal', label: 'arsenal (Sunder Rock): an Armory', pre: KIT.arsenal.pre.slice() });
   }
-  if (state.assist) mods.push({ seat: 0, src: 'assist', label: 'Assist: a Gun Turret', pre: ASSIST.pre.slice() });
+  // the second road leaves the Gun Turrets out at Marrow Gate (4.4, 9.3 exception 1), so this one too
+  if (DL.you && DL.you.pre && !mods.some((m) => m.seat === 0 && m.src === 'column')) mods.push({ seat: 0, src: 'difficulty', label: `${LEVEL_TEXT[lvl].name}: ${LEVEL_TEXT.rows.pre}`, pre: DL.you.pre.slice() });
+  if (DL.autoWorkers) mods.push({ seat: 0, src: 'difficulty', label: fillText(LEVEL_TEXT.rows.auto, { level: LEVEL_TEXT[lvl].name, n: DL.autoWorkers }), auto: DL.autoWorkers });
   if (holds(state, sup, 'brink')) { sites.push('muster'); mods.push({ seat: 0, src: 'muster', label: 'muster yard (Brink)', units: KIT.muster.units.map((u) => u.slice()) }); }
   if (holds(state, sup, 'shoal')) { sites.push('foundry'); mods.push({ seat: 0, src: 'foundry', label: 'foundry (Lantern Shoal)', units: KIT.foundry.units.map((u) => u.slice()) }); }
   const tech = { w: Math.max(0, Math.min(2, (state.tech && state.tech.w) | 0)), a: Math.max(0, Math.min(2, (state.tech && state.tech.a) | 0)) };
@@ -418,6 +468,7 @@ function seatKit(mods, seat, start, isAi, withRes) {
   if (k.pre.length) kit.pre = k.pre;
   if (k.units.length) kit.units = unitEntries(k.units);
   if (isAi && Object.keys(k.tune).length) kit.aiTune = k.tune;
+  if (k.auto) kit.autoWorkers = k.auto;
   return kit;
 }
 
@@ -431,7 +482,7 @@ function battleKey(state, op, a) {
   return overrideKey({
     sys: a.X, op: op.op, fort: op.op === 'defend' ? `S${t.strikeS}` : t.F === null ? 'siege' : t.F, cmd: t.cmd, support: a.sp.support,
     fed: t.fed.length, sites: a.yours.sites, tech: a.yours.tech, reserve: !!op.reserve, relief: !!op.relief, ally: a.ally,
-    bloom: (state.bloom && state.bloom.level) | 0, gar: op.op === 'defend' ? state.sys[a.X].gar | 0 : '-', gather: t.gather,
+    bloom: (state.bloom && state.bloom.level) | 0, gar: op.op === 'defend' ? state.sys[a.X].gar | 0 : '-', gather: t.gather, level: t.lvl,
   });
 }
 
@@ -469,15 +520,16 @@ export function buildBattle(state, op) {
   const seed = battleSeed(state.seed, state.turn | 0, X);
   const client = {
     kind: op.op, sys: X, turn: state.turn | 0, seat: 0, tips: ((state.record && state.record.battles) | 0) < 2,
-    script: [firstWarning(them)],
+    script: [firstWarning(them)], level: them.lvl,
   };
+  if (DIFFICULTY[them.lvl].speed !== 1) client.speed = DIFFICULTY[them.lvl].speed; // the speed the battle starts at
   if (op.op === 'relieve' && ally === 'militia') client.keep = 2;
   const setup = { seed, map: a.mapId, players, scenario: { seats, client } };
 
   // ---- card
   const card = {
     sys: X, name: SYSTEMS[X].name, op: op.op, owner: op.op === 'defend' ? them.power : state.sys[X].owner,
-    faction: enemyFaction, fort: them.fortName, command: COMMANDS[them.cmd].name, doctrine: them.docName,
+    faction: enemyFaction, fort: them.fortName, command: COMMANDS[them.cmd].name, doctrine: them.docName, level: them.lvl,
     you: { ...cardSide(mods, 0), support: a.sp.support, from: a.sp.from, junction: a.sp.junction, corridor: a.sp.corridor, sites: a.yours.sites },
     them: {
       ...cardSide(mods, 1), power: them.power, cmd: them.cmd, doc: them.doc, level: them.level, aiTune: them.tune, first: them.first,
@@ -608,10 +660,11 @@ function cardLines(state, op, a, card) {
  *   wren      'besieged' | 'saved' | 'fallen' (fallen: a Thornkin Camp under an Organised commander, 4.10)
  *   stance    'neutral' | 'pact' (Tallow Drift ceded to the Accord) | 'war'
  *   strikes   pending strikes [{ power, src, tgt, S }]
+ *   level     difficulty (4.18); 'hard' by default, the campaign every measured row of 9.3 was played on
  */
 export function fixtureState({
   seed = 1, turn = 1, hold = [], lost = [], bloom = 0, gather = null, stance = 'neutral', reserves = 1, tech = { w: 0, a: 0 },
-  wren = null, gar = {}, strikes = [], battles = 0, assist = false, hostUsed = false, contact = false,
+  wren = null, gar = {}, strikes = [], battles = 0, level = 'hard', hostUsed = false, contact = false,
 } = {}) {
   const sys = {};
   for (const id of SYSTEM_IDS) {
@@ -625,7 +678,7 @@ export function fixtureState({
   for (const id of hold) sys[id].owner = 'P';
   for (const id of SYSTEM_IDS) if (sys[id].owner === 'P' && id !== 'anchor') sys[id].gar = gar[id] ?? 1;
   return {
-    v: 1, seed, turn, sys,
+    v: 2, seed, turn, sys,
     bloom: { level: bloom, pips: 0 }, gather,
     reserves, favour: 2,
     accord: { stance, since: 0, hostUsed, offer: 'none' },
@@ -634,6 +687,6 @@ export function fixtureState({
     flags: { act: 1, wren: wrenState, wrenFavour: wrenState === 'saved', depot: false, ending: null },
     record: { battles, defeats: 0, streak: 0, reliefs: 0, restarts: 0 },
     seen: { beats: contact ? ['contact'] : [] },
-    assist,
+    level,
   };
 }

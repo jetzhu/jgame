@@ -8,6 +8,7 @@ import { nearestWalkable, walkAt } from './path.js';
 // game.js imports this module; these bindings are only used inside functions (ESM cycle is safe).
 import { canPlace, findPlacement, entity } from './game.js';
 
+// Ticks between two think() calls, by level (a seat's ai.lv.period, which a campaign may tune, wins).
 export const AI_PERIOD = { easy: 30, normal: 10, hard: 10 };
 
 const T2 = (n) => n * TILE * n * TILE; // squared tile distance in sub-tile units
@@ -19,26 +20,32 @@ const LV = {
     perBase: 11, maxWorkers: 13, perExt: 2, maxExt: 1, extAt: sec(300), maxProd: 2, prodPerHub: 2, qdepth: 1,
     first: sec(480), need: 900, ratio: 0, stage: false, group: 99, expandAt: -1, maxHubs: 1, retreat: false, focus: false,
     towers: 1, towerAt: sec(420), resAt: sec(600), res: ['w1'], resArmy: 0, margin: 2, perProd: 1, bank: 400,
-    rebuildHub: true, workerDefense: false, recallPct: 60, adapt: 1,
+    rebuildHub: true, workerDefense: false, recallPct: 60, adapt: 1, period: AI_PERIOD.easy, prodUp: 100, workUp: 100,
   },
   normal: {
     perBase: 16, maxWorkers: 52, perExt: 3, maxExt: 6, extAt: 0, maxProd: 7, prodPerHub: 3, qdepth: 2,
     first: sec(300), need: 1300, ratio: 13, stage: true, group: 4, expandAt: sec(330), maxHubs: 3, retreat: true, focus: false,
     towers: 9, towerAt: sec(240), resAt: 0, res: ['w1', 'a1', 'w2', 'a2'], resArmy: 16, margin: 3, perProd: 2, bank: 260,
-    rebuildHub: true, workerDefense: true, recallPct: 35, adapt: 1,
+    rebuildHub: true, workerDefense: true, recallPct: 35, adapt: 1, period: AI_PERIOD.normal, prodUp: 100, workUp: 100,
   },
   hard: {
     perBase: 17, maxWorkers: 64, perExt: 3, maxExt: 8, extAt: 0, maxProd: 10, prodPerHub: 4, qdepth: 2,
     first: sec(300), need: 1300, ratio: 13, stage: true, group: 4, expandAt: sec(300), maxHubs: 4, retreat: true, focus: true,
     towers: 9, towerAt: sec(240), resAt: 0, res: ['w1', 'a1', 'w2', 'a2'], resArmy: 16, margin: 3, perProd: 2, bank: 220,
-    rebuildHub: true, workerDefense: true, recallPct: 35, adapt: 2,
+    rebuildHub: true, workerDefense: true, recallPct: 35, adapt: 2, period: AI_PERIOD.hard, prodUp: 100, workUp: 100,
   },
 };
 
 // Keys a campaign scenario may override per computer seat (docs/CAMPAIGN.md 5.2). Values must be integers or booleans
-// (matching the type of the level's own value); anything else is ignored.
-export const AI_TUNE_KEYS = ['first', 'need', 'ratio', 'stage', 'group', 'maxWorkers', 'maxProd', 'maxHubs', 'expandAt', 'towers', 'towerAt', 'bank', 'retreat'];
+// (matching the type of the level's own value); anything else is ignored. The last three are the campaign's
+// difficulty levers (CAMPAIGN.md 4.18), and at their defaults they change nothing:
+//   period   ticks between two decisions (default AI_PERIOD of the level: 30 easy, 10 normal and hard)
+//   prodUp   production uptime in percent: below 100 an army structure that runs empty waits, on average, long enough
+//            to be busy only prodUp % of the time (as a person who forgets to queue), and queues one unit at a time
+//   workUp   the same for workers at the hubs
+export const AI_TUNE_KEYS = ['first', 'need', 'ratio', 'stage', 'group', 'maxWorkers', 'maxProd', 'maxHubs', 'expandAt', 'towers', 'towerAt', 'bank', 'retreat', 'period', 'prodUp', 'workUp'];
 const TUNE_MIN = -1, TUNE_MAX = 1000000;
+const TUNE_RANGE = { period: [1, 1200], prodUp: [1, 100], workUp: [1, 100] }; // keys with their own range
 
 /**
  * A computer player's state. ai.lv is the level's tuning merged once with the whitelisted `tune` overrides; think()
@@ -53,7 +60,7 @@ export function newAi(level, seed, seat, tune) {
       if (!Object.prototype.hasOwnProperty.call(tune, k)) continue;
       const v = tune[k];
       if (typeof base[k] === 'boolean') { if (typeof v === 'boolean') lv[k] = v; }
-      else if (Number.isSafeInteger(v)) lv[k] = clamp(v, TUNE_MIN, TUNE_MAX);
+      else if (Number.isSafeInteger(v)) lv[k] = clamp(v, ...(TUNE_RANGE[k] || [TUNE_MIN, TUNE_MAX]));
     }
   }
   return { level: name, rng: makeRng(((seed | 0) ^ Math.imul(seat + 1, 0x9e3779b1)) | 0), mem: {}, lv };
@@ -128,6 +135,7 @@ export function think(game, seat, ai, issue) {
   const S = scan(game, seat);
   if (!S.mine.length) return;
   const ctx = { game, seat, ai, issue, pl, lv, fx, m, S, res: { ore: 0, flux: 0 } };
+  idleGc(ctx);
   pending(ctx);
   homeAndRally(ctx);
   workers(ctx);
@@ -403,9 +411,54 @@ function nearestOreWorker(ctx, x, y, maxD2) {
   return best;
 }
 
+// ---------------------------------------------------------------- uptime (tune keys prodUp, workUp)
+
+const AVG_TIME = {};
+/** mean training time (ticks) of what structure type t trains */
+function avgTime(t) {
+  if (AVG_TIME[t] === undefined) {
+    const tr = TYPES[t].trains || [];
+    AVG_TIME[t] = tr.length ? Math.floor(tr.reduce((s, u) => s + TYPES[u].time, 0) / tr.length) : 0;
+  }
+  return AVG_TIME[t];
+}
+
+/**
+ * Below 100 % uptime a producer that is seen empty waits 0..2W ticks (uniform, from ai.rng) before it may be given
+ * work again, W = T * (100 - up) / up with T its mean training time: one unit at a time, it is then busy about up %
+ * of the time. m.idle = { [id]: tick from which it may be filled }; an entry goes when the producer is busy or gone.
+ * Never called at 100 % (the default), so the default draws nothing from ai.rng.
+ */
+function idleScan(ctx, list, up) {
+  const { m, game, ai } = ctx;
+  if (!m.idle) m.idle = {};
+  for (const p of list) {
+    if (p.queue.length) { delete m.idle[p.id]; continue; }
+    if (m.idle[p.id] === undefined) {
+      const W = Math.floor((avgTime(p.t) * (100 - up)) / up);
+      m.idle[p.id] = game.tick + rint(ai.rng, 2 * W + 1);
+    }
+  }
+}
+/** a producer still waiting out its idle time (uptime below 100 %) */
+const resting = (ctx, p) => !!ctx.m.idle && ctx.m.idle[p.id] !== undefined && ctx.game.tick < ctx.m.idle[p.id];
+const filled = (ctx, p) => { if (ctx.m.idle) delete ctx.m.idle[p.id]; };
+
+/** drop idle entries of producers that are gone (only kept while an uptime key is below 100) */
+function idleGc(ctx) {
+  const { m, S } = ctx;
+  if (!m.idle) return;
+  const live = {};
+  for (const p of S.prods) if (m.idle[p.id] !== undefined) live[p.id] = m.idle[p.id];
+  for (const h of S.hubs) if (m.idle[h.id] !== undefined) live[h.id] = m.idle[h.id];
+  m.idle = live;
+}
+
 function trainWorkers(ctx) {
   const { game, lv, S, issue, pl } = ctx;
   if (!S.hubs.length) return;
+  const slow = lv.workUp < 100;
+  if (slow) idleScan(ctx, S.hubs, lv.workUp);
   let target = 0;
   for (const hi of ctx.hubInfo) target += hi.cap;
   target += lv.perExt * ctx.activeExts.length;
@@ -413,14 +466,14 @@ function trainWorkers(ctx) {
   target = Math.min(target, lv.maxWorkers);
   let have = S.workers.length + S.qWorkers;
   const wt = FACTIONS[pl.faction].worker;
-  const depth = lv.qdepth >= 2 ? 2 : 1;
+  const depth = lv.qdepth >= 2 && !slow ? 2 : 1;
   for (const h of S.hubs) {
     if (have >= target) break;
-    if (h.queue.length >= depth) continue;
+    if (h.queue.length >= depth || (slow && resting(ctx, h))) continue;
     if (pl.ore - ctx.res.ore < TYPES[wt].cost.ore) break;
     const before = h.queue.length;
     issue({ t: 'train', ids: [h.id], type: wt });
-    if (h.queue.length > before) have++;
+    if (h.queue.length > before) { have++; if (slow) filled(ctx, h); }
   }
   void game;
 }
@@ -728,12 +781,14 @@ function trainArmy(ctx) {
   const { game, seat, lv, S, pl, issue, res } = ctx;
   if (!S.prods.length) return;
   const w = mixWeights(ctx);
-  // one free slot per producer; deeper queues only while the bank is large
-  for (let round = 0; round < lv.qdepth; round++) {
+  const slow = lv.prodUp < 100;
+  if (slow) idleScan(ctx, S.prods, lv.prodUp);
+  // one free slot per producer; deeper queues only while the bank is large (and never below full uptime)
+  for (let round = 0; round < (slow ? 1 : lv.qdepth); round++) {
     if (round > 0 && pl.ore - res.ore < 250) break;
     const cands = [];
     for (const p of S.prods) {
-      if (p.queue.length > round) continue;
+      if (p.queue.length > round || (slow && resting(ctx, p))) continue;
       for (const u of TYPES[p.t].trains) if (w[u] > 0 && hasTech(game, seat, TYPES[u].req)) cands.push([p, u]);
     }
     // greedy by deficit: the most wanted unit first; save for it when ore is short
@@ -751,7 +806,7 @@ function trainArmy(ctx) {
       if (ore >= T.cost.ore && flux >= T.cost.flux) {
         const before = p.queue.length;
         issue({ t: 'train', ids: [p.id], type: u });
-        if (p.queue.length > before) { S.sup[u] = (S.sup[u] || 0) + T.supply; S.armySup += T.supply; }
+        if (p.queue.length > before) { S.sup[u] = (S.sup[u] || 0) + T.supply; S.armySup += T.supply; if (slow) filled(ctx, p); }
         for (let i = cands.length - 1; i >= 0; i--) if (cands[i][0] === p) cands.splice(i, 1);
       } else if (ore >= T.cost.ore) {
         // flux is the bottleneck: try other units

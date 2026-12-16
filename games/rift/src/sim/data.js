@@ -9,17 +9,17 @@ export const FACTIONS = {
   forge: {
     id: 'forge', name: 'Forge Union', build: 'stay',
     blurb: 'Industrial, armoured and repairable. Engineers stay on site while they build, and can repair structures and machines.',
-    hub: 'f_hub', worker: 'f_worker', supply: 'f_supply', extractor: 'f_extract', tower: 'f_turret',
+    hub: 'f_hub', worker: 'f_worker', supply: 'f_supply', extractor: 'f_extract', tower: 'f_turret', salvage: 'Dismantle',
   },
   thorn: {
     id: 'thorn', name: 'Thornkin', build: 'morph', regen: true,
     blurb: 'A living swarm. Cheap, fast units; every creature and structure regenerates. Grubs become the structures they build.',
-    hub: 't_hub', worker: 't_worker', supply: 't_supply', extractor: 't_extract', tower: 't_spine',
+    hub: 't_hub', worker: 't_worker', supply: 't_supply', extractor: 't_extract', tower: 't_spine', salvage: 'Reabsorb',
   },
   lumen: {
     id: 'lumen', name: 'Lumen Accord', build: 'warp', shields: true,
     blurb: 'Radiant crystal beings. Expensive, powerful units protected by energy shields that recharge. Motes start a structure and it builds itself.',
-    hub: 'l_hub', worker: 'l_worker', supply: 'l_supply', extractor: 'l_extract', tower: 'l_obelisk',
+    hub: 'l_hub', worker: 'l_worker', supply: 'l_supply', extractor: 'l_extract', tower: 'l_obelisk', salvage: 'Recall',
   },
 };
 export const FACTION_IDS = Object.keys(FACTIONS);
@@ -85,7 +85,7 @@ export const TYPES = {
     weapon: { range: 0.2, dmg: 5, cd: 1.5, fx: 'bite' }, builds: ['t_hub', 't_supply', 't_extract', 't_den', 't_pool', 't_pit', 't_spire', 't_spine'] }),
   t_skitter: u({ name: 'Skitter', faction: 'thorn', hp: 45, cost: { ore: 40, flux: 0 }, time: 12, speed: 4.1, radius: 0.3, regen: 1,
     tags: ['light', 'bio'], hotkey: 'S', weapon: { range: 0.2, dmg: 6, cd: 0.6, fx: 'bite' } }),
-  t_spitter: u({ name: 'Spitter', faction: 'thorn', hp: 85, cost: { ore: 75, flux: 25 }, time: 18, speed: 3.0, radius: 0.35, regen: 1, req: ['t_pool'],
+  t_spitter: u({ name: 'Spitter', faction: 'thorn', hp: 85, cost: { ore: 75, flux: 25 }, time: 18, speed: 3.0, radius: 0.4, regen: 1, req: ['t_pool'],
     tags: ['light', 'bio'], hotkey: 'P', weapon: { range: 5, dmg: 11, cd: 0.9, air: true, fx: 'spit' } }),
   t_ravager: u({ name: 'Ravager', faction: 'thorn', hp: 320, armor: 1, cost: { ore: 150, flux: 75 }, supply: 3, time: 32, speed: 3.0, radius: 0.6, regen: 3,
     tags: ['armored', 'bio'], hotkey: 'R', weapon: { range: 0.4, dmg: 20, cd: 1.0, splash: 0.7, up: 2, fx: 'bite' } }),
@@ -149,6 +149,10 @@ export const RESOURCE = {
 export const SHIELD_DELAY = sec(7);
 export const SHIELD_RATE = 4; // shield points per second (units); buildings twice that. Must divide TPS (20).
 export const START_ORE = 50;
+/** Salvage (the faction's `salvage` verb): a finished structure is removed after SALVAGE_TIME and refunds
+ *  SALVAGE_PCT % of its cost (floor); structures the player did not pay for (`free`) refund nothing. */
+export const SALVAGE_TIME = sec(5);
+export const SALVAGE_PCT = 50;
 export const START_WORKERS = 8;
 
 /** Commands only the system (seat -1) may issue; the server drops them from clients. */

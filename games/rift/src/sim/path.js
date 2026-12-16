@@ -1,5 +1,10 @@
 // Flow fields over the tile grid: Dijkstra integration fields (Dial's bucket queue, costs 10/14, no corner cutting),
 // shared by every unit with the same goal, computed lazily and cached until the walkability grid changes.
+//
+// Two kinds of grid: the pather itself (every structure blocks: all units but workers use it) and one lazily made
+// seat view per player (seatView), where that player's own structures are walkable: the grid its workers use. A view
+// has the same shape as the pather (w, h, block, ver, bver, open), so every function here takes either; views share
+// the pather's field cache (keys prefixed by seat), per-tick build budget and settings.
 import { TILE } from './math.js';
 
 export const INF = 0x3fffffff;
@@ -18,30 +23,70 @@ export function makePather(w, h, terrain) {
   // cacheMax: fields kept; grace: ticks a field outlives a newly blocked tile (now = the game tick, set by step());
   // fieldBudget: builds allowed per tick (step() refills `budget`). Set `stats` to an object { hit, build, stale,
   // starved } of zeros to count getField outcomes (performance work; off in games).
+  // own: the owner seat of the structure on each tile (-1: none, or a resource); views: seat views made so far.
   const big = w * h > BIG;
   return {
     w, h, block, ver: 0, bver: 0, lazy: false, cache: new Map(), budget: 0, terrain, open: new Set(), // open: unfinished fields on `block`
     cacheMax: big ? 160 : 48, grace: big ? 40 : 0, now: 0, fieldBudget: big ? Math.max(4, Math.floor((10 * BIG) / (w * h))) : 10,
+    own: new Int8Array(w * h).fill(-1), views: [], kp: '', root: null,
   };
+}
+
+/** tile i of seat's view: the pather's value with the seat's own structure cleared (structures never sit on terrain) */
+const viewTile = (P, seat, i) => (P.own[i] === seat ? P.block[i] & ~2 : P.block[i]);
+
+/**
+ * The grid of `seat`'s workers: the seat's own structures are walkable, everything else blocks as in P. Made on first
+ * use and kept in step by setRect. Its fields go into P's cache under the key prefix `<seat>:`.
+ */
+export function seatView(P, seat) {
+  let V = P.views[seat];
+  if (V) return V;
+  const n = P.w * P.h, block = new Uint8Array(n);
+  for (let i = 0; i < n; i++) block[i] = viewTile(P, seat, i);
+  V = { w: P.w, h: P.h, block, ver: 0, bver: 0, open: new Set(), terrain: P.terrain, own: P.own, seat, kp: `${seat}:`, root: P };
+  P.views[seat] = V;
+  return V;
 }
 
 export const walkTile = (P, tx, ty) => tx >= 0 && ty >= 0 && tx < P.w && ty < P.h && P.block[ty * P.w + tx] === 0;
 export const walkAt = (P, x, y) => walkTile(P, Math.floor(x / TILE), Math.floor(y / TILE));
 
-export function setRect(P, tx, ty, w, h, on) {
-  if (P.open.size) {
-    // unfinished fields keep the grid they started on (see Field)
-    const old = P.block.slice();
-    for (const f of P.open) f.blk = old;
-    P.open.clear();
-  }
+/** unfinished fields keep the grid they started on (see Field): give them a copy before the grid changes */
+function detachOpen(G) {
+  if (!G.open.size) return;
+  const old = G.block.slice();
+  for (const f of G.open) f.blk = old;
+  G.open.clear();
+}
+
+/**
+ * Stamp (on) or clear a structure or resource footprint. `owner`: the structure's seat (-1, the default, for
+ * resources and anything that blocks every seat). Seat views follow: the owner's view does not change at all.
+ */
+export function setRect(P, tx, ty, w, h, on, owner = -1) {
+  detachOpen(P);
   for (let y = ty; y < ty + h; y++)
     for (let x = tx; x < tx + w; x++) {
       const i = y * P.w + x;
       if (on && P.block[i] === 0) P.bver++;
       P.block[i] = on ? P.block[i] | 2 : P.block[i] & ~2;
+      P.own[i] = on ? owner : -1;
     }
   P.ver++;
+  for (const V of P.views) {
+    if (!V) continue;
+    let changed = false;
+    for (let y = ty; y < ty + h; y++)
+      for (let x = tx; x < tx + w; x++) {
+        const i = y * P.w + x, v = viewTile(P, V.seat, i);
+        if (V.block[i] === v) continue;
+        if (!changed) { changed = true; detachOpen(V); }
+        if (V.block[i] === 0) V.bver++;
+        V.block[i] = v;
+      }
+    if (changed) V.ver++;
+  }
 }
 
 /** nearest walkable tile to (tx, ty) by a square spiral; returns [tx, ty] or null */
@@ -66,24 +111,25 @@ export function nearestWalkable(P, tx, ty, maxR = 12) {
  * seeds; otherwise the walkable cells around it are. Returns null when the per-tick budget is spent.
  */
 export function getField(P, x0, y0, x1, y1) {
-  const key = `${x0},${y0},${x1},${y1}`;
-  let f = P.cache.get(key);
-  if (f && (f.ver === P.ver || (P.lazy && (f.bver === P.bver || P.now - f.at < P.grace)))) {
-    P.cache.delete(key);
-    P.cache.set(key, f);
-    if (P.stats) P.stats.hit++;
+  const R = P.root || P; // cache, budget and settings live on the pather (a seat view shares them)
+  const key = `${P.kp}${x0},${y0},${x1},${y1}`;
+  let f = R.cache.get(key);
+  if (f && (f.ver === P.ver || (R.lazy && (f.bver === P.bver || R.now - f.at < R.grace)))) {
+    R.cache.delete(key);
+    R.cache.set(key, f);
+    if (R.stats) R.stats.hit++;
     return f;
   }
-  if (P.budget <= 0) { if (P.stats) P.stats[f ? 'stale' : 'starved']++; return f || null; } // stale field is better than none
-  P.budget--;
-  if (P.stats) P.stats.build++;
+  if (R.budget <= 0) { if (R.stats) R.stats[f ? 'stale' : 'starved']++; return f || null; } // stale field is better than none
+  R.budget--;
+  if (R.stats) R.stats.build++;
   f = buildField(P, x0, y0, x1, y1);
   f.ver = P.ver;
   f.bver = P.bver;
-  f.at = P.now;
-  P.cache.delete(key);
-  P.cache.set(key, f);
-  if (P.cache.size > P.cacheMax) P.cache.delete(P.cache.keys().next().value);
+  f.at = R.now;
+  R.cache.delete(key);
+  R.cache.set(key, f);
+  if (R.cache.size > R.cacheMax) R.cache.delete(R.cache.keys().next().value);
   return f;
 }
 

@@ -854,10 +854,10 @@ export const EPILOGUE = {
   record: {
     title: 'Record',
     turns: 'Turns', battles: 'Battles', defeats: 'Defeats', reliefs: 'Relief accepted', restarts: 'Restarts',
-    favour: 'Board favour at the end', assist: 'Assist was on',
+    favour: 'Board favour at the end',
   },
   medals: {
-    gold: { name: 'Gold', text: '9 turns or fewer, no defeat, no relief accepted, Assist off.' },
+    gold: { name: 'Gold', text: '9 turns or fewer, no defeat, no relief accepted, never on Easy.' },
     silver: { name: 'Silver', text: '12 turns or fewer, at most two defeats.' },
     bronze: { name: 'Bronze', text: 'The Throat is taken.' },
   },
@@ -1178,16 +1178,51 @@ export const TERMS = {
   wrenDeadline: { term: 'Wren Hold', text: 'Wren Hold falls after turn 6 unless you relieve it.' },
 };
 
+// ---------------------------------------------------------------- difficulty levels (4.18)
+// The names and help of the three levels (campaign menu, new campaign card, star map, epilogue), and the labels of
+// the Why? rows that buildBattle writes for them. {level} is the level's name.
+export const LEVEL_TEXT = {
+  title: 'Difficulty',
+  pick: 'How hard should the enemy fight? You can change this between battles in the campaign menu.',
+  easy: {
+    name: 'Easy',
+    help: 'For a first campaign. Enemy commanders think and build slower, start smaller and attack later. You start with 200 more ore and a Gun Turret, your main base trains workers on its own (always leaving supply for your army), and battles start at ¾ speed. No Gold medal.',
+  },
+  standard: {
+    name: 'Standard',
+    help: 'The campaign as it is meant to be played. Enemy commanders think and build at a person\'s pace, start a fifth weaker than on Hard, and none plays above Elite.',
+  },
+  hard: {
+    name: 'Hard',
+    help: 'Enemy commanders at full speed and full strength. A campaign finished entirely on Hard is marked on its medal.',
+  },
+  rows: {
+    cut: '{level}: {pct}% less ore, flux and units',
+    towers: ', {n} of {of} towers fewer',
+    shift: '{level}: an {from} commander, playing as {to}',
+    slow: '{level}: decides every {sec} s, builds {up}% of the time',
+    gatherNote: ' ({level}: {what})',
+    gather: 'counts as {n}',
+    gatherNone: 'does not count',
+    gatherOre: 'its ore, no Ravagers',
+    pre: 'a Gun Turret',
+    auto: '{level}: workers trained automatically up to {n}',
+  },
+  map: 'Difficulty: {level}',
+  lowest: 'Lowest difficulty',
+  hardMark: 'Hard',
+};
+
 export const UI = {
   campaign: 'Campaign',
   continueTurn: 'Continue campaign: turn {turn}',
   menu: {
     continue: 'Continue', newCampaign: 'New campaign', newConfirm: 'Start a new campaign? The current one is lost.',
     replayTutorial: 'Replay tutorial', comms: 'Comms', commsAll: 'All', commsStory: 'Story only', commsOff: 'Off',
-    assist: 'Assist', assistHelp: 'Every battle starts with 200 more ore and a Gun Turret, and no enemy attacks before 6:00. Rules out Gold.',
     reset: 'Reset progress', resetConfirm: 'Erase the campaign and start over?',
   },
   orders: 'Orders',
+  menuShort: 'Change in Menu',
   standBy: 'Stand by',
   launch: 'LAUNCH', relieve: 'RELIEVE', relieveFavour: 'RELIEVE · Board favour −1', defend: 'DEFEND', fortify: 'FORTIFY (+2 Garrison)',
   postReserve: 'Post a Reserve', commitReserve: 'Commit a Reserve ({n} held)', callHost: 'Call the Accord host',

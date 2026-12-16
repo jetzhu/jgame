@@ -5,7 +5,8 @@ An original real-time strategy game for the browser, with no login: https://jgam
 Gather ore and flux, build supply, production and research structures, train an army and destroy every enemy
 structure. There are three asymmetric factions. Forge Union is industrial and repairable, and its workers stay on
 site to build. Thornkin is a regenerating swarm whose workers become the structures they build. Lumen Accord has
-shielded crystal units, and its structures build themselves. Play single player against 1–7 computer players
+shielded crystal units, and its structures build themselves. Workers can walk through your own structures (no
+other unit can, and nobody walks through another player's). Play single player against 1–7 computer players
 (Easy, Normal, Hard), or online with 2–8 seats mixing friends and computer players in any team split.
 All factions, units, art, maps and sounds are original.
 
@@ -22,7 +23,11 @@ hold around a target sets the battle: starting ore, a forward base, the enemy's 
 all shown on a target card with threat marks before you commit. Enemy strikes are announced a turn ahead, the Bloom
 clock strengthens the swarm until Rootfall falls, and the Union Board and the Lumen Accord offer help at a price.
 Briefings, radio lines in battle, debriefs, act cards, three endings and an epilogue tell the story. Progress is
-saved locally, including a battle in progress, and the campaign cannot be lost. Seven new maps were made for it
+saved locally, including a battle in progress, and the campaign cannot be lost. Three difficulty levels (Easy,
+Standard, Hard) are picked when a campaign starts and can be changed between battles: Easy makes enemy commanders
+slower and weaker, trains your workers for you and starts battles at ¾ speed; Standard (the default) plays the
+enemy at a person's pace; Hard is the campaign as first balanced
+against a computer stand-in playing at machine speed. Seven new maps were made for it
 (Kettle Yard, Tallow Drift, Pale Ford, Crater Rim, Muster Yard, Glass Verge, The Throat); they are also offered in
 skirmish and online play.
 
@@ -51,7 +56,8 @@ src/campaign/  the campaign rules (pure, no DOM, tested in Node like the sim; do
 src/client/    browser UI: main.js (screens, lobby), play.js (input, camera, loop), render.js (frame layers),
                terrain*.js / art*.js / fx*.js (procedural art: ground, units+structures+icons, effects),
                hud.js (minimap, panel, command card), vision.js (fog), session.js (local + lockstep net, resume),
-               audio.js, gallery.js (debug art scenes)
+               audio.js, gallery.js (debug art scenes), card.js (command card slots, the Salvage plan),
+               wallin.js (the wall-in warning and walled-in tip floods)
                campaign: campaign.js (controller), campaign-flow.js (its pure parts), starmap.js (star map, target
                card, report), comms.js (radio panel, briefing, debrief), tutorial-ui.js (tutorial panel,
                highlights), portraits.js (speaker portraits, site icons, threat marks)
@@ -71,13 +77,15 @@ PORT=3203 node server.js        # http://127.0.0.1:3203/
 node scripts/aimatch.mjs        # AI-vs-AI balance runs
 npm run campaignsim -- case brink --hold cinder --both   # one campaign battle, both stand-in profiles
 npm run campaignsim -- odds --jobs 3   # every measured battle of CAMPAIGN.md 6 and 9.3 against the 9.2 targets
+npm run campaignsim -- odds --levels --level easy --stand casual --jobs 3   # a level against the casual stand-in (9.5)
 npm run campaignsim -- policy all      # whole campaigns played by scripted strategies
 npm run e2e                     # browser smoke test (needs Chrome; not part of CI)
 ```
 
 `#debug` in the URL exposes `window.__rift` (and `window.__riftCampaign` for the campaign) for automated browser
 tests. `campaignsim` is not part of CI: it plays real games (minutes to hours), and every option is listed in its
-header. Balance changes to the campaign are measured with it and recorded in `docs/CAMPAIGN.md` section 9.3.
+header. Balance changes to the campaign are measured with it and recorded in `docs/CAMPAIGN.md` sections 9.3 (Hard)
+and 9.5 (the difficulty levels).
 
 ## How online play works
 

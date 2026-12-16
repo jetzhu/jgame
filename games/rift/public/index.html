@@ -8,14 +8,14 @@
   <meta name="theme-color" content="#0b1016">
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
   <!-- home-screen play (TOUCH.md 6.7) -->
-  <link rel="manifest" href="manifest.json?v=a97513a63e">
+  <link rel="manifest" href="manifest.json?v=204336f73a">
   <link rel="apple-touch-icon" href="icon-180.png">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="Rift">
-  <link rel="stylesheet" href="style.css?v=a97513a63e">
-  <link rel="stylesheet" href="starmap.css?v=a97513a63e">
+  <link rel="stylesheet" href="style.css?v=204336f73a">
+  <link rel="stylesheet" href="starmap.css?v=204336f73a">
 </head>
 <body>
   <canvas id="game"></canvas>
@@ -121,9 +121,19 @@
       <button class="big" id="cmpNew">New campaign</button>
       <button class="big" id="cmpTutorial">Replay tutorial</button>
       <div class="setrow"><span id="cmpCommsLabel">Comms</span><div class="seg" id="cmpComms"><button data-comms="all">All</button><button data-comms="story">Story only</button><button data-comms="off">Off</button></div></div>
-      <div class="setrow"><span id="cmpAssistLabel">Assist</span><div class="seg"><button id="cmpAssist">Off</button></div></div>
-      <p class="dim small" id="cmpAssistHelp"></p>
+      <div class="setrow" id="cmpLevelRow" hidden><span id="cmpLevelLabel">Difficulty</span><div class="seg" id="cmpLevel"><button data-level="easy">Easy</button><button data-level="standard">Standard</button><button data-level="hard">Hard</button></div></div>
+      <p class="dim small" id="cmpLevelHelp" hidden></p>
       <div class="row"><button class="big" data-back>Back</button><button class="big danger" id="cmpReset" hidden>Reset progress</button></div>
+    </div>
+  </section>
+
+  <!-- ===================== new campaign: the difficulty (docs/CAMPAIGN.md 4.18, campaign.js) ===================== -->
+  <section class="screen" id="cmpnew" hidden>
+    <div class="card cmpmenu">
+      <h2 id="newTitle">New campaign</h2>
+      <p class="dim small" id="newPick"></p>
+      <div id="newLevels" class="levels"></div>
+      <div class="row"><button class="big" id="newBack">Back</button></div>
     </div>
   </section>
 
@@ -302,7 +312,7 @@
     <div class="card">
       <h2 id="menuTitle">Paused</h2>
       <button class="big primary" id="menuResume">Resume</button>
-      <div class="row speed" id="speedRow"><span>Speed</span><button data-speed="0.5">½×</button><button data-speed="1">1×</button><button data-speed="1.5">1½×</button><button data-speed="2">2×</button></div>
+      <div class="row speed" id="speedRow"><span>Speed</span><button data-speed="0.5">½×</button><button data-speed="0.75">¾×</button><button data-speed="1">1×</button><button data-speed="1.5">1½×</button><button data-speed="2">2×</button></div>
       <button class="big" id="menuSound">🔊 Sound on</button>
       <p class="dim small touchonly" id="silentHint">No sound? Check the silent switch.</p>
       <div class="setrow touchonly" id="ctlRow"><span>Controls</span><div class="seg"><button id="menuConfirm" aria-pressed="false" title="An order tap needs a second tap on the same spot">Confirm orders</button><button id="menuBattery" aria-pressed="false">Battery saver</button><button id="menuFull" hidden>Full screen</button></div></div>
@@ -321,6 +331,6 @@
 
   <div id="toast" hidden></div>
   <noscript><p class="noscript">Rift Command needs JavaScript.</p></noscript>
-  <script type="module" src="app.js?v=a97513a63e"></script>
+  <script type="module" src="app.js?v=204336f73a"></script>
 </body>
 </html>

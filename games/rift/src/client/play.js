@@ -19,6 +19,8 @@ import { createGestures, createTouchGuard, G, rejectTouch } from './gestures.js'
 import { HIT, rankPick, tapIntent, tapLabel, confirmStep, CONFIRM } from './picking.js';
 import { createCoach, loadTouchPrefs, saveTouchPrefs } from './coach.js';
 import { laneMode } from './lane.js';
+import { createWallCheck } from './wallin.js';
+import { salvageWords } from './card.js';
 
 const EDGE = 10;
 const MAX_PIXELS = 2.6e6; // backing-store cap on the touch UI (TOUCH.md 6.6)
@@ -104,6 +106,11 @@ export class GameUI {
     this.pendingSites = []; // spots just ordered (Queue placement skips them): { tx, ty, w, h, t }
     this.ghostDrag = null; // { ox, oy, x, y }: grab offset and finger while the ghost is dragged
     this.ghostFlash = 0; // the ghost outline flashes red until this time (an invalid ✓)
+    this.wall = createWallCheck(); // the wall-in warning while placing and the walled-in tip (wallin.js)
+    this.wallMemo = null; // { key, wall }: the warning for the ghost's tile, recomputed when the tile or the grid changes
+    this.wallAck = null; // { type, tx, ty, until }: a refused spot; a second click or ✓ there (within 4 s) builds anyway
+    this.wallTip = false; // the walled-in tip was shown (once per game)
+    this.wallTipT = 0;
     this.marks = []; // map marks: { x, y, r (tiles), color } in world sub-tiles; off screen they get an edge arrow
     this.client = (session.setup && session.setup.scenario && session.setup.scenario.client) || null;
     // camera starts on our base
@@ -215,6 +222,49 @@ export class GameUI {
   send(cmd) {
     if (this.spectator) return;
     this.session.send(cmd);
+    if (!this.wallTip && cmd && (cmd.t === 'move' || cmd.t === 'attack' || cmd.t === 'smart') && Number.isInteger(cmd.x) && Number.isInteger(cmd.y)) this.checkWalledIn(cmd);
+  }
+  /** the walled-in tip: own army units ordered somewhere only their own structures keep them from (once per game) */
+  checkWalledIn(cmd) {
+    const now = performance.now();
+    if (now - this.wallTipT < 400) return; // a burst of orders checks once
+    this.wallTipT = now;
+    const t = cmd.target ? this.game.byId.get(cmd.target) : null;
+    if (t && t.owner === this.seat) return;
+    if (!this.wall.walledIn(this.game, this.seat, cmd.ids, cmd.x, cmd.y)) return;
+    this.wallTip = true;
+    this.hud.message('Your base is walled in. Select a structure and use Salvage.', 'warn', 7000);
+    sfx('error');
+  }
+  /** the Salvage button (card or hold card): one command per structure; start or stop as the plan says */
+  salvage(sv) {
+    if (!sv || !sv.ids.length) return;
+    // on: the state asked for, so a press repeated while the first is still in flight (online) does nothing
+    const on = sv.mode !== 'stop';
+    for (const id of sv.ids) this.send({ t: 'salvage', id, on });
+    for (const id of sv.ids) { const e = this.game.byId.get(id); if (e) this.flashPick(e, sv.mode === 'stop' ? '#5dff86' : '#ffb347', 500); }
+    sfx(sv.mode === 'stop' ? 'select' : 'place');
+  }
+  /** would a structure of `type` at (tx, ty) wall the main base in? Memoised per tile and grid version */
+  ghostWall(type, tx, ty) {
+    if (this.seat < 0) return false;
+    const key = `${type}:${tx}:${ty}:${this.game.P.ver}`;
+    if (!this.wallMemo || this.wallMemo.key !== key) this.wallMemo = { key, wall: this.wall.blocksExit(this.game, this.seat, type, tx, ty) };
+    return this.wallMemo.wall;
+  }
+  /** a placement that walls the base in: the first try is refused with the warning, a second on the same spot builds */
+  wallRefuses(type, tx, ty, touch) {
+    const a = this.wallAck;
+    this.wallAck = null; // any build (here or elsewhere) uses the acknowledgement up
+    if (!this.ghostWall(type, tx, ty)) return false;
+    const now = performance.now();
+    if (a && a.type === type && a.tx === tx && a.ty === ty && now < a.until) return false;
+    // the refusal holds for a few seconds and while this placement lasts (setMode clears it)
+    this.wallAck = { type, tx, ty, until: now + 4000 };
+    this.hud.message(`This blocks your base exit. ${touch ? 'Tap ✓ again' : 'Click again'} to build anyway.`, 'warn', 3500);
+    sfx('error');
+    this.ghostFlash = performance.now() + 400;
+    return true;
   }
   selected() {
     const out = [];
@@ -234,6 +284,8 @@ export class GameUI {
     this.hud.updatePanel(true);
   }
   setMode(m) {
+    // leaving placement (Escape, another mode, another structure type) forgets a refused wall-in spot
+    if (this.wallAck && (!m || m.k !== 'build' || m.type !== this.wallAck.type)) this.wallAck = null;
     this.mode = m;
     if (!m || m.k !== 'build') { this.place = null; this.ghostDrag = null; }
     this.canvas.style.cursor = m ? 'crosshair' : '';
@@ -777,6 +829,7 @@ export class GameUI {
       if (!gh.ok) { this.hud.message('Cannot build there', 'warn'); sfx('error'); return; }
       const workers = this.ownSelected().filter((e) => (TYPES[e.t].builds || []).includes(m.type));
       if (!workers.length) { this.setMode(null); return; }
+      if (this.wallRefuses(m.type, gh.tx, gh.ty, false)) return;
       const q = shift || this.queue;
       this.send({ t: 'build', ids: workers.map((e) => e.id), type: m.type, tx: gh.tx, ty: gh.ty, q });
       sfx('place');
@@ -957,6 +1010,7 @@ export class GameUI {
     }
     const workers = this.ownSelected().filter((e) => (TYPES[e.t].builds || []).includes(p.type));
     if (!workers.length) { this.placeCancel(); return; }
+    if (this.wallRefuses(p.type, p.tx, p.ty, true)) return;
     const T = TYPES[p.type];
     this.send({ t: 'build', ids: workers.map((e) => e.id), type: p.type, tx: p.tx, ty: p.ty, q: this.queue });
     sfx('place');
@@ -1538,6 +1592,7 @@ export class GameUI {
     const P = this.place;
     const ghost = P ? { ...this.ghostAtTile(P.type, P.tx, P.ty), ok: P.ok, outline: true, flash: now < this.ghostFlash }
       : this.mode && this.mode.k === 'build' && mouseLive ? this.ghostAt(this.mouse.x, this.mouse.y) : null;
+    if (ghost && ghost.ok) ghost.wall = this.ghostWall(ghost.type, ghost.tx, ghost.ty);
     const selSet = new Set(this.sel);
     // the battery saver draws every second frame while frames are fast (about 30 fps); the simulation is unaffected
     this.skipDraw = this.battery && dt < 25 && !this.skipDraw;
@@ -1715,6 +1770,14 @@ export class GameUI {
           break;
         case 'research':
           if (ev.owner === seat) { this.hud.message('Research complete'); sfx('built'); }
+          break;
+        case 'salvaged':
+          if (ev.owner === seat) {
+            const W = salvageWords(g.players[seat].faction);
+            const got = [ev.ore ? `+${ev.ore} ore` : '', ev.flux ? `+${ev.flux} flux` : ''].filter(Boolean).join(', ');
+            this.hud.message(`${TYPES[ev.t].name} ${W.past}${got ? `: ${got}` : ''}`, 'info', 2600, { x: ev.x, y: ev.y });
+            if (onScreen(ev.x, ev.y)) sfx('built');
+          }
           break;
         case 'defeat':
           this.hud.message(`${g.players[ev.owner].name} has been defeated`, ev.owner === seat ? 'danger' : 'info');
