@@ -11,9 +11,9 @@ Priorities: **M** = must have for the first release, **S** = should have, **C** 
 
 | ID | Requirement | Pri |
 |---|---|---|
-| P1 | Single player skirmish: the player against 1 to 3 computer opponents on any map, with no network needed. | M |
-| P2 | Online multiplayer: 2 to 4 seats per game. Each seat is a human, a computer player at a chosen difficulty, open, or closed. | M |
-| P3 | Teams: free-for-all, or any team split the map allows (1v1, 2v2, 1v2, 1v1v1, 3v1 and so on). Allies share vision. | M |
+| P1 | Single player skirmish: the player against 1 to 7 computer opponents on any map, with no network needed. | M |
+| P2 | Online multiplayer: 2 to 8 seats per game. Each seat is a human, a computer player at a chosen difficulty, open, or closed. | M |
+| P3 | Teams: free-for-all, or any team split the map allows (1v1, 2v2, 1v2, 1v1v1, 3v1, 4v4, 2v2v2v2 and so on). Allies share vision. | M |
 | P4 | Three computer difficulties: Easy, Normal and Hard. Hard should beat Easy reliably, and Easy should lose to a new player who builds an army. | M |
 | P5 | No accounts. A game is joined through a share link (`#room=XXXX`) or a public lobby list. | M |
 | P6 | A dropped player can rejoin the same seat within 2 minutes. If they don't, or if they leave, a computer player takes over their side. | M |
@@ -35,7 +35,7 @@ Priorities: **M** = must have for the first release, **S** = should have, **C** 
 | G8 | Orders: move, attack (unit or attack-move), stop, hold position, gather, return cargo, build, repair (Forge), rally points, shift-queued orders, and a smart right-click. | M |
 | G9 | Victory: a team loses when its players have no structures left (or all of them surrendered). The game ends when one team is left. | M |
 | G10 | Fog of war: unexplored areas are black, explored but unseen areas are dimmed and show the last known structures, and enemy units show only inside allied vision. | M |
-| G11 | Maps: at least three original maps (a 2-player duel, a 2-player map with expansions, and a 4-player map). Each is symmetric, every start can reach every other by ground, and each start has a main base and a nearby expansion. | M |
+| G11 | Maps: at least three original maps (a 2-player duel, a 2-player map with expansions, and a 4-player map), plus 8-player maps. Each is symmetric (turns, and for 8 players also mirrors, so every start is an exact image of every other), every start can reach every other by ground, and each start has a main base and a nearby expansion. | M |
 
 ## 3. Interface
 
@@ -56,7 +56,7 @@ Priorities: **M** = must have for the first release, **S** = should have, **C** 
 | N1 | Determinism: the simulation must give bit-identical results in every browser and in Node from the same seed and command stream. It uses only integers, seeded random numbers and fixed iteration order. | M |
 | N2 | Performance: 60 fps rendering with 400 units on a mid-range laptop. A 4-player game with computer players simulates at 20× real time or faster headless (needed by the tests). | M |
 | N3 | Network: input latency of about 150 ms or less on a normal connection. Bandwidth per client stays under 5 KB/s outside bursts. A slow or lagging client never stalls the others. | M |
-| N4 | Server: in-memory rooms, close to zero CPU (it relays commands and never simulates), at most 30 rooms and 4 seats per room, message size and rate limits, and no learner or personal data. | M |
+| N4 | Server: in-memory rooms, close to zero CPU (it relays commands and never simulates), at most 30 rooms and 8 seats per room, message size and rate limits, and no learner or personal data. | M |
 | N5 | Security: the server stamps each command with the sender's seat, so nobody can command another player's units. The simulation checks every command (ownership, cost, tech, placement) and ignores invalid ones. | M |
 | N6 | Fits the jgame monorepo: self-contained `games/rift/`, `npm run build` and `npm test` pass inside `tools/check.sh` with no network or browser, a systemd unit on port 3103, a Caddy route, a landing page card, and GPL-3.0-or-later with a source tarball. | M |
 | N7 | Desync detection: clients report a state hash every 50 turns, and the server tells the room if they disagree. | S |

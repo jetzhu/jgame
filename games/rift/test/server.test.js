@@ -134,7 +134,7 @@ test('websocket: create, join, computer seat, start, and a command relayed with 
       [
         ['Alice', 'forge', 0, null],
         ['Bob', 'lumen', 1, null],
-        ['Computer (Easy)', 'forge', 2, 'easy'],
+        ['Computer 3 (Easy)', 'forge', 2, 'easy'],
       ],
     );
     assert.equal(sa.turnMs, 100);

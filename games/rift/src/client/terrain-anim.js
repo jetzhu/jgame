@@ -9,6 +9,8 @@ import { FBM, hash2, samp1 } from './terrain-noise.js';
 const CS = 8; // tiles per anim cell
 const MR = 10; // frame px per tile
 const NF = 8; // frames per loop
+const GLINTS_MAX = 1500; // water glints considered per frame (about 40 % of them are lit at a time)
+const LAVA_BUILDS = 2; // lava cells whose frames may be built per drawn frame (about 2-4 ms each in software)
 
 const cache = new WeakMap();
 
@@ -114,11 +116,18 @@ export function lavaAnim(ctx, a, cx, cy, z, W, H, now) {
   ctx.save();
   ctx.globalCompositeOperation = 'lighter';
   ctx.imageSmoothingEnabled = true;
+  // frames are built the first time a cell comes into view, a few per drawn frame, so a first zoom-out over a big
+  // lava field never stalls one frame; a cell not built yet just shows no heat pulse for a few frames
+  let builds = LAVA_BUILDS;
   for (let y = y0; y <= y1; y++)
     for (let x = x0; x <= x1; x++) {
       const c = a.cells.get(y * 1000 + x);
       if (!c) continue;
-      if (!c.frames) c.frames = frames(a, c);
+      if (!c.frames) {
+        if (builds <= 0) continue;
+        builds--;
+        c.frames = frames(a, c);
+      }
       if (!c.frames.length) continue;
       const sx = (x * CS - cx) * z, sy = (y * CS - cy) * z;
       ctx.globalAlpha = alpha * (1 - mix);
@@ -134,13 +143,21 @@ export function waterAnim(ctx, a, cx, cy, z, W, H, now) {
   const x0 = Math.max(0, Math.floor(cx / CS)), x1 = Math.floor((cx + W / z) / CS);
   const y0 = Math.max(0, Math.floor(cy / CS)), y1 = Math.floor((cy + H / z) / CS);
   const sw = Math.max(5, z * 0.42), sh = sw * 0.5, spr = a.sprite;
+  // a big lake seen from far holds thousands of glints: draw at most about GLINTS_MAX of them (every n-th one)
+  let total = 0;
+  for (let y = y0; y <= y1; y++)
+    for (let x = x0; x <= x1; x++) {
+      const l = a.glints.get(y * 1000 + x);
+      if (l) total += l.length;
+    }
+  const stride = 4 * Math.max(1, Math.ceil(total / 4 / GLINTS_MAX));
   ctx.save();
   ctx.globalCompositeOperation = 'lighter';
   for (let y = y0; y <= y1; y++)
     for (let x = x0; x <= x1; x++) {
       const l = a.glints.get(y * 1000 + x);
       if (!l) continue;
-      for (let i = 0; i < l.length; i += 4) {
+      for (let i = 0; i < l.length; i += stride) {
         const w = Math.cos(ph + l[i + 2]);
         if (w < 0.35) continue;
         const b = (w - 0.35) / 0.65;

@@ -3,12 +3,11 @@
 import { TILE, TPS, isqrt, dist2, hmix, makeRng, rint, clamp, scaleTo, sec, tiles } from './math.js';
 import { TYPES, FACTIONS, UPGRADES, RESOURCE, MAX_SUPPLY, QUEUE_MAX, SHIELD_DELAY, SHIELD_RATE, START_ORE, START_WORKERS, COLORS, hasTech } from './data.js';
 import { getMap } from './maps.js';
-import { makePather, walkTile, walkAt, stepWalkable, setRect, nearestWalkable, getField, steerPoint, lineWalkable, INF } from './path.js';
+import { makePather, walkTile, walkAt, stepWalkable, setRect, nearestWalkable, getField, fieldDist, steerPoint, lineWalkable, INF } from './path.js';
 import { think as aiThink, newAi, AI_PERIOD } from './ai.js';
 
 const CELL = 4 * TILE; // spatial hash cell
 const ACQUIRE_EVERY = 4;
-const FIELD_BUDGET = 10;
 const HALF = TILE / 2;
 const ORDER_MAX = 16;
 const SHIELD_EVERY = Math.max(1, Math.floor(TPS / SHIELD_RATE)); // ticks per shield point (units; buildings get 2)
@@ -189,9 +188,16 @@ function placeUnit(game, t, owner, x, y) {
   return spawnUnit(game, t, owner, x, y);
 }
 
-function startOrder(n, seats) {
+// 8-start maps (sym 8) list starts clockwise, start i + 4 opposite start i, and starts 2i, 2i + 1 are the neighbours
+// that share a valley, plateau or sector. Fewer seats spread out: one seat per pair first (2: opposite, 4: one per
+// quarter), then whole pairs, so every seat's nearest rival is equally far wherever the map allows it.
+const ORDER8 = { 2: [0, 4], 3: [0, 2, 4], 4: [0, 2, 4, 6], 5: [0, 2, 4, 5, 6], 6: [0, 1, 2, 3, 4, 5] };
+
+/** start slot of each seat when no campaign kit picks them (exported for tests) */
+export function startOrder(n, seats) {
   if (n === 4 && seats === 2) return [0, 2];
   if (n === 4 && seats === 3) return [0, 1, 2];
+  if (n === 8 && ORDER8[seats]) return ORDER8[seats];
   return Array.from({ length: n }, (_, i) => i);
 }
 
@@ -725,7 +731,8 @@ function kill(game, e, by) {
 
 function buildHash(game) {
   const cw = Math.ceil((game.map.w * TILE) / CELL), ch = Math.ceil((game.map.h * TILE) / CELL);
-  if (!game.hash || game.hash.cw !== cw) game.hash = { cw, ch, cells: Array.from({ length: cw * ch }, () => []) };
+  // cells: every owned entity; sep: scratch cells for separate()
+  if (!game.hash || game.hash.cw !== cw) game.hash = { cw, ch, cells: Array.from({ length: cw * ch }, () => []), sep: Array.from({ length: cw * ch }, () => []) };
   const H = game.hash;
   for (const c of H.cells) if (c.length) c.length = 0;
   for (const e of game.ents) {
@@ -774,7 +781,8 @@ export function makeApi(game) {
 export function step(game) {
   if (game.over) return;
   game.events = [];
-  game.P.budget = FIELD_BUDGET;
+  game.P.budget = game.P.fieldBudget;
+  game.P.now = game.tick;
   buildHash(game);
   // 1. computer players
   for (const pl of game.players) {
@@ -1126,7 +1134,7 @@ function moveTo(game, e, gx, gy, o, reach = 0) {
     const f = getField(game.P, gtx, gty, gtx + 1, gty + 1);
     const sp = f && steerPoint(game.P, f, e.x, e.y);
     if (sp) { sx = sp[0]; sy = sp[1]; }
-    else if (f && f.dist[Math.floor(e.y / TILE) * game.P.w + Math.floor(e.x / TILE)] === 0) { e.arrived = true; return true; } // goal tile unreachable: closest point reached
+    else if (f && fieldDist(f, Math.floor(e.x / TILE), Math.floor(e.y / TILE)) === 0) { e.arrived = true; return true; } // goal tile unreachable: closest point reached
   }
   stepToward(game, e, sx, sy, false);
   if (e.stuck > TPS * 3) { e.stuck = 0; return true; } // give up
@@ -1175,15 +1183,27 @@ function separate(game) {
   const H = game.hash;
   // rebuild positions are slightly stale (hash built at tick start); fine for soft separation
   for (const e of game.ents) e.contact = false;
+  // Only units that can push take part: dead units, units inside an extractor and workers on the job (they pass
+  // through everyone) never do, and none of that changes during separation, so filter the cells once (same order).
+  const cells = H.sep;
+  for (let c = 0; c < cells.length; c++) {
+    const out = cells[c];
+    out.length = 0;
+    for (const e of H.cells[c]) if (!e.dead && e.orders && !e.inside && !gathering(e)) out.push(e);
+  }
   for (const a of game.ents) {
-    if (a.dead || !a.orders || a.inside) continue;
+    if (a.dead || !a.orders || a.inside || gathering(a)) continue;
     const Ta = TYPES[a.t];
     const ra = Ta.radius;
     const cx = clamp(Math.floor(a.x / CELL), 0, H.cw - 1), cy = clamp(Math.floor(a.y / CELL), 0, H.ch - 1);
     for (let yy = Math.max(0, cy - 1); yy <= Math.min(H.ch - 1, cy + 1); yy++)
-      for (let xx = Math.max(0, cx - 1); xx <= Math.min(H.cw - 1, cx + 1); xx++)
-        for (const b of H.cells[yy * H.cw + xx]) {
-          if (b.id <= a.id || b.dead || !b.orders || b.inside) continue;
+      for (let xx = Math.max(0, cx - 1); xx <= Math.min(H.cw - 1, cx + 1); xx++) {
+        // cells keep the entity order (ascending ids): start at the first id above a's
+        const list = cells[yy * H.cw + xx];
+        let lo = 0, hi = list.length;
+        while (lo < hi) { const mid = (lo + hi) >> 1; if (list[mid].id <= a.id) lo = mid + 1; else hi = mid; }
+        for (let k = lo; k < list.length; k++) {
+          const b = list[k];
           const Tb = TYPES[b.t];
           if (!!Ta.air !== !!Tb.air) continue;
           const rr = ra + Tb.radius;
@@ -1191,8 +1211,6 @@ function separate(game) {
           if (Math.abs(dx) >= rr || Math.abs(dy) >= rr) continue;
           const d2 = dx * dx + dy * dy;
           if (d2 >= rr * rr) continue;
-          const ga = gathering(a), gb = gathering(b);
-          if (ga || gb) continue; // workers on the job pass through
           const sameOwner = a.owner === b.owner;
           if (sameOwner && a.orders[0] && b.orders[0] && a.orders[0].gid && a.orders[0].gid === b.orders[0].gid) {
             if (a.arrived) b.contact = true;
@@ -1215,6 +1233,7 @@ function separate(game) {
           nudge(game, a, -ax, -ay);
           nudge(game, b, bx, by);
         }
+      }
   }
 }
 function nudge(game, e, dx, dy) {

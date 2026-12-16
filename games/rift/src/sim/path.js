@@ -1,9 +1,12 @@
 // Flow fields over the tile grid: Dijkstra integration fields (Dial's bucket queue, costs 10/14, no corner cutting),
-// shared by every unit with the same goal and cached until the walkability grid changes.
+// shared by every unit with the same goal, computed lazily and cached until the walkability grid changes.
 import { TILE } from './math.js';
 
 export const INF = 0x3fffffff;
-const CACHE_MAX = 48;
+// Maps larger than 128x128 (the 8-player maps) get a bigger field cache, a grace period for fields made stale by a
+// newly blocked tile, and fewer field builds per tick (each costs more). Gated on size, so every smaller map keeps
+// its exact behaviour (replays, the scenario hashes and the campaign numbers depend on it).
+const BIG = 128 * 128;
 const NB = [[1, 0, 10], [-1, 0, 10], [0, 1, 10], [0, -1, 10], [1, 1, 14], [-1, 1, 14], [1, -1, 14], [-1, -1, 14]];
 
 /** Pathing state attached to a game: grid of blocked flags + a field cache. */
@@ -12,13 +15,26 @@ export function makePather(w, h, terrain) {
   for (let i = 0; i < w * h; i++) block[i] = terrain[i] ? 1 : 0; // bit0 terrain, bit1 structure/resource
   // ver: bumped on every change; bver: bumped only when a tile becomes blocked. With `lazy` set (games), a field
   // survives changes that only open tiles: it stays correct, it just doesn't know the new shortcut yet.
-  return { w, h, block, ver: 0, bver: 0, lazy: false, cache: new Map(), budget: 0, terrain };
+  // cacheMax: fields kept; grace: ticks a field outlives a newly blocked tile (now = the game tick, set by step());
+  // fieldBudget: builds allowed per tick (step() refills `budget`). Set `stats` to an object { hit, build, stale,
+  // starved } of zeros to count getField outcomes (performance work; off in games).
+  const big = w * h > BIG;
+  return {
+    w, h, block, ver: 0, bver: 0, lazy: false, cache: new Map(), budget: 0, terrain, open: new Set(), // open: unfinished fields on `block`
+    cacheMax: big ? 160 : 48, grace: big ? 40 : 0, now: 0, fieldBudget: big ? Math.max(4, Math.floor((10 * BIG) / (w * h))) : 10,
+  };
 }
 
 export const walkTile = (P, tx, ty) => tx >= 0 && ty >= 0 && tx < P.w && ty < P.h && P.block[ty * P.w + tx] === 0;
 export const walkAt = (P, x, y) => walkTile(P, Math.floor(x / TILE), Math.floor(y / TILE));
 
 export function setRect(P, tx, ty, w, h, on) {
+  if (P.open.size) {
+    // unfinished fields keep the grid they started on (see Field)
+    const old = P.block.slice();
+    for (const f of P.open) f.blk = old;
+    P.open.clear();
+  }
   for (let y = ty; y < ty + h; y++)
     for (let x = tx; x < tx + w; x++) {
       const i = y * P.w + x;
@@ -52,88 +68,135 @@ export function nearestWalkable(P, tx, ty, maxR = 12) {
 export function getField(P, x0, y0, x1, y1) {
   const key = `${x0},${y0},${x1},${y1}`;
   let f = P.cache.get(key);
-  if (f && (f.ver === P.ver || (P.lazy && f.bver === P.bver))) {
+  if (f && (f.ver === P.ver || (P.lazy && (f.bver === P.bver || P.now - f.at < P.grace)))) {
     P.cache.delete(key);
     P.cache.set(key, f);
+    if (P.stats) P.stats.hit++;
     return f;
   }
-  if (P.budget <= 0) return f || null; // stale field is better than none
+  if (P.budget <= 0) { if (P.stats) P.stats[f ? 'stale' : 'starved']++; return f || null; } // stale field is better than none
   P.budget--;
+  if (P.stats) P.stats.build++;
   f = buildField(P, x0, y0, x1, y1);
   f.ver = P.ver;
   f.bver = P.bver;
+  f.at = P.now;
   P.cache.delete(key);
   P.cache.set(key, f);
-  if (P.cache.size > CACHE_MAX) P.cache.delete(P.cache.keys().next().value);
+  if (P.cache.size > P.cacheMax) P.cache.delete(P.cache.keys().next().value);
   return f;
+}
+
+// A field is computed lazily: Dijkstra runs only until the tile a unit asks about is final, and resumes when a unit
+// farther away asks. Dial's order settles tiles by distance, so every value read is the exact value of the complete
+// field (results don't depend on how far a field got). A started field keeps the grid it began on: setRect gives
+// unfinished fields a copy of the old grid before changing it, as if they had been completed at once.
+class Field {
+  constructor(P, x0, y0, x1, y1) {
+    const n = P.w * P.h;
+    this.x0 = x0; this.y0 = y0; this.x1 = x1; this.y1 = y1; this.ver = 0;
+    this.d = new Int32Array(n).fill(INF);
+    this.w = P.w; this.blk = P.block;
+    // 15 bucket stacks: costs are 10 and 14, so every pending distance lies within cur..cur + 14
+    this.bk = Array.from({ length: 15 }, () => []);
+    this.cur = 0; this.b = 0; this.pending = 0; this.done = false; this.P = P;
+  }
+  /** the complete distance array (finishes the field) */
+  get dist() {
+    if (!this.done) advance(this, -1);
+    return this.d;
+  }
 }
 
 function buildField(P, x0, y0, x1, y1) {
   const { w, h, block } = P;
-  const n = w * h;
-  const dist = new Int32Array(n).fill(INF);
-  // Dial's buckets as linked stacks in preallocated typed arrays (each cell is settled once and pushes at most 8)
-  if (!P.qCell || P.qCell.length < 9 * n + 16) { P.qCell = new Int32Array(9 * n + 16); P.qNext = new Int32Array(9 * n + 16); }
-  const qCell = P.qCell, qNext = P.qNext;
-  const head = new Int32Array(15).fill(-1);
-  let top = 0, pending = 0;
-  const push = (i, d) => {
-    const b = d % 15;
-    qCell[top] = i; qNext[top] = head[b]; head[b] = top;
-    top++; pending++;
-  };
+  const f = new Field(P, x0, y0, x1, y1);
+  const dist = f.d, b0 = f.bk[0];
   const seed = (x, y) => {
     if (x < 0 || y < 0 || x >= w || y >= h) return;
     const i = y * w + x;
     if (block[i] !== 0 || dist[i] === 0) return;
     dist[i] = 0;
-    push(i, 0);
+    b0.push(i); f.pending++;
   };
   for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) seed(x, y);
-  if (pending === 0) {
+  if (f.pending === 0) {
     for (let x = x0 - 1; x <= x1; x++) { seed(x, y0 - 1); seed(x, y1); }
     for (let y = y0; y < y1; y++) { seed(x0 - 1, y); seed(x1, y); }
   }
-  if (pending === 0) {
+  if (f.pending === 0) {
     const nw = nearestWalkable(P, Math.floor((x0 + x1) / 2), Math.floor((y0 + y1) / 2), 24);
     if (nw) seed(nw[0], nw[1]);
   }
-  let cur = 0;
+  if (f.pending === 0) finish(f);
+  else P.open.add(f);
+  return f;
+}
+
+function finish(f) {
+  f.done = true; f.bk = null; f.blk = null;
+  f.P.open.delete(f);
+  f.P = null;
+}
+
+/**
+ * Run the field's Dijkstra until tile index `target` is final (-1: to the end). At the start of bucket `cur` every
+ * tile with a tentative distance up to cur + 9 is final (an improvement would need a tile at most 10 lower, which is
+ * already done), and so is every tile with a smaller final distance: all a unit at `target` reads.
+ */
+function advance(f, target) {
+  const dist = f.d, block = f.blk, bk = f.bk, w = f.w;
+  const n = dist.length;
+  let cur = f.cur, b = f.b, pending = f.pending;
   while (pending > 0) {
-    const b = cur % 15;
-    const q = head[b];
-    if (q < 0) { cur++; continue; }
-    head[b] = qNext[q];
-    pending--;
-    const i = qCell[q];
-    if (dist[i] !== cur) continue; // stale entry
-    const x = i % w, y = (i - x) / w;
-    const L = x > 0 && block[i - 1] === 0, R = x < w - 1 && block[i + 1] === 0;
-    const U = y > 0 && block[i - w] === 0, D = y < h - 1 && block[i + w] === 0;
-    const c10 = cur + 10, c14 = cur + 14;
-    if (R && c10 < dist[i + 1]) { dist[i + 1] = c10; push(i + 1, c10); }
-    if (L && c10 < dist[i - 1]) { dist[i - 1] = c10; push(i - 1, c10); }
-    if (D && c10 < dist[i + w]) { dist[i + w] = c10; push(i + w, c10); }
-    if (U && c10 < dist[i - w]) { dist[i - w] = c10; push(i - w, c10); }
-    // diagonals: no corner cutting (both orthogonal neighbours must be open)
-    if (R && D) { const j = i + w + 1; if (block[j] === 0 && c14 < dist[j]) { dist[j] = c14; push(j, c14); } }
-    if (L && D) { const j = i + w - 1; if (block[j] === 0 && c14 < dist[j]) { dist[j] = c14; push(j, c14); } }
-    if (R && U) { const j = i - w + 1; if (block[j] === 0 && c14 < dist[j]) { dist[j] = c14; push(j, c14); } }
-    if (L && U) { const j = i - w - 1; if (block[j] === 0 && c14 < dist[j]) { dist[j] = c14; push(j, c14); } }
+    if (target >= 0 && dist[target] <= cur + 9) break;
+    const st = bk[b];
+    if (st.length > 0) {
+      const s10 = bk[b < 5 ? b + 10 : b - 5], s14 = bk[b === 0 ? 14 : b - 1];
+      const c10 = cur + 10, c14 = cur + 14;
+      while (st.length > 0) {
+        const i = st.pop();
+        pending--;
+        if (dist[i] !== cur) continue; // stale entry
+        const x = i % w;
+        const L = x > 0 && block[i - 1] === 0, R = x < w - 1 && block[i + 1] === 0;
+        const U = i >= w && block[i - w] === 0, D = i < n - w && block[i + w] === 0;
+        let j;
+        if (R && c10 < dist[j = i + 1]) { dist[j] = c10; s10.push(j); pending++; }
+        if (L && c10 < dist[j = i - 1]) { dist[j] = c10; s10.push(j); pending++; }
+        if (D && c10 < dist[j = i + w]) { dist[j] = c10; s10.push(j); pending++; }
+        if (U && c10 < dist[j = i - w]) { dist[j] = c10; s10.push(j); pending++; }
+        // diagonals: no corner cutting (both orthogonal neighbours must be open)
+        if (R && D && block[j = i + w + 1] === 0 && c14 < dist[j]) { dist[j] = c14; s14.push(j); pending++; }
+        if (L && D && block[j = i + w - 1] === 0 && c14 < dist[j]) { dist[j] = c14; s14.push(j); pending++; }
+        if (R && U && block[j = i - w + 1] === 0 && c14 < dist[j]) { dist[j] = c14; s14.push(j); pending++; }
+        if (L && U && block[j = i - w - 1] === 0 && c14 < dist[j]) { dist[j] = c14; s14.push(j); pending++; }
+      }
+    }
+    cur++; b = b === 14 ? 0 : b + 1;
   }
-  return { dist, x0, y0, x1, y1, ver: 0 };
+  f.cur = cur; f.b = b; f.pending = pending;
+  if (pending === 0) finish(f);
+}
+
+/** exact field distance at tile (tx, ty), computing the field only as far as needed (INF: unreachable) */
+export function fieldDist(f, tx, ty) {
+  const i = ty * f.w + tx;
+  if (!f.done && !(f.d[i] <= f.cur + 9)) advance(f, i);
+  return f.d[i];
 }
 
 /** next tile to step to from (tx, ty) along the field (lowest neighbour), or null at a minimum */
 export function nextTile(P, f, tx, ty) {
   const { w, h, block } = P;
-  const here = f.dist[ty * w + tx];
+  const here = fieldDist(f, tx, ty); // its neighbours with smaller distances are final too
+  const dist = f.d;
   let best = -1, bd = here;
   for (let k = 0; k < 8; k++) {
     const nx = tx + NB[k][0], ny = ty + NB[k][1];
     if (nx < 0 || ny < 0 || nx >= w || ny >= h) continue;
     if (k >= 4 && (block[ty * w + nx] !== 0 || block[ny * w + tx] !== 0)) continue;
-    const d = f.dist[ny * w + nx];
+    const d = dist[ny * w + nx];
     if (d < bd) { bd = d; best = ny * w + nx; }
   }
   return best < 0 ? null : [best % w, Math.floor(best / w)];
@@ -173,7 +236,7 @@ export function lineWalkable(P, ax, ay, bx, by) {
  */
 export function steerPoint(P, f, x, y, look = 4) {
   let tx = Math.floor(x / TILE), ty = Math.floor(y / TILE);
-  if (f.dist[ty * P.w + tx] >= INF) return null;
+  if (fieldDist(f, tx, ty) >= INF) return null;
   let px = -1, py = -1;
   for (let s = 0; s < look; s++) {
     const n = nextTile(P, f, tx, ty);

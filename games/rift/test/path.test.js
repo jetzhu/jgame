@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { makePather, getField, setRect, walkTile, walkAt, nearestWalkable, nextTile, lineWalkable, steerPoint, INF } from '../src/sim/path.js';
+import { makePather, getField, fieldDist, setRect, walkTile, walkAt, nearestWalkable, nextTile, lineWalkable, steerPoint, INF } from '../src/sim/path.js';
 import { TILE } from '../src/sim/math.js';
 
 /** grid from strings: '#' blocked terrain, '.' ground */
@@ -96,6 +96,45 @@ test('field cache: reuse while the grid is unchanged, stale only when out of bud
   setRect(P, 2, 0, 1, 3, false);
   const f3 = getField(P, 4, 1, 5, 2);
   assert.equal(at(P, f3, 0, 1), 40, 'wall removed again');
+});
+
+test('lazy fields: reads near the goal compute only part of the field, and every value equals the complete field', () => {
+  // a 60x60 maze-ish grid: a wall with gaps, so distances are not straight lines
+  const rows = Array.from({ length: 60 }, (_, y) => Array.from({ length: 60 }, (_, x) => (x === 30 && y % 15 !== 7) || (y === 20 && x > 5 && x < 50) ? '#' : '.').join(''));
+  const P = grid(rows), Q = grid(rows);
+  const full = getField(Q, 50, 50, 51, 51).dist; // .dist completes the field
+  const f = getField(P, 50, 50, 51, 51);
+  assert.equal(fieldDist(f, 49, 49), full[49 * 60 + 49]);
+  assert.equal(f.done, false, 'a read next to the goal leaves the far side uncomputed');
+  assert.equal(steerPoint(P, f, C(45), C(45)).join(), steerPoint(Q, getField(Q, 50, 50, 51, 51), C(45), C(45)).join());
+  // the grid changes before the field is finished: the field keeps the grid it started on
+  setRect(P, 31, 6, 3, 3, true);
+  setRect(Q, 31, 6, 3, 3, true);
+  for (const [x, y] of [[40, 40], [2, 2], [31, 7], [10, 55], [59, 0]]) assert.equal(fieldDist(f, x, y), full[y * 60 + x], `${x},${y}`);
+  assert.deepEqual([...f.dist], [...full]);
+  assert.equal(f.done, true);
+  assert.equal(P.open.size, 0, 'no unfinished field is tracked after the change');
+  // an enclosed tile reads INF (the field runs to its end)
+  const R = grid(['.....', '.###.', '.#.#.', '.###.', '.....']);
+  const g = getField(R, 0, 0, 1, 1);
+  assert.equal(fieldDist(g, 2, 2), INF);
+  assert.equal(g.done, true);
+});
+
+test('pather settings: maps up to 128x128 keep the classic cache and budget; bigger maps scale them', () => {
+  const small = makePather(128, 128, new Uint8Array(128 * 128));
+  assert.deepEqual([small.cacheMax, small.grace, small.fieldBudget], [48, 0, 10]);
+  const big = makePather(160, 160, new Uint8Array(160 * 160));
+  assert.deepEqual([big.cacheMax, big.grace, big.fieldBudget], [160, 40, 6]);
+  // grace: on a big map a field made stale by a newly blocked tile stays in use for 40 ticks
+  big.lazy = true;
+  big.budget = 10;
+  const f = getField(big, 10, 10, 11, 11);
+  setRect(big, 50, 50, 2, 2, true);
+  big.now = 39;
+  assert.equal(getField(big, 10, 10, 11, 11), f, 'still in grace');
+  big.now = 40;
+  assert.notEqual(getField(big, 10, 10, 11, 11), f, 'rebuilt after the grace period');
 });
 
 test('field cache is an LRU bounded at 48 entries', () => {

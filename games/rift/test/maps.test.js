@@ -1,10 +1,26 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { getMap, MAP_IDS, MAP_INFO, GROUND, THEME_IDS } from '../src/sim/maps.js';
+import { getMap, buildMap, registerMap, baseLayout, MAP_IDS, MAP_INFO, GROUND, ROCK, WATER, THEME_IDS } from '../src/sim/maps.js';
 import { makePather, setRect, walkTile, getField, INF } from '../src/sim/path.js';
 import { TYPES, FACTIONS, FACTION_IDS, START_WORKERS } from '../src/sim/data.js';
-import { createGame, canPlace } from '../src/sim/game.js';
+import { createGame, canPlace, startOrder } from '../src/sim/game.js';
 import { TILE } from '../src/sim/math.js';
+
+// Descriptions outside DEFS that run through every per-map test below (registered so createGame can load them).
+// t_octa: an 8-player sym 8 map; its (30, 30) base sits on the diagonal x = y, so it is shared and placed 4 times.
+const FIXTURES = {
+  t_octa: {
+    name: 'Test Octagon', w: 128, h: 128, sym: 8, players: 8, theme: 'winds', blurb: 'test fixture',
+    feats: [
+      { c: [64, 64, 6, WATER] }, { c: [26, 50, 2.5, ROCK] }, { s: [50, 30, 56, 36, 1.6, ROCK] }, { c: [44, 40, 1.5, WATER] },
+    ],
+    bases: [{ cx: 12, cy: 36, dir: 6, main: true }, { cx: 30, cy: 30, dir: 7 }, { cx: 40, cy: 54, dir: 7 }],
+  },
+};
+for (const [id, def] of Object.entries(FIXTURES)) registerMap(id, def);
+/** every map the generic tests cover: all of DEFS (so new maps are checked automatically) plus the fixtures */
+const ALL_IDS = [...MAP_IDS, ...Object.keys(FIXTURES)];
+const infoOf = (id) => MAP_INFO[id] || FIXTURES[id];
 
 const resRects = (map) => {
   const out = [];
@@ -16,10 +32,19 @@ const resRects = (map) => {
 };
 const key = (r) => `${r.t}:${r.x},${r.y},${r.w},${r.h},${r.amount}`;
 
-/** rotate a tile rect by the map's symmetry (180 degrees for 2 players, 90 degrees clockwise for 4) */
-function rot(map, r) {
-  if (map.players === 4) return { ...r, x: map.w - r.y - r.h, y: r.x, w: r.h, h: r.w };
-  return { ...r, x: map.w - r.x - r.w, y: map.h - r.y - r.h };
+// symmetry elements as tile-rect transforms
+// (a point is a rect of size 0); a base's dir turns with it: +2 per 90 degrees, and the mirror maps d to 14 - d
+const nd = (r, d) => (r.dir === undefined ? {} : { dir: d % 8 });
+const turn = (map, r) => ({ ...r, x: map.w - r.y - r.h, y: r.x, w: r.h, h: r.w, ...nd(r, r.dir + 2) }); // 90 degrees clockwise
+const flip = (map, r) => ({ ...r, x: r.y, y: r.x, w: r.h, h: r.w, ...nd(r, 14 - r.dir) }); // mirror across x = y
+const halfTurn = (map, r) => ({ ...r, x: map.w - r.x - r.w, y: map.h - r.y - r.h, ...nd(r, r.dir + 4) });
+/** the non-identity elements of the map's symmetry group: the half turn (sym 2), the turns (sym 4), turns and mirrors (sym 8) */
+function symmetries(map) {
+  if (map.sym === 2) return [halfTurn];
+  const turns = [1, 2, 3].map((k) => (m, r) => { for (let i = 0; i < k; i++) r = turn(m, r); return r; });
+  if (map.sym === 4) return turns;
+  assert.equal(map.sym, 8);
+  return [...turns, (m, r) => flip(m, r), ...turns.map((t) => (m, r) => t(m, flip(m, r)))];
 }
 
 /** pather over terrain + resources only (no structures) */
@@ -51,9 +76,11 @@ function reach(P, sx, sy) {
 const hubSize = TYPES.f_hub.size;
 for (const f of FACTION_IDS) assert.deepEqual(TYPES[FACTIONS[f].hub].size, hubSize);
 
-test('MAP_INFO lists at least three maps including a duel, an expansion map and a 4-player map', () => {
+test('MAP_INFO lists at least three maps including a duel, an expansion map, a 4-player and an 8-player map', () => {
   assert.ok(MAP_IDS.length >= 3);
   assert.ok(MAP_IDS.some((id) => MAP_INFO[id].players === 4));
+  assert.ok(MAP_IDS.filter((id) => MAP_INFO[id].players === 8).length >= 3);
+  for (const id of MAP_IDS) assert.ok([2, 4, 8].includes(MAP_INFO[id].players), id);
   assert.ok(MAP_IDS.filter((id) => MAP_INFO[id].players === 2).length >= 2);
   assert.throws(() => getMap('nope'));
   assert.equal(getMap('duel'), getMap('duel'), 'maps are cached');
@@ -78,12 +105,13 @@ test('the seven campaign battlefields exist with their shapes (docs/CAMPAIGN.md 
   assert.equal(getMap('throat').bases.length, 12);
 });
 
-for (const id of MAP_IDS) {
+for (const id of ALL_IDS) {
   const map = getMap(id);
 
   test(`${id}: dimensions, border and starts`, () => {
-    assert.equal(map.w, MAP_INFO[id].w);
-    assert.equal(map.h, MAP_INFO[id].h);
+    assert.equal(map.w, infoOf(id).w);
+    assert.equal(map.h, infoOf(id).h);
+    assert.equal(map.players, map.sym, 'one start per symmetry copy');
     assert.equal(map.tiles.length, map.w * map.h);
     assert.equal(map.starts.length, map.players);
     for (let i = 0; i < map.tiles.length; i++) assert.ok(map.tiles[i] <= 2);
@@ -92,26 +120,32 @@ for (const id of MAP_IDS) {
     const mains = map.bases.filter((b) => b.main);
     assert.equal(mains.length, map.players);
     for (const s of map.starts) assert.ok(mains.some((b) => b.x === s.x && b.y === s.y));
-    assert.equal(map.bases.length % map.players, 0);
+    if (map.sym !== 8) assert.equal(map.bases.length % map.players, 0); // sym 8: a base on a mirror line has 4 copies
     for (const b of map.bases) {
       assert.equal(b.ore.length, 8);
       assert.equal(b.vents.length, 2);
     }
   });
 
-  test(`${id}: exact rotational symmetry of terrain, resources and starts`, () => {
-    if (map.players === 4) assert.equal(map.w, map.h);
-    for (let y = 0; y < map.h; y++)
-      for (let x = 0; x < map.w; x++) {
-        const r = rot(map, { x, y, w: 1, h: 1 });
-        assert.equal(map.tiles[y * map.w + x], map.tiles[r.y * map.w + r.x], `tile ${x},${y} vs ${r.x},${r.y}`);
-      }
+  test(`${id}: exact symmetry (sym ${map.sym}) of terrain, resources, bases and starts`, () => {
+    if (map.sym !== 2) assert.equal(map.w, map.h);
     const all = new Set(resRects(map).map(key));
-    for (const r of resRects(map)) assert.ok(all.has(key(rot(map, r))), `resource ${key(r)} has no mirror`);
+    const bkey = (b) => `${b.x},${b.y},${b.dir},${b.main}`;
+    const bases = new Set(map.bases.map((b) => bkey(b)));
+    assert.equal(bases.size, map.bases.length, 'no two bases on one spot');
     const starts = new Set(map.starts.map((s) => `${s.x},${s.y}`));
-    for (const s of map.starts) {
-      const r = rot(map, { x: s.x, y: s.y, w: 0, h: 0 });
-      assert.ok(starts.has(`${r.x},${r.y}`), 'start mirror');
+    for (const xf of symmetries(map)) {
+      for (let y = 0; y < map.h; y++)
+        for (let x = 0; x < map.w; x++) {
+          const r = xf(map, { x, y, w: 1, h: 1 });
+          if (map.tiles[y * map.w + x] !== map.tiles[r.y * map.w + r.x]) assert.fail(`tile ${x},${y} vs ${r.x},${r.y}`);
+        }
+      for (const r of resRects(map)) assert.ok(all.has(key(xf(map, r))), `resource ${key(r)} has no mirror`);
+      for (const b of map.bases) assert.ok(bases.has(bkey({ ...xf(map, { x: b.x, y: b.y, w: 0, h: 0, dir: b.dir }), main: b.main })), `base ${bkey(b)} has no mirror`);
+      for (const s of map.starts) {
+        const r = xf(map, { x: s.x, y: s.y, w: 0, h: 0 });
+        assert.ok(starts.has(`${r.x},${r.y}`), 'start mirror');
+      }
     }
   });
 
@@ -200,4 +234,104 @@ test('2 players on the 4-player map start in opposite corners', () => {
   const [a, b] = [0, 1].map((s) => g.ents.find((e) => e.owner === s && TYPES[e.t].tags.includes('hub')));
   assert.equal(a.x + b.x, g.map.w * TILE);
   assert.equal(a.y + b.y, g.map.h * TILE);
+});
+
+test('startOrder: 4-start maps keep their orders; 8-start maps give distinct starts for every seat count', () => {
+  assert.deepEqual(startOrder(4, 2), [0, 2]);
+  assert.deepEqual(startOrder(4, 3), [0, 1, 2]);
+  assert.deepEqual(startOrder(4, 4), [0, 1, 2, 3]);
+  assert.deepEqual(startOrder(2, 2), [0, 1]);
+  for (let seats = 2; seats <= 8; seats++) {
+    const o = startOrder(8, seats).slice(0, seats);
+    assert.equal(o.length, seats);
+    assert.equal(new Set(o).size, seats, `${seats} seats: distinct`);
+    assert.ok(o.every((i) => Number.isInteger(i) && i >= 0 && i < 8));
+  }
+  assert.deepEqual(startOrder(8, 2), [0, 4]);
+  assert.deepEqual(startOrder(8, 4), [0, 2, 4, 6]);
+});
+
+// fewer seats than starts on an 8-player map: the seats spread out evenly
+for (const id of [...MAP_IDS.filter((m) => MAP_INFO[m].players === 8), 't_octa']) {
+  test(`${id}: fewer players than starts spread out (2 opposite, 3 equally far, 4 one per quarter)`, () => {
+    const map = getMap(id);
+    const hubsOf = (seats) => {
+      const g = createGame({ seed: 1, map: id, players: Array.from({ length: seats }, (_, i) => ({ faction: FACTION_IDS[i % 3] })) });
+      return Array.from({ length: seats }, (_, s) => g.ents.find((e) => e.owner === s && TYPES[e.t].tags.includes('hub')));
+    };
+    const W = map.w * TILE, H = map.h * TILE;
+    const [a, b] = hubsOf(2);
+    assert.deepEqual([a.x + b.x, a.y + b.y], [W, H], '2 players: half-turn images');
+    // 3 players: every player's nearest rival is equally far
+    const three = hubsOf(3);
+    const near = three.map((h) => Math.min(...three.filter((o) => o !== h).map((o) => (o.x - h.x) ** 2 + (o.y - h.y) ** 2)));
+    assert.equal(new Set(near).size, 1, `3 players: nearest rivals ${near}`);
+    // 4 players: the starts are one set of 90-degree turns
+    const four = hubsOf(4).map((h) => `${h.x},${h.y}`); // hub centres
+    const set = new Set(four);
+    for (const k of four) {
+      const [x, y] = k.split(',').map(Number);
+      assert.ok(set.has(`${W - y},${x}`), `4 players: ${k} turned 90 degrees is a start`);
+    }
+    for (let seats = 5; seats <= 8; seats++) assert.equal(new Set(hubsOf(seats).map((h) => h.id)).size, seats);
+  });
+}
+
+test('buildMap builds a description without caching it; getMap caches the same result', () => {
+  assert.notEqual(buildMap('t_octa', FIXTURES.t_octa), buildMap('t_octa', FIXTURES.t_octa), 'not cached');
+  assert.equal(getMap('t_octa'), getMap('t_octa'), 'cached');
+  const b = buildMap('t_octa', FIXTURES.t_octa);
+  const m = getMap('t_octa');
+  assert.deepEqual({ ...b, tiles: [...b.tiles] }, { ...m, tiles: [...m.tiles] });
+  assert.ok(!MAP_IDS.includes('t_octa') && !MAP_INFO.t_octa, 'registered maps are never offered');
+  assert.throws(() => registerMap('duel', FIXTURES.t_octa), /exists/);
+});
+
+test('baseLayout: a mirrored base gets the mirror image across the diagonal through its centre, 3 tiles clear of the hub', () => {
+  const cx = 40, cy = 50;
+  const set = (lay) => new Set([...lay.ore.map((o) => `o${o.x},${o.y},${o.amount}`), ...lay.vents.map((v) => `v${v.x},${v.y},${v.amount}`)]);
+  for (let d = 0; d < 8; d++) {
+    const plain = baseLayout(cx, cy, d);
+    const mir = baseLayout(cx, cy, (14 - d) % 8, true);
+    // reflect a square rect at offset (ox, oy) to (oy, ox)
+    const want = new Set([...plain.ore.map((o) => `o${cx + o.y - cy},${cy + o.x - cx},${o.amount}`), ...plain.vents.map((v) => `v${cx + v.y - cy},${cy + v.x - cx},${v.amount}`)]);
+    assert.deepEqual(set(mir), want, `dir ${d}`);
+    for (const lay of [plain, mir]) {
+      for (const [r, s] of [...lay.ore.map((o) => [o, 1]), ...lay.vents.map((v) => [v, 2])]) {
+        const gx = Math.max(r.x - (cx + 2), cx - 2 - (r.x + s)), gy = Math.max(r.y - (cy + 2), cy - 2 - (r.y + s));
+        assert.ok(Math.max(gx, gy) >= 3, `dir ${d}: ${r.x},${r.y}`);
+      }
+    }
+  }
+});
+
+test('sym 8: starts run clockwise; start i + 4 is the half turn of start i; even and odd starts are 90-degree sets', () => {
+  const map = getMap('t_octa');
+  const c = map.w / 2;
+  const v = map.starts.map((s) => [s.x - c, s.y - c]);
+  for (let i = 0; i < 8; i++) {
+    const [ax, ay] = v[i], [bx, by] = v[(i + 1) % 8];
+    assert.ok(ax * by - ay * bx > 0, `start ${i + 1} is clockwise of start ${i}`);
+    assert.deepEqual(v[(i + 4) % 8], [-ax, -ay]);
+    assert.deepEqual(v[(i + 2) % 8], [-ay, ax], `start ${i + 2} is start ${i} turned 90 degrees clockwise`);
+  }
+  assert.deepEqual(map.starts[0], { x: 12, y: 36 }, 'player 0 gets the described main');
+  for (const b of map.bases.filter((b) => b.main)) assert.deepEqual(map.starts[b.owner], { x: b.x, y: b.y });
+  // the (30, 30) base sits on the diagonal: 4 copies, not 8
+  assert.equal(map.bases.length, 8 + 4 + 8);
+  assert.equal(map.bases.filter((b) => b.x === b.y || b.x + b.y === map.w).length, 4);
+});
+
+test('buildMap rejects descriptions it cannot make fair', () => {
+  const d = FIXTURES.t_octa;
+  const main = (cx, cy) => ({ ...d, bases: [{ cx, cy, dir: 6, main: true }] });
+  assert.throws(() => buildMap('x', { ...d, h: 120 }), /square/);
+  assert.throws(() => buildMap('x', main(30, 30)), /mirror line/);
+  assert.throws(() => buildMap('x', main(64, 20)), /mirror line/);
+  assert.throws(() => buildMap('x', { ...d, sym: 6 }), /sym/);
+  assert.throws(() => buildMap('x', { ...d, players: 4 }), /players/);
+  assert.throws(() => buildMap('x', { ...d, bases: [...d.bases, { cx: 30, cy: 30, dir: 7, main: true }] }), /main/);
+  // a base on the diagonal that faces across it would get two different layouts on one spot
+  assert.throws(() => buildMap('x', { ...d, bases: [d.bases[0], { cx: 30, cy: 30, dir: 0 }] }), /disagree/);
+  assert.throws(() => buildMap('x', { ...d, feats: [{ c: [1, 2, 3] }] }), /feature/);
 });

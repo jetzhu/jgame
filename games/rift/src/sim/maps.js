@@ -1,4 +1,5 @@
-// Original maps, generated from small descriptions with exact rotational symmetry.
+// Original maps, generated from small descriptions with exact symmetry: sym 2 (180-degree turn), sym 4 (90-degree
+// turns) or sym 8 (90-degree turns, each with and without a mirror across the diagonal x = y).
 // Only + - * / and comparisons are used here (exact in IEEE-754), so every engine builds identical maps.
 import { RESOURCE } from './data.js';
 
@@ -28,24 +29,36 @@ function rotRect(ox, oy, w, h, k) {
   return [ox, oy];
 }
 
-export function baseLayout(cx, cy, dir) {
-  const diag = dir % 2 === 1;
+/**
+ * Resources of a base centred on (cx, cy) whose back points to `dir` (0 = up, clockwise in steps of 45 degrees).
+ * With `mirror` the layout is the mirror image, across the diagonal x = y through the centre, of the plain layout
+ * for dir (14 - dir) % 8 (the diagonal mirror of `dir`): what a reflected copy of a base gets in a sym 8 map.
+ * Squares are square-symmetric about the centre, so the 3-tile gap to the hub square holds in both cases.
+ */
+export function baseLayout(cx, cy, dir, mirror = false) {
+  const d = mirror ? (14 - dir) % 8 : dir;
+  const diag = d % 2 === 1;
   const L = diag ? LAYOUT_DIAG : LAYOUT_UP;
-  const k = diag ? ((dir - 7 + 8) % 8) / 2 : dir / 2;
+  const k = diag ? ((d - 7 + 8) % 8) / 2 : d / 2;
+  const at = (ox, oy, s) => {
+    const [x, y] = rotRect(ox, oy, s, s, k);
+    return mirror ? [cx + y, cy + x] : [cx + x, cy + y]; // a square rect at offset (x, y) mirrors to (y, x)
+  };
   const ore = L.ore.map(([ox, oy], i) => {
-    const [x, y] = rotRect(ox, oy, 1, 1, k);
-    return { x: cx + x, y: cy + y, amount: L.rich.includes(i) ? RESOURCE.oreRich : RESOURCE.oreAmount };
+    const [x, y] = at(ox, oy, 1);
+    return { x, y, amount: L.rich.includes(i) ? RESOURCE.oreRich : RESOURCE.oreAmount };
   });
   const vents = L.vents.map(([ox, oy]) => {
-    const [x, y] = rotRect(ox, oy, 2, 2, k);
-    return { x: cx + x, y: cy + y, amount: RESOURCE.ventAmount };
+    const [x, y] = at(ox, oy, 2);
+    return { x, y, amount: RESOURCE.ventAmount };
   });
   return { ore, vents };
 }
 
 // ---------------------------------------------------------------- descriptions
-// Features are given for the first player's region; symmetry copies them.
+// Features and bases are given for the first player's region; symmetry copies them (see buildMap).
 // c: circle [x, y, r, terrain]; s: capsule [x0, y0, x1, y1, r, terrain]
+// bases: { cx, cy, dir, main } with dir the way the base's back points (0 up, 2 right, 4 down, 6 left, odd = diagonal)
 const DEFS = {
   duel: {
     name: 'Ember Basin', w: 64, h: 64, sym: 2, players: 2, theme: 'duel',
@@ -78,6 +91,39 @@ const DEFS = {
       { c: [42, 18, 3, ROCK] }, { c: [28, 62, 3.5, WATER] }, { c: [50, 36, 2, ROCK] },
     ],
     bases: [{ cx: 12, cy: 12, dir: 7, main: true }, { cx: 12, cy: 37, dir: 6 }, { cx: 38, cy: 40, dir: 7 }],
+  },
+  // 8-player maps (sym 8): seats 2i and 2i + 1 are neighbours that suit one team (see startOrder in game.js).
+  meres: {
+    name: 'Lantern Meres', w: 144, h: 144, sym: 8, players: 8, theme: 'winds',
+    blurb: 'Eight home islands in a lake country. Each main has a neck to its natural; neighbours share an island base and a far corner isle, and every causeway meets on the central plaza.',
+    feats: [
+      { c: [72, 72, 110, WATER] }, { c: [46, 14, 12, GROUND] }, { c: [61, 39, 10, GROUND] },
+      { s: [50, 25, 56, 32, 4.2, GROUND] }, { c: [36, 36, 9, GROUND] }, { s: [42, 36, 52, 38, 3.3, GROUND] },
+      { c: [13, 13, 9, GROUND] }, { s: [19, 19, 30, 30, 2.4, GROUND] }, { c: [72, 72, 15, GROUND] },
+      { s: [64, 45, 68, 61, 3.6, GROUND] }, { c: [72, 72, 3.5, ROCK] }, { s: [0, 0, 72, 0, 1, ROCK] },
+    ],
+    bases: [{ cx: 14, cy: 48, dir: 6, main: true }, { cx: 58, cy: 36, dir: 0 }, { cx: 36, cy: 36, dir: 7 }, { cx: 13, cy: 13, dir: 7 }],
+  },
+  sluice: {
+    name: 'The Sluiceworks', w: 144, h: 144, sym: 8, players: 8, theme: 'crossing',
+    blurb: 'Eight raised yards around a moated island. Each ramp guards a main and a pocket natural; canals cut the map into four corners with one bridge each, and four more bridges lead to the island bases.',
+    feats: [
+      { c: [72, 72, 27, WATER] }, { c: [72, 72, 21, GROUND] }, { s: [50, 50, 60, 60, 3.5, GROUND] },
+      { s: [1, 72, 26, 72, 3, WATER] }, { s: [40, 72, 46, 72, 3, WATER] }, { s: [1, 1, 26, 26, 2, ROCK] },
+      { c: [38, 38, 3, ROCK] }, { s: [24, 26, 24, 49, 1.8, ROCK] }, { s: [24, 60, 24, 62, 1.8, ROCK] },
+      { s: [1, 64.5, 23, 64.5, 4, ROCK] },
+    ],
+    bases: [{ cx: 12, cy: 50, dir: 6, main: true }, { cx: 12, cy: 27, dir: 6 }, { cx: 40, cy: 58, dir: 4 }, { cx: 58, cy: 72, dir: 6 }],
+  },
+  saltire: {
+    name: 'Cinder Saltire', w: 160, h: 160, sym: 8, players: 8, theme: 'duel',
+    blurb: 'Four pairs of team-mates, each pair sharing a plateau on one edge: made for teams of two or 4v4. A cross of lava runs from the corners to a molten lake; each front has one wide ford with a base in it.',
+    feats: [
+      { s: [46, 1, 46, 17, 1.6, ROCK] }, { s: [55, 28, 62, 30, 1.6, ROCK] }, { s: [62, 30, 80, 30, 1.6, ROCK] },
+      { s: [1, 1, 51, 51, 3, WATER] }, { s: [70, 70, 80, 80, 3, WATER] }, { c: [80, 80, 9, WATER] },
+      { s: [38, 37, 45, 37, 1.8, ROCK] }, { c: [80, 52, 2.5, ROCK] },
+    ],
+    bases: [{ cx: 64, cy: 12, dir: 0, main: true }, { cx: 66, cy: 42, dir: 6 }, { cx: 35, cy: 12, dir: 0 }, { cx: 62, cy: 62, dir: 7 }],
   },
   // Campaign battlefields (docs/CAMPAIGN.md 3.5); also offered in skirmish and online play.
   kettle: {
@@ -156,16 +202,71 @@ export const THEME_IDS = ['duel', 'crossing', 'winds'];
 export const MAP_IDS = Object.keys(DEFS);
 export const MAP_INFO = Object.fromEntries(MAP_IDS.map((id) => [id, { id, name: DEFS[id].name, w: DEFS[id].w, h: DEFS[id].h, players: DEFS[id].players, theme: DEFS[id].theme, blurb: DEFS[id].blurb }]));
 
-// symmetry transforms of a grid-corner point (x, y) for copy i
-function xfPoint(def, i, x, y) {
+// ---------------------------------------------------------------- symmetry
+// A copy is a symmetry element { k, m }: mirror across the diagonal x = y when m is 1, then turn k times by 90 degrees
+// clockwise about the map centre. sym 2 uses the identity and the half turn (k = 2), sym 4 the four turns, sym 8 all
+// eight elements of the square's symmetry group.
+
+/** symmetry element g applied to a grid-corner point (x, y) */
+function xfPoint(def, g, x, y) {
   const { w, h, sym } = def;
-  if (sym === 2) return i === 0 ? [x, y] : [w - x, h - y];
-  let px = x, py = y;
-  for (let k = 0; k < i; k++) { const nx = w - py, ny = px; px = nx; py = ny; }
+  if (sym === 2) return g.k === 0 ? [x, y] : [w - x, h - y];
+  let px = g.m ? y : x, py = g.m ? x : y;
+  for (let k = 0; k < g.k; k++) { const nx = w - py, ny = px; px = nx; py = ny; }
   return [px, py];
 }
-const copies = (def) => def.sym;
-const dirStep = (def) => (def.sym === 2 ? 4 : 2);
+
+/** direction of a base's back after element g: a turn adds 2 per 90 degrees, the diagonal mirror maps d to 14 - d */
+const xfDir = (g, d) => ((g.m ? 14 - d : d) + 2 * g.k) % 8;
+
+/**
+ * The copies of a description, in seat order. sym 8: the eight images of player 0's main base, sorted clockwise
+ * around the map centre starting from the main itself, so start i + 4 is the half-turn image of start i and the even
+ * starts (like the odd ones) are one set of 90-degree turns. Exact: cross and dot products of (half-)integers.
+ */
+function elements(def) {
+  if (def.sym === 2) return [{ k: 0, m: 0 }, { k: 2, m: 0 }];
+  if (def.sym === 4) return [0, 1, 2, 3].map((k) => ({ k, m: 0 }));
+  const main = def.bases.find((b) => b.main);
+  const pts = [];
+  for (let m = 0; m < 2; m++)
+    for (let k = 0; k < 4; k++) {
+      const [x, y] = xfPoint(def, { k, m }, main.cx, main.cy);
+      pts.push({ g: { k, m }, vx: x - def.w / 2, vy: y - def.h / 2 });
+    }
+  for (let i = 0; i < 8; i++)
+    for (let j = i + 1; j < 8; j++)
+      if (pts[i].vx === pts[j].vx && pts[i].vy === pts[j].vy)
+        throw new Error(`sym 8: the main base (${main.cx}, ${main.cy}) lies on a mirror line (x = y, x + y = w, x = w/2 or y = h/2); move it off`);
+  const r = pts[0];
+  // 0: the main's own direction, 1: clockwise of it (screen y points down), 2: opposite, 3: anticlockwise
+  const half = (p) => {
+    const c = r.vx * p.vy - r.vy * p.vx;
+    return c === 0 ? (r.vx * p.vx + r.vy * p.vy > 0 ? 0 : 2) : c > 0 ? 1 : 3;
+  };
+  pts.sort((a, b) => half(a) - half(b) || a.vy * b.vx - a.vx * b.vy);
+  return pts.map((p) => p.g);
+}
+
+function checkDef(id, def) {
+  const bad = (msg) => { throw new Error(`map ${id}: ${msg}`); };
+  if (!def || typeof def !== 'object') bad('no description');
+  const { w, h, sym } = def;
+  if (!Number.isInteger(w) || !Number.isInteger(h) || w < 16 || h < 16) bad('w and h must be integers of at least 16');
+  if (sym !== 2 && sym !== 4 && sym !== 8) bad('sym must be 2, 4 or 8');
+  if (sym !== 2 && w !== h) bad(`sym ${sym} needs a square map (w === h)`);
+  if (!Array.isArray(def.feats) || !Array.isArray(def.bases)) bad('feats and bases must be arrays');
+  for (const f of def.feats) {
+    const a = f && (f.c || f.s), n = f && f.c ? 4 : 6;
+    if (!Array.isArray(a) || a.length !== n || !a.every((v) => typeof v === 'number' && Number.isFinite(v))) bad(`bad feature ${JSON.stringify(f)}`);
+    if (a[n - 1] !== GROUND && a[n - 1] !== ROCK && a[n - 1] !== WATER) bad(`bad terrain in ${JSON.stringify(f)}`);
+  }
+  for (const b of def.bases)
+    if (!b || !Number.isInteger(b.cx) || !Number.isInteger(b.cy) || !Number.isInteger(b.dir) || b.dir < 0 || b.dir > 7) bad(`bad base ${JSON.stringify(b)}`);
+  if (def.bases.filter((b) => b.main).length !== 1) bad('exactly one base must be the main');
+}
+
+const layoutKey = (b) => [...b.ore.map((o) => `o${o.x},${o.y},${o.amount}`), ...b.vents.map((v) => `v${v.x},${v.y},${v.amount}`)].sort().join(' ');
 
 function paint(tiles, w, h, test, terrain) {
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (test(x + 0.5, y + 0.5)) tiles[y * w + x] = terrain;
@@ -180,26 +281,28 @@ function segDist2(px, py, x0, y0, x1, y1) {
   return qx * qx + qy * qy;
 }
 
-const cache = new Map();
-
-/** Build (and cache) a map. The returned object is shared and must not be mutated. */
-export function getMap(id) {
-  if (cache.has(id)) return cache.get(id);
-  const def = DEFS[id];
-  if (!def) throw new Error(`unknown map ${id}`);
+/**
+ * Build a map from a description (not cached; getMap caches the maps in DEFS). Every feature and base is copied once
+ * per symmetry element. A base whose copies land on one spot (it sits on a mirror line, e.g. x === y in sym 8) is
+ * placed once, and only if those copies agree on the resources (it must face along the line). The main base must
+ * give one start per player. Throws on a malformed description.
+ */
+export function buildMap(id, def) {
+  checkDef(id, def);
   const { w, h } = def;
+  const G = elements(def);
   const tiles = new Uint8Array(w * h);
   // border
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (x === 0 || y === 0 || x === w - 1 || y === h - 1) tiles[y * w + x] = ROCK;
   for (const f of def.feats) {
-    for (let i = 0; i < copies(def); i++) {
+    for (const g of G) {
       if (f.c) {
-        const [x, y] = xfPoint(def, i, f.c[0], f.c[1]);
+        const [x, y] = xfPoint(def, g, f.c[0], f.c[1]);
         const r2 = f.c[2] * f.c[2];
         paint(tiles, w, h, (px, py) => (px - x) * (px - x) + (py - y) * (py - y) <= r2, f.c[3]);
       } else {
-        const [x0, y0] = xfPoint(def, i, f.s[0], f.s[1]);
-        const [x1, y1] = xfPoint(def, i, f.s[2], f.s[3]);
+        const [x0, y0] = xfPoint(def, g, f.s[0], f.s[1]);
+        const [x1, y1] = xfPoint(def, g, f.s[2], f.s[3]);
         const r2 = f.s[4] * f.s[4];
         paint(tiles, w, h, (px, py) => segDist2(px, py, x0, y0, x1, y1) <= r2, f.s[5]);
       }
@@ -208,18 +311,49 @@ export function getMap(id) {
   // bases: clear a disc of ground, then lay out resources
   const bases = [];
   const starts = [];
-  for (let i = 0; i < copies(def); i++) {
-    for (const bd of def.bases) {
-      const [cx, cy] = xfPoint(def, i, bd.cx, bd.cy);
-      const dir = (bd.dir + dirStep(def) * i) % 8;
+  const placed = def.bases.map(() => new Map()); // per description base: spot -> resource key
+  for (let i = 0; i < G.length; i++) {
+    const g = G[i];
+    def.bases.forEach((bd, j) => {
+      const [cx, cy] = xfPoint(def, g, bd.cx, bd.cy);
+      const dir = xfDir(g, bd.dir);
+      const lay = baseLayout(cx, cy, dir, g.m === 1);
+      const spot = `${cx},${cy}`;
+      if (placed[j].has(spot)) {
+        if (placed[j].get(spot) !== layoutKey(lay)) throw new Error(`map ${id}: base (${bd.cx}, ${bd.cy}) lies on a mirror line but its copies there disagree on resources; turn it to face along the line`);
+        return;
+      }
+      placed[j].set(spot, layoutKey(lay));
       paint(tiles, w, h, (px, py) => (px - cx) * (px - cx) + (py - cy) * (py - cy) <= 64 && px > 1 && py > 1 && px < w - 1 && py < h - 1, GROUND);
-      const lay = baseLayout(cx, cy, dir);
       const base = { x: cx, y: cy, dir, main: !!bd.main, owner: bd.main ? i : -1, ore: lay.ore, vents: lay.vents };
       bases.push(base);
       if (bd.main) starts.push({ x: cx, y: cy });
-    }
+    });
   }
-  const map = { id, name: def.name, theme: def.theme, w, h, players: def.players, tiles, bases, starts };
+  if (starts.length !== def.players) throw new Error(`map ${id}: ${starts.length} starts but players is ${def.players}`);
+  return { id, name: def.name, theme: def.theme, w, h, players: def.players, sym: def.sym, tiles, bases, starts };
+}
+
+const cache = new Map();
+const extra = new Map();
+
+/**
+ * Make a description outside DEFS loadable by getMap (and so by createGame), for tests and map design tools. It is
+ * never listed in MAP_IDS or MAP_INFO, so the menus and online rooms never offer it.
+ */
+export function registerMap(id, def) {
+  if (Object.hasOwn(DEFS, id)) throw new Error(`map ${id} already exists`);
+  buildMap(id, def); // fail early on a bad description
+  extra.set(id, def);
+  cache.delete(id);
+}
+
+/** Build (and cache) a map. The returned object is shared and must not be mutated. */
+export function getMap(id) {
+  if (cache.has(id)) return cache.get(id);
+  const def = Object.hasOwn(DEFS, id) ? DEFS[id] : extra.get(id);
+  if (!def) throw new Error(`unknown map ${id}`);
+  const map = buildMap(id, def);
   cache.set(id, map);
   return map;
 }

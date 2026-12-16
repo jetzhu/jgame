@@ -325,15 +325,17 @@ export class Hud {
     for (const e of game.ents) {
       if (e.dead || e.inside) continue;
       const T = TYPES[e.t];
-      let col;
+      let col, s;
       if (T.kind === 'resource') {
+        // muted and small: the amber and green player colours must not blend with ore and vents (8-player maps)
         if (!view.showAll && !vis.exploredAt(e.x, e.y)) continue;
-        col = e.t === 'ore' ? '#f0a03a' : '#7dff8e';
+        col = e.t === 'ore' ? '#a8763a' : '#4f9c5c';
+        s = Math.max(1.5, T.size[0] * k * 0.8);
       } else {
         if (!view.showAll && e.owner !== view.seat && !(view.allies && view.allies.has(e.owner)) && !vis.visibleAt(e.x, e.y)) continue;
         col = game.players[e.owner].color;
+        s = T.size ? Math.max(2, T.size[0] * k) : Math.max(2, k * 0.9);
       }
-      const s = T.size ? Math.max(2, T.size[0] * k) : Math.max(2, k * 0.9);
       ctx.fillStyle = col;
       ctx.fillRect(ox + (e.x / TILE) * k - s / 2, oy + (e.y / TILE) * k - s / 2, s, s);
     }

@@ -2,6 +2,26 @@
 
 Known weaknesses to improve later. Newest first; move an item out when it is done.
 
+## 8-player maps (Lantern Meres, The Sluiceworks, Cinder Saltire)
+
+- **Untested on people and on phones.** The maps were checked with the map tests, AI-vs-AI games and screenshots in
+  headless Chrome. Still open: a real 8-seat online game (the lockstep runs at the pace of the slowest browser, and a
+  late joiner fast-forwards the whole history: a 15-minute 8-player game is about 18,000 ticks), the frame rate
+  of a 160×160 map with 7 computers on a phone, and memory on iPad Safari (terrain chunks at 160×160 are 25 canvases
+  of 768×768 px, about 59 MB, and the lava heat-pulse frames of Cinder Saltire another 17 MB once every lava cell has
+  been seen; nothing is evicted. Halving `MR` or `NF` in `terrain-anim.js` would cut the lava part, at some cost in looks).
+- **Computer players and many foes:** the expansion check compares the computer's army with the strongest of all its
+  foes, so on an 8-player map a far-away rival holds an expansion back as much as a neighbour does. AIs still take
+  their second base by minute 6 to 7 (`aimatch`, all three maps, free-for-all and 2v2v2v2), and a Normal AI takes a
+  third only after 11 minutes on any map. Targets are picked by straight-line distance, which can send an army the
+  long way round the lakes of Lantern Meres. Changing either touches `ai.js`, which the campaign also uses.
+- **Map risks named by the design review:** Lantern Meres is mostly water, so air units and drops may be strong;
+  The Sluiceworks' pocket natural behind the ramp invites turtling; on Cinder Saltire a free-for-all of 5 or more puts
+  rivals on the same plateau (27 path tiles, open ground; the map is described as a pairs map rather than given a rock
+  spine), and one ford per front can stall a game.
+- **Skirmish rows on phones** wrap to two lines (about 110 px each) when a seat is filled; with 8 filled seats the
+  list scrolls under the sticky Start button.
+
 ## Campaign (after the 2026-12-14 calibration, `CAMPAIGN.md` 9.3 and 9.4)
 
 Balance and design risks still open after tuning:

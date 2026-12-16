@@ -156,6 +156,11 @@ export const SYSTEM_CMDS = ['ai', 'spawn', 'grant'];
 
 export const COLORS = ['#3d8bff', '#ff4f4f', '#3fcf6a', '#ffb52e', '#b26bff', '#2ee0d6', '#ff7ac8', '#e8e8e8'];
 
+/** Computer levels with their display names, and a computer seat's name: numbered by its row (lobby seat or skirmish
+ *  row, from 0), so up to seven computers in one game stay apart in messages and results. */
+export const AI_LEVEL_NAMES = { easy: 'Easy', normal: 'Normal', hard: 'Hard' };
+export const aiName = (row, level) => `Computer ${row + 1} (${AI_LEVEL_NAMES[level] || level})`;
+
 /** True when the player has finished structures of every type in `req`. */
 export function hasTech(game, seat, req) {
   if (!req || req.length === 0) return true;

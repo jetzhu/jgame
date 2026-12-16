@@ -5,9 +5,15 @@ An original real-time strategy game for the browser, with no login: https://jgam
 Gather ore and flux, build supply, production and research structures, train an army and destroy every enemy
 structure. There are three asymmetric factions. Forge Union is industrial and repairable, and its workers stay on
 site to build. Thornkin is a regenerating swarm whose workers become the structures they build. Lumen Accord has
-shielded crystal units, and its structures build themselves. Play single player against 1–3 computer players
-(Easy, Normal, Hard), or online with 2–4 seats mixing friends and computer players in any team split.
+shielded crystal units, and its structures build themselves. Play single player against 1–7 computer players
+(Easy, Normal, Hard), or online with 2–8 seats mixing friends and computer players in any team split.
 All factions, units, art, maps and sounds are original.
+
+**Maps:** 13 symmetric maps. Ember Basin, Ashen Crossing, Four Winds and the seven campaign maps hold 2 or 4
+players. Three larger maps hold 8 players, for free-for-all, 4v4 or four teams of two: Lantern Meres (144×144, home
+islands linked by causeways), The Sluiceworks (144×144, raised yards around a moated island) and Cinder Saltire
+(160×160, four plateaus split by a cross of lava; made for pairs, since with 5 or more players in a free-for-all
+rivals start 27 tiles apart on a shared plateau). With fewer players than starts, the starts spread out evenly.
 
 **Campaign, "The Cinder Reach":** a single-player Forge Union story campaign. It opens with a tutorial battle
 (Kettle Yard) that teaches the controls step by step, then moves to a turn-based star map of 14 systems. Each turn
@@ -30,8 +36,8 @@ AI, protocol, campaign modules) · [campaign design](docs/CAMPAIGN.md) (story, r
 src/sim/       the deterministic simulation (pure, integer-only, runs in browser and Node)
   game.js      createGame / applyCommand / step / hashGame: rules, orders, combat, economy, construction
   data.js      factions, units, structures, upgrades (all balance numbers)
-  maps.js      map generator (symmetric maps from small descriptions)
-  path.js      flow-field pathfinding (Dial's bucket queue, LRU cache)
+  maps.js      map generator (symmetric maps from small descriptions; 2, 4 or 8 players)
+  path.js      flow-field pathfinding (Dial's bucket queue, computed lazily, LRU cache)
   ai.js        computer players (run inside the sim, so they are free in multiplayer)
   math.js      TILE/TPS, isqrt, seeded RNG, hashing
 src/campaign/  the campaign rules (pure, no DOM, tested in Node like the sim; docs/CAMPAIGN.md)
@@ -53,7 +59,7 @@ src/server/    rooms.js: transport-agnostic lobby + turn clock + command relay (
 server.js      static files, /healthz, /status, WebSocket /ws
 build.mjs      esbuild bundle -> public/app.js + about.js; cache-busting; GPL source tarball
 scripts/       aimatch.mjs (AI balance matches), campaignsim.mjs (headless campaign battles and campaigns),
-               ascii.mjs (print maps), e2e.mjs (headless Chrome smoke test), shots.mjs (art gallery screenshots +
+               ascii.mjs (print maps, also a draft description with --def), e2e.mjs (headless Chrome smoke test), shots.mjs (art gallery screenshots +
                renderer timing), cdp.mjs (shared Chrome helpers)
 ```
 

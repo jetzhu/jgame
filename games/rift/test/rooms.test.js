@@ -271,7 +271,7 @@ test('setup drops open and closed seats and maps lobby seats to simulation seats
     st.setup.players.map((p) => [p.name, p.faction, p.team, p.ai]),
     [
       ['Alice', 'forge', 0, null],
-      ['Computer (Hard)', 'lumen', 1, 'hard'],
+      ['Computer 3 (Hard)', 'lumen', 1, 'hard'],
       ['Cat', 'thorn', 2, null],
     ],
   );
@@ -598,7 +598,58 @@ test('limits: 30 rooms, spectators, and garbage input never throws', () => {
   h.hub.disconnect({ unknown: true });
   h.hub.message({ fresh: true }, { t: 'list' });
   assert.ok(h.hub.rooms.size <= LIMITS.rooms);
-  for (const room of h.hub.rooms.values()) assert.ok(room.seats.length <= LIMITS.seats);
+  for (const room of h.hub.rooms.values()) {
+    assert.ok(room.seats.length <= LIMITS.seats);
+    assert.ok(room.spectators.size <= LIMITS.spectators, 'spectators stay within the limit');
+  }
+});
+
+test('8-player maps: 8 seats with 8 colours and teams; humans and computers fill them; shrinking keeps the limits', () => {
+  assert.equal(LIMITS.seats, 8);
+  const h = makeHub();
+  const a = h.conn('Alice');
+  a.send({ t: 'create', map: 'saltire' });
+  let r = a.room();
+  assert.equal(r.seats.length, 8);
+  assert.deepEqual(r.seats.map((s) => s.team), [0, 1, 2, 3, 4, 5, 6, 7]);
+  assert.equal(new Set(r.seats.map((s) => s.color)).size, 8);
+  const id = r.id;
+  const people = ['B', 'C', 'D'].map((n) => {
+    const c = h.conn(n);
+    c.send({ t: 'join', room: id });
+    return c;
+  });
+  // seats 4-7: computers, numbered by seat; teams 4v4 (top and right against bottom and left)
+  for (let i = 4; i < 8; i++) a.send({ t: 'seat', seat: i, kind: 'ai', ai: i % 2 ? 'hard' : 'easy' });
+  for (let i = 0; i < 8; i++) a.send({ t: 'seat', seat: i, team: i < 4 ? 0 : 1 });
+  r = a.room();
+  assert.deepEqual(r.seats.map((s) => s.kind), ['human', 'human', 'human', 'human', 'ai', 'ai', 'ai', 'ai']);
+  assert.deepEqual(r.seats.slice(4).map((s) => s.name), ['Computer 5 (Easy)', 'Computer 6 (Hard)', 'Computer 7 (Easy)', 'Computer 8 (Hard)']);
+  assert.equal(new Set(r.seats.map((s) => s.color)).size, 8, 'every filled seat keeps its own colour');
+  a.send({ t: 'seat', seat: 0, color: r.seats[5].color });
+  assert.equal(a.last('error').code, 'color-taken');
+  a.send({ t: 'seat', seat: 4, team: 7 });
+  assert.equal(a.room().seats[4].team, 7);
+  a.send({ t: 'seat', seat: 4, team: 1 });
+  // 9 watchers would be too many when the map shrinks to 2 seats with 4 humans: refused, nothing changes
+  for (let i = 0; i < LIMITS.spectators - 1; i++) h.conn(`S${i}`).send({ t: 'join', room: id });
+  assert.equal(a.room().spectators.length, LIMITS.spectators - 1);
+  a.send({ t: 'map', map: 'duel' });
+  assert.equal(a.last('error').code, 'too-many-watchers');
+  assert.equal(a.room().map, 'saltire');
+  a.send({ t: 'seat', seat: 3, kind: 'open' }); // D watches: now the limit is full
+  assert.equal(a.room().spectators.length, LIMITS.spectators);
+  a.send({ t: 'seat', seat: 2, kind: 'closed' });
+  assert.equal(a.last('error').code, 'too-many-watchers', 'moving one more player out would pass the limit');
+  a.send({ t: 'seat', seat: 3, kind: 'ai', ai: 'normal' });
+  a.send({ t: 'start' });
+  const st = people[0].last('start');
+  assert.equal(st.setup.map, 'saltire');
+  assert.equal(st.setup.players.length, 8);
+  assert.deepEqual(st.setup.players.map((p) => p.team), [0, 0, 0, 0, 1, 1, 1, 1]);
+  assert.deepEqual(st.setup.players.map((p) => p.ai), [null, null, null, 'normal', 'easy', 'hard', 'easy', 'hard']);
+  assert.equal(new Set(st.setup.players.map((p) => p.color)).size, 8);
+  assert.deepEqual([a.last('start').seat, st.seat, people[1].last('start').seat], [0, 1, 2]);
 });
 
 test('stats count rooms, running games and connected players', () => {

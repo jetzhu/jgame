@@ -57,6 +57,7 @@ button, input, select { font: inherit; color: inherit; }
 .mapcard:disabled { cursor: default; opacity: .85; }
 .prow { display: flex; gap: 8px; align-items: center; padding: 8px 10px; background: #0e151d; border-radius: 8px; margin-bottom: 6px; flex-wrap: wrap; }
 .prow .you { font-weight: 700; min-width: 150px; }
+.prow.closed { padding-top: 4px; padding-bottom: 4px; }
 .prow select, .field input, .field select, .inline input, .share input, #lobbyChatInput, #chatInput {
   background: #0a1017; border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; }
 .swatch { width: 22px; height: 22px; border-radius: 5px; display: inline-block; border: 2px solid #fff3; cursor: pointer; vertical-align: middle; margin-right: 4px; }
@@ -81,7 +82,11 @@ button, input, select { font: inherit; color: inherit; }
 .verdict { font: 900 2.6rem/1 "Arial Black", Impact, sans-serif; text-align: center; letter-spacing: .08em; }
 .verdict.win { color: var(--ok); text-shadow: 0 0 20px #5dff8666; } .verdict.lose { color: var(--danger); }
 #resTitle { justify-content: center; }
+/* width 0 + min-width 100%: the table adds nothing to the card's own width (a grid item sized by its content), so
+   a wide table scrolls inside the card instead of widening the card past a phone screen */
+.statsWrap { overflow-x: auto; width: 0; min-width: 100%; }
 table.stats { width: 100%; border-collapse: collapse; font-size: .86rem; }
+table.stats td:first-child { white-space: nowrap; }
 table.stats th, table.stats td { padding: 6px 8px; text-align: right; border-bottom: 1px solid var(--line); }
 table.stats th:first-child, table.stats td:first-child, table.stats th:nth-child(2), table.stats td:nth-child(2) { text-align: left; }
 .speed span { color: var(--muted); margin-right: 4px; }
@@ -540,13 +545,17 @@ html.touchui .link { min-height: 44px; display: inline-flex; align-items: center
 html.touchui select, html.touchui .field input, html.touchui .inline input, html.touchui .share input { min-height: 44px; }
 html.touchui .speed button, html.touchui .inline button, html.touchui .share button, html.touchui .roomrow button { min-height: 44px; min-width: 44px; }
 html.touchui .fold .link { min-height: 44px; }
-html.touchui[data-layout^="phone"] #skirmish .card > .row:last-child { position: sticky; bottom: -24px; margin: 0 -26px -24px; padding: 10px 26px 12px;
+html.touchui[data-layout^="phone"] :is(#skirmish, #lobby) .card > .row:last-child { position: sticky; bottom: -24px; margin: 0 -26px -24px; padding: 10px 26px 12px;
   background: linear-gradient(180deg, #121a2300, #121a23 30%); z-index: 1; }
 /* the campaign briefing and debrief on phones: Begin / Continue stay in reach without scrolling past the dialogue */
 html.touchui[data-layout^="phone"] :is(#briefing, #debrief) .card > .row:last-child { position: sticky; bottom: -24px; margin: 0 -26px -24px; padding: 10px 26px 12px;
   background: linear-gradient(180deg, #0f161e00, #0f161e 30%); z-index: 1; }
 @media (max-width: 600px) {
   html.touchui[data-layout^="phone"] :is(#briefing, #debrief) .card > .row:last-child { bottom: -16px; margin: 0 -14px -16px; padding: 10px 14px 12px; }
+  /* skirmish and lobby on phones: up to 8 seat rows, so less padding around them */
+  :is(#skirmish, #lobby) .card { padding: 18px 14px; }
+  :is(#skirmish, #lobby) .prow { padding: 6px 8px; gap: 6px; }
+  html.touchui[data-layout^="phone"] :is(#skirmish, #lobby) .card > .row:last-child { bottom: -18px; margin: 0 -14px -18px; padding: 10px 14px 12px; }
 }
 
 /* the message lane (5.1): Hud moves the shown items into it; one at a time on phones, a stack on tablets */

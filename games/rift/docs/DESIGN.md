@@ -108,8 +108,14 @@ Every command is a small JSON object. `ids` lists entity ids, and the simulation
 
 ### 2.3 Maps (`maps.js`)
 
-Maps are generated in code from a small description: size, symmetry (2-fold or 4-fold rotation), start points, and
-rock and water blobs drawn in one quadrant or half, then mirrored. The result is `{ id, name, w, h, tiles:
+Maps are generated in code from a small description: size, symmetry, start points, and rock and water blobs drawn
+for the first player's region, then copied once per symmetry element. `sym 2` is the half turn (2 players), `sym 4`
+the four 90-degree turns (4 players), and `sym 8` the whole symmetry group of the square (8 players): the four turns,
+each with and without a mirror across the diagonal x = y. A base's back direction turns with it (+2 per 90 degrees;
+the mirror maps d to 14 − d) and a mirrored base gets the mirror image of its resource layout, so every start is an
+exact image of every other. In a sym 8 map a base on a mirror line is placed once per spot (4 copies) and must face
+along the line; the main may not sit on one. The 8 starts are listed clockwise, start i + 4 opposite start i, and
+the descriptions put team-mates in starts 2i and 2i + 1. The result is `{ id, name, w, h, tiles:
 Uint8Array (0 = ground, 1 = rock, 2 = water/void: blocks ground units but not air), starts: [{x, y}], bases: [{x, y,
 ore: [...], vents: [...]}] }`. Every base gets 8 ore nodes (1×1 tile, 1500 ore, the 2 nearest "rich" ones hold 900)
 in an arc and 2 flux vents (2×2 tiles, 2000 flux). Maps:
@@ -117,6 +123,20 @@ in an arc and 2 flux vents (2×2 tiles, 2000 flux). Maps:
 * `duel` *Ember Basin*, 64×64, 2 players, a quick game with one expansion each.
 * `crossing` *Ashen Crossing*, 96×96, 2 players, mains, naturals and a contested middle.
 * `winds` *Four Winds*, 128×128, 4 players in the corners, with naturals and a centre plateau ringed by rocks.
+* `meres` *Lantern Meres*, 144×144, 8 players on home islands in a lake country; each main has a neck to its
+  natural, valley partners share an island base and a corner isle, and every causeway meets on a central plaza.
+* `sluice` *The Sluiceworks*, 144×144, 8 players on raised yards around a moated island; a ramp guards each main and
+  its pocket natural, canals cut the map into four corners with one bridge each, and four bridges lead to the
+  island bases.
+* `saltire` *Cinder Saltire*, 160×160, 8 players in four pairs, each pair sharing a plateau on one edge; a cross of
+  lava runs from the corners to a molten lake, and each front has one wide ford with a base in it. It is a pairs map
+  (2v2v2v2 or 4v4, or a free-for-all of up to 4, one per plateau): plateau-mates start 27 path tiles apart with open
+  ground between them, so a free-for-all of 5 or more puts rivals side by side; the blurb and README say so.
+
+When a game has fewer seats than the map has starts, `startOrder` in `game.js` picks the starts: on 4-start maps
+2 seats take opposite corners and 3 seats take three corners; on 8-start maps 2 seats are opposite ([0, 4]), 3 take
+[0, 2, 4], 4 take one start per quarter ([0, 2, 4, 6]), 5 take [0, 2, 4, 5, 6], 6 take three whole pairs and 7 all
+but one start. Seat i gets the i-th start of the list.
 
 Seven more maps were made as campaign battlefields and are offered in skirmish and online play too: `kettle`
 *Kettle Yard* (the tutorial), `drift` *Tallow Drift*, `ford` *Pale Ford* (64×64, 2 players), `rim` *Crater Rim*,
@@ -169,8 +189,20 @@ Factions:
 Units follow **flow fields**: a Dijkstra integration field from the goal over the 8-connected tile grid with integer
 costs 10 and 14 (no corner cutting), computed with a bucket queue (Dial's algorithm), so it is linear in the map
 size. One field serves every unit with the same goal (a group move, every worker going to the same drop-off). Fields
-are cached by goal key (LRU of 48) and invalidated when the grid version changes (a structure placed or destroyed, a
-node used up). Steering looks ahead along the field up to 4 tiles and aims at the farthest tile it can reach in a
+are cached by goal key (LRU of 48) and invalidated when a tile becomes blocked (a structure placed; tiles that only
+open keep the field valid). At most 10 fields are built per tick; a unit without a field waits a tick. A field is
+computed lazily: Dijkstra runs only until the tile the asking unit stands on is final and resumes when a unit farther
+away asks (at the start of bucket `cur`, every tile with a tentative distance up to cur + 9 is final, and so is every
+tile closer to the goal, which is all that steering reads). A field that is still unfinished when the grid changes
+keeps a copy of the grid it started on. So every value read equals the complete field's, and the lazy work changes no
+game result; it only skips the far side of the map for short chases.
+
+Maps larger than 128×128 (the 8-player maps) cost more per field and hold up to 8 armies, so the pather scales
+there, and only there (smaller maps keep their exact behaviour, which the replays, the scenario hashes and the
+campaign numbers rely on): the cache holds 160 fields, a field stays in use for up to 40 ticks after a newly blocked
+tile made it stale (units slide along the new structure meanwhile), and the build budget is
+`max(4, floor(10 × 128² / (w × h)))` fields per tick, so a tick's worst case costs about the same as on a 128×128
+map. All three settings depend only on the map size, so they are deterministic. Steering looks ahead along the field up to 4 tiles and aims at the farthest tile it can reach in a
 straight walkable line, so paths are smooth rather than 45° zig-zags. A unit is at its goal when it is within a radius
 that grows with the group size, or when it touches a group member that has already arrived. Air units fly straight.
 
@@ -208,8 +240,8 @@ works before `hello`):
 | `{t:'list'}` | `{t:'rooms', rooms:[{id, name, map, seats, humans, open, state}]}`: public rooms still in the lobby (`seats` = seat count, `humans` = human seats, `open` = open seats) |
 | `{t:'create', map, public, name?}` | creates a room (leaving any current one); the creator is its host in seat 0. `public` must be `true` to be listed. `name` (at most 32 characters) defaults to "Alice's game" for a player named Alice |
 | `{t:'join', room}` | room id, case-insensitive. Lobby: takes the first open seat, or watches if none is free. Running or finished game: watches, and gets `history`. Joining the room you are in resends `room` (and `history`) |
-| `{t:'seat', seat, kind?, ai?, faction?, team?, color?}` | lobby only, `seat` = lobby seat index. Host: any seat; `kind` is `open`, `closed` or `ai` (a human moved out keeps watching; not the host's own seat); `ai` is `easy`, `normal` (default) or `hard`, for a computer seat. Everyone: `faction`, `team` and `color` of their own seat (the host also of every seat). `faction` in `FACTION_IDS`, `team` an integer 0..7, `color` from `COLORS` and not used by another filled seat. Any invalid field rejects the whole message |
-| `{t:'map', map}` | host, lobby: changes the map and resizes the seats to its player count (new seats are open; humans in removed seats move to an open seat that remains, or watch) |
+| `{t:'seat', seat, kind?, ai?, faction?, team?, color?}` | lobby only, `seat` = lobby seat index. Host: any seat; `kind` is `open`, `closed` or `ai` (a human moved out keeps watching, refused with `too-many-watchers` when 8 already watch; not the host's own seat); `ai` is `easy`, `normal` (default) or `hard`, for a computer seat, named `Computer <seat + 1> (<Level>)`. Everyone: `faction`, `team` and `color` of their own seat (the host also of every seat). `faction` in `FACTION_IDS`, `team` an integer 0..7, `color` from `COLORS` and not used by another filled seat. Any invalid field rejects the whole message |
+| `{t:'map', map}` | host, lobby: changes the map and resizes the seats to its player count (new seats are open; humans in removed seats move to an open seat that remains, or watch; refused with `too-many-watchers` if that would make more than 8 watchers) |
 | `{t:'start'}` | host, lobby; needs at least 2 filled seats (human or AI) and at least 2 distinct teams |
 | `{t:'cmd', c}` | seated players of a running game: queued for the next turn as `[simSeat, c]`. `c` is an object with a string `t` (not one of `SYSTEM_CMDS`), at most 2 KB as JSON; at most 30 per second per connection (token bucket) |
 | `{t:'hash', n, h}` | desync check: `n` = a turn already closed, `h` = number or string. Only seated players are compared |
@@ -231,14 +263,14 @@ Server to client:
 | `{t:'chat', name, seat, text}` | `seat` = sim seat in a game, lobby seat in the lobby, `-1` for a spectator |
 | `{t:'desync', n}` | the seated players reported different hashes for turn `n` (sent once per game) |
 | `{t:'closed', room, reason}` | the room was removed (`expired` or `empty`) |
-| `{t:'error', code, msg, of?}` | `of` = the message type it answers. Codes: `no-hello`, `bad-msg`, `bad-json`, `unknown`, `no-room`, `full`, `too-many-rooms`, `bad-map`, `not-lobby`, `not-allowed`, `bad-seat`, `bad-kind`, `bad-ai`, `bad-faction`, `bad-team`, `bad-color`, `color-taken`, `host-seat`, `too-few`, `one-team`, `not-running`, `not-player`, `bad-cmd`, `rate`, `replaced` |
+| `{t:'error', code, msg, of?}` | `of` = the message type it answers. Codes: `no-hello`, `bad-msg`, `bad-json`, `unknown`, `no-room`, `full`, `too-many-rooms`, `bad-map`, `not-lobby`, `not-allowed`, `bad-seat`, `bad-kind`, `bad-ai`, `bad-faction`, `bad-team`, `bad-color`, `color-taken`, `host-seat`, `too-many-watchers`, `too-few`, `one-team`, `not-running`, `not-player`, `bad-cmd`, `rate`, `replaced` |
 
 Lifetimes: a lobby disconnect frees the seat at once (the host passes to another seated human, else a spectator
 takes the seat, else the room is deleted). A disconnect in a running game keeps the seat for 120 s (a `hello` with
 the same token rebinds it and receives `history`); after that, or at once on `leave`, the server queues
 `[-1, {t:'ai', seat, level:'normal'}]` and the seat becomes a computer player for good (the old token then no
 longer rejoins). A room is removed when no human has been connected for 120 s, 5 minutes after it finished, or
-2 hours after it started. Limits: 30 rooms, 4 seats and 8 spectators per room, 8 KB per WebSocket message, 60
+2 hours after it started. Limits: 30 rooms, 8 seats and 8 spectators per room, 8 KB per WebSocket message, 60
 messages per second per connection; the server pings every 30 s and drops dead sockets.
 
 ## 4. Client

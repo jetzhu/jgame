@@ -7,15 +7,15 @@ None of them need a network or a browser.
 | Suite | File | What it proves | Requirements |
 |---|---|---|---|
 | Data | `test/data.test.js` | every reference (`req`, `trains`, `builds`, faction slots) exists; every unit is reachable through the tech tree from the starting base; numbers are positive integers; each faction has the full G1 roster | G1, G5 |
-| Maps | `test/maps.test.js` | exact rotational symmetry of terrain and resources; all starts mutually reachable by ground; every base has room for its hub and is reachable; resources don't overlap; every map (the seven campaign maps too) names a known theme | G11, CA14 |
-| Pathfinding | `test/path.test.js` | flow-field distances on hand-made grids, no corner cutting, cache invalidation when the grid changes, steering | N2 |
+| Maps | `test/maps.test.js` | exact symmetry (every turn, and the mirrors on 8-player maps) of terrain, resources, bases and starts; fewer players than starts spread out evenly (2, 3, 4 seats on 8-player maps); all starts mutually reachable by ground; every base has room for its hub and is reachable; resources don't overlap; every map (the seven campaign maps too) names a known theme | G11, CA14 |
+| Pathfinding | `test/path.test.js` | flow-field distances on hand-made grids, no corner cutting, cache invalidation when the grid changes, steering; lazy fields read the same values as complete ones, also across grid changes; maps over 128×128 get the bigger cache, the 40-tick grace and the smaller build budget | N2 |
 | Economy | `test/economy.test.js` | gather/deliver cycles, income per worker in range, extractors (one worker inside at a time), node depletion and re-targeting, return order, rally to resources | G3 |
 | Construction | `test/build.test.js` | all three construction styles, cost paid at placement, placement rules (vents, hub spacing), tech checks, 75 % cancel refund, supply cap and the 200 limit | G2, G4, G5 |
 | Combat | `test/combat.test.js` | damage formula (armor, armored bonus, upgrades, minimum 1), shields absorb first and recharge, regeneration, splash for 50 % on enemies only, air/ground rules, target priority, towers, hold position, attack-move, research effects | G6, G7, G8 |
 | Commands | `test/commands.test.js` | foreign ownership ignored; garbage input never throws or changes state; train validation; system AI takeover; surrender; victory and teams | N5, G8, G9, P3, P6 |
 | Determinism | `test/determinism.test.js` | identical hashes from identical inputs (including AI games); every number in the state is an integer after a long game | N1 |
-| AI | `test/ai.test.js` | each faction's Normal AI beats an idle opponent; AI-vs-AI games end; Hard beats Easy in most seeds; 4-player free-for-all runs clean | P4 |
-| Rooms | `test/rooms.test.js` | lobby, seats, validation, start and seat mapping, turn relay with the seat stamped by the server (no spoofing), client commands in `SYSTEM_CMDS` dropped, rate limits, rejoin with history, AI takeover after leave or a 120 s drop, spectators, desync detection, chat, cleanup | P2, P3, P5, P6, P9, N3, N4, N5, N7 |
+| AI | `test/ai.test.js` | each faction's Normal AI beats an idle opponent; AI-vs-AI games end; Hard beats Easy in most seeds; 4-player free-for-all runs clean; 8 computers mine, build and train on every 8-player map | P4 |
+| Rooms | `test/rooms.test.js` | lobby, seats (8-seat rooms with 8 colours and teams, computers numbered by seat, the spectator limit on a shrinking map), validation, start and seat mapping, turn relay with the seat stamped by the server (no spoofing), client commands in `SYSTEM_CMDS` dropped, rate limits, rejoin with history, AI takeover after leave or a 120 s drop, spectators, desync detection, chat, cleanup | P2, P3, P5, P6, P9, N3, N4, N5, N7 |
 | Server | `test/server.test.js` | `server.js` on a random port: `/healthz`, `/status`, static files, path traversal refused, a real two-client WebSocket game start and command relay | N4, N6 |
 | Scenario | `test/scenario.test.js` | a setup without a scenario hashes as before and an empty one changes nothing; each seat-kit field (`start`, `ore`, `flux`, `workers`, `gather`, `up`, `pre`, `units`); start fallback for every seat; unknown ids ignored; pre-built structures raise no `built` event; same hash twice and integer-only state; `spawn` and `grant` only from seat −1; `aiTune` whitelist and effect | CA13, N1 |
 | Resume | `test/resume.test.js` | a game rebuilt from `{ setup, log }` (with system commands) reaches the same hash at the same tick; another build id or a hash mismatch reports a restart | CA12 |
@@ -28,7 +28,7 @@ None of them need a network or a browser.
 | Tutorial | `test/tutorial.test.js` | deterministic setup; a bot completes every step in order and wins within 15 game minutes; the failsafes of 7.5; an early win jumps to the debrief; save and restore of the step | CA2 |
 | Tips, store, star map, radio | `test/campaign-tips.test.js`, `test/campaign-store.test.js`, `test/starmap.test.js`, `test/comms.test.js` | tips once per profile and one at a time; save round trip for all three keys, bad data never throws; star-map view fitting, lanes, keyboard navigation, the advisor line, the enemy phase played backwards, strike label placement; the touch story card dismisses | CA11, CA12, CA15 |
 | campaignsim helpers | `test/campaignsim.test.js` | band arithmetic, every measured row builds, targets name real rows, policy first moves, Pact signing (no battle is simulated) | CA16 |
-| Browser smoke | `scripts/e2e.mjs` (`npm run e2e`) | in headless Chrome: home page, skirmish starts and simulates, canvas renders, command card, keyboard build menu, placing a structure with real mouse events, right-click orders, the pause menu, surrender and the result screen, an online room with a computer seat running in lockstep, the About reference, no console errors. Campaign: the tutorial's first steps, save and resume at the same step, the panel never covering a highlight at phone size; a new campaign to the star map, a battle won through debrief and enemy phase, Save and exit then Continue, Withdraw, a run to the decision and epilogue, briefing and debrief at phone size | U1–U3, U6, U7, P1, P2, CA1, CA2, CA12, CA15 |
+| Browser smoke | `scripts/e2e.mjs` (`npm run e2e`) | in headless Chrome: home page, skirmish starts and simulates, an 8-player skirmish at phone width (8 rows, teams 1–8, colours, 7 computers), canvas renders, command card, keyboard build menu, placing a structure with real mouse events, right-click orders, the pause menu, surrender and the result screen, an online room with a computer seat running in lockstep, the About reference, no console errors. Campaign: the tutorial's first steps, save and resume at the same step, the panel never covering a highlight at phone size; a new campaign to the star map, a battle won through debrief and enemy phase, Save and exit then Continue, Withdraw, a run to the decision and epilogue, briefing and debrief at phone size | U1–U3, U6, U7, P1, P2, CA1, CA2, CA12, CA15 |
 
 ## Balance procedure
 
@@ -36,6 +36,14 @@ None of them need a network or a browser.
 several seeds. Each faction should win roughly 30–70 % against each other faction, and the length of each game is
 checked. After changing numbers in `data.js`, rerun it and `npm test` (`test/ai.test.js` has the fixed balance
 assertions).
+
+**8-player maps.** `node scripts/aimatch.mjs --map saltire --seeds 1-3 --max 25` fills every seat with a Normal
+computer (factions cycle) and prints, per game, the winner, the length and the simulation cost in ms per tick
+(average, worst game minute, worst tick). Every game should end with a winner, no faction should win them all, and on
+an idle machine the worst minute should stay near 4 ms per tick (the browser also renders; 20 ticks per second).
+Reference, 2026-12-15, 3 seeds per map on a busy 4-core host: every game ended in 13 to 19 minutes; worst minute
+3.0 to 4.1 ms of CPU per tick, 7 to 12 ms of wall time while other jobs shared the CPU. Use `--teams 0,0,1,1,2,2,3,3`
+for four teams of two.
 
 **Campaign balance.** `node scripts/campaignsim.mjs` (not in CI; at most `--jobs 3` on the shared host) plays
 campaign battles with a stand-in in the commander's seat, with two profiles (default and patient; the better one
@@ -50,7 +58,9 @@ counts). After changing any number in `src/campaign/map.js` or a kit rule in `se
 
 ## Manual checklist (before a release with UI changes)
 
-1. Skirmish on each map against 1–3 computer players. Check the camera (edges, arrows, minimap, wheel zoom), box and
+1. Skirmish on each map against 1–7 computer players (on an 8-player map at phone width too: 8 short rows, teams
+   1–8, the colour swatch cycles through free colours). Watch the frame rate on Cinder Saltire (160×160) with 7
+   computers in the late game. Check the camera (edges, arrows, minimap, wheel zoom), box and
    double-click selection, control groups, the build menu, placement ghost colours, rally points, and research.
 2. Online: two browsers (or a normal and a private window). Create, join by link, change faction and colour, add a
    computer seat, start. Orders show up on both screens. Reload one tab mid-game: it catches up and keeps its seat.

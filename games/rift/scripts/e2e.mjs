@@ -430,7 +430,7 @@ await step('online: create a room, add a computer, start, simulate in lockstep',
   await waitFor('document.getElementById("netState").className === "ok"', 8000, 'connected');
   await click('#btnCreate');
   await waitFor('!document.getElementById("lobby").hidden', 5000, 'lobby');
-  await js(`(() => { const s = document.querySelector('#lobbySeats .prow:nth-child(2) select[data-k=kind]'); s.value = 'ai'; s.dispatchEvent(new Event('change')); })()`);
+  await js(`(() => { const s = document.querySelector('#lobbySeats .prow:nth-child(2) select[data-k=kind]'); s.value = 'ai:normal'; s.dispatchEvent(new Event('change')); })()`);
   await waitFor(`document.querySelectorAll('#lobbySeats .prow select[data-k=faction]').length >= 2`, 5000, 'AI seat');
   await shot('lobby');
   await click('#btnStart');
@@ -440,6 +440,34 @@ await step('online: create a room, add a computer, start, simulate in lockstep',
   if (chat[0] || chat[1] !== 'none' || chat[2] !== 'none') throw new Error(`desktop online: chat button / rail ${JSON.stringify(chat)}`);
 });
 // ---------------------------------------------------------------- touch (docs/TOUCH.md 8.3, steps 1-3 of 8.1)
+await step('8-player skirmish at phone width: 8 rows, teams 1-8, colours cycle past closed rows, 7 computers play', async () => {
+  await chrome.send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 2, mobile: true });
+  await chrome.send('Emulation.setTouchEmulationEnabled', { enabled: true });
+  try {
+    await open('#debug');
+    await js(`(() => { const R = window.__rift; R.SK.map = 'saltire'; R.SK.rows = null; R.openSkirmish(); })()`);
+    const rows = await js(`document.querySelectorAll('#skPlayers .prow').length`);
+    if (rows !== 8) throw new Error(`${rows} rows`);
+    // the default: you, one Easy computer, six closed rows; a swatch click finds a free colour (closed rows hold none)
+    const c0 = await js(`window.__rift.SK.rows[1].color`);
+    await js(`document.querySelector('#skPlayers .prow:nth-child(2) [data-k=color]').click()`);
+    const c1 = await js(`window.__rift.SK.rows[1].color`);
+    if (c0 === c1) throw new Error('the colour swatch did not change colour');
+    for (let i = 3; i <= 8; i++) await js(`(() => { const s = document.querySelector('#skPlayers .prow:nth-child(${i}) select[data-k=kind]'); s.value = 'ai:normal'; s.dispatchEvent(new Event('change')); })()`);
+    const info = await js(`(() => { const R = window.__rift; return { teams: document.querySelectorAll('#skPlayers .prow:nth-child(8) select[data-k=team] option').length, team8: Number(document.querySelector('#skPlayers .prow:nth-child(8) select[data-k=team]').value), colors: new Set(R.SK.rows.map((r) => r.color)).size, start: getComputedStyle(document.querySelector('#skirmish .card > .row:last-child')).position }; })()`);
+    if (info.teams !== 8 || info.team8 !== 7 || info.colors !== 8) throw new Error(JSON.stringify(info));
+    await shot('skirmish-8-phone');
+    await click('#skStart');
+    await waitFor('window.__rift.S.session && window.__rift.S.session.game.tick > 100', 30000, 'game ticks');
+    const g = await js(`(() => { const g = window.__rift.S.session.game; return { n: g.players.length, names: new Set(g.players.map((p) => p.name)).size, hubs: g.players.filter((p) => g.ents.some((e) => e.owner === p.seat && e.queue)).length }; })()`);
+    if (g.n !== 8 || g.names !== 8 || g.hubs !== 8) throw new Error(JSON.stringify(g));
+    await shot('skirmish-8-game');
+  } finally {
+    await js('window.__rift.S.ui && document.getElementById("menuQuit").click()');
+    await chrome.send('Emulation.setTouchEmulationEnabled', { enabled: false });
+    await chrome.send('Emulation.clearDeviceMetricsOverride');
+  }
+});
 await step('desktop: a mouse-only browser gets no touch UI, and the battle HUD keeps its pre-touch geometry', async () => {
   await chrome.send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 600, deviceScaleFactor: 1, mobile: false });
   try {

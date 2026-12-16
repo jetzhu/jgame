@@ -6,7 +6,7 @@
 // Transport-agnostic: connections are opaque keys, output goes through `send(conn, msg)`, and time comes from the
 // injected `now()`. The owner calls `tick()` often (server.js: every 25 ms; tests: a manual clock).
 import crypto from 'node:crypto';
-import { FACTION_IDS, COLORS, SYSTEM_CMDS } from '../sim/data.js';
+import { FACTION_IDS, COLORS, SYSTEM_CMDS, aiName } from '../sim/data.js';
 import { MAP_INFO } from '../sim/maps.js';
 
 export const TURN_MS = 100;
@@ -14,7 +14,7 @@ export const TICKS_PER_TURN = 2;
 
 export const LIMITS = {
   rooms: 30,
-  seats: 4,
+  seats: 8,
   spectators: 8,
   name: 24,
   roomName: 32,
@@ -35,7 +35,6 @@ export const TIMES = {
 };
 
 const AI_LEVELS = ['easy', 'normal', 'hard'];
-const AI_NAMES = { easy: 'Computer (Easy)', normal: 'Computer (Normal)', hard: 'Computer (Hard)' };
 const ID_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 const ID_LEN = 5;
 
@@ -539,6 +538,7 @@ export class RoomHub {
       ch.color = msg.color;
     }
     if (Object.keys(ch).length === 0) return;
+    if (ch.kind && s.kind === 'human' && room.spectators.size >= LIMITS.spectators) return err('too-many-watchers', 'too many people are watching to move a player out');
     // apply
     if (ch.kind && s.kind === 'human') {
       // the host moved a player out of their seat: they keep watching
@@ -549,10 +549,10 @@ export class RoomHub {
       s.droppedAt = null;
       s.kind = ch.kind;
       s.ai = ch.kind === 'ai' ? ch.ai || s.ai || 'normal' : null;
-      s.name = ch.kind === 'ai' ? AI_NAMES[s.ai] : '';
+      s.name = ch.kind === 'ai' ? aiName(li, s.ai) : '';
     } else if (ch.ai) {
       s.ai = ch.ai;
-      s.name = AI_NAMES[s.ai];
+      s.name = aiName(li, s.ai);
     }
     if (ch.faction) s.faction = ch.faction;
     if (has(ch, 'team')) s.team = ch.team;
@@ -576,6 +576,10 @@ export class RoomHub {
       humans.sort((a, b) => (b === hostSeat) - (a === hostSeat));
       if (room.host >= n && !kept.some((s) => s.kind === 'open')) {
         return this.error(conn, 'host-seat', 'open a seat for yourself on the smaller map first', 'map');
+      }
+      const watchers = humans.length - kept.filter((s) => s.kind === 'open').length;
+      if (watchers > 0 && room.spectators.size + watchers > LIMITS.spectators) {
+        return this.error(conn, 'too-many-watchers', 'too many players for this map: open seats or close some first', 'map');
       }
       for (const s of humans) {
         const j = kept.findIndex((x) => x.kind === 'open');

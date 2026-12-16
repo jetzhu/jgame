@@ -1,5 +1,5 @@
 // Rift Command client entry: screens (home, skirmish, online lobby, game, results) and wiring.
-import { FACTIONS, FACTION_IDS, COLORS, TYPES } from '../sim/data.js';
+import { FACTIONS, FACTION_IDS, COLORS, TYPES, aiName } from '../sim/data.js';
 import { MAP_INFO, MAP_IDS } from '../sim/maps.js';
 import { LocalSession, NetSession, ReplaySession, Net } from './session.js';
 import { GameUI } from './play.js';
@@ -229,18 +229,28 @@ function openSkirmish() {
     tr.className = 'prow';
     let kindSel;
     if (r.kind === 'you') kindSel = `<span class="you">${esc(playerName())} (you)</span>`;
-    else kindSel = `<select data-k="kind">${[['ai', 'Computer'], ['closed', 'Closed']].map(([v, l]) => `<option value="${v}" ${r.kind === v ? 'selected' : ''}>${l}</option>`).join('')}</select>`
-      + (r.kind === 'ai' ? `<select data-k="ai">${AI_LEVELS.map(([v, l]) => `<option value="${v}" ${r.ai === v ? 'selected' : ''}>${l}</option>`).join('')}</select>` : '');
-    tr.innerHTML = `<span class="swatch" style="background:${r.color}" data-k="color" title="Change colour"></span>${kindSel}`
-      + (r.kind !== 'closed' ? factionSelect(r.faction) + teamSelect(r.team) : '');
+    else kindSel = whoSelect(r.kind === 'ai' ? `ai:${r.ai}` : r.kind, false);
+    tr.className = `prow${r.kind === 'closed' ? ' closed' : ''}`;
+    tr.innerHTML = `<span class="swatch" style="background:${r.kind === 'closed' ? '#333' : r.color}" ${r.kind === 'closed' ? '' : 'data-k="color" title="Change colour"'}></span>${kindSel}`
+      + (r.kind !== 'closed' ? factionSelect(r.faction) + teamSelect(r.team, SK.rows.length) : '');
+    // colours in use by the other open rows (closed rows hold none)
+    const usedBy = () => new Set(SK.rows.filter((x) => x !== r && x.kind !== 'closed').map((x) => x.color));
     tr.querySelectorAll('select').forEach((s) => (s.onchange = () => {
       const k = s.dataset.k;
-      r[k] = k === 'team' ? Number(s.value) : s.value;
+      if (k === 'kind') {
+        const open = r.kind === 'closed';
+        if (s.value.startsWith('ai:')) { r.kind = 'ai'; r.ai = s.value.slice(3); } else r.kind = s.value;
+        if (open && r.kind !== 'closed') {
+          const used = usedBy();
+          if (used.has(r.color)) r.color = COLORS.find((c) => !used.has(c)) || r.color;
+        }
+      } else r[k] = k === 'team' ? Number(s.value) : s.value;
       if (k === 'faction' && r.kind === 'you') localStorage.setItem('rift.faction', s.value);
       openSkirmish();
     }));
-    tr.querySelector('[data-k=color]').onclick = () => {
-      const used = new Set(SK.rows.map((x) => x.color));
+    const sw = tr.querySelector('[data-k=color]');
+    if (sw) sw.onclick = () => {
+      const used = usedBy();
       let ix = COLORS.indexOf(r.color);
       for (let k = 0; k < COLORS.length; k++) { ix = (ix + 1) % COLORS.length; if (!used.has(COLORS[ix])) break; }
       r.color = COLORS[ix];
@@ -256,14 +266,22 @@ function openSkirmish() {
 function factionSelect(v) {
   return `<select data-k="faction">${FACTION_IDS.map((f) => `<option value="${f}" ${v === f ? 'selected' : ''}>${FACTIONS[f].name}</option>`).join('')}<option value="random" ${v === 'random' ? 'selected' : ''}>Random</option></select>`;
 }
-function teamSelect(v) {
-  return `<select data-k="team" title="Team">${[0, 1, 2, 3].map((t) => `<option value="${t}" ${v === t ? 'selected' : ''}>Team ${t + 1}</option>`).join('')}</select>`;
+/** team choice for a game of `seats` seats: Teams 1-4, or one team per seat on bigger maps (4v4, 2v2v2v2, eight alone) */
+function teamSelect(v, seats) {
+  const n = Math.max(4, seats, v + 1);
+  return `<select data-k="team" title="Team">${Array.from({ length: n }, (_, t) => `<option value="${t}" ${v === t ? 'selected' : ''}>Team ${t + 1}</option>`).join('')}</select>`;
+}
+/** who sits in a seat, in one dropdown (one row stays short on phones): [Open,] Computer by level, Closed */
+function whoSelect(cur, withOpen) {
+  const opts = [...(withOpen ? [['open', 'Open']] : []), ...AI_LEVELS.map(([v, l]) => [`ai:${v}`, `Computer (${l})`]), ['closed', 'Closed']];
+  return `<select data-k="kind" title="Seat">${opts.map(([v, l]) => `<option value="${v}" ${cur === v ? 'selected' : ''}>${l}</option>`).join('')}</select>`;
 }
 
 function renderMaps(box, current, onPick, disabled) {
-  // ten maps: the list scrolls on its own so the player rows below stay in view, and keeps its place on a re-render
+  // thirteen maps: the list scrolls on its own so the player rows below stay in view, and keeps its place on a re-render.
+  // Shorter on maps with many seats, so the rows below still show.
   const top = box.scrollTop, fresh = !box.childElementCount;
-  box.style.maxHeight = 'min(400px, 48vh)';
+  box.style.maxHeight = MAP_INFO[current] && MAP_INFO[current].players > 4 ? 'min(300px, 32vh)' : 'min(400px, 48vh)';
   box.style.overflowY = 'auto';
   box.innerHTML = '';
   for (const id of MAP_IDS) {
@@ -322,7 +340,7 @@ function startSkirmish() {
   const setup = {
     seed, map: SK.map,
     players: rows.map((r, i) => ({
-      name: r.kind === 'you' ? playerName() : `Computer (${AI_LEVELS.find((l) => l[0] === r.ai)[1]})`,
+      name: r.kind === 'you' ? playerName() : aiName(SK.rows.indexOf(r), r.ai),
       faction: pickFaction(r.faction, (seed >>> (i * 3)) & 0xff), team: r.team, color: r.color, ai: r.kind === 'ai' ? r.ai : null,
     })),
   };
@@ -461,12 +479,12 @@ function quitGame() {
 /** The results table (the result screen; the campaign debrief shows it behind "Battle statistics"). */
 function statsTable(game) {
   const mins = Math.floor(game.tick / 20 / 60), secs = Math.floor(game.tick / 20) % 60;
-  let html = `<p class="dim">Game time ${mins}:${String(secs).padStart(2, '0')}</p><table class="stats"><tr><th>Player</th><th>Faction</th><th>Units built</th><th>Units lost</th><th>Kills</th><th>Structures</th><th>Ore</th><th>Flux</th></tr>`;
+  let html = `<p class="dim">Game time ${mins}:${String(secs).padStart(2, '0')}</p><div class="statsWrap"><table class="stats"><tr><th>Player</th><th>Faction</th><th>Units built</th><th>Units lost</th><th>Kills</th><th>Structures</th><th>Ore</th><th>Flux</th></tr>`;
   for (const p of game.players) {
     const s = p.stats;
     html += `<tr><td><span class="swatch" style="background:${p.color}"></span>${esc(p.name)}${p.team === game.winner ? ' 🏆' : ''}</td><td>${FACTIONS[p.faction].name}</td><td>${s.unitsBuilt}</td><td>${s.unitsLost}</td><td>${s.kills}</td><td>${s.structuresBuilt}</td><td>${s.ore}</td><td>${s.flux}</td></tr>`;
   }
-  return html + '</table>';
+  return html + '</table></div>';
 }
 
 function endGame(game, sess) {
@@ -612,16 +630,17 @@ function renderLobby() {
     const editable = mine || (isHost && s.kind === 'ai');
     let who;
     if (s.kind === 'human') who = `<span class="you">${esc(s.name)}${mine ? ' (you)' : ''}${i === r.host ? ' ★' : ''}${s.connected === false ? ' (away)' : ''}</span>`;
-    else if (isHost) who = `<select data-k="kind">${[['open', 'Open'], ['ai', 'Computer'], ['closed', 'Closed']].map(([v, l]) => `<option value="${v}" ${s.kind === v ? 'selected' : ''}>${l}</option>`).join('')}</select>`
-      + (s.kind === 'ai' ? `<select data-k="ai">${AI_LEVELS.map(([v, l]) => `<option value="${v}" ${s.ai === v ? 'selected' : ''}>${l}</option>`).join('')}</select>` : '');
+    else if (isHost) who = whoSelect(s.kind === 'ai' ? `ai:${s.ai}` : s.kind, true);
     else who = `<span class="dim">${s.kind === 'open' ? 'Open' : s.kind === 'closed' ? 'Closed' : esc(s.name)}</span>`;
     const filled = s.kind === 'human' || s.kind === 'ai';
+    if (!filled) row.className = 'prow closed';
     row.innerHTML = `<span class="swatch" style="background:${filled ? s.color : '#333'}" ${editable ? 'data-k="color" title="Change colour"' : ''}></span>${who}`
-      + (filled ? (editable ? factionSelect(s.faction).replace('<option value="random" >Random</option>', '').replace(/<option value="random"[^>]*>Random<\/option>/, '') + teamSelect(s.team) : `<span>${FACTIONS[s.faction] ? FACTIONS[s.faction].name : ''}</span><span>Team ${s.team + 1}</span>`) : '');
+      + (filled ? (editable ? factionSelect(s.faction).replace('<option value="random" >Random</option>', '').replace(/<option value="random"[^>]*>Random<\/option>/, '') + teamSelect(s.team, r.seats.length) : `<span>${FACTIONS[s.faction] ? FACTIONS[s.faction].name : ''}</span><span>Team ${s.team + 1}</span>`) : '');
     row.querySelectorAll('select').forEach((el) => (el.onchange = () => {
       const k = el.dataset.k;
       const msg = { t: 'seat', seat: i };
-      msg[k] = k === 'team' ? Number(el.value) : el.value;
+      if (k === 'kind' && el.value.startsWith('ai:')) Object.assign(msg, { kind: 'ai', ai: el.value.slice(3) });
+      else msg[k] = k === 'team' ? Number(el.value) : el.value;
       S.net.send(msg);
     }));
     const sw = row.querySelector('[data-k=color]');

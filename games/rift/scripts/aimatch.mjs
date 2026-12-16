@@ -41,7 +41,7 @@ if (opt('all', null)) {
   for (const a of FACTION_IDS) for (const b of FACTION_IDS) if (!first || a === first) matchups.push([`${a}:${lvl}`, `${b}:${lvl}`]);
 } else {
   const n = getMap(map).players;
-  const def = Array.from({ length: n === 4 ? 4 : 2 }, (_, i) => `${FACTION_IDS[i % 3]}:normal`).join(',');
+  const def = Array.from({ length: n }, (_, i) => `${FACTION_IDS[i % 3]}:normal`).join(','); // every seat of the map
   matchups = [opt('p', def).split(',')];
 }
 
@@ -53,8 +53,14 @@ export function runMatch(seed, mapId, seatsSpec, maxTicks, teamIds) {
   });
   const g = createGame({ seed, map: mapId, players });
   const t0 = performance.now();
+  let minMs = 0, worstMin = 0, worstTick = 0;
   while (!g.over && g.tick < maxTicks) {
+    const ts = performance.now();
     step(g);
+    const dt = performance.now() - ts;
+    minMs += dt;
+    if (dt > worstTick) worstTick = dt;
+    if (g.tick % 1200 === 0) { worstMin = Math.max(worstMin, minMs / 1200); minMs = 0; }
     if (trace && g.tick % (trace === 2 ? 400 : 1200) === 0) {
       for (const p of g.players) {
         let wk = 0, arm = 0, b = 0;
@@ -78,7 +84,8 @@ export function runMatch(seed, mapId, seatsSpec, maxTicks, teamIds) {
     }
     return { units, sup, workers };
   });
-  return { g, ms, winner: g.over ? g.winner : -2, ticks: g.tick, army };
+  if (g.tick % 1200) worstMin = Math.max(worstMin, minMs / (g.tick % 1200));
+  return { g, ms, winner: g.over ? g.winner : -2, ticks: g.tick, army, worstMin, worstTick };
 }
 
 const fmt = (t) => `${Math.floor(t / 1200)}:${String(Math.floor((t % 1200) / 20)).padStart(2, '0')}`;
@@ -96,7 +103,7 @@ if (process.argv[1] && process.argv[1].endsWith('aimatch.mjs')) {
       for (const s of wseats) wins[s]++;
       if (!wseats.length) draws++;
       const who = wseats.length ? wseats.map((s) => mu[s]).join('+') : r.winner === -2 ? 'timeout' : 'draw';
-      console.log(`${mu.join(' vs ')} seed ${seed}: ${who} at ${fmt(r.ticks)} (${Math.round(r.ms)} ms)`);
+      console.log(`${mu.join(' vs ')} seed ${seed}: ${who} at ${fmt(r.ticks)} (${Math.round(r.ms)} ms; ms per tick: average ${(r.ms / r.ticks).toFixed(2)}, worst minute ${r.worstMin.toFixed(2)}, worst tick ${r.worstTick.toFixed(0)})`);
       if (verbose) {
         for (const p of r.g.players) {
           const s = p.stats;

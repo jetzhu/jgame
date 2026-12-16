@@ -1,4 +1,5 @@
-// Computer players: they win against an idle side, AI-vs-AI games end, Hard beats Easy, and a 4-player FFA runs.
+// Computer players: they win against an idle side, AI-vs-AI games end, Hard beats Easy, a 4-player FFA runs, and
+// eight computers start an economy on every 8-player map.
 // Seeds and matchups are fixed (the simulation is deterministic), chosen to keep this file well under a minute.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -14,6 +15,22 @@ function play(setup, maxTicks) {
 const p = (faction, ai = null) => ({ name: `${faction}:${ai || 'idle'}`, faction, ai });
 const fmt = (g) => `${g.players.map((x) => x.name).join(' vs ')} ended=${g.over} winner=${g.winner} at ${Math.floor(g.tick / MIN)}m`;
 const isWorker = (e) => TYPES[e.t].tags.includes('worker');
+
+/** every number in the lockstep state that is not an integer (AI memory, economy, unit positions and health) */
+function nonIntegers(g) {
+  const bad = [];
+  const walk = (v, path) => {
+    if (typeof v === 'number') { if (!Number.isInteger(v)) bad.push(`${path}=${v}`); return; }
+    if (v === null || typeof v === 'string' || typeof v === 'boolean') return;
+    if (Array.isArray(v)) { v.forEach((x, i) => walk(x, `${path}[${i}]`)); return; }
+    if (typeof v === 'object' && Object.getPrototypeOf(v) === Object.prototype) { for (const k of Object.keys(v)) walk(v[k], `${path}.${k}`); return; }
+    bad.push(`${path}: ${typeof v} ${v && v.constructor && v.constructor.name}`);
+  };
+  for (const pl of g.players) walk(pl.ai, `players[${pl.seat}].ai`);
+  for (const pl of g.players) for (const k of ['ore', 'flux', 'supply', 'supplyCap']) walk(pl[k], `players[${pl.seat}].${k}`);
+  for (const e of g.ents) for (const k of ['x', 'y', 'hp', 'sh', 'cd']) walk(e[k], `ent${e.id}.${k}`);
+  return bad;
+}
 
 test('each faction\'s Normal AI beats an idle opponent on duel within 12 minutes', () => {
   const idle = { forge: 'thorn', thorn: 'lumen', lumen: 'forge' };
@@ -62,19 +79,25 @@ test('4-player free-for-all on winds runs; every AI builds an economy and an arm
     assert.ok(pl.stats.unitsBuilt >= 10, `${pl.name} trained ${pl.stats.unitsBuilt} units`);
   }
   // AI memory must be plain integers/strings/booleans (it is part of the lockstep state)
-  const bad = [];
-  const walk = (v, path) => {
-    if (typeof v === 'number') { if (!Number.isInteger(v)) bad.push(`${path}=${v}`); return; }
-    if (v === null || typeof v === 'string' || typeof v === 'boolean') return;
-    if (Array.isArray(v)) { v.forEach((x, i) => walk(x, `${path}[${i}]`)); return; }
-    if (typeof v === 'object' && Object.getPrototypeOf(v) === Object.prototype) { for (const k of Object.keys(v)) walk(v[k], `${path}.${k}`); return; }
-    bad.push(`${path}: ${typeof v} ${v && v.constructor && v.constructor.name}`);
-  };
-  for (const pl of g.players) walk(pl.ai, `players[${pl.seat}].ai`);
-  for (const pl of g.players) for (const k of ['ore', 'flux', 'supply', 'supplyCap']) walk(pl[k], `players[${pl.seat}].${k}`);
-  for (const e of g.ents) for (const k of ['x', 'y', 'hp', 'sh', 'cd']) walk(e[k], `ent${e.id}.${k}`);
-  assert.deepEqual(bad, []);
+  assert.deepEqual(nonIntegers(g), []);
 });
+
+// a short smoke game per 8-player map (full games and their timing: scripts/aimatch.mjs, docs/TEST_PLAN.md)
+for (const map of ['meres', 'sluice', 'saltire']) {
+  test(`8 computer players on ${map}: every one mines, builds and trains in the first minute; state stays integral`, () => {
+    const levels = ['normal', 'easy', 'hard', 'normal'];
+    const g = createGame({ seed: 3, map, players: Array.from({ length: 8 }, (_, i) => p(['forge', 'thorn', 'lumen'][i % 3], levels[i % 4])) });
+    for (let i = 0; i < MIN; i++) step(g);
+    assert.equal(g.over, false);
+    for (const pl of g.players) {
+      assert.ok(pl.alive, `${pl.name} alive`);
+      assert.ok(pl.stats.ore >= 300, `${pl.name} mined ${pl.stats.ore} ore`);
+      assert.ok(pl.stats.structuresBuilt >= 2, `${pl.name} built ${pl.stats.structuresBuilt} structures`);
+      assert.ok(pl.stats.unitsBuilt >= 2, `${pl.name} trained ${pl.stats.unitsBuilt} units`);
+    }
+    assert.deepEqual(nonIntegers(g), []);
+  });
+}
 
 test('AI decisions are deterministic', () => {
   const setup = { seed: 9, map: 'duel', players: [p('thorn', 'hard'), p('lumen', 'normal')] };
