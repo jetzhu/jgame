@@ -138,6 +138,27 @@ await step('right click on a finished extractor sends a worker to pump flux', as
   await waitFor(`(() => { const e = window.__rift.S.session.game.byId.get(window.__w2); return e && e.orders[0] && e.orders[0].k === 'gather' && e.orders[0].target === window.__ext; })()`, 3000, 'gather order on the extractor');
   await shot('extractor');
 });
+await step('range rings: a selected rifle squad, a worker (none), an enemy, a tower placement ghost', async () => {
+  const S = 'window.__rift.S';
+  await js(`(() => { const S = window.__rift.S, s = S.session, g = s.game, me = s.seat, en = g.players.findIndex((p, i) => i !== me);
+    const hub = g.ents.find(e => e.owner === me && window.__rift.TYPES[e.t].tags.includes('hub'));
+    s.system({ t: 'spawn', seat: me, type: 'f_rifle', n: 3, tx: hub.tx + 6, ty: hub.ty + 5 });
+    s.system({ t: 'spawn', seat: en, type: 't_spitter', n: 1, tx: hub.tx + 9, ty: hub.ty + 2 });
+    s.tick(); s.paused = true; S.ui.centerOn(hub.x + 1536, hub.y + 1024); window.__hub = hub.id; })()`);
+  await waitFor(`${S}.session.game.ents.filter(e => !e.dead && e.t === 'f_rifle').length >= 3`, 3000, 'riflemen');
+  const stat = async (sel) => { await js(`(() => { const S = window.__rift.S; S.ui.place = null; S.ui.setSelection(${sel}); })()`); await sleep(250); return js(`JSON.stringify(${S}.ui.renderer.rangeStat)`).then(JSON.parse); };
+  const sq = await stat(`S.session.game.ents.filter(e => !e.dead && e.t === 'f_rifle' && e.owner === S.session.seat).map(e => e.id)`);
+  if (sq.groups !== 1 || sq.rings < 3 || sq.arcs < 1) throw new Error('rifle squad rings: ' + JSON.stringify(sq));
+  await shot('ranges-squad');
+  const wk = await stat(`[S.session.game.ents.find(e => !e.dead && e.owner === S.session.seat && window.__rift.TYPES[e.t].tags.includes('worker')).id]`);
+  if (wk.rings !== 0) throw new Error('a worker (melee) got a range ring: ' + JSON.stringify(wk));
+  const en = await stat(`S.session.game.ents.filter(e => !e.dead && e.t === 't_spitter').map(e => e.id)`);
+  if (en.rings !== 1) throw new Error('enemy Spitter ring: ' + JSON.stringify(en));
+  const gh = await js(`(async () => { const S = window.__rift.S, h = S.session.game.byId.get(window.__hub); S.ui.setSelection([]);
+    S.ui.place = { type: 'f_turret', tx: h.tx - 3, ty: h.ty + 5, ok: true }; await new Promise(r => setTimeout(r, 250));
+    const st = S.ui.renderer.rangeStat; S.ui.place = null; S.session.paused = false; return JSON.stringify(st); })()`).then(JSON.parse);
+  if (gh.rings !== 1) throw new Error('turret ghost ring: ' + JSON.stringify(gh));
+});
 await step('menu pauses the game', async () => {
   await key('F10');
   await waitFor('!document.getElementById("menu").hidden', 3000);

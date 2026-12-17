@@ -384,6 +384,15 @@ messages per second per connection; the server pings every 30 s and drops dead s
   up with smoothing and recomputed about 5 times per second from allied units' sight.
   `#debug` + `window.__rift.gallery(scene)` shows fixed art scenes (units, buildings, battle, base, terrain, far,
   ash, damaged). `npm run shots` screenshots them and prints renderer time.
+* **Range rings** (`ranges.js`, drawn by `render.js` `rangeRings`). A selected unit or structure with a ranged weapon
+  (reach of at least one tile, so not workers, Skitters or Ravagers) shows where it can hit: own green, allied blue,
+  enemy red (for a spectator, each player's colour), dashed while a structure is still being built. The ring is exact
+  to the sim's rule (`game.js` `gap` and `towerFire`: edge to edge), so its radius is the weapon range plus the unit's
+  own radius (a tower: half its width), and a target is in reach once any part of it is inside. A selected group is drawn as one outline per distinct reach, the
+  union of those rings (`unionArcs`, at most 160 rings per outline), so riflemen inside a ring of grenadiers keep
+  their own; past four reaches per side they merge into one outline (structures being built keep their own), with a light tint under the entities and the outline over the
+  fog. While a tower is placed, its ring follows the ghost (green, orange, red like the ghost) and the player's other
+  towers show their coverage faintly.
 * **Input** (`input.js`): camera (edge scroll, arrows, middle drag, minimap), box selection, smart right click,
   hotkeys and control groups, structure placement ghost (green or red per tile), and touch gestures.
 * **HUD** (`hud.js`): DOM overlay with resources, minimap canvas, selection panel and command card. The command card

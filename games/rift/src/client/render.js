@@ -10,6 +10,7 @@ import { zBucket, newFrame } from './art-kit.js';
 // far zoom: units are drawn larger (up to 1.35x at the farthest zoom) so their shapes still read
 export const unitBoost = (z) => (z < 26 ? Math.min(1.35, 1 + (26 - z) / 34) : 1);
 import { Effects } from './fx.js';
+import { ringTiles, drawRings, unionArcs, MAX_RINGS } from './ranges.js';
 export { shade, iconURL };
 
 /** the salvage countdown bar: torch amber (Forge), sap green (Thornkin), crystal teal (Lumen) */
@@ -157,17 +158,19 @@ export class Renderer {
 
     const ents = game.ents;
     const ground = [], air = [];
+    const offSel = []; // selected but off screen: not drawn, but their range rings can still reach into the view
     for (const e of ents) {
       if (e.dead || e.inside) continue;
       const x = e.px + (e.x - e.px) * a, y = e.py + (e.y - e.py) * a;
-      if (x < minX || x > maxX || y < minY || y > maxY) continue;
+      const off = x < minX || x > maxX || y < minY || y > maxY;
+      if (off && !view.sel.has(e.id)) continue;
       const T = TYPES[e.t];
       if (T.kind === 'resource') {
         if (!view.showAll && !vis.exploredAt(e.x, e.y)) continue;
       } else if (e.owner !== view.seat && !visibleAt(e.x, e.y)) {
         if (!(view.allies && view.allies.has(e.owner))) continue;
       }
-      (T.air ? air : ground).push([e, x, y]);
+      (off ? offSel : T.air ? air : ground).push([e, x, y]);
     }
     const zu = z * unitBoost(z / dpr) ; // unit drawing scale
     const zb = zBucket(zu);
@@ -185,6 +188,9 @@ export class Renderer {
         drawTeamRing(ctx, S(x) + (T.air ? z * 0.22 : 0), Sy(y) + (T.air ? z * 0.3 : 0), r, game.players[e.owner].color, ringA * (T.air ? 0.5 : 0.8));
       }
     }
+    // weapon range rings of the selection and of the placement ghost: tint under everything, outline over the fog
+    const rings = this.rangeRings(view, ground.concat(air, offSel), S, Sy, z);
+    for (const g of rings) drawRings(ctx, g.circles, g.style, 'fill');
     // selection rings under everything: a dark under-stroke keeps them readable on any ground. A worker inside one of
     // its own structures (workers walk through them) gets its ring over the structure, after the ground layer.
     const ringOf = (e, x, y) => {
@@ -304,6 +310,8 @@ export class Renderer {
     // fog
     if (!view.showAll) vis.drawFog(ctx, cx, cy, z, W, H);
     this.drawVignette(ctx, W, H);
+    for (const g of rings) g.arcs = drawRings(ctx, g.circles, g.style, 'line', g.arcs);
+    this.rangeStat = { groups: rings.length, rings: rings.reduce((n, g) => n + g.circles.length, 0), arcs: rings.reduce((n, g) => n + (g.arcs ? g.arcs.length : 0), 0) };
     // placement ghost
     if (view.ghost) this.drawGhost(ctx, view.ghost, cx, cy, z);
     // selection box
@@ -318,6 +326,94 @@ export class Renderer {
     // expire effects
     this.effects.expire(now);
     this.prebuild(view.cam);
+  }
+
+  /**
+   * The range ring groups of this frame: [{ circles:[{x,y,r}] (screen px), style }]. Selected units and structures
+   * with a ranged weapon (own green, allied blue, enemy red, for a spectator each player's colour; a structure still
+   * being built dashed), one union outline per distinct reach (up to four per side, then one per side), selected ones
+   * off screen included (`list` carries them), and while a tower
+   * is being placed its ring at the ghost plus the faint coverage of the player's other towers (docs/DESIGN.md 4, Range rings).
+   */
+  rangeRings(view, list, S, Sy, z) {
+    const dpr = this.dpr || 1;
+    const lw = Math.max(1.25, 1.5 * dpr);
+    const groups = new Map();
+    const add = (key, style, x, y, tilesR, id) => {
+      let g = groups.get(key);
+      if (!g) groups.set(key, (g = { circles: [], ids: [], style }));
+      if (g.circles.length < MAX_RINGS) { g.circles.push({ x, y, r: tilesR * z }); g.ids.push(id); }
+    };
+    const REL = {
+      own: { color: '#b4ffc8', fill: 0.06, alpha: 0.85, lw },
+      ally: { color: '#9ccfff', fill: 0.05, alpha: 0.8, lw },
+      enemy: { color: '#ff6a5e', fill: 0.07, alpha: 0.9, lw },
+    };
+    // a spectator has no side: each player's rings get that player's colour and are kept apart
+    const spect = view.seat < 0;
+    const relOf = (o) => (spect ? `p${o}` : o === view.seat ? 'own' : view.allies && view.allies.has(o) ? 'ally' : 'enemy');
+    const styleOf = (rel) => REL[rel] || (REL[rel] = { color: this.game.players[+rel.slice(1)].color, fill: 0.06, alpha: 0.85, lw });
+    if (view.sel.size) {
+      for (const [e, x, y] of list) {
+        if (!view.sel.has(e.id)) continue;
+        const r = ringTiles(e.t);
+        if (!r) continue;
+        const rel = relOf(e.owner);
+        const T = TYPES[e.t];
+        const site = T.kind === 'building' && !e.done;
+        // one outline per reach, so a mixed group shows each distinct reach (a long one does not swallow a short one)
+        add(`${rel}:${site ? 's' : ''}${r.toFixed(2)}`, site ? { ...styleOf(rel), dash: true, fill: 0.03, alpha: 0.6 } : styleOf(rel), S(x), Sy(y), r, e.id);
+      }
+      // a mixed army of many unit types: past four reaches per side the rings merge back into one outline per side
+      // (structures still being built keep their own dashed outline)
+      const byRel = new Map();
+      for (const k of groups.keys()) {
+        const [rel, reach] = k.split(':');
+        if (reach[0] !== 's') (byRel.get(rel) || byRel.set(rel, []).get(rel)).push(k);
+      }
+      for (const [rel, keys] of byRel) {
+        if (keys.length <= 4) continue;
+        // round robin over the reaches, so a cut at MAX_RINGS thins every kind instead of dropping the last ones
+        const merged = { circles: [], ids: [], style: styleOf(rel) };
+        const parts = keys.map((k) => groups.get(k));
+        for (let n = 0; merged.circles.length < MAX_RINGS; n++) {
+          let any = false;
+          for (const g of parts) {
+            if (n >= g.circles.length || merged.circles.length >= MAX_RINGS) continue;
+            merged.circles.push(g.circles[n]); merged.ids.push(g.ids[n]); any = true;
+          }
+          if (!any) break;
+        }
+        for (const k of keys) groups.delete(k);
+        groups.set(rel + ':all', merged);
+      }
+    }
+    const gh = view.ghost;
+    const gr = gh && ringTiles(gh.type);
+    if (gr) {
+      // the player's own towers (finished or not), so a new one can be spaced to cover what they do not
+      for (const e of this.game.ents) {
+        if (e.dead || e.owner !== view.seat || !TYPES[e.t].tags.includes('tower')) continue;
+        if (view.sel.has(e.id)) continue; // already drawn as selected
+        add('cover', { color: '#b4ffc8', fill: 0.035, alpha: 0.45, lw: Math.max(1, dpr) }, S(e.x), Sy(e.y), ringTiles(e.t), e.id);
+      }
+      const [w, h] = TYPES[gh.type].size;
+      const col = !gh.ok ? '#ff5050' : gh.wall ? '#ff9a2e' : '#b4ffc8';
+      add('ghost', { color: col, fill: 0.08, alpha: 0.95, lw: lw * 1.2 }, (gh.tx + w / 2 - view.cam.x) * z, (gh.ty + h / 2 - view.cam.y) * z, gr, -1);
+    }
+    // The outline's arcs are angles, unchanged by camera moves and zoom; they are recomputed when the group's members
+    // change and otherwise at most every 120 ms (units moving), and drawn round the live centres in between.
+    const t = performance.now();
+    const cache = this.ringCache || (this.ringCache = new Map());
+    const next = new Map();
+    for (const [key, g] of groups) {
+      const ids = g.ids.join(',');
+      const old = cache.get(key);
+      g.arcs = old && old.ids === ids && t - old.t < 120 ? old.arcs : unionArcs(g.circles);
+      next.set(key, old && old.arcs === g.arcs ? old : { ids, arcs: g.arcs, t });
+    }
+    this.ringCache = next;
+    return [...groups.values()];
   }
 
   drawFlag(ctx, x, y, z) {
