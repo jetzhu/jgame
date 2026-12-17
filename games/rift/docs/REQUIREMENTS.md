@@ -16,10 +16,11 @@ Priorities: **M** = must have for the first release, **S** = should have, **C** 
 | P3 | Teams: free-for-all, or any team split the map allows (1v1, 2v2, 1v2, 1v1v1, 3v1, 4v4, 2v2v2v2 and so on). Allies share vision. | M |
 | P4 | Three computer difficulties: Easy, Normal and Hard. Hard should beat Easy reliably, and Easy should lose to a new player who builds an army. | M |
 | P5 | No accounts. A game is joined through a share link (`#room=XXXX`) or a public lobby list. | M |
-| P6 | A dropped player can rejoin the same seat within 2 minutes. If they don't, or if they leave, a computer player takes over their side. | M |
+| P6 | A dropped player keeps their seat for the rest of the running game. After 60 s without them a computer player covers it, and when they reconnect (the same tab, a new tab or a restarted browser) the seat is theirs again. Leaving on purpose hands the side to a computer player for good. | M |
 | P7 | Pause and game speed (0.5× to 2×) in single player. | S |
 | P8 | Replay of the last finished game, from the local command log. | C |
-| P9 | In-game chat between the humans in a room. | S |
+| P9 | In-game chat between the humans in a room. Watchers of a running game chat among themselves only. | S |
+| P10 | Watching: the public list shows running public games as well as lobbies, and anyone can watch one (whole map). A room holds at most its map's player count + 1 people, players and watchers together. Players see how many people are watching. | S |
 
 ## 2. Game rules
 
@@ -102,7 +103,7 @@ point there.
 4. Commands: commands from the wrong owner and malformed commands are ignored and never throw.
 5. Determinism: the same setup and commands give the same hash, and every numeric state value stays an integer.
 6. AI: each faction's Normal AI beats an idle opponent, AI-vs-AI games end, and Hard beats Easy in most seeds.
-7. Server: create, join, configure seats, start, turn relay with the server-stamped seat, rejoin with history, AI takeover on leave, limits, `/healthz`.
+7. Server: create, join, configure seats, start, turn relay with the server-stamped seat, rejoin with history, a seat held and covered by a computer until its owner reclaims it, AI takeover on leave, watching running public games, limits, `/healthz`.
 8. Browser smoke (`npm run e2e`, outside CI): the page loads, a skirmish starts, the canvas renders, and no console errors.
 9. Scenario: a setup without a scenario hashes as before; each seat-kit field works; every campaign kit places with
    nothing skipped; system commands work only from seat −1; a battle rebuilt from its log reaches the same hash.

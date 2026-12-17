@@ -146,6 +146,25 @@ it is drawn about 20 % larger: clearly bigger than the Skitter, the size of a Gr
   campaigns stuck at the finale. Not retuned (CAMPAIGN.md 9.4 risk 16).
 - The AI does not plan around the rule (it still pads its placements so lanes stay open for everyone).
 
+## Online: reclaiming a seat and watching games (2026-12-16)
+
+- **Watchers can coach a player.** A watcher sees the whole map (the spectator view) and could tell a player, by
+  another channel, what the fog hides. In-game chat already keeps watchers' words among watchers, but nothing stops a
+  phone call. Possible later mitigation: a watch delay (watchers run the turns a minute or two behind), or watchers
+  limited to the vision of one team.
+- **A covered seat is played by Normal only,** whatever the room's other computers are, and the computer gets a
+  half-built plan from the player (and gives one back on release: units keep the orders it gave).
+- **A lone human's room still closes 120 s after they drop** (`TIMES.empty`): against computers only, the seat can be
+  reclaimed within those two minutes, then the game is gone.
+- **One claim per browser:** `rift.claim.<ROOM>` keeps only the newest running game; two games in two tabs of one
+  browser cannot both be reclaimed from a new tab (each tab's `sessionStorage` token still works).
+- **A finished game can look running for a while.** The server cannot check `over`, so a room with a seat waiting
+  for its owner keeps running (and listed) after the game ended, until the owner is back and reports or the room
+  empties (a player on the result screen keeps it alive, up to the 2-hour limit). Watchers who join then just see
+  the result.
+- **The people limit also blocks an open lobby seat** when watchers fill the room (map players + 1); the host can
+  only wait for a watcher to leave.
+
 ## Game
 
 - Hard AI is only a little stronger than Normal (about 14–10 head to head); the AI does no unit micro.

@@ -157,3 +157,44 @@ test('websocket: create, join, computer seat, start, and a command relayed with 
     b.close();
   }
 });
+
+test('websocket: a running public game is listed to watch; a closed socket reconnects to its seat with the token', async () => {
+  const a = await client(srv.base);
+  const w = await client(srv.base);
+  let a2;
+  try {
+    a.cmd({ t: 'hello', name: 'Ann' });
+    const { token } = await a.wait((m) => m.t === 'welcome');
+    a.cmd({ t: 'create', map: 'duel', public: true });
+    const r = await a.room((x) => x.seats[0].you);
+    a.cmd({ t: 'seat', seat: 1, kind: 'ai', team: 1 });
+    await a.room((x) => x.seats[1].kind === 'ai');
+    a.cmd({ t: 'start' });
+    await a.wait((m) => m.t === 'start');
+    w.cmd({ t: 'hello', name: 'Walt' });
+    w.cmd({ t: 'list' });
+    const list = await w.wait((m) => m.t === 'rooms' && m.rooms.some((x) => x.id === r.id));
+    const row = list.rooms.find((x) => x.id === r.id);
+    assert.deepEqual([row.state, row.humans, row.watchers, row.limit], ['running', 1, 0, 3]);
+    w.cmd({ t: 'join', room: r.id });
+    assert.equal((await w.wait((m) => m.t === 'history')).seat, -1);
+    await a.room((x) => x.spectators.length === 1);
+    // the connection drops: the seat waits, the watcher sees it
+    a.close();
+    await w.room((x) => x.seats[0].connected === false);
+    assert.equal(w.msgs.find((m) => m.t === 'note').k, 'drop');
+    a2 = await client(srv.base);
+    a2.cmd({ t: 'hello', name: 'Ann', token });
+    const wel = await a2.wait((m) => m.t === 'welcome');
+    assert.deepEqual([wel.token, wel.room], [token, r.id]);
+    assert.equal((await a2.wait((m) => m.t === 'history')).seat, 0);
+    await w.room((x) => x.seats[0].connected === true && x.seats[0].kind === 'human');
+    const cmd = { t: 'stop', ids: [3] };
+    a2.cmd({ t: 'cmd', c: cmd });
+    await w.wait((m) => m.t === 'turn' && m.c.some(([s, c]) => s === 0 && c.t === 'stop'));
+  } finally {
+    a.close();
+    w.close();
+    a2?.close();
+  }
+});

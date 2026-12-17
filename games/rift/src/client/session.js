@@ -211,7 +211,12 @@ export class NetSession {
     if (this.tickInTurn === 0) {
       const cmds = this.turns.get(this.nextTurn);
       if (cmds) {
-        for (const [seat, c] of cmds) applyCommand(g, seat, c);
+        // step() starts by clearing game.events: keep what the system commands said (aiTakeover, aiRelease)
+        for (const [seat, c] of cmds) {
+          const k = g.events.length;
+          applyCommand(g, seat, c);
+          if (seat === -1) for (let i = k; i < g.events.length; i++) this.events.push(g.events[i]);
+        }
         this.turns.delete(this.nextTurn);
       }
     }

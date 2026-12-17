@@ -1,7 +1,7 @@
 // RoomHub driven directly: fake connections, a manual clock and seeded random numbers.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { RoomHub, TURN_MS, TICKS_PER_TURN, LIMITS } from '../src/server/rooms.js';
+import { RoomHub, TURN_MS, TICKS_PER_TURN, LIMITS, TIMES } from '../src/server/rooms.js';
 import { COLORS, SYSTEM_CMDS } from '../src/sim/data.js';
 
 function makeHub() {
@@ -102,7 +102,7 @@ test('create: host in seat 0, seat count from the map, short URL-safe id', () =>
   assert.equal(b.room().name, "B's game");
 });
 
-test('join takes the first open seat, then watches; list shows public lobby rooms only', () => {
+test('join takes the first open seat, then watches; list shows public rooms (lobby and running)', () => {
   const { h, a, b, id } = twoPlayers();
   assert.equal(b.room().seats[1].kind, 'human');
   assert.equal(b.room().seats[1].you, true);
@@ -121,11 +121,19 @@ test('join takes the first open seat, then watches; list shows public lobby room
   l.send({ t: 'list' });
   const rooms = l.last('rooms').rooms;
   assert.equal(rooms.length, 1);
-  assert.deepEqual(rooms[0], { id, name: "Alice's game", map: 'duel', seats: 2, humans: 2, open: 0, state: 'lobby' });
+  assert.deepEqual(rooms[0], { id, name: "Alice's game", map: 'duel', state: 'lobby', seats: 2, humans: 2, open: 0, watchers: 1, people: 3, limit: 3, minutes: 0 });
   b.send({ t: 'seat', seat: 1, team: 1 });
   a.send({ t: 'start' });
+  h.advance(3 * 60_000 + 500);
   l.send({ t: 'list' });
-  assert.equal(l.last('rooms').rooms.length, 0);
+  assert.deepEqual(l.last('rooms').rooms, [{ id, name: "Alice's game", map: 'duel', state: 'running', seats: 2, humans: 2, open: 0, watchers: 1, people: 3, limit: 3, minutes: 3 }]);
+  // a game already over on a player's screen is not listed, even while it waits for a claim; finished ones neither
+  a.send({ t: 'over' });
+  l.send({ t: 'list' });
+  assert.deepEqual(l.last('rooms').rooms, []);
+  b.send({ t: 'over' });
+  l.send({ t: 'list' });
+  assert.deepEqual(l.last('rooms').rooms, []);
 });
 
 test('seat: validation and permissions', () => {
@@ -205,7 +213,12 @@ test('map change resizes the seats and keeps the players', () => {
   const d = h.conn('D');
   d.send({ t: 'join', room: id });
   assert.equal(d.room().seats[3].you, true);
-  // shrinking: the host frees seat 1 (Bob watches), C (seat 2) moves there and D (seat 3) watches
+  // four people do not fit a 2-player map (2 + 1 people): refused
+  a.send({ t: 'map', map: 'crossing' });
+  assert.equal(err(a), 'too-many-watchers');
+  assert.equal(a.room().map, 'winds');
+  d.send({ t: 'leave' });
+  // shrinking: the host frees seat 1 (Bob watches), C (seat 2) moves there
   a.send({ t: 'seat', seat: 1, kind: 'open' });
   a.send({ t: 'map', map: 'crossing' });
   const r = a.room();
@@ -213,7 +226,8 @@ test('map change resizes the seats and keeps the players', () => {
   assert.equal(r.seats.length, 2);
   assert.deepEqual(r.seats.map((s) => s.name), ['Alice', 'C']);
   assert.equal(c.room().seats[1].you, true);
-  assert.deepEqual(r.spectators.sort(), ['Bob', 'D']);
+  assert.deepEqual(r.spectators, ['Bob']);
+  assert.equal(r.limit, 3);
 });
 
 test('start: host only, at least 2 sides and 2 teams', () => {
@@ -325,8 +339,8 @@ test('cmd: refused outside a running game, from spectators, and when malformed o
 
 test('cmd: every system command type (SYSTEM_CMDS) from a client is dropped', () => {
   const { h, a } = started();
-  assert.deepEqual(SYSTEM_CMDS, ['ai', 'spawn', 'grant']);
-  const cmds = { ai: { t: 'ai', seat: 1, level: 'hard' }, spawn: { t: 'spawn', seat: 0, type: 'f_rifle', n: 5, tx: 10, ty: 10 }, grant: { t: 'grant', seat: 0, ore: 5000 } };
+  assert.deepEqual(SYSTEM_CMDS, ['ai', 'human', 'spawn', 'grant']);
+  const cmds = { ai: { t: 'ai', seat: 1, level: 'hard' }, human: { t: 'human', seat: 1 }, spawn: { t: 'spawn', seat: 0, type: 'f_rifle', n: 5, tx: 10, ty: 10 }, grant: { t: 'grant', seat: 0, ore: 5000 } };
   for (const t of SYSTEM_CMDS) {
     a.clear();
     a.send({ t: 'cmd', c: cmds[t] || { t } });
@@ -358,7 +372,7 @@ test('cmd rate limit: about 30 per second per connection', () => {
   assert.equal(a.last('turn').c.length, 10);
 });
 
-test('rejoin: a dropped player keeps the seat for 120 s and gets the history', () => {
+test('rejoin within 60 s: the seat waits, the room hears "lost connection" and "is back", history follows', () => {
   const { h, a, b, id } = started();
   b.send({ t: 'cmd', c: { t: 'stop', ids: [5] } });
   h.advance(TURN_MS * 3);
@@ -366,8 +380,11 @@ test('rejoin: a dropped player keeps the seat for 120 s and gets the history', (
   h.advance(TURN_MS);
   b.drop();
   assert.equal(a.room().seats[1].connected, false);
-  h.advance(60_000);
+  assert.deepEqual(a.last('note'), { t: 'note', k: 'drop', name: 'Bob', seat: 1 });
+  h.advance(TIMES.caretaker - 1000);
+  assert.equal(a.room().seats[1].kind, 'human', 'nothing changes during the first 60 s');
   const b2 = h.conn('Bob', b.token);
+  assert.deepEqual(a.last('note'), { t: 'note', k: 'back', name: 'Bob', seat: 1 });
   assert.equal(b2.token, b.token);
   assert.equal(b2.last('welcome').room, id);
   assert.equal(b2.room().state, 'running');
@@ -390,6 +407,7 @@ test('rejoin: a dropped player keeps the seat for 120 s and gets the history', (
   // the seat was never handed to the computer
   h.advance(120_000);
   assert.equal(a.room().seats[1].kind, 'human');
+  assert.ok(!a.all('turn').some((x) => x.c.some(([s]) => s === -1)), 'no system command');
 });
 
 test('a second page with the same token replaces the first', () => {
@@ -404,32 +422,135 @@ test('a second page with the same token replaces the first', () => {
   assert.equal(b2.room().seats[1].connected, true);
 });
 
-test('leave in a running game: a computer player takes over at once', () => {
-  const { h, a, b } = started();
+test('leave in a running game: a computer player takes over at once, for good (no claim)', () => {
+  const { h, a, b, id } = started();
   b.send({ t: 'leave' });
   assert.equal(a.room().seats[1].kind, 'ai');
   assert.equal(a.room().seats[1].ai, 'normal');
+  assert.equal(a.room().seats[1].claimed, undefined);
   h.advance(TURN_MS);
   assert.deepEqual(a.last('turn').c, [[-1, { t: 'ai', seat: 1, level: 'normal' }]]);
   assert.equal(b.all('turn').length, 0);
   b.send({ t: 'cmd', c: { t: 'stop', ids: [1] } });
   assert.equal(b.last('error').code, 'not-running');
+  // the same token on a new page does not get the seat back: it can only watch
+  b.drop();
+  const b2 = h.conn('Bob', b.token);
+  assert.equal(b2.last('welcome').room, null);
+  b2.send({ t: 'join', room: id });
+  assert.equal(b2.last('history').seat, -1);
+  assert.equal(a.room().seats[1].kind, 'ai');
+  h.advance(TURN_MS * 3);
+  assert.ok(!a.all('turn').some((x) => x.c.some(([, c]) => c.t === 'human')));
 });
 
-test('disconnect for 120 s: a computer player takes over and the token no longer rejoins', () => {
-  const { h, a, b } = started();
-  b.drop();
-  h.advance(119_000);
-  assert.equal(a.room().seats[1].kind, 'human');
-  const before = a.all('turn').length;
-  h.advance(1_000 + TURN_MS);
-  assert.equal(a.room().seats[1].kind, 'ai');
-  const takeovers = a.all('turn').slice(before).flatMap((t) => t.c);
-  assert.deepEqual(takeovers, [[-1, { t: 'ai', seat: 1, level: 'normal' }]]);
+/** started(), B drops, the caretaker delay passes: a computer covers seat 1 for B. Returns the turn index before. */
+function covered() {
+  const g = started();
+  g.b.drop();
+  const before = g.a.all('turn').length;
+  g.h.advance(TIMES.caretaker + TURN_MS);
+  return { ...g, before };
+}
+
+test('after 60 s a computer covers the dropped seat; the owner token reclaims it and the computer lets go', () => {
+  const { h, a, b, id, before } = covered();
+  let s = a.room().seats[1];
+  assert.deepEqual([s.kind, s.ai, s.name, s.claimed, s.connected], ['ai', 'normal', 'Bob', true, false]);
+  assert.deepEqual(a.all('turn').slice(before).flatMap((t) => t.c), [[-1, { t: 'ai', seat: 1, level: 'normal', hold: true }]]);
+  assert.equal(h.hub.ids.has(b.token), false, 'the identity is gone while the seat waits');
+  h.advance(10 * 60_000); // much later, still running
+  assert.equal(a.room().state, 'running');
+  const t0 = a.all('turn').length;
   const b2 = h.conn('Bob', b.token);
-  assert.notEqual(b2.token, b.token);
+  assert.equal(b2.token, b.token);
+  assert.equal(b2.last('welcome').room, id);
+  s = a.room().seats[1];
+  assert.deepEqual([s.kind, s.ai, s.connected, s.claimed], ['human', null, true, undefined]);
+  assert.equal(b2.room().seats[1].you, true);
+  assert.deepEqual(a.last('note'), { t: 'note', k: 'back', name: 'Bob', seat: 1 });
+  const hist = b2.last('history');
+  assert.equal(hist.seat, 1);
+  b2.send({ t: 'cmd', c: { t: 'stop', ids: [9] } });
+  h.advance(TURN_MS);
+  assert.deepEqual(a.all('turn').slice(t0).flatMap((t) => t.c), [[-1, { t: 'human', seat: 1 }], [1, { t: 'stop', ids: [9] }]]);
+  assert.equal(b2.last('turn').n, hist.n, 'the release is in the first live turn after the history');
+  // it can drop and be covered again
+  b2.drop();
+  h.advance(TIMES.caretaker + TURN_MS);
+  assert.equal(a.room().seats[1].claimed, true);
+});
+
+test('reclaim from a new page after the identity was deleted (the client then also sends join)', () => {
+  const { h, a, b, id } = covered();
+  const n = h.conn('Robert, new tab', b.token);
+  n.send({ t: 'join', room: id });
+  assert.equal(n.token, b.token);
+  assert.equal(n.last('history').seat, 1);
+  assert.equal(n.room().seats[1].you, true);
+  assert.deepEqual(n.room().spectators, []);
+  assert.equal(a.room().seats[1].name, 'Bob', 'the seat keeps the name the game started with');
+  // a second page with the same token: the newer page wins
+  const n2 = h.conn('Bob', b.token);
+  assert.equal(n.last('error').code, 'replaced');
+  assert.equal(n2.room().seats[1].you, true);
+  h.advance(TURN_MS * 2);
+  assert.equal(a.all('turn').flatMap((t) => t.c).filter(([, c]) => c.t === 'human').length, 1, 'released once');
+  // leaving after the reclaim is permanent
+  n2.send({ t: 'leave' });
+  assert.equal(a.room().seats[1].claimed, undefined);
+  n2.drop();
+  const n3 = h.conn('Bob', b.token);
+  assert.equal(n3.last('welcome').room, null);
+});
+
+test('a client cannot release a computer: {t:"human"} is a system command', () => {
+  const { h, a } = covered();
+  a.send({ t: 'cmd', c: { t: 'human', seat: 1 } });
+  assert.equal(a.last('error').code, 'bad-cmd');
+  h.advance(TURN_MS);
+  assert.ok(!a.all('turn').some((x) => x.c.some(([, c]) => c.t === 'human')));
+  assert.equal(a.room().seats[1].kind, 'ai');
+});
+
+test('one player cannot end the game while a seat waits for its owner: the owner comes back and reports too', () => {
+  const { h, a, b, id } = covered();
+  a.send({ t: 'over' }); // a crafted (or real) report from the only connected player
+  h.advance(TURN_MS * 3);
+  assert.equal(a.room().state, 'running');
+  assert.equal(a.room().seats[1].claimed, true);
+  const b2 = h.conn('Bob', b.token);
+  assert.equal(b2.last('history').seat, 1);
+  assert.equal(a.room().state, 'running', 'A reported, but B has not yet');
+  b2.send({ t: 'over' });
+  assert.equal(a.room().state, 'finished');
+  // a finished room behaves as before: the results stay readable, the same token gets them again
+  b2.drop();
+  const b3 = h.conn('Bob', b.token);
+  assert.equal(b3.last('welcome').room, id);
+  assert.equal(b3.room().state, 'finished');
+});
+
+test('a waiting seat ends with its room: everyone else leaves, the room expires, the claim is gone', () => {
+  const { h, a, b } = covered();
+  a.send({ t: 'over' });
+  a.send({ t: 'leave' });
+  h.advance(TIMES.empty + 100);
+  assert.equal(h.hub.rooms.size, 0);
+  const b2 = h.conn('Bob', b.token);
   assert.equal(b2.last('welcome').room, null);
-  assert.equal(b2.all('history').length, 0);
+});
+
+test('a player who reported over and then dropped counts once back (same tab, no second report)', () => {
+  const { h, a, b } = started();
+  b.send({ t: 'over' });
+  b.drop();
+  a.send({ t: 'over' });
+  assert.equal(a.room().state, 'running', 'B may still come back');
+  h.advance(TIMES.caretaker + TURN_MS); // covered meanwhile
+  assert.equal(a.room().seats[1].claimed, true);
+  h.conn('Bob', b.token);
+  assert.equal(a.room().state, 'finished');
 });
 
 test('spectators of a running game get the history and the live turns', () => {
@@ -471,6 +592,85 @@ test('desync: different hashes for the same turn are reported once', () => {
   assert.equal(a.all('desync').length, 1);
 });
 
+test('chat in a running game: watchers talk to watchers only, players reach everyone', () => {
+  const { h, a, b, id } = started('winds');
+  const s = h.conn('Spec');
+  s.send({ t: 'join', room: id });
+  const t = h.conn('Tess');
+  t.send({ t: 'join', room: id });
+  s.send({ t: 'chat', text: 'they are coming from the left' });
+  assert.deepEqual(t.last('chat'), { t: 'chat', name: 'Spec', seat: -1, text: 'they are coming from the left' });
+  assert.equal(s.all('chat').length, 1);
+  assert.equal(a.all('chat').length, 0);
+  assert.equal(b.all('chat').length, 0);
+  b.send({ t: 'chat', text: 'gg' });
+  for (const c of [a, b, s, t]) assert.deepEqual(c.last('chat'), { t: 'chat', name: 'Bob', seat: 1, text: 'gg' });
+  // after the game, everyone hears everyone again
+  a.send({ t: 'over' });
+  b.send({ t: 'over' });
+  s.send({ t: 'chat', text: 'well played' });
+  assert.equal(a.last('chat').text, 'well played');
+});
+
+test('public toggle: host only, lobby only, true or false; the list follows', () => {
+  const { h, a, b } = twoPlayers();
+  const l = h.conn('Looker');
+  const listed = () => { l.send({ t: 'list' }); return l.last('rooms').rooms.length; };
+  assert.equal(listed(), 1);
+  b.send({ t: 'public', public: false });
+  assert.equal(b.last('error').code, 'not-allowed');
+  a.send({ t: 'public', public: 'no' });
+  assert.equal(a.last('error').code, 'bad-msg');
+  a.send({ t: 'public', public: false });
+  assert.equal(b.room().public, false);
+  assert.equal(listed(), 0);
+  a.send({ t: 'public', public: true });
+  assert.equal(a.room().public, true);
+  assert.equal(listed(), 1);
+  b.send({ t: 'seat', seat: 1, team: 1 });
+  a.send({ t: 'start' });
+  a.send({ t: 'public', public: false });
+  assert.equal(a.last('error').code, 'not-lobby');
+  l.send({ t: 'public', public: false });
+  assert.equal(l.last('error').code, 'no-room');
+});
+
+test('people limit: players + watchers at most the map player count + 1; a covered seat still counts', () => {
+  const { h, a, b, id } = started(); // duel: 2 players, so 3 people
+  assert.equal(a.room().limit, 3);
+  const s = h.conn('S1');
+  s.send({ t: 'join', room: id });
+  assert.deepEqual(a.room().spectators, ['S1']);
+  const late = h.conn('Late');
+  late.send({ t: 'join', room: id });
+  assert.equal(late.last('error').code, 'full');
+  // B drops and a computer covers the seat: it is still B's, so nobody takes the place
+  b.drop();
+  h.advance(TIMES.caretaker + TURN_MS);
+  late.send({ t: 'join', room: id });
+  assert.equal(late.last('error').code, 'full');
+  const b2 = h.conn('Bob', b.token);
+  assert.equal(b2.last('history').seat, 1);
+  // a watcher leaving frees a place
+  s.send({ t: 'leave' });
+  late.clear();
+  late.send({ t: 'join', room: id });
+  assert.equal(late.last('error'), undefined);
+  assert.deepEqual(a.room().spectators, ['Late']);
+  // the lobby too: a full lobby refuses even its open seat
+  const x = h.conn('X');
+  x.send({ t: 'create', map: 'duel' });
+  const rid = x.room().id;
+  x.send({ t: 'seat', seat: 1, kind: 'ai' });
+  h.conn('W1').send({ t: 'join', room: rid });
+  h.conn('W2').send({ t: 'join', room: rid });
+  x.send({ t: 'seat', seat: 1, kind: 'open' });
+  const y = h.conn('Y');
+  y.send({ t: 'join', room: rid });
+  assert.equal(y.last('error').code, 'full');
+  assert.equal(x.room().seats[1].kind, 'open');
+});
+
 test('chat: relayed with the sender name and seat, trimmed to 200 characters, rate limited', () => {
   const { h, a, b, id } = twoPlayers();
   b.send({ t: 'chat', text: '  hi  ' });
@@ -507,13 +707,30 @@ test('over: once every connected player reports, the clock stops', () => {
   assert.equal(a.all('turn').length, n);
 });
 
-test('over: a dropped player does not hold up the end', () => {
+test('over: a player who left does not hold up the end; a dropped one does until back', () => {
   const { h, a, b } = started();
   b.drop();
   a.send({ t: 'over' });
+  assert.equal(a.room().state, 'running');
+  const b2 = h.conn('Bob', b.token);
+  b2.send({ t: 'leave' }); // leaving is permanent: nothing to wait for
   assert.equal(a.room().state, 'finished');
   h.advance(TURN_MS * 3);
   assert.equal(a.room().state, 'finished');
+});
+
+test('people limit: players who left a finished room no longer count', () => {
+  const { h, a, b, id } = started();
+  a.send({ t: 'over' });
+  b.send({ t: 'over' });
+  a.send({ t: 'leave' });
+  b.send({ t: 'leave' });
+  const ws = ['W1', 'W2', 'W3'].map((n) => h.conn(n));
+  for (const w of ws) w.send({ t: 'join', room: id });
+  assert.deepEqual(ws.map((w) => w.last('error')?.code), [undefined, undefined, undefined]);
+  const w4 = h.conn('W4');
+  w4.send({ t: 'join', room: id });
+  assert.equal(w4.last('error').code, 'full');
 });
 
 test('lobby: the host leaving passes the room on; the last human leaving deletes it', () => {
@@ -570,7 +787,7 @@ test('cleanup: rooms with no humans for 120 s, finished for 5 min, or 2 h after 
   assert.equal(g.b.last('closed').reason, 'expired');
 });
 
-test('limits: 30 rooms, spectators, and garbage input never throws', () => {
+test('limits: 30 rooms, people per room, and garbage input never throws', () => {
   const h = makeHub();
   const cs = [];
   for (let i = 0; i < LIMITS.rooms; i++) {
@@ -582,17 +799,17 @@ test('limits: 30 rooms, spectators, and garbage input never throws', () => {
   extra.send({ t: 'create', map: 'duel' });
   assert.equal(extra.last('error').code, 'too-many-rooms');
   assert.equal(h.hub.rooms.size, LIMITS.rooms);
-  // spectators are capped
+  // people are capped: 2 seats on Duel, so 1 watcher
   const id = cs[0].room().id;
   h.conn('Seat').send({ t: 'join', room: id });
-  for (let i = 0; i < LIMITS.spectators; i++) h.conn(`S${i}`).send({ t: 'join', room: id });
+  h.conn('S0').send({ t: 'join', room: id });
   const late = h.conn('Late');
   late.send({ t: 'join', room: id });
   assert.equal(late.last('error').code, 'full');
   // garbage
   const g = h.conn('Garbage');
   const junk = [undefined, null, 1, 'x', '{bad', '[]', [], {}, { t: 5 }, { t: 'nope' }, { t: '__proto__' }, { t: 'constructor' }];
-  const types = ['hello', 'list', 'create', 'join', 'seat', 'map', 'start', 'cmd', 'hash', 'chat', 'leave', 'over', 'toString'];
+  const types = ['hello', 'list', 'create', 'join', 'seat', 'map', 'public', 'start', 'cmd', 'hash', 'chat', 'leave', 'over', 'toString'];
   const vals = [undefined, null, -1, 0, 1, 1e300, NaN, '', 'duel', 'x'.repeat(5000), [], {}, { t: 'move' }, { __proto__: { t: 1 } }, true];
   let r = 1;
   const pick = (a) => a[(r = (r * 48271) % 2147483647) % a.length];
@@ -610,7 +827,7 @@ test('limits: 30 rooms, spectators, and garbage input never throws', () => {
   assert.ok(h.hub.rooms.size <= LIMITS.rooms);
   for (const room of h.hub.rooms.values()) {
     assert.ok(room.seats.length <= LIMITS.seats);
-    assert.ok(room.spectators.size <= LIMITS.spectators, 'spectators stay within the limit');
+    assert.ok(h.hub.people(room) <= h.hub.peopleLimit(room), 'people stay within the limit');
   }
 });
 
@@ -641,16 +858,21 @@ test('8-player maps: 8 seats with 8 colours and teams; humans and computers fill
   a.send({ t: 'seat', seat: 4, team: 7 });
   assert.equal(a.room().seats[4].team, 7);
   a.send({ t: 'seat', seat: 4, team: 1 });
-  // 9 watchers would be too many when the map shrinks to 2 seats with 4 humans: refused, nothing changes
-  for (let i = 0; i < LIMITS.spectators - 1; i++) h.conn(`S${i}`).send({ t: 'join', room: id });
-  assert.equal(a.room().spectators.length, LIMITS.spectators - 1);
+  // 8 seats: 9 people; 4 humans, so 5 watchers fit and a sixth is refused
+  assert.equal(a.room().limit, 9);
+  for (let i = 0; i < 5; i++) h.conn(`S${i}`).send({ t: 'join', room: id });
+  assert.equal(a.room().spectators.length, 5);
+  const late = h.conn('Late');
+  late.send({ t: 'join', room: id });
+  assert.equal(late.last('error').code, 'full');
+  // 9 people are too many for Duel (3): refused, nothing changes
   a.send({ t: 'map', map: 'duel' });
   assert.equal(a.last('error').code, 'too-many-watchers');
   assert.equal(a.room().map, 'saltire');
-  a.send({ t: 'seat', seat: 3, kind: 'open' }); // D watches: now the limit is full
-  assert.equal(a.room().spectators.length, LIMITS.spectators);
-  a.send({ t: 'seat', seat: 2, kind: 'closed' });
-  assert.equal(a.last('error').code, 'too-many-watchers', 'moving one more player out would pass the limit');
+  a.send({ t: 'seat', seat: 3, kind: 'open' }); // D watches: the head count stays 9
+  assert.equal(a.room().spectators.length, 6);
+  late.send({ t: 'join', room: id });
+  assert.equal(late.last('error').code, 'full', 'an open seat does not raise the limit');
   a.send({ t: 'seat', seat: 3, kind: 'ai', ai: 'normal' });
   a.send({ t: 'start' });
   const st = people[0].last('start');

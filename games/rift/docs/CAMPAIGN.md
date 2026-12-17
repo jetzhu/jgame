@@ -1398,7 +1398,7 @@ from seat −1:
 | `grant` | `seat, ore?, flux?` (0 to 5000 each) | Adds resources |
 
 - `data.js` exports `SYSTEM_CMDS = ['ai', 'spawn', 'grant']`. `rooms.js` rejects any client command whose `t` is in
-  that list (today it rejects only `ai`).
+  that list (today it rejects only `ai`). Online play later added `human` (DESIGN.md 2.2).
 - `LocalSession` gains `system(cmd)`. It has **its own queue**: `send()` drops commands while the session is
   paused, and the tutorial sends system commands from paused steps. A queued system command is applied with
   seat −1 before the next tick that runs, and logged as `[tick, -1, cmd]`. `ReplaySession` already applies log

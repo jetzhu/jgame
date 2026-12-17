@@ -496,6 +496,77 @@ await step('online: create a room, add a computer, start, simulate in lockstep',
   const chat = await js(`[document.getElementById('chatBtn').hidden, getComputedStyle(document.getElementById('chatBtn')).display, getComputedStyle(document.getElementById('rail')).display]`);
   if (chat[0] || chat[1] !== 'none' || chat[2] !== 'none') throw new Error(`desktop online: chat button / rail ${JSON.stringify(chat)}`);
 });
+await step('online: the connection drops, the banner shows, reconnecting gives back control', async () => {
+  const S = 'window.__rift.S';
+  if (!(await js(`!!(${S}.session && ${S}.session.online && !${S}.session.game.over)`))) {
+    await open('#debug');
+    await click('#btnOnline');
+    await waitFor('document.getElementById("netState").className === "ok"', 8000, 'connected');
+    await click('#btnCreate');
+    await waitFor('!document.getElementById("lobby").hidden', 5000, 'lobby');
+    await js(`(() => { const s = document.querySelector('#lobbySeats .prow:nth-child(2) select[data-k=kind]'); s.value = 'ai:normal'; s.dispatchEvent(new Event('change')); })()`);
+    await waitFor(`document.querySelectorAll('#lobbySeats .prow select[data-k=faction]').length >= 2`, 5000, 'AI seat');
+    await click('#btnStart');
+    await waitFor(`${S}.session && ${S}.session.online && ${S}.session.game.tick > 40`, 10000, 'online ticks');
+  }
+  const room = await js(`${S}.room.id`);
+  if (!(await js(`localStorage.getItem('rift.claim.${room}') === ${S}.token`))) throw new Error('no claim token stored for the running game');
+  // close the socket and point the reconnects at a closed port for a moment
+  await js(`(() => { const s = ${S}; s.__url = s.net.url; s.net.url = 'ws://127.0.0.1:9/'; s.net.ws.close(); })()`);
+  await waitFor(`!document.getElementById('netBanner').hidden && /Your seat is held/.test(document.getElementById('netBanner').textContent)`, 5000, 'connection-lost banner');
+  const t0 = await js(`${S}.session.game.tick`);
+  await sleep(1500);
+  const t1 = await js(`${S}.session.game.tick`);
+  if (t1 - t0 > 6) throw new Error(`the game ran on without the server: ${t0} -> ${t1}`);
+  await shot('net-banner');
+  await js(`${S}.net.url = ${S}.__url`);
+  await waitFor(`document.getElementById('netBanner').hidden`, 15000, 'banner gone after the reconnect');
+  await waitFor(`[...document.querySelectorAll('#alerts .alert')].some((d) => /You are back in control/.test(d.textContent))`, 3000, '"You are back in control."');
+  await waitFor(`${S}.room && ${S}.room.seats[0].kind === 'human' && ${S}.room.seats[0].connected`, 3000, 'seat human and connected');
+  // control: a hold order from the player is applied by the simulation
+  const id = await js(`(() => { const s = ${S}.session; const e = s.game.ents.find((x) => !x.dead && x.owner === s.seat && window.__rift.TYPES[x.t].kind === 'unit'); return e.id; })()`);
+  await js(`${S}.session.send({ t: 'hold', ids: [${id}] })`);
+  await waitFor(`(() => { const e = ${S}.session.game.ents.find((x) => x.id === ${id}); return e && e.orders[0] && e.orders[0].k === 'hold'; })()`, 5000, 'the hold order applied');
+  // a new page (no sessionStorage token): the claim token in localStorage takes the seat back. Leave for about:blank
+  // first: a hash-only change would stay in the same document and never send the claim.
+  await js(`sessionStorage.removeItem('rift.token'); window.__oldPage = 1`);
+  await chrome.send('Page.navigate', { url: 'about:blank' });
+  await waitFor(`location.href === 'about:blank'`, 5000, 'about:blank');
+  await open(`#room=${room}&debug`);
+  if (await js(`window.__oldPage === 1`)) throw new Error('still the old page');
+  await waitFor(`${S}.session && ${S}.session.online && ${S}.ui && ${S}.session.seat === 0 && document.getElementById('loading').hidden`, 15000, 'back in the game from a new page');
+  await waitFor(`[...document.querySelectorAll('#alerts .alert')].some((d) => /You are back in control/.test(d.textContent))`, 5000, '"You are back in control." on the new page');
+  const t2 = await js(`${S}.session.game.tick`);
+  await waitFor(`${S}.session.game.tick > ${t2 + 20}`, 5000, 'the reclaimed game runs');
+  // leaving while the connection is down: the leave waits for the reconnect, which must not put us back in the game
+  await js(`(() => { const s = ${S}; s.__url = s.net.url; s.net.url = 'ws://127.0.0.1:9/'; s.net.ws.close(); })()`);
+  await waitFor(`!document.getElementById('netBanner').hidden`, 5000, 'connection-lost banner before leaving');
+  await js(`(() => { document.getElementById('menuBtn').click(); document.getElementById('menuQuit').click(); })()`);
+  await waitFor(`localStorage.getItem('rift.claim.${room}') === null && !document.getElementById('online').hidden`, 3000, 'claim cleared on leave');
+  await js(`${S}.net.url = ${S}.__url`);
+  await waitFor(`document.getElementById("netState").className === "ok"`, 15000, 'reconnected after leaving');
+  await sleep(800);
+  const after = await js(`[${S}.session === null, !document.getElementById('online').hidden, localStorage.getItem('rift.claim.${room}')]`);
+  if (!after[0] || !after[1] || after[2] !== null) throw new Error(`the reconnect brought the left game back: ${JSON.stringify(after)}`);
+  // the game runs on with the computer and is listed to watch; a watcher sees the whole map and the watcher count
+  await js(`document.getElementById('btnRefresh').click()`);
+  await waitFor(`document.querySelector('#roomList button[data-room=\"${room}\"][data-act=watch]:not([disabled])')`, 5000, 'Watch button in the public list');
+  await js(`document.querySelector('#roomList button[data-room="${room}"]').click()`);
+  await waitFor(`${S}.session && ${S}.session.online && ${S}.session.seat === -1 && ${S}.ui && document.getElementById('loading').hidden`, 15000, 'watching');
+  await waitFor(`!document.getElementById('watchCount').hidden && document.getElementById('watchCount').textContent === '👁 1'`, 3000, 'watcher count');
+  // a watcher's connection drops for a moment: after the reconnect it watches the same game again
+  await js(`(() => { const s = ${S}; s.__url = s.net.url; s.net.url = 'ws://127.0.0.1:9/'; s.net.ws.close(); })()`);
+  await waitFor(`!document.getElementById('netBanner').hidden`, 5000, 'watcher: connection-lost banner');
+  await sleep(800);
+  await js(`${S}.net.url = ${S}.__url`);
+  await waitFor(`document.getElementById('netBanner').hidden && document.getElementById("netState").className === "ok"`, 15000, 'watcher: reconnected');
+  await sleep(800);
+  const w = await js(`[!!${S}.session, ${S}.session && ${S}.session.seat, document.getElementById('online').hidden, ${S}.session && ${S}.session.game.tick]`);
+  if (!w[0] || w[1] !== -1 || !w[2]) throw new Error(`watcher not watching after the reconnect: ${JSON.stringify(w)}`);
+  await waitFor(`${S}.session && ${S}.session.game.tick > ${w[3] + 20}`, 5000, 'watcher: the game runs on');
+  await js(`(() => { document.getElementById('menuBtn').click(); document.getElementById('menuQuit').click(); })()`);
+  await waitFor(`!document.getElementById('online').hidden`, 3000, 'back to the online screen');
+});
 // ---------------------------------------------------------------- touch (docs/TOUCH.md 8.3, steps 1-3 of 8.1)
 await step('8-player skirmish at phone width: 8 rows, teams 1-8, colours cycle past closed rows, 7 computers play', async () => {
   await chrome.send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 2, mobile: true });

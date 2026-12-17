@@ -1789,7 +1789,12 @@ export class GameUI {
           }
           break;
         case 'aiTakeover':
-          this.hud.message(`${g.players[ev.owner].name} left: the computer takes over`);
+          // hold: the player lost the connection and may come back (rooms.js); our own seat: main.js has the banner
+          if (ev.hold) { if (ev.owner !== seat) this.hud.message(`${g.players[ev.owner].name}'s seat is covered by a computer player until they return`); }
+          else this.hud.message(`${g.players[ev.owner].name} left: the computer takes over`);
+          break;
+        case 'aiRelease':
+          // the owner took the seat back: they see "You are back in control.", the others "<name> is back" (main.js)
           break;
         default:
       }

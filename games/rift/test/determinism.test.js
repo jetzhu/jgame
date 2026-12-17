@@ -146,6 +146,25 @@ test('AI games (normal vs normal) are deterministic and keep integer state', () 
   }
 });
 
+test("a seat covered by a computer and released ({t:'human'}) replays identically and keeps integer state", () => {
+  const run = () => {
+    const g = createGame(SETUP(9, ['forge', 'thorn'], 'duel', [null, 'normal']));
+    const hashes = [];
+    for (let i = 0; i < 2400 && !g.over; i++) {
+      if (g.tick === 300) applyCommand(g, -1, { t: 'ai', seat: 0, level: 'normal', hold: true });
+      if (g.tick === 1500) applyCommand(g, -1, { t: 'human', seat: 0 });
+      step(g);
+      if (g.tick % 300 === 0) hashes.push(hashGame(g));
+    }
+    return { g, hashes };
+  };
+  const a = run(), b = run();
+  assert.deepEqual(a.hashes, b.hashes);
+  assert.equal(a.g.players[0].ai, null, 'released');
+  assert.ok(a.g.players[0].stats.unitsBuilt > 0, 'the computer played the seat while it covered it');
+  assert.deepEqual(nonIntegers(a.g), []);
+});
+
 test('hashGame covers positions, hp, resources, orders and tick', () => {
   const g = createGame(SETUP(3, ['forge', 'lumen']));
   const h0 = hashGame(g);

@@ -105,6 +105,13 @@ table.stats th:first-child, table.stats td:first-child, table.stats th:nth-child
 .res.ore i { background: var(--ore); transform: rotate(45deg); } .res.flux i { background: var(--flux); border-radius: 50%; } .res.supply i { background: #b8c4d0; clip-path: polygon(50% 0, 100% 100%, 0 100%); }
 .res.supply.blocked { border-color: var(--danger); color: var(--danger); }
 .clock { color: var(--muted); padding: 0 8px; font-variant-numeric: tabular-nums; }
+.watching { color: var(--muted); padding: 0 6px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.watching[hidden] { display: none; }
+/* online: the connection is down (main.js); above the map, below menus */
+#netBanner { position: fixed; left: 50%; top: calc(96px + var(--sat)); transform: translateX(-50%); width: min(560px, 92vw); z-index: 12;
+  background: #2a1a10f2; border: 1px solid #c77a2a; color: #ffd9a8; padding: 10px 16px; border-radius: 8px; text-align: center; font-weight: 600; box-shadow: 0 10px 30px #000a; }
+#netBanner[hidden] { display: none; }
+.chatnote { color: var(--muted); font-style: italic; }
 .ghost { background: #0b1016cc; border: 1px solid var(--line); border-radius: 8px; padding: 4px 10px; cursor: pointer; }
 .ghost.on { border-color: var(--ok); color: var(--ok); }
 #alerts { position: fixed; top: calc(54px + var(--sat)); left: 50%; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 4px; pointer-events: none; z-index: 6; }

@@ -16,7 +16,7 @@ import { input, initInputMode } from './input-mode.js';
 const $ = (id) => document.getElementById(id);
 const screens = ['home', 'skirmish', 'online', 'lobby', 'loading', 'result', 'campaign', ...CAMPAIGN_SCREENS];
 const AI_LEVELS = [['easy', 'Easy'], ['normal', 'Normal'], ['hard', 'Hard']];
-const S = { ui: null, session: null, net: null, room: null, lastReplay: null, pendingJoin: null, token: sessionStorage.getItem('rift.token') || '', tut: null, cmpBattle: false };
+const S = { ui: null, session: null, net: null, room: null, lastReplay: null, pendingJoin: null, token: sessionStorage.getItem('rift.token') || '', tut: null, cmpBattle: false, netDown: false, claimed: false, leaving: null, skipRoom: null, rejoin: null };
 let store = null;
 try { store = createStore(browserStorage(localStorage)); } catch { store = createStore({ get: () => null, set: () => {}, remove: () => {} }); }
 
@@ -380,6 +380,8 @@ function startGame(session, extra = {}) {
   $('chatBtn').hidden = !session.online;
   $('chatBtn').onclick = () => openChat();
   $('resumeBar').hidden = true;
+  netBanner();
+  watchCount();
   resetPageZoom();
   S.ui = new GameUI(session, {
     onEnd: (game, sess) => endGame(game, sess),
@@ -488,7 +490,7 @@ function quitGame() {
   $('resumeBar').hidden = true;
   const online = S.session && S.session.online;
   S.session = null;
-  if (online) { S.net.send({ t: 'leave' }); S.room = null; openOnline(); }
+  if (online) { sendLeave(); S.room = null; S.netDown = false; netBanner(); openOnline(); }
   else goHome();
 }
 
@@ -513,6 +515,7 @@ function endGame(game, sess) {
   const winners = game.players.filter((p) => p.team === game.winner).map((p) => p.name);
   $('resTitle').textContent = game.winner < 0 ? 'Draw' : `${winners.join(' & ')} ${winners.length > 1 ? 'win' : 'wins'}`;
   $('resStats').innerHTML = statsTable(game);
+  if (sess.online) { clearClaim(); netBanner(); }
   if (sess instanceof LocalSession && !(sess instanceof ReplaySession)) {
     S.lastReplay = sess.replay();
     try { localStorage.setItem('rift.replay', JSON.stringify(S.lastReplay)); } catch { /* too big */ }
@@ -545,12 +548,77 @@ function ensureNet() {
     $('netState').textContent = st === 'open' ? 'Connected' : 'Connecting…';
     $('netState').className = st === 'open' ? 'ok' : 'wait';
     if (st === 'open') S.net.send({ t: 'hello', name: playerName(), token: S.token || undefined });
+    // in a running online game the seat is held while we reconnect (DESIGN.md 3, "Lifetimes")
+    else if (inOnlineGame()) S.netDown = true;
+    netBanner();
   });
 }
 
+const inOnlineGame = () => !!(S.session && S.session.online && !S.session.game.over);
+
+/** The banner over the map while the connection of an online game is down (hidden otherwise). */
+function netBanner() {
+  const b = $('netBanner');
+  if (!b) return;
+  const on = S.netDown && inOnlineGame();
+  b.hidden = !on;
+  if (on) {
+    b.textContent = S.session.seat >= 0
+      ? 'Connection lost. Reconnecting… Your seat is held; after 60 s a computer player covers it until you are back.'
+      : 'Connection lost. Reconnecting…';
+  }
+}
+
+/** The top bar's watcher count in an online game (players and watchers see it). */
+function watchCount() {
+  const el = $('watchCount');
+  if (!el) return;
+  const n = S.session && S.session.online && S.room && S.room.spectators ? S.room.spectators.length : 0;
+  el.hidden = !n;
+  el.textContent = `👁 ${n}`;
+  el.title = n === 1 ? '1 person is watching this game' : `${n} people are watching this game`;
+}
+
+/**
+ * The claim token of a running online game: kept in localStorage under rift.claim.<ROOM> so a new tab or a restarted
+ * browser can take the seat back (sessionStorage alone dies with the tab). One game at a time.
+ */
+const CLAIM = 'rift.claim.';
+function storeClaim(seat) {
+  if (seat < 0 || !S.room || !S.token) return;
+  try {
+    for (let i = localStorage.length - 1; i >= 0; i--) {
+      const k = localStorage.key(i);
+      if (k && k.startsWith(CLAIM) && k !== CLAIM + S.room.id) localStorage.removeItem(k);
+    }
+    localStorage.setItem(CLAIM + S.room.id, S.token);
+  } catch { /* storage full or off */ }
+}
+function clearClaim(roomId = S.room && S.room.id) {
+  if (!roomId) return;
+  try { localStorage.removeItem(CLAIM + roomId); } catch { /* off */ }
+}
+
+/**
+ * Leave the room for good. While the socket is down the leave waits in the queue behind the reconnect hello, and the
+ * server answers that hello with our room and history before it reads the leave: S.leaving tells onNetMsg to ignore them.
+ */
+function sendLeave() {
+  if (!S.net) return;
+  clearClaim();
+  S.rejoin = null;
+  S.leaving = S.net.ws && S.net.ws.readyState === 1 ? null : (S.room && S.room.id) || null;
+  S.net.send({ t: 'leave' });
+}
+
 function leaveOnline() {
-  if (S.net && S.room) S.net.send({ t: 'leave' });
+  if (S.net && S.room) sendLeave();
   S.room = null;
+}
+
+/** Back in our seat after a reconnect (same tab) or with the claim token (new tab). */
+function backInControl(seat) {
+  if (seat >= 0 && S.ui) S.ui.hud.message('You are back in control.', 'info', 4000);
 }
 
 function openOnline() {
@@ -580,39 +648,84 @@ function openOnline() {
 
 function onNetMsg(m) {
   switch (m.t) {
-    case 'welcome':
+    case 'welcome': {
+      // the reconnect hello of a room we left while offline: skip its room and history (the queued leave follows)
+      S.skipRoom = S.leaving && m.room === S.leaving ? m.room : null;
+      S.leaving = null;
+      const claimTried = S.claimed && S.token && m.token !== S.token;
+      if (claimTried) { clearClaim(S.pendingJoin); S.claimed = false; }
       S.token = m.token;
       sessionStorage.setItem('rift.token', m.token);
-      if (S.pendingJoin) { S.net.send({ t: 'join', room: S.pendingJoin }); S.pendingJoin = null; }
+      if (S.pendingJoin && S.pendingJoin !== m.room) S.net.send({ t: 'join', room: S.pendingJoin });
+      S.pendingJoin = null;
+      if (S.netDown && inOnlineGame() && !m.room && S.session.seat < 0 && S.room) {
+        // a watcher's place is not held: watch the same game again (onNetMsg 'error' handles a refusal)
+        S.rejoin = S.room.id;
+        S.net.send({ t: 'join', room: S.room.id });
+      } else if (S.netDown && inOnlineGame() && !m.room) {
+        // back online, but the game is gone (ended or closed while we were away)
+        S.netDown = false;
+        clearClaim();
+        toast('The game ended while you were away');
+        quitGame();
+      }
       break;
+    }
     case 'rooms': renderRoomList(m.rooms); break;
     case 'room':
+      if (S.skipRoom && m.room.id === S.skipRoom) break;
       S.room = m.room;
       history.replaceState(null, '', `#room=${m.room.id}`);
       if (m.room.state === 'lobby' && !(S.session && S.session.online)) renderLobby();
+      watchCount();
       break;
     case 'start':
       $('chatLog').innerHTML = '';
       startGame(new NetSession(S.net, m));
+      storeClaim(m.seat);
       break;
     case 'history': {
-      if (S.session && S.session.online && S.session.setup.seed === m.setup.seed) { S.session.loadHistory(m); break; }
+      if (S.skipRoom) { S.skipRoom = null; break; }
+      S.rejoin = null;
+      if (m.seat >= 0 && S.room && S.room.state === 'running') storeClaim(m.seat);
+      if (S.session && S.session.online && S.session.setup.seed === m.setup.seed) {
+        S.session.loadHistory(m);
+        if (S.netDown) { S.netDown = false; netBanner(); backInControl(m.seat); }
+        break;
+      }
+      S.netDown = false;
       const sess = new NetSession(S.net, { setup: m.setup, seat: m.seat, turnMs: m.turnMs, ticksPerTurn: m.ticksPerTurn });
       sess.loadHistory(m);
       show('loading');
       $('loadText').textContent = 'Catching up with the game…';
-      sess.fastForward((f) => ($('loadBar').style.width = `${Math.round(f * 100)}%`)).then(() => startGame(sess));
+      // our seat of a running game, from a reload, a new tab or a restarted browser (claim token)
+      const reclaimed = m.seat >= 0 && S.room && S.room.state === 'running';
+      S.claimed = false;
+      sess.fastForward((f) => ($('loadBar').style.width = `${Math.round(f * 100)}%`)).then(() => {
+        if (S.session !== sess) return; // left (or another game came) while catching up
+        startGame(sess);
+        if (reclaimed && !sess.game.over) backInControl(sess.seat);
+      });
       S.session = sess;
       break;
     }
     case 'turn': if (S.session && S.session.online) S.session.onTurn(m); break;
-    case 'chat': addChat(m.name, m.text); break;
+    case 'chat': addChat(m.name, m.text, m.seat); break;
+    case 'note': onNote(m); break;
     case 'desync': toast('Warning: the game went out of sync between players'); break;
     case 'closed':
+      clearClaim(m.room);
       toast('The room was closed');
       if (!(S.session && S.session.online)) { S.room = null; openOnline(); }
       break;
     case 'error':
+      if (S.rejoin && m.of === 'join') {
+        // a watcher could not watch again after a reconnect: the game is gone or full now
+        S.rejoin = null;
+        toast(m.code === 'no-room' ? 'The game ended while you were away' : m.msg || m.code);
+        if (inOnlineGame()) quitGame();
+        break;
+      }
       if (m.code !== 'rate') toast(m.msg || m.code);
       if (m.code === 'no-room' && !$('lobby').hidden) openOnline();
       break;
@@ -620,10 +733,25 @@ function onNetMsg(m) {
   }
 }
 
+/** Public games: lobbies to join (or watch when their seats are taken) and running games to watch. */
 function renderRoomList(rooms) {
   const box = $('roomList');
-  if (!rooms.length) { box.innerHTML = '<p class="dim">No open games right now. Create one and share the link.</p>'; return; }
-  box.innerHTML = rooms.map((r) => `<div class="roomrow"><b>${esc(r.name)}</b><span>${MAP_INFO[r.map] ? MAP_INFO[r.map].name : r.map}</span><span>${r.humans} human · ${r.open} open</span><button data-room="${r.id}" ${r.open ? '' : 'disabled'}>Join</button></div>`).join('');
+  if (!rooms.length) { box.innerHTML = '<p class="dim">No public games right now. Create one and share the link.</p>'; return; }
+  const sorted = rooms.slice().sort((a, b) => (a.state === 'lobby' ? 0 : 1) - (b.state === 'lobby' ? 0 : 1));
+  box.innerHTML = sorted.map((r) => {
+    const full = r.people >= r.limit;
+    const eye = r.watchers ? ` · 👁 ${r.watchers}` : '';
+    let info, btn;
+    if (r.state === 'running') {
+      info = `In game ${r.minutes} min · ${r.humans} human${r.humans === 1 ? '' : 's'}${eye}`;
+      btn = `<button data-room="${r.id}" data-act="watch" ${full ? 'disabled title="Full"' : ''}>Watch</button>`;
+    } else {
+      info = `${r.humans} human · ${r.open} open${eye}`;
+      btn = r.open && !full ? `<button data-room="${r.id}" data-act="join">Join</button>`
+        : `<button data-room="${r.id}" data-act="watch" ${full ? 'disabled title="Full"' : ''}>Watch</button>`;
+    }
+    return `<div class="roomrow"><b>${esc(r.name)}</b><span>${MAP_INFO[r.map] ? MAP_INFO[r.map].name : esc(r.map)}</span><span>${info}</span>${btn}</div>`;
+  }).join('');
   for (const b of box.querySelectorAll('button')) b.onclick = () => S.net.send({ t: 'join', room: b.dataset.room });
 }
 
@@ -636,6 +764,10 @@ function renderLobby() {
   $('lobbyLink').value = link;
   $('lobbyCode').textContent = r.id;
   $('btnCopy').onclick = () => { navigator.clipboard?.writeText(link).then(() => toast('Link copied')); };
+  const pub = $('lobbyPublic');
+  pub.checked = !!r.public;
+  pub.disabled = !isHost;
+  pub.onchange = () => S.net.send({ t: 'public', public: pub.checked });
   renderMaps($('lobbyMaps'), r.map, (m) => isHost && S.net.send({ t: 'map', map: m }), !isHost);
   const box = $('lobbySeats');
   box.innerHTML = '';
@@ -668,7 +800,8 @@ function renderLobby() {
     };
     box.appendChild(row);
   });
-  $('lobbySpect').textContent = r.spectators && r.spectators.length ? `Watching: ${r.spectators.map(esc).join(', ')}` : '';
+  const people = r.seats.filter((s) => s.kind === 'human').length + (r.spectators ? r.spectators.length : 0);
+  $('lobbySpect').textContent = (r.spectators && r.spectators.length ? `Watching: ${r.spectators.join(', ')} · ` : '') + `${people} of ${r.limit || '?'} people`;
   $('btnStart').hidden = !isHost;
   $('lobbyWait').hidden = isHost;
   $('btnStart').onclick = () => S.net.send({ t: 'start' });
@@ -682,8 +815,10 @@ function renderLobby() {
   show('lobby');
 }
 
-function addChat(name, text) {
-  const line = `<div><b>${esc(name)}:</b> ${esc(text)}</div>`;
+/** A chat line. seat -1 = a watcher (in a running game only watchers see those); note: a system line. */
+function addChat(name, text, seat, note = false) {
+  const watcher = seat === -1 && S.room && S.room.state !== 'lobby';
+  const line = note ? `<div class="chatnote">${esc(text)}</div>` : `<div><b>${esc(name)}${watcher ? ' (watching)' : ''}:</b> ${esc(text)}</div>`;
   for (const id of ['chatLog', 'lobbyChat']) {
     const box = $(id);
     box.insertAdjacentHTML('beforeend', line);
@@ -691,6 +826,15 @@ function addChat(name, text) {
     box.scrollTop = box.scrollHeight;
   }
   if (S.session && S.session.online) sfx('select');
+}
+
+/** {t:'note', k, name, seat}: another player lost the connection or is back (our own notes are ours to show). */
+function onNote(m) {
+  if (S.session && S.session.online && m.seat === S.session.seat && S.session.seat >= 0) return;
+  const text = m.k === 'drop' ? `${m.name} lost connection` : m.k === 'back' ? `${m.name} is back` : '';
+  if (!text) return;
+  addChat('', text, undefined, true);
+  if (S.ui && S.session && S.session.online) S.ui.hud.message(text, m.k === 'drop' ? 'warn' : 'info', 3600);
 }
 
 function openChat() {
@@ -716,6 +860,12 @@ initHome();
 const m = location.hash.match(/room=([A-Za-z0-9]+)/);
 if (m) {
   S.pendingJoin = m[1].toUpperCase();
+  // a new tab or a restarted browser: the claim token of that room's game takes our seat back (DESIGN.md 3)
+  if (!S.token) {
+    let c = null;
+    try { c = localStorage.getItem(CLAIM + S.pendingJoin); } catch { /* off */ }
+    if (c) { S.token = c; S.claimed = true; }
+  }
   openOnline();
 } else goHome();
 window.addEventListener('beforeunload', (e) => {

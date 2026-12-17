@@ -96,5 +96,12 @@ simulation uses only integers and seeded randomness, so all clients stay identic
 players run inside the simulation, so a leaver's side is handed to a computer player by a system command in the
 turn stream. Rooms live in memory: a deploy or restart ends online games in progress.
 
+A player whose connection drops keeps the seat for the rest of the game: after 60 s a Normal computer covers it
+(`{t:'ai', hold:true}`), and when the player reconnects (the same tab, or a new tab or browser through the claim token
+kept in `localStorage` as `rift.claim.<ROOM>`) the server sends `{t:'human', seat}` and the seat is theirs again.
+Leaving on purpose hands the side to a computer for good. The public list shows running public games to watch as
+well as lobbies; a room holds at most its map's player count + 1 people, and watchers of a running game chat among
+themselves only. Protocol details: `docs/DESIGN.md` section 3.
+
 Deployment is automatic on push to `main` (see the repo root README). In production the server runs as the user unit
 `rift-command.service` on `127.0.0.1:3103`, and Caddy maps `/rift_command/*` to it.

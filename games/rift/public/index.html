@@ -8,14 +8,14 @@
   <meta name="theme-color" content="#0b1016">
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
   <!-- home-screen play (TOUCH.md 6.7) -->
-  <link rel="manifest" href="manifest.json?v=53f5d32a4e">
+  <link rel="manifest" href="manifest.json?v=3be7fcc830">
   <link rel="apple-touch-icon" href="icon-180.png">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="Rift">
-  <link rel="stylesheet" href="style.css?v=53f5d32a4e">
-  <link rel="stylesheet" href="starmap.css?v=53f5d32a4e">
+  <link rel="stylesheet" href="style.css?v=3be7fcc830">
+  <link rel="stylesheet" href="starmap.css?v=3be7fcc830">
 </head>
 <body>
   <canvas id="game"></canvas>
@@ -27,6 +27,7 @@
       <div class="res flux" title="Flux"><i></i><span id="resFlux">0</span></div>
       <div class="res supply" title="Supply (used / capacity)"><i></i><span id="resSupply">0/0</span></div>
       <div class="clock" id="clock">0:00</div>
+      <span class="watching" id="watchCount" hidden title="People watching this game">👁 0</span>
       <button id="chatBtn" class="ghost" hidden title="Chat (Enter)" aria-label="Chat">💬<span class="lbl"> Chat</span></button>
       <button id="logBtn" class="ghost" hidden title="Comms log (L)" aria-label="Comms log">✉<span class="lbl"> Log</span></button>
       <button id="menuBtn" class="ghost" title="Menu (F10)" aria-label="Menu">☰<span class="lbl"> Menu</span></button>
@@ -81,6 +82,7 @@
       <div class="clhead"><b>Comms log</b><button id="commsLogClose" class="ghost" title="Close (L)">✕</button></div>
       <div id="commsLogList"></div>
     </div>
+    <div id="netBanner" role="status" hidden></div>
     <div id="resumeBar" hidden><button id="resumeBtn" class="big primary">▶ Resume battle</button></div>
     <div id="chatWrap" hidden>
       <div id="chatLog"></div>
@@ -275,6 +277,7 @@
     <div class="card wide">
       <h2 id="lobbyTitle">Game</h2>
       <div class="share">Invite: <code id="lobbyCode"></code> <input id="lobbyLink" readonly> <button id="btnCopy">Copy link</button></div>
+      <label class="check"><input type="checkbox" id="lobbyPublic"> Listed publicly (others can join or watch from the public games list)</label>
       <h3>Map</h3>
       <div class="maps" id="lobbyMaps"></div>
       <h3>Players</h3>
@@ -331,6 +334,6 @@
 
   <div id="toast" hidden></div>
   <noscript><p class="noscript">Rift Command needs JavaScript.</p></noscript>
-  <script type="module" src="app.js?v=53f5d32a4e"></script>
+  <script type="module" src="app.js?v=3be7fcc830"></script>
 </body>
 </html>

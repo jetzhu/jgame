@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { applyCommand, step, hashGame, canTrain, findPlacement, TYPES, _test } from '../src/sim/game.js';
 import { TILE } from '../src/sim/math.js';
 import { newGame, run, unit, building, units, hub, arena, snapshot, collect } from './sim-helpers.js';
+import { NetSession } from '../src/client/session.js';
 
 function world() {
   const g = newGame({ map: 'winds', factions: ['forge', 'thorn'] });
@@ -167,6 +168,47 @@ test("system seat -1: 'ai' takes over a seat once; nobody else can send it", () 
   assert.equal(g.players[0].ai.level, 'normal', 'unknown levels fall back to normal');
   run(g, 60);
   assert.equal(g.over, false);
+});
+
+test("system seat -1: 'human' releases a covered seat (aiRelease); players cannot send it", () => {
+  const g = newGame({ factions: ['forge', 'lumen'] });
+  applyCommand(g, -1, { t: 'ai', seat: 1, level: 'normal', hold: true });
+  assert.ok(g.events.some((e) => e.k === 'aiTakeover' && e.owner === 1 && e.hold === true), 'hold travels to the event');
+  run(g, 40); // the computer plays the seat for a while
+  applyCommand(g, 1, { t: 'human', seat: 1 });
+  applyCommand(g, 0, { t: 'human', seat: 1 });
+  assert.ok(g.players[1].ai, 'only the system seat releases a computer');
+  g.events.length = 0;
+  applyCommand(g, -1, { t: 'human', seat: 1 });
+  assert.equal(g.players[1].ai, null);
+  assert.deepEqual(g.events.filter((e) => e.k === 'aiRelease'), [{ k: 'aiRelease', owner: 1 }]);
+  g.events.length = 0;
+  applyCommand(g, -1, { t: 'human', seat: 1 }); // nothing to release
+  applyCommand(g, -1, { t: 'human', seat: 0 });
+  applyCommand(g, -1, { t: 'human', seat: 9 });
+  applyCommand(g, -1, { t: 'human', seat: '1' });
+  assert.equal(g.events.length, 0);
+  // the owner's orders apply again and the seat can be covered a second time
+  applyCommand(g, 1, { t: 'hold', ids: [units(g, 1)[0].id] });
+  assert.equal(units(g, 1)[0].orders[0].k, 'hold');
+  applyCommand(g, -1, { t: 'ai', seat: 1, level: 'normal', hold: true });
+  assert.equal(g.players[1].ai.level, 'normal');
+  run(g, 20);
+});
+
+test('online: the HUD gets aiTakeover and aiRelease although step() clears game.events (NetSession)', () => {
+  const setup = { seed: 7, map: 'duel', players: [{ name: 'A', faction: 'forge', team: 0 }, { name: 'B', faction: 'lumen', team: 1 }] };
+  const s = new NetSession({ send() {} }, { setup, seat: 0, turnMs: 100, ticksPerTurn: 2 });
+  s.onTurn({ n: 0, c: [[-1, { t: 'ai', seat: 1, level: 'normal', hold: true }]] });
+  s.onTurn({ n: 1, c: [[-1, { t: 'human', seat: 1 }]] });
+  s.runTick();
+  s.runTick();
+  assert.ok(s.game.players[1].ai);
+  assert.deepEqual(s.drainEvents().filter((e) => e.k.startsWith('ai')), [{ k: 'aiTakeover', owner: 1, hold: true }]);
+  s.runTick();
+  s.runTick();
+  assert.equal(s.game.players[1].ai, null);
+  assert.deepEqual(s.drainEvents().filter((e) => e.k.startsWith('ai')), [{ k: 'aiRelease', owner: 1 }]);
 });
 
 test('surrender: the seat loses its whole side and the other team wins', () => {

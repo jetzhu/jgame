@@ -429,7 +429,12 @@ function applyCommandUnsafe(game, seat, c) {
   if (seat === -1) {
     if (c.t === 'ai' && Number.isInteger(c.seat) && game.players[c.seat] && !game.players[c.seat].ai) {
       game.players[c.seat].ai = newAi(c.level || 'normal', game.seed, c.seat);
-      game.events.push({ k: 'aiTakeover', owner: c.seat });
+      // hold: the seat's owner lost the connection and may come back (rooms.js), so the computer only covers it
+      game.events.push({ k: 'aiTakeover', owner: c.seat, hold: c.hold === true });
+    } else if (c.t === 'human' && Number.isInteger(c.seat) && game.players[c.seat] && game.players[c.seat].ai) {
+      // the owner of a covered seat is back: the computer lets go (its units keep their current orders)
+      game.players[c.seat].ai = null;
+      game.events.push({ k: 'aiRelease', owner: c.seat });
     } else if (c.t === 'spawn') systemSpawn(game, c);
     else if (c.t === 'grant') systemGrant(game, c);
     return;

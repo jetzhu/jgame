@@ -156,7 +156,7 @@ export const SALVAGE_PCT = 50;
 export const START_WORKERS = 8;
 
 /** Commands only the system (seat -1) may issue; the server drops them from clients. */
-export const SYSTEM_CMDS = ['ai', 'spawn', 'grant'];
+export const SYSTEM_CMDS = ['ai', 'human', 'spawn', 'grant'];
 
 export const COLORS = ['#3d8bff', '#ff4f4f', '#3fcf6a', '#ffb52e', '#b26bff', '#2ee0d6', '#ff7ac8', '#e8e8e8'];
 

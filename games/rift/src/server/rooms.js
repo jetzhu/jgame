@@ -14,8 +14,7 @@ export const TICKS_PER_TURN = 2;
 
 export const LIMITS = {
   rooms: 30,
-  seats: 8,
-  spectators: 8,
+  seats: 8, // people per room (players + watchers) are the map's player count + 1: peopleLimit()
   name: 24,
   roomName: 32,
   chat: 200,
@@ -28,7 +27,7 @@ export const LIMITS = {
 };
 
 export const TIMES = {
-  rejoin: 120_000, // a dropped player keeps the seat this long
+  caretaker: 60_000, // a dropped player's seat waits this long, then a computer covers it until they are back
   empty: 120_000, // a room with no connected humans is removed after this
   finished: 5 * 60_000,
   maxGame: 2 * 3600_000,
@@ -104,7 +103,10 @@ export class RoomHub {
     }
   }
 
-  /** The identity lost its connection. A running game keeps its seat for TIMES.rejoin; a lobby seat is freed. */
+  /**
+   * The identity lost its connection. A running game holds its seat: after TIMES.caretaker a computer covers it, and
+   * the owner's token can claim it back for the rest of the game. A lobby seat is freed.
+   */
   detach(id) {
     id.conn = null;
     const room = id.room ? this.rooms.get(id.room) : null;
@@ -112,6 +114,7 @@ export class RoomHub {
     const li = this.seatOf(room, id.token);
     if (room.state === 'running' && li >= 0) {
       room.seats[li].droppedAt = this.now();
+      this.note(room, 'drop', li);
       this.checkEmpty(room);
       this.checkOver(room);
       this.broadcastRoom(room);
@@ -122,7 +125,7 @@ export class RoomHub {
     this.ids.delete(id.token);
   }
 
-  /** Close due turns, apply rejoin timeouts and remove stale rooms. Call often. */
+  /** Close due turns, let a computer cover seats dropped for TIMES.caretaker and remove stale rooms. Call often. */
   tick() {
     const now = this.now();
     for (const room of [...this.rooms.values()]) {
@@ -139,8 +142,8 @@ export class RoomHub {
           }
           let changed = false;
           room.seats.forEach((s, li) => {
-            if (s.kind === 'human' && s.droppedAt != null && now - s.droppedAt >= TIMES.rejoin) {
-              this.aiTakeover(room, li);
+            if (s.kind === 'human' && s.droppedAt != null && now - s.droppedAt >= TIMES.caretaker) {
+              this.aiTakeover(room, li, true);
               changed = true;
             }
           });
@@ -188,6 +191,45 @@ export class RoomHub {
     return room.seats.findIndex((s) => s.kind === 'human' && s.token === token);
   }
 
+  /** The running room and lobby seat a computer covers for the owner of `token`, or null. */
+  findClaim(token) {
+    for (const room of this.rooms.values()) {
+      if (room.state !== 'running') continue;
+      const li = room.seats.findIndex((s) => s.kind === 'ai' && s.claim === token);
+      if (li >= 0) return { room, li };
+    }
+    return null;
+  }
+
+  /** At most this many people in a room, players and watchers together: the map's player count + 1. */
+  peopleLimit(room, map = room.map) {
+    return MAP_INFO[map].players + 1;
+  }
+
+  /**
+   * Human players: seats with an owner, connected or not, including seats a computer covers until their owner is back.
+   * A finished room keeps a departed player's seat for the results (token null): that one no longer counts.
+   */
+  humans(room) {
+    return room.seats.filter((s) => (s.kind === 'human' && s.token) || (s.kind === 'ai' && s.claim)).length;
+  }
+
+  /** Players (humans()) plus watchers. */
+  people(room) {
+    return this.humans(room) + room.spectators.size;
+  }
+
+  /** A seat whose owner may still come back: dropped and waiting, or covered by a computer. */
+  claimable(room) {
+    return room.seats.some((s) => (s.kind === 'human' && s.droppedAt != null) || (s.kind === 'ai' && s.claim));
+  }
+
+  /** Tell the room that the player in lobby seat li lost the connection ('drop') or is back ('back'). */
+  note(room, k, li) {
+    const s = room.seats[li];
+    this.broadcast(room, { t: 'note', k, name: s.name, seat: room.simSeatOf ? room.simSeatOf[li] : li });
+  }
+
   /** Every identity in the room with a live connection: [identity, lobbySeat (-1 = spectator)]. */
   members(room) {
     const out = [];
@@ -216,9 +258,14 @@ export class RoomHub {
       map: room.map,
       public: room.public,
       state: room.state,
+      limit: this.peopleLimit(room),
       seats: room.seats.map((s) => {
         const v = { kind: s.kind, name: s.name, faction: s.faction, team: s.team, color: s.color, ai: s.ai };
         if (s.kind === 'human') v.connected = s.droppedAt == null;
+        if (s.kind === 'ai' && s.claim) {
+          v.claimed = true; // a computer covers the seat until its owner is back
+          v.connected = false;
+        }
         if (s.kind === 'human' && s.token === token) v.you = true;
         return v;
       }),
@@ -261,7 +308,7 @@ export class RoomHub {
   }
 
   defaultSeat(i) {
-    return { kind: 'open', token: null, name: '', faction: FACTION_IDS[0], team: i, color: COLORS[i % COLORS.length], ai: null, droppedAt: null };
+    return { kind: 'open', token: null, name: '', faction: FACTION_IDS[0], team: i, color: COLORS[i % COLORS.length], ai: null, droppedAt: null, claim: null };
   }
 
   /** Give seat li a colour no other filled seat uses. */
@@ -298,6 +345,8 @@ export class RoomHub {
         return room ? this.onSeat(room, id, msg) : this.error(conn, 'no-room', 'not in a room', msg.t);
       case 'map':
         return room ? this.onMap(room, id, msg) : this.error(conn, 'no-room', 'not in a room', msg.t);
+      case 'public':
+        return room ? this.onPublic(room, id, msg) : this.error(conn, 'no-room', 'not in a room', msg.t);
       case 'start':
         return room ? this.onStart(room, id) : this.error(conn, 'no-room', 'not in a room', msg.t);
       case 'cmd':
@@ -316,7 +365,15 @@ export class RoomHub {
   onHello(cl, msg) {
     const conn = cl.conn;
     const name = cleanText(msg.name, LIMITS.name) || 'Player';
-    let id = typeof msg.token === 'string' && msg.token.length <= 64 ? this.ids.get(msg.token) : null;
+    const tok = typeof msg.token === 'string' && msg.token.length <= 64 ? msg.token : null;
+    let id = tok ? this.ids.get(tok) : null;
+    // the owner of a seat a computer covers: its identity may be gone (deleted when the computer took over); recreate
+    // it bound to that room so the seat comes back below
+    const claim = tok && (!id || !id.room) ? this.findClaim(tok) : null;
+    if (claim && !id) {
+      id = { token: tok, name, conn: null, room: claim.room.id };
+      this.ids.set(tok, id);
+    } else if (claim) id.room = claim.room.id;
     if (cl.id && cl.id !== id) {
       // a second hello on the same connection with another identity: let go of the old one first
       const old = cl.id;
@@ -342,27 +399,42 @@ export class RoomHub {
       if (li >= 0 && name !== id.name) room.seats[li].name = name;
     }
     id.name = name;
+    if (room && room.state === 'running') {
+      const ci = room.seats.findIndex((s) => s.kind === 'ai' && s.claim === id.token);
+      if (ci >= 0) this.reclaim(room, ci, id);
+    }
     this.send(conn, { t: 'welcome', token: id.token, room: room ? room.id : null });
     if (!room) return;
     const li = this.seatOf(room, id.token);
-    if (li >= 0) room.seats[li].droppedAt = null;
+    if (li >= 0 && room.seats[li].droppedAt != null) {
+      room.seats[li].droppedAt = null;
+      if (room.state === 'running') this.note(room, 'back', li);
+    }
     this.checkEmpty(room);
+    this.checkOver(room); // the owner may have reported `over` before they dropped
     this.broadcastRoom(room);
     if (room.state !== 'lobby') this.sendHistory(room, id);
   }
 
+  /** Public rooms in the lobby (to join) and running (to watch). */
   onList(cl) {
     const rooms = [];
+    const now = this.now();
     for (const r of this.rooms.values()) {
-      if (!r.public || r.state !== 'lobby') continue;
+      if (!r.public || (r.state !== 'lobby' && r.state !== 'running')) continue;
+      if (r.overs.size) continue; // already won or lost on a player's screen (it may wait for a dropped player's claim)
       rooms.push({
         id: r.id,
         name: r.name,
         map: r.map,
-        seats: r.seats.length,
-        humans: r.seats.filter((s) => s.kind === 'human').length,
-        open: r.seats.filter((s) => s.kind === 'open').length,
         state: r.state,
+        seats: r.seats.length,
+        humans: this.humans(r),
+        open: r.state === 'lobby' ? r.seats.filter((s) => s.kind === 'open').length : 0,
+        watchers: r.spectators.size,
+        people: this.people(r),
+        limit: this.peopleLimit(r),
+        minutes: r.state === 'running' ? Math.floor((now - r.startedAt) / 60_000) : 0,
       });
     }
     this.send(cl.conn, { t: 'rooms', rooms });
@@ -418,12 +490,12 @@ export class RoomHub {
       if (room.state !== 'lobby') this.sendHistory(room, id);
       return;
     }
+    if (this.people(room) >= this.peopleLimit(room)) return this.error(conn, 'full', 'this game is full', 'join');
     const open = room.state === 'lobby' ? room.seats.findIndex((s) => s.kind === 'open') : -1;
-    if (open < 0 && room.spectators.size >= LIMITS.spectators) return this.error(conn, 'full', 'this game is full', 'join');
     const old = id.room ? this.rooms.get(id.room) : null;
     if (old) this.removeMember(old, id);
     if (open >= 0) {
-      Object.assign(room.seats[open], { kind: 'human', token: id.token, name: id.name, ai: null, droppedAt: null });
+      Object.assign(room.seats[open], { kind: 'human', token: id.token, name: id.name, ai: null, droppedAt: null, claim: null });
       this.fixColor(room, open);
     } else {
       room.spectators.add(id.token);
@@ -434,7 +506,10 @@ export class RoomHub {
     if (room.state !== 'lobby') this.sendHistory(room, id);
   }
 
-  /** Remove `id` from `room` (leave, or a lobby disconnect). In a running game a computer player takes the seat. */
+  /**
+   * Remove `id` from `room` (leave, or a lobby disconnect). In a running game a computer player takes the seat for
+   * good (no claim: leaving on purpose is permanent).
+   */
   removeMember(room, id) {
     if (id.room === room.id) id.room = null;
     room.spectators.delete(id.token);
@@ -475,15 +550,31 @@ export class RoomHub {
     this.broadcastRoom(room);
   }
 
-  aiTakeover(room, li) {
+  /**
+   * A computer player ('normal') takes lobby seat li of a running game. `hold`: the owner only lost the connection,
+   * so the seat keeps their token in `claim` and comes back to them on their next hello (reclaim()).
+   */
+  aiTakeover(room, li, hold = false) {
     const s = room.seats[li];
     const tok = s.token;
     const id = tok ? this.ids.get(tok) : null;
     if (id && id.room === room.id) id.room = null;
     if (id && !id.conn) this.ids.delete(tok);
-    room.overs.delete(tok);
-    Object.assign(s, { kind: 'ai', token: null, ai: 'normal', droppedAt: null });
-    room.pending.push([-1, { t: 'ai', seat: room.simSeatOf[li], level: 'normal' }]);
+    if (!hold) room.overs.delete(tok); // a held seat keeps its owner's report: it still counts when they are back
+    Object.assign(s, { kind: 'ai', token: null, ai: 'normal', claim: hold && tok ? tok : null, droppedAt: hold ? s.droppedAt : null });
+    const c = { t: 'ai', seat: room.simSeatOf[li], level: 'normal' };
+    if (hold) c.hold = true;
+    room.pending.push([-1, c]);
+  }
+
+  /** The owner of a covered seat is back: the seat is human again and the computer lets go in the next turn. */
+  reclaim(room, li, id) {
+    const s = room.seats[li];
+    Object.assign(s, { kind: 'human', token: id.token, ai: null, claim: null, droppedAt: null });
+    id.room = room.id;
+    room.spectators.delete(id.token);
+    room.pending.push([-1, { t: 'human', seat: room.simSeatOf[li] }]);
+    this.note(room, 'back', li);
   }
 
   deleteRoom(room, reason) {
@@ -538,7 +629,8 @@ export class RoomHub {
       ch.color = msg.color;
     }
     if (Object.keys(ch).length === 0) return;
-    if (ch.kind && s.kind === 'human' && room.spectators.size >= LIMITS.spectators) return err('too-many-watchers', 'too many people are watching to move a player out');
+    // a player moved out keeps watching: the head count does not change, so this only refuses a room already over it
+    if (ch.kind && s.kind === 'human' && this.people(room) > this.peopleLimit(room)) return err('too-many-watchers', 'too many people are watching to move a player out');
     // apply
     if (ch.kind && s.kind === 'human') {
       // the host moved a player out of their seat: they keep watching
@@ -577,14 +669,13 @@ export class RoomHub {
       if (room.host >= n && !kept.some((s) => s.kind === 'open')) {
         return this.error(conn, 'host-seat', 'open a seat for yourself on the smaller map first', 'map');
       }
-      const watchers = humans.length - kept.filter((s) => s.kind === 'open').length;
-      if (watchers > 0 && room.spectators.size + watchers > LIMITS.spectators) {
-        return this.error(conn, 'too-many-watchers', 'too many players for this map: open seats or close some first', 'map');
+      if (this.people(room) > this.peopleLimit(room, msg.map)) {
+        return this.error(conn, 'too-many-watchers', 'too many people for this map (its players + 1)', 'map');
       }
       for (const s of humans) {
         const j = kept.findIndex((x) => x.kind === 'open');
         if (j >= 0) {
-          Object.assign(kept[j], { kind: 'human', token: s.token, name: s.name, faction: s.faction, team: s.team, ai: null, droppedAt: null });
+          Object.assign(kept[j], { kind: 'human', token: s.token, name: s.name, faction: s.faction, team: s.team, ai: null, droppedAt: null, claim: null });
           if (s === hostSeat) room.host = j;
         } else {
           room.spectators.add(s.token);
@@ -596,6 +687,16 @@ export class RoomHub {
       while (room.seats.length < n) room.seats.push(this.defaultSeat(room.seats.length));
     }
     room.map = msg.map;
+    this.broadcastRoom(room);
+  }
+
+  /** Host, lobby: list the room publicly or not. */
+  onPublic(room, id, msg) {
+    const conn = id.conn;
+    if (room.state !== 'lobby') return this.error(conn, 'not-lobby', 'the game has started', 'public');
+    if (this.seatOf(room, id.token) !== room.host) return this.error(conn, 'not-allowed', 'only the host can change this', 'public');
+    if (typeof msg.public !== 'boolean') return this.error(conn, 'bad-msg', 'public must be true or false', 'public');
+    room.public = msg.public;
     this.broadcastRoom(room);
   }
 
@@ -694,7 +795,13 @@ export class RoomHub {
     cl.chatTokens -= 1;
     const li = this.seatOf(room, id.token);
     const seat = li < 0 ? -1 : room.state === 'lobby' ? li : room.simSeatOf[li];
-    this.broadcast(room, { t: 'chat', name: id.name, seat, text });
+    const m = { t: 'chat', name: id.name, seat, text };
+    // a watcher of a running game talks to the other watchers only: players never see what they say
+    if (li < 0 && room.state === 'running') {
+      for (const [w, wl] of this.members(room)) if (wl < 0) this.send(w.conn, m);
+      return;
+    }
+    this.broadcast(room, m);
   }
 
   onOver(room, id) {
@@ -703,13 +810,18 @@ export class RoomHub {
     this.checkOver(room);
   }
 
-  /** Finish the game once every connected seated human has reported `over`. */
+  /**
+   * Finish the game once every connected seated human has reported `over`. The server cannot check that report, so
+   * while a seat waits for its owner (dropped, or covered by a computer) the game keeps running: the owner can still
+   * come back, and then reports `over` too if the game really ended. Otherwise the room ends when it empties.
+   */
   checkOver(room) {
-    if (room.state !== 'running' || room.overs.size === 0) return;
+    if (room.state !== 'running' || room.overs.size === 0 || this.claimable(room)) return;
     const live = this.members(room).filter(([, li]) => li >= 0 && room.seats[li].droppedAt == null);
     if (live.length === 0 || !live.every(([m]) => room.overs.has(m.token))) return;
     if (room.pending.length) this.closeTurn(room); // deliver what was queued (e.g. an AI takeover)
     room.state = 'finished';
+    for (const s of room.seats) s.claim = null; // nothing left to come back to
     room.finishedAt = this.now();
     this.broadcastRoom(room);
   }

@@ -100,7 +100,8 @@ Every command is a small JSON object. `ids` lists entity ids, and the simulation
 | `salvage` | `id, on?` | `on: true` starts, `on: false` stops salvaging one of your finished structures; without `on` it toggles (2.2.1) |
 | `rally` | `ids, x, y, target?` | rally point for production structures |
 | `surrender` | | the seat loses and its structures are destroyed |
-| `ai` | `seat, level` | system only (seat -1): a computer player takes over that seat |
+| `ai` | `seat, level, hold?` | system only (seat -1): a computer player takes over that seat (ignored if one already plays it); event `aiTakeover` with `hold: true` when the server only covers the seat for a dropped player (section 3) |
+| `human` | `seat` | system only: the computer player of that seat lets go (`ai = null`; units keep their orders), event `aiRelease`. Sent by the server when the owner of a covered seat is back |
 | `spawn` | `seat, type, n, tx, ty, amove?` | system only: `n` (1 to 24) units of the seat's faction appear near the tile, optionally with an attack-move to `amove: [tx, ty]` |
 | `grant` | `seat, ore?, flux?` | system only: adds resources (0 to 5000 each) |
 
@@ -155,8 +156,9 @@ structures (2.6) and always get out, so neither check counts them.
   HUD says once per game "Your base is walled in. Select a structure and use Salvage." (two floods from the target,
   at most every 400 ms).
 
-`data.js` exports `SYSTEM_CMDS = ['ai', 'spawn', 'grant']`. `applyCommand` accepts them only from seat −1, and
-`rooms.js` rejects any client command whose `t` is in that list. Only the tutorial sends `spawn` and `grant`.
+`data.js` exports `SYSTEM_CMDS = ['ai', 'human', 'spawn', 'grant']`. `applyCommand` accepts them only from seat −1, and
+`rooms.js` rejects any client command whose `t` is in that list. Only the tutorial sends `spawn` and `grant`; only the
+server sends `ai` and `human`.
 
 ### 2.3 Maps (`maps.js`)
 
@@ -315,18 +317,19 @@ works before `hello`):
 
 | message | effect |
 |---|---|
-| `{t:'hello', name, token?}` | reply `{t:'welcome', token, room}`. `name` is trimmed to 24 characters. A token the server knows rebinds that player (`room` is then its room id, else `null`): in a running game the seat comes back, followed by `room` and `history`. An unknown token gets a fresh one. If the token is live on another connection, that one gets `error` `replaced` and loses it |
-| `{t:'list'}` | `{t:'rooms', rooms:[{id, name, map, seats, humans, open, state}]}`: public rooms still in the lobby (`seats` = seat count, `humans` = human seats, `open` = open seats) |
+| `{t:'hello', name, token?}` | reply `{t:'welcome', token, room}`. `name` is trimmed to 24 characters. A token the server knows rebinds that player (`room` is then its room id, else `null`): in a running game the seat comes back, followed by `room` and `history`. The token of a seat a computer covers (see Lifetimes) also works after the server forgot the identity: it is recreated with that token and the seat is reclaimed. Any other unknown token gets a fresh one. If the token is live on another connection, that one gets `error` `replaced` and loses it (the newer page wins) |
+| `{t:'list'}` | `{t:'rooms', rooms:[{id, name, map, state, seats, humans, open, watchers, people, limit, minutes}]}`: public rooms in the lobby (to join) and running (to watch). `seats` = seat count, `humans` = human seats (a covered seat counts), `open` = open seats (0 when running), `watchers` = spectators, `people` = humans + watchers, `limit` = the people limit, `minutes` = minutes since the start (0 in the lobby). Finished rooms are not listed |
 | `{t:'create', map, public, name?}` | creates a room (leaving any current one); the creator is its host in seat 0. `public` must be `true` to be listed. `name` (at most 32 characters) defaults to "Alice's game" for a player named Alice |
-| `{t:'join', room}` | room id, case-insensitive. Lobby: takes the first open seat, or watches if none is free. Running or finished game: watches, and gets `history`. Joining the room you are in resends `room` (and `history`) |
-| `{t:'seat', seat, kind?, ai?, faction?, team?, color?}` | lobby only, `seat` = lobby seat index. Host: any seat; `kind` is `open`, `closed` or `ai` (a human moved out keeps watching, refused with `too-many-watchers` when 8 already watch; not the host's own seat); `ai` is `easy`, `normal` (default) or `hard`, for a computer seat, named `Computer <seat + 1> (<Level>)`. Everyone: `faction`, `team` and `color` of their own seat (the host also of every seat). `faction` in `FACTION_IDS`, `team` an integer 0..7, `color` from `COLORS` and not used by another filled seat. Any invalid field rejects the whole message |
-| `{t:'map', map}` | host, lobby: changes the map and resizes the seats to its player count (new seats are open; humans in removed seats move to an open seat that remains, or watch; refused with `too-many-watchers` if that would make more than 8 watchers) |
+| `{t:'join', room}` | room id, case-insensitive. Refused with `full` when the room already holds its people limit (players + watchers = the map's player count + 1), even if a seat is open. Lobby: takes the first open seat, or watches if none is free. Running or finished game: watches, and gets `history`. Joining the room you are in resends `room` (and `history`) |
+| `{t:'seat', seat, kind?, ai?, faction?, team?, color?}` | lobby only, `seat` = lobby seat index. Host: any seat; `kind` is `open`, `closed` or `ai` (a human moved out keeps watching; the head count does not change, so `too-many-watchers` only refuses a room already over its people limit; not the host's own seat); `ai` is `easy`, `normal` (default) or `hard`, for a computer seat, named `Computer <seat + 1> (<Level>)`. Everyone: `faction`, `team` and `color` of their own seat (the host also of every seat). `faction` in `FACTION_IDS`, `team` an integer 0..7, `color` from `COLORS` and not used by another filled seat. Any invalid field rejects the whole message |
+| `{t:'map', map}` | host, lobby: changes the map and resizes the seats to its player count (new seats are open; humans in removed seats move to an open seat that remains, or watch; refused with `too-many-watchers` if the room has more people than the new map's player count + 1) |
+| `{t:'public', public}` | host, lobby: `true` lists the room in `list`, `false` hides it (`bad-msg` unless a boolean) |
 | `{t:'start'}` | host, lobby; needs at least 2 filled seats (human or AI) and at least 2 distinct teams |
 | `{t:'cmd', c}` | seated players of a running game: queued for the next turn as `[simSeat, c]`. `c` is an object with a string `t` (not one of `SYSTEM_CMDS`), at most 2 KB as JSON; at most 30 per second per connection (token bucket) |
 | `{t:'hash', n, h}` | desync check: `n` = a turn already closed, `h` = number or string. Only seated players are compared |
-| `{t:'chat', text}` | relayed to the room, trimmed to 200 characters; about 1 per second (burst of 5) |
-| `{t:'over'}` | a seated player's client saw the game end. Once every connected seated human has sent it, the clock stops and the room is `finished` |
-| `{t:'leave'}` | leaves the room; in a running game a computer player takes the seat at once |
+| `{t:'chat', text}` | relayed to the room, trimmed to 200 characters; about 1 per second (burst of 5). In a running game a watcher's chat goes to the other watchers only (players never see it); a player's chat reaches everyone |
+| `{t:'over'}` | a seated player's client saw the game end. Once every connected seated human has sent it, the clock stops and the room is `finished`. The server cannot check the report, so while a seat waits for its owner (dropped, or covered by a computer) the game keeps running: the owner comes back and reports too, or the room expires once nobody is connected. A report made before a drop still counts when that player is back |
+| `{t:'leave'}` | leaves the room; in a running game a computer player takes the seat at once and for good (no claim) |
 | `{t:'ping'}` | `{t:'pong'}` |
 
 Server to client:
@@ -335,22 +338,47 @@ Server to client:
 |---|---|
 | `{t:'welcome', token, room}` | reply to `hello`; keep `token` (e.g. in `sessionStorage`) to rejoin |
 | `{t:'rooms', rooms}` | reply to `list` |
-| `{t:'room', room:{id, name, host, map, public, state, seats, spectators}}` | on every change of the room, to every member. `host` = lobby seat index of the host, `state` = `lobby`, `running` or `finished`, `seats` = `[{kind:'open'\|'closed'\|'human'\|'ai', name, faction, team, color, ai: null\|level, connected? (humans), you? (your seat)}]`, `spectators` = names |
+| `{t:'room', room:{id, name, host, map, public, state, limit, seats, spectators}}` | on every change of the room, to every member. `host` = lobby seat index of the host, `state` = `lobby`, `running` or `finished`, `limit` = the people limit (map players + 1), `seats` = `[{kind:'open'\|'closed'\|'human'\|'ai', name, faction, team, color, ai: null\|level, connected? (humans, and covered seats: `false`), claimed? (`true`: a computer covers the seat until its owner is back), you? (your seat)}]`, `spectators` = names |
 | `{t:'start', setup, seat, turnMs:100, ticksPerTurn:2}` | to every member when the host starts. `setup = {seed, map, players:[{name, faction, team, color, ai}]}` lists the filled seats in lobby order (open and closed seats are dropped), so `seat` is the index in `setup.players` (the sim seat), `-1` for spectators |
-| `{t:'turn', n, c:[[seat, cmd], ...]}` | every 100 ms while running, also when empty. Turns are numbered from 0. `seat` is the sim seat stamped by the server, `-1` for system commands such as `{t:'ai', seat, level:'normal'}` |
+| `{t:'turn', n, c:[[seat, cmd], ...]}` | every 100 ms while running, also when empty. Turns are numbered from 0. `seat` is the sim seat stamped by the server, `-1` for system commands: `{t:'ai', seat, level:'normal'}` (leave), `{t:'ai', seat, level:'normal', hold:true}` (covering a dropped seat), `{t:'human', seat}` (its owner is back) |
 | `{t:'history', setup, seat, turns:[[n, c], ...], n, turnMs, ticksPerTurn}` | on rejoin and to late spectators: only the non-empty turns, and `n` = the number of turns closed so far, so the next live `turn` is `n` |
 | `{t:'chat', name, seat, text}` | `seat` = sim seat in a game, lobby seat in the lobby, `-1` for a spectator |
+| `{t:'note', k, name, seat}` | running game, to the room: `k` = `drop` (the player in sim seat `seat` lost the connection) or `back` (they are back, before or after a computer covered the seat). Clients show "<name> lost connection" / "<name> is back"; "<name>'s seat is covered by a computer player until they return" comes from the simulation's `aiTakeover` event with `hold` |
 | `{t:'desync', n}` | the seated players reported different hashes for turn `n` (sent once per game) |
 | `{t:'closed', room, reason}` | the room was removed (`expired` or `empty`) |
-| `{t:'error', code, msg, of?}` | `of` = the message type it answers. Codes: `no-hello`, `bad-msg`, `bad-json`, `unknown`, `no-room`, `full`, `too-many-rooms`, `bad-map`, `not-lobby`, `not-allowed`, `bad-seat`, `bad-kind`, `bad-ai`, `bad-faction`, `bad-team`, `bad-color`, `color-taken`, `host-seat`, `too-many-watchers`, `too-few`, `one-team`, `not-running`, `not-player`, `bad-cmd`, `rate`, `replaced` |
+| `{t:'error', code, msg, of?}` | `of` = the message type it answers. Codes: `no-hello`, `bad-msg`, `bad-json`, `unknown`, `no-room`, `full`, `too-many-rooms`, `bad-map`, `not-lobby`, `not-allowed`, `bad-seat`, `bad-kind`, `bad-ai`, `bad-faction`, `bad-team`, `bad-color`, `color-taken`, `host-seat`, `too-many-watchers` (people limit), `too-few`, `one-team`, `not-running`, `not-player`, `bad-cmd`, `rate`, `replaced` |
 
 Lifetimes: a lobby disconnect frees the seat at once (the host passes to another seated human, else a spectator
-takes the seat, else the room is deleted). A disconnect in a running game keeps the seat for 120 s (a `hello` with
-the same token rebinds it and receives `history`); after that, or at once on `leave`, the server queues
-`[-1, {t:'ai', seat, level:'normal'}]` and the seat becomes a computer player for good (the old token then no
-longer rejoins). A room is removed when no human has been connected for 120 s, 5 minutes after it finished, or
-2 hours after it started. Limits: 30 rooms, 8 seats and 8 spectators per room, 8 KB per WebSocket message, 60
-messages per second per connection; the server pings every 30 s and drops dead sockets.
+takes the seat, else the room is deleted). A disconnect in a running game holds the seat for the rest of the game:
+
+- The room gets `note` `drop`. For `TIMES.caretaker` (60 s) nothing else changes; a `hello` with the same token
+  rebinds the seat (`note` `back`, then `room` and `history`).
+- After 60 s the server queues `[-1, {t:'ai', seat, level:'normal', hold:true}]`: the seat is `kind:'ai'` with
+  `claim` = the owner's token (`claimed: true` in `room`) and the identity is forgotten.
+- A later `hello` with that token (any page) recreates the identity in the room, makes the seat human again and
+  queues `[-1, {t:'human', seat}]`, then `note` `back`, `room` and `history`; the release is in the first live turn
+  after the history, so the client catches up and then has control. It can drop and be covered again.
+- `leave` (also Leave game / Surrender then Leave in the client) queues `{t:'ai', seat, level:'normal'}` without
+  `hold`: a computer player for good, no claim. Claims end with the room (a room with a claimable seat does not
+  finish on `over` alone, see `over` above).
+- A watcher's place is not held: a watcher that reconnects gets a new identity (`welcome` with `room: null`), and the
+  client sends `join` for the same room again (refused with `no-room` or `full` if the game is gone or full).
+- A covered seat counts as a player for the people limit, so its owner can always come back.
+
+The client keeps the token in `sessionStorage` (`rift.token`) and, while it plays a running online game, also in
+`localStorage` as `rift.claim.<ROOM>` (one game at a time; removed when the game finishes, on Leave, or when the room
+closes). A page opened with `#room=<ROOM>` and no `sessionStorage` token sends that claim token in `hello`. While the
+socket is down in an online game the HUD shows a banner ("Connection lost. Reconnecting… Your seat is held; after
+60 s a computer player covers it until you are back."), and after the reconnect (or a reload, new tab or restarted
+browser that gets its seat of a running game back) "You are back in control.". A Leave while the socket is down waits
+in the queue behind the reconnect `hello`; the client ignores the `room` and `history` the server answers that hello
+with, since the `leave` right after it removes the player. The sim's `aiTakeover` / `aiRelease` events come from
+system commands applied before `step()`, which clears `game.events`: `NetSession` keeps them for the HUD.
+
+A room is removed when no human has been connected for 120 s, 5 minutes after it finished, or 2 hours after it
+started. Limits: 30 rooms, 8 seats per room, at most the map's player count + 1 people per room (players, covered
+seats and watchers; in a finished room a player who left no longer counts), 8 KB per WebSocket message, 60 messages per second per connection; the server pings every 30 s
+and drops dead sockets. Watchers see the whole map (the spectator view); see `BACKLOG.md` for the risk that brings.
 
 ## 4. Client
 
