@@ -9,6 +9,24 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const CHROME = process.env.CHROME || 'google-chrome';
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
+// Children and profile folders still to clean up. A run that throws, is interrupted (Ctrl-C, a timeout's SIGTERM)
+// or forgets stop() used to leave headless Chrome running for days and its profile folder in /tmp.
+const live = new Set();
+/** Chrome runs in its own process group (spawned detached), so one signal reaches its zygote, GPU and renderer
+ * children too; killing only the main process let them outlive the run and keep writing into the profile. */
+function killTree(proc) {
+  try { process.kill(-proc.pid, 'SIGKILL'); } catch { try { proc.kill('SIGKILL'); } catch {} }
+}
+function cleanupAll() {
+  for (const c of live) killTree(c.proc);
+  for (const c of live) if (c.profile) try { fs.rmSync(c.profile, { recursive: true, force: true, maxRetries: 5 }); } catch {}
+  live.clear();
+}
+process.on('exit', cleanupAll);
+for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(sig, () => process.exit(130));
+process.on('uncaughtException', (e) => { console.error(e); process.exit(1); });
+process.on('unhandledRejection', (e) => { console.error(e); process.exit(1); });
+
 export async function startServer() {
   const proc = spawn(process.execPath, ['server.js'], { cwd: path.join(here, '..'), env: { ...process.env, PORT: '0' } });
   const base = await new Promise((resolve, reject) => {
@@ -18,12 +36,16 @@ export async function startServer() {
     });
     proc.on('exit', (c) => reject(new Error(`server exited ${c}`)));
   });
-  return { base, stop: () => proc.kill() };
+  const entry = { proc };
+  live.add(entry);
+  return { base, stop: () => { live.delete(entry); proc.kill(); } };
 }
 
 export async function startChrome(size = '1400,850') {
   const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'rift-e2e-'));
-  const proc = spawn(CHROME, ['--headless=new', '--no-sandbox', '--remote-debugging-port=0', `--user-data-dir=${profile}`, `--window-size=${size}`, '--autoplay-policy=no-user-gesture-required', 'about:blank']);
+  const proc = spawn(CHROME, ['--headless=new', '--no-sandbox', '--remote-debugging-port=0', `--user-data-dir=${profile}`, `--window-size=${size}`, '--autoplay-policy=no-user-gesture-required', 'about:blank'], { detached: true });
+  const entry = { proc, profile };
+  live.add(entry);
   const port = await new Promise((resolve, reject) => {
     proc.stderr.on('data', (d) => {
       const m = String(d).match(/ws:\/\/[^:]+:(\d+)\//);
@@ -61,10 +83,12 @@ export async function startChrome(size = '1400,850') {
     errors,
     async stop() {
       ws.close();
-      const exited = new Promise((r) => proc.once('exit', r));
-      proc.kill();
+      const exited = proc.exitCode !== null || proc.signalCode !== null ? null : new Promise((r) => proc.once('exit', r));
+      killTree(proc);
       await exited;
+      await sleep(200); // the children die a moment after the main process
       fs.rmSync(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+      live.delete(entry);
     },
   };
 }
