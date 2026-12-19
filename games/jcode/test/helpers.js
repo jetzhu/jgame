@@ -2,15 +2,17 @@
 import { spawn, execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
-import fs from 'node:fs';
-import os from 'node:os';
+import { tempDir, removeDir, trackChild, sweepStale } from './support/cleanup.mjs';
 
 const dir = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
+sweepStale(); // folders and servers left by earlier runs that were killed
 
 /** Start server.js on a random port with a fresh data directory (removed by stop()). */
 export async function startServer(env = {}) {
-  const data = fs.mkdtempSync(path.join(os.tmpdir(), 'jcode-test-'));
-  const proc = spawn(process.execPath, ['server.js'], { cwd: dir, env: { ...process.env, HOST: '127.0.0.1', PORT: '0', JCODE_DATA: data, ...env } });
+  const data = tempDir('test');
+  const proc = trackChild(
+    spawn(process.execPath, ['server.js'], { cwd: dir, env: { ...process.env, HOST: '127.0.0.1', PORT: '0', JCODE_DATA: data, JCODE_EXIT_WITH_PARENT: '1', ...env } }),
+  );
   const base = await new Promise((resolve, reject) => {
     const timer = setTimeout(() => reject(new Error('server did not start')), 5000);
     proc.stdout.on('data', (d) => {
@@ -28,7 +30,7 @@ export async function startServer(env = {}) {
       proc.kill();
       await exited;
     }
-    fs.rmSync(data, { recursive: true, force: true });
+    removeDir(data);
   };
   return { base, proc, data, stop };
 }

@@ -67,6 +67,13 @@ A push to `main` of the jgame repo deploys within about a minute:
 
 The database is outside the release folders, so deploys and rollbacks never touch it.
 
+### Leftovers from test runs
+
+The tests and the browser test (`npm run e2e`) start their own jcode server, and the browser test starts headless Chrome. They use temp folders named `/tmp/jcode-*`.
+- **Normal end, Ctrl-C, or `timeout`:** everything is stopped and removed straight away.
+- **A run killed with `kill -9`:** the test server exits on its own. Chrome and the folders stay until the next test run, which removes them before it starts.
+- **To clean up by hand:** run `npm run clean-tmp` in `games/jcode`. To see what it would remove first, run `npm run clean-tmp -- --dry-run`. It only touches folders whose run has ended, so it's safe while another test run is going.
+
 ## Backups and restore
 
 The service takes one snapshot a day, at startup and then every 6 hours if the day has none yet. It keeps the newest 14,

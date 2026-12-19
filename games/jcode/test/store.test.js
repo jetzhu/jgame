@@ -3,15 +3,15 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import { Store } from '../src/server/store.js';
 import { loadContent } from '../src/content/load.js';
 import { compile } from '../src/content/validate.js';
 import { replay } from '../src/engine/mastery.js';
+import { tempDir } from './support/cleanup.mjs';
 
 const content = compile(loadContent());
-const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'jcode-store-'));
+const tmp = () => tempDir('store');
 
 test('stored progress equals a replay of the attempts, and is rebuilt when the engine/content key changes', () => {
   const dir = tmp();

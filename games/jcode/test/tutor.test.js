@@ -4,12 +4,12 @@
 import { test, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import { Store } from '../src/server/store.js';
 import { createTutor, cleanSettings, costOf, DEFAULT_SETTINGS } from '../src/server/ai/tutor.js';
 import { loadContent } from '../src/content/load.js';
 import { compile } from '../src/content/validate.js';
+import { tempDir } from './support/cleanup.mjs';
 
 const raw = loadContent();
 const content = compile(raw);
@@ -42,7 +42,7 @@ const GOOD = () => 'What type does `input()` give you? Try printing `type(x)`.';
 
 beforeEach(() => {
   process.env.ANTHROPIC_API_KEY = 'test-key-not-real';
-  dir = fs.mkdtempSync(path.join(os.tmpdir(), 'jcode-tutor-'));
+  dir = tempDir('tutor');
   t = new Date(2026, 11, 10, 15, 0).getTime();
   store = new Store(dir, content, { now });
   const fid = store.createFamily('F');

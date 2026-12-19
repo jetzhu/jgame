@@ -5,18 +5,25 @@
 // Options: CHROME=/path/to/chrome, SHOTS=dir (save screenshots).
 import { spawn, execFileSync } from 'node:child_process';
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { tempDir, removeDir, trackChild, sweepStale } from '../test/support/cleanup.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const CHROME = process.env.CHROME || 'google-chrome';
 const SHOTS = process.env.SHOTS || '';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
+sweepStale({ log: (m) => console.log(`cleanup: ${m}`) }); // left by earlier runs that were killed
+
 async function startServer() {
-  const data = fs.mkdtempSync(path.join(os.tmpdir(), 'jcode-e2e-data-'));
-  const proc = spawn(process.execPath, ['server.js'], { cwd: path.join(here, '..'), env: { ...process.env, PORT: '0', JCODE_DATA: data, JCODE_AI_MOCK: '1', JCODE_MAIL_MOCK: '1' } });
+  const data = tempDir('e2e-data');
+  const proc = trackChild(
+    spawn(process.execPath, ['server.js'], {
+      cwd: path.join(here, '..'),
+      env: { ...process.env, PORT: '0', JCODE_DATA: data, JCODE_AI_MOCK: '1', JCODE_MAIL_MOCK: '1', JCODE_EXIT_WITH_PARENT: '1' },
+    }),
+  );
   const base = await new Promise((resolve, reject) => {
     proc.stdout.on('data', (d) => {
       const m = String(d).match(/http:\/\/[\d.]+:\d+/);
@@ -29,14 +36,14 @@ async function startServer() {
     data,
     stop: () => {
       proc.kill();
-      fs.rmSync(data, { recursive: true, force: true });
+      removeDir(data);
     },
   };
 }
 
 async function startChrome() {
-  const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'jcode-e2e-'));
-  const proc = spawn(CHROME, ['--headless=new', '--no-sandbox', '--disable-gpu', '--remote-debugging-port=0', `--user-data-dir=${profile}`, '--window-size=1000,1200', 'about:blank']);
+  const profile = tempDir('e2e');
+  const proc = trackChild(spawn(CHROME, ['--headless=new', '--no-sandbox', '--disable-gpu', '--remote-debugging-port=0', `--user-data-dir=${profile}`, '--window-size=1000,1200', 'about:blank']));
   const port = await new Promise((resolve, reject) => {
     proc.stderr.on('data', (d) => {
       const m = String(d).match(/ws:\/\/[^:]+:(\d+)\//);
@@ -72,7 +79,7 @@ async function startChrome() {
       const exited = new Promise((r) => proc.once('exit', r));
       proc.kill();
       await exited;
-      fs.rmSync(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+      removeDir(profile);
     },
   };
 }

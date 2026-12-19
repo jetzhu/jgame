@@ -4,7 +4,6 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import { startServer, makeClient, adminCli } from './helpers.js';
 import { Store } from '../src/server/store.js';
@@ -12,6 +11,7 @@ import { Secrets } from '../src/server/ai/secrets.js';
 import { createMailer, cleanMail, validEmail } from '../src/server/mail.js';
 import { createWeeklyMail, renderWeekly, lastWeek, sendTime } from '../src/server/weekly-mail.js';
 import { weekOf } from '../src/server/weekly.js';
+import { tempDir } from './support/cleanup.mjs';
 
 const content = JSON.parse(fs.readFileSync(new URL('../public/content.json', import.meta.url)));
 const HOUR = 3600000;
@@ -34,7 +34,7 @@ test('mail settings are checked; email addresses too', () => {
 });
 
 test('the mail password and the AI keys share the secrets file without wiping each other', () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'jcode-sec-'));
+  const dir = tempDir('sec');
   try {
     const sec = new Secrets(dir);
     const ai = sec.add('sk-ai-key-1234');
@@ -95,7 +95,7 @@ function family(store, { email = 'pat@example.com', verified = 1, weekly = 1, si
 }
 
 function setup({ mock = true, transportFor, tutor = null } = {}) {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'jcode-mail-'));
+  const dir = tempDir('mail');
   const clock = { t: at(2026, 12, 9, 10) }; // Wednesday
   const store = new Store(dir, content, { now: () => clock.t });
   const prev = process.env.JCODE_MAIL_MOCK;

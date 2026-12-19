@@ -51,10 +51,23 @@ setInterval(mailTick, 10 * 60 * 1000).unref();
 const server = createApp({ store, tutor, mailer, weeklyMail, base: BASE });
 server.listen(PORT, HOST, () => console.log(`jcode on http://${HOST}:${server.address().port} (data: ${DATA})`));
 
-for (const sig of ['SIGTERM', 'SIGINT'])
-  process.on(sig, () =>
-    server.close(() => {
-      store.close();
-      process.exit(0);
-    }),
-  );
+let stopping = false;
+function shutdown() {
+  if (stopping) return;
+  stopping = true;
+  server.close(() => {
+    store.close();
+    process.exit(0);
+  });
+  server.closeIdleConnections();
+  setTimeout(() => process.exit(0), 3000).unref(); // a browser holding a connection open must not keep us alive
+}
+for (const sig of ['SIGTERM', 'SIGINT']) process.on(sig, shutdown);
+
+// Tests start the server as a child process. Exit when that test run ends, even if the run was killed
+// and could not stop us: our stdin is a pipe from the parent, and it closes when the parent goes away.
+if (process.env.JCODE_EXIT_WITH_PARENT === '1') {
+  process.stdin.on('end', shutdown);
+  process.stdin.on('close', shutdown);
+  process.stdin.resume();
+}
