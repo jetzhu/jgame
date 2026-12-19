@@ -153,6 +153,9 @@ export const START_ORE = 50;
  *  SALVAGE_PCT % of its cost (floor); structures the player did not pay for (`free`) refund nothing. */
 export const SALVAGE_TIME = sec(5);
 export const SALVAGE_PCT = 50;
+/** Rift Pulse (docs/DESIGN.md 2.2.2): a finished main base shows every enemy unit and structure to its team as a
+ *  plain dot for `duration` ticks (display only: no vision, no targeting); one cast per `cooldown` ticks per player. */
+export const PULSE = { ore: 5000, flux: 0, duration: sec(10), cooldown: sec(30) };
 export const START_WORKERS = 8;
 
 /** Commands only the system (seat -1) may issue; the server drops them from clients. */

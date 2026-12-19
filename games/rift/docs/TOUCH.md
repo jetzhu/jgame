@@ -205,6 +205,7 @@ export function layoutClass(win = window)    // 'phoneL' | 'phoneP' | 'compact' 
 | Build | B, then the structure key, then click (a ghost follows the pointer) | tap **Build**, then the structure: the ghost appears at a suggested spot. Drag the ghost, or tap the ground to move it there, then tap **✓**. **✕** cancels (2.5). |
 | Cancel construction or production | Esc or the card | the card button, which on touch needs a second tap (3.4) |
 | Salvage a finished structure (new: Dismantle, Reabsorb, Recall; DESIGN 2.2.1) | X X, or two clicks on ♻ (slot 13); once more stops it | ♻ on the card tapped twice, or the structure's hold card button tapped twice (the first tap turns it red, "Tap again", and the card says what you get and lose); one tap stops it |
+| Rift Pulse from a finished main base (new; DESIGN 2.2.2) | P P, or two clicks on the pulse button (slot 12) | the pulse button on the card tapped twice (the first tap turns it red, "Tap again", and says "Tap again to pulse for 5000 ore") |
 | Build on a spot that walls the base in (new) | the ghost turns orange ("This blocks your base exit"); click the same spot again | the ghost turns orange; tap ✓ again |
 
 **Control groups**
@@ -497,6 +498,9 @@ Touch has no hover cursor, so the confirmation must come after the tap:
 
 - **Salvage** (DESIGN 2.2.1) takes two presses on every input, mouse and keyboard included, and its first press
   says what you get and lose. On the hold card it is the same two taps (the button turns red, "Tap again").
+- **Rift Pulse** (DESIGN 2.2.2, 5000 ore) takes the same two presses on every input, through the card button only
+  (it is not on the hold card); its first press says "Press P again to pulse for 5000 ore" ("Tap again ..." on
+  touch). `armKey` is `pulse:<hub id>`, so selecting anything else, another main base included, disarms it.
 - **Cancel construction** (refunds 75%) and **Cancel last** (in the card) take two taps on touch. The first tap turns
   the button red with "Tap again", for 2 s. The mouse keeps one click. The armed state is kept in `Hud` by slot
   name (`this.armed = { name, key, until, msg }`), not on the button element, so a card rebuild in between does not

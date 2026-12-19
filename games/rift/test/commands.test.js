@@ -42,8 +42,11 @@ test('commands for entities the seat does not own are ignored', () => {
     { t: 'research', id: arm.id, up: 'w1' },
     { t: 'cancel', id: rax.id },
     { t: 'rally', ids: [h.id, rax.id], x: 5000, y: 5000 },
+    { t: 'pulse', id: h.id },
   ];
+  g.players[1].ore = 9000; // enough for a Rift Pulse: still refused from another seat's hub
   for (const c of cmds) applyCommand(g, 1, c);
+  g.players[1].ore = 2000;
   assert.equal(snapshot(g), before, 'seat 1 cannot command seat 0');
   // mixed selections: only the seat's own units obey
   const own1 = units(g, 1)[2];
@@ -96,6 +99,8 @@ test('garbage commands never throw and never change state', () => {
     { t: 'research', id: [arm.id, rax.id], up: null }, { t: 'research', id: arm.id },
     { t: 'cancel' }, { t: 'cancel', id: null }, { t: 'cancel', id: rax.id }, { t: 'cancel', id: [h.id] }, { t: 'cancel', id: ore.id }, { t: 'cancel', id: w.id },
     { t: 'rally', ids: [h.id], x: NaN, y: 100 }, { t: 'rally', ids: [h.id], x: 100 }, { t: 'rally', ids: [arm.id], x: 100, y: 100 },
+    { t: 'pulse' }, { t: 'pulse', id: 'x' }, { t: 'pulse', id: [h.id] }, { t: 'pulse', id: String(h.id) }, { t: 'pulse', id: rax.id },
+    { t: 'pulse', id: foe.id }, { t: 'pulse', id: ore.id }, { t: 'pulse', id: h.id }, // the last: 2000 ore, not 5000
     { t: 'ai', seat: 1, level: 'hard' }, { t: 'ai', seat: 0 },
   ];
   const show = (c) => { try { return JSON.stringify(c, (k, v) => (Array.isArray(v) && v.length > 20 ? `[${v.length} items]` : v)); } catch { return String(c && c.t); } };

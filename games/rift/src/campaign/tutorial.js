@@ -87,6 +87,7 @@ export function tutorialSetup(name = 'Commander') {
       { name: 'Gallery nest', faction: 'thorn', team: 1, color: COLORS[1], ai: null },
     ],
     scenario: {
+      noPulse: true, // no Rift Pulse in the tutorial (docs/DESIGN.md 2.2.2)
       seats: [
         { start: 0, ore: 300, flux: 0, workers: 4, gather: false },
         { start: 1, ore: 0, flux: 0, workers: 0, pre: ['t_supply', 't_den'], units: [['t_skitter', 3, 'hold']] },

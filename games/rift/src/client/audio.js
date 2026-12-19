@@ -99,6 +99,8 @@ const SOUNDS = {
   built: () => { tone(660, 0.12, 'sine', 0.1); tone(990, 0.16, 'sine', 0.08, 1, 0.1); },
   trained: () => tone(740, 0.08, 'sine', 0.05, 1.2),
   error: () => tone(160, 0.15, 'square', 0.06),
+  // Rift Pulse: a low swell and a rising sonar sweep with one faint echo
+  pulse: () => { tone(110, 0.6, 'sine', 0.12, 1.6); tone(420, 0.5, 'sine', 0.06, 2.2, 0.05); tone(840, 0.35, 'sine', 0.025, 1.5, 0.42); },
   alert: () => { tone(520, 0.18, 'square', 0.08); tone(390, 0.25, 'square', 0.08, 1, 0.2); },
   victory: () => [523, 659, 784, 1046].forEach((f, i) => tone(f, 0.4, 'triangle', 0.12, 1, i * 0.15)),
   defeat: () => [392, 330, 262, 196].forEach((f, i) => tone(f, 0.45, 'triangle', 0.12, 1, i * 0.18)),

@@ -6,7 +6,9 @@ Gather ore and flux, build supply, production and research structures, train an 
 structure. There are three asymmetric factions. Forge Union is industrial and repairable, and its workers stay on
 site to build. Thornkin is a regenerating swarm whose workers become the structures they build. Lumen Accord has
 shielded crystal units, and its structures build themselves. Workers can walk through your own structures (no
-other unit can, and nobody walks through another player's). Play single player against 1–7 computer players
+other unit can, and nobody walks through another player's). A main base can spend 5000 ore on a Rift Pulse that
+shows every enemy unit and structure as a plain dot for 10 seconds (where, not what), to finish off an opponent who
+lost their base and hides what is left. Play single player against 1–7 computer players
 (Easy, Normal, Hard), or online with 2–8 seats mixing friends and computer players in any team split.
 All factions, units, art, maps and sounds are original.
 
@@ -56,7 +58,7 @@ src/campaign/  the campaign rules (pure, no DOM, tested in Node like the sim; do
 src/client/    browser UI: main.js (screens, lobby), play.js (input, camera, loop), render.js (frame layers),
                terrain*.js / art*.js / fx*.js (procedural art: ground, units+structures+icons, effects),
                hud.js (minimap, panel, command card), vision.js (fog), session.js (local + lockstep net, resume),
-               audio.js, gallery.js (debug art scenes), card.js (command card slots, the Salvage plan),
+               audio.js, gallery.js (debug art scenes), card.js (command card slots, the Salvage plan, the Rift Pulse button),
                wallin.js (the wall-in warning and walled-in tip floods)
                campaign: campaign.js (controller), campaign-flow.js (its pure parts), starmap.js (star map, target
                card, report), comms.js (radio panel, briefing, debrief), tutorial-ui.js (tutorial panel,

@@ -9,7 +9,8 @@
 // the rail's ⋯ popover on short screens.
 import { TYPES, UPGRADES, MAX_SUPPLY } from '../sim/data.js';
 import { TILE, TPS } from '../sim/math.js';
-import { iconURL } from './render.js';
+import { pulseDots } from '../sim/game.js';
+import { iconURL, actionIconURL } from './render.js';
 import { cardSlots, armorName, salvagePlan, salvageWords } from './card.js';
 import { input, layoutClass } from './input-mode.js';
 import { arbitrate, laneMode } from './lane.js';
@@ -363,8 +364,11 @@ export class Hud {
       ctx.imageSmoothingEnabled = true;
       ctx.drawImage(vis.canvas, ox, oy, m.w * k, m.h * k);
     }
-    // pings (stamped and aged on the animation clock, so they freeze during a pause)
+    // Rift Pulse (docs/DESIGN.md 2.2.2): every enemy position as the same light dot with a dark rim, over the units and
+    // the fog, while a pulse of the local side is active; two paths for all dots, so 8-player maps stay cheap
     const now = this.ui.animT ?? performance.now();
+    R.pulseStat.mini = view.showAll ? 0 : this.drawPulseDots(ctx, game, view.seat, k, ox, oy, now);
+    // pings (stamped and aged on the animation clock, so they freeze during a pause)
     for (const p of this.ui.pings) {
       const t = (now - p.t0) / 2500;
       if (t > 1) continue;
@@ -380,6 +384,27 @@ export class Hud {
     ctx.strokeStyle = '#fff';
     ctx.lineWidth = 1;
     ctx.strokeRect(ox + cam.x * k + 0.5, oy + cam.y * k + 0.5, vw * k, vh * k);
+  }
+
+  /** the Rift Pulse dots on the minimap; returns how many */
+  drawPulseDots(ctx, game, seat, k, ox, oy, now) {
+    const pts = pulseDots(game, seat, this.pulseBuf || (this.pulseBuf = []));
+    if (!pts.length) return 0;
+    const p = 0.5 + 0.5 * Math.sin(now / 260);
+    const r = 1.3 + 0.5 * p;
+    for (const [col, rr, a] of [['#060b12', r + 1, 0.8], ['#eef5ff', r, 0.8 + 0.2 * p]]) {
+      ctx.beginPath();
+      for (let i = 0; i < pts.length; i += 2) {
+        const x = ox + (pts[i] / TILE) * k, y = oy + (pts[i + 1] / TILE) * k;
+        ctx.moveTo(x + rr, y);
+        ctx.arc(x, y, rr, 0, Math.PI * 2);
+      }
+      ctx.globalAlpha = a;
+      ctx.fillStyle = col;
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+    return pts.length / 2;
   }
 
   /** minimap pixel -> world tile coords */
@@ -916,7 +941,7 @@ export class Hud {
     const sel = ui.selected().filter((e) => e.owner === seat);
     const slots = cardSlots(game, seat, sel, ui.sub, ui.place, ui);
     const pl = seat >= 0 ? game.players[seat] : null;
-    for (const s of slots) if (s && s.iconType && pl) s.icon = iconURL(s.iconType, pl.color);
+    for (const s of slots) if (s && pl && (s.iconType || s.iconAction)) s.icon = s.iconType ? iconURL(s.iconType, pl.color) : actionIconURL(s.iconAction, pl.color);
     return slots;
   }
 
@@ -1053,9 +1078,9 @@ export class Hud {
         const ms = s.confirm ? 3000 : 2000;
         if (this.armed) this.retractMessage(this.armed.msg);
         this.armed = { name: s.name, key: s.armKey || '', until: now + ms, msg: '' };
-        if (s.confirmMsg) {
+        if (s.confirmMsg || s.armMsg) {
           const again = touch ? 'Tap again to confirm.' : `Press ${s.hotkey} or click again to confirm.`;
-          this.armed.msg = `${s.confirmMsg}. ${again}`;
+          this.armed.msg = s.armMsg ? s.armMsg(touch) : `${s.confirmMsg}. ${again}`;
           this.message(this.armed.msg, 'warn', ms);
         }
         this.refreshCard(true);

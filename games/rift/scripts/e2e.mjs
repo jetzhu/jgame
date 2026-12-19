@@ -791,6 +791,75 @@ await step('salvage by keyboard and mouse (X X, Stop, a click pair), the wall-in
     await js('window.__rift && window.__rift.S.ui && document.getElementById("menuQuit").click()').catch(() => {});
   }
 });
+// ---------------------------------------------------------------- Rift Pulse (docs/DESIGN.md 2.2.2)
+await step('pulse (Rift Pulse): P P on the hub spends 5000 ore, dots on the minimap and on unseen ground, a second cast refused', async () => {
+  await chrome.send('Emulation.setDeviceMetricsOverride', { width: 1400, height: 850, deviceScaleFactor: 1, mobile: false });
+  const S = 'window.__rift.S', G = `${S}.session.game`, UI = `${S}.ui`;
+  const me = `${G}.players[${S}.session.seat]`;
+  const s12 = '#card .cmd[data-i="12"]';
+  try {
+    await chrome.send('Page.navigate', { url: 'about:blank' });
+    await sleep(300);
+    await open('#debug');
+    await waitFor('window.__rift && !document.getElementById("home").hidden', 10000, 'home page');
+    await js(`localStorage.setItem('rift.faction', 'forge'); localStorage.setItem('rift.map', 'duel')`);
+    await js(`(() => { const R = window.__rift; R.SK.rows = null; R.SK.map = 'duel'; R.openSkirmish(); R.startSkirmish(); })()`);
+    await waitFor(`${S}.session && ${G}.tick > 20 && !document.getElementById("hud").hidden`, 15000, 'skirmish on Ember Basin');
+    await js(`(() => { const g = ${G}; for (const p of g.players) if (p.seat !== ${S}.session.seat) p.ai = null;
+      window.__sent = []; const s0 = ${S}.session.send.bind(${S}.session); ${S}.session.send = (c) => { window.__sent.push(c); s0(c); }; })()`);
+    // too little ore: the button is there but locked, with the reason
+    await js(`(() => { ${me}.ore = 100; const h = ${hubJS}; ${UI}.setSelection([h.id]); ${UI}.centerOn(h.x, h.y); })()`);
+    await sleep(300);
+    if (!(await js(`!!document.querySelector('${s12} img') && ${UI}.hud.slots[12].name === 'Rift Pulse' && document.querySelector('${s12} kbd').textContent === 'P'`))) throw new Error('no Rift Pulse button (slot 12, P) on the hub card');
+    if (!(await js(`document.querySelector('${s12}').classList.contains('locked') && ${UI}.hud.slots[12].why === 'Not enough ore (5000)'`))) throw new Error('not locked without the ore');
+    if (!(await js(`/5000/.test(document.querySelector('${s12} .cost').textContent)`))) throw new Error('no cost on the button');
+    // the ore (test shortcut, as the other steps): P arms only, P again casts
+    await js(`${me}.ore = 6000`);
+    await sleep(300);
+    if (await js(`document.querySelector('${s12}').classList.contains('locked')`)) throw new Error('still locked with 6000 ore');
+    const ore0 = await js(`${me}.ore`);
+    await key('p');
+    await sleep(200);
+    if (!(await js(`document.querySelector('${s12}').classList.contains('confirm')`))) throw new Error('the first P did not ask to confirm');
+    if (await js(`window.__sent.some(c => c.t === 'pulse')`)) throw new Error('one P cast the pulse');
+    if (!(await alertSays('/Press P again to pulse for 5000 ore/'))) throw new Error('no "press again" message');
+    await key('p');
+    await waitFor(`${me}.pulseUntil > ${G}.tick`, 3000, 'P P casts (pulseUntil set)');
+    const spent = ore0 - (await js(`${me}.ore`));
+    if (spent < 4900 || spent > 5000) throw new Error(`ore went down by ${spent}`);
+    const st = await js(`[${me}.pulseUntil - ${G}.tick, ${me}.pulseReady - ${G}.tick]`);
+    if (st[0] < 150 || st[0] > 200 || st[1] < 550 || st[1] > 600) throw new Error(`pulseUntil/pulseReady ahead by ${st}`);
+    if (!(await alertSays('/Rift Pulse: enemy positions revealed for 10 s/'))) throw new Error('no reveal message');
+    // the minimap shows dots; on the map they show at the enemy base, which this side cannot see
+    await sleep(300);
+    const mini = await js(`${UI}.renderer.pulseStat.mini`);
+    if (!(mini > 5)) throw new Error(`minimap pulse dots: ${mini}`);
+    await js(`(() => { const g = ${G}; const en = g.ents.find(e => !e.dead && e.owner >= 0 && e.owner !== ${S}.session.seat && window.__rift.TYPES[e.t].tags.includes('hub')); ${UI}.setSelection([]); ${UI}.centerOn(en.x, en.y); window.__en = en.id; })()`);
+    await sleep(300);
+    const vis = await js(`(() => { const e = ${G}.byId.get(window.__en); return ${UI}.vision.visibleAt(e.x, e.y); })()`);
+    if (vis) throw new Error('the enemy hub is in sight: no fog to test the map markers');
+    const map = await js(`${UI}.renderer.pulseStat.map`);
+    if (!(map > 4)) throw new Error(`map pulse markers: ${map}`);
+    await shot('pulse-map');
+    // a second cast at once: the button is locked (no command), and a command sent anyway is refused by the simulation
+    await js(`(() => { const h = ${hubJS}; ${UI}.setSelection([h.id]); ${UI}.centerOn(h.x, h.y); window.__sent.length = 0; })()`);
+    await sleep(300);
+    const ore1 = await js(`${me}.ore`), ready1 = await js(`${me}.pulseReady`);
+    await key('p');
+    await sleep(150);
+    await key('p');
+    await sleep(200);
+    if (await js(`window.__sent.some(c => c.t === 'pulse')`)) throw new Error('the locked button sent a pulse');
+    if (!(await alertSays('/Rift Pulse active: \\d+ s left/'))) throw new Error('no "active" reason');
+    await js(`${me}.ore += 6000; ${S}.session.send({ t: 'pulse', id: ${hubJS}.id })`);
+    await sleep(400);
+    if ((await js(`${me}.ore`)) < ore1 + 6000 - 100 || (await js(`${me}.pulseReady`)) !== ready1) throw new Error('a second cast went through');
+    await shot('pulse-refused');
+  } finally {
+    await chrome.send('Emulation.clearDeviceMetricsOverride');
+    await js('window.__rift && window.__rift.S.ui && document.getElementById("menuQuit").click()').catch(() => {});
+  }
+});
 await step('touch: rail, mode bar, Queue, Clear, the two-tap guard, the card hold, Surrender confirm (phone landscape)', async () => {
   await bootTouch(844, 390);
   try {

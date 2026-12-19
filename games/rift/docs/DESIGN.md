@@ -77,7 +77,7 @@ entity(game, id), canPlace(game, seat, type, tx, ty), canTrain(game, seat, build
 ```
 
 `game` fields: `tick`, `map` (the generated map, see 2.3), `players[]` (`ore, flux, supply, supplyCap, upgrades {w,a},
-alive, ai, stats`), `ents[]`, `nextId`, `events[]`, `over`, `winner` (team id or -1 for a draw), and an internal
+alive, ai, stats, pulseUntil, pulseReady, pulseHub`), `noPulse` (2.2.2), `ents[]`, `nextId`, `events[]`, `over`, `winner` (team id or -1 for a draw), and an internal
 grid and caches.
 
 ### 2.2 Commands
@@ -98,6 +98,7 @@ Every command is a small JSON object. `ids` lists entity ids, and the simulation
 | `research` | `id, up` | `up` is one of `w1 w2 a1 a2` |
 | `cancel` | `id` | cancel the last queue item (full refund) or a structure under construction (75 % refund) |
 | `salvage` | `id, on?` | `on: true` starts, `on: false` stops salvaging one of your finished structures; without `on` it toggles (2.2.1) |
+| `pulse` | `id` | Rift Pulse from your finished main base `id`: 5000 ore, shows every enemy position to your team as a plain dot for 10 s, 30 s cooldown (2.2.2) |
 | `rally` | `ids, x, y, target?` | rally point for production structures |
 | `surrender` | | the seat loses and its structures are destroyed |
 | `ai` | `seat, level, hold?` | system only (seat -1): a computer player takes over that seat (ignored if one already plays it); event `aiTakeover` with `hold: true` when the server only covers the seat for a dropped player (section 3) |
@@ -159,6 +160,47 @@ structures (2.6) and always get out, so neither check counts them.
 `data.js` exports `SYSTEM_CMDS = ['ai', 'human', 'spawn', 'grant']`. `applyCommand` accepts them only from seat −1, and
 `rooms.js` rejects any client command whose `t` is in that list. Only the tutorial sends `spawn` and `grant`; only the
 server sends `ai` and `human`.
+
+#### 2.2.2 Rift Pulse
+
+A main-base ability to finish a base-vs-base game when an opponent has lost its main structures and hides scattered
+units and structures. `pulse` is an ordinary player command (not a system command), so it works online unchanged.
+
+- `data.js` `PULSE = { ore: 5000, flux: 0, duration: sec(10), cooldown: sec(30) }`. Any player's finished main base
+  (`FACTIONS[f].hub`: Command Yard, Hive Heart, Beacon) may cast it, in skirmish, online and campaign battles. A
+  scenario with `noPulse: true` turns it off (`game.noPulse`); the tutorial sets it, other campaign battles do not,
+  and online setups never carry a scenario.
+- `pulseBlock(game, seat, b)` gives the reason it cannot be cast, in this order, or `''`: "Rift Pulse is not available
+  in this battle", "Only your main base can pulse" (not an own hub), "Finish the main base first", the salvage verb
+  "... in progress" (a hub being salvaged), "Rift Pulse active: N s left", "Rift Pulse ready in N s", "Not enough ore
+  (5000)". A refused command is an `err` event to its seat and spends nothing. The card button shows the same reason
+  while locked; a cast refused by the simulation (a second P P online before the first turn lands, or ore spent in
+  the same tick) reaches the player through that `err` (the sessions keep the events of the commands they apply,
+  which `step()` would otherwise clear, and the HUD shows an `err` to its own seat).
+- A cast takes the cost once and sets two integers on the player: `pulseUntil = tick + duration` and
+  `pulseReady = tick + cooldown` (`pulseHub` records the hub). Both start at 0; `hashGame` mixes them in only once
+  `pulseReady` is set, so every recorded hash of a game without a pulse is unchanged.
+- Event `pulse {owner, x, y}` (the hub's position) on the cast. `step()` clears `game.events` before it runs, so
+  the event is pushed by the step of the cast's tick (a player whose `pulseReady - cooldown` is the current tick),
+  which is the event list clients collect.
+- **Display only.** The pulse gives no vision: sight, fog, targeting and auto-acquire are untouched (a test plays the
+  same fight with and without a pulse and compares every unit). `pulseActiveFor(game, seat)` gives the ticks left of
+  the longest pulse of the seat's team (0: none). `pulseDots(game, seat, out)` writes the positions of every living
+  entity of a player on another team (units and structures, sites too, not resources, not units inside an extractor)
+  as a flat `[x0, y0, x1, y1, ...]` into a reused array while one is active, and nothing else: no type, size, owner
+  or kind leaves it. Allies of the caster see the same dots.
+- Client: the hub card shows **Rift Pulse** in slot 12 (key **P**, free on every hub card and globally; an original
+  procedural icon, `art.js` `actionIconURL('pulse')`), with its cost. It takes two presses on every input like
+  Salvage ("Press P again to pulse for 5000 ore"; armed for that hub, so selecting another hub asks again), and is locked with the `pulseBlock` reason when the ore is short
+  or the pulse is active or cooling down. No button where `noPulse` is set. While a pulse of the local team is active,
+  the minimap draws every position as the same near-white dot with a dark rim over the units and the fog, and the
+  map draws the same small pulsing marker only where the team cannot see (where it sees, the real thing is drawn);
+  both in two canvas paths per frame (`renderer.pulseStat = {mini, map}` counts them for the browser test). The
+  cast shows three pale rings racing out of the hub where it is in sight, the caster's team hears a sonar sweep; the
+  caster reads "Rift Pulse: enemy positions revealed for 10 s" and its allies "<caster>'s Rift Pulse: enemy positions
+  revealed for 10 s"; every enemy of the caster reads "An enemy Rift Pulse
+  revealed your positions" (no place given); spectators see everything already and get a neutral line.
+- Computer players never cast it: they do not use fog of war, so a pulse would tell them nothing.
 
 ### 2.3 Maps (`maps.js`)
 
@@ -305,6 +347,8 @@ rules a human must follow. It is a layered, script-plus-rules AI (standard for R
 * **Difficulty:** Easy thinks every 1.5 s, caps workers lower, has a slower build order and never expands. Normal
   thinks every 0.5 s. Hard thinks every 0.5 s, focuses fire, expands, and gets no resource bonus (it plays better,
   not by cheating).
+* **Not used:** computer players never salvage and never cast a Rift Pulse (2.2.2). The AI reads the whole state and
+  does not use fog of war, so a pulse would give it nothing.
 
 ## 3. Networking (`src/server/rooms.js`, `server.js`, `client/session.js`)
 
@@ -373,7 +417,8 @@ socket is down in an online game the HUD shows a banner ("Connection lost. Recon
 browser that gets its seat of a running game back) "You are back in control.". A Leave while the socket is down waits
 in the queue behind the reconnect `hello`; the client ignores the `room` and `history` the server answers that hello
 with, since the `leave` right after it removes the player. The sim's `aiTakeover` / `aiRelease` events come from
-system commands applied before `step()`, which clears `game.events`: `NetSession` keeps them for the HUD.
+system commands applied before `step()`, which clears `game.events`: both sessions keep the events of every command
+they apply (system and player: `aiTakeover`, a refusal's `err`, `salvage`) for the HUD, which filters by owner.
 
 A room is removed when no human has been connected for 120 s, 5 minutes after it finished, or 2 hours after it
 started. Limits: 30 rooms, 8 seats per room, at most the map's player count + 1 people per room (players, covered
@@ -425,6 +470,8 @@ and drops dead sockets. Watchers see the whole map (the spectator view); see `BA
   hotkeys and control groups, structure placement ghost (green or red per tile), and touch gestures.
 * **HUD** (`hud.js`): DOM overlay with resources, minimap canvas, selection panel and command card. The command card
   comes from the data (`trains`, `builds`, `research`) with requirement tooltips.
+* **Rift Pulse dots** (2.2.2): `hud.js` `drawPulseDots` on the minimap and `render.js` `drawPulse` over the fog, both
+  from `pulseDots`, one identical dot per position, no per-frame gradients or filters.
 * **Session** (`session.js`): `LocalSession` (single player: speed, pause, one tick per turn) and `NetSession`
   (WebSocket, turn buffer, catch-up, rejoin, hash reports) share one interface: `send(cmd)`, `update(dtMs)` returns
   the interpolation alpha, `game`, `seat`. `LocalSession` also has `system(cmd)` (a queue of its own, accepted while

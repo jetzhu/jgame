@@ -37,6 +37,7 @@ Priorities: **M** = must have for the first release, **S** = should have, **C** 
 | G9 | Victory: a team loses when its players have no structures left (or all of them surrendered). The game ends when one team is left. | M |
 | G10 | Fog of war: unexplored areas are black, explored but unseen areas are dimmed and show the last known structures, and enemy units show only inside allied vision. | M |
 | G11 | Maps: at least three original maps (a 2-player duel, a 2-player map with expansions, and a 4-player map), plus 8-player maps. Each is symmetric (turns, and for 8 players also mirrors, so every start is an exact image of every other), every start can reach every other by ground, and each start has a main base and a nearby expansion. | M |
+| G12 | Rift Pulse: any player's finished main base can spend 5000 ore to show, for 10 s, every enemy unit and structure to that player's team as an identical dot on the minimap and a marker on ground the team cannot see. It reveals where, not what (no type, size, owner or health), gives no vision or targeting, has a 30 s cooldown per player, and asks for two presses. Available in skirmish, online and campaign battles, not in the tutorial. It helps finish a game against a player who lost their base and hides what is left. | S |
 
 ## 3. Interface
 

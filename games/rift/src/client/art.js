@@ -476,3 +476,54 @@ export function iconURL(typeId, color, size = 64) {
   iconCache.set(key, url);
   return url;
 }
+
+/**
+ * data URL of a command icon that is no type (cached): 'pulse' is the Rift Pulse, a small team-coloured core with
+ * three widening arcs of light around it and four faint dots in the arcs (positions found, not what is there).
+ * Drawn once per colour, supersampled like the type icons.
+ */
+export function actionIconURL(action, color, size = 64) {
+  const key = `act:${action}|${color}|${size}`;
+  if (iconCache.has(key)) return iconCache.get(key);
+  const S = 2;
+  const big = canvas(size * S, size * S);
+  const g = big.getContext('2d');
+  const n = size * S, cx = n / 2, cy = n * 0.53;
+  if (action === 'pulse') {
+    // ground shadow and the core: a squat team-coloured crystal with a lit top face
+    g.fillStyle = 'rgba(0,0,0,0.35)';
+    g.beginPath(); g.ellipse(cx, cy + n * 0.1, n * 0.17, n * 0.06, 0, 0, TAU); g.fill();
+    const top = css(tint(color, 0.45)), side = css(tint(color, -0.25)), dark = css(tint(color, -0.55));
+    const w = n * 0.11, h = n * 0.17;
+    g.fillStyle = side;
+    g.beginPath(); g.moveTo(cx - w, cy - h * 0.1); g.lineTo(cx, cy + h * 0.55); g.lineTo(cx, cy - h * 0.25); g.closePath(); g.fill();
+    g.fillStyle = dark;
+    g.beginPath(); g.moveTo(cx + w, cy - h * 0.1); g.lineTo(cx, cy + h * 0.55); g.lineTo(cx, cy - h * 0.25); g.closePath(); g.fill();
+    g.fillStyle = top;
+    g.beginPath(); g.moveTo(cx - w, cy - h * 0.1); g.lineTo(cx, cy - h); g.lineTo(cx + w, cy - h * 0.1); g.lineTo(cx, cy - h * 0.25); g.closePath(); g.fill();
+    g.drawImage(glowSprite('#e8f4ff'), cx - n * 0.14, cy - h - n * 0.1, n * 0.28, n * 0.28);
+    // three arcs, wider and fainter outward, flattened like the ground plane; a dark under-stroke keeps them crisp
+    for (let i = 0; i < 3; i++) {
+      const r = n * (0.22 + i * 0.1), a = 0.95 - i * 0.22;
+      for (const [col, lw] of [['rgba(6,12,20,0.7)', n * 0.045], [`rgba(226,240,255,${a})`, n * 0.022]]) {
+        g.strokeStyle = col; g.lineWidth = lw; g.lineCap = 'round';
+        g.beginPath(); g.ellipse(cx, cy - n * 0.02, r, r * 0.72, 0, Math.PI * 1.08, Math.PI * 1.92); g.stroke();
+        g.beginPath(); g.ellipse(cx, cy - n * 0.02, r, r * 0.72, 0, Math.PI * 0.12, Math.PI * 0.88); g.stroke();
+      }
+    }
+    // the dots it finds: identical light points with a dark rim
+    for (const [dx, dy] of [[-0.33, -0.16], [0.36, -0.08], [-0.24, 0.27], [0.29, 0.25]]) {
+      g.fillStyle = 'rgba(6,12,20,0.85)';
+      g.beginPath(); g.arc(cx + dx * n, cy + dy * n, n * 0.03, 0, TAU); g.fill();
+      g.fillStyle = '#f4f8ff';
+      g.beginPath(); g.arc(cx + dx * n, cy + dy * n, n * 0.019, 0, TAU); g.fill();
+    }
+  }
+  const c = canvas(size, size);
+  const ctx = c.getContext('2d');
+  ctx.imageSmoothingQuality = 'high';
+  ctx.drawImage(big, 0, 0, size, size);
+  const url = c.toDataURL();
+  iconCache.set(key, url);
+  return url;
+}

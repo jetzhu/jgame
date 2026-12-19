@@ -4,14 +4,15 @@
 import { TYPES, SALVAGE_TIME } from '../sim/data.js';
 import { TILE, TPS } from '../sim/math.js';
 import { CHUNK, THEMES, buildChunk, buildChunkPiece, newChunkCanvas, buildMinimapBase, drawTerrainAnim, shade } from './terrain.js';
-import { drawUnit, drawBuilding, drawResource, drawAirShadow, drawTeamRing, prewarmUnits, lerpAngle, iconURL } from './art.js';
+import { drawUnit, drawBuilding, drawResource, drawAirShadow, drawTeamRing, prewarmUnits, lerpAngle, iconURL, actionIconURL } from './art.js';
 import { zBucket, newFrame } from './art-kit.js';
+import { pulseDots } from '../sim/game.js';
 
 // far zoom: units are drawn larger (up to 1.35x at the farthest zoom) so their shapes still read
 export const unitBoost = (z) => (z < 26 ? Math.min(1.35, 1 + (26 - z) / 34) : 1);
 import { Effects } from './fx.js';
 import { ringTiles, drawRings, unionArcs, MAX_RINGS } from './ranges.js';
-export { shade, iconURL };
+export { shade, iconURL, actionIconURL };
 
 /** the salvage countdown bar: torch amber (Forge), sap green (Thornkin), crystal teal (Lumen) */
 const SALV_BAR = { forge: '#ffb347', thorn: '#b9e24c', lumen: '#7ff0ff' };
@@ -26,6 +27,8 @@ export class Renderer {
     this.effects.facing = this.facing;
     this.mapId = null;
     this.time = 0;
+    this.pulseBuf = []; // Rift Pulse positions, reused every frame (pulseDots)
+    this.pulseStat = { mini: 0, map: 0 }; // Rift Pulse dots drawn last on the minimap and on the map (e2e)
   }
 
   setGame(game) {
@@ -309,6 +312,8 @@ export class Renderer {
     }
     // fog
     if (!view.showAll) vis.drawFog(ctx, cx, cy, z, W, H);
+    // Rift Pulse markers over the fog, only where the side cannot see (there the real thing is drawn)
+    this.pulseStat.map = view.showAll ? 0 : this.drawPulse(ctx, view, S, Sy, minX, maxX, minY, maxY, now);
     this.drawVignette(ctx, W, H);
     for (const g of rings) g.arcs = drawRings(ctx, g.circles, g.style, 'line', g.arcs);
     this.rangeStat = { groups: rings.length, rings: rings.reduce((n, g) => n + g.circles.length, 0), arcs: rings.reduce((n, g) => n + (g.arcs ? g.arcs.length : 0), 0) };
@@ -326,6 +331,47 @@ export class Renderer {
     // expire effects
     this.effects.expire(now);
     this.prebuild(view.cam);
+  }
+
+  /**
+   * Rift Pulse markers (docs/DESIGN.md 2.2.2): one identical small light dot with a dark rim per enemy position from
+   * pulseDots (no type, size or colour), gently pulsing, in two paths for the whole frame; none where the local side
+   * sees. Returns how many were drawn.
+   */
+  drawPulse(ctx, view, S, Sy, minX, maxX, minY, maxY, now) {
+    const pts = pulseDots(this.game, view.seat, this.pulseBuf);
+    if (!pts.length) return 0;
+    const vis = view.vision;
+    const dpr = this.dpr || 1;
+    const k = 0.5 + 0.5 * Math.sin(now / 260);
+    const r = (2.6 + 0.8 * k) * dpr;
+    ctx.beginPath();
+    let n = 0;
+    for (let i = 0; i < pts.length; i += 2) {
+      const x = pts[i], y = pts[i + 1];
+      if (x < minX || x > maxX || y < minY || y > maxY || vis.visibleAt(x, y)) continue;
+      const sx = S(x), sy = Sy(y);
+      ctx.moveTo(sx + r + 1.2 * dpr, sy);
+      ctx.arc(sx, sy, r + 1.2 * dpr, 0, Math.PI * 2);
+      n++;
+    }
+    if (!n) return 0;
+    ctx.globalAlpha = 0.7;
+    ctx.fillStyle = '#060b12';
+    ctx.fill();
+    ctx.beginPath();
+    for (let i = 0; i < pts.length; i += 2) {
+      const x = pts[i], y = pts[i + 1];
+      if (x < minX || x > maxX || y < minY || y > maxY || vis.visibleAt(x, y)) continue;
+      const sx = S(x), sy = Sy(y);
+      ctx.moveTo(sx + r, sy);
+      ctx.arc(sx, sy, r, 0, Math.PI * 2);
+    }
+    ctx.globalAlpha = 0.75 + 0.25 * k;
+    ctx.fillStyle = '#eef5ff';
+    ctx.fill();
+    ctx.globalAlpha = 1;
+    return n;
   }
 
   /**

@@ -38,6 +38,8 @@ export class LocalSession {
   tick() {
     const g = this.game;
     if (g.over) return;
+    // step() starts by clearing game.events: keep what the commands said (a refusal's err, salvage, aiTakeover)
+    const k = g.events.length;
     for (const c of this.sysq) {
       applyCommand(g, -1, c);
       this.log.push([g.tick, -1, c]);
@@ -48,6 +50,7 @@ export class LocalSession {
       this.log.push([g.tick, this.seat, c]);
     }
     this.pending.length = 0;
+    for (let i = k; i < g.events.length; i++) this.events.push(g.events[i]);
     step(g);
     for (const ev of g.events) this.events.push(ev);
   }
@@ -211,12 +214,11 @@ export class NetSession {
     if (this.tickInTurn === 0) {
       const cmds = this.turns.get(this.nextTurn);
       if (cmds) {
-        // step() starts by clearing game.events: keep what the system commands said (aiTakeover, aiRelease)
-        for (const [seat, c] of cmds) {
-          const k = g.events.length;
-          applyCommand(g, seat, c);
-          if (seat === -1) for (let i = k; i < g.events.length; i++) this.events.push(g.events[i]);
-        }
+        // step() starts by clearing game.events: keep what the commands said (aiTakeover, aiRelease, a refusal's
+        // err for its own seat, salvage); the HUD filters by owner
+        const k = g.events.length;
+        for (const [seat, c] of cmds) applyCommand(g, seat, c);
+        for (let i = k; i < g.events.length; i++) this.events.push(g.events[i]);
         this.turns.delete(this.nextTurn);
       }
     }

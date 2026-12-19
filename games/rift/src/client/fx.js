@@ -103,6 +103,9 @@ export class Effects {
         case 'salvaged':
           if (isVisible(ev.x, ev.y)) this.salvaged(ev, now);
           break;
+        case 'pulse':
+          if (isVisible(ev.x, ev.y)) this.pulseRing(ev, now);
+          break;
         case 'click':
           // a touch order's marker is half again as large and lasts 600 ms (docs/TOUCH.md 3.2)
           this.addFx({ k: 'click', x: ev.x, y: ev.y, t0: now, dur: ev.big ? 600 : 520, col: hexRgb(ev.color || '#5dff86'), top: true, s: ev.big ? 1.5 : 1 });
@@ -493,6 +496,15 @@ export class Effects {
       const px = ev.x + Math.cos(a) * rx * 0.85 * TILE, py = ev.y + Math.sin(a) * ry * 0.85 * TILE;
       this.part({ img: glow(glowCol, true), x: px, y: py, h: TILE * 0.05, vx: Math.cos(a) * 0.1 * V, vy: Math.sin(a) * 0.1 * V, vh: rr(0.8, 1.6) * V, dr: 0.001, t0: now + rr(0, 200), life: rr(600, 1000), s0: 0.3, s1: 0.1, a: 0.9, cur: 0, add: true, top: true });
     }
+  }
+
+  // ------------------------------------------------------------------ Rift Pulse (docs/DESIGN.md 2.2.2)
+  /** a Rift Pulse leaves the main base: a flash on the hub and three pale rings racing outward (sprites only) */
+  pulseRing(ev, now) {
+    const { x, y } = ev;
+    this.addFx({ k: 'flash', img: glow(C.pearl, true), x, y, h: TILE * 0.6, size: 3.2, t0: now, dur: 450, a: 0.75 });
+    for (let i = 0; i < 3; i++)
+      this.addFx({ k: 'shock', x, y, h: 0, r0: 1.2, r1: 9 + i * 4, t0: now + i * 260, dur: 1500 + i * 300, col: C.pearl, a: 0.85 - i * 0.2, top: true });
   }
 
   // ------------------------------------------------------------------ salvage (Dismantle, Reabsorb, Recall)

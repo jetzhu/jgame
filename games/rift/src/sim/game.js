@@ -1,7 +1,7 @@
 // Rift Command simulation: pure and deterministic. Integers only; entities iterated in id order.
 // API: createGame(setup), applyCommand(game, seat, cmd), step(game), hashGame(game). See docs/DESIGN.md.
 import { TILE, TPS, isqrt, dist2, hmix, makeRng, rint, clamp, scaleTo, sec, tiles } from './math.js';
-import { TYPES, FACTIONS, UPGRADES, RESOURCE, MAX_SUPPLY, QUEUE_MAX, SHIELD_DELAY, SHIELD_RATE, START_ORE, START_WORKERS, COLORS, SALVAGE_TIME, SALVAGE_PCT, hasTech } from './data.js';
+import { TYPES, FACTIONS, UPGRADES, RESOURCE, MAX_SUPPLY, QUEUE_MAX, SHIELD_DELAY, SHIELD_RATE, START_ORE, START_WORKERS, COLORS, SALVAGE_TIME, SALVAGE_PCT, PULSE, hasTech } from './data.js';
 import { getMap } from './maps.js';
 import { makePather, seatView, walkTile, walkAt, stepWalkable, setRect, nearestWalkable, getField, fieldDist, steerPoint, lineWalkable, INF } from './path.js';
 import { think as aiThink, newAi, AI_PERIOD } from './ai.js';
@@ -32,6 +32,8 @@ export function createGame(setup) {
       ai: p.ai ? newAi(p.ai, setup.seed, i, kits[i] ? kits[i].aiTune : null) : null,
       ore: START_ORE, flux: 0, supply: 0, supplyCap: 0,
       up: { w: 0, a: 0 }, busy: {}, have: {}, alive: true, attackedAt: -1000, autoW: 0,
+      // Rift Pulse: the reveal shows while tick < pulseUntil; the next cast at pulseReady; pulseHub: the last caster hub
+      pulseUntil: 0, pulseReady: 0, pulseHub: 0,
       stats: { unitsBuilt: 0, unitsLost: 0, structuresBuilt: 0, structuresLost: 0, kills: 0, ore: 0, flux: 0 },
     })),
     ents: [],
@@ -42,6 +44,7 @@ export function createGame(setup) {
     over: false,
     winner: -1,
     scenarioSkipped: 0, // scenario entries that could not be applied (tests assert 0 for every campaign kit)
+    noPulse: isObj(setup.scenario) && setup.scenario.noPulse === true, // the tutorial turns Rift Pulse off (2.2.2)
     P: makePather(map.w, map.h, map.tiles),
   };
   game.P.lazy = true; // fields survive grid changes that only open tiles (see path.js)
@@ -582,6 +585,16 @@ function applyCommandUnsafe(game, seat, c) {
       game.events.push({ k: 'salvage', id: b.id, t: b.t, owner: seat, x: b.x, y: b.y, on: true });
       return;
     }
+    case 'pulse': {
+      const b = isId(c.id) ? entity(game, c.id) : null;
+      const why = pulseBlock(game, seat, b);
+      if (why) return err(game, seat, why);
+      pl.ore -= PULSE.ore; pl.flux -= PULSE.flux;
+      pl.pulseUntil = game.tick + PULSE.duration;
+      pl.pulseReady = game.tick + PULSE.cooldown;
+      pl.pulseHub = b.id; // the 'pulse' event comes with this tick's step (step clears the events commands push)
+      return;
+    }
     case 'rally': {
       const x = pt(game, c.x, W), y = pt(game, c.y, H);
       if (x === null || y === null) return;
@@ -595,6 +608,51 @@ function applyCommandUnsafe(game, seat, c) {
       return;
     default:
   }
+}
+
+// ---------------------------------------------------------------- Rift Pulse (docs/DESIGN.md 2.2.2)
+
+const secsLeft = (ticks) => Math.max(1, Math.ceil(ticks / TPS));
+
+/** Why `seat` cannot cast a Rift Pulse from structure b now, or '' when it can: an own finished main base (not being
+ *  salvaged), the battle allows it (no `scenario.noPulse`), no pulse of the seat active or cooling down, and the ore. */
+export function pulseBlock(game, seat, b) {
+  const pl = Number.isInteger(seat) && seat >= 0 ? game.players[seat] : null;
+  if (!pl || !pl.alive) return 'Cannot pulse';
+  if (game.noPulse) return 'Rift Pulse is not available in this battle';
+  if (!b || b.dead || b.owner !== seat || !b.queue || !TYPES[b.t].tags.includes('hub')) return 'Only your main base can pulse';
+  if (!b.done) return 'Finish the main base first';
+  if (b.salv) return `${FACTIONS[pl.faction].salvage} in progress`;
+  if (game.tick < pl.pulseUntil) return `Rift Pulse active: ${secsLeft(pl.pulseUntil - game.tick)} s left`;
+  if (game.tick < pl.pulseReady) return `Rift Pulse ready in ${secsLeft(pl.pulseReady - game.tick)} s`;
+  if (pl.ore < PULSE.ore) return `Not enough ore (${PULSE.ore})`;
+  if (pl.flux < PULSE.flux) return `Not enough flux (${PULSE.flux})`;
+  return '';
+}
+
+/** Ticks the Rift Pulse reveal still shows for `seat`'s team (the longest of its players' pulses), 0 when none. */
+export function pulseActiveFor(game, seat) {
+  const me = Number.isInteger(seat) && seat >= 0 ? game.players[seat] : null;
+  if (!me) return 0;
+  let left = 0;
+  for (const p of game.players) if (p.team === me.team && p.pulseUntil - game.tick > left) left = p.pulseUntil - game.tick;
+  return left;
+}
+
+/**
+ * The positions a Rift Pulse shows to `seat` (display only): every living unit and structure (under construction
+ * too) of a player on another team, while a pulse of the seat's team is active. Written into `out` as a flat list
+ * [x0, y0, x1, y1, ...] (sub-tile units, entity order) so the renderer can reuse one array; nothing else about the
+ * entities (type, size, owner, kind) leaves here. Returns `out` (empty when no pulse is active).
+ */
+export function pulseDots(game, seat, out = []) {
+  out.length = 0;
+  if (!pulseActiveFor(game, seat)) return out;
+  for (const e of game.ents) {
+    if (e.dead || e.inside || e.owner < 0 || !enemies(game, seat, e.owner)) continue;
+    out.push(e.x, e.y);
+  }
+  return out;
 }
 
 // ---------------------------------------------------------------- salvage (docs/DESIGN.md 2.2)
@@ -916,6 +974,7 @@ export function makeApi(game) {
     canTrain: (seat, b, type) => canTrain(game, seat, b, type),
     canResearch: (seat, b, up) => canResearch(game, seat, b, up),
     salvageBlock: (seat, b) => salvageBlock(game, seat, b),
+    pulseBlock: (seat, b) => pulseBlock(game, seat, b),
     entity: (id) => entity(game, id),
     walkable: (tx, ty) => walkTile(game.P, tx, ty),
   };
@@ -926,6 +985,12 @@ export function makeApi(game) {
 export function step(game) {
   if (game.over) return;
   game.events = [];
+  // a Rift Pulse cast by a command before this step: its event rides in this tick's events, which clients collect
+  for (const pl of game.players) {
+    if (!pl.pulseReady || pl.pulseReady - PULSE.cooldown !== game.tick) continue;
+    const hub = game.byId.get(pl.pulseHub);
+    game.events.push({ k: 'pulse', owner: pl.seat, x: hub ? hub.x : pl.startX, y: hub ? hub.y : pl.startY });
+  }
   game.P.budget = game.P.fieldBudget;
   game.P.now = game.tick;
   buildHash(game);
@@ -1615,6 +1680,7 @@ export function hashGame(game) {
     h = hmix(h, p.ore); h = hmix(h, p.flux); h = hmix(h, p.supply); h = hmix(h, p.supplyCap);
     h = hmix(h, p.up.w * 4 + p.up.a); h = hmix(h, p.alive ? 1 : 0);
     if (p.ai) h = hmix(h, p.ai.rng.s);
+    if (p.pulseReady) { h = hmix(h, 0x9e1500 + p.pulseUntil); h = hmix(h, p.pulseReady); } // only after a Rift Pulse
   }
   for (const e of game.ents) {
     h = hmix(h, e.id); h = hmix(h, e.x); h = hmix(h, e.y); h = hmix(h, e.hp); h = hmix(h, e.sh);

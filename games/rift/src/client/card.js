@@ -10,13 +10,17 @@
 //           act(ev) }
 //   mode: the armed mode the button arms ('move'|'attack'|'gather'|'repair'); a non-mouse press while that mode is
 //   armed disarms it (3.3). guard: a costly button that takes two taps on touch (3.4).
-import { TYPES, FACTIONS, UPGRADES, MAX_SUPPLY, SALVAGE_TIME, hasTech } from '../sim/data.js';
+import { TYPES, FACTIONS, UPGRADES, MAX_SUPPLY, SALVAGE_TIME, PULSE, hasTech } from '../sim/data.js';
 import { TPS } from '../sim/math.js';
-import { salvageRefund } from '../sim/game.js';
+import { salvageRefund, pulseBlock } from '../sim/game.js';
 
 export const SLOTS = 15;
 /** the Salvage button's slot on a structure's card (Cancel keeps 14) and its key (free on every card) */
 export const SALVAGE_SLOT = 13, SALVAGE_KEY = 'X';
+/** the Rift Pulse button's slot on a main base's card and its key (P is free on every hub card and globally) */
+export const PULSE_SLOT = 12, PULSE_KEY = 'P';
+const PULSE_S = Math.round(PULSE.duration / TPS);
+export const PULSE_TIP = `For ${PULSE_S} s, every enemy unit and structure shows as a dot on your minimap and as a marker on ground you cannot see. Shows where, not what.`;
 
 /** the faction's salvage verb in its forms: Dismantle / dismantling / dismantled */
 export function salvageWords(faction) {
@@ -131,6 +135,7 @@ export function cardSlots(game, seat, sel, sub, place, ui = null) {
     return slots;
   }
   const busy = same.every((b) => b.salv) ? `${salvageWords(pl.faction).verb} in progress` : '';
+  if (T0.tags.includes('hub') && !game.noPulse) slots[PULSE_SLOT] = pulseSlot(game, seat, same, ui);
   T0.trains.forEach((ut, i) => {
     const T = TYPES[ut];
     const tech = hasTech(game, seat, T.req);
@@ -153,6 +158,19 @@ export function cardSlots(game, seat, sel, sub, place, ui = null) {
   }
   if (same.some((b) => b.queue.length || b.res)) slots[14] = { label: '✖', hotkey: 'Escape', name: 'Cancel last', guard: true, tipx: 'Cancel the last queued item (full refund).', act: () => ui.send({ t: 'cancel', id: (same.find((b) => b.queue.length || b.res) || same[0]).id }) };
   return slots;
+}
+
+/**
+ * The Rift Pulse button (slot 12, docs/DESIGN.md 2.2.2) on a finished main base: two presses on every input, like
+ * Salvage. Locked, with the reason, while the seat's pulse is active or cooling down or the ore is short.
+ */
+function pulseSlot(game, seat, hubs, ui) {
+  const hub = hubs.find((b) => !pulseBlock(game, seat, b)) || hubs.find((b) => !b.salv) || hubs[0];
+  const why = pulseBlock(game, seat, hub);
+  return { iconAction: 'pulse', label: '◎', hotkey: PULSE_KEY, name: 'Rift Pulse', cost: { ore: PULSE.ore, flux: PULSE.flux }, confirm: true,
+    disabled: !!why, why, tipx: PULSE_TIP, armKey: `pulse:${hub.id}`, // armed for this hub: another selection asks again
+    armMsg: (touch) => `${touch ? 'Tap' : `Press ${PULSE_KEY}`} again to pulse for ${PULSE.ore} ore`,
+    act: () => ui.pulse(hub) };
 }
 
 /** the Salvage button (slot 13): two presses on every input (confirm), or Stop in one */

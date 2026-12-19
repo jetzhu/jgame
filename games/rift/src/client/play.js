@@ -3,8 +3,8 @@
 // (evaluated about four times a second and on every batch of events) feeding the radio panel; client.reveal applied
 // to the vision; input flags for the tutorial (this.used); map marks (this.marks: rings with an edge arrow when off
 // screen); the end of the battle when the commander's own seat is defeated; and autosave triggers (opts.onSave).
-import { TYPES, FACTIONS } from '../sim/data.js';
-import { TILE } from '../sim/math.js';
+import { TYPES, FACTIONS, PULSE } from '../sim/data.js';
+import { TILE, TPS } from '../sim/math.js';
 import { canPlace, findPlacement } from '../sim/game.js';
 import { walkTile } from '../sim/path.js';
 import { Renderer, unitBoost } from './render.js';
@@ -244,6 +244,12 @@ export class GameUI {
     for (const id of sv.ids) this.send({ t: 'salvage', id, on });
     for (const id of sv.ids) { const e = this.game.byId.get(id); if (e) this.flashPick(e, sv.mode === 'stop' ? '#5dff86' : '#ffb347', 500); }
     sfx(sv.mode === 'stop' ? 'select' : 'place');
+  }
+  /** Rift Pulse from a main base (docs/DESIGN.md 2.2.2): the simulation checks it; the alert comes with its event */
+  pulse(hub) {
+    if (!hub || hub.dead) return;
+    this.send({ t: 'pulse', id: hub.id });
+    this.flashPick(hub, '#e8f4ff', 500);
   }
   /** would a structure of `type` at (tx, ty) wall the main base in? Memoised per tile and grid version */
   ghostWall(type, tx, ty) {
@@ -1779,6 +1785,20 @@ export class GameUI {
             if (onScreen(ev.x, ev.y)) sfx('built');
           }
           break;
+        case 'pulse': {
+          // Rift Pulse (2.2.2): the caster's team learns where the enemy is; its enemies get a fair warning (no place)
+          const caster = g.players[ev.owner];
+          if (this.spectator) this.hud.message(`${caster.name} cast a Rift Pulse`, 'info', 2600, { x: ev.x, y: ev.y });
+          else if (ev.owner === seat || this.allies.has(ev.owner)) {
+            const secs = Math.round(PULSE.duration / TPS);
+            this.hud.message(ev.owner === seat ? `Rift Pulse: enemy positions revealed for ${secs} s` : `${caster.name}'s Rift Pulse: enemy positions revealed for ${secs} s`, 'info', 4000);
+            sfx('pulse');
+          } else {
+            this.hud.message('An enemy Rift Pulse revealed your positions', 'danger', 4000);
+            sfx('alert');
+          }
+          break;
+        }
         case 'defeat':
           this.hud.message(`${g.players[ev.owner].name} has been defeated`, ev.owner === seat ? 'danger' : 'info');
           // a campaign battle ends when the commander's own seat is out, even while an ally fights on (5.4)
