@@ -130,7 +130,7 @@ test('websocket: create, join, computer seat, start, and a command relayed with 
     a.cmd({ t: 'seat', seat: 2, kind: 'ai', ai: 'easy', team: 2 });
     a.cmd({ t: 'seat', seat: 3, kind: 'closed' });
     b.cmd({ t: 'seat', seat: 1, team: 1, faction: 'lumen' });
-    await a.room((x) => x.seats[1].team === 1 && x.seats[2].kind === 'ai' && x.seats[3].kind === 'closed');
+    await a.room((x) => x.seats[1].team === 1 && x.seats[1].faction === 'lumen' && x.seats[2].kind === 'ai' && x.seats[3].kind === 'closed');
     a.cmd({ t: 'start' });
     const sa = await a.wait((m) => m.t === 'start');
     const sb = await b.wait((m) => m.t === 'start');
