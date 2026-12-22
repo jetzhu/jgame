@@ -149,13 +149,14 @@ export function refreshTypes(game, seat = -1) {
     if (!ef || (pl.up[U.key] || 0) < U.level || (U.faction && U.faction !== pl.faction)) continue;
     if (ef.types) {
       for (const t of ef.types) {
-        if (!TYPES[t]) continue;
+        if (!Object.hasOwn(TYPES, t)) continue;
         const C = own(t);
         for (const [path, v] of Object.entries(ef.add || {})) setPath(C, path, (x) => (x || 0) + v);
         for (const [path, v] of Object.entries(ef.set || {})) setPath(C, path, () => v);
       }
     }
-    if (ef.shieldDelay) for (const T of Object.values(TYPES)) if (T.faction === (ef.faction || pl.faction) && T.shields) own(T.id).shieldDelay = ef.shieldDelay;
+    // shield delay: that faction's units only (structures keep SHIELD_DELAY)
+    if (ef.shieldDelay) for (const T of Object.values(TYPES)) if (T.kind === 'unit' && T.faction === (ef.faction || pl.faction) && T.shields) own(T.id).shieldDelay = ef.shieldDelay;
   }
   game.eff[seat] = tab;
   for (const e of game.ents) if (e.owner === seat) e.T = typeFor(game, seat, e.t);
@@ -225,8 +226,9 @@ function applyKit(game, seat, kit) {
     for (const e of game.ents) if (!e.dead && e.owner === seat && e.orders) supply += TYPES[e.t].supply;
     let k = 0;
     for (const entry of kit.units.slice(0, UNITS_MAX)) {
-      const T = Array.isArray(entry) && typeof entry[0] === 'string' ? TYPES[entry[0]] : null;
-      if (!T || T.kind !== 'unit' || T.faction !== fac || typeof entry[1] !== 'number' || !Number.isFinite(entry[1])) { game.scenarioSkipped++; continue; }
+      const T = Array.isArray(entry) && typeof entry[0] === 'string' && Object.hasOwn(TYPES, entry[0]) ? TYPES[entry[0]] : null;
+      // the tech rule of build/train applies to kits too: Deep Tier types only in a Deep Tier game, no mode-only forms
+      if (!T || T.kind !== 'unit' || T.faction !== fac || (T.deep && game.tech !== 'deep') || T.trainable === false || typeof entry[1] !== 'number' || !Number.isFinite(entry[1])) { game.scenarioSkipped++; continue; }
       const n = kitInt(entry[1], 1, 32, 1);
       const hold = entry[2] === 'hold';
       for (let j = 0; j < n; j++) {
@@ -248,6 +250,7 @@ function preBuild(game, seat, fac, hub, hx, hy, fx, fy, entry) {
   const type = explicit ? entry[0] : entry;
   const T = typeof type === 'string' && Object.prototype.hasOwnProperty.call(TYPES, type) ? TYPES[type] : null;
   if (!T || T.kind !== 'building' || T.faction !== fac || T.tags.includes('hub')) return false; // no second hub in the first release
+  if (T.deep && game.tech !== 'deep') return false; // Deep Tier structures only in a Deep Tier game
   let at = null;
   if (explicit) {
     if (canPlace(game, seat, type, entry[1], entry[2])) at = [entry[1], entry[2]];
@@ -540,6 +543,7 @@ function giveOrder(e, o, queue) {
     releaseOrders(e);
     e.orders.length = 0;
     e.target = 0;
+    if (e.minUntil) e.minUntil = 0; // a new order ends a minimum-range step-away
   }
   if (e.orders.length < ORDER_MAX) e.orders.push(o);
 }
@@ -1474,6 +1478,7 @@ function nextOrder(e) {
   e.target = 0;
   e.arrived = false;
   e.stuck = 0;
+  if (e.minUntil) e.minUntil = 0;
   if (!e.orders.length) { e.anchorX = e.x; e.anchorY = e.y; }
 }
 
@@ -1534,9 +1539,12 @@ function engage(game, e, t) {
   return true;
 }
 
-/** inside the minimum range: a mobile unit steps straight away from t for up to 1 s; then (or at once) false */
+/**
+ * inside the minimum range: a mobile unit steps straight away from t for up to 1 s; then (or at once) false. A timer
+ * already in the past is left over from a step-away that ended another way (its target died or was swapped): start anew.
+ */
 function minAway(game, e, t) {
-  if (!e.minUntil) e.minUntil = game.tick + TPS;
+  if (!e.minUntil || game.tick > e.minUntil) e.minUntil = game.tick + TPS;
   const sp = speedOf(game, e);
   if (sp > 0 && game.tick < e.minUntil) {
     const [vx, vy] = scaleTo(e.x - t.x, e.y - t.y, tiles(2));

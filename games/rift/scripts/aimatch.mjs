@@ -33,6 +33,7 @@ const { FACTION_IDS, TYPES } = DATA;
 const verbose = args.includes('-v');
 const hashMode = args.includes('--hash');
 const tech = opt('tech', null);
+if (tech !== null && !DATA.TECHS.includes(tech)) throw new Error(`--tech ${tech}: expected one of ${DATA.TECHS.join(', ')}`);
 const trace = args.includes('--trace2') ? 2 : args.includes('--trace') ? 1 : 0;
 const map = opt('map', 'duel');
 const maxMin = Number(opt('max', 25));
@@ -53,9 +54,13 @@ for (const kv of (opt('set', '') || '').split(',').filter(Boolean)) {
     if (!o) throw new Error(`--set ${k}: data.js has no table ${k.split('.')[0]} yet`);
   }
   while (path.length > 1) {
-    o = o[path.shift()];
+    const p = path.shift();
+    o = Object.hasOwn(o, p) ? o[p] : null;
     if (!o || typeof o !== 'object') throw new Error(`--set ${k}: no such entry`);
   }
+  // only an existing number may be changed, and only to an integer (the simulation is integer-only)
+  if (!Object.hasOwn(o, path[0]) || typeof o[path[0]] !== 'number') throw new Error(`--set ${k}: no such number`);
+  if (!/^-?\d+$/.test(v ?? '')) throw new Error(`--set ${kv}: the value must be an integer (simulation units)`);
   o[path[0]] = Number(v);
 }
 

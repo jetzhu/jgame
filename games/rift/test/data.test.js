@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { TYPES, FACTIONS, FACTION_IDS, UPGRADES, UP_KEYS, ABILITIES, ZONES, BONUS_KEYS, TECHS, RESOURCE, MAX_SUPPLY, QUEUE_MAX, SHIELD_DELAY, START_ORE, START_WORKERS, producersOf, upgradeAt } from '../src/sim/data.js';
+import { TYPES, FACTIONS, FACTION_IDS, UPGRADES, UP_KEYS, ABILITIES, ZONES, BONUS_KEYS, TECHS, EFFECT_PATHS, effectProblems, RESOURCE, MAX_SUPPLY, QUEUE_MAX, SHIELD_DELAY, START_ORE, START_WORKERS, producersOf, upgradeAt } from '../src/sim/data.js';
 
 const posInt = (v) => Number.isInteger(v) && v > 0;
 const natInt = (v) => Number.isInteger(v) && v >= 0;
@@ -115,6 +115,8 @@ test('costs, hp, times and other numbers are integers in sane ranges', () => {
       // the Deep Tier fields (docs/ADVANCED.md 3.3): every weapon has them, 0 or null unless set
       assert.ok(natInt(w.min) && natInt(w.land) && natInt(w.nova) && natInt(w.novaFull) && natInt(w.drain) && typeof w.siege === 'boolean', `${id} weapon fields`);
       assert.ok(w.min < w.range || w.min === 0, `${id} minimum range below range`);
+      // towerFire() does not check a minimum range: a structure must not have one
+      if (T.kind === 'building') assert.equal(w.min, 0, `${id}: no minimum range on a structure`);
       assert.ok(w.novaFull <= w.nova, `${id} nova`);
       assert.ok(w.zone === null || Object.hasOwn(ZONES, w.zone), `${id} zone`);
       if (w.onHit) assert.ok(typeof w.onHit.status === 'string' && posInt(w.onHit.pct) && w.onHit.pct <= 100 && posInt(w.onHit.airPct) && posInt(w.onHit.dur), `${id} onHit`);
@@ -137,6 +139,7 @@ test('costs, hp, times and other numbers are integers in sane ranges', () => {
       else assert.ok(TYPES[r] && TYPES[r].kind === 'building' && (!U.faction || TYPES[r].faction === U.faction), `${k} req ${r}`);
     }
     if (U.tier === 3) assert.ok(U.deep, `${k}: tier-3 research is Deep Tier only`);
+    assert.deepEqual(effectProblems(U), [], `${k} effect`);
     // levels of a key run 1, 2, ... without gaps; only Weapons and Armor have more than one
     const levels = Object.values(UPGRADES).filter((V) => V.key === U.key).map((V) => V.level).sort();
     assert.deepEqual(levels, levels.map((_, i) => i + 1), `${k} levels`);
@@ -155,6 +158,40 @@ test('costs, hp, times and other numbers are integers in sane ranges', () => {
   assert.ok(posInt(SHIELD_DELAY) && posInt(START_WORKERS) && natInt(START_ORE));
   assert.equal(MAX_SUPPLY, 200);
   assert.equal(QUEUE_MAX, 5);
+});
+
+test('effectProblems accepts the research effects of docs/ADVANCED.md 6 and refuses malformed ones', () => {
+  const U = (effect, faction = 'forge') => ({ id: 'x', faction, effect });
+  // shapes from the plan (paths that exist on today's types)
+  for (const ef of [
+    { types: ['f_rifle'], add: { 'weapon.range': 128 } },
+    { types: ['f_hawk'], add: { speed: 5 } },
+    { types: ['f_rifle', 'f_walker'], set: { armor: 3, 'weapon.cd': 10 } },
+    { types: ['f_rifle'], add: { sight: 1 } },
+  ]) assert.deepEqual(effectProblems(U(ef)), [], JSON.stringify(ef));
+  assert.deepEqual(effectProblems(U({ types: ['t_skitter'], add: { regen: 1 } }, 'thorn')), []);
+  assert.deepEqual(effectProblems(U({ faction: 'lumen', shieldDelay: 100 }, 'lumen')), []);
+  assert.deepEqual(effectProblems({ id: 'w3' }), [], 'no effect');
+  assert.ok(EFFECT_PATHS.includes('weapon.') && !EFFECT_PATHS.includes('hp'));
+  // each of these is refused
+  for (const [ef, why] of [
+    [{ types: ['f_rifle'], add: { 'wepon.range': 64 } }, /not research-changeable/],
+    [{ types: ['f_rifle'], add: { sped: 1 } }, /not research-changeable/],
+    [{ types: ['f_rifle'], add: { speed: 0.5 } }, /not an integer/],
+    [{ types: ['f_rifle'], add: { 'weapon.rang': 64 } }, /no number at weapon.rang/],
+    [{ types: ['f_rifle'], add: { 'weapon.': 64 } }, /not research-changeable/],
+    [{ types: ['f_rifle'], add: { hp: 10 } }, /not research-changeable/],
+    [{ types: ['f_rifle'], add: { 'energy.max': 50 } }, /no number at energy.max/],
+    [{ types: ['t_skitter'], add: { speed: 1 } }, /is not forge/],
+    [{ types: ['f_nobody'], add: { speed: 1 } }, /no type/],
+    [{ types: ['toString'], add: { speed: 1 } }, /no type/],
+    [{ types: ['f_rifle'] }, /without add or set/],
+    [{ types: ['f_rifle'], add: { speed: 1 }, speed: 2 }, /unknown field/],
+    [{ faction: 'lumen', shieldDelay: 1.5 }, /shieldDelay/],
+    [{ faction: 'thorn', shieldDelay: 100 }, /faction thorn/],
+    [{ ability: 'nope', set: { cd: 3 } }, /no ability/],
+    [{ types: ['f_rifle'], add: { speed: 1 }, shieldDelay: 100 }, /exactly one/],
+  ]) assert.match(effectProblems(U(ef, ef.shieldDelay ? 'lumen' : 'forge')).join('; '), why, JSON.stringify(ef));
 });
 
 test('each faction can reach every unit and structure through the tech tree from its hub', () => {

@@ -233,8 +233,9 @@ function endTutorial(kind, result) {
  * until Deep Tier has content (milestone M3); `#debug&tech` in the URL shows it already (tests), for the page's life. Hidden, every game is
  * Classic: no setup.tech at all.
  */
-let techShown = false; // sticky: joining a room replaces the URL's hash
-const techUi = () => (techShown ||= /[#&]tech\b/.test(location.hash) && /[#&]debug\b/.test(location.hash));
+// read once, when the page loads: creating or joining a room replaces the URL's hash before the lobby asks
+const TECH_UI = /[#&]tech\b/.test(location.hash) && /[#&]debug\b/.test(location.hash);
+const techUi = () => TECH_UI;
 const SK = { map: localStorage.getItem('rift.map') || 'duel', rows: null, tech: localStorage.getItem('rift.tech') === 'deep' ? 'deep' : 'classic' };
 function defaultRows(map) {
   const n = MAP_INFO[map].players;

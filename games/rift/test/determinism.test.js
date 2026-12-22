@@ -146,6 +146,26 @@ test('AI games (normal vs normal) are deterministic and keep integer state', () 
   }
 });
 
+test('a Deep Tier game (hard vs normal) is deterministic and keeps integer state, effective types included', () => {
+  const run = () => {
+    const g = createGame({ ...SETUP(7, ['thorn', 'lumen'], 'duel', ['hard', 'normal']), tech: 'deep' });
+    const hashes = [];
+    for (let i = 0; i < 3000 && !g.over; i++) {
+      step(g);
+      if (g.tick % 600 === 0) hashes.push(hashGame(g));
+    }
+    return { g, hashes };
+  };
+  const a = run(), b = run();
+  assert.equal(a.g.tech, 'deep');
+  assert.deepEqual(a.hashes, b.hashes);
+  assert.ok(a.hashes.length >= 4);
+  assert.deepEqual(nonIntegers(a.g), [], 'non-integer state (Deep Tier)');
+  // e.T and game.eff are not enumerable (hashGame and the walk above skip them): walk them on purpose
+  assert.deepEqual(nonIntegers({ eff: a.g.eff, T: a.g.ents.map((e) => e.T) }), [], 'non-integer effective types');
+  assert.ok(a.g.players.every((p) => p.stats.unitsBuilt > 0), 'the AI plays');
+});
+
 test("a seat covered by a computer and released ({t:'human'}) replays identically and keeps integer state", () => {
   const run = () => {
     const g = createGame(SETUP(9, ['forge', 'thorn'], 'duel', [null, 'normal']));

@@ -172,7 +172,7 @@ The Normal table is identical game for game to section 4 (same seeds, same code)
 | Run | Games | Result | Average length | Timeouts (25 min) |
 |---|---|---|---|---|
 | Normal vs Normal, `--all normal --mixed --seeds 1-24` | 864 | Forge-Thornkin 163-118 (7) **58 %**, Forge-Lumen 137-151 **48 %**, Thornkin-Lumen 158-129 (1) **55 %**; the cells of section 4, 3 outside 35-65 % | 11:46 (11:00 Tallow Drift to 12:59 Ashen Crossing) | 8 (0.9 %), all on Ashen Crossing |
-| Hard vs Hard, `--all hard --mixed --seeds 1-24` | 864 | Forge-Thornkin 267-16 (5) **94 %**, Forge-Lumen 177-110 (1) **62 %**, Thornkin-Lumen 45-239 (4) **16 %**; 12 of 18 cells outside 30-70 % (all six of each Thornkin pairing, and Forge-Lumen on Tallow Drift 81 %) | 10:09 (9:38 to 11:20) | 10 (1.2 %), all on Ashen Crossing |
+| Hard vs Hard, `--all hard --mixed --seeds 1-24` | 864 | Forge-Thornkin 267-16 (5) **94 %**, Forge-Lumen 177-110 (1) **62 %**, Thornkin-Lumen 45-239 (4) **16 %**; 12 of 18 cells outside 30-70 % (all six Forge-Thornkin cells, five of the six Thornkin-Lumen cells (Glass Verge, 33 %, is inside), and Forge-Lumen on Tallow Drift, 81 %) | 10:09 (9:38 to 11:20) | 10 (1.2 %), all on Ashen Crossing |
 | Hard vs Normal, `--all hard --vs normal --seeds 1-8` | 864 | Hard wins 779-80 (5), **90 %**; per Hard faction: Forge 267-19 (2) **93 %**, Thornkin 248-38 (2) **87 %**, Lumen 264-23 (1) **92 %** (weakest: Hard Thornkin vs Normal Forge 72-22) | 9:25 | 5 (0.6 %) |
 | Easy vs Normal, `--all easy --vs normal --seeds 1-4` | 432 | Easy wins 2-427 (3) | 6:07 | 3 |
 | Easy vs Hard, `--all easy --vs hard --seeds 1-4` | 432 | Easy wins 1-427 (4); Hard beats Easy in 99.8 % of decided games | 6:09 | 4 |

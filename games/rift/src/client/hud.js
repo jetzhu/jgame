@@ -52,10 +52,6 @@ const touchType = (t) => !!t && t !== 'mouse';
 const CLEAR_LABEL = { overlay: 'Close', confirm: 'Cancel', place: 'Cancel', mode: 'Cancel', sub: 'Back', queue: 'Queue off', selection: 'Clear' };
 const ACT_LABEL = { repair: 'Repair', return: 'Return cargo', select: 'Select', selectType: 'Select type', rally: 'Rally here', gather: 'Gather', move: 'Move here' };
 
-/**
- * The body of an entity's info: name, owner, bars, armor, weapon, cargo, construction, flux left, description. The
- * selection panel (with its production queue) and the info / hold card share it (4.3).
- */
 /** ' (+14 vs armored, +60 vs structures)' for a weapon's bonus damage, '' without one */
 export function bonusText(B) {
   if (!B) return '';
@@ -66,6 +62,10 @@ export function bonusText(B) {
   return parts.length ? ` (${parts.join(', ')})` : '';
 }
 
+/**
+ * The body of an entity's info: name, owner, bars, armor, weapon, cargo, construction, flux left, description. The
+ * selection panel (with its production queue) and the info / hold card share it (4.3).
+ */
 export function entityCardHTML(e, game, seat, { queue = false, portrait = 96 } = {}) {
   const T = TYPES[e.t];
   const owner = e.owner >= 0 ? game.players[e.owner] : null;

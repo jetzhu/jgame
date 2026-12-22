@@ -8,7 +8,7 @@ import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
-import { createGame, applyCommand, step, hashGame, gap, typeFor, refreshTypes, trainBlock, canResearch, canTrain, armorOf, speedOf, rangeOf, TYPES, UPGRADES } from '../src/sim/game.js';
+import { createGame, applyCommand, step, hashGame, gap, typeFor, refreshTypes, _test, trainBlock, canResearch, canTrain, armorOf, speedOf, rangeOf, TYPES, UPGRADES } from '../src/sim/game.js';
 import { ABILITIES, FACTIONS, hasTech, reqName, upgradeTier } from '../src/sim/data.js';
 import { newAi } from '../src/sim/ai.js';
 import { castBlock } from '../src/sim/abilities.js';
@@ -123,6 +123,23 @@ test('research with an effect changes the seat\'s effective types only: its unit
     let shot = false;
     for (let i = 0; i < 20 && !shot; i++) { step(g); shot = g.events.some((e) => e.k === 'shot' && e.id === mine.id && e.tid === tgt.id); }
     assert.ok(shot, 'fires from the longer range');
+  });
+});
+
+test('a shield-delay effect changes that faction\'s units, never its structures (Resonant Shields)', () => {
+  const U = { id: 'x_reso', name: 'Resonant Shields (test)', key: 'x_reso', level: 1, faction: 'lumen', at: 'l_archive', req: [], cost: { ore: 150, flux: 150 }, time: sec(80), hotkey: 'R', effect: { faction: 'lumen', shieldDelay: sec(5) } };
+  patch(UPGRADES, { x_reso: U }, () => {
+    const g = createGame({ seed: 1, map: 'duel', tech: 'deep', players: [{ name: 'a', faction: 'lumen', team: 0 }, { name: 'b', faction: 'lumen', team: 1 }] });
+    g.players[0].up.x_reso = 1;
+    refreshTypes(g);
+    let units = 0;
+    for (const T of Object.values(TYPES)) {
+      if (T.faction !== 'lumen' || !T.shields) continue;
+      if (T.kind === 'unit') { assert.equal(typeFor(g, 0, T.id).shieldDelay, sec(5), T.id); units++; }
+      else assert.equal(typeFor(g, 0, T.id), T, `${T.id}: a structure keeps the normal delay`);
+      assert.equal(typeFor(g, 1, T.id), T, 'the other seat');
+    }
+    assert.ok(units >= 5);
   });
 });
 
@@ -279,7 +296,70 @@ test('minimum range: a unit that cannot move drops a target inside it at once', 
   });
 });
 
+test('minimum range: a step-away that ends early (new order, dead target, stale timer) leaves no timer behind', () => {
+  const W = TYPES.f_walker.weapon;
+  patch(W, { min: tiles(3) }, () => {
+    /** the Walker attacks a Rifleman 1 tile away: it must step away (moved, order kept) on the first tick */
+    const fresh = (g, w, r) => {
+      r.x = w.x + TYPES.f_walker.radius + TYPES.f_rifle.radius + tiles(1);
+      r.y = w.y;
+      applyCommand(g, 0, { t: 'attack', ids: [w.id], target: r.id });
+      const x0 = w.x;
+      step(g);
+      assert.ok(w.x < x0, 'stepped away');
+      assert.equal(w.orders.length, 1, 'the attack order goes on');
+    };
+    // interrupted by a new order: giveOrder clears the timer
+    {
+      const { g, w, r } = minSetup(1, 'attack');
+      for (let i = 0; i < 5; i++) step(g);
+      assert.ok(w.minUntil > 0);
+      applyCommand(g, 0, { t: 'move', ids: [w.id], x: w.x, y: w.y });
+      assert.equal(w.minUntil, 0, 'a new order ends the step-away');
+      for (let i = 0; i < 2 * TPS; i++) step(g);
+      fresh(g, w, r);
+    }
+    // the target dies mid step-away: the attack order ends (nextOrder clears the timer)
+    {
+      const { g, w, r } = minSetup(1, 'attack');
+      for (let i = 0; i < 5; i++) step(g);
+      _test.kill(g, r, -1);
+      for (let i = 0; i < 2 * TPS; i++) step(g);
+      assert.equal(w.minUntil, 0);
+      const r2 = unit(g, 'f_rifle', 1, Math.floor(w.x / TILE) + 2, Math.floor(w.y / TILE));
+      applyCommand(g, 1, { t: 'hold', ids: [r2.id] });
+      fresh(g, w, r2);
+    }
+    // a timer left in the past (an idle unit whose target was swapped) starts a new step-away
+    {
+      const { g, w, r } = minSetup(1, 'idle');
+      for (let i = 0; i < 2 * TPS; i++) step(g);
+      w.minUntil = g.tick - 5;
+      fresh(g, w, r);
+      assert.equal(w.minUntil, g.tick - 1 + TPS);
+    }
+  });
+});
+
 // ---------------------------------------------------------------- trainBlock, castBlock (7.1, 3.5)
+
+test('scenario kits follow the tech rule: Deep Tier units and structures only in a Deep Tier game, no mode-only forms', () => {
+  const kitGame = (tech) => createGame({ seed: 2, map: 'duel', ...(tech ? { tech } : {}), players: [{ name: 'a', faction: 'forge', team: 0 }, { name: 'b', faction: 'thorn', team: 1 }],
+    scenario: { seats: [{ units: [['f_hawk', 2], ['f_rifle', 1], ['toString', 1]], pre: ['f_armory'] }, null] } });
+  const count = (g, t) => g.ents.filter((e) => e.owner === 0 && e.t === t).length;
+  patch(TYPES.f_hawk, { deep: 3 }, () => patch(TYPES.f_armory, { deep: 2 }, () => {
+    const c = kitGame();
+    assert.equal(count(c, 'f_hawk'), 0);
+    assert.equal(count(c, 'f_armory'), 0);
+    assert.equal(count(c, 'f_rifle'), 1);
+    assert.equal(c.scenarioSkipped, 3, 'the Hawks, the Armory and the inherited name');
+    const d = kitGame('deep');
+    assert.equal(count(d, 'f_hawk'), 2);
+    assert.equal(count(d, 'f_armory'), 1);
+    assert.equal(d.scenarioSkipped, 1, 'the inherited name only');
+  }));
+  patch(TYPES.f_hawk, { trainable: false }, () => assert.equal(count(kitGame('deep'), 'f_hawk'), 0, 'a form that is never trained'));
+});
 
 test('trainBlock: Deep Tier types only in a Deep Tier game; the per-player limit counts alive and queued, 1 with 5+ players', () => {
   patch(TYPES.f_hawk, { deep: 3, limit: 2 }, () => {
@@ -430,6 +510,15 @@ test('aimatch --hash prints one line per game (hash, winner, ticks), sorted, the
   assert.equal(runIt(), a);
 });
 
+test('aimatch refuses a mistyped --set key, a value that is not an integer and an unknown --tech', () => {
+  const runIt = (...extra) => execFileSync(process.execPath, ['scripts/aimatch.mjs', '--hash', '--map', 'duel', '--seeds', '1', '--max', '1', ...extra], { cwd: root, encoding: 'utf8', stdio: 'pipe' });
+  assert.match(runIt('--set', 'UPGRADES.w1.cost.ore=50,t_spitter.weapon.dmg=11', '--tech', 'deep'), / seed 1: hash /);
+  for (const bad of [['--set', 't_spitter.weapon.dmgg=11'], ['--set', 't_spitter.weapon.dmg=abc'], ['--set', 't_spitter.weapon.dmg=1.5'],
+    ['--set', 't_spitter.weapon=3'], ['--set', 't_nobody.hp=3'], ['--set', 't_spitter.toString=3'], ['--tech', 'dep']]) {
+    assert.throws(() => runIt(...bad), /Error: --(set|tech) /, bad.join(' '));
+  }
+});
+
 test('scripts/stress.mjs runs a clash and reports the phases of step() and per-subsystem counters', () => {
   const out = execFileSync(process.execPath, ['scripts/stress.mjs', '--map', 'duel', '--players', '2', '--units', '20', '--warm', '5', '--ticks', '20', '--runs', '1', '--json'], { cwd: root, encoding: 'utf8' });
   const r = JSON.parse(out);
@@ -438,4 +527,8 @@ test('scripts/stress.mjs runs a clash and reports the phases of step() and per-s
   assert.deepEqual(r.phases.map(([p]) => p), ['ai', 'structures', 'regen', 'units', 'separation', 'rest']);
   assert.ok(Math.abs(r.phases.reduce((s, [, v]) => s + v, 0) - 100) < 0.01);
   assert.ok(r.counters.steer > 0 && Number.isFinite(r.counters.acquire), 'per-subsystem counters (game.prof)');
+  // --no-prof (speed comparisons against code without the hook): no phases, no counters beyond shots and deaths
+  const off = JSON.parse(execFileSync(process.execPath, ['scripts/stress.mjs', '--map', 'duel', '--players', '2', '--units', '20', '--warm', '5', '--ticks', '20', '--runs', '1', '--no-prof', '--json'], { cwd: root, encoding: 'utf8' }));
+  assert.equal(off.phases, null);
+  assert.deepEqual(Object.keys(off.counters), ['shots', 'deaths']);
 });

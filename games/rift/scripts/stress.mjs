@@ -1,6 +1,6 @@
 // Forced max-supply clash: the simulation's worst case for the performance gates of docs/ADVANCED.md 10.3.
 //   node scripts/stress.mjs [--map saltire] [--players 8] [--units 100] [--warm 40] [--ticks 200] [--runs 3]
-//                           [--roster classic|deep] [--seed 1] [--src DIR] [--json]
+//                           [--roster classic|deep] [--seed 1] [--src DIR] [--no-prof] [--json]
 // Every seat (factions cycle forge, thorn, lumen) gets an army of up to --units units (types of its faction taken in
 // turn, within the 200 supply limit, besides its start workers) placed 16 tiles from the map centre towards its start,
 // attack-moving to the centre. Nobody issues other commands (no computer players). After --warm ticks (the armies
@@ -13,6 +13,8 @@
 // --roster deep uses every trainable unit type (Deep Tier, setup.tech 'deep'); classic only the Classic roster.
 // --src runs another copy of the simulation (a directory holding sim/game.js), for before/after comparisons run in
 // turn on the same host (ADVANCED.md 10.3: interleaved runs, CPU time).
+// --no-prof leaves the phase hook and the counters off (a copy without them measures without them anyway): use it for
+// every speed comparison against code older than the hook, or the hook's own cost counts against the new code.
 import path from 'node:path';
 import { pathToFileURL, fileURLToPath } from 'node:url';
 
@@ -36,6 +38,7 @@ const ticks = Number(opt('ticks', 200));
 const runs = Math.max(1, Number(opt('runs', 3)) | 0);
 const roster = opt('roster', 'classic');
 const seed = Number(opt('seed', 1));
+const profOn = !args.includes('--no-prof') && !!G.PHASE_HOOK;
 const PHASES = ['ai', 'structures', 'regen', 'units', 'separation', 'rest'];
 
 /** the army unit types of a faction for the roster, in TYPES order */
@@ -69,7 +72,7 @@ function oneRun() {
   }
   const phase = new Float64Array(PHASES.length);
   let last = 0, cur = -1;
-  const hook = G.PHASE_HOOK ? (name) => {
+  const hook = profOn ? (name) => {
     const now = performance.now();
     if (cur >= 0) phase[cur] += now - last;
     cur = name === 'end' ? -1 : PHASES.indexOf(name);
@@ -81,7 +84,7 @@ function oneRun() {
   const units0 = army();
   if (hook) g.onPhase = hook;
   // per-subsystem counters (target searches, steering calls), when the simulation counts them (game.prof)
-  const prof = G.PHASE_HOOK ? { acquire: 0, steer: 0 } : null;
+  const prof = profOn ? { acquire: 0, steer: 0 } : null;
   if (prof) g.prof = prof;
   let shots = 0, deaths = 0, worst = 0;
   const c0 = process.cpuUsage();
@@ -111,5 +114,5 @@ else {
   console.log(`  army units: ${med.spawned} placed, ${med.units0} -> ${med.units1}; shots ${med.shots}, deaths ${med.deaths} in ${ticks} ticks`);
   console.log('  per tick: ' + Object.entries(med.counters).map(([k, v]) => `${k} ${v}`).join(', ') + ' (statuses, delayed hits and zones are counted once those systems exist)');
   if (med.phases) console.log('  phases: ' + med.phases.map(([p, v]) => `${p} ${v.toFixed(1)} %`).join(', '));
-  else console.log('  phases: (this simulation has no phase hook)');
+  else console.log(`  phases: (${profOn || !G.PHASE_HOOK ? 'this simulation has no phase hook' : 'off: --no-prof'})`);
 }

@@ -37,6 +37,12 @@ async function open(hash) {
   await sleep(300);
   await waitFor('document.readyState === "complete"');
 }
+/** open(hash) as a new page load: a navigation that changes only the hash does not reload the page or rerun main.js */
+async function reopen(hash) {
+  await chrome.send('Page.navigate', { url: 'about:blank' });
+  await waitFor(`location.href === 'about:blank'`, 5000, 'about:blank');
+  await open(hash);
+}
 const click = (sel) => js(`(() => { const b = document.querySelector(${JSON.stringify(sel)}); if (!b) throw new Error("no ${sel}"); b.click(); })()`);
 async function shot(name) {
   if (!SHOTS) return;
@@ -726,8 +732,8 @@ await step('tech setting (Deep Tier, ADVANCED.md 3.12): hidden by default; #debu
   await open('#debug');
   await js('window.__rift.openSkirmish()');
   if (!(await js('document.getElementById("skTechRow").hidden'))) throw new Error('skirmish tech control shown');
-  // shown with #debug&tech: Deep Tier reaches the game (still no Deep Tier content until M3)
-  await open('#debug&tech');
+  // shown with #debug&tech (read when the page loads): Deep Tier reaches the game (still no Deep Tier content until M3)
+  await reopen('#debug&tech');
   await js('window.__rift.openSkirmish()');
   if (await js('document.getElementById("skTechRow").hidden')) throw new Error('skirmish tech control hidden');
   await js(`(() => { const s = document.getElementById('skTech'); s.value = 'deep'; s.dispatchEvent(new Event('change')); })()`);
@@ -737,7 +743,9 @@ await step('tech setting (Deep Tier, ADVANCED.md 3.12): hidden by default; #debu
   if (t !== 'deep') throw new Error(`skirmish tech ${t}`);
   await js('document.getElementById("menuBtn").click(); document.getElementById("menuQuit").click()');
   await js(`localStorage.removeItem('rift.tech')`);
-  // the lobby: the host switches the room to Deep Tier, everyone sees it, the started game is Deep Tier
+  // the lobby, reached straight from a fresh page (creating the room replaces the URL's hash before the lobby shows):
+  // the host switches the room to Deep Tier, everyone sees it, the started game is Deep Tier
+  await reopen('#debug&tech');
   await click('#btnOnline');
   await waitFor('document.getElementById("netState").className === "ok"', 8000, 'connected');
   await click('#btnCreate');
@@ -753,6 +761,7 @@ await step('tech setting (Deep Tier, ADVANCED.md 3.12): hidden by default; #debu
   const ot = await js('window.__rift.S.session.game.tech');
   if (ot !== 'deep') throw new Error(`online tech ${ot}`);
   await js('document.getElementById("menuBtn").click(); document.getElementById("menuQuit").click()');
+  await reopen('#debug'); // the next steps play Classic, with the control hidden
 });
 await step('8-player skirmish at phone width: 8 rows, teams 1-8, colours cycle past closed rows, 7 computers play', async () => {
   await chrome.send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 2, mobile: true });

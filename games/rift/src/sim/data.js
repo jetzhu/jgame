@@ -43,7 +43,8 @@ export const TECHS = ['classic', 'deep'];
  *   tier     3: needs the faction's tier-3 structure (FACTIONS[f].t3)
  *   deep     true: only in Deep Tier games (game.tech === 'deep'); upgradeTier() gives the AI's tier of an entry
  *   effect   what it changes in the seat's effective types (game.js typeFor): { types, add } / { types, set } with
- *            dotted paths ('weapon.range'), or { faction, shieldDelay }
+ *            dotted paths ('weapon.range', only EFFECT_PATHS, integers), { faction, shieldDelay } (that faction's units), or
+ *            { ability, set } / { zone, set } (later milestones); effectProblems() checks one
  */
 export const UPGRADES = {
   w1: { name: 'Weapons I', key: 'w', level: 1, cost: { ore: 100, flux: 100 }, time: sec(60), hotkey: 'W' },
@@ -63,6 +64,61 @@ export const upgradeTier = (U) => (U.tier === 3 ? 3 : U.deep ? 2 : 1);
 /** Abilities (docs/ADVANCED.md 3.5) and ground zones (3.9): empty until Deep Tier content uses them. */
 export const ABILITIES = {};
 export const ZONES = {};
+
+/** the fields of a type research may change (docs/ADVANCED.md 3.1): a whole path, or a prefix ending in '.'. Not hp:
+ *  a unit spawns with TYPES[t].hp while regeneration reads e.T.hp, so the two would disagree */
+export const EFFECT_PATHS = ['weapon.', 'energy.', 'speed', 'sight', 'armor', 'regen', 'mode.time'];
+const pathOk = (p) => EFFECT_PATHS.some((w) => (w.endsWith('.') ? p.startsWith(w) && p.length > w.length : p === w));
+/** the number at a dotted path of o (own properties only), or undefined */
+function numAt(o, path) {
+  for (const k of path.split('.')) {
+    if (!o || typeof o !== 'object' || !Object.hasOwn(o, k)) return undefined;
+    o = o[k];
+  }
+  return typeof o === 'number' ? o : undefined;
+}
+/**
+ * What is wrong with research U's `effect` (an empty list when nothing is): types that do not exist or belong to
+ * another faction, paths outside EFFECT_PATHS or not holding a number on the type, values that are not integers.
+ * The simulation applies effects without checks (game.js refreshTypes must never throw), so data.test calls this.
+ */
+export function effectProblems(U) {
+  const ef = U.effect;
+  if (ef === undefined) return [];
+  const out = [];
+  const int = (v) => Number.isInteger(v);
+  if (!ef || typeof ef !== 'object') return ['effect is not an object'];
+  for (const k of Object.keys(ef)) if (!['types', 'add', 'set', 'faction', 'shieldDelay', 'ability', 'zone'].includes(k)) out.push(`unknown field ${k}`);
+  const kinds = ['types', 'shieldDelay', 'ability', 'zone'].filter((k) => ef[k] !== undefined);
+  if (kinds.length !== 1) out.push('exactly one of types, shieldDelay, ability, zone');
+  if (ef.faction !== undefined && (!FACTIONS[ef.faction] || (U.faction && ef.faction !== U.faction))) out.push(`faction ${ef.faction}`);
+  if (ef.types !== undefined) {
+    if (!Array.isArray(ef.types) || !ef.types.length) out.push('types is not a list');
+    else {
+      for (const t of ef.types) {
+        const T = Object.hasOwn(TYPES, t) ? TYPES[t] : null;
+        if (!T) { out.push(`no type ${t}`); continue; }
+        if (U.faction && T.faction !== U.faction) out.push(`${t} is not ${U.faction}`);
+        for (const [path, v] of [...Object.entries(ef.add || {}), ...Object.entries(ef.set || {})]) {
+          if (!pathOk(path)) out.push(`${path} is not research-changeable`);
+          else if (numAt(T, path) === undefined) out.push(`${t} has no number at ${path}`);
+          if (!int(v)) out.push(`${path}: ${v} is not an integer`);
+        }
+      }
+    }
+    if (!ef.add && !ef.set) out.push('types without add or set');
+  } else if (ef.add) out.push('add without types');
+  if (ef.shieldDelay !== undefined && !(int(ef.shieldDelay) && ef.shieldDelay > 0)) out.push(`shieldDelay ${ef.shieldDelay}`);
+  for (const [k, tab] of [['ability', ABILITIES], ['zone', ZONES]]) {
+    if (ef[k] === undefined) continue;
+    if (!Object.hasOwn(tab, ef[k])) { out.push(`no ${k} ${ef[k]}`); continue; }
+    for (const [f, v] of Object.entries(ef.set || {})) {
+      if (!Object.hasOwn(tab[ef[k]], f) || !int(tab[ef[k]][f])) out.push(`${k} ${ef[k]} has no number ${f}`);
+      if (!int(v)) out.push(`${f}: ${v} is not an integer`);
+    }
+  }
+  return out;
+}
 
 /** bonus damage keys: against units or structures tagged armored or light, and against every structure */
 export const BONUS_KEYS = ['armored', 'light', 'structure'];
