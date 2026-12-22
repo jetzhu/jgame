@@ -1,0 +1,1411 @@
+# Rift Command: "Deep Tier" (advanced units and the systems they need)
+
+Status: **plan, not built, revision 2.** Nothing here is in the game yet. Every number is a starting point for
+`scripts/aimatch.mjs`, not a final value. Revision 2 applies two reviews (originality and player experience;
+engineering feasibility). Appendix A lists every finding and what was done with it.
+
+This is the plan for the next big upgrade: a third tech tier, more advanced units and the systems they need. The aim is
+the depth of a modern competitive RTS. StarCraft II is the quality bar the request names. Rift Command is an original
+game, so other games are used only as a reference for genre depth and design principles (section 13).
+
+It combines three independent proposals, an engine audit and a genre study (scratch files, not in the repository). The
+spine is the "counter web first" proposal. Ideas from the "faction identity first" and "lean and shippable first"
+proposals are added where they were stronger. Section 1.3 lists the conflicts between them and how they were resolved.
+
+Units used throughout: tiles, seconds and tiles per second, as `u()`, `b()` and `W()` in `src/sim/data.js` take them.
+Costs are ore/flux. File references are to commit 244a002.
+
+---
+
+## 1. Summary
+
+### 1.1 What changes for the player
+
+- **A lobby and skirmish setting, "Tech: Classic / Deep Tier".** Classic is today's game, unchanged, and stays the
+  default wherever the setting is absent (campaign, tutorial, stored games, tests).
+- **The first five minutes do not change.** There are no new tier-1 units. Openings, rushes and the tutorial stay the
+  same.
+- **Mid game (from about 6 minutes):** each faction gets a **caster** with one automatic ability and one aimed spell,
+  and a **utility unit** that fills a gap in its answers.
+- **Late game (from about 9 minutes, usually on a second base):** each faction builds a **tier-3 structure**. It
+  unlocks a **siege unit** that outranges every tower, a **pinnacle** (an 8-supply capital unit), **Weapons III and
+  Armor III**, and research that changes how units behave.
+- **12 new units** (4 per faction), 2 deployed forms, 3 new structures, 12 abilities and 12 research items, plus
+  Weapons/Armor III for each faction.
+- **Each faction's late game has its own shape:**
+  - **Forge Union:** positional siege with repaired machines. Bracing armour against blasts, anchored flak, slow shells
+    that wreck walls, and a flying repair dock.
+  - **Thornkin:** attrition behind a grinding front. Rotting sap that softens plate and spoils repairs, hooked burrs
+    that drag down anything fleeing, seed pods that grow into thorn brambles, and a root capital that drinks what it
+    bites.
+  - **Lumen Accord:** a few very strong pieces. Shield mending, a tone that stops regeneration, bells that shatter
+    swarms, a mirror siege walker, and a floating crystal whose shields take the blows meant for its escort while it
+    holds still.
+- **Few new buttons.** Per faction there are at most three manual orders: one aimed spell (Q), one pinnacle power (E)
+  and one deploy toggle (D). Everything else runs by itself, on its own cooldown, with no energy to manage.
+- **Every dangerous area is shown on the ground before it hits,** and can be walked out of. There are no stuns or
+  roots.
+- **The campaign keeps its tuned numbers** until its own pass (milestone M8).
+
+### 1.2 Judge's scorecard (from revision 1)
+
+Scores are 1-10. P1 = faction identity first, P2 = counter web first, P3 = lean and shippable first.
+
+| Criterion | P1 identity | P2 counter web | P3 lean | Notes |
+|---|---|---|---|---|
+| Originality | 7 | 8 | 8 | P1's cloaked ambusher bush and burrow-free swarm still sit close to the swarm-faction template the research warns about. P2 and P3 keep their signatures in their own fiction (revision 2 still had to replace one P2 unit, see A.1) |
+| Faction distinctness | **9** | 8 | 7 | P1 has the strongest late-game shapes. P3's Lumen and Forge kits are close in feel (both brace or ward) |
+| Counter web and balance plausibility | 6 | **9** | 6 | P2 starts from the measured loop (BALANCE.md) and checks equal-cost ratios. P3's Gorger snowballs. P1 has no numbers behind its answers |
+| Depth for experienced players | 8 | 8 | 6 | P1 and P2 both have aimed spells, siege order and capital wars. P3 is deliberately thin |
+| New and touch players | 6 | 8 | **9** | P1 has an aimed line spell (needs a direction), a root and cloak. P3 is mostly automatic |
+| Engine cost and risk | 4 | 6 | **8** | P1 needs zones, damage over time, forks, seeds, tufts and cloak. P3 uses five small systems |
+| AI feasibility | 5 | 7 | **8** | Cloak and conditional bursts (P1) are hard for an in-sim AI. P3 arms every caster so the army scan takes it along |
+| Campaign fit | 7 | 8 | 8 | P2 has the best story hooks. P3 found that a tier cap alone does not isolate the campaign |
+| **Total (of 80)** | 52 | **62** | 60 | |
+
+**Verdict.** P2 is the spine. Its units exist because a measured matchup lacks a readable answer. Its systems fit the
+audit's architecture. From P3 it takes the engineering discipline: roster isolation, armed casters and the narrow
+system set. From P1 it takes the Classic option, the Lodestar's damage-sharing mechanic, silhouette rules and the fixed
+Q/E/D keys.
+
+### 1.3 Conflicts and how they were resolved
+
+| # | Question | P1 | P2 | P3 | Decision and reason |
+|---|---|---|---|---|---|
+| 1 | Forge pinnacle | Crucible (ground, slag pools) | flying repair dock | Anvil (ground, brace) | **Flying repair dock (the Dockbarge).** Air capitals cost almost nothing in pathing (audit 2.15), a radius of 1.0 tile is safe, and a dock that mends machines exaggerates Forge's "repairable" identity. It is trained at the tier-3 Crane Hall, not the Airstrip. A ground pinnacle is decision 3 (12.2) |
+| 2 | Forge siege | Longbore (braced mode) | Breaker (no mode, minimum range) | Bore Rig (anchored mode) | **Breaker.** Forge's deploy unit is already the Outrigger. Two deploy units would spend Forge's whole button budget. A mortar with no mode also stays far from the "tank that sieges" template |
+| 3 | Lumen capital aura | takes 40 % of escort damage | shields recharge with no delay | same as P1 | **Damage sharing (Covering Light), at 35 %, only while the Lodestar holds still.** A no-delay recharge would be the third shield-recharge effect. Sharing gives a clear counter: break the capital's shields first, or make it move |
+| 4 | Persistent zones | three kinds | one kind (brambles), capped | none | **One kind (brambles)**, capped at 12 per player. The Sower's identity needs it |
+| 5 | Cloak and detection | optional | out | out | **Out of this upgrade.** It is the system with the most surfaces, it is binary for new players and the AI, and it pulls the factions toward known templates. A rule sketch is kept (12.3) |
+| 6 | Crowd control | 1.5 s root | slows only (25 %) | slow up to root | **Slows only**, no roots or stuns |
+| 7 | Deploy command | separate `morph` | separate `morph` | through `cast` | **Through `cast`** (`ab: 'mode'`): one command and one validator for everything |
+| 8 | Move order to a deployed unit | pack, then move | pack, then move | rejected | **Pack, then move,** keeping the rest of the queue. It avoids a dead button on touch |
+| 9 | Weaponless casters and forms | unarmed, follow order | weak sidearm | weak sidearm | **Every unit and every form is armed** (a token weapon at least). The AI's army code reads `U.weapon` without a guard, and an AI crash inside `step()` freezes every client (A.2 #4) |
+| 10 | Automatic heals and the aimed spell | share energy | share energy | reserve rule | **Automatic abilities run on their own cooldown and cost no energy.** Energy is only for the aimed spell, so healing is visible from the first second and casting never switches it off |
+| 11 | Campaign isolation | `maxTier` | `roster: 'classic'` | `roster` list | **A top-level `setup.tech` that defaults to Classic.** No campaign change until M8, which then grants units per seat through the seat kit |
+| 12 | Pinnacle limits | AI-only caps | none | none | **At most 2 of each pinnacle per player** (`limit: 2`, alive plus queued), 1 in games with 5 or more players. Decision 4 |
+| 13 | Pinnacle key | E | W | B | **E.** Q, E and D sit together. W already means Weapons on research cards |
+| 14 | Research slots | trains 0-4, research from 5 | W/A 0-1, unit research 5-9 | 0..n | **A research structure lists its research in slots 0..n** (W and A first). No structure both trains and researches |
+| 15 | Hard AI dodges marked ground | yes | yes | off | **Yes, with human-like limits:** 12-tick reaction, only damaging markers its own units can see, at most half of the units under a marker (7.2) |
+| 16 | Thornkin armour answer | armour break on hit | Grafter's spell | spores | **The Grafter's Rotsap** (one aimed spell, no extra unit), which also halves repair and healing |
+| 17 | Lumen anti-swarm | forking beams | bell pulse | none | **Carillon (bell pulse).** A pulse around itself is one hash query. Forks need new target chains |
+| 18 | Thornkin pinnacle | seeds that burst | Rootmaw (drain) | grows with kills | **Rootmaw.** Growth snowballs and needs another type swap. Seeds need damage-over-time credit |
+| 19 | Unit size | radius 1.2 | 1.0 | 1.0 | **1.0 tile at most for air, 0.75 for ground** (audit 2.15) |
+| 20 | Detector units | yes | no | no | **No:** there is nothing to detect without cloak |
+
+---
+
+## 2. Goals, non-goals, design principles
+
+### 2.1 Goals
+
+1. **Depth through interactions, not through complicated units.** Each unit has one clear role. New units counter
+   existing ones rather than being bigger versions of them. Statuses interact: Brace halves blasts, Rotted spoils
+   repairs, Seared stops regeneration.
+2. **Every threat has a readable answer in every faction,** in a different shape per faction (section 5.2): air,
+   armour, swarms, tower lines, capitals and sustain.
+3. **No turtles.** Each faction gets one siege unit that outranges every tower by 2 tiles or more, and repair cannot
+   out-heal a shelling. Each siege unit has a visible weakness: a minimum range, slow shells you can see, or a deploy
+   time.
+4. **No deathballs.** Each faction gets one area tool with a visible wind-up that punishes clumping. Each can be
+   dodged or answered by killing the caster.
+5. **A distinct late-game shape per faction** (section 1.1).
+6. **Keep the engine's guarantees:** integer lockstep, a no-op refactor proven by unchanged recorded hashes, and the
+   performance gates of section 10.
+7. **Every new order works on touch,** by the rules of `TOUCH.md`, including the 9-button limit.
+8. **Classic stays playable and byte-identical.**
+
+### 2.2 Non-goals for this upgrade
+
+- **Systems left out:** cloak and detection, transports, summons and spawning structures, stuns and roots, mind control,
+  heroes, items, veterancy, upkeep, global superweapons, two weapons per unit, ground units wider than 0.75 tiles,
+  pathing-blocking zones, friendly fire, a third resource, a higher supply cap. The reasons are in 3.13.
+- **No change to tier 1 or the opening.**
+- **No base-stat change to existing units** in either setting. Existing units change only through research the player
+  chooses in Deep Tier.
+- **No renaming of existing units in this plan.** The collisions are decision 8 (12.2), with a recommendation.
+- **No campaign content until M8.**
+
+### 2.3 Design principles (from the genre study)
+
+- **One role per unit.** Test: if a new unit makes an old one unused, they overlap too much.
+- **Every unit has a hard counter,** so no unit is safe to mass. A mixed army should beat a single-unit army.
+- **Strengths up, weaknesses kept.** Every new unit has a blind spot: no anti-air, a dead zone, immobility, low
+  damage or a fragile body.
+- **Readability is a balance rule.** Roles show in the silhouette. Areas show before they hit. A big unit must not hide
+  small ones under it.
+- **Automate busywork.** Heals, shield mending, auras and anchoring run by themselves. Aimed spells are few and always
+  one tap plus a confirm.
+- **Fewer, stronger bodies at high tech.** An advanced unit replaces 3-6 basic units' worth of supply with one body.
+  Separation is 30-36 % of the tick (audit 4.1), so this also keeps performance in budget.
+- **Every rule is inert unless a new type uses it.** A Classic game hashes exactly as today.
+- **Range never exceeds sight.** Every weapon has `range + radius <= sight`. The sim has no team vision, so a unit
+  that out-ranged its own sight would fire into fog by itself.
+- **The AI plays by human-like information.** It casts and dodges only at points its own units can see, with a
+  reaction delay.
+
+---
+
+## 3. New systems
+
+Costs use the audit's scale: S = days, M = about a week, L = several weeks.
+
+### 3.1 Effective types (milestone M1)
+
+- **Rule:** research can change a few fields of a type for one seat: weapon (range, `onHit`), speed, sight, armour,
+  energy, mode time, shield delay. Each entity caches its effective type in `e.T`, a **non-enumerable** property
+  (`Object.defineProperty`), so `hashGame`, the determinism walk and saved snapshots skip it. `e.T` is set at spawn,
+  rebuilt for a seat when its research finishes, rebuilt on a mode switch, and rebuilt for every entity after a state
+  is loaded. The per-seat tables behind it (`game.eff[seat][t]`) are derived state and never hashed.
+- **Where it is read:** only the code that reads research-changeable fields switches from `TYPES[e.t]` to `e.T`
+  (weapon, speed, sight, armour, regeneration). Radius, `air` and `kind` keep reading `TYPES`, so the inner loop of
+  `separate()` (30-36 % of a tick) does not change. Client readers: `ranges.js ringTiles`, `vision.js:43` (sight),
+  `hud.js` entity card, `ai.js` (`tactics()` reads range and speed through `e.T`, because `F` is built from `TYPES`
+  at import).
+- **Also in M1:** `speedOf(game, e)` (statuses and research), `armorOf(game, e)`, `rangeOf(e, w)`, and
+  conditional-hash helpers.
+- **Cost/risk:** M, low. Acceptance: recorded hashes unchanged.
+
+### 3.2 Generalised research and tier 3
+
+- **Rule:** `UPGRADES` grows from four entries to a table with `at`, `faction`, `req` and `effect`. `pl.up` keeps `w`
+  and `a` (now levels 0-3) and gains one level per research key, all present from game start in key order, read as
+  `pl.up[key] || 0`. `hasTech` also accepts `'@key'` (research done). Each faction gets one tier-3 structure
+  (`FACTIONS[f].t3`).
+- **Data shape:**
+  ```js
+  w3: { name: 'Weapons III', key: 'w', level: 3, cost: { ore: 250, flux: 250 }, time: sec(100), hotkey: 'W', tier: 3 },
+  f_barrels: { name: 'Long Barrels', faction: 'forge', at: 'f_armory', req: [], cost: { ore: 100, flux: 100 },
+    time: sec(60), hotkey: 'B', effect: { types: ['f_rifle'], add: { 'weapon.range': tiles(0.5) } } },
+  l_resonant: { ..., effect: { faction: 'lumen', shieldDelay: sec(5) } },
+  ```
+  `tier: 3` means "needs `FACTIONS[f].t3` finished". Effects are `{ types, add }`, `{ types, set }`,
+  `{ faction, shieldDelay }`, `{ ability, set }` or `{ zone, set }`.
+- **`canResearch`** checks the key's `at` (the structure type), `faction`, `req`, the previous level and the tech
+  setting. The strings "Weapons"/"Armor" are no longer hard-coded.
+- **Command:** `research` as today, with any key.
+- **UI:** research structures list their research in slots 0..n in key order (W and A first, only the next level of
+  each). `armorName` learns level III (Carapace III, Shell III).
+- **Damage formula unchanged:** `dmg + bonus + w.up * level` and `armour + level`, so levels 1-2 hash as today.
+- **Hash:** `hashGame` today mixes only `up.w * 4 + up.a`. Every other research key is folded in when non-zero.
+- **Cost/risk:** M, low to medium (many small sites).
+
+### 3.3 Weapon extensions
+
+All are inert unless a weapon sets them. `W()` in `data.js` copies only known keys, so each new key is converted
+there (`tiles()` for distances, `sec()` for times).
+
+| Field | Rule | Used by |
+|---|---|---|
+| `bonus: { armored, light, structure }` | adds damage when the target has the tag, or (`structure`) is a building. The `armored` path stays byte-identical. `ai.js shotOn` (:1134) mirrors the new keys, or the AI's focus fire misjudges | Carillon, Breaker, Heliostat, Dockbarge, Lodestar |
+| `min` (tiles) | the weapon cannot fire at a target whose edge gap is below `min` (see "minimum range" below) | Breaker 3, Sower 3, Heliostat 4 |
+| `land` (seconds) | delayed point hit (3.7) | Breaker, Sower |
+| `nova`, `novaFull` (tiles) | the shot hits every enemy ground unit whose edge is within `nova` of the shooter: full damage within `novaFull`, 50 % beyond | Carillon |
+| `onHit: { status, pct, airPct?, dur }` | applies a status to each unit hit (`airPct` replaces `pct` against air units) | Burrback |
+| `drain` (percent) | heals the shooter by `floor(hpDamage * drain / 100)`, never above max hp. Seared blocks it | Rootmaw |
+| `zone` (zone id) | a delayed hit spawns this zone where it lands | Sower |
+| `siege: true` | a structure hit by this weapon is Shaken for 5 s (no repair, 3.6) | Breaker, Sower, Heliostat |
+
+- **Minimum range.** Today `engage` fires if `gap <= range` and otherwise chases, and `attackMove`, `idle` and `hold`
+  keep a target until it leaves range or sight. A unit whose target walked inside `min` would keep it, never fire and
+  never move. So an `inMin(e, t)` check goes into `acquire`, `engage`, `hold`, `idle`, `attackMove` and the `attack`
+  order: inside `min` a mobile unit (Breaker, Sower) steps directly away from the target for up to 1 s and then
+  re-acquires; a deployed unit drops the target and re-acquires. Combat tests cover each order kind.
+- **Determinism:** nova targets are collected, then damaged in id order.
+- **Cost/risk:** S each, low.
+
+### 3.4 Energy
+
+- **Rule:** units whose type has `energy` get `e.en`: +1 every `every` ticks on `(tick + id) % every === 0`, in the
+  existing `regen()` pass. Energy pays only for aimed spells.
+- **Data:** `energy: { max: 150, start: 75, every: sec(1.25) }` = 0.8 energy per second (48 per minute). A new caster
+  can cast at once, and a full bar holds two casts. Sustained rate: one 75-energy cast per 94 s.
+- **UI:** a thin pale-blue third bar in `drawBars`, own units only. The entity card shows "Energy 75/150".
+- **Hash:** `en` for types that have energy.
+- **Cost/risk:** part of 3.5. Under 1 % of a tick.
+
+### 3.5 Abilities and the `cast` command
+
+- **Data:** a new `ABILITIES` table in `data.js` (numbers). Effects are code in a new pure `src/sim/abilities.js`
+  (covered by the lockstep version and the determinism walk).
+  ```js
+  export const ABILITIES = {
+    brace: { name: 'Brace', kind: 'point', key: 'Q', slot: 5, range: tiles(6), radius: tiles(1.5), energy: 75,
+      cast: sec(0.5), effect: { k: 'status', s: 'brace', dur: sec(10), who: 'ownGround' },
+      ai: { when: 'allyUnderBlast', min: 4 } },
+    weld:  { name: 'Weld', kind: 'auto', cd: sec(4), range: tiles(4),
+      effect: { k: 'heal', hp: 15, tags: ['mech'], who: 'ownUnits' } },
+    mode:  { name: 'Deploy', kind: 'self', key: 'D', slot: 4, effect: { k: 'mode' } },
+    // ...
+  };
+  // on a unit type: abilities: ['brace', 'weld'], energy: {...}
+  ```
+  Kinds: `point` (aimed at the ground), `self` (instant), `auto` (the sim casts it on its cooldown), `aura` (passive,
+  3.8). Ability ids are looked up with `Object.hasOwn(ABILITIES, c.ab)`, never `ABILITIES[c.ab]` alone
+  (`ABILITIES['constructor']` is truthy).
+- **Wire command:** `{ t: 'cast', ids, ab, x?, y?, q? }`. One command per press, whatever the selection size. It fits
+  `rooms.js:906-913` as it is (name under 16 characters, not a system command, under 2,048 bytes, within 30 per
+  second), so **this command** needs no server change. (The tech setting does, 3.12.)
+  - `self`: every selected unit that has the ability and is ready casts it.
+  - `point`: **smart cast.** Of the eligible units in `ids`, the sim picks the one nearest the point (ties: lowest id)
+    and gives it the order. A unit that already holds a pending cast of the same ability (anywhere in its order queue)
+    is not eligible, so two presses inside one turn pick two different casters.
+- **Order:** `{ k: 'cast', ab, x, y }` in `updateUnit`. The caster walks into range (`moveTo` with `reach`), waits
+  `cast` ticks (an until-tick field, a visible wind-up), re-checks, applies the effect, pays energy, sets its
+  cooldown (an absolute ready tick), then takes its next order. `ORDER_CODE` gains `cast: 9`.
+- **Validation:** `castBlock(game, seat, e, ab, x, y)` returns `''` or a reason ("Needs 75 energy (42)", "Ready in
+  12 s", "Out of range", "Research Swift Unfolding"). The sim, the card and the AI all use it, as `pulseBlock` is used
+  today. It is exported through `makeApi`.
+- **Automatic abilities:** each has its own cooldown (`cd`), no energy. When ready, the unit checks every 10 ticks
+  (staggered by id) for a target. Target choice is a total order (lowest hp %, or largest missing shield share, then
+  lowest id).
+- **Events:** `cast`, `heal`, `mode` and `land` are pushed from inside `step`, never from `applyCommand` (the step
+  clears events, game.js:987).
+- **Hash:** ready ticks and wind-ups only when non-zero.
+- **Cost/risk:** M for the system, then S per ability. Medium risk (card layout and AI).
+
+### 3.6 Status effects
+
+Fixed integer fields on every entity, default 0 in `baseEnt`, read lazily (`game.tick < e.slowUntil`). Nothing counts
+down per tick. Stacking is **strongest wins** (higher value, then later end), never additive.
+
+| Status | Fields | Effect in sim terms | Applied by | Shown as (cached overlay) |
+|---|---|---|---|---|
+| Slow | `slowUntil`, `slowPct` | `speedOf` × (100 − pct) / 100 | Burrs 30 % 2 s (air 50 % with Clinging Burrs), brambles 25 % while inside + 1 s, Shed Thorns 25 % 3 s | small chevrons under the unit |
+| Braced | `braceUntil` | **blast damage** taken × 50 / 100; Slow 25 % | Brace 10 s | riveted grey plates |
+| Rotted | `rotUntil` | armour −2 (units and structures, never below 0); repair, Weld, Mend and Field Dock received are halved | Rotsap 10 s | green drip |
+| Seared | `searUntil` | no natural regeneration, Mend, Refrain or drain; shields do not recharge. Repair and Weld still work | Shatter Tone 10 s, Flare 5 s | white-gold cracks |
+| Mend | `mendUntil`, `mendAmt` | +n hp per second in the `regen` pass | Quickening 2, Field Dock 3 | none (a selected carrier shows its aura ring) |
+| Covered | `coverUntil`, `coverBy` | 35 % of incoming damage goes to the covering Lodestar's shields (4.3) | Lodestar | a faint facet glint when damage is diverted |
+| Shaken | `shakeUntil` (structures) | cannot be repaired | siege weapons, 5 s | small cracks on the footprint |
+
+- **Blast damage** = damage from a splash weapon with range 2 tiles or more (to its main target and to splash
+  victims), a nova, a delayed hit, a zone or an ability effect. Melee splash (the Ravager's bite) is not blast. Brace
+  therefore halves Strider and Grenadier hits, shells, brambles, Broadside, Shed Thorns and Flare, but not Skitter or
+  Ravager bites, Lancer beams or Spitter spit.
+- **Workers and new area damage.** Units tagged `worker` take 50 % from delayed hits, zones, novas and ability
+  effects, and light bonuses from those sources do not apply to workers. Classic splash weapons (Grenadier, Strider)
+  are unchanged, so Classic stays identical. Reason: workers mine on their own and never dodge, and one Broadside or
+  Flare over a mineral line must not end a casual player's economy.
+- **Rotted repair:** repair on a Rotted target heals only on even ticks; Weld, Mend and Field Dock amounts are floored
+  after halving.
+- Effective armour = `T.armor + up.a + research − (rotted ? 2 : 0)`, never below 0.
+- Hooks: `stepToward` and the arrival radius (slow), `applyDamage` (armour, blast, cover), `regen` (mend, sear),
+  `repair` (rot, shaken), shield recharge (sear). `applyDamage` gains an `ignoreArmor` flag for brambles and Shatter
+  Tone.
+- **Hash:** each field only when non-zero.
+- **Cost/risk:** M (hot paths, so zero cost when unused matters). Low risk.
+
+### 3.7 Delayed hits
+
+- **Rule:** `game.hits = [{ at, owner, type, upw, x, y, r, full, zone? }]`, processed at the start of the unit phase in
+  insertion order. `type` is the firing unit's type (or the ability id) and `upw` the owner's weapon level at fire
+  time. A point hit lands where it was aimed: units that moved away escape, structures cannot.
+- **Damage is computed per victim when it lands** (`damageFor` depends on the victim's tags), from `type` and `upw`.
+  Kill credit uses a stub `{ owner }`; `applyDamage` and `kill` read only `a.owner`, so a shooter that died before
+  landing still gets credit.
+- **Falloff:** full damage within `full` (0.4 tiles by default), 50 % out to `r` (today's splash rule). Spells set
+  `full = r`. Enemies only.
+- **Telegraph:** everyone who can see the point sees a ground marker for the whole flight. Shot events carry `land`
+  so the client's flight matches the sim.
+- **Used by:** Breaker (1.25 s; 0.75 s with Fast Fuses), Sower (1.0 s), Broadside (2 s). Spell wind-ups (Rotsap,
+  Shatter Tone) use the cast wind-up of 3.5 instead.
+- **Hash:** the list when non-empty.
+- **Cost/risk:** S-M, low. Only three sources, so today's balance is untouched.
+
+### 3.8 Auras
+
+- **Rule:** every 10 ticks, staggered by id, a carrier applies a 12-tick status to the right units within its radius.
+  Strongest wins, so two carriers do not stack. Order-independent. For Covered, the **lower carrier id wins
+  outright** (so two staggered carriers never swap `coverBy`).
+- **Used by:** Quickening (Grafter), Field Dock (Dockbarge), Covering Light (Lodestar).
+- **Cost/risk:** S after 3.6. One hash query per carrier every 10 ticks.
+
+### 3.9 Ground zones
+
+- **Rule:** `game.zones = [{ id, owner, kind, x, y, r, until, next }]` in creation order. Every `every` ticks a zone
+  damages enemy ground units and structures inside (damage per entity, collected then applied in id order) and applies
+  its status. Zones **never block pathing**.
+- **Data:** `ZONES.bramble = { r: tiles(1.25), life: sec(6), every: 10, dmg: 5, sdmg: 10, armor: false, slow: 25 }`.
+- **Cap:** 12 zones per player. A new zone over the cap ends that player's oldest zone.
+- **Render:** a pre-rendered decal per kind and radius bucket, blitted with `globalAlpha` (grows over its first 0.5 s,
+  withers at the end). Drawn only where visible, as entities are.
+- **Hash:** count plus each zone's x, y and until, when non-empty.
+- **Cost/risk:** M, low to medium.
+
+### 3.10 Unit modes by type swap
+
+- **Rule:** two `TYPES` entries linked by `mode: { to, time }`. During `time` the unit is "switching" (no move, no
+  fire; `modeUntil`, `modeTo`). Then `e.t = to`, hp and shields kept (both forms have the same max values and supply,
+  so `recount()` agrees), and `e.T` rebuilt. A switch the player ordered clears orders; a switch started by
+  pack-first keeps the queued orders.
+- **Deployed forms behave like `hold`:** mobility 0 in `separate()` (they push and are not pushed), acquire only
+  within weapon range and outside `min`, never chase, never leash. Today an idle unit acquires within sight and
+  chases, which at speed 0 would lock it onto an out-of-range target; that path is closed for `speed: 0` types.
+- **Orders to a deployed unit:** `updateUnit` intercepts move, attack-move and an attack on a target out of range: it
+  queues the pack in front and keeps the order behind it.
+- **Automatic switching (Outrigger only):** checked every 10 ticks, staggered by id, only when the unit has no orders
+  and no target, and never while on Hold (Hold freezes the current form). Rules in 4.1.
+- **Data:** the deployed form has `speed: 0` and `trainable: false`. `data.test` allows speed 0 and "no producer"
+  only for such forms.
+- **Command:** `cast` with `ab: 'mode'` (3.5).
+- **Hash:** `e.t` when `TYPES[e.t].trainable === false`.
+- **Used by:** Outrigger (automatic), Heliostat (manual).
+- **Cost/risk:** S-M, low.
+
+### 3.11 Capital units
+
+- **Air capitals** up to radius 1.0 tile (`data.test.js:86` relaxed from `< 256` to `<= 256`, air only). Air ignores
+  pathing, and separation reaches ±1 cell (4 tiles), so this is safe (audit 2.15).
+- **Ground units** stay at radius 0.75 tiles or less (the Rootmaw). Pathing tests unit centres only.
+- **`limit: 2`** (1 in games with 5 or more players): alive plus queued, counted exactly at command time by scanning
+  the seat's units and queues for limited types only (`recount` runs only every 20 ticks). Checked in `canTrain` and
+  shown as a card reason ("Limit 2 Lodestars").
+- **Repair cap.** Engineer repair heals `max(1, ceil(hp/time))` per tick, which is 20 hp/s per Engineer on any mech
+  unit or structure with a long build time. Against a capital that would be far too strong. Units tagged `capital`
+  are repaired at a fixed 5 hp/s per Engineer (1 hp every 4 ticks), by at most 2 Engineers at once (others wait).
+  Classic has no capitals, so it is unchanged.
+- **8 supply each,** which `canTrain` and the AI's supply margin already handle (audit 2.16).
+- **Cost/risk:** S.
+
+### 3.12 Tech setting (`setup.tech`)
+
+- **Sim:** `createGame` sets `game.tech = setup.tech === 'deep' ? 'deep' : 'classic'`. `canTrain`, `build` and
+  `canResearch` reject the new types and research keys unless `game.tech === 'deep'`. **Absent means Classic**, so the
+  campaign, the tutorial, tests, `aimatch` and stored `RIFT_DATA` headers stay on today's game with no edits.
+- **Server (it needs changes):** `rooms.js onStart` (:851) builds `room.setup` from `{ seed, map, players }` itself.
+  Add a lobby message `tech` (host only, lobby only, like `case 'map'` at :479 and `onMap` at :806), `room.tech`, and
+  include it in `broadcastRoom`, `roomInfo`, `onStart`'s setup and the stored header check (:237). Test in
+  `rooms.test.js`. Document in `DESIGN.md` §3.
+- **Client:** a Tech control on both the lobby and the skirmish screen (`main.js`). It is hidden until M3 ships the
+  first Deep Tier content.
+- **AI:** the AI works out its tier in `think()` from `game.tech` and its level (Easy is always Classic). A new
+  integer tune key `tier` (1 = Classic roster, 2 = + tier-2.5 units, 3 = everything; default 3) caps it for the
+  campaign. It goes in `AI_TUNE_KEYS` with a `TUNE_RANGE` of [1, 3] and a default in every level object (`newAi`
+  accepts only integers whose level has a value of the same type). Takeover seats (`game.js:435`, no tune) simply get
+  the default.
+- **Campaign (M8):** per-seat roster grants in the seat kit (`scenario.seats[i].roster`, read in `applyKit`), because
+  the player and the enemy get different unlocks.
+- **Cost/risk:** S-M.
+
+### 3.13 Left out, and why
+
+| System | Why not now | Cost avoided | Later? |
+|---|---|---|---|
+| Cloak and detection | Most surfaces of any mechanic (render, picking, minimap, card, AI detector logic, tips). Binary for new players and for Easy/Normal AI. Every client has the full state, so it only holds against an honest client. On Thornkin or Lumen it is the exact template the research flags | M-L | sketch in 12.3 |
+| Transports | About 25 `inside` sites; a whole AI drop feature; load and unload are costly on touch | L | a recall beacon is the likelier alternative |
+| Summons, spawners | Every body adds separation and steering cost (the main performance risk); also a swarm-faction template | S-M + performance | no |
+| Stuns, roots | The most frustrating effects; slows give the same windows | — | no |
+| Damage over time as a status | Kill-credit edge cases; zones cover the one need | part of M | no |
+| Two weapons per unit | Combat-core refactor (31 sites). New units choose ground-only or both layers instead, which gives clear blind spots | M | if a later unit needs it |
+| Ground units wider than 0.75 tiles | Needs a clearance grid in the pather | M-L | with a ground pinnacle (decision 3) |
+| Pathing-blocking zones | Flow-field rebuilds, expensive on 160×160 maps | — | no |
+| Heroes, items, veterancy, upkeep | Large systems and close to a well-known game's signature | L | no |
+| Global superweapons | Scale badly with 8 players. The Rift Pulse stays the only global power | — | no |
+| Friendly fire | Simpler for touch, the AI and readability | — | decision 9 |
+| Automatic-cast toggles | Awkward on touch; automatic abilities cost nothing, so there is nothing to save | S | maybe |
+| Team-vision targeting | The sim has no vision; range never exceeds sight instead (2.3) | M | no |
+
+---
+
+## 4. Factions
+
+### 4.0 Shared conventions
+
+- **Roles per faction:** tier 2.5 adds one caster and one utility unit. Tier 3 adds one siege unit and one pinnacle.
+- **Casters:** energy `{ max: 150, start: 75, every: 1.25 }`. The aimed spell costs 75. The automatic ability has its
+  own cooldown. Every caster has a weak weapon and the `support` flag.
+- **Every unit and every form is armed.** The folded Heliostat carries a token weapon.
+- **Tier-3 structures:** Taproot and Lens Garden research only. Forge's Crane Hall trains only the Dockbarge and
+  researches nothing (Forge's tier-3 research sits at the Armory). Weapons/Armor III are researched at each faction's
+  existing research structure and need the tier-3 structure.
+- **New `u()` fields:** `energy`, `abilities`, `mode`, `trainable`, `limit`, `support`, `close` (a short-reach unit
+  that Hard kites, 7.1). **New weapon fields:** see 3.3.
+- **Sight rule:** `range + radius <= sight` for every weapon.
+- **Producer hotkeys** stay unique per card and avoid P (Pulse, hubs only), X (Salvage) and Escape.
+- **Build menu in Deep Tier:** the worker's build list would grow to 9 structures plus Back, over the 9-button limit
+  (`TOUCH.md` 4.2, 5.4). In Deep Tier, slot 7 becomes **Advanced ▸** (key V), a second page holding the air producer
+  and the tier-3 structure plus Back. Page one: hub, supply, extractor, first producer, research structure, second
+  producer, tower, Advanced, Back (9). Classic keeps today's single page.
+
+---
+
+### 4.1 Forge Union: "field engineering"
+
+Late-game shape: **positional siege with repaired machines.** Forge stays the most legible faction because it is the
+campaign faction: one automatic ability, one deploy unit that anchors itself when flyers come, and one aimed spell.
+
+**Tech tree**
+```
+Command Yard
+ ├─ Habitat
+ ├─ Barracks ............ Rifleman, Grenadier*, Fitter (needs Armory)
+ │   ├─ Armory .......... research: Weapons I-III, Armor I-III, Long Barrels, Afterburners, Quick Anchors, Fast Fuses
+ │   ├─ Gun Turret
+ │   └─ Foundry ......... Walker, Outrigger (needs Armory), Breaker (needs Crane Hall)
+ │       ├─ Airstrip .... Hawk
+ │       └─ CRANE HALL (needs Foundry + Armory) ... Dockbarge
+ └─ Flux Pump                                   (* Grenadier needs the Armory, as today)
+```
+
+**New structure: Crane Hall.** A heavy fabrication hall where the Corps assembles its biggest machines: a long hall
+with a travelling gantry crane on top and an open roof bay the Dockbarge lifts out of.
+```js
+f_crane: b({ name: 'Crane Hall', faction: 'forge', hp: 1000, size: [3, 3], cost: { ore: 200, flux: 200 }, time: 60,
+  req: ['f_foundry', 'f_armory'], tags: ['armored', 'mech', 'producer'], trains: ['f_dock'], hotkey: 'K' }),
+```
+
+#### Fitter (support caster, tier 2.5): Barracks, needs the Armory
+*A Corps fitter with a welding rig and a satchel of plate. Welds machines back together in the field, and can bolt a
+squad into braced plate that turns aside blasts.*
+```js
+f_fitter: u({ name: 'Fitter', faction: 'forge', hp: 70, armor: 1, cost: { ore: 75, flux: 50 }, supply: 2, time: 26,
+  speed: 2.8, radius: 0.35, sight: 9, tags: ['light', 'bio'], req: ['f_armory'], hotkey: 'F', support: true,
+  energy: { max: 150, start: 75, every: 1.25 }, abilities: ['brace', 'weld'],
+  weapon: { range: 4, dmg: 4, cd: 1.0, fx: 'rivet' } }),
+```
+- **Weld** (automatic, cooldown 4 s, no energy): restores 15 hp to the own **mech** unit (not structures) with the
+  lowest hp % within 4 tiles (ties: lowest id). Sustained 3.75 hp/s, free, and it walks with the army. It does not
+  touch infantry: Forge's infantry is protected by Brace instead of healed.
+- **Brace** (Q, slot 5; point, range 6, radius 1.5, 75 energy, 0.5 s wind-up): own Forge ground units inside are
+  Braced for 10 s: blast damage taken halved, 25 % slower.
+  - A Strider hit on a Rifleman drops from 27 to 13, and its splash on the neighbours from 13 to 6. A Grenadier shell
+    in the mirror drops from 14 to 7. Brambles, Shed Thorns, Broadside and Flare are halved too.
+  - Skitter and Ravager bites, Lancer beams and Spitter spit are not blasts, so Brace does almost nothing against
+    Thornkin's main army. It is Forge's answer to Lumen splash and to tier-3 area damage, not a further edge in Forge's
+    winning matchup.
+  - Counterplay: Braced units are slow, so kite them or disengage; focus the Fitter before it casts.
+- **Countered by:** focus fire (70 hp, walks with the army), Rotsap (halves Weld), single-target damage.
+- **Reads as:** a stocky infantryman with a backpack crane arm and an orange weld spark at its tip. Far zoom: a
+  Rifleman shape plus a hooked arm. Weld is a short cached orange beam.
+
+#### Outrigger (anchored anti-air, tier 2.5): Foundry, needs the Armory
+*A crane tractor that drops four outrigger legs and bolts itself down into a flak battery: the same rig the Corps uses
+to lift pump heads.*
+```js
+f_outrig: u({ name: 'Outrigger', faction: 'forge', hp: 200, armor: 2, cost: { ore: 125, flux: 75 }, supply: 3, time: 30,
+  speed: 2.6, radius: 0.55, sight: 10, tags: ['armored', 'mech'], req: ['f_armory'], hotkey: 'O',
+  abilities: ['mode'], mode: { to: 'f_outrig_d', time: 2 }, autoMode: 'outrigger',
+  weapon: { range: 5, dmg: 6, cd: 1.0 } }),                                    // mobile: cab gun, ground only
+f_outrig_d: u({ name: 'Outrigger (anchored)', faction: 'forge', hp: 200, armor: 2, cost: { ore: 125, flux: 75 },
+  supply: 3, speed: 0, radius: 0.55, sight: 12, tags: ['armored', 'mech'], trainable: false,
+  abilities: ['mode'], mode: { to: 'f_outrig', time: 1 }, autoMode: 'outrigger',
+  weapon: { range: 9, dmg: 12, cd: 1.0, ground: false, air: true, splash: 0.8, bonus: { armored: 6 }, fx: 'flak' } }),
+```
+- **Anchor / Pack** (D, slot 4): anchoring takes 2 s (0.75 s with Quick Anchors), packing 1 s. A move order packs it
+  first.
+- **Automatic switching** (only with no orders and no target, never on Hold):
+  - anchors when an enemy air unit is within 12 tiles (anchored sight) and no enemy ground unit is within 5 tiles;
+  - packs when an enemy ground unit is within 5 tiles and no enemy air unit is within 12 tiles.
+  - So a parked group anchors when flyers come and packs to defend itself against ground units. Stop clears orders
+    and lets the rules run again. Hold keeps whatever form it is in.
+- **Numbers (anchored):** 17 dps against armoured air (Hawk, Glider, capitals), 12 against Wasps, 50 % splash to
+  neighbours. It outranges every air unit (Hawk 5, Glider 6, Lodestar 7). Equal-cost ratios: Dockbarge 1.29,
+  Lodestar 1.73 in its favour. A Dockbarge's Field Dock mends Outriggers (they are mech), which is Forge's answer to
+  the Lodestar.
+- **Countered by:** any ground unit (anchored it cannot shoot ground; mobile it does 4 dps to a Walker), attacks during
+  the anchoring, Sower brambles and Heliostats from beyond 9 tiles.
+- **Reads as:** a long crane cab. Anchored, four legs splay and the flak drum points up. Both silhouettes survive far
+  zoom.
+
+#### Breaker (siege, tier 3): Foundry, needs the Crane Hall
+*A slow-walking mortar plant that throws drill-charge shells: the Corps' own ore-breaking charges, pointed at walls.*
+```js
+f_breaker: u({ name: 'Breaker', faction: 'forge', hp: 220, armor: 1, cost: { ore: 200, flux: 150 }, supply: 4, time: 40,
+  speed: 2.0, radius: 0.6, sight: 11, tags: ['armored', 'mech'], req: ['f_crane'], hotkey: 'B',
+  weapon: { range: 10, min: 3, dmg: 30, cd: 4.0, splash: 1.0, land: 1.25, siege: true, bonus: { structure: 60 }, up: 3,
+    fx: 'lob' } }),
+```
+- **No deploy.** Shells land 1.25 s after firing at the aimed point (full damage within 0.4 tiles, 50 % to 1.0 tile).
+  Fast Fuses cuts the flight to 0.75 s.
+- **Against structures:** reach 10.6 tiles (range + radius) against a Gun Turret's 8 (range 7 + half its width). 89
+  per shell to a turret: one Breaker kills one in 4 shells (about 13 s), three in about 5 s. A shelled structure is
+  Shaken (no repair for 5 s), and a Breaker fires every 4 s, so Engineers cannot out-repair a shelling.
+- **Against units:** 7.5 dps if the target stands still, nothing if it keeps moving.
+- **Sight 11** covers its whole reach, so it fires on what it sees by itself (2.3).
+- **Countered by:** anything fast inside 3 tiles, air (no anti-air), moving out of the marker, Heliostats (11).
+- **Reads as:** a squat two-legged plant with a fat vertical mortar tube. Shells are visible `lob` arcs with a landing
+  marker.
+
+#### Dockbarge (pinnacle, air capital): Crane Hall
+*A flying repair dock: a gantry barge on rotor pods that the Long Haul lowers over a battle line. Its cranes patch the
+machines beneath it while its deck guns hammer the ground.*
+```js
+f_dock: u({ name: 'Dockbarge', faction: 'forge', hp: 1200, armor: 3, cost: { ore: 400, flux: 300 }, supply: 8, time: 75,
+  speed: 2.2, radius: 1.0, air: true, sight: 11, tags: ['armored', 'mech', 'capital'], req: ['f_crane'], hotkey: 'D',
+  limit: 2, abilities: ['broadside', 'dock'],
+  weapon: { range: 6, dmg: 24, cd: 1.2, bonus: { armored: 8 }, up: 3, fx: 'cannon' } }),   // ground only
+```
+- **Weapon:** 20 dps, 26.7 against armoured; ground only.
+- **Field Dock** (aura): own Forge mech units within 3 tiles (not capitals) get Mend 3. Engineers can repair the
+  Dockbarge at the capital rate (5 hp/s each, at most 2: 3.11).
+- **Broadside** (E, slot 6; point, range 9, cooldown 45 s): a 2 s marker of radius 2 tiles, then 40 damage to enemy
+  ground units (armour applies; workers take half) and 100 to structures, full in the whole ring. It kills nothing
+  healthy on its own: Riflemen are left at 10 hp, Skitters at 6. It softens a clump before the guns, and it breaks
+  structures.
+- **Countered by:** every faction's anti-air. Equal-cost ratios in the answerer's favour: Rifleman 2.35, Spitter 1.76,
+  Lancer 1.66, anchored Outrigger 1.29. Hawks, Wasps and Gliders take no return fire. Lodestars beat it outright; Forge
+  answers Lodestars with Outriggers under the Field Dock.
+- **Reads as:** the largest Forge silhouette: a rectangular barge with four rotor pods and a hanging crane gantry (its
+  signature shape). Far zoom: a thick grey rectangle with four circles.
+
+#### Changes to existing Forge units
+No base stats change. Research adds Long Barrels (Rifleman range 5 → 5.5) and Afterburners (Hawk speed 3.6 → 4.5).
+Train lists: Barracks + Fitter; Foundry + Outrigger, Breaker; Crane Hall: Dockbarge. The Engineer's build list gains
+the Crane Hall (on the Advanced page, 4.0).
+
+---
+
+### 4.2 Thornkin: "growth and attrition"
+
+Late-game shape: **mass and attrition behind a grinding front.** Thornkin get the fewest manual orders: one aimed
+spell and one self-cast that also fires by itself. They gain a way through armour and repairs, a catcher for fleeing
+units, and anti-tower. The new units come from the root, sap and seed side of the fiction (Old Marrow), away from the
+burrowing insect-swarm template: no burrowing, no evolving units, no spawned minions, no ground carpet, no spine
+throwers.
+
+**Tech tree**
+```
+Hive Heart
+ ├─ Brood Nest
+ ├─ Spawning Den ........ Skitter, Spitter*, Grafter (needs Pool), Burrback (needs Pool)
+ │   ├─ Mutation Pool ... research: Weapons I-III, Carapace I-III, Clinging Burrs, Wing Membranes
+ │   ├─ Thorn Spine
+ │   └─ Bone Pit ........ Ravager, Sower (needs Taproot), Rootmaw (needs Taproot)
+ │       ├─ Wasp Spire .. Wasp
+ │       └─ TAPROOT (needs Bone Pit + Mutation Pool) ... research: Bark Hide, Deep Roots
+ └─ Sap Well                                    (* Spitter needs the Pool, as today)
+```
+
+**New structure: Taproot.** A root mass grown down to deep flux: a knotted mound around an amber heart-bulb.
+```js
+t_taproot: b({ name: 'Taproot', faction: 'thorn', hp: 850, size: [3, 3], cost: { ore: 175, flux: 200 }, time: 55, regen: 3,
+  req: ['t_pit', 't_pool'], tags: ['armored', 'bio'], research: true, hotkey: 'R' }),
+```
+
+#### Grafter (support caster, tier 2.5): Spawning Den, needs the Mutation Pool
+*A slow gardener-beast that grafts living tissue. The swarm heals faster around it, and the rotting sap it sprays
+softens plate and stone and spoils whatever the enemy tries to mend.*
+```js
+t_grafter: u({ name: 'Grafter', faction: 'thorn', hp: 90, armor: 0, regen: 2, cost: { ore: 75, flux: 75 }, supply: 2,
+  time: 24, speed: 3.0, radius: 0.4, sight: 9, tags: ['light', 'bio'], req: ['t_pool'], hotkey: 'G', support: true,
+  energy: { max: 150, start: 75, every: 1.25 }, abilities: ['rotsap', 'quicken'],
+  weapon: { range: 3, dmg: 5, cd: 1.0, fx: 'spit' } }),
+```
+- **Quickening** (aura): own Thornkin units within 3 tiles get Mend 2 (+2 hp/s on top of their own regeneration).
+  Strongest wins, so Grafters do not stack. A Ravager goes from 3 to 5 hp/s, a Spitter from 1 to 3.
+- **Rotsap** (Q, slot 5; point, range 7, radius 1.75, 75 energy, 0.75 s wind-up shown as a sap spray): enemy units and
+  structures inside are Rotted for 10 s: armour −2 (never below 0), and repair, Weld, Mend and Field Dock on them are
+  halved.
+  - Against a Walker (armour 2 → 0) a Skitter bites for 6 instead of 4 (+50 %), a Spitter hits for 12 instead of 10.
+    A Gun Turret's armour goes from 1 to 0, and an Engineer repairing it heals half as fast.
+  - Shields ignore armour, so it does little to Lumen: it is aimed at Forge, Thornkin's losing matchup, and it is
+    Thornkin's anti-sustain.
+  - Counterplay: spread during the wind-up; kill the Grafter.
+- **Countered by:** Shatter Tone (Seared stops Quickening's Mend), focus fire (90 hp), splash on the clump around it.
+- **Reads as:** a hunched, broad-backed creature with drooping fronds and a sap sac. Far zoom: a wide low blob.
+
+#### Burrback (catcher, tier 2.5): Spawning Den, needs the Mutation Pool
+*A quick, bristling beast grown from a seed husk. It flings hooked burrs that stick to hide, plate and wing alike and
+drag at whatever they catch, so the swarm can close in.*
+```js
+t_burr: u({ name: 'Burrback', faction: 'thorn', hp: 100, armor: 1, regen: 1, cost: { ore: 75, flux: 50 }, supply: 2,
+  time: 22, speed: 3.8, radius: 0.42, sight: 9, tags: ['light', 'bio'], req: ['t_pool'], hotkey: 'B',
+  weapon: { range: 4.5, dmg: 7, cd: 1.0, air: true, onHit: { status: 'slow', pct: 30, dur: 2 }, fx: 'burr' } }),
+```
+- **Burrs** (passive, shown in the entity card): every hit slows the target 30 % for 2 s (strongest wins, so more
+  Burrbacks do not slow more; they keep it slowed). Clinging Burrs raises the slow against air units to 50 %.
+- **Role:** low damage (7 dps, 5 against armour 2), high control. It is not a damage core: Thornkin's ranged damage
+  stays with the Spitter. A slowed Lancer (3.0 → 2.1) can no longer kite Ravagers and Skitters; a slowed Walker
+  (2.25 → 1.6) cannot back away from brambles; a slowed Hawk or Glider cannot escape Spitters.
+- **Countered by:** splash and anti-light damage (Grenadier, Carillon, Flare), anything that outranges 4.5 (Lancer 7,
+  Walker 6), because it has to come close to land burrs.
+- **Reads as:** a low, round, fast beast covered in hooked seed burrs, with a thick tail it flicks to throw them (a
+  burdock-head silhouette, no quills, no serpent body).
+
+#### Sower (siege and area denial, tier 3): Bone Pit, needs the Taproot
+*A hunched beast that flings swollen seed pods. Where a pod lands, thorn brambles burst up and grind whatever stays
+inside, stone included.*
+```js
+t_sower: u({ name: 'Sower', faction: 'thorn', hp: 260, armor: 1, regen: 3, cost: { ore: 150, flux: 150 }, supply: 4,
+  time: 36, speed: 2.6, radius: 0.6, sight: 10, tags: ['armored', 'bio'], req: ['t_taproot'], hotkey: 'S',
+  weapon: { range: 9, min: 3, dmg: 15, cd: 5.0, land: 1.0, splash: 0.75, zone: 'bramble', siege: true, up: 2, fx: 'pod' } }),
+```
+- **How it fires:** a pod lands 1.0 s after firing (15 damage, splash 0.75). A **bramble** zone (3.9) then grows
+  there: radius 1.25, 6 s, 5 damage every 0.5 s to enemy ground units and 10 to structures, ignoring armour; units
+  inside are slowed; workers take half.
+- **Numbers:** a unit that stays takes up to 60; one that walks out takes 15-25. A structure takes 120 plus the pod
+  (about 27 dps per Sower), and is Shaken: one Sower kills a Gun Turret in about 11 s from 9 tiles (the turret reaches
+  8).
+- **Countered by:** stepping out, fast units inside 3 tiles, air, Breakers and Heliostats outranging it (10 and 11),
+  Brace (halves brambles).
+- **Reads as:** a heavy beast with a cratered back of seed sacs. Brambles are a rust-brown thorn decal at every zoom.
+
+#### Rootmaw (pinnacle, ground capital): Bone Pit, needs the Taproot
+*A walking knot of root and jaw, grown for years under a Hive Heart. Its tendrils drink the life out of whatever they
+bite, and it sheds thorns when crowded.*
+```js
+t_rootmaw: u({ name: 'Rootmaw', faction: 'thorn', hp: 1100, armor: 3, regen: 6, cost: { ore: 350, flux: 250 }, supply: 8,
+  time: 70, speed: 2.0, radius: 0.75, sight: 9, tags: ['armored', 'bio', 'capital'], req: ['t_taproot'], hotkey: 'M',
+  limit: 2, close: true, abilities: ['shed'],
+  weapon: { range: 2.5, dmg: 28, cd: 1.0, drain: 30, up: 3, fx: 'tendril' } }),   // ground only
+```
+- **Drain** (passive, shown in the entity card): heals 30 % of the hp damage it deals. Shield damage gives nothing, so
+  Lumen feed it little. Against a Walker it deals 26/s and heals 7.8/s, plus 6/s regeneration: about 14 hp/s while
+  fighting. Seared blocks both drain and regeneration.
+- **Shed Thorns** (E, slot 6; self, cooldown 25 s, 0.3 s wind-up; also casts itself when 4 or more enemy ground units
+  are within 2.5 tiles): 35 blast damage (armour applies) to enemy ground units within 2.5 tiles, and Slow 25 % for
+  3 s.
+- **Speed 2.0** is slower than every Forge and Lumen ground unit except the Breaker, so it reads as rooted, not
+  charging, and ranged units can kite it.
+- **Hand numbers (equal cost, standing fight, before Shed Thorns):**
+  - 2.67 Walkers deal 62.9 dps; the Rootmaw nets −49 hp/s and dies in about 22 s, after killing about 2 Walkers.
+    Walkers win, more clearly when they kite (range 6 against 2.5, speed 2.25 against 2.0).
+  - 3.4 Lancers deal about 60 dps; it nets about −50 hp/s, dies in about 22 s and kills about 3.6 Lancers (an even
+    trade). Kiting (3.0 against 2.0, range 7) or Shatter Tone (no sustain: dies in about 18 s, kills about 3) tips it
+    to Lumen.
+  - These replace the calculator ratios of revision 1 and are checked in an M7 lab with drain and Shed Thorns on.
+- **Countered by:** ranged anti-armour that kites (Walkers, Lancers), Shatter Tone, every air unit.
+- **Reads as:** a bulbous mass on six root-legs with a ring of tendrils at the front, amber-veined (the Old Marrow
+  colour). The largest Thornkin silhouette.
+
+#### Changes to existing Thornkin units
+No base stats change. Research adds Wing Membranes (Wasp range 3 → 4) and Bark Hide (Ravager armour 2 → 3, Sower
+1 → 2). Train lists: Den + Grafter, Burrback; Bone Pit + Sower, Rootmaw. The Grub's build list gains the Taproot (on
+the Advanced page).
+
+---
+
+### 4.3 Lumen Accord: "resonance and light"
+
+Late-game shape: **few, very strong units that protect each other.** Shields are traded around: the Cantor mends them,
+the Lodestar takes blows meant for others while it holds still. Lumen's weakness to regeneration and swarms gets two
+targeted answers. The new units avoid the other games' crystal-faction signatures on purpose: no warp-in at power
+fields, no blink, recall or teleport, no merging casters, no drone carrier, no cloak field, no barriers, no stasis.
+
+**Tech tree**
+```
+Beacon
+ ├─ Prism
+ ├─ Sanctum ............. Warden, Lancer*, Cantor (needs Archive)
+ │   ├─ Archive ......... research: Weapons I-III, Shell I-III, Resonant Shields, Deep Chorus
+ │   │   ├─ Resonator ... Strider, Carillon, Heliostat (needs Lens Garden)
+ │   │   │   └─ LENS GARDEN (needs Resonator) ... research: Swift Unfolding, Skysail Facets
+ │   │   └─ Skyloom ..... Glider, Lodestar (needs Lens Garden)
+ │   └─ Obelisk
+ └─ Condenser                                   (* Lancer needs the Archive, as today)
+```
+
+**New structure: Lens Garden.** A crystal lens array that focuses deep flux into light: a ring of tall lenses grown
+around a clear core.
+```js
+l_lens: b({ name: 'Lens Garden', faction: 'lumen', hp: 500, shields: 500, size: [3, 3], cost: { ore: 200, flux: 200 },
+  time: 60, req: ['l_resonator'], tags: ['armored', 'energy'], research: true, hotkey: 'L' }),
+```
+
+#### Cantor (support caster, tier 2.5): Sanctum, needs the Archive
+*A slender crystal singer. Its steady note re-tunes allied shields. One discordant tone cracks living things so that
+their flesh cannot knit.*
+```js
+l_cantor: u({ name: 'Cantor', faction: 'lumen', hp: 60, shields: 90, armor: 0, cost: { ore: 75, flux: 100 }, supply: 2,
+  time: 28, speed: 3.0, radius: 0.4, sight: 9, tags: ['light', 'energy'], req: ['l_archive'], hotkey: 'C', support: true,
+  energy: { max: 150, start: 75, every: 1.25 }, abilities: ['shatter', 'refrain'],
+  weapon: { range: 4, dmg: 6, cd: 1.2, fx: 'beam' } }),
+```
+- **Refrain** (automatic, cooldown 3 s, no energy): restores 15 shields to the own unit within 5 tiles (not itself)
+  with the **largest missing share** of its shields (at least 15 missing; ties: lowest id). Sustained 5 shields/s.
+  Choosing by share, not amount, keeps it from always feeding a Lodestar. It works during the 7 s shield delay and
+  **does not reset `lastHit`**. Seared targets are skipped.
+- **Shatter Tone** (Q, slot 5; point, range 7, radius 1.5, 75 energy, 1.0 s wind-up ring): 10 damage (armour ignored)
+  to enemies inside, which are **Seared** for 10 s: no natural regeneration, Mend, drain or shield recharge. Repair and
+  Weld are not affected.
+  - 6 Ravagers and a Grafter lose about 30 hp/s of healing for 10 s; a Rootmaw loses about 14 hp/s.
+  - It is aimed at Thornkin, Lumen's losing matchup. Against Forge it only removes Field Dock's Mend, so it does not
+    widen Lumen's edge there.
+- **Countered by:** focus fire (60 hp + 90 shields), stepping out of the ring, Burrbacks and Wasps chasing it.
+- **Reads as:** a tall, thin crystal figure with a bell-shaped head. Far zoom: a thin bright spike.
+
+#### Carillon (anti-swarm front line, tier 2.5): Resonator
+*A walking cluster of crystal bells. Every few seconds it rings, and the light of the ring strikes everything near it.
+Small creatures cannot stand the sound.*
+```js
+l_carillon: u({ name: 'Carillon', faction: 'lumen', hp: 200, shields: 150, armor: 1, cost: { ore: 175, flux: 100 }, supply: 3,
+  time: 32, speed: 2.8, radius: 0.55, sight: 9, tags: ['armored', 'energy'], hotkey: 'C', close: true,
+  weapon: { range: 2.5, nova: 3.0, novaFull: 1.5, dmg: 12, cd: 1.6, bonus: { light: 8 }, fx: 'chime' } }),   // ground only
+```
+- **Ring** (its weapon; explained in the entity card): fires when an enemy ground unit is within 2.5 tiles and hits
+  every enemy ground unit within 3 tiles: full damage within 1.5 tiles, half beyond. 19 to each Skitter close in per
+  ring (a pack around it dies in 3 rings, 4.8 s), 9 to those at the edge. Only 6.25 dps against a single Walker.
+- **Niche by design:** it is a front-line answer to melee swarms (Skitters, Ravagers, Wardens) and workers, not a
+  general unit. Its adoption is gated (M5): it must be trained in Lumen games against Thornkin and must not dominate
+  any mirror.
+- **Countered by:** ranged armour (Walkers and Lancers win cost for cost by a wide margin, about 4.8 and 3.1 from the
+  revision 1 calculator, before the wider ring), kiting, siege.
+- **Reads as:** a squat walker topped with three hanging crystal bells. A ring is a cached expanding pale-gold circle.
+
+#### Heliostat (deployed siege, tier 3): Resonator, needs the Lens Garden
+*A crystal walker that unfolds into a field of mirrors and focuses a beam on one point until the stone cracks.*
+```js
+l_helio: u({ name: 'Heliostat', faction: 'lumen', hp: 150, shields: 150, armor: 1, cost: { ore: 225, flux: 175 }, supply: 4,
+  time: 40, speed: 2.4, radius: 0.6, sight: 10, tags: ['armored', 'energy'], req: ['l_lens'], hotkey: 'H',
+  abilities: ['mode'], mode: { to: 'l_helio_d', time: 3 },
+  weapon: { range: 3, dmg: 4, cd: 1.5, fx: 'beam' } }),                       // folded: a token glint
+l_helio_d: u({ name: 'Heliostat (unfolded)', faction: 'lumen', hp: 150, shields: 150, armor: 1, cost: { ore: 225, flux: 175 },
+  supply: 4, speed: 0, radius: 0.6, sight: 12, tags: ['armored', 'energy'], trainable: false,
+  abilities: ['mode'], mode: { to: 'l_helio', time: 2 },
+  weapon: { range: 11, min: 4, dmg: 24, cd: 3.0, siege: true, bonus: { structure: 66 }, up: 2, fx: 'beam' } }),
+```
+- **Unfold / Fold** (D, slot 4; manual): 3 s to unfold (1.5 s with Swift Unfolding), 2 s to fold. Folded, it carries
+  only a token glint (2.7 dps), so the AI's army code always finds a weapon.
+- **Numbers:** 30 dps against structures from 11 tiles (a Gun Turret in about 10 s plus the unfold). 8 dps against
+  units. Its reach out-sieges the Breaker (10) and the Sower (9): siege wars have a clear order.
+- **Countered by:** anything inside 4 tiles, air, attacks during the unfold, Broadside (it cannot dodge while
+  unfolded).
+- **Reads as:** folded, a tall narrow walker with closed petals; unfolded, a wide fan of mirror petals.
+
+#### Lodestar (pinnacle, air capital): Skyloom, needs the Lens Garden
+*A Lattice elder that rose off the ground: a slow, floating star of clear crystal. When it settles, the light it holds
+covers everything below it, and it can flare bright enough to sear small creatures.*
+```js
+l_lode: u({ name: 'Lodestar', faction: 'lumen', hp: 500, shields: 750, armor: 2, cost: { ore: 400, flux: 350 }, supply: 8,
+  time: 80, speed: 2.0, radius: 1.0, air: true, sight: 11, tags: ['armored', 'energy', 'capital'], req: ['l_lens'],
+  hotkey: 'O', limit: 2, abilities: ['flare', 'cover'],
+  weapon: { range: 7, dmg: 36, cd: 1.8, air: true, bonus: { armored: 14 }, up: 3, fx: 'beam' } }),
+```
+- **Weapon:** hits ground and air, 20 dps, 27.8 against armoured. It beats Hawks (equal-cost 0.54 for the Hawk),
+  Gliders (0.70) and Wasps (0.82). Massed basic anti-air beats it: Rifleman 4.32, Spitter 2.69, Lancer 2.04,
+  anchored Outrigger 1.73.
+- **Covering Light** (aura, works only while **settled**: the Lodestar has not moved between two aura checks, about
+  1 s): own Lumen units within 4 tiles (not capitals, not structures) are Covered. `cut = floor(dmg * 35 / 100)` of
+  each hit on a Covered unit is taken from the covering Lodestar's shields instead (at most what it has), before the
+  target's own shields and armour. Its `lastHit` is set, so it does not recharge while it covers. Its hp is never
+  used.
+  - **Which Lodestar covers:** the lowest-id settled Lodestar in range wins outright. When its shields reach 0 it stops
+    covering, and the next lowest-id settled Lodestar in range that still has shields takes over at its next refresh
+    (at most 10 ticks later). With none, cover ends when the 12-tick status runs out.
+  - Field name: `coverBy`. (`shelterOf()` already means "a worker inside its structure", game.js:958.)
+- **Flare** (E, slot 6; self, cooldown 40 s, 0.5 s glow): 30 damage (+30 against light units, but not workers;
+  workers take half) to every enemy unit, ground and air, within 3 tiles; those hit are Seared for 5 s. Riflemen and
+  Skitters die outright; Spitters survive.
+- **Countered by:** massed cheap anti-air from outside 3 tiles; forcing it to move (cover stops); spreading damage into
+  its escort to drain the shared pool; anchored Outriggers. It is slow (2.0).
+- **Reads as:** a large many-pointed crystal with a slowly turning inner core (a few cached frames, chosen by frame
+  index). Settled, its points flare outward (a second cached pose), so players can see when cover is on. **Not a disc
+  or saucer.** Far zoom: a bright star shape.
+
+#### Changes to existing Lumen units
+No base stats change. Research adds Resonant Shields (shield delay 7 s → 5 s for Lumen units) and Skysail Facets
+(Glider speed 3.3 → 4.0). Train lists: Sanctum + Cantor; Resonator + Carillon, Heliostat; Skyloom + Lodestar. The
+Mote's build list gains the Lens Garden (on the Advanced page).
+
+### 4.4 Active orders per faction
+
+| Faction | Manual (key) | Automatic or passive (entity card only, no button) |
+|---|---|---|
+| Forge | Brace (Q), Broadside (E), Anchor/Pack (D, also automatic) | Weld, Field Dock, Outrigger switching |
+| Thornkin | Rotsap (Q), Shed Thorns (E, also automatic) | Quickening, Burrs, Drain, brambles |
+| Lumen | Shatter Tone (Q), Flare (E), Unfold/Fold (D) | Refrain, Ring, Covering Light |
+
+Three or fewer per faction, within the genre study's limit of 4-6.
+
+---
+
+## 5. Counter web and match timeline
+
+### 5.1 How each new unit is answered
+
+Numbers in brackets are equal-cost square-law ratios from a scratch calculator (shots to kill with armour and shields,
+no range, splash, abilities or regeneration). Above 1 means the answering unit wins cost for cost. Siege, casters,
+abilities and the units changed in revision 2 rest on the rules and hand numbers above; all of them are checked in
+the milestone labs.
+
+| New unit | Forge answer | Thornkin answer | Lumen answer |
+|---|---|---|---|
+| **Fitter** (Forge caster) | mirror: Hawks snipe it; Breaker shells on the clump | Skitters run it down; Rotsap halves Weld; bites ignore Brace | Lancers snipe it from 7; Gliders pick it off; single-target beams ignore Brace |
+| **Outrigger** (Forge flak) | Walkers, Breakers; keep air outside 9 tiles | Skitters and Ravagers (it cannot shoot ground anchored); brambles from 9 | Heliostat from 11; Wardens and Carillons walk in |
+| **Breaker** (Forge siege) | Hawks dive it | Skitter packs inside 3 tiles; Wasps; keep moving | Heliostat outranges it (11 vs 10); Gliders; Wardens |
+| **Dockbarge** (Forge capital) | Riflemen (2.35), Hawks, Outriggers (1.29) | Spitters (1.76), Wasps (no return fire), Burrbacks keep it slowed | Lancers (1.66), Gliders, Lodestar |
+| **Grafter** (Thornkin caster) | Grenadier splash; Riflemen focus it | mirror | Shatter Tone stops Quickening; Lancer snipes from 7 |
+| **Burrback** (Thornkin catcher) | Grenadiers; Walkers and Riflemen outrange it | mirror; Skitters | Carillon, Lancers (range 7), Flare |
+| **Sower** (Thornkin siege) | Breakers outrange it; Hawks; Riflemen inside 3 tiles; Brace halves brambles | mirror | Heliostat; Gliders; Shatter Tone stops its regeneration |
+| **Rootmaw** (Thornkin capital) | Walkers kite it (2.25 vs 2.0); Dockbarge overhead; Broadside | mirror | Shatter Tone; Lancers kite (7 vs 2.5); Lodestar overhead |
+| **Cantor** (Lumen caster) | Hawks and Riflemen focus it; Broadside | Burrbacks, Wasps; Skitters run it down (4.1 vs 3.0) | mirror |
+| **Carillon** (Lumen anti-swarm) | Walkers, Breakers, kiting Riflemen | Spitters and Burrbacks from range, brambles; never send Skitters in | mirror; Lancers |
+| **Heliostat** (Lumen siege) | Hawks; Broadside on it unfolded; anything inside 4 tiles | Skitters inside 4 tiles; Wasps; catch it folded | mirror |
+| **Lodestar** (Lumen capital) | massed Riflemen (4.32), anchored Outriggers under the Field Dock (1.73); do not clump under it | massed Spitters (2.69); Burrbacks keep it slowed so it cannot escape; spread against Flare | Lancers (2.04) |
+
+### 5.2 Gap matrix after the upgrade
+
+| Need | Forge | Thornkin | Lumen |
+|---|---|---|---|
+| Anti-air | Rifleman, Hawk, Turret, **Outrigger** | Spitter, Wasp, Spine, **Burrback** (slows flyers) | Lancer, Glider, Obelisk, **Lodestar** |
+| Anti-armour | Walker, **Dockbarge** | **Rotsap**, **brambles** (ignore armour), **Rootmaw** | Lancer, Glider, **Lodestar** |
+| Anti-swarm | Grenadier, **Broadside** | Ravager, **Shed Thorns**, brambles | Strider, **Carillon**, **Flare** |
+| Anti-tower (outranges 7-8) | **Breaker** 10 | **Sower** 9 | **Heliostat** 11 |
+| Sustain | Repair, **Weld**, **Field Dock** | Regeneration, **Quickening**, **Drain** | Shields, **Refrain**, **Covering Light** |
+| Anti-sustain | siege makes structures Shaken | **Rotsap** (halves repair and healing) | **Shatter Tone**, **Flare** (stop regeneration) |
+| Anti-blast | **Brace** | spread | Covering Light, shields |
+| Positional | **Outrigger**, Brace | brambles, Burrs | **Heliostat**, Covering Light |
+
+Every faction answers every threat, each in its own shape: Forge answers air with a ground emplacement, Thornkin by
+slowing flyers into its spitters, Lumen with a capital flyer.
+
+### 5.3 How the loop is meant to move
+
+Today's open-field results (BALANCE.md 4, Normal, all six 2-player maps): Forge beats Thornkin 58 %, Thornkin beats
+Lumen 55 %, Forge against Lumen 48 %. Each faction's new tools aim at its losing matchup and are built so they help
+little in its winning one. The loop should compress in the late game, never flip, and **no winning total may grow**
+(11.2).
+
+| Losing matchup | Cause today | New tool | Why it does not widen the winner's other matchup |
+|---|---|---|---|
+| Thornkin vs Forge | armour eats small hits; repair | Rotsap, brambles, Burrback | Rotsap's armour cut does little to shields, so it barely helps against Lumen |
+| Lumen vs Thornkin | regeneration outlasts Lumen damage; swarms | Shatter Tone, Carillon, Flare | Seared no longer stops repair or Weld, so it barely touches Forge |
+| Forge vs Lumen | Strider splash on clumped infantry | Brace, Breaker, Outrigger (vs Gliders) | Brace does not halve bites, so it barely helps against Thornkin |
+
+Research was chosen the same way: Long Barrels is +0.5 range (not +1, which would have out-ranged Spitters by a full
+tile), Bark Hide is armour (it matters against Forge's small hits much more than against Lumen's large ones).
+
+### 5.4 Anti-turtle, anti-deathball, siege and capital wars
+
+- **Turtles:** a 4-turret line (1,200 hp) falls from outside its reach to 3 Breakers in about 21 s, 3 Sowers in 15-20 s
+  if the defender stays in, or 3 Heliostats in about 18 s after unfolding. Shelled structures are Shaken, so Engineers
+  cannot out-repair a shelling (one Engineer heals a Gun Turret at 20 hp/s today; two would cancel three Breakers
+  without that rule). The defender must come out, and siege dies to a sortie. Siege forces fights.
+- **Deathballs:** Broadside, Rotsap and brambles, Shatter Tone and Flare all reward spreading. Hard's existing "spread
+  against splash" rule extends to markers, within its human-like limits (7.2).
+- **Siege order:** Heliostat 11 > Breaker 10 > Sower 9 > towers 7-8. Each siege unit dies to the fast units of the
+  faction it outranges: Skitters reach Breakers, Wardens and Carillons reach Sowers, Hawks reach Heliostats.
+- **Capital wars:** no capital beats every other. The Lodestar beats the Dockbarge (which cannot shoot air); Forge
+  answers it with Outriggers under the Field Dock. Broadside and Outriggers hit the Rootmaw and the Lodestar. The
+  Rootmaw touches neither flyer. Massed basic anti-air hard-counters both air capitals.
+
+### 5.5 Match timeline (2-player, Normal AI or an average player)
+
+| Time | Today | With Deep Tier |
+|---|---|---|
+| 0:00-5:00 | opening, tier 1, first producers | **unchanged** |
+| 5:00-9:00 | tier 2 and air; first big attack about 9:00 | also one caster and one utility unit; the first attack still comes about 9:00, now with support |
+| 9:00-13:00 | usually decided; stalemates at tower lines end in timeouts | tier-3 structure at about 9-11 min, usually after a second base; siege breaks tower lines; Weapons/Armor III start |
+| 13:00+ | more of the same four units | pinnacles (70-80 s to build) anchor the army; tier-3 units are flux-heavy, so a third and fourth vent decide who can afford them, and expansions become raid targets |
+
+**Economy note.** A base has 2 vents of 2,000 flux, at most about 2.5 flux/s each when saturated, so its flux runs
+out around minute 14-16. The tier-3 flux bill (about 1,600 for research, 600-700 for two pinnacles, 150-175 per siege
+unit, 200 for the structure) is more than one base has left after tier 2. **Tier 3 is a second-base investment by
+design.** The adoption gates in 11.2 are measured per map size, and the AI's timing is tuned before any cost.
+
+Expected effect: games decided by 12 minutes do not change; long games get shorter because siege ends turtles. AI
+games are decided at 10-14 minutes today, so tier 3 will appear in a minority of Normal games. That is acceptable at
+first and is measured.
+
+---
+
+## 6. Upgrades and research
+
+Weapon `up` values for new units: 3 for Breaker, Dockbarge, Rootmaw, Lodestar; 2 for Sower, Heliostat; 1 (default)
+for the rest.
+
+| Faction | Key | Name | At | Requires | Cost | Time | Hotkey | Effect |
+|---|---|---|---|---|---|---|---|---|
+| all | w1 / a1 | Weapons I / Armor I (Carapace, Shell) | research structure | — | 100/100 | 60 s | W / A | as today |
+| all | w2 / a2 | II | research structure | level I | 175/175 | 80 s | W / A | as today |
+| all | **w3 / a3** | **III** | research structure | level II + tier-3 structure | 250/250 | 100 s | W / A | +`up` damage per weapon / +1 unit armour (total +3) |
+| Forge | `f_barrels` | Long Barrels | Armory | — | 100/100 | 60 s | B | Rifleman range 5 → 5.5 |
+| Forge | `f_burner` | Afterburners | Armory | Airstrip | 150/150 | 70 s | U | Hawk speed 3.6 → 4.5 |
+| Forge | `f_anchor` | Quick Anchors | Armory | Foundry | 100/100 | 50 s | Q | Outrigger anchors in 0.75 s (2 s) |
+| Forge | `f_fuses` | Fast Fuses | Armory | Crane Hall | 150/150 | 70 s | F | Breaker shells land in 0.75 s (1.25 s) |
+| Thornkin | `t_cling` | Clinging Burrs | Mutation Pool | — | 100/100 | 60 s | C | Burrs slow air units 50 % (30 %) |
+| Thornkin | `t_wings` | Wing Membranes | Mutation Pool | Wasp Spire | 100/100 | 60 s | M | Wasp range 3 → 4 |
+| Thornkin | `t_bark` | Bark Hide | Taproot | — | 150/150 | 80 s | B | Ravager armour 2 → 3, Sower 1 → 2 |
+| Thornkin | `t_roots` | Deep Roots | Taproot | — | 150/150 | 70 s | D | bramble life 6 → 9 s |
+| Lumen | `l_resonant` | Resonant Shields | Archive | — | 150/150 | 80 s | R | shield delay 7 → 5 s, Lumen units |
+| Lumen | `l_chorus` | Deep Chorus | Archive | Sanctum | 100/100 | 60 s | C | Cantor energy max 150 → 200, start 75 → 100 |
+| Lumen | `l_unfold` | Swift Unfolding | Lens Garden | — | 100/100 | 50 s | U | Heliostat unfolds in 1.5 s (3 s) |
+| Lumen | `l_skysail` | Skysail Facets | Lens Garden | Skyloom | 150/150 | 70 s | K | Glider speed 3.3 → 4.0 |
+
+- Late-game research sink per faction: about 1,600 ore and 1,600 flux, against 550 + 550 today.
+- On the card, a research structure lists its items in slots 0..n (W and A first, then key order). Locked items show
+  their reason. The Armory lists at most 6 items.
+- Most research changes reach, speed, timing or control. Bark Hide is the one plain stat, chosen for the loop (5.3).
+- In the campaign, the kit's upgrade field `up` (setup.js:159, game.js:121, `kitInt(…, 0, 2)`) stays at levels 1-2.
+  Level III and unit research are skirmish-only until M8.
+
+---
+
+## 7. AI plan per difficulty
+
+### 7.1 Shared foundations
+
+- **Scan:** every new unit and form is armed, so `S.army` (ai.js:177) takes it as today. `tactics()`, `shotOn` and
+  `curTarget` users also guard `U.weapon` (belt and braces: an exception inside `aiThink` is not caught and would
+  freeze every client). An ai-micro case puts a Hard army with a folded Heliostat under fire.
+- **Deployed forms** are marked in `F` (ai.js:98). The idle re-issue loops (`sendHome` at ai.js:920-928, the idle
+  reinforcement loop in `attack()` at :1036-1044) skip deployed forms unless the army mode changes, so the AI does not
+  pack and re-anchor an Outrigger every few seconds.
+- **Support units** (`support: true`): in an army they get a plain `move` to the army centre snapped to the 4-tile
+  grid (as the retreat code does, ai.js:1325), re-issued only when the snapped point changes, with a 3-tile leash
+  instead of attack-move (attack-move would engage anything in sight and walk the caster to the front). There are
+  about 8 call sites that issue army orders (`startAttack`, `setTarget`, `attack`, `defend`, `sendHome`, `holdHome`,
+  tactics `back`, `plan`). This is an AI rule only; people's units obey their own orders.
+- **Close-range units:** `F.melee = w.range <= TILE || T.close`. The Carillon and the Rootmaw carry `close: true`, so
+  Hard kites them. Classic types have no `close` flag, so Classic is unchanged.
+- **Research-changed stats:** `tactics()` reads range and speed through `e.T`, not the import-time `F` table.
+- **Automatic and passive abilities need no AI code:** Weld, Refrain, Quickening, Field Dock, Covering Light, Burrs,
+  Drain, Ring, Outrigger switching and Shed Thorns' self-cast run in the sim for everyone.
+- **Building tier 3:** `structures()` (ai.js:491-574) gains a tech step that builds `FACTIONS[f].t3` when the tier
+  conditions hold (7.2). Today it builds only the opening list, supply, extractors, towers, hubs and producers.
+- **Training:** a cheap exported `trainBlock(game, seat, type)` (tech setting, `limit`) is used by `trainArmy`
+  (:811-853) and `pickProducer` (:594). Without it, at the pinnacle limit the greedy pick keeps choosing the capital,
+  the command fails, and the producer's other candidates starve.
+- **Research:** `research()` (:775-789) tries `lv.res` keys only at the structure named by the key's `at`, reads
+  `pl.up[key] || 0`, and uses `canResearch`.
+- **Production** (`FX[f].mix`, reactive weights like today's `aa` and `arm`):
+  - Outrigger, Burrback and Lodestar scale with enemy air value.
+  - Carillon scales with enemy light melee supply.
+  - Grafter scales with the enemy's armoured and repairable share.
+  - Cantor scales with enemy regenerating value.
+  - Siege scales up when the enemy has 2 or more towers, or after an attack failed at a base.
+  - Casters: about 1 per 8 army supply, at most 3.
+  - Pinnacles: at most 1 per 40 army supply, within `limit`.
+- **New AI tune keys** (integers, clamped and whitelisted in `AI_TUNE_KEYS`, each with a default in every level):
+  `tier` (1-3, 3.12), `casts` (0-2), `dodge` (0-1).
+- **Determinism:** casters chosen in id order, candidate points scanned in the fixed order of the collected list, ties
+  to the lowest id, only `ai.rng`.
+
+### 7.2 Per level
+
+| | Easy | Normal | Hard |
+|---|---|---|---|
+| Roster | **Classic** in every game (today's units, W/A I-II); plays and hashes exactly as now | tier-2.5 units from about 6:00; tier 3 after 2 bases, or from 10:00 with a bank of at least 300/250 | tier-2.5 units in the mix from tier 2; tier 3 after 2 bases or about 9:00 when even or ahead; a pinnacle from about 11:00 |
+| Aimed spells | none | `casts: 1`. Every 2 s, on the army's front unit only, cast at the biggest cluster if above a threshold: Rotsap and Shatter Tone at 4+ armed enemies in the radius; Brace at 4+ own units within reach of enemy blast weapons; Broadside at 5+ units or 2 structures; Flare at 300+ light value within 3 tiles. At most one cast per army every 8 s | `casts: 2`, in `tactics()` with the existing per-unit hash query. Picks the point covering the most `pow` (candidates are enemy positions in range). Brace where enemy blasts are aimed, Shatter Tone on the highest regeneration and drain value, Rotsap weighted to armour and repair. Never casts on a group already affected |
+| Information limits (Normal and Hard) | — | casts only at points within the sight of one of its own units | the same, and dodging below |
+| Modes | Outrigger switching only (in the sim) | Heliostat unfolds when an enemy structure is within 11 tiles and the army attacks it; folds when none is | leapfrog: Heliostats unfold behind the line and fold when the front moves 6 tiles. Breakers hold 1 tile outside enemy reach and step back from units inside 3 tiles |
+| Dodging | — | — | `dodge: 1`. Only damaging markers (delayed hits, brambles), never status spells (Rotsap, Shatter Tone). Only markers within the sight of one of its own units. A hit is acted on only once it has existed 12 ticks, on the next AI think (so 12-21 ticks of reaction). At most half of its units inside a marker step out (those nearest the edge, ties lowest id). A 1.25 s Breaker shell is dodgeable by some; a 0.75 s shell (Fast Fuses) is not. Focuses Seared and Rotted targets (`worth()` reads effective armour) |
+| Research | w1, a1, w2, a2 | + w3, a3 and one faction research once tier 3 is up | + all faction research, in the order of its army mix |
+
+### 7.3 Prerequisite: Hard Thornkin
+
+Hard Thornkin lose almost every game against Hard Forge (47-0) and Hard Lumen (3-44) today. The cause is Hard's unit
+tactics, not the unit numbers (BALANCE.md 5). The Hard balance gates cannot be read until melee target choice in
+`tactics()` is fixed. That is **milestone M2**, an `ai.js` change with its own BALANCE.md record. It also changes the
+campaign: the Apex commander at Deepbriar plays Hard (`campaign/map.js:202`), so M2 re-runs `campaignsim odds` and
+`policy` for the Deepbriar rows (`--jobs 3` at most) and updates `CAMPAIGN.md` 9.3 and `test/campaign-setup.test.js`.
+
+---
+
+## 8. Controls and readability
+
+### 8.1 Unit card layout (`card.js`)
+
+| Slot | 0 | 1 | 2 | 3 | 4 | 5 | 6 |
+|---|---|---|---|---|---|---|---|
+| Key | M | S | H | A | **D** | **Q** | **E** |
+| Button | Move | Stop | Hold | Attack | Deploy / Pack (Outrigger, Heliostat) | aimed spell (Brace, Rotsap, Shatter Tone) | pinnacle power (Broadside, Shed Thorns, Flare) |
+
+- **At most 7 buttons on any unit card,** under the 9-button limit (`TOUCH.md` 4.2, 5.4). Passive and automatic
+  abilities have **no button**: they are listed as trait lines in the entity card (`hud.js entityCardHTML`), with a
+  tooltip on hover and the hold card on touch ("Weld: mends the most damaged Forge machine within 4 tiles every
+  4 s").
+- **Keys and slots are fixed per ability,** so a mixed selection shows the union with no collisions. The command
+  carries all ids; the sim filters casters.
+- **Workers win:** if a selection contains any worker, the card shows today's worker layout (slots 5, 6, 7 and 10)
+  and no ability slots.
+- **Faces:** energy cost as a blue number where flux sits today; cooldown as a dark sweep with seconds left.
+- **Disabled reasons** come from `castBlock`, the same text the sim gives.
+- **Mode slot with a mixed selection:** "Deploy" if any selected unit can deploy, else "Pack".
+- **Build menu:** the Advanced page of 4.0.
+- The hud panel signature (`hud.js:461`, and the card signature at hud.js:1036) includes `e.t`, energy, ready ticks,
+  statuses and all research levels, or the card and panel go stale.
+- `test/card-slots.test.js` is extended to the Deep Tier roster: every faction, every new unit, mixed selections,
+  workers mixed with casters, both build pages, the 9-slot cap.
+
+### 8.2 Mouse and keyboard
+
+- **Q or E (point):** arms `mode { k: 'cast', ab }`. The mode bar reads "Brace: click a point". The cursor carries the
+  area ring (a cached ring sprite per radius bucket), and the chosen caster shows its casting range. Left click
+  casts; **Escape or right click cancels** the cast mode (unlike attack mode, where a right click issues a smart
+  order; a stray smart order is costlier than a lost aim). Out of range, the caster walks into range first, as attack
+  does today.
+- **E (self) and D:** act at once. Shift+D after a move queues the deploy at the destination.
+- **Shift** queues a cast after current orders. A second press casts with the next ready caster.
+- **Alt** (tower rings today) also shows the rings of deployed Outriggers and Heliostats in sight.
+
+### 8.3 Touch (`TOUCH.md` 3.3, 3.4, 4.3)
+
+- **Aimed spell:** tap Q (the button). The mode bar shows the name and ✕. The **first tap** places the area ring, with
+  highlights on the units it would affect. The **second tap inside the ring** casts; a tap outside moves the ring.
+  ✕, Cancel on the rail or a two-finger tap cancels. The minimap also takes point casts.
+- This is a **new, always-on two-step state** in `play.js`. It cannot reuse `confirmGate` (play.js:1436-1445), which
+  returns false unless the "Confirm orders" setting is on (off by default) and uses a 40 px radius. It gets its own
+  tests in `gestures.test.js` and `input-mode.test.js`, and steps in `scripts/e2e.mjs` (which already drives touch for
+  rings at :213-219).
+- Casts cost energy, not resources, so they are not "costly buttons" under 3.4; the second tap is the guard.
+- **Self-cast and deploy:** one tap. Holding D shows the deployed range rings as a ghost first.
+- **Trait lines** in the entity card open the hold card (4.3).
+- **No new gestures.** Nothing needs right click, hover or a held key. Automatic abilities are always on.
+
+### 8.4 Readability
+
+- **Range rings** (`ranges.js`): `ringTiles` reads the effective range through `e.T`. Weapons with `min` draw a dashed
+  inner ring for the dead zone (from a cached ring sprite, not `setLineDash` every frame). A selected aura carrier
+  shows its aura radius faintly.
+- **Markers and zones** are drawn for everyone who can see the point (the fog rule):
+  - **Shape carries the meaning, not hue** (colour-blind safe): incoming enemy fire is a **dashed** ring that fills in
+    as it nears impact; own casts are a **solid** ring. Fill uses the caster's player colour at low alpha.
+  - Effect colours are checked against `test/palette.test.js` so they stay clear of the 8 player colours and the
+    faction accents: steel grey (Braced), sap green (Rotted), white-gold (Seared), rust brown (brambles), pale gold
+    (Carillon ring), teal glint (Covered).
+- **Worker alert:** the first time in a game an enemy marker or zone covers own workers, the alert line says "Your
+  workers are under a marker" (once per 30 s, like `attacked`).
+- **Energy** is a pale-blue third bar in `drawBars`, own units only.
+- **Far zoom:** markers, brambles and siege rings stay drawn (they are dodge information). Status overlays are dropped
+  at far zoom except Seared, which is drawn as a single bright dot.
+- **Big units:** pinnacles stay within 2 tiles across. Air capitals cast a cached ground shadow, and are drawn at
+  75 % alpha (one `globalAlpha` blit) whenever a ground unit is under their footprint, so a squad below stays
+  readable, also with many capitals on 8-player maps.
+- **Art rules:** cached sprites and blits only. No per-frame gradients, filters, `shadowBlur`, tinting or rotated
+  full-screen blits. Overlays are at most one cached blit per affected unit. Markers are capped at 64 drawn.
+
+---
+
+## 9. Campaign integration and teaching
+
+### 9.1 Stage 1: isolation (milestones M3-M7)
+
+- The campaign never sets `setup.tech`, so every battle is Classic with no campaign edit. Computer seats in a Classic
+  game never leave the Classic roster.
+- Campaign hashes, `CAMPAIGN.md` 9.3 and 9.5 and the `campaignsim` rows stay valid. Each milestone re-runs
+  `campaignsim.mjs odds` once (at most `--jobs 3`) to prove it: the same rows within noise. Shared code can still
+  shift the Normal Forge stand-in, which that re-run catches. (M2 is the exception: it changes Hard on purpose, 7.3.)
+
+### 9.2 Stage 2: the campaign pass (milestone M8)
+
+New tech enters through the seat kit (`KIT` in `map.js`) and per-seat roster grants (`scenario.seats[i].roster`, read
+in `applyKit`), so `buildBattle(state, op)` stays the single source of a battle's numbers. One new idea per act, never
+before its tip. Story text goes only in `story.js`.
+
+| When (`CAMPAIGN.md` 2.5) | Player gains | Story hook | Enemy gains |
+|---|---|---|---|
+| Act 1 (west ring) | nothing new | — | nothing new |
+| Act 2 card (first middle system held) | **Fitter** | Board dispatch: "Field fitters assigned." Varga: "They weld anything that leaks oil." | Bloom ≥ 1: Grafters join the brood mixes |
+| Wren Hold relieved, or turn 7 at the latest | **Outrigger** | Strand: "We kept the Wasps off with anchored flak. Take the rigs." The turn-7 fallback means no route locks it out | Bloom ≥ 2: Burrbacks |
+| Act 3 card (first approach held) | **Crane Hall + Breaker** | Hale ships siege kits "for the Throat", which fits his Wellspring motive | Fortress systems (The Narrows, Marrow Gate) field Sowers |
+| Lantern Shoal in supply (the Foundry row of 4.4) | **Dockbarge** trainable | The Long Haul releases its dock-barge | — |
+| Deepbriar (the finale) | one Dockbarge pre-placed if Board favour ≥ 2 | Hale's last "asset" | **Rootmaw**, Old Marrow's guardian, scaled by difficulty: Easy one Rootmaw and no automatic Shed Thorns; Normal one plus one per Gathering turn, at most 2; Hard the same |
+| Accord systems (Glass Verge, Chime Deep, Lantern Shoal) | Pact host: + 1 Cantor | Ilun: "One of our singers walks with you." | Cantors and Carillons in enclave mixes; Chime Deep at war adds Heliostats and one Lodestar |
+
+- **Weapons/Armor III stay skirmish-only.** Core and Archive keep granting level I, so the threat formula holds.
+- **Enemy mixes** are driven by integer AI tune knobs only (the campaign can pass nothing else): `tier` (1-3) and a
+  `pinnacle` knob (0-1).
+- **Pre-placed kit units** (the Dockbarge, the Rootmaw) need `STRENGTH` values in `setup.js:125`.
+- **Saves:** `campaign/store.js` moves to `CAMPAIGN_VERSION = 3` with a `migrate()` step that derives roster unlocks
+  from the turn and holds, so campaigns in progress keep working. Battle snapshots are already dropped across builds
+  (`session.js resumeProblem`); that happens on every milestone deploy.
+- **Measurement before release:** every changed row of `CAMPAIGN.md` 9.3 is re-run with `campaignsim odds` and
+  `policy`, with the stand-in on that battle's roster. Threat marks stay within one band in at least 95 % of measured
+  battles. Results go in 9.3 and `test/campaign-setup.test.js`.
+- The Apex commander at Deepbriar (Hard) gets `tier: 3` last.
+- The tutorial (Kettle Yard) does not change.
+
+### 9.3 Tips (shown once per profile, touch variants per `TOUCH.md` 7.4)
+
+1. First caster trained: "Fitters weld machines on their own. Q (or tap Brace): halve blast damage in an area."
+2. First marker seen: "A dashed ring is incoming fire. Move out before it lands."
+3. First Outrigger: "Anchors itself when flyers come. It cannot shoot ground while anchored."
+4. First enemy brambles: "Thorn brambles grind whatever stays inside. Step out."
+5. First Seared unit: "Seared: no regeneration or shield recharge for a few seconds."
+6. First Rotted unit: "Rotted: weaker armour, and repairs work at half speed."
+7. First Dockbarge: "Its cranes mend machines below it. It cannot shoot air: keep escorts."
+8. First enemy Lodestar: "While it holds still, its shields guard its escort. Break the light or make it move."
+
+---
+
+## 10. Online, determinism, performance
+
+### 10.1 Online and compatibility
+
+- Every milestone from M1 on changes `src/sim/**`, so the lockstep version changes by itself (`LOCKSTEP_FILES` in
+  `build.mjs`). Running online games and stored `RIFT_DATA` games of the old version cannot resume across such a
+  deploy. **Develop each milestone on a branch and ship it as one deploy.** M0 changes no sim file, so it ends no game.
+- Protocol: one new client command, `cast`, relayed unchanged by `rooms.js`. It is not a `SYSTEM_CMDS` entry.
+- **The tech setting needs server work** (3.12): a lobby message, room state, `roomInfo`, `onStart` and the stored
+  header. `rooms.test.js` covers it. `DESIGN.md` §3 documents it.
+- Trust model unchanged: every client holds the full state (as with fog today).
+
+### 10.2 Determinism checklist (every new mechanic)
+
+- [ ] integers only: energy, percentages as `× pct / 100` with `idiv`, `tiles()`/`sec()` constants, squared integer
+      distances, no trig
+- [ ] absolute until-ticks; no per-tick countdown loops in the hot path
+- [ ] iteration in id order; anything gathered through `forNear` (cell order) is order-independent or sorted by id
+- [ ] statuses strongest-wins; Covered by lowest carrier id; target choice by a total order
+- [ ] hits and zones processed in insertion order; damage computed per victim at landing; credit by owner
+- [ ] events pushed inside `step`, never from `applyCommand`
+- [ ] new fields default to 0 in `baseEnt` and are hashed only when non-default; `e.t` hashed when
+      `TYPES[e.t].trainable === false`; research keys other than w/a hashed when non-zero; `game.hits` and
+      `game.zones` hashed when non-empty; `e.T` and `game.eff` never hashed (non-enumerable or derived)
+- [ ] supply equal across modes, so `recount()` agrees
+- [ ] `test/determinism.test.js` script casts every ability, deploys and packs, plants brambles and researches
+      everything, in both runs (note: it finds the lab as the first `research` type, line 25; insert new research
+      structures after the existing ones in `TYPES`)
+
+### 10.3 Performance budget
+
+Today (audit, Node 24 on the host): 8 Hard AIs on Cinder Saltire average 0.68 ms per tick (worst minute 1.67 ms). A
+forced clash of 8 × 100 army units costs 4.78 ms per tick, already at the TEST_PLAN ceiling ("near 4 ms").
+Separation is 30-36 % of the tick. TEST_PLAN reports the same 8-player runs between 0.55 and 1.1 ms on the shared
+host, so absolute thresholds would be noise.
+
+**Gates are relative, measured in interleaved runs (Classic, Deep, Classic, Deep…) on the same seeds, in CPU time:**
+
+| Gate | Threshold |
+|---|---|
+| 8 Hard AIs, Cinder Saltire, average ms/tick | Deep ≤ Classic + 15 % |
+| 8 Hard AIs, worst minute | Deep ≤ Classic + 20 % |
+| Forced max-supply clash (`scripts/stress.mjs`, first 10 s), new roster vs Classic roster | ≤ + 15 % |
+| Classic game, before vs after each milestone | within noise (± 5 %) |
+| Extra hot-loop work per unit when the new systems are unused | ≤ 2 integer compares |
+| Zones | ≤ 12 per player; one query per zone every 10 ticks |
+| `npm run shots` renderer time (`teams`, `teams-far`, `game8` with the new roster) | within + 10 % |
+
+`scripts/stress.mjs` also prints per-subsystem counters (separation, steering, acquire, statuses, hits, zones), so a
+regression can be traced to one system.
+
+Why it fits: a 200-supply army with 2 pinnacles, 4 siege units and 3 casters has about 80 bodies, against about 100
+today; there are no summons; auras query every 10 ticks and automatic abilities every 10 ticks only when ready,
+staggered by id. 17 new looks (12 units, 2 deployed forms, 3 structures), all procedural and cached; the two air
+capitals cost about twice a Strider look each. Effects stay inside `MAX_FX` and `MAX_PARTS` and degrade through
+`perfQ`.
+
+---
+
+## 11. Milestones
+
+### 11.1 Every milestone ends with
+
+- `tools/check.sh` green; `npm run e2e` and `npm run shots` compared before and after.
+- Docs updated: README (unit list), how-to-play and about pages, `DESIGN.md` 2.2 (`cast`), 2.4 (data fields), 2.7
+  (AI), §3 (tech setting), `REQUIREMENTS.md` (new G items), `BALANCE.md`, `TEST_PLAN.md` (gates), `TOUCH.md` 4.2
+  (slots 4-6, the Advanced page), the CLAUDE.md Rift section (`abilities.js`, new state), `scripts/icons.mjs` icons
+  for new units and abilities, gallery scenes for `__rift.gallery`.
+- One deploy from a branch.
+
+### 11.2 Standard balance gate (relative to the Classic baseline recorded in M0)
+
+Today's Classic game already has cells outside the usual bands (BALANCE.md 4: Kettle Yard Forge vs Lumen 21 %, Tallow
+Drift Forge vs Thornkin 71 %, Ember Basin 67 %; Hard Thornkin vs Normal 64 % on Ashen Crossing, BACKLOG). So gates
+compare Deep Tier with that baseline, run with the same commands and seeds:
+
+- **Normal vs Normal** (`--all normal --mixed --maps two --seeds 1-24`, 48 games per cell):
+  - every pairing total within 40-60 %, or no further from 50 % than its baseline;
+  - **no winning total grows by more than 2 points** (Forge vs Thornkin stays at or below about 58 %, Thornkin vs
+    Lumen at or below about 55 %);
+  - cells outside 35-65 %: at most the baseline count (3) plus 1;
+  - no cell outside 25-75 % unless it was already outside in the baseline, and no cell more than 10 points further
+    from 50 % than its baseline.
+- **Hard vs Hard** (from M3, after M2; `--seeds 1-24`, 48 games per cell; at 24 games a cell's standard error is
+  about 10 points, which is mostly noise): every pairing total within 30-70 % (BALANCE.md 1's Hard band); at most 5 of
+  18 cells outside 30-70 %.
+- **Hard vs Normal:** each faction's win rate no more than 5 points below its Classic baseline (both seat orders).
+  Hard vs Easy ≥ 95 %.
+- **Easy vs Normal and Easy vs Hard** unchanged within noise.
+- Timeouts at 25 minutes ≤ 3 %; average game length 10-16 minutes on every map.
+- **Tier-3 adoption** recorded per map size (64², 96², 128²+): the share of games where tier 3 is reached, for
+  information from M3 and as a gate from M6 (at least 30 % of Normal games longer than 12 minutes).
+- 8-player smoke test and the performance gates of 10.3.
+- `campaignsim odds` unchanged within noise (until M8; M2 excepted).
+
+Balance-run cost: a full Normal gate is about 1,700 games, plus about 1,700 for Hard. At `--jobs 2-3` on the shared
+host that is several hours per run. Budget 2-4 runs per content milestone.
+
+### 11.3 Milestones
+
+| Milestone | Content | Sim changed? | Hashes | Tests added or changed | Gate |
+|---|---|---|---|---|---|
+| **M0. Baseline and tooling** (S, **first, small, low risk, ships on its own**) | `aimatch --hash` (prints `hashGame`, winner and tick count per game; today every game line includes wall-clock ms, so output can never be byte-identical); `aimatch --set` learns `ABILITIES.`, `UPGRADES.`, `ZONES.` prefixes (inert until they exist); `scripts/stress.mjs` checked in with per-subsystem counters; the Classic baseline of 11.2 and 10.3 recorded in `BALANCE.md` and `TEST_PLAN.md` | **no** (scripts and docs only, so the lockstep version does not change and no online game ends) | n/a | a smoke test for `--hash` output format | the baseline numbers exist and are reproducible: two `--hash` runs on 6 maps × 4 seeds print the same hashes |
+| **M1. Refactors, no behaviour change** (M-L) | `e.T`/`game.eff`, `speedOf`, `armorOf`, `rangeOf`; generalised `bonus` (+ `shotOn` mirror); `weapon.min` with `inMin` checks (inert); conditional-hash helpers; generalised `UPGRADES` (w/a unchanged), `canResearch` with `at`/`faction`/`req`; `hasTech('@key')`; `castBlock` skeleton; `setup.tech` in sim, server (`tech` message, `roomInfo`, `onStart`, header) and client (control hidden); AI `tier` tune key and derived tier, `trainBlock`, research fixes, `U.weapon` guards, `close` flag (inert); research slots 0..n (client) | yes | **identical** (`scenario.test.js:37`, `ai-micro.test.js:182`) | `data.test` learns the new shapes (bonus keys, upgrade table); `rooms.test` for the tech message | recorded hashes equal; `aimatch --hash` equal on 6 maps × 4 seeds; Classic performance within ± 5 % |
+| **M2. Hard close-range tactics** (S-M) | melee target choice in `tactics()` (BACKLOG) | yes | re-record Hard | `ai-micro` cases for melee | Hard vs Hard Thornkin pairings within 30-70 % on totals; Hard vs Normal unchanged or better; Deepbriar `campaignsim` rows re-run and recorded (7.3) |
+| **M3. Tier 3 and research** (M) | Crane Hall (trains nothing yet), Taproot, Lens Garden; w3/a3; research for existing units (Long Barrels, Afterburners, Wing Membranes, Bark Hide, Resonant Shields, Skysail Facets); the Advanced build page; the Tech control shown as "Deep Tier (preview)" | yes | Classic identical; Deep recorded | data (reachability through research), card-slots (build pages), research tests, determinism script researches everything | standard gate in Deep; the AI researches w3/a3 in ≥ 50 % of games longer than 14 min |
+| **M4. Casters and abilities** (M-L) | energy; statuses (Slow, Braced, Rotted, Seared, Mend); `cast` command and order; auras; automatic abilities on cooldown; Fitter, Grafter, Cantor; Deep Chorus; card slots 4-6 and trait lines; touch two-step cast state; Normal and Hard casting rules with information limits | yes | Classic identical; Deep re-recorded | new `abilities.test.js` (castBlock reasons, smart-cast choice by distance then id, no double pick within a turn, `Object.hasOwn`, energy, cooldowns, queueing, re-check at cast time, events inside the step); combat (status maths, blast definition, Rotted repair, Seared lets repair through); card-slots for mixed and worker selections; gestures and input-mode tests; e2e mouse and touch cast | standard gate; casters trained in ≥ 60 % of Deep games reaching 10 min; Hard's aimed casts ≥ 60 % of the casts its casters could afford (1 + floor(energy earned / 75) per caster, from `aimatch -v`); Normal casts each spell ≥ 1 per game where its caster lives 2 minutes |
+| **M5. Utility units** (S-M) | type swap and deployed-form behaviour; Outrigger (automatic switching), Burrback (Burrs), Carillon (Ring); Quick Anchors, Clinging Burrs | yes | Classic identical; Deep re-recorded | deploy and pack (supply, hp, `e.t` hash, pack-first keeps the queue, no push, no chase, no leash, Hold freezes the form), on-hit slow, nova falloff; AI idle loops skip deployed forms; unit-art | standard gate; Carillon trained in ≥ 40 % of Lumen-vs-Thornkin games reaching 10 min and ≤ 25 % of Lumen army value in any pairing |
+| **M6. Siege** (M) | delayed hits, zones, Shaken, worker half-damage; Breaker, Sower, Heliostat; Fast Fuses, Deep Roots, Swift Unfolding; Hard dodging | yes | Classic identical; Deep re-recorded | dodging delayed hits (reaction, half cap, vision), zone order-independence, minimum range for every order kind, a tower-line lab with Engineers repairing (3 siege units destroy a 4-turret line from outside its reach); an ai-micro lab measuring Hard's dodge rate | standard gate; timeouts below the baseline; games over 14 min shorter on average; no siege unit beats an equal-value mobile army in an open-ground lab; tier-3 adoption gate |
+| **M7. Pinnacles** (M) | Dockbarge (Field Dock, Broadside) at the Crane Hall, Rootmaw (Drain, Shed Thorns), Lodestar (Covering Light, Flare); air radius 1.0; `limit`; capital repair cap | yes | Classic identical; Deep re-recorded | capitals (air radius, separation, limit counted at command time, repair cap, Drain blocked by Seared, cover only when settled, cover hand-over at 0 shields, Broadside marker and dodge); a Rootmaw lab against Walkers and Lancers with drain and Shed Thorns on; `ai.test`: each faction's Hard trains every new unit at least once in 8 games and uses each manual ability | standard gate; pinnacles ≤ 40 % of army value at game end on average; when only one side builds a pinnacle, that side wins ≤ 75 %; 8-player and stress gates. After M7 the lobby default may switch (decision 10) |
+| **M8. Campaign pass** (L, about the campaign's own size) | 9.2 unlocks (seat roster grants), story lines, tips, enemy rosters by Bloom and doctrine, save migration | yes | campaign rows re-recorded | campaign-setup, teaching order, story, tips and store (migration) tests | `CAMPAIGN.md` 9.3 and 9.5 rerun; threat marks within one band in ≥ 95 % of battles |
+| later, optional | positional concealment, a recall beacon, a ground pinnacle with a clearance grid, a fifth unit per faction | | | | only after the user decides (section 12) |
+
+**Tooling added in M0-M4:** `aimatch --hash`; `aimatch --set` for `ABILITIES.x.y=`, `UPGRADES.x.y=` and
+`ZONES.x.y=`; `aimatch -v` prints casts per player, affordable casts per caster and units by type at minutes 8, 12
+and 16; `scripts/stress.mjs`; `npm run shots` gallery scenes for the new units, markers, zones and statuses, and a
+capital next to structures (scale check).
+
+---
+
+## 12. Risks and decisions
+
+### 12.1 Risks
+
+1. **Scope.** 12 units, 2 forms, 3 structures, 12 abilities and 12 research items is roughly the size of the campaign.
+   Mitigation: each milestone ships alone and has its own gate; M0-M2 add no content, M3 adds no units.
+2. **Balance churn.** A tool aimed at a losing matchup may also widen a winning one. Mitigation: each tool is built
+   to help little in the winner's other matchup (5.3), and the gate forbids winning totals from growing.
+3. **AI games may rarely reach tier 3** (Normal games end at 10-14 min, and tier 3 needs a second base). Mitigation:
+   the adoption gate per map size; adjust the AI's tier timing before touching costs.
+4. **Abilities favour skilled people.** Balance is measured with the AI. Hard approximates aimed casting and dodging
+   with human-like limits, but play between people may differ. BALANCE.md already notes this for kiting.
+5. **Hard Thornkin** can hide or distort every Hard gate until M2 lands.
+6. **Card readability on phones.** At most 7 buttons on a unit card and 9 on a build page; passives live in the entity
+   card. Mitigation: e2e on phone layouts.
+7. **Render cost** of new looks after each zoom step on the no-GPU host. Mitigation: the shots gate and idle-time
+   warming.
+8. **Names** may still collide with rosters the checks missed (decision 8 and section 13).
+9. **Balance-run time:** several hours per full gate on the shared host, 2-4 runs per milestone.
+
+### 12.2 Decisions needed before implementation starts
+
+Each has a recommended option. M0 can start before any of them is answered; decisions 1-4 and 8 are needed before M3.
+
+| # | Decision | Options | Recommended |
+|---|---|---|---|
+| 1 | **Scope and shape** | (a) the Deep Tier plan as written, behind a Classic / Deep Tier setting; (b) a smaller upgrade (tier 3 and research only); (c) replace Classic outright | **(a).** Classic stays available and byte-identical, which also protects the campaign and every recorded test |
+| 2 | **Order of work** | (a) by system across all three factions (M3-M7 as planned); (b) Forge first (all four units), then the others | **(a).** Balance is measured by faction pairs, so a Forge-only Deep Tier cannot pass its gates. Forge still gets campaign priority in M8 |
+| 3 | **Forge pinnacle** | (a) the flying Dockbarge, trained at the Crane Hall; (b) a ground crane walker at radius 0.75 (cheap); (c) a bigger ground unit (needs a clearance grid in the pather, M-L) | **(a).** Cheapest in the engine, the clearest Forge identity, and a different shape from the Rootmaw (ground) and the Lodestar (air, Lumen) |
+| 4 | **Pinnacle limit** | (a) 2 per type per player, 1 in games with 5+ players; (b) 2 everywhere; (c) 1 everywhere; (d) none | **(a).** It protects 8-player readability and performance without making each capital a single point of failure in 1v1 |
+| 5 | **Cloak and detection** | (a) leave out; (b) add later as positional concealment (12.3) | **(a)** for this upgrade; revisit after M7 |
+| 6 | **Transports** | (a) leave out; (b) a recall beacon later; (c) a real transport | **(a)**, with (b) as the likely later answer |
+| 7 | **Weapons/Armor III** | (a) keep; (b) only behaviour research at tier 3 | **(a).** Players expect it; it is the cheapest late-game sink |
+| 8 | **Renaming existing units with name collisions** | (a) rename the Ravager in M4 (when the Grafter's sap spell arrives) and review the rest separately; (b) rename all collisions (Ravager, Lancer, Obelisk, Warden, Wasp Spire, Spawning Den, Archive, Prism) in one release; (c) rename nothing | **(a).** "Ravager" is a StarCraft II swarm unit name on our swarm faction, the strongest collision. Candidate names to check: Thrasher, Gorebrute, Hulkthorn. The others are common words in other uses; review them in a separate pass |
+| 9 | **Friendly fire** | (a) off everywhere; (b) on for Broadside | **(a).** Simpler for touch, the AI and readability |
+| 10 | **Default lobby setting after M7** | (a) Deep Tier for new skirmish and online games, Classic one click away; (b) keep Classic as default | **(a)**, only if the M7 gates pass |
+| 11 | **Campaign timing** | (a) skirmish and online first, campaign pass (M8) later; (b) hold everything for the campaign | **(a)** |
+| 12 | **Easy AI** | (a) always Classic; (b) Easy builds casters too | **(a).** Easy is for learning the basics |
+| 13 | **Online deploys** | (a) accept that each milestone deploy (M1-M8) ends running online games once; (b) only ship at quiet hours | **(a)**, announced in the changelog; M0 ends none |
+| 14 | **Hard AI fairness** | (a) dodge and cast only with human-like information and reaction (7.2); (b) Hard dodges everything it can | **(a).** Otherwise Breaker, Sower and Broadside almost never land against Hard |
+| 15 | **Repair limits** | (a) capitals repaired at 5 hp/s per Engineer, at most 2; shelled structures Shaken for 5 s; (b) no special rule | **(a).** Without it Engineers cancel siege and capitals (3.11, 5.4) |
+
+### 12.3 Sketch for later: positional concealment (if decision 5 says yes)
+
+- Put it on a **new Forge or neutral unit**, not on Thornkin or Lumen (the template risk).
+- Hidden only while still and not firing; revealed for 6 s after moving, firing or taking damage.
+- Every tower detects within its range; one on-demand reveal per faction (a cooldown on a structure).
+- The sim decides targetability with a per-entity team bitmask; render, picking, minimap and card use one shared
+  `seenBy()` helper. Enemies with vision see a faint shimmer.
+- The AI builds and escorts detection when it meets hidden units, or concealment beats Easy and Normal outright.
+- The campaign teaches it as a threat first.
+
+---
+
+## 13. Originality statement
+
+Rift Command is an original game. Other RTS games were used only as a reference for genre depth and design
+principles. Generic genre mechanics (energy, cooldowns, auras, deploy modes, artillery, slows, anti-heal, capitals,
+research) are used only as mechanics. No unit uses a name, ability name, faction, story, art or recognisable
+role-plus-signature combination from a commercial game. Every unit comes from this game's own fiction: the Forge are a
+drill corps of welders, cranes, pump rigs and repair docks; the Thornkin are a living thorn, root and seed swarm that
+drinks flux, answering to Old Marrow; the Lumen are crystal minds who work through resonance and focused light.
+
+Self-check used for every unit: (1) describe it in one sentence; if a genre fan would say "that's the ___ from ___",
+redesign; (2) it comes from its faction's fiction; (3) its silhouette differs from well-known units with the same role;
+(4) its name is a common English word or a coined compound not tied to one game's unit.
+
+**Name checks (revision 2).** Web searches on 2026-12-22 found no unit of these names in StarCraft I/II, Warcraft III,
+Stormgate, Command & Conquer, Age of Empires, Supreme Commander, Beyond All Reason or Zero-K: Fitter, Outrigger,
+Breaker, Dockbarge, Grafter, Burrback, Sower, Rootmaw, Cantor, Carillon, Heliostat, Lodestar, Crane Hall, Taproot,
+Lens Garden. The searches were shallow (combined queries); a final check per name is part of M3-M7. Names dropped in
+revision 2 because of real collisions: "Observatory" (a Brood War Protoss tech building), "Machine Works" (next to
+Brood War's Machine Shop add-on, which unlocked siege at the Factory), "Ironclad" (a Halo Wars 2 unit that absorbs
+damage for allies, and an Empire Earth III ship), "Gantry" (Supreme Commander 2's experimental factories, considered
+as a replacement and rejected), "Quillhound" (not a name collision, but its kit was StarCraft's Hydralisk), "Corrosive
+Bloom" (next to StarCraft II's Ravager and Corrosive Bile), "Shelter" (renamed Covering Light, also to avoid the
+existing `shelterOf()`). Existing names that collide are decision 8; the search also found that Stormgate's Celestial
+faction has a unit called Prism, the name of Lumen's supply structure.
+
+| Unit | One sentence | Why it is not a copy |
+|---|---|---|
+| **Fitter** | An infantry welder that mends machines on its own and bolts an area of allies into braced plate that halves blasts, at a speed cost | It heals machines only, on a cooldown, not people from energy, so it is not a medic. Blast-halving plate at a speed cost, cast by a crane-armed welder, is not a known kit |
+| **Outrigger** | A crane tractor that bolts its outrigger legs down into a ground-blind flak battery when flyers come | Not an air-to-ground transformer, not a walker that swaps anti-air ammo, not a siege tank: anchoring gives up all ground fire to gain anti-air. The crane rig is Forge's pump-lifting industry |
+| **Breaker** | A slow mortar walker whose drill-charge shells land after a visible flight; strong against structures, weak against moving units, with a dead zone and no deploy | Deliberately not a tracked tank that sieges into long-range splash against armies. Generic artillery in a two-legged mortar-plant shape, from Forge mining charges |
+| **Dockbarge** | A flying repair-dock barge, built at a crane hall, that mends the machines below it, shoots ground only and calls one marked barrage | No teleport, no single big cannon shot, no launched or dropped units, not a zeppelin bomber, not built at the air producer. Its identity is the repair gantry, from the Long Haul fiction |
+| **Grafter** | A gardener-beast whose aura speeds regeneration and whose rotting sap softens armour and spoils repairs in an area | No root net, mind control, burrowing, pull, blinding cloud, larva injection or ground carpet. Armour-and-repair rot plus a regeneration aura is not a known kit |
+| **Burrback** | A quick burr-covered beast whose low-damage burrs stick and slow ground and air targets so the swarm can catch them | Not a spine-throwing serpent and not the swarm's ranged damage core (that stays the Spitter); no range upgrade, no burrow, no blink. Seed burrs come from the root-and-seed fiction |
+| **Sower** | A siege beast that flings seed pods which grow into thorn brambles that ignore armour and grind structures | A lingering, growing zone from a siege unit's own attack, not a delayed single burst, a burrowed spine line, or spawned minions |
+| **Rootmaw** | A slow root-knot capital with short draining tendrils and a crowd-triggered ring of thorns | Not a tusked melee cleaver and not a charger (it is slower than every enemy line unit); it spawns nothing and is ground-bound. Drain plus shed thorns in a root body tied to Old Marrow |
+| **Cantor** | A crystal singer that re-tunes allied shields on its own and casts a tone that stops regeneration in an area | No damage storm, no draining enemy energy, no merging into a bigger being, no barriers or illusions. Its automatic shield top-up is a walking caster ability, not a structure; the bell-headed singer comes from the Accord's chime fiction |
+| **Carillon** | A walking cluster of crystal bells that rings, striking every small enemy close to it | Not a merged energy being, not a tall walker with sweeping beams, not a flame unit. A self-centred ring from bells matches the Resonator and Chime Deep names |
+| **Heliostat** | A crystal walker that unfolds into a mirror field and focuses a long single-target beam on structures | Single target, no splash, no chaining or splitting beams, no damage ramp, ground-bound and not a capital |
+| **Lodestar** | A floating crystal star that, while it holds still, takes part of the damage dealt to its escort into its own shields, and flares to burn small enemies around it | No cloak field, no recall, no time stop, no launched fighters, no long-range siege. Cover works only while settled and comes from the Accord's "light that shelters" fiction. Its shape is a many-pointed star, not a disc |
+| Crane Hall, Taproot, Lens Garden | Tier-3 structures | Plain words and compounds; no known building of these names in the reference games |
+
+Ability names (Weld, Brace, Broadside, Field Dock, Quickening, Rotsap, Burrs, Shed Thorns, Drain, Refrain, Shatter
+Tone, Ring, Covering Light, Flare) are plain descriptive words. None of the ability names on the genre study's
+do-not-copy list appears.
+
+---
+
+## Appendix A. Review log (revision 2)
+
+Outcomes: **done** (applied as suggested), **changed** (applied in another form, reason given), **rejected** (reason
+given).
+
+### A.1 Originality, player experience and balance review
+
+| # | Finding | Outcome |
+|---|---|---|
+| 1 | Quillhound is the Hydralisk kit | **changed.** Replaced by the Burrback: low damage, short range (4.5), slow as its whole identity, no range research; the Spitter stays the ranged core. It still hits air (the critic's option b removed air), because slowing flyers into Spitters is its main job and with 7 dps it is not an anti-air core |
+| 2 | "Corrosive Bloom" next to "Ravager" | **done.** Renamed Rotsap; Ravager rename is decision 8, recommended in M4 |
+| 3 | "Observatory", "Machine Works" | **done.** Lens Garden and Crane Hall |
+| 4 | Two cards break the 9-slot rule | **done.** Passives moved to the entity card (unit cards at most 7); Advanced build page in Deep Tier; card-slots test extended |
+| 5 | Engineer repair on the capital and tower lines | **done.** Capital repair cap (5 hp/s, at most 2 Engineers) and Shaken from siege weapons; turtle numbers re-stated with repair |
+| 6 | Hard cast gate not achievable | **done.** Gate is a share of affordable casts |
+| 7 | Rootmaw counters need kiting the speeds do not allow | **done.** Speed 2.0, drain 30 %, hp 1100; hand numbers re-done; M7 lab |
+| 8 | Brace widens Forge > Thornkin | **done.** Brace halves blast damage instead of adding armour |
+| 9 | Tools widen winning matchups | **done, one part changed.** Gate forbids winning totals growing; Long Barrels +0.5; Broadside 40 to units; Thick Sap replaced by Bark Hide; Seared no longer stops repair or Weld; Quillhound gone. Changed: the Dockbarge still cannot hit air (two weapons are out of scope, 3.13); Forge's answer to the Lodestar is Outriggers under the Field Dock. Resonant Shields kept, left to the gate |
+| 10 | Thornkin has no anti-sustain | **done.** Rotted halves repair, Weld, Mend and Field Dock |
+| 11 | Air capitals and area powers wipe worker lines | **done.** Workers take half from new area sources, no light bonus on workers, worker alert |
+| 12 | Hard dodging and casting superhuman | **done.** Vision limit, 12-tick reaction on the AI cadence, half cap, no status-spell dodging, casts only at seen points, dodge-rate lab |
+| 13 | Fitter close to the Brood War Medic | **done.** Weld: mech only, on a cooldown |
+| 14 | Reserve rule makes healing invisible | **done.** Reserve rule removed; automatic abilities use cooldowns, no energy |
+| 15 | Ironclad fills the Battlecruiser slot; name used | **done.** Renamed Dockbarge (Gantry rejected: Supreme Commander 2); trained at the Crane Hall; the ground option stays decision 3 |
+| 16 | Lodestar close to the Mothership; hand-over undefined | **done.** Cover only while settled; limit is a shared pinnacle rule; hand-over defined |
+| 17 | Outrigger self-anchoring traps players | **done.** Anchors only with air near and no ground threat; packs against ground; Hold freezes the form |
+| 18 | Carillon dead weight | **done.** Trigger 2.5, ring 3 with full damage within 1.5; niche accepted and its adoption gated |
+| 19 | "Breaker needs a spotter" is wrong | **done.** Spotter fiction dropped; sight ≥ range rule; Spotter Optics replaced by Fast Fuses |
+| 20 | Borderline roles (Rootmaw, Carillon, Refrain) | **done** as a note: signatures kept strong; Rootmaw slowed |
+| 21 | Name searches shallow | **done.** Re-checked; one more collision found (Gantry); per-name check kept in M3-M7 |
+| 22 | Doc inconsistencies | **done.** Broadside is one ring everywhere; Rootmaw fiction now "drinks the life" (hp only). The calculator file is scratch and not part of the plan; its Breaker bonus is superseded by 4.1 |
+| 23 | Tier 3 needs a second base | **done.** Stated as design, Normal timing adjusted, adoption gate per map size |
+| 24 | Readability with many capitals | **done.** 75 % alpha over ground units; 1 per type on 5+ player maps (decision 4) |
+| 25 | Campaign Rootmaw against Easy players | **done.** Scaled by difficulty in 9.2 |
+| 26 | Hash per-research levels | **done.** 3.2 and 10.2 |
+
+### A.2 Engineering feasibility review
+
+| # | Finding | Outcome |
+|---|---|---|
+| 1 | Tech setting needs server changes | **done.** 3.12, 10.1, `rooms.test`, both screens, DESIGN §3 |
+| 2 | Classic must be the default when absent | **done.** `game.tech`; campaign untouched until M8; per-seat grants for M8 |
+| 3 | `tier: 'classic'` ignored; takeover gets no tune | **done.** Integer `tier` key with range and per-level default; tier derived in `think()` |
+| 4 | Weaponless units crash the AI | **done.** Every form armed (token weapon) plus guards and an ai-micro case |
+| 5 | Minimum-range units get stuck | **done.** `inMin` in every order kind, step-away for mobile units, tests |
+| 6 | Deployed forms pushed, chase, leash | **done.** Hold-like behaviour; order interception; pack-first keeps the queue |
+| 7 | Gate fails on today's Classic | **done.** Baseline in M0, relative gates, Hard band 30-70 % |
+| 8 | Hard gate at 24 games is noise | **done.** 48 games per cell, 5 of 18 allowed outside |
+| 9 | "Byte-identical aimatch" impossible | **done.** `aimatch --hash` in M0 |
+| 10 | Hard fix changes the campaign | **done.** M2 re-runs the Deepbriar rows |
+| 11 | AI cannot build tier 3, respect limits, research new keys | **done.** Tech step, `trainBlock`, research fixes (7.1) |
+| 12 | AI loops fight self-anchoring | **done.** Loops skip deployed forms; switching needs no orders and no target |
+| 13 | Support routing churns flow fields | **done.** Snapped point, re-issue on change, plain move with leash |
+| 14 | Melee flag; `F` precomputed | **done.** `close` flag (keeps Classic identical; a 3-tile threshold would have caught the Wasp); `tactics()` reads `e.T` |
+| 15 | Smart cast picks the same caster twice | **done.** A pending cast of the same ability makes a unit ineligible; `Object.hasOwn` |
+| 16 | Touch cannot reuse `confirmGate` | **done.** New always-on two-step state with tests; right click cancels a cast mode |
+| 17 | Delayed hits cannot precompute damage | **done.** Per-victim damage at landing from `type` and `upw`; `ignoreArmor`; `shotOn` mirror |
+| 18 | Hash rules miss state | **done.** 10.2 |
+| 19 | Range above sight | **done.** Sight rule; Breaker 11, Sower 10; `vision.js` reads `e.T` |
+| 20 | `typeFor` cost and placement | **done.** Non-enumerable `e.T`, only research-changeable fields, hud signatures |
+| 21 | Performance gates tighter than noise | **done.** Relative, interleaved, CPU time, per-subsystem counters |
+| 22 | `data.test` needs more | **done.** Producer exception for forms, radius, bonus keys, upgrade table; `W()` conversions; `sec()` for energy and mode times |
+| 23 | Campaign save compatibility | **done.** Version 3 migration, integer tune knobs, `STRENGTH` values |
+| 24 | Shelter tie-break; 40 vs 35 % | **done.** Lowest id wins outright; 35 % everywhere |
+| 25 | Name clash with `shelterOf()` | **done.** Covering Light, `coverBy` |
+| 26 | Dodge delay finer than the AI cadence | **done.** Defined on hit age at the next think |
+| 27 | Machine Works has nothing to research in phase 1 | **changed.** The Crane Hall now trains the Dockbarge (M7) and researches nothing; in M3 it is only the gate for W/A III and the Breaker. Accepted as is |
+| 28 | Smaller items (`up` not `tech`, exact limit count, docs list) | **done.** 6, 3.11, 11.1 |
