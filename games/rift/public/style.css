@@ -655,9 +655,9 @@ html.touchui[data-layout="phoneL"] #mmWrap { position: fixed; left: calc(6px + v
 html.touchui[data-layout="phoneL"] #card { position: fixed; right: calc(6px + var(--sar)); bottom: calc(6px + var(--sab)); width: 164px; height: 152px;
   grid-template-columns: repeat(3, 1fr); grid-template-rows: none; grid-auto-rows: 44px; align-content: start; }
 html.touchui[data-layout="phoneL"] #groups { left: calc(6px + var(--sal)); bottom: calc(120px + var(--sab)); display: grid; grid-template-columns: 52px 52px; }
-html.touchui[data-layout="phoneL"] #rail { right: calc(6px + var(--sar)); bottom: calc(162px + var(--sab)); width: 164px; display: grid; grid-template-columns: 1fr 1fr;
+html.touchui[data-layout="phoneL"] #rail { right: calc(6px + var(--sar)); bottom: calc(162px + var(--sab)); width: 164px; display: grid; grid-template-columns: 1fr 1fr 1fr;
   border-bottom: 2px solid #8aa0b8; }
-html.touchui[data-layout="phoneL"] .rb { width: auto; flex-direction: row; gap: 5px; padding: 0 4px; }
+html.touchui[data-layout="phoneL"] .rb { width: auto; }
 html.touchui[data-layout="phoneL"] #strip, html.touchui[data-layout="phoneL"] #sheet { left: calc(120px + var(--sal)); right: calc(176px + var(--sar)); }
 html.touchui[data-layout="phoneL"] #strip { bottom: calc(6px + var(--sab)); }
 html.touchui[data-layout="phoneL"] #sheet { bottom: calc(60px + var(--sab)); }
@@ -688,12 +688,13 @@ html.touchui[data-layout="phoneP"] #chatWrap { left: calc(6px + var(--sal)); rig
   html.touchui[data-layout="phoneP"] #sheet, html.touchui[data-layout="phoneP"] #rail { bottom: calc(218px + var(--sab)); }
   html.touchui[data-layout="phoneP"] .cmd .cost .fx { display: none; }
 }
-/* a short screen: the rail keeps Select, Army and Clear; Idle, Alert and Queue move behind ⋯ (an overlay) */
+/* a short screen: the rail keeps Select, Army and Clear; Idle, Alert, Queue and Rings move behind ⋯ (an overlay); the
+   upright portrait rail of seven needs 700 px */
 @media (max-height: 359px) {
   html.touchui[data-layout="phoneL"] .rmore { display: none; }
   html.touchui[data-layout="phoneL"] #moreBtn { display: flex; }
 }
-@media (max-height: 619px) {
+@media (max-height: 699px) {
   html.touchui[data-layout="phoneP"] .rmore { display: none; }
   html.touchui[data-layout="phoneP"] #moreBtn { display: flex; }
 }
@@ -731,6 +732,10 @@ html.touchui[data-layout^="phone"] #tutPanel.touch:not(.open):has(#tutControl[hi
 /* the tablet lane stack is centred, min(560px, 100vw - 760px) wide: the objective at the top right stays clear of it */
 html.touchui:not([data-layout^="phone"]) #objective { max-width: min(360px, calc(50vw - min(280px, 50vw - 380px) - 20px - var(--sar))); }
 #ctlRow .seg { flex-wrap: wrap; justify-content: flex-end; }
+/* the ring settings (Range rings: All, Selection, Off; Sight rings: On, Off) */
+.setrow[hidden] { display: none; }
+#ringRow .seg, #sightRow .seg { flex-wrap: wrap; justify-content: flex-end; }
+#ringRow .seg button, #sightRow .seg button { min-width: 56px; padding: 4px 10px; }
 /* the pause menu on a landscape phone: two columns (play on the left, controls and leaving on the right), so
    Surrender and Quit stay on a 390 px high screen; it still scrolls on smaller ones */
 html.touchui[data-layout="phoneL"] #menu { padding-top: calc(8px + var(--sat)); padding-bottom: calc(8px + var(--sab)); }
@@ -742,4 +747,7 @@ html.touchui[data-layout="phoneL"] #menuResume, html.touchui[data-layout="phoneL
 html.touchui[data-layout="phoneL"] #silentHint { grid-column: 1; margin: 0; }
 html.touchui[data-layout="phoneL"] #ctlRow, html.touchui[data-layout="phoneL"] #menuSurrender, html.touchui[data-layout="phoneL"] #surConfirm,
 html.touchui[data-layout="phoneL"] #menuQuit { grid-column: 2; margin: 0; }
+/* the ring settings side by side under both columns (row 6: after Sound and its hint, and after Quit) */
+html.touchui[data-layout="phoneL"] #ringRow { grid-column: 1; grid-row: 6; margin: 0; }
+html.touchui[data-layout="phoneL"] #sightRow { grid-column: 2; grid-row: 6; margin: 0; }
 html.touchui[data-layout="phoneL"] #ctlRow > span { display: none; }

@@ -8,10 +8,11 @@
 import { TYPES } from '../sim/data.js';
 import { TILE } from '../sim/math.js';
 import { shade } from './terrain.js';
-import { TAU, LIGHT, Kit, cache, budget, beginFrame, clock, zBucket, ZB, canvas, silhouette, glowSprite, blobShadow, hash, css, tint } from './art-kit.js';
+import { TAU, LIGHT, Kit, cache, budget, beginFrame, clock, zBucket, ZB, canvas, silhouette, glowSprite, blobShadow, hash, css, tint, teamTone } from './art-kit.js';
 import { MODELS } from './art-units.js';
+import { lightness } from './palette.js';
 import { BKit, K } from './art-bkit.js';
-import { drawBuildingSprite, drawBuildingIcon } from './art-buildings.js';
+import { drawBuildingSprite, drawBuildingIcon, renderBuildingLook } from './art-buildings.js';
 export { shade };
 
 export function lerpAngle(a, b, t) {
@@ -26,9 +27,38 @@ const DIRS = 32;
 const STEP = TAU / DIRS;
 const lastAng = new Map();
 
-/** draw one look of a unit into a new canvas; r = radius in px */
+/**
+ * Far zoom (FAR_ZOOM): a unit is only a few pixels across, so its look is washed in the team colour (hue and
+ * saturation of the team colour over the model's own light and shade, then lifted toward it) and the team colour is
+ * the dominant fill; the shape still tells the unit. Done once per cached look.
+ */
+export const FAR_ZOOM = 20;
+let washC = null;
+function farWash(g, size, color) {
+  if (!washC || washC.width < size) washC = canvas(Math.max(size, 128), Math.max(size, 128));
+  const w = washC.getContext('2d');
+  w.setTransform(1, 0, 0, 1, 0, 0);
+  w.globalCompositeOperation = 'source-over';
+  w.clearRect(0, 0, size, size);
+  w.drawImage(g.canvas, 0, 0, size, size, 0, 0, size, size);
+  w.globalCompositeOperation = 'source-in';
+  w.fillStyle = css(teamTone(color));
+  w.fillRect(0, 0, size, size);
+  g.save();
+  g.setTransform(1, 0, 0, 1, 0, 0);
+  g.globalCompositeOperation = 'color';
+  g.globalAlpha = 0.8;
+  g.drawImage(washC, 0, 0, size, size, 0, 0, size, size);
+  // light team colours need more lift: yellow on dark steel would read olive
+  g.globalCompositeOperation = 'source-atop';
+  g.globalAlpha = 0.3 + 0.9 * Math.max(0, lightness(color) - 0.7);
+  g.drawImage(washC, 0, 0, size, size, 0, 0, size, size);
+  g.restore();
+}
+
+/** draw one look of a unit into a new canvas; r = radius in px; far: the far-zoom look (farWash) */
 let scratch = null;
-function renderUnit(t, color, ang, frame, cargo, r, shadow = true) {
+function renderUnit(t, color, ang, frame, cargo, r, shadow = true, far = false) {
   const T = TYPES[t], M = MODELS[t];
   r *= M.scale || 1;
   const half = Math.ceil(r * M.ext + 2);
@@ -48,6 +78,7 @@ function renderUnit(t, color, ang, frame, cargo, r, shadow = true) {
   g.rotate(ang);
   g.scale(r, r);
   M.draw(new Kit(g, ang, 1 / r), color, frame, cargo);
+  if (far) farWash(g, size, color);
   if (flat) return { c: body, half };
   const out = canvas(size, size);
   const o = out.getContext('2d');
@@ -61,7 +92,9 @@ function renderUnit(t, color, ang, frame, cargo, r, shadow = true) {
   return { c: out, half };
 }
 
+// `color` in the keys and the look functions below is the team colour, with '~' appended for the far-zoom look
 const ukey = (t, color, dir, frame, cargo, zb) => `u|${t}|${color}|${dir}|${frame}|${cargo}|${zb}`;
+const lookColor = (color, far) => (far ? color + '~' : color);
 
 // Fully lit renders are made for every 4th facing ("masters"); the facings between are the nearest master turned
 // by up to 22.5 degrees (the light error is invisible) plus their own drop shadow, which is ~10x cheaper.
@@ -74,7 +107,8 @@ function unitSprite(t, color, dir, frame, cargo, zb, idle = false) {
   const mk = `um|${t}|${color}|${m}|${frame}|${cargo}|${zb}`;
   let mb = cache.get(mk);
   if (!mb) {
-    const { c, half } = renderUnit(t, color, m * STEP, frame, cargo, r, false);
+    const far = color.endsWith('~');
+    const { c, half } = renderUnit(t, far ? color.slice(0, -1) : color, m * STEP, frame, cargo, r, false, far);
     mb = cache.put(mk, c, half, half);
   }
   const half = mb.ax, size = half * 2;
@@ -152,6 +186,9 @@ function unitLook(t, color, dir, frame, cargo, zb) {
         if (v) return v;
       }
     if (frame) return unitLook(t, color, dir, 0, cargo, zb);
+    // crossing the far-zoom line: the other look (near or far) of the same step until this one is drawn
+    const other = cache.get(ukey(t, color.endsWith('~') ? color.slice(0, -1) : color + '~', dir, 0, cargo, zb));
+    if (other) return other;
     // after a zoom: the same look cached at another zoom step, scaled (v.zb says which)
     const i = ZB.indexOf(zb);
     for (let d = 1; d < ZB.length; d++)
@@ -188,8 +225,8 @@ function rotorSprite(zb) {
   return cache.put(key, c, R, R);
 }
 
-/** unit centred at screen (x, y); z px per tile; ang facing (0 = +x) */
-export function drawUnit(ctx, e, T, x, y, z, color, ang, now, moving) {
+/** unit centred at screen (x, y); z px per tile; ang facing (0 = +x); far: the far-zoom look (team-washed) */
+export function drawUnit(ctx, e, T, x, y, z, color, ang, now, moving, far = false) {
   beginFrame(now);
   const M = MODELS[e.t];
   const r = (T.radius / TILE) * z;
@@ -206,7 +243,7 @@ export function drawUnit(ctx, e, T, x, y, z, color, ang, now, moving) {
     if (lastAng.size > 4000) lastAng.clear();
     lastAng.set(e.id, ang);
   }
-  const v = unitLook(e.t, color, dir, frame, cargo, zb);
+  const v = unitLook(e.t, lookColor(color, far), dir, frame, cargo, zb);
   if (!v) {
     ctx.fillStyle = 'rgba(0,0,0,0.3)';
     ctx.beginPath(); ctx.arc(x + r * 0.15, y + r * 0.2, r * 0.75, 0, TAU); ctx.fill();
@@ -258,15 +295,16 @@ export function drawUnit(ctx, e, T, x, y, z, color, ang, now, moving) {
 }
 
 /** queue the standing and first moving look of every unit of each player's faction for zoom z (idle time) */
-export function prewarmUnits(players, z) {
+export function prewarmUnits(players, z, far = false) {
   const zb = zBucket(z);
-  for (const [k, w] of pending) if (w[6] && w[4] !== zb) pending.delete(k);
+  for (const [k, w] of pending) if (w[6] && (w[4] !== zb || w[1].endsWith('~') !== far)) pending.delete(k);
   for (const p of players) {
     if (!p || !p.color) continue;
     for (const T of Object.values(TYPES)) {
       if (T.kind !== 'unit' || T.faction !== p.faction || !MODELS[T.id]) continue;
-      warm(T.id, p.color, 0, 0, zb, true);
-      if (MODELS[T.id].frames > 1) warm(T.id, p.color, 1, 0, zb, true);
+      const c = lookColor(p.color, far);
+      warm(T.id, c, 0, 0, zb, true);
+      if (MODELS[T.id].frames > 1) warm(T.id, c, 1, 0, zb, true);
     }
   }
 }
@@ -527,3 +565,37 @@ export function actionIconURL(action, color, size = 64) {
   iconCache.set(key, url);
   return url;
 }
+
+// ================================================================== debug: team-colour coverage
+/**
+ * Debug (#debug: window.__riftArt.coverage()): how much of each unit and structure shows the team colour. Every look
+ * is drawn twice, in two far-apart colours; a solid pixel counts as team-coloured when the two renders differ by more
+ * than `strong` (sum of RGB differences, of 765). Returns { id: fraction } for the given zoom step (px per tile).
+ */
+export function teamCoverage(zb = 47, strong = 150) {
+  const A = '#ff00ff', B = '#00c000';
+  const count = (ca, cb) => {
+    const w = ca.width, h = ca.height;
+    const da = ca.getContext('2d').getImageData(0, 0, w, h).data, db = cb.getContext('2d').getImageData(0, 0, w, h).data;
+    let solid = 0, team = 0;
+    for (let i = 0; i < da.length; i += 4) {
+      if (da[i + 3] < 170) continue;
+      solid++;
+      if (Math.abs(da[i] - db[i]) + Math.abs(da[i + 1] - db[i + 1]) + Math.abs(da[i + 2] - db[i + 2]) > strong) team++;
+    }
+    return solid ? team / solid : 0;
+  };
+  const out = {};
+  for (const T of Object.values(TYPES)) {
+    if (T.kind === 'unit' && MODELS[T.id]) {
+      const r = (T.radius / TILE) * zb;
+      out[T.id] = count(renderUnit(T.id, A, 0.4, 0, 0, r, false).c, renderUnit(T.id, B, 0.4, 0, 0, r, false).c);
+      out[T.id + ':far'] = count(renderUnit(T.id, A, 0.4, 0, 0, r, false, true).c, renderUnit(T.id, B, 0.4, 0, 0, r, false, true).c);
+    } else if (T.kind === 'building') {
+      out[T.id] = count(renderBuildingLook(T, A, zb, 'n'), renderBuildingLook(T, B, zb, 'n'));
+      out[T.id + ':build'] = count(renderBuildingLook(T, A, zb, 'c5'), renderBuildingLook(T, B, zb, 'c5'));
+    }
+  }
+  return out;
+}
+if (typeof location !== 'undefined' && location.hash.includes('debug') && globalThis.__riftArt) globalThis.__riftArt.coverage = teamCoverage;

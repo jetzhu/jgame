@@ -7,7 +7,7 @@
 // clock freezes them. Positions are world units (256 per tile); `h` is height above the ground (drawn upward).
 import { TYPES, SALVAGE_TIME } from '../sim/data.js';
 import { TILE } from '../sim/math.js';
-import { glow, flare, ring, band, muzzle, puff, plume, fire, flameTongue, flameBit, chunk, drop, decal } from './fx-sprites.js';
+import { glow, flare, ring, band, muzzle, puff, plume, wisp, fire, flameTongue, flameBit, chunk, drop, decal } from './fx-sprites.js';
 
 const V = TILE / 1000; // 1 tile per second, in world units per ms
 const G = (TILE * 18) / 1e6; // debris gravity: 18 tiles/s²
@@ -1221,11 +1221,16 @@ export class Effects {
   /**
    * Rising, widening puffs that drift with the wind: a smoke column from (x, y), U px per unit, n puffs per period
    * P ms; A scales the alpha. The smoke thins out (and so looks lighter) as it rises. Under load (L < 1) the column
-   * gets shorter rather than sparser: puffs fade out after L of their rise, and the big old ones are skipped.
+   * gets shorter rather than sparser: puffs fade out after L of their rise, and the big old ones are skipped. A slow
+   * column (long P for few puffs: light damage, steam) gets more, softer puffs (wisp()), so it reads as one trail.
    */
   smokeColumn(ctx, x, y, U, now, tone, a, tall, n, P, sd, A, L = 1) {
     ctx.globalCompositeOperation = 'source-over';
     const off = (sd % 997) / 997;
+    // a thin, slow column (a few puffs over a long period) showed them one by one: draw one soft wisp per ~340 ms
+    const ne = Math.round(P / 340), thin = ne >= n * 1.5;
+    if (thin) { a *= Math.pow(n / ne, 0.35); n = ne; }
+    const sprite = thin ? wisp : plume;
     for (let j = 0; j < n; j++) {
       const tt = now / P + j / n + off;
       const c = Math.floor(tt), ph = tt - c;
@@ -1235,11 +1240,11 @@ export class Effects {
       const drift = (0.3 * ph + 0.7 * ph * ph) * U * 1.8 * tall;
       const px = x + (r1 - 0.5) * U * 0.22 + drift * WIND_X + Math.sin(ph * 4 + r2 * 6) * U * 0.06;
       const py = y - rise + drift * WIND_Y;
-      const s = U * (0.55 + 1.15 * ph) * (0.8 + 0.4 * r2) * (0.75 + 0.25 * tall);
+      const s = U * (0.55 + 1.15 * ph) * (0.8 + 0.4 * r2) * (0.75 + 0.25 * tall) * (thin ? 1.4 : 1);
       const al = A * a * Math.min(1, ph * 6) * Math.pow(1 - ph / L, 0.75);
       if (al < 0.04) continue;
       ctx.globalAlpha = al;
-      ctx.drawImage(plume(tone, (c + j) & 3), px - s / 2, py - s / 2, s, s);
+      ctx.drawImage(sprite(tone, (c + j) & 3), px - s / 2, py - s / 2, s, s);
     }
   }
 
@@ -1247,7 +1252,7 @@ export class Effects {
   burn(ctx, x, y, z, now, sm, fi, seed, sc, aq, A = 1) {
     const U = z * sc, sd = (seed * 1e4) | 0;
     if (!fi) {
-      this.smokeColumn(ctx, x, y - U * 0.1, U * 0.85, now, 'soot', 0.3 + 0.25 * sm, 0.85, 5 + Math.round(2 * sm), 3600, sd, A, colL(aq));
+      this.smokeColumn(ctx, x, y - U * 0.1, U * 0.85, now, 'soot', 0.4 + 0.3 * sm, 0.85, 5 + Math.round(2 * sm), 3600, sd, A, colL(aq));
       return;
     }
     this.smokeColumn(ctx, x, y - U * (0.22 + 0.3 * fi), U * 1.1, now, 'soot', 0.95, 1 + 0.4 * fi, 9 + Math.round(4 * fi), 3400 - 600 * fi, sd, A, colL(aq));
@@ -1277,8 +1282,9 @@ export class Effects {
       const px = x + (r1 - 0.5) * U * 0.42 * (1 - ph * 0.4) + WIND_X * ph * ph * U * 0.4 + Math.sin(ph * 6 + r2 * 6) * U * 0.035;
       const py = y - U * 0.06 - rise;
       const q = U * (0.26 + 0.16 * fi) * (1 - ph * 0.75) * (ph < 0.1 ? 0.5 + ph * 5 : 1);
-      ctx.globalAlpha = A * (st === 2 ? (0.7 * (1 - ph)) / 0.3 : st === 1 ? 0.65 - (ph - 0.38) : 0.75);
-      ctx.drawImage(flameBit(st), px - q * 0.3, py - q * 0.7, q * 0.6, q);
+      ctx.globalAlpha = A * (st === 2 ? (0.7 * (1 - ph)) / 0.3 : st === 1 ? 0.65 - (ph - 0.38) : 0.55);
+      const qw = st ? q * 0.6 : q * 0.46; // hot licks are slimmer: stacked over the flame they made a bright core
+      ctx.drawImage(flameBit(st), px - qw / 2, py - q * 0.7, qw, q);
     };
     ctx.globalCompositeOperation = 'source-over';
     for (let j = 0; j < m; j++) lick(j, true);
@@ -1301,10 +1307,10 @@ export class Effects {
     }
     ctx.globalCompositeOperation = 'lighter';
     for (let j = 0; j < m; j++) lick(j, false);
-    // white-yellow heart
-    s = U * (0.3 + 0.2 * fi) * (0.85 + 0.3 * fl);
-    ctx.globalAlpha = A * (0.18 + 0.2 * fl);
-    ctx.drawImage(glow('255,170,60', true), x - s / 2, y - s * 0.55, s, s * 0.7);
+    // the hot base: a low, wide band of light where the flames rise (a round heart read as a bright blob up close)
+    s = U * (0.42 + 0.25 * fi) * (0.85 + 0.3 * fl);
+    ctx.globalAlpha = A * (0.12 + 0.14 * fl);
+    ctx.drawImage(glow('255,170,60', true), x - s / 2, y - s * 0.3, s, s * 0.36);
     // embers: carried up and downwind, twinkling
     const ne = Math.round((2 + 5 * fi) * aq);
     const er = Math.max(2, U * 0.075);

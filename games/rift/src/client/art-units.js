@@ -4,11 +4,14 @@
 //   draw(k, team, frame, cargo): frame 0 = idle, 1..frames = gait/flap phases; cargo 0 none, 1 ore, 2 flux.
 //   ext: sprite half-size in radii; frames: animation frame count; hover: floats (own soft shadow, bobs live);
 //   h: height for the drop shadow length.
-import { TAU, Kit, pPoly, pBlob, pEll, pRect, sym, regular, tint, mixc, rgbOf, css, teamTone } from './art-kit.js';
+// Team colour covers roughly a quarter to a third of every model (armour, carapace, crystals), measured with
+// window.__riftArt.coverage() in a #debug page; accents that could be mistaken for a team colour (Thornkin amber,
+// Lumen teal and violet, Forge hazard yellow) come from accents(team) and step aside for a close team colour.
+import { TAU, Kit, pPoly, pBlob, pEll, pRect, sym, regular, tint, mixc, rgbOf, css, teamTone, accents } from './art-kit.js';
 
 // ---- palettes
 const STEEL = '#69727c', GUN = '#3c434c', DARK = '#23282e', OLIVE = '#5e6a3c', OLIVE_D = '#434d2a';
-const HAZARD = '#f2a51f', GLASS = '#8fe6ff', HOT = '#ff9a3c';
+const GLASS = '#8fe6ff', HOT = '#ff9a3c';
 const BONE = '#dccfa8', BONE_D = '#a8996f', FLESH = '#56692f', FLESH_D = '#33401c', AMBER = '#ffad2e', SINEW = '#7d8f3c';
 const PEARL = '#e8edf2', SILVER = '#aeb9c6', TEAL = '#5ff2e2', VIOLET = '#a88cff';
 const ORE = '#f0a03a', FLUX = '#7dff8e';
@@ -39,26 +42,28 @@ function cargoBack(k, cargo, x, y, s = 1) {
 const f_worker = {
   icon: 1.35, scale: 1.2, ext: 1.75, frames: 2, gait: 160, h: 0.8,
   draw(k, team, f, cargo) {
-    const T = teamTone(team);
+    const T = teamTone(team), A = accents(T);
     boots(k, f, 0.27, 0.22);
     // tool rig on the back: team-coloured frame with gas tanks
     k.solid(pRect(-0.95, -0.52, 0.62, 1.04, 0.14), T, { R: 0.6, x: -0.64 });
-    k.solid(pRect(-0.95, -0.12, 0.62, 0.24, 0.05), HAZARD, { R: 0.3, x: -0.64, bev: 0.04 });
-    k.stripes(pRect(-0.93, -0.1, 0.58, 0.2), HAZARD, DARK, 0.07);
+    k.solid(pRect(-0.95, -0.12, 0.62, 0.24, 0.05), A.hazard, { R: 0.3, x: -0.64, bev: 0.04 });
+    k.stripes(pRect(-0.93, -0.1, 0.58, 0.2), A.hazard, DARK, 0.07);
     k.solid(pEll(-0.72, -0.32, 0.17, 0.13), STEEL, { R: 0.17, x: -0.72, y: -0.32, lift: 0.05 });
     k.solid(pEll(-0.72, 0.32, 0.17, 0.13), STEEL, { R: 0.17, x: -0.72, y: 0.32, lift: 0.05 });
     // shoulders / torso armour
     k.solid(pBlob([0.25, -0.2, 0.15, -0.58, -0.3, -0.62, -0.42, 0, -0.3, 0.62, 0.15, 0.58, 0.25, 0.2]), OLIVE, { R: 0.6, x: -0.05, lift: 0.06 });
+    // team shoulder pads
+    for (const s of [-1, 1]) k.solid(pBlob([0.16, s * 0.3, 0.1, s * 0.6, -0.28, s * 0.62, -0.34, s * 0.3]), T, { R: 0.35, x: -0.08, y: s * 0.45, lift: 0.04, gloss: 0.3 });
     k.groove(-0.32, -0.4, -0.32, 0.4);
     // arms: welding tool forward on the right, manipulator on the left
     k.tube([0.0, 0.48, 0.42, 0.42, 0.78, 0.3], 0.16, STEEL);
     k.solid(pRect(0.68, 0.18, 0.3, 0.2, 0.05), GUN, { R: 0.2, x: 0.83, y: 0.28 });
     k.glow(1.02, 0.28, 0.22, GLASS, 0.9);
     k.tube([0.0, -0.48, 0.38, -0.5, 0.6, -0.36], 0.14, STEEL);
-    k.tube([0.6, -0.36, 0.78, -0.42], 0.07, HAZARD);
-    k.tube([0.6, -0.36, 0.78, -0.28], 0.07, HAZARD);
+    k.tube([0.6, -0.36, 0.78, -0.42], 0.07, A.hazard);
+    k.tube([0.6, -0.36, 0.78, -0.28], 0.07, A.hazard);
     // hard hat with visor
-    k.sphere(0.1, 0, 0.3, HAZARD, { gloss: 0.5, lift: 0.08 });
+    k.sphere(0.1, 0, 0.3, A.hazard, { gloss: 0.5, lift: 0.08 });
     k.solid(pPoly([0.36, -0.15, 0.4, 0, 0.36, 0.15, 0.25, 0.1, 0.25, -0.1]), DARK, { R: 0.15, x: 0.32, bev: 0, ol: 0 });
     k.glass(pPoly([0.37, -0.11, 0.39, 0, 0.37, 0.11, 0.29, 0.07, 0.29, -0.07]), 0.33, 0, 0.12);
     cargoBack(k, cargo, -0.62, 0, 1.15);
@@ -99,16 +104,17 @@ const f_rifle = {
 const f_gren = {
   icon: 1.2, scale: 1.12, ext: 1.55, frames: 2, gait: 170, h: 0.85,
   draw(k, team, f) {
-    const T = teamTone(team);
+    const T = teamTone(team), A = accents(T);
     boots(k, f, 0.3, 0.2);
     // ammo drums on the back
     k.solid(pRect(-0.9, -0.55, 0.42, 1.1, 0.12), GUN, { R: 0.6, x: -0.7 });
     for (const s of [-1, 1]) {
       k.solid(pEll(-0.68, s * 0.3, 0.2, 0.2), STEEL, { R: 0.2, x: -0.68, y: s * 0.3, lift: 0.06 });
-      k.solid(pEll(-0.68, s * 0.3, 0.11, 0.11), HAZARD, { R: 0.11, x: -0.68, y: s * 0.3, bev: 0.03 });
+      k.solid(pEll(-0.68, s * 0.3, 0.11, 0.11), A.hazard, { R: 0.11, x: -0.68, y: s * 0.3, bev: 0.03 });
     }
     // heavy torso
     k.solid(pRect(-0.55, -0.62, 0.82, 1.24, 0.2), STEEL, { R: 0.7, x: -0.14, lift: 0.06 });
+    k.solid(pRect(-0.44, -0.3, 0.56, 0.5, 0.1), T, { R: 0.4, x: -0.16, y: -0.05, bev: 0.05, gloss: 0.25 });
     k.groove(-0.15, -0.55, -0.15, 0.55);
     k.rivet(-0.42, -0.45); k.rivet(-0.42, 0.45); k.rivet(0.15, -0.45);
     // angular team shoulder plates
@@ -118,7 +124,7 @@ const f_gren = {
     // drum launcher on the right shoulder: fat barrel with hazard band
     const lp = pRect(-0.35, 0.36, 1.45, 0.36, 0.08);
     k.solid(lp, GUN, { R: 0.6, x: 0.35, y: 0.54, lift: 0.12 });
-    k.stripes(pRect(0.72, 0.38, 0.22, 0.32), HAZARD, DARK, 0.06);
+    k.stripes(pRect(0.72, 0.38, 0.22, 0.32), A.hazard, DARK, 0.06);
     k.solid(pEll(1.1, 0.54, 0.07, 0.15), '#0d0f12', { R: 0.1, x: 1.1, y: 0.54, bev: 0, ol: 0 });
     k.solid(pEll(-0.05, 0.54, 0.2, 0.22), STEEL, { R: 0.22, x: -0.05, y: 0.54, bev: 0.05 });
     // helmet
@@ -130,7 +136,7 @@ const f_gren = {
 const f_walker = {
   ext: 1.5, frames: 4, h: 1.1,
   draw(k, team, f) {
-    const T = teamTone(team);
+    const T = teamTone(team), A = accents(T);
     const a = phase(f);
     // four legs, diagonal pairs stepping
     const legs = [[0.32, -0.32, 0.78, -0.86, 0], [0.32, 0.32, 0.78, 0.86, Math.PI], [-0.38, -0.34, -0.72, -0.88, Math.PI], [-0.38, 0.34, -0.72, 0.88, 0]];
@@ -149,7 +155,7 @@ const f_walker = {
     // team armour plates on the flanks
     k.solid(pPoly([0.5, -0.44, -0.34, -0.54, -0.5, -0.28, 0.32, -0.26]), T, { R: 0.45, x: 0, y: -0.4, gloss: 0.25 });
     k.solid(pPoly([0.5, 0.44, -0.34, 0.54, -0.5, 0.28, 0.32, 0.26]), T, { R: 0.45, x: 0, y: 0.4, gloss: 0.25 });
-    k.stripes(pPoly([0.74, 0, 0.6, -0.36, 0.52, -0.3, 0.64, 0, 0.52, 0.3, 0.6, 0.36]), HAZARD, DARK, 0.06);
+    k.stripes(pPoly([0.74, 0, 0.6, -0.36, 0.52, -0.3, 0.64, 0, 0.52, 0.3, 0.6, 0.36]), A.hazard, DARK, 0.06);
     // exhausts
     for (const s of [-1, 1]) {
       k.solid(pEll(-0.6, s * 0.17, 0.09, 0.09), DARK, { R: 0.09, x: -0.6, y: s * 0.17, bev: 0.02 });
@@ -163,7 +169,8 @@ const f_walker = {
     k.tube([0.15, 0.11, 1.35, 0.11], 0.13, DARK, { cap: 'butt', lift: 0.15 });
     k.solid(pRect(1.2, -0.2, 0.18, 0.4, 0.04), GUN, { R: 0.2, x: 1.29, bev: 0.04 });
     k.solid(pPoly(regular(-0.05, 0, 0.36, 8, Math.PI / 8)), STEEL, { R: 0.38, x: -0.05, lift: 0.14, gloss: 0.3 });
-    k.solid(pRect(-0.3, -0.12, 0.3, 0.24, 0.05), T, { R: 0.2, x: -0.15, bev: 0.04 });
+    k.solid(pPoly(regular(-0.05, 0, 0.28, 8, Math.PI / 8)), T, { R: 0.3, x: -0.05, bev: 0.05, gloss: 0.3 });
+    k.solid(pRect(-0.3, -0.12, 0.3, 0.24, 0.05), tint(T, -0.35), { R: 0.2, x: -0.15, bev: 0.04 });
     k.rivet(0.15, -0.2); k.rivet(0.15, 0.2);
   },
 };
@@ -171,11 +178,11 @@ const f_walker = {
 const f_hawk = {
   ext: 1.45, frames: 1, h: 0,
   draw(k, team) {
-    const T = teamTone(team);
+    const T = teamTone(team), A = accents(T);
     // tail boom and tail fan
     k.solid(pPoly([-0.3, -0.1, -1.12, -0.06, -1.12, 0.06, -0.3, 0.1]), GUN, { R: 0.5, x: -0.7 });
-    k.solid(pPoly([-0.95, -0.06, -1.18, -0.38, -1.26, -0.36, -1.14, 0.06]), STEEL, { R: 0.2, x: -1.1, y: -0.15 });
-    k.solid(pPoly([-0.95, 0.06, -1.18, 0.38, -1.26, 0.36, -1.14, -0.06]), STEEL, { R: 0.2, x: -1.1, y: 0.15 });
+    k.solid(pPoly([-0.95, -0.06, -1.18, -0.38, -1.26, -0.36, -1.14, 0.06]), T, { R: 0.2, x: -1.1, y: -0.15 });
+    k.solid(pPoly([-0.95, 0.06, -1.18, 0.38, -1.26, 0.36, -1.14, -0.06]), T, { R: 0.2, x: -1.1, y: 0.15 });
     k.solid(pEll(-1.05, 0.0, 0.08, 0.2), DARK, { R: 0.1, x: -1.05, bev: 0.02 });
     // stub wings with gun pods (team colour)
     k.solid(pPoly([0.25, -0.2, 0.1, -0.86, -0.22, -0.86, -0.18, -0.2]), T, { R: 0.6, x: 0, y: -0.5, gloss: 0.25 });
@@ -183,12 +190,12 @@ const f_hawk = {
     for (const s of [-1, 1]) {
       k.solid(pRect(-0.22, s * 0.82 - 0.08, 0.62, 0.16, 0.07), GUN, { R: 0.3, x: 0.08, y: s * 0.82, lift: 0.05 });
       k.tube([0.38, s * 0.82, 0.56, s * 0.82], 0.06, DARK, { cap: 'butt' });
-      k.stripes(pRect(-0.2, s * 0.55 - 0.05, 0.38, 0.1), HAZARD, DARK, 0.05);
+      k.stripes(pRect(-0.2, s * 0.55 - 0.05, 0.38, 0.1), A.hazard, DARK, 0.05);
     }
     // fuselage
     const body = pPoly(sym([1.08, 0, 0.88, -0.17, 0.5, -0.29, -0.05, -0.3, -0.38, -0.16]));
     k.solid(body, STEEL, { R: 0.7, x: 0.3, lift: 0.05, gloss: 0.3 });
-    k.solid(pPoly(sym([0.35, -0.08, -0.35, -0.08])), T, { R: 0.3, x: 0, bev: 0.03 });
+    k.solid(pPoly(sym([0.42, -0.13, -0.36, -0.13])), T, { R: 0.3, x: 0, bev: 0.03 });
     k.groove(0.3, -0.27, 0.3, 0.27);
     k.groove(-0.1, -0.28, -0.1, 0.28);
     // canopy
@@ -200,10 +207,12 @@ const f_hawk = {
 };
 
 // ================================================================== Thornkin
-function eyes(k, x, y, r = 0.07) {
+/** glowing eyes: amber, unless the team colour is close to amber (accents) */
+function eyes(k, x, y, r = 0.07, team) {
+  const col = team ? accents(team).amber : AMBER;
   for (const s of [-1, 1]) {
-    k.glow(x, s * y, r * 2.6, AMBER, 0.55, false);
-    k.sphere(x, s * y, r, AMBER, { hi: 0.8, ol: 0, gloss: 0.8 });
+    k.glow(x, s * y, r * 2.6, col, 0.55, false);
+    k.sphere(x, s * y, r, col, { hi: 0.8, ol: 0, gloss: 0.8 });
   }
 }
 
@@ -218,7 +227,7 @@ const t_worker = {
     segs.forEach(([x, r], i) => {
       const y = wig(3 - i);
       k.solid(pEll(x, y, r * 0.9, r), FLESH, { R: r, x, y, lift: 0.04, gloss: 0.35 });
-      k.solid(pEll(x - 0.03, y, r * 0.55, r * 0.78), BONE_D, { R: r * 0.8, x, y, bev: 0.04 });
+      k.solid(pEll(x - 0.03, y, r * 0.55, r * 0.78), i === 2 ? T : BONE_D, { R: r * 0.8, x, y, bev: 0.04, gloss: i === 2 ? 0.4 : 0 });
     });
     // little legs
     for (const [x, s] of [[-0.45, 1], [-0.45, -1], [-0.12, 1], [-0.12, -1]]) {
@@ -234,7 +243,7 @@ const t_worker = {
     k.tube([0.42, hy + 0.16, 0.66, hy + 0.2, 0.74, hy + 0.06], 0.07, BONE);
     k.solid(pBlob([0.6, hy, 0.42, hy - 0.32, 0.12, hy - 0.34, 0.08, hy, 0.12, hy + 0.34, 0.42, hy + 0.32]), BONE, { R: 0.35, x: 0.32, y: hy, lift: 0.05, gloss: 0.4 });
     k.groove(0.3, hy - 0.25, 0.3, hy + 0.25, 0.03);
-    eyes(k, 0.42, 0.14, 0.055);
+    eyes(k, 0.42, 0.14, 0.055, T);
     if (cargo === 1) cargoBack(k, 1, 0.82, hy, 0.75);
     else if (cargo === 2) {
       k.glow(-0.2, 0, 0.55, FLUX, 0.5);
@@ -268,7 +277,7 @@ const t_skitter = {
     // head with scythe claws
     for (const s of [-1, 1]) k.tube([0.4, s * 0.12, 0.78, s * 0.4, 1.12, s * 0.22], 0.08, BONE);
     k.solid(pBlob([0.64, 0, 0.5, -0.2, 0.3, -0.18, 0.3, 0.18, 0.5, 0.2]), BONE, { R: 0.25, x: 0.48, lift: 0.04, gloss: 0.4 });
-    eyes(k, 0.52, 0.1, 0.045);
+    eyes(k, 0.52, 0.1, 0.045, T);
   },
 };
 
@@ -299,7 +308,7 @@ const t_spitter = {
     k.solid(pEll(0.9, 0, 0.12, 0.19), BONE, { R: 0.18, x: 0.9 });
     k.solid(pEll(0.93, 0, 0.06, 0.1), '#2a3a10', { R: 0.1, x: 0.93, bev: 0, ol: 0 });
     k.glow(0.93, 0, 0.12, FLUX, 0.6, false);
-    eyes(k, 0.3, 0.2, 0.05);
+    eyes(k, 0.3, 0.2, 0.05, T);
   },
 };
 
@@ -337,7 +346,7 @@ const t_ravager = {
     k.solid(shield, BONE, { R: 0.6, x: 0.52, lift: 0.1, gloss: 0.5 });
     k.groove(0.6, -0.5, 0.6, 0.5, 0.035);
     k.solid(pPoly([0.72, 0, 0.5, -0.2, 0.4, 0, 0.5, 0.2]), T, { R: 0.2, x: 0.55, bev: 0.03 });
-    eyes(k, 0.78, 0.36, 0.05);
+    eyes(k, 0.78, 0.36, 0.05, T);
   },
 };
 
@@ -364,12 +373,12 @@ const t_wasp = {
     k.solid(pEll(-0.55, 0, 0.45, 0.24), FLESH_D, { R: 0.45, x: -0.55, lift: 0.05, gloss: 0.4 });
     for (const x of [-0.82, -0.6, -0.38]) k.solid(pEll(x, 0, 0.08, 0.22 - Math.abs(x + 0.6) * 0.3), T, { R: 0.22, x, bev: 0.03, ol: 0, gloss: 0.4 });
     // thorax plate
-    k.solid(pEll(0.0, 0, 0.26, 0.22), BONE_D, { R: 0.26, lift: 0.05, gloss: 0.45 });
+    k.solid(pEll(0.0, 0, 0.26, 0.22), T, { R: 0.26, lift: 0.05, gloss: 0.45 });
     k.groove(0, -0.18, 0, 0.18, 0.03);
     // head with compound eyes and mandibles
     for (const s of [-1, 1]) k.tube([0.44, s * 0.06, 0.6, s * 0.1], 0.05, BONE);
     k.solid(pEll(0.34, 0, 0.15, 0.16), BONE, { R: 0.16, x: 0.34 });
-    eyes(k, 0.38, 0.1, 0.07);
+    eyes(k, 0.38, 0.1, 0.07, T);
   },
 };
 
@@ -390,13 +399,13 @@ function crystal(k, x, y, len, wid, team, rot = 0) {
   k.glow(cc[0], cc[1], wid * 1.1, tint(T, 0.6), 0.85, true);
 }
 
-function halo(k, r = 1.2, a = 0.35) { k.glow(0, 0, r, VIOLET, a, false); }
+function halo(k, r = 1.2, a = 0.35, team) { k.glow(0, 0, r, team ? accents(team).violet : VIOLET, a, false); }
 
 const l_worker = {
   icon: 1.4, scale: 1.15, ext: 1.7, frames: 1, hover: 0.35, h: 0,
   draw(k, team, f, cargo) {
     const T = teamTone(team);
-    halo(k, 1.15, 0.3);
+    halo(k, 1.15, 0.3, T);
     // two pearl shell halves around a crystal core
     if (cargo === 1) cargoBack(k, 1, 0.85, 0, 0.75);
     if (cargo === 2) { k.glow(0.82, 0, 0.45, FLUX, 0.6); k.sphere(0.82, 0, 0.17, FLUX, { hi: 0.7, gloss: 0.8 }); }
@@ -412,7 +421,7 @@ const l_worker = {
     }
     k.glow(0, 0, 0.55, T, 0.7, false);
     k.solid(pPoly(regular(0, 0, 0.3, 4, 0)), T, { R: 0.32, hi: 0.6, lo: 0.3, bev: 0.06 });
-    k.glow(0, 0, 0.2, TEAL, 0.9, true);
+    k.glow(0, 0, 0.2, accents(T).teal, 0.9, true);
   },
 };
 
@@ -420,7 +429,7 @@ const l_warden = {
   icon: 1.1, scale: 1.1, ext: 1.6, frames: 1, hover: 0.25, h: 0,
   draw(k, team) {
     const T = teamTone(team);
-    halo(k, 1.3, 0.3);
+    halo(k, 1.3, 0.3, T);
     // floating energy blades on both flanks
     for (const s of [-1, 1]) {
       k.glow(0.35, s * 0.8, 0.5, T, 0.35, false);
@@ -438,7 +447,7 @@ const l_warden = {
     // crystal core
     k.glow(-0.15, 0, 0.6, T, 0.6, false);
     k.solid(pPoly(regular(-0.15, 0, 0.3, 6, 0)), T, { R: 0.3, x: -0.15, hi: 0.6, lo: 0.3, bev: 0.06 });
-    k.glow(-0.15, 0, 0.18, TEAL, 0.9, true);
+    k.glow(-0.15, 0, 0.18, accents(T).teal, 0.9, true);
   },
 };
 
@@ -446,7 +455,7 @@ const l_lancer = {
   icon: 1.1, scale: 1.1, ext: 1.6, frames: 1, hover: 0.3, h: 0,
   draw(k, team) {
     const T = teamTone(team);
-    halo(k, 1.25, 0.28);
+    halo(k, 1.25, 0.28, T);
     // floating rear fins
     for (const s of [-1, 1]) {
       k.solid(pPoly([-0.2, s * 0.42, -0.65, s * 0.86, -0.95, s * 0.8, -0.6, s * 0.36]), PEARL, { ...PEARL_O, R: 0.45, x: -0.6, y: s * 0.6, gloss: 0.5, lift: 0.08 });
@@ -455,10 +464,12 @@ const l_lancer = {
     // long hull
     k.solid(pPoly(sym([0.8, 0, 0.3, -0.36, -0.55, -0.28, -0.8, 0])), PEARL, { ...PEARL_O, R: 0.8, x: 0, lift: 0.1, gloss: 0.55 });
     k.solid(pPoly(sym([0.5, -0.1, -0.5, -0.12])), SILVER, { ...PEARL_O, R: 0.5, bev: 0.03 });
+    // team-coloured flank plates along the hull
+    for (const s of [-1, 1]) k.solid(pPoly([0.3, s * 0.13, 0.22, s * 0.29, -0.48, s * 0.24, -0.56, s * 0.14]), T, { R: 0.4, x: -0.1, y: s * 0.2, hi: 0.55, lo: 0.3, bev: 0.03, ol: 0 });
     // the lance: crystal through the centre, emitter tip
     k.glow(0.3, 0, 0.75, T, 0.35, false);
     crystal(k, 0.35, 0, 0.95, 0.15, T);
-    k.glow(1.28, 0, 0.22, TEAL, 0.95, true);
+    k.glow(1.28, 0, 0.22, accents(T).teal, 0.95, true);
   },
 };
 
@@ -479,7 +490,7 @@ const l_strider = {
       k.solid(pPoly([...P(0.4, 0.0), ...P(0.62, 0.07), ...P(0.62, 0.13), ...P(0.4, 0.08)]), T, { R: 0.12, x: c * 0.5, y: s * 0.5, hi: 0.6, bev: 0.02, ol: 0 });
       k.solid(pPoly(regular(fx, fy, 0.07, 4, ang)), T, { R: 0.07, x: fx, y: fy, bev: 0.02, ol: 0 });
     }
-    halo(k, 1.0, 0.35);
+    halo(k, 1.0, 0.35, T);
     // hexagonal pearl carapace split open over a big crystal
     for (let i = 0; i < 3; i++) {
       const ang = (i / 3) * TAU + Math.PI;
@@ -492,9 +503,9 @@ const l_strider = {
     k.glow(0, 0, 0.62, T, 0.55, false);
     k.solid(pPoly(regular(0, 0, 0.32, 6, Math.PI / 6)), T, { R: 0.32, hi: 0.6, lo: 0.3, bev: 0.07 });
     k.solid(pPoly(regular(0, 0, 0.17, 6, 0)), tint(T, 0.35), { R: 0.17, hi: 0.5, bev: 0.04, ol: 0 });
-    k.glow(0, 0, 0.16, TEAL, 0.9, true);
+    k.glow(0, 0, 0.16, accents(T).teal, 0.9, true);
     // twin emitters pointing forward
-    for (const s of [-1, 1]) { k.tube([0.3, s * 0.12, 0.62, s * 0.1], 0.07, SILVER); k.glow(0.64, s * 0.1, 0.1, TEAL, 0.9, true); }
+    for (const s of [-1, 1]) { k.tube([0.3, s * 0.12, 0.62, s * 0.1], 0.07, SILVER); k.glow(0.64, s * 0.1, 0.1, accents(T).teal, 0.9, true); }
   },
 };
 
@@ -502,7 +513,7 @@ const l_glider = {
   ext: 1.5, frames: 1, h: 0,
   draw(k, team) {
     const T = teamTone(team);
-    halo(k, 1.3, 0.3);
+    halo(k, 1.3, 0.3, T);
     // crescent wings
     for (const s of [-1, 1]) {
       const w = new Path2D();
@@ -511,13 +522,20 @@ const l_glider = {
       w.quadraticCurveTo(-0.2, s * 0.6, -0.45, s * 0.14);
       w.closePath();
       k.solid(w, PEARL, { ...PEARL_O, R: 0.7, x: 0, y: s * 0.55, gloss: 0.45, lift: 0.05 });
+      // team-coloured wing panel behind the leading edge: the team colour reads at normal zoom too, also over lava
+      const pn = new Path2D();
+      pn.moveTo(0.32, s * 0.2);
+      pn.quadraticCurveTo(0.02, s * 0.68, -0.42, s * 0.86);
+      pn.quadraticCurveTo(-0.2, s * 0.52, -0.36, s * 0.2);
+      pn.closePath();
+      k.solid(pn, T, { R: 0.5, x: -0.1, y: s * 0.5, hi: 0.55, lo: 0.3, bev: 0.04, gloss: 0.35, ol: 0 });
       // team energy edge along the wing
       k.ctx.strokeStyle = css(tint(T, 0.2), 0.95);
       k.ctx.lineWidth = 0.09;
       k.ctx.beginPath(); k.ctx.moveTo(0.45, s * 0.24); k.ctx.quadraticCurveTo(0.12, s * 0.78, -0.48, s * 0.96); k.ctx.stroke();
       // floating wingtip shard
       crystal(k, -0.82, s * 1.0, 0.2, 0.07, T, s * 0.5);
-      k.glow(-0.5, s * 0.18, 0.16, TEAL, 0.7, true);
+      k.glow(-0.5, s * 0.18, 0.16, accents(T).teal, 0.7, true);
     }
     // body and crystal spine
     k.solid(pPoly(sym([0.95, 0, 0.35, -0.2, -0.55, -0.16, -0.7, 0])), SILVER, { ...PEARL_O, R: 0.7, lift: 0.08, gloss: 0.4 });

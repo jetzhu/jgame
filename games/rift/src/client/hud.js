@@ -915,6 +915,9 @@ export class Hud {
     if (lbl) lbl.textContent = CLEAR_LABEL[lvl] || 'Clear';
     el('clearBtn')?.classList.toggle('dim', !lvl);
     el('queueBtn')?.classList.toggle('on', !!ui.queue);
+    // Rings: every known tower's range ring (as Alt); dimmed while the menu's Range rings setting leaves them out
+    el('ringsBtn')?.classList.toggle('on', !!ui.ringsAll && !!(ui.rings && ui.rings.alt));
+    el('ringsBtn')?.classList.toggle('dim', !(ui.rings && ui.rings.alt));
     el('boxBtn')?.classList.toggle('on', !!ui.touchBox);
     let army = 0;
     if (seat >= 0) for (const e of game.ents) if (!e.dead && e.owner === seat && e.orders && !TYPES[e.t].tags.includes('worker')) army++;

@@ -197,6 +197,8 @@ export function layoutClass(win = window)    // 'phoneL' | 'phoneP' | 'compact' 
 | Rally point | right click with a structure selected | tap the ground, ore or a vent with only production structures selected. A rally marker flashes. |
 | Inspect an enemy or ally | click it (selects it) | **hold it** (350 ms): the info card follows the finger (4.3). No selection change, no order. |
 | Inspect an own thing or a resource | click it | **hold it and lift without moving**: the hold card, with info and action buttons (4.3). Moving after the ring fills draws a box instead. |
+| See one thing's weapon range (new) | hover it (own, allied or enemy; an enemy structure remembered in the fog too) | hold a visible one: the info or hold card shows its range ring while it is open (a structure only remembered in the fog opens no card; use the **Rings** toggle) |
+| See every known tower's range (new) | hold **Alt** | **Rings** toggle on the rail (on until tapped again; dimmed when the menu's Range rings setting is not All) |
 
 **Building**
 
@@ -228,6 +230,7 @@ export function layoutClass(win = window)    // 'phoneL' | 'phoneP' | 'compact' 
 | Minimap order | right click; with Move or Attack armed, left click | **only** with Move or Attack armed: tap the minimap. There is no hold-to-order (Appendix A, item 1). |
 | Chat (online) | Enter | **chat button** in the top bar, online sessions only (5.1) |
 | Pause, speed, menu | Esc, F10, the Menu button | **☰** in the top bar (44x44). The menu pauses local games, and its speed buttons are 44 px tall. |
+| Range and sight ring settings (new) | the menu: Range rings All / Selection / Off, Sight rings On / Off | the same rows in the menu (44 px buttons) |
 | Comms log | L, the Log button | **✉** in the top bar |
 | Objective | always shown | `desk`/`compact`: as today. Phones: tap the clock (5.1). |
 | Full screen (new) | the pause menu | the pause menu, where the browser supports it (6.7) |
@@ -645,7 +648,8 @@ and the card share it.
   matches CAMPAIGN 8.2, where every header element can be tapped. Tapping the clock shows the objective (5.1).
 - **Pause menu help** (`index.html` `.keys` line): two paragraphs, `.keys-mouse` and `.keys-touch`, shown by
   `html[data-input]`. The touch text: "Tap: select or order · Hold the ground, then drag: select several · Hold
-  anything: info · Two fingers: zoom, or tap to clear · Rail: Select, Army, Idle, Alert, Queue, Clear."
+  anything: info · Two fingers: zoom, or tap to clear · Rail: Select, Army, Idle, Alert, Queue, Rings, Clear."
+  The mouse text ends "· Alt: tower rings".
 
 ### 4.5 Coach marks (players who skip the tutorial)
 
@@ -695,7 +699,7 @@ All of section 5 applies only under `html.touchui`. Without it, today's CSS stan
   - `tutorialContext()` in `tutorial-ui.js` (`- 150`)
 
   It is also used for the edge scroll, `#placeBar`, `#inspect` and the tutorial camera nudge (7.2).
-- **The action rail** is `#rail`, shown when `touchUI`. Six buttons, each 44 px or more, each with a 10 px text label
+- **The action rail** is `#rail`, shown when `touchUI`. Seven buttons, each 44 px or more, each with a 10 px text label
   under its icon on every layout. The rail has its own tint (slate background, blue-grey border) and a 2 px divider
   separates it from the command card where they share a column, so rail and card buttons are not confused.
 
@@ -706,6 +710,7 @@ All of section 5 applies only under `html.touchui`. Without it, today's CSS stan
   | `idleBtn` | a helmet with "z", plus a count badge / Idle | next idle worker, dimmed at 0 |
   | `alertBtn` | ! (red dot while an alert is under 15 s old) / Alert | last alert, or the main building |
   | `queueBtn` | ⇉ / Queue | Shift toggle, glows while on |
+  | `ringsBtn` | two overlapping rings round a dot (inline SVG) / Rings | every known tower's range ring, as holding Alt; glows while on, dimmed while the Range rings setting is not All (DESIGN 4, Range rings) |
   | `clearBtn` | ✕ or ↩ / the Clear label of 3.3 | `GameUI.clear()` |
 
   No rail icon repeats a card icon: Army is not the crossed swords of Attack, and Idle is not the pick of Gather.
@@ -760,7 +765,7 @@ Today's layout (`#bottom` 200 px high: minimap 192, panel 150, card 290x172) sta
 │            └ alerts · tutorial (alt) ────────┘                    comms stack┘     │
 │                                   map                                              │
 │ ┌ tutorial (touch, collapsed 52) ┐                                                 │
-│ └────────────────────────────────┘ [1][2][3][4]       [Sel][Army][Idle][!][Q][Clr] │  chips 52x44, rail 6 × 44
+│ └────────────────────────────────┘ [1][2][3][4]       [Sel][Army][Idle][!][Q][R][Clr]│  chips 52x44, rail 7 × 44
 │ ┌minimap┐ ┌ selection panel ─────────────────────────┐ ┌ card 5 × 3 (52x50) ──┐   │
 │ │  192  │ │                    tap hint line ...     │ │                      │   │
 └─┴───────┴─┴──────────────────────────────────────────┴─┴──────────────────────┴───┘
@@ -768,7 +773,7 @@ Today's layout (`#bottom` 200 px high: minimap 192, panel 150, card 290x172) sta
 
 - **Group chips** are 52x44, up from 44x30. They sit at `left: calc(216px + var(--sal))` and
   `bottom: calc(158px + var(--sab))`, which is the panel top.
-- **The rail** is a row of six 44x44 buttons (icon over label) with 4 px gaps (284 px), right-aligned above the card
+- **The rail** is a row of seven 44x44 buttons (icon over label) with 4 px gaps (332 px), right-aligned above the card
   at `bottom: calc(184px + var(--sab))`.
 - **Top bar buttons** are at least 44 px tall on `touchUI`, with labels where there is room.
 - **The touch tutorial panel** docks bottom left above the chips. Its bottom edge is computed from the chips' rect
@@ -784,8 +789,8 @@ iPad portrait gets tablet sizes, not phone sizes. Today it falls under the 900 p
   - Minimap 168x168.
   - Panel 140 px high.
   - Card 5x3 of 48x48 buttons.
-- **Chips and rail** go above the panel and the card, as in `desk`. The rail stays 284 px wide over the 268 px card,
-  and overhangs it to the left by 16 px.
+- **Chips and rail** go above the panel and the card, as in `desk`. The rail stays 332 px wide over the 268 px card,
+  and overhangs it to the left by 64 px.
 - **Lane:** at 820 px wide the stack width rule of 5.1 falls under 320 px, so the lane shows one item at a time,
   centred, and the objective moves behind the clock as on phones.
 - On 820x1180 the HUD is 16% of the height plus about 52 px of chips and rail. On 744x1133 the panel still gets about
@@ -815,8 +820,9 @@ The bottom strip goes. Panels move into two edge columns, which leaves the centr
   - Above it, the group chips as a 2x2 grid of 52x44.
   - Total 206 px tall.
 - **Right column**, `right: calc(6px + var(--sar))`, bottom-aligned, 152 px wide:
-  - The rail as a 2-column grid of 74x44 (icon and label side by side), 3 rows, above the card, with the 2 px
-    divider and its own tint.
+  - The rail as a 3-column grid of about 49x44 (icon over label), 3 rows (the seventh button, Clear, alone in the
+    last), above the card, with the 2 px divider and its own tint. (Until the Rings button it was 2 columns of 74x44
+    with icon and label side by side; seven buttons in 2 columns would need a fourth row, too tall for 390 px.)
   - The **card as a 3-column grid of 48x44 that flows**. `.cmd.empty { display: none }` makes the slots flow in slot
     order, so units read Move, Stop, Hold, Attack, Gather, Return, Repair, Build, and Back or Cancel comes last.
   - The column is at most 3 + 3 rows plus gaps and divider, about 290 px. On a 340 px Safari landscape that sits under
@@ -832,7 +838,7 @@ The bottom strip goes. Panels move into two edge columns, which leaves the centr
   collapsed tutorial line showing, more than 55% of the screen with the map visible behind the translucent panels.
   The audit measured 38% of the height lost today.
 - **Smaller phones** (667x375, Safari ~320 high): if the height is below 300 px, or the right column would not fit
-  under the top bar, the rail collapses to one row of three (Select, Army, Clear), and Idle, Alert and Queue move to a
+  under the top bar, the rail collapses to one row of three (Select, Army, Clear), and Idle, Alert, Queue and Rings move to a
   **⋯** popover (an overlay). The Alert dot shows on ⋯ when it is collapsed.
 
 ### 5.5 `phoneP` layout (phone portrait)
@@ -851,10 +857,11 @@ The bottom strip goes. Panels move into two edge columns, which leaves the centr
 │ ┌ lane: one item ─────────────────────┐        │
 │                                         ┌rail┐ │
 │                                         │Sel │ │
-│               map                       │Army│ │  rail: vertical, 6 × 44, right edge
+│               map                       │Army│ │  rail: vertical, 7 × 44, right edge
 │                                         │Idle│ │
 │                                         │ !  │ │
 │                                         │ Q  │ │
+│                                         │Rng │ │
 │ ┌ tutorial (collapsed 44) ────────────┐ │Clr │ │
 │ ├ info strip 44 ──────────────────────┴─┴────┤ │
 │ ┌minimap┐ [1]  [2]  [3]  [4]                  │  chips 4 × (≈60x44)
@@ -871,10 +878,10 @@ The bottom strip goes. Panels move into two edge columns, which leaves the centr
 - **Narrow phones** (`max-width: 379px`, iPhone SE and mini at 375): the minimap is 100x100 and the card uses 5
   columns of 40x44 with 4 px gaps (216 px). Total width 100 + 6 + 216 + 2 × 6 padding = 334 px, which fits 375 px
   with the side insets. The cost label shows the ore number only.
-- **Rail:** vertical on the right edge above the dock, 48 px wide, 6 x 44 with 4 px gaps (284 px), icon over label.
-  That is within reach of the right thumb when the phone is held in one hand. On a 548 px visible height (375x667
-  Safari) the rail and dock do not both fit beside the map, so the rail switches to the 3-button row plus ⋯ (5.4),
-  placed on the right above the strip.
+- **Rail:** vertical on the right edge above the dock, 48 px wide, 7 x 44 with 4 px gaps (332 px), icon over label.
+  That is within reach of the right thumb when the phone is held in one hand. Below 700 px of visible height (375x667,
+  and 548 px in Safari) the rail and dock do not both fit beside the map under the top bar, so the rail switches to
+  the 3-button row plus ⋯ (5.4), placed on the right above the strip.
 - **Space:** the dock is about 210 px of a 660 px visible height (32%). The clear map is about 330 x 400. On
   375x667 it is about 375 x 290.
 - **Tutorial panel:** collapsed one line above the info strip, left of the rail. Alt position: the lane.
@@ -1723,7 +1730,8 @@ Done:
   (`phoneP`: strip, minimap, a row of four chips over a 5-column card; the rail is a column on the right edge).
   `.cmd.empty { display: none }` on phones. Narrow phones (`max-width: 379px`) get the 100 px minimap and 40x44 card
   buttons with the ore cost only. The rail folds Idle, Alert and Queue behind **⋯** (`#moreBtn`, an overlay popover;
-  the Alert dot moves to ⋯) below 360 px height in landscape and 620 px in portrait. Menu and screen controls are
+  the Alert dot moves to ⋯) below 360 px height in landscape and 620 px in portrait. (Later: the Rings toggle joined
+  them, the landscape rail became 3 columns, and portrait folds below 700 px.) Menu and screen controls are
   44 px on `touchUI`; the skirmish Start row is a sticky footer on phones (landscape and portrait); the pause menu has two columns on
   a landscape phone (Resume, speed and sound left; Controls, Surrender and Quit right), so everything fits 390 px.
 - **Info strip and sheet** (`#strip`, `#sheet`, children of `#hud`): `Hud.updateStrip` (empty hint, one entity with

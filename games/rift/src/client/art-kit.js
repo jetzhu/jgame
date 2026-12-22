@@ -2,6 +2,8 @@
 // Everything here runs while pre-rendering sprites (gradients are fine); per-frame code only blits the results.
 // Light comes from the top-left of the screen: highlights on top/left edges, shadows fall to the bottom-right.
 
+import { factionAccents } from './palette.js';
+
 export const TAU = Math.PI * 2;
 /** screen-space direction toward the light (unit vector) */
 export const LIGHT = [-0.6, -0.8];
@@ -48,6 +50,23 @@ export function teamTone(c) {
   c = rgbOf(c);
   const l = (c[0] + c[1] + c[2]) / 3;
   return l > 200 ? tint(c, -0.12) : c;
+}
+
+/**
+ * Faction accents that are not team colour, moved aside when the team colour is close to them (palette.js
+ * factionAccents): Thornkin amber eyes and glands, Lumen teal crystal light and violet halos, Forge hazard yellow.
+ */
+const accMemo = new Map();
+export function accents(team) {
+  const key = typeof team === 'string' ? team : css(team);
+  let v = accMemo.get(key);
+  if (!v) {
+    const c = rgbOf(team);
+    const hex = '#' + c.map((x) => cl(x).toString(16).padStart(2, '0')).join('');
+    v = factionAccents(hex);
+    accMemo.set(key, v);
+  }
+  return v;
 }
 
 export function hash(a, b = 0, c = 0) {

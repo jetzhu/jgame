@@ -1511,9 +1511,9 @@ commander at 0, the militia beside him at 1, Brink opposite at 2.
   seed: 1457525633,                     // hash of (campaign seed, turn, system id)
   map: 'yard',
   players: [
-    { name: 'Commander',    faction: 'forge', team: 0, color: '#3d8bff', ai: null },
-    { name: 'Brink',        faction: 'thorn', team: 1, color: '#ff4f4f', ai: 'normal' },
-    { name: 'Wren militia', faction: 'forge', team: 0, color: '#3fcf6a', ai: 'easy' },
+    { name: 'Commander',    faction: 'forge', team: 0, color: '#364efa', ai: null },
+    { name: 'Brink',        faction: 'thorn', team: 1, color: '#d0362a', ai: 'normal' },
+    { name: 'Wren militia', faction: 'forge', team: 0, color: '#2ee84a', ai: 'easy' },
   ],
   scenario: {
     seats: [

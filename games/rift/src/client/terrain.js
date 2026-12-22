@@ -18,7 +18,7 @@
 // The animated overlay (terrain-anim.js) is pre-rendered and only blitted each frame.
 import { hash2, FBM, R, samp1, samp3, cell } from './terrain-noise.js';
 import { mapFields, field, field0, F } from './terrain-fields.js';
-import { materials, pebbles, PB, slab, SLC, decalsFor, decalTouches, applyDecal, softDecal, DS } from './terrain-materials.js';
+import { materials, pebbles, PB, slab, SLC, decalsFor, decalTouches, applyDecal, DS } from './terrain-materials.js';
 import { lavaAnim, waterAnim, buildAnim } from './terrain-anim.js';
 
 export { hash2 };
@@ -93,11 +93,11 @@ const mul = (k) => { C[0] *= k; C[1] *= k; C[2] *= k; };
 
 // context of the build in progress
 let TH = null, FL = null, M = null, MT = null, AA = 1 / TS, DEC = null, SLABS = false;
-// Decals touching each tile of the region being built (plus a 1-tile margin): DT for those drawn per pixel, DS0 for
-// soft stains and patches, which are evaluated on the control grid (they only tint the light). Per tile DMAX slots:
-// the count, then record offsets. DTI: the current pixel's slot in DT (< 0: none).
-let DT = new Int32Array(0), DS0 = new Int32Array(0), DTI = -1, DX0 = 0, DY0 = 0, DN = 0;
-const DMAX = 4;
+// Decals touching each tile of the region being built (plus a 1-tile margin), all drawn per pixel (soft stains were
+// once evaluated on the control grid, which blurred their edges to a quarter tile). Per tile DMAX slots: the count,
+// then record offsets. DTI: the current pixel's slot in DT (< 0: none).
+let DT = new Int32Array(0), DTI = -1, DX0 = 0, DY0 = 0, DN = 0;
+const DMAX = 6;
 
 function begin(game, th, ts) {
   TH = th;
@@ -159,12 +159,6 @@ function control(wx, wy, out, o) {
     lerpW(1, smooth(0.45, 0.7, B) * 0.8); lerpW(3, wr); lerpW(2, ws);
     const wo = smooth(0.66, 0.74, B + (D2 - 0.5) * 0.1);
     light *= 1 - 0.36 * wo; // oil stains
-  }
-  // soft stains and patches
-  const tx = Math.floor(wx) - DX0, ty = Math.floor(wy) - DY0;
-  if (tx >= 0 && ty >= 0 && tx < DN && ty < DN) {
-    const t = (ty * DN + tx) * DMAX;
-    for (let q = 1, nd = DS0[t]; q <= nd; q++) light *= softDecal(DEC, DS0[t + q], wx, wy);
   }
   const fr = field(FL.rock, FL.gw, FL.gh, wx, wy);
   const H = F[3];
@@ -359,12 +353,13 @@ function liquid(ti) {
 }
 
 // ------------------------------------------------------------------ chunks
-/** fills DT and DS0 for tiles [x0 - 1, x0 + n + 1) x [y0 - 1, y0 + n + 1) */
+/** fills DT for tiles [x0 - 1, x0 + n + 1) x [y0 - 1, y0 + n + 1) */
 function decalTables(x0, y0, n) {
   DX0 = x0 - 1; DY0 = y0 - 1; DN = n + 2;
-  DT = new Int32Array(DN * DN * DMAX); DS0 = new Int32Array(DN * DN * DMAX);
+  DT = new Int32Array(DN * DN * DMAX);
+  const T = DT;
   for (let o = 0; o < DEC.length; o += DS) {
-    const reach = DEC[o + 3] * 2.2 + 1.5, T = DEC[o] === 0 ? DS0 : DT;
+    const reach = DEC[o + 3] * 2.6 + 1.5;
     const tx0 = Math.max(DX0, Math.floor(DEC[o + 1] - reach)), tx1 = Math.min(DX0 + DN - 1, Math.floor(DEC[o + 1] + reach));
     const ty0 = Math.max(DY0, Math.floor(DEC[o + 2] - reach)), ty1 = Math.min(DY0 + DN - 1, Math.floor(DEC[o + 2] + reach));
     for (let ty = ty0; ty <= ty1; ty++)
@@ -584,7 +579,6 @@ export function shadeRegion(game, th, x0, y0, n, ts, data) {
   }
 }
 
-/** one CHUNK x CHUNK tile image (CHUNK*TS px square) */
 /** idle-time building: one n x n tile piece of chunk (cx, cy) at tile offset (px, py) inside it, drawn into canvas c
  *  (a chunk canvas from newChunkCanvas). Pieces are byte-identical to the same area of a whole-chunk build. */
 export function newChunkCanvas() {
@@ -599,12 +593,13 @@ export function buildChunkPiece(game, th, c, cx, cy, px, py, n) {
   g.putImageData(img, px * TS, py * TS);
 }
 
-export function buildChunk(game, th, cx, cy) {
+/** a whole chunk at ts px per tile (default TS; the renderer's quick first pass uses fewer) */
+export function buildChunk(game, th, cx, cy, ts = TS) {
   const c = document.createElement('canvas');
-  c.width = CHUNK * TS; c.height = CHUNK * TS;
+  c.width = CHUNK * ts; c.height = CHUNK * ts;
   const g = c.getContext('2d');
   const img = g.createImageData(c.width, c.height);
-  shadeRegion(game, th, cx * CHUNK, cy * CHUNK, CHUNK, TS, img.data);
+  shadeRegion(game, th, cx * CHUNK, cy * CHUNK, CHUNK, ts, img.data);
   g.putImageData(img, 0, 0);
   return c;
 }
@@ -631,11 +626,12 @@ function averages(mt) {
   return a;
 }
 
-/** 1 px per tile minimap background: the same look, simplified (2 x 2 control samples per tile) */
+/** 1 px per tile minimap background: the same look, simplified (2 x 2 control samples per tile, then the ground
+ *  marks as simple shapes) */
 export function buildMinimapBase(game, th) {
   const m = game.map;
   begin(game, th, TS);
-  DN = 0; // no decals on the minimap
+  DN = 0; // no per-pixel decal tables (the marks are drawn below as simple shapes)
   const av = averages(MT);
   const c = document.createElement('canvas');
   c.width = m.w; c.height = m.h;
@@ -670,6 +666,27 @@ export function buildMinimapBase(game, th) {
       const o = (y * m.w + x) * 4;
       img.data[o] = r / 4; img.data[o + 1] = gg / 4; img.data[o + 2] = b / 4; img.data[o + 3] = 255;
     }
+  // ground marks, simplified: stains and patches tint, craters darken their bowl (tracks and rubble are too small)
+  for (let o = 0; o < DEC.length; o += DS) {
+    const type = DEC[o];
+    if (type > 1) continue;
+    const x0 = DEC[o + 1], y0 = DEC[o + 2], rr = DEC[o + 3], ux = DEC[o + 4], uy = DEC[o + 5], el = DEC[o + 6], st = DEC[o + 11];
+    const reach = Math.ceil(rr * Math.sqrt(el) + 1);
+    for (let y = Math.max(0, Math.floor(y0) - reach); y <= Math.min(m.h - 1, Math.floor(y0) + reach); y++)
+      for (let x = Math.max(0, Math.floor(x0) - reach); x <= Math.min(m.w - 1, Math.floor(x0) + reach); x++) {
+        const dx = x + 0.5 - x0, dy = y + 0.5 - y0, s = dx * ux + dy * uy, q = -dx * uy + dy * ux;
+        const d = Math.sqrt((s * s) / el + q * q * el) / rr;
+        if (d >= 1) continue;
+        const i = (y * m.w + x) * 4;
+        if (type === 0) {
+          const t = smooth(1, 0.6, d) * st * 0.8;
+          img.data[i] *= 1 + (DEC[o + 8] - 1) * t; img.data[i + 1] *= 1 + (DEC[o + 9] - 1) * t; img.data[i + 2] *= 1 + (DEC[o + 10] - 1) * t;
+        } else {
+          const k = 1 - 0.3 * st * smooth(1, 0.4, d);
+          img.data[i] *= k; img.data[i + 1] *= k; img.data[i + 2] *= k;
+        }
+      }
+  }
   g.putImageData(img, 0, 0);
   return c;
 }

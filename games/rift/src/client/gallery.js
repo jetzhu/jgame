@@ -1,7 +1,7 @@
 // Debug-only art gallery: fixed scenes for judging graphics (scripts/shots.mjs). Reached through window.__rift
 // (#debug in the URL); never part of a real game. Mutates a fresh local game directly with the sim's test hooks.
 import { TYPES, FACTIONS, COLORS } from '../sim/data.js';
-import { TILE } from '../sim/math.js';
+import { TILE, TPS } from '../sim/math.js';
 import { applyCommand, _test } from '../sim/game.js';
 import { LocalSession } from './session.js';
 
@@ -9,17 +9,48 @@ const FACS = ['forge', 'thorn', 'lumen'];
 const at = (t) => t * TILE + TILE / 2;
 
 /** scenes: units, buildings, battle, base (a lived-in main base per faction), terrain,
- *  far (battle at the farthest zoom), ash (the industrial map's concrete pads), damaged (burning structures, live),
- *  salvage (structures of every faction mid-countdown, live), through (workers crossing their own structures, live) */
+ *  far (battle at the farthest zoom), fire (damage effects at the nearest zoom, live), ash (the industrial map's concrete pads), damaged (burning structures, live),
+ *  salvage (structures of every faction mid-countdown, live), through (workers crossing their own structures, live),
+ *  teams (all eight player colours, one row each: every unit of every faction and two structures per faction, one
+ *  of them being built), teams-far (the same at the farthest zoom); `@map` picks the map (theme) for teams, e.g.
+ *  teams@saltire; game8 and game8-far (an 8-player game four minutes in, armies meeting in the middle; @map as for teams) */
 export function gallerySession(scene) {
+  const [name, mapArg] = scene.split('@');
+  if (name === 'game8' || name === 'game8-far') return game8(name === 'game8-far', mapArg);
+  const teams = name === 'teams' || name === 'teams-far';
   const setup = {
-    seed: 7, map: scene === 'ash' ? 'crossing' : 'winds',
-    players: (scene === 'ash' ? ['forge', 'thorn'] : ['forge', 'thorn', 'lumen', 'forge']).map((f, i) => ({ name: `P${i + 1}`, faction: f, team: i, color: COLORS[i], ai: null })),
+    seed: 7, map: teams ? mapArg || 'sluice' : scene === 'ash' ? 'crossing' : 'winds',
+    players: (teams ? COLORS.map((_, i) => FACS[i % 3]) : scene === 'ash' ? ['forge', 'thorn'] : ['forge', 'thorn', 'lumen', 'forge']).map((f, i) => ({ name: `P${i + 1}`, faction: f, team: i, color: COLORS[i], ai: null })),
   };
   const s = new LocalSession(setup, -1);
   const g = s.game;
   const view = { x: at(36), y: at(36), zoom: 40 };
-  if (scene === 'units') {
+  if (teams) {
+    // one row per player colour, the map's middle cleared of the starting bases' view
+    const x0 = Math.floor(g.map.w / 2) - 22, y0 = Math.floor(g.map.h / 2) - 16;
+    COLORS.forEach((_, row) => {
+      const y = y0 + row * 3.5;
+      let x = x0;
+      for (const f of FACS) {
+        for (const T of Object.values(TYPES).filter((T) => T.kind === 'unit' && T.faction === f)) {
+          _test.spawnUnit(g, T.id, row, at(x), at(y + 1.5)).orders.push({ k: 'hold' });
+          x += 1.5;
+        }
+      }
+      x += 0.5;
+      FACS.forEach((f, k) => {
+        const big = Object.values(TYPES).find((T) => T.faction === f && T.kind === 'building' && T.size[0] === 3 && T.size[1] === 3);
+        for (const T of [TYPES[FACTIONS[f].supply], big]) {
+          const b = _test.spawnBuilding(g, T.id, row, Math.round(x), Math.floor(y), !(T === big && k === row % 3));
+          if (!b.done) b.prog = Math.floor(T.time * 0.5);
+          x += T.size[0] + 1;
+        }
+      });
+    });
+    _test.recount(g);
+    Object.assign(view, { x: at(x0 + 22), y: at(y0 + 17), zoom: name === 'teams-far' ? 14 : 24 });
+    s.paused = true;
+  } else if (scene === 'units') {
     // one row per faction: every unit four times (different facings), one worker carrying each resource
     FACS.forEach((f, row) => {
       const types = Object.values(TYPES).filter((T) => T.kind === 'unit' && T.faction === f);
@@ -59,6 +90,21 @@ export function gallerySession(scene) {
     });
     _test.recount(g);
     Object.assign(view, { x: at(24), y: at(32), zoom: 34 });
+  } else if (scene === 'fire') {
+    // close-up of damage effects at the nearest zoom (live): a Forge row at light, medium and heavy damage, a burning
+    // tank, and a Thornkin and a Lumen structure burning
+    let x = 14;
+    for (const [id, owner, f] of [['f_barracks', 0, 0.5], ['f_barracks', 0, 0.3], ['f_foundry', 0, 0.08], ['t_den', 1, 0.1], ['l_sanctum', 2, 0.1]]) {
+      const T = TYPES[id];
+      const b = _test.spawnBuilding(g, id, owner, x, 30, true);
+      b.hp = Math.max(1, Math.floor(T.hp * f));
+      x += T.size[0] + 1;
+    }
+    const tank = Object.values(TYPES).find((T) => T.kind === 'unit' && T.faction === 'forge' && T.tags.includes('mech'));
+    const u = _test.spawnUnit(g, tank.id, 0, at(15), at(34.5));
+    u.hp = Math.max(1, Math.floor(tank.hp * 0.1)); u.orders.push({ k: 'hold' });
+    _test.recount(g);
+    Object.assign(view, { x: at(23), y: at(32), zoom: 56 });
   } else if (scene === 'salvage') {
     // every faction's structures being salvaged at different points of the countdown (runs live: they go one by one)
     FACS.forEach((f, row) => {
@@ -122,6 +168,31 @@ export function gallerySession(scene) {
     s.paused = true;
   }
   return { session: s, view };
+}
+
+/** game8: eight hard computers (factions in turn, every player colour) on an 8-player map build up for four minutes
+ *  (a few seconds of work); then they hand over and every player sends a fresh army into the middle; runs live */
+function game8(far, map = 'meres') {
+  const setup = { seed: 11, map, players: COLORS.map((color, i) => ({ name: `P${i + 1}`, faction: FACS[i % 3], team: i, color, ai: 'hard' })) };
+  const s = new LocalSession(setup, -1);
+  const g = s.game;
+  for (let t = 0; t < 240 * TPS && !g.over; t++) s.tick();
+  const cx = g.map.w / 2, cy = g.map.h / 2;
+  g.players.forEach((p, seat) => {
+    s.system({ t: 'human', seat });
+    const a = (seat / 8) * Math.PI * 2, ax = cx + Math.cos(a) * 11, ay = cy + Math.sin(a) * 11;
+    const types = Object.values(TYPES).filter((T) => T.kind === 'unit' && T.faction === p.faction && !T.tags.includes('worker'));
+    let n = 0;
+    for (const T of types) for (let k = 0; k < 2; k++, n++) _test.spawnUnit(g, T.id, seat, at(ax + (n % 3) - 1), at(ay + Math.floor(n / 3) - 1));
+  });
+  _test.recount(g);
+  s.tick();
+  g.players.forEach((p, seat) => {
+    const ids = g.ents.filter((e) => !e.dead && e.owner === seat && TYPES[e.t].kind === 'unit' && !TYPES[e.t].tags.includes('worker')).map((e) => e.id);
+    if (ids.length) applyCommand(g, seat, { t: 'attack', ids, x: at(cx), y: at(cy) });
+  });
+  s.events.length = 0;
+  return { session: s, view: { x: at(cx), y: at(cy), zoom: far ? 14 : 30 } };
 }
 
 export { FACTIONS };

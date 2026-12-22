@@ -208,6 +208,34 @@ export function plume(tone, v = 0) {
   });
 }
 
+/**
+ * Wisp for thin smoke columns (light damage, steam): two or three very soft lumps with no lit cap, so a column of
+ * many overlapping wisps reads as one smooth trail instead of a stack of separate balls. Same tones; 4 variants.
+ */
+export function wisp(tone, v = 0) {
+  return memo(`w${tone}${v & 3}`, () => {
+    const n = 64, cv = canvas(n, n), g = cv.getContext('2d');
+    const [lit, dark, op] = TONES[tone];
+    const r = rng(331 + (v & 3) * 41 + tone.length * 13);
+    const mid = lit.map((c, i) => Math.round(c * 0.4 + dark[i] * 0.6)).join(',');
+    const blobs = [[n / 2, n / 2, n * 0.42]];
+    for (let i = 0; i < 2; i++) {
+      const a = r() * Math.PI * 2, d = n * (0.06 + r() * 0.08);
+      blobs.push([n / 2 + Math.cos(a) * d, n / 2 + Math.sin(a) * d, n * (0.22 + r() * 0.08)]);
+    }
+    for (const [x, y, R] of blobs) {
+      const gr = g.createRadialGradient(x, y, 0, x, y, R);
+      gr.addColorStop(0, `rgba(${mid},${op * 0.62})`);
+      gr.addColorStop(0.4, `rgba(${mid},${op * 0.38})`);
+      gr.addColorStop(0.75, `rgba(${mid},${op * 0.08})`);
+      gr.addColorStop(1, `rgba(${mid},0)`);
+      g.fillStyle = gr;
+      g.beginPath(); g.arc(x, y, R, 0, Math.PI * 2); g.fill();
+    }
+    return cv;
+  });
+}
+
 /** fire puff (normal blend, fairly opaque): white-yellow core, orange body, red ragged rim. 4 variants. */
 const FIRE = {
   fire: ['255,246,206', '255,172,52', '228,96,22', '66,42,30'],
@@ -295,14 +323,19 @@ export function flameTongue(v = 0) {
     };
     layer(1.35, 1, 0.26, (u) => (u < 0.5 ? '206,56,12' : '138,26,8'));
     layer(1, 0.82, 0.32, (u) => (u < 0.3 ? '255,170,48' : u < 0.55 ? '250,130,30' : '236,92,18'));
-    // one hot heart low in the middle tongue, spreading into the shared base
+    // hot cores: a thin streak up each tongue (longest in the middle one) and a low, wide glow along the shared base;
+    // thin and streaky rather than one round hot spot, so the middle of the flame never reads as a blob up close
     g.globalCompositeOperation = 'lighter';
-    const M = lobes[0];
-    for (let i = 0; i <= N; i++) {
-      const u = (i / N) * 0.42, [x, y] = at(M, u);
-      dab(g, x, y, wd(M, u) * (0.55 + (0.42 - u)), u < 0.2 ? '255,236,180' : '255,186,76', 0.09);
-    }
-    dab(g, 24, 48, 10, '255,170,60', 0.14);
+    lobes.forEach((L, k) => {
+      const top = k ? 0.32 : 0.5;
+      for (let i = 0; i <= N; i++) {
+        const u = (i / N) * top, [x, y] = at(L, u);
+        dab(g, x, y, wd(L, u) * 0.38, u < top * 0.4 ? '255,226,160' : '255,176,70', 0.075 * (1 - u / top) + 0.02);
+      }
+    });
+    g.save(); g.translate(24, 49.5); g.scale(1.7, 0.45);
+    dab(g, 0, 0, 9, '255,170,60', 0.16);
+    g.restore();
     return cv;
   });
 }
@@ -315,9 +348,10 @@ export function flameBit(stage) {
   return memo(`fb${stage}`, () => {
     const w = 24, h = 32, cv = canvas(w, h), g = cv.getContext('2d');
     const [c0, c1, a] = stage === 0 ? ['255,226,150', '255,140,36', 0.3] : stage === 1 ? ['255,124,28', '196,46,12', 0.28] : ['120,32,12', '50,22,14', 0.3];
-    for (let i = 0; i <= 12; i++) {
-      const u = i / 12, R = 10 * (1 - Math.pow(u, 1.5)) + 1;
-      dab(g, 12, 21 - u * 13, R, u < 0.45 ? c0 : c1, a * (1 - u * 0.5));
+    // a slim teardrop tapering to a point (a round lick stacked over the flame read as a bright blob up close)
+    for (let i = 0; i <= 14; i++) {
+      const u = i / 14, R = 7.5 * (1 - Math.pow(u, 1.1)) + 0.8;
+      dab(g, 12 + u * u * 2, 24 - u * 19, R, u < 0.4 ? c0 : c1, a * (1 - u * 0.45));
     }
     return cv;
   });

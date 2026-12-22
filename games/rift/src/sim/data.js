@@ -161,7 +161,9 @@ export const START_WORKERS = 8;
 /** Commands only the system (seat -1) may issue; the server drops them from clients. */
 export const SYSTEM_CMDS = ['ai', 'human', 'spawn', 'grant'];
 
-export const COLORS = ['#3d8bff', '#ff4f4f', '#3fcf6a', '#ffb52e', '#b26bff', '#2ee0d6', '#ff7ac8', '#e8e8e8'];
+/** Player colours (blue, red, green, yellow, violet, orange, pink, sky): far apart for normal vision and kept apart by
+ *  lightness for red-green colour blindness, clear of the faction accents (test/palette.test.js, src/client/palette.js). */
+export const COLORS = ['#364efa', '#d0362a', '#2ee84a', '#f4f070', '#b06cff', '#ea8226', '#ff55c0', '#30b4e8'];
 
 /** Computer levels with their display names, and a computer seat's name: numbered by its row (lobby seat or skirmish
  *  row, from 0), so up to seven computers in one game stay apart in messages and results. */

@@ -1,4 +1,6 @@
-// Weapon range rings (client only, pure geometry plus one draw helper).
+// Weapon range rings (client only, pure geometry plus one draw helper), and which rings a frame draws: the menu
+// setting (ringLayers), the towers a side knows (knownTowers), a placement inside one's reach (towerReaching) and the
+// sight ring's radius (docs/DESIGN.md 4, Range rings).
 //
 // The sim measures reach edge to edge (game.js gap/edgeDist): a unit hits a target once the target's edge is within
 // weapon.range of the unit's own edge, and a tower (towerFire) once the target's edge is within weapon.range plus half
@@ -144,4 +146,96 @@ export function drawRings(ctx, circles, style, part, arcs) {
   if (style.dash) ctx.setLineDash([]);
   ctx.globalAlpha = 1;
   return arcs;
+}
+
+// ---------------------------------------------------------------- which rings, and the settings
+
+/** A structure with a ranged weapon (a tower): it gets a ring in the Alt view and counts as a threat to a placement. */
+export const isArmedStructure = (t) => !!(TYPES[t] && TYPES[t].kind === 'building' && ringTiles(t) > 0);
+
+/** Where vision.js centres an entity's sight (sub-tile units, per axis): the centre of the tile it stands on, not
+ *  its exact position (a 2x2 tower's centre is a tile corner; its vision circle is centred half a tile right and down).
+ *  Use the sim position: the fog moves in whole tiles, so the ring should too. */
+export const sightCentre = (v) => (Math.floor(v / TILE) + 0.5) * TILE;
+
+/**
+ * The sight ring radius of entity type `t` in tiles: the edge of the vision circle (vision.js reveals every tile
+ * whose centre offset dx² + dy² ≤ r² + r), and a structure still being built sees at most 4 tiles. 0: none.
+ */
+export function sightTiles(t, done = true) {
+  const T = TYPES[t];
+  if (!T || !(T.sight > 0)) return 0;
+  const r = T.kind === 'building' && !done && T.sight > 4 ? 4 : T.sight;
+  return Math.sqrt(r * r + r);
+}
+
+/** A selection of more than this many units and structures gets no sight ring: one outline round a whole army says
+ *  little, and its union costs about a millisecond a frame. */
+export const SIGHT_MAX = 64;
+
+/** "Range rings" in the menu: All (hover, Alt, placement, selection), Selection only, Off. */
+export const RING_MODES = ['all', 'sel', 'off'];
+export const RING_KEY = 'rift.rings.v1';
+export const RING_DEFAULTS = Object.freeze({ rings: 'all', sight: true });
+
+/** The ring settings from storage (localStorage or a stand-in with getItem), defaults for anything missing or bad. */
+export function loadRingPrefs(storage) {
+  let v = null;
+  try { v = JSON.parse((storage && storage.getItem(RING_KEY)) || 'null'); } catch { v = null; }
+  const o = v && typeof v === 'object' ? v : {};
+  return { rings: RING_MODES.includes(o.rings) ? o.rings : RING_DEFAULTS.rings, sight: typeof o.sight === 'boolean' ? o.sight : RING_DEFAULTS.sight };
+}
+export function saveRingPrefs(storage, prefs) {
+  const p = loadRingPrefs({ getItem: () => JSON.stringify(prefs) });
+  try { if (storage) storage.setItem(RING_KEY, JSON.stringify(p)); } catch { /* not stored */ }
+  return p;
+}
+
+/**
+ * Which ring layers a setting draws: sel (the selection's weapon rings), hover (the hovered or inspected entity),
+ * alt (every known tower while Alt or the rail's Rings toggle is on), threat (known enemy towers and the orange
+ * ghost while placing), cover (the player's own towers while placing a tower), ghost (the placed tower's own ring,
+ * always) and sight (the selection's sight ring, its own switch).
+ */
+export function ringLayers(prefs = RING_DEFAULTS) {
+  const m = RING_MODES.includes(prefs.rings) ? prefs.rings : 'all';
+  return { sel: m !== 'off', hover: m === 'all', alt: m === 'all', threat: m === 'all', cover: m !== 'off', ghost: true, sight: prefs.sight !== false };
+}
+
+/**
+ * The armed structures a side knows: [{ id, t, x, y, owner, done, mem }]. Own and allied ones always; others while
+ * visible (`visibleAt(x, y)`), or where they were last seen when remembered in the fog (`memory`, vision.js: id ->
+ * { t, x, y, owner }; mem true). `all` (a spectator) knows every one. Never anything the side has not seen.
+ */
+export function knownTowers(game, { seat, allies, all = false, visibleAt, memory }) {
+  const out = [];
+  for (const e of game.ents) {
+    if (e.dead || e.owner < 0 || !isArmedStructure(e.t)) continue;
+    if (all || e.owner === seat || (allies && allies.has(e.owner)) || visibleAt(e.x, e.y)) out.push({ id: e.id, t: e.t, x: e.x, y: e.y, owner: e.owner, done: !!e.done, mem: false });
+  }
+  if (!all && memory) {
+    for (const [id, m] of memory) {
+      if (!isArmedStructure(m.t) || visibleAt(m.x, m.y)) continue; // seen now: the live one (or none) counts
+      out.push({ id, t: m.t, x: m.x, y: m.y, owner: m.owner, done: true, mem: true });
+    }
+  }
+  return out;
+}
+
+/**
+ * The first tower of `towers` ([{ t, x, y }], world sub-tiles) that would reach a structure of type `type` placed at
+ * tile (tx, ty), or null. The sim's rule (game.js towerFire): a structure is in reach once any part of its footprint
+ * is inside the ring.
+ */
+export function towerReaching(type, tx, ty, towers) {
+  const T = TYPES[type];
+  if (!T || !T.size) return null;
+  const x0 = tx * TILE, y0 = ty * TILE, x1 = x0 + T.size[0] * TILE, y1 = y0 + T.size[1] * TILE;
+  for (const o of towers) {
+    const R = ringTiles(o.t) * TILE;
+    if (!R) continue;
+    const dx = Math.max(x0 - o.x, 0, o.x - x1), dy = Math.max(y0 - o.y, 0, o.y - y1);
+    if (dx * dx + dy * dy <= R * R) return o;
+  }
+  return null;
 }
