@@ -62,6 +62,8 @@ button, input, select { font: inherit; color: inherit; }
   background: #0a1017; border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; }
 .swatch { width: 22px; height: 22px; border-radius: 5px; display: inline-block; border: 2px solid #fff3; cursor: pointer; vertical-align: middle; margin-right: 4px; }
 .field { display: flex; flex-direction: column; gap: 4px; color: var(--muted); font-size: .85rem; }
+.techrow { flex-direction: row; align-items: center; gap: 8px; margin: 10px 0 0; }
+.techrow[hidden] { display: none; }
 .check { display: flex; gap: 8px; align-items: center; color: var(--muted); }
 .split { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; }
 @media (max-width: 720px) { .split { grid-template-columns: 1fr; } }

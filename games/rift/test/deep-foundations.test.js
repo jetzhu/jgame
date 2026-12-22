@@ -1,0 +1,408 @@
+// Deep Tier foundations (docs/ADVANCED.md milestones M0 and M1): the tech setting, effective types, generalised
+// research and bonus damage, the minimum range of a weapon, trainBlock and castBlock, and the computer player's tier.
+// None of it may change a Classic game: the recorded hashes in scenario.test.js and ai-micro.test.js prove that.
+// Deep Tier has no content yet, so these tests give a type, a weapon or a research entry a Deep Tier field for the
+// length of one test (`patch`) and put the table back afterwards.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import path from 'node:path';
+import { createGame, applyCommand, step, hashGame, gap, typeFor, refreshTypes, trainBlock, canResearch, canTrain, armorOf, speedOf, rangeOf, TYPES, UPGRADES } from '../src/sim/game.js';
+import { ABILITIES, FACTIONS, hasTech, reqName } from '../src/sim/data.js';
+import { newAi } from '../src/sim/ai.js';
+import { castBlock } from '../src/sim/abilities.js';
+import { TILE, TPS, tiles, sec } from '../src/sim/math.js';
+import { newGame, run, unit, building, arena, hub } from './sim-helpers.js';
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const MIN = 60 * TPS;
+
+/** set fields of an object for the length of fn(), then restore them (keys that were absent are deleted) */
+function patch(obj, fields, fn) {
+  const old = {};
+  for (const k of Object.keys(fields)) old[k] = Object.hasOwn(obj, k) ? { v: obj[k] } : null;
+  Object.assign(obj, fields);
+  try { return fn(); } finally {
+    for (const [k, o] of Object.entries(old)) { if (o) obj[k] = o.v; else delete obj[k]; }
+  }
+}
+
+/** an open arena on the 4-player map */
+function arenaGame(factions = ['forge', 'thorn'], extra = {}) {
+  const g = createGame({ seed: 3, map: 'winds', players: factions.map((faction, i) => ({ name: `P${i}`, faction, team: i })), ...extra });
+  const a = arena(g);
+  return { g, X: a.tx + 2, Y: a.ty + 6 };
+}
+
+// ---------------------------------------------------------------- the tech setting (3.12)
+
+test('setup.tech: absent or anything but "deep" is Classic; a Deep Tier game with no Deep Tier content plays the same', () => {
+  for (const [t, want] of [[undefined, 'classic'], ['classic', 'classic'], ['deep', 'deep'], ['Deep', 'classic'], [3, 'classic'], [{}, 'classic']]) {
+    assert.equal(createGame({ seed: 1, map: 'duel', players: [{ faction: 'forge' }, { faction: 'thorn' }], tech: t }).tech, want, String(t));
+  }
+  // the same AI game in both settings: the state is the same tick for tick (only the hash tag of the setting differs),
+  // as long as no Deep Tier type, research or ability exists
+  const setup = { seed: 9, map: 'duel', players: [{ faction: 'lumen', ai: 'normal' }, { faction: 'thorn', ai: 'hard' }] };
+  const a = createGame(setup), b = createGame({ ...setup, tech: 'deep' });
+  for (let i = 0; i < 4 * MIN; i++) {
+    step(a); step(b);
+    if (i % 600 === 0 || i === 4 * MIN - 1) {
+      assert.notEqual(hashGame(a), hashGame(b), 'the setting is part of the hash');
+      b.tech = 'classic';
+      assert.equal(hashGame(a), hashGame(b), `tick ${a.tick}`);
+      b.tech = 'deep';
+    }
+  }
+});
+
+// ---------------------------------------------------------------- effective types (3.1)
+
+test('e.T: the type itself until research changes it; not enumerable, so hashes, walks and JSON skip it', () => {
+  const g = newGame();
+  for (const e of g.ents) {
+    assert.equal(e.T, TYPES[e.t]);
+    assert.ok(!Object.keys(e).includes('T'));
+    assert.ok(!JSON.stringify(e).includes('"T"'));
+  }
+  assert.ok(!Object.keys(g).includes('eff'), 'game.eff is derived state');
+  const r = unit(g, 'f_rifle', 0, 20, 20);
+  assert.equal(speedOf(g, r), TYPES.f_rifle.speed);
+  assert.equal(rangeOf(r), TYPES.f_rifle.weapon.range);
+  assert.equal(armorOf(g, r), TYPES.f_rifle.armor);
+  g.players[0].up.a = 2;
+  assert.equal(armorOf(g, r), TYPES.f_rifle.armor + 2, 'Armor levels count for units');
+  const h = hub(g, 0);
+  assert.equal(armorOf(g, h), TYPES.f_hub.armor, 'but not for structures');
+});
+
+test('research with an effect changes the seat\'s effective types only: its units, new ones, its weapon range in combat', () => {
+  const effect = { types: ['f_rifle'], add: { 'weapon.range': tiles(0.5), speed: 2 } };
+  const U = { id: 'x_barrels', name: 'Long Barrels (test)', key: 'x_barrels', level: 1, faction: 'forge', at: 'f_armory', req: ['@w'], cost: { ore: 100, flux: 100 }, time: sec(2), hotkey: 'B', effect };
+  const base = TYPES.f_rifle.weapon.range;
+  patch(UPGRADES, { x_barrels: U }, () => {
+    const { g, X, Y } = arenaGame(['forge', 'forge']);
+    const pl = g.players[0];
+    pl.ore = pl.flux = 5000;
+    const lab = building(g, 'f_armory', 0, X, Y - 6);
+    const mine = unit(g, 'f_rifle', 0, X, Y);
+    const theirs = unit(g, 'f_rifle', 1, X, Y + 3);
+    // requirements and the research structure
+    assert.equal(canResearch(g, 0, lab, 'x_barrels').why, 'Requires Weapons I');
+    assert.equal(reqName('@w'), 'Weapons I');
+    pl.up.w = 1;
+    assert.ok(hasTech(g, 0, ['@w']) && !hasTech(g, 1, ['@w']));
+    assert.ok(canResearch(g, 0, lab, 'x_barrels').ok);
+    const other = building(g, 'f_armory', 1, X + 8, Y - 6);
+    g.players[1].up.w = 1; g.players[1].ore = g.players[1].flux = 5000;
+    assert.ok(canResearch(g, 1, other, 'x_barrels').ok, 'a Forge seat');
+    applyCommand(g, 0, { t: 'research', id: lab.id, up: 'x_barrels' });
+    assert.equal(pl.ore, 4900);
+    run(g, sec(2) + 2);
+    assert.equal(pl.up.x_barrels, 1);
+    assert.equal(canResearch(g, 0, lab, 'x_barrels').why, 'Already researched');
+    // the seat's rifles (old and new) reach farther and move faster; the other seat's and the table do not
+    assert.equal(mine.T.weapon.range, base + tiles(0.5));
+    assert.equal(speedOf(g, mine), TYPES.f_rifle.speed + 2);
+    assert.equal(theirs.T, TYPES.f_rifle);
+    assert.equal(TYPES.f_rifle.weapon.range, base, 'TYPES untouched');
+    assert.notEqual(mine.T.weapon, TYPES.f_rifle.weapon);
+    assert.equal(mine.T.weapon.dmg, TYPES.f_rifle.weapon.dmg);
+    const fresh = unit(g, 'f_rifle', 0, X + 4, Y);
+    assert.equal(fresh.T, mine.T);
+    assert.equal(typeFor(g, 0, 'f_rifle'), mine.T);
+    assert.equal(typeFor(g, 0, 'f_walker'), TYPES.f_walker);
+    // rebuilding from scratch gives the same values (e.g. after a state is rebuilt)
+    refreshTypes(g);
+    assert.equal(mine.T.weapon.range, base + tiles(0.5));
+    assert.equal(theirs.T, TYPES.f_rifle);
+    // in combat: a target just beyond the old reach is shot
+    const tgt = unit(g, 'f_walker', 1, X + 20, Y);
+    mine.x = tgt.x - (TYPES.f_walker.radius + TYPES.f_rifle.radius + base + tiles(0.3)); mine.y = tgt.y;
+    applyCommand(g, 0, { t: 'hold', ids: [mine.id] });
+    let shot = false;
+    for (let i = 0; i < 20 && !shot; i++) { step(g); shot = g.events.some((e) => e.k === 'shot' && e.id === mine.id && e.tid === tgt.id); }
+    assert.ok(shot, 'fires from the longer range');
+  });
+});
+
+// ---------------------------------------------------------------- generalised research (3.2)
+
+test('canResearch: the structure named by `at` (or the faction lab), the faction, Deep Tier only, tier 3, levels', () => {
+  const W3 = { id: 'w3', name: 'Weapons III', key: 'w', level: 3, cost: { ore: 250, flux: 250 }, time: sec(100), hotkey: 'W', tier: 3, deep: 3 };
+  patch(UPGRADES, { w3: W3 }, () => {
+    for (const tech of ['classic', 'deep']) {
+      const g = createGame({ seed: 1, map: 'duel', players: [{ faction: 'forge' }, { faction: 'thorn' }], tech });
+      const pl = g.players[0];
+      pl.ore = pl.flux = 9999;
+      const lab = building(g, 'f_armory', 0, 20, 20);
+      const rax = building(g, 'f_barracks', 0, 26, 20);
+      assert.equal(canResearch(g, 0, rax, 'w1').why, 'Cannot research here');
+      assert.equal(canResearch(g, 0, lab, 'nope').why, 'Cannot research here');
+      assert.equal(canResearch(g, 0, lab, 'constructor').why, 'Cannot research here', 'own keys only');
+      assert.equal(canResearch(g, 0, lab, 'w2').why, 'Requires Weapons I');
+      pl.up.w = 2;
+      assert.equal(canResearch(g, 0, lab, 'w2').why, 'Already researched');
+      // Weapons III: Deep Tier only, then the tier-3 structure (Forge has none yet)
+      assert.equal(canResearch(g, 0, lab, 'w3').why, tech === 'deep' ? 'Requires a tier-3 structure' : 'Deep Tier only');
+      patch(FACTIONS.forge, { t3: 'f_airstrip' }, () => {
+        if (tech === 'deep') {
+          assert.equal(canResearch(g, 0, lab, 'w3').why, 'Requires Airstrip');
+          building(g, 'f_airstrip', 0, 32, 20);
+          assert.ok(canResearch(g, 0, lab, 'w3').ok);
+        }
+      });
+      // a Thornkin seat researches at its pool, never at a Forge structure
+      const pool = building(g, 't_pool', 1, 40, 40);
+      g.players[1].ore = g.players[1].flux = 999;
+      assert.ok(canResearch(g, 1, pool, 'w1').ok);
+    }
+  });
+});
+
+test('a research command for a key of another faction or structure is refused and costs nothing', () => {
+  const U = { id: 'x_only', name: 'Lumen only (test)', key: 'x_only', level: 1, faction: 'lumen', at: 'l_archive', cost: { ore: 100, flux: 100 }, time: sec(5), hotkey: 'Z' };
+  patch(UPGRADES, { x_only: U }, () => {
+    const g = newGame();
+    const pl = g.players[0];
+    pl.ore = pl.flux = 999;
+    const lab = building(g, 'f_armory', 0, 20, 20);
+    assert.equal(canResearch(g, 0, lab, 'x_only').why, 'Cannot research here');
+    applyCommand(g, 0, { t: 'research', id: lab.id, up: 'x_only' });
+    assert.equal(pl.ore, 999);
+    assert.equal(lab.res, null);
+  });
+});
+
+// ---------------------------------------------------------------- bonus damage (3.3)
+
+test('bonus damage: light and structure bonuses; the armored bonus as before', () => {
+  const W = TYPES.f_rifle.weapon;
+  patch(W, { bonus: { light: 4, structure: 30 } }, () => {
+    const { g, X, Y } = arenaGame(['forge', 'thorn']);
+    const r = unit(g, 'f_rifle', 0, X, Y);
+    const sk = unit(g, 't_skitter', 1, X + 2, Y); // light
+    const th = unit(g, 't_ravager', 1, X + 2, Y + 3); // armored
+    const sp = building(g, 't_supply', 1, X + 5, Y - 2);
+    const hit = (t) => {
+      const hp = t.hp;
+      applyCommand(g, 0, { t: 'attack', ids: [r.id], target: t.id });
+      for (let i = 0; i < 80 && t.hp === hp; i++) step(g);
+      return hp - t.hp;
+    };
+    assert.equal(hit(sk), W.dmg + 4 - TYPES.t_skitter.armor);
+    assert.equal(hit(th), Math.max(1, W.dmg - TYPES.t_ravager.armor), 'no armored bonus, light bonus does not apply');
+    const d = hit(sp);
+    assert.ok(d >= W.dmg + 30 - TYPES.t_supply.armor - TYPES.t_supply.regen, `structure bonus (${d})`);
+  });
+});
+
+// ---------------------------------------------------------------- minimum range (3.3)
+
+/** a Walker with a 3-tile minimum range and an enemy `gapTiles` away (edge to edge): a Rifleman that holds, or a
+ *  Skitter that keeps biting it (always inside the minimum range) */
+function minSetup(gapTiles, order, foe = 'f_rifle') {
+  const { g, X, Y } = arenaGame(['forge', foe[0] === 't' ? 'thorn' : 'forge']);
+  const w = unit(g, 'f_walker', 0, X, Y + 3);
+  const r = unit(g, foe, 1, X, Y + 3);
+  r.x = w.x + TYPES.f_walker.radius + TYPES[foe].radius + tiles(gapTiles);
+  if (foe === 'f_rifle') applyCommand(g, 1, { t: 'hold', ids: [r.id] }); // stays where it is (and shoots back)
+  else applyCommand(g, 1, { t: 'attack', ids: [r.id], target: w.id }); // follows and bites
+  if (order === 'attack') applyCommand(g, 0, { t: 'attack', ids: [w.id], target: r.id });
+  if (order === 'amove') applyCommand(g, 0, { t: 'attack', ids: [w.id], x: w.x - tiles(10), y: w.y });
+  if (order === 'hold') applyCommand(g, 0, { t: 'hold', ids: [w.id] });
+  return { g, w, r };
+}
+/** step n ticks; shots by e, and whether any was fired at a target inside the minimum range */
+function shotsBy(g, e, n) {
+  let k = 0, inside = 0;
+  for (let i = 0; i < n; i++) {
+    step(g);
+    for (const x of g.events) {
+      if (x.k !== 'shot' || x.id !== e.id) continue;
+      k++;
+      const t = g.byId.get(x.tid);
+      if (t && gap(e, t) < e.T.weapon.min - TYPES.f_walker.speed) inside++; // (it may have moved this tick)
+    }
+  }
+  return { k, inside };
+}
+
+test('minimum range: no shot at a target inside it; a mobile unit steps away for 1 s, then drops it (every order kind)', () => {
+  const W = TYPES.f_walker.weapon;
+  patch(W, { min: tiles(3) }, () => {
+    // outside the minimum range it fires as usual
+    const far = minSetup(4, 'attack');
+    assert.ok(shotsBy(far.g, far.w, 40).k > 0);
+    assert.equal(far.w.minUntil, 0);
+    // a target that stays put 1 tile away: the Walker backs off until it is outside the minimum range, then fires
+    const back = minSetup(1, 'attack');
+    const x0 = back.w.x;
+    const s = shotsBy(back.g, back.w, 3 * TPS);
+    assert.equal(s.inside, 0);
+    assert.ok(back.w.x < x0 - tiles(1.5), 'stepped straight away from the target');
+    assert.ok(s.k > 0, 'and fires once outside it');
+    // a Skitter that keeps biting: never shot; after 1 s of stepping away the order ends, and nothing acquires it
+    for (const order of ['attack', 'amove', 'idle', 'hold']) {
+      const { g, w, r } = minSetup(0, order, 't_skitter');
+      const y0 = w.y, x1 = w.x;
+      const out = shotsBy(g, w, TPS + 5);
+      assert.equal(out.k, 0, `${order}: never fires inside the minimum range`);
+      if (order === 'attack') {
+        assert.equal(w.orders.length, 0, 'the attack order ended after 1 s');
+        assert.equal(w.minUntil, 0);
+      }
+      if (order === 'hold') assert.ok(w.x === x1 && w.y === y0, 'hold never moves');
+      assert.notEqual(w.target, r.id, order);
+    }
+    // the timer is state: hashed only while it runs
+    const m = minSetup(0, 'attack', 't_skitter');
+    step(m.g);
+    assert.ok(m.w.minUntil > 0);
+    const h1 = hashGame(m.g);
+    const save = m.w.minUntil;
+    m.w.minUntil = 0;
+    assert.notEqual(hashGame(m.g), h1);
+    m.w.minUntil = save;
+  });
+});
+
+test('minimum range: a unit that cannot move drops a target inside it at once', () => {
+  const W = TYPES.f_walker.weapon;
+  patch(W, { min: tiles(3) }, () => {
+    const { g, w } = minSetup(1, 'attack');
+    w.T = { ...w.T, speed: 0 }; // stands in for a deployed form (docs/ADVANCED.md 3.10)
+    const x0 = w.x;
+    step(g);
+    assert.equal(w.x, x0);
+    assert.equal(w.orders.length, 0);
+  });
+});
+
+// ---------------------------------------------------------------- trainBlock, castBlock (7.1, 3.5)
+
+test('trainBlock: Deep Tier types only in a Deep Tier game; the per-player limit counts alive and queued, 1 with 5+ players', () => {
+  patch(TYPES.f_hawk, { deep: 3, limit: 2 }, () => {
+    const g = newGame();
+    assert.equal(trainBlock(g, 0, 'f_hawk'), 'Deep Tier only');
+    assert.equal(trainBlock(g, 0, 'f_rifle'), '');
+    const pl = g.players[0];
+    pl.ore = pl.flux = 9999;
+    const strip = building(g, 'f_airstrip', 0, 20, 20);
+    building(g, 'f_supply', 0, 26, 20);
+    assert.equal(canTrain(g, 0, strip, 'f_hawk').why, 'Deep Tier only');
+    applyCommand(g, 0, { t: 'train', ids: [strip.id], type: 'f_hawk' });
+    assert.equal(strip.queue.length, 0);
+    // a system spawn of a Deep Tier type in a Classic game is ignored too
+    applyCommand(g, -1, { t: 'spawn', seat: 0, type: 'f_hawk', n: 1, tx: 30, ty: 30 });
+    assert.equal(g.ents.filter((e) => e.t === 'f_hawk').length, 0);
+
+    const d = createGame({ seed: 1, map: 'duel', players: [{ faction: 'forge' }, { faction: 'thorn' }], tech: 'deep' });
+    const dp = d.players[0];
+    dp.ore = dp.flux = 9999;
+    const ds = building(d, 'f_airstrip', 0, 20, 20);
+    building(d, 'f_supply', 0, 26, 20);
+    assert.equal(trainBlock(d, 0, 'f_hawk'), '');
+    unit(d, 'f_hawk', 0, 30, 30);
+    applyCommand(d, 0, { t: 'train', ids: [ds.id], type: 'f_hawk' });
+    assert.equal(ds.queue.length, 1);
+    assert.equal(trainBlock(d, 0, 'f_hawk'), 'Limit 2 Hawks', 'one alive + one queued');
+    assert.equal(canTrain(d, 0, ds, 'f_hawk').why, 'Limit 2 Hawks');
+    applyCommand(d, 0, { t: 'train', ids: [ds.id], type: 'f_hawk' });
+    assert.equal(ds.queue.length, 1, 'refused at the limit');
+    assert.equal(trainBlock(d, 1, 'f_hawk'), '', 'per player');
+    const big = createGame({ seed: 1, map: 'saltire', players: Array.from({ length: 5 }, (_, i) => ({ faction: 'forge', team: i })), tech: 'deep' });
+    unit(big, 'f_hawk', 0, 30, 30);
+    assert.equal(trainBlock(big, 0, 'f_hawk'), 'Limit 1 Hawk');
+  });
+});
+
+test('castBlock: unknown ids (also inherited names), ownership, the tech setting, the unit\'s abilities, energy, cooldown', () => {
+  const g = newGame();
+  const r = unit(g, 'f_rifle', 0, 20, 20);
+  for (const ab of ['constructor', 'toString', '__proto__', 'x', 5, null]) assert.equal(castBlock(g, 0, r, ab), 'Unknown ability', String(ab));
+  patch(ABILITIES, { zap: { name: 'Zap', kind: 'point', energy: 75 }, hum: { name: 'Hum', kind: 'auto' } }, () => {
+    assert.equal(castBlock(g, 1, r, 'zap', 1, 1), 'Cannot cast that');
+    assert.equal(castBlock(g, 0, r, 'zap', 1, 1), 'Deep Tier only');
+    g.tech = 'deep';
+    assert.equal(castBlock(g, 0, r, 'zap', 1, 1), 'Rifleman cannot Zap');
+    patch(TYPES.f_rifle, { abilities: ['zap', 'hum'] }, () => {
+      assert.equal(castBlock(g, 0, r, 'hum'), 'Hum works by itself');
+      assert.equal(castBlock(g, 0, r, 'zap', 1, 1), 'Needs 75 energy (0)');
+      r.en = 80;
+      assert.equal(castBlock(g, 0, r, 'zap'), 'Choose a point');
+      assert.equal(castBlock(g, 0, r, 'zap', 1, 1), '');
+      r.ready = { zap: g.tick + sec(12) };
+      assert.equal(castBlock(g, 0, r, 'zap', 1, 1), 'Ready in 12 s');
+      assert.equal(g.api.castBlock(0, r, 'zap', 1, 1), 'Ready in 12 s', 'through makeApi');
+    });
+  });
+});
+
+// ---------------------------------------------------------------- the computer player (7.1)
+
+test('AI tune key tier: an integer 1-3, default 3 on every level', () => {
+  for (const lvl of ['easy', 'normal', 'hard']) assert.equal(newAi(lvl, 1, 0).lv.tier, 3);
+  assert.equal(newAi('normal', 1, 0, { tier: 2 }).lv.tier, 2);
+  assert.equal(newAi('normal', 1, 0, { tier: 9 }).lv.tier, 3);
+  assert.equal(newAi('normal', 1, 0, { tier: 0 }).lv.tier, 1);
+  assert.equal(newAi('normal', 1, 0, { tier: '2' }).lv.tier, 3);
+});
+
+/** Walkers trained by a Forge computer of `level` in 9 minutes against an idle seat, with Walkers marked Deep Tier `deep` */
+function walkersTrained({ tech, level = 'normal', tier, deep }) {
+  return patch(TYPES.f_walker, { deep }, () => {
+    const setup = { seed: 4, map: 'duel', players: [{ faction: 'forge', ai: level }, { faction: 'thorn' }], ...(tech ? { tech } : {}) };
+    if (tier) setup.scenario = { seats: [{ aiTune: { tier } }, null] };
+    const g = createGame(setup);
+    let n = 0;
+    while (g.tick < 9 * MIN && !g.over) { step(g); for (const e of g.events) if (e.k === 'trained' && e.t === 'f_walker') n++; }
+    return n;
+  });
+}
+
+test('the computer trains a Deep Tier unit only in a Deep Tier game, within its tier, and never on Easy', () => {
+  assert.ok(walkersTrained({ tech: 'deep', deep: 3 }) > 0, 'Normal, tier 3 (default): trained');
+  assert.equal(walkersTrained({ tech: 'deep', deep: 3, tier: 2 }), 0, 'tier 2 caps tier-3 units');
+  assert.ok(walkersTrained({ tech: 'deep', deep: 2, tier: 2 }) > 0, 'tier 2 trains tier-2.5 units');
+  assert.equal(walkersTrained({ tech: 'classic', deep: 2 }), 0, 'Classic game');
+  assert.equal(walkersTrained({ tech: 'deep', deep: 2, level: 'easy' }), 0, 'Easy plays Classic');
+});
+
+test('the computer researches a key only at its structure, and asks canResearch for its rules', () => {
+  const U = { id: 'x_drill', name: 'Drill (test)', key: 'x_drill', level: 1, faction: 'forge', at: 'f_armory', req: ['@a'], cost: { ore: 50, flux: 50 }, time: sec(5), hotkey: 'D' };
+  patch(UPGRADES, { x_drill: U }, () => {
+    const g = createGame({ seed: 4, map: 'duel', players: [{ faction: 'forge', ai: 'normal' }, { faction: 'thorn' }] });
+    const ai = g.players[0].ai;
+    ai.lv.res = ['x_drill', 'w1'];
+    let first = null;
+    while (g.tick < 12 * MIN && !g.over) {
+      step(g);
+      for (const e of g.events) if (e.k === 'research' && e.owner === 0 && !first) first = e.up;
+    }
+    assert.equal(first, 'w1', 'x_drill needs Armor I first (canResearch), so Weapons I comes first');
+    assert.ok(g.players[0].up.w >= 1);
+  });
+});
+
+// ---------------------------------------------------------------- tooling (M0)
+
+test('aimatch --hash prints one line per game (hash, winner, ticks), sorted, the same on every run', () => {
+  const runIt = () => execFileSync(process.execPath, ['scripts/aimatch.mjs', '--hash', '--seeds', '1-2', '--max', '1', '--jobs', '2'], { cwd: root, encoding: 'utf8' });
+  const a = runIt();
+  const lines = a.split('\n').filter((l) => l.includes(' seed '));
+  assert.equal(lines.length, 2);
+  for (const l of lines) assert.match(l, /^forge:normal vs thorn:normal seed \d+: hash [0-9a-f]{8} winner \S+ ticks \d+$/);
+  assert.deepEqual(lines, [...lines].sort());
+  assert.ok(!/ms/.test(a), 'no timings');
+  assert.equal(runIt(), a);
+});
+
+test('scripts/stress.mjs runs a clash and reports the phases of step()', () => {
+  const out = execFileSync(process.execPath, ['scripts/stress.mjs', '--map', 'duel', '--players', '2', '--units', '20', '--warm', '5', '--ticks', '20', '--runs', '1', '--json'], { cwd: root, encoding: 'utf8' });
+  const r = JSON.parse(out);
+  assert.equal(r.players, 2);
+  assert.ok(r.spawned > 20 && r.cpu > 0);
+  assert.deepEqual(r.phases.map(([p]) => p), ['ai', 'structures', 'regen', 'units', 'separation', 'rest']);
+  assert.ok(Math.abs(r.phases.reduce((s, [, v]) => s + v, 0) - 100) < 0.01);
+});

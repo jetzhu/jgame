@@ -228,7 +228,14 @@ function endTutorial(kind, result) {
 }
 
 // ------------------------------------------------------------------ skirmish setup
-const SK = { map: localStorage.getItem('rift.map') || 'duel', rows: null };
+/**
+ * The Tech control (Classic / Deep Tier, docs/ADVANCED.md 3.12) on the skirmish and lobby screens. It stays hidden
+ * until Deep Tier has content (milestone M3); `#debug&tech` in the URL shows it already (tests), for the page's life. Hidden, every game is
+ * Classic: no setup.tech at all.
+ */
+let techShown = false; // sticky: joining a room replaces the URL's hash
+const techUi = () => (techShown ||= /[#&]tech\b/.test(location.hash) && /[#&]debug\b/.test(location.hash));
+const SK = { map: localStorage.getItem('rift.map') || 'duel', rows: null, tech: localStorage.getItem('rift.tech') === 'deep' ? 'deep' : 'classic' };
 function defaultRows(map) {
   const n = MAP_INFO[map].players;
   const rows = [{ kind: 'you', faction: localStorage.getItem('rift.faction') || 'forge', team: 0, color: COLORS[0] }];
@@ -241,6 +248,9 @@ function openSkirmish() {
   if (!MAP_INFO[SK.map]) SK.map = 'duel';
   if (!SK.rows || SK.rows.length !== MAP_INFO[SK.map].players) SK.rows = defaultRows(SK.map);
   renderMaps($('skMaps'), SK.map, (m) => { SK.map = m; SK.rows = defaultRows(m); openSkirmish(); });
+  $('skTechRow').hidden = !techUi();
+  $('skTech').value = SK.tech;
+  $('skTech').onchange = () => { SK.tech = $('skTech').value === 'deep' ? 'deep' : 'classic'; localStorage.setItem('rift.tech', SK.tech); };
   const tb = $('skPlayers');
   tb.innerHTML = '';
   SK.rows.forEach((r, i) => {
@@ -364,6 +374,7 @@ function startSkirmish() {
       name: r.kind === 'you' ? playerName() : aiName(SK.rows.indexOf(r), r.ai),
       faction: pickFaction(r.faction, (seed >>> (i * 3)) & 0xff), team: r.team, color: r.color, ai: r.kind === 'ai' ? r.ai : null,
     })),
+    ...(techUi() && SK.tech === 'deep' ? { tech: 'deep' } : {}), // absent: Classic
   };
   const seat = rows.findIndex((r) => r.kind === 'you');
   startGame(new LocalSession(setup, seat));
@@ -830,6 +841,12 @@ function renderLobby() {
   pub.disabled = !isHost;
   pub.onchange = () => S.net.send({ t: 'public', public: pub.checked });
   renderMaps($('lobbyMaps'), r.map, (m) => isHost && S.net.send({ t: 'map', map: m }), !isHost);
+  // the tech setting: the host's choice, shown to everyone (and always once a room is Deep Tier)
+  $('lobbyTechRow').hidden = !techUi() && r.tech !== 'deep';
+  const tech = $('lobbyTech');
+  tech.value = r.tech === 'deep' ? 'deep' : 'classic';
+  tech.disabled = !isHost;
+  tech.onchange = () => S.net.send({ t: 'tech', tech: tech.value });
   const box = $('lobbySeats');
   box.innerHTML = '';
   r.seats.forEach((s, i) => {

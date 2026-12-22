@@ -8,14 +8,14 @@
   <meta name="theme-color" content="#0b1016">
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
   <!-- home-screen play (TOUCH.md 6.7) -->
-  <link rel="manifest" href="manifest.json?v=f741e86e64">
+  <link rel="manifest" href="manifest.json?v=70e1b4a2d7">
   <link rel="apple-touch-icon" href="icon-180.png">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="Rift">
-  <link rel="stylesheet" href="style.css?v=f741e86e64">
-  <link rel="stylesheet" href="starmap.css?v=f741e86e64">
+  <link rel="stylesheet" href="style.css?v=70e1b4a2d7">
+  <link rel="stylesheet" href="starmap.css?v=70e1b4a2d7">
 </head>
 <body>
   <canvas id="game"></canvas>
@@ -239,6 +239,7 @@
       <h2>Skirmish</h2>
       <h3>Map</h3>
       <div class="maps" id="skMaps"></div>
+      <label class="field techrow" id="skTechRow" hidden>Tech <select id="skTech"><option value="classic">Classic</option><option value="deep">Deep Tier</option></select></label>
       <h3>Players</h3>
       <div id="skPlayers"></div>
       <p class="dim small">Players on the same team are allies and share vision. Destroy every enemy structure to win.</p>
@@ -281,6 +282,7 @@
       <label class="check"><input type="checkbox" id="lobbyPublic"> Listed publicly (others can join or watch from the public games list)</label>
       <h3>Map</h3>
       <div class="maps" id="lobbyMaps"></div>
+      <label class="field techrow" id="lobbyTechRow" hidden>Tech <select id="lobbyTech"><option value="classic">Classic</option><option value="deep">Deep Tier</option></select></label>
       <h3>Players</h3>
       <div id="lobbySeats"></div>
       <p class="dim small" id="lobbySpect"></p>
@@ -337,6 +339,6 @@
 
   <div id="toast" hidden></div>
   <noscript><p class="noscript">Rift Command needs JavaScript.</p></noscript>
-  <script type="module" src="app.js?v=f741e86e64"></script>
+  <script type="module" src="app.js?v=70e1b4a2d7"></script>
 </body>
 </html>

@@ -144,3 +144,64 @@ test('Salvage (slot 13, X): confirm on every input, what you get and lose, last-
   const g3 = newGame({ factions: ['thorn', 'thorn'] });
   assert.match(salvagePlan(g3, 0, [building(g3, 't_den', 0, 20, 30, true)]).text, /^Reabsorb Spawning Den in 5 s: \+62 ore, Grub back$/);
 });
+
+test('research slots 0..n (docs/ADVANCED.md 3.2): Weapons on 0, Armor on 1, each key keeps its slot; Deep Tier research only in Deep Tier', async () => {
+  const { researchSlots, armorName } = await import('../src/client/card.js');
+  const { UPGRADES } = await import('../src/sim/data.js');
+  const g = newGame();
+  const pl = g.players[0];
+  const lab = building(g, 'f_armory', 0, 20, 30, true);
+  const names = (game) => cardSlots(game, 0, [lab], null, null).slice(0, 4).map((s) => (s ? s.name : null));
+  assert.deepEqual(researchSlots(g, 0, 'f_armory'), ['w1', 'a1']);
+  assert.deepEqual(names(g), ['Research Weapons I', 'Research Armor I', null, null]);
+  pl.up.w = 2;
+  assert.deepEqual(names(g), [null, 'Research Armor I', null, null], 'Weapons done: Armor stays on slot 1');
+  pl.up.a = 1;
+  assert.deepEqual(names(g), [null, 'Research Armor II', null, null]);
+  // a Deep Tier research at the Armory: absent in Classic; in Deep Tier on the next slot, locked with its reason
+  const x = { id: 'x_fuses', name: 'Fast Fuses (test)', key: 'x_fuses', level: 1, faction: 'forge', at: 'f_armory', req: ['f_airstrip'], deep: 3, cost: { ore: 150, flux: 150 }, time: 1400, hotkey: 'F' };
+  UPGRADES.x_fuses = x;
+  const keys = (await import('../src/sim/data.js')).UP_KEYS;
+  keys.push('x_fuses');
+  try {
+    assert.deepEqual(researchSlots(g, 0, 'f_armory'), [null, 'a2']);
+    g.tech = 'deep';
+    assert.deepEqual(researchSlots(g, 0, 'f_armory'), [null, 'a2', 'x_fuses']);
+    const s = cardSlots(g, 0, [lab], null, null)[2];
+    assert.equal(s.name, 'Research Fast Fuses (test)');
+    assert.ok(s.disabled);
+    assert.equal(s.why, 'Requires Airstrip');
+    assert.equal(s.hotkey, 'F');
+    assert.equal(researchSlots(g, 0, 'f_barracks').length, 0);
+  } finally {
+    delete UPGRADES.x_fuses;
+    keys.pop();
+  }
+  // Armor's names per faction, up to level III
+  UPGRADES.a3 = { id: 'a3', key: 'a', level: 3, name: 'Armor III' };
+  try {
+    assert.deepEqual(['forge', 'thorn', 'lumen'].map((f) => armorName(f, 'a3')), ['Armor III', 'Carapace III', 'Shell III']);
+    assert.equal(armorName('thorn', 'a1'), 'Carapace I');
+    assert.equal(armorName('thorn', 'w2'), 'Weapons II');
+  } finally {
+    delete UPGRADES.a3;
+  }
+});
+
+test('Deep Tier types stay off the card in a Classic game (train and build lists)', () => {
+  const g = newGame();
+  const ws = units(g, 0);
+  TYPES.f_hawk.deep = 3;
+  TYPES.f_turret.deep = 3;
+  try {
+    const strip = building(g, 'f_airstrip', 0, 20, 30, true);
+    assert.ok(cardSlots(g, 0, [strip], null, null).slice(0, 12).every((s) => !s), 'no train button');
+    assert.ok(!cardSlots(g, 0, [ws[0]], 'build', null).some((s) => s && s.type === 'f_turret'));
+    g.tech = 'deep';
+    assert.equal(cardSlots(g, 0, [strip], null, null)[0].type, 'f_hawk');
+    assert.ok(cardSlots(g, 0, [ws[0]], 'build', null).some((s) => s && s.type === 'f_turret'));
+  } finally {
+    TYPES.f_hawk.deep = 0;
+    TYPES.f_turret.deep = 0;
+  }
+});

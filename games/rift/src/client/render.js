@@ -526,7 +526,7 @@ export class Renderer {
       const st = { color: '#ffffff', fill: 0, alpha: 0.34, lw: Math.max(1, dpr) };
       for (const [e, x, y] of list) {
         if (!view.sel.has(e.id)) continue;
-        const r = sightTiles(e.t, !isSite(e));
+        const r = sightTiles(e, !isSite(e));
         // centred where vision.js reveals (the centre of the entity's tile), so it sits on the fog edge
         if (r) add('sight', st, S(sightCentre(e.x)), Sy(sightCentre(e.y)), r, e.id);
       }
@@ -535,7 +535,7 @@ export class Renderer {
       const sel = new Map();
       for (const [e, x, y] of list) {
         if (!view.sel.has(e.id)) continue;
-        const r = ringTiles(e.t);
+        const r = ringTiles(e);
         if (!r) continue;
         const rel = relOf(e.owner);
         const site = isSite(e);
@@ -580,7 +580,7 @@ export class Renderer {
       const mem = !hit && !view.showAll && vis && vis.memory ? vis.memory.get(peek) : null;
       if (hit) {
         const [e, x, y] = hit;
-        const r = ringTiles(e.t);
+        const r = ringTiles(e);
         if (r) {
           const rel = relOf(e.owner);
           add(`hover:${rel}`, isSite(e) ? siteStyle(soft(rel, 0.8)) : soft(rel, 0.8), S(x), Sy(y), r, e.id);
@@ -630,7 +630,7 @@ export class Renderer {
       if (L.cover) {
         for (const e of this.game.ents) {
           if (e.dead || e.owner !== view.seat || !TYPES[e.t].tags.includes('tower') || drawn.has(e.id)) continue;
-          add('cover', { color: '#b4ffc8', fill: 0.035, alpha: 0.45, lw: Math.max(1, dpr) }, S(e.x), Sy(e.y), ringTiles(e.t), e.id);
+          add('cover', { color: '#b4ffc8', fill: 0.035, alpha: 0.45, lw: Math.max(1, dpr) }, S(e.x), Sy(e.y), ringTiles(e), e.id);
         }
       }
       const [w, h] = TYPES[gh.type].size;

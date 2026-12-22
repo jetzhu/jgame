@@ -15,9 +15,13 @@ export const MIN_RING = TILE;
 /** At most this many rings in one union (a box over a huge army): the rest are left out. */
 export const MAX_RINGS = 160;
 
-/** The ring radius of entity type `t` in tiles (range + own radius or half width), or 0 when it has none worth drawing. */
+/** the type behind `x`: a type id, or an entity ({ t } with its effective type e.T, docs/ADVANCED.md 3.1, when it has one) */
+const typeOfX = (x) => (typeof x === 'string' ? TYPES[x] : x && (x.T || TYPES[x.t]));
+
+/** The ring radius in tiles (range + own radius or half width) of a type id or an entity (its research included), or 0
+ *  when it has none worth drawing. */
 export function ringTiles(t) {
-  const T = TYPES[t];
+  const T = typeOfX(t);
   if (!T || !T.weapon || T.weapon.range < MIN_RING) return 0;
   return (T.weapon.range + (T.size ? (T.size[0] * TILE) / 2 : T.radius || 0)) / TILE;
 }
@@ -163,7 +167,7 @@ export const sightCentre = (v) => (Math.floor(v / TILE) + 0.5) * TILE;
  * whose centre offset dx² + dy² ≤ r² + r), and a structure still being built sees at most 4 tiles. 0: none.
  */
 export function sightTiles(t, done = true) {
-  const T = TYPES[t];
+  const T = typeOfX(t);
   if (!T || !(T.sight > 0)) return 0;
   const r = T.kind === 'building' && !done && T.sight > 4 ? 4 : T.sight;
   return Math.sqrt(r * r + r);

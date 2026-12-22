@@ -10,7 +10,7 @@
 // room's log before it is sent, the header follows room changes, and a new hub restores the rooms paused until their
 // players are back (TIMES.restartGrace). Lobbies, finished games and watchers are not kept.
 import crypto from 'node:crypto';
-import { FACTION_IDS, COLORS, SYSTEM_CMDS, aiName } from '../sim/data.js';
+import { FACTION_IDS, COLORS, SYSTEM_CMDS, TECHS, aiName } from '../sim/data.js';
 import { MAP_INFO } from '../sim/maps.js';
 
 export const TURN_MS = 100;
@@ -204,6 +204,7 @@ export class RoomHub {
       name: room.name,
       host: room.host,
       map: room.map,
+      tech: room.tech,
       public: room.public,
       sim: room.sim,
       createdAt: room.createdAt,
@@ -235,7 +236,10 @@ export class RoomHub {
       try {
         if (
           h.v !== HEADER_VERSION || !has(MAP_INFO, h.map) || !Array.isArray(h.seats) || !isObj(h.setup) || !Array.isArray(h.setup.players) ||
-          !Array.isArray(h.simSeatOf) || h.simSeatOf.length !== h.seats.length || !Number.isFinite(h.startedAt)
+          !Array.isArray(h.simSeatOf) || h.simSeatOf.length !== h.seats.length || !Number.isFinite(h.startedAt) ||
+          // the tech setting (absent in headers from before it existed: Classic) must agree with the setup's
+          (h.tech !== undefined && !TECHS.includes(h.tech)) || (h.setup.tech !== undefined && h.setup.tech !== 'deep') ||
+          (h.tech === 'deep') !== (h.setup.tech === 'deep')
         ) throw new Error('bad header');
         if (this.rooms.size >= LIMITS.rooms) throw new Error('too many rooms');
         const seats = h.seats.map((s) => ({
@@ -243,7 +247,7 @@ export class RoomHub {
           claim: s.claim ?? null, droppedAt: s.kind === 'human' ? now : null,
         }));
         const room = {
-          id: h.id, name: String(h.name ?? ''), host: h.host | 0, map: h.map, public: h.public === true, sim: typeof h.sim === 'string' ? h.sim : '',
+          id: h.id, name: String(h.name ?? ''), host: h.host | 0, map: h.map, tech: h.tech === 'deep' ? 'deep' : 'classic', public: h.public === true, sim: typeof h.sim === 'string' ? h.sim : '',
           state: 'running', seats, spectators: new Set(), createdAt: h.createdAt ?? h.startedAt, startedAt: h.startedAt, finishedAt: null,
           emptySince: now, setup: h.setup, simSeatOf: h.simSeatOf, n, turns,
           pending: h.pendingN === n && Array.isArray(h.pending) ? h.pending : [],
@@ -387,6 +391,7 @@ export class RoomHub {
       name: room.name,
       host: room.host,
       map: room.map,
+      tech: room.tech,
       public: room.public,
       state: room.state,
       limit: this.peopleLimit(room),
@@ -478,6 +483,8 @@ export class RoomHub {
         return room ? this.onSeat(room, id, msg) : this.error(conn, 'no-room', 'not in a room', msg.t);
       case 'map':
         return room ? this.onMap(room, id, msg) : this.error(conn, 'no-room', 'not in a room', msg.t);
+      case 'tech':
+        return room ? this.onTech(room, id, msg) : this.error(conn, 'no-room', 'not in a room', msg.t);
       case 'public':
         return room ? this.onPublic(room, id, msg) : this.error(conn, 'no-room', 'not in a room', msg.t);
       case 'start':
@@ -570,6 +577,7 @@ export class RoomHub {
         id: r.id,
         name: r.name,
         map: r.map,
+        tech: r.tech,
         state: r.state,
         seats: r.seats.length,
         humans: this.humans(r),
@@ -598,6 +606,7 @@ export class RoomHub {
       name: cleanText(msg.name, LIMITS.roomName) || `${id.name}'s game`,
       host: 0,
       map,
+      tech: 'classic', // the host picks Deep Tier in the lobby ('tech' message)
       public: msg.public === true,
       sim: cl.sim, // the simulation version of the creator's page: every member must run the same one
       state: 'lobby',
@@ -838,6 +847,17 @@ export class RoomHub {
     this.broadcastRoom(room);
   }
 
+  /** Host, lobby: the tech setting, 'classic' or 'deep' (docs/ADVANCED.md 3.12); it goes into the game's setup. */
+  onTech(room, id, msg) {
+    const conn = id.conn;
+    if (room.state !== 'lobby') return this.error(conn, 'not-lobby', 'the game has started', 'tech');
+    if (this.seatOf(room, id.token) !== room.host) return this.error(conn, 'not-allowed', 'only the host can change this', 'tech');
+    if (typeof msg.tech !== 'string' || !TECHS.includes(msg.tech)) return this.error(conn, 'bad-tech', 'unknown tech setting', 'tech');
+    if (room.tech === msg.tech) return;
+    room.tech = msg.tech;
+    this.broadcastRoom(room);
+  }
+
   /** Host, lobby: list the room publicly or not. */
   onPublic(room, id, msg) {
     const conn = id.conn;
@@ -862,6 +882,8 @@ export class RoomHub {
       seed: Math.floor(this.random() * 0x80000000) & 0x7fffffff,
       map: room.map,
       players: filled.map(([s]) => ({ name: s.name, faction: s.faction, team: s.team, color: s.color, ai: s.kind === 'ai' ? s.ai : null })),
+      // absent = Classic, so a Classic game's setup is exactly what it was before the setting existed
+      ...(room.tech === 'deep' ? { tech: 'deep' } : {}),
     };
     room.state = 'running';
     room.startedAt = this.now();

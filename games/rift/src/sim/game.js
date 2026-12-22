@@ -1,7 +1,8 @@
 // Rift Command simulation: pure and deterministic. Integers only; entities iterated in id order.
 // API: createGame(setup), applyCommand(game, seat, cmd), step(game), hashGame(game). See docs/DESIGN.md.
 import { TILE, TPS, isqrt, dist2, hmix, makeRng, rint, clamp, scaleTo, sec, tiles } from './math.js';
-import { TYPES, FACTIONS, UPGRADES, RESOURCE, MAX_SUPPLY, QUEUE_MAX, SHIELD_DELAY, SHIELD_RATE, START_ORE, START_WORKERS, COLORS, SALVAGE_TIME, SALVAGE_PCT, PULSE, hasTech } from './data.js';
+import { TYPES, FACTIONS, UPGRADES, UP_KEYS, RESOURCE, MAX_SUPPLY, QUEUE_MAX, SHIELD_DELAY, SHIELD_RATE, START_ORE, START_WORKERS, COLORS, SALVAGE_TIME, SALVAGE_PCT, PULSE, hasTech, reqName, upgradeAt } from './data.js';
+import { castBlock } from './abilities.js';
 import { getMap } from './maps.js';
 import { makePather, seatView, walkTile, walkAt, stepWalkable, setRect, nearestWalkable, getField, fieldDist, steerPoint, lineWalkable, INF } from './path.js';
 import { think as aiThink, newAi, AI_PERIOD } from './ai.js';
@@ -21,6 +22,9 @@ export function createGame(setup) {
   const game = {
     tick: 0,
     seed: setup.seed | 0,
+    // the tech setting (docs/ADVANCED.md 3.12): 'deep' only when the setup asks for it, so the campaign, the tutorial,
+    // tests and stored games (no setup.tech) play today's Classic game
+    tech: setup.tech === 'deep' ? 'deep' : 'classic',
     map,
     rng: makeRng(setup.seed | 0),
     players: setup.players.map((p, i) => ({
@@ -31,7 +35,7 @@ export function createGame(setup) {
       color: p.color || COLORS[i % COLORS.length],
       ai: p.ai ? newAi(p.ai, setup.seed, i, kits[i] ? kits[i].aiTune : null) : null,
       ore: START_ORE, flux: 0, supply: 0, supplyCap: 0,
-      up: { w: 0, a: 0 }, busy: {}, have: {}, alive: true, attackedAt: -1000, autoW: 0,
+      up: upLevels(), busy: {}, have: {}, alive: true, attackedAt: -1000, autoW: 0,
       // Rift Pulse: the reveal shows while tick < pulseUntil; the next cast at pulseReady; pulseHub: the last caster hub
       pulseUntil: 0, pulseReady: 0, pulseHub: 0,
       stats: { unitsBuilt: 0, unitsLost: 0, structuresBuilt: 0, structuresLost: 0, kills: 0, ore: 0, flux: 0 },
@@ -48,6 +52,8 @@ export function createGame(setup) {
     P: makePather(map.w, map.h, map.tiles),
   };
   game.P.lazy = true; // fields survive grid changes that only open tiles (see path.js)
+  // effective types per seat (types changed by its research), derived state: never hashed, not enumerable
+  Object.defineProperty(game, 'eff', { value: game.players.map(() => ({})), writable: true, enumerable: false, configurable: true });
   game.api = makeApi(game);
   // resources
   for (const base of map.bases) {
@@ -84,6 +90,88 @@ export function createGame(setup) {
   recount(game);
   return game;
 }
+
+/** a seat's research levels at the start: every key of UPGRADES at 0, in table order (w, a first) */
+function upLevels() {
+  const up = {};
+  for (const k of UP_KEYS) up[k] = 0;
+  return up;
+}
+
+// ---------------------------------------------------------------- effective types (docs/ADVANCED.md 3.1)
+// Research may change a few fields of a type for one seat (weapon, speed, sight, armour, regeneration, energy, mode
+// time, shield delay). Every entity carries its effective type in e.T, a non-enumerable property (hashGame, the
+// determinism walk and snapshots skip it): TYPES[e.t] itself unless its owner's research changed that type. Code that
+// reads a research-changeable field reads e.T; radius, air, kind, tags and costs keep reading TYPES.
+
+/** the effective type of type t for a seat */
+export function typeFor(game, seat, t) {
+  const tab = seat >= 0 && game.eff ? game.eff[seat] : null;
+  return (tab && tab[t]) || TYPES[t];
+}
+
+/** set e.T (on creation, after a type swap) */
+function setT(game, e) {
+  Object.defineProperty(e, 'T', { value: typeFor(game, e.owner, e.t), writable: true, enumerable: false, configurable: true });
+}
+
+/** a shallow copy of type T whose nested objects are copied on first change (see setPath) */
+function cloneType(T) {
+  const C = { ...T };
+  Object.defineProperty(C, '_own', { value: new Set(), enumerable: false });
+  return C;
+}
+/** apply fn(old) to the field at a dotted path ('weapon.range') of a cloned type, copying the objects on the way */
+function setPath(C, path, fn) {
+  const keys = path.split('.');
+  let o = C;
+  for (let i = 0; i < keys.length - 1; i++) {
+    const k = keys[i];
+    if (!o[k] || typeof o[k] !== 'object') return;
+    if (!C._own.has(o[k])) { o[k] = Array.isArray(o[k]) ? o[k].slice() : { ...o[k] }; C._own.add(o[k]); }
+    o = o[k];
+  }
+  const last = keys[keys.length - 1];
+  o[last] = fn(o[last]);
+}
+
+/**
+ * Rebuild a seat's effective types from its research (an upgrade's `effect`, docs/ADVANCED.md 3.2) and point the
+ * seat's entities at them. Called when research with an effect finishes; refreshTypes(game) after a state is rebuilt.
+ */
+export function refreshTypes(game, seat = -1) {
+  if (seat < 0) { for (const pl of game.players) refreshTypes(game, pl.seat); return; }
+  const pl = game.players[seat];
+  const tab = {};
+  const own = (t) => (tab[t] ||= cloneType(TYPES[t]));
+  for (const U of Object.values(UPGRADES)) {
+    const ef = U.effect;
+    if (!ef || (pl.up[U.key] || 0) < U.level || (U.faction && U.faction !== pl.faction)) continue;
+    if (ef.types) {
+      for (const t of ef.types) {
+        if (!TYPES[t]) continue;
+        const C = own(t);
+        for (const [path, v] of Object.entries(ef.add || {})) setPath(C, path, (x) => (x || 0) + v);
+        for (const [path, v] of Object.entries(ef.set || {})) setPath(C, path, () => v);
+      }
+    }
+    if (ef.shieldDelay) for (const T of Object.values(TYPES)) if (T.faction === (ef.faction || pl.faction) && T.shields) own(T.id).shieldDelay = ef.shieldDelay;
+  }
+  game.eff[seat] = tab;
+  for (const e of game.ents) if (e.owner === seat) e.T = typeFor(game, seat, e.t);
+}
+
+/** speed of unit e this tick (sub-tiles per tick): research through e.T (statuses later, docs/ADVANCED.md 3.6) */
+export const speedOf = (game, e) => e.T.speed;
+/** armour of e against a hit: its type's (research included) plus its owner's Armor level for units */
+export function armorOf(game, t) {
+  const T = t.T;
+  let armor = T.armor;
+  if (T.kind === 'unit' && t.owner >= 0) armor += game.players[t.owner].up.a;
+  return armor;
+}
+/** the reach of e's weapon (sub-tiles, edge to edge), research included; 0 without a weapon */
+export const rangeOf = (e) => (e.T.weapon ? e.T.weapon.range : 0);
 
 // ---------------------------------------------------------------- campaign scenario (docs/CAMPAIGN.md 5.1, 5.2)
 // Applied once, here. Plain data only; malformed entries are skipped (counted in game.scenarioSkipped), never thrown.
@@ -218,7 +306,10 @@ function baseEnt(game, t, owner, x, y) {
     inside: false, anchorX: x, anchorY: y, lastNode: 0, timer: 0, dropId: 0, contact: false, consumed: false, cancelled: false,
     // salvage: ticks left (0 = not salvaging); free: placed by the game (start hub, campaign kit), so it refunds nothing
     salv: 0, free: false,
+    // Deep Tier (docs/ADVANCED.md 3.3): until-tick of a unit stepping out of its weapon's minimum range (0 = none)
+    minUntil: 0,
   };
+  setT(game, e);
   game.ents.push(e);
   game.byId.set(e.id, e);
   return e;
@@ -334,23 +425,61 @@ export function canTrain(game, seat, b, type) {
   const T = TYPES[type];
   const pl = game.players[seat];
   if (!T || !b || b.owner !== seat || !b.done || !TYPES[b.t].trains.includes(type)) return { ok: false, why: 'Cannot train that here' };
+  const block = trainBlock(game, seat, type);
+  if (block) return { ok: false, why: block };
   if (b.salv) return { ok: false, why: `${FACTIONS[pl.faction].salvage} in progress` };
   if (b.queue.length >= QUEUE_MAX) return { ok: false, why: 'Queue is full' };
-  if (!hasTech(game, seat, T.req)) return { ok: false, why: `Requires ${T.req.map((r) => TYPES[r].name).join(', ')}` };
+  if (!hasTech(game, seat, T.req)) return { ok: false, why: `Requires ${T.req.map(reqName).join(', ')}` };
   if (pl.ore < T.cost.ore) return { ok: false, why: 'Not enough ore' };
   if (pl.flux < T.cost.flux) return { ok: false, why: 'Not enough flux' };
   if (pl.supply + T.supply > pl.supplyCap) return { ok: false, why: pl.supplyCap >= MAX_SUPPLY ? 'Supply limit reached' : 'Not enough supply: build more' };
   return { ok: true };
 }
 
+/**
+ * Why `seat` cannot train unit type `type` at all in this game, or '': the tech setting (Deep Tier types only in a
+ * Deep Tier game) and the per-player `limit` (alive plus queued, both forms of a unit with modes; 1 in games with 5
+ * or more players), counted now. Cheap for the computer players to ask before choosing (docs/ADVANCED.md 7.1).
+ */
+export function trainBlock(game, seat, type) {
+  const T = TYPES[type];
+  if (!T) return 'Cannot train that';
+  if (T.deep && game.tech !== 'deep') return 'Deep Tier only';
+  if (T.limit) {
+    const lim = game.players.length >= 5 ? Math.min(1, T.limit) : T.limit;
+    const alt = T.mode ? T.mode.to : '';
+    let n = 0;
+    for (const e of game.ents) {
+      if (e.dead || e.owner !== seat) continue;
+      if (e.t === type || e.t === alt) n++;
+      else if (e.queue) for (const q of e.queue) if (q === type) n++;
+    }
+    if (n >= lim) return `Limit ${lim} ${T.name}${lim > 1 ? 's' : ''}`;
+  }
+  return '';
+}
+
+/** the previous level's name of research U ('Weapons I' before 'Weapons II') */
+function prevName(U) {
+  for (const V of Object.values(UPGRADES)) if (V.key === U.key && V.level === U.level - 1) return V.name;
+  return U.name;
+}
+
 export function canResearch(game, seat, b, up) {
-  const U = UPGRADES[up];
+  const U = typeof up === 'string' && Object.hasOwn(UPGRADES, up) ? UPGRADES[up] : null;
   const pl = game.players[seat];
-  if (!U || !b || b.owner !== seat || !b.done || !TYPES[b.t].research) return { ok: false, why: 'Cannot research here' };
+  if (!U || !b || b.owner !== seat || !b.done || !TYPES[b.t].research || (U.faction && U.faction !== pl.faction) || upgradeAt(U, pl.faction) !== b.t) return { ok: false, why: 'Cannot research here' };
+  if (U.deep && game.tech !== 'deep') return { ok: false, why: 'Deep Tier only' };
   if (b.salv) return { ok: false, why: `${FACTIONS[pl.faction].salvage} in progress` };
   if (b.res) return { ok: false, why: 'Already researching' };
-  if (pl.up[U.key] >= U.level) return { ok: false, why: 'Already researched' };
-  if (pl.up[U.key] !== U.level - 1) return { ok: false, why: `Requires ${U.key === 'w' ? 'Weapons' : 'Armor'} ${U.level - 1}` };
+  const lvl = pl.up[U.key] || 0;
+  if (lvl >= U.level) return { ok: false, why: 'Already researched' };
+  if (lvl !== U.level - 1) return { ok: false, why: `Requires ${prevName(U)}` };
+  if (U.tier === 3) {
+    const t3 = FACTIONS[pl.faction].t3;
+    if (!t3 || !hasTech(game, seat, [t3])) return { ok: false, why: `Requires ${t3 ? TYPES[t3].name : 'a tier-3 structure'}` };
+  }
+  if (U.req && U.req.length && !hasTech(game, seat, U.req)) return { ok: false, why: `Requires ${U.req.map(reqName).join(', ')}` };
   if (pl.busy[up]) return { ok: false, why: 'Already researching' };
   if (pl.ore < U.cost.ore) return { ok: false, why: 'Not enough ore' };
   if (pl.flux < U.cost.flux) return { ok: false, why: 'Not enough flux' };
@@ -497,12 +626,13 @@ function applyCommandUnsafe(game, seat, c) {
       return;
     }
     case 'build': {
-      const T = TYPES[c.type];
+      const T = typeof c.type === 'string' && Object.hasOwn(TYPES, c.type) ? TYPES[c.type] : null;
       if (!T || T.kind !== 'building' || T.faction !== pl.faction) return;
+      if (T.deep && game.tech !== 'deep') return err(game, seat, 'Deep Tier only');
       if (!Number.isInteger(c.tx) || !Number.isInteger(c.ty)) return;
       const us = ownUnits(game, seat, c.ids).filter((e) => (TYPES[e.t].builds || []).includes(c.type));
       if (!us.length) return;
-      if (!hasTech(game, seat, T.req)) return err(game, seat, `Requires ${T.req.map((r) => TYPES[r].name).join(', ')}`);
+      if (!hasTech(game, seat, T.req)) return err(game, seat, `Requires ${T.req.map(reqName).join(', ')}`);
       if (!canPlace(game, seat, c.type, c.tx, c.ty)) return err(game, seat, 'Cannot build there');
       // one builder: the nearest of the given workers
       const cx = c.tx * TILE + (T.size[0] * TILE) / 2, cy = c.ty * TILE + (T.size[1] * TILE) / 2;
@@ -725,7 +855,7 @@ function systemSpawn(game, c) {
   const pl = Number.isInteger(c.seat) ? game.players[c.seat] : null;
   if (!pl || !pl.alive) return;
   const T = typeof c.type === 'string' && Object.prototype.hasOwnProperty.call(TYPES, c.type) ? TYPES[c.type] : null;
-  if (!T || T.kind !== 'unit' || T.faction !== pl.faction) return;
+  if (!T || T.kind !== 'unit' || T.faction !== pl.faction || (T.deep && game.tech !== 'deep') || T.trainable === false) return;
   if (!Number.isInteger(c.n) || !Number.isInteger(c.tx) || !Number.isInteger(c.ty)) return;
   const n = clamp(c.n, 1, SPAWN_MAX);
   const W = game.map.w, H = game.map.h;
@@ -813,7 +943,7 @@ function smart(game, seat, c, q) {
 // ---------------------------------------------------------------- combat helpers
 
 function canHit(e, t) {
-  const w = TYPES[e.t].weapon;
+  const w = e.T.weapon;
   if (!w || !t || t.dead || t.owner < 0) return false;
   const air = !!TYPES[t.t].air;
   return air ? w.air : w.ground;
@@ -821,9 +951,15 @@ function canHit(e, t) {
 
 function damageFor(game, a, t, base) {
   const T = TYPES[t.t];
-  const w = TYPES[a.t].weapon;
+  const w = a.T.weapon;
   let dmg = base;
-  if (w.bonus && w.bonus.armored && T.tags.includes('armored')) dmg += w.bonus.armored;
+  const B = w.bonus;
+  if (B) {
+    // bonus damage by target (docs/ADVANCED.md 3.3): armored, light (tags), structure (any building)
+    if (B.armored && T.tags.includes('armored')) dmg += B.armored;
+    if (B.light && T.tags.includes('light')) dmg += B.light;
+    if (B.structure && T.kind === 'building') dmg += B.structure;
+  }
   if (a.owner >= 0) dmg += w.up * game.players[a.owner].up.w;
   return dmg;
 }
@@ -831,8 +967,7 @@ function damageFor(game, a, t, base) {
 function applyDamage(game, a, t, dmg) {
   if (t.dead) return;
   const T = TYPES[t.t];
-  let armor = T.armor;
-  if (T.kind === 'unit' && t.owner >= 0) armor += game.players[t.owner].up.a;
+  const armor = armorOf(game, t);
   if (t.sh > 0) {
     const ab = Math.min(t.sh, dmg);
     t.sh -= ab;
@@ -851,7 +986,7 @@ function applyDamage(game, a, t, dmg) {
 }
 
 function fire(game, e, t) {
-  const w = TYPES[e.t].weapon;
+  const w = e.T.weapon;
   e.cd = w.cd;
   const dmg = damageFor(game, e, t, w.dmg);
   game.events.push({ k: 'shot', fx: w.fx, id: e.id, owner: e.owner, x: e.x, y: e.y, tx: t.x, ty: t.y, tid: t.id, air: !!TYPES[t.t].air, splash: w.splash });
@@ -923,10 +1058,11 @@ function forNear(game, x, y, r, fn) {
 /** best enemy target for e within radius r (edge distance); prefers armed units */
 function acquire(game, e, r) {
   let best = null, bs = INF;
+  const minR = e.T.weapon.min; // a target inside the weapon's minimum range is no target (docs/ADVANCED.md 3.3)
   forNear(game, e.x, e.y, r, (o) => {
     if (o.dead || !enemies(game, e.owner, o.owner) || !canHit(e, o)) return;
     const d = gap(e, o);
-    if (d > r) return;
+    if (d > r || d < minR) return;
     const T = TYPES[o.t];
     let s = d;
     if (!T.weapon || T.tags.includes('worker')) s += tiles(3);
@@ -946,12 +1082,13 @@ function outOfReach(game, e, t) {
   if (A.kind !== 'unit' || A.air || T.kind !== 'unit' || T.air) return false;
   const P = nav(game, e);
   const ttx = Math.floor(t.x / TILE), tty = Math.floor(t.y / TILE);
-  if (walkTile(P, ttx, tty) || gap(e, t) <= A.weapon.range) return false;
+  const range = e.T.weapon.range;
+  if (walkTile(P, ttx, tty) || gap(e, t) <= range) return false;
   const n = nearestWalkable(P, ttx, tty, 8);
   if (!n) return true;
   // e can press up to the edge of tile n (chase steps straight at a target it cannot walk to); keep a small margin
   const cx = clamp(t.x, n[0] * TILE, n[0] * TILE + TILE - 1), cy = clamp(t.y, n[1] * TILE, n[1] * TILE + TILE - 1);
-  return isqrt(dist2(t.x, t.y, cx, cy)) - T.radius - A.radius + tiles(0.1) > A.weapon.range;
+  return isqrt(dist2(t.x, t.y, cx, cy)) - T.radius - A.radius + tiles(0.1) > range;
 }
 
 /** the structure of t's owner that t stands inside, if any */
@@ -973,6 +1110,8 @@ export function makeApi(game) {
     findPlacement: (seat, type, cx, cy, maxR, pad) => findPlacement(game, seat, type, cx, cy, maxR, pad),
     canTrain: (seat, b, type) => canTrain(game, seat, b, type),
     canResearch: (seat, b, up) => canResearch(game, seat, b, up),
+    trainBlock: (seat, type) => trainBlock(game, seat, type),
+    castBlock: (seat, e, ab, x, y) => castBlock(game, seat, e, ab, x, y),
     salvageBlock: (seat, b) => salvageBlock(game, seat, b),
     pulseBlock: (seat, b) => pulseBlock(game, seat, b),
     entity: (id) => entity(game, id),
@@ -982,8 +1121,13 @@ export function makeApi(game) {
 
 // ---------------------------------------------------------------- tick
 
+/** step() calls game.onPhase(name) at its phase boundaries when a profiler (scripts/stress.mjs) set it */
+export const PHASE_HOOK = true;
+
 export function step(game) {
   if (game.over) return;
+  const ph = game.onPhase;
+  if (ph) ph('ai');
   game.events = [];
   // a Rift Pulse cast by a command before this step: its event rides in this tick's events, which clients collect
   for (const pl of game.players) {
@@ -1006,17 +1150,22 @@ export function step(game) {
   for (const pl of game.players) if (pl.autoW && pl.alive && (game.tick + pl.seat * 7) % AUTO_EVERY === 0) autoWorkers(game, pl);
   for (const e of game.ents) { e.px = e.x; e.py = e.y; }
   // 2-3. structures
+  if (ph) ph('structures');
   for (const e of game.ents) if (!e.dead && e.queue) updateBuilding(game, e);
   // regen/shields
+  if (ph) ph('regen');
   for (const e of game.ents) if (!e.dead && e.owner >= 0) regen(game, e);
   // 4. units
+  if (ph) ph('units');
   const n = game.ents.length;
   for (let i = 0; i < n; i++) {
     const e = game.ents[i];
     if (!e.dead && e.orders) updateUnit(game, e);
   }
   // 5. separation
+  if (ph) ph('separation');
   separate(game);
+  if (ph) ph('rest');
   // 6. cleanup
   if (game.ents.some((e) => e.dead)) {
     game.ents = game.ents.filter((e) => {
@@ -1026,6 +1175,7 @@ export function step(game) {
   }
   game.tick++;
   if (game.tick % 20 === 0) { recount(game); checkVictory(game); }
+  if (ph) ph('end');
 }
 
 const AUTO_EVERY = 10; // ticks between two looks at the main base
@@ -1090,9 +1240,9 @@ function checkVictory(game) {
 }
 
 function regen(game, e) {
-  const T = TYPES[e.t];
+  const T = e.T;
   if (T.regen && e.hp < T.hp && (game.tick + e.id) % TPS === 0 && (e.done || T.kind === 'unit')) e.hp = Math.min(T.hp, e.hp + T.regen);
-  if (T.shields && e.sh < T.shields && e.done && game.tick - e.lastHit >= SHIELD_DELAY && (game.tick + e.id) % SHIELD_EVERY === 0) {
+  if (T.shields && e.sh < T.shields && e.done && game.tick - e.lastHit >= (T.shieldDelay || SHIELD_DELAY) && (game.tick + e.id) % SHIELD_EVERY === 0) {
     e.sh = Math.min(T.shields, e.sh + (T.kind === 'building' ? 2 : 1));
   }
 }
@@ -1125,10 +1275,11 @@ function updateBuilding(game, b) {
     b.res.prog++;
     if (b.res.prog >= UPGRADES[b.res.up].time) {
       const U = UPGRADES[b.res.up];
-      pl.up[U.key] = Math.max(pl.up[U.key], U.level);
+      pl.up[U.key] = Math.max(pl.up[U.key] || 0, U.level);
       pl.busy[b.res.up] = false;
       game.events.push({ k: 'research', owner: b.owner, up: b.res.up, x: b.x, y: b.y });
       b.res = null;
+      if (U.effect) refreshTypes(game, b.owner); // the seat's units take the research's changes now
     }
   }
   if (b.queue.length) {
@@ -1158,7 +1309,7 @@ function advanceConstruction(game, b) {
 function towerFire(game, b) {
   if (b.cd > 0) b.cd--; // same cadence as units: decrement, then fire on the tick it reaches 0
   if (b.cd > 0) return;
-  const w = TYPES[b.t].weapon;
+  const w = b.T.weapon;
   let t = entity(game, b.target);
   if (!t || !enemies(game, b.owner, t.owner) || edgeDist(t, b.x, b.y) - (TYPES[b.t].size[0] * TILE) / 2 > w.range) {
     t = null;
@@ -1288,17 +1439,18 @@ function updateUnit(game, e) {
       if (outOfReach(game, e, t)) {
         // a worker inside its own structure that e cannot reach: attack the structure instead
         const b = shelterOf(game, t);
-        if (b && canHit(e, b)) { o.target = b.id; e.target = b.id; engage(game, e, b); } else nextOrder(e);
+        if (b && canHit(e, b)) { o.target = b.id; e.target = b.id; if (!engage(game, e, b)) nextOrder(e); } else nextOrder(e);
         return;
       }
-      engage(game, e, t);
+      if (!engage(game, e, t)) nextOrder(e); // inside the weapon's minimum range for too long: the order ends
       return;
     }
     case 'hold': {
-      if (!T.weapon) return;
+      const w = e.T.weapon;
+      if (!w) return;
       let t = entity(game, e.target);
-      if (!t || !canHit(e, t) || gap(e, t) > T.weapon.range) {
-        t = (game.tick + e.id) % ACQUIRE_EVERY === 0 ? acquire(game, e, T.weapon.range) : null;
+      if (!t || !canHit(e, t) || outRange(e, t, w)) {
+        t = (game.tick + e.id) % ACQUIRE_EVERY === 0 ? acquire(game, e, w.range) : null;
         e.target = t ? t.id : 0;
       }
       if (t && e.cd === 0) fire(game, e, t);
@@ -1321,7 +1473,7 @@ function nextOrder(e) {
 }
 
 function idle(game, e) {
-  const T = TYPES[e.t];
+  const T = e.T;
   if (!T.weapon || isWorker(e)) return;
   let t = entity(game, e.target);
   if (t && (!canHit(e, t) || gap(e, t) > tiles(T.sight + 1) || outOfReach(game, e, t))) t = null;
@@ -1334,12 +1486,12 @@ function idle(game, e) {
       e.orders.push({ k: 'move', x: e.anchorX, y: e.anchorY, gid: ++game.gid, n: 1 });
       return;
     }
-    engage(game, e, t);
+    if (!engage(game, e, t)) e.target = 0;
   }
 }
 
 function attackMove(game, e, o) {
-  const T = TYPES[e.t];
+  const T = e.T;
   if (!T.weapon) { if (moveTo(game, e, o.x, o.y, o)) nextOrder(e); return; }
   let t = entity(game, e.target);
   if (t && (!canHit(e, t) || gap(e, t) > tiles(T.sight + 2) || outOfReach(game, e, t))) t = null;
@@ -1348,23 +1500,53 @@ function attackMove(game, e, o) {
     if (n) t = n;
   }
   e.target = t ? t.id : 0;
-  if (t) { engage(game, e, t); return; }
+  if (t) { if (!engage(game, e, t)) e.target = 0; return; }
   if (moveTo(game, e, o.x, o.y, o)) nextOrder(e);
 }
 
+/** t is beyond e's weapon range, or inside its minimum range (hold: drop it, acquire another) */
+function outRange(e, t, w) {
+  const g = gap(e, t);
+  return g > w.range || g < w.min;
+}
+
+/**
+ * Fire at t when in range and loaded, else close in. Returns false when e must drop t: t stood inside the weapon's
+ * minimum range (docs/ADVANCED.md 3.3) for a whole second while e stepped away from it (a unit that cannot move drops
+ * it at once); the caller then ends an attack order or clears the target, and acquire() finds one outside it.
+ */
 function engage(game, e, t) {
-  const w = TYPES[e.t].weapon;
-  if (gap(e, t) <= w.range) {
+  const w = e.T.weapon;
+  const g = gap(e, t);
+  if (g <= w.range) {
+    if (g < w.min) return minAway(game, e, t);
+    if (e.minUntil) e.minUntil = 0;
     if (e.cd === 0) fire(game, e, t);
   } else {
+    if (e.minUntil) e.minUntil = 0;
     chase(game, e, t);
   }
+  return true;
+}
+
+/** inside the minimum range: a mobile unit steps straight away from t for up to 1 s; then (or at once) false */
+function minAway(game, e, t) {
+  if (!e.minUntil) e.minUntil = game.tick + TPS;
+  const sp = speedOf(game, e);
+  if (sp > 0 && game.tick < e.minUntil) {
+    const [vx, vy] = scaleTo(e.x - t.x, e.y - t.y, tiles(2));
+    if (vx || vy) stepToward(game, e, e.x + vx, e.y + vy, !!TYPES[e.t].air);
+    return true;
+  }
+  e.minUntil = 0;
+  return false;
 }
 
 function chase(game, e, t) {
   const T = TYPES[t.t];
-  if (T.size) moveToRect(game, e, t.tx, t.ty, T.size[0], T.size[1], TYPES[e.t].weapon.range);
-  else moveTo(game, e, t.x, t.y, null, TYPES[e.t].weapon.range + T.radius);
+  const range = e.T.weapon.range;
+  if (T.size) moveToRect(game, e, t.tx, t.ty, T.size[0], T.size[1], range);
+  else moveTo(game, e, t.x, t.y, null, range + T.radius);
 }
 
 // ------------------------------------------------ movement
@@ -1373,7 +1555,7 @@ function chase(game, e, t) {
 function moveTo(game, e, gx, gy, o, reach = 0) {
   const T = TYPES[e.t];
   const d = isqrt(dist2(e.x, e.y, gx, gy));
-  let arriveR = Math.max(T.speed, reach, tiles(0.15));
+  let arriveR = Math.max(speedOf(game, e), reach, tiles(0.15));
   if (o && o.n > 1) arriveR = Math.max(arriveR, Math.floor((isqrt(o.n) * TILE * 6) / 10));
   if (d <= arriveR) { e.arrived = true; return true; }
   if (o && o.n > 1 && e.contact && d <= arriveR + tiles(2.5)) { e.arrived = true; return true; }
@@ -1419,23 +1601,23 @@ function moveToRect(game, e, tx, ty, w, h, reach) {
 }
 
 function stepToward(game, e, sx, sy, air) {
-  const T = TYPES[e.t];
+  const speed = speedOf(game, e);
   const dx = sx - e.x, dy = sy - e.y;
   const d = isqrt(dx * dx + dy * dy);
   if (d === 0) return false;
-  const s = Math.min(T.speed, d);
+  const s = Math.min(speed, d);
   const mx = Math.trunc((dx * s) / d), my = Math.trunc((dy * s) / d);
   if (air) {
     e.x = clamp(e.x + mx, HALF, game.map.w * TILE - HALF);
     e.y = clamp(e.y + my, HALF, game.map.h * TILE - HALF);
-    return d <= T.speed;
+    return d <= speed;
   }
   const P = nav(game, e);
   if (stepWalkable(P, e.x, e.y, e.x + mx, e.y + my)) { e.x += mx; e.y += my; e.stuck = 0; }
   else if (mx !== 0 && walkAt(P, e.x + mx, e.y)) { e.x += mx; e.stuck++; }
   else if (my !== 0 && walkAt(P, e.x, e.y + my)) { e.y += my; e.stuck++; }
   else e.stuck += 2;
-  return d <= T.speed;
+  return d <= speed;
 }
 
 function separate(game) {
@@ -1672,19 +1854,35 @@ function repair(game, e, o) {
 
 const ORDER_CODE = { move: 1, amove: 2, attack: 3, hold: 4, gather: 5, return: 6, build: 7, repair: 8 };
 
+// Conditional hashing (docs/ADVANCED.md 10.2): state that Classic games never set is mixed in only when it is set, so
+// a Classic game hashes exactly as before Deep Tier. Each tag keeps one field apart from another with the same value.
+/** mix tag and v into h when v is not 0 */
+const mixIf = (h, tag, v) => (v ? hmix(hmix(h, tag), v) : h);
+/** research keys other than Weapons and Armor (hashed by level when not 0) */
+const EXTRA_UP = UP_KEYS.filter((k) => k !== 'w' && k !== 'a');
+/** types that are a deployed form (never trained): e.t is hashed for those, as a unit changes between forms */
+const FORM_CODE = {};
+Object.keys(TYPES).forEach((t, i) => { if (TYPES[t].trainable === false) FORM_CODE[t] = i + 1; });
+
 export function hashGame(game) {
   let h = 2166136261;
   h = hmix(h, game.tick);
   h = hmix(h, game.rng.s);
+  if (game.tech === 'deep') h = hmix(h, 0xdee9);
   for (const p of game.players) {
     h = hmix(h, p.ore); h = hmix(h, p.flux); h = hmix(h, p.supply); h = hmix(h, p.supplyCap);
     h = hmix(h, p.up.w * 4 + p.up.a); h = hmix(h, p.alive ? 1 : 0);
     if (p.ai) h = hmix(h, p.ai.rng.s);
     if (p.pulseReady) { h = hmix(h, 0x9e1500 + p.pulseUntil); h = hmix(h, p.pulseReady); } // only after a Rift Pulse
+    for (let i = 0; i < EXTRA_UP.length; i++) h = mixIf(h, 0x0b0000 + i, p.up[EXTRA_UP[i]] || 0);
   }
   for (const e of game.ents) {
     h = hmix(h, e.id); h = hmix(h, e.x); h = hmix(h, e.y); h = hmix(h, e.hp); h = hmix(h, e.sh);
-    if (e.orders) { h = hmix(h, e.orders.length); if (e.orders[0]) h = hmix(h, ORDER_CODE[e.orders[0].k] || 0); h = hmix(h, e.carry); }
+    if (e.orders) {
+      h = hmix(h, e.orders.length); if (e.orders[0]) h = hmix(h, ORDER_CODE[e.orders[0].k] || 0); h = hmix(h, e.carry);
+      h = mixIf(h, 0x3100, e.minUntil);
+      h = mixIf(h, 0x3101, FORM_CODE[e.t] || 0);
+    }
     if (e.queue) { h = hmix(h, e.queue.length); h = hmix(h, e.qprog); h = hmix(h, e.prog); if (e.salv) h = hmix(h, 0x5a1000 + e.salv); }
     if (e.t === 'ore' || e.t === 'vent') h = hmix(h, e.amount);
   }
@@ -1693,4 +1891,4 @@ export function hashGame(game) {
 
 export { TYPES, FACTIONS, UPGRADES, TILE, TPS };
 /** Internal constructors, exported for unit tests only (they bypass every rule check). */
-export const _test = { spawnUnit, spawnBuilding, kill, recount };
+export const _test = { spawnUnit, spawnBuilding, kill, recount, engage, setT };

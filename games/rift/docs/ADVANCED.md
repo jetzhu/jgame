@@ -1262,6 +1262,12 @@ capital next to structures (scale check).
 
 ### 12.2 Decisions needed before implementation starts
 
+**Decisions taken (2026-12-22).** The user accepted the recommended option of every decision below. Two notes came
+with it: Chapter 1 (today's campaign) stays Classic with its tuned numbers, and **milestone M8 (campaign pass) is
+replaced by a new "Chapter 2" campaign** on a new star map that continues the story and uses Deep Tier, designed
+separately in `docs/CHAPTER2.md` and built after M7. Easy always plays Classic, and Deep Tier is a lobby and skirmish
+setting.
+
 Each has a recommended option. M0 can start before any of them is answered; decisions 1-4 and 8 are needed before M3.
 
 | # | Decision | Options | Recommended |

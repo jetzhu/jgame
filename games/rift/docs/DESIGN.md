@@ -67,7 +67,8 @@ integer after a long AI game.
 ```js
 createGame(setup) -> game
   setup = { seed, map: mapId, players: [{ name, faction, team, color, ai: null|'easy'|'normal'|'hard' }],
-            scenario? }   // campaign battles only (section 5.3); skirmish and online setups never have one
+            scenario?,    // campaign battles only (section 5.3); skirmish and online setups never have one
+            tech? }       // 'deep': Deep Tier (ADVANCED.md 3.12); absent (anything else): Classic -> game.tech
   // seat i == players[i] == owner id i. Neutral (resources) has owner -1.
 applyCommand(game, seat, cmd)   // validates; silently ignores invalid input (never throws)
 step(game)                      // advances one tick; game.events holds this tick's events
@@ -76,9 +77,25 @@ hashGame(game) -> uint32        // positions, hp, resources, orders, tick
 entity(game, id), canPlace(game, seat, type, tx, ty), canTrain(game, seat, buildingId, type) -> {ok, why}
 ```
 
-`game` fields: `tick`, `map` (the generated map, see 2.3), `players[]` (`ore, flux, supply, supplyCap, upgrades {w,a},
-alive, ai, stats, pulseUntil, pulseReady, pulseHub`), `noPulse` (2.2.2), `ents[]`, `nextId`, `events[]`, `over`, `winner` (team id or -1 for a draw), and an internal
-grid and caches.
+`game` fields: `tick`, `tech` (`'classic'` or `'deep'`), `map` (the generated map, see 2.3), `players[]` (`ore, flux,
+supply, supplyCap, up` (research levels: one key per `UP_KEYS`, `w` and `a` first), `alive, ai, stats, pulseUntil,
+pulseReady, pulseHub`), `noPulse` (2.2.2), `ents[]`, `nextId`, `events[]`, `over`, `winner` (team id or -1 for a draw),
+and an internal grid and caches.
+
+**Effective types (Deep Tier foundations, ADVANCED.md 3.1).** Every entity carries `e.T`, the type record the sim
+reads for its numbers (speed, sight, armour, weapon, shield delay). It is `TYPES[e.t]` until a research item with an
+`effect` changes that type for its owner: `refreshTypes(game, seat)` then builds one clone per changed type into
+`game.eff[seat]` and points the seat's entities at it. `e.T` and `game.eff` are not enumerable: they are derived from
+`e.t` and `players[].up`, so hashes, snapshots and the determinism walk never see them. Helpers: `typeFor(game, seat,
+t)`, `speedOf(game, e)`, `armorOf(game, e)` (type armour plus the Armor level for units), `rangeOf(e)`. Classic has no
+research with an effect, so every `e.T` is the shared record. New hashed state is mixed in only when it is non-zero
+(`mixIf`), and a Deep Tier game mixes one tag, so a Classic game hashes exactly as before.
+
+Other queries for Deep Tier: `trainBlock(game, seat, type)` (Deep Tier types only when `game.tech === 'deep'`; the
+per-player `limit` of a type, 1 in games with 5+ players, counting alive units, their other form and queued ones;
+`''` when allowed), `canResearch(game, seat, building, up)` (the research structure, faction, Deep Tier, tier-3 and
+`req` checks), and `castBlock(game, seat, e, ability, x, y)` in `abilities.js` (why a cast is refused; a skeleton
+until abilities exist in M4). All of them are on `game.api` too.
 
 ### 2.2 Commands
 
@@ -274,10 +291,28 @@ resources:
 { id, name, faction, kind: 'unit'|'building'|'resource',
   hp, shields?, armor, sight (tiles), size [w,h] (buildings, tiles), radius (units, sub-tiles), speed (sub-tiles/tick),
   air?, cost {ore, flux}, supply, provides (supply), time (ticks), req: [typeIds], hotkey,
-  weapon?: { range (sub-tiles, edge to edge), dmg, cd (ticks), air, ground, bonus: {armored: n}, splash (sub-tiles), up (dmg per weapons level) },
+  weapon?: { range (sub-tiles, edge to edge), dmg, cd (ticks), air, ground, bonus: {armored?, light?, structure?: n},
+              splash (sub-tiles), up (dmg per weapons level),
+              // Deep Tier fields, all 0 / null / false in Classic (ADVANCED.md 3.3):
+              min (minimum range, sub-tiles), land (ticks before a delayed hit), nova, novaFull (falloff radii),
+              onHit {status, pct, airPct, dur} | null, drain, zone (ZONES id) | null, siege },
   tags: ['light'|'armored', 'bio'|'mech'|'energy', 'worker', 'drop' (drop-off), 'extractor', 'producer'],
-  trains: [typeIds], builds: [typeIds] (workers), research: true }
+  trains: [typeIds], builds: [typeIds] (workers), research: true,
+  deep: 0|2|3 (Deep Tier only: tier 2.5 or 3), trainable (false: a deployed form), limit (per player, 0 = none),
+  support, close (melee-like for the AI), abilities: [ABILITIES ids], energy? {max, start, every (ticks per point)},
+  mode? {to: typeId, time (ticks)} }
 ```
+
+`setup.tech` and the `deep` marker keep Classic apart: a Deep Tier type is refused by `build`, `train` and the
+system `spawn` in a Classic game, and the client never shows it there. `FACTIONS[f]` also names the faction's
+research structure (`lab`) and its tier-3 structure (`t3`, `null` until M3).
+
+Research is data too: `UPGRADES[id] = { id, key, level, name, cost, time, hotkey, at? (structure type; default the
+faction's lab), faction? (only that faction), req? ([typeIds or '@key'], '@w' = Weapons I or better), tier? (3: needs
+the faction's t3), deep? (Deep Tier only), effect? ({types, add|set: {'dotted.path': n}} or {faction, shieldDelay}) }`.
+`players[].up[key]` holds the level reached; `UP_KEYS` lists the keys (w and a first). `hasTech(game, seat, req)`
+accepts `'@key'` entries. The card shows a structure's research in slots 0..n, one per key it offers (Weapons on 0,
+Armor on 1, in Classic exactly as before). `ABILITIES` and `ZONES` exist and are empty until M4 and M6.
 
 Factions:
 
@@ -416,6 +451,12 @@ rules a human must follow. It is a layered, script-plus-rules AI (standard for R
   battles, one side with tactics) left the side with tactics 19 % of its army against 4 % (none: 10 % against 9 %).
   In whole games (`aimatch --all hard --vs normal`) see the table in `docs/BACKLOG.md` "Hard computer player".
   Easy and Normal play exactly as before (`test/ai-micro.test.js` replays recorded hashes).
+* **Deep Tier (ADVANCED.md 7.1).** The computer's tier is `lv.tier` (tune key `tier`, 1-3, default 3) in a Deep Tier
+  game and 1 otherwise; Easy is always tier 1 (it plays Classic). A type with `deep` above the tier is never trained,
+  and every train choice also asks `trainBlock` (Deep Tier, limits). Research goes only to the structure that offers
+  it (`upgradeAt`), and an item with a faction, requirements, tier or Deep Tier marker is checked with
+  `canResearch`. Unit tactics read effective types (`e.T`) and skip units without a weapon; `close: true` makes a
+  short-range unit count as melee.
 * **Not used:** computer players never salvage and never cast a Rift Pulse (2.2.2). The AI reads the whole state and
   does not use fog of war, so a pulse would give it nothing.
 
@@ -431,10 +472,11 @@ works before `hello`):
 | message | effect |
 |---|---|
 | `{t:'hello', name, token?, sim?}` | reply `{t:'welcome', token, room}`. `name` is trimmed to 24 characters. `sim` is the simulation version of the page (see Versions); a token whose game runs another version gets `error` `version` (with `room`) before the `welcome`, and goes on as a new player with a fresh token. A token the server knows rebinds that player (`room` is then its room id, else `null`): in a running game the seat comes back, followed by `room` and `history`. The token of a seat a computer covers (see Lifetimes) also works after the server forgot the identity: it is recreated with that token and the seat is reclaimed. Any other unknown token gets a fresh one. If the token is live on another connection, that one gets `error` `replaced` and loses it (the newer page wins) |
-| `{t:'list'}` | `{t:'rooms', rooms:[{id, name, map, state, seats, humans, open, watchers, people, limit, minutes}]}`: public rooms in the lobby (to join) and running (to watch). `seats` = seat count, `humans` = human seats (a covered seat counts), `open` = open seats (0 when running), `watchers` = spectators, `people` = humans + watchers, `limit` = the people limit, `minutes` = minutes since the start (0 in the lobby). Finished rooms are not listed |
+| `{t:'list'}` | `{t:'rooms', rooms:[{id, name, map, tech, state, seats, humans, open, watchers, people, limit, minutes}]}`: public rooms in the lobby (to join) and running (to watch). `seats` = seat count, `humans` = human seats (a covered seat counts), `open` = open seats (0 when running), `watchers` = spectators, `people` = humans + watchers, `limit` = the people limit, `minutes` = minutes since the start (0 in the lobby). Finished rooms are not listed |
 | `{t:'create', map, public, name?}` | creates a room (leaving any current one); the creator is its host in seat 0. `public` must be `true` to be listed. `name` (at most 32 characters) defaults to "Alice's game" for a player named Alice |
 | `{t:'join', room}` | room id, case-insensitive. Refused with `version` when the room was created on another simulation version, and with `full` when the room already holds its people limit (players + watchers = the map's player count + 1), even if a seat is open. Lobby: takes the first open seat, or watches if none is free. Running or finished game: watches, and gets `history`. Joining the room you are in resends `room` (and `history`) |
 | `{t:'seat', seat, kind?, ai?, faction?, team?, color?}` | lobby only, `seat` = lobby seat index. Host: any seat; `kind` is `open`, `closed` or `ai` (a human moved out keeps watching; the head count does not change, so `too-many-watchers` only refuses a room already over its people limit; not the host's own seat); `ai` is `easy`, `normal` (default) or `hard`, for a computer seat, named `Computer <seat + 1> (<Level>)`. Everyone: `faction`, `team` and `color` of their own seat (the host also of every seat). `faction` in `FACTION_IDS`, `team` an integer 0..7, `color` from `COLORS` and not used by another filled seat. Any invalid field rejects the whole message |
+| `{t:'tech', tech}` | host, lobby: the tech setting, `'classic'` (the default) or `'deep'` (Deep Tier, ADVANCED.md 3.12). Refused with `bad-tech` for any other value. The page shows the control only once Deep Tier has content (M3) |
 | `{t:'map', map}` | host, lobby: changes the map and resizes the seats to its player count (new seats are open; humans in removed seats move to an open seat that remains, or watch; refused with `too-many-watchers` if the room has more people than the new map's player count + 1) |
 | `{t:'public', public}` | host, lobby: `true` lists the room in `list`, `false` hides it (`bad-msg` unless a boolean) |
 | `{t:'start'}` | host, lobby; needs at least 2 filled seats (human or AI) and at least 2 distinct teams |
@@ -451,8 +493,8 @@ Server to client:
 |---|---|
 | `{t:'welcome', token, room}` | reply to `hello`; keep `token` (e.g. in `sessionStorage`) to rejoin |
 | `{t:'rooms', rooms}` | reply to `list` |
-| `{t:'room', room:{id, name, host, map, public, state, limit, paused?, seats, spectators}}` | on every change of the room, to every member. `host` = lobby seat index of the host, `state` = `lobby`, `running` or `finished`, `limit` = the people limit (map players + 1), `paused: true` while a game restored after a restart waits for its players (see Restarts), `seats` = `[{kind:'open'\|'closed'\|'human'\|'ai', name, faction, team, color, ai: null\|level, connected? (humans, and covered seats: `false`), claimed? (`true`: a computer covers the seat until its owner is back), you? (your seat)}]`, `spectators` = names |
-| `{t:'start', setup, seat, turnMs:100, ticksPerTurn:2}` | to every member when the host starts. `setup = {seed, map, players:[{name, faction, team, color, ai}]}` lists the filled seats in lobby order (open and closed seats are dropped), so `seat` is the index in `setup.players` (the sim seat), `-1` for spectators |
+| `{t:'room', room:{id, name, host, map, tech, public, state, limit, paused?, seats, spectators}}` | on every change of the room, to every member. `host` = lobby seat index of the host, `state` = `lobby`, `running` or `finished`, `limit` = the people limit (map players + 1), `paused: true` while a game restored after a restart waits for its players (see Restarts), `seats` = `[{kind:'open'\|'closed'\|'human'\|'ai', name, faction, team, color, ai: null\|level, connected? (humans, and covered seats: `false`), claimed? (`true`: a computer covers the seat until its owner is back), you? (your seat)}]`, `spectators` = names |
+| `{t:'start', setup, seat, turnMs:100, ticksPerTurn:2}` | to every member when the host starts. `setup = {seed, map, players:[{name, faction, team, color, ai}], tech?}` (`tech: 'deep'` only in a Deep Tier room: a Classic setup has no `tech` key, exactly as before) lists the filled seats in lobby order (open and closed seats are dropped), so `seat` is the index in `setup.players` (the sim seat), `-1` for spectators |
 | `{t:'turn', n, c:[[seat, cmd], ...]}` | every 100 ms while running, also when empty. Turns are numbered from 0. `seat` is the sim seat stamped by the server, `-1` for system commands: `{t:'ai', seat, level:'normal'}` (leave), `{t:'ai', seat, level:'normal', hold:true}` (covering a dropped seat), `{t:'human', seat}` (its owner is back) |
 | `{t:'history', setup, seat, turns:[[n, c], ...], n, turnMs, ticksPerTurn}` | on rejoin and to late spectators: only the non-empty turns, and `n` = the number of turns closed so far, so the next live `turn` is `n` |
 | `{t:'chat', name, seat, text}` | `seat` = sim seat in a game, lobby seat in the lobby, `-1` for a spectator |
@@ -460,7 +502,7 @@ Server to client:
 | `{t:'note', k:'restart'}` | when the server stops (SIGTERM: a deploy or restart) with `RIFT_DATA` set, to every connection except the members of a running game the store dropped (see Restarts), just before the socket closes with code 1012. Clients show "Server restarting for an update. Reconnecting…" instead of the lost-connection banner |
 | `{t:'desync', n}` | the seated players reported different hashes for turn `n` (sent once per game) |
 | `{t:'closed', room, reason}` | the room was removed (`expired` or `empty`) |
-| `{t:'error', code, msg, of?}` | `of` = the message type it answers. Codes: `no-hello`, `bad-msg`, `bad-json`, `unknown`, `no-room`, `full`, `too-many-rooms`, `bad-map`, `not-lobby`, `not-allowed`, `bad-seat`, `bad-kind`, `bad-ai`, `bad-faction`, `bad-team`, `bad-color`, `color-taken`, `host-seat`, `too-many-watchers` (people limit), `too-few`, `one-team`, `not-running`, `not-player`, `bad-cmd`, `rate`, `replaced`, `version` (the page runs another simulation version than the game; `room` = its id; the text says why) |
+| `{t:'error', code, msg, of?}` | `of` = the message type it answers. Codes: `no-hello`, `bad-msg`, `bad-json`, `unknown`, `no-room`, `full`, `too-many-rooms`, `bad-map`, `bad-tech`, `not-lobby`, `not-allowed`, `bad-seat`, `bad-kind`, `bad-ai`, `bad-faction`, `bad-team`, `bad-color`, `color-taken`, `host-seat`, `too-many-watchers` (people limit), `too-few`, `one-team`, `not-running`, `not-player`, `bad-cmd`, `rate`, `replaced`, `version` (the page runs another simulation version than the game; `room` = its id; the text says why) |
 
 Lifetimes: a lobby disconnect frees the seat at once (the host passes to another seated human, else a spectator
 takes the seat, else the room is deleted). A disconnect in a running game holds the seat for the rest of the game:
@@ -494,12 +536,14 @@ Restarts: with `RIFT_DATA` set (production: `~/srv/rift-data`, see section 7) ru
 deploy. `src/server/store.js` keeps two files per running room, both mode 0600 in a 0700 directory, because the
 header holds the seat tokens (they are never logged):
 
-- `<ID>.json`, the header: `{v:1, id, name, host, map, public, sim, createdAt, startedAt, setup, simSeatOf, seats:
+- `<ID>.json`, the header: `{v:1, id, name, host, map, tech, public, sim, createdAt, startedAt, setup, simSeatOf, seats:
   [{kind, token, name, faction, team, color, ai, claim}], overs, desynced, pending, pendingN}`. It is written at the
   start and in the `tick()` after any change of the room, before that tick closes a turn (so a system command in
   the log always has its seat change in the header), as a temp file + rename (a crash leaves the old or the new
   one). `pending` holds the commands queued for turn `pendingN`; they are restored only if the log ends right before
   that turn.
+  `tech` is the room's tech setting; a header from before it existed has none (Classic). A header whose `tech` is
+  unknown, or disagrees with `setup.tech` (`'deep'` in both or in neither), is not restored.
 - `<ID>.log`, append-only, one line per closed turn, written before the turn is sent: `[n]` or `[n, [[seat, cmd],
   ...]]`, numbered from 0 without gaps. On start a torn last line, or anything after the first bad line or gap, is
   ignored and cut off. Writes go to the page cache without fsync: a crash of the process loses no turn a client

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { TYPES, FACTIONS, FACTION_IDS, UPGRADES, RESOURCE, MAX_SUPPLY, QUEUE_MAX, SHIELD_DELAY, START_ORE, START_WORKERS, producersOf } from '../src/sim/data.js';
+import { TYPES, FACTIONS, FACTION_IDS, UPGRADES, UP_KEYS, ABILITIES, ZONES, BONUS_KEYS, TECHS, RESOURCE, MAX_SUPPLY, QUEUE_MAX, SHIELD_DELAY, START_ORE, START_WORKERS, producersOf, upgradeAt } from '../src/sim/data.js';
 
 const posInt = (v) => Number.isInteger(v) && v > 0;
 const natInt = (v) => Number.isInteger(v) && v >= 0;
@@ -64,7 +64,9 @@ test('every req / trains / builds reference exists, has the right kind and facti
     const worker = TYPES[FACTIONS[f].worker];
     const buildings = ofFaction(f).filter((t) => t.kind === 'building').map((t) => t.id).sort();
     assert.deepEqual([...worker.builds].sort(), buildings, `${f} worker can build every structure`);
-    for (const u of ofFaction(f).filter((t) => t.kind === 'unit')) assert.ok(producersOf(u.id).length >= 1, `${u.id} has a producer`);
+    // a deployed form (trainable: false) is reached through its mobile form's mode, never trained
+    for (const u of ofFaction(f).filter((t) => t.kind === 'unit' && t.trainable !== false)) assert.ok(producersOf(u.id).length >= 1, `${u.id} has a producer`);
+    for (const u of ofFaction(f).filter((t) => t.kind === 'unit' && t.trainable === false)) assert.equal(producersOf(u.id).length, 0, `${u.id} is a form`);
   }
 });
 
@@ -83,24 +85,72 @@ test('costs, hp, times and other numbers are integers in sane ranges', () => {
     if (T.regen !== undefined) assert.ok(posInt(T.regen), `${id} regen`);
     if (T.kind === 'unit') {
       assert.ok(posInt(T.supply), `${id} unit supply`);
-      assert.ok(posInt(T.speed) && T.speed < 256, `${id} speed`);
-      assert.ok(posInt(T.radius) && T.radius < 256, `${id} radius`);
+      // speed 0 only for a deployed form (docs/ADVANCED.md 3.10); radius below 1 tile, up to 1 tile for air (3.11)
+      if (T.trainable === false) assert.ok(natInt(T.speed) && T.speed < 256, `${id} speed`);
+      else assert.ok(posInt(T.speed) && T.speed < 256, `${id} speed`);
+      assert.ok(posInt(T.radius) && (T.air ? T.radius <= 256 : T.radius <= 192), `${id} radius`);
+      assert.ok(natInt(T.limit) && typeof T.trainable === 'boolean' && typeof T.support === 'boolean' && typeof T.close === 'boolean', `${id} flags`);
+      assert.ok(Array.isArray(T.abilities) && T.abilities.every((a) => Object.hasOwn(ABILITIES, a)), `${id} abilities`);
+      if (T.energy) assert.ok(posInt(T.energy.max) && natInt(T.energy.start) && T.energy.start <= T.energy.max && posInt(T.energy.every), `${id} energy`);
+      if (T.mode) {
+        const M = TYPES[T.mode.to];
+        assert.ok(M && M.kind === 'unit' && M.faction === T.faction && posInt(T.mode.time), `${id} mode`);
+        // both forms: same health, shields and supply (recount and the hp kept across a switch agree)
+        assert.ok(M.hp === T.hp && M.shields === T.shields && M.supply === T.supply && M.mode && M.mode.to === id, `${id} forms match`);
+      }
+      if (T.trainable === false) assert.ok(T.mode, `${id}: a form that is never trained has a mode back`);
     } else {
       assert.ok(Array.isArray(T.size) && posInt(T.size[0]) && posInt(T.size[1]) && T.size[0] <= 4 && T.size[1] <= 4, `${id} size`);
       assert.ok(natInt(T.provides), `${id} provides`);
     }
+    assert.ok([0, 2, 3].includes(T.deep), `${id} deep is 0, 2 or 3`);
     if (T.weapon) {
       const w = T.weapon;
       assert.ok(natInt(w.range) && posInt(w.dmg) && posInt(w.cd) && natInt(w.up) && natInt(w.splash), `${id} weapon`);
       assert.ok(w.air || w.ground, `${id} weapon hits something`);
-      if (w.bonus) assert.ok(posInt(w.bonus.armored), `${id} bonus`);
+      if (w.bonus) {
+        assert.ok(Object.keys(w.bonus).length > 0, `${id} bonus`);
+        for (const [k, v] of Object.entries(w.bonus)) assert.ok(BONUS_KEYS.includes(k) && posInt(v), `${id} bonus ${k}`);
+      }
+      // the Deep Tier fields (docs/ADVANCED.md 3.3): every weapon has them, 0 or null unless set
+      assert.ok(natInt(w.min) && natInt(w.land) && natInt(w.nova) && natInt(w.novaFull) && natInt(w.drain) && typeof w.siege === 'boolean', `${id} weapon fields`);
+      assert.ok(w.min < w.range || w.min === 0, `${id} minimum range below range`);
+      assert.ok(w.novaFull <= w.nova, `${id} nova`);
+      assert.ok(w.zone === null || Object.hasOwn(ZONES, w.zone), `${id} zone`);
+      if (w.onHit) assert.ok(typeof w.onHit.status === 'string' && posInt(w.onHit.pct) && w.onHit.pct <= 100 && posInt(w.onHit.airPct) && posInt(w.onHit.dur), `${id} onHit`);
+      // range never exceeds sight (docs/ADVANCED.md 2.3): a unit fires only at what it sees itself (Deep Tier types)
+      if (T.deep) assert.ok(w.range + (T.radius || 0) <= T.sight * 256, `${id} range within sight`);
     }
   }
+  // research (docs/ADVANCED.md 3.2)
+  const lab = (f) => TYPES[FACTIONS[f].lab];
   for (const [k, U] of Object.entries(UPGRADES)) {
-    assert.ok(posInt(U.cost.ore) && posInt(U.cost.flux) && posInt(U.time), k);
-    assert.ok(['w', 'a'].includes(U.key) && [1, 2].includes(U.level), k);
+    assert.equal(U.id, k);
+    assert.ok(posInt(U.cost.ore) && posInt(U.cost.flux) && posInt(U.time) && posInt(U.level) && typeof U.key === 'string' && typeof U.hotkey === 'string', k);
+    assert.ok(U.faction === undefined || FACTIONS[U.faction], `${k} faction`);
+    for (const f of U.faction ? [U.faction] : FACTION_IDS) {
+      const at = TYPES[upgradeAt(U, f)];
+      assert.ok(at && at.kind === 'building' && at.research && at.faction === f, `${k} is researched at a ${f} research structure`);
+    }
+    for (const r of U.req || []) {
+      if (r[0] === '@') assert.ok(UP_KEYS.includes(r.slice(1)), `${k} req ${r}`);
+      else assert.ok(TYPES[r] && TYPES[r].kind === 'building' && (!U.faction || TYPES[r].faction === U.faction), `${k} req ${r}`);
+    }
+    if (U.tier === 3) assert.ok(U.deep, `${k}: tier-3 research is Deep Tier only`);
+    // levels of a key run 1, 2, ... without gaps; only Weapons and Armor have more than one
+    const levels = Object.values(UPGRADES).filter((V) => V.key === U.key).map((V) => V.level).sort();
+    assert.deepEqual(levels, levels.map((_, i) => i + 1), `${k} levels`);
+    if (!['w', 'a'].includes(U.key)) assert.ok(U.key === k && U.level === 1 && U.faction, `${k}: faction research is its own key`);
   }
-  assert.deepEqual(Object.keys(UPGRADES).sort(), ['a1', 'a2', 'w1', 'w2']);
+  assert.deepEqual(UP_KEYS.slice(0, 2), ['w', 'a']);
+  for (const k of ['w1', 'w2', 'a1', 'a2']) assert.ok(UPGRADES[k] && !UPGRADES[k].deep, `${k} in Classic`);
+  assert.deepEqual(Object.keys(UPGRADES).filter((k) => !UPGRADES[k].deep).sort(), ['a1', 'a2', 'w1', 'w2'], 'Classic research is unchanged');
+  for (const f of FACTION_IDS) {
+    assert.ok(lab(f) && lab(f).research, `${f} lab`);
+    const t3 = FACTIONS[f].t3;
+    assert.ok(t3 === null || (TYPES[t3] && TYPES[t3].kind === 'building' && TYPES[t3].faction === f && TYPES[t3].deep), `${f} t3`);
+  }
+  assert.deepEqual(TECHS, ['classic', 'deep']);
   for (const v of Object.values(RESOURCE)) assert.ok(posInt(v));
   assert.ok(posInt(SHIELD_DELAY) && posInt(START_WORKERS) && natInt(START_ORE));
   assert.equal(MAX_SUPPLY, 200);

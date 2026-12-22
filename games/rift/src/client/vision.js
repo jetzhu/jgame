@@ -35,7 +35,7 @@ export class Vision {
     vis.fill(0);
     for (const e of game.ents) {
       if (e.dead || e.owner < 0 || !this.seats.has(e.owner)) continue;
-      const T = TYPES[e.t];
+      const T = e.T || TYPES[e.t]; // sight with the owner's research (docs/ADVANCED.md 3.1)
       if (T.kind === 'building' && !e.done && T.sight > 4) {
         this.reveal(e.x, e.y, 4);
         continue;

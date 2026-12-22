@@ -721,6 +721,39 @@ await step('online: the server restarts (a deploy): the notice shows, the page r
   await waitFor(`!document.getElementById('online').hidden`, 3000, 'back to the online screen');
 });
 // ---------------------------------------------------------------- touch (docs/TOUCH.md 8.3, steps 1-3 of 8.1)
+await step('tech setting (Deep Tier, ADVANCED.md 3.12): hidden by default; #debug&tech shows it in the skirmish and the lobby', async () => {
+  // hidden: no control, and a skirmish is Classic with no setup.tech
+  await open('#debug');
+  await js('window.__rift.openSkirmish()');
+  if (!(await js('document.getElementById("skTechRow").hidden'))) throw new Error('skirmish tech control shown');
+  // shown with #debug&tech: Deep Tier reaches the game (still no Deep Tier content until M3)
+  await open('#debug&tech');
+  await js('window.__rift.openSkirmish()');
+  if (await js('document.getElementById("skTechRow").hidden')) throw new Error('skirmish tech control hidden');
+  await js(`(() => { const s = document.getElementById('skTech'); s.value = 'deep'; s.dispatchEvent(new Event('change')); })()`);
+  await click('#skStart');
+  await waitFor('window.__rift.S.session && window.__rift.S.session.game.tick > 20', 15000, 'game ticks');
+  const t = await js('window.__rift.S.session.game.tech');
+  if (t !== 'deep') throw new Error(`skirmish tech ${t}`);
+  await js('document.getElementById("menuBtn").click(); document.getElementById("menuQuit").click()');
+  await js(`localStorage.removeItem('rift.tech')`);
+  // the lobby: the host switches the room to Deep Tier, everyone sees it, the started game is Deep Tier
+  await click('#btnOnline');
+  await waitFor('document.getElementById("netState").className === "ok"', 8000, 'connected');
+  await click('#btnCreate');
+  await waitFor('!document.getElementById("lobby").hidden', 5000, 'lobby');
+  if (await js('document.getElementById("lobbyTechRow").hidden || document.getElementById("lobbyTech").disabled')) throw new Error('lobby tech control not usable by the host');
+  await js(`(() => { const s = document.getElementById('lobbyTech'); s.value = 'deep'; s.dispatchEvent(new Event('change')); })()`);
+  await waitFor(`document.getElementById('lobbyTech').value === 'deep' && window.__rift.S.room && window.__rift.S.room.tech === 'deep'`, 5000, 'room tech deep');
+  await js(`(() => { const s = document.querySelector('#lobbySeats .prow:nth-child(2) select[data-k=kind]'); s.value = 'ai:normal'; s.dispatchEvent(new Event('change')); })()`);
+  await waitFor(`document.querySelectorAll('#lobbySeats .prow select[data-k=faction]').length >= 2`, 5000, 'AI seat');
+  await shot('lobby-tech');
+  await click('#btnStart');
+  await waitFor('window.__rift.S.session && window.__rift.S.session.online && window.__rift.S.session.game.tick > 20', 10000, 'online ticks');
+  const ot = await js('window.__rift.S.session.game.tech');
+  if (ot !== 'deep') throw new Error(`online tech ${ot}`);
+  await js('document.getElementById("menuBtn").click(); document.getElementById("menuQuit").click()');
+});
 await step('8-player skirmish at phone width: 8 rows, teams 1-8, colours cycle past closed rows, 7 computers play', async () => {
   await chrome.send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 2, mobile: true });
   await chrome.send('Emulation.setTouchEmulationEnabled', { enabled: true });

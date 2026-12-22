@@ -242,3 +242,14 @@ test('a placement inside a tower ring matches the sim (towerFire reaches the new
   assert.equal(towerReaching('f_supply', 0, 0, []), null);
   assert.equal(towerReaching('f_rifle', 0, 0, [{ t: 'f_turret', x: 0, y: 0 }]), null, 'only structures are placed');
 });
+
+test('ringTiles and sightTiles take a type id or an entity, and an entity\'s research (its effective type e.T)', () => {
+  const T = TYPES.f_rifle;
+  const plain = { t: 'f_rifle' };
+  assert.equal(ringTiles(plain), ringTiles('f_rifle'));
+  assert.equal(sightTiles(plain), sightTiles('f_rifle'));
+  const longer = { t: 'f_rifle', T: { ...T, sight: T.sight + 1, weapon: { ...T.weapon, range: T.weapon.range + 128 } } };
+  assert.equal(ringTiles(longer), ringTiles('f_rifle') + 0.5);
+  assert.equal(sightTiles(longer), sightTiles({ t: 'f_rifle', T: { ...T, sight: T.sight + 1 } }));
+  assert.ok(sightTiles(longer) > sightTiles('f_rifle'));
+});

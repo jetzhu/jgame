@@ -10,7 +10,7 @@
 //           act(ev) }
 //   mode: the armed mode the button arms ('move'|'attack'|'gather'|'repair'); a non-mouse press while that mode is
 //   armed disarms it (3.3). guard: a costly button that takes two taps on touch (3.4).
-import { TYPES, FACTIONS, UPGRADES, MAX_SUPPLY, SALVAGE_TIME, PULSE, hasTech } from '../sim/data.js';
+import { TYPES, FACTIONS, UPGRADES, UP_KEYS, MAX_SUPPLY, SALVAGE_TIME, PULSE, hasTech, reqName, upgradeAt } from '../sim/data.js';
 import { TPS } from '../sim/math.js';
 import { salvageRefund, pulseBlock } from '../sim/game.js';
 
@@ -81,10 +81,45 @@ export function salvagePlan(game, seat, sel) {
 /** The touch placement's two slots (2.5): the last row's last two, the same place on every layout. */
 export const PLACE_OK = 13, PLACE_CANCEL = 14;
 
+const ROMAN = ['', 'I', 'II', 'III'];
+/** the name of research `up` for a faction: Armor is Carapace (Thornkin) or Shell (Lumen); others keep their name */
 export function armorName(faction, up) {
   const U = UPGRADES[up];
-  if (up[0] === 'w') return U.name;
-  return (faction === 'thorn' ? 'Carapace ' : faction === 'lumen' ? 'Shell ' : 'Armor ') + (U.level === 1 ? 'I' : 'II');
+  if (U.key !== 'a') return U.name;
+  return (faction === 'thorn' ? 'Carapace ' : faction === 'lumen' ? 'Shell ' : 'Armor ') + (ROMAN[U.level] || U.level);
+}
+
+/** a type (unit or structure) the seat may use in this game: Deep Tier types only in a Deep Tier game */
+export const inGame = (game, t) => !TYPES[t].deep || game.tech === 'deep';
+
+/**
+ * The research a structure of type t offers the seat, in card slots 0..n (docs/ADVANCED.md 3.2, 6): one slot per
+ * research key done there (keys in UP_KEYS order: Weapons, Armor, then the faction's own), holding the key's next
+ * level, or null once the key is complete. A key keeps its slot, so a finished Weapons leaves slot 0 empty and Armor
+ * stays on 1. Deep Tier research shows only in a Deep Tier game.
+ */
+export function researchSlots(game, seat, t) {
+  const pl = game.players[seat];
+  const out = [];
+  for (const k of UP_KEYS) {
+    const all = Object.values(UPGRADES).filter((U) => U.key === k && upgradeAt(U, pl.faction) === t && (!U.faction || U.faction === pl.faction) && (!U.deep || game.tech === 'deep'));
+    if (!all.length) continue;
+    const lvl = pl.up[k] || 0;
+    const next = all.find((U) => U.level === lvl + 1);
+    out.push(next ? next.id : null);
+  }
+  return out;
+}
+
+/** why research `up` is locked for the seat beyond money and a busy structure ('' when open): requirements, tier 3 */
+function researchLock(game, seat, U) {
+  const pl = game.players[seat];
+  if (U.tier === 3) {
+    const t3 = FACTIONS[pl.faction].t3;
+    if (!t3 || !hasTech(game, seat, [t3])) return `Requires ${t3 ? TYPES[t3].name : 'a tier-3 structure'}`;
+  }
+  if (U.req && U.req.length && !hasTech(game, seat, U.req)) return `Requires ${U.req.map(reqName).join(', ')}`;
+  return '';
 }
 
 export function cardSlots(game, seat, sel, sub, place, ui = null) {
@@ -101,11 +136,11 @@ export function cardSlots(game, seat, sel, sub, place, ui = null) {
   }
   if (sub === 'build' && units.some((e) => TYPES[e.t].builds)) {
     const w = units.find((e) => TYPES[e.t].builds);
-    TYPES[w.t].builds.forEach((bt, i) => {
+    TYPES[w.t].builds.filter((bt) => inGame(game, bt)).forEach((bt, i) => {
       const T = TYPES[bt];
       const tech = hasTech(game, seat, T.req);
       slots[i] = { iconType: bt, hotkey: T.hotkey, name: `Build ${T.name}`, type: bt, cost: T.cost, time: T.time, disabled: !tech,
-        why: tech ? '' : `Requires ${T.req.map((r) => TYPES[r].name).join(', ')}`, act: () => ui.chooseBuild(bt) };
+        why: tech ? '' : `Requires ${T.req.map(reqName).join(', ')}`, act: () => ui.chooseBuild(bt) };
     });
     slots[14] = { label: '↩', hotkey: 'Escape', name: 'Back', act: () => { ui.sub = null; ui.setMode(null); } };
     return slots;
@@ -136,23 +171,23 @@ export function cardSlots(game, seat, sel, sub, place, ui = null) {
   }
   const busy = same.every((b) => b.salv) ? `${salvageWords(pl.faction).verb} in progress` : '';
   if (T0.tags.includes('hub') && !game.noPulse) slots[PULSE_SLOT] = pulseSlot(game, seat, same, ui);
-  T0.trains.forEach((ut, i) => {
+  T0.trains.filter((ut) => inGame(game, ut)).forEach((ut, i) => {
     const T = TYPES[ut];
     const tech = hasTech(game, seat, T.req);
     slots[i] = { iconType: ut, hotkey: T.hotkey, name: `Train ${T.name}`, type: ut, cost: T.cost, supply: T.supply, time: T.time, disabled: !tech || !!busy,
-      why: busy || (tech ? '' : `Requires ${T.req.map((r) => TYPES[r].name).join(', ')}`),
+      why: busy || (tech ? '' : `Requires ${T.req.map(reqName).join(', ')}`),
       // Shift+click, or a tap with Queue on, queues five (3.3)
       act: (ev) => { const n = (ev && ev.shiftKey) || (ui && ui.queue) ? 5 : 1; for (let k = 0; k < n; k++) ui.send({ t: 'train', ids: same.map((b) => b.id), type: ut }); } };
   });
   if (T0.research) {
-    const nextW = pl.up.w < 2 ? (pl.up.w === 0 ? 'w1' : 'w2') : null;
-    const nextA = pl.up.a < 2 ? (pl.up.a === 0 ? 'a1' : 'a2') : null;
-    [nextW, nextA].forEach((up, i) => {
+    researchSlots(game, seat, t0).forEach((up, i) => {
       if (!up) return;
       const U = UPGRADES[up];
       const res = pl.busy[up];
-      slots[i] = { label: up[0] === 'w' ? '⚔' + U.level : '⛨' + U.level, hotkey: U.hotkey, name: `Research ${armorName(pl.faction, up)}`, cost: U.cost, time: U.time, disabled: res || !!busy, why: res ? 'Researching…' : busy,
-        tipx: up[0] === 'w' ? 'Increases the damage of all your units.' : 'Increases the armor of all your units by 1.',
+      const lock = researchLock(game, seat, U);
+      slots[i] = { label: U.key === 'w' ? '⚔' + U.level : U.key === 'a' ? '⛨' + U.level : U.icon || '✦', hotkey: U.hotkey, name: `Research ${armorName(pl.faction, up)}`, cost: U.cost, time: U.time,
+        disabled: res || !!busy || !!lock, why: res ? 'Researching…' : busy || lock,
+        tipx: U.key === 'w' ? 'Increases the damage of all your units.' : U.key === 'a' ? 'Increases the armor of all your units by 1.' : U.tip || '',
         act: () => ui.send({ t: 'research', id: (same.find((b) => !b.res && !b.salv) || same[0]).id, up }) };
     });
   }

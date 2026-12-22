@@ -2,6 +2,21 @@
 
 Known weaknesses to improve later. Newest first; move an item out when it is done.
 
+## Deep Tier (`docs/ADVANCED.md`; M0 and M1 done 2026-12-22)
+
+The foundations are in (tooling, effective types, generalised research and bonus damage, minimum range, the tech
+setting end to end); Classic plays and hashes exactly as before. Next: M2 (Hard close-range tactics), then M3-M7
+(content), then Chapter 2 of the campaign (`docs/CHAPTER2.md`, replaces M8). Open points from M0-M1:
+
+- **The Tech control is hidden** (`#debug&tech` shows it) until M3 gives Deep Tier content; until then a Deep Tier
+  game plays exactly like Classic. Show it as "Deep Tier (preview)" in M3, with a line in about.html.
+- **The research text "Requires Weapons I"** (was "Requires Weapons 1") now uses the research names; no other card
+  text changed.
+- **`stress.mjs`' worst tick** is a single tick and swings by 30 % between runs on the shared host; compare its
+  median CPU per tick, not the worst tick.
+- **Separation is half of a big clash's tick** (stress: about 54 % separation, 39 % units) and is the first place to
+  look if the M5-M7 rosters miss the performance gate (10.3).
+
 ## Faction balance (2026-12-21, `docs/BALANCE.md`)
 
 Spitter, Thrasher and Skitter got armour (Spitter also 12 damage every 1.0 s instead of 11 every 0.9 s), the Lancer

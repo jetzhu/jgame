@@ -2,11 +2,11 @@
 // client, so it must be deterministic: integers only, randomness from ai.rng, entities read in array order, and its
 // only state is ai.mem (plain objects/arrays of integers, strings and booleans). It acts only through issue(cmd), the
 // same validated commands a human sends. It reads the whole game state (full map knowledge).
-import { TYPES, FACTIONS, UPGRADES, MAX_SUPPLY, hasTech } from './data.js';
+import { TYPES, FACTIONS, UPGRADES, MAX_SUPPLY, hasTech, upgradeAt } from './data.js';
 import { TILE, TPS, isqrt, dist2, rint, sec, scaleTo, makeRng, clamp } from './math.js';
 import { nearestWalkable, walkAt, lineWalkable } from './path.js';
 // game.js imports this module; these bindings are only used inside functions (ESM cycle is safe).
-import { canPlace, findPlacement, entity, gap, CELL } from './game.js';
+import { canPlace, findPlacement, entity, gap, CELL, trainBlock, canResearch } from './game.js';
 
 // Ticks between two think() calls, by level (a seat's ai.lv.period, which a campaign may tune, wins).
 export const AI_PERIOD = { easy: 30, normal: 10, hard: 10 };
@@ -21,18 +21,21 @@ const LV = {
     first: sec(480), need: 900, ratio: 0, stage: false, group: 99, expandAt: -1, maxHubs: 1, retreat: false, micro: false,
     towers: 1, towerAt: sec(420), resAt: sec(600), res: ['w1'], resArmy: 0, margin: 2, perProd: 1, bank: 400,
     rebuildHub: true, workerDefense: false, expandPow: 8, recallPct: 60, adapt: 1, period: AI_PERIOD.easy, prodUp: 100, workUp: 100,
+    tier: 3,
   },
   normal: {
     perBase: 16, maxWorkers: 52, perExt: 3, maxExt: 6, extAt: 0, maxProd: 7, prodPerHub: 3, qdepth: 2,
     first: sec(300), need: 1300, ratio: 13, stage: true, group: 4, expandAt: sec(330), maxHubs: 3, retreat: true, micro: false,
     towers: 9, towerAt: sec(240), resAt: 0, res: ['w1', 'a1', 'w2', 'a2'], resArmy: 16, margin: 3, perProd: 2, bank: 260,
     rebuildHub: true, workerDefense: true, expandPow: 8, recallPct: 35, adapt: 1, period: AI_PERIOD.normal, prodUp: 100, workUp: 100,
+    tier: 3,
   },
   hard: {
     perBase: 17, maxWorkers: 64, perExt: 3, maxExt: 8, extAt: 0, maxProd: 10, prodPerHub: 4, qdepth: 2,
     first: sec(300), need: 1300, ratio: 13, stage: true, group: 4, expandAt: sec(300), maxHubs: 4, retreat: true, micro: true,
     towers: 9, towerAt: sec(240), resAt: 0, res: ['w1', 'a1', 'w2', 'a2'], resArmy: 16, margin: 3, perProd: 2, bank: 220,
     rebuildHub: true, workerDefense: true, expandPow: 14, recallPct: 35, adapt: 2, period: AI_PERIOD.hard, prodUp: 100, workUp: 100,
+    tier: 3,
   },
 };
 
@@ -43,9 +46,11 @@ const LV = {
 //   prodUp   production uptime in percent: below 100 an army structure that runs empty waits, on average, long enough
 //            to be busy only prodUp % of the time (as a person who forgets to queue), and queues one unit at a time
 //   workUp   the same for workers at the hubs
-export const AI_TUNE_KEYS = ['first', 'need', 'ratio', 'stage', 'group', 'maxWorkers', 'maxProd', 'maxHubs', 'expandAt', 'towers', 'towerAt', 'bank', 'retreat', 'period', 'prodUp', 'workUp'];
+//   tier     the highest tech tier the computer uses in a Deep Tier game (docs/ADVANCED.md 3.12): 1 = the Classic
+//            roster, 2 = also the tier-2.5 units, 3 = everything (default). Easy and Classic games are always 1.
+export const AI_TUNE_KEYS = ['first', 'need', 'ratio', 'stage', 'group', 'maxWorkers', 'maxProd', 'maxHubs', 'expandAt', 'towers', 'towerAt', 'bank', 'retreat', 'period', 'prodUp', 'workUp', 'tier'];
 const TUNE_MIN = -1, TUNE_MAX = 1000000;
-const TUNE_RANGE = { period: [1, 1200], prodUp: [1, 100], workUp: [1, 100] }; // keys with their own range
+const TUNE_RANGE = { period: [1, 1200], prodUp: [1, 100], workUp: [1, 100], tier: [1, 3] }; // keys with their own range
 
 /**
  * A computer player's state. ai.lv is the level's tuning merged once with the whitelisted `tune` overrides; think()
@@ -108,7 +113,9 @@ for (const [id, T] of Object.entries(TYPES)) {
   // (Thornkin regenerate, Lumen shields recharge, Forge engineers repair machines)
   const w = T.weapon;
   F[id].dps = w ? Math.floor((w.dmg * TPS * 10) / w.cd) : 0;
-  F[id].melee = !!w && w.range <= TILE;
+  // melee: short reach (workers, Skitters, Thrashers, Wardens), or a unit flagged `close` (a short-reach Deep Tier unit
+  // that Hard kites; docs/ADVANCED.md 7.1). No Classic type has the flag.
+  F[id].melee = !!w && (w.range <= TILE || T.close === true);
   // heal: 'regen' (Thornkin: health grows back), 'shields' (Lumen: only the shields recharge), 'repair' (Forge machines:
   // an engineer at a base repairs them), or '' (the unit never heals)
   F[id].heal = T.kind !== 'unit' ? '' : T.regen ? 'regen' : T.shields ? 'shields' : T.faction === 'forge' && tg.includes('mech') ? 'repair' : '';
@@ -142,7 +149,9 @@ export function think(game, seat, ai, issue) {
   }
   const S = scan(game, seat);
   if (!S.mine.length) return;
-  const ctx = { game, seat, ai, issue, pl, lv, fx, m, S, res: { ore: 0, flux: 0 } };
+  // the tech tier this computer plays (docs/ADVANCED.md 3.12, 7.2): Classic games and Easy always 1
+  const tier = game.tech === 'deep' && ai.level !== 'easy' ? lv.tier || 3 : 1;
+  const ctx = { game, seat, ai, issue, pl, lv, fx, m, S, tier, res: { ore: 0, flux: 0 } };
   idleGc(ctx);
   pending(ctx);
   homeAndRally(ctx);
@@ -596,17 +605,28 @@ function pickProducer(ctx) {
   const w = mixWeights(ctx);
   let best = null, bs = -1;
   for (const u in w) {
-    if (w[u] <= 0) continue;
+    if (w[u] <= 0 || !usable(ctx, u)) continue;
     for (const p of producers(u)) {
       if (!hasTech(game, seat, TYPES[p].req)) continue;
       let sum = 0, fluxy = false;
-      for (const v of TYPES[p].trains) if (w[v] > 0) { sum += w[v]; if (TYPES[v].cost.flux >= 75) fluxy = true; }
+      for (const v of TYPES[p].trains) if (w[v] > 0 && usable(ctx, v)) { sum += w[v]; if (TYPES[v].cost.flux >= 75) fluxy = true; }
       if (fluxy && ctx.pl.flux >= 350) sum *= 2; // banked flux: more structures for flux-heavy units
       const s = Math.floor((sum * 100) / (1 + (S.count[p] || 0)));
       if (s > bs) { bs = s; best = p; }
     }
   }
   return best;
+}
+
+/**
+ * Unit type u is in this computer's roster and trainable now as far as the game allows (docs/ADVANCED.md 7.1): its
+ * tier (TYPES[u].deep: 2 or 3) within the computer's tier, and trainBlock (tech setting, pinnacle limit). Classic
+ * types (deep 0) are always in; trainBlock is then '' at no cost (no limit), so Classic play is unchanged.
+ */
+function usable(ctx, u) {
+  const T = TYPES[u];
+  if (T.deep && T.deep > ctx.tier) return false;
+  return !(T.deep || T.limit) || !trainBlock(ctx.game, ctx.seat, u);
 }
 
 const PRODUCERS = {};
@@ -772,6 +792,12 @@ function segNear(px, py, ax, ay, bx, by, r) {
 
 // ---------------------------------------------------------------- research
 
+/**
+ * Research the next key of lv.res that is open (docs/ADVANCED.md 7.1): each key only at the structure type that does
+ * it (`at`, or the faction's lab for Weapons and Armor), its level read as pl.up[key] || 0, and every other rule
+ * (faction, requirements, tier 3, the tech setting) asked of canResearch. Keys of a higher tier than the computer's
+ * are passed over. A key it cannot afford yet (after its reservations) ends the look at that structure (it saves).
+ */
 function research(ctx) {
   const { game, seat, lv, S, pl, issue, res } = ctx;
   if (game.tick < lv.resAt || S.armySup < lv.resArmy) return;
@@ -779,13 +805,15 @@ function research(ctx) {
     if (lab.res) continue;
     for (const up of lv.res) {
       const U = UPGRADES[up];
-      if (pl.up[U.key] >= U.level || pl.up[U.key] !== U.level - 1 || pl.busy[up]) continue;
+      if (!U || upgradeAt(U, pl.faction) !== lab.t || (U.deep && U.deep > ctx.tier)) continue;
+      const lvl = pl.up[U.key] || 0;
+      if (lvl >= U.level || lvl !== U.level - 1 || pl.busy[up]) continue;
+      if ((U.faction || U.req || U.tier || U.deep) && !canResearch(game, seat, lab, up).ok) continue;
       if (pl.ore - res.ore < U.cost.ore || pl.flux - res.flux < U.cost.flux) break;
       issue({ t: 'research', id: lab.id, up });
       break;
     }
   }
-  void seat;
 }
 
 // ---------------------------------------------------------------- army production
@@ -820,7 +848,7 @@ function trainArmy(ctx) {
     const cands = [];
     for (const p of S.prods) {
       if (p.queue.length > round || (slow && resting(ctx, p))) continue;
-      for (const u of TYPES[p.t].trains) if (w[u] > 0 && hasTech(game, seat, TYPES[u].req)) cands.push([p, u]);
+      for (const u of TYPES[p.t].trains) if (w[u] > 0 && hasTech(game, seat, TYPES[u].req) && usable(ctx, u)) cands.push([p, u]);
     }
     // greedy by deficit: the most wanted unit first; save for it when ore is short
     while (cands.length) {
@@ -1132,11 +1160,17 @@ function nearby(game, x, y, r, fn) {
 
 /** damage one shot of unit u does to t (bonus, upgrades, armour; shields soak whole shots) */
 function shotOn(game, u, t) {
-  const w = TYPES[u.t].weapon, T = TYPES[t.t];
+  const w = u.T.weapon, T = TYPES[t.t];
+  if (!w) return 0;
   let d = w.dmg + w.up * game.players[u.owner].up.w;
-  if (w.bonus && w.bonus.armored && F[t.t].armored) d += w.bonus.armored;
+  const B = w.bonus; // the bonus keys of game.js damageFor (docs/ADVANCED.md 3.3)
+  if (B) {
+    if (B.armored && F[t.t].armored) d += B.armored;
+    if (B.light && T.tags.includes('light')) d += B.light;
+    if (B.structure && T.kind === 'building') d += B.structure;
+  }
   if (t.sh > 0) return d;
-  const a = T.armor + (T.kind === 'unit' ? game.players[t.owner].up.a : 0);
+  const a = t.T.armor + (T.kind === 'unit' ? game.players[t.owner].up.a : 0);
   return Math.max(1, d - a);
 }
 
@@ -1152,9 +1186,11 @@ function curTarget(u) {
 /** a tower t covers point (x, y) (tower reach as game.js towerFire, plus a margin) */
 function covers(t, x, y, pad) {
   const T = TYPES[t.t];
+  const w = t.T.weapon;
+  if (!w) return false;
   const hw = (T.size[0] * TILE) / 2;
   const dx = Math.max(Math.abs(x - t.x) - hw, 0), dy = Math.max(Math.abs(y - t.y) - hw, 0);
-  return isqrt(dx * dx + dy * dy) <= T.weapon.range + pad;
+  return isqrt(dx * dx + dy * dy) <= w.range + pad;
 }
 
 /** a point `len` from unit u straight away from (ax, ay), if u can walk (or fly) there in a straight line */
@@ -1216,7 +1252,8 @@ function tactics(ctx) {
     if (healing(m, u) || (u.orders.length && u.orders[0].k === 'move')) continue; // walking out (step aside, regroup)
     const cur = curTarget(u);
     if (!cur && tick - u.lastHit >= sec(2)) continue; // not in a fight
-    const U = TYPES[u.t], w = U.weapon, fu = F[u.t];
+    const U = TYPES[u.t], w = u.T.weapon, fu = F[u.t];
+    if (!w) continue; // every army unit is armed (scan); a guard, as an exception here would stop every client
     const reach = w.range + (fu.melee ? 0 : REACH_RANGED);
     // one look around: targets in reach, threats, local strength, melee and splash attackers aiming at it, neighbours
     const armed = [], workers = [];
@@ -1240,14 +1277,14 @@ function tactics(ctx) {
         return;
       }
       if (fe.worker) { if (canHitT(w, e) && g <= reach && walkAt(game.P, e.x, e.y)) workers.push(e); return; }
-      if (!E.weapon) return;
+      const ew = e.T.weapon;
+      if (!ew) return;
       if (g <= 8 * TILE) theirs += pow(e);
-      const ew = E.weapon;
       if (canHitT(ew, u) && g <= ew.range + TILE) {
         danger = true;
         if (ew.splash && curTarget(e) === u.id) splashed = true;
         if (fe.melee && curTarget(e) === u.id) {
-          if (E.speed > U.speed) doomed = true;
+          if (e.T.speed > u.T.speed) doomed = true;
           else if (!chased || g < gap(u, chased)) chased = e;
         }
       }
@@ -1342,5 +1379,5 @@ export function tacticsOnly(game, seat, ai, issue) {
   const m = ai.mem;
   const S = scan(game, seat);
   const pl = game.players[seat];
-  tactics({ game, seat, ai, issue, pl, lv: ai.lv, fx: FX[pl.faction], m, S, res: { ore: 0, flux: 0 }, home: S.hubs[0] || null });
+  tactics({ game, seat, ai, issue, pl, lv: ai.lv, fx: FX[pl.faction], m, S, tier: 1, res: { ore: 0, flux: 0 }, home: S.hubs[0] || null });
 }

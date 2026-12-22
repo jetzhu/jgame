@@ -11,39 +11,86 @@ export const FACTIONS = {
     id: 'forge', name: 'Forge Union', build: 'stay',
     blurb: 'Industrial, armoured and repairable. Engineers stay on site while they build, and can repair structures and machines.',
     hub: 'f_hub', worker: 'f_worker', supply: 'f_supply', extractor: 'f_extract', tower: 'f_turret', salvage: 'Dismantle',
+    lab: 'f_armory', t3: null,
   },
   thorn: {
     id: 'thorn', name: 'Thornkin', build: 'morph', regen: true,
     blurb: 'A living swarm. Cheap, fast units; every creature and structure regenerates. Grubs become the structures they build.',
     hub: 't_hub', worker: 't_worker', supply: 't_supply', extractor: 't_extract', tower: 't_spine', salvage: 'Reabsorb',
+    lab: 't_pool', t3: null,
   },
   lumen: {
     id: 'lumen', name: 'Lumen Accord', build: 'warp', shields: true,
     blurb: 'Radiant crystal beings. Expensive, powerful units protected by energy shields that recharge. Motes start a structure and it builds itself.',
     hub: 'l_hub', worker: 'l_worker', supply: 'l_supply', extractor: 'l_extract', tower: 'l_obelisk', salvage: 'Recall',
+    lab: 'l_archive', t3: null,
   },
 };
+// lab: the research structure where Weapons and Armor are researched (an upgrade without `at`); t3: the tier-3
+// structure (docs/ADVANCED.md 3.2) that `tier: 3` research and units need, or null while the faction has none.
 export const FACTION_IDS = Object.keys(FACTIONS);
 
+/** The tech settings of a game (setup.tech; absent = 'classic', today's game; docs/ADVANCED.md 3.12). */
+export const TECHS = ['classic', 'deep'];
+
+/**
+ * Research (docs/ADVANCED.md 3.2). Each entry raises the seat's level of `key` (pl.up[key]) to `level`, from
+ * level - 1. Weapons and Armor share the keys 'w' and 'a' across their levels; every other research is its own key,
+ * at level 1. Fields:
+ *   at       the structure type that researches it (absent: the faction's `lab`, for Weapons and Armor)
+ *   faction  only this faction (absent: every faction)
+ *   req      structures (type ids) or research ('@key', done) the seat needs
+ *   tier     3: needs the faction's tier-3 structure (FACTIONS[f].t3)
+ *   deep     only in Deep Tier games (game.tech === 'deep')
+ *   effect   what it changes in the seat's effective types (game.js typeFor): { types, add } / { types, set } with
+ *            dotted paths ('weapon.range'), or { faction, shieldDelay }
+ */
 export const UPGRADES = {
   w1: { name: 'Weapons I', key: 'w', level: 1, cost: { ore: 100, flux: 100 }, time: sec(60), hotkey: 'W' },
   w2: { name: 'Weapons II', key: 'w', level: 2, cost: { ore: 175, flux: 175 }, time: sec(80), hotkey: 'W' },
   a1: { name: 'Armor I', key: 'a', level: 1, cost: { ore: 100, flux: 100 }, time: sec(60), hotkey: 'A' },
   a2: { name: 'Armor II', key: 'a', level: 2, cost: { ore: 175, flux: 175 }, time: sec(80), hotkey: 'A' },
 };
+for (const [id, U] of Object.entries(UPGRADES)) U.id = id;
+/** every research key once, in table order ('w' and 'a' first): pl.up holds one level per key */
+export const UP_KEYS = [...new Set(Object.values(UPGRADES).map((U) => U.key))];
+/** the structure type where research U is done for a faction */
+export const upgradeAt = (U, faction) => U.at || (FACTIONS[faction] ? FACTIONS[faction].lab : null);
 
+/** Abilities (docs/ADVANCED.md 3.5) and ground zones (3.9): empty until Deep Tier content uses them. */
+export const ABILITIES = {};
+export const ZONES = {};
+
+/** bonus damage keys: against units or structures tagged armored or light, and against every structure */
+export const BONUS_KEYS = ['armored', 'light', 'structure'];
+
+// Weapons. Every weapon has every field (one object shape); the Deep Tier fields (docs/ADVANCED.md 3.3) are 0 or
+// null unless a weapon sets them, and the simulation ignores them then:
+//   min (tiles) no fire at a target whose edge gap is below it; land (seconds) a delayed point hit; nova, novaFull
+//   (tiles) hit every enemy ground unit around the shooter; onHit { status, pct, airPct, dur (seconds) }; drain
+//   (percent of hp damage healed); zone (ZONES id spawned where a delayed hit lands); siege (structures hit are Shaken)
 const W = (o) => ({
   range: tiles(o.range ?? 0.25), dmg: o.dmg, cd: sec(o.cd), ground: o.ground ?? true, air: o.air ?? false,
   bonus: o.bonus || null, splash: o.splash ? tiles(o.splash) : 0, up: o.up ?? 1, fx: o.fx || 'bullet',
+  min: o.min ? tiles(o.min) : 0, land: o.land ? sec(o.land) : 0, nova: o.nova ? tiles(o.nova) : 0, novaFull: o.novaFull ? tiles(o.novaFull) : 0,
+  onHit: o.onHit ? { status: o.onHit.status, pct: o.onHit.pct, airPct: o.onHit.airPct ?? o.onHit.pct, dur: sec(o.onHit.dur) } : null,
+  drain: o.drain || 0, zone: o.zone || null, siege: o.siege === true,
 });
 
+// Units. Deep Tier fields (docs/ADVANCED.md 4.0), inert unless set: energy { max, start, every (seconds) }, abilities
+// (ABILITIES ids), mode { to, time (seconds) } (a form switch), trainable (false: a deployed form, never trained),
+// limit (alive plus queued per player), support (a caster the AI keeps behind its army), close (a short-reach unit
+// that Hard kites), deep (only in Deep Tier games: 2 = tier 2.5, 3 = tier 3; the AI's `tier` tune key caps it).
 const u = (o) => ({
-  kind: 'unit', armor: 0, sight: 8, air: false, supply: 1, tags: [], req: [], ...o,
+  kind: 'unit', armor: 0, sight: 8, air: false, supply: 1, tags: [], req: [], trainable: true, limit: 0, support: false,
+  close: false, deep: 0, abilities: [], ...o,
   radius: tiles(o.radius ?? 0.35), speed: tps(o.speed ?? 3), time: sec(o.time ?? 20),
   weapon: o.weapon ? W(o.weapon) : null,
+  energy: o.energy ? { max: o.energy.max, start: o.energy.start, every: sec(o.energy.every) } : null,
+  mode: o.mode ? { to: o.mode.to, time: sec(o.mode.time) } : null,
 });
 const b = (o) => ({
-  kind: 'building', armor: 1, sight: 9, supply: 0, provides: 0, tags: [], req: [], trains: [], ...o,
+  kind: 'building', armor: 1, sight: 9, supply: 0, provides: 0, tags: [], req: [], trains: [], deep: 0, ...o,
   time: sec(o.time ?? 40), weapon: o.weapon ? W(o.weapon) : null,
 });
 
@@ -171,11 +218,20 @@ export const COLORS = ['#364efa', '#d0362a', '#2ee84a', '#f4f070', '#b06cff', '#
 export const AI_LEVEL_NAMES = { easy: 'Easy', normal: 'Normal', hard: 'Hard' };
 export const aiName = (row, level) => `Computer ${row + 1} (${AI_LEVEL_NAMES[level] || level})`;
 
-/** True when the player has finished structures of every type in `req`. */
+/** True when the player has finished structures of every type in `req`; an entry '@key' asks for research `key` done
+ *  (level 1 or more). */
 export function hasTech(game, seat, req) {
   if (!req || req.length === 0) return true;
-  const have = game.players[seat].have;
-  return req.every((r) => (have[r] || 0) > 0);
+  const pl = game.players[seat];
+  const have = pl.have;
+  return req.every((r) => (r[0] === '@' ? (pl.up[r.slice(1)] || 0) > 0 : (have[r] || 0) > 0));
+}
+
+/** the name of a requirement entry: a structure type, or '@key' research */
+export function reqName(r) {
+  if (r[0] !== '@') return TYPES[r] ? TYPES[r].name : r;
+  const U = Object.values(UPGRADES).find((x) => x.key === r.slice(1));
+  return U ? U.name : r;
 }
 
 /** Producer structures for a unit type in a faction. */

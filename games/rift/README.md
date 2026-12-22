@@ -41,14 +41,16 @@ skirmish and online play.
 Docs: [requirements](docs/REQUIREMENTS.md) · [design](docs/DESIGN.md) (architecture, lockstep networking, determinism,
 AI, protocol, campaign modules) · [campaign design](docs/CAMPAIGN.md) (story, rules, battles, balance) ·
 [faction balance](docs/BALANCE.md) (skirmish win rates, every changed number and why) ·
-[test plan](docs/TEST_PLAN.md) · [backlog](docs/BACKLOG.md).
+[test plan](docs/TEST_PLAN.md) · [backlog](docs/BACKLOG.md) · [Deep Tier plan](docs/ADVANCED.md) (advanced units,
+abilities and tier 3 behind a Classic / Deep Tier setting; foundations only so far, M0-M1).
 
 ## Layout
 
 ```
 src/sim/       the deterministic simulation (pure, integer-only, runs in browser and Node)
   game.js      createGame / applyCommand / step / hashGame: rules, orders, combat, economy, construction
-  data.js      factions, units, structures, upgrades (all balance numbers)
+  data.js      factions, units, structures, upgrades (all balance numbers; Deep Tier fields, inert in Classic)
+  abilities.js Deep Tier abilities: castBlock (why a cast is refused); a skeleton until M4
   maps.js      map generator (symmetric maps from small descriptions; 2, 4 or 8 players)
   path.js      flow-field pathfinding (Dial's bucket queue, computed lazily, LRU cache)
   ai.js        computer players (run inside the sim, so they are free in multiplayer)
@@ -73,7 +75,8 @@ src/client/    browser UI: main.js (screens, lobby), play.js (input, camera, loo
 src/server/    rooms.js: transport-agnostic lobby + turn clock + command relay (never simulates)
 server.js      static files, /healthz, /status, WebSocket /ws
 build.mjs      esbuild bundle -> public/app.js + about.js; cache-busting; GPL source tarball
-scripts/       aimatch.mjs (AI balance matches), campaignsim.mjs (headless campaign battles and campaigns),
+scripts/       aimatch.mjs (AI balance matches; --hash for byte-identical runs), stress.mjs (forced 8-army clash, CPU per
+               tick and per phase of step()), campaignsim.mjs (headless campaign battles and campaigns),
                ascii.mjs (print maps, also a draft description with --def), e2e.mjs (headless Chrome smoke test), shots.mjs (art gallery screenshots +
                renderer timing), cdp.mjs (shared Chrome helpers)
 ```
@@ -85,6 +88,8 @@ npm install && npm run build && npm test
 PORT=3203 node server.js        # http://127.0.0.1:3203/
 node scripts/aimatch.mjs        # AI-vs-AI balance runs
 node scripts/aimatch.mjs --all normal --mixed --maps two --seeds 1-24 --jobs 2   # the faction table of docs/BALANCE.md
+node scripts/aimatch.mjs --all normal --mixed --maps two --seeds 1-4 --hash      # hash per game: compare before/after a refactor
+node scripts/stress.mjs --src <other checkout>/src   # CPU per tick of a forced clash, for before/after comparisons
 npm run campaignsim -- case brink --hold cinder --both   # one campaign battle, both stand-in profiles
 npm run campaignsim -- odds --jobs 3   # every measured battle of CAMPAIGN.md 6 and 9.3 against the 9.2 targets
 npm run campaignsim -- odds --levels --level easy --stand casual --jobs 3   # a level against the casual stand-in (9.5)

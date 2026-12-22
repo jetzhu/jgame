@@ -9,13 +9,19 @@
 //           table per map and faction pairing (both seat orders together) as used in docs/BALANCE.md
 //   --mixed with --all: leave out the mirror matchups (forge vs forge, ...)
 //   --teams comma list of team ids per seat (default: free-for-all)
-//   --set   comma list of data overrides for experiments, e.g. l_warden.hp=100,t_spitter.weapon.dmg=11
+//   --set   comma list of data overrides for experiments, e.g. l_warden.hp=100,t_spitter.weapon.dmg=11 (unit and
+//           structure types); a key may also start with ABILITIES., UPGRADES. or ZONES. for those tables in data.js
+//           (values in simulation units: ticks, sub-tiles)
+//   --tech T  the tech setting of every game: classic (default) or deep (docs/ADVANCED.md 3.12)
+//   --hash  print, per game, the final hashGame(), the winner and the tick count instead of the timings, sorted, and no
+//           timing summary: two runs on the same code print the same text (the no-behaviour-change check)
 //   -v      print per-player stats (final army, losses, structures, income, upgrades) for every game
 //   --trace / --trace2  print each player's economy, structures and army every game minute / 20 s
 import { Worker, isMainThread, workerData, parentPort } from 'node:worker_threads';
 import { fileURLToPath } from 'node:url';
 import { createGame, step } from '../src/sim/game.js';
-import { FACTION_IDS, TYPES } from '../src/sim/data.js';
+import * as DATA from '../src/sim/data.js';
+import { hashGame } from '../src/sim/game.js';
 import { getMap, MAP_IDS, MAP_INFO } from '../src/sim/maps.js';
 
 const args = isMainThread ? process.argv.slice(2) : workerData.args;
@@ -23,7 +29,10 @@ const opt = (name, def) => {
   const i = args.indexOf(`--${name}`);
   return i >= 0 && i + 1 < args.length ? args[i + 1] : def;
 };
+const { FACTION_IDS, TYPES } = DATA;
 const verbose = args.includes('-v');
+const hashMode = args.includes('--hash');
+const tech = opt('tech', null);
 const trace = args.includes('--trace2') ? 2 : args.includes('--trace') ? 1 : 0;
 const map = opt('map', 'duel');
 const maxMin = Number(opt('max', 25));
@@ -33,11 +42,20 @@ const seeds = (() => {
   return s.split(',').map(Number);
 })();
 const teams = opt('teams', null)?.split(',').map(Number);
+// tables a --set key may name by prefix (the rest of the key is a path inside it); anything else is a TYPES path
+const SET_TABLES = ['ABILITIES', 'UPGRADES', 'ZONES'];
 for (const kv of (opt('set', '') || '').split(',').filter(Boolean)) {
   const [k, v] = kv.split('=');
   const path = k.split('.');
   let o = TYPES;
-  while (path.length > 1) o = o[path.shift()];
+  if (SET_TABLES.includes(path[0])) {
+    o = DATA[path.shift()];
+    if (!o) throw new Error(`--set ${k}: data.js has no table ${k.split('.')[0]} yet`);
+  }
+  while (path.length > 1) {
+    o = o[path.shift()];
+    if (!o || typeof o !== 'object') throw new Error(`--set ${k}: no such entry`);
+  }
   o[path[0]] = Number(v);
 }
 
@@ -65,7 +83,7 @@ export function runMatch(seed, mapId, seatsSpec, maxTicks, teamIds) {
     const [faction, level] = s.split(':');
     return { name: s, faction, ai: level === 'idle' ? null : level || 'normal', team: teamIds ? teamIds[i] : i };
   });
-  const g = createGame({ seed, map: mapId, players });
+  const g = createGame({ seed, map: mapId, players, ...(tech ? { tech } : {}) });
   const t0 = performance.now();
   let minMs = 0, worstMin = 0, worstTick = 0;
   while (!g.over && g.tick < maxTicks) {
@@ -113,7 +131,10 @@ function playOne(mi, seed, mp = map) {
   const r = runMatch(seed, mp, mu, maxMin * 1200, teams);
   const wseats = r.winner >= 0 ? r.g.players.filter((p) => p.team === r.winner).map((p) => p.seat) : [];
   const who = wseats.length ? wseats.map((s) => mu[s]).join('+') : r.winner === -2 ? 'timeout' : 'draw';
-  const lines = [`${maps.length > 1 ? mp + ' ' : ''}${mu.join(' vs ')} seed ${seed}: ${who} at ${fmt(r.ticks)} (${Math.round(r.ms)} ms; ms per tick: average ${(r.ms / r.ticks).toFixed(2)}, worst minute ${r.worstMin.toFixed(2)}, worst tick ${r.worstTick.toFixed(0)})`];
+  const head = `${maps.length > 1 ? mp + ' ' : ''}${mu.join(' vs ')} seed ${seed}: `;
+  const lines = [hashMode
+    ? `${head}hash ${hashGame(r.g).toString(16).padStart(8, '0')} winner ${who} ticks ${r.ticks}`
+    : `${head}${who} at ${fmt(r.ticks)} (${Math.round(r.ms)} ms; ms per tick: average ${(r.ms / r.ticks).toFixed(2)}, worst minute ${r.worstMin.toFixed(2)}, worst tick ${r.worstTick.toFixed(0)})`];
   if (verbose) {
     for (const p of r.g.players) {
       const s = p.stats;
@@ -130,7 +151,8 @@ if (!isMainThread) {
   const tasks = [];
   for (const mp of maps) for (let mi = 0; mi < matchups.length; mi++) for (const seed of seeds) tasks.push({ mi, seed, mp });
   const results = [];
-  const show = (r) => { results.push(r); for (const l of r.lines) console.log(l); };
+  // --hash: the lines are printed sorted once every game is done (worker threads finish in any order)
+  const show = (r) => { results.push(r); if (!hashMode) for (const l of r.lines) console.log(l); };
   if (jobs === 1 || tasks.length <= 1) for (const t of tasks) show(playOne(t.mi, t.seed, t.mp));
   else {
     let next = 0;
@@ -142,6 +164,7 @@ if (!isMainThread) {
       feed();
     })));
   }
+  if (hashMode) for (const l of results.flatMap((r) => r.lines).sort()) console.log(l);
   const tally = [];
   let totalMs = 0, totalTicks = 0, worst = 0;
   for (let mi = 0; mi < matchups.length; mi++) {
@@ -200,5 +223,5 @@ if (!isMainThread) {
       console.log(mp.padEnd(10) + pairs.map(([x, y]) => cell(rs, x, y).padEnd(30)).join(''));
     }
   }
-  console.log(`\n${Math.round(totalMs)} ms total, ${Math.round((totalTicks / Math.max(1, totalMs)) * 1000 / 20)}x real time, worst minute ${worst.toFixed(2)} ms per tick`);
+  if (!hashMode) console.log(`\n${Math.round(totalMs)} ms total, ${Math.round((totalTicks / Math.max(1, totalMs)) * 1000 / 20)}x real time, worst minute ${worst.toFixed(2)} ms per tick`);
 }

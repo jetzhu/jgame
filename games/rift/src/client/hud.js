@@ -7,7 +7,7 @@
 // Step 7 (5.1-5.5): the phone info strip (#strip) and its sheet, the message lane (#lane, lane.js), messages routed
 // by layout (failures to the strip on phones, location alerts tappable on tablets and the Alert dot on phones), and
 // the rail's ⋯ popover on short screens.
-import { TYPES, UPGRADES, MAX_SUPPLY } from '../sim/data.js';
+import { TYPES, UPGRADES, UP_KEYS, MAX_SUPPLY } from '../sim/data.js';
 import { TILE, TPS } from '../sim/math.js';
 import { pulseDots } from '../sim/game.js';
 import { iconURL, actionIconURL } from './render.js';
@@ -56,6 +56,16 @@ const ACT_LABEL = { repair: 'Repair', return: 'Return cargo', select: 'Select', 
  * The body of an entity's info: name, owner, bars, armor, weapon, cargo, construction, flux left, description. The
  * selection panel (with its production queue) and the info / hold card share it (4.3).
  */
+/** ' (+14 vs armored, +60 vs structures)' for a weapon's bonus damage, '' without one */
+export function bonusText(B) {
+  if (!B) return '';
+  const parts = [];
+  if (B.armored) parts.push(`+${B.armored} vs armored`);
+  if (B.light) parts.push(`+${B.light} vs light`);
+  if (B.structure) parts.push(`+${B.structure} vs structures`);
+  return parts.length ? ` (${parts.join(', ')})` : '';
+}
+
 export function entityCardHTML(e, game, seat, { queue = false, portrait = 96 } = {}) {
   const T = TYPES[e.t];
   const owner = e.owner >= 0 ? game.players[e.owner] : null;
@@ -69,11 +79,12 @@ export function entityCardHTML(e, game, seat, { queue = false, portrait = 96 } =
     if (T.shields) html += `<div class="shbar"><i style="width:${(100 * e.sh) / T.shields}%"></i><span>${e.sh} / ${T.shields}</span></div>`;
     html += `</div>`;
     const up = owner ? owner.up : { w: 0, a: 0 };
-    const armor = T.armor + (T.kind === 'unit' ? up.a : 0);
+    const E = e.T || T; // the effective type: the owner's research included (docs/ADVANCED.md 3.1)
+    const armor = E.armor + (T.kind === 'unit' ? up.a : 0);
     html += `<div class="stat">Armor <b>${armor}</b>`;
-    if (T.weapon) {
-      const w = T.weapon;
-      html += ` · Damage <b>${w.dmg + w.up * up.w}</b>${w.bonus ? ` (+${w.bonus.armored} vs armored)` : ''}${w.splash ? ' splash' : ''} · Range <b>${Math.max(1, Math.round(w.range / TILE))}</b> · ${w.air && w.ground ? 'ground & air' : w.air ? 'air' : 'ground'}`;
+    if (E.weapon) {
+      const w = E.weapon;
+      html += ` · Damage <b>${w.dmg + w.up * up.w}</b>${bonusText(w.bonus)}${w.splash ? ' splash' : ''} · Range <b>${Math.max(1, Math.round(w.range / TILE))}</b> · ${w.air && w.ground ? 'ground & air' : w.air ? 'air' : 'ground'}`;
     }
     html += `</div>`;
     if (e.carry) html += `<div class="stat">Carrying ${e.carry} ${e.carryKind === 1 ? 'ore' : 'flux'}</div>`;
@@ -458,7 +469,7 @@ export class Hud {
   updatePanel(force) {
     const { game, seat } = this.ui;
     const sel = this.ui.selected();
-    const sig = sel.map((e) => `${e.id}:${e.hp}:${e.sh}:${e.queue ? e.queue.join(',') + e.qprog : ''}:${e.res ? e.res.prog : ''}:${e.prog}:${e.done}:${e.carry}:${e.amount}:${Math.ceil((e.salv || 0) / TPS)}`).join('|') + (seat >= 0 ? game.players[seat].up.w + ':' + game.players[seat].up.a : '') + (sel.length ? '' : ':' + input.last);
+    const sig = sel.map((e) => `${e.id}:${e.t}:${e.hp}:${e.sh}:${e.queue ? e.queue.join(',') + e.qprog : ''}:${e.res ? e.res.prog : ''}:${e.prog}:${e.done}:${e.carry}:${e.amount}:${Math.ceil((e.salv || 0) / TPS)}`).join('|') + (seat >= 0 ? UP_KEYS.map((k) => game.players[seat].up[k] || 0).join(':') : '') + (sel.length ? '' : ':' + input.last);
     this.updateTapHint(sel);
     this.refreshInspect();
     this.updateStrip(sel, sig, force);

@@ -362,7 +362,7 @@ test('aiTune: only whitelisted keys with integer or boolean values are merged in
   assert.equal(ai.lv.towers, -1, 'clamped');
   assert.deepEqual(ai.lv.res, plain.lv.res);
   assert.deepEqual(ai.rng, plain.rng, 'tuning does not touch the random stream');
-  assert.deepEqual(AI_TUNE_KEYS, ['first', 'need', 'ratio', 'stage', 'group', 'maxWorkers', 'maxProd', 'maxHubs', 'expandAt', 'towers', 'towerAt', 'bank', 'retreat', 'period', 'prodUp', 'workUp']);
+  assert.deepEqual(AI_TUNE_KEYS, ['first', 'need', 'ratio', 'stage', 'group', 'maxWorkers', 'maxProd', 'maxHubs', 'expandAt', 'towers', 'towerAt', 'bank', 'retreat', 'period', 'prodUp', 'workUp', 'tier']);
   for (const v of Object.values(ai.lv)) assert.ok(Number.isInteger(v) || typeof v === 'boolean' || Array.isArray(v), String(v));
   for (const t of [null, undefined, 'x', 5, [1]]) assert.deepEqual(newAi('hard', 3, 1, t), newAi('hard', 3, 1));
   // through createGame: a computer seat gets its tune, a human seat ignores it, a takeover has none

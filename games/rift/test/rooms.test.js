@@ -138,12 +138,12 @@ test('join takes the first open seat, then watches; list shows public rooms (lob
   l.send({ t: 'list' });
   const rooms = l.last('rooms').rooms;
   assert.equal(rooms.length, 1);
-  assert.deepEqual(rooms[0], { id, name: "Alice's game", map: 'duel', state: 'lobby', seats: 2, humans: 2, open: 0, watchers: 1, people: 3, limit: 3, minutes: 0 });
+  assert.deepEqual(rooms[0], { id, name: "Alice's game", map: 'duel', tech: 'classic', state: 'lobby', seats: 2, humans: 2, open: 0, watchers: 1, people: 3, limit: 3, minutes: 0 });
   b.send({ t: 'seat', seat: 1, team: 1 });
   a.send({ t: 'start' });
   h.advance(3 * 60_000 + 500);
   l.send({ t: 'list' });
-  assert.deepEqual(l.last('rooms').rooms, [{ id, name: "Alice's game", map: 'duel', state: 'running', seats: 2, humans: 2, open: 0, watchers: 1, people: 3, limit: 3, minutes: 3 }]);
+  assert.deepEqual(l.last('rooms').rooms, [{ id, name: "Alice's game", map: 'duel', tech: 'classic', state: 'running', seats: 2, humans: 2, open: 0, watchers: 1, people: 3, limit: 3, minutes: 3 }]);
   // a game already over on a player's screen is not listed, even while it waits for a claim; finished ones neither
   a.send({ t: 'over' });
   l.send({ t: 'list' });
@@ -245,6 +245,39 @@ test('map change resizes the seats and keeps the players', () => {
   assert.equal(c.room().seats[1].you, true);
   assert.deepEqual(r.spectators, ['Bob']);
   assert.equal(r.limit, 3);
+});
+
+test('tech setting: Classic by default; host only, lobby only, classic or deep; listed, and in the setup only for Deep Tier', () => {
+  const { h, a, b, id } = twoPlayers('duel');
+  const err = (c) => c.last('error')?.code;
+  assert.equal(a.room().tech, 'classic');
+  b.send({ t: 'tech', tech: 'deep' });
+  assert.equal(err(b), 'not-allowed');
+  for (const bad of ['Deep', 'tier3', 3, null, undefined, { tech: 'deep' }]) {
+    a.send({ t: 'tech', tech: bad });
+    assert.equal(err(a), 'bad-tech', String(bad));
+  }
+  assert.equal(a.room().tech, 'classic');
+  a.send({ t: 'tech', tech: 'deep' });
+  assert.equal(a.room().tech, 'deep');
+  assert.equal(b.room().tech, 'deep', 'every member hears it');
+  const w = h.conn('Walt');
+  w.send({ t: 'list' });
+  assert.equal(w.last('rooms').rooms.find((x) => x.id === id).tech, 'deep');
+  // a Classic game's setup has no tech field at all (absent = Classic): exactly the setup from before the setting
+  a.send({ t: 'tech', tech: 'classic' });
+  b.send({ t: 'seat', seat: 1, team: 1 });
+  const c = started('duel');
+  assert.equal('tech' in c.a.last('start').setup, false);
+  a.send({ t: 'tech', tech: 'deep' });
+  a.send({ t: 'start' });
+  assert.equal(a.last('start').setup.tech, 'deep');
+  assert.deepEqual(a.last('start').setup, b.last('start').setup);
+  a.send({ t: 'tech', tech: 'classic' });
+  assert.equal(err(a), 'not-lobby');
+  assert.equal(a.room().tech, 'deep');
+  w.send({ t: 'tech', tech: 'deep' });
+  assert.equal(err(w), 'no-room');
 });
 
 test('start: host only, at least 2 sides and 2 teams', () => {
@@ -993,6 +1026,40 @@ test('persistence: a restart restores the same turn, history, setup and seats; t
   h.restart();
   assert.equal(h.hub.rooms.get(id).n, n2);
   assert.deepEqual(h.hub.rooms.get(id).turns, turns2);
+});
+
+test('persistence: the tech setting survives a restart; a header whose tech disagrees with its setup is dropped', (t) => {
+  /** a running Deep Tier room against a computer, kept in a new store dir */
+  const deepRoom = () => {
+    const dir = tmpDir();
+    t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+    const h = makeHub({ dir });
+    const a = h.conn('Alice', undefined, 'S1');
+    a.send({ t: 'create', map: 'duel' });
+    const id = a.room().id;
+    a.send({ t: 'seat', seat: 1, kind: 'ai', team: 1 });
+    a.send({ t: 'tech', tech: 'deep' });
+    a.send({ t: 'start' });
+    h.advance(TURN_MS * 2);
+    return { dir, h, id };
+  };
+  const { h, id } = deepRoom();
+  h.restart();
+  const r = h.hub.rooms.get(id);
+  assert.equal(r.tech, 'deep');
+  assert.equal(r.setup.tech, 'deep');
+  // headers changed by hand so that the tech and the setup disagree, or the tech is unknown: dropped like any broken one
+  for (const [tech, setupTech, kept] of [['deep', 'deep', true], ['classic', 'deep'], ['deep', undefined], [undefined, 'deep'], ['tier3', undefined]]) {
+    const d = deepRoom();
+    d.h.hub.shutdown();
+    const file = path.join(d.dir, `${d.id}.json`);
+    const head = JSON.parse(fs.readFileSync(file, 'utf8'));
+    if (tech === undefined) delete head.tech; else head.tech = tech;
+    if (setupTech === undefined) delete head.setup.tech; else head.setup.tech = setupTech;
+    fs.writeFileSync(file, JSON.stringify(head), { mode: 0o600 });
+    d.h.restart();
+    assert.equal(!!d.h.hub.rooms.get(d.id), !!kept, `${tech} / ${setupTech}`);
+  }
 });
 
 test('persistence: the restart grace keeps the seats for 60 s, then a computer covers the absent ones (claimable)', (t) => {
