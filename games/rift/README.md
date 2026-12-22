@@ -59,7 +59,8 @@ src/client/    browser UI: main.js (screens, lobby), play.js (input, camera, loo
                terrain*.js / art*.js / fx*.js (procedural art: ground, units+structures+icons, effects),
                hud.js (minimap, panel, command card), vision.js (fog), session.js (local + lockstep net, resume),
                audio.js, gallery.js (debug art scenes), card.js (command card slots, the Salvage plan, the Rift Pulse button),
-               wallin.js (the wall-in warning and walled-in tip floods)
+               wallin.js (the wall-in warning and walled-in tip floods), ranges.js (range and sight rings, their
+               settings), palette.js (player colour checks: OKLab, colour blindness, faction accents)
                campaign: campaign.js (controller), campaign-flow.js (its pure parts), starmap.js (star map, target
                card, report), comms.js (radio panel, briefing, debrief), tutorial-ui.js (tutorial panel,
                highlights), portraits.js (speaker portraits, site icons, threat marks)

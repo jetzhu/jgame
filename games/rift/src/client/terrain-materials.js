@@ -4,7 +4,7 @@
 // Every lookup in the bake is periodic over P tiles: noise tables are sampled at multiples of 16 texels per tile, sines
 // use whole cycles per period, scattered stones and tufts stay inside their own cell. Chunks hide the period (hashed
 // offsets per cell, see terrain.js), and the parts that must never repeat are laid out in world space here: concrete
-// slab layouts (slab()) and decals (decalsFor(), softDecal(), applyDecal()).
+// slab layouts (slab()) and decals (decalsFor(), applyDecal()).
 import { hash2, FBM, CELL, CELL2, R, samp1, samp3, cell } from './terrain-noise.js';
 
 export const P = 16; // tiles per texture period
@@ -291,37 +291,77 @@ export function materials(th, ts) {
 // ------------------------------------------------------------------ concrete pads (world space)
 // The baked concrete texture is only the surface. The layout is a pure function of world position, so it never
 // repeats: the ground is cut into poured sections (blocks of 10 to 22 tiles with jittered edges, separated by wider
-// expansion joints); each block has its own orientation, slab module (3 to 6 tiles), slab length (square, 1.5x, 2x),
-// stagger, age and tone. Slabs get their own tone and weathering gradient, and by hash meandering cracks, an oil or
-// rust stain, a broken-out corner, or go missing altogether (gravel, rubble and rebar show in the hole). Larger broken
-// areas follow a low-frequency noise. Light from the top-left: slab edges are lit on their top/left side, holes are
-// shaded there. Block and slab parameters are cached: consecutive pixels mostly fall in the same slab.
+// expansion joints). Sections come in rows, but each section has its own top edge (up to DY tiles above or below the
+// row line), so the joints between two rows step at every section instead of running straight across the map: a
+// section's bottom edge follows the tops of the sections below it (a stepped edge, see block()). Each block has its
+// own orientation, slab module (3 to 6 tiles), slab length (square, 1.5x, 2x), stagger, age and tone. Slabs get their
+// own tone and weathering gradient, and by hash meandering cracks, an oil or rust stain, a broken-out corner, or go
+// missing altogether (gravel, rubble and rebar show in the hole). Larger broken areas follow a low-frequency noise.
+// Light from the top-left: slab edges are lit on their top/left side, holes are shaded there. Block and slab
+// parameters are cached: consecutive pixels mostly fall in the same slab.
 export const SLC = new Float64Array(4); // slab() output: r, g, b, height 0..1
 const BS = 16;
 const MODS = [3, 4, 5, 6], LENS = [1, 1, 1.5, 2];
 const OIL = [34, 34, 38], RUST = [112, 78, 56], REBAR = [104, 72, 56];
 const jitY = (J) => (hash2(J, 7, 601) - 0.5) * 6;
 const jitX = (I, J) => (hash2(I, J, 603) - 0.5) * 6;
+const DY = 2.6, BIG = 1e9; // a section's top: up to DY tiles off its row line
+const topOf = (I, J, yJ) => yJ + (hash2(I, J, 604) - 0.5) * 2 * DY;
 const seamAt = (i, seed, L) => i * L + (hash2(i, seed, 617) - 0.5) * 0.36 * L;
 
-// current block: world rect, params
+// current block: world rect, params. The block owns x in [bx0, bx1), y from by0 down to the stepped bottom edge;
+// (vx0..vy1) is the rect in which that holds without a new lookup. by1 is the nominal bottom (the next row line).
+// Inside the stepped band the rect is one column of the row below: its top is the bottom edge here (eBot), and its
+// neighbours' tops (eTopL, eTopR) say whether the step at eL / eR is an edge at a given height.
 let bx0 = 0, bx1 = -1, by0 = 0, by1 = -1, bI = 0, bJ = 0, bOr = false, bLA = 0, bLB = 0, bNR = 1, bRH = 1, bL = 1;
+let vx0 = 0, vx1 = -1, vy0 = 0, vy1 = -1, eBot = BIG, eL = -BIG, eR = BIG, eTopL = BIG, eTopR = BIG;
 let bStag = 0, bAge = 0, bTone = 0, bGen = 0;
 // current slab: block-local rect (a along rows, b across), params
-let sGen = -1, sa0 = 0, sa1 = -1, sb0 = 0, sb1 = -1, sJa0 = false, sJa1 = false, sJb0 = false, sJb1 = false;
+let sGen = -1, sa0 = 0, sa1 = -1, sb0 = 0, sb1 = -1, sJa0 = false, sJa1 = false, sJb0 = false, sJb1 = false, sIa = 1, sIb = 1;
 let sHole = 0, sCorner = 0, sRc = 0, sK = 1, sGrad = 0, sWarm = 0, sStain = 0, sCa = 0, sCb = 0, sRad = 0, sCrack = false, sSeedC = 0;
 
-function block(wx, wy) {
-  let J = Math.floor(wy / BS), y0 = J * BS + jitY(J);
-  if (wy < y0) { J--; y0 = J * BS + jitY(J); }
-  let y1 = (J + 1) * BS + jitY(J + 1);
-  if (wy >= y1) { J++; y0 = y1; y1 = (J + 1) * BS + jitY(J + 1); }
+// row J's line and the column of row J at wx (sets CI, CX0, CX1)
+const rowY = (J) => J * BS + jitY(J);
+let CI = 0, CX0 = 0, CX1 = 0;
+function column(J, wx) {
   const oJ = hash2(J, 3, 602) * BS, xs = wx - oJ;
   let I = Math.floor(xs / BS), x0 = I * BS + jitX(I, J);
   if (xs < x0) { I--; x0 = I * BS + jitX(I, J); }
   let x1 = (I + 1) * BS + jitX(I + 1, J);
   if (xs >= x1) { I++; x0 = x1; x1 = (I + 1) * BS + jitX(I + 1, J); }
-  bx0 = x0 + oJ; bx1 = x1 + oJ; by0 = y0; by1 = y1; bI = I; bJ = J;
+  CI = I; CX0 = x0 + oJ; CX1 = x1 + oJ;
+}
+
+function block(wx, wy) {
+  let J = Math.floor(wy / BS), y0 = rowY(J);
+  if (wy < y0) { J--; y0 = rowY(J); }
+  let y1 = rowY(J + 1);
+  if (wy >= y1) { J++; y0 = y1; y1 = rowY(J + 1); }
+  // stepped row edges: near the next row line the section below may reach up to here; near this row's line this
+  // section may start lower, leaving the spot to the section above
+  let top;
+  if (wy >= y1 - DY) {
+    column(J + 1, wx);
+    if (wy >= topOf(CI, J + 1, y1)) { J++; y0 = y1; y1 = rowY(J + 1); }
+  }
+  column(J, wx);
+  top = topOf(CI, J, y0);
+  if (wy < top) { J--; y1 = y0; y0 = rowY(J); column(J, wx); top = topOf(CI, J, y0); }
+  const I = CI, x0 = CX0, x1 = CX1;
+  bx0 = x0; bx1 = x1; by0 = top; by1 = y1; bI = I; bJ = J;
+  if (wy < y1 - DY - 0.5) {
+    vx0 = x0; vx1 = x1; vy0 = top; vy1 = y1 - DY - 0.5;
+    eBot = BIG; eL = -BIG; eR = BIG;
+  } else {
+    // in the stepped band: one column of the row below
+    column(J + 1, wx);
+    const k = CI, c0 = CX0, c1 = CX1;
+    eBot = topOf(k, J + 1, y1);
+    vx0 = c0 > x0 ? c0 : x0; vx1 = c1 < x1 ? c1 : x1; vy0 = y1 - DY - 0.5; vy1 = eBot;
+    if (vy0 < top) vy0 = top;
+    eL = c0 > x0 ? c0 : -BIG; eR = c1 < x1 ? c1 : BIG;
+    eTopL = topOf(k - 1, J + 1, y1); eTopR = topOf(k + 1, J + 1, y1);
+  }
   bOr = hash2(I, J, 611) < 0.5;
   const mod = MODS[(hash2(I, J, 612) * 4) | 0], lf = LENS[(hash2(I, J, 613) * 4) | 0];
   bAge = hash2(I, J, 614); bStag = hash2(I, J, 615); bTone = hash2(I, J, 619);
@@ -337,7 +377,8 @@ function slabParams(la, lb) {
   const L = bL;
   const off = (bStag < 0.45 ? 0.5 * (r & 1) : bStag < 0.65 ? 0 : hash2(r, bI * 31 + bJ, 616)) * L;
   const seed = (bI * 7919 + bJ * 104729 + r * 31) | 0;
-  const p = la + off;
+  // below the nominal bottom (the stepped edge is lower there) the last slab of the row runs on
+  const p = (bOr && la >= bLA ? bLA - 1e-6 : la) + off;
   let i = Math.floor(p / L), s0 = seamAt(i, seed, L);
   if (p < s0) { i--; s0 = seamAt(i, seed, L); }
   let s1 = seamAt(i + 1, seed, L);
@@ -357,6 +398,10 @@ function slabParams(la, lb) {
     if (lb < mid) { b1 = mid; jb1 = false; } else { b0 = mid; jb0 = false; sub = 2; }
   }
   const id = (i * 3 + sub) | 0;
+  sIa = 1 / (a1 - a0); sIb = 1 / (b1 - b0);
+  // the block's bottom edge is stepped: a slab on it runs on until that edge (slab() measures the distance to it)
+  if (bOr && ja1) { a1 = BIG; ja1 = false; }
+  if (!bOr && jb1) { b1 = BIG; jb1 = false; }
   sa0 = a0; sa1 = a1; sb0 = b0; sb1 = b1; sJa0 = ja0; sJa1 = ja1; sJb0 = jb0; sJb1 = jb1; sGen = bGen;
   // missing slab or broken corner
   const hm = hash2(id, seed, 621);
@@ -379,7 +424,7 @@ function slabParams(la, lb) {
 
 /** concrete at world (wx, wy): G the baked ground materials (interleaved, see materials()), ti the texel; fills SLC */
 export function slab(wx, wy, G, ti) {
-  if (!(wx >= bx0 && wx < bx1 && wy >= by0 && wy < by1)) block(wx, wy);
+  if (!(wx >= vx0 && wx < vx1 && wy >= vy0 && wy < vy1)) block(wx, wy);
   const la = bOr ? wy - by0 : wx - bx0, lb = bOr ? wx - bx0 : wy - by0;
   if (sGen !== bGen || la < sa0 || la >= sa1 || lb < sb0 || lb >= sb1) slabParams(la, lb);
   const da0 = la - sa0, da1 = sa1 - la, db0 = lb - sb0, db1 = sb1 - lb;
@@ -387,6 +432,13 @@ export function slab(wx, wy, G, ti) {
   if (db0 < e) { e = db0; joint = sJb0; }
   if (da1 < e) { e = da1; lit = 0; joint = sJa1; }
   if (db1 < e) { e = db1; lit = 0; joint = sJb1; }
+  if (eBot !== BIG) {
+    // the stepped bottom edge: the top of the section below, and the steps where a neighbour of it reaches higher
+    let d = eBot - wy;
+    if (d < e) { e = d; lit = 0; joint = true; }
+    d = wx - eL; if (d < e && wy >= eTopL) { e = d; lit = 1; joint = true; }
+    d = eR - wx; if (d < e && wy >= eTopR) { e = d; lit = 0; joint = true; }
+  }
   const chip = samp1(FBM, wx * 7.3 + 11, wy * 7.3 + 5);
 
   // holes: missing slabs, broken corners, broken areas
@@ -418,7 +470,7 @@ export function slab(wx, wy, G, ti) {
     return;
   }
   // slab surface
-  let k = sK * (1 + sGrad * (sGrad > 0 ? da0 / (sa1 - sa0) - 0.5 : db0 / (sb1 - sb0) - 0.5));
+  let k = sK * (1 + sGrad * (sGrad > 0 ? da0 * sIa - 0.5 : db0 * sIb - 0.5));
   let cr = G[ti + 8] * (1 + sWarm), cg = G[ti + 9], cb = G[ti + 10] * (1 - sWarm);
   const dust = bAge * 0.4 * smooth(0.3, 0.7, hn); // dustier towards the broken areas
   cr += (G[ti] - cr) * dust; cg += (G[ti + 1] - cg) * dust; cb += (G[ti + 2] - cb) * dust;
@@ -453,7 +505,7 @@ export function slab(wx, wy, G, ti) {
 // Stains, craters, tyre tracks, rubble and stone clusters, at most one candidate per DC x DC cell, at a hashed position,
 // rejected near rock and water. Records (stride DS): type, x, y, r, ux, uy, len, seed, cr, cg, cb, strength.
 // Types: 0 soft patch / stain, 1 crater, 2 tyre track, 3 rubble / stones. Colours tint multiplicatively (the ground's
-// grain shows through), except the stones' own colour. len: a stain's elongation along (ux, uy),
+// grain shows through), except the stones' own colour. len: a stain's or crater's elongation along (ux, uy),
 // a track's curvature.
 export const DS = 12;
 const DC = 6;
@@ -484,12 +536,12 @@ export function decalsFor(m, kind, ok) {
       // tracks mostly follow the axes, like vehicles on roads and pads
       const ang = t[0] === 2 ? (Math.floor(hash2(ci, cj, 806) * 4) * Math.PI) / 2 + (hash2(ci, cj, 807) - 0.5) * 0.6 : hash2(ci, cj, 806) * 6.283;
       const ux = Math.cos(ang), uy = Math.sin(ang);
-      const reach = t[0] === 2 ? 0.8 : t[0] === 1 ? r * 1.8 : r;
+      const reach = t[0] === 2 ? 0.8 : t[0] === 1 ? r * 2.1 : r;
       if (x < 2 + reach || y < 2 + reach || x > m.w - 2 - reach || y > m.h - 2 - reach) continue;
       if (t[0] === 2) { if (!ok(x, y, 0.8) || !ok(x + ux * r, y + uy * r, 0.8) || !ok(x - ux * r, y - uy * r, 0.8)) continue; }
       else if (!ok(x, y, reach)) continue;
       const cv = t[0] === 3 ? 0.9 + 0.2 * hash2(ci, cj, 808) : 1;
-      list.push(t[0], x, y, r, ux, uy, t[0] === 2 ? (hash2(ci, cj, 809) - 0.5) * 0.06 : t[0] === 0 ? 1 + 1.4 * hash2(ci, cj, 809) : 0, s, t[4][0] * cv, t[4][1] * cv, t[4][2] * cv, t[5] * (t[0] === 3 ? 1 : 0.5 + 0.6 * hash2(ci, cj, 810)));
+      list.push(t[0], x, y, r, ux, uy, t[0] === 2 ? (hash2(ci, cj, 809) - 0.5) * 0.06 : t[0] === 0 ? 1 + 1.4 * hash2(ci, cj, 809) : t[0] === 1 ? 1 + 0.55 * hash2(ci, cj, 809) : 0, s, t[4][0] * cv, t[4][1] * cv, t[4][2] * cv, t[5] * (t[0] === 3 ? 1 : 0.5 + 0.6 * hash2(ci, cj, 810)));
     }
   d = Float64Array.from(list);
   dcache.set(m, d);
@@ -503,32 +555,38 @@ export function decalTouches(D, o, cx, cy) {
     const s = dx * D[o + 4] + dy * D[o + 5], q = -dx * D[o + 5] + dy * D[o + 4];
     return Math.abs(s) < r + 0.8 && Math.abs(q - D[o + 6] * s * s) < 1.5;
   }
-  const reach = (D[o] === 1 ? r * 1.8 : D[o] === 0 ? r * 1.4 * Math.sqrt(D[o + 6]) : r * 1.25) + 0.75;
+  const reach = (D[o] === 1 ? r * 2.6 : D[o] === 0 ? r * 1.4 * Math.sqrt(D[o + 6]) : r * 1.25) + 0.75;
   return dx * dx + dy * dy < reach * reach;
 }
 
-/** soft stain or patch (type 0) at record offset o: light multiplier at world (wx, wy), evaluated on the control grid */
-export function softDecal(D, o, wx, wy) {
-  const dx = wx - D[o + 1], dy = wy - D[o + 2], r = D[o + 3], sd = D[o + 7] * 200;
-  const s = dx * D[o + 4] + dy * D[o + 5], q = -dx * D[o + 5] + dy * D[o + 4], el = D[o + 6];
-  const d2 = ((s * s) / el + q * q * el) / (r * r);
-  if (d2 > 3.4) return 1;
-  const d = Math.sqrt(d2) + (samp1(FBM, wx * 3.9 + sd, wy * 3.9 + sd * 0.7) - 0.5) * 1.3
-    + (samp1(FBM, wx * 9.7 + sd, wy * 9.7 + 3) - 0.5) * 0.35;
-  if (d >= 1) return 1;
-  return 1 + ((D[o + 8] + D[o + 9] + D[o + 10]) / 3 - 1) * smooth(1, 0.35, d) * D[o + 11];
-}
-
-/** applies a crater, track or rubble decal at record offset o to colour C (in place) at world (wx, wy) */
+/** applies a stain, crater, track or rubble decal at record offset o to colour C (in place) at world (wx, wy) */
 export function applyDecal(D, o, wx, wy, C) {
   const type = D[o], dx = wx - D[o + 1], dy = wy - D[o + 2], r = D[o + 3], sd = D[o + 7] * 200;
   const cr = D[o + 8], cg = D[o + 9], cb = D[o + 10], st = D[o + 11];
-  if (type === 1) {
-    // bowl lit on its far (bottom-right) inner wall, raised rim lit on the top-left, scorched ejecta around
+  if (type === 0) {
+    // soft stain or patch: an elongated, noisy outline with a fairly crisp edge (a short ramp, then a gentle
+    // deepening inwards); stains that darken leave a faint darker tide line at the rim
+    const s = dx * D[o + 4] + dy * D[o + 5], q = -dx * D[o + 5] + dy * D[o + 4], el = D[o + 6];
+    const d2 = ((s * s) / el + q * q * el) / (r * r);
+    if (d2 > 3.4) return;
+    // (the noise table's coarsest octave spans 64 texels: 44 / r texels per tile puts its lumps at the stain's size)
+    const k = 44 / r;
+    const d = Math.sqrt(d2) + (samp1(FBM, wx * k + sd, wy * k + sd * 0.7) - 0.5) * 1.1
+      + (samp1(FBM, wx * 9.7 + sd, wy * 9.7 + 3) - 0.5) * 0.3 + (samp1(FBM, wx * 23 + sd, wy * 23 + 41) - 0.5) * 0.12;
+    if (d >= 1) return;
+    let t = smooth(1, 0.84, d) * (0.62 + 0.38 * smooth(0.92, 0.3, d)) * st;
+    if (cr + cg + cb < 3 && d > 0.86) t *= 1.25;
+    C[0] *= 1 + (cr - 1) * t; C[1] *= 1 + (cg - 1) * t; C[2] *= 1 + (cb - 1) * t;
+  } else if (type === 1) {
+    // bowl lit on its far (bottom-right) inner wall, raised rim lit on the top-left, scorched ejecta around. Not a
+    // circle: stretched along (ux, uy) by len and lumpy (a low-frequency wobble of the radius)
+    const s = dx * D[o + 4] + dy * D[o + 5], q = -dx * D[o + 5] + dy * D[o + 4], el = D[o + 6];
+    const de = Math.sqrt((s * s) / el + q * q * el);
+    if (de > r * 2.1) return;
     const dist = Math.sqrt(dx * dx + dy * dy);
-    if (dist > r * 2.1) return;
+    const lump = (samp1(FBM, wx * (40 / r) + sd, wy * (40 / r) + 17) - 0.5) * 0.6;
     const n = samp1(FBM, wx * 6.3 + sd, wy * 6.3 + sd * 0.3) - 0.5 + (samp1(FBM, wx * 17.1 + sd, wy * 17.1) - 0.5) * 0.4;
-    const d = dist / r + n * 0.4;
+    const d = de / r + lump + n * 0.4;
     if (d > 1.8) return;
     const lx = dist > 1e-6 ? (dx * -0.8 + dy * -0.6) / dist : 0; // > 0: this side faces the light
     let k = 1;

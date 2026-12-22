@@ -4,17 +4,33 @@
 import { TYPES, SALVAGE_TIME } from '../sim/data.js';
 import { TILE, TPS } from '../sim/math.js';
 import { CHUNK, THEMES, buildChunk, buildChunkPiece, newChunkCanvas, buildMinimapBase, drawTerrainAnim, shade } from './terrain.js';
-import { drawUnit, drawBuilding, drawResource, drawAirShadow, drawTeamRing, prewarmUnits, lerpAngle, iconURL, actionIconURL } from './art.js';
+import { drawUnit, drawBuilding, drawResource, drawAirShadow, drawTeamRing, prewarmUnits, lerpAngle, iconURL, actionIconURL, FAR_ZOOM } from './art.js';
 import { zBucket, newFrame } from './art-kit.js';
 import { pulseDots } from '../sim/game.js';
 
 // far zoom: units are drawn larger (up to 1.35x at the farthest zoom) so their shapes still read
 export const unitBoost = (z) => (z < 26 ? Math.min(1.35, 1 + (26 - z) / 34) : 1);
 import { Effects } from './fx.js';
-import { ringTiles, drawRings, unionArcs, MAX_RINGS } from './ranges.js';
+import { ringTiles, sightTiles, sightCentre, knownTowers, ringLayers, drawRings, unionArcs, MAX_RINGS, SIGHT_MAX } from './ranges.js';
 export { shade, iconURL, actionIconURL };
 
+// Terrain chunks are built in idle time in PIECE x PIECE tile pieces. A chunk needed on screen before that is shown
+// at once from a quick first pass at DRAFT_TS px per tile (about 1/16 of the work, scaled up as it is drawn), and
+// its full version is built off screen in small DPIECE pieces and swapped in when complete. Writing into the canvas
+// on screen instead cost a copy of its whole backing store per frame in Chrome's software canvas (about 2-3 ms).
+// The pieces run in idle time, and inside frames from a budget of REFINE_MS per frame: a frame runs a piece only
+// when the budget it has saved up covers the piece's estimated cost (a running average of the last ones), and the
+// savings are capped at one frame's share or one piece, so frames pay at most REFINE_MS each on average and about
+// one piece at a time. Frames refine only the drafts the player can see (on screen and explored); the rest wait for
+// idle time.
+const PIECE = 8, DPIECE = 2, DRAFT_TS = 6, REFINE_MS = 3;
+// how far past the drawing margin a damaged structure still gets its smoke drawn (sub-tiles): smoke rises up to
+// about 5 tiles and drifts right with the wind
+const SMOKE_LEFT = 4 * TILE, SMOKE_BELOW = 5 * TILE;
+
 /** the salvage countdown bar: torch amber (Forge), sap green (Thornkin), crystal teal (Lumen) */
+/** the ring layers when the caller gives none (the gallery): everything on */
+const ALL_LAYERS = ringLayers();
 const SALV_BAR = { forge: '#ffb347', thorn: '#b9e24c', lumen: '#7ff0ff' };
 
 export class Renderer {
@@ -22,6 +38,9 @@ export class Renderer {
     this.canvas = canvas;
     this.ctx = canvas.getContext('2d');
     this.chunks = new Map();
+    this.drafts = new Map(); // chunks shown from the quick first pass: key -> the full build's progress {k, cx, cy, c, i, n}
+    this.refineCredit = 0; // ms of in-frame refinement saved up (see REFINE_MS)
+    this.pieceMs = 1; // running estimate of one in-frame refinement piece
     this.effects = new Effects();
     this.facing = new Map();
     this.effects.facing = this.facing;
@@ -34,7 +53,9 @@ export class Renderer {
   setGame(game) {
     this.game = game;
     this.chunks.clear();
-    this.partial = null;
+    this.drafts.clear();
+    this.partial = this.parked = this.wanted = this.seenVis = null;
+    this.refineCredit = 0;
     this.effects.reset();
     this.effects.game = game;
     this.facing.clear();
@@ -46,39 +67,92 @@ export class Renderer {
   chunk(cx, cy) {
     const k = cy * 1000 + cx;
     let c = this.chunks.get(k);
-    if (!c) { c = buildChunk(this.game, this.theme, cx, cy); this.chunks.set(k, c); }
+    if (!c) {
+      // not built yet: a quick first pass now (a full chunk took up to a second at game start on the volcanic and
+      // industrial maps); the full one is built off screen piece by piece (refine())
+      c = buildChunk(this.game, this.theme, cx, cy, DRAFT_TS);
+      let d = null;
+      for (const p of [this.partial, this.parked]) {
+        if (!p || p.k !== k) continue;
+        // idle building had started on this chunk: go on in its canvas from its last finished row of pieces, in
+        // small pieces (the started row is redone)
+        const rows = Math.floor(p.i / (CHUNK / p.n));
+        d = { k, cx, cy, c: p.c, i: rows * (p.n / DPIECE) * (CHUNK / DPIECE), n: DPIECE };
+        if (p === this.partial) this.partial = d; else this.parked = null;
+      }
+      this.chunks.set(k, c);
+      this.drafts.set(k, d || { k, cx, cy, c: null, i: 0, n: DPIECE });
+    }
     return c;
   }
 
-  /** build the terrain chunks not yet seen in idle time, nearest the camera first, so panning never hitches */
+  /** one piece of terrain work, false when there is nothing left. Without `only` (idle time): the chunk in progress,
+   *  else the drafts on screen first (those `wanted` last frame before the others), then unbuilt chunks nearest the
+   *  camera; a chunk built off screen is set aside (parked) while drafts wait, and resumed after them. With `only`
+   *  (inside a frame): only drafts it accepts, nearest the camera first. A draft keeps its progress when left; it is
+   *  built in its own canvas (off screen) and replaces the quick pass when its last piece is done. */
+  refine(cam, only = null) {
+    const need = (k) => !this.chunks.has(k) || this.drafts.has(k);
+    const isDraft = (p) => this.drafts.get(p.k) === p;
+    let p = this.partial;
+    const fits = p && need(p.k) && (only ? isDraft(p) && only(p.k) : isDraft(p) || !this.drafts.size);
+    if (!fits) {
+      if (p && !isDraft(p) && need(p.k)) this.parked = p; // an off-screen chunk being built: resume it later
+      p = this.partial = null;
+      if (!only && !this.drafts.size && this.parked) {
+        p = this.parked; this.parked = null;
+        if (!need(p.k)) p = null;
+      }
+      if (!p) {
+        const m = this.game.map, nx = Math.ceil(m.w / CHUNK), ny = Math.ceil(m.h / CHUNK);
+        const ccx = (cam.x + 20) / CHUNK, ccy = (cam.y + 12) / CHUNK;
+        const wanted = this.wanted;
+        let best = -1, bd = Infinity;
+        const consider = (k) => {
+          const x = k % 1000, y = Math.floor(k / 1000);
+          const draft = this.drafts.has(k);
+          const d = (x + 0.5 - ccx) ** 2 + (y + 0.5 - ccy) ** 2 - (draft ? (wanted && wanted(k) ? 2e6 : 1e6) : 0);
+          if (d < bd) { bd = d; best = k; }
+        };
+        if (only) { for (const k of this.drafts.keys()) if (only(k)) consider(k); }
+        else for (let y = 0; y < ny; y++) for (let x = 0; x < nx; x++) if (need(y * 1000 + x)) consider(y * 1000 + x);
+        if (best < 0) return false;
+        p = this.drafts.get(best) || { k: best, cx: best % 1000, cy: Math.floor(best / 1000), c: newChunkCanvas(), i: 0, n: PIECE };
+      }
+      this.partial = p;
+    }
+    const per = CHUNK / p.n;
+    if (!p.c) p.c = newChunkCanvas(); // a draft's full canvas, made when its first piece is built
+    buildChunkPiece(this.game, this.theme, p.c, p.cx, p.cy, (p.i % per) * p.n, Math.floor(p.i / per) * p.n, p.n);
+    if (++p.i >= per * per) { this.chunks.set(p.k, p.c); this.drafts.delete(p.k); this.partial = null; }
+    return true;
+  }
+
+  /** inside a frame: refine the drafts the player can see from the saved-up budget (see REFINE_MS) */
+  refineInFrame(cam, only) {
+    this.wanted = only;
+    this.refineCredit = Math.min(this.refineCredit + REFINE_MS, Math.max(REFINE_MS, this.pieceMs));
+    while (this.refineCredit >= this.pieceMs) {
+      const t0 = performance.now();
+      if (!this.refine(cam, only)) break;
+      const dt = performance.now() - t0;
+      this.refineCredit -= dt;
+      this.pieceMs += (dt - this.pieceMs) * 0.25;
+    }
+  }
+
+  /** build the terrain chunks not yet seen (and refine the quick first passes) in idle time, so panning never
+   *  hitches; as many pieces per idle callback as fit, so no idle task is long */
   prebuild(cam) {
     if (this.prebuilding || typeof requestIdleCallback !== 'function') return;
     const m = this.game.map, nx = Math.ceil(m.w / CHUNK), ny = Math.ceil(m.h / CHUNK);
-    if (this.chunks.size >= nx * ny) return;
+    if (this.chunks.size >= nx * ny && !this.drafts.size) return;
     this.prebuilding = true;
     const game = this.game;
-    // a chunk is built in PIECE x PIECE tile pieces, as many per idle callback as fit, so no idle task is long
-    const PIECE = 8, NP = (CHUNK / PIECE) ** 2;
     requestIdleCallback((dl) => {
       this.prebuilding = false;
       if (this.game !== game) return;
-      do {
-        let p = this.partial;
-        if (!p || this.chunks.has(p.k)) {
-          let best = null, bd = Infinity;
-          const ccx = (cam.x + 20) / CHUNK, ccy = (cam.y + 12) / CHUNK;
-          for (let y = 0; y < ny; y++) for (let x = 0; x < nx; x++) {
-            if (this.chunks.has(y * 1000 + x)) continue;
-            const d = (x + 0.5 - ccx) ** 2 + (y + 0.5 - ccy) ** 2;
-            if (d < bd) { bd = d; best = [x, y]; }
-          }
-          if (!best) { this.partial = null; return; }
-          p = this.partial = { k: best[1] * 1000 + best[0], cx: best[0], cy: best[1], c: newChunkCanvas(), i: 0 };
-        }
-        const per = CHUNK / PIECE;
-        buildChunkPiece(game, this.theme, p.c, p.cx, p.cy, (p.i % per) * PIECE, Math.floor(p.i / per) * PIECE, PIECE);
-        if (++p.i >= NP) { this.chunks.set(p.k, p.c); this.partial = null; }
-      } while (dl.timeRemaining() > 6);
+      while (this.refine(cam) && dl.timeRemaining() > 6);
     }, { timeout: 2000 });
   }
 
@@ -111,7 +185,8 @@ export class Renderer {
 
   // ------------------------------------------------------------- frame
   /**
-   * view = { cam:{x,y,zoom}, alpha, seat, sel:Set, hover, box, ghost:{type,tx,ty,ok}, vision, now, showAll }
+   * view = { cam:{x,y,zoom}, alpha, seat, sel:Set, hover, box, ghost:{type,tx,ty,ok,wall,danger}, vision, now, showAll,
+   *   rings (ranges.js ringLayers), peek (id whose range ring shows: hover or the touch info card), altRings, towers }
    */
   draw(view) {
     const { ctx, canvas, game } = this;
@@ -137,6 +212,22 @@ export class Renderer {
         const c = this.chunk(x, y);
         ctx.drawImage(c, Math.round((x * CHUNK - cx) * z), Math.round((y * CHUNK - cy) * z), Math.ceil(CHUNK * z) + 1, Math.ceil(CHUNK * z) + 1);
       }
+    if (this.drafts.size) {
+      // quick first passes the player can see (on screen, explored): sharpen them a little every frame, whether or
+      // not frames leave idle time; terrain under the black shroud waits for idle time
+      const vis = view.vision, all = view.showAll || !vis || vis.all;
+      if (this.seenVis !== vis) { this.seenVis = vis; this.seenChunks = new Set(); }
+      const seen = this.seenChunks;
+      this.refineInFrame(view.cam, (k) => {
+        const x = k % 1000, y = Math.floor(k / 1000);
+        if (x < c0x || x > c1x || y < c0y || y > c1y) return false;
+        if (all || seen.has(k)) return true;
+        const x1 = Math.min(m.w, (x + 1) * CHUNK), y1 = Math.min(m.h, (y + 1) * CHUNK);
+        for (let ty = y * CHUNK; ty < y1; ty++) for (let tx = x * CHUNK, i = ty * m.w + tx; tx < x1; tx++, i++)
+          if (vis.explored[i]) { seen.add(k); return true; }
+        return false;
+      });
+    }
     drawTerrainAnim(ctx, game, this.theme, cx, cy, z, W, H, now);
     const S = (wx) => (wx / TILE - cx) * z; // world sub-tile x -> screen
     const Sy = (wy) => (wy / TILE - cy) * z;
@@ -162,25 +253,38 @@ export class Renderer {
     const ents = game.ents;
     const ground = [], air = [];
     const offSel = []; // selected but off screen: not drawn, but their range rings can still reach into the view
+    // damaged structures and vehicles just off screen to the left or below: not drawn, but their smoke rises and
+    // drifts (up and downwind, to the right) into the view
+    const amb = [];
     for (const e of ents) {
       if (e.dead || e.inside) continue;
       const x = e.px + (e.x - e.px) * a, y = e.py + (e.y - e.py) * a;
       const off = x < minX || x > maxX || y < minY || y > maxY;
-      if (off && !view.sel.has(e.id)) continue;
+      let smoke = false;
+      if (off && !view.sel.has(e.id)) {
+        if (x < minX - SMOKE_LEFT || x > maxX || y < minY || y > maxY + SMOKE_BELOW || e.owner < 0) continue;
+        const T = TYPES[e.t];
+        if (!(e.hp < T.hp * 0.6 && (T.kind === 'building' ? e.done : T.tags.includes('mech')))) continue;
+        smoke = true;
+      }
       const T = TYPES[e.t];
       if (T.kind === 'resource') {
         if (!view.showAll && !vis.exploredAt(e.x, e.y)) continue;
       } else if (e.owner !== view.seat && !visibleAt(e.x, e.y)) {
         if (!(view.allies && view.allies.has(e.owner))) continue;
       }
-      (off ? offSel : T.air ? air : ground).push([e, x, y]);
+      (smoke ? amb : off ? offSel : T.air ? air : ground).push([e, x, y]);
     }
     const zu = z * unitBoost(z / dpr) ; // unit drawing scale
     const zb = zBucket(zu);
     // once the zoom has settled on a new step (300 ms), pre-render every player's units for it in idle time
-    if (zb !== this.seenZb) { this.seenZb = zb; this.seenZbT = performance.now(); }
-    else if (zb !== this.warmZb && performance.now() - this.seenZbT > 300) { this.warmZb = zb; prewarmUnits(game.players, zu); }
+    // far zoom (under FAR_ZOOM css px per tile): units take their team-washed far look
+    const far = z / dpr < FAR_ZOOM;
+    const zk = far ? -zb : zb;
+    if (zk !== this.seenZb) { this.seenZb = zk; this.seenZbT = performance.now(); }
+    else if (zk !== this.warmZb && performance.now() - this.seenZbT > 300) { this.warmZb = zk; prewarmUnits(game.players, zu, far); }
     this.zu = zu;
+    this.far = far;
     // far zoom: team-coloured ground rings under units, fading in as the camera pulls back
     const ringA = Math.min(1, (24 - z / dpr) / 6);
     if (ringA > 0) {
@@ -192,7 +296,7 @@ export class Renderer {
       }
     }
     // weapon range rings of the selection and of the placement ghost: tint under everything, outline over the fog
-    const rings = this.rangeRings(view, ground.concat(air, offSel), S, Sy, z);
+    const rings = this.rangeRings(view, ground.concat(air, offSel), S, Sy, z, W, H);
     for (const g of rings) drawRings(ctx, g.circles, g.style, 'fill');
     // selection rings under everything: a dark under-stroke keeps them readable on any ground. A worker inside one of
     // its own structures (workers walk through them) gets its ring over the structure, after the ground layer.
@@ -236,7 +340,7 @@ export class Renderer {
     for (const [e, x, y] of ground) if (this.inOwnStructure(e)) ringOf(e, x, y);
     // ground effects, then ambient effects on visible entities (smoke/fire on damaged structures, ...)
     this.effects.draw(ctx, S, Sy, z, now, false, game.players);
-    this.effects.drawAmbient(ctx, ground, S, Sy, z, now);
+    this.effects.drawAmbient(ctx, amb.length ? ground.concat(amb) : ground, S, Sy, z, now);
     // air units: silhouette shadow on the ground, body raised
     for (const [e, x, y] of air) drawAirShadow(ctx, e, TYPES[e.t], S(x), Sy(y), zu);
     for (const [e, x, y] of air) this.drawEntity(ctx, e, S(x), Sy(y) - z * 0.5, z, now);
@@ -316,9 +420,10 @@ export class Renderer {
     this.pulseStat.map = view.showAll ? 0 : this.drawPulse(ctx, view, S, Sy, minX, maxX, minY, maxY, now);
     this.drawVignette(ctx, W, H);
     for (const g of rings) g.arcs = drawRings(ctx, g.circles, g.style, 'line', g.arcs);
-    this.rangeStat = { groups: rings.length, rings: rings.reduce((n, g) => n + g.circles.length, 0), arcs: rings.reduce((n, g) => n + (g.arcs ? g.arcs.length : 0), 0) };
+    this.rangeStat = { groups: rings.length, rings: rings.reduce((n, g) => n + g.circles.length, 0), arcs: rings.reduce((n, g) => n + (g.arcs ? g.arcs.length : 0), 0), keys: Object.fromEntries(rings.map((g) => [g.key, g.circles.length])) };
     // placement ghost
     if (view.ghost) this.drawGhost(ctx, view.ghost, cx, cy, z);
+    this.ghostStat = view.ghost ? { ok: !!view.ghost.ok, wall: !!view.ghost.wall, danger: !!view.ghost.danger } : null;
     // selection box
     if (view.box) {
       const { x0, y0, x1, y1 } = view.box;
@@ -375,21 +480,34 @@ export class Renderer {
   }
 
   /**
-   * The range ring groups of this frame: [{ circles:[{x,y,r}] (screen px), style }]. Selected units and structures
-   * with a ranged weapon (own green, allied blue, enemy red, for a spectator each player's colour; a structure still
-   * being built dashed), one union outline per distinct reach (up to four per side, then one per side), selected ones
-   * off screen included (`list` carries them), and while a tower
-   * is being placed its ring at the ghost plus the faint coverage of the player's other towers (docs/DESIGN.md 4, Range rings).
+   * The range ring groups of this frame: [{ circles:[{x,y,r}] (screen px), style }], in drawing order (docs/DESIGN.md
+   * 4, Range rings). Which layers come from `view.rings` (ranges.js ringLayers, the menu setting):
+   * - sight: the selection's sight, one faint thin white outline, first so it lies under the weapon rings (none for a
+   *   selection of more than SIGHT_MAX);
+   * - sel: selected units and structures with a ranged weapon (own green, allied blue, enemy red, for a spectator
+   *   each player's colour; a structure still being built dashed), one union outline per distinct reach (up to four
+   *   per side, then one per side), selected ones off screen included (`list` carries them);
+   * - hover: the entity under the mouse or on the open touch info card (`view.peek`), also an enemy structure
+   *   remembered in the fog, at the spot it was last seen;
+   * - alt: every known tower while Alt or the rail's Rings toggle is on (`view.altRings`);
+   * - threat: known enemy towers, faintly, while any structure is placed;
+   * - cover and ghost: while a tower is placed, the player's other towers faintly and its own ring at the ghost
+   *   (green, orange, red like the ghost; drawn whatever the setting).
+   * `view.towers` (ranges.js knownTowers) may be passed in; it is worked out here when it is needed and missing.
    */
-  rangeRings(view, list, S, Sy, z) {
+  rangeRings(view, list, S, Sy, z, W, H) {
+    const L = view.rings || ALL_LAYERS;
     const dpr = this.dpr || 1;
     const lw = Math.max(1.25, 1.5 * dpr);
     const groups = new Map();
+    const drawn = new Set(); // ids with a ring already: a hovered or Alt-shown tower that is also selected gets one
     const add = (key, style, x, y, tilesR, id) => {
       let g = groups.get(key);
       if (!g) groups.set(key, (g = { circles: [], ids: [], style }));
       if (g.circles.length < MAX_RINGS) { g.circles.push({ x, y, r: tilesR * z }); g.ids.push(id); }
     };
+    // rings that need not reach into the view are left out (the Alt view and the placement over a big map)
+    const seen = (x, y, r) => x + r * z > 0 && x - r * z < W && y + r * z > 0 && y - r * z < H;
     const REL = {
       own: { color: '#b4ffc8', fill: 0.06, alpha: 0.85, lw },
       ally: { color: '#9ccfff', fill: 0.05, alpha: 0.8, lw },
@@ -399,21 +517,39 @@ export class Renderer {
     const spect = view.seat < 0;
     const relOf = (o) => (spect ? `p${o}` : o === view.seat ? 'own' : view.allies && view.allies.has(o) ? 'ally' : 'enemy');
     const styleOf = (rel) => REL[rel] || (REL[rel] = { color: this.game.players[+rel.slice(1)].color, fill: 0.06, alpha: 0.85, lw });
-    if (view.sel.size) {
+    // a lighter look for rings that are not the selection: hover, Alt, a structure remembered in the fog
+    const soft = (rel, k) => { const b = styleOf(rel); return { ...b, fill: b.fill * k, alpha: b.alpha * (0.5 + 0.5 * k) }; };
+    const siteStyle = (st) => ({ ...st, dash: true, fill: Math.min(st.fill, 0.03), alpha: st.alpha * 0.7 });
+    const isSite = (e) => TYPES[e.t].kind === 'building' && !e.done;
+    if (view.sel.size && view.sel.size <= SIGHT_MAX && L.sight) {
+      // thin, faint and solid: a dotted outline (round caps on short dashes) costs several times as much to raster
+      const st = { color: '#ffffff', fill: 0, alpha: 0.34, lw: Math.max(1, dpr) };
+      for (const [e, x, y] of list) {
+        if (!view.sel.has(e.id)) continue;
+        const r = sightTiles(e.t, !isSite(e));
+        // centred where vision.js reveals (the centre of the entity's tile), so it sits on the fog edge
+        if (r) add('sight', st, S(sightCentre(e.x)), Sy(sightCentre(e.y)), r, e.id);
+      }
+    }
+    if (view.sel.size && L.sel) {
+      const sel = new Map();
       for (const [e, x, y] of list) {
         if (!view.sel.has(e.id)) continue;
         const r = ringTiles(e.t);
         if (!r) continue;
         const rel = relOf(e.owner);
-        const T = TYPES[e.t];
-        const site = T.kind === 'building' && !e.done;
+        const site = isSite(e);
         // one outline per reach, so a mixed group shows each distinct reach (a long one does not swallow a short one)
-        add(`${rel}:${site ? 's' : ''}${r.toFixed(2)}`, site ? { ...styleOf(rel), dash: true, fill: 0.03, alpha: 0.6 } : styleOf(rel), S(x), Sy(y), r, e.id);
+        const key = `${rel}:${site ? 's' : ''}${r.toFixed(2)}`;
+        let g = sel.get(key);
+        if (!g) sel.set(key, (g = { circles: [], ids: [], style: site ? siteStyle(styleOf(rel)) : styleOf(rel) }));
+        if (g.circles.length < MAX_RINGS) { g.circles.push({ x: S(x), y: Sy(y), r: r * z }); g.ids.push(e.id); }
+        drawn.add(e.id);
       }
       // a mixed army of many unit types: past four reaches per side the rings merge back into one outline per side
       // (structures still being built keep their own dashed outline)
       const byRel = new Map();
-      for (const k of groups.keys()) {
+      for (const k of sel.keys()) {
         const [rel, reach] = k.split(':');
         if (reach[0] !== 's') (byRel.get(rel) || byRel.set(rel, []).get(rel)).push(k);
       }
@@ -421,7 +557,7 @@ export class Renderer {
         if (keys.length <= 4) continue;
         // round robin over the reaches, so a cut at MAX_RINGS thins every kind instead of dropping the last ones
         const merged = { circles: [], ids: [], style: styleOf(rel) };
-        const parts = keys.map((k) => groups.get(k));
+        const parts = keys.map((k) => sel.get(k));
         for (let n = 0; merged.circles.length < MAX_RINGS; n++) {
           let any = false;
           for (const g of parts) {
@@ -430,21 +566,75 @@ export class Renderer {
           }
           if (!any) break;
         }
-        for (const k of keys) groups.delete(k);
-        groups.set(rel + ':all', merged);
+        for (const k of keys) sel.delete(k);
+        sel.set(rel + ':all', merged);
+      }
+      for (const [k, g] of sel) groups.set(k, g);
+    }
+    // the hovered (or inspected) entity: live where it is drawn, or a structure remembered in the fog
+    const peek = L.hover && view.peek && !drawn.has(view.peek) ? view.peek : 0;
+    if (peek) {
+      let hit = null;
+      for (const p of list) if (p[0].id === peek) { hit = p; break; }
+      const vis = view.vision;
+      const mem = !hit && !view.showAll && vis && vis.memory ? vis.memory.get(peek) : null;
+      if (hit) {
+        const [e, x, y] = hit;
+        const r = ringTiles(e.t);
+        if (r) {
+          const rel = relOf(e.owner);
+          add(`hover:${rel}`, isSite(e) ? siteStyle(soft(rel, 0.8)) : soft(rel, 0.8), S(x), Sy(y), r, e.id);
+          drawn.add(e.id);
+        }
+      } else if (mem && !vis.visibleAt(mem.x, mem.y) && ringTiles(mem.t)) {
+        const rel = relOf(mem.owner);
+        add(`hover:${rel}:m`, soft(rel, 0.5), S(mem.x), Sy(mem.y), ringTiles(mem.t), peek);
+        drawn.add(peek);
       }
     }
     const gh = view.ghost;
+    const wantAlt = L.alt && view.altRings;
+    const wantThreat = gh && L.threat && !spect;
+    let towers = view.towers;
+    if (!towers && (wantAlt || wantThreat)) {
+      const vis = view.vision;
+      towers = knownTowers(this.game, { seat: view.seat, allies: view.allies, all: !!view.showAll || !vis, visibleAt: (x, y) => vis.visibleAt(x, y), memory: vis && vis.memory });
+    }
+    if (wantAlt) {
+      // every known tower: own, allied, and enemy ones seen or remembered (where they were last seen)
+      for (const o of towers) {
+        if (drawn.has(o.id)) continue;
+        const r = ringTiles(o.t);
+        const x = S(o.x), y = Sy(o.y);
+        if (!seen(x, y, r)) continue;
+        const rel = relOf(o.owner);
+        const st = { ...soft(rel, o.mem ? 0.5 : 0.75), fill: 0 }; // outlines only: many big tints cost raster time
+        add(`alt:${rel}${o.done ? '' : ':s'}${o.mem ? ':m' : ''}`, o.done ? st : siteStyle(st), x, y, r, o.id);
+        drawn.add(o.id);
+      }
+    }
+    if (wantThreat) {
+      // any placement: the known enemy towers faintly, so a structure is not put where one already reaches
+      for (const o of towers) {
+        if (drawn.has(o.id) || relOf(o.owner) !== 'enemy') continue;
+        const r = ringTiles(o.t);
+        const x = S(o.x), y = Sy(o.y);
+        if (!seen(x, y, r)) continue;
+        add('threat', { color: '#ff6a5e', fill: 0, alpha: 0.55, lw: Math.max(1, dpr) }, x, y, r, o.id);
+        drawn.add(o.id);
+      }
+    }
     const gr = gh && ringTiles(gh.type);
     if (gr) {
       // the player's own towers (finished or not), so a new one can be spaced to cover what they do not
-      for (const e of this.game.ents) {
-        if (e.dead || e.owner !== view.seat || !TYPES[e.t].tags.includes('tower')) continue;
-        if (view.sel.has(e.id)) continue; // already drawn as selected
-        add('cover', { color: '#b4ffc8', fill: 0.035, alpha: 0.45, lw: Math.max(1, dpr) }, S(e.x), Sy(e.y), ringTiles(e.t), e.id);
+      if (L.cover) {
+        for (const e of this.game.ents) {
+          if (e.dead || e.owner !== view.seat || !TYPES[e.t].tags.includes('tower') || drawn.has(e.id)) continue;
+          add('cover', { color: '#b4ffc8', fill: 0.035, alpha: 0.45, lw: Math.max(1, dpr) }, S(e.x), Sy(e.y), ringTiles(e.t), e.id);
+        }
       }
       const [w, h] = TYPES[gh.type].size;
-      const col = !gh.ok ? '#ff5050' : gh.wall ? '#ff9a2e' : '#b4ffc8';
+      const col = !gh.ok ? '#ff5050' : gh.wall || gh.danger ? '#ff9a2e' : '#b4ffc8';
       add('ghost', { color: col, fill: 0.08, alpha: 0.95, lw: lw * 1.2 }, (gh.tx + w / 2 - view.cam.x) * z, (gh.ty + h / 2 - view.cam.y) * z, gr, -1);
     }
     // The outline's arcs are angles, unchanged by camera moves and zoom; they are recomputed when the group's members
@@ -456,6 +646,7 @@ export class Renderer {
       const ids = g.ids.join(',');
       const old = cache.get(key);
       g.arcs = old && old.ids === ids && t - old.t < 120 ? old.arcs : unionArcs(g.circles);
+      g.key = key;
       next.set(key, old && old.arcs === g.arcs ? old : { ids, arcs: g.arcs, t });
     }
     this.ringCache = next;
@@ -554,26 +745,29 @@ export class Renderer {
     for (let y = 0; y < h; y++)
       for (let x = 0; x < w; x++) {
         const ok = gh.tileOk ? gh.tileOk(gh.tx + x, gh.ty + y) : gh.ok;
-        ctx.fillStyle = !ok ? 'rgba(255,60,60,0.38)' : gh.wall ? 'rgba(255,150,40,0.34)' : 'rgba(80,255,120,0.28)';
+        ctx.fillStyle = !ok ? 'rgba(255,60,60,0.38)' : gh.wall || gh.danger ? 'rgba(255,150,40,0.34)' : 'rgba(80,255,120,0.28)';
         ctx.fillRect((gh.tx + x - cx) * z + 1, (gh.ty + y - cy) * z + 1, z - 2, z - 2);
       }
     ctx.globalAlpha = 0.6;
     drawBuilding(ctx, { t: gh.type, done: true, owner: gh.owner, hp: 1, prog: 0, queue: [], x: 0, y: 0 }, (gh.tx + w / 2 - cx) * z, (gh.ty + h / 2 - cy) * z, z, gh.color, T, this.time);
     ctx.globalAlpha = 1;
-    // the touch placement: an outline round the whole ghost, red while it cannot be built (docs/TOUCH.md 2.5)
-    if (gh.outline || (gh.wall && gh.ok)) {
+    // the touch placement: an outline round the whole ghost, red while it cannot be built (docs/TOUCH.md 2.5); orange
+    // where it would wall the base in or stand inside a known enemy tower's reach
+    const warn = gh.ok && (gh.wall || gh.danger);
+    if (gh.outline || warn) {
       ctx.lineWidth = Math.max(2, z / 14) * (gh.flash ? 2 : 1);
-      ctx.strokeStyle = !gh.ok || gh.flash ? '#ff4040' : gh.wall ? '#ff9a2e' : 'rgba(93,255,134,0.9)';
+      ctx.strokeStyle = !gh.ok || gh.flash ? '#ff4040' : warn ? '#ff9a2e' : 'rgba(93,255,134,0.9)';
       ctx.strokeRect((gh.tx - cx) * z, (gh.ty - cy) * z, w * z, h * z);
     }
-    // the wall-in warning (client only): this spot would cut the main base off from the rest of the map
-    if (gh.wall && gh.ok) {
+    // the wall-in warning (client only): this spot would cut the main base off from the rest of the map; else the
+    // warning that a known enemy tower reaches it (a hint only: it can be built there)
+    if (warn) {
       const dpr = this.dpr || 1;
       const fs = Math.round(12 * dpr);
       ctx.font = `700 ${fs}px system-ui, sans-serif`;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      const txt = 'This blocks your base exit';
+      const txt = gh.wall ? 'This blocks your base exit' : 'Inside enemy tower range';
       const tw = ctx.measureText(txt).width + fs, th = fs * 1.7;
       const mx = (gh.tx + w / 2 - cx) * z, my = (gh.ty - cy) * z - th / 2 - 4 * dpr;
       ctx.fillStyle = 'rgba(20,12,4,0.86)';
@@ -631,7 +825,7 @@ export class Renderer {
     // a worker passing through its own structure is drawn over it, see-through, so it reads as inside
     const through = this.inOwnStructure(e);
     if (through) ctx.globalAlpha = 0.55;
-    drawUnit(ctx, e, T, x, y, this.zu || z, color, ang, now, moving);
+    drawUnit(ctx, e, T, x, y, this.zu || z, color, ang, now, moving, this.far);
     if (through) ctx.globalAlpha = 1;
   }
 }

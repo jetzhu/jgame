@@ -88,22 +88,56 @@ Known gaps:
   `LABELS`) and the tutorial's fallback step text (`tutorial.js`). Move them before any translation.
 - The campaign e2e steps and the tutorial by touch run only in `npm run e2e`, outside CI.
 
-## Graphics (after the 2026-12-13 polish, tag `multiple-player-20261213`)
+## Graphics (after the 2026-12-21 backlog pass)
 
-- **Concrete joints on the industrial map:** some section-row joints are long straight lines running across a
-  whole row of poured sections (`terrain-materials.js` / `slab()`). Stagger section rows or break joints per section.
-- **Team colours that clash with faction glows:** a green or teal Lumen Accord player blends with the teal crystals;
-  an orange Thornkin player blends with the amber bioluminescence. Shift the faction accent away from the team colour
-  when they are close (art-buildings.js, art-units.js).
-- **Thornkin Hive Heart and Spawning Den look alike:** both use the carapace look and differ mainly by size, the heart
-  sac against the maw, and spikes. Give one a different silhouette.
-- **Fire at close zoom:** at full zoom the centre of a flame still reads a little like a bright blob, and light-damage
-  smoke shows separate puffs (fx.js / fx-sprites.js).
-- **First terrain chunk at game start:** the first visible chunks are built synchronously and take up to about 1 s
-  longer than before on the volcanic and industrial maps. Build the starting view in pieces behind the loading screen.
-- **Smaller notes from the art passes:** Lumen decks leave plain slate on the biggest footprints; the Lumen hub's corner
-  fins look boxy at far zoom; soft terrain stains have soft edges (quarter-tile resolution) and craters are fairly
-  round; the minimap ignores terrain decals; smoke from a structure just off-screen is not drawn.
+The 2026-12-13 list is done: stepped concrete row joints, a caged-heart Hive Heart unlike the beetle-backed
+Spawning Den, streaky flame cores and smooth light smoke, a quick first pass for the first view's terrain, deck
+seams on big Lumen decks, tapered hub fins, crisp lumpy stains and craters, stains and craters on the minimap, and
+smoke from damaged structures just off screen. What is left:
+
+- **The first view is soft for a moment:** at game start the visible terrain is a 6 px-per-tile pass scaled up; the
+  full chunks are built off screen in 2-tile pieces (idle time, plus about 3 ms per frame on average for what the
+  player can see) and swapped in. On the slow test machine, at a skirmish start (you and 7 hard computers): first
+  frame 0.95-1.15 s after the start against 1.35-1.9 s without the quick pass, the explored view sharp 3.2-4.3 s
+  after the start, in-frame pieces 0.6-0.9 ms (median), slowest frame 8-10 ms. A far jump at zoom 14 still has
+  one hitch (about 0.5 s on Cinder Saltire) while the quick passes of every chunk on screen are made at once;
+  drafts under the shroud then cost the frames nothing. `setGame` (distance fields, the 24 px material bake, the
+  minimap) runs before the first frame.
+- **Terrain chunks cost a little more to build:** stains are now drawn per pixel, so tiles with a stain leave the
+  fast path (about +5-15 % per chunk in `shadeRegion`, noisy). Frames are unaffected (chunks are cached).
+- **Concrete slivers:** where a section's bottom edge sits a little higher than its last slab row, a thin strip of
+  slab remains along the joint.
+- **Flame licks:** the rising licks are slim teardrops now; at full zoom they still read as separate drops.
+- **Light smoke is uniform:** the wisp trail has no billows; a little shape (two or three lumps riding up it) would
+  help.
+
+## Player colours on units and structures (2026-12-21)
+
+- **Weaker team colour on a few Thornkin structures:** the Bone Pit, Wasp Spire, Brood Nest and Sap Well show the
+  team colour on 13-16 % of the sprite (`window.__riftArt.coverage()`), the rest 20-50 %. Bone and flesh are their
+  identity; more chitin plates would close the gap.
+- **Lava hides yellow and orange:** on Cinder Saltire's lava fields a yellow or orange unit loses contrast. Units
+  rarely stand there, but flyers cross it. The Lumen Glider used to read as plain white there (team colour only in
+  thin trims); it now has team-coloured wing panels (31 % → 63 % team colour, the Lancer 35 % → 53 % with flank
+  plates), so an orange Glider reads as orange, though orange on orange stays low-contrast. A dark rim under air
+  units over lava would be the next step.
+- **The far-zoom look is all one colour:** under 20 px per tile a unit is washed in its team colour, so units of one
+  player differ only by shape; watch whether players miss the faction materials (pearl, bone, steel) at that zoom.
+- **Old saved battles keep their colours:** a resumed campaign battle or tutorial stored before the new palette keeps
+  the old hex values (any colour draws fine; the minimap and HUD follow).
+
+## Range rings: hover, Alt, placement, sight, settings (2026-12-21)
+
+- **Many rings cost raster time:** with 200 towers added to `game8`, holding Alt (about 100 rings in view) costs
+  0.15-0.35 ms of JavaScript but roughly a quarter of the frames (the strokes), and more at the farthest zoom (170
+  rings). Real games have far fewer towers. If it shows up, pre-render the Alt outlines (towers do not move) into a
+  world-space cache per zoom step, or cap them to the nearest few dozen.
+- **Hover flicker in a crowd:** moving the mouse across a packed army switches the hover ring from unit to unit
+  every frame. A short delay (100 ms on the same entity) would calm it.
+- **The orange "Inside enemy tower range" ghost only knows towers:** armed units standing guard are not counted
+  (they move); a static defence of Spitters next to a spot is not flagged.
+- **A destroyed tower's ring can linger:** a remembered enemy tower keeps its ring (hover, Alt, placement) until its
+  spot is seen again, even if it was destroyed out of sight; the same rule as its fog ghost.
 
 ## Salvage and wall-in (2026-12-15)
 

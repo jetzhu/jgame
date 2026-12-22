@@ -1,12 +1,14 @@
 // Art review: screenshots of the debug gallery scenes (src/client/gallery.js) plus renderer timing.
 //   npm run build && node scripts/shots.mjs [outDir] [scene ...]
-// Scenes: units buildings battle base terrain far ash damaged salvage through (default: all). Prints the mean JS time of Renderer.draw per scene;
+// Scenes: units buildings battle base terrain far fire ash damaged salvage through teams teams-far (default: all; teams and
+// teams-far take a map after @, e.g. teams@saltire; game8 and game8-far on request). Each scene gets a fresh page. Prints the mean JS time of
+// Renderer.draw per scene and the sprite cache size;
 // headless Chrome here rasterises in software, so treat the numbers as relative (before vs after a change).
 import path from 'node:path';
 import { sleep, startServer, startChrome, pageHelpers } from './cdp.mjs';
 
 const out = path.resolve(process.argv[2] || 'shots');
-const scenes = process.argv.slice(3).length ? process.argv.slice(3) : ['units', 'buildings', 'battle', 'base', 'terrain', 'far', 'ash', 'damaged', 'salvage', 'through'];
+const scenes = process.argv.slice(3).length ? process.argv.slice(3) : ['units', 'buildings', 'battle', 'base', 'terrain', 'far', 'fire', 'ash', 'damaged', 'salvage', 'through', 'teams', 'teams-far'];
 const server = process.env.RIFT_URL ? { base: process.env.RIFT_URL, stop() {} } : await startServer();
 const chrome = await startChrome('1600,900');
 const { js, waitFor, open, screenshot } = pageHelpers(chrome, server.base);
@@ -16,13 +18,17 @@ try {
     await waitFor('window.__rift');
     await js(`window.__rift.gallery(${JSON.stringify(scene)})`);
     // live scenes: let the action develop (battle: armies meet; base: workers mine)
-    await sleep(scene === 'battle' || scene === 'far' ? 5000 : scene === 'base' ? 4000 : 1200);
+    await sleep(scene === 'battle' || scene === 'far' ? 5000 : scene === 'base' || scene === 'fire' ? 4000 : 1200);
+    // the first view's terrain is drawn from a quick pass and sharpened over the next frames: wait for it, so the
+    // shot shows the final ground and the timing leaves the refinement out
+    await waitFor('window.__rift.S.ui.renderer.drafts.size === 0', 60000, 'terrain refined');
     const ms = await js(`(async () => {
       const r = window.__rift.S.ui.renderer, orig = r.draw.bind(r); let n = 0, t = 0;
       r.draw = (v) => { const a = performance.now(); orig(v); t += performance.now() - a; n++; };
       await new Promise((res) => setTimeout(res, 1500));
       r.draw = orig;
-      return n ? (t / n).toFixed(2) + ' ms/frame over ' + n + ' frames' : 'no frames';
+      const c = window.__riftArt && window.__riftArt.cache; // the sprite cache after this scene (each scene loads a fresh page)
+      return (n ? (t / n).toFixed(2) + ' ms/frame over ' + n + ' frames' : 'no frames') + (c ? ', sprite cache ' + (c.bytes / 1048576).toFixed(1) + ' MB' : '');
     })()`);
     await screenshot(path.join(out, `${scene}.png`));
     console.log(`${scene}: ${ms}`);

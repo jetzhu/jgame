@@ -109,10 +109,15 @@ export function pageHelpers(chrome, base) {
     }
     throw new Error(`timed out waiting for: ${what}`);
   }
+  /** load base + hash as a fresh page. Navigating to the URL already shown only changes the hash (a same-document
+   *  navigation, no loaderId), which would keep the page and its caches from the last scene: reload then. The old
+   *  document is marked, so the wait cannot pass on it before the new one has replaced it. */
   async function open(hash) {
-    await chrome.send('Page.navigate', { url: base + hash });
+    await js('window.__cdpOld = true');
+    const r = await chrome.send('Page.navigate', { url: base + hash });
+    if (!r.loaderId) await chrome.send('Page.reload');
     await sleep(300);
-    await waitFor('document.readyState === "complete"');
+    await waitFor('!window.__cdpOld && document.readyState === "complete"');
   }
   async function screenshot(file) {
     fs.mkdirSync(path.dirname(file), { recursive: true });

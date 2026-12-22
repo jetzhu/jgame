@@ -1,10 +1,10 @@
 // Renders the faction / unit reference on about.html straight from the game data, so it never drifts.
-import { TYPES, FACTIONS, FACTION_IDS } from '../sim/data.js';
+import { TYPES, FACTIONS, FACTION_IDS, COLORS } from '../sim/data.js';
 import { TILE, TPS } from '../sim/math.js';
 import { iconURL } from './render.js';
 import { DESC } from './hud.js';
 
-const COLOR = { forge: '#3d8bff', thorn: '#3fcf6a', lumen: '#b26bff' };
+const COLOR = { forge: COLORS[0], thorn: COLORS[1], lumen: COLORS[4] }; // player colours (blue, red, violet)
 const box = document.getElementById('ref');
 let html = '';
 for (const f of FACTION_IDS) {

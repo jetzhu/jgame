@@ -147,17 +147,116 @@ await step('range rings: a selected rifle squad, a worker (none), an enemy, a to
     s.tick(); s.paused = true; S.ui.centerOn(hub.x + 1536, hub.y + 1024); window.__hub = hub.id; })()`);
   await waitFor(`${S}.session.game.ents.filter(e => !e.dead && e.t === 'f_rifle').length >= 3`, 3000, 'riflemen');
   const stat = async (sel) => { await js(`(() => { const S = window.__rift.S; S.ui.place = null; S.ui.setSelection(${sel}); })()`); await sleep(250); return js(`JSON.stringify(${S}.ui.renderer.rangeStat)`).then(JSON.parse); };
+  // rangeStat.keys: rings per outline group ('own:<reach>', 'enemy:<reach>', 'sight', 'ghost', ...)
+  const weapon = (st) => Object.entries(st.keys).filter(([k]) => k !== 'sight').reduce((n, [, v]) => n + v, 0);
   const sq = await stat(`S.session.game.ents.filter(e => !e.dead && e.t === 'f_rifle' && e.owner === S.session.seat).map(e => e.id)`);
-  if (sq.groups !== 1 || sq.rings < 3 || sq.arcs < 1) throw new Error('rifle squad rings: ' + JSON.stringify(sq));
+  const own = Object.entries(sq.keys).filter(([k]) => k.startsWith('own:'));
+  if (own.length !== 1 || own[0][1] < 3 || sq.arcs < 1) throw new Error('rifle squad rings: ' + JSON.stringify(sq));
+  if (!(sq.keys.sight >= 3)) throw new Error('no sight ring for the selected squad: ' + JSON.stringify(sq));
   await shot('ranges-squad');
   const wk = await stat(`[S.session.game.ents.find(e => !e.dead && e.owner === S.session.seat && window.__rift.TYPES[e.t].tags.includes('worker')).id]`);
-  if (wk.rings !== 0) throw new Error('a worker (melee) got a range ring: ' + JSON.stringify(wk));
+  if (weapon(wk) !== 0) throw new Error('a worker (melee) got a range ring: ' + JSON.stringify(wk));
+  if (wk.keys.sight !== 1) throw new Error('a worker has a sight ring: ' + JSON.stringify(wk));
   const en = await stat(`S.session.game.ents.filter(e => !e.dead && e.t === 't_spitter').map(e => e.id)`);
-  if (en.rings !== 1) throw new Error('enemy Spitter ring: ' + JSON.stringify(en));
+  if (weapon(en) !== 1 || !Object.keys(en.keys).some((k) => k.startsWith('enemy:'))) throw new Error('enemy Spitter ring: ' + JSON.stringify(en));
   const gh = await js(`(async () => { const S = window.__rift.S, h = S.session.game.byId.get(window.__hub); S.ui.setSelection([]);
     S.ui.place = { type: 'f_turret', tx: h.tx - 3, ty: h.ty + 5, ok: true }; await new Promise(r => setTimeout(r, 250));
     const st = S.ui.renderer.rangeStat; S.ui.place = null; S.session.paused = false; return JSON.stringify(st); })()`).then(JSON.parse);
-  if (gh.rings !== 1) throw new Error('turret ghost ring: ' + JSON.stringify(gh));
+  if (gh.keys.ghost !== 1) throw new Error('turret ghost ring: ' + JSON.stringify(gh));
+});
+await step('range rings: hover an enemy tower (live and remembered in fog), Alt and the Rings toggle, placement near an enemy tower, the menu settings', async () => {
+  const S = 'window.__rift.S';
+  const keys = async () => { await sleep(260); return js(`JSON.stringify(${S}.ui.renderer.rangeStat.keys)`).then(JSON.parse); };
+  // an enemy tower 11 tiles right of our main base (seen by a Rifleman beside it), an own one to its left, and a
+  // second enemy tower far off in the fog that we "remember" (an entry in the vision's memory)
+  const info = JSON.parse(await js(`(() => { const R = window.__rift, S = R.S, s = S.session, g = s.game, me = s.seat, en = g.players.findIndex((p, i) => i !== me);
+    s.paused = true; S.ui.setSelection([]); S.ui.place = null; S.ui.setMode(null);
+    const hub = g.ents.find(e => e.owner === me && R.TYPES[e.t].tags.includes('hub'));
+    const foe = R.simTest.spawnBuilding(g, 'f_turret', en, hub.tx + 13, hub.ty + 1, true);
+    const mine = R.simTest.spawnBuilding(g, 'f_turret', me, hub.tx - 3, hub.ty + 1, true);
+    s.system({ t: 'spawn', seat: me, type: R.TYPES[g.players[me].faction === 'forge' ? 'f_rifle' : g.players[me].faction === 'thorn' ? 't_spitter' : 'l_lancer'].id, n: 1, tx: hub.tx + 10, ty: hub.ty + 2 });
+    s.tick();
+    const far = g.ents.filter(e => !e.dead && e.owner === en && R.TYPES[e.t].tags.includes('hub'))[0];
+    const fog = R.simTest.spawnBuilding(g, 'f_turret', en, far.tx - 4, far.ty, true);
+    S.ui.vision.update(g);
+    S.ui.vision.memory.set(fog.id, { t: fog.t, x: fog.x, y: fog.y, owner: en });
+    S.ui.centerOn(foe.x - 5 * 256, foe.y);
+    window.__rr = { foe: foe.id, mine: mine.id, fog: fog.id };
+    return JSON.stringify({ foe: [foe.x, foe.y], fog: [fog.x, fog.y], seen: S.ui.vision.visibleAt(foe.x, foe.y), fogSeen: S.ui.vision.visibleAt(fog.x, fog.y) }); })()`));
+  if (!info.seen || info.fogSeen) throw new Error('set-up: ' + JSON.stringify(info));
+  const scr = (w) => js(`JSON.stringify(${S}.ui.toScreen(${w[0]}, ${w[1]}))`).then(JSON.parse);
+  // 1. hover: the mouse over the enemy tower shows its ring
+  let p = await scr(info.foe);
+  await mouse('mouseMoved', p[0], p[1], 'none');
+  let k = await keys();
+  if (k['hover:enemy'] !== 1) throw new Error('hovering the enemy tower: ' + JSON.stringify(k));
+  await shot('ranges-hover');
+  // 2. Alt: every known tower (ours and the enemy one in view); the remembered one is off screen
+  await chrome.send('Input.dispatchKeyEvent', { type: 'rawKeyDown', key: 'Alt', code: 'AltLeft', windowsVirtualKeyCode: 18, modifiers: 1 });
+  k = await keys();
+  if (!(k['alt:own'] >= 1) || !((k['alt:enemy'] || 0) + (k['hover:enemy'] || 0) >= 1)) throw new Error('Alt held: ' + JSON.stringify(k));
+  await shot('ranges-alt');
+  await chrome.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Alt', code: 'AltLeft', windowsVirtualKeyCode: 18 });
+  k = await keys();
+  if (Object.keys(k).some((x) => x.startsWith('alt:'))) throw new Error('Alt released, rings stay: ' + JSON.stringify(k));
+  // the rail's Rings toggle does the same (the touch UI has no Alt)
+  await click('#ringsBtn');
+  k = await keys();
+  const lit = await js(`document.getElementById('ringsBtn').classList.contains('on')`);
+  await click('#ringsBtn');
+  if (!(k['alt:own'] >= 1) || !lit) throw new Error('Rings toggle: ' + JSON.stringify({ k, lit }));
+  // touch has no hover: the info card held open on the enemy tower shows its ring
+  await js(`(() => { const S = window.__rift.S; S.ui.mouse.in = false; S.ui.hud.inspect(S.session.game.byId.get(window.__rr.foe), 600, 300); })()`);
+  k = await keys();
+  await js(`${S}.ui.hud.hideInspect()`);
+  if (k['hover:enemy'] !== 1) throw new Error('info card on the enemy tower: ' + JSON.stringify(k));
+  // 3. hover a tower remembered in the fog: its ring where it was last seen
+  await js(`${S}.ui.centerOn(${info.fog[0]}, ${info.fog[1]})`);
+  await sleep(100);
+  p = await scr(info.fog);
+  await mouse('mouseMoved', p[0], p[1], 'none');
+  k = await keys();
+  if (k['hover:enemy:m'] !== 1) throw new Error('hovering a remembered enemy tower: ' + JSON.stringify(k));
+  await shot('ranges-hover-fog');
+  // 4. placing a supply structure: inside the enemy tower's reach the known enemy rings show and the ghost turns orange
+  const sup = await js(`${S}.session.game.players[${S}.session.seat].faction[0] + '_supply'`);
+  const spot = await js(`(() => { const S = window.__rift.S, g = S.session.game, f = g.byId.get(window.__rr.foe), hub = g.ents.find(e => e.owner === S.session.seat && window.__rift.TYPES[e.t].tags.includes('hub'));
+    const ok = (tx, ty) => S.ui.ghostAtTile('${sup}', tx, ty).ok && !S.ui.reserved('${sup}', tx, ty);
+    let inside = null, outside = null;
+    for (let d = 3; d <= 6 && !inside; d++) for (let dy = -2; dy <= 2 && !inside; dy++) if (ok(f.tx - d, f.ty + dy)) inside = [f.tx - d, f.ty + dy];
+    for (let dy = -6; dy <= 8 && !outside; dy++) for (let dx = -6; dx <= 2 && !outside; dx++) { const tx = hub.tx + dx, ty = hub.ty + dy; if (Math.abs(tx - f.tx) > 11 && ok(tx, ty)) outside = [tx, ty]; }
+    return JSON.stringify({ inside, outside }); })()`).then(JSON.parse);
+  if (!spot.inside || !spot.outside) throw new Error('no free spots: ' + JSON.stringify(spot));
+  await js(`(() => { const S = window.__rift.S, f = S.session.game.byId.get(window.__rr.foe); S.ui.centerOn(f.x - 4 * 256, f.y); S.ui.place = { type: '${sup}', tx: ${spot.inside[0]}, ty: ${spot.inside[1]}, ok: true }; })()`);
+  await mouse('mouseMoved', 5, 300, 'none');
+  k = await keys();
+  let g = await js(`JSON.stringify(${S}.ui.renderer.ghostStat)`).then(JSON.parse);
+  if (!(k.threat >= 1) || !g || !g.danger) throw new Error('placing inside the enemy tower ring: ' + JSON.stringify({ k, g }));
+  await shot('ranges-place-danger');
+  await js(`${S}.ui.place = { type: '${sup}', tx: ${spot.outside[0]}, ty: ${spot.outside[1]}, ok: true }`);
+  await sleep(260);
+  g = await js(`JSON.stringify(${S}.ui.renderer.ghostStat)`).then(JSON.parse);
+  if (!g || g.danger) throw new Error('placing outside every enemy ring is not orange: ' + JSON.stringify(g));
+  await js(`${S}.ui.place = null`);
+  // 5. the menu: Range rings Off hides every ring but sight, Sight rings Off the sight ring; both are stored
+  await js(`${S}.ui.setSelection(${S}.session.game.ents.filter(e => !e.dead && e.owner === ${S}.session.seat && e.t === 'f_rifle').map(e => e.id))`);
+  await js(`${S}.ui.opts.onMenu()`);
+  await shot('ranges-menu');
+  await click('#ringRow button[data-rings=off]');
+  await click('#sightRow button[data-sight=off]');
+  const stored = await js(`localStorage.getItem('rift.rings.v1')`);
+  const pressed = await js(`document.querySelector('#ringRow button[data-rings="off"]').classList.contains('on')`);
+  await click('#menuResume');
+  await js(`${S}.session.paused = true`);
+  await js(`${S}.ui.toggleRingsAll()`);
+  k = await keys();
+  await js(`${S}.ui.toggleRingsAll()`);
+  if (Object.keys(k).length) throw new Error('rings with the setting Off: ' + JSON.stringify(k));
+  if (!pressed || JSON.parse(stored || '{}').rings !== 'off' || JSON.parse(stored).sight !== false) throw new Error('setting not stored: ' + stored);
+  await js(`${S}.ui.setRingPrefs({ rings: 'sel', sight: true })`);
+  k = await keys();
+  if (!(k.sight >= 1) || !Object.keys(k).some((x) => x.startsWith('own:'))) throw new Error('Selection only: ' + JSON.stringify(k));
+  await js(`${S}.ui.setRingPrefs({ rings: 'all', sight: true }); localStorage.removeItem('rift.rings.v1'); ${S}.ui.setSelection([]); ${S}.session.paused = false;`);
 });
 await step('menu pauses the game', async () => {
   await key('F10');
@@ -864,7 +963,7 @@ await step('touch: rail, mode bar, Queue, Clear, the two-tap guard, the card hol
   await bootTouch(844, 390);
   try {
     const rail = await js(`[...document.querySelectorAll('#rail .rb')].map(b => { const r = b.getBoundingClientRect(); return [b.id, Math.round(r.width), Math.round(r.height)]; }).filter(([, w]) => w > 0)`);
-    if (rail.length !== 6 || rail.some(([, w, h]) => w < 44 || h < 44)) throw new Error(`rail ${JSON.stringify(rail)}`);
+    if (rail.length !== 7 || rail.some(([, w, h]) => w < 44 || h < 44)) throw new Error(`rail ${JSON.stringify(rail)}`);
     if (!(await js(`document.getElementById('chatBtn').hidden`))) throw new Error('a chat button offline');
     await js(`${U}.setSelection(${workersJS}.map(e => e.id))`);
     await sleep(200);
@@ -972,6 +1071,7 @@ await step('touch: rail, mode bar, Queue, Clear, the two-tap guard, the card hol
     // Surrender asks first on touch
     await tapEl('#menuBtn');
     await waitFor(visible('menu'), 2000, 'menu');
+    await shot('touch-menu');
     await tapEl('#menuSurrender');
     await waitFor(visible('surConfirm'), 2000, 'surrender confirmation');
     await tapEl('#surNo');
@@ -1300,7 +1400,7 @@ async function layoutRun(lay, width, height, minShare) {
       await tapEl('#moreBtn');
       await waitFor(`document.getElementById('rail').classList.contains('more-open') && document.getElementById('idleBtn').getBoundingClientRect().width >= 44`, 2000, 'the ⋯ popover');
       p = await probe('more');
-      bad.push(...p.bad.filter((s) => !/railMore|idleBtn|alertBtn|queueBtn/.test(s))); // the popover is an overlay
+      bad.push(...p.bad.filter((s) => !/railMore|idleBtn|alertBtn|queueBtn|ringsBtn/.test(s))); // the popover is an overlay
       await tapEl('#idleBtn');
       await waitFor(`!document.getElementById('rail').classList.contains('more-open')`, 2000, 'the popover closes after a button');
     }

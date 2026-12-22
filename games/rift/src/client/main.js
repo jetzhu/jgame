@@ -317,6 +317,7 @@ function renderMaps(box, current, onPick, disabled) {
 
 import { getMap } from '../sim/maps.js';
 import { gallerySession } from './gallery.js';
+import { _test as simTest } from '../sim/game.js';
 function drawMapThumb(c, id) {
   const m = getMap(id);
   const th = m.theme || id;
@@ -445,6 +446,22 @@ function openMenu() {
   const snd = $('menuSound');
   snd.textContent = isMuted() ? '🔇 Sound off' : '🔊 Sound on';
   snd.onclick = () => { setMuted(!isMuted()); if (!isMuted()) unlockAudio(); openMenu(); };
+  // Range rings (All, Selection only, Off) and sight rings, saved in rift.rings.v1 (DESIGN.md 4, Range rings)
+  const rp = S.ui ? S.ui.ringPrefs : null;
+  $('ringRow').hidden = !rp;
+  $('sightRow').hidden = !rp;
+  for (const b of document.querySelectorAll('#ringRow button')) {
+    const on = !!rp && rp.rings === b.dataset.rings;
+    b.classList.toggle('on', on);
+    b.setAttribute('aria-pressed', String(on));
+    b.onclick = () => { if (S.ui) S.ui.setRingPrefs({ rings: b.dataset.rings }); openMenu(); };
+  }
+  for (const b of document.querySelectorAll('#sightRow button')) {
+    const on = !!rp && rp.sight === (b.dataset.sight === 'on');
+    b.classList.toggle('on', on);
+    b.setAttribute('aria-pressed', String(on));
+    b.onclick = () => { if (S.ui) S.ui.setRingPrefs({ sight: b.dataset.sight === 'on' }); openMenu(); };
+  }
   // Controls (touch UI, TOUCH.md 3.5, 6.6, 6.7): Confirm orders, the battery saver, and full screen where the browser
   // has it (not iPhone)
   const cfm = $('menuConfirm');
@@ -880,6 +897,7 @@ if (location.hash.includes('debug')) {
     S.ui.cam.zoom = view.zoom;
     S.ui.centerOn(view.x, view.y);
   };
-  window.__rift = { S, TYPES, startSkirmish, openSkirmish, SK, gallery, startTutorial, resumeTutorial, store, openCampaign };
+  // simTest: the sim's test helpers (spawnBuilding, kill), for e2e set-ups the commands cannot make (an enemy tower)
+  window.__rift = { S, TYPES, startSkirmish, openSkirmish, SK, gallery, startTutorial, resumeTutorial, store, openCampaign, simTest };
   window.__riftCampaign = campaign.debugHooks();
 }

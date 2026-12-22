@@ -432,12 +432,21 @@ and drops dead sockets. Watchers see the whole map (the spectator view); see `BA
   everything costly is pre-rendered and blitted:
   * `terrain.js` (+ `terrain-*.js`): per-theme baked ground materials blended by height, distance fields that give
     rock its rounded outline, raised plateaus with lit tops and shaded south and east walls, water and lava with
-    depth and shorelines. Built per 32-tile chunk, cached; chunks not yet seen are built in idle time, nearest the
-    camera first. To hide tiling, the ground is cut into warped 10-tile cells that each read the baked textures at
+    depth and shorelines. Built per 32-tile chunk, cached; chunks not yet seen are built in idle time in 8-tile
+    pieces, nearest the camera first. A chunk needed on screen before that (the first view of a game, a far jump) is
+    drawn at once from a quick pass at 6 px per tile (about a sixteenth of the work, scaled up as it is drawn), and
+    its full version is built off screen in 2-tile pieces and swapped in when complete (writing into the canvas on
+    screen made Chrome's software canvas copy its whole backing store, about 2-3 ms a frame). The pieces run in idle
+    time and, for the drafts the player can see (on screen and explored), inside frames from a budget of 3 ms a
+    frame on average: a piece runs only when the saved-up budget covers its estimated cost (`render.js`
+    `refineInFrame`). Drafts under the black shroud wait for idle time or for being explored.
+    To hide tiling, the ground is cut into warped 10-tile cells that each read the baked textures at
     their own hashed offset (half of them mirrored on the diagonal, which keeps the light direction), and stains,
-    craters, tracks and stones are placed by world-position hash. Concrete pads (industrial map) are laid out in
-    world space: poured sections with their own orientation, slab size, age and tone; slabs crack, stain, break or
-    go missing by hash. `drawTerrainAnim` adds cheap water glints and lava loops.
+    craters, tracks and stones are placed by world-position hash and drawn per pixel (stains with a crisp, lumpy
+    edge; craters stretched and lumpy). Concrete pads (industrial map) are laid out in world space: poured sections
+    in rows, each with its own top edge, so the joints between rows step at every section; each section has its own
+    orientation, slab size, age and tone; slabs crack, stain, break or go missing by hash. The minimap base adds
+    stains and craters as simple shapes. `drawTerrainAnim` adds cheap water glints and lava loops.
   * `art.js` (+ `art-*.js`): units, structures, resources and HUD icons. Lit models are pre-rendered into an LRU
     sprite cache (key: type, colour, one of 32 facings, animation frame, zoom step), capped at 80 MB, with a 3 ms
     per-frame drawing budget and idle-time fill (the renderer starts each frame's budget with `newFrame()`). A look
@@ -446,17 +455,35 @@ and drops dead sockets. Watchers see the whole map (the spectator view); see `BA
     Structures fill their footprint exactly and have construction styles per faction (scaffold, cocoon, warp-in),
     damage looks and live parts. At far zoom (under 26 px per tile) units are drawn up to 1.35x larger
     (`unitBoost`, also used for picking), sit on team-coloured discs, and health bars slim down.
+    **Player colours** (`COLORS` in `data.js`: blue, red, green, yellow, violet, orange, pink, sky) are chosen for
+    eight players: far apart in OKLab, still apart with deuteranopia and protanopia (by lightness where the hue goes),
+    all of them saturated and mid to light so they read on volcanic rock and savanna sand alike (`palette.js`,
+    `test/palette.test.js`). Every unit and structure wears its owner's colour over about a quarter to a third of the
+    model: armour plates and pauldrons, carapace and sacs, crystals; Forge roofs and domes, Thornkin chitin, sacs and
+    spawning pools, Lumen decks and inlays lit through in the team colour; construction looks too (`#debug`:
+    `window.__riftArt.coverage(zb)` measures it per type). Below 20 CSS px per tile (`FAR_ZOOM`) a unit's sprite is
+    washed in the team colour (its own light and shade kept), so the colour is the dominant fill; that look is cached
+    apart (key colour + `~`). Faction accents that a team colour could be mistaken for (Thornkin amber eyes and glands,
+    Lumen teal crystal light and violet halos, Forge hazard yellow) step aside to a stand-in when the team colour is
+    close (`factionAccents`). Projectiles and effects keep the faction colours.
   * `fx.js` (+ `fx-sprites.js`): effects from `game.events` (tracers, shells, acid, beams, arcs, shield ripples,
     faction-specific deaths, rings, click markers), decals, and damage looks that grow as hp falls (smoke under
     60%, fire under 35%: layered flame sprites under wind-blown smoke for Forge, wounds, ichor drips and vapour for
-    Thornkin, failing shield arcs and sparks for Lumen; crippled vehicles smoke too).
+    Thornkin, failing shield arcs and sparks for Lumen; crippled vehicles smoke too). Flame cores are thin streaks
+    and slim licks (a round hot core read as a bright blob up close); a thin, slow smoke column (light damage, steam)
+    is drawn as many soft wisps so it reads as one trail. Damaged structures and vehicles up to a few tiles off
+    screen to the left or below still get their smoke, which rises and drifts into view.
     Sprites are cached per colour, and particles move as a function of age. Particle counts are capped and scale
     down with load, zoom and the measured frame time (`perfQ`, set by `play.js`).
   Everything animates on `play.js`'s animation clock (`view.now`), which stands still while the game is paused, so
   a pause freezes the whole picture. Positions are interpolated between ticks. Fog is a one-pixel-per-tile canvas with a small blur on its alpha, scaled
   up with smoothing and recomputed about 5 times per second from allied units' sight.
-  `#debug` + `window.__rift.gallery(scene)` shows fixed art scenes (units, buildings, battle, base, terrain, far,
-  ash, damaged). `npm run shots` screenshots them and prints renderer time.
+  `#debug` + `window.__rift.gallery(scene)` shows fixed art scenes: units, buildings, battle, base, terrain, far,
+  fire (damage effects at the nearest zoom), ash, damaged, salvage, through, teams and teams-far (all eight player
+  colours with every faction's units and structures; `teams@saltire` on another map), and game8 and game8-far (eight
+  hard computers four minutes in, then an army per player sent to the middle; not in the default `shots` list, as
+  they are slow to set up). `npm run shots [dir] [scene ...]` screenshots them on a fresh page each, once the terrain
+  is sharp, and prints renderer time and the sprite cache size.
 * **Range rings** (`ranges.js`, drawn by `render.js` `rangeRings`). A selected unit or structure with a ranged weapon
   (reach of at least one tile, so not workers, Skitters or Ravagers) shows where it can hit: own green, allied blue,
   enemy red (for a spectator, each player's colour), dashed while a structure is still being built. The ring is exact
@@ -464,8 +491,38 @@ and drops dead sockets. Watchers see the whole map (the spectator view); see `BA
   own radius (a tower: half its width), and a target is in reach once any part of it is inside. A selected group is drawn as one outline per distinct reach, the
   union of those rings (`unionArcs`, at most 160 rings per outline), so riflemen inside a ring of grenadiers keep
   their own; past four reaches per side they merge into one outline (structures being built keep their own), with a light tint under the entities and the outline over the
-  fog. While a tower is placed, its ring follows the ghost (green, orange, red like the ghost) and the player's other
-  towers show their coverage faintly.
+  fog. Further rings, each from the same union and arc cache (arcs recomputed when an outline's members change, else
+  at most every 120 ms):
+  - **Hover:** the armed entity under the mouse (own, allied or enemy, unit or structure) shows its ring, a little
+    lighter than a selected one. An enemy structure remembered in the fog (the last-seen ghost, `vision.memory`) shows
+    its ring where it was last seen. Touch has no hover: the info or hold card held open on an entity shows its ring
+    (only visible entities open a card, so a remembered tower's ring is seen on touch through the Rings toggle).
+  - **All towers:** holding **Alt** (the key's default is prevented, so a lone Alt does not move the focus to the
+    browser's menu bar; Alt+Tab still works, and as before the arrows, digits, Space, Backspace and Escape act with Alt
+    held too, so Alt+Left/Right pan the camera and never reach the browser as back/forward; the letter hotkeys ignore
+    Alt)
+    or the touch rail's **Rings** toggle shows the rings of every known tower: own, allied, and enemy towers that are
+    visible or remembered (`knownTowers`, never one the side has not seen). Outlines only, no tint, and only rings
+    that reach into the view.
+  - **Placement:** while any structure is placed, known enemy towers show their rings faintly, and the ghost turns
+    orange (tiles, outline, "Inside enemy tower range") where any part of its footprint is in one's reach
+    (`towerReaching`, the `towerFire` rule; a hint only, it can still be built). It shares the orange of the wall-in
+    warning, which wins the label. While a tower is placed, its ring follows the ghost (green, orange, red like the
+    ghost) and the player's other towers show their coverage faintly.
+  - **Sight:** the selection's sight, one faint thin white outline (the union, like the weapon rings) drawn under
+    them, at the edge of the vision circle (`vision.js` reveals tiles with dx² + dy² ≤ r² + r; a structure being
+    built sees 4 tiles). None for a selection of more than 64 (`SIGHT_MAX`). Solid rather than dotted: round-capped
+    dots took several times the raster time on the software host.
+  - **Settings** (pause menu, `rift.rings.v1`, `loadRingPrefs` / `ringLayers`): Range rings **All** (selection,
+    hover, Alt, placement; the default), **Selection** (the selection and the placed tower with its own towers'
+    coverage), **Off** (only a placed tower's own ring); Sight rings **On** (default) / **Off**, independent of the
+    first.
+  Cost, measured on `game8` with 200 towers added round the middle (software raster, a loaded machine): building
+  the ring groups takes 0.15-0.35 ms a frame with Alt held (about 100 rings, 150 arcs in view) and about 0.15 ms for
+  a 60-unit selection's sight ring. Stroking that many long outlines costs raster time on top (roughly a quarter
+  fewer frames in that stress test, more at the farthest zoom with 170 rings), which is why the Alt and placement
+  rings carry no tint and only rings reaching into the view are drawn. Real games show far fewer: in plain `game8`
+  the eight hard computers have built no tower four minutes in.
 * **Input** (`input.js`): camera (edge scroll, arrows, middle drag, minimap), box selection, smart right click,
   hotkeys and control groups, structure placement ghost (green or red per tile), and touch gestures.
 * **HUD** (`hud.js`): DOM overlay with resources, minimap canvas, selection panel and command card. The command card

@@ -531,7 +531,7 @@ export class BKit {
     }
   }
   /** hazard stripes on a flat rect at height z */
-  hazard(x, y, w, d, z, s = 0.12, a = '#f2a51f', b = '#22262b') {
+  hazard(x, y, w, d, z, s = 0.12, a = this.hazardCol || '#f2a51f', b = '#22262b') {
     if (!this.drawing) return;
     const { ctx } = this;
     const p = this.flat([x, y, x + w, y, x + w, y + d, x, y + d], z, a);
@@ -551,7 +551,7 @@ export class BKit {
     const y1 = this.Y(yS, zb), y0 = this.Y(yS, za);
     ctx.save();
     ctx.beginPath(); ctx.rect(x, y1, w, y0 - y1); ctx.clip();
-    ctx.fillStyle = '#f2a51f'; ctx.fillRect(x, y1, w, y0 - y1);
+    ctx.fillStyle = this.hazardCol || '#f2a51f'; ctx.fillRect(x, y1, w, y0 - y1);
     ctx.fillStyle = '#22262b';
     const hgt = y0 - y1;
     for (let xx = x - hgt; xx < x + w; xx += s * 2) { ctx.beginPath(); ctx.moveTo(xx, y0); ctx.lineTo(xx + s, y0); ctx.lineTo(xx + s + hgt, y1); ctx.lineTo(xx + hgt, y1); ctx.fill(); }

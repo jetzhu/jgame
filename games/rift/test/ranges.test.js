@@ -1,6 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { unionArcs, ringTiles, MIN_RING, drawRings } from '../src/client/ranges.js';
+import {
+  unionArcs, ringTiles, MIN_RING, drawRings, sightTiles, isArmedStructure, loadRingPrefs, saveRingPrefs, ringLayers,
+  RING_KEY, knownTowers, towerReaching, sightCentre,
+} from '../src/client/ranges.js';
+import { Vision } from '../src/client/vision.js';
 import { TYPES } from '../src/sim/data.js';
 import { TILE } from '../src/sim/math.js';
 import { createGame, gap, edgeDist } from '../src/sim/game.js';
@@ -127,4 +131,114 @@ test('drawRings: one fill path for the union, outline from the arcs, line dash r
   const dashes = calls.filter((c) => c[0] === 'setLineDash');
   assert.deepEqual(dashes.at(-1)[1], [], 'dash cleared after drawing');
   assert.equal(ctx.globalAlpha, 1);
+});
+
+test('sight ring: the edge of the vision circle (vision.js: dx² + dy² <= r² + r), 4 tiles for a structure being built', () => {
+  assert.equal(sightTiles('f_rifle'), Math.sqrt(TYPES.f_rifle.sight ** 2 + TYPES.f_rifle.sight));
+  assert.equal(sightTiles('f_turret', false), Math.sqrt(20), 'a site sees 4 tiles');
+  assert.equal(sightTiles('f_turret', true), Math.sqrt(110));
+  assert.equal(sightTiles('ore'), 0);
+  assert.equal(sightTiles('nope'), 0);
+  // every revealed tile offset lies inside the ring, every other one outside
+  const r = TYPES.f_worker.sight, R = sightTiles('f_worker');
+  for (let dy = -r - 2; dy <= r + 2; dy++) for (let dx = -r - 2; dx <= r + 2; dx++) {
+    assert.equal(dx * dx + dy * dy <= r * r + r, Math.hypot(dx, dy) <= R + 1e-9, `${dx},${dy}`);
+  }
+  for (const [id, T] of Object.entries(TYPES)) if (T.kind !== 'resource' && T.sight > 0) assert.ok(sightTiles(id) > T.sight, id);
+});
+
+test('sight ring centre: where vision.js reveals (the centre of the tile), for a 2x2 tower, a hub and a unit', () => {
+  const w = 80, h = 80;
+  for (const [t, x, y] of [['f_turret', 33 * TILE, 33 * TILE], ['l_hub', 40.5 * TILE, 20.5 * TILE], ['f_rifle', 30 * TILE + 37, 30 * TILE + 250]]) {
+    const v = { w, h, vis: new Uint8Array(w * h), explored: new Uint8Array(w * h) };
+    Vision.prototype.reveal.call(v, x, y, TYPES[t].sight);
+    let x0 = w, x1 = -1, y0 = h, y1 = -1;
+    for (let ty = 0; ty < h; ty++) for (let tx = 0; tx < w; tx++) if (v.vis[ty * w + tx]) {
+      x0 = Math.min(x0, tx); x1 = Math.max(x1, tx); y0 = Math.min(y0, ty); y1 = Math.max(y1, ty);
+    }
+    const cx = sightCentre(x) / TILE, cy = sightCentre(y) / TILE, R = sightTiles(t);
+    // the ring is centred on the revealed area, and its extent matches it
+    assert.equal(cx, (x0 + x1 + 1) / 2, `${t} x centre`);
+    assert.equal(cy, (y0 + y1 + 1) / 2, `${t} y centre`);
+    assert.ok(Math.abs(cx - R - (x0 + 0.5)) < 0.5 && Math.abs(cx + R - (x1 + 0.5)) < 0.5, `${t} x extent`);
+    // every revealed tile centre is inside the ring, every other one outside
+    for (let ty = 0; ty < h; ty++) for (let tx = 0; tx < w; tx++) {
+      const d = Math.hypot(tx + 0.5 - cx, ty + 0.5 - cy);
+      assert.equal(!!v.vis[ty * w + tx], d <= R + 1e-9, `${t} tile ${tx},${ty}`);
+    }
+  }
+});
+
+test('armed structures: the towers of every faction, nothing else', () => {
+  const armed = Object.keys(TYPES).filter(isArmedStructure).sort();
+  assert.deepEqual(armed, ['f_turret', 'l_obelisk', 't_spine']);
+  for (const t of armed) assert.ok(TYPES[t].tags.includes('tower'), t);
+});
+
+test('ring settings: defaults, bad stored data, a round trip, and what each setting draws', () => {
+  assert.deepEqual(loadRingPrefs(null), { rings: 'all', sight: true });
+  const store = (v) => ({ v, getItem(k) { return k === RING_KEY ? this.v : null; }, setItem(k, x) { assert.equal(k, RING_KEY); this.v = x; } });
+  assert.deepEqual(loadRingPrefs(store('{bad json')), { rings: 'all', sight: true });
+  assert.deepEqual(loadRingPrefs(store('[1,2]')), { rings: 'all', sight: true });
+  assert.deepEqual(loadRingPrefs(store(JSON.stringify({ rings: 'some', sight: 'yes' }))), { rings: 'all', sight: true });
+  const st = store(null);
+  assert.deepEqual(saveRingPrefs(st, { rings: 'sel', sight: false, junk: 1 }), { rings: 'sel', sight: false });
+  assert.deepEqual(loadRingPrefs(st), { rings: 'sel', sight: false });
+  assert.doesNotThrow(() => saveRingPrefs({ setItem() { throw new Error('quota'); } }, { rings: 'off', sight: true }));
+  const all = ringLayers({ rings: 'all', sight: true });
+  assert.deepEqual(all, { sel: true, hover: true, alt: true, threat: true, cover: true, ghost: true, sight: true });
+  assert.deepEqual(ringLayers(), all, 'the default is All with sight rings');
+  const sel = ringLayers({ rings: 'sel', sight: true });
+  assert.deepEqual(sel, { sel: true, hover: false, alt: false, threat: false, cover: true, ghost: true, sight: true });
+  const off = ringLayers({ rings: 'off', sight: false });
+  assert.deepEqual(off, { sel: false, hover: false, alt: false, threat: false, cover: false, ghost: true, sight: false }, 'Off keeps only the placed tower\'s own ring');
+  assert.equal(ringLayers({ rings: 'off', sight: true }).sight, true, 'sight rings have their own switch');
+});
+
+test('known towers: own and allied always, enemy ones only seen now or remembered where they were last seen', () => {
+  const at = (tx, ty) => [tx * TILE, ty * TILE];
+  const mk = (id, t, owner, [x, y], o = {}) => ({ id, t, owner, x, y, done: true, hp: 1, ...o });
+  const game = { ents: [
+    mk(1, 'f_turret', 0, at(10, 10)), // own
+    mk(2, 't_spine', 1, at(20, 10), { done: false }), // ally, being built
+    mk(3, 'l_obelisk', 2, at(30, 10)), // enemy, visible
+    mk(4, 'f_turret', 3, at(40, 10)), // enemy, never seen
+    mk(5, 'f_turret', 3, at(50, 10)), // enemy, remembered (moved memory spot: the memory's place counts)
+    mk(6, 'f_hub', 2, at(31, 10)), // not armed
+    mk(7, 'f_rifle', 2, at(30, 11)), // a unit
+    mk(8, 'f_turret', 2, at(32, 10), { dead: true }),
+  ] };
+  const seen = new Set(['30,10', '31,10', '30,11', '32,10', '60,10']);
+  const visibleAt = (x, y) => seen.has(`${x / TILE},${y / TILE}`);
+  const memory = new Map([
+    [5, { t: 'f_turret', x: 50 * TILE, y: 12 * TILE, owner: 3 }],
+    [9, { t: 't_spine', x: 60 * TILE, y: 10 * TILE, owner: 3 }], // its spot is in sight now: the live one (gone) counts
+    [10, { t: 'f_supply', x: 70 * TILE, y: 10 * TILE, owner: 3 }],
+  ]);
+  const got = knownTowers(game, { seat: 0, allies: new Set([0, 1]), visibleAt, memory });
+  assert.deepEqual(got.map((o) => [o.id, o.mem, o.done]), [[1, false, true], [2, false, false], [3, false, true], [5, true, true]]);
+  assert.equal(got[3].y, 12 * TILE, 'a remembered tower sits where it was last seen');
+  const spect = knownTowers(game, { seat: -1, allies: new Set(), all: true, visibleAt: () => false, memory });
+  assert.deepEqual(spect.map((o) => o.id), [1, 2, 3, 4, 5]);
+});
+
+test('a placement inside a tower ring matches the sim (towerFire reaches the new structure), outside does not', () => {
+  for (const bt of ['f_turret', 't_spine', 'l_obelisk']) {
+    const b = { t: bt, x: 40 * TILE, y: 40 * TILE };
+    const half = (TYPES[bt].size[0] * TILE) / 2;
+    for (const st of ['f_supply', 'f_barracks', 't_pool', 'l_hub']) { // 2x2, 3x3, 3x2, 4x4
+      const [w, h] = TYPES[st].size;
+      let inside = 0, outside = 0;
+      for (let ty = 25; ty <= 55; ty++) for (let tx = 25; tx <= 55; tx++) {
+        const site = { t: st, x: (tx + w / 2) * TILE, y: (ty + h / 2) * TILE };
+        const sim = edgeDist(site, b.x, b.y) - half <= TYPES[bt].weapon.range;
+        const got = !!towerReaching(st, tx, ty, [b]);
+        assert.equal(got, sim, `${bt} vs ${st} at ${tx},${ty}`);
+        if (got) inside++; else outside++;
+      }
+      assert.ok(inside > 20 && outside > 20, `${bt} vs ${st}: both cases tested`);
+    }
+  }
+  assert.equal(towerReaching('f_supply', 0, 0, []), null);
+  assert.equal(towerReaching('f_rifle', 0, 0, [{ t: 'f_turret', x: 0, y: 0 }]), null, 'only structures are placed');
 });

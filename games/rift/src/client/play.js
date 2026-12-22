@@ -21,6 +21,7 @@ import { createCoach, loadTouchPrefs, saveTouchPrefs } from './coach.js';
 import { laneMode } from './lane.js';
 import { createWallCheck } from './wallin.js';
 import { salvageWords } from './card.js';
+import { loadRingPrefs, saveRingPrefs, ringLayers, knownTowers, towerReaching } from './ranges.js';
 
 const EDGE = 10;
 const MAX_PIXELS = 2.6e6; // backing-store cap on the touch UI (TOUCH.md 6.6)
@@ -131,6 +132,11 @@ export class GameUI {
     this.resumeBar = $('resumeBar');
     this.battery = !!loadTouchPrefs(storage()).battery; // the battery saver (6.6)
     this.confirmOrders = !!loadTouchPrefs(storage()).confirm; // Confirm orders (3.5): a touch order needs a second tap
+    // range and sight rings (the pause menu, rift.rings.v1; docs/DESIGN.md 4, Range rings)
+    this.ringPrefs = loadRingPrefs(storage());
+    this.rings = ringLayers(this.ringPrefs);
+    this.ringsAll = false; // the rail's Rings toggle: every known tower's ring, as holding Alt
+    this.towerMemo = null; // { t, list }: knownTowers, refreshed at most every 150 ms while the Alt view or a placement needs it
     this.pendingOrder = null;
     this.vision.update(g);
     this.bind();
@@ -480,7 +486,11 @@ export class GameUI {
     on(c, 'dblclick', (e) => this.onDouble(e));
     on(c, 'wheel', (e) => { e.preventDefault(); if (e.ctrlKey) this.ctrlWheelT = performance.now(); this.zoomAt(e.clientX, e.clientY, wheelZoom(e)); }, { passive: false });
     on(window, 'keydown', (e) => this.onKey(e));
-    on(window, 'keyup', (e) => this.keys.delete(e.key));
+    on(window, 'keyup', (e) => {
+      this.keys.delete(e.key);
+      // a lone Alt press must not move the focus to the browser's menu bar (Windows, Linux) while it shows tower rings
+      if (e.key === 'Alt' && this.running && !this.typingIn(e)) e.preventDefault();
+    });
     on(window, 'blur', () => { this.keys.clear(); this.mouse.in = false; this.cancelGesture(); this.tguard.reset(); });
     on(document, 'visibilitychange', () => this.visibility(document.visibilityState));
     // iOS page pinch while a battle runs (TOUCH.md 6.2): Safari ignores user-scalable=no, so block its gesture events.
@@ -556,6 +566,7 @@ export class GameUI {
     btn('idleBtn', () => this.idleWorker());
     btn('alertBtn', () => this.jumpAlertOrHome('auto'));
     btn('queueBtn', () => this.toggleQueue());
+    btn('ringsBtn', () => this.toggleRingsAll());
     btn('clearBtn', () => { if (this.clear()) this.coachDone(3); });
     btn('moreBtn', () => this.hud.toggleMore());
     // a button in the ⋯ popover acts, then the popover closes
@@ -691,6 +702,7 @@ export class GameUI {
 
   onMove(e) {
     this.mouse.x = e.clientX; this.mouse.y = e.clientY;
+    if (!e.altKey) this.keys.delete('Alt'); // its keyup went elsewhere (Alt+Tab away and back)
     if (e.target === this.canvas) this.mouse.in = true;
     if (this.pan) {
       this.used.pan = true;
@@ -1044,11 +1056,20 @@ export class GameUI {
     this.hud.refreshCard(true);
   }
 
-  onKey(e) {
+  /** a key event aimed at a text field or a select (chat): the game leaves it alone */
+  typingIn(e) {
     const tag = (e.target && e.target.tagName) || '';
-    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+    return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT';
+  }
+
+  onKey(e) {
+    if (this.typingIn(e)) return;
     if (!this.running) return;
     const k = e.key;
+    // Alt held: every known tower's range ring. A lone Alt is kept from the browser (its menu bar would take the
+    // focus); Alt+Tab still reaches the system, but the game keys handled before the e.altKey check below (arrows,
+    // digits, Space, Backspace, Escape) take Alt+key too, so Alt+Left/Right pan the camera instead of going back/forward
+    if (k === 'Alt') { e.preventDefault(); this.keys.add('Alt'); return; }
     if (k === 'Enter' && this.opts.chat) { e.preventDefault(); this.opts.chat(); return; }
     if (k === 'F10' || (k === 'Escape' && !this.mode && !this.sub && !(this.hud.slots || []).some((s) => s && s.hotkey === 'Escape'))) {
       e.preventDefault();
@@ -1146,6 +1167,37 @@ export class GameUI {
     this.queueT = performance.now();
     this.hud.updateRail(performance.now());
     this.hud.updateModeBar();
+  }
+  /** the rail's Rings: every known tower's range ring until it is tapped again (as holding Alt) */
+  toggleRingsAll() {
+    this.ringsAll = !this.ringsAll;
+    $('ringsBtn')?.classList.toggle('on', this.ringsAll && this.rings.alt);
+  }
+  /** the menu's ring settings ({ rings: 'all' | 'sel' | 'off', sight }), saved in rift.rings.v1 */
+  setRingPrefs(p) {
+    this.ringPrefs = saveRingPrefs(storage(), { ...this.ringPrefs, ...p });
+    this.rings = ringLayers(this.ringPrefs);
+    this.hud.updateRail(performance.now());
+  }
+  /** the armed structures this side knows (ranges.js knownTowers), at most 150 ms old */
+  knownTowers(now) {
+    if (this.towerMemo && now - this.towerMemo.t < 150 && now >= this.towerMemo.t) return this.towerMemo.list;
+    const vis = this.vision;
+    const list = knownTowers(this.game, { seat: this.seat, allies: this.allies, all: this.spectator, visibleAt: (x, y) => vis.visibleAt(x, y), memory: vis.memory });
+    this.towerMemo = { t: now, list };
+    return list;
+  }
+  /** an enemy structure remembered in the fog under a screen point (its last-seen footprint), for the hover ring */
+  pickMemory(sx, sy) {
+    if (this.spectator) return 0;
+    const [wx, wy] = this.toWorld(sx, sy);
+    const vis = this.vision;
+    for (const [id, m] of vis.memory) {
+      const T = TYPES[m.t];
+      if (!T || !T.size) continue;
+      if (Math.abs(wx - m.x) <= (T.size[0] * TILE) / 2 && Math.abs(wy - m.y) <= (T.size[1] * TILE) / 2 && !vis.visibleAt(m.x, m.y)) return id;
+    }
+    return 0;
   }
   /** a map, card or chip input: Queue stays on while the player keeps playing */
   touchInput() { this.queueT = performance.now(); }
@@ -1591,7 +1643,7 @@ export class GameUI {
     const mouseLive = this.mouse.in && input.last === 'mouse' && this.gest.state() === 'idle';
     if (mouseLive) {
       const h = this.pick(this.mouse.x, this.mouse.y);
-      this.hover = h ? h.id : 0;
+      this.hover = h ? h.id : this.pickMemory(this.mouse.x, this.mouse.y);
       if (!this.mode) this.canvas.style.cursor = this.hoverCursor(h);
     }
     // the touch placement's ghost stays where it was put; the mouse ghost follows the cursor
@@ -1599,12 +1651,22 @@ export class GameUI {
     const ghost = P ? { ...this.ghostAtTile(P.type, P.tx, P.ty), ok: P.ok, outline: true, flash: now < this.ghostFlash }
       : this.mode && this.mode.k === 'build' && mouseLive ? this.ghostAt(this.mouse.x, this.mouse.y) : null;
     if (ghost && ghost.ok) ghost.wall = this.ghostWall(ghost.type, ghost.tx, ghost.ty);
+    // range rings: the hovered entity (or the one on the open touch info card), the Alt view, known enemy towers
+    // while placing (the ghost turns orange inside one's reach)
+    const R = this.rings;
+    const peek = (mouseLive && this.hover) || (this.hud.inspectId && this.hud.inspectEl && !this.hud.inspectEl.hidden ? this.hud.inspectId : 0);
+    const altRings = R.alt && (this.keys.has('Alt') || this.ringsAll);
+    const towers = altRings || (ghost && R.threat && !this.spectator) ? this.knownTowers(now) : null;
+    if (ghost && ghost.ok && R.threat && towers) {
+      const foes = towers.filter((o) => o.owner !== this.seat && !this.allies.has(o.owner));
+      ghost.danger = !!(foes.length && towerReaching(ghost.type, ghost.tx, ghost.ty, foes));
+    }
     const selSet = new Set(this.sel);
     // the battery saver draws every second frame while frames are fast (about 30 fps); the simulation is unaffected
     this.skipDraw = this.battery && dt < 25 && !this.skipDraw;
     if (!this.skipDraw) this.renderer.draw({
       cam: this.cam, alpha, seat: this.seat, sel: selSet, hover: this.hover, box: this.box, ghost, vision: this.vision,
-      now: anim, showAll: this.spectator, allies: this.allies, dpr: this.dpr,
+      now: anim, showAll: this.spectator, allies: this.allies, dpr: this.dpr, rings: R, peek, altRings, towers,
       // queued orders' waypoint lines: while Shift is held, or while Queue is on; numbered on the touch UI (3.3)
       showPaths: this.keys.has('Shift') || (this.queue && input.touchUI), wpNums: input.touchUI,
     });
