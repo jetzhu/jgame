@@ -1,6 +1,12 @@
 # Rift Command automation: patrol, guard, base Autonomy, detection
 
-Status: design proposal, revision 2 (after the engineering and player reviews; see Appendix A, "Review log"). Nothing
+**Decisions taken (2026-12-22):** the user accepted every recommended option in 10.2, including: no capital units
+for Full bases; Reinforce sends units to the main rally; the online lobby default against human opponents is "Basic";
+hiding is added as "Lie low" (phase C1) after Deep Tier M7, together with the per-faction detection in section 4.
+Build order as in section 9: A0 with M2, A1 (patrol, guard) and A2 (Upkeep, settings) with M3, A3 (Defend) after M3,
+A4 (Full, Surplus) after M5, C1 after M7.
+
+Status: design approved, revision 2 (after the engineering and player reviews; see Appendix A, "Review log"). Nothing
 is built and no repository file has been changed. Line numbers refer to `main` at 5413383 unless marked **[deep]**,
 which means branch `deep-tier` at 2f51d00 (Deep Tier M0 and M1). Numbers are starting values for tests and `aimatch`,
 not final balance.
