@@ -2,15 +2,23 @@
 //   node scripts/aimatch.mjs [--map duel] [--p forge:normal,thorn:normal] [--seeds 1-4] [--max 25] [--all normal]
 //   --p     comma list of faction:level per seat; level 'idle' = a player that never issues commands
 //   --all L every faction pairing (9) at level L (on a 2-player map); --first F limits it to F in seat 0
+//   --vs V  with --all: seat 1 plays level V, and every pairing is also played with the seats swapped (18 matchups);
+//           the summary then tallies L against V overall and per faction pairing (L's faction first)
+//   --jobs N  play games on N worker threads (default 1; results print as games finish)
+//   --maps M  with --all: play every matchup on each map of a comma list, or 'two' for every 2-player map; adds a
+//           table per map and faction pairing (both seat orders together) as used in docs/BALANCE.md
+//   --mixed with --all: leave out the mirror matchups (forge vs forge, ...)
 //   --teams comma list of team ids per seat (default: free-for-all)
 //   --set   comma list of data overrides for experiments, e.g. l_warden.hp=100,t_spitter.weapon.dmg=11
 //   -v      print per-player stats (final army, losses, structures, income, upgrades) for every game
 //   --trace / --trace2  print each player's economy, structures and army every game minute / 20 s
+import { Worker, isMainThread, workerData, parentPort } from 'node:worker_threads';
+import { fileURLToPath } from 'node:url';
 import { createGame, step } from '../src/sim/game.js';
 import { FACTION_IDS, TYPES } from '../src/sim/data.js';
-import { getMap } from '../src/sim/maps.js';
+import { getMap, MAP_IDS, MAP_INFO } from '../src/sim/maps.js';
 
-const args = process.argv.slice(2);
+const args = isMainThread ? process.argv.slice(2) : workerData.args;
 const opt = (name, def) => {
   const i = args.indexOf(`--${name}`);
   return i >= 0 && i + 1 < args.length ? args[i + 1] : def;
@@ -38,7 +46,13 @@ if (opt('all', null)) {
   const lvl = opt('all', 'normal');
   matchups = [];
   const first = opt('first', null); // only matchups whose first seat is this faction (to split work across processes)
-  for (const a of FACTION_IDS) for (const b of FACTION_IDS) if (!first || a === first) matchups.push([`${a}:${lvl}`, `${b}:${lvl}`]);
+  const vs = opt('vs', null);
+  for (const a of FACTION_IDS) for (const b of FACTION_IDS) {
+    if (first && a !== first) continue;
+    if (a === b && args.includes('--mixed')) continue;
+    matchups.push([`${a}:${lvl}`, `${b}:${vs || lvl}`]);
+    if (vs) matchups.push([`${b}:${vs}`, `${a}:${lvl}`]);
+  }
 } else {
   const n = getMap(map).players;
   const def = Array.from({ length: n }, (_, i) => `${FACTION_IDS[i % 3]}:normal`).join(','); // every seat of the map
@@ -90,29 +104,101 @@ export function runMatch(seed, mapId, seatsSpec, maxTicks, teamIds) {
 
 const fmt = (t) => `${Math.floor(t / 1200)}:${String(Math.floor((t % 1200) / 20)).padStart(2, '0')}`;
 
-if (process.argv[1] && process.argv[1].endsWith('aimatch.mjs')) {
-  const tally = [];
-  let totalMs = 0, totalTicks = 0;
-  for (const mu of matchups) {
-    const wins = new Array(mu.length).fill(0);
-    let draws = 0, len = 0;
-    for (const seed of seeds) {
-      const r = runMatch(seed, map, mu, maxMin * 1200, teams);
-      totalMs += r.ms; totalTicks += r.ticks; len += r.ticks;
-      const wseats = r.winner >= 0 ? r.g.players.filter((p) => p.team === r.winner).map((p) => p.seat) : [];
-      for (const s of wseats) wins[s]++;
-      if (!wseats.length) draws++;
-      const who = wseats.length ? wseats.map((s) => mu[s]).join('+') : r.winner === -2 ? 'timeout' : 'draw';
-      console.log(`${mu.join(' vs ')} seed ${seed}: ${who} at ${fmt(r.ticks)} (${Math.round(r.ms)} ms; ms per tick: average ${(r.ms / r.ticks).toFixed(2)}, worst minute ${r.worstMin.toFixed(2)}, worst tick ${r.worstTick.toFixed(0)})`);
-      if (verbose) {
-        for (const p of r.g.players) {
-          const s = p.stats;
-          console.log(`   ${p.name.padEnd(14)} alive=${p.alive ? 1 : 0} sup=${p.supply}/${p.supplyCap} built=${s.unitsBuilt} lost=${s.unitsLost} bld=${s.structuresBuilt} bldLost=${s.structuresLost} kills=${s.kills} ore=${s.ore} flux=${s.flux} up=w${p.up.w}a${p.up.a} army=${r.army[p.seat].units} (${r.army[p.seat].sup} supply) workers=${r.army[p.seat].workers}`);
-        }
-      }
+const mapsOpt = opt('maps', null);
+const maps = !mapsOpt ? [map] : mapsOpt === 'two' ? MAP_IDS.filter((id) => MAP_INFO[id].players === 2) : mapsOpt.split(',');
+
+/** one game as plain data (also what a worker thread sends back) */
+function playOne(mi, seed, mp = map) {
+  const mu = matchups[mi];
+  const r = runMatch(seed, mp, mu, maxMin * 1200, teams);
+  const wseats = r.winner >= 0 ? r.g.players.filter((p) => p.team === r.winner).map((p) => p.seat) : [];
+  const who = wseats.length ? wseats.map((s) => mu[s]).join('+') : r.winner === -2 ? 'timeout' : 'draw';
+  const lines = [`${maps.length > 1 ? mp + ' ' : ''}${mu.join(' vs ')} seed ${seed}: ${who} at ${fmt(r.ticks)} (${Math.round(r.ms)} ms; ms per tick: average ${(r.ms / r.ticks).toFixed(2)}, worst minute ${r.worstMin.toFixed(2)}, worst tick ${r.worstTick.toFixed(0)})`];
+  if (verbose) {
+    for (const p of r.g.players) {
+      const s = p.stats;
+      lines.push(`   ${p.name.padEnd(14)} alive=${p.alive ? 1 : 0} sup=${p.supply}/${p.supplyCap} built=${s.unitsBuilt} lost=${s.unitsLost} bld=${s.structuresBuilt} bldLost=${s.structuresLost} kills=${s.kills} ore=${s.ore} flux=${s.flux} up=w${p.up.w}a${p.up.a} army=${r.army[p.seat].units} (${r.army[p.seat].sup} supply) workers=${r.army[p.seat].workers}`);
     }
-    tally.push(`${mu.join(' vs ').padEnd(34)} ${wins.join('-')}${draws ? ` (${draws} none)` : ''}  avg ${fmt(Math.round(len / seeds.length))}`);
+  }
+  return { mi, seed, mp, wseats, lines, ms: r.ms, ticks: r.ticks, worstMin: r.worstMin };
+}
+
+if (!isMainThread) {
+  parentPort.on('message', (t) => parentPort.postMessage(playOne(t.mi, t.seed, t.mp)));
+} else if (process.argv[1] && process.argv[1].endsWith('aimatch.mjs')) {
+  const jobs = Math.max(1, Number(opt('jobs', 1)) | 0);
+  const tasks = [];
+  for (const mp of maps) for (let mi = 0; mi < matchups.length; mi++) for (const seed of seeds) tasks.push({ mi, seed, mp });
+  const results = [];
+  const show = (r) => { results.push(r); for (const l of r.lines) console.log(l); };
+  if (jobs === 1 || tasks.length <= 1) for (const t of tasks) show(playOne(t.mi, t.seed, t.mp));
+  else {
+    let next = 0;
+    await Promise.all(Array.from({ length: Math.min(jobs, tasks.length) }, () => new Promise((resolve, reject) => {
+      const w = new Worker(fileURLToPath(import.meta.url), { workerData: { args } });
+      const feed = () => { if (next < tasks.length) w.postMessage(tasks[next++]); else w.terminate().then(resolve); };
+      w.on('message', (r) => { show(r); feed(); });
+      w.on('error', reject);
+      feed();
+    })));
+  }
+  const tally = [];
+  let totalMs = 0, totalTicks = 0, worst = 0;
+  for (let mi = 0; mi < matchups.length; mi++) {
+    const mu = matchups[mi];
+    const wins = new Array(mu.length).fill(0);
+    let draws = 0, len = 0, n = 0;
+    for (const r of results) {
+      if (r.mi !== mi) continue;
+      n++; totalMs += r.ms; totalTicks += r.ticks; len += r.ticks; worst = Math.max(worst, r.worstMin);
+      for (const s of r.wseats) wins[s]++;
+      if (!r.wseats.length) draws++;
+    }
+    tally.push(`${mu.join(' vs ').padEnd(34)} ${wins.join('-')}${draws ? ` (${draws} none)` : ''}  avg ${fmt(Math.round(len / Math.max(1, n)))}`);
   }
   console.log('\n' + tally.join('\n'));
-  console.log(`\n${Math.round(totalMs)} ms total, ${Math.round((totalTicks / Math.max(1, totalMs)) * 1000 / 20)}x real time`);
+  const vs = opt('vs', null), lvl = opt('all', null);
+  if (vs && lvl && vs !== lvl) {
+    // level L against level V: overall and per pairing (L's faction, V's faction), both seat orders together
+    const pair = {};
+    let w = 0, l = 0, d = 0;
+    for (const r of results) {
+      const mu = matchups[r.mi];
+      const ls = mu[0].endsWith(`:${lvl}`) ? 0 : 1;
+      const k = `${mu[ls].split(':')[0]} ${lvl} vs ${mu[1 - ls].split(':')[0]} ${vs}`;
+      const P = (pair[k] ||= [0, 0, 0]);
+      if (r.wseats.includes(ls)) { P[0]++; w++; } else if (r.wseats.length) { P[1]++; l++; } else { P[2]++; d++; }
+    }
+    console.log(`\n${lvl} against ${vs}, per pairing (wins-losses, timeouts):`);
+    for (const k of Object.keys(pair)) console.log(`  ${k.padEnd(28)} ${pair[k][0]}-${pair[k][1]}${pair[k][2] ? ` (${pair[k][2]})` : ''}`);
+    const byF = {};
+    for (const k of Object.keys(pair)) { const f = k.split(' ')[0]; const B = (byF[f] ||= [0, 0, 0]); for (let i = 0; i < 3; i++) B[i] += pair[k][i]; }
+    for (const f of Object.keys(byF)) console.log(`  ${(f + ' ' + lvl + ' (all)').padEnd(28)} ${byF[f][0]}-${byF[f][1]}${byF[f][2] ? ` (${byF[f][2]})` : ''}`);
+    console.log(`  total: ${lvl} ${w}, ${vs} ${l}, none ${d} (${Math.round((w * 100) / Math.max(1, w + l + d))} % for ${lvl})`);
+  }
+  if (lvl && (!vs || vs === lvl) && (maps.length > 1 || args.includes('--mixed'))) {
+    // faction pairings per map, both seat orders together: X's wins-Y's wins (timeouts), X's share (a timeout counts
+    // half), then X's record in seat 0 / in seat 1
+    const pairs = [];
+    for (let i = 0; i < FACTION_IDS.length; i++) for (let j = i + 1; j < FACTION_IDS.length; j++) pairs.push([FACTION_IDS[i], FACTION_IDS[j]]);
+    const cell = (rs, x, y) => {
+      const c = [0, 0, 0], s0 = [0, 0], s1 = [0, 0];
+      for (const r of rs) {
+        const [a, b] = matchups[r.mi].map((m) => m.split(':')[0]);
+        const xs = a === x && b === y ? 0 : a === y && b === x ? 1 : -1;
+        if (xs < 0) continue;
+        const S = xs ? s1 : s0;
+        if (r.wseats.includes(xs)) { c[0]++; S[0]++; } else if (r.wseats.length) { c[1]++; S[1]++; } else c[2]++;
+      }
+      const n = c[0] + c[1] + c[2];
+      return `${c[0]}-${c[1]}${c[2] ? ` (${c[2]})` : ''} ${Math.round(((c[0] + c[2] / 2) * 100) / Math.max(1, n))}% [${s0.join('-')} / ${s1.join('-')}]`;
+    };
+    console.log(`\nper faction pairing (first faction's wins-losses (timeouts), share; its record in seat 0 / seat 1):`);
+    console.log('map'.padEnd(10) + pairs.map(([x, y]) => `${x} vs ${y}`.padEnd(30)).join(''));
+    for (const mp of [...maps, 'all']) {
+      const rs = mp === 'all' ? results : results.filter((r) => r.mp === mp);
+      console.log(mp.padEnd(10) + pairs.map(([x, y]) => cell(rs, x, y).padEnd(30)).join(''));
+    }
+  }
+  console.log(`\n${Math.round(totalMs)} ms total, ${Math.round((totalTicks / Math.max(1, totalMs)) * 1000 / 20)}x real time, worst minute ${worst.toFixed(2)} ms per tick`);
 }

@@ -337,7 +337,8 @@ test('a landing camp plays as the Command its card shows (5.2: Command, then cam
 // ---------------------------------------------------------------- measured cases (section 6, 9.3)
 
 // [name, fixture options, operation, your strength, their strength, marks shown in section 6, stand-in band or null]
-// Stand-in band from the better profile, 8 seeds scaled to 6 (campaignsim bandOf; measured 2026-12-14, docs/CAMPAIGN.md 9.3):
+// Stand-in band from the better profile, 8 seeds scaled to 6, or 16 or 32 where 9.3 has them (campaignsim bandOf;
+// measured 2026-12-22, docs/CAMPAIGN.md 9.3):
 // 5-6 wins of 6 Favourable (1), 3-4 Even (2), 1-2 Hard (3), 0 Desperate (4).
 const CASES = [
   ['Tallow Drift, turn 1', {}, { op: 'assault', sys: 'tallow' }, 400, 280, 1, 1],
@@ -372,45 +373,45 @@ const CASES = [
   ['Glass Verge from Tallow and The Narrows', { hold: [...W, 'narrows', 'brink'] }, { op: 'assault', sys: 'glass' }, 1825, 900, 1, 1],
   ['Glass Verge cut off', { hold: [...W, 'narrows', 'brink', 'gate', 'chime', 'rootfall'], stance: 'war', tech: { w: 0, a: 1 } }, { op: 'assault', sys: 'glass' }, 2475, 450, 1, 1],
   ['Lantern Shoal cut off', { hold: [...W, 'brink', 'glass', 'chime'], stance: 'war', tech: { w: 1, a: 1 } }, { op: 'assault', sys: 'shoal' }, 1775, 450, 1, 1],
-  ['Rootfall north rush', { hold: ['cinder', 'brink'] }, { op: 'assault', sys: 'rootfall' }, 1100, 2167, 3, 2],
-  ['Rootfall north rush, Reserve', { hold: ['cinder', 'brink'] }, { op: 'assault', sys: 'rootfall', reserve: true }, 1950, 2167, 2, 1],
-  ['Rootfall from Brink, west, Bloom 1', { hold: [...W, 'brink'], bloom: 1 }, { op: 'assault', sys: 'rootfall' }, 1375, 2472, 3, 3],
-  ['Rootfall from Brink, west, Bloom 1, Reserve', { hold: [...W, 'brink'], bloom: 1 }, { op: 'assault', sys: 'rootfall', reserve: true }, 2225, 2472, 2, 1],
-  ['Rootfall balanced, Bloom 1', { hold: [...W, 'wren', 'brink', 'sunder'], bloom: 1 }, { op: 'assault', sys: 'rootfall' }, 2000, 2392, 2, 1],
-  ['Rootfall balanced, Bloom 2', { hold: [...W, 'wren', 'brink', 'sunder'], bloom: 2 }, { op: 'assault', sys: 'rootfall' }, 2000, 2697, 2, 1],
-  ['Rootfall balanced, Bloom 3', { hold: [...W, 'wren', 'brink', 'sunder'], bloom: 3 }, { op: 'assault', sys: 'rootfall' }, 2000, 3077, 2, 3],
-  ['Rootfall balanced, Bloom 3, Reserve', { hold: [...W, 'wren', 'brink', 'sunder'], bloom: 3 }, { op: 'assault', sys: 'rootfall', reserve: true }, 2850, 3077, 2, 1],
-  ['Rootfall from Marrow Gate, Bloom 2', { hold: [...W, 'narrows', 'gate'], bloom: 2 }, { op: 'assault', sys: 'rootfall' }, 1175, 2777, 4, 4],
-  ['Rootfall from Marrow Gate, Bloom 2, Reserve', { hold: [...W, 'narrows', 'gate'], bloom: 2 }, { op: 'assault', sys: 'rootfall', reserve: true }, 1925, 2777, 2, 1],
-  ['Rootfall from Marrow Gate and Brink, Bloom 2', { hold: [...W, 'narrows', 'gate', 'brink'], bloom: 2 }, { op: 'assault', sys: 'rootfall' }, 1825, 2697, 2, 3],
-  ['Marrow Gate from Rootfall, Bloom 1', { hold: N, bloom: 1 }, { op: 'assault', sys: 'gate' }, 1550, 3385, 3, 3],
+  ['Rootfall north rush', { hold: ['cinder', 'brink'] }, { op: 'assault', sys: 'rootfall' }, 1100, 2042, 3, 3],
+  ['Rootfall north rush, Reserve', { hold: ['cinder', 'brink'] }, { op: 'assault', sys: 'rootfall', reserve: true }, 1950, 2042, 1, 1],
+  ['Rootfall from Brink, west, Bloom 1', { hold: [...W, 'brink'], bloom: 1 }, { op: 'assault', sys: 'rootfall' }, 1375, 2347, 3, 4],
+  ['Rootfall from Brink, west, Bloom 1, Reserve', { hold: [...W, 'brink'], bloom: 1 }, { op: 'assault', sys: 'rootfall', reserve: true }, 2225, 2347, 2, 1],
+  ['Rootfall balanced, Bloom 1', { hold: [...W, 'wren', 'brink', 'sunder'], bloom: 1 }, { op: 'assault', sys: 'rootfall' }, 2000, 2267, 2, 1],
+  ['Rootfall balanced, Bloom 2', { hold: [...W, 'wren', 'brink', 'sunder'], bloom: 2 }, { op: 'assault', sys: 'rootfall' }, 2000, 2572, 2, 3],
+  ['Rootfall balanced, Bloom 3', { hold: [...W, 'wren', 'brink', 'sunder'], bloom: 3 }, { op: 'assault', sys: 'rootfall' }, 2000, 2952, 3, 4],
+  ['Rootfall balanced, Bloom 3, Reserve', { hold: [...W, 'wren', 'brink', 'sunder'], bloom: 3 }, { op: 'assault', sys: 'rootfall', reserve: true }, 2850, 2952, 1, 1],
+  ['Rootfall from Marrow Gate, Bloom 2', { hold: [...W, 'narrows', 'gate'], bloom: 2 }, { op: 'assault', sys: 'rootfall' }, 1175, 2652, 3, 4],
+  ['Rootfall from Marrow Gate, Bloom 2, Reserve', { hold: [...W, 'narrows', 'gate'], bloom: 2 }, { op: 'assault', sys: 'rootfall', reserve: true }, 1925, 2652, 2, 2],
+  ['Rootfall from Marrow Gate and Brink, Bloom 2', { hold: [...W, 'narrows', 'gate', 'brink'], bloom: 2 }, { op: 'assault', sys: 'rootfall' }, 1825, 2572, 2, 3],
+  ['Marrow Gate from Rootfall, Bloom 1', { hold: N, bloom: 1 }, { op: 'assault', sys: 'gate' }, 1550, 3385, 3, 4],
   ['Marrow Gate from Rootfall, Reserve', { hold: N, bloom: 1 }, { op: 'assault', sys: 'gate', reserve: true }, 2400, 3385, 2, 1],
   ['Marrow Gate from Rootfall and The Narrows', { hold: [...N, 'pale', 'narrows'], bloom: 1 }, { op: 'assault', sys: 'gate' }, 2450, 3305, 2, 1],
   ['Marrow Gate from Rootfall and The Narrows, Reserve', { hold: [...N, 'pale', 'narrows'], bloom: 1 }, { op: 'assault', sys: 'gate', reserve: true }, 3300, 3305, 1, 1],
-  ['Marrow Gate from The Narrows alone', { hold: [...W, 'narrows'], bloom: 1 }, { op: 'assault', sys: 'gate' }, 1175, 3385, 4, 3],
-  ['Marrow Gate from The Narrows, Reserve', { hold: [...W, 'narrows'], bloom: 1 }, { op: 'assault', sys: 'gate', reserve: true }, 1925, 3385, 2, 2],
+  ['Marrow Gate from The Narrows alone', { hold: [...W, 'narrows'], bloom: 1 }, { op: 'assault', sys: 'gate' }, 1175, 3385, 4, 4],
+  ['Marrow Gate from The Narrows, Reserve', { hold: [...W, 'narrows'], bloom: 1 }, { op: 'assault', sys: 'gate', reserve: true }, 1925, 3385, 2, 3],
   ['Marrow Gate, Pact host', { hold: ['cinder', 'brink', 'sunder', 'wren', 'rootfall'], bloom: 1, stance: 'pact' }, { op: 'assault', sys: 'gate', host: true }, 2175, 3385, 1, 1],
   ['Marrow Gate, Pact, no host', { hold: ['cinder', 'brink', 'sunder', 'wren', 'rootfall'], bloom: 1, stance: 'pact' }, { op: 'assault', sys: 'gate' }, 2175, 3385, 2, 3],
-  ['Chime Deep', { hold: [...W, 'narrows', 'glass', 'gate', 'brink', 'rootfall'], stance: 'war', tech: { w: 1, a: 0 } }, { op: 'assault', sys: 'chime' }, 2025, 2500, 2, 2],
-  ['Deepbriar north rush', { hold: ['cinder', 'brink', 'rootfall'], bloom: 1, gather: 0 }, { op: 'assault', sys: 'deepbriar' }, 1100, 4795, 4, 4],
-  ['Deepbriar one door', { hold: N, bloom: 1, gather: 0 }, { op: 'assault', sys: 'deepbriar' }, 1550, 4795, 4, 4],
-  ['Deepbriar one door, Reserve', { hold: N, bloom: 1, gather: 0 }, { op: 'assault', sys: 'deepbriar', reserve: true }, 2400, 4795, 3, 3],
-  ['Deepbriar two doors', { hold: [...N, 'gate'], bloom: 1, gather: 0 }, { op: 'assault', sys: 'deepbriar' }, 2000, 3575, 2, 1],
-  ['Deepbriar two doors, Gathering 1', { hold: [...N, 'gate'], bloom: 1, gather: 1 }, { op: 'assault', sys: 'deepbriar' }, 2000, 3937, 3, 3],
-  ['Deepbriar two doors, Gathering 2', { hold: [...N, 'gate'], bloom: 1, gather: 2 }, { op: 'assault', sys: 'deepbriar' }, 2000, 4225, 3, 3],
-  ['Deepbriar two doors, Gathering 3 (the cap)', { hold: [...N, 'gate'], bloom: 1, gather: 3 }, { op: 'assault', sys: 'deepbriar' }, 2000, 4512, 3, 3],
-  ['Deepbriar two doors, Reserve', { hold: [...N, 'gate'], bloom: 1, gather: 0 }, { op: 'assault', sys: 'deepbriar', reserve: true }, 2850, 3575, 2, 1],
-  ['Deepbriar two doors, Reserve, Gathering 1', { hold: [...N, 'gate'], bloom: 1, gather: 1 }, { op: 'assault', sys: 'deepbriar', reserve: true }, 2850, 3937, 2, 1],
-  ['Deepbriar two doors, Reserve, Gathering 2', { hold: [...N, 'gate'], bloom: 1, gather: 2 }, { op: 'assault', sys: 'deepbriar', reserve: true }, 2850, 4225, 2, 1],
-  ['Deepbriar two doors, Reserve, Gathering 3 (the cap)', { hold: [...N, 'gate'], bloom: 1, gather: 3 }, { op: 'assault', sys: 'deepbriar', reserve: true }, 2850, 4512, 2, 1],
-  ['Deepbriar two doors, relief, Gathering 3 (the cap)', { hold: [...N, 'gate'], bloom: 1, gather: 3 }, { op: 'assault', sys: 'deepbriar', relief: true }, 2850, 4512, 2, 1],
-  ['Deepbriar Pact host', { hold: ['cinder', 'brink', 'sunder', 'wren', 'rootfall'], bloom: 1, gather: 0, stance: 'pact' }, { op: 'assault', sys: 'deepbriar', host: true }, 1725, 3730, 2, 1],
-  ['Deepbriar Pact host, Gathering 2', { hold: ['cinder', 'brink', 'sunder', 'wren', 'rootfall'], bloom: 1, gather: 2, stance: 'pact' }, { op: 'assault', sys: 'deepbriar', host: true }, 1725, 4305, 2, 2],
-  ['Deepbriar Pact host, Reserve', { hold: ['cinder', 'brink', 'sunder', 'wren', 'rootfall'], bloom: 1, gather: 0, stance: 'pact' }, { op: 'assault', sys: 'deepbriar', host: true, reserve: true }, 2575, 3730, 1, 1],
-  ['Deepbriar Pact and Marrow Gate, host', { hold: ['cinder', 'brink', 'sunder', 'wren', 'rootfall', 'gate'], bloom: 1, gather: 0, stance: 'pact' }, { op: 'assault', sys: 'deepbriar', host: true }, 2175, 3575, 2, 1],
-  ['Deepbriar war', { hold: [...N, 'pale', 'glass', 'chime', 'shoal'], bloom: 2, gather: 1, stance: 'war', tech: { w: 1, a: 1 } }, { op: 'assault', sys: 'deepbriar' }, 2950, 5462, 3, 2],
-  ['Deepbriar without Rootfall', { hold: [...W, 'narrows', 'gate'], bloom: 2 }, { op: 'assault', sys: 'deepbriar' }, 1175, 4035, 4, 4],
-  ['Deepbriar without Rootfall, Reserve', { hold: [...W, 'narrows', 'gate'], bloom: 2 }, { op: 'assault', sys: 'deepbriar', reserve: true }, 1925, 4035, 3, 3],
+  ['Chime Deep', { hold: [...W, 'narrows', 'glass', 'gate', 'brink', 'rootfall'], stance: 'war', tech: { w: 1, a: 0 } }, { op: 'assault', sys: 'chime' }, 2025, 2312, 2, 2],
+  ['Deepbriar north rush', { hold: ['cinder', 'brink', 'rootfall'], bloom: 1, gather: 0 }, { op: 'assault', sys: 'deepbriar' }, 1100, 4345, 4, 4],
+  ['Deepbriar one door', { hold: N, bloom: 1, gather: 0 }, { op: 'assault', sys: 'deepbriar' }, 1550, 4345, 4, 4],
+  ['Deepbriar one door, Reserve', { hold: N, bloom: 1, gather: 0 }, { op: 'assault', sys: 'deepbriar', reserve: true }, 2400, 4345, 3, 3],
+  ['Deepbriar two doors', { hold: [...N, 'gate'], bloom: 1, gather: 0 }, { op: 'assault', sys: 'deepbriar' }, 2000, 3125, 2, 1],
+  ['Deepbriar two doors, Gathering 1', { hold: [...N, 'gate'], bloom: 1, gather: 1 }, { op: 'assault', sys: 'deepbriar' }, 2000, 3412, 2, 2],
+  ['Deepbriar two doors, Gathering 2', { hold: [...N, 'gate'], bloom: 1, gather: 2 }, { op: 'assault', sys: 'deepbriar' }, 2000, 3700, 3, 2],
+  ['Deepbriar two doors, Gathering 3 (the cap)', { hold: [...N, 'gate'], bloom: 1, gather: 3 }, { op: 'assault', sys: 'deepbriar' }, 2000, 4062, 3, 4],
+  ['Deepbriar two doors, Reserve', { hold: [...N, 'gate'], bloom: 1, gather: 0 }, { op: 'assault', sys: 'deepbriar', reserve: true }, 2850, 3125, 1, 2],
+  ['Deepbriar two doors, Reserve, Gathering 1', { hold: [...N, 'gate'], bloom: 1, gather: 1 }, { op: 'assault', sys: 'deepbriar', reserve: true }, 2850, 3412, 2, 1],
+  ['Deepbriar two doors, Reserve, Gathering 2', { hold: [...N, 'gate'], bloom: 1, gather: 2 }, { op: 'assault', sys: 'deepbriar', reserve: true }, 2850, 3700, 2, 1],
+  ['Deepbriar two doors, Reserve, Gathering 3 (the cap)', { hold: [...N, 'gate'], bloom: 1, gather: 3 }, { op: 'assault', sys: 'deepbriar', reserve: true }, 2850, 4062, 2, 1],
+  ['Deepbriar two doors, relief, Gathering 3 (the cap)', { hold: [...N, 'gate'], bloom: 1, gather: 3 }, { op: 'assault', sys: 'deepbriar', relief: true }, 2850, 4062, 2, 1],
+  ['Deepbriar Pact host', { hold: ['cinder', 'brink', 'sunder', 'wren', 'rootfall'], bloom: 1, gather: 0, stance: 'pact' }, { op: 'assault', sys: 'deepbriar', host: true }, 1725, 3205, 2, 1],
+  ['Deepbriar Pact host, Gathering 2', { hold: ['cinder', 'brink', 'sunder', 'wren', 'rootfall'], bloom: 1, gather: 2, stance: 'pact' }, { op: 'assault', sys: 'deepbriar', host: true }, 1725, 3855, 2, 2],
+  ['Deepbriar Pact host, Reserve', { hold: ['cinder', 'brink', 'sunder', 'wren', 'rootfall'], bloom: 1, gather: 0, stance: 'pact' }, { op: 'assault', sys: 'deepbriar', host: true, reserve: true }, 2575, 3205, 1, 1],
+  ['Deepbriar Pact and Marrow Gate, host', { hold: ['cinder', 'brink', 'sunder', 'wren', 'rootfall', 'gate'], bloom: 1, gather: 0, stance: 'pact' }, { op: 'assault', sys: 'deepbriar', host: true }, 2175, 3125, 1, 1],
+  ['Deepbriar war', { hold: [...N, 'pale', 'glass', 'chime', 'shoal'], bloom: 2, gather: 1, stance: 'war', tech: { w: 1, a: 1 } }, { op: 'assault', sys: 'deepbriar' }, 2950, 4937, 2, 2],
+  ['Deepbriar without Rootfall', { hold: [...W, 'narrows', 'gate'], bloom: 2 }, { op: 'assault', sys: 'deepbriar' }, 1175, 3510, 4, 4],
+  ['Deepbriar without Rootfall, Reserve', { hold: [...W, 'narrows', 'gate'], bloom: 2 }, { op: 'assault', sys: 'deepbriar', reserve: true }, 1925, 3510, 2, 2],
   ['Defence: Cinder Step, Garrison 1, strength 2', { hold: ['cinder', 'tallow'], bloom: 1, strikes: [{ src: 'brink', tgt: 'cinder', S: 2 }] }, { op: 'defend', sys: 'cinder' }, 1525, 1495, 1, 1],
   ['Defence: Cinder Step, Garrison 0', { hold: ['cinder', 'tallow'], bloom: 1, gar: { cinder: 0 }, strikes: [{ src: 'brink', tgt: 'cinder', S: 2 }] }, { op: 'defend', sys: 'cinder' }, 1175, 1495, 2, 1],
   ['Defence: Tallow Drift alone, strength 1 (override)', { hold: ['tallow'], gar: { tallow: 0 }, strikes: [{ src: 'pale', tgt: 'tallow', S: 1 }] }, { op: 'defend', sys: 'tallow' }, 775, 947, 4, 4],
@@ -422,10 +423,10 @@ const CASES = [
   ['Defence: Tallow Drift, Accord strike', { hold: ['tallow', 'cinder', 'pale'], stance: 'war', strikes: [{ power: 'L', src: 'glass', tgt: 'tallow', S: 2 }] }, { op: 'defend', sys: 'tallow' }, 1925, 1225, 1, 1],
   ['Retake Cinder Step from Anchor, Bloom 1 (override)', { lost: ['cinder'], bloom: 1 }, { op: 'assault', sys: 'cinder' }, 400, 1112, 4, 4],
   ['Retake Cinder Step with relief, Bloom 1', { lost: ['cinder'], bloom: 1 }, { op: 'assault', sys: 'cinder', relief: true }, 1250, 1112, 1, 1],
-  ['Retake Cinder Step from Anchor with Tallow Drift held, Bloom 1', { hold: ['tallow'], lost: ['cinder'], bloom: 1 }, { op: 'assault', sys: 'cinder' }, 675, 1112, 2, 3],
-  ['Retake Cinder Step with Tallow Drift held and a Reserve, Bloom 1', { hold: ['tallow'], lost: ['cinder'], bloom: 1 }, { op: 'assault', sys: 'cinder', reserve: true }, 1525, 1112, 1, 1],
-  ['Retake Cinder Step from Anchor and Pale Ford, Bloom 1', { hold: ['pale', 'tallow'], lost: ['cinder'], bloom: 1 }, { op: 'assault', sys: 'cinder' }, 1675, 1032, 1, 1],
-  ['Retake Cinder Step from Anchor, Bloom 0', { lost: ['cinder'] }, { op: 'assault', sys: 'cinder' }, 400, 807, 2, 1],
+  ['Retake Cinder Step from Anchor with Tallow Drift held, Bloom 1', { hold: ['tallow'], lost: ['cinder'], bloom: 1 }, { op: 'assault', sys: 'cinder' }, 675, 1112, 3, 4],
+  ['Retake Cinder Step with Tallow Drift held and a Reserve, Bloom 1', { hold: ['tallow'], lost: ['cinder'], bloom: 1 }, { op: 'assault', sys: 'cinder', reserve: true }, 1525, 1112, 1, 2],
+  ['Retake Cinder Step from Anchor and Pale Ford, Bloom 1', { hold: ['pale', 'tallow'], lost: ['cinder'], bloom: 1 }, { op: 'assault', sys: 'cinder' }, 1675, 1032, 1, 2],
+  ['Retake Cinder Step from Anchor, Bloom 0', { lost: ['cinder'] }, { op: 'assault', sys: 'cinder' }, 400, 807, 2, 2],
   ['Retake Cinder Step with relief, Bloom 0', { lost: ['cinder'] }, { op: 'assault', sys: 'cinder', relief: true }, 1250, 807, 1, 1],
   ['Retake Cinder Step from Anchor and Pale Ford, Bloom 0', { hold: ['pale', 'tallow'], lost: ['cinder'] }, { op: 'assault', sys: 'cinder' }, 1675, 727, 1, 1],
 ];
@@ -460,8 +461,8 @@ test('Marrow Gate: the card never marks an approach easier than one the stand-in
   assert.ok(two[5] < one[5] && two[6] < one[6]);
 });
 
-test('the three hand-entered overrides of 4.8 apply to exactly their battles', () => {
-  assert.equal(Object.keys(OVERRIDES).length, 3);
+test('the five hand-entered overrides of 4.8 apply to exactly their battles', () => {
+  assert.equal(Object.keys(OVERRIDES).length, 5);
   const tallow = buildBattle(fixtureState({ hold: ['tallow'], gar: { tallow: 0 }, strikes: [{ src: 'pale', tgt: 'tallow', S: 1 }] }), { op: 'defend', sys: 'tallow' }).card;
   assert.deepEqual([tallow.threat.formula, tallow.threat.marks, tallow.threat.override], [1, 4, true]);
   const tallowS2 = buildBattle(fixtureState({ hold: ['tallow'], bloom: 1, gar: { tallow: 0 }, strikes: [{ src: 'pale', tgt: 'tallow', S: 2 }] }), { op: 'defend', sys: 'tallow' }).card;
@@ -476,11 +477,21 @@ test('the three hand-entered overrides of 4.8 apply to exactly their battles', (
   // else behind it, or at Bloom 0, the card shows the formula.
   const retake = buildBattle(fixtureState({ lost: ['cinder'], bloom: 1 }), { op: 'assault', sys: 'cinder' }).card;
   assert.deepEqual([retake.threat.formula, retake.threat.marks, retake.threat.override], [2, 4, true]);
+  // 2026-12-22 (after the faction balance pass): the same retake with Tallow Drift held (stand-in 1 of 32) and Rootfall
+  // from two sides at Bloom 3 without a Reserve (0 of 16) read Hard, one band kinder than the stand-in
+  const retakeFlux = buildBattle(fixtureState({ lost: ['cinder'], bloom: 1, hold: ['tallow'] }), { op: 'assault', sys: 'cinder' }).card;
+  assert.deepEqual([retakeFlux.threat.formula, retakeFlux.threat.marks, retakeFlux.threat.override], [2, 3, true]);
+  const bloom3 = { hold: [...W, 'wren', 'brink', 'sunder'], bloom: 3 };
+  const root3 = buildBattle(fixtureState(bloom3), { op: 'assault', sys: 'rootfall' }).card;
+  assert.deepEqual([root3.threat.formula, root3.threat.marks, root3.threat.override], [2, 3, true]);
   for (const [opts, op] of [
     [{ lost: ['cinder'] }, { op: 'assault', sys: 'cinder' }],
-    [{ lost: ['cinder'], bloom: 1, hold: ['tallow'] }, { op: 'assault', sys: 'cinder' }],
+    [{ lost: ['cinder'], bloom: 1, hold: ['tallow'] }, { op: 'assault', sys: 'cinder', reserve: true }],
     [{ lost: ['cinder'], bloom: 1 }, { op: 'assault', sys: 'cinder', relief: true }],
     [{ bloom: 1 }, { op: 'assault', sys: 'cinder' }],
+    [bloom3, { op: 'assault', sys: 'rootfall', reserve: true }],
+    [{ ...bloom3, bloom: 2 }, { op: 'assault', sys: 'rootfall' }],
+    [{ ...bloom3, level: 'standard' }, { op: 'assault', sys: 'rootfall' }],
   ]) assert.equal(buildBattle(fixtureState(opts), op).card.threat.override, false, JSON.stringify(opts));
 });
 
@@ -494,7 +505,7 @@ test('timings come from the merged aiTune: Command, doctrine, camp, the Siege op
   assert.equal(first({ hold: ['cinder'], battles: 1 }, { op: 'relieve', sys: 'wren' }), '7:00'); // Siege opener
   assert.equal(first({ hold: ['cinder'], battles: 2 }, { op: 'relieve', sys: 'wren' }), '4:30'); // Siege
   assert.equal(first({ hold: ['cinder'], strikes: [{ src: 'brink', tgt: 'cinder', S: 1 }] }, { op: 'defend', sys: 'cinder' }), '3:00'); // camp
-  assert.equal(first({ hold: ['cinder', 'brink'], level: 'easy' }, { op: 'assault', sys: 'rootfall' }), '6:00'); // Easy: not before 6:00
+  assert.equal(first({ hold: ['cinder', 'brink'], level: 'easy' }, { op: 'assault', sys: 'rootfall' }), '7:00'); // Easy: not before 7:00
   assert.equal(first({ level: 'easy' }, { op: 'assault', sys: 'tallow' }), '8:00');
   assert.equal(first({ hold: ['cinder', 'brink'], level: 'standard' }, { op: 'assault', sys: 'rootfall' }), '3:30'); // no floor
   // a cut-off Organised commander is Scattered: easy, 8:00
@@ -577,16 +588,16 @@ test('strength() follows 4.5 and the example of 5.7', () => {
 });
 
 test('difficulty levels (CAMPAIGN.md 4.18, 9.5): pinned cards of the rows the levels were calibrated on', () => {
-  // you / them / marks / Command that plays, per level. Hard is the first release's card, unchanged. Change these only
-  // with a campaignsim run (odds --levels --level L --stand casual) recorded in 9.5.
+  // you / them / marks / Command that plays, per level (the Citadel without standing Ravagers and Chime Deep's bank 550
+  // since 2026-12-22). Change these only with a campaignsim run (odds --levels --level L --stand casual) recorded in 9.5.
   const rows = [
     [{}, { op: 'assault', sys: 'pale' }, { easy: '700/853/1/Scattered', standard: '400/870/2/Organised', hard: '400/1012/2/Organised' }],
     [{ hold: ['cinder', 'tallow', 'pale', 'narrows', 'glass', 'gate', 'brink', 'rootfall'], stance: 'war', tech: { w: 1, a: 0 } }, { op: 'assault', sys: 'chime' },
-      { easy: '2325/2156/1/Organised', standard: '2025/2325/2/Elite', hard: '2025/2500/2/Elite' }],
+      { easy: '2325/2015/1/Organised', standard: '2025/2175/2/Elite', hard: '2025/2312/2/Elite' }],
     [{ hold: ['cinder', 'tallow', 'brink', 'sunder', 'rootfall', 'gate'], bloom: 1, gather: 0 }, { op: 'assault', sys: 'deepbriar' },
-      { easy: '2300/2914/2/Elite', standard: '2000/3070/2/Elite', hard: '2000/3575/2/Apex' }],
+      { easy: '2300/2464/1/Elite', standard: '2000/2620/2/Elite', hard: '2000/3125/2/Apex' }],
     [{ hold: ['cinder', 'tallow', 'brink', 'sunder', 'rootfall', 'gate'], bloom: 1, gather: 3 }, { op: 'assault', sys: 'deepbriar' },
-      { easy: '2300/2914/2/Elite', standard: '2000/3120/2/Elite', hard: '2000/4512/3/Apex' }],
+      { easy: '2300/2464/1/Elite', standard: '2000/2670/2/Elite', hard: '2000/4062/3/Apex' }],
   ];
   for (const [opts, op, want] of rows) {
     for (const level of ['easy', 'standard', 'hard']) {

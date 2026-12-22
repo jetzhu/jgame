@@ -35,6 +35,7 @@ skirmish and online play.
 
 Docs: [requirements](docs/REQUIREMENTS.md) · [design](docs/DESIGN.md) (architecture, lockstep networking, determinism,
 AI, protocol, campaign modules) · [campaign design](docs/CAMPAIGN.md) (story, rules, battles, balance) ·
+[faction balance](docs/BALANCE.md) (skirmish win rates, every changed number and why) ·
 [test plan](docs/TEST_PLAN.md) · [backlog](docs/BACKLOG.md).
 
 ## Layout
@@ -77,6 +78,7 @@ scripts/       aimatch.mjs (AI balance matches), campaignsim.mjs (headless campa
 npm install && npm run build && npm test
 PORT=3203 node server.js        # http://127.0.0.1:3203/
 node scripts/aimatch.mjs        # AI-vs-AI balance runs
+node scripts/aimatch.mjs --all normal --mixed --maps two --seeds 1-24 --jobs 2   # the faction table of docs/BALANCE.md
 npm run campaignsim -- case brink --hold cinder --both   # one campaign battle, both stand-in profiles
 npm run campaignsim -- odds --jobs 3   # every measured battle of CAMPAIGN.md 6 and 9.3 against the 9.2 targets
 npm run campaignsim -- odds --levels --level easy --stand casual --jobs 3   # a level against the casual stand-in (9.5)

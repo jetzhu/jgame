@@ -6,7 +6,7 @@ import { getMap } from './maps.js';
 import { makePather, seatView, walkTile, walkAt, stepWalkable, setRect, nearestWalkable, getField, fieldDist, steerPoint, lineWalkable, INF } from './path.js';
 import { think as aiThink, newAi, AI_PERIOD } from './ai.js';
 
-const CELL = 4 * TILE; // spatial hash cell
+export const CELL = 4 * TILE; // spatial hash cell (ai.js reads the hash too)
 const ACQUIRE_EVERY = 4;
 const HALF = TILE / 2;
 const ORDER_MAX = 16;

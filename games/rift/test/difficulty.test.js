@@ -177,7 +177,7 @@ test('levels: Easy and Standard take from the enemy, and the card shows each lev
   assert.ok(E.card.them.towers < H.card.them.towers);
   const sec = (t) => String(t / 20).replace(/\.0$/, '');
   assert.equal(rows(E.card, 1, 'command')[0].label,
-    `Elite (normal), can attack from 6:00; Easy: an Apex commander, playing as Elite; Easy: decides every ${sec(DIFFICULTY.easy.tune.period)} s, builds ${DIFFICULTY.easy.tune.prodUp}% of the time`);
+    `Elite (normal), can attack from 7:00; Easy: an Apex commander, playing as Elite; Easy: decides every ${sec(DIFFICULTY.easy.tune.period)} s, builds ${DIFFICULTY.easy.tune.prodUp}% of the time, at most ${DIFFICULTY.easy.tune.maxProd} army structures`);
   // Standard: no step down, but no commander above Elite; slower to decide and build, a fifth less
   assert.equal(S.card.command, 'Elite');
   assert.match(rows(S.card, 1, 'command')[0].label, /Standard: an Apex commander, playing as Elite/);

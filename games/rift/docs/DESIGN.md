@@ -345,8 +345,53 @@ rules a human must follow. It is a layered, script-plus-rules AI (standard for R
   small), and Hard attacks earlier and keeps reinforcing. It retreats when it loses badly, and pulls defenders back
   when its own structures are attacked.
 * **Difficulty:** Easy thinks every 1.5 s, caps workers lower, has a slower build order and never expands. Normal
-  thinks every 0.5 s. Hard thinks every 0.5 s, focuses fire, expands, and gets no resource bonus (it plays better,
-  not by cheating).
+  thinks every 0.5 s. Hard thinks every 0.5 s, saturates more bases, controls its units in a fight (unit tactics,
+  below), and gets no resource bonus (it plays better, not by cheating). Hard takes a new base (other than to replace
+  a mined-out one) only while its army is at least 1.4 times the strongest army among its nearest foes (`expandPow`
+  14, `neighbourPow()`: foes whose start is at most 1.5 times as far as the nearest foe's; Easy and Normal compare
+  0.8 times with the strongest of all foes): Normal attacks as soon as it is 1.3 times stronger than its target, so
+  Hard's earlier expansion invited exactly that attack. Two Hard players of equal strength therefore stay on one
+  base until a fight or a mined-out base decides it (8 Hard computers on the 8-player maps expand at about 10
+  minutes instead of 8).
+* **Unit tactics (Hard, `lv.micro`; `tactics()` in `ai.js`).** After the army orders of every think (0.5 s), each
+  unit in a fight (it has a target, or was hit in the last 2 s) is looked at with one spatial-hash query (the hash
+  `step` built at the start of the tick, read through `CELL`), and orders go out only where they change something,
+  grouped by target; a unit sent aside gets its attack-move back as a queued order. Units not in a fight cost
+  nothing.
+  1. *Focus fire.* A unit takes the enemy in its reach worth the most per hit: (damage per second x 6 + cost) over
+     effective health (health + shields), times its own per-shot damage after armour, shields, bonuses and upgrades
+     (so a Lancer prefers armour, Weapons upgrades count). A target stops taking shooters once the next volley
+     assigned to it already kills it (health + 1/8), so the rest of the army takes the next target instead of
+     overkilling. The current target gets a quarter more score (no flip-flopping). Ranged units look one tile past
+     their range; melee units only switch between targets they already touch (in battle experiments, melee units
+     sent at a chosen target clumped and chased, which lost more than it gained). Enemy workers count only when no
+     armed enemy is in reach, so raiding units kill workers before structures.
+  2. *No chasing into towers.* A target under an enemy tower that the unit is not already under is skipped unless
+     its side of the local fight (armed units within 8 tiles; a tower counts 250) is at least 1.5 times the other.
+  3. *Healing.* A unit that heals (Thornkin regenerate, Lumen shields recharge 7 s after the last hit, a Forge
+     machine is repaired by an engineer that Hard sends from a base) walks out of the fight below 20 % of its health
+     and shields, if it is under fire, the friends around it are worth three times as much, and no faster melee unit
+     is on it (it would be run down). It walks towards the rally point (or the main base when defending), at most 12
+     tiles, to a point snapped to a 4-tile grid so retreats share one flow field, and comes back with an
+     attack-move at 80 % or after 45 s. A Lumen unit comes back as soon as its shields are full (its health does not
+     grow back, so 80 % may never come). A Forge machine leaves only when one of its bases is within 20 tiles (and
+     there is ore for the repair): it walks to that base, an engineer repairs it, and it comes back fully repaired
+     (the engineer is stopped if the 45 s run out, so it does not follow the machine into the fight); far from a
+     base it would only stand idle, so it stays. `ai.mem.rt` holds id -> tick for these units; the other army
+     orders (also the walk home when a defence ends) leave them alone.
+  4. *Kiting.* A ranged unit that a melee unit no faster than itself is attacking steps 1.5 tiles straight back while
+     its weapon reloads (more than 4 ticks to go), then resumes its attack-move.
+  5. *Spreading against splash.* A ranged unit that a splash weapon (Grenadier, Strider, Ravager) is aiming at
+     steps 1.5 tiles away from its close neighbours (within 1.5 tiles) while reloading.
+  Army-level rules of Hard: in an attack it pulls the wave back as soon as it is clearly outnumbered (wave power
+  under 70 % of the enemy units and towers within 11 tiles; Normal also waits until half the wave is lost), and
+  against a raid away from the main base (more than 12 tiles) that is stronger than its whole army, it walks
+  (does not fight) back to the rally point in front of the main base and its tower, and waits there until the raid
+  is below 80 % of its army or reaches the main base (`m.th`, `holdHome()`).
+  Measured, 2026-12-21: battle experiments (equal-cost armies of the three factions meeting on open ground, 72
+  battles, one side with tactics) left the side with tactics 19 % of its army against 4 % (none: 10 % against 9 %).
+  In whole games (`aimatch --all hard --vs normal`) see the table in `docs/BACKLOG.md` "Hard computer player".
+  Easy and Normal play exactly as before (`test/ai-micro.test.js` replays recorded hashes).
 * **Not used:** computer players never salvage and never cast a Rift Pulse (2.2.2). The AI reads the whole state and
   does not use fog of war, so a pulse would give it nothing.
 
@@ -598,6 +643,10 @@ drops commands while paused and the tutorial sends from paused steps.
 - "Save and exit" and a closed tab both resume; the only ways out of a battle are to win, lose or Withdraw.
 
 ### 5.7 Balance
+
+Faction balance in skirmish (unit numbers in `data.js`) is measured with `scripts/aimatch.mjs` and recorded in
+`docs/BALANCE.md`: the target (35-65 % for every pairing on every 2-player map, Normal against Normal), the tables
+before and after, and every changed number with its reason.
 
 `scripts/campaignsim.mjs` (not in CI) plays campaign battles headless with a stand-in (a Normal Forge computer
 player in the commander's seat, default and patient profiles): `case` for one battle, `policy` for whole

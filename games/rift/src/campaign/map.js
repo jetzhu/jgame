@@ -30,10 +30,10 @@ export const SYSTEMS = {
   narrows: { name: 'The Narrows', x: 44, y: 56, links: ['pale', 'glass', 'gate'], owner: 'T', map: 'crossing', site: 'depot', bank: 550, F: 3, cmd: 1, doc: 'fortress', startStrength: 2650 },
   glass: { name: 'Glass Verge', x: 42, y: 80, links: ['tallow', 'narrows', 'chime'], owner: 'L', map: 'verge', site: 'archive', bank: 400, F: 0, cmd: 1, doc: 'enclave', startStrength: 900 },
   shoal: { name: 'Lantern Shoal', x: 90, y: 78, links: ['chime', 'deepbriar'], owner: 'L', map: 'ford', site: 'foundry', bank: 400, F: 1, cmd: 1, doc: 'enclave', startStrength: 1400 },
-  rootfall: { name: 'Rootfall', x: 70, y: 32, links: ['sunder', 'brink', 'gate', 'deepbriar'], owner: 'T', map: 'verge', site: 'relay', bank: 650, F: 2, cmd: 2, doc: 'rush', startStrength: 2150 },
+  rootfall: { name: 'Rootfall', x: 70, y: 32, links: ['sunder', 'brink', 'gate', 'deepbriar'], owner: 'T', map: 'verge', site: 'relay', bank: 550, F: 2, cmd: 2, doc: 'rush', startStrength: 2050 },
   gate: { name: 'Marrow Gate', x: 70, y: 56, links: ['narrows', 'chime', 'rootfall', 'deepbriar'], owner: 'T', map: 'rim', site: 'gate', bank: 900, F: 3, cmd: 1, doc: 'fortress', startStrength: 3150 },
-  chime: { name: 'Chime Deep', x: 68, y: 80, links: ['glass', 'gate', 'shoal'], owner: 'L', map: 'winds', site: 'core', bank: 700, F: 2, cmd: 2, doc: 'enclave', startStrength: 2600 },
-  deepbriar: { name: 'Deepbriar', x: 92, y: 50, links: ['shoal', 'rootfall', 'gate'], owner: 'T', map: 'throat', site: 'throat', bank: 800, F: 4, cmd: 3, doc: 'garrison', startStrength: 4550 },
+  chime: { name: 'Chime Deep', x: 68, y: 80, links: ['glass', 'gate', 'shoal'], owner: 'L', map: 'winds', site: 'core', bank: 550, F: 2, cmd: 2, doc: 'enclave', startStrength: 2400 },
+  deepbriar: { name: 'Deepbriar', x: 92, y: 50, links: ['shoal', 'rootfall', 'gate'], owner: 'T', map: 'throat', site: 'throat', bank: 800, F: 4, cmd: 3, doc: 'garrison', startStrength: 4050 },
 };
 
 /** The 22 lanes of 3.2. SYSTEMS[id].links is the same graph, with neighbours in table order. */
@@ -119,7 +119,8 @@ export const HOST = {
  *   cut        percent of the enemy's starting ore and flux taken away (rounded), and of each standing unit count
  *              (rounded down)
  *   towerCut   percent of the enemy's pre-built towers taken away (rounded down)
- *   tune       aiTune for every enemy commander (ai.js): period (ticks per decision), prodUp / workUp (uptime, percent)
+ *   tune       aiTune for every enemy commander (ai.js): period (ticks per decision), prodUp / workUp (uptime, percent);
+ *              Easy also maxProd 2 (at most two army structures: Chime Deep, measured 2026-12-22, 9.5)
  *   firstMin   no enemy commander attacks before this tick (0: no floor)
  *   gatherMax  the Gathering counts at most this many turns at Deepbriar
  *   gatherUnits  false: the Gathering adds its ore but not its units
@@ -131,7 +132,7 @@ export const LEVELS = ['easy', 'standard', 'hard'];
 export const DEFAULT_LEVEL = 'standard';
 export const DIFFICULTY = {
   easy: {
-    shift: -1, maxCmd: 2, cut: 25, towerCut: 50, tune: { period: 40, prodUp: 55, workUp: 65 }, firstMin: 7200, gatherMax: 0, gatherUnits: false,
+    shift: -1, maxCmd: 2, cut: 25, towerCut: 50, tune: { period: 40, prodUp: 55, workUp: 65, maxProd: 2 }, firstMin: 8400, gatherMax: 0, gatherUnits: false,
     you: { ore: 200, pre: ['f_turret'] }, autoWorkers: 18, speed: 0.75,
   },
   standard: {
@@ -149,11 +150,15 @@ export const lowerLevel = (a, b) => (!LEVELS.includes(a) ? b : !LEVELS.includes(
 export const FORT_NAMES = ['Outpost', 'Camp', 'Stronghold', 'Fortress', 'Citadel'];
 export const SIEGE_NAME = 'Siege camp';
 
-/** Fort levels, cumulative: structures and standing units added at each level (4.6), in placement order. */
+/**
+ * Fort levels, cumulative: structures and standing units added at each level (4.6), in placement order. The Citadel
+ * (Deepbriar only) adds its Ravager Pit and no standing units: its Ravagers are the Gathering's (2026-12-22, 9.3: once
+ * Ravagers had 2 armour, its two standing Ravagers made the two-door finale a coin flip before the Gathering began).
+ */
 export const FORT = {
   thorn: {
     pre: [[], ['t_supply', 't_den', 't_spine'], ['t_pool', 't_extract', 't_spine'], ['t_supply', 't_spine', 't_spine'], ['t_pit']],
-    units: [[], [['t_skitter', 4]], [['t_spitter', 2]], [['t_skitter', 4], ['t_spitter', 2]], [['t_ravager', 2]]],
+    units: [[], [['t_skitter', 4]], [['t_spitter', 2]], [['t_skitter', 4], ['t_spitter', 2]], []],
   },
   lumen: {
     pre: [[], ['l_supply', 'l_sanctum', 'l_obelisk'], ['l_archive', 'l_extract', 'l_obelisk'], ['l_supply', 'l_obelisk', 'l_obelisk']],
