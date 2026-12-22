@@ -1230,8 +1230,21 @@ host that is several hours per run. Budget 2-4 runs per content milestone.
 | **M5. Utility units** (S-M) | type swap and deployed-form behaviour; Outrigger (automatic switching), Burrback (Burrs), Carillon (Ring); Quick Anchors, Clinging Burrs | yes | Classic identical; Deep re-recorded | deploy and pack (supply, hp, `e.t` hash, pack-first keeps the queue, no push, no chase, no leash, Hold freezes the form), on-hit slow, nova falloff; AI idle loops skip deployed forms; unit-art | standard gate; Carillon trained in ≥ 40 % of Lumen-vs-Thornkin games reaching 10 min and ≤ 25 % of Lumen army value in any pairing |
 | **M6. Siege** (M) | delayed hits, zones, Shaken, worker half-damage; Breaker, Sower, Heliostat; Fast Fuses, Deep Roots, Swift Unfolding; Hard dodging | yes | Classic identical; Deep re-recorded | dodging delayed hits (reaction, half cap, vision), zone order-independence, minimum range for every order kind, a tower-line lab with Engineers repairing (3 siege units destroy a 4-turret line from outside its reach); an ai-micro lab measuring Hard's dodge rate | standard gate; timeouts below the baseline; games over 14 min shorter on average; no siege unit beats an equal-value mobile army in an open-ground lab; tier-3 adoption gate |
 | **M7. Pinnacles** (M) | Dockbarge (Field Dock, Broadside) at the Crane Hall, Rootmaw (Drain, Shed Thorns), Lodestar (Covering Light, Flare); air radius 1.0; `limit`; capital repair cap | yes | Classic identical; Deep re-recorded | capitals (air radius, separation, limit counted at command time, repair cap, Drain blocked by Seared, cover only when settled, cover hand-over at 0 shields, Broadside marker and dodge); a Rootmaw lab against Walkers and Lancers with drain and Shed Thorns on; `ai.test`: each faction's Hard trains every new unit at least once in 8 games and uses each manual ability | standard gate; pinnacles ≤ 40 % of army value at game end on average; when only one side builds a pinnacle, that side wins ≤ 75 %; 8-player and stress gates. After M7 the lobby default may switch (decision 10) |
-| **M8. Campaign pass** (L, about the campaign's own size) | 9.2 unlocks (seat roster grants), story lines, tips, enemy rosters by Bloom and doctrine, save migration | yes | campaign rows re-recorded | campaign-setup, teaching order, story, tips and store (migration) tests | `CAMPAIGN.md` 9.3 and 9.5 rerun; threat marks within one band in ≥ 95 % of battles |
+| **M8. Campaign pass** (L, about the campaign's own size). **Replaced by Chapter 2** (`docs/CHAPTER2.md`, 12.2): Chapter 1 stays Classic | 9.2 unlocks (seat roster grants), story lines, tips, enemy rosters by Bloom and doctrine, save migration | yes | campaign rows re-recorded | campaign-setup, teaching order, story, tips and store (migration) tests | `CAMPAIGN.md` 9.3 and 9.5 rerun; threat marks within one band in ≥ 95 % of battles |
 | later, optional | positional concealment, a recall beacon, a ground pinnacle with a clearance grid, a fifth unit per faction | | | | only after the user decides (section 12) |
+
+**Progress.**
+
+- **M0 done (2026-12-22).** `aimatch --hash`, `--set` with `ABILITIES.`/`UPGRADES.`/`ZONES.` (and `--tech`),
+  `scripts/stress.mjs` with the share of each phase of `step()` (per-subsystem counters for statuses, zones and hits
+  come with those systems). The Classic baseline of 11.2 is in `BALANCE.md` 8 and the performance baseline of 10.3 in
+  `TEST_PLAN.md` ("Deep Tier gates"). Reproducible: three `--hash` runs (362 games each) printed the same lines.
+- **M1 done (2026-12-22).** Everything in its row, plus `trainBlock` and Deep Tier types kept off the card in Classic.
+  Gates: recorded hashes unchanged; `aimatch --hash` identical before and after (362 games: the six 2-player maps x 4
+  seeds for Normal and Hard, Easy vs Hard, two 8-player games); Classic CPU per tick within noise (`TEST_PLAN.md`).
+  The Tech control is hidden (`#debug&tech` shows it) until M3. The sim version changes, so the deploy ends running
+  online games once (decision 13).
+- Next: M2.
 
 **Tooling added in M0-M4:** `aimatch --hash`; `aimatch --set` for `ABILITIES.x.y=`, `UPGRADES.x.y=` and
 `ZONES.x.y=`; `aimatch -v` prints casts per player, affordable casts per caster and units by type at minutes 8, 12

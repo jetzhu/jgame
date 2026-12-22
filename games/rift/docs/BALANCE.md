@@ -162,3 +162,25 @@ Thornkin, so the change makes the campaign harder. A spot check with `campaignsi
   4 → 2), Rootfall balanced at Bloom 2 (3 → 1 each profile), The Narrows at Bloom 1 with a Reserve (1 → 0 and 3 → 2).
 
 Rerun the whole of 9.3 and 9.5 before the campaign numbers are changed.
+
+## 8. Classic baseline for Deep Tier (ADVANCED.md M0, 2026-12-22)
+
+The reference every Deep Tier balance gate (`ADVANCED.md` 11.2) compares against: today's Classic game, played from
+the code before the Deep Tier foundations (commit `5413383`) with the commands of 11.2, `--maps two --jobs 2`, nice.
+The Normal table is identical game for game to section 4 (same seeds, same code), so the runs reproduce.
+
+| Run | Games | Result | Average length | Timeouts (25 min) |
+|---|---|---|---|---|
+| Normal vs Normal, `--all normal --mixed --seeds 1-24` | 864 | Forge-Thornkin 163-118 (7) **58 %**, Forge-Lumen 137-151 **48 %**, Thornkin-Lumen 158-129 (1) **55 %**; the cells of section 4, 3 outside 35-65 % | 11:46 (11:00 Tallow Drift to 12:59 Ashen Crossing) | 8 (0.9 %), all on Ashen Crossing |
+| Hard vs Hard, `--all hard --mixed --seeds 1-24` | 864 | Forge-Thornkin 267-16 (5) **94 %**, Forge-Lumen 177-110 (1) **62 %**, Thornkin-Lumen 45-239 (4) **16 %**; 12 of 18 cells outside 30-70 % (all six of each Thornkin pairing, and Forge-Lumen on Tallow Drift 81 %) | 10:09 (9:38 to 11:20) | 10 (1.2 %), all on Ashen Crossing |
+| Hard vs Normal, `--all hard --vs normal --seeds 1-8` | 864 | Hard wins 779-80 (5), **90 %**; per Hard faction: Forge 267-19 (2) **93 %**, Thornkin 248-38 (2) **87 %**, Lumen 264-23 (1) **92 %** (weakest: Hard Thornkin vs Normal Forge 72-22) | 9:25 | 5 (0.6 %) |
+| Easy vs Normal, `--all easy --vs normal --seeds 1-4` | 432 | Easy wins 2-427 (3) | 6:07 | 3 |
+| Easy vs Hard, `--all easy --vs hard --seeds 1-4` | 432 | Easy wins 1-427 (4); Hard beats Easy in 99.8 % of decided games | 6:09 | 4 |
+
+Per-map Hard vs Hard cells (first faction's share): Forge-Thornkin 92, 91, 98, 96, 85, 100 %; Forge-Lumen 65, 59,
+50, 81, 58, 56 %; Thornkin-Lumen 8, 19, 6, 19, 13, 33 % (Ember Basin, Ashen Crossing, Kettle Yard, Tallow Drift, Pale
+Ford, Glass Verge). Hard Thornkin is the known weakness of the Hard unit tactics (section 5, `BACKLOG.md`); it is
+milestone M2's work, and the Hard gates of 11.2 start after it.
+
+The Deep Tier foundations (M1) change no Classic game: `aimatch --hash` printed the same hash, winner and length for
+every game before and after ("Deep Tier gates" in `TEST_PLAN.md`), so these tables stand for the code after M1 too.
