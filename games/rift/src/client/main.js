@@ -1,6 +1,9 @@
 // Rift Command client entry: screens (home, skirmish, online lobby, game, results) and wiring.
 import { FACTIONS, FACTION_IDS, COLORS, TYPES, aiName } from '../sim/data.js';
 import { MAP_INFO, MAP_IDS } from '../sim/maps.js';
+
+/** maps as the menus list them: most players first (8, then 6, 4, 2); same-size maps keep their maps.js order */
+const MAP_MENU = [...MAP_IDS].sort((a, b) => MAP_INFO[b].players - MAP_INFO[a].players);
 import { LocalSession, NetSession, ReplaySession, Net, SIM_VERSION } from './session.js';
 import { GameUI } from './play.js';
 import { esc } from './hud.js';
@@ -300,7 +303,7 @@ function renderMaps(box, current, onPick, disabled) {
   box.style.maxHeight = MAP_INFO[current] && MAP_INFO[current].players > 4 ? 'min(300px, 32vh)' : 'min(400px, 48vh)';
   box.style.overflowY = 'auto';
   box.innerHTML = '';
-  for (const id of MAP_IDS) {
+  for (const id of MAP_MENU) {
     const m = MAP_INFO[id];
     const b = document.createElement('button');
     b.className = `mapcard ${id === current ? 'on' : ''}`;
@@ -656,7 +659,7 @@ function openOnline() {
     hello();
   };
   const sel = $('createMap');
-  sel.innerHTML = MAP_IDS.map((id) => `<option value="${id}">${MAP_INFO[id].name} (${MAP_INFO[id].players} players)</option>`).join('');
+  sel.innerHTML = MAP_MENU.map((id) => `<option value="${id}">${MAP_INFO[id].name} (${MAP_INFO[id].players} players)</option>`).join('');
   sel.value = localStorage.getItem('rift.onlineMap') || 'crossing';
   $('btnCreate').onclick = () => {
     localStorage.setItem('rift.onlineMap', sel.value);
