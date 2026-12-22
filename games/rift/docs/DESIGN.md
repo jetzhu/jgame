@@ -228,6 +228,30 @@ in an arc and 2 flux vents (2×2 tiles, 2000 flux). Maps:
   lava runs from the corners to a molten lake, and each front has one wide ford with a base in it. It is a pairs map
   (2v2v2v2 or 4v4, or a free-for-all of up to 4, one per plateau): plateau-mates start 27 path tiles apart with open
   ground between them, so a free-for-all of 5 or more puts rivals side by side; the blurb and README say so.
+* `floes` *Basalt Floes*, 160×160, 8 players, made for free-for-all: molten seams (lava, 4 tiles wide) on the lines
+  34, 66, 94 and 126 cut the field into a 5×5 grid of plates joined by bridges. No natural is private: each main
+  plate bridges to a corner plate and an edge plate (each shared with one neighbour, 39 and 29 path tiles away) and
+  to an inner diagonal plate (36); the inner axis plates lead to the open centre around a lava pool. Every
+  expansion sits on a mirror line. Basalt spires stand where plates meet, and small outcrops on the seam banks
+  break up the straight edges.
+* `folds` *Heather Folds*, 136×136 (the smallest 8-player map), 8 players in four pairs, each at the mouth of a
+  corner fold with a natural each behind them (26 path tiles) and a shared forward base on the diagonal in front
+  (30). Rock ridges from the edge midlines part the folds, with a 4-tile path along each edge; the fronts meet at
+  the ridge ends (a border base each, shared with the next pair) and around the central tarn. Every route between
+  two pairs is 3-4 tiles wide at its narrowest, as tight as the causeways of Lantern Meres: past each border base
+  the lanes run between the ridge end and the base's ore line, between its vent and a rock, and between that rock
+  and the tarn, and no 5×5 block gets from one pair's fold to the next or to the centre. A pairs map: team-mates
+  start 31 path tiles apart, so a free-for-all suits 4 or fewer, and in a 4-seat game (`startOrder` [0, 2, 4, 6])
+  every fold holds one player, so a 2v2 there puts team-mates in neighbouring folds (78 path tiles apart).
+* `wardstone` *Wardstone Ring*, 160×160, 8 players in walled valleys around a ring of standing stone (radius 44.5
+  to 49.5). Each valley holds a main and its natural (23 path tiles) and opens on the basin through one gate (about
+  5 tiles) and on a corner pocket, shared with one neighbour, through a pass of about 8 tiles; neighbours are 79
+  path tiles apart although the nearer one is 38 tiles away in a straight line. The basin holds eight bases (43 to
+  44 path tiles from the nearest mains) around a small tarn; pairs 2i, 2i + 1 share a closed zone (two valleys and
+  their pocket). Theme `crossing` (grey stone on ash).
+
+The 8-player maps stay at 160×160 or smaller: terrain chunks are 32 tiles and every chunk canvas is full size, so
+any size up to 160 needs 25 chunk canvases (about 59 MB) while 168 would need 36 (about 85 MB).
 
 When a game has fewer seats than the map has starts, `startOrder` in `game.js` picks the starts: on 4-start maps
 2 seats take opposite corners and 3 seats take three corners; on 8-start maps 2 seats are opposite ([0, 4]), 3 take

@@ -76,10 +76,10 @@ function reach(P, sx, sy) {
 const hubSize = TYPES.f_hub.size;
 for (const f of FACTION_IDS) assert.deepEqual(TYPES[FACTIONS[f].hub].size, hubSize);
 
-test('MAP_INFO lists at least three maps including a duel, an expansion map, a 4-player and an 8-player map', () => {
+test('MAP_INFO lists 2-player maps, a 4-player map and at least six 8-player maps', () => {
   assert.ok(MAP_IDS.length >= 3);
   assert.ok(MAP_IDS.some((id) => MAP_INFO[id].players === 4));
-  assert.ok(MAP_IDS.filter((id) => MAP_INFO[id].players === 8).length >= 3);
+  assert.ok(MAP_IDS.filter((id) => MAP_INFO[id].players === 8).length >= 6);
   for (const id of MAP_IDS) assert.ok([2, 4, 8].includes(MAP_INFO[id].players), id);
   assert.ok(MAP_IDS.filter((id) => MAP_INFO[id].players === 2).length >= 2);
   assert.throws(() => getMap('nope'));
@@ -276,6 +276,73 @@ for (const id of [...MAP_IDS.filter((m) => MAP_INFO[m].players === 8), 't_octa']
     for (let seats = 5; seats <= 8; seats++) assert.equal(new Set(hubsOf(seats).map((h) => h.id)).size, seats);
   });
 }
+
+// Design rules of single 8-player maps that the generic checks above cannot see. Ground paths between hub squares
+// (the 4x4 tiles a base's hub covers) over terrain and resources, in tenths of a tile (a straight step costs 10, a
+// diagonal 14); hub squares are exact images of each other, so the distances keep the map's symmetry.
+function hubPaths(id) {
+  const map = getMap(id);
+  const P = terrainPather(map);
+  P.budget = 1e9;
+  const fields = map.starts.map((s) => getField(P, s.x - 2, s.y - 2, s.x + 2, s.y + 2).dist);
+  const to = (seat, b) => {
+    let m = INF;
+    for (let y = b.y - 2; y < b.y + 2; y++) for (let x = b.x - 2; x < b.x + 2; x++) m = Math.min(m, fields[seat][y * map.w + x]);
+    return m;
+  };
+  const others = map.bases.filter((b) => !b.main);
+  /** per non-main base: its distance from every start, the nearest distance and the seats at that distance */
+  const near = others.map((b) => {
+    const d = map.starts.map((_, s) => to(s, b));
+    const min = Math.min(...d);
+    return { b, d, min, seats: d.flatMap((v, s) => (v === min ? [s] : [])), next: Math.min(...d.filter((v) => v > min)) };
+  });
+  return { map, start: (i, j) => to(i, map.starts[j]), near };
+}
+
+test('floes: no natural is private; every expansion is equally near two starts, and neighbours start far apart', () => {
+  const { start, near } = hubPaths('floes');
+  assert.equal(near.length, 16, 'every expansion sits on a mirror line (4 copies)');
+  for (const n of near) assert.ok(n.seats.length >= 2, `base ${n.b.x},${n.b.y} belongs to seat ${n.seats} alone`);
+  // seat 0's three nearest expansions: the edge plate (shared with seat 7), the inner diagonal plate and the corner plate (seat 1)
+  const mine = near.filter((n) => n.seats.includes(0)).sort((a, b) => a.min - b.min).slice(0, 3);
+  assert.deepEqual(mine.map((n) => [n.b.x, n.b.y]), [[14, 80], [49, 49], [15, 15]]);
+  assert.ok(start(0, 1) >= 500 && start(0, 7) >= 500, `neighbours ${start(0, 1)}, ${start(0, 7)}`);
+});
+
+test('folds: a pairs map; team-mates are close, everyone else far; a natural each and a forward base per pair', () => {
+  const { map, start, near } = hubPaths('folds');
+  for (let s = 0; s < 8; s += 2) assert.ok(start(s, s + 1) <= 350, `seats ${s}, ${s + 1}: ${start(s, s + 1)}`);
+  for (let j = 2; j < 8; j++) assert.ok(start(0, j) >= 550, `seat 0 to seat ${j}: ${start(0, j)}`);
+  for (let s = 0; s < 8; s++) {
+    const own = near.filter((n) => n.seats.length === 1 && n.seats[0] === s).sort((a, b) => a.min - b.min)[0];
+    assert.ok(own, `seat ${s} has a natural`);
+    assert.ok(own.next - own.min >= 50, `seat ${s}: natural ${own.min} vs ${own.next}`);
+  }
+  // the pair's forward base on the diagonal: equally near both, much nearer than to anyone else
+  const fwd = near.find((n) => n.b.x === 50 && n.b.y === 50);
+  assert.deepEqual(fwd.seats, [0, 1]);
+  assert.ok(fwd.next - fwd.min >= 200, `forward base ${fwd.min} vs ${fwd.next}`);
+  assert.equal(map.w, 136);
+  // the divider between the pair's naturals is a solid wall, not a chain of rock tiles touching only at the corners
+  const rock = (x, y) => map.tiles[y * map.w + x] === ROCK;
+  for (let t = 8; t <= 19; t++) assert.ok(rock(t, t) && rock(t + 1, t) && rock(t, t + 1), `divider at ${t},${t}`);
+});
+
+test('wardstone: walled valleys; neighbours are far by ground though close in a straight line; a private natural each', () => {
+  const { map, start, near } = hubPaths('wardstone');
+  const [a, b] = [map.starts[0], map.starts[7]];
+  const straight = Math.hypot(a.x - b.x, a.y - b.y) * 10;
+  assert.ok(start(0, 7) >= 1.8 * straight, `seat 7: ${start(0, 7)} by ground, ${straight.toFixed(0)} straight`);
+  assert.ok(start(0, 1) >= 700 && start(0, 7) >= 700, `neighbours ${start(0, 1)}, ${start(0, 7)}`);
+  const own = near.filter((n) => n.seats.length === 1 && n.seats[0] === 0).sort((x, y) => x.min - y.min)[0];
+  assert.ok(own && own.next - own.min >= 200, 'a natural inside the valley');
+  // eight basin bases inside the ring, none nearer than 35 tiles to any main
+  const c = map.w / 2;
+  const basin = near.filter((n) => Math.hypot(n.b.x - c, n.b.y - c) < 44);
+  assert.equal(basin.length, 8);
+  for (const n of basin) assert.ok(n.min >= 350, `basin base ${n.b.x},${n.b.y} only ${n.min} from a main`);
+});
 
 test('buildMap builds a description without caching it; getMap caches the same result', () => {
   assert.notEqual(buildMap('t_octa', FIXTURES.t_octa), buildMap('t_octa', FIXTURES.t_octa), 'not cached');

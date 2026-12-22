@@ -80,23 +80,59 @@ Basin (seeds 1-4, tactics off); the tactics bring it to 92 %.
   desync).
 - **Desync hashes are not kept** (the last 64 turns' reports start empty after a restart).
 
-## 8-player maps (Lantern Meres, The Sluiceworks, Cinder Saltire)
+## 8-player maps (Lantern Meres, The Sluiceworks, Cinder Saltire, Basalt Floes, Heather Folds, Wardstone Ring)
 
 - **Untested on people and on phones.** The maps were checked with the map tests, AI-vs-AI games and screenshots in
   headless Chrome. Still open: a real 8-seat online game (the lockstep runs at the pace of the slowest browser, and a
   late joiner fast-forwards the whole history: a 15-minute 8-player game is about 18,000 ticks), the frame rate
   of a 160×160 map with 7 computers on a phone, and memory on iPad Safari (terrain chunks at 160×160 are 25 canvases
-  of 768×768 px, about 59 MB, and the lava heat-pulse frames of Cinder Saltire another 17 MB once every lava cell has
-  been seen; nothing is evicted. Halving `MR` or `NF` in `terrain-anim.js` would cut the lava part, at some cost in looks).
+  of 768×768 px, about 59 MB, and the lava heat-pulse frames of Cinder Saltire another 19 MB once every lava cell has
+  been seen; nothing is evicted. Halving `MR` or `NF` in `terrain-anim.js` would cut the lava part, at some cost
+  in looks). Basalt Floes has the most lava: its seams touch 140 of the 8×8 animation cells (Cinder Saltire 92, each
+  cell 80×80 px × 8 frames, about 0.2 MB), so its heat-pulse frames need about 29 MB. The seams already line up with
+  the cell grid, so a layout change would not save much. The first far-zoom pass over the Floes centre builds many
+  cells at once (two per frame), with single frames up to 18 ms against 11-12 ms on the other 160×160 maps.
+- **Keep 8-player maps at 160×160 or smaller.** Terrain chunks are 32 tiles and every chunk canvas is full size
+  (`newChunkCanvas`: `CHUNK * TS`), so any size up to 160 needs 25 chunk canvases (about 59 MB) but 168 needs 36
+  (about 85 MB, 44 % more). Wardstone Ring was drawn at 168 and shrunk to 160 for this.
+- **Seat effects in AI games, not yet explained:** the maps are exactly symmetric (`test/maps.test.js`), so a seat
+  that wins more often points at the engine or the AI (seat order, think order, ties), never at a map. The first
+  validation games rotated factions with the seat (`FACTION_IDS[(seat + seed) % 3]`), so seat i and seat i + 4 never
+  shared a faction and seat and faction effects could not be told apart; those runs showed seats 4-7 winning the
+  2v2v2v2 games on Heather Folds and seats 1 and 2 winning 20 of 37 free-for-alls. A rerun with every seat on one
+  faction (`aimatch --p forge:normal,...` × 8, 2026-12-22): the free-for-alls spread out (18 games on the three newer
+  maps: seats 0-7 won 5, 0, 3, 3, 1, 2, 2, 2), but in 2v2v2v2 on Heather Folds the pair in seats 2+3 won 6 of 10 and
+  seats 0+1 none (6 games here, seeds 3-4 with each faction: 0, 3, 1, 2 for pairs 0+1 to 6+7; 4 in the review: 2+3 won
+  3, 4+5 one). Too few games to be sure; play more seeds, and look in `ai.js` or `game.js` (target choice and
+  tie-breaks by seat) before reading seat results of team games as balance.
 - **Computer players and many foes:** the expansion check compares the computer's army with the strongest of all its
   foes, so on an 8-player map a far-away rival holds an expansion back as much as a neighbour does. AIs still take
-  their second base by minute 6 to 7 (`aimatch`, all three maps, free-for-all and 2v2v2v2), and a Normal AI takes a
-  third only after 11 minutes on any map. Targets are picked by straight-line distance, which can send an army the
-  long way round the lakes of Lantern Meres. Changing either touches `ai.js`, which the campaign also uses.
+  their second base by minute 6 to 7 (`aimatch`, the first three maps, free-for-all and 2v2v2v2; 7:00 to 7:45 on the
+  three newer maps in most games), and a Normal AI takes a third only after 11 minutes on any map. Targets are picked
+  by straight-line distance, which can send an army the long way round the lakes of Lantern Meres. Changing either
+  touches `ai.js`, which the campaign also uses.
 - **Map risks named by the design review:** Lantern Meres is mostly water, so air units and drops may be strong;
   The Sluiceworks' pocket natural behind the ramp invites turtling; on Cinder Saltire a free-for-all of 5 or more puts
   rivals on the same plateau (27 path tiles, open ground; the map is described as a pairs map rather than given a rock
   spine), and one ford per front can stall a game.
+- **Basalt Floes (free-for-all):** no natural is private, so every expansion is a fight with a neighbour from the
+  start, which may punish a slow opening hard. Air units and drops ignore the seams. Normal computers rarely go for
+  the inner axis plates by the centre (one hub there, at minute 11, in two games checked); they take the edge, inner
+  diagonal and corner plates first.
+- **Heather Folds (pairs):** in a free-for-all team-mate seats are 31 path tiles apart, and AI free-for-alls
+  knocked a seat out as early as 6:30 to 7:45; it is described as a pairs map (the blurb says so), best with 4 or
+  fewer players in a free-for-all. A free-for-all of 5 to 7 (`ORDER8`, as on Cinder Saltire) or a 3v3 puts rivals
+  in one fold, and a 4-seat game puts one player in each fold, so team-mates of a 2v2 start in neighbouring folds;
+  making `startOrder` team-aware would fix both maps. Team games are short (Hard 2v2v2v2 and 4v4 ended at 10 to
+  11:30), as the map is the smallest. Every route between two pairs is 3-4 tiles wide (no 5×5 block passes), as
+  tight as Lantern Meres: if fronts should be wider, shrink the tarn (`c: [68, 68, 9]` to radius 7.5-8) or move
+  the `s: [52, 62, 56, 57, 1.8]` rock away from it, then rerun the map tests and the AI games.
+- **Wardstone Ring:** one gate of about 5 tiles and one pass of about 8 tiles per valley invite turtling; a winning
+  army in the open basin can reach every gate; air units and drops ignore the walls. Lumen won 4 of its first 6 AI
+  free-for-alls, but factions there rotated with the seat (see the seat effects above), so that says nothing about
+  faction balance yet. Computers rank expansions by straight-line distance (`wantHub` in `ai.js`): with empty
+  starts, the main of an empty neighbouring valley (38 tiles away in a straight line, 75 by ground through two gates)
+  ranks ahead of the corner pocket (48 straight, about 39 by ground), which sends an AI's fourth base the long way.
 - **Skirmish rows on phones** wrap to two lines (about 110 px each) when a seat is filled; with 8 filled seats the
   list scrolls under the sticky Start button.
 
@@ -206,11 +242,11 @@ smoke from damaged structures just off screen. What is left:
 - **Weaker team colour on a few Thornkin structures:** the Bone Pit, Wasp Spire, Brood Nest and Sap Well show the
   team colour on 13-16 % of the sprite (`window.__riftArt.coverage()`), the rest 20-50 %. Bone and flesh are their
   identity; more chitin plates would close the gap.
-- **Lava hides yellow and orange:** on Cinder Saltire's lava fields a yellow or orange unit loses contrast. Units
-  rarely stand there, but flyers cross it. The Lumen Glider used to read as plain white there (team colour only in
-  thin trims); it now has team-coloured wing panels (31 % → 63 % team colour, the Lancer 35 % → 53 % with flank
-  plates), so an orange Glider reads as orange, though orange on orange stays low-contrast. A dark rim under air
-  units over lava would be the next step.
+- **Lava hides yellow and orange:** on the lava of Cinder Saltire and Basalt Floes (the most lava; every bridge there
+  runs between two seams) a yellow or orange unit loses contrast. Units rarely stand on lava, but flyers cross it. The
+  Lumen Glider used to read as plain white there (team colour only in thin trims); it now has team-coloured wing
+  panels (31 % → 63 % team colour, the Lancer 35 % → 53 % with flank plates), so an orange Glider reads as orange,
+  though orange on orange stays low-contrast. A dark rim under air units over lava would be the next step.
 - **The far-zoom look is all one colour:** under 20 px per tile a unit is washed in its team colour, so units of one
   player differ only by shape; watch whether players miss the faction materials (pearl, bone, steel) at that zoom.
 - **Old saved battles keep their colours:** a resumed campaign battle or tutorial stored before the new palette keeps

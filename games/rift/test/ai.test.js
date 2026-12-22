@@ -4,6 +4,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createGame, applyCommand, step, hashGame, TYPES, _test } from '../src/sim/game.js';
+import { MAP_IDS, MAP_INFO } from '../src/sim/maps.js';
 
 const MIN = 1200; // ticks per game minute
 
@@ -83,7 +84,7 @@ test('4-player free-for-all on winds runs; every AI builds an economy and an arm
 });
 
 // a short smoke game per 8-player map (full games and their timing: scripts/aimatch.mjs, docs/TEST_PLAN.md)
-for (const map of ['meres', 'sluice', 'saltire']) {
+for (const map of MAP_IDS.filter((id) => MAP_INFO[id].players === 8)) {
   test(`8 computer players on ${map}: every one mines, builds and trains in the first minute; state stays integral`, () => {
     const levels = ['normal', 'easy', 'hard', 'normal'];
     const g = createGame({ seed: 3, map, players: Array.from({ length: 8 }, (_, i) => p(['forge', 'thorn', 'lumen'][i % 3], levels[i % 4])) });

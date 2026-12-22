@@ -12,11 +12,16 @@ lost their base and hides what is left. Play single player against 1–7 compute
 (Easy, Normal, Hard), or online with 2–8 seats mixing friends and computer players in any team split.
 All factions, units, art, maps and sounds are original.
 
-**Maps:** 13 symmetric maps. Ember Basin, Ashen Crossing, Four Winds and the seven campaign maps hold 2 or 4
-players. Three larger maps hold 8 players, for free-for-all, 4v4 or four teams of two: Lantern Meres (144×144, home
-islands linked by causeways), The Sluiceworks (144×144, raised yards around a moated island) and Cinder Saltire
+**Maps:** 16 symmetric maps. Ember Basin, Ashen Crossing, Four Winds and the seven campaign maps hold 2 or 4
+players. Six larger maps hold 8 players, for free-for-all, 4v4 or four teams of two: Lantern Meres (144×144, home
+islands linked by causeways), The Sluiceworks (144×144, raised yards around a moated island), Cinder Saltire
 (160×160, four plateaus split by a cross of lava; made for pairs, since with 5 or more players in a free-for-all
-rivals start 27 tiles apart on a shared plateau). With fewer players than starts, the starts spread out evenly.
+rivals start 27 tiles apart on a shared plateau), Basalt Floes (160×160, a lava field cut into 25 plates by molten
+seams; made for free-for-all: no natural is private, every expansion is shared with a neighbour), Heather Folds
+(136×136, the smallest: four pairs in corner folds parted by rock ridges; a pairs map, since team-mates start 31
+tiles apart, so a free-for-all suits 4 or fewer) and Wardstone Ring (160×160, eight walled valleys around a ring of
+stone, each with one gate to the open basin and a narrow pass to a corner pocket). With fewer players than starts,
+the starts spread out evenly.
 
 **Campaign, "The Cinder Reach":** a single-player Forge Union story campaign. It opens with a tutorial battle
 (Kettle Yard) that teaches the controls step by step, then moves to a turn-based star map of 14 systems. Each turn

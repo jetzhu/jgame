@@ -125,6 +125,48 @@ const DEFS = {
     ],
     bases: [{ cx: 64, cy: 12, dir: 0, main: true }, { cx: 66, cy: 42, dir: 6 }, { cx: 35, cy: 12, dir: 0 }, { cx: 62, cy: 62, dir: 7 }],
   },
+  // Molten seams (4 tiles wide) on the lines 34, 66, 94 and 126 cut the field into a 5 x 5 grid of plates. The main
+  // plate bridges to the corner plate, the edge plate (both shared with a neighbour) and the inner diagonal plate;
+  // the edge plate leads on to the inner axis plate and the open centre. No natural is private. Small outcrops on the
+  // seam banks break up the straight edges.
+  floes: {
+    name: 'Basalt Floes', w: 160, h: 160, sym: 8, players: 8, theme: 'duel',
+    blurb: 'A cooled lava field split by molten seams into 25 plates, made for free-for-all. No natural is private: each main bridges to plates shared with its neighbours; inner plates lead to the open centre.',
+    feats: [
+      { s: [0, 34, 34, 34, 2, WATER] }, { s: [0, 66, 66, 66, 2, WATER] }, { s: [34, 34, 34, 80, 2, WATER] }, { s: [66, 66, 66, 80, 2, WATER] },
+      { s: [22, 30, 22, 38, 4, GROUND] }, { s: [20, 62, 20, 70, 4, GROUND] }, { s: [30, 80, 38, 80, 4, GROUND] },
+      { s: [50, 62, 50, 70, 3.5, GROUND] }, { s: [62, 80, 70, 80, 4, GROUND] }, { s: [30, 56, 38, 56, 3, GROUND] },
+      { c: [80, 80, 5, WATER] },
+      { c: [34, 34, 3.5, ROCK] }, { c: [34, 66, 3, ROCK] }, { c: [66, 66, 3.5, ROCK] },
+      { c: [27, 42, 2, ROCK] }, { c: [27, 72, 1.8, ROCK] }, { c: [25, 8, 2, ROCK] }, { c: [58, 70, 1.8, ROCK] }, { c: [42, 40, 2, ROCK] },
+      { c: [8, 31.5, 1.6, ROCK] }, { c: [37.5, 45, 1.5, ROCK] }, { c: [40, 63.5, 1.6, ROCK] }, { c: [11, 68.5, 1.5, ROCK] },
+    ],
+    bases: [{ cx: 15, cy: 52, dir: 6, main: true }, { cx: 15, cy: 15, dir: 7 }, { cx: 14, cy: 80, dir: 6 }, { cx: 49, cy: 49, dir: 7 }, { cx: 50, cy: 80, dir: 6 }],
+  },
+  // Pairs (seats 2i, 2i + 1) at the mouth of a corner fold: a natural each behind, a shared forward base on the
+  // diagonal in front. Rock ridges from each edge midline part the folds, leaving a narrow path along the edge.
+  folds: {
+    name: 'Heather Folds', w: 136, h: 136, sym: 8, players: 8, theme: 'winds',
+    blurb: 'Four pairs of team-mates in corner folds: made for teams of two, 4v4 or a free-for-all of up to four. A natural each, a shared base in front, and rock ridges with narrow lanes between the folds.',
+    feats: [
+      { s: [12, 68, 34, 68, 7, ROCK] }, { c: [0, 0, 10, ROCK] }, { s: [8, 8, 19, 19, 2, ROCK] },
+      { c: [68, 68, 9, WATER] }, { s: [52, 62, 56, 57, 1.8, ROCK] }, { c: [60, 36, 2.5, ROCK] }, { c: [36, 58, 2.2, ROCK] },
+    ],
+    bases: [{ cx: 22, cy: 44, dir: 7, main: true }, { cx: 10, cy: 23, dir: 6 }, { cx: 50, cy: 50, dir: 7 }, { cx: 50, cy: 68, dir: 6 }],
+  },
+  // A stone ring (radius 44.5 to 49.5) walls eight valleys off the basin. Each valley has one gate to the basin and
+  // a narrow pass to the corner pocket it shares with one neighbour; walls on the axes and diagonals part the valleys.
+  wardstone: {
+    name: 'Wardstone Ring', w: 160, h: 160, sym: 8, players: 8, theme: 'crossing',
+    blurb: 'Eight walled valleys around a ring of standing stone. Each valley has one gate to the open basin, which holds eight more bases, and a narrow pass to a corner pocket shared with one neighbour.',
+    feats: [
+      { c: [80, 80, 49.5, ROCK] }, { c: [80, 80, 44.5, GROUND] },
+      { s: [1, 80, 32, 80, 2.2, ROCK] }, { s: [26, 26, 47, 47, 2.2, ROCK] }, { s: [1, 27, 14, 27, 2, ROCK] },
+      { s: [41, 64, 30, 59.5, 3, GROUND] },
+      { c: [80, 80, 5, WATER] }, { c: [61, 70, 2.2, ROCK] }, { c: [29, 50, 2.5, ROCK] },
+    ],
+    bases: [{ cx: 15, cy: 61, dir: 6, main: true }, { cx: 17, cy: 39, dir: 6 }, { cx: 13, cy: 13, dir: 7 }, { cx: 47, cy: 80, dir: 6 }, { cx: 57, cy: 57, dir: 7 }],
+  },
   // Campaign battlefields (docs/CAMPAIGN.md 3.5); also offered in skirmish and online play.
   kettle: {
     name: 'Kettle Yard', w: 64, h: 64, sym: 2, players: 2, theme: 'crossing',

@@ -7,7 +7,7 @@ None of them need a network or a browser.
 | Suite | File | What it proves | Requirements |
 |---|---|---|---|
 | Data | `test/data.test.js` | every reference (`req`, `trains`, `builds`, faction slots) exists; every unit is reachable through the tech tree from the starting base; numbers are positive integers; each faction has the full G1 roster | G1, G5 |
-| Maps | `test/maps.test.js` | exact symmetry (every turn, and the mirrors on 8-player maps) of terrain, resources, bases and starts; fewer players than starts spread out evenly (2, 3, 4 seats on 8-player maps); all starts mutually reachable by ground; every base has room for its hub and is reachable; resources don't overlap; every map (the seven campaign maps too) names a known theme | G11, CA14 |
+| Maps | `test/maps.test.js` | exact symmetry (every turn, and the mirrors on 8-player maps) of terrain, resources, bases and starts; fewer players than starts spread out evenly (2, 3, 4 seats on 8-player maps); all starts mutually reachable by ground; every base has room for its hub and is reachable; resources don't overlap; every map (the seven campaign maps too) names a known theme; the design rule of each newer 8-player map, from ground paths between hub squares (Basalt Floes: no private natural, every expansion equally near two starts; Heather Folds: team-mates close and everyone else far, a natural each and a shared forward base per pair; Wardstone Ring: walled valleys, neighbours far by ground, eight basin bases) | G11, CA14 |
 | Pathfinding | `test/path.test.js` | flow-field distances on hand-made grids, no corner cutting, cache invalidation when the grid changes, steering; lazy fields read the same values as complete ones, also across grid changes; maps over 128×128 get the bigger cache, the 40-tick grace and the smaller build budget | N2 |
 | Workers through own structures | `test/worker-pass.test.js` | seat views: own structures walkable for that seat only, resources and terrain block everyone, the owner's view never invalidates on its own construction, unfinished fields keep their grid; an Engineer walled in by its own ring walks out and builds outside while a Rifleman and another seat's worker stay in; a worker stops and stays inside its own structure, an enemy one never enters; melee attackers never stall on a worker inside its structure (they bite it from the wall or hit the structure; an attack order on it turns on the structure; ranged units still shoot it); own workers step out of a new structure's footprint; separation never pushes a non-worker into a structure; views change no result (determinism) | N2 |
 | Economy | `test/economy.test.js` | gather/deliver cycles, income per worker in range, extractors (one worker inside at a time), node depletion and re-targeting, return order, rally to resources | G3 |
@@ -52,6 +52,21 @@ an idle machine the worst minute should stay near 4 ms per tick (the browser als
 Reference, 2026-12-15, 3 seeds per map on a busy 4-core host: every game ended in 13 to 19 minutes; worst minute
 3.0 to 4.1 ms of CPU per tick, 7 to 12 ms of wall time while other jobs shared the CPU. Use `--teams 0,0,1,1,2,2,3,3`
 for four teams of two.
+Reference for the three newer maps, 2026-12-22, two games at a time on the shared host, 30-minute cap: 8 Normal and 8
+Hard computers in a free-for-all, seeds 1-3 each, on Basalt Floes, Heather Folds and Wardstone Ring, beside Cinder
+Saltire and The Sluiceworks played the same way; on Heather Folds also 2v2v2v2 and 4v4 (seeds 1-2, both levels), and 4
+more on Basalt Floes after its outcrops were added. These rotated factions with the seat (faction number seat + seed,
+modulo 3), so neither seat nor faction results can be read from them. All 42 games ended with a winner, in 10:09 to
+20:45 (newer maps 10:09 to 17:55, the shortest the team games on Heather Folds); Normal seats took their second base
+at 7:00 to 7:45 in most games, Hard ones mostly at 9:30 to 10:30 (7:30 to 9:50 on Heather Folds), and only 2 to 5 of 8
+Hard seats before the first knockouts, as on the older maps. Average 0.6 to 1.1 ms per tick and worst minute 1.0 to
+2.5 ms on the newer maps against 0.7 to 0.9 and 1.5 to 1.9 on the older two; units without progress on a move for 30 s
+(mostly fighting on an attack-move) 0 to 12 per game, as on the older maps (0 to 10). Heather Folds' naturals then
+moved one tile, from (10, 22) to (10, 23), and the games below use the final maps. Then, with every seat on one
+faction (`--p forge:normal,...` × 8, each faction in turn): 18 Normal free-for-alls (seeds 1-2 per map and faction)
+all ended, in 12:28 to 26:16, with winners spread over the seats (5, 0, 3, 3, 1, 2, 2, 2 for seats 0-7); in 6 Normal
+2v2v2v2 games on Heather Folds (seeds 3-4) seats 2+3 won 3, 6+7 won 2, 4+5 won 1 and 0+1 none, a possible seat effect
+of the AI or the engine recorded in `BACKLOG.md`. Average 0.55 to 0.96 ms per tick, worst minute up to 2.2 ms.
 
 **Campaign balance.** `node scripts/campaignsim.mjs` (not in CI; at most `--jobs 3` on the shared host) plays
 campaign battles with a stand-in in the commander's seat, with two profiles (default and patient; the better one
@@ -66,13 +81,13 @@ counts). After changing any number in `src/campaign/map.js` or a kit rule in `se
 
 ## Manual checklist (before a release with UI changes)
 
-1. Skirmish on each map against 1–7 computer players (on an 8-player map at phone width too: 8 short rows, teams
-   1–8, the colour swatch cycles through free colours). Watch the frame rate on Cinder Saltire (160×160) with 7
-   computers in the late game. Check the camera (edges, arrows, minimap, wheel zoom), box and
-   double-click selection, control groups, the build menu, placement ghost colours, rally points, and research.
-   Range rings: hover an enemy tower (also one remembered in the fog), hold Alt (no browser menu bar on Windows or
-   Linux), place a Habitat next to a known enemy tower (orange), and the menu's Range rings and Sight rings settings
-   (kept after a reload); on a tablet the Rings toggle and the info card's ring.
+1. Skirmish on each map against 1–7 computer players (on an 8-player map at phone width too: 8 short rows, teams 1–8,
+   the colour swatch cycles through free colours). Watch the frame rate on Cinder Saltire and Basalt Floes (160×160,
+   the most lava) with 7 computers in the late game. Check the camera (edges, arrows, minimap, wheel zoom), box and
+   double-click selection, control groups, the build menu, placement ghost colours, rally points, and research. Range
+   rings: hover an enemy tower (also one remembered in the fog), hold Alt (no browser menu bar on Windows or Linux),
+   place a Habitat next to a known enemy tower (orange), and the menu's Range rings and Sight rings settings (kept
+   after a reload); on a tablet the Rings toggle and the info card's ring.
 2. Online: two browsers (or a normal and a private window). Create, join by link, change faction and colour, add a
    computer seat, start. Orders show up on both screens. Reload one tab mid-game: it catches up and keeps its seat.
    Close it for good: after 2 minutes a computer takes over. With a local `RIFT_DATA=/tmp/rd node server.js`, stop

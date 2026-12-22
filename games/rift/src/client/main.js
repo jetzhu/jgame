@@ -297,7 +297,7 @@ function whoSelect(cur, withOpen) {
 }
 
 function renderMaps(box, current, onPick, disabled) {
-  // thirteen maps: the list scrolls on its own so the player rows below stay in view, and keeps its place on a re-render.
+  // sixteen maps: the list scrolls on its own so the player rows below stay in view, and keeps its place on a re-render.
   // Shorter on maps with many seats, so the rows below still show.
   const top = box.scrollTop, fresh = !box.childElementCount;
   box.style.maxHeight = MAP_INFO[current] && MAP_INFO[current].players > 4 ? 'min(300px, 32vh)' : 'min(400px, 48vh)';
@@ -329,7 +329,8 @@ function drawMapThumb(c, id) {
   const img = g.createImageData(m.w, m.h);
   for (let i = 0; i < m.w * m.h; i++) {
     const t = m.tiles[i];
-    const col = t === 1 ? [70, 66, 60] : t === 2 ? (th === 'duel' ? [220, 100, 30] : [40, 100, 140]) : th === 'duel' ? [110, 72, 54] : th === 'winds' ? [116, 108, 70] : [86, 88, 82];
+    // rock: dark, except on the grey industrial ground, where the map's light stone reads only when drawn lighter
+    const col = t === 1 ? (th === 'crossing' ? [140, 138, 130] : [70, 66, 60]) : t === 2 ? (th === 'duel' ? [220, 100, 30] : [40, 100, 140]) : th === 'duel' ? [110, 72, 54] : th === 'winds' ? [116, 108, 70] : [86, 88, 82];
     img.data.set([...col, 255], i * 4);
   }
   const tmp = document.createElement('canvas');
