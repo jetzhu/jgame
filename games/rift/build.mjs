@@ -10,6 +10,22 @@ const root = path.dirname(new URL(import.meta.url).pathname); // games/rift
 const repoRoot = path.resolve(root, '../..');
 const out = (p) => path.join(root, 'public', p);
 
+// Simulation version: a hash of everything a lockstep replay depends on, baked into the bundle as __RIFT_SIM__
+// (SIM_VERSION in session.js): every file under src/sim, and src/client/session.js, whose NetSession applies each
+// turn's commands and steps the sim. Online rooms keep the version they were created with and refuse a page with
+// another one: after a deploy, a reloaded page must not replay an older game with other code (DESIGN.md §3, "Versions").
+const LOCKSTEP_FILES = ['src/client/session.js'];
+function simVersion() {
+  const h = crypto.createHash('sha256');
+  const walk = (d) =>
+    fs.readdirSync(d, { withFileTypes: true })
+      .sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0))
+      .flatMap((e) => (e.isDirectory() ? walk(path.join(d, e.name)) : [path.join(d, e.name)]));
+  for (const f of [...walk(path.join(root, 'src/sim')), ...LOCKSTEP_FILES.map((f) => path.join(root, f))]) h.update(`${path.relative(root, f)}\0`).update(fs.readFileSync(f)).update('\0');
+  return h.digest('hex').slice(0, 12);
+}
+const sim = simVersion();
+
 await build({
   entryPoints: { app: path.join(root, 'src/client/main.js'), about: path.join(root, 'src/client/about.js') },
   bundle: true,
@@ -17,6 +33,7 @@ await build({
   sourcemap: true,
   format: 'esm',
   target: ['es2020'],
+  define: { __RIFT_SIM__: JSON.stringify(sim) },
   outdir: path.join(root, 'public'),
   logLevel: 'info',
 });
@@ -43,4 +60,4 @@ execFileSync('tar', [
   ...['README.md', 'package.json', 'package-lock.json', 'build.mjs', 'server.js', 'src', 'test', 'docs', 'scripts'].map(g),
   ...['index.html', 'about.html', 'style.css', 'starmap.css', 'favicon.svg', 'manifest.json', 'icon-180.png', 'icon-192.png', 'icon-512.png'].map((f) => g(`public/${f}`)),
 ]);
-console.log('build ok', v);
+console.log('build ok', v, 'sim', sim);

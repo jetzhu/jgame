@@ -4,6 +4,7 @@
 //   RIFT_URL=https://jgame.duckdns.org/rift_command/ npm run e2e   # against the live site
 // Options: CHROME=/path/to/chrome, SHOTS=dir (save screenshots).
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { sleep, startServer, startChrome } from './cdp.mjs';
@@ -11,7 +12,10 @@ import { sleep, startServer, startChrome } from './cdp.mjs';
 const here = path.dirname(fileURLToPath(import.meta.url));
 const SHOTS = process.env.SHOTS || '';
 
-const server = process.env.RIFT_URL ? { base: process.env.RIFT_URL, stop() {} } : await startServer();
+// our own server keeps its online games in a temp RIFT_DATA, so a step can restart it like a deploy does
+const DATA = process.env.RIFT_URL ? '' : fs.mkdtempSync(path.join(os.tmpdir(), 'rift-e2e-data-'));
+if (DATA) process.on('exit', () => fs.rmSync(DATA, { recursive: true, force: true }));
+let server = process.env.RIFT_URL ? { base: process.env.RIFT_URL, stop() {} } : await startServer({ env: { RIFT_DATA: DATA } });
 const base = server.base;
 const chrome = await startChrome();
 
@@ -564,6 +568,49 @@ await step('online: the connection drops, the banner shows, reconnecting gives b
   const w = await js(`[!!${S}.session, ${S}.session && ${S}.session.seat, document.getElementById('online').hidden, ${S}.session && ${S}.session.game.tick]`);
   if (!w[0] || w[1] !== -1 || !w[2]) throw new Error(`watcher not watching after the reconnect: ${JSON.stringify(w)}`);
   await waitFor(`${S}.session && ${S}.session.game.tick > ${w[3] + 20}`, 5000, 'watcher: the game runs on');
+  await js(`(() => { document.getElementById('menuBtn').click(); document.getElementById('menuQuit').click(); })()`);
+  await waitFor(`!document.getElementById('online').hidden`, 3000, 'back to the online screen');
+});
+await step('online: the server restarts (a deploy): the notice shows, the page reconnects and the game goes on', async () => {
+  if (!DATA) throw new Error('needs its own server (not RIFT_URL)');
+  const S = 'window.__rift.S';
+  await open('#debug');
+  await click('#btnOnline');
+  await waitFor('document.getElementById("netState").className === "ok"', 8000, 'connected');
+  await click('#btnCreate');
+  await waitFor('!document.getElementById("lobby").hidden', 5000, 'lobby');
+  await js(`(() => { const s = document.querySelector('#lobbySeats .prow:nth-child(2) select[data-k=kind]'); s.value = 'ai:normal'; s.dispatchEvent(new Event('change')); })()`);
+  await waitFor(`document.querySelectorAll('#lobbySeats .prow select[data-k=faction]').length >= 2`, 5000, 'AI seat');
+  await click('#btnStart');
+  await waitFor(`${S}.session && ${S}.session.online && ${S}.session.game.tick > 40`, 10000, 'online ticks');
+  const room = await js(`${S}.room.id`);
+  // a hold order before the restart
+  const id = await js(`(() => { const s = ${S}.session; const e = s.game.ents.find((x) => !x.dead && x.owner === s.seat && window.__rift.TYPES[x.t].kind === 'unit'); return e.id; })()`);
+  await js(`${S}.session.send({ t: 'hold', ids: [${id}] })`);
+  await waitFor(`(() => { const e = ${S}.session.game.ents.find((x) => x.id === ${id}); return e && e.orders[0] && e.orders[0].k === 'hold'; })()`, 5000, 'the hold order applied');
+  // SIGTERM, then the same port again with the same data dir (deploy/deploy.sh restarts the unit)
+  const port = new URL(base).port;
+  await server.stop();
+  await waitFor(`!document.getElementById('netBanner').hidden && /Server restarting/.test(document.getElementById('netBanner').textContent)`, 5000, 'the restart banner');
+  const t0 = await js(`${S}.session.game.tick`);
+  await shot('restart-banner');
+  await sleep(1000);
+  server = await startServer({ port, env: { RIFT_DATA: DATA } });
+  await waitFor(`document.getElementById('netBanner').hidden && document.getElementById("netState").className === "ok"`, 15000, 'reconnected after the restart');
+  await waitFor(`${S}.room && ${S}.room.id === '${room}' && !${S}.room.paused && ${S}.room.seats[0].kind === 'human' && ${S}.room.seats[0].connected`, 5000, 'the same game, our seat, running');
+  await waitFor(`${S}.session.game.tick > ${t0 + 40}`, 8000, 'the game goes on');
+  const same = await js(`(() => { const e = ${S}.session.game.ents.find((x) => x.id === ${id}); return !!e; })()`);
+  if (!same) throw new Error('the unit from before the restart is gone');
+  // our orders still work: move the same unit away
+  await js(`(() => { const s = ${S}.session; const e = s.game.ents.find((x) => x.id === ${id}); s.send({ t: 'move', ids: [${id}], x: e.x + 512, y: e.y, q: false }); })()`);
+  await waitFor(`(() => { const e = ${S}.session.game.ents.find((x) => x.id === ${id}); return e && e.orders[0] && e.orders[0].k === 'move'; })()`, 5000, 'a move order after the restart');
+  // and the game is still the same one on the server: a reload (same version) catches up into the same seat
+  await chrome.send('Page.navigate', { url: 'about:blank' });
+  await waitFor(`location.href === 'about:blank'`, 5000, 'about:blank');
+  await open(`#room=${room}&debug`);
+  await waitFor(`${S}.session && ${S}.session.online && ${S}.ui && ${S}.session.seat === 0 && document.getElementById('loading').hidden`, 15000, 'back in the game after a reload');
+  const t1 = await js(`${S}.session.game.tick`);
+  if (t1 < t0) throw new Error(`the reloaded game is behind the restart: ${t1} < ${t0}`);
   await js(`(() => { document.getElementById('menuBtn').click(); document.getElementById('menuQuit').click(); })()`);
   await waitFor(`!document.getElementById('online').hidden`, 3000, 'back to the online screen');
 });

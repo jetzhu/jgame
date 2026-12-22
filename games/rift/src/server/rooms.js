@@ -5,6 +5,10 @@
 //
 // Transport-agnostic: connections are opaque keys, output goes through `send(conn, msg)`, and time comes from the
 // injected `now()`. The owner calls `tick()` often (server.js: every 25 ms; tests: a manual clock).
+//
+// With a `store` (RoomStore, src/server/store.js) running games survive a restart: every closed turn is appended to the
+// room's log before it is sent, the header follows room changes, and a new hub restores the rooms paused until their
+// players are back (TIMES.restartGrace). Lobbies, finished games and watchers are not kept.
 import crypto from 'node:crypto';
 import { FACTION_IDS, COLORS, SYSTEM_CMDS, aiName } from '../sim/data.js';
 import { MAP_INFO } from '../sim/maps.js';
@@ -31,7 +35,16 @@ export const TIMES = {
   empty: 120_000, // a room with no connected humans is removed after this
   finished: 5 * 60_000,
   maxGame: 2 * 3600_000,
+  restartGrace: 60_000, // a restored game waits this long for its players before the caretaker rules apply
 };
+
+/** Refusals when the page runs another simulation than the game (`sim` in hello, DESIGN.md §3 "Versions"). */
+export const VERSION_MSG = {
+  resume: "This game started on an older version of Rift Command and can't be resumed after reloading. Players who kept the page open can continue.",
+  watch: "This game runs on another version of Rift Command and can't be watched from this page.",
+  join: 'This game was created on another version of Rift Command. Reload the page (the host too) to play together.',
+};
+const HEADER_VERSION = 1;
 
 const AI_LEVELS = ['easy', 'normal', 'hard'];
 const ID_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
@@ -53,16 +66,20 @@ export class RoomHub {
    * @param {() => number} [o.now] milliseconds
    * @param {() => number} [o.random] uniform [0, 1) (room ids, seeds)
    * @param {(...a:any[]) => void} [o.log]
+   * @param {import('./store.js').RoomStore|null} [o.store] keep running games on disk (null: in memory only)
    */
-  constructor({ send, now = Date.now, random = Math.random, log = () => {} } = {}) {
+  constructor({ send, now = Date.now, random = Math.random, log = () => {}, store = null } = {}) {
     this.sendRaw = send;
     this.now = now;
     this.random = random;
     this.log = log;
-    this.clients = new Map(); // conn -> { conn, id: identity|null, cmdTokens, cmdAt, chatTokens, chatAt, rateWarnAt }
+    this.store = store;
+    this.stopped = false;
+    this.clients = new Map(); // conn -> { conn, id: identity|null, sim, cmdTokens, cmdAt, chatTokens, chatAt, rateWarnAt }
     this.ids = new Map(); // token -> identity { token, name, conn|null, room: roomId|null }
     this.rooms = new Map(); // id -> room
     this.startedAt = now();
+    if (store) this.restore();
   }
 
   // ------------------------------------------------------------------ transport entry points
@@ -70,12 +87,13 @@ export class RoomHub {
   connect(conn) {
     if (!this.clients.has(conn)) {
       const t = this.now();
-      this.clients.set(conn, { conn, id: null, cmdTokens: LIMITS.cmdPerSec, cmdAt: t, chatTokens: LIMITS.chatBurst, chatAt: t, rateWarnAt: -1e15 });
+      this.clients.set(conn, { conn, id: null, sim: '', cmdTokens: LIMITS.cmdPerSec, cmdAt: t, chatTokens: LIMITS.chatBurst, chatAt: t, rateWarnAt: -1e15 });
     }
   }
 
   /** Handle one message (an object, or a JSON string). Never throws. */
   message(conn, msg) {
+    if (this.stopped) return;
     try {
       if (!this.clients.has(conn)) this.connect(conn);
       if (typeof msg === 'string') {
@@ -93,6 +111,7 @@ export class RoomHub {
   }
 
   disconnect(conn) {
+    if (this.stopped) return;
     try {
       const cl = this.clients.get(conn);
       if (!cl) return;
@@ -127,10 +146,19 @@ export class RoomHub {
 
   /** Close due turns, let a computer cover seats dropped for TIMES.caretaker and remove stale rooms. Call often. */
   tick() {
+    if (this.stopped) return;
     const now = this.now();
     for (const room of [...this.rooms.values()]) {
       try {
-        if (room.state === 'running') {
+        if (room.state === 'running' && room.paused) {
+          // restored after a restart: wait for the players (every human seat connected) or the grace period
+          if (room.seats.every((s) => s.kind !== 'human' || s.droppedAt == null)) this.resume(room, false);
+          else if (now >= room.resumeAt) this.resume(room, true);
+        }
+        // the header before the turns: a system command in the log (a computer taking a seat) never comes back
+        // without the seat change that queued it
+        if (room.dirty) this.persist(room);
+        if (room.state === 'running' && !room.paused) {
           let k = 0;
           while (room.state === 'running' && now >= room.nextTurnAt) {
             this.closeTurn(room);
@@ -159,10 +187,113 @@ export class RoomHub {
         ) {
           this.deleteRoom(room, 'expired');
         }
+        if (room.dirty) this.persist(room);
       } catch (e) {
         this.log('rift: tick error', e);
       }
     }
+  }
+
+  // ------------------------------------------------------------------ persistence (with a store)
+
+  /** The header of a running room: everything but the turns (in the log), watchers and connection state. */
+  record(room) {
+    return {
+      v: HEADER_VERSION,
+      id: room.id,
+      name: room.name,
+      host: room.host,
+      map: room.map,
+      public: room.public,
+      sim: room.sim,
+      createdAt: room.createdAt,
+      startedAt: room.startedAt,
+      setup: room.setup,
+      simSeatOf: room.simSeatOf,
+      seats: room.seats.map((s) => ({ kind: s.kind, token: s.token, name: s.name, faction: s.faction, team: s.team, color: s.color, ai: s.ai, claim: s.claim })),
+      overs: [...room.overs],
+      desynced: room.desynced,
+      // queued for turn pendingN: restored only if the log stops right before it (else that turn was closed already)
+      pending: room.pending,
+      pendingN: room.n,
+    };
+  }
+
+  /** Write the header of a running room now. */
+  persist(room) {
+    room.dirty = false;
+    if (this.store && room.state === 'running' && this.rooms.get(room.id) === room) this.store.saveHeader(room.id, this.record(room));
+  }
+
+  /** Rebuild the rooms the store kept, paused until their players are back. Broken entries are deleted. */
+  restore() {
+    const now = this.now();
+    let restored = 0;
+    // a game past its time limit is dropped before its log is read (it would be removed at the first tick anyway)
+    const keep = (h) => Number.isFinite(h.startedAt) && now - h.startedAt < TIMES.maxGame;
+    for (const { header: h, turns, n } of this.store.load(keep)) {
+      try {
+        if (
+          h.v !== HEADER_VERSION || !has(MAP_INFO, h.map) || !Array.isArray(h.seats) || !isObj(h.setup) || !Array.isArray(h.setup.players) ||
+          !Array.isArray(h.simSeatOf) || h.simSeatOf.length !== h.seats.length || !Number.isFinite(h.startedAt)
+        ) throw new Error('bad header');
+        if (this.rooms.size >= LIMITS.rooms) throw new Error('too many rooms');
+        const seats = h.seats.map((s) => ({
+          kind: s.kind, token: s.token ?? null, name: String(s.name ?? ''), faction: s.faction, team: s.team, color: s.color, ai: s.ai ?? null,
+          claim: s.claim ?? null, droppedAt: s.kind === 'human' ? now : null,
+        }));
+        const room = {
+          id: h.id, name: String(h.name ?? ''), host: h.host | 0, map: h.map, public: h.public === true, sim: typeof h.sim === 'string' ? h.sim : '',
+          state: 'running', seats, spectators: new Set(), createdAt: h.createdAt ?? h.startedAt, startedAt: h.startedAt, finishedAt: null,
+          emptySince: now, setup: h.setup, simSeatOf: h.simSeatOf, n, turns,
+          pending: h.pendingN === n && Array.isArray(h.pending) ? h.pending : [],
+          nextTurnAt: 0, hashes: new Map(), desynced: h.desynced === true, overs: new Set(Array.isArray(h.overs) ? h.overs : []),
+          paused: true, resumeAt: now + TIMES.restartGrace, dirty: false,
+        };
+        for (const s of seats) {
+          if (s.kind === 'human' && typeof s.token === 'string') this.ids.set(s.token, { token: s.token, name: s.name, conn: null, room: room.id });
+        }
+        this.rooms.set(room.id, room);
+        restored++;
+      } catch (e) {
+        this.log(`rift: dropping stored room ${h && h.id}: ${e.message}`);
+        if (h && typeof h.id === 'string') this.store.remove(h.id);
+      }
+    }
+    if (restored) this.log(`rift: restored ${restored} running game${restored === 1 ? '' : 's'}`);
+  }
+
+  /**
+   * A restored room starts its clock again: everyone is back, or TIMES.restartGrace passed (`late`): then a computer
+   * covers each seat still empty at once, as after any long drop, and the owner can claim it back.
+   */
+  resume(room, late) {
+    room.paused = false;
+    room.resumeAt = null;
+    room.nextTurnAt = this.now() + TURN_MS;
+    if (late) room.seats.forEach((s, li) => s.kind === 'human' && s.droppedAt != null && this.aiTakeover(room, li, true));
+    this.checkOver(room);
+    this.broadcastRoom(room);
+  }
+
+  /**
+   * The process is about to exit (SIGTERM): write every running room, close the files and tell the connections whose
+   * game comes back that the server restarts (clients show that instead of a lost connection). Without a store, or
+   * for a game the store dropped (a write failed), nothing comes back: those clients get no note and see the plain
+   * lost connection, then "the game ended". Nothing is handled afterwards.
+   */
+  shutdown() {
+    if (this.stopped) return;
+    if (this.store) {
+      for (const room of this.rooms.values()) if (room.state === 'running') this.persist(room);
+      this.store.close();
+      for (const cl of this.clients.values()) {
+        const room = cl.id && cl.id.room ? this.rooms.get(cl.id.room) : null;
+        if (room && room.state === 'running' && !this.store.keeps(room.id)) continue;
+        this.send(cl.conn, { t: 'note', k: 'restart' });
+      }
+    }
+    this.stopped = true;
   }
 
   stats() {
@@ -259,6 +390,7 @@ export class RoomHub {
       public: room.public,
       state: room.state,
       limit: this.peopleLimit(room),
+      ...(room.paused ? { paused: true } : {}),
       seats: room.seats.map((s) => {
         const v = { kind: s.kind, name: s.name, faction: s.faction, team: s.team, color: s.color, ai: s.ai };
         if (s.kind === 'human') v.connected = s.droppedAt == null;
@@ -278,6 +410,7 @@ export class RoomHub {
   }
 
   broadcastRoom(room) {
+    room.dirty = true; // every change of a room is broadcast: its header follows in the next tick()
     for (const [id] of this.members(room)) this.sendRoom(room, id);
   }
 
@@ -366,10 +499,20 @@ export class RoomHub {
     const conn = cl.conn;
     const name = cleanText(msg.name, LIMITS.name) || 'Player';
     const tok = typeof msg.token === 'string' && msg.token.length <= 64 ? msg.token : null;
+    cl.sim = typeof msg.sim === 'string' ? msg.sim.slice(0, 64) : '';
     let id = tok ? this.ids.get(tok) : null;
     // the owner of a seat a computer covers: its identity may be gone (deleted when the computer took over); recreate
     // it bound to that room so the seat comes back below
-    const claim = tok && (!id || !id.room) ? this.findClaim(tok) : null;
+    let claim = tok && (!id || !id.room) ? this.findClaim(tok) : null;
+    const target = claim ? claim.room : id && id.room ? this.rooms.get(id.room) : null;
+    if (target && target.state !== 'lobby' && target.sim !== cl.sim && !(id && cl.id === id)) {
+      // a page with another simulation (reloaded after an update) would desync replaying this game: refuse, and go on
+      // as a new player; the seat keeps waiting for a page that still runs the game's version
+      const seated = claim || this.seatOf(target, tok) >= 0;
+      this.send(conn, { t: 'error', code: 'version', msg: seated ? VERSION_MSG.resume : VERSION_MSG.watch, of: 'hello', room: target.id });
+      id = null;
+      claim = null;
+    }
     if (claim && !id) {
       id = { token: tok, name, conn: null, room: claim.room.id };
       this.ids.set(tok, id);
@@ -456,6 +599,7 @@ export class RoomHub {
       host: 0,
       map,
       public: msg.public === true,
+      sim: cl.sim, // the simulation version of the creator's page: every member must run the same one
       state: 'lobby',
       seats: Array.from({ length: n }, (_, i) => this.defaultSeat(i)),
       spectators: new Set(),
@@ -489,6 +633,9 @@ export class RoomHub {
       this.sendRoom(room, id);
       if (room.state !== 'lobby') this.sendHistory(room, id);
       return;
+    }
+    if (room.sim !== cl.sim) {
+      return this.send(conn, { t: 'error', code: 'version', msg: room.state === 'lobby' ? VERSION_MSG.join : VERSION_MSG.watch, of: 'join', room: room.id });
     }
     if (this.people(room) >= this.peopleLimit(room)) return this.error(conn, 'full', 'this game is full', 'join');
     const open = room.state === 'lobby' ? room.seats.findIndex((s) => s.kind === 'open') : -1;
@@ -580,6 +727,7 @@ export class RoomHub {
   deleteRoom(room, reason) {
     if (!this.rooms.has(room.id)) return;
     this.rooms.delete(room.id);
+    if (this.store) this.store.remove(room.id);
     const toks = [...room.seats.filter((s) => s.kind === 'human').map((s) => s.token), ...room.spectators];
     for (const tok of toks) {
       const id = this.ids.get(tok);
@@ -722,6 +870,7 @@ export class RoomHub {
     room.turns = [];
     room.pending = [];
     this.broadcastRoom(room);
+    this.persist(room);
     for (const [m] of this.members(room)) {
       this.send(m.conn, { t: 'start', setup: room.setup, seat: this.simSeat(room, m.token), turnMs: TURN_MS, ticksPerTurn: TICKS_PER_TURN });
     }
@@ -732,6 +881,7 @@ export class RoomHub {
     const c = room.pending;
     room.pending = [];
     if (c.length) room.turns.push([n, c]);
+    if (this.store) this.store.appendTurn(room.id, n, c); // before it is sent: a client never runs a turn the log lacks
     this.broadcast(room, { t: 'turn', n, c });
   }
 
@@ -780,6 +930,7 @@ export class RoomHub {
     e.seats.add(li);
     if (e.h !== h && !room.desynced) {
       room.desynced = true;
+      room.dirty = true;
       this.log(`rift: desync in room ${room.id} at turn ${n}`);
       this.broadcast(room, { t: 'desync', n });
     }
@@ -807,6 +958,7 @@ export class RoomHub {
   onOver(room, id) {
     if (room.state !== 'running' || this.seatOf(room, id.token) < 0) return;
     room.overs.add(id.token);
+    room.dirty = true;
     this.checkOver(room);
   }
 
@@ -821,6 +973,7 @@ export class RoomHub {
     if (live.length === 0 || !live.every(([m]) => room.overs.has(m.token))) return;
     if (room.pending.length) this.closeTurn(room); // deliver what was queued (e.g. an AI takeover)
     room.state = 'finished';
+    if (this.store) this.store.remove(room.id); // a finished game is not restored
     for (const s of room.seats) s.claim = null; // nothing left to come back to
     room.finishedAt = this.now();
     this.broadcastRoom(room);

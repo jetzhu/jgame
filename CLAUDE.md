@@ -138,6 +138,8 @@ systemd unit, a `services.txt` line with a health URL, a Caddy `handle_path` rou
 - Online play is server-paced lockstep: `src/server/rooms.js` (`RoomHub`, transport-agnostic) closes a turn every
   100 ms with the commands received, stamped with the sender's sim seat; clients run 2 ticks per turn. The server
   never simulates. Protocol: `docs/DESIGN.md` §3 (keep it in sync with `rooms.js` and `src/client/session.js`).
+  Running games survive restarts via `RIFT_DATA` (`src/server/store.js`: header + per-turn log, restored paused);
+  a room only takes pages with its sim version (hash of `src/sim/**` + `session.js`, `LOCKSTEP_FILES` in `build.mjs`).
 - Computer players (`src/sim/ai.js`) run inside the sim and issue ordinary commands, so they cost nothing online and
   can take over a leaver's seat via the system command `[-1, {t:'ai', seat, level}]`. Balance is checked with
   AI-vs-AI games (`scripts/aimatch.mjs`, `test/ai.test.js`); retune `data.js` numbers with them, not by hand.

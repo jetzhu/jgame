@@ -1,10 +1,15 @@
 // RoomHub driven directly: fake connections, a manual clock and seeded random numbers.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { RoomHub, TURN_MS, TICKS_PER_TURN, LIMITS, TIMES } from '../src/server/rooms.js';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { RoomHub, TURN_MS, TICKS_PER_TURN, LIMITS, TIMES, VERSION_MSG } from '../src/server/rooms.js';
+import { RoomStore, KEEP_MS } from '../src/server/store.js';
 import { COLORS, SYSTEM_CMDS } from '../src/sim/data.js';
 
-function makeHub() {
+/** `dir`: keep running games in a RoomStore there (h.restart() then stands for a server restart). */
+function makeHub({ dir = null, storeOpts = {} } = {}) {
   let t = 1_000_000;
   let seed = 12345;
   const random = () => {
@@ -12,29 +17,41 @@ function makeHub() {
     return seed / 2147483648;
   };
   // messages are copied through JSON, as on the wire
-  const hub = new RoomHub({ send: (c, m) => c.msgs.push(JSON.parse(JSON.stringify(m))), now: () => t, random });
+  const make = () =>
+    new RoomHub({
+      send: (c, m) => c.msgs.push(JSON.parse(JSON.stringify(m))),
+      now: () => t,
+      random,
+      store: dir ? new RoomStore(dir, { now: () => t, ...storeOpts }) : null,
+    });
   const h = {
-    hub,
+    hub: make(),
     now: () => t,
     /** Advance the clock in small steps, ticking like server.js does. */
     advance(ms) {
       const end = t + ms;
       while (t < end) {
         t = Math.min(end, t + 25);
-        hub.tick();
+        h.hub.tick();
       }
     },
-    conn(name, token) {
+    /** SIGTERM and a new process after `downMs`: the old connections are gone (they got the restart note). */
+    restart(downMs = 2000) {
+      h.hub.shutdown();
+      t += downMs;
+      h.hub = make();
+    },
+    conn(name, token, sim) {
       const c = { name, msgs: [] };
-      c.send = (m) => hub.message(c, m);
+      c.send = (m) => h.hub.message(c, m);
       c.all = (type) => c.msgs.filter((m) => m.t === type);
       c.last = (type) => c.all(type).at(-1);
       c.clear = () => (c.msgs.length = 0);
       c.room = () => c.last('room')?.room;
-      c.drop = () => hub.disconnect(c);
-      hub.connect(c);
+      c.drop = () => h.hub.disconnect(c);
+      h.hub.connect(c);
       if (name !== undefined) {
-        c.send({ t: 'hello', name, token });
+        c.send(sim === undefined ? { t: 'hello', name, token } : { t: 'hello', name, token, sim });
         c.token = c.last('welcome').token;
       }
       return c;
@@ -901,4 +918,314 @@ test('stats count rooms, running games and connected players', () => {
   assert.equal(s.running, 1);
   assert.equal(s.players, 2);
   assert.ok(Number.isInteger(s.uptime));
+});
+
+// ---------------------------------------------------------------- persistence (RoomStore): surviving a restart
+
+const tmpDir = () => fs.mkdtempSync(path.join(os.tmpdir(), 'rift-rooms-'));
+
+/** A persisted 1v1 (Alice host, Bob) on `sim`, with commands in a few turns. */
+function persisted(sim = 'S1', storeOpts = {}) {
+  const dir = tmpDir();
+  const h = makeHub({ dir, storeOpts });
+  const a = h.conn('Alice', undefined, sim);
+  a.send({ t: 'create', map: 'duel', public: true });
+  const id = a.room().id;
+  const b = h.conn('Bob', undefined, sim);
+  b.send({ t: 'join', room: id });
+  b.send({ t: 'seat', seat: 1, team: 1 });
+  a.send({ t: 'start' });
+  b.send({ t: 'cmd', c: { t: 'stop', ids: [5] } });
+  h.advance(TURN_MS * 3);
+  a.send({ t: 'cmd', c: { t: 'hold', ids: [1] } });
+  h.advance(TURN_MS * 4);
+  return { dir, h, a, b, id, sim };
+}
+
+test('persistence: a restart restores the same turn, history, setup and seats; the game goes on from there', (t) => {
+  const { dir, h, a, b, id, sim } = persisted();
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const old = h.hub.rooms.get(id);
+  const n = old.n;
+  const turns = structuredClone(old.turns);
+  const setup = structuredClone(old.setup);
+  a.send({ t: 'cmd', c: { t: 'stop', ids: [2] } }); // queued for turn n when the server stops
+  h.restart();
+  assert.deepEqual(a.last('note'), { t: 'note', k: 'restart' }, 'connections hear about the restart');
+  assert.deepEqual(b.last('note'), { t: 'note', k: 'restart' });
+  const r = h.hub.rooms.get(id);
+  assert.ok(r, 'the room is back');
+  assert.deepEqual([r.state, r.n, r.paused, r.public, r.sim], ['running', n, true, true, sim]);
+  assert.deepEqual(r.turns, turns);
+  assert.deepEqual(r.setup, setup);
+  assert.deepEqual(r.seats.map((s) => [s.kind, s.token, s.name]), [['human', a.token, 'Alice'], ['human', b.token, 'Bob']]);
+  // the list shows it as before
+  const w = h.conn('Walt', undefined, sim);
+  w.send({ t: 'list' });
+  assert.equal(w.last('rooms').rooms.find((x) => x.id === id).state, 'running');
+  // paused: no turn closes while the players are away
+  h.advance(5000);
+  assert.equal(r.n, n);
+  const a2 = h.conn('Alice', a.token, sim);
+  assert.deepEqual(a2.last('welcome'), { t: 'welcome', token: a.token, room: id });
+  assert.equal(a2.room().paused, true);
+  const hist = a2.last('history');
+  assert.deepEqual([hist.seat, hist.n], [0, n]);
+  assert.deepEqual(hist.turns, turns);
+  h.advance(1000);
+  assert.equal(r.n, n, 'still waiting for Bob');
+  assert.equal(a2.all('turn').length, 0);
+  const b2 = h.conn('Bob', b.token, sim);
+  assert.equal(b2.last('history').n, n);
+  assert.deepEqual(a2.last('note'), { t: 'note', k: 'back', name: 'Bob', seat: 1 });
+  h.advance(TURN_MS * 2);
+  assert.equal(a2.room().paused, undefined, 'everyone is back: the clock runs');
+  const live = a2.all('turn');
+  assert.equal(live[0].n, n, 'the first live turn follows the history');
+  assert.deepEqual(live[0].c, [[0, { t: 'stop', ids: [2] }]], 'a command queued before the restart is kept');
+  assert.ok(!live.some((x) => x.c.some(([s]) => s === -1)), 'nobody was handed to a computer');
+  b2.send({ t: 'cmd', c: { t: 'move', ids: [3], x: 1, y: 2 } });
+  h.advance(TURN_MS);
+  assert.deepEqual(a2.last('turn').c, [[1, { t: 'move', ids: [3], x: 1, y: 2 }]]);
+  // and a second restart restores everything including the turns played since
+  const n2 = r.n;
+  const turns2 = structuredClone(r.turns);
+  h.restart();
+  assert.equal(h.hub.rooms.get(id).n, n2);
+  assert.deepEqual(h.hub.rooms.get(id).turns, turns2);
+});
+
+test('persistence: the restart grace keeps the seats for 60 s, then a computer covers the absent ones (claimable)', (t) => {
+  const { dir, h, a, b, id, sim } = persisted();
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const n = h.hub.rooms.get(id).n;
+  h.restart();
+  const a2 = h.conn('Alice', a.token, sim);
+  h.advance(TIMES.restartGrace - 1000);
+  const r = h.hub.rooms.get(id);
+  assert.equal(r.n, n, 'no turn during the grace period');
+  assert.deepEqual(r.seats.map((s) => s.kind), ['human', 'human'], 'no computer takes over during the grace period');
+  assert.equal(a2.room().seats[1].connected, false);
+  h.advance(1000 + TURN_MS);
+  assert.equal(a2.room().paused, undefined);
+  const s = a2.room().seats[1];
+  assert.deepEqual([s.kind, s.claimed, s.name], ['ai', true, 'Bob']);
+  assert.equal(a2.all('turn')[0].n, n);
+  assert.deepEqual(a2.all('turn')[0].c, [[-1, { t: 'ai', seat: 1, level: 'normal', hold: true }]]);
+  // Bob comes back later with his token: the seat is his again
+  h.advance(5000);
+  const b2 = h.conn('Bob', b.token, sim);
+  assert.equal(b2.last('history').seat, 1);
+  assert.equal(a2.room().seats[1].kind, 'human');
+  // a seat a computer covered before the restart stays claimable after it
+  b2.drop();
+  h.advance(TIMES.caretaker + TURN_MS);
+  assert.equal(a2.room().seats[1].claimed, true);
+  h.restart();
+  const seat = h.hub.rooms.get(id).seats[1];
+  assert.deepEqual([seat.kind, seat.claim], ['ai', b.token]);
+  const b3 = h.conn('Bob', b.token, sim);
+  assert.equal(b3.last('welcome').room, id);
+  assert.equal(b3.last('history').seat, 1);
+});
+
+test('persistence: a page with another simulation version is refused (resume and watch); the same version works', (t) => {
+  const { dir, h, a, b, id } = persisted('OLD');
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  h.restart();
+  // Bob reloaded after the update: new JS, another sim version
+  const b2 = h.conn('Bob', b.token, 'NEW');
+  assert.deepEqual(b2.all('error'), [{ t: 'error', code: 'version', msg: VERSION_MSG.resume, of: 'hello', room: id }]);
+  const wel = b2.last('welcome');
+  assert.equal(wel.room, null);
+  assert.notEqual(wel.token, b.token, 'a new identity: the seat keeps waiting for its own page');
+  assert.equal(b2.all('history').length, 0);
+  b2.send({ t: 'join', room: id });
+  assert.equal(b2.last('error').code, 'version');
+  assert.equal(b2.last('error').msg, VERSION_MSG.watch);
+  assert.equal(b2.all('history').length, 0, 'watching needs the same simulation too');
+  assert.equal(h.hub.rooms.get(id).spectators.size, 0);
+  // Alice kept the page open: same version, back in her seat
+  const a2 = h.conn('Alice', a.token, 'OLD');
+  assert.equal(a2.all('error').length, 0);
+  assert.equal(a2.last('history').seat, 0);
+  // Bob's own old page (still open) is welcome
+  const b3 = h.conn('Bob', b.token, 'OLD');
+  assert.equal(b3.last('history').seat, 1);
+  // lobbies: a page on another version cannot join (the host's page and the joiner's would desync)
+  const host = h.conn('Hana', undefined, 'NEW');
+  host.send({ t: 'create', map: 'duel' });
+  const lob = host.room().id;
+  const x = h.conn('Xi', undefined, 'OLD');
+  x.send({ t: 'join', room: lob });
+  assert.deepEqual(x.last('error'), { t: 'error', code: 'version', msg: VERSION_MSG.join, of: 'join', room: lob });
+  assert.equal(host.room().seats[1].kind, 'open');
+  const y = h.conn('Yu', undefined, 'NEW');
+  y.send({ t: 'join', room: lob });
+  assert.equal(y.room().seats[1].you, true);
+});
+
+test('persistence: files are 0600 in a 0700 dir; lobbies are not kept; files go when the game ends or expires', (t) => {
+  const { dir, h, a, b, id } = persisted();
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const mode = (f) => fs.statSync(f).mode & 0o777;
+  assert.equal(mode(dir), 0o700);
+  assert.equal(mode(path.join(dir, `${id}.json`)), 0o600, 'the header holds the seat tokens');
+  assert.equal(mode(path.join(dir, `${id}.log`)), 0o600);
+  assert.ok(fs.readFileSync(path.join(dir, `${id}.json`), 'utf8').includes(a.token));
+  // a lobby leaves nothing on disk
+  const c = h.conn('Cy');
+  c.send({ t: 'create', map: 'duel' });
+  const lob = c.room().id;
+  h.advance(1000);
+  assert.ok(!fs.existsSync(path.join(dir, `${lob}.json`)));
+  // the game ends: its files go
+  a.send({ t: 'over' });
+  b.send({ t: 'over' });
+  assert.equal(a.room().state, 'finished');
+  assert.deepEqual(fs.readdirSync(dir), []);
+  h.restart();
+  assert.equal(h.hub.rooms.size, 0, 'neither the finished game nor the lobby comes back');
+  // a restored game nobody comes back to expires (120 s empty) and its files go too
+  const g = persisted();
+  t.after(() => fs.rmSync(g.dir, { recursive: true, force: true }));
+  g.h.restart();
+  g.h.advance(TIMES.empty + 1000);
+  assert.equal(g.h.hub.rooms.size, 0);
+  assert.deepEqual(fs.readdirSync(g.dir), []);
+});
+
+test('persistence: a torn last line is ignored and cut off; later turns append cleanly', (t) => {
+  const { dir, h, a, id, sim } = persisted();
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const n = h.hub.rooms.get(id).n;
+  const turns = structuredClone(h.hub.rooms.get(id).turns);
+  h.hub.store.close();
+  h.hub.stopped = true; // a crash: no shutdown()
+  const logFile = path.join(dir, `${id}.log`);
+  const size = fs.statSync(logFile).size;
+  fs.appendFileSync(logFile, `[${n},[[0,{"t":"st`);
+  h.hub = new RoomHub({ send: (c, m) => c.msgs.push(JSON.parse(JSON.stringify(m))), now: h.now, store: new RoomStore(dir, { now: h.now }) });
+  const r = h.hub.rooms.get(id);
+  assert.equal(r.n, n);
+  assert.deepEqual(r.turns, turns);
+  assert.equal(fs.statSync(logFile).size, size, 'the torn line is cut off');
+  // one line per closed turn: [n] or [n, commands]
+  const lines = fs.readFileSync(logFile, 'utf8').split('\n');
+  assert.equal(lines.length, n + 1);
+  assert.equal(lines.at(-1), '');
+  assert.deepEqual(JSON.parse(lines[0]), [0, [[1, { t: 'stop', ids: [5] }]]]);
+  assert.deepEqual(JSON.parse(lines[1]), [1]);
+  const a2 = h.conn('Alice', a.token, sim);
+  h.conn('Bob', h.hub.rooms.get(id).seats[1].token, sim);
+  a2.send({ t: 'cmd', c: { t: 'hold', ids: [4] } });
+  h.advance(TURN_MS * 3);
+  const n2 = r.n;
+  h.restart();
+  assert.equal(h.hub.rooms.get(id).n, n2);
+  assert.deepEqual(h.hub.rooms.get(id).turns.at(-1), [n, [[0, { t: 'hold', ids: [4] }]]]);
+  // a bad line in the middle (or a gap in the numbers): the turns before it are kept, the rest is cut off
+  h.hub.shutdown();
+  const ls = fs.readFileSync(logFile, 'utf8').split('\n');
+  ls[2] = '[7]';
+  fs.writeFileSync(logFile, ls.join('\n'));
+  h.restart();
+  assert.equal(h.hub.rooms.get(id).n, 2);
+  assert.equal(fs.readFileSync(logFile, 'utf8'), `${ls.slice(0, 2).join('\n')}\n`);
+});
+
+test('persistence: start-up prunes files older than 24 h, logs without a header and broken headers', (t) => {
+  const dir = tmpDir();
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const g = persisted();
+  t.after(() => fs.rmSync(g.dir, { recursive: true, force: true }));
+  // copy one stored game three times: fresh, old, broken
+  for (const [to, ext] of [['FRESH', 'json'], ['FRESH', 'log'], ['OLD', 'json'], ['OLD', 'log']]) {
+    const src = fs.readFileSync(path.join(g.dir, `${g.id}.${ext}`), 'utf8');
+    fs.writeFileSync(path.join(dir, `${to}.${ext}`), ext === 'json' ? src.replace(`"id":"${g.id}"`, `"id":"${to}"`) : src);
+  }
+  const old = new Date(g.h.now() - KEEP_MS - 60_000);
+  fs.utimesSync(path.join(dir, 'OLD.json'), old, old);
+  fs.utimesSync(path.join(dir, 'OLD.log'), old, old);
+  fs.writeFileSync(path.join(dir, 'BROKEN.json'), '{"id":"BRO');
+  fs.writeFileSync(path.join(dir, 'ORPHAN.log'), '[0]\n');
+  fs.writeFileSync(path.join(dir, 'X.json.tmp'), '{}');
+  fs.writeFileSync(path.join(dir, 'BADV.json'), JSON.stringify({ id: 'BADV', v: 99 }));
+  const hub = new RoomHub({ send: () => {}, now: g.h.now, store: new RoomStore(dir, { now: g.h.now }) });
+  assert.deepEqual([...hub.rooms.keys()], ['FRESH']);
+  assert.deepEqual(fs.readdirSync(dir).sort(), ['FRESH.json', 'FRESH.log']);
+});
+
+test('persistence: a failed write drops the room from the store: it goes on in memory and a restart does not bring it back', (t) => {
+  for (const kind of ['throw', 'short']) {
+    const { dir, h, a, b, id } = persisted();
+    t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+    const logs = [];
+    h.hub.store.log = (...x) => logs.push(x.join(' '));
+    const real = fs.writeSync;
+    // the disk is full for a moment (or a write comes back short), then works again
+    const m = t.mock.method(fs, 'writeSync', (fd, buf, ...rest) => {
+      if (kind === 'short') return real(fd, buf.subarray(0, 3), ...rest);
+      throw Object.assign(new Error('ENOSPC: no space left on device'), { code: 'ENOSPC' });
+    });
+    const n0 = a.all('turn').length;
+    h.advance(TURN_MS * 2);
+    m.mock.restore();
+    h.advance(TURN_MS * 5);
+    assert.equal(a.all('turn').length, n0 + 7, 'the game goes on in memory');
+    assert.equal(h.hub.store.keeps(id), false);
+    assert.deepEqual(fs.readdirSync(dir), [], 'its files are gone and nothing more is written');
+    assert.equal(logs.length, 1);
+    assert.match(logs[0], kind === 'short' ? /short write/ : /ENOSPC/);
+    a.clear();
+    b.clear();
+    h.restart();
+    assert.equal(a.all('note').length, 0, 'no restart note: this game does not come back');
+    assert.equal(h.hub.rooms.size, 0, 'not restored behind the turns its players already ran');
+  }
+});
+
+test('persistence: a log past maxLog drops the room from the store; restoring skips games past their time limit and logs over the budget', (t) => {
+  // a room whose log grows past the cap goes on in memory only
+  const big = persisted('S1', { maxLog: 200 });
+  t.after(() => fs.rmSync(big.dir, { recursive: true, force: true }));
+  big.h.advance(TURN_MS * 40);
+  assert.equal(big.h.hub.store.keeps(big.id), false);
+  assert.deepEqual(fs.readdirSync(big.dir), []);
+  assert.equal(big.h.hub.rooms.get(big.id).state, 'running');
+  // two stored games, one with a longer log: a budget for one restores the smaller and drops the other
+  const g = persisted();
+  t.after(() => fs.rmSync(g.dir, { recursive: true, force: true }));
+  const host = g.h.conn('Hana', undefined, g.sim);
+  host.send({ t: 'create', map: 'duel' });
+  const id2 = host.room().id;
+  g.h.conn('Ivo', undefined, g.sim).send({ t: 'join', room: id2 });
+  g.h.hub.rooms.get(id2).seats[1].team = 1;
+  host.send({ t: 'start' });
+  g.h.advance(TURN_MS * 20); // both run on: id2 has the shorter log
+  g.h.hub.shutdown();
+  const size = (id) => fs.statSync(path.join(g.dir, `${id}.log`)).size;
+  assert.ok(size(id2) < size(g.id));
+  const hub = new RoomHub({ send: () => {}, now: g.h.now, store: new RoomStore(g.dir, { now: g.h.now, maxRestore: size(id2) + 10 }) });
+  assert.deepEqual([...hub.rooms.keys()], [id2]);
+  assert.ok(!fs.existsSync(path.join(g.dir, `${g.id}.json`)), 'the dropped game leaves no files');
+  hub.shutdown();
+  // a game past the 2-hour limit is dropped before its log is read
+  const reads = [];
+  const real = fs.readFileSync;
+  t.mock.method(fs, 'readFileSync', (f, ...rest) => (reads.push(String(f)), real(f, ...rest)));
+  const late = () => g.h.now() + TIMES.maxGame;
+  const hub2 = new RoomHub({ send: () => {}, now: late, store: new RoomStore(g.dir, { now: late }) });
+  assert.equal(hub2.rooms.size, 0);
+  assert.ok(!reads.some((f) => f.endsWith('.log')), 'its log was not read');
+  assert.deepEqual(fs.readdirSync(g.dir), []);
+});
+
+test('persistence: without a store nothing is written and shutdown sends no restart note (nothing comes back)', () => {
+  const { h, a } = started();
+  h.hub.shutdown();
+  assert.equal(a.all('note').length, 0);
+  const n = a.all('turn').length;
+  h.advance(1000);
+  assert.equal(a.all('turn').length, n, 'a stopped hub does nothing');
 });

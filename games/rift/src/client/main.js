@@ -1,7 +1,7 @@
 // Rift Command client entry: screens (home, skirmish, online lobby, game, results) and wiring.
 import { FACTIONS, FACTION_IDS, COLORS, TYPES, aiName } from '../sim/data.js';
 import { MAP_INFO, MAP_IDS } from '../sim/maps.js';
-import { LocalSession, NetSession, ReplaySession, Net } from './session.js';
+import { LocalSession, NetSession, ReplaySession, Net, SIM_VERSION } from './session.js';
 import { GameUI } from './play.js';
 import { esc } from './hud.js';
 import { sfx, isMuted, setMuted, unlockAudio } from './audio.js';
@@ -16,7 +16,7 @@ import { input, initInputMode } from './input-mode.js';
 const $ = (id) => document.getElementById(id);
 const screens = ['home', 'skirmish', 'online', 'lobby', 'loading', 'result', 'campaign', ...CAMPAIGN_SCREENS];
 const AI_LEVELS = [['easy', 'Easy'], ['normal', 'Normal'], ['hard', 'Hard']];
-const S = { ui: null, session: null, net: null, room: null, lastReplay: null, pendingJoin: null, token: sessionStorage.getItem('rift.token') || '', tut: null, cmpBattle: false, netDown: false, claimed: false, leaving: null, skipRoom: null, rejoin: null };
+const S = { ui: null, session: null, net: null, room: null, lastReplay: null, pendingJoin: null, token: sessionStorage.getItem('rift.token') || '', tut: null, cmpBattle: false, netDown: false, claimed: false, leaving: null, skipRoom: null, rejoin: null, restarting: false };
 let store = null;
 try { store = createStore(browserStorage(localStorage)); } catch { store = createStore({ get: () => null, set: () => {}, remove: () => {} }); }
 
@@ -27,12 +27,12 @@ function show(id) {
   document.body.classList.toggle('ingame', inGame);
 }
 
-function toast(text) {
+function toast(text, ms = 3200) {
   const t = $('toast');
   t.textContent = text;
   t.hidden = false;
   clearTimeout(toast.h);
-  toast.h = setTimeout(() => (t.hidden = true), 3200);
+  toast.h = setTimeout(() => (t.hidden = true), ms);
 }
 
 const playerName = () => (localStorage.getItem('rift.name') || '').slice(0, 24) || 'Commander';
@@ -490,7 +490,7 @@ function quitGame() {
   $('resumeBar').hidden = true;
   const online = S.session && S.session.online;
   S.session = null;
-  if (online) { sendLeave(); S.room = null; S.netDown = false; netBanner(); openOnline(); }
+  if (online) { sendLeave(); S.room = null; S.netDown = false; S.restarting = false; netBanner(); openOnline(); }
   else goHome();
 }
 
@@ -547,22 +547,32 @@ function ensureNet() {
   S.net = new Net(wsURL(), onNetMsg, (st) => {
     $('netState').textContent = st === 'open' ? 'Connected' : 'Connecting…';
     $('netState').className = st === 'open' ? 'ok' : 'wait';
-    if (st === 'open') S.net.send({ t: 'hello', name: playerName(), token: S.token || undefined });
+    if (st === 'open') hello();
     // in a running online game the seat is held while we reconnect (DESIGN.md 3, "Lifetimes")
     else if (inOnlineGame()) S.netDown = true;
     netBanner();
   });
 }
 
+/** hello with our token and the simulation version of this page (a game refuses a page with another one) */
+const hello = () => S.net.send({ t: 'hello', name: playerName(), token: S.token || undefined, sim: SIM_VERSION });
+
 const inOnlineGame = () => !!(S.session && S.session.online && !S.session.game.over);
 
-/** The banner over the map while the connection of an online game is down (hidden otherwise). */
+/**
+ * The banner over the map of an online game while its connection is down, while the server restarts (an update), and
+ * while a game restored after a restart waits for its players (hidden otherwise).
+ */
 function netBanner() {
   const b = $('netBanner');
   if (!b) return;
-  const on = S.netDown && inOnlineGame();
+  const paused = !S.netDown && S.room && S.room.paused;
+  const on = (S.netDown || paused) && inOnlineGame();
   b.hidden = !on;
-  if (on) {
+  if (!on) return;
+  if (paused) b.textContent = 'The server restarted. The game goes on when every player is back (at most a minute).';
+  else if (S.restarting) b.textContent = 'Server restarting for an update. Reconnecting…';
+  else {
     b.textContent = S.session.seat >= 0
       ? 'Connection lost. Reconnecting… Your seat is held; after 60 s a computer player covers it until you are back.'
       : 'Connection lost. Reconnecting…';
@@ -626,7 +636,7 @@ function openOnline() {
   $('nameInput').value = playerName();
   $('nameInput').onchange = () => {
     localStorage.setItem('rift.name', $('nameInput').value.trim().slice(0, 24));
-    S.net.send({ t: 'hello', name: playerName(), token: S.token || undefined });
+    hello();
   };
   const sel = $('createMap');
   sel.innerHTML = MAP_IDS.map((id) => `<option value="${id}">${MAP_INFO[id].name} (${MAP_INFO[id].players} players)</option>`).join('');
@@ -652,19 +662,25 @@ function onNetMsg(m) {
       // the reconnect hello of a room we left while offline: skip its room and history (the queued leave follows)
       S.skipRoom = S.leaving && m.room === S.leaving ? m.room : null;
       S.leaving = null;
+      if (!inOnlineGame()) S.restarting = false;
       const claimTried = S.claimed && S.token && m.token !== S.token;
       if (claimTried) { clearClaim(S.pendingJoin); S.claimed = false; }
       S.token = m.token;
       sessionStorage.setItem('rift.token', m.token);
       if (S.pendingJoin && S.pendingJoin !== m.room) S.net.send({ t: 'join', room: S.pendingJoin });
       S.pendingJoin = null;
-      if (S.netDown && inOnlineGame() && !m.room && S.session.seat < 0 && S.room) {
+      if (!m.room && S.room && S.room.state === 'lobby' && !$('lobby').hidden) {
+        // a lobby seat is not held over a reconnect (or a server restart): join the same lobby again; a 'no-room'
+        // error takes us back to the list
+        S.net.send({ t: 'join', room: S.room.id });
+      } else if (S.netDown && inOnlineGame() && !m.room && S.session.seat < 0 && S.room) {
         // a watcher's place is not held: watch the same game again (onNetMsg 'error' handles a refusal)
         S.rejoin = S.room.id;
         S.net.send({ t: 'join', room: S.room.id });
       } else if (S.netDown && inOnlineGame() && !m.room) {
         // back online, but the game is gone (ended or closed while we were away)
         S.netDown = false;
+        S.restarting = false;
         clearClaim();
         toast('The game ended while you were away');
         quitGame();
@@ -672,13 +688,21 @@ function onNetMsg(m) {
       break;
     }
     case 'rooms': renderRoomList(m.rooms); break;
-    case 'room':
+    case 'room': {
       if (S.skipRoom && m.room.id === S.skipRoom) break;
+      const wasPaused = S.room && S.room.id === m.room.id && S.room.paused;
       S.room = m.room;
       history.replaceState(null, '', `#room=${m.room.id}`);
       if (m.room.state === 'lobby' && !(S.session && S.session.online)) renderLobby();
       watchCount();
+      netBanner();
+      if (wasPaused && !m.room.paused && inOnlineGame() && S.ui) {
+        // the clock runs again: everyone is back, or the grace period passed and a computer covers who is still away
+        const away = m.room.seats.some((s) => (s.kind === 'human' && !s.connected) || s.claimed);
+        S.ui.hud.message(away ? 'The game goes on. A computer covers players who are still away.' : 'Everyone is back. The game goes on.', 'info', 3600);
+      }
       break;
+    }
     case 'start':
       $('chatLog').innerHTML = '';
       startGame(new NetSession(S.net, m));
@@ -690,10 +714,16 @@ function onNetMsg(m) {
       if (m.seat >= 0 && S.room && S.room.state === 'running') storeClaim(m.seat);
       if (S.session && S.session.online && S.session.setup.seed === m.setup.seed) {
         S.session.loadHistory(m);
-        if (S.netDown) { S.netDown = false; netBanner(); backInControl(m.seat); }
+        if (S.netDown) {
+          S.netDown = false;
+          S.restarting = false;
+          netBanner();
+          if (!(S.room && S.room.paused)) backInControl(m.seat);
+        }
         break;
       }
       S.netDown = false;
+      S.restarting = false;
       const sess = new NetSession(S.net, { setup: m.setup, seat: m.seat, turnMs: m.turnMs, ticksPerTurn: m.ticksPerTurn });
       sess.loadHistory(m);
       show('loading');
@@ -704,7 +734,7 @@ function onNetMsg(m) {
       sess.fastForward((f) => ($('loadBar').style.width = `${Math.round(f * 100)}%`)).then(() => {
         if (S.session !== sess) return; // left (or another game came) while catching up
         startGame(sess);
-        if (reclaimed && !sess.game.over) backInControl(sess.seat);
+        if (reclaimed && !sess.game.over && !(S.room && S.room.paused)) backInControl(sess.seat);
       });
       S.session = sess;
       break;
@@ -719,6 +749,16 @@ function onNetMsg(m) {
       if (!(S.session && S.session.online)) { S.room = null; openOnline(); }
       break;
     case 'error':
+      if (m.code === 'version') {
+        // this page runs another simulation than the game (reloaded after an update): it cannot replay it
+        toast(m.msg, 9000);
+        if (m.room) {
+          clearClaim(m.room);
+          if (S.pendingJoin === m.room) S.pendingJoin = null;
+        }
+        if (S.rejoin && m.of === 'join') { S.rejoin = null; if (inOnlineGame()) quitGame(); }
+        break;
+      }
       if (S.rejoin && m.of === 'join') {
         // a watcher could not watch again after a reconnect: the game is gone or full now
         S.rejoin = null;
@@ -828,8 +868,18 @@ function addChat(name, text, seat, note = false) {
   if (S.session && S.session.online) sfx('select');
 }
 
-/** {t:'note', k, name, seat}: another player lost the connection or is back (our own notes are ours to show). */
+/**
+ * {t:'note', k, name, seat}: another player lost the connection or is back (our own notes are ours to show).
+ * {t:'note', k:'restart'}: the server is restarting (an update); the socket closes next and the client reconnects.
+ */
 function onNote(m) {
+  if (m.k === 'restart') {
+    S.restarting = true;
+    if (inOnlineGame()) S.netDown = true;
+    else if (S.net) toast('Server restarting for an update. Reconnecting…', 5000);
+    netBanner();
+    return;
+  }
   if (S.session && S.session.online && m.seat === S.session.seat && S.session.seat >= 0) return;
   const text = m.k === 'drop' ? `${m.name} lost connection` : m.k === 'back' ? `${m.name} is back` : '';
   if (!text) return;

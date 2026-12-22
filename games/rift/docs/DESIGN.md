@@ -361,10 +361,10 @@ works before `hello`):
 
 | message | effect |
 |---|---|
-| `{t:'hello', name, token?}` | reply `{t:'welcome', token, room}`. `name` is trimmed to 24 characters. A token the server knows rebinds that player (`room` is then its room id, else `null`): in a running game the seat comes back, followed by `room` and `history`. The token of a seat a computer covers (see Lifetimes) also works after the server forgot the identity: it is recreated with that token and the seat is reclaimed. Any other unknown token gets a fresh one. If the token is live on another connection, that one gets `error` `replaced` and loses it (the newer page wins) |
+| `{t:'hello', name, token?, sim?}` | reply `{t:'welcome', token, room}`. `name` is trimmed to 24 characters. `sim` is the simulation version of the page (see Versions); a token whose game runs another version gets `error` `version` (with `room`) before the `welcome`, and goes on as a new player with a fresh token. A token the server knows rebinds that player (`room` is then its room id, else `null`): in a running game the seat comes back, followed by `room` and `history`. The token of a seat a computer covers (see Lifetimes) also works after the server forgot the identity: it is recreated with that token and the seat is reclaimed. Any other unknown token gets a fresh one. If the token is live on another connection, that one gets `error` `replaced` and loses it (the newer page wins) |
 | `{t:'list'}` | `{t:'rooms', rooms:[{id, name, map, state, seats, humans, open, watchers, people, limit, minutes}]}`: public rooms in the lobby (to join) and running (to watch). `seats` = seat count, `humans` = human seats (a covered seat counts), `open` = open seats (0 when running), `watchers` = spectators, `people` = humans + watchers, `limit` = the people limit, `minutes` = minutes since the start (0 in the lobby). Finished rooms are not listed |
 | `{t:'create', map, public, name?}` | creates a room (leaving any current one); the creator is its host in seat 0. `public` must be `true` to be listed. `name` (at most 32 characters) defaults to "Alice's game" for a player named Alice |
-| `{t:'join', room}` | room id, case-insensitive. Refused with `full` when the room already holds its people limit (players + watchers = the map's player count + 1), even if a seat is open. Lobby: takes the first open seat, or watches if none is free. Running or finished game: watches, and gets `history`. Joining the room you are in resends `room` (and `history`) |
+| `{t:'join', room}` | room id, case-insensitive. Refused with `version` when the room was created on another simulation version, and with `full` when the room already holds its people limit (players + watchers = the map's player count + 1), even if a seat is open. Lobby: takes the first open seat, or watches if none is free. Running or finished game: watches, and gets `history`. Joining the room you are in resends `room` (and `history`) |
 | `{t:'seat', seat, kind?, ai?, faction?, team?, color?}` | lobby only, `seat` = lobby seat index. Host: any seat; `kind` is `open`, `closed` or `ai` (a human moved out keeps watching; the head count does not change, so `too-many-watchers` only refuses a room already over its people limit; not the host's own seat); `ai` is `easy`, `normal` (default) or `hard`, for a computer seat, named `Computer <seat + 1> (<Level>)`. Everyone: `faction`, `team` and `color` of their own seat (the host also of every seat). `faction` in `FACTION_IDS`, `team` an integer 0..7, `color` from `COLORS` and not used by another filled seat. Any invalid field rejects the whole message |
 | `{t:'map', map}` | host, lobby: changes the map and resizes the seats to its player count (new seats are open; humans in removed seats move to an open seat that remains, or watch; refused with `too-many-watchers` if the room has more people than the new map's player count + 1) |
 | `{t:'public', public}` | host, lobby: `true` lists the room in `list`, `false` hides it (`bad-msg` unless a boolean) |
@@ -382,15 +382,16 @@ Server to client:
 |---|---|
 | `{t:'welcome', token, room}` | reply to `hello`; keep `token` (e.g. in `sessionStorage`) to rejoin |
 | `{t:'rooms', rooms}` | reply to `list` |
-| `{t:'room', room:{id, name, host, map, public, state, limit, seats, spectators}}` | on every change of the room, to every member. `host` = lobby seat index of the host, `state` = `lobby`, `running` or `finished`, `limit` = the people limit (map players + 1), `seats` = `[{kind:'open'\|'closed'\|'human'\|'ai', name, faction, team, color, ai: null\|level, connected? (humans, and covered seats: `false`), claimed? (`true`: a computer covers the seat until its owner is back), you? (your seat)}]`, `spectators` = names |
+| `{t:'room', room:{id, name, host, map, public, state, limit, paused?, seats, spectators}}` | on every change of the room, to every member. `host` = lobby seat index of the host, `state` = `lobby`, `running` or `finished`, `limit` = the people limit (map players + 1), `paused: true` while a game restored after a restart waits for its players (see Restarts), `seats` = `[{kind:'open'\|'closed'\|'human'\|'ai', name, faction, team, color, ai: null\|level, connected? (humans, and covered seats: `false`), claimed? (`true`: a computer covers the seat until its owner is back), you? (your seat)}]`, `spectators` = names |
 | `{t:'start', setup, seat, turnMs:100, ticksPerTurn:2}` | to every member when the host starts. `setup = {seed, map, players:[{name, faction, team, color, ai}]}` lists the filled seats in lobby order (open and closed seats are dropped), so `seat` is the index in `setup.players` (the sim seat), `-1` for spectators |
 | `{t:'turn', n, c:[[seat, cmd], ...]}` | every 100 ms while running, also when empty. Turns are numbered from 0. `seat` is the sim seat stamped by the server, `-1` for system commands: `{t:'ai', seat, level:'normal'}` (leave), `{t:'ai', seat, level:'normal', hold:true}` (covering a dropped seat), `{t:'human', seat}` (its owner is back) |
 | `{t:'history', setup, seat, turns:[[n, c], ...], n, turnMs, ticksPerTurn}` | on rejoin and to late spectators: only the non-empty turns, and `n` = the number of turns closed so far, so the next live `turn` is `n` |
 | `{t:'chat', name, seat, text}` | `seat` = sim seat in a game, lobby seat in the lobby, `-1` for a spectator |
 | `{t:'note', k, name, seat}` | running game, to the room: `k` = `drop` (the player in sim seat `seat` lost the connection) or `back` (they are back, before or after a computer covered the seat). Clients show "<name> lost connection" / "<name> is back"; "<name>'s seat is covered by a computer player until they return" comes from the simulation's `aiTakeover` event with `hold` |
+| `{t:'note', k:'restart'}` | when the server stops (SIGTERM: a deploy or restart) with `RIFT_DATA` set, to every connection except the members of a running game the store dropped (see Restarts), just before the socket closes with code 1012. Clients show "Server restarting for an update. Reconnecting…" instead of the lost-connection banner |
 | `{t:'desync', n}` | the seated players reported different hashes for turn `n` (sent once per game) |
 | `{t:'closed', room, reason}` | the room was removed (`expired` or `empty`) |
-| `{t:'error', code, msg, of?}` | `of` = the message type it answers. Codes: `no-hello`, `bad-msg`, `bad-json`, `unknown`, `no-room`, `full`, `too-many-rooms`, `bad-map`, `not-lobby`, `not-allowed`, `bad-seat`, `bad-kind`, `bad-ai`, `bad-faction`, `bad-team`, `bad-color`, `color-taken`, `host-seat`, `too-many-watchers` (people limit), `too-few`, `one-team`, `not-running`, `not-player`, `bad-cmd`, `rate`, `replaced` |
+| `{t:'error', code, msg, of?}` | `of` = the message type it answers. Codes: `no-hello`, `bad-msg`, `bad-json`, `unknown`, `no-room`, `full`, `too-many-rooms`, `bad-map`, `not-lobby`, `not-allowed`, `bad-seat`, `bad-kind`, `bad-ai`, `bad-faction`, `bad-team`, `bad-color`, `color-taken`, `host-seat`, `too-many-watchers` (people limit), `too-few`, `one-team`, `not-running`, `not-player`, `bad-cmd`, `rate`, `replaced`, `version` (the page runs another simulation version than the game; `room` = its id; the text says why) |
 
 Lifetimes: a lobby disconnect frees the seat at once (the host passes to another seated human, else a spectator
 takes the seat, else the room is deleted). A disconnect in a running game holds the seat for the rest of the game:
@@ -419,6 +420,55 @@ in the queue behind the reconnect `hello`; the client ignores the `room` and `hi
 with, since the `leave` right after it removes the player. The sim's `aiTakeover` / `aiRelease` events come from
 system commands applied before `step()`, which clears `game.events`: both sessions keep the events of every command
 they apply (system and player: `aiTakeover`, a refusal's `err`, `salvage`) for the HUD, which filters by owner.
+
+Restarts: with `RIFT_DATA` set (production: `~/srv/rift-data`, see section 7) running games survive a restart or
+deploy. `src/server/store.js` keeps two files per running room, both mode 0600 in a 0700 directory, because the
+header holds the seat tokens (they are never logged):
+
+- `<ID>.json`, the header: `{v:1, id, name, host, map, public, sim, createdAt, startedAt, setup, simSeatOf, seats:
+  [{kind, token, name, faction, team, color, ai, claim}], overs, desynced, pending, pendingN}`. It is written at the
+  start and in the `tick()` after any change of the room, before that tick closes a turn (so a system command in
+  the log always has its seat change in the header), as a temp file + rename (a crash leaves the old or the new
+  one). `pending` holds the commands queued for turn `pendingN`; they are restored only if the log ends right before
+  that turn.
+- `<ID>.log`, append-only, one line per closed turn, written before the turn is sent: `[n]` or `[n, [[seat, cmd],
+  ...]]`, numbered from 0 without gaps. On start a torn last line, or anything after the first bad line or gap, is
+  ignored and cut off. Writes go to the page cache without fsync: a crash of the process loses no turn a client
+  has run; a power cut may.
+
+If a write for a room fails (disk full, a short write) or its log would pass 6 MB (`MAX_LOG`; a 2-hour 8-player
+game writes about 5 MB), the store drops that room for good: its files are deleted and nothing more is written, so
+the game goes on in memory only and ends with the next restart, instead of coming back behind the turns its players
+already ran. On start, a game past the 2-hour limit is dropped before its log is read, and at most 8 MB of logs
+(`MAX_RESTORE`, smallest first) are read back: restoring holds the turns in memory like the running server did (up
+to 8 MB of RSS per MB of log while reading), and the unit has `MemoryHigh=120M`, `MemoryMax=180M`.
+
+Lobbies are not kept (their seats are freed on disconnect anyway; the client joins its lobby again after a
+reconnect, and gets `no-room` if it is gone), nor finished games, watchers or connection state. A room's files go
+when it finishes or is removed. On start, files untouched for 24 h, logs without a header, temp files and headers
+that do not parse are deleted.
+
+On SIGTERM the server writes every running room, sends `{t:'note', k:'restart'}` to every connection whose game
+comes back (none without a store; not the members of a game the store dropped: they see the plain lost connection,
+then "the game ended"), closes the sockets (1012) and exits. The next start restores each game paused (`paused: true` in `room`): no turn closes, so
+every client waits at the last turn. Every human seat is shown as dropped and its identity is back, so the usual
+`hello` with the token rebinds it (`note` `back`, `room`, `history`). The clock starts again from the same turn
+once every human seat is connected, or after `TIMES.restartGrace` (60 s); then a computer covers each seat still
+empty at once (`{t:'ai', hold:true}`, claimable as usual). Seats a computer covered before the restart stay
+claimable. Nobody is handed to a computer for being away during the restart itself. Watchers reconnect and `join`
+again. The 2-hour limit counts the time the server was down; the 120 s empty countdown starts again at the restore
+(also for a game that was already empty before the restart).
+
+Versions: the server never simulates, so a page that stays open through a deploy keeps its loaded simulation and
+stays in sync. A page loaded after a deploy may run a newer simulation, and replaying an older game with it would
+desync. `build.mjs` hashes every file under `src/sim/` and `src/client/session.js` (NetSession's turn loop: how a
+turn's commands are applied and the sim stepped) into the bundle (`SIM_VERSION` in `session.js`, `dev` unbundled), the client sends it in `hello`, and a room keeps the version of the page that created it (`sim` in the
+header). A page with another version cannot join a lobby (`version`: "This game was created on another version of
+Rift Command. Reload the page (the host too) to play together."), take its seat in a running game ("This game
+started on an older version of Rift Command and can't be resumed after reloading. Players who kept the page open
+can continue.") or watch one ("... can't be watched from this page."). The client shows the text, forgets the claim
+token of that room and stays on the online screen. When a deploy leaves `src/sim/` unchanged, a reload resumes as
+before (lockstep code that moves elsewhere must join the hash: `LOCKSTEP_FILES` in `build.mjs`).
 
 A room is removed when no human has been connected for 120 s, 5 minutes after it finished, or 2 hours after it
 started. Limits: 30 rooms, 8 seats per room, at most the map's player count + 1 people per room (players, covered
@@ -620,5 +670,7 @@ measurements, and record the results in `CAMPAIGN.md` 9.3.
 ## 7. Deployment
 
 `games/rift` is a jgame package: port 3103, `deploy/systemd/rift-command.service`, a `deploy/services.txt` line with
-`/healthz`, a Caddy `handle_path /rift_command/*`, and a card in `site/index.html`. A push to `main` deploys it
+`/healthz`, a Caddy `handle_path /rift_command/*`, and a card in `site/index.html`. Running online games are kept in
+`~/srv/rift-data` (`RIFT_DATA`, the unit's only writable path; `deploy/deploy.sh` creates it with mode 700), so a
+deploy pauses them instead of ending them (section 3, Restarts). A push to `main` deploys it
 through the existing pipeline (check, swap, health check, rollback).

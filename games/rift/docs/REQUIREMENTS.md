@@ -58,11 +58,11 @@ Priorities: **M** = must have for the first release, **S** = should have, **C** 
 | N1 | Determinism: the simulation must give bit-identical results in every browser and in Node from the same seed and command stream. It uses only integers, seeded random numbers and fixed iteration order. | M |
 | N2 | Performance: 60 fps rendering with 400 units on a mid-range laptop. A 4-player game with computer players simulates at 20× real time or faster headless (needed by the tests). | M |
 | N3 | Network: input latency of about 150 ms or less on a normal connection. Bandwidth per client stays under 5 KB/s outside bursts. A slow or lagging client never stalls the others. | M |
-| N4 | Server: in-memory rooms, close to zero CPU (it relays commands and never simulates), at most 30 rooms and 8 seats per room, message size and rate limits, and no learner or personal data. | M |
+| N4 | Server: rooms in memory (running games also on disk, N8), close to zero CPU (it relays commands and never simulates), at most 30 rooms and 8 seats per room, message size and rate limits, and no learner or personal data. | M |
 | N5 | Security: the server stamps each command with the sender's seat, so nobody can command another player's units. The simulation checks every command (ownership, cost, tech, placement) and ignores invalid ones. | M |
 | N6 | Fits the jgame monorepo: self-contained `games/rift/`, `npm run build` and `npm test` pass inside `tools/check.sh` with no network or browser, a systemd unit on port 3103, a Caddy route, a landing page card, and GPL-3.0-or-later with a source tarball. | M |
 | N7 | Desync detection: clients report a state hash every 50 turns, and the server tells the room if they disagree. | S |
-| N8 | Known limit: a deploy or restart ends the online games running at that moment (rooms live in memory, as in chess server-hosted rooms). Single player is unaffected. | (accepted) |
+| N8 | Online games survive a deploy or restart: running games are kept on disk and resume from the same turn once their players reconnect (60 s grace). A page reloaded after an update that changed the simulation cannot resume or watch an older game; pages kept open continue. Lobbies are not kept. Single player is unaffected. | S |
 
 ## 5. Campaign
 

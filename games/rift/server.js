@@ -4,12 +4,16 @@
 //  - GET /healthz  -> "ok"
 //  - GET /status   -> {rooms, running, players, uptime}
 //  - WebSocket /ws -> lobby, turn clock and command relay (src/server/rooms.js). The server never simulates.
+//
+// RIFT_DATA=<dir>: running games are kept there (src/server/store.js) and restored on the next start; SIGTERM (a
+// deploy or restart) writes them out and tells the clients first. Unset: games live in memory only (tests, local runs).
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { WebSocketServer } from 'ws';
 import { RoomHub } from './src/server/rooms.js';
+import { RoomStore } from './src/server/store.js';
 
 const HOST = process.env.HOST || '127.0.0.1';
 const PORT = Number(process.env.PORT || 3103);
@@ -41,8 +45,17 @@ function send(ws, msg) {
   }
   ws.send(s);
 }
-const hub = new RoomHub({ send, log: (...a) => console.error(...a) });
-setInterval(() => hub.tick(), 25);
+const log = (...a) => console.error(...a);
+let store = null;
+if (process.env.RIFT_DATA) {
+  try {
+    store = new RoomStore(process.env.RIFT_DATA, { log });
+  } catch (e) {
+    log(`rift: cannot use RIFT_DATA (${e.message}): online games are kept in memory only`);
+  }
+}
+const hub = new RoomHub({ send, log, store });
+const ticker = setInterval(() => hub.tick(), 25);
 
 // ---------------------------------------------------------------- http
 function serve(req, res) {
@@ -118,5 +131,20 @@ setInterval(() => {
     ws.ping();
   }
 }, 30000).unref();
+
+// SIGTERM (systemd stop/restart, a deploy) and Ctrl-C: keep the running games, tell everyone, close and exit.
+let stopping = false;
+function shutdown(sig) {
+  if (stopping) return;
+  stopping = true;
+  clearInterval(ticker);
+  hub.shutdown(); // writes the rooms and sends {t:'note', k:'restart'}
+  for (const ws of wss.clients) ws.close(1012, 'server restart'); // after the note, which is already queued
+  server.close();
+  log(`rift: ${sig}, stopping`);
+  setTimeout(() => process.exit(0), 300); // the close frames go out; a dead socket does not hold us up
+}
+process.on('SIGTERM', () => shutdown('SIGTERM'));
+process.on('SIGINT', () => shutdown('SIGINT'));
 
 server.listen(PORT, HOST, () => console.log(`rift command on http://${HOST}:${server.address().port}`));

@@ -3,6 +3,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import http from 'node:http';
+import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import WebSocket from 'ws';
@@ -10,10 +12,10 @@ import WebSocket from 'ws';
 const dir = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-async function startServer() {
+async function startServer(env = {}) {
   const proc = spawn(process.execPath, ['server.js'], {
     cwd: dir,
-    env: { ...process.env, HOST: '127.0.0.1', PORT: '0', PUBLIC_DIR: path.join(dir, 'test', 'fixtures', 'public') },
+    env: { ...process.env, HOST: '127.0.0.1', PORT: '0', PUBLIC_DIR: path.join(dir, 'test', 'fixtures', 'public'), RIFT_DATA: '', ...env },
   });
   let stderr = '';
   proc.stderr.on('data', (d) => (stderr += d));
@@ -28,7 +30,13 @@ async function startServer() {
     });
     proc.on('exit', (code) => reject(new Error(`server exited (${code}): ${stderr}`)));
   });
-  return { base, stop: () => proc.kill() };
+  const exited = new Promise((r) => proc.once('exit', (code, signal) => r({ code, signal })));
+  /** SIGTERM (like systemd); resolves with the exit code and signal */
+  const stop = () => {
+    if (proc.exitCode === null && proc.signalCode === null) proc.kill('SIGTERM');
+    return exited;
+  };
+  return { base, stop, stderr: () => stderr };
 }
 
 /** Raw HTTP request, so paths like /../x reach the server unnormalized. */
@@ -197,4 +205,62 @@ test('websocket: a running public game is listed to watch; a closed socket recon
     w.close();
     a2?.close();
   }
+});
+
+test('RIFT_DATA: a running game survives SIGTERM and a new process; the player reconnects with the token', async (t) => {
+  const data = fs.mkdtempSync(path.join(os.tmpdir(), 'rift-data-'));
+  t.after(() => fs.rmSync(data, { recursive: true, force: true }));
+  let s1 = await startServer({ RIFT_DATA: data });
+  let s2;
+  t.after(() => s1.stop());
+  t.after(() => s2?.stop());
+  const a = await client(s1.base);
+  let a2;
+  t.after(() => a2?.close());
+  a.cmd({ t: 'hello', name: 'Ann', sim: 'S1' });
+  const { token } = await a.wait((m) => m.t === 'welcome');
+  a.cmd({ t: 'create', map: 'duel', public: true });
+  const r = await a.room((x) => x.seats[0].you);
+  a.cmd({ t: 'seat', seat: 1, kind: 'ai', team: 1 });
+  await a.room((x) => x.seats[1].kind === 'ai');
+  a.cmd({ t: 'start' });
+  await a.wait((m) => m.t === 'start');
+  a.cmd({ t: 'cmd', c: { t: 'hold', ids: [4] } });
+  await a.wait((m) => m.t === 'turn' && m.n >= 10 && a.msgs.some((x) => x.t === 'turn' && x.c.length));
+  assert.equal(fs.statSync(data).mode & 0o777, 0o700);
+  assert.deepEqual(fs.readdirSync(data).sort(), [`${r.id}.json`, `${r.id}.log`]);
+  assert.equal(fs.statSync(path.join(data, `${r.id}.json`)).mode & 0o777, 0o600);
+  const closed = new Promise((res) => a.once('close', (code) => res(code)));
+  const exit = await s1.stop();
+  assert.deepEqual(exit, { code: 0, signal: null }, 'a clean exit on SIGTERM');
+  assert.equal(await closed, 1012, 'closed as a service restart');
+  assert.ok(a.msgs.some((m) => m.t === 'note' && m.k === 'restart'), 'the restart note came first');
+  assert.doesNotMatch(s1.stderr(), new RegExp(token), 'the token is never logged');
+  const last = a.msgs.filter((m) => m.t === 'turn').at(-1).n;
+  const sent = a.msgs.filter((m) => m.t === 'turn' && m.c.length).map((m) => [m.n, m.c]);
+
+  s2 = await startServer({ RIFT_DATA: data });
+  assert.match(s2.stderr(), /restored 1 running game/);
+  a2 = await client(s2.base);
+  a2.cmd({ t: 'hello', name: 'Ann', token, sim: 'S1' });
+  const wel = await a2.wait((m) => m.t === 'welcome');
+  assert.deepEqual([wel.token, wel.room], [token, r.id]);
+  const hist = await a2.wait((m) => m.t === 'history');
+  assert.equal(hist.seat, 0);
+  assert.equal(hist.n, last + 1, 'the same turn: nothing sent before the restart is lost');
+  assert.deepEqual(hist.turns, sent);
+  // the only human is back: the clock runs again from that turn, and orders still work
+  const first = await a2.wait((m) => m.t === 'turn');
+  assert.equal(first.n, hist.n);
+  a2.cmd({ t: 'cmd', c: { t: 'stop', ids: [3] } });
+  await a2.wait((m) => m.t === 'turn' && m.c.some(([s, c]) => s === 0 && c.t === 'stop'));
+  // another page version cannot take the seat
+  const x = await client(s2.base);
+  x.cmd({ t: 'hello', name: 'Ann', token, sim: 'S2' });
+  const err = await x.wait((m) => m.t === 'error');
+  assert.equal(err.code, 'version');
+  x.close();
+  const st = JSON.parse((await request(s2.base, 'GET', '/status')).body);
+  assert.equal(st.running, 1);
+  assert.doesNotMatch(s2.stderr(), new RegExp(token));
 });

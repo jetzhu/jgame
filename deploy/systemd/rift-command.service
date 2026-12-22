@@ -4,10 +4,19 @@ After=network.target
 
 [Service]
 # Static files + lobby/turn relay over WebSocket. The game simulation runs in the browsers (lockstep); the server
-# never simulates. deploy/deploy.sh swaps the "current" symlink and restarts. Online games are in memory only.
+# never simulates. deploy/deploy.sh swaps the "current" symlink and restarts.
 WorkingDirectory=%h/srv/jgame/current/games/rift
 ExecStart=/usr/bin/node server.js
 Environment=HOST=127.0.0.1 PORT=3103 NODE_ENV=production
+# Running online games (a header + an append-only turn log per room, holding seat tokens: 0600 files in a 0700 dir),
+# so a deploy or restart does not end them: SIGTERM writes them out, the next start restores them. Outside the repo
+# and the release dirs; deploy/deploy.sh creates it. "-": a missing dir does not stop the unit from starting. The
+# deploy that brings this line runs the previous deploy.sh, which does not create it, so unless it was created by
+# hand first (mkdir -p ~/srv/rift-data && chmod 700 ~/srv/rift-data), the process that deploy starts has no data dir
+# for its whole life (it logs that and keeps games in memory, and its SIGTERM sends no restart note): games then
+# survive only from the second deploy after it.
+Environment=RIFT_DATA=%h/srv/rift-data
+ReadWritePaths=-%h/srv/rift-data
 Restart=always
 RestartSec=2
 # Always yield to whatever else this machine is doing.

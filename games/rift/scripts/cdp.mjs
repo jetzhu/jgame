@@ -27,8 +27,15 @@ for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(sig, () => process
 process.on('uncaughtException', (e) => { console.error(e); process.exit(1); });
 process.on('unhandledRejection', (e) => { console.error(e); process.exit(1); });
 
-export async function startServer() {
-  const proc = spawn(process.execPath, ['server.js'], { cwd: path.join(here, '..'), env: { ...process.env, PORT: '0' } });
+/**
+ * server.js on a free port, or on `port` (a restart on the same address); `env` is added to its environment (e.g.
+ * RIFT_DATA). stop() sends SIGTERM, like systemd, and resolves when the process has exited.
+ */
+export async function startServer({ port = 0, env = {} } = {}) {
+  const proc = spawn(process.execPath, ['server.js'], { cwd: path.join(here, '..'), env: { ...process.env, PORT: String(port), ...env } });
+  const entry = { proc };
+  live.add(entry);
+  const exited = new Promise((r) => proc.once('exit', r));
   const base = await new Promise((resolve, reject) => {
     proc.stdout.on('data', (d) => {
       const m = String(d).match(/http:\/\/[\d.]+:\d+/);
@@ -36,9 +43,14 @@ export async function startServer() {
     });
     proc.on('exit', (c) => reject(new Error(`server exited ${c}`)));
   });
-  const entry = { proc };
-  live.add(entry);
-  return { base, stop: () => { live.delete(entry); proc.kill(); } };
+  return {
+    base,
+    stop: () => {
+      live.delete(entry);
+      if (proc.exitCode === null && proc.signalCode === null) proc.kill('SIGTERM');
+      return exited;
+    },
+  };
 }
 
 export async function startChrome(size = '1400,850') {

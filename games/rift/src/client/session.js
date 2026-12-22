@@ -13,6 +13,13 @@ export const BUILD_ID = (() => {
   try { return new URL(import.meta.url).searchParams.get('v') || 'dev'; } catch { return 'dev'; }
 })();
 
+/**
+ * Simulation version of this bundle: a hash of src/sim and this file (NetSession's turn loop) that build.mjs defines as
+ * __RIFT_SIM__ ('dev' unbundled). Sent
+ * in hello: an online game only takes pages with the version it was created with (DESIGN.md §3, "Versions").
+ */
+export const SIM_VERSION = typeof __RIFT_SIM__ === 'string' ? __RIFT_SIM__ : 'dev';
+
 export class LocalSession {
   constructor(setup, seat) {
     this.setup = setup;

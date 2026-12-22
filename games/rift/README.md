@@ -96,7 +96,16 @@ last one, each stamped with the sender's seat. Every client applies the turn and
 simulation uses only integers and seeded randomness, so all clients stay identical. They report a state hash every
 50 turns, and the server warns the room if the hashes differ. A rejoining client replays the turn history. Computer
 players run inside the simulation, so a leaver's side is handed to a computer player by a system command in the
-turn stream. Rooms live in memory: a deploy or restart ends online games in progress.
+turn stream.
+
+Online games survive a deploy or restart. With `RIFT_DATA` set (production: `~/srv/rift-data`) the server appends
+every closed turn to a per-room log and keeps a small header (setup, seats and their claim tokens, flags, the
+simulation version); on SIGTERM it tells the clients of those games (`{t:'note', k:'restart'}`, "Server restarting
+for an update") and exits, and the next start restores the games paused at the same turn. The clock runs again when every
+player is back, or after 60 s (then a computer covers the seats still empty, claimable as usual). Clients reconnect
+on their own and replay what they missed. A page reloaded after a deploy that changed `src/sim/` runs another
+simulation and is refused (it would desync); pages kept open continue. Lobbies are not kept. Without `RIFT_DATA`
+(tests, local runs) rooms live in memory only. Details: `docs/DESIGN.md` section 3 (Restarts, Versions).
 
 A player whose connection drops keeps the seat for the rest of the game: after 60 s a Normal computer covers it
 (`{t:'ai', hold:true}`), and when the player reconnects (the same tab, or a new tab or browser through the claim token

@@ -2,6 +2,28 @@
 
 Known weaknesses to improve later. Newest first; move an item out when it is done.
 
+## Online games across restarts (2026-12-21)
+
+- **A reload after an update that changed `src/sim/` cannot resume an older game.** The server never simulates, so
+  only pages that kept the old code can replay the game; a reloaded page is refused (`version`), and its seat is
+  covered by a computer after the 60 s grace. Possible later: keep the previous builds' `app.js` and serve a
+  game's own build to a reloading player, or a server-side snapshot of the state in a version-free format.
+- **Lobbies are not kept.** A restart frees every lobby seat; the client tries to join its lobby again and lands on
+  the online screen when it is gone. Players re-create the room (the code changes).
+- **Watchers are not kept.** They reconnect and join again like after any drop; a watcher whose page was reloaded
+  after a sim change is refused.
+- **The restart window counts.** The 2-hour game limit runs on wall time, including the time the server was down
+  (the 120 s empty-room countdown starts again at the restore). A deploy that takes longer than 60 s hands absent
+  seats to a computer (claimable).
+- **Some games are not kept.** A game whose write fails (disk full) or whose turn log passes 6 MB goes on in memory
+  only and ends with the next restart; on start at most 8 MB of logs are read back (smallest first), to stay inside
+  the unit's memory limits. Very long, order-heavy 8-player games may hit the cap. Possible later: write a run of empty turns as one
+  line (they are most of a quiet game's log).
+- **No fsync.** Turns and headers go to the page cache: a process crash loses nothing that was sent, a power cut or
+  kernel crash may lose the last seconds, and then pages that kept running are ahead of the restored log (they
+  desync).
+- **Desync hashes are not kept** (the last 64 turns' reports start empty after a restart).
+
 ## 8-player maps (Lantern Meres, The Sluiceworks, Cinder Saltire)
 
 - **Untested on people and on phones.** The maps were checked with the map tests, AI-vs-AI games and screenshots in
@@ -168,7 +190,6 @@ it is drawn about 20 % larger: clearly bigger than the Skitter, the size of a Gr
 ## Game
 
 - Hard AI is only a little stronger than Normal (about 14–10 head to head); the AI does no unit micro.
-- Online games live in memory only: a deploy or restart ends them.
 - **Real devices:** played on an Android phone and an iPad (2026-12-15); map drag works on both since the iPad fix
   in d345005 (the old palm check dropped normal iPad fingers). Still open: the rest of the `TOUCH.md` 8.4 checklist
   (hold timings in real hands, iOS sound and page zoom, the map area on a small portrait phone), and online play
