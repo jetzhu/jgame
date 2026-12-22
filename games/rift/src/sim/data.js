@@ -41,7 +41,7 @@ export const TECHS = ['classic', 'deep'];
  *   faction  only this faction (absent: every faction)
  *   req      structures (type ids) or research ('@key', done) the seat needs
  *   tier     3: needs the faction's tier-3 structure (FACTIONS[f].t3)
- *   deep     only in Deep Tier games (game.tech === 'deep')
+ *   deep     true: only in Deep Tier games (game.tech === 'deep'); upgradeTier() gives the AI's tier of an entry
  *   effect   what it changes in the seat's effective types (game.js typeFor): { types, add } / { types, set } with
  *            dotted paths ('weapon.range'), or { faction, shieldDelay }
  */
@@ -56,6 +56,9 @@ for (const [id, U] of Object.entries(UPGRADES)) U.id = id;
 export const UP_KEYS = [...new Set(Object.values(UPGRADES).map((U) => U.key))];
 /** the structure type where research U is done for a faction */
 export const upgradeAt = (U, faction) => U.at || (FACTIONS[faction] ? FACTIONS[faction].lab : null);
+/** the tech tier of research U, as the computer's `tier` tune key counts it: 3 (needs the tier-3 structure), 2 (any
+ *  other Deep Tier research) or 1 (Classic: Weapons and Armor I-II) */
+export const upgradeTier = (U) => (U.tier === 3 ? 3 : U.deep ? 2 : 1);
 
 /** Abilities (docs/ADVANCED.md 3.5) and ground zones (3.9): empty until Deep Tier content uses them. */
 export const ABILITIES = {};

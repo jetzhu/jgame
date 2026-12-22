@@ -8,7 +8,8 @@
 // less than in wall time), the worst tick in wall time, and, when the simulation offers the phase hook
 // (game.onPhase), the share of each phase of step(): computer players, structures, regeneration, units (orders,
 // steering, acquiring, firing), separation, the rest. Counters: units at the start and end of the measured window,
-// shots and deaths in it. --runs repeats the whole thing (fresh game each time) and prints the median.
+// shots and deaths in it, and per tick: shots, deaths, target searches (acquire) and steering calls (moveTo), the last
+// two through game.prof when the simulation offers it. --runs repeats the whole thing (fresh game each time) and prints the median.
 // --roster deep uses every trainable unit type (Deep Tier, setup.tech 'deep'); classic only the Classic roster.
 // --src runs another copy of the simulation (a directory holding sim/game.js), for before/after comparisons run in
 // turn on the same host (ADVANCED.md 10.3: interleaved runs, CPU time).
@@ -79,6 +80,9 @@ function oneRun() {
   for (let i = 0; i < warm; i++) step(g);
   const units0 = army();
   if (hook) g.onPhase = hook;
+  // per-subsystem counters (target searches, steering calls), when the simulation counts them (game.prof)
+  const prof = G.PHASE_HOOK ? { acquire: 0, steer: 0 } : null;
+  if (prof) g.prof = prof;
   let shots = 0, deaths = 0, worst = 0;
   const c0 = process.cpuUsage();
   for (let i = 0; i < ticks && !g.over; i++) {
@@ -91,7 +95,9 @@ function oneRun() {
   const c1 = process.cpuUsage(c0);
   const cpu = (c1.user + c1.system) / 1000 / ticks;
   const tot = phase.reduce((s, v) => s + v, 0);
-  return { cpu, worst, spawned, units0, units1: army(), shots, deaths, phases: hook && tot > 0 ? PHASES.map((p, i) => [p, (phase[i] * 100) / tot]) : null };
+  const per = (n) => Math.round((n * 10) / ticks) / 10;
+  const counters = { shots: per(shots), deaths: per(deaths), ...(prof && prof.acquire + prof.steer > 0 ? { acquire: per(prof.acquire), steer: per(prof.steer) } : {}) };
+  return { cpu, worst, spawned, units0, units1: army(), shots, deaths, counters, phases: hook && tot > 0 ? PHASES.map((p, i) => [p, (phase[i] * 100) / tot]) : null };
 }
 
 const all = [];
@@ -103,6 +109,7 @@ else {
   console.log(`${mapId}, ${nPlayers} players, ${roster} roster, ${runs} runs (${src}):`);
   console.log(`  CPU ms per tick: median ${med.cpu.toFixed(3)} (runs ${all.map((r) => r.cpu.toFixed(3)).join(', ')}); worst tick ${med.worst.toFixed(1)} ms wall`);
   console.log(`  army units: ${med.spawned} placed, ${med.units0} -> ${med.units1}; shots ${med.shots}, deaths ${med.deaths} in ${ticks} ticks`);
+  console.log('  per tick: ' + Object.entries(med.counters).map(([k, v]) => `${k} ${v}`).join(', ') + ' (statuses, delayed hits and zones are counted once those systems exist)');
   if (med.phases) console.log('  phases: ' + med.phases.map(([p, v]) => `${p} ${v.toFixed(1)} %`).join(', '));
   else console.log('  phases: (this simulation has no phase hook)');
 }

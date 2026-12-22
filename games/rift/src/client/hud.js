@@ -825,12 +825,14 @@ export class Hud {
     box.style.left = `${Math.round(left)}px`;
     box.style.top = `${Math.round(top)}px`;
   }
-  /** keep the open card's numbers live (HP, construction, cargo) */
+  /** keep the open card's numbers live (HP, construction, cargo, research) */
   refreshInspect() {
     if (!this.inspectEl || this.inspectEl.hidden || !this.inspectId) return;
     const e = this.ui.game.byId.get(this.inspectId);
     if (!e || e.dead) { this.hideInspect(); return; }
-    const sig = `${e.hp}:${e.sh}:${e.prog}:${e.done}:${e.carry}:${e.amount}:${Math.ceil((e.salv || 0) / TPS)}`;
+    // the type (a form switch) and the owner's research levels too: the card's armour, damage and range read them
+    const up = e.owner >= 0 ? this.ui.game.players[e.owner].up : null;
+    const sig = `${e.t}:${e.hp}:${e.sh}:${e.prog}:${e.done}:${e.carry}:${e.amount}:${Math.ceil((e.salv || 0) / TPS)}:${up ? UP_KEYS.map((k) => up[k] || 0).join(',') : ''}`;
     if (sig === this.inspectSig) return;
     const first = !this.inspectSig;
     this.inspectSig = sig;

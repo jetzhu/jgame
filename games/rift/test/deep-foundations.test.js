@@ -9,7 +9,7 @@ import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import { createGame, applyCommand, step, hashGame, gap, typeFor, refreshTypes, trainBlock, canResearch, canTrain, armorOf, speedOf, rangeOf, TYPES, UPGRADES } from '../src/sim/game.js';
-import { ABILITIES, FACTIONS, hasTech, reqName } from '../src/sim/data.js';
+import { ABILITIES, FACTIONS, hasTech, reqName, upgradeTier } from '../src/sim/data.js';
 import { newAi } from '../src/sim/ai.js';
 import { castBlock } from '../src/sim/abilities.js';
 import { TILE, TPS, tiles, sec } from '../src/sim/math.js';
@@ -385,6 +385,38 @@ test('the computer researches a key only at its structure, and asks canResearch 
   });
 });
 
+/** the research a Forge computer finishes first (and every one) in 12 minutes, with lv.res = keys */
+function firstResearch({ keys, tech, tier, level = 'normal' }) {
+  const setup = { seed: 4, map: 'duel', players: [{ faction: 'forge', ai: level }, { faction: 'thorn' }], ...(tech ? { tech } : {}) };
+  if (tier) setup.scenario = { seats: [{ aiTune: { tier } }, null] };
+  const g = createGame(setup);
+  g.players[0].ai.lv.res = keys;
+  const done = [];
+  while (g.tick < 12 * MIN && !g.over) {
+    step(g);
+    for (const e of g.events) if (e.k === 'research' && e.owner === 0) done.push(e.up);
+  }
+  return done;
+}
+
+test('the computer researches Deep Tier keys only in a Deep Tier game, within its tier (upgradeTier), never on Easy', () => {
+  const deep2 = { id: 'x_bore', name: 'Bore (test)', key: 'x_bore', level: 1, faction: 'forge', at: 'f_armory', req: [], deep: true, cost: { ore: 50, flux: 50 }, time: sec(5), hotkey: 'D' };
+  const deep3 = { ...deep2, id: 'x_core', name: 'Core (test)', key: 'x_core', tier: 3 };
+  assert.equal(upgradeTier(UPGRADES.w1), 1);
+  assert.equal(upgradeTier(deep2), 2);
+  assert.equal(upgradeTier(deep3), 3);
+  patch(UPGRADES, { x_bore: deep2, x_core: deep3 }, () => {
+    const keys = ['x_core', 'x_bore', 'w1'];
+    // tier 3 (default): x_core needs a tier-3 structure (Forge has none yet), so it is passed over, not saved for
+    assert.deepEqual(firstResearch({ keys, tech: 'deep' }).slice(0, 2), ['x_bore', 'w1']);
+    assert.deepEqual(firstResearch({ keys, tech: 'deep', tier: 2 }).slice(0, 2), ['x_bore', 'w1']);
+    assert.deepEqual(firstResearch({ keys, tech: 'deep', tier: 1 })[0], 'w1');
+    assert.ok(!firstResearch({ keys, tech: 'deep', tier: 1 }).includes('x_bore'), 'tier 1: the Classic research only');
+    assert.ok(!firstResearch({ keys }).includes('x_bore'), 'Classic game');
+    assert.ok(!firstResearch({ keys, tech: 'deep', level: 'easy' }).includes('x_bore'), 'Easy plays Classic');
+  });
+});
+
 // ---------------------------------------------------------------- tooling (M0)
 
 test('aimatch --hash prints one line per game (hash, winner, ticks), sorted, the same on every run', () => {
@@ -398,11 +430,12 @@ test('aimatch --hash prints one line per game (hash, winner, ticks), sorted, the
   assert.equal(runIt(), a);
 });
 
-test('scripts/stress.mjs runs a clash and reports the phases of step()', () => {
+test('scripts/stress.mjs runs a clash and reports the phases of step() and per-subsystem counters', () => {
   const out = execFileSync(process.execPath, ['scripts/stress.mjs', '--map', 'duel', '--players', '2', '--units', '20', '--warm', '5', '--ticks', '20', '--runs', '1', '--json'], { cwd: root, encoding: 'utf8' });
   const r = JSON.parse(out);
   assert.equal(r.players, 2);
   assert.ok(r.spawned > 20 && r.cpu > 0);
   assert.deepEqual(r.phases.map(([p]) => p), ['ai', 'structures', 'regen', 'units', 'separation', 'rest']);
   assert.ok(Math.abs(r.phases.reduce((s, [, v]) => s + v, 0) - 100) < 0.01);
+  assert.ok(r.counters.steer > 0 && Number.isFinite(r.counters.acquire), 'per-subsystem counters (game.prof)');
 });

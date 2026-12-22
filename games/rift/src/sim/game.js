@@ -1057,6 +1057,7 @@ function forNear(game, x, y, r, fn) {
 
 /** best enemy target for e within radius r (edge distance); prefers armed units */
 function acquire(game, e, r) {
+  if (game.prof) game.prof.acquire++;
   let best = null, bs = INF;
   const minR = e.T.weapon.min; // a target inside the weapon's minimum range is no target (docs/ADVANCED.md 3.3)
   forNear(game, e.x, e.y, r, (o) => {
@@ -1121,7 +1122,11 @@ export function makeApi(game) {
 
 // ---------------------------------------------------------------- tick
 
-/** step() calls game.onPhase(name) at its phase boundaries when a profiler (scripts/stress.mjs) set it */
+/**
+ * Profiling for scripts/stress.mjs (docs/ADVANCED.md 10.3), off unless the script sets it: step() calls
+ * game.onPhase(name) at its phase boundaries, and game.prof = { acquire, steer } counts target searches and steering
+ * calls (moveTo). Neither is game state: nothing reads them back, and they are never hashed.
+ */
 export const PHASE_HOOK = true;
 
 export function step(game) {
@@ -1553,6 +1558,7 @@ function chase(game, e, t) {
 
 /** move towards (gx, gy). Returns true on arrival. `o` (a move order) enables group arrival. */
 function moveTo(game, e, gx, gy, o, reach = 0) {
+  if (game.prof) game.prof.steer++;
   const T = TYPES[e.t];
   const d = isqrt(dist2(e.x, e.y, gx, gy));
   let arriveR = Math.max(speedOf(game, e), reach, tiles(0.15));

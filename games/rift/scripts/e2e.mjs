@@ -1682,7 +1682,8 @@ await step('touch: iPad landscape: a location alert (a finished structure) in th
   try {
     const at = await js(`(() => { const g = window.__rift.S.session.game, h = ${hubJS}; const x = Math.min(g.map.w - 12, h.tx + 30) * 256, y = Math.min(g.map.h - 12, h.ty + 20) * 256;
       ${U}.handleEvents([{ k: 'built', owner: window.__rift.S.session.seat, t: 'f_supply', x, y }], ${U}.animT); return [x, y]; })()`);
-    await waitFor(`document.querySelector('#lane #alerts .alert.loc')`, 2000, 'a tappable alert in the lane');
+    // shown, not only there: the lane is arbitrated at the HUD rate, so #alerts stays hidden (.laneHide) for a moment
+    await waitFor(`(() => { const a = document.querySelector('#lane #alerts .alert.loc'); return !!a && a.getBoundingClientRect().width > 0; })()`, 2000, 'a tappable alert in the lane');
     await tapEl('#lane #alerts .alert.loc');
     const c = await js(`(() => { const ui = ${U}, v = ui.viewRect(); return ui.toWorld(v.left + v.w / 2, v.top + v.h / 2); })()`);
     if (Math.hypot(c[0] - at[0], c[1] - at[1]) > 2 * 256) throw new Error(`the alert centred at ${c}, not ${at}`);

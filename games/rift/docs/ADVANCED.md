@@ -1,7 +1,8 @@
 # Rift Command: "Deep Tier" (advanced units and the systems they need)
 
-Status: **plan, not built, revision 2.** Nothing here is in the game yet. Every number is a starting point for
-`scripts/aimatch.mjs`, not a final value. Revision 2 applies two reviews (originality and player experience;
+Status: **plan, revision 2; milestones M0 and M1 built (2026-12-22, foundations only, nothing visible to players
+yet; progress in 11.3).** No Deep Tier unit, ability or research is in the game yet. Every number is a starting point
+for `scripts/aimatch.mjs`, not a final value. Revision 2 applies two reviews (originality and player experience;
 engineering feasibility). Appendix A lists every finding and what was done with it.
 
 This is the plan for the next big upgrade: a third tech tier, more advanced units and the systems they need. The aim is
@@ -1236,10 +1237,11 @@ host that is several hours per run. Budget 2-4 runs per content milestone.
 **Progress.**
 
 - **M0 done (2026-12-22).** `aimatch --hash`, `--set` with `ABILITIES.`/`UPGRADES.`/`ZONES.` (and `--tech`),
-  `scripts/stress.mjs` with the share of each phase of `step()` (per-subsystem counters for statuses, zones and hits
-  come with those systems). The Classic baseline of 11.2 is in `BALANCE.md` 8 and the performance baseline of 10.3 in
+  `scripts/stress.mjs` with the share of each phase of `step()` and per-tick counters (shots, deaths, target searches,
+  steering calls; counters for statuses, zones and hits come with those systems). The Classic baseline of 11.2 is in `BALANCE.md` 8 and the performance baseline of 10.3 in
   `TEST_PLAN.md` ("Deep Tier gates"). Reproducible: three `--hash` runs (362 games each) printed the same lines.
-- **M1 done (2026-12-22).** Everything in its row, plus `trainBlock` and Deep Tier types kept off the card in Classic.
+- **M1 done (2026-12-22).** Everything in its row, plus `trainBlock`, `upgradeTier` (the AI's tier of a research
+  item) and Deep Tier types kept off the card in Classic. Requirement G13 (the tech setting) added.
   Gates: recorded hashes unchanged; `aimatch --hash` identical before and after (362 games: the six 2-player maps x 4
   seeds for Normal and Hard, Easy vs Hard, two 8-player games); Classic CPU per tick within noise (`TEST_PLAN.md`).
   The Tech control is hidden (`#debug&tech` shows it) until M3. The sim version changes, so the deploy ends running

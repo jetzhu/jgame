@@ -454,8 +454,9 @@ rules a human must follow. It is a layered, script-plus-rules AI (standard for R
 * **Deep Tier (ADVANCED.md 7.1).** The computer's tier is `lv.tier` (tune key `tier`, 1-3, default 3) in a Deep Tier
   game and 1 otherwise; Easy is always tier 1 (it plays Classic). A type with `deep` above the tier is never trained,
   and every train choice also asks `trainBlock` (Deep Tier, limits). Research goes only to the structure that offers
-  it (`upgradeAt`), and an item with a faction, requirements, tier or Deep Tier marker is checked with
-  `canResearch`. Unit tactics read effective types (`e.T`) and skip units without a weapon; `close: true` makes a
+  it (`upgradeAt`), never above the computer's tier (`upgradeTier`: 3 for `tier: 3` items, 2 for other Deep Tier
+  items, 1 for Weapons and Armor I-II), and an item with a faction, requirements, tier or Deep Tier marker is checked
+  with `canResearch`: a closed one is passed over, one that only lacks money is saved for. Unit tactics read effective types (`e.T`) and skip units without a weapon; `close: true` makes a
   short-range unit count as melee.
 * **Not used:** computer players never salvage and never cast a Rift Pulse (2.2.2). The AI reads the whole state and
   does not use fog of war, so a pulse would give it nothing.

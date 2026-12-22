@@ -2,7 +2,7 @@
 // client, so it must be deterministic: integers only, randomness from ai.rng, entities read in array order, and its
 // only state is ai.mem (plain objects/arrays of integers, strings and booleans). It acts only through issue(cmd), the
 // same validated commands a human sends. It reads the whole game state (full map knowledge).
-import { TYPES, FACTIONS, UPGRADES, MAX_SUPPLY, hasTech, upgradeAt } from './data.js';
+import { TYPES, FACTIONS, UPGRADES, MAX_SUPPLY, hasTech, upgradeAt, upgradeTier } from './data.js';
 import { TILE, TPS, isqrt, dist2, rint, sec, scaleTo, makeRng, clamp } from './math.js';
 import { nearestWalkable, walkAt, lineWalkable } from './path.js';
 // game.js imports this module; these bindings are only used inside functions (ESM cycle is safe).
@@ -805,10 +805,16 @@ function research(ctx) {
     if (lab.res) continue;
     for (const up of lv.res) {
       const U = UPGRADES[up];
-      if (!U || upgradeAt(U, pl.faction) !== lab.t || (U.deep && U.deep > ctx.tier)) continue;
+      if (!U || upgradeAt(U, pl.faction) !== lab.t || upgradeTier(U) > ctx.tier) continue;
       const lvl = pl.up[U.key] || 0;
       if (lvl >= U.level || lvl !== U.level - 1 || pl.busy[up]) continue;
-      if ((U.faction || U.req || U.tier || U.deep) && !canResearch(game, seat, lab, up).ok) continue;
+      // the rules beyond level and money (faction, requirements, tier 3, the tech setting): a key that is not open is
+      // passed over, one that only lacks money is saved for below. Weapons and Armor I-II have no such rules, so a
+      // Classic game asks nothing more than before.
+      if (U.faction || (U.req && U.req.length) || U.tier || U.deep) {
+        const ok = canResearch(game, seat, lab, up);
+        if (!ok.ok && !ok.why.startsWith('Not enough')) continue;
+      }
       if (pl.ore - res.ore < U.cost.ore || pl.flux - res.flux < U.cost.flux) break;
       issue({ t: 'research', id: lab.id, up });
       break;
