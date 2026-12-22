@@ -54,6 +54,8 @@ async function key(k) {
 }
 
 const results = [];
+/** Thrown by a step that cannot run in this setup (e.g. it restarts its own server, but RIFT_URL is set). */
+class Skip extends Error {}
 async function step(name, fn) {
   // ONLY=<regex> runs the matching steps (and the home page) while working on them
   if (process.env.ONLY && name !== 'home page loads' && !new RegExp(process.env.ONLY).test(name)) return;
@@ -63,6 +65,11 @@ async function step(name, fn) {
     results.push(['ok', name]);
     console.log(`  ✔ ${name} (${Date.now() - t0} ms)`);
   } catch (e) {
+    if (e instanceof Skip) {
+      results.push(['skip', name]);
+      console.log(`  - ${name} (skipped: ${e.message})`);
+      return;
+    }
     results.push(['FAIL', name]);
     console.log(`  ✖ ${name}\n    ${e.message}`);
     await shot(`fail-${name.replace(/\W+/g, '-')}`);
@@ -572,7 +579,7 @@ await step('online: the connection drops, the banner shows, reconnecting gives b
   await waitFor(`!document.getElementById('online').hidden`, 3000, 'back to the online screen');
 });
 await step('online: the server restarts (a deploy): the notice shows, the page reconnects and the game goes on', async () => {
-  if (!DATA) throw new Error('needs its own server (not RIFT_URL)');
+  if (!DATA) throw new Skip('needs its own server (not RIFT_URL)');
   const S = 'window.__rift.S';
   await open('#debug');
   await click('#btnOnline');
@@ -1824,6 +1831,7 @@ await step('no console errors', async () => {
 
 await chrome.stop();
 server.stop();
-const failed = results.filter((r) => r[0] !== 'ok').length;
-console.log(failed ? `${failed} failed` : 'all e2e steps passed');
+const failed = results.filter((r) => r[0] === 'FAIL').length;
+const skipped = results.filter((r) => r[0] === 'skip').length;
+console.log(failed ? `${failed} failed` : `all e2e steps passed${skipped ? ` (${skipped} skipped)` : ''}`);
 process.exit(failed ? 1 : 0);
