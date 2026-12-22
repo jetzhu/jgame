@@ -2,6 +2,62 @@
 
 Known weaknesses to improve later. Newest first; move an item out when it is done.
 
+## Faction balance (2026-12-21, `docs/BALANCE.md`)
+
+Spitter, Ravager and Skitter got armour (Spitter also 12 damage every 1.0 s instead of 11 every 0.9 s), the Lancer
+16 damage (14) and the Strider 27 damage (24) with a 0.95-tile splash (1.1). Normal against Normal over the six
+2-player maps (48 games per pairing and map): Forge against Thornkin 74 → 58 %, Forge against Lumen 47 → 48 %,
+Thornkin against Lumen 58 → 55 %; 15 of 18 map cells inside 35-65 % (11 before). Still open:
+
+- **Hard Thornkin lose nearly everything against Hard Forge (47-0) and Hard Lumen (3-44),** before and after the
+  retune. With Hard's unit tactics switched off (same numbers) it is 12-3 and 6-9, so the tactics favour ranged
+  armies over Thornkin's melee units. Needs a change in `ai.js` (for example melee units that pick targets they
+  can reach, or Thornkin-specific tactics), then `aimatch --all hard --mixed --maps two` again.
+- **Three cells outside 35-65 %:** Forge against Lumen on Kettle Yard 21 % (38 % before; Lumen win 22 of 24 with
+  Forge in seat 1), Forge against Thornkin on Tallow Drift 71 % (88 % before) and on Ember Basin 67 % (75 %).
+- **The campaign got harder** (Forge stand-in against Thornkin) and was measured and retuned on 2026-12-22
+  (`CAMPAIGN.md` 9.3, 9.5; "Campaign" below).
+- **Lumen float ore on a full 64×64 main base:** the computer places producers near its home base only; when that is
+  full it keeps trying (4 of 12 Lumen games on Ember Basin, 2 for the others). An `ai.js` change.
+- **Large seat effects** on some maps (Thornkin against Lumen on Ashen Crossing 16-7 in one seat order, 8-16 in the
+  other) although the maps are symmetric.
+
+## Hard computer player: unit tactics (2026-12-21)
+
+Hard now controls its units in a fight (focus fire without overkill, healing retreats, kiting, spreading against
+splash, no chasing into towers; `docs/DESIGN.md` 2.7), pulls an attack back as soon as it is clearly outnumbered,
+holds at the rally point against a raid stronger than its army, and expands only while its army is 1.4 times the
+strongest foe's. Easy and Normal are unchanged (recorded hashes in `test/ai-micro.test.js`).
+Measured with `aimatch --all hard --vs normal` (both seat orders; Hard's wins-losses, timeouts in brackets):
+
+| | Ember Basin, seeds 1-2, before | Ember Basin, seeds 1-4, after | Ashen Crossing, seeds 1-2, before | after |
+|---|---|---|---|---|
+| total | 20-16 (56 %) | 66-6 (92 %) | 17-17, 2 (47 %) | 27-7, 2 (75 %) |
+| Forge Hard (all) | 9-3 | 23-1 | 6-5, 1 | 9-2, 1 |
+| Thornkin Hard (all) | 4-8 | 21-3 | 4-7, 1 | 7-4, 1 |
+| Lumen Hard (all) | 7-5 | 22-2 | 7-5 | 11-1 |
+
+Hard against Easy: 18-0 before, 36-0 after (Ember Basin). Of the gain, the expansion rule alone gave 79 % on Ember
+Basin (seeds 1-4, tactics off); the tactics bring it to 92 %.
+
+- **Weakest pairing: Thornkin Hard against Forge Normal**, 6-2 on Ember Basin and 7-3 with 2 timeouts on Ashen
+  Crossing (seeds 1-6). In battle experiments focus fire made Thornkin slightly worse against Forge; it was kept
+  (melee units no longer chase), since it helps every other pairing.
+- **The campaign's Apex commander plays Hard** (only Deepbriar on Hard). Together with the balance pass it made the
+  two-door finale 10, 2, 1 and 2 of 16 by turns of the Gathering; retuned on 2026-12-22 (`CAMPAIGN.md` 9.3).
+- **Hard against Hard stays on one base longer:** the expansion rule needs a 1.4 times stronger army than the
+  nearest foes', which equal opponents never have; 8 Hard computers on the 8-player maps take their second base at
+  about 10 minutes (8 before) and mostly through a won fight or a mined-out main.
+- **Free-for-all barely moved:** 1 Hard against 3 Normals on Four Winds (3 seat and faction mixes, seeds 1-2) won
+  3 of 6 (2 of 6 before); a small sample.
+- **Healing retreats rarely save a unit.** In traced Hard games most units pulled out below 20 % died within 1-2 s
+  (they were already caught); Thornkin regenerate 1-3 health per second, so they come back after the 45 s limit
+  at well under 80 %. Lumen units now return when their shields are full (about 22-27 s, was always 45 s) and
+  Forge machines leave only towards a base within 20 tiles where an engineer repairs them (before, they stood
+  idle 12 tiles from an attack for 45 s). A higher threshold might save more units; untested.
+- The tactics read the whole state like the rest of the AI (no fog), react every 0.5 s, and were tuned against
+  Normal and in scripted battles, not against people.
+
 ## Online games across restarts (2026-12-21)
 
 - **A reload after an update that changed `src/sim/` cannot resume an older game.** The server never simulates, so
@@ -48,6 +104,18 @@ Known weaknesses to improve later. Newest first; move an item out when it is don
 
 Balance and design risks still open after tuning:
 
+- **Retune of 2026-12-22** (after the Hard unit tactics and the faction balance pass; `CAMPAIGN.md` 9.3, 9.5): the
+  Citadel has no standing Ravagers, Rootfall's bank is 550 (650), Chime Deep's 550 (700), Easy's enemies attack no
+  earlier than 7:00 (6:00) and build at most two army structures, and two overrides were added (the retake with
+  Tallow Drift held; Rootfall at Bloom 3 from two sides). Hard meets the finale ladder (27, 20, 14, 1 of 32) and
+  Pale Ford on turn 1 (18 of 32) again; Standard and Easy meet every target of 9.2. Still short on Hard: Pale
+  Ford's second side (29 of 32 against 18: 2.1 of 6 apart, not 3), a Reserve after two turns of the Gathering (14
+  of 32 → 14 of 16, 2.6 better, not 3; a heavier Gathering met it but dropped two turns below 1 of 6), retaking
+  Cinder Step with Tallow Drift held (1 of 32, not 1 or 2 of 6), a Reserve at Marrow Gate from The Narrows (1 → 4
+  of 16; bank 700/800 and bigger Reserves did not help: the 8:00 sortie decides it), and the war policy finished 2
+  of 3 campaigns in 30 turns (3 seeds). Standard's Rootfall from one side (4 of 32) sits on the edge of the Hard
+  band. Whole campaigns on Standard and Easy were not played again. Any change to the simulation or `ai.js` moves
+  these battles.
 - **Untested on people:** the stand-in is a Normal computer player, and its two profiles disagree widely at
   fortresses (Marrow Gate from Rootfall with a Reserve: 1 and 14 of 16). Playtests decide whether the first three
   battles need to be gentler, and whether a first-time player reads the target card in about five seconds.
@@ -56,15 +124,16 @@ Balance and design risks still open after tuning:
   the first battles, so Standard and Easy were measured with it. It is still a model, not a person: it never
   scouts and never learns, and it does not feel Easy's ¾ speed. Whether Easy and Standard sit where 9.5 says is
   for playtests too.
-- **Difficulty levels, open after 9.5:** on Standard, Rootfall from one side (1 of 8) and Chime Deep (4 of 16) are
-  below "most battles" for the casual stand-in and the card shows them one band kind (Even); the threat formula
-  is not refitted per level. The full stand-in was not run on Standard or Easy.
-- **A Reserve or relief cancels the Gathering:** the two-door finale at the cap is 16 of 16 with a Reserve and 12 of
-  16 with relief, against a target of about 3 of 6. More Gathering ore alone did not fix it.
-- **The finale at the Gathering's cap is no harder than after two turns** (7 of 32 against 3 of 32), with and
-  without the Gathering's ore. Not traced; perhaps the Apex commander's first-attack timing.
-- **The Pact is the easy road:** 8 turns, no defeat and Gold in 5 of 6 policy campaigns. Knobs: the host's kit, the
-  turn the Pact can be signed.
+- **Difficulty levels, open after 9.5:** on Standard, Rootfall from one side (4 of 32) and Chime Deep (7 of 32)
+  are below "most battles" for the casual stand-in and the card shows them one band kind (Even); the threat
+  formula is not refitted per level. The full stand-in was not run on Standard or Easy.
+- **A Reserve or relief cancels the Gathering:** the two-door finale at the cap is 12 of 16 with a Reserve and 12 of
+  16 with relief, against a target of about 3 of 6 (1 of 32 without either).
+- **The finale is a knife edge:** it is decided in the first clash at 5:00 to 6:00; before the 2026-12-22 retune
+  40 more enemy ore took Standard's finale from 7 to 1 of 16.
+- **The Pact was the easy road:** 8 turns, no defeat and Gold in 5 of 6 policy campaigns (2026-12-16); after the
+  balance pass 14 turns and 4 defeats at Rootfall in each of 3. Knobs: the host's kit, the turn the Pact can be
+  signed.
 - **Marrow Gate's second road is one battle's rule** (`KIT.column`, `CAMPAIGN.md` 4.4 and exception 1 of 9.3): a
   column of 4 Riflemen and 2 Grenadiers in place of the forward base's Gun Turret. With it two sides win 14 of 16
   where one side wins 6 (44 and 23 of 52); before it they won 5 and the card marked them Even. Still open:
@@ -91,11 +160,10 @@ Balance and design risks still open after tuning:
 - **Rootfall is on every winning road;** if that proves too narrow, let the Gate brood go when both other doors are
   held. **Defences are decided early** (a build-order test; the camp's `first` time is the knob). **The ore world**
   is the strongest western site for the stand-in. **The war road** takes 17 to 25 turns against 13 on paper.
-- **Eight seeds are noisy:** Rootfall at Bloom 2 (6 of 8, 9 of 16) and the finale after two turns of the Gathering
-  (1 of 8, 3 of 32) sit at the edge of their targets.
+- **Eight seeds are noisy:** rows a target hangs on were run with 16 or 32 seeds on 2026-12-22.
 
 Not built from the Should list: animated portraits for Old Marrow and Ilun. Measured overrides are half done:
-`campaignsim odds --emit` prints entries, but `overrides.js` holds only three hand-entered rows.
+`campaignsim odds --emit` prints entries, but `overrides.js` holds only five hand-entered rows.
 
 Later list (`CAMPAIGN.md` 1.5; corrected rules in its appendix A.3): an enemy that digs in between turns, lasting
 damage from a failed assault, difficulty levels above the standard one, par times, a hold-the-line objective for
@@ -181,8 +249,8 @@ it is drawn about 20 % larger: clearly bigger than the Skitter, the size of a Gr
 - **Skirmish balance hardly moved** (`aimatch --all normal`, Thornkin pairings, both seat orders; Thornkin wins
   before → after): duel, seeds 1-24: against Forge 10 → 9 of 48, against Lumen 34 → 33 of 48; crossing, seeds 1-12:
   against Forge 6 → 8 of 24 (4 timeouts each), against Lumen 15 → 14 of 24; mirrors unchanged.
-- **Already outside the 34-66 % band before the change:** Thornkin against Forge on duel (about 20 %; seeds 1-12
-  gave 8 of 24, and 9 of 24 at commit 270a295) and Thornkin against Lumen on duel (about 70 %). Not tuned here.
+- (The Thornkin pairings that were already outside the band were retuned on 2026-12-21: "Faction balance" above and
+  `docs/BALANCE.md`.)
 - **Campaign spot check** (`campaignsim odds`, the 16 rows of 6.9 and 6.12, 8 seeds, better profile): 83 → 78 wins
   of 128, every mark still within one band. Most of it is one noisy row, The Narrows at Bloom 1 (patient 6-2 →
   2-6; on 24 seeds 15-9 → 11-13, Even both times). The whole of 9.3 was measured again on 2026-12-16 with
@@ -223,7 +291,6 @@ it is drawn about 20 % larger: clearly bigger than the Skitter, the size of a Gr
 
 ## Game
 
-- Hard AI is only a little stronger than Normal (about 14–10 head to head); the AI does no unit micro.
 - **Real devices:** played on an Android phone and an iPad (2026-12-15); map drag works on both since the iPad fix
   in d345005 (the old palm check dropped normal iPad fingers). Still open: the rest of the `TOUCH.md` 8.4 checklist
   (hold timings in real hands, iOS sound and page zoom, the map area on a small portrait phone), and online play

@@ -1186,7 +1186,7 @@ export const LEVEL_TEXT = {
   pick: 'How hard should the enemy fight? You can change this between battles in the campaign menu.',
   easy: {
     name: 'Easy',
-    help: 'For a first campaign. Enemy commanders think and build slower, start smaller and attack later. You start with 200 more ore and a Gun Turret, your main base trains workers on its own (always leaving supply for your army), and battles start at ¾ speed. No Gold medal.',
+    help: 'For a first campaign. Enemy commanders think and build slower, start smaller, attack later and build at most two army structures. You start with 200 more ore and a Gun Turret, your main base trains workers on its own (always leaving supply for your army), and battles start at ¾ speed. No Gold medal.',
   },
   standard: {
     name: 'Standard',
@@ -1201,6 +1201,7 @@ export const LEVEL_TEXT = {
     towers: ', {n} of {of} towers fewer',
     shift: '{level}: an {from} commander, playing as {to}',
     slow: '{level}: decides every {sec} s, builds {up}% of the time',
+    prod: ', at most {n} army structures',
     gatherNote: ' ({level}: {what})',
     gather: 'counts as {n}',
     gatherNone: 'does not count',

@@ -324,7 +324,7 @@ function enemyMods(state, op, X, sup, mods, hostCalled) {
   info.lvl = lvl;
   difficultyCut(mods, info, DL, LEVEL_TEXT[lvl].name);
   const lt = LEVEL_TEXT.rows;
-  const notes = [info.cmdFrom != null ? fillText(lt.shift, { level: LEVEL_TEXT[lvl].name, from: COMMANDS[info.cmdFrom].name, to: COMMANDS[info.cmd].name }) : '', DL.tune ? fillText(lt.slow, { level: LEVEL_TEXT[lvl].name, up: t.prodUp ?? 100, sec: ((t.period || 10) / TPS).toFixed(1).replace(/\.0$/, '') }) : ''].filter(Boolean);
+  const notes = [info.cmdFrom != null ? fillText(lt.shift, { level: LEVEL_TEXT[lvl].name, from: COMMANDS[info.cmdFrom].name, to: COMMANDS[info.cmd].name }) : '', DL.tune ? fillText(lt.slow, { level: LEVEL_TEXT[lvl].name, up: t.prodUp ?? 100, sec: ((t.period || 10) / TPS).toFixed(1).replace(/\.0$/, '') }) + (DL.tune.maxProd ? fillText(lt.prod, { n: DL.tune.maxProd }) : '') : ''].filter(Boolean);
   mods.push({ seat: 1, src: 'command', label: `${COMMANDS[info.cmd].name} (${info.level}), can attack from ${clock(info.first)}${notes.length ? `; ${notes.join('; ')}` : ''}`, tune: t });
   supplyRule(mods, 1, info.faction);
   return info;

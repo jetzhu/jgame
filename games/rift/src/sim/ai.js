@@ -3,10 +3,10 @@
 // only state is ai.mem (plain objects/arrays of integers, strings and booleans). It acts only through issue(cmd), the
 // same validated commands a human sends. It reads the whole game state (full map knowledge).
 import { TYPES, FACTIONS, UPGRADES, MAX_SUPPLY, hasTech } from './data.js';
-import { TILE, isqrt, dist2, rint, sec, scaleTo, makeRng, clamp } from './math.js';
-import { nearestWalkable, walkAt } from './path.js';
+import { TILE, TPS, isqrt, dist2, rint, sec, scaleTo, makeRng, clamp } from './math.js';
+import { nearestWalkable, walkAt, lineWalkable } from './path.js';
 // game.js imports this module; these bindings are only used inside functions (ESM cycle is safe).
-import { canPlace, findPlacement, entity } from './game.js';
+import { canPlace, findPlacement, entity, gap, CELL } from './game.js';
 
 // Ticks between two think() calls, by level (a seat's ai.lv.period, which a campaign may tune, wins).
 export const AI_PERIOD = { easy: 30, normal: 10, hard: 10 };
@@ -18,21 +18,21 @@ const T2 = (n) => n * TILE * n * TILE; // squared tile distance in sub-tile unit
 const LV = {
   easy: {
     perBase: 11, maxWorkers: 13, perExt: 2, maxExt: 1, extAt: sec(300), maxProd: 2, prodPerHub: 2, qdepth: 1,
-    first: sec(480), need: 900, ratio: 0, stage: false, group: 99, expandAt: -1, maxHubs: 1, retreat: false, focus: false,
+    first: sec(480), need: 900, ratio: 0, stage: false, group: 99, expandAt: -1, maxHubs: 1, retreat: false, micro: false,
     towers: 1, towerAt: sec(420), resAt: sec(600), res: ['w1'], resArmy: 0, margin: 2, perProd: 1, bank: 400,
-    rebuildHub: true, workerDefense: false, recallPct: 60, adapt: 1, period: AI_PERIOD.easy, prodUp: 100, workUp: 100,
+    rebuildHub: true, workerDefense: false, expandPow: 8, recallPct: 60, adapt: 1, period: AI_PERIOD.easy, prodUp: 100, workUp: 100,
   },
   normal: {
     perBase: 16, maxWorkers: 52, perExt: 3, maxExt: 6, extAt: 0, maxProd: 7, prodPerHub: 3, qdepth: 2,
-    first: sec(300), need: 1300, ratio: 13, stage: true, group: 4, expandAt: sec(330), maxHubs: 3, retreat: true, focus: false,
+    first: sec(300), need: 1300, ratio: 13, stage: true, group: 4, expandAt: sec(330), maxHubs: 3, retreat: true, micro: false,
     towers: 9, towerAt: sec(240), resAt: 0, res: ['w1', 'a1', 'w2', 'a2'], resArmy: 16, margin: 3, perProd: 2, bank: 260,
-    rebuildHub: true, workerDefense: true, recallPct: 35, adapt: 1, period: AI_PERIOD.normal, prodUp: 100, workUp: 100,
+    rebuildHub: true, workerDefense: true, expandPow: 8, recallPct: 35, adapt: 1, period: AI_PERIOD.normal, prodUp: 100, workUp: 100,
   },
   hard: {
     perBase: 17, maxWorkers: 64, perExt: 3, maxExt: 8, extAt: 0, maxProd: 10, prodPerHub: 4, qdepth: 2,
-    first: sec(300), need: 1300, ratio: 13, stage: true, group: 4, expandAt: sec(300), maxHubs: 4, retreat: true, focus: true,
+    first: sec(300), need: 1300, ratio: 13, stage: true, group: 4, expandAt: sec(300), maxHubs: 4, retreat: true, micro: true,
     towers: 9, towerAt: sec(240), resAt: 0, res: ['w1', 'a1', 'w2', 'a2'], resArmy: 16, margin: 3, perProd: 2, bank: 220,
-    rebuildHub: true, workerDefense: true, recallPct: 35, adapt: 2, period: AI_PERIOD.hard, prodUp: 100, workUp: 100,
+    rebuildHub: true, workerDefense: true, expandPow: 14, recallPct: 35, adapt: 2, period: AI_PERIOD.hard, prodUp: 100, workUp: 100,
   },
 };
 
@@ -104,6 +104,14 @@ for (const [id, T] of Object.entries(TYPES)) {
     armored: tg.includes('armored'), value: T.cost ? T.cost.ore + T.cost.flux : 0,
     maxhp: (T.hp || 0) + (T.shields || 0),
   };
+  // unit tactics (lv.micro): damage per second x10, melee, and whether the unit heals when pulled out of a fight
+  // (Thornkin regenerate, Lumen shields recharge, Forge engineers repair machines)
+  const w = T.weapon;
+  F[id].dps = w ? Math.floor((w.dmg * TPS * 10) / w.cd) : 0;
+  F[id].melee = !!w && w.range <= TILE;
+  // heal: 'regen' (Thornkin: health grows back), 'shields' (Lumen: only the shields recharge), 'repair' (Forge machines:
+  // an engineer at a base repairs them), or '' (the unit never heals)
+  F[id].heal = T.kind !== 'unit' ? '' : T.regen ? 'regen' : T.shields ? 'shields' : T.faction === 'forge' && tg.includes('mech') ? 'repair' : '';
 }
 
 const pow = (e) => {
@@ -129,7 +137,7 @@ export function think(game, seat, ai, issue) {
     m.tid = 0; m.tx = 0; m.ty = 0; // attack target
     m.dx = 0; m.dy = 0; m.dt = 0; // defend point, last defend order tick
     m.home = 0; m.rx = 0; m.ry = 0; // home hub and rally point
-    m.ff = 0; m.reb = 0; m.waves = 0; m.hm = 0; m.pfail = -1000;
+    m.reb = 0; m.waves = 0; m.hm = 0; m.pfail = -1000;
     m.st = 0; m.sx = 0; m.sy = 0; m.st0 = 0; // staging point before an attack
   }
   const S = scan(game, seat);
@@ -541,8 +549,9 @@ function structures(ctx) {
     for (const hi of ctx.hubInfo) { cap += hi.cap; work += hi.work; }
     const mined = cap < lv.perBase * S.hubs.length - 4; // bases running dry
     let foe = 0;
-    for (const v of S.foePow) if (v > foe) foe = v;
-    const time = tick >= lv.expandAt * S.hubs.length && S.armySup >= 8 * S.hubs.length && S.power * 10 >= foe * 8;
+    if (lv.micro) foe = neighbourPow(ctx);
+    else for (const v of S.foePow) if (v > foe) foe = v;
+    const time = tick >= lv.expandAt * S.hubs.length && S.armySup >= 8 * S.hubs.length && S.power * 10 >= foe * lv.expandPow;
     if ((mined || time) && ctx.m.mode !== 'defend') wantHub(ctx);
     void work;
   }
@@ -557,6 +566,28 @@ function structures(ctx) {
     const t = pickProducer(ctx);
     if (t) build(ctx, t);
   }
+}
+
+/**
+ * Hard: the strongest army among the nearest foes (starts at most 1.5 times as far as the nearest foe's start), the
+ * ones whose attacks come first; on a big map a far rival no longer holds the expansion back. On two-player maps
+ * this is the one foe.
+ */
+function neighbourPow(ctx) {
+  const { game, pl, S } = ctx;
+  const myTeam = pl.team;
+  let d0 = -1;
+  for (const o of game.players) {
+    if (!o.alive || o.team === myTeam) continue;
+    const d = dist2(o.startX, o.startY, pl.startX, pl.startY);
+    if (d0 < 0 || d < d0) d0 = d;
+  }
+  let foe = 0;
+  for (const o of game.players) {
+    if (!o.alive || o.team === myTeam) continue;
+    if (dist2(o.startX, o.startY, pl.startX, pl.startY) * 4 <= d0 * 9 && S.foePow[o.seat] > foe) foe = S.foePow[o.seat];
+  }
+  return foe;
 }
 
 /** producer type with the most wanted units per existing structure */
@@ -861,7 +892,18 @@ function army(ctx) {
     m.mode = 'home';
     sendHome(ctx, true);
   }
-  if (m.mode === 'defend') { m.dx = tx; m.dy = ty; }
+  if (m.mode === 'defend') {
+    m.dx = tx; m.dy = ty;
+    // Hard (micro): against a stronger raid away from the main base, wait at the rally point (in front of the main
+    // base and its tower, where reinforcements arrive) instead of feeding the army into it; engage once strong enough
+    if (lv.micro) {
+      const far = ctx.home && dist2(tx, ty, ctx.home.x, ctx.home.y) > T2(12);
+      let raid = 0; // the whole raiding force, also the part not yet near a structure
+      if (far) for (const e of S.foes) if (dist2(e.x, e.y, tx, ty) <= T2(12)) raid += pow(e);
+      // hold while the raid is stronger than the army (until it is below 80 % of it)
+      if (far && raid * 10 > S.power * (m.th ? 8 : 10)) { m.th = 1; m.dx = m.rx; m.dy = m.ry; } else m.th = 0;
+    }
+  }
 
   if (m.mode === 'home') {
     if (readyToAttack(ctx)) startAttack(ctx);
@@ -869,13 +911,17 @@ function army(ctx) {
   }
   if (m.mode === 'attack') attack(ctx);
   else if (m.mode === 'defend') defend(ctx);
+  if (lv.micro) tactics(ctx);
 }
+
+/** a unit pulled out of the fight to heal (lv.micro); the army orders leave it alone until it is back */
+const healing = (m, u) => m.rt !== undefined && m.rt[u.id] !== undefined;
 
 function sendHome(ctx, all) {
   const { m, S, issue } = ctx;
   const ids = [];
   for (const u of S.army) {
-    if (!all && u.orders.length) continue;
+    if ((!all && u.orders.length) || healing(m, u)) continue;
     if (dist2(u.x, u.y, m.rx, m.ry) > T2(7)) ids.push(u.id);
   }
   if (ids.length) issue({ t: 'attack', ids, x: m.rx, y: m.ry });
@@ -924,7 +970,7 @@ function startAttack(ctx) {
     if (n) {
       m.st = 1; m.sx = n[0] * TILE + TILE / 2; m.sy = n[1] * TILE + TILE / 2; m.st0 = game.tick;
       m.tid = t.id; m.tx = t.x; m.ty = t.y;
-      ctx.issue({ t: 'attack', ids: S.army.map((u) => u.id), x: m.sx, y: m.sy });
+      ctx.issue({ t: 'attack', ids: S.army.filter((u) => !healing(m, u)).map((u) => u.id), x: m.sx, y: m.sy });
       return;
     }
   }
@@ -935,7 +981,7 @@ function setTarget(ctx, t, all) {
   const { m, S, issue } = ctx;
   m.tid = t.id; m.tx = t.x; m.ty = t.y; m.st = 0;
   const ids = [];
-  for (const u of S.army) if (all || !u.orders.length) ids.push(u.id);
+  for (const u of S.army) if ((all || !u.orders.length) && !healing(m, u)) ids.push(u.id);
   if (ids.length) issue({ t: 'attack', ids, x: t.x, y: t.y });
 }
 
@@ -946,6 +992,7 @@ function attack(ctx) {
   let wx = 0, wy = 0, wp = 0;
   for (const u of S.army) {
     const o = u.orders[0];
+    if (healing(m, u)) continue;
     if (dist2(u.x, u.y, m.rx, m.ry) > T2(12) || (o && (o.k === 'amove' || o.k === 'attack') && o.x !== m.rx)) {
       away.push(u); wx += u.x; wy += u.y; wp += pow(u);
     }
@@ -966,7 +1013,7 @@ function attack(ctx) {
     for (const u of S.army) if (dist2(u.x, u.y, m.sx, m.sy) <= T2(7)) near++;
     if (near * 10 >= S.army.length * 7 || game.tick - m.st0 > sec(25)) { m.st = 0; setTarget(ctx, t, true); }
     else {
-      const idle = S.army.filter((u) => !u.orders.length && dist2(u.x, u.y, m.sx, m.sy) > T2(7)).map((u) => u.id);
+      const idle = S.army.filter((u) => !u.orders.length && !healing(m, u) && dist2(u.x, u.y, m.sx, m.sy) > T2(7)).map((u) => u.id);
       if (idle.length) issue({ t: 'attack', ids: idle, x: m.sx, y: m.sy });
       return;
     }
@@ -977,7 +1024,8 @@ function attack(ctx) {
     let local = 0;
     for (const e of S.foes) if (dist2(e.x, e.y, cx, cy) <= T2(11)) local += pow(e);
     for (const b of S.foeBld) if (F[b.t].tower && b.done && dist2(b.x, b.y, cx, cy) <= T2(10)) local += 250;
-    if (wp * 2 < m.atk && wp * 10 < local * 7) {
+    // Normal: after losing half the wave and outnumbered; Hard (micro): as soon as it is clearly outnumbered there
+    if ((lv.micro || wp * 2 < m.atk) && wp * 10 < local * 7) {
       const ids = away.map((u) => u.id);
       issue({ t: 'move', ids, x: m.rx, y: m.ry });
       m.mode = 'home';
@@ -985,12 +1033,11 @@ function attack(ctx) {
       m.need = Math.min(m.need + Math.floor(m.need / 4), lv.need * 3);
       return;
     }
-    if (lv.focus) focusFire(ctx, away, cx, cy);
   }
   // reinforcements and idle units
   const idleHome = [], idleAway = [];
   for (const u of S.army) {
-    if (u.orders.length) continue;
+    if (u.orders.length || healing(m, u)) continue;
     if (dist2(u.x, u.y, m.rx, m.ry) <= T2(12)) idleHome.push(u.id); else idleAway.push(u.id);
   }
   if (idleAway.length) issue({ t: 'attack', ids: idleAway, x: t.x, y: t.y });
@@ -998,40 +1045,32 @@ function attack(ctx) {
 }
 
 function defend(ctx) {
-  const { game, lv, m, S, issue } = ctx;
+  const { game, m, S, issue } = ctx;
+  if (m.th) { holdHome(ctx); return; }
   const ids = [];
   const fresh = game.tick - m.dt >= sec(2);
   for (const u of S.army) {
     const o = u.orders[0];
+    if (healing(m, u)) continue;
     if (!o) { ids.push(u.id); continue; }
     if (!fresh) continue;
     if (o.k === 'move' || (o.k === 'amove' && dist2(o.x, o.y, m.dx, m.dy) > T2(8))) ids.push(u.id);
   }
   if (ids.length) { issue({ t: 'attack', ids, x: m.dx, y: m.dy }); if (fresh) m.dt = game.tick; }
-  if (lv.focus) focusFire(ctx, S.army, m.dx, m.dy);
 }
 
-/** Hard: concentrate fire on the weakest enemy unit near the fight */
-function focusFire(ctx, units, cx, cy) {
-  const { game, m, S, issue } = ctx;
-  const cur = entity(game, m.ff);
-  if (cur && cur.orders && dist2(cur.x, cur.y, cx, cy) <= T2(12)) return;
-  let best = null, bh = 0;
-  for (const e of S.foes) {
-    if (dist2(e.x, e.y, cx, cy) > T2(8)) continue;
-    const h = e.hp + e.sh;
-    if (!best || h < bh) { best = e; bh = h; }
+/** Hard against a stronger raid: walk (not fight) back to the rally point and wait there */
+function holdHome(ctx) {
+  const { m, S, issue } = ctx;
+  const walk = [], wait = [];
+  for (const u of S.army) {
+    if (healing(m, u)) continue;
+    const o = u.orders[0];
+    if (dist2(u.x, u.y, m.rx, m.ry) > T2(8)) { if (!o || o.k !== 'move' || o.x !== m.rx || o.y !== m.ry) walk.push(u.id); }
+    else if (!o) wait.push(u.id);
   }
-  m.ff = 0;
-  if (!best) return;
-  const ids = [];
-  for (const u of units) {
-    const w = TYPES[u.t].weapon;
-    if (!canHitT(w, best)) continue;
-    const r = w.range + TILE + TYPES[u.t].radius + (TYPES[best.t].radius || 0);
-    if (dist2(u.x, u.y, best.x, best.y) <= r * r) ids.push(u.id);
-  }
-  if (ids.length >= 2) { issue({ t: 'attack', ids, target: best.id }); m.ff = best.id; }
+  if (walk.length) issue({ t: 'move', ids: walk, x: m.rx, y: m.ry });
+  if (wait.length) issue({ t: 'attack', ids: wait, x: m.rx, y: m.ry });
 }
 
 /** with no army at home, nearby workers fight off a small raid */
@@ -1056,3 +1095,252 @@ function workerDefense(ctx, tx, ty) {
   if (ids.length) issue({ t: 'attack', ids, target: tgt.id });
 }
 
+// ---------------------------------------------------------------- unit tactics (lv.micro: Hard)
+//
+// Run after the army orders on every think (0.5 s). Only units in a fight are looked at (a target, or hit in the last
+// 2 s), each with one spatial-hash query; orders go out only where they change something, grouped by target, and a
+// unit that stepped aside resumes its attack-move by a queued order. docs/DESIGN.md 2.7 has the measurements.
+//   1. focus fire: every engaged unit takes the enemy in its reach that dies fastest for the threat it poses (damage
+//      per second and cost over effective health, times the unit's own per-shot damage after armour, shields and
+//      bonuses), and stops adding to a target that the next volley already kills (no gross overkill). A ranged unit
+//      looks one tile past its range; a melee unit only switches between targets it already touches (no chasing).
+//      Enemy workers count only when no armed enemy is in reach (raids kill workers before structures).
+//   2. no chasing into towers: a target under an enemy tower that the unit is not already under is skipped unless
+//      the unit's side of the local fight is clearly stronger.
+//   3. healing: a badly damaged unit that heals (Thornkin regenerate, Lumen shields recharge, Forge machines get an
+//      engineer) and is under fire walks out of the fight towards home; it returns once healed (Lumen: shields full;
+//      Forge: fully repaired) or after a while. A Forge machine leaves only when a base is close (it walks to that
+//      base, where an engineer repairs it); far from one it would only stand idle, so it stays in the fight.
+//   4. kiting: a ranged unit chased by a melee unit that is no faster steps back while its weapon reloads.
+//   5. spreading: a ranged unit that a splash weapon is aiming at steps away from its close neighbours while reloading.
+// Army-level rules for Hard are elsewhere: the pull back when outnumbered in attack(), holding at home against a
+// stronger raid (army(), holdHome()).
+
+const REACH_RANGED = TILE; // focus fire: how far past its range a ranged unit looks for a target
+const HEAL_LOW = 20, HEALED = 80; // healing: leave below HEAL_LOW % of health and shields, return at HEALED %
+const HEAL_MAX = sec(45); // ... or after this long
+const TOWER_PAD = TILE; // a target this close to a tower's reach counts as under it
+const STEP = TILE + TILE / 2; // kiting and spreading: length of the step aside
+
+/** every entity in the spatial hash (built at the start of the tick) whose cell lies within about r of (x, y) */
+function nearby(game, x, y, r, fn) {
+  const H = game.hash;
+  const x0 = clamp(Math.floor((x - r - TILE) / CELL), 0, H.cw - 1), x1 = clamp(Math.floor((x + r + TILE) / CELL), 0, H.cw - 1);
+  const y0 = clamp(Math.floor((y - r - TILE) / CELL), 0, H.ch - 1), y1 = clamp(Math.floor((y + r + TILE) / CELL), 0, H.ch - 1);
+  for (let cy = y0; cy <= y1; cy++) for (let cx = x0; cx <= x1; cx++) for (const e of H.cells[cy * H.cw + cx]) fn(e);
+}
+
+/** damage one shot of unit u does to t (bonus, upgrades, armour; shields soak whole shots) */
+function shotOn(game, u, t) {
+  const w = TYPES[u.t].weapon, T = TYPES[t.t];
+  let d = w.dmg + w.up * game.players[u.owner].up.w;
+  if (w.bonus && w.bonus.armored && F[t.t].armored) d += w.bonus.armored;
+  if (t.sh > 0) return d;
+  const a = T.armor + (T.kind === 'unit' ? game.players[t.owner].up.a : 0);
+  return Math.max(1, d - a);
+}
+
+/** what killing t is worth per point of its health: its damage per second and cost over its effective health */
+const worth = (t) => Math.floor((((F[t.t].dps + 5) * 6 + F[t.t].value) * 1000) / (t.hp + t.sh + 30));
+
+/** the target unit u is busy with (an attack order, else what it acquired) */
+function curTarget(u) {
+  const o = u.orders[0];
+  return o && o.k === 'attack' && o.target ? o.target : u.target;
+}
+
+/** a tower t covers point (x, y) (tower reach as game.js towerFire, plus a margin) */
+function covers(t, x, y, pad) {
+  const T = TYPES[t.t];
+  const hw = (T.size[0] * TILE) / 2;
+  const dx = Math.max(Math.abs(x - t.x) - hw, 0), dy = Math.max(Math.abs(y - t.y) - hw, 0);
+  return isqrt(dx * dx + dy * dy) <= T.weapon.range + pad;
+}
+
+/** a point `len` from unit u straight away from (ax, ay), if u can walk (or fly) there in a straight line */
+function stepAway(game, u, ax, ay, len) {
+  const [vx, vy] = scaleTo(u.x - ax, u.y - ay, len);
+  if (!vx && !vy) return null;
+  const kx = u.x + vx, ky = u.y + vy;
+  if (TYPES[u.t].air) return [clamp(kx, TILE, game.map.w * TILE - TILE), clamp(ky, TILE, game.map.h * TILE - TILE)];
+  return walkAt(game.P, kx, ky) && lineWalkable(game.P, u.x, u.y, kx, ky) ? [kx, ky] : null;
+}
+
+function tactics(ctx) {
+  const { game, seat, m, S, issue } = ctx;
+  const tick = game.tick;
+  if (!m.rt) m.rt = {}; // healing units: id -> tick they left the fight
+  // where units resume after a focus target dies or they are healed
+  let ox = m.rx, oy = m.ry;
+  if (m.mode === 'attack') { if (m.st === 1) { ox = m.sx; oy = m.sy; } else { ox = m.tx; oy = m.ty; } }
+  else if (m.mode === 'defend') { ox = m.dx; oy = m.dy; }
+
+  // healing units: back to the fight when healed or after HEAL_MAX
+  const rt = {}, back = [];
+  for (const k in m.rt) {
+    const u = entity(game, Number(k));
+    if (!u || u.dead || u.owner !== seat) continue;
+    const f = F[u.t];
+    let healed = (u.hp + u.sh) * 100 >= f.maxhp * HEALED;
+    if (f.heal === 'shields') healed = healed || u.sh >= TYPES[u.t].shields; // its health does not grow back
+    else if (f.heal === 'repair') healed = u.hp >= TYPES[u.t].hp; // the engineer finishes before it walks off
+    let fixer = null; // Forge: the engineer repairing it
+    if (f.heal === 'repair') for (const w of S.workers) { const o = w.orders[0]; if (o && o.k === 'repair' && o.target === u.id) { fixer = w; break; } }
+    if (healed || tick - m.rt[k] >= HEAL_MAX) {
+      back.push(u.id);
+      if (fixer) issue({ t: 'stop', ids: [fixer.id] }); // not after the machine into the fight (back to the ore)
+      continue;
+    }
+    rt[k] = m.rt[k];
+    // Forge: an engineer repairs a machine waiting near a base
+    if (f.heal === 'repair' && !u.orders.length) {
+      if (!fixer && ctx.pl.ore >= 20) {
+        let nearHub = false;
+        for (const h of S.hubs) if (dist2(h.x, h.y, u.x, u.y) <= T2(16)) { nearHub = true; break; }
+        const w = nearHub ? nearestOreWorker(ctx, u.x, u.y, T2(16)) : null;
+        if (w) issue({ t: 'repair', ids: [w.id], target: u.id });
+      }
+    }
+  }
+  m.rt = rt;
+  if (back.length) issue({ t: 'attack', ids: back, x: ox, y: oy });
+
+  // enemy towers that can matter
+  const towers = [];
+  for (const b of S.foeBld) if (F[b.t].tower && b.done) towers.push(b);
+
+  const tmap = new Map(); // target id -> { t, ehp, worth, asg }
+  const plan = new Map(); // target id -> unit ids to send at it
+  const leave = [], fix = [], aside = [];
+  for (const u of S.army) {
+    if (healing(m, u) || (u.orders.length && u.orders[0].k === 'move')) continue; // walking out (step aside, regroup)
+    const cur = curTarget(u);
+    if (!cur && tick - u.lastHit >= sec(2)) continue; // not in a fight
+    const U = TYPES[u.t], w = U.weapon, fu = F[u.t];
+    const reach = w.range + (fu.melee ? 0 : REACH_RANGED);
+    // one look around: targets in reach, threats, local strength, melee and splash attackers aiming at it, neighbours
+    const armed = [], workers = [];
+    let mine = 0, theirs = 0, danger = false, chased = null, doomed = false, splashed = false, nx = 0, ny = 0, nn = 0;
+    const near = [];
+    for (const t of towers) if (dist2(t.x, t.y, u.x, u.y) <= T2(16)) near.push(t);
+    nearby(game, u.x, u.y, 9 * TILE, (e) => {
+      if (e.dead || e.inside) return;
+      const E = TYPES[e.t];
+      if (e.owner === seat) {
+        if (E.kind !== 'unit' || E.air !== U.air) return;
+        if (E.weapon && !F[e.t].worker && dist2(e.x, e.y, u.x, u.y) <= T2(8)) mine += pow(e);
+        if (e !== u && dist2(e.x, e.y, u.x, u.y) <= T2(1.5)) { nx += e.x; ny += e.y; nn++; } // close neighbours
+        return;
+      }
+      if (e.owner < 0 || game.players[e.owner].team === game.players[seat].team) return;
+      const fe = F[e.t];
+      const g = gap(u, e);
+      if (E.kind === 'building') {
+        if (fe.tower && e.done) { if (g <= 8 * TILE) theirs += 250; if (canHitT(w, e) && g <= reach) armed.push(e); }
+        return;
+      }
+      if (fe.worker) { if (canHitT(w, e) && g <= reach && walkAt(game.P, e.x, e.y)) workers.push(e); return; }
+      if (!E.weapon) return;
+      if (g <= 8 * TILE) theirs += pow(e);
+      const ew = E.weapon;
+      if (canHitT(ew, u) && g <= ew.range + TILE) {
+        danger = true;
+        if (ew.splash && curTarget(e) === u.id) splashed = true;
+        if (fe.melee && curTarget(e) === u.id) {
+          if (E.speed > U.speed) doomed = true;
+          else if (!chased || g < gap(u, chased)) chased = e;
+        }
+      }
+      if (canHitT(w, e) && g <= reach) armed.push(e);
+    });
+
+    // 3. pull a badly damaged unit that heals out of the fight (not when a faster melee unit is on it)
+    if (fu.heal && danger && !doomed && (u.hp + u.sh) * 100 < fu.maxhp * HEAL_LOW && mine > pow(u) * 3) {
+      if (fu.heal !== 'repair') { leave.push(u); continue; }
+      // Forge machine: to the nearest base within 20 tiles (and ore for the repair), else it stays in the fight
+      let hub = null, hd = T2(20) + 1;
+      if (ctx.pl.ore >= 20) for (const h of S.hubs) { const d = dist2(h.x, h.y, u.x, u.y); if (d < hd) { hd = d; hub = h; } }
+      if (hub) { fix.push([u, hub]); continue; }
+    }
+
+    // 4. kiting: step back from a melee chaser while reloading (5 ticks or more to go)
+    if (!fu.melee && chased && u.cd > 4) {
+      const p = stepAway(game, u, chased.x, chased.y, STEP);
+      if (p) { aside.push([u, p]); continue; }
+    }
+
+    // 5. spreading: step away from close neighbours while a splash weapon aims at this unit
+    if (!fu.melee && splashed && nn && u.cd > 4) {
+      const p = stepAway(game, u, Math.floor(nx / nn), Math.floor(ny / nn), STEP);
+      if (p) { aside.push([u, p]); continue; }
+    }
+
+    // 1-2. focus fire
+    const list = armed.length ? armed : workers;
+    if (!list.length) continue;
+    const strong = mine * 10 >= theirs * 15;
+    let best = null, bs = -1, keep = false;
+    for (const t of list) {
+      if (!strong && !F[t.t].tower) {
+        let under = false;
+        for (const b of near) if (covers(b, t.x, t.y, TOWER_PAD) && !covers(b, u.x, u.y, 0)) { under = true; break; }
+        if (under) continue;
+      }
+      let r = tmap.get(t.id);
+      if (!r) { r = { t, ehp: t.hp + t.sh, worth: worth(t), asg: 0 }; tmap.set(t.id, r); }
+      if (r.asg >= r.ehp + (r.ehp >> 3)) continue; // the next volley kills it already
+      let sc = Math.floor((r.worth * shotOn(game, u, t)) / 16);
+      if (t.id === cur) sc += sc >> 2; // stick to the current target unless another is clearly better
+      if (sc > bs) { bs = sc; best = r; keep = t.id === cur; }
+    }
+    if (!best) continue;
+    best.asg += shotOn(game, u, best.t);
+    if (keep) continue;
+    let ids = plan.get(best.t.id);
+    if (!ids) { ids = []; plan.set(best.t.id, ids); }
+    ids.push(u.id);
+  }
+
+  for (const [tid, ids] of plan) {
+    issue({ t: 'attack', ids, target: tid });
+    issue({ t: 'attack', ids, x: ox, y: oy, q: true });
+  }
+  for (const [u, [kx, ky]] of aside) {
+    issue({ t: 'move', ids: [u.id], x: kx, y: ky });
+    issue({ t: 'attack', ids: [u.id], x: ox, y: oy, q: true });
+  }
+  for (const [u, h] of fix) {
+    // just in front of the base, on the machine's side
+    const [vx, vy] = scaleTo(u.x - h.x, u.y - h.y, 4 * TILE);
+    const n = nearestWalkable(game.P, Math.floor((h.x + vx) / TILE), Math.floor((h.y + vy) / TILE), 4);
+    if (n) { issue({ t: 'move', ids: [u.id], x: n[0] * TILE + TILE / 2, y: n[1] * TILE + TILE / 2 }); m.rt[u.id] = tick; }
+  }
+  if (leave.length) {
+    // one shared point (one flow field): home's rally point, or 12 tiles from the fight towards it
+    let cx = 0, cy = 0;
+    for (const u of leave) { cx += u.x; cy += u.y; }
+    cx = Math.floor(cx / leave.length); cy = Math.floor(cy / leave.length);
+    let hx = m.rx, hy = m.ry;
+    if (m.mode === 'defend' && ctx.home) { hx = ctx.home.x; hy = ctx.home.y; }
+    const d2 = dist2(cx, cy, hx, hy);
+    if (d2 > T2(16)) {
+      const [vx, vy] = scaleTo(hx - cx, hy - cy, 12 * TILE);
+      hx = cx + vx; hy = cy + vy;
+    }
+    // snapped to a 4-tile grid, so retreats in successive thinks share their flow field
+    const n = nearestWalkable(game.P, Math.floor(hx / (4 * TILE)) * 4 + 2, Math.floor(hy / (4 * TILE)) * 4 + 2, 6);
+    if (n) {
+      const ids = leave.map((u) => u.id);
+      issue({ t: 'move', ids, x: n[0] * TILE + TILE / 2, y: n[1] * TILE + TILE / 2 });
+      for (const u of leave) m.rt[u.id] = tick;
+    }
+  }
+}
+
+/** The unit tactics pass alone, for tests and battle experiments: the caller sets ai.mem (mode, rally and target). */
+export function tacticsOnly(game, seat, ai, issue) {
+  const m = ai.mem;
+  const S = scan(game, seat);
+  const pl = game.players[seat];
+  tactics({ game, seat, ai, issue, pl, lv: ai.lv, fx: FX[pl.faction], m, S, res: { ore: 0, flux: 0 }, home: S.hubs[0] || null });
+}

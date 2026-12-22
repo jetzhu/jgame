@@ -44,7 +44,7 @@ test('rows and targets follow 9.3: retaking is measured at Bloom 1, the finale a
   const [alone] = target('6.16j');
   assert.deepEqual([[0, 4], [1, 4], [2, 4], [0, 3]].map(([w, m]) => alone.ok(() => w, () => m)), [true, true, false, false]);
   // every row says how many seeds its documented result has
-  for (const r of ROWS) assert.ok([8, 16].includes(r.doc.n) && r.doc.d <= r.doc.n && r.doc.p <= r.doc.n, r.id);
+  for (const r of ROWS) assert.ok([8, 16, 32].includes(r.doc.n) && r.doc.d <= r.doc.n && r.doc.p <= r.doc.n, r.id);
 });
 
 test('kitHash: the cache key of odds follows the kits of a battle and not its seed', () => {
@@ -120,8 +120,8 @@ test('levels (9.5): the recorded casual stand-in results cover every level row a
     const best = (id) => (Math.max(doc[id].d, doc[id].p) * 6) / (doc[id].n || 8);
     for (const t of LEVEL_TARGETS[lv]) assert.ok(t.ok(best), `${lv}: ${t.what} (${t.rows.join(', ')})`);
   }
-  // pinned rows: the finale is won about 5 of 6 on Easy and about half on Standard (better profile, of 16)
-  assert.deepEqual(LEVEL_DOC.easy['9.3d'], { d: 12, p: 11, n: 16 }); // measured again after the 3-supply margin of autoWorkers
-  assert.deepEqual(LEVEL_DOC.standard['6.15d'], { d: 8, p: 9, n: 16 });
-  assert.deepEqual(LEVEL_DOC.standard['9.3d'], { d: 6, p: 5, n: 16 });
+  // pinned rows: the finale is won about 5 of 6 on Easy and is a real fight on Standard (better profile, of 16)
+  assert.deepEqual(LEVEL_DOC.easy['9.3d'], { d: 13, p: 15, n: 16 }); // measured again on 2026-12-22 (Easy: 7:00, two army structures)
+  assert.deepEqual(LEVEL_DOC.standard['6.15d'], { d: 9, p: 8, n: 16 });
+  assert.deepEqual(LEVEL_DOC.standard['9.3d'], { d: 6, p: 6, n: 16 });
 });

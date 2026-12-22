@@ -1,0 +1,226 @@
+// Unit tactics of the Hard computer player (src/sim/ai.js "unit tactics", docs/DESIGN.md 2.7): focus fire without
+// overkill, healing retreats, kiting, spreading against splash, and that Easy and Normal play exactly as before.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { createGame, applyCommand, step, hashGame, _test, TYPES } from '../src/sim/game.js';
+import { newAi, tacticsOnly } from '../src/sim/ai.js';
+import { TILE } from '../src/sim/math.js';
+import { newGame, unit, building, clearUnits, arena } from './sim-helpers.js';
+
+const MIN = 1200;
+
+/** two seats on Four Winds with their start units cleared, an open arena, and a Hard tactics state for seat 0 */
+function setup(fa = 'forge', fb = 'forge') {
+  const g = newGame({ map: 'winds', factions: [fa, fb] });
+  clearUnits(g, 0); clearUnits(g, 1);
+  const { tx: ax, ty: ay } = arena(g, 16, 12, 20);
+  const ai = newAi('hard', 1, 0);
+  const tx = (ax + 14) * TILE, ty = (ay + 6) * TILE;
+  Object.assign(ai.mem, { init: true, mode: 'attack', tx, ty, rx: ax * TILE, ry: ty, st: 0, pend: [] });
+  return { g, ai, ax, ay };
+}
+
+/** run the tactics pass once (after a step, so the spatial hash is current); returns the commands it issued */
+function tactics(g, ai) {
+  step(g);
+  const cmds = [];
+  tacticsOnly(g, 0, ai, (c) => { cmds.push(c); applyCommand(g, 0, c); });
+  return cmds;
+}
+
+test('ranged units focus a damaged enemy with just enough fire to kill it, the rest take the next target', () => {
+  const { g, ai, ax, ay } = setup();
+  const mine = [0, 1, 2, 3].map((i) => unit(g, 'f_rifle', 0, ax + 2, ay + 4 + i));
+  for (const u of mine) u.cd = 30; // reloading: nobody fires during the step before the tactics pass
+  const weak = unit(g, 'f_rifle', 1, ax + 6, ay + 5);
+  weak.hp = 10; // two hits of 6 kill it
+  const full = [unit(g, 'f_rifle', 1, ax + 6, ay + 6), unit(g, 'f_rifle', 1, ax + 6, ay + 4)];
+  // everyone is in a fight: give each of mine the full-health enemy as its current target
+  for (const u of mine) { u.target = full[0].id; }
+  const cmds = tactics(g, ai);
+  const at = (id) => cmds.filter((c) => c.t === 'attack' && c.target === id).flatMap((c) => c.ids);
+  assert.equal(at(weak.id).length, 2, `two riflemen on the damaged one: ${JSON.stringify(cmds)}`);
+  for (const u of mine) {
+    if (at(weak.id).includes(u.id)) continue;
+    const o = u.orders[0];
+    const t = o && o.k === 'attack' && o.target ? o.target : u.target;
+    assert.ok(full.some((f) => f.id === t), 'the others fire at a full-health enemy, not at the one already dying');
+  }
+  // every changed target comes with a queued attack-move back to the army's objective
+  for (const c of cmds.filter((x) => x.t === 'attack' && x.target)) assert.ok(cmds.some((x) => x.t === 'attack' && x.q === true && x.ids.join() === c.ids.join()));
+});
+
+test('a badly damaged unit that heals walks out of the fight and comes back healed', () => {
+  const { g, ai, ax, ay } = setup('lumen', 'forge');
+  const hurt = unit(g, 'l_lancer', 0, ax + 3, ay + 5);
+  hurt.hp = 20; hurt.sh = 0; // 20 of 160
+  const friends = [0, 1, 2].map((i) => unit(g, 'l_lancer', 0, ax + 3, ay + 6 + i));
+  const foe = unit(g, 'f_walker', 1, ax + 7, ay + 5);
+  applyCommand(g, 1, { t: 'attack', ids: [foe.id], target: hurt.id });
+  for (const u of [hurt, ...friends, foe]) { u.target = u === foe ? hurt.id : foe.id; u.cd = 30; } // in the fight, reloading
+  const cmds = tactics(g, ai);
+  assert.ok(cmds.some((c) => c.t === 'move' && c.ids.includes(hurt.id)), JSON.stringify(cmds));
+  assert.ok(ai.mem.rt[hurt.id] !== undefined, 'remembered as healing');
+  // healed (shields back): it returns with an attack-move
+  hurt.hp = 80; hurt.sh = 80;
+  const back = tactics(g, ai);
+  assert.ok(back.some((c) => c.t === 'attack' && !c.target && c.ids.includes(hurt.id)), JSON.stringify(back));
+  assert.equal(ai.mem.rt[hurt.id], undefined);
+});
+
+test('a Lumen unit whose health cannot grow back returns as soon as its shields are full', () => {
+  const { g, ai, ax, ay } = setup('lumen', 'forge');
+  const hurt = unit(g, 'l_lancer', 0, ax + 3, ay + 5);
+  hurt.hp = 20; hurt.sh = 0;
+  [0, 1, 2].forEach((i) => unit(g, 'l_lancer', 0, ax + 3, ay + 6 + i));
+  const foe = unit(g, 'f_rifle', 1, ax + 7, ay + 5);
+  applyCommand(g, 1, { t: 'attack', ids: [foe.id], target: hurt.id });
+  hurt.target = foe.id; hurt.cd = 30;
+  tactics(g, ai);
+  assert.ok(ai.mem.rt[hurt.id] !== undefined, 'pulled out');
+  hurt.sh = 79;
+  tactics(g, ai);
+  assert.ok(ai.mem.rt[hurt.id] !== undefined, 'still waiting one point short of full shields');
+  hurt.sh = 80; // 100 of 160: below the general 80 %, but nothing more will grow back
+  const back = tactics(g, ai);
+  assert.equal(ai.mem.rt[hurt.id], undefined);
+  assert.ok(back.some((c) => c.t === 'attack' && !c.target && c.ids.includes(hurt.id)), JSON.stringify(back));
+});
+
+/** a damaged Walker with three friends under Spitter fire, `far` tiles from the arena's left edge */
+function hurtWalker(far) {
+  const s = setup('forge', 'thorn');
+  s.g.players[0].ore = 500;
+  const walker = unit(s.g, 'f_walker', 0, s.ax + far, s.ay + 6);
+  walker.hp = 40;
+  [0, 1, 2].forEach((i) => unit(s.g, 'f_walker', 0, s.ax + far, s.ay + 8 + i));
+  const foe = unit(s.g, 't_spitter', 1, s.ax + far + 3, s.ay + 6);
+  applyCommand(s.g, 1, { t: 'attack', ids: [foe.id], target: walker.id });
+  walker.target = foe.id; walker.cd = 30;
+  return { ...s, walker, foe };
+}
+
+test('a damaged Forge machine walks to a nearby base and comes back only when an engineer has fully repaired it', () => {
+  const { g, ai, ax, ay, walker, foe } = hurtWalker(12);
+  const yard = building(g, 'f_hub', 0, ax + 1, ay + 1);
+  const eng = unit(g, 'f_worker', 0, ax + 6, ay + 2);
+  const cmds = tactics(g, ai);
+  const mv = cmds.find((c) => c.t === 'move' && c.ids.includes(walker.id));
+  assert.ok(mv, JSON.stringify(cmds));
+  assert.ok(Math.abs(mv.x - yard.x) <= 5 * TILE && Math.abs(mv.y - yard.y) <= 5 * TILE, 'to the base');
+  _test.kill(g, foe, -1);
+  let repaired = false, backAt = 0;
+  for (let i = 0; i < 60 * 20 && !backAt; i++) {
+    step(g);
+    if (eng.orders[0] && eng.orders[0].k === 'repair') repaired = true;
+    if (g.tick % 10 === 0) { tacticsOnly(g, 0, ai, (c) => applyCommand(g, 0, c)); if (ai.mem.rt[walker.id] === undefined) backAt = g.tick; }
+  }
+  assert.ok(repaired, 'an engineer repaired it');
+  assert.ok(backAt, 'and it went back');
+  assert.equal(walker.hp, TYPES.f_walker.hp, 'fully repaired');
+});
+
+test('far from every base a damaged Forge machine stays in the fight (it could not be repaired)', () => {
+  const { g, ai, walker } = hurtWalker(12);
+  const cmds = tactics(g, ai);
+  assert.ok(!cmds.some((c) => c.t === 'move' && c.ids.includes(walker.id)), JSON.stringify(cmds));
+  assert.equal(ai.mem.rt[walker.id], undefined);
+});
+
+test('a unit that cannot heal, or would be run down by a faster melee unit, stays in the fight', () => {
+  const { g, ai, ax, ay } = setup('forge', 'thorn');
+  const rifle = unit(g, 'f_rifle', 0, ax + 3, ay + 5); // Forge infantry is not repaired
+  rifle.hp = 5;
+  const walkers = [0, 1, 2].map((i) => unit(g, 'f_walker', 0, ax + 3, ay + 7 + i));
+  walkers[0].hp = 30; // a machine (repairable), but a Skitter is faster
+  const sk = unit(g, 't_skitter', 1, ax + 4, ay + 5);
+  const sk2 = unit(g, 't_skitter', 1, ax + 4, ay + 7);
+  applyCommand(g, 1, { t: 'attack', ids: [sk.id], target: rifle.id });
+  applyCommand(g, 1, { t: 'attack', ids: [sk2.id], target: walkers[0].id });
+  for (const u of [rifle, ...walkers]) { u.target = sk.id; u.cd = 30; }
+  const cmds = tactics(g, ai);
+  assert.ok(!sk.dead && !sk2.dead && !rifle.dead && !walkers[0].dead);
+  assert.ok(!cmds.some((c) => c.t === 'move' && (c.ids.includes(rifle.id) || c.ids.includes(walkers[0].id))), JSON.stringify(cmds));
+  assert.deepEqual(ai.mem.rt, {});
+});
+
+test('a ranged unit chased by a melee unit that is no faster steps back while reloading', () => {
+  const { g, ai, ax, ay } = setup('lumen', 'lumen');
+  const lancer = unit(g, 'l_lancer', 0, ax + 4, ay + 5);
+  const warden = unit(g, 'l_warden', 1, ax + 6, ay + 5); // same speed as the Lancer, melee
+  applyCommand(g, 1, { t: 'attack', ids: [warden.id], target: lancer.id });
+  step(g);
+  lancer.target = warden.id; lancer.cd = 15;
+  const cmds = tactics(g, ai);
+  const mv = cmds.find((c) => c.t === 'move' && c.ids.includes(lancer.id));
+  assert.ok(mv, JSON.stringify(cmds));
+  const d2 = (x, y) => (x - warden.x) ** 2 + (y - warden.y) ** 2;
+  assert.ok(d2(mv.x, mv.y) > d2(lancer.x, lancer.y), 'away from the Warden');
+  // about to fire again: no step back (same tick, so the spatial hash still holds)
+  lancer.cd = 3;
+  lancer.orders.length = 0;
+  lancer.target = warden.id;
+  const again = [];
+  tacticsOnly(g, 0, ai, (c) => again.push(c));
+  assert.ok(!again.some((c) => c.t === 'move' && c.ids.includes(lancer.id)), JSON.stringify(again));
+});
+
+test('a ranged unit a splash weapon aims at steps away from its close neighbours', () => {
+  const { g, ai, ax, ay } = setup('forge', 'forge');
+  const a = unit(g, 'f_rifle', 0, ax + 3, ay + 5);
+  unit(g, 'f_rifle', 0, ax + 3, ay + 6);
+  const gren = unit(g, 'f_gren', 1, ax + 8, ay + 5);
+  applyCommand(g, 1, { t: 'attack', ids: [gren.id], target: a.id });
+  step(g);
+  a.target = gren.id; a.cd = 10;
+  const cmds = tactics(g, ai);
+  const mv = cmds.find((c) => c.t === 'move' && c.ids.includes(a.id));
+  assert.ok(mv, JSON.stringify(cmds));
+  assert.ok(mv.y < a.y, 'away from the neighbour below');
+});
+
+test('Easy and Normal play exactly as before the Hard tactics (recorded hashes)', () => {
+  // recorded with the computer player from before the Hard unit tactics (and the unit numbers of the 2026-12-22 balance
+  // pass in data.js); Easy and Normal must not change. Re-record only when unit numbers or other sim rules change.
+  const cases = [
+    [{ seed: 21, map: 'duel', players: [{ faction: 'forge', ai: 'normal' }, { faction: 'thorn', ai: 'normal' }] }, 8, [3254452463, 3448157035, 3201190661, 2048299247]],
+    [{ seed: 23, map: 'winds', players: [{ faction: 'thorn', ai: 'normal' }, { faction: 'lumen', ai: 'easy' }, { faction: 'forge', ai: 'normal' }, { faction: 'lumen', ai: 'normal' }] }, 6, [1380673784, 932507697, 187473254]],
+  ];
+  for (const [setupDef, min, want] of cases) {
+    const g = createGame(setupDef);
+    const got = [];
+    while (!g.over && g.tick < min * MIN) { step(g); if (g.tick % (2 * MIN) === 0) got.push(hashGame(g)); }
+    assert.deepEqual(got, want, setupDef.map);
+  }
+});
+
+test('Hard against Hard is deterministic, its memory stays plain integers, and pulled-out units come back healed', () => {
+  const setupDef = { seed: 5, map: 'duel', players: [{ faction: 'lumen', ai: 'hard' }, { faction: 'thorn', ai: 'hard' }] };
+  const ints = (v, path) => {
+    if (typeof v === 'number') assert.ok(Number.isInteger(v), `${path} = ${v}`);
+    else if (v && typeof v === 'object') for (const k of Object.keys(v)) ints(v[k], `${path}.${k}`);
+  };
+  const run = () => {
+    const g = createGame(setupDef);
+    const out = new Map(); // healing unit id -> its health and shields when it left
+    let back = 0;
+    while (!g.over && g.tick < 9 * MIN) {
+      step(g);
+      for (const pl of g.players) {
+        const rt = pl.ai.mem.rt || {};
+        for (const k in rt) { const e = g.byId.get(Number(k)); if (e && !out.has(e.id)) out.set(e.id, e.hp + e.sh); }
+      }
+      for (const [id, hp0] of out) {
+        const e = g.byId.get(id);
+        if (!e || e.dead) { out.delete(id); continue; }
+        if (g.players[e.owner].ai.mem.rt[id] === undefined) { if (e.hp + e.sh >= hp0 * 2) back++; out.delete(id); }
+      }
+    }
+    const mem = g.players.map((x) => x.ai.mem);
+    ints(mem, 'mem');
+    return [g.tick, hashGame(g), JSON.stringify(mem), back];
+  };
+  const a = run();
+  assert.deepEqual(a, run());
+  assert.ok(a[3] > 0, 'some unit was pulled out of a fight and came back with at least twice its health');
+});

@@ -1,5 +1,6 @@
 // All game content. Original factions and units for Rift Command.
 // Units: hp/armor integers; ranges & radii in sub-tiles (TILE=256); speed in sub-tiles/tick; times in ticks.
+// Faction balance is measured with scripts/aimatch.mjs; every change and its reason is recorded in docs/BALANCE.md.
 import { sec, tps, tiles } from './math.js';
 
 export const MAX_SUPPLY = 200;
@@ -83,11 +84,11 @@ export const TYPES = {
   t_worker: u({ name: 'Grub', faction: 'thorn', hp: 40, cost: { ore: 50, flux: 0 }, time: 9, speed: 2.9, radius: 0.3, regen: 1,
     tags: ['light', 'bio', 'worker'], hotkey: 'G', sight: 7,
     weapon: { range: 0.2, dmg: 5, cd: 1.5, fx: 'bite' }, builds: ['t_hub', 't_supply', 't_extract', 't_den', 't_pool', 't_pit', 't_spire', 't_spine'] }),
-  t_skitter: u({ name: 'Skitter', faction: 'thorn', hp: 45, cost: { ore: 40, flux: 0 }, time: 12, speed: 4.1, radius: 0.3, regen: 1,
+  t_skitter: u({ name: 'Skitter', faction: 'thorn', hp: 45, armor: 1, cost: { ore: 40, flux: 0 }, time: 12, speed: 4.1, radius: 0.3, regen: 1,
     tags: ['light', 'bio'], hotkey: 'S', weapon: { range: 0.2, dmg: 6, cd: 0.6, fx: 'bite' } }),
-  t_spitter: u({ name: 'Spitter', faction: 'thorn', hp: 85, cost: { ore: 75, flux: 25 }, time: 18, speed: 3.0, radius: 0.4, regen: 1, req: ['t_pool'],
-    tags: ['light', 'bio'], hotkey: 'P', weapon: { range: 5, dmg: 11, cd: 0.9, air: true, fx: 'spit' } }),
-  t_ravager: u({ name: 'Ravager', faction: 'thorn', hp: 320, armor: 1, cost: { ore: 150, flux: 75 }, supply: 3, time: 32, speed: 3.0, radius: 0.6, regen: 3,
+  t_spitter: u({ name: 'Spitter', faction: 'thorn', hp: 85, armor: 1, cost: { ore: 75, flux: 25 }, time: 18, speed: 3.0, radius: 0.4, regen: 1, req: ['t_pool'],
+    tags: ['light', 'bio'], hotkey: 'P', weapon: { range: 5, dmg: 12, cd: 1.0, air: true, fx: 'spit' } }),
+  t_ravager: u({ name: 'Ravager', faction: 'thorn', hp: 320, armor: 2, cost: { ore: 150, flux: 75 }, supply: 3, time: 32, speed: 3.0, radius: 0.6, regen: 3,
     tags: ['armored', 'bio'], hotkey: 'R', weapon: { range: 0.4, dmg: 20, cd: 1.0, splash: 0.7, up: 2, fx: 'bite' } }),
   t_wasp: u({ name: 'Wasp', faction: 'thorn', hp: 110, cost: { ore: 100, flux: 100 }, supply: 2, time: 26, speed: 4.2, radius: 0.45, air: true, regen: 1,
     tags: ['light', 'bio'], hotkey: 'W', sight: 9, weapon: { range: 3, dmg: 9, cd: 0.8, air: true, fx: 'spit' } }),
@@ -116,9 +117,9 @@ export const TYPES = {
   l_warden: u({ name: 'Warden', faction: 'lumen', hp: 90, shields: 60, armor: 1, cost: { ore: 100, flux: 0 }, supply: 2, time: 24, speed: 3.0, radius: 0.42,
     tags: ['light', 'energy'], hotkey: 'W', weapon: { range: 1, dmg: 16, cd: 1.2, up: 2, fx: 'beam' } }),
   l_lancer: u({ name: 'Lancer', faction: 'lumen', hp: 80, shields: 80, armor: 1, cost: { ore: 125, flux: 50 }, supply: 2, time: 26, speed: 3.0, radius: 0.42,
-    req: ['l_archive'], tags: ['armored', 'energy'], hotkey: 'L', sight: 10, weapon: { range: 7, dmg: 14, cd: 1.2, air: true, bonus: { armored: 8 }, fx: 'beam' } }),
+    req: ['l_archive'], tags: ['armored', 'energy'], hotkey: 'L', sight: 10, weapon: { range: 7, dmg: 16, cd: 1.2, air: true, bonus: { armored: 8 }, fx: 'beam' } }),
   l_strider: u({ name: 'Strider', faction: 'lumen', hp: 200, shields: 150, armor: 1, cost: { ore: 200, flux: 125 }, supply: 4, time: 40, speed: 2.6, radius: 0.7,
-    tags: ['armored', 'energy'], hotkey: 'S', sight: 10, weapon: { range: 6, dmg: 24, cd: 1.4, splash: 1.1, up: 2, fx: 'arc' } }),
+    tags: ['armored', 'energy'], hotkey: 'S', sight: 10, weapon: { range: 6, dmg: 27, cd: 1.4, splash: 0.95, up: 2, fx: 'arc' } }),
   l_glider: u({ name: 'Glider', faction: 'lumen', hp: 120, shields: 90, cost: { ore: 175, flux: 125 }, supply: 3, time: 36, speed: 3.3, radius: 0.55, air: true,
     tags: ['armored', 'energy'], hotkey: 'G', sight: 10, weapon: { range: 6, dmg: 20, cd: 1.6, air: true, bonus: { armored: 6 }, up: 2, fx: 'beam' } }),
 
