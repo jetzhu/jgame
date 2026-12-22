@@ -53,12 +53,12 @@ Seven cells were outside 35-65 %, Forge against Thornkin on every map. What the 
 - **Forge against Thornkin is decided in fights, not in the economy.** Both mine the same and field armies of equal
   value (within 10 %) until minute 9, when Forge attacks and wins while Thornkin defends next to its Spines.
   Thornkin's damage comes in small hits (Skitter 6, Spitter 11), which Forge armour eats; Forge's Walkers shrug off
-  Spitters and kill Ravagers with their anti-armour bonus. Skitters dealt almost no damage in mixed armies.
+  Spitters and kill Thrashers with their anti-armour bonus. Skitters dealt almost no damage in mixed armies.
 - **The Spitter is Thornkin's main weapon against both rivals**, so more Spitter damage fixes Forge against Thornkin
   and breaks Thornkin against Lumen in the same step (in the screening: Spitter damage 11→13 moved Forge against
   Thornkin by −18 points and Thornkin against Lumen by +20).
 - **Lumen loses to Thornkin on small maps** by attacking into the Thornkin base and losing the whole army; its damage
-  goes into the regenerating Ravagers in front while the Spitters behind shoot freely.
+  goes into the regenerating Thrashers in front while the Spitters behind shoot freely.
 - **Lumen beats Forge in the open field** (Ashen Crossing): the Strider's splash wrecks the clumped Riflemen,
   Grenadiers and Walkers. A smaller splash helped Forge much more than Thornkin.
 
@@ -69,7 +69,7 @@ Seven cells were outside 35-65 %, Forge against Thornkin on every map. What the 
 | Spitter | damage | 11 | 12 | +9 % | with the slower cooldown: about the same damage per second, a little more of it through armour (+3 % against a Walker with Armor II), a little less against shields (−2 %). Spitter damage per second is the strongest lever on both Thornkin pairings, so it was held level |
 | Spitter | cooldown | 0.9 s | 1.0 s | +11 % | see damage |
 | Spitter | armour | 0 | 1 | +1 | Forge's Riflemen hit for 6 (+1 per Weapons level): −17 % to −14 % of their damage; Lumen's big hits (16 to 27) lose 4 to 6 % |
-| Ravager | armour | 1 | 2 | +1 | same reasoning: Rifle and Grenadier hits on the Ravager drop by 20 % and 8 %, Lancer and Strider hits by 4 % |
+| Thrasher | armour | 1 | 2 | +1 | same reasoning: Rifle and Grenadier hits on the Thrasher drop by 20 % and 8 %, Lancer and Strider hits by 4 % |
 | Skitter | armour | 0 | 1 | +1 | the Skitter dealt almost no damage in mixed armies; this lets it reach Forge lines under Rifle fire (it gains little against Lumen's large hits) |
 | Lancer | damage | 14 | 16 | +14 % | Lumen against Thornkin; in the screening it moved Thornkin against Lumen by −12 points and Forge against Lumen by only −3 |
 | Strider | damage | 24 | 27 | +12.5 % | Lumen against Thornkin; in the screening it moved Thornkin against Lumen by −12 points and Forge against Lumen by −7, which the smaller splash pays back |
@@ -79,7 +79,7 @@ Costs, build times, speeds and ranges are unchanged, so the campaign's cards (st
 AI's army-power estimates read the same. No structure changed.
 
 **Faction identity.** Thornkin stay cheap, fast and regenerating; their units now carry light chitin (armour 1, the
-Ravager 2), no more than Forge's Grenadier and Walker. Lumen stay expensive and shielded; the Strider still splashes,
+Thrasher 2), no more than Forge's Grenadier and Walker. Lumen stay expensive and shielded; the Strider still splashes,
 over a slightly smaller area, and the Lancer is still the long-range anti-armour beam.
 
 ### Tried and not kept
@@ -92,7 +92,7 @@ All with `--set`, 72 to 216 games each (totals are first faction's share: Forge>
   of them made Forge lose to Lumen (Walkers fight Lancers and Striders), down to 0-12 on Ashen Crossing.
 - Spitter damage 13 without a slower cooldown: Forge>Thornkin 57 %, Thornkin>Lumen 74 %.
 - Larger Strider splash (1.25 tiles): Thornkin>Lumen better, Forge>Lumen 31 %.
-- Warden shields 60→50 or health 90→100, Ravager health 320→350/360 or regeneration 3→2, Spitter health 85→80,
+- Warden shields 60→50 or health 90→100, Thrasher health 320→350/360 or regeneration 3→2, Spitter health 85→80,
   Skitter health 45→50, Rifleman health 50→55, Thorn Spine damage 16→14: no measurable gain on the pairing they were
   meant for (within noise), or the wrong pairing moved.
 
@@ -134,7 +134,7 @@ Seeds 1-4, 8 games per cell, totals over the six maps:
 outside 30-70 %. The cause is the Hard unit tactics (`DESIGN.md` 2.7), not the unit numbers: with the same numbers
 and `micro` switched off for Hard (a scratch copy of `ai.js`), Forge>Thornkin was 12-3 (1) and Thornkin>Lumen 6-9 (1)
 on Ember Basin and Ashen Crossing. Focus fire, kiting and spreading help ranged armies; Thornkin field Skitters and
-Ravagers in melee, which (by design) only switch between targets they already touch. Retuning the tactics is a
+Thrashers in melee, which (by design) only switch between targets they already touch. Retuning the tactics is a
 change to `ai.js` and was left for that work (`BACKLOG.md`).
 
 ## 6. Open points

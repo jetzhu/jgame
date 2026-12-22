@@ -288,7 +288,7 @@ Factions:
 | worker | Engineer | Grub | Mote |
 | tier 1 | Rifleman (ranged, ground+air) | Skitter (fast melee) | Warden (sturdy short-range) |
 | tier 1.5 | Grenadier (splash, needs Armory) | Spitter (ranged, ground+air) | Lancer (long range, anti-armour) |
-| tier 2 | Walker (heavy, anti-armour) | Ravager (tanky melee, cleave) | Strider (splash walker) |
+| tier 2 | Walker (heavy, anti-armour) | Thrasher (tanky melee, cleave) | Strider (splash walker) |
 | air | Hawk gunship | Wasp | Glider |
 | tower | Gun Turret | Thorn Spine | Obelisk |
 
@@ -405,7 +405,7 @@ rules a human must follow. It is a layered, script-plus-rules AI (standard for R
      orders (also the walk home when a defence ends) leave them alone.
   4. *Kiting.* A ranged unit that a melee unit no faster than itself is attacking steps 1.5 tiles straight back while
      its weapon reloads (more than 4 ticks to go), then resumes its attack-move.
-  5. *Spreading against splash.* A ranged unit that a splash weapon (Grenadier, Strider, Ravager) is aiming at
+  5. *Spreading against splash.* A ranged unit that a splash weapon (Grenadier, Strider, Thrasher) is aiming at
      steps 1.5 tiles away from its close neighbours (within 1.5 tiles) while reloading.
   Army-level rules of Hard: in an attack it pulls the wave back as soon as it is clearly outnumbered (wave power
   under 70 % of the enemy units and towers within 11 tiles; Normal also waits until half the wave is lost), and
@@ -604,7 +604,7 @@ and drops dead sockets. Watchers see the whole map (the spectator view); see `BA
   they are slow to set up). `npm run shots [dir] [scene ...]` screenshots them on a fresh page each, once the terrain
   is sharp, and prints renderer time and the sprite cache size.
 * **Range rings** (`ranges.js`, drawn by `render.js` `rangeRings`). A selected unit or structure with a ranged weapon
-  (reach of at least one tile, so not workers, Skitters or Ravagers) shows where it can hit: own green, allied blue,
+  (reach of at least one tile, so not workers, Skitters or Thrashers) shows where it can hit: own green, allied blue,
   enemy red (for a spectator, each player's colour), dashed while a structure is still being built. The ring is exact
   to the sim's rule (`game.js` `gap` and `towerFire`: edge to edge), so its radius is the weapon range plus the unit's
   own radius (a tower: half its width), and a target is in reach once any part of it is inside. A selected group is drawn as one outline per distinct reach, the

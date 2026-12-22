@@ -166,12 +166,12 @@ test('levels: Easy and Standard take from the enemy, and the card shows each lev
   assert.equal(cut.length, 1);
   assert.ok(cut[0].ore < 0 && cut[0].flux < 0 && cut[0].units.every(([, n]) => n < 0) && cut[0].drop.length > 0);
   assert.match(cut[0].label, new RegExp(`^Easy: ${DIFFICULTY.easy.cut}% less`));
-  // the Gathering: Easy does not count it, Standard counts one turn's ore and no Ravager, Hard adds both
+  // the Gathering: Easy does not count it, Standard counts one turn's ore and no Thrasher, Hard adds both
   const gRows = (B) => B.card.why.filter((m) => m.src === 'gathering');
   assert.equal(E.card.them.gather, 0);
   assert.deepEqual(gRows(E).map((m) => [m.label, m.ore | 0, m.units || null]), [['the Gathering, 3 of 3 (Easy: does not count)', 0, null]]);
   assert.equal(S.card.them.gather, 1);
-  assert.deepEqual(gRows(S).map((m) => [m.label, m.ore, m.units || null]), [['the Gathering, 3 of 3 (Standard: counts as 1, its ore, no Ravagers)', 50, null]]);
+  assert.deepEqual(gRows(S).map((m) => [m.label, m.ore, m.units || null]), [['the Gathering, 3 of 3 (Standard: counts as 1, its ore, no Thrashers)', 50, null]]);
   assert.equal(H.card.them.gather, 3);
   assert.equal(gRows(H).length, 2);
   assert.ok(E.card.them.towers < H.card.them.towers);

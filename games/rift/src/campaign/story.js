@@ -446,7 +446,7 @@ export const SCRIPTS = {
   ],
   deepbriar: [
     story('open', at(5), 'varga', "Don't look at the crater too long. Second base early. This one is a siege."),
-    story('ravager', { k: 'sighted', type: 't_ravager' }, 'penn', "Ravager! Big as a shuttle. Grenadiers and Walkers on it, all together."),
+    story('ravager', { k: 'sighted', type: 't_ravager' }, 'penn', "Thrasher! Big as a shuttle. Grenadiers and Walkers on it, all together."),
     story('warm', time(330), 'marrow', "you again. warm ones. you bring the fire with you."),
     story('door', { k: 'structuresLeft', n: 6 }, 'marrow', "we only wanted the door. the door home. you are standing in it."),
     story('hubdown', HUBDOWN, 'marrow', "the old one falls. listen. listen. it is not us who burn the deep."),
@@ -922,7 +922,7 @@ export const REPORT = {
   bloomStopped: said('varga', () => "No new growth anywhere since Rootfall."),
   bloomSlowed: said('varga', () => "Growth has slowed since Rootfall. Not stopped."),
   /** { n, max }: the Gathering's count after this turn */
-  gathering: said('penn', ({ n, max = 3 }) => `Deepbriar is filling up. One more Ravager on the rim since yesterday. ${n} of ${max}.`),
+  gathering: said('penn', ({ n, max = 3 }) => `Deepbriar is filling up. One more Thrasher on the rim since yesterday. ${n} of ${max}.`),
   wrenLastTurn: said('strand', () => "Wren Hold. We can give you one more turn. After that there is nothing to relieve."),
   /** the rules' dispatch event as is: { n: companies offered (favour - 1), added: companies that fit under the
    *  Reserve cap }. Announces `added`; without it, `n`. */
@@ -1205,7 +1205,7 @@ export const LEVEL_TEXT = {
     gatherNote: ' ({level}: {what})',
     gather: 'counts as {n}',
     gatherNone: 'does not count',
-    gatherOre: 'its ore, no Ravagers',
+    gatherOre: 'its ore, no Thrashers',
     pre: 'a Gun Turret',
     auto: '{level}: workers trained automatically up to {n}',
   },

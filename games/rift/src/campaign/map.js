@@ -152,8 +152,8 @@ export const SIEGE_NAME = 'Siege camp';
 
 /**
  * Fort levels, cumulative: structures and standing units added at each level (4.6), in placement order. The Citadel
- * (Deepbriar only) adds its Ravager Pit and no standing units: its Ravagers are the Gathering's (2026-12-22, 9.3: once
- * Ravagers had 2 armour, its two standing Ravagers made the two-door finale a coin flip before the Gathering began).
+ * (Deepbriar only) adds its Thrasher Pit and no standing units: its Thrashers are the Gathering's (2026-12-22, 9.3: once
+ * Thrashers had 2 armour, its two standing Thrashers made the two-door finale a coin flip before the Gathering began).
  */
 export const FORT = {
   thorn: {

@@ -303,7 +303,7 @@ function enemyMods(state, op, X, sup, mods, hostCalled) {
       mods.push({ seat: 1, src: 'strikeHome', label: `half the strike force on ${SYSTEMS[home.tgt] ? SYSTEMS[home.tgt].name : home.tgt}`,
         units: faction === 'thorn' ? times(ENEMY.strikeHome.thorn, Sx) : ENEMY.strikeHome.lumen.map((u) => u.slice()) });
     }
-    // Deepbriar: the Gate brood and the Gathering's Ravagers
+    // Deepbriar: the Gate brood and the Gathering's Thrashers
     if (X === CAPITALS.T && state.sys.gate.owner === 'T' && sup.has('gate') && !hostCalled) {
       info.brood = true;
       mods.push({ seat: 1, src: 'gateBrood', label: 'the Gate brood (Marrow Gate held)', units: ENEMY.gateBrood.map((u) => u.slice()) });
@@ -621,7 +621,7 @@ function cardLines(state, op, a, card) {
     con('camp', `The camp attacks from ${clock(them.first)} and keeps coming`);
   }
   if (op.op !== 'defend' && sp.support === 1) con('thin', 'Thin support: one lane, no forward base');
-  if (them.brood) con('brood', 'The Gate brood stands here too: 2 Ravagers, 6 Skitters, 3 Spitters');
+  if (them.brood) con('brood', 'The Gate brood stands here too: 2 Thrashers, 6 Skitters, 3 Spitters');
   if (them.home) con('home', 'Part of the strike force is still here');
   const at = clock(them.first);
   if (them.doc === 'rush') con('doctrine', `Rush: it can attack from ${at}`);

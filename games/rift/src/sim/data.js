@@ -88,7 +88,7 @@ export const TYPES = {
     tags: ['light', 'bio'], hotkey: 'S', weapon: { range: 0.2, dmg: 6, cd: 0.6, fx: 'bite' } }),
   t_spitter: u({ name: 'Spitter', faction: 'thorn', hp: 85, armor: 1, cost: { ore: 75, flux: 25 }, time: 18, speed: 3.0, radius: 0.4, regen: 1, req: ['t_pool'],
     tags: ['light', 'bio'], hotkey: 'P', weapon: { range: 5, dmg: 12, cd: 1.0, air: true, fx: 'spit' } }),
-  t_ravager: u({ name: 'Ravager', faction: 'thorn', hp: 320, armor: 2, cost: { ore: 150, flux: 75 }, supply: 3, time: 32, speed: 3.0, radius: 0.6, regen: 3,
+  t_ravager: u({ name: 'Thrasher', faction: 'thorn', hp: 320, armor: 2, cost: { ore: 150, flux: 75 }, supply: 3, time: 32, speed: 3.0, radius: 0.6, regen: 3,
     tags: ['armored', 'bio'], hotkey: 'R', weapon: { range: 0.4, dmg: 20, cd: 1.0, splash: 0.7, up: 2, fx: 'bite' } }),
   t_wasp: u({ name: 'Wasp', faction: 'thorn', hp: 110, cost: { ore: 100, flux: 100 }, supply: 2, time: 26, speed: 4.2, radius: 0.45, air: true, regen: 1,
     tags: ['light', 'bio'], hotkey: 'W', sight: 9, weapon: { range: 3, dmg: 9, cd: 0.8, air: true, fx: 'spit' } }),

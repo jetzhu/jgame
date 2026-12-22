@@ -42,7 +42,7 @@ export const DESC = {
   f_supply: '+10 supply.', t_supply: '+10 supply.', l_supply: '+10 supply.',
   f_extract: 'Build on a flux vent so workers can gather flux.', t_extract: 'Build on a flux vent so workers can gather flux.', l_extract: 'Build on a flux vent so workers can gather flux.',
   f_barracks: 'Trains Riflemen and Grenadiers.', f_armory: 'Researches weapon and armor upgrades. Unlocks Grenadiers.', f_foundry: 'Builds Walkers.', f_airstrip: 'Builds Hawks.', f_turret: 'Defensive tower that hits ground and air.',
-  t_den: 'Spawns Skitters and Spitters.', t_pool: 'Evolves weapon and carapace upgrades. Unlocks Spitters.', t_pit: 'Grows Ravagers.', t_spire: 'Grows Wasps.', t_spine: 'Defensive spine that hits ground and air. Regenerates.',
+  t_den: 'Spawns Skitters and Spitters.', t_pool: 'Evolves weapon and carapace upgrades. Unlocks Spitters.', t_pit: 'Grows Thrashers.', t_spire: 'Grows Wasps.', t_spine: 'Defensive spine that hits ground and air. Regenerates.',
   l_sanctum: 'Forms Wardens and Lancers.', l_archive: 'Researches weapon and shield upgrades. Unlocks Lancers.', l_resonator: 'Forms Striders.', l_skyloom: 'Forms Gliders.', l_obelisk: 'Defensive obelisk that hits ground and air.',
 };
 

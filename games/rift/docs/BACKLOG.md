@@ -4,7 +4,7 @@ Known weaknesses to improve later. Newest first; move an item out when it is don
 
 ## Faction balance (2026-12-21, `docs/BALANCE.md`)
 
-Spitter, Ravager and Skitter got armour (Spitter also 12 damage every 1.0 s instead of 11 every 0.9 s), the Lancer
+Spitter, Thrasher and Skitter got armour (Spitter also 12 damage every 1.0 s instead of 11 every 0.9 s), the Lancer
 16 damage (14) and the Strider 27 damage (24) with a 0.95-tile splash (1.1). Normal against Normal over the six
 2-player maps (48 games per pairing and map): Forge against Thornkin 74 → 58 %, Forge against Lumen 47 → 48 %,
 Thornkin against Lumen 58 → 55 %; 15 of 18 map cells inside 35-65 % (11 before). Still open:
@@ -141,7 +141,7 @@ Basin (seeds 1-4, tactics off); the tactics bring it to 92 %.
 Balance and design risks still open after tuning:
 
 - **Retune of 2026-12-22** (after the Hard unit tactics and the faction balance pass; `CAMPAIGN.md` 9.3, 9.5): the
-  Citadel has no standing Ravagers, Rootfall's bank is 550 (650), Chime Deep's 550 (700), Easy's enemies attack no
+  Citadel has no standing Thrashers, Rootfall's bank is 550 (650), Chime Deep's 550 (700), Easy's enemies attack no
   earlier than 7:00 (6:00) and build at most two army structures, and two overrides were added (the retake with
   Tallow Drift held; Rootfall at Bloom 3 from two sides). Hard meets the finale ladder (27, 20, 14, 1 of 32) and
   Pale Ford on turn 1 (18 of 32) again; Standard and Easy meet every target of 9.2. Still short on Hard: Pale

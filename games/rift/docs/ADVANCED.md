@@ -280,9 +280,9 @@ down per tick. Stacking is **strongest wins** (higher value, then later end), ne
 | Shaken | `shakeUntil` (structures) | cannot be repaired | siege weapons, 5 s | small cracks on the footprint |
 
 - **Blast damage** = damage from a splash weapon with range 2 tiles or more (to its main target and to splash
-  victims), a nova, a delayed hit, a zone or an ability effect. Melee splash (the Ravager's bite) is not blast. Brace
+  victims), a nova, a delayed hit, a zone or an ability effect. Melee splash (the Thrasher's bite) is not blast. Brace
   therefore halves Strider and Grenadier hits, shells, brambles, Broadside, Shed Thorns and Flare, but not Skitter or
-  Ravager bites, Lancer beams or Spitter spit.
+  Thrasher bites, Lancer beams or Spitter spit.
 - **Workers and new area damage.** Units tagged `worker` take 50 % from delayed hits, zones, novas and ability
   effects, and light bonuses from those sources do not apply to workers. Classic splash weapons (Grenadier, Strider)
   are unchanged, so Classic stays identical. Reason: workers mine on their own and never dodge, and one Broadside or
@@ -471,7 +471,7 @@ f_fitter: u({ name: 'Fitter', faction: 'forge', hp: 70, armor: 1, cost: { ore: 7
   Braced for 10 s: blast damage taken halved, 25 % slower.
   - A Strider hit on a Rifleman drops from 27 to 13, and its splash on the neighbours from 13 to 6. A Grenadier shell
     in the mirror drops from 14 to 7. Brambles, Shed Thorns, Broadside and Flare are halved too.
-  - Skitter and Ravager bites, Lancer beams and Spitter spit are not blasts, so Brace does almost nothing against
+  - Skitter and Thrasher bites, Lancer beams and Spitter spit are not blasts, so Brace does almost nothing against
     Thornkin's main army. It is Forge's answer to Lumen splash and to tier-3 area damage, not a further edge in Forge's
     winning matchup.
   - Counterplay: Braced units are slow, so kite them or disengage; focus the Fitter before it casts.
@@ -571,7 +571,7 @@ Hive Heart
  ├─ Spawning Den ........ Skitter, Spitter*, Grafter (needs Pool), Burrback (needs Pool)
  │   ├─ Mutation Pool ... research: Weapons I-III, Carapace I-III, Clinging Burrs, Wing Membranes
  │   ├─ Thorn Spine
- │   └─ Bone Pit ........ Ravager, Sower (needs Taproot), Rootmaw (needs Taproot)
+ │   └─ Bone Pit ........ Thrasher, Sower (needs Taproot), Rootmaw (needs Taproot)
  │       ├─ Wasp Spire .. Wasp
  │       └─ TAPROOT (needs Bone Pit + Mutation Pool) ... research: Bark Hide, Deep Roots
  └─ Sap Well                                    (* Spitter needs the Pool, as today)
@@ -593,7 +593,7 @@ t_grafter: u({ name: 'Grafter', faction: 'thorn', hp: 90, armor: 0, regen: 2, co
   weapon: { range: 3, dmg: 5, cd: 1.0, fx: 'spit' } }),
 ```
 - **Quickening** (aura): own Thornkin units within 3 tiles get Mend 2 (+2 hp/s on top of their own regeneration).
-  Strongest wins, so Grafters do not stack. A Ravager goes from 3 to 5 hp/s, a Spitter from 1 to 3.
+  Strongest wins, so Grafters do not stack. A Thrasher goes from 3 to 5 hp/s, a Spitter from 1 to 3.
 - **Rotsap** (Q, slot 5; point, range 7, radius 1.75, 75 energy, 0.75 s wind-up shown as a sap spray): enemy units and
   structures inside are Rotted for 10 s: armour −2 (never below 0), and repair, Weld, Mend and Field Dock on them are
   halved.
@@ -616,7 +616,7 @@ t_burr: u({ name: 'Burrback', faction: 'thorn', hp: 100, armor: 1, regen: 1, cos
 - **Burrs** (passive, shown in the entity card): every hit slows the target 30 % for 2 s (strongest wins, so more
   Burrbacks do not slow more; they keep it slowed). Clinging Burrs raises the slow against air units to 50 %.
 - **Role:** low damage (7 dps, 5 against armour 2), high control. It is not a damage core: Thornkin's ranged damage
-  stays with the Spitter. A slowed Lancer (3.0 → 2.1) can no longer kite Ravagers and Skitters; a slowed Walker
+  stays with the Spitter. A slowed Lancer (3.0 → 2.1) can no longer kite Thrashers and Skitters; a slowed Walker
   (2.25 → 1.6) cannot back away from brambles; a slowed Hawk or Glider cannot escape Spitters.
 - **Countered by:** splash and anti-light damage (Grenadier, Carillon, Flare), anything that outranges 4.5 (Lancer 7,
   Walker 6), because it has to come close to land burrs.
@@ -670,7 +670,7 @@ t_rootmaw: u({ name: 'Rootmaw', faction: 'thorn', hp: 1100, armor: 3, regen: 6, 
   colour). The largest Thornkin silhouette.
 
 #### Changes to existing Thornkin units
-No base stats change. Research adds Wing Membranes (Wasp range 3 → 4) and Bark Hide (Ravager armour 2 → 3, Sower
+No base stats change. Research adds Wing Membranes (Wasp range 3 → 4) and Bark Hide (Thrasher armour 2 → 3, Sower
 1 → 2). Train lists: Den + Grafter, Burrback; Bone Pit + Sower, Rootmaw. The Grub's build list gains the Taproot (on
 the Advanced page).
 
@@ -719,7 +719,7 @@ l_cantor: u({ name: 'Cantor', faction: 'lumen', hp: 60, shields: 90, armor: 0, c
 - **Shatter Tone** (Q, slot 5; point, range 7, radius 1.5, 75 energy, 1.0 s wind-up ring): 10 damage (armour ignored)
   to enemies inside, which are **Seared** for 10 s: no natural regeneration, Mend, drain or shield recharge. Repair and
   Weld are not affected.
-  - 6 Ravagers and a Grafter lose about 30 hp/s of healing for 10 s; a Rootmaw loses about 14 hp/s.
+  - 6 Thrashers and a Grafter lose about 30 hp/s of healing for 10 s; a Rootmaw loses about 14 hp/s.
   - It is aimed at Thornkin, Lumen's losing matchup. Against Forge it only removes Field Dock's Mend, so it does not
     widen Lumen's edge there.
 - **Countered by:** focus fire (60 hp + 90 shields), stepping out of the ring, Burrbacks and Wasps chasing it.
@@ -736,7 +736,7 @@ l_carillon: u({ name: 'Carillon', faction: 'lumen', hp: 200, shields: 150, armor
 - **Ring** (its weapon; explained in the entity card): fires when an enemy ground unit is within 2.5 tiles and hits
   every enemy ground unit within 3 tiles: full damage within 1.5 tiles, half beyond. 19 to each Skitter close in per
   ring (a pack around it dies in 3 rings, 4.8 s), 9 to those at the edge. Only 6.25 dps against a single Walker.
-- **Niche by design:** it is a front-line answer to melee swarms (Skitters, Ravagers, Wardens) and workers, not a
+- **Niche by design:** it is a front-line answer to melee swarms (Skitters, Thrashers, Wardens) and workers, not a
   general unit. Its adoption is gated (M5): it must be trained in Lumen games against Thornkin and must not dominate
   any mirror.
 - **Countered by:** ranged armour (Walkers and Lancers win cost for cost by a wide margin, about 4.8 and 3.1 from the
@@ -822,7 +822,7 @@ the milestone labs.
 | New unit | Forge answer | Thornkin answer | Lumen answer |
 |---|---|---|---|
 | **Fitter** (Forge caster) | mirror: Hawks snipe it; Breaker shells on the clump | Skitters run it down; Rotsap halves Weld; bites ignore Brace | Lancers snipe it from 7; Gliders pick it off; single-target beams ignore Brace |
-| **Outrigger** (Forge flak) | Walkers, Breakers; keep air outside 9 tiles | Skitters and Ravagers (it cannot shoot ground anchored); brambles from 9 | Heliostat from 11; Wardens and Carillons walk in |
+| **Outrigger** (Forge flak) | Walkers, Breakers; keep air outside 9 tiles | Skitters and Thrashers (it cannot shoot ground anchored); brambles from 9 | Heliostat from 11; Wardens and Carillons walk in |
 | **Breaker** (Forge siege) | Hawks dive it | Skitter packs inside 3 tiles; Wasps; keep moving | Heliostat outranges it (11 vs 10); Gliders; Wardens |
 | **Dockbarge** (Forge capital) | Riflemen (2.35), Hawks, Outriggers (1.29) | Spitters (1.76), Wasps (no return fire), Burrbacks keep it slowed | Lancers (1.66), Gliders, Lodestar |
 | **Grafter** (Thornkin caster) | Grenadier splash; Riflemen focus it | mirror | Shatter Tone stops Quickening; Lancer snipes from 7 |
@@ -840,7 +840,7 @@ the milestone labs.
 |---|---|---|---|
 | Anti-air | Rifleman, Hawk, Turret, **Outrigger** | Spitter, Wasp, Spine, **Burrback** (slows flyers) | Lancer, Glider, Obelisk, **Lodestar** |
 | Anti-armour | Walker, **Dockbarge** | **Rotsap**, **brambles** (ignore armour), **Rootmaw** | Lancer, Glider, **Lodestar** |
-| Anti-swarm | Grenadier, **Broadside** | Ravager, **Shed Thorns**, brambles | Strider, **Carillon**, **Flare** |
+| Anti-swarm | Grenadier, **Broadside** | Thrasher, **Shed Thorns**, brambles | Strider, **Carillon**, **Flare** |
 | Anti-tower (outranges 7-8) | **Breaker** 10 | **Sower** 9 | **Heliostat** 11 |
 | Sustain | Repair, **Weld**, **Field Dock** | Regeneration, **Quickening**, **Drain** | Shields, **Refrain**, **Covering Light** |
 | Anti-sustain | siege makes structures Shaken | **Rotsap** (halves repair and healing) | **Shatter Tone**, **Flare** (stop regeneration) |
@@ -916,7 +916,7 @@ for the rest.
 | Forge | `f_fuses` | Fast Fuses | Armory | Crane Hall | 150/150 | 70 s | F | Breaker shells land in 0.75 s (1.25 s) |
 | Thornkin | `t_cling` | Clinging Burrs | Mutation Pool | — | 100/100 | 60 s | C | Burrs slow air units 50 % (30 %) |
 | Thornkin | `t_wings` | Wing Membranes | Mutation Pool | Wasp Spire | 100/100 | 60 s | M | Wasp range 3 → 4 |
-| Thornkin | `t_bark` | Bark Hide | Taproot | — | 150/150 | 80 s | B | Ravager armour 2 → 3, Sower 1 → 2 |
+| Thornkin | `t_bark` | Bark Hide | Taproot | — | 150/150 | 80 s | B | Thrasher armour 2 → 3, Sower 1 → 2 |
 | Thornkin | `t_roots` | Deep Roots | Taproot | — | 150/150 | 70 s | D | bramble life 6 → 9 s |
 | Lumen | `l_resonant` | Resonant Shields | Archive | — | 150/150 | 80 s | R | shield delay 7 → 5 s, Lumen units |
 | Lumen | `l_chorus` | Deep Chorus | Archive | Sanctum | 100/100 | 60 s | C | Cantor energy max 150 → 200, start 75 → 100 |
@@ -1273,7 +1273,7 @@ Each has a recommended option. M0 can start before any of them is answered; deci
 | 5 | **Cloak and detection** | (a) leave out; (b) add later as positional concealment (12.3) | **(a)** for this upgrade; revisit after M7 |
 | 6 | **Transports** | (a) leave out; (b) a recall beacon later; (c) a real transport | **(a)**, with (b) as the likely later answer |
 | 7 | **Weapons/Armor III** | (a) keep; (b) only behaviour research at tier 3 | **(a).** Players expect it; it is the cheapest late-game sink |
-| 8 | **Renaming existing units with name collisions** | (a) rename the Ravager in M4 (when the Grafter's sap spell arrives) and review the rest separately; (b) rename all collisions (Ravager, Lancer, Obelisk, Warden, Wasp Spire, Spawning Den, Archive, Prism) in one release; (c) rename nothing | **(a).** "Ravager" is a StarCraft II swarm unit name on our swarm faction, the strongest collision. Candidate names to check: Thrasher, Gorebrute, Hulkthorn. The others are common words in other uses; review them in a separate pass |
+| 8 | **Renaming existing units with name collisions** | (a) rename the Ravager in M4 (when the Grafter's sap spell arrives) and review the rest separately; (b) rename all collisions (Ravager, Lancer, Obelisk, Warden, Wasp Spire, Spawning Den, Archive, Prism) in one release; (c) rename nothing | **Done (2026-12-22), before M0:** the Ravager (a StarCraft II swarm unit name on our swarm faction) is now the **Thrasher**. Its internal id `t_ravager` is unchanged, so saves and recorded numbers keep working. The other names are common words in other uses; review them in a separate pass |
 | 9 | **Friendly fire** | (a) off everywhere; (b) on for Broadside | **(a).** Simpler for touch, the AI and readability |
 | 10 | **Default lobby setting after M7** | (a) Deep Tier for new skirmish and online games, Classic one click away; (b) keep Classic as default | **(a)**, only if the M7 gates pass |
 | 11 | **Campaign timing** | (a) skirmish and online first, campaign pass (M8) later; (b) hold everything for the campaign | **(a)** |
@@ -1351,7 +1351,7 @@ given).
 | # | Finding | Outcome |
 |---|---|---|
 | 1 | Quillhound is the Hydralisk kit | **changed.** Replaced by the Burrback: low damage, short range (4.5), slow as its whole identity, no range research; the Spitter stays the ranged core. It still hits air (the critic's option b removed air), because slowing flyers into Spitters is its main job and with 7 dps it is not an anti-air core |
-| 2 | "Corrosive Bloom" next to "Ravager" | **done.** Renamed Rotsap; Ravager rename is decision 8, recommended in M4 |
+| 2 | "Corrosive Bloom" next to "Ravager" | **done.** Renamed Rotsap; the Ravager is now the Thrasher (decision 8, done before M0) |
 | 3 | "Observatory", "Machine Works" | **done.** Lens Garden and Crane Hall |
 | 4 | Two cards break the 9-slot rule | **done.** Passives moved to the entity card (unit cards at most 7); Advanced build page in Deep Tier; card-slots test extended |
 | 5 | Engineer repair on the capital and tower lines | **done.** Capital repair cap (5 hp/s, at most 2 Engineers) and Shaken from siege weapons; turtle numbers re-stated with repair |

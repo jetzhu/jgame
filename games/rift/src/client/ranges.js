@@ -10,7 +10,7 @@
 import { TYPES } from '../sim/data.js';
 import { TILE } from '../sim/math.js';
 
-/** Weapons shorter than this (melee: workers, Skitters, Ravagers) get no ring: it would hide under the unit. */
+/** Weapons shorter than this (melee: workers, Skitters, Thrashers) get no ring: it would hide under the unit. */
 export const MIN_RING = TILE;
 /** At most this many rings in one union (a box over a huge army): the rest are left out. */
 export const MAX_RINGS = 160;

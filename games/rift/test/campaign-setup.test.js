@@ -588,7 +588,7 @@ test('strength() follows 4.5 and the example of 5.7', () => {
 });
 
 test('difficulty levels (CAMPAIGN.md 4.18, 9.5): pinned cards of the rows the levels were calibrated on', () => {
-  // you / them / marks / Command that plays, per level (the Citadel without standing Ravagers and Chime Deep's bank 550
+  // you / them / marks / Command that plays, per level (the Citadel without standing Thrashers and Chime Deep's bank 550
   // since 2026-12-22). Change these only with a campaignsim run (odds --levels --level L --stand casual) recorded in 9.5.
   const rows = [
     [{}, { op: 'assault', sys: 'pale' }, { easy: '700/853/1/Scattered', standard: '400/870/2/Organised', hard: '400/1012/2/Organised' }],

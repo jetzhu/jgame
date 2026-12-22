@@ -161,7 +161,7 @@ function hidden(bt, att, ix, iy, mode = 'amove', n = 6) {
 }
 
 test('a worker inside its own structure does not stall enemy melee: they hit it from the wall or hit the structure', () => {
-  // centre of a Barracks: too deep for melee, so Skitters and Ravagers attack the Barracks itself
+  // centre of a Barracks: too deep for melee, so Skitters and Thrashers attack the Barracks itself
   for (const att of ['t_skitter', 't_ravager']) {
     const r = hidden('f_barracks', att, 1, 1);
     assert.equal(r.hit, 'structure', `${att} vs Barracks with a hidden Engineer`);
