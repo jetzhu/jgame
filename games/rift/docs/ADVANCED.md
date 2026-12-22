@@ -46,7 +46,8 @@ Costs are ore/flux. File references are to commit 244a002.
   and one deploy toggle (D). Everything else runs by itself, on its own cooldown, with no energy to manage.
 - **Every dangerous area is shown on the ground before it hits,** and can be walked out of. There are no stuns or
   roots.
-- **The campaign keeps its tuned numbers** until its own pass (milestone M8).
+- **The campaign (Chapter 1) keeps its tuned numbers** and stays Classic. Deep Tier reaches the campaign in a new
+  Chapter 2 on its own star map (`CHAPTER2.md`), which replaces milestone M8 (12.2).
 
 ### 1.2 Judge's scorecard (from revision 1)
 
@@ -83,7 +84,7 @@ Q/E/D keys.
 | 8 | Move order to a deployed unit | pack, then move | pack, then move | rejected | **Pack, then move,** keeping the rest of the queue. It avoids a dead button on touch |
 | 9 | Weaponless casters and forms | unarmed, follow order | weak sidearm | weak sidearm | **Every unit and every form is armed** (a token weapon at least). The AI's army code reads `U.weapon` without a guard, and an AI crash inside `step()` freezes every client (A.2 #4) |
 | 10 | Automatic heals and the aimed spell | share energy | share energy | reserve rule | **Automatic abilities run on their own cooldown and cost no energy.** Energy is only for the aimed spell, so healing is visible from the first second and casting never switches it off |
-| 11 | Campaign isolation | `maxTier` | `roster: 'classic'` | `roster` list | **A top-level `setup.tech` that defaults to Classic.** No campaign change until M8, which then grants units per seat through the seat kit |
+| 11 | Campaign isolation | `maxTier` | `roster: 'classic'` | `roster` list | **A top-level `setup.tech` that defaults to Classic.** No campaign change until M8 (now Chapter 2, `CHAPTER2.md`), which then grants units per seat through the seat kit |
 | 12 | Pinnacle limits | AI-only caps | none | none | **At most 2 of each pinnacle per player** (`limit: 2`, alive plus queued), 1 in games with 5 or more players. Decision 4 |
 | 13 | Pinnacle key | E | W | B | **E.** Q, E and D sit together. W already means Weapons on research cards |
 | 14 | Research slots | trains 0-4, research from 5 | W/A 0-1, unit research 5-9 | 0..n | **A research structure lists its research in slots 0..n** (W and A first). No structure both trains and researches |
@@ -125,7 +126,8 @@ Q/E/D keys.
 - **No base-stat change to existing units** in either setting. Existing units change only through research the player
   chooses in Deep Tier.
 - **No renaming of existing units in this plan.** The collisions are decision 8 (12.2), with a recommendation.
-- **No campaign content until M8.**
+- **No campaign content in M0-M7.** Chapter 2 (`CHAPTER2.md`, after M7) brings Deep Tier to the campaign; Chapter 1
+  never changes.
 
 ### 2.3 Design principles (from the genre study)
 
@@ -166,6 +168,18 @@ Costs use the audit's scale: S = days, M = about a week, L = several weeks.
 - **Also in M1:** `speedOf(game, e)` (statuses and research), `armorOf(game, e)`, `rangeOf(e, w)`, and
   conditional-hash helpers.
 - **Cost/risk:** M, low. Acceptance: recorded hashes unchanged.
+- **Effects are checked as data:** `effectProblems(U)` (data.js) lists what is wrong with an upgrade's effect: types
+  that do not exist or belong to another faction, paths outside `EFFECT_PATHS` (`weapon.*`, `energy.*`, `speed`,
+  `sight`, `armor`, `regen`, `mode.time`) or not holding a number on the type, values that are not integers.
+  `data.test` requires an empty list for every entry. `hp` is not changeable: units spawn with `TYPES[t].hp` while
+  regeneration reads `e.T.hp`. A shield-delay effect changes the faction's units only, never its structures.
+- **Follow-ups before research has effects (M3), found in the M1 review:**
+  - AI: `F[id].dps` and `F[id].melee` (ai.js) are built from `TYPES` at import, so power estimates and the kiting
+    class do not follow research. Read `e.T` in `pow()`, or keep per-seat overrides derived from `game.eff`.
+  - Client: the Alt and threat tower rings (render.js) and `towerReaching` (ranges.js) use `ringTiles(o.t)`, the base
+    range; selection, hover and cover rings already use `e.T`. Let `knownTowers` carry the live entity for visible
+    towers.
+  - `towerFire` has no minimum-range check; `data.test` forbids `min` on structures until it does.
 
 ### 3.2 Generalised research and tier 3
 
@@ -385,7 +399,7 @@ down per tick. Stacking is **strongest wins** (higher value, then later end), ne
   campaign. It goes in `AI_TUNE_KEYS` with a `TUNE_RANGE` of [1, 3] and a default in every level object (`newAi`
   accepts only integers whose level has a value of the same type). Takeover seats (`game.js:435`, no tune) simply get
   the default.
-- **Campaign (M8):** per-seat roster grants in the seat kit (`scenario.seats[i].roster`, read in `applyKit`), because
+- **Campaign (Chapter 2, which replaces M8; `CHAPTER2.md` has the final design):** per-seat roster grants in the seat kit (`scenario.seats[i].roster`, read in `applyKit`), because
   the player and the enemy get different unlocks.
 - **Cost/risk:** S-M.
 
@@ -929,7 +943,7 @@ for the rest.
   their reason. The Armory lists at most 6 items.
 - Most research changes reach, speed, timing or control. Bark Hide is the one plain stat, chosen for the loop (5.3).
 - In the campaign, the kit's upgrade field `up` (setup.js:159, game.js:121, `kitInt(…, 0, 2)`) stays at levels 1-2.
-  Level III and unit research are skirmish-only until M8.
+  Level III and unit research are skirmish-only in Chapter 1; Chapter 2 (`CHAPTER2.md`) decides their campaign use.
 
 ---
 
@@ -1081,6 +1095,10 @@ campaign: the Apex commander at Deepbriar plays Hard (`campaign/map.js:202`), so
 
 ### 9.2 Stage 2: the campaign pass (milestone M8)
 
+**Superseded by `CHAPTER2.md`** (decisions taken, 12.2). Chapter 1 stays Classic and is never changed; Deep Tier
+enters the campaign in Chapter 2, on a new star map, after M7. The text below is the original M8 sketch, kept for
+reference until Chapter 2's step C0 rewrites this section.
+
 New tech enters through the seat kit (`KIT` in `map.js`) and per-seat roster grants (`scenario.seats[i].roster`, read
 in `applyKit`), so `buildBattle(state, op)` stays the single source of a battle's numbers. One new idea per act, never
 before its tip. Story text goes only in `story.js`.
@@ -1214,7 +1232,7 @@ compare Deep Tier with that baseline, run with the same commands and seeds:
 - **Tier-3 adoption** recorded per map size (64², 96², 128²+): the share of games where tier 3 is reached, for
   information from M3 and as a gate from M6 (at least 30 % of Normal games longer than 12 minutes).
 - 8-player smoke test and the performance gates of 10.3.
-- `campaignsim odds` unchanged within noise (until M8; M2 excepted).
+- `campaignsim odds` unchanged within noise (Chapter 1 never changes; M2 excepted).
 
 Balance-run cost: a full Normal gate is about 1,700 games, plus about 1,700 for Hard. At `--jobs 2-3` on the shared
 host that is several hours per run. Budget 2-4 runs per content milestone.
@@ -1246,6 +1264,24 @@ host that is several hours per run. Budget 2-4 runs per content milestone.
   seeds for Normal and Hard, Easy vs Hard, two 8-player games); Classic CPU per tick within noise (`TEST_PLAN.md`).
   The Tech control is hidden (`#debug&tech` shows it) until M3. The sim version changes, so the deploy ends running
   online games once (decision 13).
+- **M0/M1 review (2026-12-22), fixed:** a minimum-range step-away cut short (new order, dead target) left its timer
+  behind, so the next one was skipped; research effects are now checked (`effectProblems`, 3.1); a shield-delay
+  effect no longer reaches structures; scenario kits follow the tech rule (Deep Tier types only in Deep Tier games, no
+  mode-only forms); `aimatch` refuses mistyped `--set` keys, non-integer values and unknown `--tech`; `stress.mjs
+  --no-prof` for speed comparisons against code without the phase hook; the Tech control's `#debug&tech` check runs
+  when the page loads (going straight to Online showed no control); a Deep Tier AI game joins the determinism walk.
+  Classic still hashes identically (re-run after the fixes).
+- **Open points for later milestones (from the review):**
+  - M3: the Tech choice needs a heading and a one-line description; "Easy plays Classic" beside Easy rows (the
+    skirmish default opponent is Easy); a "Deep Tier" tag in the public games list (the server already sends `tech`);
+    the setting shown in the pause menu and the result screen. Deep Tier types go at the end of each structure's unit
+    and build lists, so Classic buttons keep their slots. Weapons III and Armor III are hidden in Classic (not shown
+    locked after level II). `researchLock` takes its reason from `canResearch` instead of repeating its rules. The
+    changelog says the server already accepts a Deep Tier room from any host (harmless while there is no content).
+  - M5: a unit with speed 0 never finishes a move or attack-move order (`stepToward` steps by 0, which resets
+    `stuck`); deployed forms must refuse or convert those orders.
+  - M7: `trainBlock` scans every entity per call, and the AI calls it for each limited or Deep Tier candidate (about
+    30 times per think); count limited types once per think in `scan()`.
 - Next: M2.
 
 **Tooling added in M0-M4:** `aimatch --hash`; `aimatch --set` for `ABILITIES.x.y=`, `UPGRADES.x.y=` and
@@ -1288,22 +1324,25 @@ Each has a recommended option. M0 can start before any of them is answered; deci
 | # | Decision | Options | Recommended |
 |---|---|---|---|
 | 1 | **Scope and shape** | (a) the Deep Tier plan as written, behind a Classic / Deep Tier setting; (b) a smaller upgrade (tier 3 and research only); (c) replace Classic outright | **(a).** Classic stays available and byte-identical, which also protects the campaign and every recorded test |
-| 2 | **Order of work** | (a) by system across all three factions (M3-M7 as planned); (b) Forge first (all four units), then the others | **(a).** Balance is measured by faction pairs, so a Forge-only Deep Tier cannot pass its gates. Forge still gets campaign priority in M8 |
+| 2 | **Order of work** | (a) by system across all three factions (M3-M7 as planned); (b) Forge first (all four units), then the others | **(a).** Balance is measured by faction pairs, so a Forge-only Deep Tier cannot pass its gates. Forge still gets campaign priority in M8 (now Chapter 2, `CHAPTER2.md` 6) |
 | 3 | **Forge pinnacle** | (a) the flying Dockbarge, trained at the Crane Hall; (b) a ground crane walker at radius 0.75 (cheap); (c) a bigger ground unit (needs a clearance grid in the pather, M-L) | **(a).** Cheapest in the engine, the clearest Forge identity, and a different shape from the Rootmaw (ground) and the Lodestar (air, Lumen) |
 | 4 | **Pinnacle limit** | (a) 2 per type per player, 1 in games with 5+ players; (b) 2 everywhere; (c) 1 everywhere; (d) none | **(a).** It protects 8-player readability and performance without making each capital a single point of failure in 1v1 |
-| 5 | **Cloak and detection** | (a) leave out; (b) add later as positional concealment (12.3) | **(a)** for this upgrade; revisit after M7 |
+| 5 | **Cloak and detection** | (a) leave out; (b) add later as positional concealment (12.3) | **(a)** for this upgrade; revisit after M7. The approved automation design (`AUTOMATION.md` 4) keeps this and plans "Lie low" hiding with detection for every faction for after M7, in place of the single hider of 12.3 |
 | 6 | **Transports** | (a) leave out; (b) a recall beacon later; (c) a real transport | **(a)**, with (b) as the likely later answer |
 | 7 | **Weapons/Armor III** | (a) keep; (b) only behaviour research at tier 3 | **(a).** Players expect it; it is the cheapest late-game sink |
 | 8 | **Renaming existing units with name collisions** | (a) rename the Ravager in M4 (when the Grafter's sap spell arrives) and review the rest separately; (b) rename all collisions (Ravager, Lancer, Obelisk, Warden, Wasp Spire, Spawning Den, Archive, Prism) in one release; (c) rename nothing | **Done (2026-12-22), before M0:** the Ravager (a StarCraft II swarm unit name on our swarm faction) is now the **Thrasher**. Its internal id `t_ravager` is unchanged, so saves and recorded numbers keep working. The other names are common words in other uses; review them in a separate pass |
 | 9 | **Friendly fire** | (a) off everywhere; (b) on for Broadside | **(a).** Simpler for touch, the AI and readability |
 | 10 | **Default lobby setting after M7** | (a) Deep Tier for new skirmish and online games, Classic one click away; (b) keep Classic as default | **(a)**, only if the M7 gates pass |
-| 11 | **Campaign timing** | (a) skirmish and online first, campaign pass (M8) later; (b) hold everything for the campaign | **(a)** |
+| 11 | **Campaign timing** | (a) skirmish and online first, campaign pass (M8) later; (b) hold everything for the campaign | **(a)**; the campaign pass is now Chapter 2 (`CHAPTER2.md`) |
 | 12 | **Easy AI** | (a) always Classic; (b) Easy builds casters too | **(a).** Easy is for learning the basics |
-| 13 | **Online deploys** | (a) accept that each milestone deploy (M1-M8) ends running online games once; (b) only ship at quiet hours | **(a)**, announced in the changelog; M0 ends none |
+| 13 | **Online deploys** | (a) accept that each milestone deploy (M1-M7, then Chapter 2's) ends running online games once; (b) only ship at quiet hours | **(a)**, announced in the changelog; M0 ends none |
 | 14 | **Hard AI fairness** | (a) dodge and cast only with human-like information and reaction (7.2); (b) Hard dodges everything it can | **(a).** Otherwise Breaker, Sower and Broadside almost never land against Hard |
 | 15 | **Repair limits** | (a) capitals repaired at 5 hp/s per Engineer, at most 2; shelled structures Shaken for 5 s; (b) no special rule | **(a).** Without it Engineers cancel siege and capitals (3.11, 5.4) |
 
 ### 12.3 Sketch for later: positional concealment (if decision 5 says yes)
+
+**Superseded by `AUTOMATION.md` 4** (approved): "Lie low" hiding for existing units plus a way of detecting for every
+faction, built together after M7. The sketch below is the earlier single-unit idea.
 
 - Put it on a **new Forge or neutral unit**, not on Thornkin or Lumen (the template risk).
 - Hidden only while still and not firing; revealed for 6 s after moving, firing or taking damage.
@@ -1403,7 +1442,7 @@ given).
 | # | Finding | Outcome |
 |---|---|---|
 | 1 | Tech setting needs server changes | **done.** 3.12, 10.1, `rooms.test`, both screens, DESIGN §3 |
-| 2 | Classic must be the default when absent | **done.** `game.tech`; campaign untouched until M8; per-seat grants for M8 |
+| 2 | Classic must be the default when absent | **done.** `game.tech`; campaign untouched until M8 (now Chapter 2); per-seat grants for M8 |
 | 3 | `tier: 'classic'` ignored; takeover gets no tune | **done.** Integer `tier` key with range and per-level default; tier derived in `think()` |
 | 4 | Weaponless units crash the AI | **done.** Every form armed (token weapon) plus guards and an ai-micro case |
 | 5 | Minimum-range units get stuck | **done.** `inMin` in every order kind, step-away for mobile units, tests |

@@ -309,7 +309,7 @@ research structure (`lab`) and its tier-3 structure (`t3`, `null` until M3).
 
 Research is data too: `UPGRADES[id] = { id, key, level, name, cost, time, hotkey, at? (structure type; default the
 faction's lab), faction? (only that faction), req? ([typeIds or '@key'], '@w' = Weapons I or better), tier? (3: needs
-the faction's t3), deep? (Deep Tier only), effect? ({types, add|set: {'dotted.path': n}} or {faction, shieldDelay}) }`.
+the faction's t3), deep? (Deep Tier only), effect? ({types, add|set: {'dotted.path': n}} or {faction, shieldDelay}, units only) }`; `effectProblems(U)` lists what is wrong with an effect (paths only from `EFFECT_PATHS`, integers only; data.test requires none).
 `players[].up[key]` holds the level reached; `UP_KEYS` lists the keys (w and a first). `hasTech(game, seat, req)`
 accepts `'@key'` entries. The card shows a structure's research in slots 0..n, one per key it offers (Weapons on 0,
 Armor on 1, in Classic exactly as before). `ABILITIES` and `ZONES` exist and are empty until M4 and M6.
