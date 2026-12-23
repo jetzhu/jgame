@@ -100,6 +100,9 @@ test('costs, hp, times and other numbers are integers in sane ranges', () => {
         assert.ok(M.hp === T.hp && M.shields === T.shields && M.supply === T.supply && M.mode && M.mode.to === id, `${id} forms match`);
       }
       if (T.trainable === false) assert.ok(T.mode, `${id}: a form that is never trained has a mode back`);
+      // a form's hash tag is fixed in its data, not taken from its place in TYPES (docs/DESIGN.md 2.4)
+      if (T.trainable === false) assert.ok(posInt(T.formCode), `${id} formCode`);
+      else assert.equal(T.formCode, 0, `${id}: only a deployed form has a formCode`);
     } else {
       assert.ok(Array.isArray(T.size) && posInt(T.size[0]) && posInt(T.size[1]) && T.size[0] <= 4 && T.size[1] <= 4, `${id} size`);
       assert.ok(natInt(T.provides), `${id} provides`);
@@ -159,6 +162,11 @@ test('costs, hp, times and other numbers are integers in sane ranges', () => {
   assert.ok(posInt(SHIELD_DELAY) && posInt(START_WORKERS) && natInt(START_ORE));
   assert.equal(MAX_SUPPLY, 200);
   assert.equal(QUEUE_MAX, 5);
+});
+
+test('deployed forms have unique fixed hash codes', () => {
+  const codes = Object.values(TYPES).filter((T) => T.kind === 'unit' && T.trainable === false).map((T) => T.formCode);
+  assert.equal(new Set(codes).size, codes.length);
 });
 
 test('Deep Tier M3: tier-3 structures, W/A III and unit research are reachable, appended after Classic, and do what they say', () => {

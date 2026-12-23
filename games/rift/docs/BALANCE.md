@@ -490,3 +490,50 @@ orders): Hard 785-75 (4), 91 %; Hard Forge 266-20 (2) **93 %**, Hard Thornkin 25
 **92 %** (Classic after M2, same command: 93, 90, 92 %). **Easy** (plays Classic in a Deep Tier game; seeds 1-4, 432
 games each): Easy vs Hard 0-428 (4), Easy vs Normal 2-427 (3) (Classic, section 8: 1-427 (4) and 2-427 (3)). Hard
 beats Easy in every decided game.
+
+### 10.2 Review fixes (2026-12-23): saving for Deep Tier research, early unit research
+
+**Saving no longer stops the army.** The engine review found that when Normal or Hard saved for a Deep Tier research
+item it reserved the item's whole cost even when flux was what it lacked: the reserved flux went above the bank, and
+`trainArmy` then treated flux as short for every unit, a 0-flux Rifleman included, and trained nothing until the
+flux came in (Normal Thornkin, which saves at two labs at once, about 29 s of stopped production over 12 games).
+Now it saves like a structure (`build()`): the ore only while the flux is there, never more flux than the bank, and
+one item per think however many labs are free. Classic and Easy never reach that code (`aimatch --hash`
+byte-identical, below). The Normal Deep Tier hash in `ai-micro.test.js` is re-recorded; the Hard one did not change.
+
+**Gates re-run on the fixed code** (`--tech deep --maps two`, the commands of `ADVANCED.md` 11.2):
+
+| Run | Result | Classic baseline (section 8) or before the fix (10.1) |
+|---|---|---|
+| Normal vs Normal, seeds 1-24, 864 games | Forge-Thornkin 163-119 (6) **58 %**, Forge-Lumen 140-148 **49 %**, Thornkin-Lumen 157-130 (1) **55 %**; 2 cells outside 35-65 %, none more than 10 points further from 50 %, none newly outside 25-75 % | Classic 58 / 48 / 55 %, 3 cells outside; before the fix 58 / 48 / 55 %, 2 outside |
+| Hard vs Hard, seeds 1-24, 864 games | Forge-Thornkin 147-139 (2) **51 %**, Forge-Lumen 191-97 **66 %**, Thornkin-Lumen 147-139 (2) **51 %**; 3 of 18 cells outside 30-70 % (Tallow Drift Forge-Lumen 85 %, Pale Ford Forge-Thornkin 27 %, Glass Verge Forge-Thornkin 73 %) | before the fix 51 / 66 / 51 %, the same three cells |
+| Hard vs Normal, seeds 1-8, 864 games | Hard 787-74 (3), 91 %; Hard Forge 266-20 (2) **93 %**, Hard Thornkin 257-31 **89 %**, Hard Lumen 264-23 (1) **92 %** | Classic after M2: 93 / 90 / 92 % |
+| Easy vs Hard and Easy vs Normal, seeds 1-4, 432 games each | Easy vs Hard 0-428 (4), Easy vs Normal 2-427 (3), as before the fix | Classic 1-427 (4) and 2-427 (3) |
+
+Normal cells, seeds 1-24, Classic → Deep Tier (first faction's share; Forge-Thornkin, Forge-Lumen, Thornkin-Lumen):
+Ember Basin 67 → 65, 48 → 50, 62 → 60; Ashen Crossing 51 → 50, 48 → 46, 51 → 53; Kettle Yard 42 → 44, 21 → 27, 58 →
+60; Tallow Drift 71 → 71, 56 → 54, 62 → 62; Pale Ford 58 → 60, 56 → 56, 46 → 44; Glass Verge 58 → 56, 56 → 58, 50 →
+48. Timeouts 7 of 864 (0.8 %), average length 11:44. Hard: timeouts 4 (0.5 %), average length 10:35. **Met.** Seeds
+25-48 were not re-run: seeds 1-24 alone meet every per-cell rule.
+
+Adoption in games over 14 minutes: Normal tier 3 93 %, **W/A III 83 %** (64x64 83 %, 96x96 83 %); Hard tier 3 97 %,
+**W/A III 58 %** (64x64 52 %, 96x96 66 %; over 12 minutes 39 %). Gate 50 %: met, Hard with a thin margin
+(`BACKLOG.md`).
+
+**Early unit research (a measured variant, not a gate).** The gameplay review pointed out that the gates never see
+Long Barrels, Afterburners, Wing Membranes or Resonant Shields at the time a player can buy them: they need no tier
+3, but the computer buys them only after its tier-3 structure. Its variant (on the code before this fix, `5f8fc49`):
+Normal researches `w1, f_barrels, l_resonant, t_wings` first and without waiting (`resT3: false`), `--tech deep --all
+normal --mixed --maps two --seeds 1-24`, 864 games. Long Barrels finished at about 5:42, Resonant Shields 5:53, Wing
+Membranes 11:17.
+
+| | Forge vs Thornkin | Forge vs Lumen | Thornkin vs Lumen | Cells outside 35-65 % |
+|---|---|---|---|---|
+| Classic (section 8) | 58 % | 48 % | 55 % | 3 |
+| Deep Tier, unit research early | 50 % | 50 % | 59 % | 5 |
+
+The side that bought early usually lost ground (Forge against Thornkin, Lumen against Thornkin; Kettle Yard
+Thornkin-Lumen 58 → 77 %, Ember Basin Forge-Thornkin 67 → 40 %): at 100-150 each, these items bought at 5 minutes cost
+the army more than they add. So they are a money trap early, not an exploit, and they stay open as the plan has
+them (`ADVANCED.md` 6). How to play says they are no bargain early. `BACKLOG.md`: re-run the variant with M4-M5
+content, and make them `tier: 3` if early research ever wins games.

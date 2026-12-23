@@ -41,9 +41,9 @@ export const DESC = {
   l_hub: 'Main base. Forms Motes; workers drop off resources here. +15 supply.',
   f_supply: '+10 supply.', t_supply: '+10 supply.', l_supply: '+10 supply.',
   f_extract: 'Build on a flux vent so workers can gather flux.', t_extract: 'Build on a flux vent so workers can gather flux.', l_extract: 'Build on a flux vent so workers can gather flux.',
-  f_barracks: 'Trains Riflemen and Grenadiers.', f_armory: 'Researches weapon and armor upgrades. Unlocks Grenadiers.', f_foundry: 'Builds Walkers.', f_airstrip: 'Builds Hawks.', f_turret: 'Defensive tower that hits ground and air.',
-  t_den: 'Spawns Skitters and Spitters.', t_pool: 'Evolves weapon and carapace upgrades. Unlocks Spitters.', t_pit: 'Grows Thrashers.', t_spire: 'Grows Wasps.', t_spine: 'Defensive spine that hits ground and air. Regenerates.',
-  l_sanctum: 'Forms Wardens and Lancers.', l_archive: 'Researches weapon and shield upgrades. Unlocks Lancers.', l_resonator: 'Forms Striders.', l_skyloom: 'Forms Gliders.', l_obelisk: 'Defensive obelisk that hits ground and air.',
+  f_barracks: 'Trains Riflemen and Grenadiers.', f_armory: 'Researches weapon and armor upgrades (in Deep Tier also Long Barrels and Afterburners). Unlocks Grenadiers.', f_foundry: 'Builds Walkers.', f_airstrip: 'Builds Hawks.', f_turret: 'Defensive tower that hits ground and air.',
+  t_den: 'Spawns Skitters and Spitters.', t_pool: 'Evolves weapon and carapace upgrades (in Deep Tier also Wing Membranes). Unlocks Spitters.', t_pit: 'Grows Thrashers.', t_spire: 'Grows Wasps.', t_spine: 'Defensive spine that hits ground and air. Regenerates.',
+  l_sanctum: 'Forms Wardens and Lancers.', l_archive: 'Researches weapon and shield upgrades (in Deep Tier also Resonant Shields). Unlocks Lancers.', l_resonator: 'Forms Striders.', l_skyloom: 'Forms Gliders.', l_obelisk: 'Defensive obelisk that hits ground and air.',
   // Deep Tier (docs/ADVANCED.md 4): the tier-3 structures; the Crane Hall builds Dockbarges in a later update
   f_crane: 'Deep Tier. Heavy fabrication hall: unlocks Weapons and Armor III at the Armory.',
   t_taproot: 'Deep Tier. Old roots grown down to deep flux: unlocks Weapons and Carapace III, evolves Bark Hide. Regenerates.',
@@ -157,6 +157,7 @@ export class Hud {
     this.suppressClick = null; // slot name whose next click does nothing (a hold showed the tooltip)
     this.armed = null; // the two-tap guard: { name, key, until, msg }; key: what it was armed for (Salvage: the ids)
     this.tipHeld = false; // a hold showed the tooltip; after release it stays as an overlay
+    this.tipHover = -1; // the card slot under the mouse (its tooltip is shown), -1 for none
     this.tipOverlay = false;
     this.panelPress = false; // a pointer is down on the panel: defer its rebuild so the click lands
     this.panelDirty = false;
@@ -490,7 +491,11 @@ export class Hud {
   updatePanel(force) {
     const { game, seat } = this.ui;
     const sel = this.ui.selected();
-    const sig = sel.map((e) => `${e.id}:${e.t}:${e.hp}:${e.sh}:${e.queue ? e.queue.join(',') + e.qprog : ''}:${e.res ? e.res.prog : ''}:${e.prog}:${e.done}:${e.carry}:${e.amount}:${Math.ceil((e.salv || 0) / TPS)}`).join('|') + (seat >= 0 ? UP_KEYS.map((k) => game.players[seat].up[k] || 0).join(':') : '') + (sel.length ? '' : ':' + input.last);
+    // research levels of the viewer and of every selected entity's owner (an enemy's "Improved by" line follows its research)
+    const owners = new Set(sel.map((e) => e.owner));
+    if (seat >= 0) owners.add(seat);
+    const ups = [...owners].sort((a, b) => a - b).map((o) => (game.players[o] ? `${o}=` + UP_KEYS.map((k) => game.players[o].up[k] || 0).join(':') : '')).join(';');
+    const sig = sel.map((e) => `${e.id}:${e.t}:${e.hp}:${e.sh}:${e.queue ? e.queue.join(',') + e.qprog : ''}:${e.res ? e.res.prog : ''}:${e.prog}:${e.done}:${e.carry}:${e.amount}:${Math.ceil((e.salv || 0) / TPS)}`).join('|') + ups + (sel.length ? '' : ':' + input.last);
     this.updateTapHint(sel);
     this.refreshInspect();
     this.updateStrip(sel, sig, force);
@@ -988,12 +993,12 @@ export class Hud {
     // the mouse tooltip follows the pointer (pointermove of a real mouse only, so a tap's compatibility events
     // never leave it stuck over the map, 4.2)
     this.on(C, 'pointermove', (ev) => {
-      if (ev.pointerType === 'mouse') { this.showTip(slotEl(ev), false); return; }
+      if (ev.pointerType === 'mouse') { const b = slotEl(ev); this.tipHover = b ? Number(b.dataset.i) : -1; this.showTip(b, false); return; }
       // a finger that slides off its spot is not holding a button: no tooltip (the click is the browser's to drop)
       const p = this.pressing;
       if (p && p.timer && ev.pointerId === p.id && Math.hypot(ev.clientX - p.x, ev.clientY - p.y) > G.SLOP.touch) { clearTimeout(p.timer); p.timer = 0; }
     });
-    this.on(C, 'mouseleave', () => { if (!this.tipOverlay && !this.tipHeld) this.tip.hidden = true; });
+    this.on(C, 'mouseleave', () => { this.tipHover = -1; if (!this.tipOverlay && !this.tipHeld) this.tip.hidden = true; });
     this.on(C, 'pointerdown', (ev) => {
       this.lastPressType = ev.pointerType || 'mouse';
       this.suppressClick = null;
@@ -1098,6 +1103,8 @@ export class Hud {
       b.innerHTML = html;
       C.appendChild(b);
     });
+    // a mouse tooltip follows the rebuilt card: the button under a pointer that did not move may now be another one
+    if (!this.tip.hidden && !this.tipOverlay && !this.tipHeld && this.tipHover >= 0) this.showTip(C.children[this.tipHover], false);
   }
 
   press(i, ev) {

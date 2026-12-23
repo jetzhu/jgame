@@ -3,7 +3,7 @@
 // (evaluated about four times a second and on every batch of events) feeding the radio panel; client.reveal applied
 // to the vision; input flags for the tutorial (this.used); map marks (this.marks: rings with an edge arrow when off
 // screen); the end of the battle when the commander's own seat is defeated; and autosave triggers (opts.onSave).
-import { TYPES, FACTIONS, PULSE } from '../sim/data.js';
+import { TYPES, FACTIONS, PULSE, UPGRADES } from '../sim/data.js';
 import { TILE, TPS } from '../sim/math.js';
 import { canPlace, findPlacement } from '../sim/game.js';
 import { walkTile } from '../sim/path.js';
@@ -20,7 +20,7 @@ import { HIT, rankPick, tapIntent, tapLabel, confirmStep, CONFIRM } from './pick
 import { createCoach, loadTouchPrefs, saveTouchPrefs } from './coach.js';
 import { laneMode } from './lane.js';
 import { createWallCheck } from './wallin.js';
-import { salvageWords } from './card.js';
+import { salvageWords, armorName } from './card.js';
 import { loadRingPrefs, saveRingPrefs, ringLayers, knownTowers, towerReaching } from './ranges.js';
 
 const EDGE = 10;
@@ -1842,7 +1842,7 @@ export class GameUI {
           if (ev.owner === seat && onScreen(ev.x, ev.y)) sfx('trained');
           break;
         case 'research':
-          if (ev.owner === seat) { this.hud.message('Research complete'); sfx('built'); }
+          if (ev.owner === seat) { this.hud.message(UPGRADES[ev.up] ? `${armorName(g.players[seat].faction, ev.up)} complete` : 'Research complete'); sfx('built'); }
           break;
         case 'salvaged':
           if (ev.owner === seat) {

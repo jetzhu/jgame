@@ -156,10 +156,12 @@ const W = (o) => ({
 // Units. Deep Tier fields (docs/ADVANCED.md 4.0), inert unless set: energy { max, start, every (seconds) }, abilities
 // (ABILITIES ids), mode { to, time (seconds) } (a form switch), trainable (false: a deployed form, never trained),
 // limit (alive plus queued per player), support (a caster the AI keeps behind its army), close (a short-reach unit
-// that Hard kites), deep (only in Deep Tier games: 2 = tier 2.5, 3 = tier 3; the AI's `tier` tune key caps it).
+// that Hard kites), deep (only in Deep Tier games: 2 = tier 2.5, 3 = tier 3; the AI's `tier` tune key caps it),
+// formCode (a deployed form's fixed hash tag, a positive integer unique among forms; 0 for every other unit, so a type
+// inserted anywhere in this table never changes a recorded hash).
 const u = (o) => ({
   kind: 'unit', armor: 0, sight: 8, air: false, supply: 1, tags: [], req: [], trainable: true, limit: 0, support: false,
-  close: false, deep: 0, abilities: [], ...o,
+  close: false, deep: 0, abilities: [], formCode: 0, ...o,
   radius: tiles(o.radius ?? 0.35), speed: tps(o.speed ?? 3), time: sec(o.time ?? 20),
   weapon: o.weapon ? W(o.weapon) : null,
   energy: o.energy ? { max: o.energy.max, start: o.energy.start, every: sec(o.energy.every) } : null,

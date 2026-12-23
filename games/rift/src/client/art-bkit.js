@@ -521,6 +521,30 @@ export class BKit {
     ctx.lineWidth = w * 0.4; ctx.strokeStyle = css(tint(col, 0.3)); ctx.stroke();
     ctx.restore();
   }
+  /**
+   * a tapering pipe through 3D points [[x, y, z, w], ...] (each segment as wide as its first point): outline, body and
+   * highlight are drawn for the whole run in turn, so the joints show no seams (roots, tendrils)
+   */
+  taper(pts, col) {
+    if (this.pass === 'wire') return;
+    const { ctx } = this;
+    ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    const seg = (i, dx = 0, dy = 0) => {
+      const [x1, y1, z1] = pts[i], [x2, y2, z2] = pts[i + 1];
+      ctx.beginPath();
+      if (this.pass === 'shadow') { ctx.moveTo(x1 + SHV[0] * z1 * this.hs, y1 + SHV[1] * z1 * this.hs); ctx.lineTo(x2 + SHV[0] * z2 * this.hs, y2 + SHV[1] * z2 * this.hs); }
+      else { ctx.moveTo(x1 + dx, this.Y(y1, z1) + dy); ctx.lineTo(x2 + dx, this.Y(y2, z2) + dy); }
+    };
+    if (this.pass === 'shadow') {
+      ctx.strokeStyle = '#000';
+      for (let i = 0; i < pts.length - 1; i++) { seg(i); ctx.lineWidth = pts[i][3]; ctx.stroke(); }
+      return;
+    }
+    const n = pts.length - 1, body = css(tint(col, -0.3)), hi = css(tint(col, 0.3));
+    for (let i = 0; i < n; i++) { seg(i); ctx.lineWidth = pts[i][3] + this.px * 1.5; ctx.strokeStyle = 'rgba(6,8,10,0.6)'; ctx.stroke(); }
+    for (let i = 0; i < n; i++) { seg(i); ctx.lineWidth = pts[i][3]; ctx.strokeStyle = body; ctx.stroke(); }
+    for (let i = 0; i < n; i++) { const w = pts[i][3]; seg(i, -w * 0.15, -w * 0.2); ctx.lineWidth = w * 0.4; ctx.strokeStyle = hi; ctx.stroke(); }
+  }
   rivets(pts, z, r = 0.03) {
     if (!this.drawing) return;
     const { ctx } = this;

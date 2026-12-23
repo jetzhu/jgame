@@ -1892,9 +1892,10 @@ const ORDER_CODE = { move: 1, amove: 2, attack: 3, hold: 4, gather: 5, return: 6
 const mixIf = (h, tag, v) => (v ? hmix(hmix(h, tag), v) : h);
 /** research keys other than Weapons and Armor (hashed by level when not 0) */
 const EXTRA_UP = UP_KEYS.filter((k) => k !== 'w' && k !== 'a');
-/** types that are a deployed form (never trained): e.t is hashed for those, as a unit changes between forms */
+/** types that are a deployed form (never trained): e.t is hashed for those, as a unit changes between forms. Each form
+ * carries its own fixed code (`formCode`), so the position of a type in TYPES never reaches a hash. */
 const FORM_CODE = {};
-Object.keys(TYPES).forEach((t, i) => { if (TYPES[t].trainable === false) FORM_CODE[t] = i + 1; });
+for (const t in TYPES) if (TYPES[t].trainable === false) FORM_CODE[t] = TYPES[t].formCode;
 
 export function hashGame(game) {
   let h = 2166136261;

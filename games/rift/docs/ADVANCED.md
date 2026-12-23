@@ -198,7 +198,9 @@ Costs use the audit's scale: S = days, M = about a week, L = several weeks.
     time: sec(60), hotkey: 'B', effect: { types: ['f_rifle'], add: { 'weapon.range': tiles(0.5) } } },
   l_resonant: { ..., effect: { faction: 'lumen', shieldDelay: sec(5) } },
   ```
-  `tier: 3` means "needs `FACTIONS[f].t3` finished". Effects are `{ types, add }`, `{ types, set }`,
+  `tier: 3` means "needs `FACTIONS[f].t3` finished" when the research starts, like every requirement: if the tier-3
+  structure is lost, tier-3 research already running finishes, but no new tier-3 research can start until it is
+  rebuilt (as built in M3, tested in `deep-foundations.test.js`). Effects are `{ types, add }`, `{ types, set }`,
   `{ faction, shieldDelay }`, `{ ability, set }` or `{ zone, set }`.
 - **`canResearch`** checks the key's `at` (the structure type), `faction`, `req`, the previous level and the tech
   setting. The strings "Weapons"/"Armor" are no longer hard-coded.
@@ -1406,6 +1408,23 @@ host that is several hours per run. Budget 2-4 runs per content milestone.
     %, 3 of 18 cells outside 30-70 %. Hard vs Normal per Hard faction 93 / 89 / 92 % (Classic 93 / 90 / 92). Easy vs
     Hard 0-428 (4), Easy vs Normal 2-427 (3). W/A III in games over 14 minutes: Normal 83 %, Hard 58 % (gate 50 %).
     The Normal Deep Tier hash in `ai-micro.test.js` re-recorded.
+  - *Review fixes (2026-12-23, `BALANCE.md` 10.2).* Engine review: saving for Deep Tier research reserved flux the
+    computer did not have, which stopped all army production while flux was short (Deep Tier only); it now saves like
+    a structure (ore only while the flux is there, never more flux than the bank, one item per think). New tests: the
+    army keeps training while Weapons III waits for flux, a lost tier-3 structure is rebuilt, Normal's tier 3 not
+    before 10:00 (Hard earlier), and tier-3 research already running finishes when the structure is lost (3.2 now
+    says so). Deployed forms get a fixed `formCode` in their data, so a type's place in TYPES never reaches a hash
+    (from M5 on); Hard works out its army-mix order only when a lab is free. Gameplay review: a research button's
+    badge moved bottom-left (the lock of a locked button covered it), the alert names the research ("Weapons III
+    complete"), How to play names the structures the tier-3 structure needs and says unit research is no bargain
+    early, the lab descriptions name their Deep Tier research, a selected enemy's info card follows its research, a
+    desktop tooltip follows the card when it changes under a still mouse, and the Taproot's roots taper and curl into
+    the ground from a broad stump (they read as jointed legs). Early unit research was measured as a variant (the
+    side that buys it at 5 minutes usually loses ground) and kept open as planned, with a BACKLOG re-check in M4-M5.
+    Two names go to the decision 8 pass (13). Gates on the fixed code: Normal vs Normal 58 / 49 / 55 % (2 cells
+    outside 35-65 %, none further than 10 points), Hard vs Hard 51 / 66 / 51 % (3 of 18 cells outside 30-70 %),
+    Hard vs Normal 93 / 89 / 92 % per Hard faction (Classic 93 / 90 / 92); W/A III in games over 14 minutes: Normal 83 %, Hard 58 %. Classic `aimatch --hash` byte-identical
+    and Chapter 1 unchanged.
   The sim version changes, so the deploy ends running online games once (decision 13).
 - Next: automation A1 (patrol and guard, `AUTOMATION.md` 9), then M4.
 
@@ -1515,14 +1534,21 @@ redesign; (2) it comes from its faction's fiction; (3) its silhouette differs fr
 **Name checks (revision 2).** Web searches on 2026-12-22 found no unit of these names in StarCraft I/II, Warcraft III,
 Stormgate, Command & Conquer, Age of Empires, Supreme Commander, Beyond All Reason or Zero-K: Fitter, Outrigger,
 Breaker, Dockbarge, Grafter, Burrback, Sower, Rootmaw, Cantor, Carillon, Heliostat, Lodestar, Crane Hall, Taproot,
-Lens Garden. The searches were shallow (combined queries); a final check per name is part of M3-M7. Names dropped in
-revision 2 because of real collisions: "Observatory" (a Brood War Protoss tech building), "Machine Works" (next to
+Lens Garden. The searches were shallow (combined queries); a final check per name is part of M3-M7 (M3's review, below).
+Names dropped in revision 2 because of real collisions: "Observatory" (a Brood War Protoss tech building), "Machine Works" (next to
 Brood War's Machine Shop add-on, which unlocked siege at the Factory), "Ironclad" (a Halo Wars 2 unit that absorbs
 damage for allies, and an Empire Earth III ship), "Gantry" (Supreme Commander 2's experimental factories, considered
 as a replacement and rejected), "Quillhound" (not a name collision, but its kit was StarCraft's Hydralisk), "Corrosive
 Bloom" (next to StarCraft II's Ravager and Corrosive Bile), "Shelter" (renamed Covering Light, also to avoid the
 existing `shelterOf()`). Existing names that collide are decision 8; the search also found that Stormgate's Celestial
 faction has a unit called Prism, the name of Lumen's supply structure.
+
+**M3 review (2026-12-23).** The three structures and Long Barrels, Wing Membranes, Bark Hide, Resonant Shields and
+Skysail Facets read as no commercial game's unit or ability renamed. Two names go to the separate naming pass of
+decision 8: **Afterburners** (an industrial faction's air-unit speed research, like StarCraft II's "Ignite
+Afterburners" for the Medivac; a common word, so it passes rule 4; "Thrust Vanes" would avoid the echo) and
+**Carapace III** (Thornkin's armour research, Carapace I-II before M3; "Carapace 1-3" on a swarm faction matches
+StarCraft's swarm armour research).
 
 | Unit | One sentence | Why it is not a copy |
 |---|---|---|

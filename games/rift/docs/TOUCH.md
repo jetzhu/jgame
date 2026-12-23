@@ -587,7 +587,8 @@ are one tap away: Stop on the card, Clear on the rail, or a new order.
   which reads "Back") goes back one page, never straight out of the menu. Every Classic structure keeps its slot,
   so a player's thumb finds the same button in both settings. The pages are ordinary card buttons: 44 px or more,
   costs on the face, a hold shows the tooltip, a locked one shows its lock. A Classic game has one page as before.
-- **Research buttons** (Deep Tier) show the unit a research improves with an upward badge, and the tooltip (a hold
+- **Research buttons** (Deep Tier) show the unit a research improves with an upward badge in the bottom-left corner
+  (the top-right corner is a locked button's lock, the bottom-right its cost), and the tooltip (a hold
   on touch) says exactly what changes ("Riflemen reach 5.5 tiles (from 5)"). A locked research gives the sim's own
   reason on a tap ("Requires Crane Hall").
 

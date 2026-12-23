@@ -519,9 +519,10 @@ function drawTypeIcon(g, typeId, color, n) {
   }
 }
 
-/** a round badge in the top-right corner of an n px icon: a dark disc with a pale rim and a glyph drawn by fn */
-function badge(g, n, fn) {
-  const cx = n * 0.78, cy = n * 0.22, r = n * 0.17;
+/** a round badge in the top-right corner of an n px icon (bottom-left when `low`): a dark disc with a pale rim and a
+ * glyph drawn by fn */
+function badge(g, n, fn, low = false) {
+  const cx = low ? n * 0.22 : n * 0.78, cy = low ? n * 0.78 : n * 0.22, r = n * 0.17;
   g.fillStyle = 'rgba(6,12,20,0.9)';
   g.beginPath(); g.arc(cx, cy, r, 0, TAU); g.fill();
   g.lineWidth = n * 0.025; g.strokeStyle = '#e8f4ff';
@@ -532,7 +533,7 @@ function badge(g, n, fn) {
 
 /**
  * data URL of a command icon that is no type (cached): 'up:<type>' is a research that improves a unit type (the
- * unit with an upward chevron badge); 'adv:<type>' is the Advanced build page (its tier-3 structure, smaller, with a
+ * unit with an upward chevron badge, bottom-left); 'adv:<type>' is the Advanced build page (its tier-3 structure, smaller, with a
  * right-pointing chevron badge); 'pulse' is the Rift Pulse, a small team-coloured core with
  * three widening arcs of light around it and four faint dots in the arcs (positions found, not what is there).
  * Drawn once per colour, supersampled like the type icons.
@@ -557,7 +558,7 @@ export function actionIconURL(action, color, size = 64) {
       if (kind === 'up') { g.moveTo(bx - r * 0.5, by + r * 0.3); g.lineTo(bx, by - r * 0.25); g.lineTo(bx + r * 0.5, by + r * 0.3); }
       else { g.moveTo(bx - r * 0.25, by - r * 0.5); g.lineTo(bx + r * 0.3, by); g.lineTo(bx - r * 0.25, by + r * 0.5); }
       g.stroke();
-    });
+    }, kind === 'up'); // a research badge sits bottom-left: a locked button's lock is top-right, the cost bottom-right
   } else if (action === 'pulse') {
     // ground shadow and the core: a squat team-coloured crystal with a lit top face
     g.fillStyle = 'rgba(0,0,0,0.35)';

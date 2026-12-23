@@ -303,7 +303,8 @@ resources:
               onHit {status, pct, airPct, dur} | null, drain, zone (ZONES id) | null, siege },
   tags: ['light'|'armored', 'bio'|'mech'|'energy', 'worker', 'drop' (drop-off), 'extractor', 'producer'],
   trains: [typeIds], builds: [typeIds] (workers), research: true,
-  deep: 0|2|3 (Deep Tier only: tier 2.5 or 3), trainable (false: a deployed form), limit (per player, 0 = none),
+  deep: 0|2|3 (Deep Tier only: tier 2.5 or 3), trainable (false: a deployed form), formCode (a deployed form's fixed
+  hash tag, unique among forms, 0 for every other unit), limit (per player, 0 = none),
   support, close (melee-like for the AI), abilities: [ABILITIES ids], energy? {max, start, every (ticks per point)},
   mode? {to: typeId, time (ticks)} }
 ```
@@ -495,7 +496,9 @@ rules a human must follow. It is a layered, script-plus-rules AI (standard for R
   it (`upgradeAt`), never above the computer's tier (`upgradeTier`: 3 for `tier: 3` items, 2 for other Deep Tier
   items, 1 for Weapons and Armor I-II), and an item with a faction, requirements, tier or Deep Tier marker is checked
   with `canResearch`: a closed one is passed over, one that only lacks money waits (a Deep Tier one also reserves
-  its cost, like a structure, so the army spends around it). Tier 3 (M3, 7.2): the faction's `t3` structure is
+  its cost like a structure, so the army spends around it: its ore only while the flux is there, never more flux
+  than the bank, and one item per think however many labs are free). If the tier-3 structure is lost it is built
+  again. Tier 3 (M3, 7.2): the faction's `t3` structure is
   built once, when the computer has two finished main bases (from `lv.t3Hubs` on: Normal 10:00, Hard at once), or from `lv.t3At` on (Normal 10:00 with a bank of
   300 ore and 250 flux; Hard 9:00 with that bank or an army within a tenth of its nearest foe's). `lv.res` lists W/A
   III and the faction research after W/A I-II: Normal researches W/A III and one faction item, Hard W/A III and
@@ -738,7 +741,8 @@ and drops dead sockets. Watchers see the whole map (the spectator view); see `BA
   has two pages (`card.js` `buildPages`): the first is the Classic page with **Advanced** (key V) in the air
   structure's slot, the second (`ui.sub === 'adv'`) holds the air structure and the tier-3 structure. Back and
   Escape go back one page. Every Classic structure keeps its slot and key; a Classic game has one page as before.
-  A unit research shows the unit it improves with an upward badge (`actionIconURL('up:<type>')`), the Advanced button
+  A unit research shows the unit it improves with an upward badge, bottom-left so a lock never covers it
+  (`actionIconURL('up:<type>')`), the Advanced button
   its tier-3 structure with a chevron (`'adv:<type>'`); the info card names the research that improved a unit.
 * **Rift Pulse dots** (2.2.2): `hud.js` `drawPulseDots` on the minimap and `render.js` `drawPulse` over the fog, both
   from `pulseDots`, one identical dot per position, no per-frame gradients or filters.

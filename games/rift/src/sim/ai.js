@@ -838,9 +838,10 @@ function segNear(px, py, ax, ay, bx, by, r) {
 function research(ctx) {
   const { game, seat, lv, S, pl, issue, res } = ctx;
   if (game.tick < lv.resAt || S.armySup < lv.resArmy) return;
-  const list = lv.resMix && ctx.tier >= 3 ? resByMix(ctx) : lv.res;
+  let list = null; // Hard's army-mix order, worked out only once a lab is free
   for (const lab of S.labs) {
     if (lab.res) continue;
+    list ||= lv.resMix && ctx.tier >= 3 ? resByMix(ctx) : lv.res;
     for (const up of list) {
       const U = UPGRADES[up];
       if (!U || upgradeAt(U, pl.faction) !== lab.t || upgradeTier(U) > ctx.tier) continue;
@@ -857,9 +858,16 @@ function research(ctx) {
         if (lv.resT3 && ctx.tier >= 3 && U.key !== 'w' && U.key !== 'a' && !hasTech(game, seat, [FACTIONS[pl.faction].t3])) continue;
       }
       if (pl.ore - res.ore < U.cost.ore || pl.flux - res.flux < U.cost.flux) {
-        // Deep Tier research (W/A III, faction research) is saved for, like a structure: the army spends around it.
-        // Classic keys only wait, as they always did.
-        if (U.deep) { res.ore += U.cost.ore; res.flux += U.cost.flux; }
+        // Deep Tier research (W/A III, faction research) is saved for, like a structure (build()): ore is held back
+        // only while the flux is there, the flux held back never exceeds the bank (as trainArmy), and only one item
+        // per think, however many labs are free, so the army keeps training around it. Classic keys only wait, as
+        // they always did.
+        if (U.deep && !ctx.resSaved) {
+          const fl = pl.flux - res.flux;
+          if (fl >= U.cost.flux) res.ore += U.cost.ore;
+          res.flux += Math.min(U.cost.flux, Math.max(0, fl));
+          ctx.resSaved = true;
+        }
         break;
       }
       issue({ t: 'research', id: lab.id, up });

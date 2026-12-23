@@ -568,6 +568,97 @@ test('Hard takes its faction research in the order of its army mix (resMix, ADVA
   assert.equal(first('normal', [['f_hawk', 10], ['f_rifle', 2]]), 'f_barrels', 'Normal lists only Long Barrels');
 });
 
+/** a Forge computer of `level` on Ember Basin with its production, the Crane Hall (when `crane`) and `labs` Armories
+ * standing, 18 Riflemen and Weapons and Armor at `wa` (so Weapons and Armor III are open when wa = 2) */
+function forgeBase({ level = 'normal', labs = 1, wa = 2, crane = true, hubs = 1 } = {}) {
+  const g = createGame({ seed: 2, map: 'duel', tech: 'deep', players: [{ faction: 'forge', ai: level }, { faction: 'thorn' }] });
+  const pl = g.players[0];
+  const h = g.ents.find((e) => e.owner === 0 && e.t === 'f_hub');
+  let y = h.ty - 6;
+  const put = (t) => { const b = _test.spawnBuilding(g, t, 0, h.tx + 6, y, true); y += TYPES[t].size[1] + 1; return b; };
+  for (const t of ['f_supply', 'f_supply', 'f_supply', 'f_barracks', 'f_barracks', 'f_foundry', ...(crane ? ['f_crane'] : [])]) put(t);
+  for (let i = 0; i < labs; i++) put('f_armory');
+  if (hubs > 1) _test.spawnBuilding(g, 'f_hub', 0, h.tx - 2, h.ty - 9, true);
+  for (let i = 0; i < 18; i++) _test.spawnUnit(g, 'f_rifle', 0, (h.tx - 4 + (i % 6)) * TILE + TILE / 2, (h.ty + 5 + Math.floor(i / 6)) * TILE + TILE / 2);
+  Object.assign(pl.up, { w: wa, a: wa });
+  _test.recount(g);
+  return { g, pl };
+}
+
+test('saving for Deep Tier research never holds back flux the computer lacks: the army keeps training (M3 review)', () => {
+  // Weapons III (250/250) is open but the bank has only 100 flux: the computer must keep queuing Riflemen (0 flux)
+  // with its ore instead of saving everything for it, with one Armory or two (one item saved for per think)
+  const riflemen = (o) => {
+    const { g, pl } = forgeBase(o);
+    pl.ore = 450; pl.flux = 100;
+    for (let i = 0; i < 8 * TPS; i++) { pl.flux = Math.min(pl.flux, 100); step(g); }
+    let n = 0;
+    for (const e of g.ents) if (e.owner === 0 && e.queue) n += e.queue.filter((q) => q === 'f_rifle').length;
+    assert.ok(!g.ents.some((e) => e.owner === 0 && e.res && e.res.up === 'w3'), 'Weapons III cannot start without the flux');
+    return n;
+  };
+  const done = riflemen({ wa: 3 }); // nothing to save for
+  assert.ok(done >= 2, `with W/A III done it trains (${done})`);
+  assert.ok(riflemen({}) >= done, 'saving for Weapons III with flux short: it still trains at least as much');
+  assert.equal(riflemen({ labs: 2 }), riflemen({}), 'two free Armories save for one item, not two');
+  // with the flux there it does save: the ore for Weapons III is held back and the research starts
+  const { g, pl } = forgeBase({});
+  pl.ore = 300; pl.flux = 300;
+  for (let i = 0; i < 4 * TPS && !g.ents.some((e) => e.owner === 0 && e.res && e.res.up === 'w3'); i++) step(g);
+  assert.ok(g.ents.some((e) => e.owner === 0 && e.res && e.res.up === 'w3'), 'Weapons III started once affordable');
+});
+
+test('the computer rebuilds a lost tier-3 structure (M3 review)', () => {
+  // Hard with two main bases (its two-base rule applies at once) and the bank: its Crane Hall is destroyed, a new site
+  // follows within about 30 seconds
+  const { g, pl } = forgeBase({ level: 'hard', wa: 3, hubs: 2 });
+  pl.ore = 2000; pl.flux = 2000;
+  for (let i = 0; i < 2 * TPS; i++) step(g);
+  const crane = g.ents.find((e) => e.owner === 0 && e.t === 'f_crane');
+  _test.kill(g, crane, 1);
+  let site = null;
+  for (let i = 0; i < 30 * TPS && !site; i++) { step(g); site = g.ents.find((e) => !e.dead && e.owner === 0 && e.t === 'f_crane'); }
+  assert.ok(site, 'a new Crane Hall site within 30 s');
+});
+
+test('Normal starts its tier-3 structure from 10:00 only (t3Hubs); Hard may start earlier (M3 completeness pass)', () => {
+  // 64x64 maps, where the early tier-3 structure moved the balance (BALANCE.md 10.1)
+  const firstSite = (map, seed, level, factions) => {
+    const g = createGame({ seed, map, tech: 'deep', players: factions.map((f) => ({ faction: f, ai: level })) });
+    let first = 0;
+    while (!g.over && g.tick < sec(620) && !first) {
+      step(g);
+      if (g.ents.some((e) => !e.dead && e.owner >= 0 && e.t === FACTIONS[g.players[e.owner].faction].t3)) first = g.tick;
+    }
+    return first;
+  };
+  for (const [map, seed, f] of [['kettle', 1, ['forge', 'lumen']], ['drift', 2, ['thorn', 'forge']]]) {
+    const t = firstSite(map, seed, 'normal', f);
+    assert.ok(t >= sec(600), `Normal on ${map}: a tier-3 site at 10:00 or later (tick ${t})`);
+  }
+  const hard = firstSite('kettle', 1, 'hard', ['forge', 'lumen']);
+  assert.ok(hard > 0 && hard < sec(600), `Hard on Kettle Yard: a tier-3 site before 10:00 (tick ${hard})`);
+});
+
+test('tier-3 research already running finishes when the tier-3 structure is lost; new tier-3 research cannot start (ADVANCED.md 3.2)', () => {
+  const g = createGame({ seed: 1, map: 'duel', players: [{ faction: 'forge' }, { faction: 'thorn' }], tech: 'deep' });
+  const pl = g.players[0];
+  const h = hub(g, 0);
+  const lab = building(g, 'f_armory', 0, h.tx + 6, h.ty - 4);
+  building(g, 'f_foundry', 0, h.tx + 6, h.ty);
+  const crane = building(g, 'f_crane', 0, h.tx + 10, h.ty - 4);
+  Object.assign(pl.up, { w: 2, a: 2 });
+  pl.ore = 2000; pl.flux = 2000;
+  applyCommand(g, 0, { t: 'research', id: lab.id, up: 'w3' });
+  assert.equal(lab.res && lab.res.up, 'w3');
+  step(g);
+  _test.kill(g, crane, 1);
+  run(g, UPGRADES.w3.time + TPS);
+  assert.equal(pl.up.w, 3, 'Weapons III finished without the Crane Hall');
+  const why = canResearch(g, 0, lab, 'a3');
+  assert.ok(!why.ok && /Crane Hall/.test(why.why), `Armor III needs the Crane Hall again: ${why.why}`);
+});
+
 test('every M3 research does what its card says, for its seat only (docs/ADVANCED.md 6)', () => {
   const g = createGame({ seed: 1, map: 'duel', players: [{ faction: 'forge' }, { faction: 'thorn' }], tech: 'deep' });
   const h = createGame({ seed: 1, map: 'duel', players: [{ faction: 'lumen' }, { faction: 'lumen' }], tech: 'deep' });

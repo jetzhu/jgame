@@ -614,32 +614,34 @@ const THORN = {
     b.glow(0, 0.12, 0.75, 0.22, b.amber, 0.85, true);
   },
   t_taproot(b, W, H, T) {
-    // Taproot (Deep Tier): a knot of old roots grown down to deep flux. Six bark roots arch out of a squat twisted
-    // crown and plunge back into the ground past the footprint (a wide, low, spidery shape, unlike the Hive Heart's
-    // tall rib cage), and an amber heart-bulb glows in a hollow at the front of the crown.
+    // Taproot (Deep Tier): an old stump grown down to deep flux. Nine uneven bark roots flare out of a broad twisted
+    // trunk and curl into the ground past the footprint (a wide, low shape, unlike the Hive Heart's tall rib cage),
+    // team-coloured sap wells in the cut top, and an amber heart-bulb glows in a hollow at the front of the trunk.
     creep(b, W, H, 91);
     b.mound(b.blob(0, 0.08, 1.4, 1.25, 0, FLESH_D, 24, { n: 14, jit: 0.1 }), 0.22, FLESH_D, { top: 0.9 });
-    const roots = [];
-    for (let i = 0; i < 6; i++) roots.push((i / 6) * TAU + 0.35);
-    roots.sort((p, q) => Math.sin(p) - Math.sin(q));
-    const root = (a) => {
-      const c = Math.cos(a), sn = Math.sin(a) * 0.9, y0 = 0.05;
-      // a thick bark root: out of the crown, arching up and over, down into the ground past the mound; a pale
-      // ridge along its top and a dark knot where it bends
-      b.pipe(c * 1.46, y0 + sn * 1.46, 0.0, c * 1.16, y0 + sn * 1.16, 0.6, 0.36, BARK_D);
-      b.pipe(c * 1.16, y0 + sn * 1.16, 0.6, c * 0.66, y0 + sn * 0.66, 0.98, 0.4, BARK);
-      b.pipe(c * 0.66, y0 + sn * 0.66, 0.98, c * 0.24, y0 + sn * 0.24, 1.22, 0.34, BARK);
-      b.pipe(c * 1.12, y0 + sn * 1.12, 0.72, c * 0.68, y0 + sn * 0.68, 1.08, 0.1, BARK_L);
-      b.dome(c * 1.16, y0 + sn * 1.16, 0.2, 0.14, BARK_D, { z0: 0.5, sq: 0.8, hi: 0.25, lo: 0.6, cast: false });
+    // nine roots of uneven size at uneven angles (fixed, so every Taproot looks the same): [angle, reach, thickness]
+    const roots = [[0.2, 1.48, 1], [0.95, 1.3, 0.8], [1.6, 1.42, 0.95], [2.3, 1.36, 0.85], [2.95, 1.5, 1], [3.6, 1.25, 0.75],
+      [4.2, 1.44, 0.9], [4.85, 1.32, 0.8], [5.55, 1.46, 0.95]];
+    roots.sort((p, q) => Math.sin(p[0]) - Math.sin(q[0]));
+    const root = ([a, L, k], i) => {
+      // a surface root: it leaves the trunk at its widest, falls away along the mound and thins as it curls sideways
+      // into the ground past the footprint, with a thin rootlet splitting off; it never rises above the trunk's foot,
+      // so the whole reads as the flare of an old stump, not as legs
+      const sw = i % 2 ? 0.28 : -0.28, y0 = 0.05;
+      const at = (r, z, w, da = 0) => { const q = a + sw * (r - 0.4) * (r - 0.4) + da; return [Math.cos(q) * r, y0 + Math.sin(q) * 0.9 * r, z, w]; };
+      b.taper([at(L * 0.7, 0.22, 0.1 * k), at(L * 0.86, 0.1, 0.07 * k, -sw * 0.8), at(L * 0.95, 0.0, 0.05, -sw * 1.3)], BARK_D);
+      b.taper([at(0.42, 0.62, 0.42 * k), at(0.66, 0.48, 0.34 * k), at(L * 0.66, 0.32, 0.25 * k), at(L * 0.84, 0.16, 0.17 * k), at(L, 0.0, 0.1 * k)], BARK);
+      b.taper([at(0.5, 0.62, 0.09 * k), at(L * 0.62, 0.38, 0.06 * k)], BARK_L); // a pale ridge on top
     };
-    const back = roots.filter((a) => Math.sin(a) < 0.2), front = roots.filter((a) => Math.sin(a) >= 0.2);
-    back.forEach(root);
-    // the crown: a twisted stump of bark with a team-chitin cap
-    b.cyl(0, -0.05, 0.42, 1.2, BARK, { roof: BARK_L });
-    for (let i = 0; i < 3; i++) b.pipe(-0.34 + i * 0.34, 0.3, 0.05, -0.2 + i * 0.25, 0.2, 1.1, 0.07, BARK_D);
-    b.dome(0, -0.05, 0.46, 0.3, chitin(T), { z0: 1.2, sq: 0.85, hi: 0.3, lo: 0.6 });
-    boneSpike(b, 0, -0.1, 1.42, 0.08, 0.45, { ax: 0.05, ay: -0.05 });
-    front.forEach(root);
+    const back = roots.filter((r) => Math.sin(r[0]) < 0.2), front = roots.filter((r) => Math.sin(r[0]) >= 0.2);
+    back.forEach((r) => root(r, roots.indexOf(r)));
+    // the trunk: a broad, twisted stump of bark, cut off flat, with team-coloured sap welling in the cut
+    b.cyl(0, -0.05, 0.56, 1.15, BARK, { roof: BARK_L });
+    for (let i = 0; i < 4; i++) b.pipe(-0.45 + i * 0.3, 0.38, 0.05, -0.32 + i * 0.22, 0.28, 1.1, 0.08, BARK_D);
+    b.flat(b.blob(0, -0.05, 0.4, 0.32, 0, 0, 29, { n: 12, jit: 0.1 }), 1.15, tint(chitin(T), -0.2)); // the sap pool
+    b.flat(b.blob(-0.05, -0.1, 0.24, 0.18, 0, 0, 30, { n: 10, jit: 0.12 }), 1.16, chitin(T));
+    boneSpike(b, 0.12, -0.12, 1.25, 0.07, 0.4, { ax: 0.05, ay: -0.05 });
+    front.forEach((r) => root(r, roots.indexOf(r)));
     // the hollow at the front of the crown and its amber heart-bulb, in front of the roots so it always shows
     b.flat(b.blob(0, 0.62, 0.46, 0.28, 0, 0, 25, { n: 10, jit: 0.08 }), 0.55, '#120c06');
     b.glow(0, 0.62, 0.75, 0.8, b.amber, 0.55);

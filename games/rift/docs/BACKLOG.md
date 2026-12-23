@@ -19,8 +19,9 @@ Chapter 2 of the campaign (`docs/CHAPTER2.md`, replaces M8). Open points from M0
 - **The computer saves for Deep Tier research** (W/A III and faction research reserve their cost, like a
   structure), and its faction research waits for its tier-3 structure (`resT3`, Normal and Hard). Without saving,
   Hard reached Weapons or Armor III in 36 % of games longer than 14 minutes; with saving but faction research as it
-  opened, 49 %; now 59 % (gate 50 %). Hard on 64x64 maps is at 50 %: its games there are short. Classic research
-  still only waits.
+  opened, 49 %; now 58 % (gate 50 %). Hard on 64x64 maps is at 52 %: its games there are short. Classic research
+  still only waits. Since the M3 review the saving holds back ore only while the flux is there, never more flux than
+  the bank, and one item per think (it had stopped all army production while flux was short; `BALANCE.md` 10.2).
 - **Normal's tier-3 structure waits for 10:00** (`t3Hubs`, `BALANCE.md` 10.1): building it with the second base
   (7:20-8:20 on 64x64 maps) moved four small-map cells by 11-19 points. Since then a Normal game decided before 10:00
   plays exactly as in Classic. Revisit with M4-M7, when tier 2.5 and tier 3 units give the structure a payoff before
@@ -29,6 +30,25 @@ Chapter 2 of the campaign (`docs/CHAPTER2.md`, replaces M8). Open points from M0
 - **Normal Forge rarely researches Long Barrels** (it comes after W/A III, and most Normal games are decided by
   12-13 minutes), so a stronger Long Barrels changed nothing measurable. Fine for a preview; look at it with M4's
   Forge units.
+- **Unit research bought early is measured only as a variant** (M3 review, `BALANCE.md` 10.2). Long Barrels,
+  Afterburners, Wing Membranes and Resonant Shields need no tier 3, but the computer buys them only after its tier-3
+  structure (10:00 or later for Normal), so the gates see them late. With Normal buying them first (Long Barrels done
+  at about 5:42, Resonant Shields 5:53) the side that bought early usually lost ground (Forge-Thornkin 58 → 50 %,
+  Thornkin-Lumen 55 → 59 %; five cells outside 35-65 %): a money trap at 5 minutes, not an exploit. How to play says
+  so. Re-run the variant with M4-M5 content, and make the items `tier: 3` if early research ever wins games.
+- **Hard's Weapons or Armor III adoption is thin** (the M3 gate asks 50 % of games over 14 minutes; Hard is at
+  55-60 %, near 52 % on 64x64 maps, and about 40 % of games over 12 minutes). Check it again with M4, when casters
+  compete for Hard's money.
+- **Normal's tier-3 structure is paid for near the deciding fight on 64x64 maps** (engine review: sites at
+  10:02-10:13, finished about 11:05, games decided 10:51-11:47), so it rarely pays off there yet. Revisit with the
+  tier-3 units of M6-M7 (the `t3Hubs` entry above).
+- **The default skirmish opponent is Easy, which plays Classic** even when Tech is Deep Tier ("Easy plays Classic"
+  is shown beside it). Consider defaulting the computer rows to Normal when Deep Tier is chosen (a lobby default,
+  for decision 10 after M7).
+- **Names for the decision 8 pass:** Afterburners (echoes StarCraft II's "Ignite Afterburners"; "Thrust Vanes" would
+  avoid it) and Carapace I-III (`ADVANCED.md` 13, M3 review).
+- **How to play on a 390 px phone** scrolls sideways: the older unit table is 589 px wide, and the research tables
+  keep an empty icon column on the Weapons and Armor rows.
 - **The research text "Requires Weapons I"** (was "Requires Weapons 1") now uses the research names; no other card
   text changed.
 - **`stress.mjs`' worst tick** is a single tick and swings by 30 % between runs on the shared host; compare its
