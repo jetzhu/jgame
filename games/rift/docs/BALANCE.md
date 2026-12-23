@@ -336,3 +336,95 @@ workers out, and the Deepbriar finale with the hashes of the code before M2.
 **Performance.** 8 Hard computers (2 Forge, 4 Thornkin, 2 Lumen) on Cinder Saltire, 15 minutes, seeds 1-2, the code
 before M2 and the final code run alternately twice: 0.68/0.52 and 0.69/0.52 ms per tick before, 0.61/0.55 and
 0.60/0.54 after (worst minute 1.48/1.22-1.25 before, 1.43-1.46/1.08-1.09 after). Not slower.
+
+## 10. Tier 3 and research (ADVANCED.md M3, 2026-12-22)
+
+**What changed.** Deep Tier only: the tier-3 structures (Crane Hall, Taproot, Lens Garden), Weapons and Armor III
+(250/250, 100 s, need the tier-3 structure) and six unit research items (`ADVANCED.md` 4.5-4.7). The computer (Normal
+and Hard; Easy plays Classic) builds its tier-3 structure once it has two finished main bases, or from 10:00 (Normal,
+with a bank of 300/250) or 9:00 (Hard, with that bank or an army within a tenth of its nearest foe's), and saves for
+Deep Tier research like a structure. Classic is untouched: `aimatch --hash` byte-identical (`TEST_PLAN.md`).
+
+**One number tuned: the Crane Hall costs 250/250** (the plan's 200/200). Measured with `aimatch` on Forge against
+Lumen only (Normal, the six 2-player maps, both seat orders, seeds 1-24, 288 games; Forge's share):
+
+| Variant | Forge vs Lumen | Decision |
+|---|---|---|
+| Classic (the baseline, section 8) | 137-151 **48 %** | |
+| Deep Tier, Crane Hall 200/200 (the plan) | 127-160 (1) **44 %** | Lumen's total up 4 points (the gate allows 2) |
+| The same, no saving for Deep Tier research (Hard only) | seeds 1-8: 39 % (40 % with saving) | not the cause; saving kept (Hard needs it, below) |
+| The same, Normal without W/A III | seeds 1-8: 40 % | not the cause |
+| The same, Normal researching nothing new (the structure only) | seeds 1-8: 40 % (Classic on seeds 1-8: 41 %) | |
+| Faction research before W/A III (Normal) | 130-158 **45 %** | no change |
+| Long Barrels +1 tile (instead of 0.5) | 127-160 (1) **44 %** | no change: Normal Forge rarely reaches it before the game is decided |
+| Crane Hall 150/100 | 109-179 **38 %** | worse |
+| **Crane Hall 250/250** | **135-152 (1) 47 %** | **chosen** |
+
+The drop is small but real: on fresh seeds (25-48) Classic was 143-143 (2) 50 % and Deep Tier at 200/200 127-158 (3)
+45 %. The cheaper the Crane Hall, the earlier Forge spends on it, and the worse Forge does: Normal Forge wins with an
+army on the field by 10-12 minutes, while Lumen, which floats ore late on the small maps (section 6), pays for its
+Lens Garden from money it was not spending. The Taproot and Lens Garden keep the plan's costs.
+
+**Gate: Normal vs Normal in Deep Tier** (`--tech deep --all normal --mixed --maps two --seeds 1-24`, 864 games, final
+data):
+
+| Map | Forge vs Thornkin | Forge vs Lumen | Thornkin vs Lumen |
+|---|---|---|---|
+| Ember Basin | 29-19 **60 %** | 14-34 **29 %** | 30-18 **63 %** |
+| Ashen Crossing | 26-15 (7) **61 %** | 27-20 (1) **57 %** | 15-30 (3) **34 %** |
+| Kettle Yard | 13-35 **27 %** | 11-37 **23 %** | 30-18 **63 %** |
+| Tallow Drift | 34-14 **71 %** | 36-12 **75 %** | 35-13 **73 %** |
+| Pale Ford | 26-22 **54 %** | 22-26 **46 %** | 27-21 **56 %** |
+| Glass Verge | 24-24 **50 %** | 25-23 **52 %** | 21-27 **44 %** |
+| all six | 152-129 (7) **54 %** (58) | 135-152 (1) **47 %** (48) | 158-127 (3) **55 %** (55) |
+
+(Classic baseline totals in brackets.) Timeouts 12 (1.4 %), average length 12:00 (11:27 Tallow Drift to 13:02 Ashen
+Crossing). Tier-3 adoption, Normal seats: games over 12 minutes 98 % built the tier-3 structure and 83 % finished
+Weapons or Armor III (64x64 96 % / 82 %, 96x96 100 % / 85 %); over 14 minutes 99 % and 97 %.
+
+- **Met:** every pairing total within 40-60 % and none further from 50 % than before; no winning total grew by more
+  than 2 points (Lumen 52 → 53 % against Forge; Forge 58 → 54 % against Thornkin; Thornkin-Lumen 55 % as before).
+  No cell outside 25-75 % that was inside before (Tallow Drift Forge-Lumen is at 75 %, Kettle Yard Forge-Lumen at
+  23 % was 21 %). Timeouts and game length within the bands.
+- **Not met: the per-cell rules.** 7 cells are outside 35-65 % (3 before; the gate allows 4), and five cells moved
+  more than 10 points away from 50 % (Ember Basin Forge-Lumen 48 → 29 %, Kettle Yard Forge-Thornkin 42 → 27 %, Tallow
+  Drift Forge-Lumen 56 → 75 %, Ashen Crossing Thornkin-Lumen 51 → 34 %, Tallow Drift Thornkin-Lumen 62 → 73 %). A
+  48-game cell has a standard error of about 7 points, and any change to the computer re-rolls every game: on
+  unchanged Classic code, Forge-Lumen cells moved 11-12 points between seeds 1-24 and 25-48 (Tallow Drift 56 → 67 %,
+  Kettle Yard 21 → 33 %). The rule cannot be judged at this sample size, and the cells that moved go in both
+  directions; the totals (288 games each) are the reliable figures. Not tuned further: tuning one cell re-rolls the
+  others. To look at again with M4, when Deep Tier has units of its own.
+
+**Hard.** At first Hard researched its faction items as soon as they opened, so when its tier-3 structure finished
+its labs were often busy, and only 49 % of its games over 14 minutes reached Weapons or Armor III (the M3 gate asks
+for 50 %); without saving for Deep Tier research (the army spent every 250 flux first) it was 36 %. Variants, Hard
+vs Hard seeds 1-8 (288 games; W/A III share of seats in games over 14 minutes, then the three totals):
+
+| Variant | W/A III | Forge-Thornkin | Forge-Lumen | Thornkin-Lumen | Decision |
+|---|---|---|---|---|---|
+| Faction research as it opens (seeds 1-24) | 49 % | 50 % | 67 % | 51 % | below the adoption gate |
+| Tier-3 structure from 8:00 instead of 9:00 | 53 % | 56 % | 55 % | 50 % | |
+| **Faction research after the tier-3 structure (`resT3`, as Normal)** | **64 %** | 54 % | 56 % | 48 % | **chosen** |
+
+**Gate: Hard vs Hard in Deep Tier** (`--tech deep --all hard --mixed --maps two --seeds 1-24`, 864 games, final code):
+
+| Map | Forge vs Thornkin | Forge vs Lumen | Thornkin vs Lumen |
+|---|---|---|---|
+| Ember Basin | 23-25 **48 %** | 29-19 **60 %** | 25-22 (1) **53 %** |
+| Ashen Crossing | 29-16 (3) **64 %** | 31-17 **65 %** | 24-22 (2) **52 %** |
+| Kettle Yard | 24-24 **50 %** | 31-17 **65 %** | 22-26 **46 %** |
+| Tallow Drift | 22-26 **46 %** | 41-7 **85 %** | 24-24 **50 %** |
+| Pale Ford | 9-39 **19 %** | 27-21 **56 %** | 22-26 **46 %** |
+| Glass Verge | 34-14 **71 %** | 31-17 **65 %** | 29-19 **60 %** |
+| all six | 141-144 (3) **49 %** | 190-98 **66 %** | 146-139 (3) **51 %** |
+
+Every total within 30-70 % (M2 in Classic: 52, 66, 51 %); 3 of 18 cells outside 30-70 % (the gate allows 5; the
+same three as after M2: Tallow Drift Forge-Lumen, Pale Ford and Glass Verge Forge-Thornkin). Timeouts 7 (0.8 %),
+average length 10:36. Tier-3 adoption, Hard seats: games over 14 minutes 96 % tier 3, **59 % W/A III** (64x64 93 % /
+50 %, 96x96 100 % / 69 %); over 12 minutes 84 % and 42 %.
+
+**Hard vs Normal in Deep Tier** (`--tech deep --all hard --vs normal --maps two --seeds 1-4`, 432 games): Hard wins
+399-31 (2), 92 %; Hard Forge 135-8 (1) 94 %, Hard Thornkin 133-11 92 %, Hard Lumen 131-12 (1) 92 % (Classic after
+M2, seeds 1-8: 93, 90, 92 %). None more than 5 points below. **Easy** plays Classic in Deep Tier games: Easy vs Normal
+on Ember Basin and Ashen Crossing, seeds 1-2 (72 games): 3-66 (3) in Deep Tier, 2-67 (3) in Classic; Easy vs Hard
+1-68 (3).

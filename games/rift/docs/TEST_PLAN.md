@@ -156,6 +156,35 @@ and the review fixes):
   "campaign: win through to the decision" sometimes times out waiting for the Rootfall battle, on the code before
   the review fixes too (BACKLOG). No art changed, so no `npm run shots` comparison.
 
+**M3 results (2026-12-22),** tier 3 and research (`BALANCE.md` 10 has the balance tables), the code before (commit
+`1e4d360`) against the final M3 code:
+
+- Recorded hashes: every Classic one in `scenario.test.js` and `ai-micro.test.js` unchanged. Deep Tier hashes
+  recorded on purpose: the 12-minute Hard Thornkin-Lumen Deep Tier game re-recorded (its first five checkpoints, before
+  any M3 research, are M2's), and a new 16-minute Normal Thornkin-Forge Deep Tier game in which both sides build their
+  tier-3 structure and research Weapons III.
+- `aimatch --hash`, the four commands above (362 games): byte-identical with the old code's output (`cmp`), also on
+  an intermediate M3 build.
+- Chapter 1: 26 campaign battles (`buildBattle` for every non-Union system at Standard and Hard, a Normal stand-in in
+  the commander's seat, 12 minutes, hashes every 2 minutes) print the same text from the old and the new code.
+- Stress clash, Classic roster, 4 interleaved pairs, median of 3 runs each: 2.03, 2.12, 2.16, 2.02 ms CPU per tick
+  old; 2.04, 1.91, 1.98, 1.94 ms new. Not slower.
+- 8 Hard computers on Cinder Saltire, the first 10 game minutes, Classic: 0.68 / 0.69 ms per tick (seed 1, old /
+  new) and 0.68 / 0.68 (seed 2); worst minute 1.40 / 1.42 and 1.40 / 1.35. A 15-minute Deep Tier game of the same
+  eight: 0.62 ms per tick, worst minute 1.41.
+- `npm run shots`, 2 interleaved runs (ms per frame, old → new): units 0.85, 0.87 → 0.86, 0.90; buildings 0.53, 0.49
+  → 0.52, 0.52; teams 2.79, 2.80 → 2.94, 2.62. The new `deep` scene (the three tier-3 structures, finished, under
+  construction and burning, beside their lab and tower): 0.99 and 1.07. The `buildings`, `units` and `teams` shots
+  differ from the old ones only by live animation (glows, idling units); `deep-far` checks the new structures at the
+  farthest zoom.
+- Balance gates (`BALANCE.md` 10): Normal vs Normal totals pass, the per-cell rules do not (7 cells outside 35-65 %,
+  5 cells more than 10 points further from 50 %; within the noise of a 48-game cell); Hard vs Hard, Hard vs Normal,
+  Easy, timeouts, game length and tier-3 adoption (Normal 97 %, Hard 59 % W/A III in games over 14 minutes) pass.
+- `npm run e2e` steps run: the tech setting (heading, description, Easy note, pause menu, lobby), the Deep Tier build
+  page and research card (mouse and keyboard), the Deep Tier build pages on phones (touch, landscape and portrait),
+  the About page and no console errors; then the whole suite: every step passed except "campaign: win through to
+  the decision", which timed out waiting for the Rootfall battle on the code before M3 too (`BACKLOG.md`).
+
 ## Manual checklist (before a release with UI changes)
 
 1. Skirmish on each map against 1–7 computer players (on an 8-player map at phone width too: 8 short rows, teams 1–8,

@@ -498,8 +498,9 @@ rules a human must follow. It is a layered, script-plus-rules AI (standard for R
   its cost, like a structure, so the army spends around it). Tier 3 (M3, 7.2): the faction's `t3` structure is
   built once, when the computer has two finished main bases, or from `lv.t3At` on (Normal 10:00 with a bank of
   300 ore and 250 flux; Hard 9:00 with that bank or an army within a tenth of its nearest foe's). `lv.res` lists W/A
-  III and the faction research after W/A I-II: Normal researches W/A III and one faction item (`resT3`: faction
-  research only once its tier-3 structure stands), Hard every faction item as it opens. Unit tactics read
+  III and the faction research after W/A I-II: Normal researches W/A III and one faction item, Hard W/A III and
+  every faction item; on both, research other than W/A waits for the tier-3 structure (`resT3`, at tier 3 only), so
+  a lab is free when W/A III opens. Unit tactics read
   effective types (`e.T`) and skip units without a weapon; `close: true` makes a short-range unit count as melee.
 * **Not used:** computer players never salvage and never cast a Rift Pulse (2.2.2). The AI reads the whole state and
   does not use fog of war, so a pulse would give it nothing.

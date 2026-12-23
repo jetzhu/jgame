@@ -492,10 +492,12 @@ test('the computer researches Deep Tier keys only in a Deep Tier game, within it
   assert.equal(upgradeTier(deep3), 3);
   patch(UPGRADES, { x_bore: deep2, x_core: deep3 }, () => {
     const keys = ['x_core', 'x_bore', 'w1'];
-    // Hard, tier 3 (default): x_core needs the Crane Hall, so it is passed over until then (not saved for)
+    // Hard, tier 3 (default): faction research (x_bore, x_core) waits for the Crane Hall (resT3), so Weapons I comes
+    // first; x_core also needs it (tier 3)
     const hard = firstResearch({ keys, tech: 'deep' });
-    assert.deepEqual(hard.filter((k) => k[0] !== '@').slice(0, 2), ['x_bore', 'w1']);
-    if (hard.includes('x_core')) assert.ok(hard.indexOf('@t3') < hard.indexOf('x_core'), 'x_core after the Crane Hall');
+    assert.equal(hard[0], 'w1');
+    for (const k of ['x_bore', 'x_core']) if (hard.includes(k)) assert.ok(hard.indexOf('@t3') >= 0 && hard.indexOf('@t3') < hard.indexOf(k), `${k} after the Crane Hall: ${hard}`);
+    // tier 2: no tier-3 structure, so tier-2 research goes ahead freely
     const t2 = firstResearch({ keys, tech: 'deep', tier: 2 });
     assert.deepEqual(t2.slice(0, 2), ['x_bore', 'w1']);
     assert.ok(!t2.includes('@t3') && !t2.includes('x_core'), 'tier 2: no tier-3 structure, no tier-3 research');
@@ -503,7 +505,7 @@ test('the computer researches Deep Tier keys only in a Deep Tier game, within it
     assert.ok(!firstResearch({ keys, tech: 'deep', tier: 1 }).includes('x_bore'), 'tier 1: the Classic research only');
     assert.ok(!firstResearch({ keys }).includes('x_bore'), 'Classic game');
     assert.ok(!firstResearch({ keys, tech: 'deep', level: 'easy' }).includes('x_bore'), 'Easy plays Classic');
-    // Normal (resT3): research other than Weapons and Armor only once the tier-3 structure stands
+    // Normal: the same rule
     const normal = firstResearch({ keys, tech: 'deep', level: 'normal' });
     assert.equal(normal[0], 'w1');
     if (normal.includes('x_bore')) assert.ok(normal.indexOf('@t3') >= 0 && normal.indexOf('@t3') < normal.indexOf('x_bore'), normal.join());
@@ -528,7 +530,7 @@ test('the computer builds its tier-3 structure and researches Weapons or Armor I
   // ADVANCED.md 11.3 M3: Normal and Hard build the tier-3 structure and research W/A III in at least half the Deep Tier
   // games longer than 14 minutes (scripts/aimatch.mjs --tech deep reports the rate; here one game per level)
   // (two games on Ashen Crossing that last past 14 minutes)
-  for (const [level, factions, seed] of [['normal', ['thorn', 'forge'], 2], ['hard', ['thorn', 'forge'], 4]]) {
+  for (const [level, factions, seed] of [['normal', ['thorn', 'forge'], 2], ['hard', ['thorn', 'forge'], 5]]) {
     const { g, out } = deepGame({ tech: 'deep', level, factions, seed });
     assert.ok(g.tick > 14 * MIN, `${level}: a game longer than 14 minutes`);
     assert.ok(out.some((o) => o.t3 > 0), `${level}: a tier-3 structure`);

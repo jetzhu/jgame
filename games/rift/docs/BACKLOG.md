@@ -17,8 +17,19 @@ Chapter 2 of the campaign (`docs/CHAPTER2.md`, replaces M8). Open points from M0
 - **The Crane Hall trains nothing until M7** (the Dockbarge). It has no `producer` tag yet, so the computer's
   production count and a player's rally point ignore it; add the tag with the Dockbarge.
 - **The computer saves for Deep Tier research** (W/A III and faction research reserve their cost, like a
-  structure); without it Hard reached Weapons or Armor III in only 36 % of games longer than 14 minutes, because its
-  army spent every 250 flux first. Classic research still only waits.
+  structure), and its faction research waits for its tier-3 structure (`resT3`, Normal and Hard). Without saving,
+  Hard reached Weapons or Armor III in 36 % of games longer than 14 minutes; with saving but faction research as it
+  opened, 49 %; now 59 % (gate 50 %). Hard on 64x64 maps is at 50 %: its games there are short. Classic research
+  still only waits.
+- **The Crane Hall costs 250/250** (planned 200/200): the plan's price left Normal Forge 4 points weaker against
+  Lumen than in Classic (`BALANCE.md` 10). Revisit when the Dockbarge (M7) gives it something to train.
+- **Normal Deep Tier per-cell rules not met** (`BALANCE.md` 10): 7 cells outside 35-65 % and five cells more than 10
+  points further from 50 % than Classic (Ember Basin Forge-Lumen 29 %, Kettle Yard Forge-Thornkin 27 %, Tallow Drift
+  Forge-Lumen 75 % and Thornkin-Lumen 73 %, Ashen Crossing Thornkin-Lumen 34 %). The totals pass; a 48-game cell
+  moves 11-12 points between seed sets on unchanged code. Re-check with M4 (more seeds per cell if the host allows).
+- **Normal Forge rarely researches Long Barrels** (it comes after W/A III, and most Normal games are decided by
+  12-13 minutes), so a stronger Long Barrels changed nothing measurable. Fine for a preview; look at it with M4's
+  Forge units.
 - **The research text "Requires Weapons I"** (was "Requires Weapons 1") now uses the research names; no other card
   text changed.
 - **`stress.mjs`' worst tick** is a single tick and swings by 30 % between runs on the shared host; compare its
@@ -31,7 +42,8 @@ Chapter 2 of the campaign (`docs/CHAPTER2.md`, replaces M8). Open points from M0
   before workers; `BALANCE.md` 9).
 - **`npm run e2e` "campaign: win through to the decision" times out now and then** waiting for the Rootfall battle
   to start (10 s), on the code before the M2 review fixes too (1 of 3 runs of the campaign steps); with a 60 s
-  wait the battle started in 73 ms, so the start itself is not slow. Not yet understood.
+  wait the battle started in 73 ms, so the start itself is not slow. Not yet understood. During M3 it failed in 3
+  runs out of 3 on a loaded host, on the code before M3 as well (`ONLY=campaign`), so it is not an M3 regression.
 - **The Hard Thornkin doctrine's dial** is the Spitter dodge threshold (70 %): 40 % and 100 % move Hard Thornkin
   against Hard from about a third to about two thirds (`BALANCE.md` 9). Pacing applies only against enemy melee
   units and workers; against every target it cost 13 points against Normal Forge, without workers about 6 against

@@ -407,8 +407,8 @@ test('Hard plays as recorded (Deep Tier M2, Classic and Deep Tier): later milest
     [{ seed: 31, map: 'duel', players: [{ faction: 'thorn', ai: 'hard' }, { faction: 'forge', ai: 'hard' }] }, 8, [3133795348, 3447947009, 2894267756, 189833893]],
     [{ seed: 32, map: 'crossing', players: [{ faction: 'lumen', ai: 'hard' }, { faction: 'thorn', ai: 'normal' }] }, 8, [1779491691, 90936953, 4154115554, 1339320938]],
     [{ seed: 37, map: 'crossing', players: tl }, 12, [1875813429, 2435357944, 2957560645, 1353597349, 2504960837, 3151568622]],
-    // Deep Tier, re-recorded for M3 (tier 3 and research; the first four hashes, before any M3 research, are M2's)
-    [{ seed: 37, map: 'crossing', tech: 'deep', players: tl }, 12, [3615765132, 3467682157, 3890539708, 784807016, 148227117, 4100453308]],
+    // Deep Tier, re-recorded for M3 (tier 3 and research; the first five hashes, before any M3 research, are M2's)
+    [{ seed: 37, map: 'crossing', tech: 'deep', players: tl }, 12, [3615765132, 3467682157, 3890539708, 784807016, 3875157392, 4293525332]],
   ];
   for (const [setupDef, min, want] of cases) {
     const g = createGame(setupDef);
@@ -423,7 +423,7 @@ test('Normal plays a Deep Tier game as recorded (M3: tier-3 structure, W/A III, 
   // Crossing where both build their tier-3 structure and research Weapons III. Re-record only with an intended
   // change to Deep Tier content or to the computer's Deep Tier play, and say so in docs/BALANCE.md.
   const setupDef = { seed: 2, map: 'crossing', tech: 'deep', players: [{ faction: 'thorn', ai: 'normal' }, { faction: 'forge', ai: 'normal' }] };
-  const want = [1114185665, 1534461777, 2771398160, 852860583, 1342275901, 1807724023, 3417534024, 1942145571];
+  const want = [1114185665, 1534461777, 2771398160, 3603629681, 3752977462, 2834287486, 3372617571, 1721674280];
   const g = createGame(setupDef);
   const got = [];
   while (!g.over && g.tick < 16 * MIN) { step(g); if (g.tick % (2 * MIN) === 0) got.push(hashGame(g)); }

@@ -471,7 +471,7 @@ Command Yard
 **New structure: Crane Hall.** A heavy fabrication hall where the Corps assembles its biggest machines: a long hall
 with a travelling gantry crane on top and an open roof bay the Dockbarge lifts out of.
 ```js
-f_crane: b({ name: 'Crane Hall', faction: 'forge', hp: 1000, size: [3, 3], cost: { ore: 200, flux: 200 }, time: 60,
+f_crane: b({ name: 'Crane Hall', faction: 'forge', hp: 1000, size: [3, 3], cost: { ore: 250, flux: 250 }, time: 60, // 250/250 since M3 tuning (200/200 planned)
   req: ['f_foundry', 'f_armory'], tags: ['armored', 'mech', 'producer'], trains: ['f_dock'], hotkey: 'K' }),
 ```
 
@@ -1337,18 +1337,56 @@ host that is several hours per run. Budget 2-4 runs per content milestone.
   (3.5, and a comment beside `ORDER_CODE` in `game.js`), unit-card slot 8 (key P) reserved for Patrol (8.1), the
   detection design recorded in 12.3 (pointing at `AUTOMATION.md` 4), the planned rows in `TOUCH.md` 2.2, 3.3 and
   4.3, and the reserved commands (`cast`, `patrol`, `guard`, `auto`, `fund`, `pref`) in `DESIGN.md` 2.2.
+- **M3 done (2026-12-22, `BALANCE.md` 10).** See the entry below.
 - **Open points for later milestones (from the review):**
-  - M3: the Tech choice needs a heading and a one-line description; "Easy plays Classic" beside Easy rows (the
-    skirmish default opponent is Easy); a "Deep Tier" tag in the public games list (the server already sends `tech`);
-    the setting shown in the pause menu and the result screen. Deep Tier types go at the end of each structure's unit
-    and build lists, so Classic buttons keep their slots. Weapons III and Armor III are hidden in Classic (not shown
-    locked after level II). `researchLock` takes its reason from `canResearch` instead of repeating its rules. The
-    changelog says the server already accepts a Deep Tier room from any host (harmless while there is no content).
+  - ~~M3: the Tech choice needs a heading and a one-line description; "Easy plays Classic" beside Easy rows; a "Deep
+    Tier" tag in the public games list; the setting shown in the pause menu and the result screen. Deep Tier types at
+    the end of each list. Weapons III and Armor III hidden in Classic. `researchLock` takes its reason from
+    `canResearch`. The changelog note.~~ All done in M3 (below).
   - M5: a unit with speed 0 never finishes a move or attack-move order (`stepToward` steps by 0, which resets
     `stuck`); deployed forms must refuse or convert those orders.
   - M7: `trainBlock` scans every entity per call, and the AI calls it for each limited or Deep Tier candidate (about
     30 times per think); count limited types once per think in `scan()`.
-- Next: M3, with automation A1 (patrol and guard) in the same deploy (`AUTOMATION.md` 9).
+- **M3 (2026-12-22): tier 3 and research.** Built:
+  - *Sim and data:* Crane Hall (`f_crane`, 250/250 after tuning, below; trains nothing until M7, no `producer` tag),
+    Taproot (`t_taproot`, researches Bark Hide), Lens Garden (`l_lens`, researches Skysail Facets), all `deep: 3`
+    and appended to the end of each worker's build list; `w3`/`a3` (250/250, 100 s, tier 3); Long Barrels and
+    Afterburners (Armory), Wing Membranes (Mutation Pool), Bark Hide (Taproot), Resonant Shields (Archive, Lumen units
+    only) and Skysail Facets (Lens Garden), each with a `desc` line. `researchBlock(game, seat, up)` holds the rules
+    past structure, money and queue; `canResearch` and the card's `researchLock` both read it.
+  - *Client:* the Advanced build page (4.0; Advanced takes slot 6, the air producer's, so every Classic structure
+    keeps its slot; key V; Back and Escape go back one page; touch: Clear on the rail reads Back); research buttons
+    with the improved unit's icon and an upward badge, and their exact effect in the tooltip; W/A III hidden in
+    Classic; the info card says which research improved a unit and shows a range of 5.5 tiles as such. The Tech
+    control is shown to everyone as "Deep Tier (preview)" with a heading and a one-line description, "Easy plays
+    Classic" beside Easy seats in a Deep Tier skirmish or lobby, a "Deep Tier" tag in the public games list, and the
+    setting in the pause menu and on the result screen (not in campaign battles or the tutorial, which are always
+    Classic). How to play: a Deep Tier (preview) section, a research table per faction and Deep Tier tags. Changelog
+    (README): the server has accepted a Deep Tier room from any host since M1.
+  - *Art:* three original procedural structures, cached like the others: the Crane Hall (a roofed shop, an open
+    assembly bay and a tall yellow travelling gantry with a team trolley), the Taproot (thick bark roots arching out
+    of a twisted crown into the ground, an amber heart-bulb in a hollow) and the Lens Garden (six tall glass lenses on
+    pearl stems round a floating clear core, light threads into it). Gallery scenes `deep`, `deep-far` and
+    `deep-near@<row>`; the `buildings` scene leaves Deep Tier structures out, so it stays comparable.
+  - *AI (7.2):* Normal and Hard build the tier-3 structure (two main bases, or from 10:00 with a bank of 300/250 on
+    Normal, 9:00 with that bank or an even army on Hard), save for Deep Tier research like a structure, and research
+    W/A III before their faction items; faction research waits for the tier-3 structure (`resT3`) on both levels, so
+    the lab is free when W/A III opens. Easy and every Classic game are untouched.
+  - *Gates:* Classic `aimatch --hash` byte-identical (the four commands, 362 games) and the recorded Classic hashes
+    unchanged; Chapter 1: 26 campaign battles (13 systems, Standard and Hard) hash identically to the code before.
+    Normal vs Normal in Deep Tier: totals 54 / 47 / 55 % (baseline 58 / 48 / 55), timeouts 1.4 %, length 12:00, but
+    7 cells outside 35-65 % and five cells more than 10 points further from 50 % (within a 48-game cell's noise;
+    `BALANCE.md` 10). Hard vs Hard: totals 49 / 66 / 51 %, 3 of 18 cells outside 30-70 %. Hard vs Normal: 94 / 92 / 92
+    % per Hard faction (Classic 93 / 90 / 92). Adoption in games over 14 minutes: Normal 99 % tier 3 and 97 % W/A III,
+    Hard 96 % and 59 % (gate: 50 %). Deep hashes recorded (`ai-micro.test.js`: the Hard Thornkin-Lumen game
+    re-recorded, a Normal Thornkin-Forge game of 16 minutes added). Speed: the stress clash and 8 Hard computers in
+    Classic not slower (`TEST_PLAN.md`); `npm run shots` within the run-to-run spread.
+  - *Deviations:* the Crane Hall costs 250/250 (the plan's 200/200 left Forge 4 points weaker against Lumen than in
+    Classic; tuned with `aimatch`, `BALANCE.md` 10); Advanced sits in slot 6 instead of 7 (4.0); Hard researches its
+    faction items after its tier-3 structure (7.2 gives no timing), because before that its labs were busy when W/A
+    III opened and only 49 % of its games over 14 minutes reached W/A III.
+  The sim version changes, so the deploy ends running online games once (decision 13).
+- Next: automation A1 (patrol and guard, `AUTOMATION.md` 9), then M4.
 
 **Tooling added in M0-M4:** `aimatch --hash`; `aimatch --set` for `ABILITIES.x.y=`, `UPGRADES.x.y=` and
 `ZONES.x.y=`; `aimatch -v` prints casts per player, affordable casts per caster and units by type at minutes 8, 12

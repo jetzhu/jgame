@@ -35,7 +35,7 @@ const LV = {
     first: sec(300), need: 1300, ratio: 13, stage: true, group: 4, expandAt: sec(300), maxHubs: 4, retreat: true, micro: true,
     towers: 9, towerAt: sec(240), resAt: 0, res: ['w1', 'a1', 'w2', 'a2', 'w3', 'a3', 'f_barrels', 'f_burner', 't_bark', 't_wings', 'l_resonant', 'l_skysail'], resArmy: 16, margin: 3, perProd: 2, bank: 220,
     rebuildHub: true, workerDefense: true, expandPow: 14, recallPct: 35, adapt: 2, period: AI_PERIOD.hard, prodUp: 100, workUp: 100,
-    tier: 3, fxHard: true, t3At: sec(540), t3Bank: false, resT3: false,
+    tier: 3, fxHard: true, t3At: sec(540), t3Bank: false, resT3: true,
   },
 };
 
@@ -43,9 +43,9 @@ const LV = {
 // Weapons and Armor III and the faction research after the Classic keys (a key of a higher tier than the computer's,
 // or of another faction, is passed over, so a Classic game researches exactly as before). The tier-3 structure is
 // built once the computer has two finished main bases, or from t3At on: Normal (t3Bank) with a bank of 300 ore and
-// 250 flux, Hard with that bank or when its army is about even with its nearest foe's (within a tenth) or ahead. resT3: research other than Weapons and
-// Armor waits for the tier-3 structure (Normal: one faction research once tier 3 is up; Hard researches its own as it
-// goes, in the order of its army mix).
+// 250 flux, Hard with that bank or when its army is about even with its nearest foe's (within a tenth) or ahead.
+// resT3: research other than Weapons and Armor waits for the tier-3 structure, so the lab is free for W/A III when it
+// opens (Normal lists one faction item, Hard all of them, in the order of its army mix).
 
 // Keys a campaign scenario may override per computer seat (docs/CAMPAIGN.md 5.2). Values must be integers or booleans
 // (matching the type of the level's own value); anything else is ignored. The last three are the campaign's
@@ -846,8 +846,9 @@ function research(ctx) {
       if (U.faction || (U.req && U.req.length) || U.tier || U.deep) {
         const ok = canResearch(game, seat, lab, up);
         if (!ok.ok && !ok.why.startsWith('Not enough')) continue;
-        // Normal: research other than Weapons and Armor once the tier-3 structure stands (7.2)
-        if (lv.resT3 && U.key !== 'w' && U.key !== 'a' && !hasTech(game, seat, [FACTIONS[pl.faction].t3])) continue;
+        // research other than Weapons and Armor once the tier-3 structure stands (7.2), so a lab is free for W/A III
+        // when it opens; a computer below tier 3 never builds that structure and researches its tier-2 keys freely
+        if (lv.resT3 && ctx.tier >= 3 && U.key !== 'w' && U.key !== 'a' && !hasTech(game, seat, [FACTIONS[pl.faction].t3])) continue;
       }
       if (pl.ore - res.ore < U.cost.ore || pl.flux - res.flux < U.cost.flux) {
         // Deep Tier research (W/A III, faction research) is saved for, like a structure: the army spends around it.

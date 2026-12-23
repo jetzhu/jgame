@@ -204,7 +204,7 @@ export const TYPES = {
     tags: ['armored', 'mech', 'tower'], hotkey: 'T', sight: 10, weapon: { range: 7, dmg: 12, cd: 0.8, air: true, fx: 'bullet' } }),
   // Deep Tier (docs/ADVANCED.md 4.1): the tier-3 structure. It gates Weapons and Armor III and, from milestone M6 and
   // M7, the Breaker and the Dockbarge; it trains nothing yet (so it is no producer yet)
-  f_crane: b({ name: 'Crane Hall', faction: 'forge', hp: 1000, size: [3, 3], cost: { ore: 200, flux: 200 }, time: 60, req: ['f_foundry', 'f_armory'],
+  f_crane: b({ name: 'Crane Hall', faction: 'forge', hp: 1000, size: [3, 3], cost: { ore: 250, flux: 250 }, time: 60, req: ['f_foundry', 'f_armory'],
     tags: ['armored', 'mech'], hotkey: 'K', deep: 3 }),
 
   // ---------------- Thornkin ----------------
