@@ -594,7 +594,8 @@ export class RoomHub {
         name: r.name,
         map: r.map,
         tech: r.tech,
-        auto: this.autoOf(r),
+        // what a player who joins gets: a lobby without the host's choice turns Basic with a second human (7.3)
+        auto: r.state === 'lobby' && !r.auto ? 'basic' : this.autoOf(r),
         state: r.state,
         seats: r.seats.length,
         humans: this.humans(r),

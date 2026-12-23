@@ -125,7 +125,7 @@ for (const map of ['duel', 'crossing', 'folds']) {
   }
 }
 
-test('Thornkin: a Sap Well morphs a Drone of the base, and the base trains its replacement', () => {
+test('Thornkin: a Sap Well morphs a Grub of the base, and the base trains its replacement', () => {
   const { g, h, log } = upkeep('duel', 'thorn', 'funds', 330);
   assert.ok(log.ext.length >= 1);
   assert.equal(h.gov.wk, h.gov.wt);
@@ -387,7 +387,7 @@ test('ledger invariants over 200 seeded random scripts (switch on and off, funds
       else if (r === 2) applyCommand(g, 0, { t: 'auto', ids, lv: rnd(3) === 0 ? 0 : 1 });
       else if (r === 3) applyCommand(g, 0, { t: 'auto', ids: [h.id], take: 1 });
       else if (r === 4) pl.ore = Math.max(0, pl.ore - rnd(300)); // spending by hand
-      else if (r === 5) applyCommand(g, 0, { t: 'train', id: main.id, type: FACTIONS[fac].worker });
+      else if (r === 5) applyCommand(g, 0, { t: 'train', ids: [rnd(2) ? main.id : h.id], type: FACTIONS[fac].worker }); // your queue, also at the base
       else if (r === 6) { const w = workers(g, 0)[rnd(8)]; if (w) applyCommand(g, 0, { t: 'move', ids: [w.id], x: w.x + TILE, y: w.y }); }
       else if (r === 7) pl.ore += rnd(200);
       else if (r === 8 && rnd(20) === 0 && !h.dead) _test.kill(g, h);
@@ -415,6 +415,74 @@ test("a player's walking build always succeeds when the bank covered it at order
   assert.ok(g.ents.some((e) => !e.dead && e.t === 'f_supply' && e.owner === 0 && !e.gov), 'your build was placed');
 });
 
+test('Thornkin cancel of a base\'s Sap Well: the refund and the Grub go to you (the bank), never back into the base funds', () => {
+  const { g, h, pl } = withBase('duel', 'thorn');
+  pl.ore = 3000;
+  const ws = workers(g, 0).slice(0, 7);
+  applyCommand(g, 0, { t: 'gather', ids: ws.map((w) => w.id), target: baseResources(g, h).res[0] });
+  run(g, 200);
+  applyCommand(g, 0, { t: 'auto', ids: [h.id], lv: 1 });
+  applyCommand(g, 0, { t: 'fund', ids: [h.id], ore: 300 });
+  let site = null;
+  run(g, 120 * TPS, (gg) => { site = gg.ents.find((e) => !e.dead && e.t === FACTIONS.thorn.extractor && e.gov === h.id && !e.done) || null; return !!site; });
+  assert.ok(site, 'the base placed a Sap Well');
+  const funds = h.gov.ore, bank = pl.ore, got = h.gov.got;
+  const grubs = new Set(workers(g, 0).map((w) => w.id));
+  applyCommand(g, 0, { t: 'cancel', id: site.id });
+  assert.ok(site.dead);
+  assert.equal(pl.ore, bank + Math.floor((TYPES[FACTIONS.thorn.extractor].cost.ore * 3) / 4), 'the refund goes to the bank');
+  assert.equal(h.gov.ore, funds, 'not to the base funds');
+  assert.equal(h.gov.got, got);
+  const back = workers(g, 0).filter((w) => !grubs.has(w.id));
+  assert.equal(back.length, 1, 'the Grub comes back');
+  assert.equal(back[0].gov, 0, 'as an ordinary worker of yours');
+  assert.deepEqual(errsOf(g), []);
+  ledgerOk(g, 'after the cancel', true);
+});
+
+test('repair floors with base funds (2.3, 5.3): your Engineers never repair with the ore your bases hold; a base\'s Engineer pays from its funds and stops silently when they run short', () => {
+  const { g, h, pl } = withBase('duel', 'forge');
+  pl.ore = 1000;
+  applyCommand(g, 0, { t: 'auto', ids: [h.id], lv: 1 });
+  applyCommand(g, 0, { t: 'fund', ids: [h.id], ore: 300 });
+  const main = hub(g, 0);
+  const X = (main.x >> 8) + 5, Y = (main.y >> 8) - 6;
+  const s = building(g, 'f_supply', 0, X, Y);
+  const half = Math.floor(TYPES.f_supply.hp / 2);
+  s.hp = half;
+  // yours, with the idle setting: the floor is max(100, your walking builds) plus what the bases hold
+  applyCommand(g, 0, { t: 'pref', k: 'repair', on: true });
+  const w = unit(g, 'f_worker', 0, X + 3, Y + 1);
+  pl.ore = 350; // 300 held by the base: 50 free, below the floor of 100 + 300
+  run(g, 4 * TPS);
+  assert.equal(s.hp, half, 'no repair with the base\'s ore');
+  assert.deepEqual(errsOf(g), []);
+  pl.ore = 1000;
+  run(g, 4 * TPS);
+  assert.ok(s.hp > half, 'free money above the floor: it repairs');
+  // a base's Engineer: an automatic repair paid from the base funds (the bank pays as for any repair)
+  applyCommand(g, 0, { t: 'stop', ids: [w.id] });
+  applyCommand(g, 0, { t: 'pref', k: 'repair', on: false });
+  s.hp = half;
+  w.gov = h.id;
+  w.orders.length = 0;
+  w.orders.push({ k: 'repair', target: s.id, auto: 1, until: g.tick + 20 * TPS });
+  applyCommand(g, 0, { t: 'train', ids: [h.id], type: 'f_worker' }); // your queue first: the base trains nothing now
+  const f0 = h.gov.ore;
+  const errs = [];
+  const watch = (gg) => { errs.push(...errsOf(gg)); return false; };
+  run(g, 3 * TPS, watch);
+  assert.ok(s.hp > half, 'the base\'s Engineer repairs');
+  const paid = f0 - h.gov.ore;
+  assert.ok(paid >= 1 && paid <= (3 * TPS) / 10, `${paid} ore from the base funds (1 per 10 ticks of repair)`);
+  // the funds run short: it stops silently, though your free money would cover it
+  h.gov.ore = 0;
+  pl.ore = 5000;
+  run(g, 2 * TPS, watch);
+  assert.ok(!w.orders.some((o) => o.k === 'repair'), 'the repair ended');
+  assert.deepEqual(errs, []);
+});
+
 test('setting Back to work: a Forge Engineer goes back to its node after a build; off: it stands idle (and only near a drop-off)', () => {
   for (const on of [false, true]) {
     const g = newGame({ factions: ['forge', 'forge'] });
@@ -435,7 +503,7 @@ test('setting Back to work: a Forge Engineer goes back to its node after a build
   }
 });
 
-test('setting Back to work for Lumen: a Weaver goes back to mining as soon as the warp-in starts', () => {
+test('setting Back to work for Lumen: a Mote goes back to mining as soon as the warp-in starts', () => {
   const g = newGame({ factions: ['lumen', 'forge'] });
   g.rethrow = true;
   g.players[0].ore = 1000;

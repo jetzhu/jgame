@@ -308,7 +308,7 @@ balance tables):
   Thornkin 213-214 s / 149-150 s, Lumen 244 s / 173-174 s. Every run holds its target (22 of 22 at 7:00), builds one
   extractor per free vent in sight, each only once 6 ore workers per extractor mine there, places supply structures
   only with at most 10 free supply, posts one activation line, no `err` and no governor error. Thornkin replace the
-  Drone a Sap Well takes. Ledger invariants checked every 20 ticks in these runs and after every command and tick in
+  Grub a Sap Well takes. Ledger invariants checked every 20 ticks in these runs and after every command and tick in
   200 seeded random scripts (switch on and off, funds, Take, spending by hand, trains, moves, builds, hub kills):
   every earmark between 0 and its cap, the clamped funds never above the bank, spent never above credited.
 - Also tested: box selection gathering at the base keeps the tags and trains nothing extra; overlapping bases on
@@ -343,6 +343,14 @@ balance tables):
   the description for the Autonomy lines, and the step checks the button is on screen. Then the whole suite: all 54
   steps passed (the 50 of A1 and the 4 new ones), no console errors.
 - `npm test` 713 of 713. `tools/check.sh` green (chess 34, horde 34, jcode 176, rift 713, stun 3).
+- Completeness pass (same day, client, server and tests only: no file under `src/sim/` changed, so every hash above
+  stands): the salvage confirmation of a governed hub says "Autonomy switches off first" (`card-slots.test.js`); the
+  room list shows what a joiner gets (Basic for a lobby without the host's choice) and tags Off, Limited and Full
+  (`rooms.test.js`); the Back to work tip counts idle builders, not buildings. New `automation.test.js` cases: a
+  Thornkin cancel of a base's Sap Well refunds the bank and returns the Grub untagged, never into the base funds; the
+  repair floors with base funds (your Engineers never repair with the ore the bases hold; a base's Engineer pays from
+  its funds and stops silently when they run short). The random-script invariant test now really queues your trains
+  (at the main base and the governed one; it sent a malformed `train` before). `npm test` 715 of 715.
 
 ## Manual checklist (before a release with UI changes)
 

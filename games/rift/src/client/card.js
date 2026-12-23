@@ -83,6 +83,8 @@ export function salvagePlan(game, seat, sel) {
     const keep = game.ents.some((e) => !e.dead && e.owner === seat && TYPES[e.t].tags.includes('hub') && !gone.has(e.id) && !e.salv);
     parts.push(`You lose ${keep ? 'a' : 'your last'} main base (resource drop-off, ${TYPES[FACTIONS[pl.faction].worker].name}s)`);
   }
+  // a base on Autonomy switches it off first (docs/AUTOMATION.md 5.5): the confirmation says so
+  if (go.some(isGov)) parts.push('Autonomy switches off first');
   if (cand.length > go.length) parts.push(`${cand.length - go.length} kept: you must keep one structure`);
   plan.text = parts.join('. ');
   // what the confirming press says (it replaces the "press again" line, which would now stop it)

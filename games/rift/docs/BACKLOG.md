@@ -20,10 +20,9 @@ replaces M8). Open points from M0-M3, A1 and A2:
   would squeeze one in. Measured fine on the 16 maps' expansions; revisit if players report it.
 - **Autonomy: rally by hand.** Your rally on a governed hub wins until Autonomy is set again (5.4); the card says so,
   but there is no "give the rally back" button besides pressing Upkeep again.
+- **Autonomy: depletion without another base.** 5.2 hands spare workers back idle when the target falls and no other base has room; A2 keeps them mining at the base (they still earn, and a main base adopted with more than 22 workers does not idle its extras) and hands them back only when the base is mined out. Revisit with A3 if players want the idle hand-back.
 - **Autonomy: base names** come from the compass position of the building on the map ("West base", numbered when
   two share a direction). Players cannot rename a base.
-- **The Back to work tip** counts finished buildings (Forge) and started warp-ins (Lumen) while the setting is off,
-  not whether the worker really went idle afterwards (the client cannot tell cheaply); it shows once per browser.
 
 - **Patrol: siege units and casters are not special yet.** AUTOMATION.md 2.2 gives siege units (range + 1, never
   chase) and support casters (step toward the wounded) their own patrol rules; neither role exists before M4/M6, so

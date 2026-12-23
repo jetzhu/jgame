@@ -274,7 +274,7 @@ test('Patrol (docs/AUTOMATION.md 6, ADVANCED.md 8.1): slot 8, key P, on every un
 
 test('Autonomy (docs/AUTOMATION.md 5.6): slot 11, key U, on every main building (also unfinished); sub-card Off, Upkeep, Defend (later), Add funds, Take, Back; at most 9; unique keys; hidden under noAuto and noGov', async () => {
   const { applyCommand } = await import('../src/sim/game.js');
-  const { AUTO_SLOT } = await import('../src/client/card.js');
+  const { AUTO_SLOT, salvagePlan } = await import('../src/client/card.js');
   for (const f of FACTION_IDS) for (const tech of ['classic', 'deep']) {
     const g = newGame({ factions: [f, f] });
     g.tech = tech;
@@ -310,6 +310,10 @@ test('Autonomy (docs/AUTOMATION.md 5.6): slot 11, key U, on every main building 
     on[5].act();
     assert.deepEqual(ui.sent.at(-1), { t: 'fund', ids: [h.id], ore: 100, flux: 50 });
     assert.equal(cardSlots(g, 0, [h], null, null)[11].iconAction, 'auto:1');
+    // the salvage confirmation of a base on Autonomy says it switches off first (5.5); not for other bases
+    const h2 = building(g, FACTIONS[f].hub, 0, 40, 40, true);
+    assert.match(salvagePlan(g, 0, [h]).text, /Autonomy switches off first/);
+    assert.doesNotMatch(salvagePlan(g, 0, [h2]).text, /Autonomy/);
     on[0].act();
     assert.deepEqual(ui.sent.at(-1), { t: 'auto', ids: [h.id], lv: 0 });
     on[14].act();

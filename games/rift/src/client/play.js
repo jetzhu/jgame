@@ -174,7 +174,7 @@ export class GameUI {
     this.pendingOrder = null;
     // the Automation settings (docs/AUTOMATION.md 3.1): sent only when they differ from this seat's state in the sim
     this.autoPrefs = loadAutoPrefs(storage());
-    this.builtCount = 0; // own buildings finished with Back to work off: the third shows the one-time tip
+    this.builtCount = 0; // workers idle right after a build with Back to work off: the third shows the one-time tip
     if (!this.spectator && !session.rep) for (const c of prefCommands(g, this.seat, this.autoPrefs)) this.send(c);
     this.vision.update(g);
     this.bind();
@@ -1283,11 +1283,20 @@ export class GameUI {
     this.autoPrefs = saveAutoPrefs(storage(), { ...this.autoPrefs, [k]: on });
     if (!this.spectator && !this.session.rep) for (const c of prefCommands(this.game, this.seat, this.autoPrefs)) this.send(c);
   }
-  /** the one-time tip (3.1): the third own building finished (Forge) or warped in (Lumen) while Back to work is off */
-  backToWorkTip() {
-    const pl = this.game.players[this.seat];
-    if (!pl || this.autoPrefs.tip || this.autoPrefs.work || this.game.noAuto || this.client) return;
-    if (++this.builtCount < 3) return;
+  /**
+   * The one-time tip (3.1): the third time one of your workers stands idle right after it finished a building (Forge)
+   * or started a warp-in (Lumen) while Back to work is off. ev: the 'built' or 'placed' event; the builder is the idle
+   * worker of yours (not a base's) beside the footprint.
+   */
+  backToWorkTip(ev) {
+    const g = this.game;
+    const pl = g.players[this.seat];
+    if (!pl || this.autoPrefs.tip || this.autoPrefs.work || g.noAuto || this.client) return;
+    const T = TYPES[ev.t];
+    const r = ((T.size ? Math.max(T.size[0], T.size[1]) : 1) / 2 + 1.5) * TILE;
+    const idle = g.ents.some((e) => !e.dead && e.owner === this.seat && e.orders && !e.orders.length && !e.inside && !govTagged(e)
+      && TYPES[e.t].tags.includes('worker') && Math.abs(e.x - ev.x) <= r && Math.abs(e.y - ev.y) <= r);
+    if (!idle || ++this.builtCount < 3) return;
     this.autoPrefs = saveAutoPrefs(storage(), { ...this.autoPrefs, tip: true });
     this.hud.message('Tip: Pause menu, Automation, Back to work sends workers back to mining after a build', 'info', 6000);
   }
@@ -1975,10 +1984,10 @@ export class GameUI {
         case 'built':
           // a base's own build (docs/AUTOMATION.md 5.7): one quiet line per base every 20 s, no sound, no alert jump
           if (ev.owner === seat && ev.gov) { if (this.govQuiet(ev.gov, now)) this.hud.message(govBuiltText(g, ev), 'info', 2000); }
-          else if (ev.owner === seat) { if (FACTIONS[g.players[seat].faction].build === 'stay' && TYPES[ev.t].kind === 'building') this.backToWorkTip(); this.lastAlert = { x: ev.x, y: ev.y, t: performance.now() }; this.hud.message(`${TYPES[ev.t].name} complete`, 'info', 2600, { x: ev.x, y: ev.y }); sfx('built'); }
+          else if (ev.owner === seat) { if (FACTIONS[g.players[seat].faction].build === 'stay' && TYPES[ev.t].kind === 'building') this.backToWorkTip(ev); this.lastAlert = { x: ev.x, y: ev.y, t: performance.now() }; this.hud.message(`${TYPES[ev.t].name} complete`, 'info', 2600, { x: ev.x, y: ev.y }); sfx('built'); }
           break;
         case 'placed':
-          if (ev.owner === seat && !ev.gov && FACTIONS[g.players[seat].faction].build === 'warp') this.backToWorkTip();
+          if (ev.owner === seat && !ev.gov && FACTIONS[g.players[seat].faction].build === 'warp') this.backToWorkTip(ev);
           break;
         case 'trained':
           if (ev.owner === seat && !ev.gov && onScreen(ev.x, ev.y)) sfx('trained');

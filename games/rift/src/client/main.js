@@ -841,7 +841,9 @@ function renderRoomList(rooms) {
         : `<button data-room="${r.id}" data-act="watch" ${full ? 'disabled title="Full"' : ''}>Watch</button>`;
     }
     const tag = (r.tech === 'deep' ? '<span class="tag" title="Played with the Deep Tier setting">Deep Tier</span>' : '')
-      + (r.auto === 'off' ? '<span class="tag" title="Base Autonomy is off in this game">No Autonomy</span>' : '');
+      // the Autonomy setting when it is not the usual Basic (AUTOMATION.md 7.3), so nobody is surprised
+      + (r.auto === 'off' ? '<span class="tag" title="Base Autonomy is off in this game">No Autonomy</span>'
+        : r.auto === 'limited' || r.auto === 'full' ? `<span class="tag" title="Base Autonomy allowed up to ${r.auto === 'full' ? 'Full' : 'Defend'}">Autonomy: ${r.auto === 'full' ? 'Full' : 'Limited'}</span>` : '');
     return `<div class="roomrow"><b>${esc(r.name)}${tag}</b><span>${MAP_INFO[r.map] ? MAP_INFO[r.map].name : esc(r.map)}</span><span>${info}</span>${btn}</div>`;
   }).join('');
   for (const b of box.querySelectorAll('button')) b.onclick = () => S.net.send({ t: 'join', room: b.dataset.room });

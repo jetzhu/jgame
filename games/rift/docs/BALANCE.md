@@ -555,7 +555,7 @@ starting values of `AUTOMATION.md` 2.2-2.3, kept as `PATROL` in `src/sim/auto.js
 | Arrival | max(2 tiles, 0.6 tile x the square root of the group size) | the group's real arrival, never a starved field |
 | Waiting | unarmed members wait while an armed groupmate within 8 tiles fought in the last 2 ticks | 2.2 |
 | Engineer repair | within 6 tiles of the route, below 90 %, not hit in the last 3 s (guard: its ward always), 2 repairers per structure, 1 per machine, 20 s at most, then back to the route; on patrol it also ends when the Engineer is hit (no new repair for 3 s) or a visible armed enemy comes within 6 tiles of the target | 2.3 |
-| Ore floor | max(100, the ore the seat's walking builders still need) | 2.3; A2's ledgers will replace the walking-build count |
+| Ore floor | max(100, the ore the seat's walking builders still need) plus the funds its bases hold; a base's Engineer pays from its base funds instead | 2.3; the base funds part since A2 (12) |
 | Guard | a unit ward is followed within 3 tiles; a structure ward's post is its sight; attackers of the ward are answered for 2 s after a hit, within the post or the guard's sight + 2 tiles (whichever is more) | 2.4 |
 
 **Point budget** (`clamp(floor(cacheMax / (2 x seats)), 6, 16)` distinct tiles per player): 12 on every 2-player map

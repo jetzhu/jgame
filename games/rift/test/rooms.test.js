@@ -290,6 +290,13 @@ test('Autonomy setting (docs/AUTOMATION.md 7.3): Basic with two humans, Full aga
   solo.send({ t: 'create', map: 'duel' });
   solo.send({ t: 'seat', seat: 1, kind: 'ai', ai: 'normal' });
   assert.equal(solo.room().auto, 'full');
+  // the room list shows what a joiner gets: Basic (a second human), not the Full of the host alone
+  const pub = s.conn('Pub');
+  pub.send({ t: 'create', map: 'duel', public: true });
+  const look = s.conn('Look');
+  look.send({ t: 'list' });
+  assert.equal(pub.room().auto, 'full');
+  assert.equal(look.last('rooms').rooms.find((x) => x.id === pub.room().id).auto, 'basic');
   solo.send({ t: 'seat', seat: 1, team: 1 });
   solo.send({ t: 'start' });
   assert.equal(solo.last('start').setup.auto, 'full');
