@@ -404,7 +404,7 @@ code before A3 (commit `bb3d7bc`) against the A3 code:
   `bb3d7bc` before any change (`cmp`): Normal and Hard `--mixed --maps two --seeds 1-4`, the same with `--tech deep`,
   Easy vs Hard on Ember Basin and Ashen Crossing, 8 players on Cinder Saltire (650 games); `scenario.test.js`,
   `ai-micro.test.js`, `difficulty.test.js` unchanged.
-- **The finished A3 code:** the same 650 games byte-identical again (HASH_FINAL); the 26 Chapter 1 battles (12
+- **The finished A3 code:** the same 650 games byte-identical again (an export of commit `c86595e`); the 26 Chapter 1 battles (12
   minutes, hashes every 2 minutes) print the same text; `campaignsim odds '^6\.(3a|4a|5a)$' --seeds 2` prints the same
   table in both trees (2-0, 2-0, 1-1; marks 3 of 3). A game with no Autonomy never creates Defend state; Defend on and
   off before a think hashes as never set (`defend.test.js`).
@@ -454,7 +454,7 @@ code before A3 (commit `bb3d7bc`) against the A3 code:
 - `npm run shots autonomy autonomy-far`: the Lumen base now shows Defend (two red pips) with its garrison on guard:
   0.67 and 1.23 ms per frame (A2: 0.59 and 1.08 with three fewer units); the badges read at the farthest zoom.
 - `npm run e2e`: `ONLY=utonomy`: the keyboard-and-mouse step (now also a click on Defend, its panel lines "Autonomy: Defend ●●○" and "Garrison n/12 supply", Add funds with flux, U lowers it), the touch steps on a phone (landscape and upright) and an iPad (a tap on Defend, 44 px, it glows, a tap on Upkeep lowers it), and the new lobby step (the options read Off, Basic, Limited, Full (later update); the host sets Limited; the room list tags "Autonomy: Limited"; in the started online game D sets Defend through the server): all 6 passed.
-- `npm test` TEST_COUNT. `tools/check.sh` CHECK_RESULT.
+- `npm test` 739 of 739. `tools/check.sh` green (chess 34, horde 34, jcode 176, rift 739, stun 3).
 
 ## Manual checklist (before a release with UI changes)
 
