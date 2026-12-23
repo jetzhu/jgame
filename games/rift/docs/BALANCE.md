@@ -345,7 +345,9 @@ and Hard; Easy plays Classic) builds its tier-3 structure once it has two finish
 with a bank of 300/250) or 9:00 (Hard, with that bank or an army within a tenth of its nearest foe's), and saves for
 Deep Tier research like a structure. Classic is untouched: `aimatch --hash` byte-identical (`TEST_PLAN.md`).
 
-**One number tuned: the Crane Hall costs 250/250** (the plan's 200/200). Measured with `aimatch` on Forge against
+*Superseded in part by 10.1 (the completeness pass, 2026-12-23): the per-cell shifts below were not noise, their cause was Normal's tier-3 timing, and with that fixed the Crane Hall is back at the plan's 200/200. The tables below are the record of the first version.*
+
+**One number tuned (first version, since reverted): the Crane Hall costs 250/250** (the plan's 200/200). Measured with `aimatch` on Forge against
 Lumen only (Normal, the six 2-player maps, both seat orders, seeds 1-24, 288 games; Forge's share):
 
 | Variant | Forge vs Lumen | Decision |
@@ -428,3 +430,63 @@ average length 10:36. Tier-3 adoption, Hard seats: games over 14 minutes 96 % ti
 M2, seeds 1-8: 93, 90, 92 %). None more than 5 points below. **Easy** plays Classic in Deep Tier games: Easy vs Normal
 on Ember Basin and Ashen Crossing, seeds 1-2 (72 games): 3-66 (3) in Deep Tier, 2-67 (3) in Classic; Easy vs Hard
 1-68 (3).
+
+### 10.1 Completeness pass (2026-12-23): Normal's tier-3 timing, the Crane Hall back at 200/200
+
+**The per-cell shifts were real.** The first version put them down to the noise of a 48-game cell. Seeds 25-48 were
+run for Classic and Deep Tier (Normal vs Normal, 864 games each), so every cell has 96 games (seeds 1-48). The shifts
+stayed: Tallow Drift Forge-Lumen 61 → 79 %, Tallow Drift Thornkin-Lumen 62 → 73 %, Ember Basin Forge-Lumen 43 → 29 %,
+Kettle Yard Forge-Thornkin 44 → 33 %; 7 cells outside 35-65 % against Classic's 1. All four are on 64x64 maps.
+
+**Cause.** A scratch runner (Classic and Deep Tier of the same seed side by side, Tallow Drift and Ember Basin
+Forge-Lumen, seeds 1-24, both seat orders) showed both Normal computers starting their tier-3 structure at 7:20-8:20,
+as soon as their second base stood, in games decided at 10:30-11:30, before any Weapons or Armor III could finish.
+The structure was money taken from the army that decided the game, and it hit each faction's timing differently per
+map. `ADVANCED.md` 12.1 (risk 3) says to adjust the tier timing before touching costs; the first version had tuned the
+Crane Hall's price instead.
+
+**Fix.** Normal builds its tier-3 structure from 10:00 only: two finished main bases or the 300/250 bank, whichever
+comes first after 10:00 (new level key `t3Hubs`, the earliest tick the two-base rule applies; Normal 10:00, Hard 0, so
+Hard is unchanged). Variants on the three 64x64 maps where the shift was (Ember Basin, Kettle Yard, Tallow Drift),
+seeds 1-24, 432 games each, then the other three maps for the chosen one:
+
+| Variant | Cells (of 9) more than 10 points further from 50 % than Classic | Forge-Lumen on the 3 maps |
+|---|---|---|
+| First version (two bases at any time, Crane Hall 250/250) | 4 | 42 % |
+| `t3Hubs` 10:00, Crane Hall 250/250 | 0 | 44 % |
+| **`t3Hubs` 10:00, Crane Hall 200/200 (the plan)** | **0** | 42 % (Classic 42 %) |
+
+With the timing fixed the price no longer matters (games that reach 11:00 are long enough to carry it), so the Crane
+Hall is back at the plan's 200/200 and the deviation is gone.
+
+**Gate: Normal vs Normal in Deep Tier, final code** (`--tech deep --all normal --mixed --maps two`):
+
+| Seeds | Forge vs Thornkin | Forge vs Lumen | Thornkin vs Lumen | Cells outside 35-65 % | Cells > 10 points further from 50 % |
+|---|---|---|---|---|---|
+| 1-24 (864 games) | 163-118 (7) **58 %** (Classic 58) | 139-149 **48 %** (48) | 157-130 (1) **55 %** (55) | 2 (Classic 3) | none |
+| 25-48 (864 games) | 158-126 (4) **56 %** (55) | 150-138 **52 %** (50) | 153-129 (6) **54 %** (55) | | |
+| 1-48 (1,728 games, 96 per cell) | 321-244 (11) **57 %** (57) | 289-287 **50 %** (49) | 310-259 (7) **54 %** (55) | 2 (Classic 1) | none |
+
+Cells, seeds 1-48, Classic → Deep Tier (first faction's share): Ember Basin 60 → 59, 43 → 45, 54 → 54; Ashen Crossing
+61 → 59, 53 → 55, 44 → 46; Kettle Yard 44 → 46, 27 → 31, 60 → 61; Tallow Drift 65 → 66, 61 → 61, 62 → 62; Pale Ford
+56 → 59, 53 → 53, 57 → 55; Glass Verge 54 → 52, 55 → 55, 51 → 47 (Forge-Thornkin, Forge-Lumen, Thornkin-Lumen). No
+cell newly outside 25-75 %, no winning total up by more than 2 points. **Met.** Timeouts 8 of 864 (0.9 %, seeds 1-24;
+Classic 8) and 10 of 864 (seeds 25-48); average length 11:45 (11:02 Tallow Drift to 12:59 Ashen Crossing). Games
+decided before 10:00 now play exactly as in Classic, which is the point of a tier that comes after the mid-game.
+
+Tier-3 adoption, Normal seats, seeds 25-48: games over 12 minutes 79 % built the tier-3 structure and 48 % finished
+Weapons or Armor III (64x64 76 % / 43 %, 96x96 84 % / 55 %); **over 14 minutes 92 % and 83 %** (64x64 90 % / 80 %,
+96x96 93 % / 85 %). The M6 gate (30 % of Normal games over 12 minutes reach tier 3) already holds.
+
+**Hard** (its own rule, unchanged; the Crane Hall price and `resMix` apply): Hard vs Hard, seeds 1-24, 864 games:
+Forge-Thornkin 147-139 (2) **51 %**, Forge-Lumen 191-97 **66 %**, Thornkin-Lumen 146-139 (3) **51 %**; 3 of 18 cells
+outside 30-70 % (Tallow Drift Forge-Lumen 85 %, Pale Ford Forge-Thornkin 27 %, Glass Verge Forge-Thornkin 73 %; the
+same three as after M2). Timeouts 5 (0.6 %), average length 10:35. W/A III in Hard games over 14 minutes **58 %**
+(64x64 52 %, 96x96 66 %), tier 3 97 %. `resMix` (Hard takes its faction research in the order of its army mix) only
+reorders the two Forge items at the Armory; the Thornkin and Lumen items sit at different structures.
+
+**Hard vs Normal in Deep Tier** (`--tech deep --all hard --vs normal --maps two --seeds 1-8`, 864 games, both seat
+orders): Hard 785-75 (4), 91 %; Hard Forge 266-20 (2) **93 %**, Hard Thornkin 257-31 **89 %**, Hard Lumen 262-24 (2)
+**92 %** (Classic after M2, same command: 93, 90, 92 %). **Easy** (plays Classic in a Deep Tier game; seeds 1-4, 432
+games each): Easy vs Hard 0-428 (4), Easy vs Normal 2-427 (3) (Classic, section 8: 1-427 (4) and 2-427 (3)). Hard
+beats Easy in every decided game.

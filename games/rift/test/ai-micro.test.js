@@ -419,11 +419,13 @@ test('Hard plays as recorded (Deep Tier M2, Classic and Deep Tier): later milest
 });
 
 test('Normal plays a Deep Tier game as recorded (M3: tier-3 structure, W/A III, faction research)', () => {
-  // recorded 2026-12-22 for Deep Tier M3 (docs/ADVANCED.md 11.3). A 16-minute Normal Thornkin-Forge game on Ashen
-  // Crossing where both build their tier-3 structure and research Weapons III. Re-record only with an intended
-  // change to Deep Tier content or to the computer's Deep Tier play, and say so in docs/BALANCE.md.
+  // recorded 2026-12-22 for Deep Tier M3 (docs/ADVANCED.md 11.3), re-recorded 2026-12-23 (the M3 completeness pass:
+  // Normal's tier-3 structure not before 10:00, the Crane Hall at 200/200; BALANCE.md 10). A 16-minute Normal
+  // Thornkin-Forge game on Ashen Crossing: Thornkin builds its Taproot at 11:00 and researches Bark Hide, Weapons III
+  // and Carapace III. The first three checkpoints (to 6:00) are the earlier recording's. Re-record only with an
+  // intended change to Deep Tier content or to the computer's Deep Tier play, and say so in docs/BALANCE.md.
   const setupDef = { seed: 2, map: 'crossing', tech: 'deep', players: [{ faction: 'thorn', ai: 'normal' }, { faction: 'forge', ai: 'normal' }] };
-  const want = [1114185665, 1534461777, 2771398160, 3603629681, 3752977462, 2834287486, 3372617571, 1721674280];
+  const want = [1114185665, 1534461777, 2771398160, 971977076, 2120682891, 1736205883, 3763835000, 3092570224];
   const g = createGame(setupDef);
   const got = [];
   while (!g.over && g.tick < 16 * MIN) { step(g); if (g.tick % (2 * MIN) === 0) got.push(hashGame(g)); }

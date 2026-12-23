@@ -21,12 +21,11 @@ Chapter 2 of the campaign (`docs/CHAPTER2.md`, replaces M8). Open points from M0
   Hard reached Weapons or Armor III in 36 % of games longer than 14 minutes; with saving but faction research as it
   opened, 49 %; now 59 % (gate 50 %). Hard on 64x64 maps is at 50 %: its games there are short. Classic research
   still only waits.
-- **The Crane Hall costs 250/250** (planned 200/200): the plan's price left Normal Forge 4 points weaker against
-  Lumen than in Classic (`BALANCE.md` 10). Revisit when the Dockbarge (M7) gives it something to train.
-- **Normal Deep Tier per-cell rules not met** (`BALANCE.md` 10): 7 cells outside 35-65 % and five cells more than 10
-  points further from 50 % than Classic (Ember Basin Forge-Lumen 29 %, Kettle Yard Forge-Thornkin 27 %, Tallow Drift
-  Forge-Lumen 75 % and Thornkin-Lumen 73 %, Ashen Crossing Thornkin-Lumen 34 %). The totals pass; a 48-game cell
-  moves 11-12 points between seed sets on unchanged code. Re-check with M4 (more seeds per cell if the host allows).
+- **Normal's tier-3 structure waits for 10:00** (`t3Hubs`, `BALANCE.md` 10.1): building it with the second base
+  (7:20-8:20 on 64x64 maps) moved four small-map cells by 11-19 points. Since then a Normal game decided before 10:00
+  plays exactly as in Classic. Revisit with M4-M7, when tier 2.5 and tier 3 units give the structure a payoff before
+  the game is decided; re-check the per-cell rules with 96 games per cell (seeds 1-48), since 48 cannot tell a real
+  10-point shift from noise.
 - **Normal Forge rarely researches Long Barrels** (it comes after W/A III, and most Normal games are decided by
   12-13 minutes), so a stronger Long Barrels changed nothing measurable. Fine for a preview; look at it with M4's
   Forge units.

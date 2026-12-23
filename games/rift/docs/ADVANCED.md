@@ -475,7 +475,7 @@ Command Yard
 **New structure: Crane Hall.** A heavy fabrication hall where the Corps assembles its biggest machines: a long hall
 with a travelling gantry crane on top and an open roof bay the Dockbarge lifts out of.
 ```js
-f_crane: b({ name: 'Crane Hall', faction: 'forge', hp: 1000, size: [3, 3], cost: { ore: 250, flux: 250 }, time: 60, // 250/250 since M3 tuning (200/200 planned)
+f_crane: b({ name: 'Crane Hall', faction: 'forge', hp: 1000, size: [3, 3], cost: { ore: 200, flux: 200 }, time: 60,
   req: ['f_foundry', 'f_armory'], tags: ['armored', 'mech', 'producer'], trains: ['f_dock'], hotkey: 'K' }),
 ```
 
@@ -1008,7 +1008,7 @@ for the rest.
 
 | | Easy | Normal | Hard |
 |---|---|---|---|
-| Roster | **Classic** in every game (today's units, W/A I-II); plays and hashes exactly as now | tier-2.5 units from about 6:00; tier 3 after 2 bases, or from 10:00 with a bank of at least 300/250 | tier-2.5 units in the mix from tier 2; tier 3 after 2 bases or about 9:00 when even or ahead; a pinnacle from about 11:00 |
+| Roster | **Classic** in every game (today's units, W/A I-II); plays and hashes exactly as now | tier-2.5 units from about 6:00; tier 3 after 2 bases, or from 10:00 with a bank of at least 300/250 (as built since the M3 completeness pass: neither before 10:00, `t3Hubs`) | tier-2.5 units in the mix from tier 2; tier 3 after 2 bases or about 9:00 when even or ahead; a pinnacle from about 11:00 |
 | Aimed spells | none | `casts: 1`. Every 2 s, on the army's front unit only, cast at the biggest cluster if above a threshold: Rotsap and Shatter Tone at 4+ armed enemies in the radius; Brace at 4+ own units within reach of enemy blast weapons; Broadside at 5+ units or 2 structures; Flare at 300+ light value within 3 tiles. At most one cast per army every 8 s | `casts: 2`, in `tactics()` with the existing per-unit hash query. Picks the point covering the most `pow` (candidates are enemy positions in range). Brace where enemy blasts are aimed, Shatter Tone on the highest regeneration and drain value, Rotsap weighted to armour and repair. Never casts on a group already affected |
 | Information limits (Normal and Hard) | — | casts only at points within the sight of one of its own units | the same, and dodging below |
 | Modes | Outrigger switching only (in the sim) | Heliostat unfolds when an enemy structure is within 11 tiles and the army attacks it; folds when none is | leapfrog: Heliostats unfold behind the line and fold when the front moves 6 tiles. Breakers hold 1 tile outside enemy reach and step back from units inside 3 tiles |
@@ -1355,7 +1355,7 @@ host that is several hours per run. Budget 2-4 runs per content milestone.
   - M7: `trainBlock` scans every entity per call, and the AI calls it for each limited or Deep Tier candidate (about
     30 times per think); count limited types once per think in `scan()`.
 - **M3 (2026-12-22): tier 3 and research.** Built:
-  - *Sim and data:* Crane Hall (`f_crane`, 250/250 after tuning, below; trains nothing until M7, no `producer` tag),
+  - *Sim and data:* Crane Hall (`f_crane`, 200/200 as planned; trains nothing until M7, no `producer` tag),
     Taproot (`t_taproot`, researches Bark Hide), Lens Garden (`l_lens`, researches Skysail Facets), all `deep: 3`
     and appended to the end of each worker's build list; `w3`/`a3` (250/250, 100 s, tier 3); Long Barrels and
     Afterburners (Armory), Wing Membranes (Mutation Pool), Bark Hide (Taproot), Resonant Shields (Archive, Lumen units
@@ -1375,12 +1375,12 @@ host that is several hours per run. Budget 2-4 runs per content milestone.
     of a twisted crown into the ground, an amber heart-bulb in a hollow) and the Lens Garden (six tall glass lenses on
     pearl stems round a floating clear core, light threads into it). Gallery scenes `deep`, `deep-far` and
     `deep-near@<row>`; the `buildings` scene leaves Deep Tier structures out, so it stays comparable.
-  - *AI (7.2):* Normal and Hard build the tier-3 structure (two main bases, or from 10:00 with a bank of 300/250 on
-    Normal, 9:00 with that bank or an even army on Hard), save for Deep Tier research like a structure, and research
+  - *AI (7.2):* Normal and Hard build the tier-3 structure (Normal from 10:00, with two main bases or a bank of
+    300/250; Hard with two main bases, or from 9:00 with that bank or an even army), save for Deep Tier research like a structure, and research
     W/A III before their faction items; faction research waits for the tier-3 structure (`resT3`) on both levels, so
     the lab is free when W/A III opens. Easy and every Classic game are untouched.
-  - *Gates:* Classic `aimatch --hash` byte-identical (the four commands, 362 games) and the recorded Classic hashes
-    unchanged; Chapter 1: 26 campaign battles (13 systems, Standard and Hard) hash identically to the code before.
+  - *Gates (first version; the completeness pass below replaced the Normal numbers):* Classic `aimatch --hash`
+    byte-identical (the four commands, 362 games) and the recorded Classic hashes unchanged; Chapter 1: 26 campaign battles (13 systems, Standard and Hard) hash identically to the code before.
     Normal vs Normal in Deep Tier: totals 54 / 47 / 55 % (baseline 58 / 48 / 55), timeouts 1.4 %, length 12:00, but
     7 cells outside 35-65 % and five cells more than 10 points further from 50 % (within a 48-game cell's noise;
     `BALANCE.md` 10). Hard vs Hard: totals 49 / 66 / 51 %, 3 of 18 cells outside 30-70 %. Hard vs Normal: 94 / 92 / 92
@@ -1388,10 +1388,24 @@ host that is several hours per run. Budget 2-4 runs per content milestone.
     Hard 96 % and 59 % (gate: 50 %). Deep hashes recorded (`ai-micro.test.js`: the Hard Thornkin-Lumen game
     re-recorded, a Normal Thornkin-Forge game of 16 minutes added). Speed: the stress clash and 8 Hard computers in
     Classic not slower (`TEST_PLAN.md`); `npm run shots` within the run-to-run spread.
-  - *Deviations:* the Crane Hall costs 250/250 (the plan's 200/200 left Forge 4 points weaker against Lumen than in
-    Classic; tuned with `aimatch`, `BALANCE.md` 10); Advanced sits in slot 6 instead of 7 (4.0); Hard researches its
-    faction items after its tier-3 structure (7.2 gives no timing), because before that its labs were busy when W/A
-    III opened and only 49 % of its games over 14 minutes reached W/A III.
+  - *Deviations:* Advanced sits in slot 6 instead of 7 (4.0); Hard researches its faction items after its tier-3
+    structure (7.2 gives no timing), because before that its labs were busy when W/A III opened and only 49 % of its
+    games over 14 minutes reached W/A III; Normal's two-base rule waits for 10:00 (`t3Hubs`, completeness pass below).
+  - *Completeness pass (2026-12-23, `BALANCE.md` 10.1).* The first version's Normal gate failed its per-cell rules,
+    put down to noise; 96 games per cell (seeds 25-48 added for Classic and Deep Tier) showed the shifts were real
+    (Tallow Drift Forge-Lumen 61 → 79 %, Ember Basin 43 → 29 %, all on 64x64 maps). Cause: Normal built its tier-3
+    structure as soon as its second base stood (7:20-8:20 on the small maps, in games decided by 11:00). Fixed by
+    timing, as 12.1 risk 3 says: Normal's tier 3 from 10:00 only (`t3Hubs`), and the Crane Hall back at the plan's
+    200/200 (the first version's 250/250 tuning is gone). Also: Hard takes its faction research in the order of its
+    army mix (`resMix`, 7.2, was a fixed list); a `data.test` guard for the 3.1 follow-ups; touch research, the result
+    screen's tech line and the public list's tag in `e2e`; REQUIREMENTS G13 and G14.
+    Final gates: Classic `aimatch --hash` byte-identical (the four commands, 362 games), recorded Classic hashes and
+    Chapter 1 (26 campaign battles, a `campaignsim odds` sample) unchanged. Normal vs Normal in Deep Tier, seeds 1-48:
+    totals 57 / 50 / 54 % (Classic 57 / 49 / 55), 2 cells outside 35-65 % (Classic 1, 2 allowed), none more than 10
+    points further from 50 % (seeds 1-24 alone: 58 / 48 / 55 %, 2 cells outside, Classic 3). Hard vs Hard 51 / 66 / 51
+    %, 3 of 18 cells outside 30-70 %. Hard vs Normal per Hard faction 93 / 89 / 92 % (Classic 93 / 90 / 92). Easy vs
+    Hard 0-428 (4), Easy vs Normal 2-427 (3). W/A III in games over 14 minutes: Normal 83 %, Hard 58 % (gate 50 %).
+    The Normal Deep Tier hash in `ai-micro.test.js` re-recorded.
   The sim version changes, so the deploy ends running online games once (decision 13).
 - Next: automation A1 (patrol and guard, `AUTOMATION.md` 9), then M4.
 

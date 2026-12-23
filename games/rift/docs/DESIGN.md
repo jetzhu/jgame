@@ -496,7 +496,7 @@ rules a human must follow. It is a layered, script-plus-rules AI (standard for R
   items, 1 for Weapons and Armor I-II), and an item with a faction, requirements, tier or Deep Tier marker is checked
   with `canResearch`: a closed one is passed over, one that only lacks money waits (a Deep Tier one also reserves
   its cost, like a structure, so the army spends around it). Tier 3 (M3, 7.2): the faction's `t3` structure is
-  built once, when the computer has two finished main bases, or from `lv.t3At` on (Normal 10:00 with a bank of
+  built once, when the computer has two finished main bases (from `lv.t3Hubs` on: Normal 10:00, Hard at once), or from `lv.t3At` on (Normal 10:00 with a bank of
   300 ore and 250 flux; Hard 9:00 with that bank or an army within a tenth of its nearest foe's). `lv.res` lists W/A
   III and the faction research after W/A I-II: Normal researches W/A III and one faction item, Hard W/A III and
   every faction item, in the order of its army mix (`resMix`: the item improving the most army value first); on both, research other than W/A waits for the tier-3 structure (`resT3`, at tier 3 only), so

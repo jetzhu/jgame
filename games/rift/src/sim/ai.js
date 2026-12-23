@@ -21,29 +21,32 @@ const LV = {
     first: sec(480), need: 900, ratio: 0, stage: false, group: 99, expandAt: -1, maxHubs: 1, retreat: false, micro: false,
     towers: 1, towerAt: sec(420), resAt: sec(600), res: ['w1'], resArmy: 0, margin: 2, perProd: 1, bank: 400,
     rebuildHub: true, workerDefense: false, expandPow: 8, recallPct: 60, adapt: 1, period: AI_PERIOD.easy, prodUp: 100, workUp: 100,
-    tier: 3, fxHard: false, t3At: -1, t3Bank: false, resT3: true, resMix: false,
+    tier: 3, fxHard: false, t3At: -1, t3Hubs: -1, t3Bank: false, resT3: true, resMix: false,
   },
   normal: {
     perBase: 16, maxWorkers: 52, perExt: 3, maxExt: 6, extAt: 0, maxProd: 7, prodPerHub: 3, qdepth: 2,
     first: sec(300), need: 1300, ratio: 13, stage: true, group: 4, expandAt: sec(330), maxHubs: 3, retreat: true, micro: false,
     towers: 9, towerAt: sec(240), resAt: 0, res: ['w1', 'a1', 'w2', 'a2', 'w3', 'a3', 'f_barrels', 't_bark', 'l_resonant'], resArmy: 16, margin: 3, perProd: 2, bank: 260,
     rebuildHub: true, workerDefense: true, expandPow: 8, recallPct: 35, adapt: 1, period: AI_PERIOD.normal, prodUp: 100, workUp: 100,
-    tier: 3, fxHard: false, t3At: sec(600), t3Bank: true, resT3: true, resMix: false,
+    tier: 3, fxHard: false, t3At: sec(600), t3Hubs: sec(600), t3Bank: true, resT3: true, resMix: false,
   },
   hard: {
     perBase: 17, maxWorkers: 64, perExt: 3, maxExt: 8, extAt: 0, maxProd: 10, prodPerHub: 4, qdepth: 2,
     first: sec(300), need: 1300, ratio: 13, stage: true, group: 4, expandAt: sec(300), maxHubs: 4, retreat: true, micro: true,
     towers: 9, towerAt: sec(240), resAt: 0, res: ['w1', 'a1', 'w2', 'a2', 'w3', 'a3', 'f_barrels', 'f_burner', 't_bark', 't_wings', 'l_resonant', 'l_skysail'], resArmy: 16, margin: 3, perProd: 2, bank: 220,
     rebuildHub: true, workerDefense: true, expandPow: 14, recallPct: 35, adapt: 2, period: AI_PERIOD.hard, prodUp: 100, workUp: 100,
-    tier: 3, fxHard: true, t3At: sec(540), t3Bank: false, resT3: true, resMix: true,
+    tier: 3, fxHard: true, t3At: sec(540), t3Hubs: 0, t3Bank: false, resT3: true, resMix: true,
   },
 };
 
 // Deep Tier (docs/ADVANCED.md 7.2; only in a Deep Tier game, never on Easy, which always plays Classic): res lists
 // Weapons and Armor III and the faction research after the Classic keys (a key of a higher tier than the computer's,
 // or of another faction, is passed over, so a Classic game researches exactly as before). The tier-3 structure is
-// built once the computer has two finished main bases, or from t3At on: Normal (t3Bank) with a bank of 300 ore and
-// 250 flux, Hard with that bank or when its army is about even with its nearest foe's (within a tenth) or ahead.
+// built once the computer has two finished main bases (from t3Hubs on: Normal 10:00, Hard at once), or from t3At on:
+// Normal (t3Bank) with a bank of 300 ore and 250 flux, Hard with that bank or when its army is about even with its
+// nearest foe's (within a tenth) or ahead. Normal waits until 10:00 because its second base stands at about 7:30 on
+// the small maps, where its games are decided by 11:00: a tier-3 structure then was money taken from the deciding
+// army, and it moved the 64x64 cells by up to 19 points (docs/BALANCE.md 10).
 // resT3: research other than Weapons and Armor waits for the tier-3 structure, so the lab is free for W/A III when it
 // opens (Normal lists one faction item, Hard all of them). resMix (Hard): the faction items are taken in the order of
 // its army mix, the one improving the most army value first (ties in list order); Weapons and Armor keep their place.
@@ -598,12 +601,13 @@ function structures(ctx) {
   }
 }
 
-/** time for the tier-3 structure (7.2): two finished main bases, or from lv.t3At on with a bank of 300 ore and 250
- *  flux (Normal), or with that bank or an army within a tenth of its nearest foe's or stronger (Hard) */
+/** time for the tier-3 structure (7.2): two finished main bases (from lv.t3Hubs on), or from lv.t3At on with a bank
+ *  of 300 ore and 250 flux (Normal), or with that bank or an army within a tenth of its nearest foe's or stronger (Hard) */
 function t3Time(ctx) {
   const { game, lv, S, pl, res } = ctx;
-  if (S.hubs.length >= 2) return true;
-  if (lv.t3At < 0 || game.tick < lv.t3At) return false;
+  if (lv.t3At < 0) return false;
+  if (S.hubs.length >= 2 && game.tick >= lv.t3Hubs) return true;
+  if (game.tick < lv.t3At) return false;
   const bank = pl.ore - res.ore >= 300 && pl.flux - res.flux >= 250;
   if (lv.t3Bank) return bank;
   // Hard: even (within a tenth) or ahead of its nearest foe, or floating the same bank
