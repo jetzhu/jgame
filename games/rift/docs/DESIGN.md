@@ -426,11 +426,13 @@ rules a human must follow. It is a layered, script-plus-rules AI (standard for R
      (so a Lancer prefers armour, Weapons upgrades count). A target stops taking shooters once the next volley
      assigned to it already kills it (health + 1/8), so the rest of the army takes the next target instead of
      overkilling. The current target gets a quarter more score (no flip-flopping). Ranged units look one tile past
-     their range. Melee units (since Deep Tier M2) look three tiles past their reach, but only at enemies they can
-     catch: slower than themselves, melee as well, or already touching (a Thrasher no longer runs after a Lancer
-     that kites it); a target's score is divided by one plus a third per tile of walk (three quarters at 1 tile,
-     half at 3), and towers and workers only when touched. Enemy
-     workers count only when no armed enemy is in reach, so raiding units kill workers before structures.
+     their range. Melee units (since Deep Tier M2, with `fxHard`) look three tiles past their reach, but only at
+     enemies they can catch (slower than themselves, melee as well, or already touching: a Thrasher no longer runs
+     after a Lancer that kites it) and can walk to in a straight line (`lineWalkable`: not around a cliff or a
+     wall). A target's score is divided by one plus a third per tile of walk (three quarters at 1 tile, half at
+     3), a unit still walking to its target does not count towards the volley that kills it (a shooter in range
+     takes it instead of waiting), and towers and workers count only when touched. Enemy workers count only when
+     no armed enemy is in reach, so raiding units kill workers before structures.
   2. *No chasing into towers.* A target under an enemy tower that the unit is not already under is skipped unless
      its side of the local fight (armed units within 8 tiles; a tower counts 250) is at least 1.5 times the other.
   3. *Healing.* A unit that heals (Thornkin regenerate, Lumen shields recharge 7 s after the last hit, a Forge
@@ -452,14 +454,19 @@ rules a human must follow. It is a layered, script-plus-rules AI (standard for R
      health that a ranged enemy is aiming at steps 1.5 tiles straight away from that enemy while it reloads (more
      than 6 ticks to go), and regenerates; the shooter must walk after it or pick another target.
   7. *Thornkin: keeping pace* (`FX.thorn.hard.pace`). A melee unit closing in on an enemy **melee** unit (a front
-     line of Wardens, Thrashers or Skitters) that it does not touch yet falls back 2 tiles towards its friends when it
-     is more than 3 tiles closer to the target than they are (their centre within 12 tiles, weighted by power), so it
-     arrives with them instead of alone. Against a ranged target it does not wait: under fire that costs more than
-     arriving early (pacing against every target cost Hard Thornkin 13 points against Normal Forge).
+     line of Wardens, Thrashers or Skitters) or an enemy **worker** (its short reach makes it melee too; a mineral
+     line lies inside the enemy's base, by its army and towers) that it does not touch yet falls back 2 tiles towards
+     its friends when it is more than 3 tiles closer to the target than they are (their centre within 12 tiles,
+     weighted by power), so it arrives with them instead of alone. In real games most pace moves are before
+     workers; leaving workers out cost Hard Thornkin about 6 points against Normal Lumen and 2 against Normal Forge
+     (`BALANCE.md` 9). Against a ranged combat unit it does not wait: under fire that costs more than arriving early
+     (pacing against every target cost Hard Thornkin 13 points against Normal Forge).
   *Thornkin composition on Hard* (`FX.thorn.hard.mix`): Spitters 40, Thrashers 50, Wasps 10 and no Skitters
   (Normal and Easy keep Skitters 30, Spitters 35, Thrashers 25, Wasps 10). Against focus fire without overkill,
-  Skitters (45 health) die before they reach anything. Rules 6 and 7 and this mix are the Thornkin Hard doctrine (`FX.thorn.hard`);
-  the `aiTune` key `fxHard: false` leaves it out (the campaign's Apex commander, `CAMPAIGN.md` 9.3).
+  Skitters (45 health) die before they reach anything. Rules 6 and 7 and this mix are the Thornkin Hard
+  doctrine (`FX.thorn.hard`). The `aiTune` key `fxHard: false` makes Hard play exactly as before M2: no doctrine and
+  no melee look past the weapon (the campaign's Apex commander, so Chapter 1 keeps its tuned numbers; `CAMPAIGN.md`
+  9.3).
   Army-level rules of Hard: in an attack it pulls the wave back as soon as it is clearly outnumbered (wave power
   under 70 % of the enemy units and towers within 11 tiles; Normal also waits until half the wave is lost), and
   against a raid away from the main base (more than 12 tiles) that is stronger than its whole army, it walks
@@ -468,8 +475,8 @@ rules a human must follow. It is a layered, script-plus-rules AI (standard for R
   Why the Thornkin rules (2026-12-22, `BALANCE.md` 9): before them Hard Thornkin lost 94 % of games against Hard
   Forge and 84 % against Hard Lumen. The cause was the other side's focus fire, which picked off Skitters on the
   way in and Spitters behind the melee line; Thornkin's own tactics changed almost nothing. Composition and stepping
-  out brought both pairings near 50 %; keeping pace (against melee only) also keeps Hard Thornkin's results against
-  Normal at least as good as before.
+  out brought both pairings near 50 %; keeping pace (against melee units and workers only) also keeps Hard
+  Thornkin's results against Normal at least as good as before (87 → 90 %).
   Measured, 2026-12-21: battle experiments (equal-cost armies of the three factions meeting on open ground, 72
   battles, one side with tactics) left the side with tactics 19 % of its army against 4 % (none: 10 % against 9 %).
   In whole games (`aimatch --all hard --vs normal`) see the table in `docs/BACKLOG.md` "Hard computer player".
@@ -479,8 +486,8 @@ rules a human must follow. It is a layered, script-plus-rules AI (standard for R
   and every train choice also asks `trainBlock` (Deep Tier, limits). Research goes only to the structure that offers
   it (`upgradeAt`), never above the computer's tier (`upgradeTier`: 3 for `tier: 3` items, 2 for other Deep Tier
   items, 1 for Weapons and Armor I-II), and an item with a faction, requirements, tier or Deep Tier marker is checked
-  with `canResearch`: a closed one is passed over, one that only lacks money is saved for. Unit tactics read effective types (`e.T`) and skip units without a weapon; `close: true` makes a
-  short-range unit count as melee.
+  with `canResearch`: a closed one is passed over, one that only lacks money is saved for. Unit tactics read
+  effective types (`e.T`) and skip units without a weapon; `close: true` makes a short-range unit count as melee.
 * **Not used:** computer players never salvage and never cast a Rift Pulse (2.2.2). The AI reads the whole state and
   does not use fog of war, so a pulse would give it nothing.
 

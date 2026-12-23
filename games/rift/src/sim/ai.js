@@ -48,9 +48,10 @@ const LV = {
 //   workUp   the same for workers at the hubs
 //   tier     the highest tech tier the computer uses in a Deep Tier game (docs/ADVANCED.md 3.12): 1 = the Classic
 //            roster, 2 = also the tier-2.5 units, 3 = everything (default). Easy and Classic games are always 1.
-//   fxHard   Hard only: false leaves out the faction's Hard doctrine (FX[faction].hard: today Thornkin's mix without
-//            Skitters, stepping out to regenerate and keeping pace; docs/BALANCE.md 9). The campaign's Apex commander
-//            plays without it, so Chapter 1's finale keeps the balance it was tuned for (docs/CAMPAIGN.md 9.3).
+//   fxHard   Hard only: false makes Hard play exactly as before Deep Tier M2: no melee target look (unit tactics,
+//            rule 1) and no faction doctrine (FX[faction].hard: today Thornkin's mix without Skitters, stepping out
+//            to regenerate and keeping pace; docs/BALANCE.md 9). The campaign's Apex commander plays without it, so
+//            Chapter 1's finale stays as it was tuned (docs/CAMPAIGN.md 9.3).
 export const AI_TUNE_KEYS = ['first', 'need', 'ratio', 'stage', 'group', 'maxWorkers', 'maxProd', 'maxHubs', 'expandAt', 'towers', 'towerAt', 'bank', 'retreat', 'period', 'prodUp', 'workUp', 'tier', 'fxHard'];
 const TUNE_MIN = -1, TUNE_MAX = 1000000;
 const TUNE_RANGE = { period: [1, 1200], prodUp: [1, 100], workUp: [1, 100], tier: [1, 3] }; // keys with their own range
@@ -92,8 +93,9 @@ const FX = {
     arm: { t_ravager: 10, t_skitter: -10 },
     light: { t_ravager: 10 },
     // Hard (lv.micro) fights another way (docs/BALANCE.md 9): no Skitters, which focus fire picks off before they
-    // reach anything; a melee unit closing in on an enemy melee unit keeps pace with the army (unit tactics, rule 7); a Spitter below `dodge` % of
-    // its health steps away from a shooter (usually out of its reach) while it reloads and regenerates (rule 6)
+    // reach anything; a melee unit closing in on an enemy melee unit or worker keeps pace with the army (unit
+    // tactics, rule 7); a Spitter below `dodge` % of its health steps away from a shooter (usually out of its reach)
+    // while it reloads and regenerates (rule 6)
     hard: { mix: { t_skitter: 0, t_spitter: 40, t_ravager: 50, t_wasp: 10 }, pace: true, dodge: 70 },
   },
   lumen: {
@@ -1145,10 +1147,11 @@ function workerDefense(ctx, tx, ty) {
 //   1. focus fire: every engaged unit takes the enemy in its reach that dies fastest for the threat it poses (damage
 //      per second and cost over effective health, times the unit's own per-shot damage after armour, shields and
 //      bonuses), and stops adding to a target that the next volley already kills (no gross overkill). A ranged unit
-//      looks one tile past its range. A melee unit looks three tiles past its reach, but only at enemies it can
-//      catch (slower than itself, or melee too, or already touching), and a target's score is divided by one
-//      plus a third per tile of walk (3/4 at 1 tile, 1/2 at 3); towers and workers only when it touches them. Enemy workers count only when no armed enemy is in
-//      reach (raids kill workers before structures).
+//      looks one tile past its range. With the Hard doctrine (fxHard) a melee unit looks three tiles past its reach,
+//      but only at enemies it can catch (slower than itself, or melee too, or already touching) and walk straight
+//      to; a target's score is divided by one plus a third per tile of walk (3/4 at 1 tile, 1/2 at 3), and a unit
+//      still walking does not count towards the kill. Towers and workers only when it touches them. Enemy workers
+//      count only when no armed enemy is in reach (raids kill workers before structures).
 //   2. no chasing into towers: a target under an enemy tower that the unit is not already under is skipped unless
 //      the unit's side of the local fight is clearly stronger.
 //   3. healing: a badly damaged unit that heals (Thornkin regenerate, Lumen shields recharge, Forge machines get an
@@ -1158,10 +1161,12 @@ function workerDefense(ctx, tx, ty) {
 //   4. kiting: a ranged unit chased by a melee unit that is no faster steps back while its weapon reloads.
 //   5. spreading: a ranged unit that a splash weapon is aiming at steps away from its close neighbours while reloading.
 //   6. (Thornkin, FX.thorn.hard) a hurt Spitter (below `dodge` % of its health) that a ranged enemy aims at steps
-//      STEP straight away from that enemy while it reloads (usually out of its reach), and regenerates.
-//   7. (Thornkin) a melee unit closing in on an enemy melee unit (a front line) does not run more than PACE_LEAD
-//      ahead of the army around it: it falls back towards its friends and arrives with them. Not against ranged
-//      targets: there waiting under fire costs more than arriving early (Hard vs Normal Forge, BALANCE.md 9).
+//      straight away from that enemy (STEP far) while it reloads, usually out of its reach, and regenerates.
+//   7. (Thornkin) a melee unit closing in on an enemy melee unit (a front line) or worker (short reach makes it
+//      "melee": a mineral line, inside the enemy's base) does not run more than PACE_LEAD ahead of the army around
+//      it: it falls back towards its friends and arrives with them. Not against ranged combat units: there waiting
+//      under fire costs more than arriving early (BALANCE.md 9). Pacing before workers wins about 6 points against
+//      Normal Lumen and 2 against Normal Forge (BALANCE.md 9, review fixes).
 //   Hard Thornkin also train no Skitters (FX.thorn.hard.mix): against focus fire they die before they reach anything.
 // Army-level rules for Hard are elsewhere: the pull back when outnumbered in attack(), holding at home against a
 // stronger raid (army(), holdHome()).
@@ -1279,7 +1284,8 @@ function tactics(ctx) {
     if (!cur && tick - u.lastHit >= sec(2)) continue; // not in a fight
     const U = TYPES[u.t], w = u.T.weapon, fu = F[u.t];
     if (!w) continue; // every army unit is armed (scan); a guard, as an exception here would stop every client
-    const reach = w.range + (fu.melee ? REACH_MELEE : REACH_RANGED);
+    // a melee unit looks past its weapon only with the Hard doctrine (fxHard; the campaign's Apex plays as before M2)
+    const reach = w.range + (fu.melee ? (ctx.lv.fxHard ? REACH_MELEE : 0) : REACH_RANGED);
     // one look around: targets in reach (and how far), threats, local strength, melee and splash attackers aiming at
     // it, the nearest ranged attacker aiming at it, neighbours
     const armed = [], gaps = [], workers = [];
@@ -1317,8 +1323,9 @@ function tactics(ctx) {
         }
         if (!fe.melee && curTarget(e) === u.id && (!shot || g < sg)) { shot = e; sg = g; }
       }
-      // a melee unit takes a target beyond its weapon only if it can catch it: slower than itself, or melee as well
-      if (canHitT(w, e) && g <= reach && (!fu.melee || g <= w.range || e.T.speed < u.T.speed || fe.melee)) { armed.push(e); gaps.push(g); }
+      // a melee unit takes a target beyond its weapon only if it can catch it (slower than itself, or melee as well)
+      // and can walk straight to it (not around a cliff or a wall)
+      if (canHitT(w, e) && g <= reach && (!fu.melee || g <= w.range || ((e.T.speed < u.T.speed || fe.melee) && lineWalkable(game.P, u.x, u.y, e.x, e.y)))) { armed.push(e); gaps.push(g); }
     });
 
     // 3. pull a badly damaged unit that heals out of the fight (not when a faster melee unit is on it)
@@ -1348,9 +1355,9 @@ function tactics(ctx) {
       if (p) { aside.push([u, p]); continue; }
     }
 
-    // 7. (Thornkin) a melee unit closing in on an enemy melee unit keeps pace with the army around it: when it is
-    // more than PACE_LEAD closer to the target than its friends within 12 tiles (their centre, weighted by power), it
-    // falls back towards them instead of arriving alone
+    // 7. (Thornkin) a melee unit closing in on an enemy melee unit or worker keeps pace with the army around it: when
+    // it is more than PACE_LEAD closer to the target than its friends within 12 tiles (their centre, weighted by
+    // power), it falls back towards them instead of arriving alone
     if (hard && hard.pace && fu.melee && cur) {
       const ct = entity(game, cur);
       if (ct && F[ct.t].melee && gap(u, ct) > w.range + TILE / 2) {
@@ -1375,7 +1382,7 @@ function tactics(ctx) {
     const list = armed.length ? armed : workers;
     if (!list.length) continue;
     const strong = mine * 10 >= theirs * 15;
-    let best = null, bs = -1, keep = false;
+    let best = null, bs = -1, keep = false, bi = -1;
     for (let i = 0; i < list.length; i++) {
       const t = list[i];
       if (!strong && !F[t.t].tower) {
@@ -1390,10 +1397,11 @@ function tactics(ctx) {
       // melee: a target beyond the weapon is worth less for the walk: divided by 1 + a third per tile
       if (fu.melee && list === armed && gaps[i] > w.range) sc = Math.floor((sc * 3 * TILE) / (3 * TILE + gaps[i] - w.range));
       if (t.id === cur) sc += sc >> 2; // stick to the current target unless another is clearly better
-      if (sc > bs) { bs = sc; best = r; keep = t.id === cur; }
+      if (sc > bs) { bs = sc; best = r; keep = t.id === cur; bi = i; }
     }
     if (!best) continue;
-    best.asg += shotOn(game, u, best.t);
+    // a melee unit still walking to its target does not claim the kill: a shooter in range may take it first
+    if (!(fu.melee && list === armed && gaps[bi] > w.range)) best.asg += shotOn(game, u, best.t);
     if (keep) continue;
     let ids = plan.get(best.t.id);
     if (!ids) { ids = []; plan.set(best.t.id, ids); }

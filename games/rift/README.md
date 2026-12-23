@@ -10,7 +10,7 @@ other unit can, and nobody walks through another player's). A main base can spen
 shows every enemy unit and structure as a plain dot for 10 seconds (where, not what), to finish off an opponent who
 lost their base and hides what is left. Play single player against 1–7 computer players
 (Easy, Normal, Hard; Hard also fights with its units: focus fire, healing retreats, kiting, and for Thornkin a
-Skitter-free army that meets a melee line together), or online with 2–8 seats mixing friends and computer players in any team
+Skitter-free army that arrives together), or online with 2–8 seats mixing friends and computer players in any team
 split.
 All factions, units, art, maps and sounds are original.
 

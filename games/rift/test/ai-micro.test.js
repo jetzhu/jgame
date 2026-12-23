@@ -5,6 +5,8 @@ import assert from 'node:assert/strict';
 import { createGame, applyCommand, step, hashGame, _test, TYPES } from '../src/sim/game.js';
 import { newAi, tacticsOnly } from '../src/sim/ai.js';
 import { TILE } from '../src/sim/math.js';
+import { setRect } from '../src/sim/path.js';
+import { buildBattle, fixtureState } from '../src/campaign/setup.js';
 import { newGame, unit, building, clearUnits, arena } from './sim-helpers.js';
 
 const MIN = 1200;
@@ -216,14 +218,80 @@ test('a melee unit does not go for an enemy as fast as itself that it does not t
   assert.equal(t2, l2.id, JSON.stringify(cmds2));
 });
 
-test('a melee unit takes a tower only when it touches it', () => {
+test('a melee unit takes a tower or a worker only when it touches it', () => {
+  // in a fight (hit just now) with nothing else around: a tower or a worker within its look is not walked to
+  for (const [type, isBuilding, dx] of [['f_turret', true, 2], ['f_worker', false, 3]]) {
+    const { g, ai, ax, ay } = setup('thorn', 'forge');
+    const th = unit(g, 't_ravager', 0, ax + 4, ay + 6);
+    if (isBuilding) building(g, type, 1, ax + 4 + dx, ay + 5); else unit(g, type, 1, ax + 4 + dx, ay + 6); // 1.5-2 tiles off
+    th.lastHit = g.tick + 1;
+    const cmds = tactics(g, ai);
+    assert.ok(!sentAt(cmds, th), `${type}: ${JSON.stringify(cmds)}`);
+  }
+});
+
+test('a melee unit takes the enemy it touches over a slightly weaker one it would walk two tiles to', () => {
   const { g, ai, ax, ay } = setup('thorn', 'forge');
   const th = unit(g, 't_ravager', 0, ax + 4, ay + 6);
-  const foe = unit(g, 'f_walker', 1, ax + 4, ay + 8); // touching
-  building(g, 'f_turret', 1, ax + 6, ay + 4); // about 1.5 tiles off: within its look, but not touched
-  th.target = foe.id;
+  const far = unit(g, 'f_rifle', 1, ax + 7, ay + 6); // about 2 tiles past its reach, slower: catchable
+  const near = unit(g, 'f_rifle', 1, ax + 4, ay + 7); // touching
+  far.hp = Math.floor((near.hp * 4) / 5); // the better target, were it not for the walk
+  th.lastHit = g.tick + 1;
   const cmds = tactics(g, ai);
-  assert.ok(!sentAt(cmds, th) || sentAt(cmds, th) === foe.id, JSON.stringify(cmds));
+  assert.equal(sentAt(cmds, th), near.id, JSON.stringify(cmds));
+});
+
+test('a melee unit does not walk around a wall to an enemy that is close in a straight line', () => {
+  const { g, ai, ax, ay } = setup('thorn', 'forge');
+  const th = unit(g, 't_ravager', 0, ax + 4, ay + 6);
+  const soft = unit(g, 'f_rifle', 1, ax + 6, ay + 6); // the best target 2 tiles off, behind a wall
+  soft.hp = 12;
+  setRect(g.P, ax + 5, ay + 2, 1, 9, true); // a wall 9 tiles long between them
+  th.lastHit = g.tick + 1;
+  const cmds = tactics(g, ai);
+  assert.ok(!sentAt(cmds, th), JSON.stringify(cmds));
+  // without the wall it goes
+  const open = setup('thorn', 'forge');
+  const th2 = unit(open.g, 't_ravager', 0, open.ax + 4, open.ay + 6);
+  unit(open.g, 'f_rifle', 1, open.ax + 6, open.ay + 6).hp = 12;
+  th2.lastHit = open.g.tick + 1;
+  assert.ok(sentAt(tactics(open.g, open.ai), th2));
+});
+
+test('a melee unit still walking to its target leaves the kill to a shooter in range', () => {
+  const { g, ai, ax, ay } = setup('thorn', 'forge');
+  const th = unit(g, 't_ravager', 0, ax + 4, ay + 6); // processed first (lower id)
+  const sp = unit(g, 't_spitter', 0, ax + 4, ay + 9);
+  const weak = unit(g, 'f_rifle', 1, ax + 7, ay + 7); // ~2.4 tiles past the Thrasher's reach; one Spitter shot kills it
+  weak.hp = 10;
+  const full = unit(g, 'f_rifle', 1, ax + 8, ay + 10); // in the Spitter's range only
+  th.target = full.id; sp.target = full.id; th.cd = 30; sp.cd = 30;
+  const cmds = tactics(g, ai);
+  assert.equal(sentAt(cmds, th), weak.id, JSON.stringify(cmds));
+  assert.equal(sentAt(cmds, sp), weak.id, 'the Spitter is not kept off the weak Rifleman by the Thrasher walking there');
+});
+
+test('the campaign\'s Apex (fxHard: false) plays Hard as before M2: a melee unit takes only enemies it touches', () => {
+  const { g, ai, ax, ay } = setup('thorn', 'forge');
+  ai.lv.fxHard = false;
+  const th = unit(g, 't_ravager', 0, ax + 4, ay + 6);
+  const far = unit(g, 'f_walker', 1, ax + 10, ay + 6);
+  unit(g, 'f_rifle', 1, ax + 6, ay + 4).hp = 12; // the target the doctrine's look would take
+  th.target = far.id;
+  assert.ok(!sentAt(tactics(g, ai), th));
+});
+
+test('the Chapter 1 finale (Deepbriar, Apex) plays exactly as before Deep Tier M2 (recorded hashes)', () => {
+  // recorded with the code from before M2 (ccd5e21): the two-door finale, the commander's seat a Normal computer
+  // player as in campaignsim. Chapter 1 keeps its tuned numbers (docs/CAMPAIGN.md 9.3).
+  const N = ['cinder', 'tallow', 'brink', 'sunder', 'rootfall'];
+  const { setup: s0 } = buildBattle(fixtureState({ hold: [...N, 'gate'], bloom: 1, gather: 0, seed: 1 }), { op: 'assault', sys: 'deepbriar' });
+  const setupDef = structuredClone(s0);
+  setupDef.players[0].ai = 'normal';
+  const g = createGame(setupDef);
+  const got = [];
+  while (!g.over && g.tick < 8 * MIN) { step(g); if (g.tick % (2 * MIN) === 0) got.push(hashGame(g)); }
+  assert.deepEqual(got, [2537857013, 3091038325, 2838581434, 1205674437]);
 });
 
 /**
@@ -241,7 +309,7 @@ function paceCase(ahead, foeType = 'l_warden') {
   return { ...s, lead, foe, back };
 }
 
-test('Hard Thornkin: a melee unit that ran ahead of its army towards a melee front line falls back to it', () => {
+test('Hard Thornkin: a melee unit that ran ahead of its army towards a melee front line or a worker falls back to it', () => {
   const { g, ai, lead, back } = paceCase(7);
   const off = paceCase(7);
   off.ai.lv.fxHard = false;
@@ -260,6 +328,11 @@ test('Hard Thornkin: a melee unit that ran ahead of its army towards a melee fro
   const ranged = paceCase(7, 'l_lancer');
   const r = tactics(ranged.g, ranged.ai);
   assert.ok(!r.some((c) => c.t === 'move' && c.ids.includes(ranged.lead.id)), JSON.stringify(r));
+  // a worker is (its short reach makes it "melee"): a lone unit does not run into the enemy's mineral line ahead of
+  // its army (BALANCE.md 9: worth about 6 points against Normal Lumen)
+  const wk = paceCase(7, 'l_worker');
+  const k = tactics(wk.g, wk.ai);
+  assert.ok(k.some((c) => c.t === 'move' && c.ids.includes(wk.lead.id)), JSON.stringify(k));
 });
 
 test('pacing is Thornkin\'s: a Lumen Warden ahead of its army keeps going', () => {
@@ -325,12 +398,16 @@ test('Easy and Normal play exactly as before the Hard tactics (recorded hashes)'
   }
 });
 
-test('Hard plays as recorded (Deep Tier M2, Classic): later milestones must not change these', () => {
-  // recorded 2026-12-22 after the Hard close-range tactics (docs/ADVANCED.md M2). Re-record only with an intended
-  // change to the Hard computer player or to the Classic rules, and say so in docs/BALANCE.md.
+test('Hard plays as recorded (Deep Tier M2, Classic and Deep Tier): later milestones must not change these', () => {
+  // recorded 2026-12-22 after the Hard close-range tactics and their review fixes (docs/ADVANCED.md M2). Re-record
+  // only with an intended change to the Hard computer player or to the rules, and say so in docs/BALANCE.md. The two
+  // 12-minute Thornkin-Lumen games change when pacing (rule 7) is off or leaves out workers.
+  const tl = [{ faction: 'thorn', ai: 'hard' }, { faction: 'lumen', ai: 'hard' }];
   const cases = [
-    [{ seed: 31, map: 'duel', players: [{ faction: 'thorn', ai: 'hard' }, { faction: 'forge', ai: 'hard' }] }, 8, [3133795348, 3447947009, 2894267756, 1962098535]],
+    [{ seed: 31, map: 'duel', players: [{ faction: 'thorn', ai: 'hard' }, { faction: 'forge', ai: 'hard' }] }, 8, [3133795348, 3447947009, 2894267756, 189833893]],
     [{ seed: 32, map: 'crossing', players: [{ faction: 'lumen', ai: 'hard' }, { faction: 'thorn', ai: 'normal' }] }, 8, [1779491691, 90936953, 4154115554, 1339320938]],
+    [{ seed: 37, map: 'crossing', players: tl }, 12, [1875813429, 2435357944, 2957560645, 1353597349, 2504960837, 3151568622]],
+    [{ seed: 37, map: 'crossing', tech: 'deep', players: tl }, 12, [3615765132, 3467682157, 3890539708, 784807016, 3875157392, 1373735303]],
   ];
   for (const [setupDef, min, want] of cases) {
     const g = createGame(setupDef);

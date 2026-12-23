@@ -19,7 +19,7 @@ None of them need a network or a browser.
 | Commands | `test/commands.test.js` | foreign ownership ignored; garbage input never throws or changes state; train validation; system AI takeover, and its release by `{t:'human'}` (system seat only, `aiRelease`, the seat can be covered again); a `NetSession` hands both events to the HUD although `step()` clears `game.events`; surrender; victory and teams | N5, G8, G9, P3, P6 |
 | Determinism | `test/determinism.test.js` | identical hashes from identical inputs (including AI games, a Deep Tier AI game, and a seat covered by a computer then released); every number in the state is an integer after a long game, and in a Deep Tier game also every effective type (`e.T`, `game.eff`, which the walk cannot see otherwise) | N1 |
 | AI | `test/ai.test.js` | each faction's Normal AI beats an idle opponent; AI-vs-AI games end; Hard beats Easy in most seeds; 4-player free-for-all runs clean; 8 computers mine, build and train on every 8-player map | P4 |
-| AI tactics | `test/ai-micro.test.js` | Hard's unit tactics on small setups: focus fire with just enough damage on a dying enemy (the rest take the next target), a damaged unit that heals walks out and comes back healed (Lumen as soon as its shields are full; a Forge machine walks to a nearby base and is repaired by an engineer, and far from a base stays), one that cannot heal or would be run down stays, kiting a melee chaser while reloading, stepping away from neighbours when a splash weapon aims at it; melee target choice (Deep Tier M2: a weaker enemy it can catch a few tiles away, not an equally fast ranged one it does not touch, a tower only when touched); Hard Thornkin's doctrine (a melee unit ahead of its army falls back before a melee line, not before a ranged target, and Lumen's does not; a hurt Spitter under ranged fire steps out of reach while reloading, not when healthy or about to fire, and not a Lumen unit; no Skitters trained); Easy and Normal replay recorded hashes (unchanged); Hard replays recorded hashes (re-recorded in M2); Hard against Hard is deterministic with integer memory, and units pulled out of a real fight come back with at least twice their health | P4 |
+| AI tactics | `test/ai-micro.test.js` | Hard's unit tactics on small setups: focus fire with just enough damage on a dying enemy (the rest take the next target), a damaged unit that heals walks out and comes back healed (Lumen as soon as its shields are full; a Forge machine walks to a nearby base and is repaired by an engineer, and far from a base stays), one that cannot heal or would be run down stays, kiting a melee chaser while reloading, stepping away from neighbours when a splash weapon aims at it; melee target choice (Deep Tier M2: a weaker enemy it can catch a few tiles away, not an equally fast ranged one it does not touch, not one behind a wall, a tower or a worker only when touched, a touching enemy over a slightly weaker one two tiles away, a walker leaves the kill to a shooter in range, and none of it for the campaign's Apex, `fxHard: false`); Hard Thornkin's doctrine (a melee unit ahead of its army falls back before a melee line, not before a ranged target or a worker, and Lumen's does not; a hurt Spitter under ranged fire steps out of reach while reloading, not when healthy or about to fire, and not a Lumen unit; no Skitters trained); Easy and Normal replay recorded hashes (unchanged); Hard replays recorded hashes (four games: two Classic of 8 minutes, a Classic and a Deep Tier Thornkin-Lumen game of 12 minutes that pacing changes); the Chapter 1 finale (Deepbriar, Apex) replays the hashes of the code before M2; Hard against Hard is deterministic with integer memory, and units pulled out of a real fight come back with at least twice their health | P4 |
 | Rooms | `test/rooms.test.js` | lobby, seats (8-seat rooms with 8 colours and teams, computers numbered by seat, the people limit on a shrinking map), validation, start and seat mapping, turn relay with the seat stamped by the server (no spoofing), client commands in `SYSTEM_CMDS` dropped (also `human`), rate limits, rejoin with history within 60 s with "lost connection" / "is back" notes, a computer covering a seat after 60 s and the owner token reclaiming it (also after the identity was deleted, from a new page; released once with `{t:'human'}`), leave is permanent, one player's `over` cannot end a game while a seat waits for its owner (the owner reports too, a report from before the drop counts, the claim ends with the room), the people limit (map players + 1, a covered seat counts, players who left a finished room do not), the list with running public games, watcher chat isolation, the host's public toggle, spectators, desync detection, chat, cleanup. Restarts (`RoomStore` in a temp dir): a restart restores the same turn, history, setup, seats and the commands queued at shutdown, the restart note, the room listed again, paused until every player is back (no turn, no computer), then the first live turn follows the history, twice over; the 60 s grace then a computer covering the absent seat (claimable, also across a second restart); another simulation version refused for the seat, for watching and for a lobby (a new identity, the seat untouched) while the same version resumes; 0600 files in a 0700 dir, lobbies and finished games leave no files, an expired restored game removes them; a torn last line ignored and cut off, a bad line or a gap ending the log there; pruning of files older than 24 h, orphan logs, temp files and broken or unknown headers; a hub without a store writes nothing and stops on shutdown. The tech setting: Classic by default, host and lobby only, `bad-tech`, listed, a Classic start setup without a `tech` key and a Deep Tier one with it; restored after a restart, and a header whose `tech` is unknown or disagrees with its setup is dropped | P2, P3, P5, P6, P9, P10, N3, N4, N5, N7, N8 |
 | Server | `test/server.test.js` | `server.js` on a random port: `/healthz`, `/status`, static files, path traversal refused, a real two-client WebSocket game start and command relay; a running public game listed to watch, a watcher joining, a closed socket reconnecting to its seat with its token (the watcher gets the `drop` note) and its command relayed; with `RIFT_DATA`: SIGTERM exits cleanly after the restart note (close code 1012, the token never logged, 0600/0700 files), a new process restores the game, the token gets its seat and the history up to the last turn sent, the clock resumes at that turn, orders work, another `sim` is refused | N4, N6, N8 |
 | Scenario | `test/scenario.test.js` | a setup without a scenario hashes as before and an empty one changes nothing; each seat-kit field (`start`, `ore`, `flux`, `workers`, `gather`, `up`, `pre`, `units`); start fallback for every seat; unknown ids ignored; pre-built structures raise no `built` event; same hash twice and integer-only state; `spawn` and `grant` only from seat −1; `aiTune` whitelist and effect | CA13, N1 |
@@ -129,31 +129,31 @@ or the hook's own cost (about 5 %) counts against the new code.
   and 1.008 ms per tick with the same hashes. Not slower.
 
 **M2 results (2026-12-22),** Hard's close-range tactics (`BALANCE.md` 9 has the tables). M2 changes Hard on purpose,
-so the Hard `--hash` line above changes and Hard hashes were recorded in `ai-micro.test.js` (a new test, two games,
-Classic; none was recorded before); everything else must not move. Figures for the final code (after the
-completeness pass, which narrowed pacing to melee targets):
+so the Hard `--hash` line above changes and Hard hashes were recorded in `ai-micro.test.js` (a new test: two
+Classic games of 8 minutes, and a Classic and a Deep Tier Thornkin-Lumen game of 12 minutes that pacing changes;
+none was recorded before); everything else must not move. Figures for the final code (after the completeness pass
+and the review fixes):
 
 - Normal vs Normal (`--hash --all normal --mixed --maps two --seeds 1-4`, 144 games) and Easy vs Normal (`--hash
-  --all easy --vs normal --seeds 1-4`, Ember Basin, 72 games): byte-identical to the code before (`cmp`), also
-  `--hash --all normal --tech deep --maps duel,crossing --seeds 1-2` (36) and an 8-player Normal and Easy game on
-  Cinder Saltire (`--map saltire --p ...`, seeds 1-2). The recorded Easy and Normal hashes in `ai-micro.test.js`
-  and the scenario hashes unchanged.
-- Hard vs Hard, seeds 1-24 (864 games): Forge-Thornkin 51 %, Forge-Lumen 66 %, Thornkin-Lumen 48 % (94, 62 and
-  16 % before); 3 of 18 cells outside 30-70 % (12 before). Gate: Thornkin pairings within 30-70 % on totals, met.
-  The first gate run (`--all hard --mixed --maps two`) stands for Forge-Lumen (no Thornkin code runs there; seeds 1-2 replayed game for game on the final code);
-  the Thornkin pairings were played again per map and seat order with `--p` (the same games as `--all`).
-- Hard vs Normal, `--all hard --vs normal --maps two --seeds 1-8` (864 games): Hard 92 % (90 %); Forge 93 % (93),
-  Thornkin 91 % (87), Lumen 92 % (92; 263-23 (2) against 264-23 (1)). Hard Thornkin over seeds 1-24: 91 % (87 %),
-  better against every Normal faction. Gate "unchanged or better": met.
+  --all easy --vs normal --seeds 1-4`, Ember Basin, 72 games): byte-identical to the code before (`cmp`). In the
+  completeness pass also `--hash --all normal --tech deep --maps duel,crossing --seeds 1-2` (36) and an 8-player
+  Normal and Easy game on Cinder Saltire (`--map saltire --p ...`, seeds 1-2). The recorded Easy and Normal hashes
+  in `ai-micro.test.js` and the scenario hashes unchanged.
+- Hard vs Hard, `--all hard --mixed --maps two --seeds 1-24` (864 games): Forge-Thornkin 52 %, Forge-Lumen 66 %,
+  Thornkin-Lumen 51 % (94, 62 and 16 % before); 3 of 18 cells outside 30-70 % (12 before). Gate: Thornkin pairings
+  within 30-70 % on totals, met.
+- Hard vs Normal, `--all hard --vs normal --maps two --seeds 1-8` (864 games): Hard 91 % (90 %); Forge 267-19 (2)
+  and Lumen 264-23 (1), as before; Thornkin 258-30 (248-38 (2)). Hard Thornkin over seeds 1-24 (`--all hard --first
+  thorn --vs normal`): 90 % (87 %). Gate "unchanged or better" for every Hard faction: met.
 - Easy vs Hard, `--all easy --vs hard --maps two --seeds 1-4` (432 games): 1-427 (4), as before.
-- `campaignsim odds Deepbriar` (8 seeds, the ladder and Reserve rows with 16 or 32) and `policy north|pact|war --seeds
-  3`, with `--jobs 3`: `CAMPAIGN.md` 9.3. The Apex commander plays without the Thornkin doctrine (`fxHard: false`),
-  so the completeness pass does not reach the campaign. The casual stand-in's Hard finale rows (`odds --levels
-  --level hard --stand casual --seeds 6`): `CAMPAIGN.md` 9.5.
-- 8 Hard computers on Cinder Saltire, first 10 minutes, seeds 1-4 (`aimatch --max 10`): 0.62 ms per tick, 0.67 ms
-  before (different games; not slower).
-- `npm run e2e`, all 44 steps: passed (the only player-visible change is a paragraph in about.html). No art changed,
-  so no `npm run shots` comparison.
+- Campaign: the Apex commander plays Hard exactly as before M2 (`fxHard: false`). 14 Deepbriar battles (seven rows,
+  two seeds, 12 minutes) hash identically to the code before M2, and `ai-micro.test.js` replays the two-door
+  finale's hashes recorded with that code, so `CAMPAIGN.md` 9.3 and the `campaignsim` rows stand.
+- 8 Hard computers on Cinder Saltire, 15 minutes, seeds 1-2, run alternately with the code before M2: 0.61/0.55 and
+  0.60/0.54 ms per tick against 0.68/0.52 and 0.69/0.52. Not slower.
+- `npm run e2e`, all 44 steps: passed (the only player-visible change is a paragraph in about.html). The step
+  "campaign: win through to the decision" sometimes times out waiting for the Rootfall battle, on the code before
+  the review fixes too (BACKLOG). No art changed, so no `npm run shots` comparison.
 
 ## Manual checklist (before a release with UI changes)
 
