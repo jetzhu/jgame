@@ -271,3 +271,58 @@ test('Patrol (docs/AUTOMATION.md 6, ADVANCED.md 8.1): slot 8, key P, on every un
   g.noAuto = true;
   assert.equal(cardSlots(g, 0, units(g, 0), null, null)[8], null, 'noAuto (the tutorial) hides it');
 });
+
+test('Autonomy (docs/AUTOMATION.md 5.6): slot 11, key U, on every main building (also unfinished); sub-card Off, Upkeep, Defend (later), Add funds, Take, Back; at most 9; unique keys; hidden under noAuto and noGov', async () => {
+  const { applyCommand } = await import('../src/sim/game.js');
+  const { AUTO_SLOT } = await import('../src/client/card.js');
+  for (const f of FACTION_IDS) for (const tech of ['classic', 'deep']) {
+    const g = newGame({ factions: [f, f] });
+    g.tech = tech;
+    const h = hub(g, 0);
+    const site = building(g, FACTIONS[f].hub, 0, 30, 30, false);
+    for (const b of [h, site]) {
+      const slots = cardSlots(g, 0, [b], null, null);
+      assert.equal(AUTO_SLOT, 11);
+      assert.equal(slots[11] && slots[11].hotkey, 'U', `${f} ${b.done ? 'hub' : 'site'}`);
+      assert.equal(slots[11].iconAction, 'auto:0');
+      const keys = slots.filter(Boolean).map((s) => s.hotkey);
+      assert.equal(new Set(keys).size, keys.length, keys.join());
+      assert.ok(filled(slots).length <= MAX);
+    }
+    const ui = { sub: null, setMode() {}, sent: [], send(c) { this.sent.push(c); } };
+    cardSlots(g, 0, [h], null, null, ui)[11].act();
+    assert.equal(ui.sub, 'auto');
+    const sub = cardSlots(g, 0, [h], 'auto', null, ui);
+    assert.ok(filled(sub).length <= MAX);
+    assert.deepEqual(sub.map((s, i) => (s ? `${i}${s.hotkey}` : '')).filter(Boolean), ['0O', '1U', '2D', '5G', '6T', '14Escape']);
+    const keys = sub.filter(Boolean).map((s) => s.hotkey);
+    assert.equal(new Set(keys).size, keys.length);
+    assert.equal(sub[2].disabled, true);
+    assert.match(sub[2].why, /later update/);
+    assert.equal(sub[5].disabled, true, 'Add funds needs Autonomy on');
+    assert.equal(sub[6].disabled, true, 'nothing spare');
+    sub[1].act();
+    assert.deepEqual(ui.sent.at(-1), { t: 'auto', ids: [h.id], lv: 1 });
+    applyCommand(g, 0, ui.sent.at(-1));
+    const on = cardSlots(g, 0, [h], 'auto', null, ui);
+    assert.equal(on[1].on, true, 'the level in force glows');
+    assert.equal(on[5].disabled, false);
+    on[5].act();
+    assert.deepEqual(ui.sent.at(-1), { t: 'fund', ids: [h.id], ore: 100, flux: 50 });
+    assert.equal(cardSlots(g, 0, [h], null, null)[11].iconAction, 'auto:1');
+    on[0].act();
+    assert.deepEqual(ui.sent.at(-1), { t: 'auto', ids: [h.id], lv: 0 });
+    on[14].act();
+    assert.equal(ui.sub, null);
+  }
+  for (const flag of ['noAuto', 'noGov']) {
+    const g = newGame();
+    g[flag] = true;
+    assert.equal(cardSlots(g, 0, [hub(g, 0)], null, null)[11], null, flag);
+  }
+  const off = newGame();
+  off.auto = 'off';
+  const b = cardSlots(off, 0, [hub(off, 0)], null, null)[11];
+  assert.equal(b.disabled, true);
+  assert.match(b.why, /turned Autonomy off/);
+});

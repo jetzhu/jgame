@@ -2,21 +2,32 @@
 
 Known weaknesses to improve later. Newest first; move an item out when it is done.
 
-## Deep Tier (`docs/ADVANCED.md`; M0-M3 done 2026-12-22, automation A0 recorded, A1 done 2026-12-23)
+## Deep Tier (`docs/ADVANCED.md`; M0-M3 done 2026-12-22, automation A0 recorded, A1 and A2 done 2026-12-23)
 
 The foundations are in (tooling, effective types, generalised research and bonus damage, minimum range, the tech
 setting end to end); Classic plays and hashes exactly as before. M2 fixed Hard Thornkin (`BALANCE.md` 9), and A0
 reserved the automation orders and card slot (`AUTOMATION.md` 9). M3 added tier 3 and research (Crane Hall, Taproot,
 Lens Garden, Weapons and Armor III, six unit research items, the Advanced build page) and shows the Tech control to
 everyone as "Deep Tier (preview)" (`BALANCE.md` 10). Automation A1 added Patrol and Guard (`AUTOMATION.md` 2, 6;
-`src/sim/auto.js`). Next: M4-M7 (content), with A2 (Upkeep) when ready, then Chapter 2 of the campaign
-(`docs/CHAPTER2.md`, replaces M8). Open points from M0-M3 and A1:
+`src/sim/auto.js`), A2 Base Autonomy at level Upkeep and the two Automation settings (`AUTOMATION.md` 3.1, 5;
+`src/sim/gov.js`). Next: M4-M7 (content), A3 (Defend) after M3, then Chapter 2 of the campaign (`docs/CHAPTER2.md`,
+replaces M8). Open points from M0-M3, A1 and A2:
+
+- **Autonomy: no end-of-game line yet.** 7.3's "Autonomy: 2 bases, peak Full, 9 min" on the results screen belongs
+  to A4 with Full; A2 records nothing for it (no stats field, so nothing is hashed).
+- **Autonomy: the supply structure spot** is searched on a ring around the hub, away from the resources and 3 tiles
+  from them; a cramped base (cliffs on three sides) can say "No room for a Habitat in the base area" while a human
+  would squeeze one in. Measured fine on the 16 maps' expansions; revisit if players report it.
+- **Autonomy: rally by hand.** Your rally on a governed hub wins until Autonomy is set again (5.4); the card says so,
+  but there is no "give the rally back" button besides pressing Upkeep again.
+- **Autonomy: base names** come from the compass position of the building on the map ("West base", numbered when
+  two share a direction). Players cannot rename a base.
+- **The Back to work tip** counts finished buildings (Forge) and started warp-ins (Lumen) while the setting is off,
+  not whether the worker really went idle afterwards (the client cannot tell cheaply); it shows once per browser.
 
 - **Patrol: siege units and casters are not special yet.** AUTOMATION.md 2.2 gives siege units (range + 1, never
   chase) and support casters (step toward the wounded) their own patrol rules; neither role exists before M4/M6, so
   A1 treats every armed unit alike. Add them with the units (AUTOMATION.md 9, the M4 and M6 rows).
-- **Patrol's ore floor counts only walking builds** (`committed` in `auto.js`: build orders not yet placed). A2's
-  ledgers (earmarks) replace it; until then a queued train or research does not raise the floor.
 - **Computer players never patrol or guard** (not needed by A1). A Hard base guard or a worker repair round could
   use it later; it would change Hard's hashes, so it needs its own gate.
 - **Touch: a patrol route has no undo for one point.** A wrong tap with Queue on adds a point; the only fix is a new
@@ -24,9 +35,6 @@ everyone as "Deep Tier (preview)" (`BALANCE.md` 10). Automation A1 added Patrol 
 - **Patrol: a dropped first point** (the client's 30 commands per second limit) leaves the previous route open, so
   the next Shift points would extend that one if the same units still patrol it last. A refused point (budget,
   `noAuto`, no walkable tile) is handled (A1 review); a dropped one needs a point count in `add` (protocol change).
-- **`committed()` scans every entity on each call** (the patrol ore floor, `auto.js`). Cheap with A1's callers; cache
-  it per seat and tick inside the sim (never from the HUD, which would desync) or replace it with A2's ledgers before
-  A2 adds callers.
 - **Touch strip cross-fade:** after "Patrol to here" / "Guard …" the old tap hint stays faint under the message for
   the strip's fade (as for every strip message). Cosmetic.
 

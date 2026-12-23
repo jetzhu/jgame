@@ -480,6 +480,21 @@ function openMenu() {
     b.setAttribute('aria-pressed', String(on));
     b.onclick = () => { if (S.ui) S.ui.setRingPrefs({ sight: b.dataset.sight === 'on' }); openMenu(); };
   }
+  // Automation settings (docs/AUTOMATION.md 3.1): each seat's own, off by default; not in the tutorial or for watchers
+  const ar = $('autoRow');
+  const ui = S.ui;
+  ar.hidden = !ui || ui.spectator || sess.seat < 0 || !!sess.game.noAuto || !!S.tut;
+  if (!ar.hidden) {
+    const forge = sess.game.players[sess.seat].faction === 'forge';
+    for (const [id, k] of [['menuWork', 'work'], ['menuRepair', 'repair']]) {
+      const b = $(id);
+      const on = !!ui.autoPrefs[k];
+      b.hidden = k === 'repair' && !forge; // Engineers are Forge workers
+      b.classList.toggle('on', on);
+      b.setAttribute('aria-pressed', String(on));
+      b.onclick = () => { ui.setAutoPref(k, !on); openMenu(); };
+    }
+  }
   // Controls (touch UI, TOUCH.md 3.5, 6.6, 6.7): Confirm orders, the battery saver, and full screen where the browser
   // has it (not iPhone)
   const cfm = $('menuConfirm');
@@ -825,7 +840,8 @@ function renderRoomList(rooms) {
       btn = r.open && !full ? `<button data-room="${r.id}" data-act="join">Join</button>`
         : `<button data-room="${r.id}" data-act="watch" ${full ? 'disabled title="Full"' : ''}>Watch</button>`;
     }
-    const tag = r.tech === 'deep' ? '<span class="tag" title="Played with the Deep Tier setting">Deep Tier</span>' : '';
+    const tag = (r.tech === 'deep' ? '<span class="tag" title="Played with the Deep Tier setting">Deep Tier</span>' : '')
+      + (r.auto === 'off' ? '<span class="tag" title="Base Autonomy is off in this game">No Autonomy</span>' : '');
     return `<div class="roomrow"><b>${esc(r.name)}${tag}</b><span>${MAP_INFO[r.map] ? MAP_INFO[r.map].name : esc(r.map)}</span><span>${info}</span>${btn}</div>`;
   }).join('');
   for (const b of box.querySelectorAll('button')) b.onclick = () => S.net.send({ t: 'join', room: b.dataset.room });
@@ -850,6 +866,11 @@ function renderLobby() {
   tech.value = r.tech === 'deep' ? 'deep' : 'classic';
   tech.disabled = !isHost;
   tech.onchange = () => S.net.send({ t: 'tech', tech: tech.value });
+  // Base Autonomy (docs/AUTOMATION.md 7.3): Off / Basic / Limited / Full, Basic by default with another human
+  const auto = $('lobbyAuto');
+  auto.value = ['off', 'basic', 'limited', 'full'].includes(r.auto) ? r.auto : 'basic';
+  auto.disabled = !isHost;
+  auto.onchange = () => S.net.send({ t: 'autonomy', auto: auto.value });
   const box = $('lobbySeats');
   box.innerHTML = '';
   r.seats.forEach((s, i) => {

@@ -13,6 +13,8 @@ export const unitBoost = (z) => (z < 26 ? Math.min(1.35, 1 + (26 - z) / 34) : 1)
 import { Effects } from './fx.js';
 import { ringTiles, sightTiles, sightCentre, knownTowers, ringLayers, drawRings, unionArcs, MAX_RINGS, SIGHT_MAX } from './ranges.js';
 import { drawRoutes } from './routes.js';
+import { govBadge, govCog } from './govart.js';
+import { govState } from './govview.js';
 export { shade, iconURL, actionIconURL };
 
 // Terrain chunks are built in idle time in PIECE x PIECE tile pieces. A chunk needed on screen before that is shown
@@ -354,6 +356,16 @@ export class Renderer {
       if (show) this.drawBars(ctx, e, T, S(x), Sy(y) - (T.air ? z * 0.5 : 0), z);
       if (e.salv) this.drawSalvage(ctx, e, T, S(x), Sy(y), z);
     }
+    // Base Autonomy marks: their own pass, only while some seat has a governed base (every tag needs one), so the
+    // bar loop above stays as it was for games without Autonomy
+    if (game.players.some((p) => p.govs)) {
+      for (const [e, x, y] of ground.concat(air)) {
+        if (!e.gov || e.owner < 0 || !(view.showAll || e.owner === view.seat || (view.allies && view.allies.has(e.owner)))) continue;
+        const T = TYPES[e.t];
+        const show = view.sel.has(e.id) || view.hover === e.id || e.hp < T.hp || (T.shields && e.sh < T.shields) || view.showBars;
+        this.drawGov(ctx, e, T, S(x), Sy(y) - (T.air ? z * 0.5 : 0), z, show, view);
+      }
+    }
     // rally points of selected own structures
     for (const id of view.sel) {
       const e = game.byId.get(id);
@@ -667,6 +679,41 @@ export class Renderer {
     ctx.beginPath(); ctx.moveTo(x, y - hgt); ctx.quadraticCurveTo(x + z * 0.25, y - hgt + wave, x + z * 0.5, y - hgt + z * 0.14 + wave);
     ctx.quadraticCurveTo(x + z * 0.25, y - hgt + z * 0.3 - wave, x, y - hgt + z * 0.36); ctx.closePath(); ctx.fill();
     ctx.strokeStyle = 'rgba(0,0,0,0.45)'; ctx.lineWidth = 1; ctx.stroke();
+  }
+
+  /**
+   * Base Autonomy marks (docs/AUTOMATION.md 5.7), owner and allies only: a governed hub's badge (level pips, coloured
+   * by state) over its top-right corner at every zoom, and its base area as a faint dashed ring while selected; a base
+   * unit's cog pip beside its health bar while the bar shows. Cached sprites (govart.js).
+   */
+  drawGov(ctx, e, T, x, y, z, barShown, view) {
+    const dpr = this.dpr || 1;
+    if (typeof e.gov === 'object') {
+      const st = govState(e);
+      if (!st) return;
+      const hh = Math.max(9 * dpr, Math.min(16 * dpr, z * 0.42));
+      const img = govBadge(st, e.gov.lv, hh);
+      const bx = Math.round(x + (T.size[0] / 2) * z - img.width * 0.8), by = Math.round(y - (T.size[1] / 2) * z - img.height * 0.4);
+      ctx.drawImage(img, bx, by);
+      if (view.sel.has(e.id) && T.sight) {
+        const r = T.sight * z;
+        ctx.save();
+        ctx.setLineDash([6 * dpr, 8 * dpr]);
+        ctx.lineWidth = Math.max(1, dpr);
+        ctx.globalAlpha = 0.45;
+        ctx.strokeStyle = '#cfe6ff';
+        ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.stroke();
+        ctx.restore();
+      }
+      return;
+    }
+    if (!barShown || T.kind !== 'unit') return;
+    const far = z / dpr < 20, zu = this.zu || z;
+    const d = far ? 7 * dpr : Math.max(9 * dpr, Math.round(z / 5));
+    const img = govCog(d);
+    const w = Math.max(z * (far ? 0.8 : 0.9), (T.radius / TILE) * zu * (far ? 2 : 2.4));
+    const top = y - (T.radius / TILE) * zu - (far ? 2 * dpr : Math.max(3, Math.round(z / 9))) - (far ? 3 : 6);
+    ctx.drawImage(img, Math.round(x - w / 2 - img.width - 2), Math.round(top - img.height / 2 + 1));
   }
 
   drawBars(ctx, e, T, x, y, z) {

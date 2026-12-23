@@ -1443,6 +1443,22 @@ host that is several hours per run. Budget 2-4 runs per content milestone.
   guards, guards behind a moving ward share its flow field (3x fewer fields), guards answer attackers of a unit ward
   from beyond 6 tiles, routes are drawn only where they are on screen, and patrol repairs end when the Engineer is
   hit; `stress.mjs --guard` joins the gates (`AUTOMATION.md` 9, `TEST_PLAN.md` "A1 review fixes").
+- **Automation A2 (Base Autonomy, Upkeep, and the two settings): done 2026-12-23** (`AUTOMATION.md` 3.1, 5, 7, 9;
+  `src/sim/gov.js`, `src/client/govview.js`, `govart.js`). Upkeep on any own main building (key U, hub-card slot 11
+  and a sub-card; the hold card's Autonomy on touch) for every faction in Classic and Deep Tier: up to 22 workers,
+  training when short, extractors once crewed, supply when short; base funds as earmarks inside the shared bank
+  (only the base's deliveries and Add funds, cap 300, clamped at every read, your orders first); adoption, Take spare
+  workers, "you always win" untagging (only your own commands), hub loss, salvage, Off; status lines, meters, badges,
+  minimap pips, the top bar's "+N bases"; Army, Idle and box filters; the pause menu's Back to work and Idle Engineers
+  repair (sent only when on). The lobby setting Off / Basic / Limited / Full (Basic by default with two humans) reaches
+  the sim as `setup.auto`, and `rooms.js` relays `auto` and `fund` only as it allows. Chapter 1 battles set `noGov`,
+  the tutorial's `noAuto` hides it all. Defend and Full show as "comes in a later update" (A3, A4). Gates: 650
+  `aimatch --hash` games and the 26 Chapter 1 battles byte-identical with the code before, `campaignsim odds`
+  unchanged, worker gates met on three maps for every faction (20 workers after 213-247 s from funds, 150-174 s
+  adopted), ledger invariants over 200 random scripts, speed within ± 5 % and 0.024 ms per tick for 16 Upkeep bases
+  on Cinder Saltire (`TEST_PLAN.md` "A2 results", `BALANCE.md` 12). A1's interim ore floor now reads the ledgers and
+  `committed()` is cached per tick inside the sim. Computer players do not use Autonomy. The sim version changes, so
+  the deploy ends running online games once.
 - Next: M4.
 
 **Tooling added in M0-M4:** `aimatch --hash`; `aimatch --set` for `ABILITIES.x.y=`, `UPGRADES.x.y=` and

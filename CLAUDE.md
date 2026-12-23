@@ -151,7 +151,13 @@ systemd unit, a `services.txt` line with a health URL, a Caddy `handle_path` rou
 - Automation (`docs/AUTOMATION.md`) lives in **`src/sim/auto.js`** (Patrol and Guard since A1: route records in
   `players[s].routes`, leash, point budget, Engineer auto-repair; `src/client/routes.js` draws routes and status
   lines). Its state is hashed only while it exists ("unused means identical"): a game that never patrols must keep
-  every recorded and `aimatch --hash` hash. `applyCommand`'s `source` ('you' | 'ai' | 'auto') is never read from a command.
+  every recorded and `aimatch --hash` hash. `applyCommand`'s `source` ('you' | 'ai' | 'auto' | 'gov') is never read
+  from a command; only 'you' untags a base's units.
+- Base Autonomy (A2 Upkeep) lives in **`src/sim/gov.js`**: per-hub `b.gov`, `players[s].govs`, earmark ledgers inside
+  the shared bank (`clampLedgers` at every read; the HUD uses the pure `ledgerView` and uncached `committed()`, never a
+  sim write, or online games desync), the governors in step phase 1c. `src/client/govview.js` (texts, Node-tested)
+  and `govart.js` (cached badges) show it. The lobby's Autonomy setting reaches the sim as `setup.auto`; Chapter 1
+  battles set `scenario.noGov`.
 - Rendering: `render.js` orders the frame layers. Art is procedural and original, in `terrain*.js`, `art*.js` (units,
   structures, icons) and `fx*.js`. The host has no GPU (software raster), so expensive drawing is pre-rendered into
   caches and blitted. Avoid per-frame gradients, filters, shadowBlur and rotated full-screen blits.

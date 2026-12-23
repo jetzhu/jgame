@@ -6,7 +6,8 @@ import { castBlock } from './abilities.js';
 import { getMap } from './maps.js';
 import { makePather, seatView, walkTile, walkAt, stepWalkable, setRect, nearestWalkable, getField, fieldDist, steerPoint, lineWalkable, INF } from './path.js';
 import { think as aiThink, newAi, AI_PERIOD } from './ai.js';
-import { bindAuto, patrolCmd, guardCmd, patrolStep, guardStep, autoRepairStop, sweepRoutes, hashRoutes, dropAuto } from './auto.js';
+import { bindAuto, patrolCmd, guardCmd, patrolStep, guardStep, autoRepairStop, sweepRoutes, hashRoutes, dropAuto, idleRepair } from './auto.js';
+import { bindGov, autoCmd, fundCmd, prefCmd, untagFor, rallyByYou, runGovernors, clampAll, credit, govPlaceOk, govPlaced, govSpawned, govLost, govHubDone, govOff, govRepairPay, backToWork, isGov, AUTO_SETTINGS } from './gov.js';
 
 export const CELL = 4 * TILE; // spatial hash cell (ai.js reads the hash too)
 const ACQUIRE_EVERY = 4;
@@ -37,6 +38,8 @@ export function createGame(setup) {
       ai: p.ai ? newAi(p.ai, setup.seed, i, kits[i] ? kits[i].aiTune : null) : null,
       ore: START_ORE, flux: 0, supply: 0, supplyCap: 0,
       up: upLevels(), busy: {}, have: {}, alive: true, attackedAt: -1000, autoW: 0,
+      // Base Autonomy (docs/AUTOMATION.md 5, 8.2): governed hub ids (sorted) and the settings bit field; hashed only when set
+      govs: null, prefs: 0,
       // Rift Pulse: the reveal shows while tick < pulseUntil; the next cast at pulseReady; pulseHub: the last caster hub
       pulseUntil: 0, pulseReady: 0, pulseHub: 0,
       stats: { unitsBuilt: 0, unitsLost: 0, structuresBuilt: 0, structuresLost: 0, kills: 0, ore: 0, flux: 0 },
@@ -52,6 +55,11 @@ export function createGame(setup) {
     noPulse: isObj(setup.scenario) && setup.scenario.noPulse === true, // the tutorial turns Rift Pulse off (2.2.2)
     // the tutorial turns Patrol and Guard off (docs/AUTOMATION.md 7.2): the commands are refused, the button hidden
     noAuto: isObj(setup.scenario) && setup.scenario.noAuto === true,
+    // Base Autonomy (docs/AUTOMATION.md 7.2, 7.3): Chapter 1 battles turn it off (noGov); the lobby setting (setup.auto:
+    // off, basic, limited, full; absent: full, as in a skirmish against the computer) caps the level. Not hashed.
+    noGov: isObj(setup.scenario) && setup.scenario.noGov === true,
+    auto: AUTO_SETTINGS.includes(setup.auto) ? setup.auto : 'full',
+    govN: 0, // governed hubs in the game (derived: the step's cheap test)
     P: makePather(map.w, map.h, map.tiles),
   };
   game.P.lazy = true; // fields survive grid changes that only open tiles (see path.js)
@@ -314,6 +322,8 @@ function baseEnt(game, t, owner, x, y) {
     salv: 0, free: false,
     // Deep Tier (docs/ADVANCED.md 3.3): until-tick of a unit stepping out of its weapon's minimum range (0 = none)
     minUntil: 0,
+    // Base Autonomy (docs/AUTOMATION.md 5.4, 8.2): a unit's or structure's base (hub id), or a hub's governor state
+    gov: 0,
   };
   setT(game, e);
   game.ents.push(e);
@@ -577,6 +587,7 @@ function releaseOrders(e) {
  * may ever take a unit away from a governed base (automation phase A2); it is never read from the command object.
  */
 export function applyCommand(game, seat, cmd, source = 'you') {
+  if (game._cm) game._cm.t = -1; // a command may give or drop build orders: committed() is counted again (gov.js)
   try {
     applyCommandUnsafe(game, seat, cmd, source);
   } catch {
@@ -605,6 +616,9 @@ function applyCommandUnsafe(game, seat, c, source) {
   if (!pl || !pl.alive) return;
   const q = c.q === true;
   const W = game.map.w, H = game.map.h;
+  // your own orders take a unit away from its base (docs/AUTOMATION.md 5.4); the computer, a caretaker and the
+  // governors never untag. Nothing to do in a game without Autonomy
+  if (source === 'you' && game.govN) untagFor(game, seat, c);
   // a vent covered by an extractor: the click meant the extractor (same footprint)
   if (isId(c.target)) {
     const v = entity(game, c.target);
@@ -645,6 +659,12 @@ function applyCommandUnsafe(game, seat, c, source) {
       return patrolCmd(game, seat, c, q);
     case 'guard': // 2.4
       return guardCmd(game, seat, c, q);
+    case 'auto': // Base Autonomy (docs/AUTOMATION.md 5, 8.1)
+      return autoCmd(game, seat, c);
+    case 'fund': // Add funds (5.3)
+      return fundCmd(game, seat, c);
+    case 'pref': // the automation settings (3.1)
+      return prefCmd(game, seat, c);
     case 'gather': {
       const tgt = isId(c.target) ? entity(game, c.target) : null;
       for (const e of ownUnits(game, seat, c.ids)) if (isWorker(e) && gatherable(game, seat, tgt)) giveOrder(e, { k: 'gather', target: tgt.id, ph: 0 }, q);
@@ -724,8 +744,8 @@ function applyCommandUnsafe(game, seat, c, source) {
       if (b.queue.length) {
         const t = b.queue.pop();
         const T = TYPES[t];
-        pl.ore += T.cost.ore; pl.flux += T.cost.flux; pl.supply -= T.supply;
-        if (b.queue.length === 0) b.qprog = 0;
+        pl.ore += T.cost.ore; pl.flux += T.cost.flux; pl.supply -= T.supply; // the bank only, never base funds (5.3)
+        if (b.queue.length === 0) { b.qprog = 0; if (isGov(b)) b.gov.tq = 0; }
       }
       return;
     }
@@ -743,6 +763,7 @@ function applyCommandUnsafe(game, seat, c, source) {
       }
       const why = salvageBlock(game, seat, b);
       if (why) return err(game, seat, why);
+      if (isGov(b)) govOff(game, b); // Autonomy switches off first (docs/AUTOMATION.md 5.5)
       refundWork(pl, b);
       b.salv = SALVAGE_TIME;
       game.events.push({ k: 'salvage', id: b.id, t: b.t, owner: seat, x: b.x, y: b.y, on: true });
@@ -763,6 +784,7 @@ function applyCommandUnsafe(game, seat, c, source) {
       if (x === null || y === null) return;
       const tgt = isId(c.target) ? entity(game, c.target) : null;
       for (const b of ownBuildings(game, seat, c.ids)) if (TYPES[b.t].trains.length) b.rally = { x, y, target: tgt ? tgt.id : 0 };
+      if (game.govN && source === 'you') rallyByYou(game, seat, c); // your rally on a governed hub wins (5.4)
       return;
     }
     case 'surrender':
@@ -947,6 +969,7 @@ function smart(game, seat, c, q) {
   const bs = ownBuildings(game, seat, c.ids);
   if (bs.length && x !== null && y !== null) {
     for (const b of bs) if (TYPES[b.t].trains.length) b.rally = { x, y, target: tgt ? tgt.id : 0 };
+    if (game.govN) rallyByYou(game, seat, c); // smart is the player's own command (the computer sends 'rally')
   }
   const us = ownUnits(game, seat, c.ids);
   if (!us.length) return;
@@ -1048,6 +1071,7 @@ function kill(game, e, by) {
   }
   const pl = game.players[e.owner];
   if (by >= 0 && by !== e.owner) game.players[by].stats.kills++;
+  if (e.gov && typeof e.gov === 'object') govLost(game, e); // a governed base is released at once (docs/AUTOMATION.md 5.5)
   if (T.kind === 'building') {
     if (!T.tags.includes('extractor')) setRect(game.P, e.tx, e.ty, T.size[0], T.size[1], false, e.owner);
     else {
@@ -1187,6 +1211,8 @@ export function step(game) {
   }
   // 1b. automatic workers (a campaign seat kit's autoWorkers, CAMPAIGN.md 4.18)
   for (const pl of game.players) if (pl.autoW && pl.alive && (game.tick + pl.seat * 7) % AUTO_EVERY === 0) autoWorkers(game, pl);
+  // 1c. governors (Base Autonomy, docs/AUTOMATION.md 8.3): only in a game where some hub has Autonomy on
+  if (game.govN) runGovernors(game);
   for (const e of game.ents) { e.px = e.x; e.py = e.y; }
   // 2-3. structures
   if (ph) ph('structures');
@@ -1205,6 +1231,7 @@ export function step(game) {
   if (ph) ph('separation');
   separate(game);
   if (ph) ph('rest');
+  if (game.govN) clampAll(game); // base funds never above the bank between two steps (docs/AUTOMATION.md 5.3)
   // 6. cleanup
   if (game.ents.some((e) => e.dead)) {
     game.ents = game.ents.filter((e) => {
@@ -1232,8 +1259,10 @@ function autoWorkers(game, pl) {
   let n = 0, hub = null, bd = INF;
   for (const e of game.ents) {
     if (e.dead || e.owner !== pl.seat) continue;
-    if (e.t === wt) { n++; continue; }
-    if (!e.queue) continue;
+    // Base Autonomy (docs/AUTOMATION.md 7.2): workers of a base and hubs with Autonomy are not the automatic workers'
+    // business (no-ops in a game without tags: every recorded campaign battle)
+    if (e.t === wt) { if (!e.gov) n++; continue; }
+    if (!e.queue || e.gov) continue;
     for (const q of e.queue) if (q === wt) n++;
     if (e.done && !e.salv && TYPES[e.t].tags.includes('hub')) {
       const d = dist2(e.x, e.y, pl.startX, pl.startY);
@@ -1295,7 +1324,8 @@ function onBuilt(game, b, initial) {
   if (T.shields) b.sh = T.shields;
   pl.have[b.t] = (pl.have[b.t] || 0) + 1;
   if (initial) b.hp = T.hp;
-  else game.events.push({ k: 'built', id: b.id, t: b.t, owner: b.owner, x: b.x, y: b.y });
+  else game.events.push(b.gov ? { k: 'built', id: b.id, t: b.t, owner: b.owner, x: b.x, y: b.y, gov: typeof b.gov === 'number' ? b.gov : b.id } : { k: 'built', id: b.id, t: b.t, owner: b.owner, x: b.x, y: b.y });
+  if (game.govN && !initial && T.tags.includes('hub')) govHubDone(game);
   pl.supplyCap = Math.min(MAX_SUPPLY, pl.supplyCap + T.provides);
 }
 
@@ -1330,8 +1360,14 @@ function updateBuilding(game, b) {
         b.queue.shift();
         b.qprog = 0;
         pl.stats.unitsBuilt++;
-        game.events.push({ k: 'trained', id: u.id, t: ut, owner: b.owner, x: u.x, y: u.y });
-        rallyUnit(game, b, u);
+        // a worker a base's governor queued belongs to the base and goes to its ore (docs/AUTOMATION.md 5.4)
+        if (b.gov && b.gov.tq) {
+          game.events.push({ k: 'trained', id: u.id, t: ut, owner: b.owner, x: u.x, y: u.y, gov: b.id });
+          if (!govSpawned(game, b, u)) rallyUnit(game, b, u);
+        } else {
+          game.events.push({ k: 'trained', id: u.id, t: ut, owner: b.owner, x: u.x, y: u.y });
+          rallyUnit(game, b, u);
+        }
       } else b.qprog--; // blocked exit: wait
     }
   }
@@ -1516,7 +1552,11 @@ function nextOrder(e) {
 
 function idle(game, e) {
   const T = e.T;
-  if (!T.weapon || isWorker(e)) return;
+  if (!T.weapon || isWorker(e)) {
+    // the setting "Idle Engineers repair nearby" (docs/AUTOMATION.md 3.1): off unless the player turned it on
+    if (game.players[e.owner].prefs & 2 && isWorker(e)) idleRepair(game, e);
+    return;
+  }
   let t = entity(game, e.target);
   if (t && (!canHit(e, t) || gap(e, t) > tiles(T.sight + 1) || outOfReach(game, e, t))) t = null;
   if (!t && (game.tick + e.id) % ACQUIRE_EVERY === 0) t = acquire(game, e, tiles(T.sight));
@@ -1835,6 +1875,7 @@ function deliver(game, e) {
   if (!moveToRect(game, e, d.tx, d.ty, T.size[0], T.size[1], tiles(0.35))) return false;
   const pl = game.players[e.owner];
   if (e.carryKind === 1) { pl.ore += e.carry; pl.stats.ore += e.carry; } else { pl.flux += e.carry; pl.stats.flux += e.carry; }
+  if (d.gov) credit(game, d, e.carryKind, e.carry); // what the base collected goes to its funds (docs/AUTOMATION.md 5.3)
   game.events.push({ k: 'deliver', id: e.id, owner: e.owner, kind: e.carryKind, n: e.carry });
   e.carry = 0; e.carryKind = 0;
   return true;
@@ -1859,24 +1900,28 @@ function build(game, e, o) {
   if (o.site && (!site || site.done)) { nextOrder(e); return; }
   if (!moveToRect(game, e, o.tx, o.ty, T.size[0], T.size[1], tiles(0.6))) return;
   if (!site) {
+    // a base's build: dropped silently when the base, the funds, the requirements or the site are gone (AUTOMATION 5.3)
+    if (o.gov && !govPlaceOk(game, e, o, T)) { nextOrder(e); return; }
     if (!hasTech(game, e.owner, T.req)) { err(game, e.owner, 'Requirements lost'); nextOrder(e); return; }
     if (pl.ore < T.cost.ore || pl.flux < T.cost.flux) { err(game, e.owner, pl.ore < T.cost.ore ? 'Not enough ore' : 'Not enough flux'); nextOrder(e); return; }
     if (!canPlace(game, e.owner, o.type, o.tx, o.ty)) { err(game, e.owner, 'Cannot build there'); nextOrder(e); return; }
     pl.ore -= T.cost.ore; pl.flux -= T.cost.flux;
+    if (game._cm) game._cm.t = -1; // this build is placed: no longer committed
     site = spawnBuilding(game, o.type, e.owner, o.tx, o.ty, false);
-    game.events.push({ k: 'placed', id: site.id, t: site.t, owner: e.owner, x: site.x, y: site.y });
+    if (o.gov) govPlaced(game, o, T, site);
+    game.events.push(o.gov ? { k: 'placed', id: site.id, t: site.t, owner: e.owner, x: site.x, y: site.y, gov: o.gov } : { k: 'placed', id: site.id, t: site.t, owner: e.owner, x: site.x, y: site.y });
     if (style === 'morph') {
       e.consumed = true;
       kill(game, e, -1);
       return;
     }
-    if (style === 'warp') { nextOrder(e); return; }
+    if (style === 'warp') { nextOrder(e); if (pl.prefs & 1) backToWork(game, e); return; }
     o.site = site.id;
   }
   // 'stay': this worker advances construction
   if (style === 'stay') {
     advanceConstruction(game, site);
-    if (site.done) nextOrder(e);
+    if (site.done) { nextOrder(e); if (pl.prefs & 1) backToWork(game, e); } // the setting "Back to work" (AUTOMATION 3.1)
   } else nextOrder(e);
 }
 
@@ -1890,8 +1935,9 @@ function repair(game, e, o) {
   if (!reached) return;
   const pl = game.players[e.owner];
   if (game.tick % 10 === 0) {
-    if (pl.ore < 1) { err(game, e.owner, 'Not enough ore'); nextOrder(e); return; }
+    if (pl.ore < 1) { if (!o.auto) err(game, e.owner, 'Not enough ore'); nextOrder(e); return; } // automatic: silent (2.3)
     pl.ore -= 1;
+    if (o.auto && e.gov) govRepairPay(game, e); // a base's Engineer pays from its base funds (2.3)
   }
   const time = T.time || sec(30);
   t.hp = Math.min(T.hp, t.hp + Math.max(1, Math.ceil(T.hp / time)));
@@ -1926,6 +1972,9 @@ export function hashGame(game) {
     if (p.pulseReady) { h = hmix(h, 0x9e1500 + p.pulseUntil); h = hmix(h, p.pulseReady); } // only after a Rift Pulse
     for (let i = 0; i < EXTRA_UP.length; i++) h = mixIf(h, 0x0b0000 + i, p.up[EXTRA_UP[i]] || 0);
     if (p.routes) h = hashRoutes(h, hmix, p); // patrol routes (docs/AUTOMATION.md 8.2), only while some exist
+    // Base Autonomy (8.2): the governed hubs with their level and funds, and the settings; only when set
+    if (p.govs) for (const id of p.govs) { const b = game.byId.get(id); h = hmix(h, 0x60a000 + id); if (b && isGov(b)) { h = hmix(h, b.gov.lv); h = hmix(h, b.gov.ore); h = hmix(h, b.gov.flux); } }
+    h = mixIf(h, 0x60b000, p.prefs);
   }
   for (const e of game.ents) {
     h = hmix(h, e.id); h = hmix(h, e.x); h = hmix(h, e.y); h = hmix(h, e.hp); h = hmix(h, e.sh);
@@ -1938,8 +1987,10 @@ export function hashGame(game) {
         if (o0.k === 'patrol') h = mixIf(h, 0x3102, o0.gid);
         else if (o0.k === 'guard') h = mixIf(h, 0x3103, o0.target);
         else if (o0.auto) h = mixIf(h, 0x3104, o0.auto);
+        else if (o0.k === 'build') h = mixIf(h, 0x3106, o0.gov); // a base's build (docs/AUTOMATION.md 8.2)
       }
     }
+    if (e.gov && typeof e.gov === 'number') h = mixIf(h, 0x3105, e.gov); // the base of a unit or structure
     if (e.queue) { h = hmix(h, e.queue.length); h = hmix(h, e.qprog); h = hmix(h, e.prog); if (e.salv) h = hmix(h, 0x5a1000 + e.salv); }
     if (e.t === 'ore' || e.t === 'vent') h = hmix(h, e.amount);
   }
@@ -1952,3 +2003,5 @@ export const _test = { spawnUnit, spawnBuilding, kill, recount, engage, setT };
 
 // the internals the automation orders use (src/sim/auto.js), handed over once
 bindAuto({ entity, ownUnits, giveOrder, nextOrder, err, pt, moveTo, moveToRect, engage, gap, edgeDist, canHit, enemies, outOfReach, forNear, isWorker, canRepair });
+// ... and those the governors use (src/sim/gov.js)
+bindGov({ entity, applyCommand, giveOrder, err, canPlace, padFree, hasTech, forNear, enemies, gatherable, nearestDrop });

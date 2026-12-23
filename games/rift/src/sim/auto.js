@@ -33,6 +33,7 @@
 import { TILE, TPS, isqrt, dist2, clamp, sec, tiles } from './math.js';
 import { TYPES, FACTIONS } from './data.js';
 import { nearestWalkable, INF } from './path.js';
+import { committed, committedNow, earmarks, ledgerView, govRepairOk } from './gov.js';
 
 /** route points per patrol (2.1) */
 export const ROUTE_MAX = 8;
@@ -311,17 +312,17 @@ function fight(game, e, o, lx, ly, leash, around, returning, near = 0) {
 /** an Engineer (a worker that stays to build) */
 const repairer = (game, e) => K.isWorker(e) && FACTIONS[game.players[e.owner].faction].build === 'stay';
 
-/** ore the seat's own walking builders still need: build orders given but not placed (5.3) */
-export function committed(game, seat) {
-  let n = 0;
-  for (const e of game.ents) {
-    if (e.dead || e.owner !== seat || !e.orders) continue;
-    for (const o of e.orders) if (o.k === 'build' && !o.site && TYPES[o.type]) n += TYPES[o.type].cost.ore;
-  }
-  return n;
-}
-/** automatic repair stops (silently) while the bank is below this (2.3) */
-export const repairFloor = (game, seat) => Math.max(PATROL.floor, committed(game, seat));
+export { committed };
+/**
+ * Automatic repair paid by you stops (silently) while the bank is below this (2.3): max(100, your walking builds) on
+ * your free money, so it never spends what your bases hold (their earmarks, A2) nor what your builders still need.
+ * Sim only (committed once per tick, ledgers clamped); the HUD reads repairFloorView.
+ */
+export const repairFloor = (game, seat) => Math.max(PATROL.floor, committedNow(game, seat)) + earmarks(game, game.players[seat]);
+/** repairFloor for the HUD: no cache, no writes */
+export const repairFloorView = (game, seat) => Math.max(PATROL.floor, committed(game, seat)) + ledgerView(game, seat).ore;
+/** may Engineer e's automatic repair go on: a base's Engineer pays from its funds, any other from your free money */
+const floorOk = (game, e) => { const b = govRepairOk(game, e); return b === null ? game.players[e.owner].ore >= repairFloor(game, e.owner) : b; };
 
 /** an armed enemy the seat's team can see within PATROL.repairR of t (seen by t or e: the fog formula, 4.3) */
 function threatened(game, e, t) {
@@ -350,7 +351,7 @@ const worn = (t) => t.hp * 100 < TYPES[t.t].hp * PATROL.repairPct;
 function repairScan(game, e, o, ward) {
   if (e.orders.length >= 16) return false;
   const now = game.tick;
-  const floor = () => game.players[e.owner].ore >= repairFloor(game, e.owner);
+  const floor = () => floorOk(game, e);
   if (ward && K.canRepair(game, e, ward) && worn(ward)) {
     if (!floor()) { o.rp = now; return false; }
     e.orders.unshift({ k: 'repair', target: ward.id, auto: 2, until: 0 });
@@ -393,10 +394,20 @@ export function autoRepairStop(game, e, o) {
   if (o.auto === 1 && (game.tick >= o.until || game.tick - e.lastHit < PATROL.hitStop)) return true;
   if (game.tick % 10 !== 0) return false;
   if (o.auto === 1) { const t = K.entity(game, o.target); if (t && threatened(game, e, t)) return true; }
-  if (game.players[e.owner].ore >= repairFloor(game, e.owner)) return false;
+  if (floorOk(game, e)) return false;
   const next = e.orders[1];
   if (next && (next.k === 'patrol' || next.k === 'guard')) next.rp = game.tick;
   return true;
+}
+
+/**
+ * The setting "Idle Engineers repair nearby" (3.1): an Engineer with no orders looks every 10 ticks (staggered by id)
+ * for own structures and machines within 6 tiles to repair, under the patrol rules of 2.3 (90 %, not under fire, no
+ * visible armed enemy near, the repairer cap, the 20 s time-out, the ore floor).
+ */
+export function idleRepair(game, e) {
+  if ((game.tick + e.id) % SCAN_EVERY !== 0 || e.inside || !repairer(game, e)) return;
+  repairScan(game, e, { rp: 0 }, null);
 }
 
 /** one tick of a patrol order (2.1, 2.2) */

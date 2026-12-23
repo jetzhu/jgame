@@ -11,6 +11,7 @@
 // players are back (TIMES.restartGrace). Lobbies, finished games and watchers are not kept.
 import crypto from 'node:crypto';
 import { FACTION_IDS, COLORS, SYSTEM_CMDS, TECHS, aiName } from '../sim/data.js';
+import { AUTO_SETTINGS, AUTO_MAX } from '../sim/gov.js';
 import { MAP_INFO } from '../sim/maps.js';
 
 export const TURN_MS = 100;
@@ -205,6 +206,7 @@ export class RoomHub {
       host: room.host,
       map: room.map,
       tech: room.tech,
+      auto: room.auto,
       public: room.public,
       sim: room.sim,
       createdAt: room.createdAt,
@@ -239,7 +241,9 @@ export class RoomHub {
           !Array.isArray(h.simSeatOf) || h.simSeatOf.length !== h.seats.length || !Number.isFinite(h.startedAt) ||
           // the tech setting (absent in headers from before it existed: Classic) must agree with the setup's
           (h.tech !== undefined && !TECHS.includes(h.tech)) || (h.setup.tech !== undefined && h.setup.tech !== 'deep') ||
-          (h.tech === 'deep') !== (h.setup.tech === 'deep')
+          (h.tech === 'deep') !== (h.setup.tech === 'deep') ||
+          // the Autonomy setting (docs/AUTOMATION.md 7.3; absent in headers from before it existed)
+          (h.auto != null && !AUTO_SETTINGS.includes(h.auto)) || (h.setup.auto !== undefined && !AUTO_SETTINGS.includes(h.setup.auto))
         ) throw new Error('bad header');
         if (this.rooms.size >= LIMITS.rooms) throw new Error('too many rooms');
         const seats = h.seats.map((s) => ({
@@ -247,7 +251,7 @@ export class RoomHub {
           claim: s.claim ?? null, droppedAt: s.kind === 'human' ? now : null,
         }));
         const room = {
-          id: h.id, name: String(h.name ?? ''), host: h.host | 0, map: h.map, tech: h.tech === 'deep' ? 'deep' : 'classic', public: h.public === true, sim: typeof h.sim === 'string' ? h.sim : '',
+          id: h.id, name: String(h.name ?? ''), host: h.host | 0, map: h.map, tech: h.tech === 'deep' ? 'deep' : 'classic', auto: AUTO_SETTINGS.includes(h.auto) ? h.auto : null, public: h.public === true, sim: typeof h.sim === 'string' ? h.sim : '',
           state: 'running', seats, spectators: new Set(), createdAt: h.createdAt ?? h.startedAt, startedAt: h.startedAt, finishedAt: null,
           emptySince: now, setup: h.setup, simSeatOf: h.simSeatOf, n, turns,
           pending: h.pendingN === n && Array.isArray(h.pending) ? h.pending : [],
@@ -349,6 +353,15 @@ export class RoomHub {
     return room.seats.filter((s) => (s.kind === 'human' && s.token) || (s.kind === 'ai' && s.claim)).length;
   }
 
+  /**
+   * The Autonomy setting of a room (docs/AUTOMATION.md 7.3): the host's choice, else Full while every other player is
+   * a computer and Basic as soon as a second human sits down. A running game keeps the one it started with.
+   */
+  autoOf(room) {
+    if (room.setup && AUTO_SETTINGS.includes(room.setup.auto)) return room.setup.auto;
+    return room.auto || (this.humans(room) > 1 ? 'basic' : 'full');
+  }
+
   /** Players (humans()) plus watchers. */
   people(room) {
     return this.humans(room) + room.spectators.size;
@@ -392,6 +405,7 @@ export class RoomHub {
       host: room.host,
       map: room.map,
       tech: room.tech,
+      auto: this.autoOf(room),
       public: room.public,
       state: room.state,
       limit: this.peopleLimit(room),
@@ -485,6 +499,8 @@ export class RoomHub {
         return room ? this.onMap(room, id, msg) : this.error(conn, 'no-room', 'not in a room', msg.t);
       case 'tech':
         return room ? this.onTech(room, id, msg) : this.error(conn, 'no-room', 'not in a room', msg.t);
+      case 'autonomy':
+        return room ? this.onAutonomy(room, id, msg) : this.error(conn, 'no-room', 'not in a room', msg.t);
       case 'public':
         return room ? this.onPublic(room, id, msg) : this.error(conn, 'no-room', 'not in a room', msg.t);
       case 'start':
@@ -578,6 +594,7 @@ export class RoomHub {
         name: r.name,
         map: r.map,
         tech: r.tech,
+        auto: this.autoOf(r),
         state: r.state,
         seats: r.seats.length,
         humans: this.humans(r),
@@ -607,6 +624,7 @@ export class RoomHub {
       host: 0,
       map,
       tech: 'classic', // the host picks Deep Tier in the lobby ('tech' message)
+      auto: null, // the Autonomy setting ('autonomy' message); null: by the number of humans (autoOf)
       public: msg.public === true,
       sim: cl.sim, // the simulation version of the creator's page: every member must run the same one
       state: 'lobby',
@@ -858,6 +876,17 @@ export class RoomHub {
     this.broadcastRoom(room);
   }
 
+  /** Host, lobby: the Autonomy setting, 'off', 'basic', 'limited' or 'full' (docs/AUTOMATION.md 7.3); into the setup. */
+  onAutonomy(room, id, msg) {
+    const conn = id.conn;
+    if (room.state !== 'lobby') return this.error(conn, 'not-lobby', 'the game has started', 'autonomy');
+    if (this.seatOf(room, id.token) !== room.host) return this.error(conn, 'not-allowed', 'only the host can change this', 'autonomy');
+    if (typeof msg.auto !== 'string' || !AUTO_SETTINGS.includes(msg.auto)) return this.error(conn, 'bad-auto', 'unknown Autonomy setting', 'autonomy');
+    if (room.auto === msg.auto) return;
+    room.auto = msg.auto;
+    this.broadcastRoom(room);
+  }
+
   /** Host, lobby: list the room publicly or not. */
   onPublic(room, id, msg) {
     const conn = id.conn;
@@ -884,6 +913,7 @@ export class RoomHub {
       players: filled.map(([s]) => ({ name: s.name, faction: s.faction, team: s.team, color: s.color, ai: s.kind === 'ai' ? s.ai : null })),
       // absent = Classic, so a Classic game's setup is exactly what it was before the setting existed
       ...(room.tech === 'deep' ? { tech: 'deep' } : {}),
+      auto: this.autoOf(room), // the Autonomy setting (docs/AUTOMATION.md 7.3): the sim caps the level by it
     };
     room.state = 'running';
     room.startedAt = this.now();
@@ -933,6 +963,15 @@ export class RoomHub {
       return this.error(conn, 'bad-cmd', 'bad command', 'cmd');
     }
     if (size > LIMITS.cmdBytes) return this.error(conn, 'bad-cmd', 'command too large', 'cmd');
+    // Base Autonomy only as far as the room's setting allows (docs/AUTOMATION.md 7.3): Off refuses every level, Add
+    // funds and Take spare workers; Basic allows Upkeep, Limited also Defend, Full everything. Switching off is always
+    // allowed, and the sim checks the same rule (setup.auto)
+    if (c.t === 'auto' || c.t === 'fund') {
+      const max = AUTO_MAX[this.autoOf(room)] ?? 0;
+      if ((c.t === 'fund' && max === 0) || (c.t === 'auto' && ((c.take && max === 0) || (Number.isInteger(c.lv) && c.lv > max)))) {
+        return this.error(conn, 'not-allowed', 'Autonomy is limited in this game', 'cmd');
+      }
+    }
     room.pending.push([room.simSeatOf[li], c]);
   }
 

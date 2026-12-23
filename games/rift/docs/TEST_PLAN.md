@@ -292,6 +292,58 @@ balance tables):
   panel glyphs and that the Patrol line goes when a guard click ends the mode). `tools/check.sh` green (chess 34,
   horde 34, jcode 176, rift 673, stun 3).
 
+**A2 results (2026-12-23),** Base Autonomy level Upkeep and the two Automation settings (`AUTOMATION.md` 3.1, 5,
+8.5; `BALANCE.md` 12), the code before A2 (commit `5f99648`) against the A2 code:
+
+- `aimatch --hash` byte-identical with the old code's output (`cmp`), recorded before any A2 change: Normal and Hard
+  `--mixed --maps two --seeds 1-4`, the same with `--tech deep`, Easy vs Hard, 8 players (650 games). Recorded hashes
+  in `scenario.test.js`, `ai-micro.test.js` and `difficulty.test.js` unchanged. Computer players never use Autonomy
+  (`automation.test.js`).
+- Chapter 1: the 26 campaign battles (12 minutes, hashes every 2 minutes) print the same text from both trees; their
+  setups now carry `scenario.noGov` (not hashed). `campaignsim odds '^6\.(3a|4a|5a)$' --seeds 2` prints the same table
+  in both trees (2-0 / 2-0, 2-0 / 2-0, 1-1 / 1-1; marks 3 of 3), only the elapsed time differs.
+- Worker gates (`automation.test.js`, a second main building at the nearest expansion, Upkeep on): first time at 20
+  workers from two Add funds taps (200 ore, no workers there), gate 6:00, and from 6 adopted workers (no funds), gate
+  4:30. Ember Basin, Ashen Crossing and Heather Folds give the same times (training-bound): Forge 247 s / 174 s,
+  Thornkin 213-214 s / 149-150 s, Lumen 244 s / 173-174 s. Every run holds its target (22 of 22 at 7:00), builds one
+  extractor per free vent in sight, each only once 6 ore workers per extractor mine there, places supply structures
+  only with at most 10 free supply, posts one activation line, no `err` and no governor error. Thornkin replace the
+  Drone a Sap Well takes. Ledger invariants checked every 20 ticks in these runs and after every command and tick in
+  200 seeded random scripts (switch on and off, funds, Take, spending by hand, trains, moves, builds, hub kills):
+  every earmark between 0 and its cap, the clamped funds never above the bank, spent never above credited.
+- Also tested: box selection gathering at the base keeps the tags and trains nothing extra; overlapping bases on
+  Heather Folds each own only their resources (nearest main building); adoption only at switch-on; Take spare
+  workers (only above 2 per node elsewhere, refused with nothing spare); hub destroyed during a Forge build (the build
+  dropped, workers sent home, one message) and during a Thornkin morph (the Sap Well finishes as yours); salvage,
+  Off and On again; Defend and Full refused; the lobby setting (Off, Basic) and the 6-base limit; `noAuto` and `noGov`;
+  caretaker take-over and release keep every tag; Easy automatic workers skip a governed hub; the supply reserve; the
+  exception path with `rethrow` on and off; a walking build of yours always placed while a base spends; Back to work
+  (Forge, Lumen) and Idle Engineers repair, on and off; a pref set and cleared hashes as never set. `commands.test.js`
+  (validation, clamps, idempotence, forged `gov`/`auto` fields ignored), `determinism.test.js` and `resume.test.js`
+  (every new command in the script and the log), `card-slots.test.js` (slot 11, sub-card of 6 buttons, unique keys,
+  hidden under `noAuto`/`noGov`, locked with the lobby setting Off), `rooms.test.js` (the `autonomy` lobby message, the
+  default Basic with two humans and Full alone, the relay rule), `govview.test.js` (every status text, the top-bar
+  tag, messages, the 20 s throttle, base names, the settings).
+- Speed (interleaved, CPU time). Stress clash, 4 pairs, median of 3: old 2.021, 2.016, 2.056, 2.031 ms per tick, new
+  1.959, 2.076, 2.054, 2.069 (+0.4 %). 8 Hard computers on Cinder Saltire, the first 10 minutes, seeds 1-2, 2 pairs:
+  old 0.71, 0.71, 0.71, 0.69, new 0.70, 0.68, 0.74, 0.72 (+0.7 %); worst minute 1.40-1.47 old, 1.38-1.44 new. Within
+  ± 5 %. Upkeep load: Cinder Saltire, 8 seats without computers, each with its main base and a second main building
+  on Upkeep (16 governors), 12 minutes: every seat holds 44 workers (22 + 22), 664 entities, 0.53-0.55 ms per tick,
+  of which the governors and the ledger clamp take **0.024 ms** (4.4 % of that tick, +2.3 % against the 8.4
+  reference of 8 Normal computers, 1.055 ms), worst tick 2.6-3.1 ms.
+- `npm run shots`, interleaved (ms per frame, old → new): units 0.85-0.97 → 0.87-0.96 (equal), battle 2.76-2.81 →
+  2.76-2.79 (equal), teams mean 2.84 → 2.92 over 7 pairs (+2.8 %, noise ± 5 %), base 0.44-0.47 → 0.44-0.45. The
+  Autonomy marks draw in their own pass that runs only while some seat has a governed base (inside the bar loop they
+  cost about 6 % in the teams scene). New `autonomy` and `autonomy-far` scenes (three factions' badges in green, amber
+  and red, the base-area ring, cog pips): 0.59 and 1.08 ms; the badges and minimap pips read at the farthest zoom.
+- `npm run e2e` (`ONLY=utonomy`): the keyboard-and-mouse step (U, U, G, T, a click on Off, Esc, the pause-menu
+  setting) and the touch steps on a phone (landscape and upright) and an iPad (the card button, Upkeep, Add funds,
+  Take, Back, the hold card's Autonomy, Off; every button 44 px). The phone landscape step found the governed hub's
+  hold card taller than the screen (its Autonomy button below the bottom edge): on short screens the card now drops
+  the description for the Autonomy lines, and the step checks the button is on screen. Then the whole suite: all 54
+  steps passed (the 50 of A1 and the 4 new ones), no console errors.
+- `npm test` 713 of 713. `tools/check.sh` green (chess 34, horde 34, jcode 176, rift 713, stun 3).
+
 ## Manual checklist (before a release with UI changes)
 
 1. Skirmish on each map against 1–7 computer players (on an 8-player map at phone width too: 8 short rows, teams 1–8,

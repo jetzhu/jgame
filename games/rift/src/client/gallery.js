@@ -14,6 +14,7 @@ const at = (t) => t * TILE + TILE / 2;
  *  teams (all eight player colours, one row each: every unit of every faction and two structures per faction, one
  *  of them being built), teams-far (the same at the farthest zoom); `@map` picks the map (theme) for teams, e.g.
  *  teams@saltire; patrol and patrol-far (patrol routes, guard tethers and an Engineer repair round, selected, live);
+ *  autonomy and autonomy-far (Base Autonomy badges, the base-area ring and cog pips, live);
  *  game8 and game8-far (an 8-player game four minutes in, armies meeting in the middle; @map as for teams) */
 export function gallerySession(scene) {
   const [name, mapArg] = scene.split('@');
@@ -204,6 +205,32 @@ export function gallerySession(scene) {
     const en = squad(0, 'f_worker', 2, 38, 46); route(0, en, [[38, 36]]); sel.push(...en);
     _test.recount(g);
     Object.assign(view, { x: at(55), y: at(39), zoom: scene === 'patrol-far' ? 14 : 30, sel });
+  } else if (scene === 'autonomy' || scene === 'autonomy-far') {
+    // Base Autonomy on screen (docs/AUTOMATION.md 5.7): three main buildings on Upkeep, one per faction. The
+    // Forge base is funded and trains (green badge, selected: its base-area ring; its Engineers show the cog pip), the
+    // Thornkin base waits for funds (amber), the Lumen base has an enemy squad in its area (red)
+    const hubs = FACS.map((f, k) => _test.spawnBuilding(g, FACTIONS[f].hub, k, 44 + k * 10, 32, true));
+    _test.recount(g);
+    hubs.forEach((h, k) => applyCommand(g, k, { t: 'auto', ids: [h.id], lv: 1 }));
+    g.players[0].ore = 2000;
+    applyCommand(g, 0, { t: 'fund', ids: [hubs[0].id], ore: 300 });
+    g.players[1].ore = 0;
+    const sel = [hubs[0].id];
+    for (let k = 0; k < 4; k++) {
+      const w = _test.spawnUnit(g, 'f_worker', 0, at(44 + k), at(37));
+      w.gov = hubs[0].id;
+      w.orders.push({ k: 'hold' });
+      if (k < 2) sel.push(w.id);
+    }
+    for (let k = 0; k < 3; k++) _test.spawnUnit(g, 'f_rifle', 3, at(66 + k), at(36)).orders.push({ k: 'hold' });
+    _test.recount(g);
+    // the middle of the map has no resources (the bases would read "mined out"): the states are set and the scene
+    // paused, so each badge colour shows
+    Object.assign(hubs[0].gov, { st: 'train', sa: 12 });
+    Object.assign(hubs[1].gov, { st: 'funds', sa: 30, sb: 50 });
+    Object.assign(hubs[2].gov, { st: 'enemies' });
+    s.paused = true;
+    Object.assign(view, { x: at(55), y: at(35), zoom: scene === 'autonomy-far' ? 14 : 30, sel });
   } else if (scene === 'base') {
     // the forge player's start, a few minutes in, with workers mining (runs live)
     const p = g.players[0];

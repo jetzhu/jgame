@@ -765,3 +765,20 @@ html.touchui[data-layout="phoneL"] #ctlRow > span { display: none; }
   text-align: center; border-radius: 7px; background: rgba(6,12,20,0.85); color: #fff3b0; border: 1px solid rgba(232,244,255,0.6); pointer-events: none; }
 .mini-unit .ag.guard { color: #a9d4ff; }
 .mini-unit .ag svg { display: block; margin: 1px; }
+
+/* Base Autonomy (docs/AUTOMATION.md 5.7): the hub card's block, its funds meter and the top bar's "+230 bases" tag */
+.res .bases { font-size: 11px; font-weight: 600; color: #b9d8a8; margin-left: 2px; white-space: nowrap; }
+.gov { margin-top: 4px; padding: 3px 6px; border-left: 3px solid #ffc24a; background: #0b101688; border-radius: 3px; }
+.gov.work { border-left-color: #5dff86; } .gov.pause { border-left-color: #9aa6b4; } .gov.attack { border-left-color: #ff5a4a; }
+.gov .ghead { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-weight: 700; font-size: 12px; }
+.gov .gmeter { position: relative; display: inline-block; width: 90px; height: 12px; border: 1px solid #34465a; border-radius: 3px; background: #05080c; overflow: hidden; }
+.gov .gmeter i { position: absolute; left: 0; top: 0; bottom: 0; background: var(--ore); opacity: 0.75; }
+.gov .gmeter.flux i { background: var(--flux); }
+.gov .gmeter em { position: relative; display: block; text-align: center; font-style: normal; font-size: 10px; line-height: 12px; color: #fff; text-shadow: 0 0 2px #000; }
+.gov .gmeter .gmark { position: absolute; top: 0; bottom: 0; width: 2px; background: #fff; opacity: 0.9; }
+.gov .gnow { color: #dfe8f2; }
+.stat.cog { color: #9fb4c8; font-size: 12px; }
+html.touchui[data-layout^="phone"] .res .bases { font-size: 10px; }
+/* the hold card of a governed main building on a short screen (phone landscape): its Autonomy lines replace the
+   description, so the card and its 44 px buttons fit in the map (TOUCH.md 4.3) */
+@media (max-height: 500px) { #inspect:has(.gov) .desc { display: none; } #inspect .gov { margin-top: 2px; padding: 2px 5px; } #inspect .gov .stat { font-size: .78rem; } }

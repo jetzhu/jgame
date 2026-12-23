@@ -3,7 +3,8 @@
 // status texts are tested in Node (test/patrol-view.test.js). Only the owner and allies ever see routes.
 import { TYPES } from '../sim/data.js';
 import { TPS } from '../sim/math.js';
-import { repairFloor, PATROL } from '../sim/auto.js';
+import { PATROL, committed } from '../sim/auto.js';
+import { ledgerView } from '../sim/gov.js';
 
 /** the automation order a unit follows: { o: its patrol or guard order, rep: the automatic repair in front of it } */
 export function autoOrder(e) {
@@ -27,16 +28,21 @@ const nameOf = (game, id) => { const t = game.byId.get(id); return t && !t.dead 
 function pendingBuild(game, seat) {
   for (const e of game.ents) {
     if (e.dead || e.owner !== seat || !e.orders) continue;
-    for (const o of e.orders) if (o.k === 'build' && !o.site && TYPES[o.type]) return TYPES[o.type].name;
+    for (const o of e.orders) if (o.k === 'build' && !o.site && !o.gov && TYPES[o.type]) return TYPES[o.type].name;
   }
   return '';
 }
 
-/** "Repair paused: ore below 100" or "Repair paused: saving 400 ore for your Command Yard" (2.3) */
+/**
+ * "Repair paused: ore below 100", "Repair paused: saving 400 ore for your Command Yard" (2.3), or with base funds set
+ * aside (A2) "Repair paused: ore below 100 + 230 for your bases". Reads the sim without writing (ledgerView).
+ */
 export function pausedText(game, seat) {
-  const floor = repairFloor(game, seat);
-  if (floor > PATROL.floor) { const what = pendingBuild(game, seat); if (what) return `repair paused: saving ${floor} ore for your ${what}`; }
-  return `repair paused: ore below ${PATROL.floor}`;
+  const cm = committed(game, seat);
+  const held = ledgerView(game, seat).ore;
+  const plus = held ? ` + ${held} for your bases` : '';
+  if (cm > PATROL.floor) { const what = pendingBuild(game, seat); if (what) return `repair paused: saving ${cm} ore for your ${what}${plus}`; }
+  return `repair paused: ore below ${PATROL.floor}${plus}`;
 }
 
 /**

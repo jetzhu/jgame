@@ -23,6 +23,7 @@ import { createWallCheck } from './wallin.js';
 import { salvageWords, armorName } from './card.js';
 import { loadRingPrefs, saveRingPrefs, ringLayers, knownTowers, towerReaching } from './ranges.js';
 import { autoOrder } from './routes.js';
+import { govMessage, govBuiltText, govThrottle, loadAutoPrefs, saveAutoPrefs, prefCommands } from './govview.js';
 import { patrolPoint } from './picking.js';
 import { ROUTE_MAX } from '../sim/auto.js';
 
@@ -171,6 +172,10 @@ export class GameUI {
     this.ringsAll = false; // the rail's Rings toggle: every known tower's ring, as holding Alt
     this.towerMemo = null; // { t, list }: knownTowers, refreshed at most every 150 ms while the Alt view or a placement needs it
     this.pendingOrder = null;
+    // the Automation settings (docs/AUTOMATION.md 3.1): sent only when they differ from this seat's state in the sim
+    this.autoPrefs = loadAutoPrefs(storage());
+    this.builtCount = 0; // own buildings finished with Back to work off: the third shows the one-time tip
+    if (!this.spectator && !session.rep) for (const c of prefCommands(g, this.seat, this.autoPrefs)) this.send(c);
     this.vision.update(g);
     this.bind();
     this.hud.refreshCard(true);
@@ -773,6 +778,10 @@ export class GameUI {
       if (sx + r >= x0 && sx - r <= x1 && sy + r >= y0 && sy - r <= y1) inBox.push(e);
     }
     let pick = inBox.filter((e) => e.orders);
+    // a base's units drop out of a box that also holds your other units (docs/AUTOMATION.md 5.4): one drag never
+    // strips a base; a box of only base units selects them (taking one over on purpose stays easy)
+    const free = pick.filter((e) => !govTagged(e));
+    if (free.length && free.length < pick.length) pick = free;
     if (touch && !pick.length && this.ownSelected().some((e) => e.orders)) return;
     if (!pick.length) pick = inBox.filter((e) => e.queue).slice(0, 1).flatMap((b0) => inBox.filter((e) => e.t === b0.t));
     if (!pick.length && !add) {
@@ -1220,10 +1229,12 @@ export class GameUI {
    */
   selectArmy() {
     const all = this.game.ents.filter((e) => !e.dead && e.owner === this.seat && e.orders && !e.inside && !isWorker(e));
-    const army = all.filter((e) => !autoOrder(e));
-    const busy = all.length - army.length;
-    if (!army.length) { this.hud.message(busy ? `No army to select: ${busy} unit${busy === 1 ? ' is' : 's are'} on patrol or guard` : 'No army yet'); return; }
-    if (busy) this.hud.message(`Army: ${army.length} unit${army.length === 1 ? '' : 's'} (${busy} on patrol or guard)`, 'info', 2200);
+    const army = all.filter((e) => !autoOrder(e) && !govTagged(e));
+    const busy = all.filter((e) => autoOrder(e)).length;
+    const based = all.filter((e) => !autoOrder(e) && govTagged(e)).length; // a base's units (5.4)
+    const why = [busy ? `${busy} on patrol or guard` : '', based ? `${based} at bases not selected` : ''].filter(Boolean).join(', ');
+    if (!army.length) { this.hud.message(why ? `No army to select: ${why}` : 'No army yet'); return; }
+    if (why) this.hud.message(`Army: ${army.length} unit${army.length === 1 ? '' : 's'} (${why})`, 'info', 2200);
     const now = performance.now();
     const again = now - (this.lastArmyTap || -1e9) < G.PAIR_MS;
     this.lastArmyTap = now;
@@ -1266,6 +1277,19 @@ export class GameUI {
     // lit while on: it shows every patrol route even when the menu leaves tower rings out (docs/AUTOMATION.md 2.6)
     $('ringsBtn')?.classList.toggle('on', this.ringsAll);
     $('ringsBtn')?.classList.toggle('dim', !this.rings.alt && !this.ringsAll);
+  }
+  /** a pause-menu Automation setting ('work' | 'repair'), saved in rift.auto.v1 and sent as a pref command */
+  setAutoPref(k, on) {
+    this.autoPrefs = saveAutoPrefs(storage(), { ...this.autoPrefs, [k]: on });
+    if (!this.spectator && !this.session.rep) for (const c of prefCommands(this.game, this.seat, this.autoPrefs)) this.send(c);
+  }
+  /** the one-time tip (3.1): the third own building finished (Forge) or warped in (Lumen) while Back to work is off */
+  backToWorkTip() {
+    const pl = this.game.players[this.seat];
+    if (!pl || this.autoPrefs.tip || this.autoPrefs.work || this.game.noAuto || this.client) return;
+    if (++this.builtCount < 3) return;
+    this.autoPrefs = saveAutoPrefs(storage(), { ...this.autoPrefs, tip: true });
+    this.hud.message('Tip: Pause menu, Automation, Back to work sends workers back to mining after a build', 'info', 6000);
   }
   /** the menu's ring settings ({ rings: 'all' | 'sel' | 'off', sight }), saved in rift.rings.v1 */
   setRingPrefs(p) {
@@ -1314,6 +1338,7 @@ export class GameUI {
       case 'move': this.send({ t: 'move', ids: units.map((u) => u.id), x: e.x, y: e.y, q }); mark('#5dff86'); sfx('move'); break;
       case 'rally': this.fxBig = true; this.commandAt(e.x, e.y, e, false, true); this.fxBig = false; break;
       case 'selectType': this.selectSameType(e); break;
+      case 'autonomy': this.setSelection([e.id]); this.sub = 'auto'; this.setMode(null); sfx('select'); break;
       case 'stopPatrol': {
         // the held unit, and the selected units patrolling or guarding with it
         const ids = new Set([e.id]);
@@ -1358,7 +1383,7 @@ export class GameUI {
   }
 
   idleWorker() {
-    const idle = this.game.ents.filter((e) => !e.dead && e.owner === this.seat && e.orders && TYPES[e.t].tags.includes('worker') && !e.orders.length && !e.inside);
+    const idle = this.game.ents.filter((e) => !e.dead && e.owner === this.seat && e.orders && TYPES[e.t].tags.includes('worker') && !e.orders.length && !e.inside && !govTagged(e));
     if (!idle.length) { this.hud.message('No idle workers'); return; }
     this.idleIx = ((this.idleIx || 0) + 1) % idle.length;
     const w = idle[this.idleIx];
@@ -1909,6 +1934,9 @@ export class GameUI {
     ctx.restore();
   }
 
+  /** a base's quiet "complete" lines: at most one per base every 20 s (docs/AUTOMATION.md 5.7) */
+  govQuiet(id, now) { return (this.govThrottle || (this.govThrottle = govThrottle()))(id, now); }
+
   handleEvents(evs, now) {
     const g = this.game;
     const seat = this.seat;
@@ -1945,10 +1973,26 @@ export class GameUI {
           if (ev.owner === seat) { this.hud.message(ev.msg, 'warn'); sfx('error'); }
           break;
         case 'built':
-          if (ev.owner === seat) { this.lastAlert = { x: ev.x, y: ev.y, t: performance.now() }; this.hud.message(`${TYPES[ev.t].name} complete`, 'info', 2600, { x: ev.x, y: ev.y }); sfx('built'); }
+          // a base's own build (docs/AUTOMATION.md 5.7): one quiet line per base every 20 s, no sound, no alert jump
+          if (ev.owner === seat && ev.gov) { if (this.govQuiet(ev.gov, now)) this.hud.message(govBuiltText(g, ev), 'info', 2000); }
+          else if (ev.owner === seat) { if (FACTIONS[g.players[seat].faction].build === 'stay' && TYPES[ev.t].kind === 'building') this.backToWorkTip(); this.lastAlert = { x: ev.x, y: ev.y, t: performance.now() }; this.hud.message(`${TYPES[ev.t].name} complete`, 'info', 2600, { x: ev.x, y: ev.y }); sfx('built'); }
+          break;
+        case 'placed':
+          if (ev.owner === seat && !ev.gov && FACTIONS[g.players[seat].faction].build === 'warp') this.backToWorkTip();
           break;
         case 'trained':
-          if (ev.owner === seat && onScreen(ev.x, ev.y)) sfx('trained');
+          if (ev.owner === seat && !ev.gov && onScreen(ev.x, ev.y)) sfx('trained');
+          break;
+        case 'gov':
+          // Base Autonomy (5.7): activation, loss, mined out, attack (at most once per 30 s in the sim), error, Take
+          if (ev.owner === seat) {
+            const text = govMessage(g, ev);
+            if (!text) break;
+            if (ev.m === 'attack') {
+              if (now - (this.lastAttackMsg || -1e9) > 9000) { this.lastAttackMsg = now; this.hud.message(text, 'danger', 2600, { x: ev.x, y: ev.y }); }
+            } else this.hud.message(text, ev.m === 'lost' || ev.m === 'error' ? 'warn' : 'info', ev.m === 'on' ? 4500 : 3200, ev.m === 'lost' || ev.m === 'mined' ? { x: ev.x, y: ev.y } : null);
+            if (ev.m === 'error') sfx('error');
+          }
           break;
         case 'research':
           if (ev.owner === seat) { this.hud.message(UPGRADES[ev.up] ? `${armorName(g.players[seat].faction, ev.up)} complete` : 'Research complete'); sfx('built'); }
@@ -1997,5 +2041,8 @@ export class GameUI {
     }
   }
 }
+
+/** a unit or structure a base gives orders to (u.gov = its hub id; a hub's own b.gov is its state object) */
+const govTagged = (e) => typeof e.gov === 'number' && e.gov > 0;
 
 export { FACTIONS };

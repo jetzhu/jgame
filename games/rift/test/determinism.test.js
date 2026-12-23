@@ -62,6 +62,10 @@ function script(g, tick, variant = 0) {
       const army = mine.filter((e) => e.orders && !TYPES[e.t].tags.includes('worker'));
       if (army.length > 1) out.push([s, { t: 'patrol', ids: army.slice(1).map((e) => e.id), x: (g.map.w / 2) * 256, y: (g.map.h / 2) * 256 }], [s, { t: 'guard', ids: [army[0].id], target: hub.id }]);
     }
+    // Base Autonomy and the settings (docs/AUTOMATION.md 8.5): Upkeep on the main base with Add funds, both settings
+    // on; seat 1 switches Off again later
+    if (tick === 1200) out.push([s, { t: 'auto', ids: [hub.id], lv: 1 }], [s, { t: 'fund', ids: [hub.id], ore: 100, flux: 50 }], [s, { t: 'pref', k: 'work', on: true }], [s, { t: 'pref', k: 'repair', on: true }]);
+    if (tick === 3200 && s === 1) out.push([s, { t: 'auto', ids: [hub.id], lv: 0 }]);
     if (tick === 1500 && variant === 2) out.push([s, { t: 'move', ids: workers.slice(0, 2).map((w) => w.id), x: hub.x, y: hub.y + 2048 }]);
   }
   return out;
@@ -70,15 +74,16 @@ function script(g, tick, variant = 0) {
 function playScripted(setup, ticks, checkpoints, variant = 0) {
   const g = createGame(setup);
   const hashes = [];
-  let patrolled = false;
+  let patrolled = false, governed = false;
   for (let i = 0; i < ticks && !g.over; i++) {
     for (const [s, c] of script(g, g.tick, variant)) applyCommand(g, s, c);
     step(g);
     if (checkpoints.includes(g.tick)) hashes.push(hashGame(g));
     if (!patrolled && g.tick % 100 === 0) patrolled = g.ents.some((e) => e.orders && e.orders[0] && e.orders[0].k === 'guard') && g.players.some((p) => p.routes);
+    if (g.tick === 2000) governed = g.players[0].govs !== null && g.ents.some((e) => typeof e.gov === 'number' && e.gov > 0);
   }
   hashes.push(g.tick, hashGame(g)); // final state (the game may end early when one side is destroyed)
-  return { g, hashes, patrolled };
+  return { g, hashes, patrolled, governed };
 }
 
 /** walk the whole state graph; return the paths of numbers that are not integers */
@@ -122,6 +127,7 @@ test('scripted games: identical setup and commands give identical hashes; every 
     assert.ok(p.some((x) => x.stats.kills > 0), `${factions} fought`);
     assert.ok(p.some((x) => x.up.w > 0), `${factions} researched`);
     assert.ok(a.patrolled, `${factions}: patrol and guard orders ran`);
+    assert.ok(a.governed, `${factions}: an Upkeep base ran and tagged units`);
     assert.deepEqual(nonIntegers(a.g), [], `${factions}: non-integer state`);
   }
 });

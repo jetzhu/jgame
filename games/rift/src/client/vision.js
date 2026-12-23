@@ -2,12 +2,13 @@
 // Client-side only (not part of the deterministic simulation).
 import { TYPES } from '../sim/data.js';
 import { TILE } from '../sim/math.js';
+import { inCircle } from '../sim/gov.js'; // the fog formula lives in the sim (a base's area, docs/AUTOMATION.md 5.1)
 
 const circles = new Map();
 function circle(r) {
   if (!circles.has(r)) {
     const out = [];
-    for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) if (dx * dx + dy * dy <= r * r + r) out.push(dx, dy);
+    for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) if (inCircle(dx, dy, r)) out.push(dx, dy);
     circles.set(r, out);
   }
   return circles.get(r);

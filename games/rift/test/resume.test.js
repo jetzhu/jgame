@@ -31,6 +31,10 @@ function played(setup, ticks) {
     const ws = g.ents.filter((e) => !e.dead && e.owner === 0 && e.t === 'f_worker');
     if (i === 300 && ws.length > 2) s.send({ t: 'patrol', ids: [ws[0].id, ws[1].id], x: ws[0].x + 1500, y: ws[0].y, q: true });
     if (i === 301 && ws.length > 2) s.send({ t: 'patrol', ids: [ws[0].id, ws[1].id], x: ws[0].x + 1500, y: ws[0].y + 1500, add: 1 });
+    // Base Autonomy and the settings (docs/AUTOMATION.md 8.5), all in the log
+    const hb = g.ents.find((e) => e.owner === 0 && e.t === 'f_hub');
+    if (i === 400 && hb) { s.send({ t: 'auto', ids: [hb.id], lv: 1 }); s.send({ t: 'fund', ids: [hb.id], ore: 100, flux: 50 }); s.send({ t: 'pref', k: 'work', on: true }); }
+    if (i === 700 && hb) s.send({ t: 'auto', ids: [hb.id], take: 1 });
     if (i === 320 && ws.length > 2) s.send({ t: 'guard', ids: [ws[2].id], target: g.ents.find((e) => e.owner === 0 && e.t === 'f_hub').id });
     s.tick();
   }

@@ -1314,6 +1314,136 @@ const S_PAUSE = 'window.__rift.S.session.paused = true';
 await step('touch: Patrol and Guard on a phone (AUTOMATION.md 6.2): the armed mode, one tap, Queue for more points, ✕, Rings shows every route, a tap on the hub guards, the hold card with Stop patrol (phone landscape)', () => patrolTouchRun(844, 390, 'phone'));
 await step('touch: Patrol and Guard on a phone held upright (AUTOMATION.md 6.2): the same steps (phone portrait)', () => patrolTouchRun(390, 844, 'phone-portrait'));
 await step('touch: Patrol and Guard on an iPad (AUTOMATION.md 6.2): the same by touch, Queue off ends the route (iPad landscape)', () => patrolTouchRun(1180, 820, 'ipad'));
+// ---------------------------------------------------------------- Base Autonomy, Upkeep (docs/AUTOMATION.md 5.6, 6)
+/** a second Command Yard at the nearest expansion and 12 more Engineers mining at the main base (spare for Take) */
+const autoSetup = () => js(`(() => { const R = window.__rift, S = R.S, g = S.session.game, seat = S.session.seat, st = g.map.starts[seat];
+  const B = g.map.bases.filter(b => !g.map.starts.some(t => t.x === b.x && t.y === b.y)).sort((a, b) => ((a.x - st.x) ** 2 + (a.y - st.y) ** 2) - ((b.x - st.x) ** 2 + (b.y - st.y) ** 2))[0];
+  const h2 = R.simTest.spawnBuilding(g, 'f_hub', seat, B.x - 2, B.y - 2, true);
+  const main = g.ents.find(e => !e.dead && e.owner === seat && e.t === 'f_hub' && e !== h2);
+  const node = g.ents.find(e => e.t === 'ore' && (e.x - main.x) ** 2 + (e.y - main.y) ** 2 < (8 * 256) ** 2);
+  const ids = [];
+  for (let i = 0; i < 12; i++) ids.push(R.simTest.spawnUnit(g, 'f_worker', seat, main.x + 768, main.y + 768).id);
+  R.simTest.recount(g);
+  g.players[seat].ore = 2000;
+  S.session.send({ t: 'gather', ids, target: node.id });
+  return h2.id; })()`);
+const autoSent = (pred) => `window.__sent.some(c => ${pred})`;
+await step('autonomy by keyboard and mouse (AUTOMATION.md 6.1): U on a Command Yard opens the sub-card, U sets Upkeep, the status lines and the badge, G adds funds (+100 bases in the top bar), T takes spare workers, a click on Off, Esc, the pause-menu settings', async () => {
+  await chrome.send('Emulation.setDeviceMetricsOverride', { width: 1400, height: 850, deviceScaleFactor: 1, mobile: false });
+  const S = 'window.__rift.S', G = `${S}.session.game`, UI = `${S}.ui`;
+  try {
+    await chrome.send('Page.navigate', { url: 'about:blank' });
+    await sleep(300);
+    await open('#debug');
+    await waitFor('window.__rift && !document.getElementById("home").hidden', 10000, 'home page');
+    await js(`localStorage.setItem('rift.faction', 'forge'); localStorage.setItem('rift.map', 'duel'); localStorage.removeItem('rift.auto.v1')`);
+    await js(`(() => { const R = window.__rift; R.SK.rows = null; R.SK.map = 'duel'; R.SK.tech = 'classic'; R.openSkirmish(); R.startSkirmish(); })()`);
+    await waitFor(`${S}.session && ${G}.tick > 20 && !document.getElementById("hud").hidden`, 15000, 'skirmish');
+    await js(`(() => { const g = ${G}; for (const p of g.players) if (p.seat !== ${S}.session.seat) p.ai = null;
+      window.__sent = []; const s0 = ${S}.session.send.bind(${S}.session); ${S}.session.send = (c) => { window.__sent.push(c); s0(c); }; })()`);
+    if (await js(`window.__sent.some(c => c.t === 'pref')`)) throw new Error('a pref command sent with the settings off');
+    const hid = await autoSetup();
+    const H = `${G}.byId.get(${hid})`;
+    await js(`(() => { ${UI}.setSelection([${hid}]); ${UI}.centerOn(${H}.x, ${H}.y); })()`);
+    await sleep(300);
+    if (!(await js(`${UI}.hud.slots[11] && ${UI}.hud.slots[11].name === 'Autonomy' && document.querySelector('#card .cmd[data-i="11"] kbd').textContent === 'U' && !!document.querySelector('#card .cmd[data-i="11"] img')`))) throw new Error('no Autonomy button (slot 11, U, an icon) on the Command Yard card');
+    await key('u');
+    await waitFor(`${UI}.sub === 'auto'`, 2000, 'U opens the sub-card');
+    await sleep(150);
+    const names = await js(`${UI}.hud.slots.map(s => s ? s.name : '').filter(Boolean).join('|')`);
+    if (!/^Autonomy off\|Upkeep\|Defend\|Add funds \+100 ore\|Take \d+ spare workers\|Back$/.test(names)) throw new Error(`sub-card ${names}`);
+    if (!(await js(`document.querySelector('#card .cmd[data-i="2"]').classList.contains('locked')`))) throw new Error('Defend not locked');
+    await key('u');
+    await waitFor(autoSent(`c.t === 'auto' && c.lv === 1 && c.ids[0] === ${hid}`), 2000, 'U sets Upkeep');
+    await waitFor(`${H}.gov && ${H}.gov.lv === 1`, 3000, 'the base is on Upkeep');
+    await waitFor(`/Autonomy: Upkeep ●○○/.test(document.getElementById('panel').textContent) && /Now: /.test(document.getElementById('panel').textContent)`, 4000, 'the hub lines in the panel');
+    if (!(await js(`document.querySelector('#card .cmd[data-i="1"]').classList.contains('active')`))) throw new Error('Upkeep does not glow');
+    await key('g');
+    await waitFor(autoSent(`c.t === 'fund' && c.ore === 100`), 2000, 'G adds funds');
+    await waitFor(`!document.getElementById('resBases').hidden && /^\\+\\d+ bases$/.test(document.getElementById('resBases').textContent)`, 3000, 'the top bar tag');
+    await key('t');
+    await waitFor(autoSent(`c.t === 'auto' && c.take === 1`), 2000, 'T takes spare workers');
+    await waitFor(`${G}.ents.filter(e => !e.dead && e.gov === ${hid} && e.orders).length >= 4`, 3000, 'spare workers now belong to the base');
+    await sleep(1500);
+    if (!(await js(`${UI}.renderer && document.getElementById('minimap') !== null`))) throw new Error('no minimap');
+    await shot('autonomy-mouse');
+    // a click on Off: the base lets go and the funds go back
+    const r0 = await rectOf('#card .cmd[data-i="0"]');
+    await mouse('mouseMoved', r0[0], r0[1]);
+    await mouse('mousePressed', r0[0], r0[1]);
+    await mouse('mouseReleased', r0[0], r0[1]);
+    await waitFor(autoSent(`c.t === 'auto' && c.lv === 0`), 2000, 'a click on Off');
+    await waitFor(`!${H}.gov && document.getElementById('resBases').hidden`, 3000, 'Off releases the funds');
+    await key('Escape');
+    await waitFor(`!${UI}.sub`, 1000, 'Esc leaves the sub-card');
+    // the pause menu's Automation settings send a pref with the target state, stored for the next game
+    await js(`document.getElementById('menuBtn').click()`);
+    await waitFor(`!document.getElementById('menu').hidden && !document.getElementById('autoRow').hidden`, 2000, 'the Automation row');
+    await js(`document.getElementById('menuWork').click()`);
+    await waitFor(autoSent(`c.t === 'pref' && c.k === 'work' && c.on === true`), 2000, 'Back to work sent');
+    if (!(await js(`JSON.parse(localStorage.getItem('rift.auto.v1')).work === true && document.getElementById('menuWork').classList.contains('on')`))) throw new Error('setting not stored');
+    await js(`document.getElementById('menuResume').click()`);
+    await js(`localStorage.removeItem('rift.auto.v1')`);
+  } finally {
+    await chrome.send('Emulation.clearDeviceMetricsOverride');
+    await js('window.__rift && window.__rift.S.ui && document.getElementById("menuQuit").click()').catch(() => {});
+  }
+});
+/** Base Autonomy by touch (AUTOMATION.md 6.2, TOUCH.md 4.1): the card button and the hold card's Autonomy, 44 px */
+async function autonomyTouchRun(width, height, name) {
+  await bootTouch(width, height, [1, 2, 3]);
+  const G = 'window.__rift.S.session.game';
+  try {
+    const hid = await autoSetup();
+    const H = `${G}.byId.get(${hid})`;
+    await js(`(() => { ${U}.setSelection([${hid}]); ${U}.centerOn(${H}.x, ${H}.y); })()`);
+    await sleep(300);
+    const r11 = await rectOf('#card .cmd[data-i="11"]');
+    if (!r11 || r11[2] < 44 || r11[3] < 44) throw new Error(`Autonomy button ${JSON.stringify(r11)} (44 px at least)`);
+    await tapEl('#card .cmd[data-i="11"]');
+    await waitFor(`${U}.sub === 'auto'`, 2000, 'a tap opens the sub-card');
+    await sleep(200);
+    for (const i of [0, 1, 5, 6, 14]) { const r = await rectOf(`#card .cmd[data-i="${i}"]`); if (!r || r[2] < 44 || r[3] < 44) throw new Error(`sub-card button ${i}: ${JSON.stringify(r)}`); }
+    await tapEl('#card .cmd[data-i="1"]');
+    await waitFor(`${H}.gov && ${H}.gov.lv === 1`, 3000, 'a tap on Upkeep');
+    await sleep(300);
+    await tapEl('#card .cmd[data-i="5"]');
+    await waitFor(autoSent(`c.t === 'fund'`), 2000, 'a tap on Add funds');
+    await waitFor(`!document.getElementById('resBases').hidden`, 3000, 'the top bar tag');
+    await sleep(300);
+    await tapEl('#card .cmd[data-i="6"]');
+    await waitFor(autoSent(`c.t === 'auto' && c.take === 1`), 2000, 'a tap on Take spare workers');
+    await sleep(500);
+    await shot(`autonomy-touch-${name}`);
+    await tapEl('#card .cmd[data-i="14"]');
+    await waitFor(`!${U}.sub`, 1000, 'Back');
+    // the hold card on the hub: Autonomy opens the same sub-card
+    await js(`(() => { ${U}.setSelection([]); window.__rift.S.session.paused = true; })()`);
+    await sleep(200);
+    const hs = await js(`(() => { const h = ${H}; return ${U}.toScreen(h.x, h.y); })()`);
+    await hold(hs[0], hs[1], 600);
+    await touch('touchEnd', []);
+    await sleep(250);
+    const ab = await rectOf('#inspect [data-a="autonomy"]');
+    if (!ab || ab[3] < 44) throw new Error(`hold card Autonomy ${JSON.stringify(ab)}`);
+    if (ab[1] + ab[3] / 2 > (await js('window.innerHeight'))) throw new Error(`hold card Autonomy below the screen ${JSON.stringify(ab)}`);
+    if (!(await js(`/Autonomy: Upkeep/.test(document.getElementById('inspect').textContent)`))) throw new Error('the hold card has no Autonomy lines');
+    await tapEl('#inspect [data-a="autonomy"]');
+    await waitFor(`${U}.sub === 'auto' && ${U}.sel.length === 1 && ${U}.sel[0] === ${hid}`, 2000, 'the hold card opens the sub-card').catch(async (e) => {
+      throw new Error(`${e.message}: ${await js(`JSON.stringify({ sub: ${U}.sub, sel: ${U}.sel, inspect: document.getElementById('inspect').hidden, ab: ${JSON.stringify(ab)} })`)}`);
+    });
+    await js('window.__rift.S.session.paused = false');
+    await sleep(200);
+    await tapEl('#card .cmd[data-i="0"]');
+    await waitFor(`!${H}.gov`, 3000, 'a tap on Off');
+  } finally {
+    await js('window.__rift.S.session.paused = false').catch(() => {});
+    await endTouch();
+  }
+}
+await step('touch: Autonomy on a phone (AUTOMATION.md 6.2): the card button, Upkeep, Add funds, Take spare workers, Back, the hold card Autonomy, Off (phone landscape)', () => autonomyTouchRun(844, 390, 'phone'));
+await step('touch: Autonomy on a phone held upright (AUTOMATION.md 6.2): the same steps (phone portrait)', () => autonomyTouchRun(390, 844, 'phone-portrait'));
+await step('touch: Autonomy on an iPad (AUTOMATION.md 6.2): the same steps (iPad landscape)', () => autonomyTouchRun(1180, 820, 'ipad'));
 await step('touch: the Deep Tier build pages and research on a phone (TOUCH.md 4.2): Build, Advanced, the Crane Hall placed with ✓, Back and Clear step back one page, research by hold and tap', async () => {
   for (const [w, h] of [[844, 390], [390, 844]]) {
     await bootTouch(w, h, [1, 2, 3], 'duel', 'deep');

@@ -20,6 +20,7 @@ import { G } from './gestures.js';
 const slid = (at, ev) => !!at && Math.hypot(ev.clientX - at.x, ev.clientY - at.y) > at.slop;
 import { tapHint, tapLabel, holdActions } from './picking.js';
 import { autoStatus, autoGlyph, autoOrder } from './routes.js';
+import { govLines, govHTML, govSig, topTag, cogTip, govState, STATE_COLOR } from './govview.js';
 
 export const DESC = {
   f_worker: 'Gathers ore and flux, builds and repairs structures and machines. Stays on site while building.',
@@ -70,7 +71,7 @@ const el = (id) => document.getElementById(id);
 const touchType = (t) => !!t && t !== 'mouse';
 /** the Clear rail label for each level of GameUI.clear() (3.3) */
 const CLEAR_LABEL = { overlay: 'Close', confirm: 'Cancel', place: 'Cancel', mode: 'Cancel', sub: 'Back', queue: 'Queue off', selection: 'Clear' };
-const ACT_LABEL = { repair: 'Repair', return: 'Return cargo', select: 'Select', selectType: 'Select type', rally: 'Rally here', gather: 'Gather', move: 'Move here', stopPatrol: 'Stop patrol' };
+const ACT_LABEL = { repair: 'Repair', return: 'Return cargo', select: 'Select', selectType: 'Select type', rally: 'Rally here', gather: 'Gather', move: 'Move here', stopPatrol: 'Stop patrol', autonomy: 'Autonomy' };
 /** the selection panel's Patrol and Guard glyphs, drawn (a font may lack the characters): a looped arrow, a shield */
 const AG_SVG = {
   patrol: '<svg viewBox="0 0 12 12" width="11" height="11" aria-hidden="true"><path d="M9.6 4.2A4 3.4 0 1 0 9.8 7.6" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><path d="M7.4 2.6L10 4.4L7.6 6" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>',
@@ -122,6 +123,9 @@ export function entityCardHTML(e, game, seat, { queue = false, portrait = 96 } =
     if (e.carry) html += `<div class="stat">Carrying ${e.carry} ${e.carryKind === 1 ? 'ore' : 'flux'}</div>`;
     const auto = statusFor(e, game, seat);
     if (auto) html += `<div class="stat auto" data-auto="${autoGlyph(e)}">${esc(auto)}</div>`;
+    // Base Autonomy (docs/AUTOMATION.md 5.7): a governed hub's lines and meter; a unit of a base says whose it is
+    if (e.gov && typeof e.gov === 'object') html += govHTML(govLines(game, seat, e), esc);
+    else if (e.gov && e.owner === seat) { const c = cogTip(game, e); if (c) html += `<div class="stat cog">${esc(c)}</div>`; }
     if (T.kind === 'building' && !e.done) html += `<div class="stat">Under construction: ${Math.floor((100 * e.prog) / T.time)}%</div>`;
     if (e.salv && owner) html += `<div class="stat salv">${salvageWords(owner.faction).verb}: gone in <b>${Math.ceil(e.salv / TPS)} s</b></div>`;
     if (T.tags.includes('extractor')) {
@@ -278,8 +282,18 @@ export class Hud {
     if (seat < 0) {
       el('resOre').textContent = '—'; el('resFlux').textContent = '—'; el('resSupply').textContent = '—';
     } else {
-      el('resOre').textContent = pl.ore;
-      el('resFlux').textContent = pl.flux;
+      // while bases hold funds, the free money is the main number and the tag says how much is set aside (5.3);
+      // without earmarks the bar is exactly as before
+      const tag = topTag(game, seat);
+      el('resOre').textContent = tag ? tag.freeOre : pl.ore;
+      el('resFlux').textContent = tag ? tag.freeFlux : pl.flux;
+      const t = el('resBases');
+      if (t) {
+        const txt = tag ? tag.text : '';
+        if (t.textContent !== txt) t.textContent = txt;
+        t.hidden = !tag;
+        if (tag && t.title !== tag.tip) t.title = tag.tip;
+      }
       const sup = el('resSupply');
       sup.textContent = `${pl.supply}/${pl.supplyCap}`;
       sup.parentElement.classList.toggle('blocked', pl.supply >= pl.supplyCap && pl.supplyCap < MAX_SUPPLY);
@@ -297,7 +311,7 @@ export class Hud {
     const named = (tag) => { const k = Object.keys(TYPES).find((t) => TYPES[t].faction === pl.faction && TYPES[t].kind === 'building' && TYPES[t].tags.includes(tag)); return k ? TYPES[k].name : ''; };
     const supplyName = (() => { const k = Object.keys(TYPES).find((t) => TYPES[t].faction === pl.faction && TYPES[t].provides === 10); return k ? TYPES[k].name : 'supply structure'; })();
     let text = '';
-    if (what === 'ore') text = `Ore: ${pl.ore}. Workers mine it from ore nodes. Almost everything costs ore.`;
+    if (what === 'ore') { const tag = topTag(game, seat); text = tag ? `Ore: ${tag.freeOre} free. ${tag.tip}.` : `Ore: ${pl.ore}. Workers mine it from ore nodes. Almost everything costs ore.`; }
     else if (what === 'flux') text = `Flux: ${pl.flux}. Build a ${named('extractor') || 'pump'} on a vent and send workers into it.`;
     else if (what === 'supply') {
       const blocked = pl.supply >= pl.supplyCap && pl.supplyCap < MAX_SUPPLY;
@@ -410,6 +424,21 @@ export class Hud {
       ctx.imageSmoothingEnabled = true;
       ctx.drawImage(vis.canvas, ox, oy, m.w * k, m.h * k);
     }
+    // Base Autonomy (docs/AUTOMATION.md 5.7): a pip in the state colour on each governed hub of the side and its allies,
+    // so a stalled base shows without selecting it (the hubs are few: pl.govs)
+    for (const p of game.players) {
+      if (!p.govs || !(view.showAll || p.seat === view.seat || (view.allies && view.allies.has(p.seat)))) continue;
+      for (const id of p.govs) {
+        const b = game.byId.get(id);
+        const st = b && !b.dead ? govState(b) : null;
+        if (!st) continue;
+        const px = ox + (b.x / TILE) * k, py = oy + (b.y / TILE) * k - Math.max(4, 2.2 * k);
+        ctx.fillStyle = '#05080c';
+        ctx.beginPath(); ctx.arc(px, py, 3.6, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = STATE_COLOR[st];
+        ctx.beginPath(); ctx.arc(px, py, 2.4, 0, Math.PI * 2); ctx.fill();
+      }
+    }
     // Rift Pulse (docs/DESIGN.md 2.2.2): every enemy position as the same light dot with a dark rim, over the units and
     // the fog, while a pulse of the local side is active; two paths for all dots, so 8-player maps stay cheap
     const now = this.ui.animT ?? performance.now();
@@ -510,7 +539,7 @@ export class Hud {
     const ups = [...owners].sort((a, b) => a - b).map((o) => (game.players[o] ? `${o}=` + UP_KEYS.map((k) => game.players[o].up[k] || 0).join(':') : '')).join(';');
     // a unit on Patrol or Guard: its status line (one unit) or its glyph (several), so the panel never goes stale
     const auto = (e) => (!e.orders ? '' : sel.length === 1 ? statusFor(e, game, seat) || '' : autoGlyph(e) || '');
-    const sig = sel.map((e) => `${e.id}:${e.t}:${e.hp}:${e.sh}:${e.queue ? e.queue.join(',') + e.qprog : ''}:${e.res ? e.res.prog : ''}:${e.prog}:${e.done}:${e.carry}:${e.amount}:${Math.ceil((e.salv || 0) / TPS)}:${auto(e)}`).join('|') + ups + (sel.length ? '' : ':' + input.last);
+    const sig = sel.map((e) => `${e.id}:${e.t}:${e.hp}:${e.sh}:${e.queue ? e.queue.join(',') + e.qprog : ''}:${e.res ? e.res.prog : ''}:${e.prog}:${e.done}:${e.carry}:${e.amount}:${Math.ceil((e.salv || 0) / TPS)}:${auto(e)}:${govSig(e)}`).join('|') + ups + (sel.length ? '' : ':' + input.last);
     this.updateTapHint(sel);
     this.refreshInspect();
     this.updateStrip(sel, sig, force);
@@ -845,6 +874,8 @@ export class Hud {
         const sv = e.owner === seat && e.done && TYPES[e.t].kind === 'building' ? salvagePlan(game, seat, [e]) : null;
         const ao = e.owner === seat ? autoOrder(e) : null;
         const acts = holdActions({ ...sel, carrying: this.ui.ownSelected().some((u) => u.carry) }, { ...tf, gatherable: TYPES[e.t].tags.includes('ore'), repairable: this.ui.canRepairTarget(e), drop: e.owner === seat && e.done && TYPES[e.t].tags.includes('drop'), salvage: sv ? sv.mode : null, patrol: !!ao });
+        // an own main building: Autonomy opens its sub-card (docs/AUTOMATION.md 6.2), not in the tutorial or Chapter 1
+        if (e.owner === seat && TYPES[e.t].tags.includes('hub') && !game.noAuto && !game.noGov) acts.push('autonomy');
         const W = salvageWords(game.players[seat] ? game.players[seat].faction : 'forge');
         const actLabel = (a) => (a === 'stopPatrol' ? (ao && ao.o.k === 'guard' ? 'Stop guarding' : 'Stop patrol') : a !== 'salvage' ? ACT_LABEL[a] : sv.mode === 'stop' ? `Stop ${W.ing}` : W.verb);
         if (acts.length) html += `<div class="iacts">${acts.map((a) => `<button data-a="${a}"${a === 'salvage' && sv.why ? ' class="locked"' : ''}>${actLabel(a)}</button>`).join('')}</div>`;
@@ -877,7 +908,7 @@ export class Hud {
     if (!e || e.dead) { this.hideInspect(); return; }
     // the type (a form switch) and the owner's research levels too: the card's armour, damage and range read them
     const up = e.owner >= 0 ? this.ui.game.players[e.owner].up : null;
-    const sig = `${e.t}:${e.hp}:${e.sh}:${e.prog}:${e.done}:${e.carry}:${e.amount}:${Math.ceil((e.salv || 0) / TPS)}:${up ? UP_KEYS.map((k) => up[k] || 0).join(',') : ''}:${statusFor(e, this.ui.game, this.ui.seat) || ''}`;
+    const sig = `${e.t}:${e.hp}:${e.sh}:${e.prog}:${e.done}:${e.carry}:${e.amount}:${Math.ceil((e.salv || 0) / TPS)}:${up ? UP_KEYS.map((k) => up[k] || 0).join(',') : ''}:${statusFor(e, this.ui.game, this.ui.seat) || ''}:${govSig(e)}`;
     if (sig === this.inspectSig) return;
     const first = !this.inspectSig;
     this.inspectSig = sig;
@@ -959,7 +990,7 @@ export class Hud {
     const ui = this.ui;
     const { game, seat } = ui;
     let idle = 0;
-    if (seat >= 0) for (const e of game.ents) if (!e.dead && e.owner === seat && e.orders && !e.orders.length && !e.inside && TYPES[e.t].tags.includes('worker')) idle++;
+    if (seat >= 0) for (const e of game.ents) if (!e.dead && e.owner === seat && e.orders && !e.orders.length && !e.inside && TYPES[e.t].tags.includes('worker') && !(typeof e.gov === 'number' && e.gov > 0)) idle++; // a base's workers are its own (AUTOMATION.md 5.4)
     const badge = el('idleBtn') && el('idleBtn').querySelector('.badge');
     if (badge) { badge.hidden = !idle; badge.textContent = String(idle); }
     el('idleBtn')?.classList.toggle('dim', !idle);
@@ -1092,7 +1123,7 @@ export class Hud {
     if (this.armed && !slots.some((s) => this.isArmed(s, now))) { this.retractMessage(this.armed.msg); this.armed = null; }
     const armed = this.armed ? `${this.armed.name}#${this.armed.key}` : '';
     const place = this.ui.place;
-    const sig = slots.map((s) => (s ? `${s.name}:${s.disabled ? 1 : 0}:${s.cost && pl ? (pl.ore >= s.cost.ore ? 1 : 0) + (pl.flux >= s.cost.flux ? 2 : 0) : ''}` : '-')).join('|')
+    const sig = slots.map((s) => (s ? `${s.name}:${s.disabled ? 1 : 0}:${s.on ? 1 : 0}:${s.cost && pl ? (pl.ore >= s.cost.ore ? 1 : 0) + (pl.flux >= s.cost.flux ? 2 : 0) : ''}` : '-')).join('|')
       + (this.ui.mode ? this.ui.mode.k + this.ui.mode.type : '') + ':' + armed + (place ? `:P${place.ok ? 1 : 0}` : '');
     if (this.cardDirty) force = true;
     // a press in progress (or its click still to come): keep the buttons, rebuild afterwards
@@ -1115,6 +1146,7 @@ export class Hud {
       const isArmed = this.isArmed(s, now);
       if (isArmed) b.classList.add('confirm');
       if (this.ui.mode && ((s.type && this.ui.mode.type === s.type) || (!s.type && s.mode === this.ui.mode.k))) b.classList.add('active');
+      if (s.on) b.classList.add('active'); // the Autonomy level in force glows (docs/AUTOMATION.md 5.6)
       let html = isArmed ? `<span class="glyph again">${touchType(this.lastPressType) ? 'Tap again' : 'Confirm'}</span>` : s.icon ? `<img src="${s.icon}" alt="">` : `<span class="glyph">${s.label}</span>`;
       html += `<kbd>${s.hotkey === 'Escape' ? 'Esc' : s.hotkey}</kbd>`;
       // the cost on the face, for every input (4.2): ore, and flux beneath it when not zero (CSS hides flux on narrow buttons)

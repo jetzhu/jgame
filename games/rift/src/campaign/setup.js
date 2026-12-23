@@ -524,7 +524,8 @@ export function buildBattle(state, op) {
   };
   if (DIFFICULTY[them.lvl].speed !== 1) client.speed = DIFFICULTY[them.lvl].speed; // the speed the battle starts at
   if (op.op === 'relieve' && ally === 'militia') client.keep = 2;
-  const setup = { seed, map: a.mapId, players, scenario: { seats, client } };
+  // Chapter 1 is Classic and without Base Autonomy (docs/AUTOMATION.md 7.2): noGov hides it and the sim refuses it
+  const setup = { seed, map: a.mapId, players, scenario: { seats, client, noGov: true } };
 
   // ---- card
   const card = {

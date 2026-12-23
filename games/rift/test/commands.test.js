@@ -316,3 +316,53 @@ test('smart click: enemy -> attack, own unfinished Forge structure -> build, gro
   assert.deepEqual([w2.orders[0].x, w2.orders[0].y], [TILE / 2, g2.map.h * TILE - TILE / 2]);
   assert.ok(findPlacement(g2, 0, 'f_supply', 20, 20));
 });
+
+test('auto, fund, pref (docs/AUTOMATION.md 8.1): validation, clamps and idempotence; gov and auto fields in a command are ignored', async () => {
+  const { GOV, isGov } = await import('../src/sim/gov.js');
+  const g = newGame({ factions: ['forge', 'lumen'] });
+  g.rethrow = true;
+  const pl = g.players[0];
+  const h0 = hub(g, 0), h1 = hub(g, 1);
+  // bad shapes do nothing
+  for (const c of [{ t: 'auto' }, { t: 'auto', ids: [h0.id] }, { t: 'auto', ids: [h0.id], lv: 1.5 }, { t: 'auto', ids: [h0.id], lv: '1' }, { t: 'auto', ids: [h0.id], lv: 9 }, { t: 'auto', ids: 'x', lv: 1 }, { t: 'auto', ids: [h1.id], lv: 1 }, { t: 'auto', ids: [units(g, 0)[0].id], lv: 1 }]) {
+    applyCommand(g, 0, c);
+    assert.equal(pl.govs, null, JSON.stringify(c));
+    assert.equal(h1.gov, 0);
+  }
+  // the target state: twice is once
+  applyCommand(g, 0, { t: 'auto', ids: [h0.id, h0.id], lv: 1 });
+  applyCommand(g, 0, { t: 'auto', ids: [h0.id], lv: 1 });
+  assert.deepEqual(pl.govs, [h0.id]);
+  assert.equal(g.govN, 1);
+  // funds: non-negative integers, clamped to free money and the cap
+  pl.ore = 1000; pl.flux = 20;
+  for (const c of [{ ore: -50 }, { ore: 1.5 }, { ore: '100' }, { ore: 0 }]) applyCommand(g, 0, { t: 'fund', ids: [h0.id], ...c });
+  assert.equal(h0.gov.ore, 0);
+  applyCommand(g, 0, { t: 'fund', ids: [h0.id], ore: 250, flux: 50 });
+  assert.equal(h0.gov.ore, 250);
+  assert.equal(h0.gov.flux, 0, 'Upkeep keeps no flux (cap 0)');
+  applyCommand(g, 0, { t: 'fund', ids: [h0.id], ore: 250 });
+  assert.equal(h0.gov.ore, GOV.cap[1], 'up to the cap');
+  pl.ore = 100;
+  applyCommand(g, 0, { t: 'fund', ids: [h1.id], ore: 100 });
+  assert.equal(h1.gov, 0, 'not an own hub');
+  // settings: only known keys and booleans, as the target state
+  for (const c of [{ k: 'nope', on: true }, { k: 'work', on: 1 }, { k: 'work' }, { k: '__proto__', on: true }]) applyCommand(g, 0, { t: 'pref', ...c });
+  assert.equal(pl.prefs, 0);
+  applyCommand(g, 0, { t: 'pref', k: 'work', on: true }); applyCommand(g, 0, { t: 'pref', k: 'work', on: true });
+  assert.equal(pl.prefs, 1);
+  applyCommand(g, 0, { t: 'pref', k: 'repair', on: true }); applyCommand(g, 0, { t: 'pref', k: 'work', on: false });
+  assert.equal(pl.prefs, 2);
+  // a forged build or repair: the gov and auto fields of a command never reach an order
+  const w = unit(g, 'f_worker', 0, (h0.x >> 8) + 4, (h0.y >> 8) + 4);
+  applyCommand(g, 0, { t: 'build', ids: [w.id], type: 'f_supply', tx: (h0.x >> 8) + 5, ty: (h0.y >> 8) + 5, gov: h0.id, auto: 1 });
+  assert.ok(w.orders[0] && w.orders[0].k === 'build');
+  assert.equal(w.orders[0].gov, undefined);
+  assert.equal(w.orders[0].auto, undefined);
+  assert.ok(!w.gov, 'and the unit is not tagged');
+  // Off: everything back
+  applyCommand(g, 0, { t: 'auto', ids: [h0.id], lv: 0 });
+  assert.equal(pl.govs, null);
+  assert.equal(isGov(h0), false);
+  assert.equal(g.govN, 0);
+});

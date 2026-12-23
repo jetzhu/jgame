@@ -1,0 +1,212 @@
+// Base Autonomy on screen (docs/AUTOMATION.md 5.6, 5.7): the hub card's lines and meter, the badge state of a governed
+// hub (map and minimap), the top bar's "+230 bases" tag, the messages of governor events, and the throttle that keeps
+// them from spamming. Pure (no DOM), so Node tests check every text (test/govview.test.js). Reads the sim without ever
+// writing to it: ledgerView and committed() are the HUD's views (a write from here would desync online games).
+import { TYPES, FACTIONS } from '../sim/data.js';
+import { TPS } from '../sim/math.js';
+import { isGov, ledgerView, committed, baseName, spareWorkers, LEVEL_NAMES, GOV } from '../sim/gov.js';
+
+const fmt = (n) => String(Math.max(0, Math.round(n))).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+const plural = (n, one, many = `${one}s`) => `${fmt(n)} ${n === 1 ? one : many}`;
+
+/** level pips: ●○○ Upkeep, ●●○ Defend, ●●● Full */
+export const pips = (lv) => '●'.repeat(lv) + '○'.repeat(Math.max(0, 3 - lv));
+
+/** the state colour of a governed hub's badge: 'work' (green), 'wait' (amber), 'pause' (grey), 'attack' (red) */
+export function govState(b) {
+  if (!isGov(b)) return null;
+  const st = b.gov.st;
+  if (st === 'enemies') return 'attack';
+  if (st === 'caretaker' || st === 'mined') return 'pause';
+  if (st === 'train' || st === 'ext' || st === 'sup' || st === 'full' || st === 'start') return 'work';
+  return 'wait';
+}
+export const STATE_COLOR = { work: '#5dff86', wait: '#ffc24a', pause: '#9aa6b4', attack: '#ff5a4a' };
+
+/** the name of the first own build order given but not placed (your order that comes first) */
+function pendingBuild(game, seat) {
+  for (const e of game.ents) {
+    if (e.dead || e.owner !== seat || !e.orders) continue;
+    for (const o of e.orders) if (o.k === 'build' && !o.site && !o.gov && TYPES[o.type]) return TYPES[o.type].name;
+  }
+  return '';
+}
+
+/** the "Now:" line of a governed hub (5.7): what it does or why it waits, every reason with its number */
+export function nowText(game, b) {
+  const g = b.gov;
+  const F = FACTIONS[game.players[b.owner].faction];
+  const W = TYPES[F.worker].name, X = TYPES[F.extractor].name, S = TYPES[F.supply].name;
+  switch (g.st) {
+    case 'start': return 'Starting';
+    case 'hub': return `Starts when the ${TYPES[b.t].name} is finished`;
+    case 'caretaker': return 'Paused: caretaker';
+    case 'mined': return 'Base mined out';
+    case 'enemies': return 'Paused: enemies at the base';
+    case 'funds': return `Waiting: funds ${fmt(g.sa)}/${fmt(g.sb)} ore`;
+    case 'needs': return 'Needs workers or funds: send workers here, Take spare workers, or Add funds';
+    case 'you': { const what = pendingBuild(game, b.owner); return what ? `Waiting: your ${what} order comes first` : 'Waiting: your build orders come first'; }
+    case 'spent': return `Waiting: funds ${fmt(g.sa)}/${fmt(g.sb)} ore, you spent the rest`;
+    case 'ext': return `Building a ${X}`;
+    case 'crew': return `Vent waiting for crew (${g.sa}/${g.sb} ore workers)`;
+    case 'full': return 'Workers full';
+    case 'novent': return 'Workers full · no free vent in sight';
+    case 'youtrain': return 'Paused: you are training here';
+    case 'train': return g.sa > 0 && g.sa <= 10 ? `Training ${W} · using ${g.sa} of your free supply` : `Training ${W}`;
+    case 'supfull': return 'Supply full (200)';
+    case 'supwait': return 'Waiting for supply';
+    case 'sup': return `Building a ${S}`;
+    case 'nospot': return `No room for a ${S} in the base area`;
+    default: return '';
+  }
+}
+
+/**
+ * The lines of a governed hub for its owner and allies (5.7), or null:
+ *   { head: 'Autonomy: Upkeep ●○○', ore, cap, flux, capF, mark (the next item's cost, 0: none), counts, now, pips }
+ * counts: "Workers 19/22 · Sent home 1,240 ore"; funds are the clamped view (ledgerView).
+ */
+export function govLines(game, seat, b) {
+  if (!isGov(b) || seat < 0 || !game.players[seat] || game.players[b.owner].team !== game.players[seat].team) return null;
+  const g = b.gov;
+  const view = ledgerView(game, b.owner).hubs.find((h) => h.id === b.id) || { ore: 0, flux: 0 };
+  const parts = [`Workers ${g.wk}/${g.wt}`];
+  if (g.sent) parts.push(`Sent home ${fmt(g.sent)} ore${g.sentF ? `, ${fmt(g.sentF)} flux` : ''}`);
+  else if (g.sentF) parts.push(`Sent home ${fmt(g.sentF)} flux`);
+  return {
+    head: `Autonomy: ${LEVEL_NAMES[g.lv]} ${pips(g.lv)}`, name: baseName(game, b), lv: g.lv,
+    ore: view.ore, cap: GOV.cap[g.lv], flux: view.flux, capF: GOV.capF[g.lv], mark: g.nx || 0,
+    counts: parts.join(' · '), now: nowText(game, b), state: govState(b),
+    rally: g.byYou ? 'Rally set by you: new workers go there first' : '',
+  };
+}
+
+/** the hub card's HTML block (the info card, the hold card and the panel share it) */
+export function govHTML(L, esc) {
+  if (!L) return '';
+  const pct = (v, c) => (c > 0 ? Math.max(0, Math.min(100, (100 * v) / c)) : 0);
+  const mark = L.mark && L.cap ? `<b class="gmark" style="left:${pct(L.mark, L.cap)}%" title="Next: ${L.mark} ore"></b>` : '';
+  let html = `<div class="gov ${L.state || ''}"><div class="ghead"><span>${esc(L.head)}</span>`;
+  html += `<span class="gmeter" title="Base funds: ${L.ore}/${L.cap} ore"><i style="width:${pct(L.ore, L.cap)}%"></i>${mark}<em>${L.ore}/${L.cap}</em></span>`;
+  if (L.capF) html += `<span class="gmeter flux" title="Base funds: ${L.flux}/${L.capF} flux"><i style="width:${pct(L.flux, L.capF)}%"></i><em>${L.flux}/${L.capF}</em></span>`;
+  html += `</div><div class="stat">${esc(L.counts)}</div><div class="stat gnow">Now: ${esc(L.now)}</div>`;
+  if (L.rally) html += `<div class="stat dim">${esc(L.rally)}</div>`;
+  html += `</div>`;
+  return html;
+}
+
+/** a signature of what the hub card shows (the panel and inspect signatures include it, or the lines go stale) */
+export function govSig(b) {
+  if (!isGov(b)) return '';
+  const g = b.gov;
+  return `${g.lv}:${g.ore}:${g.flux}:${g.wk}:${g.wt}:${g.st}:${g.sa}:${g.sb}:${g.sent}:${g.nx}:${g.byYou}`;
+}
+
+/**
+ * The top bar's money while any base holds funds (5.3): the free money as the main number and the tag
+ * "+230 bases"; null without earmarks (Classic and unused games look the same). tip lists the bases.
+ */
+export function topTag(game, seat) {
+  const pl = seat >= 0 ? game.players[seat] : null;
+  if (!pl || !pl.govs) return null;
+  const v = ledgerView(game, seat);
+  if (v.ore <= 0 && v.flux <= 0) return null;
+  const tip = v.hubs.map((h) => { const b = game.byId.get(h.id); return `${b ? baseName(game, b) : 'Base'}: ${h.ore} ore${h.flux ? `, ${h.flux} flux` : ''}`; });
+  return { freeOre: Math.max(0, pl.ore - v.ore), freeFlux: Math.max(0, pl.flux - v.flux), ore: v.ore, flux: v.flux, text: `+${fmt(v.ore)} bases`, tip: `Set aside for your bases (you can still spend it): ${tip.join('; ')}` };
+}
+
+/** free money a press of Add funds could move now (bank minus earmarks minus your pending builds) */
+export function freeMoney(game, seat) {
+  const pl = game.players[seat];
+  return Math.max(0, pl.ore - ledgerView(game, seat).ore - committed(game, seat));
+}
+
+/** what Take spare workers would do for hub b: { n, why } */
+export function takeInfo(game, seat, b) {
+  const n = spareWorkers(game, seat, b).length;
+  return { n, why: n ? '' : 'No spare workers at other bases' };
+}
+
+/**
+ * The message of a governor event (`{ k: 'gov', m, id, n, ... }`) for its owner, or '' (5.7). The base's name comes
+ * from its position (the hub may be gone: lost).
+ */
+export function govMessage(game, ev) {
+  const b = game.byId.get(ev.id) || { x: ev.x, y: ev.y, owner: ev.owner, id: ev.id, t: '' };
+  const name = baseName(game, b);
+  const F = FACTIONS[game.players[ev.owner].faction];
+  const W = TYPES[F.worker].name, X = TYPES[F.extractor].name, S = TYPES[F.supply].name;
+  switch (ev.m) {
+    case 'on': {
+      const will = [];
+      if (ev.tw) will.push(`train ${plural(ev.tw, W)}`);
+      if (ev.te) will.push(`build ${plural(ev.te, X)}`);
+      let line = will.join(', ');
+      if (ev.ts) line += `${line ? ' and ' : ''}maybe ${plural(ev.ts, S)}`;
+      const head = `${name}, Upkeep: ${ev.n ? `adopted ${plural(ev.n, 'worker')}; ` : ''}`;
+      return line ? `${head}will ${line} (about ${fmt(ev.ore)} ore from base funds)` : `${head}workers full`;
+    }
+    case 'lost': return `${name} lost: ${plural(ev.n || 0, 'worker')} sent home${ev.u ? `, ${plural(ev.u, 'unit')} now yours` : ''}`;
+    case 'mined': return `${name} mined out: ${plural(ev.n, 'worker')} free`;
+    case 'attack': return `${name} is under attack`;
+    case 'error': return `${name}: Autonomy stopped after an error`;
+    case 'take': return `${name}: took ${plural(ev.n, 'spare worker')}`;
+    default: return '';
+  }
+}
+
+/**
+ * Throttle for the "complete" lines of governor builds (5.7): at most one per base every 20 s. Keys by base id.
+ * -> (base, now ms) => true when the line may show
+ */
+export function govThrottle(ms = 20000) {
+  const last = new Map();
+  return (id, now) => {
+    const t = last.get(id);
+    if (t !== undefined && now - t < ms) return false;
+    last.set(id, now);
+    return true;
+  };
+}
+
+/** the quiet line of a base's own finished build: "East base: Barracks complete" (5.7) */
+export function govBuiltText(game, ev) {
+  const b = game.byId.get(ev.gov);
+  return `${b && !b.dead ? `${baseName(game, b)}: ` : ''}${TYPES[ev.t] ? TYPES[ev.t].name : 'Structure'} complete`;
+}
+
+/** the cog pip's tooltip on a unit of a base */
+export function cogTip(game, e) {
+  const b = e.gov ? game.byId.get(e.gov) : null;
+  return b && !b.dead ? `Belongs to the ${baseName(game, b)}. Order it to take it over.` : '';
+}
+
+export { TPS };
+
+/** the pause menu's Automation settings (docs/AUTOMATION.md 3.1), saved in rift.auto.v1: { work, repair, tip } */
+export const AUTO_KEY = 'rift.auto.v1';
+export function loadAutoPrefs(storage) {
+  try {
+    const p = JSON.parse((storage && storage.getItem(AUTO_KEY)) || '{}');
+    return { work: p.work === true, repair: p.repair === true, tip: p.tip === true };
+  } catch { return { work: false, repair: false, tip: false }; }
+}
+export function saveAutoPrefs(storage, p) {
+  const v = { work: p.work === true, repair: p.repair === true, tip: p.tip === true };
+  try { if (storage) storage.setItem(AUTO_KEY, JSON.stringify(v)); } catch { /* private mode */ }
+  return v;
+}
+/**
+ * The pref commands that bring a seat's settings to the stored ones: only those that differ from the sim's state,
+ * so a game where nobody turned one on never carries a pref command (and hashes as before).
+ */
+export function prefCommands(game, seat, prefs) {
+  const pl = seat >= 0 ? game.players[seat] : null;
+  if (!pl || game.noAuto) return [];
+  const out = [];
+  for (const [k, bit] of [['work', 1], ['repair', 2]]) {
+    const want = prefs[k] === true, have = (pl.prefs & bit) !== 0;
+    if (want !== have) out.push({ t: 'pref', k, on: want });
+  }
+  return out;
+}

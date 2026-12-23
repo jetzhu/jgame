@@ -138,12 +138,12 @@ test('join takes the first open seat, then watches; list shows public rooms (lob
   l.send({ t: 'list' });
   const rooms = l.last('rooms').rooms;
   assert.equal(rooms.length, 1);
-  assert.deepEqual(rooms[0], { id, name: "Alice's game", map: 'duel', tech: 'classic', state: 'lobby', seats: 2, humans: 2, open: 0, watchers: 1, people: 3, limit: 3, minutes: 0 });
+  assert.deepEqual(rooms[0], { id, name: "Alice's game", map: 'duel', tech: 'classic', auto: 'basic', state: 'lobby', seats: 2, humans: 2, open: 0, watchers: 1, people: 3, limit: 3, minutes: 0 });
   b.send({ t: 'seat', seat: 1, team: 1 });
   a.send({ t: 'start' });
   h.advance(3 * 60_000 + 500);
   l.send({ t: 'list' });
-  assert.deepEqual(l.last('rooms').rooms, [{ id, name: "Alice's game", map: 'duel', tech: 'classic', state: 'running', seats: 2, humans: 2, open: 0, watchers: 1, people: 3, limit: 3, minutes: 3 }]);
+  assert.deepEqual(l.last('rooms').rooms, [{ id, name: "Alice's game", map: 'duel', tech: 'classic', auto: 'basic', state: 'running', seats: 2, humans: 2, open: 0, watchers: 1, people: 3, limit: 3, minutes: 3 }]);
   // a game already over on a player's screen is not listed, even while it waits for a claim; finished ones neither
   a.send({ t: 'over' });
   l.send({ t: 'list' });
@@ -278,6 +278,60 @@ test('tech setting: Classic by default; host only, lobby only, classic or deep; 
   assert.equal(a.room().tech, 'deep');
   w.send({ t: 'tech', tech: 'deep' });
   assert.equal(err(w), 'no-room');
+});
+
+test('Autonomy setting (docs/AUTOMATION.md 7.3): Basic with two humans, Full against computers only; host only, lobby only; listed and in the setup', () => {
+  const { h, a, b, id } = twoPlayers('duel');
+  const err = (c) => c.last('error')?.code;
+  assert.equal(a.room().auto, 'basic', 'another human: Basic');
+  // alone with a computer: Full
+  const s = makeHub();
+  const solo = s.conn('Sol');
+  solo.send({ t: 'create', map: 'duel' });
+  solo.send({ t: 'seat', seat: 1, kind: 'ai', ai: 'normal' });
+  assert.equal(solo.room().auto, 'full');
+  solo.send({ t: 'seat', seat: 1, team: 1 });
+  solo.send({ t: 'start' });
+  assert.equal(solo.last('start').setup.auto, 'full');
+  b.send({ t: 'autonomy', auto: 'off' });
+  assert.equal(err(b), 'not-allowed');
+  for (const bad of ['Basic', 'upkeep', 2, null, undefined, { auto: 'off' }]) {
+    a.send({ t: 'autonomy', auto: bad });
+    assert.equal(err(a), 'bad-auto', String(bad));
+  }
+  a.send({ t: 'autonomy', auto: 'off' });
+  assert.equal(a.room().auto, 'off');
+  assert.equal(b.room().auto, 'off', 'every member hears it');
+  const w = h.conn('Walt');
+  w.send({ t: 'list' });
+  assert.equal(w.last('rooms').rooms.find((x) => x.id === id).auto, 'off');
+  b.send({ t: 'seat', seat: 1, team: 1 });
+  a.send({ t: 'start' });
+  assert.equal(a.last('start').setup.auto, 'off');
+  a.send({ t: 'autonomy', auto: 'full' });
+  assert.equal(err(a), 'not-lobby');
+  assert.equal(a.room().auto, 'off');
+});
+
+test('cmd: auto, fund and pref are relayed as the Autonomy setting allows (Off: no level, funds or Take; Basic: Upkeep)', () => {
+  const run = (auto, cmds) => {
+    const g = twoPlayers('duel');
+    if (auto) g.a.send({ t: 'autonomy', auto });
+    g.b.send({ t: 'seat', seat: 1, team: 1 });
+    g.a.send({ t: 'start' });
+    for (const c of cmds) g.a.send({ t: 'cmd', c });
+    g.h.advance(TURN_MS);
+    return { turn: g.a.last('turn').c.map(([, c]) => c), errors: g.a.all('error').map((e) => e.code) };
+  };
+  for (const t of ['auto', 'fund', 'pref']) assert.ok(!SYSTEM_CMDS.includes(t));
+  const all = [{ t: 'auto', ids: [1], lv: 1 }, { t: 'auto', ids: [1], lv: 2 }, { t: 'auto', ids: [1], lv: 0 }, { t: 'auto', ids: [1], take: 1 }, { t: 'fund', ids: [1], ore: 100, flux: 50 }, { t: 'pref', k: 'work', on: true }];
+  const off = run('off', all);
+  assert.deepEqual(off.turn, [{ t: 'auto', ids: [1], lv: 0 }, { t: 'pref', k: 'work', on: true }]);
+  assert.deepEqual(off.errors, ['not-allowed', 'not-allowed', 'not-allowed', 'not-allowed']);
+  const basic = run(null, all); // two humans: Basic
+  assert.deepEqual(basic.turn, all.filter((c) => c.lv !== 2));
+  assert.deepEqual(basic.errors, ['not-allowed']);
+  assert.deepEqual(run('full', all).turn, all);
 });
 
 test('start: host only, at least 2 sides and 2 teams', () => {

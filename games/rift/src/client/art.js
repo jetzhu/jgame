@@ -606,6 +606,71 @@ export function actionIconURL(action, color, size = 64) {
     g.beginPath(); g.moveTo(wx, wy - wr * 1.6); g.lineTo(wx + wr * 1.3, wy); g.lineTo(wx, wy + wr * 1.1); g.lineTo(wx - wr * 1.3, wy); g.closePath(); g.fill();
     g.fillStyle = css(tint(color, 0.1));
     g.beginPath(); g.moveTo(wx, wy - wr * 1.2); g.lineTo(wx + wr * 0.95, wy); g.lineTo(wx, wy + wr * 0.75); g.lineTo(wx - wr * 0.95, wy); g.closePath(); g.fill();
+  } else if (kind === 'auto') {
+    // Base Autonomy (docs/AUTOMATION.md 5.6): a light cog over a small team-coloured base block, the level as three
+    // pips under it (lit: the level); level 0 (Off) crosses the cog out
+    const lv = Number(arg) || 0;
+    g.fillStyle = 'rgba(0,0,0,0.3)';
+    g.beginPath(); g.ellipse(cx, cy + n * 0.2, n * 0.3, n * 0.1, 0, 0, TAU); g.fill();
+    g.fillStyle = css(tint(color, -0.2));
+    g.fillRect(cx - n * 0.22, cy + n * 0.06, n * 0.44, n * 0.14);
+    g.fillStyle = css(tint(color, 0.3));
+    g.fillRect(cx - n * 0.22, cy + n * 0.02, n * 0.44, n * 0.05);
+    const gy = cy - n * 0.12, R = n * 0.2, teeth = 8;
+    g.beginPath();
+    for (let i = 0; i < teeth * 2; i++) {
+      const a0 = (i / (teeth * 2)) * TAU, r = i % 2 ? R * 0.78 : R;
+      const a1 = ((i + 1) / (teeth * 2)) * TAU;
+      g.lineTo(cx + Math.cos(a0) * r, gy + Math.sin(a0) * r);
+      g.lineTo(cx + Math.cos(a1) * r, gy + Math.sin(a1) * r);
+    }
+    g.closePath();
+    g.fillStyle = 'rgba(6,12,20,0.9)'; g.lineWidth = n * 0.05; g.strokeStyle = 'rgba(6,12,20,0.9)'; g.stroke();
+    g.fillStyle = lv ? '#e8f4ff' : '#8a96a4'; g.fill();
+    g.fillStyle = 'rgba(6,12,20,0.95)';
+    g.beginPath(); g.arc(cx, gy, R * 0.36, 0, TAU); g.fill();
+    for (let i = 0; i < 3; i++) {
+      const px = cx + (i - 1) * n * 0.14, py = cy + n * 0.33;
+      g.fillStyle = 'rgba(6,12,20,0.9)';
+      g.beginPath(); g.arc(px, py, n * 0.055, 0, TAU); g.fill();
+      g.fillStyle = i < lv ? '#5dff86' : '#3a4654';
+      g.beginPath(); g.arc(px, py, n * 0.036, 0, TAU); g.fill();
+    }
+    if (!lv) {
+      for (const [col, lw] of [['rgba(6,12,20,0.9)', n * 0.09], ['#ff7a6a', n * 0.045]]) {
+        g.strokeStyle = col; g.lineWidth = lw; g.lineCap = 'round';
+        g.beginPath(); g.moveTo(cx - R * 1.05, gy + R * 1.05); g.lineTo(cx + R * 1.05, gy - R * 1.05); g.stroke();
+      }
+    }
+  } else if (action === 'fund') {
+    // Add funds: a stack of ore crystals with a light plus badge
+    g.fillStyle = 'rgba(0,0,0,0.3)';
+    g.beginPath(); g.ellipse(cx, cy + n * 0.16, n * 0.3, n * 0.09, 0, 0, TAU); g.fill();
+    for (const [dx, dy, s] of [[-0.12, 0.04, 0.8], [0.12, 0.06, 0.75], [0, -0.04, 1]]) {
+      const x = cx + dx * n, y = cy + dy * n, w = n * 0.1 * s, h = n * 0.2 * s;
+      g.fillStyle = 'rgba(6,12,20,0.9)';
+      g.beginPath(); g.moveTo(x, y - h - n * 0.02); g.lineTo(x + w + n * 0.02, y); g.lineTo(x, y + h * 0.5 + n * 0.02); g.lineTo(x - w - n * 0.02, y); g.closePath(); g.fill();
+      g.fillStyle = '#e0a050';
+      g.beginPath(); g.moveTo(x, y - h); g.lineTo(x + w, y); g.lineTo(x, y + h * 0.5); g.lineTo(x - w, y); g.closePath(); g.fill();
+      g.fillStyle = '#ffd890';
+      g.beginPath(); g.moveTo(x, y - h); g.lineTo(x - w, y); g.lineTo(x, y); g.closePath(); g.fill();
+    }
+    badge(g, n, (bx, by, r) => { g.beginPath(); g.moveTo(bx - r * 0.5, by); g.lineTo(bx + r * 0.5, by); g.moveTo(bx, by - r * 0.5); g.lineTo(bx, by + r * 0.5); g.stroke(); });
+  } else if (action === 'take') {
+    // Take spare workers: two team-coloured worker marks and a curved arrow from the left base to the right one
+    g.fillStyle = 'rgba(0,0,0,0.3)';
+    g.beginPath(); g.ellipse(cx, cy + n * 0.18, n * 0.36, n * 0.1, 0, 0, TAU); g.fill();
+    for (const [x, col] of [[cx - n * 0.24, tint(color, -0.15)], [cx + n * 0.24, tint(color, 0.25)]]) {
+      g.fillStyle = 'rgba(6,12,20,0.9)';
+      g.beginPath(); g.arc(x, cy + n * 0.08, n * 0.1, 0, TAU); g.fill();
+      g.fillStyle = css(col);
+      g.beginPath(); g.arc(x, cy + n * 0.08, n * 0.072, 0, TAU); g.fill();
+    }
+    for (const [col, lw] of [['rgba(6,12,20,0.85)', n * 0.09], ['#fff3b0', n * 0.042]]) {
+      g.strokeStyle = col; g.lineWidth = lw; g.lineCap = 'round'; g.lineJoin = 'round';
+      g.beginPath(); g.moveTo(cx - n * 0.22, cy - n * 0.06); g.quadraticCurveTo(cx, cy - n * 0.34, cx + n * 0.2, cy - n * 0.08); g.stroke();
+      g.beginPath(); g.moveTo(cx + n * 0.06, cy - n * 0.1); g.lineTo(cx + n * 0.2, cy - n * 0.08); g.lineTo(cx + n * 0.2, cy - n * 0.22); g.stroke();
+    }
   } else if (action === 'pulse') {
     // ground shadow and the core: a squat team-coloured crystal with a lit top face
     g.fillStyle = 'rgba(0,0,0,0.35)';

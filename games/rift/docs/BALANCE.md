@@ -567,3 +567,33 @@ every seat at its budget of 10 points (40 two-point routes, 160 units of each se
 builds 96 flow fields with **0 starved** (55,675 cache hits); the same groups on 16 queued attack-moves between the
 same points build 100 with 1 starved (53,973 hits), on plain moves 100 with 2 starved. Gate (starved at most +10 %):
 met. The Deep Tier roster gives the same figures (it has no new unit before M4).
+
+## 12. Base Autonomy: Upkeep (AUTOMATION.md A2, 2026-12-23)
+
+A2 adds a player tool and changes no `data.js` number. Computer players never use it, so AI-vs-AI win rates cannot
+move: the `aimatch --hash` runs (Normal and Hard, Classic and Deep Tier, Easy, 8 players; 650 games) are
+byte-identical with the code before A2, and the 26 Chapter 1 battles and a `campaignsim odds` sample are unchanged
+(`TEST_PLAN.md` "A2 results"). The Upkeep numbers are the starting values of `AUTOMATION.md` 5.2-5.3, kept as `GOV` in
+`src/sim/gov.js` (one place, like `data.js`):
+
+| Number | Value | Why |
+|---|---|---|
+| Worker target | min(2 x the base's live ore nodes, 16) + 3 x its running extractors (22 on a full base) | 5.2; the computer's saturation rule |
+| Extractor | one per free vent in the hub's sight, once 6 ore workers per extractor mine there (the first at 6, the second at 12) | 5.2: never an extractor nobody crews |
+| Training | one worker at a time, only with the hub's queue empty (yours first) and `max(4, ceil(supply cap / 10))` supply left free | 5.3 |
+| Supply structure | only when the next worker would eat into that reserve and none is on the way, in the base area 3 tiles from the resources | 5.2 |
+| Funds cap | 300 ore, 0 flux at Upkeep (600 / 300 and 1000 / 600 reserved for Defend and Full) | 5.3; income above the cap stays free ("Sent home") |
+| Add funds | 100 ore (and 50 flux, which Upkeep cannot hold) per press | 5.6 |
+| Bases on Upkeep | 6 per player | 5.1 |
+| Think | every 20 ticks per base (offset hub id x 3) | 8.3 |
+| Back to work | the worker's last node, if an own drop-off is within 12 tiles (an extractor only with room in its crew of 3) | 3.1 |
+| Idle Engineers repair | within 6 tiles, every 10 ticks, the patrol repair rules (2.3) | 3.1 |
+| Repair ore floor | max(100, your walking builds) + every base's funds; a base's Engineer pays from its funds | 2.3, replaces A1's interim floor |
+
+**Bootstrap** (a second main building at the nearest expansion; `automation.test.js` on three maps; gates of 8.5):
+from two Add funds presses and no workers there, 20 workers after 247 s (Forge), 213 s (Thornkin), 244 s (Lumen),
+gate 360 s; from 6 workers adopted at switch-on and no funds, after 174 s, 150 s and 174 s, gate 270 s. The times
+match `boot.py`'s model (270-310 s from funds alone, 200-225 s adopted) a little faster, because the base also
+credits what its first workers deliver while it trains. Every run reaches and holds 22 of 22 with both extractors.
+Thornkin are fastest: the Drone trains in 9 s instead of 12 s, and the Sap Well's morph takes a Drone that the base
+replaces.

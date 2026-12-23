@@ -31,6 +31,18 @@ structure guards it instead. Forge Engineers on patrol or guard repair damaged m
 route while you have ore to spare. Routes show on selected units (Alt or Rings shows them all), and Army (F2) leaves
 patrolling units out. *Changelog (automation A1):* new; not in the tutorial, and computer players do not use it.
 
+**Base Autonomy** (both tech settings, every faction): select a main building, press **U** (the Autonomy button; on
+touch tap it, or Autonomy on the building's hold card), then **Upkeep**: the base keeps up to 22 workers mining its
+ore and flux, trains workers when short (your queue goes first), builds extractors on its vents once they can be
+crewed and a supply structure when free supply runs short. It spends only its own funds, an earmark inside your bank
+filled by what its workers deliver (up to 300 ore; the rest flows to your free money) and by **Add funds** (+100 ore);
+the top bar shows "+230 bases" beside your free ore. **Take spare workers** moves surplus workers from your other
+bases. You always win: any order of yours that takes a unit elsewhere makes it yours again. Badges on the building and
+the minimap show whether a base works, waits, is paused or under attack. The pause menu's **Automation** settings
+(off by default): Back to work (a worker returns to mining after a build) and Idle Engineers repair. Online, the host
+picks Off / Basic / Limited / Full (Basic, i.e. Upkeep, by default with two or more people). *Changelog (automation
+A2):* new; Defend and Full come later; not in the tutorial or Chapter 1, and computer players do not use it.
+
 **Maps:** 16 symmetric maps. Ember Basin, Ashen Crossing, Four Winds and the seven campaign maps hold 2 or 4
 players. Six larger maps hold 8 players, for free-for-all, 4v4 or four teams of two: Lantern Meres (144×144, home
 islands linked by causeways), The Sluiceworks (144×144, raised yards around a moated island), Cinder Saltire
@@ -62,7 +74,7 @@ AI, protocol, campaign modules) · [campaign design](docs/CAMPAIGN.md) (story, r
 [faction balance](docs/BALANCE.md) (skirmish win rates, every changed number and why) ·
 [test plan](docs/TEST_PLAN.md) · [backlog](docs/BACKLOG.md) · [Deep Tier plan](docs/ADVANCED.md) (advanced units,
 abilities and tier 3 behind a Classic / Deep Tier setting; M0-M3 done: foundations, Hard tactics, tier 3 and research) ·
-[automation plan](docs/AUTOMATION.md) (patrol, guard, base Autonomy; A1 Patrol and Guard done).
+[automation plan](docs/AUTOMATION.md) (patrol, guard, base Autonomy; A1 Patrol and Guard and A2 Upkeep done).
 
 ## Layout
 
@@ -73,6 +85,8 @@ src/sim/       the deterministic simulation (pure, integer-only, runs in browser
   abilities.js Deep Tier abilities: castBlock (why a cast is refused); a skeleton until M4
   auto.js      automation (docs/AUTOMATION.md): Patrol and Guard orders, route records, leash, point budget,
                Engineer auto-repair
+  gov.js       Base Autonomy (docs/AUTOMATION.md 5): Upkeep governors, base funds (earmark ledgers), adoption,
+               Take spare workers, the lobby setting's levels
   maps.js      map generator (symmetric maps from small descriptions; 2, 4 or 8 players)
   path.js      flow-field pathfinding (Dial's bucket queue, computed lazily, LRU cache)
   ai.js        computer players (run inside the sim, so they are free in multiplayer)
@@ -89,7 +103,8 @@ src/client/    browser UI: main.js (screens, lobby), play.js (input, camera, loo
                terrain*.js / art*.js / fx*.js (procedural art: ground, units+structures+icons, effects),
                hud.js (minimap, panel, command card), vision.js (fog), session.js (local + lockstep net, resume),
                audio.js, gallery.js (debug art scenes), card.js (command card slots, the Salvage plan, the Rift Pulse button),
-               routes.js (patrol routes, guard tethers, status lines), wallin.js (the wall-in warning and walled-in tip floods), ranges.js (range and sight rings, their
+               routes.js (patrol routes, guard tethers, status lines), govview.js / govart.js (Base Autonomy texts,
+               top-bar tag, settings; cached badges and cog pips), wallin.js (the wall-in warning and walled-in tip floods), ranges.js (range and sight rings, their
                settings), palette.js (player colour checks: OKLab, colour blindness, faction accents)
                campaign: campaign.js (controller), campaign-flow.js (its pure parts), starmap.js (star map, target
                card, report), comms.js (radio panel, briefing, debrief), tutorial-ui.js (tutorial panel,
