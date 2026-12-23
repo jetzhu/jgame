@@ -2,7 +2,7 @@
 // Stop patrol button and the touch mode bar, without a DOM.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { applyCommand, step, TYPES } from '../src/sim/game.js';
+import { createGame, applyCommand, step, TYPES } from '../src/sim/game.js';
 import { TILE, TPS } from '../src/sim/math.js';
 import { autoStatus, autoGlyph, autoOrder, drawRoutes } from '../src/client/routes.js';
 import { holdActions, tapHint, patrolPoint } from '../src/client/picking.js';
@@ -96,6 +96,37 @@ test('drawRoutes: selected patrollers draw their route, guards their tether, Alt
   assert.deepEqual(drawRoutes(ctx, g, view([], true), S, Sy), { routes: 2, tethers: 1 }, 'Alt: every own route and tether');
   assert.deepEqual(drawRoutes(ctx, g, view([foe.id], false), S, Sy), { routes: 0, tethers: 0 }, 'an enemy route stays hidden');
   assert.ok(!calls.includes('setLineDash'), 'no setLineDash per frame');
+});
+
+test('drawRoutes draws only what is on screen: a route off the view costs nothing, a long leg dashes only its visible part', () => {
+  const g = createGame({ seed: 1, map: 'saltire', players: [{ faction: 'forge', team: 0 }, { faction: 'forge', team: 1 }] });
+  const h = g.ents.find((e) => e.owner === 0 && e.orders);
+  // a 4-point loop round the whole map (8 points max, so 4 long legs)
+  const W = g.map.w, H = g.map.h;
+  h.x = at(10); h.y = at(10); // the route starts where the unit stands
+  const P = [[W - 10, 10], [W - 10, H - 10], [10, H - 10]];
+  applyCommand(g, 0, { t: 'patrol', ids: [h.id], x: at(P[0][0]), y: at(P[0][1]) });
+  for (const p of P.slice(1)) applyCommand(g, 0, { t: 'patrol', ids: [h.id], x: at(p[0]), y: at(p[1]), add: 1 });
+  let ops = 0;
+  const ctx = new Proxy({}, { get: (o, k) => (k in o ? o[k] : k === 'moveTo' || k === 'lineTo' ? () => { ops++; } : () => {}), set: (o, k, v) => { o[k] = v; return true; } });
+  const z = 48 / TILE; // near zoom: the map is 7,680 px wide
+  const view = (w, h2) => ({ seat: 0, sel: new Set([h.id]), allies: new Set([0]), all: false, nums: false, dpr: 1, now: 0, w, h: h2 });
+  // the whole route, no view given: thousands of dash segments
+  ops = 0;
+  drawRoutes(ctx, g, view(0, 0), (x) => x * z, (y) => y * z);
+  const all = ops;
+  assert.ok(all > 5000, `everything: ${all}`);
+  // a 1400 x 850 view inside the loop, away from every leg: no dash drawn
+  ops = 0;
+  drawRoutes(ctx, g, view(1400, 850), (x) => x * z - 2000, (y) => y * z - 1500);
+  assert.equal(ops, 0);
+  // a view wholly outside the route's box: the route is skipped at once
+  assert.deepEqual(drawRoutes(ctx, g, view(1400, 850), (x) => x * z - 7700, (y) => y * z - 1500), { routes: 0, tethers: 0 });
+  assert.equal(ops, 0);
+  // the view over the west leg: only its visible part (about 850 px of dashes, 12 px a period, two passes)
+  ops = 0;
+  assert.deepEqual(drawRoutes(ctx, g, view(1400, 850), (x) => x * z, (y) => y * z - 1500), { routes: 1, tethers: 0 });
+  assert.ok(ops > 0 && ops < 600, `visible part only: ${ops}`);
 });
 
 test('Patrol mode points (AUTOMATION.md 2.1, 2.4, 6): only the first point without Queue guards a friendly; the first point always starts a route; later points are ground, up to 8', () => {

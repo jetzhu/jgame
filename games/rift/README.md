@@ -25,7 +25,8 @@ host since the foundations (M1), when it changed nothing; it now brings the cont
 
 **Patrol and Guard** (both tech settings, every faction): select units, press **P** (or the Patrol button; on touch,
 tap it) and click a point; hold Shift (Queue on touch) to add up to 8 points. Patrols walk back and forth or round a
-loop, fight what comes near within a short leash and go back to the route; a first point on a friendly unit or
+loop (a group waits for its slowest member at each point), fight what comes near within a short leash and go back
+to the route; a first point on a friendly unit or
 structure guards it instead. Forge Engineers on patrol or guard repair damaged machines and structures near the
 route while you have ore to spare. Routes show on selected units (Alt or Rings shows them all), and Army (F2) leaves
 patrolling units out. *Changelog (automation A1):* new; not in the tutorial, and computer players do not use it.

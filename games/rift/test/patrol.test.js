@@ -317,6 +317,7 @@ test('guard: answers an attacker of its ward from outside its own sight; holds a
   assert.ok(answered, 'the guard answers the attacker of its ward');
   // an enemy far outside the post is not chased
   _test.kill(g, atk, -1);
+  run(g, PATROL.wardHit + 1); // no longer under fire: the post alone counts again
   const far = unit(g, 'f_rifle', 1, X + 1, Y - 13);
   run(g, 6 * TPS);
   assert.notEqual(gd.target, far.id);
@@ -492,4 +493,190 @@ test('a leg around a wall is walked, not skipped: walking away from the point on
   run(g, 30 * TPS, () => { reached = reached || dist(u, R.pts[1][0], R.pts[1][1]) <= PATROL.arrive; return reached || o.sk > 0; });
   assert.equal(o.sk, 0, 'no point skipped');
   assert.ok(reached, 'the unit walked round the wall to the point');
+});
+
+// ---------------------------------------------------------------- review fixes (A1 review, 2026-12-23)
+
+test('patrol: a group of mixed speeds waits at each point and stays together, lap after lap (Hawk and Riflemen, Skitters and Spitters, Riflemen and Walkers)', () => {
+  const mixes = [['f_hawk', 'f_rifle', 'f_rifle', 'f_rifle'], ['t_skitter', 't_skitter', 't_spitter', 't_spitter'], ['f_rifle', 'f_rifle', 'f_walker', 'f_walker']];
+  for (const mix of mixes) {
+    const { g, X, Y } = lab([mix[0][0] === 't' ? 'thorn' : 'forge', 'lumen']);
+    const us = mix.map((t, k) => unit(g, t, 0, X, Y + k - 1));
+    applyCommand(g, 0, { t: 'patrol', ids: us.map((e) => e.id), x: at(X + 13), y: at(Y) });
+    const R = route(g, 0, us[0]);
+    let legs = 0, last = R.i, worst = 0;
+    run(g, 300 * TPS, () => {
+      if (R.i !== last) {
+        // the point just reached: every member is there
+        const p = R.pts[last];
+        for (const e of us) worst = Math.max(worst, dist(e, p[0], p[1]));
+        legs++; last = R.i;
+      }
+      return legs >= 20;
+    });
+    assert.equal(legs, 20, `${mix}: 10 laps`);
+    assert.ok(worst <= 3 * TILE, `${mix}: every member reached each point (worst ${(worst / TILE).toFixed(1)} tiles away)`);
+    assert.ok(g.tick < 200 * TPS, `${mix}: no freeze (${g.tick / TPS} s)`);
+  }
+});
+
+test('patrol: a member that is busy or cannot come does not hold the group: the leg moves on after a short wait', () => {
+  const { g, X, Y } = lab(['forge', 'thorn']);
+  const a = unit(g, 'f_rifle', 0, X, Y), b = unit(g, 'f_rifle', 0, X, Y + 1);
+  applyCommand(g, 0, { t: 'patrol', ids: [a.id, b.id], x: at(X + 8), y: at(Y) });
+  const R = route(g, 0, a);
+  run(g, 21); // the route sweep counts the walking members
+  assert.equal(R.live, 2);
+  // b stops for good (a hold order in front of its patrol, as if busy elsewhere, keeping its patrol queued)
+  b.orders.unshift({ k: 'hold' });
+  run(g, 21);
+  assert.equal(R.live, 1, 'b is not walking the route now');
+  const leg = R.i;
+  run(g, 10 * TPS, () => R.i !== leg);
+  assert.notEqual(R.i, leg, 'a alone moves the leg on');
+  // b back on the route but walled in (it never arrives, never makes progress): a waits at most 4 s + 2 s per point
+  b.orders.shift();
+  const bx = tileOf(b.x), by = tileOf(b.y);
+  for (let y = by - 1; y <= by + 1; y++) for (let x = bx - 1; x <= bx + 1; x++) if (x !== bx || y !== by) setRect(g.P, x, y, 1, 1, true);
+  run(g, 21);
+  assert.equal(R.live, 2);
+  const t0 = g.tick;
+  let legs = 0, l2 = R.i;
+  run(g, 60 * TPS, () => { if (R.i !== l2) { legs++; l2 = R.i; } return legs >= 4; });
+  assert.equal(legs, 4, 'the group goes on without the member that cannot come');
+  assert.ok(g.tick - t0 < 4 * (8 + 4 + 2) * TPS, `about a leg per walk and wait (${((g.tick - t0) / TPS).toFixed(1)} s for 4)`);
+});
+
+test('patrol: a refused first point leaves no route open, so the next Shift points change no old route', () => {
+  const { g, X, Y } = lab();
+  const u = unit(g, 'f_rifle', 0, X, Y), v = unit(g, 'f_rifle', 0, X, Y);
+  applyCommand(g, 0, { t: 'patrol', ids: [u.id], x: at(X + 4), y: at(Y) });
+  applyCommand(g, 0, { t: 'patrol', ids: [v.id], x: at(X + 4), y: at(Y) }); // the same two tiles
+  const w1 = unit(g, 'f_rifle', 0, X + 6, Y + 2), w2 = unit(g, 'f_rifle', 0, X + 9, Y + 2);
+  applyCommand(g, 0, { t: 'patrol', ids: [w1.id], x: at(X + 6), y: at(Y + 3) });
+  for (let k = 4; k <= 9; k++) applyCommand(g, 0, { t: 'patrol', ids: [w1.id], x: at(X + 6), y: at(Y + k), add: 1 });
+  applyCommand(g, 0, { t: 'patrol', ids: [w2.id], x: at(X + 9), y: at(Y + 6) });
+  g.events = [];
+  const gid = u.orders[0].gid;
+  const old = JSON.stringify(g.players[0].routes);
+  // Shift held: a new first point for u (its old tiles stay in use by v), refused at the budget
+  applyCommand(g, 0, { t: 'patrol', ids: [u.id], x: at(X + 12), y: at(Y + 12), q: true });
+  assert.deepEqual(errs(g), ['Too many patrol points (12/12): end a patrol first']);
+  // the next Shift point (a client that took the route as started) changes nothing, on a free tile too
+  applyCommand(g, 0, { t: 'patrol', ids: [u.id], x: at(X + 6), y: at(Y + 5), add: 1 });
+  assert.equal(u.orders[0].gid, gid);
+  assert.equal(JSON.stringify(g.players[0].routes), old, 'no route grew');
+  // noAuto refuses too, and leaves nothing open
+  applyCommand(g, 0, { t: 'stop', ids: [w2.id] });
+  applyCommand(g, 0, { t: 'patrol', ids: [u.id], x: at(X + 1), y: at(Y + 5) });
+  const gid2 = u.orders[0].gid;
+  g.noAuto = true;
+  applyCommand(g, 0, { t: 'patrol', ids: [u.id], x: at(X + 12), y: at(Y + 12), q: true });
+  g.noAuto = false;
+  applyCommand(g, 0, { t: 'patrol', ids: [u.id], x: at(X + 6), y: at(Y + 5), add: 1 });
+  assert.equal(route(g, 0, u).pts.length, 2, 'the route before the refusal is unchanged');
+  assert.equal(u.orders[0].gid, gid2);
+});
+
+test('patrol: with Queue the budget leaves out the old patrol the new route replaces', () => {
+  const { g, X, Y } = lab();
+  const u = unit(g, 'f_rifle', 0, X, Y);
+  applyCommand(g, 0, { t: 'patrol', ids: [u.id], x: at(X + 4), y: at(Y) }); // 2 points, u's alone
+  const w1 = unit(g, 'f_rifle', 0, X + 6, Y + 2), w2 = unit(g, 'f_rifle', 0, X + 9, Y + 2);
+  applyCommand(g, 0, { t: 'patrol', ids: [w1.id], x: at(X + 6), y: at(Y + 3) });
+  for (let k = 4; k <= 9; k++) applyCommand(g, 0, { t: 'patrol', ids: [w1.id], x: at(X + 6), y: at(Y + k), add: 1 });
+  applyCommand(g, 0, { t: 'patrol', ids: [w2.id], x: at(X + 9), y: at(Y + 6) }); // 12 of 12
+  g.events = [];
+  applyCommand(g, 0, { t: 'patrol', ids: [u.id], x: at(X + 1), y: at(Y + 12), q: true });
+  assert.deepEqual(errs(g), [], 'u\'s old route is replaced, so its two points are free');
+  assert.equal(u.orders.length, 1);
+  assert.equal(route(g, 0, u).pts[1][1], at(Y + 12));
+});
+
+test('a computer taking over a seat ends its patrols and guards: workers go back to work', () => {
+  const g = newGame({ map: 'duel', factions: ['forge', 'thorn'] });
+  const ws = units(g, 0).filter((e) => TYPES[e.t].tags.includes('worker'));
+  const hub = g.ents.find((e) => e.owner === 0 && e.t === 'f_hub');
+  assert.ok(ws.length >= 4);
+  applyCommand(g, 0, { t: 'patrol', ids: [ws[0].id, ws[1].id], x: hub.x + 6 * TILE, y: hub.y });
+  applyCommand(g, 0, { t: 'guard', ids: [ws[2].id, ws[3].id], target: hub.id });
+  run(g, 5 * TPS);
+  applyCommand(g, -1, { t: 'ai', seat: 0 });
+  for (const w of ws) assert.ok(!w.orders.some((o) => o.k === 'patrol' || o.k === 'guard' || o.auto), 'no patrol or guard left');
+  assert.equal(g.players[0].routes, undefined);
+  run(g, 60 * TPS);
+  const working = ws.filter((w) => !w.dead && (w.carry > 0 || w.orders.some((o) => ['gather', 'return', 'build', 'repair'].includes(o.k))));
+  assert.ok(working.length >= 3, `back to work: ${working.length} of ${ws.length}`);
+});
+
+test('air units patrol (both points reached) and guard (follow a walking ward)', () => {
+  const { g, X, Y } = lab();
+  const h = unit(g, 'f_hawk', 0, X, Y);
+  applyCommand(g, 0, { t: 'patrol', ids: [h.id], x: at(X + 10), y: at(Y + 4) });
+  const R = route(g, 0, h);
+  const near = [Infinity, Infinity];
+  run(g, 20 * TPS, () => { R.pts.forEach((p, k) => { near[k] = Math.min(near[k], dist(h, p[0], p[1])); }); return false; });
+  assert.ok(near[0] <= PATROL.arrive && near[1] <= PATROL.arrive, 'the Hawk flies both ends of its route');
+  const ward = unit(g, 'f_rifle', 0, X, Y + 10);
+  applyCommand(g, 0, { t: 'guard', ids: [h.id], target: ward.id });
+  applyCommand(g, 0, { t: 'move', ids: [ward.id], x: at(X + 12), y: at(Y + 12) });
+  run(g, 12 * TPS);
+  assert.ok(dist(h, ward.x, ward.y) <= 4 * TILE, `the Hawk follows its ward (${(dist(h, ward.x, ward.y) / TILE).toFixed(1)} tiles)`);
+});
+
+test('guard: answers an attacker shooting a unit ward from beyond 6 tiles (a Walker at 7)', () => {
+  const { g, X, Y } = lab(['forge', 'forge']);
+  const w = unit(g, 'f_walker', 0, X + 1, Y);
+  applyCommand(g, 0, { t: 'hold', ids: [w.id] });
+  w.hp = 100000;
+  const gs = [0, 1, 2].map((k) => unit(g, 'f_rifle', 0, X, Y - 1 + k));
+  applyCommand(g, 0, { t: 'guard', ids: gs.map((e) => e.id), target: w.id });
+  const foe = unit(g, 'f_walker', 1, X + 8, Y);
+  foe.hp = 100000;
+  applyCommand(g, 1, { t: 'attack', ids: [foe.id], target: w.id });
+  let fought = 0;
+  run(g, 10 * TPS, () => { if (gs.some((e) => e.target === foe.id)) fought++; return false; });
+  assert.ok(fought > 3 * TPS, `the guards fight the Walker (${(fought / TPS).toFixed(1)} s)`);
+});
+
+test('guard: guards behind a moving ward head where it is going (its own flow field), not to a new goal every 3 tiles', () => {
+  const { g, a } = lab(['forge', 'forge']);
+  // a wall across the arena with a gap at the bottom: the walk round it needs a flow field
+  for (let y = a.ty - 1; y <= a.ty + 12; y++) setRect(g.P, a.tx + 8, y, 1, 1, true);
+  const X = a.tx + 2, Y = a.ty + 3;
+  const w = unit(g, 'f_walker', 0, X + 2, Y);
+  const gs = [0, 1, 2, 3].map((k) => unit(g, 'f_rifle', 0, X, Y - 1 + k));
+  applyCommand(g, 0, { t: 'guard', ids: gs.map((e) => e.id), target: w.id });
+  applyCommand(g, 0, { t: 'move', ids: [w.id], x: at(X + 12), y: at(Y) });
+  g.P.stats = { hit: 0, build: 0, stale: 0, starved: 0 };
+  run(g, 40 * TPS, () => dist(w, at(X + 12), at(Y)) < TILE && gs.every((e) => dist(e, w.x, w.y) <= 4 * TILE));
+  for (const e of gs) assert.ok(dist(e, w.x, w.y) <= 4 * TILE, `with the ward (${(dist(e, w.x, w.y) / TILE).toFixed(1)} tiles)`);
+  assert.ok(g.P.stats.build <= 4, `fields built: ${g.P.stats.build}`);
+});
+
+test('an Engineer on patrol that is hit stops its repair and starts none for 3 s; a lost target is cleared', () => {
+  const { g, X, Y } = lab(['forge', 'forge']);
+  g.players[0].ore = 1000;
+  const eng = unit(g, 'f_worker', 0, X, Y);
+  const wk = unit(g, 'f_walker', 0, X + 3, Y + 2);
+  applyCommand(g, 0, { t: 'hold', ids: [wk.id] });
+  wk.hp = 120;
+  applyCommand(g, 0, { t: 'patrol', ids: [eng.id], x: at(X + 8), y: at(Y) });
+  run(g, 3 * TPS, () => eng.orders[0].k === 'repair');
+  assert.equal(eng.orders[0].k, 'repair');
+  eng.lastHit = g.tick;
+  run(g, 1);
+  assert.equal(eng.orders[0].k, 'patrol', 'hit: back to the route');
+  let again = -1;
+  run(g, 5 * TPS, () => { if (eng.orders[0].k === 'repair') again = g.tick; return again >= 0; });
+  assert.ok(again < 0 || again - eng.lastHit >= PATROL.hitStop, 'no repair within 3 s of the hit');
+  // a patroller whose target dies keeps no dead target (its card can say "under fire, cannot reach attacker")
+  const r = unit(g, 'f_rifle', 0, X, Y + 6);
+  applyCommand(g, 0, { t: 'patrol', ids: [r.id], x: at(X + 8), y: at(Y + 6) });
+  const foe = unit(g, 'f_rifle', 1, X + 4, Y + 7);
+  foe.hp = 1;
+  run(g, 6 * TPS, () => foe.dead);
+  assert.ok(foe.dead);
+  run(g, 2);
+  assert.equal(r.target, 0);
 });

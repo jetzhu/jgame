@@ -334,8 +334,9 @@ export class GameUI {
     this.mode = m;
     if (!m || m.k !== 'build') { this.place = null; this.ghostDrag = null; }
     this.canvas.style.cursor = m ? (m.k === 'patrol' ? patrolCursor('route') : 'crosshair') : '';
-    // Patrol with a mouse: the line the touch mode bar shows (docs/AUTOMATION.md 6.1)
-    if (m && m.k === 'patrol' && input.last === 'mouse') { this.hud.retractMessage(PATROL_HINT); this.hud.message(PATROL_HINT, 'info', 4000); }
+    // Patrol with a mouse: the line the touch mode bar shows (docs/AUTOMATION.md 6.1), gone as soon as the mode ends
+    this.hud.retractMessage(PATROL_HINT);
+    if (m && m.k === 'patrol' && input.last === 'mouse') this.hud.message(PATROL_HINT, 'info', 4000);
     this.hud.refreshCard(true);
   }
   refreshCard() { this.hud.refreshCard(true); }
@@ -901,14 +902,19 @@ export class GameUI {
     if (what === 'full') { this.hud.message(`A patrol route has at most ${ROUTE_MAX} points`, 'warn'); sfx('error'); return true; }
     if (what === 'new') {
       this.send({ t: 'patrol', ids, x, y, q: shift });
-      // the route has the group's centre and this point
-      m.pts = 2;
+      // the route has the group's centre and this point (one point when both fall on the same tile, as in the sim)
+      let cx = 0, cy = 0;
+      for (const e of units) { cx += e.x; cy += e.y; }
+      const tl = (v) => Math.floor(v / TILE);
+      m.pts = tl(Math.trunc(cx / units.length)) === tl(x) && tl(Math.trunc(cy / units.length)) === tl(y) ? 1 : 2;
       if (touch) this.hud.message(shift ? 'Patrol to here · tap more points' : 'Patrol to here', 'info', 1800);
     } else {
       this.send({ t: 'patrol', ids, x, y, add: 1 });
       m.pts++;
     }
-    this.renderer.addEvents([{ k: 'click', x, y, color: '#5dff86', big }], () => true, anim);
+    // the mark where the point goes: the centre of its tile (the sim moves it to the nearest walkable tile centre)
+    const c = (v) => Math.floor(v / TILE) * TILE + TILE / 2;
+    this.renderer.addEvents([{ k: 'click', x: c(x), y: c(y), color: '#5dff86', big }], () => true, anim);
     return false;
   }
 

@@ -21,7 +21,9 @@ export const SALVAGE_SLOT = 13, SALVAGE_KEY = 'X';
 /** the Patrol button's slot on every unit card and its key (docs/ADVANCED.md 8.1, AUTOMATION.md 6): its first point on
  *  a friendly unit or structure makes it Guard, so one button serves both */
 export const PATROL_SLOT = 8, PATROL_KEY = 'P';
-export const PATROL_TIP = 'Walk a route of up to 8 points, fight what comes near and return to it. A first point on a friendly unit or structure guards it instead. Engineers repair your machines and structures on the way.';
+export const PATROL_TIP = 'Walk a route of up to 8 points, fight what comes near and return to it. A first point on a friendly unit or structure guards it instead.';
+/** the Patrol tooltip's last sentence per faction: only Forge Engineers repair (docs/AUTOMATION.md 2.3) */
+export const patrolTip = (faction) => PATROL_TIP + (faction === 'forge' ? ' Forge Engineers repair your machines and structures on the way.' : ' Workers only walk the route.');
 /** the Rift Pulse button's slot on a main base's card and its key (P is free on every hub card and globally) */
 export const PULSE_SLOT = 12, PULSE_KEY = 'P';
 const PULSE_S = Math.round(PULSE.duration / TPS);
@@ -192,7 +194,7 @@ export function cardSlots(game, seat, sel, sub, place, ui = null) {
     slots[2] = { label: '✋', hotkey: 'H', name: 'Hold position', tipx: 'Fire at enemies in range without moving.', act: () => ui.send({ t: 'hold', ids: units.map((e) => e.id) }) };
     slots[3] = { label: '⚔', hotkey: 'A', name: 'Attack', mode: 'attack', tipx: 'Attack a target, or attack-move: fight anything on the way.', act: () => ui.setMode({ k: 'attack' }) };
     // Patrol and Guard (docs/AUTOMATION.md 2, 6): every unit card; not in the tutorial (noAuto)
-    if (!game.noAuto) slots[PATROL_SLOT] = { iconAction: 'patrol', label: '⟲', hotkey: PATROL_KEY, name: 'Patrol', mode: 'patrol', tipx: PATROL_TIP, act: () => ui.setMode({ k: 'patrol', pts: 0 }) };
+    if (!game.noAuto) slots[PATROL_SLOT] = { iconAction: 'patrol', label: '⟲', hotkey: PATROL_KEY, name: 'Patrol', mode: 'patrol', tipx: patrolTip(game.players[seat] ? game.players[seat].faction : ''), act: () => ui.setMode({ k: 'patrol', pts: 0 }) };
     const workers = units.filter((e) => TYPES[e.t].builds);
     if (workers.length && workers.length === units.length) {
       slots[5] = { label: '⛏', hotkey: 'G', name: 'Gather', mode: 'gather', tipx: 'Gather from an ore node or your extractor.', act: () => ui.setMode({ k: 'gather' }) };

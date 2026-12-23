@@ -8,16 +8,23 @@
 // identical", 8.6): every Classic recording keeps its hash.
 //
 // State (8.2), all integers:
-//   patrol order { k: 'patrol', gid, s, ex, ey, ct, lt, lu, li, bd, bt, bx, by, sk, su, rp }
+//   patrol order { k: 'patrol', gid, s, ex, ey, ct, lt, lu, li, ar, bd, bt, bx, by, sk, su, rp }
 //     gid: the route record; s: 0 walking, 1 fighting, 2 returning to the route, 3 waiting for the group; ex, ey: the
 //     leave point (0: on the route); ct: last tick the target was in weapon range (give-up); lt, lu: the locked-out
-//     target and until when; li: the leg this unit walks (-1 before its first tick); bd, bt, bx, by: best distance to
+//     target and until when; li: the leg this unit walks (-1 before its first tick); ar: the leg serial (R.lg) of its
+//     last arrival (it waits there for the group); bd, bt, bx, by: best distance to
 //     the point on this leg, when the unit last made progress (closer to the point, or a tile walked on a detour) and
 //     where it stood then (stuck rule); sk, su: point sk-1 was skipped, shown until tick su;
 //     rp: the last tick an automatic repair was held back by the ore floor
-//   route record pl.routes[gid] = { pts: [[x, y]...], i, n, ft, fx, fy }
+//   route record pl.routes[gid] = { pts: [[x, y]...], i, n, ft, fx, fy, lg, na, fa, wt, live }
 //     i: the group's leg (the point it walks to); n: units named by the command (arrival radius); ft, fx, fy: last
-//     tick and place where an armed member fought (unarmed members wait for it)
+//     tick and place where an armed member fought (unarmed members wait for it); lg: the leg serial (counts up from 1
+//     at every advance); na: members arrived on this leg; fa: tick of the first arrival (0: none yet); wt: last tick a
+//     member still walking to the point made progress; live: members walking the route (orders[0] is this patrol),
+//     recounted by sweepRoutes. The leg advances when every live member has arrived, or once the first arrival waited
+//     4 s with nobody else making progress for 2 s, or 30 s after the first arrival (2.1)
+//   player pl.open: the route the seat's last successful new-route command made (0 after a refused one): `add` points
+//     go only to it
 //   guard order { k: 'guard', target, fx, fy, s, ct, lt, lu, rp }
 //     fx, fy: where the ward stood when the guard last re-pathed; s: 0 following (or walking to the post),
 //     1 fighting, 2 holding the post
@@ -48,6 +55,10 @@ export const PATROL = {
   follow: tiles(3), // guard: follow a unit ward within this, re-path when it moved this far
   wardLeash: tiles(6), // guard: fights within this of a unit ward
   wardHit: sec(2), // guard: while the ward was hit this recently, look for attackers around the ward
+  groupWait: sec(4), // the leg moves on this long after the first arrival when nobody else is making progress
+  groupStall: sec(2), // (for this long)
+  groupMax: sec(30), // and at the latest this long after the first arrival
+  hitStop: sec(3), // an Engineer on patrol hit this recently stops repairing and starts no new repair
 };
 
 let K = null;
@@ -72,14 +83,18 @@ export function sweepRoutes(game) {
   for (const pl of game.players) if (pl.routes) { any = true; break; }
   if (!any) return;
   const used = game.players.map(() => null);
+  for (const pl of game.players) if (pl.routes) for (const g in pl.routes) pl.routes[g].live = 0;
   for (const e of game.ents) {
     if (e.dead || e.owner < 0 || !e.orders || !game.players[e.owner].routes) continue;
     for (const o of e.orders) if (o.k === 'patrol') (used[e.owner] || (used[e.owner] = new Set())).add(o.gid);
+    const o0 = e.orders[0], R = o0 && o0.k === 'patrol' && game.players[e.owner].routes[o0.gid];
+    if (R) R.live++; // walking this route now (not behind other orders, not on an automatic repair)
   }
   for (const pl of game.players) {
     if (!pl.routes) continue;
     const u = used[pl.seat];
     for (const g of Object.keys(pl.routes)) if (!u || !u.has(Number(g))) delete pl.routes[g];
+    if (pl.open && !pl.routes[pl.open]) pl.open = 0;
     if (!Object.keys(pl.routes).length) delete pl.routes;
   }
 }
@@ -108,51 +123,60 @@ function placeEndless(e, o, q) {
   K.giveOrder(e, o, q);
 }
 
-const newPatrol = (gid) => ({ k: 'patrol', gid, s: 0, ex: 0, ey: 0, ct: 0, lt: 0, lu: 0, li: -1, bd: INF, bt: 0, bx: 0, by: 0, sk: 0, su: 0, rp: 0 });
+const newPatrol = (gid) => ({ k: 'patrol', gid, s: 0, ex: 0, ey: 0, ct: 0, lt: 0, lu: 0, li: -1, ar: 0, bd: INF, bt: 0, bx: 0, by: 0, sk: 0, su: 0, rp: 0 });
+const newRoute = (pts, i, n) => ({ pts, i, n, ft: 0, fx: 0, fy: 0, lg: 1, na: 0, fa: 0, wt: 0, live: 0 });
+/** the group's leg moves on (arrival of the group, or a skipped point): a fresh arrival count */
+function advance(R) { R.i = (R.i + 1) % R.pts.length; R.lg++; R.na = 0; R.fa = 0; }
 /** a new leg (or a new start on it): the stuck rule counts from now and from here */
 const newLeg = (o, e, now) => { o.bd = INF; o.bt = now; o.bx = e.x; o.by = e.y; };
 
 /** { t: 'patrol', ids, x, y, q, add } (8.1) */
 export function patrolCmd(game, seat, c, q) {
-  if (game.noAuto) return K.err(game, seat, 'Patrol is not available in this battle');
+  const pl = game.players[seat];
+  const add = c.add === 1 || c.add === true;
+  // a refused new route leaves no route open, so the `add` points that follow it change nothing (malformed input,
+  // which no client sends, changes nothing at all)
+  const refuse = (msg) => { if (!add && pl.open) pl.open = 0; K.err(game, seat, msg); };
+  if (game.noAuto) return refuse('Patrol is not available in this battle');
   const us = K.ownUnits(game, seat, c.ids);
   if (!us.length) return;
   const x = K.pt(game, c.x, game.map.w), y = K.pt(game, c.y, game.map.h);
   if (x === null || y === null) return;
   const p = snap(game, x, y);
-  if (!p) return K.err(game, seat, 'Cannot patrol there');
-  const pl = game.players[seat];
+  if (!p) return refuse('Cannot patrol there');
   sweepRoutes(game);
   const budget = pointBudget(game);
   const full = (n) => `Too many patrol points (${n}/${budget}): end a patrol first`;
-  if (c.add === 1 || c.add === true) {
-    // a following point of the route just started (2.1): the routes the named units patrol last, in gid order
-    const by = new Map();
-    for (const e of us) {
-      const o = e.orders[e.orders.length - 1];
-      if (!o || o.k !== 'patrol' || !pl.routes || !pl.routes[o.gid]) continue;
-      if (!by.has(o.gid)) by.set(o.gid, []);
-      by.get(o.gid).push(e);
-    }
-    for (const gid of [...by.keys()].sort((a, b) => a - b)) {
-      let R = pl.routes[gid];
-      if (R.pts.length >= ROUTE_MAX) { K.err(game, seat, `A patrol route has at most ${ROUTE_MAX} points`); continue; }
-      const last = R.pts[R.pts.length - 1];
-      if (tileKey(last) === tileKey(p)) continue;
-      const used = usedPoints(pl);
-      if (!used.has(tileKey(p)) && used.size + 1 > budget) { K.err(game, seat, full(used.size)); continue; }
-      const named = by.get(gid);
-      let users = 0;
-      for (const e of game.ents) if (!e.dead && e.owner === seat && e.orders) for (const o of e.orders) if (o.k === 'patrol' && o.gid === gid) { users++; break; }
-      if (users > named.length) {
-        // copy on write: units the command did not name keep the old route
-        const ng = ++game.gid;
-        R = { pts: R.pts.map((q2) => q2.slice()), i: R.i, n: named.length, ft: 0, fx: 0, fy: 0 };
-        pl.routes[ng] = R;
-        for (const e of named) e.orders[e.orders.length - 1].gid = ng;
+  if (add) {
+    // a following point of the route just started (2.1): only the open route, for the named units patrolling it last
+    const gid = pl.open;
+    let R = gid && pl.routes && pl.routes[gid];
+    if (!R) return;
+    const named = us.filter((e) => { const o = e.orders[e.orders.length - 1]; return o && o.k === 'patrol' && o.gid === gid; });
+    if (!named.length) return;
+    if (R.pts.length >= ROUTE_MAX) return K.err(game, seat, `A patrol route has at most ${ROUTE_MAX} points`);
+    if (tileKey(R.pts[R.pts.length - 1]) === tileKey(p)) return;
+    const used = usedPoints(pl);
+    if (!used.has(tileKey(p)) && used.size + 1 > budget) return K.err(game, seat, full(used.size));
+    let users = 0;
+    for (const e of game.ents) if (!e.dead && e.owner === seat && e.orders) for (const o of e.orders) if (o.k === 'patrol' && o.gid === gid) { users++; break; }
+    if (users > named.length) {
+      // copy on write: units the command did not name keep the old route; the copy is the open route now
+      const ng = ++game.gid;
+      const C = newRoute(R.pts.map((q2) => q2.slice()), R.i, named.length);
+      C.lg = R.lg;
+      for (const e of named) {
+        const o = e.orders[e.orders.length - 1];
+        o.gid = ng;
+        if (o.ar === R.lg) { C.na++; if (R.na) R.na--; }
+        if (e.orders[0] === o) { C.live++; if (R.live) R.live--; }
       }
-      R.pts.push(p);
+      if (C.na) C.fa = R.fa || game.tick;
+      pl.routes[ng] = C;
+      pl.open = ng;
+      R = C;
     }
+    R.pts.push(p);
     return;
   }
   // a new route from the group's centre to the point (the first point never extends a route)
@@ -160,22 +184,31 @@ export function patrolCmd(game, seat, c, q) {
   for (const e of us) { sx += e.x; sy += e.y; }
   const c0 = snap(game, Math.trunc(sx / us.length), Math.trunc(sy / us.length)) || p;
   const pts = tileKey(c0) === tileKey(p) ? [p] : [c0, p];
-  // the budget counts the routes still in use afterwards: without Queue the named units leave theirs
+  // the budget counts the routes still in use afterwards: the named units leave theirs without Queue, and with Queue
+  // their trailing endless order (an old patrol) is replaced by the new route (placeEndless)
   const named = new Set(us);
   const keep = new Set();
   for (const e of game.ents) {
     if (e.dead || e.owner !== seat || !e.orders || (!q && named.has(e))) continue;
-    for (const o of e.orders) if (o.k === 'patrol') keep.add(o.gid);
+    const n = e.orders.length;
+    const last = named.has(e) && n && ENDLESS.has(e.orders[n - 1].k) ? n - 1 : n;
+    for (let k = 0; k < last; k++) if (e.orders[k].k === 'patrol') keep.add(e.orders[k].gid);
   }
   const after = new Set();
   for (const g of keep) if (pl.routes && pl.routes[g]) for (const pp of pl.routes[g].pts) after.add(tileKey(pp));
   const before = after.size;
   for (const pp of pts) after.add(tileKey(pp));
-  if (after.size > budget) return K.err(game, seat, full(before));
+  if (after.size > budget) return refuse(full(before));
   const gid = ++game.gid;
   if (!pl.routes) pl.routes = {};
-  pl.routes[gid] = { pts, i: pts.length > 1 ? 1 : 0, n: us.length, ft: 0, fx: 0, fy: 0 };
-  for (const e of us) placeEndless(e, newPatrol(gid), q);
+  const R = newRoute(pts, pts.length > 1 ? 1 : 0, us.length);
+  pl.routes[gid] = R;
+  for (const e of us) {
+    const o = newPatrol(gid);
+    placeEndless(e, o, q);
+    if (e.orders[0] === o) R.live++;
+  }
+  pl.open = gid;
 }
 
 /** { t: 'guard', ids, target, q } (8.1): an own or allied unit or structure, alive, not the unit itself */
@@ -187,6 +220,25 @@ export function guardCmd(game, seat, c, q) {
     if (e === tgt) continue;
     placeEndless(e, { k: 'guard', target: tgt.id, fx: tgt.x, fy: tgt.y, s: 0, ct: 0, lt: 0, lu: 0, rp: 0 }, q);
   }
+}
+
+/**
+ * A computer player takes the seat over (a leaver, or a caretaker for a lost connection): its patrols, guards and
+ * their automatic repairs end, so the computer, which re-tasks only idle units, puts those workers back to work and
+ * those units into its army. Nothing changes for a seat without them (AI hashes stay as they were).
+ */
+export function dropAuto(game, seat) {
+  const pl = game.players[seat];
+  for (const e of game.ents) {
+    if (e.dead || e.owner !== seat || !e.orders || !e.orders.some((o) => o.k === 'patrol' || o.k === 'guard')) continue;
+    const first = e.orders[0];
+    const rest = e.orders.filter((o) => o.k !== 'patrol' && o.k !== 'guard' && !o.auto);
+    e.orders.length = 0;
+    for (const o of rest) e.orders.push(o);
+    if (e.orders[0] !== first) { e.target = 0; e.arrived = false; e.stuck = 0; if (!e.orders.length) { e.anchorX = e.x; e.anchorY = e.y; } }
+  }
+  if (pl.open) pl.open = 0;
+  sweepRoutes(game);
 }
 
 // ---------------------------------------------------------------- per tick
@@ -223,9 +275,10 @@ function leashAcquire(game, e, r, around, lx, ly, leash, lt, lu) {
  * The fight of an armed patroller or guard with the leash rules (2.2): o.ex/ey (patrol) or the ward (guard) is the
  * leash centre. Returns true while the unit is busy fighting (the caller does not walk).
  *   lx, ly, leash: the leash circle; around: search for attackers around this entity instead of e (a guard's ward
- *   under fire); returning: only targets already in weapon range
+ *   under fire), first within `near` when given (the cheaper search finds the close attackers), then within the
+ *   leash; returning: only targets already in weapon range
  */
-function fight(game, e, o, lx, ly, leash, around, returning) {
+function fight(game, e, o, lx, ly, leash, around, returning, near = 0) {
   const w = e.T.weapon;
   const now = game.tick;
   let t = e.target ? K.entity(game, e.target) : null;
@@ -242,9 +295,11 @@ function fight(game, e, o, lx, ly, leash, around, returning) {
     }
   }
   if (!t) {
+    e.target = 0; // a dead or lost target is not shown as one (the card's "under fire, cannot reach attacker")
     if ((now + e.id) % ACQUIRE_EVERY !== 0) return o.s === 1; // between looks a fighter stays put
     t = returning ? leashAcquire(game, e, w.range, null, 0, 0, INF, o.lt, o.lu)
-      : leashAcquire(game, e, around ? leash : tiles(e.T.sight), around, lx, ly, leash, o.lt, o.lu);
+      : (around && near > 0 && near < leash && leashAcquire(game, e, near, around, lx, ly, near, o.lt, o.lu))
+        || leashAcquire(game, e, around ? leash : tiles(e.T.sight), around, lx, ly, leash, o.lt, o.lu);
     if (!t) return false;
     o.ct = now;
   }
@@ -302,6 +357,7 @@ function repairScan(game, e, o, ward) {
     e.target = 0;
     return true;
   }
+  if (now - e.lastHit < PATROL.hitStop) return false; // an Engineer under fire starts no other repair
   let best = null;
   const held = new Map(); // target id -> automatic repairers on it
   K.forNear(game, e.x, e.y, PATROL.repairR * 2, (t) => {
@@ -329,12 +385,14 @@ function repairScan(game, e, o, ward) {
 }
 
 /**
- * repair() asks this before a tick of an automatic repair: true when it must end, silently (no `err`, 2.3): the
- * time-out of a patrol repair, or the bank below the ore floor (checked on the paying ticks).
+ * repair() asks this before a tick of an automatic repair: true when it must end, silently (no `err`, 2.3): a patrol
+ * repair at its time-out, as soon as the Engineer is hit, or (checked every 10 ticks) once an armed enemy comes near
+ * the target; any automatic repair when the bank is below the ore floor (checked on the paying ticks).
  */
 export function autoRepairStop(game, e, o) {
-  if (o.auto === 1 && game.tick >= o.until) return true;
+  if (o.auto === 1 && (game.tick >= o.until || game.tick - e.lastHit < PATROL.hitStop)) return true;
   if (game.tick % 10 !== 0) return false;
+  if (o.auto === 1) { const t = K.entity(game, o.target); if (t && threatened(game, e, t)) return true; }
   if (game.players[e.owner].ore >= repairFloor(game, e.owner)) return false;
   const next = e.orders[1];
   if (next && (next.k === 'patrol' || next.k === 'guard')) next.rp = game.tick;
@@ -352,6 +410,7 @@ export function patrolStep(game, e, o) {
     // the group's leg moved on: a queued order runs at the end of a leg (2.1)
     if (e.orders.length > 1) { K.nextOrder(e); return; }
     o.li = R.i; newLeg(o, e, now);
+    if (o.s === 3) o.s = 0;
   }
   const P = R.pts[R.i];
   const worker = K.isWorker(e);
@@ -376,19 +435,30 @@ export function patrolStep(game, e, o) {
   const d = isqrt(d2(e, P[0], P[1]));
   if (d <= arriveR(R)) {
     o.ex = 0; o.ey = 0;
-    if (o.s === 2) o.s = 0;
-    if (R.pts.length > 1) { R.i = (R.i + 1) % R.pts.length; o.li = R.i; newLeg(o, e, now); }
+    if (R.pts.length > 1) {
+      // the group waits at the point (2.1): the leg moves on when every member walking the route has arrived, or when
+      // the first arrival has waited 4 s and nobody else made progress for 2 s (the others fight, or are stuck), or
+      // at the latest 30 s after the first arrival
+      if (o.ar !== R.lg) { o.ar = R.lg; R.na++; if (!R.fa) R.fa = now; }
+      const waited = now - R.fa;
+      if (R.na >= R.live || (waited >= PATROL.groupWait && now - R.wt >= PATROL.groupStall) || waited >= PATROL.groupMax) {
+        advance(R); o.li = R.i; newLeg(o, e, now);
+        o.s = 0;
+      } else if (e.orders.length === 1) { o.s = 3; o.bt = now; } // waiting for group
+    } else if (o.s === 2) o.s = 0;
+    // a queued order runs at the end of the leg; the unit's arrival still counts for the group
     if (e.orders.length > 1) K.nextOrder(e);
     return;
   }
   // back on the route: as close to the point as where it left it (or at the leave point)
   if (o.ex && (d <= isqrt(dist2(o.ex, o.ey, P[0], P[1])) + TILE || inR(e, o.ex, o.ey, PATROL.arrive))) { o.ex = 0; o.ey = 0; o.s = 0; }
-  if (d + tiles(0.5) < o.bd) { o.bd = d; o.bt = now; o.bx = e.x; o.by = e.y; }
-  else if (!inR(e, o.bx, o.by, TILE)) { o.bt = now; o.bx = e.x; o.by = e.y; } // a tile walked on a detour round a wall
+  if (o.s === 3) o.s = 0; // pushed off the point while waiting: walk back to it
+  if (d + tiles(0.5) < o.bd) { o.bd = d; o.bt = now; o.bx = e.x; o.by = e.y; R.wt = now; }
+  else if (!inR(e, o.bx, o.by, TILE)) { o.bt = now; o.bx = e.x; o.by = e.y; R.wt = now; } // a tile walked on a detour round a wall
   else if (now - o.bt > PATROL.stuck) {
     // no progress for 6 s: skip the point and say so (a patrol never freezes and never skips silently)
     o.sk = R.i + 1; o.su = now + PATROL.stuck;
-    R.i = (R.i + 1) % R.pts.length; o.li = R.i; newLeg(o, e, now);
+    advance(R); o.li = R.i; newLeg(o, e, now);
     return;
   }
   K.moveTo(game, e, P[0], P[1], null);
@@ -406,8 +476,11 @@ export function guardStep(game, e, o) {
   const worker = K.isWorker(e);
   if (worker && (now + e.id) % SCAN_EVERY === 0 && repairer(game, e) && repairScan(game, e, o, W)) { o.s = 0; return; }
   if (e.T.weapon && !worker) {
+    // while the ward is under fire, attackers around it within the post or the guard's sight + 2 (whichever is more):
+    // a Walker shooting a unit ward from 7 tiles is answered
     const underFire = now - W.lastHit < PATROL.wardHit;
-    if (fight(game, e, o, W.x, W.y, post, underFire ? W : null, false)) { o.s = 1; return; }
+    const leash = underFire ? Math.max(post, tiles(e.T.sight + PATROL.leash)) : post;
+    if (fight(game, e, o, W.x, W.y, leash, underFire ? W : null, false, post)) { o.s = 1; return; }
     if (o.s === 1) o.s = 0;
   }
   if (bld) {
@@ -423,10 +496,26 @@ export function guardStep(game, e, o) {
   }
   // a unit ward: follow within 3 tiles, re-path only when it moved more than 3 tiles
   if (inR(e, W.x, W.y, PATROL.follow)) { o.s = 2; return; }
+  o.s = 0;
+  // a guard behind a ward on the move heads where the ward is going: the ward's own flow field, already cached, and
+  // one goal for every guard of it (a goal at the ward every 3 tiles would build a new field each time)
+  const g = wardGoal(game, W);
+  if (g && isqrt(d2(e, g[0], g[1])) > isqrt(d2(W, g[0], g[1])) + TILE) { K.moveTo(game, e, g[0], g[1], null, tiles(2)); return; }
   // re-path when the ward moved more than 3 tiles, or when the guard reached the old spot and the ward is not there
   if (!inR(W, o.fx, o.fy, PATROL.follow) || inR(e, o.fx, o.fy, tiles(2.5))) { o.fx = W.x; o.fy = W.y; }
-  o.s = 0;
   K.moveTo(game, e, o.fx, o.fy, null, tiles(2));
+}
+
+/** where a moving unit ward is going: its move or attack-move point, or the point its patrol walks to; else null */
+function wardGoal(game, W) {
+  const w = W.orders && W.orders[0];
+  if (!w) return null;
+  if ((w.k === 'move' || w.k === 'amove') && Number.isInteger(w.x)) return [w.x, w.y];
+  if (w.k === 'patrol') {
+    const routes = game.players[W.owner].routes, R = routes && routes[w.gid];
+    return R ? R.pts[R.i] : null;
+  }
+  return null;
 }
 
 /** the hash of the automation state (8.2, 8.6): a player's routes; nothing when it has none */

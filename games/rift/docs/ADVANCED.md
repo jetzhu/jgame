@@ -1437,7 +1437,12 @@ host that is several hours per run. Budget 2-4 runs per content milestone.
   Computer players do not patrol. Left for later: the siege and caster patrol rules (M4, M6), A2's ledgers for the
   ore floor (`BACKLOG.md`). The sim version changes, so the deploy ends running online games once. A completeness
   pass fixed the stuck rule (a leg round a wall was skipped), Queue off ending a tapped route and the Rings button
-  state; gates re-run on the final code (`TEST_PLAN.md` "A1 results").
+  state; gates re-run on the final code (`TEST_PLAN.md` "A1 results"). The A1 review (engine and gameplay, same day)
+  led to fixes: a patrolling group waits for its slowest member at each point (a mixed group split before), a refused
+  first point no longer lets Shift points grow an older route, a computer taking over a seat ends its patrols and
+  guards, guards behind a moving ward share its flow field (3x fewer fields), guards answer attackers of a unit ward
+  from beyond 6 tiles, routes are drawn only where they are on screen, and patrol repairs end when the Engineer is
+  hit; `stress.mjs --guard` joins the gates (`AUTOMATION.md` 9, `TEST_PLAN.md` "A1 review fixes").
 - Next: M4.
 
 **Tooling added in M0-M4:** `aimatch --hash`; `aimatch --set` for `ABILITIES.x.y=`, `UPGRADES.x.y=` and

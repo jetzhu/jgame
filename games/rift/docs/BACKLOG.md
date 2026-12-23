@@ -21,6 +21,14 @@ everyone as "Deep Tier (preview)" (`BALANCE.md` 10). Automation A1 added Patrol 
   use it later; it would change Hard's hashes, so it needs its own gate.
 - **Touch: a patrol route has no undo for one point.** A wrong tap with Queue on adds a point; the only fix is a new
   route (or Stop). A "remove last point" on the mode bar would help if players ask.
+- **Patrol: a dropped first point** (the client's 30 commands per second limit) leaves the previous route open, so
+  the next Shift points would extend that one if the same units still patrol it last. A refused point (budget,
+  `noAuto`, no walkable tile) is handled (A1 review); a dropped one needs a point count in `add` (protocol change).
+- **`committed()` scans every entity on each call** (the patrol ore floor, `auto.js`). Cheap with A1's callers; cache
+  it per seat and tick inside the sim (never from the HUD, which would desync) or replace it with A2's ledgers before
+  A2 adds callers.
+- **Touch strip cross-fade:** after "Patrol to here" / "Guard …" the old tap hint stays faint under the message for
+  the strip's fade (as for every strip message). Cosmetic.
 
 - **The Advanced button sits in slot 6, not 7** (`ADVANCED.md` 4.0 put the tower on 6 and Advanced on 7). In slot 6,
   where the air structure was, every other Classic structure keeps its slot and key in Deep Tier, which 4.0's own

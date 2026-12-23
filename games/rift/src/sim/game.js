@@ -6,7 +6,7 @@ import { castBlock } from './abilities.js';
 import { getMap } from './maps.js';
 import { makePather, seatView, walkTile, walkAt, stepWalkable, setRect, nearestWalkable, getField, fieldDist, steerPoint, lineWalkable, INF } from './path.js';
 import { think as aiThink, newAi, AI_PERIOD } from './ai.js';
-import { bindAuto, patrolCmd, guardCmd, patrolStep, guardStep, autoRepairStop, sweepRoutes, hashRoutes } from './auto.js';
+import { bindAuto, patrolCmd, guardCmd, patrolStep, guardStep, autoRepairStop, sweepRoutes, hashRoutes, dropAuto } from './auto.js';
 
 export const CELL = 4 * TILE; // spatial hash cell (ai.js reads the hash too)
 const ACQUIRE_EVERY = 4;
@@ -589,6 +589,7 @@ function applyCommandUnsafe(game, seat, c, source) {
   if (seat === -1) {
     if (c.t === 'ai' && Number.isInteger(c.seat) && game.players[c.seat] && !game.players[c.seat].ai) {
       game.players[c.seat].ai = newAi(c.level || 'normal', game.seed, c.seat);
+      dropAuto(game, c.seat); // its patrols and guards end (docs/AUTOMATION.md 7.1); nothing changes without them
       // hold: the seat's owner lost the connection and may come back (rooms.js), so the computer only covers it
       game.events.push({ k: 'aiTakeover', owner: c.seat, hold: c.hold === true });
     } else if (c.t === 'human' && Number.isInteger(c.seat) && game.players[c.seat] && game.players[c.seat].ai) {

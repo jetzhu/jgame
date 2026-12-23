@@ -550,12 +550,13 @@ starting values of `AUTOMATION.md` 2.2-2.3, kept as `PATROL` in `src/sim/auto.js
 | Route points | 2 to 8 | 2.1; a ninth is refused |
 | Leash | the unit's sight + 2 tiles around where it left the route | 2.2: one or two raiders taking turns cannot pull a patrol away (labs in `patrol.test.js`) |
 | Give-up, lockout | 2 s without being in range, then 3 s before the same target again | 2.2 |
-| Stuck | 6 s without coming 0.5 tile nearer: the point is skipped and the card says so | 2.2 |
+| Stuck | 6 s without progress (0.5 tile nearer the point, or a tile walked, so a detour round a wall counts): the point is skipped and the card says so | 2.1 |
+| Group wait | at each point until every member walking the route has arrived; at most 4 s after the first arrival while nobody else made progress for 2 s, 30 s in all | 2.1 (A1 review: the leg had moved on at the first arrival, which split mixed groups) |
 | Arrival | max(2 tiles, 0.6 tile x the square root of the group size) | the group's real arrival, never a starved field |
 | Waiting | unarmed members wait while an armed groupmate within 8 tiles fought in the last 2 ticks | 2.2 |
-| Engineer repair | within 6 tiles of the route, below 90 %, not hit in the last 3 s (guard: its ward always), 2 repairers per structure, 1 per machine, 20 s at most, then back to the route | 2.3 |
+| Engineer repair | within 6 tiles of the route, below 90 %, not hit in the last 3 s (guard: its ward always), 2 repairers per structure, 1 per machine, 20 s at most, then back to the route; on patrol it also ends when the Engineer is hit (no new repair for 3 s) or a visible armed enemy comes within 6 tiles of the target | 2.3 |
 | Ore floor | max(100, the ore the seat's walking builders still need) | 2.3; A2's ledgers will replace the walking-build count |
-| Guard | a unit ward is followed within 3 tiles; a structure ward's post is its sight; attackers of the ward are answered for 2 s after a hit | 2.4 |
+| Guard | a unit ward is followed within 3 tiles; a structure ward's post is its sight; attackers of the ward are answered for 2 s after a hit, within the post or the guard's sight + 2 tiles (whichever is more) | 2.4 |
 
 **Point budget** (`clamp(floor(cacheMax / (2 x seats)), 6, 16)` distinct tiles per player): 12 on every 2-player map
 (64x64 to 128x128, 48 cached fields), 6 with 4 players on Four Winds, 16 with 2 or 4 players on the 160x160 maps (160

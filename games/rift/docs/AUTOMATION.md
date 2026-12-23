@@ -8,7 +8,8 @@ A4 (Full, Surplus) after M5, C1 after M7.
 
 Status: design approved, revision 2 (after the engineering and player reviews; see Appendix A, "Review log").
 **Built:** A0 (2026-12-22) and **A1, Patrol and Guard (2026-12-23, `src/sim/auto.js`, `src/client/routes.js`; section 9
-lists what A1 left for later)**; A2 onwards not yet. Line numbers refer to `main` at 5413383 unless marked **[deep]**,
+lists what A1 left for later; the A1 review fixes of the same day are in 2.1, 2.3, 2.4, 2.6, 7.1 and 8.2)**; A2 onwards
+not yet. Line numbers refer to `main` at 5413383 unless marked **[deep]**,
 which means branch `deep-tier` at 2f51d00 (Deep Tier M0 and M1). Numbers are starting values for tests and `aimatch`,
 not final balance.
 
@@ -55,7 +56,7 @@ are identical to today.
 
 | Your point | Result | What and why |
 |---|---|---|
-| Unit patrol along a preset path | **Kept** | A route of 2 to 8 points: 2 points go back and forth, 3 or more loop. Points go to the nearest walkable tile. A group shares one route and one leg counter, so it stays together lap after lap. |
+| Unit patrol along a preset path | **Kept** | A route of 2 to 8 points: 2 points go back and forth, 3 or more loop. Points go to the nearest walkable tile. A group shares one route and one leg counter and waits for its slowest member at each point, so it stays together lap after lap. |
 | Attacking units attack enemies they find, otherwise follow the path | **Improved** | Added a **leash**: a unit only takes targets inside a circle of `sight + 2` tiles around the point where it left the route, keeps that point through a chain of fights, and must walk back to the route before taking a target outside it. Without it, one fast raider (or two taking turns) can drag a whole patrol into an ambush, the most common patrol complaint in other games. Siege units stop to fire but never chase. |
 | Engineer on patrol finds damaged units and repairs them | **Kept, with guardrails** | Repair costs ore as a manual repair does. Automatic repair stops **silently** at an ore floor (no error sound), ignores anything above 90 % hp, skips targets that are under fire (Engineers have 45 hp), and caps how many Engineers go to one target. Added **Guard** so an Engineer can follow and repair one unit or hold a base; Guard lifts the caps, because it is an explicit order. |
 | Same idea for other factions | **Improved** | Thornkin regenerate and Lumen shields recharge, so in Classic they have nothing to repair and we do not invent a Classic healer (it would break the counter web). From Deep Tier M4 every faction has a support caster (Fitter, Grafter, Cantor) whose heal fires on its own; on patrol or guard it also steps toward wounded friends. So "the support unit on patrol heals what it finds" holds for all three. |
@@ -101,12 +102,21 @@ the two reviews (Appendix A).
     there, then patrol" works. If the queue ends with an order that never finishes (gather, hold, guard, an old
     patrol), the new route replaces that order instead of waiting behind it forever.
 - **Following points** (Shift held, or touch Queue on while Patrol mode stays armed) are added to the route just
-  started, at most **8 points**. They are always ground points, even on a friendly unit or building.
+  started, at most **8 points**. They are always ground points, even on a friendly unit or building. "The route just
+  started" is the seat's open route (`pl.open`), set by its last accepted first point; a refused first point (point
+  budget, "Cannot patrol there", `noAuto`) leaves no route open, so the following points change no older route.
 - **Shape:** 2 points go back and forth; 3 or more loop (A, B, C, A).
 - **Group route.** All units named by one patrol command share one route record, `pl.routes[gid] = { pts, i }`, with
-  one leg index for the group. The leg advances when any member still walking the route arrives at point `i`; members
-  that left to fight rejoin the current leg. So a group stays together after many laps, instead of each unit drifting
-  to a different leg. A later command that names only some members copies the route for them (copy on write), so it
+  one leg index for the group. **The group waits at each point:** a member that arrives at point `i` stands there
+  ("waiting for group"), and the leg advances when every member walking the route has arrived. So a fast unit never
+  turns back while the slow ones are still on their way, and a mixed group (a Hawk with Riflemen, Skitters with
+  Spitters, Walkers with Riflemen) reaches both ends of every leg together. A member that cannot come does not hold
+  the group for long: the leg also advances once the first arrival has waited 4 s while nobody else made progress
+  toward the point for 2 s (the others fight, or are stuck), and at the latest 30 s after the first arrival. Members
+  walking the route are those whose current order is this patrol (not one behind other orders or an automatic
+  repair), recounted every 20 ticks; members that left to fight rejoin the current leg. (A1 review: the first build
+  advanced the leg when *any* member arrived, so a mixed group split over both ends and its leg flipped every few
+  ticks.) A later command that names only some members copies the route for them (copy on write), so it
   never changes units the command did not name. A route record is dropped when no unit uses it.
 - **A queued non-patrol order behind a patrol** means "finish the current leg, then do this": the patrol ends at the
   next point and the queued order runs. This is the same on mouse and touch, so a touch player with Queue left on can
@@ -166,7 +176,8 @@ the two reviews (Appendix A).
 - **Order:** a normal `repair` pushed in front of the patrol with `o.auto = 1`, only if the order queue has room. When
   it ends, the patrol resumes on the group's current leg.
 - **Time-out (Patrol and the idle setting):** stop after 20 s on one target. A structure under steady fire is a trap,
-  not a job.
+  not a job. The repair also ends at once when the Engineer is hit, and (checked every 10 ticks) when an armed enemy
+  the team can see comes within 6 tiles of the target; an Engineer hit in the last 3 s starts no automatic repair.
 - **Guard is exempt** from the safety rule, the repairer cap and the time-out for its own ward. A player who tells
   6 Engineers to guard a burning Command Yard expects all 6 to repair it.
 - **Ore floor, paid by you:** stop **silently** when the bank is below `max(100, committed)`, where `committed` is the
@@ -188,11 +199,15 @@ the two reviews (Appendix A).
   the unit itself. On every input, Guard comes from the Patrol button when **the first point of a patrol given
   without Queue** lands on a friendly (2.1). The client then sends `guard` instead of `patrol`.
 - **Unit ward:** follow within 3 tiles; re-path only when the ward has moved more than 3 tiles (cheap, like `chase`).
+  A guard that is behind a moving ward heads where the ward is going (its move or attack-move point, or its patrol's
+  current point): the ward's own flow field, already cached and shared by all its guards. (A1 review: a goal at the
+  ward every 3 tiles built three times the fields of the same units on attack-moves.)
 - **Structure ward:** hold a post with a radius equal to the structure's sight (hub: 11 tiles). Guarding a structure
   means defending the area around it.
 - **Defend:** acquire within own sight, leashed to the ward (6 tiles for a unit ward, the post radius for a structure).
-  While the ward was hit in the last 2 s, search for attackers **around the ward**. This reads `ward.lastHit` and adds
-  nothing to the damage path.
+  While the ward was hit in the last 2 s, search for attackers **around the ward**, within the post or the guard's
+  sight + 2 tiles, whichever is more (so a Walker or Lancer shelling a unit ward from 7 tiles is answered). This reads
+  `ward.lastHit` and adds nothing to the damage path.
 - **Support:** Engineers repair the ward first, then anything in the post (2.3 rules, Guard exemptions for the ward).
   Casters heal the ward first. A guarding Lodestar settles when its ward stops, so Covering Light works.
 - **End:** when the ward dies, the guard stands idle where it is.
@@ -206,8 +221,10 @@ producer, P" cannot work on every faction, and the feature was low priority. Rev
 ### 2.6 On screen
 
 - **Route:** while a patroller is selected, its route is drawn dashed in the player colour, with small direction
-  chevrons, a brighter current leg, and numbered points on touch. Drawn from a cached dash sprite, never with
-  `setLineDash` per frame. Only the owner and allies see it.
+  chevrons, a brighter current leg, and numbered points on touch. Dashed from plain path segments, never with
+  `setLineDash` per frame, and only what lies on screen: each leg is clipped to the view (the dash pattern stays in
+  place), a route wholly off screen costs nothing. (A1 review: the first build dashed every leg in full, 2.3 ms per
+  frame for 5 map-wide routes in headless Chrome.) Only the owner and allies see it.
 - **All routes at once:** while **Alt** is held, or the existing **Rings** toggle on the touch rail (TOUCH 713) is on,
   every own patrol route and guard tether is drawn, so forgotten patrols are easy to find.
 - **Guard tether:** a faint line from a selected guard to its ward.
@@ -236,6 +253,8 @@ producer, P" cannot work on every faction, and the feature was low priority. Rev
   - Worker patrols use the seat-view field keys (`<seat>:`) and never share fields with army patrols; they count
     toward the same budget.
 - **Gate:** `scripts/stress.mjs` with every seat at its point budget, reporting path `stats` (hit, build, starved).
+  `--guard` against `--escort` adds the guard and Engineer load: groups where half the units guard the other half on
+  a walk, and 4 workers per seat patrolling beside a damaged main base (A1 review).
   Starved builds must not rise by more than 10 % over the same run without patrols.
 
 ---
@@ -594,6 +613,10 @@ No new gestures, no right click, no hover. `card-slots.test.js` checks that ever
   `nearby(… 9 tiles)` reads in `tactics()`, and threat detection. Attack waves target only main buildings in that
   memory.
 - The computer AI does not use Patrol, Guard or Autonomy in this work.
+- **A computer taking over a seat** (a leaver, or a caretaker covering a lost connection) ends that seat's patrols,
+  guards and their automatic repairs at once (`dropAuto`), since the computer re-tasks only idle units: its workers go
+  back to work and its army units join the computer's army. A seat without such orders is untouched, so the AI hashes
+  do not change. (A1 review: patrolling and guarding workers stayed on patrol for the rest of the game.)
 
 ### 7.2 Easy, campaign and tutorial
 
@@ -647,8 +670,9 @@ All integers or strings, default 0 or null, hashed with `mixIf` only when set.
 
 | Item | Shape | Hash |
 |---|---|---|
-| Patrol order | `{ k: 'patrol', gid, s, ex, ey, ct, stuck, skip, skipUntil }` (route points live in the route record) | `ORDER_CODE.patrol = 10`, plus `gid` |
-| Route record | `pl.routes[gid] = { pts: [[x, y]...<=8], i }` | `gid, i` and point count when set |
+| Patrol order | `{ k: 'patrol', gid, s, ex, ey, ct, lt, lu, li, ar, bd, bt, bx, by, sk, su, rp }` (route points live in the route record; the fields are explained at the top of `auto.js`) | `ORDER_CODE.patrol = 10`, plus `gid` |
+| Route record | `pl.routes[gid] = { pts: [[x, y]...<=8], i, n, ft, fx, fy, lg, na, fa, wt, live }` (`lg` leg serial, `na` arrivals on the leg, `fa` first arrival, `wt` last progress of a member still walking, `live` members walking it) | `gid, i` and point count when set |
+| Open route | `pl.open`: the gid that `add` points go to (0 after a refused first point) | not hashed (it only decides what a later command does, the same on every machine) |
 | Guard order | `{ k: 'guard', target, fx, fy, s }` | `ORDER_CODE.guard = 11`, plus `target` |
 | Automatic repair | `repair` gains `auto, until` | `auto` when set |
 | Build order | gains `gov` (hub id) | when set |
@@ -775,7 +799,7 @@ milestone deploys.
 | Phase | Slot | Content | Size | Gate |
 |---|---|---|---|---|
 | **A0. Reserve** | now, with M2 | `docs/AUTOMATION.md` from this document; in ADVANCED.md reserve `ORDER_CODE` 10 and 11 and unit-card slot 8 (Patrol), and record the detection design in 12.3; TOUCH 2.2, 3.3, 4.3 rows; DESIGN 2.2 commands | S | review. **Done 2026-12-22** (ADVANCED.md 11.3) |
-| **A1. Patrol and Guard** | ships in the M3 deploy | `source` argument of `applyCommand`; orders, group route records, leash circle, give-up, lockout, point budget; Engineer repair on patrol and guard; armed mode on mouse and touch; routes, tethers, Alt/Rings view, status lines; Army filter | L (about 400 sim, 450 client, 500 test lines) | recorded hashes unchanged; combat and command tests; path stats gate; e2e mouse and touch. **Done 2026-12-23** (ADVANCED.md 11.3, TEST_PLAN.md "A1 results"). Tests in `test/patrol.test.js` and `test/patrol-view.test.js` (not split over `commands`/`combat`); the siege no-chase rule waits for real siege units (M6, as that row says): no unit has a minimum range or the siege role yet. The ore floor counts the walking builds of the seat (`committed`), which A2's ledgers will replace |
+| **A1. Patrol and Guard** | ships in the M3 deploy | `source` argument of `applyCommand`; orders, group route records, leash circle, give-up, lockout, point budget; Engineer repair on patrol and guard; armed mode on mouse and touch; routes, tethers, Alt/Rings view, status lines; Army filter | L (about 400 sim, 450 client, 500 test lines) | recorded hashes unchanged; combat and command tests; path stats gate; e2e mouse and touch. **Done 2026-12-23** (ADVANCED.md 11.3, TEST_PLAN.md "A1 results"). Tests in `test/patrol.test.js` and `test/patrol-view.test.js` (not split over `commands`/`combat`); the siege no-chase rule waits for real siege units (M6, as that row says): no unit has a minimum range or the siege role yet. The ore floor counts the walking builds of the seat (`committed`), which A2's ledgers will replace. **Review fixes (2026-12-23):** a group waits for its slowest member at each point (2.1); a refused first point leaves no route open for Shift points, and Queue no longer counts the patrol it replaces against the budget (2.1, 2.7); a computer taking over a seat ends its patrols and guards (7.1); guards behind a moving ward use its flow field, and answer attackers of a unit ward from beyond 6 tiles (2.4); routes are drawn only on screen (2.6); an automatic patrol repair ends when the Engineer is hit or enemies come near (2.3); `stress.mjs --guard` (2.7); the Patrol tooltip names Forge Engineers; drawn panel glyphs; the Patrol line goes when the mode ends; the tap mark sits on the point's tile. Not changed: `rooms.js` keeps relaying the reserved `auto`, `fund`, `pref` (7.3, no server change; the sim ignores them until A2); the `committed()` cache and a dropped (rate-limited) first point are in `BACKLOG.md` |
 | **A2. Upkeep and settings** | with M3 if ready, otherwise the next milestone deploy | standalone Upkeep in `auto.js`; `b.gov`, `pl.govs`, ledger and `clampLedgers`, `committed`, adoption and activity counting, resource ownership, supply rule, `inSight`, `kill()` hook; `auto`, `fund`, Take spare workers; sub-card, status lines, meters, badges and minimap pips, top-bar tag; Idle and box-select filters; `setup.auto` in server and client; `noAuto`/`noGov`; `autoWorkers` rules; `pref` and both settings | L-XL (about 450 sim, 60 server, 500 client, 600 test) | ledger invariants; worker gates (8.5) for every faction on 3 maps; no governor `err`; hashes unchanged; `campaignsim odds` unchanged; caretaker test |
 | **A3. Defend** | after M3 (relies on generalised research and `hasTech`) | `ai.js` seams (own commit first, identical AI hashes), seen memory, garrison controller, `defend()` change, producer and tower caps, 3-hub limit | L | AI hashes unchanged; raid lab; seen-filter tests; performance gates with Defend |
 | **M4. Casters** (Deep Tier) | - | **Added to M4:** caster step-toward-wounded on patrol and guard; patrol never casts aimed spells | - | M4 gates + a patrolling Fitter, Grafter and Cantor each heal a wounded unit in a lab |

@@ -71,6 +71,11 @@ const touchType = (t) => !!t && t !== 'mouse';
 /** the Clear rail label for each level of GameUI.clear() (3.3) */
 const CLEAR_LABEL = { overlay: 'Close', confirm: 'Cancel', place: 'Cancel', mode: 'Cancel', sub: 'Back', queue: 'Queue off', selection: 'Clear' };
 const ACT_LABEL = { repair: 'Repair', return: 'Return cargo', select: 'Select', selectType: 'Select type', rally: 'Rally here', gather: 'Gather', move: 'Move here', stopPatrol: 'Stop patrol' };
+/** the selection panel's Patrol and Guard glyphs, drawn (a font may lack the characters): a looped arrow, a shield */
+const AG_SVG = {
+  patrol: '<svg viewBox="0 0 12 12" width="11" height="11" aria-hidden="true"><path d="M9.6 4.2A4 3.4 0 1 0 9.8 7.6" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><path d="M7.4 2.6L10 4.4L7.6 6" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+  guard: '<svg viewBox="0 0 12 12" width="11" height="11" aria-hidden="true"><path d="M6 1.2L10.2 2.6L9.8 6.6Q9 9.6 6 10.9Q3 9.6 2.2 6.6L1.8 2.6Z" fill="currentColor" fill-opacity="0.45" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/></svg>',
+};
 /** a unit's Patrol or Guard status line (docs/AUTOMATION.md 2.6), seen by its owner and allies only */
 const statusFor = (e, game, seat) => {
   if (!e.orders || seat < 0 || e.owner < 0 || !game.players[seat] || game.players[e.owner].team !== game.players[seat].team) return null;
@@ -535,7 +540,7 @@ export class Hud {
       const color = e.owner >= 0 ? game.players[e.owner].color : '#ccc';
       // a small loop glyph on patrolling units, a shield on guards (docs/AUTOMATION.md 2.6)
       const ag = e.owner === seat ? autoGlyph(e) : null;
-      const glyph = ag ? `<em class="ag ${ag}" title="${ag === 'patrol' ? 'On patrol' : 'Guarding'}">${ag === 'patrol' ? '⟲' : '⛨'}</em>` : '';
+      const glyph = ag ? `<em class="ag ${ag}" title="${ag === 'patrol' ? 'On patrol' : 'Guarding'}">${AG_SVG[ag]}</em>` : '';
       html += `<button class="mini-unit" data-id="${e.id}" title="${T.name}${ag ? (ag === 'patrol' ? ' (patrol)' : ' (guard)') : ''}"><img src="${iconURL(e.t, color, 48)}" alt=""><i style="width:${(100 * e.hp) / T.hp}%"></i>${T.shields ? `<b style="width:${(100 * e.sh) / T.shields}%"></b>` : ''}${glyph}</button>`;
     }
     if (sel.length > 40) html += `<span class="more">+${sel.length - 40}</span>`;

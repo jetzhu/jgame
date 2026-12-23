@@ -482,7 +482,9 @@ Touch has no hover cursor, so the confirmation must come after the tap:
   - Desktop Esc and right click still work.
 - **An armed mode is used once,** as today. With Queue on it stays armed, matching Shift. Patrol (A1) follows
   the same rule: with Queue on every further tap adds a route point (numbered on the map), and the first tap always
-  starts a new route. A ninth point is refused with "A patrol route has at most 8 points".
+  starts a new route. A ninth point is refused with "A patrol route has at most 8 points". The tap's mark sits on
+  the centre of the tile the point goes to (the sim moves it to the nearest walkable tile centre), not under the
+  finger. If the first tap is refused (the point budget), the following taps add nothing; tap a new first point.
 - **No hold with a mode armed** (2.3), so a careful finger that rests on the target still gives one order on release.
 - **Queue is always visible.** While Queue is on and no mode is armed, the mode bar reads "Queue on: orders line
   up" with ✕ (which turns Queue off). While a mode is armed with Queue on, the mode bar adds "· Queue". The rail

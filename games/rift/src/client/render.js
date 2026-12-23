@@ -419,7 +419,7 @@ export class Renderer {
     if (!view.showAll) vis.drawFog(ctx, cx, cy, z, W, H);
     // patrol routes and guard tethers over the fog (docs/AUTOMATION.md 2.6): own and allied only, so a forgotten
     // patrol in the dark still shows
-    this.routeStat = drawRoutes(ctx, game, { seat: view.seat, sel: view.sel, allies: view.allies, all: !!view.allRoutes, nums: !!view.wpNums, dpr, now, showAll: !!view.showAll, alpha: a }, S, Sy);
+    this.routeStat = drawRoutes(ctx, game, { seat: view.seat, sel: view.sel, allies: view.allies, all: !!view.allRoutes, nums: !!view.wpNums, dpr, now, showAll: !!view.showAll, alpha: a, w: W, h: H }, S, Sy);
     // Rift Pulse markers over the fog, only where the side cannot see (there the real thing is drawn)
     this.pulseStat.map = view.showAll ? 0 : this.drawPulse(ctx, view, S, Sy, minX, maxX, minY, maxY, now);
     this.drawVignette(ctx, W, H);

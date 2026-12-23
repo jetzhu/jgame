@@ -764,3 +764,4 @@ html.touchui[data-layout="phoneL"] #ctlRow > span { display: none; }
 .mini-unit .ag { position: absolute; left: 1px; top: 1px; min-width: 13px; height: 13px; line-height: 13px; font-size: 11px; font-style: normal;
   text-align: center; border-radius: 7px; background: rgba(6,12,20,0.85); color: #fff3b0; border: 1px solid rgba(232,244,255,0.6); pointer-events: none; }
 .mini-unit .ag.guard { color: #a9d4ff; }
+.mini-unit .ag svg { display: block; margin: 1px; }

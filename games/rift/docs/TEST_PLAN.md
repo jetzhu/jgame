@@ -266,6 +266,32 @@ balance tables):
   1.361, 1.229 ms CPU per tick (+0.1 % mean). `npm test` 663 of 663, `npm run e2e` all 49 steps, `tools/check.sh`
   green (chess 34, horde 34, jcode 176, rift 663, stun 3).
 
+**A1 review fixes (2026-12-23),** after the engine and gameplay reviews of A1 (findings and what was done with each:
+`AUTOMATION.md` 9, row A1):
+
+- New tests (`patrol.test.js`, `patrol-view.test.js`): mixed-speed groups (Hawk and 3 Riflemen, 2 Skitters and
+  2 Spitters, 2 Riflemen and 2 Walkers) on a 13-tile 2-point route: 10 laps each, every member within 3 tiles of each
+  point when the leg moves on (before the fix the groups split over both ends and the leg flipped every few ticks); a
+  busy or walled-in member holds the group at most a short wait; a refused first point followed by `add` changes no
+  route; Queue does not count the replaced patrol against the budget; a computer takeover sends patrolling and
+  guarding workers back to work; a Hawk patrols and guards; guards answer a Walker shelling a unit ward from 7 tiles;
+  guards behind a moving ward build at most 4 flow fields round a wall (7 before); an Engineer hit on patrol drops
+  its repair; a lost target is cleared; `drawRoutes` draws only what is on screen (5 map-wide routes: 26,800 path
+  operations per frame before, 741 with a view over one leg, 0 inside the loop). `npm test` 673 of 673.
+- `aimatch --hash` (the same 650 games) and the 26 Chapter 1 battles byte-identical with the pre-A1 output; after the
+  last guard change re-run for Normal (144), Deep Tier Hard (144) and Chapter 1: identical.
+- Speed (Cinder Saltire, 8 seats, 600 ticks, CPU ms per tick, `--no-prof`, interleaved): patrol load before the fixes
+  2.342, 2.387, 2.133 → after 2.335, 2.263, 2.261 (-1.8 %); fields 96 built / 0 starved → 97 / 0 (attack-moves 100 /
+  1). Clash without patrols 2.032, 2.058, 2.076 → 2.072, 2.071, 2.100 (+1.3 %, noise). New guard and Engineer load
+  (`stress.mjs --guard`): before the fixes 357 fields built, after 170 (the same units on moves and attack-moves,
+  `--escort`: 135); CPU before/after in 6 alternating pairs 2.353-2.495 against 2.342-2.443 plus one 2.913 outlier
+  (median +1.3 %); against `--escort` 4 pairs 2.324-2.335 against 2.351-2.470 (+4.6 %); starved 1 against 0.
+  The guard's wider search while its ward is under fire first looks within its post (a first try at sight + 2 tiles
+  cost 4-5 %).
+- `npm run e2e`: all 50 steps (a phone held upright joined the patrol steps; the mouse step also checks the drawn
+  panel glyphs and that the Patrol line goes when a guard click ends the mode). `tools/check.sh` green (chess 34,
+  horde 34, jcode 176, rift 673, stun 3).
+
 ## Manual checklist (before a release with UI changes)
 
 1. Skirmish on each map against 1–7 computer players (on an 8-player map at phone width too: 8 short rows, teams 1–8,

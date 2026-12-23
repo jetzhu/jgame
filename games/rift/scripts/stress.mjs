@@ -1,6 +1,7 @@
 // Forced max-supply clash: the simulation's worst case for the performance gates of docs/ADVANCED.md 10.3.
 //   node scripts/stress.mjs [--map saltire] [--players 8] [--units 100] [--warm 40] [--ticks 200] [--runs 3]
-//                           [--roster classic|deep] [--seed 1] [--src DIR] [--no-prof] [--json] [--patrol | --paths [--moves]]
+//                           [--roster classic|deep] [--seed 1] [--src DIR] [--no-prof] [--json]
+//                           [--patrol | --paths [--moves] | --guard | --escort]
 // Every seat (factions cycle forge, thorn, lumen) gets an army of up to --units units (types of its faction taken in
 // turn, within the 200 supply limit, besides its start workers) placed 16 tiles from the map centre towards its start,
 // attack-moving to the centre. Nobody issues other commands (no computer players). After --warm ticks (the armies
@@ -20,6 +21,11 @@
 // may rise by at most 10 %) and the CPU time. --paths is the run without patrols: the same groups walk the same two
 // points with 16 queued attack-moves (back and forth, fighting on the way) instead, so both runs move the same units
 // over the same ground; --paths --moves uses plain moves (no fighting) for that run.
+// --guard adds a guard and Engineer load (docs/AUTOMATION.md 2.3, 2.4): the same groups of 4, of which 2 walk back
+// and forth between the two points (16 queued moves) and 2 guard them, one each; and 4 workers per seat on a 2-point
+// patrol beside the main base, which starts at 60 % health (Forge Engineers repair it, the other workers only walk).
+// --escort is its run without automation: the 2 guards get the wards' 16 queued attack-moves, the workers 16 queued
+// moves between the same two points. Compare the two like --patrol and --paths.
 // --no-prof leaves the phase hook and the counters off (a copy without them measures without them anyway): use it for
 // every speed comparison against code older than the hook, or the hook's own cost counts against the new code.
 import path from 'node:path';
@@ -48,7 +54,9 @@ const seed = Number(opt('seed', 1));
 const profOn = !args.includes('--no-prof') && !!G.PHASE_HOOK;
 const PHASES = ['ai', 'structures', 'regen', 'units', 'separation', 'rest'];
 const patrol = args.includes('--patrol');
-const paths = patrol || args.includes('--paths');
+const guard = args.includes('--guard'), escort = args.includes('--escort');
+const escorts = guard || escort;
+const paths = patrol || escorts || args.includes('--paths');
 const moves = args.includes('--moves');
 
 /** the army unit types of a faction for the roster, in TYPES order */
@@ -70,7 +78,8 @@ async function oneRun() {
     const want = {};
     let sup = pl.supply, n = 0;
     // --patrol and --paths leave the supply for the patrol groups (5 groups of 4 at most): both runs get the same clash
-    const cap = MAX_SUPPLY - (paths ? 20 * TYPES[types[0]].supply : 0);
+    const wt = Object.values(TYPES).find((T) => T.kind === 'unit' && T.faction === pl.faction && T.tags.includes('worker'));
+    const cap = MAX_SUPPLY - (paths ? 20 * TYPES[types[0]].supply : 0) - (escorts ? 4 * wt.supply : 0);
     for (let k = 0; n < nUnits; k++) {
       const t = types[k % types.length];
       if (sup + TYPES[t].supply > cap) { if (types.every((u) => sup + TYPES[u].supply > cap)) break; continue; }
@@ -101,9 +110,30 @@ async function oneRun() {
         // the route starts at the group's centre (its spawn) and runs to the second point; without --patrol, plain
         // moves back and forth between the same points
         const wx = (x) => x * TILE + TILE / 2;
-        if (patrol) applyCommand(g, pl.seat, { t: 'patrol', ids, x: wx(bx), y: wx(by) });
-        else for (let k = 0; k < 16; k++) applyCommand(g, pl.seat, { t: moves ? 'move' : 'attack', ids, x: wx(k % 2 ? ax : bx), y: wx(k % 2 ? ay : by), q: k > 0 });
+        const walk = (who, t2) => { for (let k = 0; k < 16; k++) applyCommand(g, pl.seat, { t: t2, ids: who, x: wx(k % 2 ? ax : bx), y: wx(k % 2 ? ay : by), q: k > 0 }); };
+        if (escorts) {
+          // 2 wards walk; 2 guards follow one each (--guard) or walk the same way (--escort)
+          walk(ids.slice(0, 2), 'move');
+          if (guard) ids.slice(2).forEach((id, k) => applyCommand(g, pl.seat, { t: 'guard', ids: [id], target: ids[k] }));
+          else walk(ids.slice(2), 'attack');
+        } else if (patrol) applyCommand(g, pl.seat, { t: 'patrol', ids, x: wx(bx), y: wx(by) });
+        else walk(ids, moves ? 'move' : 'attack');
         if (ids.length && g.ents.find((e) => e.id === ids[0]).orders.length) { patrollers += ids.length; routes++; }
+      }
+      if (escorts) {
+        // 4 workers on a 2-point patrol by the main base (60 % health): Forge Engineers repair it
+        const hub = g.ents.find((e) => e.owner === pl.seat && TYPES[e.t].tags.includes('hub'));
+        if (hub) hub.hp = Math.floor((TYPES[hub.t].hp * 6) / 10);
+        pl.ore = 5000;
+        const wt = Object.values(TYPES).find((T) => T.kind === 'unit' && T.faction === pl.faction && T.tags.includes('worker'));
+        const before = new Set(g.ents.map((e) => e.id));
+        applyCommand(g, -1, { t: 'spawn', seat: pl.seat, type: wt.id, n: 4, tx: sx + 3, ty: sy + 3 });
+        const ids = g.ents.filter((e) => !before.has(e.id) && e.owner === pl.seat).map((e) => e.id);
+        const wx = (x) => x * TILE + TILE / 2;
+        const qx = Math.max(2, Math.min(W - 3, sx + (sx < W / 2 ? 8 : -8))), qy = Math.max(2, Math.min(H - 3, sy + (sy < H / 2 ? 8 : -8)));
+        if (guard) applyCommand(g, pl.seat, { t: 'patrol', ids, x: wx(qx), y: wx(qy) });
+        else for (let k = 0; k < 16; k++) applyCommand(g, pl.seat, { t: 'move', ids, x: wx(k % 2 ? sx + 3 : qx), y: wx(k % 2 ? sy + 3 : qy), q: k > 0 });
+        patrollers += ids.length;
       }
     }
   }
@@ -152,7 +182,7 @@ else {
   console.log(`  CPU ms per tick: median ${med.cpu.toFixed(3)} (runs ${all.map((r) => r.cpu.toFixed(3)).join(', ')}); worst tick ${med.worst.toFixed(1)} ms wall`);
   console.log(`  army units: ${med.spawned} placed, ${med.units0} -> ${med.units1}; shots ${med.shots}, deaths ${med.deaths} in ${ticks} ticks`);
   console.log('  per tick: ' + Object.entries(med.counters).map(([k, v]) => `${k} ${v}`).join(', ') + ' (statuses, delayed hits and zones are counted once those systems exist)');
-  if (med.patrollers) console.log(`  ${patrol ? 'patrol load' : moves ? 'the same groups on plain moves' : 'the same groups on attack-moves'}: ${med.patrollers} units on ${med.routes} routes`);
+  if (med.patrollers) console.log(`  ${patrol ? 'patrol load' : guard ? 'guard and Engineer load' : escort ? 'the same units on moves and attack-moves (no guards)' : moves ? 'the same groups on plain moves' : 'the same groups on attack-moves'}: ${med.patrollers} units in ${med.routes} groups`);
   if (med.pstats) console.log('  flow fields: ' + Object.entries(med.pstats).map(([k, v]) => `${k} ${v}`).join(', ') + ` in ${ticks} ticks`);
   if (med.phases) console.log('  phases: ' + med.phases.map(([p, v]) => `${p} ${v.toFixed(1)} %`).join(', '));
   else console.log(`  phases: (${profOn || !G.PHASE_HOOK ? 'this simulation has no phase hook' : 'off: --no-prof'})`);

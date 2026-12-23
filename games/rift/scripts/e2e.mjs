@@ -1167,6 +1167,10 @@ await step('patrol and guard by keyboard and mouse (AUTOMATION.md 6.1): P and a 
     // the status line on the unit card
     await js(`${UI}.setSelection([${workersJS}[0].id])`);
     await waitFor(`/Patrol · 4 points · /.test(document.getElementById('panel').textContent)`, 3000, 'status line');
+    // two patrolling Engineers: the selection panel's drawn loop glyph (not a font character)
+    await js(`${UI}.setSelection(${workersJS}.slice(0, 2).map(e => e.id))`);
+    await waitFor(`document.querySelectorAll('#panel .mini-unit .ag.patrol svg').length === 2`, 3000, 'the patrol glyphs');
+    await js(`${UI}.setSelection([${workersJS}[0].id])`);
     // Guard: the first click on the Command Yard
     await js(`(() => { window.__sent.length = 0; ${UI}.setSelection([${workersJS}[2].id]); })()`);
     await sleep(200);
@@ -1179,6 +1183,7 @@ await step('patrol and guard by keyboard and mouse (AUTOMATION.md 6.1): P and a 
     await mouse('mouseReleased', hs[0], hs[1]);
     await waitFor(`window.__sent.some(c => c.t === 'guard' && c.target === ${hubJS}.id)`, 2000, 'guard on the Command Yard');
     if (await js(`window.__sent.some(c => c.t === 'patrol')`)) throw new Error('the click on the hub also sent a patrol');
+    if (await alertSays('/Patrol: click points/')) throw new Error('the Patrol line stayed after the guard click ended the mode');
     await waitFor(`/Guarding Command Yard · /.test(document.getElementById('panel').textContent)`, 3000, 'guard status line');
     // the guarding Engineer repairs its ward (AUTOMATION.md 2.3, 2.4): a damaged Command Yard, enough ore
     const hp0 = await js(`(() => { const h = ${hubJS}, me = ${G}.players[${S}.session.seat]; me.ore = Math.max(me.ore, 600); h.hp = Math.floor(h.hp * 0.6); return h.hp; })()`);
@@ -1307,6 +1312,7 @@ async function patrolTouchRun(width, height, name) {
 }
 const S_PAUSE = 'window.__rift.S.session.paused = true';
 await step('touch: Patrol and Guard on a phone (AUTOMATION.md 6.2): the armed mode, one tap, Queue for more points, ✕, Rings shows every route, a tap on the hub guards, the hold card with Stop patrol (phone landscape)', () => patrolTouchRun(844, 390, 'phone'));
+await step('touch: Patrol and Guard on a phone held upright (AUTOMATION.md 6.2): the same steps (phone portrait)', () => patrolTouchRun(390, 844, 'phone-portrait'));
 await step('touch: Patrol and Guard on an iPad (AUTOMATION.md 6.2): the same by touch, Queue off ends the route (iPad landscape)', () => patrolTouchRun(1180, 820, 'ipad'));
 await step('touch: the Deep Tier build pages and research on a phone (TOUCH.md 4.2): Build, Advanced, the Crane Hall placed with ✓, Back and Clear step back one page, research by hold and tap', async () => {
   for (const [w, h] of [[844, 390], [390, 844]]) {

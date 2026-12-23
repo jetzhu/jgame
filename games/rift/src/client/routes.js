@@ -92,14 +92,42 @@ function light(col) {
   return v;
 }
 
-/** dashes along a segment, added to the current path: dash d px, gap g px, starting `off` px into the pattern */
-function dashTo(ctx, x0, y0, x1, y1, d, g, off) {
+/**
+ * The part of a segment inside the clip rectangle [x0, x1] x [y0, y1] (Liang-Barsky), as [t0, t1] along it, or null.
+ * clip null: the whole segment.
+ */
+export function clipT(ax, ay, bx, by, clip) {
+  if (!clip) return [0, 1];
+  let t0 = 0, t1 = 1;
+  const dx = bx - ax, dy = by - ay;
+  const edge = (p, q) => {
+    if (p === 0) return q >= 0;
+    const r = q / p;
+    if (p < 0) { if (r > t1) return false; if (r > t0) t0 = r; } else { if (r < t0) return false; if (r < t1) t1 = r; }
+    return true;
+  };
+  if (!edge(-dx, ax - clip[0]) || !edge(dx, clip[2] - ax) || !edge(-dy, ay - clip[1]) || !edge(dy, clip[3] - ay)) return null;
+  return t0 < t1 ? [t0, t1] : null;
+}
+
+/**
+ * dashes along a segment, added to the current path: dash d px, gap g px, starting `off` px into the pattern; only
+ * the part inside `clip` (the view and a margin) is dashed, with the pattern where it would be. Returns the offset
+ * at the end of the segment.
+ */
+function dashTo(ctx, x0, y0, x1, y1, d, g, off, clip) {
   const L = Math.hypot(x1 - x0, y1 - y0);
   if (L < 1) return off;
-  const ux = (x1 - x0) / L, uy = (y1 - y0) / L, per = d + g;
+  const per = d + g;
+  const c = clipT(x0, y0, x1, y1, clip);
+  if (!c) return (off + L) % per;
+  const ux = (x1 - x0) / L, uy = (y1 - y0) / L;
+  const from = c[0] * L, to = c[1] * L;
+  // the first dash at or before `from`, on the pattern that starts `off` px in at the segment's start
   let s = -(off % per);
-  for (; s < L; s += per) {
-    const a = Math.max(0, s), b = Math.min(L, s + d);
+  if (from > s + per) s += Math.floor((from - s) / per) * per;
+  for (; s < to; s += per) {
+    const a = Math.max(from, s), b = Math.min(to, s + d);
     if (b <= a) continue;
     ctx.moveTo(x0 + ux * a, y0 + uy * a);
     ctx.lineTo(x0 + ux * b, y0 + uy * b);
@@ -118,7 +146,8 @@ function chevron(ctx, x, y, ux, uy, r) {
  * `all` (Alt held, or the rail's Rings toggle), and the tethers of selected guards. Dashed in the player colour from
  * plain path segments (no setLineDash), with direction chevrons, the group's current leg brighter, and the points
  * (numbered on the touch UI). Two strokes per layer (a dark under-stroke keeps them readable at far zoom).
- *   view: { seat, sel (Set), allies (Set), all, nums, dpr, now, showAll (a spectator), alpha (the tick interpolation) }
+ *   view: { seat, sel (Set), allies (Set), all, nums, dpr, now, showAll (a spectator), alpha (the tick interpolation),
+ *   w, h (the canvas size: what lies outside it, and a margin, is not drawn; leave them out to draw everything) }
  * Returns { routes, tethers } drawn (for tests and the shots script).
  */
 export function drawRoutes(ctx, game, view, S, Sy) {
@@ -149,10 +178,21 @@ export function drawRoutes(ctx, game, view, S, Sy) {
   const dash = 7 * dpr, gap = 5 * dpr, lw = Math.max(1.5, 1.6 * dpr);
   const t = view.now || 0;
   const flow = ((t / 60) * dpr) % (dash + gap); // the dashes creep along the route
+  const m = 16 * dpr;
+  const clip = view.w > 0 && view.h > 0 ? [-m, -m, view.w + m, view.h + m] : null;
+  const onView = (x, y) => !clip || (x >= clip[0] && x <= clip[2] && y >= clip[1] && y <= clip[3]);
+  let drawn = 0;
   for (const { owner, R } of routes.values()) {
     const col = light(game.players[owner].color);
     const P = R.pts.map((p) => [S(p[0]), Sy(p[1])]);
     const n = P.length;
+    // a route wholly off screen costs nothing
+    if (clip) {
+      let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+      for (const [x, y] of P) { x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y); }
+      if (x1 < clip[0] || x0 > clip[2] || y1 < clip[1] || y0 > clip[3]) continue;
+    }
+    drawn++;
     const legs = [];
     if (n === 2) legs.push([0, 1], [1, 0]);
     else for (let k = 0; k < n; k++) legs.push([k, (k + 1) % n]);
@@ -164,7 +204,7 @@ export function drawRoutes(ctx, game, view, S, Sy) {
       for (const [a, b] of legs) {
         const isCur = cur && a === cur[0] && b === cur[1];
         if (pass === 1 ? !isCur : (n === 2 && a > b)) continue;
-        off = dashTo(ctx, P[a][0], P[a][1], P[b][0], P[b][1], dash, gap, pass ? flow : off);
+        off = dashTo(ctx, P[a][0], P[a][1], P[b][0], P[b][1], dash, gap, pass ? flow : off, clip);
       }
       ctx.strokeStyle = 'rgba(0,0,0,0.55)';
       ctx.lineWidth = lw + 2 * dpr;
@@ -180,7 +220,7 @@ export function drawRoutes(ctx, game, view, S, Sy) {
     for (const [a, b] of legs) {
       if (n === 2 && cur && !(a === cur[0] && b === cur[1])) continue;
       const L = Math.hypot(P[b][0] - P[a][0], P[b][1] - P[a][1]);
-      if (L < 24 * dpr) continue;
+      if (L < 24 * dpr || !onView((P[a][0] + P[b][0]) / 2, (P[a][1] + P[b][1]) / 2)) continue;
       chevron(ctx, (P[a][0] + P[b][0]) / 2, (P[a][1] + P[b][1]) / 2, (P[b][0] - P[a][0]) / L, (P[b][1] - P[a][1]) / L, 6 * dpr);
     }
     ctx.strokeStyle = 'rgba(0,0,0,0.6)'; ctx.lineWidth = lw + 2 * dpr; ctx.stroke();
@@ -189,6 +229,7 @@ export function drawRoutes(ctx, game, view, S, Sy) {
     const r = (view.nums ? 7 : 3.5) * dpr;
     if (view.nums) { ctx.font = `700 ${Math.round(10 * dpr)}px system-ui, sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; }
     P.forEach(([x, y], k) => {
+      if (!onView(x, y)) return;
       ctx.fillStyle = 'rgba(8,12,18,0.85)';
       ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
       ctx.strokeStyle = col; ctx.lineWidth = Math.max(1, (k === R.i ? 2 : 1.2) * dpr);
@@ -216,6 +257,6 @@ export function drawRoutes(ctx, game, view, S, Sy) {
     ctx.stroke();
   }
   ctx.restore();
-  return { routes: routes.size, tethers: tethers.length };
+  return { routes: drawn, tethers: tethers.length };
 }
 
