@@ -4,7 +4,8 @@
 // Hud.buildCard adds the icons (iconType -> iconURL).
 //
 //   cardSlots(game, seat, sel, sub, place, ui) -> [15] of null | slot
-//   sel: the own selected entities; sub: 'build' while the build submenu is open; place: the touch placement
+//   sel: the own selected entities; sub: 'build' while the build submenu is open, 'adv' on its Advanced page (Deep
+//   Tier, docs/ADVANCED.md 4.0); place: the touch placement
 //   (GameUI.place, { by: 'touch' }) or null; ui: the controller (acts only).
 //   slot: { label | iconType, hotkey, name, type?, mode?, cost?, supply?, time?, disabled?, why?, tipx?, guard?,
 //           act(ev) }
@@ -12,7 +13,7 @@
 //   armed disarms it (3.3). guard: a costly button that takes two taps on touch (3.4).
 import { TYPES, FACTIONS, UPGRADES, UP_KEYS, MAX_SUPPLY, SALVAGE_TIME, PULSE, hasTech, reqName, upgradeAt } from '../sim/data.js';
 import { TPS } from '../sim/math.js';
-import { salvageRefund, pulseBlock } from '../sim/game.js';
+import { salvageRefund, pulseBlock, researchBlock } from '../sim/game.js';
 
 export const SLOTS = 15;
 /** the Salvage button's slot on a structure's card (Cancel keeps 14) and its key (free on every card) */
@@ -111,15 +112,42 @@ export function researchSlots(game, seat, t) {
   return out;
 }
 
-/** why research `up` is locked for the seat beyond money and a busy structure ('' when open): requirements, tier 3 */
+/** why research `up` is locked for the seat beyond money and a busy structure ('' when open): the sim's own rules
+ *  (researchBlock: tech setting, previous level, tier 3, requirements), so the card and the sim never disagree */
 function researchLock(game, seat, U) {
-  const pl = game.players[seat];
-  if (U.tier === 3) {
-    const t3 = FACTIONS[pl.faction].t3;
-    if (!t3 || !hasTech(game, seat, [t3])) return `Requires ${t3 ? TYPES[t3].name : 'a tier-3 structure'}`;
+  const why = researchBlock(game, seat, U.id);
+  return why === 'Already researched' ? '' : why;
+}
+
+/**
+ * The structure icon of a research button that changes one unit type (docs/ADVANCED.md 6): the unit it improves.
+ * Resonant Shields (every Lumen unit) shows the Warden, the Lumen unit with the most shield. Weapons and Armor keep
+ * their glyphs.
+ */
+export const RESEARCH_ICON = { f_barrels: 'f_rifle', f_burner: 'f_hawk', t_wings: 't_wasp', t_bark: 't_ravager', l_resonant: 'l_warden', l_skysail: 'l_glider' };
+
+/** The Advanced page key and its button's slot on the first build page (docs/ADVANCED.md 4.0, TOUCH.md 4.2). */
+export const ADV_KEY = 'V';
+/** a structure of the Advanced build page: the tier-3 structure and the air producer (it trains flyers) */
+const advanced = (bt) => !!TYPES[bt].deep || (TYPES[bt].trains || []).some((u) => TYPES[u] && TYPES[u].air);
+
+/**
+ * The build pages of a worker type (docs/ADVANCED.md 4.0): Classic keeps one page, today's list in its slots. In
+ * Deep Tier the list would pass the 9-button limit (TOUCH.md 4.2, 5.4), so the air producer and the tier-3
+ * structure move to a second page, and the first page's Advanced button takes the air producer's slot: every other
+ * structure keeps the slot it has in Classic.
+ *   -> { main: [slot] of type id | 'adv' | null, adv: [type ids] }
+ */
+export function buildPages(game, wt) {
+  const list = (TYPES[wt].builds || []).filter((bt) => inGame(game, bt));
+  if (game.tech !== 'deep') return { main: list, adv: [] };
+  const main = [], adv = [];
+  for (const bt of list) {
+    if (!advanced(bt)) { main.push(bt); continue; }
+    if (!adv.length) main.push('adv');
+    adv.push(bt);
   }
-  if (U.req && U.req.length && !hasTech(game, seat, U.req)) return `Requires ${U.req.map(reqName).join(', ')}`;
-  return '';
+  return { main, adv };
 }
 
 export function cardSlots(game, seat, sel, sub, place, ui = null) {
@@ -134,15 +162,24 @@ export function cardSlots(game, seat, sel, sub, place, ui = null) {
     slots[PLACE_CANCEL] = { label: '✕', hotkey: 'Escape', name: 'Cancel placement', place: 'cancel', act: () => ui.placeCancel() };
     return slots;
   }
-  if (sub === 'build' && units.some((e) => TYPES[e.t].builds)) {
+  if ((sub === 'build' || sub === 'adv') && units.some((e) => TYPES[e.t].builds)) {
     const w = units.find((e) => TYPES[e.t].builds);
-    TYPES[w.t].builds.filter((bt) => inGame(game, bt)).forEach((bt, i) => {
+    const pages = buildPages(game, w.t);
+    const page = sub === 'adv' && pages.adv.length ? pages.adv : pages.main;
+    page.forEach((bt, i) => {
+      if (bt === 'adv') {
+        const names = pages.adv.map((t) => TYPES[t].name).join(' and ');
+        slots[i] = { label: '▸', iconAction: `adv:${pages.adv[pages.adv.length - 1]}`, hotkey: ADV_KEY, name: 'Advanced', tipx: `More structures: ${names}.`, act: () => { ui.sub = 'adv'; ui.setMode(null); } };
+        return;
+      }
       const T = TYPES[bt];
       const tech = hasTech(game, seat, T.req);
       slots[i] = { iconType: bt, hotkey: T.hotkey, name: `Build ${T.name}`, type: bt, cost: T.cost, time: T.time, disabled: !tech,
         why: tech ? '' : `Requires ${T.req.map(reqName).join(', ')}`, act: () => ui.chooseBuild(bt) };
     });
-    slots[14] = { label: '↩', hotkey: 'Escape', name: 'Back', act: () => { ui.sub = null; ui.setMode(null); } };
+    // Back: from the Advanced page to the first page, from the first page out of the menu
+    slots[14] = page === pages.adv ? { label: '↩', hotkey: 'Escape', name: 'Back', tipx: 'Back to the first build page.', act: () => { ui.sub = 'build'; ui.setMode(null); } }
+      : { label: '↩', hotkey: 'Escape', name: 'Back', act: () => { ui.sub = null; ui.setMode(null); } };
     return slots;
   }
   if (units.length) {
@@ -185,9 +222,10 @@ export function cardSlots(game, seat, sel, sub, place, ui = null) {
       const U = UPGRADES[up];
       const res = pl.busy[up];
       const lock = researchLock(game, seat, U);
-      slots[i] = { label: U.key === 'w' ? '⚔' + U.level : U.key === 'a' ? '⛨' + U.level : U.icon || '✦', hotkey: U.hotkey, name: `Research ${armorName(pl.faction, up)}`, cost: U.cost, time: U.time,
+      const icon = RESEARCH_ICON[up];
+      slots[i] = { label: U.key === 'w' ? '⚔' + U.level : U.key === 'a' ? '⛨' + U.level : '✦', ...(icon ? { iconAction: `up:${icon}` } : {}), hotkey: U.hotkey, name: `Research ${armorName(pl.faction, up)}`, cost: U.cost, time: U.time,
         disabled: res || !!busy || !!lock, why: res ? 'Researching…' : busy || lock,
-        tipx: U.key === 'w' ? 'Increases the damage of all your units.' : U.key === 'a' ? 'Increases the armor of all your units by 1.' : U.tip || '',
+        tipx: U.key === 'w' ? 'Increases the damage of all your units.' : U.key === 'a' ? 'Increases the armor of all your units by 1.' : U.desc || '',
         act: () => ui.send({ t: 'research', id: (same.find((b) => !b.res && !b.salv) || same[0]).id, up }) };
     });
   }

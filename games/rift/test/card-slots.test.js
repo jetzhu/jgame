@@ -4,25 +4,26 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { cardSlots, PLACE_OK, PLACE_CANCEL } from '../src/client/card.js';
-import { TYPES, FACTION_IDS } from '../src/sim/data.js';
+import { TYPES, FACTION_IDS, FACTIONS } from '../src/sim/data.js';
 import { newGame, building, units, hub } from './sim-helpers.js';
 
 const filled = (slots) => slots.map((s, i) => (s ? i : -1)).filter((i) => i >= 0);
 const MAX = 9;
 
-for (const f of FACTION_IDS) {
-  test(`${f}: every selection fills at most ${MAX} slots`, () => {
+for (const f of FACTION_IDS) for (const tech of ['classic', 'deep']) {
+  test(`${f}, ${tech}: every selection fills at most ${MAX} slots`, () => {
     const g = newGame({ factions: [f, f] });
+    g.tech = tech;
     const pl = g.players[0];
     pl.ore = pl.flux = 9999;
     const ws = units(g, 0);
     const worker = ws[0];
-    const cases = [['workers', ws, null], ['one worker', [worker], null], ['build menu', [worker], 'build']];
-    // every structure of the faction, finished (with research where it has some) and unfinished
+    const cases = [['workers', ws, null], ['one worker', [worker], null], ['build menu', [worker], 'build'], ['advanced page', [worker], 'adv']];
+    // every structure of the faction in this setting, finished (with research where it has some) and unfinished
     let x = 4;
     for (const t of Object.keys(TYPES)) {
       const T = TYPES[t];
-      if (T.faction !== f || T.kind !== 'building' || T.tags.includes('extractor')) continue;
+      if (T.faction !== f || T.kind !== 'building' || T.tags.includes('extractor') || (T.deep && tech !== 'deep')) continue;
       const done = building(g, t, 0, x, 30, true);
       const site = building(g, t, 0, x, 36, false);
       x += 5;
@@ -34,12 +35,42 @@ for (const f of FACTION_IDS) {
     for (const [name, sel, sub] of cases) {
       const n = filled(cardSlots(g, 0, sel, sub, null)).length;
       assert.ok(n <= MAX, `${name}: ${n} slots`);
-      if (!sel[0].queue || !sel[0].done || TYPES[sel[0].t].trains.length) assert.ok(n > 0, `${name}: no buttons`);
+      // a structure with nothing to train or research (the Crane Hall until M7) shows only Salvage
+      if (!sel[0].queue || !sel[0].done || TYPES[sel[0].t].trains.length || TYPES[sel[0].t].research) assert.ok(n > 0, `${name}: no buttons`);
     }
-    // the build menu lists every structure the worker builds, plus Back
+    // the build menu lists every structure the worker builds in this setting, plus Back: one page in Classic; in Deep
+    // Tier the first page with Advanced (key V) and a second page with the rest
+    const all = TYPES[worker.t].builds.filter((t) => !TYPES[t].deep || tech === 'deep');
     const bm = cardSlots(g, 0, [worker], 'build', null);
-    assert.equal(filled(bm).length, TYPES[worker.t].builds.length + 1);
     assert.equal(bm[14].name, 'Back');
+    const types = (slots) => slots.filter((s) => s && s.type).map((s) => s.type);
+    if (tech === 'classic') {
+      assert.equal(filled(bm).length, all.length + 1);
+      assert.deepEqual(types(bm), all);
+      assert.ok(!bm.some((s) => s && s.name === 'Advanced'));
+    } else {
+      const adv = cardSlots(g, 0, [worker], 'adv', null);
+      assert.equal(filled(bm).length, MAX, 'first page: 8 buttons and Back');
+      assert.equal(bm[6].name, 'Advanced');
+      assert.equal(bm[6].hotkey, 'V');
+      assert.deepEqual([...types(bm), ...types(adv)].sort(), all.slice().sort(), 'every structure on one of the pages');
+      assert.ok(types(adv).includes(FACTIONS[f].t3), 'the tier-3 structure on the Advanced page');
+      assert.ok(types(adv).some((t) => TYPES[t].trains.some((u) => TYPES[u].air)), 'and the air producer');
+      assert.equal(adv[14].name, 'Back');
+      // every structure on the first page keeps its Classic slot
+      const classic = cardSlots({ ...g, tech: 'classic' }, 0, [worker], 'build', null);
+      for (let i = 0; i < 14; i++) if (bm[i] && bm[i].type) assert.equal(classic[i] && classic[i].type, bm[i].type, `slot ${i}`);
+      // the keys of a page are unique
+      for (const page of [bm, adv]) { const keys = page.filter(Boolean).map((s) => s.hotkey); assert.equal(new Set(keys).size, keys.length, keys.join()); }
+      // Advanced opens the page; its Back returns to the first page; the first page's Back leaves the menu
+      const ui = { sub: 'build', setMode() {} };
+      cardSlots(g, 0, [worker], 'build', null, ui)[6].act();
+      assert.equal(ui.sub, 'adv');
+      cardSlots(g, 0, [worker], 'adv', null, ui)[14].act();
+      assert.equal(ui.sub, 'build');
+      cardSlots(g, 0, [worker], 'build', null, ui)[14].act();
+      assert.equal(ui.sub, null);
+    }
   });
 }
 
@@ -51,8 +82,8 @@ test('the touch placement shows exactly ✓ (13) and ✕ (14)', () => {
   assert.equal(slots[PLACE_OK].place, 'ok');
   assert.equal(slots[PLACE_CANCEL].place, 'cancel');
   assert.equal(slots[PLACE_CANCEL].hotkey, 'Escape');
-  // a mouse placement (no touch place) keeps the build menu
-  assert.equal(filled(cardSlots(g, 0, ws, 'build', null)).length, TYPES.f_worker.builds.length + 1);
+  // a mouse placement (no touch place) keeps the build menu (Classic: every structure but the Deep Tier one)
+  assert.equal(filled(cardSlots(g, 0, ws, 'build', null)).length, TYPES.f_worker.builds.filter((t) => !TYPES[t].deep).length + 1);
 });
 
 test('the mode buttons name their mode; costly buttons are guarded; Queue makes a train tap queue five', () => {
@@ -147,7 +178,6 @@ test('Salvage (slot 13, X): confirm on every input, what you get and lose, last-
 
 test('research slots 0..n (docs/ADVANCED.md 3.2): Weapons on 0, Armor on 1, each key keeps its slot; Deep Tier research only in Deep Tier', async () => {
   const { researchSlots, armorName } = await import('../src/client/card.js');
-  const { UPGRADES } = await import('../src/sim/data.js');
   const g = newGame();
   const pl = g.players[0];
   const lab = building(g, 'f_armory', 0, 20, 30, true);
@@ -158,50 +188,58 @@ test('research slots 0..n (docs/ADVANCED.md 3.2): Weapons on 0, Armor on 1, each
   assert.deepEqual(names(g), [null, 'Research Armor I', null, null], 'Weapons done: Armor stays on slot 1');
   pl.up.a = 1;
   assert.deepEqual(names(g), [null, 'Research Armor II', null, null]);
-  // a Deep Tier research at the Armory: absent in Classic; in Deep Tier on the next slot, locked with its reason
-  const x = { id: 'x_fuses', name: 'Fast Fuses (test)', key: 'x_fuses', level: 1, faction: 'forge', at: 'f_armory', req: ['f_airstrip'], deep: 3, cost: { ore: 150, flux: 150 }, time: 1400, hotkey: 'F' };
-  UPGRADES.x_fuses = x;
-  const keys = (await import('../src/sim/data.js')).UP_KEYS;
-  keys.push('x_fuses');
-  try {
-    assert.deepEqual(researchSlots(g, 0, 'f_armory'), [null, 'a2']);
-    g.tech = 'deep';
-    assert.deepEqual(researchSlots(g, 0, 'f_armory'), [null, 'a2', 'x_fuses']);
-    const s = cardSlots(g, 0, [lab], null, null)[2];
-    assert.equal(s.name, 'Research Fast Fuses (test)');
-    assert.ok(s.disabled);
-    assert.equal(s.why, 'Requires Airstrip');
-    assert.equal(s.hotkey, 'F');
-    assert.equal(researchSlots(g, 0, 'f_barracks').length, 0);
-  } finally {
-    delete UPGRADES.x_fuses;
-    keys.pop();
-  }
+  // Weapons and Armor III are Deep Tier: in Classic a finished key leaves its slot empty (never a locked III)
+  pl.up.a = 2;
+  assert.deepEqual(researchSlots(g, 0, 'f_armory'), [null, null]);
+  assert.deepEqual(names(g), [null, null, null, null]);
+  // in Deep Tier: III on the same slots, locked until the Crane Hall stands (the reason is the sim's own), then the
+  // Armory's own research on the next slots (Long Barrels open, Afterburners waiting for an Airstrip)
+  g.tech = 'deep';
+  assert.deepEqual(researchSlots(g, 0, 'f_armory'), ['w3', 'a3', 'f_barrels', 'f_burner']);
+  const card = cardSlots(g, 0, [lab], null, null);
+  assert.deepEqual(card.slice(0, 4).map((x) => x.name), ['Research Weapons III', 'Research Armor III', 'Research Long Barrels', 'Research Afterburners']);
+  assert.deepEqual(card.slice(0, 4).map((x) => x.why), ['Requires Crane Hall', 'Requires Crane Hall', '', 'Requires Airstrip']);
+  assert.deepEqual(card.slice(0, 4).map((x) => x.hotkey), ['W', 'A', 'B', 'U']);
+  assert.equal(card[2].iconAction, 'up:f_rifle', 'a unit research shows the unit it improves');
+  assert.match(card[2].tipx, /5\.5 tiles/);
+  building(g, 'f_crane', 0, 30, 30, true);
+  building(g, 'f_airstrip', 0, 36, 30, true);
+  assert.ok(cardSlots(g, 0, [lab], null, null).slice(0, 4).every((x) => !x.disabled));
+  pl.up.w = 3;
+  assert.deepEqual(researchSlots(g, 0, 'f_armory'), [null, 'a3', 'f_barrels', 'f_burner'], 'Weapons III done: the others keep their slots');
+  assert.equal(researchSlots(g, 0, 'f_barracks').length, 0);
+  // the tier-3 research structures of the other factions
+  const g2 = newGame({ factions: ['thorn', 'lumen'] });
+  g2.tech = 'deep';
+  assert.deepEqual(researchSlots(g2, 0, 't_taproot'), ['t_bark']);
+  assert.deepEqual(researchSlots(g2, 0, 't_pool'), ['w1', 'a1', 't_wings']);
+  assert.deepEqual(researchSlots(g2, 1, 'l_lens'), ['l_skysail']);
+  assert.deepEqual(researchSlots(g2, 1, 'l_archive'), ['w1', 'a1', 'l_resonant']);
+  g2.tech = 'classic';
+  assert.deepEqual(researchSlots(g2, 0, 't_pool'), ['w1', 'a1']);
   // Armor's names per faction, up to level III
-  UPGRADES.a3 = { id: 'a3', key: 'a', level: 3, name: 'Armor III' };
-  try {
-    assert.deepEqual(['forge', 'thorn', 'lumen'].map((f) => armorName(f, 'a3')), ['Armor III', 'Carapace III', 'Shell III']);
-    assert.equal(armorName('thorn', 'a1'), 'Carapace I');
-    assert.equal(armorName('thorn', 'w2'), 'Weapons II');
-  } finally {
-    delete UPGRADES.a3;
-  }
+  assert.deepEqual(['forge', 'thorn', 'lumen'].map((f) => armorName(f, 'a3')), ['Armor III', 'Carapace III', 'Shell III']);
+  assert.equal(armorName('thorn', 'a1'), 'Carapace I');
+  assert.equal(armorName('thorn', 'w2'), 'Weapons II');
 });
 
 test('Deep Tier types stay off the card in a Classic game (train and build lists)', () => {
   const g = newGame();
   const ws = units(g, 0);
+  // the tier-3 structure: on no page in Classic; on the Advanced page in Deep Tier
+  const everyPage = (game) => [...cardSlots(game, 0, [ws[0]], 'build', null), ...cardSlots(game, 0, [ws[0]], 'adv', null)];
+  assert.ok(!everyPage(g).some((s) => s && s.type === 'f_crane'));
+  g.tech = 'deep';
+  assert.ok(cardSlots(g, 0, [ws[0]], 'adv', null).some((s) => s && s.type === 'f_crane'));
+  g.tech = 'classic';
+  // a Deep Tier unit stays off its producer's card
   TYPES.f_hawk.deep = 3;
-  TYPES.f_turret.deep = 3;
   try {
     const strip = building(g, 'f_airstrip', 0, 20, 30, true);
     assert.ok(cardSlots(g, 0, [strip], null, null).slice(0, 12).every((s) => !s), 'no train button');
-    assert.ok(!cardSlots(g, 0, [ws[0]], 'build', null).some((s) => s && s.type === 'f_turret'));
     g.tech = 'deep';
     assert.equal(cardSlots(g, 0, [strip], null, null)[0].type, 'f_hawk');
-    assert.ok(cardSlots(g, 0, [ws[0]], 'build', null).some((s) => s && s.type === 'f_turret'));
   } finally {
     TYPES.f_hawk.deep = 0;
-    TYPES.f_turret.deep = 0;
   }
 });

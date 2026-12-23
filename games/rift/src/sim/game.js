@@ -468,6 +468,28 @@ function prevName(U) {
   return U.name;
 }
 
+/**
+ * Why research `up` is closed to the seat by the rules of the game, or '' (docs/ADVANCED.md 3.2): the tech setting,
+ * levels (already done, or the previous level first), the tier-3 structure and the entry's requirements. Not the
+ * structure, money or a research already running: canResearch adds those. The card shows this reason on a locked
+ * research button, so the two never disagree.
+ */
+export function researchBlock(game, seat, up) {
+  const U = typeof up === 'string' && Object.hasOwn(UPGRADES, up) ? UPGRADES[up] : null;
+  const pl = game.players[seat];
+  if (!U || !pl) return 'Cannot research here';
+  if (U.deep && game.tech !== 'deep') return 'Deep Tier only';
+  const lvl = pl.up[U.key] || 0;
+  if (lvl >= U.level) return 'Already researched';
+  if (lvl !== U.level - 1) return `Requires ${prevName(U)}`;
+  if (U.tier === 3) {
+    const t3 = FACTIONS[pl.faction].t3;
+    if (!t3 || !hasTech(game, seat, [t3])) return `Requires ${t3 ? TYPES[t3].name : 'a tier-3 structure'}`;
+  }
+  if (U.req && U.req.length && !hasTech(game, seat, U.req)) return `Requires ${U.req.map(reqName).join(', ')}`;
+  return '';
+}
+
 export function canResearch(game, seat, b, up) {
   const U = typeof up === 'string' && Object.hasOwn(UPGRADES, up) ? UPGRADES[up] : null;
   const pl = game.players[seat];
@@ -475,14 +497,8 @@ export function canResearch(game, seat, b, up) {
   if (U.deep && game.tech !== 'deep') return { ok: false, why: 'Deep Tier only' };
   if (b.salv) return { ok: false, why: `${FACTIONS[pl.faction].salvage} in progress` };
   if (b.res) return { ok: false, why: 'Already researching' };
-  const lvl = pl.up[U.key] || 0;
-  if (lvl >= U.level) return { ok: false, why: 'Already researched' };
-  if (lvl !== U.level - 1) return { ok: false, why: `Requires ${prevName(U)}` };
-  if (U.tier === 3) {
-    const t3 = FACTIONS[pl.faction].t3;
-    if (!t3 || !hasTech(game, seat, [t3])) return { ok: false, why: `Requires ${t3 ? TYPES[t3].name : 'a tier-3 structure'}` };
-  }
-  if (U.req && U.req.length && !hasTech(game, seat, U.req)) return { ok: false, why: `Requires ${U.req.map(reqName).join(', ')}` };
+  const why = researchBlock(game, seat, up);
+  if (why) return { ok: false, why };
   if (pl.busy[up]) return { ok: false, why: 'Already researching' };
   if (pl.ore < U.cost.ore) return { ok: false, why: 'Not enough ore' };
   if (pl.flux < U.cost.flux) return { ok: false, why: 'Not enough flux' };
@@ -1115,6 +1131,7 @@ export function makeApi(game) {
     findPlacement: (seat, type, cx, cy, maxR, pad) => findPlacement(game, seat, type, cx, cy, maxR, pad),
     canTrain: (seat, b, type) => canTrain(game, seat, b, type),
     canResearch: (seat, b, up) => canResearch(game, seat, b, up),
+    researchBlock: (seat, up) => researchBlock(game, seat, up),
     trainBlock: (seat, type) => trainBlock(game, seat, type),
     castBlock: (seat, e, ab, x, y) => castBlock(game, seat, e, ab, x, y),
     salvageBlock: (seat, b) => salvageBlock(game, seat, b),

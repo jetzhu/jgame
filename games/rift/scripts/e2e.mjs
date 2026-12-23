@@ -727,25 +727,32 @@ await step('online: the server restarts (a deploy): the notice shows, the page r
   await waitFor(`!document.getElementById('online').hidden`, 3000, 'back to the online screen');
 });
 // ---------------------------------------------------------------- touch (docs/TOUCH.md 8.3, steps 1-3 of 8.1)
-await step('tech setting (Deep Tier, ADVANCED.md 3.12): hidden by default; #debug&tech shows it in the skirmish and the lobby', async () => {
-  // hidden: no control, and a skirmish is Classic with no setup.tech
+await step('tech setting (Deep Tier, ADVANCED.md 3.12): shown to everyone as Deep Tier (preview) in the skirmish and the lobby', async () => {
+  // shown with its heading and description; Classic by default (no setup.tech)
   await open('#debug');
-  await js('window.__rift.openSkirmish()');
-  if (!(await js('document.getElementById("skTechRow").hidden'))) throw new Error('skirmish tech control shown');
-  // shown with #debug&tech (read when the page loads): Deep Tier reaches the game (still no Deep Tier content until M3)
-  await reopen('#debug&tech');
+  await js(`localStorage.removeItem('rift.tech')`);
   await js('window.__rift.openSkirmish()');
   if (await js('document.getElementById("skTechRow").hidden')) throw new Error('skirmish tech control hidden');
+  const opt = await js(`document.querySelector('#skTech option[value=deep]').textContent`);
+  if (opt !== 'Deep Tier (preview)') throw new Error(`option ${opt}`);
+  if (await js(`document.getElementById('skTech').value`) !== 'classic') throw new Error('not Classic by default');
   await js(`(() => { const s = document.getElementById('skTech'); s.value = 'deep'; s.dispatchEvent(new Event('change')); })()`);
+  // the default opponent is Easy: its row says it plays Classic
+  if (!(await js(`/Easy plays Classic/.test(document.getElementById('skPlayers').textContent)`))) throw new Error('no Easy note');
+  await shot('skirmish-tech');
   await click('#skStart');
   await waitFor('window.__rift.S.session && window.__rift.S.session.game.tick > 20', 15000, 'game ticks');
   const t = await js('window.__rift.S.session.game.tech');
   if (t !== 'deep') throw new Error(`skirmish tech ${t}`);
-  await js('document.getElementById("menuBtn").click(); document.getElementById("menuQuit").click()');
+  // the pause menu names the setting
+  await js('document.getElementById("menuBtn").click()');
+  const mt = await js(`(() => { const m = document.getElementById('menuTech'); return m.hidden ? '' : m.textContent; })()`);
+  if (mt !== 'Tech: Deep Tier (preview)') throw new Error(`menu ${mt}`);
+  await js('document.getElementById("menuQuit").click()');
   await js(`localStorage.removeItem('rift.tech')`);
   // the lobby, reached straight from a fresh page (creating the room replaces the URL's hash before the lobby shows):
   // the host switches the room to Deep Tier, everyone sees it, the started game is Deep Tier
-  await reopen('#debug&tech');
+  await reopen('#debug');
   await click('#btnOnline');
   await waitFor('document.getElementById("netState").className === "ok"', 8000, 'connected');
   await click('#btnCreate');
@@ -761,7 +768,44 @@ await step('tech setting (Deep Tier, ADVANCED.md 3.12): hidden by default; #debu
   const ot = await js('window.__rift.S.session.game.tech');
   if (ot !== 'deep') throw new Error(`online tech ${ot}`);
   await js('document.getElementById("menuBtn").click(); document.getElementById("menuQuit").click()');
-  await reopen('#debug'); // the next steps play Classic, with the control hidden
+  await reopen('#debug'); // the next steps play Classic
+});
+await step('Deep Tier build page and research (ADVANCED.md 4.0, 3.2): Advanced (V) opens the second page, the tier-3 structure, research icons', async () => {
+  await open('#debug');
+  await js(`(() => { const R = window.__rift; localStorage.setItem('rift.tech', 'deep'); R.SK.tech = 'deep'; R.SK.map = 'duel'; R.SK.rows = null; R.openSkirmish(); })()`);
+  await click('#skStart');
+  await waitFor('window.__rift.S.session && window.__rift.S.session.game.tick > 20', 15000, 'game ticks');
+  if (await js('window.__rift.S.session.game.tech') !== 'deep') throw new Error('not Deep Tier');
+  // a worker, its build menu, Advanced
+  await js(`(() => { const R = window.__rift, s = R.S.session; const w = s.game.ents.find((e) => e.owner === s.seat && R.TYPES[e.t].tags.includes('worker')); R.S.ui.setSelection([w.id]); R.S.ui.sub = 'build'; R.S.ui.hud.refreshCard(true); })()`);
+  const names = async () => js(`window.__rift.S.ui.hud.slots.map((s) => s ? s.name : null)`);
+  let n = await names();
+  if (n[6] !== 'Advanced') throw new Error(`slot 6 ${n[6]}`);
+  await key('v');
+  await waitFor(`window.__rift.S.ui.sub === 'adv'`, 3000, 'the Advanced page');
+  n = await names();
+  const t3 = await js(`(() => { const R = window.__rift, s = R.S.session; return R.TYPES[{ forge: 'f_crane', thorn: 't_taproot', lumen: 'l_lens' }[s.game.players[s.seat].faction]].name; })()`);
+  if (!n.includes(`Build ${t3}`)) throw new Error(`adv page ${n} without ${t3}`);
+  await shot('deep-advanced-page');
+  await key('Escape');
+  await waitFor(`window.__rift.S.ui.sub === 'build'`, 3000, 'Escape: back to the first page');
+  await key('Escape');
+  await waitFor(`!window.__rift.S.ui.sub`, 3000, 'Escape: out of the menu');
+  // the faction lab's research card: Weapons III locked with the sim's reason (the tier-3 structure), an icon per key
+  const card = JSON.parse(await js(`(() => { const R = window.__rift, S = R.S, s = S.session, g = s.game, me = s.seat, p = g.players[me];
+    s.paused = true; p.up.w = 2; p.up.a = 2;
+    const lab = { forge: 'f_armory', thorn: 't_pool', lumen: 'l_archive' }[p.faction];
+    const hub = g.ents.find((e) => e.owner === me && R.TYPES[e.t].tags.includes('hub'));
+    const b = R.simTest.spawnBuilding(g, lab, me, hub.tx - 6, hub.ty + 4, true);
+    S.ui.setSelection([b.id]); S.ui.hud.refreshCard(true);
+    const out = S.ui.hud.slots.slice(0, 4).map((x) => x && { name: x.name, why: x.why || '', icon: x.iconAction || x.type || '' });
+    return JSON.stringify({ out, t3: R.TYPES[{ forge: 'f_crane', thorn: 't_taproot', lumen: 'l_lens' }[p.faction]].name }); })()`));
+  if (!card.out[0] || card.out[0].name !== 'Research Weapons III' || card.out[0].why !== `Requires ${card.t3}`) throw new Error(JSON.stringify(card));
+  if (!card.out[2] || !card.out[2].icon.startsWith('up:')) throw new Error(`no unit research icon: ${JSON.stringify(card)}`);
+  await shot('deep-research-card');
+  await js('window.__rift.S.session.paused = false');
+  await js('document.getElementById("menuBtn").click(); document.getElementById("menuQuit").click()');
+  await js(`localStorage.removeItem('rift.tech')`);
 });
 await step('8-player skirmish at phone width: 8 rows, teams 1-8, colours cycle past closed rows, 7 computers play', async () => {
   await chrome.send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 2, mobile: true });
@@ -842,7 +886,7 @@ async function tapEl(sel) {
   await tap(r[0], r[1]);
 }
 /** a fresh page under phone or tablet emulation, a Forge skirmish without the enemy computer player, ore topped up */
-async function bootTouch(width, height, coach = [1, 2, 3], map = 'duel') {
+async function bootTouch(width, height, coach = [1, 2, 3], map = 'duel', tech = 'classic') {
   await chrome.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 2, mobile: true, screenOrientation: width > height ? { type: 'landscapePrimary', angle: 90 } : { type: 'portraitPrimary', angle: 0 } });
   await chrome.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
   await chrome.send('Page.navigate', { url: 'about:blank' });
@@ -850,7 +894,7 @@ async function bootTouch(width, height, coach = [1, 2, 3], map = 'duel') {
   await open('#debug');
   await waitFor('window.__rift && !document.getElementById("home").hidden', 10000, 'home page');
   await js(`localStorage.setItem('rift.touch.v1', JSON.stringify({ coach: ${JSON.stringify(coach)} })); localStorage.setItem('rift.faction', 'forge'); localStorage.setItem('rift.map', '${map}')`);
-  await js(`(() => { const R = window.__rift; R.SK.rows = null; R.SK.map = '${map}'; R.openSkirmish(); R.startSkirmish(); })()`);
+  await js(`(() => { const R = window.__rift; R.SK.rows = null; R.SK.map = '${map}'; R.SK.tech = '${tech}'; R.openSkirmish(); R.startSkirmish(); })()`);
   await waitFor('window.__rift.S.session && window.__rift.S.session.game.tick > 20 && !document.getElementById("hud").hidden', 15000, 'touch skirmish');
   await js(`(() => { const S = window.__rift.S, g = S.session.game; for (const p of g.players) if (p.seat !== S.session.seat) p.ai = null; g.players[S.session.seat].ore = 5000;
     window.__sent = []; const s0 = S.session.send.bind(S.session); S.session.send = (c) => { window.__sent.push(c); s0(c); }; })()`);
@@ -1053,6 +1097,41 @@ await step('pulse (Rift Pulse): P P on the hub spends 5000 ore, dots on the mini
   } finally {
     await chrome.send('Emulation.clearDeviceMetricsOverride');
     await js('window.__rift && window.__rift.S.ui && document.getElementById("menuQuit").click()').catch(() => {});
+  }
+});
+await step('touch: the Deep Tier build pages on a phone (TOUCH.md 4.2): Build, Advanced, the Crane Hall placed with ✓, Back and Clear step back one page', async () => {
+  for (const [w, h] of [[844, 390], [390, 844]]) {
+    await bootTouch(w, h, [1, 2, 3], 'duel', 'deep');
+    try {
+      if (await js('window.__rift.S.session.game.tech') !== 'deep') throw new Error('not Deep Tier');
+      await js(`${U}.setSelection([${workersJS}[0].id])`);
+      await sleep(200);
+      await tapEl('#card .cmd[data-i="10"]');
+      await waitFor(`${U}.sub === 'build'`, 2000, 'build menu');
+      // at most 9 visible buttons, every one at least 44 px
+      const sizes = await js(`[...document.querySelectorAll('#card .cmd')].map((b) => b.getBoundingClientRect()).filter((r) => r.width > 0).map((r) => [Math.round(r.width), Math.round(r.height)])`);
+      if (sizes.length > 9 || sizes.some(([bw, bh]) => bw < 44 || bh < 44)) throw new Error(`${w}x${h} first page ${JSON.stringify(sizes)}`);
+      await tapEl('#card .cmd[data-i="6"]');
+      await waitFor(`${U}.sub === 'adv'`, 2000, 'Advanced page');
+      await shot(`touch-advanced-${w}x${h}`);
+      // Clear on the rail reads Back and goes back one page, then out
+      await tapEl('#clearBtn');
+      await waitFor(`${U}.sub === 'build'`, 2000, 'Clear: back to the first page');
+      await tapEl('#card .cmd[data-i="6"]');
+      await waitFor(`${U}.sub === 'adv'`, 2000, 'Advanced page again');
+      // the Crane Hall's button needs a Foundry and an Armory: give them, then pick it and confirm with ✓
+      await js(`(() => { const R = window.__rift, s = R.S.session, g = s.game, me = s.seat; const hub = g.ents.find((e) => e.owner === me && R.TYPES[e.t].tags.includes('hub'));
+        R.simTest.spawnBuilding(g, 'f_foundry', me, hub.tx - 8, hub.ty - 6, true); R.simTest.spawnBuilding(g, 'f_armory', me, hub.tx - 8, hub.ty - 2, true); R.simTest.recount(g); })()`);
+      await sleep(300);
+      const slot = await js(`${U}.hud.slots.findIndex((x) => x && x.type === 'f_crane')`);
+      if (slot < 0) throw new Error('no Crane Hall on the Advanced page');
+      await tapEl(`#card .cmd[data-i="${slot}"]`);
+      await waitFor(`${U}.mode && ${U}.mode.k === 'build' && ${U}.mode.type === 'f_crane'`, 2000, 'Crane Hall placement');
+      await tapEl('#card .cmd[data-i="14"]');
+      await waitFor(`!${U}.mode`, 2000, '✕ cancels the placement');
+    } finally {
+      await endTouch();
+    }
   }
 });
 await step('touch: rail, mode bar, Queue, Clear, the two-tap guard, the card hold, Surrender confirm (phone landscape)', async () => {
@@ -1965,7 +2044,11 @@ await step('touch: phone landscape: touch UI, safe areas, tap select with slop, 
 });
 await step('about page renders the unit reference', async () => {
   await open('about.html');
-  await waitFor('document.querySelectorAll("#ref table").length === 6', 5000, 'reference tables');
+  // per faction: units, structures and research (since Deep Tier M3); Deep Tier rows tagged, the preview section there
+  await waitFor('document.querySelectorAll("#ref table").length === 9', 5000, 'reference tables');
+  const info = await js(`({ deep: document.querySelectorAll('#ref .deep').length, sec: !!document.getElementById('deep'), names: ['Crane Hall', 'Taproot', 'Lens Garden', 'Long Barrels', 'Resonant Shields', 'Skysail Facets', 'Carapace III'].filter((n) => !document.getElementById('ref').textContent.includes(n)) })`);
+  if (info.deep < 3 + 2 * 3 + 6 || !info.sec || info.names.length) throw new Error(`about page: ${JSON.stringify(info)}`);
+  await shot('about');
 });
 await step('no console errors', async () => {
   const errs = chrome.errors.filter((e) => !/favicon/.test(e));

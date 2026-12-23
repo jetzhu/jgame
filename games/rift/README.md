@@ -14,6 +14,15 @@ Skitter-free army that arrives together), or online with 2–8 seats mixing frie
 split.
 All factions, units, art, maps and sounds are original.
 
+**Tech setting: Classic or Deep Tier (preview).** Skirmish and online games choose Classic (the game as it has
+always been, the default) or Deep Tier, a third tier that grows over the next updates. So far it adds a tier-3
+structure per faction (Crane Hall, Taproot, Lens Garden), Weapons and Armor III, and six research items that improve
+existing units (Long Barrels, Afterburners, Wing Membranes, Bark Hide, Resonant Shields, Skysail Facets), on a second
+build page (Advanced, key V). Easy computers always play Classic; the campaign stays Classic. The host picks it in
+the lobby, the public games list tags Deep Tier rooms, and the pause menu and result screen name the setting.
+*Changelog (Deep Tier M3):* the Tech control is shown to everyone. The server has accepted a Deep Tier room from any
+host since the foundations (M1), when it changed nothing; it now brings the content above.
+
 **Maps:** 16 symmetric maps. Ember Basin, Ashen Crossing, Four Winds and the seven campaign maps hold 2 or 4
 players. Six larger maps hold 8 players, for free-for-all, 4v4 or four teams of two: Lantern Meres (144×144, home
 islands linked by causeways), The Sluiceworks (144×144, raised yards around a moated island), Cinder Saltire
@@ -44,7 +53,7 @@ Docs: [requirements](docs/REQUIREMENTS.md) · [design](docs/DESIGN.md) (architec
 AI, protocol, campaign modules) · [campaign design](docs/CAMPAIGN.md) (story, rules, battles, balance) ·
 [faction balance](docs/BALANCE.md) (skirmish win rates, every changed number and why) ·
 [test plan](docs/TEST_PLAN.md) · [backlog](docs/BACKLOG.md) · [Deep Tier plan](docs/ADVANCED.md) (advanced units,
-abilities and tier 3 behind a Classic / Deep Tier setting; foundations only so far, M0-M1).
+abilities and tier 3 behind a Classic / Deep Tier setting; M0-M3 done: foundations, Hard tactics, tier 3 and research).
 
 ## Layout
 

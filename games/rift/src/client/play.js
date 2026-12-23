@@ -1080,7 +1080,7 @@ export class GameUI {
       e.preventDefault();
       if (this.mode) { this.setMode(null); return; }
       if (this.hud.hotkey('Escape', e)) return;
-      if (this.sub) { this.sub = null; this.hud.refreshCard(true); }
+      if (this.sub) { this.subBack(); return; }
       return;
     }
     // Shift+digit is ")!@#..." on many layouts: read the digit from the physical key as well
@@ -1452,6 +1452,11 @@ export class GameUI {
 
   overlayOpen() { return !!this.hud.overlayOpen(); }
   closeOverlays() { this.hud.closeOverlays(); }
+  /** one step back out of the build menu: the Advanced page (Deep Tier) to the first page, the first page out */
+  subBack() {
+    this.sub = this.sub === 'adv' ? 'build' : null;
+    this.hud.refreshCard(true);
+  }
   /** what clear() would do now (the rail label, 3.3) */
   clearLevel() {
     if (this.overlayOpen()) return 'overlay';
@@ -1474,7 +1479,7 @@ export class GameUI {
       case 'confirm': this.pendingOrder = null; break;
       case 'place': this.placeCancel(); break;
       case 'mode': this.cancelMode(); break;
-      case 'sub': this.sub = null; this.hud.refreshCard(true); break;
+      case 'sub': this.subBack(); break;
       case 'queue': this.queue = false; break;
       case 'selection': this.setSelection([]); break;
       default:

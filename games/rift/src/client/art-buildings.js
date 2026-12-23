@@ -9,6 +9,7 @@ import { BKit, K, sEll, lens } from './art-bkit.js';
 const STEEL = '#6f7882', STEEL_L = '#838c96', GUN = '#454c55', DARK = '#23282e', OLIVE = '#636f42', CONCRETE = '#7a7d78';
 const GLASS = '#8fe6ff', HOT = '#ff8a2a';
 const BONE = '#dccfa8', BONE_D = '#b3a47a', FLESH = '#5b6e31', FLESH_D = '#3a4720', MAT = '#3d4423', AMBER = '#ffad2e';
+const BARK = '#5e4329', BARK_D = '#3b2a17', BARK_L = '#8a6a45'; // the Taproot's old roots
 const PEARL = '#bfc7d2', PEARL_L = '#d3d9e1', GOLD = '#c9a65a', VIOLET = '#9d84f5';
 const FLUX = '#7dff8e';
 
@@ -201,6 +202,48 @@ const FORGE = {
     b.prism(regular(0, 0.05, 0.62, 8, Math.PI / 8), 0.06, T, { z0: 0.42, bev: 0.03 });
     b.rivets(regular(0, 0.05, 0.7, 8, 0), 0.42, 0.03);
     b.hazardWall(-0.3, 0.6, 0.83, 0.04, 0.16, 0.06);
+  },
+  f_crane(b, W, H, T) {
+    // Crane Hall (Deep Tier): a heavy fabrication hall. A roofed shop on the west, an open assembly bay on the east
+    // with a hazard-striped cradle, and over the bay a tall travelling gantry crane (the signature: two yellow
+    // trestles and a girder with a team-coloured trolley and a hook). Unlike the Foundry (stacks) or the Barracks (a
+    // hall and a tower), it reads as a crane frame at any zoom.
+    forgePad(b, W, H);
+    // gantry rails along the north and south edges of the pad
+    for (const y of [-1.38, 1.18]) b.box(-1.42, y, 2.84, 0.1, 0.06, GUN, { bev: 0.02 });
+    // the shop: tall olive hall, team roof with skylight ribs, windows on its south wall
+    b.box(-1.4, -1.32, 1.3, 2.2, 0.92, OLIVE, { bev: 0.08, roof: paint(T) });
+    for (let i = 0; i < 4; i++) b.rectOn(-1.3 + i * 0.3, -1.2, 0.06, 1.96, 0.92, 'rgba(0,0,0,0.28)');
+    b.box(-1.3, -0.4, 1.1, 0.24, 0.04, tint(T, 0.3), { z0: 0.92, bev: 0.02 });
+    windows(b, -1.32, -0.18, 0.88, 0.5, 0.7, 3);
+    b.onWall(-1.12, 0.6, 0.88, 0, 0.36, '#1a1e22');
+    b.hazardWall(-1.22, 0.8, 0.88, 0.36, 0.44, 0.06);
+    // the open bay: back and side walls, a dark well with a cradle in it
+    b.box(-0.08, -1.32, 1.48, 0.18, 0.55, STEEL, { bev: 0.03 });
+    b.box(1.22, -1.14, 0.18, 1.86, 0.55, STEEL, { bev: 0.03 });
+    b.flat([-0.08, -1.14, 1.22, -1.14, 1.22, 0.72, -0.08, 0.72], 0.08, '#1c1f22');
+    b.hazard(0.02, 0.52, 1.1, 0.12, 0.08, 0.08);
+    for (const x of [0.18, 0.9]) b.box(x, -0.85, 0.14, 1.2, 0.18, b.hazardCol, { z0: 0.08, bev: 0.02 });
+    b.box(0.12, -0.3, 0.98, 0.14, 0.1, GUN, { z0: 0.08, bev: 0.02 });
+    b.rivets([1.31, -1.05, 1.31, 0.62, 0.0, -1.23, 1.3, -1.23], 0.55);
+    b.box(-0.08, 0.72, 1.48, 0.16, 0.3, STEEL, { bev: 0.03 });
+    b.hazardWall(-0.08, 1.48, 0.88, 0.0, 0.3, 0.07);
+    // the gantry: two trestles (legs on the rails) and the girder across the bay, back trestle first
+    const gx = 0.45, gw = 0.62, top = 1.7;
+    for (const y of [-1.33, 1.23]) {
+      b.pipe(gx, y, 0.06, gx + gw / 2, y, top, 0.1, b.hazardCol);
+      b.pipe(gx + gw, y, 0.06, gx + gw / 2, y, top, 0.1, b.hazardCol);
+      b.pipe(gx + 0.1, y, 0.62, gx + gw - 0.1, y, 0.62, 0.05, b.hazardCol);
+      if (y < 0) {
+        // the girder (drawn after the back trestle, before the front one), the trolley and the hook
+        b.box(gx + gw / 2 - 0.09, -1.36, 0.18, 2.62, 0.14, b.hazardCol, { z0: top - 0.07, bev: 0.02, roof: tint(b.hazardCol, 0.2) });
+        b.box(gx + gw / 2 - 0.16, -0.5, 0.32, 0.36, 0.18, T, { z0: top + 0.07, bev: 0.03 });
+        b.pipe(gx + gw / 2, -0.32, top - 0.05, gx + gw / 2, -0.32, 0.62, 0.025, DARK);
+        b.box(gx + gw / 2 - 0.09, -0.4, 0.18, 0.16, 0.12, GUN, { z0: 0.5, bev: 0.02 });
+      }
+    }
+    b.glow(gx + gw / 2, 1.23, top + 0.05, 0.12, '#ff5040', 0.9, true);
+    banner(b, -1.3, -1.25, 0.92, 0.5, T);
   },
 };
 
@@ -570,6 +613,42 @@ const THORN = {
       boneSpike(b, x, y, 0.3, 0.12, h, { ax, ay });
     b.glow(0, 0.12, 0.75, 0.22, b.amber, 0.85, true);
   },
+  t_taproot(b, W, H, T) {
+    // Taproot (Deep Tier): a knot of old roots grown down to deep flux. Six bark roots arch out of a squat twisted
+    // crown and plunge back into the ground past the footprint (a wide, low, spidery shape, unlike the Hive Heart's
+    // tall rib cage), and an amber heart-bulb glows in a hollow at the front of the crown.
+    creep(b, W, H, 91);
+    b.mound(b.blob(0, 0.08, 1.4, 1.25, 0, FLESH_D, 24, { n: 14, jit: 0.1 }), 0.22, FLESH_D, { top: 0.9 });
+    const roots = [];
+    for (let i = 0; i < 6; i++) roots.push((i / 6) * TAU + 0.35);
+    roots.sort((p, q) => Math.sin(p) - Math.sin(q));
+    const root = (a) => {
+      const c = Math.cos(a), sn = Math.sin(a) * 0.9, y0 = 0.05;
+      // a thick bark root: out of the crown, arching up and over, down into the ground past the mound; a pale
+      // ridge along its top and a dark knot where it bends
+      b.pipe(c * 1.46, y0 + sn * 1.46, 0.0, c * 1.16, y0 + sn * 1.16, 0.6, 0.36, BARK_D);
+      b.pipe(c * 1.16, y0 + sn * 1.16, 0.6, c * 0.66, y0 + sn * 0.66, 0.98, 0.4, BARK);
+      b.pipe(c * 0.66, y0 + sn * 0.66, 0.98, c * 0.24, y0 + sn * 0.24, 1.22, 0.34, BARK);
+      b.pipe(c * 1.12, y0 + sn * 1.12, 0.72, c * 0.68, y0 + sn * 0.68, 1.08, 0.1, BARK_L);
+      b.dome(c * 1.16, y0 + sn * 1.16, 0.2, 0.14, BARK_D, { z0: 0.5, sq: 0.8, hi: 0.25, lo: 0.6, cast: false });
+    };
+    const back = roots.filter((a) => Math.sin(a) < 0.2), front = roots.filter((a) => Math.sin(a) >= 0.2);
+    back.forEach(root);
+    // the crown: a twisted stump of bark with a team-chitin cap
+    b.cyl(0, -0.05, 0.42, 1.2, BARK, { roof: BARK_L });
+    for (let i = 0; i < 3; i++) b.pipe(-0.34 + i * 0.34, 0.3, 0.05, -0.2 + i * 0.25, 0.2, 1.1, 0.07, BARK_D);
+    b.dome(0, -0.05, 0.46, 0.3, chitin(T), { z0: 1.2, sq: 0.85, hi: 0.3, lo: 0.6 });
+    boneSpike(b, 0, -0.1, 1.42, 0.08, 0.45, { ax: 0.05, ay: -0.05 });
+    front.forEach(root);
+    // the hollow at the front of the crown and its amber heart-bulb, in front of the roots so it always shows
+    b.flat(b.blob(0, 0.62, 0.46, 0.28, 0, 0, 25, { n: 10, jit: 0.08 }), 0.55, '#120c06');
+    b.glow(0, 0.62, 0.75, 0.8, b.amber, 0.55);
+    sac(b, 0, 0.62, 0.55, 0.36, AMBER, { h: 1.15, seed: 26, glow: 1 });
+    b.glow(0, 0.6, 0.95, 0.22, '#fff2c0', 0.8, true);
+    // feeder sacs where the front roots meet the ground
+    sac(b, -1.2, 0.85, 0.05, 0.2, T, { lip: FLESH_D, seed: 27 });
+    sac(b, 1.22, 0.8, 0.05, 0.18, T, { lip: FLESH_D, seed: 28 });
+  },
 };
 
 // ================================================================== Lumen Accord
@@ -890,7 +969,59 @@ const LUMEN = {
     float(b, T) { b.crystal(0, 0.05, 0.16, 0.55, T, { z0: 2.25, glowA: 0.55, glowR: 2.6 }); },
     fbox: [-0.6, -2.05, 0.6, -0.8],
   },
+  l_lens: {
+    // Lens Garden (Deep Tier): a ring of six tall lenses on pearl stems, grown around a clear core that floats above a
+    // dark well. Each lens is a glassy disc in a gold-and-pearl rim, turned to face the core, and thin light threads
+    // run from every lens into it. A crown of tall discs reads at far zoom, unlike the Resonator's two arches.
+    draw(b, W, H, T) {
+      lbase(b, W, H, T, 2.2, { arcs: 6, arcRot: 1 / 12, span: 0.3, seams: 6, lights: [-0.8, 0, 0.8] });
+      b.shell(sEll(0, 0, 0.42, 0.42, 2, 32), 0.12, PEARL, { z0: 0.15, wall: PEARL_W, lip: 0.03 });
+      b.flat(sEll(0, 0, 0.3, 0.3, 2, 24), 0.27, '#101826', { inset: true });
+      b.glow(0, 0, 0.27, 0.5, b.teal, 0.55, true);
+      const ring = [];
+      for (let i = 0; i < 6; i++) ring.push((i / 6) * TAU + Math.PI / 6);
+      ring.sort((p, q) => Math.sin(p) - Math.sin(q));
+      const R = 1.0, zc = 1.05;
+      for (const a of ring) {
+        const c = Math.cos(a), sn = Math.sin(a), x = c * R, y = sn * R * 0.92;
+        b.pipe(x, y, 0.15, x, y, zc - 0.32, 0.08, PEARL);
+        b.line([x - 0.06, y, x + 0.06, y], 0.5, 0.03, GOLD);
+        lensDisc(b, x, y, zc, 0.42, Math.max(0.09, 0.34 * Math.abs(sn)), T);
+        b.energy(b.path([x * 0.85, y * 0.85, 0, 0], zc + 0.05), 0.03, mixc(T, '#bff4ff', 0.5), 0.9);
+      }
+      halo(b, 0, 0, 0.55, 0.5, 0.34, b.violet, 0.65);
+    },
+    float(b, T) { b.crystal(0, 0, 0.3, 1.45, mixc(T, '#eef8ff', 0.5), { z0: 0.5, glowA: 0.7, glowR: 3, n: 6 }); },
+    fbox: [-0.8, -1.9, 0.8, 0.4],
+  },
 };
+
+/**
+ * a standing lens: a glass disc (rx wide, ry tall on screen) centred at height z over ground point (x, y), in a pearl
+ * rim with gold trim and a team-tinted glint. Shadow: a thin ellipse on the ground.
+ */
+function lensDisc(b, x, y, z, ry, rx, T) {
+  if (b.pass === 'shadow') {
+    b.ctx.fillStyle = '#000';
+    b.ctx.beginPath(); b.ctx.ellipse(x + 0.62 * z, y + 0.42 * z, rx * 0.9, rx * 0.5 + 0.04, 0, 0, TAU); b.ctx.fill();
+    return;
+  }
+  if (!b.drawing) return;
+  const { ctx } = b;
+  const cy = b.Y(y, z);
+  const disc = new Path2D(); disc.ellipse(x, cy, rx, ry, 0, 0, TAU);
+  ctx.fillStyle = css(PEARL_W); ctx.fill(disc);
+  const inner = new Path2D(); inner.ellipse(x, cy, rx * 0.78, ry * 0.86, 0, 0, TAU);
+  const g = ctx.createLinearGradient(x - rx, cy - ry, x + rx, cy + ry);
+  g.addColorStop(0, css('#f2fdff', 0.98));
+  g.addColorStop(0.4, css(mixc(T, '#5fd6ff', 0.75), 0.9));
+  g.addColorStop(1, css(mixc(T, '#123a66', 0.6), 0.95));
+  ctx.fillStyle = g; ctx.fill(inner);
+  ctx.fillStyle = 'rgba(255,255,255,0.55)';
+  ctx.beginPath(); ctx.ellipse(x - rx * 0.3, cy - ry * 0.4, rx * 0.22, ry * 0.25, 0, 0, TAU); ctx.fill();
+  ctx.lineWidth = b.px * 1.6; ctx.strokeStyle = css(GOLD); ctx.stroke(inner);
+  ctx.lineWidth = b.px; ctx.strokeStyle = 'rgba(8,10,18,0.6)'; ctx.stroke(disc);
+}
 
 /** accent colours a structure model reads from its kit (b.amber, b.teal, b.violet, b.hazardCol) */
 function accentKit(team) {
@@ -1255,7 +1386,7 @@ function live(ctx, e, T, x, y, z, color, now, zb, ang, seed) {
     // pulsing glow of the heart / sacs
     const gs = glowSprite(color);
     const r = z * Math.min(T.size[0], T.size[1]) * 0.32;
-    const hy = id === 't_spire' ? -1.6 : id === 't_hub' ? -0.45 : -0.35;
+    const hy = id === 't_spire' ? -1.6 : id === 't_hub' ? -0.45 : id === 't_taproot' ? 0.2 : -0.35;
     ctx.globalCompositeOperation = 'lighter';
     ctx.globalAlpha = pa * (0.12 + 0.1 * Math.sin(now / 520 + seed));
     ctx.drawImage(gs, x - r, y + hy * z - r, r * 2, r * 2);

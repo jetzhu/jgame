@@ -444,6 +444,9 @@ down per tick. Stacking is **strongest wins** (higher value, then later end), ne
   (`TOUCH.md` 4.2, 5.4). In Deep Tier, slot 7 becomes **Advanced ▸** (key V), a second page holding the air producer
   and the tier-3 structure plus Back. Page one: hub, supply, extractor, first producer, research structure, second
   producer, tower, Advanced, Back (9). Classic keeps today's single page.
+  *As built in M3:* Advanced takes the air producer's own slot (6, the card's seventh button) and the tower keeps its
+  slot 7, so every structure on page one keeps its Classic slot and key (the M3 open point "Classic buttons never
+  move"); the page order is otherwise as above.
 
 ---
 

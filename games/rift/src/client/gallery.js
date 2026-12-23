@@ -8,7 +8,7 @@ import { LocalSession } from './session.js';
 const FACS = ['forge', 'thorn', 'lumen'];
 const at = (t) => t * TILE + TILE / 2;
 
-/** scenes: units, buildings, battle, base (a lived-in main base per faction), terrain,
+/** scenes: units, buildings, deep, deep-far and deep-near@<row> (the Deep Tier structures; row 0-2 = faction), battle, base (a lived-in main base per faction), terrain,
  *  far (battle at the farthest zoom), fire (damage effects at the nearest zoom, live), ash (the industrial map's concrete pads), damaged (burning structures, live),
  *  salvage (structures of every faction mid-countdown, live), through (workers crossing their own structures, live),
  *  teams (all eight player colours, one row each: every unit of every faction and two structures per faction, one
@@ -65,10 +65,11 @@ export function gallerySession(scene) {
     Object.assign(view, { x: at(24), y: at(33), zoom: 44 });
     s.paused = true;
   } else if (scene === 'buildings') {
-    // one row per faction: every structure, finished; the last one of each row under construction
+    // one row per faction: every Classic structure, finished; the last one of each row under construction (the Deep
+    // Tier structures are in the scene 'deep', so this one stays comparable)
     FACS.forEach((f, row) => {
       let x = 12;
-      const types = Object.values(TYPES).filter((T) => T.kind === 'building' && T.faction === f && !T.tags.includes('extractor'));
+      const types = Object.values(TYPES).filter((T) => T.kind === 'building' && T.faction === f && !T.tags.includes('extractor') && !T.deep);
       types.forEach((T, i) => {
         const b = _test.spawnBuilding(g, T.id, row, x, 26 + row * 6, i !== types.length - 1);
         if (!b.done) b.prog = Math.floor(T.time * 0.5);
@@ -78,6 +79,26 @@ export function gallerySession(scene) {
     _test.recount(g);
     Object.assign(view, { x: at(30), y: at(34), zoom: 30 });
     s.paused = true;
+  } else if (name === 'deep' || name === 'deep-far' || name === 'deep-near') {
+    // the Deep Tier structures (docs/ADVANCED.md 4): per faction its tier-3 structure finished, beside its Classic
+    // neighbours for scale (the lab and the tower), then the same one under construction and one damaged
+    FACS.forEach((f, row) => {
+      let x = 12;
+      const y = 26 + row * 6;
+      const t3 = TYPES[FACTIONS[f].t3];
+      const lab = Object.values(TYPES).find((T) => T.faction === f && T.research && !T.deep);
+      for (const [T, mode] of [[lab, 'done'], [t3, 'done'], [t3, 'site'], [t3, 'hurt'], [TYPES[FACTIONS[f].tower], 'done']]) {
+        const b = _test.spawnBuilding(g, T.id, row, x, y, mode !== 'site');
+        if (mode === 'site') b.prog = Math.floor(T.time * 0.5);
+        if (mode === 'hurt') b.hp = Math.floor(T.hp * 0.3);
+        x += T.size[0] + 1;
+      }
+    });
+    _test.recount(g);
+    // deep-near@<row>: one faction's row at a near zoom (0 Forge, 1 Thornkin, 2 Lumen)
+    const row = name === 'deep-near' ? Math.max(0, Math.min(2, Number(mapArg) || 0)) : 1;
+    Object.assign(view, { x: at(23), y: at(27.5 + row * 6), zoom: name === 'deep-far' ? 14 : name === 'deep-near' ? 60 : 34 });
+    s.paused = name !== 'deep';
   } else if (scene === 'damaged') {
     // every faction's main structures at a third of their health, so damage art and burning run live
     FACS.forEach((f, row) => {

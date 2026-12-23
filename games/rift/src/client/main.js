@@ -229,13 +229,12 @@ function endTutorial(kind, result) {
 
 // ------------------------------------------------------------------ skirmish setup
 /**
- * The Tech control (Classic / Deep Tier, docs/ADVANCED.md 3.12) on the skirmish and lobby screens. It stays hidden
- * until Deep Tier has content (milestone M3); `#debug&tech` in the URL shows it already (tests), for the page's life. Hidden, every game is
- * Classic: no setup.tech at all.
+ * The Tech control (Classic / Deep Tier, docs/ADVANCED.md 3.12) on the skirmish and lobby screens, shown to everyone
+ * since milestone M3 as "Deep Tier (preview)". Classic leaves setup.tech out (absent means Classic).
  */
-// read once, when the page loads: creating or joining a room replaces the URL's hash before the lobby asks
-const TECH_UI = /[#&]tech\b/.test(location.hash) && /[#&]debug\b/.test(location.hash);
-const techUi = () => TECH_UI;
+export const TECH_NAME = { classic: 'Classic', deep: 'Deep Tier (preview)' };
+/** the note beside a computer seat of level Easy in a Deep Tier game: Easy always plays Classic (7.2) */
+const easyNote = (tech, kind, ai) => (tech === 'deep' && kind === 'ai' && ai === 'easy' ? '<span class="easynote" title="An Easy computer uses only the Classic units and research">Easy plays Classic</span>' : '');
 const SK = { map: localStorage.getItem('rift.map') || 'duel', rows: null, tech: localStorage.getItem('rift.tech') === 'deep' ? 'deep' : 'classic' };
 function defaultRows(map) {
   const n = MAP_INFO[map].players;
@@ -249,9 +248,8 @@ function openSkirmish() {
   if (!MAP_INFO[SK.map]) SK.map = 'duel';
   if (!SK.rows || SK.rows.length !== MAP_INFO[SK.map].players) SK.rows = defaultRows(SK.map);
   renderMaps($('skMaps'), SK.map, (m) => { SK.map = m; SK.rows = defaultRows(m); openSkirmish(); });
-  $('skTechRow').hidden = !techUi();
   $('skTech').value = SK.tech;
-  $('skTech').onchange = () => { SK.tech = $('skTech').value === 'deep' ? 'deep' : 'classic'; localStorage.setItem('rift.tech', SK.tech); };
+  $('skTech').onchange = () => { SK.tech = $('skTech').value === 'deep' ? 'deep' : 'classic'; localStorage.setItem('rift.tech', SK.tech); openSkirmish(); };
   const tb = $('skPlayers');
   tb.innerHTML = '';
   SK.rows.forEach((r, i) => {
@@ -262,7 +260,7 @@ function openSkirmish() {
     else kindSel = whoSelect(r.kind === 'ai' ? `ai:${r.ai}` : r.kind, false);
     tr.className = `prow${r.kind === 'closed' ? ' closed' : ''}`;
     tr.innerHTML = `<span class="swatch" style="background:${r.kind === 'closed' ? '#333' : r.color}" ${r.kind === 'closed' ? '' : 'data-k="color" title="Change colour"'}></span>${kindSel}`
-      + (r.kind !== 'closed' ? factionSelect(r.faction) + teamSelect(r.team, SK.rows.length) : '');
+      + (r.kind !== 'closed' ? factionSelect(r.faction) + teamSelect(r.team, SK.rows.length) : '') + easyNote(SK.tech, r.kind, r.ai);
     // colours in use by the other open rows (closed rows hold none)
     const usedBy = () => new Set(SK.rows.filter((x) => x !== r && x.kind !== 'closed').map((x) => x.color));
     tr.querySelectorAll('select').forEach((s) => (s.onchange = () => {
@@ -375,7 +373,7 @@ function startSkirmish() {
       name: r.kind === 'you' ? playerName() : aiName(SK.rows.indexOf(r), r.ai),
       faction: pickFaction(r.faction, (seed >>> (i * 3)) & 0xff), team: r.team, color: r.color, ai: r.kind === 'ai' ? r.ai : null,
     })),
-    ...(techUi() && SK.tech === 'deep' ? { tech: 'deep' } : {}), // absent: Classic
+    ...(SK.tech === 'deep' ? { tech: 'deep' } : {}), // absent: Classic
   };
   const seat = rows.findIndex((r) => r.kind === 'you');
   startGame(new LocalSession(setup, seat));
@@ -425,6 +423,10 @@ function openMenu() {
   const local = !sess.online;
   if (local) sess.paused = true;
   $('menuTitle').textContent = local ? 'Paused' : 'Menu';
+  // the tech setting of this game (campaign battles and the tutorial are always Classic: not shown there)
+  const mt = $('menuTech');
+  mt.hidden = !!S.tut || S.cmpBattle;
+  mt.textContent = `Tech: ${TECH_NAME[sess.game.tech] || TECH_NAME.classic}`;
   $('speedRow').hidden = !local || sess instanceof ReplaySession ? !(sess instanceof ReplaySession) && !local : false;
   for (const b of document.querySelectorAll('#speedRow button')) {
     b.classList.toggle('on', Number(b.dataset.speed) === sess.speed);
@@ -528,9 +530,9 @@ function quitGame() {
 }
 
 /** The results table (the result screen; the campaign debrief shows it behind "Battle statistics"). */
-function statsTable(game) {
+function statsTable(game, showTech = false) {
   const mins = Math.floor(game.tick / 20 / 60), secs = Math.floor(game.tick / 20) % 60;
-  let html = `<p class="dim">Game time ${mins}:${String(secs).padStart(2, '0')}</p><div class="statsWrap"><table class="stats"><tr><th>Player</th><th>Faction</th><th>Units built</th><th>Units lost</th><th>Kills</th><th>Structures</th><th>Ore</th><th>Flux</th></tr>`;
+  let html = `<p class="dim">Game time ${mins}:${String(secs).padStart(2, '0')}${showTech ? ` · Tech: ${TECH_NAME[game.tech] || TECH_NAME.classic}` : ''}</p><div class="statsWrap"><table class="stats"><tr><th>Player</th><th>Faction</th><th>Units built</th><th>Units lost</th><th>Kills</th><th>Structures</th><th>Ore</th><th>Flux</th></tr>`;
   for (const p of game.players) {
     const s = p.stats;
     html += `<tr><td><span class="swatch" style="background:${p.color}"></span>${esc(p.name)}${p.team === game.winner ? ' 🏆' : ''}</td><td>${FACTIONS[p.faction].name}</td><td>${s.unitsBuilt}</td><td>${s.unitsLost}</td><td>${s.kills}</td><td>${s.structuresBuilt}</td><td>${s.ore}</td><td>${s.flux}</td></tr>`;
@@ -547,7 +549,7 @@ function endGame(game, sess) {
   $('resVerdict').className = `verdict ${!me ? '' : won ? 'win' : 'lose'}`;
   const winners = game.players.filter((p) => p.team === game.winner).map((p) => p.name);
   $('resTitle').textContent = game.winner < 0 ? 'Draw' : `${winners.join(' & ')} ${winners.length > 1 ? 'win' : 'wins'}`;
-  $('resStats').innerHTML = statsTable(game);
+  $('resStats').innerHTML = statsTable(game, !S.cmpBattle && !S.tut);
   if (sess.online) { clearClaim(); netBanner(); }
   if (sess instanceof LocalSession && !(sess instanceof ReplaySession)) {
     S.lastReplay = sess.replay();
@@ -823,7 +825,8 @@ function renderRoomList(rooms) {
       btn = r.open && !full ? `<button data-room="${r.id}" data-act="join">Join</button>`
         : `<button data-room="${r.id}" data-act="watch" ${full ? 'disabled title="Full"' : ''}>Watch</button>`;
     }
-    return `<div class="roomrow"><b>${esc(r.name)}</b><span>${MAP_INFO[r.map] ? MAP_INFO[r.map].name : esc(r.map)}</span><span>${info}</span>${btn}</div>`;
+    const tag = r.tech === 'deep' ? '<span class="tag" title="Played with the Deep Tier setting">Deep Tier</span>' : '';
+    return `<div class="roomrow"><b>${esc(r.name)}${tag}</b><span>${MAP_INFO[r.map] ? MAP_INFO[r.map].name : esc(r.map)}</span><span>${info}</span>${btn}</div>`;
   }).join('');
   for (const b of box.querySelectorAll('button')) b.onclick = () => S.net.send({ t: 'join', room: b.dataset.room });
 }
@@ -842,8 +845,7 @@ function renderLobby() {
   pub.disabled = !isHost;
   pub.onchange = () => S.net.send({ t: 'public', public: pub.checked });
   renderMaps($('lobbyMaps'), r.map, (m) => isHost && S.net.send({ t: 'map', map: m }), !isHost);
-  // the tech setting: the host's choice, shown to everyone (and always once a room is Deep Tier)
-  $('lobbyTechRow').hidden = !techUi() && r.tech !== 'deep';
+  // the tech setting: the host's choice, shown to everyone
   const tech = $('lobbyTech');
   tech.value = r.tech === 'deep' ? 'deep' : 'classic';
   tech.disabled = !isHost;
@@ -862,7 +864,8 @@ function renderLobby() {
     const filled = s.kind === 'human' || s.kind === 'ai';
     if (!filled) row.className = 'prow closed';
     row.innerHTML = `<span class="swatch" style="background:${filled ? s.color : '#333'}" ${editable ? 'data-k="color" title="Change colour"' : ''}></span>${who}`
-      + (filled ? (editable ? factionSelect(s.faction).replace('<option value="random" >Random</option>', '').replace(/<option value="random"[^>]*>Random<\/option>/, '') + teamSelect(s.team, r.seats.length) : `<span>${FACTIONS[s.faction] ? FACTIONS[s.faction].name : ''}</span><span>Team ${s.team + 1}</span>`) : '');
+      + (filled ? (editable ? factionSelect(s.faction).replace('<option value="random" >Random</option>', '').replace(/<option value="random"[^>]*>Random<\/option>/, '') + teamSelect(s.team, r.seats.length) : `<span>${FACTIONS[s.faction] ? FACTIONS[s.faction].name : ''}</span><span>Team ${s.team + 1}</span>`) : '')
+      + easyNote(r.tech, s.kind, s.ai);
     row.querySelectorAll('select').forEach((el) => (el.onchange = () => {
       const k = el.dataset.k;
       const msg = { t: 'seat', seat: i };

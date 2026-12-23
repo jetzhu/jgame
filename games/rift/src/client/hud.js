@@ -44,7 +44,26 @@ export const DESC = {
   f_barracks: 'Trains Riflemen and Grenadiers.', f_armory: 'Researches weapon and armor upgrades. Unlocks Grenadiers.', f_foundry: 'Builds Walkers.', f_airstrip: 'Builds Hawks.', f_turret: 'Defensive tower that hits ground and air.',
   t_den: 'Spawns Skitters and Spitters.', t_pool: 'Evolves weapon and carapace upgrades. Unlocks Spitters.', t_pit: 'Grows Thrashers.', t_spire: 'Grows Wasps.', t_spine: 'Defensive spine that hits ground and air. Regenerates.',
   l_sanctum: 'Forms Wardens and Lancers.', l_archive: 'Researches weapon and shield upgrades. Unlocks Lancers.', l_resonator: 'Forms Striders.', l_skyloom: 'Forms Gliders.', l_obelisk: 'Defensive obelisk that hits ground and air.',
+  // Deep Tier (docs/ADVANCED.md 4): the tier-3 structures; the Crane Hall builds Dockbarges in a later update
+  f_crane: 'Deep Tier. Heavy fabrication hall: unlocks Weapons and Armor III at the Armory.',
+  t_taproot: 'Deep Tier. Old roots grown down to deep flux: unlocks Weapons and Carapace III, evolves Bark Hide. Regenerates.',
+  l_lens: 'Deep Tier. A ring of lenses round a floating core: unlocks Weapons and Shell III, researches Skysail Facets.',
 };
+
+/** the research of a seat that changed this type (docs/ADVANCED.md 3.1): names, for the info card */
+export function researchedFor(owner, t) {
+  const T = TYPES[t];
+  if (!owner || !T) return [];
+  const out = [];
+  for (const U of Object.values(UPGRADES)) {
+    const fx = U.effect;
+    if (!fx || (owner.up[U.key] || 0) < U.level) continue;
+    if ((fx.types && fx.types.includes(t)) || (fx.faction && fx.faction === T.faction && T.kind === 'unit')) out.push(U.name);
+  }
+  return out;
+}
+/** a range in tiles: whole, or with one decimal (Long Barrels: 5.5) */
+const tilesText = (r) => { const t = Math.round((r * 10) / TILE) / 10; return String(Math.max(1, t)); };
 
 const el = (id) => document.getElementById(id);
 const touchType = (t) => !!t && t !== 'mouse';
@@ -84,9 +103,11 @@ export function entityCardHTML(e, game, seat, { queue = false, portrait = 96 } =
     html += `<div class="stat">Armor <b>${armor}</b>`;
     if (E.weapon) {
       const w = E.weapon;
-      html += ` · Damage <b>${w.dmg + w.up * up.w}</b>${bonusText(w.bonus)}${w.splash ? ' splash' : ''} · Range <b>${Math.max(1, Math.round(w.range / TILE))}</b> · ${w.air && w.ground ? 'ground & air' : w.air ? 'air' : 'ground'}`;
+      html += ` · Damage <b>${w.dmg + w.up * up.w}</b>${bonusText(w.bonus)}${w.splash ? ' splash' : ''} · Range <b>${tilesText(w.range)}</b> · ${w.air && w.ground ? 'ground & air' : w.air ? 'air' : 'ground'}`;
     }
     html += `</div>`;
+    const ups = researchedFor(owner, e.t);
+    if (ups.length) html += `<div class="stat">Improved by <b>${ups.join(', ')}</b></div>`;
     if (e.carry) html += `<div class="stat">Carrying ${e.carry} ${e.carryKind === 1 ? 'ore' : 'flux'}</div>`;
     if (T.kind === 'building' && !e.done) html += `<div class="stat">Under construction: ${Math.floor((100 * e.prog) / T.time)}%</div>`;
     if (e.salv && owner) html += `<div class="stat salv">${salvageWords(owner.faction).verb}: gone in <b>${Math.ceil(e.salv / TPS)} s</b></div>`;

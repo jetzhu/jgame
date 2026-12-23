@@ -11,23 +11,23 @@ export const FACTIONS = {
     id: 'forge', name: 'Forge Union', build: 'stay',
     blurb: 'Industrial, armoured and repairable. Engineers stay on site while they build, and can repair structures and machines.',
     hub: 'f_hub', worker: 'f_worker', supply: 'f_supply', extractor: 'f_extract', tower: 'f_turret', salvage: 'Dismantle',
-    lab: 'f_armory', t3: null,
+    lab: 'f_armory', t3: 'f_crane',
   },
   thorn: {
     id: 'thorn', name: 'Thornkin', build: 'morph', regen: true,
     blurb: 'A living swarm. Cheap, fast units; every creature and structure regenerates. Grubs become the structures they build.',
     hub: 't_hub', worker: 't_worker', supply: 't_supply', extractor: 't_extract', tower: 't_spine', salvage: 'Reabsorb',
-    lab: 't_pool', t3: null,
+    lab: 't_pool', t3: 't_taproot',
   },
   lumen: {
     id: 'lumen', name: 'Lumen Accord', build: 'warp', shields: true,
     blurb: 'Radiant crystal beings. Expensive, powerful units protected by energy shields that recharge. Motes start a structure and it builds itself.',
     hub: 'l_hub', worker: 'l_worker', supply: 'l_supply', extractor: 'l_extract', tower: 'l_obelisk', salvage: 'Recall',
-    lab: 'l_archive', t3: null,
+    lab: 'l_archive', t3: 'l_lens',
   },
 };
 // lab: the research structure where Weapons and Armor are researched (an upgrade without `at`); t3: the tier-3
-// structure (docs/ADVANCED.md 3.2) that `tier: 3` research and units need, or null while the faction has none.
+// structure (docs/ADVANCED.md 3.2, Deep Tier games only) that `tier: 3` research and units need.
 export const FACTION_IDS = Object.keys(FACTIONS);
 
 /** The tech settings of a game (setup.tech; absent = 'classic', today's game; docs/ADVANCED.md 3.12). */
@@ -35,13 +35,14 @@ export const TECHS = ['classic', 'deep'];
 
 /**
  * Research (docs/ADVANCED.md 3.2). Each entry raises the seat's level of `key` (pl.up[key]) to `level`, from
- * level - 1. Weapons and Armor share the keys 'w' and 'a' across their levels; every other research is its own key,
- * at level 1. Fields:
+ * level - 1. Weapons and Armor share the keys 'w' and 'a' across their levels; every other research is its own key
+ * (its id), at level 1 (both filled in below when absent). Fields:
  *   at       the structure type that researches it (absent: the faction's `lab`, for Weapons and Armor)
  *   faction  only this faction (absent: every faction)
  *   req      structures (type ids) or research ('@key', done) the seat needs
  *   tier     3: needs the faction's tier-3 structure (FACTIONS[f].t3)
  *   deep     true: only in Deep Tier games (game.tech === 'deep'); upgradeTier() gives the AI's tier of an entry
+ *   desc     what it does, for the card's tooltip and the How to play page
  *   effect   what it changes in the seat's effective types (game.js typeFor): { types, add } / { types, set } with
  *            dotted paths ('weapon.range', only EFFECT_PATHS, integers), { faction, shieldDelay } (that faction's units), or
  *            { ability, set } / { zone, set } (later milestones); effectProblems() checks one
@@ -51,8 +52,24 @@ export const UPGRADES = {
   w2: { name: 'Weapons II', key: 'w', level: 2, cost: { ore: 175, flux: 175 }, time: sec(80), hotkey: 'W' },
   a1: { name: 'Armor I', key: 'a', level: 1, cost: { ore: 100, flux: 100 }, time: sec(60), hotkey: 'A' },
   a2: { name: 'Armor II', key: 'a', level: 2, cost: { ore: 175, flux: 175 }, time: sec(80), hotkey: 'A' },
+  // Deep Tier (docs/ADVANCED.md 6, milestone M3): level III of Weapons and Armor, and research for existing units.
+  // New keys go after the old ones (a key keeps its card slot, Weapons and Armor first).
+  w3: { name: 'Weapons III', key: 'w', level: 3, cost: { ore: 250, flux: 250 }, time: sec(100), hotkey: 'W', tier: 3, deep: true },
+  a3: { name: 'Armor III', key: 'a', level: 3, cost: { ore: 250, flux: 250 }, time: sec(100), hotkey: 'A', tier: 3, deep: true },
+  f_barrels: { name: 'Long Barrels', faction: 'forge', at: 'f_armory', req: [], cost: { ore: 100, flux: 100 }, time: sec(60), hotkey: 'B', deep: true,
+    desc: 'Riflemen reach 5.5 tiles (from 5).', effect: { types: ['f_rifle'], add: { 'weapon.range': tiles(0.5) } } },
+  f_burner: { name: 'Afterburners', faction: 'forge', at: 'f_armory', req: ['f_airstrip'], cost: { ore: 150, flux: 150 }, time: sec(70), hotkey: 'U', deep: true,
+    desc: 'Hawks fly at 4.5 tiles per second (from 3.6).', effect: { types: ['f_hawk'], set: { speed: tps(4.5) } } },
+  t_wings: { name: 'Wing Membranes', faction: 'thorn', at: 't_pool', req: ['t_spire'], cost: { ore: 100, flux: 100 }, time: sec(60), hotkey: 'M', deep: true,
+    desc: 'Wasps sting from 4 tiles (from 3).', effect: { types: ['t_wasp'], add: { 'weapon.range': tiles(1) } } },
+  t_bark: { name: 'Bark Hide', faction: 'thorn', at: 't_taproot', req: [], cost: { ore: 150, flux: 150 }, time: sec(80), hotkey: 'B', deep: true, tier: 3,
+    desc: 'Thrashers get +1 armor (3 instead of 2).', effect: { types: ['t_ravager'], add: { armor: 1 } } },
+  l_resonant: { name: 'Resonant Shields', faction: 'lumen', at: 'l_archive', req: [], cost: { ore: 150, flux: 150 }, time: sec(80), hotkey: 'R', deep: true,
+    desc: 'Shields of Lumen units start to recharge 5 s after a hit (from 7 s). Structures are not affected.', effect: { faction: 'lumen', shieldDelay: sec(5) } },
+  l_skysail: { name: 'Skysail Facets', faction: 'lumen', at: 'l_lens', req: ['l_skyloom'], cost: { ore: 150, flux: 150 }, time: sec(70), hotkey: 'K', deep: true, tier: 3,
+    desc: 'Gliders fly at 4 tiles per second (from 3.3).', effect: { types: ['l_glider'], set: { speed: tps(4) } } },
 };
-for (const [id, U] of Object.entries(UPGRADES)) U.id = id;
+for (const [id, U] of Object.entries(UPGRADES)) { U.id = id; U.key ||= id; U.level ||= 1; U.req ||= []; }
 /** every research key once, in table order ('w' and 'a' first): pl.up holds one level per key */
 export const UP_KEYS = [...new Set(Object.values(UPGRADES).map((U) => U.key))];
 /** the structure type where research U is done for a faction */
@@ -161,7 +178,7 @@ export const TYPES = {
   // ---------------- Forge Union ----------------
   f_worker: u({ name: 'Engineer', faction: 'forge', hp: 45, cost: { ore: 50, flux: 0 }, time: 12, speed: 2.8, radius: 0.3,
     tags: ['light', 'bio', 'worker'], hotkey: 'E', sight: 7,
-    weapon: { range: 0.2, dmg: 5, cd: 1.5 }, builds: ['f_hub', 'f_supply', 'f_extract', 'f_barracks', 'f_armory', 'f_foundry', 'f_airstrip', 'f_turret'] }),
+    weapon: { range: 0.2, dmg: 5, cd: 1.5 }, builds: ['f_hub', 'f_supply', 'f_extract', 'f_barracks', 'f_armory', 'f_foundry', 'f_airstrip', 'f_turret', 'f_crane'] }),
   f_rifle: u({ name: 'Rifleman', faction: 'forge', hp: 50, cost: { ore: 50, flux: 0 }, time: 18, speed: 2.8, tags: ['light', 'bio'], hotkey: 'R',
     weapon: { range: 5, dmg: 6, cd: 0.75, air: true } }),
   f_gren: u({ name: 'Grenadier', faction: 'forge', hp: 95, armor: 1, cost: { ore: 100, flux: 25 }, supply: 2, time: 24, speed: 2.6, radius: 0.4,
@@ -185,11 +202,15 @@ export const TYPES = {
     tags: ['armored', 'mech', 'producer'], trains: ['f_hawk'], hotkey: 'A' }),
   f_turret: b({ name: 'Gun Turret', faction: 'forge', hp: 300, size: [2, 2], cost: { ore: 100, flux: 0 }, time: 25, req: ['f_barracks'],
     tags: ['armored', 'mech', 'tower'], hotkey: 'T', sight: 10, weapon: { range: 7, dmg: 12, cd: 0.8, air: true, fx: 'bullet' } }),
+  // Deep Tier (docs/ADVANCED.md 4.1): the tier-3 structure. It gates Weapons and Armor III and, from milestone M6 and
+  // M7, the Breaker and the Dockbarge; it trains nothing yet (so it is no producer yet)
+  f_crane: b({ name: 'Crane Hall', faction: 'forge', hp: 1000, size: [3, 3], cost: { ore: 200, flux: 200 }, time: 60, req: ['f_foundry', 'f_armory'],
+    tags: ['armored', 'mech'], hotkey: 'K', deep: 3 }),
 
   // ---------------- Thornkin ----------------
   t_worker: u({ name: 'Grub', faction: 'thorn', hp: 40, cost: { ore: 50, flux: 0 }, time: 9, speed: 2.9, radius: 0.3, regen: 1,
     tags: ['light', 'bio', 'worker'], hotkey: 'G', sight: 7,
-    weapon: { range: 0.2, dmg: 5, cd: 1.5, fx: 'bite' }, builds: ['t_hub', 't_supply', 't_extract', 't_den', 't_pool', 't_pit', 't_spire', 't_spine'] }),
+    weapon: { range: 0.2, dmg: 5, cd: 1.5, fx: 'bite' }, builds: ['t_hub', 't_supply', 't_extract', 't_den', 't_pool', 't_pit', 't_spire', 't_spine', 't_taproot'] }),
   t_skitter: u({ name: 'Skitter', faction: 'thorn', hp: 45, armor: 1, cost: { ore: 40, flux: 0 }, time: 12, speed: 4.1, radius: 0.3, regen: 1,
     tags: ['light', 'bio'], hotkey: 'S', weapon: { range: 0.2, dmg: 6, cd: 0.6, fx: 'bite' } }),
   t_spitter: u({ name: 'Spitter', faction: 'thorn', hp: 85, armor: 1, cost: { ore: 75, flux: 25 }, time: 18, speed: 3.0, radius: 0.4, regen: 1, req: ['t_pool'],
@@ -215,11 +236,14 @@ export const TYPES = {
     tags: ['armored', 'bio', 'producer'], trains: ['t_wasp'], hotkey: 'W' }),
   t_spine: b({ name: 'Thorn Spine', faction: 'thorn', hp: 350, size: [2, 2], cost: { ore: 100, flux: 0 }, time: 25, req: ['t_den'], regen: 3,
     tags: ['armored', 'bio', 'tower'], hotkey: 'T', sight: 10, weapon: { range: 6, dmg: 16, cd: 1.0, air: true, fx: 'spit' } }),
+  // Deep Tier (4.2): the tier-3 structure; researches Bark Hide (Deep Roots comes with the Sower, M6)
+  t_taproot: b({ name: 'Taproot', faction: 'thorn', hp: 850, size: [3, 3], cost: { ore: 175, flux: 200 }, time: 55, req: ['t_pit', 't_pool'], regen: 3,
+    tags: ['armored', 'bio'], research: true, hotkey: 'R', deep: 3 }),
 
   // ---------------- Lumen Accord ----------------
   l_worker: u({ name: 'Mote', faction: 'lumen', hp: 25, shields: 25, cost: { ore: 50, flux: 0 }, time: 12, speed: 2.9, radius: 0.3,
     tags: ['light', 'energy', 'worker'], hotkey: 'M', sight: 7,
-    weapon: { range: 0.2, dmg: 5, cd: 1.5, fx: 'beam' }, builds: ['l_hub', 'l_supply', 'l_extract', 'l_sanctum', 'l_archive', 'l_resonator', 'l_skyloom', 'l_obelisk'] }),
+    weapon: { range: 0.2, dmg: 5, cd: 1.5, fx: 'beam' }, builds: ['l_hub', 'l_supply', 'l_extract', 'l_sanctum', 'l_archive', 'l_resonator', 'l_skyloom', 'l_obelisk', 'l_lens'] }),
   l_warden: u({ name: 'Warden', faction: 'lumen', hp: 90, shields: 60, armor: 1, cost: { ore: 100, flux: 0 }, supply: 2, time: 24, speed: 3.0, radius: 0.42,
     tags: ['light', 'energy'], hotkey: 'W', weapon: { range: 1, dmg: 16, cd: 1.2, up: 2, fx: 'beam' } }),
   l_lancer: u({ name: 'Lancer', faction: 'lumen', hp: 80, shields: 80, armor: 1, cost: { ore: 125, flux: 50 }, supply: 2, time: 26, speed: 3.0, radius: 0.42,
@@ -245,6 +269,9 @@ export const TYPES = {
     tags: ['armored', 'energy', 'producer'], trains: ['l_glider'], hotkey: 'K' }),
   l_obelisk: b({ name: 'Obelisk', faction: 'lumen', hp: 200, shields: 200, size: [2, 2], cost: { ore: 125, flux: 0 }, time: 30, req: ['l_sanctum'],
     tags: ['armored', 'energy', 'tower'], hotkey: 'O', sight: 10, weapon: { range: 7, dmg: 14, cd: 1.0, air: true, fx: 'beam' } }),
+  // Deep Tier (4.3): the tier-3 structure; researches Skysail Facets (Swift Unfolding comes with the Heliostat, M6)
+  l_lens: b({ name: 'Lens Garden', faction: 'lumen', hp: 500, shields: 500, size: [3, 3], cost: { ore: 200, flux: 200 }, time: 60, req: ['l_resonator'],
+    tags: ['armored', 'energy'], research: true, hotkey: 'L', deep: 3 }),
 };
 for (const [id, t] of Object.entries(TYPES)) t.id = id;
 

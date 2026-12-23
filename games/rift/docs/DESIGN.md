@@ -94,7 +94,8 @@ research with an effect, so every `e.T` is the shared record. New hashed state i
 Other queries for Deep Tier: `trainBlock(game, seat, type)` (Deep Tier types only when `game.tech === 'deep'`; the
 per-player `limit` of a type, 1 in games with 5+ players, counting alive units, their other form and queued ones;
 `''` when allowed), `canResearch(game, seat, building, up)` (the research structure, faction, Deep Tier, tier-3 and
-`req` checks), and `castBlock(game, seat, e, ability, x, y)` in `abilities.js` (why a cast is refused; a skeleton
+`req` checks; the rules past the structure, money and queue are `researchBlock(game, seat, up)`, which the card's
+locked research reads, so the reason shown is the sim's own), and `castBlock(game, seat, e, ability, x, y)` in `abilities.js` (why a cast is refused; a skeleton
 until abilities exist in M4). All of them are on `game.api` too.
 
 ### 2.2 Commands
@@ -309,14 +310,21 @@ resources:
 
 `setup.tech` and the `deep` marker keep Classic apart: a Deep Tier type is refused by `build`, `train` and the
 system `spawn` in a Classic game, and the client never shows it there. `FACTIONS[f]` also names the faction's
-research structure (`lab`) and its tier-3 structure (`t3`, `null` until M3).
+research structure (`lab`) and its tier-3 structure (`t3`: since M3 the Crane Hall `f_crane`, the Taproot
+`t_taproot` and the Lens Garden `l_lens`, all `deep: 3`; the Crane Hall trains nothing until the Dockbarge in M7, so
+it has no `producer` tag). Deep Tier types go at the end of every `builds` and `trains` list, so a Classic list keeps
+its order and its card slots.
 
 Research is data too: `UPGRADES[id] = { id, key, level, name, cost, time, hotkey, at? (structure type; default the
 faction's lab), faction? (only that faction), req? ([typeIds or '@key'], '@w' = Weapons I or better), tier? (3: needs
-the faction's t3), deep? (Deep Tier only), effect? ({types, add|set: {'dotted.path': n}} or {faction, shieldDelay}, units only) }`; `effectProblems(U)` lists what is wrong with an effect (paths only from `EFFECT_PATHS`, integers only; data.test requires none).
+the faction's t3), deep? (Deep Tier only), desc? (the card's line for a unit research), effect? ({types, add|set: {'dotted.path': n}} or {faction, shieldDelay}, units only) }`; `effectProblems(U)` lists what is wrong with an effect (paths only from `EFFECT_PATHS`, integers only; data.test requires none).
 `players[].up[key]` holds the level reached; `UP_KEYS` lists the keys (w and a first). `hasTech(game, seat, req)`
 accepts `'@key'` entries. The card shows a structure's research in slots 0..n, one per key it offers (Weapons on 0,
-Armor on 1, in Classic exactly as before). `ABILITIES` and `ZONES` exist and are empty until M4 and M6.
+Armor on 1, in Classic exactly as before). Since M3: `w3`/`a3` (Weapons and Armor III, `tier: 3`, Deep Tier) and six
+unit research items (Long Barrels and Afterburners at the Armory, Wing Membranes at the Mutation Pool, Bark Hide at
+the Taproot, Resonant Shields at the Archive, Skysail Facets at the Lens Garden; `ADVANCED.md` 4.5-4.7). In Classic a
+finished Armor II leaves its slot empty: III is never shown locked. `ABILITIES` and `ZONES` exist and are empty until
+M4 and M6.
 
 Factions:
 
@@ -486,7 +494,12 @@ rules a human must follow. It is a layered, script-plus-rules AI (standard for R
   and every train choice also asks `trainBlock` (Deep Tier, limits). Research goes only to the structure that offers
   it (`upgradeAt`), never above the computer's tier (`upgradeTier`: 3 for `tier: 3` items, 2 for other Deep Tier
   items, 1 for Weapons and Armor I-II), and an item with a faction, requirements, tier or Deep Tier marker is checked
-  with `canResearch`: a closed one is passed over, one that only lacks money is saved for. Unit tactics read
+  with `canResearch`: a closed one is passed over, one that only lacks money waits (a Deep Tier one also reserves
+  its cost, like a structure, so the army spends around it). Tier 3 (M3, 7.2): the faction's `t3` structure is
+  built once, when the computer has two finished main bases, or from `lv.t3At` on (Normal 10:00 with a bank of
+  300 ore and 250 flux; Hard 9:00 with that bank or an army within a tenth of its nearest foe's). `lv.res` lists W/A
+  III and the faction research after W/A I-II: Normal researches W/A III and one faction item (`resT3`: faction
+  research only once its tier-3 structure stands), Hard every faction item as it opens. Unit tactics read
   effective types (`e.T`) and skip units without a weapon; `close: true` makes a short-range unit count as melee.
 * **Not used:** computer players never salvage and never cast a Rift Pulse (2.2.2). The AI reads the whole state and
   does not use fog of war, so a pulse would give it nothing.
@@ -720,7 +733,12 @@ and drops dead sockets. Watchers see the whole map (the spectator view); see `BA
 * **Input** (`input.js`): camera (edge scroll, arrows, middle drag, minimap), box selection, smart right click,
   hotkeys and control groups, structure placement ghost (green or red per tile), and touch gestures.
 * **HUD** (`hud.js`): DOM overlay with resources, minimap canvas, selection panel and command card. The command card
-  comes from the data (`trains`, `builds`, `research`) with requirement tooltips.
+  comes from the data (`trains`, `builds`, `research`) with requirement tooltips. In a Deep Tier game the build menu
+  has two pages (`card.js` `buildPages`): the first is the Classic page with **Advanced** (key V) in the air
+  structure's slot, the second (`ui.sub === 'adv'`) holds the air structure and the tier-3 structure. Back and
+  Escape go back one page. Every Classic structure keeps its slot and key; a Classic game has one page as before.
+  A unit research shows the unit it improves with an upward badge (`actionIconURL('up:<type>')`), the Advanced button
+  its tier-3 structure with a chevron (`'adv:<type>'`); the info card names the research that improved a unit.
 * **Rift Pulse dots** (2.2.2): `hud.js` `drawPulseDots` on the minimap and `render.js` `drawPulse` over the fog, both
   from `pulseDots`, one identical dot per position, no per-frame gradients or filters.
 * **Session** (`session.js`): `LocalSession` (single player: speed, pause, one tick per turn) and `NetSession`

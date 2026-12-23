@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createGame, applyCommand, step, hashGame, findPlacement, TYPES, FACTIONS } from '../src/sim/game.js';
+import { createGame, applyCommand, step, hashGame, findPlacement, refreshTypes, _test, TYPES, FACTIONS, UPGRADES } from '../src/sim/game.js';
+import { UP_KEYS } from '../src/sim/data.js';
 
 /**
  * Scripted opponents that exercise gathering, all three construction styles, extractors, training, research and
@@ -164,6 +165,32 @@ test('a Deep Tier game (hard vs normal) is deterministic and keeps integer state
   // e.T and game.eff are not enumerable (hashGame and the walk above skip them): walk them on purpose
   assert.deepEqual(nonIntegers({ eff: a.g.eff, T: a.g.ents.map((e) => e.T) }), [], 'non-integer effective types');
   assert.ok(a.g.players.every((p) => p.stats.unitsBuilt > 0), 'the AI plays');
+});
+
+test('a Deep Tier game with every M3 research done and the tier-3 structures up is deterministic, integer and hashes the research', () => {
+  // ADVANCED.md M3: the research effects (range, speed, armor, shield delay) live in e.T; a researched Deep Tier key
+  // is mixed into hashGame, so two seats differing only by it hash differently
+  const run = (factions, all = true) => {
+    const g = createGame({ ...SETUP(5, factions, 'crossing', ['normal', 'hard']), tech: 'deep' });
+    for (const pl of g.players) {
+      const hub = g.ents.find((e) => e.owner === pl.seat && TYPES[e.t].tags.includes('hub'));
+      _test.spawnBuilding(g, FACTIONS[pl.faction].t3, pl.seat, hub.tx + (hub.tx < g.map.w / 2 ? 5 : -7), hub.ty + 4, true);
+      if (all) for (const k of UP_KEYS) if (UPGRADES[k] && UPGRADES[k].faction === pl.faction) pl.up[k] = 1;
+      pl.up.w = pl.up.a = 3;
+    }
+    _test.recount(g);
+    refreshTypes(g);
+    const hashes = [];
+    for (let i = 0; i < 4800 && !g.over; i++) { step(g); if (g.tick % 600 === 0) hashes.push(hashGame(g)); }
+    return { g, hashes };
+  };
+  for (const factions of [['forge', 'thorn'], ['lumen', 'forge'], ['thorn', 'lumen']]) {
+    const a = run(factions), b = run(factions);
+    assert.deepEqual(a.hashes, b.hashes, `${factions}`);
+    assert.deepEqual(nonIntegers(a.g), [], `${factions}: non-integer state`);
+    assert.deepEqual(nonIntegers({ eff: a.g.eff, T: a.g.ents.map((e) => e.T) }), [], `${factions}: non-integer effective types`);
+    assert.notDeepEqual(run(factions, false).hashes[0], a.hashes[0], `${factions}: the faction research is hashed`);
+  }
 });
 
 test("a seat covered by a computer and released ({t:'human'}) replays identically and keeps integer state", () => {

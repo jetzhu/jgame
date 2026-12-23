@@ -2,15 +2,23 @@
 
 Known weaknesses to improve later. Newest first; move an item out when it is done.
 
-## Deep Tier (`docs/ADVANCED.md`; M0, M1 and M2 done 2026-12-22, automation A0 recorded)
+## Deep Tier (`docs/ADVANCED.md`; M0-M3 done 2026-12-22, automation A0 recorded)
 
 The foundations are in (tooling, effective types, generalised research and bonus damage, minimum range, the tech
 setting end to end); Classic plays and hashes exactly as before. M2 fixed Hard Thornkin (`BALANCE.md` 9), and A0
-reserved the automation orders and card slot (`AUTOMATION.md` 9). Next: M3 with automation A1 (patrol, guard), then
-M4-M7 (content), then Chapter 2 of the campaign (`docs/CHAPTER2.md`, replaces M8). Open points from M0-M2:
+reserved the automation orders and card slot (`AUTOMATION.md` 9). M3 added tier 3 and research (Crane Hall, Taproot,
+Lens Garden, Weapons and Armor III, six unit research items, the Advanced build page) and shows the Tech control to
+everyone as "Deep Tier (preview)" (`BALANCE.md` 10). Next: automation A1 (patrol, guard), then M4-M7 (content), then
+Chapter 2 of the campaign (`docs/CHAPTER2.md`, replaces M8). Open points from M0-M3:
 
-- **The Tech control is hidden** (`#debug&tech` shows it) until M3 gives Deep Tier content; until then a Deep Tier
-  game plays exactly like Classic. Show it as "Deep Tier (preview)" in M3, with a line in about.html.
+- **The Advanced button sits in slot 6, not 7** (`ADVANCED.md` 4.0 put the tower on 6 and Advanced on 7). In slot 6,
+  where the air structure was, every other Classic structure keeps its slot and key in Deep Tier, which 4.0's own
+  rule ("Classic buttons never move") needs. Revisit if M5-M7 add structures to the first page.
+- **The Crane Hall trains nothing until M7** (the Dockbarge). It has no `producer` tag yet, so the computer's
+  production count and a player's rally point ignore it; add the tag with the Dockbarge.
+- **The computer saves for Deep Tier research** (W/A III and faction research reserve their cost, like a
+  structure); without it Hard reached Weapons or Armor III in only 36 % of games longer than 14 minutes, because its
+  army spent every 250 flux first. Classic research still only waits.
 - **The research text "Requires Weapons I"** (was "Requires Weapons 1") now uses the research names; no other card
   text changed.
 - **`stress.mjs`' worst tick** is a single tick and swings by 30 % between runs on the shared host; compare its

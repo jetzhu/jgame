@@ -8,11 +8,11 @@ import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
-import { createGame, applyCommand, step, hashGame, gap, typeFor, refreshTypes, _test, trainBlock, canResearch, canTrain, armorOf, speedOf, rangeOf, TYPES, UPGRADES } from '../src/sim/game.js';
+import { createGame, applyCommand, step, hashGame, gap, typeFor, refreshTypes, _test, trainBlock, canResearch, researchBlock, canTrain, armorOf, speedOf, rangeOf, TYPES, UPGRADES } from '../src/sim/game.js';
 import { ABILITIES, FACTIONS, hasTech, reqName, upgradeTier } from '../src/sim/data.js';
 import { newAi } from '../src/sim/ai.js';
 import { castBlock } from '../src/sim/abilities.js';
-import { TILE, TPS, tiles, sec } from '../src/sim/math.js';
+import { TILE, TPS, tiles, sec, tps } from '../src/sim/math.js';
 import { newGame, run, unit, building, arena, hub } from './sim-helpers.js';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -146,35 +146,36 @@ test('a shield-delay effect changes that faction\'s units, never its structures 
 // ---------------------------------------------------------------- generalised research (3.2)
 
 test('canResearch: the structure named by `at` (or the faction lab), the faction, Deep Tier only, tier 3, levels', () => {
-  const W3 = { id: 'w3', name: 'Weapons III', key: 'w', level: 3, cost: { ore: 250, flux: 250 }, time: sec(100), hotkey: 'W', tier: 3, deep: 3 };
-  patch(UPGRADES, { w3: W3 }, () => {
-    for (const tech of ['classic', 'deep']) {
-      const g = createGame({ seed: 1, map: 'duel', players: [{ faction: 'forge' }, { faction: 'thorn' }], tech });
-      const pl = g.players[0];
-      pl.ore = pl.flux = 9999;
-      const lab = building(g, 'f_armory', 0, 20, 20);
-      const rax = building(g, 'f_barracks', 0, 26, 20);
-      assert.equal(canResearch(g, 0, rax, 'w1').why, 'Cannot research here');
-      assert.equal(canResearch(g, 0, lab, 'nope').why, 'Cannot research here');
-      assert.equal(canResearch(g, 0, lab, 'constructor').why, 'Cannot research here', 'own keys only');
-      assert.equal(canResearch(g, 0, lab, 'w2').why, 'Requires Weapons I');
-      pl.up.w = 2;
-      assert.equal(canResearch(g, 0, lab, 'w2').why, 'Already researched');
-      // Weapons III: Deep Tier only, then the tier-3 structure (Forge has none yet)
-      assert.equal(canResearch(g, 0, lab, 'w3').why, tech === 'deep' ? 'Requires a tier-3 structure' : 'Deep Tier only');
-      patch(FACTIONS.forge, { t3: 'f_airstrip' }, () => {
-        if (tech === 'deep') {
-          assert.equal(canResearch(g, 0, lab, 'w3').why, 'Requires Airstrip');
-          building(g, 'f_airstrip', 0, 32, 20);
-          assert.ok(canResearch(g, 0, lab, 'w3').ok);
-        }
-      });
-      // a Thornkin seat researches at its pool, never at a Forge structure
-      const pool = building(g, 't_pool', 1, 40, 40);
-      g.players[1].ore = g.players[1].flux = 999;
-      assert.ok(canResearch(g, 1, pool, 'w1').ok);
+  for (const tech of ['classic', 'deep']) {
+    const g = createGame({ seed: 1, map: 'duel', players: [{ faction: 'forge' }, { faction: 'thorn' }], tech });
+    const pl = g.players[0];
+    pl.ore = pl.flux = 9999;
+    const lab = building(g, 'f_armory', 0, 20, 20);
+    const rax = building(g, 'f_barracks', 0, 26, 20);
+    assert.equal(canResearch(g, 0, rax, 'w1').why, 'Cannot research here');
+    assert.equal(canResearch(g, 0, lab, 'nope').why, 'Cannot research here');
+    assert.equal(canResearch(g, 0, lab, 'constructor').why, 'Cannot research here', 'own keys only');
+    assert.equal(canResearch(g, 0, lab, 'w2').why, 'Requires Weapons I');
+    pl.up.w = 2;
+    assert.equal(canResearch(g, 0, lab, 'w2').why, 'Already researched');
+    // Weapons III: Deep Tier only, then the tier-3 structure (the Crane Hall)
+    assert.equal(canResearch(g, 0, lab, 'w3').why, tech === 'deep' ? 'Requires Crane Hall' : 'Deep Tier only');
+    assert.equal(researchBlock(g, 0, 'w3'), canResearch(g, 0, lab, 'w3').why, 'the card\'s reason is the sim\'s');
+    if (tech === 'deep') {
+      building(g, 'f_crane', 0, 32, 20);
+      assert.ok(canResearch(g, 0, lab, 'w3').ok);
+      assert.equal(researchBlock(g, 0, 'w3'), '');
+      // a faction without its tier-3 structure (patched away) gets the general reason
+      patch(FACTIONS.thorn, { t3: null }, () => assert.equal(researchBlock(g, 1, 'w3'), 'Requires Weapons II'));
+      g.players[1].up.w = 2;
+      patch(FACTIONS.thorn, { t3: null }, () => assert.equal(researchBlock(g, 1, 'w3'), 'Requires a tier-3 structure'));
     }
-  });
+    // a Thornkin seat researches at its pool, never at a Forge structure
+    const pool = building(g, 't_pool', 1, 40, 40);
+    g.players[1].ore = g.players[1].flux = 999;
+    assert.ok(canResearch(g, 1, pool, 'w1').ok || g.players[1].up.w > 0);
+    assert.equal(canResearch(g, 1, lab, 'w1').why, 'Cannot research here');
+  }
 });
 
 test('a research command for a key of another faction or structure is refused and costs nothing', () => {
@@ -465,8 +466,9 @@ test('the computer researches a key only at its structure, and asks canResearch 
   });
 });
 
-/** the research a Forge computer finishes first (and every one) in 12 minutes, with lv.res = keys */
-function firstResearch({ keys, tech, tier, level = 'normal' }) {
+/** the research a Forge computer finishes (in order) in 12 minutes, with lv.res = keys; '@t3' marks when its
+ *  tier-3 structure was finished */
+function firstResearch({ keys, tech, tier, level = 'hard' }) {
   const setup = { seed: 4, map: 'duel', players: [{ faction: 'forge', ai: level }, { faction: 'thorn' }], ...(tech ? { tech } : {}) };
   if (tier) setup.scenario = { seats: [{ aiTune: { tier } }, null] };
   const g = createGame(setup);
@@ -474,7 +476,10 @@ function firstResearch({ keys, tech, tier, level = 'normal' }) {
   const done = [];
   while (g.tick < 12 * MIN && !g.over) {
     step(g);
-    for (const e of g.events) if (e.k === 'research' && e.owner === 0) done.push(e.up);
+    for (const e of g.events) {
+      if (e.k === 'research' && e.owner === 0) done.push(e.up);
+      else if (e.k === 'built' && e.owner === 0 && e.t === FACTIONS.forge.t3 && !done.includes('@t3')) done.push('@t3');
+    }
   }
   return done;
 }
@@ -487,14 +492,79 @@ test('the computer researches Deep Tier keys only in a Deep Tier game, within it
   assert.equal(upgradeTier(deep3), 3);
   patch(UPGRADES, { x_bore: deep2, x_core: deep3 }, () => {
     const keys = ['x_core', 'x_bore', 'w1'];
-    // tier 3 (default): x_core needs a tier-3 structure (Forge has none yet), so it is passed over, not saved for
-    assert.deepEqual(firstResearch({ keys, tech: 'deep' }).slice(0, 2), ['x_bore', 'w1']);
-    assert.deepEqual(firstResearch({ keys, tech: 'deep', tier: 2 }).slice(0, 2), ['x_bore', 'w1']);
+    // Hard, tier 3 (default): x_core needs the Crane Hall, so it is passed over until then (not saved for)
+    const hard = firstResearch({ keys, tech: 'deep' });
+    assert.deepEqual(hard.filter((k) => k[0] !== '@').slice(0, 2), ['x_bore', 'w1']);
+    if (hard.includes('x_core')) assert.ok(hard.indexOf('@t3') < hard.indexOf('x_core'), 'x_core after the Crane Hall');
+    const t2 = firstResearch({ keys, tech: 'deep', tier: 2 });
+    assert.deepEqual(t2.slice(0, 2), ['x_bore', 'w1']);
+    assert.ok(!t2.includes('@t3') && !t2.includes('x_core'), 'tier 2: no tier-3 structure, no tier-3 research');
     assert.deepEqual(firstResearch({ keys, tech: 'deep', tier: 1 })[0], 'w1');
     assert.ok(!firstResearch({ keys, tech: 'deep', tier: 1 }).includes('x_bore'), 'tier 1: the Classic research only');
     assert.ok(!firstResearch({ keys }).includes('x_bore'), 'Classic game');
     assert.ok(!firstResearch({ keys, tech: 'deep', level: 'easy' }).includes('x_bore'), 'Easy plays Classic');
+    // Normal (resT3): research other than Weapons and Armor only once the tier-3 structure stands
+    const normal = firstResearch({ keys, tech: 'deep', level: 'normal' });
+    assert.equal(normal[0], 'w1');
+    if (normal.includes('x_bore')) assert.ok(normal.indexOf('@t3') >= 0 && normal.indexOf('@t3') < normal.indexOf('x_bore'), normal.join());
   });
+});
+
+/** per seat: when its tier-3 structure was finished and the research it finished, in a 2-computer game */
+function deepGame({ tech, level, factions, map = 'crossing', seed = 1, mins = 16 }) {
+  const g = createGame({ seed, map, players: factions.map((f) => ({ faction: f, ai: level })), ...(tech ? { tech } : {}) });
+  const out = g.players.map(() => ({ t3: 0, res: [] }));
+  while (g.tick < mins * MIN && !g.over) {
+    step(g);
+    for (const e of g.events) {
+      if (e.k === 'built' && e.t === FACTIONS[g.players[e.owner].faction].t3 && !out[e.owner].t3) out[e.owner].t3 = g.tick;
+      if (e.k === 'research') out[e.owner].res.push(e.up);
+    }
+  }
+  return { g, out };
+}
+
+test('the computer builds its tier-3 structure and researches Weapons or Armor III in a Deep Tier game (Normal and Hard), never in Classic or on Easy', () => {
+  // ADVANCED.md 11.3 M3: Normal and Hard build the tier-3 structure and research W/A III in at least half the Deep Tier
+  // games longer than 14 minutes (scripts/aimatch.mjs --tech deep reports the rate; here one game per level)
+  // (two games on Ashen Crossing that last past 14 minutes)
+  for (const [level, factions, seed] of [['normal', ['thorn', 'forge'], 2], ['hard', ['thorn', 'forge'], 4]]) {
+    const { g, out } = deepGame({ tech: 'deep', level, factions, seed });
+    assert.ok(g.tick > 14 * MIN, `${level}: a game longer than 14 minutes`);
+    assert.ok(out.some((o) => o.t3 > 0), `${level}: a tier-3 structure`);
+    assert.ok(out.some((o) => o.res.includes('w3') || o.res.includes('a3')), `${level}: Weapons or Armor III ${JSON.stringify(out)}`);
+    for (const o of out) for (const k of o.res) if (k === 'w3' || k === 'a3' || UPGRADES[k].tier === 3) assert.ok(o.t3 > 0, `${k} without the tier-3 structure`);
+  }
+  const classic = deepGame({ level: 'hard', factions: ['thorn', 'forge'], mins: 14 }).out;
+  assert.ok(classic.every((o) => !o.t3 && o.res.every((k) => !UPGRADES[k].deep)), 'Classic: nothing of Deep Tier');
+  const easy = deepGame({ tech: 'deep', level: 'easy', factions: ['lumen', 'forge'], mins: 14 }).out;
+  assert.ok(easy.every((o) => !o.t3 && o.res.every((k) => !UPGRADES[k].deep)), 'Easy plays Classic');
+});
+
+test('every M3 research does what its card says, for its seat only (docs/ADVANCED.md 4.5-4.7)', () => {
+  const g = createGame({ seed: 1, map: 'duel', players: [{ faction: 'forge' }, { faction: 'thorn' }], tech: 'deep' });
+  const h = createGame({ seed: 1, map: 'duel', players: [{ faction: 'lumen' }, { faction: 'lumen' }], tech: 'deep' });
+  const unit = (game, t, seat) => _test.spawnUnit(game, t, seat, 20 * TILE, 20 * TILE);
+  const cases = [
+    [g, 0, 'f_barrels', 'f_rifle', (e) => e.T.weapon.range, TYPES.f_rifle.weapon.range + TILE / 2],
+    [g, 0, 'f_burner', 'f_hawk', (e) => e.T.speed, tps(4.5)],
+    [g, 1, 't_wings', 't_wasp', (e) => e.T.weapon.range, TYPES.t_wasp.weapon.range + TILE],
+    [g, 1, 't_bark', 't_ravager', (e) => e.T.armor, TYPES.t_ravager.armor + 1],
+    [h, 0, 'l_skysail', 'l_glider', (e) => e.T.speed, tps(4)],
+    [h, 0, 'l_resonant', 'l_warden', (e) => e.T.shieldDelay, sec(5)],
+  ];
+  for (const [game, seat, up, t, get, want] of cases) {
+    const mine = unit(game, t, seat), other = game === h ? unit(game, t, 1) : null;
+    const before = get(mine);
+    game.players[seat].up[up] = 1;
+    refreshTypes(game, seat);
+    assert.equal(get(mine), want, `${up} on ${t}`);
+    assert.notEqual(before, want, `${up} changes something`);
+    if (other) assert.equal(get(other), before, `${up}: the other seat unchanged`);
+  }
+  // Resonant Shields: Lumen units only, never Lumen structures
+  const lab = building(h, 'l_archive', 0, 30, 30);
+  assert.ok(!lab.T || !lab.T.shieldDelay, 'structures keep the normal shield delay');
 });
 
 // ---------------------------------------------------------------- tooling (M0)

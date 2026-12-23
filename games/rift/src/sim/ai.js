@@ -21,23 +21,31 @@ const LV = {
     first: sec(480), need: 900, ratio: 0, stage: false, group: 99, expandAt: -1, maxHubs: 1, retreat: false, micro: false,
     towers: 1, towerAt: sec(420), resAt: sec(600), res: ['w1'], resArmy: 0, margin: 2, perProd: 1, bank: 400,
     rebuildHub: true, workerDefense: false, expandPow: 8, recallPct: 60, adapt: 1, period: AI_PERIOD.easy, prodUp: 100, workUp: 100,
-    tier: 3, fxHard: false,
+    tier: 3, fxHard: false, t3At: -1, t3Bank: false, resT3: true,
   },
   normal: {
     perBase: 16, maxWorkers: 52, perExt: 3, maxExt: 6, extAt: 0, maxProd: 7, prodPerHub: 3, qdepth: 2,
     first: sec(300), need: 1300, ratio: 13, stage: true, group: 4, expandAt: sec(330), maxHubs: 3, retreat: true, micro: false,
-    towers: 9, towerAt: sec(240), resAt: 0, res: ['w1', 'a1', 'w2', 'a2'], resArmy: 16, margin: 3, perProd: 2, bank: 260,
+    towers: 9, towerAt: sec(240), resAt: 0, res: ['w1', 'a1', 'w2', 'a2', 'w3', 'a3', 'f_barrels', 't_bark', 'l_resonant'], resArmy: 16, margin: 3, perProd: 2, bank: 260,
     rebuildHub: true, workerDefense: true, expandPow: 8, recallPct: 35, adapt: 1, period: AI_PERIOD.normal, prodUp: 100, workUp: 100,
-    tier: 3, fxHard: false,
+    tier: 3, fxHard: false, t3At: sec(600), t3Bank: true, resT3: true,
   },
   hard: {
     perBase: 17, maxWorkers: 64, perExt: 3, maxExt: 8, extAt: 0, maxProd: 10, prodPerHub: 4, qdepth: 2,
     first: sec(300), need: 1300, ratio: 13, stage: true, group: 4, expandAt: sec(300), maxHubs: 4, retreat: true, micro: true,
-    towers: 9, towerAt: sec(240), resAt: 0, res: ['w1', 'a1', 'w2', 'a2'], resArmy: 16, margin: 3, perProd: 2, bank: 220,
+    towers: 9, towerAt: sec(240), resAt: 0, res: ['w1', 'a1', 'w2', 'a2', 'w3', 'a3', 'f_barrels', 'f_burner', 't_bark', 't_wings', 'l_resonant', 'l_skysail'], resArmy: 16, margin: 3, perProd: 2, bank: 220,
     rebuildHub: true, workerDefense: true, expandPow: 14, recallPct: 35, adapt: 2, period: AI_PERIOD.hard, prodUp: 100, workUp: 100,
-    tier: 3, fxHard: true,
+    tier: 3, fxHard: true, t3At: sec(540), t3Bank: false, resT3: false,
   },
 };
+
+// Deep Tier (docs/ADVANCED.md 7.2; only in a Deep Tier game, never on Easy, which always plays Classic): res lists
+// Weapons and Armor III and the faction research after the Classic keys (a key of a higher tier than the computer's,
+// or of another faction, is passed over, so a Classic game researches exactly as before). The tier-3 structure is
+// built once the computer has two finished main bases, or from t3At on: Normal (t3Bank) with a bank of 300 ore and
+// 250 flux, Hard with that bank or when its army is about even with its nearest foe's (within a tenth) or ahead. resT3: research other than Weapons and
+// Armor waits for the tier-3 structure (Normal: one faction research once tier 3 is up; Hard researches its own as it
+// goes, in the order of its army mix).
 
 // Keys a campaign scenario may override per computer seat (docs/CAMPAIGN.md 5.2). Values must be integers or booleans
 // (matching the type of the level's own value); anything else is ignored. The last three are the campaign's
@@ -574,6 +582,9 @@ function structures(ctx) {
     void work;
   }
 
+  // tier 3 (docs/ADVANCED.md 7.1, 7.2): the faction's tier-3 structure, once (again if it is lost)
+  if (ctx.tier >= 3 && f.t3 && !S.count[f.t3] && hasTech(game, ctx.seat, TYPES[f.t3].req) && t3Time(ctx)) build(ctx, f.t3);
+
   // more production when the bank is floating
   const maxProd = Math.min(lv.maxProd, lv.prodPerHub * Math.max(1, S.hubs.length));
   let nProd = 0;
@@ -584,6 +595,18 @@ function structures(ctx) {
     const t = pickProducer(ctx);
     if (t) build(ctx, t);
   }
+}
+
+/** time for the tier-3 structure (7.2): two finished main bases, or from lv.t3At on with a bank of 300 ore and 250
+ *  flux (Normal), or with that bank or an army within a tenth of its nearest foe's or stronger (Hard) */
+function t3Time(ctx) {
+  const { game, lv, S, pl, res } = ctx;
+  if (S.hubs.length >= 2) return true;
+  if (lv.t3At < 0 || game.tick < lv.t3At) return false;
+  const bank = pl.ore - res.ore >= 300 && pl.flux - res.flux >= 250;
+  if (lv.t3Bank) return bank;
+  // Hard: even (within a tenth) or ahead of its nearest foe, or floating the same bank
+  return bank || S.power * 10 >= neighbourPow(ctx) * 9;
 }
 
 /**
@@ -823,8 +846,15 @@ function research(ctx) {
       if (U.faction || (U.req && U.req.length) || U.tier || U.deep) {
         const ok = canResearch(game, seat, lab, up);
         if (!ok.ok && !ok.why.startsWith('Not enough')) continue;
+        // Normal: research other than Weapons and Armor once the tier-3 structure stands (7.2)
+        if (lv.resT3 && U.key !== 'w' && U.key !== 'a' && !hasTech(game, seat, [FACTIONS[pl.faction].t3])) continue;
       }
-      if (pl.ore - res.ore < U.cost.ore || pl.flux - res.flux < U.cost.flux) break;
+      if (pl.ore - res.ore < U.cost.ore || pl.flux - res.flux < U.cost.flux) {
+        // Deep Tier research (W/A III, faction research) is saved for, like a structure: the army spends around it.
+        // Classic keys only wait, as they always did.
+        if (U.deep) { res.ore += U.cost.ore; res.flux += U.cost.flux; }
+        break;
+      }
       issue({ t: 'research', id: lab.id, up });
       break;
     }

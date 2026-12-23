@@ -62,8 +62,13 @@ button, input, select { font: inherit; color: inherit; }
   background: #0a1017; border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; }
 .swatch { width: 22px; height: 22px; border-radius: 5px; display: inline-block; border: 2px solid #fff3; cursor: pointer; vertical-align: middle; margin-right: 4px; }
 .field { display: flex; flex-direction: column; gap: 4px; color: var(--muted); font-size: .85rem; }
-.techrow { flex-direction: row; align-items: center; gap: 8px; margin: 10px 0 0; }
+.techrow { flex-direction: row; align-items: center; gap: 8px; margin: 4px 0 0; }
 .techrow[hidden] { display: none; }
+.techdesc { margin: 4px 0 0; max-width: 62ch; }
+.vh { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+/* Deep Tier marks: the public games list tag and "Easy plays Classic" beside Easy seats */
+.tag { display: inline-block; padding: 1px 6px; border-radius: 4px; border: 1px solid #3fd0ff88; color: #8fe8ff; font-size: .72rem; margin-left: 6px; white-space: nowrap; vertical-align: middle; }
+.easynote { color: var(--muted); font-size: .78rem; white-space: nowrap; }
 .check { display: flex; gap: 8px; align-items: center; color: var(--muted); }
 .split { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; }
 @media (max-width: 720px) { .split { grid-template-columns: 1fr; } }

@@ -96,11 +96,13 @@ test('start: valid distinct slots are used; a duplicate, out-of-range or missing
 // ---------------------------------------------------------------- resources, workers, upgrades
 
 test('ore, flux and up set the starting bank and upgrades, clamped', () => {
-  const g = createGame(kit([{ ore: 1200, flux: 200, up: { w: 1, a: 2 } }, { ore: 1e9, flux: -5, up: { w: 9, a: -3 } }]));
-  assert.deepEqual([g.players[0].ore, g.players[0].flux, g.players[0].up], [1200, 200, { w: 1, a: 2 }]);
-  assert.deepEqual([g.players[1].ore, g.players[1].flux, g.players[1].up], [99999, 0, { w: 2, a: 0 }]);
+  // pl.up holds every research key (Deep Tier keys at 0: a kit sets Weapons and Armor only)
+  const wa = (up) => { for (const k of Object.keys(up)) if (k !== 'w' && k !== 'a') assert.equal(up[k], 0, k); return { w: up.w, a: up.a }; };
+  const g = createGame(kit([{ ore: 1200, flux: 200, up: { w: 1, a: 2, f_barrels: 1 } }, { ore: 1e9, flux: -5, up: { w: 9, a: -3 } }]));
+  assert.deepEqual([g.players[0].ore, g.players[0].flux, wa(g.players[0].up)], [1200, 200, { w: 1, a: 2 }]);
+  assert.deepEqual([g.players[1].ore, g.players[1].flux, wa(g.players[1].up)], [99999, 0, { w: 2, a: 0 }]);
   const d = createGame(kit([{ ore: 'lots', flux: null, up: { w: 'x' } }, { ore: 12.9 }]));
-  assert.deepEqual([d.players[0].ore, d.players[0].flux, d.players[0].up], [START_ORE, 0, { w: 0, a: 0 }]);
+  assert.deepEqual([d.players[0].ore, d.players[0].flux, wa(d.players[0].up)], [START_ORE, 0, { w: 0, a: 0 }]);
   assert.equal(d.players[1].ore, 12);
   // upgrades take effect in combat and block researching them again
   const lab = Object.values(TYPES).find((t) => t.faction === 'forge' && t.research).id;

@@ -8,14 +8,14 @@
   <meta name="theme-color" content="#0b1016">
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
   <!-- home-screen play (TOUCH.md 6.7) -->
-  <link rel="manifest" href="manifest.json?v=b2791d0655">
+  <link rel="manifest" href="manifest.json?v=c453152f42">
   <link rel="apple-touch-icon" href="icon-180.png">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="Rift">
-  <link rel="stylesheet" href="style.css?v=b2791d0655">
-  <link rel="stylesheet" href="starmap.css?v=b2791d0655">
+  <link rel="stylesheet" href="style.css?v=c453152f42">
+  <link rel="stylesheet" href="starmap.css?v=c453152f42">
 </head>
 <body>
   <canvas id="game"></canvas>
@@ -239,7 +239,9 @@
       <h2>Skirmish</h2>
       <h3>Map</h3>
       <div class="maps" id="skMaps"></div>
-      <label class="field techrow" id="skTechRow" hidden>Tech <select id="skTech"><option value="classic">Classic</option><option value="deep">Deep Tier</option></select></label>
+      <h3>Tech</h3>
+      <label class="field techrow" id="skTechRow"><span class="vh">Tech</span><select id="skTech"><option value="classic">Classic</option><option value="deep">Deep Tier (preview)</option></select></label>
+      <p class="dim small techdesc">Classic is the game as it has always been. Deep Tier (preview) adds a tier-3 structure, Weapons and Armor III and research that improves units; its new units come in later updates. Easy computers always play Classic.</p>
       <h3>Players</h3>
       <div id="skPlayers"></div>
       <p class="dim small">Players on the same team are allies and share vision. Destroy every enemy structure to win.</p>
@@ -282,7 +284,9 @@
       <label class="check"><input type="checkbox" id="lobbyPublic"> Listed publicly (others can join or watch from the public games list)</label>
       <h3>Map</h3>
       <div class="maps" id="lobbyMaps"></div>
-      <label class="field techrow" id="lobbyTechRow" hidden>Tech <select id="lobbyTech"><option value="classic">Classic</option><option value="deep">Deep Tier</option></select></label>
+      <h3>Tech</h3>
+      <label class="field techrow" id="lobbyTechRow"><span class="vh">Tech</span><select id="lobbyTech"><option value="classic">Classic</option><option value="deep">Deep Tier (preview)</option></select></label>
+      <p class="dim small techdesc">Classic is the game as it has always been. Deep Tier (preview) adds a tier-3 structure, Weapons and Armor III and research that improves units; its new units come in later updates. Easy computers always play Classic. The host chooses.</p>
       <h3>Players</h3>
       <div id="lobbySeats"></div>
       <p class="dim small" id="lobbySpect"></p>
@@ -317,6 +321,7 @@
   <section class="screen overlay" id="menu" hidden>
     <div class="card">
       <h2 id="menuTitle">Paused</h2>
+      <p class="dim small" id="menuTech" hidden></p>
       <button class="big primary" id="menuResume">Resume</button>
       <div class="row speed" id="speedRow"><span>Speed</span><button data-speed="0.5">½×</button><button data-speed="0.75">¾×</button><button data-speed="1">1×</button><button data-speed="1.5">1½×</button><button data-speed="2">2×</button></div>
       <button class="big" id="menuSound">🔊 Sound on</button>
@@ -339,6 +344,6 @@
 
   <div id="toast" hidden></div>
   <noscript><p class="noscript">Rift Command needs JavaScript.</p></noscript>
-  <script type="module" src="app.js?v=b2791d0655"></script>
+  <script type="module" src="app.js?v=c453152f42"></script>
 </body>
 </html>

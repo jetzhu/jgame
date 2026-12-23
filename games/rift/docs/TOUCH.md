@@ -581,6 +581,15 @@ are one tap away: Stop on the card, Clear on the rail, or a new order.
 - **Tooltip wording follows `input.last`:**
   - With a mouse it shows the hotkey and "Shift+click: queue 5".
   - On touch it hides the hotkey (unless `input.keyboard`) and reads "With Queue on, a tap queues 5".
+- **Two build pages in a Deep Tier game** (`ADVANCED.md` 4.0, M3). No page may hold more than 9 buttons (5.4), so
+  the build menu splits: the first page is the Classic one with **Advanced** (▸, key V) in the air structure's slot
+  6; the second holds the air structure and the tier-3 structure. **Back** (slot 14, Escape, and **Clear** on the rail,
+  which reads "Back") goes back one page, never straight out of the menu. Every Classic structure keeps its slot,
+  so a player's thumb finds the same button in both settings. The pages are ordinary card buttons: 44 px or more,
+  costs on the face, a hold shows the tooltip, a locked one shows its lock. A Classic game has one page as before.
+- **Research buttons** (Deep Tier) show the unit a research improves with an upward badge, and the tooltip (a hold
+  on touch) says exactly what changes ("Riflemen reach 5.5 tiles (from 5)"). A locked research gives the sim's own
+  reason on a tap ("Requires Crane Hall").
 
 ### 4.3 Info card and hold card
 

@@ -491,23 +491,9 @@ export function iconURL(typeId, color, size = 64) {
   if (iconCache.has(key)) return iconCache.get(key);
   const c = canvas(size, size);
   const ctx = c.getContext('2d');
-  const T = TYPES[typeId];
   const S = 2; // supersample, then scale down for clean edges
   const big = canvas(size * S, size * S);
-  const g = big.getContext('2d');
-  if (T.kind === 'unit' && MODELS[typeId]) {
-    const M = MODELS[typeId];
-    const r = ((size * S * 0.5) / (M.ext * (M.scale || 1))) * (M.icon || 1);
-    const { c: u, half } = renderUnit(typeId, color, -Math.PI / 4 - 0.25, 0, 0, r);
-    if (M.hover || T.air) {
-      g.globalAlpha = 0.8;
-      g.drawImage(blobShadow(), size * S * 0.5 - r * 0.9 + r * 0.25, size * S * 0.5 + r * 0.25, r * 1.8, r * 1.1);
-      g.globalAlpha = 1;
-    }
-    g.drawImage(u, size * S * 0.5 - half, size * S * 0.5 - half - (M.hover || T.air ? r * 0.15 : 0));
-  } else if (T.kind === 'building') {
-    drawBuildingIcon(g, T, color, size * S);
-  }
+  drawTypeIcon(big.getContext('2d'), typeId, color, size * S);
   ctx.imageSmoothingQuality = 'high';
   ctx.drawImage(big, 0, 0, size, size);
   const url = c.toDataURL();
@@ -515,8 +501,39 @@ export function iconURL(typeId, color, size = 64) {
   return url;
 }
 
+/** a type's icon drawn into a square of n px (a unit's model, or a structure's finished look) */
+function drawTypeIcon(g, typeId, color, n) {
+  const T = TYPES[typeId];
+  if (T.kind === 'unit' && MODELS[typeId]) {
+    const M = MODELS[typeId];
+    const r = ((n * 0.5) / (M.ext * (M.scale || 1))) * (M.icon || 1);
+    const { c: u, half } = renderUnit(typeId, color, -Math.PI / 4 - 0.25, 0, 0, r);
+    if (M.hover || T.air) {
+      g.globalAlpha = 0.8;
+      g.drawImage(blobShadow(), n * 0.5 - r * 0.9 + r * 0.25, n * 0.5 + r * 0.25, r * 1.8, r * 1.1);
+      g.globalAlpha = 1;
+    }
+    g.drawImage(u, n * 0.5 - half, n * 0.5 - half - (M.hover || T.air ? r * 0.15 : 0));
+  } else if (T.kind === 'building') {
+    drawBuildingIcon(g, T, color, n);
+  }
+}
+
+/** a round badge in the top-right corner of an n px icon: a dark disc with a pale rim and a glyph drawn by fn */
+function badge(g, n, fn) {
+  const cx = n * 0.78, cy = n * 0.22, r = n * 0.17;
+  g.fillStyle = 'rgba(6,12,20,0.9)';
+  g.beginPath(); g.arc(cx, cy, r, 0, TAU); g.fill();
+  g.lineWidth = n * 0.025; g.strokeStyle = '#e8f4ff';
+  g.beginPath(); g.arc(cx, cy, r, 0, TAU); g.stroke();
+  g.strokeStyle = '#fff3b0'; g.fillStyle = '#fff3b0'; g.lineWidth = n * 0.04; g.lineCap = 'round'; g.lineJoin = 'round';
+  fn(cx, cy, r);
+}
+
 /**
- * data URL of a command icon that is no type (cached): 'pulse' is the Rift Pulse, a small team-coloured core with
+ * data URL of a command icon that is no type (cached): 'up:<type>' is a research that improves a unit type (the
+ * unit with an upward chevron badge); 'adv:<type>' is the Advanced build page (its tier-3 structure, smaller, with a
+ * right-pointing chevron badge); 'pulse' is the Rift Pulse, a small team-coloured core with
  * three widening arcs of light around it and four faint dots in the arcs (positions found, not what is there).
  * Drawn once per colour, supersampled like the type icons.
  */
@@ -527,7 +544,21 @@ export function actionIconURL(action, color, size = 64) {
   const big = canvas(size * S, size * S);
   const g = big.getContext('2d');
   const n = size * S, cx = n / 2, cy = n * 0.53;
-  if (action === 'pulse') {
+  const [kind, arg] = action.split(':');
+  if ((kind === 'up' || kind === 'adv') && TYPES[arg]) {
+    if (kind === 'adv') {
+      // the page's tier-3 structure, a little smaller and lower so the badge has room
+      const sub = canvas(n, n);
+      drawTypeIcon(sub.getContext('2d'), arg, color, n);
+      g.drawImage(sub, n * 0.04, n * 0.1, n * 0.86, n * 0.86);
+    } else drawTypeIcon(g, arg, color, n);
+    badge(g, n, (bx, by, r) => {
+      g.beginPath();
+      if (kind === 'up') { g.moveTo(bx - r * 0.5, by + r * 0.3); g.lineTo(bx, by - r * 0.25); g.lineTo(bx + r * 0.5, by + r * 0.3); }
+      else { g.moveTo(bx - r * 0.25, by - r * 0.5); g.lineTo(bx + r * 0.3, by); g.lineTo(bx - r * 0.25, by + r * 0.5); }
+      g.stroke();
+    });
+  } else if (action === 'pulse') {
     // ground shadow and the core: a squat team-coloured crystal with a lit top face
     g.fillStyle = 'rgba(0,0,0,0.35)';
     g.beginPath(); g.ellipse(cx, cy + n * 0.1, n * 0.17, n * 0.06, 0, 0, TAU); g.fill();

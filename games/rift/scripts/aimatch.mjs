@@ -15,7 +15,11 @@
 //   --tech T  the tech setting of every game: classic (default) or deep (docs/ADVANCED.md 3.12)
 //   --hash  print, per game, the final hashGame(), the winner and the tick count instead of the timings, sorted, and no
 //           timing summary: two runs on the same code print the same text (the no-behaviour-change check)
-//   -v      print per-player stats (final army, losses, structures, income, upgrades) for every game
+//   -v      print per-player stats (final army, losses, structures, income, upgrades) for every game; with --tech deep
+//           also when each player finished its tier-3 structure and each research
+//   With --tech deep (and no --hash) a tier-3 adoption table follows (docs/ADVANCED.md 11.2): per map size, the share
+//   of Normal and Hard computer seats in games longer than 12 and 14 minutes that finished their tier-3 structure,
+//   and Weapons III or Armor III
 //   --trace / --trace2  print each player's economy, structures and army every game minute / 20 s
 import { Worker, isMainThread, workerData, parentPort } from 'node:worker_threads';
 import { fileURLToPath } from 'node:url';
@@ -91,9 +95,17 @@ export function runMatch(seed, mapId, seatsSpec, maxTicks, teamIds) {
   const g = createGame({ seed, map: mapId, players, ...(tech ? { tech } : {}) });
   const t0 = performance.now();
   let minMs = 0, worstMin = 0, worstTick = 0;
+  // Deep Tier: when each seat finished its tier-3 structure and each research (ticks)
+  const deep = g.players.map(() => ({ t3: 0, res: {} }));
   while (!g.over && g.tick < maxTicks) {
     const ts = performance.now();
     step(g);
+    if (tech === 'deep') {
+      for (const ev of g.events) {
+        if (ev.k === 'built' && ev.t === DATA.FACTIONS[g.players[ev.owner].faction].t3 && !deep[ev.owner].t3) deep[ev.owner].t3 = g.tick;
+        else if (ev.k === 'research') deep[ev.owner].res[ev.up] ||= g.tick;
+      }
+    }
     const dt = performance.now() - ts;
     minMs += dt;
     if (dt > worstTick) worstTick = dt;
@@ -122,7 +134,7 @@ export function runMatch(seed, mapId, seatsSpec, maxTicks, teamIds) {
     return { units, sup, workers };
   });
   if (g.tick % 1200) worstMin = Math.max(worstMin, minMs / (g.tick % 1200));
-  return { g, ms, winner: g.over ? g.winner : -2, ticks: g.tick, army, worstMin, worstTick };
+  return { g, ms, winner: g.over ? g.winner : -2, ticks: g.tick, army, worstMin, worstTick, deep };
 }
 
 const fmt = (t) => `${Math.floor(t / 1200)}:${String(Math.floor((t % 1200) / 20)).padStart(2, '0')}`;
@@ -144,9 +156,18 @@ function playOne(mi, seed, mp = map) {
     for (const p of r.g.players) {
       const s = p.stats;
       lines.push(`   ${p.name.padEnd(14)} alive=${p.alive ? 1 : 0} sup=${p.supply}/${p.supplyCap} built=${s.unitsBuilt} lost=${s.unitsLost} bld=${s.structuresBuilt} bldLost=${s.structuresLost} kills=${s.kills} ore=${s.ore} flux=${s.flux} up=w${p.up.w}a${p.up.a} army=${r.army[p.seat].units} (${r.army[p.seat].sup} supply) workers=${r.army[p.seat].workers}`);
+      if (tech === 'deep') {
+        const d = r.deep[p.seat];
+        lines.push(`   ${''.padEnd(14)} tier3=${d.t3 ? fmt(d.t3) : '-'} research ${Object.entries(d.res).map(([k, t]) => `${k}@${fmt(t)}`).join(' ') || '-'}`);
+      }
     }
   }
-  return { mi, seed, mp, wseats, lines, ms: r.ms, ticks: r.ticks, worstMin: r.worstMin };
+  // tier-3 adoption (Deep Tier): per computer seat of Normal or Hard
+  const adopt = tech === 'deep' ? r.g.players.filter((p) => p.ai && p.ai.level !== 'easy').map((p) => {
+    const d = r.deep[p.seat];
+    return { level: p.ai.level, t3: d.t3 > 0, w3a3: !!(d.res.w3 || d.res.a3) };
+  }) : [];
+  return { mi, seed, mp, wseats, lines, ms: r.ms, ticks: r.ticks, worstMin: r.worstMin, adopt };
 }
 
 if (!isMainThread) {
@@ -226,6 +247,27 @@ if (!isMainThread) {
     for (const mp of [...maps, 'all']) {
       const rs = mp === 'all' ? results : results.filter((r) => r.mp === mp);
       console.log(mp.padEnd(10) + pairs.map(([x, y]) => cell(rs, x, y).padEnd(30)).join(''));
+    }
+  }
+  if (tech === 'deep' && !hashMode) {
+    // tier-3 adoption per map size (docs/ADVANCED.md 11.2): Normal and Hard seats in games longer than 12 / 14 minutes
+    const size = (mp) => { const n = Math.max(MAP_INFO[mp].w, MAP_INFO[mp].h); return n <= 64 ? '64x64' : n <= 96 ? '96x96' : '128x128+'; };
+    console.log('\ntier-3 adoption (Normal and Hard seats; tier 3 = tier-3 structure finished, W/A III = Weapons III or Armor III done):');
+    for (const lvl of ['normal', 'hard']) {
+      for (const min of [12, 14]) {
+        const by = {};
+        for (const r of results) {
+          if (r.ticks <= min * 1200) continue;
+          for (const a of r.adopt) {
+            if (a.level !== lvl) continue;
+            for (const k of [size(r.mp), 'all']) { const B = (by[k] ||= [0, 0, 0]); B[0]++; if (a.t3) B[1]++; if (a.w3a3) B[2]++; }
+          }
+        }
+        const keys = Object.keys(by);
+        if (!keys.length) continue;
+        const pct = (x, n) => `${Math.round((x * 100) / Math.max(1, n))} %`;
+        console.log(`  ${lvl}, games over ${min} min: ` + keys.map((k) => `${k} ${by[k][0]} seats, tier 3 ${by[k][1]} (${pct(by[k][1], by[k][0])}), W/A III ${by[k][2]} (${pct(by[k][2], by[k][0])})`).join('; '));
+      }
     }
   }
   if (!hashMode) console.log(`\n${Math.round(totalMs)} ms total, ${Math.round((totalTicks / Math.max(1, totalMs)) * 1000 / 20)}x real time, worst minute ${worst.toFixed(2)} ms per tick`);

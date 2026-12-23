@@ -160,6 +160,65 @@ test('costs, hp, times and other numbers are integers in sane ranges', () => {
   assert.equal(QUEUE_MAX, 5);
 });
 
+test('Deep Tier M3: tier-3 structures, W/A III and unit research are reachable, appended after Classic, and do what they say', () => {
+  // ADVANCED.md 4 and 11.3 M3: Crane Hall, Taproot and Lens Garden; their types go at the END of each worker's build
+  // list (Classic buttons keep their slots); every research is reachable through the tech tree from the hub
+  const reach = (f) => {
+    const got = new Set([FACTIONS[f].hub, FACTIONS[f].worker]);
+    for (let grew = true; grew;) {
+      grew = false;
+      for (const [id, T] of Object.entries(TYPES)) {
+        if (got.has(id) || T.faction !== f || !T.req.every((r) => got.has(r))) continue;
+        const by = T.kind === 'building' ? Object.values(TYPES).some((w) => got.has(w.id) && w.builds && w.builds.includes(id)) : Object.values(TYPES).some((b) => got.has(b.id) && (b.trains || []).includes(id));
+        if (by) { got.add(id); grew = true; }
+      }
+    }
+    return got;
+  };
+  const want = { forge: ['f_crane', 'Crane Hall'], thorn: ['t_taproot', 'Taproot'], lumen: ['l_lens', 'Lens Garden'] };
+  for (const f of FACTION_IDS) {
+    const [t3, name] = want[f];
+    assert.equal(FACTIONS[f].t3, t3);
+    const T = TYPES[t3];
+    assert.equal(T.name, name);
+    assert.equal(T.deep, 3);
+    assert.deepEqual(T.trains, [], `${t3} trains nothing in M3`);
+    assert.ok(!T.tags.includes('producer'), `${t3} is no producer yet`);
+    const builds = TYPES[FACTIONS[f].worker].builds;
+    assert.equal(builds[builds.length - 1], t3, `${t3} last in the build list`);
+    assert.ok(builds.slice(0, -1).every((b) => !TYPES[b].deep), 'Classic structures first');
+    const got = reach(f);
+    assert.ok(got.has(t3), `${t3} reachable`);
+    // every research of the faction: its structure and requirements reachable, tier 3 behind the tier-3 structure
+    for (const [k, U] of Object.entries(UPGRADES)) {
+      if (U.faction && U.faction !== f) continue;
+      assert.ok(got.has(upgradeAt(U, f)), `${f} ${k}: research structure reachable`);
+      for (const r of U.req) if (r[0] !== '@') assert.ok(got.has(r), `${f} ${k}: ${r} reachable`);
+      if (U.deep && U.key !== 'w' && U.key !== 'a') assert.ok(U.desc && U.effect, `${k}: says and does something`);
+    }
+  }
+  // W/A III: tier 3, Deep Tier only, one level past II
+  for (const k of ['w3', 'a3']) assert.ok(UPGRADES[k].deep && UPGRADES[k].tier === 3 && UPGRADES[k].level === 3, k);
+  // the M3 unit research (ADVANCED.md 4.5-4.7)
+  const M3 = { f_barrels: ['forge', 'f_armory'], f_burner: ['forge', 'f_armory'], t_wings: ['thorn', 't_pool'], t_bark: ['thorn', 't_taproot'], l_resonant: ['lumen', 'l_archive'], l_skysail: ['lumen', 'l_lens'] };
+  for (const [k, [f, at]] of Object.entries(M3)) {
+    const U = UPGRADES[k];
+    assert.ok(U && U.deep && U.faction === f && U.at === at, k);
+  }
+  assert.deepEqual(UPGRADES.l_resonant.effect, { faction: 'lumen', shieldDelay: 5 * 20 }, 'Resonant Shields: units, 5 s');
+  assert.equal(SHIELD_DELAY, 7 * 20, 'from 7 s');
+  // per research structure: the research keys of one faction have distinct hotkeys
+  for (const f of FACTION_IDS) {
+    const by = {};
+    for (const U of Object.values(UPGRADES)) if (!U.faction || U.faction === f) (by[upgradeAt(U, f)] ||= new Set()).add(`${U.key}:${U.hotkey}`);
+    for (const [at, set] of Object.entries(by)) {
+      const keys = [...set].map((x) => x.split(':')[1]);
+      const perKey = new Map([...set].map((x) => x.split(':')));
+      assert.equal(new Set(perKey.values()).size, perKey.size, `${f} ${at}: hotkeys ${keys}`);
+    }
+  }
+});
+
 test('effectProblems accepts the research effects of docs/ADVANCED.md 6 and refuses malformed ones', () => {
   const U = (effect, faction = 'forge') => ({ id: 'x', faction, effect });
   // shapes from the plan (paths that exist on today's types)
