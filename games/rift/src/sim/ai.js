@@ -92,8 +92,8 @@ const FX = {
     arm: { t_ravager: 10, t_skitter: -10 },
     light: { t_ravager: 10 },
     // Hard (lv.micro) fights another way (docs/BALANCE.md 9): no Skitters, which focus fire picks off before they
-    // reach anything; the melee units keep pace with the army (unit tactics, rule 7); a Spitter below `dodge` % of
-    // its health steps out of a shooter's reach while it reloads and regenerates (rule 6)
+    // reach anything; a melee unit closing in on an enemy melee unit keeps pace with the army (unit tactics, rule 7); a Spitter below `dodge` % of
+    // its health steps away from a shooter (usually out of its reach) while it reloads and regenerates (rule 6)
     hard: { mix: { t_skitter: 0, t_spitter: 40, t_ravager: 50, t_wasp: 10 }, pace: true, dodge: 70 },
   },
   lumen: {
@@ -1146,8 +1146,8 @@ function workerDefense(ctx, tx, ty) {
 //      per second and cost over effective health, times the unit's own per-shot damage after armour, shields and
 //      bonuses), and stops adding to a target that the next volley already kills (no gross overkill). A ranged unit
 //      looks one tile past its range. A melee unit looks three tiles past its reach, but only at enemies it can
-//      catch (slower than itself, or melee too, or already touching), and a target is worth a third less per tile
-//      of walk; towers and workers only when it touches them. Enemy workers count only when no armed enemy is in
+//      catch (slower than itself, or melee too, or already touching), and a target's score is divided by one
+//      plus a third per tile of walk (3/4 at 1 tile, 1/2 at 3); towers and workers only when it touches them. Enemy workers count only when no armed enemy is in
 //      reach (raids kill workers before structures).
 //   2. no chasing into towers: a target under an enemy tower that the unit is not already under is skipped unless
 //      the unit's side of the local fight is clearly stronger.
@@ -1158,9 +1158,10 @@ function workerDefense(ctx, tx, ty) {
 //   4. kiting: a ranged unit chased by a melee unit that is no faster steps back while its weapon reloads.
 //   5. spreading: a ranged unit that a splash weapon is aiming at steps away from its close neighbours while reloading.
 //   6. (Thornkin, FX.thorn.hard) a hurt Spitter (below `dodge` % of its health) that a ranged enemy aims at steps
-//      out of that enemy's reach while it reloads, and regenerates.
-//   7. (Thornkin) a melee unit closing in on its target does not run more than PACE_LEAD ahead of the army around
-//      it: it falls back towards its friends and arrives with them.
+//      STEP straight away from that enemy while it reloads (usually out of its reach), and regenerates.
+//   7. (Thornkin) a melee unit closing in on an enemy melee unit (a front line) does not run more than PACE_LEAD
+//      ahead of the army around it: it falls back towards its friends and arrives with them. Not against ranged
+//      targets: there waiting under fire costs more than arriving early (Hard vs Normal Forge, BALANCE.md 9).
 //   Hard Thornkin also train no Skitters (FX.thorn.hard.mix): against focus fire they die before they reach anything.
 // Army-level rules for Hard are elsewhere: the pull back when outnumbered in attack(), holding at home against a
 // stronger raid (army(), holdHome()).
@@ -1347,12 +1348,12 @@ function tactics(ctx) {
       if (p) { aside.push([u, p]); continue; }
     }
 
-    // 7. (Thornkin) a melee unit closing in on its target keeps pace with the army around it: when it is more than
-    // PACE_LEAD closer to the target than its friends within 12 tiles (their centre, weighted by power), it falls
-    // back towards them instead of arriving alone
+    // 7. (Thornkin) a melee unit closing in on an enemy melee unit keeps pace with the army around it: when it is
+    // more than PACE_LEAD closer to the target than its friends within 12 tiles (their centre, weighted by power), it
+    // falls back towards them instead of arriving alone
     if (hard && hard.pace && fu.melee && cur) {
       const ct = entity(game, cur);
-      if (ct && gap(u, ct) > w.range + TILE / 2) {
+      if (ct && F[ct.t].melee && gap(u, ct) > w.range + TILE / 2) {
         let sx = 0, sy = 0, sp = 0;
         for (const a of S.army) {
           if (TYPES[a.t].air || healing(m, a) || dist2(a.x, a.y, u.x, u.y) > T2(12)) continue;
@@ -1386,7 +1387,7 @@ function tactics(ctx) {
       if (!r) { r = { t, ehp: t.hp + t.sh, worth: worth(t), asg: 0 }; tmap.set(t.id, r); }
       if (r.asg >= r.ehp + (r.ehp >> 3)) continue; // the next volley kills it already
       let sc = Math.floor((r.worth * shotOn(game, u, t)) / 16);
-      // melee: a target beyond the weapon is worth less for the walk, by a third per tile
+      // melee: a target beyond the weapon is worth less for the walk: divided by 1 + a third per tile
       if (fu.melee && list === armed && gaps[i] > w.range) sc = Math.floor((sc * 3 * TILE) / (3 * TILE + gaps[i] - w.range));
       if (t.id === cur) sc += sc >> 2; // stick to the current target unless another is clearly better
       if (sc > bs) { bs = sc; best = r; keep = t.id === cur; }

@@ -226,19 +226,22 @@ test('a melee unit takes a tower only when it touches it', () => {
   assert.ok(!sentAt(cmds, th) || sentAt(cmds, th) === foe.id, JSON.stringify(cmds));
 });
 
-/** Hard Thornkin: a Thrasher `ahead` tiles in front of three Spitters and a Thrasher, its target 3 tiles further on */
-function paceCase(ahead) {
-  const s = setup('thorn', 'forge');
+/**
+ * Hard Thornkin: a Thrasher `ahead` tiles in front of three Spitters and a Thrasher, its target (a Lumen Warden, a
+ * melee front line, unless `foeType` says otherwise) 3 tiles further on
+ */
+function paceCase(ahead, foeType = 'l_warden') {
+  const s = setup('thorn', 'lumen');
   const { g, ax, ay } = s;
   const back = [0, 1, 2].map((i) => unit(g, 't_spitter', 0, ax + 2, ay + 4 + i));
   back.push(unit(g, 't_ravager', 0, ax + 2, ay + 7));
   const lead = unit(g, 't_ravager', 0, ax + 2 + ahead, ay + 6);
-  const foe = unit(g, 'f_walker', 1, ax + 5 + ahead, ay + 6);
+  const foe = unit(g, foeType, 1, ax + 5 + ahead, ay + 6);
   lead.target = foe.id;
   return { ...s, lead, foe, back };
 }
 
-test('Hard Thornkin: a melee unit that ran ahead of its army falls back to it instead of arriving alone', () => {
+test('Hard Thornkin: a melee unit that ran ahead of its army towards a melee front line falls back to it', () => {
   const { g, ai, lead, back } = paceCase(7);
   const off = paceCase(7);
   off.ai.lv.fxHard = false;
@@ -253,13 +256,17 @@ test('Hard Thornkin: a melee unit that ran ahead of its army falls back to it in
   const near = paceCase(2);
   const again = tactics(near.g, near.ai);
   assert.ok(!again.some((c) => c.t === 'move' && c.ids.includes(near.lead.id)), JSON.stringify(again));
+  // a ranged target is not waited for: under fire, arriving early costs less than waiting (BALANCE.md 9)
+  const ranged = paceCase(7, 'l_lancer');
+  const r = tactics(ranged.g, ranged.ai);
+  assert.ok(!r.some((c) => c.t === 'move' && c.ids.includes(ranged.lead.id)), JSON.stringify(r));
 });
 
 test('pacing is Thornkin\'s: a Lumen Warden ahead of its army keeps going', () => {
-  const { g, ai, ax, ay } = setup('lumen', 'forge');
+  const { g, ai, ax, ay } = setup('lumen', 'thorn');
   [0, 1, 2].forEach((i) => unit(g, 'l_lancer', 0, ax + 2, ay + 4 + i));
   const w = unit(g, 'l_warden', 0, ax + 9, ay + 6);
-  const foe = unit(g, 'f_walker', 1, ax + 12, ay + 6);
+  const foe = unit(g, 't_ravager', 1, ax + 12, ay + 6); // a melee target, which a Thornkin unit would wait for
   w.target = foe.id;
   const cmds = tactics(g, ai);
   assert.ok(!cmds.some((c) => c.t === 'move' && c.ids.includes(w.id)), JSON.stringify(cmds));

@@ -966,6 +966,9 @@ for the rest.
   tactics `back`, `plan`). This is an AI rule only; people's units obey their own orders.
 - **Close-range units:** `F.melee = w.range <= TILE || T.close`. The Carillon and the Rootmaw carry `close: true`, so
   Hard kites them. Classic types have no `close` flag, so Classic is unchanged.
+  Since M2 every Hard melee unit also uses the reachable-target rule (`DESIGN.md` 2.7 rule 1: it looks 3 tiles past
+  its reach at enemies it can catch), so the Carillon and the Rootmaw do too, and the Rootmaw, as a Thornkin melee
+  unit, keeps pace with the army against enemy melee units under Hard Thornkin's doctrine (rule 7). The M5 and M7 ai-micro cases cover both.
 - **Research-changed stats:** `tactics()` reads range and speed through `e.T`, not the import-time `F` table.
 - **Automatic and passive abilities need no AI code:** Weld, Refrain, Quickening, Field Dock, Covering Light, Burrs,
   Drain, Ring, Outrigger switching and Shed Thorns' self-cast run in the sim for everyone.
@@ -984,6 +987,10 @@ for the rest.
   - Siege scales up when the enemy has 2 or more towers, or after an attack failed at a base.
   - Casters: about 1 per 8 army supply, at most 3.
   - Pinnacles: at most 1 per 40 army supply, within `limit`.
+  - Hard Thornkin replace `FX.thorn.mix` with `FX.thorn.hard.mix` (M2 doctrine, no Skitters), so every new Thornkin
+    unit needs a weight in **both** tables (`fxHard: false`, the campaign's Apex, uses the first). A unit missing
+    from the Hard table is never trained by Hard Thornkin; `ai.test` (each Hard faction trains every new unit, M7)
+    catches it.
 - **New AI tune keys** (integers, clamped and whitelisted in `AI_TUNE_KEYS`, each with a default in every level):
   `tier` (1-3, 3.12), `casts` (0-2), `dodge` (0-1).
 - **Determinism:** casters chosen in id order, candidate points scanned in the fixed order of the collected list, ties
@@ -1011,9 +1018,10 @@ campaign: the Apex commander at Deepbriar plays Hard (`campaign/map.js:202`), so
 **Done (M2, 2026-12-22; `BALANCE.md` 9).** The cause was the other side's focus fire (it picked off Skitters on the
 way in and Spitters behind the line) and units walking in one by one, more than melee target choice. Hard now gives
 every melee unit the reachable-target rule, and Hard Thornkin a doctrine (`FX.thorn.hard`): no Skitters, Spitters
-that step out of reach to regenerate, and melee units that keep pace with the army. Hard vs Hard over seeds 1-24:
-Forge-Thornkin 94 → 48 %, Thornkin-Lumen 16 → 49 %, Forge-Lumen 62 → 66 %; 2 of 18 cells outside 30-70 % (12
-before). The Hard gates of 11.2 can be read from M3 on.
+that step out of reach to regenerate, and melee units that wait for the army before they meet an enemy melee line.
+Hard vs Hard over seeds 1-24: Forge-Thornkin 94 → 51 %, Thornkin-Lumen 16 → 48 %, Forge-Lumen 62 → 66 %; 3 of 18
+cells outside 30-70 % (12 before). Hard Thornkin against Normal 87 → 91 %. The Hard gates of 11.2 can be read from
+M3 on.
 
 ---
 
@@ -1028,11 +1036,12 @@ before). The Hard gates of 11.2 can be read from M3 on.
 
 - **Slot 8 (key P) is reserved for Patrol** on every unit card (`AUTOMATION.md` 6, built in phase A1; a first click
   on a friendly makes it Guard, so one button serves both). No Deep Tier ability may use slot 8 or key P on a unit
-  card; slot 7 stays free. With Patrol a unit card holds at most 8 buttons.
-- **At most 7 buttons on any unit card,** under the 9-button limit (`TOUCH.md` 4.2, 5.4). Passive and automatic
-  abilities have **no button**: they are listed as trait lines in the entity card (`hud.js entityCardHTML`), with a
-  tooltip on hover and the hold card on touch ("Weld: mends the most damaged Forge machine within 4 tiles every
-  4 s").
+  card; slot 7 stays free. P is also Rift Pulse on the hub card and the Spitter on the Spawning Den card; a unit card
+  never shows those, so the keys do not collide.
+- **At most 7 Deep Tier buttons on any unit card (slots 0-6), 8 with Patrol,** under the 9-button limit (`TOUCH.md`
+  4.2, 5.4). Passive and automatic abilities have **no button**: they are listed as trait lines in the entity card
+  (`hud.js entityCardHTML`), with a tooltip on hover and the hold card on touch ("Weld: mends the most damaged Forge
+  machine within 4 tiles every 4 s").
 - **Keys and slots are fixed per ability,** so a mixed selection shows the union with no collisions. The command
   carries all ids; the sim filters casters.
 - **Workers win:** if a selection contains any worker, the card shows today's worker layout (slots 5, 6, 7 and 10)
@@ -1286,22 +1295,31 @@ host that is several hours per run. Budget 2-4 runs per content milestone.
 - **M2 done (2026-12-22, `BALANCE.md` 9).** Melee target choice in `tactics()` for every Hard melee unit (it looks
   3 tiles past its reach, but only at enemies it can catch; towers and workers only when touched), plus a Thornkin
   Hard doctrine (`FX.thorn.hard`), because target choice alone moved nothing: the cause was the opponents' focus
-  fire and units walking in one by one. The doctrine: no Skitters, a Spitter below 70 % steps out of a shooter's
-  reach while reloading, melee units keep pace with the army. Gates (the six 2-player maps):
-  - Hard vs Hard, seeds 1-24: Forge-Thornkin 94 → **48 %**, Thornkin-Lumen 16 → **49 %** (both within 30-70 %),
-    Forge-Lumen 62 → 66 %; 2 of 18 cells outside 30-70 % (12 before).
-  - Hard vs Normal, seeds 1-8: Forge 93 → 93 %, Lumen 92 → 92 %, Thornkin 87 → 85 % (seeds 1-24: 88 → 85 %; against
-    Normal Forge 79 → 73 %). Thornkin is not "unchanged or better": within the 5-point allowance of 11.2, accepted
-    because the doctrine is what makes the Hard pairings even (`BALANCE.md` 9). Hard vs Easy 427-1 (4), unchanged.
-  - Normal and Easy: `aimatch --hash` byte-identical (Normal vs Normal, 144 games; Easy vs Normal on Ember Basin, 72), and their
-    recorded hashes in `ai-micro.test.js` unchanged. Hard hashes recorded anew (`ai-micro.test.js`, two games).
+  fire and units walking in one by one. The doctrine: no Skitters, a Spitter below 70 % steps away from a shooter
+  while reloading, and a melee unit closing in on an enemy melee unit waits for the army. Gates (the six 2-player
+  maps):
+  - Hard vs Hard, seeds 1-24: Forge-Thornkin 94 → **51 %**, Thornkin-Lumen 16 → **48 %** (both within 30-70 %),
+    Forge-Lumen 62 → 66 %; 3 of 18 cells outside 30-70 % (12 before; Forge-Lumen on Ember Basin 73 % and Tallow
+    Drift 85 %, both outside before, and Forge-Thornkin on Glass Verge 71 %).
+  - Hard vs Normal, seeds 1-8: Forge 93 → 93 %, Lumen 92 → 92 %, Thornkin 87 → 91 %; Hard Thornkin over seeds 1-24
+    87 → 91 %, better against every Normal faction (Forge 78 → 87 %). Met: "unchanged or better" (Lumen 264-23 (1)
+    → 263-23 (2): one win became a timeout). Hard vs Easy 427-1 (4), unchanged.
+  - Normal and Easy: `aimatch --hash` byte-identical (Normal vs Normal, 144 games; Easy vs Normal on Ember Basin,
+    72; a Deep Tier Normal run, 36; an 8-player Normal and Easy game, 2), and their recorded hashes in
+    `ai-micro.test.js` unchanged. Hard hashes recorded (`ai-micro.test.js`, two Classic games; none was recorded
+    before).
   - Campaign: with the doctrine the Apex commander took the Hard finale to 5, 4, 1, 0 of 32 (ladder 27, 20, 14, 1).
     Lowering its production or decision rate did not restore it, so the Apex plays Hard without the doctrine (new
     `aiTune` key `fxHard: false`): 31, 21, 16, 5 of 32, all 20 Deepbriar rows within one band of their marks, the
-    three policies unchanged (`CAMPAIGN.md` 9.3, `test/campaign-setup.test.js`). Standard and Easy never meet the
-    Apex (it plays as Elite there).
+    three policies unchanged (`CAMPAIGN.md` 9.3, `test/campaign-setup.test.js`). The casual stand-in's Hard finale
+    rows (9.5) were measured again: still nearly nothing won, as before. Standard and Easy never meet the Apex (it
+    plays as Elite there).
   - 8 Hard computers on Cinder Saltire, first 10 minutes, seeds 1-4: 0.62 ms per tick (0.67 before; different games,
     so for information only).
+  - **Completeness pass (same day):** the first version paced against every target and left Hard Thornkin against
+    Normal 2.5 points lower (Normal Forge 78 → 73 %); pacing only against melee targets fixed that with Hard vs Hard
+    unchanged (`BALANCE.md` 9 has the variants). Also fixed: the cell count (3 of 18, not 2) and the unit-card limit
+    with Patrol (8.1).
   The sim version changes (`ai.js`), so the deploy ends running online games once (decision 13).
 - **A0 done (2026-12-22, `AUTOMATION.md` 9, docs only).** `ORDER_CODE` 10 and 11 reserved for `patrol` and `guard`
   (3.5, and a comment beside `ORDER_CODE` in `game.js`), unit-card slot 8 (key P) reserved for Patrol (8.1), the
@@ -1339,8 +1357,8 @@ capital next to structures (scale check).
    the adoption gate per map size; adjust the AI's tier timing before touching costs.
 4. **Abilities favour skilled people.** Balance is measured with the AI. Hard approximates aimed casting and dodging
    with human-like limits, but play between people may differ. BALANCE.md already notes this for kiting.
-5. **Hard Thornkin** could hide or distort every Hard gate until M2 landed. **Done (M2):** 52 % against Hard Forge
-   and 49 % against Hard Lumen (`BALANCE.md` 9).
+5. **Hard Thornkin** could hide or distort every Hard gate until M2 landed. **Done (M2):** 49 % against Hard Forge
+   and 48 % against Hard Lumen (`BALANCE.md` 9).
 6. **Card readability on phones.** At most 7 buttons on a unit card and 9 on a build page; passives live in the entity
    card. Mitigation: e2e on phone layouts.
 7. **Render cost** of new looks after each zoom step on the no-GPU host. Mitigation: the shots gate and idle-time

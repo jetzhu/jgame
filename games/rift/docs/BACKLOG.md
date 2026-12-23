@@ -16,10 +16,12 @@ M4-M7 (content), then Chapter 2 of the campaign (`docs/CHAPTER2.md`, replaces M8
 - **`stress.mjs`' worst tick** is a single tick and swings by 30 % between runs on the shared host; compare its
   median CPU per tick, not the worst tick.
 - **Hard Forge against Hard Lumen is 66 %** after M2 (62 % before; Lumen's Wardens now use the melee target rule),
-  and 85 % on Tallow Drift (81 % before). Inside 30-70 % on totals; look at it with the M3 Hard gate.
-- **The Hard Thornkin doctrine is tuned against Hard opponents.** Against Normal (which does not focus fire), Hard
-  Thornkin without Skitters win 85 % of games (88 % before M2; against Normal Forge 73 %, 79 % before). The
-  Spitter dodge threshold (70 %) is the dial (`BALANCE.md` 9).
+  73 % on Ember Basin and 85 % on Tallow Drift (both outside 30-70 % before too). Inside 30-70 % on totals; look at
+  it with the M3 Hard gate. With Forge-Thornkin on Glass Verge (71 %), 3 of 18 Hard cells are outside 30-70 %.
+- **The Hard Thornkin doctrine's dial** is the Spitter dodge threshold (70 %): 40 % and 100 % move Hard Thornkin
+  against Hard from about a third to about two thirds (`BALANCE.md` 9). Pacing applies only against enemy melee
+  units; against every target it cost 13 points against Normal Forge. Deep Tier Thornkin units need weights in
+  `FX.thorn.hard.mix` as well as `FX.thorn.mix` (`ADVANCED.md` 7.1).
 - **Separation is half of a big clash's tick** (stress: about 54 % separation, 39 % units) and is the first place to
   look if the M5-M7 rosters miss the performance gate (10.3).
 
@@ -32,8 +34,9 @@ Thornkin against Lumen 58 → 55 %; 15 of 18 map cells inside 35-65 % (11 before
 
 - ~~Hard Thornkin lose nearly everything against Hard Forge and Hard Lumen.~~ **Done in Deep Tier M2 (2026-12-22,
   `BALANCE.md` 9):** the cause was the other side's focus fire and units walking in one by one; Hard Thornkin now
-  train no Skitters, step hurt Spitters out of reach and keep their melee with the army. Seeds 1-24 on the six
-  maps: Forge-Thornkin 94 → 48 %, Thornkin-Lumen 16 → 49 %.
+  train no Skitters, step hurt Spitters out of reach, and their melee waits for the army before it meets a melee
+  line. Seeds 1-24 on the six maps: Forge-Thornkin 94 → 51 %, Thornkin-Lumen 16 → 48 %; Hard Thornkin against
+  Normal 87 → 91 %.
 - **Three cells outside 35-65 %:** Forge against Lumen on Kettle Yard 21 % (38 % before; Lumen win 22 of 24 with
   Forge in seat 1), Forge against Thornkin on Tallow Drift 71 % (88 % before) and on Ember Basin 67 % (75 %).
 - **The campaign got harder** (Forge stand-in against Thornkin) and was measured and retuned on 2026-12-22
@@ -63,11 +66,12 @@ Basin (seeds 1-4, tactics off); the tactics bring it to 92 %.
 
 - **Weakest pairing: Thornkin Hard against Forge Normal**, 6-2 on Ember Basin and 7-3 with 2 timeouts on Ashen
   Crossing (seeds 1-6). In battle experiments focus fire made Thornkin slightly worse against Forge; it was kept
-  (melee units no longer chase), since it helps every other pairing.
+  (melee units no longer chase), since it helps every other pairing. Since Deep Tier M2: 251-35 (2), 87 % (seeds
+  1-24, six maps; 78 % before).
 - **The campaign's Apex commander plays Hard** (only Deepbriar on Hard). Together with the balance pass it made the
-  two-door finale 10, 2, 1 and 2 of 16 by turns of the Gathering; retuned on 2026-12-22 (`CAMPAIGN.md` 9.3). Since
-  Deep Tier M2 it plays without the Thornkin Hard doctrine (`fxHard: false`), which took the finale to 5, 4, 1 and
-  0 of 32; without it 31, 21, 16 and 5.
+  two-door finale 10, 2, 1 and 2 of 16 by turns of the Gathering; retuned on 2026-12-22 (`CAMPAIGN.md` 9.3). Deep
+  Tier M2's Thornkin Hard doctrine took the finale to 5, 4, 1 and 0 of 32, so the Apex plays without it
+  (`fxHard: false`): 31, 21, 16 and 5.
 - **Hard against Hard stays on one base longer:** the expansion rule needs a 1.4 times stronger army than the
   nearest foes', which equal opponents never have; 8 Hard computers on the 8-player maps take their second base at
   about 10 minutes (8 before) and mostly through a won fight or a mined-out main.

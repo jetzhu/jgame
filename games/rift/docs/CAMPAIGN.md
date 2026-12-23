@@ -2565,7 +2565,9 @@ mark the rows run with more seeds because a decision hangs on them.
 
 **Deep Tier M2 (2026-12-22, `BALANCE.md` 9).** Hard's close-range tactics changed again: every melee unit takes only
 targets it can catch, and Hard Thornkin got a doctrine of their own (no Skitters, hurt Spitters stepping out of
-reach, melee keeping pace with the army). The Apex commander plays Hard, and with the doctrine the Hard finale fell
+reach, melee keeping pace with the army; since the M2 completeness pass only against enemy melee units, which the
+Forge stand-in hardly fields, and the mix alone already breaks the ladder, below). The Apex commander plays Hard,
+and with the doctrine the Hard finale fell
 far below its ladder: the two-door finale was 5, 4, 1 and 0 of 32 by turns of the Gathering (27, 20, 14 and 1
 before), and 4 of 16 with a Reserve at the cap. Of 8, on the ladder's four rows and the first Reserve row: the
 doctrine's mix alone gave 4, 2, 1, 0 and 4; pacing alone 6, 4, 1, 1, 7; Spitters stepping out alone 8, 4, 3, 1,
@@ -2575,8 +2577,9 @@ it back (production 75 % and 60 % of the time: 1, 2, 0, 0 and 2, 0, 1, 0; a deci
 plays Hard without the Thornkin doctrine** (`aiTune { fxHard: false }`, 4.7). Chapter 1 stays as it was tuned; the
 melee rule, which every Hard player now uses, is the only change the finale sees. All 20 Deepbriar rows were
 measured again (8 seeds, 16 or 32 where 6.15 says so), and the three whole-campaign policies (3 seeds each) played
-exactly as in the table below. No other battle has a Hard commander. The casual stand-in's Hard figures of 9.5 were
-not measured again. The points that carry the design:
+exactly as in the table below. No other battle has a Hard commander. The casual stand-in's Hard rows of 9.5 that
+meet the Apex were measured again too (9.5, after its first table): still nearly nothing won, as before. The points
+that carry the design:
 
 | Lever | Measured (wins of 8, or of 16 or 32 where it says so) |
 |---|---|
@@ -2921,6 +2924,11 @@ Marks were within one band of it on only 14 of the 24 rows.
 | 6.15j Deepbriar Pact host | 0 | 0 | 6 | 2 | 4 Desperate |
 | 6.16a Defence: Cinder Step, Garrison 1, strength 2 | 2 | 2 | 6 | 1 | 3 Hard |
 | 6.16g Defence: Brink, Garrison 1, strength 3 | 6 | 6 | 6 | 1 | 1 Favourable |
+
+Measured again on 2026-12-22 for the six finale rows, which meet the Apex (`odds '6\.15[d-gj]|9\.3d' --levels
+--level hard --stand casual --seeds 6`), before and after Deep Tier M2 (9.3): the four two-door rows 0 of 6 both
+times; with a Reserve 3 and 2 of 6 before, 2 and 2 after (default and patient); the Pact host 1 and 1 before, 0 and 0
+after. The casual stand-in still wins next to nothing at the Hard finale, which is the point of this table.
 
 **How the levers were found** (6 seeds each, casual stand-in):
 

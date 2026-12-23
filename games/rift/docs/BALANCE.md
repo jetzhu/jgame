@@ -137,7 +137,7 @@ on Ember Basin and Ashen Crossing. Focus fire, kiting and spreading help ranged 
 Thrashers in melee, which (by design) only switch between targets they already touch. Retuning the tactics is a
 change to `ai.js` and was left for that work (`BACKLOG.md`).
 
-**Fixed in Deep Tier M2 (2026-12-22, section 9):** Hard Thornkin now win 52 % against Hard Forge and 49 % against Hard
+**Fixed in Deep Tier M2 (2026-12-22, section 9):** Hard Thornkin now win 49 % against Hard Forge and 48 % against Hard
 Lumen (seeds 1-24, all six maps).
 
 ## 6. Open points
@@ -217,11 +217,13 @@ both seat orders; Thornkin's share, Forge / Lumen) and switches in a scratch cop
 **Change** (`ai.js`, Hard only; `DESIGN.md` 2.7 rules 1, 6 and 7):
 
 - *Melee target choice (every Hard melee unit, Wardens too):* a melee unit looks 3 tiles past its reach, but only at
-  enemies it can catch (slower than itself, melee, or already touching); a target scores a third less per tile of
-  walk; towers and workers count only when touched.
+  enemies it can catch (slower than itself, melee, or already touching); a target's score is divided by one plus a
+  third per tile of walk (three quarters at 1 tile, half at 3); towers and workers count only when touched.
 - *Thornkin doctrine (`FX.thorn.hard`, Thornkin only):* the Hard mix is Spitters 40, Thrashers 50, Wasps 10 and no
-  Skitters (Normal and Easy keep their mix); a Spitter below 70 % health that a ranged enemy aims at steps out of
-  its reach while reloading (`dodge`); a melee unit more than 3 tiles ahead of its army falls back to it (`pace`).
+  Skitters (Normal and Easy keep their mix); a Spitter below 70 % health that a ranged enemy aims at steps 1.5
+  tiles away from it while reloading, usually out of its reach (`dodge`); a melee unit closing in on an enemy melee
+  unit more than 3 tiles ahead of its army falls back to it (`pace`; since the completeness pass only against melee
+  targets, below).
 
 **Variants tried** (seeds 5-12, 96 games per pairing, Thornkin's share vs Forge / vs Lumen):
 
@@ -241,18 +243,41 @@ both seat orders; Thornkin's share, Forge / Lumen) and switches in a scratch cop
 The dodge threshold is the dial: 40 %, 70 % and 100 % move Thornkin from about a third to about two thirds. 70 % puts
 both pairings near 50 %.
 
-**Gates** (the commands of section 8, the six 2-player maps, nice, `--jobs 2`; before = section 8):
+**Completeness pass: pacing only against melee targets.** The first version (pacing against every target) left Hard
+Thornkin against Normal 2.5 points below Classic, all of it against Normal Forge (below). Switches on the full gate
+seeds (1-24, the six maps, both seat orders; Hard Thornkin's wins-losses (timeouts) against Normal Forge / Normal
+Lumen, and its share against Hard Forge / Hard Lumen):
+
+| Variant | vs Normal Forge | vs Normal Lumen | vs Hard Forge | vs Hard Lumen | Decision |
+|---|---|---|---|---|---|
+| Before M2 (Classic) | 226-57 (5) 78 % | 251-34 (3) 87 % | 6 % | 16 % | |
+| First version (pacing against every target) | 209-77 (2) 73 % | 244-44 85 % | 52 % | 49 % | replaced |
+| Without the Spitter dodge | 188-97 (3) 65 % | 248-40 86 % | | | rejected |
+| Without melee target choice | 217-70 (1) 75 % | 247-41 86 % | | | within noise |
+| Without pacing | 247-38 (3) 86 % | 220-67 (1) 76 % | 49 % | 48 % | Lumen 10 points worse |
+| Pacing only while not 1.5 times stronger locally | 198-88 (2) 69 % | 214-73 (1) 74 % | | | rejected |
+| **Pacing only against enemy melee units** | **251-35 (2) 87 %** | **253-35 88 %** | **49 %** | **48 %** | **chosen** |
+
+Waiting for the army under fire from ranged units costs more than it saves (Normal Forge has no melee units); a
+line of Wardens is where arriving one by one loses. The Hard vs Hard results did not move (within a point or two of
+each other in every variant measured), so the narrowed rule keeps M2's balance and gives back the Normal results.
+
+**Gates** (the commands of section 8, the six 2-player maps, nice, `--jobs 2`; before = section 8; after = the final
+code with pacing against melee only. Forge-Lumen games run no Thornkin code, so they are those of the first gate run;
+the Thornkin pairings were played with `--p` per map and seat order, which plays the same games as `--all`):
 
 | Run | Before | After |
 |---|---|---|
-| Hard vs Hard, seeds 1-24 (864 games) | Forge-Thornkin 267-16 (5) **94 %**, Forge-Lumen 177-110 (1) **62 %**, Thornkin-Lumen 45-239 (4) **16 %**; 12 of 18 cells outside 30-70 % | Forge-Thornkin 136-150 (2) **48 %**, Forge-Lumen 191-97 **66 %**, Thornkin-Lumen 138-146 (4) **49 %**; **2 of 18** cells outside 30-70 % (Forge-Lumen on Tallow Drift 85 %, Forge-Thornkin on Pale Ford 29 %) |
-| Hard vs Normal, seeds 1-8 (864 games) | Hard 779-80 (5) **90 %**; Forge 93 %, Thornkin 87 %, Lumen 92 % | Hard 774-85 (5) **90 %**; Forge 267-19 (2) **93 %**, Thornkin 244-43 (1) **85 %**, Lumen 263-23 (2) **92 %** (weakest: Hard Thornkin vs Normal Forge 67-29, 72-22 before) |
+| Hard vs Hard, seeds 1-24 (864 games) | Forge-Thornkin 267-16 (5) **94 %**, Forge-Lumen 177-110 (1) **62 %**, Thornkin-Lumen 45-239 (4) **16 %**; 12 of 18 cells outside 30-70 % | Forge-Thornkin 146-142 **51 %**, Forge-Lumen 191-97 **66 %**, Thornkin-Lumen 137-148 (3) **48 %**; **3 of 18** cells outside 30-70 % (Forge-Lumen on Ember Basin 73 % and Tallow Drift 85 %, both outside before; Forge-Thornkin on Glass Verge 71 %). First version: Forge-Thornkin 136-150 (2) 48 %, Thornkin-Lumen 138-146 (4) 49 %, also 3 of 18 |
+| Hard vs Normal, seeds 1-8 (864 games) | Hard 779-80 (5) **90 %**; Forge 267-19 (2) 93 %, Thornkin 248-38 (2) 87 %, Lumen 264-23 (1) 92 % | Hard 792-67 (5) **92 %**; Forge 267-19 (2) **93 %**, Thornkin 262-25 (1) **91 %**, Lumen 263-23 (2) **92 %** (one Lumen win became a timeout: Lumen hard vs Forge normal 87-8 (1)). First version: Thornkin 244-43 (1) 85 % |
+| Hard Thornkin vs Normal, seeds 1-24 (864 games) | 752-101 (11) **87 %**: Forge 226-57 (5), Lumen 251-34 (3), Thornkin 275-10 (3) | 782-78 (4) **91 %**: Forge 251-35 (2), Lumen 253-35, Thornkin 278-8 (2). First version 734-126 (4) 85 % |
 | Easy vs Hard, seeds 1-4 (432 games) | Easy 1-427 (4) | Easy 1-427 (4) |
-| Normal vs Normal and Easy vs Normal, `--hash` | | byte-identical to the code before (`cmp`; 144 and 72 games) |
+| Normal vs Normal and Easy vs Normal, `--hash` | | byte-identical to the code before (`cmp`; 144 and 72 games), also a Deep Tier Normal run (36 games) and an 8-player Normal and Easy game on Cinder Saltire (2) |
 
 Per-map Hard vs Hard cells after (first faction's share; Ember Basin, Ashen Crossing, Kettle Yard, Tallow Drift,
-Pale Ford, Glass Verge): Forge-Thornkin 48, 63, 42, 35, 29, 69 %; Forge-Lumen 73, 58, 63, 85, 54, 65 %;
-Thornkin-Lumen 46, 48, 48, 46, 50, 54 %. Average length 10:33 (10:09 before); 6 timeouts (0.7 %; 10 before).
+Pale Ford, Glass Verge): Forge-Thornkin 40, 63, 50, 48, 33, 71 %; Forge-Lumen 73, 58, 63, 85, 54, 65 %;
+Thornkin-Lumen 40, 46, 46, 44, 52, 58 %. 3 timeouts (0.3 %; 10 before). The first version's cells: Forge-Thornkin
+48, 63, 42, 35, 29, 69 %, Thornkin-Lumen 46, 48, 48, 46, 50, 54 %; average length 10:33 (10:09 before).
 
 - **Forge-Lumen moved from 62 to 66 %** although neither faction's doctrine changed: Lumen's Wardens now pick targets
   by the melee rule. At 288 games the standard error is about 3 points, so this is at most a small shift; it stays
@@ -266,11 +291,9 @@ without the Thornkin doctrine (`aiTune { fxHard: false }`, a new whitelisted key
 21, 16 and 5 of 32, every Deepbriar row's marks within one band of the stand-in, and the three whole-campaign
 policies played exactly as before.
 
-**Hard Thornkin against Normal is about 2.5 points lower.** Thornkin Hard against Normal, both seat orders, the six
-maps, seeds 1-24 (864 games each): 752-101 (11) **88 %** before, 734-126 (4) **85 %** after (seeds 1-8 from the gate
-above, seeds 9-24 with `--first thorn`). The loss is against Normal Forge: 226-57 (5) before, 209-77 (2) after
-(79 → 73 %); against Normal Thornkin it is the same, against Normal Lumen 9 more losses over seeds 9-24 (161-31, 167-22 before). Normal does not focus fire, so
-the Skitters the doctrine gives up were worth more there. This is inside the 5-point allowance of `ADVANCED.md`
-11.2 but not the "unchanged or better" of the M2 row; it was accepted because the doctrine is what brings the Hard
-pairings to 50 % (a mix with 10 Skitters gave 29 % and 39 % against Hard). Forge and Lumen Hard against Normal are
-unchanged (267-19 and 263-23, before 267-19 and 264-23).
+**Hard against Normal.** With pacing against melee only, Hard Thornkin against Normal is better than before M2
+against every Normal faction (seeds 1-24, both seat orders, 864 games: 782-78 (4), 91 %, against 752-101 (11), 87 %;
+wins of 288 against Normal Forge 226 → 251, Normal Lumen 251 → 253, Normal Thornkin 275 → 278). The first version (pacing against every
+target) was 734-126 (4), 85 %, because waiting under Normal Forge's fire lost what the Skitters had won there. Forge
+and Lumen Hard against Normal are unchanged (seeds 1-8: 267-19 (2) and 263-23 (2), before 267-19 (2) and 264-23 (1);
+one Lumen win became a timeout: Lumen's Wardens use the melee rule).
