@@ -537,3 +537,32 @@ Thornkin-Lumen 58 → 77 %, Ember Basin Forge-Thornkin 67 → 40 %): at 100-150 
 the army more than they add. So they are a money trap early, not an exploit, and they stay open as the plan has
 them (`ADVANCED.md` 6). How to play says they are no bargain early. `BACKLOG.md`: re-run the variant with M4-M5
 content, and make them `tier: 3` if early research ever wins games.
+
+## 11. Patrol and Guard (AUTOMATION.md A1, 2026-12-23)
+
+A1 adds a player tool and changes no `data.js` number. Computer players never patrol, so AI-vs-AI win rates cannot
+move: the `aimatch --hash` runs below are byte-identical with the code before A1 (Normal and Hard, Classic and Deep
+Tier, Easy, 8 players), which is the proof that nothing in an ordinary game changed. The patrol numbers are the
+starting values of `AUTOMATION.md` 2.2-2.3, kept as `PATROL` in `src/sim/auto.js` (one place, like `data.js`):
+
+| Number | Value | Why |
+|---|---|---|
+| Route points | 2 to 8 | 2.1; a ninth is refused |
+| Leash | the unit's sight + 2 tiles around where it left the route | 2.2: one or two raiders taking turns cannot pull a patrol away (labs in `patrol.test.js`) |
+| Give-up, lockout | 2 s without being in range, then 3 s before the same target again | 2.2 |
+| Stuck | 6 s without coming 0.5 tile nearer: the point is skipped and the card says so | 2.2 |
+| Arrival | max(2 tiles, 0.6 tile x the square root of the group size) | the group's real arrival, never a starved field |
+| Waiting | unarmed members wait while an armed groupmate within 8 tiles fought in the last 2 ticks | 2.2 |
+| Engineer repair | within 6 tiles of the route, below 90 %, not hit in the last 3 s (guard: its ward always), 2 repairers per structure, 1 per machine, 20 s at most, then back to the route | 2.3 |
+| Ore floor | max(100, the ore the seat's walking builders still need) | 2.3; A2's ledgers will replace the walking-build count |
+| Guard | a unit ward is followed within 3 tiles; a structure ward's post is its sight; attackers of the ward are answered for 2 s after a hit | 2.4 |
+
+**Point budget** (`clamp(floor(cacheMax / (2 x seats)), 6, 16)` distinct tiles per player): 12 on every 2-player map
+(64x64 to 128x128, 48 cached fields), 6 with 4 players on Four Winds, 16 with 2 or 4 players on the 160x160 maps (160
+fields), 10 with 8 players on Cinder Saltire and Lantern Meres.
+
+**Path stats gate** (`scripts/stress.mjs --patrol` against `--paths`, Cinder Saltire, 8 seats, 600 measured ticks):
+every seat at its budget of 10 points (40 two-point routes, 160 units of each seat's first army type besides the 8-army clash)
+builds 96 flow fields with **0 starved** (55,675 cache hits); the same groups on 16 queued attack-moves between the
+same points build 100 with 1 starved (53,973 hits), on plain moves 100 with 2 starved. Gate (starved at most +10 %):
+met. The Deep Tier roster gives the same figures (it has no new unit before M4).

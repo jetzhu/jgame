@@ -23,6 +23,13 @@ the lobby, the public games list tags Deep Tier rooms, and the pause menu and re
 *Changelog (Deep Tier M3):* the Tech control is shown to everyone. The server has accepted a Deep Tier room from any
 host since the foundations (M1), when it changed nothing; it now brings the content above.
 
+**Patrol and Guard** (both tech settings, every faction): select units, press **P** (or the Patrol button; on touch,
+tap it) and click a point; hold Shift (Queue on touch) to add up to 8 points. Patrols walk back and forth or round a
+loop, fight what comes near within a short leash and go back to the route; a first point on a friendly unit or
+structure guards it instead. Forge Engineers on patrol or guard repair damaged machines and structures near the
+route while you have ore to spare. Routes show on selected units (Alt or Rings shows them all), and Army (F2) leaves
+patrolling units out. *Changelog (automation A1):* new; not in the tutorial, and computer players do not use it.
+
 **Maps:** 16 symmetric maps. Ember Basin, Ashen Crossing, Four Winds and the seven campaign maps hold 2 or 4
 players. Six larger maps hold 8 players, for free-for-all, 4v4 or four teams of two: Lantern Meres (144×144, home
 islands linked by causeways), The Sluiceworks (144×144, raised yards around a moated island), Cinder Saltire
@@ -53,7 +60,8 @@ Docs: [requirements](docs/REQUIREMENTS.md) · [design](docs/DESIGN.md) (architec
 AI, protocol, campaign modules) · [campaign design](docs/CAMPAIGN.md) (story, rules, battles, balance) ·
 [faction balance](docs/BALANCE.md) (skirmish win rates, every changed number and why) ·
 [test plan](docs/TEST_PLAN.md) · [backlog](docs/BACKLOG.md) · [Deep Tier plan](docs/ADVANCED.md) (advanced units,
-abilities and tier 3 behind a Classic / Deep Tier setting; M0-M3 done: foundations, Hard tactics, tier 3 and research).
+abilities and tier 3 behind a Classic / Deep Tier setting; M0-M3 done: foundations, Hard tactics, tier 3 and research) ·
+[automation plan](docs/AUTOMATION.md) (patrol, guard, base Autonomy; A1 Patrol and Guard done).
 
 ## Layout
 
@@ -62,6 +70,8 @@ src/sim/       the deterministic simulation (pure, integer-only, runs in browser
   game.js      createGame / applyCommand / step / hashGame: rules, orders, combat, economy, construction
   data.js      factions, units, structures, upgrades (all balance numbers; Deep Tier fields, inert in Classic)
   abilities.js Deep Tier abilities: castBlock (why a cast is refused); a skeleton until M4
+  auto.js      automation (docs/AUTOMATION.md): Patrol and Guard orders, route records, leash, point budget,
+               Engineer auto-repair
   maps.js      map generator (symmetric maps from small descriptions; 2, 4 or 8 players)
   path.js      flow-field pathfinding (Dial's bucket queue, computed lazily, LRU cache)
   ai.js        computer players (run inside the sim, so they are free in multiplayer)
@@ -78,7 +88,7 @@ src/client/    browser UI: main.js (screens, lobby), play.js (input, camera, loo
                terrain*.js / art*.js / fx*.js (procedural art: ground, units+structures+icons, effects),
                hud.js (minimap, panel, command card), vision.js (fog), session.js (local + lockstep net, resume),
                audio.js, gallery.js (debug art scenes), card.js (command card slots, the Salvage plan, the Rift Pulse button),
-               wallin.js (the wall-in warning and walled-in tip floods), ranges.js (range and sight rings, their
+               routes.js (patrol routes, guard tethers, status lines), wallin.js (the wall-in warning and walled-in tip floods), ranges.js (range and sight rings, their
                settings), palette.js (player colour checks: OKLab, colour blindness, faction accents)
                campaign: campaign.js (controller), campaign-flow.js (its pure parts), starmap.js (star map, target
                card, report), comms.js (radio panel, briefing, debrief), tutorial-ui.js (tutorial panel,

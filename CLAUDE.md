@@ -148,6 +148,10 @@ systemd unit, a `services.txt` line with a health URL, a Caddy `handle_path` rou
 - Computer players (`src/sim/ai.js`) run inside the sim and issue ordinary commands, so they cost nothing online and
   can take over a leaver's seat via the system command `[-1, {t:'ai', seat, level}]`. Balance is checked with
   AI-vs-AI games (`scripts/aimatch.mjs`, `test/ai.test.js`); retune `data.js` numbers with them, not by hand.
+- Automation (`docs/AUTOMATION.md`) lives in **`src/sim/auto.js`** (Patrol and Guard since A1: route records in
+  `players[s].routes`, leash, point budget, Engineer auto-repair; `src/client/routes.js` draws routes and status
+  lines). Its state is hashed only while it exists ("unused means identical"): a game that never patrols must keep
+  every recorded and `aimatch --hash` hash. `applyCommand`'s `source` ('you' | 'ai' | 'auto') is never read from a command.
 - Rendering: `render.js` orders the frame layers. Art is procedural and original, in `terrain*.js`, `art*.js` (units,
   structures, icons) and `fx*.js`. The host has no GPU (software raster), so expensive drawing is pre-rendered into
   caches and blitted. Avoid per-frame gradients, filters, shadowBlur and rotated full-screen blits.

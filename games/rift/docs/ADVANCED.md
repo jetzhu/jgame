@@ -1426,7 +1426,17 @@ host that is several hours per run. Budget 2-4 runs per content milestone.
     Hard vs Normal 93 / 89 / 92 % per Hard faction (Classic 93 / 90 / 92); W/A III in games over 14 minutes: Normal 83 %, Hard 58 %. Classic `aimatch --hash` byte-identical
     and Chapter 1 unchanged.
   The sim version changes, so the deploy ends running online games once (decision 13).
-- Next: automation A1 (patrol and guard, `AUTOMATION.md` 9), then M4.
+- **Automation A1 (Patrol and Guard): done 2026-12-23** (`AUTOMATION.md` 2, 6, 9; `src/sim/auto.js`,
+  `src/client/routes.js`). Patrol (key P, unit-card slot 8 as reserved in 8.1) and Guard (its first point on a
+  friendly) for every faction in Classic and Deep Tier; `applyCommand(game, seat, cmd, source)`; order codes 10 and
+  11; route records hashed only while they exist, so a game that never patrols hashes as before (650 `aimatch --hash`
+  games and the 26 Chapter 1 battles byte-identical with the code before). Engineer repair on patrol and guard with
+  the ore floor; Thornkin and Lumen workers only walk. Mouse (Shift-clicks, Esc, route and shield cursors), touch
+  (armed mode, Queue for numbered points, Stop patrol on the hold card, 44 px), routes, tethers and Alt/Rings view,
+  status lines, Army filter. Path stats gate met (0 starved), speed within ± 5 % (`TEST_PLAN.md` "A1 results").
+  Computer players do not patrol. Left for later: the siege and caster patrol rules (M4, M6), A2's ledgers for the
+  ore floor (`BACKLOG.md`). The sim version changes, so the deploy ends running online games once.
+- Next: M4.
 
 **Tooling added in M0-M4:** `aimatch --hash`; `aimatch --set` for `ABILITIES.x.y=`, `UPGRADES.x.y=` and
 `ZONES.x.y=`; `aimatch -v` prints casts per player, affordable casts per caster and units by type at minutes 8, 12

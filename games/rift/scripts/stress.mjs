@@ -1,6 +1,6 @@
 // Forced max-supply clash: the simulation's worst case for the performance gates of docs/ADVANCED.md 10.3.
 //   node scripts/stress.mjs [--map saltire] [--players 8] [--units 100] [--warm 40] [--ticks 200] [--runs 3]
-//                           [--roster classic|deep] [--seed 1] [--src DIR] [--no-prof] [--json]
+//                           [--roster classic|deep] [--seed 1] [--src DIR] [--no-prof] [--json] [--patrol | --paths [--moves]]
 // Every seat (factions cycle forge, thorn, lumen) gets an army of up to --units units (types of its faction taken in
 // turn, within the 200 supply limit, besides its start workers) placed 16 tiles from the map centre towards its start,
 // attack-moving to the centre. Nobody issues other commands (no computer players). After --warm ticks (the armies
@@ -17,7 +17,9 @@
 // near its start, patrolling 2-point routes on a ring 10-24 tiles around it until the seat's patrol point budget is
 // used up (10 points on an 8-player map of more than 128 squared). Run it with and without --patrol (and more --ticks,
 // e.g. 600, so routes run a few laps): the gate is the flow-field `stats` line (builds starved by the per-tick budget
-// may rise by at most 10 %) and the CPU time. --paths prints that line without --patrol too.
+// may rise by at most 10 %) and the CPU time. --paths is the run without patrols: the same groups walk the same two
+// points with 16 queued attack-moves (back and forth, fighting on the way) instead, so both runs move the same units
+// over the same ground; --paths --moves uses plain moves (no fighting) for that run.
 // --no-prof leaves the phase hook and the counters off (a copy without them measures without them anyway): use it for
 // every speed comparison against code older than the hook, or the hook's own cost counts against the new code.
 import path from 'node:path';
@@ -47,6 +49,7 @@ const profOn = !args.includes('--no-prof') && !!G.PHASE_HOOK;
 const PHASES = ['ai', 'structures', 'regen', 'units', 'separation', 'rest'];
 const patrol = args.includes('--patrol');
 const paths = patrol || args.includes('--paths');
+const moves = args.includes('--moves');
 
 /** the army unit types of a faction for the roster, in TYPES order */
 function armyTypes(faction) {
@@ -80,7 +83,7 @@ async function oneRun() {
     }
   }
   let patrollers = 0, routes = 0;
-  if (patrol) {
+  if (paths) {
     const A = await import(pathToFileURL(path.join(src, 'sim', 'auto.js')).href);
     const budget = A.pointBudget(g);
     for (const pl of g.players) {
@@ -95,8 +98,11 @@ async function oneRun() {
         const before = new Set(g.ents.map((e) => e.id));
         applyCommand(g, -1, { t: 'spawn', seat: pl.seat, type: t, n: 4, tx: ax, ty: ay });
         const ids = g.ents.filter((e) => !before.has(e.id) && e.owner === pl.seat).map((e) => e.id);
-        // the route starts at the group's centre (its spawn) and runs to the second point
-        applyCommand(g, pl.seat, { t: 'patrol', ids, x: bx * TILE + TILE / 2, y: by * TILE + TILE / 2 });
+        // the route starts at the group's centre (its spawn) and runs to the second point; without --patrol, plain
+        // moves back and forth between the same points
+        const wx = (x) => x * TILE + TILE / 2;
+        if (patrol) applyCommand(g, pl.seat, { t: 'patrol', ids, x: wx(bx), y: wx(by) });
+        else for (let k = 0; k < 16; k++) applyCommand(g, pl.seat, { t: moves ? 'move' : 'attack', ids, x: wx(k % 2 ? ax : bx), y: wx(k % 2 ? ay : by), q: k > 0 });
         if (ids.length && g.ents.find((e) => e.id === ids[0]).orders.length) { patrollers += ids.length; routes++; }
       }
     }
@@ -146,7 +152,7 @@ else {
   console.log(`  CPU ms per tick: median ${med.cpu.toFixed(3)} (runs ${all.map((r) => r.cpu.toFixed(3)).join(', ')}); worst tick ${med.worst.toFixed(1)} ms wall`);
   console.log(`  army units: ${med.spawned} placed, ${med.units0} -> ${med.units1}; shots ${med.shots}, deaths ${med.deaths} in ${ticks} ticks`);
   console.log('  per tick: ' + Object.entries(med.counters).map(([k, v]) => `${k} ${v}`).join(', ') + ' (statuses, delayed hits and zones are counted once those systems exist)');
-  if (med.patrollers) console.log(`  patrol load: ${med.patrollers} units on ${med.routes} routes`);
+  if (med.patrollers) console.log(`  ${patrol ? 'patrol load' : moves ? 'the same groups on plain moves' : 'the same groups on attack-moves'}: ${med.patrollers} units on ${med.routes} routes`);
   if (med.pstats) console.log('  flow fields: ' + Object.entries(med.pstats).map(([k, v]) => `${k} ${v}`).join(', ') + ` in ${ticks} ticks`);
   if (med.phases) console.log('  phases: ' + med.phases.map(([p, v]) => `${p} ${v.toFixed(1)} %`).join(', '));
   else console.log(`  phases: (${profOn || !G.PHASE_HOOK ? 'this simulation has no phase hook' : 'off: --no-prof'})`);

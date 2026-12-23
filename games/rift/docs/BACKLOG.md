@@ -2,14 +2,25 @@
 
 Known weaknesses to improve later. Newest first; move an item out when it is done.
 
-## Deep Tier (`docs/ADVANCED.md`; M0-M3 done 2026-12-22, automation A0 recorded)
+## Deep Tier (`docs/ADVANCED.md`; M0-M3 done 2026-12-22, automation A0 recorded, A1 done 2026-12-23)
 
 The foundations are in (tooling, effective types, generalised research and bonus damage, minimum range, the tech
 setting end to end); Classic plays and hashes exactly as before. M2 fixed Hard Thornkin (`BALANCE.md` 9), and A0
 reserved the automation orders and card slot (`AUTOMATION.md` 9). M3 added tier 3 and research (Crane Hall, Taproot,
 Lens Garden, Weapons and Armor III, six unit research items, the Advanced build page) and shows the Tech control to
-everyone as "Deep Tier (preview)" (`BALANCE.md` 10). Next: automation A1 (patrol, guard), then M4-M7 (content), then
-Chapter 2 of the campaign (`docs/CHAPTER2.md`, replaces M8). Open points from M0-M3:
+everyone as "Deep Tier (preview)" (`BALANCE.md` 10). Automation A1 added Patrol and Guard (`AUTOMATION.md` 2, 6;
+`src/sim/auto.js`). Next: M4-M7 (content), with A2 (Upkeep) when ready, then Chapter 2 of the campaign
+(`docs/CHAPTER2.md`, replaces M8). Open points from M0-M3 and A1:
+
+- **Patrol: siege units and casters are not special yet.** AUTOMATION.md 2.2 gives siege units (range + 1, never
+  chase) and support casters (step toward the wounded) their own patrol rules; neither role exists before M4/M6, so
+  A1 treats every armed unit alike. Add them with the units (AUTOMATION.md 9, the M4 and M6 rows).
+- **Patrol's ore floor counts only walking builds** (`committed` in `auto.js`: build orders not yet placed). A2's
+  ledgers (earmarks) replace it; until then a queued train or research does not raise the floor.
+- **Computer players never patrol or guard** (not needed by A1). A Hard base guard or a worker repair round could
+  use it later; it would change Hard's hashes, so it needs its own gate.
+- **Touch: a patrol route has no undo for one point.** A wrong tap with Queue on adds a point; the only fix is a new
+  route (or Stop). A "remove last point" on the mode bar would help if players ask.
 
 - **The Advanced button sits in slot 6, not 7** (`ADVANCED.md` 4.0 put the tower on 6 and Advanced on 7). In slot 6,
   where the air structure was, every other Classic structure keeps its slot and key in Deep Tier, which 4.0's own
