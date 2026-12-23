@@ -88,6 +88,7 @@ export function tutorialSetup(name = 'Commander') {
     ],
     scenario: {
       noPulse: true, // no Rift Pulse in the tutorial (docs/DESIGN.md 2.2.2)
+      noAuto: true, // no Patrol or Guard either (docs/AUTOMATION.md 7.2): the steps teach plain orders
       seats: [
         { start: 0, ore: 300, flux: 0, workers: 4, gather: false },
         { start: 1, ore: 0, flux: 0, workers: 0, pre: ['t_supply', 't_den'], units: [['t_skitter', 3, 'hold']] },

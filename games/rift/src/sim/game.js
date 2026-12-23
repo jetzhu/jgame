@@ -6,6 +6,7 @@ import { castBlock } from './abilities.js';
 import { getMap } from './maps.js';
 import { makePather, seatView, walkTile, walkAt, stepWalkable, setRect, nearestWalkable, getField, fieldDist, steerPoint, lineWalkable, INF } from './path.js';
 import { think as aiThink, newAi, AI_PERIOD } from './ai.js';
+import { bindAuto, patrolCmd, guardCmd, patrolStep, guardStep, autoRepairStop, sweepRoutes, hashRoutes } from './auto.js';
 
 export const CELL = 4 * TILE; // spatial hash cell (ai.js reads the hash too)
 const ACQUIRE_EVERY = 4;
@@ -49,6 +50,8 @@ export function createGame(setup) {
     winner: -1,
     scenarioSkipped: 0, // scenario entries that could not be applied (tests assert 0 for every campaign kit)
     noPulse: isObj(setup.scenario) && setup.scenario.noPulse === true, // the tutorial turns Rift Pulse off (2.2.2)
+    // the tutorial turns Patrol and Guard off (docs/AUTOMATION.md 7.2): the commands are refused, the button hidden
+    noAuto: isObj(setup.scenario) && setup.scenario.noAuto === true,
     P: makePather(map.w, map.h, map.tiles),
   };
   game.P.lazy = true; // fields survive grid changes that only open tiles (see path.js)
@@ -567,16 +570,21 @@ function releaseOrders(e) {
   if (e.inside) e.inside = false; // popped out by the extractor logic next tick
 }
 
-/** Apply a command from `seat` (-1 = system). Never throws on bad input. */
-export function applyCommand(game, seat, cmd) {
+/**
+ * Apply a command from `seat` (-1 = system). Never throws on bad input.
+ * source (docs/AUTOMATION.md 5.4): who gave it: 'you' (a player's own input: the logged lockstep path, the local game
+ * loop and tests; the default), 'ai' (a computer player or a caretaker), 'auto' (Easy's automatic workers). Only 'you'
+ * may ever take a unit away from a governed base (automation phase A2); it is never read from the command object.
+ */
+export function applyCommand(game, seat, cmd, source = 'you') {
   try {
-    applyCommandUnsafe(game, seat, cmd);
+    applyCommandUnsafe(game, seat, cmd, source);
   } catch {
     // malformed command: ignored (the simulation must stay in lockstep)
   }
 }
 
-function applyCommandUnsafe(game, seat, c) {
+function applyCommandUnsafe(game, seat, c, source) {
   if (!c || typeof c !== 'object' || game.over) return;
   if (seat === -1) {
     if (c.t === 'ai' && Number.isInteger(c.seat) && game.players[c.seat] && !game.players[c.seat].ai) {
@@ -632,6 +640,10 @@ function applyCommandUnsafe(game, seat, c) {
       return;
     case 'smart':
       return smart(game, seat, c, q);
+    case 'patrol': // docs/AUTOMATION.md 2.1, 8.1
+      return patrolCmd(game, seat, c, q);
+    case 'guard': // 2.4
+      return guardCmd(game, seat, c, q);
     case 'gather': {
       const tgt = isId(c.target) ? entity(game, c.target) : null;
       for (const e of ownUnits(game, seat, c.ids)) if (isWorker(e) && gatherable(game, seat, tgt)) giveOrder(e, { k: 'gather', target: tgt.id, ph: 0 }, q);
@@ -1169,7 +1181,7 @@ export function step(game) {
     if (!pl.ai || !pl.alive) continue;
     const period = (pl.ai.lv && pl.ai.lv.period) || AI_PERIOD[pl.ai.level] || 10;
     if ((game.tick + pl.seat * 3) % period === 0) {
-      aiThink(game, pl.seat, pl.ai, (cmd) => applyCommand(game, pl.seat, cmd));
+      aiThink(game, pl.seat, pl.ai, (cmd) => applyCommand(game, pl.seat, cmd, 'ai'));
     }
   }
   // 1b. automatic workers (a campaign seat kit's autoWorkers, CAMPAIGN.md 4.18)
@@ -1200,7 +1212,7 @@ export function step(game) {
     });
   }
   game.tick++;
-  if (game.tick % 20 === 0) { recount(game); checkVictory(game); }
+  if (game.tick % 20 === 0) { recount(game); checkVictory(game); sweepRoutes(game); }
   if (ph) ph('end');
 }
 
@@ -1229,7 +1241,7 @@ function autoWorkers(game, pl) {
   }
   if (!hub || n >= pl.autoW || hub.queue.length || pl.supply + TYPES[wt].supply + AUTO_ROOM > pl.supplyCap) return;
   if (!canTrain(game, pl.seat, hub, wt).ok) return;
-  applyCommand(game, pl.seat, { t: 'train', ids: [hub.id], type: wt });
+  applyCommand(game, pl.seat, { t: 'train', ids: [hub.id], type: wt }, 'auto');
 }
 
 function recount(game) {
@@ -1486,6 +1498,8 @@ function updateUnit(game, e) {
     case 'return': return returnCargo(game, e, o);
     case 'build': return build(game, e, o);
     case 'repair': return repair(game, e, o);
+    case 'patrol': return patrolStep(game, e, o); // docs/AUTOMATION.md 2.2
+    case 'guard': return guardStep(game, e, o); // 2.4
     default: nextOrder(e);
   }
 }
@@ -1868,6 +1882,8 @@ function build(game, e, o) {
 function repair(game, e, o) {
   const t = entity(game, o.target);
   if (!t || !canRepair(game, e, t)) { nextOrder(e); return; }
+  // an automatic repair (patrol, guard: docs/AUTOMATION.md 2.3) ends silently at its time-out or the ore floor
+  if (o.auto && autoRepairStop(game, e, o)) { nextOrder(e); return; }
   const T = TYPES[t.t];
   const reached = T.size ? moveToRect(game, e, t.tx, t.ty, T.size[0], T.size[1], tiles(0.6)) : (gap(e, t) <= tiles(0.6) || (moveTo(game, e, t.x, t.y, null, tiles(0.6) + T.radius), false));
   if (!reached) return;
@@ -1883,8 +1899,8 @@ function repair(game, e, o) {
 
 // ---------------------------------------------------------------- hashing
 
-// reserved: 9 cast (docs/ADVANCED.md 3.5), 10 patrol and 11 guard (docs/AUTOMATION.md 8.2); no other order takes them
-const ORDER_CODE = { move: 1, amove: 2, attack: 3, hold: 4, gather: 5, return: 6, build: 7, repair: 8 };
+// reserved: 9 cast (docs/ADVANCED.md 3.5); 10 patrol and 11 guard (docs/AUTOMATION.md 8.2)
+const ORDER_CODE = { move: 1, amove: 2, attack: 3, hold: 4, gather: 5, return: 6, build: 7, repair: 8, patrol: 10, guard: 11 };
 
 // Conditional hashing (docs/ADVANCED.md 10.2): state that Classic games never set is mixed in only when it is set, so
 // a Classic game hashes exactly as before Deep Tier. Each tag keeps one field apart from another with the same value.
@@ -1908,6 +1924,7 @@ export function hashGame(game) {
     if (p.ai) h = hmix(h, p.ai.rng.s);
     if (p.pulseReady) { h = hmix(h, 0x9e1500 + p.pulseUntil); h = hmix(h, p.pulseReady); } // only after a Rift Pulse
     for (let i = 0; i < EXTRA_UP.length; i++) h = mixIf(h, 0x0b0000 + i, p.up[EXTRA_UP[i]] || 0);
+    if (p.routes) h = hashRoutes(h, hmix, p); // patrol routes (docs/AUTOMATION.md 8.2), only while some exist
   }
   for (const e of game.ents) {
     h = hmix(h, e.id); h = hmix(h, e.x); h = hmix(h, e.y); h = hmix(h, e.hp); h = hmix(h, e.sh);
@@ -1915,6 +1932,12 @@ export function hashGame(game) {
       h = hmix(h, e.orders.length); if (e.orders[0]) h = hmix(h, ORDER_CODE[e.orders[0].k] || 0); h = hmix(h, e.carry);
       h = mixIf(h, 0x3100, e.minUntil);
       h = mixIf(h, 0x3101, FORM_CODE[e.t] || 0);
+      const o0 = e.orders[0];
+      if (o0) { // patrol, guard and their automatic repairs (docs/AUTOMATION.md 8.2): never set in a game without them
+        if (o0.k === 'patrol') h = mixIf(h, 0x3102, o0.gid);
+        else if (o0.k === 'guard') h = mixIf(h, 0x3103, o0.target);
+        else if (o0.auto) h = mixIf(h, 0x3104, o0.auto);
+      }
     }
     if (e.queue) { h = hmix(h, e.queue.length); h = hmix(h, e.qprog); h = hmix(h, e.prog); if (e.salv) h = hmix(h, 0x5a1000 + e.salv); }
     if (e.t === 'ore' || e.t === 'vent') h = hmix(h, e.amount);
@@ -1925,3 +1948,6 @@ export function hashGame(game) {
 export { TYPES, FACTIONS, UPGRADES, TILE, TPS };
 /** Internal constructors, exported for unit tests only (they bypass every rule check). */
 export const _test = { spawnUnit, spawnBuilding, kill, recount, engage, setT };
+
+// the internals the automation orders use (src/sim/auto.js), handed over once
+bindAuto({ entity, ownUnits, giveOrder, nextOrder, err, pt, moveTo, moveToRect, engage, gap, edgeDist, canHit, enemies, outOfReach, forNear, isWorker, canRepair });

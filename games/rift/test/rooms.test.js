@@ -410,6 +410,18 @@ test('cmd: salvage is an ordinary player command, relayed in the turn with the s
   assert.deepEqual(a.last('turn').c, [[0, { t: 'salvage', id: 42 }], [1, { t: 'salvage', id: 43 }]]);
 });
 
+test('cmd: patrol and guard (docs/AUTOMATION.md 8.1) are ordinary player commands, relayed in the turn with the sender seat', () => {
+  const { h, a, b } = started();
+  for (const t of ['patrol', 'guard']) assert.ok(!SYSTEM_CMDS.includes(t));
+  a.send({ t: 'cmd', c: { t: 'patrol', ids: [5, 6], x: 900, y: 1400, q: true } });
+  a.send({ t: 'cmd', c: { t: 'patrol', ids: [5, 6], x: 1900, y: 1400, add: 1 } });
+  b.send({ t: 'cmd', c: { t: 'guard', ids: [11], target: 12, q: false } });
+  assert.equal(a.last('error'), undefined);
+  assert.equal(b.last('error'), undefined);
+  h.advance(TURN_MS);
+  assert.deepEqual(a.last('turn').c, [[0, { t: 'patrol', ids: [5, 6], x: 900, y: 1400, q: true }], [0, { t: 'patrol', ids: [5, 6], x: 1900, y: 1400, add: 1 }], [1, { t: 'guard', ids: [11], target: 12, q: false }]]);
+});
+
 test('cmd: pulse (Rift Pulse) is an ordinary player command, relayed in the turn with the sender seat', () => {
   const { h, a, b } = started();
   assert.ok(!SYSTEM_CMDS.includes('pulse'));

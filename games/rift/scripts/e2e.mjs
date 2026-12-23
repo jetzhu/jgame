@@ -1109,6 +1109,177 @@ await step('pulse (Rift Pulse): P P on the hub spends 5000 ore, dots on the mini
     await js('window.__rift && window.__rift.S.ui && document.getElementById("menuQuit").click()').catch(() => {});
   }
 });
+// ---------------------------------------------------------------- Patrol and Guard (docs/AUTOMATION.md 2, 6)
+/** a screen point on open ground near world point (wx, wy), dx/dy tiles away, with nothing under it to pick */
+const groundNear = (dx, dy) => js(`(() => { const ui = ${U}, h = ${hubJS}; const v = ui.viewRect();
+  for (let r = 0; r < 6; r++) for (let k = -r; k <= r; k++) { const wx = h.x + (${dx} + k) * 256, wy = h.y + (${dy} + r) * 256; const [x, y] = ui.toScreen(wx, wy);
+    if (x < v.left + 40 || x > v.right - 40 || y < v.top + 40 || y > v.bottom - 40) continue;
+    const el = document.elementFromPoint(x, y); if (el && el.id === 'game' && !ui.pick(x, y, 'touch') && !ui.pick(x, y)) return [x, y]; }
+  return null; })()`);
+const patrolSent = (pred) => `window.__sent.some(c => c.t === 'patrol' && ${pred})`;
+await step('patrol and guard by keyboard and mouse (AUTOMATION.md 6.1): P and a click, Shift-clicks make a 3-point route, P on the hub guards, Esc, the status line, Alt shows every route, F2 skips patrols', async () => {
+  await chrome.send('Emulation.setDeviceMetricsOverride', { width: 1400, height: 850, deviceScaleFactor: 1, mobile: false });
+  const S = 'window.__rift.S', G = `${S}.session.game`, UI = `${S}.ui`;
+  try {
+    await chrome.send('Page.navigate', { url: 'about:blank' });
+    await sleep(300);
+    await open('#debug');
+    await waitFor('window.__rift && !document.getElementById("home").hidden', 10000, 'home page');
+    await js(`localStorage.setItem('rift.faction', 'forge'); localStorage.setItem('rift.map', 'duel')`);
+    await js(`(() => { const R = window.__rift; R.SK.rows = null; R.SK.map = 'duel'; R.SK.tech = 'classic'; R.openSkirmish(); R.startSkirmish(); })()`);
+    await waitFor(`${S}.session && ${G}.tick > 20 && !document.getElementById("hud").hidden`, 15000, 'skirmish on Ember Basin');
+    await js(`(() => { const g = ${G}; for (const p of g.players) if (p.seat !== ${S}.session.seat) p.ai = null;
+      window.__sent = []; const s0 = ${S}.session.send.bind(${S}.session); ${S}.session.send = (c) => { window.__sent.push(c); s0(c); }; })()`);
+    await js(`(() => { const ws = ${workersJS}, h = ${hubJS}; ${UI}.setSelection(ws.slice(0, 2).map(e => e.id)); ${UI}.centerOn(h.x + 3 * 256, h.y + 3 * 256); })()`);
+    await sleep(300);
+    if (!(await js(`${UI}.hud.slots[8] && ${UI}.hud.slots[8].name === 'Patrol' && document.querySelector('#card .cmd[data-i="8"] kbd').textContent === 'P' && !!document.querySelector('#card .cmd[data-i="8"] img')`))) throw new Error('no Patrol button (slot 8, P, an icon) on the Engineers card');
+    // P and one click: a 2-point route from the group to the point, the mode ends
+    const a = await groundNear(7, 2);
+    if (!a) throw new Error('no free ground');
+    await key('p');
+    await waitFor(`${UI}.mode && ${UI}.mode.k === 'patrol'`, 2000, 'P arms Patrol');
+    if (!(await alertSays('/Patrol: click points \\(Shift adds more\\)/'))) throw new Error('no Patrol line');
+    await mouse('mouseMoved', a[0], a[1]);
+    await sleep(80);
+    if (!/^url\("?data:image\/png/.test(await js(`${UI}.canvas.style.cursor`))) throw new Error(`cursor ${await js(`${UI}.canvas.style.cursor`)}`);
+    await mouse('mousePressed', a[0], a[1]);
+    await mouse('mouseReleased', a[0], a[1]);
+    await waitFor(`${patrolSent('!c.add && !c.q && c.ids.length === 2')}`, 2000, 'patrol sent');
+    if (await js(`${UI}.mode`)) throw new Error('the mode stayed armed after one click');
+    // Shift held: three clicks make the route (a new route of 3 points after the group's centre), releasing Shift ends it
+    const b = await groundNear(2, 7), c = await groundNear(-4, 6);
+    await js('window.__sent.length = 0');
+    await key('p');
+    await waitFor(`${UI}.mode && ${UI}.mode.k === 'patrol'`, 2000, 'P arms Patrol again');
+    await chrome.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Shift', modifiers: 8 });
+    for (const p of [b, c, a]) {
+      await mouse('mouseMoved', p[0], p[1], 'left', { modifiers: 8 });
+      await mouse('mousePressed', p[0], p[1], 'left', { modifiers: 8 });
+      await mouse('mouseReleased', p[0], p[1], 'left', { modifiers: 8 });
+      await sleep(80);
+    }
+    if (!(await js(`${UI}.mode && ${UI}.mode.k === 'patrol' && ${UI}.mode.pts === 4`))) throw new Error(`Shift-clicks: mode ${JSON.stringify(await js(`${UI}.mode`))}`);
+    await chrome.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Shift' });
+    await waitFor(`!${UI}.mode`, 2000, 'releasing Shift ends the route');
+    const sent = await js(`window.__sent.filter(c => c.t === 'patrol').map(c => (c.q ? 'q' : '') + (c.add ? 'add' : 'new'))`);
+    if (sent.join() !== 'qnew,add,add') throw new Error(`sent ${sent}`);
+    await waitFor(`(() => { const w = ${workersJS}[0]; const o = w.orders.find(o => o.k === 'patrol'); const R = o && ${G}.players[${S}.session.seat].routes[o.gid]; return R && R.pts.length === 4; })()`, 3000, 'a 4-point route in the game');
+    // the status line on the unit card
+    await js(`${UI}.setSelection([${workersJS}[0].id])`);
+    await waitFor(`/Patrol · 4 points · /.test(document.getElementById('panel').textContent)`, 3000, 'status line');
+    // Guard: the first click on the Command Yard
+    await js(`(() => { window.__sent.length = 0; ${UI}.setSelection([${workersJS}[2].id]); })()`);
+    await sleep(200);
+    await key('p');
+    await waitFor(`${UI}.mode && ${UI}.mode.k === 'patrol'`, 2000, 'P arms Patrol on a third Engineer');
+    const hs = await js(`(() => { const h = ${hubJS}; return ${UI}.toScreen(h.x, h.y); })()`);
+    await mouse('mouseMoved', hs[0], hs[1]);
+    await sleep(80);
+    await mouse('mousePressed', hs[0], hs[1]);
+    await mouse('mouseReleased', hs[0], hs[1]);
+    await waitFor(`window.__sent.some(c => c.t === 'guard' && c.target === ${hubJS}.id)`, 2000, 'guard on the Command Yard');
+    if (await js(`window.__sent.some(c => c.t === 'patrol')`)) throw new Error('the click on the hub also sent a patrol');
+    await waitFor(`/Guarding Command Yard · /.test(document.getElementById('panel').textContent)`, 3000, 'guard status line');
+    // Esc leaves the mode
+    await key('p');
+    await waitFor(`${UI}.mode && ${UI}.mode.k === 'patrol'`, 2000, 'P arms');
+    await key('Escape');
+    await waitFor(`!${UI}.mode`, 2000, 'Esc disarms');
+    // Alt with nothing selected: every own route and tether
+    await js(`${UI}.setSelection([])`);
+    await chrome.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Alt', modifiers: 1 });
+    await sleep(300);
+    const alt = await js(`${UI}.renderer.routeStat`);
+    await shot('patrol-alt');
+    await chrome.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Alt' });
+    await sleep(300);
+    const off = await js(`${UI}.renderer.routeStat`);
+    if (!(alt.routes >= 1 && alt.tethers >= 1)) throw new Error(`Alt routes ${JSON.stringify(alt)}`);
+    if (off.routes || off.tethers) throw new Error(`routes without Alt or a selection ${JSON.stringify(off)}`);
+    // F2 (Army) leaves patrolling units out and says so
+    await js(`(() => { const S = ${S}, h = ${hubJS}; S.session.system({ t: 'spawn', seat: S.session.seat, type: 'f_rifle', n: 5, tx: h.tx + 4, ty: h.ty + 6 }); })()`);
+    await waitFor(`${G}.ents.filter(e => !e.dead && e.t === 'f_rifle').length === 5`, 3000, 'riflemen');
+    await js(`(() => { const rs = ${G}.ents.filter(e => !e.dead && e.t === 'f_rifle'), h = ${hubJS}; ${S}.session.send({ t: 'patrol', ids: rs.slice(0, 2).map(e => e.id), x: h.x + 2560, y: h.y }); })()`);
+    await sleep(400);
+    await key('F2');
+    await waitFor(`${UI}.sel.length === 3`, 2000, 'F2 selects the 3 riflemen not on patrol');
+    if (!(await alertSays('/Army: 3 units \\(2 on patrol or guard\\)/'))) throw new Error('no Army count line');
+    await shot('patrol-mouse');
+  } finally {
+    await chrome.send('Emulation.clearDeviceMetricsOverride');
+    await js('window.__rift && window.__rift.S.ui && document.getElementById("menuQuit").click()').catch(() => {});
+  }
+});
+/** Patrol and Guard by touch (AUTOMATION.md 6.2, TOUCH.md 3.3, 4.3) on a phone or an iPad */
+async function patrolTouchRun(width, height, name) {
+  await bootTouch(width, height, [1, 2, 3]);
+  try {
+    await js(`(() => { const ws = ${workersJS}, h = ${hubJS}; ${U}.setSelection(ws.slice(0, 2).map(e => e.id)); ${U}.centerOn(h.x + 3 * 256, h.y + 3 * 256); })()`);
+    await sleep(300);
+    const r8 = await rectOf('#card .cmd[data-i="8"]');
+    if (!r8 || r8[2] < 44 || r8[3] < 44) throw new Error(`Patrol button ${JSON.stringify(r8)} (44 px at least)`);
+    // armed: the mode bar names it; a tap on ground patrols there and the mode ends (Queue off)
+    await tapEl('#card .cmd[data-i="8"]');
+    await waitFor(`${U}.mode && ${U}.mode.k === 'patrol'`, 2000, 'Patrol armed');
+    await sleep(150);
+    if (!/^Patrol: tap points · first tap on a friendly guards it/.test(await modeBarText())) throw new Error(`mode bar "${await modeBarText()}"`);
+    const a = await groundNear(7, 2);
+    if (!a) throw new Error('no free ground');
+    await tap(a[0], a[1]);
+    await waitFor(`${patrolSent('!c.add && !c.q')}`, 2000, 'patrol by a tap');
+    await waitFor(`!${U}.mode`, 2000, 'the mode ends after one tap with Queue off');
+    if (!(await alertSays('/Patrol to here/'))) throw new Error('no "Patrol to here"');
+    // Queue on: the mode stays armed, every tap adds a numbered point; ✕ ends it
+    const b = await groundNear(2, 7), c = await groundNear(-4, 6);
+    await js('window.__sent.length = 0');
+    await tapEl('#queueBtn');
+    await waitFor(`${U}.queue`, 1000, 'Queue on');
+    await tapEl('#card .cmd[data-i="8"]');
+    await waitFor(`${U}.mode && ${U}.mode.k === 'patrol'`, 2000, 'Patrol armed with Queue');
+    for (const p of [b, c, a]) { await tap(p[0], p[1]); await sleep(150); }
+    if (!(await js(`${U}.mode && ${U}.mode.k === 'patrol'`))) throw new Error('the mode did not stay armed with Queue on');
+    const sent = await js(`window.__sent.filter(c => c.t === 'patrol').map(c => (c.q ? 'q' : '') + (c.add ? 'add' : 'new'))`);
+    if (sent.join() !== 'qnew,add,add') throw new Error(`sent ${sent}`);
+    await sleep(300);
+    const rs = await js(`${U}.renderer.routeStat`);
+    if (!(rs.routes >= 1)) throw new Error(`route not drawn ${JSON.stringify(rs)}`);
+    await shot(`patrol-touch-${name}`);
+    await tapEl('#modeX');
+    await waitFor(`!${U}.mode`, 2000, '✕ ends the route');
+    await tapEl('#clearBtn'); // Queue off (and the selection kept or cleared: set it again below)
+    await waitFor(`!${U}.queue`, 1000, 'Queue off');
+    // Guard: the first tap on a friendly (the Command Yard), Queue off
+    await js(`(() => { window.__sent.length = 0; ${U}.setSelection([${workersJS}[2].id]); })()`);
+    await sleep(200);
+    await tapEl('#card .cmd[data-i="8"]');
+    await waitFor(`${U}.mode && ${U}.mode.k === 'patrol'`, 2000, 'Patrol armed for a guard');
+    const hs = await js(`(() => { const h = ${hubJS}; return ${U}.toScreen(h.x, h.y); })()`);
+    await tap(hs[0], hs[1]);
+    await waitFor(`window.__sent.some(c => c.t === 'guard' && c.target === ${hubJS}.id)`, 2000, 'guard by a tap on the hub');
+    if (!(await alertSays('/Guard Command Yard/'))) throw new Error('no "Guard Command Yard"');
+    // hold card on a patrolling Engineer: its status line and Stop patrol
+    await sleep(400);
+    const w0 = await js(`(() => { const w = ${workersJS}[0]; ${U}.setSelection([w.id]); ${S_PAUSE}; ${U}.centerOn(w.x, w.y); return ${U}.toScreen(w.x, w.y); })()`);
+    await sleep(250);
+    await hold(w0[0], w0[1], 600);
+    await touch('touchEnd', []);
+    await sleep(250);
+    const hc = await js(`[!document.getElementById('inspect').hidden, document.getElementById('inspect').dataset.kind, [...document.querySelectorAll('#inspect [data-a]')].map(b => b.dataset.a + ':' + b.textContent).join(), document.getElementById('inspect').textContent]`);
+    if (!hc[0] || hc[1] !== 'hold' || !/stopPatrol:Stop patrol/.test(hc[2]) || !/Patrol · 4 points/.test(hc[3])) throw new Error(`hold card ${JSON.stringify(hc)}`);
+    const sb = await rectOf('#inspect [data-a="stopPatrol"]');
+    if (sb[3] < 44) throw new Error(`Stop patrol is ${sb[3]} px high`);
+    await shot(`patrol-hold-${name}`);
+    await js('window.__sent.length = 0');
+    await tapEl('#inspect [data-a="stopPatrol"]');
+    await waitFor(`window.__sent.some(c => c.t === 'stop' && c.ids.includes(${workersJS}[0].id))`, 2000, 'Stop patrol sends stop');
+    await js('window.__rift.S.session.paused = false');
+  } finally {
+    await endTouch();
+  }
+}
+const S_PAUSE = 'window.__rift.S.session.paused = true';
+await step('touch: Patrol and Guard on a phone (AUTOMATION.md 6.2): the armed mode, one tap, Queue for more points, ✕, a tap on the hub guards, the hold card with Stop patrol (phone landscape)', () => patrolTouchRun(844, 390, 'phone'));
+await step('touch: Patrol and Guard on an iPad (AUTOMATION.md 6.2): the same by touch (iPad landscape)', () => patrolTouchRun(1180, 820, 'ipad'));
 await step('touch: the Deep Tier build pages and research on a phone (TOUCH.md 4.2): Build, Advanced, the Crane Hall placed with ✓, Back and Clear step back one page, research by hold and tap', async () => {
   for (const [w, h] of [[844, 390], [390, 844]]) {
     await bootTouch(w, h, [1, 2, 3], 'duel', 'deep');

@@ -758,3 +758,9 @@ html.touchui[data-layout="phoneL"] #menuQuit { grid-column: 2; margin: 0; }
 html.touchui[data-layout="phoneL"] #ringRow { grid-column: 1; grid-row: 6; margin: 0; }
 html.touchui[data-layout="phoneL"] #sightRow { grid-column: 2; grid-row: 6; margin: 0; }
 html.touchui[data-layout="phoneL"] #ctlRow > span { display: none; }
+/* Patrol and Guard (docs/AUTOMATION.md 2.6): the status line of a unit card, the glyphs of the selection panel */
+.stat.auto { color: #bfe3ff; }
+.stat.auto[data-auto="guard"] { color: #a9d4ff; }
+.mini-unit .ag { position: absolute; left: 1px; top: 1px; min-width: 13px; height: 13px; line-height: 13px; font-size: 11px; font-style: normal;
+  text-align: center; border-radius: 7px; background: rgba(6,12,20,0.85); color: #fff3b0; border: 1px solid rgba(232,244,255,0.6); pointer-events: none; }
+.mini-unit .ag.guard { color: #a9d4ff; }

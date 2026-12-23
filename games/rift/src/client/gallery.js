@@ -13,7 +13,8 @@ const at = (t) => t * TILE + TILE / 2;
  *  salvage (structures of every faction mid-countdown, live), through (workers crossing their own structures, live),
  *  teams (all eight player colours, one row each: every unit of every faction and two structures per faction, one
  *  of them being built), teams-far (the same at the farthest zoom); `@map` picks the map (theme) for teams, e.g.
- *  teams@saltire; game8 and game8-far (an 8-player game four minutes in, armies meeting in the middle; @map as for teams) */
+ *  teams@saltire; patrol and patrol-far (patrol routes, guard tethers and an Engineer repair round, selected, live);
+ *  game8 and game8-far (an 8-player game four minutes in, armies meeting in the middle; @map as for teams) */
 export function gallerySession(scene) {
   const [name, mapArg] = scene.split('@');
   if (name === 'game8' || name === 'game8-far') return game8(name === 'game8-far', mapArg);
@@ -174,6 +175,35 @@ export function gallerySession(scene) {
       applyCommand(g, seat, { t: 'attack', ids, x: at(61), y: at(44) });
     }
     Object.assign(view, { x: at(61), y: at(44), zoom: scene === 'far' ? 14 : 36 });
+  } else if (scene === 'patrol' || scene === 'patrol-far') {
+    // Patrol and Guard on screen (docs/AUTOMATION.md 2.6), runs live and selected so the routes show: a Forge squad
+    // on a 4-point loop, Thornkin on a 2-point back-and-forth, Lumen on a 3-point loop, two guards tethered to a
+    // Walker, and Engineers on a repair round past a damaged turret
+    const squad = (owner, t, n, cx, cy) => {
+      const ids = [];
+      for (let k = 0; k < n; k++) ids.push(_test.spawnUnit(g, t, owner, at(cx + (k % 3) * 1.1), at(cy + Math.floor(k / 3) * 1.1)).id);
+      return ids;
+    };
+    const route = (owner, ids, pts) => {
+      applyCommand(g, owner, { t: 'patrol', ids, x: at(pts[0][0]), y: at(pts[0][1]), q: true });
+      for (const [x, y] of pts.slice(1)) applyCommand(g, owner, { t: 'patrol', ids, x: at(x), y: at(y), add: 1 });
+    };
+    const sel = [];
+    const a = squad(0, 'f_rifle', 6, 44, 30); route(0, a, [[54, 30], [54, 38], [44, 38]]); sel.push(...a);
+    const b = squad(1, 't_skitter', 5, 60, 30); route(1, b, [[72, 30]]); sel.push(...b);
+    const c = squad(2, Object.values(TYPES).find((T) => T.faction === 'lumen' && T.kind === 'unit' && !T.tags.includes('worker')).id, 4, 62, 40);
+    route(2, c, [[72, 44], [64, 48]]); sel.push(...c);
+    const w = _test.spawnUnit(g, 'f_walker', 0, at(48), at(46));
+    w.orders.push({ k: 'hold' });
+    const gd = squad(0, 'f_rifle', 2, 46, 48);
+    applyCommand(g, 0, { t: 'guard', ids: gd, target: w.id });
+    sel.push(...gd);
+    const tur = _test.spawnBuilding(g, 'f_turret', 0, 40, 42, true);
+    tur.hp = Math.floor(tur.hp / 3);
+    g.players[0].ore = 2000;
+    const en = squad(0, 'f_worker', 2, 38, 46); route(0, en, [[38, 36]]); sel.push(...en);
+    _test.recount(g);
+    Object.assign(view, { x: at(55), y: at(39), zoom: scene === 'patrol-far' ? 14 : 30, sel });
   } else if (scene === 'base') {
     // the forge player's start, a few minutes in, with workers mining (runs live)
     const p = g.players[0];

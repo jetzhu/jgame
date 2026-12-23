@@ -27,6 +27,11 @@ function played(setup, ticks) {
       if (ws.length && ore) s.send({ t: 'gather', ids: ws.map((e) => e.id), target: ore.id });
     }
     if (i === 200) s.send({ t: 'train', ids: [g.ents.find((e) => e.owner === 0 && e.t === 'f_hub').id], type: 'f_worker' });
+    // Patrol and Guard (docs/AUTOMATION.md 8.5): a route with a following point, and a guard on the main base
+    const ws = g.ents.filter((e) => !e.dead && e.owner === 0 && e.t === 'f_worker');
+    if (i === 300 && ws.length > 2) s.send({ t: 'patrol', ids: [ws[0].id, ws[1].id], x: ws[0].x + 1500, y: ws[0].y, q: true });
+    if (i === 301 && ws.length > 2) s.send({ t: 'patrol', ids: [ws[0].id, ws[1].id], x: ws[0].x + 1500, y: ws[0].y + 1500, add: 1 });
+    if (i === 320 && ws.length > 2) s.send({ t: 'guard', ids: [ws[2].id], target: g.ents.find((e) => e.owner === 0 && e.t === 'f_hub').id });
     s.tick();
   }
   return s;

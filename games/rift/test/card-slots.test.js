@@ -243,3 +243,31 @@ test('Deep Tier types stay off the card in a Classic game (train and build lists
     TYPES.f_hawk.deep = 0;
   }
 });
+
+test('Patrol (docs/AUTOMATION.md 6, ADVANCED.md 8.1): slot 8, key P, on every unit card of every faction; the Forge worker card holds exactly 9; no key twice; hidden in the tutorial', () => {
+  for (const f of FACTION_IDS) for (const tech of ['classic', 'deep']) {
+    const g = newGame({ factions: [f, f] });
+    g.tech = tech;
+    const ws = units(g, 0);
+    const types = Object.keys(TYPES).filter((t) => TYPES[t].faction === f && TYPES[t].kind === 'unit' && (!TYPES[t].deep || tech === 'deep'));
+    for (const t of types) {
+      const sel = [{ ...ws[0], t, orders: [] }];
+      const slots = cardSlots(g, 0, sel, null, null);
+      assert.equal(slots[8] && slots[8].name, 'Patrol', `${t}: Patrol in slot 8`);
+      assert.equal(slots[8].hotkey, 'P');
+      assert.equal(slots[8].mode, 'patrol');
+      assert.equal(slots[8].iconAction, 'patrol');
+      const keys = slots.filter(Boolean).map((s) => s.hotkey);
+      assert.equal(new Set(keys).size, keys.length, `${t}: ${keys.join()}`);
+    }
+    // a mixed selection (workers and army) shows Patrol too
+    assert.equal(cardSlots(g, 0, [ws[0], { ...ws[0], t: types.find((t) => !TYPES[t].tags.includes('worker')) }], null, null)[8].name, 'Patrol');
+    if (f === 'forge') assert.equal(filled(cardSlots(g, 0, ws, null, null)).length, 9, 'the Forge worker card: 9 buttons');
+  }
+  const ui = { setMode(m) { this.m = m; } };
+  const g = newGame();
+  cardSlots(g, 0, units(g, 0), null, null, ui)[8].act();
+  assert.deepEqual(ui.m, { k: 'patrol', pts: 0 });
+  g.noAuto = true;
+  assert.equal(cardSlots(g, 0, units(g, 0), null, null)[8], null, 'noAuto (the tutorial) hides it');
+});

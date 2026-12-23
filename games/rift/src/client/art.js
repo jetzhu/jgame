@@ -534,7 +534,8 @@ function badge(g, n, fn, low = false) {
 /**
  * data URL of a command icon that is no type (cached): 'up:<type>' is a research that improves a unit type (the
  * unit with an upward chevron badge, bottom-left); 'adv:<type>' is the Advanced build page (its tier-3 structure, smaller, with a
- * right-pointing chevron badge); 'pulse' is the Rift Pulse, a small team-coloured core with
+ * right-pointing chevron badge); 'patrol' is Patrol and Guard (a looping route of three waypoints with chevrons and a
+ * team-coloured walker); 'pulse' is the Rift Pulse, a small team-coloured core with
  * three widening arcs of light around it and four faint dots in the arcs (positions found, not what is there).
  * Drawn once per colour, supersampled like the type icons.
  */
@@ -559,6 +560,52 @@ export function actionIconURL(action, color, size = 64) {
       else { g.moveTo(bx - r * 0.25, by - r * 0.5); g.lineTo(bx + r * 0.3, by); g.lineTo(bx - r * 0.25, by + r * 0.5); }
       g.stroke();
     }, kind === 'up'); // a research badge sits bottom-left: a locked button's lock is top-right, the cost bottom-right
+  } else if (action === 'patrol') {
+    // a looping route over the ground: three waypoints on a rounded track (flattened like the ground plane), light
+    // chevrons showing the way round and a small team-coloured marker walking it
+    g.fillStyle = 'rgba(0,0,0,0.3)';
+    g.beginPath(); g.ellipse(cx, cy + n * 0.06, n * 0.38, n * 0.2, 0, 0, TAU); g.fill();
+    const P = [[cx - n * 0.3, cy - n * 0.14], [cx + n * 0.32, cy - n * 0.02], [cx - n * 0.14, cy + n * 0.24]];
+    const loop = () => {
+      g.beginPath();
+      for (let k = 0; k < 3; k++) {
+        const a = P[k], b = P[(k + 1) % 3], c = P[(k + 2) % 3];
+        const m1 = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], m2 = [(b[0] + c[0]) / 2, (b[1] + c[1]) / 2];
+        if (k === 0) g.moveTo(m1[0], m1[1]);
+        g.quadraticCurveTo(b[0], b[1], m2[0], m2[1]);
+      }
+      g.closePath();
+    };
+    loop(); g.strokeStyle = 'rgba(6,12,20,0.85)'; g.lineWidth = n * 0.11; g.stroke();
+    loop(); g.strokeStyle = css(tint(color, 0.35)); g.lineWidth = n * 0.05; g.stroke();
+    // dashes of light on the track
+    g.setLineDash([n * 0.05, n * 0.07]);
+    loop(); g.strokeStyle = 'rgba(240,248,255,0.85)'; g.lineWidth = n * 0.018; g.stroke();
+    g.setLineDash([]);
+    for (const [x, y] of P) {
+      g.fillStyle = 'rgba(6,12,20,0.9)';
+      g.beginPath(); g.arc(x, y, n * 0.065, 0, TAU); g.fill();
+      g.fillStyle = '#f4f8ff';
+      g.beginPath(); g.arc(x, y, n * 0.04, 0, TAU); g.fill();
+    }
+    // chevrons on two legs, pointing round the loop
+    for (const k of [0, 1]) {
+      const a = P[k], b = P[(k + 1) % 3];
+      const mx = (a[0] + b[0]) / 2, my = (a[1] + b[1]) / 2, L = Math.hypot(b[0] - a[0], b[1] - a[1]);
+      const ux = (b[0] - a[0]) / L, uy = (b[1] - a[1]) / L, r = n * 0.07;
+      for (const [col, lw] of [['rgba(6,12,20,0.85)', n * 0.07], ['#fff3b0', n * 0.032]]) {
+        g.strokeStyle = col; g.lineWidth = lw; g.lineCap = 'round'; g.lineJoin = 'round';
+        g.beginPath();
+        g.moveTo(mx - ux * r - uy * r, my - uy * r + ux * r); g.lineTo(mx + ux * r * 0.4, my + uy * r * 0.4); g.lineTo(mx - ux * r + uy * r, my - uy * r - ux * r);
+        g.stroke();
+      }
+    }
+    // the walker: a squat team-coloured diamond on the third leg
+    const wx = (P[2][0] + P[0][0]) / 2, wy = (P[2][1] + P[0][1]) / 2 - n * 0.02, wr = n * 0.075;
+    g.fillStyle = 'rgba(6,12,20,0.9)';
+    g.beginPath(); g.moveTo(wx, wy - wr * 1.6); g.lineTo(wx + wr * 1.3, wy); g.lineTo(wx, wy + wr * 1.1); g.lineTo(wx - wr * 1.3, wy); g.closePath(); g.fill();
+    g.fillStyle = css(tint(color, 0.1));
+    g.beginPath(); g.moveTo(wx, wy - wr * 1.2); g.lineTo(wx + wr * 0.95, wy); g.lineTo(wx, wy + wr * 0.75); g.lineTo(wx - wr * 0.95, wy); g.closePath(); g.fill();
   } else if (action === 'pulse') {
     // ground shadow and the core: a squat team-coloured crystal with a lit top face
     g.fillStyle = 'rgba(0,0,0,0.35)';

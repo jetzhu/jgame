@@ -22,6 +22,8 @@ import { laneMode } from './lane.js';
 import { createWallCheck } from './wallin.js';
 import { salvageWords, armorName } from './card.js';
 import { loadRingPrefs, saveRingPrefs, ringLayers, knownTowers, towerReaching } from './ranges.js';
+import { autoOrder } from './routes.js';
+import { ROUTE_MAX } from '../sim/auto.js';
 
 const EDGE = 10;
 const MAX_PIXELS = 2.6e6; // backing-store cap on the touch UI (TOUCH.md 6.6)
@@ -50,6 +52,36 @@ const $ = (id) => document.getElementById(id);
 /** the touch HUD elements a battle owns; hidden again when it ends */
 const TOUCH_BITS = ['modeBar', 'placeBar', 'inspect', 'selMenu', 'coach'];
 const storage = () => { try { return typeof localStorage !== 'undefined' ? localStorage : null; } catch { return null; } };
+/** the mode bar line of Patrol with a mouse (docs/AUTOMATION.md 6.1) */
+export const PATROL_HINT = 'Patrol: click points (Shift adds more) · first click on a friendly guards it';
+/**
+ * The mouse cursors of Patrol mode (2.6): a route (a dashed loop with an arrow) over ground, a shield over a friendly
+ * unit or structure while the first point would make it Guard. Drawn once into a data URL.
+ */
+const cursors = {};
+function patrolCursor(kind) {
+  if (cursors[kind] !== undefined) return cursors[kind];
+  let url = '';
+  try {
+    const c = document.createElement('canvas');
+    c.width = c.height = 32;
+    const g = c.getContext('2d');
+    g.lineCap = 'round'; g.lineJoin = 'round';
+    const both = (fn) => { fn(); g.strokeStyle = '#05080c'; g.lineWidth = 4; g.stroke(); fn(); g.strokeStyle = '#e8f4ff'; g.lineWidth = 1.8; g.stroke(); };
+    // the hot spot: a small cross at (8, 8)
+    both(() => { g.beginPath(); g.moveTo(8, 2); g.lineTo(8, 14); g.moveTo(2, 8); g.lineTo(14, 8); });
+    if (kind === 'guard') {
+      both(() => { g.beginPath(); g.moveTo(22, 13); g.lineTo(29, 15); g.lineTo(28, 23); g.quadraticCurveTo(26, 28, 22, 30); g.quadraticCurveTo(18, 28, 16, 23); g.lineTo(15, 15); g.closePath(); });
+      g.fillStyle = 'rgba(106,184,255,0.85)'; g.fill();
+    } else {
+      both(() => { g.beginPath(); g.ellipse(22, 22, 7, 5, 0, Math.PI * 0.15, Math.PI * 1.85); });
+      both(() => { g.beginPath(); g.moveTo(25, 14); g.lineTo(29, 17.5); g.lineTo(24.5, 20); });
+    }
+    url = `url(${c.toDataURL()}) 8 8, crosshair`;
+  } catch { url = 'crosshair'; }
+  cursors[kind] = url;
+  return url;
+}
 
 export class GameUI {
   /**
@@ -300,7 +332,9 @@ export class GameUI {
     if (this.wallAck && (!m || m.k !== 'build' || m.type !== this.wallAck.type)) this.wallAck = null;
     this.mode = m;
     if (!m || m.k !== 'build') { this.place = null; this.ghostDrag = null; }
-    this.canvas.style.cursor = m ? 'crosshair' : '';
+    this.canvas.style.cursor = m ? (m.k === 'patrol' ? patrolCursor('route') : 'crosshair') : '';
+    // Patrol with a mouse: the line the touch mode bar shows (docs/AUTOMATION.md 6.1)
+    if (m && m.k === 'patrol' && input.last === 'mouse') { this.hud.retractMessage(PATROL_HINT); this.hud.message(PATROL_HINT, 'info', 4000); }
     this.hud.refreshCard(true);
   }
   refreshCard() { this.hud.refreshCard(true); }
@@ -488,6 +522,8 @@ export class GameUI {
     on(window, 'keydown', (e) => this.onKey(e));
     on(window, 'keyup', (e) => {
       this.keys.delete(e.key);
+      // Patrol with a mouse: releasing Shift ends the route just drawn (docs/AUTOMATION.md 6.1)
+      if (e.key === 'Shift' && this.mode && this.mode.k === 'patrol' && this.mode.pts) this.setMode(null);
       // a lone Alt press must not move the focus to the browser's menu bar (Windows, Linux) while it shows tower rings
       if (e.key === 'Alt' && this.running && !this.typingIn(e)) e.preventDefault();
     });
@@ -830,13 +866,49 @@ export class GameUI {
       if (t) this.send({ t: 'gather', ids: units.map((e) => e.id), target: t.id, q: shift });
     } else if (m.k === 'repair') {
       if (t) this.send({ t: 'repair', ids: units.map((e) => e.id), target: t.id, q: shift });
+    } else if (m.k === 'patrol') {
+      if (this.patrolAt(x, y, t, shift, units, big)) return;
     }
-    if (big && m.k !== 'attack') {
+    if (big && m.k !== 'attack' && m.k !== 'patrol') {
       this.renderer.addEvents([{ k: 'click', x, y, color: m.k === 'move' ? '#5dff86' : '#ffd23a', big }], () => true, this.animT ?? performance.now());
       if (t && m.k !== 'move') this.flashPick(t, '#ffd23a', 400);
     }
     if (m.k !== 'move' && m.k !== 'attack') sfx('move');
     if (!keep) this.setMode(null);
+  }
+
+  /**
+   * A point of Patrol mode (docs/AUTOMATION.md 2.1, 2.4, 6): the first point on an own or allied unit or structure,
+   * without Queue, guards it (one press of the button serves both); otherwise the first point starts a new route
+   * from the group's centre and every further point (Shift held, or Queue on while the mode stays armed) adds a
+   * ground point, up to 8. A minimap point is always ground (t null). Returns true when the mode stays armed as it is.
+   */
+  patrolAt(x, y, t, shift, units, big) {
+    const m = this.mode;
+    const ids = units.map((e) => e.id);
+    if (!ids.length) return false;
+    const touch = input.last !== 'mouse';
+    const friend = !!t && t.owner >= 0 && (t.owner === this.seat || this.allies.has(t.owner)) && TYPES[t.t].kind !== 'resource' && !(units.length === 1 && units[0] === t);
+    const anim = this.animT ?? performance.now();
+    if (!m.pts && !shift && friend) {
+      this.send({ t: 'guard', ids, target: t.id, q: false });
+      this.renderer.addEvents([{ k: 'click', x: t.x, y: t.y, color: '#6ab8ff', big }], () => true, anim);
+      this.flashPick(t, '#6ab8ff', 500);
+      if (touch) this.hud.message(`Guard ${TYPES[t.t].name}`, 'info', 1800);
+      return false;
+    }
+    if (!m.pts) {
+      this.send({ t: 'patrol', ids, x, y, q: shift });
+      // the route has the group's centre and this point
+      m.pts = 2;
+      if (touch) this.hud.message(shift ? 'Patrol to here · tap more points' : 'Patrol to here', 'info', 1800);
+    } else {
+      if (m.pts >= ROUTE_MAX) { this.hud.message(`A patrol route has at most ${ROUTE_MAX} points`, 'warn'); sfx('error'); return true; }
+      this.send({ t: 'patrol', ids, x, y, add: 1 });
+      m.pts++;
+    }
+    this.renderer.addEvents([{ k: 'click', x, y, color: '#5dff86', big }], () => true, anim);
+    return false;
   }
 
   modeClick(sx, sy, shift, kind) {
@@ -1130,10 +1202,16 @@ export class GameUI {
     return true;
   }
 
-  /** every own non-worker unit on the map (F2, Army on the rail); a second call within PAIR_MS centres on it */
+  /**
+   * every own non-worker unit on the map (F2, Army on the rail); a second call within PAIR_MS centres on it. Units on
+   * Patrol or Guard are left out and counted (docs/AUTOMATION.md 5.4), so one press never cancels a patrol.
+   */
   selectArmy() {
-    const army = this.game.ents.filter((e) => !e.dead && e.owner === this.seat && e.orders && !e.inside && !isWorker(e));
-    if (!army.length) { this.hud.message('No army yet'); return; }
+    const all = this.game.ents.filter((e) => !e.dead && e.owner === this.seat && e.orders && !e.inside && !isWorker(e));
+    const army = all.filter((e) => !autoOrder(e));
+    const busy = all.length - army.length;
+    if (!army.length) { this.hud.message(busy ? `No army to select: ${busy} unit${busy === 1 ? ' is' : 's are'} on patrol or guard` : 'No army yet'); return; }
+    if (busy) this.hud.message(`Army: ${army.length} unit${army.length === 1 ? '' : 's'} (${busy} on patrol or guard)`, 'info', 2200);
     const now = performance.now();
     const again = now - (this.lastArmyTap || -1e9) < G.PAIR_MS;
     this.lastArmyTap = now;
@@ -1220,6 +1298,14 @@ export class GameUI {
       case 'move': this.send({ t: 'move', ids: units.map((u) => u.id), x: e.x, y: e.y, q }); mark('#5dff86'); sfx('move'); break;
       case 'rally': this.fxBig = true; this.commandAt(e.x, e.y, e, false, true); this.fxBig = false; break;
       case 'selectType': this.selectSameType(e); break;
+      case 'stopPatrol': {
+        // the held unit, and the selected units patrolling or guarding with it
+        const ids = new Set([e.id]);
+        if (this.sel.includes(e.id)) for (const u of units) if (autoOrder(u)) ids.add(u.id);
+        this.send({ t: 'stop', ids: [...ids] });
+        mark('#ffffff'); sfx('select');
+        break;
+      }
       default: this.setSelection([e.id]); if (e.owner === this.seat) sfx('select'); this.flashPick(e);
     }
   }
@@ -1650,6 +1736,11 @@ export class GameUI {
       const h = this.pick(this.mouse.x, this.mouse.y);
       this.hover = h ? h.id : this.pickMemory(this.mouse.x, this.mouse.y);
       if (!this.mode) this.canvas.style.cursor = this.hoverCursor(h);
+      else if (this.mode.k === 'patrol') {
+        const friend = !this.mode.pts && !this.keys.has('Shift') && h && h.owner >= 0 && (h.owner === this.seat || this.allies.has(h.owner)) && TYPES[h.t].kind !== 'resource';
+        const cur = patrolCursor(friend ? 'guard' : 'route');
+        if (this.canvas.style.cursor !== cur) this.canvas.style.cursor = cur;
+      }
     }
     // the touch placement's ghost stays where it was put; the mouse ghost follows the cursor
     const P = this.place;
@@ -1674,6 +1765,8 @@ export class GameUI {
       now: anim, showAll: this.spectator, allies: this.allies, dpr: this.dpr, rings: R, peek, altRings, towers,
       // queued orders' waypoint lines: while Shift is held, or while Queue is on; numbered on the touch UI (3.3)
       showPaths: this.keys.has('Shift') || (this.queue && input.touchUI), wpNums: input.touchUI,
+      // every own patrol route and guard tether: Alt held, or the rail's Rings toggle (docs/AUTOMATION.md 2.6)
+      allRoutes: this.keys.has('Alt') || this.ringsAll,
     });
     if (this.marks.length && !this.skipDraw) this.drawMarks(now);
     if (this.pendingOrder && now - this.pendingOrder.t > CONFIRM.ms) this.pendingOrder = null;

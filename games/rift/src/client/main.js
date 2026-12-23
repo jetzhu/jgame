@@ -971,6 +971,7 @@ if (location.hash.includes('debug')) {
     startGame(session);
     S.ui.cam.zoom = view.zoom;
     S.ui.centerOn(view.x, view.y);
+    if (view.sel) S.ui.sel = view.sel.slice();
   };
   // simTest: the sim's test helpers (spawnBuilding, kill), for e2e set-ups the commands cannot make (an enemy tower)
   window.__rift = { S, TYPES, startSkirmish, openSkirmish, SK, gallery, startTutorial, resumeTutorial, store, openCampaign, simTest };

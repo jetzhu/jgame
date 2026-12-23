@@ -13,6 +13,11 @@
 // --roster deep uses every trainable unit type (Deep Tier, setup.tech 'deep'); classic only the Classic roster.
 // --src runs another copy of the simulation (a directory holding sim/game.js), for before/after comparisons run in
 // turn on the same host (ADVANCED.md 10.3: interleaved runs, CPU time).
+// --patrol adds a patrol load (docs/AUTOMATION.md 2.7): every seat also gets groups of 4 units of its first army type
+// near its start, patrolling 2-point routes on a ring 10-24 tiles around it until the seat's patrol point budget is
+// used up (10 points on an 8-player map of more than 128 squared). Run it with and without --patrol (and more --ticks,
+// e.g. 600, so routes run a few laps): the gate is the flow-field `stats` line (builds starved by the per-tick budget
+// may rise by at most 10 %) and the CPU time. --paths prints that line without --patrol too.
 // --no-prof leaves the phase hook and the counters off (a copy without them measures without them anyway): use it for
 // every speed comparison against code older than the hook, or the hook's own cost counts against the new code.
 import path from 'node:path';
@@ -40,6 +45,8 @@ const roster = opt('roster', 'classic');
 const seed = Number(opt('seed', 1));
 const profOn = !args.includes('--no-prof') && !!G.PHASE_HOOK;
 const PHASES = ['ai', 'structures', 'regen', 'units', 'separation', 'rest'];
+const patrol = args.includes('--patrol');
+const paths = patrol || args.includes('--paths');
 
 /** the army unit types of a faction for the roster, in TYPES order */
 function armyTypes(faction) {
@@ -47,7 +54,7 @@ function armyTypes(faction) {
     && T.trainable !== false && (roster === 'deep' || !T.deep)).map((T) => T.id);
 }
 
-function oneRun() {
+async function oneRun() {
   const players = Array.from({ length: nPlayers }, (_, i) => ({ name: `P${i}`, faction: FACTION_IDS[i % 3], team: i }));
   const g = createGame({ seed, map: mapId, players, ...(roster === 'deep' ? { tech: 'deep' } : {}) });
   const W = g.map.w, H = g.map.h, cx = Math.floor(W / 2), cy = Math.floor(H / 2);
@@ -59,14 +66,38 @@ function oneRun() {
     // count per type, taken in turn within the supply limit; one spawn command per type (at most 24 each)
     const want = {};
     let sup = pl.supply, n = 0;
+    // --patrol and --paths leave the supply for the patrol groups (5 groups of 4 at most): both runs get the same clash
+    const cap = MAX_SUPPLY - (paths ? 20 * TYPES[types[0]].supply : 0);
     for (let k = 0; n < nUnits; k++) {
       const t = types[k % types.length];
-      if (sup + TYPES[t].supply > MAX_SUPPLY) { if (types.every((u) => sup + TYPES[u].supply > MAX_SUPPLY)) break; continue; }
+      if (sup + TYPES[t].supply > cap) { if (types.every((u) => sup + TYPES[u].supply > cap)) break; continue; }
       want[t] = (want[t] || 0) + 1; sup += TYPES[t].supply; n++;
     }
     for (const [t, count] of Object.entries(want)) {
       for (let left = count; left > 0; left -= 24) {
         applyCommand(g, -1, { t: 'spawn', seat: pl.seat, type: t, n: Math.min(24, left), tx, ty, amove: [cx, cy] });
+      }
+    }
+  }
+  let patrollers = 0, routes = 0;
+  if (patrol) {
+    const A = await import(pathToFileURL(path.join(src, 'sim', 'auto.js')).href);
+    const budget = A.pointBudget(g);
+    for (const pl of g.players) {
+      const t = armyTypes(pl.faction)[0];
+      const sx = Math.floor(pl.startX / TILE), sy = Math.floor(pl.startY / TILE);
+      const nr = Math.floor(budget / 2);
+      for (let r = 0; r < nr; r++) {
+        // two points on the ring, a quarter turn apart, rotated per route; the group spawns at the first
+        const a0 = (r * 2 * Math.PI) / nr, rad = 10 + ((r * 7) % 15);
+        const p = (a) => [Math.round(sx + Math.cos(a) * rad), Math.round(sy + Math.sin(a) * rad)].map((v, i) => Math.max(2, Math.min((i ? H : W) - 3, v)));
+        const [ax, ay] = p(a0), [bx, by] = p(a0 + Math.PI / 2);
+        const before = new Set(g.ents.map((e) => e.id));
+        applyCommand(g, -1, { t: 'spawn', seat: pl.seat, type: t, n: 4, tx: ax, ty: ay });
+        const ids = g.ents.filter((e) => !before.has(e.id) && e.owner === pl.seat).map((e) => e.id);
+        // the route starts at the group's centre (its spawn) and runs to the second point
+        applyCommand(g, pl.seat, { t: 'patrol', ids, x: bx * TILE + TILE / 2, y: by * TILE + TILE / 2 });
+        if (ids.length && g.ents.find((e) => e.id === ids[0]).orders.length) { patrollers += ids.length; routes++; }
       }
     }
   }
@@ -86,6 +117,8 @@ function oneRun() {
   // per-subsystem counters (target searches, steering calls), when the simulation counts them (game.prof)
   const prof = profOn ? { acquire: 0, steer: 0 } : null;
   if (prof) g.prof = prof;
+  const pstats = paths ? { hit: 0, build: 0, stale: 0, starved: 0 } : null;
+  if (pstats) g.P.stats = pstats;
   let shots = 0, deaths = 0, worst = 0;
   const c0 = process.cpuUsage();
   for (let i = 0; i < ticks && !g.over; i++) {
@@ -100,11 +133,11 @@ function oneRun() {
   const tot = phase.reduce((s, v) => s + v, 0);
   const per = (n) => Math.round((n * 10) / ticks) / 10;
   const counters = { shots: per(shots), deaths: per(deaths), ...(prof && prof.acquire + prof.steer > 0 ? { acquire: per(prof.acquire), steer: per(prof.steer) } : {}) };
-  return { cpu, worst, spawned, units0, units1: army(), shots, deaths, counters, phases: hook && tot > 0 ? PHASES.map((p, i) => [p, (phase[i] * 100) / tot]) : null };
+  return { cpu, worst, spawned, units0, units1: army(), shots, deaths, counters, pstats, patrollers, routes, phases: hook && tot > 0 ? PHASES.map((p, i) => [p, (phase[i] * 100) / tot]) : null };
 }
 
 const all = [];
-for (let r = 0; r < runs; r++) all.push(oneRun());
+for (let r = 0; r < runs; r++) all.push(await oneRun());
 all.sort((a, b) => a.cpu - b.cpu);
 const med = all[Math.floor(all.length / 2)];
 if (args.includes('--json')) console.log(JSON.stringify({ map: mapId, players: nPlayers, roster, src, runs: all.map((r) => r.cpu), ...med }));
@@ -113,6 +146,8 @@ else {
   console.log(`  CPU ms per tick: median ${med.cpu.toFixed(3)} (runs ${all.map((r) => r.cpu.toFixed(3)).join(', ')}); worst tick ${med.worst.toFixed(1)} ms wall`);
   console.log(`  army units: ${med.spawned} placed, ${med.units0} -> ${med.units1}; shots ${med.shots}, deaths ${med.deaths} in ${ticks} ticks`);
   console.log('  per tick: ' + Object.entries(med.counters).map(([k, v]) => `${k} ${v}`).join(', ') + ' (statuses, delayed hits and zones are counted once those systems exist)');
+  if (med.patrollers) console.log(`  patrol load: ${med.patrollers} units on ${med.routes} routes`);
+  if (med.pstats) console.log('  flow fields: ' + Object.entries(med.pstats).map(([k, v]) => `${k} ${v}`).join(', ') + ` in ${ticks} ticks`);
   if (med.phases) console.log('  phases: ' + med.phases.map(([p, v]) => `${p} ${v.toFixed(1)} %`).join(', '));
   else console.log(`  phases: (${profOn || !G.PHASE_HOOK ? 'this simulation has no phase hook' : 'off: --no-prof'})`);
 }

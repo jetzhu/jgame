@@ -100,6 +100,7 @@ const MODE_HINT = {
   attack: 'Attack: tap a target, the ground or the minimap',
   gather: 'Gather: tap ore or a pump',
   repair: 'Repair: tap a damaged building or machine',
+  patrol: 'Patrol: tap points · first tap on a friendly guards it',
   build: 'Build: drag the ghost or tap the ground, then ✓',
 };
 
@@ -121,8 +122,9 @@ export function tapLabel(sel, target) {
  * The hold card's action buttons (4.3): the orders a plain tap does not give, from the current selection.
  * sel: tapIntent's flags plus carrying (a selected worker carries cargo). target: tapIntent's flags plus
  * repairable (selected workers can repair it: damaged, own, a stay-builder faction) and drop (a finished own
- * drop-off structure) and salvage (an own finished structure: 'start' or 'stop', its Salvage button). Returns ids in
- * display order: 'repair' | 'return' | 'select' | 'selectType' | 'rally' | 'gather' | 'move' | 'salvage'. Enemy and
+ * drop-off structure) and salvage (an own finished structure: 'start' or 'stop', its Salvage button) and patrol (an
+ * own unit on Patrol or Guard: its Stop patrol button, docs/AUTOMATION.md 6.2). Returns ids in display order:
+ * 'repair' | 'return' | 'select' | 'selectType' | 'rally' | 'gather' | 'move' | 'salvage' | 'stopPatrol'. Enemy and
  * allied entities get none (the info card has no buttons).
  */
 export function holdActions(sel, target) {
@@ -130,7 +132,7 @@ export function holdActions(sel, target) {
   const out = [];
   if (target.rel === 'own') {
     const building = target.kind === 'building';
-    const salvage = building && target.salvage ? ['salvage'] : [];
+    const salvage = building && target.salvage ? ['salvage'] : !building && target.patrol ? ['stopPatrol'] : [];
     if (sel.workers) {
       if (target.repairable) out.push('repair');
       if (building && target.drop && sel.carrying) out.push('return');

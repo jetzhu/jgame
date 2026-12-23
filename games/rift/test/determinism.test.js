@@ -51,6 +51,17 @@ function script(g, tick, variant = 0) {
       const foe = g.players.find((p) => p.team !== pl.team && p.alive);
       if (army.length && foe) out.push([s, { t: 'attack', ids: army, x: foe.startX, y: foe.startY }]);
     }
+    // Patrol and Guard (docs/AUTOMATION.md 8.5): a worker patrol of three points near the hub (Engineers repair on it),
+    // an army patrol out to the middle, and a guard on the hub
+    if (tick === 2000 && workers.length > 5) {
+      const ids = workers.slice(4, 6).map((w) => w.id);
+      const [ax, ay] = toward(4), [bx, by] = toward(9);
+      out.push([s, { t: 'patrol', ids, x: ax * 256, y: by * 256, q: true }], [s, { t: 'patrol', ids, x: bx * 256, y: ay * 256, add: 1 }]);
+    }
+    if (tick === 2600) {
+      const army = mine.filter((e) => e.orders && !TYPES[e.t].tags.includes('worker'));
+      if (army.length > 1) out.push([s, { t: 'patrol', ids: army.slice(1).map((e) => e.id), x: (g.map.w / 2) * 256, y: (g.map.h / 2) * 256 }], [s, { t: 'guard', ids: [army[0].id], target: hub.id }]);
+    }
     if (tick === 1500 && variant === 2) out.push([s, { t: 'move', ids: workers.slice(0, 2).map((w) => w.id), x: hub.x, y: hub.y + 2048 }]);
   }
   return out;
@@ -59,13 +70,15 @@ function script(g, tick, variant = 0) {
 function playScripted(setup, ticks, checkpoints, variant = 0) {
   const g = createGame(setup);
   const hashes = [];
+  let patrolled = false;
   for (let i = 0; i < ticks && !g.over; i++) {
     for (const [s, c] of script(g, g.tick, variant)) applyCommand(g, s, c);
     step(g);
     if (checkpoints.includes(g.tick)) hashes.push(hashGame(g));
+    if (!patrolled && g.tick % 100 === 0) patrolled = g.ents.some((e) => e.orders && e.orders[0] && e.orders[0].k === 'guard') && g.players.some((p) => p.routes);
   }
   hashes.push(g.tick, hashGame(g)); // final state (the game may end early when one side is destroyed)
-  return { g, hashes };
+  return { g, hashes, patrolled };
 }
 
 /** walk the whole state graph; return the paths of numbers that are not integers */
@@ -108,6 +121,7 @@ test('scripted games: identical setup and commands give identical hashes; every 
     assert.ok(p.every((x) => x.stats.unitsBuilt >= 5), `${factions} trained units`);
     assert.ok(p.some((x) => x.stats.kills > 0), `${factions} fought`);
     assert.ok(p.some((x) => x.up.w > 0), `${factions} researched`);
+    assert.ok(a.patrolled, `${factions}: patrol and guard orders ran`);
     assert.deepEqual(nonIntegers(a.g), [], `${factions}: non-integer state`);
   }
 });

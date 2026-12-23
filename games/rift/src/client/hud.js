@@ -19,6 +19,7 @@ import { G } from './gestures.js';
 /** a press that has moved past its slop (a slide, not a hold): `at` is { x, y, slop } from its pointerdown */
 const slid = (at, ev) => !!at && Math.hypot(ev.clientX - at.x, ev.clientY - at.y) > at.slop;
 import { tapHint, tapLabel, holdActions } from './picking.js';
+import { autoStatus, autoGlyph, autoOrder } from './routes.js';
 
 export const DESC = {
   f_worker: 'Gathers ore and flux, builds and repairs structures and machines. Stays on site while building.',
@@ -69,7 +70,12 @@ const el = (id) => document.getElementById(id);
 const touchType = (t) => !!t && t !== 'mouse';
 /** the Clear rail label for each level of GameUI.clear() (3.3) */
 const CLEAR_LABEL = { overlay: 'Close', confirm: 'Cancel', place: 'Cancel', mode: 'Cancel', sub: 'Back', queue: 'Queue off', selection: 'Clear' };
-const ACT_LABEL = { repair: 'Repair', return: 'Return cargo', select: 'Select', selectType: 'Select type', rally: 'Rally here', gather: 'Gather', move: 'Move here' };
+const ACT_LABEL = { repair: 'Repair', return: 'Return cargo', select: 'Select', selectType: 'Select type', rally: 'Rally here', gather: 'Gather', move: 'Move here', stopPatrol: 'Stop patrol' };
+/** a unit's Patrol or Guard status line (docs/AUTOMATION.md 2.6), seen by its owner and allies only */
+const statusFor = (e, game, seat) => {
+  if (!e.orders || seat < 0 || e.owner < 0 || !game.players[seat] || game.players[e.owner].team !== game.players[seat].team) return null;
+  return autoStatus(game, e);
+};
 
 /** ' (+14 vs armored, +60 vs structures)' for a weapon's bonus damage, '' without one */
 export function bonusText(B) {
@@ -109,6 +115,8 @@ export function entityCardHTML(e, game, seat, { queue = false, portrait = 96 } =
     const ups = researchedFor(owner, e.t);
     if (ups.length) html += `<div class="stat">Improved by <b>${ups.join(', ')}</b></div>`;
     if (e.carry) html += `<div class="stat">Carrying ${e.carry} ${e.carryKind === 1 ? 'ore' : 'flux'}</div>`;
+    const auto = statusFor(e, game, seat);
+    if (auto) html += `<div class="stat auto" data-auto="${autoGlyph(e)}">${esc(auto)}</div>`;
     if (T.kind === 'building' && !e.done) html += `<div class="stat">Under construction: ${Math.floor((100 * e.prog) / T.time)}%</div>`;
     if (e.salv && owner) html += `<div class="stat salv">${salvageWords(owner.faction).verb}: gone in <b>${Math.ceil(e.salv / TPS)} s</b></div>`;
     if (T.tags.includes('extractor')) {
@@ -495,7 +503,9 @@ export class Hud {
     const owners = new Set(sel.map((e) => e.owner));
     if (seat >= 0) owners.add(seat);
     const ups = [...owners].sort((a, b) => a - b).map((o) => (game.players[o] ? `${o}=` + UP_KEYS.map((k) => game.players[o].up[k] || 0).join(':') : '')).join(';');
-    const sig = sel.map((e) => `${e.id}:${e.t}:${e.hp}:${e.sh}:${e.queue ? e.queue.join(',') + e.qprog : ''}:${e.res ? e.res.prog : ''}:${e.prog}:${e.done}:${e.carry}:${e.amount}:${Math.ceil((e.salv || 0) / TPS)}`).join('|') + ups + (sel.length ? '' : ':' + input.last);
+    // a unit on Patrol or Guard: its status line (one unit) or its glyph (several), so the panel never goes stale
+    const auto = (e) => (!e.orders ? '' : sel.length === 1 ? statusFor(e, game, seat) || '' : autoGlyph(e) || '');
+    const sig = sel.map((e) => `${e.id}:${e.t}:${e.hp}:${e.sh}:${e.queue ? e.queue.join(',') + e.qprog : ''}:${e.res ? e.res.prog : ''}:${e.prog}:${e.done}:${e.carry}:${e.amount}:${Math.ceil((e.salv || 0) / TPS)}:${auto(e)}`).join('|') + ups + (sel.length ? '' : ':' + input.last);
     this.updateTapHint(sel);
     this.refreshInspect();
     this.updateStrip(sel, sig, force);
@@ -523,7 +533,10 @@ export class Hud {
     for (const e of sel.slice(0, 40)) {
       const T = TYPES[e.t];
       const color = e.owner >= 0 ? game.players[e.owner].color : '#ccc';
-      html += `<button class="mini-unit" data-id="${e.id}" title="${T.name}"><img src="${iconURL(e.t, color, 48)}" alt=""><i style="width:${(100 * e.hp) / T.hp}%"></i>${T.shields ? `<b style="width:${(100 * e.sh) / T.shields}%"></b>` : ''}</button>`;
+      // a small loop glyph on patrolling units, a shield on guards (docs/AUTOMATION.md 2.6)
+      const ag = e.owner === seat ? autoGlyph(e) : null;
+      const glyph = ag ? `<em class="ag ${ag}" title="${ag === 'patrol' ? 'On patrol' : 'Guarding'}">${ag === 'patrol' ? '⟲' : '⛨'}</em>` : '';
+      html += `<button class="mini-unit" data-id="${e.id}" title="${T.name}${ag ? (ag === 'patrol' ? ' (patrol)' : ' (guard)') : ''}"><img src="${iconURL(e.t, color, 48)}" alt=""><i style="width:${(100 * e.hp) / T.hp}%"></i>${T.shields ? `<b style="width:${(100 * e.sh) / T.shields}%"></b>` : ''}${glyph}</button>`;
     }
     if (sel.length > 40) html += `<span class="more">+${sel.length - 40}</span>`;
     return html + '</div>';
@@ -825,9 +838,10 @@ export class Hud {
         const label = tapLabel(sel, tf);
         if (label) html += `<div class="itap">A tap here: <b>${label}</b></div>`;
         const sv = e.owner === seat && e.done && TYPES[e.t].kind === 'building' ? salvagePlan(game, seat, [e]) : null;
-        const acts = holdActions({ ...sel, carrying: this.ui.ownSelected().some((u) => u.carry) }, { ...tf, gatherable: TYPES[e.t].tags.includes('ore'), repairable: this.ui.canRepairTarget(e), drop: e.owner === seat && e.done && TYPES[e.t].tags.includes('drop'), salvage: sv ? sv.mode : null });
+        const ao = e.owner === seat ? autoOrder(e) : null;
+        const acts = holdActions({ ...sel, carrying: this.ui.ownSelected().some((u) => u.carry) }, { ...tf, gatherable: TYPES[e.t].tags.includes('ore'), repairable: this.ui.canRepairTarget(e), drop: e.owner === seat && e.done && TYPES[e.t].tags.includes('drop'), salvage: sv ? sv.mode : null, patrol: !!ao });
         const W = salvageWords(game.players[seat] ? game.players[seat].faction : 'forge');
-        const actLabel = (a) => (a !== 'salvage' ? ACT_LABEL[a] : sv.mode === 'stop' ? `Stop ${W.ing}` : W.verb);
+        const actLabel = (a) => (a === 'stopPatrol' ? (ao && ao.o.k === 'guard' ? 'Stop guarding' : 'Stop patrol') : a !== 'salvage' ? ACT_LABEL[a] : sv.mode === 'stop' ? `Stop ${W.ing}` : W.verb);
         if (acts.length) html += `<div class="iacts">${acts.map((a) => `<button data-a="${a}"${a === 'salvage' && sv.why ? ' class="locked"' : ''}>${actLabel(a)}</button>`).join('')}</div>`;
         if (sv && sv.mode === 'start') html += `<div class="isalv" hidden></div>`;
       }
@@ -858,7 +872,7 @@ export class Hud {
     if (!e || e.dead) { this.hideInspect(); return; }
     // the type (a form switch) and the owner's research levels too: the card's armour, damage and range read them
     const up = e.owner >= 0 ? this.ui.game.players[e.owner].up : null;
-    const sig = `${e.t}:${e.hp}:${e.sh}:${e.prog}:${e.done}:${e.carry}:${e.amount}:${Math.ceil((e.salv || 0) / TPS)}:${up ? UP_KEYS.map((k) => up[k] || 0).join(',') : ''}`;
+    const sig = `${e.t}:${e.hp}:${e.sh}:${e.prog}:${e.done}:${e.carry}:${e.amount}:${Math.ceil((e.salv || 0) / TPS)}:${up ? UP_KEYS.map((k) => up[k] || 0).join(',') : ''}:${statusFor(e, this.ui.game, this.ui.seat) || ''}`;
     if (sig === this.inspectSig) return;
     const first = !this.inspectSig;
     this.inspectSig = sig;
