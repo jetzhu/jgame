@@ -2,6 +2,17 @@
 // client, so it must be deterministic: integers only, randomness from ai.rng, entities read in array order, and its
 // only state is ai.mem (plain objects/arrays of integers, strings and booleans). It acts only through issue(cmd), the
 // same validated commands a human sends. It reads the whole game state (full map knowledge).
+//
+// Base Autonomy (docs/AUTOMATION.md 7.1, phase A3) reuses parts of it for a governed base through three seams, so
+// the computer's own code paths (and its recorded hashes) do not change:
+//   1. baseContext(game, seat, hub, o): a ctx limited to one base (the hub, the base's own structures, its tagged
+//      workers and army, its cached resource lists) whose enemies come from the seat's seen memory (what its team
+//      has seen, never the whole map);
+//   2. moneyView(pl, get): ctx.pl with getters for the money the base may spend and its supply allowance;
+//   3. the issue wrapper (src/sim/gov.js): refuses forbidden types, hides refusals, tags and debits.
+// A governor's ctx carries lv.layers ('def': a producer and towers only), face (the tower side: the nearest known
+// enemy), area (a placement filter: inside the base) and paid (pending builds are already held back by the money
+// view). The computer's presets have none of these, so each seam costs it one falsy check.
 import { TYPES, FACTIONS, UPGRADES, MAX_SUPPLY, hasTech, upgradeAt, upgradeTier } from './data.js';
 import { TILE, TPS, isqrt, dist2, rint, sec, scaleTo, makeRng, clamp } from './math.js';
 import { nearestWalkable, walkAt, lineWalkable } from './path.js';
@@ -37,7 +48,19 @@ const LV = {
     rebuildHub: true, workerDefense: true, expandPow: 14, recallPct: 35, adapt: 2, period: AI_PERIOD.hard, prodUp: 100, workUp: 100,
     tier: 3, fxHard: true, t3At: sec(540), t3Hubs: 0, t3Bank: false, resT3: true, resMix: true,
   },
+  // Base Autonomy, level 2 Defend (docs/AUTOMATION.md 7.1): a governed base reuses the computer's placement and army
+  // production, nothing else (layers 'def': a producer and towers; never a main building, never research). Normal's
+  // mix rules, one item per producer (your queue always goes first), no expansion, no rebuilt hub.
+  gov2: {
+    perBase: 16, maxWorkers: 22, perExt: 3, maxExt: 2, extAt: 0, maxProd: 1, prodPerHub: 1, qdepth: 1,
+    first: sec(300), need: 1300, ratio: 13, stage: false, group: 99, expandAt: -1, maxHubs: 1, retreat: false, micro: false,
+    towers: 2, towerAt: 0, resAt: -1, res: [], resArmy: 0, margin: 3, perProd: 2, bank: 260,
+    rebuildHub: false, workerDefense: false, expandPow: 8, recallPct: 35, adapt: 1, period: 20, prodUp: 100, workUp: 100,
+    tier: 3, fxHard: false, t3At: -1, t3Hubs: -1, t3Bank: false, resT3: true, resMix: false, layers: 'def',
+  },
 };
+/** the computer players' levels (LV also holds the governor presets, which no computer seat may take) */
+const AI_LEVELS = ['easy', 'normal', 'hard'];
 
 // Deep Tier (docs/ADVANCED.md 7.2; only in a Deep Tier game, never on Easy, which always plays Classic): res lists
 // Weapons and Armor III and the faction research after the Classic keys (a key of a higher tier than the computer's,
@@ -73,7 +96,7 @@ const TUNE_RANGE = { period: [1, 1200], prodUp: [1, 100], workUp: [1, 100], tier
  * reads only ai.lv. ai.rng and ai.mem are the rest of its lockstep state.
  */
 export function newAi(level, seed, seat, tune) {
-  const name = Object.prototype.hasOwnProperty.call(LV, level) ? level : 'normal';
+  const name = AI_LEVELS.includes(level) ? level : 'normal';
   const base = LV[name];
   const lv = { ...base, res: base.res.slice() };
   if (tune && typeof tune === 'object' && !Array.isArray(tune)) {
@@ -258,7 +281,7 @@ function pending(ctx) {
     if (game.tick - p.at > sec(50)) { ctx.issue({ t: 'stop', ids: [w.id] }); continue; }
     keep.push(p);
     const T = TYPES[p.t];
-    res.ore += T.cost.ore; res.flux += T.cost.flux;
+    if (!ctx.paid) { res.ore += T.cost.ore; res.flux += T.cost.flux; } // a governor's money view holds them back already
     S.count[p.t] = (S.count[p.t] || 0) + 1;
   }
   m.pend = keep;
@@ -701,6 +724,7 @@ const enemyBld = (game, seat, e) => game.players[e.owner].team !== game.players[
 function build(ctx, type, near = null, spot = null) {
   const { game, seat, pl, S, m, issue, res, ai } = ctx;
   const T = TYPES[type];
+  if (ctx.lv.layers && !layerBuilds(ctx.lv.layers, type)) return false; // a governor's level builds only its own list
   if (!hasTech(game, seat, T.req)) return false;
   const afford = pl.ore - res.ore >= T.cost.ore && pl.flux - res.flux >= T.cost.flux;
   if (!afford) {
@@ -743,7 +767,7 @@ function placeFor(ctx, type, near) {
     return best && canPlace(game, seat, type, best.tx, best.ty) ? [best.tx, best.ty] : null;
   }
   const hub = near || ctx.home;
-  const [fx, fy] = front(game, hub, 1);
+  const [fx, fy] = ctx.face || front(game, hub, 1); // a governor faces the nearest enemy its team knows of
   let a, b;
   if (F0.tower) { a = 4; b = 3 * (rint(ai.rng, 3) - 1); }
   else {
@@ -774,6 +798,7 @@ function findSpot(ctx, type, cx, cy, maxR) {
       for (let dx = -r; dx <= r; dx++) {
         if (Math.abs(dx) !== r && Math.abs(dy) !== r) continue;
         const tx = cx + dx - (w >> 1), ty = cy + dy - (h >> 1);
+        if (ctx.area && !ctx.area(tx, ty, w, h)) continue; // a governor builds inside its base area only
         if (!padFree(P, tx - 1, ty - 1, w + 2, h + 2)) continue;
         if (!canPlace(game, seat, type, tx, ty)) continue;
         if (overlapsPending(m, type, [tx, ty])) continue;
@@ -1166,6 +1191,9 @@ function defend(ctx) {
     if (!o) { ids.push(u.id); continue; }
     if (!fresh) continue;
     if (o.k === 'move' || (o.k === 'amove' && dist2(o.x, o.y, m.dx, m.dy) > T2(8))) ids.push(u.id);
+    // patrol and guard (docs/AUTOMATION.md 7.1) are re-tasked like an attack-move away from the threat; the computer
+    // never gives these orders (a seat it takes over loses them, dropAuto), so this is reached only if one remains
+    else if ((o.k === 'patrol' || o.k === 'guard') && dist2(u.x, u.y, m.dx, m.dy) > T2(8)) ids.push(u.id);
   }
   if (ids.length) { issue({ t: 'attack', ids, x: m.dx, y: m.dy }); if (fresh) m.dt = game.tick; }
 }
@@ -1518,3 +1546,77 @@ export function tacticsOnly(game, seat, ai, issue) {
   const pl = game.players[seat];
   tactics({ game, seat, ai, issue, pl, lv: ai.lv, fx: FX[pl.faction], m, S, tier: 1, res: { ore: 0, flux: 0 }, home: S.hubs[0] || null });
 }
+
+// ---------------------------------------------------------------- Base Autonomy seams (docs/AUTOMATION.md 7.1, A3)
+
+/** what a governor level may build through build(): 'def' (Defend) a producer or a tower, never a main building */
+function layerBuilds(layers, type) {
+  const f = F[type];
+  if (!f || f.hub) return false;
+  if (layers === 'def') return f.prod || f.tower;
+  return false;
+}
+
+/**
+ * Seam 2, the money and supply view: ctx.pl for a governed base. ore, flux and supplyCap are getters (the money the
+ * base may spend now, and the supply its garrison may still use); everything else is the seat's own player object.
+ * get = { ore: () => n, flux: () => n, supplyCap: () => n }
+ */
+export function moneyView(pl, get) {
+  return Object.create(pl, {
+    ore: { get: get.ore, enumerable: true },
+    flux: { get: get.flux, enumerable: true },
+    supplyCap: { get: get.supplyCap, enumerable: true },
+  });
+}
+
+/**
+ * Seam 1: the ctx of one governed base (docs/AUTOMATION.md 7.1) for build(), pending(), trainArmy() and mixWeights().
+ * o = {
+ *   preset: 'gov2', pl: moneyView(...), issue: the wrapper (seam 3), mem: the base's { pend, pfail }, rng: its own,
+ *   workers, army, bld: the base's tagged workers, armed units and structures (id order), queued: [type] the base's
+ *   own items queued at its producers, ore, vents: its resource entities (cached lists),
+ *   seen: { units: [{ id, t, x, y, owner, p }], mix: { sup, air, arm, light }, bld: [{ id, t, x, y, owner }] } (the
+ *   seat's seen memory), face: [dx, dy] (a tile towards the nearest known enemy, or null), area(tx, ty, w, h)
+ * }
+ * Tech requirements are the seat's (hasTech); structure counts and producers are the base's.
+ */
+export function baseContext(game, seat, hub, o) {
+  const real = game.players[seat];
+  const lv = LV[o.preset] || LV.gov2;
+  const S = {
+    workers: o.workers, army: o.army, mine: [hub], hubs: hub.done ? [hub] : [], hubsAll: [hub], prods: [], exts: [], labs: [],
+    sites: [], towers: [], count: {}, qWorkers: 0, sup: {}, armySup: 0, power: 0,
+    foes: [], foeBld: [], otherBld: [], foePow: new Array(game.players.length).fill(0), foeAir: 0, foeArm: 0, foeLight: 0, foeSup: 0,
+    ore: o.ore, vents: o.vents,
+  };
+  for (const e of o.bld) {
+    const f = F[e.t];
+    S.mine.push(e);
+    S.count[e.t] = (S.count[e.t] || 0) + 1;
+    if (f.tower) S.towers.push(e);
+    if (!e.done) S.sites.push(e);
+    else { if (f.prod) S.prods.push(e); if (f.ext) S.exts.push(e); }
+  }
+  for (const e of o.army) {
+    const T = TYPES[e.t];
+    S.sup[e.t] = (S.sup[e.t] || 0) + T.supply;
+    S.armySup += T.supply;
+    S.power += pow(e);
+  }
+  for (const t of o.queued) { S.sup[t] = (S.sup[t] || 0) + TYPES[t].supply; S.armySup += TYPES[t].supply; }
+  const seen = o.seen;
+  if (seen) {
+    for (const u of seen.units) { S.foes.push(u); S.foePow[u.owner] += u.p; }
+    S.foeSup = seen.mix.sup; S.foeAir = seen.mix.air; S.foeArm = seen.mix.arm; S.foeLight = seen.mix.light;
+    for (const b of seen.bld) { S.foeBld.push(b); S.otherBld.push(b); }
+  }
+  const tier = game.tech === 'deep' ? lv.tier || 3 : 1;
+  return {
+    game, seat, ai: { level: 'gov', rng: o.rng, mem: o.mem, lv }, issue: o.issue, pl: o.pl, lv, fx: FX[real.faction], m: o.mem, S, tier,
+    res: { ore: 0, flux: 0 }, home: hub, face: o.face || null, area: o.area || null, paid: true,
+  };
+}
+
+/** the computer's steps a governor reuses on a baseContext (7.1): pending builds, placement, army production, the mix */
+export const GOV_AI = { pending, build, trainArmy, mixWeights, pow: (e) => pow(e) };
