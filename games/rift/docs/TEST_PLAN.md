@@ -343,6 +343,50 @@ balance tables):
   the description for the Autonomy lines, and the step checks the button is on screen. Then the whole suite: all 54
   steps passed (the 50 of A1 and the 4 new ones), no console errors.
 - `npm test` 713 of 713. `tools/check.sh` green (chess 34, horde 34, jcode 176, rift 713, stun 3).
+
+**A2 review fixes (2026-12-23),** after the engine and play reviews of `b8db951..5805a0b`. Each finding was reproduced
+first (scripts in the review notes), then fixed:
+
+- Workers moved between two bases above their targets forever (two per second; 360 base changes in 3 minutes):
+  depletion now sends a worker only to a base below its target by activity (`baseNeed`, the same count with or
+  without Autonomy), else it stays; a lost base's workers still go to the nearest base, preferring one with room.
+  Test: two governed bases with 30 workers each, 0 base changes in 3 minutes; a base with room takes the spares, never
+  above two per node.
+- A base's resource list was not recomputed when another main building died, and sites counted: `kill()` refreshes
+  every governed base's list for any main building, and only finished ones (or the governed hub itself) count. Test:
+  an enemy site takes no nodes; finished, it takes some; killed, all 8 come back at once.
+- Back to work missed the helpers of a shared site: the early exit for a finished site runs it too. Test: two
+  Engineers on one Habitat both go back to mining.
+- Take spare workers to a hub without Autonomy left the old tag on the moved workers: they are untagged. The sim also
+  refuses Take under the setting Off (the `rooms.js` rule). Test.
+- A full base held 300 ore out of the top bar for the rest of the game: while it has nothing to buy (workers full,
+  supply full) its cap is 100 ore, or what its builds on the way need, and the rest goes to your free money at its
+  next think; 0 once mined out (`capOf`, `AUTOMATION.md` 5.3). Test: a full base holds at most 100 and pays for a lost
+  worker's replacement from it. Upkeep on the main base from 0:00 against a Normal computer: 22 workers at 205 s
+  (Forge), 182 s (Thornkin), 199 s (Lumen), the same in Deep Tier, at most 100 ore held while full, no `err`.
+- Smaller: a base Engineer's automatic repair puts your pending builds and lower-id bases first (`spendable`); a main
+  building you set to Upkeep as a site completes with the normal line and sound (test); the Brood Nest's Grub is
+  budgeted in the supply cost and the activation preview; both settings rest while a caretaker or computer covers the
+  seat (test).
+- Client: the selection panel of a governed hub keeps its queue in view (two-row Autonomy block with counts beside
+  the meter, your rally on the Now row, Armor beside the bars, no description); the e2e mouse step queues 5 Engineers
+  and sets a rally and checks every line ends inside the panel at 1400x850 and 1280x720, the iPad step in the compact
+  layout. The base's "under attack" line is the attack alert (off screen: sound, Alert jump, the shared 9 s throttle).
+  The lobby has an "Autonomy" heading and sentence, with "Limited (later update)" and "Full (later update)". Texts:
+  "To your bank" (was "Sent home"), "Training Grub · 7 supply still free", no "Workers 0/0" before the first think,
+  "Autonomy: Upkeep (1 of 2)" with several main buildings selected; `govview.test.js` now asserts every status text
+  exactly (Grub, Hive Heart). Take spare workers shows two workers in hard hats. BALANCE and a test comment said
+  "Drone" for the Grub.
+- Gates re-run on the fixed code: `aimatch --hash` (the same 650 games: Normal and Hard, Classic and Deep, six
+  2-player maps x 4 seeds, Easy vs Hard, 8 players) and the 26 Chapter 1 battles byte-identical with the files
+  recorded before A2; the worker gates in `automation.test.js` unchanged (every faction, three maps). Speed,
+  interleaved: stress clash medians old (before A2) 2.119, 2.152, 2.074 ms per tick, new 2.020, 2.291, 2.077 (equal
+  within noise); 16 Upkeep bases on Cinder Saltire 0.563, 0.559 ms per tick before the fixes, 0.548, 0.555 after.
+  `campaignsim odds '^6\.(3a|4a|5a)$' --seeds 2` prints the same table (2-0, 2-0, 1-1; marks 3 of 3). `npm test` 722
+  of 722; `npm run e2e` all 54 steps (the mouse and iPad Autonomy steps now include the card-fit check);
+  `tools/check.sh` green (chess 34, horde 34, jcode 176, rift 722, stun 3).
+- Left open (`BACKLOG.md`): try/catch around the governor hooks outside `think()`, flux in the ledger invariant (A3),
+  rejoin time, the minimap pip shape.
 - Completeness pass (same day, client, server and tests only: no file under `src/sim/` changed, so every hash above
   stands): the salvage confirmation of a governed hub says "Autonomy switches off first" (`card-slots.test.js`); the
   room list shows what a joiner gets (Basic for a lobby without the host's choice) and tags Off, Limited and Full

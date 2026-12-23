@@ -106,6 +106,9 @@ export function entityCardHTML(e, game, seat, { queue = false, portrait = 96 } =
   if (T.kind === 'resource') {
     html += `<div class="stat">${e.t === 'ore' ? 'Ore' : 'Flux'} remaining: <b>${e.amount}</b></div>`;
   } else {
+    // a governed hub in the selection panel: Armor beside the bars and no description, so its queue stays in view (5.7)
+    const tight = queue && e.gov && typeof e.gov === 'object' && e.owner === seat;
+    if (tight) html += `<div class="barrow">`;
     html += `<div class="bars"><div class="hpbar"><i style="width:${(100 * e.hp) / T.hp}%"></i><span>${Math.max(0, e.hp)} / ${T.hp}</span></div>`;
     if (T.shields) html += `<div class="shbar"><i style="width:${(100 * e.sh) / T.shields}%"></i><span>${e.sh} / ${T.shields}</span></div>`;
     html += `</div>`;
@@ -118,6 +121,7 @@ export function entityCardHTML(e, game, seat, { queue = false, portrait = 96 } =
       html += ` · Damage <b>${w.dmg + w.up * up.w}</b>${bonusText(w.bonus)}${w.splash ? ' splash' : ''} · Range <b>${tilesText(w.range)}</b> · ${w.air && w.ground ? 'ground & air' : w.air ? 'air' : 'ground'}`;
     }
     html += `</div>`;
+    if (tight) html += `</div>`;
     const ups = researchedFor(owner, e.t);
     if (ups.length) html += `<div class="stat">Improved by <b>${ups.join(', ')}</b></div>`;
     if (e.carry) html += `<div class="stat">Carrying ${e.carry} ${e.carryKind === 1 ? 'ore' : 'flux'}</div>`;
@@ -144,7 +148,7 @@ export function entityCardHTML(e, game, seat, { queue = false, portrait = 96 } =
       });
       html += `</div>`;
     }
-    if (T.desc || DESC[e.t]) html += `<div class="desc">${DESC[e.t] || ''}</div>`;
+    if ((T.desc || DESC[e.t]) && !tight) html += `<div class="desc">${DESC[e.t] || ''}</div>`;
   }
   html += `</div></div>`;
   return html;

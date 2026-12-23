@@ -23,6 +23,20 @@ replaces M8). Open points from M0-M3, A1 and A2:
 - **Autonomy: depletion without another base.** 5.2 hands spare workers back idle when the target falls and no other base has room; A2 keeps them mining at the base (they still earn, and a main base adopted with more than 22 workers does not idle its extras) and hands them back only when the base is mined out. Revisit with A3 if players want the idle hand-back.
 - **Autonomy: base names** come from the compass position of the building on the map ("West base", numbered when
   two share a direction). Players cannot rename a base.
+- **Autonomy: only `think()` is behind the governor's try/catch** (A2 review note). The hooks that run inside
+  `step()` (the credit in `deliver()`, the placement branch, the trained-worker tag, hub loss and the resource-list
+  refresh, the end-of-step clamp) are unguarded: a future bug in them would stop the game for every client instead
+  of switching one governor off. They are small and null-checked today; wrap `releaseBase` and `refreshLists` the
+  same way if A3 makes them bigger.
+- **Autonomy: flux in the ledger invariant.** `spent <= got` is checked for ore only; Upkeep never spends flux. A3
+  (Defend spends flux) needs a flux `spent`/`got` pair and the invariant for it.
+- **Autonomy: rejoin time (8.4)** is not measured for A2: an Upkeep base's tick cost is its replay cost (0.024 ms
+  per tick for 16 bases). Measure with A3/A4, whose governors cost more.
+- **Autonomy: minimap pip colours** (A2 review note): the state colours (green, amber, red) can be read as team
+  colours next to enemy blobs; the pip has a dark outline. A ring or diamond shape would separate state from owner.
+- **Autonomy: several main buildings selected** (A2 review note): the card button shows the highest level among them
+  and how many are on Autonomy ("Autonomy: Upkeep (1 of 2)"); Take spare workers acts for the first one (its tooltip
+  says so). A per-building choice would need a list on the sub-card.
 
 - **Patrol: siege units and casters are not special yet.** AUTOMATION.md 2.2 gives siege units (range + 1, never
   chase) and support casters (step toward the wounded) their own patrol rules; neither role exists before M4/M6, so

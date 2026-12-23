@@ -657,14 +657,21 @@ export function actionIconURL(action, color, size = 64) {
     }
     badge(g, n, (bx, by, r) => { g.beginPath(); g.moveTo(bx - r * 0.5, by); g.lineTo(bx + r * 0.5, by); g.moveTo(bx, by - r * 0.5); g.lineTo(bx, by + r * 0.5); g.stroke(); });
   } else if (action === 'take') {
-    // Take spare workers: two team-coloured worker marks and a curved arrow from the left base to the right one
+    // Take spare workers: two team-coloured workers (a body, a head in a yellow hard hat) and a curved arrow from the
+    // left base to the right one
     g.fillStyle = 'rgba(0,0,0,0.3)';
-    g.beginPath(); g.ellipse(cx, cy + n * 0.18, n * 0.36, n * 0.1, 0, 0, TAU); g.fill();
+    g.beginPath(); g.ellipse(cx, cy + n * 0.22, n * 0.38, n * 0.09, 0, 0, TAU); g.fill();
     for (const [x, col] of [[cx - n * 0.24, tint(color, -0.15)], [cx + n * 0.24, tint(color, 0.25)]]) {
+      const by = cy + n * 0.14, hy = cy + n * 0.0, bw = n * 0.09, bh = n * 0.1, hr = n * 0.05;
       g.fillStyle = 'rgba(6,12,20,0.9)';
-      g.beginPath(); g.arc(x, cy + n * 0.08, n * 0.1, 0, TAU); g.fill();
+      g.beginPath(); g.ellipse(x, by, bw + n * 0.025, bh + n * 0.025, 0, 0, TAU); g.fill();
+      g.beginPath(); g.arc(x, hy, hr + n * 0.025, 0, TAU); g.fill();
       g.fillStyle = css(col);
-      g.beginPath(); g.arc(x, cy + n * 0.08, n * 0.072, 0, TAU); g.fill();
+      g.beginPath(); g.ellipse(x, by, bw, bh, 0, 0, TAU); g.fill();
+      g.fillStyle = '#e8c9a0';
+      g.beginPath(); g.arc(x, hy, hr, 0, TAU); g.fill();
+      g.fillStyle = '#ffd040';
+      g.beginPath(); g.arc(x, hy - hr * 0.15, hr * 1.15, Math.PI, TAU); g.fill();
     }
     for (const [col, lw] of [['rgba(6,12,20,0.85)', n * 0.09], ['#fff3b0', n * 0.042]]) {
       g.strokeStyle = col; g.lineWidth = lw; g.lineCap = 'round'; g.lineJoin = 'round';

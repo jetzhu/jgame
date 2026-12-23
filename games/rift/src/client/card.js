@@ -14,7 +14,7 @@
 import { TYPES, FACTIONS, UPGRADES, UP_KEYS, MAX_SUPPLY, SALVAGE_TIME, PULSE, hasTech, reqName, upgradeAt } from '../sim/data.js';
 import { TPS } from '../sim/math.js';
 import { salvageRefund, pulseBlock, researchBlock } from '../sim/game.js';
-import { isGov, autoBlock, ledgerView, committed, spareWorkers, GOV, LEVEL_NAMES, BUILT_LEVEL, AUTO_MAX } from '../sim/gov.js';
+import { isGov, autoBlock, ledgerView, committed, spareWorkers, capOf, GOV, LEVEL_NAMES, BUILT_LEVEL, AUTO_MAX } from '../sim/gov.js';
 
 export const SLOTS = 15;
 /** the Salvage button's slot on a structure's card (Cancel keeps 14) and its key (free on every card) */
@@ -255,7 +255,9 @@ export function cardSlots(game, seat, sel, sub, place, ui = null) {
 function autoSlot(game, seat, hubs, ui) {
   const lv = hubs.reduce((m, b) => Math.max(m, isGov(b) ? b.gov.lv : 0), 0);
   const off = (AUTO_MAX[game.auto] ?? 3) === 0;
-  return { iconAction: `auto:${lv}`, label: '⚙', hotkey: AUTO_KEY, name: lv ? `Autonomy: ${LEVEL_NAMES[lv]}` : 'Autonomy', on: lv > 0,
+  const n = hubs.filter(isGov).length; // several main buildings selected, only some on Autonomy: say how many
+  const some = n && n < hubs.length ? ` (${n} of ${hubs.length})` : '';
+  return { iconAction: `auto:${lv}`, label: '⚙', hotkey: AUTO_KEY, name: lv ? `Autonomy: ${LEVEL_NAMES[lv]}${some}` : 'Autonomy', on: lv > 0,
     disabled: off, why: off ? 'The host turned Autonomy off for this game' : '', tipx: AUTO_TIP,
     act: () => { ui.sub = 'auto'; ui.setMode(null); } };
 }
@@ -281,15 +283,15 @@ function autoSlots(game, seat, hubs, ui, slots) {
   // Add funds: free money (the bank less every base's funds and your pending builds) into the funds, up to the cap
   const pl = game.players[seat];
   const free = Math.max(0, pl.ore - ledgerView(game, seat).ore - committed(game, seat));
-  const full = gov.length && gov.every((b) => b.gov.ore >= GOV.cap[b.gov.lv]);
+  const full = gov.length && gov.every((b) => b.gov.ore >= capOf(b.gov));
   const whyF = !gov.length ? 'Turn Autonomy on first' : full ? 'Base funds are full' : free <= 0 ? 'No free money: your bases and pending builds hold it all' : '';
   slots[5] = { iconAction: 'fund', label: '+', hotkey: 'G', name: `Add funds +${GOV.step} ore`, disabled: !!whyF, why: whyF,
-    tipx: `Moves ${GOV.step} of your free ore into the base funds (up to ${GOV.cap[1]}). It stays in your bank: you can still spend it by hand.`,
+    tipx: `Moves ${GOV.step} of your free ore into the base funds (up to ${GOV.cap[1]}, or ${GOV.keep} while its workers are full). It stays in your bank: you can still spend it by hand.`,
     act: () => ui.send({ t: 'fund', ids, ore: GOV.step, flux: GOV.stepF }) };
   const spare = spareWorkers(game, seat, hubs[0]).length;
   const whyT = spare ? '' : 'No spare workers at other bases';
   slots[6] = { iconAction: 'take', label: '⇄', hotkey: 'T', name: spare ? `Take ${spare} spare worker${spare === 1 ? '' : 's'}` : 'Take spare workers', disabled: !spare, why: whyT,
-    tipx: 'Moves your workers above two per ore node at your other bases to this one.', act: () => ui.send({ t: 'auto', ids: [hubs[0].id], take: 1 }) };
+    tipx: `Moves your workers above two per ore node at your other bases to ${hubs.length > 1 ? 'the first selected main building' : 'this one'}.`, act: () => ui.send({ t: 'auto', ids: [hubs[0].id], take: 1 }) };
   slots[14] = { label: '↩', hotkey: 'Escape', name: 'Back', act: () => { ui.sub = null; ui.setMode(null); } };
   return slots;
 }

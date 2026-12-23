@@ -109,7 +109,7 @@ for (const map of ['duel', 'crossing', 'folds']) {
         const { g, h, log } = upkeep(map, fac, mode);
         const gate = mode === 'funds' ? 360 : 270;
         assert.ok(log.first20 > 0 && log.first20 <= gate, `${mode}: first 20 workers at ${log.first20} s (gate ${gate} s)`);
-        // the target is held: every worker slot filled at the end (Thornkin replace the Drone a Sap Well took)
+        // the target is held: every worker slot filled at the end (Thornkin replace the Grub a Sap Well took)
         assert.equal(h.gov.wk, h.gov.wt, `${mode}: workers ${h.gov.wk}/${h.gov.wt} at 7:00`);
         assert.ok(h.gov.wt >= 20, `${mode}: target ${h.gov.wt}`);
         // one extractor per free vent in sight, each placed only once 6 ore workers per extractor mine there
@@ -562,4 +562,153 @@ test('Deep Tier: Upkeep works the same (Forge on Ford Crossing reaches its targe
   run(g, 360 * TPS);
   assert.ok(h.gov.wk >= 20, `workers ${h.gov.wk}`);
   assert.deepEqual(errsOf(g), []);
+});
+
+// ---------------------------------------------------------------- A2 review fixes
+
+/** workers gathering at hub h's nodes (by the cached list of a governed hub, else a fresh one) */
+const baseOf = (g, hubs) => (w) => {
+  const o = w.orders && w.orders[0];
+  if (!o || o.k !== 'gather') return 0;
+  for (const x of hubs) if ((isGov(x) ? x.gov.res : baseResources(g, x).res).includes(o.target)) return x.id;
+  return 0;
+};
+
+test('two bases above their targets never trade workers back and forth; a spare worker goes only to a base with room', () => {
+  const { g, h, pl } = withBase('duel', 'forge');
+  const main = hub(g, 0);
+  pl.supplyCap = 200;
+  for (const hb of [main, h]) {
+    const res = baseResources(g, hb).res;
+    for (let i = 0; i < 30; i++) {
+      const w = _test.spawnUnit(g, 'f_worker', 0, hb.x + TILE * 3, hb.y + TILE * 3);
+      applyCommand(g, 0, { t: 'gather', ids: [w.id], target: res[i % res.length] });
+    }
+  }
+  _test.recount(g);
+  run(g, 60);
+  applyCommand(g, 0, { t: 'auto', ids: [main.id, h.id], lv: 1 });
+  const where = baseOf(g, [main, h]);
+  const seen = new Map();
+  let moves = 0;
+  for (let t = 0; t < 180 * TPS; t++) {
+    step(g);
+    if (t % 10) continue;
+    for (const w of workers(g, 0)) {
+      const b = where(w);
+      if (!b) continue;
+      if (seen.has(w.id) && seen.get(w.id) !== b) moves++;
+      seen.set(w.id, b);
+    }
+  }
+  assert.equal(moves, 0, 'no worker changed base');
+  assert.ok(main.gov.wk > main.gov.wt && h.gov.wk > h.gov.wt, 'both stay above target (no base has room)');
+  // an expansion with room takes them: switch it off, take its workers away, and the main base sends its spares there
+  applyCommand(g, 0, { t: 'auto', ids: [h.id], lv: 0 });
+  for (const w of workers(g, 0)) if (where(w) === h.id) applyCommand(g, 0, { t: 'move', ids: [w.id], x: main.x + 4 * TILE, y: main.y });
+  run(g, 60 * TPS);
+  const at = workers(g, 0).filter((w) => where(w) === h.id).length;
+  assert.ok(at > 0 && at <= 2 * baseResources(g, h).res.length, `${at} spare workers went to the base with room, never above two per node`);
+});
+
+test('a base gets its nodes back when the main building next to it dies, and a site never takes them', () => {
+  const { g, h } = withBase('duel', 'forge');
+  applyCommand(g, 0, { t: 'auto', ids: [h.id], lv: 1 });
+  const full = h.gov.res.length;
+  assert.ok(full >= 6);
+  const res = h.gov.res.map((id) => g.byId.get(id));
+  const cx = Math.round(res.reduce((a, o) => a + o.x, 0) / res.length / TILE), cy = Math.round(res.reduce((a, o) => a + o.y, 0) / res.length / TILE);
+  // an enemy site in the ore line takes nothing
+  const site = _test.spawnBuilding(g, 'f_hub', 1, cx - 2, cy - 2, false);
+  _test.recount(g);
+  applyCommand(g, 0, { t: 'auto', ids: [h.id], lv: 0 });
+  applyCommand(g, 0, { t: 'auto', ids: [h.id], lv: 1 }); // a refresh of the lists
+  assert.equal(h.gov.res.length, full, 'an unfinished site takes no nodes');
+  // finished, it takes the nodes nearer to it; destroyed, they come back at once
+  _test.onBuilt(g, site, false);
+  assert.ok(h.gov.res.length < full, `the finished enemy hub took nodes (${h.gov.res.length})`);
+  _test.kill(g, site, 0);
+  assert.equal(h.gov.res.length, full, 'nodes back after it died');
+  run(g, 3 * TPS);
+  assert.notEqual(h.gov.st, 'mined');
+});
+
+test('setting Back to work: every builder of a shared site goes back to work, not only the one that finished it', () => {
+  const g = newGame({ factions: ['forge', 'forge'] });
+  g.rethrow = true;
+  g.players[0].ore = 1000;
+  applyCommand(g, 0, { t: 'pref', k: 'work', on: true });
+  run(g, 200);
+  const main = hub(g, 0);
+  const [a, b] = workers(g, 0);
+  applyCommand(g, 0, { t: 'build', ids: [a.id], type: 'f_supply', tx: (main.x >> 8) + 4, ty: (main.y >> 8) - 5 });
+  let site = null;
+  run(g, 400, () => (site = g.ents.find((e) => e.t === 'f_supply' && e.owner === 0 && !e.done)));
+  assert.ok(site);
+  applyCommand(g, 0, { t: 'smart', ids: [b.id], target: site.id, x: site.x, y: site.y });
+  run(g, 2000, () => site.done);
+  run(g, 2);
+  assert.ok(site.done);
+  for (const w of [a, b]) assert.equal(w.orders[0] && w.orders[0].k, 'gather', `builder ${w.id} back at work`);
+});
+
+test('Take spare workers to a main building without Autonomy: the moved workers carry no base tag', () => {
+  const { g, h, pl } = withBase('duel', 'forge');
+  const main = hub(g, 0);
+  pl.supplyCap = 200;
+  const res = baseResources(g, main).res;
+  for (let i = 0; i < 24; i++) { const w = _test.spawnUnit(g, 'f_worker', 0, main.x + 3 * TILE, main.y + 3 * TILE); applyCommand(g, 0, { t: 'gather', ids: [w.id], target: res[i % res.length] }); }
+  _test.recount(g);
+  run(g, 40);
+  applyCommand(g, 0, { t: 'auto', ids: [main.id], lv: 1 });
+  run(g, 40);
+  const ids = spareWorkers(g, 0, h);
+  assert.ok(ids.length > 0);
+  applyCommand(g, 0, { t: 'auto', ids: [h.id], take: 1 });
+  run(g, 200);
+  for (const id of ids) assert.equal(g.byId.get(id).gov, 0, 'untagged');
+  // and the lobby setting Off refuses Take spare workers in the sim too (the rule rooms.js checks)
+  const g2 = createGame({ seed: 1, map: 'duel', auto: 'off', players: [{ faction: 'forge' }, { faction: 'forge' }] });
+  applyCommand(g2, 0, { t: 'auto', ids: [hub(g2, 0).id], take: 1 });
+  assert.equal(errsOf(g2)[0] && errsOf(g2)[0].msg, 'Autonomy is off in this game');
+});
+
+test("a full base keeps only 100 ore of its funds; the rest is your free money, and it pays for a lost worker's replacement from what it kept", () => {
+  const { g, h, pl } = upkeep('duel', 'forge', 'adopt', 420);
+  assert.equal(h.gov.st, 'full');
+  pl.ore += 1000;
+  run(g, 60 * TPS);
+  assert.ok(h.gov.ore <= GOV.keep, `funds ${h.gov.ore} while full`);
+  assert.ok(h.gov.sent > 0);
+  // a worker of the base dies: it pays for a replacement from the funds it kept
+  const w = workers(g, 0).find((x) => x.gov === h.id && !x.inside);
+  _test.kill(g, w, 1);
+  run(g, 2 * TPS);
+  assert.ok(h.gov.tq === 1 && h.queue.length === 1, 'a replacement is training');
+  ledgerOk(g, 'after');
+});
+
+test('settings rest while a caretaker covers the seat (no automatic repair, no Back to work)', () => {
+  const g = newGame({ factions: ['forge', 'forge'] });
+  g.rethrow = true;
+  g.players[0].ore = 500;
+  applyCommand(g, 0, { t: 'pref', k: 'repair', on: true });
+  applyCommand(g, -1, { t: 'ai', seat: 0, level: 'normal', hold: true });
+  const s = building(g, 'f_supply', 0, 20, 20);
+  s.hp = Math.floor(TYPES.f_supply.hp / 2);
+  const w = unit(g, 'f_worker', 0, 24, 21);
+  run(g, 3 * TPS);
+  assert.ok(!w.orders.some((o) => o.k === 'repair' && o.auto), 'no automatic repair under a caretaker');
+});
+
+test('a main building you set to Upkeep while it was a site completes with the ordinary (loud) line', () => {
+  const g = newGame({ factions: ['forge', 'forge'] });
+  g.rethrow = true;
+  const site = building(g, 'f_hub', 0, 30, 30, false);
+  applyCommand(g, 0, { t: 'auto', ids: [site.id], lv: 1 });
+  assert.ok(isGov(site));
+  g.events.length = 0;
+  _test.onBuilt(g, site, false);
+  const ev = g.events.find((e) => e.k === 'built' && e.id === site.id);
+  assert.ok(ev && ev.gov === undefined);
 });

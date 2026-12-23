@@ -13,7 +13,7 @@
 // nobody turns Autonomy on or changes a setting ("unused means identical", 8.6): every recorded game keeps its hash.
 //
 // State (8.2), all integers (or short status strings, never hashed):
-//   hub b.gov = { lv, ore, flux, sent, sentF, got, spent, res, vents, byYou, tq, adopt, wk, wt, nx, st, sa, sb, at, mt }
+//   hub b.gov = { lv, ore, flux, sent, sentF, got, spent, res, vents, byYou, tq, adopt, wk, wt, nx, st, sa, sb, at, mt, kp }
 //     lv: 1 Upkeep (2 Defend and 3 Full come with phases A3 and A4); ore, flux: the earmark (base funds), clamped to
 //     the bank at every read (clampLedgers); sent, sentF: income above the cap that went to the player's free money;
 //     got, spent: lifetime credits plus funding, and spending, from the earmark (the ledger invariant: spent <= got);
@@ -21,7 +21,8 @@
 //     (new workers follow it); tq: the hub's queue head is a worker the governor queued; adopt: workers adopted at
 //     switch-on, -1 once the activation message was posted; wk, wt: workers counted by activity and the target;
 //     nx: the cost (ore) of the next planned item; st, sa, sb: the status line (code and two numbers, govview.js
-//     words it); at: last "under attack" alert; mt: last "mined out" message
+//     words it); at: last "under attack" alert; mt: last "mined out" message; kp: the lower funds cap while the base
+//     has nothing to buy (100, or what its builds on the way need; 0: the level's cap, capOf)
 //   unit or structure gov: the hub id of the base that may give it orders (a tag, 5.4); 0 = none
 //   build order gov: the hub id that pays for it at placement
 //   player govs: the sorted ids of its governed hubs (null: none); prefs: settings bit field (1 Back to work,
@@ -52,6 +53,7 @@ export const GOV = {
   cap: [0, 300, 600, 1000], capF: [0, 0, 300, 600], // earmark caps per level; above them income is the player's
   step: 100, stepF: 50, // Add funds per press
   reserve: 4, // supply the seat always keeps free: max(4, ceil(cap / 10)) (5.3)
+  keep: 100, // the most a base keeps while it has nothing to buy (workers full, supply full); the rest is yours (5.3)
   attackEvery: sec(30), // at most one "under attack" alert per base
   backR: tiles(12), // Back to work: only when a drop-off is this close to the finished site (3.1)
   nodeR: tiles(10), // Take spare workers: the ore nodes of a base without Autonomy (as the computer counts them)
@@ -62,6 +64,17 @@ export const inCircle = (dx, dy, r) => dx * dx + dy * dy <= r * r + r;
 /** point (x, y) inside the sight circle (radius r tiles) of entity e: the same tiles the fog shows (5.1) */
 export function inSight(e, r, x, y) {
   return inCircle(Math.floor(x / TILE) - Math.floor(e.x / TILE), Math.floor(y / TILE) - Math.floor(e.y / TILE), r);
+}
+
+/**
+ * The cap of a base's ore funds now (5.3): the level's cap (300 at Upkeep), but only GOV.keep (100, enough to replace a
+ * lost worker, or what its builds on the way still need: g.kp, set by think) while the base has nothing to buy
+ * (workers full, supply full), and 0 once it is mined out. Above the cap
+ * income goes to your free money, so a full base does not hold 300 ore of yours for the rest of the game.
+ */
+export function capOf(g) {
+  if (g.st === 'mined') return 0;
+  return g.kp ? Math.min(g.kp, GOV.cap[g.lv]) : GOV.cap[g.lv];
 }
 
 /** a hub with Autonomy on (its b.gov is the governor state; other entities carry a hub id as a tag) */
@@ -112,7 +125,8 @@ export function baseName(game, b) {
  */
 export function baseResources(game, b) {
   const hubs = [];
-  for (const e of game.ents) if (!e.dead && e.owner >= 0 && isHub(e)) hubs.push(e);
+  // finished main buildings only (b itself also as a site): a fresh site never takes a base's nodes
+  for (const e of game.ents) if (!e.dead && e.owner >= 0 && isHub(e) && (e.done || e === b)) hubs.push(e);
   const res = [], vents = [];
   const r = areaR(b);
   for (const o of game.ents) {
@@ -142,7 +156,10 @@ function refreshLists(game) {
   }
 }
 
-/** a finished main building changes which base is nearest to some resources (game.js onBuilt) */
+/**
+ * A main building of any seat finished (game.js onBuilt) or died (kill()): it changes which base is nearest to some
+ * resources, so every governed base recomputes its lists
+ */
 export function govHubDone(game) { if (game.govN) refreshLists(game); }
 
 // ---------------------------------------------------------------- ledgers (5.3)
@@ -242,13 +259,13 @@ function spendable(game, pl, b, cm) {
   return { ore: Math.max(0, Math.min(b.gov.ore, pl.ore - cm - lo)), flux: Math.max(0, Math.min(b.gov.flux, pl.flux - lf)) };
 }
 
-/** ore or flux delivered at drop-off d (deliver()): its base's funds take it up to the cap; the rest is "sent home" */
+/** ore or flux delivered at drop-off d (deliver()): its base's funds take it up to the cap; the rest goes to your free money (counted as "To your bank") */
 export function credit(game, d, kind, n) {
   const g = d.gov;
   if (!g || typeof g !== 'object' || n <= 0) return;
   clampLedgers(game, game.players[d.owner]);
   if (kind === 1) {
-    const add = Math.max(0, Math.min(n, GOV.cap[g.lv] - g.ore));
+    const add = Math.max(0, Math.min(n, capOf(g) - g.ore));
     g.ore += add; g.got += add; g.sent += n - add;
   } else {
     const add = Math.max(0, Math.min(n, GOV.capF[g.lv] - g.flux));
@@ -300,7 +317,10 @@ export function autoCmd(game, seat, c) {
   const hubs = ownHubs(game, seat, c.ids);
   if (!hubs.length) return;
   if (game.noAuto || game.noGov) return K.err(game, seat, 'Autonomy is not available in this battle');
-  if (c.take === 1 || c.take === true) return takeCmd(game, seat, hubs[0]);
+  if (c.take === 1 || c.take === true) {
+    if (!allowed(game)) return K.err(game, seat, 'Autonomy is off in this game'); // the rule rooms.js checks (7.3)
+    return takeCmd(game, seat, hubs[0]);
+  }
   const lv = c.lv;
   if (!Number.isInteger(lv) || lv < 0 || lv > 3) return;
   for (const b of hubs) {
@@ -315,7 +335,7 @@ export function autoCmd(game, seat, c) {
 function govOn(game, b, lv) {
   const pl = game.players[b.owner];
   const L = baseResources(game, b);
-  b.gov = { lv, ore: 0, flux: 0, sent: 0, sentF: 0, got: 0, spent: 0, res: L.res, vents: L.vents, byYou: 0, tq: 0, adopt: 0, wk: 0, wt: 0, nx: 0, st: 'start', sa: 0, sb: 0, at: -100000, mt: -100000 };
+  b.gov = { lv, ore: 0, flux: 0, sent: 0, sentF: 0, got: 0, spent: 0, res: L.res, vents: L.vents, byYou: 0, tq: 0, adopt: 0, wk: 0, wt: 0, nx: 0, st: 'start', sa: 0, sb: 0, at: -100000, mt: -100000, kp: 0 };
   pl.govs = pl.govs ? [...pl.govs, b.id].sort((x, y) => x - y) : [b.id];
   game.govN = (game.govN || 0) + 1;
   refreshLists(game);
@@ -366,7 +386,7 @@ function releaseBase(game, seat, id, home) {
     if (home && !e.inside) {
       const o = e.orders[0];
       if (!o || o.k === 'gather' || o.k === 'return') {
-        const node = otherNode(game, seat, e, id);
+        const node = otherNode(game, seat, e, id, true);
         e.orders.length = 0; e.target = 0;
         if (node) e.orders.push({ k: 'gather', target: node.id, ph: 0 });
         sent++;
@@ -393,8 +413,8 @@ export function fundCmd(game, seat, c) {
   hubs.forEach((b, i) => {
     const g = b.gov;
     const so = Math.floor(ore / n) + (i < ore % n ? 1 : 0), sf = Math.floor(flux / n) + (i < flux % n ? 1 : 0);
-    room += GOV.cap[g.lv] - g.ore;
-    const ao = Math.max(0, Math.min(so, freeO, GOV.cap[g.lv] - g.ore));
+    room += capOf(g) - g.ore;
+    const ao = Math.max(0, Math.min(so, freeO, capOf(g) - g.ore));
     const af = Math.max(0, Math.min(sf, freeF, GOV.capF[g.lv] - g.flux));
     g.ore += ao; g.flux += af; g.got += ao;
     freeO -= ao; freeF -= af; added += ao + af;
@@ -506,7 +526,7 @@ function takeCmd(game, seat, b) {
     const node = leastNode(game, b, L.res, count);
     if (!e || !node) break;
     K.giveOrder(e, { k: 'gather', target: node.id, ph: 0 }, false);
-    if (isGov(b)) e.gov = b.id;
+    e.gov = isGov(b) ? b.id : 0; // it belongs to the base it now works at (none without Autonomy)
   }
   game.events.push({ k: 'gov', m: 'take', owner: seat, id: b.id, n: ids.length, x: b.x, y: b.y });
 }
@@ -524,18 +544,35 @@ function leastNode(game, b, res, count) {
   return best;
 }
 
-/** an ore node at another own base with room (fewer than 2 workers per node), nearest e; else any node near another hub */
-function otherNode(game, seat, e, not) {
-  let best = null, bd = 0;
+/**
+ * The least-worked ore node of the nearest other own finished base (to e) that still has room for a worker (its target
+ * by activity, baseNeed: governed or not, so two bases above their targets never trade workers back and forth). null
+ * when no base has room; with `any`, then the least-worked node of the nearest other base (a lost base's workers).
+ */
+function otherNode(game, seat, e, not, any = false) {
+  let best = null, bd = 0, fb = null, fd = 0, count = null;
   for (const h of game.ents) {
-    if (h.dead || h.owner !== seat || h.id === not || !h.done || !isHub(h)) continue;
+    if (h.dead || h.owner !== seat || h.id === not || !h.done || h.salv || !isHub(h)) continue;
     const L = isGov(h) ? h.gov : baseResources(game, h);
-    const node = leastNode(game, h, L.res, new Map());
+    const node = leastNode(game, h, L.res, new Map(count || (count = gatherCount(game, seat))));
     if (!node) continue;
     const d = dist2(h.x, h.y, e.x, e.y);
+    if (any && (!fb || d < fd)) { fb = node; fd = d; }
+    if (!baseNeed(game, seat, h)) continue;
     if (!best || d < bd) { best = node; bd = d; }
   }
-  return best;
+  return best || fb;
+}
+
+/** workers of the seat per gather target (order head) */
+function gatherCount(game, seat) {
+  const count = new Map();
+  for (const w of game.ents) {
+    if (w.dead || w.owner !== seat || !w.orders || !isWorkerT(w.t)) continue;
+    const o = w.orders[0];
+    if (o && o.k === 'gather') count.set(o.target, (count.get(o.target) || 0) + 1);
+  }
+  return count;
 }
 
 // ---------------------------------------------------------------- hooks
@@ -597,13 +634,7 @@ export function govSpawned(game, b, u) {
   g.tq = 0;
   u.gov = b.id;
   if (g.byYou) return false; // your rally wins (5.4)
-  const count = new Map();
-  for (const e of game.ents) {
-    if (e.dead || e.owner !== b.owner || !e.orders || !isWorkerT(e.t)) continue;
-    const o = e.orders[0];
-    if (o && o.k === 'gather') count.set(o.target, (count.get(o.target) || 0) + 1);
-  }
-  const node = leastNode(game, b, g.res, count);
+  const node = leastNode(game, b, g.res, gatherCount(game, b.owner));
   if (!node) return false;
   u.orders.push({ k: 'gather', target: node.id, ph: 0 });
   return true;
@@ -613,8 +644,8 @@ export function govSpawned(game, b, u) {
 export function govRepairOk(game, e) {
   const b = govHub(game, e.gov);
   if (!b) return null; // not a base's Engineer: the player's floor applies
-  clampLedgers(game, game.players[e.owner]);
-  return b.gov.ore >= b.gov.nx + 1;
+  // your pending builds and the lower-id bases come first, as for training and placement (5.3)
+  return spendable(game, game.players[e.owner], b, committedNow(game, e.owner)).ore >= b.gov.nx + 1;
 }
 export function govRepairPay(game, e) {
   const b = govHub(game, e.gov);
@@ -627,7 +658,7 @@ export function govRepairPay(game, e) {
  * crew of 3) and an own drop-off is within 12 tiles of the site.
  */
 export function backToWork(game, e) {
-  if (e.orders.length) return;
+  if (e.orders.length || game.players[e.owner].ai) return; // a caretaker or computer plays the seat: settings rest (3.1)
   const last = e.lastNode ? K.entity(game, e.lastNode) : null;
   if (!last || !K.gatherable(game, e.owner, last)) return;
   const d = K.nearestDrop(game, e.owner, e.x, e.y);
@@ -672,6 +703,7 @@ export function runGovernors(game) {
       if (!isGov(b)) continue;
       try {
         think(game, pl, b, P);
+        if (isGov(b) && b.gov.ore > capOf(b.gov)) b.gov.ore = capOf(b.gov); // nothing to buy: the rest is yours (5.3)
       } catch (ex) {
         if (game.rethrow) throw ex;
         govOff(game, b, 2);
@@ -797,6 +829,7 @@ function think(game, pl, b, P) {
   const seat = pl.seat;
   const F = FACTIONS[pl.faction];
   if (!b.done) { status(g, 'hub'); return; }
+  g.kp = 0; // the full level cap unless this think finds nothing to buy
   // dead resources leave the cached lists (resources never move)
   g.res = g.res.filter((id) => { const o = K.entity(game, id); return o && o.amount > 0; });
   g.vents = g.vents.filter((id) => !!K.entity(game, id));
@@ -827,7 +860,7 @@ function think(game, pl, b, P) {
     const short = Math.max(0, pl.supply + train + R - pl.supplyCap);
     const sup = pl.supplyCap >= MAX_SUPPLY ? 0 : Math.ceil(short / sT.provides);
     game.events.push({ k: 'gov', m: 'on', owner: seat, id: b.id, x: b.x, y: b.y, n: g.adopt, tw: train, te: free.length, ts: sup,
-      ore: train * wT.cost.ore + free.length * eT.cost.ore + sup * sT.cost.ore });
+      ore: train * wT.cost.ore + free.length * eT.cost.ore + sup * (sT.cost.ore + (morph ? wT.cost.ore : 0)) });
     g.adopt = -1;
   }
 
@@ -901,7 +934,7 @@ function think(game, pl, b, P) {
     } else if (total >= target) { g.nx = 0; status(g, 'crew', B.ore, GOV.extAt * (extCount + 1)); return; }
   }
   if (total >= target) {
-    g.nx = 0;
+    g.nx = 0; g.kp = Math.max(GOV.keep, held); // nothing to buy: keep 100 (and what its builds on the way need)
     status(g, g.vents.length && !free.length && !exts.length && !pendExt ? 'novent' : 'full');
     return;
   }
@@ -918,9 +951,10 @@ function think(game, pl, b, P) {
     return;
   }
   // c. supply: only when the seat's free supply (less the reserve) cannot fit the next worker and the cap is below 200
-  if (pl.supplyCap >= MAX_SUPPLY) { g.nx = 0; status(g, 'supfull'); return; }
+  if (pl.supplyCap >= MAX_SUPPLY) { g.nx = 0; g.kp = Math.max(GOV.keep, held); status(g, 'supfull'); return; }
   if (P.supPend) { g.nx = 0; status(g, 'supwait'); return; }
-  if (avail < sT.cost.ore) { wait(sT.cost.ore); return; }
+  const supCost = sT.cost.ore + (morph ? wT.cost.ore : 0); // a Grub becomes the Brood Nest: its replacement is budgeted
+  if (avail < supCost) { wait(supCost); return; }
   const spot = supplySpot(game, seat, b, F.supply);
   const w = spot ? nearest(B.miners, (spot[0] + 1) * TILE, (spot[1] + 1) * TILE) : null;
   if (w && govBuild(game, pl, b, w, F.supply, spot[0], spot[1])) { g.nx = 0; status(g, 'sup'); return; }

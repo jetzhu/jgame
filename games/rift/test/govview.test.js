@@ -28,7 +28,7 @@ test('hub lines: level and pips, clamped funds against the cap, counts, a reason
   assert.equal(L.ore, 200);
   assert.equal(L.cap, 300);
   assert.equal(L.capF, 0);
-  assert.match(L.counts, /^Workers \d+\/\d+$/);
+  assert.equal(L.counts, '', 'no "Workers 0/0" before the first think');
   assert.equal(L.now, 'Starting');
   assert.equal(govLines(g, 1, h), null, 'an enemy sees no lines');
   // the HUD's view is clamped: a bank below the funds shows the bank (and writes nothing to the sim)
@@ -54,18 +54,17 @@ test('every status has a text with its numbers, and a badge state', () => {
   const cases = {
     start: 'Starting', caretaker: 'Paused: caretaker', mined: 'Base mined out', enemies: 'Paused: enemies at the base',
     funds: 'Waiting: funds 30/50 ore', spent: 'Waiting: funds 30/50 ore, you spent the rest', crew: 'Vent waiting for crew (9/12 ore workers)',
-    full: 'Workers full', novent: 'Workers full · no free vent in sight', youtrain: 'Paused: you are training here',
-    train: 'Training Drone · using 7 of your free supply', supfull: 'Supply full (200)', supwait: 'Waiting for supply',
+    full: 'Workers full · keeps 100 ore for replacements, the rest is yours', novent: 'Workers full · no free vent in sight', youtrain: 'Paused: you are training here',
+    train: 'Training Grub · 7 supply still free', supfull: 'Supply full (200)', supwait: 'Waiting for supply',
     ext: 'Building a Sap Well', sup: 'Building a Brood Nest', nospot: 'No room for a Brood Nest in the base area',
-    you: 'Waiting: your build orders come first', hub: 'Starts when the Hive is finished',
+    you: 'Waiting: your build orders come first', hub: 'Starts when the Hive Heart is finished',
   };
   for (const [st, text] of Object.entries(cases)) {
     h.gov.st = st;
     h.gov.sa = st === 'crew' ? 9 : st === 'train' ? 7 : 30;
     h.gov.sb = st === 'crew' ? 12 : 50;
     const got = nowText(g, h);
-    if (st === 'ext' || st === 'sup' || st === 'nospot' || st === 'train' || st === 'hub') assert.ok(got.length > 8, `${st}: ${got}`);
-    else assert.equal(got, text, st);
+    assert.equal(got, text, st);
     assert.ok(['work', 'wait', 'pause', 'attack'].includes(govState(h)), st);
   }
   h.gov.st = 'enemies';

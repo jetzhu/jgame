@@ -1072,6 +1072,7 @@ function kill(game, e, by) {
   const pl = game.players[e.owner];
   if (by >= 0 && by !== e.owner) game.players[by].stats.kills++;
   if (e.gov && typeof e.gov === 'object') govLost(game, e); // a governed base is released at once (docs/AUTOMATION.md 5.5)
+  else if (game.govN && T.kind === 'building' && T.tags && T.tags.includes('hub')) govHubDone(game); // its nodes go to the next base (5.1)
   if (T.kind === 'building') {
     if (!T.tags.includes('extractor')) setRect(game.P, e.tx, e.ty, T.size[0], T.size[1], false, e.owner);
     else {
@@ -1324,7 +1325,8 @@ function onBuilt(game, b, initial) {
   if (T.shields) b.sh = T.shields;
   pl.have[b.t] = (pl.have[b.t] || 0) + 1;
   if (initial) b.hp = T.hp;
-  else game.events.push(b.gov ? { k: 'built', id: b.id, t: b.t, owner: b.owner, x: b.x, y: b.y, gov: typeof b.gov === 'number' ? b.gov : b.id } : { k: 'built', id: b.id, t: b.t, owner: b.owner, x: b.x, y: b.y });
+  // a structure a base placed is tagged (a quiet line on screen); a main building you set to Upkeep as a site is yours
+  else game.events.push(b.gov && typeof b.gov === 'number' ? { k: 'built', id: b.id, t: b.t, owner: b.owner, x: b.x, y: b.y, gov: b.gov } : { k: 'built', id: b.id, t: b.t, owner: b.owner, x: b.x, y: b.y });
   if (game.govN && !initial && T.tags.includes('hub')) govHubDone(game);
   pl.supplyCap = Math.min(MAX_SUPPLY, pl.supplyCap + T.provides);
 }
@@ -1554,7 +1556,8 @@ function idle(game, e) {
   const T = e.T;
   if (!T.weapon || isWorker(e)) {
     // the setting "Idle Engineers repair nearby" (docs/AUTOMATION.md 3.1): off unless the player turned it on
-    if (game.players[e.owner].prefs & 2 && isWorker(e)) idleRepair(game, e);
+    // a caretaker or computer playing the seat leaves the settings resting (3.1)
+    if (game.players[e.owner].prefs & 2 && !game.players[e.owner].ai && isWorker(e)) idleRepair(game, e);
     return;
   }
   let t = entity(game, e.target);
@@ -1897,7 +1900,11 @@ function build(game, e, o) {
   const pl = game.players[e.owner];
   const style = FACTIONS[pl.faction].build;
   let site = o.site ? entity(game, o.site) : null;
-  if (o.site && (!site || site.done)) { nextOrder(e); return; }
+  if (o.site && (!site || site.done)) {
+    nextOrder(e);
+    if (site && pl.prefs & 1) backToWork(game, e); // a helper on a site another builder finished (AUTOMATION 3.1)
+    return;
+  }
   if (!moveToRect(game, e, o.tx, o.ty, T.size[0], T.size[1], tiles(0.6))) return;
   if (!site) {
     // a base's build: dropped silently when the base, the funds, the requirements or the site are gone (AUTOMATION 5.3)
@@ -1999,7 +2006,7 @@ export function hashGame(game) {
 
 export { TYPES, FACTIONS, UPGRADES, TILE, TPS };
 /** Internal constructors, exported for unit tests only (they bypass every rule check). */
-export const _test = { spawnUnit, spawnBuilding, kill, recount, engage, setT };
+export const _test = { spawnUnit, spawnBuilding, kill, recount, engage, setT, onBuilt };
 
 // the internals the automation orders use (src/sim/auto.js), handed over once
 bindAuto({ entity, ownUnits, giveOrder, nextOrder, err, pt, moveTo, moveToRect, engage, gap, edgeDist, canHit, enemies, outOfReach, forNear, isWorker, canRepair });

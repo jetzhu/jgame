@@ -1998,7 +1998,10 @@ export class GameUI {
             const text = govMessage(g, ev);
             if (!text) break;
             if (ev.m === 'attack') {
-              if (now - (this.lastAttackMsg || -1e9) > 9000) { this.lastAttackMsg = now; this.hud.message(text, 'danger', 2600, { x: ev.x, y: ev.y }); }
+              // the base's line is the attack alert itself (same 9 s throttle, sound and Alert jump as "Your base is
+              // under attack"), so a governed base never makes a raid quieter
+              this.lastAlert = { x: ev.x, y: ev.y, t: performance.now() };
+              if (now - (this.lastAttackMsg || -1e9) > 9000 && !onScreen(ev.x, ev.y)) { this.lastAttackMsg = now; this.hud.message(text, 'danger', 2600, { x: ev.x, y: ev.y }); sfx('alert'); }
             } else this.hud.message(text, ev.m === 'lost' || ev.m === 'error' ? 'warn' : 'info', ev.m === 'on' ? 4500 : 3200, ev.m === 'lost' || ev.m === 'mined' ? { x: ev.x, y: ev.y } : null);
             if (ev.m === 'error') sfx('error');
           }

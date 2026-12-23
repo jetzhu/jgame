@@ -582,7 +582,7 @@ byte-identical with the code before A2, and the 26 Chapter 1 battles and a `camp
 | Extractor | one per free vent in the hub's sight, once 6 ore workers per extractor mine there (the first at 6, the second at 12) | 5.2: never an extractor nobody crews |
 | Training | one worker at a time, only with the hub's queue empty (yours first) and `max(4, ceil(supply cap / 10))` supply left free | 5.3 |
 | Supply structure | only when the next worker would eat into that reserve and none is on the way, in the base area 3 tiles from the resources | 5.2 |
-| Funds cap | 300 ore, 0 flux at Upkeep (600 / 300 and 1000 / 600 reserved for Defend and Full) | 5.3; income above the cap stays free ("Sent home") |
+| Funds cap | 300 ore, 0 flux at Upkeep (600 / 300 and 1000 / 600 reserved for Defend and Full); 100 ore while the base has nothing to buy (workers full, supply full), 0 once mined out | 5.3; income above the cap stays free ("To your bank"). A2 review: a full base no longer holds 300 ore of yours for the rest of the game |
 | Add funds | 100 ore (and 50 flux, which Upkeep cannot hold) per press | 5.6 |
 | Bases on Upkeep | 6 per player | 5.1 |
 | Think | every 20 ticks per base (offset hub id x 3) | 8.3 |
@@ -595,5 +595,5 @@ from two Add funds presses and no workers there, 20 workers after 247 s (Forge),
 gate 360 s; from 6 workers adopted at switch-on and no funds, after 174 s, 150 s and 174 s, gate 270 s. The times
 match `boot.py`'s model (270-310 s from funds alone, 200-225 s adopted) a little faster, because the base also
 credits what its first workers deliver while it trains. Every run reaches and holds 22 of 22 with both extractors.
-Thornkin are fastest: the Drone trains in 9 s instead of 12 s, and the Sap Well's morph takes a Drone that the base
+Thornkin are fastest: the Grub trains in 9 s instead of 12 s, and the Sap Well's morph takes a Grub that the base
 replaces.

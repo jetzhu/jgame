@@ -276,7 +276,9 @@ The two settings live in the pause menu under **Automation** (44 px rows on touc
 sends the stored value once at game start only when it differs from the sim default (off), so games where nobody
 uses them hash as today. Because off-by-default settings are easy to miss, the client shows a one-time tip the third
 time one of your Engineers goes idle after a build: "Tip: Pause menu, Automation, Back to work". The defaults can be
-revisited after playtests (decision 10.2 #9).
+revisited after playtests (decision 10.2 #9). Back to work applies to every Engineer that built the site, not only the
+one that finished it (A2 review). While a caretaker or computer player covers the seat, both settings rest (they stay
+set and work again once you are back), like the governors (5.4).
 
 ### 3.2 Rejected or deferred
 
@@ -393,7 +395,10 @@ Why this set:
   (lowest id on a tie). Nodes and vents nearer an enemy or allied hub are left out, and so are vents that already
   carry someone else's extractor. On Heather Folds, where bases are 18 tiles apart, 4 foreign resources fall inside an
   11-tile circle; this rule keeps them out. The list is computed when the level is set and cached on the hub
-  (resources never move); dead resources are dropped when found.
+  (resources never move); dead resources are dropped when found. As built (A2): only finished main buildings (and the
+  governed hub itself) count, so a fresh site never takes a base's nodes, and every governed base recomputes its list
+  whenever a main building of any seat finishes or dies (A2 review: a base kept the nodes it lost to a neighbour that
+  was later destroyed).
 - **Limits:** Upkeep on at most **6 hubs** per player; Defend and Full on at most **3** (performance and fairness).
 - **Bases are named** by compass direction from the map centre ("East base", "North-west base") in all messages.
 
@@ -423,7 +428,10 @@ Faction notes:
 
 **Depletion:** when the target falls below the count, spare workers go to the nearest other own base with free node
 slots; if none, they are handed back idle at the hub with "East base mined out: 6 workers free". Workers are never
-salvaged.
+salvaged. As built (A2): a base "with free node slots" is one whose workers by activity are below its target (the same
+count for a base with or without Autonomy), so two bases above their targets never trade workers back and forth (A2
+review); with no such base the spare workers keep mining where they are, and are handed back once the base is mined
+out.
 
 ### 5.3 Budget rules ("base funds")
 
@@ -440,7 +448,7 @@ the card and the computer AI are untouched.
 | **Debit: train, research** | Paid at command time. The governor reads the bank before and after its own command and debits the difference; a refused command costs 0. |
 | **Debit: build** | Paid at placement (`build()`, game.js:1637). The build order carries the hub id (`o.gov`); at placement funds are clamped and checked again. Short funds, a dead hub, lost requirements or a blocked site: the order is **dropped silently** (the `o.gov` branch covers every placement error at game.js:1634-1636). A dead base's queued builds never spend your money. |
 | **Debit: repair** | A base Engineer's repair is paid from base funds; it stops silently above the floor in 2.3. |
-| **Caps and "sent home"** | Upkeep 300 ore / 0 flux; Defend 600 / 300; Full 1,000 / 600. Delivered income above the cap is simply your free money, counted on the card ("Sent home: 1,240 ore", rate per minute in the tooltip). Upkeep spends no flux, so all its flux goes home. |
+| **Caps and "sent home"** | Upkeep 300 ore / 0 flux; Defend 600 / 300; Full 1,000 / 600. Delivered income above the cap is simply your free money, counted on the card ("To your bank 1,240 ore"; the A2 review renamed "Sent home", which read as workers sent home). Upkeep spends no flux, so all its flux goes home. **A base with nothing to buy keeps less** (A2 review): while its workers are full (or supply is full) its cap is 100 ore, enough to replace a lost worker, and the rest goes to your free money at its next think; a mined-out base keeps nothing. So a full base never holds 300 ore of yours out of the top bar's number for the rest of the game; the card says "Workers full · keeps 100 ore for replacements, the rest is yours". |
 | **Refunds** | Cancelled sites and salvage refund the bank only, never an earmark (errs toward never overspending). A Thornkin cancel that returns the Grub returns it as an ordinary worker; if it mines at the base it counts again. |
 | **Bootstrap** | **Adoption at switch-on:** your workers gathering at the base's nodes, or idle in the area at that moment, join the base ("Adopted 4 workers"). **Afterwards a worker joins only by working there:** when it starts gathering at this base's nodes, or when the base trained it. A worker that merely stands idle in the area never joins, so parked builders, a Grub waiting to morph or a Mote placed for a warp-in are left alone. **Take spare workers** (sub-card) moves your workers above saturation at other bases to this one, reusing the AI's rebalancing (ai.js:369). With no workers and no funds the card says "Needs workers or funds: send workers here, Take spare workers, or Add funds". |
 | **Your money stays yours** | Everything in the bank can be spent by hand. The base then waits and says why ("Waiting: funds 30/50 ore, you spent the rest"). |
@@ -514,7 +522,7 @@ opens a sub-card, as Build does:
 
 ```
 Autonomy: Defend ●●○      [ore 230/600 | flux 40/300]   (two thin meters, a mark at the next item's cost)
-Workers 19/22 · Garrison 8/12 supply · Sent home 1,240 ore
+Workers 19/22 · Garrison 8/12 supply · To your bank 1,240 ore
 Now: training Rifleman
 ```
 
@@ -539,7 +547,9 @@ pip beside the health bar of base units, with the tooltip "Belongs to the East b
 - Governor `built`, `placed` and `trained` events are tagged. The client shows at most one "East base: Barracks
   complete" per base per 20 s, never moves the Alert jump for them (play.js:1833-1834), and plays no "complete"
   sound.
-- Attacks on a governed base do alert (useful), at most once per base per 30 s.
+- Attacks on a governed base do alert (useful), at most once per base per 30 s. The base's line is the attack alert
+  itself: off screen it plays the alert sound and moves the Alert jump, and it shares the 9 s throttle of "Your base
+  is under attack", so turning Upkeep on never makes a raid quieter (A2 review).
 
 ---
 
@@ -643,6 +653,9 @@ No new gestures, no right click, no hover. `card-slots.test.js` checks that ever
   - **Full:** + Full and Attack waves.
   - Default **Full** when every opponent is a computer player, **Basic** when any opponent is human. Shown in the room
     list so nobody is surprised.
+  - As built (A2): the lobby has its own "Autonomy" heading and one plain sentence; until A3 and A4 the options read
+    "Limited (later update)" and "Full (later update)", which play like Basic. The sim refuses `auto` (any level),
+    `fund` and Take spare workers under Off exactly as `rooms.js` does.
 - **Visibility:** the end-of-game summary shows, per player, "Autonomy: 2 bases, peak Full, 9 min" and the number of
   patrol and guard orders.
 - **Lockstep version:** any change under `src/sim/**` changes the sim version, so each deploy with sim changes ends
@@ -800,7 +813,7 @@ milestone deploys.
 |---|---|---|---|---|
 | **A0. Reserve** | now, with M2 | `docs/AUTOMATION.md` from this document; in ADVANCED.md reserve `ORDER_CODE` 10 and 11 and unit-card slot 8 (Patrol), and record the detection design in 12.3; TOUCH 2.2, 3.3, 4.3 rows; DESIGN 2.2 commands | S | review. **Done 2026-12-22** (ADVANCED.md 11.3) |
 | **A1. Patrol and Guard** | ships in the M3 deploy | `source` argument of `applyCommand`; orders, group route records, leash circle, give-up, lockout, point budget; Engineer repair on patrol and guard; armed mode on mouse and touch; routes, tethers, Alt/Rings view, status lines; Army filter | L (about 400 sim, 450 client, 500 test lines) | recorded hashes unchanged; combat and command tests; path stats gate; e2e mouse and touch. **Done 2026-12-23** (ADVANCED.md 11.3, TEST_PLAN.md "A1 results"). Tests in `test/patrol.test.js` and `test/patrol-view.test.js` (not split over `commands`/`combat`); the siege no-chase rule waits for real siege units (M6, as that row says): no unit has a minimum range or the siege role yet. The ore floor counts the walking builds of the seat (`committed`), which A2's ledgers will replace. **Review fixes (2026-12-23):** a group waits for its slowest member at each point (2.1); a refused first point leaves no route open for Shift points, and Queue no longer counts the patrol it replaces against the budget (2.1, 2.7); a computer taking over a seat ends its patrols and guards (7.1); guards behind a moving ward use its flow field, and answer attackers of a unit ward from beyond 6 tiles (2.4); routes are drawn only on screen (2.6); an automatic patrol repair ends when the Engineer is hit or enemies come near (2.3); `stress.mjs --guard` (2.7); the Patrol tooltip names Forge Engineers; drawn panel glyphs; the Patrol line goes when the mode ends; the tap mark sits on the point's tile. Not changed: `rooms.js` keeps relaying the reserved `auto`, `fund`, `pref` (7.3, no server change; the sim ignores them until A2); the `committed()` cache and a dropped (rate-limited) first point are in `BACKLOG.md` |
-| **A2. Upkeep and settings** | with M3 if ready, otherwise the next milestone deploy | standalone Upkeep in `auto.js`; `b.gov`, `pl.govs`, ledger and `clampLedgers`, `committed`, adoption and activity counting, resource ownership, supply rule, `inSight`, `kill()` hook; `auto`, `fund`, Take spare workers; sub-card, status lines, meters, badges and minimap pips, top-bar tag; Idle and box-select filters; `setup.auto` in server and client; `noAuto`/`noGov`; `autoWorkers` rules; `pref` and both settings | L-XL (about 450 sim, 60 server, 500 client, 600 test) | ledger invariants; worker gates (8.5) for every faction on 3 maps; no governor `err`; hashes unchanged; `campaignsim odds` unchanged; caretaker test. **Done 2026-12-23** (ADVANCED.md 11.3, TEST_PLAN.md "A2 results", BALANCE.md 12). Deviations: Upkeep lives in its own module **`src/sim/gov.js`** (not `auto.js`, which keeps Patrol and Guard; `auto.js` imports the ledgers from it), with `src/client/govview.js` (texts, Node-tested) and `govart.js` (cached badges); governor commands use source `'gov'`; Defend and Full show on the sub-card and are refused with "comes in a later update" (A3, A4); Chapter 1 battles set `scenario.noGov` in `buildBattle` (not hashed, so their hashes and `campaignsim` stand); a skirmish setup carries no `auto` (the sim's default is Full), an online one always does. The A1 interim ore floor now reads the ledgers (`max(100, committed) + earmarks`; a base's Engineer pays from its funds), and `committed()` is cached per seat and tick inside the sim (`committedNow`, dropped on every command and placement; the HUD calls the uncached `committed()`), which closes both A1 BACKLOG items. **Completeness pass (2026-12-23):** the salvage confirmation of a base on Autonomy says it switches off first (5.5); the room list tags a game whose setting is not the usual Basic ("No Autonomy", "Autonomy: Limited", "Autonomy: Full"; a lobby without the host's choice lists Basic, what a joiner gets, 7.3); the one-time Back to work tip counts a worker of yours standing idle beside a building it just finished or warped in (3.1). Depletion differs from 5.2 on purpose: with no other own base to send them to, workers above a falling target keep mining at the base (still earning) instead of standing idle; they are handed back, with "East base mined out", once the base has no ore and no running extractor (`BACKLOG.md`) |
+| **A2. Upkeep and settings** | with M3 if ready, otherwise the next milestone deploy | standalone Upkeep in `auto.js`; `b.gov`, `pl.govs`, ledger and `clampLedgers`, `committed`, adoption and activity counting, resource ownership, supply rule, `inSight`, `kill()` hook; `auto`, `fund`, Take spare workers; sub-card, status lines, meters, badges and minimap pips, top-bar tag; Idle and box-select filters; `setup.auto` in server and client; `noAuto`/`noGov`; `autoWorkers` rules; `pref` and both settings | L-XL (about 450 sim, 60 server, 500 client, 600 test) | ledger invariants; worker gates (8.5) for every faction on 3 maps; no governor `err`; hashes unchanged; `campaignsim odds` unchanged; caretaker test. **Done 2026-12-23** (ADVANCED.md 11.3, TEST_PLAN.md "A2 results", BALANCE.md 12). Deviations: Upkeep lives in its own module **`src/sim/gov.js`** (not `auto.js`, which keeps Patrol and Guard; `auto.js` imports the ledgers from it), with `src/client/govview.js` (texts, Node-tested) and `govart.js` (cached badges); governor commands use source `'gov'`; Defend and Full show on the sub-card and are refused with "comes in a later update" (A3, A4); Chapter 1 battles set `scenario.noGov` in `buildBattle` (not hashed, so their hashes and `campaignsim` stand); a skirmish setup carries no `auto` (the sim's default is Full), an online one always does. The A1 interim ore floor now reads the ledgers (`max(100, committed) + earmarks`; a base's Engineer pays from its funds), and `committed()` is cached per seat and tick inside the sim (`committedNow`, dropped on every command and placement; the HUD calls the uncached `committed()`), which closes both A1 BACKLOG items. **Completeness pass (2026-12-23):** the salvage confirmation of a base on Autonomy says it switches off first (5.5); the room list tags a game whose setting is not the usual Basic ("No Autonomy", "Autonomy: Limited", "Autonomy: Full"; a lobby without the host's choice lists Basic, what a joiner gets, 7.3); the one-time Back to work tip counts a worker of yours standing idle beside a building it just finished or warped in (3.1). Depletion differs from 5.2 on purpose: with no other own base to send them to, workers above a falling target keep mining at the base (still earning) instead of standing idle; they are handed back, with "East base mined out", once the base has no ore and no running extractor (`BACKLOG.md`). **Review fixes (2026-12-23):** depletion sends a worker only to a base below its target (two full bases traded 2 workers a second forever); a base's resource list is recomputed when any main building finishes or dies, and only finished ones count; Back to work also covers the helpers of a shared site; Take spare workers to a hub without Autonomy untags the workers; a full base keeps 100 ore and gives the rest back (5.3); a base Engineer's repair puts your pending builds first; the sim refuses Take under the Off setting; a hub you set to Upkeep as a site completes with the normal line and sound; the Brood Nest's Grub is budgeted; the settings rest under a caretaker; the base's attack line is the attack alert; the panel keeps a governed hub's queue in view; the lobby explains the setting. See `TEST_PLAN.md` "A2 review fixes" |
 | **A3. Defend** | after M3 (relies on generalised research and `hasTech`) | `ai.js` seams (own commit first, identical AI hashes), seen memory, garrison controller, `defend()` change, producer and tower caps, 3-hub limit | L | AI hashes unchanged; raid lab; seen-filter tests; performance gates with Defend |
 | **M4. Casters** (Deep Tier) | - | **Added to M4:** caster step-toward-wounded on patrol and guard; patrol never casts aimed spells | - | M4 gates + a patrolling Fitter, Grafter and Cantor each heal a wounded unit in a lab |
 | **M5. Utility** (Deep Tier) | - | **Added to M5:** pack-first for patrol; Outrigger anchoring on patrol; Heliostat stays folded | - | M5 gates + patrol tests for deployed forms |

@@ -4,7 +4,7 @@
 // writing to it: ledgerView and committed() are the HUD's views (a write from here would desync online games).
 import { TYPES, FACTIONS } from '../sim/data.js';
 import { TPS } from '../sim/math.js';
-import { isGov, ledgerView, committed, baseName, spareWorkers, LEVEL_NAMES, GOV } from '../sim/gov.js';
+import { isGov, ledgerView, committed, baseName, spareWorkers, capOf, LEVEL_NAMES, GOV } from '../sim/gov.js';
 
 const fmt = (n) => String(Math.max(0, Math.round(n))).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
 const plural = (n, one, many = `${one}s`) => `${fmt(n)} ${n === 1 ? one : many}`;
@@ -49,10 +49,10 @@ export function nowText(game, b) {
     case 'spent': return `Waiting: funds ${fmt(g.sa)}/${fmt(g.sb)} ore, you spent the rest`;
     case 'ext': return `Building a ${X}`;
     case 'crew': return `Vent waiting for crew (${g.sa}/${g.sb} ore workers)`;
-    case 'full': return 'Workers full';
+    case 'full': return `Workers full · keeps ${GOV.keep} ore for replacements, the rest is yours`;
     case 'novent': return 'Workers full · no free vent in sight';
     case 'youtrain': return 'Paused: you are training here';
-    case 'train': return g.sa > 0 && g.sa <= 10 ? `Training ${W} · using ${g.sa} of your free supply` : `Training ${W}`;
+    case 'train': return g.sa > 0 && g.sa <= 10 ? `Training ${W} · ${g.sa} supply still free` : `Training ${W}`;
     case 'supfull': return 'Supply full (200)';
     case 'supwait': return 'Waiting for supply';
     case 'sup': return `Building a ${S}`;
@@ -64,18 +64,19 @@ export function nowText(game, b) {
 /**
  * The lines of a governed hub for its owner and allies (5.7), or null:
  *   { head: 'Autonomy: Upkeep ●○○', ore, cap, flux, capF, mark (the next item's cost, 0: none), counts, now, pips }
- * counts: "Workers 19/22 · Sent home 1,240 ore"; funds are the clamped view (ledgerView).
+ * counts: "Workers 19/22 · To your bank 1,240 ore" (empty before the first think); funds are the clamped view (ledgerView).
  */
 export function govLines(game, seat, b) {
   if (!isGov(b) || seat < 0 || !game.players[seat] || game.players[b.owner].team !== game.players[seat].team) return null;
   const g = b.gov;
   const view = ledgerView(game, b.owner).hubs.find((h) => h.id === b.id) || { ore: 0, flux: 0 };
-  const parts = [`Workers ${g.wk}/${g.wt}`];
-  if (g.sent) parts.push(`Sent home ${fmt(g.sent)} ore${g.sentF ? `, ${fmt(g.sentF)} flux` : ''}`);
-  else if (g.sentF) parts.push(`Sent home ${fmt(g.sentF)} flux`);
+  // no "Workers 0/0" before the first think (or while the hub is a site): it has counted nothing yet
+  const parts = g.wt || (g.st !== 'start' && g.st !== 'hub') ? [`Workers ${g.wk}/${g.wt}`] : [];
+  if (g.sent) parts.push(`To your bank ${fmt(g.sent)} ore${g.sentF ? `, ${fmt(g.sentF)} flux` : ''}`);
+  else if (g.sentF) parts.push(`To your bank ${fmt(g.sentF)} flux`);
   return {
     head: `Autonomy: ${LEVEL_NAMES[g.lv]} ${pips(g.lv)}`, name: baseName(game, b), lv: g.lv,
-    ore: view.ore, cap: GOV.cap[g.lv], flux: view.flux, capF: GOV.capF[g.lv], mark: g.nx || 0,
+    ore: view.ore, cap: capOf(g), flux: view.flux, capF: GOV.capF[g.lv], mark: g.nx || 0,
     counts: parts.join(' · '), now: nowText(game, b), state: govState(b),
     rally: g.byYou ? 'Rally set by you: new workers go there first' : '',
   };
@@ -89,9 +90,9 @@ export function govHTML(L, esc) {
   let html = `<div class="gov ${L.state || ''}"><div class="ghead"><span>${esc(L.head)}</span>`;
   html += `<span class="gmeter" title="Base funds: ${L.ore}/${L.cap} ore"><i style="width:${pct(L.ore, L.cap)}%"></i>${mark}<em>${L.ore}/${L.cap}</em></span>`;
   if (L.capF) html += `<span class="gmeter flux" title="Base funds: ${L.flux}/${L.capF} flux"><i style="width:${pct(L.flux, L.capF)}%"></i><em>${L.flux}/${L.capF}</em></span>`;
-  html += `</div><div class="stat">${esc(L.counts)}</div><div class="stat gnow">Now: ${esc(L.now)}</div>`;
-  if (L.rally) html += `<div class="stat dim">${esc(L.rally)}</div>`;
-  html += `</div>`;
+  // two rows (the panel must still show the hub's queue, 5.7): head, meter and counts; then Now (and your rally)
+  if (L.counts) html += `<span class="stat gcount">${esc(L.counts)}</span>`;
+  html += `</div><div class="stat gnow">Now: ${esc(L.now)}${L.rally ? ` <span class="dim">· ${esc(L.rally)}</span>` : ''}</div></div>`;
   return html;
 }
 

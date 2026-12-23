@@ -35,7 +35,7 @@ patrolling units out. *Changelog (automation A1):* new; not in the tutorial, and
 touch tap it, or Autonomy on the building's hold card), then **Upkeep**: the base keeps up to 22 workers mining its
 ore and flux, trains workers when short (your queue goes first), builds extractors on its vents once they can be
 crewed and a supply structure when free supply runs short. It spends only its own funds, an earmark inside your bank
-filled by what its workers deliver (up to 300 ore; the rest flows to your free money) and by **Add funds** (+100 ore);
+filled by what its workers deliver (up to 300 ore, 100 once its workers are full; the rest flows to your free money) and by **Add funds** (+100 ore);
 the top bar shows "+230 bases" beside your free ore. **Take spare workers** moves surplus workers from your other
 bases. You always win: any order of yours that takes a unit elsewhere makes it yours again. Badges on the building and
 the minimap show whether a base works, waits, is paused or under attack. The pause menu's **Automation** settings

@@ -1458,7 +1458,13 @@ host that is several hours per run. Budget 2-4 runs per content milestone.
   adopted), ledger invariants over 200 random scripts, speed within ± 5 % and 0.024 ms per tick for 16 Upkeep bases
   on Cinder Saltire (`TEST_PLAN.md` "A2 results", `BALANCE.md` 12). A1's interim ore floor now reads the ledgers and
   `committed()` is cached per tick inside the sim. Computer players do not use Autonomy. The sim version changes, so
-  the deploy ends running online games once.
+  the deploy ends running online games once. **Review fixes (2026-12-23):** two bases above their targets no longer
+  trade workers forever (spare workers go only to a base below its target); a base's resources are recomputed when any
+  main building finishes or dies (only finished ones count); Back to work covers every builder of a shared site; Take
+  to a hub without Autonomy untags the workers; a full base keeps 100 ore and gives the rest back; a governed hub's
+  card keeps its queue in view on desktop and tablet; the base's attack line sounds the alert; the lobby explains the
+  setting; plus six smaller fixes (`AUTOMATION.md` 9 row A2, `TEST_PLAN.md` "A2 review fixes"). Hashes, campaign and
+  worker gates re-run unchanged.
 - Next: M4.
 
 **Tooling added in M0-M4:** `aimatch --hash`; `aimatch --set` for `ABILITIES.x.y=`, `UPGRADES.x.y=` and

@@ -777,6 +777,9 @@ html.touchui[data-layout="phoneL"] #ctlRow > span { display: none; }
 .gov .gmeter em { position: relative; display: block; text-align: center; font-style: normal; font-size: 10px; line-height: 12px; color: #fff; text-shadow: 0 0 2px #000; }
 .gov .gmeter .gmark { position: absolute; top: 0; bottom: 0; width: 2px; background: #fff; opacity: 0.9; }
 .gov .gnow { color: #dfe8f2; }
+.gov .gcount { font-weight: 400; }
+.barrow { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; } .barrow .bars { flex: 1 1 160px; }
+#panel .gov { margin-top: 0; padding: 0 6px; } #panel .info:has(.gov) { gap: 2px; }
 .stat.cog { color: #9fb4c8; font-size: 12px; }
 html.touchui[data-layout^="phone"] .res .bases { font-size: 10px; }
 /* the hold card of a governed main building on a short screen (phone landscape): its Autonomy lines replace the

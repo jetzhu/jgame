@@ -1328,6 +1328,13 @@ const autoSetup = () => js(`(() => { const R = window.__rift, S = R.S, g = S.ses
   S.session.send({ t: 'gather', ids, target: node.id });
   return h2.id; })()`);
 const autoSent = (pred) => `window.__sent.some(c => ${pred})`;
+/** the selection panel shows all of a governed hub's card: its training queue inside the panel, nothing cut off */
+async function panelFits(what) {
+  const r = await js(`(() => { const p = document.getElementById('panel'); const q = p.querySelector('.queue'); const pr = p.getBoundingClientRect(), qr = q ? q.getBoundingClientRect() : null;
+    return { client: p.clientHeight, scroll: p.scrollHeight, q: qr && [Math.round(qr.top), Math.round(qr.bottom)], panel: [Math.round(pr.top), Math.round(pr.bottom)], n: q ? q.children.length : 0, gov: !!p.querySelector('.gov'), low: Math.round(Math.max(...[...p.querySelectorAll('.info > *')].map(e => e.getBoundingClientRect().bottom))), pad: parseFloat(getComputedStyle(p).paddingBottom) }; })()`);
+  // every line ends above the panel's bottom padding (scrollHeight may round 1 px up)
+  if (!r.gov || r.n < 5 || r.scroll > r.client + 1 || r.low > r.panel[1] - 1 - r.pad) throw new Error(`${what}: the hub card does not fit the panel ${JSON.stringify(r)}`);
+}
 await step('autonomy by keyboard and mouse (AUTOMATION.md 6.1): U on a Command Yard opens the sub-card, U sets Upkeep, the status lines and the badge, G adds funds (+100 bases in the top bar), T takes spare workers, a click on Off, Esc, the pause-menu settings', async () => {
   await chrome.send('Emulation.setDeviceMetricsOverride', { width: 1400, height: 850, deviceScaleFactor: 1, mobile: false });
   const S = 'window.__rift.S', G = `${S}.session.game`, UI = `${S}.ui`;
@@ -1367,6 +1374,23 @@ await step('autonomy by keyboard and mouse (AUTOMATION.md 6.1): U on a Command Y
     await sleep(1500);
     if (!(await js(`${UI}.renderer && document.getElementById('minimap') !== null`))) throw new Error('no minimap');
     await shot('autonomy-mouse');
+    // your own queue of 5 at the governed hub, and your own rally: the panel still shows the whole queue (1400x850, 1280x720)
+    await key('Escape');
+    await waitFor(`!${UI}.sub`, 1000, 'Esc to the main card');
+    for (let i = 0; i < 5; i++) { await key('e'); await sleep(80); }
+    await js(`${S}.session.send({ t: 'rally', ids: [${hid}], x: ${H}.x + 1024, y: ${H}.y })`);
+    await waitFor(`${H}.queue.length >= 5 && ${H}.gov.byYou === 1`, 3000, 'five Engineers queued by hand and a rally');
+    await sleep(1200);
+    await panelFits('1400x850');
+    await chrome.send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 720, deviceScaleFactor: 1, mobile: false });
+    await sleep(800);
+    await panelFits('1280x720');
+    await shot('autonomy-mouse-queue');
+    await chrome.send('Emulation.setDeviceMetricsOverride', { width: 1400, height: 850, deviceScaleFactor: 1, mobile: false });
+    await sleep(500);
+    await key('u');
+    await waitFor(`${UI}.sub === 'auto'`, 2000, 'U opens the sub-card again');
+    await sleep(200);
     // a click on Off: the base lets go and the funds go back
     const r0 = await rectOf('#card .cmd[data-i="0"]');
     await mouse('mouseMoved', r0[0], r0[1]);
@@ -1415,6 +1439,14 @@ async function autonomyTouchRun(width, height, name) {
     await waitFor(autoSent(`c.t === 'auto' && c.take === 1`), 2000, 'a tap on Take spare workers');
     await sleep(500);
     await shot(`autonomy-touch-${name}`);
+    if (name === 'ipad') {
+      // the compact panel shows the whole card of a governed hub with a queue of 5
+      await js(`(() => { for (let i = 0; i < 5; i++) window.__rift.S.session.send({ t: 'train', ids: [${hid}], type: 'f_worker' }); })()`);
+      await waitFor(`${H}.queue.length >= 5`, 3000, 'five queued');
+      await sleep(1200);
+      await panelFits('iPad compact');
+      await shot('autonomy-touch-ipad-queue');
+    }
     await tapEl('#card .cmd[data-i="14"]');
     await waitFor(`!${U}.sub`, 1000, 'Back');
     // the hold card on the hub: Autonomy opens the same sub-card
