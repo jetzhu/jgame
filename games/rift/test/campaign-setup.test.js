@@ -338,7 +338,7 @@ test('a landing camp plays as the Command its card shows (5.2: Command, then cam
 
 // [name, fixture options, operation, your strength, their strength, marks shown in section 6, stand-in band or null]
 // Stand-in band from the better profile, 8 seeds scaled to 6, or 16 or 32 where 9.3 has them (campaignsim bandOf;
-// measured 2026-12-22, docs/CAMPAIGN.md 9.3):
+// measured 2026-12-22, docs/CAMPAIGN.md 9.3; the Deepbriar rows again after Deep Tier M2, the same day):
 // 5-6 wins of 6 Favourable (1), 3-4 Even (2), 1-2 Hard (3), 0 Desperate (4).
 const CASES = [
   ['Tallow Drift, turn 1', {}, { op: 'assault', sys: 'tallow' }, 400, 280, 1, 1],
@@ -395,11 +395,11 @@ const CASES = [
   ['Chime Deep', { hold: [...W, 'narrows', 'glass', 'gate', 'brink', 'rootfall'], stance: 'war', tech: { w: 1, a: 0 } }, { op: 'assault', sys: 'chime' }, 2025, 2312, 2, 2],
   ['Deepbriar north rush', { hold: ['cinder', 'brink', 'rootfall'], bloom: 1, gather: 0 }, { op: 'assault', sys: 'deepbriar' }, 1100, 4345, 4, 4],
   ['Deepbriar one door', { hold: N, bloom: 1, gather: 0 }, { op: 'assault', sys: 'deepbriar' }, 1550, 4345, 4, 4],
-  ['Deepbriar one door, Reserve', { hold: N, bloom: 1, gather: 0 }, { op: 'assault', sys: 'deepbriar', reserve: true }, 2400, 4345, 3, 3],
+  ['Deepbriar one door, Reserve', { hold: N, bloom: 1, gather: 0 }, { op: 'assault', sys: 'deepbriar', reserve: true }, 2400, 4345, 3, 2],
   ['Deepbriar two doors', { hold: [...N, 'gate'], bloom: 1, gather: 0 }, { op: 'assault', sys: 'deepbriar' }, 2000, 3125, 2, 1],
   ['Deepbriar two doors, Gathering 1', { hold: [...N, 'gate'], bloom: 1, gather: 1 }, { op: 'assault', sys: 'deepbriar' }, 2000, 3412, 2, 2],
   ['Deepbriar two doors, Gathering 2', { hold: [...N, 'gate'], bloom: 1, gather: 2 }, { op: 'assault', sys: 'deepbriar' }, 2000, 3700, 3, 2],
-  ['Deepbriar two doors, Gathering 3 (the cap)', { hold: [...N, 'gate'], bloom: 1, gather: 3 }, { op: 'assault', sys: 'deepbriar' }, 2000, 4062, 3, 4],
+  ['Deepbriar two doors, Gathering 3 (the cap)', { hold: [...N, 'gate'], bloom: 1, gather: 3 }, { op: 'assault', sys: 'deepbriar' }, 2000, 4062, 3, 3],
   ['Deepbriar two doors, Reserve', { hold: [...N, 'gate'], bloom: 1, gather: 0 }, { op: 'assault', sys: 'deepbriar', reserve: true }, 2850, 3125, 1, 2],
   ['Deepbriar two doors, Reserve, Gathering 1', { hold: [...N, 'gate'], bloom: 1, gather: 1 }, { op: 'assault', sys: 'deepbriar', reserve: true }, 2850, 3412, 2, 1],
   ['Deepbriar two doors, Reserve, Gathering 2', { hold: [...N, 'gate'], bloom: 1, gather: 2 }, { op: 'assault', sys: 'deepbriar', reserve: true }, 2850, 3700, 2, 1],
@@ -531,6 +531,10 @@ test('allies, starts and seats follow 6.1', () => {
   assert.equal(host.card.them.brood, false, 'the host holds the Gate brood off');
   const noHost = buildBattle(fixtureState({ hold: ['cinder', 'brink', 'rootfall'], stance: 'pact', bloom: 1, gather: 0 }), { op: 'assault', sys: 'deepbriar' });
   assert.equal(noHost.card.them.brood, true);
+  // the Apex commander plays Hard without Hard Thornkin's doctrine (CAMPAIGN.md 9.3, Deep Tier M2)
+  assert.equal(noHost.setup.players[1].ai, 'hard');
+  assert.equal(noHost.setup.scenario.seats[1].aiTune.fxHard, false);
+  assert.equal(newAi('hard', 1, 1, noHost.setup.scenario.seats[1].aiTune).lv.fxHard, false);
   assert.equal(noHost.card.toggles.host.on, false);
   assert.equal(noHost.card.toggles.host.you, noHost.card.you.strength);
   const two = buildBattle(fixtureState(), { op: 'assault', sys: 'tallow' });

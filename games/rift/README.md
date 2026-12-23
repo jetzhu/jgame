@@ -9,7 +9,9 @@ shielded crystal units, and its structures build themselves. Workers can walk th
 other unit can, and nobody walks through another player's). A main base can spend 5000 ore on a Rift Pulse that
 shows every enemy unit and structure as a plain dot for 10 seconds (where, not what), to finish off an opponent who
 lost their base and hides what is left. Play single player against 1–7 computer players
-(Easy, Normal, Hard), or online with 2–8 seats mixing friends and computer players in any team split.
+(Easy, Normal, Hard; Hard also fights with its units: focus fire, healing retreats, kiting, and for Thornkin a
+Skitter-free army that keeps together), or online with 2–8 seats mixing friends and computer players in any team
+split.
 All factions, units, art, maps and sounds are original.
 
 **Maps:** 16 symmetric maps. Ember Basin, Ashen Crossing, Four Winds and the seven campaign maps hold 2 or 4

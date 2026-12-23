@@ -179,12 +179,151 @@ test('a ranged unit a splash weapon aims at steps away from its close neighbours
   assert.ok(mv.y < a.y, 'away from the neighbour below');
 });
 
+// ---------------------------------------------------------------- close range (docs/ADVANCED.md M2, BALANCE.md 9)
+
+/** the target a unit is sent at by the tactics pass (an attack order with a target), or 0 */
+const sentAt = (cmds, u) => { const c = cmds.find((x) => x.t === 'attack' && x.target && x.ids.includes(u.id)); return c ? c.target : 0; };
+
+test('a melee unit takes a weaker enemy it can catch a few tiles away over the one it is walking at', () => {
+  const { g, ai, ax, ay } = setup('thorn', 'forge');
+  const th = unit(g, 't_ravager', 0, ax + 4, ay + 6);
+  const far = unit(g, 'f_walker', 1, ax + 10, ay + 6); // its current target, 6 tiles off
+  const soft = unit(g, 'f_rifle', 1, ax + 6, ay + 4); // slower than a Thrasher, about 2 tiles past its reach
+  soft.hp = 12;
+  th.target = far.id;
+  const cmds = tactics(g, ai);
+  assert.equal(sentAt(cmds, th), soft.id, JSON.stringify(cmds));
+  assert.ok(cmds.some((c) => c.t === 'attack' && c.q === true && c.ids.includes(th.id)), 'then back to the attack-move');
+});
+
+test('a melee unit does not go for an enemy as fast as itself that it does not touch (it would be kited)', () => {
+  const { g, ai, ax, ay } = setup('thorn', 'lumen');
+  const th = unit(g, 't_ravager', 0, ax + 4, ay + 6);
+  const lancer = unit(g, 'l_lancer', 1, ax + 6, ay + 5); // as fast as a Thrasher, 2 tiles off
+  lancer.sh = 0; lancer.hp = 20; // and nearly dead: the best target if it could be caught
+  const strider = unit(g, 'l_strider', 1, ax + 7, ay + 7); // slower, about 2.5 tiles off
+  th.target = lancer.id;
+  const cmds = tactics(g, ai);
+  assert.equal(sentAt(cmds, th), strider.id, JSON.stringify(cmds));
+  // once the Lancer is in its reach it is a target like any other
+  const g2 = setup('thorn', 'lumen');
+  const th2 = unit(g2.g, 't_ravager', 0, g2.ax + 4, g2.ay + 6);
+  const l2 = unit(g2.g, 'l_lancer', 1, g2.ax + 5, g2.ay + 6);
+  l2.sh = 0; l2.hp = 20;
+  unit(g2.g, 'l_strider', 1, g2.ax + 7, g2.ay + 8);
+  const cmds2 = tactics(g2.g, g2.ai);
+  const t2 = sentAt(cmds2, th2) || th2.target;
+  assert.equal(t2, l2.id, JSON.stringify(cmds2));
+});
+
+test('a melee unit takes a tower only when it touches it', () => {
+  const { g, ai, ax, ay } = setup('thorn', 'forge');
+  const th = unit(g, 't_ravager', 0, ax + 4, ay + 6);
+  const foe = unit(g, 'f_walker', 1, ax + 4, ay + 8); // touching
+  building(g, 'f_turret', 1, ax + 6, ay + 4); // about 1.5 tiles off: within its look, but not touched
+  th.target = foe.id;
+  const cmds = tactics(g, ai);
+  assert.ok(!sentAt(cmds, th) || sentAt(cmds, th) === foe.id, JSON.stringify(cmds));
+});
+
+/** Hard Thornkin: a Thrasher `ahead` tiles in front of three Spitters and a Thrasher, its target 3 tiles further on */
+function paceCase(ahead) {
+  const s = setup('thorn', 'forge');
+  const { g, ax, ay } = s;
+  const back = [0, 1, 2].map((i) => unit(g, 't_spitter', 0, ax + 2, ay + 4 + i));
+  back.push(unit(g, 't_ravager', 0, ax + 2, ay + 7));
+  const lead = unit(g, 't_ravager', 0, ax + 2 + ahead, ay + 6);
+  const foe = unit(g, 'f_walker', 1, ax + 5 + ahead, ay + 6);
+  lead.target = foe.id;
+  return { ...s, lead, foe, back };
+}
+
+test('Hard Thornkin: a melee unit that ran ahead of its army falls back to it instead of arriving alone', () => {
+  const { g, ai, lead, back } = paceCase(7);
+  const off = paceCase(7);
+  off.ai.lv.fxHard = false;
+  assert.ok(!tactics(off.g, off.ai).some((c) => c.t === 'move' && c.ids.includes(off.lead.id)), 'not without the doctrine');
+  const cmds = tactics(g, ai);
+  const mv = cmds.find((c) => c.t === 'move' && c.ids.includes(lead.id));
+  assert.ok(mv, JSON.stringify(cmds));
+  const cx = back.reduce((a, u) => a + u.x, 0) / back.length;
+  assert.ok(Math.abs(mv.x - cx) < Math.abs(lead.x - cx), 'towards its friends');
+  assert.ok(cmds.some((c) => c.t === 'attack' && c.q === true && c.ids.includes(lead.id)), 'and resumes the attack-move');
+  // with the army close behind it goes on
+  const near = paceCase(2);
+  const again = tactics(near.g, near.ai);
+  assert.ok(!again.some((c) => c.t === 'move' && c.ids.includes(near.lead.id)), JSON.stringify(again));
+});
+
+test('pacing is Thornkin\'s: a Lumen Warden ahead of its army keeps going', () => {
+  const { g, ai, ax, ay } = setup('lumen', 'forge');
+  [0, 1, 2].forEach((i) => unit(g, 'l_lancer', 0, ax + 2, ay + 4 + i));
+  const w = unit(g, 'l_warden', 0, ax + 9, ay + 6);
+  const foe = unit(g, 'f_walker', 1, ax + 12, ay + 6);
+  w.target = foe.id;
+  const cmds = tactics(g, ai);
+  assert.ok(!cmds.some((c) => c.t === 'move' && c.ids.includes(w.id)), JSON.stringify(cmds));
+});
+
+/** a Spitter (or a Lumen Lancer) at `pct` % health that a Rifleman aims at, reloading */
+function dodgeCase(fa, type, pct) {
+  const s = setup(fa, 'forge');
+  const { g, ax, ay } = s;
+  const u = unit(g, type, 0, ax + 4, ay + 6);
+  const T = TYPES[type];
+  const max = T.hp + (T.shields || 0);
+  u.sh = 0; u.hp = Math.floor((max * pct) / 100);
+  const rifle = unit(g, 'f_rifle', 1, ax + 8, ay + 6);
+  applyCommand(g, 1, { t: 'attack', ids: [rifle.id], target: u.id });
+  step(g);
+  u.target = rifle.id; u.cd = 12;
+  return { ...s, u, rifle };
+}
+
+test('Hard Thornkin: a hurt Spitter a ranged enemy aims at steps out of its reach while reloading', () => {
+  const { g, ai, u, rifle } = dodgeCase('thorn', 't_spitter', 50);
+  const cmds = tactics(g, ai);
+  const mv = cmds.find((c) => c.t === 'move' && c.ids.includes(u.id));
+  assert.ok(mv, JSON.stringify(cmds));
+  const d2 = (x, y) => (x - rifle.x) ** 2 + (y - rifle.y) ** 2;
+  assert.ok(d2(mv.x, mv.y) > d2(u.x, u.y), 'away from the Rifleman');
+  // healthy, about to fire, or another faction: it stays
+  const fresh = dodgeCase('thorn', 't_spitter', 90);
+  assert.ok(!tactics(fresh.g, fresh.ai).some((c) => c.t === 'move' && c.ids.includes(fresh.u.id)));
+  const loaded = dodgeCase('thorn', 't_spitter', 50);
+  loaded.u.cd = 3;
+  const out = [];
+  tacticsOnly(loaded.g, 0, loaded.ai, (c) => out.push(c));
+  assert.ok(!out.some((c) => c.t === 'move' && c.ids.includes(loaded.u.id)), JSON.stringify(out));
+  const lumen = dodgeCase('lumen', 'l_lancer', 50);
+  assert.ok(!tactics(lumen.g, lumen.ai).some((c) => c.t === 'move' && c.ids.includes(lumen.u.id)));
+  // the campaign's Apex commander plays Hard without the doctrine (aiTune fxHard: false)
+  const apex = dodgeCase('thorn', 't_spitter', 50);
+  apex.ai.lv.fxHard = false;
+  assert.ok(!tactics(apex.g, apex.ai).some((c) => c.t === 'move' && c.ids.includes(apex.u.id)));
+});
+
 test('Easy and Normal play exactly as before the Hard tactics (recorded hashes)', () => {
   // recorded with the computer player from before the Hard unit tactics (and the unit numbers of the 2026-12-22 balance
   // pass in data.js); Easy and Normal must not change. Re-record only when unit numbers or other sim rules change.
   const cases = [
     [{ seed: 21, map: 'duel', players: [{ faction: 'forge', ai: 'normal' }, { faction: 'thorn', ai: 'normal' }] }, 8, [3254452463, 3448157035, 3201190661, 2048299247]],
     [{ seed: 23, map: 'winds', players: [{ faction: 'thorn', ai: 'normal' }, { faction: 'lumen', ai: 'easy' }, { faction: 'forge', ai: 'normal' }, { faction: 'lumen', ai: 'normal' }] }, 6, [1380673784, 932507697, 187473254]],
+  ];
+  for (const [setupDef, min, want] of cases) {
+    const g = createGame(setupDef);
+    const got = [];
+    while (!g.over && g.tick < min * MIN) { step(g); if (g.tick % (2 * MIN) === 0) got.push(hashGame(g)); }
+    assert.deepEqual(got, want, setupDef.map);
+  }
+});
+
+test('Hard plays as recorded (Deep Tier M2, Classic): later milestones must not change these', () => {
+  // recorded 2026-12-22 after the Hard close-range tactics (docs/ADVANCED.md M2). Re-record only with an intended
+  // change to the Hard computer player or to the Classic rules, and say so in docs/BALANCE.md.
+  const cases = [
+    [{ seed: 31, map: 'duel', players: [{ faction: 'thorn', ai: 'hard' }, { faction: 'forge', ai: 'hard' }] }, 8, [3133795348, 3447947009, 2894267756, 1962098535]],
+    [{ seed: 32, map: 'crossing', players: [{ faction: 'lumen', ai: 'hard' }, { faction: 'thorn', ai: 'normal' }] }, 8, [1779491691, 90936953, 4154115554, 1339320938]],
   ];
   for (const [setupDef, min, want] of cases) {
     const g = createGame(setupDef);
@@ -203,9 +342,10 @@ test('Hard against Hard is deterministic, its memory stays plain integers, and p
   const run = () => {
     const g = createGame(setupDef);
     const out = new Map(); // healing unit id -> its health and shields when it left
-    let back = 0;
+    let back = 0, skitters = 0;
     while (!g.over && g.tick < 9 * MIN) {
       step(g);
+      for (const ev of g.events) if (ev.k === 'trained' && ev.t === 't_skitter') skitters++;
       for (const pl of g.players) {
         const rt = pl.ai.mem.rt || {};
         for (const k in rt) { const e = g.byId.get(Number(k)); if (e && !out.has(e.id)) out.set(e.id, e.hp + e.sh); }
@@ -218,6 +358,8 @@ test('Hard against Hard is deterministic, its memory stays plain integers, and p
     }
     const mem = g.players.map((x) => x.ai.mem);
     ints(mem, 'mem');
+    // Hard Thornkin train no Skitters (FX.thorn.hard: focus fire picks them off before they reach anything)
+    assert.equal(skitters, 0);
     return [g.tick, hashGame(g), JSON.stringify(mem), back];
   };
   const a = run();

@@ -2,11 +2,12 @@
 
 Known weaknesses to improve later. Newest first; move an item out when it is done.
 
-## Deep Tier (`docs/ADVANCED.md`; M0 and M1 done 2026-12-22)
+## Deep Tier (`docs/ADVANCED.md`; M0, M1 and M2 done 2026-12-22, automation A0 recorded)
 
 The foundations are in (tooling, effective types, generalised research and bonus damage, minimum range, the tech
-setting end to end); Classic plays and hashes exactly as before. Next: M2 (Hard close-range tactics), then M3-M7
-(content), then Chapter 2 of the campaign (`docs/CHAPTER2.md`, replaces M8). Open points from M0-M1:
+setting end to end); Classic plays and hashes exactly as before. M2 fixed Hard Thornkin (`BALANCE.md` 9), and A0
+reserved the automation orders and card slot (`AUTOMATION.md` 9). Next: M3 with automation A1 (patrol, guard), then
+M4-M7 (content), then Chapter 2 of the campaign (`docs/CHAPTER2.md`, replaces M8). Open points from M0-M2:
 
 - **The Tech control is hidden** (`#debug&tech` shows it) until M3 gives Deep Tier content; until then a Deep Tier
   game plays exactly like Classic. Show it as "Deep Tier (preview)" in M3, with a line in about.html.
@@ -14,6 +15,11 @@ setting end to end); Classic plays and hashes exactly as before. Next: M2 (Hard 
   text changed.
 - **`stress.mjs`' worst tick** is a single tick and swings by 30 % between runs on the shared host; compare its
   median CPU per tick, not the worst tick.
+- **Hard Forge against Hard Lumen is 66 %** after M2 (62 % before; Lumen's Wardens now use the melee target rule),
+  and 85 % on Tallow Drift (81 % before). Inside 30-70 % on totals; look at it with the M3 Hard gate.
+- **The Hard Thornkin doctrine is tuned against Hard opponents.** Against Normal (which does not focus fire), Hard
+  Thornkin without Skitters win 85 % of games (88 % before M2; against Normal Forge 73 %, 79 % before). The
+  Spitter dodge threshold (70 %) is the dial (`BALANCE.md` 9).
 - **Separation is half of a big clash's tick** (stress: about 54 % separation, 39 % units) and is the first place to
   look if the M5-M7 rosters miss the performance gate (10.3).
 
@@ -24,10 +30,10 @@ Spitter, Thrasher and Skitter got armour (Spitter also 12 damage every 1.0 s ins
 2-player maps (48 games per pairing and map): Forge against Thornkin 74 → 58 %, Forge against Lumen 47 → 48 %,
 Thornkin against Lumen 58 → 55 %; 15 of 18 map cells inside 35-65 % (11 before). Still open:
 
-- **Hard Thornkin lose nearly everything against Hard Forge (47-0) and Hard Lumen (3-44),** before and after the
-  retune. With Hard's unit tactics switched off (same numbers) it is 12-3 and 6-9, so the tactics favour ranged
-  armies over Thornkin's melee units. Needs a change in `ai.js` (for example melee units that pick targets they
-  can reach, or Thornkin-specific tactics), then `aimatch --all hard --mixed --maps two` again.
+- ~~Hard Thornkin lose nearly everything against Hard Forge and Hard Lumen.~~ **Done in Deep Tier M2 (2026-12-22,
+  `BALANCE.md` 9):** the cause was the other side's focus fire and units walking in one by one; Hard Thornkin now
+  train no Skitters, step hurt Spitters out of reach and keep their melee with the army. Seeds 1-24 on the six
+  maps: Forge-Thornkin 94 → 48 %, Thornkin-Lumen 16 → 49 %.
 - **Three cells outside 35-65 %:** Forge against Lumen on Kettle Yard 21 % (38 % before; Lumen win 22 of 24 with
   Forge in seat 1), Forge against Thornkin on Tallow Drift 71 % (88 % before) and on Ember Basin 67 % (75 %).
 - **The campaign got harder** (Forge stand-in against Thornkin) and was measured and retuned on 2026-12-22
@@ -59,7 +65,9 @@ Basin (seeds 1-4, tactics off); the tactics bring it to 92 %.
   Crossing (seeds 1-6). In battle experiments focus fire made Thornkin slightly worse against Forge; it was kept
   (melee units no longer chase), since it helps every other pairing.
 - **The campaign's Apex commander plays Hard** (only Deepbriar on Hard). Together with the balance pass it made the
-  two-door finale 10, 2, 1 and 2 of 16 by turns of the Gathering; retuned on 2026-12-22 (`CAMPAIGN.md` 9.3).
+  two-door finale 10, 2, 1 and 2 of 16 by turns of the Gathering; retuned on 2026-12-22 (`CAMPAIGN.md` 9.3). Since
+  Deep Tier M2 it plays without the Thornkin Hard doctrine (`fxHard: false`), which took the finale to 5, 4, 1 and
+  0 of 32; without it 31, 21, 16 and 5.
 - **Hard against Hard stays on one base longer:** the expansion rule needs a 1.4 times stronger army than the
   nearest foes', which equal opponents never have; 8 Hard computers on the 8-player maps take their second base at
   about 10 minutes (8 before) and mostly through a won fight or a mined-out main.

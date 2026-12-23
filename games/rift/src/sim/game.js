@@ -1866,6 +1866,7 @@ function repair(game, e, o) {
 
 // ---------------------------------------------------------------- hashing
 
+// reserved: 9 cast (docs/ADVANCED.md 3.5), 10 patrol and 11 guard (docs/AUTOMATION.md 8.2); no other order takes them
 const ORDER_CODE = { move: 1, amove: 2, attack: 3, hold: 4, gather: 5, return: 6, build: 7, repair: 8 };
 
 // Conditional hashing (docs/ADVANCED.md 10.2): state that Classic games never set is mixed in only when it is set, so

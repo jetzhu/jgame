@@ -194,6 +194,8 @@ export function layoutClass(win = window)    // 'phoneL' | 'phoneP' | 'compact' 
 | Attack-move | A, then click | tap **Attack**, then tap the map or the minimap. A tap on Attack again disarms it, and so do ✕ on the mode bar, **Cancel** on the rail and a two-finger tap (3.3). |
 | Queue orders | hold Shift | **Queue** toggle on the rail. While it is on, every order, placement and box behaves as with Shift held, and a train tap queues 5. The mode bar says so (3.3). |
 | Stop, Hold position, Gather | S, H, G | the card buttons |
+| Patrol (planned: `AUTOMATION.md` 6, phase A1) | **P** or the Patrol button (unit card slot 8), then click the ground or the minimap; Shift+click adds points (up to 8) | tap **Patrol**, then tap the map or the minimap. With **Queue** on the mode stays armed and every further tap adds a numbered point (always ground); Queue off, ✕, Cancel or a two-finger tap ends it |
+| Guard (planned, A1) | **P**, then click an own or allied unit or structure as the first point, without Shift | tap **Patrol** with Queue off, then tap a friendly. The tap hint reads "Guard Walker" over a friendly and "Patrol to here" over ground |
 | Rally point | right click with a structure selected | tap the ground, ore or a vent with only production structures selected. A rally marker flashes. |
 | Inspect an enemy or ally | click it (selects it) | **hold it** (350 ms): the info card follows the finger (4.3). No selection change, no order. |
 | Inspect an own thing or a resource | click it | **hold it and lift without moving**: the hold card, with info and action buttons (4.3). Moving after the ring fills draws a box instead. |
@@ -467,7 +469,8 @@ Touch has no hover cursor, so the confirmation must come after the tap:
 
 ### 3.3 Armed modes, Queue and Clear
 
-- **The mode bar.** While Move, Attack, Gather or Repair is armed, `#modeBar` shows at the top of the message lane
+- **The mode bar.** While Move, Attack, Gather or Repair (and, from automation phase A1, Patrol: "Patrol: tap points
+  · first tap on a friendly guards it") is armed, `#modeBar` shows at the top of the message lane
   (5.1), 44 px tall: an icon, "Attack: tap a target, the ground or the minimap", and **✕**. The armed card button
   also glows, as `.cmd.active` does today.
 - **Cancelling an armed mode** works these ways:
@@ -477,7 +480,8 @@ Touch has no hover cursor, so the confirmation must come after the tap:
   - Tap **Cancel** on the rail.
   - A two-finger tap.
   - Desktop Esc and right click still work.
-- **An armed mode is used once,** as today. With Queue on it stays armed, matching Shift.
+- **An armed mode is used once,** as today. With Queue on it stays armed, matching Shift. Patrol (planned, A1) follows
+  the same rule: with Queue on every further tap adds a route point, and the first tap always starts a new route.
 - **No hold with a mode armed** (2.3), so a careful finger that rests on the target still gives one order on release.
 - **Queue is always visible.** While Queue is on and no mode is armed, the mode bar reads "Queue on: orders line
   up" with ✕ (which turns Queue off). While a mode is armed with Queue on, the mode bar adds "· Queue". The rail
@@ -608,6 +612,8 @@ and the card share it.
     | own finished structure, any selection | also **Dismantle** / **Reabsorb** / **Recall** last (two taps, 3.4), or **Stop** while it runs |
     | resource, structures selected | **Rally here** |
     | resource, units selected | **Gather** (W), **Move here**, **Select** |
+    | own unit on Patrol or Guard (planned, A1) | also the line "Patrol: 4 points" (or "Guarding Walker") and **Stop patrol** |
+    | own main building (planned, A2) | also **Autonomy** (the same sub-card as the hub card; Full needs two taps) |
 
   - A button sends the same command the mouse right click or the card would (`commandAt` with the target forced,
     or `setSelection`), then closes the card.

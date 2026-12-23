@@ -21,21 +21,21 @@ const LV = {
     first: sec(480), need: 900, ratio: 0, stage: false, group: 99, expandAt: -1, maxHubs: 1, retreat: false, micro: false,
     towers: 1, towerAt: sec(420), resAt: sec(600), res: ['w1'], resArmy: 0, margin: 2, perProd: 1, bank: 400,
     rebuildHub: true, workerDefense: false, expandPow: 8, recallPct: 60, adapt: 1, period: AI_PERIOD.easy, prodUp: 100, workUp: 100,
-    tier: 3,
+    tier: 3, fxHard: false,
   },
   normal: {
     perBase: 16, maxWorkers: 52, perExt: 3, maxExt: 6, extAt: 0, maxProd: 7, prodPerHub: 3, qdepth: 2,
     first: sec(300), need: 1300, ratio: 13, stage: true, group: 4, expandAt: sec(330), maxHubs: 3, retreat: true, micro: false,
     towers: 9, towerAt: sec(240), resAt: 0, res: ['w1', 'a1', 'w2', 'a2'], resArmy: 16, margin: 3, perProd: 2, bank: 260,
     rebuildHub: true, workerDefense: true, expandPow: 8, recallPct: 35, adapt: 1, period: AI_PERIOD.normal, prodUp: 100, workUp: 100,
-    tier: 3,
+    tier: 3, fxHard: false,
   },
   hard: {
     perBase: 17, maxWorkers: 64, perExt: 3, maxExt: 8, extAt: 0, maxProd: 10, prodPerHub: 4, qdepth: 2,
     first: sec(300), need: 1300, ratio: 13, stage: true, group: 4, expandAt: sec(300), maxHubs: 4, retreat: true, micro: true,
     towers: 9, towerAt: sec(240), resAt: 0, res: ['w1', 'a1', 'w2', 'a2'], resArmy: 16, margin: 3, perProd: 2, bank: 220,
     rebuildHub: true, workerDefense: true, expandPow: 14, recallPct: 35, adapt: 2, period: AI_PERIOD.hard, prodUp: 100, workUp: 100,
-    tier: 3,
+    tier: 3, fxHard: true,
   },
 };
 
@@ -48,7 +48,10 @@ const LV = {
 //   workUp   the same for workers at the hubs
 //   tier     the highest tech tier the computer uses in a Deep Tier game (docs/ADVANCED.md 3.12): 1 = the Classic
 //            roster, 2 = also the tier-2.5 units, 3 = everything (default). Easy and Classic games are always 1.
-export const AI_TUNE_KEYS = ['first', 'need', 'ratio', 'stage', 'group', 'maxWorkers', 'maxProd', 'maxHubs', 'expandAt', 'towers', 'towerAt', 'bank', 'retreat', 'period', 'prodUp', 'workUp', 'tier'];
+//   fxHard   Hard only: false leaves out the faction's Hard doctrine (FX[faction].hard: today Thornkin's mix without
+//            Skitters, stepping out to regenerate and keeping pace; docs/BALANCE.md 9). The campaign's Apex commander
+//            plays without it, so Chapter 1's finale keeps the balance it was tuned for (docs/CAMPAIGN.md 9.3).
+export const AI_TUNE_KEYS = ['first', 'need', 'ratio', 'stage', 'group', 'maxWorkers', 'maxProd', 'maxHubs', 'expandAt', 'towers', 'towerAt', 'bank', 'retreat', 'period', 'prodUp', 'workUp', 'tier', 'fxHard'];
 const TUNE_MIN = -1, TUNE_MAX = 1000000;
 const TUNE_RANGE = { period: [1, 1200], prodUp: [1, 100], workUp: [1, 100], tier: [1, 3] }; // keys with their own range
 
@@ -88,6 +91,10 @@ const FX = {
     aa: { t_spitter: 25, t_wasp: 15, t_skitter: -15, t_ravager: -10 },
     arm: { t_ravager: 10, t_skitter: -10 },
     light: { t_ravager: 10 },
+    // Hard (lv.micro) fights another way (docs/BALANCE.md 9): no Skitters, which focus fire picks off before they
+    // reach anything; the melee units keep pace with the army (unit tactics, rule 7); a Spitter below `dodge` % of
+    // its health steps out of a shooter's reach while it reloads and regenerates (rule 6)
+    hard: { mix: { t_skitter: 0, t_spitter: 40, t_ravager: 50, t_wasp: 10 }, pace: true, dodge: 70 },
   },
   lumen: {
     open: ['l_supply', 'l_sanctum', 'l_extract', 'l_sanctum', 'l_archive', 'l_supply', 'l_extract', 'l_resonator'],
@@ -827,7 +834,8 @@ function research(ctx) {
 function mixWeights(ctx) {
   const { fx, S } = ctx;
   const w = {};
-  for (const u in fx.mix) w[u] = fx.mix[u];
+  const mix = ctx.lv.micro && ctx.lv.fxHard && fx.hard ? fx.hard.mix : fx.mix;
+  for (const u in mix) w[u] = mix[u];
   if (S.foeSup > 0) {
     const air = Math.floor((S.foeAir * 100) / S.foeSup), arm = Math.floor((S.foeArm * 100) / S.foeSup);
     const light = 100 - arm;
@@ -1137,8 +1145,10 @@ function workerDefense(ctx, tx, ty) {
 //   1. focus fire: every engaged unit takes the enemy in its reach that dies fastest for the threat it poses (damage
 //      per second and cost over effective health, times the unit's own per-shot damage after armour, shields and
 //      bonuses), and stops adding to a target that the next volley already kills (no gross overkill). A ranged unit
-//      looks one tile past its range; a melee unit only switches between targets it already touches (no chasing).
-//      Enemy workers count only when no armed enemy is in reach (raids kill workers before structures).
+//      looks one tile past its range. A melee unit looks three tiles past its reach, but only at enemies it can
+//      catch (slower than itself, or melee too, or already touching), and a target is worth a third less per tile
+//      of walk; towers and workers only when it touches them. Enemy workers count only when no armed enemy is in
+//      reach (raids kill workers before structures).
 //   2. no chasing into towers: a target under an enemy tower that the unit is not already under is skipped unless
 //      the unit's side of the local fight is clearly stronger.
 //   3. healing: a badly damaged unit that heals (Thornkin regenerate, Lumen shields recharge, Forge machines get an
@@ -1147,10 +1157,17 @@ function workerDefense(ctx, tx, ty) {
 //      base, where an engineer repairs it); far from one it would only stand idle, so it stays in the fight.
 //   4. kiting: a ranged unit chased by a melee unit that is no faster steps back while its weapon reloads.
 //   5. spreading: a ranged unit that a splash weapon is aiming at steps away from its close neighbours while reloading.
+//   6. (Thornkin, FX.thorn.hard) a hurt Spitter (below `dodge` % of its health) that a ranged enemy aims at steps
+//      out of that enemy's reach while it reloads, and regenerates.
+//   7. (Thornkin) a melee unit closing in on its target does not run more than PACE_LEAD ahead of the army around
+//      it: it falls back towards its friends and arrives with them.
+//   Hard Thornkin also train no Skitters (FX.thorn.hard.mix): against focus fire they die before they reach anything.
 // Army-level rules for Hard are elsewhere: the pull back when outnumbered in attack(), holding at home against a
 // stronger raid (army(), holdHome()).
 
 const REACH_RANGED = TILE; // focus fire: how far past its range a ranged unit looks for a target
+const REACH_MELEE = 3 * TILE; // melee target choice: how far past its reach a melee unit looks for a target it can catch
+const PACE_LEAD = 3 * TILE; // pace: how far a melee unit may run ahead of the army around it
 const HEAL_LOW = 20, HEALED = 80; // healing: leave below HEAL_LOW % of health and shields, return at HEALED %
 const HEAL_MAX = sec(45); // ... or after this long
 const TOWER_PAD = TILE; // a target this close to a tower's reach counts as under it
@@ -1251,6 +1268,7 @@ function tactics(ctx) {
   const towers = [];
   for (const b of S.foeBld) if (F[b.t].tower && b.done) towers.push(b);
 
+  const hard = ctx.lv.fxHard && ctx.fx && ctx.fx.hard;
   const tmap = new Map(); // target id -> { t, ehp, worth, asg }
   const plan = new Map(); // target id -> unit ids to send at it
   const leave = [], fix = [], aside = [];
@@ -1260,10 +1278,12 @@ function tactics(ctx) {
     if (!cur && tick - u.lastHit >= sec(2)) continue; // not in a fight
     const U = TYPES[u.t], w = u.T.weapon, fu = F[u.t];
     if (!w) continue; // every army unit is armed (scan); a guard, as an exception here would stop every client
-    const reach = w.range + (fu.melee ? 0 : REACH_RANGED);
-    // one look around: targets in reach, threats, local strength, melee and splash attackers aiming at it, neighbours
-    const armed = [], workers = [];
-    let mine = 0, theirs = 0, danger = false, chased = null, doomed = false, splashed = false, nx = 0, ny = 0, nn = 0;
+    const reach = w.range + (fu.melee ? REACH_MELEE : REACH_RANGED);
+    // one look around: targets in reach (and how far), threats, local strength, melee and splash attackers aiming at
+    // it, the nearest ranged attacker aiming at it, neighbours
+    const armed = [], gaps = [], workers = [];
+    let mine = 0, theirs = 0, danger = false, chased = null, doomed = false, splashed = false, shot = null, sg = 0;
+    let nx = 0, ny = 0, nn = 0;
     const near = [];
     for (const t of towers) if (dist2(t.x, t.y, u.x, u.y) <= T2(16)) near.push(t);
     nearby(game, u.x, u.y, 9 * TILE, (e) => {
@@ -1279,10 +1299,11 @@ function tactics(ctx) {
       const fe = F[e.t];
       const g = gap(u, e);
       if (E.kind === 'building') {
-        if (fe.tower && e.done) { if (g <= 8 * TILE) theirs += 250; if (canHitT(w, e) && g <= reach) armed.push(e); }
+        // a melee unit takes a tower (or a worker) only within its weapon's reach, as before
+        if (fe.tower && e.done) { if (g <= 8 * TILE) theirs += 250; if (canHitT(w, e) && g <= (fu.melee ? w.range : reach)) { armed.push(e); gaps.push(g); } }
         return;
       }
-      if (fe.worker) { if (canHitT(w, e) && g <= reach && walkAt(game.P, e.x, e.y)) workers.push(e); return; }
+      if (fe.worker) { if (canHitT(w, e) && g <= (fu.melee ? w.range : reach) && walkAt(game.P, e.x, e.y)) workers.push(e); return; }
       const ew = e.T.weapon;
       if (!ew) return;
       if (g <= 8 * TILE) theirs += pow(e);
@@ -1293,8 +1314,10 @@ function tactics(ctx) {
           if (e.T.speed > u.T.speed) doomed = true;
           else if (!chased || g < gap(u, chased)) chased = e;
         }
+        if (!fe.melee && curTarget(e) === u.id && (!shot || g < sg)) { shot = e; sg = g; }
       }
-      if (canHitT(w, e) && g <= reach) armed.push(e);
+      // a melee unit takes a target beyond its weapon only if it can catch it: slower than itself, or melee as well
+      if (canHitT(w, e) && g <= reach && (!fu.melee || g <= w.range || e.T.speed < u.T.speed || fe.melee)) { armed.push(e); gaps.push(g); }
     });
 
     // 3. pull a badly damaged unit that heals out of the fight (not when a faster melee unit is on it)
@@ -1312,10 +1335,39 @@ function tactics(ctx) {
       if (p) { aside.push([u, p]); continue; }
     }
 
+    // 6. (Thornkin) a hurt unit that regenerates steps out of the reach of a ranged attacker while it reloads
+    if (hard && hard.dodge && !fu.melee && fu.heal === 'regen' && shot && u.cd > 6 && (u.hp + u.sh) * 100 < fu.maxhp * hard.dodge) {
+      const p = stepAway(game, u, shot.x, shot.y, STEP);
+      if (p) { aside.push([u, p]); continue; }
+    }
+
     // 5. spreading: step away from close neighbours while a splash weapon aims at this unit
     if (!fu.melee && splashed && nn && u.cd > 4) {
       const p = stepAway(game, u, Math.floor(nx / nn), Math.floor(ny / nn), STEP);
       if (p) { aside.push([u, p]); continue; }
+    }
+
+    // 7. (Thornkin) a melee unit closing in on its target keeps pace with the army around it: when it is more than
+    // PACE_LEAD closer to the target than its friends within 12 tiles (their centre, weighted by power), it falls
+    // back towards them instead of arriving alone
+    if (hard && hard.pace && fu.melee && cur) {
+      const ct = entity(game, cur);
+      if (ct && gap(u, ct) > w.range + TILE / 2) {
+        let sx = 0, sy = 0, sp = 0;
+        for (const a of S.army) {
+          if (TYPES[a.t].air || healing(m, a) || dist2(a.x, a.y, u.x, u.y) > T2(12)) continue;
+          const p = pow(a) >> 4;
+          sx += a.x * p; sy += a.y * p; sp += p;
+        }
+        if (sp) {
+          const cx = Math.floor(sx / sp), cy = Math.floor(sy / sp);
+          if (isqrt(dist2(u.x, u.y, ct.x, ct.y)) + PACE_LEAD < isqrt(dist2(cx, cy, ct.x, ct.y))) {
+            const [vx, vy] = scaleTo(cx - u.x, cy - u.y, 2 * TILE);
+            const n = nearestWalkable(game.P, Math.floor((u.x + vx) / TILE), Math.floor((u.y + vy) / TILE), 2);
+            if (n) { aside.push([u, [n[0] * TILE + TILE / 2, n[1] * TILE + TILE / 2]]); continue; }
+          }
+        }
+      }
     }
 
     // 1-2. focus fire
@@ -1323,7 +1375,8 @@ function tactics(ctx) {
     if (!list.length) continue;
     const strong = mine * 10 >= theirs * 15;
     let best = null, bs = -1, keep = false;
-    for (const t of list) {
+    for (let i = 0; i < list.length; i++) {
+      const t = list[i];
       if (!strong && !F[t.t].tower) {
         let under = false;
         for (const b of near) if (covers(b, t.x, t.y, TOWER_PAD) && !covers(b, u.x, u.y, 0)) { under = true; break; }
@@ -1333,6 +1386,8 @@ function tactics(ctx) {
       if (!r) { r = { t, ehp: t.hp + t.sh, worth: worth(t), asg: 0 }; tmap.set(t.id, r); }
       if (r.asg >= r.ehp + (r.ehp >> 3)) continue; // the next volley kills it already
       let sc = Math.floor((r.worth * shotOn(game, u, t)) / 16);
+      // melee: a target beyond the weapon is worth less for the walk, by a third per tile
+      if (fu.melee && list === armed && gaps[i] > w.range) sc = Math.floor((sc * 3 * TILE) / (3 * TILE + gaps[i] - w.range));
       if (t.id === cur) sc += sc >> 2; // stick to the current target unless another is clearly better
       if (sc > bs) { bs = sc; best = r; keep = t.id === cur; }
     }

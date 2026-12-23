@@ -117,6 +117,10 @@ Every command is a small JSON object. `ids` lists entity ids, and the simulation
 | `salvage` | `id, on?` | `on: true` starts, `on: false` stops salvaging one of your finished structures; without `on` it toggles (2.2.1) |
 | `pulse` | `id` | Rift Pulse from your finished main base `id`: 5000 ore, shows every enemy position to your team as a plain dot for 10 s, 30 s cooldown (2.2.2) |
 | `rally` | `ids, x, y, target?` | rally point for production structures |
+| `cast` | `ids, ab, x?, y?, q?` | **reserved (Deep Tier M4, `ADVANCED.md` 3.5):** cast an ability; order code 9. Not accepted yet |
+| `patrol` | `ids, x, y, q, add` | **reserved (automation phase A1, `AUTOMATION.md` 8.1):** start a patrol route (`add: 1` appends a point, up to 8); order code 10. Not accepted yet |
+| `guard` | `ids, target, q` | **reserved (A1):** follow and protect an own or allied unit or structure; order code 11. Not accepted yet |
+| `auto`, `fund`, `pref` | see `AUTOMATION.md` 8.1 | **reserved (A2):** base Autonomy level, base funds, automation preferences. Not accepted yet |
 | `surrender` | | the seat loses and its structures are destroyed |
 | `ai` | `seat, level, hold?` | system only (seat -1): a computer player takes over that seat (ignored if one already plays it); event `aiTakeover` with `hold: true` when the server only covers the seat for a dropped player (section 3) |
 | `human` | `seat` | system only: the computer player of that seat lets go (`ai = null`; units keep their orders), event `aiRelease`. Sent by the server when the owner of a covered seat is back |
@@ -422,9 +426,10 @@ rules a human must follow. It is a layered, script-plus-rules AI (standard for R
      (so a Lancer prefers armour, Weapons upgrades count). A target stops taking shooters once the next volley
      assigned to it already kills it (health + 1/8), so the rest of the army takes the next target instead of
      overkilling. The current target gets a quarter more score (no flip-flopping). Ranged units look one tile past
-     their range; melee units only switch between targets they already touch (in battle experiments, melee units
-     sent at a chosen target clumped and chased, which lost more than it gained). Enemy workers count only when no
-     armed enemy is in reach, so raiding units kill workers before structures.
+     their range. Melee units (since Deep Tier M2) look three tiles past their reach, but only at enemies they can
+     catch: slower than themselves, melee as well, or already touching (a Thrasher no longer runs after a Lancer
+     that kites it); a target counts a third less per tile of walk, and towers and workers only when touched. Enemy
+     workers count only when no armed enemy is in reach, so raiding units kill workers before structures.
   2. *No chasing into towers.* A target under an enemy tower that the unit is not already under is skipped unless
      its side of the local fight (armed units within 8 tiles; a tower counts 250) is at least 1.5 times the other.
   3. *Healing.* A unit that heals (Thornkin regenerate, Lumen shields recharge 7 s after the last hit, a Forge
@@ -442,11 +447,25 @@ rules a human must follow. It is a layered, script-plus-rules AI (standard for R
      its weapon reloads (more than 4 ticks to go), then resumes its attack-move.
   5. *Spreading against splash.* A ranged unit that a splash weapon (Grenadier, Strider, Thrasher) is aiming at
      steps 1.5 tiles away from its close neighbours (within 1.5 tiles) while reloading.
+  6. *Thornkin: stepping out to regenerate* (`FX.thorn.hard.dodge`, Deep Tier M2). A Spitter below 70 % of its
+     health that a ranged enemy is aiming at steps 1.5 tiles straight away from that enemy while it reloads (more
+     than 6 ticks to go), and regenerates; the shooter must walk after it or pick another target.
+  7. *Thornkin: keeping pace* (`FX.thorn.hard.pace`). A melee unit closing in on a target it does not touch yet
+     falls back 2 tiles towards its friends when it is more than 3 tiles closer to the target than they are (their
+     centre within 12 tiles, weighted by power), so it arrives with them instead of alone.
+  *Thornkin composition on Hard* (`FX.thorn.hard.mix`): Spitters 40, Thrashers 50, Wasps 10 and no Skitters
+  (Normal and Easy keep Skitters 30, Spitters 35, Thrashers 25, Wasps 10). Against focus fire without overkill,
+  Skitters (45 health) die before they reach anything. Rules 6 and 7 and this mix are the Thornkin Hard doctrine (`FX.thorn.hard`);
+  the `aiTune` key `fxHard: false` leaves it out (the campaign's Apex commander, `CAMPAIGN.md` 9.3).
   Army-level rules of Hard: in an attack it pulls the wave back as soon as it is clearly outnumbered (wave power
   under 70 % of the enemy units and towers within 11 tiles; Normal also waits until half the wave is lost), and
   against a raid away from the main base (more than 12 tiles) that is stronger than its whole army, it walks
   (does not fight) back to the rally point in front of the main base and its tower, and waits there until the raid
   is below 80 % of its army or reaches the main base (`m.th`, `holdHome()`).
+  Why the Thornkin rules (2026-12-22, `BALANCE.md` 9): before them Hard Thornkin lost 94 % of games against Hard
+  Forge and 84 % against Hard Lumen. The cause was the other side's focus fire, which picked off Skitters on the
+  way in and Spitters behind the melee line; Thornkin's own tactics changed almost nothing. Composition, stepping
+  out and keeping pace together brought both pairings near 50 %.
   Measured, 2026-12-21: battle experiments (equal-cost armies of the three factions meeting on open ground, 72
   battles, one side with tactics) left the side with tactics 19 % of its army against 4 % (none: 10 % against 9 %).
   In whole games (`aimatch --all hard --vs normal`) see the table in `docs/BACKLOG.md` "Hard computer player".
@@ -766,7 +785,8 @@ A campaign battle is an ordinary setup plus `setup.scenario = { seats: [SeatKit 
   `gather`, `up` (researched levels), `pre` (finished structures, placed by fixed rules, tech requirements
   ignored, no `built` event), `units` (placed in rows in front of the hub, optionally on hold), `aiTune`
   (whitelisted `AI_TUNE_KEYS` merged once over the level's tuning in `newAi`; `period`, `prodUp` and `workUp` slow a
-  computer player down for the campaign's difficulty levels and change nothing at their defaults) and `autoWorkers`
+  computer player down for the campaign's difficulty levels and change nothing at their defaults; `fxHard: false`
+  leaves out Hard's faction doctrine, for the campaign's Apex commander) and `autoWorkers`
   (the seat's main base trains workers on its own up to that count, always leaving 3 supply free, and new workers
   mine: campaign Easy). Numbers are
   clamped, unknown ids

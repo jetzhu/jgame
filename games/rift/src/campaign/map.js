@@ -199,7 +199,7 @@ export const COMMANDS = [
   { name: 'Scattered', level: 'easy', tune: null },
   { name: 'Organised', level: 'normal', tune: { maxWorkers: 30, maxProd: 4, maxHubs: 2 } },
   { name: 'Elite', level: 'normal', tune: null },
-  { name: 'Apex', level: 'hard', tune: null },
+  { name: 'Apex', level: 'hard', tune: { fxHard: false } }, // without Hard Thornkin's doctrine (ai.js AI_TUNE_KEYS; CAMPAIGN.md 9.3)
 ];
 
 /**

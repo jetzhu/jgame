@@ -1,7 +1,7 @@
 # Rift Command: "Deep Tier" (advanced units and the systems they need)
 
-Status: **plan, revision 2; milestones M0 and M1 built (2026-12-22, foundations only, nothing visible to players
-yet; progress in 11.3).** No Deep Tier unit, ability or research is in the game yet. Every number is a starting point
+Status: **plan, revision 2; milestones M0, M1 and M2 built (2026-12-22: the foundations, nothing visible to players
+yet, and Hard's close-range tactics; automation phase A0 recorded; progress in 11.3).** No Deep Tier unit, ability or research is in the game yet. Every number is a starting point
 for `scripts/aimatch.mjs`, not a final value. Revision 2 applies two reviews (originality and player experience;
 engineering feasibility). Appendix A lists every finding and what was done with it.
 
@@ -267,7 +267,9 @@ there (`tiles()` for distances, `sec()` for times).
     is not eligible, so two presses inside one turn pick two different casters.
 - **Order:** `{ k: 'cast', ab, x, y }` in `updateUnit`. The caster walks into range (`moveTo` with `reach`), waits
   `cast` ticks (an until-tick field, a visible wind-up), re-checks, applies the effect, pays energy, sets its
-  cooldown (an absolute ready tick), then takes its next order. `ORDER_CODE` gains `cast: 9`.
+  cooldown (an absolute ready tick), then takes its next order. `ORDER_CODE` gains `cast: 9`. Codes **10 and 11
+  are reserved** for the automation orders `patrol` and `guard` (`AUTOMATION.md` 8.2, phase A1), so no Deep Tier order
+  may take them.
 - **Validation:** `castBlock(game, seat, e, ab, x, y)` returns `''` or a reason ("Needs 75 energy (42)", "Ready in
   12 s", "Out of range", "Research Swift Unfolding"). The sim, the card and the AI all use it, as `pulseBlock` is used
   today. It is exported through `makeApi`.
@@ -1006,6 +1008,13 @@ tactics, not the unit numbers (BALANCE.md 5). The Hard balance gates cannot be r
 campaign: the Apex commander at Deepbriar plays Hard (`campaign/map.js:202`), so M2 re-runs `campaignsim odds` and
 `policy` for the Deepbriar rows (`--jobs 3` at most) and updates `CAMPAIGN.md` 9.3 and `test/campaign-setup.test.js`.
 
+**Done (M2, 2026-12-22; `BALANCE.md` 9).** The cause was the other side's focus fire (it picked off Skitters on the
+way in and Spitters behind the line) and units walking in one by one, more than melee target choice. Hard now gives
+every melee unit the reachable-target rule, and Hard Thornkin a doctrine (`FX.thorn.hard`): no Skitters, Spitters
+that step out of reach to regenerate, and melee units that keep pace with the army. Hard vs Hard over seeds 1-24:
+Forge-Thornkin 94 → 48 %, Thornkin-Lumen 16 → 49 %, Forge-Lumen 62 → 66 %; 2 of 18 cells outside 30-70 % (12
+before). The Hard gates of 11.2 can be read from M3 on.
+
 ---
 
 ## 8. Controls and readability
@@ -1017,6 +1026,9 @@ campaign: the Apex commander at Deepbriar plays Hard (`campaign/map.js:202`), so
 | Key | M | S | H | A | **D** | **Q** | **E** |
 | Button | Move | Stop | Hold | Attack | Deploy / Pack (Outrigger, Heliostat) | aimed spell (Brace, Rotsap, Shatter Tone) | pinnacle power (Broadside, Shed Thorns, Flare) |
 
+- **Slot 8 (key P) is reserved for Patrol** on every unit card (`AUTOMATION.md` 6, built in phase A1; a first click
+  on a friendly makes it Guard, so one button serves both). No Deep Tier ability may use slot 8 or key P on a unit
+  card; slot 7 stays free. With Patrol a unit card holds at most 8 buttons.
 - **At most 7 buttons on any unit card,** under the 9-button limit (`TOUCH.md` 4.2, 5.4). Passive and automatic
   abilities have **no button**: they are listed as trait lines in the entity card (`hud.js entityCardHTML`), with a
   tooltip on hover and the hold card on touch ("Weld: mends the most damaged Forge machine within 4 tiles every
@@ -1271,6 +1283,30 @@ host that is several hours per run. Budget 2-4 runs per content milestone.
   --no-prof` for speed comparisons against code without the phase hook; the Tech control's `#debug&tech` check runs
   when the page loads (going straight to Online showed no control); a Deep Tier AI game joins the determinism walk.
   Classic still hashes identically (re-run after the fixes).
+- **M2 done (2026-12-22, `BALANCE.md` 9).** Melee target choice in `tactics()` for every Hard melee unit (it looks
+  3 tiles past its reach, but only at enemies it can catch; towers and workers only when touched), plus a Thornkin
+  Hard doctrine (`FX.thorn.hard`), because target choice alone moved nothing: the cause was the opponents' focus
+  fire and units walking in one by one. The doctrine: no Skitters, a Spitter below 70 % steps out of a shooter's
+  reach while reloading, melee units keep pace with the army. Gates (the six 2-player maps):
+  - Hard vs Hard, seeds 1-24: Forge-Thornkin 94 → **48 %**, Thornkin-Lumen 16 → **49 %** (both within 30-70 %),
+    Forge-Lumen 62 → 66 %; 2 of 18 cells outside 30-70 % (12 before).
+  - Hard vs Normal, seeds 1-8: Forge 93 → 93 %, Lumen 92 → 92 %, Thornkin 87 → 85 % (seeds 1-24: 88 → 85 %; against
+    Normal Forge 79 → 73 %). Thornkin is not "unchanged or better": within the 5-point allowance of 11.2, accepted
+    because the doctrine is what makes the Hard pairings even (`BALANCE.md` 9). Hard vs Easy 427-1 (4), unchanged.
+  - Normal and Easy: `aimatch --hash` byte-identical (Normal vs Normal, 144 games; Easy vs Normal on Ember Basin, 72), and their
+    recorded hashes in `ai-micro.test.js` unchanged. Hard hashes recorded anew (`ai-micro.test.js`, two games).
+  - Campaign: with the doctrine the Apex commander took the Hard finale to 5, 4, 1, 0 of 32 (ladder 27, 20, 14, 1).
+    Lowering its production or decision rate did not restore it, so the Apex plays Hard without the doctrine (new
+    `aiTune` key `fxHard: false`): 31, 21, 16, 5 of 32, all 20 Deepbriar rows within one band of their marks, the
+    three policies unchanged (`CAMPAIGN.md` 9.3, `test/campaign-setup.test.js`). Standard and Easy never meet the
+    Apex (it plays as Elite there).
+  - 8 Hard computers on Cinder Saltire, first 10 minutes, seeds 1-4: 0.62 ms per tick (0.67 before; different games,
+    so for information only).
+  The sim version changes (`ai.js`), so the deploy ends running online games once (decision 13).
+- **A0 done (2026-12-22, `AUTOMATION.md` 9, docs only).** `ORDER_CODE` 10 and 11 reserved for `patrol` and `guard`
+  (3.5, and a comment beside `ORDER_CODE` in `game.js`), unit-card slot 8 (key P) reserved for Patrol (8.1), the
+  detection design recorded in 12.3 (pointing at `AUTOMATION.md` 4), the planned rows in `TOUCH.md` 2.2, 3.3 and
+  4.3, and the reserved commands (`cast`, `patrol`, `guard`, `auto`, `fund`, `pref`) in `DESIGN.md` 2.2.
 - **Open points for later milestones (from the review):**
   - M3: the Tech choice needs a heading and a one-line description; "Easy plays Classic" beside Easy rows (the
     skirmish default opponent is Easy); a "Deep Tier" tag in the public games list (the server already sends `tech`);
@@ -1282,7 +1318,7 @@ host that is several hours per run. Budget 2-4 runs per content milestone.
     `stuck`); deployed forms must refuse or convert those orders.
   - M7: `trainBlock` scans every entity per call, and the AI calls it for each limited or Deep Tier candidate (about
     30 times per think); count limited types once per think in `scan()`.
-- Next: M2.
+- Next: M3, with automation A1 (patrol and guard) in the same deploy (`AUTOMATION.md` 9).
 
 **Tooling added in M0-M4:** `aimatch --hash`; `aimatch --set` for `ABILITIES.x.y=`, `UPGRADES.x.y=` and
 `ZONES.x.y=`; `aimatch -v` prints casts per player, affordable casts per caster and units by type at minutes 8, 12
@@ -1303,7 +1339,8 @@ capital next to structures (scale check).
    the adoption gate per map size; adjust the AI's tier timing before touching costs.
 4. **Abilities favour skilled people.** Balance is measured with the AI. Hard approximates aimed casting and dodging
    with human-like limits, but play between people may differ. BALANCE.md already notes this for kiting.
-5. **Hard Thornkin** can hide or distort every Hard gate until M2 lands.
+5. **Hard Thornkin** could hide or distort every Hard gate until M2 landed. **Done (M2):** 52 % against Hard Forge
+   and 49 % against Hard Lumen (`BALANCE.md` 9).
 6. **Card readability on phones.** At most 7 buttons on a unit card and 9 on a build page; passives live in the entity
    card. Mitigation: e2e on phone layouts.
 7. **Render cost** of new looks after each zoom step on the no-GPU host. Mitigation: the shots gate and idle-time
@@ -1341,8 +1378,27 @@ Each has a recommended option. M0 can start before any of them is answered; deci
 
 ### 12.3 Sketch for later: positional concealment (if decision 5 says yes)
 
-**Superseded by `AUTOMATION.md` 4** (approved): "Lie low" hiding for existing units plus a way of detecting for every
-faction, built together after M7. The sketch below is the earlier single-unit idea.
+**Superseded by `AUTOMATION.md` 4** (approved 2026-12-22, decisions 15-17 there): "Lie low" hiding for existing
+units plus a way of detecting for every faction, built together in automation phase C1 after M7, and only if
+decision 5 here changes. The detection design, recorded here so the Deep Tier units keep room for it:
+
+- **Who hides ("Lie low"):** any ranged ground unit (weapon range 4 tiles or more) of 2 supply or less that is not a
+  worker, in Deep Tier games only, after 5 s on Hold without moving, firing, casting or being hit; any of those
+  reveals it for 5 s. Splash still hits it. Never in Classic, the tutorial or Chapter 1; Easy never uses it, and
+  Normal and Hard do not lie low in the first version.
+- **Detection, the same four layers for every faction** (tile circles, the fog formula, no line of sight):
+  contact (anything you own reveals hidden enemies within 3 tiles), main buildings (8 tiles), towers (9 tiles), and
+  a passive aura on the support caster with no button (8 tiles: the Fitter's Survey Lamp, the Grafter's Scent
+  Fronds, the Cantor's True Pitch; trait lines on the entity card, 8.1). So the M4 casters carry a reserved trait
+  line, and their card gains no button for it.
+- **Timed reveal** (Starshell, Pollen Burst, Clear Chord on the tower card, slot 0, key Q): designed, not built,
+  unless a hider that stays hidden while firing is ever approved.
+- **Sim:** `veil`, `stillSince`, `seen` (a bit per team), `unveilUntil` only on units that can hide, hashed only when
+  set; targeting checks in `canHit`, `towerFire`, `acquire`, command validation and the AI scans; the client uses one
+  `seenBy(e, team)` helper. AI: Normal and Hard answer an unseen attacker with a caster and a tower (`AUTOMATION.md`
+  4.5).
+
+The sketch below is the earlier single-unit idea, kept for reference.
 
 - Put it on a **new Forge or neutral unit**, not on Thornkin or Lumen (the template risk).
 - Hidden only while still and not firing; revealed for 6 s after moving, firing or taking damage.

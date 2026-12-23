@@ -124,7 +124,8 @@ const A = (sys, more = {}) => ({ op: 'assault', sys, ...more });
 /**
  * [id, name, fixture options, operation, doc result]. doc: { d, p, n }: the wins of the default and the patient profile
  * that docs/CAMPAIGN.md reports (section 6 tables and 9.3; measured 2026-12-22 on Hard, after the Hard unit tactics,
- * the faction balance pass and the retune of 9.3), of n seeds: 32 or 16 where the document has them, else 8.
+ * the faction balance pass and the retune of 9.3; the Deepbriar rows again after Deep Tier M2), of n seeds: 32 or 16
+ * where the document has them, else 8.
  * Ids: a row of the variant table of that section (6.5b = second row of 6.5; the retake rows of 6.16 follow its
  * defence rows), or 9.3x for the extra levers of 9.3. An id never changes once results are published under it, so
  * the finale's cap rows keep 9.3d to 9.3f although 6.15 lists them now. Refresh `doc` when the document changes.
@@ -186,23 +187,23 @@ export const ROWS = [
   ['9.3c', 'Chime Deep, Reserve', { hold: [...W, 'narrows', 'glass', 'gate', 'brink', 'rootfall'], stance: 'war', tech: { w: 1, a: 0 } }, A('chime', { reserve: true }), { d: 0, p: 14, n: 16 }],
   ['6.15a', 'Deepbriar north rush', { hold: ['cinder', 'brink', 'rootfall'], bloom: 1, gather: 0 }, A('deepbriar'), { d: 0, p: 0, n: 8 }],
   ['6.15b', 'Deepbriar one door', { hold: N, bloom: 1, gather: 0 }, A('deepbriar'), { d: 0, p: 0, n: 8 }],
-  ['6.15c', 'Deepbriar one door, Reserve', { hold: N, bloom: 1, gather: 0 }, A('deepbriar', { reserve: true }), { d: 3, p: 3, n: 8 }],
-  ['6.15d', 'Deepbriar two doors', { hold: [...N, 'gate'], bloom: 1, gather: 0 }, A('deepbriar'), { d: 27, p: 27, n: 32 }],
-  ['6.15e', 'Deepbriar two doors, Gathering 1', { hold: [...N, 'gate'], bloom: 1, gather: 1 }, A('deepbriar'), { d: 20, p: 20, n: 32 }],
-  ['6.15f', 'Deepbriar two doors, Gathering 2', { hold: [...N, 'gate'], bloom: 1, gather: 2 }, A('deepbriar'), { d: 14, p: 14, n: 32 }],
-  ['9.3d', 'Deepbriar two doors, Gathering 3 (cap)', { hold: [...N, 'gate'], bloom: 1, gather: 3 }, A('deepbriar'), { d: 1, p: 1, n: 32 }],
-  ['6.15g', 'Deepbriar two doors, Reserve', { hold: [...N, 'gate'], bloom: 1, gather: 0 }, A('deepbriar', { reserve: true }), { d: 11, p: 10, n: 16 }],
+  ['6.15c', 'Deepbriar one door, Reserve', { hold: N, bloom: 1, gather: 0 }, A('deepbriar', { reserve: true }), { d: 4, p: 3, n: 8 }],
+  ['6.15d', 'Deepbriar two doors', { hold: [...N, 'gate'], bloom: 1, gather: 0 }, A('deepbriar'), { d: 31, p: 31, n: 32 }],
+  ['6.15e', 'Deepbriar two doors, Gathering 1', { hold: [...N, 'gate'], bloom: 1, gather: 1 }, A('deepbriar'), { d: 21, p: 21, n: 32 }],
+  ['6.15f', 'Deepbriar two doors, Gathering 2', { hold: [...N, 'gate'], bloom: 1, gather: 2 }, A('deepbriar'), { d: 16, p: 16, n: 32 }],
+  ['9.3d', 'Deepbriar two doors, Gathering 3 (cap)', { hold: [...N, 'gate'], bloom: 1, gather: 3 }, A('deepbriar'), { d: 5, p: 4, n: 32 }],
+  ['6.15g', 'Deepbriar two doors, Reserve', { hold: [...N, 'gate'], bloom: 1, gather: 0 }, A('deepbriar', { reserve: true }), { d: 9, p: 11, n: 16 }],
   ['6.15h', 'Deepbriar two doors, Reserve, Gathering 1', { hold: [...N, 'gate'], bloom: 1, gather: 1 }, A('deepbriar', { reserve: true }), { d: 16, p: 12, n: 16 }],
-  ['6.15i', 'Deepbriar two doors, Reserve, Gathering 2', { hold: [...N, 'gate'], bloom: 1, gather: 2 }, A('deepbriar', { reserve: true }), { d: 14, p: 11, n: 16 }],
-  ['9.3e', 'Deepbriar two doors, Reserve, Gathering 3 (cap)', { hold: [...N, 'gate'], bloom: 1, gather: 3 }, A('deepbriar', { reserve: true }), { d: 12, p: 12, n: 16 }],
+  ['6.15i', 'Deepbriar two doors, Reserve, Gathering 2', { hold: [...N, 'gate'], bloom: 1, gather: 2 }, A('deepbriar', { reserve: true }), { d: 28, p: 23, n: 32 }],
+  ['9.3e', 'Deepbriar two doors, Reserve, Gathering 3 (cap)', { hold: [...N, 'gate'], bloom: 1, gather: 3 }, A('deepbriar', { reserve: true }), { d: 22, p: 24, n: 32 }],
   ['9.3f', 'Deepbriar two doors, relief, Gathering 3 (cap)', { hold: [...N, 'gate'], bloom: 1, gather: 3 }, A('deepbriar', { relief: true }), { d: 9, p: 12, n: 16 }],
-  ['6.15j', 'Deepbriar Pact host', { hold: PACT_N, bloom: 1, gather: 0, stance: 'pact' }, A('deepbriar', { host: true }), { d: 8, p: 6, n: 8 }],
-  ['6.15k', 'Deepbriar Pact host, Gathering 2', { hold: PACT_N, bloom: 1, gather: 2, stance: 'pact' }, A('deepbriar', { host: true }), { d: 4, p: 2, n: 8 }],
-  ['6.15l', 'Deepbriar Pact host, Reserve', { hold: PACT_N, bloom: 1, gather: 0, stance: 'pact' }, A('deepbriar', { host: true, reserve: true }), { d: 3, p: 7, n: 8 }],
+  ['6.15j', 'Deepbriar Pact host', { hold: PACT_N, bloom: 1, gather: 0, stance: 'pact' }, A('deepbriar', { host: true }), { d: 6, p: 6, n: 8 }],
+  ['6.15k', 'Deepbriar Pact host, Gathering 2', { hold: PACT_N, bloom: 1, gather: 2, stance: 'pact' }, A('deepbriar', { host: true }), { d: 4, p: 5, n: 8 }],
+  ['6.15l', 'Deepbriar Pact host, Reserve', { hold: PACT_N, bloom: 1, gather: 0, stance: 'pact' }, A('deepbriar', { host: true, reserve: true }), { d: 4, p: 7, n: 8 }],
   ['6.15m', 'Deepbriar Pact and Marrow Gate, host', { hold: [...PACT_N, 'gate'], bloom: 1, gather: 0, stance: 'pact' }, A('deepbriar', { host: true }), { d: 7, p: 8, n: 8 }],
-  ['6.15n', 'Deepbriar war', { hold: [...N, 'pale', 'glass', 'chime', 'shoal'], bloom: 2, gather: 1, stance: 'war', tech: { w: 1, a: 1 } }, A('deepbriar'), { d: 5, p: 3, n: 8 }],
+  ['6.15n', 'Deepbriar war', { hold: [...N, 'pale', 'glass', 'chime', 'shoal'], bloom: 2, gather: 1, stance: 'war', tech: { w: 1, a: 1 } }, A('deepbriar'), { d: 5, p: 5, n: 8 }],
   ['6.15o', 'Deepbriar without Rootfall', { hold: [...W, 'narrows', 'gate'], bloom: 2 }, A('deepbriar'), { d: 0, p: 0, n: 8 }],
-  ['6.15p', 'Deepbriar without Rootfall, Reserve', { hold: [...W, 'narrows', 'gate'], bloom: 2 }, A('deepbriar', { reserve: true }), { d: 5, p: 5, n: 8 }],
+  ['6.15p', 'Deepbriar without Rootfall, Reserve', { hold: [...W, 'narrows', 'gate'], bloom: 2 }, A('deepbriar', { reserve: true }), { d: 4, p: 4, n: 8 }],
   ['9.3g', 'Deepbriar without Rootfall, Pact host', { hold: ['cinder', 'pale', 'narrows', 'gate'], bloom: 2, stance: 'pact' }, A('deepbriar', { host: true }), { d: 2, p: 2, n: 8 }],
   ['6.16a', 'Defence: Cinder Step, Garrison 1, strength 2', { hold: ['cinder', 'tallow'], bloom: 1, strikes: [{ src: 'brink', tgt: 'cinder', S: 2 }] }, { op: 'defend', sys: 'cinder' }, { d: 8, p: 8, n: 8 }],
   ['6.16b', 'Defence: Cinder Step, Garrison 0', { hold: ['cinder', 'tallow'], bloom: 1, gar: { cinder: 0 }, strikes: [{ src: 'brink', tgt: 'cinder', S: 2 }] }, { op: 'defend', sys: 'cinder' }, { d: 6, p: 6, n: 8 }],
