@@ -14,7 +14,9 @@ const SHOTS = process.env.SHOTS || '';
 
 // our own server keeps its online games in a temp RIFT_DATA, so a step can restart it like a deploy does
 const DATA = process.env.RIFT_URL ? '' : fs.mkdtempSync(path.join(os.tmpdir(), 'rift-e2e-data-'));
-if (DATA) process.on('exit', () => fs.rmSync(DATA, { recursive: true, force: true }));
+// the end of the run awaits server.stop() before exiting, so the server is no longer writing here (retries cover a
+// last write racing the exit on an early failure)
+if (DATA) process.on('exit', () => { try { fs.rmSync(DATA, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }); } catch { /* a temp folder */ } });
 let server = process.env.RIFT_URL ? { base: process.env.RIFT_URL, stop() {} } : await startServer({ env: { RIFT_DATA: DATA } });
 const base = server.base;
 const chrome = await startChrome();
@@ -1464,6 +1466,9 @@ async function autonomyTouchRun(width, height, name) {
     await waitFor(`${H}.gov && ${H}.gov.lv === 2`, 3000, 'a tap on Defend');
     await sleep(1200);
     if (!(await js(`document.querySelector('#card .cmd[data-i="2"]').classList.contains('active')`))) throw new Error('Defend does not glow');
+    // the activation line puts its cost first: on a phone's two-line strip the cost is never cut off (A3 review)
+    const strip = await js(`(() => { const m = document.getElementById('stripMsg'), sp = m && m.querySelector('span'); if (!sp || m.hidden || !/Defend \\(about/.test(sp.textContent)) return null; const r = document.createRange(); r.setStart(sp.firstChild || sp, 0); r.setEnd(sp.firstChild || sp, Math.min((sp.textContent.indexOf('ore)') + 4), (sp.firstChild || sp).length || 0)); const rr = r.getBoundingClientRect(), box = sp.getBoundingClientRect(); return { text: sp.textContent, fits: rr.bottom <= box.bottom + 1 }; })()`);
+    if (name !== 'ipad' && (!strip || !strip.fits)) throw new Error(`Defend line on the strip: ${JSON.stringify(strip)}`);
     await shot(`autonomy-defend-touch-${name}`);
     await tapEl('#card .cmd[data-i="1"]');
     await waitFor(`${H}.gov && ${H}.gov.lv === 1`, 3000, 'a tap on Upkeep lowers it');
@@ -2531,7 +2536,7 @@ await step('no console errors', async () => {
 });
 
 await chrome.stop();
-server.stop();
+await server.stop();
 const failed = results.filter((r) => r[0] === 'FAIL').length;
 const skipped = results.filter((r) => r[0] === 'skip').length;
 console.log(failed ? `${failed} failed` : `all e2e steps passed${skipped ? ` (${skipped} skipped)` : ''}`);

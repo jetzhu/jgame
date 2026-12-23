@@ -1215,7 +1215,7 @@ export function step(game) {
   // 1b. automatic workers (a campaign seat kit's autoWorkers, CAMPAIGN.md 4.18)
   for (const pl of game.players) if (pl.autoW && pl.alive && (game.tick + pl.seat * 7) % AUTO_EVERY === 0) autoWorkers(game, pl);
   // 1c. governors (Base Autonomy, docs/AUTOMATION.md 8.3): only in a game where some hub has Autonomy on
-  if (game.govN) runGovernors(game);
+  if (game.govN) { if (ph) ph('gov'); runGovernors(game); }
   for (const e of game.ents) { e.px = e.x; e.py = e.y; }
   // 2-3. structures
   if (ph) ph('structures');

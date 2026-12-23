@@ -281,7 +281,7 @@ function autoSlots(game, seat, hubs, ui, slots) {
     : hubs.map((b) => autoBlock(game, seat, b, 2)).find((w) => w) || '';
   const fac = game.players[seat].faction;
   slots[2] = { iconAction: 'auto:2', label: '●●', hotkey: 'D', name: 'Defend', on: lv === 2, disabled: !!why2 && lv !== 2, why: lv === 2 ? '' : why2,
-    tipx: `Everything Upkeep does, and also builds a ${TYPES[PRODUCER[fac]].name}, up to ${GOV.towers} ${TYPES[FACTIONS[fac].tower].name}s (the second after the base was attacked) and keeps a garrison of ${GOV.garrison} supply at home that guards the base and goes back to it. It only reacts to enemies your team has seen and never leaves the base area. Funds up to ${GOV.cap[2]} ore and ${GOV.capF[2]} flux.`,
+    tipx: `Everything Upkeep does, and also builds a ${TYPES[PRODUCER[fac]].name}, up to ${GOV.towers} ${TYPES[FACTIONS[fac].tower].name}s (the second once enemies have come into the base area) and keeps a garrison of ${GOV.garrison} supply that guards the base and stays near it. It only reacts to enemies your team can see, and takes a few minutes to stand up. When you switch it on, your own ${TYPES[PRODUCER[fac]].name}, towers and idle units in the base area join it. Funds up to ${GOV.cap[2]} ore and ${GOV.capF[2]} flux.`,
     act: () => ui.send({ t: 'auto', ids, lv: 2 }) };
   // Add funds: free money (the bank less every base's funds and your pending builds) into the funds, up to the cap
   const pl = game.players[seat];

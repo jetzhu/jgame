@@ -1,11 +1,15 @@
 // The Defend raid lab (docs/AUTOMATION.md 8.5, phase A3): a second main base on Defend repels a small raid.
-//   node scripts/raidlab.mjs [--maps duel,crossing,folds] [--seeds 1-24] [--at 480] [--sup 10] [--tech deep] [-v]
+//   node scripts/raidlab.mjs [--maps duel,crossing,folds] [--seeds 1-24] [--at 480] [--sup 10] [--tech deep] [--fac thorn] [--foe forge,lumen] [-v]
 // Seat 0 (a human seat that gives no orders after the start) takes its nearest expansion with a finished main
 // building, sends 6 workers of its main base there and turns Defend on at 0:20 with two Add funds taps (200 ore,
 // 100 flux); its main base keeps mining for the bank. Seat 1 (idle) is the raider: at --at seconds (plus 0, 15, 30 or
 // 45 s by seed) a raid of --sup supply in the Normal computer's mix appears beyond the base, on the side of seat 1's
-// start (turned by -30, -15, 0, 15 or 30 degrees by seed), and attack-moves onto the hub. A run is held when, 150 s later, the hub stands and no raider is left within the base area plus 6 tiles.
-// Prints one line per faction pairing and map and the total; with -v one line per run (garrison, towers, losses).
+// start (turned by -30, -15, 0, 15 or 30 degrees by seed), and attack-moves onto the hub. A run is held when, 150 s
+// later, no raider is left within the base area plus 6 tiles and the base is still worth having: the hub stands with
+// at least half its health, and at least half of the base's workers at the raid are alive (a hub that stands over a
+// dead economy is not a held base).
+// Prints one line per faction pairing and map (held, mean workers lost, mean garrison supply left) and the total; with
+// -v one line per run.
 import { fileURLToPath } from 'node:url';
 import { createGame, step, applyCommand, _test, TYPES, FACTIONS } from '../src/sim/game.js';
 import { baseResources, GOV, PRODUCER } from '../src/sim/gov.js';
@@ -55,6 +59,8 @@ export function raid({ map = 'duel', fac = 'forge', foe = 'forge', seed = 1, at 
   const atS = at + 15 * (seed % 4);
   while (g.tick < sec(atS)) tick();
   const gov0 = h.gov ? { gs: h.gov.gs, st: h.gov.st } : null;
+  const crew0 = g.ents.filter((e) => !e.dead && e.owner === 0 && e.gov === h.id && isW(e));
+  const workers0 = crew0.length;
   const towers = g.ents.filter((e) => !e.dead && e.owner === 0 && e.gov === h.id && TYPES[e.t].tags.includes('tower') && e.done).length;
   // the raid: beyond the base area on the side of the raider's start, attack-moving onto the hub
   const [ux, uy] = scaleTo(s1.x * TILE - h.x, s1.y * TILE - h.y, (TYPES[h.t].sight + GOV.near + 4) * TILE);
@@ -72,12 +78,18 @@ export function raid({ map = 'duel', fac = 'forge', foe = 'forge', seed = 1, at 
   while (g.tick < t0 + sec(150) && !h.dead) tick();
   const R = TYPES[h.t].sight + GOV.near;
   const left = raiders.filter((u) => !u.dead && dist2(u.x, u.y, h.x, h.y) <= (R * TILE) ** 2).length;
+  // the base's workers at the raid that were killed (a worker the base sent elsewhere, or a Grub that became a
+  // structure, is not a loss)
+  const killed = crew0.filter((e) => e.dead && !e.consumed).length;
+  const workers = workers0 - killed;
+  const hubMax = TYPES[h.t].hp;
   const out = {
-    held: !h.dead && left === 0, garrison: gov0 ? gov0.gs : -1, towers, raidersLeft: raiders.filter((u) => !u.dead).length, hubHp: h.dead ? 0 : h.hp,
-    workers: g.ents.filter((e) => !e.dead && e.owner === 0 && e.gov === h.id && isW(e)).length,
+    held: !h.dead && left === 0 && h.hp * 2 >= hubMax && workers * 2 >= workers0,
+    standing: !h.dead && left === 0, garrison: gov0 ? gov0.gs : -1, towers, raidersLeft: raiders.filter((u) => !u.dead).length, hubHp: h.dead ? 0 : h.hp,
+    workers0, workers, workersLost: Math.max(0, workers0 - workers),
     garrisonAfter: h.gov ? h.gov.gs : -1, errs, govErr, prod: g.ents.some((e) => !e.dead && e.owner === 0 && e.t === PRODUCER[fac] && e.gov === h.id),
   };
-  if (log) log(`${map} ${fac}-${foe} seed ${seed}: ${out.held ? 'held' : 'LOST'} garrison ${out.garrison} towers ${towers} raiders left ${out.raidersLeft} hub ${out.hubHp} workers ${out.workers} garrison after ${out.garrisonAfter} err ${errs} govErr ${govErr}`);
+  if (log) log(`${map} ${fac}-${foe} seed ${seed}: ${out.held ? 'held' : out.standing ? 'HURT' : 'LOST'} garrison ${out.garrison} towers ${towers} raiders left ${out.raidersLeft} hub ${out.hubHp}/${hubMax} workers ${workers}/${workers0} garrison after ${out.garrisonAfter} err ${errs} govErr ${govErr}`);
   return out;
 }
 
@@ -89,16 +101,19 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const seeds = sr.includes('-') ? (([a, b]) => Array.from({ length: b - a + 1 }, (_, i) => a + i))(sr.split('-').map(Number)) : sr.split(',').map(Number);
   const at = Number(opt('at', 480)), sup = Number(opt('sup', 10)), tech = opt('tech', null);
   const v = args.includes('-v');
-  let held = 0, all = 0, errs = 0, govErr = 0;
-  for (const map of maps) for (const fac of FACTION_IDS) for (const foe of FACTION_IDS) {
-    let h = 0;
+  const facs = opt('fac', FACTION_IDS.join(',')).split(','), foes = opt('foe', FACTION_IDS.join(',')).split(',');
+  let held = 0, all = 0, errs = 0, govErr = 0, lostW = 0;
+  for (const map of maps) for (const fac of facs) for (const foe of foes) {
+    let h = 0, wl = 0, ga = 0;
     for (const seed of seeds) {
       const r = raid({ map, fac, foe, seed, at, sup, tech, log: v ? console.log : null });
       if (r.held) h++;
+      wl += r.workersLost; ga += Math.max(0, r.garrisonAfter);
       errs += r.errs; govErr += r.govErr;
     }
-    held += h; all += seeds.length;
-    console.log(`${map} ${fac} vs ${foe}: held ${h}/${seeds.length}`);
+    held += h; all += seeds.length; lostW += wl;
+    const n = seeds.length;
+    console.log(`${map} ${fac} vs ${foe}: held ${h}/${n}, workers lost ${(wl / n).toFixed(1)}, garrison left ${(ga / n).toFixed(1)}`);
   }
-  console.log(`total held ${held}/${all} (${Math.round((100 * held) / all)} %), err ${errs}, governor errors ${govErr}`);
+  console.log(`total held ${held}/${all} (${Math.round((100 * held) / all)} %), workers lost ${(lostW / all).toFixed(1)} per run, err ${errs}, governor errors ${govErr}`);
 }

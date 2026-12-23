@@ -606,13 +606,13 @@ cannot move: the 650 `aimatch --hash` games, the 26 Chapter 1 battles and a `cam
 
 | Number | Value | Why |
 |---|---|---|
-| Funds cap | 600 ore, 300 flux (100 ore while the base has nothing to buy) | 5.3 |
+| Funds cap | 600 ore, 300 flux (100 ore and the flux of one replacement garrison unit while the base has nothing to buy) | 5.3 |
 | Add funds | 100 ore and 50 flux per press | 5.6 |
 | Producer | 1 (Barracks, Spawning Den, Sanctum), after the base has 12 workers | 5.2; economy first so the garrison has income |
-| Towers | 1, a second once enemies were seen in the base area; rebuilt when lost | 5.2 |
+| Towers | 1 (at 6 garrison supply), a second once enemies were seen in the base area, or at once while the producer can train only close-combat units (Skitters); rebuilt when lost | 5.2; the Skitter rule from the raid lab (A3 review) |
 | Garrison | 12 supply, trained one at a time at the base's producer, units you unlocked, mix from `mixWeights` over the enemy types the team saw in the last 2 minutes | 5.2, 7.1 |
-| Garrison reach | guard post = the hub's sight (11 tiles); sorties against seen enemies within the area + 6 tiles; home beyond the area + 10 | 5.2 |
-| Fall back | to the hub while the seen threat's power exceeds 1.2 times the garrison's (a tower counts 250, only inside the area) | raid lab (below) |
+| Garrison reach | guard post = the hub's sight (11 tiles); sorties against seen enemies it can hit within the area + 6 tiles, only while its units' power is at least 2 times the seen threat's (`sortieAt` 20); home beyond the area + 10 | 5.2; the 2x rule from the raid lab (A3 review) |
+| Fall back | to the hub while the garrison's power with its towers' (250 each) is below 1.2 times the seen threat's (`holdAt` 12) | raid lab (below) |
 | Bases on Defend or Full | 3 per player | 5.1 |
 | Think | every 20 ticks, 10 while a seen enemy is near the base | 8.3 |
 | Seen memory | whole map every 100 ticks (mix, facing); threats near the base checked at each think | 7.1, 8.4 |
@@ -621,22 +621,45 @@ cannot move: the 650 `aimatch --hash` games, the 26 Chapter 1 battles and a `cam
 survives a 10-supply raid at minute 8 in at least 70 % of seeds). Seat 0 sets a second main building at its nearest
 expansion to Defend at 0:20 with 6 adopted workers and two Add funds taps; at 8:00-8:45 a 10-supply raid in the Normal
 computer's mix (Walkers, Grenadiers and Riflemen; Thrashers, Spitters and Skitters; Lancers and Wardens) attack-moves
-onto it from beyond the area. 
+onto it from beyond the area. **Held** (A3 review) means that 150 s later no raider is within the area plus 6 tiles
+**and** the base is still worth having: the hub stands with at least half its health and at least half of the base's
+workers at the raid are alive. The first A3 rule (the hub stands, no raider near) counted a base whose workers were
+all killed as held: Thornkin against a Thornkin raid "held" 23 of 24 runs on the old code while 8 of those lost 8 to
+22 of 22 workers; by the new rule it held 46 of 72 (64 %, below the gate) over the three maps.
 
-| Raid lab, 24 seeds | Ember Basin | Ashen Crossing | Heather Folds |
+| Raid lab, 24 seeds (A3 review) | Ember Basin | Ashen Crossing | Heather Folds |
 |---|---|---|---|
-| Forge base vs Forge, Thornkin, Lumen raid | 24, 24, 24 | 24, 24, 24 | 24, 24, 24 |
-| Thornkin base vs Forge, Thornkin, Lumen raid | 24, 24, 24 | 24, 22, 24 | 24, 24, 24 |
-| Lumen base vs Forge, Thornkin, Lumen raid | 24, 24, 24 | 24, 24, 24 | 24, 24, 23 |
+| Forge base vs Forge, Thornkin, Lumen raid | 24, 23, 24 | 24, 24, 23 | 21, 24, 22 |
+| Thornkin base vs Forge, Thornkin, Lumen raid | 22, 22, 19 | 22, 24, 23 | 24, 24, 21 |
+| Lumen base vs Forge, Thornkin, Lumen raid | 24, 24, 24 | 24, 24, 23 | 24, 24, 24 |
 
-645 of 648 held (99.5 %; gate 70 % per pairing, the weakest 92 %), every garrison full and one tower up at the raid,
-no `err`, no governor error. Deep Tier, 24 seeds (A3 completeness pass, the final code): 645 of 648, the same outcome in every run as Classic (nothing Deep Tier adds is in play by minute 8 without research). The raid's arrival (8:00-8:45) and side (up to 30
-degrees off the line to the raider's start) vary by seed.
+625 of 648 held (96.5 %; gate 70 % per pairing, the weakest Thornkin against a Lumen raid on Ember Basin, 19 of 24,
+79 %), 0.8 workers lost per run on average (at most 3.6 for one pairing, Thornkin against Lumen on Ember Basin), every
+garrison full at the raid, no `err`, no governor error. Of the 23 misses, 12 lost the hub or more than half the
+workers; the other 11 kept the hub and their workers, but one raider was still standing within 6 tiles of the area
+(the garrison, now weaker than twice that raider, waits for it at home). Deep Tier, 24 seeds: the same 625 of 648,
+run for run (nothing Deep Tier adds is in play by minute 8 without research). The raid's arrival (8:00-8:45) and side
+(up to 30 degrees off the line to the raider's start) vary by seed. `node scripts/raidlab.mjs` prints per pairing
+the runs held, the mean workers lost and the mean garrison supply left; `-v` one line per run.
+
+Two rules were tuned with the new count (A3 review). **Home first:** the garrison goes beyond the area only while its
+own units are at least twice the seen threat (`sortieAt`), so it fights the raid inside the area beside its towers
+instead of meeting it piecemeal in the open as the first raiders come into sight. **Two Thorn Spines at once** while
+the Spawning Den can train only Skitters (no Mutation Pool): 12 Skitters lose to a Thrasher with Spitters in the open,
+and one Spine is not enough at home. Thornkin against Thornkin went from 46 to 70 of 72 with both. Not taken: a
+first tower at 3 garrison supply instead of 6 changed nothing in the 5:00 lab below.
 
 The one rule tuned with the lab is the fall-back: before it, the garrison met every raid in the open as units
 arrived, and Thornkin against a Thornkin raid on Heather Folds held 2 of 6 runs (Skitters against a Thrasher and
 Spitters); holding at the hub, where the Thorn Spine and the workers' drop-off help, it holds them. A version that
 walked back without fighting lost more (48 of 54 held against 53 of 54), so the garrison attack-moves back to the hub.
+
+**Early raid** (tracked, not a gate; `--at 300`, 5:00-5:45, seeds 1-4): 93 of 108 held. A Forge base is the weakest
+then (Forge against a Thornkin raid 4 of 12, against Lumen 10 of 12): its garrison of Riflemen trains at 18 s per supply
+against 12 s for Skitters and Wardens, so at 5:00 it has 8-10 supply and one Gun Turret. Queuing more than one unit at a
+time would not help (one producer trains one unit at a time); How to play and the Defend tooltip say a Defend base
+needs a few minutes to stand up. **Upper bound** (`--sup 20`, a 20-supply raid at 8:00, seeds 1-4): see `TEST_PLAN.md`
+"A3 review fixes": Defend deters small raids and is not a free army.
 
 **Timelines** (the lab without the raid): producer 141-172 s, first garrison unit 154-191 s, first tower 171-199 s, 22
 workers 211-236 s, a full garrison at 275-279 s for Thornkin and Lumen (12 Skitters, 6 Wardens) and 396-401 s for

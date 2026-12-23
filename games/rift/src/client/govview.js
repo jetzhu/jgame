@@ -53,6 +53,7 @@ export function nowText(game, b) {
     case 'prod': return `Building ${an(N || TYPES[PRODUCER[fac]].name)}`;
     case 'tower': return `Building ${an(N || TYPES[F.tower].name)}`;
     case 'nospotp': return `No room for ${an(N || TYPES[PRODUCER[fac]].name)} in the base area`;
+    case 'nospott': return `Garrison full · no room for ${an(N || TYPES[F.tower].name)} in the base area`;
     case 'fluxw': return 'Waiting: flux for the garrison';
     case 'funds': return `Waiting: funds ${fmt(g.sa)}/${fmt(g.sb)} ore`;
     case 'needs': return 'Needs workers or funds: send workers here, Take spare workers, or Add funds';
@@ -60,7 +61,7 @@ export function nowText(game, b) {
     case 'spent': return `Waiting: funds ${fmt(g.sa)}/${fmt(g.sb)} ore, you spent the rest`;
     case 'ext': return `Building a ${X}`;
     case 'crew': return `Vent waiting for crew (${g.sa}/${g.sb} ore workers)`;
-    case 'full': return g.lv >= 2 ? `Workers and garrison full · keeps ${GOV.keep} ore for replacements, the rest is yours` : `Workers full · keeps ${GOV.keep} ore for replacements, the rest is yours`;
+    case 'full': return g.lv >= 2 ? `Workers and garrison full · keeps ${GOV.keep} ore${g.kpF ? ` and ${fmt(g.kpF)} flux` : ''} for replacements, the rest is yours` : `Workers full · keeps ${GOV.keep} ore for replacements, the rest is yours`;
     case 'novent': return 'Workers full · no free vent in sight';
     case 'youtrain': return 'Paused: you are training here';
     case 'train': return g.sa > 0 && g.sa <= 10 ? `Training ${W} · ${g.sa} supply still free` : `Training ${W}`;
@@ -151,6 +152,7 @@ export function govMessage(game, ev) {
   const W = TYPES[F.worker].name, X = TYPES[F.extractor].name, S = TYPES[F.supply].name;
   switch (ev.m) {
     case 'on': {
+      if ((ev.lv || 1) >= 2) return defendOnText(game, ev, name, F, W, X, S);
       const will = [];
       if (ev.tw) will.push(`train ${plural(ev.tw, W)}`);
       const bld = [];
@@ -176,6 +178,28 @@ export function govMessage(game, ev) {
     case 'take': return `${name}: took ${plural(ev.n, 'spare worker')}`;
     default: return '';
   }
+}
+
+/**
+ * Defend's activation line (5.7), cost first so a phone's two-line strip never cuts it off:
+ * "West base, Defend (about 2,150 ore): 17 Engineers, 2 Flux Pumps, a Barracks, a Gun Turret, a 12-supply garrison,
+ * maybe 3 Habitats; adopted 4 workers, a Barracks and 6 units"
+ */
+function defendOnText(game, ev, name, F, W, X, S) {
+  const parts = [];
+  if (ev.tw) parts.push(plural(ev.tw, W));
+  if (ev.te) parts.push(plural(ev.te, X));
+  if (ev.tp) parts.push(an(TYPES[PRODUCER[game.players[ev.owner].faction]].name));
+  if (ev.tt) parts.push(ev.tt === 1 ? an(TYPES[F.tower].name) : plural(ev.tt, TYPES[F.tower].name));
+  if (ev.tg) parts.push(`a ${ev.tg}-supply garrison`);
+  if (ev.ts) parts.push(`maybe ${plural(ev.ts, S)}`);
+  const took = [];
+  if (ev.n) took.push(plural(ev.n, 'worker'));
+  if (ev.ab) took.push(plural(ev.ab, 'structure'));
+  if (ev.au) took.push(plural(ev.au, 'unit'));
+  const adopted = took.length ? `adopted ${took.length > 1 ? `${took.slice(0, -1).join(', ')} and ${took.at(-1)}` : took[0]}` : '';
+  if (!parts.length) return `${name}, Defend: workers and garrison full${adopted ? `; ${adopted}` : ''}`;
+  return `${name}, Defend (about ${fmt(ev.ore)} ore): ${parts.join(', ')}${adopted ? `; ${adopted}` : ''}`;
 }
 
 /**

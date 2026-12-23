@@ -1467,9 +1467,9 @@ host that is several hours per run. Budget 2-4 runs per content milestone.
   worker gates re-run unchanged.
 - **Automation A3 (Base Autonomy, Defend): done 2026-12-23** (`AUTOMATION.md` 5.2-5.7, 7.1, 7.3, 9; `src/sim/gov.js`,
   three seams in `src/sim/ai.js`, `scripts/raidlab.mjs`). Defend (key D, two pips) on up to 3 main buildings for every
-  faction in Classic and Deep Tier: everything Upkeep does, plus one producer, one tower (a second after an attack)
-  and a 12-supply garrison that guards the hub, sorties against seen enemies near the base, falls back to the hub
-  against a stronger raid and never leaves the area; a Forge base keeps one Engineer on guard. It reads only a seen
+  faction in Classic and Deep Tier: everything Upkeep does, plus one producer, one tower (a second once enemies have
+  come into the base area) and a 12-supply garrison that guards the hub, sorties against seen enemies near the base,
+  falls back to the hub against a stronger raid and stays near its base; a Forge base keeps one Engineer on guard. It reads only a seen
   memory with `vision.js`'s rules (no map-hack), pays from ore and flux funds (cap 600 / 300) and never builds a main
   building or researches. Lowering hands the garrison and structures back. The lobby's Limited allows it. The `ai.js`
   seams landed first as their own commit with the 650 `aimatch --hash` games identical; the finished code keeps them
@@ -1481,7 +1481,16 @@ host that is several hours per run. Budget 2-4 runs per content milestone.
   the switch-off after a governor error is guarded; Add funds works with free flux alone; a campaign battle no longer
   ends at once from a stale timer of the previous battle view (full e2e run); gates re-run on the final code (650
   hash games identical, Chapter 1 and `campaignsim odds` unchanged, raid lab 645 of 648 in Classic and in Deep Tier
-  over 24 seeds; `TEST_PLAN.md` "A3 completeness pass").
+  over 24 seeds; `TEST_PLAN.md` "A3 completeness pass"). **Review fixes (2026-12-23):** the raid lab now counts a base
+  as held only with at least half its workers and hub health left (Thornkin against Thornkin had really held 64 %);
+  retuned with it (the garrison fights at home unless its units are twice the seen threat; a Skitter garrison gets
+  both Thorn Spines at once): 625 of 648 held in Classic and in Deep Tier over 24 seeds, the weakest pairing 79 %
+  (gate 70 %). Switching Defend on adopts your producer, towers and idle units in the area (Off and on again built a
+  second producer and tower); the garrison ignores enemies it cannot hit (Skitters stood under a Hawk for good); with
+  no room for a tower the garrison still fills; flux funds follow the flux cap (a complete base keeps one replacement's
+  flux, a mined-out one none); each Autonomy limit counts its own level; Defend's activation line fits a phone;
+  `scripts/govload.mjs` measures the 8.4 load (16 Defend governors 0.071 ms per tick after an early return for a
+  complete base). Hashes, Chapter 1 and `campaignsim odds` unchanged (`TEST_PLAN.md` "A3 review fixes").
 - Next: M4.
 
 **Tooling added in M0-M4:** `aimatch --hash`; `aimatch --set` for `ABILITIES.x.y=`, `UPGRADES.x.y=` and

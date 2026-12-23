@@ -25,19 +25,33 @@ after M5, then Chapter 2 of the campaign (`docs/CHAPTER2.md`, replaces M8). Open
   two share a direction). Players cannot rename a base.
 - **Defend: the raid lab is scripted.** A 10-supply raid in the Normal computer's mix attack-moves onto the base
   from beyond its area (8:00-8:45, its side turned by seed); a Normal computer's own raid (with its retreat and
-  focus rules) is not simulated. Thornkin against Thornkin is the weakest pairing (a Thornkin garrison is 12
-  Skitters: a Defend base never builds tech, so it trains only what you unlocked). Revisit with A4's labs.
+  focus rules) is not simulated. Since the A3 review a run counts as held only with half the base's workers and hub
+  health left; the weakest pairing is Thornkin against a Lumen raid on Ember Basin (19 of 24; a Thornkin garrison
+  is 12 Skitters with two Thorn Spines: a Defend base never builds tech, so it trains only what you unlocked). 11 of
+  the 23 misses keep hub and workers but leave one raider standing just outside the area, which a garrison weaker
+  than twice that raider does not chase. Revisit with A4's labs.
 - **Defend: the garrison uses only unlocked units.** Without your own tech structures a Forge garrison is 12
   Riflemen and takes about 6:40 to fill from a fresh expansion (Thornkin and Lumen about 4:40); its mix only changes
-  when you unlock more. A player who wants a stronger garrison builds the tech; Full (A4) will build it itself.
+  when you unlock more. A player who wants a stronger garrison builds the tech; Full (A4) will build it itself. So a
+  Forge Defend base is weak against an early raid (the tracked 5:00 lab, `BALANCE.md` 13: Forge against a Thornkin
+  raid 4 of 12); How to play says Defend needs a few minutes to stand up.
+- **Defend: raiders can camp the base producer** (A3 review note). When the garrison is beaten, surviving raiders
+  next to the producer kill each new unit as it comes out while the base holds its funds. Ideas: while falling back
+  with the producer under fire, hold up to 3 trained units in its queue and release them together, or rebuild a lost
+  tower beside the hub first.
 - **Defend: the seen memory's whole-map part** (the mix, structure facing) is refreshed every 5 s, so an enemy
   seen for less than that may not count towards the mix (it never adds what was not seen). Threats near a base are
   exact at every think.
-- **Defend: rare governor spikes.** With 16 Defend bases on Cinder Saltire the governors average 0.071 ms per tick,
-  but 11-16 ticks in 13,200 take over 1 ms (at most 4.3 ms: a placement search, the seen-memory refresh and several
+- **Defend: governor cost and rare spikes.** `scripts/govload.mjs --level 2` (16 Defend bases on Cinder Saltire)
+  measures the governors' own time through the phase hook: about 0.071 ms per tick after the A3 review's early return
+  for a complete base (0.080 before), 6.4 % of the 8.4 reference of 8 Normal computers; the plan's gates (mean tick
+  1.30 ms, +23 %) are met, and the ± 5 % rule of `ADVANCED.md` 10.3 is about a Classic game, which runs no governor
+  code. 7-20 ticks in 13,200 take over 1 ms (at most 2-6 ms: a placement search, the seen-memory refresh and several
   thinks falling on one tick, or a GC pause). The run's own worst tick stays below the 8-computer reference's peak,
-  but the strict additive reading of the 8.4 peak gate is not met. If it shows in play, spread the seen-memory
-  refreshes of the seats over different ticks and cap placement searches per tick (A3 completeness pass).
+  but the strict additive reading of the 8.4 peak gate is not met. Further levers, if it shows in play: one walk of
+  the units per tick for every due seat (the shared pass walks all entities once per due seat, about 30 % of the
+  governors' time), spreading the seats' seen-memory refreshes over different ticks, caching the seen mix per
+  refresh, and capping placement searches per tick.
 - **Autonomy: Upkeep's governor time** rose from 0.027 to 0.032 ms per tick for 16 bases (the per-base buckets for
   Defend in the shared pass and the hook guards); 0.5 % of the 8.4 reference.
 - **Autonomy: minimap pip colours** (A2 review note): the state colours (green, amber, red) can be read as team

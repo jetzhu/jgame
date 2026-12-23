@@ -5,7 +5,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createGame, step, applyCommand, hashGame, _test, TYPES, FACTIONS } from '../src/sim/game.js';
 import { TILE, TPS } from '../src/sim/math.js';
-import { GOV, PRODUCER, isGov, ledgerView, baseResources, seenRefresh, inSight } from '../src/sim/gov.js';
+import { GOV, PRODUCER, isGov, ledgerView, baseResources, seenRefresh, inSight, capOf, capFOf } from '../src/sim/gov.js';
 import { govLines, nowText, govMessage } from '../src/client/govview.js';
 import { raid } from '../scripts/raidlab.mjs';
 import { run, hub, newGame } from './sim-helpers.js';
@@ -52,8 +52,9 @@ function ledgerOk(g, where, afterCmd = false) {
     let o = 0, f = 0;
     for (const id of pl.govs) {
       const G = g.byId.get(id).gov;
-      assert.ok(Number.isInteger(G.ore) && G.ore >= 0 && G.ore <= GOV.cap[G.lv], `${where}: ore earmark ${G.ore}`);
-      assert.ok(Number.isInteger(G.flux) && G.flux >= 0 && G.flux <= GOV.capF[G.lv], `${where}: flux earmark ${G.flux}`);
+      // within the cap of the moment: the level's, the lower one of a base with nothing to buy, 0 once mined out
+      assert.ok(Number.isInteger(G.ore) && G.ore >= 0 && G.ore <= capOf(G), `${where}: ore earmark ${G.ore} <= ${capOf(G)}`);
+      assert.ok(Number.isInteger(G.flux) && G.flux >= 0 && G.flux <= capFOf(G), `${where}: flux earmark ${G.flux} <= ${capFOf(G)}`);
       assert.ok(G.spent <= G.got, `${where}: ore spent ${G.spent} <= got ${G.got}`);
       assert.ok(G.spentF <= G.gotF, `${where}: flux spent ${G.spentF} <= got ${G.gotF}`);
       o += G.ore; f += G.flux;
@@ -64,7 +65,7 @@ function ledgerOk(g, where, afterCmd = false) {
 }
 
 for (const fac of ['forge', 'thorn', 'lumen']) {
-  test(`${fac}: Defend builds one producer, one tower (a second only after an attack), a 12-supply garrison on guard, all inside the base area, never a main building or research, no err`, () => {
+  test(`${fac}: Defend builds one producer, one tower (a second only after an attack, or at once for Skitters), a 12-supply garrison on guard, all inside the base area, never a main building or research, no err`, () => {
     for (const map of ['duel', 'crossing', 'folds']) {
       const { g, h, pl } = defendBase(map, fac);
       pl.ore = 600; pl.flux = 200;
@@ -88,7 +89,8 @@ for (const fac of ['forge', 'thorn', 'lumen']) {
       const bld = tagged(g, h).filter((e) => !e.orders);
       const P = bld.filter((e) => e.t === PRODUCER[fac]), T = bld.filter((e) => TYPES[e.t].tags.includes('tower'));
       assert.equal(P.length, 1, `${map}: one ${PRODUCER[fac]}`);
-      assert.equal(T.length, 1, `${map}: one tower before any attack`);
+      // a garrison of close-combat units only (Thornkin Skitters without a Mutation Pool) gets both towers at once
+      assert.equal(T.length, fac === 'thorn' ? 2 : 1, `${map}: towers before any attack`);
       assert.ok(!built.some((t) => TYPES[t].tags.includes('hub')), `${map}: never a main building`);
       for (const e of bld) {
         const [w, hh] = TYPES[e.t].size;
@@ -102,7 +104,11 @@ for (const fac of ['forge', 'thorn', 'lumen']) {
       assert.equal(h.gov.gs, sup);
       const L = govLines(g, 0, h);
       assert.match(L.counts, new RegExp(`Garrison ${sup}/12 supply`));
-      assert.equal(L.capF, 300);
+      // full: it keeps only the flux of one replacement for its dearest garrison unit (0 for an all-ore garrison)
+      const keepF = Math.max(0, ...gar.map((u) => TYPES[u.t].cost.flux));
+      if (h.gov.kp) assert.equal(L.capF, keepF, `${map}: a full base's flux cap`);
+      else assert.equal(L.capF, 300);
+      assert.ok(h.gov.flux <= L.capF, `${map}: flux funds within the cap`);
       if (fac === 'forge') {
         const eng = tagged(g, h).filter((e) => isWorker(e) && e.orders.some((o) => o.k === 'guard' && o.target === h.id));
         assert.equal(eng.length, 1, `${map}: one base Engineer guards the hub`);
@@ -216,7 +222,7 @@ test('level changes: Upkeep to Defend posts what it adds; Defend to Upkeep hands
   let on = null;
   run(g, 40, (gg) => { on = on || gg.events.find((e) => e.k === 'gov' && e.m === 'on'); return false; });
   assert.ok(on && on.lv === 2 && on.tp === 1 && on.tt === 1 && on.tg === 12, JSON.stringify(on));
-  assert.match(govMessage(g, on), /Defend: will .*build .*a Sanctum and an Obelisk, keep 12 supply of units at home/);
+  assert.match(govMessage(g, on), /, Defend \(about [\d,]+ ore\): .*a Sanctum, an Obelisk, a 12-supply garrison/);
   applyCommand(g, 0, { t: 'fund', ids: [h.id], ore: 100, flux: 50 });
   assert.ok(h.gov.flux > 0, 'Defend takes flux');
   run(g, 5 * 60 * TPS);
@@ -257,7 +263,7 @@ test('Off on a Defend base: the garrison is yours, idle (one message), the guard
   // free flux but no free ore: Add funds still moves the flux
   pl.ore = h.gov.ore;
   const sub = cardSlots(g, 0, [h], 'auto', null, { sub: 'auto', setMode() {}, send() {} });
-  if (h.gov.flux < GOV.capF[2]) {
+  if (h.gov.flux < capFOf(h.gov)) {
     assert.equal(sub[5].disabled, false, `free flux alone: ${sub[5].why}`);
     const f0 = h.gov.flux;
     applyCommand(g, 0, { t: 'fund', ids: [h.id], ore: 100, flux: 50 });
@@ -424,4 +430,123 @@ test('unused means identical: Defend on and off before any think leaves nothing 
   run(c, 400);
   assert.equal(c.players[0].seen, null);
   assert.equal(hub(c, 0).gov.rng, null);
+});
+
+/** fill the free ground of hub h's area with your own 2x2 supply structures (1-tile gaps): no room for anything else */
+function crowd(g, h, fac) {
+  const sT = FACTIONS[fac].supply;
+  const hx = Math.floor(h.x / TILE), hy = Math.floor(h.y / TILE);
+  const free = (tx, ty) => {
+    for (let y = ty - 1; y < ty + 3; y++) for (let x = tx - 1; x < tx + 3; x++) {
+      if (x < 1 || y < 1 || x >= g.P.w - 1 || y >= g.P.h - 1 || g.P.block[y * g.P.w + x] !== 0) return false;
+    }
+    return !g.ents.some((e) => !e.dead && e.owner < 0 && Math.abs(Math.floor(e.x / TILE) - tx) < 4 && Math.abs(Math.floor(e.y / TILE) - ty) < 4);
+  };
+  for (let ty = hy - 12; ty <= hy + 12; ty += 3) for (let tx = hx - 12; tx <= hx + 12; tx += 3) {
+    if (inSight(h, 13, tx * TILE, ty * TILE) && free(tx, ty)) _test.spawnBuilding(g, sT, 0, tx, ty, true);
+  }
+  _test.recount(g);
+}
+
+test('no room for a tower: the garrison still grows to 12, the card says why, and the base keeps only 100 ore', () => {
+  const { g, h, pl } = defendBase('duel', 'forge');
+  pl.ore = 4000; pl.flux = 1000;
+  applyCommand(g, 0, { t: 'auto', ids: [h.id], lv: 2 });
+  applyCommand(g, 0, { t: 'fund', ids: [h.id], ore: 100, flux: 50 });
+  run(g, 6 * 60 * TPS, () => g.ents.some((e) => !e.dead && e.t === 'f_barracks' && e.gov === h.id && e.done));
+  crowd(g, h, 'forge');
+  run(g, 5 * 60 * TPS);
+  assert.equal(tagged(g, h).filter((e) => TYPES[e.t].tags.includes('tower')).length, 0, 'no room: no tower');
+  assert.ok(h.gov.gs >= GOV.garrison - 1, `garrison ${h.gov.gs}`);
+  assert.equal(h.gov.st, 'nospott');
+  assert.equal(nowText(g, h), 'Garrison full · no room for a Gun Turret in the base area');
+  assert.ok(h.gov.ore <= GOV.keep, `keeps ${h.gov.ore} ore`);
+  assert.deepEqual(errsOf(g), []);
+});
+
+test('seen enemy air the garrison cannot hit draws no sortie: the Skitters stay on guard in the base area', () => {
+  const { g, h, pl } = defendBase('duel', 'thorn');
+  pl.ore = 4000; pl.flux = 0;
+  applyCommand(g, 0, { t: 'auto', ids: [h.id], lv: 2 });
+  applyCommand(g, 0, { t: 'fund', ids: [h.id], ore: 100 });
+  run(g, 7 * 60 * TPS);
+  assert.ok(garrisonOf(g, h).every((u) => u.t === 't_skitter') && h.gov.gs >= 10, 'a Skitter garrison');
+  // one Hawk 15 tiles from the hub towards the map centre, holding; a Brood Nest of ours 7 tiles beyond it sees it
+  const cx = (g.map.w * TILE) / 2, cy = (g.map.h * TILE) / 2, d = Math.hypot(cx - h.x, cy - h.y);
+  const ux = (cx - h.x) / d, uy = (cy - h.y) / d;
+  const ex = Math.round(h.x + ux * 15 * TILE), ey = Math.round(h.y + uy * 15 * TILE);
+  const hawk = _test.spawnUnit(g, 'f_hawk', 1, ex, ey);
+  _test.spawnBuilding(g, 't_supply', 0, Math.floor((ex + ux * 7 * TILE) / TILE), Math.floor((ey + uy * 7 * TILE) / TILE), true);
+  _test.recount(g);
+  applyCommand(g, 1, { t: 'hold', ids: [hawk.id] });
+  let amoves = 0;
+  run(g, 30 * TPS, (gg) => { for (const u of garrisonOf(gg, h)) if (u.orders[0] && u.orders[0].k === 'amove') amoves++; return false; });
+  assert.equal(h.gov.thr, 1, 'the Hawk is a seen threat');
+  assert.equal(amoves, 0, 'no sortie at it');
+  const R = TYPES[h.t].sight + 1;
+  assert.ok(garrisonOf(g, h).every((u) => u.orders[0] && u.orders[0].k === 'guard' && (u.x - h.x) ** 2 + (u.y - h.y) ** 2 <= (R * TILE) ** 2), 'on guard in the area');
+});
+
+test('Defend off and on again (or on a base where you built them) takes back the producer, the towers and the idle units: nothing is built twice', () => {
+  for (const fac of ['forge', 'thorn', 'lumen']) {
+    const { g, h, pl } = defendBase('duel', fac);
+    pl.ore = 4000; pl.flux = 1000;
+    applyCommand(g, 0, { t: 'auto', ids: [h.id], lv: 2 });
+    applyCommand(g, 0, { t: 'fund', ids: [h.id], ore: 100, flux: 50 });
+    const count = (t) => g.ents.filter((e) => !e.dead && e.owner === 0 && (t === 'tower' ? TYPES[e.t].tags.includes('tower') : e.t === t)).length;
+    run(g, 6 * 60 * TPS);
+    const p0 = count(PRODUCER[fac]), t0 = count('tower');
+    assert.equal(p0, 1);
+    for (const [k, lv] of [[0, 1], [1, 0]]) {
+      applyCommand(g, 0, { t: 'auto', ids: [h.id], lv }); // to Upkeep, then Off: everything is handed to you
+      const def = (e) => e.t === PRODUCER[fac] || TYPES[e.t].tags.includes('tower') || (e.orders && TYPES[e.t].weapon && !isWorker(e));
+      assert.equal(tagged(g, h).filter(def).length, 0, `${fac}: handed back`);
+      run(g, 20);
+      applyCommand(g, 0, { t: 'auto', ids: [h.id], lv: 2 });
+      assert.equal(tagged(g, h).filter((e) => e.t === PRODUCER[fac]).length, 1, `${fac} toggle ${k}: the producer adopted`);
+      assert.equal(tagged(g, h).filter((e) => TYPES[e.t].tags.includes('tower')).length, t0, `${fac} toggle ${k}: the towers adopted`);
+      let on = null;
+      run(g, 40, (gg) => { on = on || gg.events.find((e) => e.k === 'gov' && e.m === 'on'); return false; });
+      assert.ok(on && on.ab === 1 + t0 && on.au >= 1 && on.tp === 0 && on.tt === 0, `${fac}: ${JSON.stringify(on)}`);
+      assert.match(govMessage(g, on), new RegExp(`adopted .*${1 + t0} structures and ${on.au} units?$`));
+      run(g, 3 * 60 * TPS);
+    }
+    assert.equal(count(PRODUCER[fac]), p0, `${fac}: still one producer`);
+    assert.equal(count('tower'), t0, `${fac}: no extra tower`);
+    const sup = garrisonOf(g, h).reduce((n, u) => n + TYPES[u.t].supply, 0);
+    assert.ok(sup <= GOV.garrison, `${fac}: garrison ${sup} supply`);
+    const all = g.ents.filter((e) => !e.dead && e.owner === 0 && e.orders && TYPES[e.t].weapon && !isWorker(e)).reduce((n, u) => n + TYPES[u.t].supply, 0);
+    assert.ok(all <= GOV.garrison + 1, `${fac}: no second garrison (${all} supply of army in all)`);
+  }
+});
+
+test('flux funds follow the flux cap: a mined-out Defend base gives back its flux, a full one keeps only a replacement\'s', () => {
+  const { g, h, pl } = defendBase('duel', 'forge');
+  pl.ore = 3000; pl.flux = 600;
+  applyCommand(g, 0, { t: 'auto', ids: [h.id], lv: 2 });
+  run(g, 30);
+  applyCommand(g, 0, { t: 'fund', ids: [h.id], ore: 300, flux: 300 });
+  run(g, 60);
+  assert.equal(h.gov.flux, 300);
+  for (const id of [...h.gov.res, ...h.gov.vents]) { const o = g.byId.get(id); if (o) o.amount = 0; }
+  run(g, 60);
+  assert.equal(h.gov.st, 'mined');
+  assert.equal(h.gov.flux, 0, 'mined out: no flux funds');
+  assert.equal(ledgerView(g, 0).flux, 0);
+});
+
+test('the limits count the target level: a 7th base goes straight to Defend beside 6 on Upkeep; a Defend base cannot be lowered to a 7th Upkeep', () => {
+  const g = createGame({ seed: 1, map: 'saltire', players: [{ faction: 'forge' }, { faction: 'forge' }] });
+  g.rethrow = true;
+  const hubs = [hub(g, 0)];
+  for (const b of g.map.bases) if (hubs.length < 7 && !g.map.starts.some((s) => s.x === b.x && s.y === b.y)) hubs.push(_test.spawnBuilding(g, 'f_hub', 0, b.x - 2, b.y - 2, true));
+  _test.recount(g);
+  applyCommand(g, 0, { t: 'auto', ids: hubs.slice(0, 6).map((x) => x.id), lv: 1 });
+  assert.equal(hubs.filter((x) => isGov(x) && x.gov.lv === 1).length, 6);
+  applyCommand(g, 0, { t: 'auto', ids: [hubs[6].id], lv: 2 });
+  assert.equal(hubs[6].gov.lv, 2, 'Defend on a 7th hub');
+  assert.deepEqual(errsOf(g), []);
+  applyCommand(g, 0, { t: 'auto', ids: [hubs[6].id], lv: 1 });
+  assert.equal(hubs[6].gov.lv, 2, 'not lowered');
+  assert.match(errsOf(g).at(-1).msg, /At most 6 bases on Upkeep/);
 });

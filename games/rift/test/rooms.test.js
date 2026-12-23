@@ -320,7 +320,7 @@ test('Autonomy setting (docs/AUTOMATION.md 7.3): Basic with two humans, Full aga
   assert.equal(a.room().auto, 'off');
 });
 
-test('cmd: auto, fund and pref are relayed as the Autonomy setting allows (Off: no level, funds or Take; Basic: Upkeep)', () => {
+test('cmd: auto, fund and pref are relayed as the Autonomy setting allows (Off: no level, funds or Take; Basic: Upkeep; Limited: Defend, not Full)', () => {
   const run = (auto, cmds) => {
     const g = twoPlayers('duel');
     if (auto) g.a.send({ t: 'autonomy', auto });
@@ -338,6 +338,10 @@ test('cmd: auto, fund and pref are relayed as the Autonomy setting allows (Off: 
   const basic = run(null, all); // two humans: Basic
   assert.deepEqual(basic.turn, all.filter((c) => c.lv !== 2));
   assert.deepEqual(basic.errors, ['not-allowed']);
+  // Limited: Defend too; a Full level (3) is refused
+  const lim = run('limited', [...all, { t: 'auto', ids: [1], lv: 3 }]);
+  assert.deepEqual(lim.turn, all);
+  assert.deepEqual(lim.errors, ['not-allowed']);
   assert.deepEqual(run('full', all).turn, all);
 });
 

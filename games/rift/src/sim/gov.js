@@ -82,14 +82,15 @@ export const GOV = {
   // Defend (5.2)
   maxDefend: 3, // hubs per player on Defend or Full (5.1)
   garrison: 12, // garrison supply at home
-  towers: 2, // towers at most: the first once the garrison has towerAt supply, the second after the base was attacked
+  towers: 2, // towers at most: the first once the garrison has towerAt supply, the second once enemies were seen in the base area (hit)
   towerAt: 6, // garrison supply before the first tower
   defAt: 12, // workers by activity before the base spends on its defence (unless enemies are in its area)
   near: 6, // tiles beyond the base area in which a seen enemy is a threat the garrison goes for
   leash: 10, // tiles beyond the base area: a garrison unit farther out walks home even while there is a threat
   engAt: 8, // Forge: ore workers before one Engineer leaves mining to guard the hub and repair
   everyThreat: 10, // ticks between thinks while enemies are near the base
-  holdAt: 12, // the garrison holds at the hub while the seen threat's power exceeds its own (and its towers') x 1.2
+  holdAt: 12, // the garrison falls back to the hub while its power with its towers' is below the seen threat's x 1.2
+  sortieAt: 20, // ...and goes out beyond the area only while its units' own power is at least the threat's x 2
   towerPow: 250, // a finished tower's worth in that comparison (as the computer counts a tower, ai.js)
   holdR: 4, // tiles: a garrison unit this close to the hub with nothing to do stays where it is while holding
   seenEvery: 100, // ticks: the whole-map seen memory (the garrison's mix, tower facing) is refreshed this often
@@ -115,8 +116,11 @@ export function capOf(g) {
   if (g.st === 'mined') return 0;
   return g.kp ? Math.min(g.kp, GOV.cap[g.lv]) : GOV.cap[g.lv];
 }
-/** the cap of a base's flux funds (5.3): 0 at Upkeep, 300 at Defend */
-export const capFOf = (g) => (g.st === 'mined' ? 0 : GOV.capF[g.lv]);
+/**
+ * The cap of a base's flux funds (5.3): 0 at Upkeep, 300 at Defend; while the base has nothing to buy (g.kp set), only
+ * the flux of one replacement unit for its garrison (g.kpF: 0 for an all-ore garrison); 0 once it is mined out
+ */
+export const capFOf = (g) => (g.st === 'mined' ? 0 : g.kp ? Math.min(g.kpF || 0, GOV.capF[g.lv]) : GOV.capF[g.lv]);
 
 /** a hub with Autonomy on (its b.gov is the governor state; other entities carry a hub id as a tag) */
 export const isGov = (b) => !!b && !!b.gov && typeof b.gov === 'object';
@@ -391,15 +395,12 @@ export function autoBlock(game, seat, b, lv) {
   if (lv > allowed(game)) return `${LEVEL_NAMES[lv]} is not allowed in this game`;
   if (lv > BUILT_LEVEL) return `${LEVEL_NAMES[lv]} comes in a later update`;
   if (b.salv) return `${FACTIONS[pl.faction].salvage} in progress`;
-  if (lv >= 2 && !(isGov(b) && b.gov.lv >= 2)) {
-    let d = 0;
-    if (pl.govs) for (const id of pl.govs) { const h = K.entity(game, id); if (isGov(h) && h.gov.lv >= 2) d++; }
-    if (d >= GOV.maxDefend) return `At most ${GOV.maxDefend} bases on Defend or Full`;
-  }
-  if (isGov(b)) return '';
-  let n = 0;
-  if (pl.govs) for (const id of pl.govs) { const h = K.entity(game, id); if (isGov(h) && h.gov.lv === 1) n++; }
-  if (n >= GOV.maxUpkeep) return `At most ${GOV.maxUpkeep} bases on Upkeep`;
+  // each limit counts the bases at the target level only: a hub switched on straight at Defend needs a free Defend
+  // place (not an Upkeep one), and lowering a Defend base to Upkeep needs a free Upkeep place
+  const at = isGov(b) ? b.gov.lv : 0;
+  const count = (f) => { let n = 0; if (pl.govs) for (const id of pl.govs) { const h = K.entity(game, id); if (isGov(h) && f(h.gov.lv)) n++; } return n; };
+  if (lv >= 2 && at < 2 && count((l) => l >= 2) >= GOV.maxDefend) return `At most ${GOV.maxDefend} bases on Defend or Full`;
+  if (lv === 1 && at !== 1 && count((l) => l === 1) >= GOV.maxUpkeep) return `At most ${GOV.maxUpkeep} bases on Upkeep`;
   return '';
 }
 
@@ -427,8 +428,8 @@ export function autoCmd(game, seat, c) {
 function govOn(game, b, lv) {
   const pl = game.players[b.owner];
   const L = baseResources(game, b);
-  b.gov = { lv, ore: 0, flux: 0, sent: 0, sentF: 0, got: 0, spent: 0, gotF: 0, spentF: 0, res: L.res, vents: L.vents, byYou: 0, tq: 0, adopt: 0, wk: 0, wt: 0, nx: 0, st: 'start', sa: 0, sb: 0, sx: '', at: -100000, mt: -100000, kp: 0,
-    gs: 0, gt: 0, thr: 0, hit: 0, pq: 0, rng: null, mem: null };
+  b.gov = { lv, ore: 0, flux: 0, sent: 0, sentF: 0, got: 0, spent: 0, gotF: 0, spentF: 0, res: L.res, vents: L.vents, byYou: 0, tq: 0, adopt: 0, wk: 0, wt: 0, nx: 0, st: 'start', sa: 0, sb: 0, sx: '', at: -100000, mt: -100000, kp: 0, kpF: 0,
+    gs: 0, gt: 0, thr: 0, hit: 0, pq: 0, rng: null, mem: null, ab: 0, au: 0 };
   if (lv >= 2) defendOn(game, b);
   pl.govs = pl.govs ? [...pl.govs, b.id].sort((x, y) => x - y) : [b.id];
   game.govN = (game.govN || 0) + 1;
@@ -461,12 +462,33 @@ export function govOff(game, b, why = 1) {
   else if (r.units) game.events.push({ k: 'gov', m: 'lower', owner: b.owner, id, lv: 0, n: r.units, x: b.x, y: b.y }); // "Autonomy off: 8 units are yours"
 }
 
-/** Defend's own state on hub b (raised to Defend, or switched on at Defend): its random stream and pending builds */
+/**
+ * Defend's own state on hub b (raised to Defend, or switched on at Defend): its random stream and pending builds; and
+ * adoption at that moment (5.5), as for workers: your structures of the kinds Defend builds that stand in the base
+ * area and belong to no base (one producer, up to two towers, lowest id first), and your idle armed units in the area
+ * up to the garrison's 12 supply. So switching Defend off and on again, or onto a base where you built a Barracks,
+ * takes back what is there instead of building and training it twice. Counted for the activation line (ab, au).
+ */
 function defendOn(game, b) {
   const g = b.gov;
   g.gs = 0; g.gt = GOV.garrison; g.thr = 0; g.hit = 0; g.pq = 0;
   g.rng = makeRng((game.seed ^ Math.imul(b.id + 7, 0x2c1b3c6d)) | 0);
   g.mem = { pend: [], pfail: -1000 };
+  const pl = game.players[b.owner];
+  const pT = PRODUCER[pl.faction], r = areaR(b);
+  let prod = 0, towers = 0, sup = 0, ab = 0, au = 0;
+  for (const e of game.ents) {
+    if (e.dead || e.owner !== b.owner || e.gov || e.inside || !inSight(b, r, e.x, e.y)) continue;
+    const T = TYPES[e.t];
+    if (!e.orders) {
+      if (e.salv || T.kind !== 'building') continue;
+      if (e.t === pT && prod < 1) { prod++; e.gov = b.id; ab++; } else if (T.tags.includes('tower') && !T.tags.includes('hub') && towers < GOV.towers) { towers++; e.gov = b.id; ab++; }
+      continue;
+    }
+    if (e.orders.length || !T.weapon || isWorkerT(e.t) || sup + T.supply > GOV.garrison) continue;
+    sup += T.supply; e.gov = b.id; au++;
+  }
+  g.ab = ab; g.au = au;
 }
 
 /**
@@ -838,7 +860,8 @@ export function govUnit(game, p, u) {
   return safe(game, b, () => {
     b.gov.pq = 0;
     u.gov = b.id;
-    u.orders.push({ k: 'guard', target: b.id, fx: b.x, fy: b.y, s: 0, ct: 0, lt: 0, lu: 0, rp: 0 });
+    // while a caretaker plays the seat the unit stays free for it; the garrison controller posts it after the release
+    if (!game.players[b.owner].ai) u.orders.push({ k: 'guard', target: b.id, fx: b.x, fy: b.y, s: 0, ct: 0, lt: 0, lu: 0, rp: 0 });
     return true;
   }, false);
 }
@@ -931,7 +954,10 @@ export function runGovernors(game) {
       if (!isGov(b)) continue;
       try {
         think(game, pl, b, P);
-        if (isGov(b) && b.gov.ore > capOf(b.gov)) b.gov.ore = capOf(b.gov); // nothing to buy: the rest is yours (5.3)
+        if (isGov(b)) { // nothing to buy (or mined out): the rest is yours (5.3)
+          if (b.gov.ore > capOf(b.gov)) b.gov.ore = capOf(b.gov);
+          if (b.gov.flux > capFOf(b.gov)) b.gov.flux = capFOf(b.gov);
+        }
       } catch (ex) {
         if (game.rethrow) throw ex;
         failGov(game, b); // released if that works, else just removed: one message either way
@@ -1110,7 +1136,7 @@ function think(game, pl, b, P) {
     const sup = pl.supplyCap >= MAX_SUPPLY ? 0 : Math.ceil(short / sT.provides);
     game.events.push({ k: 'gov', m: 'on', owner: seat, id: b.id, x: b.x, y: b.y, n: g.adopt, tw: train, te: free.length, ts: sup,
       ore: train * wT.cost.ore + free.length * eT.cost.ore + sup * (sT.cost.ore + (morph ? wT.cost.ore : 0)) + more,
-      ...(D ? { lv: g.lv, tp, tt, tg } : {}) });
+      ...(D ? { lv: g.lv, tp, tt, tg, ab: g.ab, au: g.au } : {}) });
     g.adopt = -1;
   }
 
@@ -1159,7 +1185,7 @@ function think(game, pl, b, P) {
   // Defend (5.2): the threat from what the team has seen, the garrison controller and the base Engineer (Forge)
   let thr = null;
   if (D) {
-    thr = threats(game, pl, b);
+    thr = threats(game, pl, b, B);
     g.thr = thr.n ? 1 : 0;
     if (thr.inArea) g.hit = game.tick;
     garrison(game, pl, b, B, thr);
@@ -1180,16 +1206,18 @@ function think(game, pl, b, P) {
     else if (P.cm > 0) status(g, 'you', P.cm);
     else status(g, 'spent', Math.max(0, avail), cost);
   };
-  let defFull = true, busyT = '';
+  let defFull = true, busyT = '', keepF = 0, noTower = '';
   if (D) {
     const r = defendSpend(game, pl, b, P, B, { total, target, held, wait, atBase, thr });
-    defFull = r.full; busyT = r.busy;
+    defFull = r.full; busyT = r.busy; keepF = r.keepF; noTower = r.noTower;
     if (atBase) { status(g, 'defend', thr.inArea); return; } // the garrison and towers fight; workers wait
     if (r.done) return;
   }
   upkeepSpend();
-  // the producer trains the garrison while the economy has nothing else to say
-  if (busyT && (g.st === 'full' || g.st === 'novent' || g.st === 'supfull')) status(g, 'army', 0, 0, busyT);
+  // the producer trains the garrison while the economy has nothing else to say; else a tower it has no room for
+  const idle = g.st === 'full' || g.st === 'novent' || g.st === 'supfull';
+  if (busyT && idle) status(g, 'army', 0, 0, busyT);
+  else if (noTower && idle) status(g, 'nospott', 0, 0, noTower);
   /** Upkeep's spending: an extractor, a worker or a supply structure */
   function upkeepSpend() {
     // a. an extractor on a free vent, once there are ore workers to crew it (6 per extractor it would then have)
@@ -1204,7 +1232,7 @@ function think(game, pl, b, P) {
       } else if (total >= target) { g.nx = 0; status(g, 'crew', B.ore, GOV.extAt * (extCount + 1)); return; }
     }
     if (total >= target) {
-      g.nx = 0; if (defFull) g.kp = Math.max(GOV.keep, held); // nothing to buy: keep 100 (and what its builds on the way need)
+      g.nx = 0; if (defFull) { g.kp = Math.max(GOV.keep, held); g.kpF = keepF; } // nothing to buy: keep 100 (and what its builds on the way need)
       status(g, g.vents.length && !free.length && !exts.length && !pendExt ? 'novent' : 'full');
       return;
     }
@@ -1221,7 +1249,7 @@ function think(game, pl, b, P) {
       return;
     }
     // c. supply: only when the seat's free supply (less the reserve) cannot fit the next worker and the cap is below 200
-    if (pl.supplyCap >= MAX_SUPPLY) { g.nx = 0; if (defFull) g.kp = Math.max(GOV.keep, held); status(g, 'supfull'); return; }
+    if (pl.supplyCap >= MAX_SUPPLY) { g.nx = 0; if (defFull) { g.kp = Math.max(GOV.keep, held); g.kpF = keepF; } status(g, 'supfull'); return; }
     if (P.supPend) { g.nx = 0; status(g, 'supwait'); return; }
     const supCost = sT.cost.ore + (morph ? wT.cost.ore : 0); // a Grub becomes the Brood Nest: its replacement is budgeted
     if (avail < supCost) { wait(supCost); return; }
@@ -1342,13 +1370,21 @@ function seenMix(S) {
   return m;
 }
 
+/** weapon w can hit a unit of type t (air or ground) */
+const hitsT = (w, t) => (TYPES[t].air ? w.air : w.ground);
+
 /**
- * The threat at hub b from the seat's seen memory only (an enemy the team has not seen never counts): seen armed
- * enemy units inside the base area (inArea) and within 6 tiles beyond it (n), and the nearest of them (x, y; out:
- * it stands outside the area, where the guards at the post do not reach).
+ * The threat at hub b from what the team sees now only (an enemy the team has not seen never counts): seen armed
+ * enemy units inside the base area (inArea) and within 6 tiles beyond it (n), with their power (p, all of them); and
+ * the nearest of them the base can fight, a garrison unit or a finished tower able to hit it (x, y, id; out: it stands
+ * outside the area, where the guards at the post do not reach; hn: how many it can fight). So air that no garrison
+ * unit can hit draws no sortie, though it still counts as enemies at the base.
  */
-function threats(game, pl, b) {
-  const out = { n: 0, inArea: 0, x: 0, y: 0, out: false, p: 0, id: 0 };
+function threats(game, pl, b, B) {
+  const out = { n: 0, inArea: 0, x: 0, y: 0, out: false, p: 0, id: 0, hn: 0 };
+  let air = false, ground = false;
+  for (const u of B.army) { const w = (u.T || TYPES[u.t]).weapon; if (w.air) air = true; if (w.ground) ground = true; }
+  for (const t of B.bld) { const w = t.done && TYPES[t.t].tags.includes('tower') && (t.T || TYPES[t.t]).weapon; if (w) { if (w.air) air = true; if (w.ground) ground = true; } }
   const r = areaR(b);
   const team = pl.team;
   // armed enemy units in the area plus 6 tiles (the spatial hash of this tick), each only if the team sees it now
@@ -1366,6 +1402,8 @@ function threats(game, pl, b) {
     out.p += GOV_AI.pow(u);
     const inA = inSight(b, r, u.x, u.y);
     if (inA) out.inArea++;
+    if (!(TYPES[u.t].air ? air : ground)) continue; // nothing of the base can hit it
+    out.hn++;
     const d = dist2(u.x, u.y, b.x, b.y);
     if (bd < 0 || d < bd || (d === bd && u.id < out.id)) { bd = d; out.x = u.x; out.y = u.y; out.out = !inA; out.id = u.id; }
   }
@@ -1374,23 +1412,27 @@ function threats(game, pl, b) {
 
 /**
  * The garrison controller (5.2; its own, not ai.js army()): garrison units guard the hub (the guard order holds the
- * post, the base area, and fights inside it). A seen threat within 6 tiles beyond the area: units that are not
- * fighting attack-move to the nearest one; but while the threat is stronger than the garrison (its seen power above
- * 1.2 times the garrison's, with the base's towers counted only for a fight inside the area), the garrison holds at
- * the hub instead, where the towers reach, and fights what comes. No threat: every garrison unit not on guard (idle,
- * back from a sortie, or left elsewhere by a caretaker) goes back on guard. A unit more than 10 tiles beyond the area
- * walks home in any case.
+ * post, the base area, and fights inside it). A seen threat the base can fight within 6 tiles beyond the area: the
+ * units able to hit it that are not fighting attack-move to the nearest one, but only while the garrison's own power
+ * is at least twice the seen threat's (a sortie leaves the towers behind); otherwise they stay on guard and the fight
+ * is at home. While the garrison's power with its towers' (250 each) is below 1.2 times the seen threat's, it falls
+ * back to the hub instead, where the towers reach, and fights what comes. No threat it can fight: every garrison unit
+ * not on guard (idle, back from a sortie, or left elsewhere by a caretaker) goes back on guard. A unit more than 10
+ * tiles beyond the area walks home in any case.
  */
 function garrison(game, pl, b, B, thr) {
   const homeR = tiles(areaR(b) + GOV.leash);
+  const tgt = thr.hn ? K.entity(game, thr.id) : null; // the nearest threat the base can fight
   const guard = [], sortie = [], hold = [];
-  let held = false;
+  let held = false, go = false;
   if (thr.n) {
-    let mine = 0;
-    for (const u of B.army) mine += GOV_AI.pow(u);
-    // towers count only for a fight inside the area (they do not come along on a sortie)
-    if (!thr.out) for (const t of B.bld) if (t.done && TYPES[t.t].tags.includes('tower')) mine += GOV.towerPow;
-    held = mine * 10 < thr.p * GOV.holdAt;
+    let army = 0, towers = 0;
+    for (const u of B.army) army += GOV_AI.pow(u);
+    for (const t of B.bld) if (t.done && TYPES[t.t].tags.includes('tower')) towers += GOV.towerPow;
+    // a sortie (outside the area, where the towers do not reach) only while its own units alone are clearly
+    // stronger; else the fight is at home, and against a threat stronger than units and towers together, at the hub
+    go = thr.out && army * 10 >= thr.p * GOV.sortieAt;
+    held = (army + towers) * 10 < thr.p * GOV.holdAt;
   }
   const holdR = tiles(GOV.holdR);
   for (const u of B.army) {
@@ -1405,10 +1447,17 @@ function garrison(game, pl, b, B, thr) {
       if (!atHub && (o || dist2(u.x, u.y, b.x, b.y) > holdR * holdR)) hold.push(u.id);
       continue;
     }
-    if (thr.n && !far) {
+    if (tgt && !far) {
       if (u.target) continue; // already fighting
-      if (thr.out) { if (!o || guarding || (o.k === 'amove' && dist2(o.x, o.y, thr.x, thr.y) > tiles(6) * tiles(6))) sortie.push(u.id); }
-      else if (!guarding && (!o || o.k !== 'amove')) guard.push(u.id);
+      if (thr.out && !go) {
+        // not strong enough to go out: back to (or stay at) the post, where the towers help
+        if (!guarding) guard.push(u.id);
+      } else if (thr.out) {
+        // only a unit that can hit it goes out; an idle one already there (2 tiles) is not ordered again
+        if (!hitsT((u.T || TYPES[u.t]).weapon, tgt.t)) { if (!guarding) guard.push(u.id); continue; }
+        if (!o) { if (dist2(u.x, u.y, thr.x, thr.y) > tiles(2) * tiles(2)) sortie.push(u.id); }
+        else if (guarding || (o.k === 'amove' && dist2(o.x, o.y, thr.x, thr.y) > tiles(6) * tiles(6))) sortie.push(u.id);
+      } else if (!guarding && (!o || o.k !== 'amove')) guard.push(u.id);
       continue;
     }
     if (!guarding) guard.push(u.id);
@@ -1491,11 +1540,20 @@ function defendSpend(game, pl, b, P, B, E) {
   const seat = pl.seat;
   const F = FACTIONS[pl.faction];
   const pT = PRODUCER[pl.faction], tT = F.tower;
-  const res = { done: false, full: false, busy: '' };
+  const res = { done: false, full: false, busy: '', keepF: 0, noTower: '' };
   const prod = B.bld.find((e) => e.t === pT && e.done && !e.salv) || null;
   if (prod && prod.queue.length && g.pq === prod.id) res.busy = prod.queue[0];
   g.gs = garrisonSup(game, b, B); g.gt = GOV.garrison;
   if (E.total < Math.min(E.target, GOV.defAt) && !E.atBase) return res; // workers first
+  // what a full base keeps in flux: one replacement for the dearest unit of its garrison (0 for an all-ore one)
+  for (const u of B.army) if (TYPES[u.t].cost.flux > res.keepF) res.keepF = TYPES[u.t].cost.flux;
+  // nothing to buy (producer, full garrison, every tower, no build on the way): the same answer as the steps below
+  // give, without the computer's context (8.4: most thinks of a standing base end here)
+  if (prod && !g.mem.pend.length && GOV.garrison - g.gs < minSupply(game, seat, prod)) {
+    let nT = 0;
+    for (const e of B.bld) if (TYPES[e.t].tags.includes('tower')) nT++;
+    if (nT >= (g.hit || meleeOnly(game, seat, prod) ? GOV.towers : 1)) { res.full = true; return res; }
+  }
   // the computer's placement and army production on this base (7.1 seams)
   const cm = P.cm;
   let lo = 0, lf = 0;
@@ -1520,7 +1578,9 @@ function defendSpend(game, pl, b, P, B, E) {
   GOV_AI.pending(ctx);
   const nProd = ctx.S.count[pT] || 0;
   const towers = ctx.S.towers.length + g.mem.pend.filter((x) => TYPES[x.t].tags.includes('tower')).length;
-  const wantT = g.hit ? GOV.towers : 1;
+  // the second tower once enemies were seen in the area; at once for a garrison of close-combat units only (Skitters
+  // without a Mutation Pool), which needs the towers' reach at home (raid lab)
+  const wantT = g.hit || (prod && meleeOnly(game, seat, prod)) ? GOV.towers : 1;
   const build = (type, st) => {
     const T = TYPES[type];
     if (GOV_AI.build(ctx, type, b)) { g.nx = 0; status(g, st, 0, 0, type); res.done = true; return true; }
@@ -1536,9 +1596,14 @@ function defendSpend(game, pl, b, P, B, E) {
     res.done = g.st === 'nospotp' ? false : res.done;
     return res;
   }
+  // the first tower once the garrison has 6 supply; with no room for it in the area (and not saving for it), the
+  // garrison goes on to 12 and the card says so
+  const tReady = hasTech(game, seat, TYPES[tT].req);
+  let tFail = false;
+  if (towers < 1 && tReady && g.gs >= GOV.towerAt && !E.atBase) { if (build(tT, 'tower')) return res; tFail = true; }
   // 2. the garrison: to 6 supply, then (after the first tower) to 12; only from an idle producer (your queue first)
   let garFull = !prod || GOV.garrison - g.gs < minSupply(game, seat, prod);
-  if (prod && !garFull && (towers >= 1 || g.gs < GOV.towerAt || !hasTech(game, seat, TYPES[tT].req)) && !prod.queue.length) {
+  if (prod && !garFull && (towers >= 1 || g.gs < GOV.towerAt || !tReady || tFail) && !prod.queue.length) {
     const room = GOV.garrison - g.gs, free = pl.supplyCap - s0 - R, ms = minSupply(game, seat, prod);
     if (free < ms) { res.done = supplyFor(game, pl, b, B, P, E); return res; }
     GOV_AI.trainArmy(ctx);
@@ -1549,10 +1614,18 @@ function defendSpend(game, pl, b, P, B, E) {
     if (room < 2 && ms < 2) garFull = true; // 11 of 12 and it wants a 2-supply unit: full enough
     else status(g, 'fluxw'); // nothing it can pay in flux now
   }
-  // 3. towers: one, and a second once the base was attacked
-  if (towers < wantT && hasTech(game, seat, TYPES[tT].req) && !E.atBase) { if (build(tT, 'tower')) return res; }
-  res.full = !!prod && garFull && towers >= wantT;
+  // 3. towers: one, and a second once enemies were seen in the base area
+  if (!tFail && towers < wantT && tReady && !E.atBase) { if (build(tT, 'tower')) return res; tFail = true; }
+  if (tFail) res.noTower = tT;
+  // nothing left to buy: the garrison is full and every tower it may build stands (or has no room, or needs research)
+  res.full = !!prod && garFull && (towers >= wantT || tFail || !tReady);
   return res;
+}
+
+/** every armed unit producer p can train now fights in close combat (range under a tile) */
+function meleeOnly(game, seat, p) {
+  for (const u of TYPES[p.t].trains) { const w = TYPES[u].weapon; if (w && hasTech(game, seat, TYPES[u].req) && w.range >= TILE) return false; }
+  return true;
 }
 
 /** the least supply a unit of producer p that the seat can train needs (a large number: none) */

@@ -44,11 +44,15 @@ picks Off / Basic / Limited / Full (Basic, i.e. Upkeep, by default with two or m
 A2):* new; not in the tutorial or Chapter 1, and computer players do not use it.
 
 **Defend** (the second level, key **D**; at most 3 bases): everything Upkeep does, plus one producer, a tower (a
-second after the base was attacked) and a 12-supply garrison of units you have unlocked that guards the main
-building, fights what comes into the base area and walks back; against a stronger raid it falls back to the main
-building and its towers. It sees only what your team sees (no map-hack) and picks its units against the enemies you
-have seen. Funds up to 600 ore and 300 flux (Add funds +100 ore / +50 flux). Online it needs the lobby setting
-Limited (or Full). *Changelog (automation A3):* new; Full comes later.
+second once enemies have come into the base area; both at once for a Thornkin garrison of Skitters) and a 12-supply
+garrison of units you have unlocked that guards the main building and stays near its base: it fights what comes into
+the base area, goes beyond it only after enemies it clearly outnumbers, and walks back; against a stronger raid it
+falls back to the main building and its towers. It sees only what your team sees (no map-hack), ignores what it cannot
+hit, and picks its units against the enemies you have seen. Switching it on adopts your own producer, towers and idle
+units in the base area. Funds up to 600 ore and 300 flux (Add funds +100 ore / +50 flux); a complete base keeps 100
+ore and one replacement's flux. Online it needs the lobby setting Limited (or Full). *Changelog (automation A3):* new;
+Full comes later. *A3 review:* no second producer or tower after Off and on again; Skitters no longer chase aircraft;
+the garrison fights at home unless it is twice as strong; a base with no room for a tower still fills its garrison.
 
 **Maps:** 16 symmetric maps. Ember Basin, Ashen Crossing, Four Winds and the seven campaign maps hold 2 or 4
 players. Six larger maps hold 8 players, for free-for-all, 4v4 or four teams of two: Lantern Meres (144×144, home
@@ -121,7 +125,8 @@ server.js      static files, /healthz, /status, WebSocket /ws
 build.mjs      esbuild bundle -> public/app.js + about.js; cache-busting; GPL source tarball
 scripts/       aimatch.mjs (AI balance matches; --hash for byte-identical runs), stress.mjs (forced 8-army clash, CPU per
                tick and per phase of step()), campaignsim.mjs (headless campaign battles and campaigns), raidlab.mjs
-               (a Defend base against a 10-supply raid, every faction pairing),
+               (a Defend base against a 10-supply raid, every faction pairing), govload.mjs (the governors' cost per
+               tick on an 8-player map, docs/AUTOMATION.md 8.4),
                ascii.mjs (print maps, also a draft description with --def), e2e.mjs (headless Chrome smoke test), shots.mjs (art gallery screenshots +
                renderer timing), cdp.mjs (shared Chrome helpers)
 ```
@@ -136,6 +141,7 @@ node scripts/aimatch.mjs --all normal --mixed --maps two --seeds 1-24 --jobs 2  
 node scripts/aimatch.mjs --all normal --mixed --maps two --seeds 1-4 --hash      # hash per game: compare before/after a refactor
 node scripts/stress.mjs --src <other checkout>/src   # CPU per tick of a forced clash, for before/after comparisons
 node scripts/raidlab.mjs --maps duel,crossing,folds --seeds 1-24   # the Defend raid lab of docs/BALANCE.md
+node scripts/govload.mjs --level 2 [--raid 7]   # 8 seats x 2 Defend bases: CPU per tick and the governors' own time
 npm run campaignsim -- case brink --hold cinder --both   # one campaign battle, both stand-in profiles
 npm run campaignsim -- odds --jobs 3   # every measured battle of CAMPAIGN.md 6 and 9.3 against the 9.2 targets
 npm run campaignsim -- odds --levels --level easy --stand casual --jobs 3   # a level against the casual stand-in (9.5)
