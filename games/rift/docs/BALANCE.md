@@ -597,3 +597,47 @@ match `boot.py`'s model (270-310 s from funds alone, 200-225 s adopted) a little
 credits what its first workers deliver while it trains. Every run reaches and holds 22 of 22 with both extractors.
 Thornkin are fastest: the Grub trains in 9 s instead of 12 s, and the Sap Well's morph takes a Grub that the base
 replaces.
+
+## 13. Base Autonomy: Defend (AUTOMATION.md A3, 2026-12-23)
+
+A3 adds the second Autonomy level and changes no `data.js` number. Computer players never use it, so AI-vs-AI results
+cannot move: the 650 `aimatch --hash` games, the 26 Chapter 1 battles and a `campaignsim odds` sample are unchanged
+(`TEST_PLAN.md` "A3 results"). Its numbers are kept as `GOV` in `src/sim/gov.js`, next to Upkeep's:
+
+| Number | Value | Why |
+|---|---|---|
+| Funds cap | 600 ore, 300 flux (100 ore while the base has nothing to buy) | 5.3 |
+| Add funds | 100 ore and 50 flux per press | 5.6 |
+| Producer | 1 (Barracks, Spawning Den, Sanctum), after the base has 12 workers | 5.2; economy first so the garrison has income |
+| Towers | 1, a second once enemies were seen in the base area; rebuilt when lost | 5.2 |
+| Garrison | 12 supply, trained one at a time at the base's producer, units you unlocked, mix from `mixWeights` over the enemy types the team saw in the last 2 minutes | 5.2, 7.1 |
+| Garrison reach | guard post = the hub's sight (11 tiles); sorties against seen enemies within the area + 6 tiles; home beyond the area + 10 | 5.2 |
+| Fall back | to the hub while the seen threat's power exceeds 1.2 times the garrison's (a tower counts 250, only inside the area) | raid lab (below) |
+| Bases on Defend or Full | 3 per player | 5.1 |
+| Think | every 20 ticks, 10 while a seen enemy is near the base | 8.3 |
+| Seen memory | whole map every 100 ticks (mix, facing); threats near the base checked at each think | 7.1, 8.4 |
+
+**Raid lab** (`node scripts/raidlab.mjs --maps duel,crossing,folds --seeds 1-24`, the 8.5 lower bound: a Defend base
+survives a 10-supply raid at minute 8 in at least 70 % of seeds). Seat 0 sets a second main building at its nearest
+expansion to Defend at 0:20 with 6 adopted workers and two Add funds taps; at 8:00-8:45 a 10-supply raid in the Normal
+computer's mix (Walkers, Grenadiers and Riflemen; Thrashers, Spitters and Skitters; Lancers and Wardens) attack-moves
+onto it from beyond the area. 
+
+| Raid lab, 24 seeds | Ember Basin | Ashen Crossing | Heather Folds |
+|---|---|---|---|
+| Forge base vs Forge, Thornkin, Lumen raid | 24, 24, 24 | 24, 24, 24 | 24, 24, 24 |
+| Thornkin base vs Forge, Thornkin, Lumen raid | 24, 24, 24 | 24, 22, 24 | 24, 24, 24 |
+| Lumen base vs Forge, Thornkin, Lumen raid | 24, 24, 24 | 24, 24, 24 | 24, 24, 23 |
+
+645 of 648 held (99.5 %; gate 70 % per pairing, the weakest 92 %), every garrison full and one tower up at the raid,
+no `err`, no governor error. Deep Tier, 4 seeds: 107 of 108. The raid's arrival (8:00-8:45) and side (up to 30
+degrees off the line to the raider's start) vary by seed.
+
+The one rule tuned with the lab is the fall-back: before it, the garrison met every raid in the open as units
+arrived, and Thornkin against a Thornkin raid on Heather Folds held 2 of 6 runs (Skitters against a Thrasher and
+Spitters); holding at the hub, where the Thorn Spine and the workers' drop-off help, it holds them. A version that
+walked back without fighting lost more (48 of 54 held against 53 of 54), so the garrison attack-moves back to the hub.
+
+**Timelines** (the lab without the raid): producer 141-172 s, first garrison unit 154-191 s, first tower 171-199 s, 22
+workers 211-236 s, a full garrison at 275-279 s for Thornkin and Lumen (12 Skitters, 6 Wardens) and 396-401 s for
+Forge (12 Riflemen, 18 s each); then the base holds at most 100 ore.

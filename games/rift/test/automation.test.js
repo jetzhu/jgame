@@ -267,12 +267,16 @@ test('salvage switches Autonomy off first; Off untags everything and releases th
   assert.match(autoBlock(g, 0, h, 1), /in progress/);
 });
 
-test('Defend and Full are refused for now; levels need the lobby setting; at most 6 bases on Upkeep', () => {
+test('Full is refused for now; levels need the lobby setting (Basic: Upkeep, Limited: Defend); at most 6 bases on Upkeep', () => {
   const { g, h } = withBase('duel', 'forge');
-  for (const lv of [2, 3]) {
-    applyCommand(g, 0, { t: 'auto', ids: [h.id], lv });
-    assert.equal(h.gov, 0);
-    assert.match(errsOf(g).at(-1).msg, /later update/);
+  applyCommand(g, 0, { t: 'auto', ids: [h.id], lv: 3 });
+  assert.equal(h.gov, 0);
+  assert.match(errsOf(g).at(-1).msg, /later update/);
+  for (const [auto, ok] of [['basic', false], ['limited', true], ['full', true]]) {
+    const L = createGame({ seed: 1, map: 'duel', auto, players: [{ faction: 'forge' }, { faction: 'forge' }] });
+    applyCommand(L, 0, { t: 'auto', ids: [hub(L, 0).id], lv: 2 });
+    assert.equal(isGov(hub(L, 0)) && hub(L, 0).gov.lv === 2, ok, auto);
+    if (!ok) assert.match(L.events.filter((e) => e.k === 'err').at(-1).msg, /not allowed/);
   }
   const off = createGame({ seed: 1, map: 'duel', auto: 'off', players: [{ faction: 'forge' }, { faction: 'forge' }] });
   applyCommand(off, 0, { t: 'auto', ids: [hub(off, 0).id], lv: 1 });

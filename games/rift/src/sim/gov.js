@@ -1,44 +1,66 @@
-// Base Autonomy (docs/AUTOMATION.md 5, phase A2): the level-1 governor "Upkeep", the earmark ledgers inside the seat's
-// one bank ("base funds"), adoption and counting workers by activity, resource ownership, the supply rule, Add funds,
-// Take spare workers, and the two automation settings (`pref`). Pure and deterministic like the rest of src/sim
-// (integers only, id order, no clock or Math.random); part of the lockstep files.
+// Base Autonomy (docs/AUTOMATION.md 5, phases A2 and A3): the level-1 governor "Upkeep", the level-2 governor "Defend",
+// the earmark ledgers inside the seat's one bank ("base funds"), adoption and counting workers by activity, resource
+// ownership, the supply rule, Add funds, Take spare workers, the seat's seen memory, and the two automation settings
+// (`pref`). Pure and deterministic like the rest of src/sim (integers only, id order, no clock or Math.random); part
+// of the lockstep files.
 //
 // A governor is the seat itself issuing ordinary commands through applyCommand with source 'gov' (7.1): every command
-// passes the same validation as a player's, and its refusals are never shown (no `err`). It never uses ai.js. game.js
+// passes the same validation as a player's, and its refusals are never shown (no `err`). Upkeep never uses ai.js;
+// Defend reuses its placement and army production through the seams of 7.1 (baseContext, moneyView, and the issue
+// wrapper govIssue here), and sees only what the seat's team has seen (seenRefresh: no map-hack). game.js
 // calls in through hooks only: the three commands (autoCmd, fundCmd, prefCmd), the untag rule of the player's own
 // commands (untagFor), step phase 1c (runGovernors) and the clamp at the end of the step (clampAll), the credit in
 // deliver() (credit), the governor branch of a placement (govPlaceOk, govPlaced), the tag of a trained worker
 // (govSpawned), the hub hook in kill() (govLost), the hub completion (govHubDone), the automatic repair paid by a base
-// (govRepairOk, govRepairPay) and Back to work (backToWork). Nothing here runs, and no state exists, in a game where
-// nobody turns Autonomy on or changes a setting ("unused means identical", 8.6): every recorded game keeps its hash.
+// (govRepairOk, govRepairPay), Back to work (backToWork), and for Defend the unit a governed producer trains
+// (govUnit) and a cancel there (govCancel). Every hook that runs inside step() is guarded like a think: an exception
+// switches that governor off (deterministically) instead of stopping the game, and fails the test under game.rethrow.
+// Nothing here runs, and no state exists, in a game where nobody turns Autonomy on or changes a setting ("unused
+// means identical", 8.6): every recorded game keeps its hash.
 //
 // State (8.2), all integers (or short status strings, never hashed):
-//   hub b.gov = { lv, ore, flux, sent, sentF, got, spent, res, vents, byYou, tq, adopt, wk, wt, nx, st, sa, sb, at, mt, kp }
-//     lv: 1 Upkeep (2 Defend and 3 Full come with phases A3 and A4); ore, flux: the earmark (base funds), clamped to
+//   hub b.gov = { lv, ore, flux, sent, sentF, got, spent, gotF, spentF, res, vents, byYou, tq, adopt, wk, wt, nx, st, sa,
+//                 sb, sx, at, mt, kp, gs, gt, thr, hit, pq, rng, mem }
+//     lv: 1 Upkeep, 2 Defend (3 Full comes with phase A4); ore, flux: the earmark (base funds), clamped to
 //     the bank at every read (clampLedgers); sent, sentF: income above the cap that went to the player's free money;
-//     got, spent: lifetime credits plus funding, and spending, from the earmark (the ledger invariant: spent <= got);
+//     got, spent (gotF, spentF): lifetime credits plus funding, and spending, from the earmark, in ore (flux) (the
+//     ledger invariants: spent <= got, spentF <= gotF);
 //     res, vents: the base's ore node and vent ids (5.1), cached; byYou: the player set this hub's rally by hand
 //     (new workers follow it); tq: the hub's queue head is a worker the governor queued; adopt: workers adopted at
 //     switch-on, -1 once the activation message was posted; wk, wt: workers counted by activity and the target;
 //     nx: the cost (ore) of the next planned item; st, sa, sb: the status line (code and two numbers, govview.js
-//     words it); at: last "under attack" alert; mt: last "mined out" message; kp: the lower funds cap while the base
-//     has nothing to buy (100, or what its builds on the way need; 0: the level's cap, capOf)
+//     words it; sx: the type the line names, e.g. the unit in training); at: last "under attack" alert; mt: last
+//     "mined out" message; kp: the lower funds cap while the base has nothing to buy (100, or what its builds on the
+//     way need; 0: the level's cap, capOf)
+//     Defend only (0 or null at Upkeep): gs, gt: garrison supply (units and the item in training) and its target (12);
+//     thr: the last think saw enemies near the base (it then thinks every 10 ticks); hit: the tick enemies were last
+//     seen inside the base area (0: never; the second tower comes after that); pq: the producer whose queue head the
+//     governor put there (the unit is tagged when it comes out); rng: its own random stream (seeded from the game seed
+//     and the hub id, hashed); mem: { pend, pfail } the computer's pending-build list for its placements (ai.js)
 //   unit or structure gov: the hub id of the base that may give it orders (a tag, 5.4); 0 = none
 //   build order gov: the hub id that pays for it at placement
 //   player govs: the sorted ids of its governed hubs (null: none); prefs: settings bit field (1 Back to work,
 //   2 Idle Engineers repair nearby)
+//   player seen: the seat's seen memory while it has a Defend base (null otherwise; never hashed: replaying the log
+//   rebuilds it): { at, units: [{ id, t, x, y, owner, p }] armed enemy units its team sees now, mem: { id: { t, at } }
+//   armed enemy units seen in the last 2 minutes (the garrison's mix), bld: { id: { id, t, x, y, owner } } enemy
+//   structures seen, until seen destroyed }, refreshed every 100 ticks with vision.js's rules. Threats near a base
+//   are not read from it: each think checks the enemies near the hub against the team's sight of that tick (seenNow)
 //   game.govN: governed hubs in the game (not hashed: derived; the cheap "any governor?" test of the step)
-import { TILE, TPS, isqrt, dist2, sec, tiles, scaleTo } from './math.js';
-import { TYPES, FACTIONS, MAX_SUPPLY } from './data.js';
+import { TILE, TPS, isqrt, dist2, sec, tiles, scaleTo, makeRng } from './math.js';
+import { TYPES, FACTIONS, MAX_SUPPLY, hasTech } from './data.js';
+import { baseContext, moneyView, GOV_AI } from './ai.js';
 
-let K = null;
+// var without an initializer: a page that loads gov.js first (rooms.js, vision.js) loads game.js through ai.js, and
+// game.js calls bindGov before this module's body has run (a let would still be in its temporal dead zone)
+var K;
 /** game.js hands over the internals the governors need (applyCommand, canPlace, forNear...) once at load */
 export function bindGov(kit) { K = kit; }
 
 /** levels of Autonomy: 1 Upkeep, 2 Defend, 3 Full (docs/AUTOMATION.md 5.2) */
 export const LEVEL_NAMES = ['Off', 'Upkeep', 'Defend', 'Full'];
-/** the highest level built so far (phase A2: Upkeep) */
-export const BUILT_LEVEL = 1;
+/** the highest level built so far (phase A3: Defend) */
+export const BUILT_LEVEL = 2;
 /** the lobby setting `setup.auto` (7.3) and the highest level each allows; absent: 'full' (skirmish, tests) */
 export const AUTO_SETTINGS = ['off', 'basic', 'limited', 'full'];
 export const AUTO_MAX = { off: 0, basic: 1, limited: 2, full: 3 };
@@ -57,7 +79,24 @@ export const GOV = {
   attackEvery: sec(30), // at most one "under attack" alert per base
   backR: tiles(12), // Back to work: only when a drop-off is this close to the finished site (3.1)
   nodeR: tiles(10), // Take spare workers: the ore nodes of a base without Autonomy (as the computer counts them)
+  // Defend (5.2)
+  maxDefend: 3, // hubs per player on Defend or Full (5.1)
+  garrison: 12, // garrison supply at home
+  towers: 2, // towers at most: the first once the garrison has towerAt supply, the second after the base was attacked
+  towerAt: 6, // garrison supply before the first tower
+  defAt: 12, // workers by activity before the base spends on its defence (unless enemies are in its area)
+  near: 6, // tiles beyond the base area in which a seen enemy is a threat the garrison goes for
+  leash: 10, // tiles beyond the base area: a garrison unit farther out walks home even while there is a threat
+  engAt: 8, // Forge: ore workers before one Engineer leaves mining to guard the hub and repair
+  everyThreat: 10, // ticks between thinks while enemies are near the base
+  holdAt: 12, // the garrison holds at the hub while the seen threat's power exceeds its own (and its towers') x 1.2
+  towerPow: 250, // a finished tower's worth in that comparison (as the computer counts a tower, ai.js)
+  holdR: 4, // tiles: a garrison unit this close to the hub with nothing to do stays where it is while holding
+  seenEvery: 100, // ticks: the whole-map seen memory (the garrison's mix, tower facing) is refreshed this often
+  memFor: sec(120), // an enemy unit seen this long ago leaves the garrison's mix
 };
+/** the producer a Defend base builds and trains its garrison at (5.2) */
+export const PRODUCER = { forge: 'f_barracks', thorn: 't_den', lumen: 'l_sanctum' };
 
 /** the fog formula (vision.js imports it): tile offset (dx, dy) inside a sight circle of radius r tiles */
 export const inCircle = (dx, dy, r) => dx * dx + dy * dy <= r * r + r;
@@ -76,6 +115,8 @@ export function capOf(g) {
   if (g.st === 'mined') return 0;
   return g.kp ? Math.min(g.kp, GOV.cap[g.lv]) : GOV.cap[g.lv];
 }
+/** the cap of a base's flux funds (5.3): 0 at Upkeep, 300 at Defend */
+export const capFOf = (g) => (g.st === 'mined' ? 0 : GOV.capF[g.lv]);
 
 /** a hub with Autonomy on (its b.gov is the governor state; other entities carry a hub id as a tag) */
 export const isGov = (b) => !!b && !!b.gov && typeof b.gov === 'object';
@@ -147,11 +188,13 @@ export function baseResources(game, b) {
 function refreshLists(game) {
   for (const pl of game.players) {
     if (!pl.govs) continue;
-    for (const id of pl.govs) {
+    for (const id of [...pl.govs]) {
       const b = K.entity(game, id);
       if (!isGov(b)) continue;
-      const L = baseResources(game, b);
-      b.gov.res = L.res; b.gov.vents = L.vents;
+      safe(game, b, () => {
+        const L = baseResources(game, b);
+        b.gov.res = L.res; b.gov.vents = L.vents;
+      });
     }
   }
 }
@@ -183,7 +226,15 @@ export function clampLedgers(game, pl) {
 }
 /** every seat's ledgers at the end of a step */
 export function clampAll(game) {
-  for (const pl of game.players) if (pl.govs) clampLedgers(game, pl);
+  for (const pl of game.players) {
+    if (!pl.govs) continue;
+    try {
+      clampLedgers(game, pl);
+    } catch (ex) {
+      if (game.rethrow) throw ex;
+      for (const id of [...pl.govs]) { const b = K.entity(game, id); if (isGov(b)) failGov(game, b); }
+    }
+  }
 }
 
 /**
@@ -263,20 +314,51 @@ function spendable(game, pl, b, cm) {
 export function credit(game, d, kind, n) {
   const g = d.gov;
   if (!g || typeof g !== 'object' || n <= 0) return;
-  clampLedgers(game, game.players[d.owner]);
-  if (kind === 1) {
-    const add = Math.max(0, Math.min(n, capOf(g) - g.ore));
-    g.ore += add; g.got += add; g.sent += n - add;
-  } else {
-    const add = Math.max(0, Math.min(n, GOV.capF[g.lv] - g.flux));
-    g.flux += add; g.sentF += n - add;
-  }
+  safe(game, d, () => {
+    clampLedgers(game, game.players[d.owner]);
+    if (kind === 1) {
+      const add = Math.max(0, Math.min(n, capOf(g) - g.ore));
+      g.ore += add; g.got += add; g.sent += n - add;
+    } else {
+      const add = Math.max(0, Math.min(n, capFOf(g) - g.flux));
+      g.flux += add; g.gotF += add; g.sentF += n - add;
+    }
+  });
 }
-/** take `ore` from hub b's funds (a spend the governor made; never below 0) */
+/** take `ore` and `flux` from hub b's funds (a spend the governor made; the clamp before it keeps them within the funds) */
 function debit(b, ore, flux = 0) {
   const g = b.gov;
-  g.ore = Math.max(0, g.ore - ore); g.flux = Math.max(0, g.flux - flux);
-  g.spent += ore;
+  const o = Math.min(Math.max(0, ore), g.ore), f = Math.min(Math.max(0, flux), g.flux);
+  g.ore -= o; g.flux -= f;
+  g.spent += o; g.spentF += f;
+}
+
+/**
+ * Run a governor hook that runs inside step() (credit, placement, a trained unit, hub loss, the resource lists...):
+ * an exception switches hub b's governor off with one message, like an exception in its think (5.5), instead of
+ * stopping the game for every client; under game.rethrow (tests) it surfaces. -> fn's value, or dflt after an error
+ */
+function safe(game, b, fn, dflt) {
+  try {
+    return fn();
+  } catch (ex) {
+    if (game.rethrow) throw ex;
+    if (isGov(b)) failGov(game, b);
+    return dflt;
+  }
+}
+/** a governor whose code failed is switched off: released if that works, else just removed (one message either way) */
+function failGov(game, b) {
+  try {
+    govOff(game, b, 2);
+  } catch {
+    const pl = game.players[b.owner];
+    const id = b.id;
+    b.gov = 0;
+    if (pl.govs) { pl.govs = pl.govs.filter((x) => x !== id); if (!pl.govs.length) pl.govs = null; }
+    game.govN = Math.max(0, (game.govN || 0) - 1);
+    game.events.push({ k: 'gov', m: 'error', owner: b.owner, id, x: b.x, y: b.y });
+  }
 }
 
 // ---------------------------------------------------------------- commands
@@ -305,6 +387,11 @@ export function autoBlock(game, seat, b, lv) {
   if (lv > allowed(game)) return `${LEVEL_NAMES[lv]} is not allowed in this game`;
   if (lv > BUILT_LEVEL) return `${LEVEL_NAMES[lv]} comes in a later update`;
   if (b.salv) return `${FACTIONS[pl.faction].salvage} in progress`;
+  if (lv >= 2 && !(isGov(b) && b.gov.lv >= 2)) {
+    let d = 0;
+    if (pl.govs) for (const id of pl.govs) { const h = K.entity(game, id); if (isGov(h) && h.gov.lv >= 2) d++; }
+    if (d >= GOV.maxDefend) return `At most ${GOV.maxDefend} bases on Defend or Full`;
+  }
   if (isGov(b)) return '';
   let n = 0;
   if (pl.govs) for (const id of pl.govs) { const h = K.entity(game, id); if (isGov(h) && h.gov.lv === 1) n++; }
@@ -328,14 +415,17 @@ export function autoCmd(game, seat, c) {
     if (isGov(b) && b.gov.lv === lv) { b.gov.byYou = 0; continue; } // set again: the governor manages the rally again
     const why = autoBlock(game, seat, b, lv);
     if (why) { K.err(game, seat, why); return; }
-    govOn(game, b, lv);
+    if (isGov(b)) govLevel(game, b, lv);
+    else govOn(game, b, lv);
   }
 }
 
 function govOn(game, b, lv) {
   const pl = game.players[b.owner];
   const L = baseResources(game, b);
-  b.gov = { lv, ore: 0, flux: 0, sent: 0, sentF: 0, got: 0, spent: 0, res: L.res, vents: L.vents, byYou: 0, tq: 0, adopt: 0, wk: 0, wt: 0, nx: 0, st: 'start', sa: 0, sb: 0, at: -100000, mt: -100000, kp: 0 };
+  b.gov = { lv, ore: 0, flux: 0, sent: 0, sentF: 0, got: 0, spent: 0, gotF: 0, spentF: 0, res: L.res, vents: L.vents, byYou: 0, tq: 0, adopt: 0, wk: 0, wt: 0, nx: 0, st: 'start', sa: 0, sb: 0, sx: '', at: -100000, mt: -100000, kp: 0,
+    gs: 0, gt: 0, thr: 0, hit: 0, pq: 0, rng: null, mem: null };
+  if (lv >= 2) defendOn(game, b);
   pl.govs = pl.govs ? [...pl.govs, b.id].sort((x, y) => x - y) : [b.id];
   game.govN = (game.govN || 0) + 1;
   refreshLists(game);
@@ -361,8 +451,72 @@ export function govOff(game, b, why = 1) {
   pl.govs = pl.govs.filter((x) => x !== id);
   if (!pl.govs.length) pl.govs = null;
   game.govN = Math.max(0, (game.govN || 0) - 1);
+  seenDrop(game, pl);
   refreshLists(game);
   if (why === 2) game.events.push({ k: 'gov', m: 'error', owner: b.owner, id, x: b.x, y: b.y });
+}
+
+/** Defend's own state on hub b (raised to Defend, or switched on at Defend): its random stream and pending builds */
+function defendOn(game, b) {
+  const g = b.gov;
+  g.gs = 0; g.gt = GOV.garrison; g.thr = 0; g.hit = 0; g.pq = 0;
+  g.rng = makeRng((game.seed ^ Math.imul(b.id + 7, 0x2c1b3c6d)) | 0);
+  g.mem = { pend: [], pfail: -1000 };
+}
+
+/**
+ * A governed base changes level (5.5). Raised: Defend's state starts, and its activation line follows at the next
+ * think. Lowered: the units and structures the lower level does not use (garrison, producer, towers, the guard
+ * Engineer's post) are untagged and handed to you, the garrison idle; their pending builds are dropped; the funds
+ * above the lower caps go to your free money. Workers stay.
+ */
+function govLevel(game, b, lv) {
+  const g = b.gov;
+  const pl = game.players[b.owner];
+  if (lv > g.lv) {
+    g.lv = lv;
+    defendOn(game, b);
+    g.adopt = 0; // the activation line once more (5.7): what Defend will add
+    return;
+  }
+  const id = b.id;
+  let units = 0;
+  for (const e of game.ents) {
+    if (e.dead || e.owner !== b.owner) continue;
+    if (e.orders) {
+      // its pending defence builds are dropped (an extractor or supply build of the lower level goes on)
+      let first = false;
+      for (let i = e.orders.length - 1; i >= 0; i--) {
+        const o = e.orders[i];
+        if (o.k === 'build' && o.gov === id && !o.site && defType(o.type)) { e.orders.splice(i, 1); if (i === 0) first = true; }
+      }
+      if (first) { e.target = 0; e.arrived = false; e.stuck = 0; if (!e.orders.length) { e.anchorX = e.x; e.anchorY = e.y; } }
+    }
+    if (e.gov !== id) continue;
+    if (!e.orders) { if (defType(e.t)) e.gov = 0; continue; } // its producer and towers are yours
+    if (isWorkerT(e.t)) {
+      // the guard Engineer goes back to work (the base sends idle workers to its ore)
+      if (e.orders.some((o) => o.k === 'guard')) { e.orders.length = 0; e.target = 0; e.anchorX = e.x; e.anchorY = e.y; }
+      continue;
+    }
+    e.gov = 0; e.orders.length = 0; e.target = 0; e.arrived = false; e.anchorX = e.x; e.anchorY = e.y; // handed to you idle
+    units++;
+  }
+  g.lv = lv;
+  g.gs = 0; g.gt = 0; g.thr = 0; g.hit = 0; g.pq = 0; g.rng = null; g.mem = null; g.sx = '';
+  clampLedgers(game, pl);
+  if (g.ore > capOf(g)) g.ore = capOf(g);
+  if (g.flux > capFOf(g)) g.flux = capFOf(g);
+  seenDrop(game, pl);
+  game.events.push({ k: 'gov', m: 'lower', owner: b.owner, id, lv, n: units, x: b.x, y: b.y });
+}
+/** a type only Defend (and later Full) builds: a producer or a tower */
+const defType = (t) => !!TYPES[t] && TYPES[t].kind === 'building' && !TYPES[t].tags.includes('hub') && (TYPES[t].tags.includes('tower') || TYPES[t].tags.includes('producer'));
+/** the seat's seen memory goes once no base of it is on Defend (nothing is left behind by a game that tried it) */
+function seenDrop(game, pl) {
+  if (!pl.seen) return;
+  if (pl.govs) for (const id of pl.govs) { const h = K.entity(game, id); if (isGov(h) && h.gov.lv >= 2) return; }
+  pl.seen = null;
 }
 
 /** untag what base `id` commands; drop the builds it has not placed; `home`: send its workers to another base */
@@ -413,10 +567,10 @@ export function fundCmd(game, seat, c) {
   hubs.forEach((b, i) => {
     const g = b.gov;
     const so = Math.floor(ore / n) + (i < ore % n ? 1 : 0), sf = Math.floor(flux / n) + (i < flux % n ? 1 : 0);
-    room += capOf(g) - g.ore;
+    room += capOf(g) - g.ore + (flux ? capFOf(g) - g.flux : 0);
     const ao = Math.max(0, Math.min(so, freeO, capOf(g) - g.ore));
-    const af = Math.max(0, Math.min(sf, freeF, GOV.capF[g.lv] - g.flux));
-    g.ore += ao; g.flux += af; g.got += ao;
+    const af = Math.max(0, Math.min(sf, freeF, capFOf(g) - g.flux));
+    g.ore += ao; g.flux += af; g.got += ao; g.gotF += af;
     freeO -= ao; freeF -= af; added += ao + af;
   });
   if (!added) K.err(game, seat, room <= 0 ? 'Base funds are full' : 'No free money to add');
@@ -604,7 +758,13 @@ export function govLost(game, b) {
   pl.govs = pl.govs.filter((x) => x !== id);
   if (!pl.govs.length) pl.govs = null;
   game.govN = Math.max(0, (game.govN || 0) - 1);
-  const r = releaseBase(game, b.owner, id, true);
+  let r = { sent: 0, units: 0 };
+  try {
+    r = releaseBase(game, b.owner, id, true);
+    seenDrop(game, pl);
+  } catch (ex) {
+    if (game.rethrow) throw ex; // the hub is already off the list: its tags stay behind, harmless (no governor reads them)
+  }
   refreshLists(game);
   game.events.push({ k: 'gov', m: 'lost', owner: b.owner, id, n: r.sent, u: r.units, x: b.x, y: b.y });
 }
@@ -616,28 +776,62 @@ export function govLost(game, b) {
 export function govPlaceOk(game, e, o, T) {
   const b = govHub(game, o.gov);
   const pl = game.players[e.owner];
-  if (!b || !K.hasTech(game, e.owner, T.req) || !K.canPlace(game, e.owner, o.type, o.tx, o.ty)) return false;
-  const sp = spendable(game, pl, b, committedNow(game, e.owner));
-  return sp.ore >= T.cost.ore && sp.flux >= T.cost.flux && pl.ore >= T.cost.ore && pl.flux >= T.cost.flux;
+  if (!b) return false;
+  return safe(game, b, () => {
+    if (!K.hasTech(game, e.owner, T.req) || !K.canPlace(game, e.owner, o.type, o.tx, o.ty)) return false;
+    const sp = spendable(game, pl, b, committedNow(game, e.owner));
+    return sp.ore >= T.cost.ore && sp.flux >= T.cost.flux && pl.ore >= T.cost.ore && pl.flux >= T.cost.flux;
+  }, false);
 }
 /** ...and placed: paid from the funds, the structure carries the base's tag */
 export function govPlaced(game, o, T, site) {
   const b = govHub(game, o.gov);
   if (!b) return;
-  debit(b, T.cost.ore, T.cost.flux);
-  site.gov = b.id;
+  safe(game, b, () => {
+    clampLedgers(game, game.players[b.owner]);
+    debit(b, T.cost.ore, T.cost.flux);
+    site.gov = b.id;
+  });
 }
 
 /** a worker the governor queued is trained (updateBuilding): it belongs to the base and goes to work there */
 export function govSpawned(game, b, u) {
-  const g = b.gov;
-  g.tq = 0;
-  u.gov = b.id;
-  if (g.byYou) return false; // your rally wins (5.4)
-  const node = leastNode(game, b, g.res, gatherCount(game, b.owner));
-  if (!node) return false;
-  u.orders.push({ k: 'gather', target: node.id, ph: 0 });
-  return true;
+  return safe(game, b, () => {
+    const g = b.gov;
+    g.tq = 0;
+    u.gov = b.id;
+    if (g.byYou) return false; // your rally wins (5.4)
+    const node = leastNode(game, b, g.res, gatherCount(game, b.owner));
+    if (!node) return false;
+    u.orders.push({ k: 'gather', target: node.id, ph: 0 });
+    return true;
+  }, false);
+}
+
+/**
+ * A unit comes out of a structure with a base tag (updateBuilding): when it is the item the base's governor queued
+ * there (g.pq), it joins the garrison and goes on guard at the hub (true); a unit you queued there is yours (false).
+ */
+export function govUnit(game, p, u) {
+  const b = govHub(game, p.gov);
+  if (!b || b.gov.pq !== p.id) return false;
+  return safe(game, b, () => {
+    b.gov.pq = 0;
+    u.gov = b.id;
+    u.orders.push({ k: 'guard', target: b.id, fx: b.x, fy: b.y, s: 0, ct: 0, lt: 0, lu: 0, rp: 0 });
+    return true;
+  }, false);
+}
+/** the last item of a structure with a base tag was cancelled (by you): the base no longer waits for its unit */
+export function govCancel(game, p) {
+  const b = govHub(game, p.gov);
+  if (b && b.gov.pq === p.id) b.gov.pq = 0;
+}
+/** you salvage a structure of a base (5.4): it is yours from now on */
+export function govUntag(game, p) {
+  const b = govHub(game, p.gov);
+  if (b && b.gov.pq === p.id) b.gov.pq = 0;
+  p.gov = 0;
 }
 
 /** an automatic repair by a base's Engineer is paid from its base funds (2.3): may it start or go on? */
@@ -645,11 +839,11 @@ export function govRepairOk(game, e) {
   const b = govHub(game, e.gov);
   if (!b) return null; // not a base's Engineer: the player's floor applies
   // your pending builds and the lower-id bases come first, as for training and placement (5.3)
-  return spendable(game, game.players[e.owner], b, committedNow(game, e.owner)).ore >= b.gov.nx + 1;
+  return safe(game, b, () => spendable(game, game.players[e.owner], b, committedNow(game, e.owner)).ore >= b.gov.nx + 1, false);
 }
 export function govRepairPay(game, e) {
   const b = govHub(game, e.gov);
-  if (b) { clampLedgers(game, game.players[e.owner]); debit(b, 1); }
+  if (b) safe(game, b, () => { clampLedgers(game, game.players[e.owner]); debit(b, 1); });
 }
 
 /**
@@ -659,6 +853,13 @@ export function govRepairPay(game, e) {
  */
 export function backToWork(game, e) {
   if (e.orders.length || game.players[e.owner].ai) return; // a caretaker or computer plays the seat: settings rest (3.1)
+  try {
+    backToWorkUnsafe(game, e);
+  } catch (ex) {
+    if (game.rethrow) throw ex; // a setting, not a governor: nothing to switch off
+  }
+}
+function backToWorkUnsafe(game, e) {
   const last = e.lastNode ? K.entity(game, e.lastNode) : null;
   if (!last || !K.gatherable(game, e.owner, last)) return;
   const d = K.nearestDrop(game, e.owner, e.x, e.y);
@@ -674,16 +875,22 @@ export function backToWork(game, e) {
 // ---------------------------------------------------------------- the governors (step phase 1c)
 
 /**
- * Phase 1c (8.3): for each seat with a due governor, one shared pass over its units, then each due hub in pl.govs
- * order. A governor thinks every 20 ticks (offset hub id x 3). While a computer plays the seat (a caretaker), the
+ * Phase 1c (8.3): for each seat with a due governor, one shared pass over its units (and, with a Defend base due, the
+ * seat's whole-map seen memory every 100 ticks), then each due hub in pl.govs order. A governor thinks every 20 ticks
+ * (offset hub id x 3); a Defend base with enemies near every 10. While a computer plays the seat (a caretaker), the
  * governors pause and keep their state. Each think is wrapped: an exception turns that governor off with one message
  * (deterministic, so every client does the same on the same tick); tests set game.rethrow to fail instead.
  */
 export function runGovernors(game) {
   for (const pl of game.players) {
     if (!pl.govs || !pl.alive) continue;
-    let due = null;
-    for (const id of pl.govs) if ((game.tick + id * 3) % GOV.every === 0) (due || (due = [])).push(id);
+    let due = null, def = false;
+    for (const id of pl.govs) {
+      if ((game.tick + id * 3) % GOV.everyThreat) continue; // due neither at 10 nor at 20 ticks: no lookup
+      const h = K.entity(game, id);
+      const D = isGov(h) && h.gov.lv >= 2;
+      if ((game.tick + id * 3) % (D && h.gov.thr ? GOV.everyThreat : GOV.every) === 0) { (due || (due = [])).push(id); if (D) def = true; }
+    }
     if (!due) continue;
     if (pl.ai) {
       for (const id of due) { const b = K.entity(game, id); if (isGov(b)) status(b.gov, 'caretaker'); }
@@ -692,6 +899,7 @@ export function runGovernors(game) {
     let P;
     try {
       P = seatPass(game, pl);
+      if (def && (!pl.seen || game.tick - pl.seen.at >= GOV.seenEvery)) seenRefresh(game, pl);
     } catch (ex) {
       // the shared pass failed: every governor of the seat stops, one message each (deterministic like think)
       if (game.rethrow) throw ex;
@@ -721,12 +929,24 @@ function seatPass(game, pl) {
   const seat = pl.seat;
   const own = resOwner(game, pl);
   const P = { cm: 0, held: new Map(), base: new Map(), supPend: false, extPend: new Set() };
-  for (const id of pl.govs) P.base.set(id, { ore: 0, crew: new Map(), miners: [], idle: [], build: 0 });
+  // per base: ore workers, extractor crews, miners, idle workers, builders; and for Defend its tagged structures,
+  // armed units, workers and the guard Engineer (8.4: one walk for every base of the seat)
+  for (const id of pl.govs) P.base.set(id, { ore: 0, crew: new Map(), miners: [], idle: [], build: 0, bld: [], army: [], workers: [], eng: [] });
   const supT = FACTIONS[pl.faction].supply;
   for (const e of game.ents) {
     if (e.dead || e.owner !== seat) continue;
-    if (!e.orders) { if (!e.done && e.t === supT) P.supPend = true; continue; }
-    if (!isWorkerT(e.t)) continue;
+    if (!e.orders) {
+      if (!e.done && e.t === supT) P.supPend = true;
+      if (e.gov && P.base.has(e.gov)) P.base.get(e.gov).bld.push(e);
+      continue;
+    }
+    if (!isWorkerT(e.t)) { if (e.gov && TYPES[e.t].weapon && P.base.has(e.gov)) P.base.get(e.gov).army.push(e); continue; }
+    if (e.gov && P.base.has(e.gov)) {
+      const B0 = P.base.get(e.gov);
+      B0.workers.push(e);
+      const o0 = e.orders[0];
+      if (o0 && (o0.k === 'guard' || (o0.k === 'repair' && o0.auto)) && e.orders.some((x) => x.k === 'guard' && x.target === e.gov)) B0.eng.push(e);
+    }
     for (const o of e.orders) {
       if (o.k !== 'build' || o.site || !TYPES[o.type]) continue;
       if (o.type === supT) P.supPend = true;
@@ -746,7 +966,7 @@ function seatPass(game, pl) {
     else if (o.k === 'build' && o.gov && P.base.has(o.gov)) { P.base.get(o.gov).build++; continue; }
     if (!h) continue;
     const B = P.base.get(h);
-    if (e.gov !== h) e.gov = h; // it works here: it belongs to this base now (5.3)
+    if (e.gov !== h) { e.gov = h; B.workers.push(e); } // it works here: it belongs to this base now (5.3)
     const t = K.entity(game, o.k === 'gather' ? o.target : e.lastNode);
     if (t && t.t === 'ore') { B.ore++; if (o.k === 'gather' && !e.carry && !e.inside) B.miners.push(e); } else if (t) B.crew.set(t.id, (B.crew.get(t.id) || 0) + 1);
   }
@@ -756,7 +976,7 @@ function seatPass(game, pl) {
   return P;
 }
 
-function status(g, st, sa = 0, sb = 0) { g.st = st; g.sa = sa; g.sb = sb; }
+function status(g, st, sa = 0, sb = 0, sx = '') { g.st = st; g.sa = sa; g.sb = sb; if (g.sx !== sx) g.sx = sx; }
 
 /** apply a governor's command: the seat's own command with source 'gov'; its refusals are never shown (5.7) */
 function issue(game, seat, cmd) {
@@ -853,14 +1073,24 @@ function think(game, pl, b, P) {
   const morph = F.build === 'morph';
 
   // the activation message, once (5.7): what it will do next
+  const D = g.lv >= 2;
   if (g.adopt >= 0) {
     const planned = Math.min(GOV.perNode * g.res.length, GOV.oreMax) + GOV.perExt * (exts.length + free.length);
     const train = Math.max(0, planned - total) + (morph ? free.length : 0);
+    let tp = 0, tt = 0, tg = 0, more = 0;
+    if (D) {
+      const pT = PRODUCER[pl.faction];
+      tp = B.bld.some((e) => e.t === pT) ? 0 : 1;
+      tt = Math.max(0, 1 - B.bld.filter((e) => TYPES[e.t].tags.includes('tower')).length);
+      tg = Math.max(0, GOV.garrison - garrisonSup(game, b, B));
+      more = tp * TYPES[pT].cost.ore + tt * TYPES[F.tower].cost.ore + tg * GOV_UNIT_ORE;
+    }
     const R = Math.max(GOV.reserve, Math.ceil(pl.supplyCap / 10));
-    const short = Math.max(0, pl.supply + train + R - pl.supplyCap);
+    const short = Math.max(0, pl.supply + train + tg + R - pl.supplyCap);
     const sup = pl.supplyCap >= MAX_SUPPLY ? 0 : Math.ceil(short / sT.provides);
     game.events.push({ k: 'gov', m: 'on', owner: seat, id: b.id, x: b.x, y: b.y, n: g.adopt, tw: train, te: free.length, ts: sup,
-      ore: train * wT.cost.ore + free.length * eT.cost.ore + sup * (sT.cost.ore + (morph ? wT.cost.ore : 0)) });
+      ore: train * wT.cost.ore + free.length * eT.cost.ore + sup * (sT.cost.ore + (morph ? wT.cost.ore : 0)) + more,
+      ...(D ? { lv: g.lv, tp, tt, tg } : {}) });
     g.adopt = -1;
   }
 
@@ -906,12 +1136,20 @@ function think(game, pl, b, P) {
     return;
   }
 
-  // 4. spending: one item per think. Training pauses while armed enemies are at the base (workers keep mining)
-  if (enemiesAt(game, b)) {
-    if (game.tick - g.at >= GOV.attackEvery) { g.at = game.tick; game.events.push({ k: 'gov', m: 'attack', owner: seat, id: b.id, x: b.x, y: b.y }); }
-    status(g, 'enemies');
-    return;
+  // Defend (5.2): the threat from what the team has seen, the garrison controller and the base Engineer (Forge)
+  let thr = null;
+  if (D) {
+    thr = threats(game, pl, b);
+    g.thr = thr.n ? 1 : 0;
+    if (thr.inArea) g.hit = game.tick;
+    garrison(game, pl, b, B, thr);
+    if (F.build === 'stay') engineer(game, pl, b, B);
   }
+  // 4. spending: one item per think. Upkeep's training pauses while armed enemies are at the base (workers keep
+  // mining); a Defend base's garrison still trains then, nothing else
+  const atBase = D ? thr.inArea > 0 : enemiesAt(game, b);
+  if (atBase && game.tick - g.at >= GOV.attackEvery) { g.at = game.tick; game.events.push({ k: 'gov', m: 'attack', owner: seat, id: b.id, x: b.x, y: b.y }); }
+  if (atBase && !D) { status(g, 'enemies'); return; }
   const sp = spendable(game, pl, b, P.cm);
   const held = P.held.get(b.id) || 0;
   const avail = sp.ore - held;
@@ -922,43 +1160,403 @@ function think(game, pl, b, P) {
     else if (P.cm > 0) status(g, 'you', P.cm);
     else status(g, 'spent', Math.max(0, avail), cost);
   };
-  // a. an extractor on a free vent, once there are ore workers to crew it (6 per extractor it would then have)
-  const extCount = exts.length + pendExt;
-  if (free.length && !pendExt) {
-    if (B.ore >= GOV.extAt * (extCount + 1)) {
-      const cost = eT.cost.ore + (morph ? wT.cost.ore : 0); // a Grub becomes the Sap Well: its replacement is budgeted
-      if (avail < cost) { wait(cost); return; }
-      const v = free[0];
-      const w = nearest(B.miners, v.x, v.y);
-      if (w && govBuild(game, pl, b, w, F.extractor, v.tx, v.ty)) { g.nx = 0; status(g, 'ext'); return; }
-    } else if (total >= target) { g.nx = 0; status(g, 'crew', B.ore, GOV.extAt * (extCount + 1)); return; }
+  let defFull = true, busyT = '';
+  if (D) {
+    const r = defendSpend(game, pl, b, P, B, { total, target, held, wait, atBase, thr });
+    defFull = r.full; busyT = r.busy;
+    if (atBase) { status(g, 'defend', thr.inArea); return; } // the garrison and towers fight; workers wait
+    if (r.done) return;
   }
-  if (total >= target) {
-    g.nx = 0; g.kp = Math.max(GOV.keep, held); // nothing to buy: keep 100 (and what its builds on the way need)
-    status(g, g.vents.length && !free.length && !exts.length && !pendExt ? 'novent' : 'full');
-    return;
+  upkeepSpend();
+  // the producer trains the garrison while the economy has nothing else to say
+  if (busyT && (g.st === 'full' || g.st === 'novent' || g.st === 'supfull')) status(g, 'army', 0, 0, busyT);
+  /** Upkeep's spending: an extractor, a worker or a supply structure */
+  function upkeepSpend() {
+    // a. an extractor on a free vent, once there are ore workers to crew it (6 per extractor it would then have)
+    const extCount = exts.length + pendExt;
+    if (free.length && !pendExt) {
+      if (B.ore >= GOV.extAt * (extCount + 1)) {
+        const cost = eT.cost.ore + (morph ? wT.cost.ore : 0); // a Grub becomes the Sap Well: its replacement is budgeted
+        if (avail < cost) { wait(cost); return; }
+        const v = free[0];
+        const w = nearest(B.miners, v.x, v.y);
+        if (w && govBuild(game, pl, b, w, F.extractor, v.tx, v.ty)) { g.nx = 0; status(g, 'ext'); return; }
+      } else if (total >= target) { g.nx = 0; status(g, 'crew', B.ore, GOV.extAt * (extCount + 1)); return; }
+    }
+    if (total >= target) {
+      g.nx = 0; if (defFull) g.kp = Math.max(GOV.keep, held); // nothing to buy: keep 100 (and what its builds on the way need)
+      status(g, g.vents.length && !free.length && !exts.length && !pendExt ? 'novent' : 'full');
+      return;
+    }
+    // b. a worker: one at a time, only when the hub's queue is empty (your queue goes first)
+    const R = Math.max(GOV.reserve, Math.ceil(pl.supplyCap / 10));
+    const fits = pl.supply + wT.supply + R <= pl.supplyCap;
+    if (fits) {
+      if (b.queue.length || b.salv) { g.nx = 0; status(g, g.tq ? 'train' : 'youtrain'); return; }
+      if (avail < wT.cost.ore) { wait(wT.cost.ore); return; }
+      const before = pl.ore;
+      issue(game, seat, { t: 'train', ids: [b.id], type: F.worker });
+      const paid = before - pl.ore;
+      if (paid > 0) { debit(b, paid); g.tq = 1; g.nx = 0; status(g, 'train', pl.supplyCap - pl.supply - R); }
+      return;
+    }
+    // c. supply: only when the seat's free supply (less the reserve) cannot fit the next worker and the cap is below 200
+    if (pl.supplyCap >= MAX_SUPPLY) { g.nx = 0; if (defFull) g.kp = Math.max(GOV.keep, held); status(g, 'supfull'); return; }
+    if (P.supPend) { g.nx = 0; status(g, 'supwait'); return; }
+    const supCost = sT.cost.ore + (morph ? wT.cost.ore : 0); // a Grub becomes the Brood Nest: its replacement is budgeted
+    if (avail < supCost) { wait(supCost); return; }
+    const spot = supplySpot(game, seat, b, F.supply);
+    const w = spot ? nearest(B.miners, (spot[0] + 1) * TILE, (spot[1] + 1) * TILE) : null;
+    if (w && govBuild(game, pl, b, w, F.supply, spot[0], spot[1])) { g.nx = 0; status(g, 'sup'); return; }
+    status(g, 'nospot');
   }
-  // b. a worker: one at a time, only when the hub's queue is empty (your queue goes first)
+}
+
+// ---------------------------------------------------------------- Defend (5.2, phase A3)
+
+/** ore per supply the activation line counts for the garrison (a Rifleman's 50 per supply; an estimate only) */
+const GOV_UNIT_ORE = 50;
+
+/** the supply of hub b's garrison: its tagged armed units plus the item the governor queued at its producer */
+function garrisonSup(game, b, B) {
+  let n = 0;
+  for (const u of B.army) n += TYPES[u.t].supply;
+  const p = b.gov.pq ? K.entity(game, b.gov.pq) : null;
+  if (p && p.queue && p.queue.length) n += TYPES[p.queue[0]].supply;
+  return n;
+}
+
+/** the spans of a sight circle of radius r: for each row dy (-r..r) the half width, -1 for none (the fog formula) */
+const SPANS = new Map();
+function spans(r) {
+  let a = SPANS.get(r);
+  if (!a) {
+    a = new Int16Array(2 * r + 1);
+    for (let dy = -r; dy <= r; dy++) { let w = -1; for (let dx = 0; dx <= r; dx++) if (inCircle(dx, dy, r)) w = dx; a[dy + r] = w; }
+    SPANS.set(r, a);
+  }
+  return a;
+}
+
+/**
+ * The seat's seen memory (7.1: no map-hack). Every entity of the seat's team reveals its sight circle with vision.js's
+ * rules (the same fog formula; a structure under construction sees only 4 tiles; research that changes sight
+ * counts); then: the armed enemy units on a visible tile (units, now), the armed enemy unit types seen in the last 2
+ * minutes (mem, for the garrison's mix), and enemy structures, remembered once seen until their spot is seen empty
+ * (bld). The visibility grid is a stamp per refresh in a buffer that is not part of the game state.
+ */
+export function seenRefresh(game, pl) {
+  const W = game.map.w, H = game.map.h;
+  let V = game._vis;
+  if (!V || V.a.length !== W * H) {
+    V = { a: new Int32Array(W * H), n: 0 };
+    Object.defineProperty(game, '_vis', { value: V, writable: true, enumerable: false, configurable: true });
+  }
+  const k = ++V.n, a = V.a;
+  const team = pl.team;
+  for (const e of game.ents) {
+    if (e.dead || e.owner < 0 || game.players[e.owner].team !== team) continue;
+    const T = e.T || TYPES[e.t];
+    const r = T.kind === 'building' && !e.done && T.sight > 4 ? 4 : T.sight | 0;
+    const tx = Math.floor(e.x / TILE), ty = Math.floor(e.y / TILE);
+    const sp = spans(r);
+    for (let dy = -r; dy <= r; dy++) {
+      const y = ty + dy, hw = sp[dy + r];
+      if (y < 0 || y >= H || hw < 0) continue;
+      const x0 = Math.max(0, tx - hw), x1 = Math.min(W - 1, tx + hw);
+      if (x0 <= x1) a.fill(k, y * W + x0, y * W + x1 + 1);
+    }
+  }
+  const vis = (x, y) => {
+    const tx = Math.floor(x / TILE), ty = Math.floor(y / TILE);
+    return tx >= 0 && ty >= 0 && tx < W && ty < H && a[ty * W + tx] === k;
+  };
+  const S = pl.seen || (pl.seen = { at: 0, units: [], mem: {}, bld: {} });
+  S.at = game.tick;
+  S.units = [];
+  for (const e of game.ents) {
+    if (e.dead || e.owner < 0 || game.players[e.owner].team === team) continue;
+    const T = TYPES[e.t];
+    if (T.kind === 'building') { if (vis(e.x, e.y)) S.bld[e.id] = { id: e.id, t: e.t, x: e.x, y: e.y, owner: e.owner }; continue; }
+    if (!e.orders || e.inside || !T.weapon || T.tags.includes('worker') || !vis(e.x, e.y)) continue;
+    S.units.push({ id: e.id, t: e.t, x: e.x, y: e.y, owner: e.owner, p: GOV_AI.pow(e) });
+    S.mem[e.id] = { t: e.t, at: game.tick };
+  }
+  for (const id in S.bld) {
+    const m = S.bld[id];
+    if (!vis(m.x, m.y)) continue;
+    const e = K.entity(game, m.id);
+    if (!e || e.dead) delete S.bld[id];
+  }
+  for (const id in S.mem) if (game.tick - S.mem[id].at > GOV.memFor) delete S.mem[id];
+}
+
+/** the largest sight of any type (research may add to it): the reach of seenNow's scan */
+const SIGHT_MAX = Math.max(...Object.values(TYPES).map((t) => t.sight || 0)) + 4;
+/**
+ * Whether the team sees unit u now, with vision.js's rules (the fog formula; a structure under construction sees 4
+ * tiles; the owner's research counts): some entity of the team within its sight. Reads this tick's spatial hash, so
+ * an entity added since it was built (or inside an extractor) does not count: it can only see less, never more.
+ */
+function seenNow(game, team, u) {
+  const tx = Math.floor(u.x / TILE), ty = Math.floor(u.y / TILE);
+  let ok = false;
+  K.forNear(game, u.x, u.y, tiles(SIGHT_MAX), (e) => {
+    if (ok || e.dead || e.owner < 0 || game.players[e.owner].team !== team) return;
+    const T = e.T || TYPES[e.t];
+    const r = T.kind === 'building' && !e.done && T.sight > 4 ? 4 : T.sight | 0;
+    if (inCircle(tx - Math.floor(e.x / TILE), ty - Math.floor(e.y / TILE), r)) ok = true;
+  });
+  return ok;
+}
+
+/** the enemy army mix the seat has seen (supply in total, in the air, armoured, light), for mixWeights */
+function seenMix(S) {
+  const m = { sup: 0, air: 0, arm: 0, light: 0 };
+  for (const id in S.mem) {
+    const T = TYPES[S.mem[id].t];
+    m.sup += T.supply;
+    if (T.air) m.air += T.supply;
+    if (T.tags.includes('armored')) m.arm += T.supply; else m.light += T.supply;
+  }
+  return m;
+}
+
+/**
+ * The threat at hub b from the seat's seen memory only (an enemy the team has not seen never counts): seen armed
+ * enemy units inside the base area (inArea) and within 6 tiles beyond it (n), and the nearest of them (x, y; out:
+ * it stands outside the area, where the guards at the post do not reach).
+ */
+function threats(game, pl, b) {
+  const out = { n: 0, inArea: 0, x: 0, y: 0, out: false, p: 0, id: 0 };
+  const r = areaR(b);
+  const team = pl.team;
+  // armed enemy units in the area plus 6 tiles (the spatial hash of this tick), each only if the team sees it now
+  const near = [];
+  K.forNear(game, b.x, b.y, tiles(r + GOV.near), (e) => {
+    if (e.dead || e.owner < 0 || !e.orders || game.players[e.owner].team === team) return;
+    const T = TYPES[e.t];
+    if (T.weapon && !T.tags.includes('worker') && inSight(b, r + GOV.near, e.x, e.y)) near.push(e);
+  });
+  near.sort((a, c) => a.id - c.id);
+  let bd = -1;
+  for (const u of near) {
+    if (!seenNow(game, team, u)) continue;
+    out.n++;
+    out.p += GOV_AI.pow(u);
+    const inA = inSight(b, r, u.x, u.y);
+    if (inA) out.inArea++;
+    const d = dist2(u.x, u.y, b.x, b.y);
+    if (bd < 0 || d < bd || (d === bd && u.id < out.id)) { bd = d; out.x = u.x; out.y = u.y; out.out = !inA; out.id = u.id; }
+  }
+  return out;
+}
+
+/**
+ * The garrison controller (5.2; its own, not ai.js army()): garrison units guard the hub (the guard order holds the
+ * post, the base area, and fights inside it). A seen threat within 6 tiles beyond the area: units that are not
+ * fighting attack-move to the nearest one; but while the threat is stronger than the garrison (its seen power above
+ * 1.2 times the garrison's, with the base's towers counted only for a fight inside the area), the garrison holds at
+ * the hub instead, where the towers reach, and fights what comes. No threat: every garrison unit not on guard (idle,
+ * back from a sortie, or left elsewhere by a caretaker) goes back on guard. A unit more than 10 tiles beyond the area
+ * walks home in any case.
+ */
+function garrison(game, pl, b, B, thr) {
+  const homeR = tiles(areaR(b) + GOV.leash);
+  const guard = [], sortie = [], hold = [];
+  let held = false;
+  if (thr.n) {
+    let mine = 0;
+    for (const u of B.army) mine += GOV_AI.pow(u);
+    // towers count only for a fight inside the area (they do not come along on a sortie)
+    if (!thr.out) for (const t of B.bld) if (t.done && TYPES[t.t].tags.includes('tower')) mine += GOV.towerPow;
+    held = mine * 10 < thr.p * GOV.holdAt;
+  }
+  const holdR = tiles(GOV.holdR);
+  for (const u of B.army) {
+    if (u.inside) continue;
+    const o = u.orders[0];
+    const guarding = !!o && o.k === 'guard' && o.target === b.id;
+    const far = dist2(u.x, u.y, b.x, b.y) > homeR * homeR;
+    if (held) {
+      // outnumbered: back to the hub (an attack-move: it fights what it meets on the way), then stand there and fight
+      // what comes in reach, where the towers help
+      const atHub = !!o && o.k === 'amove' && o.x === b.x && o.y === b.y;
+      if (!atHub && (o || dist2(u.x, u.y, b.x, b.y) > holdR * holdR)) hold.push(u.id);
+      continue;
+    }
+    if (thr.n && !far) {
+      if (u.target) continue; // already fighting
+      if (thr.out) { if (!o || guarding || (o.k === 'amove' && dist2(o.x, o.y, thr.x, thr.y) > tiles(6) * tiles(6))) sortie.push(u.id); }
+      else if (!guarding && (!o || o.k !== 'amove')) guard.push(u.id);
+      continue;
+    }
+    if (!guarding) guard.push(u.id);
+  }
+  if (hold.length) govIssue(game, pl, b, { t: 'attack', ids: hold, x: b.x, y: b.y });
+  if (sortie.length) govIssue(game, pl, b, { t: 'attack', ids: sortie, x: thr.x, y: thr.y });
+  if (guard.length) govIssue(game, pl, b, { t: 'guard', ids: guard, target: b.id });
+}
+
+/** Forge: one Engineer of the base guards the hub and repairs it and its structures, from base funds (5.2, 2.3) */
+function engineer(game, pl, b, B) {
+  if (B.eng.length || B.ore < GOV.engAt) return;
+  const free = B.miners.filter((w) => !w.carry && !w.inside);
+  const w = nearest(free, b.x, b.y);
+  if (!w) return;
+  B.miners.splice(B.miners.indexOf(w), 1);
+  govIssue(game, pl, b, { t: 'guard', ids: [w.id], target: b.id });
+}
+
+/**
+ * Seam 3, the issue wrapper (7.1): the seat's own command with source 'gov', for units and structures of base b
+ * only. It refuses forbidden commands (a main building, a capital, research, salvage, Rift Pulse, cancel), hides
+ * every refusal (no `err`), debits what the command cost from the base funds (the bank before and after), and tags
+ * after applyCommand returns (5.4: a tag is never read from a command): a build order carries the hub id, a producer
+ * remembers that its queue head is the base's.
+ */
+function govIssue(game, pl, b, cmd) {
+  const t = cmd.t;
+  if (t === 'research' || t === 'salvage' || t === 'pulse' || t === 'cancel' || t === 'auto' || t === 'fund' || t === 'pref') return;
+  if ((t === 'build' || t === 'train') && (!TYPES[cmd.type] || TYPES[cmd.type].tags.includes('hub') || TYPES[cmd.type].limit)) return;
+  if (Array.isArray(cmd.ids)) {
+    const ids = cmd.ids.filter((id) => { const e = K.entity(game, id); return !!e && (e === b || e.gov === b.id); });
+    if (!ids.length) return;
+    cmd = { ...cmd, ids };
+  }
+  const o0 = pl.ore, f0 = pl.flux;
+  let p = null, q0 = 0;
+  if (t === 'train') { p = K.entity(game, cmd.ids[0]); q0 = p && p.queue ? p.queue.length : 0; }
+  clampLedgers(game, pl);
+  issue(game, pl.seat, cmd);
+  const dOre = o0 - pl.ore, dFlux = f0 - pl.flux;
+  if (dOre > 0 || dFlux > 0) debit(b, dOre, dFlux);
+  if (p && p !== b && p.queue && p.queue.length > q0 && q0 === 0) b.gov.pq = p.id;
+  if (t === 'build') {
+    const w = K.entity(game, cmd.ids[0]);
+    const o = w && w.orders && w.orders[0];
+    if (o && o.k === 'build' && o.type === cmd.type && o.tx === cmd.tx && o.ty === cmd.ty && !o.site) o.gov = b.id;
+  }
+}
+
+/** the base area as a placement filter: the whole footprint inside the hub's sight circle (5.1) */
+function areaFilter(b) {
+  const hx = Math.floor(b.x / TILE), hy = Math.floor(b.y / TILE);
+  const r = areaR(b) - 1;
+  return (tx, ty, w, h) => inCircle(tx - hx, ty - hy, r) && inCircle(tx + w - 1 - hx, ty - hy, r)
+    && inCircle(tx - hx, ty + h - 1 - hy, r) && inCircle(tx + w - 1 - hx, ty + h - 1 - hy, r);
+}
+
+/** a tile-long vector from hub b towards the nearest enemy the seat knows of (a remembered structure, else a unit seen now); null: none */
+function faceOf(pl, b) {
+  const S = pl.seen;
+  if (!S) return null;
+  let best = null, bd = -1;
+  for (const id in S.bld) { const m = S.bld[id]; const d = dist2(m.x, m.y, b.x, b.y); if (bd < 0 || d < bd) { bd = d; best = m; } }
+  if (!best) for (const u of S.units) { const d = dist2(u.x, u.y, b.x, b.y); if (bd < 0 || d < bd || (d === bd && u.id < best.id)) { bd = d; best = u; } }
+  if (!best) return null;
+  const v = scaleTo(best.x - b.x, best.y - b.y, TILE);
+  return v[0] || v[1] ? v : null;
+}
+
+/**
+ * Defend's spending (5.2), before Upkeep's. Its economy comes first until the base has 12 workers (unless enemies are
+ * in its area); then, one item per think: its producer (the faction's supply structure first if the seat lacks it),
+ * the garrison up to 6 supply, the first tower, the garrison up to 12, the second tower once the base was attacked.
+ * Nothing but the garrison while enemies are in the area. Returns { done (this think's spending is used, or saved),
+ * full (nothing left to buy: the lower funds cap may apply), busy (the unit the producer trains for the base) }.
+ */
+function defendSpend(game, pl, b, P, B, E) {
+  const g = b.gov;
+  const seat = pl.seat;
+  const F = FACTIONS[pl.faction];
+  const pT = PRODUCER[pl.faction], tT = F.tower;
+  const res = { done: false, full: false, busy: '' };
+  const prod = B.bld.find((e) => e.t === pT && e.done && !e.salv) || null;
+  if (prod && prod.queue.length && g.pq === prod.id) res.busy = prod.queue[0];
+  g.gs = garrisonSup(game, b, B); g.gt = GOV.garrison;
+  if (E.total < Math.min(E.target, GOV.defAt) && !E.atBase) return res; // workers first
+  // the computer's placement and army production on this base (7.1 seams)
+  const cm = P.cm;
+  let lo = 0, lf = 0;
+  for (const id of pl.govs) { if (id >= b.id) break; const h = K.entity(game, id); if (isGov(h)) { lo += h.gov.ore; lf += h.gov.flux; } }
+  const s0 = pl.supply;
   const R = Math.max(GOV.reserve, Math.ceil(pl.supplyCap / 10));
-  const fits = pl.supply + wT.supply + R <= pl.supplyCap;
-  if (fits) {
-    if (b.queue.length || b.salv) { g.nx = 0; status(g, g.tq ? 'train' : 'youtrain'); return; }
-    if (avail < wT.cost.ore) { wait(wT.cost.ore); return; }
-    const before = pl.ore;
-    issue(game, seat, { t: 'train', ids: [b.id], type: F.worker });
-    const paid = before - pl.ore;
-    if (paid > 0) { debit(b, paid); g.tq = 1; g.nx = 0; status(g, 'train', pl.supplyCap - pl.supply - R); }
-    return;
+  const allow = Math.max(0, Math.min(GOV.garrison - g.gs, pl.supplyCap - s0 - R));
+  const view = moneyView(pl, {
+    ore: () => Math.max(0, Math.min(g.ore, pl.ore - cm - lo) - E.held),
+    flux: () => Math.max(0, Math.min(g.flux, pl.flux - lf)),
+    supplyCap: () => s0 + allow,
+  });
+  const queued = res.busy ? [res.busy] : [];
+  const ores = [], vents = [];
+  for (const id of g.res) { const o = K.entity(game, id); if (o) ores.push(o); }
+  for (const id of g.vents) { const o = K.entity(game, id); if (o) vents.push(o); }
+  const seen = pl.seen ? { units: pl.seen.units, mix: seenMix(pl.seen), bld: Object.values(pl.seen.bld) } : null;
+  const ctx = baseContext(game, seat, b, {
+    preset: 'gov2', pl: view, issue: (cmd) => govIssue(game, pl, b, cmd), mem: g.mem, rng: g.rng,
+    workers: B.workers, army: B.army, bld: B.bld, queued, ore: ores, vents, seen, face: faceOf(pl, b), area: areaFilter(b),
+  });
+  GOV_AI.pending(ctx);
+  const nProd = ctx.S.count[pT] || 0;
+  const towers = ctx.S.towers.length + g.mem.pend.filter((x) => TYPES[x.t].tags.includes('tower')).length;
+  const wantT = g.hit ? GOV.towers : 1;
+  const build = (type, st) => {
+    const T = TYPES[type];
+    if (GOV_AI.build(ctx, type, b)) { g.nx = 0; status(g, st, 0, 0, type); res.done = true; return true; }
+    if (ctx.saving) { E.wait(T.cost.ore); res.done = true; return true; }
+    return false;
+  };
+  // 1. the producer (the faction's supply structure first, which it needs)
+  if (!nProd) {
+    if (E.atBase) return res;
+    const T = TYPES[pT];
+    if (!hasTech(game, seat, T.req)) { res.done = supplyFor(game, pl, b, B, P, E); return res; }
+    if (!build(pT, 'prod')) status(g, 'nospotp', 0, 0, pT);
+    res.done = g.st === 'nospotp' ? false : res.done;
+    return res;
   }
-  // c. supply: only when the seat's free supply (less the reserve) cannot fit the next worker and the cap is below 200
-  if (pl.supplyCap >= MAX_SUPPLY) { g.nx = 0; g.kp = Math.max(GOV.keep, held); status(g, 'supfull'); return; }
-  if (P.supPend) { g.nx = 0; status(g, 'supwait'); return; }
-  const supCost = sT.cost.ore + (morph ? wT.cost.ore : 0); // a Grub becomes the Brood Nest: its replacement is budgeted
-  if (avail < supCost) { wait(supCost); return; }
-  const spot = supplySpot(game, seat, b, F.supply);
+  // 2. the garrison: to 6 supply, then (after the first tower) to 12; only from an idle producer (your queue first)
+  let garFull = !prod || GOV.garrison - g.gs < minSupply(game, seat, prod);
+  if (prod && !garFull && (towers >= 1 || g.gs < GOV.towerAt || !hasTech(game, seat, TYPES[tT].req)) && !prod.queue.length) {
+    const room = GOV.garrison - g.gs, free = pl.supplyCap - s0 - R, ms = minSupply(game, seat, prod);
+    if (free < ms) { res.done = supplyFor(game, pl, b, B, P, E); return res; }
+    GOV_AI.trainArmy(ctx);
+    if (g.pq === prod.id && prod.queue.length) { g.nx = 0; res.busy = prod.queue[0]; status(g, 'army', 0, 0, res.busy); res.done = true; return res; }
+    if (ctx.res.ore > 0) { E.wait(ctx.res.ore); res.done = true; return res; }
+    // the unit it wants does not fit the seat's free supply (a 2-supply unit with 1 free): supply first
+    if (free < room) { res.done = supplyFor(game, pl, b, B, P, E); return res; }
+    if (room < 2 && ms < 2) garFull = true; // 11 of 12 and it wants a 2-supply unit: full enough
+    else status(g, 'fluxw'); // nothing it can pay in flux now
+  }
+  // 3. towers: one, and a second once the base was attacked
+  if (towers < wantT && hasTech(game, seat, TYPES[tT].req) && !E.atBase) { if (build(tT, 'tower')) return res; }
+  res.full = !!prod && garFull && towers >= wantT;
+  return res;
+}
+
+/** the least supply a unit of producer p that the seat can train needs (a large number: none) */
+function minSupply(game, seat, p) {
+  let m = 1000;
+  for (const u of TYPES[p.t].trains) if (hasTech(game, seat, TYPES[u].req) && TYPES[u].supply < m) m = TYPES[u].supply;
+  return m;
+}
+
+/** Defend needs supply (for its garrison, or the producer's requirement): a supply structure as Upkeep builds one */
+function supplyFor(game, pl, b, B, P, E) {
+  const g = b.gov;
+  const F = FACTIONS[pl.faction];
+  const sT = TYPES[F.supply], wT = TYPES[F.worker];
+  if (pl.supplyCap >= MAX_SUPPLY) { g.nx = 0; status(g, 'supfull'); return false; }
+  if (P.supPend) { g.nx = 0; status(g, 'supwait'); return true; }
+  const cost = sT.cost.ore + (F.build === 'morph' ? wT.cost.ore : 0);
+  const sp = spendable(game, pl, b, P.cm);
+  if (sp.ore - E.held < cost) { E.wait(cost); return true; }
+  const spot = supplySpot(game, pl.seat, b, F.supply);
   const w = spot ? nearest(B.miners, (spot[0] + 1) * TILE, (spot[1] + 1) * TILE) : null;
-  if (w && govBuild(game, pl, b, w, F.supply, spot[0], spot[1])) { g.nx = 0; status(g, 'sup'); return; }
+  if (w && govBuild(game, pl, b, w, F.supply, spot[0], spot[1])) { g.nx = 0; P.supPend = true; status(g, 'sup'); return true; }
   status(g, 'nospot');
+  return false;
 }
 
 export { TPS };

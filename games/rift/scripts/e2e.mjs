@@ -1335,7 +1335,7 @@ async function panelFits(what) {
   // every line ends above the panel's bottom padding (scrollHeight may round 1 px up)
   if (!r.gov || r.n < 5 || r.scroll > r.client + 1 || r.low > r.panel[1] - 1 - r.pad) throw new Error(`${what}: the hub card does not fit the panel ${JSON.stringify(r)}`);
 }
-await step('autonomy by keyboard and mouse (AUTOMATION.md 6.1): U on a Command Yard opens the sub-card, U sets Upkeep, the status lines and the badge, G adds funds (+100 bases in the top bar), T takes spare workers, a click on Off, Esc, the pause-menu settings', async () => {
+await step('autonomy by keyboard and mouse (AUTOMATION.md 6.1): U on a Command Yard opens the sub-card, U sets Upkeep, the status lines and the badge, G adds funds (+100 bases in the top bar), T takes spare workers, a click on Defend (A3: its lines, flux funds), U lowers it, a click on Off, Esc, the pause-menu settings', async () => {
   await chrome.send('Emulation.setDeviceMetricsOverride', { width: 1400, height: 850, deviceScaleFactor: 1, mobile: false });
   const S = 'window.__rift.S', G = `${S}.session.game`, UI = `${S}.ui`;
   try {
@@ -1359,7 +1359,7 @@ await step('autonomy by keyboard and mouse (AUTOMATION.md 6.1): U on a Command Y
     await sleep(150);
     const names = await js(`${UI}.hud.slots.map(s => s ? s.name : '').filter(Boolean).join('|')`);
     if (!/^Autonomy off\|Upkeep\|Defend\|Add funds \+100 ore\|Take \d+ spare workers\|Back$/.test(names)) throw new Error(`sub-card ${names}`);
-    if (!(await js(`document.querySelector('#card .cmd[data-i="2"]').classList.contains('locked')`))) throw new Error('Defend not locked');
+    if (await js(`document.querySelector('#card .cmd[data-i="2"]').classList.contains('locked')`)) throw new Error('Defend locked (A3 makes it live)');
     await key('u');
     await waitFor(autoSent(`c.t === 'auto' && c.lv === 1 && c.ids[0] === ${hid}`), 2000, 'U sets Upkeep');
     await waitFor(`${H}.gov && ${H}.gov.lv === 1`, 3000, 'the base is on Upkeep');
@@ -1374,6 +1374,24 @@ await step('autonomy by keyboard and mouse (AUTOMATION.md 6.1): U on a Command Y
     await sleep(1500);
     if (!(await js(`${UI}.renderer && document.getElementById('minimap') !== null`))) throw new Error('no minimap');
     await shot('autonomy-mouse');
+    // A3: a click on Defend raises the base; its lines show the garrison, Add funds takes flux too; U lowers it again
+    const r2 = await rectOf('#card .cmd[data-i="2"]');
+    await mouse('mouseMoved', r2[0], r2[1]);
+    await mouse('mousePressed', r2[0], r2[1]);
+    await mouse('mouseReleased', r2[0], r2[1]);
+    await waitFor(autoSent(`c.t === 'auto' && c.lv === 2 && c.ids[0] === ${hid}`), 2000, 'a click on Defend');
+    await waitFor(`${H}.gov && ${H}.gov.lv === 2`, 3000, 'the base is on Defend');
+    await waitFor(`/Autonomy: Defend ●●○/.test(document.getElementById('panel').textContent) && /Garrison \\d+\\/12 supply/.test(document.getElementById('panel').textContent)`, 4000, 'the Defend lines in the panel');
+    if (!(await js(`document.querySelector('#card .cmd[data-i="2"]').classList.contains('active')`))) throw new Error('Defend does not glow');
+    if (!(await js(`/\\+100 ore \\/ \\+50 flux/.test(${UI}.hud.slots[5].name)`))) throw new Error(`Add funds at Defend: ${await js(`${UI}.hud.slots[5].name`)}`);
+    await js(`${G}.players[${S}.session.seat].flux = 400`);
+    await key('g');
+    await waitFor(autoSent(`c.t === 'fund' && c.flux === 50`), 2000, 'G adds flux funds too');
+    await waitFor(`${H}.gov.flux > 0`, 3000, 'flux in the base funds');
+    await sleep(1200);
+    await shot('autonomy-defend-mouse');
+    await key('u');
+    await waitFor(`${H}.gov && ${H}.gov.lv === 1 && ${H}.gov.flux === 0`, 3000, 'U lowers the base to Upkeep');
     // your own queue of 5 at the governed hub, and your own rally: the panel still shows the whole queue (1400x850, 1280x720)
     await key('Escape');
     await waitFor(`!${UI}.sub`, 1000, 'Esc to the main card');
@@ -1415,6 +1433,7 @@ await step('autonomy by keyboard and mouse (AUTOMATION.md 6.1): U on a Command Y
 });
 /** Base Autonomy by touch (AUTOMATION.md 6.2, TOUCH.md 4.1): the card button and the hold card's Autonomy, 44 px */
 async function autonomyTouchRun(width, height, name) {
+  // also Defend (A3): a tap on Defend raises the base, its lines show the garrison, a tap on Upkeep lowers it
   await bootTouch(width, height, [1, 2, 3]);
   const G = 'window.__rift.S.session.game';
   try {
@@ -1439,6 +1458,16 @@ async function autonomyTouchRun(width, height, name) {
     await waitFor(autoSent(`c.t === 'auto' && c.take === 1`), 2000, 'a tap on Take spare workers');
     await sleep(500);
     await shot(`autonomy-touch-${name}`);
+    const r2 = await rectOf('#card .cmd[data-i="2"]');
+    if (!r2 || r2[2] < 44 || r2[3] < 44) throw new Error(`Defend button ${JSON.stringify(r2)}`);
+    await tapEl('#card .cmd[data-i="2"]');
+    await waitFor(`${H}.gov && ${H}.gov.lv === 2`, 3000, 'a tap on Defend');
+    await sleep(1200);
+    if (!(await js(`document.querySelector('#card .cmd[data-i="2"]').classList.contains('active')`))) throw new Error('Defend does not glow');
+    await shot(`autonomy-defend-touch-${name}`);
+    await tapEl('#card .cmd[data-i="1"]');
+    await waitFor(`${H}.gov && ${H}.gov.lv === 1`, 3000, 'a tap on Upkeep lowers it');
+    await sleep(300);
     if (name === 'ipad') {
       // the compact panel shows the whole card of a governed hub with a queue of 5
       await js(`(() => { for (let i = 0; i < 5; i++) window.__rift.S.session.send({ t: 'train', ids: [${hid}], type: 'f_worker' }); })()`);
@@ -1473,9 +1502,40 @@ async function autonomyTouchRun(width, height, name) {
     await endTouch();
   }
 }
-await step('touch: Autonomy on a phone (AUTOMATION.md 6.2): the card button, Upkeep, Add funds, Take spare workers, Back, the hold card Autonomy, Off (phone landscape)', () => autonomyTouchRun(844, 390, 'phone'));
+await step('touch: Autonomy on a phone (AUTOMATION.md 6.2): the card button, Upkeep, Add funds, Take spare workers, Defend and back to Upkeep, Back, the hold card Autonomy, Off (phone landscape)', () => autonomyTouchRun(844, 390, 'phone'));
 await step('touch: Autonomy on a phone held upright (AUTOMATION.md 6.2): the same steps (phone portrait)', () => autonomyTouchRun(390, 844, 'phone-portrait'));
 await step('touch: Autonomy on an iPad (AUTOMATION.md 6.2): the same steps (iPad landscape)', () => autonomyTouchRun(1180, 820, 'ipad'));
+await step('autonomy lobby setting (AUTOMATION.md 7.3): Limited without "(later update)", the host sets it, the room list tags it, the started game allows Defend', async () => {
+  await reopen('#debug');
+  await click('#btnOnline');
+  await waitFor('document.getElementById("netState").className === "ok"', 8000, 'connected');
+  await click('#btnCreate');
+  await waitFor('!document.getElementById("lobby").hidden', 5000, 'lobby');
+  if (await js('document.getElementById("lobbyAutoRow").hidden || document.getElementById("lobbyAuto").disabled')) throw new Error('lobby Autonomy control not usable by the host');
+  const opts = await js(`[...document.querySelectorAll('#lobbyAuto option')].map(o => o.textContent).join('|')`);
+  if (opts !== 'Off|Basic|Limited|Full (later update)') throw new Error(`options ${opts}`);
+  await js(`(() => { const s = document.getElementById('lobbyAuto'); s.value = 'limited'; s.dispatchEvent(new Event('change')); })()`);
+  await waitFor(`window.__rift.S.room && window.__rift.S.room.auto === 'limited'`, 5000, 'room Autonomy limited');
+  await js(`(() => { const s = document.querySelector('#lobbySeats .prow:nth-child(2) select[data-k=kind]'); s.value = 'ai:normal'; s.dispatchEvent(new Event('change')); })()`);
+  await waitFor(`document.querySelectorAll('#lobbySeats .prow select[data-k=faction]').length >= 2`, 5000, 'AI seat');
+  await shot('lobby-autonomy-limited');
+  await click('#btnStart');
+  await waitFor('window.__rift.S.session && window.__rift.S.session.online && window.__rift.S.session.game.tick > 20', 10000, 'online ticks');
+  const S = 'window.__rift.S', G = `${S}.session.game`, UI = `${S}.ui`;
+  if (await js(`${G}.auto`) !== 'limited') throw new Error('game Autonomy not limited');
+  const hid = await js(`${G}.ents.find(e => !e.dead && e.owner === ${S}.session.seat && window.__rift.TYPES[e.t].tags.includes('hub')).id`);
+  await js(`(() => { ${UI}.setSelection([${hid}]); ${UI}.sub = 'auto'; ${UI}.hud.refreshCard(true); })()`);
+  await sleep(300);
+  if (await js(`document.querySelector('#card .cmd[data-i="2"]').classList.contains('locked')`)) throw new Error('Defend locked under Limited');
+  await key('d');
+  await waitFor(`${G}.byId.get(${hid}).gov && ${G}.byId.get(${hid}).gov.lv === 2`, 5000, 'D: Defend through the server');
+  const room = await js('window.__rift.S.room.id');
+  await js('document.getElementById("menuBtn").click(); document.getElementById("menuQuit").click()');
+  await waitFor(`!document.getElementById('online').hidden`, 3000, 'back to the online screen');
+  await js(`document.getElementById('btnRefresh').click()`);
+  await waitFor(`(() => { const b = document.querySelector('#roomList button[data-room="${room}"]'); const row = b && b.closest('.roomrow'); return !!row && [...row.querySelectorAll('.tag')].some(t => t.textContent === 'Autonomy: Limited'); })()`, 5000, 'the Autonomy tag in the public games list');
+  await reopen('#debug');
+});
 await step('touch: the Deep Tier build pages and research on a phone (TOUCH.md 4.2): Build, Advanced, the Crane Hall placed with ✓, Back and Clear step back one page, research by hold and tap', async () => {
   for (const [w, h] of [[844, 390], [390, 844]]) {
     await bootTouch(w, h, [1, 2, 3], 'duel', 'deep');

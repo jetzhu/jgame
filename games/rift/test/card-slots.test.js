@@ -272,7 +272,7 @@ test('Patrol (docs/AUTOMATION.md 6, ADVANCED.md 8.1): slot 8, key P, on every un
   assert.equal(cardSlots(g, 0, units(g, 0), null, null)[8], null, 'noAuto (the tutorial) hides it');
 });
 
-test('Autonomy (docs/AUTOMATION.md 5.6): slot 11, key U, on every main building (also unfinished); sub-card Off, Upkeep, Defend (later), Add funds, Take, Back; at most 9; unique keys; hidden under noAuto and noGov', async () => {
+test('Autonomy (docs/AUTOMATION.md 5.6): slot 11, key U, on every main building (also unfinished); sub-card Off, Upkeep, Defend, Add funds, Take, Back; at most 9; unique keys; hidden under noAuto and noGov', async () => {
   const { applyCommand } = await import('../src/sim/game.js');
   const { AUTO_SLOT, salvagePlan } = await import('../src/client/card.js');
   for (const f of FACTION_IDS) for (const tech of ['classic', 'deep']) {
@@ -297,8 +297,8 @@ test('Autonomy (docs/AUTOMATION.md 5.6): slot 11, key U, on every main building 
     assert.deepEqual(sub.map((s, i) => (s ? `${i}${s.hotkey}` : '')).filter(Boolean), ['0O', '1U', '2D', '5G', '6T', '14Escape']);
     const keys = sub.filter(Boolean).map((s) => s.hotkey);
     assert.equal(new Set(keys).size, keys.length);
-    assert.equal(sub[2].disabled, true);
-    assert.match(sub[2].why, /later update/);
+    assert.equal(sub[2].disabled, false, 'Defend is live (A3)');
+    assert.match(sub[2].tipx, /garrison of 12 supply/);
     assert.equal(sub[5].disabled, true, 'Add funds needs Autonomy on');
     assert.equal(sub[6].disabled, true, 'nothing spare');
     sub[1].act();

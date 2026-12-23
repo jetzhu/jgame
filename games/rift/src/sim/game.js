@@ -7,7 +7,7 @@ import { getMap } from './maps.js';
 import { makePather, seatView, walkTile, walkAt, stepWalkable, setRect, nearestWalkable, getField, fieldDist, steerPoint, lineWalkable, INF } from './path.js';
 import { think as aiThink, newAi, AI_PERIOD } from './ai.js';
 import { bindAuto, patrolCmd, guardCmd, patrolStep, guardStep, autoRepairStop, sweepRoutes, hashRoutes, dropAuto, idleRepair } from './auto.js';
-import { bindGov, autoCmd, fundCmd, prefCmd, untagFor, rallyByYou, runGovernors, clampAll, credit, govPlaceOk, govPlaced, govSpawned, govLost, govHubDone, govOff, govRepairPay, backToWork, isGov, AUTO_SETTINGS } from './gov.js';
+import { bindGov, autoCmd, fundCmd, prefCmd, untagFor, rallyByYou, runGovernors, clampAll, credit, govPlaceOk, govPlaced, govSpawned, govUnit, govCancel, govUntag, govLost, govHubDone, govOff, govRepairPay, backToWork, isGov, AUTO_SETTINGS } from './gov.js';
 
 export const CELL = 4 * TILE; // spatial hash cell (ai.js reads the hash too)
 const ACQUIRE_EVERY = 4;
@@ -40,6 +40,7 @@ export function createGame(setup) {
       up: upLevels(), busy: {}, have: {}, alive: true, attackedAt: -1000, autoW: 0,
       // Base Autonomy (docs/AUTOMATION.md 5, 8.2): governed hub ids (sorted) and the settings bit field; hashed only when set
       govs: null, prefs: 0,
+      seen: null, // the seen memory while the seat has a Defend base (gov.js seenRefresh; never hashed)
       // Rift Pulse: the reveal shows while tick < pulseUntil; the next cast at pulseReady; pulseHub: the last caster hub
       pulseUntil: 0, pulseReady: 0, pulseHub: 0,
       stats: { unitsBuilt: 0, unitsLost: 0, structuresBuilt: 0, structuresLost: 0, kills: 0, ore: 0, flux: 0 },
@@ -745,7 +746,7 @@ function applyCommandUnsafe(game, seat, c, source) {
         const t = b.queue.pop();
         const T = TYPES[t];
         pl.ore += T.cost.ore; pl.flux += T.cost.flux; pl.supply -= T.supply; // the bank only, never base funds (5.3)
-        if (b.queue.length === 0) { b.qprog = 0; if (isGov(b)) b.gov.tq = 0; }
+        if (b.queue.length === 0) { b.qprog = 0; if (isGov(b)) b.gov.tq = 0; else if (b.gov) govCancel(game, b); }
       }
       return;
     }
@@ -764,6 +765,7 @@ function applyCommandUnsafe(game, seat, c, source) {
       const why = salvageBlock(game, seat, b);
       if (why) return err(game, seat, why);
       if (isGov(b)) govOff(game, b); // Autonomy switches off first (docs/AUTOMATION.md 5.5)
+      else if (b.gov) govUntag(game, b); // a base's producer or tower you salvage is yours (5.4)
       refundWork(pl, b);
       b.salv = SALVAGE_TIME;
       game.events.push({ k: 'salvage', id: b.id, t: b.t, owner: seat, x: b.x, y: b.y, on: true });
@@ -1366,6 +1368,9 @@ function updateBuilding(game, b) {
         if (b.gov && b.gov.tq) {
           game.events.push({ k: 'trained', id: u.id, t: ut, owner: b.owner, x: u.x, y: u.y, gov: b.id });
           if (!govSpawned(game, b, u)) rallyUnit(game, b, u);
+        } else if (typeof b.gov === 'number' && b.gov && govUnit(game, b, u)) {
+          // the garrison unit a Defend base queued at its producer: it joins the base and guards the hub (5.2)
+          game.events.push({ k: 'trained', id: u.id, t: ut, owner: b.owner, x: u.x, y: u.y, gov: b.gov });
         } else {
           game.events.push({ k: 'trained', id: u.id, t: ut, owner: b.owner, x: u.x, y: u.y });
           rallyUnit(game, b, u);
@@ -1980,7 +1985,7 @@ export function hashGame(game) {
     for (let i = 0; i < EXTRA_UP.length; i++) h = mixIf(h, 0x0b0000 + i, p.up[EXTRA_UP[i]] || 0);
     if (p.routes) h = hashRoutes(h, hmix, p); // patrol routes (docs/AUTOMATION.md 8.2), only while some exist
     // Base Autonomy (8.2): the governed hubs with their level and funds, and the settings; only when set
-    if (p.govs) for (const id of p.govs) { const b = game.byId.get(id); h = hmix(h, 0x60a000 + id); if (b && isGov(b)) { h = hmix(h, b.gov.lv); h = hmix(h, b.gov.ore); h = hmix(h, b.gov.flux); } }
+    if (p.govs) for (const id of p.govs) { const b = game.byId.get(id); h = hmix(h, 0x60a000 + id); if (b && isGov(b)) { h = hmix(h, b.gov.lv); h = hmix(h, b.gov.ore); h = hmix(h, b.gov.flux); if (b.gov.rng) h = hmix(h, b.gov.rng.s); } }
     h = mixIf(h, 0x60b000, p.prefs);
   }
   for (const e of game.ents) {

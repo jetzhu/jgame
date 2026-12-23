@@ -10,8 +10,8 @@ reserved the automation orders and card slot (`AUTOMATION.md` 9). M3 added tier 
 Lens Garden, Weapons and Armor III, six unit research items, the Advanced build page) and shows the Tech control to
 everyone as "Deep Tier (preview)" (`BALANCE.md` 10). Automation A1 added Patrol and Guard (`AUTOMATION.md` 2, 6;
 `src/sim/auto.js`), A2 Base Autonomy at level Upkeep and the two Automation settings (`AUTOMATION.md` 3.1, 5;
-`src/sim/gov.js`). Next: M4-M7 (content), A3 (Defend) after M3, then Chapter 2 of the campaign (`docs/CHAPTER2.md`,
-replaces M8). Open points from M0-M3, A1 and A2:
+`src/sim/gov.js`), A3 Base Autonomy at level Defend (`AUTOMATION.md` 5.2, 7.1, 9). Next: M4-M7 (content), A4 (Full)
+after M5, then Chapter 2 of the campaign (`docs/CHAPTER2.md`, replaces M8). Open points from M0-M3 and A1-A3:
 
 - **Autonomy: no end-of-game line yet.** 7.3's "Autonomy: 2 bases, peak Full, 9 min" on the results screen belongs
   to A4 with Full; A2 records nothing for it (no stats field, so nothing is hashed).
@@ -23,15 +23,18 @@ replaces M8). Open points from M0-M3, A1 and A2:
 - **Autonomy: depletion without another base.** 5.2 hands spare workers back idle when the target falls and no other base has room; A2 keeps them mining at the base (they still earn, and a main base adopted with more than 22 workers does not idle its extras) and hands them back only when the base is mined out. Revisit with A3 if players want the idle hand-back.
 - **Autonomy: base names** come from the compass position of the building on the map ("West base", numbered when
   two share a direction). Players cannot rename a base.
-- **Autonomy: only `think()` is behind the governor's try/catch** (A2 review note). The hooks that run inside
-  `step()` (the credit in `deliver()`, the placement branch, the trained-worker tag, hub loss and the resource-list
-  refresh, the end-of-step clamp) are unguarded: a future bug in them would stop the game for every client instead
-  of switching one governor off. They are small and null-checked today; wrap `releaseBase` and `refreshLists` the
-  same way if A3 makes them bigger.
-- **Autonomy: flux in the ledger invariant.** `spent <= got` is checked for ore only; Upkeep never spends flux. A3
-  (Defend spends flux) needs a flux `spent`/`got` pair and the invariant for it.
-- **Autonomy: rejoin time (8.4)** is not measured for A2: an Upkeep base's tick cost is its replay cost (0.024 ms
-  per tick for 16 bases). Measure with A3/A4, whose governors cost more.
+- **Defend: the raid lab is scripted.** A 10-supply raid in the Normal computer's mix attack-moves onto the base
+  from beyond its area (8:00-8:45, its side turned by seed); a Normal computer's own raid (with its retreat and
+  focus rules) is not simulated. Thornkin against Thornkin is the weakest pairing (a Thornkin garrison is 12
+  Skitters: a Defend base never builds tech, so it trains only what you unlocked). Revisit with A4's labs.
+- **Defend: the garrison uses only unlocked units.** Without your own tech structures a Forge garrison is 12
+  Riflemen and takes about 6:40 to fill from a fresh expansion (Thornkin and Lumen about 4:40); its mix only changes
+  when you unlock more. A player who wants a stronger garrison builds the tech; Full (A4) will build it itself.
+- **Defend: the seen memory's whole-map part** (the mix, structure facing) is refreshed every 5 s, so an enemy
+  seen for less than that may not count towards the mix (it never adds what was not seen). Threats near a base are
+  exact at every think.
+- **Autonomy: Upkeep's governor time** rose from 0.027 to 0.032 ms per tick for 16 bases (the per-base buckets for
+  Defend in the shared pass and the hook guards); 0.5 % of the 8.4 reference.
 - **Autonomy: minimap pip colours** (A2 review note): the state colours (green, amber, red) can be read as team
   colours next to enemy blobs; the pip has a dark outline. A ring or diamond shape would separate state from owner.
 - **Autonomy: several main buildings selected** (A2 review note): the card button shows the highest level among them

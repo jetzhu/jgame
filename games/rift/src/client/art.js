@@ -642,6 +642,21 @@ export function actionIconURL(action, color, size = 64) {
         g.beginPath(); g.moveTo(cx - R * 1.05, gy + R * 1.05); g.lineTo(cx + R * 1.05, gy - R * 1.05); g.stroke();
       }
     }
+    if (lv >= 2) {
+      // Defend and above: a small steel shield with a team-coloured boss at the cog's lower right
+      const sx = cx + n * 0.24, sy = cy - n * 0.02, sw = n * 0.12, sh = n * 0.16;
+      const shield = (k) => {
+        g.beginPath();
+        g.moveTo(sx - sw * k, sy - sh * 0.55 * k); g.lineTo(sx + sw * k, sy - sh * 0.55 * k);
+        g.lineTo(sx + sw * k, sy + sh * 0.05 * k); g.quadraticCurveTo(sx + sw * 0.8 * k, sy + sh * 0.6 * k, sx, sy + sh * k);
+        g.quadraticCurveTo(sx - sw * 0.8 * k, sy + sh * 0.6 * k, sx - sw * k, sy + sh * 0.05 * k);
+        g.closePath();
+      };
+      g.fillStyle = 'rgba(6,12,20,0.92)'; shield(1.3); g.fill();
+      g.fillStyle = '#c8d4e0'; shield(1); g.fill();
+      g.fillStyle = css(tint(color, 0.15));
+      g.beginPath(); g.arc(sx, sy + sh * 0.05, sw * 0.42, 0, TAU); g.fill();
+    }
   } else if (action === 'fund') {
     // Add funds: a stack of ore crystals with a light plus badge
     g.fillStyle = 'rgba(0,0,0,0.3)';

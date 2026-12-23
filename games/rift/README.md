@@ -41,7 +41,14 @@ bases. You always win: any order of yours that takes a unit elsewhere makes it y
 the minimap show whether a base works, waits, is paused or under attack. The pause menu's **Automation** settings
 (off by default): Back to work (a worker returns to mining after a build) and Idle Engineers repair. Online, the host
 picks Off / Basic / Limited / Full (Basic, i.e. Upkeep, by default with two or more people). *Changelog (automation
-A2):* new; Defend and Full come later; not in the tutorial or Chapter 1, and computer players do not use it.
+A2):* new; not in the tutorial or Chapter 1, and computer players do not use it.
+
+**Defend** (the second level, key **D**; at most 3 bases): everything Upkeep does, plus one producer, a tower (a
+second after the base was attacked) and a 12-supply garrison of units you have unlocked that guards the main
+building, fights what comes into the base area and walks back; against a stronger raid it falls back to the main
+building and its towers. It sees only what your team sees (no map-hack) and picks its units against the enemies you
+have seen. Funds up to 600 ore and 300 flux (Add funds +100 ore / +50 flux). Online it needs the lobby setting
+Limited (or Full). *Changelog (automation A3):* new; Full comes later.
 
 **Maps:** 16 symmetric maps. Ember Basin, Ashen Crossing, Four Winds and the seven campaign maps hold 2 or 4
 players. Six larger maps hold 8 players, for free-for-all, 4v4 or four teams of two: Lantern Meres (144×144, home
@@ -74,7 +81,7 @@ AI, protocol, campaign modules) · [campaign design](docs/CAMPAIGN.md) (story, r
 [faction balance](docs/BALANCE.md) (skirmish win rates, every changed number and why) ·
 [test plan](docs/TEST_PLAN.md) · [backlog](docs/BACKLOG.md) · [Deep Tier plan](docs/ADVANCED.md) (advanced units,
 abilities and tier 3 behind a Classic / Deep Tier setting; M0-M3 done: foundations, Hard tactics, tier 3 and research) ·
-[automation plan](docs/AUTOMATION.md) (patrol, guard, base Autonomy; A1 Patrol and Guard and A2 Upkeep done).
+[automation plan](docs/AUTOMATION.md) (patrol, guard, base Autonomy; A1 Patrol and Guard, A2 Upkeep and A3 Defend done).
 
 ## Layout
 
@@ -85,8 +92,8 @@ src/sim/       the deterministic simulation (pure, integer-only, runs in browser
   abilities.js Deep Tier abilities: castBlock (why a cast is refused); a skeleton until M4
   auto.js      automation (docs/AUTOMATION.md): Patrol and Guard orders, route records, leash, point budget,
                Engineer auto-repair
-  gov.js       Base Autonomy (docs/AUTOMATION.md 5): Upkeep governors, base funds (earmark ledgers), adoption,
-               Take spare workers, the lobby setting's levels
+  gov.js       Base Autonomy (docs/AUTOMATION.md 5): Upkeep and Defend governors, base funds (earmark ledgers),
+               adoption, Take spare workers, the seen memory, the garrison controller, the lobby setting's levels
   maps.js      map generator (symmetric maps from small descriptions; 2, 4 or 8 players)
   path.js      flow-field pathfinding (Dial's bucket queue, computed lazily, LRU cache)
   ai.js        computer players (run inside the sim, so they are free in multiplayer)
@@ -113,7 +120,8 @@ src/server/    rooms.js: transport-agnostic lobby + turn clock + command relay (
 server.js      static files, /healthz, /status, WebSocket /ws
 build.mjs      esbuild bundle -> public/app.js + about.js; cache-busting; GPL source tarball
 scripts/       aimatch.mjs (AI balance matches; --hash for byte-identical runs), stress.mjs (forced 8-army clash, CPU per
-               tick and per phase of step()), campaignsim.mjs (headless campaign battles and campaigns),
+               tick and per phase of step()), campaignsim.mjs (headless campaign battles and campaigns), raidlab.mjs
+               (a Defend base against a 10-supply raid, every faction pairing),
                ascii.mjs (print maps, also a draft description with --def), e2e.mjs (headless Chrome smoke test), shots.mjs (art gallery screenshots +
                renderer timing), cdp.mjs (shared Chrome helpers)
 ```
@@ -127,6 +135,7 @@ node scripts/aimatch.mjs        # AI-vs-AI balance runs
 node scripts/aimatch.mjs --all normal --mixed --maps two --seeds 1-24 --jobs 2   # the faction table of docs/BALANCE.md
 node scripts/aimatch.mjs --all normal --mixed --maps two --seeds 1-4 --hash      # hash per game: compare before/after a refactor
 node scripts/stress.mjs --src <other checkout>/src   # CPU per tick of a forced clash, for before/after comparisons
+node scripts/raidlab.mjs --maps duel,crossing,folds --seeds 1-24   # the Defend raid lab of docs/BALANCE.md
 npm run campaignsim -- case brink --hold cinder --both   # one campaign battle, both stand-in profiles
 npm run campaignsim -- odds --jobs 3   # every measured battle of CAMPAIGN.md 6 and 9.3 against the 9.2 targets
 npm run campaignsim -- odds --levels --level easy --stand casual --jobs 3   # a level against the casual stand-in (9.5)

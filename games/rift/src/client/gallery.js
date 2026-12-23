@@ -208,10 +208,11 @@ export function gallerySession(scene) {
   } else if (scene === 'autonomy' || scene === 'autonomy-far') {
     // Base Autonomy on screen (docs/AUTOMATION.md 5.7): three main buildings on Upkeep, one per faction. The
     // Forge base is funded and trains (green badge, selected: its base-area ring; its Engineers show the cog pip), the
-    // Thornkin base waits for funds (amber), the Lumen base has an enemy squad in its area (red)
+    // Thornkin base waits for funds (amber), the Lumen base is on Defend (two pips) with its garrison on guard and an
+    // enemy squad in its area (red)
     const hubs = FACS.map((f, k) => _test.spawnBuilding(g, FACTIONS[f].hub, k, 44 + k * 10, 32, true));
     _test.recount(g);
-    hubs.forEach((h, k) => applyCommand(g, k, { t: 'auto', ids: [h.id], lv: 1 }));
+    hubs.forEach((h, k) => applyCommand(g, k, { t: 'auto', ids: [h.id], lv: k === 2 ? 2 : 1 }));
     g.players[0].ore = 2000;
     applyCommand(g, 0, { t: 'fund', ids: [hubs[0].id], ore: 300 });
     g.players[1].ore = 0;
@@ -223,12 +224,17 @@ export function gallerySession(scene) {
       if (k < 2) sel.push(w.id);
     }
     for (let k = 0; k < 3; k++) _test.spawnUnit(g, 'f_rifle', 3, at(66 + k), at(36)).orders.push({ k: 'hold' });
+    for (let k = 0; k < 3; k++) {
+      const u = _test.spawnUnit(g, 'l_warden', 2, at(63 + k), at(34));
+      u.gov = hubs[2].id;
+      u.orders.push({ k: 'guard', target: hubs[2].id, fx: hubs[2].x, fy: hubs[2].y, s: 0, ct: 0, lt: 0, lu: 0, rp: 0 });
+    }
     _test.recount(g);
     // the middle of the map has no resources (the bases would read "mined out"): the states are set and the scene
     // paused, so each badge colour shows
     Object.assign(hubs[0].gov, { st: 'train', sa: 12 });
     Object.assign(hubs[1].gov, { st: 'funds', sa: 30, sb: 50 });
-    Object.assign(hubs[2].gov, { st: 'enemies' });
+    Object.assign(hubs[2].gov, { st: 'defend', sa: 3, thr: 1, gs: 6, gt: 12 });
     s.paused = true;
     Object.assign(view, { x: at(55), y: at(35), zoom: scene === 'autonomy-far' ? 14 : 30, sel });
   } else if (scene === 'base') {

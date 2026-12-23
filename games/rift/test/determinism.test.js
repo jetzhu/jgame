@@ -66,6 +66,8 @@ function script(g, tick, variant = 0) {
     // on; seat 1 switches Off again later
     if (tick === 1200) out.push([s, { t: 'auto', ids: [hub.id], lv: 1 }], [s, { t: 'fund', ids: [hub.id], ore: 100, flux: 50 }], [s, { t: 'pref', k: 'work', on: true }], [s, { t: 'pref', k: 'repair', on: true }]);
     if (tick === 3200 && s === 1) out.push([s, { t: 'auto', ids: [hub.id], lv: 0 }]);
+    // Defend (A3): seat 0 raises its main base, with flux funds; its seen memory and garrison then run
+    if (tick === 2400 && s === 0) out.push([s, { t: 'auto', ids: [hub.id], lv: 2 }], [s, { t: 'fund', ids: [hub.id], ore: 100, flux: 50 }]);
     if (tick === 1500 && variant === 2) out.push([s, { t: 'move', ids: workers.slice(0, 2).map((w) => w.id), x: hub.x, y: hub.y + 2048 }]);
   }
   return out;
@@ -74,16 +76,17 @@ function script(g, tick, variant = 0) {
 function playScripted(setup, ticks, checkpoints, variant = 0) {
   const g = createGame(setup);
   const hashes = [];
-  let patrolled = false, governed = false;
+  let patrolled = false, governed = false, defended = false;
   for (let i = 0; i < ticks && !g.over; i++) {
     for (const [s, c] of script(g, g.tick, variant)) applyCommand(g, s, c);
     step(g);
     if (checkpoints.includes(g.tick)) hashes.push(hashGame(g));
     if (!patrolled && g.tick % 100 === 0) patrolled = g.ents.some((e) => e.orders && e.orders[0] && e.orders[0].k === 'guard') && g.players.some((p) => p.routes);
     if (g.tick === 2000) governed = g.players[0].govs !== null && g.ents.some((e) => typeof e.gov === 'number' && e.gov > 0);
+    if (g.tick === 3000) defended = !!g.players[0].seen && g.ents.some((e) => !e.dead && e.gov && typeof e.gov === 'object' && e.gov.lv === 2 && e.gov.rng);
   }
   hashes.push(g.tick, hashGame(g)); // final state (the game may end early when one side is destroyed)
-  return { g, hashes, patrolled, governed };
+  return { g, hashes, patrolled, governed, defended };
 }
 
 /** walk the whole state graph; return the paths of numbers that are not integers */
@@ -128,6 +131,7 @@ test('scripted games: identical setup and commands give identical hashes; every 
     assert.ok(p.some((x) => x.up.w > 0), `${factions} researched`);
     assert.ok(a.patrolled, `${factions}: patrol and guard orders ran`);
     assert.ok(a.governed, `${factions}: an Upkeep base ran and tagged units`);
+    assert.ok(a.defended, `${factions}: a Defend base ran with its seen memory`);
     assert.deepEqual(nonIntegers(a.g), [], `${factions}: non-integer state`);
   }
 });

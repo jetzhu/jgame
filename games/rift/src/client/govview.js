@@ -4,7 +4,7 @@
 // writing to it: ledgerView and committed() are the HUD's views (a write from here would desync online games).
 import { TYPES, FACTIONS } from '../sim/data.js';
 import { TPS } from '../sim/math.js';
-import { isGov, ledgerView, committed, baseName, spareWorkers, capOf, LEVEL_NAMES, GOV } from '../sim/gov.js';
+import { isGov, ledgerView, committed, baseName, spareWorkers, capOf, capFOf, LEVEL_NAMES, GOV, PRODUCER } from '../sim/gov.js';
 
 const fmt = (n) => String(Math.max(0, Math.round(n))).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
 const plural = (n, one, many = `${one}s`) => `${fmt(n)} ${n === 1 ? one : many}`;
@@ -16,9 +16,9 @@ export const pips = (lv) => '●'.repeat(lv) + '○'.repeat(Math.max(0, 3 - lv))
 export function govState(b) {
   if (!isGov(b)) return null;
   const st = b.gov.st;
-  if (st === 'enemies') return 'attack';
+  if (st === 'enemies' || st === 'defend') return 'attack';
   if (st === 'caretaker' || st === 'mined') return 'pause';
-  if (st === 'train' || st === 'ext' || st === 'sup' || st === 'full' || st === 'start') return 'work';
+  if (st === 'train' || st === 'ext' || st === 'sup' || st === 'full' || st === 'start' || st === 'army' || st === 'prod' || st === 'tower') return 'work';
   return 'wait';
 }
 export const STATE_COLOR = { work: '#5dff86', wait: '#ffc24a', pause: '#9aa6b4', attack: '#ff5a4a' };
@@ -32,24 +32,35 @@ function pendingBuild(game, seat) {
   return '';
 }
 
+/** "a Barracks", "an Obelisk" */
+const an = (name) => `${/^[AEIOU]/.test(name) ? 'an' : 'a'} ${name}`;
+
 /** the "Now:" line of a governed hub (5.7): what it does or why it waits, every reason with its number */
 export function nowText(game, b) {
   const g = b.gov;
-  const F = FACTIONS[game.players[b.owner].faction];
+  const fac = game.players[b.owner].faction;
+  const F = FACTIONS[fac];
   const W = TYPES[F.worker].name, X = TYPES[F.extractor].name, S = TYPES[F.supply].name;
+  const N = g.sx && TYPES[g.sx] ? TYPES[g.sx].name : '';
   switch (g.st) {
     case 'start': return 'Starting';
     case 'hub': return `Starts when the ${TYPES[b.t].name} is finished`;
     case 'caretaker': return 'Paused: caretaker';
     case 'mined': return 'Base mined out';
     case 'enemies': return 'Paused: enemies at the base';
+    case 'defend': return `Defending: ${plural(g.sa, 'enemy unit')} seen in the base area`;
+    case 'army': return `Training ${N || 'the garrison'} for the garrison`;
+    case 'prod': return `Building ${an(N || TYPES[PRODUCER[fac]].name)}`;
+    case 'tower': return `Building ${an(N || TYPES[F.tower].name)}`;
+    case 'nospotp': return `No room for ${an(N || TYPES[PRODUCER[fac]].name)} in the base area`;
+    case 'fluxw': return 'Waiting: flux for the garrison';
     case 'funds': return `Waiting: funds ${fmt(g.sa)}/${fmt(g.sb)} ore`;
     case 'needs': return 'Needs workers or funds: send workers here, Take spare workers, or Add funds';
     case 'you': { const what = pendingBuild(game, b.owner); return what ? `Waiting: your ${what} order comes first` : 'Waiting: your build orders come first'; }
     case 'spent': return `Waiting: funds ${fmt(g.sa)}/${fmt(g.sb)} ore, you spent the rest`;
     case 'ext': return `Building a ${X}`;
     case 'crew': return `Vent waiting for crew (${g.sa}/${g.sb} ore workers)`;
-    case 'full': return `Workers full · keeps ${GOV.keep} ore for replacements, the rest is yours`;
+    case 'full': return g.lv >= 2 ? `Workers and garrison full · keeps ${GOV.keep} ore for replacements, the rest is yours` : `Workers full · keeps ${GOV.keep} ore for replacements, the rest is yours`;
     case 'novent': return 'Workers full · no free vent in sight';
     case 'youtrain': return 'Paused: you are training here';
     case 'train': return g.sa > 0 && g.sa <= 10 ? `Training ${W} · ${g.sa} supply still free` : `Training ${W}`;
@@ -72,11 +83,12 @@ export function govLines(game, seat, b) {
   const view = ledgerView(game, b.owner).hubs.find((h) => h.id === b.id) || { ore: 0, flux: 0 };
   // no "Workers 0/0" before the first think (or while the hub is a site): it has counted nothing yet
   const parts = g.wt || (g.st !== 'start' && g.st !== 'hub') ? [`Workers ${g.wk}/${g.wt}`] : [];
+  if (g.lv >= 2 && parts.length) parts.push(`Garrison ${g.gs}/${g.gt || GOV.garrison} supply`);
   if (g.sent) parts.push(`To your bank ${fmt(g.sent)} ore${g.sentF ? `, ${fmt(g.sentF)} flux` : ''}`);
   else if (g.sentF) parts.push(`To your bank ${fmt(g.sentF)} flux`);
   return {
     head: `Autonomy: ${LEVEL_NAMES[g.lv]} ${pips(g.lv)}`, name: baseName(game, b), lv: g.lv,
-    ore: view.ore, cap: capOf(g), flux: view.flux, capF: GOV.capF[g.lv], mark: g.nx || 0,
+    ore: view.ore, cap: capOf(g), flux: view.flux, capF: capFOf(g), mark: g.nx || 0,
     counts: parts.join(' · '), now: nowText(game, b), state: govState(b),
     rally: g.byYou ? 'Rally set by you: new workers go there first' : '',
   };
@@ -100,7 +112,7 @@ export function govHTML(L, esc) {
 export function govSig(b) {
   if (!isGov(b)) return '';
   const g = b.gov;
-  return `${g.lv}:${g.ore}:${g.flux}:${g.wk}:${g.wt}:${g.st}:${g.sa}:${g.sb}:${g.sent}:${g.nx}:${g.byYou}`;
+  return `${g.lv}:${g.ore}:${g.flux}:${g.wk}:${g.wt}:${g.st}:${g.sa}:${g.sb}:${g.sx}:${g.gs}:${g.sent}:${g.sentF}:${g.nx}:${g.byYou}`;
 }
 
 /**
@@ -141,12 +153,18 @@ export function govMessage(game, ev) {
     case 'on': {
       const will = [];
       if (ev.tw) will.push(`train ${plural(ev.tw, W)}`);
-      if (ev.te) will.push(`build ${plural(ev.te, X)}`);
+      const bld = [];
+      if (ev.te) bld.push(plural(ev.te, X));
+      if (ev.tp) bld.push(an(TYPES[PRODUCER[game.players[ev.owner].faction]].name));
+      if (ev.tt) bld.push(ev.tt === 1 ? an(TYPES[F.tower].name) : plural(ev.tt, TYPES[F.tower].name));
+      if (bld.length) will.push(`build ${bld.length > 1 ? `${bld.slice(0, -1).join(', ')} and ${bld.at(-1)}` : bld[0]}`);
+      if (ev.tg) will.push(`keep ${ev.tg} supply of units at home`);
       let line = will.join(', ');
       if (ev.ts) line += `${line ? ' and ' : ''}maybe ${plural(ev.ts, S)}`;
-      const head = `${name}, Upkeep: ${ev.n ? `adopted ${plural(ev.n, 'worker')}; ` : ''}`;
-      return line ? `${head}will ${line} (about ${fmt(ev.ore)} ore from base funds)` : `${head}workers full`;
+      const head = `${name}, ${LEVEL_NAMES[ev.lv || 1]}: ${ev.n ? `adopted ${plural(ev.n, 'worker')}; ` : ''}`;
+      return line ? `${head}will ${line} (about ${fmt(ev.ore)} ore from base funds)` : `${head}${(ev.lv || 1) >= 2 ? 'workers and garrison full' : 'workers full'}`;
     }
+    case 'lower': return `${name} lowered to ${LEVEL_NAMES[ev.lv] || 'Upkeep'}${ev.n ? `: ${plural(ev.n, 'unit')} ${ev.n === 1 ? 'is' : 'are'} yours` : ''}`;
     case 'lost': return `${name} lost: ${plural(ev.n || 0, 'worker')} sent home${ev.u ? `, ${plural(ev.u, 'unit')} now yours` : ''}`;
     case 'mined': return `${name} mined out: ${plural(ev.n, 'worker')} free`;
     case 'attack': return `${name} is under attack`;

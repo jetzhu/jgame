@@ -1465,6 +1465,18 @@ host that is several hours per run. Budget 2-4 runs per content milestone.
   card keeps its queue in view on desktop and tablet; the base's attack line sounds the alert; the lobby explains the
   setting; plus six smaller fixes (`AUTOMATION.md` 9 row A2, `TEST_PLAN.md` "A2 review fixes"). Hashes, campaign and
   worker gates re-run unchanged.
+- **Automation A3 (Base Autonomy, Defend): done 2026-12-23** (`AUTOMATION.md` 5.2-5.7, 7.1, 7.3, 9; `src/sim/gov.js`,
+  three seams in `src/sim/ai.js`, `scripts/raidlab.mjs`). Defend (key D, two pips) on up to 3 main buildings for every
+  faction in Classic and Deep Tier: everything Upkeep does, plus one producer, one tower (a second after an attack)
+  and a 12-supply garrison that guards the hub, sorties against seen enemies near the base, falls back to the hub
+  against a stronger raid and never leaves the area; a Forge base keeps one Engineer on guard. It reads only a seen
+  memory with `vision.js`'s rules (no map-hack), pays from ore and flux funds (cap 600 / 300) and never builds a main
+  building or researches. Lowering hands the garrison and structures back. The lobby's Limited allows it. The `ai.js`
+  seams landed first as their own commit with the 650 `aimatch --hash` games identical; the finished code keeps them
+  identical, and the Chapter 1 battles and `campaignsim odds` unchanged. Raid lab: 645 of 648 held over 27 pairings x 3 maps x 24 seeds (gate 70 % per pairing; the weakest, Thornkin against Thornkin on Ashen Crossing, 92 %). 16 Defend governors on
+  Cinder Saltire cost 0.072 ms per tick (6.8 % of the 8.4 reference; gate +23 %), rejoin +5.8 %; Classic speed
+  within ± 5 %. The A2 open points on hook guards and flux in the ledger invariant are closed (`TEST_PLAN.md` "A3
+  results", `BALANCE.md` 13). The sim version changes, so the deploy ends running online games once.
 - Next: M4.
 
 **Tooling added in M0-M4:** `aimatch --hash`; `aimatch --set` for `ABILITIES.x.y=`, `UPGRADES.x.y=` and

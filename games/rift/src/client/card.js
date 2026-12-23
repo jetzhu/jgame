@@ -14,7 +14,7 @@
 import { TYPES, FACTIONS, UPGRADES, UP_KEYS, MAX_SUPPLY, SALVAGE_TIME, PULSE, hasTech, reqName, upgradeAt } from '../sim/data.js';
 import { TPS } from '../sim/math.js';
 import { salvageRefund, pulseBlock, researchBlock } from '../sim/game.js';
-import { isGov, autoBlock, ledgerView, committed, spareWorkers, capOf, GOV, LEVEL_NAMES, BUILT_LEVEL, AUTO_MAX } from '../sim/gov.js';
+import { isGov, autoBlock, ledgerView, committed, spareWorkers, capOf, capFOf, GOV, LEVEL_NAMES, BUILT_LEVEL, AUTO_MAX, PRODUCER } from '../sim/gov.js';
 
 export const SLOTS = 15;
 /** the Salvage button's slot on a structure's card (Cancel keeps 14) and its key (free on every card) */
@@ -263,7 +263,7 @@ function autoSlot(game, seat, hubs, ui) {
 }
 
 /**
- * The Autonomy sub-card (docs/AUTOMATION.md 5.6): Off (O), Upkeep (U), Defend (D, a later update), Add funds (G),
+ * The Autonomy sub-card (docs/AUTOMATION.md 5.6): Off (O), Upkeep (U), Defend (D), Add funds (G),
  * Take spare workers (T), Back (Esc). Commands carry the target state, so two presses in one turn never cancel out;
  * a selection of several main buildings sets them all. 6 buttons, under the phone limit of 9.
  */
@@ -277,16 +277,20 @@ function autoSlots(game, seat, hubs, ui, slots) {
   slots[1] = { iconAction: 'auto:1', label: '●', hotkey: 'U', name: 'Upkeep', on: lv === 1, disabled: !!why1 && lv !== 1, why: lv === 1 ? '' : why1,
     tipx: `Keeps up to ${GOV.oreMax + 2 * GOV.perExt} workers mining ore and flux, trains workers when short (your queue goes first) and builds an extractor on each free vent once there are workers to crew it. Spends only what the base collects (up to ${GOV.cap[1]} ore) and what you add.`,
     act: () => ui.send({ t: 'auto', ids, lv: 1 }) };
-  const why2 = (AUTO_MAX[game.auto] ?? 3) < 2 ? 'Defend is not allowed in this game' : BUILT_LEVEL < 2 ? 'Defend comes in a later update' : '';
-  slots[2] = { iconAction: 'auto:2', label: '●●', hotkey: 'D', name: 'Defend', disabled: !!why2, why: why2,
-    tipx: 'Also builds a producer and towers and keeps a small garrison at home.', act: () => ui.send({ t: 'auto', ids, lv: 2 }) };
+  const why2 = (AUTO_MAX[game.auto] ?? 3) < 2 ? 'Defend is not allowed in this game' : BUILT_LEVEL < 2 ? 'Defend comes in a later update'
+    : hubs.map((b) => autoBlock(game, seat, b, 2)).find((w) => w) || '';
+  const fac = game.players[seat].faction;
+  slots[2] = { iconAction: 'auto:2', label: '●●', hotkey: 'D', name: 'Defend', on: lv === 2, disabled: !!why2 && lv !== 2, why: lv === 2 ? '' : why2,
+    tipx: `Everything Upkeep does, and also builds a ${TYPES[PRODUCER[fac]].name}, up to ${GOV.towers} ${TYPES[FACTIONS[fac].tower].name}s (the second after the base was attacked) and keeps a garrison of ${GOV.garrison} supply at home that guards the base and goes back to it. It only reacts to enemies your team has seen and never leaves the base area. Funds up to ${GOV.cap[2]} ore and ${GOV.capF[2]} flux.`,
+    act: () => ui.send({ t: 'auto', ids, lv: 2 }) };
   // Add funds: free money (the bank less every base's funds and your pending builds) into the funds, up to the cap
   const pl = game.players[seat];
   const free = Math.max(0, pl.ore - ledgerView(game, seat).ore - committed(game, seat));
-  const full = gov.length && gov.every((b) => b.gov.ore >= capOf(b.gov));
+  const full = gov.length && gov.every((b) => b.gov.ore >= capOf(b.gov) && b.gov.flux >= capFOf(b.gov));
+  const flux = gov.some((b) => capFOf(b.gov) > 0); // Defend takes flux too (5.3)
   const whyF = !gov.length ? 'Turn Autonomy on first' : full ? 'Base funds are full' : free <= 0 ? 'No free money: your bases and pending builds hold it all' : '';
-  slots[5] = { iconAction: 'fund', label: '+', hotkey: 'G', name: `Add funds +${GOV.step} ore`, disabled: !!whyF, why: whyF,
-    tipx: `Moves ${GOV.step} of your free ore into the base funds (up to ${GOV.cap[1]}, or ${GOV.keep} while its workers are full). It stays in your bank: you can still spend it by hand.`,
+  slots[5] = { iconAction: 'fund', label: '+', hotkey: 'G', name: `Add funds +${GOV.step} ore${flux ? ` / +${GOV.stepF} flux` : ''}`, disabled: !!whyF, why: whyF,
+    tipx: `Moves ${GOV.step} of your free ore${flux ? ` and ${GOV.stepF} flux` : ''} into the base funds (up to ${GOV.cap[1]} ore at Upkeep, ${GOV.cap[2]} ore and ${GOV.capF[2]} flux at Defend; ${GOV.keep} ore while it has nothing to buy). It stays in your bank: you can still spend it by hand.`,
     act: () => ui.send({ t: 'fund', ids, ore: GOV.step, flux: GOV.stepF }) };
   const spare = spareWorkers(game, seat, hubs[0]).length;
   const whyT = spare ? '' : 'No spare workers at other bases';

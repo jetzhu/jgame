@@ -1,7 +1,7 @@
 // Base Autonomy on screen (src/client/govview.js, docs/AUTOMATION.md 5.7): every text and view from the sim, read-only.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createGame, step, applyCommand, hashGame, _test, FACTIONS } from '../src/sim/game.js';
+import { createGame, step, applyCommand, hashGame, _test, FACTIONS, TYPES } from '../src/sim/game.js';
 import { TPS } from '../src/sim/math.js';
 import { govLines, govHTML, nowText, govState, topTag, govMessage, govThrottle, govBuiltText, cogTip, takeInfo, freeMoney, pips, prefCommands, loadAutoPrefs, saveAutoPrefs } from '../src/client/govview.js';
 import { baseName } from '../src/sim/gov.js';
@@ -71,6 +71,37 @@ test('every status has a text with its numbers, and a badge state', () => {
   assert.equal(govState(h), 'attack');
   h.gov.st = 'caretaker';
   assert.equal(govState(h), 'pause');
+});
+
+test('Defend (A3): the head, flux cap, garrison count, every new status text exactly, its badge states', () => {
+  for (const [fac, P, T, U] of [['forge', 'a Barracks', 'a Gun Turret', 'Rifleman'], ['thorn', 'a Spawning Den', 'a Thorn Spine', 'Skitter'], ['lumen', 'a Sanctum', 'an Obelisk', 'Warden']]) {
+    const { g, h } = game(fac);
+    g.players[0].ore = 1000; g.players[0].flux = 400;
+    applyCommand(g, 0, { t: 'auto', ids: [h.id], lv: 2 });
+    applyCommand(g, 0, { t: 'fund', ids: [h.id], ore: 100, flux: 50 });
+    for (let i = 0; i < 30; i++) step(g);
+    const L = govLines(g, 0, h);
+    assert.equal(L.head, 'Autonomy: Defend ●●○');
+    assert.equal(L.cap, 600);
+    assert.equal(L.capF, 300);
+    assert.equal(L.flux, 50);
+    assert.match(L.counts, /^Workers \d+\/\d+ · Garrison 0\/12 supply$/);
+    const unit = Object.keys(TYPES).find((k) => TYPES[k].name === U);
+    const cases = {
+      defend: ['Defending: 4 enemy units seen in the base area', 'attack', { sa: 4 }],
+      army: [`Training ${U} for the garrison`, 'work', { sx: unit }],
+      prod: [`Building ${P}`, 'work', { sx: '' }],
+      tower: [`Building ${T}`, 'work', { sx: '' }],
+      nospotp: [`No room for ${P} in the base area`, 'wait', { sx: '' }],
+      fluxw: ['Waiting: flux for the garrison', 'wait', {}],
+      full: ['Workers and garrison full · keeps 100 ore for replacements, the rest is yours', 'work', {}],
+    };
+    for (const [st, [text, state, extra]] of Object.entries(cases)) {
+      Object.assign(h.gov, { st, sa: 0, sb: 0 }, extra);
+      assert.equal(nowText(g, h), text, `${fac} ${st}`);
+      assert.equal(govState(h), state, `${fac} ${st}`);
+    }
+  }
 });
 
 test('the top bar: free money as the number and "+N bases" only while funds are set aside', () => {
