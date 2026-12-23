@@ -119,6 +119,20 @@ export function tapLabel(sel, target) {
 }
 
 /**
+ * What a point of Patrol mode does (docs/AUTOMATION.md 2.1, 2.4, 6; TOUCH.md 3.3), on mouse and touch alike:
+ * 'guard' for the first point on a friendly without Queue (one button serves both orders), 'new' for any other first
+ * point (it always starts a new route, also with Queue on), 'add' for a following point (always ground, even on a
+ * friendly), 'full' once the route has `max` points.
+ *   pts: points of the route being drawn (0 before the first); queue: Shift held or the touch Queue on;
+ *   friend: the point is on an own or allied unit or structure other than the only selected unit (false for a
+ *   minimap point, which is always ground)
+ */
+export function patrolPoint(pts, queue, friend, max = 8) {
+  if (!pts) return !queue && friend ? 'guard' : 'new';
+  return pts >= max ? 'full' : 'add';
+}
+
+/**
  * The hold card's action buttons (4.3): the orders a plain tap does not give, from the current selection.
  * sel: tapIntent's flags plus carrying (a selected worker carries cargo). target: tapIntent's flags plus
  * repairable (selected workers can repair it: damaged, own, a stay-builder faction) and drop (a finished own

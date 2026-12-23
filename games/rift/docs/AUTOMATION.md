@@ -114,7 +114,7 @@ the two reviews (Appendix A).
 - **Any order without Queue** (move, stop, hold, attack, attack-move, gather, build, repair, right-click) replaces the
   patrol, as it replaces any order today.
 - **Stuck or unreachable point.** A leg ends only on real arrival (within 2 tiles of the point, or the group arrival
-  radius). If a unit makes no progress for 6 s, the point is skipped and the card says "Patrol · point 3 unreachable,
+  radius). If a unit makes no progress for 6 s (neither half a tile closer to the point nor a tile walked, so a detour round a wall counts), the point is skipped and the card says "Patrol · point 3 unreachable,
   skipped". If the pathfinder has no field yet (budget used up this tick), the unit waits and retries; it never counts
   that as arrival. A patrol can never freeze and never skips points silently.
 

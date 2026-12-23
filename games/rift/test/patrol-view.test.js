@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { applyCommand, step, TYPES } from '../src/sim/game.js';
 import { TILE, TPS } from '../src/sim/math.js';
 import { autoStatus, autoGlyph, autoOrder, drawRoutes } from '../src/client/routes.js';
-import { holdActions, tapHint } from '../src/client/picking.js';
+import { holdActions, tapHint, patrolPoint } from '../src/client/picking.js';
 import { newGame, run, unit, building, arena, clearUnits } from './sim-helpers.js';
 
 const at = (t) => t * TILE + TILE / 2;
@@ -96,4 +96,16 @@ test('drawRoutes: selected patrollers draw their route, guards their tether, Alt
   assert.deepEqual(drawRoutes(ctx, g, view([], true), S, Sy), { routes: 2, tethers: 1 }, 'Alt: every own route and tether');
   assert.deepEqual(drawRoutes(ctx, g, view([foe.id], false), S, Sy), { routes: 0, tethers: 0 }, 'an enemy route stays hidden');
   assert.ok(!calls.includes('setLineDash'), 'no setLineDash per frame');
+});
+
+test('Patrol mode points (AUTOMATION.md 2.1, 2.4, 6): only the first point without Queue guards a friendly; the first point always starts a route; later points are ground, up to 8', () => {
+  assert.equal(patrolPoint(0, false, true), 'guard', 'first point on a friendly, Queue off: Guard');
+  assert.equal(patrolPoint(0, false, false), 'new', 'first point on ground: a new route');
+  assert.equal(patrolPoint(0, true, true), 'new', 'Queue on (Shift or the sticky touch Queue): a friendly is a ground point');
+  assert.equal(patrolPoint(0, true, false), 'new');
+  for (let n = 2; n < 8; n++) {
+    assert.equal(patrolPoint(n, true, true), 'add', `point ${n + 1} on a friendly is still ground`);
+    assert.equal(patrolPoint(n, false, false), 'add');
+  }
+  assert.equal(patrolPoint(8, true, false), 'full', 'a ninth point is refused');
 });

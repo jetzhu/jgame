@@ -8,11 +8,12 @@
 // identical", 8.6): every Classic recording keeps its hash.
 //
 // State (8.2), all integers:
-//   patrol order { k: 'patrol', gid, s, ex, ey, ct, lt, lu, li, bd, bt, sk, su, rp }
+//   patrol order { k: 'patrol', gid, s, ex, ey, ct, lt, lu, li, bd, bt, bx, by, sk, su, rp }
 //     gid: the route record; s: 0 walking, 1 fighting, 2 returning to the route, 3 waiting for the group; ex, ey: the
 //     leave point (0: on the route); ct: last tick the target was in weapon range (give-up); lt, lu: the locked-out
-//     target and until when; li: the leg this unit walks (-1 before its first tick); bd, bt: best distance to the
-//     point on this leg and when it last improved (stuck rule); sk, su: point sk-1 was skipped, shown until tick su;
+//     target and until when; li: the leg this unit walks (-1 before its first tick); bd, bt, bx, by: best distance to
+//     the point on this leg, when the unit last made progress (closer to the point, or a tile walked on a detour) and
+//     where it stood then (stuck rule); sk, su: point sk-1 was skipped, shown until tick su;
 //     rp: the last tick an automatic repair was held back by the ore floor
 //   route record pl.routes[gid] = { pts: [[x, y]...], i, n, ft, fx, fy }
 //     i: the group's leg (the point it walks to); n: units named by the command (arrival radius); ft, fx, fy: last
@@ -107,7 +108,9 @@ function placeEndless(e, o, q) {
   K.giveOrder(e, o, q);
 }
 
-const newPatrol = (gid) => ({ k: 'patrol', gid, s: 0, ex: 0, ey: 0, ct: 0, lt: 0, lu: 0, li: -1, bd: INF, bt: 0, sk: 0, su: 0, rp: 0 });
+const newPatrol = (gid) => ({ k: 'patrol', gid, s: 0, ex: 0, ey: 0, ct: 0, lt: 0, lu: 0, li: -1, bd: INF, bt: 0, bx: 0, by: 0, sk: 0, su: 0, rp: 0 });
+/** a new leg (or a new start on it): the stuck rule counts from now and from here */
+const newLeg = (o, e, now) => { o.bd = INF; o.bt = now; o.bx = e.x; o.by = e.y; };
 
 /** { t: 'patrol', ids, x, y, q, add } (8.1) */
 export function patrolCmd(game, seat, c, q) {
@@ -344,11 +347,11 @@ export function patrolStep(game, e, o) {
   const pl = game.players[e.owner];
   const R = pl.routes && pl.routes[o.gid];
   if (!R) { K.nextOrder(e); return; }
-  if (o.li < 0) { o.li = R.i; o.bd = INF; o.bt = now; }
+  if (o.li < 0) { o.li = R.i; newLeg(o, e, now); }
   if (R.i !== o.li) {
     // the group's leg moved on: a queued order runs at the end of a leg (2.1)
     if (e.orders.length > 1) { K.nextOrder(e); return; }
-    o.li = R.i; o.bd = INF; o.bt = now;
+    o.li = R.i; newLeg(o, e, now);
   }
   const P = R.pts[R.i];
   const worker = K.isWorker(e);
@@ -374,17 +377,18 @@ export function patrolStep(game, e, o) {
   if (d <= arriveR(R)) {
     o.ex = 0; o.ey = 0;
     if (o.s === 2) o.s = 0;
-    if (R.pts.length > 1) { R.i = (R.i + 1) % R.pts.length; o.li = R.i; o.bd = INF; o.bt = now; }
+    if (R.pts.length > 1) { R.i = (R.i + 1) % R.pts.length; o.li = R.i; newLeg(o, e, now); }
     if (e.orders.length > 1) K.nextOrder(e);
     return;
   }
   // back on the route: as close to the point as where it left it (or at the leave point)
   if (o.ex && (d <= isqrt(dist2(o.ex, o.ey, P[0], P[1])) + TILE || inR(e, o.ex, o.ey, PATROL.arrive))) { o.ex = 0; o.ey = 0; o.s = 0; }
-  if (d + tiles(0.5) < o.bd) { o.bd = d; o.bt = now; }
+  if (d + tiles(0.5) < o.bd) { o.bd = d; o.bt = now; o.bx = e.x; o.by = e.y; }
+  else if (!inR(e, o.bx, o.by, TILE)) { o.bt = now; o.bx = e.x; o.by = e.y; } // a tile walked on a detour round a wall
   else if (now - o.bt > PATROL.stuck) {
     // no progress for 6 s: skip the point and say so (a patrol never freezes and never skips silently)
     o.sk = R.i + 1; o.su = now + PATROL.stuck;
-    R.i = (R.i + 1) % R.pts.length; o.li = R.i; o.bd = INF; o.bt = now;
+    R.i = (R.i + 1) % R.pts.length; o.li = R.i; newLeg(o, e, now);
     return;
   }
   K.moveTo(game, e, P[0], P[1], null);

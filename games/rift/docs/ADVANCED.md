@@ -1435,7 +1435,9 @@ host that is several hours per run. Budget 2-4 runs per content milestone.
   (armed mode, Queue for numbered points, Stop patrol on the hold card, 44 px), routes, tethers and Alt/Rings view,
   status lines, Army filter. Path stats gate met (0 starved), speed within ± 5 % (`TEST_PLAN.md` "A1 results").
   Computer players do not patrol. Left for later: the siege and caster patrol rules (M4, M6), A2's ledgers for the
-  ore floor (`BACKLOG.md`). The sim version changes, so the deploy ends running online games once.
+  ore floor (`BACKLOG.md`). The sim version changes, so the deploy ends running online games once. A completeness
+  pass fixed the stuck rule (a leg round a wall was skipped), Queue off ending a tapped route and the Rings button
+  state; gates re-run on the final code (`TEST_PLAN.md` "A1 results").
 - Next: M4.
 
 **Tooling added in M0-M4:** `aimatch --hash`; `aimatch --set` for `ABILITIES.x.y=`, `UPGRADES.x.y=` and

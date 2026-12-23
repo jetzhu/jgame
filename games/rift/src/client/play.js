@@ -23,6 +23,7 @@ import { createWallCheck } from './wallin.js';
 import { salvageWords, armorName } from './card.js';
 import { loadRingPrefs, saveRingPrefs, ringLayers, knownTowers, towerReaching } from './ranges.js';
 import { autoOrder } from './routes.js';
+import { patrolPoint } from './picking.js';
 import { ROUTE_MAX } from '../sim/auto.js';
 
 const EDGE = 10;
@@ -888,27 +889,32 @@ export class GameUI {
     const ids = units.map((e) => e.id);
     if (!ids.length) return false;
     const touch = input.last !== 'mouse';
-    const friend = !!t && t.owner >= 0 && (t.owner === this.seat || this.allies.has(t.owner)) && TYPES[t.t].kind !== 'resource' && !(units.length === 1 && units[0] === t);
     const anim = this.animT ?? performance.now();
-    if (!m.pts && !shift && friend) {
+    const what = patrolPoint(m.pts, shift, this.wardable(t, units), ROUTE_MAX);
+    if (what === 'guard') {
       this.send({ t: 'guard', ids, target: t.id, q: false });
       this.renderer.addEvents([{ k: 'click', x: t.x, y: t.y, color: '#6ab8ff', big }], () => true, anim);
       this.flashPick(t, '#6ab8ff', 500);
       if (touch) this.hud.message(`Guard ${TYPES[t.t].name}`, 'info', 1800);
       return false;
     }
-    if (!m.pts) {
+    if (what === 'full') { this.hud.message(`A patrol route has at most ${ROUTE_MAX} points`, 'warn'); sfx('error'); return true; }
+    if (what === 'new') {
       this.send({ t: 'patrol', ids, x, y, q: shift });
       // the route has the group's centre and this point
       m.pts = 2;
       if (touch) this.hud.message(shift ? 'Patrol to here · tap more points' : 'Patrol to here', 'info', 1800);
     } else {
-      if (m.pts >= ROUTE_MAX) { this.hud.message(`A patrol route has at most ${ROUTE_MAX} points`, 'warn'); sfx('error'); return true; }
       this.send({ t: 'patrol', ids, x, y, add: 1 });
       m.pts++;
     }
     this.renderer.addEvents([{ k: 'click', x, y, color: '#5dff86', big }], () => true, anim);
     return false;
+  }
+
+  /** an own or allied unit or structure that a first Patrol point would guard (not a resource, not the only unit) */
+  wardable(t, units) {
+    return !!t && t.owner >= 0 && (t.owner === this.seat || this.allies.has(t.owner)) && TYPES[t.t].kind !== 'resource' && !(units.length === 1 && units[0] === t);
   }
 
   modeClick(sx, sy, shift, kind) {
@@ -1243,13 +1249,17 @@ export class GameUI {
   toggleQueue() {
     this.queue = !this.queue;
     this.queueT = performance.now();
+    // Queue off ends a patrol route being tapped point by point (docs/AUTOMATION.md 6.2)
+    if (!this.queue && this.mode && this.mode.k === 'patrol' && this.mode.pts) this.setMode(null);
     this.hud.updateRail(performance.now());
     this.hud.updateModeBar();
   }
   /** the rail's Rings: every known tower's range ring until it is tapped again (as holding Alt) */
   toggleRingsAll() {
     this.ringsAll = !this.ringsAll;
-    $('ringsBtn')?.classList.toggle('on', this.ringsAll && this.rings.alt);
+    // lit while on: it shows every patrol route even when the menu leaves tower rings out (docs/AUTOMATION.md 2.6)
+    $('ringsBtn')?.classList.toggle('on', this.ringsAll);
+    $('ringsBtn')?.classList.toggle('dim', !this.rings.alt && !this.ringsAll);
   }
   /** the menu's ring settings ({ rings: 'all' | 'sel' | 'off', sight }), saved in rift.rings.v1 */
   setRingPrefs(p) {
@@ -1737,8 +1747,8 @@ export class GameUI {
       this.hover = h ? h.id : this.pickMemory(this.mouse.x, this.mouse.y);
       if (!this.mode) this.canvas.style.cursor = this.hoverCursor(h);
       else if (this.mode.k === 'patrol') {
-        const friend = !this.mode.pts && !this.keys.has('Shift') && h && h.owner >= 0 && (h.owner === this.seat || this.allies.has(h.owner)) && TYPES[h.t].kind !== 'resource';
-        const cur = patrolCursor(friend ? 'guard' : 'route');
+        const guard = patrolPoint(this.mode.pts, this.keys.has('Shift') || this.queue, this.wardable(h, this.ownSelected().filter((e) => e.orders))) === 'guard';
+        const cur = patrolCursor(guard ? 'guard' : 'route');
         if (this.canvas.style.cursor !== cur) this.canvas.style.cursor = cur;
       }
     }

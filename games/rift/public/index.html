@@ -8,14 +8,14 @@
   <meta name="theme-color" content="#0b1016">
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
   <!-- home-screen play (TOUCH.md 6.7) -->
-  <link rel="manifest" href="manifest.json?v=d1376968e1">
+  <link rel="manifest" href="manifest.json?v=fc953b1274">
   <link rel="apple-touch-icon" href="icon-180.png">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="Rift">
-  <link rel="stylesheet" href="style.css?v=d1376968e1">
-  <link rel="stylesheet" href="starmap.css?v=d1376968e1">
+  <link rel="stylesheet" href="style.css?v=fc953b1274">
+  <link rel="stylesheet" href="starmap.css?v=fc953b1274">
 </head>
 <body>
   <canvas id="game"></canvas>
@@ -47,7 +47,7 @@
       <button id="idleBtn" class="rb" title="Next idle worker (F1)" aria-label="Idle worker"><i class="ri"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M3 15a9 8 0 0 1 18 0z" fill="currentColor"/><rect x="2" y="15" width="20" height="3" rx="1.5" fill="currentColor"/><text x="15" y="11" font-size="8" font-weight="900" fill="#0b1016">z</text></svg></i><span class="rl">Idle</span><b class="badge" hidden>0</b></button>
       <button id="alertBtn" class="rb" title="Last alert (Space), or your base (Backspace)" aria-label="Alert"><i class="ri">!</i><span class="rl">Alert</span><b class="dot" hidden></b></button>
       <button id="queueBtn" class="rb" title="Queue orders, as holding Shift" aria-label="Queue"><i class="ri">⇉</i><span class="rl">Queue</span></button>
-      <button id="ringsBtn" class="rb" title="Show the range of every tower you know, as holding Alt" aria-label="Tower rings"><i class="ri"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="2"><circle cx="9" cy="12" r="6.5"/><circle cx="15.5" cy="10" r="6" stroke-dasharray="3 2.2"/></g><rect x="7" y="10" width="4" height="4" fill="currentColor"/></svg></i><span class="rl">Rings</span></button>
+      <button id="ringsBtn" class="rb" title="Show the range of every tower you know and every patrol route, as holding Alt" aria-label="Tower rings"><i class="ri"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="2"><circle cx="9" cy="12" r="6.5"/><circle cx="15.5" cy="10" r="6" stroke-dasharray="3 2.2"/></g><rect x="7" y="10" width="4" height="4" fill="currentColor"/></svg></i><span class="rl">Rings</span></button>
       </div>
       <button id="clearBtn" class="rb" title="Close, cancel or deselect" aria-label="Clear"><i class="ri">✕</i><span class="rl" id="clearLbl">Clear</span></button>
       <button id="moreBtn" class="rb" title="Idle, Alert, Queue, Rings" aria-label="More"><i class="ri">⋯</i><span class="rl">More</span><b class="dot" hidden></b></button>
@@ -344,6 +344,6 @@
 
   <div id="toast" hidden></div>
   <noscript><p class="noscript">Rift Command needs JavaScript.</p></noscript>
-  <script type="module" src="app.js?v=d1376968e1"></script>
+  <script type="module" src="app.js?v=fc953b1274"></script>
 </body>
 </html>

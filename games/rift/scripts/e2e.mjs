@@ -1117,7 +1117,7 @@ const groundNear = (dx, dy) => js(`(() => { const ui = ${U}, h = ${hubJS}; const
     const el = document.elementFromPoint(x, y); if (el && el.id === 'game' && !ui.pick(x, y, 'touch') && !ui.pick(x, y)) return [x, y]; }
   return null; })()`);
 const patrolSent = (pred) => `window.__sent.some(c => c.t === 'patrol' && ${pred})`;
-await step('patrol and guard by keyboard and mouse (AUTOMATION.md 6.1): P and a click, Shift-clicks make a 3-point route, P on the hub guards, Esc, the status line, Alt shows every route, F2 skips patrols', async () => {
+await step('patrol and guard by keyboard and mouse (AUTOMATION.md 6.1): P and a click, Shift-clicks make a 3-point route, P on the hub guards and the Engineer repairs it, Esc and a right click, the status line, Alt shows every route, F2 skips patrols', async () => {
   await chrome.send('Emulation.setDeviceMetricsOverride', { width: 1400, height: 850, deviceScaleFactor: 1, mobile: false });
   const S = 'window.__rift.S', G = `${S}.session.game`, UI = `${S}.ui`;
   try {
@@ -1180,11 +1180,23 @@ await step('patrol and guard by keyboard and mouse (AUTOMATION.md 6.1): P and a 
     await waitFor(`window.__sent.some(c => c.t === 'guard' && c.target === ${hubJS}.id)`, 2000, 'guard on the Command Yard');
     if (await js(`window.__sent.some(c => c.t === 'patrol')`)) throw new Error('the click on the hub also sent a patrol');
     await waitFor(`/Guarding Command Yard · /.test(document.getElementById('panel').textContent)`, 3000, 'guard status line');
-    // Esc leaves the mode
+    // the guarding Engineer repairs its ward (AUTOMATION.md 2.3, 2.4): a damaged Command Yard, enough ore
+    const hp0 = await js(`(() => { const h = ${hubJS}, me = ${G}.players[${S}.session.seat]; me.ore = Math.max(me.ore, 600); h.hp = Math.floor(h.hp * 0.6); return h.hp; })()`);
+    await waitFor(`/Guarding Command Yard · repairing/.test(document.getElementById('panel').textContent)`, 6000, 'the guard repairs the Command Yard');
+    await waitFor(`${hubJS}.hp > ${hp0}`, 6000, 'the Command Yard gains health');
+    // Esc leaves the mode, and so does a right click (without giving an order)
     await key('p');
     await waitFor(`${UI}.mode && ${UI}.mode.k === 'patrol'`, 2000, 'P arms');
     await key('Escape');
     await waitFor(`!${UI}.mode`, 2000, 'Esc disarms');
+    await key('p');
+    await waitFor(`${UI}.mode && ${UI}.mode.k === 'patrol'`, 2000, 'P arms');
+    await js('window.__sent.length = 0');
+    await mouse('mouseMoved', a[0], a[1]);
+    await mouse('mousePressed', a[0], a[1], 'right');
+    await mouse('mouseReleased', a[0], a[1], 'right');
+    await waitFor(`!${UI}.mode`, 2000, 'a right click disarms');
+    if (await js('window.__sent.length')) throw new Error(`a right click in Patrol mode sent ${JSON.stringify(await js('window.__sent'))}`);
     // Alt with nothing selected: every own route and tether
     await js(`${UI}.setSelection([])`);
     await chrome.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Alt', modifiers: 1 });
@@ -1244,10 +1256,26 @@ async function patrolTouchRun(width, height, name) {
     const rs = await js(`${U}.renderer.routeStat`);
     if (!(rs.routes >= 1)) throw new Error(`route not drawn ${JSON.stringify(rs)}`);
     await shot(`patrol-touch-${name}`);
-    await tapEl('#modeX');
-    await waitFor(`!${U}.mode`, 2000, '✕ ends the route');
-    await tapEl('#clearBtn'); // Queue off (and the selection kept or cleared: set it again below)
-    await waitFor(`!${U}.queue`, 1000, 'Queue off');
+    if (name === 'ipad') {
+      // Queue off ends the route too (AUTOMATION.md 6.2)
+      await tapEl('#queueBtn');
+      await waitFor(`!${U}.mode && !${U}.queue`, 2000, 'Queue off ends the route');
+    } else {
+      await tapEl('#modeX');
+      await waitFor(`!${U}.mode`, 2000, '✕ ends the route');
+      await tapEl('#clearBtn'); // Queue off (and the selection kept or cleared: set it again below)
+      await waitFor(`!${U}.queue`, 1000, 'Queue off');
+    }
+    // Rings on the rail with nothing selected: every own route (the touch Alt), lit while on
+    await js(`${U}.setSelection([])`);
+    await sleep(200);
+    if (await rectOf('#ringsBtn')) await tapEl('#ringsBtn'); else await js(`${U}.toggleRingsAll()`); // behind ⋯ on a narrow rail
+    await sleep(300);
+    const rr = await js(`[${U}.renderer.routeStat, document.getElementById('ringsBtn').classList.contains('on')]`);
+    if (!(rr[0].routes >= 1) || !rr[1]) throw new Error(`Rings: ${JSON.stringify(rr)}`);
+    await js(`${U}.toggleRingsAll()`);
+    await sleep(300);
+    if ((await js(`${U}.renderer.routeStat`)).routes) throw new Error('routes drawn with Rings off and nothing selected');
     // Guard: the first tap on a friendly (the Command Yard), Queue off
     await js(`(() => { window.__sent.length = 0; ${U}.setSelection([${workersJS}[2].id]); })()`);
     await sleep(200);
@@ -1278,8 +1306,8 @@ async function patrolTouchRun(width, height, name) {
   }
 }
 const S_PAUSE = 'window.__rift.S.session.paused = true';
-await step('touch: Patrol and Guard on a phone (AUTOMATION.md 6.2): the armed mode, one tap, Queue for more points, ✕, a tap on the hub guards, the hold card with Stop patrol (phone landscape)', () => patrolTouchRun(844, 390, 'phone'));
-await step('touch: Patrol and Guard on an iPad (AUTOMATION.md 6.2): the same by touch (iPad landscape)', () => patrolTouchRun(1180, 820, 'ipad'));
+await step('touch: Patrol and Guard on a phone (AUTOMATION.md 6.2): the armed mode, one tap, Queue for more points, ✕, Rings shows every route, a tap on the hub guards, the hold card with Stop patrol (phone landscape)', () => patrolTouchRun(844, 390, 'phone'));
+await step('touch: Patrol and Guard on an iPad (AUTOMATION.md 6.2): the same by touch, Queue off ends the route (iPad landscape)', () => patrolTouchRun(1180, 820, 'ipad'));
 await step('touch: the Deep Tier build pages and research on a phone (TOUCH.md 4.2): Build, Advanced, the Crane Hall placed with ✓, Back and Clear step back one page, research by hold and tap', async () => {
   for (const [w, h] of [[844, 390], [390, 844]]) {
     await bootTouch(w, h, [1, 2, 3], 'duel', 'deep');

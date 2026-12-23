@@ -475,3 +475,21 @@ test('hash safety: patrol state is hashed; a refused patrol leaves the game exac
   };
   assert.deepEqual(play(), play());
 });
+
+test('a leg around a wall is walked, not skipped: walking away from the point on a detour is progress', () => {
+  // a cup open to the west: the point lies 6 tiles east, behind its back wall, so the unit first walks away from it
+  const g = newGame({ map: 'crossing', factions: ['forge', 'forge'] });
+  for (let s = 0; s < g.players.length; s++) clearUnits(g, s);
+  const a = arena(g, 22, 22, 8);
+  const X = a.tx + 9, Y = a.ty + 11;
+  for (let y = Y - 9; y <= Y + 9; y++) setRect(g.P, X + 2, y, 1, 1, true);
+  for (let x = X - 5; x <= X + 2; x++) { setRect(g.P, x, Y - 9, 1, 1, true); setRect(g.P, x, Y + 9, 1, 1, true); }
+  const u = unit(g, 'f_rifle', 0, X, Y);
+  applyCommand(g, 0, { t: 'patrol', ids: [u.id], x: at(X + 6), y: at(Y) });
+  const R = route(g, 0, u);
+  const o = u.orders[0];
+  let reached = false;
+  run(g, 30 * TPS, () => { reached = reached || dist(u, R.pts[1][0], R.pts[1][1]) <= PATROL.arrive; return reached || o.sk > 0; });
+  assert.equal(o.sk, 0, 'no point skipped');
+  assert.ok(reached, 'the unit walked round the wall to the point');
+});
