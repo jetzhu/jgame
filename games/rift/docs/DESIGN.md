@@ -322,7 +322,7 @@ the faction's t3), deep? (Deep Tier only), desc? (the card's line for a unit res
 accepts `'@key'` entries. The card shows a structure's research in slots 0..n, one per key it offers (Weapons on 0,
 Armor on 1, in Classic exactly as before). Since M3: `w3`/`a3` (Weapons and Armor III, `tier: 3`, Deep Tier) and six
 unit research items (Long Barrels and Afterburners at the Armory, Wing Membranes at the Mutation Pool, Bark Hide at
-the Taproot, Resonant Shields at the Archive, Skysail Facets at the Lens Garden; `ADVANCED.md` 4.5-4.7). In Classic a
+the Taproot, Resonant Shields at the Archive, Skysail Facets at the Lens Garden; `ADVANCED.md` 6). In Classic a
 finished Armor II leaves its slot empty: III is never shown locked. `ABILITIES` and `ZONES` exist and are empty until
 M4 and M6.
 
@@ -499,7 +499,7 @@ rules a human must follow. It is a layered, script-plus-rules AI (standard for R
   built once, when the computer has two finished main bases, or from `lv.t3At` on (Normal 10:00 with a bank of
   300 ore and 250 flux; Hard 9:00 with that bank or an army within a tenth of its nearest foe's). `lv.res` lists W/A
   III and the faction research after W/A I-II: Normal researches W/A III and one faction item, Hard W/A III and
-  every faction item; on both, research other than W/A waits for the tier-3 structure (`resT3`, at tier 3 only), so
+  every faction item, in the order of its army mix (`resMix`: the item improving the most army value first); on both, research other than W/A waits for the tier-3 structure (`resT3`, at tier 3 only), so
   a lab is free when W/A III opens. Unit tactics read
   effective types (`e.T`) and skip units without a weapon; `close: true` makes a short-range unit count as melee.
 * **Not used:** computer players never salvage and never cast a Rift Pulse (2.2.2). The AI reads the whole state and

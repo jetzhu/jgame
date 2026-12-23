@@ -21,21 +21,21 @@ const LV = {
     first: sec(480), need: 900, ratio: 0, stage: false, group: 99, expandAt: -1, maxHubs: 1, retreat: false, micro: false,
     towers: 1, towerAt: sec(420), resAt: sec(600), res: ['w1'], resArmy: 0, margin: 2, perProd: 1, bank: 400,
     rebuildHub: true, workerDefense: false, expandPow: 8, recallPct: 60, adapt: 1, period: AI_PERIOD.easy, prodUp: 100, workUp: 100,
-    tier: 3, fxHard: false, t3At: -1, t3Bank: false, resT3: true,
+    tier: 3, fxHard: false, t3At: -1, t3Bank: false, resT3: true, resMix: false,
   },
   normal: {
     perBase: 16, maxWorkers: 52, perExt: 3, maxExt: 6, extAt: 0, maxProd: 7, prodPerHub: 3, qdepth: 2,
     first: sec(300), need: 1300, ratio: 13, stage: true, group: 4, expandAt: sec(330), maxHubs: 3, retreat: true, micro: false,
     towers: 9, towerAt: sec(240), resAt: 0, res: ['w1', 'a1', 'w2', 'a2', 'w3', 'a3', 'f_barrels', 't_bark', 'l_resonant'], resArmy: 16, margin: 3, perProd: 2, bank: 260,
     rebuildHub: true, workerDefense: true, expandPow: 8, recallPct: 35, adapt: 1, period: AI_PERIOD.normal, prodUp: 100, workUp: 100,
-    tier: 3, fxHard: false, t3At: sec(600), t3Bank: true, resT3: true,
+    tier: 3, fxHard: false, t3At: sec(600), t3Bank: true, resT3: true, resMix: false,
   },
   hard: {
     perBase: 17, maxWorkers: 64, perExt: 3, maxExt: 8, extAt: 0, maxProd: 10, prodPerHub: 4, qdepth: 2,
     first: sec(300), need: 1300, ratio: 13, stage: true, group: 4, expandAt: sec(300), maxHubs: 4, retreat: true, micro: true,
     towers: 9, towerAt: sec(240), resAt: 0, res: ['w1', 'a1', 'w2', 'a2', 'w3', 'a3', 'f_barrels', 'f_burner', 't_bark', 't_wings', 'l_resonant', 'l_skysail'], resArmy: 16, margin: 3, perProd: 2, bank: 220,
     rebuildHub: true, workerDefense: true, expandPow: 14, recallPct: 35, adapt: 2, period: AI_PERIOD.hard, prodUp: 100, workUp: 100,
-    tier: 3, fxHard: true, t3At: sec(540), t3Bank: false, resT3: true,
+    tier: 3, fxHard: true, t3At: sec(540), t3Bank: false, resT3: true, resMix: true,
   },
 };
 
@@ -45,7 +45,8 @@ const LV = {
 // built once the computer has two finished main bases, or from t3At on: Normal (t3Bank) with a bank of 300 ore and
 // 250 flux, Hard with that bank or when its army is about even with its nearest foe's (within a tenth) or ahead.
 // resT3: research other than Weapons and Armor waits for the tier-3 structure, so the lab is free for W/A III when it
-// opens (Normal lists one faction item, Hard all of them, in the order of its army mix).
+// opens (Normal lists one faction item, Hard all of them). resMix (Hard): the faction items are taken in the order of
+// its army mix, the one improving the most army value first (ties in list order); Weapons and Armor keep their place.
 
 // Keys a campaign scenario may override per computer seat (docs/CAMPAIGN.md 5.2). Values must be integers or booleans
 // (matching the type of the level's own value); anything else is ignored. The last three are the campaign's
@@ -833,9 +834,10 @@ function segNear(px, py, ax, ay, bx, by, r) {
 function research(ctx) {
   const { game, seat, lv, S, pl, issue, res } = ctx;
   if (game.tick < lv.resAt || S.armySup < lv.resArmy) return;
+  const list = lv.resMix && ctx.tier >= 3 ? resByMix(ctx) : lv.res;
   for (const lab of S.labs) {
     if (lab.res) continue;
-    for (const up of lv.res) {
+    for (const up of list) {
       const U = UPGRADES[up];
       if (!U || upgradeAt(U, pl.faction) !== lab.t || upgradeTier(U) > ctx.tier) continue;
       const lvl = pl.up[U.key] || 0;
@@ -860,6 +862,28 @@ function research(ctx) {
       break;
     }
   }
+}
+
+/**
+ * Hard's research order (docs/ADVANCED.md 7.2, lv.resMix): lv.res with the research other than Weapons and Armor
+ * sorted by the value of the army it improves (an effect's `types`, or every unit of its faction), most first; ties
+ * and Weapons and Armor keep their list order (a stable sort of integers, so every client agrees).
+ */
+function resByMix(ctx) {
+  const { lv, S } = ctx;
+  const gain = new Map();
+  for (const up of lv.res) {
+    const U = UPGRADES[up];
+    if (!U || U.key === 'w' || U.key === 'a' || !U.effect) continue;
+    const fx = U.effect;
+    let v = 0;
+    for (const e of S.army) if ((fx.types && fx.types.includes(e.t)) || (fx.faction && TYPES[e.t].faction === fx.faction)) v += F[e.t].value;
+    gain.set(up, v);
+  }
+  if (!gain.size) return lv.res;
+  const items = lv.res.filter((up) => gain.has(up)).sort((a, b) => gain.get(b) - gain.get(a));
+  let i = 0;
+  return lv.res.map((up) => (gain.has(up) ? items[i++] : up));
 }
 
 // ---------------------------------------------------------------- army production

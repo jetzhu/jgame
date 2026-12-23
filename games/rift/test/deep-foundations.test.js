@@ -543,7 +543,32 @@ test('the computer builds its tier-3 structure and researches Weapons or Armor I
   assert.ok(easy.every((o) => !o.t3 && o.res.every((k) => !UPGRADES[k].deep)), 'Easy plays Classic');
 });
 
-test('every M3 research does what its card says, for its seat only (docs/ADVANCED.md 4.5-4.7)', () => {
+test('Hard takes its faction research in the order of its army mix (resMix, ADVANCED.md 7.2); Normal keeps its list order', () => {
+  // a Forge computer with every structure and Weapons and Armor III done: Long Barrels (Riflemen) and Afterburners
+  // (Hawks) are both open at the Armory; the first one it starts follows what its army is made of
+  const first = (level, army) => {
+    const g = createGame({ seed: 2, map: 'duel', players: [{ faction: 'forge', ai: level }, { faction: 'thorn' }], tech: 'deep' });
+    const pl = g.players[0];
+    const h = g.ents.find((e) => e.owner === 0 && e.t === 'f_hub');
+    let y = h.ty - 4;
+    for (const t of ['f_barracks', 'f_armory', 'f_foundry', 'f_airstrip', 'f_crane']) { building(g, t, 0, h.tx + 6, y); y += 4; }
+    const lab = g.ents.find((e) => e.owner === 0 && e.t === 'f_armory');
+    Object.assign(pl.up, { w: 3, a: 3 });
+    pl.ore = 9000; pl.flux = 9000;
+    for (const [t, n] of army) for (let i = 0; i < n; i++) unit(g, t, 0, h.tx - 4 + (i % 6), h.ty + 4 + Math.floor(i / 6));
+    _test.recount(g);
+    for (let i = 0; i < 40 * TPS && !g.over; i++) {
+      step(g);
+      if (lab.res) return lab.res.up; // the first research it starts
+    }
+    return null;
+  };
+  assert.equal(first('hard', [['f_hawk', 10], ['f_rifle', 2]]), 'f_burner', 'Hawks: Afterburners first');
+  assert.equal(first('hard', [['f_rifle', 16], ['f_hawk', 1]]), 'f_barrels', 'Riflemen: Long Barrels first');
+  assert.equal(first('normal', [['f_hawk', 10], ['f_rifle', 2]]), 'f_barrels', 'Normal lists only Long Barrels');
+});
+
+test('every M3 research does what its card says, for its seat only (docs/ADVANCED.md 6)', () => {
   const g = createGame({ seed: 1, map: 'duel', players: [{ faction: 'forge' }, { faction: 'thorn' }], tech: 'deep' });
   const h = createGame({ seed: 1, map: 'duel', players: [{ faction: 'lumen' }, { faction: 'lumen' }], tech: 'deep' });
   const unit = (game, t, seat) => _test.spawnUnit(game, t, seat, 20 * TILE, 20 * TILE);

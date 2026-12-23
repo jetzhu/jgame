@@ -180,6 +180,10 @@ Costs use the audit's scale: S = days, M = about a week, L = several weeks.
     range; selection, hover and cover rings already use `e.T`. Let `knownTowers` carry the live entity for visible
     towers.
   - `towerFire` has no minimum-range check; `data.test` forbids `min` on structures until it does.
+  - *Checked in M3 (completeness pass):* none of the M3 research changes damage, cooldown or a structure, and none
+    moves a weapon across the melee line (the Wasp goes from 3 to 4 tiles), so neither follow-up is needed yet.
+    `data.test` ("no research changes what the AI power table and the tower rings read") fails the day one does;
+    do the follow-ups then.
 
 ### 3.2 Generalised research and tier 3
 
@@ -1009,7 +1013,7 @@ for the rest.
 | Information limits (Normal and Hard) | — | casts only at points within the sight of one of its own units | the same, and dodging below |
 | Modes | Outrigger switching only (in the sim) | Heliostat unfolds when an enemy structure is within 11 tiles and the army attacks it; folds when none is | leapfrog: Heliostats unfold behind the line and fold when the front moves 6 tiles. Breakers hold 1 tile outside enemy reach and step back from units inside 3 tiles |
 | Dodging | — | — | `dodge: 1`. Only damaging markers (delayed hits, brambles), never status spells (Rotsap, Shatter Tone). Only markers within the sight of one of its own units. A hit is acted on only once it has existed 12 ticks, on the next AI think (so 12-21 ticks of reaction). At most half of its units inside a marker step out (those nearest the edge, ties lowest id). A 1.25 s Breaker shell is dodgeable by some; a 0.75 s shell (Fast Fuses) is not. Focuses Seared and Rotted targets (`worth()` reads effective armour) |
-| Research | w1, a1, w2, a2 | + w3, a3 and one faction research once tier 3 is up | + all faction research, in the order of its army mix |
+| Research | w1, a1, w2, a2 | + w3, a3 and one faction research once tier 3 is up | + all faction research, in the order of its army mix (as built: `resMix`, the item improving the most army value first) |
 
 ### 7.3 Prerequisite: Hard Thornkin
 
@@ -1343,6 +1347,9 @@ host that is several hours per run. Budget 2-4 runs per content milestone.
     Tier" tag in the public games list; the setting shown in the pause menu and the result screen. Deep Tier types at
     the end of each list. Weapons III and Armor III hidden in Classic. `researchLock` takes its reason from
     `canResearch`. The changelog note.~~ All done in M3 (below).
+  - M6: Bark Hide also gives the Sower +1 armour (add `t_sower` to its effect's `types`); Deep Roots, Swift Unfolding
+    and Fast Fuses come with their units (M6), Quick Anchors and Clinging Burrs with M5, Deep Chorus with M4; give
+    each a `desc` line, a `RESEARCH_ICON` and a place in the AI's `res` lists.
   - M5: a unit with speed 0 never finishes a move or attack-move order (`stepToward` steps by 0, which resets
     `stuck`); deployed forms must refuse or convert those orders.
   - M7: `trainBlock` scans every entity per call, and the AI calls it for each limited or Deep Tier candidate (about

@@ -340,7 +340,7 @@ before M2 and the final code run alternately twice: 0.68/0.52 and 0.69/0.52 ms p
 ## 10. Tier 3 and research (ADVANCED.md M3, 2026-12-22)
 
 **What changed.** Deep Tier only: the tier-3 structures (Crane Hall, Taproot, Lens Garden), Weapons and Armor III
-(250/250, 100 s, need the tier-3 structure) and six unit research items (`ADVANCED.md` 4.5-4.7). The computer (Normal
+(250/250, 100 s, need the tier-3 structure) and six unit research items (`ADVANCED.md` 6). The computer (Normal
 and Hard; Easy plays Classic) builds its tier-3 structure once it has two finished main bases, or from 10:00 (Normal,
 with a bank of 300/250) or 9:00 (Hard, with that bank or an army within a tenth of its nearest foe's), and saves for
 Deep Tier research like a structure. Classic is untouched: `aimatch --hash` byte-identical (`TEST_PLAN.md`).

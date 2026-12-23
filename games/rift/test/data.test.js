@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { TILE } from '../src/sim/math.js';
 import { TYPES, FACTIONS, FACTION_IDS, UPGRADES, UP_KEYS, ABILITIES, ZONES, BONUS_KEYS, TECHS, EFFECT_PATHS, effectProblems, RESOURCE, MAX_SUPPLY, QUEUE_MAX, SHIELD_DELAY, START_ORE, START_WORKERS, producersOf, upgradeAt } from '../src/sim/data.js';
 
 const posInt = (v) => Number.isInteger(v) && v > 0;
@@ -199,7 +200,7 @@ test('Deep Tier M3: tier-3 structures, W/A III and unit research are reachable, 
   }
   // W/A III: tier 3, Deep Tier only, one level past II
   for (const k of ['w3', 'a3']) assert.ok(UPGRADES[k].deep && UPGRADES[k].tier === 3 && UPGRADES[k].level === 3, k);
-  // the M3 unit research (ADVANCED.md 4.5-4.7)
+  // the M3 unit research (ADVANCED.md 6)
   const M3 = { f_barrels: ['forge', 'f_armory'], f_burner: ['forge', 'f_armory'], t_wings: ['thorn', 't_pool'], t_bark: ['thorn', 't_taproot'], l_resonant: ['lumen', 'l_archive'], l_skysail: ['lumen', 'l_lens'] };
   for (const [k, [f, at]] of Object.entries(M3)) {
     const U = UPGRADES[k];
@@ -251,6 +252,26 @@ test('effectProblems accepts the research effects of docs/ADVANCED.md 6 and refu
     [{ ability: 'nope', set: { cd: 3 } }, /no ability/],
     [{ types: ['f_rifle'], add: { speed: 1 }, shieldDelay: 100 }, /exactly one/],
   ]) assert.match(effectProblems(U(ef, ef.shieldDelay ? 'lumen' : 'forge')).join('; '), why, JSON.stringify(ef));
+});
+
+test('no research changes what the AI power table and the tower rings read from the base type (ADVANCED.md 3.1 follow-ups)', () => {
+  // ai.js builds F[t].dps and F[t].melee from TYPES at import, and the Alt / threat tower rings (render.js, ranges.js
+  // towerReaching) use the base range. Until those follow research, no research may change a weapon's damage or
+  // cooldown, move a weapon across the melee line (range <= 1 tile), or change a structure at all.
+  for (const [id, U] of Object.entries(UPGRADES)) {
+    const fx = U.effect;
+    if (!fx || !fx.types) continue;
+    for (const t of fx.types) {
+      assert.equal(TYPES[t].kind, 'unit', `${id} changes ${t}, a structure`);
+      for (const [path, v] of Object.entries({ ...fx.add, ...fx.set })) {
+        assert.ok(!/^weapon\.(dmg|cd|up|bonus)/.test(path), `${id}: ${path} changes damage, which F[t].dps does not follow`);
+        if (path === 'weapon.range') {
+          const base = TYPES[t].weapon.range, now = fx.set && 'weapon.range' in fx.set ? v : base + v;
+          assert.equal(base <= TILE, now <= TILE, `${id}: ${t} crosses the melee line, which F[t].melee does not follow`);
+        }
+      }
+    }
+  }
 });
 
 test('each faction can reach every unit and structure through the tech tree from its hub', () => {

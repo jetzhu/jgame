@@ -748,7 +748,12 @@ await step('tech setting (Deep Tier, ADVANCED.md 3.12): shown to everyone as Dee
   await js('document.getElementById("menuBtn").click()');
   const mt = await js(`(() => { const m = document.getElementById('menuTech'); return m.hidden ? '' : m.textContent; })()`);
   if (mt !== 'Tech: Deep Tier (preview)') throw new Error(`menu ${mt}`);
-  await js('document.getElementById("menuQuit").click()');
+  // the result screen names it too
+  await click('#menuResume');
+  await js(`window.__rift.S.session.send({ t: 'surrender' })`);
+  await waitFor('!document.getElementById("result").hidden', 10000, 'result screen');
+  const rt = await js(`document.getElementById('resStats').textContent`);
+  if (!rt.includes('Tech: Deep Tier (preview)')) throw new Error(`result screen: ${rt.slice(0, 80)}`);
   await js(`localStorage.removeItem('rift.tech')`);
   // the lobby, reached straight from a fresh page (creating the room replaces the URL's hash before the lobby shows):
   // the host switches the room to Deep Tier, everyone sees it, the started game is Deep Tier
@@ -767,7 +772,12 @@ await step('tech setting (Deep Tier, ADVANCED.md 3.12): shown to everyone as Dee
   await waitFor('window.__rift.S.session && window.__rift.S.session.online && window.__rift.S.session.game.tick > 20', 10000, 'online ticks');
   const ot = await js('window.__rift.S.session.game.tech');
   if (ot !== 'deep') throw new Error(`online tech ${ot}`);
+  const room = await js('window.__rift.S.room.id');
   await js('document.getElementById("menuBtn").click(); document.getElementById("menuQuit").click()');
+  // the game runs on with the computer; the public games list tags it Deep Tier
+  await waitFor(`!document.getElementById('online').hidden`, 3000, 'back to the online screen');
+  await js(`document.getElementById('btnRefresh').click()`);
+  await waitFor(`(() => { const b = document.querySelector('#roomList button[data-room="${room}"]'); const row = b && b.closest('.roomrow'); return !!row && !!row.querySelector('.tag') && row.querySelector('.tag').textContent === 'Deep Tier'; })()`, 5000, 'the Deep Tier tag in the public games list');
   await reopen('#debug'); // the next steps play Classic
 });
 await step('Deep Tier build page and research (ADVANCED.md 4.0, 3.2): Advanced (V) opens the second page, the tier-3 structure, research icons', async () => {
@@ -1099,7 +1109,7 @@ await step('pulse (Rift Pulse): P P on the hub spends 5000 ore, dots on the mini
     await js('window.__rift && window.__rift.S.ui && document.getElementById("menuQuit").click()').catch(() => {});
   }
 });
-await step('touch: the Deep Tier build pages on a phone (TOUCH.md 4.2): Build, Advanced, the Crane Hall placed with ✓, Back and Clear step back one page', async () => {
+await step('touch: the Deep Tier build pages and research on a phone (TOUCH.md 4.2): Build, Advanced, the Crane Hall placed with ✓, Back and Clear step back one page, research by hold and tap', async () => {
   for (const [w, h] of [[844, 390], [390, 844]]) {
     await bootTouch(w, h, [1, 2, 3], 'duel', 'deep');
     try {
@@ -1129,6 +1139,44 @@ await step('touch: the Deep Tier build pages on a phone (TOUCH.md 4.2): Build, A
       await waitFor(`${U}.mode && ${U}.mode.k === 'build' && ${U}.mode.type === 'f_crane'`, 2000, 'Crane Hall placement');
       await tapEl('#card .cmd[data-i="14"]');
       await waitFor(`!${U}.mode`, 2000, '✕ cancels the placement');
+      // again, on a free spot, and ✓ builds it
+      await js(`${U}.setSelection([${workersJS}[0].id]); ${U}.sub = 'adv'; ${U}.hud.refreshCard(true)`);
+      await sleep(250);
+      await tapEl(`#card .cmd[data-i="${slot}"]`);
+      await waitFor(`${U}.place && ${U}.place.type === 'f_crane'`, 2000, 'Crane Hall placement again');
+      const spot = await js(`(() => { const ui = ${U}, h = ${hubJS}; for (let r = 5; r < 14; r++) for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) {
+        const tx = h.tx + dx, ty = h.ty + dy; if (ui.ghostAtTile('f_crane', tx, ty).ok) { ui.startPlace('f_crane', [tx, ty]); ui.centerOn((tx + 1.5) * 256, (ty + 1.5) * 256); return [tx, ty]; } } return null; })()`);
+      if (!spot) throw new Error('no free spot for the Crane Hall');
+      await sleep(250);
+      await tapEl('#placeOk');
+      await waitFor(`window.__sent.some((c) => c.t === 'build' && c.type === 'f_crane')`, 2000, '✓ builds the Crane Hall');
+      // research by touch: a hold shows the exact effect (or the lock's reason), a tap researches (TOUCH.md 4.2)
+      await js(`(() => { const R = window.__rift, s = R.S.session, g = s.game, me = s.seat, p = g.players[me]; p.up.w = 2; p.up.a = 2; p.ore = 5000; p.flux = 5000;
+        const lab = g.ents.find((e) => e.owner === me && e.t === 'f_armory'); ${U}.setSelection([lab.id]); window.__sent.length = 0; })()`);
+      await sleep(300);
+      const rs = await js(`${U}.hud.slots.slice(0, 4).map((x) => x && x.name)`);
+      if (rs[0] !== 'Research Weapons III' || rs[2] !== 'Research Long Barrels' || rs[3] !== 'Research Afterburners') throw new Error(`research card ${rs}`);
+      const sz = await rectOf('#card .cmd[data-i="2"]');
+      if (sz[2] < 44 || sz[3] < 44) throw new Error(`research button ${sz[2]}x${sz[3]}`);
+      const holdTip = async (i) => {
+        const r = await rectOf(`#card .cmd[data-i="${i}"]`);
+        await touch('touchStart', [[r[0], r[1]]]);
+        await sleep(650);
+        const text = await js(`document.getElementById('tip').hidden ? '' : document.getElementById('tip').textContent`);
+        await touch('touchEnd', []);
+        await sleep(250);
+        await tap(Math.round(w / 2), Math.round(h * 0.3)); // closes the tooltip and is consumed
+        await sleep(150);
+        return text;
+      };
+      const t3 = await holdTip(3);
+      if (!/Hawks fly at 4\.5 tiles per second/.test(t3) || !/Requires Airstrip/.test(t3)) throw new Error(`Afterburners hold: ${t3}`);
+      const t0 = await holdTip(0);
+      if (!/Requires Crane Hall/.test(t0)) throw new Error(`Weapons III hold: ${t0}`);
+      if (await js(`window.__sent.some((c) => c.t === 'research')`)) throw new Error('a hold researched');
+      await tapEl('#card .cmd[data-i="2"]');
+      await waitFor(`window.__sent.some((c) => c.t === 'research' && c.up === 'f_barrels')`, 2000, 'a tap researches Long Barrels');
+      if (w > h) await shot('touch-research-844x390');
     } finally {
       await endTouch();
     }
