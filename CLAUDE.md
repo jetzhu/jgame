@@ -157,7 +157,10 @@ systemd unit, a `services.txt` line with a health URL, a Caddy `handle_path` rou
   the shared bank (`clampLedgers` at every read; the HUD uses the pure `ledgerView` and uncached `committed()`, never a
   sim write, or online games desync), the governors in step phase 1c. `src/client/govview.js` (texts, Node-tested)
   and `govart.js` (cached badges) show it. The lobby's Autonomy setting reaches the sim as `setup.auto`; Chapter 1
-  battles set `scenario.noGov`.
+  battles set `scenario.noGov`. Defend (A3) reuses `ai.js` through its seams (`gov2` preset, `baseContext`,
+  `moneyView`); it reacts only to what the seat's team has seen (`pl.seen`, rebuilt identically on every client, not
+  hashed), and every governor hook in `step()` is guarded so a failure switches that one governor off. Check it with
+  `scripts/raidlab.mjs` (in `npm test`) and `scripts/govload.mjs`, never by changing AI hashes.
 - Rendering: `render.js` orders the frame layers. Art is procedural and original, in `terrain*.js`, `art*.js` (units,
   structures, icons) and `fx*.js`. The host has no GPU (software raster), so expensive drawing is pre-rendered into
   caches and blitted. Avoid per-frame gradients, filters, shadowBlur and rotated full-screen blits.
