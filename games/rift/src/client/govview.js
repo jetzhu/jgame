@@ -164,7 +164,11 @@ export function govMessage(game, ev) {
       const head = `${name}, ${LEVEL_NAMES[ev.lv || 1]}: ${ev.n ? `adopted ${plural(ev.n, 'worker')}; ` : ''}`;
       return line ? `${head}will ${line} (about ${fmt(ev.ore)} ore from base funds)` : `${head}${(ev.lv || 1) >= 2 ? 'workers and garrison full' : 'workers full'}`;
     }
-    case 'lower': return `${name} lowered to ${LEVEL_NAMES[ev.lv] || 'Upkeep'}${ev.n ? `: ${plural(ev.n, 'unit')} ${ev.n === 1 ? 'is' : 'are'} yours` : ''}`;
+    case 'lower': {
+      const yours = ev.n ? `${plural(ev.n, 'unit')} ${ev.n === 1 ? 'is' : 'are'} yours` : '';
+      if (ev.lv === 0) return `${name}, Autonomy off${yours ? `: ${yours}` : ''}`;
+      return `${name} lowered to ${LEVEL_NAMES[ev.lv] || 'Upkeep'}${yours ? `: ${yours}` : ''}`;
+    }
     case 'lost': return `${name} lost: ${plural(ev.n || 0, 'worker')} sent home${ev.u ? `, ${plural(ev.u, 'unit')} now yours` : ''}`;
     case 'mined': return `${name} mined out: ${plural(ev.n, 'worker')} free`;
     case 'attack': return `${name} is under attack`;

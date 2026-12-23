@@ -243,6 +243,45 @@ test('level changes: Upkeep to Defend posts what it adds; Defend to Upkeep hands
   assert.equal(pl.seen, null);
 });
 
+test('Off on a Defend base: the garrison is yours, idle (one message), the guard Engineer goes back to mining; Add funds takes free flux alone', async () => {
+  const { cardSlots } = await import('../src/client/card.js');
+  const { g, h, pl } = defendBase('duel', 'forge');
+  pl.ore = 2000; pl.flux = 600;
+  applyCommand(g, 0, { t: 'auto', ids: [h.id], lv: 2 });
+  applyCommand(g, 0, { t: 'fund', ids: [h.id], ore: 100 });
+  run(g, 5 * 60 * TPS);
+  const gar = garrisonOf(g, h);
+  const eng = tagged(g, h).filter((e) => isWorker(e) && e.orders.some((o) => o.k === 'guard' && o.target === h.id));
+  assert.ok(gar.length >= 2, `a garrison (${gar.length})`);
+  assert.equal(eng.length, 1, 'a guard Engineer');
+  // free flux but no free ore: Add funds still moves the flux
+  pl.ore = h.gov.ore;
+  const sub = cardSlots(g, 0, [h], 'auto', null, { sub: 'auto', setMode() {}, send() {} });
+  if (h.gov.flux < GOV.capF[2]) {
+    assert.equal(sub[5].disabled, false, `free flux alone: ${sub[5].why}`);
+    const f0 = h.gov.flux;
+    applyCommand(g, 0, { t: 'fund', ids: [h.id], ore: 100, flux: 50 });
+    assert.ok(h.gov.flux > f0, 'the flux moved');
+  }
+  pl.ore = 2000;
+  const k = g.events.length;
+  applyCommand(g, 0, { t: 'auto', ids: [h.id], lv: 0 });
+  assert.equal(h.gov, 0);
+  assert.ok(gar.every((u) => u.gov === 0 && u.orders.length === 0), 'the garrison is yours, idle');
+  assert.ok(eng[0].gov === 0 && eng[0].orders[0] && eng[0].orders[0].k === 'gather', 'the Engineer mines again');
+  const ev = g.events.slice(k).filter((e) => e.k === 'gov');
+  assert.equal(ev.length, 1);
+  assert.equal(ev[0].m, 'lower');
+  assert.equal(ev[0].lv, 0);
+  assert.equal(ev[0].n, gar.length);
+  assert.match(govMessage(g, ev[0]), new RegExp(`, Autonomy off: ${gar.length} units are yours$`));
+  // Off on an Upkeep base says nothing (no units to hand back)
+  applyCommand(g, 0, { t: 'auto', ids: [h.id], lv: 1 });
+  const k2 = g.events.length;
+  applyCommand(g, 0, { t: 'auto', ids: [h.id], lv: 0 });
+  assert.equal(g.events.slice(k2).filter((e) => e.k === 'gov').length, 0);
+});
+
 test('at most 3 bases on Defend (Upkeep stays allowed); the card says why', async () => {
   const { cardSlots } = await import('../src/client/card.js');
   const g = createGame({ seed: 1, map: 'saltire', players: [{ faction: 'forge' }, { faction: 'forge' }] });
@@ -272,10 +311,13 @@ test('hub lost with a garrison: one message, the garrison and the structures are
   run(g, 4 * 60 * TPS);
   const gar = garrisonOf(g, h);
   assert.ok(gar.length >= 2);
+  const eng = tagged(g, h).filter((e) => isWorker(e) && e.orders.some((o) => o.k === 'guard' && o.target === h.id));
+  assert.equal(eng.length, 1);
   _test.kill(g, h);
   const ev = g.events.find((e) => e.k === 'gov' && e.m === 'lost');
   assert.equal(ev.u, gar.length);
   assert.ok(gar.every((u) => u.gov === 0));
+  assert.ok(eng[0].orders[0] && eng[0].orders[0].k === 'gather', 'the guard Engineer is sent to the main base\'s ore');
   assert.equal(pl.seen, null);
   run(g, 100); // nothing breaks
 });

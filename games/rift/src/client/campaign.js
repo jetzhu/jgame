@@ -260,8 +260,9 @@ export class Campaign {
       briefing: v.lines, objectives: v.objectives, storyRestore: restore,
       comms: this.store.loadProfile().comms,
       onSave: () => this.saveBattle(),
-      onDecided: (game, sess, info) => this.commitResult(game, info),
-      onEnd: (game, sess, info) => this.battleEnded(game, info),
+      // only for this battle: a view left early (Withdraw, then Save and exit) must not end the next battle
+      onDecided: (game, sess, info) => (this.battle === b ? this.commitResult(game, info) : false),
+      onEnd: (game, sess, info) => { if (this.battle === b) this.battleEnded(game, info); },
       onFrame: (ui, now) => this.tipFrame(ui, now),
     });
     // the tips of the first two campaign battles (7.6), once per profile

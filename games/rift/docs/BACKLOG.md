@@ -33,6 +33,11 @@ after M5, then Chapter 2 of the campaign (`docs/CHAPTER2.md`, replaces M8). Open
 - **Defend: the seen memory's whole-map part** (the mix, structure facing) is refreshed every 5 s, so an enemy
   seen for less than that may not count towards the mix (it never adds what was not seen). Threats near a base are
   exact at every think.
+- **Defend: rare governor spikes.** With 16 Defend bases on Cinder Saltire the governors average 0.071 ms per tick,
+  but 11-16 ticks in 13,200 take over 1 ms (at most 4.3 ms: a placement search, the seen-memory refresh and several
+  thinks falling on one tick, or a GC pause). The run's own worst tick stays below the 8-computer reference's peak,
+  but the strict additive reading of the 8.4 peak gate is not met. If it shows in play, spread the seen-memory
+  refreshes of the seats over different ticks and cap placement searches per tick (A3 completeness pass).
 - **Autonomy: Upkeep's governor time** rose from 0.027 to 0.032 ms per tick for 16 bases (the per-base buckets for
   Defend in the shared pass and the hook guards); 0.5 % of the 8.4 reference.
 - **Autonomy: minimap pip colours** (A2 review note): the state colours (green, amber, red) can be read as team

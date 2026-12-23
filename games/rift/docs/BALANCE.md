@@ -630,7 +630,7 @@ onto it from beyond the area.
 | Lumen base vs Forge, Thornkin, Lumen raid | 24, 24, 24 | 24, 24, 24 | 24, 24, 23 |
 
 645 of 648 held (99.5 %; gate 70 % per pairing, the weakest 92 %), every garrison full and one tower up at the raid,
-no `err`, no governor error. Deep Tier, 4 seeds: 107 of 108. The raid's arrival (8:00-8:45) and side (up to 30
+no `err`, no governor error. Deep Tier, 24 seeds (A3 completeness pass, the final code): 645 of 648, the same outcome in every run as Classic (nothing Deep Tier adds is in play by minute 8 without research). The raid's arrival (8:00-8:45) and side (up to 30
 degrees off the line to the raider's start) vary by seed.
 
 The one rule tuned with the lab is the fall-back: before it, the garrison met every raid in the open as units

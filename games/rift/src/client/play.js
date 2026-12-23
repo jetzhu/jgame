@@ -1844,7 +1844,7 @@ export class GameUI {
     if (g.over && !this.ended) {
       this.ended = true;
       this.decided();
-      setTimeout(() => this.opts.onEnd(g, this.session), 1800);
+      setTimeout(() => { if (this.running) this.opts.onEnd(g, this.session); }, 1800); // not after the view was left
     }
     if (this.opts.onFrame) this.opts.onFrame(this, now);
     requestAnimationFrame((t) => this.frame(t));
@@ -2037,7 +2037,7 @@ export class GameUI {
           if (this.client && ev.owner === seat && !g.over && !this.ended) {
             this.ended = true;
             this.decided({ eliminated: true });
-            setTimeout(() => { this.session.paused = true; this.opts.onEnd(g, this.session, { eliminated: true }); }, 1800);
+            setTimeout(() => { if (!this.running) return; this.session.paused = true; this.opts.onEnd(g, this.session, { eliminated: true }); }, 1800);
           }
           break;
         case 'aiTakeover':

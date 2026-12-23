@@ -456,6 +456,41 @@ code before A3 (commit `bb3d7bc`) against the A3 code:
 - `npm run e2e`: `ONLY=utonomy`: the keyboard-and-mouse step (now also a click on Defend, its panel lines "Autonomy: Defend ●●○" and "Garrison n/12 supply", Add funds with flux, U lowers it), the touch steps on a phone (landscape and upright) and an iPad (a tap on Defend, 44 px, it glows, a tap on Upkeep lowers it), and the new lobby step (the options read Off, Basic, Limited, Full (later update); the host sets Limited; the room list tags "Autonomy: Limited"; in the started online game D sets Defend through the server): all 6 passed.
 - `npm test` 739 of 739. `tools/check.sh` green (chess 34, horde 34, jcode 176, rift 739, stun 3).
 
+**A3 completeness pass (2026-12-23),** the A3 commits checked item by item against `AUTOMATION.md` 5.2-5.7, 7.1,
+7.3, 8.4, 8.5 and 9; fixes and the gates re-run on the final code:
+
+- **Fixed:** Off (and salvage) on a Defend base left the garrison on guard, where the Army key skips it, and the guard
+  Engineer kept guarding instead of mining. Now the garrison is handed back idle with one line ("East base, Autonomy
+  off: 8 units are yours"), and the Engineer goes back to ore (after a hub loss: to another base's ore). The new path
+  showed that `runGovernors` switched an erring governor off without a guard: an error that also broke the release
+  threw out of `step()`. Both catches now use `failGov`, whose fallback also clears the base's tags and takes the hub
+  off the list only once (`govN` was decremented twice). Add funds was disabled when only flux was free, although the
+  sim moves the flux. The Off tooltip says what a Defend base hands back. ADVANCED 11.3 said "27 pairings" (9).
+- **Fixed (found by the full e2e run, not A3's own):** a campaign battle could end as a defeat the moment it started.
+  A battle view left within 1.8 s of its end (Withdraw, then Save and exit) still fired its end timer, which reported
+  that old game to the next battle (`play.js` timers now check the view is still running; `campaign.js` ignores a
+  callback from another battle). The e2e step "win through to the decision" failed 4 of 4 runs on the A3 code and 4
+  of 7 on the code before A3 (the campaign seed is random); after the fix 3 of 3 and the whole suite pass.
+- **Tests:** `defend.test.js` adds Off on a Defend base (idle garrison, one message, the Engineer mines, Upkeep's Off
+  silent, Add funds with free flux only) and the Engineer after a hub loss; the exception test covers the guarded
+  switch-off.
+- **Hashes:** `aimatch --hash` on the final working tree, the 650 games, byte-identical (`cmp`) to the files recorded
+  from `bb3d7bc`; the 26 Chapter 1 battles print the same text; `campaignsim odds '^6\.(3a|4a|5a)$' --seeds 2` the same
+  table (2-0, 2-0, 1-1; marks 3 of 3).
+- **Raid lab, 24 seeds, final code:** Classic 645 of 648 (Thornkin against Thornkin on Ashen Crossing 22 of 24, Lumen
+  against Lumen on Heather Folds 23 of 24, everything else 24 of 24), no `err`, no governor error. **Deep Tier, 24
+  seeds: 645 of 648**, the same outcome run for run (nothing Deep Tier adds is in play at minute 8 without research).
+- **Performance** (CPU time, this pass): the 8.4 reference measured today, 8 Normal computers on Cinder Saltire,
+  minutes 1-12: 1.11 and 1.15 ms per tick, worst ticks 7.0 and 13.8 ms. The Defend load (8 seats x 2 Defend bases,
+  894 entities): 0.97-0.99 ms per tick in all, the governors **0.071 ms** (6.4 % of today's reference, 6.7 % of the
+  documented 1.055 ms; mean gate 1.30 ms met). Peak: the Defend load's worst tick is 6.1-6.8 ms, below the reference
+  run's own peak; the governors' own worst tick is 2.3-4.3 ms (above 1 ms in 11-16 of 13,200 ticks, 99.9th percentile
+  0.9-1.4 ms), so the strict additive bound (reference peak + the governors' worst tick within +25 %) is not met;
+  recorded in `BACKLOG.md`. Classic without Autonomy, stress clash medians: old 2.111, 2.005, 2.006 ms, new 2.065,
+  1.979, 1.973 (-1.6 %, within +-5 %). Rejoin as in "A3 results" (the Defend code paths a replay runs are unchanged).
+- `npm run e2e`, the whole suite (55 steps): all passed. `npm test` 740 of 740. `tools/check.sh` green (chess 34,
+  horde 34, jcode 176, rift 740, stun 3).
+
 ## Manual checklist (before a release with UI changes)
 
 1. Skirmish on each map against 1–7 computer players (on an 8-player map at phone width too: 8 short rows, teams 1–8,

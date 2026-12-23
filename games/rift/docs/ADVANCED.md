@@ -1473,10 +1473,15 @@ host that is several hours per run. Budget 2-4 runs per content milestone.
   memory with `vision.js`'s rules (no map-hack), pays from ore and flux funds (cap 600 / 300) and never builds a main
   building or researches. Lowering hands the garrison and structures back. The lobby's Limited allows it. The `ai.js`
   seams landed first as their own commit with the 650 `aimatch --hash` games identical; the finished code keeps them
-  identical, and the Chapter 1 battles and `campaignsim odds` unchanged. Raid lab: 645 of 648 held over 27 pairings x 3 maps x 24 seeds (gate 70 % per pairing; the weakest, Thornkin against Thornkin on Ashen Crossing, 92 %). 16 Defend governors on
+  identical, and the Chapter 1 battles and `campaignsim odds` unchanged. Raid lab: 645 of 648 held over 9 faction pairings x 3 maps x 24 seeds (gate 70 % per pairing; the weakest, Thornkin against Thornkin on Ashen Crossing, 92 %). 16 Defend governors on
   Cinder Saltire cost 0.072 ms per tick (6.8 % of the 8.4 reference; gate +23 %), rejoin +5.8 %; Classic speed
   within ± 5 %. The A2 open points on hook guards and flux in the ledger invariant are closed (`TEST_PLAN.md` "A3
-  results", `BALANCE.md` 13). The sim version changes, so the deploy ends running online games once.
+  results", `BALANCE.md` 13). The sim version changes, so the deploy ends running online games once. **Completeness
+  pass (2026-12-23):** Off on a Defend base hands the garrison back idle and sends the guard Engineer back to mining;
+  the switch-off after a governor error is guarded; Add funds works with free flux alone; a campaign battle no longer
+  ends at once from a stale timer of the previous battle view (full e2e run); gates re-run on the final code (650
+  hash games identical, Chapter 1 and `campaignsim odds` unchanged, raid lab 645 of 648 in Classic and in Deep Tier
+  over 24 seeds; `TEST_PLAN.md` "A3 completeness pass").
 - Next: M4.
 
 **Tooling added in M0-M4:** `aimatch --hash`; `aimatch --set` for `ABILITIES.x.y=`, `UPGRADES.x.y=` and

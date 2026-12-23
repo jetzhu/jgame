@@ -355,8 +355,12 @@ function failGov(game, b) {
     const pl = game.players[b.owner];
     const id = b.id;
     b.gov = 0;
-    if (pl.govs) { pl.govs = pl.govs.filter((x) => x !== id); if (!pl.govs.length) pl.govs = null; }
-    game.govN = Math.max(0, (game.govN || 0) - 1);
+    for (const e of game.ents) if (e.gov === id) e.gov = 0; // no tag outlives its base (the Army key would skip it)
+    if (pl.govs && pl.govs.includes(id)) { // govOff may have taken it off the list before it failed
+      pl.govs = pl.govs.filter((x) => x !== id);
+      if (!pl.govs.length) pl.govs = null;
+      game.govN = Math.max(0, (game.govN || 0) - 1);
+    }
     game.events.push({ k: 'gov', m: 'error', owner: b.owner, id, x: b.x, y: b.y });
   }
 }
@@ -446,7 +450,7 @@ export function govOff(game, b, why = 1) {
   if (!isGov(b)) return;
   const pl = game.players[b.owner];
   const id = b.id;
-  releaseBase(game, b.owner, id, false);
+  const r = releaseBase(game, b.owner, id, false);
   b.gov = 0;
   pl.govs = pl.govs.filter((x) => x !== id);
   if (!pl.govs.length) pl.govs = null;
@@ -454,6 +458,7 @@ export function govOff(game, b, why = 1) {
   seenDrop(game, pl);
   refreshLists(game);
   if (why === 2) game.events.push({ k: 'gov', m: 'error', owner: b.owner, id, x: b.x, y: b.y });
+  else if (r.units) game.events.push({ k: 'gov', m: 'lower', owner: b.owner, id, lv: 0, n: r.units, x: b.x, y: b.y }); // "Autonomy off: 8 units are yours"
 }
 
 /** Defend's own state on hub b (raised to Defend, or switched on at Defend): its random stream and pending builds */
@@ -536,7 +541,22 @@ function releaseBase(game, seat, id, home) {
     if (e.gov !== id) continue;
     e.gov = 0;
     if (!e.orders) continue;
-    if (!isWorkerT(e.t)) { units++; continue; }
+    if (!isWorkerT(e.t)) {
+      // a Defend garrison switched off (Off, salvage, an error) is handed to you idle, as when the level is lowered
+      // (5.5); its orders were the base's. After a hub loss it keeps them (a guard of the dead hub just stands)
+      if (!home && e.orders.length) { e.orders.length = 0; e.target = 0; e.arrived = false; e.anchorX = e.x; e.anchorY = e.y; }
+      units++;
+      continue;
+    }
+    // the guard Engineer of a Defend base (Forge) goes back to mining like the other workers ("workers keep mining")
+    const eng = !e.inside && e.orders.some((o) => o.k === 'guard' && o.target === id);
+    if (eng) {
+      const node = otherNode(game, seat, e, home ? id : 0, true);
+      e.orders.length = 0; e.target = 0; e.arrived = false; e.anchorX = e.x; e.anchorY = e.y;
+      if (node) e.orders.push({ k: 'gather', target: node.id, ph: 0 });
+      if (home) sent++;
+      continue;
+    }
     if (home && !e.inside) {
       const o = e.orders[0];
       if (!o || o.k === 'gather' || o.k === 'return') {
@@ -903,7 +923,7 @@ export function runGovernors(game) {
     } catch (ex) {
       // the shared pass failed: every governor of the seat stops, one message each (deterministic like think)
       if (game.rethrow) throw ex;
-      for (const id of [...pl.govs]) { const b = K.entity(game, id); if (isGov(b)) govOff(game, b, 2); }
+      for (const id of [...pl.govs]) { const b = K.entity(game, id); if (isGov(b)) failGov(game, b); }
       continue;
     }
     for (const id of due) {
@@ -914,7 +934,7 @@ export function runGovernors(game) {
         if (isGov(b) && b.gov.ore > capOf(b.gov)) b.gov.ore = capOf(b.gov); // nothing to buy: the rest is yours (5.3)
       } catch (ex) {
         if (game.rethrow) throw ex;
-        govOff(game, b, 2);
+        failGov(game, b); // released if that works, else just removed: one message either way
       }
     }
   }

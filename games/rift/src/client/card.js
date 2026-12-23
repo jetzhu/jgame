@@ -272,7 +272,7 @@ function autoSlots(game, seat, hubs, ui, slots) {
   const gov = hubs.filter(isGov);
   const lv = gov.length === hubs.length ? Math.min(...gov.map((b) => b.gov.lv)) : 0;
   const why1 = hubs.map((b) => autoBlock(game, seat, b, 1)).find((w) => w) || '';
-  slots[0] = { iconAction: 'auto:0', label: '○', hotkey: 'O', name: 'Autonomy off', on: !gov.length, tipx: 'The base stops looking after itself. Its workers keep mining and its funds go back to your free money.',
+  slots[0] = { iconAction: 'auto:0', label: '○', hotkey: 'O', name: 'Autonomy off', on: !gov.length, tipx: 'The base stops looking after itself. Its workers keep mining and its funds go back to your free money; a Defend base hands you its garrison (idle), producer and towers.',
     act: () => ui.send({ t: 'auto', ids, lv: 0 }) };
   slots[1] = { iconAction: 'auto:1', label: '●', hotkey: 'U', name: 'Upkeep', on: lv === 1, disabled: !!why1 && lv !== 1, why: lv === 1 ? '' : why1,
     tipx: `Keeps up to ${GOV.oreMax + 2 * GOV.perExt} workers mining ore and flux, trains workers when short (your queue goes first) and builds an extractor on each free vent once there are workers to crew it. Spends only what the base collects (up to ${GOV.cap[1]} ore) and what you add.`,
@@ -285,10 +285,14 @@ function autoSlots(game, seat, hubs, ui, slots) {
     act: () => ui.send({ t: 'auto', ids, lv: 2 }) };
   // Add funds: free money (the bank less every base's funds and your pending builds) into the funds, up to the cap
   const pl = game.players[seat];
-  const free = Math.max(0, pl.ore - ledgerView(game, seat).ore - committed(game, seat));
+  const LV = ledgerView(game, seat);
+  const free = Math.max(0, pl.ore - LV.ore - committed(game, seat));
   const full = gov.length && gov.every((b) => b.gov.ore >= capOf(b.gov) && b.gov.flux >= capFOf(b.gov));
   const flux = gov.some((b) => capFOf(b.gov) > 0); // Defend takes flux too (5.3)
-  const whyF = !gov.length ? 'Turn Autonomy on first' : full ? 'Base funds are full' : free <= 0 ? 'No free money: your bases and pending builds hold it all' : '';
+  // a Defend base also takes flux: free flux alone is enough to add (the sim moves what it can, 5.3)
+  const freeF = flux ? Math.max(0, pl.flux - LV.flux) : 0;
+  const canAdd = (free > 0 && gov.some((b) => b.gov.ore < capOf(b.gov))) || (freeF > 0 && gov.some((b) => b.gov.flux < capFOf(b.gov)));
+  const whyF = !gov.length ? 'Turn Autonomy on first' : full ? 'Base funds are full' : !canAdd ? 'No free money: your bases and pending builds hold it all' : '';
   slots[5] = { iconAction: 'fund', label: '+', hotkey: 'G', name: `Add funds +${GOV.step} ore${flux ? ` / +${GOV.stepF} flux` : ''}`, disabled: !!whyF, why: whyF,
     tipx: `Moves ${GOV.step} of your free ore${flux ? ` and ${GOV.stepF} flux` : ''} into the base funds (up to ${GOV.cap[1]} ore at Upkeep, ${GOV.cap[2]} ore and ${GOV.capF[2]} flux at Defend; ${GOV.keep} ore while it has nothing to buy). It stays in your bank: you can still spend it by hand.`,
     act: () => ui.send({ t: 'fund', ids, ore: GOV.step, flux: GOV.stepF }) };
