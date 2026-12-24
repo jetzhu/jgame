@@ -21,7 +21,7 @@ existing units (Long Barrels, Afterburners, Wing Membranes, Bark Hide, Resonant 
 build page (Advanced, key V), and one support caster per faction (Fitter, Grafter, Cantor) with energy, an aimed
 spell (key Q: Brace, Rotsap, Shatter Tone; on touch tap the spell, tap a point for the ring, tap inside it to cast)
 and an ability that works by itself (Weld, Sapflow, Refrain), plus the research Deep Chorus, and one utility unit
-per faction: the Forge Outrigger, which anchors into an anti-air flak battery (key D or the Anchor button; it also
+per faction: the Forge Jackrig, which anchors into an anti-air flak battery (key D or the Anchor button; it also
 anchors by itself when flyers come), the Thornkin Burrback, whose burrs slow ground and air targets, and the Lumen
 Carillon, which rings to strike every enemy ground unit close to it, with the research Quick Anchors and Clinging
 Burrs. Easy computers always
@@ -34,7 +34,7 @@ touch; Normal and Hard computers train casters and cast only at what their own u
 Grafter's aura is called Sapflow, a hurt Hard caster walks out of the fight instead of being sent into it, the Fitter
 carries a large crane boom, and a minimap tap on a touch screen only places the spell's ring. *Changelog (Deep Tier
 M5):* the three utility units, Deploy (slot 4, key D: Anchor and Pack; a move or attack order packs an anchored unit
-first; hold D to see the anchored reach), Outriggers on patrol anchor when flyers come and walk on 3 s after they
+first; hold D to see the anchored reach), Jackrigs on patrol anchor when flyers come and walk on 3 s after they
 leave, and Normal and Hard computers train the utility units against what you field.
 
 **Patrol and Guard** (both tech settings, every faction): select units, press **P** (or the Patrol button; on touch,
@@ -110,7 +110,7 @@ src/sim/       the deterministic simulation (pure, integer-only, runs in browser
   data.js      factions, units, structures, upgrades (all balance numbers; Deep Tier fields, inert in Classic)
   abilities.js Deep Tier abilities (M4): the cast command and order (smart cast, wind-up, castBlock reasons), statuses
                (Braced, Rotted, Seared, Slowed, Mending), energy, automatic abilities and auras, the casters' patrol scan,
-               form switches (M5: deploy and pack, the Outrigger's automatic anchoring)
+               form switches (M5: deploy and pack, the Jackrig's automatic anchoring)
   auto.js      automation (docs/AUTOMATION.md): Patrol and Guard orders, route records, leash, point budget,
                Engineer auto-repair
   gov.js       Base Autonomy (docs/AUTOMATION.md 5): Upkeep and Defend governors, base funds (earmark ledgers),

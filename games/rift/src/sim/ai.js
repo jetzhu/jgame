@@ -166,7 +166,7 @@ for (const [id, T] of Object.entries(TYPES)) {
     ext: tg.includes('extractor'), tower: tg.includes('tower'), lab: !!T.research, air: !!T.air,
     armored: tg.includes('armored'), value: T.cost ? T.cost.ore + T.cost.flux : 0, support: !!T.support,
     maxhp: (T.hp || 0) + (T.shields || 0),
-    form: T.trainable === false, // a deployed form (Deep Tier M5: the anchored Outrigger): the army's idle orders pass it over
+    form: T.trainable === false, // a deployed form (Deep Tier M5: the anchored Jackrig): the army's idle orders pass it over
   };
   // unit tactics (lv.micro): damage per second x10, melee, and whether the unit heals when pulled out of a fight
   // (Thornkin regenerate, Lumen shields recharge, Forge engineers repair machines)
@@ -1284,11 +1284,11 @@ function workerDefense(ctx, tx, ty) {
 // ---------------------------------------------------------------- utility units (Deep Tier M5)
 //
 // docs/ADVANCED.md 7.1. One utility unit per faction (FX[f].util), trained only against the enemy it answers: the
-// Outrigger and the Burrback one per UTIL[u].per supply of enemy air units, the Carillon one per `per` supply of
+// Jackrig and the Burrback one per UTIL[u].per supply of enemy air units, the Carillon one per `per` supply of
 // enemy light melee units (S.foeSwarm: Skitters, Wardens; ADVANCED.md 7.1); at most `max`, and never past `share` % of
 // the army's supply. (Counting light ranged units too made Normal Lumen train Carillons in every game, against
 // Riflemen and Spitters that outrange them: Forge-Lumen 72 %, Thornkin-Lumen 66 %; one per 6 left Tallow Drift
-// Thornkin-Lumen at 78 %, one per 10 at 72 %: BALANCE.md 15.) The Outrigger's form: utility() anchors a mobile one
+// Thornkin-Lumen at 78 %, one per 10 at 72 %: BALANCE.md 15.) The Jackrig's form: utility() anchors a mobile one
 // when enemy flyers come within 12 tiles and no enemy ground unit is within 5 (the sim's own test, anchorThreats:
 // what the unit itself would react to), and packs an anchored one PACK_AFTER after the last flyer left; the army's
 // idle orders pass anchored units over (F.form).
@@ -1308,7 +1308,7 @@ function utilWeight(ctx, u) {
   if (have * 100 >= U.share * Math.max(1, S.armySup)) return 0;
   return Math.floor(have / TYPES[u].supply) < want ? 30 : 0;
 }
-/** the Outrigger's form for the computer (see the section comment); m.ow: id -> the last tick a flyer was near */
+/** the Jackrig's form for the computer (see the section comment); m.ow: id -> the last tick a flyer was near */
 function utility(ctx) {
   const { game, m, S, issue } = ctx;
   if (!m.ow) m.ow = {};
@@ -1857,7 +1857,7 @@ export function tacticsOnly(game, seat, ai, issue) {
   tactics({ game, seat, ai, issue, pl, lv: ai.lv, fx: FX[pl.faction], m, S, tier: 1, res: { ore: 0, flux: 0 }, home: S.hubs[0] || null });
 }
 
-/** utility() alone, for tests (Deep Tier M5): the Outrigger anchoring and packing of seat's units */
+/** utility() alone, for tests (Deep Tier M5): the Jackrig anchoring and packing of seat's units */
 export function utilityOnly(game, seat, ai, issue) {
   const S = scan(game, seat);
   const pl = game.players[seat];

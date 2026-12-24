@@ -32,8 +32,8 @@
 // the map centre, turning round by a tile), so Brace, Rotsap and Shatter Tone land in the clash and their statuses, Weld, Refrain and Sapflow all run.
 // The per-tick counters add statuses (units under any status) and casts. With --casters the army cycles only the
 // Classic types (the weighted roster: the computer's mix, its Deep Tier units at their real counts).
-// --utility N (with --roster deep, Deep Tier M5): every seat also gets N of its faction's utility unit (Outrigger,
-// Burrback, Carillon) in its army, attack-moving with it; a third of the Outriggers (rounded down) anchor at once
+// --utility N (with --roster deep, Deep Tier M5): every seat also gets N of its faction's utility unit (Jackrig,
+// Burrback, Carillon) in its army, attack-moving with it; a third of the Jackrigs (rounded down) anchor at once
 // (the flak runs, and the anchored ones stand in the crowd). The weighted run of M5: --casters 2 --utility 3.
 // --no-prof leaves the phase hook and the counters off (a copy without them measures without them anyway): use it for
 // every speed comparison against code older than the hook, or the hook's own cost counts against the new code.
@@ -121,7 +121,7 @@ async function oneRun() {
       for (const e of g.ents) if (!before.has(e.id) && e.owner === pl.seat) e.en = C.energy.max;
     }
   }
-  // --utility: N utility units per seat in its army; a third of the Outriggers anchor where they stand
+  // --utility: N utility units per seat in its army; a third of the Jackrigs anchor where they stand
   if (nUtil) {
     for (const pl of g.players) {
       const t = UTIL[pl.faction];

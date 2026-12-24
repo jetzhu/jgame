@@ -7,7 +7,7 @@ import { PATROL, committed } from '../sim/auto.js';
 import { ledgerView } from '../sim/gov.js';
 
 /** the automation order a unit follows: { o: its patrol or guard order, rep: the automatic repair in front of it,
- *  mode: the form switch in front of it (Deep Tier M5: a pack-first, or an Outrigger anchoring on patrol) } */
+ *  mode: the form switch in front of it (Deep Tier M5: a pack-first, or a Jackrig anchoring on patrol) } */
 export function autoOrder(e) {
   if (!e || !e.orders || !e.orders.length) return null;
   const o0 = e.orders[0];
@@ -72,7 +72,7 @@ export function autoStatus(game, e) {
     head = `Guarding ${W && !W.dead ? TYPES[W.t].name : ''}${ally ? ' (ally)' : ''}`.trim();
   }
   let tail;
-  // Deep Tier M5 (docs/AUTOMATION.md 2.2): a deployed form packs before it walks; an Outrigger anchors when flyers come
+  // Deep Tier M5 (docs/AUTOMATION.md 2.2): a deployed form packs before it walks; a Jackrig anchors when flyers come
   const form = TYPES[e.t].trainable === false;
   if (mode) return o.k === 'patrol' && !form ? 'Patrolling · anchoring (air)' : `${head} · packing`;
   if (form && o.k === 'patrol') return 'Patrolling · anchored (air)';

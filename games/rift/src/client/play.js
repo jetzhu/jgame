@@ -1249,7 +1249,11 @@ export class GameUI {
     if (k === '-' || k === '_') { this.zoomAt(this.canvas.clientWidth / 2, this.canvas.clientHeight / 2, 1 / 1.15); return; }
     if (e.ctrlKey || e.metaKey || e.altKey) return;
     // D held shows the deployed reach of the selected units that can deploy (Deep Tier M5; deployPeek)
-    if (k === 'd' || k === 'D') this.keys.add('D');
+    if (k === 'd' || k === 'D') {
+      this.keys.add('D');
+      // a held D only shows the reach: its key repeats must not switch again (Anchor, then Pack once anchored, ...)
+      if (e.repeat && this.hud.slots && this.hud.slots[MODE_SLOT] && this.hud.slots[MODE_SLOT].deploy) { e.preventDefault(); return; }
+    }
     if (this.hud.hotkey(k, e)) { e.preventDefault(); return; }
     if (k === 'Tab') e.preventDefault();
   }

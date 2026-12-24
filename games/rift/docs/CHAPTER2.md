@@ -609,7 +609,7 @@ the chapter's theme as a rule.
 | Item | Cost | Shows from | Needs | Effect in `buildBattle` | Teaches |
 |---|---|---|---|---|---|
 | **Field Fitters** | granted | turn 0 | — | Roster grant: Fitter | Energy, aimed casts (Brace, Q, or the two-step touch cast), Weld |
-| **Outriggers** | 1 | turn 2 | — | Roster grant: Outrigger | Deploy (D); anchoring against air; not while on Hold |
+| **Jackrigs** | 1 | turn 2 | — | Roster grant: Jackrig | Deploy (D); anchoring against air; not while on Hold |
 | **Weapons +1 / Armor +1** | 1 (I and II), 2 (III) | turn 3 | Level III also needs the Crane Hall and Act III | Kit `up` level | Research levels; III is tier-3 research |
 | **Crane Hall + Breakers** | 2 | Act II card | — | Roster grants: Crane Hall, Breaker; Advanced build page | Tier 3, delayed shells, minimum range, Shaken |
 | **Field Crews** | 1 | Act II | — | +2 Engineers in every battle | (a kit lever) |
@@ -739,21 +739,21 @@ and each one appears only in the act it belongs to.
 
 **Refits** after her 2nd and 4th battle survived. Choose one of three; each is a kit lever:
 - **Crane crew:** 2 Engineers start under her.
-- **Flak escort:** 2 Outriggers start with her.
+- **Flak escort:** 2 Jackrigs start with her.
 - **Deep magazine:** she starts with full energy (150), so Broadside is ready at once.
 
 **The card:**
 - "+ *Patience* (75 %): mends your machines, Broadside (E)."
 - "− If she falls: 2 turns in dock, favour −1."
 - **Risk line** (Low, Medium or High), from the anti-air weapons in the enemy kit and its Deep Tier anti-air: "Risk to
-  *Patience*: High (2 Outriggers, 3 Gun Turrets)."
+  *Patience*: High (2 Jackrigs, 3 Gun Turrets)."
 
 **Strength:** 700 × hull, to be fitted (8.3).
 
 **Limit:** she counts toward the in-battle pinnacle limit of 2 (ADV 3.11).
 
 **Backfire:**
-- She is the enemy's favourite target. Charter Guard Outriggers and Lattice Lodestars beat her outright.
+- She is the enemy's favourite target. Charter Guard Jackrigs and Lattice Lodestars beat her outright.
 - At 50 % she is bait.
 - She cannot hit air.
 
@@ -799,7 +799,7 @@ arrival; its Take and Raid orders open as the teaching idea of turn 7 (6.4). One
 |---|---|---|
 | **Take** | An enemy system next to your supply that is not a relay, Fortress, Citadel or capital. Only if its band is **Favourable** | The system is yours at Garrison 1. Its site works from the following turn |
 | **Raid** | The same targets, at band **Even** | For the next battle there (within 3 turns): enemy bank −25 % and one tower fewer |
-| **Join** | This turn's battle target, when it is next to the Detachment's system and the map has 4 or more starts | It fights as the ally seat: Forge, Normal, roster up to tier 2; Barracks, Armory, 6 Riflemen, 2 Fitters, and 1 Outrigger if researched |
+| **Join** | This turn's battle target, when it is next to the Detachment's system and the map has 4 or more starts | It fights as the ally seat: Forge, Normal, roster up to tier 2; Barracks, Armory, 6 Riflemen, 2 Fitters, and 1 Jackrig if researched |
 
 **How a Take or Raid resolves:**
 - There is no randomness and no simulated battle. The band comes from `buildBattle` with the militia kit in seat 0
@@ -845,7 +845,7 @@ At most two are open at once. Each shows in the report as a card with its ask, d
   |---|---|
   | Thornkin | As in Chapter 1, plus Grafters at hunger 1 or more, and **2 Sowers at hunger 2 or more** (the usual first meeting with brambles) |
   | Lattice | Prism, Sanctum, 2 Wardens, 1 Lancer, plus a Cantor at Draw 1 or more |
-  | Board | A firebase: Barracks, Foundry, 4 Riflemen, 2 Fitters, 1 Outrigger, and 2 Breakers at S ≥ 2. It shells your base from range, so the lesson is "get under the shells" |
+  | Board | A firebase: Barracks, Foundry, 4 Riflemen, 2 Fitters, 1 Jackrig, and 2 Breakers at S ≥ 2. It shells your base from range, so the lesson is "get under the shells" |
 
 - **A defence won in person** skips the next announcement, as in Chapter 1.
 
@@ -857,7 +857,7 @@ At most two are open at once. Each shows in the report as a card with its ask, d
 |---|---|
 | Camp | Barracks, 2 Gun Turrets, 4 Riflemen |
 | Stronghold | + Armory, Foundry, 2 Gun Turrets, 2 Walkers |
-| Fortress | + Crane Hall, 2 Gun Turrets, 2 Outriggers |
+| Fortress | + Crane Hall, 2 Gun Turrets, 2 Jackrigs |
 | Citadel | + Airstrip, 2 Gun Turrets. At the Crown: the **Sink Governor** and a Dockbarge |
 
 **Deep rows for the other factions:**
@@ -868,7 +868,7 @@ At most two are open at once. Each shows in the report as a card with its ask, d
 
 | Doctrine | Faction | Effect |
 |---|---|---|
-| **Audit** | Board | +1 Gun Turret. 1 Outrigger at Draw 1 or more, 1 Breaker at Draw 2 or more. First attack 6:00, with a shelling column |
+| **Audit** | Board | +1 Gun Turret. 1 Jackrig at Draw 1 or more, 1 Breaker at Draw 2 or more. First attack 6:00, with a shelling column |
 | **Warren** | Thornkin | 2 Burrbacks and 2 Sowers placed behind the Thorn Spines (E7 `at`). The throttle swaps whichever is unseen beyond the battle's one new thing. First attack 8:00 |
 | **Choir** | Lattice | 2 Cantors pre-placed. Starts with Weapons I. First attack 7:00 |
 
@@ -927,7 +927,7 @@ Pleading at the Hearing costs proof 2 (5.5). Proof is shown on the Endings sheet
 | Mechanic family | How you get it | First scripted use |
 |---|---|---|
 | Casters (energy, Q, the two-step touch cast, Brace, Weld) | Field Fitters, granted by the Proving | The Proving (turn 0) |
-| Deploy modes (the Outrigger anchors itself; not on Hold) | Workshop from turn 2, or a pair on loan at Quillfen | Quillfen (turn 2) |
+| Deploy modes (the Jackrig anchors itself; not on Hold) | Workshop from turn 2, or a pair on loan at Quillfen | Quillfen (turn 2) |
 | Siege (delayed shells, minimum range, Shaken, the Advanced page V) | Workshop at the Act II card, or a pair on loan at Gall Barrow | Gall Barrow |
 | Your capital (Field Dock, Broadside E with its 2 s marker, the repair cap) | *Patience* joins at the first Line system | Her first flight, wherever it is (5.6) |
 | Tier-3 research (Weapons/Armor III) | Workshop, Act III | Tip only |
@@ -980,7 +980,7 @@ every policy route, as Chapter 1's test does.
 |---|---|---|
 | 0 | Board favour (Brask's welcome; the newcomer variant adds Reserves) | Casters (The Proving) |
 | 1 | The wheel and the Sounding Line | The `destroy` goal (Cullet Pit) |
-| 2 | The Workshop (Outriggers on sale; Field Fitters shown as Done) | Deploy (Quillfen, or The Beacon) |
+| 2 | The Workshop (Jackrigs on sale; Field Fitters shown as Done) | Deploy (Quillfen, or The Beacon) |
 | 3 | Requests (Mott's call) | Rotted (Plumb Station) |
 | 4 | Strikes and Garrison (the first strike is announced at the end of this turn) | Seared (Hushwater, optional), or nothing new |
 | 5 | Relays and the Draw: the first light-or-dark card, with the Draw chip | Your siege (Gall Barrow) |
@@ -1053,8 +1053,8 @@ order, and absent in Classic games and in Chapter 1.
 |---|---|---|---|---|---|---|---|
 | 0 | **The Proving** (Landing) | 0 | kettle 64² | `wipe` (a brood at the Landing's vent) | A small Thornkin brood: easy AI; Brood Nest, Spawning Den, 6 Skitters, 4 Spitters. Brask watches from the gallery | 2 Fitters, 2 Walkers, a Classic base | **Casters.** Scripted first cast, on touch too. Skippable: the Fitters are granted anyway |
 | 1 | **Cullet Pit** | 1 | drift 64² | `destroy` the drinking nest (the Brood Nest at the pylon, tagged `target`) | Outpost, Scattered, Garrison. Classic | Fitters | **The `destroy` goal** |
-| 2 | **Quillfen** | 2 | duel 64² | `wipe` | Camp, Wasp Spire, 4 Wasps raiding from 3:00 | Outriggers (bought or on loan) | **Deploy** |
-| 2b | **The Beacon** (Quillfen, if Wren Hold fell) | 2 | duel 64² | `wipe` + `guard` (Strand's Habitat, `at`) | The same Camp, plus 4 Skitters at his walls (`at`) | Strand's 6 Riflemen, Outriggers | **Deploy**; Strand joins if you win |
+| 2 | **Quillfen** | 2 | duel 64² | `wipe` | Camp, Wasp Spire, 4 Wasps raiding from 3:00 | Jackrigs (bought or on loan) | **Deploy** |
+| 2b | **The Beacon** (Quillfen, if Wren Hold fell) | 2 | duel 64² | `wipe` + `guard` (Strand's Habitat, `at`) | The same Camp, plus 4 Skitters at his walls (`at`) | Strand's 6 Riflemen, Jackrigs | **Deploy**; Strand joins if you win |
 | 3 | **Plumb Station** (relief) | 3-6 | yard 96²; Mott on start 1 | `wipe`. Bonus: the Sounding Mast survives (Plumb joins at Garrison 2) | Siege camp; **2 Grafters** pre-placed | Mott (Forge, easy AI, 2 Gun Turrets) | **Rotted** |
 | 4 | **Hushwater** (optional) | 4+ | ford 64² | `wipe` | Camp, Organised, Choir; **2 Cantors** | — | **Seared**. The card warns that it makes the First Facet hostile |
 | 5 | **Gall Barrow** (Relay One) | 5-6 | crossing 96² | `destroy` the two pylon nests: the Hive Heart (`{seat, hub}`) and a Brood Nest | Fortress, Organised, Fortress: Thorn Spine lines, Mutation Pool. No Deep units | Breakers (bought or 2 on loan) | **Your siege** |
@@ -1063,12 +1063,12 @@ order, and absent in Classic games and in Chapter 1.
 | 8 | **Mirror Flats** (Relay Four) | 8-9 | folds 136² | `destroy` the Lens structures | Stronghold, Elite, Choir: **2 Carillons**, Cantors | *Patience* | **Bells** |
 | 9 | **The Hungry Walk** (Spindlewood) | 6-9 | throat 128²; Burl's brood on start 1 | `wipe` + `guard` (Burl's Hive Heart, `{seat: ally, hub}`) | Charter Guard purge: Forge, Organised; **2 Breakers**, 2 Fitters | *Patience* | **Enemy shells**; fighting beside a Thornkin ally |
 | 10 | **Shardmere** | 9-10 | winds 128² | `wipe` | Stronghold, Organised, Choir; Heliostats on the ridge (`at`) | — | Practice (or a leftover tag) |
-| 11 | **Brine Ladder** (Relay Two; Mutiny) | 10+ | rim 96² | `destroy` the Charter depot | Stronghold, Organised, Audit: Fitters, **2 Outriggers**, 1 Breaker | The Detachment may join | The Forge mirror: enemy flak against *Patience* |
+| 11 | **Brine Ladder** (Relay Two; Mutiny) | 10+ | rim 96² | `destroy` the Charter depot | Stronghold, Organised, Audit: Fitters, **2 Jackrigs**, 1 Breaker | The Detachment may join | The Forge mirror: enemy flak against *Patience* |
 | 12 | **Amberdeep** (no Root Compact) | 10+ | floes 160² | `destroy` the **Mawkeeper** (a Rootmaw at the nursery, `at`) | Citadel, Apex, Garrison: Sowers, Grafters; the roster allows one Rootmaw on Hard | *Patience*, the Detachment | **Drain** (set piece). A hunt leaves the brood alive |
 | 13 | **Oldlight** (Lattice hostile) | 10+ | meres 144² | `destroy` the **elder Lodestar** | Fortress, Elite, Choir: Cantors, Heliostats | *Patience* | **Covering Light** (set piece). Orune is not killed; the elder is |
-| 14 | **Charter Slips** (Mutiny) | 11+ | saltire 160² | `destroy` the two Crane Halls on the slips | Citadel, Elite, Audit: 1 Dockbarge (60 % hull), Breakers, Outriggers; the roster allows one Dockbarge | *Patience*, the Detachment, a Compact host | Capital against capital |
+| 14 | **Charter Slips** (Mutiny) | 11+ | saltire 160² | `destroy` the two Crane Halls on the slips | Citadel, Elite, Audit: 1 Dockbarge (60 % hull), Breakers, Jackrigs; the roster allows one Dockbarge | *Patience*, the Detachment, a Compact host | Capital against capital |
 | 15a | **The Last Draw** (Crown; Charter road; op `hold`) | 11+ | crown 128² (fallback wardstone) | `survive` 14:00, `guard` the Governor | **Two enemy seats on team 1**: broods (Thornkin) and First Facet (Lumen), each sized by its own systems next to the Crown, plus the Draw | Charter Guard ally (Forge, Normal, 1 Dockbarge), *Patience* | The finale (leftover tags admitted) |
-| 15b | **Storm the Crown** (Crown; Mutiny) | 12+ | crown 128² | `destroy` the Governor (the Board's lock) | Citadel, Apex, Fortress: Dockbarges (1, +1 if Charter Slips is not yours), +1 Breaker per lit Board relay, Outriggers, Fitters; the roster allows one Dockbarge | Up to 2 ally seats: the Detachment, Burl's brood, Orune's host, or (no Compact) the militia (5.5) | The finale (leftover tags admitted) |
+| 15b | **Storm the Crown** (Crown; Mutiny) | 12+ | crown 128² | `destroy` the Governor (the Board's lock) | Citadel, Apex, Fortress: Dockbarges (1, +1 if Charter Slips is not yours), +1 Breaker per lit Board relay, Jackrigs, Fitters; the roster allows one Dockbarge | Up to 2 ally seats: the Detachment, Burl's brood, Orune's host, or (no Compact) the militia (5.5) | The finale (leftover tags admitted) |
 | — | **Defences** | 4+ | The system's map | `wipe` + `guard` (your Command Yard, `{seat: 0, hub}`) | The landing camps (5.10) | The Garrison base, *Patience* if committed | Brambles (Thornkin, hunger 2) |
 
 ### 7.3 Notes per battle
@@ -1354,7 +1354,7 @@ joins the ending's line with Varga's shared line:
   - A tap opens **Gives** and **Teaches** (one line each).
 - **Bought items** collapse to a single "Done" row (Field Fitters starts there). Locked items show what they need
   ("Needs: Crane Hall, Act III").
-- **Confirming** shows the effect once more: "Arrives next battle with 2 Outriggers pre-placed."
+- **Confirming** shows the effect once more: "Arrives next battle with 2 Jackrigs pre-placed."
 
 ---
 
@@ -1423,7 +1423,7 @@ already touches are folded into it, so its gates cover them and there are fewer 
   Weapons/Armor III stay skirmish-only. This plan makes **M8 = the remaining hooks plus Chapter 2**:
   - Chapter 1 never sets `setup.tech` and gets no migration.
   - The Workshop sells level III (ADV 9.2 is rewritten to say so).
-  - ADV 9.2's unlock order (Fitter, then Outrigger, then Crane Hall and Breaker, then the Dockbarge) survives as the
+  - ADV 9.2's unlock order (Fitter, then Jackrig, then Crane Hall and Breaker, then the Dockbarge) survives as the
     Workshop's pacing.
   - ADV 9.2, 11.3 M8 and decision 11 are rewritten in the same change as C0.
 - **How battles get Deep Tier:** `ch2/setup.js` sets `setup.tech = 'deep'` (ADV 3.12) on every battle; per-seat

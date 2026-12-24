@@ -181,7 +181,7 @@ test('Deep Tier M5: a Rifleman chased by a Carillon (close, no faster) steps bac
   assert.ok((mv.x - c.x) ** 2 + (mv.y - c.y) ** 2 > (r.x - c.x) ** 2 + (r.y - c.y) ** 2, 'away from the Carillon');
 });
 
-test('Deep Tier M5: Hard tactics leave an anchored or switching Outrigger alone; utility() anchors against flyers and packs 3 s after they left', () => {
+test('Deep Tier M5: Hard tactics leave an anchored or switching Jackrig alone; utility() anchors against flyers and packs 3 s after they left', () => {
   const { g, ai, ax, ay } = setup('forge', 'thorn');
   g.tech = 'deep';
   const o = unit(g, 'f_outrig', 0, ax + 4, ay + 5);
@@ -196,7 +196,7 @@ test('Deep Tier M5: Hard tactics leave an anchored or switching Outrigger alone;
   // switching, then anchored and shooting: the tactics give it no order
   o.lastHit = g.tick;
   assert.ok(!tactics(g, ai).some((c) => c.ids && c.ids.includes(o.id)), 'no tactics order while switching');
-  // (the computer thinks every 10 ticks; while the flyer stays it keeps the Outrigger anchored)
+  // (the computer thinks every 10 ticks; while the flyer stays it keeps the Jackrig anchored)
   for (let i = 0; i < 60; i++) { step(g); if (i % 10 === 0) utilityOnly(g, 0, ai, (c) => assert.fail(JSON.stringify(c))); }
   assert.equal(o.t, 'f_outrig_d');
   o.lastHit = g.tick;
@@ -259,6 +259,30 @@ test('a melee unit does not go for an enemy as fast as itself that it does not t
   const cmds2 = tactics(g2.g, g2.ai);
   const t2 = sentAt(cmds2, th2) || th2.target;
   assert.equal(t2, l2.id, JSON.stringify(cmds2));
+});
+
+test('Deep Tier M5: a Hard Carillon (close) uses the melee rule: it takes a melee enemy it can catch past its ring, never a faster one it does not touch', () => {
+  // docs/ADVANCED.md 7.1: the close flag makes the Carillon a melee unit for Hard, so it looks 3 tiles past its reach
+  // at enemies it can catch (slower, or melee) and walks straight to them
+  const { g, ai, ax, ay } = setup('lumen', 'thorn');
+  g.tech = 'deep';
+  const c = unit(g, 'l_carillon', 0, ax + 4, ay + 6);
+  const far = unit(g, 't_spitter', 1, ax + 11, ay + 6); // its current target, out of reach and as fast as it
+  const th = unit(g, 't_ravager', 1, ax + 8, ay + 5); // a melee unit about 1.5 tiles past its reach
+  th.hp = 40;
+  c.target = far.id;
+  const cmds = tactics(g, ai);
+  assert.equal(sentAt(cmds, c), th.id, JSON.stringify(cmds));
+  // a faster ranged enemy (a Burrback, 3.8) just past its reach is left alone: it would be kited
+  const g2 = setup('lumen', 'thorn');
+  g2.g.tech = 'deep';
+  const c2 = unit(g2.g, 'l_carillon', 0, g2.ax + 4, g2.ay + 6);
+  const b2 = unit(g2.g, 't_burr', 1, g2.ax + 8, g2.ay + 6);
+  b2.hp = 10;
+  const sp2 = unit(g2.g, 't_spitter', 1, g2.ax + 11, g2.ay + 6);
+  c2.target = sp2.id;
+  const cmds2 = tactics(g2.g, g2.ai);
+  assert.notEqual(sentAt(cmds2, c2), b2.id, JSON.stringify(cmds2));
 });
 
 test('a melee unit takes a tower or a worker only when it touches it', () => {
@@ -474,7 +498,7 @@ test('Normal plays a Deep Tier game as recorded (M3: tier-3 structure, W/A III, 
   // 5:18 (Forge a Fitter at 5:21), finishes its Taproot at 11:01, researches Bark Hide, Weapons III and Carapace III
   // and casts Rotsap at 14:00; Forge finishes its Crane Hall at 13:56. The first two checkpoints (to 4:00, before any
   // caster) are the earlier recording's. Re-recorded for M5 (utility units, BALANCE.md 15): the first five
-  // checkpoints (to 10:00) are M4's; Forge trains an Outrigger against the Thornkin Wasps at 11:55 and it anchors
+  // checkpoints (to 10:00) are M4's; Forge trains a Jackrig against the Thornkin Wasps at 11:55 and it anchors
   // at 13:46.
   // Re-record only with an intended change to Deep Tier content or to the computer's Deep Tier play, and say so in
   // docs/BALANCE.md.

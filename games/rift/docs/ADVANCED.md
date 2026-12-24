@@ -75,7 +75,7 @@ Q/E/D keys.
 | # | Question | P1 | P2 | P3 | Decision and reason |
 |---|---|---|---|---|---|
 | 1 | Forge pinnacle | Crucible (ground, slag pools) | flying repair dock | Anvil (ground, brace) | **Flying repair dock (the Dockbarge).** Air capitals cost almost nothing in pathing (audit 2.15), a radius of 1.0 tile is safe, and a dock that mends machines exaggerates Forge's "repairable" identity. It is trained at the tier-3 Crane Hall, not the Airstrip. A ground pinnacle is decision 3 (12.2) |
-| 2 | Forge siege | Longbore (braced mode) | Breaker (no mode, minimum range) | Bore Rig (anchored mode) | **Breaker.** Forge's deploy unit is already the Outrigger. Two deploy units would spend Forge's whole button budget. A mortar with no mode also stays far from the "tank that sieges" template |
+| 2 | Forge siege | Longbore (braced mode) | Breaker (no mode, minimum range) | Bore Rig (anchored mode) | **Breaker.** Forge's deploy unit is already the Jackrig. Two deploy units would spend Forge's whole button budget. A mortar with no mode also stays far from the "tank that sieges" template |
 | 3 | Lumen capital aura | takes 40 % of escort damage | shields recharge with no delay | same as P1 | **Damage sharing (Covering Light), at 35 %, only while the Lodestar holds still.** A no-delay recharge would be the third shield-recharge effect. Sharing gives a clear counter: break the capital's shields first, or make it move |
 | 4 | Persistent zones | three kinds | one kind (brambles), capped | none | **One kind (brambles)**, capped at 12 per player. The Sower's identity needs it |
 | 5 | Cloak and detection | optional | out | out | **Out of this upgrade.** It is the system with the most surfaces, it is binary for new players and the AI, and it pulls the factions toward known templates. A rule sketch is kept (12.3) |
@@ -367,13 +367,13 @@ down per tick. Stacking is **strongest wins** (higher value, then later end), ne
   chases, which at speed 0 would lock it onto an out-of-range target; that path is closed for `speed: 0` types.
 - **Orders to a deployed unit:** `updateUnit` intercepts move, attack-move and an attack on a target out of range: it
   queues the pack in front and keeps the order behind it.
-- **Automatic switching (Outrigger only):** checked every 10 ticks, staggered by id, only when the unit has no orders
+- **Automatic switching (Jackrig only):** checked every 10 ticks, staggered by id, only when the unit has no orders
   and no target, and never while on Hold (Hold freezes the current form). Rules in 4.1.
 - **Data:** the deployed form has `speed: 0` and `trainable: false`. `data.test` allows speed 0 and "no producer"
   only for such forms.
 - **Command:** `cast` with `ab: 'mode'` (3.5).
 - **Hash:** `e.t` when `TYPES[e.t].trainable === false`.
-- **Used by:** Outrigger (automatic), Heliostat (manual).
+- **Used by:** Jackrig (automatic), Heliostat (manual).
 - **Cost/risk:** S-M, low.
 
 ### 3.11 Capital units
@@ -468,7 +468,7 @@ Command Yard
  ├─ Barracks ............ Rifleman, Grenadier*, Fitter (needs Armory)
  │   ├─ Armory .......... research: Weapons I-III, Armor I-III, Long Barrels, Afterburners, Quick Anchors, Fast Fuses
  │   ├─ Gun Turret
- │   └─ Foundry ......... Walker, Outrigger (needs Armory), Breaker (needs Crane Hall)
+ │   └─ Foundry ......... Walker, Jackrig (needs Armory), Breaker (needs Crane Hall)
  │       ├─ Airstrip .... Hawk
  │       └─ CRANE HALL (needs Foundry + Armory) ... Dockbarge
  └─ Flux Pump                                   (* Grenadier needs the Armory, as today)
@@ -505,15 +505,15 @@ f_fitter: u({ name: 'Fitter', faction: 'forge', hp: 70, armor: 1, cost: { ore: 7
 - **Reads as:** a stocky infantryman with a backpack crane arm and an orange weld spark at its tip. Far zoom: a
   Rifleman shape plus a hooked arm. Weld is a short cached orange beam.
 
-#### Outrigger (anchored anti-air, tier 2.5): Foundry, needs the Armory
+#### Jackrig (anchored anti-air, tier 2.5): Foundry, needs the Armory
 *A crane tractor that drops four outrigger legs and bolts itself down into a flak battery: the same rig the Corps uses
 to lift pump heads.*
 ```js
-f_outrig: u({ name: 'Outrigger', faction: 'forge', hp: 200, armor: 2, cost: { ore: 125, flux: 75 }, supply: 3, time: 30,
+f_outrig: u({ name: 'Jackrig', faction: 'forge', hp: 200, armor: 2, cost: { ore: 125, flux: 75 }, supply: 3, time: 30,
   speed: 2.6, radius: 0.55, sight: 10, tags: ['armored', 'mech'], req: ['f_armory'], hotkey: 'O',
   abilities: ['mode'], mode: { to: 'f_outrig_d', time: 2 }, autoMode: 'outrigger',
   weapon: { range: 5, dmg: 6, cd: 1.0 } }),                                    // mobile: cab gun, ground only
-f_outrig_d: u({ name: 'Outrigger (anchored)', faction: 'forge', hp: 200, armor: 2, cost: { ore: 125, flux: 75 },
+f_outrig_d: u({ name: 'Jackrig (anchored)', faction: 'forge', hp: 200, armor: 2, cost: { ore: 125, flux: 75 },
   supply: 3, speed: 0, radius: 0.55, sight: 12, tags: ['armored', 'mech'], trainable: false,
   abilities: ['mode'], mode: { to: 'f_outrig', time: 1 }, autoMode: 'outrigger',
   weapon: { range: 9, dmg: 12, cd: 1.0, ground: false, air: true, splash: 0.8, bonus: { armored: 6 }, fx: 'flak' } }),
@@ -527,7 +527,7 @@ f_outrig_d: u({ name: 'Outrigger (anchored)', faction: 'forge', hp: 200, armor: 
     and lets the rules run again. Hold keeps whatever form it is in.
 - **Numbers (anchored):** 17 dps against armoured air (Hawk, Glider, capitals), 12 against Wasps, 50 % splash to
   neighbours. It outranges every air unit (Hawk 5, Glider 6, Lodestar 7). Equal-cost ratios: Dockbarge 1.29,
-  Lodestar 1.73 in its favour. A Dockbarge's Field Dock mends Outriggers (they are mech), which is Forge's answer to
+  Lodestar 1.73 in its favour. A Dockbarge's Field Dock mends Jackrigs (they are mech), which is Forge's answer to
   the Lodestar.
 - **Countered by:** any ground unit (anchored it cannot shoot ground; mobile it does 4 dps to a Walker), attacks during
   the anchoring, Sower brambles and Heliostats from beyond 9 tiles.
@@ -570,14 +570,14 @@ f_dock: u({ name: 'Dockbarge', faction: 'forge', hp: 1200, armor: 3, cost: { ore
   healthy on its own: Riflemen are left at 10 hp, Skitters at 6. It softens a clump before the guns, and it breaks
   structures.
 - **Countered by:** every faction's anti-air. Equal-cost ratios in the answerer's favour: Rifleman 2.35, Spitter 1.76,
-  Lancer 1.66, anchored Outrigger 1.29. Hawks, Wasps and Gliders take no return fire. Lodestars beat it outright; Forge
-  answers Lodestars with Outriggers under the Field Dock.
+  Lancer 1.66, anchored Jackrig 1.29. Hawks, Wasps and Gliders take no return fire. Lodestars beat it outright; Forge
+  answers Lodestars with Jackrigs under the Field Dock.
 - **Reads as:** the largest Forge silhouette: a rectangular barge with four rotor pods and a hanging crane gantry (its
   signature shape). Far zoom: a thick grey rectangle with four circles.
 
 #### Changes to existing Forge units
 No base stats change. Research adds Long Barrels (Rifleman range 5 → 5.5) and Afterburners (Hawk speed 3.6 → 4.5).
-Train lists: Barracks + Fitter; Foundry + Outrigger, Breaker; Crane Hall: Dockbarge. The Engineer's build list gains
+Train lists: Barracks + Fitter; Foundry + Jackrig, Breaker; Crane Hall: Dockbarge. The Engineer's build list gains
 the Crane Hall (on the Advanced page, 4.0).
 
 ---
@@ -800,7 +800,7 @@ l_lode: u({ name: 'Lodestar', faction: 'lumen', hp: 500, shields: 750, armor: 2,
 ```
 - **Weapon:** hits ground and air, 20 dps, 27.8 against armoured. It beats Hawks (equal-cost 0.54 for the Hawk),
   Gliders (0.70) and Wasps (0.82). Massed basic anti-air beats it: Rifleman 4.32, Spitter 2.69, Lancer 2.04,
-  anchored Outrigger 1.73.
+  anchored Jackrig 1.73.
 - **Covering Light** (aura, works only while **settled**: the Lodestar has not moved between two aura checks, about
   1 s): own Lumen units within 4 tiles (not capitals, not structures) are Covered. `cut = floor(dmg * 35 / 100)` of
   each hit on a Covered unit is taken from the covering Lodestar's shields instead (at most what it has), before the
@@ -814,7 +814,7 @@ l_lode: u({ name: 'Lodestar', faction: 'lumen', hp: 500, shields: 750, armor: 2,
   workers take half) to every enemy unit, ground and air, within 3 tiles; those hit are Seared for 5 s. Riflemen and
   Skitters die outright; Spitters survive.
 - **Countered by:** massed cheap anti-air from outside 3 tiles; forcing it to move (cover stops); spreading damage into
-  its escort to drain the shared pool; anchored Outriggers. It is slow (2.0).
+  its escort to drain the shared pool; anchored Jackrigs. It is slow (2.0).
 - **Reads as:** a large many-pointed crystal with a slowly turning inner core (a few cached frames, chosen by frame
   index). Settled, its points flare outward (a second cached pose), so players can see when cover is on. **Not a disc
   or saucer.** Far zoom: a bright star shape.
@@ -828,7 +828,7 @@ Mote's build list gains the Lens Garden (on the Advanced page).
 
 | Faction | Manual (key) | Automatic or passive (entity card only, no button) |
 |---|---|---|
-| Forge | Brace (Q), Broadside (E), Anchor/Pack (D, also automatic) | Weld, Field Dock, Outrigger switching |
+| Forge | Brace (Q), Broadside (E), Anchor/Pack (D, also automatic) | Weld, Field Dock, Jackrig switching |
 | Thornkin | Rotsap (Q), Shed Thorns (E, also automatic) | Sapflow, Burrs, Drain, brambles |
 | Lumen | Shatter Tone (Q), Flare (E), Unfold/Fold (D) | Refrain, Ring, Covering Light |
 
@@ -848,9 +848,9 @@ the milestone labs.
 | New unit | Forge answer | Thornkin answer | Lumen answer |
 |---|---|---|---|
 | **Fitter** (Forge caster) | mirror: Hawks snipe it; Breaker shells on the clump | Skitters run it down; Rotsap halves Weld; bites ignore Brace | Lancers snipe it from 7; Gliders pick it off; single-target beams ignore Brace |
-| **Outrigger** (Forge flak) | Walkers, Breakers; keep air outside 9 tiles | Skitters and Thrashers (it cannot shoot ground anchored); brambles from 9 | Heliostat from 11; Wardens and Carillons walk in |
+| **Jackrig** (Forge flak) | Walkers, Breakers; keep air outside 9 tiles | Skitters and Thrashers (it cannot shoot ground anchored); brambles from 9 | Heliostat from 11; Wardens and Carillons walk in |
 | **Breaker** (Forge siege) | Hawks dive it | Skitter packs inside 3 tiles; Wasps; keep moving | Heliostat outranges it (11 vs 10); Gliders; Wardens |
-| **Dockbarge** (Forge capital) | Riflemen (2.35), Hawks, Outriggers (1.29) | Spitters (1.76), Wasps (no return fire), Burrbacks keep it slowed | Lancers (1.66), Gliders, Lodestar |
+| **Dockbarge** (Forge capital) | Riflemen (2.35), Hawks, Jackrigs (1.29) | Spitters (1.76), Wasps (no return fire), Burrbacks keep it slowed | Lancers (1.66), Gliders, Lodestar |
 | **Grafter** (Thornkin caster) | Grenadier splash; Riflemen focus it | mirror | Shatter Tone stops Sapflow; Lancer snipes from 7 |
 | **Burrback** (Thornkin catcher) | Grenadiers; Walkers and Riflemen outrange it | mirror; Skitters | Carillon, Lancers (range 7), Flare |
 | **Sower** (Thornkin siege) | Breakers outrange it; Hawks; Riflemen inside 3 tiles; Brace halves brambles | mirror | Heliostat; Gliders; Shatter Tone stops its regeneration |
@@ -858,20 +858,20 @@ the milestone labs.
 | **Cantor** (Lumen caster) | Hawks and Riflemen focus it; Broadside | Burrbacks, Wasps; Skitters run it down (4.1 vs 3.0) | mirror |
 | **Carillon** (Lumen anti-swarm) | Walkers, Breakers, kiting Riflemen | Spitters and Burrbacks from range, brambles; never send Skitters in | mirror; Lancers |
 | **Heliostat** (Lumen siege) | Hawks; Broadside on it unfolded; anything inside 4 tiles | Skitters inside 4 tiles; Wasps; catch it folded | mirror |
-| **Lodestar** (Lumen capital) | massed Riflemen (4.32), anchored Outriggers under the Field Dock (1.73); do not clump under it | massed Spitters (2.69); Burrbacks keep it slowed so it cannot escape; spread against Flare | Lancers (2.04) |
+| **Lodestar** (Lumen capital) | massed Riflemen (4.32), anchored Jackrigs under the Field Dock (1.73); do not clump under it | massed Spitters (2.69); Burrbacks keep it slowed so it cannot escape; spread against Flare | Lancers (2.04) |
 
 ### 5.2 Gap matrix after the upgrade
 
 | Need | Forge | Thornkin | Lumen |
 |---|---|---|---|
-| Anti-air | Rifleman, Hawk, Turret, **Outrigger** | Spitter, Wasp, Spine, **Burrback** (slows flyers) | Lancer, Glider, Obelisk, **Lodestar** |
+| Anti-air | Rifleman, Hawk, Turret, **Jackrig** | Spitter, Wasp, Spine, **Burrback** (slows flyers) | Lancer, Glider, Obelisk, **Lodestar** |
 | Anti-armour | Walker, **Dockbarge** | **Rotsap**, **brambles** (ignore armour), **Rootmaw** | Lancer, Glider, **Lodestar** |
 | Anti-swarm | Grenadier, **Broadside** | Thrasher, **Shed Thorns**, brambles | Strider, **Carillon**, **Flare** |
 | Anti-tower (outranges 7-8) | **Breaker** 10 | **Sower** 9 | **Heliostat** 11 |
 | Sustain | Repair, **Weld**, **Field Dock** | Regeneration, **Sapflow**, **Drain** | Shields, **Refrain**, **Covering Light** |
 | Anti-sustain | siege makes structures Shaken | **Rotsap** (halves repair and healing) | **Shatter Tone**, **Flare** (stop regeneration) |
 | Anti-blast | **Brace** | spread | Covering Light, shields |
-| Positional | **Outrigger**, Brace | brambles, Burrs | **Heliostat**, Covering Light |
+| Positional | **Jackrig**, Brace | brambles, Burrs | **Heliostat**, Covering Light |
 
 Every faction answers every threat, each in its own shape: Forge answers air with a ground emplacement, Thornkin by
 slowing flyers into its spitters, Lumen with a capital flyer.
@@ -887,7 +887,7 @@ little in its winning one. The loop should compress in the late game, never flip
 |---|---|---|---|
 | Thornkin vs Forge | armour eats small hits; repair | Rotsap, brambles, Burrback | Rotsap's armour cut does little to shields, so it barely helps against Lumen |
 | Lumen vs Thornkin | regeneration outlasts Lumen damage; swarms | Shatter Tone, Carillon, Flare | Seared no longer stops repair or Weld, so it barely touches Forge |
-| Forge vs Lumen | Strider splash on clumped infantry | Brace, Breaker, Outrigger (vs Gliders) | Brace does not halve bites, so it barely helps against Thornkin |
+| Forge vs Lumen | Strider splash on clumped infantry | Brace, Breaker, Jackrig (vs Gliders) | Brace does not halve bites, so it barely helps against Thornkin |
 
 Research was chosen the same way: Long Barrels is +0.5 range (not +1, which would have out-ranged Spitters by a full
 tile), Bark Hide is armour (it matters against Forge's small hits much more than against Lumen's large ones).
@@ -903,7 +903,7 @@ tile), Bark Hide is armour (it matters against Forge's small hits much more than
 - **Siege order:** Heliostat 11 > Breaker 10 > Sower 9 > towers 7-8. Each siege unit dies to the fast units of the
   faction it outranges: Skitters reach Breakers, Wardens and Carillons reach Sowers, Hawks reach Heliostats.
 - **Capital wars:** no capital beats every other. The Lodestar beats the Dockbarge (which cannot shoot air); Forge
-  answers it with Outriggers under the Field Dock. Broadside and Outriggers hit the Rootmaw and the Lodestar. The
+  answers it with Jackrigs under the Field Dock. Broadside and Jackrigs hit the Rootmaw and the Lodestar. The
   Rootmaw touches neither flyer. Massed basic anti-air hard-counters both air capitals.
 
 ### 5.5 Match timeline (2-player, Normal AI or an average player)
@@ -938,7 +938,7 @@ for the rest.
 | all | **w3 / a3** | **III** | research structure | level II + tier-3 structure | 250/250 | 100 s | W / A | +`up` damage per weapon / +1 unit armour (total +3) |
 | Forge | `f_barrels` | Long Barrels | Armory | — | 100/100 | 60 s | B | Rifleman range 5 → 5.5 |
 | Forge | `f_burner` | Afterburners | Armory | Airstrip | 150/150 | 70 s | U | Hawk speed 3.6 → 4.5 |
-| Forge | `f_anchor` | Quick Anchors | Armory | Foundry | 100/100 | 50 s | Q | Outrigger anchors in 0.75 s (2 s) |
+| Forge | `f_anchor` | Quick Anchors | Armory | Foundry | 100/100 | 50 s | Q | Jackrig anchors in 0.75 s (2 s) |
 | Forge | `f_fuses` | Fast Fuses | Armory | Crane Hall | 150/150 | 70 s | F | Breaker shells land in 0.75 s (1.25 s) |
 | Thornkin | `t_cling` | Clinging Burrs | Mutation Pool | — | 100/100 | 60 s | C | Burrs slow air units 50 % (30 %) |
 | Thornkin | `t_wings` | Wing Membranes | Mutation Pool | Wasp Spire | 100/100 | 60 s | M | Wasp range 3 → 4 |
@@ -967,7 +967,7 @@ for the rest.
   freeze every client). An ai-micro case puts a Hard army with a folded Heliostat under fire.
 - **Deployed forms** are marked in `F` (ai.js:98). The idle re-issue loops (`sendHome` at ai.js:920-928, the idle
   reinforcement loop in `attack()` at :1036-1044) skip deployed forms unless the army mode changes, so the AI does not
-  pack and re-anchor an Outrigger every few seconds.
+  pack and re-anchor a Jackrig every few seconds.
 - **Support units** (`support: true`): in an army they get a plain `move` to the army centre snapped to the 4-tile
   grid (as the retreat code does, ai.js:1325), re-issued only when the snapped point changes, with a 3-tile leash
   instead of attack-move (attack-move would engage anything in sight and walk the caster to the front). There are
@@ -981,7 +981,7 @@ for the rest.
   doctrine (rule 7). The M5 and M7 ai-micro cases cover both.
 - **Research-changed stats:** `tactics()` reads range and speed through `e.T`, not the import-time `F` table.
 - **Automatic and passive abilities need no AI code:** Weld, Refrain, Sapflow, Field Dock, Covering Light, Burrs,
-  Drain, Ring, Outrigger switching and Shed Thorns' self-cast run in the sim for everyone.
+  Drain, Ring, Jackrig switching and Shed Thorns' self-cast run in the sim for everyone.
 - **Building tier 3:** `structures()` (ai.js:491-574) gains a tech step that builds `FACTIONS[f].t3` when the tier
   conditions hold (7.2). Today it builds only the opening list, supply, extractors, towers, hubs and producers.
 - **Training:** a cheap exported `trainBlock(game, seat, type)` (tech setting, `limit`) is used by `trainArmy`
@@ -990,7 +990,7 @@ for the rest.
 - **Research:** `research()` (:775-789) tries `lv.res` keys only at the structure named by the key's `at`, reads
   `pl.up[key] || 0`, and uses `canResearch`.
 - **Production** (`FX[f].mix`, reactive weights like today's `aa` and `arm`):
-  - Outrigger, Burrback and Lodestar scale with enemy air value.
+  - Jackrig, Burrback and Lodestar scale with enemy air value.
   - Carillon scales with enemy light melee supply.
   - Grafter scales with the enemy's armoured and repairable share.
   - Cantor scales with enemy regenerating value.
@@ -1022,7 +1022,7 @@ for the rest.
 | Roster | **Classic** in every game (today's units, W/A I-II); plays and hashes exactly as now | tier-2.5 units from about 6:00; tier 3 after 2 bases, or from 10:00 with a bank of at least 300/250 (as built since the M3 completeness pass: neither before 10:00, `t3Hubs`) | tier-2.5 units in the mix from tier 2; tier 3 after 2 bases or about 9:00 when even or ahead; a pinnacle from about 11:00 |
 | Aimed spells | none | `casts: 1`. Every 2 s, on the army's front unit only, cast at the biggest cluster if above a threshold: Rotsap and Shatter Tone at 4+ armed enemies in the radius; Brace at 4+ own units within reach of enemy blast weapons; Broadside at 5+ units or 2 structures; Flare at 300+ light value within 3 tiles. At most one cast per army every 8 s | `casts: 2`, in `tactics()` with the existing per-unit hash query. Picks the point covering the most `pow` (candidates are enemy positions in range). Brace where enemy blasts are aimed, Shatter Tone on the highest regeneration and drain value, Rotsap weighted to armour and repair. Never casts on a group already affected |
 | Information limits (Normal and Hard) | — | casts only at points within the sight of one of its own units | the same, and dodging below |
-| Modes | Outrigger switching only (in the sim) | Heliostat unfolds when an enemy structure is within 11 tiles and the army attacks it; folds when none is | leapfrog: Heliostats unfold behind the line and fold when the front moves 6 tiles. Breakers hold 1 tile outside enemy reach and step back from units inside 3 tiles |
+| Modes | Jackrig switching only (in the sim) | Heliostat unfolds when an enemy structure is within 11 tiles and the army attacks it; folds when none is | leapfrog: Heliostats unfold behind the line and fold when the front moves 6 tiles. Breakers hold 1 tile outside enemy reach and step back from units inside 3 tiles |
 | Dodging | — | — | `dodge: 1`. Only damaging markers (delayed hits, brambles), never status spells (Rotsap, Shatter Tone). Only markers within the sight of one of its own units. A hit is acted on only once it has existed 12 ticks, on the next AI think (so 12-21 ticks of reaction). At most half of its units inside a marker step out (those nearest the edge, ties lowest id). A 1.25 s Breaker shell is dodgeable by some; a 0.75 s shell (Fast Fuses) is not. Focuses Seared and Rotted targets (`worth()` reads effective armour) |
 | Research | w1, a1, w2, a2 | + w3, a3 and one faction research once tier 3 is up | + all faction research, in the order of its army mix (as built: `resMix`, the item improving the most army value first) |
 
@@ -1052,7 +1052,7 @@ can be read from M3 on.
 | Slot | 0 | 1 | 2 | 3 | 4 | 5 | 6 |
 |---|---|---|---|---|---|---|---|
 | Key | M | S | H | A | **D** | **Q** | **E** |
-| Button | Move | Stop | Hold | Attack | Deploy / Pack (Outrigger, Heliostat) | aimed spell (Brace, Rotsap, Shatter Tone) | pinnacle power (Broadside, Shed Thorns, Flare) |
+| Button | Move | Stop | Hold | Attack | Deploy / Pack (Jackrig, Heliostat) | aimed spell (Brace, Rotsap, Shatter Tone) | pinnacle power (Broadside, Shed Thorns, Flare) |
 
 - **Slot 8 (key P) is reserved for Patrol** on every unit card (`AUTOMATION.md` 6, built in phase A1; a first click
   on a friendly makes it Guard, so one button serves both). No Deep Tier ability may use slot 8 or key P on a unit
@@ -1084,7 +1084,7 @@ can be read from M3 on.
   does today.
 - **E (self) and D:** act at once. Shift+D after a move queues the deploy at the destination.
 - **Shift** queues a cast after current orders. A second press casts with the next ready caster.
-- **Alt** (tower rings today) also shows the rings of deployed Outriggers and Heliostats in sight.
+- **Alt** (tower rings today) also shows the rings of deployed Jackrigs and Heliostats in sight.
 
 ### 8.3 Touch (`TOUCH.md` 3.3, 3.4, 4.3)
 
@@ -1150,7 +1150,7 @@ before its tip. Story text goes only in `story.js`.
 |---|---|---|---|
 | Act 1 (west ring) | nothing new | — | nothing new |
 | Act 2 card (first middle system held) | **Fitter** | Board dispatch: "Field fitters assigned." Varga: "They weld anything that leaks oil." | Bloom ≥ 1: Grafters join the brood mixes |
-| Wren Hold relieved, or turn 7 at the latest | **Outrigger** | Strand: "We kept the Wasps off with anchored flak. Take the rigs." The turn-7 fallback means no route locks it out | Bloom ≥ 2: Burrbacks |
+| Wren Hold relieved, or turn 7 at the latest | **Jackrig** | Strand: "We kept the Wasps off with anchored flak. Take the rigs." The turn-7 fallback means no route locks it out | Bloom ≥ 2: Burrbacks |
 | Act 3 card (first approach held) | **Crane Hall + Breaker** | Hale ships siege kits "for the Throat", which fits his Wellspring motive | Fortress systems (The Narrows, Marrow Gate) field Sowers |
 | Lantern Shoal in supply (the Foundry row of 4.4) | **Dockbarge** trainable | The Long Haul releases its dock-barge | — |
 | Deepbriar (the finale) | one Dockbarge pre-placed if Board favour ≥ 2 | Hale's last "asset" | **Rootmaw**, Old Marrow's guardian, scaled by difficulty: Easy one Rootmaw and no automatic Shed Thorns; Normal one plus one per Gathering turn, at most 2; Hard the same |
@@ -1173,7 +1173,7 @@ before its tip. Story text goes only in `story.js`.
 
 1. First caster trained: "Fitters weld machines on their own. Q (or tap Brace): halve blast damage in an area."
 2. First marker seen: "A dashed ring is incoming fire. Move out before it lands."
-3. First Outrigger: "Anchors itself when flyers come. It cannot shoot ground while anchored."
+3. First Jackrig: "Anchors itself when flyers come. It cannot shoot ground while anchored."
 4. First enemy brambles: "Thorn brambles grind whatever stays inside. Step out."
 5. First Seared unit: "Seared: no regeneration or shield recharge for a few seconds."
 6. First Rotted unit: "Rotted: weaker armour, and repairs work at half speed."
@@ -1289,7 +1289,7 @@ host that is several hours per run. Budget 2-4 runs per content milestone.
 | **M2. Hard close-range tactics** (S-M) | melee target choice in `tactics()` (BACKLOG) | yes | re-record Hard | `ai-micro` cases for melee | Hard vs Hard Thornkin pairings within 30-70 % on totals; Hard vs Normal unchanged or better; Deepbriar `campaignsim` rows re-run and recorded (7.3) |
 | **M3. Tier 3 and research** (M) | Crane Hall (trains nothing yet), Taproot, Lens Garden; w3/a3; research for existing units (Long Barrels, Afterburners, Wing Membranes, Bark Hide, Resonant Shields, Skysail Facets); the Advanced build page; the Tech control shown as "Deep Tier (preview)" | yes | Classic identical; Deep recorded | data (reachability through research), card-slots (build pages), research tests, determinism script researches everything | standard gate in Deep; the AI researches w3/a3 in ≥ 50 % of games longer than 14 min |
 | **M4. Casters and abilities** (M-L) | energy; statuses (Slow, Braced, Rotted, Seared, Mend); `cast` command and order; auras; automatic abilities on cooldown; Fitter, Grafter, Cantor; Deep Chorus; card slots 4-6 and trait lines; touch two-step cast state; Normal and Hard casting rules with information limits | yes | Classic identical; Deep re-recorded | new `abilities.test.js` (castBlock reasons, smart-cast choice by distance then id, no double pick within a turn, `Object.hasOwn`, energy, cooldowns, queueing, re-check at cast time, events inside the step); combat (status maths, blast definition, Rotted repair, Seared lets repair through); card-slots for mixed and worker selections; gestures and input-mode tests; e2e mouse and touch cast | standard gate; casters trained in ≥ 60 % of Deep games reaching 10 min; Hard's aimed casts ≥ 60 % of the casts its casters could afford (1 + floor(energy earned / 75) per caster, from `aimatch -v`); Normal casts each spell ≥ 1 per game where its caster lives 2 minutes |
-| **M5. Utility units** (S-M) | type swap and deployed-form behaviour; Outrigger (automatic switching), Burrback (Burrs), Carillon (Ring); Quick Anchors, Clinging Burrs | yes | Classic identical; Deep re-recorded | deploy and pack (supply, hp, `e.t` hash, pack-first keeps the queue, no push, no chase, no leash, Hold freezes the form), on-hit slow, nova falloff; AI idle loops skip deployed forms; unit-art | standard gate; Carillon trained in ≥ 40 % of Lumen-vs-Thornkin games reaching 10 min and ≤ 25 % of Lumen army value in any pairing |
+| **M5. Utility units** (S-M) | type swap and deployed-form behaviour; Jackrig (automatic switching), Burrback (Burrs), Carillon (Ring); Quick Anchors, Clinging Burrs | yes | Classic identical; Deep re-recorded | deploy and pack (supply, hp, `e.t` hash, pack-first keeps the queue, no push, no chase, no leash, Hold freezes the form), on-hit slow, nova falloff; AI idle loops skip deployed forms; unit-art | standard gate; Carillon trained in ≥ 40 % of Lumen-vs-Thornkin games reaching 10 min and ≤ 25 % of Lumen army value in any pairing |
 | **M6. Siege** (M) | delayed hits, zones, Shaken, worker half-damage; Breaker, Sower, Heliostat; Fast Fuses, Deep Roots, Swift Unfolding; Hard dodging | yes | Classic identical; Deep re-recorded | dodging delayed hits (reaction, half cap, vision), zone order-independence, minimum range for every order kind, a tower-line lab with Engineers repairing (3 siege units destroy a 4-turret line from outside its reach); an ai-micro lab measuring Hard's dodge rate | standard gate; timeouts below the baseline; games over 14 min shorter on average; no siege unit beats an equal-value mobile army in an open-ground lab; tier-3 adoption gate |
 | **M7. Pinnacles** (M) | Dockbarge (Field Dock, Broadside) at the Crane Hall, Rootmaw (Drain, Shed Thorns), Lodestar (Covering Light, Flare); air radius 1.0; `limit`; capital repair cap | yes | Classic identical; Deep re-recorded | capitals (air radius, separation, limit counted at command time, repair cap, Drain blocked by Seared, cover only when settled, cover hand-over at 0 shields, Broadside marker and dodge); a Rootmaw lab against Walkers and Lancers with drain and Shed Thorns on; `ai.test`: each faction's Hard trains every new unit at least once in 8 games (an M4 caster only in pairings where its aimed spell has a target, 7.1) and uses each manual ability | standard gate; pinnacles ≤ 40 % of army value at game end on average; when only one side builds a pinnacle, that side wins ≤ 75 %; 8-player and stress gates. After M7 the lobby default may switch (decision 10) |
 | **M8. Campaign pass** (L, about the campaign's own size). **Replaced by Chapter 2** (`docs/CHAPTER2.md`, 12.2): Chapter 1 stays Classic | 9.2 unlocks (seat roster grants), story lines, tips, enemy rosters by Bloom and doctrine, save migration | yes | campaign rows re-recorded | campaign-setup, teaching order, story, tips and store (migration) tests | `CAMPAIGN.md` 9.3 and 9.5 rerun; threat marks within one band in ≥ 95 % of battles |
@@ -1610,7 +1610,7 @@ host that is several hours per run. Budget 2-4 runs per content milestone.
     +15 %); `game8` shots +33 % from 16 more units, while the same scene with the Classic roster renders as fast as
     before (`game8-classic`, new). Both are open with the clash gate's method for M7 (`BACKLOG.md`).
 - **M5 (2026-12-24): utility units.** Built:
-  - *Sim and data:* the Outrigger (`f_outrig`, Foundry, needs the Armory) and its anchored form (`f_outrig_d`,
+  - *Sim and data:* the Jackrig (`f_outrig`, Foundry, needs the Armory) and its anchored form (`f_outrig_d`,
     `trainable: false`, `formCode` 1, speed 0), the Burrback (`t_burr`, Spawning Den, needs the Mutation Pool) and the
     Carillon (`l_carillon`, Resonator), all with the plan's numbers (4.1-4.3), `deep: 2` and last in their producer's
     list; Quick Anchors (`f_anchor`, Armory, needs the Foundry: `mode.time` 0.75 s) and Clinging Burrs (`t_cling`,
@@ -1621,16 +1621,16 @@ host that is several hours per run. Budget 2-4 runs per content milestone.
     `mode` events. A deployed form behaves like Hold (`game.js` `deployedOrder`: fires only in reach, never chases or
     leashes, pushes and is not pushed) and every order it cannot carry out where it stands gets a pack in front of
     it with the rest of the queue kept; `attack` and `smart` take a target only the mobile form can hit
-    (`orderHits`). The Outrigger's automatic switching (`autoMode`, `anchorThreats`: armed enemy air within 12 tiles
+    (`orderHits`). The Jackrig's automatic switching (`autoMode`, `anchorThreats`: armed enemy air within 12 tiles
     and no armed enemy ground unit within 5, or the other way round), only with no orders and no target. Burrs
     (`weapon.onHit`, `applySlow`: strongest wins) and the Ring (`weapon.nova`, `game.js` `ring`: id order, full within
     1.5 tiles, half beyond, blast, workers half without the light bonus). Passives `anchor`, `burrs`, `ring` (kind
     `'passive'`) are trait lines.
-  - *Automation (`AUTOMATION.md` 9, M5 row):* pack first for patrol and guard; a mobile Outrigger on patrol anchors
+  - *Automation (`AUTOMATION.md` 9, M5 row):* pack first for patrol and guard; a mobile Jackrig on patrol anchors
     when flyers come (`patrolAnchor`), stays while one was near in the last 3 s (`anchoredPatrol`), then packs and
     resumes the leg; status lines "Patrolling · anchoring (air)", "Patrolling · anchored (air)" and "... · packing".
   - *Computer players (7.1):* `FX[f].util`, weight 30 while it has fewer than wanted (`utilWeight`, `UTIL`): the
-    Outrigger one per 4 supply of enemy flyers (at most 4, 25 % of the army), the Burrback one per 3 (at most 6,
+    Jackrig one per 4 supply of enemy flyers (at most 4, 25 % of the army), the Burrback one per 3 (at most 6,
     30 %), the Carillon one per 10 supply of enemy light melee units (at most 4, 20 %); both forms count as one type
     (`MOBILE`); `utility()` anchors on the sim's own test and packs 3 s after the last flyer; the army's idle loops
     (sendHome, reinforcement, staging, defend's idle units, holdHome) pass deployed units over (`F.form`), Hard's
@@ -1640,14 +1640,14 @@ host that is several hours per run. Budget 2-4 runs per content milestone.
     form it switches to with a turning-arrows badge), holding D or hovering or holding the button shows each selected
     mobile unit's anchored reach dashed (`play.js` `deployPeek`, `render.js`), Alt adds the rings of every anchored
     unit in sight, a switch draws a filling steel ring (`casting.js`) and "Anchoring: 1 s" on the cards (`hud.js`),
-    unit descriptions and research texts, the How to play unit reference (anchored form "Needs: Outrigger,
+    unit descriptions and research texts, the How to play unit reference (anchored form "Needs: Jackrig,
     anchored") and a controls row. Art (`art-units.js`): a long tracked crane cab with folded legs and drum, the
     anchored rig on four splayed legs with a raised four-barrel flak drum, a round Burrback studded with seed burrs
     and a tail club, a three-legged Carillon with a pearl dome and three crystal bells; effects `flak`, `burr` (a
     cached tumbling seed), `chime` (cached gold rings out to the nova radius), the switch's dust. Gallery scenes
     `utility`, `utility-far`, `utility-live`.
   - *Tooling:* `aimatch` prints a utility table (trained in seat-games reaching 10 minutes, share of army value from
-    6:00, the Outrigger's anchorings); `stress.mjs --utility N` (the weighted M5 run is `--casters 2 --utility 3`).
+    6:00, the Jackrig's anchorings); `stress.mjs --utility N` (the weighted M5 run is `--casters 2 --utility 3`).
   - *Tests:* `utility.test.js` (13), the M5 determinism fight, a resume with switches, the switch relayed by
     `RoomHub`, two `ai-micro` cases, research slots, the blast list; e2e "deploy by keyboard and mouse" and "touch:
     deploy" on a phone (both orientations) and an iPad.
@@ -1664,6 +1664,27 @@ host that is several hours per run. Budget 2-4 runs per content milestone.
     (gate 15 %; M4's weighted roster +12 to +20 % in the same rounds)**, open with the clash gate for M7; Classic
     within noise. Shots: the Classic scenes within the noise of a busy host.
   - *Names (13):* checked from knowledge (the web search was unavailable); no collision found, no rename.
+- **M5 completeness pass (2026-12-24, `BALANCE.md` 15.1, `TEST_PLAN.md` "M5 completeness pass").** Checked item by
+  item against this section, 3.10, 4.1-4.3, 7.1, 8 and `AUTOMATION.md` 2.2 and 9. Fixed:
+  - *Pushed while anchored:* `mobility()` read only the order, so an anchored Jackrig firing from an attack order, or
+    standing anchored on patrol, was shoved aside by friends walking through it (3.10 "they push and are not
+    pushed"). Test added.
+  - *A held D switched again on every key repeat:* after the 2 s anchoring the button read Pack and the repeats packed
+    the units (and flooded the command limit online). Key repeats of D are ignored while slot 4 is the switch (e2e).
+  - *Shift+D behind Hold, Patrol or Guard never ran* (queued behind an order that never ends); it now goes in front
+    of it, as a queued cast does (M4), so a Holding unit switches and holds again. Test added.
+  - *The Ring's pale gold* was not checked by `palette.test.js` (8.4) and failed it (0.072 from the yellow player
+    colour, 0.053 from Seared); it is now `#ffd296`, tested.
+  - *Name:* "Outrigger" is a Battle for Wesnoth unit; the Forge utility unit is now the **Jackrig** (13; internal ids
+    kept). The other M5 names were searched one by one: no collision.
+  - *Added:* `REQUIREMENTS.md` G16; an `ai-micro` case for the Carillon under the Hard melee rule (7.1, "the M5 and
+    M7 ai-micro cases cover both"); e2e: a touch hold on Anchor shows the anchored reach and switches nothing (8.3).
+  - *Gates re-run:* Classic identical again (362 `aimatch --hash` games, 26 Chapter 1 battles, `campaignsim odds`,
+    against `5a52fc3`); a Deep Tier hash sample (288 games, Normal and Hard) identical to `a371d8d`, so the M5 balance
+    gates stand; Carillon in the Normal Lumen mirror 5-8 % of army value (gate 25 %). The named small-map Hard
+    Thornkin item: the last two BACKLOG candidates measured (Cantor focus from range: worse; a 2 s Hard cast spacing:
+    4 of 18 cells outside but casts 54 %, under the 60 % gate), **left for M6** with the M4 choice still open.
+    Glass Verge Thornkin-Lumen (Normal) stays 3 points over its per-cell gate. Performance: see `TEST_PLAN.md`.
 - Next: M6.
 
 **Tooling added in M0-M5:** `aimatch --hash`; the `aimatch` caster and utility tables; `stress.mjs --casters` and
@@ -1771,7 +1792,7 @@ redesign; (2) it comes from its faction's fiction; (3) its silhouette differs fr
 (4) its name is a common English word or a coined compound not tied to one game's unit.
 
 **Name checks (revision 2).** Web searches on 2026-12-22 found no unit of these names in StarCraft I/II, Warcraft III,
-Stormgate, Command & Conquer, Age of Empires, Supreme Commander, Beyond All Reason or Zero-K: Fitter, Outrigger,
+Stormgate, Command & Conquer, Age of Empires, Supreme Commander, Beyond All Reason or Zero-K: Fitter, Outrigger (now Jackrig, M5 completeness pass),
 Breaker, Dockbarge, Grafter, Burrback, Sower, Rootmaw, Cantor, Carillon, Heliostat, Lodestar, Crane Hall, Taproot,
 Lens Garden. The searches were shallow (combined queries); a final check per name is part of M3-M7 (M3's review, below).
 Names dropped in revision 2 because of real collisions: "Observatory" (a Brood War Protoss tech building), "Machine Works" (next to
@@ -1792,7 +1813,7 @@ StarCraft's swarm armour research).
 | Unit | One sentence | Why it is not a copy |
 |---|---|---|
 | **Fitter** | An infantry welder that mends machines on its own and bolts an area of allies into braced plate that halves blasts, at a speed cost | It heals machines only, on a cooldown, not people from energy, so it is not a medic. Blast-halving plate at a speed cost, cast by a crane-armed welder, is not a known kit |
-| **Outrigger** | A crane tractor that bolts its outrigger legs down into a ground-blind flak battery when flyers come | Not an air-to-ground transformer, not a walker that swaps anti-air ammo, not a siege tank: anchoring gives up all ground fire to gain anti-air. The crane rig is Forge's pump-lifting industry |
+| **Jackrig** | A crane tractor that bolts its outrigger legs down into a ground-blind flak battery when flyers come | Not an air-to-ground transformer, not a walker that swaps anti-air ammo, not a siege tank: anchoring gives up all ground fire to gain anti-air. The crane rig is Forge's pump-lifting industry |
 | **Breaker** | A slow mortar walker whose drill-charge shells land after a visible flight; strong against structures, weak against moving units, with a dead zone and no deploy | Deliberately not a tracked tank that sieges into long-range splash against armies. Generic artillery in a two-legged mortar-plant shape, from Forge mining charges |
 | **Dockbarge** | A flying repair-dock barge, built at a crane hall, that mends the machines below it, shoots ground only and calls one marked barrage | No teleport, no single big cannon shot, no launched or dropped units, not a zeppelin bomber, not built at the air producer. Its identity is the repair gantry, from the Long Haul fiction |
 | **Grafter** | A gardener-beast whose aura speeds regeneration and whose rotting sap softens armour and spoils repairs in an area | No root net, mind control, burrowing, pull, blinding cloud, larva injection or ground carpet. Armour-and-repair rot plus a regeneration aura is not a known kit |
@@ -1812,14 +1833,22 @@ Fantasy XII system, to Sapflow (internal id `quicken` unchanged); it found no ot
 Brace, the closest to a known damage-reduction area, works differently (a timed status that halves blast damage only
 and slows).
 
-**M5 review (2026-12-24).** The names built in M5 are Outrigger, Burrback, Carillon (units), Anchor and Pack (the
+**M5 review (2026-12-24).** The names built in M5 are Outrigger (now Jackrig, below), Burrback, Carillon (units), Anchor and Pack (the
 switch's two verbs), Self-anchoring, Burrs and Ring (passives), Quick Anchors and Clinging Burrs (research). The
 web search tool was unavailable for this pass (usage limit), so the check is from knowledge only and the per-name
 search of revision 2 stands: none of them is a unit, ability or research name in the reference games above. The
 nearest echoes are generic: deploy/undeploy modes and a slowing attack are genre mechanics (13, first paragraph), and
-the Outrigger is deliberately the opposite of a siege mode (anchoring gives up all ground fire for anti-air only).
+the Jackrig is deliberately the opposite of a siege mode (anchoring gives up all ground fire for anti-air only).
 "Clinging Burrs" is a plain description, not a known upgrade name. No rename needed; a web check per name stays on
 the list for the M7 review (`BACKLOG.md`).
+
+**M5 completeness pass (2026-12-24): one collision, renamed.** With the web search available again, one search per
+name: **"Outrigger" is a unit of Battle for Wesnoth** (a naval raider of its mainline unit tree; a different role, but
+the same unit name in a well-known game), so the Forge utility unit is renamed **Jackrig** (the screw jacks its legs
+stand on, and a rig; no game, unit or product of that name found), internal ids `f_outrig` and `f_outrig_d` kept, as
+the Thrasher kept `t_ravager`. The fiction keeps its "outrigger legs" (the crane term). Burrback, Carillon, Quick
+Anchors and Clinging Burrs: no game, unit or upgrade of these names found. Anchor, Pack, Self-anchoring, Burrs and
+Ring are plain words for what they do.
 
 ---
 
@@ -1840,7 +1869,7 @@ given).
 | 6 | Hard cast gate not achievable | **done.** Gate is a share of affordable casts |
 | 7 | Rootmaw counters need kiting the speeds do not allow | **done.** Speed 2.0, drain 30 %, hp 1100; hand numbers re-done; M7 lab |
 | 8 | Brace widens Forge > Thornkin | **done.** Brace halves blast damage instead of adding armour |
-| 9 | Tools widen winning matchups | **done, one part changed.** Gate forbids winning totals growing; Long Barrels +0.5; Broadside 40 to units; Thick Sap replaced by Bark Hide; Seared no longer stops repair or Weld; Quillhound gone. Changed: the Dockbarge still cannot hit air (two weapons are out of scope, 3.13); Forge's answer to the Lodestar is Outriggers under the Field Dock. Resonant Shields kept, left to the gate |
+| 9 | Tools widen winning matchups | **done, one part changed.** Gate forbids winning totals growing; Long Barrels +0.5; Broadside 40 to units; Thick Sap replaced by Bark Hide; Seared no longer stops repair or Weld; Quillhound gone. Changed: the Dockbarge still cannot hit air (two weapons are out of scope, 3.13); Forge's answer to the Lodestar is Jackrigs under the Field Dock. Resonant Shields kept, left to the gate |
 | 10 | Thornkin has no anti-sustain | **done.** Rotted halves repair, Weld, Mend and Field Dock |
 | 11 | Air capitals and area powers wipe worker lines | **done.** Workers take half from new area sources, no light bonus on workers, worker alert |
 | 12 | Hard dodging and casting superhuman | **done.** Vision limit, 12-tick reaction on the AI cadence, half cap, no status-spell dodging, casts only at seen points, dodge-rate lab |
@@ -1848,7 +1877,7 @@ given).
 | 14 | Reserve rule makes healing invisible | **done.** Reserve rule removed; automatic abilities use cooldowns, no energy |
 | 15 | Ironclad fills the Battlecruiser slot; name used | **done.** Renamed Dockbarge (Gantry rejected: Supreme Commander 2); trained at the Crane Hall; the ground option stays decision 3 |
 | 16 | Lodestar close to the Mothership; hand-over undefined | **done.** Cover only while settled; limit is a shared pinnacle rule; hand-over defined |
-| 17 | Outrigger self-anchoring traps players | **done.** Anchors only with air near and no ground threat; packs against ground; Hold freezes the form |
+| 17 | Jackrig self-anchoring traps players | **done.** Anchors only with air near and no ground threat; packs against ground; Hold freezes the form |
 | 18 | Carillon dead weight | **done.** Trigger 2.5, ring 3 with full damage within 1.5; niche accepted and its adoption gated |
 | 19 | "Breaker needs a spotter" is wrong | **done.** Spotter fiction dropped; sight ≥ range rule; Spotter Optics replaced by Fast Fuses |
 | 20 | Borderline roles (Rootmaw, Carillon, Refrain) | **done** as a note: signatures kept strong; Rootmaw slowed |

@@ -24,6 +24,8 @@ const WIND_X = 0.85;
 const WIND_Y = -0.25;
 
 // faction palettes ('r,g,b')
+/** the Carillon's Ring colour (docs/ADVANCED.md 8.4: pale gold, clear of the player colours, accents and statuses) */
+export const BELL = '#ffd296';
 const C = {
   tracer: '255,214,140', fireLight: '255,190,90', flash: '255,226,170', spark: '255,196,110',
   acid: '178,236,64', amber: '255,186,64',
@@ -31,8 +33,9 @@ const C = {
   shield: '120,220,255',
   // Deep Tier casts (docs/ADVANCED.md 8.4): steel grey Brace, sap green Rotsap, white-gold Shatter Tone, weld orange
   steel: '186,196,208', sap: '150,184,60', gold: '255,240,184', weld: '255,170,80',
-  // the utility units (M5): the Carillon's Ring, a warm pale bell gold; the Burrback's burr dust
-  bell: '255,222,150', burr: '176,140,80',
+  // the utility units (M5): the Carillon's Ring, a warm pale bell gold (BELL, checked in palette.test.js); the
+  // Burrback's burr dust
+  bell: '255,210,150', burr: '176,140,80',
 };
 
 /** the light of each faction's salvage: torch sparks, amber sap, teal crystal */
@@ -231,7 +234,7 @@ export class Effects {
         this.addFx({ ...base, k: 'beam', t0: now, dur: 140, w: 0.45, seed: rnd() * 1e6 | 0 });
         this.later(now + 25, () => this.impact({ ...base, tx: this.liveX(base), ty: this.liveY(base), k: 'beam', w: 0.45 }, 'beam', now + 25));
         break;
-      // the utility units (Deep Tier M5): the anchored Outrigger's flak, the Burrback's burr, the Carillon's Ring
+      // the utility units (Deep Tier M5): the anchored Jackrig's flak, the Burrback's burr, the Carillon's Ring
       case 'flak':
         this.addFx({ k: 'muzzle', x: sx, y: sy, h: TILE * 0.35, ang, t0: now, dur: 70, size: 0.7, top: true });
         this.addFx({ ...base, sh: TILE * 0.35, k: 'tracer', t0: now, dur: Math.max(60, (dist / 34) * 1000), len: 0.7, lw: 1.4, hit: 'flak' });

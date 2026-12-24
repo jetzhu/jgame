@@ -1638,9 +1638,9 @@ function holdFire(game, e) {
 }
 
 /**
- * Order o at the front of a deployed form's queue (speed 0: an anchored Outrigger; docs/ADVANCED.md 3.10). Hold, a
+ * Order o at the front of a deployed form's queue (speed 0: an anchored Jackrig; docs/ADVANCED.md 3.10). Hold, a
  * form switch and a cast run as usual (false). An attack on a target it can hit in weapon range fires as Hold does. An anchored
- * Outrigger on patrol stays anchored while flyers are near (docs/AUTOMATION.md 2.2). Anything it cannot carry out
+ * Jackrig on patrol stays anchored while flyers are near (docs/AUTOMATION.md 2.2). Anything it cannot carry out
  * where it stands (move, attack-move, patrol, guard, an attack out of reach) gets a pack in front of it, and the
  * order stays behind: "pack, then move", with the rest of the queue kept. True when handled here.
  */
@@ -1651,7 +1651,7 @@ function deployedOrder(game, e, o) {
       const t = entity(game, o.target);
       if (!t) { nextOrder(e); return true; }
       // in reach of the deployed weapon: fire from here; a target only the other form can hit (a ground unit for an
-      // anchored Outrigger) or one out of reach: pack first, then the attack
+      // anchored Jackrig) or one out of reach: pack first, then the attack
       if (canHit(e, t) && !outRange(e, t, e.T.weapon)) { e.target = t.id; if (e.cd === 0) fire(game, e, t); return true; }
       break;
     }
@@ -1679,7 +1679,7 @@ function nextOrder(e) {
 
 function idle(game, e) {
   const T = e.T;
-  // the Outrigger's automatic switching (docs/ADVANCED.md 4.1; Hold is an order, so it freezes the form)
+  // the Jackrig's automatic switching (docs/ADVANCED.md 4.1; Hold is an order, so it freezes the form)
   if (T.mode && T.mode.auto && autoMode(game, e)) return;
   if (!T.weapon || isWorker(e)) {
     // the setting "Idle Engineers repair nearby" (docs/AUTOMATION.md 3.1): off unless the player turned it on
@@ -1907,6 +1907,9 @@ function mobility(e) {
   if (!o) return e.T.speed ? 1 : 0; // an idle deployed form (speed 0) pushes and is not pushed (3.10)
   if (o.k === 'hold' || o.k === 'mode') return 0; // ... nor is a unit switching forms
   if (o.k === 'build' && o.site) return 0;
+  // ... nor a deployed form firing from an attack order or anchored on patrol, the only other orders it keeps in front
+  // (deployedOrder packs it for every other one); read only for those two, so the crowd's usual orders pay nothing
+  if ((o.k === 'attack' || o.k === 'patrol') && !e.T.speed) return 0;
   if ((o.k === 'attack' || o.k === 'amove') && e.target && e.cd > 0) return 1; // firing units yield a little
   return 2;
 }

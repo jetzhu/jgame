@@ -357,7 +357,7 @@ test('queued orders run in sequence (shift)', () => {
 test('blast (docs/ADVANCED.md 3.6, Deep Tier M4): a weapon with splash and at least 2 tiles of reach; Braced halves it, never a melee cleave', async () => {
   const { BLAST } = await import('../src/sim/abilities.js');
   const blast = Object.values(TYPES).filter((T) => T.weapon && T.weapon.splash && T.weapon.range >= 2 * TILE).map((T) => T.id).sort();
-  // (M5: the anchored Outrigger's flak is blast too, but it hits only flyers, which are never Braced)
+  // (M5: the anchored Jackrig's flak is blast too, but it hits only flyers, which are never Braced)
   assert.deepEqual(blast, ['f_gren', 'f_outrig_d', 'l_strider'], 'the Grenadier and the Strider are the blast weapons (the Thrasher cleave is not)');
   assert.equal(BLAST, 1);
   // a Braced Rifleman takes half a Grenadier shell, a Braced Skitter the whole of a Thrasher bite

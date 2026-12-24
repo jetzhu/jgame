@@ -622,7 +622,7 @@ are one tap away: Stop on the card, Clear on the rail, or a new order.
   worker card and no spell. Automatic abilities have no button: they are trait lines in the info and hold cards
   ("Weld: ..."), with the caster's energy ("Energy 75 / 150") and the statuses on the unit ("Braced 8 s").
 - **Deploy button** (Deep Tier M5): slot 4 (D), between Attack and the spell, the picture of the form the unit
-  switches to with a turning-arrows badge. The utility units' passives (Burrs, Ring, the Outrigger's
+  switches to with a turning-arrows badge. The utility units' passives (Burrs, Ring, the Jackrig's
   Self-anchoring) are trait lines, and a switch in progress shows "Anchoring: 1 s" in the cards and a ring filling
   round the unit on the map.
 

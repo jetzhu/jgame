@@ -43,7 +43,7 @@ export const DESC = {
   l_hub: 'Main base. Forms Motes; workers drop off resources here. +15 supply.',
   f_supply: '+10 supply.', t_supply: '+10 supply.', l_supply: '+10 supply.',
   f_extract: 'Build on a flux vent so workers can gather flux.', t_extract: 'Build on a flux vent so workers can gather flux.', l_extract: 'Build on a flux vent so workers can gather flux.',
-  f_barracks: 'Trains Riflemen and Grenadiers (in Deep Tier also Fitters, once an Armory stands).', f_armory: 'Researches weapon and armor upgrades (in Deep Tier also Long Barrels, Afterburners and Quick Anchors). Unlocks Grenadiers (in Deep Tier also Fitters and Outriggers).', f_foundry: 'Builds Walkers (in Deep Tier also Outriggers, once an Armory stands).', f_airstrip: 'Builds Hawks.', f_turret: 'Defensive tower that hits ground and air.',
+  f_barracks: 'Trains Riflemen and Grenadiers (in Deep Tier also Fitters, once an Armory stands).', f_armory: 'Researches weapon and armor upgrades (in Deep Tier also Long Barrels, Afterburners and Quick Anchors). Unlocks Grenadiers (in Deep Tier also Fitters and Jackrigs).', f_foundry: 'Builds Walkers (in Deep Tier also Jackrigs, once an Armory stands).', f_airstrip: 'Builds Hawks.', f_turret: 'Defensive tower that hits ground and air.',
   t_den: 'Spawns Skitters and Spitters (in Deep Tier also Grafters and Burrbacks, once a Mutation Pool stands).', t_pool: 'Evolves weapon and carapace upgrades (in Deep Tier also Wing Membranes and Clinging Burrs). Unlocks Spitters (in Deep Tier also Grafters and Burrbacks).', t_pit: 'Grows Thrashers.', t_spire: 'Grows Wasps.', t_spine: 'Defensive spine that hits ground and air. Regenerates.',
   l_sanctum: 'Forms Wardens and Lancers (in Deep Tier also Cantors, once an Archive stands).', l_archive: 'Researches weapon and shield upgrades (in Deep Tier also Resonant Shields and Deep Chorus). Unlocks Lancers (in Deep Tier also Cantors).', l_resonator: 'Forms Striders (in Deep Tier also Carillons).', l_skyloom: 'Forms Gliders.', l_obelisk: 'Defensive obelisk that hits ground and air.',
   // Deep Tier (docs/ADVANCED.md 4): the tier-3 structures; the Crane Hall builds Dockbarges in a later update
@@ -57,7 +57,7 @@ export const DESC = {
   l_cantor: 'Deep Tier. Crystal singer: Shatter Tone (Q) cracks enemies so they cannot heal.',
   // Deep Tier utility units (4.1-4.3, milestone M5)
   f_outrig: 'Deep Tier. Crane tractor with a light gun against ground units. Anchor (D) turns it into a flak battery against flyers.',
-  f_outrig_d: 'Deep Tier. Anchored Outrigger: flak that splashes flyers, bonus against armored ones. It cannot shoot ground or move; Pack (D).',
+  f_outrig_d: 'Deep Tier. Anchored Jackrig: flak that splashes flyers, bonus against armored ones. It cannot shoot ground or move; Pack (D).',
   t_burr: 'Deep Tier. Quick beast that flicks hooked burrs at ground and air units, slowing them. Regenerates.',
   l_carillon: 'Deep Tier. Squat bell walker: every hit rings out round it, striking every enemy ground unit nearby.',
 };

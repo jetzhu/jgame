@@ -458,7 +458,7 @@ export function patrolStep(game, e, o) {
     }
     if (o.s === 1) o.s = o.ex ? 2 : 0;
   }
-  // a mobile Outrigger stops and anchors when flyers come (2.2; the anchored form packs 3 s after they left, game.js)
+  // a mobile Jackrig stops and anchors when flyers come (2.2; the anchored form packs 3 s after they left, game.js)
   if (e.T.mode && e.T.mode.auto && patrolAnchor(game, e, o)) return;
   if (armed) {
     const returning = o.s === 2;

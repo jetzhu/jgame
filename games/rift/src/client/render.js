@@ -628,7 +628,7 @@ export class Renderer {
       towers = knownTowers(this.game, { seat: view.seat, allies: view.allies, all: !!view.showAll || !vis, visibleAt: (x, y) => vis.visibleAt(x, y), memory: vis && vis.memory });
     }
     if (wantAlt && this.game.tech === 'deep') {
-      // deployed units (Deep Tier M5: the anchored Outrigger) act as towers while they stand: their rings too, for
+      // deployed units (Deep Tier M5: the anchored Jackrig) act as towers while they stand: their rings too, for
       // the ones drawn (seen) now
       for (const [e, x, y] of list) {
         if (drawn.has(e.id) || TYPES[e.t].trainable !== false) continue;

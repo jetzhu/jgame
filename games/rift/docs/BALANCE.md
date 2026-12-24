@@ -926,20 +926,20 @@ has no caster).
 
 ## 15. Utility units (ADVANCED.md M5, 2026-12-24)
 
-M5 adds one utility unit per faction (Outrigger, Burrback, Carillon), the form switch (Anchor and Pack) and the
+M5 adds one utility unit per faction (Jackrig, Burrback, Carillon), the form switch (Anchor and Pack) and the
 research Quick Anchors and Clinging Burrs, with the plan's numbers (`ADVANCED.md` 4.1-4.3; no unit number was
 changed). Classic is unchanged: the 362 `aimatch --hash` games, the 26 Chapter 1 battles and a `campaignsim odds`
 sample print the same text as the pre-M5 tree `5a52fc3` (`TEST_PLAN.md` "M5 results"). Every run below is
 `--tech deep --maps two`, nice, `--jobs 2` or less, against the Classic baseline of section 8 and the M4 review's
 numbers (14.2).
 
-**First version** (the computer trains its utility unit at weight 30 while it has fewer than wanted: Outrigger and
+**First version** (the computer trains its utility unit at weight 30 while it has fewer than wanted: Jackrig and
 Burrback one per 4 and 3 supply of enemy flyers, at most 4 and 6, the Carillon one per 6 points of enemy light ground
 units with melee counted twice, at most 4; never past 25, 30 and 20 % of the army's supply). Normal vs Normal, seeds
 1-24, 864 games: Forge-Thornkin 152-130 **54 %**, Forge-Lumen 206-82 **72 %**, Thornkin-Lumen 189-97 **66 %** (M4: 54,
 49, 46 %). Normal Lumen trained Carillons in every game that reached 10 minutes (285 of 285 against Forge, 282 of 282
 against Thornkin, 15 % of its army value): against Riflemen and Spitters, light units that outrange a 2.5-tile ring,
-they cost Lumen 20 points. The Outrigger and the Burrback were trained in 2-15 % of games (only against a real air
+they cost Lumen 20 points. The Jackrig and the Burrback were trained in 2-15 % of games (only against a real air
 force) and moved nothing. **Not met.**
 
 **What moved it** (scratch runs; a 48-game cell moves by about 7 points from noise alone, a 96-game cell by about 5):
@@ -967,7 +967,7 @@ Hard Thornkin fields no Skitters (its mix has none) and few flyers, so in Hard v
 
 **Changes** (all measured, none by hand): the Carillon's work is enemy light **melee** supply, not light ground
 supply (`ai.js` `foeSwarm`, as `ADVANCED.md` 7.1 asks), and the computer wants one per **10** of it (from 6), at most
-4. Outrigger and Burrback as in the first version.
+4. Jackrig and Burrback as in the first version.
 
 **Gate: Normal vs Normal, final code** (`--all normal --mixed --maps two --seeds 1-24 --tech deep`, 864 games; Classic
 baseline of section 4 in brackets, M4 review after the slash):
@@ -990,7 +990,7 @@ baseline of section 4 in brackets, M4 review after the slash):
   Forge-Lumen (35 %), Tallow Drift Forge-Lumen (67 %), Glass Verge Thornkin-Lumen (33 %). Their seeds 25-48:
   Forge 30-13 (5), Forge 24-22 (2), Forge 32-16, Thornkin 19-29; over seeds 1-48 **67 %, 44 %, 67 % and 36 %** against
   Classic's 61, 53, 61 and 51 % over the same seeds (10.1): 6, 3, 6 and **13** points further. The first three are
-  met at 96 games (they are M4's games: no Lumen Carillon against Forge, the Outrigger in 14 % of Forge games).
+  met at 96 games (they are M4's games: no Lumen Carillon against Forge, the Jackrig in 14 % of Forge games).
   **Glass Verge Thornkin-Lumen is not met by 3 points:** 36 % over seeds 1-48 (M4: 42 %). Without the Carillon the
   same 96 games give 42 %, so the Carillon moves this cell 6 points towards Lumen, about the noise of a 96-game cell
   (5 points), while on Tallow Drift it moves the same pairing 6 points towards Thornkin (72 against 66 %). One
@@ -1000,7 +1000,7 @@ baseline of section 4 in brackets, M4 review after the slash):
 - Timeouts 8 of 864 (0.9 %); average length 11:24 (Tallow Drift) to 12:55 (Ashen Crossing). **Met.**
 - **Carillon adoption** (the M5 gate): trained in **175 of 283** Lumen seat-games against Thornkin that reached 10
   minutes (**62 %**, gate 40 %), **1 %** of Lumen's army value from 6:00 (gate at most 25 %; it comes late, once the
-  Skitters are there), never against Forge (no light melee). **Met.** Outrigger: 40 of 285 Forge games against Lumen
+  Skitters are there), never against Forge (no light melee). **Met.** Jackrig: 40 of 285 Forge games against Lumen
   and 43 of 287 against Thornkin (14-15 %, 1 % of value, 250 anchorings, all against flyers); Burrback: 21 of 287
   against Forge and 52 of 283 against Lumen (7-18 %, under 1 %).
 - Casters unchanged: trained in 1,529 of 1,710 seat-games reaching 10 minutes (89 %); Rotsap 569/576, Shatter Tone
@@ -1009,7 +1009,7 @@ baseline of section 4 in brackets, M4 review after the slash):
 **Gate: Hard vs Hard, final code** (`--all hard --mixed --maps two --seeds 1-24 --tech deep`, 864 games): **every
 cell exactly as in the M4 review (14.2)**: Forge-Thornkin 114-171 (3) **40 %**, Forge-Lumen 187-101 **65 %**,
 Thornkin-Lumen 97-189 (2) **34 %**; Tallow Drift 23 / 81 / 10 %, Pale Ford 23 / 58 / 27 %, Ember Basin 38 / 62 / 23 %.
-Hard trains a utility unit only where it has work: an Outrigger in 1 of 125 Forge games against Lumen, a Burrback in
+Hard trains a utility unit only where it has work: a Jackrig in 1 of 125 Forge games against Lumen, a Burrback in
 3 of 58 Thornkin games against Lumen, no Carillon (Hard Thornkin fields no light melee unit). Every pairing total
 within 30-70 % (met); **6 of 18 cells outside 30-70 % (gate 5), as left open in M4** (the user's decision, 12.2:
 the small-map Hard Thornkin cells are the named gate item of the M5/M6 retune). Timeouts 5 (0.6 %). Hard's aimed casts
@@ -1036,11 +1036,39 @@ measurements above in `BACKLOG.md`.
 **Hard vs Normal, final code** (`--all hard --vs normal --maps two --seeds 1-4 --tech deep`, 432 games): Forge
 135-8 (1) **94 %**, Thornkin 126-18 **88 %**, Lumen 128-16 **89 %** (Classic 93, 87, 92; M4 review the same three);
 total 389-42 (1), 90 %. Each Hard faction no more than 5 points below its Classic number. **Met.** Hard trains its
-utility unit where it has work here: Carillons against Normal Thornkin's Skitters and in the Lumen mirror, an
-Outrigger against Normal Thornkin's Wasps (25 anchorings in one game). Hard's aimed casts 85 % of affordable.
+utility unit where it has work here: Carillons against Normal Thornkin's Skitters and in the Lumen mirror, a
+Jackrig against Normal Thornkin's Wasps (25 anchorings in one game). Hard's aimed casts 85 % of affordable.
 
 **Easy** (plays Classic in a Deep Tier game; `--all easy --vs normal` and `--vs hard`, seeds 1-2, 216 games each):
 Easy vs Normal 2-210 (4), exactly as in M4; Easy vs Hard 1-212 (3) (M4 0-212 (4)): one long game (Ashen Crossing,
 seed 2, Easy Lumen against Hard Forge, a timeout before) ends in Easy's favour at 22:46. Hard beats Easy in 212 of 213
 decided games (99.5 %, gate 95 %). **Met.** Easy's own play is unchanged (the Classic hashes, and it never trains a
 Deep Tier unit).
+
+### 15.1 M5 completeness pass (2026-12-24)
+
+No unit number and no computer rule changed. Fixes: an anchored Jackrig could be pushed while it fired from an attack
+order or stood anchored on patrol (`mobility` read only the order; now every speed-0 type has mobility 0), and a
+queued switch behind Hold never ran (it now goes in front of an endless order, as a queued cast does). The Forge
+utility unit is renamed **Jackrig** (display name; "Outrigger" is a Battle for Wesnoth unit, `ADVANCED.md` 13). None
+of this reaches a Classic game: the 362 `aimatch --hash` games, the 26 Chapter 1 battles and the `campaignsim odds`
+sample print the same text as the pre-M5 tree `5a52fc3`, and the Deep Tier hash sample (`--tech deep`, Normal and Hard,
+six maps, seeds 1-4, 288 games) prints the same text as the M5 commit `a371d8d`, so every Deep Tier gate of section 15 stands as measured there.
+
+**The named gate item again: two more candidates** (Hard vs Hard, seeds 1-24, 48 games per cell; M4 review / M5 in
+brackets):
+
+| Candidate | Tallow Drift F-T / F-L / T-L | Pale Ford F-T / F-L / T-L | Ember Basin F-T / F-L / T-L | outside 30-70 (these 9) | Hard's aimed casts |
+|---|---|---|---|---|---|
+| M5 code | 23 / 81 / 10 % | 23 / 58 / 27 % | 38 / 62 / 23 % | 6 | 63 % |
+| Hard Thornkin's ranged units look 3 tiles past their range for support casters (the BACKLOG's "focusing Cantors from range"), Thornkin-Lumen only | - / - / 10 % | - / - / 19 % | - | - | - |
+| the same, and its melee units count a caster as one they can catch | - / - / 8 % | - / - / 13 % (24 games) | - | - | - |
+| Hard cast spacing, one cast per seat every 1 s | 23 / 79 / 13 % | 23 / 58 / 23 % | 38 / 63 / 25 % | 6 | 62 % |
+| Hard cast spacing, one cast per seat every 2 s | 27 / 79 / 25 % | 31 / 58 / 33 % | 40 / 63 / 27 % | 4 | **54 %** |
+
+Focusing the Cantor from range makes Hard Thornkin worse against Lumen (its Spitters walk out of their line to reach a
+caster the Lumen army keeps behind it). The spacing trades the cells for the cast-share gate as in M4 (14.2): 1 s
+keeps the share and moves nothing, 2 s brings the 18-cell count to 4 but the share to 54 % (gate 60 %), and the cells
+it moves (Pale Ford 31 and 33 %) sit at the edge of a 48-game cell's noise. **Not met without breaking the cast-share
+gate; left for M6** with these numbers in `BACKLOG.md`, together with the user's open choice of M4 (a spacing with a
+lower cast-share gate).

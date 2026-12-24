@@ -180,7 +180,7 @@ const TRAIT_KINDS = new Set(['auto', 'aura', 'passive']);
 export const MODE_SLOT = 4, MODE_KEY = 'D';
 /**
  * The form switch of a unit selection (3.10): one button in slot 4 for every selected unit with the `mode` ability.
- * It deploys while any of them is in its mobile form ("Anchor" for the Outrigger: the type's mode.verb), else it
+ * It deploys while any of them is in its mobile form ("Anchor" for the Jackrig: the type's mode.verb), else it
  * packs ("Pack"). Shift (or Queue on touch) queues it behind the current orders. The deployed form's ring shows while
  * the button is hovered or held, or D is held (play.js deployPeek).
  */

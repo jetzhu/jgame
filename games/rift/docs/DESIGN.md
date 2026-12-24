@@ -342,21 +342,23 @@ entries linked by `mode: { to, time, auto, verb }` (the deployed one has `speed:
 12; `abilities.js` `modeStep`): it starts `e.modeUntil` (hashed, tag 0x311c), stands `time` ticks without moving or
 firing, then swaps `e.t` (hashed through `formCode`) and `e.T` (`swapType`) and posts `{k: 'mode', id, t, to | from,
 done?}`. `dir` 1 deploys, -1 packs, 0 toggles; an order whose direction is already the unit's form ends at once. A
+queued switch (Shift+D, Queue) goes behind the current orders, but in front of an endless one (Hold, Patrol, Guard),
+as a queued cast does, so a Holding unit switches and holds again in its new form. A
 new order, Stop or Hold ends a switch where it stands. A deployed form behaves like Hold (`game.js`
 `deployedOrder`): an idle one fires only within weapon range and never chases or leashes, it pushes and is not
-pushed (`mobility` 0), an attack on a target it can hit in reach fires from where it stands, and every order it cannot carry
+pushed whatever it is doing (`mobility` 0), an attack on a target it can hit in reach fires from where it stands, and every order it cannot carry
 out there (move, attack-move, an attack out of reach or on a target only the other form can hit, patrol, guard) gets
 a pack in front of it with the rest of the queue kept ("pack first"); `attack` and `smart` take a target the mobile
-form can hit (`orderHits`), so a right click on a ground unit packs an anchored Outrigger and sends it in. The Outrigger (`f_outrig` / `f_outrig_d`, Foundry, Armory) switches by itself when it has
+form can hit (`orderHits`), so a right click on a ground unit packs an anchored Jackrig and sends it in. The Jackrig (`f_outrig` / `f_outrig_d`, Foundry, Armory) switches by itself when it has
 no orders and no target (`autoMode`, every 10 ticks staggered by id; Hold is an order, so it freezes the form):
 anchors when an armed enemy flyer is within 12 tiles and no armed enemy ground unit (not a worker) within 5, packs
-the other way round (`anchorThreats`). On patrol a mobile Outrigger anchors on the same test, the patrol behind the
+the other way round (`anchorThreats`). On patrol a mobile Jackrig anchors on the same test, the patrol behind the
 switch, and the anchored one stays while a flyer was near in the last 3 s (`o.aw`, `PACK_AFTER`), then packs and
 resumes the leg (`AUTOMATION.md` 2.2). Weapons: `onHit: { status: 'slow', pct, airPct, dur }` (the Burrback's Burrs:
 the strongest slow wins) and `nova`/`novaFull` (the Carillon's Ring, `game.js` `ring`: every enemy ground unit within
 `nova` of the shooter's edge, collected and damaged in id order, full within `novaFull`, half beyond, blast damage;
 workers half and no light bonus; an aimed structure takes the shot too). Quick Anchors (`f_anchor`, Armory, needs
-the Foundry) sets the Outrigger's `mode.time` to 0.75 s; Clinging Burrs (`t_cling`, Mutation Pool) sets the
+the Foundry) sets the Jackrig's `mode.time` to 0.75 s; Clinging Burrs (`t_cling`, Mutation Pool) sets the
 Burrback's `weapon.onHit.airPct` to 50. The `mode` ability is kind `'self'` (slot 4, key D); `anchor`, `burrs` and
 `ring` are kind `'passive'` (trait lines only). The `cast` command with `ab: 'mode'` (`ids`, `dir?`, `q?`) switches
 every named own unit that has it (`selfCmd`); without `q` it replaces the orders (a switch the player ordered clears
@@ -583,10 +585,10 @@ rules a human must follow. It is a layered, script-plus-rules AI (standard for R
   Hard focus fire counts a Rotted target's lower armour (`shotOn`) and values a support caster three times as much as
   its damage and cost say (`SUPPORT_WORTH`; the M4 completeness pass, `BALANCE.md` 14.1), so it picks casters off.
 * **Utility units (Deep Tier M5, ADVANCED.md 7.1).** One per faction (`FX[f].util`), weight 30 while the army has
-  fewer than wanted (`utilWeight`, `UTIL`): the Outrigger one per 4 supply of enemy flyers (at most 4), the Burrback
+  fewer than wanted (`utilWeight`, `UTIL`): the Jackrig one per 4 supply of enemy flyers (at most 4), the Burrback
   one per 3 (at most 6), the Carillon one per 10 supply of enemy light melee units (Skitters, Wardens; `foeSwarm`,
   at most 4), and never past 25, 30 or 20 % of the army's supply; never for a governed base. Both forms count as one
-  type in the mix (`MOBILE`). `utility()` anchors a mobile Outrigger on the sim's own test (`anchorThreats`) and packs
+  type in the mix (`MOBILE`). `utility()` anchors a mobile Jackrig on the sim's own test (`anchorThreats`) and packs
   an anchored one 3 s after the last flyer left (or at once when ground units come and no flyer is near); the
   army's idle orders (sendHome, the reinforcement and staging loops, defend's idle units, holdHome) pass anchored
   units over (`F.form`), and Hard's unit tactics leave a deployed or switching unit alone. A change of mode (an

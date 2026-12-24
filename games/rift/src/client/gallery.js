@@ -21,7 +21,7 @@ const at = (t) => t * TILE + TILE / 2;
  *  winding up, units under every status, a selected Grafter's aura radius, the energy bars, a unit with two statuses
  *  and a Rotted tower; live);
  *  utility, utility-far and utility-live (Deep Tier utility units, docs/ADVANCED.md 4.1-4.3, M5: per faction a row of
- *  its utility unit in every look: the Outrigger mobile, anchored and switching (ring filling) under enemy flyers,
+ *  its utility unit in every look: the Jackrig mobile, anchored and switching (ring filling) under enemy flyers,
  *  Burrbacks with a Slowed enemy pack, Carillons in a Skitter swarm; utility-live lets them fight, for the flak,
  *  burr and Ring effects) */
 export function gallerySession(scene) {

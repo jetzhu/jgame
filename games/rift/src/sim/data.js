@@ -73,7 +73,7 @@ export const UPGRADES = {
     desc: 'Cantors hold 200 energy (from 150) and start with 100 (from 75).', effect: { types: ['l_cantor'], set: { 'energy.max': 200, 'energy.start': 100 } } },
   // milestone M5: the utility units' research
   f_anchor: { name: 'Quick Anchors', faction: 'forge', at: 'f_armory', req: ['f_foundry'], cost: { ore: 100, flux: 100 }, time: sec(50), hotkey: 'Q', deep: true,
-    desc: 'Outriggers anchor in 0.75 s (from 2 s).', effect: { types: ['f_outrig'], set: { 'mode.time': sec(0.75) } } },
+    desc: 'Jackrigs anchor in 0.75 s (from 2 s).', effect: { types: ['f_outrig'], set: { 'mode.time': sec(0.75) } } },
   t_cling: { name: 'Clinging Burrs', faction: 'thorn', at: 't_pool', req: [], cost: { ore: 100, flux: 100 }, time: sec(60), hotkey: 'C', deep: true,
     desc: 'Burrs slow air units by 50 % (from 30 %).', effect: { types: ['t_burr'], set: { 'weapon.onHit.airPct': 50 } } },
 };
@@ -91,7 +91,7 @@ export const upgradeTier = (U) => (U.tier === 3 ? 3 : U.deep ? 2 : 1);
  *   kind    'point' (aimed at the ground: the unit walks into range, winds up `cast` ticks, pays `energy`), 'auto'
  *           (the sim casts it on its cooldown `cd`, no energy), 'aura' (passive: a 12-tick status every 10 ticks),
  *           'self' (instant, no aim: the form switch `mode`, 3.10), 'passive' (a trait line only: the rule lives in
- *           the weapon or the sim, such as Burrs, Ring and the Outrigger's anchoring; milestone M5)
+ *           the weapon or the sim, such as Burrs, Ring and the Jackrig's anchoring; milestone M5)
  *   key, slot  the unit card's key and slot (aimed spells: Q in slot 5, the form switch: D in slot 4, 8.1)
  *   range   how far from the caster (sub-tiles, to the point for 'point', edge distance to a target otherwise)
  *   radius  the area of a 'point' spell (edge distance from the point)
@@ -212,7 +212,7 @@ const W = (o) => ({
 
 // Units. Deep Tier fields (docs/ADVANCED.md 4.0), inert unless set: energy { max, start, every (seconds) }, abilities
 // (ABILITIES ids), mode { to, time (seconds), auto, verb } (a form switch to type `to` taking `time`; auto: the
-// Outrigger's automatic switching, 4.1; verb: the card's button name, "Anchor" or "Pack"), trainable (false: a
+// Jackrig's automatic switching, 4.1; verb: the card's button name, "Anchor" or "Pack"), trainable (false: a
 // deployed form, never trained),
 // limit (alive plus queued per player), support (a caster the AI keeps behind its army), close (a short-reach unit
 // that Hard kites), deep (only in Deep Tier games: 2 = tier 2.5, 3 = tier 3; the AI's `tier` tune key caps it),
@@ -257,10 +257,10 @@ export const TYPES = {
     weapon: { range: 4, dmg: 4, cd: 1.0, fx: 'rivet' }, energy: { max: 150, start: 75, every: 1.25 }, abilities: ['brace', 'weld'] }),
   // Deep Tier (4.1, M5): the utility unit, a crane tractor that anchors into a flak battery (two forms, 3.10): mobile, it
   // has a ground-only cab gun; anchored, a flak drum that hits only air
-  f_outrig: u({ name: 'Outrigger', faction: 'forge', hp: 200, armor: 2, cost: { ore: 125, flux: 75 }, supply: 3, time: 30, speed: 2.6, radius: 0.55,
+  f_outrig: u({ name: 'Jackrig', faction: 'forge', hp: 200, armor: 2, cost: { ore: 125, flux: 75 }, supply: 3, time: 30, speed: 2.6, radius: 0.55,
     sight: 10, tags: ['armored', 'mech'], req: ['f_armory'], hotkey: 'O', deep: 2,
     weapon: { range: 5, dmg: 6, cd: 1.0 }, abilities: ['mode', 'anchor'], mode: { to: 'f_outrig_d', time: 2, auto: true, verb: 'Anchor' } }),
-  f_outrig_d: u({ name: 'Outrigger (anchored)', faction: 'forge', hp: 200, armor: 2, cost: { ore: 125, flux: 75 }, supply: 3, time: 30, speed: 0, radius: 0.55,
+  f_outrig_d: u({ name: 'Jackrig (anchored)', faction: 'forge', hp: 200, armor: 2, cost: { ore: 125, flux: 75 }, supply: 3, time: 30, speed: 0, radius: 0.55,
     sight: 12, tags: ['armored', 'mech'], req: ['f_armory'], hotkey: 'O', trainable: false, deep: 2, formCode: 1,
     weapon: { range: 9, dmg: 12, cd: 1.0, ground: false, air: true, splash: 0.8, bonus: { armored: 6 }, fx: 'flak' },
     abilities: ['mode', 'anchor'], mode: { to: 'f_outrig', time: 1, auto: true, verb: 'Pack' } }),

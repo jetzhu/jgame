@@ -207,7 +207,7 @@ test('research slots 0..n (docs/ADVANCED.md 3.2): Weapons on 0, Armor on 1, each
   assert.ok(cardSlots(g, 0, [lab], null, null).slice(0, 4).every((x) => !x.disabled));
   pl.up.w = 3;
   assert.deepEqual(researchSlots(g, 0, 'f_armory'), [null, 'a3', 'f_barrels', 'f_burner', 'f_anchor'], 'Weapons III done: the others keep their slots');
-  // Quick Anchors (M5) on slot 4, key Q, the anchored Outrigger's picture; it needs a Foundry
+  // Quick Anchors (M5) on slot 4, key Q, the anchored Jackrig's picture; it needs a Foundry
   const qa = cardSlots(g, 0, [lab], null, null)[4];
   assert.deepEqual([qa.name, qa.hotkey, qa.iconAction, qa.why], ['Research Quick Anchors', 'Q', 'up:f_outrig_d', 'Requires Foundry']);
   assert.equal(researchSlots(g, 0, 'f_barracks').length, 0);

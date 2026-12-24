@@ -1464,7 +1464,7 @@ await step('touch: cast on a phone (ADVANCED.md 8.3): the Brace button, the firs
 await step('touch: cast on a phone held upright (ADVANCED.md 8.3): the same steps (phone portrait)', () => castTouchRun(390, 844, 'phone-portrait'));
 await step('touch: cast on an iPad (ADVANCED.md 8.3): the same steps (iPad landscape)', () => castTouchRun(1180, 820, 'ipad'));
 // ---------------------------------------------------------------- deploy and pack (Deep Tier M5, docs/ADVANCED.md 3.10, 4.4)
-/** two Outriggers of the local seat in front of its hub (the sim's test hooks), selected */
+/** two Jackrigs of the local seat in front of its hub (the sim's test hooks), selected */
 const deploySetup = () => js(`(() => { const S = window.__rift.S, g = S.session.game, seat = S.session.seat, h = ${hubJS}, T = window.__rift.simTest;
   const at = (dx, dy) => [h.x + dx * 256, h.y + dy * 256];
   const os = [0, 1].map((k) => T.spawnUnit(g, 'f_outrig', seat, ...at(4 + 1.5 * k, 4)));
@@ -1474,7 +1474,7 @@ const deploySetup = () => js(`(() => { const S = window.__rift.S, g = S.session.
   return { os: os.map((e) => e.id), far: at(10, 6) }; })()`);
 const modeSent = (pred = 'true') => `window.__sent.some(c => c.t === 'cast' && c.ab === 'mode' && ${pred})`;
 const formsJS = (ids) => `${JSON.stringify(ids)}.map(id => window.__rift.S.session.game.byId.get(id).t)`;
-await step('deploy by keyboard and mouse (ADVANCED.md 4.4): slot 4 Anchor with D, hovering it shows the anchored reach, D anchors both Outriggers, the trait line, Pack, Shift+D queues, a right-click move on an anchored unit packs it first', async () => {
+await step('deploy by keyboard and mouse (ADVANCED.md 4.4): slot 4 Anchor with D, hovering it shows the anchored reach, D anchors both Jackrigs (held, its key repeats switch nothing more), the trait line, Pack, Shift+D queues, a right-click move on an anchored unit packs it first', async () => {
   await chrome.send('Emulation.setDeviceMetricsOverride', { width: 1400, height: 850, deviceScaleFactor: 1, mobile: false });
   const S = 'window.__rift.S', G = `${S}.session.game`, UI = `${S}.ui`;
   try {
@@ -1498,13 +1498,17 @@ await step('deploy by keyboard and mouse (ADVANCED.md 4.4): slot 4 Anchor with D
     await shot('deploy-mouse-peek');
     await mouse('mouseMoved', 700, 300);
     await sleep(150);
-    // D anchors both
-    await key('d');
+    // D anchors both; D held (key repeats past the 2 s anchoring) shows the reach and switches nothing more
+    await chrome.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'd', text: 'd' });
     await waitFor(modeSent(`c.dir === 1 && c.ids.length === 2 && !c.q`), 2000, 'D sends the switch');
     await waitFor(`${formsJS(set.os)}.every(t => t === 'f_outrig_d')`, 12000, 'both anchored');
+    for (let i = 0; i < 6; i++) { await chrome.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'd', text: 'd', autoRepeat: true }); await sleep(60); }
+    const held = await js(`[window.__sent.filter(c => c.t === 'cast' && c.ab === 'mode').length, ${UI}.keys.has('D')]`);
+    await chrome.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'd' });
+    if (held[0] !== 1 || !held[1]) throw new Error(`a held D switched again or lost its peek ${JSON.stringify(held)}`);
     await waitFor(`${UI}.hud.slots[4] && ${UI}.hud.slots[4].name === 'Pack'`, 2000, 'the button reads Pack');
     await js(`${UI}.setSelection([${set.os[0]}])`);
-    await waitFor(`/Self-anchoring:/.test(document.getElementById('panel').textContent) && /Outrigger \\(anchored\\)/.test(document.getElementById('panel').textContent)`, 3000, 'the anchored card and its trait line');
+    await waitFor(`/Self-anchoring:/.test(document.getElementById('panel').textContent) && /Jackrig \\(anchored\\)/.test(document.getElementById('panel').textContent)`, 3000, 'the anchored card and its trait line');
     await shot('deploy-mouse-anchored');
     await js(`${UI}.setSelection(${JSON.stringify(set.os)})`);
     await sleep(200);
@@ -1537,6 +1541,16 @@ async function deployTouchRun(width, height, name) {
     const r4 = await rectOf('#card .cmd[data-i="4"]');
     if (!r4 || r4[2] < 44 || r4[3] < 44) throw new Error(`Anchor button ${JSON.stringify(r4)} (44 px at least)`);
     if ((await js(`${U}.hud.slots[4].name`)) !== 'Anchor') throw new Error('slot 4 is not Anchor');
+    // a hold shows the tooltip and the anchored reach (ADVANCED.md 8.3) and switches nothing
+    await touch('touchStart', [[r4[0], r4[1]]]);
+    await sleep(650);
+    const held = await js(`[document.getElementById('tip').hidden ? '' : document.getElementById('tip').textContent, ${U}.deployPeek()]`);
+    await touch('touchEnd', []);
+    await sleep(250);
+    if (!/Anchor/.test(held[0]) || !held[1]) throw new Error(`the hold on Anchor ${JSON.stringify(held)}`);
+    if (await js(modeSent())) throw new Error('a hold switched');
+    await tap(Math.round(width / 2), Math.round(height * 0.25)); // closes the tooltip and is consumed
+    await sleep(150);
     // one tap anchors (no aim)
     await tapEl('#card .cmd[data-i="4"]');
     await waitFor(modeSent(`c.dir === 1 && c.ids.length === 2`), 2000, 'a tap sends the switch');
@@ -1550,7 +1564,7 @@ async function deployTouchRun(width, height, name) {
     await endTouch();
   }
 }
-await step('touch: deploy on a phone (ADVANCED.md 4.4): the Anchor button (44 px), one tap anchors, the button turns to Pack, one tap packs (phone landscape)', () => deployTouchRun(844, 390, 'phone'));
+await step('touch: deploy on a phone (ADVANCED.md 4.4): the Anchor button (44 px), a hold shows the anchored reach and switches nothing, one tap anchors, the button turns to Pack, one tap packs (phone landscape)', () => deployTouchRun(844, 390, 'phone'));
 await step('touch: deploy on a phone held upright: the same steps (phone portrait)', () => deployTouchRun(390, 844, 'phone-portrait'));
 await step('touch: deploy on an iPad: the same steps (iPad landscape)', () => deployTouchRun(1180, 820, 'ipad'));
 // ---------------------------------------------------------------- Base Autonomy, Upkeep (docs/AUTOMATION.md 5.6, 6)

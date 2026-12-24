@@ -245,7 +245,7 @@ const f_fitter = {
   },
 };
 
-// Deep Tier utility (docs/ADVANCED.md 4.1, milestone M5): the Outrigger, a long crane-cab tractor on two tracks. Mobile,
+// Deep Tier utility (docs/ADVANCED.md 4.1, milestone M5): the Jackrig, a long crane-cab tractor on two tracks. Mobile,
 // its flak drum lies folded back along the hull and its four outrigger legs are stowed at the corners; the far look
 // is a long low box with a cab at the front. Anchored (f_outrig_d), the four legs splay out to pads, the hull sits
 // low between them and the drum stands up with its four short barrels: far, a cross of legs round a round drum

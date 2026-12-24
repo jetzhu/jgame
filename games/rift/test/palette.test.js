@@ -76,3 +76,11 @@ test('status colours (docs/ADVANCED.md 8.4): clear of every player colour and th
   }
   for (let i = 0; i < cs.length; i++) for (let j = i + 1; j < cs.length; j++) assert.ok(dE(cs[i][1], cs[j][1]) >= 0.06, `${cs[i][0]} / ${cs[j][0]}: ${dE(cs[i][1], cs[j][1]).toFixed(3)}`);
 });
+
+test('the Carillon ring colour (docs/ADVANCED.md 8.4, Deep Tier M5): pale gold, clear of the player colours, the accents and the statuses', async () => {
+  const { STATUS_COLORS } = await import('../src/client/casting.js');
+  const { BELL } = await import('../src/client/fx.js');
+  for (const p of COLORS) assert.ok(dE(BELL, p) >= 0.08, `ring ${BELL} vs player ${p}: ${dE(BELL, p).toFixed(3)}`);
+  for (const a of ['#ffad2e', '#5ff2e2', '#a88cff', '#f2a51f']) assert.ok(dE(BELL, a) >= 0.08, `ring ${BELL} vs accent ${a}: ${dE(BELL, a).toFixed(3)}`);
+  for (const [k, c] of Object.entries(STATUS_COLORS)) assert.ok(dE(BELL, c) >= 0.06, `ring ${BELL} vs ${k} ${c}: ${dE(BELL, c).toFixed(3)}`);
+});

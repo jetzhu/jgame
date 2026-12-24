@@ -27,7 +27,7 @@
 //   and Weapons III or Armor III
 //   With --tech deep (and no --hash) a utility table follows (docs/ADVANCED.md 11.3 row M5): per level and faction
 //   pairing, the seat-games reaching 10 minutes in which the seat trained its utility unit, the utility units' share
-//   of its army value (minute samples from 6:00) and the Outrigger's anchorings
+//   of its army value (minute samples from 6:00) and the Jackrig's anchorings
 //   --trace / --trace2  print each player's economy, structures and army every game minute / 20 s
 import { Worker, isMainThread, workerData, parentPort } from 'node:worker_threads';
 import { fileURLToPath } from 'node:url';
@@ -352,7 +352,7 @@ if (!isMainThread) {
   if (tech === 'deep' && !hashMode) {
     // utility units (docs/ADVANCED.md 11.3 row M5): per level and pairing, the seat-games reaching 10 minutes in
     // which the seat trained its utility unit, and the utility units' share of its army value (minute samples
-    // from 6:00, both forms); the Outrigger's anchorings
+    // from 6:00, both forms); the Jackrig's anchorings
     console.log('\nutility units (Normal and Hard seats; trained in seat-games reaching 10 min; share of army value from 6:00):');
     const pct = (x, n) => `${Math.round((x * 100) / Math.max(1, n))} %`;
     for (const lvl of ['normal', 'hard']) {

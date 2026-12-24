@@ -266,7 +266,7 @@ test('a Deep Tier fight casting every ability (Brace, Rotsap, Shatter Tone, Weld
 });
 
 test('a Deep Tier fight with the utility units (deploy and pack, Burrs, the Ring, patrol) replays identically and keeps integer state', () => {
-  // docs/ADVANCED.md 10.2 for M5: Outriggers anchor by command and by themselves (enemy Wasps and Gliders), pack for
+  // docs/ADVANCED.md 10.2 for M5: Jackrigs anchor by command and by themselves (enemy Wasps and Gliders), pack for
   // an attack-move and on patrol, Burrbacks slow, Carillons ring; Quick Anchors and Clinging Burrs are researched
   const run = () => {
     const g = createGame({ seed: 6, map: 'winds', players: ['forge', 'thorn', 'lumen'].map((faction, i) => ({ name: `P${i}`, faction, team: i })), tech: 'deep' });

@@ -122,7 +122,7 @@ export function castStep(game, e, o) {
 
 // ---------------------------------------------------------------- unit modes by type swap (3.10, milestone M5)
 //
-// Two TYPES entries linked by `mode: { to, time }` (the Outrigger and its anchored form). The switch is an order
+// Two TYPES entries linked by `mode: { to, time }` (the Jackrig and its anchored form). The switch is an order
 // { k: 'mode', dir, w } at the front of the queue: it starts the switch (e.modeUntil, the until-tick, shown on the
 // client; w marks the order that started it), waits `time` ticks (no move, no fire), then swaps e.t (health, shields
 // and supply are the same in both forms, so recount agrees) and e.T. dir: 1 deploy, -1 pack, 0 toggle; an order whose
@@ -147,7 +147,15 @@ function selfCmd(game, seat, c, A, q) {
   for (const e of K.ownUnits(game, seat, c.ids)) {
     const T = TYPES[e.t];
     if (!T.abilities.includes(c.ab) || !T.mode || castBlock(game, seat, e, c.ab)) continue;
-    if (q) { if (e.orders.length < K.orderMax) e.orders.push({ k: 'mode', dir, w: 0 }); continue; }
+    if (q) {
+      // queued: behind the current orders; behind an endless one (Hold, Patrol, Guard) in front of it, as a queued
+      // cast goes, so a Holding unit switches and holds again in its new form (Shift+D on a Hold never ran before)
+      const os = e.orders, last = os[os.length - 1];
+      if (os.length >= K.orderMax) { K.err(game, seat, 'Too many orders'); continue; }
+      if (last && ENDLESS.has(last.k)) os.splice(os.length - 1, 0, { k: 'mode', dir, w: 0 });
+      else os.push({ k: 'mode', dir, w: 0 });
+      continue;
+    }
     const deployed = isForm(e.t);
     const o0 = e.orders[0];
     if (e.modeUntil && o0 && o0.k === 'mode') {
@@ -185,7 +193,7 @@ export function modeStep(game, e, o) {
 /** how near enemy flyers and ground units must be for the automatic switching (4.1): air within the anchored sight
  *  (12 tiles), ground within 5, edge to edge */
 export const ANCHOR_AIR = tiles(12), ANCHOR_GROUND = tiles(5);
-/** a patrolling Outrigger packs this long after the last flyer left (docs/AUTOMATION.md 2.2) */
+/** a patrolling Jackrig packs this long after the last flyer left (docs/AUTOMATION.md 2.2) */
 export const PACK_AFTER = sec(3);
 
 /**
@@ -205,7 +213,7 @@ export function anchorThreats(game, e) {
 }
 
 /**
- * The Outrigger's automatic switching (4.1): with no orders and no target (game.js idle; never on Hold, which is an
+ * The Jackrig's automatic switching (4.1): with no orders and no target (game.js idle; never on Hold, which is an
  * order), every AUTO_EVERY ticks staggered by id: a mobile unit anchors when enemy air is near and no enemy ground
  * unit is close; an anchored one packs when enemy ground units are close and no flyer is near. True when a switch was
  * queued.
@@ -220,7 +228,7 @@ export function autoMode(game, e) {
 }
 
 /**
- * A mobile Outrigger on patrol (docs/AUTOMATION.md 2.2): every AUTO_EVERY ticks, when flyers come (and no enemy ground
+ * A mobile Jackrig on patrol (docs/AUTOMATION.md 2.2): every AUTO_EVERY ticks, when flyers come (and no enemy ground
  * unit is close) it stops and anchors, the patrol staying behind the switch. True when it did. o.aw: the last tick a
  * flyer was near (the anchored form packs PACK_AFTER after it, anchoredPatrol).
  */
@@ -233,7 +241,7 @@ export function patrolAnchor(game, e, o) {
   e.target = 0;
   return true;
 }
-/** an anchored Outrigger whose order is a patrol: true while it stays anchored (a flyer near in the last PACK_AFTER) */
+/** an anchored Jackrig whose order is a patrol: true while it stays anchored (a flyer near in the last PACK_AFTER) */
 export function anchoredPatrol(game, e, o) {
   if (o.aw === undefined || (game.tick + e.id) % AUTO_EVERY === 0) { if (anchorThreats(game, e)[0]) o.aw = game.tick; else if (o.aw === undefined) o.aw = -PACK_AFTER; }
   return game.tick - o.aw < PACK_AFTER;

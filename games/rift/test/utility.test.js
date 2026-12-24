@@ -1,6 +1,6 @@
 // Utility units (docs/ADVANCED.md 3.10, 4.1-4.3, milestone M5): the form switch by type swap (deploy and pack:
 // health, supply, e.t in the hash, pack-first keeping the queue, no push, no chase, no leash, Hold freezes the form),
-// the Outrigger's automatic anchoring, the Burrback's on-hit slow, the Carillon's Ring with its falloff, Quick
+// the Jackrig's automatic anchoring, the Burrback's on-hit slow, the Carillon's Ring with its falloff, Quick
 // Anchors and Clinging Burrs, and patrol with deployed forms (docs/AUTOMATION.md 2.2).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -165,7 +165,7 @@ test('an anchored unit is not pushed, never chases and never leashes; it cannot 
   assert.equal(sk.hp, sh, 'the flak hits only flyers');
 });
 
-test('the Outrigger anchors by itself against flyers and packs against ground units; Hold freezes the form', () => {
+test('the Jackrig anchors by itself against flyers and packs against ground units; Hold freezes the form', () => {
   const { g, X, Y } = lab();
   const o = unit(g, 'f_outrig', 0, X, Y);
   const hawk = unit(g, 'f_hawk', 1, X + 9, Y);
@@ -187,7 +187,7 @@ test('the Outrigger anchors by itself against flyers and packs against ground un
   assert.equal(p.t, 'f_outrig', 'Hold keeps the mobile form');
 });
 
-test('Quick Anchors: the Outrigger anchors in 0.75 s; packing stays 1 s', () => {
+test('Quick Anchors: the Jackrig anchors in 0.75 s; packing stays 1 s', () => {
   const { g, X, Y } = lab();
   g.players[0].up.f_anchor = 1;
   refreshTypes(g, 0);
@@ -296,7 +296,7 @@ test('patrol with deployed forms: an anchored unit packs first, then walks the r
   assert.ok(mx > at(X + 4), 'walking the route');
 });
 
-test('patrol: an Outrigger stops and anchors when flyers come, packs 3 s after they left, then resumes the leg', () => {
+test('patrol: a Jackrig stops and anchors when flyers come, packs 3 s after they left, then resumes the leg', () => {
   const { g, X, Y } = lab();
   const o = unit(g, 'f_outrig', 0, X, Y);
   cmd(g, 0, { t: 'patrol', ids: [o.id], x: at(X + 12), y: at(Y) });
@@ -319,9 +319,60 @@ test('patrol: an Outrigger stops and anchors when flyers come, packs 3 s after t
   assert.ok(mx > x + TILE, 'resumed the leg');
 });
 
+test('an anchored unit is not pushed while it fires from an attack order or stays anchored on patrol (completeness pass)', () => {
+  // mobility() read only the order before: an anchored Jackrig with an attack in reach or an anchored patrol could
+  // be shoved aside by friends walking through it
+  for (const how of ['attack', 'patrol']) {
+    const { g, X, Y } = lab();
+    const o = unit(g, 'f_outrig', 0, X, Y);
+    const hawk = unit(g, 'f_hawk', 1, X + 7, Y - 3);
+    hawk.orders.push({ k: 'hold' });
+    hawk.hp = 100000;
+    if (how === 'patrol') {
+      cmd(g, 0, { t: 'patrol', ids: [o.id], x: at(X + 1), y: at(Y + 10) });
+      run(g, sec(4));
+      assert.equal(autoStatus(g, o), 'Patrolling · anchored (air)');
+    } else {
+      deploy(g, o);
+      settle(g, o);
+      cmd(g, 0, { t: 'attack', ids: [o.id], target: hawk.id });
+      run(g, 2);
+      assert.equal(o.orders[0].k, 'attack', 'fires from where it stands');
+    }
+    assert.equal(o.t, 'f_outrig_d');
+    const x = o.x, y = o.y;
+    const rs = [0, 1, 2, 3].map((i) => unit(g, 'f_rifle', 0, X - 3, Y, 0, (i - 1.5) * 40));
+    cmd(g, 0, { t: 'move', ids: rs.map((r) => r.id), x: at(X + 3), y: at(Y) });
+    run(g, sec(4));
+    assert.deepEqual([o.x, o.y], [x, y], `not pushed aside (${how})`);
+    assert.equal(o.t, 'f_outrig_d');
+  }
+});
+
+test('a queued switch (Shift+D) behind Hold goes in front of it: the unit anchors and holds again; behind a move it waits', () => {
+  const { g, X, Y } = lab();
+  const o = unit(g, 'f_outrig', 0, X, Y);
+  cmd(g, 0, { t: 'hold', ids: [o.id] });
+  deploy(g, o, { dir: 1, q: true });
+  assert.deepEqual(o.orders.map((x) => x.k), ['mode', 'hold']);
+  run(g, sec(3));
+  assert.equal(o.t, 'f_outrig_d', 'anchored');
+  assert.deepEqual(o.orders.map((x) => x.k), ['hold'], 'holding again, in its anchored form');
+  run(g, sec(2));
+  assert.equal(o.t, 'f_outrig_d', 'Hold keeps the form');
+  // behind a move: the switch runs at the destination
+  const p = unit(g, 'f_outrig', 0, X, Y + 4);
+  cmd(g, 0, { t: 'move', ids: [p.id], x: at(X + 6), y: at(Y + 4) });
+  deploy(g, p, { dir: 1, q: true });
+  assert.deepEqual(p.orders.map((x) => x.k), ['move', 'mode']);
+  run(g, sec(6));
+  assert.equal(p.t, 'f_outrig_d');
+  assert.ok(p.x > at(X + 4), 'anchored at the destination');
+});
+
 // ---------------------------------------------------------------- the card (8.1)
 
-test('card slot 4: Anchor for a mobile Outrigger, Pack for an anchored one, Shift queues; Classic shows none', () => {
+test('card slot 4: Anchor for a mobile Jackrig, Pack for an anchored one, Shift queues; Classic shows none', () => {
   const { g, X, Y } = lab();
   const o = unit(g, 'f_outrig', 0, X, Y);
   const sent = [];
