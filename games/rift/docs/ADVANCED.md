@@ -1344,7 +1344,7 @@ host that is several hours per run. Budget 2-4 runs per content milestone.
   detection design recorded in 12.3 (pointing at `AUTOMATION.md` 4), the planned rows in `TOUCH.md` 2.2, 3.3 and
   4.3, and the reserved commands (`cast`, `patrol`, `guard`, `auto`, `fund`, `pref`) in `DESIGN.md` 2.2.
 - **M3 done (2026-12-22, `BALANCE.md` 10).** See the entry below.
-- **M4 done (2026-12-23, `BALANCE.md` 14).** See the entry below (one Hard balance cell over the gate).
+- **M4 done (2026-12-23, `BALANCE.md` 14 and 14.1).** See the entry below, and its completeness pass.
 - **Open points for later milestones (from the review):**
   - ~~M3: the Tech choice needs a heading and a one-line description; "Easy plays Classic" beside Easy rows; a "Deep
     Tier" tag in the public games list; the setting shown in the pause menu and the result screen. Deep Tier types at
@@ -1534,6 +1534,27 @@ host that is several hours per run. Budget 2-4 runs per content milestone.
     reaching 10 minutes (Hard 50 % of seat-games, every game); Hard's aimed casts 78 % of affordable; Normal casts
     every spell where it applies (Rotsap 569 of 576, Shatter Tone 287 of 287, Brace 285 of 285 against Lumen; no
     blast weapon to Brace against in Thornkin armies). Raid lab, performance and shots: `TEST_PLAN.md` "M4 results".
+- **M4 completeness pass (2026-12-23, `BALANCE.md` 14.1, `TEST_PLAN.md` "M4 completeness pass").** Checked item by
+  item against this plan and `AUTOMATION.md` 9 row M4. Added or fixed:
+  - *Hard focuses casters:* Hard's focus fire values a support caster three times its damage and cost
+    (`SUPPORT_WORTH` in `ai.js`), the counter 4.1-4.3 name ("focus the caster"). Hard vs Hard now has **5 of 18 cells
+    outside 30-70 %** (gate 5, met at the limit; M4 6), totals 43, 67, 41 %; Hard's aimed casts 63 % of affordable
+    (gate 60 %); Hard vs Normal 90 % (Forge 94, Thornkin 88, Lumen 89 %). Normal and Easy play exactly as in M4.
+  - *Performance:* the casters' `u()` fields now follow their faction's key order, so `TYPES` keeps the Classic
+    hidden classes (the forced clash went from +38 % to +15-20 %, `data.test.js` guards the order). The gate is still
+    just over 15 % on the stress roster (one unit in five a caster); `BACKLOG.md`.
+  - *A queued cast behind Hold, Patrol, Guard or Gather* (Shift) went behind an order that never ends and never ran;
+    it now goes in front of it, so the caster casts and holds, patrols or guards again (`abilities.test.js`, e2e).
+  - *Determinism:* a Deep Tier fight casting all six abilities replays identically with integer state
+    (`determinism.test.js`). `castBlock`'s "Ready in N s" and "Cannot cast that" reasons are tested.
+  - *Readability:* one status blit per unit (a cached composite when it has two or more statuses) and Rotted shown
+    on structures (Rotsap takes structure armour too, 3.6); gallery `casters` shows both.
+  - *Docs:* `REQUIREMENTS.md` G15, `DESIGN.md` (key order, Rotted's healing rule, the queued cast), How to play.
+  - *Checked and left as designed:* Brace is never cast against Thornkin (no blast weapon); Hard dodges only damaging
+    markers (none until M6); slots 4 and 6 with M5 and M7; detection auras with C1 (`AUTOMATION.md` 4); tips (9.3)
+    with Chapter 2.
+  - *Gates re-run on the final code:* Classic identical (362 `aimatch --hash` games, 26 Chapter 1 battles,
+    `campaignsim odds`, `cmp` against the pre-M4 tree), `npm test` 775 of 775, `tools/check.sh`, e2e.
 - Next: M5.
 
 **Tooling added in M0-M4:** `aimatch --hash`; `aimatch --set` for `ABILITIES.x.y=`, `UPGRADES.x.y=` and

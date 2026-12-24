@@ -409,8 +409,9 @@ test('Hard plays as recorded (Deep Tier M2, Classic and Deep Tier): later milest
     [{ seed: 37, map: 'crossing', players: tl }, 12, [1875813429, 2435357944, 2957560645, 1353597349, 2504960837, 3151568622]],
     // Deep Tier, re-recorded for M3 (tier 3 and research) and for M4 (casters: Lumen trains Cantors at 3:26 and 4:20
     // and casts Shatter Tone from 7:45; Hard Thornkin trains no Grafter against Lumen, whose armour 1 gives Rotsap
-    // nothing to take; Lumen wins at 9:14). The first hash is M2's
-    [{ seed: 37, map: 'crossing', tech: 'deep', players: tl }, 12, [3615765132, 2950635490, 2167897057, 741848212]],
+    // nothing to take; Lumen wins at 9:14), and for the M4 completeness pass (Hard focuses support casters three times
+    // as hard, BALANCE.md 14: Lumen wins at 9:04). The first hash is M2's
+    [{ seed: 37, map: 'crossing', tech: 'deep', players: tl }, 12, [3615765132, 2950635490, 2167897057, 342853575]],
   ];
   for (const [setupDef, min, want] of cases) {
     const g = createGame(setupDef);

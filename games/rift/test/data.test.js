@@ -164,6 +164,21 @@ test('costs, hp, times and other numbers are integers in sane ranges', () => {
   assert.equal(QUEUE_MAX, 5);
 });
 
+test('every Deep Tier unit type has the property order of a Classic unit type of its faction (one hidden class)', () => {
+  // separate(), acquire() and the other hot loops read TYPES[e.t].radius, .air, .weapon ... for every pair of units. V8
+  // keeps those reads fast while they see at most 4 object shapes; Classic armies show 4 (one per key order of the
+  // u() literals), and three casters with their own key order made a forced clash 20-35 % slower (TEST_PLAN.md "M4
+  // completeness pass"). A u() literal's own keys keep the order they are written in: write a new unit's fields in
+  // the order of its faction's Classic units (hp, shields, cost, supply, time, speed, radius, regen, sight, tags, req,
+  // hotkey, ..., weapon, then energy and the other Deep Tier fields).
+  const order = (T) => Object.keys(T).join(',');
+  for (const T of Object.values(TYPES)) {
+    if (T.kind !== 'unit' || !T.deep) continue;
+    const classic = Object.values(TYPES).filter((C) => C.kind === 'unit' && !C.deep && C.faction === T.faction && !C.tags.includes('worker'));
+    assert.ok(classic.some((C) => order(C) === order(T)), `${T.id}: key order ${order(T)}`);
+  }
+});
+
 test('deployed forms have unique fixed hash codes', () => {
   const codes = Object.values(TYPES).filter((T) => T.kind === 'unit' && T.trainable === false).map((T) => T.formCode);
   assert.equal(new Set(codes).size, codes.length);

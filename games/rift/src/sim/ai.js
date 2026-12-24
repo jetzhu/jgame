@@ -157,7 +157,7 @@ for (const [id, T] of Object.entries(TYPES)) {
   F[id] = {
     worker: tg.includes('worker'), hub: tg.includes('hub'), prod: tg.includes('producer') && !tg.includes('hub'),
     ext: tg.includes('extractor'), tower: tg.includes('tower'), lab: !!T.research, air: !!T.air,
-    armored: tg.includes('armored'), value: T.cost ? T.cost.ore + T.cost.flux : 0,
+    armored: tg.includes('armored'), value: T.cost ? T.cost.ore + T.cost.flux : 0, support: !!T.support,
     maxhp: (T.hp || 0) + (T.shields || 0),
   };
   // unit tactics (lv.micro): damage per second x10, melee, and whether the unit heals when pulled out of a fight
@@ -1455,12 +1455,12 @@ function casting(ctx) {
 // 2 s), each with one spatial-hash query; orders go out only where they change something, grouped by target, and a
 // unit that stepped aside resumes its attack-move by a queued order. docs/DESIGN.md 2.7 has the measurements.
 //   1. focus fire: every engaged unit takes the enemy in its reach that dies fastest for the threat it poses (damage
-//      per second and cost over effective health, times the unit's own per-shot damage after armour, shields and
-//      bonuses), and stops adding to a target that the next volley already kills (no gross overkill). A ranged unit
-//      looks one tile past its range. With the Hard doctrine (fxHard) a melee unit looks three tiles past its reach,
-//      but only at enemies it can catch (slower than itself, or melee too, or already touching) and walk straight
-//      to; a target's score is divided by one plus a third per tile of walk (3/4 at 1 tile, 1/2 at 3), and a unit
-//      still walking does not count towards the kill. Towers and workers only when it touches them. Enemy workers
+//      per second and cost over effective health, three times that for a support caster, times the unit's own
+//      per-shot damage after armour, shields and bonuses), and stops adding to a target that the next volley already
+//      kills (no gross overkill). A ranged unit looks one tile past its range. With the Hard doctrine (fxHard) a
+//      melee unit looks three tiles past its reach, but only at enemies it can catch (slower than itself, or melee
+//      too, or already touching) and walk straight to; a target's score is divided by one plus a third per tile of
+//      walk (3/4 at 1 tile, 1/2 at 3), and a unit still walking does not count towards the kill. Towers and workers only when it touches them. Enemy workers
 //      count only when no armed enemy is in reach (raids kill workers before structures).
 //   2. no chasing into towers: a target under an enemy tower that the unit is not already under is skipped unless
 //      the unit's side of the local fight is clearly stronger.
@@ -1514,8 +1514,14 @@ function shotOn(game, u, t) {
   return Math.max(1, d - a);
 }
 
-/** what killing t is worth per point of its health: its damage per second and cost over its effective health */
-const worth = (t) => Math.floor((((F[t.t].dps + 5) * 6 + F[t.t].value) * 1000) / (t.hp + t.sh + 30));
+/** what killing t is worth per point of its health: its damage per second and cost over its effective health; a
+ *  support caster (Deep Tier) three times that, since what it does for its army is neither damage nor cost ("focus
+ *  the caster before it casts", docs/ADVANCED.md 4.1-4.3; BALANCE.md 14, completeness pass). Classic has none. */
+const SUPPORT_WORTH = 3;
+const worth = (t) => {
+  const v = Math.floor((((F[t.t].dps + 5) * 6 + F[t.t].value) * 1000) / (t.hp + t.sh + 30));
+  return F[t.t].support ? v * SUPPORT_WORTH : v;
+};
 
 /** the target unit u is busy with (an attack order, else what it acquired) */
 function curTarget(u) {

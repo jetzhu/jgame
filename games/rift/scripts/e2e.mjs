@@ -1385,6 +1385,18 @@ await step('cast by keyboard and mouse (ADVANCED.md 8.2): Q arms Brace, the mode
     await shot('cast-mouse-braced');
     // the energy is spent: the button waits with the sim's reason
     await waitFor(`${UI}.hud.slots[5] && ${UI}.hud.slots[5].disabled === false`, 2000, 'the other Fitter can still cast');
+    // Shift+click casts with the next ready caster (q: true) and keeps the spell armed; then nobody can cast: the
+    // button shows the sim's reason
+    await key('q');
+    await waitFor(`${UI}.mode && ${UI}.mode.k === 'cast'`, 2000, 'Q for the second Fitter');
+    const p2 = await js(`${UI}.toScreen(${set.r[0]} - 2 * 256, ${set.r[1]})`);
+    await mouse('mouseMoved', p2[0], p2[1], 'none', { modifiers: 8 });
+    await mouse('mousePressed', p2[0], p2[1], 'left', { modifiers: 8 });
+    await mouse('mouseReleased', p2[0], p2[1], 'left', { modifiers: 8 });
+    await waitFor(castSent(`c.q === true`), 2000, 'a Shift cast (queued)');
+    if (!(await js(`${UI}.mode && ${UI}.mode.k === 'cast'`))) throw new Error('Shift did not keep the spell armed');
+    await key('Escape');
+    await waitFor(`${UI}.hud.slots[5] && ${UI}.hud.slots[5].disabled && /^Needs 75 energy/.test(${UI}.hud.slots[5].why)`, 8000, 'no energy left: the reason on the button');
   } finally {
     await chrome.send('Emulation.clearDeviceMetricsOverride');
     await js('window.__rift && window.__rift.S.ui && document.getElementById("menuQuit").click()').catch(() => {});

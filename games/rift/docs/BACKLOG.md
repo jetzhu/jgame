@@ -15,26 +15,37 @@ abilities (Fitter, Grafter, Cantor; energy, statuses, the `cast` order, auras, D
 M5-M7 (content), A4 (Full) after M5, then Chapter 2 of the campaign (`docs/CHAPTER2.md`, replaces M8). Open points
 from M0-M4 and A1-A3:
 
-- **Casters: Hard vs Hard has 6 cells outside 30-70 % (gate 5, M3 3).** `BALANCE.md` 14: the totals are inside
-  (42, 68, 40 %), but Hard Lumen's well-aimed Shatter Tone beats Hard Thornkin on Tallow Drift (21 %) and Ember Basin
-  (23 %), Hard Thornkin beats Hard Forge on Tallow Drift (25 %), and Kettle Yard Forge-Lumen is 74 %. Shatter Tone's
-  10 damage is worth about 25 points there (5 damage: 35 %), but Normal's Thornkin-Lumen needs a stronger Cantor, not
-  a weaker one. Retune with M6, when the Mortar, Sower and the other units change both mixes anyway; candidates: a
-  Hard-only cast limit per army, Shatter Tone damage, Hard Thornkin's pull-back rule under Seared.
-- **Performance: the forced clash with the Deep Tier roster is +38 % (gate 15 %).** `stress.mjs --roster deep`
-  cycles every trainable type, so one army unit in five is a caster (about 20 per seat; play has at most 2): they hit
-  softly, the clash stays crowded longer and separation grows with the crowd (`TEST_PLAN.md` "M4 results"; per unit
-  alive +26 %, automatic abilities 5 % of it). Real games are inside their gates (8 Hard computers +8 %, Classic
-  +1 %). Before M7's full-roster gate, weight the stress roster like the computer's mix (casters, pinnacles and siege
-  at their real counts) and look at separation's cost in dense crowds.
+- **Casters: Hard vs Hard is at the gate's limit (5 of 18 cells outside 30-70 %, gate 5).** M4 had 6; the M4
+  completeness pass made Hard focus support casters (`BALANCE.md` 14.1), which met the gate: Tallow Drift Forge-Lumen
+  90 % and Pale Ford Forge-Thornkin 27 % (both since M2), Tallow Drift Forge-Thornkin 23 % and Thornkin-Lumen 25 %,
+  Ember Basin Thornkin-Lumen 27 %; Pale Ford Thornkin-Lumen (31 %) and Glass Verge Forge-Thornkin (69 %) sit at the
+  edge. Hard Lumen's well-aimed Shatter Tone is still the strongest single cause against Thornkin on the two smallest
+  maps (Shatter Tone's 10 damage is worth about 25 points there; 5 damage: 35 %), but Normal's Thornkin-Lumen needs a
+  stronger Cantor, not a weaker one. Retune with M6, when the Breaker, Sower and the other units change both mixes
+  anyway; candidates: a Hard-only cast limit per army, Shatter Tone damage, Hard Thornkin's pull-back rule under
+  Seared (tried in the pass: no gain).
+- **Performance: the forced clash with the Deep Tier roster is +15 to +20 % (gate 15 %).** M4 measured +38 %; most
+  of it was V8, not the game: the three casters' `u()` literals listed their fields in an order no Classic unit uses,
+  which gave `TYPES` three more hidden classes and made the type reads in `separate()` and `acquire()` megamorphic.
+  The completeness pass put them in their faction's order (now guarded by `data.test.js`; `DESIGN.md` 2.4), which
+  brought the clash to 2.07-2.19 against 1.76-1.88 ms per tick (`TEST_PLAN.md` "M4 completeness pass"). What is
+  left is the crowd: `stress.mjs --roster deep` cycles every trainable type, so one army unit in five is a caster
+  (about 20 per seat; play has at most 2), casters are cheap in supply and heal, and the window holds 617 → 260 units
+  against 575 → 225; per unit alive the tick costs about 8 % more. Real games are inside their gates (8 Hard
+  computers +3 to +5 %, Classic before and after within noise). Before M7's full-roster gate, weight the stress
+  roster like the computer's mix (casters, pinnacles and siege at their real counts) and look at separation's cost in
+  dense crowds.
+  The `game8` shots scene is +30 % for the same reason (it spawns two of every unit type, so 16 more units; with a
+  Classic unit in each caster's place it costs the same): measure it per unit, or with the same unit count, at M7.
 - **Casters: the computer's caster count is coarse.** 7.1 asks for about one caster per 8 army supply, at most 3,
   scaled by the enemy's mix. M4 trains one per 10 army supply, at most 2, scaled by `casterUse` in `ai.js` (the share
   of the enemy's army the aimed spell works on; under 20 % none, under 50 % one). Hard reads it strictly (2+ armour
   or machines for Rotsap, aimed spells only, none before an enemy army), Normal coarsely (the armoured tag, Weld's
   work, one caster before it sees an army): the strict rule broke Normal's Thornkin-Lumen balance (65 %), the coarse
   one Hard's (26 %). A finer scale (by value, by what the army fights right now) can follow with the M6/M7 mixes.
-- **Casters: Hard does not dodge** wind-up areas yet. The `dodge` tune key is reserved (in `AI_TUNE_KEYS`, value 0)
-  for M6, when the slow and delayed hits (Mortar, Sower) arrive; M4's spells wind up 0.5-1 s on a 1.5-1.75 tile area.
+- **Casters: Hard does not dodge yet.** By design (`ADVANCED.md` 7.2) Hard dodges only damaging markers (delayed
+  hits, brambles) and never a status spell, so none of M4's spells; the `dodge` tune key (in `AI_TUNE_KEYS`, Hard 1,
+  read by nothing yet) waits for M6, when the delayed hits (Breaker, Sower) and brambles arrive.
 - **Casters: detection auras** (`AUTOMATION.md` 4) stay with C1 (cloak and detection), as that section says.
 - **Casters: Defend never trains them.** A Defend garrison trains from the producer's army mix, which has no caster
   weight for a governed base (`lv.layers`), so a garrison has no healer; a caster you leave there still runs its

@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createGame, applyCommand, step, hashGame, findPlacement, refreshTypes, _test, TYPES, FACTIONS, UPGRADES } from '../src/sim/game.js';
 import { UP_KEYS } from '../src/sim/data.js';
+import { unit, arena } from './sim-helpers.js';
 
 /**
  * Scripted opponents that exercise gathering, all three construction styles, extractors, training, research and
@@ -215,6 +216,53 @@ test('a Deep Tier game with every M3 research done and the tier-3 structures up 
     assert.deepEqual(nonIntegers({ eff: a.g.eff, T: a.g.ents.map((e) => e.T) }), [], `${factions}: non-integer effective types`);
     assert.notDeepEqual(run(factions, false).hashes[0], a.hashes[0], `${factions}: the faction research is hashed`);
   }
+});
+
+test('a Deep Tier fight casting every ability (Brace, Rotsap, Shatter Tone, Weld, Refrain, Quickening) replays identically and keeps integer state', () => {
+  // docs/ADVANCED.md 10.2: the determinism script casts every ability. Three armies with their support casters meet
+  // in an open arena; every 40 ticks each seat casts its aimed spell with all its casters named (the sim picks one),
+  // at the enemy's (Brace: its own) centre; Deep Chorus is researched for the Cantors
+  const run = () => {
+    const g = createGame({ seed: 4, map: 'winds', players: ['forge', 'thorn', 'lumen'].map((faction, i) => ({ name: `P${i}`, faction, team: i })), tech: 'deep' });
+    const { tx, ty } = arena(g, 16, 16);
+    const army = { forge: ['f_walker', 'f_walker', 'f_gren', 'f_rifle', 'f_rifle', 'f_fitter', 'f_fitter'],
+      thorn: ['t_ravager', 't_spitter', 't_spitter', 't_skitter', 't_grafter', 't_grafter'],
+      lumen: ['l_strider', 'l_warden', 'l_lancer', 'l_cantor', 'l_cantor'] };
+    const spots = [[tx + 1, ty + 1], [tx + 14, ty + 1], [tx + 7, ty + 14]];
+    g.players[2].up.l_chorus = 1;
+    refreshTypes(g, 2);
+    g.players.forEach((pl, s) => army[pl.faction].forEach((t, k) => unit(g, t, s, spots[s][0] + (k % 3), spots[s][1] + Math.floor(k / 3))));
+    // the machines start hurt, so Weld has work from the first look
+    for (const e of g.ents) if (e.t === 'f_walker') e.hp -= 60;
+    const centre = (s) => {
+      const us = g.ents.filter((e) => !e.dead && e.owner === s && e.orders);
+      return us.length ? [Math.floor(us.reduce((a, e) => a + e.x, 0) / us.length), Math.floor(us.reduce((a, e) => a + e.y, 0) / us.length)] : null;
+    };
+    const seen = new Set(), hashes = [];
+    for (let i = 0; i < 1200 && !g.over; i++) {
+      if (g.tick === 2) for (let s = 0; s < 3; s++) { const c = centre((s + 1) % 3); if (c) applyCommand(g, s, { t: 'attack', ids: g.ents.filter((e) => e.owner === s && e.orders && !TYPES[e.t].tags.includes('worker')).map((e) => e.id), x: c[0], y: c[1] }); }
+      if (g.tick % 40 === 10) {
+        for (let s = 0; s < 3; s++) {
+          const cs = g.ents.filter((e) => !e.dead && e.owner === s && TYPES[e.t].support);
+          if (!cs.length) continue;
+          const ab = TYPES[cs[0].t].abilities.find((a) => a === 'brace' || a === 'rotsap' || a === 'shatter');
+          const c = centre(ab === 'brace' ? s : (s + 1) % 3);
+          if (c) applyCommand(g, s, { t: 'cast', ids: cs.map((e) => e.id), ab, x: c[0], y: c[1] });
+        }
+      }
+      step(g);
+      for (const ev of g.events) if (ev.k === 'cast' || ev.k === 'heal') seen.add(ev.ab);
+      if (g.ents.some((e) => e.mendUntil > g.tick)) seen.add('quicken');
+      if (g.tick % 200 === 0) hashes.push(hashGame(g));
+    }
+    hashes.push(g.tick, hashGame(g));
+    return { g, hashes, seen };
+  };
+  const a = run(), b = run();
+  assert.deepEqual(a.hashes, b.hashes, 'same hashes');
+  assert.deepEqual([...a.seen].sort(), ['brace', 'quicken', 'refrain', 'rotsap', 'shatter', 'weld'], 'every ability ran');
+  assert.deepEqual(nonIntegers(a.g), [], 'non-integer state (abilities and statuses)');
+  assert.deepEqual(nonIntegers({ eff: a.g.eff, T: a.g.ents.map((e) => e.T) }), [], 'non-integer effective types');
 });
 
 test("a seat covered by a computer and released ({t:'human'}) replays identically and keeps integer state", () => {

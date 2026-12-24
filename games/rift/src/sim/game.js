@@ -2060,6 +2060,6 @@ export const _test = { spawnUnit, spawnBuilding, kill, recount, engage, setT, on
 // the internals the automation orders use (src/sim/auto.js), handed over once
 bindAuto({ entity, ownUnits, giveOrder, nextOrder, err, pt, moveTo, moveToRect, engage, gap, edgeDist, canHit, enemies, outOfReach, forNear, isWorker, canRepair });
 // ... and those the abilities use (src/sim/abilities.js)
-bindAbilities({ entity, ownUnits, giveOrder, nextOrder, err, pt, moveTo, gap, edgeDist, enemies, forNear, applyDamage });
+bindAbilities({ entity, ownUnits, giveOrder, nextOrder, err, pt, moveTo, gap, edgeDist, enemies, forNear, applyDamage, orderMax: ORDER_MAX });
 // ... and those the governors use (src/sim/gov.js)
 bindGov({ entity, applyCommand, giveOrder, err, canPlace, padFree, hasTech, forNear, enemies, gatherable, nearestDrop });

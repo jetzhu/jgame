@@ -84,16 +84,43 @@ export function statusSprite(k, r) {
   return c;
 }
 
+const SET = new Map();
+/** several statuses on one unit as one sprite (the single sprites drawn into one canvas, in STATUS_KEYS order) */
+export function statusSetSprite(ks, r) {
+  const rb = Math.max(6, Math.round(r / 3) * 3);
+  const key = `${ks.join('+')}:${rb}`;
+  let c = SET.get(key);
+  if (c) return c;
+  const parts = ks.map((k) => statusSprite(k, r));
+  const s = parts[0].width; // every single sprite of one bucket has the same side
+  c = mk(s, s);
+  const x = c.getContext('2d');
+  for (const p of parts) x.drawImage(p, 0, 0);
+  if (SET.size > 300) SET.clear();
+  SET.set(key, c);
+  return c;
+}
+
 /**
  * The status overlays of the drawn units (list of [e, x, y] in world sub-tiles, y already raised for air). Far zoom:
  * only Seared, as one bright dot (8.4). Returns how many overlays it drew.
  */
 export function drawStatuses(ctx, list, game, S, Sy, zu, far, airLift) {
   let n = 0;
+  const z = airLift * 2; // the tile scale (airLift is half a tile)
   const tick = game.tick;
   for (const [e, wx, wy] of list) {
     if (!e.slowUntil && !e.braceUntil && !e.rotUntil && !e.searUntil && !e.mendUntil) continue;
     const T = TYPES[e.t];
+    if (T.kind === 'building') {
+      // a structure shows only Rotted (Rotsap: weaker armour, repairs at half speed), one drip mark at the top of its
+      // footprint sized like a large unit; at far zoom nothing (only Seared stays there, and structures never are)
+      if (far || !(e.rotUntil > tick)) continue;
+      const c = statusSprite('rot', 0.6 * zu);
+      blit(ctx, c, S(wx), Sy(wy) - (T.size[1] * z) / 4);
+      n++;
+      continue;
+    }
     if (T.kind !== 'unit') continue;
     const sx = S(wx), sy = Sy(wy) - (T.air ? airLift : 0);
     const r = (T.radius / TILE) * zu;
@@ -107,11 +134,12 @@ export function drawStatuses(ctx, list, game, S, Sy, zu, far, airLift) {
       }
       continue;
     }
-    for (const k of statusesOf(e, tick)) {
-      const c = statusSprite(k, r);
-      ctx.drawImage(c, Math.round(sx - c.width / 2), Math.round(sy - c.height / 2));
-      n++;
-    }
+    // one cached blit per unit (8.4), whatever the number of statuses on it
+    const ks = statusesOf(e, tick);
+    if (!ks.length) continue;
+    const c = ks.length === 1 ? statusSprite(ks[0], r) : statusSetSprite(ks, r);
+    ctx.drawImage(c, Math.round(sx - c.width / 2), Math.round(sy - c.height / 2));
+    n++;
   }
   return n;
 }

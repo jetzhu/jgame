@@ -68,8 +68,16 @@ test('castBlock: reasons for the casters (energy, works by itself, cannot, choos
   f.en = 42;
   assert.equal(castBlock(g, 0, f, 'brace', 1, 1), 'Needs 75 energy (42)');
   for (const ab of ['constructor', 'hasOwnProperty', '__proto__']) assert.equal(castBlock(g, 0, f, ab, 1, 1), 'Unknown ability');
-  g.tech = 'classic';
+  // a cooldown (an absolute ready tick; no M4 aimed spell sets one, the field serves every ability): whole seconds, rounded up
   f.en = 75;
+  f.ready = { brace: g.tick + 50 };
+  assert.equal(castBlock(g, 0, f, 'brace', 1, 1), 'Ready in 3 s');
+  f.ready = { brace: g.tick };
+  assert.equal(castBlock(g, 0, f, 'brace', 1, 1), '', 'ready on its tick');
+  f.ready = null;
+  const other = unit(g, 'f_fitter', 1, X + 2, Y);
+  assert.equal(castBlock(g, 0, other, 'brace', 1, 1), 'Cannot cast that', 'not your unit');
+  g.tech = 'classic';
   assert.equal(castBlock(g, 0, f, 'brace', 1, 1), 'Deep Tier only');
 });
 
@@ -153,6 +161,30 @@ test('cast order: queued after a move with Shift; a new order during the wind-up
   run(g, sec(3));
   assert.equal(f.en >= 75, true, 'nothing paid');
   assert.equal(f.braceUntil, 0);
+});
+
+test('cast order: Shift on a caster that holds, patrols or guards casts first, then the endless order goes on', () => {
+  const { g, X, Y } = lab();
+  const f = unit(g, 'f_fitter', 0, X, Y);
+  const r = unit(g, 'f_rifle', 0, X + 2, Y);
+  cmd(g, 0, { t: 'hold', ids: [f.id] });
+  cmd(g, 0, { t: 'cast', ids: [f.id], ab: 'brace', x: r.x, y: r.y, q: true });
+  assert.deepEqual(f.orders.map((o) => o.k), ['cast', 'hold'], 'in front of Hold, not behind it (it would never run)');
+  run(g, sec(2), () => r.braceUntil > 0);
+  assert.ok(r.braceUntil > g.tick, 'cast');
+  run(g, 2);
+  assert.deepEqual(f.orders.map((o) => o.k), ['hold'], 'holding again');
+  // behind a finite order it stays behind it (plain Shift queueing)
+  const f2 = unit(g, 'f_fitter', 0, X, Y + 3);
+  cmd(g, 0, { t: 'move', ids: [f2.id], x: at(X + 1), y: at(Y + 3) });
+  cmd(g, 0, { t: 'cast', ids: [f2.id], ab: 'brace', x: at(X + 1), y: at(Y + 3), q: true });
+  assert.deepEqual(f2.orders.map((o) => o.k), ['move', 'cast']);
+  // Patrol: the cast goes in front of the route, which then goes on
+  const f3 = unit(g, 'f_fitter', 0, X + 4, Y + 3);
+  cmd(g, 0, { t: 'patrol', ids: [f3.id], x: at(X + 8), y: at(Y + 3) });
+  assert.equal(f3.orders.at(-1).k, 'patrol');
+  cmd(g, 0, { t: 'cast', ids: [f3.id], ab: 'brace', x: at(X + 4), y: at(Y + 3), q: true });
+  assert.deepEqual(f3.orders.map((o) => o.k), ['cast', 'patrol']);
 });
 
 test('cast order: re-checked when the wind-up ends (energy spent meanwhile: no cast, no payment)', () => {

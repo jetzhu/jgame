@@ -232,7 +232,7 @@ export const TYPES = {
   // Deep Tier (docs/ADVANCED.md 4.1, milestone M4): the support caster
   f_fitter: u({ name: 'Fitter', faction: 'forge', hp: 70, armor: 1, cost: { ore: 75, flux: 50 }, supply: 2, time: 26, speed: 2.8, radius: 0.35,
     sight: 9, tags: ['light', 'bio'], req: ['f_armory'], hotkey: 'F', support: true, deep: 2,
-    energy: { max: 150, start: 75, every: 1.25 }, abilities: ['brace', 'weld'], weapon: { range: 4, dmg: 4, cd: 1.0, fx: 'rivet' } }),
+    weapon: { range: 4, dmg: 4, cd: 1.0, fx: 'rivet' }, energy: { max: 150, start: 75, every: 1.25 }, abilities: ['brace', 'weld'] }),
 
   f_hub: b({ name: 'Command Yard', faction: 'forge', hp: 1500, size: [4, 4], cost: { ore: 400, flux: 0 }, time: 70, provides: 15,
     tags: ['armored', 'mech', 'drop', 'producer', 'hub'], trains: ['f_worker'], hotkey: 'C', sight: 11 }),
@@ -266,9 +266,9 @@ export const TYPES = {
   t_wasp: u({ name: 'Wasp', faction: 'thorn', hp: 110, cost: { ore: 100, flux: 100 }, supply: 2, time: 26, speed: 4.2, radius: 0.45, air: true, regen: 1,
     tags: ['light', 'bio'], hotkey: 'W', sight: 9, weapon: { range: 3, dmg: 9, cd: 0.8, air: true, fx: 'spit' } }),
   // Deep Tier (4.2, M4): the support caster
-  t_grafter: u({ name: 'Grafter', faction: 'thorn', hp: 90, armor: 0, regen: 2, cost: { ore: 75, flux: 75 }, supply: 2, time: 24, speed: 3.0, radius: 0.4,
+  t_grafter: u({ name: 'Grafter', faction: 'thorn', hp: 90, armor: 0, cost: { ore: 75, flux: 75 }, supply: 2, time: 24, speed: 3.0, radius: 0.4, regen: 2,
     sight: 9, tags: ['light', 'bio'], req: ['t_pool'], hotkey: 'G', support: true, deep: 2,
-    energy: { max: 150, start: 75, every: 1.25 }, abilities: ['rotsap', 'quicken'], weapon: { range: 3, dmg: 5, cd: 1.0, fx: 'sap' } }),
+    weapon: { range: 3, dmg: 5, cd: 1.0, fx: 'sap' }, energy: { max: 150, start: 75, every: 1.25 }, abilities: ['rotsap', 'quicken'] }),
 
   t_hub: b({ name: 'Hive Heart', faction: 'thorn', hp: 1300, size: [4, 4], cost: { ore: 350, flux: 0 }, time: 65, provides: 15, regen: 4,
     tags: ['armored', 'bio', 'drop', 'producer', 'hub'], trains: ['t_worker'], hotkey: 'H', sight: 11 }),
@@ -305,7 +305,7 @@ export const TYPES = {
   // Deep Tier (4.3, M4): the support caster
   l_cantor: u({ name: 'Cantor', faction: 'lumen', hp: 60, shields: 90, armor: 0, cost: { ore: 75, flux: 75 }, supply: 2, time: 28, speed: 3.0, radius: 0.4,
     sight: 9, tags: ['light', 'energy'], req: ['l_archive'], hotkey: 'C', support: true, deep: 2,
-    energy: { max: 150, start: 75, every: 1.25 }, abilities: ['shatter', 'refrain'], weapon: { range: 4, dmg: 6, cd: 1.2, fx: 'tone' } }),
+    weapon: { range: 4, dmg: 6, cd: 1.2, fx: 'tone' }, energy: { max: 150, start: 75, every: 1.25 }, abilities: ['shatter', 'refrain'] }),
 
   l_hub: b({ name: 'Beacon', faction: 'lumen', hp: 1000, shields: 1000, size: [4, 4], cost: { ore: 400, flux: 0 }, time: 70, provides: 15,
     tags: ['armored', 'energy', 'drop', 'producer', 'hub'], trains: ['l_worker'], hotkey: 'B', sight: 11 }),

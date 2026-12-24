@@ -18,7 +18,8 @@ export const BRACE_SLOW = 25;
 export const ROT_ARMOR = 2;
 
 let K = null;
-/** game.js internals (entity, forNear, gap, edgeDist, enemies, applyDamage, moveTo, giveOrder, nextOrder, err, pt, ownUnits) */
+/** game.js internals (entity, forNear, gap, edgeDist, enemies, applyDamage, moveTo, giveOrder, nextOrder, err, pt,
+ *  ownUnits, orderMax: the order queue's length cap) */
 export function bindAbilities(k) { K = k; }
 
 /**
@@ -68,8 +69,14 @@ export function castCmd(game, seat, c, q) {
     if (!best || d < bd || (d === bd && e.id < best.id)) { best = e; bd = d; }
   }
   if (!best) { if (why) K.err(game, seat, why); return; }
-  K.giveOrder(best, { k: 'cast', ab: c.ab, x, y }, q);
+  const o = { k: 'cast', ab: c.ab, x, y }, os = best.orders, last = os[os.length - 1];
+  // queued behind an endless order (Hold, Patrol, Guard, Gather) it would never run: it goes in front of that order
+  // instead, so the caster casts and then holds, patrols or guards again
+  if (q && last && ENDLESS.has(last.k)) { if (os.length < K.orderMax) os.splice(os.length - 1, 0, o); return; }
+  K.giveOrder(best, o, q);
 }
+/** orders that never end by themselves (a queued cast goes in front of them) */
+const ENDLESS = new Set(['hold', 'patrol', 'guard', 'gather']);
 
 /**
  * One tick of a cast order { k: 'cast', ab, x, y } (3.5): walk into range, wind up A.cast ticks standing still

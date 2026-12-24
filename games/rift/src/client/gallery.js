@@ -17,7 +17,8 @@ const at = (t) => t * TILE + TILE / 2;
  *  autonomy and autonomy-far (Base Autonomy badges, the base-area ring and cog pips, live);
  *  game8 and game8-far (an 8-player game four minutes in, armies meeting in the middle; @map as for teams);
  *  casters and casters-far (Deep Tier support units, docs/ADVANCED.md 4.1-4.3: per faction its caster, a cast
- *  winding up, units under every status, a selected Grafter's aura radius and the energy bars; live) */
+ *  winding up, units under every status, a selected Grafter's aura radius, the energy bars, a unit with two statuses
+ *  and a Rotted tower; live) */
 export function gallerySession(scene) {
   const [name, mapArg] = scene.split('@');
   if (name === 'game8' || name === 'game8-far') return game8(name === 'game8-far', mapArg);
@@ -136,6 +137,10 @@ export function gallerySession(scene) {
         if (st === 'slow') { u.slowUntil = T0 + long; u.slowPct = 30; }
         if (st === 'mend') { u.mendUntil = T0 + long; u.mendAmt = 2; }
       });
+      // two statuses on one unit (Rotted and Mending): still one overlay sprite
+      const two = _test.spawnUnit(g, line[f], row, at(51), at(y + 1.6));
+      two.orders.push({ k: 'hold' });
+      two.rotUntil = two.mendUntil = T0 + long; two.mendAmt = 1;
       // the enemy pack under the row's spell (the next faction's line units)
       for (let k = 0; k < 3; k++) {
         const u = _test.spawnUnit(g, line[FACS[(row + 1) % 3]], 3, at(51.5 + k * 1.1), at(y + 0.2));
@@ -143,6 +148,8 @@ export function gallerySession(scene) {
         if (f === 'thorn') u.rotUntil = T0 + long;
         if (f === 'lumen') u.searUntil = T0 + long;
       }
+      // Rotsap's row: an enemy tower under it too (a Rotted structure shows the drips at the top of its footprint)
+      if (f === 'thorn') _test.spawnBuilding(g, 'f_turret', 3, 55, y - 1, true).rotUntil = T0 + long;
     });
     _test.recount(g);
     // the scene shows the art, not a fight: the packs stand, the casts never land

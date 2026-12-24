@@ -801,3 +801,47 @@ Thornkin without Grafters is the stronger army. Normal keeps the coarse reading 
   Hard against Forge Normal 34-13 (1).
 - Easy (plays Classic in every setup): Easy vs Normal 2-210 (4), Easy vs Hard 0-212 (4). Hard beats Easy in every
   decided game. **Met** (unchanged).
+
+### 14.1 Completeness pass (2026-12-23)
+
+**Hard focuses support casters.** The plan's counter to every caster is focus fire ("focus the Fitter before it
+casts", `ADVANCED.md` 4.1-4.3), but Hard's focus fire (`worth()` in `ai.js` tactics) valued a caster by its damage and
+cost alone, so a Cantor behind a Lumen line lived as long as a Warden and kept searing. Hard now values a support
+caster three times as much (`SUPPORT_WORTH`). Classic has no caster, so it is unchanged (the hash gate below), and
+Normal and Easy have no unit tactics, so their games are byte-identical to M4's (`aimatch --hash` samples: Normal
+Deep Tier games on Ember Basin and Kettle Yard, seeds 1-2, print the same text as at `aaa0eb5`).
+
+A second variant (the same, and a Seared Hard Spitter no longer stepping out of reach to regenerate, which it cannot
+do while Seared) gave the same count of cells outside 30-70 % (5) with Tallow Drift Thornkin-Lumen at 17 %, so only
+the first change was kept.
+
+**Gate: Hard vs Hard, final code** (`--all hard --mixed --maps two --seeds 1-24 --tech deep`, 864 games; M4 in
+brackets):
+
+| Map | Forge vs Thornkin | Forge vs Lumen | Thornkin vs Lumen |
+|---|---|---|---|
+| Ember Basin | 18-30 **38 %** (40) | 31-17 **65 %** (58) | 13-35 **27 %** (23) |
+| Ashen Crossing | 27-20 (1) **57 %** (51) | 27-21 **56 %** (56) | 23-22 (3) **51 %** (60) |
+| Kettle Yard | 21-27 **44 %** (44) | 32-16 **67 %** (74) | 29-19 **60 %** (42) |
+| Tallow Drift | 11-37 **23 %** (25) | 43-5 **90 %** (90) | 12-36 **25 %** (21) |
+| Pale Ford | 13-35 **27 %** (27) | 29-19 **60 %** (65) | 15-33 **31 %** (31) |
+| Glass Verge | 33-15 **69 %** (67) | 31-17 **65 %** (63) | 26-22 **54 %** (65) |
+| all six | 123-164 (1) **43 %** (42) | 193-95 **67 %** (68) | 118-167 (3) **41 %** (40) |
+
+- Every pairing total within 30-70 %. **Met.**
+- Cells outside 30-70 %: **5 of 18** (gate 5; M4 6): Tallow Drift Forge-Lumen 90 % and Pale Ford Forge-Thornkin 27 %
+  (both outside since M2), Tallow Drift Forge-Thornkin 23 %, Tallow Drift Thornkin-Lumen 25 %, Ember Basin
+  Thornkin-Lumen 27 %. **Met**, at the limit: Pale Ford Thornkin-Lumen (31 %) and Glass Verge Forge-Thornkin (69 %)
+  are one game from the band's edge, and a 48-game cell moves about 7 points from noise alone.
+- Timeouts 4 (0.5 %). **Met.**
+- **Hard's aimed casts: 2,424 of the 3,845 casts its casters could afford, 63 %** (gate 60 %; M4 78 %): focused
+  casters die sooner, often with energy unspent. **Met.** Casters trained in 274 of 548 seat-games reaching 10 minutes
+  (50 %, a caster in every game, as in M4).
+
+**Hard vs Normal, final code** (`--all hard --vs normal --maps two --seeds 1-4 --tech deep`, 432 games): Forge
+136-7 (1) **94 %**, Thornkin 126-18 **88 %**, Lumen 128-16 **89 %** (Classic 93, 87, 92); total 390-41 (1), 90 %. Each
+Hard faction no more than 5 points below its Classic number (Lumen 3 below). **Met.** Hard's aimed casts in these
+games 83 % of affordable.
+
+**Unchanged by construction:** Normal vs Normal (the 14 table above: Normal plays exactly as in M4), Easy vs Normal
+and Easy vs Hard (an Easy army has no caster, so Hard's focus is the same; Easy plays Classic).
