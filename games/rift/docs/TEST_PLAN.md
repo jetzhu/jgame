@@ -867,6 +867,36 @@ row A4 of 9; `BALANCE.md` 16), the pre-A4 tree `3a8cfee` (an export) against the
   relays F F and E through the server) pass.
 - **Tests:** `npm test` 832 of 832; `tools/check.sh` passes (chess 34, horde 34, jcode 176, rift 832, stun 3).
 
+**A4 completeness pass (2026-12-24),** the A4 code checked item by item against `AUTOMATION.md` 5-8 and the A4 row:
+
+- **Fixed:** Off on a Full base stopped a wave under way where it stood (lowering the level kept its orders): units
+  away from home now keep their orders and the units at home are handed to you idle; research a Full base started at
+  your lab no longer names the base after Off or a hub loss (`lab.res.gov` cleared); two Full texts still said
+  "garrison" ("Waiting: flux for the army", "Army full · no room for a Gun Turret in the base area").
+- **New tests** (`full.test.js`, 24 now): the 8.5 no-map-hack case for Full in Deep Tier (an unseen enemy air group
+  changes neither the army mix, so no Jackrig, nor wave readiness, the threat flag, the structures and tower spots,
+  nor any status line); hub lost with a wave under way and research running (one message, no tag left, the wave goes
+  on, the research is yours); Off with a wave under way; caretaker take-over and release on Full (pauses, tags kept,
+  no wave, goes on); a governor exception inside a Full think (one message and the governor off; with `rethrow` the
+  test fails).
+- **Performance gates not measured in A4** (`scripts/govload.mjs` gained `--patrol`, every seat's whole patrol point
+  budget on two looping routes of 6 own units, `--still` for the same units without routes, and `--ai normal`, the 8.4
+  reference in the same session). The host ran at load 6-9 from other work, so only ratios within one session count
+  (the reference measured 1.45-1.69 ms per tick against the documented 1.055). Two interleaved rounds: the governors
+  of 8 seats with Upkeep on the main base and Full on the expansion (and the patrol budget) take 0.15-0.23 ms, about
+  12 % of the session's reference (the A4 quiet reading 0.125 ms, 11.8 %); the patrol routes cost 0.03-0.08 ms over
+  the same units standing (about 4 %; the 48 units themselves another 0.05-0.10 ms). So the 8.4 load is about +16 %
+  over the reference (gate +23 %, 1.30 ms: about 1.22 ms against the documented 1.055), +21 % even counting the
+  patrolling units as extra. **Rejoin:** a 30-minute game of that load (`--level mixed --patrol --minutes 30`):
+  the governors take 8.0 % of the replay (0.214 of 2.689 ms per tick), so a rejoin is 8.6 % longer than without them
+  (gate 25 %). **Peak:** the loads' worst ticks (52-98 ms wall on this host) stay below the reference run's own peak
+  in the same session (46-108 ms); the strict additive reading stays unmet, as for Defend (`BACKLOG.md`).
+- **Whole `npm run e2e`** (64 steps, not only the Autonomy ones): all passed on the final code.
+- **Re-run on the final code:** `aimatch --hash` (the same 650 games) `cmp`-identical to `3a8cfee`; the 26 Chapter 1
+  battles and `campaignsim odds '^6\.(3a|4a|5a)$' --seeds 2` identical. The changes touch only Off and hub loss of a
+  governed base, so the Full labs and the raid lab are unchanged by construction. `npm test` 837 of 837;
+  `tools/check.sh` passes (chess 34, horde 34, jcode 176, rift 837, stun 3).
+
 ## Manual checklist (before a release with UI changes)
 
 1. Skirmish on each map against 1–7 computer players (on an 8-player map at phone width too: 8 short rows, teams 1–8,

@@ -60,8 +60,8 @@ export function nowText(game, b) {
     case 'reinf': return `Reinforce: ${plural(g.sa, 'unit')} sent to your rally so far`;
     case 'tower': return `Building ${an(N || TYPES[F.tower].name)}`;
     case 'nospotp': return `No room for ${an(N || TYPES[PRODUCER[fac]].name)} in the base area`;
-    case 'nospott': return `Garrison full · no room for ${an(N || TYPES[F.tower].name)} in the base area`;
-    case 'fluxw': return 'Waiting: flux for the garrison';
+    case 'nospott': return `${g.lv >= 3 ? 'Army' : 'Garrison'} full · no room for ${an(N || TYPES[F.tower].name)} in the base area`;
+    case 'fluxw': return `Waiting: flux for the ${g.lv >= 3 ? 'army' : 'garrison'}`;
     case 'funds': return `Waiting: funds ${fmt(g.sa)}/${fmt(g.sb)} ore`;
     case 'needs': return 'Needs workers or funds: send workers here, Take spare workers, or Add funds';
     case 'you': { const what = pendingBuild(game, b.owner); return what ? `Waiting: your ${what} order comes first` : 'Waiting: your build orders come first'; }

@@ -1750,7 +1750,10 @@ host that is several hours per run. Budget 2-4 runs per content milestone.
   unchanged; performance with 8 seats x 2 Full governors in `TEST_PLAN.md` "A4 results". Deviations: no Hard unit
   tactics or worker defence for Full (map-hack), supply up to 3 tiles beyond the area when the area is full, no tier-3
   research or structures until M6/M7 (`AUTOMATION.md` row A4). The sim version changes, so the deploy ends running
-  online games once.
+  online games once. **Completeness pass (same day):** Off keeps a wave's orders and frees the base's research, Full
+  texts say "army", five more tests (no map-hack in Deep Tier, hub loss, Off and caretaker with a wave, an exception in
+  a Full think), the 8.4 patrol-budget, rejoin and peak readings, and the whole e2e suite (`TEST_PLAN.md` "A4
+  completeness pass").
 - Next: M6.
 
 **Tooling added in M0-M5:** `aimatch --hash`; the `aimatch` caster and utility tables; `stress.mjs --casters` and

@@ -172,6 +172,8 @@ node scripts/stress.mjs --src <other checkout>/src   # CPU per tick of a forced 
 node scripts/raidlab.mjs --maps duel,crossing,folds --seeds 1-24   # the Defend raid lab of docs/BALANCE.md
 node scripts/govload.mjs --level 2 [--raid 7]   # 8 seats x 2 Defend bases: CPU per tick and the governors' own time
 node scripts/govload.mjs --level 3 --surplus 2 --raid 7   # the same with Full bases on Attack waves (or --level mixed)
+node scripts/govload.mjs --level mixed --patrol   # Upkeep + Full per seat and every seat's whole patrol point budget (8.4 gate)
+node scripts/govload.mjs --ai normal   # the 8.4 reference (8 Normal computers) in the same session, for ratios
 node scripts/fulllab.mjs cap|fair|abuse|never --jobs 2 [--tech deep] [--foe normal] [--given]   # the Full gates
 npm run campaignsim -- case brink --hold cinder --both   # one campaign battle, both stand-in profiles
 npm run campaignsim -- odds --jobs 3   # every measured battle of CAMPAIGN.md 6 and 9.3 against the 9.2 targets

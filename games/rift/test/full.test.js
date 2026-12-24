@@ -296,6 +296,8 @@ test('texts: the activation line, the counts line, the status lines and the end-
   assert.equal(T('reinf', { sa: 5 }), 'Reinforce: 5 units sent to your rally so far');
   assert.equal(T('research', { rs: 'w1' }), 'Researching Weapons I');
   assert.match(T('army', { sx: 'f_rifle' }), /for the base army/);
+  assert.equal(T('fluxw'), 'Waiting: flux for the army');
+  assert.match(T('nospott', { sx: 'f_turret' }), /^Army full · no room for a Gun Turret/);
   assert.match(govMessage(g, { k: 'gov', m: 'wave', owner: 0, id: h.id, n: 8, tt: 'l_hub' }), /a wave of 8 units is attacking an enemy/);
   applyCommand(g, 0, { t: 'patrol', ids: [armyOf(g, h)[0].id], x: h.x + 6 * TILE, y: h.y });
   assert.match(autoSummary(pl), /^Autonomy: 1 base, peak Full, \d+ min · 1 patrol order$/);
@@ -322,4 +324,115 @@ test('a Jackrig of a governed base is never put on guard (BACKLOG, M5 review): i
   run(g, 10 * TPS);
   assert.equal(j.gov, h.id, 'still the base\'s');
   assert.ok(!j.orders.some((o) => o.k === 'guard'));
+});
+
+// ---------------------------------------------------------------- completeness pass (A4): 8.5 items for Full
+
+test('no map-hack (Full, Deep Tier): an enemy air group the team has not seen changes neither the army mix (no Jackrig), nor wave readiness, nor the threat, nor the towers, nor any status line', () => {
+  const runIt = (hawks) => {
+    const { g, h, pl } = fullMain('forge', { tech: 'deep', map: 'crossing', seed: 2 });
+    applyCommand(g, 0, { t: 'auto', ids: [h.id], surplus: 2 });
+    // seat 1's air group in its own start corner, idle the whole time, never inside seat 0's sight
+    const s1 = g.map.starts[1];
+    if (hawks) { for (let i = 0; i < 6; i++) _test.spawnUnit(g, 'f_hawk', 1, s1.x * TILE + i * TILE, s1.y * TILE + 4 * TILE); _test.recount(g); }
+    const log = [];
+    for (let t = 0; t < 9 * 60 * TPS; t++) {
+      step(g);
+      if (t % 20 === 0) log.push(`${h.gov.st}|${h.gov.sx}|${h.gov.sa}|${h.gov.sb}|${h.gov.thr}|${h.gov.as}|${h.gov.ss}|${nowText(g, h)}|${govLines(g, 0, h).counts}`);
+    }
+    const army = armyOf(g, h).map((u) => u.t).sort().join();
+    const blds = tagged(g, h).filter((e) => TYPES[e.t].kind === 'building').map((e) => `${e.t}@${e.tx},${e.ty}`).sort().join();
+    return { g, h, log, army, blds, mem: pl.seen ? Object.keys(pl.seen.mem).filter((id) => g.byId.get(+id) && g.byId.get(+id).t === 'f_hawk').length : -1 };
+  };
+  const a = runIt(false), b = runIt(true);
+  assert.equal(b.mem, 0, 'never seen');
+  assert.deepEqual(b.log, a.log, 'the same status lines, threat flags, army and surplus counts');
+  assert.equal(b.army, a.army, 'the same army mix');
+  assert.ok(!/f_outrig/.test(b.army), 'no Jackrig against flyers nobody saw');
+  assert.equal(b.blds, a.blds, 'the same structures and tower spots');
+  assert.ok(!b.g.events.some((e) => e.k === 'gov' && e.m === 'wave') && b.h.gov.wv === null, 'no wave: no enemy base seen');
+});
+
+/** a Full forge base on Attack waves with a wave under way (the enemy main building marked as seen) */
+function fullWave(seed = 2) {
+  const { g, h, pl } = fullMain('forge', { seed });
+  applyCommand(g, 0, { t: 'auto', ids: [h.id], surplus: 2 });
+  run(g, 8 * 60 * TPS);
+  const eh = hub(g, 1);
+  pl.seen.bld[eh.id] = { id: eh.id, t: eh.t, x: eh.x, y: eh.y, owner: 1 };
+  for (let i = 0; i < 4 * 60 * TPS && !h.gov.wv; i++) step(g);
+  assert.ok(h.gov.wv, 'a wave left');
+  run(g, 15 * TPS); // on its way, away from home
+  return { g, h, pl, wave: h.gov.wv.ids.map((id) => g.byId.get(id)).filter((u) => u && !u.dead) };
+}
+
+test('hub lost on Full with a wave under way: one message, every tag cleared, the wave goes on as yours, research at your lab is yours', () => {
+  const { g, h, pl, wave } = fullWave();
+  assert.ok(wave.length >= 2);
+  const labs = g.ents.filter((e) => !e.dead && e.owner === 0 && e.res);
+  for (const l of labs) l.res.gov = h.id; // as if the base had started each research running there
+  const home = armyOf(g, h).filter((u) => !wave.includes(u));
+  g.events.length = 0;
+  _test.kill(g, h);
+  const lost = g.events.filter((e) => e.k === 'gov' && e.m === 'lost');
+  assert.equal(lost.length, 1);
+  assert.equal(lost[0].u, wave.length + home.length);
+  assert.ok(g.ents.every((e) => e.dead || e.gov !== h.id), 'no tag left');
+  assert.ok(wave.every((u) => u.orders[0] && u.orders[0].k === 'amove'), 'the wave keeps attacking');
+  assert.ok(labs.every((l) => !l.res || !l.res.gov), 'research goes on as yours');
+  assert.equal(pl.govs, null);
+  run(g, 200);
+  assert.ok(!g.events.some((e) => e.k === 'gov' && e.m === 'error'));
+});
+
+test('Off on Full with a wave under way: the units at home are yours and idle, the wave keeps its orders (as when the level is lowered)', () => {
+  const { g, h, wave } = fullWave(3);
+  const home = armyOf(g, h).filter((u) => !wave.includes(u) && !u.inside);
+  g.events.length = 0;
+  applyCommand(g, 0, { t: 'auto', ids: [h.id], lv: 0 });
+  assert.ok(!isGov(h));
+  assert.ok(wave.every((u) => u.gov === 0 && u.orders[0] && u.orders[0].k === 'amove'), 'the wave goes on');
+  assert.ok(home.every((u) => u.gov === 0 && !u.orders.length), 'home units idle');
+  const msg = g.events.filter((e) => e.k === 'gov' && e.m === 'lower');
+  assert.equal(msg.length, 1);
+  assert.equal(msg[0].lv, 0);
+});
+
+test('caretaker: Full pauses while a computer covers the seat (tags stay, no wave leaves); after the release it goes on', () => {
+  const { g, h, pl } = fullMain('lumen', { seed: 3 });
+  run(g, 6 * 60 * TPS);
+  const army = armyOf(g, h);
+  assert.ok(supOf(army) >= GOV.garrison, `army ${supOf(army)}`);
+  applyCommand(g, 0, { t: 'auto', ids: [h.id], surplus: 2 });
+  const eh = hub(g, 1);
+  pl.seen.bld[eh.id] = { id: eh.id, t: eh.t, x: eh.x, y: eh.y, owner: 1 };
+  applyCommand(g, -1, { t: 'ai', seat: 0, level: 'normal', hold: true });
+  let waves = 0;
+  run(g, 20 * TPS, (gg) => { waves += gg.events.filter((e) => e.k === 'gov' && e.m === 'wave').length; return false; });
+  assert.equal(h.gov.st, 'caretaker');
+  assert.equal(waves, 0, 'no wave while the caretaker plays');
+  assert.ok(army.filter((u) => !u.dead).every((u) => u.gov === h.id), 'tags kept');
+  applyCommand(g, -1, { t: 'human', seat: 0 });
+  assert.ok(!g.over && !pl.ai, 'released');
+  run(g, 30 * TPS);
+  assert.notEqual(h.gov.st, 'caretaker');
+  assert.ok(isGov(h) && h.gov.lv === 3);
+  assert.ok(!g.events.some((e) => e.k === 'gov' && e.m === 'error'));
+});
+
+test('a governor exception inside a Full think switches that governor off with one message (rethrow off), and fails a test (rethrow on)', () => {
+  for (const rethrow of [false, true]) {
+    const { g, h, pl } = fullMain('thorn', { seed: 5 });
+    g.rethrow = rethrow;
+    run(g, 3 * 60 * TPS);
+    // break Full's own state: its spending reads the producers it queued at
+    Object.defineProperty(h.gov, 'pqs', { get() { throw new Error('boom'); }, set() {}, configurable: true });
+    if (rethrow) { assert.throws(() => run(g, 400), /boom/); continue; }
+    let msgs = 0;
+    run(g, 400, (gg) => { msgs += gg.events.filter((e) => e.k === 'gov' && e.m === 'error').length; return false; });
+    assert.equal(h.gov, 0, 'switched off');
+    assert.equal(msgs, 1, 'one message');
+    assert.equal(pl.govs, null);
+    assert.ok(g.ents.every((e) => e.dead || e.gov !== h.id), 'no tag left');
+  }
 });

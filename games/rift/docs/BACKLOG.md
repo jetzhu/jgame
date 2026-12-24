@@ -160,7 +160,11 @@ from M0-M4 and A1-A3:
   but the strict additive reading of the 8.4 peak gate is not met. Further levers, if it shows in play: one walk of
   the units per tick for every due seat (the shared pass walks all entities once per due seat, about 30 % of the
   governors' time), spreading the seats' seen-memory refreshes over different ticks, caching the seen mix per
-  refresh, and capping placement searches per tick.
+  refresh, and capping placement searches per tick. **Full (A4 completeness pass):** the same holds with 16 Full
+  governors and every seat's whole patrol point budget (`govload.mjs --level mixed --patrol`): mean gate met (governors
+  about 12 % and the patrol routes about 4 % of the reference measured in the same session), the load's worst tick
+  below the reference run's own peak, the strict additive peak reading not met (`TEST_PLAN.md` "A4 completeness
+  pass").
 - **Autonomy: Upkeep's governor time** rose from 0.027 to 0.032 ms per tick for 16 bases (the per-base buckets for
   Defend in the shared pass and the hook guards); 0.5 % of the 8.4 reference.
 - **Autonomy: minimap pip colours** (A2 review note): the state colours (green, amber, red) can be read as team

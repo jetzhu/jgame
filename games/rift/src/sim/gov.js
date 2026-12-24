@@ -655,8 +655,14 @@ function seenDrop(game, pl) {
 /** untag what base `id` commands; drop the builds it has not placed; `home`: send its workers to another base */
 function releaseBase(game, seat, id, home) {
   let sent = 0, units = 0;
+  // switched off: units at home are handed to you idle; a Full base's units away (a wave) keep their orders, as when the
+  // level is lowered (govLevel)
+  const hb = home ? null : K.entity(game, id);
+  const homeR = hb ? tiles(areaR(hb) + GOV.leash) : 0;
   for (const e of game.ents) {
     if (e.dead || e.owner !== seat) continue;
+    // research a Full base started at your lab goes on as yours (the button no longer names the base)
+    if (e.res && e.res.gov === id) e.res.gov = 0;
     if (e.orders) {
       // its pending builds (not placed yet) are dropped silently: a dead or switched-off base never spends your money
       let first = false;
@@ -672,7 +678,8 @@ function releaseBase(game, seat, id, home) {
     if (!isWorkerT(e.t)) {
       // a Defend garrison switched off (Off, salvage, an error) is handed to you idle, as when the level is lowered
       // (5.5); its orders were the base's. After a hub loss it keeps them (a guard of the dead hub just stands)
-      if (!home && e.orders.length) { e.orders.length = 0; e.target = 0; e.arrived = false; e.anchorX = e.x; e.anchorY = e.y; if (e.castAt) e.castAt = 0; }
+      const away = hb && dist2(e.x, e.y, hb.x, hb.y) > homeR * homeR && !e.orders.some((o) => o.k === 'guard' && o.target === id);
+      if (!home && !away && e.orders.length) { e.orders.length = 0; e.target = 0; e.arrived = false; e.anchorX = e.x; e.anchorY = e.y; if (e.castAt) e.castAt = 0; }
       units++;
       continue;
     }
