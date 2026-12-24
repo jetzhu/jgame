@@ -210,6 +210,30 @@ test('Deep Tier M5: Hard tactics leave an anchored or switching Jackrig alone; u
   assert.deepEqual(packs[0][1], { t: 'cast', ab: 'mode', ids: [o.id], dir: -1 });
 });
 
+test('Deep Tier M5 review: utility() never anchors a Jackrig the army sends somewhere (a move: retreat, rally) or pulled out to heal', () => {
+  const { g, ai, ax, ay } = setup('forge', 'thorn');
+  g.tech = 'deep';
+  const o = unit(g, 'f_outrig', 0, ax + 8, ay + 5);
+  const w = unit(g, 't_wasp', 1, ax + 12, ay + 5);
+  w.orders.push({ k: 'hold' }); w.hp = 100000;
+  applyCommand(g, 0, { t: 'move', ids: [o.id], x: ax * TILE, y: (ay + 5) * TILE });
+  const x0 = o.x;
+  // the computer re-issues its walk and runs utility() every 10 ticks (Hard's holdHome did this: anchor, move, anchor ...)
+  for (let i = 0; i < 100; i++) { step(g); if (i % 10 === 0) utilityOnly(g, 0, ai, (c) => assert.fail(`anchored a walking unit: ${JSON.stringify(c)}`)); }
+  assert.ok(x0 - o.x > 4 * TILE, 'it walked on');
+  // pulled out to heal (ai.mem.rt), standing still: left alone too
+  o.orders.length = 0;
+  w.x = o.x + 5 * TILE; w.y = o.y;
+  ai.mem.rt = { [o.id]: 1 };
+  step(g);
+  utilityOnly(g, 0, ai, (c) => assert.fail(`anchored a healing unit: ${JSON.stringify(c)}`));
+  delete ai.mem.rt;
+  // with neither, it anchors
+  const cmds = [];
+  utilityOnly(g, 0, ai, (c) => cmds.push(c));
+  assert.deepEqual(cmds, [{ t: 'cast', ab: 'mode', ids: [o.id], dir: 1 }]);
+});
+
 test('a ranged unit a splash weapon aims at steps away from its close neighbours', () => {
   const { g, ai, ax, ay } = setup('forge', 'forge');
   const a = unit(g, 'f_rifle', 0, ax + 3, ay + 5);
@@ -499,11 +523,12 @@ test('Normal plays a Deep Tier game as recorded (M3: tier-3 structure, W/A III, 
   // and casts Rotsap at 14:00; Forge finishes its Crane Hall at 13:56. The first two checkpoints (to 4:00, before any
   // caster) are the earlier recording's. Re-recorded for M5 (utility units, BALANCE.md 15): the first five
   // checkpoints (to 10:00) are M4's; Forge trains a Jackrig against the Thornkin Wasps at 11:55 and it anchors
-  // at 13:46.
+  // at 13:46. Re-recorded for the M5 review (the Jackrig reacts to flyers within 10 tiles, not 12): the first six
+  // checkpoints (to 12:00) are M5's; the Jackrig anchors at 13:50 and 14:35 for Wasps passing by and packs after them.
   // Re-record only with an intended change to Deep Tier content or to the computer's Deep Tier play, and say so in
   // docs/BALANCE.md.
   const setupDef = { seed: 2, map: 'crossing', tech: 'deep', players: [{ faction: 'thorn', ai: 'normal' }, { faction: 'forge', ai: 'normal' }] };
-  const want = [1114185665, 1534461777, 3824474605, 2410435664, 815427774, 878654634, 2614684046, 3933114325];
+  const want = [1114185665, 1534461777, 3824474605, 2410435664, 815427774, 878654634, 1396017395, 1507141030];
   const g = createGame(setupDef);
   const got = [];
   while (!g.over && g.tick < 16 * MIN) { step(g); if (g.tick % (2 * MIN) === 0) got.push(hashGame(g)); }

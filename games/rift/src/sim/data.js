@@ -120,9 +120,9 @@ export const ABILITIES = {
     desc: 'Every 3 s, restores 15 shields to the unit within 5 tiles missing the largest share of its shields, even under fire.' },
   // milestone M5 (docs/ADVANCED.md 3.10, 4.1-4.3): the form switch, and the utility units' traits
   mode: { name: 'Deploy', kind: 'self', key: 'D', slot: 4, cd: 0, effect: { k: 'mode' }, who: 'self',
-    desc: 'Switch to the other form. A move or attack order to a deployed unit packs it first.' },
+    desc: 'Switch to the other form. A move or attack order to an anchored unit packs it first.' },
   anchor: { name: 'Self-anchoring', kind: 'passive', effect: { k: 'none' }, who: 'self',
-    desc: 'With no orders, it anchors when enemy flyers come within 12 tiles and no enemy ground unit is within 5, and packs when ground units come and no flyer is near. Hold keeps its form.' },
+    desc: 'With no orders, it anchors when enemy flyers come within 10 tiles and no enemy ground unit is within 5, and packs when ground units come within 5 and no flyer is in its reach. Hold keeps its form.' },
   burrs: { name: 'Burrs', kind: 'passive', effect: { k: 'none' }, who: 'self',
     desc: 'Each hit slows the target by 30 % for 2 s (air units 50 % with Clinging Burrs). More Burrbacks keep a target slowed, not slower.' },
   ring: { name: 'Ring', kind: 'passive', effect: { k: 'none' }, who: 'self',

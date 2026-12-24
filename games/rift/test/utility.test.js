@@ -4,7 +4,7 @@
 // Anchors and Clinging Burrs, and patrol with deployed forms (docs/AUTOMATION.md 2.2).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createGame, applyCommand, hashGame, speedOf, canTrain, _test, TYPES } from '../src/sim/game.js';
+import { createGame, applyCommand, step, hashGame, speedOf, canTrain, _test, TYPES } from '../src/sim/game.js';
 import { UPGRADES } from '../src/sim/data.js';
 import { refreshTypes } from '../src/sim/game.js';
 import { isForm, PACK_AFTER } from '../src/sim/abilities.js';
@@ -153,16 +153,28 @@ test('an anchored unit is not pushed, never chases and never leashes; it cannot 
   run(g, sec(4));
   assert.deepEqual([o.x, o.y], [x, y], 'not pushed aside');
   for (const r of rs) _test.kill(g, r, -1);
-  // a flyer in sight but out of reach, and a ground unit in reach: it stays and fires at neither
+  // a flyer in sight but out of reach: it stays and does not chase it
   const hawk = unit(g, 'f_hawk', 1, X + 11, Y);
   hawk.orders.push({ k: 'hold' });
-  const sk = unit(g, 't_skitter', 1, X + 3, Y);
-  sk.orders.push({ k: 'hold' });
-  const hh = hawk.hp, sh = sk.hp;
+  const hh = hawk.hp;
   run(g, sec(3));
   assert.deepEqual([o.x, o.y], [x, y], 'no chase, no leash');
+  assert.equal(o.t, 'f_outrig_d');
   assert.equal(hawk.hp, hh, 'the flyer is out of reach');
+  // ... and a ground unit in reach, on Hold: it stays anchored and fires at neither
+  const sk = unit(g, 't_skitter', 1, X + 3, Y);
+  sk.orders.push({ k: 'hold' });
+  sk.hp = 100000;
+  const sh = sk.hp;
+  cmd(g, 0, { t: 'hold', ids: [o.id] });
+  run(g, sec(3));
+  assert.equal(o.t, 'f_outrig_d', 'Hold keeps the form');
   assert.equal(sk.hp, sh, 'the flak hits only flyers');
+  // idle again: ground units close and no flyer in its reach (the Hawk only just outside it): it packs to fight them
+  // (a flyer out of reach no longer keeps it planted; M5 review)
+  cmd(g, 0, { t: 'stop', ids: [o.id] });
+  run(g, sec(2));
+  assert.equal(o.t, 'f_outrig', 'packed for the ground unit');
 });
 
 test('the Jackrig anchors by itself against flyers and packs against ground units; Hold freezes the form', () => {
@@ -171,7 +183,7 @@ test('the Jackrig anchors by itself against flyers and packs against ground unit
   const hawk = unit(g, 'f_hawk', 1, X + 9, Y);
   hawk.orders.push({ k: 'hold' });
   run(g, sec(4));
-  assert.equal(o.t, 'f_outrig_d', 'anchored when a flyer came within 12 tiles');
+  assert.equal(o.t, 'f_outrig_d', 'anchored when a flyer came within 10 tiles');
   _test.kill(g, hawk, -1);
   const sk = unit(g, 't_skitter', 1, X + 4, Y);
   sk.orders.push({ k: 'hold' });
@@ -264,7 +276,8 @@ test('the Ring: every enemy ground unit within 3 tiles, full within 1.5, half be
   const hp = (e) => e.hp + e.sh;
   const before = [near, mid, far, wk, wasp].map(hp);
   cmd(g, 0, { t: 'attack', ids: [c.id], target: near.id });
-  run(g, sec(3), () => hp(near) < before[0]);
+  let shot = null;
+  run(g, sec(3), () => { shot = g.events.find((v) => v.k === 'shot' && v.id === c.id) || null; return hp(near) < before[0]; });
   const d = [near, mid, far, wk, wasp].map((e, i) => before[i] - hp(e));
   const T = TYPES.l_carillon.weapon;
   const full = T.dmg + T.bonus.light - TYPES.t_skitter.armor;
@@ -273,7 +286,7 @@ test('the Ring: every enemy ground unit within 3 tiles, full within 1.5, half be
   assert.equal(d[2], 0, 'beyond 3 tiles: untouched');
   assert.equal(d[3], Math.floor(T.dmg / 2) - TYPES.t_worker.armor, `a worker: half, no light bonus (${d[3]})`);
   assert.equal(d[4], 0, 'never a flyer');
-  const shot = g.events.length >= 0; assert.ok(shot);
+  assert.ok(shot && shot.nova === T.nova && shot.fx === 'chime', 'one Ring event, with its radius for the effect');
   assert.deepEqual(traitsOf('l_carillon').map((A) => A.name), ['Ring']);
 });
 
@@ -304,16 +317,24 @@ test('patrol: a Jackrig stops and anchors when flyers come, packs 3 s after they
   const hawk = unit(g, 'f_hawk', 1, X + 10, Y - 4);
   hawk.orders.push({ k: 'hold' });
   hawk.hp = 100000;
-  run(g, sec(4));
+  let air = '';
+  run(g, sec(4), () => { if (o.modeUntil && !air) air = autoStatus(g, o); return false; });
+  assert.equal(air, 'Patrolling · anchoring (air)', 'the switch the patrol started says why');
   assert.equal(o.t, 'f_outrig_d', 'anchored on the route');
-  assert.equal(o.orders.at(-1).k, 'patrol', 'still on patrol');
+  const p = o.orders.at(-1), R = g.players[0].routes[p.gid], i0 = R.i;
+  assert.equal(p.k, 'patrol', 'still on patrol');
   assert.equal(autoStatus(g, o), 'Patrolling · anchored (air)');
+  run(g, sec(5));
+  assert.equal(o.t, 'f_outrig_d', 'stays anchored while the flyer stays (6 s and more)');
   const x = o.x;
   _test.kill(g, hawk, -1);
   run(g, PACK_AFTER - sec(1));
   assert.equal(o.t, 'f_outrig_d', 'stays anchored for 3 s after the flyer left');
   run(g, sec(3));
   assert.equal(o.t, 'f_outrig', 'packed');
+  // standing anchored is no lack of progress: the point is not skipped (M5 review)
+  assert.ok(!p.sk, `no "point ${p.sk} unreachable, skipped"`);
+  assert.equal(R.i, i0, 'the route still heads for the same point');
   let mx = o.x;
   run(g, sec(4), () => { mx = Math.max(mx, o.x); return false; });
   assert.ok(mx > x + TILE, 'resumed the leg');
@@ -391,4 +412,155 @@ test('card slot 4: Anchor for a mobile Jackrig, Pack for an anchored one, Shift 
   assert.deepEqual(traitsOf('f_outrig').map((A) => A.name), ['Self-anchoring']);
   const r = unit(g, 'f_rifle', 0, X, Y + 2);
   assert.equal(cardSlots(g, 0, [r], null, null, ui)[MODE_SLOT], null, 'no Deploy without a unit that has it');
+});
+
+// ---------------------------------------------------------------- M5 review fixes
+
+test('a pack-first switch keeps going under new orders: a move or guard every 10 ticks packs the unit once and it walks', () => {
+  for (const how of ['move', 'guard']) {
+    const { g, X, Y } = lab();
+    const o = unit(g, 'f_outrig', 0, X, Y);
+    deploy(g, o);
+    settle(g, o);
+    const ward = unit(g, 'f_rifle', 0, X + 10, Y);
+    const x0 = o.x;
+    let packs = 0;
+    for (let i = 0; i < sec(8); i++) {
+      // a Defend garrison or the computer's rally re-issues its order this often; a player may click as fast
+      if (i % 10 === 0) cmd(g, 0, how === 'move' ? { t: 'move', ids: [o.id], x: at(X + 10), y: at(Y) } : { t: 'guard', ids: [o.id], target: ward.id });
+      step(g);
+      for (const v of g.events) if (v.k === 'mode' && v.id === o.id && !v.done) packs++;
+    }
+    assert.equal(o.t, 'f_outrig', `${how}: packed`);
+    assert.equal(packs, 1, `${how}: one pack, never restarted`);
+    assert.ok(o.x - x0 > tiles(6), `${how}: it walked (${(o.x - x0) / TILE} tiles)`);
+  }
+  // Hold and Stop still end the pack; a switch the player orders still toggles it
+  const { g, X, Y } = lab();
+  const o = unit(g, 'f_outrig', 0, X, Y);
+  deploy(g, o);
+  settle(g, o);
+  cmd(g, 0, { t: 'move', ids: [o.id], x: at(X + 10), y: at(Y) });
+  run(g, 4);
+  assert.ok(o.modeUntil, 'packing');
+  cmd(g, 0, { t: 'hold', ids: [o.id] });
+  assert.equal(o.modeUntil, 0, 'Hold ends the pack');
+  run(g, sec(2));
+  assert.equal(o.t, 'f_outrig_d', 'and keeps the anchored form');
+});
+
+test('a guard given to an anchored unit packs it first, then it follows the ward', () => {
+  const { g, X, Y } = lab();
+  const o = unit(g, 'f_outrig', 0, X, Y);
+  deploy(g, o);
+  settle(g, o);
+  const ward = unit(g, 'f_rifle', 0, X + 2, Y);
+  cmd(g, 0, { t: 'guard', ids: [o.id], target: ward.id });
+  run(g, 1);
+  assert.deepEqual(o.orders.map((x) => x.k), ['mode', 'guard']);
+  assert.equal(autoStatus(g, o), 'Guarding Rifleman · packing');
+  run(g, sec(1) + 2);
+  assert.equal(o.t, 'f_outrig');
+  cmd(g, 0, { t: 'move', ids: [ward.id], x: at(X + 10), y: at(Y) });
+  run(g, sec(5));
+  assert.ok(o.x > at(X + 6), 'it followed the ward');
+});
+
+test('an attack on a flyer out of the anchored reach: pack, walk into reach, anchor, fire; a mobile Jackrig right-clicked onto a flyer does the same', () => {
+  // the mobile cab gun cannot hit air: the order was dropped after the pack and the unit re-anchored on the spot (M5 review)
+  for (const how of ['anchored', 'mobile']) {
+    const { g, X, Y } = lab();
+    const o = unit(g, 'f_outrig', 0, X, Y);
+    if (how === 'anchored') { deploy(g, o); settle(g, o); }
+    const w = unit(g, 't_wasp', 1, X + 13, Y);
+    w.orders.push({ k: 'hold' });
+    w.hp = 100000;
+    const hp = w.hp, x0 = o.x;
+    if (how === 'anchored') cmd(g, 0, { t: 'attack', ids: [o.id], target: w.id });
+    else cmd(g, 0, { t: 'smart', ids: [o.id], target: w.id, x: w.x, y: w.y });
+    assert.equal(o.orders.at(-1).k, 'attack', `${how}: the attack order is taken`);
+    run(g, sec(8));
+    assert.equal(o.t, 'f_outrig_d', `${how}: anchored again`);
+    assert.ok(o.x > x0 + tiles(2), `${how}: walked into reach first`);
+    assert.equal(o.orders[0] && o.orders[0].k, 'attack', `${how}: still on the attack`);
+    assert.ok(w.hp < hp, `${how}: it fired`);
+  }
+  // a flyer that flies off faster than it walks: the order ends after 3 s without getting closer
+  {
+    const { g, X, Y } = lab();
+    const o = unit(g, 'f_outrig', 0, X, Y + 6);
+    const w = unit(g, 't_wasp', 1, X + 12, Y + 6);
+    cmd(g, 0, { t: 'attack', ids: [o.id], target: w.id });
+    w.orders.push({ k: 'move', x: at(X + 60), y: at(Y + 6) });
+    run(g, sec(8));
+    assert.equal(o.orders.length, 0, 'it gave up the chase');
+  }
+  // a Classic-style unit that cannot hit air still refuses the order (orderHits)
+  const { g, X, Y } = lab();
+  const r = unit(g, 'f_gren', 0, X, Y);
+  const w = unit(g, 't_wasp', 1, X + 4, Y);
+  w.orders.push({ k: 'hold' });
+  cmd(g, 0, { t: 'attack', ids: [r.id], target: w.id });
+  assert.equal(r.orders.length, 0);
+});
+
+test('a flyer only out of reach does not park a Jackrig: anchoring needs air within 10 tiles, ground units close pack it', () => {
+  // the air test used the anchored sight (12) while the flak reaches 9: a scout flyer at 11 kept it planted (M5 review)
+  const { g, X, Y } = lab();
+  const o = unit(g, 'f_outrig', 0, X, Y);
+  const w = unit(g, 't_wasp', 1, X + 12, Y);
+  w.orders.push({ k: 'hold' });
+  run(g, sec(4));
+  assert.equal(o.t, 'f_outrig', 'a flyer 11 tiles away (edge to edge) does not anchor it: the mobile form cannot see it');
+  // on patrol: an anchored Jackrig packs at once for ground units close when no flyer is in its reach
+  const p = unit(g, 'f_outrig', 0, X, Y + 6);
+  const h = unit(g, 'f_hawk', 1, X + 6, Y + 6);
+  h.orders.push({ k: 'hold' }); h.hp = 100000;
+  cmd(g, 0, { t: 'patrol', ids: [p.id], x: at(X), y: at(Y + 12) });
+  run(g, sec(4));
+  assert.equal(p.t, 'f_outrig_d', 'anchored on patrol');
+  _test.kill(g, h, -1);
+  const sk = unit(g, 't_skitter', 1, X + 3, Y + 6);
+  sk.orders.push({ k: 'hold' }); sk.hp = 100000;
+  run(g, sec(2));
+  assert.equal(p.t, 'f_outrig', 'packed for the ground unit at once, not 3 s later');
+});
+
+test('Shift+D behind a Patrol or Guard is refused with the reason (it would be undone at once)', () => {
+  const { g, X, Y } = lab();
+  const o = unit(g, 'f_outrig', 0, X, Y);
+  const ward = unit(g, 'f_rifle', 0, X + 2, Y);
+  for (const [c, msg] of [
+    [{ t: 'patrol', ids: [o.id], x: at(X + 6), y: at(Y) }, 'On patrol it anchors and packs by itself'],
+    [{ t: 'guard', ids: [o.id], target: ward.id }, 'A guard needs the mobile form: use Hold'],
+  ]) {
+    cmd(g, 0, c);
+    const n = o.orders.length;
+    g.events.length = 0;
+    deploy(g, o, { dir: 1, q: true });
+    assert.equal(o.orders.length, n, `${c.t}: nothing queued`);
+    assert.ok(g.events.some((v) => v.k === 'err' && v.msg === msg), `${c.t}: says why`);
+  }
+});
+
+test('the Ring against Braced units does half (blast) and hits a structure target in full', () => {
+  const { g, X, Y } = lab(['lumen', 'thorn']);
+  const c = unit(g, 'l_carillon', 0, X, Y);
+  const r = TYPES.l_carillon.radius;
+  const sk = _test.spawnUnit(g, 't_skitter', 1, c.x + r + TYPES.t_skitter.radius + tiles(0.5), c.y);
+  sk.orders.push({ k: 'hold' }); sk.hp = 10000;
+  sk.braceUntil = g.tick + sec(10);
+  _test.recount(g);
+  const T = TYPES.l_carillon.weapon;
+  const h0 = sk.hp;
+  cmd(g, 0, { t: 'attack', ids: [c.id], target: sk.id });
+  run(g, sec(3), () => sk.hp < h0);
+  assert.equal(h0 - sk.hp, Math.floor((T.dmg + T.bonus.light) / 2) - TYPES.t_skitter.armor, 'Braced: half');
+  _test.kill(g, sk, -1);
+  // a structure as the target: the Ring's own hit on it (structures are not in the ring's victims)
+  const b = building(g, 't_pool', 1, Math.floor(c.x / TILE) + 2, Math.floor(c.y / TILE) - 1);
+  const bh = b.hp;
+  cmd(g, 0, { t: 'attack', ids: [c.id], target: b.id });
+  run(g, sec(4), () => b.hp < bh);
+  assert.equal(bh - b.hp, Math.max(1, T.dmg - TYPES.t_pool.armor), 'a structure target takes one full hit');
 });

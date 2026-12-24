@@ -22,6 +22,21 @@ from M0-M4 and A1-A3:
   of light melee brings both back but Normal then trains none, which fails the Carillon gate (`BALANCE.md` 15). Look
   at it with the M6 retune (the Sower and the Heliostat change Thornkin-Lumen), and at why a Normal Carillon helps on
   a 96x96 map and hurts on a 64x64 one (where Normal's army meets the Skitters, its walk speed 2.8).
+- **The computer barely fields the utility units (M5 review).** Normal: 0-1 % of army value in every pairing; Hard vs
+  Hard: a Jackrig in 1 of 125 Forge games, a Burrback in 3 of 58, no Carillon. They are trained only against what
+  they answer (`ai.js` `UTIL`), so M7's `ai.test` gate ("each Hard faction trains every new unit at least once in 8
+  games") must count a utility unit only in pairings where it has work, as for casters (`ADVANCED.md` 7.1). No level
+  uses the Burrback's ground role (slowing Lancers and Walkers so melee units catch them): the Hard version cost Hard
+  Thornkin 50-70 points against Forge (`BALANCE.md` 15); measure a Normal rule against kiting armies in M6 or M7.
+  Optionally measure leaving Wardens out of the Carillon's work (`foeSwarm`) for the Lumen mirror (1 Carillon loses
+  to 3 Wardens at equal cost; 2 beat 5).
+- **Defend and the Jackrig (M5 review).** A Defend base adopts an anchored Jackrig and puts it on Guard, which packs
+  it (a guard follows its ward), and a guard never anchors by itself, so a Defend base's Jackrig is no anti-air. Since
+  the review the pack is no longer restarted by the garrison's re-orders. For A4 or M6: let a guarding Jackrig anchor
+  against flyers as a patrolling one does (stay within the post), or have Defend leave Jackrigs idle at the hub.
+- **Art (M5 review notes, done):** the anchored Jackrig keeps its planted legs and turns only the drum; the Burrback
+  is a brown seed husk with a team saddle band and big pale burrs (it read as a ladybird); the Carillon's three bells
+  are bigger with dark mouths, hung outside the dome. Re-check them at phone zoom with the M6 shots.
 - **Hard and the Carillon.** Hard trains a Carillon only against light melee units (as Normal), and Hard Thornkin
   trains no Skitters, so Hard Lumen never fields one against Hard Thornkin; it does against Normal Thornkin and in the
   Lumen mirror. If Hard Thornkin's mix gains Skitters (M6 retune), re-check the Hard Thornkin-Lumen cells.

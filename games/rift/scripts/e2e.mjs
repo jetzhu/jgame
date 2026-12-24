@@ -1474,7 +1474,7 @@ const deploySetup = () => js(`(() => { const S = window.__rift.S, g = S.session.
   return { os: os.map((e) => e.id), far: at(10, 6) }; })()`);
 const modeSent = (pred = 'true') => `window.__sent.some(c => c.t === 'cast' && c.ab === 'mode' && ${pred})`;
 const formsJS = (ids) => `${JSON.stringify(ids)}.map(id => window.__rift.S.session.game.byId.get(id).t)`;
-await step('deploy by keyboard and mouse (ADVANCED.md 4.4): slot 4 Anchor with D, hovering it shows the anchored reach, D anchors both Jackrigs (held, its key repeats switch nothing more), the trait line, Pack, Shift+D queues, a right-click move on an anchored unit packs it first', async () => {
+await step('deploy by keyboard and mouse (ADVANCED.md 4.4): slot 4 Anchor with D, hovering it shows the anchored reach, D anchors both Jackrigs (held, its key repeats switch nothing more), the trait line, Pack, Shift+D queues, a right-click move on an anchored unit packs it first, a right click on a flyer out of reach walks them in and anchors', async () => {
   await chrome.send('Emulation.setDeviceMetricsOverride', { width: 1400, height: 850, deviceScaleFactor: 1, mobile: false });
   const S = 'window.__rift.S', G = `${S}.session.game`, UI = `${S}.ui`;
   try {
@@ -1528,6 +1528,19 @@ await step('deploy by keyboard and mouse (ADVANCED.md 4.4): slot 4 Anchor with D
     await mouse('mouseReleased', p[0], p[1], 'right');
     await waitFor(`${JSON.stringify(set.os)}.every(id => { const e = ${G}.byId.get(id); return e.orders[0] && e.orders[0].k === 'mode' && e.orders[1]; })`, 2000, 'a pack in front of the move');
     await waitFor(`${formsJS(set.os)}.every(t => t === 'f_outrig')`, 8000, 'packed for the move');
+    // a right click on an enemy flyer out of the anchored reach: they walk into reach, anchor and fire (M5 review)
+    await waitFor(`${JSON.stringify(set.os)}.every(id => !${G}.byId.get(id).orders.length)`, 12000, 'the move done');
+    const fly = await js(`(() => { const S = window.__rift.S, g = S.session.game, seat = S.session.seat, h = ${hubJS}, T = window.__rift.simTest;
+      const foe = g.players.find(p => p.seat !== seat).seat;
+      const w = T.spawnUnit(g, 't_wasp', foe, h.x + 1 * 256, h.y - 4 * 256); w.orders.push({ k: 'hold' }); w.hp = 100000; T.recount(g);
+      return { id: w.id, hp: w.hp }; })()`);
+    await sleep(300);
+    const wp = await js(`(() => { const w = ${G}.byId.get(${fly.id}); ${UI}.centerOn(w.x + 4 * 256, w.y + 4 * 256); return ${UI}.toScreen(w.x, w.y - 128); })()`); // a flyer is drawn (and picked) half a tile up
+    await mouse('mousePressed', wp[0], wp[1], 'right');
+    await mouse('mouseReleased', wp[0], wp[1], 'right');
+    await waitFor(`${JSON.stringify(set.os)}.every(id => { const o = ${G}.byId.get(id).orders.at(-1); return o && o.k === 'attack' && o.target === ${fly.id}; })`, 2000, 'the attack on the flyer is taken');
+    try { await waitFor(`${formsJS(set.os)}.every(t => t === 'f_outrig_d') && ${G}.byId.get(${fly.id}).hp < ${fly.hp}`, 15000, 'walked into reach, anchored and fired'); }
+    catch (err) { console.log(await js(`JSON.stringify([${JSON.stringify(set.os)}.map(id => { const e = ${G}.byId.get(id); return [e.t, e.x >> 8, e.y >> 8, e.orders.map(o => o.k), e.modeUntil, e.target]; }), (() => { const w = ${G}.byId.get(${fly.id}); return [w && w.x >> 8, w && w.y >> 8, w && w.hp, w && w.dead]; })()])`)); throw err; }
   } finally {
     await chrome.send('Emulation.clearDeviceMetricsOverride');
     await js('window.__rift && window.__rift.S.ui && document.getElementById("menuQuit").click()').catch(() => {});
@@ -1547,7 +1560,7 @@ async function deployTouchRun(width, height, name) {
     const held = await js(`[document.getElementById('tip').hidden ? '' : document.getElementById('tip').textContent, ${U}.deployPeek()]`);
     await touch('touchEnd', []);
     await sleep(250);
-    if (!/Anchor/.test(held[0]) || !held[1]) throw new Error(`the hold on Anchor ${JSON.stringify(held)}`);
+    if (!/Anchor/.test(held[0]) || !/only flyers/.test(held[0]) || !held[1]) throw new Error(`the hold on Anchor ${JSON.stringify(held)}`);
     if (await js(modeSent())) throw new Error('a hold switched');
     await tap(Math.round(width / 2), Math.round(height * 0.25)); // closes the tooltip and is consumed
     await sleep(150);
@@ -1564,7 +1577,7 @@ async function deployTouchRun(width, height, name) {
     await endTouch();
   }
 }
-await step('touch: deploy on a phone (ADVANCED.md 4.4): the Anchor button (44 px), a hold shows the anchored reach and switches nothing, one tap anchors, the button turns to Pack, one tap packs (phone landscape)', () => deployTouchRun(844, 390, 'phone'));
+await step('touch: deploy on a phone (ADVANCED.md 4.4): the Anchor button (44 px), a hold shows what anchoring does and the anchored reach and switches nothing, one tap anchors, the button turns to Pack, one tap packs (phone landscape)', () => deployTouchRun(844, 390, 'phone'));
 await step('touch: deploy on a phone held upright: the same steps (phone portrait)', () => deployTouchRun(390, 844, 'phone-portrait'));
 await step('touch: deploy on an iPad: the same steps (iPad landscape)', () => deployTouchRun(1180, 820, 'ipad'));
 // ---------------------------------------------------------------- Base Autonomy, Upkeep (docs/AUTOMATION.md 5.6, 6)

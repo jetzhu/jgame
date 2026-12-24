@@ -367,6 +367,11 @@ down per tick. Stacking is **strongest wins** (higher value, then later end), ne
   chases, which at speed 0 would lock it onto an out-of-range target; that path is closed for `speed: 0` types.
 - **Orders to a deployed unit:** `updateUnit` intercepts move, attack-move and an attack on a target out of range: it
   queues the pack in front and keeps the order behind it.
+  *As built (M5 review):* that pack keeps going when a new order comes in while it runs (an order every second from a
+  Defend garrison, the computer's rally or a player clicking again restarted it, so an anchored Jackrig never moved);
+  Hold, Stop and a switch the player orders still end it. An attack on a target only the **deployed** form can hit
+  (a flyer for a mobile Jackrig, or one that left the anchored reach) is taken too: the mobile form walks until the
+  target is half a tile inside the deployed reach, switches in front of the attack and fires from there.
 - **Automatic switching (Jackrig only):** checked every 10 ticks, staggered by id, only when the unit has no orders
   and no target, and never while on Hold (Hold freezes the current form). Rules in 4.1.
 - **Data:** the deployed form has `speed: 0` and `trainable: false`. `data.test` allows speed 0 and "no producer"
@@ -521,10 +526,15 @@ f_outrig_d: u({ name: 'Jackrig (anchored)', faction: 'forge', hp: 200, armor: 2,
 - **Anchor / Pack** (D, slot 4): anchoring takes 2 s (0.75 s with Quick Anchors), packing 1 s. A move order packs it
   first.
 - **Automatic switching** (only with no orders and no target, never on Hold):
-  - anchors when an enemy air unit is within 12 tiles (anchored sight) and no enemy ground unit is within 5 tiles;
-  - packs when an enemy ground unit is within 5 tiles and no enemy air unit is within 12 tiles.
+  - anchors when an enemy air unit is within 10 tiles and no enemy ground unit is within 5 tiles;
+  - packs when an enemy ground unit is within 5 tiles and no enemy air unit is within its reach (9 tiles).
   - So a parked group anchors when flyers come and packs to defend itself against ground units. Stop clears orders
     and lets the rules run again. Hold keeps whatever form it is in.
+  - *As built (M5 review):* the plan said 12 tiles (the anchored sight) for both rules. A flyer between 9 and 12
+    tiles then kept a Jackrig anchored without a shot, even with Skitters chewing on it, and a scout parked a
+    patrolling one for good; and 12 tiles is past the mobile form's sight (10), so the switch gave away unseen
+    flyers. The air test is now 10 tiles (the reach plus one, the mobile sight), and ground units close win over a
+    flyer out of reach.
 - **Numbers (anchored):** 17 dps against armoured air (Hawk, Glider, capitals), 12 against Wasps, 50 % splash to
   neighbours. It outranges every air unit (Hawk 5, Glider 6, Lodestar 7). Equal-cost ratios: Dockbarge 1.29,
   Lodestar 1.73 in its favour. A Dockbarge's Field Dock mends Jackrigs (they are mech), which is Forge's answer to
@@ -762,8 +772,10 @@ l_carillon: u({ name: 'Carillon', faction: 'lumen', hp: 200, shields: 150, armor
 - **Ring** (its weapon; explained in the entity card): fires when an enemy ground unit is within 2.5 tiles and hits
   every enemy ground unit within 3 tiles: full damage within 1.5 tiles, half beyond. 19 to each Skitter close in per
   ring (a pack around it dies in 3 rings, 4.8 s), 9 to those at the edge. Only 6.25 dps against a single Walker.
-- **Niche by design:** it is a front-line answer to melee swarms (Skitters, Thrashers, Wardens) and workers, not a
-  general unit. Its adoption is gated (M5): it must be trained in Lumen games against Thornkin and must not dominate
+- **Niche by design:** it is a front-line answer to melee swarms (Skitters, and Wardens in numbers) and workers,
+  not a general unit. *Measured in the M5 review* (equal-cost duels, three offsets each): 1 Carillon beats 7 Skitters
+  with 115-120 hp left and 2 beat 14; 1 loses to 3 Wardens (which keep 147 hp) but 2 beat 5; 1 loses to a Thrasher
+  (which keeps 263 of 320), so a Thrasher is no Carillon target. Its adoption is gated (M5): it must be trained in Lumen games against Thornkin and must not dominate
   any mirror.
 - **Countered by:** ranged armour (Walkers and Lancers win cost for cost by a wide margin, about 4.8 and 3.1 from the
   revision 1 calculator, before the wider ring), kiting, siege.
@@ -1006,7 +1018,13 @@ for the rest.
     trains a Fitter against Thornkin, a Grafter against Lumen or a Cantor against Forge (50 % of Hard seat-games
     reaching 10 minutes have a caster, every game has one on some side). **M7's `ai.test` gate "each Hard faction
     trains every new unit at least once in 8 games" must therefore count a caster only in pairings where its spell has
-    a target** (or M7 loosens the strict rule, re-measured). Normal's casts are not limited to the army's front unit
+    a target** (or M7 loosens the strict rule, re-measured). *M5 review:* the same holds for the utility units,
+    which the computer trains only against what they answer (`ai.js` `UTIL`): Hard vs Hard fields a Jackrig in 1 of
+    125 Forge games, a Burrback in 3 of 58 Thornkin games against Lumen and no Carillon (Hard Thornkin has no light
+    melee unit), Normal 0-1 % of army value in every pairing. **M7's gate counts a utility unit only in pairings where
+    it has work** (an enemy air force for the Jackrig and the Burrback, enemy Skitters or Wardens for the Carillon),
+    and no level yet uses the Burrback against kiting ground armies (the Hard version was measured worse, `BALANCE.md`
+    15; a Normal rule is a `BACKLOG.md` item for M6/M7). Normal's casts are not limited to the army's front unit
     (any caster casts at any seen cluster in its reach, at most one per 8 s for the seat), and Normal never researches
     Deep Chorus (its one faction item for Lumen stays Resonant Shields). Hard's casts run after the army orders
     (`casting()`), not inside `tactics()`.
@@ -1685,6 +1703,38 @@ host that is several hours per run. Budget 2-4 runs per content milestone.
     Thornkin item: the last two BACKLOG candidates measured (Cantor focus from range: worse; a 2 s Hard cast spacing:
     4 of 18 cells outside but casts 54 %, under the 60 % gate), **left for M6** with the M4 choice still open.
     Glass Verge Thornkin-Lumen (Normal) stays 3 points over its per-cell gate. Performance: see `TEST_PLAN.md`.
+  - *Correction (M5 review):* Shift+D in front of Patrol or Guard ran but was undone at once (the patrol packed again
+    with no flyer, the guard packed to follow); it is now refused with the reason, and goes in front of Hold only.
+- **M5 review (2026-12-24, `BALANCE.md` 15.2, `TEST_PLAN.md` "M5 review").** An engine and a gameplay review; every
+  must-fix and should-fix done:
+  - *A pack-first was restarted by any new order within 1 s*, so an anchored Jackrig adopted by Defend (its garrison
+    re-orders every 10-20 ticks), sent home by Hard or clicked again never packed. The pack put in front is marked and
+    kept under new orders (3.10); Hold, Stop and a switch the player orders still end it.
+  - *A Jackrig that anchored on patrol skipped its point* when it walked on (anchoring, 3 s and packing outlast the
+    6 s stuck rule): standing anchored now refreshes the stuck timer (`AUTOMATION.md` 2.2).
+  - *An attack on a flyer out of the anchored reach* packed, dropped the order (the cab gun cannot hit air) and
+    anchored again on the spot; a right click on a flyer with a mobile Jackrig only walked to the click. Both now walk
+    into reach and anchor there (3.10); a flyer that flies off ends the order after 3 s without getting closer.
+  - *The 12-tile air test* (4.1) let a flyer out of the 9-tile reach keep a Jackrig planted without a shot (even with
+    Skitters on it) and park a patrol for good, and reacted to flyers the mobile form cannot see. Now 10 tiles, and
+    ground units close win over a flyer out of reach. (The gameplay review asked for the user's agreement; it is a
+    rule fix within the plan's intent and is flagged in the hand-off.)
+  - *The computer's `utility()`* anchored Jackrigs the army had just sent walking (a retreat, Hard's rally: a
+    livelock) or out to heal; it leaves those alone now.
+  - *Shift+D on Patrol or Guard* (above); "(air)" on the card only for the patrol's own anchoring; the Anchor tooltip
+    and touch hold card say what anchoring does; "deployed" reads "anchored" in the ability text; the Carillon's
+    counters corrected to Skitters (and Wardens in numbers) in 4.3 and the About page.
+  - *Art:* the anchored Jackrig keeps its legs planted and turns only its drum (two cached layers); the review's notes
+    on the Burrback (read as a ladybird: now a brown husk with a team saddle band and big pale burrs) and the Carillon
+    (bigger bells with dark mouths) done too.
+  - *Not changed:* AUTOMATION 2.2's "leaves the route: No" for the Jackrig meant the anchoring; the mobile form still
+    fights ground units inside the leash (the table now says so). A full queue may hold one order over the cap while a
+    pack-first or a patrol's anchoring runs (commented; nothing is dropped). Defend keeps an adopted Jackrig mobile on
+    Guard (`BACKLOG.md`). Adoption by the computer is low by design: M7's gate counts utility units only where they
+    have work (7.1).
+  - *Gates:* Classic identical (362 games, 26 battles, odds); Deep Tier Normal 54 / 47 / 49 %, Hard vs Hard as in M5,
+    Hard vs Normal 90 %, Easy as before, Carillon 62 % and 1 %, raid lab 625/648; Glass Verge Thornkin-Lumen, Hard vs
+    Hard 6 of 18 and the forced clash (+11 to +23 %) stay open as before, the M4 cast-spacing choice still the user's.
 - Next: M6.
 
 **Tooling added in M0-M5:** `aimatch --hash`; the `aimatch` caster and utility tables; `stress.mjs --casters` and
@@ -1849,6 +1899,14 @@ stand on, and a rig; no game, unit or product of that name found), internal ids 
 the Thrasher kept `t_ravager`. The fiction keeps its "outrigger legs" (the crane term). Burrback, Carillon, Quick
 Anchors and Clinging Burrs: no game, unit or upgrade of these names found. Anchor, Pack, Self-anchoring, Burrs and
 Ring are plain words for what they do.
+
+**M5 review (2026-12-24): rename confirmed.** The gameplay review searched again: units.wesnoth.org lists
+"Outrigger" as a level 2 orcish naval unit of mainline Battle for Wesnoth, so the rename stands; "Jackrig" found no
+game unit, and "Carillon" no strategy-game unit (only a browser toy and a board-game listing of that name, neither a
+unit). The kits read as this game's own (an anchor mode that gives up all ground fire for anti-air only, an on-hit
+slow where the strongest wins, a melee-triggered ring nova with a two-step falloff). The review's art changes (a
+husk-bodied Burrback, bigger Carillon bells, a drum that turns on planted legs) keep the looks original. The plan was
+accepted with the name "Outrigger"; the user is told of the Jackrig rename in the M5 hand-off.
 
 ---
 

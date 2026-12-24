@@ -587,12 +587,19 @@ const pt = (game, v, hiTiles) => (Number.isInteger(v) ? clamp(v, HALF, hiTiles *
 
 function giveOrder(e, o, queue) {
   if (!queue) {
+    // a pack-first switch under way (deployedOrder, pf) keeps going in front of a new order that would pack the unit
+    // anyway: an order every second (a Defend garrison, the computer's rally, a player clicking again) never restarts
+    // it. Hold and a switch the player ordered stop it (an attack the deployed form can carry out where it stands
+    // ends it in deployedOrder)
+    const o0 = e.modeUntil ? e.orders[0] : null;
+    const pf = o0 && o0.k === 'mode' && o0.pf && o.k !== 'mode' && o.k !== 'hold' ? o0 : null;
     releaseOrders(e);
     e.orders.length = 0;
     e.target = 0;
     if (e.minUntil) e.minUntil = 0; // a new order ends a minimum-range step-away
     if (e.castAt) e.castAt = 0; // ... and a cast's wind-up
-    if (e.modeUntil) e.modeUntil = 0; // ... and a form switch (the unit stays in the form it has)
+    if (pf) e.orders.push(pf);
+    else if (e.modeUntil) e.modeUntil = 0; // ... and a form switch (the unit stays in the form it has)
   }
   if (e.orders.length < ORDER_MAX) e.orders.push(o);
 }
@@ -1040,12 +1047,10 @@ function canHit(e, t) {
   return air ? w.air : w.ground;
 }
 
-/** an attack order on t is taken: e can hit t, or e is a deployed form whose mobile form can (it packs first, 3.10) */
+/** an attack order on t is taken: e can hit t, or e's other form can (a deployed form packs first, a mobile one walks
+ *  into the deployed reach and switches; 3.10) */
 function orderHits(e, t) {
-  if (canHit(e, t)) return true;
-  if (!e.T.mode || e.T.speed || t.dead || t.owner < 0) return false;
-  const w = TYPES[e.T.mode.to].weapon;
-  return !!w && (TYPES[t.t].air ? w.air : w.ground);
+  return canHit(e, t) || (!!e.T.mode && formHits(e, t));
 }
 
 function damageFor(game, a, t, base) {
@@ -1601,7 +1606,11 @@ function updateUnit(game, e) {
       return attackMove(game, e, o);
     case 'attack': {
       const t = entity(game, o.target);
-      if (!t || !canHit(e, t)) { nextOrder(e); return; }
+      if (!t || !canHit(e, t)) {
+        if (t && e.T.mode && formHits(e, t)) { formAttack(game, e, t, o); return; } // only the deployed form hits it
+        nextOrder(e);
+        return;
+      }
       if (outOfReach(game, e, t)) {
         // a worker inside its own structure that e cannot reach: attack the structure instead
         const b = shelterOf(game, t);
@@ -1646,24 +1655,61 @@ function holdFire(game, e) {
  */
 function deployedOrder(game, e, o) {
   switch (o.k) {
-    case 'hold': case 'mode': case 'cast': return false;
+    case 'hold': case 'cast': return false;
+    case 'mode': {
+      // a pack-first whose attack the deployed form can carry out where it stands (the target came back into reach,
+      // or a new one was given while packing): the pack ends and the unit fires
+      const n = o.pf && e.orders[1];
+      if (n && n.k === 'attack') {
+        const t = entity(game, n.target);
+        if (t && canHit(e, t) && !outRange(e, t, e.T.weapon)) { e.modeUntil = 0; nextOrder(e); return true; }
+      }
+      return false;
+    }
     case 'attack': {
       const t = entity(game, o.target);
       if (!t) { nextOrder(e); return true; }
       // in reach of the deployed weapon: fire from here; a target only the other form can hit (a ground unit for an
-      // anchored Jackrig) or one out of reach: pack first, then the attack
+      // anchored Jackrig) or one out of reach: pack first, then the attack (a flyer out of reach: the mobile form walks
+      // into reach and anchors again, updateUnit)
       if (canHit(e, t) && !outRange(e, t, e.T.weapon)) { e.target = t.id; if (e.cd === 0) fire(game, e, t); return true; }
       break;
     }
     case 'patrol':
-      if (e.T.mode && e.T.mode.auto && anchoredPatrol(game, e, o)) { holdFire(game, e); return true; }
+      if (e.T.mode && e.T.mode.auto && anchoredPatrol(game, e, o)) {
+        // standing anchored is no lack of progress: the patrol's stuck rule must not skip the point (auto.js)
+        o.bt = game.tick; o.bx = e.x; o.by = e.y;
+        holdFire(game, e);
+        return true;
+      }
       break;
     default:
   }
   if (!e.T.mode) { nextOrder(e); return true; } // no form to switch to (no such type): drop what it cannot do
-  e.orders.unshift({ k: 'mode', dir: -1, w: 0 });
+  // pf: a pack-first (giveOrder keeps it going under new orders). In front of a full queue the queue is one over the
+  // cap until the pack ends (nothing is dropped; giveOrder's queued path refuses more meanwhile)
+  e.orders.unshift({ k: 'mode', dir: -1, w: 0, pf: 1 });
   e.target = 0;
   return true;
+}
+
+/** the anchored (or mobile) form of e could hit t: an attack order on t is taken by e (orderHits) */
+function formHits(e, t) {
+  const w = TYPES[e.T.mode.to].weapon;
+  return !!w && !t.dead && t.owner >= 0 && (TYPES[t.t].air ? !!w.air : !!w.ground);
+}
+/** a mobile unit ordered to attack a target only its deployed form can hit (a flyer for a Jackrig): walk until the
+ *  target is half a tile inside the deployed reach, then switch in front of the attack (the deployed form fires). No
+ *  closer for a second (an anchored friend in the way): switch if it is in reach at all; no closer for 3 s and still
+ *  out of reach (a flyer that flies off faster): the order ends. o.fg / o.ft: the best gap so far and its tick */
+function formAttack(game, e, t, o) {
+  e.target = 0;
+  const g = gap(e, t), R = TYPES[e.T.mode.to].weapon.range;
+  if (o.fg === undefined || g + tiles(0.25) < o.fg) { o.fg = g; o.ft = game.tick; }
+  const still = game.tick - o.ft;
+  if (g <= R - HALF || (g <= R && still > TPS)) { e.orders.unshift({ k: 'mode', dir: 1, w: 0 }); o.fg = undefined; return; }
+  if (still > 3 * TPS) { nextOrder(e); return; }
+  moveTo(game, e, t.x, t.y, null);
 }
 
 function nextOrder(e) {

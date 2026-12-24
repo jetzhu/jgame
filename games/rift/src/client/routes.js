@@ -74,7 +74,8 @@ export function autoStatus(game, e) {
   let tail;
   // Deep Tier M5 (docs/AUTOMATION.md 2.2): a deployed form packs before it walks; a Jackrig anchors when flyers come
   const form = TYPES[e.t].trainable === false;
-  if (mode) return o.k === 'patrol' && !form ? 'Patrolling · anchoring (air)' : `${head} · packing`;
+  // the word by the form it leaves; "(air)" only for the patrol's own anchoring (abilities.js patrolAnchor marks it)
+  if (mode) return form ? `${head} · packing` : `${o.k === 'patrol' ? 'Patrolling' : head} · anchoring${mode.air ? ' (air)' : ''}`;
   if (form && o.k === 'patrol') return 'Patrolling · anchored (air)';
   if (rep) tail = o.k === 'guard' && rep.target === o.target ? 'repairing' : `repairing ${nameOf(game, rep.target)}`;
   else if (o.k === 'patrol' && o.sk && now < o.su) tail = `point ${o.sk} unreachable, skipped`;

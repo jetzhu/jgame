@@ -1289,8 +1289,9 @@ function workerDefense(ctx, tx, ty) {
 // the army's supply. (Counting light ranged units too made Normal Lumen train Carillons in every game, against
 // Riflemen and Spitters that outrange them: Forge-Lumen 72 %, Thornkin-Lumen 66 %; one per 6 left Tallow Drift
 // Thornkin-Lumen at 78 %, one per 10 at 72 %: BALANCE.md 15.) The Jackrig's form: utility() anchors a mobile one
-// when enemy flyers come within 12 tiles and no enemy ground unit is within 5 (the sim's own test, anchorThreats:
-// what the unit itself would react to), and packs an anchored one PACK_AFTER after the last flyer left; the army's
+// when enemy flyers come within 10 tiles and no enemy ground unit is within 5 (the sim's own test, anchorThreats:
+// what the unit itself would react to; never one walking a move order or pulled out to heal), and packs an anchored
+// one PACK_AFTER after the last flyer left, or at once for ground units close with no flyer in its reach; the army's
 // idle orders pass anchored units over (F.form).
 const UTIL = {
   f_outrig: { per: 4, max: 4, share: 25, by: 'air' },
@@ -1318,10 +1319,12 @@ function utility(ctx) {
     if (!T.mode.auto) continue;
     const o = u.orders[0];
     if (o && o.k === 'mode') { if (m.ow[u.id] !== undefined) ow[u.id] = m.ow[u.id]; continue; }
-    const [air, ground] = anchorThreats(game, u);
+    // a mobile one the army sends somewhere (a retreat, the rally, out to heal) walks on: anchoring would leave it behind
+    if (!F[u.t].form && ((o && o.k === 'move') || healing(m, u))) continue;
+    const [air, ground, reach] = anchorThreats(game, u);
     if (!F[u.t].form) { if (air && !ground) { up.push(u.id); ow[u.id] = game.tick; } continue; }
     const last = air ? game.tick : m.ow[u.id] !== undefined ? m.ow[u.id] : game.tick;
-    if (game.tick - last >= PACK_AFTER || (ground && !air)) down.push(u.id);
+    if (game.tick - last >= PACK_AFTER || (ground && !reach)) down.push(u.id);
     else ow[u.id] = last;
   }
   m.ow = ow;

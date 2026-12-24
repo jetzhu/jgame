@@ -349,12 +349,19 @@ new order, Stop or Hold ends a switch where it stands. A deployed form behaves l
 pushed whatever it is doing (`mobility` 0), an attack on a target it can hit in reach fires from where it stands, and every order it cannot carry
 out there (move, attack-move, an attack out of reach or on a target only the other form can hit, patrol, guard) gets
 a pack in front of it with the rest of the queue kept ("pack first"); `attack` and `smart` take a target the mobile
-form can hit (`orderHits`), so a right click on a ground unit packs an anchored Jackrig and sends it in. The Jackrig (`f_outrig` / `f_outrig_d`, Foundry, Armory) switches by itself when it has
+form can hit (`orderHits`), so a right click on a ground unit packs an anchored Jackrig and sends it in, and one on a
+flyer sends a mobile Jackrig until the flyer is half a tile inside the anchored reach, where it anchors in front of the
+attack (`formAttack`). The pack put in front by "pack first" is marked `pf`: a new order given while it runs keeps it
+(`giveOrder`), so orders re-issued every few ticks cannot restart it; Hold, Stop and a switch the player orders end
+it. The Jackrig (`f_outrig` / `f_outrig_d`, Foundry, Armory) switches by itself when it has
 no orders and no target (`autoMode`, every 10 ticks staggered by id; Hold is an order, so it freezes the form):
-anchors when an armed enemy flyer is within 12 tiles and no armed enemy ground unit (not a worker) within 5, packs
-the other way round (`anchorThreats`). On patrol a mobile Jackrig anchors on the same test, the patrol behind the
-switch, and the anchored one stays while a flyer was near in the last 3 s (`o.aw`, `PACK_AFTER`), then packs and
-resumes the leg (`AUTOMATION.md` 2.2). Weapons: `onHit: { status: 'slow', pct, airPct, dur }` (the Burrback's Burrs:
+anchors when an armed enemy flyer is within 10 tiles (the mobile sight) and no armed enemy ground unit (not a worker)
+within 5, packs when such a ground unit is within 5 and no flyer within the anchored reach (`anchorThreats`, which
+returns `[air, ground, reach]`). On patrol a mobile Jackrig anchors on the same test, the patrol behind the
+switch (marked `air` for the card line), and the anchored one stays while a flyer was near in the last 3 s (`o.aw`,
+`PACK_AFTER`; ground close and no flyer in reach end it at once), refreshing the patrol's stuck timer, then packs and
+resumes the leg (`AUTOMATION.md` 2.2). The computer's `utility()` uses the same test and leaves alone a mobile
+Jackrig that walks a move order or was pulled out to heal. Weapons: `onHit: { status: 'slow', pct, airPct, dur }` (the Burrback's Burrs:
 the strongest slow wins) and `nova`/`novaFull` (the Carillon's Ring, `game.js` `ring`: every enemy ground unit within
 `nova` of the shooter's edge, collected and damaged in id order, full within `novaFull`, half beyond, blast damage;
 workers half and no light bonus; an aimed structure takes the shot too). Quick Anchors (`f_anchor`, Armory, needs

@@ -290,24 +290,32 @@ const f_outrig = {
     k.rivet(0.42, -0.26); k.rivet(0.42, 0.26); k.rivet(-0.84, -0.3); k.rivet(-0.84, 0.3);
   },
 };
+// Anchored, the planted legs and hull keep the facing the rig anchored at, and only the drum turns to aim: two
+// cached layers, `base` and `top` (art.js drawUnit), and `draw` (both) for icons and the coverage check
 const f_outrig_d = {
   icon: 1.3, scale: 1.12, ext: 1.95, frames: 1, h: 0.9,
-  draw(k, team) {
+  base(k, team) {
     const T = teamTone(team), A = accents(T);
     // four legs splayed out to their pads, then the hull settled low between them (tracks tucked under)
     for (const s1 of [-1, 1]) for (const s2 of [-1, 1]) outrigLeg(k, s1, s2, 1, A);
     k.solid(pRect(-0.7, -0.52, 1.4, 1.04, 0.14), DARK, { R: 0.7, lift: 0.05, bev: 0.04 });
     k.solid(pRect(-0.62, -0.42, 1.24, 0.84, 0.14), OLIVE_D, { R: 0.7, lift: 0.08 });
     k.solid(pRect(-0.56, -0.42, 0.36, 0.84, 0.08), T, { R: 0.4, x: -0.38, bev: 0.04, gloss: 0.3 });
-    // the flak drum stands up: a big steel ring, team core, and four short barrels pointing at the sky ahead
-    k.solid(pEll(0.04, 0, 0.44, 0.44), STEEL, { R: 0.44, x: 0.04, lift: 0.22, liftA: 0.5, gloss: 0.45 });
-    k.solid(pEll(0.04, 0, 0.3, 0.3), T, { R: 0.3, x: 0.04, bev: 0.05, gloss: 0.4 });
-    for (const by of [-0.17, -0.06, 0.06, 0.17]) k.tube([0.2, by, 0.86, by], 0.075, DARK, { cap: 'butt', lift: 0.16 });
-    k.solid(pRect(0.76, -0.24, 0.12, 0.48, 0.03), GUN, { R: 0.2, x: 0.82, bev: 0.03 });
     k.stripes(pRect(-0.2, -0.36, 0.14, 0.72), A.hazard, DARK, 0.05);
-    k.rivet(0.04, -0.36); k.rivet(0.04, 0.36);
-    k.gloss(0.0 + k.lx * 0.1, k.ly * 0.1, 0.1, 0.5);
+    k.rivet(0.46, -0.32); k.rivet(0.46, 0.32);
   },
+  top(k, team) {
+    const T = teamTone(team);
+    // the flak drum stands up on its ring mount: a big steel ring, team core, and four short barrels pointing at the
+    // sky ahead (the mount sits at the hull's centre, so the drum turns in place)
+    k.solid(pEll(0, 0, 0.44, 0.44), STEEL, { R: 0.44, lift: 0.22, liftA: 0.5, gloss: 0.45 });
+    k.solid(pEll(0, 0, 0.3, 0.3), T, { R: 0.3, bev: 0.05, gloss: 0.4 });
+    for (const by of [-0.17, -0.06, 0.06, 0.17]) k.tube([0.16, by, 0.82, by], 0.075, DARK, { cap: 'butt', lift: 0.16 });
+    k.solid(pRect(0.72, -0.24, 0.12, 0.48, 0.03), GUN, { R: 0.2, x: 0.78, bev: 0.03 });
+    k.rivet(0, -0.36); k.rivet(0, 0.36);
+    k.gloss(k.lx * 0.1, k.ly * 0.1, 0.1, 0.5);
+  },
+  draw(k, team) { this.base(k, team); this.top(k, team); },
 };
 
 // ================================================================== Thornkin
@@ -530,19 +538,23 @@ const t_grafter = {
 // Deep Tier utility (docs/ADVANCED.md 4.2, milestone M5): the Burrback, a low, round, quick beast whose back is studded
 // with hooked seed burrs (a burdock head, no quills), and a thick tail that flicks them, its club hung with more
 // burrs. Far: a round blob with a fat tail
-function seedBurr(k, x, y, r) {
+function seedBurr(k, x, y, r, pale = false) {
   const ctx = k.ctx;
-  ctx.strokeStyle = '#3a2a12'; ctx.lineWidth = r * 0.35; ctx.lineCap = 'round';
+  ctx.strokeStyle = pale ? '#5a3f18' : '#3a2a12'; ctx.lineWidth = r * 0.35; ctx.lineCap = 'round';
   ctx.beginPath();
   for (let i = 0; i < 6; i++) {
     const a = (i / 6) * TAU + x * 3, c = Math.cos(a), s = Math.sin(a);
     ctx.moveTo(x + c * r * 0.7, y + s * r * 0.7); ctx.lineTo(x + c * r * 1.45, y + s * r * 1.45); ctx.lineTo(x + c * r * 1.45 - s * r * 0.4, y + s * r * 1.45 + c * r * 0.4);
   }
   ctx.stroke();
-  k.sphere(x, y, r, '#8a6a30', { ol: 0, gloss: 0.4 });
+  k.sphere(x, y, r, pale ? '#d2a957' : '#8a6a30', { ol: 0, gloss: 0.4 });
 }
+
+// the Burrback (M5 review: in red its spotted dome read as a ladybird): a brown seed-husk body split by a ridge, the
+// team colour only on a saddle band, a few big pale hooked burrs, and a long tail with a burr-hung club
+const HUSK = '#7a5a32', HUSK_D = '#4e3a1f';
 const t_burr = {
-  icon: 1.35, scale: 1.15, ext: 1.75, frames: 4, gait: 90, h: 0.45,
+  icon: 1.35, scale: 1.15, ext: 1.85, frames: 4, gait: 90, h: 0.45,
   draw(k, team, f) {
     const T = teamTone(team);
     const a = phase(f);
@@ -551,21 +563,22 @@ const t_burr = {
       const st = f ? Math.sin(a + off) * 0.2 : 0;
       k.tube([x, s * 0.4, x + 0.08 + st, s * 0.78], 0.13, FLESH_D);
     }
-    // the thick tail, swinging with the gait, its club hung with burrs
+    // the long tail, swinging with the gait, its heavy club hung with burrs
     const sw = f ? Math.sin(a) * 0.18 : 0;
-    k.tube([-0.5, 0, -0.88, sw * 0.5, -1.12, sw], 0.26, FLESH);
-    k.solid(pEll(-1.15, sw, 0.22, 0.2), FLESH_D, { R: 0.22, x: -1.15, y: sw, lift: 0.04 });
-    for (const [bx, by] of [[-1.26, -0.1], [-1.2, 0.14], [-1.05, -0.12]]) seedBurr(k, bx, sw + by, 0.07);
-    // the round body: flesh under team-coloured back plates
-    k.solid(pEll(-0.02, 0, 0.66, 0.6), FLESH, { R: 0.66, lift: 0.07, gloss: 0.3 });
-    k.solid(pBlob([0.42, 0, 0.3, -0.44, -0.2, -0.54, -0.6, -0.2, -0.6, 0.2, -0.2, 0.54, 0.3, 0.44]), T, { R: 0.55, x: -0.08, gloss: 0.5, lift: 0.04 });
-    k.groove(0.3, 0, -0.55, 0, 0.03);
-    // the burrs studding the back
-    for (const [bx, by] of [[0.12, -0.24], [0.14, 0.22], [-0.16, -0.36], [-0.2, 0.02], [-0.18, 0.36], [-0.44, -0.16], [-0.44, 0.18]]) seedBurr(k, bx, by, 0.075);
+    k.tube([-0.5, 0, -0.95, sw * 0.5, -1.3, sw], 0.24, HUSK_D);
+    k.solid(pEll(-1.36, sw, 0.27, 0.24), HUSK, { R: 0.27, x: -1.36, y: sw, lift: 0.05, gloss: 0.3 });
+    for (const [bx, by] of [[-1.5, -0.12], [-1.44, 0.16], [-1.24, -0.16]]) seedBurr(k, bx, sw + by, 0.09, true);
+    // the husk body: two brown halves split by a ridge, the team colour as a saddle band across the middle
+    k.solid(pEll(-0.02, 0, 0.66, 0.6), HUSK, { R: 0.66, lift: 0.07, gloss: 0.35 });
+    k.solid(pPoly([0.0, -0.6, 0.12, -0.56, 0.12, 0.56, 0.0, 0.6, -0.18, 0.59, -0.28, 0.54, -0.28, -0.54, -0.18, -0.59]), T, { R: 0.58, x: -0.08, gloss: 0.5, lift: 0.04, bev: 0.04 });
+    k.groove(0.6, 0, -0.66, 0, 0.035);
+    for (const sg of [-1, 1]) k.groove(0.46, sg * 0.3, -0.5, sg * 0.34, 0.02);
+    // a few big pale burrs on the back, fore and aft of the band
+    for (const [bx, by] of [[0.36, -0.22], [0.38, 0.2], [-0.5, -0.18], [-0.5, 0.2]]) seedBurr(k, bx, by, 0.11, true);
     // the low blunt head with bone jaws
-    k.solid(pEll(0.58, 0, 0.22, 0.24), BONE_D, { R: 0.24, x: 0.58, lift: 0.04, gloss: 0.3 });
-    for (const sg of [-1, 1]) k.tube([0.66, sg * 0.12, 0.84, sg * 0.1], 0.06, BONE);
-    eyes(k, 0.64, 0.1, 0.045, T);
+    k.solid(pEll(0.66, 0, 0.22, 0.24), BONE_D, { R: 0.24, x: 0.66, lift: 0.04, gloss: 0.3 });
+    for (const sg of [-1, 1]) k.tube([0.74, sg * 0.12, 0.92, sg * 0.1], 0.06, BONE);
+    eyes(k, 0.72, 0.1, 0.045, T);
   },
 };
 
@@ -764,11 +777,13 @@ const l_cantor = {
 function bell(k, x, y, ang, T) {
   const c = Math.cos(ang), s = Math.sin(ang);
   const P = (u, v) => [x + u * c - v * s, y + u * s + v * c];
-  // the yoke from the dome, then the bell: a rounded crown widening to a lip, team crystal with a pale clapper
-  k.tube([...P(-0.32, 0), ...P(-0.02, 0)], 0.07, SILVER);
-  k.solid(pPoly([...P(-0.05, -0.1), ...P(0.22, -0.2), ...P(0.26, 0), ...P(0.22, 0.2), ...P(-0.05, 0.1)]), T, { R: 0.22, x, y, hi: 0.6, lo: 0.3, bev: 0.04, lift: 0.08 });
-  k.solid(pPoly([...P(0.2, -0.21), ...P(0.3, -0.18), ...P(0.3, 0.18), ...P(0.2, 0.21)]), tint(T, 0.3), { R: 0.12, x, y, bev: 0.02, ol: 0 });
-  k.glow(...P(0.14, 0), 0.16, accents(T).teal, 0.8, true);
+  // the yoke from the dome, then a big bell hung outside the dome's edge (M5 review: the small ones read as a dome
+  // with tips): a rounded crown widening to a pale lip round a dark mouth, team crystal, a glowing clapper
+  k.tube([...P(-0.3, 0), ...P(0, 0)], 0.1, SILVER);
+  k.solid(pPoly([...P(-0.06, -0.14), ...P(0.3, -0.28), ...P(0.36, 0), ...P(0.3, 0.28), ...P(-0.06, 0.14)]), T, { R: 0.3, x, y, hi: 0.6, lo: 0.3, bev: 0.05, lift: 0.1 });
+  k.solid(pPoly([...P(0.28, -0.31), ...P(0.42, -0.27), ...P(0.42, 0.27), ...P(0.28, 0.31)]), tint(T, 0.45), { R: 0.16, x, y, bev: 0.02 });
+  k.solid(pPoly([...P(0.33, -0.2), ...P(0.4, -0.12), ...P(0.42, 0), ...P(0.4, 0.12), ...P(0.33, 0.2)]), '#1c2230', { R: 0.12, x, y, bev: 0, ol: 0, hi: 0.2 });
+  k.glow(...P(0.36, 0), 0.12, accents(T).teal, 0.9, true);
 }
 const l_carillon = {
   icon: 1.3, scale: 1.1, ext: 1.7, frames: 4, gait: 150, h: 0.6,
@@ -791,7 +806,7 @@ const l_carillon = {
     // the three bells, one ahead and two behind
     for (let i = 0; i < 3; i++) {
       const ang = (i / 3) * TAU;
-      bell(k, Math.cos(ang) * 0.62, Math.sin(ang) * 0.62, ang, T);
+      bell(k, Math.cos(ang) * 0.72, Math.sin(ang) * 0.72, ang, T);
     }
   },
 };

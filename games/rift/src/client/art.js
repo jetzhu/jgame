@@ -58,8 +58,12 @@ function farWash(g, size, color) {
 
 /** draw one look of a unit into a new canvas; r = radius in px; far: the far-zoom look (farWash) */
 let scratch = null;
+// A look id is a type id, or `type#b` / `type#t` for the two layers of a model with a turning top (M.base, M.top:
+// the anchored Jackrig's planted legs and its drum)
+const lookType = (t) => { const i = t.indexOf('#'); return i < 0 ? t : t.slice(0, i); };
 function renderUnit(t, color, ang, frame, cargo, r, shadow = true, far = false) {
-  const T = TYPES[t], M = MODELS[t];
+  const id = lookType(t), part = id === t ? '' : t.slice(id.length + 1);
+  const T = TYPES[id], M = MODELS[id];
   r *= M.scale || 1;
   const half = Math.ceil(r * M.ext + 2);
   const size = half * 2;
@@ -77,7 +81,10 @@ function renderUnit(t, color, ang, frame, cargo, r, shadow = true, far = false) 
   g.translate(half, half);
   g.rotate(ang);
   g.scale(r, r);
-  M.draw(new Kit(g, ang, 1 / r), color, frame, cargo);
+  const kit = new Kit(g, ang, 1 / r);
+  if (part === 'b') M.base(kit, color, frame, cargo);
+  else if (part === 't') M.top(kit, color, frame, cargo);
+  else M.draw(kit, color, frame, cargo);
   if (far) farWash(g, size, color);
   if (flat) return { c: body, half };
   const out = canvas(size, size);
@@ -101,7 +108,7 @@ const lookColor = (color, far) => (far ? color + '~' : color);
 const MSTEP = 4;
 function unitSprite(t, color, dir, frame, cargo, zb, idle = false) {
   const t0 = clock();
-  const T = TYPES[t], M = MODELS[t];
+  const T = TYPES[lookType(t)], M = MODELS[lookType(t)];
   const r = (T.radius / TILE) * zb;
   const m = (Math.round(dir / MSTEP) * MSTEP) % DIRS;
   const mk = `um|${t}|${color}|${m}|${frame}|${cargo}|${zb}`;
@@ -225,6 +232,22 @@ function rotorSprite(zb) {
   return cache.put(key, c, R, R);
 }
 
+/** a cached look v (for facing dir) centred at (x, y); a fallback facing is drawn rotated to the wanted one */
+function blitLook(ctx, v, dir, x, y, z, zb) {
+  const s = z / (v.zb || zb);
+  let rot = (dir - v.dir) * STEP;
+  rot -= Math.round(rot / TAU) * TAU;
+  if (rot !== 0) {
+    const c = Math.cos(rot) * s, si = Math.sin(rot) * s;
+    const m = ctx.getTransform();
+    ctx.transform(c, si, -si, c, x, y);
+    ctx.drawImage(v.c, -v.ax, -v.ay);
+    ctx.setTransform(m);
+  } else ctx.drawImage(v.c, x - v.ax * s, y - v.ay * s, v.c.width * s, v.c.height * s);
+}
+/** id -> { t, d }: the base facing of a unit drawn in two layers (M.top), kept while it stays that type */
+const baseDir = new Map();
+
 /** unit centred at screen (x, y); z px per tile; ang facing (0 = +x); far: the far-zoom look (team-washed) */
 export function drawUnit(ctx, e, T, x, y, z, color, ang, now, moving, far = false) {
   beginFrame(now);
@@ -242,6 +265,19 @@ export function drawUnit(ctx, e, T, x, y, z, color, ang, now, moving, far = fals
   if (e.id !== undefined) {
     if (lastAng.size > 4000) lastAng.clear();
     lastAng.set(e.id, ang);
+  }
+  if (M.top) {
+    // planted base at the facing the unit had when it took this form, the top turning with the aim (two cached looks)
+    let bd = dir;
+    if (e.id !== undefined) {
+      const k = baseDir.get(e.id);
+      if (k === undefined || k.t !== e.t) { if (baseDir.size > 2000) baseDir.clear(); baseDir.set(e.id, { t: e.t, d: dir }); }
+      else bd = k.d;
+    }
+    const lc = lookColor(color, far);
+    const vb = unitLook(e.t + '#b', lc, bd, 0, 0, zb), vt = vb && unitLook(e.t + '#t', lc, dir, 0, 0, zb);
+    if (vt) { blitLook(ctx, vb, bd, x, y, z, zb); blitLook(ctx, vt, dir, x, y, z, zb); return; }
+    // a layer not drawn yet on a busy frame: the one-piece look below
   }
   const v = unitLook(e.t, lookColor(color, far), dir, frame, cargo, zb);
   if (!v) {
@@ -303,6 +339,7 @@ export function prewarmUnits(players, z, far = false) {
     for (const T of Object.values(TYPES)) {
       if (T.kind !== 'unit' || T.faction !== p.faction || !MODELS[T.id]) continue;
       const c = lookColor(p.color, far);
+      if (MODELS[T.id].top) { warm(T.id + '#b', c, 0, 0, zb, true); warm(T.id + '#t', c, 0, 0, zb, true); continue; }
       warm(T.id, c, 0, 0, zb, true);
       if (MODELS[T.id].frames > 1) warm(T.id, c, 1, 0, zb, true);
     }

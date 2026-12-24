@@ -1072,3 +1072,51 @@ keeps the share and moves nothing, 2 s brings the 18-cell count to 4 but the sha
 it moves (Pale Ford 31 and 33 %) sit at the edge of a 48-game cell's noise. **Not met without breaking the cast-share
 gate; left for M6** with these numbers in `BACKLOG.md`, together with the user's open choice of M4 (a spacing with a
 lower cast-share gate).
+
+### 15.2 M5 review (2026-12-24)
+
+Two reviews of M5 found the Jackrig's anchoring failing round flyers. Rule changes (no unit number changed):
+
+- the air test of the automatic switching is **10 tiles** (the anchored reach, 9, plus one; the mobile form's
+  sight), not 12: a flyer between 9 and 12 tiles kept a Jackrig planted without a shot, and an anchored one packs for
+  ground units within 5 when no flyer is **in its reach** (one just outside no longer keeps it planted);
+- an attack on a flyer out of the anchored reach (or a right click on one with a mobile Jackrig) walks into reach and
+  anchors there, instead of packing, dropping the order and anchoring again on the spot;
+- a pack-first switch keeps going under new orders (a Defend garrison or Hard's rally re-ordered it every 10-20
+  ticks, so it never packed); the computer's `utility()` leaves a mobile Jackrig alone while it walks a move order or
+  heals (it anchored retreating units, and livelocked with Hard's rally walk).
+
+**Classic identical** to the pre-M5 tree `5a52fc3`: the 362 `aimatch --hash` games (`cmp`), the 26 Chapter 1
+battles and the `campaignsim odds` sample (only the elapsed time differs). **Deep Tier hash sample** (Normal and
+Hard, six maps, seeds 1-4, 288 games) against `b07ad50`: Hard identical (no Jackrig in those games); Normal 12 of 144
+games changed, all with a Forge seat, one winner changed (Kettle Yard seed 2, Lumen against Forge).
+
+**Gate: Normal vs Normal, final code** (864 games): Forge-Thornkin 152-130 (6) **54 %** (unchanged), Forge-Lumen
+136-151 (1) **47 %** (15: 49 %), Thornkin-Lumen 139-147 (2) **49 %** (unchanged: no Forge seat). The cells that moved,
+all Forge-Lumen: Ember Basin 22-25 (1) 47 % (48), Kettle Yard 17-31 35 % (38), Tallow Drift 31-17 **65 %** (67),
+Glass Verge 26-22 54 % (56). Every total inside 40-60 % (met); cells outside 35-65 %: 2 (Tallow Drift Thornkin-Lumen
+69 %, Glass Verge Thornkin-Lumen 33 %; baseline 3; met). More than 10 points further from 50 % than the baseline at 48
+games: Ashen Crossing Forge-Thornkin 63 % and Forge-Lumen 35 %, Glass Verge Thornkin-Lumen 33 % (Tallow Drift
+Forge-Lumen is now 6 points further, met at 48 games). Seeds 25-48 of the two Ashen Crossing cells, both seat orders:
+Forge 29-14 (5) and Forge 25-21 (2); over seeds 1-48 **66 %** and **45 %** against Classic's 61 and 53 %, 5 and 2
+points further (met at 96 games, as in 15). **Glass Verge Thornkin-Lumen unchanged: 36 % over seeds 1-48, 3 points
+over its gate, left for M6.** Timeouts 9 of 864 (1.0 %). Carillon adoption unchanged: 175 of 283 Lumen seat-games
+against Thornkin reaching 10 minutes (62 %, gate 40 %), 1 % of army value (gate 25 %). Jackrig 40 of 285 and 43 of
+287 Forge games (14-15 %), 222 anchorings (15: 250; it no longer anchors for flyers 10-12 tiles away). Casters
+1,530 of 1,710 seat-games (89 %).
+
+**Hard vs Hard, final code** (864 games): **every cell as in 15** (40, 65, 34 %; Tallow Drift 23 / 81 / 10 %, Pale
+Ford 23 / 58 / 27 %, Ember Basin 38 / 62 / 23 %; 6 of 18 outside 30-70 %, the open M4 item). Hard's aimed casts 2,380
+of 3,777 (63 %). Jackrig in 1 of 125 Forge games, Burrback in 3 of 58, no Carillon. The named small-map Hard
+Thornkin item stays as measured in 15 and 15.1 (left for M6). **Hard vs Normal** (432 games): Forge 135-8 (1)
+**94 %**, Thornkin 125-19 **87 %** (15: 88), Lumen 128-16 **89 %**; total 90 % (met). **Easy** vs Normal 2-210 (4) and
+vs Hard 1-212 (3), exactly as in 15 (met). **Raid lab** (`raidlab.mjs --maps duel,crossing,folds --seeds 1-24 --tech
+deep`) 625 of 648, line for line as before.
+
+**Adoption by the computer** (review finding): Normal fields the utility units at 0-1 % of army value, Hard almost
+never (they are trained only against what they answer). The M5 gates are met; M7's "trains every new unit" gate
+counts a utility unit only where it has work (`ADVANCED.md` 7.1, `BACKLOG.md`).
+
+**Carillon duels** (review, equal cost, three offsets each): 1 Carillon (275) beats 7 Skitters (280) with 115-120 hp
+left, 2 beat 14; 1 loses to 3 Wardens (300; they keep 147 hp), 2 beat 5; 1 loses to a Thrasher (225; it keeps 263
+of 320). `ADVANCED.md` 4.3 and the About page now name Skitters (and Wardens in numbers) as its targets.

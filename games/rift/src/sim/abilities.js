@@ -148,9 +148,14 @@ function selfCmd(game, seat, c, A, q) {
     const T = TYPES[e.t];
     if (!T.abilities.includes(c.ab) || !T.mode || castBlock(game, seat, e, c.ab)) continue;
     if (q) {
-      // queued: behind the current orders; behind an endless one (Hold, Patrol, Guard) in front of it, as a queued
-      // cast goes, so a Holding unit switches and holds again in its new form (Shift+D on a Hold never ran before)
+      // queued: behind the current orders; behind a Hold in front of it, as a queued cast goes, so a Holding unit
+      // switches and holds again in its new form. Behind a Patrol or Guard it would be undone at once (a patrol
+      // anchors and packs by the flyers, a guard packs to follow), so it is refused with the reason
       const os = e.orders, last = os[os.length - 1];
+      if (last && (last.k === 'patrol' || last.k === 'guard')) {
+        K.err(game, seat, last.k === 'patrol' ? 'On patrol it anchors and packs by itself' : 'A guard needs the mobile form: use Hold');
+        continue;
+      }
       if (os.length >= K.orderMax) { K.err(game, seat, 'Too many orders'); continue; }
       if (last && ENDLESS.has(last.k)) os.splice(os.length - 1, 0, { k: 'mode', dir, w: 0 });
       else os.push({ k: 'mode', dir, w: 0 });
@@ -190,60 +195,73 @@ export function modeStep(game, e, o) {
   K.nextOrder(e);
 }
 
-/** how near enemy flyers and ground units must be for the automatic switching (4.1): air within the anchored sight
- *  (12 tiles), ground within 5, edge to edge */
-export const ANCHOR_AIR = tiles(12), ANCHOR_GROUND = tiles(5);
+/** how near enemy flyers and ground units must be for the automatic switching (4.1), edge to edge: air within 10
+ *  tiles (the anchored reach, 9, plus one; the mobile form's sight, so it never reacts to a flyer it cannot see), ground
+ *  within 5. (12 tiles, the anchored sight, let a flyer out of reach park a Jackrig: M5 review.) */
+export const ANCHOR_AIR = tiles(10), ANCHOR_GROUND = tiles(5);
 /** a patrolling Jackrig packs this long after the last flyer left (docs/AUTOMATION.md 2.2) */
 export const PACK_AFTER = sec(3);
 
 /**
- * [air, ground]: an armed enemy flyer within ANCHOR_AIR of e, an armed enemy ground unit (not a worker) within
- * ANCHOR_GROUND. A unit's own reaction (as a unit acquires a target), the same for a player's and a computer's.
+ * [air, ground, reach]: an armed enemy flyer within ANCHOR_AIR of e, an armed enemy ground unit (not a worker) within
+ * ANCHOR_GROUND, an armed enemy flyer within the anchored form's weapon range. A unit's own reaction (as a unit
+ * acquires a target), the same for a player's and a computer's. An anchored unit packs for ground units close when no
+ * flyer is in its reach (one just outside it does not keep it planted while Skitters chew on it).
  */
 export function anchorThreats(game, e) {
-  let air = false, ground = false;
+  let air = false, ground = false, reach = false;
+  const D = TYPES[isForm(e.t) ? e.t : e.T.mode.to];
+  const R = D.weapon ? D.weapon.range : 0;
   K.forNear(game, e.x, e.y, ANCHOR_AIR, (o) => {
-    if ((air && ground) || o.dead || !o.orders || o.inside || !K.enemies(game, e.owner, o.owner)) return;
+    if ((reach && ground) || o.dead || !o.orders || o.inside || !K.enemies(game, e.owner, o.owner)) return;
     const T = TYPES[o.t];
     if (!T.weapon || T.tags.includes('worker')) return;
     const g = K.gap(e, o);
-    if (T.air) { if (g <= ANCHOR_AIR) air = true; } else if (g <= ANCHOR_GROUND) ground = true;
+    if (T.air) { if (g <= ANCHOR_AIR) { air = true; if (g <= R) reach = true; } } else if (g <= ANCHOR_GROUND) ground = true;
   });
-  return [air, ground];
+  return [air, ground, reach];
 }
 
 /**
  * The Jackrig's automatic switching (4.1): with no orders and no target (game.js idle; never on Hold, which is an
  * order), every AUTO_EVERY ticks staggered by id: a mobile unit anchors when enemy air is near and no enemy ground
- * unit is close; an anchored one packs when enemy ground units are close and no flyer is near. True when a switch was
- * queued.
+ * unit is close; an anchored one packs when enemy ground units are close and no flyer is in its reach. True when a
+ * switch was queued.
  */
 export function autoMode(game, e) {
   if ((game.tick + e.id) % AUTO_EVERY !== 0 || e.target) return false;
   const deployed = isForm(e.t);
-  const [air, ground] = anchorThreats(game, e);
-  if (deployed ? !(ground && !air) : !(air && !ground)) return false;
+  const [air, ground, reach] = anchorThreats(game, e);
+  if (deployed ? !(ground && !reach) : !(air && !ground)) return false;
   e.orders.push({ k: 'mode', dir: deployed ? -1 : 1, w: 0 });
   return true;
 }
 
 /**
  * A mobile Jackrig on patrol (docs/AUTOMATION.md 2.2): every AUTO_EVERY ticks, when flyers come (and no enemy ground
- * unit is close) it stops and anchors, the patrol staying behind the switch. True when it did. o.aw: the last tick a
- * flyer was near (the anchored form packs PACK_AFTER after it, anchoredPatrol).
+ * unit is close) it stops and anchors, the patrol staying behind the switch (marked `air`, for the card line). True
+ * when it did. o.aw: the last tick a flyer was near (the anchored form packs PACK_AFTER after it, anchoredPatrol).
+ * The switch goes in front of a full queue too (one over the cap for its second; the queue only shrinks after it).
  */
 export function patrolAnchor(game, e, o) {
   if ((game.tick + e.id) % AUTO_EVERY !== 0) return false;
   const [air, ground] = anchorThreats(game, e);
   if (!air || ground) return false;
   o.aw = game.tick;
-  e.orders.unshift({ k: 'mode', dir: 1, w: 0 });
+  o.bt = game.tick; // the switch is no lack of progress (auto.js stuck rule)
+  e.orders.unshift({ k: 'mode', dir: 1, w: 0, air: 1 });
   e.target = 0;
   return true;
 }
-/** an anchored Jackrig whose order is a patrol: true while it stays anchored (a flyer near in the last PACK_AFTER) */
+/** an anchored Jackrig whose order is a patrol: true while it stays anchored (a flyer near in the last PACK_AFTER;
+ *  enemy ground units close with no flyer in reach pack it at once, to fight them on the move) */
 export function anchoredPatrol(game, e, o) {
-  if (o.aw === undefined || (game.tick + e.id) % AUTO_EVERY === 0) { if (anchorThreats(game, e)[0]) o.aw = game.tick; else if (o.aw === undefined) o.aw = -PACK_AFTER; }
+  if (o.aw === undefined || (game.tick + e.id) % AUTO_EVERY === 0) {
+    const [air, ground, reach] = anchorThreats(game, e);
+    if (ground && !reach) o.aw = -PACK_AFTER;
+    else if (air) o.aw = game.tick;
+    else if (o.aw === undefined) o.aw = -PACK_AFTER;
+  }
   return game.tick - o.aw < PACK_AFTER;
 }
 

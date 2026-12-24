@@ -501,10 +501,13 @@ Touch has no hover cursor, so the confirmation must come after the tap:
   ("Brace: click a point"); one left click casts, and Esc or a right click cancels (never a smart order).
 - **Anchor and Pack (Deep Tier M5, `ADVANCED.md` 3.10, 4.4)** are one tap, no aim: the button in slot 4 (D) reads
   "Anchor" while any selected unit can anchor, else "Pack", and a tap switches every selected unit that can (a
-  mixed group never toggles both ways at once). With Queue on the switch waits behind the current orders. A hold on
-  the button shows its tooltip and, while held, the anchored reach of the selected mobile units as dashed rings (the
-  mouse: pointing at the button or holding D). A move or attack order to an anchored unit packs it first, so a
-  player never has to remember to pack. 44 px like every card button; checked on a phone (both orientations) and an
+  mixed group never toggles both ways at once). With Queue on the switch waits behind the current orders (in front
+  of a Hold; refused behind a Patrol or Guard, with the reason). A hold on the button shows its tooltip, which says
+  in plain words what anchoring does ("plants its legs in 2 s and becomes a flak battery that hits only flyers, up to
+  9 tiles. Anchored, it cannot move or shoot ground units"), and, while held, the anchored reach of the selected mobile
+  units as dashed rings (the mouse: pointing at the button or holding D). A move or attack order to an anchored unit
+  packs it first, so a player never has to remember to pack; a tap on an enemy flyer out of reach walks the Jackrig
+  into reach and anchors it there. 44 px like every card button; checked on a phone (both orientations) and an
   iPad by the e2e steps "touch: deploy ...".
 - **No hold with a mode armed** (2.3), so a careful finger that rests on the target still gives one order on release.
 - **Queue is always visible.** While Queue is on and no mode is armed, the mode bar reads "Queue on: orders line

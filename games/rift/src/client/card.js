@@ -16,7 +16,7 @@
 //   the dark sweep).
 import { TYPES, FACTIONS, UPGRADES, UP_KEYS, ABILITIES, MAX_SUPPLY, SALVAGE_TIME, PULSE, hasTech, reqName, upgradeAt } from '../sim/data.js';
 import { castBlock } from '../sim/abilities.js';
-import { TPS } from '../sim/math.js';
+import { TPS, TILE } from '../sim/math.js';
 import { salvageRefund, pulseBlock, researchBlock } from '../sim/game.js';
 import { isGov, autoBlock, ledgerView, committed, spareWorkers, capOf, capFOf, GOV, LEVEL_NAMES, BUILT_LEVEL, AUTO_MAX, PRODUCER } from '../sim/gov.js';
 
@@ -184,6 +184,12 @@ export const MODE_SLOT = 4, MODE_KEY = 'D';
  * packs ("Pack"). Shift (or Queue on touch) queues it behind the current orders. The deployed form's ring shows while
  * the button is hovered or held, or D is held (play.js deployPeek).
  */
+/** what the switch does, said plainly for the tooltip and the touch hold card (M5 review: the bare "takes its other
+ *  form" never said that the anchored Jackrig hits only flyers) */
+const MODE_TIP = {
+  f_outrig: (secs) => `Anchor: plants its legs in ${secs} s and becomes a flak battery that hits only flyers, up to ${TYPES.f_outrig_d.weapon.range / TILE} tiles. Anchored, it cannot move or shoot ground units.`,
+  any: (secs, T) => `${T.mode.verb}: the unit stops and takes its other form in ${secs} s, unable to move or fire meanwhile.`,
+};
 export function modeSlot(game, seat, units, slots, ui) {
   const us = units.filter((e) => TYPES[e.t].mode && TYPES[e.t].abilities.includes('mode'));
   if (!us.length) return;
@@ -197,7 +203,7 @@ export function modeSlot(game, seat, units, slots, ui) {
   const E = (deploy ? mobile[0] : us[0]).T || T0;
   const secs = Math.round((E.mode.time * 10) / TPS) / 10;
   const tip = deploy
-    ? `${verb}: the unit stops and takes its other form in ${secs} s, unable to move or fire meanwhile.`
+    ? (MODE_TIP[T0.id] || MODE_TIP.any)(secs, T0)
     : `Pack: back to the mobile form in ${secs} s. A move or attack order packs it by itself.`;
   slots[MODE_SLOT] = { iconAction: `mode:${T0.mode.to}`, label: '⇅', hotkey: MODE_KEY, name: verb, deploy: true,
     tipx: `${tip}${switching ? ` ${switching === 1 ? 'One unit is' : `${switching} units are`} switching now.` : ''} Shift queues it.`,
