@@ -15,16 +15,20 @@ abilities (Fitter, Grafter, Cantor; energy, statuses, the `cast` order, auras, D
 M5-M7 (content), A4 (Full) after M5, then Chapter 2 of the campaign (`docs/CHAPTER2.md`, replaces M8). Open points
 from M0-M4 and A1-A3:
 
-- **Casters: Hard vs Hard is at the gate's limit (5 of 18 cells outside 30-70 %, gate 5).** M4 had 6; the M4
-  completeness pass made Hard focus support casters (`BALANCE.md` 14.1), which met the gate: Tallow Drift Forge-Lumen
-  90 % and Pale Ford Forge-Thornkin 27 % (both since M2), Tallow Drift Forge-Thornkin 23 % and Thornkin-Lumen 25 %,
-  Ember Basin Thornkin-Lumen 27 %; Pale Ford Thornkin-Lumen (31 %) and Glass Verge Forge-Thornkin (69 %) sit at the
-  edge. Hard Lumen's well-aimed Shatter Tone is still the strongest single cause against Thornkin on the two smallest
-  maps (Shatter Tone's 10 damage is worth about 25 points there; 5 damage: 35 %), but Normal's Thornkin-Lumen needs a
-  stronger Cantor, not a weaker one. Retune with M6, when the Breaker, Sower and the other units change both mixes
-  anyway; candidates: a Hard-only cast limit per army, Shatter Tone damage, Hard Thornkin's pull-back rule under
-  Seared (tried in the pass: no gain).
-- **Performance: the forced clash with the Deep Tier roster is +15 to +20 % (gate 15 %).** M4 measured +38 %; most
+- **Casters: Hard vs Hard is one cell over the gate (6 of 18 outside 30-70 %, gate 5): needs the user's decision.**
+  The M4 review fixed a bug that cancelled Hard's casts and sent its casters into the fight (`BALANCE.md` 14.2). With
+  the casts landing, Hard Lumen's Shatter Tone beats Hard Thornkin on the small maps: Tallow Drift Thornkin-Lumen
+  10 %, Pale Ford 27 %, Ember Basin 23 %, Kettle Yard 38 % (M3: 50, 46, 53, 46 %); Tallow Drift and Pale Ford
+  Forge-Thornkin 23 % and Tallow Drift Forge-Lumen 81 % stay outside as before. A Hard cast spacing (one cast per
+  seat every 3 or 6 s) brings most small-map cells back but drops Hard's cast share under its 60 % gate (49 and 38 %).
+  **Named gate item for the M5/M6 retune:** the small-map Hard Thornkin cells (Tallow Drift and Pale Ford against
+  both factions, Ember Basin against Lumen) back inside 30-70 %, measured with `aimatch --all hard --mixed --maps two
+  --seeds 1-24 --tech deep`. Candidates: a Hard cast spacing with a lower cast-share gate, Shatter Tone's damage or
+  duration (Normal's Thornkin-Lumen is 46 %, so it has a little room), Hard Thornkin focusing Cantors from range,
+  Seared Spitters' pull-back rule (tried in the completeness pass: no gain).
+- **Performance: the forced clash with the Deep Tier roster is over its gate (gate 15 %).** M4 review: +18 to +24 %
+  with every type in turn, +12 to +19 % (median +15 %) with the roster weighted like the computer's mix
+  (`--casters 2`), Classic within noise (`TEST_PLAN.md` "M4 review"). M4 measured +38 %; most
   of it was V8, not the game: the three casters' `u()` literals listed their fields in an order no Classic unit uses,
   which gave `TYPES` three more hidden classes and made the type reads in `separate()` and `acquire()` megamorphic.
   The completeness pass put them in their faction's order (now guarded by `data.test.js`; `DESIGN.md` 2.4), which
@@ -36,7 +40,10 @@ from M0-M4 and A1-A3:
   roster like the computer's mix (casters, pinnacles and siege at their real counts) and look at separation's cost in
   dense crowds.
   The `game8` shots scene is +30 % for the same reason (it spawns two of every unit type, so 16 more units; with a
-  Classic unit in each caster's place it costs the same): measure it per unit, or with the same unit count, at M7.
+  Classic unit in each caster's place it costs the same). Since the M4 review the gallery has `game8-classic` (the
+  same scene with the Classic roster) and `stress.mjs --roster deep --casters 2` is the weighted run (the Classic
+  army plus the computer's at most 2 casters per seat, casting every 20 ticks); `TEST_PLAN.md` "M4 review" has both.
+  Make those the gate's runs at M7, with the pinnacles and siege units at their real counts too.
 - **Casters: the computer's caster count is coarse.** 7.1 asks for about one caster per 8 army supply, at most 3,
   scaled by the enemy's mix. M4 trains one per 10 army supply, at most 2, scaled by `casterUse` in `ai.js` (the share
   of the enemy's army the aimed spell works on; under 20 % none, under 50 % one). Hard reads it strictly (2+ armour
@@ -52,6 +59,13 @@ from M0-M4 and A1-A3:
   automatic abilities and aura. A garrison caster could follow with A4 (Full).
 - **Casters: Deep Chorus is on Hard's research list only** (last, after Skysail Facets); Normal keeps one item per
   faction as in M3, so a Normal Lumen never researches it. Revisit when M6 adds the other unit research.
+- **Casters: Normal trains weld-only Fitters against Thornkin.** Normal's coarse `casterUse` counts Weld's work, so
+  against Thornkin (no blast weapon) its Fitter never casts Brace (285 of 575 games cast it, all against Lumen). The
+  M4 gate is read as "each spell where it applies"; giving Normal the blast-weapon test for the Fitter needs a Normal
+  balance run (the strict rule broke Normal's Thornkin-Lumen before).
+- **Casters: Hard never meets a human with every caster.** Hard trains a caster only where its spell has a target (no
+  Cantor against Forge, Grafter against Lumen, Fitter against Thornkin); M7's "Hard trains every new unit" gate must
+  allow for it (`ADVANCED.md` 7.1).
 
 - **Autonomy: no end-of-game line yet.** 7.3's "Autonomy: 2 bases, peak Full, 9 min" on the results screen belongs
   to A4 with Full; A2 records nothing for it (no stats field, so nothing is hashed).

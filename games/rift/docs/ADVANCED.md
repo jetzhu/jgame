@@ -1001,6 +1001,15 @@ for the rest.
     unit needs a weight in **both** tables (`fxHard: false`, the campaign's Apex, uses the first). A unit missing
     from the Hard table is never trained by Hard Thornkin; `ai.test` (each Hard faction trains every new unit, M7)
     catches it.
+  - *As built in M4 (flagged by the M4 review):* casters are trained at one per 10 army supply, at most 2, scaled by
+    `casterUse`; Hard reads it strictly and trains a caster only where its aimed spell has a target, so it never
+    trains a Fitter against Thornkin, a Grafter against Lumen or a Cantor against Forge (50 % of Hard seat-games
+    reaching 10 minutes have a caster, every game has one on some side). **M7's `ai.test` gate "each Hard faction
+    trains every new unit at least once in 8 games" must therefore count a caster only in pairings where its spell has
+    a target** (or M7 loosens the strict rule, re-measured). Normal's casts are not limited to the army's front unit
+    (any caster casts at any seen cluster in its reach, at most one per 8 s for the seat), and Normal never researches
+    Deep Chorus (its one faction item for Lumen stays Resonant Shields). Hard's casts run after the army orders
+    (`casting()`), not inside `tactics()`.
 - **New AI tune keys** (integers, clamped and whitelisted in `AI_TUNE_KEYS`, each with a default in every level):
   `tier` (1-3, 3.12), `casts` (0-2), `dodge` (0-1).
 - **Determinism:** casters chosen in id order, candidate points scanned in the fixed order of the collected list, ties
@@ -1282,7 +1291,7 @@ host that is several hours per run. Budget 2-4 runs per content milestone.
 | **M4. Casters and abilities** (M-L) | energy; statuses (Slow, Braced, Rotted, Seared, Mend); `cast` command and order; auras; automatic abilities on cooldown; Fitter, Grafter, Cantor; Deep Chorus; card slots 4-6 and trait lines; touch two-step cast state; Normal and Hard casting rules with information limits | yes | Classic identical; Deep re-recorded | new `abilities.test.js` (castBlock reasons, smart-cast choice by distance then id, no double pick within a turn, `Object.hasOwn`, energy, cooldowns, queueing, re-check at cast time, events inside the step); combat (status maths, blast definition, Rotted repair, Seared lets repair through); card-slots for mixed and worker selections; gestures and input-mode tests; e2e mouse and touch cast | standard gate; casters trained in ≥ 60 % of Deep games reaching 10 min; Hard's aimed casts ≥ 60 % of the casts its casters could afford (1 + floor(energy earned / 75) per caster, from `aimatch -v`); Normal casts each spell ≥ 1 per game where its caster lives 2 minutes |
 | **M5. Utility units** (S-M) | type swap and deployed-form behaviour; Outrigger (automatic switching), Burrback (Burrs), Carillon (Ring); Quick Anchors, Clinging Burrs | yes | Classic identical; Deep re-recorded | deploy and pack (supply, hp, `e.t` hash, pack-first keeps the queue, no push, no chase, no leash, Hold freezes the form), on-hit slow, nova falloff; AI idle loops skip deployed forms; unit-art | standard gate; Carillon trained in ≥ 40 % of Lumen-vs-Thornkin games reaching 10 min and ≤ 25 % of Lumen army value in any pairing |
 | **M6. Siege** (M) | delayed hits, zones, Shaken, worker half-damage; Breaker, Sower, Heliostat; Fast Fuses, Deep Roots, Swift Unfolding; Hard dodging | yes | Classic identical; Deep re-recorded | dodging delayed hits (reaction, half cap, vision), zone order-independence, minimum range for every order kind, a tower-line lab with Engineers repairing (3 siege units destroy a 4-turret line from outside its reach); an ai-micro lab measuring Hard's dodge rate | standard gate; timeouts below the baseline; games over 14 min shorter on average; no siege unit beats an equal-value mobile army in an open-ground lab; tier-3 adoption gate |
-| **M7. Pinnacles** (M) | Dockbarge (Field Dock, Broadside) at the Crane Hall, Rootmaw (Drain, Shed Thorns), Lodestar (Covering Light, Flare); air radius 1.0; `limit`; capital repair cap | yes | Classic identical; Deep re-recorded | capitals (air radius, separation, limit counted at command time, repair cap, Drain blocked by Seared, cover only when settled, cover hand-over at 0 shields, Broadside marker and dodge); a Rootmaw lab against Walkers and Lancers with drain and Shed Thorns on; `ai.test`: each faction's Hard trains every new unit at least once in 8 games and uses each manual ability | standard gate; pinnacles ≤ 40 % of army value at game end on average; when only one side builds a pinnacle, that side wins ≤ 75 %; 8-player and stress gates. After M7 the lobby default may switch (decision 10) |
+| **M7. Pinnacles** (M) | Dockbarge (Field Dock, Broadside) at the Crane Hall, Rootmaw (Drain, Shed Thorns), Lodestar (Covering Light, Flare); air radius 1.0; `limit`; capital repair cap | yes | Classic identical; Deep re-recorded | capitals (air radius, separation, limit counted at command time, repair cap, Drain blocked by Seared, cover only when settled, cover hand-over at 0 shields, Broadside marker and dodge); a Rootmaw lab against Walkers and Lancers with drain and Shed Thorns on; `ai.test`: each faction's Hard trains every new unit at least once in 8 games (an M4 caster only in pairings where its aimed spell has a target, 7.1) and uses each manual ability | standard gate; pinnacles ≤ 40 % of army value at game end on average; when only one side builds a pinnacle, that side wins ≤ 75 %; 8-player and stress gates. After M7 the lobby default may switch (decision 10) |
 | **M8. Campaign pass** (L, about the campaign's own size). **Replaced by Chapter 2** (`docs/CHAPTER2.md`, 12.2): Chapter 1 stays Classic | 9.2 unlocks (seat roster grants), story lines, tips, enemy rosters by Bloom and doctrine, save migration | yes | campaign rows re-recorded | campaign-setup, teaching order, story, tips and store (migration) tests | `CAMPAIGN.md` 9.3 and 9.5 rerun; threat marks within one band in ≥ 95 % of battles |
 | later, optional | positional concealment, a recall beacon, a ground pinnacle with a clearance grid, a fifth unit per faction | | | | only after the user decides (section 12) |
 
@@ -1345,7 +1354,8 @@ host that is several hours per run. Budget 2-4 runs per content milestone.
   detection design recorded in 12.3 (pointing at `AUTOMATION.md` 4), the planned rows in `TOUCH.md` 2.2, 3.3 and
   4.3, and the reserved commands (`cast`, `patrol`, `guard`, `auto`, `fund`, `pref`) in `DESIGN.md` 2.2.
 - **M3 done (2026-12-22, `BALANCE.md` 10).** See the entry below.
-- **M4 done (2026-12-23, `BALANCE.md` 14 and 14.1).** See the entry below, and its completeness pass.
+- **M4 done (2026-12-23, `BALANCE.md` 14 and 14.1; reviewed 2026-12-24, 14.2).** See the entry below, its
+  completeness pass and its review (one gate open for the user: Hard vs Hard 6 of 18 cells).
 - **Open points for later milestones (from the review):**
   - ~~M3: the Tech choice needs a heading and a one-line description; "Easy plays Classic" beside Easy rows; a "Deep
     Tier" tag in the public games list; the setting shown in the pause menu and the result screen. Deep Tier types at
@@ -1556,6 +1566,47 @@ host that is several hours per run. Budget 2-4 runs per content milestone.
     with Chapter 2.
   - *Gates re-run on the final code:* Classic identical (362 `aimatch --hash` games, 26 Chapter 1 battles,
     `campaignsim odds`, `cmp` against the pre-M4 tree), `npm test` 775 of 775, `tools/check.sh`, e2e.
+- **M4 review (2026-12-24, `BALANCE.md` 14.2, `TEST_PLAN.md` "M4 review").** Two reviews (engine; gameplay and
+  docs). Fixed:
+  - *Hard's unit tactics cancelled casts* (must-fix): the focus-fire pass gave casters attack orders, which dropped
+    their cast (often mid-wind-up) and sent them to the front. Now a caster holding a cast is left alone, casters
+    never get focus-fire orders, and the pass's step-aside and retreat moves reach them (a hurt Cantor or Grafter
+    walks out to heal; it was marked as healing but stood still).
+  - *Two casts on one area:* pending casts and the points chosen in the same think are claimed areas.
+  - *A small fog cheat:* the computer's seen rule gave a structure under construction its full sight; `sightOf`
+    (`data.js`) now serves `vision.js`, `gov.js` and `ai.js` alike (4 tiles while built).
+  - *A stale wind-up* (not reachable yet): `castAt` left by an order list cleared elsewhere let the next cast skip
+    its walk and wind-up; the order that starts a wind-up carries `w`, other wind-ups are dropped, and governors and
+    `dropAuto` reset it. The range is re-checked when the wind-up ends (half a tile of slack; further out the caster
+    walks back in and winds up again, unpaid). "Already casting" and "Too many orders" are reported.
+  - *Readability:* Mending is no longer drawn or listed (3.6 says "shown as: none"; it was on every Thornkin near a
+    Grafter as "Mending 1 s", even while Seared); the card shows a Rotted target's armour as "Armor 0 (2, Rotted)";
+    the Barracks, Armory, Spawning Den, Mutation Pool, Sanctum and Archive texts name the casters and Deep Chorus; the
+    Fitter carries a broad hazard-yellow crane boom (it read as a Rifleman); a caster card's description takes one
+    line (ellipsis) so nothing is cut at 1024 px; How to play explains the aim ring's colours and drops the repeated
+    "Deep Tier."; "25 %" no longer wraps; "armor" in the UI texts; Refrain's text; the Q tooltip no longer repeats
+    the cost.
+  - *Names:* the Grafter's aura **Quickening** (a Final Fantasy XII system name) is now **Sapflow** (id `quicken`
+    kept). No other name collision found.
+  - *Touch:* a minimap tap with a spell armed only places (or moves) the ring and centres the view; the cast stays
+    the second tap, inside the ring on the map (8.3; e2e step).
+  - *Tests:* tactics leave a cast alone, claimed areas, the 4-tile site sight, the stale wind-up, the range re-check,
+    the two new messages, the card's Rotted armour and Mending left out, a Deep Tier game with casts rebuilt from its
+    log (`resume.test.js`), a `data.test.js` guard for the ready-tick hash tags (at most 3 abilities per type). The
+    tier-3 test is back on its M3 seed (5). `render.js` builds the frame's entity list once for statuses and bars.
+  - *Branch:* `main` (the CLAUDE.md Defend notes, `7e56cd0`) merged into `deep-tier`; the pre-M4 tree for every
+    comparison is `c20f784` (sim-identical to `7e56cd0`).
+  - *Gates:* Classic identical (362 `aimatch --hash` games, 26 Chapter 1 battles, `campaignsim odds`, `cmp` against
+    `c20f784`); Normal vs Normal unchanged (every cell as in 14); Hard vs Normal 90 % (94, 88, 89 %); Hard's aimed
+    casts 63 %; **Hard vs Hard 6 of 18 cells outside 30-70 % (gate 5, one over)**: with its casts no longer cancelled
+    Hard Lumen beats Hard Thornkin on the small maps (Tallow Drift 10 %); a Hard cast spacing brings those cells back
+    but takes the cast share under its 60 % gate (`BALANCE.md` 14.2). **Open for the user's decision:** accept 6 of
+    18 for M4 with the small-map Hard Thornkin cells as a named gate item of the M5/M6 retune (`BACKLOG.md`), or
+    trade the cast-share gate for a spacing. Performance (`TEST_PLAN.md` "M4 review"): Classic within noise; 8 Hard
+    computers +10 % (gate 15 %), worst minute +12 % (gate 20 %); the forced clash is still over its gate with the
+    every-type roster (+18 to +24 %) and at it with the roster weighted like the computer's mix (`--casters 2`, median
+    +15 %); `game8` shots +33 % from 16 more units, while the same scene with the Classic roster renders as fast as
+    before (`game8-classic`, new). Both are open with the clash gate's method for M7 (`BACKLOG.md`).
 - Next: M5.
 
 **Tooling added in M0-M4:** `aimatch --hash`; `aimatch --set` for `ABILITIES.x.y=`, `UPGRADES.x.y=` and
@@ -1698,7 +1749,10 @@ StarCraft's swarm armour research).
 
 Ability names (Weld, Brace, Broadside, Field Dock, Sapflow, Rotsap, Burrs, Shed Thorns, Drain, Refrain, Shatter
 Tone, Ring, Covering Light, Flare) are plain descriptive words. None of the ability names on the genre study's
-do-not-copy list appears.
+do-not-copy list appears. The M4 review renamed the Grafter's aura from Quickening, the name of a well-known Final
+Fantasy XII system, to Sapflow (internal id `quicken` unchanged); it found no other collision among the M4 names, and
+Brace, the closest to a known damage-reduction area, works differently (a timed status that halves blast damage only
+and slows).
 
 ---
 

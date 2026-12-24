@@ -845,3 +845,81 @@ games 83 % of affordable.
 
 **Unchanged by construction:** Normal vs Normal (the 14 table above: Normal plays exactly as in M4), Easy vs Normal
 and Easy vs Hard (an Easy army has no caster, so Hard's focus is the same; Easy plays Classic).
+
+### 14.2 M4 review (2026-12-24)
+
+**What changed for the computer** (`ai.js`; Classic has no caster, so none of it reaches a Classic game: the 362
+`aimatch --hash` games print the same text as before M4, `TEST_PLAN.md` "M4 review"):
+
+- **Hard's unit tactics no longer cancel casts or send casters into the fight.** The focus-fire pass walked over
+  every army unit, casters included: a caster in a fight got an attack order on its focus target, which dropped its
+  cast (often mid-wind-up) and walked it to the front; its queued attack-move back was swallowed, so it kept chasing.
+  In 2 Hard Lumen-Thornkin games 10 pending casts were removed this way, 7 of them during the wind-up. Now a caster
+  holding a cast is left alone and casters never get a focus-fire order (`support()` keeps them behind the army),
+  while the pass's step-aside and retreat moves do reach them: a badly hurt Cantor or Grafter walks out to heal (it
+  was marked as healing but never moved).
+- **No two casts of one spell on one area.** A second caster (or a second think during a wind-up) picked the same
+  cluster: 11 of 34 Hard casts in 12 games landed inside the area of a cast of the same spell by the same seat in the
+  previous 3 s, and Brace and Rotsap (strongest wins) bought nothing the second time. Pending casts and the points
+  chosen earlier in the same think are now claimed areas.
+- **A structure under construction sees 4 tiles** for the computer's casts too (`sightOf`, the fog's rule); a Hub
+  site let it cast 11 tiles out. **Hard's Brace** counts an own unit as under a blast weapon only once that weapon
+  has fired at it (what a player sees as an attack line).
+- The cast order also changed for everyone (Deep Tier only): a caster pushed more than half a tile past its range
+  during the wind-up walks back and winds up again instead of casting from there.
+
+**Gate: Hard vs Hard, review code** (`--all hard --mixed --maps two --seeds 1-24 --tech deep`, 864 games; 14.1 in
+brackets):
+
+| Map | Forge vs Thornkin | Forge vs Lumen | Thornkin vs Lumen |
+|---|---|---|---|
+| Ember Basin | 18-30 **38 %** (38) | 30-18 **63 %** (65) | 11-37 **23 %** (27) |
+| Ashen Crossing | 25-20 (3) **55 %** (57) | 26-22 **54 %** (56) | 22-24 (2) **48 %** (51) |
+| Kettle Yard | 20-28 **42 %** (44) | 33-15 **69 %** (67) | 18-30 **38 %** (60) |
+| Tallow Drift | 11-37 **23 %** (23) | 39-9 **81 %** (90) | 5-43 **10 %** (25) |
+| Pale Ford | 11-37 **23 %** (27) | 28-20 **58 %** (60) | 13-35 **27 %** (31) |
+| Glass Verge | 29-19 **60 %** (69) | 31-17 **65 %** (65) | 28-20 **58 %** (54) |
+| all six | 114-171 (3) **40 %** (43) | 187-101 **65 %** (67) | 97-189 (2) **34 %** (41) |
+
+- Every pairing total within 30-70 %. **Met** (Thornkin-Lumen 34 %, 4 points from the edge).
+- Cells outside 30-70 %: **6 of 18 (gate 5): not met by one cell.** Tallow Drift Forge-Thornkin 23 %, Forge-Lumen
+  81 % and Thornkin-Lumen 10 %, Pale Ford Forge-Thornkin 23 % and Thornkin-Lumen 27 %, Ember Basin Thornkin-Lumen 23 %.
+  All six are on the two 64x64 maps and Ember Basin, and five of them are Hard Thornkin losing. The cause is the
+  must-fix itself: Hard's casters now cast what they wind up and stay alive behind the army, so a Hard Lumen army's
+  Shatter Tone (no regeneration for 10 s) lands as designed against an army that lives on regeneration. Measured on
+  Tallow Drift and Pale Ford Thornkin-Lumen (48 games each, one part of the fixes taken out at a time): without the
+  claimed areas 15 % and 21 %, without the casters' retreat 15 % and 31 % (with all of them 10 % and 27 %), so what
+  moved the cells is the casts no longer being cancelled, which is the bug fix itself.
+- Timeouts 5 (0.6 %). **Met.**
+- **Hard's aimed casts: 2,384 of the 3,777 casts its casters could afford, 63 %** (gate 60 %). **Met.** Casters
+  trained in 281 of 562 seat-games reaching 10 minutes (50 %, a caster in every game); per spell, the games where it
+  was cast while its caster lived 2 minutes: Rotsap 246/252, Brace 255/284, Shatter Tone 287/288.
+
+**A cast spacing for Hard trades one gate for the other** (Tallow Drift and Pale Ford, all three pairings, 288
+games each):
+
+| Variant | Tallow Drift F-T / F-L / T-L | Pale Ford F-T / F-L / T-L | Hard's aimed casts |
+|---|---|---|---|
+| review code (no spacing) | 23 / 81 / 10 % | 23 / 58 / 27 % | 63 % |
+| at most one cast per seat every 3 s | 33 / 75 / 23 % | 33 / 58 / 35 % | 49 % |
+| at most one cast per seat every 6 s | 29 / 75 / 33 % | 31 / 56 / 38 % | 38 % |
+
+A spacing brings most of the small-map cells back (6 s: 2 of 6 outside instead of 5), but the casters then die with
+energy unspent and Hard's cast share falls below the 60 % gate. Raising Hard's threshold for Rotsap and Shatter Tone
+to 3 units changed nothing (Thornkin-Lumen 10 % and 25 %). **Left for the user's decision** (`ADVANCED.md` 11.3, `BACKLOG.md`):
+accept 6 of 18 for M4 and make the small-map Hard Thornkin cells a named gate item of the M5/M6 retune, or trade the
+cast-share gate for a spacing. Nothing was retuned by hand.
+
+**Gate: Normal vs Normal, review code** (`--all normal --mixed --maps two --seeds 1-24 --tech deep`, 864 games):
+every cell's result is the same as in the 14 table (Forge-Thornkin 151-131 (6) 54 %, Forge-Lumen 142-146 49 %,
+Thornkin-Lumen 132-153 (3) 46 %); the claimed areas and the 4-tile site sight changed a few casts (2,606 of 7,012
+affordable, M4 2,603), not a result. **Met**, as in 14. Casters trained in 1,517 of 1,702 seat-games reaching 10
+minutes (89 %); Normal cast Rotsap in 568 of 576 games where its Grafter lived 2 minutes, Shatter Tone in 287 of 287,
+Brace in 285 of 575 (all 285 against Lumen; Thornkin have no blast weapon to Brace against, so a Normal Fitter there
+only welds: the gate is read as "each spell where it applies", `ADVANCED.md` 11.3).
+
+**Hard vs Normal, review code** (`--all hard --vs normal --maps two --seeds 1-4 --tech deep`, 432 games): Forge
+135-8 (1) **94 %**, Thornkin 126-18 **88 %**, Lumen 128-16 **89 %** (Classic 93, 87, 92); total 389-42 (1), 90 %.
+Each Hard faction no more than 5 points below its Classic number (Lumen 3 below). **Met.** Hard's aimed casts in
+these games 85 % of affordable. Easy vs Normal and Easy vs Hard are unchanged by construction (Easy plays Classic and
+has no caster).

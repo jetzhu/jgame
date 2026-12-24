@@ -497,6 +497,17 @@ test('cmd: pulse (Rift Pulse) is an ordinary player command, relayed in the turn
   assert.deepEqual(a.last('turn').c, [[0, { t: 'pulse', id: 7 }], [1, { t: 'pulse', id: 9 }]]);
 });
 
+test('cmd: cast (Deep Tier M4) is an ordinary player command, relayed in the turn with the sender seat', () => {
+  const { h, a, b } = started();
+  assert.ok(!SYSTEM_CMDS.includes('cast'));
+  a.send({ t: 'cmd', c: { t: 'cast', ids: [5, 6], ab: 'brace', x: 900, y: 1400 } });
+  b.send({ t: 'cmd', c: { t: 'cast', ids: [11], ab: 'shatter', x: 1900, y: 1400, q: true } });
+  assert.equal(a.last('error'), undefined);
+  assert.equal(b.last('error'), undefined);
+  h.advance(TURN_MS);
+  assert.deepEqual(a.last('turn').c, [[0, { t: 'cast', ids: [5, 6], ab: 'brace', x: 900, y: 1400 }], [1, { t: 'cast', ids: [11], ab: 'shatter', x: 1900, y: 1400, q: true }]]);
+});
+
 test('cmd rate limit: about 30 per second per connection', () => {
   const { h, a } = started();
   for (let i = 0; i < 40; i++) a.send({ t: 'cmd', c: { t: 'stop', ids: [i] } });
