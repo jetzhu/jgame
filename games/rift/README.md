@@ -75,7 +75,8 @@ Weapons, Armor and the research for its own units at any idle lab of yours, and 
 against the enemies your team has seen (casters and utility units in Deep Tier where they have work). Its first 12
 supply stay home. **Surplus** (key **E**) decides the rest: **Keep** (default), **Reinforce** (they walk to your main
 rally and become yours) or **Attack waves** (at 16 supply they attack the nearest enemy main building your team has
-seen; the garrison stays home). Funds up to 1,000 ore and 600 flux. The end screen shows each player's Autonomy,
+seen; the garrison stays home; a Jackrig never leaves). The button marks the state in force; leaving Full takes two
+presses while the base has an army. Funds up to 1,000 ore and 600 flux. The end screen shows each player's Autonomy,
 Patrol and Guard use. Online it needs the lobby setting Full. *Changelog (automation A4):* new.
 
 **Maps:** 16 symmetric maps. Ember Basin, Ashen Crossing, Four Winds and the seven campaign maps hold 2 or 4

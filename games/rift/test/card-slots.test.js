@@ -366,11 +366,24 @@ test('Full and Surplus (docs/AUTOMATION.md 5.6, phase A4): Full sends lv 3; Surp
     assert.equal(s[3].confirm, false, 'pressing the level in force needs no second press');
     seen.push(s[7].name);
     assert.equal(s[7].iconAction, `surplus:${(i + 1) % 3}`);
+    // the state in force is marked in the corner (the face shows the state a press sets; A4 review)
+    assert.equal(s[7].now, ['▣', '➜', '⚔'][i]);
+    assert.equal(s[7].nowName, ['Keep', 'Reinforce', 'Attack waves'][i]);
     s[7].act();
     applyCommand(g, 0, ui.sent.at(-1));
   }
   assert.deepEqual(seen, ['Surplus: Reinforce', 'Surplus: Attack waves', 'Surplus: Keep']);
   assert.equal(h.gov.sp, 0);
+  // leaving Full takes two presses while the base has an army (as entering it does; A4 review), one without
+  let s = cardSlots(g, 0, [h], 'auto', null, ui);
+  assert.ok(!s[0].confirm && !s[1].confirm && !s[2].confirm, 'no army: one press');
+  h.gov.as = 6;
+  s = cardSlots(g, 0, [h], 'auto', null, ui);
+  for (const i of [0, 1, 2]) assert.equal(s[i].confirm, true, `slot ${i} confirms`);
+  assert.match(s[0].confirmMsg, /hands you its army/);
+  assert.match(s[2].confirmMsg, /keeps a 12-supply garrison/);
+  assert.notEqual(s[0].armKey, s[1].armKey);
+  h.gov.as = 0;
   // a base on Full researching: the research button says which base
   const lab = building(g, 'f_armory', 0, 40, 40, true);
   _test.recount(g);

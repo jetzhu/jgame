@@ -1171,3 +1171,27 @@ factions x seeds 1-2 = 36 runs per mode; AUTOMATION 8.5):
 - **Raid lab** (the A3 gate, Defend unchanged): **625 of 648** held in Classic and in Deep Tier over 24 seeds, line
   for line the table of 13 (the weakest pairing Thornkin against a Lumen raid on Ember Basin, 19 of 24), 0.8 workers
   lost per run, no `err`, no governor error.
+
+### 16.1 A4 review (2026-12-24)
+
+No `data.js` or `GOV` number changed. What the review fixes change in Full's choices: the last of its 3 producer
+places waits for the tech producer while the seat has none and the mix wants its units, the tech producer needs the
+mix to want one of its units, the caster weight reads the enemy types seen in the last 2 minutes (it read only the
+units in sight, so between raids it was 0), and the Carillon's work (light melee units seen) reaches the mix (it was
+never set for a governed base). Waves now come home after 90 s without getting closer to their target.
+
+- **Under repeated raids** (the review's lab: Ember Basin seed 3, Deep Tier, Full from 0:00, a small raid every 90 s
+  from 3:00, to 10:00): Forge raided by 3 Wasps now builds its Foundry at 3:15 (it built a third Barracks and never a
+  Foundry) and trains 8 Jackrigs (3 anchored at the end); Lumen raided by 6 Skitters trains 4 Cantors (none before);
+  Thornkin raided by Hawks still trains Spitters and Skitters only: its Grafter and Burrback (weight 30) never beat
+  Spitters (weight 135 against flyers) for the Spawning Den under Normal's greedy rule within a 40-supply army
+  (`BACKLOG.md`). The quiet Forge game builds exactly as before (Foundry at 3:11, Armory at 3:29).
+- **Labs on the final code** (`fulllab.mjs`, 36 runs each): cap 36 of 36 in Classic (means 8.1 / 9.0 / 8.7 min) and in
+  Deep Tier (8.2 / 8.8 / 8.7); fair 99 % in both (Classic 98 / 99 / 100 %, Deep Tier 97 / 100 / 101 %, as before);
+  abuse never won against Hard or Normal in 36 games each in both techs; with both expansions given and the enemy
+  base seen from 3:00, Classic never won (47 waves against Hard, 51 against Normal) and Deep Tier lost or drew 35 of 36
+  against Hard (gate 80 %; 35 waves) and 36 of 36 against Normal (31 waves). The one win (Lumen on Ashen Crossing,
+  seed 1, against a Hard Forge) is a base race: the Hard army destroyed two of the three bases while one 8-unit wave
+  killed the Hard workers and buildings, and the Full seat ended with one structure at 8:00. Never a main building,
+  duplicate tech structure, tier-3 structure or capital in any of the 360 Full games; no `err`, no governor error.
+- **Raid lab** (Defend): 625 of 648 in Classic and Deep Tier, line for line as in 13 and 16.

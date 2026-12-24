@@ -117,6 +117,8 @@ export const GOV = {
   waveAt: 16, // Attack waves: surplus supply that launches a wave
   waveBack: 3, // a wave turns home once its power falls below a third of what it left with
   waveCool: sec(30), // ...and the next leaves no sooner than this
+  waveStall: sec(90), // a wave that came no closer to its target in this long (and is not there yet) turns home
+  waveNear: 12, // tiles from its target: a wave this close is there (fighting), not stalled
   sendAt: 2, // Reinforce: surplus supply sent together (one unit of 2 supply or more goes alone)
 };
 /** the producer a Defend base builds and trains its garrison at (5.2) */
@@ -452,7 +454,7 @@ export function autoCmd(game, seat, c) {
       if (g.sp === sp) continue;
       g.sp = sp;
       // a wave under way comes home when the switch leaves Attack waves (its units are surplus at home again)
-      if (sp !== 2 && g.wv) waveEnd(game, game.players[seat], b, true);
+      if (sp !== 2 && g.wv) safe(game, b, () => waveEnd(game, game.players[seat], b, true));
     }
     return;
   }
@@ -605,6 +607,8 @@ function govLevel(game, b, lv) {
   let units = 0, prods = 0, towers = 0, sup = 0;
   for (const e of game.ents) {
     if (e.dead || e.owner !== b.owner) continue;
+    // research a Full base started at your lab goes on as yours (the button no longer names the base)
+    if (lv < 3 && e.res && e.res.gov === id) e.res.gov = 0;
     if (e.orders) {
       // its pending builds of other kinds are dropped (an extractor or supply build of the lower level goes on)
       let first = false;
@@ -634,6 +638,15 @@ function govLevel(game, b, lv) {
     units++;
   }
   g.lv = lv;
+  // the item Full queued at the producer Defend keeps stays the garrison's (Defend tracks it as pq): its unit joins the
+  // garrison instead of coming out idle and untagged after base funds paid for it
+  if (lv >= 2 && g.pqs) {
+    const pq = g.pq ? K.entity(game, g.pq) : null;
+    if (!pq || pq.gov !== id || !pq.queue.length) {
+      g.pq = 0;
+      for (const pid of g.pqs) { const p = K.entity(game, pid); if (p && p.gov === id && p.queue.length) { g.pq = pid; break; } }
+    }
+  }
   // Full's own state goes (lowered to Defend or Upkeep)
   g.sp = 0; g.pqs = null; g.as = 0; g.ss = 0; g.wv = null; g.wc = 0; g.rs = ''; g.fs = ''; g.fnt = '';
   if (lv < 2) { g.gs = 0; g.gt = 0; g.thr = 0; g.hit = 0; g.pq = 0; g.rng = null; g.mem = null; }
@@ -1255,7 +1268,10 @@ function think(game, pl, b, P) {
       const nP = B.bld.filter((e) => (g.lv >= 3 ? prodType(e.t) : e.t === pT)).length;
       // Full: up to 3 producers, the faction's lab if the seat has none, a 40-supply army (5.2)
       tp = Math.max(0, (g.lv >= 3 ? GOV.maxProd : 1) - nP);
-      tt = Math.max(0, 1 - B.bld.filter((e) => TYPES[e.t].tags.includes('tower')).length);
+      // towers: one, or both at once where fullSpend wants both (a close-combat army, or enemies already came)
+      const prods = B.bld.filter((e) => prodType(e.t) && e.done);
+      const both = g.lv >= 3 && (g.hit || (prods.length ? prods.every((p) => meleeOnly(game, seat, p)) : meleeOnly(game, seat, { t: pT })));
+      tt = Math.max(0, (both ? GOV.towers : 1) - B.bld.filter((e) => TYPES[e.t].tags.includes('tower')).length);
       tg = Math.max(0, (g.lv >= 3 ? GOV.army : GOV.garrison) - garrisonSup(game, b, B));
       tl = g.lv >= 3 && !P.have[F.lab] ? 1 : 0;
       more = tp * TYPES[pT].cost.ore + tt * TYPES[F.tower].cost.ore + tg * GOV_UNIT_ORE + tl * TYPES[F.lab].cost.ore;
@@ -1301,18 +1317,9 @@ function think(game, pl, b, P) {
     const node = otherNode(game, seat, w, b.id);
     if (node) { w.gov = 0; issue(game, seat, { t: 'gather', ids: [w.id], target: node.id }); total--; }
   }
-  if (!g.res.length && !running.length) {
-    // mined out: every worker of the base is free (one message per minute at most)
-    let n = 0;
-    for (const e of game.ents) if (!e.dead && e.owner === seat && e.gov === b.id && e.orders && isWorkerT(e.t)) { e.gov = 0; n++; }
-    if (n && game.tick - g.mt >= sec(60)) { g.mt = game.tick; game.events.push({ k: 'gov', m: 'mined', owner: seat, id: b.id, n, x: b.x, y: b.y }); }
-    status(g, 'mined');
-    g.nx = 0;
-    return;
-  }
-
   // Defend (5.2): the threat from what the team has seen, the garrison controller and the base Engineer (Forge); Full:
-  // the same controller for the home garrison, and the Surplus switch for the units above it (fullArmy)
+  // the same controller for the home garrison, and the Surplus switch for the units above it (fullArmy). They run on a
+  // mined-out base too: its garrison still defends, a wave under way still ends, Reinforce still sends (A4 review)
   let thr = null;
   if (D) {
     thr = threats(game, pl, b, B);
@@ -1321,6 +1328,16 @@ function think(game, pl, b, P) {
     if (g.lv >= 3) fullArmy(game, pl, b, B, thr);
     else garrison(game, pl, b, B, thr);
     if (F.build === 'stay') engineer(game, pl, b, B);
+  }
+  if (!g.res.length && !running.length) {
+    // mined out: every worker of the base is free (one message per minute at most); it spends nothing more
+    let n = 0;
+    for (const e of game.ents) if (!e.dead && e.owner === seat && e.gov === b.id && e.orders && isWorkerT(e.t)) { e.gov = 0; n++; }
+    if (n && game.tick - g.mt >= sec(60)) { g.mt = game.tick; game.events.push({ k: 'gov', m: 'mined', owner: seat, id: b.id, n, x: b.x, y: b.y }); }
+    if (g.lv >= 3) { g.as = garrisonSup(game, b, B); g.gs = Math.min(g.as, GOV.garrison); } // the army count stays live
+    status(g, 'mined');
+    g.nx = 0;
+    return;
   }
   // 4. spending: one item per think. Upkeep's training pauses while armed enemies are at the base (workers keep
   // mining); a Defend base's garrison still trains then, nothing else
@@ -1333,7 +1350,7 @@ function think(game, pl, b, P) {
   /** why it cannot pay `cost` now: its funds, your pending build, or money you spent */
   const wait = (cost) => {
     g.nx = cost;
-    if (g.ore - held < cost) { if (!total && !g.ore) status(g, 'needs'); else status(g, 'funds', Math.max(0, g.ore - held), cost); }
+    if (g.ore - held < cost) { if (!total && !B.idle.length && !g.ore) status(g, 'needs'); else status(g, 'funds', Math.max(0, g.ore - held), cost); }
     else if (P.cm > 0) status(g, 'you', P.cm);
     else status(g, 'spent', Math.max(0, avail), cost);
   };
@@ -1495,12 +1512,14 @@ function seenNow(game, team, u) {
 
 /** the enemy army mix the seat has seen (supply in total, in the air, armoured, light), for mixWeights */
 function seenMix(S) {
-  const m = { sup: 0, air: 0, arm: 0, light: 0 };
+  const m = { sup: 0, air: 0, arm: 0, light: 0, swarm: 0 };
   for (const id in S.mem) {
     const T = TYPES[S.mem[id].t];
     m.sup += T.supply;
     if (T.air) m.air += T.supply;
     if (T.tags.includes('armored')) m.arm += T.supply; else m.light += T.supply;
+    // light melee ground units (ai.js S.foeSwarm, the Carillon's work)
+    if (!T.air && !T.tags.includes('armored') && (T.weapon.range <= TILE || T.close === true)) m.swarm += T.supply;
   }
   return m;
 }
@@ -1869,7 +1888,7 @@ function fullSpend(game, pl, b, P, B, E) {
   const ores = [], vents = [];
   for (const id of g.res) { const o = K.entity(game, id); if (o) ores.push(o); }
   for (const id of g.vents) { const o = K.entity(game, id); if (o) vents.push(o); }
-  const seen = pl.seen ? { units: pl.seen.units, mix: seenMix(pl.seen), bld: Object.values(pl.seen.bld) } : null;
+  const seen = pl.seen ? { units: pl.seen.units, mix: seenMix(pl.seen), bld: Object.values(pl.seen.bld), mem: Object.values(pl.seen.mem) } : null;
   const ctx = baseContext(game, seat, b, {
     preset: 'gov3', pl: view, issue: (cmd) => govIssue(game, pl, b, cmd), mem: g.mem, rng: g.rng,
     workers: B.workers, army: B.army, bld: B.bld, queued, ore: ores, vents, seen, face: faceOf(pl, b), area: areaFilter(b),
@@ -1901,21 +1920,26 @@ function fullSpend(game, pl, b, P, B, E) {
   const labOk = !!P.have[lab] || !hasTech(game, seat, TYPES[lab].req);
   if (!labOk && as >= GOV.towerAt && !E.atBase && build(lab, 'tech')) return res;
   // the computer's opening at one base: after the lab, its tech producer (Foundry, Bone Pit, Resonator) if the seat has
-  // none, when the base can pay it without saving (the army trains meanwhile)
+  // none, when the base can pay it without saving (the army trains meanwhile) and the mix wants one of its units (a
+  // Resonator only for Striders or Carillons)
   const tp = TECH_PROD[pl.faction];
-  if (labOk && nProd < GOV.maxProd && !P.have[tp] && hasTech(game, seat, TYPES[tp].req) && !E.atBase && as >= GOV.garrison
-    && view.ore >= TYPES[tp].cost.ore + 50 && view.flux >= TYPES[tp].cost.flux && build(tp, 'tech')) return res;
+  let mw = null;
+  const wants = (p) => { mw = mw || GOV_AI.mixWeights(ctx); return TYPES[p].trains.some((u) => mw[u] > 0 && GOV_AI.usable(ctx, u)); };
+  const tpOk = labOk && !P.have[tp] && hasTech(game, seat, TYPES[tp].req) && (!TYPES[tp].deep || game.tech === 'deep');
+  if (tpOk && nProd < GOV.maxProd && !E.atBase && as >= GOV.garrison
+    && view.ore >= TYPES[tp].cost.ore + 50 && view.flux >= TYPES[tp].cost.flux && wants(tp) && build(tp, 'tech')) return res;
   // 4. the army, up to 40 supply, at every idle producer of the base (your queue there goes first)
   const ms = prods.reduce((m, p) => Math.min(m, minSupply(game, seat, p)), 1000);
   let armyFull = !prods.length || room < ms;
   let noSup = false; // no room for a supply structure: the steps below still run (research, towers)
   if (!armyFull && prods.some((p) => !p.queue.length)) {
     if (free < ms) { if (supplyFor(game, pl, b, B, P, E, ctx)) { res.done = true; return res; } noSup = true; res.noSup = g.st; }
-    const n0 = g.pqs ? g.pqs.length : 0;
+    const n0 = g.pqs ? g.pqs.length : 0, pq0 = g.pqs ? g.pqs.slice() : [];
     if (!noSup) GOV_AI.trainArmy(ctx);
     if ((g.pqs ? g.pqs.length : 0) > n0) {
       g.nx = 0;
-      const p = K.entity(game, g.pqs[g.pqs.length - 1]);
+      // the status names the unit just queued (pqs is sorted by id, so not always its last entry)
+      const p = K.entity(game, g.pqs.find((id) => !pq0.includes(id)));
       res.busy = p && p.queue.length ? p.queue[0] : res.busy;
       status(g, 'army', 0, 0, res.busy); res.done = true; return res;
     }
@@ -1926,7 +1950,11 @@ function fullSpend(game, pl, b, P, B, E) {
   }
   // 5. more producers, up to 3, while every producer is busy and the base can pay one without saving for it
   if (!E.atBase && nProd < GOV.maxProd && !armyFull && prods.length === nProd && prods.every((p) => p.queue.length)) {
-    const t = fullProducer(game, pl, ctx, P);
+    // the last producer slot is the tech producer's while the seat has none and the mix wants its units (under
+    // repeated raids a third Barracks took it, and the base never trained a Jackrig: A4 review)
+    // (as fullProducer, it may come before the lab; until the seat can build it, the slot waits)
+    const resv = !P.have[tp] && (!TYPES[tp].deep || game.tech === 'deep') && nProd === GOV.maxProd - 1 && wants(tp);
+    const t = resv ? (hasTech(game, seat, TYPES[tp].req) ? tp : null) : fullProducer(game, pl, ctx, P);
     if (t && view.ore >= TYPES[t].cost.ore + 50 && view.flux >= TYPES[t].cost.flux && GOV_AI.build(ctx, t, b)) {
       g.nx = 0; P.have[t] = (P.have[t] || 0) + 1; status(g, techType(pl.faction, t) ? 'tech' : 'prod', 0, 0, t); res.done = true; return res;
     }
@@ -2031,7 +2059,8 @@ function fullArmy(game, pl, b, B, thr) {
   g.ss = ss;
   if (g.wv) waveStep(game, pl, b, away);
   if (g.sp === 1 && sur.length && !thr.inArea) {
-    garrison(game, pl, b, { ...B, army: gar }, thr);
+    // the garrison's controller keeps the Jackrigs too (Reinforce never sends them: the base's anti-air)
+    garrison(game, pl, b, { ...B, army: gar.concat(sur.filter((u) => TYPES[u.t].mode && TYPES[u.t].mode.auto)) }, thr);
     reinforce(game, pl, b, sur);
     return;
   }
@@ -2065,7 +2094,7 @@ function waveLaunch(game, pl, b, go) {
   if (!t) return;
   let p0 = 0;
   for (const u of go) p0 += GOV_AI.pow(u);
-  g.wv = { ids: go.map((u) => u.id), t: t.id, tt: t.t, x: t.x, y: t.y, p0 };
+  g.wv = { ids: go.map((u) => u.id), t: t.id, tt: t.t, x: t.x, y: t.y, p0, bd: 1000000, bt: game.tick };
   govIssue(game, pl, b, { t: 'attack', ids: g.wv.ids, x: t.x, y: t.y });
   game.events.push({ k: 'gov', m: 'wave', owner: pl.seat, id: b.id, n: go.length, tt: t.t, x: b.x, y: b.y });
 }
@@ -2082,13 +2111,18 @@ function waveStep(game, pl, b, away) {
   let p = 0, cx = 0, cy = 0;
   for (const u of away) { p += GOV_AI.pow(u); cx += u.x; cy += u.y; }
   if (p * GOV.waveBack < W.p0) { waveEnd(game, pl, b, true); return; }
+  const mx = Math.trunc(cx / away.length), my = Math.trunc(cy / away.length);
   if (!pl.seen || !pl.seen.bld[W.t]) {
-    const t = waveTarget(pl, Math.trunc(cx / away.length), Math.trunc(cy / away.length));
+    const t = waveTarget(pl, mx, my);
     if (!t) { waveEnd(game, pl, b, true); return; }
-    W.t = t.id; W.tt = t.t; W.x = t.x; W.y = t.y;
+    W.t = t.id; W.tt = t.t; W.x = t.x; W.y = t.y; W.bd = 1000000; W.bt = game.tick;
     govIssue(game, pl, b, { t: 'attack', ids: W.ids, x: W.x, y: W.y });
     return;
   }
+  // progress: a wave that cannot reach its target (or is held off it) for 90 s comes home instead of trying forever
+  const d = Math.floor(isqrt(dist2(mx, my, W.x, W.y)) / TILE);
+  if (d <= GOV.waveNear || d + 2 <= W.bd) { if (d < W.bd) W.bd = d; W.bt = game.tick; }
+  else if (game.tick - W.bt >= GOV.waveStall) { waveEnd(game, pl, b, true); return; }
   const idle = away.filter((u) => !u.orders.length && !u.inside).map((u) => u.id);
   if (idle.length) govIssue(game, pl, b, { t: 'attack', ids: idle, x: W.x, y: W.y });
 }
@@ -2124,7 +2158,8 @@ export function mainRally(game, seat) {
 /** Reinforce: the surplus units not fighting are handed to you and walk (attack-move) to your main rally */
 function reinforce(game, pl, b, sur) {
   const g = b.gov;
-  const go = sur.filter((u) => !u.target && !u.inside && !(u.orders[0] && u.orders[0].k === 'mode'));
+  // a Jackrig stays: it is the base's anti-air (anchored at home, as on Attack waves)
+  const go = sur.filter((u) => !u.target && !u.inside && !(u.orders[0] && u.orders[0].k === 'mode') && !(TYPES[u.t].mode && TYPES[u.t].mode.auto));
   let sup = 0;
   for (const u of go) sup += TYPES[u.t].supply;
   if (!go.length || sup < GOV.sendAt) return;

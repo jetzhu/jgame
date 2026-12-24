@@ -898,14 +898,14 @@ async function tapEl(sel) {
   await tap(r[0], r[1]);
 }
 /** a fresh page under phone or tablet emulation, a Forge skirmish without the enemy computer player, ore topped up */
-async function bootTouch(width, height, coach = [1, 2, 3], map = 'duel', tech = 'classic') {
+async function bootTouch(width, height, coach = [1, 2, 3], map = 'duel', tech = 'classic', faction = 'forge') {
   await chrome.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 2, mobile: true, screenOrientation: width > height ? { type: 'landscapePrimary', angle: 90 } : { type: 'portraitPrimary', angle: 0 } });
   await chrome.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
   await chrome.send('Page.navigate', { url: 'about:blank' });
   await sleep(300);
   await open('#debug');
   await waitFor('window.__rift && !document.getElementById("home").hidden', 10000, 'home page');
-  await js(`localStorage.setItem('rift.touch.v1', JSON.stringify({ coach: ${JSON.stringify(coach)} })); localStorage.setItem('rift.faction', 'forge'); localStorage.setItem('rift.map', '${map}')`);
+  await js(`localStorage.setItem('rift.touch.v1', JSON.stringify({ coach: ${JSON.stringify(coach)} })); localStorage.setItem('rift.faction', '${faction}'); localStorage.setItem('rift.map', '${map}')`);
   await js(`(() => { const R = window.__rift; R.SK.rows = null; R.SK.map = '${map}'; R.SK.tech = '${tech}'; R.openSkirmish(); R.startSkirmish(); })()`);
   await waitFor('window.__rift.S.session && window.__rift.S.session.game.tick > 20 && !document.getElementById("hud").hidden', 15000, 'touch skirmish');
   await js(`(() => { const S = window.__rift.S, g = S.session.game; for (const p of g.players) if (p.seat !== S.session.seat) p.ai = null; g.players[S.session.seat].ore = 5000;
@@ -1740,8 +1740,15 @@ await step('full by keyboard and mouse (AUTOMATION.md 5.6, 6.1, phase A4): F onc
     await waitFor(`/Surplus: Attack waves/.test(document.getElementById('panel').textContent)`, 8000, 'the Attack waves line');
     await sleep(1000);
     await shot('full-mouse');
+    // leaving Full takes two presses while the base has an army (A4 review): give it one, U once arms, U again lowers
+    await js(`(() => { const R = window.__rift, g = ${G}, h = ${H}; for (let i = 0; i < 3; i++) { const u = R.simTest.spawnUnit(g, 'f_rifle', h.owner, h.x + 512 + i * 256, h.y + 768); u.gov = h.id; } R.simTest.recount(g); })()`);
+    await waitFor(`${H}.gov.as > 0 && ${UI}.hud.slots[1].confirm === true`, 4000, 'Upkeep asks for a second press while the base has an army');
     await key('u');
-    await waitFor(`${H}.gov && ${H}.gov.lv === 1`, 3000, 'U lowers the base to Upkeep');
+    await sleep(400);
+    if (await js(`${H}.gov.lv !== 3`)) throw new Error('one U press left Full with an army');
+    if (!(await js(`/hands you its army/.test(document.body.textContent)`))) throw new Error('no confirmation line for leaving Full');
+    await key('u');
+    await waitFor(`${H}.gov && ${H}.gov.lv === 1`, 3000, 'U U lowers the base to Upkeep');
     await key('Escape');
     // the end screen's Autonomy line
     await js(`${S}.session.send({ t: 'surrender' })`);
@@ -1803,7 +1810,10 @@ async function autonomyTouchRun(width, height, name) {
     await waitFor(`${H}.gov.sp === 1`, 3000, 'a tap on Surplus sets Reinforce');
     await sleep(900);
     await shot(`full-touch-${name}`);
+    // the Surplus in force is marked on the button (its face shows the next state; A4 review)
+    if (!(await js(`(() => { const n = document.querySelector('#card .cmd[data-i="7"] .now'); return !!n && n.textContent === '➜'; })()`))) throw new Error('no Reinforce mark on the Surplus button');
     await tapEl('#card .cmd[data-i="1"]');
+    if (await js(`!!${U}.hud.armed`)) { await sleep(300); await tapEl('#card .cmd[data-i="1"]'); } // with an army: two taps
     await waitFor(`${H}.gov && ${H}.gov.lv === 1`, 3000, 'a tap on Upkeep lowers it');
     await sleep(300);
     if (name === 'ipad') {
@@ -1843,6 +1853,33 @@ async function autonomyTouchRun(width, height, name) {
 await step('touch: Autonomy on a phone (AUTOMATION.md 6.2): the card button, Upkeep, Add funds, Take spare workers, Defend, Full by two taps and Surplus by a tap (A4), back to Upkeep, Back, the hold card Autonomy, Off (phone landscape)', () => autonomyTouchRun(844, 390, 'phone'));
 await step('touch: Autonomy on a phone held upright (AUTOMATION.md 6.2): the same steps (phone portrait)', () => autonomyTouchRun(390, 844, 'phone-portrait'));
 await step('touch: Autonomy on an iPad (AUTOMATION.md 6.2): the same steps (iPad landscape)', () => autonomyTouchRun(1180, 820, 'ipad'));
+await step('touch: the hold card of a Lumen base on Full fits a phone held sideways (TOUCH.md 4.3, A4 review): the body scrolls, the Autonomy button stays on screen', async () => {
+  await bootTouch(844, 390, [1, 2, 3], 'duel', 'deep', 'lumen');
+  const G = 'window.__rift.S.session.game';
+  try {
+    const hid = await js(`${G}.ents.find(e => !e.dead && e.owner === window.__rift.S.session.seat && e.t === 'l_hub').id`);
+    const H = `${G}.byId.get(${hid})`;
+    await js(`(() => { const s = window.__rift.S.session; s.send({ t: 'auto', ids: [${hid}], lv: 3 }); s.send({ t: 'auto', ids: [${hid}], surplus: 2 }); s.send({ t: 'fund', ids: [${hid}], ore: 900, flux: 500 }); })()`);
+    await waitFor(`${H}.gov && ${H}.gov.lv === 3 && ${H}.gov.sp === 2`, 3000, 'Full with Attack waves');
+    await sleep(1500);
+    await js(`(() => { ${U}.setSelection([]); ${U}.centerOn(${H}.x, ${H}.y); window.__rift.S.session.paused = true; })()`);
+    await sleep(300);
+    const hs = await js(`(() => { const h = ${H}; return ${U}.toScreen(h.x, h.y); })()`);
+    await hold(hs[0], hs[1], 600);
+    await touch('touchEnd', []);
+    await sleep(300);
+    if (!(await js(`/Autonomy: Full/.test(document.getElementById('inspect').textContent)`))) throw new Error('the hold card has no Full lines');
+    const ab = await rectOf('#inspect [data-a="autonomy"]');
+    const box = await js(`(() => { const r = document.getElementById('inspect').getBoundingClientRect(); return [r.top, r.bottom, window.innerHeight]; })()`);
+    if (!ab || ab[3] < 44 || ab[1] + ab[3] / 2 > box[2] - 2 || box[1] > box[2]) throw new Error(`hold card Autonomy off the screen ${JSON.stringify({ ab, box })}`);
+    await shot('holdcard-lumen-full-phone');
+    await tapEl('#inspect [data-a="autonomy"]');
+    await waitFor(`${U}.sub === 'auto'`, 2000, 'the hold card opens the sub-card');
+  } finally {
+    await js('window.__rift.S.session.paused = false').catch(() => {});
+    await endTouch();
+  }
+});
 await step('autonomy lobby setting (AUTOMATION.md 7.3): Full without "(later update)" (A4), the host sets Limited, the room list tags it, the started game allows Defend and locks Full; a Full room allows Full and Surplus through the server', async () => {
   await reopen('#debug');
   await click('#btnOnline');

@@ -949,6 +949,8 @@ export class Hud {
   placeInspect(sx, sy) {
     const box = this.inspectEl;
     const v = this.ui.viewRect ? this.ui.viewRect() : { left: 0, top: 0, right: window.innerWidth, bottom: window.innerHeight };
+    // never taller than the clear map rect: the body scrolls, the buttons stay on screen (CSS .ibody)
+    box.style.maxHeight = `${Math.max(120, Math.floor(v.bottom - v.top - 8))}px`;
     const w = box.offsetWidth, h = box.offsetHeight;
     let top = sy - 64 - h;
     if (top < v.top + 4) top = sy + 40;
@@ -1215,6 +1217,7 @@ export class Hud {
         if (s.waitFrac > 0) html += `<span class="sweep" style="height:${Math.round(s.waitFrac * 100)}%"></span>${s.wait ? `<span class="secs">${s.wait}</span>` : ''}`;
         if (s.energy) html += `<span class="cost"><span class="en">${s.energy}</span></span>`;
       }
+      if (s.now) html += `<span class="now" title="Now: ${s.nowName}">${s.now}</span>`; // the Surplus in force
       if (s.disabled && s.why && /^Requires/.test(s.why)) html += `<span class="lock" aria-hidden="true">🔒</span>`;
       b.innerHTML = html;
       C.appendChild(b);

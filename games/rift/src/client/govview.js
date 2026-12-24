@@ -55,7 +55,7 @@ export function nowText(game, b) {
     case 'tech': return `Building ${an(N || TYPES[F.lab].name)}`;
     case 'research': return `Researching ${g.rs && UPGRADES[g.rs] ? armorWord(fac, g.rs) : 'an upgrade'}`;
     case 'wave': return `Attack waves: gathering ${fmt(g.sa)}/${fmt(g.sb)} supply`;
-    case 'nowave': return `Attack waves: no enemy base seen yet (${fmt(g.sa)}/${fmt(g.sb)} supply ready)`;
+    case 'nowave': return `Attack waves: no enemy base seen yet, scout one to start (${fmt(g.sa)}/${fmt(g.sb)} supply ready)`;
     case 'waveon': return `Wave on its way: ${plural(g.sa, 'unit')} attacking ${N ? `an enemy ${N}` : 'an enemy base'}`;
     case 'reinf': return `Reinforce: ${plural(g.sa, 'unit')} sent to your rally so far`;
     case 'tower': return `Building ${an(N || TYPES[F.tower].name)}`;
@@ -289,6 +289,13 @@ export function govThrottle(ms = 20000) {
 export function govBuiltText(game, ev) {
   const b = game.byId.get(ev.gov);
   return `${b && !b.dead ? `${baseName(game, b)}: ` : ''}${TYPES[ev.t] ? TYPES[ev.t].name : 'Structure'} complete`;
+}
+
+/** the quiet line of research a base on Full started: "East base: Weapons II complete" (5.7) */
+export function govResearchText(game, ev) {
+  const b = game.byId.get(ev.gov);
+  const U = UPGRADES[ev.up];
+  return `${b && !b.dead ? `${baseName(game, b)}: ` : ''}${U ? armorWord(game.players[ev.owner].faction, ev.up) : 'Research'} complete`;
 }
 
 /** the cog pip's tooltip on a unit of a base */

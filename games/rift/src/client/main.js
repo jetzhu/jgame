@@ -555,7 +555,7 @@ function statsTable(game, showTech = false) {
   }
   html += '</table></div>';
   // the Autonomy line (docs/AUTOMATION.md 7.3): who used Base Autonomy, Patrol or Guard, and how much
-  for (const p of game.players) { const a = autoSummary(p); if (a) html += `<p class="dim autoLine">${esc(p.name)}: ${esc(a)}</p>`; }
+  for (const p of game.players) { const a = autoSummary(p); if (a) html += `<p class="dim autoLine">${esc(p.name)} · ${esc(a)}</p>`; }
   return html;
 }
 

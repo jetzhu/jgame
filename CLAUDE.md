@@ -164,7 +164,9 @@ systemd unit, a `services.txt` line with a health URL, a Caddy `handle_path` rou
   hashed), and every governor hook in `step()` is guarded so a failure switches that one governor off. Full (A4) uses
   the `gov3` preset (layers `'full'`): `fullSpend`, `fullResearch`, `fullArmy` and the Surplus switch (`b.gov.sp`,
   hashed only when set) in `gov.js`; the lab and tech producers count across the seat (`techType`, `P.have`), never a
-  main building, tier-3 structure or capital. Check it with `scripts/raidlab.mjs` (in `npm test`),
+  main building, tier-3 structure or capital. Governor-only inputs reach `ai.js` through `baseContext` (`S.foeMem`,
+  `S.foeSwarm`), so the computer's own paths and hashes never see them; every hashed governor field gets its own
+  `mixIf` tag. Check it with `scripts/raidlab.mjs` (in `npm test`),
   `scripts/fulllab.mjs` (cap, fair, abuse, never) and `scripts/govload.mjs`, never by changing AI hashes.
 - Rendering: `render.js` orders the frame layers. Art is procedural and original, in `terrain*.js`, `art*.js` (units,
   structures, icons) and `fx*.js`. The host has no GPU (software raster), so expensive drawing is pre-rendered into

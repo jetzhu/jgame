@@ -1453,7 +1453,7 @@ function updateBuilding(game, b) {
       const U = UPGRADES[b.res.up];
       pl.up[U.key] = Math.max(pl.up[U.key] || 0, U.level);
       pl.busy[b.res.up] = false;
-      game.events.push({ k: 'research', owner: b.owner, up: b.res.up, x: b.x, y: b.y });
+      game.events.push({ k: 'research', owner: b.owner, up: b.res.up, x: b.x, y: b.y, ...(b.res.gov ? { gov: b.res.gov } : {}) });
       b.res = null;
       if (U.effect) refreshTypes(game, b.owner); // the seat's units take the research's changes now
     }
@@ -2174,8 +2174,9 @@ export function hashGame(game) {
     if (p.pulseReady) { h = hmix(h, 0x9e1500 + p.pulseUntil); h = hmix(h, p.pulseReady); } // only after a Rift Pulse
     for (let i = 0; i < EXTRA_UP.length; i++) h = mixIf(h, 0x0b0000 + i, p.up[EXTRA_UP[i]] || 0);
     if (p.routes) h = hashRoutes(h, hmix, p); // patrol routes (docs/AUTOMATION.md 8.2), only while some exist
-    // Base Autonomy (8.2): the governed hubs with their level and funds, and the settings; only when set
-    if (p.govs) for (const id of p.govs) { const b = game.byId.get(id); h = hmix(h, 0x60a000 + id); if (b && isGov(b)) { h = hmix(h, b.gov.lv); h = hmix(h, b.gov.ore); h = hmix(h, b.gov.flux); if (b.gov.rng) h = hmix(h, b.gov.rng.s); h = mixIf(h, 0x60b000, b.gov.sp); } }
+    // Base Autonomy (8.2): the governed hubs with their level and funds, a Full base's Surplus, wave and wave cooldown (each
+    // with its own tag), and the settings; only when set
+    if (p.govs) for (const id of p.govs) { const b = game.byId.get(id); h = hmix(h, 0x60a000 + id); if (b && isGov(b)) { h = hmix(h, b.gov.lv); h = hmix(h, b.gov.ore); h = hmix(h, b.gov.flux); if (b.gov.rng) h = hmix(h, b.gov.rng.s); h = mixIf(h, 0x60c000, b.gov.sp); h = mixIf(h, 0x60c001, b.gov.wv ? b.gov.wv.ids.length + 1 : 0); h = mixIf(h, 0x60c002, b.gov.wc); } }
     h = mixIf(h, 0x60b000, p.prefs);
   }
   for (const e of game.ents) {

@@ -897,6 +897,60 @@ row A4 of 9; `BALANCE.md` 16), the pre-A4 tree `3a8cfee` (an export) against the
   governed base, so the Full labs and the raid lab are unchanged by construction. `npm test` 837 of 837;
   `tools/check.sh` passes (chess 34, horde 34, jcode 176, rift 837, stun 3).
 
+**A4 review fixes (2026-12-24),** the engine and gameplay reviews of A4 (each finding reproduced with the reviewers'
+scripts first):
+
+- **Fixed (engine):** a mined-out Full base returned before its army code, so a wave under way never ended and its
+  survivors stood idle and tagged at the enemy base (the garrison, Reinforce and the army count stopped too; the
+  Defend garrison had the same gap before A4): the army code now runs first; Reinforce gave the base's Jackrigs away
+  (now never sent; the garrison controller keeps them); `b.gov.sp` shared the hash tag `0x60b000` with the seat's
+  settings (Surplus 1 / settings 0 hashed as Surplus 0 / settings 1): the Surplus, the wave's size and `wc` now each
+  have their own tag; lowering Full to Defend left `lab.res.gov` (the research button still named the base) and
+  dropped Full's queued item at the producer Defend keeps (the unit came out idle and untagged after base funds paid
+  for it): cleared, and the item becomes Defend's `pq`; the "Training X" status named the last id in `pqs`, not the
+  unit just queued; a wave whose target cannot be reached re-issued its attack forever (now home after 90 s without
+  getting 2 tiles closer, unless within 12 tiles); the Surplus command's wave end now runs under `safe()`.
+- **Fixed (gameplay):** the hold card ran off a phone held sideways (a Lumen base on Full: the Autonomy button at
+  390-434 px in a 390 px viewport): its height is capped to the clear map rect, the body scrolls and the buttons stay;
+  under repeated raids a Full base never built its tech producer (a third Barracks took the last place, so no Foundry
+  and no Jackrig): the last place is the tech producer's while the seat has none and the mix wants its units, and the
+  tech producer needs the mix to want one of its units; Lumen trained no Cantor under raids (root cause: `casterUse`
+  read only the enemy units in sight, which between raids were none, while the mix read the 2-minute memory; a
+  governed base now passes that memory as `S.foeMem`); the Carillon's work (`S.foeSwarm`) was never set in a
+  governed base's context (now from the seen light melee units); the Surplus button marks the state in force (a small
+  green ▣, ➜ or ⚔); leaving Full takes two presses while the base has an army; texts: "no enemy base seen yet, scout
+  one to start", a Thornkin activation line names both Thorn Spines, research a base finished reads "East base:
+  Weapons II complete" without the build sound, the end screen reads "Commander · Autonomy: ...", "Needs workers or
+  funds" no longer shows beside just-adopted (idle) workers.
+- **Not changed, with reasons:** Thornkin's Grafter and Burrback never beat Spitters for the Spawning Den under
+  Normal's greedy rule within 40 supply (root-caused, `BACKLOG.md`; changing the rule would change the computer and its
+  hashes); the 8.4 peak gate's reading is the user's (`AUTOMATION.md` 8.4); the fair gate's per-faction and 24-seed
+  readings are written in `AUTOMATION.md` 8.5. The Surplus outline the review saw was the mouse hover; the new corner
+  mark answers it.
+- **New tests:** `full.test.js` (now 33): determinism and resume with Full at work (16 Deep Tier minutes on Ashen
+  Crossing against a Normal computer: at least one wave, one Reinforce send, one research item and two producers,
+  then the resumed game matches at the snapshot and 90 s later; the integer walk); a mined-out base ending its wave;
+  the 90 s stall; Reinforce keeping a Jackrig; the hash tags; Full to Defend with research and a queued unit; Forge
+  under Wasp raids gets its Foundry and Jackrigs, Lumen under Skitter raids its Cantors; the texts. `card-slots`: the
+  Surplus mark and the two-press leave. e2e: "full by keyboard and mouse" checks that one U press with an army does
+  not leave Full; the touch runs check the Surplus mark; a new step holds a Lumen base on Full on a phone held
+  sideways and checks the hold card's Autonomy button is on screen.
+- **Gates on the final code:** `aimatch --hash` (normal, hard, normal-deep, hard-deep, easy, eight; the 650 games)
+  `cmp`-identical to `3a8cfee`; the 26 Chapter 1 battles and `campaignsim odds '^6\.(3a|4a|5a)$' --seeds 2`
+  identical; raid lab 625 of 648 in Classic and Deep Tier, line for line; `fulllab` cap 36/36 both techs, fair 99 %
+  both, abuse never won (Hard and Normal, both techs), `--scouted --given` never won in Classic and 35 of 36 against
+  Hard in Deep Tier (gate 80 %; `BALANCE.md` 16.1); never 0 violations in 360 Full games.
+- **Performance** (`govload.mjs`, two interleaved rounds, host load 4.5-5; reference `--ai normal` 1.44-1.61 ms per
+  tick against the documented 1.055): Upkeep plus Full per seat with the patrol budget, governors 0.154-0.159 ms (about
+  10 % of the session's reference); 16 Full governors 0.171-0.174 ms (11 %), 0.184-0.197 with Attack waves, 0.172-0.184
+  raided; 16 Defend governors raided 0.098-0.109 ms. Scaled to the documented reference that is about 1.17 ms for 16
+  Full governors (gate 1.30 ms), in line with A4's 0.126 ms on a quiet host. Peak: see `AUTOMATION.md` 8.4 (decision
+  for the user).
+- **Tests and e2e:** `npm test` 846 of 846; `tools/check.sh` passes (chess 34, horde 34, jcode 176, rift 846, stun 3).
+  The whole `npm run e2e` (65 steps with the new one): 64 passed; "touch: the tutorial played by touch at 844x390"
+  timed out once at step 15 (a tap on an Engineer while the host ran at load 5) and passed 3 of 3 times run alone
+  (`ONLY='tutorial played by touch'`); it touches no Autonomy code.
+
 ## Manual checklist (before a release with UI changes)
 
 1. Skirmish on each map against 1–7 computer players (on an 8-player map at phone width too: 8 short rows, teams 1–8,

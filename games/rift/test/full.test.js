@@ -8,7 +8,7 @@ import assert from 'node:assert/strict';
 import { createGame, step, applyCommand, hashGame, findPlacement, _test, TYPES, FACTIONS } from '../src/sim/game.js';
 import { TILE, TPS } from '../src/sim/math.js';
 import { GOV, PRODUCER, isGov, ledgerView, capOf, capFOf, techType, mainRally, baseResources } from '../src/sim/gov.js';
-import { govLines, nowText, govMessage, autoSummary } from '../src/client/govview.js';
+import { govLines, nowText, govMessage, autoSummary, govResearchText } from '../src/client/govview.js';
 import { fullRun } from '../scripts/fulllab.mjs';
 import { run, hub, newGame } from './sim-helpers.js';
 
@@ -435,4 +435,193 @@ test('a governor exception inside a Full think switches that governor off with o
     assert.equal(pl.govs, null);
     assert.ok(g.ents.every((e) => e.dead || e.gov !== h.id), 'no tag left');
   }
+});
+
+/** every number in the state (the governors' and the waves' included) is an integer (determinism.test.js's walk) */
+function nonInt(o, path = '', seen = new Set(), out = []) {
+  if (typeof o === 'number') { if (!Number.isInteger(o)) out.push(path); return out; }
+  if (!o || typeof o !== 'object' || seen.has(o)) return out;
+  seen.add(o);
+  if (o instanceof Map) { for (const [k, v] of o) nonInt(v, `${path}.${k}`, seen, out); return out; }
+  for (const k of Object.keys(o)) nonInt(o[k], `${path}.${k}`, seen, out);
+  return out;
+}
+
+test('determinism and resume with Full at work (A4 review): Attack waves, Reinforce, research and the extra producers replay to the same hashes', async () => {
+  const { LocalSession } = await import('../src/client/session.js');
+  const setup = { seed: 5, map: 'crossing', tech: 'deep', players: [{ name: 'A', faction: 'lumen', team: 0 }, { name: 'B', faction: 'thorn', team: 1, ai: 'normal' }] };
+  const s = new LocalSession(setup, 0);
+  const g0 = s.game;
+  const h = hub(g0, 0);
+  const ev = {};
+  const hs = [];
+  const tickOn = (x, until, rec) => {
+    while (x.game.tick < until && !x.game.over) {
+      const t = x.game.tick;
+      if (x === s) {
+        if (t === 1) { s.send({ t: 'auto', ids: [h.id], lv: 3 }); s.send({ t: 'auto', ids: [h.id], surplus: 2 }); }
+        if (t % 600 === 2) { s.system({ t: 'grant', seat: 0, ore: t === 2 ? 3000 : 600, flux: t === 2 ? 1500 : 200 }); }
+        if (t % 600 === 3) s.send({ t: 'fund', ids: [h.id], ore: t === 3 ? 3000 : 600, flux: t === 3 ? 1500 : 200 });
+        // the team sees the enemy base early: a scout at its start (the waves go only to seen bases)
+        if (t === 60 * TPS) { const p1 = s.game.players[1]; s.system({ t: 'spawn', seat: 0, type: 'l_warden', n: 1, tx: Math.floor(p1.startX / TILE) - 5, ty: Math.floor(p1.startY / TILE) - 5 }); }
+        if (t === 9 * 60 * TPS) s.send({ t: 'auto', ids: [h.id], surplus: 1 });
+      }
+      x.tick();
+      if (rec) {
+        for (const e of x.game.events) {
+          if (e.k === 'gov' && e.owner === 0) ev[e.m] = (ev[e.m] || 0) + 1;
+          if (e.k === 'research' && e.owner === 0 && e.gov) ev.research = (ev.research || 0) + 1;
+        }
+        if (x.game.tick % 600 === 0) hs.push(hashGame(x.game));
+      }
+    }
+  };
+  tickOn(s, 11 * 60 * TPS, true);
+  assert.ok((ev.wave || 0) >= 1, `waves ${JSON.stringify(ev)}`);
+  assert.ok((ev.reinf || 0) >= 1, `Reinforce sends ${JSON.stringify(ev)}`);
+  assert.ok((ev.research || 0) >= 1, `research by the base ${JSON.stringify(ev)}`);
+  assert.ok(!ev.error, 'no governor error');
+  const prods = g0.ents.filter((e) => !e.dead && e.gov === h.id && TYPES[e.t].kind === 'building' && TYPES[e.t].tags.includes('producer') && !isHub(e));
+  assert.ok(prods.length >= 2, `${prods.length} producers`);
+  assert.deepEqual(nonInt(g0), []);
+  // resume from the log: the same hash at the same tick, then both go on identically (the Surplus changed again)
+  const rep = JSON.parse(JSON.stringify(s.snapshot()));
+  const r = await LocalSession.resume(rep, () => {}, { slice: 0 });
+  assert.ok(r.ok, `resume failed: ${r.reason}`);
+  assert.equal(r.session.game.tick, g0.tick);
+  assert.equal(hashGame(r.session.game), hashGame(g0));
+  for (const x of [s, r.session]) {
+    x.paused = false;
+    x.send({ t: 'auto', ids: [h.id], surplus: 2 });
+    for (let i = 0; i < 90 * TPS && !x.game.over; i++) x.tick();
+  }
+  assert.equal(hashGame(r.session.game), hashGame(g0));
+  assert.ok(hs.length >= 10);
+});
+
+test('a Full base that mines out keeps its army working (A4 review): a wave under way still ends and comes home, the army count stays live', () => {
+  const { g, h, wave } = fullWave();
+  for (const id of [...h.gov.res, ...h.gov.vents]) { const o = g.byId.get(id); if (o) o.amount = 0; }
+  run(g, 2 * TPS);
+  assert.equal(h.gov.st, 'mined');
+  assert.ok(h.gov.wv, 'the wave goes on');
+  // the wave falls below a third of its power: it turns home although the base mines nothing
+  const alive = wave.filter((u) => !u.dead);
+  for (const u of alive.slice(0, Math.ceil(alive.length * 0.8))) _test.kill(g, u);
+  const left = alive.filter((u) => !u.dead);
+  const as0 = h.gov.as;
+  run(g, 2 * TPS);
+  assert.equal(h.gov.wv, null, 'the wave ended');
+  assert.ok(left.every((u) => u.gov === h.id && u.orders[0] && u.orders[0].k === 'guard'), 'its survivors walk home on guard');
+  assert.ok(h.gov.as < as0, `the army count follows (${as0} -> ${h.gov.as})`);
+  assert.ok(!g.events.some((e) => e.k === 'gov' && e.m === 'error'));
+});
+
+test('a wave that comes no closer to its target for 90 s turns home (A4 review: an unreachable target never holds it forever)', () => {
+  const { g, h, wave } = fullWave();
+  const at = new Map(wave.map((u) => [u.id, [u.x, u.y]]));
+  let ended = -1;
+  for (let i = 0; i < 100 * TPS && ended < 0; i++) {
+    for (const u of wave) if (!u.dead) { const [x, y] = at.get(u.id); u.x = x; u.y = y; } // held where it stands
+    step(g);
+    if (!h.gov.wv) ended = i;
+  }
+  assert.ok(ended >= GOV.waveStall - 2 * 20 && ended <= GOV.waveStall + 40, `ended after ${ended} ticks`);
+  assert.ok(wave.filter((u) => !u.dead).every((u) => u.gov === h.id && u.orders[0] && u.orders[0].k === 'guard'), 'home on guard');
+});
+
+test('Reinforce never sends a Jackrig (A4 review): it stays the base\'s anti-air while the other surplus units go', () => {
+  const g = createGame({ seed: 1, map: 'duel', tech: 'deep', players: [{ name: 'P0', faction: 'forge' }, { name: 'P1', faction: 'thorn' }] });
+  g.rethrow = true;
+  const h = hub(g, 0);
+  const hx = Math.floor(h.x / TILE), hy = Math.floor(h.y / TILE);
+  for (let i = 0; i < 12; i++) _test.spawnUnit(g, 'f_rifle', 0, (hx + 3 + (i % 4)) * TILE, (hy + 4 + (i >> 2)) * TILE);
+  const j = _test.spawnUnit(g, 'f_outrig', 0, (hx + 5) * TILE, (hy - 4) * TILE);
+  const r = [0, 1, 2].map((i) => _test.spawnUnit(g, 'f_rifle', 0, (hx + 6 + i) * TILE, (hy - 4) * TILE));
+  _test.recount(g);
+  g.players[0].ore = 3000; g.players[0].flux = 1000;
+  applyCommand(g, 0, { t: 'auto', ids: [h.id], lv: 3 });
+  applyCommand(g, 0, { t: 'auto', ids: [h.id], surplus: 1 });
+  assert.equal(j.gov, h.id);
+  run(g, 20 * TPS);
+  assert.ok(r.every((u) => u.gov === 0), 'the other surplus units are yours');
+  assert.equal(j.gov, h.id, 'the Jackrig stays the base\'s');
+  assert.ok((j.x - h.x) ** 2 + (j.y - h.y) ** 2 < (12 * TILE) ** 2, 'at home');
+});
+
+test('hash tags (A4 review): the Surplus, the wave and its cooldown each have their own tag, apart from the seat\'s settings', () => {
+  const mk = () => {
+    const g = newGame({ factions: ['forge', 'thorn'] });
+    const h = hub(g, 0);
+    applyCommand(g, 0, { t: 'auto', ids: [h.id], lv: 3 });
+    run(g, 50);
+    return { g, h };
+  };
+  const A = mk(), B = mk();
+  assert.equal(hashGame(A.g), hashGame(B.g));
+  A.h.gov.sp = 1; B.g.players[0].prefs = 1;
+  assert.notEqual(hashGame(A.g), hashGame(B.g), 'Surplus 1 is not the settings 1');
+  A.h.gov.sp = 0; B.g.players[0].prefs = 0;
+  assert.equal(hashGame(A.g), hashGame(B.g));
+  A.h.gov.wc = 1234;
+  assert.notEqual(hashGame(A.g), hashGame(B.g), 'the wave cooldown is hashed');
+  A.h.gov.wc = 0; A.h.gov.wv = { ids: [], t: 0, tt: '', x: 0, y: 0, p0: 0, bd: 0, bt: 0 };
+  assert.notEqual(hashGame(A.g), hashGame(B.g), 'a wave (even an empty one) is hashed');
+});
+
+test('Full lowered to Defend (A4 review): research the base started is yours, and Full\'s item at the producer Defend keeps joins the garrison', () => {
+  const { g, h } = fullMain('forge');
+  run(g, 6 * 60 * TPS);
+  const lab = g.ents.find((e) => !e.dead && e.owner === 0 && e.t === FACTIONS.forge.lab && e.done);
+  assert.ok(lab, 'the base built its lab');
+  if (!lab.res) { lab.res = { up: 'a1', prog: 0, gov: h.id }; g.players[0].busy.a1 = true; } else lab.res.gov = h.id;
+  const keep = tagged(g, h).filter((e) => e.t === PRODUCER.forge && e.done).sort((a, b) => a.id - b.id)[0];
+  keep.queue.length = 0; keep.queue.push('f_rifle'); keep.prog = 0;
+  h.gov.pqs = [keep.id]; h.gov.pq = 0;
+  applyCommand(g, 0, { t: 'auto', ids: [h.id], lv: 2 });
+  assert.equal(lab.res.gov, 0, 'the research button no longer names the base');
+  assert.equal(h.gov.pq, keep.id, 'Defend tracks the item');
+  const before = new Set(g.ents.map((e) => e.id));
+  let u = null;
+  for (let i = 0; i < 40 * TPS && !u; i++) { step(g); u = g.ents.find((e) => !before.has(e.id) && e.t === 'f_rifle' && e.owner === 0) || null; }
+  assert.ok(u, 'the unit came out');
+  assert.equal(u.gov, h.id, 'it joins the garrison');
+});
+
+for (const [fac, foe, raider, n, want] of [['forge', 'thorn', 't_wasp', 3, 'f_outrig'], ['lumen', 'thorn', 't_skitter', 6, 'l_cantor']]) {
+  test(`${fac} under repeated raids by ${raider} (A4 review): the base still builds its tech producer and trains a ${want}`, () => {
+    const g = createGame({ seed: 3, map: 'duel', tech: 'deep', players: [{ name: 'P0', faction: fac }, { name: 'P1', faction: foe }] });
+    g.rethrow = true;
+    const h = hub(g, 0);
+    applyCommand(g, 0, { t: 'auto', ids: [h.id], lv: 3 });
+    let made = 0;
+    while (g.tick < 10 * 60 * TPS && !g.over) {
+      step(g);
+      for (const e of g.events) if (e.k === 'trained' && e.owner === 0 && (e.t || e.type) === want) made++;
+      if (g.tick >= 3 * 60 * TPS && g.tick % (90 * TPS) === 0) {
+        const ids = [];
+        for (let i = 0; i < n; i++) ids.push(_test.spawnUnit(g, raider, 1, h.x + 16 * TILE + (i % 3) * TILE, h.y + Math.floor(i / 3) * TILE).id);
+        _test.recount(g);
+        applyCommand(g, 1, { t: 'attack', ids, x: h.x, y: h.y });
+      }
+    }
+    const have = (t) => g.ents.some((e) => !e.dead && e.owner === 0 && e.t === t);
+    const tp = { forge: 'f_foundry', lumen: 'l_resonator' }[fac];
+    assert.ok(have(tp), `a ${tp}`);
+    const alive = g.ents.filter((e) => !e.dead && e.owner === 0 && (e.t === want || TYPES[e.t].mode && TYPES[e.t].mode.to === want)).length;
+    assert.ok(made + alive >= 1, `${want}: ${made} trained, ${alive} alive`);
+  });
+}
+
+test('texts (A4 review): the Attack waves hint, research a base finished, a Thornkin base that builds both Thorn Spines says so', () => {
+  const { g, h } = fullMain('thorn', { seed: 2 });
+  const T = (st, extra = {}) => nowText(g, { ...h, gov: { ...h.gov, st, ...extra } });
+  assert.match(T('nowave', { sa: 9, sb: 16 }), /no enemy base seen yet, scout one to start \(9\/16 supply ready\)/);
+  assert.match(govResearchText(g, { k: 'research', owner: 0, up: 'w2', gov: h.id }), /base: Weapons II complete$/);
+  assert.match(govResearchText(g, { k: 'research', owner: 0, up: 'a1', gov: h.id }), /Carapace I complete$/);
+  let on = null;
+  for (let i = 0; i < 40 && !on; i++) { step(g); on = g.events.find((e) => e.k === 'gov' && e.m === 'on') || null; }
+  assert.ok(on);
+  assert.equal(on.tt, 2, 'a Skitter army gets both Thorn Spines');
+  assert.match(govMessage(g, on), /2 Thorn Spines/);
 });

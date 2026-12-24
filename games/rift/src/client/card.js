@@ -347,15 +347,22 @@ function autoSlots(game, seat, hubs, ui, slots) {
   const gov = hubs.filter(isGov);
   const lv = gov.length === hubs.length ? Math.min(...gov.map((b) => b.gov.lv)) : 0;
   const why1 = hubs.map((b) => autoBlock(game, seat, b, 1)).find((w) => w) || '';
+  // leaving Full while a base has an army takes two presses, as entering it does (the army is handed to you idle and
+  // its pending builds are dropped; A4 review): armed per target level
+  const army = gov.some((b) => b.gov.lv >= 3 && b.gov.as > 0);
+  const leave = (to, msg) => (army ? { confirm: true, armKey: `leave${to}:${ids.join(',')}`, confirmMsg: msg } : {});
   slots[0] = { iconAction: 'auto:0', label: '○', hotkey: 'O', name: 'Autonomy off', on: !gov.length, tipx: 'The base stops looking after itself. Its workers keep mining and its funds go back to your free money; a Defend base hands you its garrison (idle), producer and towers.',
+    ...leave(0, 'Autonomy off: the base hands you its army and stops building'),
     act: () => ui.send({ t: 'auto', ids, lv: 0 }) };
   slots[1] = { iconAction: 'auto:1', label: '●', hotkey: 'U', name: 'Upkeep', on: lv === 1, disabled: !!why1 && lv !== 1, why: lv === 1 ? '' : why1,
+    ...(lv !== 1 ? leave(1, 'Upkeep: the base hands you its army and stops building anything but workers') : {}),
     tipx: `Keeps up to ${GOV.oreMax + 2 * GOV.perExt} workers mining ore and flux, trains workers when short (your queue goes first) and builds an extractor on each free vent once there are workers to crew it. Spends only what the base collects (up to ${GOV.cap[1]} ore) and what you add.`,
     act: () => ui.send({ t: 'auto', ids, lv: 1 }) };
   const why2 = (AUTO_MAX[game.auto] ?? 3) < 2 ? 'Defend is not allowed in this game' : BUILT_LEVEL < 2 ? 'Defend comes in a later update'
     : hubs.map((b) => autoBlock(game, seat, b, 2)).find((w) => w) || '';
   const fac = game.players[seat].faction;
   slots[2] = { iconAction: 'auto:2', label: '●●', hotkey: 'D', name: 'Defend', on: lv === 2, disabled: !!why2 && lv !== 2, why: lv === 2 ? '' : why2,
+    ...(lv !== 2 ? leave(2, `Defend: the base keeps a ${GOV.garrison}-supply garrison and hands you the rest of its army`) : {}),
     tipx: `Everything Upkeep does, and also builds a ${TYPES[PRODUCER[fac]].name}, up to ${GOV.towers} ${TYPES[FACTIONS[fac].tower].name}s (the second once enemies have come into the base area) and keeps a garrison of ${GOV.garrison} supply that guards the base and stays near it. It only reacts to enemies your team can see, and takes a few minutes to stand up. When you switch it on, your own ${TYPES[PRODUCER[fac]].name}, towers and idle units in the base area join it. Funds up to ${GOV.cap[2]} ore and ${GOV.capF[2]} flux.`,
     act: () => ui.send({ t: 'auto', ids, lv: 2 }) };
   // Full (5.2): two presses on every input, like Salvage (it spends a lot of your income on its own)
@@ -371,7 +378,9 @@ function autoSlots(game, seat, hubs, ui, slots) {
     const cur = full3.length ? Math.min(...full3.map((b) => b.gov.sp || 0)) : 0;
     const next = (cur + 1) % SURPLUS_NAMES.length;
     const whyS = full3.length ? '' : 'Surplus is for bases on Full';
+    // the face is the state a press sets; a small mark in the corner shows the state in force (A4 review)
     slots[7] = { iconAction: `surplus:${next}`, label: ['▣', '➜', '⚔'][next], hotkey: 'E', name: `Surplus: ${SURPLUS_NAMES[next]}`, disabled: !!whyS, why: whyS,
+      now: full3.length ? ['▣', '➜', '⚔'][cur] : '', nowName: SURPLUS_NAMES[cur],
       tipx: `Now: ${SURPLUS_NAMES[cur]}. What a Full base does with its army above the ${GOV.garrison}-supply home garrison. Keep: it stays home. Reinforce: it walks to your main rally point and becomes yours. Attack waves: at ${GOV.waveAt} supply it attacks the nearest enemy main building your team has seen; the garrison stays home.`,
       act: () => ui.send({ t: 'auto', ids: full3.map((b) => b.id), surplus: next }) };
   }

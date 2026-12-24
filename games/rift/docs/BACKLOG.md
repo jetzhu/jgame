@@ -13,8 +13,9 @@ everyone as "Deep Tier (preview)" (`BALANCE.md` 10). Automation A1 added Patrol 
 `src/sim/gov.js`), A3 Base Autonomy at level Defend (`AUTOMATION.md` 5.2, 7.1, 9). M4 added the casters and
 abilities (Fitter, Grafter, Cantor; energy, statuses, the `cast` order, auras, Deep Chorus; `BALANCE.md` 14). M5
 added the utility units (Jackrig with Anchor and Pack, Burrback, Carillon; Quick Anchors, Clinging Burrs; patrol
-with deployed forms; `BALANCE.md` 15). Next: M6-M7 (content), A4 (Full), then Chapter 2 of the campaign (`docs/CHAPTER2.md`, replaces M8). Open points
-from M0-M4 and A1-A3:
+with deployed forms; `BALANCE.md` 15). A4 added Base Autonomy at level Full and the Surplus switch (`AUTOMATION.md`
+5.2, 9; `BALANCE.md` 16). Next: M6-M7 (content), then Chapter 2 of the campaign (`docs/CHAPTER2.md`, replaces M8).
+Open points from M0-M5 and A1-A4:
 
 - **Normal: Glass Verge Thornkin-Lumen is 3 points over the per-cell gate (M5).** 36 % over seeds 1-48, 13 points
   further from 50 % than Classic's 51 % (gate 10; M4 42 %). Without the Carillon the same games give 42 %; on Tallow
@@ -33,7 +34,8 @@ from M0-M4 and A1-A3:
 - **Defend and the Jackrig (M5 review): done in A4.** A Defend or Full base never puts a Jackrig on guard (its guard
   order is stopped); it stands at the hub, a strayed idle one walks back, and the sim's own automatic anchoring
   answers flyers (`full.test.js`). Not done: an anchored Jackrig stays anchored after the flyers leave (the sim's
-  rule for an idle Jackrig), and a Jackrig never leaves on an Attack wave.
+  rule for an idle Jackrig), and a Jackrig never leaves on an Attack wave or with Reinforce (A4 review: Reinforce gave
+  it away, so the base lost its anti-air).
 - **Art (M5 review notes, done):** the anchored Jackrig keeps its planted legs and turns only the drum; the Burrback
   is a brown seed husk with a team saddle band and big pale burrs (it read as a ladybird); the Carillon's three bells
   are bigger with dark mouths, hung outside the dome. Re-check them at phone zoom with the M6 shots.
@@ -123,6 +125,19 @@ from M0-M4 and A1-A3:
   strength gates then). Capital units do not exist yet; `gov3`'s tier 2 keeps tier-3 units out.
 - **Full: the fair lab is a lab.** `scripts/fulllab.mjs fair` caps the one-base Normal by cancelling army items over
   40 supply and counts research as army value; Lumen in Deep Tier is at 101 % of Normal (gate 70-100 % overall, 99 %).
+  Two readings of 8.5 (A4 review): the gate is read on the total over the three factions (per faction 97-101 %, so a
+  strict per-faction reading has Lumen Deep Tier 1 point over), and the labs run 36 games per mode (6 maps x 3
+  factions x 2 seeds, 12 per faction) where 8.5 says "24 seeds". Both written in `AUTOMATION.md` 8.5; the user may pick
+  the stricter ones.
+- **Full: Thornkin's Grafter and Burrback lose the Den to Spitters** (A4 review, root-caused). Both train at the
+  Spawning Den, and Normal's greedy mix rule (`ai.js` `trainArmy`: weight x (army + 10) - 100 x the unit's supply)
+  never lets a weight-30 caster or utility unit beat Spitters whose weight the enemy's flyers raised to 135, at any
+  army size up to the 40-supply cap. The Normal computer has the same rule but grows past 40 supply. Forge's Jackrig
+  and Lumen's Cantor do appear under raids since the review (the Jackrig has its own producer, the Cantor's work is
+  read from the 2-minute seen memory). A Full-only rule would be new AI; measure it with M6's roster if players ask.
+- **Full: a Lumen base builds its Resonator in quiet games** although its Striders rarely get trained before the
+  40-supply army is full; since the A4 review the tech producer needs the mix to want one of its units (Striders have
+  weight 20 in every Lumen mix, so it still does).
 - **Autonomy: the supply structure spot** is searched on a ring around the hub, away from the resources and 3 tiles
   from them; a cramped base (cliffs on three sides) can say "No room for a Habitat in the base area" while a human
   would squeeze one in. Measured fine on the 16 maps' expansions; revisit if players report it.
@@ -164,7 +179,9 @@ from M0-M4 and A1-A3:
   governors and every seat's whole patrol point budget (`govload.mjs --level mixed --patrol`): mean gate met (governors
   about 12 % and the patrol routes about 4 % of the reference measured in the same session), the load's worst tick
   below the reference run's own peak, the strict additive peak reading not met (`TEST_PLAN.md` "A4 completeness
-  pass").
+  pass"). **Decision for the user (A4 review):** both readings are written in `AUTOMATION.md` 8.4 with the levers; in
+  the review's session (host load 4.5-5) the loose reading held only within noise. `govload.mjs` now also prints the
+  worst tick and the governors' worst tick in CPU time (process-wide, so GC threads count: 8-14 ms).
 - **Autonomy: Upkeep's governor time** rose from 0.027 to 0.032 ms per tick for 16 bases (the per-base buckets for
   Defend in the shared pass and the hook guards); 0.5 % of the 8.4 reference.
 - **Autonomy: minimap pip colours** (A2 review note): the state colours (green, amber, red) can be read as team

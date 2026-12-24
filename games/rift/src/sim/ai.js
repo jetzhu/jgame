@@ -1378,7 +1378,8 @@ function casterWeight(ctx, c) {
 function casterUse(S, c, strict) {
   if (!S.foeSup) return strict ? 0 : 50;
   let regen = 0, arm = 0, blast = 0, mech = 0, own = 0;
-  for (const e of S.foes) {
+  // a governed base reads the enemy types its team saw in the last 2 minutes, as its mix does (the computer: S.foes)
+  for (const e of S.foeMem || S.foes) {
     const T = TYPES[e.t], sp = T.supply;
     if (T.regen || T.shields) regen += sp;
     if (strict ? T.armor >= 2 || T.tags.includes('mech') : T.tags.includes('armored') || T.tags.includes('mech')) arm += sp;
@@ -1917,8 +1918,8 @@ export function moneyView(pl, get) {
  *   preset: 'gov2', pl: moneyView(...), issue: the wrapper (seam 3), mem: the base's { pend, pfail }, rng: its own,
  *   workers, army, bld: the base's tagged workers, armed units and structures (id order), queued: [type] the base's
  *   own items queued at its producers, ore, vents: its resource entities (cached lists),
- *   seen: { units: [{ id, t, x, y, owner, p }], mix: { sup, air, arm, light }, bld: [{ id, t, x, y, owner }] } (the
- *   seat's seen memory), face: [dx, dy] (a tile towards the nearest known enemy, or null), area(tx, ty, w, h)
+ *   seen: { units: [{ id, t, x, y, owner, p }], mix: { sup, air, arm, light, swarm }, bld: [{ id, t, x, y, owner }],
+ *   mem: [{ t }] (optional: the types seen in the last 2 minutes, for casterUse) } (the seat's seen memory), face: [dx, dy] (a tile towards the nearest known enemy, or null), area(tx, ty, w, h)
  * }
  * Tech requirements are the seat's (hasTech); structure counts and producers are the base's.
  */
@@ -1929,7 +1930,7 @@ export function baseContext(game, seat, hub, o) {
     workers: o.workers, army: o.army, mine: [hub], hubs: hub.done ? [hub] : [], hubsAll: [hub], prods: [], exts: [], labs: [],
     sites: [], towers: [], count: {}, qWorkers: 0, sup: {}, armySup: 0, power: 0,
     foes: [], foeBld: [], otherBld: [], foePow: new Array(game.players.length).fill(0), foeAir: 0, foeArm: 0, foeLight: 0, foeSup: 0,
-    ore: o.ore, vents: o.vents,
+    foeSwarm: 0, ore: o.ore, vents: o.vents,
   };
   for (const e of o.bld) {
     const f = F[e.t];
@@ -1949,7 +1950,9 @@ export function baseContext(game, seat, hub, o) {
   const seen = o.seen;
   if (seen) {
     for (const u of seen.units) { S.foes.push(u); S.foePow[u.owner] += u.p; }
-    S.foeSup = seen.mix.sup; S.foeAir = seen.mix.air; S.foeArm = seen.mix.arm; S.foeLight = seen.mix.light;
+    S.foeSup = seen.mix.sup; S.foeAir = seen.mix.air; S.foeArm = seen.mix.arm; S.foeLight = seen.mix.light; S.foeSwarm = seen.mix.swarm || 0;
+    // the types seen in the last 2 minutes (a Full base's caster work, casterUse; the units seen now may be none)
+    if (seen.mem) S.foeMem = seen.mem;
     for (const b of seen.bld) { S.foeBld.push(b); S.otherBld.push(b); }
   }
   const tier = game.tech === 'deep' ? lv.tier || 3 : 1;

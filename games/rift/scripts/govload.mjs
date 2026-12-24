@@ -12,7 +12,7 @@
 // every seat a computer player of level L from the usual start (no second main building, no governors), so its CPU per
 // tick can be measured in the same session as the loads (the host's load moves every absolute number). Measured from minute
 // --from to the end: CPU ms per tick (process.cpuUsage, so other jobs on the host count less than in wall time), the
-// worst tick in wall time, and through the simulation's phase hook (game.onPhase 'gov', when it offers one) the
+// worst tick in wall time and in CPU time, and through the simulation's phase hook (game.onPhase 'gov', when it offers one) the
 // governors' own wall time per tick, their worst tick and the ticks over 1 ms. Also counts err events and governor
 // errors (both must stay 0), the garrison units and the expansions lost. --src runs another copy of the simulation (a
 // directory holding sim/game.js) for before/after comparisons run in turn on the same host. Use level 0 for the same
@@ -100,25 +100,34 @@ if (patrol) {
   patrolPts = Math.round(patrolPts / 3); // three members share each route
 }
 // the governors' wall time through the phase hook: from 'gov' to the next phase
-let govT = 0, govStart = -1;
-if (G.PHASE_HOOK) g.onPhase = (name) => { const now = performance.now(); if (govStart >= 0) { govT += now - govStart; govStart = -1; } if (name === 'gov') govStart = now; };
+// and its CPU time (process.cpuUsage: a job elsewhere on a shared host does not count, so the worst governor tick in CPU
+// time is the figure to read on a busy host; A4 review)
+let govT = 0, govStart = -1, govC = 0, govC0 = null;
+if (G.PHASE_HOOK) g.onPhase = (name) => {
+  const now = performance.now();
+  if (govStart >= 0) { govT += now - govStart; govStart = -1; const c = process.cpuUsage(govC0); govC += (c.user + c.system) / 1000; govC0 = null; }
+  if (name === 'gov') { govStart = now; govC0 = process.cpuUsage(); }
+};
 const T0 = from * 60 * 20, T1 = minutes * 60 * 20;
-let cpu = 0, n = 0, worst = 0, errs = 0, govErr = 0, govSum = 0, govMax = 0, govOver1 = 0;
+let cpu = 0, n = 0, worst = 0, worstCpu = 0, errs = 0, govErr = 0, govSum = 0, govMax = 0, govOver1 = 0, govCpuSum = 0, govCpuMax = 0;
 while (g.tick < T1) {
   if (raidAt && g.tick === raidAt * 60 * 20) raid();
   const c0 = process.cpuUsage(), w0 = performance.now();
-  govT = 0;
+  govT = 0; govC = 0;
   step(g);
   const w = performance.now() - w0, c = process.cpuUsage(c0);
   for (const e of g.events) { if (e.k === 'err') errs++; if (e.k === 'gov' && e.m === 'error') govErr++; }
   if (g.tick <= T0) continue;
-  cpu += (c.user + c.system) / 1000; n++;
+  const cms = (c.user + c.system) / 1000;
+  cpu += cms; n++;
   if (w > worst) worst = w;
+  if (cms > worstCpu) worstCpu = cms;
   govSum += govT; if (govT > govMax) govMax = govT; if (govT > 1) govOver1++;
+  govCpuSum += govC; if (govC > govCpuMax) govCpuMax = govC;
 }
 const garrison = g.ents.filter((e) => !e.dead && e.gov && e.orders && TYPES[e.t].weapon && !TYPES[e.t].tags.includes('worker')).length;
 console.log(JSON.stringify({
-  level: aiLv ? `ai ${aiLv}` : mixed ? 'mixed' : lv, ...(lv >= 3 ? { surplus } : {}), seats: nSeats, raid: raidAt, ...(patrol ? { patrolPts, still } : {}), minutes: `${from}-${minutes}`, cpuPerTick: +(cpu / n).toFixed(4), worst: +worst.toFixed(2),
-  govPerTick: +(govSum / n).toFixed(4), govWorst: +govMax.toFixed(2), govOver1ms: govOver1, ents: g.ents.filter((e) => !e.dead).length,
+  level: aiLv ? `ai ${aiLv}` : mixed ? 'mixed' : lv, ...(lv >= 3 ? { surplus } : {}), seats: nSeats, raid: raidAt, ...(patrol ? { patrolPts, still } : {}), minutes: `${from}-${minutes}`, cpuPerTick: +(cpu / n).toFixed(4), worst: +worst.toFixed(2), worstCpu: +worstCpu.toFixed(2),
+  govPerTick: +(govSum / n).toFixed(4), govWorst: +govMax.toFixed(2), govOver1ms: govOver1, govCpuPerTick: +(govCpuSum / n).toFixed(4), govCpuWorst: +govCpuMax.toFixed(2), ents: g.ents.filter((e) => !e.dead).length,
   garrison, expansionsLost: h2s.filter((h) => h.dead).length, errs, govErr,
 }));

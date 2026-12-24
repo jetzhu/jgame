@@ -1753,7 +1753,14 @@ host that is several hours per run. Budget 2-4 runs per content milestone.
   online games once. **Completeness pass (same day):** Off keeps a wave's orders and frees the base's research, Full
   texts say "army", five more tests (no map-hack in Deep Tier, hub loss, Off and caretaker with a wave, an exception in
   a Full think), the 8.4 patrol-budget, rejoin and peak readings, and the whole e2e suite (`TEST_PLAN.md` "A4
-  completeness pass").
+  completeness pass"). **Review fixes (same day):** a mined-out Full base still ends its waves and runs its army; Reinforce keeps
+  the base's Jackrigs; the Surplus, wave and wave cooldown hash under their own tags; Full to Defend frees the base's
+  research and keeps its queued unit for the garrison; a stalled wave comes home after 90 s; under repeated raids the
+  base still gets its tech producer (Forge's Jackrigs) and Lumen its Cantors (caster work from the 2-minute seen memory;
+  the Carillon's work was never set); the hold card scrolls on short screens, the Surplus button marks the state in
+  force, leaving Full takes two presses with an army; texts. A determinism and resume test with waves, Reinforce,
+  research and three producers; hashes (650 games), Chapter 1, `campaignsim odds` and the raid lab identical, the Full
+  labs as before (`TEST_PLAN.md` "A4 review fixes", `BALANCE.md` 16.1). Open for the user: the 8.4 peak reading.
 - Next: M6.
 
 **Tooling added in M0-M5:** `aimatch --hash`; the `aimatch` caster and utility tables; `stress.mjs --casters` and

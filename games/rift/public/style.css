@@ -468,6 +468,9 @@ html:not(.touchui) #chatBtn { display: none; }
 .cmd .cost .fx { color: var(--flux); }
 .cmd .cost .no { color: var(--danger); }
 @container (max-width: 47px) { .cmd .cost .fx { display: none; } }
+/* the Surplus in force, beside the face that shows the state a press sets (AUTOMATION.md 5.6, A4 review) */
+.cmd .now { position: absolute; right: 3px; bottom: 2px; padding: 0 2px; border-radius: 3px; font: 700 .62rem/1.15 system-ui; color: var(--ok);
+  background: #0b1118d0; border: 1px solid #5dff8666; pointer-events: none; }
 .cmd .lock { position: absolute; right: 2px; top: 1px; font-size: .6rem; line-height: 1; pointer-events: none; }
 .cmd.confirm { border-color: var(--danger); background: linear-gradient(180deg, #6a2a24, #3a1512); }
 .cmd .glyph.again { font-size: .62rem; line-height: 1.1; color: #fff; text-align: center; padding: 0 2px; }
@@ -528,6 +531,10 @@ html.touchui .grp.hold::after { content: ''; position: absolute; left: 0; bottom
 #inspect { position: fixed; left: 0; top: 0; z-index: 15; width: 260px; padding: 8px 10px; border-radius: 6px; border: 1px solid #3c4b5c; border-top: 2px solid var(--fac);
   background: linear-gradient(180deg, #17212bf6, #0b1118f6); box-shadow: 0 10px 28px #000c; display: flex; flex-direction: column; gap: 6px; }
 #inspect .single { gap: 8px; }
+/* the hold card never runs off a short screen (TOUCH.md 4.3): placeInspect caps its height to the clear map rect; the
+   body scrolls and the tap line and buttons stay in view (a Full base's lines on a phone held sideways, A4 review) */
+#inspect .ibody { min-height: 0; flex: 1 1 auto; overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; }
+#inspect .itap, #inspect .iacts, #inspect .isalv { flex: 0 0 auto; }
 #inspect .portrait { width: 64px; height: 64px; }
 #inspect .name { font-size: .95rem; }
 #inspect .desc { -webkit-line-clamp: 3; }

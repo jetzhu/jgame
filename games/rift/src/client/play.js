@@ -24,7 +24,7 @@ import { createWallCheck } from './wallin.js';
 import { salvageWords, armorName, MODE_SLOT } from './card.js';
 import { loadRingPrefs, saveRingPrefs, ringLayers, knownTowers, towerReaching } from './ranges.js';
 import { autoOrder } from './routes.js';
-import { govMessage, govBuiltText, govThrottle, loadAutoPrefs, saveAutoPrefs, prefCommands } from './govview.js';
+import { govMessage, govBuiltText, govResearchText, govThrottle, loadAutoPrefs, saveAutoPrefs, prefCommands } from './govview.js';
 import { patrolPoint } from './picking.js';
 import { ROUTE_MAX } from '../sim/auto.js';
 
@@ -2095,7 +2095,9 @@ export class GameUI {
           }
           break;
         case 'research':
-          if (ev.owner === seat) { this.hud.message(UPGRADES[ev.up] ? `${armorName(g.players[seat].faction, ev.up)} complete` : 'Research complete'); sfx('built'); }
+          // research a base on Full started (AUTOMATION.md 5.7): its quiet line with the base's name, no sound
+          if (ev.owner === seat && ev.gov) this.hud.message(govResearchText(g, ev), 'info', 2600);
+          else if (ev.owner === seat) { this.hud.message(UPGRADES[ev.up] ? `${armorName(g.players[seat].faction, ev.up)} complete` : 'Research complete'); sfx('built'); }
           break;
         case 'salvaged':
           if (ev.owner === seat) {
