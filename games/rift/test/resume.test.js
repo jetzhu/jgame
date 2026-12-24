@@ -83,6 +83,33 @@ test('a game rebuilt from { setup, log } reaches the same hash at the same tick 
   }
 });
 
+test('a Deep Tier game with cast commands in its log rebuilds to the same hash (energy, wind-ups, statuses)', async () => {
+  const setup = { ...skirmish(), tech: 'deep', players: [{ name: 'A', faction: 'forge', team: 0 }, { name: 'B', faction: 'thorn', team: 1, ai: 'normal' }] };
+  const s = new LocalSession(setup, 0);
+  const mine = (t) => s.game.ents.filter((e) => !e.dead && e.owner === 0 && e.t === t);
+  let casts = 0, landed = 0;
+  for (let i = 0; i < 700; i++) {
+    const hb = mine('f_hub')[0];
+    const tx = Math.floor(hb.x / 256) + 4, ty = Math.floor(hb.y / 256) + 4;
+    if (i === 5) { s.system({ t: 'spawn', seat: 0, type: 'f_fitter', n: 2, tx, ty }); s.system({ t: 'spawn', seat: 0, type: 'f_rifle', n: 4, tx: tx + 3, ty }); }
+    const fs = mine('f_fitter'), rs = mine('f_rifle');
+    if ((i === 60 || i === 61 || i === 400) && fs.length && rs.length) {
+      const r = rs[i % rs.length];
+      s.send({ t: 'cast', ids: fs.map((e) => e.id), ab: 'brace', x: r.x, y: r.y, q: i === 61 });
+      casts++;
+    }
+    s.tick();
+    landed += s.game.events.filter((e) => e.k === 'cast').length;
+  }
+  assert.equal(casts, 3);
+  assert.ok(landed >= 2, `Braces landed: ${landed}`);
+  const rep = JSON.parse(JSON.stringify(s.snapshot()));
+  assert.ok(rep.log.filter((l) => l[2].t === 'cast').length === 3, 'casts logged');
+  const r = await LocalSession.resume(rep, () => {}, { slice: 0 });
+  assert.ok(r.ok, `resume failed: ${r.reason}`);
+  assert.equal(hashGame(r.session.game), hashGame(s.game));
+});
+
 test('resume in slices (the browser path) gives the same game', async () => {
   const s = played(skirmish(), 600);
   const rep = JSON.parse(JSON.stringify(s.snapshot()));

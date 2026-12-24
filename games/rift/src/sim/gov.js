@@ -48,7 +48,7 @@
 //   are not read from it: each think checks the enemies near the hub against the team's sight of that tick (seenNow)
 //   game.govN: governed hubs in the game (not hashed: derived; the cheap "any governor?" test of the step)
 import { TILE, TPS, isqrt, dist2, sec, tiles, scaleTo, makeRng } from './math.js';
-import { TYPES, FACTIONS, MAX_SUPPLY, hasTech } from './data.js';
+import { TYPES, FACTIONS, MAX_SUPPLY, hasTech, sightOf } from './data.js';
 import { baseContext, moneyView, GOV_AI } from './ai.js';
 
 // var without an initializer: a page that loads gov.js first (rooms.js, vision.js) loads game.js through ai.js, and
@@ -527,6 +527,7 @@ function govLevel(game, b, lv) {
       continue;
     }
     e.gov = 0; e.orders.length = 0; e.target = 0; e.arrived = false; e.anchorX = e.x; e.anchorY = e.y; // handed to you idle
+    if (e.castAt) e.castAt = 0;
     units++;
   }
   g.lv = lv;
@@ -566,7 +567,7 @@ function releaseBase(game, seat, id, home) {
     if (!isWorkerT(e.t)) {
       // a Defend garrison switched off (Off, salvage, an error) is handed to you idle, as when the level is lowered
       // (5.5); its orders were the base's. After a hub loss it keeps them (a guard of the dead hub just stands)
-      if (!home && e.orders.length) { e.orders.length = 0; e.target = 0; e.arrived = false; e.anchorX = e.x; e.anchorY = e.y; }
+      if (!home && e.orders.length) { e.orders.length = 0; e.target = 0; e.arrived = false; e.anchorX = e.x; e.anchorY = e.y; if (e.castAt) e.castAt = 0; }
       units++;
       continue;
     }
@@ -1304,8 +1305,7 @@ export function seenRefresh(game, pl) {
   const team = pl.team;
   for (const e of game.ents) {
     if (e.dead || e.owner < 0 || game.players[e.owner].team !== team) continue;
-    const T = e.T || TYPES[e.t];
-    const r = T.kind === 'building' && !e.done && T.sight > 4 ? 4 : T.sight | 0;
+    const r = sightOf(e);
     const tx = Math.floor(e.x / TILE), ty = Math.floor(e.y / TILE);
     const sp = spans(r);
     for (let dy = -r; dy <= r; dy++) {
@@ -1351,8 +1351,7 @@ function seenNow(game, team, u) {
   let ok = false;
   K.forNear(game, u.x, u.y, tiles(SIGHT_MAX), (e) => {
     if (ok || e.dead || e.owner < 0 || game.players[e.owner].team !== team) return;
-    const T = e.T || TYPES[e.t];
-    const r = T.kind === 'building' && !e.done && T.sight > 4 ? 4 : T.sight | 0;
+    const r = sightOf(e);
     if (inCircle(tx - Math.floor(e.x / TILE), ty - Math.floor(e.y / TILE), r)) ok = true;
   });
   return ok;

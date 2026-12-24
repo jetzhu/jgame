@@ -688,7 +688,7 @@ cell moves by about 7 points from noise alone, so only large or repeated effects
 | Shatter Tone off, Refrain off, Refrain 25, Shatter Tone 20 damage | same | 73, 77, 65, 69 % (the spells barely matter) |
 | Cantor 75/50 | Ashen Crossing Thornkin-Lumen | 15 % (base 46 %): too cheap |
 | no Grafter / no Cantor | Kettle Yard Thornkin-Lumen (first version 35 %) | 71 % / 29 % |
-| Quickening 4 hp/s, Quickening 5 tiles, Grafter 75/25, Grafter 140 or 200 health | same | 46, 35, 48, 40, 27 % (noise) |
+| Sapflow 4 hp/s, Sapflow 5 tiles, Grafter 75/25, Grafter 140 or 200 health | same | 46, 35, 48, 40, 27 % (noise) |
 | casters without the computer's support moves (an army unit like the others) | same | 50 % |
 | Brace off / Brace 5 s | Tallow Drift Forge-Lumen (81 %) | 69 % / 75 % |
 | at most 2 casters, one per 10 supply: Brace off / Brace energy 100 / Brace radius 1 tile | Forge-Lumen, all six maps, seeds 1-8 (96 games) | 35 / 57 / **52 %** (57 % with the plan's Brace) |
@@ -705,11 +705,11 @@ Hard's aimed casts (every think, at the best point) make each spell count far mo
 
 | Run (Hard vs Hard) | Sample | First faction's share |
 |---|---|---|
-| Rotsap off / Quickening off / Grafter 0 / Fitter 0 | Tallow Drift Forge-Thornkin (15 %) | 23 / 33 / 33 / 19 % |
+| Rotsap off / Sapflow off / Grafter 0 / Fitter 0 | Tallow Drift Forge-Thornkin (15 %) | 23 / 33 / 33 / 19 % |
 | Shatter Tone off / its 10 damage off / 5 damage / Refrain off | Tallow Drift Thornkin-Lumen (21 %) | 58 / 46 / 35 / 29 % |
 | Brace off / Weld off / Brace 5 s / Brace energy 100 | Tallow Drift Forge-Lumen (90 %; 85 % in M3) | 67 / 83 / 88 / 83 % |
 | no Cantor / no Grafter / neither | Thornkin-Lumen, six maps, seeds 1-8 (26 %) | 40 / 39 / **47 %** |
-| no Grafter / no Fitter / neither / Quickening 1 hp/s | Forge-Thornkin, six maps, seeds 1-8 (29 %) | 31 / 33 / **56** / 37 % |
+| no Grafter / no Fitter / neither / Sapflow 1 hp/s | Forge-Thornkin, six maps, seeds 1-8 (29 %) | 31 / 33 / **56** / 37 % |
 | casters without the computer's support moves | Forge-Thornkin, six maps, seeds 1-8 | 35 % |
 
 A Hard Grafter against Lumen (armour 1: Rotsap takes it to 0, and Lumen damage lands on shields first) and a Fitter
@@ -724,7 +724,7 @@ Thornkin without Grafters is the stronger army. Normal keeps the coarse reading 
 |---|---|---|---|
 | Cantor cost | 75 ore, 100 flux | 75 ore, **75 flux** | first version: Ember Basin Forge-Lumen (Normal) 73 % → 54 % |
 | Brace radius | 1.5 tiles | **1 tile** | Normal Forge-Lumen 57 % → 52 % (96 games): halved blast for 3-4 units, not a whole army |
-| Quickening | +2 health per second | **+1** | Hard Forge-Thornkin 29 % → 37 % (288 games) |
+| Sapflow | +2 health per second | **+1** | Hard Forge-Thornkin 29 % → 37 % (288 games) |
 | Computer casters | about 1 per 8 army supply, at most 3, scaled by the enemy mix | **1 per 10 army supply, at most 2**, scaled by `casterUse` (the share of the enemy's army the aimed spell works on: under 20 % no caster, under 50 % one) | the plan's count: Normal Forge-Lumen 62 %, Thornkin-Lumen 40 %; at most 2 without the scale: Tallow Drift Forge-Lumen 85 % |
 | `casterUse` | | Normal: the armoured tag for Rotsap, Weld's work (own machines), one caster before it sees an army; **Hard (strict)**: 2+ armour or a machine for Rotsap, aimed spells only, none without an enemy army | Hard Thornkin-Lumen 26 % → 40 %, Forge-Thornkin 30 % → 42 %; Normal unchanged |
 

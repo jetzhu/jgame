@@ -1,6 +1,6 @@
 // Fog of war for the local player's team: visible / explored tiles, memory of enemy structures, fog drawing.
 // Client-side only (not part of the deterministic simulation).
-import { TYPES } from '../sim/data.js';
+import { TYPES, sightOf } from '../sim/data.js';
 import { TILE } from '../sim/math.js';
 import { inCircle } from '../sim/gov.js'; // the fog formula lives in the sim (a base's area, docs/AUTOMATION.md 5.1)
 
@@ -36,12 +36,9 @@ export class Vision {
     vis.fill(0);
     for (const e of game.ents) {
       if (e.dead || e.owner < 0 || !this.seats.has(e.owner)) continue;
-      const T = e.T || TYPES[e.t]; // sight with the owner's research (docs/ADVANCED.md 3.1)
-      if (T.kind === 'building' && !e.done && T.sight > 4) {
-        this.reveal(e.x, e.y, 4);
-        continue;
-      }
-      this.reveal(e.x, e.y, T.sight);
+      // sight with the owner's research (docs/ADVANCED.md 3.1), 4 tiles under construction: the sim's sightOf, which
+      // the computer's and the governors' seen rules share
+      this.reveal(e.x, e.y, sightOf(e));
     }
     // memory of enemy structures
     for (const e of game.ents) {

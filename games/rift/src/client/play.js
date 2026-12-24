@@ -588,12 +588,22 @@ export class GameUI {
     on(window, 'mousemove', (e) => { if (this.mmDrag) { const [x, y] = mmAct(e); this.centerOn(x, y); } });
     on(window, 'mouseup', () => (this.mmDrag = false));
     // minimap by touch and pen: down and drag centre the camera; with Move or Attack armed a tap orders. No hold.
+    // An armed spell is never cast from the minimap by touch: the tap places (or moves) its ring there and centres the
+    // view on it, and the second tap, inside the ring on the map, casts (the two-step guard, docs/ADVANCED.md 8.3)
     on(mm, 'pointerdown', (e) => {
       if (e.pointerType === 'mouse' || this.mmPtr != null) return;
       e.preventDefault();
       try { mm.setPointerCapture(e.pointerId); } catch { /* not capturable */ }
       this.mmPtr = e.pointerId;
       const [x, y] = mmAct(e);
+      if (this.mode && this.mode.k === 'cast') {
+        this.mmOrder = true;
+        this.mode.pt = { x: Math.round(x), y: Math.round(y) };
+        this.centerOn(x, y);
+        if (navigator.vibrate) navigator.vibrate(6);
+        this.hud.updateModeBar();
+        return;
+      }
       if (this.mode && this.mode.k !== 'build') { this.mmOrder = true; this.commandAt(Math.round(x), Math.round(y), null, false, false); return; }
       this.mmOrder = false;
       this.used.minimap = true;

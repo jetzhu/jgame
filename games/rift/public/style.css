@@ -142,6 +142,7 @@ table.stats th:first-child, table.stats td:first-child, table.stats th:nth-child
 .single .name small { font-weight: 500; margin-left: 6px; }
 .stat { font-size: .82rem; color: var(--muted); } .stat b { color: var(--text); }
 .desc { font-size: .78rem; color: var(--muted); overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.desc.one { -webkit-line-clamp: 1; flex: none; } /* a caster's card: its trait lines come first (the hold card keeps 3) */
 .bars { display: flex; flex-direction: column; gap: 2px; max-width: 280px; }
 .hpbar, .shbar { position: relative; height: 13px; background: #0008; border-radius: 4px; overflow: hidden; font-size: .7rem; }
 .hpbar i, .shbar i { position: absolute; inset: 0 auto 0 0; background: linear-gradient(90deg, #2e9a3a, #4cdc5a); }

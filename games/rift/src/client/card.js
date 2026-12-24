@@ -168,7 +168,7 @@ export function abilitySlots(game, seat, units, slots, ui) {
     const many = casters.length > 1 ? ' Each press casts with the nearest ready caster; Shift queues it.' : '';
     slots[A.slot] = { iconAction: `ab:${ab}`, label: '✶', hotkey: A.key, name: A.name, mode: 'cast', ab, energy: A.energy || 0,
       disabled: !ready, why: ready ? '' : why, wait: ready ? 0 : wait, waitFrac: ready ? 0 : waitFrac,
-      tipx: `${A.desc} Range ${Math.round(A.range / 256)} tiles, ${A.energy} energy.${many}`, act: () => ui.setMode({ k: 'cast', ab }) };
+      tipx: `${A.desc} Range ${Math.round(A.range / 256)} tiles.${many}`, act: () => ui.setMode({ k: 'cast', ab }) };
   }
 }
 

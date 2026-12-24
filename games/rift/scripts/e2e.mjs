@@ -1441,11 +1441,26 @@ async function castTouchRun(width, height, name) {
     await tapEl('#modeX');
     await waitFor(`!${U}.mode`, 2000, '✕ cancels');
     if ((await js(`window.__sent.filter(c => c.t === 'cast').length`)) !== 1) throw new Error('✕ sent a cast');
+    // the minimap never casts in one tap: it places the ring there and centres the view; the tap inside casts
+    await tapEl('#card .cmd[data-i="5"]');
+    await waitFor(`${U}.mode && ${U}.mode.k === 'cast'`, 2000, 'armed for the minimap');
+    const mm = await js(`(() => { const ui = ${U}, mm = document.getElementById('minimap'), r = mm.getBoundingClientRect(), k = ui.hud.mk;
+      const tx = ${set.r[0]} / 256, ty = ${set.r[1]} / 256;
+      return [r.left + (k.ox + tx * k.k) * r.width / mm.width, r.top + (k.oy + ty * k.k) * r.height / mm.height]; })()`);
+    await tap(mm[0], mm[1]);
+    await sleep(200);
+    if ((await js(`window.__sent.filter(c => c.t === 'cast').length`)) !== 1) throw new Error('a minimap tap cast');
+    const mpt = await js(`${U}.mode && ${U}.mode.pt`);
+    if (!mpt) throw new Error('no ring after the minimap tap');
+    if ((await modeBarText()) !== 'Brace: tap inside the ring to cast') throw new Error(`mode bar after the minimap "${await modeBarText()}"`);
+    const mp = await js(`${U}.toScreen(${mpt.x}, ${mpt.y})`);
+    await tap(mp[0], mp[1]);
+    await waitFor(castSent(`c.x === ${mpt.x} && c.y === ${mpt.y}`), 2000, 'the tap inside the minimap ring casts');
   } finally {
     await endTouch();
   }
 }
-await step('touch: cast on a phone (ADVANCED.md 8.3): the Brace button, the first tap places the ring with its highlights, a tap outside moves it, a tap inside casts, ✕ cancels (phone landscape)', () => castTouchRun(844, 390, 'phone'));
+await step('touch: cast on a phone (ADVANCED.md 8.3): the Brace button, the first tap places the ring with its highlights, a tap outside moves it, a tap inside casts, ✕ cancels, a minimap tap only places the ring (phone landscape)', () => castTouchRun(844, 390, 'phone'));
 await step('touch: cast on a phone held upright (ADVANCED.md 8.3): the same steps (phone portrait)', () => castTouchRun(390, 844, 'phone-portrait'));
 await step('touch: cast on an iPad (ADVANCED.md 8.3): the same steps (iPad landscape)', () => castTouchRun(1180, 820, 'ipad'));
 // ---------------------------------------------------------------- Base Autonomy, Upkeep (docs/AUTOMATION.md 5.6, 6)

@@ -62,7 +62,7 @@ export function castCmd(game, seat, c, q) {
   if (x === null || y === null) return;
   let best = null, bd = 0, why = '';
   for (const e of us) {
-    if (pendingCast(e, c.ab)) continue;
+    if (pendingCast(e, c.ab)) { why ||= 'Already casting'; continue; }
     const r = castBlock(game, seat, e, c.ab, x, y);
     if (r) { why ||= r; continue; }
     const d = dist2(e.x, e.y, x, y);
@@ -72,21 +72,32 @@ export function castCmd(game, seat, c, q) {
   const o = { k: 'cast', ab: c.ab, x, y }, os = best.orders, last = os[os.length - 1];
   // queued behind an endless order (Hold, Patrol, Guard, Gather) it would never run: it goes in front of that order
   // instead, so the caster casts and then holds, patrols or guards again
-  if (q && last && ENDLESS.has(last.k)) { if (os.length < K.orderMax) os.splice(os.length - 1, 0, o); return; }
+  if (q && last && ENDLESS.has(last.k)) {
+    if (os.length < K.orderMax) os.splice(os.length - 1, 0, o);
+    else K.err(game, seat, 'Too many orders');
+    return;
+  }
+  if (q && os.length >= K.orderMax) { K.err(game, seat, 'Too many orders'); return; }
   K.giveOrder(best, o, q);
 }
 /** orders that never end by themselves (a queued cast goes in front of them) */
 const ENDLESS = new Set(['hold', 'patrol', 'guard', 'gather']);
 
+/** how far past its range a caster may be pushed during the wind-up (separation, a blast) and still cast (3.5) */
+export const CAST_SLACK = TILE / 2;
+
 /**
  * One tick of a cast order { k: 'cast', ab, x, y } (3.5): walk into range, wind up A.cast ticks standing still
- * (e.castAt, the until-tick the client shows), check again, apply, pay the energy, set the ready tick, next order.
+ * (e.castAt, the until-tick the client shows; o.w marks the order that started it), check again (castBlock and the
+ * range, with CAST_SLACK for a push), apply, pay the energy, set the ready tick, next order. A wind-up that this order
+ * did not start (left by an order list cleared elsewhere) is dropped, so a cast never skips its walk and wind-up.
  */
 export function castStep(game, e, o) {
   const A = Object.hasOwn(ABILITIES, o.ab) ? ABILITIES[o.ab] : null;
   if (!A) { K.nextOrder(e); return; }
   const why = castBlock(game, e.owner, e, o.ab, o.x, o.y);
   if (why) { K.err(game, e.owner, why); K.nextOrder(e); return; }
+  if (e.castAt && !o.w) e.castAt = 0;
   if (!e.castAt) {
     const d = isqrt(dist2(e.x, e.y, o.x, o.y));
     if (d > A.range) {
@@ -94,10 +105,13 @@ export function castStep(game, e, o) {
       return;
     }
     e.castAt = game.tick + Math.max(1, A.cast);
+    o.w = 1;
     return;
   }
   if (game.tick < e.castAt) return;
   e.castAt = 0;
+  // pushed out of range during the wind-up: walk back in and wind up again (nothing is paid)
+  if (isqrt(dist2(e.x, e.y, o.x, o.y)) > A.range + CAST_SLACK) { o.w = 0; return; }
   e.en -= A.energy || 0;
   if (A.cd) (e.ready ||= {})[o.ab] = game.tick + A.cd;
   game.events.push({ k: 'cast', ab: o.ab, id: e.id, owner: e.owner, x: e.x, y: e.y, tx: o.x, ty: o.y, r: A.radius });

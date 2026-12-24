@@ -68,7 +68,8 @@ test('status colours (docs/ADVANCED.md 8.4): clear of every player colour and th
   const { STATUS_COLORS } = await import('../src/client/casting.js');
   const accentsAll = ['#ffad2e', '#5ff2e2', '#a88cff', '#f2a51f'];
   const cs = Object.entries(STATUS_COLORS);
-  assert.deepEqual(cs.map(([k]) => k).sort(), ['brace', 'mend', 'rot', 'sear', 'slow']);
+  // Mending is never drawn (ADVANCED.md 3.6, M4 review), so it has no colour
+  assert.deepEqual(cs.map(([k]) => k).sort(), ['brace', 'rot', 'sear', 'slow']);
   for (const [k, c] of cs) {
     for (const p of COLORS) assert.ok(dE(c, p) >= 0.08, `${k} ${c} vs player ${p}: ${dE(c, p).toFixed(3)}`);
     for (const a of accentsAll) assert.ok(dE(c, a) >= 0.08, `${k} ${c} vs accent ${a}: ${dE(c, a).toFixed(3)}`);

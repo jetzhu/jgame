@@ -298,7 +298,7 @@ down per tick. Stacking is **strongest wins** (higher value, then later end), ne
 | Braced | `braceUntil` | **blast damage** taken × 50 / 100; Slow 25 % | Brace 10 s | riveted grey plates |
 | Rotted | `rotUntil` | armour −2 (units and structures, never below 0); repair, Weld, Mend and Field Dock received are halved | Rotsap 10 s | green drip |
 | Seared | `searUntil` | no natural regeneration, Mend, Refrain or drain; shields do not recharge. Repair and Weld still work | Shatter Tone 10 s, Flare 5 s | white-gold cracks |
-| Mend | `mendUntil`, `mendAmt` | +n hp per second in the `regen` pass | Quickening 2, Field Dock 3 | none (a selected carrier shows its aura ring) |
+| Mend | `mendUntil`, `mendAmt` | +n hp per second in the `regen` pass | Sapflow 2, Field Dock 3 | none (a selected carrier shows its aura ring) |
 | Covered | `coverUntil`, `coverBy` | 35 % of incoming damage goes to the covering Lodestar's shields (4.3) | Lodestar | a faint facet glint when damage is diverted |
 | Shaken | `shakeUntil` (structures) | cannot be repaired | siege weapons, 5 s | small cracks on the footprint |
 
@@ -341,7 +341,7 @@ down per tick. Stacking is **strongest wins** (higher value, then later end), ne
 - **Rule:** every 10 ticks, staggered by id, a carrier applies a 12-tick status to the right units within its radius.
   Strongest wins, so two carriers do not stack. Order-independent. For Covered, the **lower carrier id wins
   outright** (so two staggered carriers never swap `coverBy`).
-- **Used by:** Quickening (Grafter), Field Dock (Dockbarge), Covering Light (Lodestar).
+- **Used by:** Sapflow (Grafter), Field Dock (Dockbarge), Covering Light (Lodestar).
 - **Cost/risk:** S after 3.6. One hash query per carrier every 10 ticks.
 
 ### 3.9 Ground zones
@@ -618,7 +618,7 @@ t_grafter: u({ name: 'Grafter', faction: 'thorn', hp: 90, armor: 0, regen: 2, co
   energy: { max: 150, start: 75, every: 1.25 }, abilities: ['rotsap', 'quicken'],
   weapon: { range: 3, dmg: 5, cd: 1.0, fx: 'spit' } }),
 ```
-- **Quickening** (aura): own Thornkin units within 3 tiles get Mend 2 (+2 hp/s on top of their own regeneration).
+- **Sapflow** (aura): own Thornkin units within 3 tiles get Mend 2 (+2 hp/s on top of their own regeneration).
   Strongest wins, so Grafters do not stack. A Thrasher goes from 3 to 5 hp/s, a Spitter from 1 to 3.
 - **Rotsap** (Q, slot 5; point, range 7, radius 1.75, 75 energy, 0.75 s wind-up shown as a sap spray): enemy units and
   structures inside are Rotted for 10 s: armour −2 (never below 0), and repair, Weld, Mend and Field Dock on them are
@@ -628,7 +628,7 @@ t_grafter: u({ name: 'Grafter', faction: 'thorn', hp: 90, armor: 0, regen: 2, co
   - Shields ignore armour, so it does little to Lumen: it is aimed at Forge, Thornkin's losing matchup, and it is
     Thornkin's anti-sustain.
   - Counterplay: spread during the wind-up; kill the Grafter.
-- **Countered by:** Shatter Tone (Seared stops Quickening's Mend), focus fire (90 hp), splash on the clump around it.
+- **Countered by:** Shatter Tone (Seared stops Sapflow's Mend), focus fire (90 hp), splash on the clump around it.
 - **Reads as:** a hunched, broad-backed creature with drooping fronds and a sap sac. Far zoom: a wide low blob.
 
 #### Burrback (catcher, tier 2.5): Spawning Den, needs the Mutation Pool
@@ -829,7 +829,7 @@ Mote's build list gains the Lens Garden (on the Advanced page).
 | Faction | Manual (key) | Automatic or passive (entity card only, no button) |
 |---|---|---|
 | Forge | Brace (Q), Broadside (E), Anchor/Pack (D, also automatic) | Weld, Field Dock, Outrigger switching |
-| Thornkin | Rotsap (Q), Shed Thorns (E, also automatic) | Quickening, Burrs, Drain, brambles |
+| Thornkin | Rotsap (Q), Shed Thorns (E, also automatic) | Sapflow, Burrs, Drain, brambles |
 | Lumen | Shatter Tone (Q), Flare (E), Unfold/Fold (D) | Refrain, Ring, Covering Light |
 
 Three or fewer per faction, within the genre study's limit of 4-6.
@@ -851,7 +851,7 @@ the milestone labs.
 | **Outrigger** (Forge flak) | Walkers, Breakers; keep air outside 9 tiles | Skitters and Thrashers (it cannot shoot ground anchored); brambles from 9 | Heliostat from 11; Wardens and Carillons walk in |
 | **Breaker** (Forge siege) | Hawks dive it | Skitter packs inside 3 tiles; Wasps; keep moving | Heliostat outranges it (11 vs 10); Gliders; Wardens |
 | **Dockbarge** (Forge capital) | Riflemen (2.35), Hawks, Outriggers (1.29) | Spitters (1.76), Wasps (no return fire), Burrbacks keep it slowed | Lancers (1.66), Gliders, Lodestar |
-| **Grafter** (Thornkin caster) | Grenadier splash; Riflemen focus it | mirror | Shatter Tone stops Quickening; Lancer snipes from 7 |
+| **Grafter** (Thornkin caster) | Grenadier splash; Riflemen focus it | mirror | Shatter Tone stops Sapflow; Lancer snipes from 7 |
 | **Burrback** (Thornkin catcher) | Grenadiers; Walkers and Riflemen outrange it | mirror; Skitters | Carillon, Lancers (range 7), Flare |
 | **Sower** (Thornkin siege) | Breakers outrange it; Hawks; Riflemen inside 3 tiles; Brace halves brambles | mirror | Heliostat; Gliders; Shatter Tone stops its regeneration |
 | **Rootmaw** (Thornkin capital) | Walkers kite it (2.25 vs 2.0); Dockbarge overhead; Broadside | mirror | Shatter Tone; Lancers kite (7 vs 2.5); Lodestar overhead |
@@ -868,7 +868,7 @@ the milestone labs.
 | Anti-armour | Walker, **Dockbarge** | **Rotsap**, **brambles** (ignore armour), **Rootmaw** | Lancer, Glider, **Lodestar** |
 | Anti-swarm | Grenadier, **Broadside** | Thrasher, **Shed Thorns**, brambles | Strider, **Carillon**, **Flare** |
 | Anti-tower (outranges 7-8) | **Breaker** 10 | **Sower** 9 | **Heliostat** 11 |
-| Sustain | Repair, **Weld**, **Field Dock** | Regeneration, **Quickening**, **Drain** | Shields, **Refrain**, **Covering Light** |
+| Sustain | Repair, **Weld**, **Field Dock** | Regeneration, **Sapflow**, **Drain** | Shields, **Refrain**, **Covering Light** |
 | Anti-sustain | siege makes structures Shaken | **Rotsap** (halves repair and healing) | **Shatter Tone**, **Flare** (stop regeneration) |
 | Anti-blast | **Brace** | spread | Covering Light, shields |
 | Positional | **Outrigger**, Brace | brambles, Burrs | **Heliostat**, Covering Light |
@@ -980,7 +980,7 @@ for the rest.
   as a Thornkin melee unit, keeps pace with the army against enemy melee units and workers under Hard Thornkin's
   doctrine (rule 7). The M5 and M7 ai-micro cases cover both.
 - **Research-changed stats:** `tactics()` reads range and speed through `e.T`, not the import-time `F` table.
-- **Automatic and passive abilities need no AI code:** Weld, Refrain, Quickening, Field Dock, Covering Light, Burrs,
+- **Automatic and passive abilities need no AI code:** Weld, Refrain, Sapflow, Field Dock, Covering Light, Burrs,
   Drain, Ring, Outrigger switching and Shed Thorns' self-cast run in the sim for everyone.
 - **Building tier 3:** `structures()` (ai.js:491-574) gains a tech step that builds `FACTIONS[f].t3` when the tier
   conditions hold (7.2). Today it builds only the opening list, supply, extractors, towers, hubs and producers.
@@ -1081,7 +1081,8 @@ can be read from M3 on.
 
 - **Aimed spell:** tap Q (the button). The mode bar shows the name and ✕. The **first tap** places the area ring, with
   highlights on the units it would affect. The **second tap inside the ring** casts; a tap outside moves the ring.
-  ✕, Cancel on the rail or a two-finger tap cancels. The minimap also takes point casts.
+  ✕, Cancel on the rail or a two-finger tap cancels. A minimap tap places or moves the ring (and centres the view);
+  the cast is still the tap inside the ring on the map (M4 review).
 - This is a **new, always-on two-step state** in `play.js`. It cannot reuse `confirmGate` (play.js:1436-1445), which
   returns false unless the "Confirm orders" setting is on (off by default) and uses a 40 px radius. It gets its own
   tests in `gestures.test.js` and `input-mode.test.js`, and steps in `scripts/e2e.mjs` (which already drives touch for
@@ -1493,7 +1494,7 @@ host that is several hours per run. Budget 2-4 runs per content milestone.
   `scripts/govload.mjs` measures the 8.4 load (16 Defend governors 0.071 ms per tick after an early return for a
   complete base). Hashes, Chapter 1 and `campaignsim odds` unchanged (`TEST_PLAN.md` "A3 review fixes").
 - **M4 (2026-12-23): casters and abilities.** Built:
-  - *Sim and data:* `ABILITIES` (Brace, Weld, Rotsap, Quickening, Shatter Tone, Refrain) and `STATUSES` in
+  - *Sim and data:* `ABILITIES` (Brace, Weld, Rotsap, Sapflow, Shatter Tone, Refrain) and `STATUSES` in
     `data.js`; the Fitter (Barracks, needs the Armory), Grafter (Spawning Den, needs the Mutation Pool) and Cantor
     (Sanctum, needs the Archive), all `deep: 2` and last in their producer's list; Deep Chorus (Archive, Cantor energy
     200, start 100). `abilities.js`: energy (start, gain on `(tick + id) % every`), the `cast` command (smart cast:
@@ -1521,7 +1522,7 @@ host that is several hours per run. Budget 2-4 runs per content milestone.
     (a crane-armed Fitter with a welding torch, a broad-backed Grafter with fronds and a sap sac, a hovering bell-headed
     Cantor) and three ability icons; gallery scenes `casters` and `casters-far`. How to play: the casters, statuses,
     controls rows for casting and energy.
-  - *Deviations, all measured (`BALANCE.md` 14):* Cantor 75/75 (plan 75/100), Brace radius 1 tile (1.5), Quickening
+  - *Deviations, all measured (`BALANCE.md` 14):* Cantor 75/75 (plan 75/100), Brace radius 1 tile (1.5), Sapflow
     +1 health per second (+2); the computer trains one caster per 10 army supply, at most 2 (plan about one per 8, at
     most 3), scaled by the enemy mix through `casterUse`, strictly for Hard (a caster only for its aimed spell and
     only where that spell has a target) and coarsely for Normal (the strict rule upset Normal's Thornkin-Lumen
@@ -1695,7 +1696,7 @@ StarCraft's swarm armour research).
 | **Lodestar** | A floating crystal star that, while it holds still, takes part of the damage dealt to its escort into its own shields, and flares to burn small enemies around it | No cloak field, no recall, no time stop, no launched fighters, no long-range siege. Cover works only while settled and comes from the Accord's "light that shelters" fiction. Its shape is a many-pointed star, not a disc |
 | Crane Hall, Taproot, Lens Garden | Tier-3 structures | Plain words and compounds; no known building of these names in the reference games |
 
-Ability names (Weld, Brace, Broadside, Field Dock, Quickening, Rotsap, Burrs, Shed Thorns, Drain, Refrain, Shatter
+Ability names (Weld, Brace, Broadside, Field Dock, Sapflow, Rotsap, Burrs, Shed Thorns, Drain, Refrain, Shatter
 Tone, Ring, Covering Light, Flare) are plain descriptive words. None of the ability names on the genre study's
 do-not-copy list appears.
 

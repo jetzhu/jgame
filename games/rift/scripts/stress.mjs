@@ -29,7 +29,7 @@
 // --casters N (with --roster deep, Deep Tier M4): every seat also gets N support casters of its faction (inside the
 // supply cap, full energy) in its army, and from the first tick every seat sends one cast of its aimed spell every 20
 // ticks (all its casters named: the sim picks the nearest ready one) at a point 4 tiles ahead of its casters (towards
-// the map centre, turning round by a tile), so Brace, Rotsap and Shatter Tone land in the clash and their statuses, Weld, Refrain and Quickening all run.
+// the map centre, turning round by a tile), so Brace, Rotsap and Shatter Tone land in the clash and their statuses, Weld, Refrain and Sapflow all run.
 // The per-tick counters add statuses (units under any status) and casts.
 // --no-prof leaves the phase hook and the counters off (a copy without them measures without them anyway): use it for
 // every speed comparison against code older than the hook, or the hook's own cost counts against the new code.

@@ -9,7 +9,7 @@
 // the rail's ⋯ popover on short screens.
 import { TYPES, UPGRADES, UP_KEYS, ABILITIES, STATUSES, MAX_SUPPLY } from '../sim/data.js';
 import { TILE, TPS } from '../sim/math.js';
-import { pulseDots } from '../sim/game.js';
+import { pulseDots, armorOf } from '../sim/game.js';
 import { iconURL, actionIconURL } from './render.js';
 import { cardSlots, armorName, salvagePlan, salvageWords, traitsOf } from './card.js';
 import { input, layoutClass } from './input-mode.js';
@@ -43,30 +43,43 @@ export const DESC = {
   l_hub: 'Main base. Forms Motes; workers drop off resources here. +15 supply.',
   f_supply: '+10 supply.', t_supply: '+10 supply.', l_supply: '+10 supply.',
   f_extract: 'Build on a flux vent so workers can gather flux.', t_extract: 'Build on a flux vent so workers can gather flux.', l_extract: 'Build on a flux vent so workers can gather flux.',
-  f_barracks: 'Trains Riflemen and Grenadiers.', f_armory: 'Researches weapon and armor upgrades (in Deep Tier also Long Barrels and Afterburners). Unlocks Grenadiers.', f_foundry: 'Builds Walkers.', f_airstrip: 'Builds Hawks.', f_turret: 'Defensive tower that hits ground and air.',
-  t_den: 'Spawns Skitters and Spitters.', t_pool: 'Evolves weapon and carapace upgrades (in Deep Tier also Wing Membranes). Unlocks Spitters.', t_pit: 'Grows Thrashers.', t_spire: 'Grows Wasps.', t_spine: 'Defensive spine that hits ground and air. Regenerates.',
-  l_sanctum: 'Forms Wardens and Lancers.', l_archive: 'Researches weapon and shield upgrades (in Deep Tier also Resonant Shields). Unlocks Lancers.', l_resonator: 'Forms Striders.', l_skyloom: 'Forms Gliders.', l_obelisk: 'Defensive obelisk that hits ground and air.',
+  f_barracks: 'Trains Riflemen and Grenadiers (in Deep Tier also Fitters, once an Armory stands).', f_armory: 'Researches weapon and armor upgrades (in Deep Tier also Long Barrels and Afterburners). Unlocks Grenadiers (in Deep Tier also Fitters).', f_foundry: 'Builds Walkers.', f_airstrip: 'Builds Hawks.', f_turret: 'Defensive tower that hits ground and air.',
+  t_den: 'Spawns Skitters and Spitters (in Deep Tier also Grafters, once a Mutation Pool stands).', t_pool: 'Evolves weapon and carapace upgrades (in Deep Tier also Wing Membranes). Unlocks Spitters (in Deep Tier also Grafters).', t_pit: 'Grows Thrashers.', t_spire: 'Grows Wasps.', t_spine: 'Defensive spine that hits ground and air. Regenerates.',
+  l_sanctum: 'Forms Wardens and Lancers (in Deep Tier also Cantors, once an Archive stands).', l_archive: 'Researches weapon and shield upgrades (in Deep Tier also Resonant Shields and Deep Chorus). Unlocks Lancers (in Deep Tier also Cantors).', l_resonator: 'Forms Striders.', l_skyloom: 'Forms Gliders.', l_obelisk: 'Defensive obelisk that hits ground and air.',
   // Deep Tier (docs/ADVANCED.md 4): the tier-3 structures; the Crane Hall builds Dockbarges in a later update
   f_crane: 'Deep Tier. Heavy fabrication hall: unlocks Weapons and Armor III at the Armory.',
   t_taproot: 'Deep Tier. Old roots grown down to deep flux: unlocks Weapons and Carapace III, evolves Bark Hide. Regenerates.',
   l_lens: 'Deep Tier. A ring of lenses round a floating core: unlocks Weapons and Shell III, researches Skysail Facets.',
-  // Deep Tier support casters (4.1-4.3, milestone M4)
-  f_fitter: 'Deep Tier. Field fitter with a welding rig: welds your machines back together on its own, and Brace (Q) halves blast damage in an area.',
-  t_grafter: 'Deep Tier. Gardener-beast: Thornkin near it heal faster, and Rotsap (Q) softens enemy armour and spoils their repairs. Regenerates.',
-  l_cantor: 'Deep Tier. Crystal singer: re-tunes the shields of your units on its own, and Shatter Tone (Q) cracks enemies so they cannot heal.',
+  // Deep Tier support casters (4.1-4.3, milestone M4): the aimed spell only; the card's trait line describes the
+  // automatic ability, and a longer text would push the panel past its height at 1024 px (M4 review)
+  f_fitter: 'Deep Tier. Field fitter with a welding rig and a crane arm: Brace (Q) halves blast damage in an area.',
+  t_grafter: 'Deep Tier. Gardener-beast: Rotsap (Q) softens enemy armor and spoils their repairs. Regenerates.',
+  l_cantor: 'Deep Tier. Crystal singer: Shatter Tone (Q) cracks enemies so they cannot heal.',
 };
-/** the statuses on an entity now with seconds left, for the info card: [[name, seconds]] (docs/ADVANCED.md 3.6) */
+/** the statuses on an entity now with seconds left, for the info card: [[name, seconds]] (docs/ADVANCED.md 3.6).
+ *  Mending is left out (3.6 "shown as: none"): it comes from an aura and is renewed every half second, so its
+ *  countdown would always read 1 s, and the Grafter's trait line already says what it does */
+const CARD_STATUSES = Object.keys(STATUSES).filter((k) => k !== 'mend');
 export function statusList(e, game) {
   const out = [];
-  for (const k of Object.keys(STATUSES)) {
+  for (const k of CARD_STATUSES) {
     const until = e[STATUSES[k].field] || 0;
     if (until > game.tick) out.push([STATUSES[k].name, Math.ceil((until - game.tick) / TPS)]);
   }
   return out;
 }
+/** the card's armour figure: the type's with the owner's research and Armor level; while Rotted (3.6) the armour a
+ *  hit meets now (the sim's armorOf) in bold, with the usual figure beside it: "Armor <b>0</b> (2, Rotted)" */
+export function armorHTML(game, e) {
+  const T = TYPES[e.t], E = e.T || T;
+  const owner = e.owner >= 0 ? game.players[e.owner] : null;
+  const armor = E.armor + (T.kind === 'unit' && owner ? owner.up.a : 0);
+  const now = e.T ? armorOf(game, e) : armor;
+  return now < armor ? `Armor <b>${now}</b> (${armor}, Rotted)` : `Armor <b>${armor}</b>`;
+}
 /** the M4 part of an entity's signature (energy, ready ticks, wind-up, statuses): '' for everything without them */
 export function abilitySig(e, game) {
-  if (!e.en && !e.ready && !e.castAt && !e.slowUntil && !e.braceUntil && !e.rotUntil && !e.searUntil && !e.mendUntil) return '';
+  if (!e.en && !e.ready && !e.castAt && !e.slowUntil && !e.braceUntil && !e.rotUntil && !e.searUntil) return '';
   return `${e.en}:${e.ready ? Object.values(e.ready).map((t) => Math.max(0, Math.ceil((t - game.tick) / TPS))).join(',') : ''}:${e.castAt ? 1 : 0}:${statusList(e, game).map((s) => s.join('')).join(',')}`;
 }
 
@@ -132,8 +145,7 @@ export function entityCardHTML(e, game, seat, { queue = false, portrait = 96 } =
     html += `</div>`;
     const up = owner ? owner.up : { w: 0, a: 0 };
     const E = e.T || T; // the effective type: the owner's research included (docs/ADVANCED.md 3.1)
-    const armor = E.armor + (T.kind === 'unit' ? up.a : 0);
-    html += `<div class="stat">Armor <b>${armor}</b>`;
+    html += `<div class="stat">${armorHTML(game, e)}`;
     if (E.weapon) {
       const w = E.weapon;
       html += ` · Damage <b>${w.dmg + w.up * up.w}</b>${bonusText(w.bonus)}${w.splash ? ' splash' : ''} · Range <b>${tilesText(w.range)}</b> · ${w.air && w.ground ? 'ground & air' : w.air ? 'air' : 'ground'}`;
@@ -145,7 +157,8 @@ export function entityCardHTML(e, game, seat, { queue = false, portrait = 96 } =
     // Deep Tier casters (docs/ADVANCED.md 3.4, 8.1): energy for own units, the automatic abilities as trait lines, and
     // the statuses on anything seen
     if (E.energy && e.owner === seat) html += `<div class="stat energy">Energy <b>${e.en}</b> / ${E.energy.max}${e.castAt ? ' · casting' : ''}</div>`;
-    for (const A of traitsOf(e.t)) html += `<div class="stat trait" title="${esc(A.desc)}"><b>${A.name}</b>: ${esc(A.desc)}</div>`;
+    const traits = traitsOf(e.t);
+    for (const A of traits) html += `<div class="stat trait" title="${esc(A.desc)}"><b>${A.name}</b>: ${esc(A.desc)}</div>`;
     const sts = statusList(e, game);
     if (sts.length) html += `<div class="stat status">${sts.map(([n, s]) => `<b>${n}</b> ${s} s`).join(' · ')}</div>`;
     if (e.carry) html += `<div class="stat">Carrying ${e.carry} ${e.carryKind === 1 ? 'ore' : 'flux'}</div>`;
@@ -172,7 +185,8 @@ export function entityCardHTML(e, game, seat, { queue = false, portrait = 96 } =
       });
       html += `</div>`;
     }
-    if ((T.desc || DESC[e.t]) && !tight) html += `<div class="desc">${DESC[e.t] || ''}</div>`;
+    // with trait lines the description gets one line (ellipsis) in the panel, so nothing is cut mid-line (style.css)
+    if ((T.desc || DESC[e.t]) && !tight) html += `<div class="desc${traits.length ? ' one' : ''}">${DESC[e.t] || ''}</div>`;
   }
   html += `</div></div>`;
   return html;

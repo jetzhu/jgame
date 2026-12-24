@@ -1,5 +1,5 @@
 // Abilities (docs/ADVANCED.md 3.4-3.8, milestone M4): energy, the `cast` command and order (smart cast, queueing,
-// the wind-up and its re-check, events inside the step), automatic abilities on their cooldown, the Quickening aura,
+// the wind-up and its re-check, events inside the step), automatic abilities on their cooldown, the Sapflow aura,
 // the statuses (Slow, Braced, Rotted, Seared, Mend), Deep Chorus, and the support casters on patrol and guard.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -349,7 +349,7 @@ test('Refrain: 15 shields every 3 s to the unit (not itself) missing the largest
   assert.ok(collect(g, sec(3) + 1, 'heal').every((e) => e.tid !== c.id), 'never itself');
 });
 
-test('Quickening: own Thornkin units within 3 tiles Mend 1 hp/s on top of regeneration; two Grafters do not add up', () => {
+test('Sapflow: own Thornkin units within 3 tiles Mend 1 hp/s on top of regeneration; two Grafters do not add up', () => {
   const { g, X, Y } = lab(['thorn', 'forge']);
   const gr = unit(g, 't_grafter', 0, X, Y);
   const th = unit(g, 't_ravager', 0, X + 2, Y);
@@ -440,7 +440,7 @@ test('guard: a caster heals its ward first, and never chases enemies', () => {
 
 test('the computer casts only at what its own units see: unseen enemies next to a seen pair do not count', () => {
   for (const level of ['normal', 'hard']) {
-    const shatterCast = (seer) => {
+    const shatterCast = (seer, site = false) => {
       const g = createGame({ seed: 3, map: 'winds', tech: 'deep', players: [{ name: 'A', faction: 'lumen', team: 0, ai: level }, { name: 'B', faction: 'thorn', team: 1 }] });
       const a = arena(g);
       const X = a.tx + 1, Y = a.ty + 6;
@@ -450,6 +450,8 @@ test('the computer casts only at what its own units see: unseen enemies next to 
       for (const dy of [0, 1]) unit(g, 't_spitter', 1, X + 9, Y + dy);
       for (const dy of [-1, 0, 1]) unit(g, 't_spitter', 1, X + 10, Y + dy);
       if (seer) unit(g, 'l_warden', 0, X + 12, Y);
+      // a Beacon site (sight 11, but 4 while it is built, as the fog draws it) 7 tiles from the far three
+      if (site) building(g, 'l_hub', 0, X + 1, Y + 2, false);
       _test.recount(g);
       for (let i = 0; i < 40; i++) { step(g); if (pendingCast(c, 'shatter') || c.castAt) return true; }
       return false;
@@ -457,6 +459,143 @@ test('the computer casts only at what its own units see: unseen enemies next to 
     // Normal casts at 4 or more armed enemies, Hard at 2 or more worth 250: the seen pair alone is not enough for
     // Normal, and for Hard the point it picks must lie on a seen unit; with a Warden that sees the far three, both cast
     if (level === 'normal') assert.equal(shatterCast(false), false, 'Normal: only the seen pair counts (2 < 4)');
+    // a structure under construction sees 4 tiles (the player's fog, sightOf), not its finished sight
+    if (level === 'normal') assert.equal(shatterCast(false, true), false, 'Normal: a Beacon site does not see the far three');
     assert.equal(shatterCast(true), true, `${level}: with the far three in sight it casts`);
   }
+});
+
+// ---------------------------------------------------------------- M4 review fixes
+
+test('the computer: two casters never spend a spell on an area another cast of it already takes (pending or this think)', () => {
+  for (const level of ['normal', 'hard']) {
+    const g = createGame({ seed: 3, map: 'winds', tech: 'deep', players: [{ name: 'A', faction: 'lumen', team: 0, ai: level }, { name: 'B', faction: 'thorn', team: 1 }] });
+    const a = arena(g);
+    const X = a.tx + 1, Y = a.ty + 6;
+    const cs = [unit(g, 'l_cantor', 0, X, Y), unit(g, 'l_cantor', 0, X, Y + 1)];
+    for (const c of cs) c.en = 150;
+    // one tight group of five Spitters in sight: one Shatter Tone covers it
+    for (const [dx, dy] of [[0, 0], [0, 1], [1, 0], [1, 1], [0, -1]]) unit(g, 't_spitter', 1, X + 6 + dx, Y + dy);
+    for (const e of g.ents) if (e.owner === 1 && e.orders) { e.orders.push({ k: 'hold' }); }
+    _test.recount(g);
+    const casts = [];
+    for (let i = 0; i < 60; i++) {
+      step(g);
+      for (const c of cs) { const o = c.orders.find((q) => q.k === 'cast'); if (o && !casts.some((k) => k.o === o)) casts.push({ c: c.id, o }); }
+    }
+    assert.ok(casts.length >= 1, `${level}: casts once`);
+    for (let i = 1; i < casts.length; i++) {
+      for (let j = 0; j < i; j++) {
+        const d = Math.hypot(casts[i].o.x - casts[j].o.x, casts[i].o.y - casts[j].o.y);
+        assert.ok(d > ABILITIES.shatter.radius, `${level}: two casts ${Math.round(d / TILE * 10) / 10} tiles apart on one group`);
+      }
+    }
+  }
+});
+
+test('Hard unit tactics leave a caster with a cast alone, keep casters out of focus fire, and let a hurt one walk out', async () => {
+  const { newAi, tacticsOnly } = await import('../src/sim/ai.js');
+  const setup = () => {
+    const { g, X, Y } = lab(['lumen', 'thorn']);
+    const ai = newAi('hard', 1, 0);
+    Object.assign(ai.mem, { init: true, mode: 'attack', tx: (X + 14) * TILE, ty: Y * TILE, rx: X * TILE, ry: Y * TILE, st: 0, pend: [] });
+    // an army for the caster to belong to, and three Spitters in reach
+    for (let i = 0; i < 4; i++) unit(g, 'l_warden', 0, X + 1, Y + i);
+    const c = unit(g, 'l_cantor', 0, X, Y + 3);
+    const foes = [0, 1, 2].map((i) => unit(g, 't_spitter', 1, X + 4, Y + 2 + i));
+    return { g, X, Y, ai, c, foes };
+  };
+  // 1. in its wind-up and shot at: the cast stays
+  {
+    const { g, ai, c, foes } = setup();
+    cmd(g, 0, { t: 'cast', ids: [c.id], ab: 'shatter', x: foes[1].x, y: foes[1].y });
+    for (let i = 0; i < 3 && !c.castAt; i++) step(g);
+    assert.ok(c.castAt, 'winding up');
+    const o = c.orders[0];
+    c.lastHit = g.tick;
+    step(g);
+    const sent = [];
+    tacticsOnly(g, 0, ai, (k) => { sent.push(k); applyCommand(g, 0, k); });
+    assert.ok(c.orders.includes(o) && c.castAt, `cast kept (${JSON.stringify(sent.filter((k) => k.ids.includes(c.id)))})`);
+  }
+  // 2. in a fight without a cast: no focus-fire order for the caster
+  {
+    const { g, ai, c } = setup();
+    c.lastHit = g.tick;
+    step(g);
+    const sent = [];
+    tacticsOnly(g, 0, ai, (k) => sent.push(k));
+    assert.ok(!sent.some((k) => k.t === 'attack' && k.target && k.ids.includes(c.id)), 'no focus fire for a caster');
+  }
+  // 3. badly hurt under fire (a Cantor heals by its shields): it walks out with the move of the retreat
+  {
+    const { g, ai, c } = setup();
+    c.hp = 10; c.sh = 0; c.lastHit = g.tick;
+    for (let i = 0; i < 20; i++) step(g);
+    c.hp = 10; c.sh = 0; c.lastHit = g.tick;
+    const sent = [];
+    tacticsOnly(g, 0, ai, (k) => sent.push(k));
+    assert.ok(sent.some((k) => k.t === 'move' && k.ids.includes(c.id)) && ai.mem.rt[c.id] !== undefined, `retreat (${JSON.stringify(sent)})`);
+  }
+});
+
+test('cast order: a wind-up left behind by orders cleared elsewhere never lets the next cast skip its walk', () => {
+  const { g, X, Y } = lab();
+  const f = unit(g, 'f_fitter', 0, X, Y); f.en = 150;
+  const r = unit(g, 'f_rifle', 0, X + 2, Y);
+  cmd(g, 0, { t: 'cast', ids: [f.id], ab: 'brace', x: r.x, y: r.y });
+  for (let i = 0; i < 3 && !f.castAt; i++) step(g);
+  assert.ok(f.castAt);
+  f.orders.length = 0; f.target = 0; // what a governor's or an automation's direct clear does
+  run(g, 40);
+  const far = unit(g, 'f_rifle', 0, X + 14, Y);
+  cmd(g, 0, { t: 'cast', ids: [f.id], ab: 'brace', x: far.x, y: far.y, q: true });
+  step(g);
+  assert.equal(far.braceUntil, 0, 'no cast from 14 tiles');
+  run(g, 200, () => far.braceUntil > 0);
+  assert.ok(far.braceUntil > 0 && Math.hypot(f.x - far.x, f.y - far.y) <= ABILITIES.brace.range + TILE, 'cast after the walk');
+});
+
+test('cast order: pushed out of range during the wind-up, the caster walks back and winds up again (nothing paid)', () => {
+  const { g, X, Y } = lab();
+  const f = unit(g, 'f_fitter', 0, X, Y); f.en = 150;
+  const r = unit(g, 'f_rifle', 0, X + 6, Y);
+  cmd(g, 0, { t: 'cast', ids: [f.id], ab: 'brace', x: r.x, y: r.y });
+  for (let i = 0; i < 3 && !f.castAt; i++) step(g);
+  assert.ok(f.castAt);
+  f.x -= 3 * TILE; // a blast or a crowd pushes it 3 tiles back
+  run(g, 200, () => !f.castAt);
+  assert.equal(f.en >= 75 && r.braceUntil === 0, true, 'not cast from out of range');
+  run(g, 300, () => r.braceUntil > 0);
+  assert.ok(r.braceUntil > 0, 'cast once back in range');
+});
+
+test('cast command: says why when every caster already holds that cast, or the queue is full', () => {
+  const { g, X, Y } = lab();
+  const f = unit(g, 'f_fitter', 0, X, Y); f.en = 150;
+  const r = unit(g, 'f_rifle', 0, X + 9, Y);
+  cmd(g, 0, { t: 'cast', ids: [f.id], ab: 'brace', x: r.x, y: r.y });
+  g.events.length = 0;
+  cmd(g, 0, { t: 'cast', ids: [f.id], ab: 'brace', x: r.x, y: r.y, q: true });
+  assert.deepEqual(evs(g, 'err').map((e) => e.msg), ['Already casting']);
+  const f2 = unit(g, 'f_fitter', 0, X, Y + 2); f2.en = 150;
+  for (let i = 0; i < 16; i++) cmd(g, 0, { t: 'move', ids: [f2.id], x: at(X + (i % 3)), y: at(Y + 2), q: true });
+  g.events.length = 0;
+  cmd(g, 0, { t: 'cast', ids: [f2.id], ab: 'brace', x: r.x, y: r.y, q: true });
+  assert.deepEqual(evs(g, 'err').map((e) => e.msg), ['Too many orders']);
+});
+
+test('the info card: a Rotted unit or structure shows the armour a hit meets now; Mending (an aura) is never listed', async () => {
+  const { armorHTML, statusList } = await import('../src/client/hud.js');
+  const { g, X, Y } = lab();
+  const w = unit(g, 'f_walker', 0, X, Y);
+  const t = building(g, 'f_turret', 0, X + 4, Y);
+  const base = TYPES.f_walker.armor;
+  assert.equal(armorHTML(g, w), `Armor <b>${base}</b>`);
+  w.rotUntil = t.rotUntil = g.tick + sec(10);
+  assert.equal(armorHTML(g, w), `Armor <b>${Math.max(0, base - 2)}</b> (${base}, Rotted)`);
+  assert.equal(armorHTML(g, t), `Armor <b>${Math.max(0, TYPES.f_turret.armor - 2)}</b> (${TYPES.f_turret.armor}, Rotted)`);
+  const th = unit(g, 't_spitter', 1, X, Y + 4);
+  th.mendUntil = g.tick + AURA_LIFE; th.mendAmt = 1; th.searUntil = g.tick + sec(10);
+  assert.deepEqual(statusList(th, g), [['Seared', 10]]);
 });

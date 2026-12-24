@@ -238,7 +238,7 @@ export function dropAuto(game, seat) {
     const rest = e.orders.filter((o) => o.k !== 'patrol' && o.k !== 'guard' && !o.auto);
     e.orders.length = 0;
     for (const o of rest) e.orders.push(o);
-    if (e.orders[0] !== first) { e.target = 0; e.arrived = false; e.stuck = 0; if (!e.orders.length) { e.anchorX = e.x; e.anchorY = e.y; } }
+    if (e.orders[0] !== first) { e.target = 0; e.arrived = false; e.stuck = 0; if (e.castAt) e.castAt = 0; if (!e.orders.length) { e.anchorX = e.x; e.anchorY = e.y; } }
   }
   if (pl.open) pl.open = 0;
   sweepRoutes(game);

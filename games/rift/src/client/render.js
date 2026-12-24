@@ -350,14 +350,15 @@ export class Renderer {
     for (const [e, x, y] of air) drawAirShadow(ctx, e, TYPES[e.t], S(x), Sy(y), zu);
     for (const [e, x, y] of air) this.drawEntity(ctx, e, S(x), Sy(y) - z * 0.5, z, now);
     this.effects.draw(ctx, S, Sy, z, now, true, game.players);
+    // every drawn entity once more, for the passes below (one list, built once per frame)
+    const all = ground.concat(air);
     // Deep Tier casters (casting.js): status overlays, casts winding up, selected aura carriers' radius. Classic
     // games never have them, so they skip the pass
     if (game.tech === 'deep') {
-      const all = ground.concat(air);
       this.castStat = { statuses: drawStatuses(ctx, all, game, S, Sy, zu, far, z * 0.5), ...drawCasts(ctx, game, all, view, S, Sy, z, visibleAt) };
     }
     // health bars
-    for (const [e, x, y] of ground.concat(air)) {
+    for (const [e, x, y] of all) {
       const T = TYPES[e.t];
       if (T.kind === 'resource') continue;
       const show = view.sel.has(e.id) || view.hover === e.id || e.hp < T.hp || (T.shields && e.sh < T.shields) || view.showBars;
@@ -367,7 +368,7 @@ export class Renderer {
     // Base Autonomy marks: their own pass, only while some seat has a governed base (every tag needs one), so the
     // bar loop above stays as it was for games without Autonomy
     if (game.players.some((p) => p.govs)) {
-      for (const [e, x, y] of ground.concat(air)) {
+      for (const [e, x, y] of all) {
         if (!e.gov || e.owner < 0 || !(view.showAll || e.owner === view.seat || (view.allies && view.allies.has(e.owner)))) continue;
         const T = TYPES[e.t];
         const show = view.sel.has(e.id) || view.hover === e.id || e.hp < T.hp || (T.shields && e.sh < T.shields) || view.showBars;

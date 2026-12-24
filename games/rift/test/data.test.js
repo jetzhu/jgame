@@ -92,6 +92,8 @@ test('costs, hp, times and other numbers are integers in sane ranges', () => {
       assert.ok(posInt(T.radius) && (T.air ? T.radius <= 256 : T.radius <= 192), `${id} radius`);
       assert.ok(natInt(T.limit) && typeof T.trainable === 'boolean' && typeof T.support === 'boolean' && typeof T.close === 'boolean', `${id} flags`);
       assert.ok(Array.isArray(T.abilities) && T.abilities.every((a) => Object.hasOwn(ABILITIES, a)), `${id} abilities`);
+      // hashGame mixes ready ticks under tags 0x3111 + i, and 0x3114 is the wind-up's: at most 3 abilities per type
+      assert.ok(T.abilities.length <= 3, `${id}: more than 3 abilities would share hash tag 0x3114 with castAt`);
       if (T.energy) assert.ok(posInt(T.energy.max) && natInt(T.energy.start) && T.energy.start <= T.energy.max && posInt(T.energy.every), `${id} energy`);
       if (T.mode) {
         const M = TYPES[T.mode.to];

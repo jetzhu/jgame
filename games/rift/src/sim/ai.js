@@ -13,7 +13,7 @@
 // A governor's ctx carries lv.layers ('def': a producer and towers only), face (the tower side: the nearest known
 // enemy), area (a placement filter: inside the base) and paid (pending builds are already held back by the money
 // view). The computer's presets have none of these, so each seam costs it one falsy check.
-import { TYPES, FACTIONS, UPGRADES, ABILITIES, MAX_SUPPLY, hasTech, upgradeAt, upgradeTier } from './data.js';
+import { TYPES, FACTIONS, UPGRADES, ABILITIES, MAX_SUPPLY, hasTech, upgradeAt, upgradeTier, sightOf } from './data.js';
 import { TILE, TPS, isqrt, dist2, rint, sec, scaleTo, makeRng, clamp } from './math.js';
 import { nearestWalkable, walkAt, lineWalkable } from './path.js';
 // game.js imports this module; these bindings are only used inside functions (ESM cycle is safe).
@@ -1333,7 +1333,8 @@ function support(ctx) {
   const groups = new Map(); // snapped point -> caster ids (one command per point, in caster id order)
   for (const c of S.casters) {
     const o = c.orders[0];
-    if (o && o.k === 'cast') { if (m.sp && m.sp[c.id] !== undefined) sp[c.id] = m.sp[c.id]; continue; }
+    // a cast to make, or (Hard) walking out of the fight to heal: left alone, its snapped point kept
+    if ((o && o.k === 'cast') || healing(m, c)) { if (m.sp && m.sp[c.id] !== undefined) sp[c.id] = m.sp[c.id]; continue; }
     let n = 0, sx = 0, sy = 0;
     for (const u of S.army) if (!TYPES[u.t].support && dist2(u.x, u.y, c.x, c.y) <= T2(14)) { n++; sx += u.x; sy += u.y; }
     if (!n) for (const u of S.army) if (!TYPES[u.t].support) { n++; sx += u.x; sy += u.y; }
@@ -1365,7 +1366,7 @@ function seenBySeat(ctx, e, vis) {
   const tx = Math.floor(e.x / TILE), ty = Math.floor(e.y / TILE);
   nearby(game, e.x, e.y, 12 * TILE, (o) => {
     if (v || o.owner !== seat || o.dead) return;
-    const r = o.T.sight || 0, dx = Math.floor(o.x / TILE) - tx, dy = Math.floor(o.y / TILE) - ty;
+    const r = sightOf(o), dx = Math.floor(o.x / TILE) - tx, dy = Math.floor(o.y / TILE) - ty;
     if (dx * dx + dy * dy <= r * r + r) v = true;
   });
   vis.set(e.id, v);
@@ -1384,7 +1385,7 @@ function castWorth(game, A, e) {
 }
 
 /** the point caster c aims spell A at, or null (see the section comment) */
-function castPoint(ctx, c, A, vis) {
+function castPoint(ctx, c, A, vis, claimed) {
   const { game, seat, lv, S } = ctx;
   const tick = game.tick, field = castField(A), own = A.who === 'ownForgeGround';
   const reach = A.range + CAST_LOOK;
@@ -1399,7 +1400,8 @@ function castPoint(ctx, c, A, vis) {
       if (!affects(game, seat, A, u) || dist2(u.x, u.y, c.x, c.y) > look * look) continue;
       let under = false;
       for (const f of blasts) {
-        if (lv.casts === 2 ? f.target === u.id : gap(f, u) <= f.T.weapon.range + TILE) { under = true; break; }
+        // Hard: aimed at it and already fired (reloading), what a player sees as an attack line; Normal: in its reach
+        if (lv.casts === 2 ? f.target === u.id && f.cd > 0 : gap(f, u) <= f.T.weapon.range + TILE) { under = true; break; }
       }
       pool.push([u, under]);
     }
@@ -1409,13 +1411,16 @@ function castPoint(ctx, c, A, vis) {
       pool.push([f, true]);
     }
   }
+  // inside an area another cast of this spell by the seat already takes (pending, or chosen earlier in this think)
+  const taken = (x, y, pad) => claimed.some(([cx, cy]) => isqrt(dist2(x, y, cx, cy)) - pad <= A.radius);
   let best = null, bs = 0, bid = 0;
   for (const [p, cand] of pool) {
-    if (!cand || dist2(p.x, p.y, c.x, c.y) > reach * reach) continue;
+    if (!cand || dist2(p.x, p.y, c.x, c.y) > reach * reach || taken(p.x, p.y, 0)) continue;
     let n = 0, score = 0;
     for (const [v] of pool) {
       if (v[field] > tick + CAST_FRESH) continue;
       if (isqrt(dist2(v.x, v.y, p.x, p.y)) - TYPES[v.t].radius > A.radius) continue;
+      if (taken(v.x, v.y, TYPES[v.t].radius)) continue;
       n++;
       score += castWorth(game, A, v);
     }
@@ -1437,12 +1442,19 @@ function casting(ctx) {
     if (m.ca && tick - m.ca < sec(8)) return;
   }
   const vis = new Map();
+  // the areas the seat's casts already take, per spell: its casters' pending casts, then each cast chosen below, so
+  // two casters (or a second think during a wind-up) never spend energy on the same units
+  const claimed = {};
+  for (const c of S.casters) for (const o of c.orders) if (o.k === 'cast') (claimed[o.ab] ||= []).push([o.x, o.y]);
   for (const c of S.casters) {
+    if (healing(m, c)) continue; // (Hard) walking out of the fight to heal
     for (const ab of TYPES[c.t].abilities) {
       const A = ABILITIES[ab];
       if (A.kind !== 'point' || pendingCast(c, ab) || castBlock(game, seat, c, ab, c.x, c.y)) continue;
-      const p = castPoint(ctx, c, A, vis);
+      const cl = claimed[ab] ||= [];
+      const p = castPoint(ctx, c, A, vis, cl);
       if (!p) continue;
+      cl.push(p);
       ctx.issue({ t: 'cast', ids: [c.id], ab, x: p[0], y: p[1] });
       if (lv.casts === 1) { m.ca = tick; return; }
     }
@@ -1597,6 +1609,8 @@ function tactics(ctx) {
   const leave = [], fix = [], aside = [];
   for (const u of S.army) {
     if (healing(m, u) || (u.orders.length && u.orders[0].k === 'move')) continue; // walking out (step aside, regroup)
+    // a support caster (Deep Tier) with a cast to make is left alone: any order would drop the cast and its wind-up
+    if (F[u.t].support && u.orders.some((o) => o.k === 'cast')) continue;
     const cur = curTarget(u);
     if (!cur && tick - u.lastHit >= sec(2)) continue; // not in a fight
     const U = TYPES[u.t], w = u.T.weapon, fu = F[u.t];
@@ -1695,7 +1709,8 @@ function tactics(ctx) {
       }
     }
 
-    // 1-2. focus fire
+    // 1-2. focus fire; never for a support caster, which support() keeps behind the army (docs/ADVANCED.md 7.1)
+    if (fu.support) continue;
     const list = armed.length ? armed : workers;
     if (!list.length) continue;
     const strong = mine * 10 >= theirs * 15;
@@ -1729,15 +1744,18 @@ function tactics(ctx) {
     issue({ t: 'attack', ids, target: tid });
     issue({ t: 'attack', ids, x: ox, y: oy, q: true });
   }
+  // the moves of this pass (step aside, retreat) reach support casters too (supportIssue passes army position orders
+  // over them, so these go out unfiltered); their attack-move back does not: support() walks them back to the army
+  const move = ctx.issue0 || issue;
   for (const [u, [kx, ky]] of aside) {
-    issue({ t: 'move', ids: [u.id], x: kx, y: ky });
+    move({ t: 'move', ids: [u.id], x: kx, y: ky });
     issue({ t: 'attack', ids: [u.id], x: ox, y: oy, q: true });
   }
   for (const [u, h] of fix) {
     // just in front of the base, on the machine's side
     const [vx, vy] = scaleTo(u.x - h.x, u.y - h.y, 4 * TILE);
     const n = nearestWalkable(game.P, Math.floor((h.x + vx) / TILE), Math.floor((h.y + vy) / TILE), 4);
-    if (n) { issue({ t: 'move', ids: [u.id], x: n[0] * TILE + TILE / 2, y: n[1] * TILE + TILE / 2 }); m.rt[u.id] = tick; }
+    if (n) { move({ t: 'move', ids: [u.id], x: n[0] * TILE + TILE / 2, y: n[1] * TILE + TILE / 2 }); m.rt[u.id] = tick; }
   }
   if (leave.length) {
     // one shared point (one flow field): home's rally point, or 12 tiles from the fight towards it
@@ -1755,7 +1773,7 @@ function tactics(ctx) {
     const n = nearestWalkable(game.P, Math.floor(hx / (4 * TILE)) * 4 + 2, Math.floor(hy / (4 * TILE)) * 4 + 2, 6);
     if (n) {
       const ids = leave.map((u) => u.id);
-      issue({ t: 'move', ids, x: n[0] * TILE + TILE / 2, y: n[1] * TILE + TILE / 2 });
+      move({ t: 'move', ids, x: n[0] * TILE + TILE / 2, y: n[1] * TILE + TILE / 2 });
       for (const u of leave) m.rt[u.id] = tick;
     }
   }

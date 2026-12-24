@@ -10,11 +10,12 @@ import { affects, castBlock } from '../sim/abilities.js';
 /**
  * Status colours (8.4): checked against the player colours and the faction accents in test/palette.test.js. The
  * shape carries the meaning (colour-blind safe): Braced = two steel brackets at the flanks, Rotted = drips over the
- * head, Seared = a cracked spark, Slowed = chevrons under the feet, Mending = a small plus.
+ * head, Seared = a cracked spark, Slowed = chevrons under the feet. Mending is never drawn (3.6: "shown as: none"; a
+ * selected Grafter shows its aura ring instead): on a Thornkin army it would be on every unit near a Grafter.
  */
-export const STATUS_COLORS = { slow: '#a9b8d8', brace: '#9aa3ad', rot: '#8fa83a', sear: '#fff2b8', mend: '#cfeec0' };
-/** status order for drawing (and for the far-zoom rule: only Seared stays, as one bright dot) */
-export const STATUS_KEYS = Object.keys(STATUSES);
+export const STATUS_COLORS = { slow: '#a9b8d8', brace: '#9aa3ad', rot: '#8fa83a', sear: '#fff2b8' };
+/** the statuses drawn, in drawing order (and for the far-zoom rule: only Seared stays, as one bright dot) */
+export const STATUS_KEYS = Object.keys(STATUSES).filter((k) => k !== 'mend');
 /** the statuses on e now, in STATUS_KEYS order */
 export function statusesOf(e, tick) {
   const out = [];
@@ -75,10 +76,6 @@ export function statusSprite(k, r) {
   } else if (k === 'slow') {
     // two chevrons under the feet, pointing back
     for (const o of [0.95, 1.3]) both(() => { x.beginPath(); x.moveTo(m - rb * 0.45, m + rb * (o - 0.2)); x.lineTo(m, m + rb * o); x.lineTo(m + rb * 0.45, m + rb * (o - 0.2)); });
-  } else if (k === 'mend') {
-    // a small plus at the shoulder
-    const px = m - rb * 0.95, py = m - rb * 0.9, a = rb * 0.32;
-    both(() => { x.beginPath(); x.moveTo(px - a, py); x.lineTo(px + a, py); x.moveTo(px, py - a); x.lineTo(px, py + a); });
   }
   SPR.set(key, c);
   return c;
@@ -110,7 +107,7 @@ export function drawStatuses(ctx, list, game, S, Sy, zu, far, airLift) {
   const z = airLift * 2; // the tile scale (airLift is half a tile)
   const tick = game.tick;
   for (const [e, wx, wy] of list) {
-    if (!e.slowUntil && !e.braceUntil && !e.rotUntil && !e.searUntil && !e.mendUntil) continue;
+    if (!e.slowUntil && !e.braceUntil && !e.rotUntil && !e.searUntil) continue;
     const T = TYPES[e.t];
     if (T.kind === 'building') {
       // a structure shows only Rotted (Rotsap: weaker armour, repairs at half speed), one drip mark at the top of its

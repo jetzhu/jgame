@@ -206,29 +206,35 @@ const f_hawk = {
   },
 };
 
-// Deep Tier support (docs/ADVANCED.md 4.1, milestone M4): a stocky field fitter with a welding rig, its jointed
-// crane arm arching over the shoulder to a hot orange tip, a dark welding mask; far: a short body with one long arm
+// Deep Tier support (docs/ADVANCED.md 4.1, milestone M4): a stocky field fitter under a wide two-tank rig, with a
+// thick hazard-banded crane boom arching high over its left shoulder and reaching well past its head to a hot torch,
+// and a dark welding mask. The boom is the silhouette (M4 review: a Rifleman's body with a torch dot read as a
+// Rifleman), so it is drawn broad enough to survive the 32 px zoom and the far look
 const f_fitter = {
-  icon: 1.3, scale: 1.18, ext: 1.8, frames: 2, gait: 170, h: 0.8,
+  icon: 1.3, scale: 1.18, ext: 1.9, frames: 2, gait: 170, h: 0.8,
   draw(k, team, f) {
     const T = teamTone(team), A = accents(T);
     boots(k, f, 0.28, 0.2);
-    // rig on the back: a team-coloured frame with a squat gas cylinder across it
-    k.solid(pRect(-0.98, -0.5, 0.56, 1.0, 0.16), T, { R: 0.6, x: -0.7, gloss: 0.25 });
-    k.solid(pRect(-0.9, -0.36, 0.38, 0.72, 0.18), STEEL, { R: 0.45, x: -0.71, lift: 0.06, gloss: 0.4 });
-    k.stripes(pRect(-0.9, -0.08, 0.38, 0.16), A.hazard, DARK, 0.06);
+    // rig on the back: a wide team-coloured frame carrying two gas cylinders with hazard caps
+    k.solid(pRect(-1.1, -0.64, 0.68, 1.28, 0.18), T, { R: 0.7, x: -0.76, gloss: 0.25 });
+    for (const s of [-1, 1]) {
+      k.solid(pEll(-0.8, s * 0.32, 0.22, 0.22), STEEL, { R: 0.22, x: -0.8, y: s * 0.32, lift: 0.07, gloss: 0.45 });
+      k.solid(pEll(-0.8, s * 0.32, 0.11, 0.11), A.hazard, { R: 0.11, x: -0.8, y: s * 0.32, bev: 0.03 });
+    }
     // broad torso armour, wider than a rifleman's
     k.solid(pBlob([0.28, -0.25, 0.18, -0.64, -0.36, -0.68, -0.5, 0, -0.36, 0.68, 0.18, 0.64, 0.28, 0.25]), OLIVE_D, { R: 0.65, x: -0.08, lift: 0.06 });
     k.solid(pRect(-0.34, -0.36, 0.44, 0.72, 0.12), T, { R: 0.4, x: -0.12, bev: 0.05, gloss: 0.3 });
     k.groove(-0.12, -0.32, -0.12, 0.32, 0.035);
     k.rivet(-0.3, -0.5); k.rivet(-0.3, 0.5);
-    // the crane arm: from the rig over the left shoulder, a hazard-banded elbow, forward to the torch head
-    k.tube([-0.7, -0.3, -0.35, -0.78, 0.35, -0.82], 0.13, STEEL);
-    k.solid(pEll(-0.35, -0.78, 0.13, 0.13), A.hazard, { R: 0.13, x: -0.35, y: -0.78, bev: 0.04 });
-    k.tube([0.35, -0.82, 0.9, -0.48], 0.1, GUN);
-    k.solid(pRect(0.84, -0.6, 0.22, 0.24, 0.05), DARK, { R: 0.15, x: 0.95, y: -0.48 });
-    k.glow(1.12, -0.48, 0.34, HOT, 0.85);
-    k.glow(1.12, -0.48, 0.12, '#fff2c8', 1, true);
+    // the crane boom: thick and hazard-yellow from the rig high over the left shoulder, dark bands, a steel elbow,
+    // then the forearm reaching forward past the head to the torch
+    k.tube([-0.82, -0.42, -0.5, -1.0, 0.2, -1.12], 0.22, A.hazard);
+    for (const [bx, by] of [[-0.7, -0.68], [-0.18, -1.1]]) k.solid(pEll(bx, by, 0.09, 0.13), DARK, { R: 0.1, x: bx, y: by, bev: 0, ol: 0 });
+    k.solid(pEll(0.2, -1.12, 0.17, 0.17), STEEL, { R: 0.17, x: 0.2, y: -1.12, lift: 0.08, gloss: 0.5 });
+    k.tube([0.2, -1.12, 1.05, -0.72], 0.15, A.hazard);
+    k.solid(pRect(0.98, -0.86, 0.26, 0.28, 0.05), DARK, { R: 0.16, x: 1.1, y: -0.72 });
+    k.glow(1.28, -0.72, 0.4, HOT, 0.85);
+    k.glow(1.28, -0.72, 0.14, '#fff2c8', 1, true);
     // right arm with a rivet gun
     k.tube([0.0, 0.55, 0.36, 0.48, 0.7, 0.36], 0.15, OLIVE);
     k.tube([0.62, 0.36, 1.02, 0.36], 0.1, GUN, { cap: 'butt' });

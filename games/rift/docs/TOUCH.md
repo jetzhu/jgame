@@ -493,9 +493,11 @@ Touch has no hover cursor, so the confirmation must come after the tap:
   mode bar then reads "Brace: tap inside the ring to cast". A **second tap inside the ring** (the area, but never less
   than 22 px round its centre, half a 44 px target, `castTapRadius`) casts at the ring's centre; a tap outside
   **moves the ring**. ✕, Cancel on the rail, a second tap on the button or a two-finger tap cancel. With Queue on the
-  mode stays armed after a cast and the next ring starts fresh. The minimap takes a point cast in one tap. It does
-  not use Confirm orders (3.5): that gate is a setting, off by default, with a 40 px radius. Casts cost energy, not
-  resources, so they are not costly buttons (3.4); the second tap is the guard. With a mouse the mode bar shows too
+  mode stays armed after a cast and the next ring starts fresh. A tap on the minimap places (or moves) the ring and
+  centres the view on it; the cast is still the second tap, inside the ring on the map (the minimap is the least
+  precise input, so it never casts in one tap). It does not use Confirm orders (3.5): that gate is a setting, off by
+  default, with a 40 px radius. Casts cost energy, not resources, so they are not costly buttons (3.4); the second
+  tap is the guard. With a mouse the mode bar shows too
   ("Brace: click a point"); one left click casts, and Esc or a right click cancels (never a smart order).
 - **No hold with a mode armed** (2.3), so a careful finger that rests on the target still gives one order on release.
 - **Queue is always visible.** While Queue is on and no mode is armed, the mode bar reads "Queue on: orders line

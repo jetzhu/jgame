@@ -16,12 +16,13 @@ const at = (t) => t * TILE + TILE / 2;
  *  teams@saltire; patrol and patrol-far (patrol routes, guard tethers and an Engineer repair round, selected, live);
  *  autonomy and autonomy-far (Base Autonomy badges, the base-area ring and cog pips, live);
  *  game8 and game8-far (an 8-player game four minutes in, armies meeting in the middle; @map as for teams);
+ *  game8-classic (the same with the Classic roster only: the pre-Deep Tier unit count, for renderer comparisons);
  *  casters and casters-far (Deep Tier support units, docs/ADVANCED.md 4.1-4.3: per faction its caster, a cast
  *  winding up, units under every status, a selected Grafter's aura radius, the energy bars, a unit with two statuses
  *  and a Rotted tower; live) */
 export function gallerySession(scene) {
   const [name, mapArg] = scene.split('@');
-  if (name === 'game8' || name === 'game8-far') return game8(name === 'game8-far', mapArg);
+  if (name === 'game8' || name === 'game8-far' || name === 'game8-classic') return game8(name === 'game8-far', mapArg, name === 'game8-classic');
   const teams = name === 'teams' || name === 'teams-far';
   const setup = {
     seed: 7, map: teams ? mapArg || 'sluice' : scene === 'ash' ? 'crossing' : 'winds', tech: name.startsWith('casters') ? 'deep' : undefined,
@@ -127,7 +128,7 @@ export function gallerySession(scene) {
       cs[1].en = 100;
       cs[2].orders.push({ k: 'move', x: at(38), y: at(y + 2) });
       // own pack: every status once, a little hurt so the bars show
-      ['brace', 'rot', 'sear', 'slow', 'mend'].forEach((st, k) => {
+      ['brace', 'rot', 'sear', 'slow'].forEach((st, k) => {
         const u = _test.spawnUnit(g, line[f], row, at(45 + k * 1.2), at(y + (k % 2) * 1.2));
         u.orders.push({ k: 'hold' });
         u.hp = Math.floor(u.hp * 0.6);
@@ -135,12 +136,11 @@ export function gallerySession(scene) {
         if (st === 'rot') u.rotUntil = T0 + long;
         if (st === 'sear') u.searUntil = T0 + long;
         if (st === 'slow') { u.slowUntil = T0 + long; u.slowPct = 30; }
-        if (st === 'mend') { u.mendUntil = T0 + long; u.mendAmt = 2; }
       });
-      // two statuses on one unit (Rotted and Mending): still one overlay sprite
+      // two statuses on one unit (Rotted and Slowed): still one overlay sprite
       const two = _test.spawnUnit(g, line[f], row, at(51), at(y + 1.6));
       two.orders.push({ k: 'hold' });
-      two.rotUntil = two.mendUntil = T0 + long; two.mendAmt = 1;
+      two.rotUntil = two.slowUntil = T0 + long; two.slowPct = 25;
       // the enemy pack under the row's spell (the next faction's line units)
       for (let k = 0; k < 3; k++) {
         const u = _test.spawnUnit(g, line[FACS[(row + 1) % 3]], 3, at(51.5 + k * 1.1), at(y + 0.2));
@@ -310,7 +310,7 @@ export function gallerySession(scene) {
 
 /** game8: eight hard computers (factions in turn, every player colour) on an 8-player map build up for four minutes
  *  (a few seconds of work); then they hand over and every player sends a fresh army into the middle; runs live */
-function game8(far, map = 'meres') {
+function game8(far, map = 'meres', classic = false) {
   const setup = { seed: 11, map, players: COLORS.map((color, i) => ({ name: `P${i + 1}`, faction: FACS[i % 3], team: i, color, ai: 'hard' })) };
   const s = new LocalSession(setup, -1);
   const g = s.game;
@@ -319,7 +319,7 @@ function game8(far, map = 'meres') {
   g.players.forEach((p, seat) => {
     s.system({ t: 'human', seat });
     const a = (seat / 8) * Math.PI * 2, ax = cx + Math.cos(a) * 11, ay = cy + Math.sin(a) * 11;
-    const types = Object.values(TYPES).filter((T) => T.kind === 'unit' && T.faction === p.faction && !T.tags.includes('worker'));
+    const types = Object.values(TYPES).filter((T) => T.kind === 'unit' && T.faction === p.faction && !T.tags.includes('worker') && !(classic && T.deep));
     let n = 0;
     for (const T of types) for (let k = 0; k < 2; k++, n++) _test.spawnUnit(g, T.id, seat, at(ax + (n % 3) - 1), at(ay + Math.floor(n / 3) - 1));
   });

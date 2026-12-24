@@ -218,7 +218,7 @@ test('a Deep Tier game with every M3 research done and the tier-3 structures up 
   }
 });
 
-test('a Deep Tier fight casting every ability (Brace, Rotsap, Shatter Tone, Weld, Refrain, Quickening) replays identically and keeps integer state', () => {
+test('a Deep Tier fight casting every ability (Brace, Rotsap, Shatter Tone, Weld, Refrain, Sapflow) replays identically and keeps integer state', () => {
   // docs/ADVANCED.md 10.2: the determinism script casts every ability. Three armies with their support casters meet
   // in an open arena; every 40 ticks each seat casts its aimed spell with all its casters named (the sim picks one),
   // at the enemy's (Brace: its own) centre; Deep Chorus is researched for the Cantors

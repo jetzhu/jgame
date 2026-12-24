@@ -20,13 +20,15 @@ structure per faction (Crane Hall, Taproot, Lens Garden), Weapons and Armor III,
 existing units (Long Barrels, Afterburners, Wing Membranes, Bark Hide, Resonant Shields, Skysail Facets), on a second
 build page (Advanced, key V), and one support caster per faction (Fitter, Grafter, Cantor) with energy, an aimed
 spell (key Q: Brace, Rotsap, Shatter Tone; on touch tap the spell, tap a point for the ring, tap inside it to cast)
-and an ability that works by itself (Weld, Quickening, Refrain), plus the research Deep Chorus. Easy computers always
+and an ability that works by itself (Weld, Sapflow, Refrain), plus the research Deep Chorus. Easy computers always
 play Classic; the campaign stays Classic. The host picks it in
 the lobby, the public games list tags Deep Tier rooms, and the pause menu and result screen name the setting.
 *Changelog (Deep Tier M3):* the Tech control is shown to everyone. The server has accepted a Deep Tier room from any
 host since the foundations (M1), when it changed nothing; it now brings the content above. *Changelog (Deep Tier
-M4):* the three casters, their statuses (Braced, Rotted, Seared, Mending) and the cast controls for mouse, keyboard and
-touch; Normal and Hard computers train casters and cast only at what their own units see.
+M4):* the three casters, their statuses (Braced, Rotted, Seared, Slowed) and the cast controls for mouse, keyboard and
+touch; Normal and Hard computers train casters and cast only at what their own units see. After the M4 review: the
+Grafter's aura is called Sapflow, a hurt Hard caster walks out of the fight instead of being sent into it, the Fitter
+carries a large crane boom, and a minimap tap on a touch screen only places the spell's ring.
 
 **Patrol and Guard** (both tech settings, every faction): select units, press **P** (or the Patrol button; on touch,
 tap it) and click a point; hold Shift (Queue on touch) to add up to 8 points. Patrols walk back and forth or round a

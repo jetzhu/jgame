@@ -102,14 +102,14 @@ export const ABILITIES = {
     desc: 'Every 4 s, restores 15 health to the most damaged of your machines within 4 tiles (not structures).' },
   rotsap: { name: 'Rotsap', kind: 'point', key: 'Q', slot: 5, range: tiles(7), radius: tiles(1.75), energy: 75, cast: sec(0.75), cd: 0,
     effect: { k: 'status', s: 'rot', dur: sec(10) }, who: 'enemy',
-    desc: 'Enemy units and structures in the area are Rotted for 10 s: 2 less armour, and repairs and healing on them work at half speed.' },
-  quicken: { name: 'Quickening', kind: 'aura', range: tiles(3), effect: { k: 'mend', amt: 1 }, who: 'ownFaction',
+    desc: 'Enemy units and structures in the area are Rotted for 10 s: 2 less armor, and repairs and healing on them work at half speed.' },
+  quicken: { name: 'Sapflow', kind: 'aura', range: tiles(3), effect: { k: 'mend', amt: 1 }, who: 'ownFaction',
     desc: 'Your Thornkin units within 3 tiles heal 1 more health per second. Two Grafters do not add up.' },
   shatter: { name: 'Shatter Tone', kind: 'point', key: 'Q', slot: 5, range: tiles(7), radius: tiles(1.5), energy: 75, cast: sec(1), cd: 0,
     effect: { k: 'sear', dmg: 10, dur: sec(10) }, who: 'enemyUnits',
-    desc: 'Enemy units in the area take 10 damage (armour ignored) and are Seared for 10 s: no regeneration, healing or shield recharge.' },
+    desc: 'Enemy units in the area take 10 damage (armor ignored) and are Seared for 10 s: no regeneration, healing or shield recharge.' },
   refrain: { name: 'Refrain', kind: 'auto', range: tiles(5), cd: sec(3), effect: { k: 'shield', sh: 15, min: 15 }, who: 'own',
-    desc: 'Every 3 s, restores 15 shields to the unit within 5 tiles that misses the largest share of its shields, even under fire.' },
+    desc: 'Every 3 s, restores 15 shields to the unit within 5 tiles missing the largest share of its shields, even under fire.' },
 };
 for (const [id, A] of Object.entries(ABILITIES)) A.id = id;
 export const ZONES = {};
@@ -364,6 +364,14 @@ export const aiName = (row, level) => `Computer ${row + 1} (${AI_LEVEL_NAMES[lev
 
 /** True when the player has finished structures of every type in `req`; an entry '@key' asks for research `key` done
  *  (level 1 or more). */
+/** the sight of entity e in tiles, as the fog draws it (src/client/vision.js): its type's with the owner's research
+ *  (e.T), and a structure under construction sees at most 4 tiles. The computer's and the governors' "seen" rules
+ *  use the same number, so neither casts nor reacts beyond what a player in that seat would see. */
+export function sightOf(e) {
+  const T = e.T || TYPES[e.t];
+  return T.kind === 'building' && !e.done && T.sight > 4 ? 4 : T.sight | 0;
+}
+
 export function hasTech(game, seat, req) {
   if (!req || req.length === 0) return true;
   const pl = game.players[seat];

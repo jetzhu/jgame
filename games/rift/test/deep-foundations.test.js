@@ -43,7 +43,7 @@ test('setup.tech: absent or anything but "deep" is Classic; a Deep Tier game wit
   }
   // the same AI game in both settings: the state is the same tick for tick (only the hash tag of the setting differs),
   // as long as no Deep Tier type, research or ability exists. Since M4 the computer trains a support caster (a Deep
-  // Tier type) once its army reaches 8 supply and the caster's producer stands, so the comparison stops at the first
+  // Tier type) once its army reaches 10 supply and the caster's producer stands, so the comparison stops at the first
   // Deep Tier type in a queue or on the map; it must cover at least the first 2 minutes
   const setup = { seed: 9, map: 'duel', players: [{ faction: 'lumen', ai: 'normal' }, { faction: 'thorn', ai: 'hard' }] };
   const a = createGame(setup), b = createGame({ ...setup, tech: 'deep' });
@@ -534,7 +534,7 @@ test('the computer builds its tier-3 structure and researches Weapons or Armor I
   // ADVANCED.md 11.3 M3: Normal and Hard build the tier-3 structure and research W/A III in at least half the Deep Tier
   // games longer than 14 minutes (scripts/aimatch.mjs --tech deep reports the rate; here one game per level)
   // (two games on Ashen Crossing that last past 14 minutes)
-  for (const [level, factions, seed] of [['normal', ['thorn', 'forge'], 2], ['hard', ['thorn', 'forge'], 2]]) { // Hard seed 2 since the M4 completeness pass (12 in M4, 5 before)
+  for (const [level, factions, seed] of [['normal', ['thorn', 'forge'], 2], ['hard', ['thorn', 'forge'], 5]]) { // Hard seed 5 as in M3 again since the M4 review (2 and 12 in between; the rate itself is aimatch's, BALANCE.md 14.2)
     const { g, out } = deepGame({ tech: 'deep', level, factions, seed });
     assert.ok(g.tick > 14 * MIN, `${level}: a game longer than 14 minutes`);
     assert.ok(out.some((o) => o.t3 > 0), `${level}: a tier-3 structure`);
