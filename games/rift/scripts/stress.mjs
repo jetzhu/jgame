@@ -1,7 +1,7 @@
 // Forced max-supply clash: the simulation's worst case for the performance gates of docs/ADVANCED.md 10.3.
 //   node scripts/stress.mjs [--map saltire] [--players 8] [--units 100] [--warm 40] [--ticks 200] [--runs 3]
 //                           [--roster classic|deep] [--seed 1] [--src DIR] [--no-prof] [--json]
-//                           [--patrol | --paths [--moves] | --guard | --escort] [--casters N] [--utility N]
+//                           [--patrol | --paths [--moves] | --guard | --escort] [--casters N] [--utility N] [--siege N]
 // Every seat (factions cycle forge, thorn, lumen) gets an army of up to --units units (types of its faction taken in
 // turn, within the 200 supply limit, besides its start workers) placed 16 tiles from the map centre towards its start,
 // attack-moving to the centre. Nobody issues other commands (no computer players). After --warm ticks (the armies
@@ -35,6 +35,9 @@
 // --utility N (with --roster deep, Deep Tier M5): every seat also gets N of its faction's utility unit (Jackrig,
 // Burrback, Carillon) in its army, attack-moving with it; a third of the Jackrigs (rounded down) anchor at once
 // (the flak runs, and the anchored ones stand in the crowd). The weighted run of M5: --casters 2 --utility 3.
+// --siege N (with --roster deep, Deep Tier M6): every seat also gets N of its faction's siege unit (Breaker, Sower,
+// Heliostat) behind its army, attack-moving with it; the Heliostats unfold at once where they stand, so shells, pods,
+// brambles and beams all run in the clash. The weighted run of M6: --casters 2 --utility 3 --siege 3.
 // --no-prof leaves the phase hook and the counters off (a copy without them measures without them anyway): use it for
 // every speed comparison against code older than the hook, or the hook's own cost counts against the new code.
 import path from 'node:path';
@@ -73,11 +76,15 @@ const nUtil = Number(opt('utility', 0));
 if (nUtil && roster !== 'deep') throw new Error('--utility needs --roster deep');
 /** the utility unit of a faction (Deep Tier M5): its Deep Tier unit with a form switch or a utility trait */
 const UTIL = { forge: 'f_outrig', thorn: 't_burr', lumen: 'l_carillon' };
+const nSiege = Number(opt('siege', 0));
+if (nSiege && roster !== 'deep') throw new Error('--siege needs --roster deep');
+/** the siege unit of a faction (Deep Tier M6) */
+const SIEGE = { forge: 'f_breaker', thorn: 't_sower', lumen: 'l_helio' };
 
 /** the army unit types of a faction for the roster, in TYPES order */
 function armyTypes(faction) {
   return Object.values(TYPES).filter((T) => T.kind === 'unit' && T.faction === faction && !T.tags.includes('worker') && T.weapon
-    && T.trainable !== false && (roster === 'deep' || !T.deep) && !(nCasters && T.deep) && !(nUtil && T.id === UTIL[faction])).map((T) => T.id);
+    && T.trainable !== false && (roster === 'deep' || !T.deep) && !(nCasters && T.deep) && !(nUtil && T.id === UTIL[faction]) && !(nSiege && T.id === SIEGE[faction])).map((T) => T.id);
 }
 /** the support caster of a faction (Deep Tier M4) and its aimed spell */
 const casterOf = (faction) => Object.values(TYPES).find((T) => T.kind === 'unit' && T.faction === faction && T.support);
@@ -97,7 +104,7 @@ async function oneRun() {
     // --patrol and --paths leave the supply for the patrol groups (5 groups of 4 at most): both runs get the same clash
     const wt = Object.values(TYPES).find((T) => T.kind === 'unit' && T.faction === pl.faction && T.tags.includes('worker'));
     const cap = MAX_SUPPLY - (paths ? 20 * TYPES[types[0]].supply : 0) - (escorts ? 4 * wt.supply : 0) - (nCasters ? nCasters * casterOf(pl.faction).supply : 0)
-      - (nUtil ? nUtil * TYPES[UTIL[pl.faction]].supply : 0);
+      - (nUtil ? nUtil * TYPES[UTIL[pl.faction]].supply : 0) - (nSiege ? nSiege * TYPES[SIEGE[pl.faction]].supply : 0);
     for (let k = 0; n < nUnits; k++) {
       const t = types[k % types.length];
       if (sup + TYPES[t].supply > cap) { if (types.every((u) => sup + TYPES[u].supply > cap)) break; continue; }
@@ -133,6 +140,19 @@ async function oneRun() {
       const fresh = g.ents.filter((e) => !before.has(e.id) && e.owner === pl.seat);
       const anchor = TYPES[t].mode ? fresh.slice(0, Math.floor(fresh.length / 3)) : [];
       if (anchor.length) applyCommand(g, pl.seat, { t: 'cast', ab: 'mode', ids: anchor.map((e) => e.id), dir: 1 });
+    }
+  }
+  // --siege: N siege units per seat behind its army; the Heliostats unfold where they stand
+  if (nSiege) {
+    for (const pl of g.players) {
+      const t = SIEGE[pl.faction];
+      const sx = Math.floor(pl.startX / TILE), sy = Math.floor(pl.startY / TILE);
+      const d = Math.max(1, Math.hypot(sx - cx, sy - cy));
+      const tx = Math.round(cx + ((sx - cx) * 19) / d), ty = Math.round(cy + ((sy - cy) * 19) / d);
+      const before = new Set(g.ents.map((e) => e.id));
+      applyCommand(g, -1, { t: 'spawn', seat: pl.seat, type: t, n: Math.min(24, nSiege), tx, ty, amove: [cx, cy] });
+      const fresh = g.ents.filter((e) => !before.has(e.id) && e.owner === pl.seat);
+      if (TYPES[t].mode && fresh.length) applyCommand(g, pl.seat, { t: 'cast', ab: 'mode', ids: fresh.map((e) => e.id), dir: 1 });
     }
   }
   const castTick = (tick) => {

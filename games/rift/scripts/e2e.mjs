@@ -1580,6 +1580,91 @@ async function deployTouchRun(width, height, name) {
 await step('touch: deploy on a phone (ADVANCED.md 4.4): the Anchor button (44 px), a hold shows what anchoring does and the anchored reach and switches nothing, one tap anchors, the button turns to Pack, one tap packs (phone landscape)', () => deployTouchRun(844, 390, 'phone'));
 await step('touch: deploy on a phone held upright: the same steps (phone portrait)', () => deployTouchRun(390, 844, 'phone-portrait'));
 await step('touch: deploy on an iPad: the same steps (iPad landscape)', () => deployTouchRun(1180, 820, 'ipad'));
+// ---------------------------------------------------------------- siege: the Heliostat's Unfold and Fold, markers (Deep Tier M6)
+/** two Heliostats of the local seat in front of its hub, selected; an enemy shell in flight over the screen centre */
+const siegeSetup = () => js(`(() => { const S = window.__rift.S, g = S.session.game, seat = S.session.seat, h = ${hubJS}, T = window.__rift.simTest;
+  const at = (dx, dy) => [h.x + dx * 256, h.y + dy * 256];
+  const hs = [0, 1].map((k) => T.spawnUnit(g, 'l_helio', seat, ...at(4 + 1.5 * k, 4)));
+  T.recount(g);
+  const foe = g.players.find(p => p.seat !== seat).seat;
+  const [mx, my] = at(5, 7);
+  g.hits.push({ id: ++g.hitN, t0: g.tick, at: g.tick + 20 * 60, owner: foe, type: 'f_breaker', upw: 0, x: mx, y: my, r: 256, full: 102, zone: null });
+  S.ui.setSelection(hs.map((e) => e.id));
+  S.ui.centerOn(h.x + 5 * 256, h.y + 5 * 256);
+  return { hs: hs.map((e) => e.id), far: at(10, 6) }; })()`);
+await step('siege by keyboard and mouse (ADVANCED.md 4.3, 8.4, M6): slot 4 Unfold with D, hovering it shows the unfolded reach, D unfolds both Heliostats, the button reads Fold, a right-click move folds them first; an enemy shell marker is drawn', async () => {
+  await chrome.send('Emulation.setDeviceMetricsOverride', { width: 1400, height: 850, deviceScaleFactor: 1, mobile: false });
+  const S = 'window.__rift.S', G = `${S}.session.game`, UI = `${S}.ui`;
+  try {
+    await chrome.send('Page.navigate', { url: 'about:blank' });
+    await sleep(300);
+    await open('#debug');
+    await waitFor('window.__rift && !document.getElementById("home").hidden', 10000, 'home page');
+    await js(`localStorage.setItem('rift.faction', 'lumen'); localStorage.setItem('rift.map', 'duel')`);
+    await js(`(() => { const R = window.__rift; R.SK.rows = null; R.SK.map = 'duel'; R.SK.tech = 'deep'; R.openSkirmish(); R.startSkirmish(); })()`);
+    await waitFor(`${S}.session && ${G}.tick > 20 && !document.getElementById("hud").hidden`, 15000, 'Deep Tier skirmish');
+    await js(`(() => { const g = ${G}; for (const p of g.players) if (p.seat !== ${S}.session.seat) p.ai = null;
+      window.__sent = []; const s0 = ${S}.session.send.bind(${S}.session); ${S}.session.send = (c) => { window.__sent.push(c); s0(c); }; })()`);
+    if ((await js(`${G}.players[${S}.session.seat].faction`)) !== 'lumen') throw new Error('not a Lumen seat');
+    const set = await siegeSetup();
+    await sleep(500);
+    const marks = await js(`${UI}.renderer.castStat && ${UI}.renderer.castStat.marks`);
+    if (!(marks >= 1)) throw new Error(`the enemy shell marker is not drawn (${marks})`);
+    const face = await js(`(() => { const s = ${UI}.hud.slots[4], b = document.querySelector('#card .cmd[data-i="4"]'); return s && b ? [s.name, b.querySelector('kbd').textContent, !!b.querySelector('img')] : null; })()`);
+    if (!face || face[0] !== 'Unfold' || face[1] !== 'D' || !face[2]) throw new Error(`Unfold button ${JSON.stringify(face)}`);
+    const r4 = await rectOf('#card .cmd[data-i="4"]');
+    await mouse('mouseMoved', r4[0], r4[1]);
+    await waitFor(`${UI}.deployPeek()`, 2000, 'the unfolded reach shows on hover');
+    await shot('siege-mouse-peek');
+    await mouse('mouseMoved', 700, 300);
+    await sleep(150);
+    await key('d');
+    await waitFor(modeSent(`c.dir === 1 && c.ids.length === 2 && !c.q`), 2000, 'D sends Unfold');
+    await waitFor(`${formsJS(set.hs)}.every(t => t === 'l_helio_d')`, 12000, 'both unfolded');
+    await waitFor(`${UI}.hud.slots[4] && ${UI}.hud.slots[4].name === 'Fold'`, 2000, 'the button reads Fold');
+    await shot('siege-mouse-unfolded');
+    const p = await js(`${UI}.toScreen(${set.far[0]}, ${set.far[1]})`);
+    await mouse('mousePressed', p[0], p[1], 'right');
+    await mouse('mouseReleased', p[0], p[1], 'right');
+    await waitFor(`${JSON.stringify(set.hs)}.every(id => { const e = ${G}.byId.get(id); return e.orders[0] && e.orders[0].k === 'mode' && e.orders[1]; })`, 2000, 'a fold in front of the move');
+    await waitFor(`${formsJS(set.hs)}.every(t => t === 'l_helio')`, 8000, 'folded for the move');
+  } finally {
+    await chrome.send('Emulation.clearDeviceMetricsOverride');
+    await js('window.__rift && window.__rift.S.ui && document.getElementById("menuQuit").click()').catch(() => {});
+  }
+});
+async function siegeTouchRun(width, height, name) {
+  await bootTouch(width, height, [1, 2, 3], 'duel', 'deep', 'lumen');
+  try {
+    const set = await siegeSetup();
+    await sleep(400);
+    const r4 = await rectOf('#card .cmd[data-i="4"]');
+    if (!r4 || r4[2] < 44 || r4[3] < 44) throw new Error(`Unfold button ${JSON.stringify(r4)} (44 px at least)`);
+    if ((await js(`${U}.hud.slots[4].name`)) !== 'Unfold') throw new Error('slot 4 is not Unfold');
+    await touch('touchStart', [[r4[0], r4[1]]]);
+    await sleep(650);
+    const held = await js(`[document.getElementById('tip').hidden ? '' : document.getElementById('tip').textContent, ${U}.deployPeek()]`);
+    await touch('touchEnd', []);
+    await sleep(250);
+    if (!/Unfold/.test(held[0]) || !/structures/.test(held[0]) || !held[1]) throw new Error(`the hold on Unfold ${JSON.stringify(held)}`);
+    if (await js(modeSent())) throw new Error('a hold switched');
+    await tap(Math.round(width / 2), Math.round(height * 0.25));
+    await sleep(150);
+    await tapEl('#card .cmd[data-i="4"]');
+    await waitFor(modeSent(`c.dir === 1 && c.ids.length === 2`), 2000, 'a tap sends Unfold');
+    await waitFor(`${formsJS(set.hs)}.every(t => t === 'l_helio_d')`, 12000, 'both unfolded');
+    await waitFor(`${U}.hud.slots[4] && ${U}.hud.slots[4].name === 'Fold'`, 2000, 'Fold');
+    await shot(`siege-touch-unfolded-${name}`);
+    await tapEl('#card .cmd[data-i="4"]');
+    await waitFor(modeSent(`c.dir === -1`), 2000, 'a tap folds');
+    await waitFor(`${formsJS(set.hs)}.every(t => t === 'l_helio')`, 12000, 'both folded');
+  } finally {
+    await endTouch();
+  }
+}
+await step('touch: siege on a phone (ADVANCED.md 4.3, M6): the Unfold button (44 px), a hold shows what unfolding does and the unfolded reach and switches nothing, one tap unfolds, the button turns to Fold, one tap folds (phone landscape)', () => siegeTouchRun(844, 390, 'phone'));
+await step('touch: siege on a phone held upright: the same steps (phone portrait)', () => siegeTouchRun(390, 844, 'phone-portrait'));
+await step('touch: siege on an iPad: the same steps (iPad landscape)', () => siegeTouchRun(1180, 820, 'ipad'));
 // ---------------------------------------------------------------- Base Autonomy, Upkeep (docs/AUTOMATION.md 5.6, 6)
 /** a second Command Yard at the nearest expansion and 12 more Engineers mining at the main base (spare for Take) */
 const autoSetup = () => js(`(() => { const R = window.__rift, S = R.S, g = S.session.game, seat = S.session.seat, st = g.map.starts[seat];

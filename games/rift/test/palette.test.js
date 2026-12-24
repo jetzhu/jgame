@@ -69,7 +69,7 @@ test('status colours (docs/ADVANCED.md 8.4): clear of every player colour and th
   const accentsAll = ['#ffad2e', '#5ff2e2', '#a88cff', '#f2a51f'];
   const cs = Object.entries(STATUS_COLORS);
   // Mending is never drawn (ADVANCED.md 3.6, M4 review), so it has no colour
-  assert.deepEqual(cs.map(([k]) => k).sort(), ['brace', 'rot', 'sear', 'slow']);
+  assert.deepEqual(cs.map(([k]) => k).sort(), ['brace', 'rot', 'sear', 'shake', 'slow']);
   for (const [k, c] of cs) {
     for (const p of COLORS) assert.ok(dE(c, p) >= 0.08, `${k} ${c} vs player ${p}: ${dE(c, p).toFixed(3)}`);
     for (const a of accentsAll) assert.ok(dE(c, a) >= 0.08, `${k} ${c} vs accent ${a}: ${dE(c, a).toFixed(3)}`);
@@ -83,4 +83,13 @@ test('the Carillon ring colour (docs/ADVANCED.md 8.4, Deep Tier M5): pale gold, 
   for (const p of COLORS) assert.ok(dE(BELL, p) >= 0.08, `ring ${BELL} vs player ${p}: ${dE(BELL, p).toFixed(3)}`);
   for (const a of ['#ffad2e', '#5ff2e2', '#a88cff', '#f2a51f']) assert.ok(dE(BELL, a) >= 0.08, `ring ${BELL} vs accent ${a}: ${dE(BELL, a).toFixed(3)}`);
   for (const [k, c] of Object.entries(STATUS_COLORS)) assert.ok(dE(BELL, c) >= 0.06, `ring ${BELL} vs ${k} ${c}: ${dE(BELL, c).toFixed(3)}`);
+});
+
+test('the brambles colour (docs/ADVANCED.md 8.4, Deep Tier M6): rust brown, clear of the player colours, the accents, the statuses and the Ring', async () => {
+  const { STATUS_COLORS } = await import('../src/client/casting.js');
+  const { BELL } = await import('../src/client/fx.js');
+  const { BRAMBLE } = await import('../src/client/siege.js');
+  for (const p of COLORS) assert.ok(dE(BRAMBLE, p) >= 0.08, `brambles ${BRAMBLE} vs player ${p}: ${dE(BRAMBLE, p).toFixed(3)}`);
+  for (const a of ['#ffad2e', '#5ff2e2', '#a88cff', '#f2a51f']) assert.ok(dE(BRAMBLE, a) >= 0.08, `brambles ${BRAMBLE} vs accent ${a}: ${dE(BRAMBLE, a).toFixed(3)}`);
+  for (const [k, c] of Object.entries({ ...STATUS_COLORS, ring: BELL })) assert.ok(dE(BRAMBLE, c) >= 0.06, `brambles ${BRAMBLE} vs ${k} ${c}: ${dE(BRAMBLE, c).toFixed(3)}`);
 });

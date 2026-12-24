@@ -109,8 +109,13 @@ const SOUNDS = {
   blip_thorn: () => { tone(320, 0.14, 'sine', 0.09, 2.4); noise(0.08, 900, 5, 0.05, 'bandpass', 0.03); },
   blip_lumen: () => { tone(1568, 0.5, 'sine', 0.05); tone(2349, 0.42, 'sine', 0.03, 1, 0.05); },
   blip_board: () => { tone(880, 0.09, 'triangle', 0.06); tone(660, 0.12, 'triangle', 0.06, 1, 0.1); },
+  // Deep Tier siege (M6): the Breaker's mortar thump, the Sower's sprung flail, the Heliostat's beam hum and glint
+  lob: () => { noise(0.2, 240, 1, 0.22, 'lowpass'); tone(70, 0.18, 'sine', 0.14, 0.6); },
+  pod: () => { noise(0.09, 700, 3, 0.1); tone(180, 0.12, 'triangle', 0.06, 0.5); },
+  helio: () => { tone(620, 0.45, 'sine', 0.05, 1.4); tone(1240, 0.35, 'sine', 0.025, 1.2, 0.04); },
+  glint: () => tone(1500, 0.06, 'sine', 0.03, 0.8),
 };
-const MIN_GAP = { bullet: 50, spit: 60, bite: 60, beam: 60, shell: 80, cannon: 90, arc: 90, boom: 70, bigboom: 150, select: 40, move: 60, trained: 120, blip_forge: 250, blip_thorn: 250, blip_lumen: 250, blip_board: 250 };
+const MIN_GAP = { bullet: 50, spit: 60, bite: 60, beam: 60, shell: 80, cannon: 90, arc: 90, boom: 70, bigboom: 150, select: 40, move: 60, trained: 120, blip_forge: 250, blip_thorn: 250, blip_lumen: 250, blip_board: 250, lob: 120, pod: 100, helio: 150, glint: 60 };
 
 export function sfx(name) {
   if (muted || !SOUNDS[name]) return;

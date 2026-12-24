@@ -1,7 +1,7 @@
 // Rift Command simulation: pure and deterministic. Integers only; entities iterated in id order.
 // API: createGame(setup), applyCommand(game, seat, cmd), step(game), hashGame(game). See docs/DESIGN.md.
 import { TILE, TPS, isqrt, dist2, hmix, makeRng, rint, clamp, scaleTo, sec, tiles } from './math.js';
-import { TYPES, FACTIONS, UPGRADES, UP_KEYS, RESOURCE, MAX_SUPPLY, QUEUE_MAX, SHIELD_DELAY, SHIELD_RATE, START_ORE, START_WORKERS, COLORS, SALVAGE_TIME, SALVAGE_PCT, PULSE, hasTech, reqName, upgradeAt } from './data.js';
+import { TYPES, FACTIONS, UPGRADES, UP_KEYS, RESOURCE, MAX_SUPPLY, QUEUE_MAX, SHIELD_DELAY, SHIELD_RATE, START_ORE, START_WORKERS, COLORS, SALVAGE_TIME, SALVAGE_PCT, PULSE, ZONES, ZONE_CAP, SHAKE_TIME, hasTech, reqName, upgradeAt } from './data.js';
 import { castBlock, castCmd, castStep, autoStep, bindAbilities, modeStep, autoMode, anchoredPatrol, applySlow, BLAST, NO_ARMOR, BRACE_SLOW, ROT_ARMOR } from './abilities.js';
 import { getMap } from './maps.js';
 import { makePather, seatView, walkTile, walkAt, stepWalkable, setRect, nearestWalkable, getField, fieldDist, steerPoint, lineWalkable, INF } from './path.js';
@@ -61,6 +61,10 @@ export function createGame(setup) {
     noGov: isObj(setup.scenario) && setup.scenario.noGov === true,
     auto: AUTO_SETTINGS.includes(setup.auto) ? setup.auto : 'full',
     govN: 0, // governed hubs in the game (derived: the step's cheap test)
+    // Deep Tier M6 (docs/ADVANCED.md 3.7, 3.9): delayed hits in flight and ground zones, in creation order; hitN and
+    // zoneN number them (the computer's dodging remembers which it answered). Empty in a Classic game, hashed only
+    // when not empty.
+    hits: [], zones: [], hitN: 0, zoneN: 0,
     P: makePather(map.w, map.h, map.tiles),
   };
   game.P.lazy = true; // fields survive grid changes that only open tiles (see path.js)
@@ -341,6 +345,8 @@ function baseEnt(game, t, owner, x, y) {
     slowUntil: 0, slowPct: 0, braceUntil: 0, rotUntil: 0, searUntil: 0, mendUntil: 0, mendAmt: 0,
     // Deep Tier M5 (docs/ADVANCED.md 3.10): the until-tick of a form switch (0 = none)
     modeUntil: 0,
+    // Deep Tier M6 (3.6): a structure hit by a siege weapon is Shaken (no repair) until this tick
+    shakeUntil: 0,
   };
   setT(game, e);
   if (e.T.energy) e.en = e.T.energy.start;
@@ -1114,12 +1120,14 @@ function fire(game, e, t) {
   const w = e.T.weapon;
   e.cd = w.cd;
   if (w.nova) { ring(game, e, t, w); return; } // the Carillon's Ring (docs/ADVANCED.md 3.3)
+  if (w.land) { lob(game, e, t, w); return; } // a delayed hit: the Breaker's shell, the Sower's pod (3.7)
   const dmg = damageFor(game, e, t, w.dmg);
   game.events.push({ k: 'shot', fx: w.fx, id: e.id, owner: e.owner, x: e.x, y: e.y, tx: t.x, ty: t.y, tid: t.id, air: !!TYPES[t.t].air, splash: w.splash });
   const tx = t.x, ty = t.y, tAir = !!TYPES[t.t].air;
   // blast damage (docs/ADVANCED.md 3.6): a splash weapon reaching 2 tiles or more, to its target and the splash
   const blast = w.splash && w.range >= tiles(2) ? BLAST : 0;
   applyDamage(game, e, t, dmg, blast);
+  if (w.siege && !t.dead && !t.orders) shake(game, t); // a siege weapon's hit on a structure: Shaken (3.6)
   // on-hit status (the Burrback's Burrs, 3.3): units only, the air figure against flyers; strongest wins (3.6)
   if (w.onHit && !t.dead && t.orders) applySlow(game, t, tAir ? w.onHit.airPct : w.onHit.pct, game.tick + w.onHit.dur);
   if (w.splash) {
@@ -1154,6 +1162,124 @@ function ring(game, e, t, w) {
     applyDamage(game, e, o, dmg, BLAST);
   }
   if (!t.orders && !t.dead) applyDamage(game, e, t, damageFor(game, e, t, w.dmg));
+}
+
+// ---------------------------------------------------------------- delayed hits and zones (docs/ADVANCED.md 3.7, 3.9)
+
+/** Shaken (3.6): structure b cannot be repaired for SHAKE_TIME */
+function shake(game, b) {
+  const until = game.tick + SHAKE_TIME;
+  if (until > b.shakeUntil) b.shakeUntil = until;
+}
+
+/**
+ * A delayed point hit (3.7): weapon w of e fires at t's position now and lands w.land ticks later at that point, where
+ * it hits whatever enemy ground unit or structure is inside then (a unit that walked out escapes; structures cannot).
+ * The hit carries the firing type and its owner's weapon level now (damage is worked out per victim when it lands,
+ * from those, so a shooter that died meanwhile still deals it and gets the credit); its full and outer radius; the
+ * zone it plants. t0: the tick it was fired (its marker's age, which the computer's dodging reads).
+ */
+function lob(game, e, t, w) {
+  const at = game.tick + w.land;
+  const h = { id: ++game.hitN, t0: game.tick, at, owner: e.owner, type: e.t, upw: e.owner >= 0 ? game.players[e.owner].up.w : 0,
+    x: t.x, y: t.y, r: w.splash || tiles(0.4), full: Math.min(w.splash || tiles(0.4), tiles(0.4)), zone: w.zone || null, sx: e.x, sy: e.y };
+  game.hits.push(h);
+  game.events.push({ k: 'shot', fx: w.fx, id: e.id, owner: e.owner, x: e.x, y: e.y, tx: t.x, ty: t.y, tid: t.id, air: false, splash: h.r, land: w.land, hid: h.id });
+}
+
+/** damage of a landed hit h (or a zone, w = null) to victim o: the weapon's damage, bonus and the owner's weapon level
+ *  at fire time; workers take half and no light bonus (3.6) */
+function hitDamage(W, upw, o) {
+  const T = TYPES[o.t];
+  const worker = WORKER.has(o.t);
+  let d = W.dmg;
+  const B = W.bonus;
+  if (B) {
+    if (B.armored && T.tags.includes('armored')) d += B.armored;
+    if (B.light && !worker && T.tags.includes('light')) d += B.light;
+    if (B.structure && T.kind === 'building') d += B.structure;
+  }
+  d += W.up * upw;
+  return worker ? Math.floor(d / 2) : d;
+}
+
+/** the enemy ground units and structures of `owner` whose edge lies within r of (x, y), in id order */
+function groundVictims(game, owner, x, y, r) {
+  const vs = [];
+  forNear(game, x, y, r + tiles(1), (o) => {
+    if (o.dead || o.owner < 0 || o.inside || !enemies(game, owner, o.owner)) return;
+    const T = TYPES[o.t];
+    if (T.air || T.kind === 'resource' || edgeDist(o, x, y) > r) return;
+    vs.push(o);
+  });
+  return vs.sort((a, b) => a.id - b.id);
+}
+
+/** land the delayed hits that are due (in insertion order; damage per victim now, credit to the owner) */
+function landHits(game) {
+  const now = game.tick;
+  let left = 0;
+  for (const h of game.hits) {
+    if (h.at > now) { game.hits[left++] = h; continue; }
+    const W = TYPES[h.type].weapon;
+    const by = { owner: h.owner };
+    for (const o of groundVictims(game, h.owner, h.x, h.y, h.r)) {
+      let dmg = hitDamage(W, h.upw, o);
+      if (edgeDist(o, h.x, h.y) > h.full) dmg = Math.floor(dmg / 2);
+      applyDamage(game, by, o, dmg, BLAST);
+      if (W.siege && !o.orders && !o.dead) shake(game, o);
+    }
+    game.events.push({ k: 'land', owner: h.owner, x: h.x, y: h.y, r: h.r, fx: W.fx, hid: h.id });
+    if (h.zone) plant(game, h.owner, h.zone, h.x, h.y);
+  }
+  game.hits.length = left;
+}
+
+/** the life of zone kind k for a seat: ZONES' own, changed by the seat's research ({ zone, set }, Deep Roots) */
+export function zoneLife(game, seat, k) {
+  let life = ZONES[k].life;
+  const pl = seat >= 0 ? game.players[seat] : null;
+  if (pl) for (const U of Object.values(UPGRADES)) if (U.effect && U.effect.zone === k && U.effect.set && U.effect.set.life && (pl.up[U.key] || 0) >= U.level) life = U.effect.set.life;
+  return life;
+}
+
+/** a new zone of kind k (3.9); over ZONE_CAP for its owner, that owner's oldest zone ends */
+function plant(game, owner, k, x, y) {
+  const Z = ZONES[k];
+  let mine = 0, oldest = -1;
+  for (let i = 0; i < game.zones.length; i++) if (game.zones[i].owner === owner) { if (oldest < 0) oldest = i; mine++; }
+  if (mine >= ZONE_CAP) game.zones.splice(oldest, 1);
+  game.zones.push({ id: ++game.zoneN, owner, kind: k, x, y, r: Z.r, t0: game.tick, until: game.tick + zoneLife(game, owner, k), next: game.tick + Z.every });
+}
+
+/**
+ * Zones (3.9), in creation order: every `every` ticks each hits the enemy ground units and structures inside it
+ * (collected, then applied in id order, so neither the spatial hash nor another zone changes who is hit or for how
+ * much: overlapping zones add up, their slows do not, strongest wins), and slows the units; an ended zone is removed.
+ */
+function zoneStep(game) {
+  const now = game.tick;
+  let left = 0;
+  for (const z of game.zones) {
+    if (now >= z.until) continue;
+    game.zones[left++] = z;
+    if (now < z.next) continue;
+    const Z = ZONES[z.kind];
+    z.next = now + Z.every;
+    const by = { owner: z.owner };
+    const flags = BLAST | (Z.armor ? 0 : NO_ARMOR);
+    for (const o of groundVictims(game, z.owner, z.x, z.y, z.r)) {
+      if (o.orders) {
+        const dmg = WORKER.has(o.t) ? Math.floor(Z.dmg / 2) : Z.dmg;
+        applyDamage(game, by, o, Math.max(1, dmg), flags);
+        if (Z.slow && !o.dead) applySlow(game, o, Z.slow, now + Z.every + TPS);
+      } else {
+        applyDamage(game, by, o, Z.sdmg, flags);
+        if (Z.shake && !o.dead) shake(game, o);
+      }
+    }
+  }
+  game.zones.length = left;
 }
 
 function kill(game, e, by) {
@@ -1318,8 +1444,10 @@ export function step(game) {
   // regen/shields
   if (ph) ph('regen');
   for (const e of game.ents) if (!e.dead && e.owner >= 0) regen(game, e);
-  // 4. units
+  // 4. units: first the delayed hits that land now and the zones (docs/ADVANCED.md 3.7, 3.9; never in Classic)
   if (ph) ph('units');
+  if (game.hits.length) landHits(game);
+  if (game.zones.length) zoneStep(game);
   const n = game.ents.length;
   for (let i = 0; i < n; i++) {
     const e = game.ents[i];
@@ -1689,6 +1817,8 @@ function deployedOrder(game, e, o) {
       // anchored Jackrig) or one out of reach: pack first, then the attack (a flyer out of reach: the mobile form walks
       // into reach and anchors again, updateUnit)
       if (canHit(e, t) && !outRange(e, t, e.T.weapon)) { e.target = t.id; if (e.cd === 0) fire(game, e, t); return true; }
+      // inside the deployed weapon's minimum range (an unfolded Heliostat, 3.3): the deployed unit drops the target
+      if (canHit(e, t) && gap(e, t) < e.T.weapon.min) { nextOrder(e); return true; }
       break;
     }
     case 'patrol':
@@ -2133,6 +2263,7 @@ function repair(game, e, o) {
   const T = TYPES[t.t];
   const reached = T.size ? moveToRect(game, e, t.tx, t.ty, T.size[0], T.size[1], tiles(0.6)) : (gap(e, t) <= tiles(0.6) || (moveTo(game, e, t.x, t.y, null, tiles(0.6) + T.radius), false));
   if (!reached) return;
+  if (t.shakeUntil > game.tick) return; // Shaken by siege fire (docs/ADVANCED.md 3.6): the Engineer waits, unpaid
   const pl = game.players[e.owner];
   if (game.tick % 10 === 0) {
     if (pl.ore < 1) { if (!o.auto) err(game, e.owner, 'Not enough ore'); nextOrder(e); return; } // automatic: silent (2.3)
@@ -2167,6 +2298,9 @@ export function hashGame(game) {
   h = hmix(h, game.tick);
   h = hmix(h, game.rng.s);
   if (game.tech === 'deep') h = hmix(h, 0xdee9);
+  // Deep Tier M6 (docs/ADVANCED.md 3.7, 3.9): delayed hits in flight and zones, only while there are any
+  if (game.hits.length) { h = hmix(h, 0x417000 + game.hits.length); for (const x of game.hits) { h = hmix(h, x.at); h = hmix(h, x.x); h = hmix(h, x.y); h = hmix(h, x.owner); } }
+  if (game.zones.length) { h = hmix(h, 0x20e000 + game.zones.length); for (const z of game.zones) { h = hmix(h, z.x); h = hmix(h, z.y); h = hmix(h, z.until); h = hmix(h, z.next); } }
   for (const p of game.players) {
     h = hmix(h, p.ore); h = hmix(h, p.flux); h = hmix(h, p.supply); h = hmix(h, p.supplyCap);
     h = hmix(h, p.up.w * 4 + p.up.a); h = hmix(h, p.alive ? 1 : 0);
@@ -2201,6 +2335,7 @@ export function hashGame(game) {
     h = mixIf(h, 0x3115, e.slowUntil); h = mixIf(h, 0x3116, e.slowPct); h = mixIf(h, 0x3117, e.braceUntil);
     h = mixIf(h, 0x3118, e.rotUntil); h = mixIf(h, 0x3119, e.searUntil); h = mixIf(h, 0x311a, e.mendUntil); h = mixIf(h, 0x311b, e.mendAmt);
     h = mixIf(h, 0x311c, e.modeUntil); // Deep Tier M5: a form switch in progress (e.t itself is hashed by FORM_CODE above)
+    h = mixIf(h, 0x311d, e.shakeUntil); // Deep Tier M6: Shaken
     if (e.queue) { h = hmix(h, e.queue.length); h = hmix(h, e.qprog); h = hmix(h, e.prog); if (e.salv) h = hmix(h, 0x5a1000 + e.salv); }
     if (e.t === 'ore' || e.t === 'vent') h = hmix(h, e.amount);
   }
@@ -2209,10 +2344,10 @@ export function hashGame(game) {
 
 export { TYPES, FACTIONS, UPGRADES, TILE, TPS };
 /** Internal constructors, exported for unit tests only (they bypass every rule check). */
-export const _test = { spawnUnit, spawnBuilding, kill, recount, engage, setT, onBuilt, swapType };
+export const _test = { spawnUnit, spawnBuilding, kill, recount, engage, setT, onBuilt, swapType, plant };
 
 // the internals the automation orders use (src/sim/auto.js), handed over once
-bindAuto({ entity, ownUnits, giveOrder, nextOrder, err, pt, moveTo, moveToRect, engage, gap, edgeDist, canHit, enemies, outOfReach, forNear, isWorker, canRepair });
+bindAuto({ entity, ownUnits, giveOrder, nextOrder, err, pt, moveTo, moveToRect, engage, gap, edgeDist, canHit, enemies, outOfReach, forNear, isWorker, canRepair, fire });
 // ... and those the abilities use (src/sim/abilities.js)
 bindAbilities({ entity, ownUnits, giveOrder, nextOrder, stopUnit, swapType, err, pt, moveTo, gap, edgeDist, enemies, forNear, applyDamage, orderMax: ORDER_MAX });
 // ... and those the governors use (src/sim/gov.js)

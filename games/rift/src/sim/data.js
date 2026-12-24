@@ -63,7 +63,7 @@ export const UPGRADES = {
   t_wings: { name: 'Wing Membranes', faction: 'thorn', at: 't_pool', req: ['t_spire'], cost: { ore: 100, flux: 100 }, time: sec(60), hotkey: 'M', deep: true,
     desc: 'Wasps sting from 4 tiles (from 3).', effect: { types: ['t_wasp'], add: { 'weapon.range': tiles(1) } } },
   t_bark: { name: 'Bark Hide', faction: 'thorn', at: 't_taproot', req: [], cost: { ore: 150, flux: 150 }, time: sec(80), hotkey: 'B', deep: true, tier: 3,
-    desc: 'Thrashers get +1 armor (3 instead of 2).', effect: { types: ['t_ravager'], add: { armor: 1 } } },
+    desc: 'Thrashers and Sowers get +1 armor (Thrashers 3, Sowers 2).', effect: { types: ['t_ravager', 't_sower'], add: { armor: 1 } } },
   l_resonant: { name: 'Resonant Shields', faction: 'lumen', at: 'l_archive', req: [], cost: { ore: 150, flux: 150 }, time: sec(80), hotkey: 'R', deep: true,
     desc: 'Shields of Lumen units start to recharge 5 s after a hit (from 7 s). Structures are not affected.', effect: { faction: 'lumen', shieldDelay: sec(5) } },
   l_skysail: { name: 'Skysail Facets', faction: 'lumen', at: 'l_lens', req: ['l_skyloom'], cost: { ore: 150, flux: 150 }, time: sec(70), hotkey: 'K', deep: true, tier: 3,
@@ -76,12 +76,28 @@ export const UPGRADES = {
     desc: 'Jackrigs anchor in 0.75 s (from 2 s).', effect: { types: ['f_outrig'], set: { 'mode.time': sec(0.75) } } },
   t_cling: { name: 'Clinging Burrs', faction: 'thorn', at: 't_pool', req: [], cost: { ore: 100, flux: 100 }, time: sec(60), hotkey: 'C', deep: true,
     desc: 'Burrs slow air units by 50 % (from 30 %).', effect: { types: ['t_burr'], set: { 'weapon.onHit.airPct': 50 } } },
+  // milestone M6: the siege units' research
+  f_fuses: { name: 'Fast Fuses', faction: 'forge', at: 'f_armory', req: ['f_crane'], cost: { ore: 150, flux: 150 }, time: sec(70), hotkey: 'F', deep: true, tier: 3,
+    desc: 'Breaker shells land 0.75 s after firing (from 1.25 s).', effect: { types: ['f_breaker'], set: { 'weapon.land': sec(0.75) } } },
+  t_roots: { name: 'Deep Roots', faction: 'thorn', at: 't_taproot', req: [], cost: { ore: 150, flux: 150 }, time: sec(70), hotkey: 'D', deep: true, tier: 3,
+    desc: 'Sower brambles last 9 s (from 6 s).', effect: { zone: 'bramble', set: { life: sec(9) } } },
+  l_unfold: { name: 'Swift Unfolding', faction: 'lumen', at: 'l_lens', req: [], cost: { ore: 100, flux: 100 }, time: sec(50), hotkey: 'U', deep: true, tier: 3,
+    desc: 'Heliostats unfold in 1.5 s (from 3 s).', effect: { types: ['l_helio'], set: { 'mode.time': sec(1.5) } } },
 };
 for (const [id, U] of Object.entries(UPGRADES)) { U.id = id; U.key ||= id; U.level ||= 1; U.req ||= []; }
 /** every research key once, in table order ('w' and 'a' first): pl.up holds one level per key */
 export const UP_KEYS = [...new Set(Object.values(UPGRADES).map((U) => U.key))];
 /** the structure type where research U is done for a faction */
 export const upgradeAt = (U, faction) => U.at || (FACTIONS[faction] ? FACTIONS[faction].lab : null);
+/** the unit types research U improves: its effect's `types`, or for a zone effect the units whose weapon spawns that
+ *  zone (Deep Roots: the Sower); [] for Weapons, Armor and faction-wide effects */
+export function upgradeTypes(U) {
+  const ef = U.effect;
+  if (!ef) return [];
+  if (ef.types) return ef.types;
+  if (ef.zone) return Object.keys(TYPES).filter((t) => TYPES[t].kind === 'unit' && TYPES[t].weapon && TYPES[t].weapon.zone === ef.zone);
+  return [];
+}
 /** the tech tier of research U, as the computer's `tier` tune key counts it: 3 (needs the tier-3 structure), 2 (any
  *  other Deep Tier research) or 1 (Classic: Weapons and Armor I-II) */
 export const upgradeTier = (U) => (U.tier === 3 ? 3 : U.deep ? 2 : 1);
@@ -127,9 +143,30 @@ export const ABILITIES = {
     desc: 'Each hit slows the target by 30 % for 2 s (air units 50 % with Clinging Burrs). More Burrbacks keep a target slowed, not slower.' },
   ring: { name: 'Ring', kind: 'passive', effect: { k: 'none' }, who: 'self',
     desc: 'Rings when an enemy ground unit is within 2.5 tiles: every enemy ground unit within 3 tiles is struck, full damage within 1.5 tiles, half beyond. Workers take half.' },
+  // milestone M6 (docs/ADVANCED.md 3.7, 3.9, 4.1-4.3): the siege units' traits
+  shells: { name: 'Drill Shells', kind: 'passive', effect: { k: 'none' }, who: 'self',
+    desc: 'Its shells land 1.25 s after it fires (0.75 s with Fast Fuses), where the target stood: full damage within 0.4 tiles, half out to 1 tile. Units that move out of the dashed ring escape. Cannot fire within 3 tiles. Structures hit are Shaken: no repairs for 5 s.' },
+  pods: { name: 'Seed Pods', kind: 'passive', effect: { k: 'none' }, who: 'self',
+    desc: 'Its pods land 1 s after it fires, and brambles grow there for 6 s (9 s with Deep Roots): 5 damage every 0.5 s to enemy ground units, 10 to structures, armor ignored, 25 % slower inside. Workers take half. Cannot fire within 3 tiles.' },
+  beam: { name: 'Mirror Beam', kind: 'passive', effect: { k: 'none' }, who: 'self',
+    desc: 'Unfolded, it focuses a beam on one target up to 11 tiles away: 90 damage to a structure, 24 to a unit, every 3 s. Cannot fire within 4 tiles. Structures hit are Shaken: no repairs for 5 s. Folded, it carries only a weak glint.' },
 };
 for (const [id, A] of Object.entries(ABILITIES)) A.id = id;
-export const ZONES = {};
+/**
+ * Ground zones (docs/ADVANCED.md 3.9, milestone M6), spawned where a delayed hit with a `zone` weapon lands. Every
+ * `every` ticks a zone hits the enemy ground units and structures inside (edge distance within r; collected, then
+ * applied in id order): dmg to units (workers half), sdmg to structures, armor ignored unless `armor`; units inside
+ * are slowed `slow` % until `every` ticks plus 1 s later; `shake`: structures it hits are Shaken. Zones never block
+ * pathing; at most ZONE_CAP per player (a new one ends that player's oldest). life (ticks) is research-changeable
+ * (Deep Roots: an { zone, set } effect).
+ */
+export const ZONES = {
+  bramble: { name: 'Brambles', r: tiles(1.25), life: sec(6), every: 10, dmg: 5, sdmg: 10, armor: false, slow: 25, shake: true },
+};
+for (const [id, Z] of Object.entries(ZONES)) Z.id = id;
+export const ZONE_CAP = 12;
+/** Shaken (docs/ADVANCED.md 3.6): how long a structure hit by a siege weapon cannot be repaired */
+export const SHAKE_TIME = sec(5);
 /** statuses (docs/ADVANCED.md 3.6) and their names, for the card and the How to play page */
 export const STATUSES = {
   slow: { name: 'Slowed', field: 'slowUntil' },
@@ -137,6 +174,7 @@ export const STATUSES = {
   rot: { name: 'Rotted', field: 'rotUntil' },
   sear: { name: 'Seared', field: 'searUntil' },
   mend: { name: 'Mending', field: 'mendUntil' },
+  shake: { name: 'Shaken', field: 'shakeUntil' },
 };
 
 /** the fields of a type research may change (docs/ADVANCED.md 3.1): a whole path, or a prefix ending in '.'. Not hp:
@@ -264,6 +302,11 @@ export const TYPES = {
     sight: 12, tags: ['armored', 'mech'], req: ['f_armory'], hotkey: 'O', trainable: false, deep: 2, formCode: 1,
     weapon: { range: 9, dmg: 12, cd: 1.0, ground: false, air: true, splash: 0.8, bonus: { armored: 6 }, fx: 'flak' },
     abilities: ['mode', 'anchor'], mode: { to: 'f_outrig', time: 1, auto: true, verb: 'Pack' } }),
+  // Deep Tier (4.1, M6): the siege unit, a two-legged mortar plant whose drill-charge shells land after a visible
+  // flight (a delayed hit, 3.7); no deploy, a minimum range, no anti-air
+  f_breaker: u({ name: 'Breaker', faction: 'forge', hp: 220, armor: 1, cost: { ore: 200, flux: 150 }, supply: 4, time: 40, speed: 2.0, radius: 0.6,
+    sight: 11, tags: ['armored', 'mech'], req: ['f_crane'], hotkey: 'B', deep: 3,
+    weapon: { range: 10, min: 3, dmg: 30, cd: 4.0, splash: 1.0, land: 1.25, siege: true, bonus: { structure: 60 }, up: 3, fx: 'lob' }, abilities: ['shells'] }),
 
   f_hub: b({ name: 'Command Yard', faction: 'forge', hp: 1500, size: [4, 4], cost: { ore: 400, flux: 0 }, time: 70, provides: 15,
     tags: ['armored', 'mech', 'drop', 'producer', 'hub'], trains: ['f_worker'], hotkey: 'C', sight: 11 }),
@@ -274,13 +317,13 @@ export const TYPES = {
   f_armory: b({ name: 'Armory', faction: 'forge', hp: 700, size: [3, 2], cost: { ore: 125, flux: 50 }, time: 40, req: ['f_barracks'],
     tags: ['armored', 'mech'], research: true, hotkey: 'R' }),
   f_foundry: b({ name: 'Foundry', faction: 'forge', hp: 1200, size: [3, 3], cost: { ore: 150, flux: 100 }, time: 50, req: ['f_barracks'],
-    tags: ['armored', 'mech', 'producer'], trains: ['f_walker', 'f_outrig'], hotkey: 'Y' }),
+    tags: ['armored', 'mech', 'producer'], trains: ['f_walker', 'f_outrig', 'f_breaker'], hotkey: 'Y' }),
   f_airstrip: b({ name: 'Airstrip', faction: 'forge', hp: 1100, size: [3, 3], cost: { ore: 150, flux: 100 }, time: 50, req: ['f_foundry'],
     tags: ['armored', 'mech', 'producer'], trains: ['f_hawk'], hotkey: 'A' }),
   f_turret: b({ name: 'Gun Turret', faction: 'forge', hp: 300, size: [2, 2], cost: { ore: 100, flux: 0 }, time: 25, req: ['f_barracks'],
     tags: ['armored', 'mech', 'tower'], hotkey: 'T', sight: 10, weapon: { range: 7, dmg: 12, cd: 0.8, air: true, fx: 'bullet' } }),
-  // Deep Tier (docs/ADVANCED.md 4.1): the tier-3 structure. It gates Weapons and Armor III and, from milestone M6 and
-  // M7, the Breaker and the Dockbarge; it trains nothing yet (so it is no producer yet)
+  // Deep Tier (docs/ADVANCED.md 4.1): the tier-3 structure. It gates Weapons and Armor III, Fast Fuses and the Breaker
+  // (milestone M6) and, from M7, the Dockbarge; it trains nothing yet (so it is no producer yet)
   f_crane: b({ name: 'Crane Hall', faction: 'forge', hp: 1000, size: [3, 3], cost: { ore: 200, flux: 200 }, time: 60, req: ['f_foundry', 'f_armory'],
     tags: ['armored', 'mech'], hotkey: 'K', deep: 3 }),
 
@@ -304,6 +347,10 @@ export const TYPES = {
   t_burr: u({ name: 'Burrback', faction: 'thorn', hp: 100, armor: 1, cost: { ore: 75, flux: 50 }, supply: 2, time: 22, speed: 3.8, radius: 0.42, regen: 1,
     sight: 9, tags: ['light', 'bio'], req: ['t_pool'], hotkey: 'B', deep: 2,
     weapon: { range: 4.5, dmg: 7, cd: 1.0, air: true, onHit: { status: 'slow', pct: 30, dur: 2 }, fx: 'burr' }, abilities: ['burrs'] }),
+  // Deep Tier (4.2, M6): the siege unit; its seed pods land after a flight (3.7) and grow brambles (a zone, 3.9)
+  t_sower: u({ name: 'Sower', faction: 'thorn', hp: 260, armor: 1, cost: { ore: 150, flux: 150 }, supply: 4, time: 36, speed: 2.6, radius: 0.6, regen: 3,
+    sight: 10, tags: ['armored', 'bio'], req: ['t_taproot'], hotkey: 'S', deep: 3,
+    weapon: { range: 9, min: 3, dmg: 15, cd: 5.0, land: 1.0, splash: 0.75, zone: 'bramble', siege: true, up: 2, fx: 'pod' }, abilities: ['pods'] }),
 
   t_hub: b({ name: 'Hive Heart', faction: 'thorn', hp: 1300, size: [4, 4], cost: { ore: 350, flux: 0 }, time: 65, provides: 15, regen: 4,
     tags: ['armored', 'bio', 'drop', 'producer', 'hub'], trains: ['t_worker'], hotkey: 'H', sight: 11 }),
@@ -316,12 +363,12 @@ export const TYPES = {
   t_pool: b({ name: 'Mutation Pool', faction: 'thorn', hp: 650, size: [3, 2], cost: { ore: 100, flux: 50 }, time: 40, req: ['t_den'], regen: 3,
     tags: ['armored', 'bio'], research: true, hotkey: 'M' }),
   t_pit: b({ name: 'Bone Pit', faction: 'thorn', hp: 1000, size: [3, 3], cost: { ore: 125, flux: 100 }, time: 45, req: ['t_den'], regen: 3,
-    tags: ['armored', 'bio', 'producer'], trains: ['t_ravager'], hotkey: 'B' }),
+    tags: ['armored', 'bio', 'producer'], trains: ['t_ravager', 't_sower'], hotkey: 'B' }),
   t_spire: b({ name: 'Wasp Spire', faction: 'thorn', hp: 900, size: [3, 3], cost: { ore: 125, flux: 150 }, time: 50, req: ['t_pit'], regen: 3,
     tags: ['armored', 'bio', 'producer'], trains: ['t_wasp'], hotkey: 'W' }),
   t_spine: b({ name: 'Thorn Spine', faction: 'thorn', hp: 350, size: [2, 2], cost: { ore: 100, flux: 0 }, time: 25, req: ['t_den'], regen: 3,
     tags: ['armored', 'bio', 'tower'], hotkey: 'T', sight: 10, weapon: { range: 6, dmg: 16, cd: 1.0, air: true, fx: 'spit' } }),
-  // Deep Tier (4.2): the tier-3 structure; researches Bark Hide (Deep Roots comes with the Sower, M6)
+  // Deep Tier (4.2): the tier-3 structure; researches Bark Hide and Deep Roots (M6), and gates the Sower
   t_taproot: b({ name: 'Taproot', faction: 'thorn', hp: 850, size: [3, 3], cost: { ore: 175, flux: 200 }, time: 55, req: ['t_pit', 't_pool'], regen: 3,
     tags: ['armored', 'bio'], research: true, hotkey: 'R', deep: 3 }),
 
@@ -345,6 +392,15 @@ export const TYPES = {
   l_carillon: u({ name: 'Carillon', faction: 'lumen', hp: 200, shields: 150, armor: 1, cost: { ore: 175, flux: 100 }, supply: 3, time: 32, speed: 2.8, radius: 0.55,
     sight: 9, tags: ['armored', 'energy'], hotkey: 'C', close: true, deep: 2,
     weapon: { range: 2.5, nova: 3.0, novaFull: 1.5, dmg: 12, cd: 1.6, bonus: { light: 8 }, fx: 'chime' }, abilities: ['ring'] }),
+  // Deep Tier (4.3, M6): the siege walker; folded it walks with a token glint, unfolded (the player's order, never by
+  // itself) it focuses a long beam that breaks structures (two forms, 3.10)
+  l_helio: u({ name: 'Heliostat', faction: 'lumen', hp: 150, shields: 150, armor: 1, cost: { ore: 225, flux: 175 }, supply: 4, time: 40, speed: 2.4, radius: 0.6,
+    sight: 10, tags: ['armored', 'energy'], req: ['l_lens'], hotkey: 'H', deep: 3,
+    weapon: { range: 3, dmg: 4, cd: 1.5, fx: 'glint' }, abilities: ['mode', 'beam'], mode: { to: 'l_helio_d', time: 3, verb: 'Unfold' } }),
+  l_helio_d: u({ name: 'Heliostat (unfolded)', faction: 'lumen', hp: 150, shields: 150, armor: 1, cost: { ore: 225, flux: 175 }, supply: 4, time: 40, speed: 0, radius: 0.6,
+    sight: 12, tags: ['armored', 'energy'], req: ['l_lens'], hotkey: 'H', trainable: false, deep: 3, formCode: 2,
+    weapon: { range: 11, min: 4, dmg: 24, cd: 3.0, siege: true, bonus: { structure: 66 }, up: 2, fx: 'helio' },
+    abilities: ['mode', 'beam'], mode: { to: 'l_helio', time: 2, verb: 'Fold' } }),
 
   l_hub: b({ name: 'Beacon', faction: 'lumen', hp: 1000, shields: 1000, size: [4, 4], cost: { ore: 400, flux: 0 }, time: 70, provides: 15,
     tags: ['armored', 'energy', 'drop', 'producer', 'hub'], trains: ['l_worker'], hotkey: 'B', sight: 11 }),
@@ -357,12 +413,12 @@ export const TYPES = {
   l_archive: b({ name: 'Archive', faction: 'lumen', hp: 450, shields: 450, size: [3, 2], cost: { ore: 125, flux: 50 }, time: 40, req: ['l_sanctum'],
     tags: ['armored', 'energy'], research: true, hotkey: 'A' }),
   l_resonator: b({ name: 'Resonator', faction: 'lumen', hp: 600, shields: 600, size: [3, 3], cost: { ore: 150, flux: 100 }, time: 50, req: ['l_archive'],
-    tags: ['armored', 'energy', 'producer'], trains: ['l_strider', 'l_carillon'], hotkey: 'R' }),
+    tags: ['armored', 'energy', 'producer'], trains: ['l_strider', 'l_carillon', 'l_helio'], hotkey: 'R' }),
   l_skyloom: b({ name: 'Skyloom', faction: 'lumen', hp: 600, shields: 600, size: [3, 3], cost: { ore: 150, flux: 150 }, time: 55, req: ['l_archive'],
     tags: ['armored', 'energy', 'producer'], trains: ['l_glider'], hotkey: 'K' }),
   l_obelisk: b({ name: 'Obelisk', faction: 'lumen', hp: 200, shields: 200, size: [2, 2], cost: { ore: 125, flux: 0 }, time: 30, req: ['l_sanctum'],
     tags: ['armored', 'energy', 'tower'], hotkey: 'O', sight: 10, weapon: { range: 7, dmg: 14, cd: 1.0, air: true, fx: 'beam' } }),
-  // Deep Tier (4.3): the tier-3 structure; researches Skysail Facets (Swift Unfolding comes with the Heliostat, M6)
+  // Deep Tier (4.3): the tier-3 structure; researches Skysail Facets and Swift Unfolding (M6), and gates the Heliostat
   l_lens: b({ name: 'Lens Garden', faction: 'lumen', hp: 500, shields: 500, size: [3, 3], cost: { ore: 200, flux: 200 }, time: 60, req: ['l_resonator'],
     tags: ['armored', 'energy'], research: true, hotkey: 'L', deep: 3 }),
 };

@@ -43,13 +43,13 @@ export const DESC = {
   l_hub: 'Main base. Forms Motes; workers drop off resources here. +15 supply.',
   f_supply: '+10 supply.', t_supply: '+10 supply.', l_supply: '+10 supply.',
   f_extract: 'Build on a flux vent so workers can gather flux.', t_extract: 'Build on a flux vent so workers can gather flux.', l_extract: 'Build on a flux vent so workers can gather flux.',
-  f_barracks: 'Trains Riflemen and Grenadiers (in Deep Tier also Fitters, once an Armory stands).', f_armory: 'Researches weapon and armor upgrades (in Deep Tier also Long Barrels, Afterburners and Quick Anchors). Unlocks Grenadiers (in Deep Tier also Fitters and Jackrigs).', f_foundry: 'Builds Walkers (in Deep Tier also Jackrigs, once an Armory stands).', f_airstrip: 'Builds Hawks.', f_turret: 'Defensive tower that hits ground and air.',
-  t_den: 'Spawns Skitters and Spitters (in Deep Tier also Grafters and Burrbacks, once a Mutation Pool stands).', t_pool: 'Evolves weapon and carapace upgrades (in Deep Tier also Wing Membranes and Clinging Burrs). Unlocks Spitters (in Deep Tier also Grafters and Burrbacks).', t_pit: 'Grows Thrashers.', t_spire: 'Grows Wasps.', t_spine: 'Defensive spine that hits ground and air. Regenerates.',
-  l_sanctum: 'Forms Wardens and Lancers (in Deep Tier also Cantors, once an Archive stands).', l_archive: 'Researches weapon and shield upgrades (in Deep Tier also Resonant Shields and Deep Chorus). Unlocks Lancers (in Deep Tier also Cantors).', l_resonator: 'Forms Striders (in Deep Tier also Carillons).', l_skyloom: 'Forms Gliders.', l_obelisk: 'Defensive obelisk that hits ground and air.',
+  f_barracks: 'Trains Riflemen and Grenadiers (in Deep Tier also Fitters, once an Armory stands).', f_armory: 'Researches weapon and armor upgrades (in Deep Tier also Long Barrels, Afterburners, Quick Anchors and Fast Fuses). Unlocks Grenadiers (in Deep Tier also Fitters and Jackrigs).', f_foundry: 'Builds Walkers (in Deep Tier also Jackrigs, once an Armory stands, and Breakers, once a Crane Hall stands).', f_airstrip: 'Builds Hawks.', f_turret: 'Defensive tower that hits ground and air.',
+  t_den: 'Spawns Skitters and Spitters (in Deep Tier also Grafters and Burrbacks, once a Mutation Pool stands).', t_pool: 'Evolves weapon and carapace upgrades (in Deep Tier also Wing Membranes and Clinging Burrs). Unlocks Spitters (in Deep Tier also Grafters and Burrbacks).', t_pit: 'Grows Thrashers (in Deep Tier also Sowers, once a Taproot stands).', t_spire: 'Grows Wasps.', t_spine: 'Defensive spine that hits ground and air. Regenerates.',
+  l_sanctum: 'Forms Wardens and Lancers (in Deep Tier also Cantors, once an Archive stands).', l_archive: 'Researches weapon and shield upgrades (in Deep Tier also Resonant Shields and Deep Chorus). Unlocks Lancers (in Deep Tier also Cantors).', l_resonator: 'Forms Striders (in Deep Tier also Carillons, and Heliostats once a Lens Garden stands).', l_skyloom: 'Forms Gliders.', l_obelisk: 'Defensive obelisk that hits ground and air.',
   // Deep Tier (docs/ADVANCED.md 4): the tier-3 structures; the Crane Hall builds Dockbarges in a later update
-  f_crane: 'Deep Tier. Heavy fabrication hall: unlocks Weapons and Armor III at the Armory.',
-  t_taproot: 'Deep Tier. Old roots grown down to deep flux: unlocks Weapons and Carapace III, evolves Bark Hide. Regenerates.',
-  l_lens: 'Deep Tier. A ring of lenses round a floating core: unlocks Weapons and Shell III, researches Skysail Facets.',
+  f_crane: 'Deep Tier. Heavy fabrication hall: unlocks Breakers, Fast Fuses and Weapons and Armor III at the Armory.',
+  t_taproot: 'Deep Tier. Old roots grown down to deep flux: unlocks Sowers and Weapons and Carapace III, evolves Bark Hide and Deep Roots. Regenerates.',
+  l_lens: 'Deep Tier. A ring of lenses round a floating core: unlocks Heliostats and Weapons and Shell III, researches Skysail Facets and Swift Unfolding.',
   // Deep Tier support casters (4.1-4.3, milestone M4): the aimed spell only; the card's trait line describes the
   // automatic ability, and a longer text would push the panel past its height at 1024 px (M4 review)
   f_fitter: 'Deep Tier. Field fitter with a welding rig and a crane arm: Brace (Q) halves blast damage in an area.',
@@ -60,6 +60,11 @@ export const DESC = {
   f_outrig_d: 'Deep Tier. Anchored Jackrig: flak that splashes flyers, bonus against armored ones. It cannot shoot ground or move; Pack (D).',
   t_burr: 'Deep Tier. Quick beast that flicks hooked burrs at ground and air units, slowing them. Regenerates.',
   l_carillon: 'Deep Tier. Squat bell walker: every hit rings out round it, striking every enemy ground unit nearby.',
+  // Deep Tier siege units (4.1-4.3, milestone M6)
+  f_breaker: 'Deep Tier. Slow mortar plant: shells land where the target stood, wrecking structures from 10 tiles. No anti-air.',
+  t_sower: 'Deep Tier. Siege beast: seed pods grow brambles that grind units and stone. No anti-air. Regenerates.',
+  l_helio: 'Deep Tier. Crystal walker with only a glint folded. Unfold (D) to beam structures from 11 tiles.',
+  l_helio_d: 'Deep Tier. Unfolded Heliostat: a long beam that breaks structures, from 4 to 11 tiles. It cannot move; Fold (D).',
 };
 /** the statuses on an entity now with seconds left, for the info card: [[name, seconds]] (docs/ADVANCED.md 3.6).
  *  Mending is left out (3.6 "shown as: none"): it comes from an aura and is renewed every half second, so its

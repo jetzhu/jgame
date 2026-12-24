@@ -53,7 +53,8 @@ for (const fac of ['forge', 'thorn', 'lumen']) {
       while (g.tick < 12 * 60 * TPS) {
         step(g);
         if (g.tick % 100) continue;
-        for (const e of g.ents) if (!e.dead && e.owner === 0 && typeof e.gov === 'number' && e.gov && TYPES[e.t].kind === 'building') { if (isHub(e)) seen.hub++; if (TYPES[e.t].deep >= 3) seen.t3++; }
+        // (Deep Tier M6: the seat's own tier-3 structure is allowed, once; seen.t3 counts any other)
+        for (const e of g.ents) if (!e.dead && e.owner === 0 && typeof e.gov === 'number' && e.gov && TYPES[e.t].kind === 'building') { if (isHub(e)) seen.hub++; if (TYPES[e.t].deep >= 3 && (tech !== 'deep' || e.t !== FACTIONS[fac].t3)) seen.t3++; }
         if (at40 < 0 && supOf(armyOf(g, h)) >= GOV.army - 3) at40 = g.tick;
       }
       assert.ok(at40 > 0, `${fac} ${tech}: army ${supOf(armyOf(g, h))} supply at 12:00`);

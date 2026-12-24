@@ -61,7 +61,7 @@
 //   are not read from it: each think checks the enemies near the hub against the team's sight of that tick (seenNow)
 //   game.govN: governed hubs in the game (not hashed: derived; the cheap "any governor?" test of the step)
 import { TILE, TPS, isqrt, dist2, sec, tiles, scaleTo, makeRng } from './math.js';
-import { TYPES, FACTIONS, MAX_SUPPLY, UPGRADES, hasTech, sightOf, upgradeTier } from './data.js';
+import { TYPES, FACTIONS, MAX_SUPPLY, UPGRADES, hasTech, sightOf, upgradeTier, upgradeTypes } from './data.js';
 import { baseContext, moneyView, GOV_AI } from './ai.js';
 
 // var without an initializer: a page that loads gov.js first (rooms.js, vision.js) loads game.js through ai.js, and
@@ -113,6 +113,7 @@ export const GOV = {
   // Full (5.2, phase A4)
   army: 40, // army supply at most: the 12-supply home garrison and the surplus
   maxProd: 3, // producers at the base (the lab and the tech producers are counted across the seat)
+  t3At: sec(600), // (Deep Tier M6) no tier-3 structure before 10:00, Normal's own time
   resArmy: 8, // army supply before it researches
   waveAt: 16, // Attack waves: surplus supply that launches a wave
   waveBack: 3, // a wave turns home once its power falls below a third of what it left with
@@ -1959,6 +1960,13 @@ function fullSpend(game, pl, b, P, B, E) {
       g.nx = 0; P.have[t] = (P.have[t] || 0) + 1; status(g, techType(pl.faction, t) ? 'tech' : 'prod', 0, 0, t); res.done = true; return res;
     }
   }
+  // 5b. (Deep Tier M6) the seat's tier-3 structure, once, if the seat has none: after 10:00 (Normal's time), once the
+  // lab and the tech producer stand and the base's army is full or every producer is busy, when the base can pay it
+  // without saving; it opens the siege unit and level III research
+  const t3 = F.t3;
+  if (t3 && game.tech === 'deep' && !E.atBase && !P.have[t3] && game.tick >= GOV.t3At && P.have[lab] && P.have[tp] && as >= GOV.garrison
+    && (armyFull || (prods.length && prods.every((p) => p.queue.length))) && hasTech(game, seat, TYPES[t3].req)
+    && view.ore >= TYPES[t3].cost.ore + 50 && view.flux >= TYPES[t3].cost.flux && build(t3, 'tech')) return res;
   // 6. the second tower once enemies were seen in the area (at once for a close-combat army)
   if (!tFail && towers < wantT && tReady && !E.atBase) { if (build(tT, 'tower')) return res; tFail = true; }
   if (tFail) res.noTower = tT;
@@ -2012,7 +2020,7 @@ function fullResearch(game, pl, b, P, ctx, E) {
     if (upgradeTier(U) > ctx.tier) continue;
     if (U.key === 'w' || U.key === 'a') { list.push(up); continue; }
     if (U.faction !== pl.faction || !U.effect) continue;
-    if (U.effect.faction === pl.faction || (U.effect.types && U.effect.types.some((t) => types.has(t)))) list.push(up);
+    if (U.effect.faction === pl.faction || upgradeTypes(U).some((t) => types.has(t))) list.push(up);
   }
   let open = false;
   if (P.labs.some((l) => l.res && l.res.gov === b.id)) return true; // one of its own at a time

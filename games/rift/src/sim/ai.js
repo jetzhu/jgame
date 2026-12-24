@@ -14,7 +14,7 @@
 // utility units), face (the tower side: the nearest known
 // enemy), area (a placement filter: inside the base) and paid (pending builds are already held back by the money
 // view). The computer's presets have none of these, so each seam costs it one falsy check.
-import { TYPES, FACTIONS, UPGRADES, ABILITIES, MAX_SUPPLY, hasTech, upgradeAt, upgradeTier, sightOf } from './data.js';
+import { TYPES, FACTIONS, UPGRADES, ABILITIES, MAX_SUPPLY, hasTech, upgradeAt, upgradeTier, upgradeTypes, sightOf } from './data.js';
 import { TILE, TPS, isqrt, dist2, rint, sec, scaleTo, makeRng, clamp } from './math.js';
 import { nearestWalkable, walkAt, lineWalkable } from './path.js';
 // game.js imports this module; these bindings are only used inside functions (ESM cycle is safe).
@@ -46,7 +46,7 @@ const LV = {
   hard: {
     perBase: 17, maxWorkers: 64, perExt: 3, maxExt: 8, extAt: 0, maxProd: 10, prodPerHub: 4, qdepth: 2,
     first: sec(300), need: 1300, ratio: 13, stage: true, group: 4, expandAt: sec(300), maxHubs: 4, retreat: true, micro: true,
-    towers: 9, towerAt: sec(240), resAt: 0, res: ['w1', 'a1', 'w2', 'a2', 'w3', 'a3', 'f_barrels', 'f_burner', 't_bark', 't_wings', 'l_resonant', 'l_skysail', 'l_chorus', 'f_anchor', 't_cling'], resArmy: 16, margin: 3, perProd: 2, bank: 220,
+    towers: 9, towerAt: sec(240), resAt: 0, res: ['w1', 'a1', 'w2', 'a2', 'w3', 'a3', 'f_barrels', 'f_burner', 't_bark', 't_wings', 'l_resonant', 'l_skysail', 'l_chorus', 'f_anchor', 't_cling', 'f_fuses', 't_roots', 'l_unfold'], resArmy: 16, margin: 3, perProd: 2, bank: 220,
     rebuildHub: true, workerDefense: true, expandPow: 14, recallPct: 35, adapt: 2, period: AI_PERIOD.hard, prodUp: 100, workUp: 100,
     tier: 3, fxHard: true, t3At: sec(540), t3Hubs: 0, t3Bank: false, resT3: true, resMix: true, casts: 2, dodge: 1,
   },
@@ -62,15 +62,16 @@ const LV = {
   },
   // Base Autonomy, level 3 Full (docs/AUTOMATION.md 5.2, 7.1, phase A4): as gov2, plus the base's other producers (up to
   // 3), the faction's lab and tech producers (counted across the seat by gov.js), and support casters and utility units
-  // where they have work (casterWeight, utilWeight, from the seen enemy mix). Up to the tier-2.5 roster (tier 2): the
-  // tier-3 structures and siege join with M6/M7. Never a main building, a capital or research of its own (gov.js
-  // researches a short list at the seat's idle labs).
+  // where they have work (casterWeight, utilWeight, from the seen enemy mix). Tier 3 since Deep Tier M6: gov.js builds
+  // the seat's tier-3 structure once (never a duplicate) and the mix takes siege units (siegeWeight, from the towers
+  // its team has seen). Never a main building, a capital or research of its own (gov.js researches a short list at
+  // the seat's idle labs).
   gov3: {
     perBase: 16, maxWorkers: 22, perExt: 3, maxExt: 2, extAt: 0, maxProd: 3, prodPerHub: 3, qdepth: 1,
     first: sec(300), need: 1300, ratio: 13, stage: false, group: 99, expandAt: -1, maxHubs: 1, retreat: false, micro: false,
     towers: 2, towerAt: 0, resAt: -1, res: [], resArmy: 0, margin: 3, perProd: 2, bank: 260,
     rebuildHub: false, workerDefense: false, expandPow: 8, recallPct: 35, adapt: 1, period: 20, prodUp: 100, workUp: 100,
-    tier: 2, fxHard: false, t3At: -1, t3Hubs: -1, t3Bank: false, resT3: true, resMix: false, casts: 0, dodge: 0, layers: 'full',
+    tier: 3, fxHard: false, t3At: -1, t3Hubs: -1, t3Bank: false, resT3: true, resMix: false, casts: 0, dodge: 0, layers: 'full',
   },
 };
 /** the computer players' levels (LV also holds the governor presets, which no computer seat may take) */
@@ -103,7 +104,7 @@ const AI_LEVELS = ['easy', 'normal', 'hard'];
 //            Chapter 1's finale stays as it was tuned (docs/CAMPAIGN.md 9.3).
 //   casts    aimed spells in a Deep Tier game (docs/ADVANCED.md 7.2): 0 none (Easy), 1 Normal's rules (every 2 s, a
 //            cluster above a threshold, one cast per 8 s), 2 Hard's (every think, the point covering the most value)
-//   dodge    Hard's dodging of damaging markers (0-1; read from milestone M6, when markers exist)
+//   dodge    Hard's dodging of damaging markers (0-1; Deep Tier M6: delayed hits and brambles, dodge())
 export const AI_TUNE_KEYS = ['first', 'need', 'ratio', 'stage', 'group', 'maxWorkers', 'maxProd', 'maxHubs', 'expandAt', 'towers', 'towerAt', 'bank', 'retreat', 'period', 'prodUp', 'workUp', 'tier', 'fxHard', 'casts', 'dodge'];
 const TUNE_MIN = -1, TUNE_MAX = 1000000;
 const TUNE_RANGE = { period: [1, 1200], prodUp: [1, 100], workUp: [1, 100], tier: [1, 3], casts: [0, 2], dodge: [0, 1] }; // keys with their own range
@@ -138,6 +139,7 @@ const FX = {
     light: { f_gren: 15 },
     caster: 'f_fitter', // Deep Tier support caster (docs/ADVANCED.md 7.1): its weight comes from casterWeight, in every mix
     util: 'f_outrig', // Deep Tier utility unit (7.1, M5): its weight comes from utilWeight, in every mix
+    siege: 'f_breaker', // Deep Tier siege unit (7.1, M6): its weight comes from siegeWeight, in every mix
   },
   thorn: {
     open: ['t_supply', 't_den', 't_extract', 't_den', 't_pool', 't_supply', 't_pit', 't_extract'],
@@ -153,6 +155,7 @@ const FX = {
     hard: { mix: { t_skitter: 0, t_spitter: 40, t_ravager: 50, t_wasp: 10 }, pace: true, dodge: 70 },
     caster: 't_grafter',
     util: 't_burr',
+    siege: 't_sower',
   },
   lumen: {
     open: ['l_supply', 'l_sanctum', 'l_extract', 'l_sanctum', 'l_archive', 'l_supply', 'l_extract', 'l_resonator'],
@@ -163,6 +166,7 @@ const FX = {
     light: { l_strider: 15, l_warden: 10, l_lancer: -10 },
     caster: 'l_cantor',
     util: 'l_carillon',
+    siege: 'l_helio',
   },
 };
 
@@ -238,6 +242,7 @@ export function think(game, seat, ai, issue) {
   army(ctx);
   if (S.casters.length) { if (lv.casts) casting(ctx); support(ctx); }
   if (S.utils.length) utility(ctx);
+  if (lv.dodge && (game.hits.length || game.zones.length || m.dg)) dodge(ctx);
 }
 
 // ---------------------------------------------------------------- state summary
@@ -899,7 +904,7 @@ function segNear(px, py, ax, ay, bx, by, r) {
  * are passed over. A key it cannot afford yet (after its reservations) ends the look at that structure (it saves).
  */
 /** research a computer takes only while its army has a unit it improves (the utility units', Deep Tier M5) */
-const UNIT_RES = new Set(['f_anchor', 't_cling']);
+const UNIT_RES = new Set(['f_anchor', 't_cling', 'f_fuses', 't_roots', 'l_unfold']);
 function research(ctx) {
   const { game, seat, lv, S, pl, issue, res } = ctx;
   if (game.tick < lv.resAt || S.armySup < lv.resArmy) return;
@@ -913,7 +918,7 @@ function research(ctx) {
       const lvl = pl.up[U.key] || 0;
       if (lvl >= U.level || lvl !== U.level - 1 || pl.busy[up]) continue;
       // the utility units' research (Deep Tier M5) only once the army has one of them
-      if (UNIT_RES.has(up) && !U.effect.types.some((t) => S.sup[t])) continue;
+      if (UNIT_RES.has(up) && !upgradeTypes(U).some((t) => S.sup[t])) continue;
       // the rules beyond level and money (faction, requirements, tier 3, the tech setting): a key that is not open is
       // passed over, one that only lacks money is saved for below. Weapons and Armor I-II have no such rules, so a
       // Classic game asks nothing more than before.
@@ -954,9 +959,9 @@ function resByMix(ctx) {
   for (const up of lv.res) {
     const U = UPGRADES[up];
     if (!U || U.key === 'w' || U.key === 'a' || !U.effect) continue;
-    const fx = U.effect;
+    const fx = U.effect, ts = upgradeTypes(U);
     let v = 0;
-    for (const e of S.army) if ((fx.types && fx.types.includes(e.t)) || (fx.faction && TYPES[e.t].faction === fx.faction)) v += F[e.t].value;
+    for (const e of S.army) if (ts.includes(e.t) || ts.includes(MOBILE[e.t]) || (fx.faction && TYPES[e.t].faction === fx.faction)) v += F[e.t].value;
     gain.set(up, v);
   }
   if (!gain.size) return lv.res;
@@ -989,6 +994,8 @@ function mixWeights(ctx) {
   const lay = ctx.lv.layers;
   if (fx.caster && ctx.tier >= 2 && (!lay || lay === 'full')) w[fx.caster] = casterWeight(ctx, fx.caster);
   if (fx.util && ctx.tier >= 2 && (!lay || lay === 'full')) w[fx.util] = utilWeight(ctx, fx.util);
+  // (a Full base trains Breakers and Sowers, never the Heliostat: nothing there would unfold it, and folded it only glints)
+  if (fx.siege && ctx.tier >= 3 && (!lay || (lay === 'full' && !TYPES[fx.siege].mode))) w[fx.siege] = siegeWeight(ctx, fx.siege);
   for (const u in w) if (w[u] < 0) w[u] = 0;
   return w;
 }
@@ -1330,9 +1337,10 @@ function utility(ctx) {
   const { game, m, S, issue } = ctx;
   if (!m.ow) m.ow = {};
   const ow = {}, up = [], down = [];
+  const hz = {}, hup = [], hdown = [];
   for (const u of S.utils) {
     const T = TYPES[u.t];
-    if (!T.mode.auto) continue;
+    if (!T.mode.auto) { helioMode(ctx, u, hz, hup, hdown); continue; }
     const o = u.orders[0];
     if (o && o.k === 'mode') { if (m.ow[u.id] !== undefined) ow[u.id] = m.ow[u.id]; continue; }
     // a mobile one the army sends somewhere (a retreat, the rally, out to heal) walks on: anchoring would leave it behind
@@ -1344,8 +1352,148 @@ function utility(ctx) {
     else ow[u.id] = last;
   }
   m.ow = ow;
-  if (up.length) issue({ t: 'cast', ab: 'mode', ids: up, dir: 1 });
-  if (down.length) issue({ t: 'cast', ab: 'mode', ids: down, dir: -1 });
+  m.hz = hz;
+  if (up.length || hup.length) issue({ t: 'cast', ab: 'mode', ids: up.concat(hup), dir: 1 });
+  if (down.length || hdown.length) issue({ t: 'cast', ab: 'mode', ids: down.concat(hdown), dir: -1 });
+}
+
+// ---------------------------------------------------------------- siege units (Deep Tier M6)
+//
+// docs/ADVANCED.md 7.1, 7.2. One siege unit per faction (FX[f].siege: Breaker, Sower, Heliostat), trained once the
+// computer plays tier 3 and can make it: one while the enemy shows fewer than 2 towers (SIEGE_BASE), up to SIEGE_MAX
+// once it has seen 2 or more enemy towers or an attack of its failed (m.need raised by a retreat), never past
+// SIEGE_SHARE % of the army's supply. The towers counted are the ones its own units or structures have seen (m.tws,
+// the fog formula; a governed base counts the towers in its seat's seen memory). Breakers and Sowers fire on what they
+// see by themselves (sight covers their reach); Hard steps a siege unit back from enemies inside its minimum range
+// (tactics, rule 4). The Heliostat (helioMode) unfolds only by the computer's order: Normal when its army attacks and
+// an enemy structure is in the unfolded reach, Hard also against enemy units in reach when none is within HELIO_SAFE
+// (behind its line); both fold again when nothing was in reach for HELIO_IDLE, at once when an armed enemy ground unit
+// comes inside the minimum range; an army order to a deployed one packs it (the sim), so it leapfrogs with the front.
+const SIEGE_BASE = 1, SIEGE_MAX = 3, SIEGE_SHARE = 25;
+const HELIO_SAFE = 6 * TILE, HELIO_IDLE = sec(3);
+
+/** the enemy towers this computer knows: seen by its own units or structures (m.tws, ids), or in a governed base's
+ *  seen memory */
+function towersKnown(ctx) {
+  const { S, m } = ctx;
+  if (ctx.lv.layers) { let n = 0; for (const b of S.foeBld) if (F[b.t] && F[b.t].tower) n++; return n; }
+  const ids = (m.tws || []).filter((id) => entity(ctx.game, id));
+  let vis = null;
+  for (const b of S.foeBld) {
+    if (!F[b.t].tower || !b.done || ids.includes(b.id)) continue;
+    vis ||= new Map();
+    if (seenBySeat(ctx, b, vis)) ids.push(b.id);
+  }
+  m.tws = ids;
+  return ids.length;
+}
+
+/** the siege unit's weight in the army mix: 30 while fewer than wanted (see the section comment), else 0 */
+function siegeWeight(ctx, u) {
+  const { S, m, lv } = ctx;
+  const T = TYPES[u];
+  const have = S.sup[u] || 0;
+  if (have * 100 >= SIEGE_SHARE * Math.max(1, S.armySup)) return 0;
+  const want = towersKnown(ctx) >= 2 || (!lv.layers && m.need > lv.need) ? SIEGE_MAX : SIEGE_BASE;
+  return Math.floor(have / T.supply) < want ? 30 : 0;
+}
+
+/** what a Heliostat u could hit unfolded: [a structure in reach, an armed enemy ground unit in reach, the gap of the
+ *  nearest armed enemy ground unit] (edge distances; only within its own sight, which covers the unfolded reach) */
+function helioView(game, seat, u) {
+  const D = TYPES[F[u.t].form ? u.t : TYPES[u.t].mode.to].weapon;
+  let bld = false, unit = false, near = 1 << 30;
+  nearby(game, u.x, u.y, D.range + 2 * TILE, (e) => {
+    if (e.dead || e.inside || e.owner < 0 || game.players[e.owner].team === game.players[seat].team) return;
+    const E = TYPES[e.t];
+    if (E.air || E.kind === 'resource') return;
+    const g = gap(u, e);
+    if (E.kind === 'building') { if (g <= D.range - TILE / 2 && g >= D.min) bld = true; return; }
+    if (!E.weapon || F[e.t].worker) return;
+    if (g < near) near = g;
+    if (g <= D.range && g >= D.min) unit = true;
+  });
+  return [bld, unit, near];
+}
+
+/** a Heliostat's form for the computer (see the section comment); hz: id -> the last tick it had something in reach */
+function helioMode(ctx, u, hz, up, down) {
+  const { game, seat, m, lv } = ctx;
+  const o = u.orders[0];
+  if (o && o.k === 'mode') { if (m.hz && m.hz[u.id] !== undefined) hz[u.id] = m.hz[u.id]; return; }
+  if (healing(m, u)) return;
+  const D = TYPES[F[u.t].form ? u.t : TYPES[u.t].mode.to].weapon;
+  const [bld, unit, near] = helioView(game, seat, u);
+  const hard = lv.micro;
+  if (!F[u.t].form) {
+    if (o && o.k === 'move') return; // a retreat, a regroup: walks on
+    if (near <= D.min + TILE) return; // too close to fire unfolded
+    if ((bld && (hard || m.mode === 'attack')) || (hard && unit && near >= HELIO_SAFE)) { up.push(u.id); hz[u.id] = game.tick; }
+    return;
+  }
+  if (near < D.min) { down.push(u.id); return; }
+  const busy = bld || (unit && (hard || u.target));
+  const last = busy ? game.tick : m.hz && m.hz[u.id] !== undefined ? m.hz[u.id] : game.tick;
+  if (game.tick - last >= HELIO_IDLE) down.push(u.id);
+  else hz[u.id] = last;
+}
+
+// ---------------------------------------------------------------- dodging (Deep Tier M6, Hard: lv.dodge)
+//
+// docs/ADVANCED.md 7.2 and decision 14: Hard steps its units out of damaging markers (delayed hits in flight and
+// brambles; never a status spell) with human-like limits: only markers inside the sight of one of its own units or
+// structures (the fog formula), each answered once, on the first think after it has existed DODGE_AGE ticks (so 12-21
+// ticks of reaction at the 10-tick cadence); of its ground units under it, at most half step out (floor), those
+// nearest the edge first (ties lowest id). A unit holding a cast, deployed or switching forms stays. A stepping unit
+// walks just outside the ring, straight away from its centre, then resumes the army's attack-move (as rule 4's step
+// aside). m.dg: the marker keys answered and still alive (hits by id, zones by -id).
+const DODGE_AGE = 12;
+function dodge(ctx) {
+  const { game, seat, m, S, issue } = ctx;
+  const tick = game.tick, myTeam = game.players[seat].team;
+  const done = m.dg || [];
+  const live = [], marks = [];
+  for (const h of game.hits) {
+    if (h.owner < 0 || game.players[h.owner].team === myTeam) continue;
+    if (done.includes(h.id)) { live.push(h.id); continue; }
+    if (tick - h.t0 >= DODGE_AGE) marks.push([h.id, h.x, h.y, h.r]);
+  }
+  for (const z of game.zones) {
+    if (z.owner < 0 || game.players[z.owner].team === myTeam) continue;
+    if (done.includes(-z.id)) { live.push(-z.id); continue; }
+    if (tick - z.t0 >= DODGE_AGE) marks.push([-z.id, z.x, z.y, z.r]);
+  }
+  m.dg = live.length || marks.length ? live : null;
+  if (!marks.length) return;
+  let ox = m.rx, oy = m.ry;
+  if (m.mode === 'attack') { if (m.st === 1) { ox = m.sx; oy = m.sy; } else { ox = m.tx; oy = m.ty; } }
+  else if (m.mode === 'defend') { ox = m.dx; oy = m.dy; }
+  const vis = new Map(), moved = new Set();
+  const move = ctx.issue0 || issue;
+  for (const [key, x, y, r] of marks) {
+    live.push(key);
+    if (!seenBySeat(ctx, { id: -1000000 - live.length, x, y }, vis)) continue; // never into the fog
+    const under = [];
+    for (const u of S.army) {
+      if (moved.has(u.id) || F[u.t].air || F[u.t].form) continue;
+      const o = u.orders[0];
+      if (o && (o.k === 'mode' || o.k === 'cast')) continue;
+      const d = isqrt(dist2(u.x, u.y, x, y)) - TYPES[u.t].radius;
+      if (d <= r) under.push([u, r - d]);
+    }
+    under.sort((a, b) => a[1] - b[1] || a[0].id - b[0].id); // nearest the edge first
+    const n = under.length >> 1;
+    for (let i = 0; i < n; i++) {
+      const u = under[i][0];
+      const out = r + TYPES[u.t].radius + TILE / 2 - (isqrt(dist2(u.x, u.y, x, y)));
+      let p = u.x === x && u.y === y ? (ox !== undefined ? stepAway(game, u, ox, oy, -out) : null) : stepAway(game, u, x, y, out);
+      if (!p) p = stepAway(game, u, x + (u.id & 1 ? TILE : -TILE), y, out);
+      if (!p) continue;
+      moved.add(u.id);
+      move({ t: 'move', ids: [u.id], x: p[0], y: p[1] });
+      if (ox !== undefined) issue({ t: 'attack', ids: [u.id], x: ox, y: oy, q: true });
+    }
+  }
 }
 
 const CASTER_MAX = 2, CASTER_PER = 10; // casters wanted: one per CASTER_PER army supply, at most CASTER_MAX
@@ -1711,6 +1859,7 @@ function tactics(ctx) {
     // it, the nearest ranged attacker aiming at it, neighbours
     const armed = [], gaps = [], workers = [];
     let mine = 0, theirs = 0, danger = false, chased = null, doomed = false, splashed = false, shot = null, sg = 0;
+    let close = null, cg = 0; // (a unit with a minimum range, Deep Tier M6) the nearest armed enemy ground unit inside it
     let nx = 0, ny = 0, nn = 0;
     const near = [];
     for (const t of towers) if (dist2(t.x, t.y, u.x, u.y) <= T2(16)) near.push(t);
@@ -1735,6 +1884,7 @@ function tactics(ctx) {
       const ew = e.T.weapon;
       if (!ew) return;
       if (g <= 8 * TILE) theirs += pow(e);
+      if (w.min && !E.air && g < w.min + TILE / 2 && (!close || g < cg)) { close = e; cg = g; }
       if (canHitT(ew, u) && g <= ew.range + TILE) {
         danger = true;
         if (ew.splash && curTarget(e) === u.id) splashed = true;
@@ -1746,7 +1896,7 @@ function tactics(ctx) {
       }
       // a melee unit takes a target beyond its weapon only if it can catch it (slower than itself, or melee as well)
       // and can walk straight to it (not around a cliff or a wall)
-      if (canHitT(w, e) && g <= reach && (!fu.melee || g <= w.range || ((e.T.speed < u.T.speed || fe.melee) && lineWalkable(game.P, u.x, u.y, e.x, e.y)))) { armed.push(e); gaps.push(g); }
+      if (canHitT(w, e) && g <= reach && g >= w.min && (!fu.melee || g <= w.range || ((e.T.speed < u.T.speed || fe.melee) && lineWalkable(game.P, u.x, u.y, e.x, e.y)))) { armed.push(e); gaps.push(g); }
     });
 
     // 3. pull a badly damaged unit that heals out of the fight (not when a faster melee unit is on it)
@@ -1758,7 +1908,12 @@ function tactics(ctx) {
       if (hub) { fix.push([u, hub]); continue; }
     }
 
-    // 4. kiting: step back from a melee chaser while reloading (5 ticks or more to go)
+    // 4. kiting: step back from a melee chaser while reloading (5 ticks or more to go); a siege unit (Deep Tier M6)
+    // also steps back from any enemy ground unit inside its minimum range (docs/ADVANCED.md 7.2)
+    if (close && u.cd > 4) {
+      const p = stepAway(game, u, close.x, close.y, 2 * STEP);
+      if (p) { aside.push([u, p]); continue; }
+    }
     if (!fu.melee && chased && u.cd > 4) {
       const p = stepAway(game, u, chased.x, chased.y, STEP);
       if (p) { aside.push([u, p]); continue; }
@@ -1877,6 +2032,13 @@ export function tacticsOnly(game, seat, ai, issue) {
   tactics({ game, seat, ai, issue, pl, lv: ai.lv, fx: FX[pl.faction], m, S, tier: 1, res: { ore: 0, flux: 0 }, home: S.hubs[0] || null });
 }
 
+/** dodge() alone, for tests (Deep Tier M6): Hard's step out of the damaging markers seat's units are under */
+export function dodgeOnly(game, seat, ai, issue) {
+  const S = scan(game, seat);
+  const pl = game.players[seat];
+  dodge({ game, seat, ai, issue, pl, lv: ai.lv, fx: FX[pl.faction], m: ai.mem, S, tier: 3, res: { ore: 0, flux: 0 } });
+}
+
 /** utility() alone, for tests (Deep Tier M5): the Jackrig anchoring and packing of seat's units */
 export function utilityOnly(game, seat, ai, issue) {
   const S = scan(game, seat);
@@ -1892,10 +2054,10 @@ function layerBuilds(layers, type) {
   const f = F[type];
   if (!f || f.hub) return false;
   if (layers === 'def') return f.prod || f.tower;
-  // Full: producers, towers and labs, up to tier 2.5 (no tier-3 structure until M6/M7), and a supply structure where
-  // gov.js's own spot search finds no room; gov.js decides which and counts the lab and the tech producers across the
-  // seat (never a duplicate)
-  if (layers === 'full') return (f.prod || f.tower || f.lab || !!TYPES[type].provides) && !(TYPES[type].deep >= 3);
+  // Full: producers, towers and labs, the faction's tier-3 structure (M6), and a supply structure where gov.js's own
+  // spot search finds no room; gov.js decides which and counts the lab, the tech producers and the tier-3 structure
+  // across the seat (never a duplicate)
+  if (layers === 'full') return (f.prod || f.tower || f.lab || !!TYPES[type].provides || type === FACTIONS[TYPES[type].faction].t3) && (!(TYPES[type].deep >= 3) || type === FACTIONS[TYPES[type].faction].t3);
   return false;
 }
 

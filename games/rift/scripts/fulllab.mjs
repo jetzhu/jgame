@@ -19,7 +19,8 @@
 //   the waves have a target. Gate: seat 0 loses (or has not won by 25:00) in at least 80 %
 //   of games against Hard and 60 % against Normal.
 // never: every Full base of the cap and abuse runs is watched for a main building, a second lab or tech producer, a
-//   tier-3 structure or a capital unit placed or trained by a governor (gate: none in 48 games); also counts err
+//   second tier-3 structure (any in Classic; Deep Tier M6 allows one) or a capital unit placed or trained by a
+//   governor (gate: none in 48 games); also counts err
 //   events of seat 0 and governor errors (both 0).
 // --jobs N runs N child processes (at most 2 on the shared host).
 import { fileURLToPath } from 'node:url';
@@ -52,12 +53,13 @@ function watcher(g, seat) {
         if (typeof e.gov === 'number' && e.gov && !e.seen0) {
           e.seen0 = 1;
           if (T.tags.includes('hub')) W.bad.push(`${g.tick}: main building ${e.t}`);
-          if (T.deep >= 3) W.bad.push(`${g.tick}: tier-3 structure ${e.t}`);
+          // (Deep Tier M6: a Full base may build the seat's tier-3 structure, once; never in Classic)
+          if (T.deep >= 3 && (g.tech !== 'deep' || e.t !== FACTIONS[T.faction].t3)) W.bad.push(`${g.tick}: tier-3 structure ${e.t}`);
         }
-      } else if (typeof e.gov === 'number' && e.gov && (T.capital || T.deep >= 3) && !e.seen0) { e.seen0 = 1; W.bad.push(`${g.tick}: capital or tier-3 unit ${e.t}`); }
+      } else if (typeof e.gov === 'number' && e.gov && (T.capital || T.limit || (T.deep >= 3 && g.tech !== 'deep')) && !e.seen0) { e.seen0 = 1; W.bad.push(`${g.tick}: capital unit ${e.t}`); }
     }
     const fac = g.players[seat].faction;
-    for (const t in have) if (have[t] > 1 && techType(fac, t) && !W.dup) { W.dup = 1; W.bad.push(`${g.tick}: ${have[t]} x ${t}`); }
+    for (const t in have) if (have[t] > 1 && (techType(fac, t) || t === FACTIONS[fac].t3) && !W.dup) { W.dup = 1; W.bad.push(`${g.tick}: ${have[t]} x ${t}`); }
   };
   return W;
 }

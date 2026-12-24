@@ -509,6 +509,13 @@ Touch has no hover cursor, so the confirmation must come after the tap:
   packs it first, so a player never has to remember to pack; a tap on an enemy flyer out of reach walks the Jackrig
   into reach and anchors it there. 44 px like every card button; checked on a phone (both orientations) and an
   iPad by the e2e steps "touch: deploy ...".
+- **Unfold and Fold (Deep Tier M6, the Heliostat, `ADVANCED.md` 4.3)** use the same slot-4 button (D): it reads
+  "Unfold" while any selected Heliostat is folded, else "Fold"; a hold shows what unfolding does ("stands still and
+  opens its mirrors in 3 s. Unfolded, it beams one target from 4 to 11 tiles, hardest against structures. It cannot
+  move; a move order folds it first") and the unfolded reach. A Heliostat never unfolds by itself (unlike the
+  Jackrig's anchoring) and stays folded on patrol. Checked on a phone (both orientations) and an iPad by the e2e
+  steps "touch: siege ...". A selected siege unit shows its dead zone (minimum range) as a dashed inner ring; enemy
+  shells and pods in flight show dashed markers and brambles a rust tangle on every layout, also at far zoom.
 - **No hold with a mode armed** (2.3), so a careful finger that rests on the target still gives one order on release.
 - **Queue is always visible.** While Queue is on and no mode is armed, the mode bar reads "Queue on: orders line
   up" with ✕ (which turns Queue off). While a mode is armed with Queue on, the mode bar adds "· Queue". The rail

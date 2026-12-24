@@ -24,7 +24,10 @@ and an ability that works by itself (Weld, Sapflow, Refrain), plus the research 
 per faction: the Forge Jackrig, which anchors into an anti-air flak battery (key D or the Anchor button; it also
 anchors by itself when flyers come), the Thornkin Burrback, whose burrs slow ground and air targets, and the Lumen
 Carillon, which rings to strike every enemy ground unit close to it, with the research Quick Anchors and Clinging
-Burrs. Easy computers always
+Burrs, and one siege unit per faction: the Forge Breaker, whose shells land where the target stood after a visible
+flight, the Thornkin Sower, whose seed pods grow armour-ignoring brambles, and the Lumen Heliostat, which unfolds (key
+D or the Unfold button) into a long beam that breaks structures; siege fire Shakes structures (no repair for 5 s),
+with the research Fast Fuses, Deep Roots and Swift Unfolding. Easy computers always
 play Classic; the campaign stays Classic. The host picks it in
 the lobby, the public games list tags Deep Tier rooms, and the pause menu and result screen name the setting.
 *Changelog (Deep Tier M3):* the Tech control is shown to everyone. The server has accepted a Deep Tier room from any
@@ -35,7 +38,12 @@ Grafter's aura is called Sapflow, a hurt Hard caster walks out of the fight inst
 carries a large crane boom, and a minimap tap on a touch screen only places the spell's ring. *Changelog (Deep Tier
 M5):* the three utility units, Deploy (slot 4, key D: Anchor and Pack; a move or attack order packs an anchored unit
 first; hold D to see the anchored reach), Jackrigs on patrol anchor when flyers come and walk on 3 s after they
-leave, and Normal and Hard computers train the utility units against what you field.
+leave, and Normal and Hard computers train the utility units against what you field. *Changelog (Deep Tier M6):*
+the three siege units, delayed hits with their markers (a dashed ring is incoming enemy fire), brambles, the Shaken
+status, workers taking half damage from shells, pods, brambles and rings, minimum range for every order, Unfold and
+Fold (slot 4, key D), siege units on patrol stop to fire and never chase, Normal and Hard train siege after seeing
+your towers (Hard steps out of the markers it sees), and Full bases build the tier-3 structure and train Breakers and
+Sowers.
 
 **Patrol and Guard** (both tech settings, every faction): select units, press **P** (or the Patrol button; on touch,
 tap it) and click a point; hold Shift (Queue on touch) to add up to 8 points. Patrols walk back and forth or round a
@@ -109,8 +117,8 @@ Docs: [requirements](docs/REQUIREMENTS.md) · [design](docs/DESIGN.md) (architec
 AI, protocol, campaign modules) · [campaign design](docs/CAMPAIGN.md) (story, rules, battles, balance) ·
 [faction balance](docs/BALANCE.md) (skirmish win rates, every changed number and why) ·
 [test plan](docs/TEST_PLAN.md) · [backlog](docs/BACKLOG.md) · [Deep Tier plan](docs/ADVANCED.md) (advanced units,
-abilities and tier 3 behind a Classic / Deep Tier setting; M0-M5 done: foundations, Hard tactics, tier 3 and research,
-casters and abilities, utility units) ·
+abilities and tier 3 behind a Classic / Deep Tier setting; M0-M6 done: foundations, Hard tactics, tier 3 and research,
+casters and abilities, utility units, siege) ·
 [automation plan](docs/AUTOMATION.md) (patrol, guard, base Autonomy; A1 Patrol and Guard, A2 Upkeep, A3 Defend and A4 Full done).
 
 ## Layout
@@ -143,7 +151,8 @@ src/client/    browser UI: main.js (screens, lobby), play.js (input, camera, loo
                hud.js (minimap, panel, command card), vision.js (fog), session.js (local + lockstep net, resume),
                audio.js, gallery.js (debug art scenes), card.js (command card slots, the Salvage plan, the Rift Pulse button),
                routes.js (patrol routes, guard tethers, status lines), casting.js (Deep Tier status overlays, cast
-               wind-up rings, the aim of an armed spell), govview.js / govart.js (Base Autonomy texts,
+               wind-up rings, the aim of an armed spell), siege.js (Deep Tier M6: delayed-hit markers, bramble
+               zones, the worker alert), govview.js / govart.js (Base Autonomy texts,
                top-bar tag, settings; cached badges and cog pips), wallin.js (the wall-in warning and walled-in tip floods), ranges.js (range and sight rings, their
                settings), palette.js (player colour checks: OKLab, colour blindness, faction accents)
                campaign: campaign.js (controller), campaign-flow.js (its pure parts), starmap.js (star map, target

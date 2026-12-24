@@ -23,14 +23,18 @@ const at = (t) => t * TILE + TILE / 2;
  *  utility, utility-far and utility-live (Deep Tier utility units, docs/ADVANCED.md 4.1-4.3, M5: per faction a row of
  *  its utility unit in every look: the Jackrig mobile, anchored and switching (ring filling) under enemy flyers,
  *  Burrbacks with a Slowed enemy pack, Carillons in a Skitter swarm; utility-live lets them fight, for the flak,
- *  burr and Ring effects) */
+ *  burr and Ring effects);
+ *  siege, siege-far and siege-live (Deep Tier siege units, docs/ADVANCED.md 4.1-4.3, M6: per faction a row of its siege
+ *  unit (the Heliostat folded, unfolding and unfolded) before an enemy tower line, a Breaker shell and a Sower pod in
+ *  flight with their markers (one enemy's dashed, one own solid), bramble patches, a Shaken tower; siege-live lets them
+ *  fire, for the lob, pod, beam and landing effects) */
 export function gallerySession(scene) {
   const [name, mapArg] = scene.split('@');
   if (name === 'game8' || name === 'game8-far' || name === 'game8-classic') return game8(name === 'game8-far', mapArg, name === 'game8-classic');
   const teams = name === 'teams' || name === 'teams-far';
   const setup = {
-    seed: 7, map: teams ? mapArg || 'sluice' : scene === 'ash' ? 'crossing' : 'winds', tech: name.startsWith('casters') || name.startsWith('utility') ? 'deep' : undefined,
-    players: (teams ? COLORS.map((_, i) => FACS[i % 3]) : scene === 'ash' ? ['forge', 'thorn'] : ['forge', 'thorn', 'lumen', 'forge']).map((f, i) => ({ name: `P${i + 1}`, faction: f, team: i, color: COLORS[i], ai: null })),
+    seed: 7, map: teams ? mapArg || 'sluice' : scene === 'ash' ? 'crossing' : 'winds', tech: name.startsWith('casters') || name.startsWith('utility') || name.startsWith('siege') ? 'deep' : undefined,
+    players: (teams ? COLORS.map((_, i) => FACS[i % 3]) : scene === 'ash' ? ['forge', 'thorn'] : ['forge', 'thorn', 'lumen', 'forge']).map((f, i) => ({ name: `P${i + 1}`, faction: f, team: name.startsWith('siege') ? (i === 3 ? 1 : 0) : i, color: COLORS[i], ai: null })),
   };
   const s = new LocalSession(setup, -1);
   const g = s.game;
@@ -186,6 +190,36 @@ export function gallerySession(scene) {
       for (const e of g.ents) if (!e.dead && e.orders && ['f_outrig_d', 't_burr', 'l_carillon'].includes(e.t)) e.orders.length = 0;
     } else s.paused = true;
     Object.assign(view, { x: at(45), y: at(33), zoom: name === 'utility-far' ? 14 : 34, sel });
+  } else if (name === 'siege' || name === 'siege-far' || name === 'siege-live') {
+    const sel = [];
+    const T0 = g.tick;
+    const hold = (e) => { e.orders.push({ k: 'hold' }); return e; };
+    // the enemy line: three towers of seat 3 (Forge) along x = 52, one of them Shaken, an Engineer behind
+    for (let k = 0; k < 3; k++) { const b = _test.spawnBuilding(g, 'f_turret', 3, 52, 27 + k * 5, true); if (k === 1) { b.shakeUntil = T0 + 99999; b.hp = Math.floor(b.hp * 0.55); } }
+    hold(_test.spawnUnit(g, 'f_worker', 3, at(55), at(33)));
+    // Forge: three Breakers (one selected), a shell in flight at the first tower (the gallery views as a spectator, so
+    // every marker is dashed, as an enemy sees it)
+    const y0 = 28;
+    for (let k = 0; k < 3; k++) { const b = hold(_test.spawnUnit(g, 'f_breaker', 0, at(42 + k * 1.6), at(y0 + (k % 2) * 0.9))); if (!k) sel.push(b.id); }
+    g.hits.push({ id: ++g.hitN, t0: T0 - 10, at: T0 + 99999, owner: 0, type: 'f_breaker', upw: 0, x: at(52.5), y: at(27.5), r: TILE, full: TILE * 0.4, zone: null });
+    // Thornkin: two Sowers, a pod in flight and two bramble patches before the second tower
+    const y1 = 33;
+    for (let k = 0; k < 2; k++) { const u = hold(_test.spawnUnit(g, 't_sower', 1, at(42 + k * 2), at(y1))); if (!k) sel.push(u.id); }
+    g.hits.push({ id: ++g.hitN, t0: T0 - 5, at: T0 + 99999, owner: 1, type: 't_sower', upw: 0, x: at(51), y: at(33.5), r: TILE * 0.75, full: TILE * 0.4, zone: 'bramble' });
+    for (const [x, y] of [[52.5, 32.5], [50.5, 34]]) g.zones.push({ id: ++g.zoneN, owner: 1, kind: 'bramble', x: at(x), y: at(y), r: TILE * 1.25, t0: T0 - 40, until: T0 + 99999, next: T0 + 99999 });
+    // Lumen: a Heliostat folded (selected), one unfolding (ring filling) and one unfolded aiming at the third tower
+    const y2 = 38;
+    const hf = hold(_test.spawnUnit(g, 'l_helio', 2, at(40), at(y2)));
+    sel.push(hf.id);
+    const hs = _test.spawnUnit(g, 'l_helio', 2, at(42.5), at(y2));
+    hs.orders.push({ k: 'mode', dir: 1, w: 1 }); hs.modeUntil = T0 + 40;
+    hold(_test.spawnUnit(g, 'l_helio_d', 2, at(45), at(y2 + 0.5)));
+    _test.recount(g);
+    if (name === 'siege-live') {
+      g.hits.length = 0; g.zones.length = 0;
+      for (const e of g.ents) if (!e.dead && e.orders && ['f_breaker', 't_sower', 'l_helio_d'].includes(e.t)) e.orders.length = 0;
+    } else s.paused = true;
+    Object.assign(view, { x: at(47), y: at(33), zoom: name === 'siege-far' ? 14 : 32, sel });
   } else if (scene === 'damaged') {
     // every faction's main structures at a third of their health, so damage art and burning run live
     FACS.forEach((f, row) => {

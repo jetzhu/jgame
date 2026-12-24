@@ -36,6 +36,9 @@ const C = {
   // the utility units (M5): the Carillon's Ring, a warm pale bell gold (BELL, checked in palette.test.js); the
   // Burrback's burr dust
   bell: '255,210,150', burr: '176,140,80',
+  // the siege units (M6): the Sower's rust bramble seed (the brambles' colour, siege.js BRAMBLE), the Heliostat's
+  // sunlight beam
+  seed: '154,90,44', sun: '255,236,170',
 };
 
 /** the light of each faction's salvage: torch sparks, amber sap, teal crystal */
@@ -119,6 +122,9 @@ export class Effects {
         case 'heal': // Weld and Refrain, on their own
           if (isVisible(ev.tx, ev.ty) || isVisible(ev.x, ev.y)) this.heal(ev, now);
           break;
+        case 'land': // a delayed hit lands (Deep Tier M6): the shell bursts, the pod splits
+          if (isVisible(ev.x, ev.y)) this.land(ev, now);
+          break;
         case 'mode': // a form switch starts or ends (Deep Tier M5)
           if (isVisible(ev.x, ev.y)) this.modeFx(ev, now);
           break;
@@ -151,6 +157,23 @@ export class Effects {
   }
 
   shielded(e) { return e && TYPES[e.t].shields > 0 && e.sh > 0; }
+
+  /** a delayed hit lands (Deep Tier M6): a Breaker shell's blast (fire and a scorch) or a Sower pod splitting into a
+   *  rust burst (the brambles themselves are drawn from the sim's zones, siege.js) */
+  land(ev, now) {
+    const R = Math.max(0.5, ev.r / TILE);
+    if (ev.fx === 'pod') {
+      this.addFx({ k: 'flash', img: glow(C.seed, true), x: ev.x, y: ev.y, h: 0, size: R * 1.8, t0: now, dur: 200, a: 0.7 });
+      this.addFx({ k: 'shock', x: ev.x, y: ev.y, h: 0, r0: R * 0.2, r1: R * 1.3, t0: now, dur: 320, col: C.seed, a: 0.55 });
+      for (let i = 0; i < this.q(5); i++) {
+        const a = rnd() * TAU, s = rr(0.6, 1.8) * V;
+        this.part({ img: chunk('chitin', i), x: ev.x, y: ev.y, vx: Math.cos(a) * s, vy: Math.sin(a) * s, vh: rr(1, 2.5) * V, g: G, floor: true, t0: now, life: rr(500, 800), s0: rr(0.1, 0.16), rot: rnd() * TAU, vr: rr(-0.02, 0.02), cur: 3 });
+      }
+      this.part({ img: puff('dust', rnd() * 4 | 0), x: ev.x, y: ev.y, vh: 0.4 * V, t0: now, life: 800, s0: R * 0.6, s1: R * 1.5, a: 0.45, cur: 1 });
+      return;
+    }
+    this.boomForge(ev.x, ev.y, 0, R * 0.9, false, now, { decal: R * 1.2, dust: true });
+  }
 
   // ------------------------------------------------------------------ shots
   shot(ev, now) {
@@ -243,6 +266,29 @@ export class Effects {
         this.addFx({ ...base, k: 'lob', t0: now, dur: 150 + dist * 38, arc: 0.2 + dist * 0.06, burr: true, hit: 'burr' });
         break;
       case 'chime': this.chime(ev, se, now); break;
+      // Deep Tier siege (M6): a delayed hit flies to the point for exactly its landing time (ev.land ticks; the
+      // burst comes with the 'land' event, not here), high and slow, so the marker and the shell read together
+      case 'lob': case 'pod': {
+        const flight = Math.max(200, (ev.land || 20) * (1000 / 20));
+        const at = { ...base, tx: ev.tx, ty: ev.ty, ox: 0, oy: 0, tid: 0, th: 0 };
+        if (ev.fx === 'lob') {
+          this.addFx({ k: 'muzzle', x: ev.x, y: ev.y, h: TILE * 0.35, ang, t0: now, dur: 110, size: 1.2, top: true });
+          for (let i = 0; i < this.q(2); i++)
+            this.part({ img: puff('grey', i), x: ev.x, y: ev.y, h: TILE * 0.3, vx: rr(-0.2, 0.2) * V, vy: rr(-0.2, 0.2) * V, vh: 0.6 * V, dr: 0.004, t0: now, life: rr(600, 900), s0: 0.3, s1: 0.9, a: 0.45, cur: 1 });
+        }
+        this.addFx({ ...at, sx: ev.x, sy: ev.y, sh: TILE * 0.3, k: 'lob', t0: now, dur: flight, arc: 1.4 + dist * 0.2, shell: ev.fx === 'lob', pod: ev.fx === 'pod' });
+        break;
+      }
+      case 'glint':
+        this.addFx({ ...base, k: 'beam', t0: now, dur: 110, w: 0.35, seed: rnd() * 1e6 | 0, col: C.sun });
+        this.later(now + 25, () => this.impact({ ...base, tx: this.liveX(base), ty: this.liveY(base), k: 'beam', w: 0.35 }, 'beam', now + 25));
+        break;
+      case 'helio':
+        // the unfolded Heliostat's long sun beam: wide, held a while, a white-hot burn where it lands
+        this.addFx({ ...base, sh: TILE * 0.3, k: 'beam', t0: now, dur: 520, w: 1.7, seed: rnd() * 1e6 | 0, col: C.sun });
+        this.later(now + 30, () => this.impact({ ...base, tx: this.liveX(base), ty: this.liveY(base), k: 'beam', w: 1.6 }, 'beam', now + 30));
+        this.later(now + 30, () => this.addFx({ k: 'flash', img: glow(C.sun, true), x: this.liveX(base), y: this.liveY(base), h: TILE * 0.1, size: 1.3, t0: now + 30, dur: 420, a: 0.8 }));
+        break;
       default:
         this.addFx({ ...base, k: 'tracer', t0: now, dur: Math.max(40, (dist / 48) * 1000), len: 0.9, lw: 1, hit: 'bullet' });
     }
@@ -1048,6 +1094,17 @@ export class Effects {
       ctx.setTransform(c, sn, -sn, c, x, y);
       ctx.drawImage(burr(), -8, -8);
       ctx.setTransform(1, 0, 0, 1, 0, 0);
+    } else if (f.pod) {
+      // the Sower's seed pod (M6): a tumbling rust husk with pale knobs
+      ctx.globalAlpha = 1;
+      const s = Math.max(3, z * 0.13);
+      ctx.fillStyle = '#2a1a0e';
+      ctx.beginPath(); ctx.arc(x, y, s + 1, 0, TAU); ctx.fill();
+      ctx.fillStyle = `rgb(${C.seed})`;
+      ctx.beginPath(); ctx.arc(x, y, s, 0, TAU); ctx.fill();
+      ctx.fillStyle = '#e2c38a';
+      const a = t * 8;
+      for (let i = 0; i < 3; i++) { const b = a + (i * TAU) / 3; ctx.fillRect(x + Math.cos(b) * s * 0.5 - 1, y + Math.sin(b) * s * 0.5 - 1, 2, 2); }
     } else if (f.shell) {
       ctx.globalAlpha = 1;
       for (let i = 3; i >= 1; i--) {

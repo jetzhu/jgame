@@ -10,10 +10,11 @@ import { affects, castBlock } from '../sim/abilities.js';
 /**
  * Status colours (8.4): checked against the player colours and the faction accents in test/palette.test.js. The
  * shape carries the meaning (colour-blind safe): Braced = two steel brackets at the flanks, Rotted = drips over the
- * head, Seared = a cracked spark, Slowed = chevrons under the feet. Mending is never drawn (3.6: "shown as: none"; a
+ * head, Seared = a cracked spark, Slowed = chevrons under the feet, Shaken (structures only, M6) = forked cracks with
+ * falling grit. Mending is never drawn (3.6: "shown as: none"; a
  * selected Grafter shows its aura ring instead): on a Thornkin army it would be on every unit near a Grafter.
  */
-export const STATUS_COLORS = { slow: '#a9b8d8', brace: '#9aa3ad', rot: '#8fa83a', sear: '#fff2b8' };
+export const STATUS_COLORS = { slow: '#a9b8d8', brace: '#9aa3ad', rot: '#8fa83a', sear: '#fff2b8', shake: '#d9b48a' };
 /** the statuses drawn, in drawing order (and for the far-zoom rule: only Seared stays, as one bright dot) */
 export const STATUS_KEYS = Object.keys(STATUSES).filter((k) => k !== 'mend');
 /** the statuses on e now, in STATUS_KEYS order */
@@ -73,6 +74,12 @@ export function statusSprite(k, r) {
     x.lineTo(sx, sy + a); x.lineTo(sx - b, sy + b); x.lineTo(sx - a, sy); x.lineTo(sx - b, sy - b); x.closePath();
     x.lineWidth = 2; x.strokeStyle = 'rgba(0,0,0,0.8)'; x.stroke();
     x.fillStyle = col; x.fill();
+  } else if (k === 'shake') {
+    // forked cracks across the face and three grit chips falling (a structure under siege fire cannot be repaired)
+    both(() => { x.beginPath(); x.moveTo(m - rb * 1.0, m - rb * 0.5); x.lineTo(m - rb * 0.4, m - rb * 0.15); x.lineTo(m - rb * 0.55, m + rb * 0.35); x.moveTo(m - rb * 0.4, m - rb * 0.15); x.lineTo(m + rb * 0.1, m - rb * 0.05); });
+    both(() => { x.beginPath(); x.moveTo(m + rb * 1.0, m - rb * 0.6); x.lineTo(m + rb * 0.5, m - rb * 0.1); x.lineTo(m + rb * 0.75, m + rb * 0.45); });
+    x.fillStyle = col;
+    for (const [dx, dy] of [[-0.2, 0.75], [0.25, 0.95], [0.6, 0.7]]) { x.fillStyle = '#000'; x.fillRect(m + dx * rb - 2, m + dy * rb - 2, 4, 4); x.fillStyle = col; x.fillRect(m + dx * rb - 1, m + dy * rb - 1, 2, 2); }
   } else if (k === 'slow') {
     // two chevrons under the feet, pointing back
     for (const o of [0.95, 1.3]) both(() => { x.beginPath(); x.moveTo(m - rb * 0.45, m + rb * (o - 0.2)); x.lineTo(m, m + rb * o); x.lineTo(m + rb * 0.45, m + rb * (o - 0.2)); });
@@ -107,15 +114,15 @@ export function drawStatuses(ctx, list, game, S, Sy, zu, far, airLift) {
   const z = airLift * 2; // the tile scale (airLift is half a tile)
   const tick = game.tick;
   for (const [e, wx, wy] of list) {
-    if (!e.slowUntil && !e.braceUntil && !e.rotUntil && !e.searUntil) continue;
+    if (!e.slowUntil && !e.braceUntil && !e.rotUntil && !e.searUntil && !e.shakeUntil) continue;
     const T = TYPES[e.t];
     if (T.kind === 'building') {
       // a structure shows only Rotted (Rotsap: weaker armour, repairs at half speed), one drip mark at the top of its
-      // footprint sized like a large unit; at far zoom nothing (only Seared stays there, and structures never are)
-      if (far || !(e.rotUntil > tick)) continue;
-      const c = statusSprite('rot', 0.6 * zu);
-      blit(ctx, c, S(wx), Sy(wy) - (T.size[1] * z) / 4);
-      n++;
+      // footprint sized like a large unit, and Shaken (siege fire, M6: no repair), cracks over its middle; at far zoom
+      // nothing (only Seared stays there, and structures never are)
+      if (far) continue;
+      if (e.rotUntil > tick) { blit(ctx, statusSprite('rot', 0.6 * zu), S(wx), Sy(wy) - (T.size[1] * z) / 4); n++; }
+      if (e.shakeUntil > tick) { blit(ctx, statusSprite('shake', Math.min(T.size[0], T.size[1]) * 0.3 * z), S(wx), Sy(wy)); n++; }
       continue;
     }
     if (T.kind !== 'unit') continue;

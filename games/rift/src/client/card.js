@@ -141,7 +141,7 @@ function researchLock(game, seat, U) {
  * Resonant Shields (every Lumen unit) shows the Warden, the Lumen unit with the most shield. Weapons and Armor keep
  * their glyphs.
  */
-export const RESEARCH_ICON = { f_barrels: 'f_rifle', f_burner: 'f_hawk', t_wings: 't_wasp', t_bark: 't_ravager', l_resonant: 'l_warden', l_skysail: 'l_glider', l_chorus: 'l_cantor', f_anchor: 'f_outrig_d', t_cling: 't_burr' };
+export const RESEARCH_ICON = { f_barrels: 'f_rifle', f_burner: 'f_hawk', t_wings: 't_wasp', t_bark: 't_ravager', l_resonant: 'l_warden', l_skysail: 'l_glider', l_chorus: 'l_cantor', f_anchor: 'f_outrig_d', t_cling: 't_burr', f_fuses: 'f_breaker', t_roots: 't_sower', l_unfold: 'l_helio_d' };
 
 /**
  * The aimed-spell buttons of a unit selection (docs/ADVANCED.md 8.1): every 'point' ability any selected unit has,
@@ -189,6 +189,7 @@ export const MODE_SLOT = 4, MODE_KEY = 'D';
  *  form" never said that the anchored Jackrig hits only flyers) */
 const MODE_TIP = {
   f_outrig: (secs) => `Anchor: plants its legs in ${secs} s and becomes a flak battery that hits only flyers, up to ${TYPES.f_outrig_d.weapon.range / TILE} tiles. Anchored, it cannot move or shoot ground units.`,
+  l_helio: (secs) => `Unfold: stands still and opens its mirrors in ${secs} s. Unfolded, it beams one target from ${TYPES.l_helio_d.weapon.min / TILE} to ${TYPES.l_helio_d.weapon.range / TILE} tiles, hardest against structures. It cannot move; a move order folds it first.`,
   any: (secs, T) => `${T.mode.verb}: the unit stops and takes its other form in ${secs} s, unable to move or fire meanwhile.`,
 };
 export function modeSlot(game, seat, units, slots, ui) {
@@ -197,7 +198,7 @@ export function modeSlot(game, seat, units, slots, ui) {
   const mobile = us.filter((e) => TYPES[e.t].trainable !== false);
   const deploy = mobile.length > 0;
   const T0 = TYPES[(deploy ? mobile[0] : us[0]).t];
-  const verb = deploy ? T0.mode.verb : 'Pack';
+  const verb = T0.mode.verb; // the deployed type's verb when none is mobile: "Pack", "Fold"
   const ids = us.map((e) => e.id);
   const switching = us.filter((e) => e.modeUntil).length;
   // the switch time with the owner's research (Quick Anchors): the first unit's effective type
@@ -205,7 +206,7 @@ export function modeSlot(game, seat, units, slots, ui) {
   const secs = Math.round((E.mode.time * 10) / TPS) / 10;
   const tip = deploy
     ? (MODE_TIP[T0.id] || MODE_TIP.any)(secs, T0)
-    : `Pack: back to the mobile form in ${secs} s. A move or attack order packs it by itself.`;
+    : `${verb}: back to the mobile form in ${secs} s. A move or attack order ${verb === 'Fold' ? 'folds' : 'packs'} it by itself.`;
   slots[MODE_SLOT] = { iconAction: `mode:${T0.mode.to}`, label: '⇅', hotkey: MODE_KEY, name: verb, deploy: true,
     tipx: `${tip}${switching ? ` ${switching === 1 ? 'One unit is' : `${switching} units are`} switching now.` : ''} Shift queues it.`,
     act: (ev) => ui.send({ t: 'cast', ab: 'mode', ids, dir: deploy ? 1 : -1, ...((ev && ev.shiftKey) || (ui && ui.queue) ? { q: true } : {}) }) };

@@ -15,7 +15,8 @@ import { ringTiles, sightTiles, sightCentre, knownTowers, ringLayers, drawRings,
 import { drawRoutes } from './routes.js';
 import { govBadge, govCog } from './govart.js';
 import { govState } from './govview.js';
-import { drawStatuses, drawCasts, drawAim, ENERGY_BAR } from './casting.js';
+import { drawStatuses, drawCasts, drawAim, ringSprite, ENERGY_BAR } from './casting.js';
+import { drawZones, drawHits } from './siege.js';
 export { shade, iconURL, actionIconURL };
 
 // Terrain chunks are built in idle time in PIECE x PIECE tile pieces. A chunk needed on screen before that is shown
@@ -240,6 +241,8 @@ export class Renderer {
     const vis = view.vision;
     const visibleAt = (x, y) => view.showAll || vis.visibleAt(x, y);
     const a = view.alpha;
+    // Deep Tier siege (siege.js, M6): brambles on the ground under everything that stands on it
+    if (game.zones.length) drawZones(ctx, game, view, S, Sy, z, visibleAt);
     const margin = 3 * TILE;
     const minX = cx * TILE - margin, maxX = (cx + tilesW) * TILE + margin, minY = cy * TILE - margin, maxY = (cy + tilesH) * TILE + margin;
 
@@ -356,6 +359,8 @@ export class Renderer {
     // games never have them, so they skip the pass
     if (game.tech === 'deep') {
       this.castStat = { statuses: drawStatuses(ctx, all, game, S, Sy, zu, far, z * 0.5), ...drawCasts(ctx, game, all, view, S, Sy, z, visibleAt) };
+      // the markers of delayed hits in flight (siege.js, M6), over the units so a crowd cannot hide them
+      if (game.hits.length) this.castStat.marks = drawHits(ctx, game, view, S, Sy, z, visibleAt);
     }
     // health bars
     for (const [e, x, y] of all) {
@@ -445,6 +450,21 @@ export class Renderer {
     this.pulseStat.map = view.showAll ? 0 : this.drawPulse(ctx, view, S, Sy, minX, maxX, minY, maxY, now);
     this.drawVignette(ctx, W, H);
     for (const g of rings) g.arcs = drawRings(ctx, g.circles, g.style, 'line', g.arcs);
+    // the dead zone of a selected weapon with a minimum range (docs/ADVANCED.md 8.4; Deep Tier siege, M6): a dashed
+    // inner ring from the cached ring sprite, at most 24 (a box over a siege line)
+    if (view.sel.size && game.tech === 'deep') {
+      let dz = 0;
+      for (const [e, x, y] of all) {
+        if (dz >= 24 || !view.sel.has(e.id) || e.owner !== view.seat) continue;
+        const w = (e.T || TYPES[e.t]).weapon;
+        if (!w || !w.min) continue;
+        ctx.globalAlpha = 0.8;
+        const c = ringSprite('#ffd0a0', ((w.min + TYPES[e.t].radius) / TILE) * z, true, 0);
+        ctx.drawImage(c, Math.round(S(x) - c.width / 2), Math.round(Sy(y) - c.height / 2));
+        ctx.globalAlpha = 1;
+        dz++;
+      }
+    }
     this.rangeStat = { groups: rings.length, rings: rings.reduce((n, g) => n + g.circles.length, 0), arcs: rings.reduce((n, g) => n + (g.arcs ? g.arcs.length : 0), 0), keys: Object.fromEntries(rings.map((g) => [g.key, g.circles.length])) };
     // an armed cast's aim over the fog (casting.js): the area, the caster's range and the units it would affect
     if (view.aim) drawAim(ctx, view.aim.aim, view.aim.x, view.aim.y, S, Sy, z, zu, view.aim.pinned);

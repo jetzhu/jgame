@@ -318,6 +318,43 @@ const f_outrig_d = {
   draw(k, team) { this.base(k, team); this.top(k, team); },
 };
 
+// Deep Tier siege (docs/ADVANCED.md 4.1, milestone M6): the Breaker, a squat four-wheeled mortar carriage. A wide
+// low chassis on four big wheels, a team-coloured armoured cradle at the rear holding a short fat mortar that points
+// up (from above: a big round muzzle ring with a dark bore), a rack of shells along the left side and a small
+// driver's hatch forward. Far: a square with a dark ring at the back, unlike the long Jackrig and the walking Walker
+const f_breaker = {
+  icon: 1.3, scale: 1.12, ext: 1.6, frames: 2, gait: 200, h: 0.75,
+  draw(k, team, f) {
+    const T = teamTone(team), A = accents(T);
+    // four big wheels with tread grooves that turn with the gait
+    for (const [wx, wy] of [[0.5, -0.62], [0.5, 0.62], [-0.55, -0.62], [-0.55, 0.62]]) {
+      k.solid(pRect(wx - 0.27, wy - 0.15, 0.54, 0.3, 0.1), DARK, { R: 0.3, x: wx, y: wy, lift: 0.07, bev: 0.04 });
+      const off = f ? (f % 2) * 0.09 : 0;
+      for (let x = wx - 0.22 + off; x < wx + 0.22; x += 0.18) k.groove(x, wy - 0.13, x, wy + 0.13, 0.03);
+    }
+    // the chassis
+    k.solid(pRect(-0.86, -0.5, 1.66, 1.0, 0.14), OLIVE_D, { R: 0.9, lift: 0.1 });
+    k.groove(-0.1, -0.46, -0.1, 0.46);
+    // the shell rack on the left: four brass-capped rounds
+    for (let i = 0; i < 4; i++) {
+      const x = 0.32 - i * 0.2;
+      k.solid(pEll(x, -0.36, 0.08, 0.08), '#b08a3a', { R: 0.08, x, y: -0.36, lift: 0.04, gloss: 0.4, bev: 0.02 });
+    }
+    // the driver's hatch at the front with a slit
+    k.solid(pRect(0.4, 0.0, 0.34, 0.36, 0.06), GUN, { R: 0.25, x: 0.57, y: 0.18, lift: 0.05 });
+    k.glass(pPoly([0.76, 0.06, 0.76, 0.3, 0.7, 0.28, 0.7, 0.08]), 0.73, 0.18, 0.12);
+    // the team cradle at the rear, hazard bands on its lip
+    k.solid(pRect(-0.84, -0.46, 0.94, 0.92, 0.18), T, { R: 0.55, x: -0.37, lift: 0.14, gloss: 0.3 });
+    k.stripes(pRect(-0.84, -0.46, 0.14, 0.92), A.hazard, DARK, 0.06);
+    // the mortar pointing up: a thick steel muzzle ring round a dark bore, a short barrel stub tilted forward
+    k.tube([-0.36, 0, -0.02, 0], 0.34, GUN, { cap: 'butt', lift: 0.2 });
+    k.solid(pEll(-0.38, 0, 0.36, 0.36), STEEL, { R: 0.36, x: -0.38, lift: 0.3, liftA: 0.5, gloss: 0.45 });
+    k.solid(pEll(-0.38, 0, 0.21, 0.21), '#101317', { R: 0.21, x: -0.38, bev: 0.02, ol: 0, hi: 0.1 });
+    k.rivet(-0.38, -0.3); k.rivet(-0.38, 0.3); k.rivet(-0.68, 0); k.rivet(-0.08, 0);
+    k.rivet(0.72, -0.42); k.rivet(-0.8, 0.42);
+  },
+};
+
 // ================================================================== Thornkin
 /** glowing eyes: amber, unless the team colour is close to amber (accents) */
 function eyes(k, x, y, r = 0.07, team) {
@@ -582,6 +619,41 @@ const t_burr = {
   },
 };
 
+// Deep Tier siege (docs/ADVANCED.md 4.2, milestone M6): the Sower, a broad six-legged siege beast carrying a great
+// knobbed seed pod on its back, and a sprung bone flail arched over it that flings the pods. The team colour is on
+// the hide plates either side; the pod is rust-brown husk with pale seed knobs (the colour of its brambles). Far: a
+// wide oval with a round brown hump and a bone arc
+const SEEDPOD = '#8b4e25';
+const t_sower = {
+  icon: 1.3, scale: 1.12, ext: 1.75, frames: 4, gait: 170, h: 0.65,
+  draw(k, team, f) {
+    const T = teamTone(team);
+    const a = phase(f);
+    // six short legs, in two tripods
+    for (let i = 0; i < 3; i++) for (const sd of [-1, 1]) {
+      const x = 0.42 - i * 0.42, off = (i + (sd > 0 ? 1 : 0)) % 2 ? Math.PI : 0;
+      const st = f ? Math.sin(a + off) * 0.16 : 0;
+      k.tube([x, sd * 0.42, x + 0.06 + st, sd * 0.84], 0.13, FLESH_D);
+      k.solid(pEll(x + 0.06 + st, sd * 0.86, 0.07, 0.07), BONE_D, { R: 0.07, x: x + 0.06 + st, y: sd * 0.86, ol: 0, bev: 0.02 });
+    }
+    // the broad body, team hide plates on the flanks
+    k.solid(pBlob([0.72, 0, 0.55, -0.55, -0.3, -0.66, -0.86, -0.36, -0.86, 0.36, -0.3, 0.66, 0.55, 0.55]), FLESH, { R: 0.85, lift: 0.08, gloss: 0.25 });
+    for (const sd of [-1, 1]) k.solid(pBlob([0.48, sd * 0.3, 0.3, sd * 0.62, -0.42, sd * 0.64, -0.7, sd * 0.36, -0.2, sd * 0.3]), T, { R: 0.55, x: -0.05, y: sd * 0.46, gloss: 0.45, lift: 0.05 });
+    // the seed pod on the back: a rust husk with pale knobs
+    k.solid(pEll(-0.22, 0, 0.44, 0.4), SEEDPOD, { R: 0.44, x: -0.22, lift: 0.18, liftA: 0.45, gloss: 0.35 });
+    k.groove(0.18, 0, -0.62, 0, 0.03);
+    for (const [bx, by] of [[0.02, -0.2], [0.04, 0.18], [-0.24, -0.28], [-0.26, 0.26], [-0.46, -0.12], [-0.46, 0.14], [-0.2, 0]]) k.sphere(bx, by, 0.07, '#e2c38a', { ol: 0, gloss: 0.5 });
+    // the bone flail arched over the pod, from the shoulders to a cup behind it
+    k.tube([0.42, -0.36, 0.1, -0.5, -0.52, -0.44, -0.78, -0.1], 0.08, BONE);
+    k.tube([0.42, 0.36, 0.1, 0.5, -0.52, 0.44, -0.78, 0.1], 0.08, BONE);
+    k.solid(pEll(-0.84, 0, 0.14, 0.18), BONE_D, { R: 0.18, x: -0.84, lift: 0.1, bev: 0.04 });
+    // the low head with blunt bone tusks
+    k.solid(pEll(0.74, 0, 0.2, 0.24), BONE_D, { R: 0.24, x: 0.74, lift: 0.04, gloss: 0.3 });
+    for (const sg of [-1, 1]) k.tube([0.82, sg * 0.14, 1.0, sg * 0.2], 0.06, BONE);
+    eyes(k, 0.82, 0.1, 0.045, T);
+  },
+};
+
 // ================================================================== Lumen Accord
 function crystal(k, x, y, len, wid, team, rot = 0) {
   // elongated diamond with two facets; team-coloured with a hot pale core
@@ -811,5 +883,63 @@ const l_carillon = {
   },
 };
 
-export const MODELS = { f_worker, f_rifle, f_gren, f_walker, f_hawk, t_worker, t_skitter, t_spitter, t_ravager, t_wasp, l_worker, l_warden, l_lancer, l_strider, l_glider, f_fitter, t_grafter, l_cantor, f_outrig, f_outrig_d, t_burr, l_carillon };
+// Deep Tier siege (docs/ADVANCED.md 4.3, milestone M6): the Heliostat, a tall four-legged crystal walker carrying its
+// mirrors folded shut, a closed bud of six pearl petals round a team crystal lens. Unfolded (l_helio_d), the legs
+// splay to planted pads and the six petals open into a wide flat ring of mirrors round the lens, which turns to aim
+// (two cached layers like the anchored Jackrig): far, folded a small bud on legs, unfolded a big pale flower
+function helioLegs(k, out, f) {
+  const a = phase(f);
+  for (let i = 0; i < 4; i++) {
+    const ang = (i / 4) * TAU + Math.PI / 4 + (f ? Math.sin(a + i * Math.PI) * 0.16 : 0);
+    const c = Math.cos(ang), sn = Math.sin(ang), L = 0.55 + 0.4 * out;
+    k.tube([c * 0.2, sn * 0.2, c * L, sn * L], 0.1, SILVER);
+    k.solid(pEll(c * L, sn * L, 0.1, 0.1), PEARL, { ...PEARL_O, R: 0.1, x: c * L, y: sn * L, bev: 0.03 });
+  }
+}
+function helioPetal(k, ang, r0, r1, w, col) {
+  const c = Math.cos(ang), s = Math.sin(ang);
+  const P = (u, v) => [u * c - v * s, u * s + v * c];
+  k.solid(pPoly([...P(r0, -w * 0.5), ...P(r1, -w), ...P(r1 + w * 0.4, 0), ...P(r1, w), ...P(r0, w * 0.5)]), col, { ...PEARL_O, R: r1 - r0, x: c * (r0 + r1) / 2, y: s * (r0 + r1) / 2, bev: 0.03, gloss: 0.5 });
+}
+const l_helio = {
+  icon: 1.3, scale: 1.1, ext: 1.6, frames: 4, gait: 160, h: 0.9,
+  draw(k, team, f) {
+    const T = teamTone(team);
+    helioLegs(k, 0, f);
+    halo(k, 1.0, 0.25, T);
+    // the closed bud: six petals folded up round the lens
+    k.solid(pPoly(regular(0, 0, 0.5, 6, 0)), SILVER, { R: 0.5, lift: 0.14, liftA: 0.5 });
+    for (let i = 0; i < 6; i++) helioPetal(k, (i / 6) * TAU + Math.PI / 6, 0.12, 0.42, 0.18, PEARL);
+    k.solid(pPoly(regular(0, 0, 0.2, 6, Math.PI / 6)), T, { R: 0.2, hi: 0.6, lo: 0.3, bev: 0.04, lift: 0.06 });
+    k.glow(0, 0, 0.12, accents(T).teal, 0.85, true);
+    // the small glint emitter forward
+    k.tube([0.3, 0, 0.62, 0], 0.07, SILVER);
+    k.glow(0.64, 0, 0.1, accents(T).teal, 0.9, true);
+  },
+};
+const l_helio_d = {
+  icon: 1.3, scale: 1.1, ext: 2.0, frames: 1, h: 0.7,
+  base(k, team) {
+    const T = teamTone(team);
+    helioLegs(k, 1, 0);
+    // the opened mirror ring: six wide petals, alternate ones edged with the team colour
+    for (let i = 0; i < 6; i++) {
+      const ang = (i / 6) * TAU + Math.PI / 6;
+      helioPetal(k, ang, 0.3, 1.05, 0.34, i % 2 ? PEARL : tint(rgbOf(T), 0.55));
+      helioPetal(k, ang, 0.42, 0.92, 0.2, '#d7f4ff');
+    }
+    k.solid(pPoly(regular(0, 0, 0.4, 6, 0)), SILVER, { R: 0.4, lift: 0.08 });
+  },
+  top(k, team) {
+    const T = teamTone(team);
+    // the lens on its yoke, aiming ahead: a team crystal disc with a bright focus and a short collimator
+    k.tube([0, 0, 0.5, 0], 0.12, SILVER, { lift: 0.12 });
+    k.solid(pEll(0, 0, 0.3, 0.3), T, { R: 0.3, hi: 0.6, lo: 0.3, bev: 0.05, lift: 0.16, gloss: 0.5 });
+    k.glow(0.04, 0, 0.18, accents(T).teal, 0.9, true);
+    k.glow(0.54, 0, 0.12, '#ffffff', 0.9, true);
+  },
+  draw(k, team) { this.base(k, team); this.top(k, team); },
+};
+
+export const MODELS = { f_worker, f_rifle, f_gren, f_walker, f_hawk, t_worker, t_skitter, t_spitter, t_ravager, t_wasp, l_worker, l_warden, l_lancer, l_strider, l_glider, f_fitter, t_grafter, l_cantor, f_outrig, f_outrig_d, t_burr, l_carillon, f_breaker, t_sower, l_helio, l_helio_d };
 export { Kit };

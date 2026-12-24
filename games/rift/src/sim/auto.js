@@ -311,6 +311,39 @@ function fight(game, e, o, lx, ly, leash, around, returning, near = 0) {
   return true;
 }
 
+/**
+ * Siege units (Deep Tier M6: Breaker, Sower, the Heliostat in either form; docs/AUTOMATION.md 2.2) on patrol or guard
+ * never chase: they take targets within weapon range + 1 tile only, stop where they are to fire at a target in range,
+ * walk on (the caller) while the target is not yet in range, and drop a target inside their minimum range or beyond
+ * range + 1 (locked out like a leash drop). Returns true while firing (the caller does not walk).
+ */
+export const SIEGE = new Set(Object.keys(TYPES).filter((t) => {
+  const T = TYPES[t];
+  if (T.kind !== 'unit' || !T.weapon) return false;
+  return T.weapon.siege || (!!T.mode && !!TYPES[T.mode.to].weapon && TYPES[T.mode.to].weapon.siege);
+}));
+function siegeFight(game, e, o) {
+  const w = e.T.weapon;
+  const now = game.tick;
+  const look = w.range + TILE;
+  let t = e.target ? K.entity(game, e.target) : null;
+  if (t && (!K.canHit(e, t) || !K.enemies(game, e.owner, t.owner))) t = null;
+  if (t) {
+    const g = K.gap(e, t);
+    if (g < w.min || g > look) { o.lt = t.id; o.lu = now + PATROL.lockout; t = null; }
+  }
+  if (!t) {
+    e.target = 0;
+    if ((now + e.id) % ACQUIRE_EVERY !== 0) return false;
+    t = leashAcquire(game, e, look, null, 0, 0, INF, o.lt, o.lu);
+    if (!t) return false;
+  }
+  e.target = t.id;
+  if (K.gap(e, t) > w.range) return false; // not yet in reach: walk on along the route
+  if (e.cd === 0) K.fire(game, e, t);
+  return true;
+}
+
 /** an Engineer (a worker that stays to build) */
 const repairer = (game, e) => K.isWorker(e) && FACTIONS[game.players[e.owner].faction].build === 'stay';
 
@@ -343,6 +376,8 @@ function threatened(game, e, t) {
 
 /** below repairPct of full health */
 const worn = (t) => t.hp * 100 < TYPES[t.t].hp * PATROL.repairPct;
+/** Shaken by siege fire (Deep Tier M6, docs/ADVANCED.md 3.6): no repair can start on it (2.3) */
+const shaken = (game, t) => t.shakeUntil > game.tick;
 
 /**
  * Engineer repair on patrol or guard (2.3): every SCAN_EVERY ticks. A guard's ward first (no safety rule, cap or
@@ -354,7 +389,7 @@ function repairScan(game, e, o, ward) {
   if (e.orders.length >= 16) return false;
   const now = game.tick;
   const floor = () => floorOk(game, e);
-  if (ward && K.canRepair(game, e, ward) && worn(ward)) {
+  if (ward && K.canRepair(game, e, ward) && worn(ward) && !shaken(game, ward)) {
     if (!floor()) { o.rp = now; return false; }
     e.orders.unshift({ k: 'repair', target: ward.id, auto: 2, until: 0 });
     e.target = 0;
@@ -370,7 +405,7 @@ function repairScan(game, e, o, ward) {
   });
   K.forNear(game, e.x, e.y, PATROL.repairR, (t) => {
     if (t.dead || t === ward || !K.canRepair(game, e, t) || !worn(t) || !inR(t, e.x, e.y, PATROL.repairR + (TYPES[t.t].size ? TYPES[t.t].size[0] * HALF : 0))) return;
-    if (now - t.lastHit < PATROL.repairSafe) return;
+    if (now - t.lastHit < PATROL.repairSafe || shaken(game, t)) return;
     if ((held.get(t.id) || 0) >= (TYPES[t.t].kind === 'building' ? 2 : 1)) return;
     // lowest health share first, ties by lowest id (never by visiting order)
     if (best) {
@@ -460,7 +495,11 @@ export function patrolStep(game, e, o) {
   }
   // a mobile Jackrig stops and anchors when flyers come (2.2; the anchored form packs 3 s after they left, game.js)
   if (e.T.mode && e.T.mode.auto && patrolAnchor(game, e, o)) return;
-  if (armed) {
+  if (armed && SIEGE.has(e.t)) {
+    // siege on patrol (2.2): stops on the route to fire, never leaves it, so no leave point
+    if (siegeFight(game, e, o)) { o.s = 1; o.bt = now; R.ft = now; R.fx = e.x; R.fy = e.y; return; }
+    if (o.s === 1) o.s = 0;
+  } else if (armed) {
     const returning = o.s === 2;
     const leash = tiles(e.T.sight + PATROL.leash);
     const lx = o.ex || e.x, ly = o.ey || e.y;
@@ -521,7 +560,11 @@ export function guardStep(game, e, o) {
   if (worker && (now + e.id) % SCAN_EVERY === 0 && repairer(game, e) && repairScan(game, e, o, W)) { o.s = 0; return; }
   // a support caster heals the ward first, then friends near it, and never chases enemies (2.4)
   if (e.T.support) { if (supportStep(game, e, o, W, W.x, W.y)) { o.s = 1; return; } if (o.s === 1) o.s = 0; }
-  else if (e.T.weapon && !worker) {
+  else if (e.T.weapon && !worker && SIEGE.has(e.t)) {
+    // siege on guard: fires at what comes within its reach + 1 and never chases (2.2, 2.4)
+    if (siegeFight(game, e, o)) { o.s = 1; return; }
+    if (o.s === 1) o.s = 0;
+  } else if (e.T.weapon && !worker) {
     // while the ward is under fire, attackers around it within the post or the guard's sight + 2 (whichever is more):
     // a Walker shooting a unit ward from 7 tiles is answered
     const underFire = now - W.lastHit < PATROL.wardHit;

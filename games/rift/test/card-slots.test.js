@@ -195,7 +195,7 @@ test('research slots 0..n (docs/ADVANCED.md 3.2): Weapons on 0, Armor on 1, each
   // in Deep Tier: III on the same slots, locked until the Crane Hall stands (the reason is the sim's own), then the
   // Armory's own research on the next slots (Long Barrels open, Afterburners waiting for an Airstrip)
   g.tech = 'deep';
-  assert.deepEqual(researchSlots(g, 0, 'f_armory'), ['w3', 'a3', 'f_barrels', 'f_burner', 'f_anchor']);
+  assert.deepEqual(researchSlots(g, 0, 'f_armory'), ['w3', 'a3', 'f_barrels', 'f_burner', 'f_anchor', 'f_fuses']);
   const card = cardSlots(g, 0, [lab], null, null);
   assert.deepEqual(card.slice(0, 4).map((x) => x.name), ['Research Weapons III', 'Research Armor III', 'Research Long Barrels', 'Research Afterburners']);
   assert.deepEqual(card.slice(0, 4).map((x) => x.why), ['Requires Crane Hall', 'Requires Crane Hall', '', 'Requires Airstrip']);
@@ -206,17 +206,20 @@ test('research slots 0..n (docs/ADVANCED.md 3.2): Weapons on 0, Armor on 1, each
   building(g, 'f_airstrip', 0, 36, 30, true);
   assert.ok(cardSlots(g, 0, [lab], null, null).slice(0, 4).every((x) => !x.disabled));
   pl.up.w = 3;
-  assert.deepEqual(researchSlots(g, 0, 'f_armory'), [null, 'a3', 'f_barrels', 'f_burner', 'f_anchor'], 'Weapons III done: the others keep their slots');
+  assert.deepEqual(researchSlots(g, 0, 'f_armory'), [null, 'a3', 'f_barrels', 'f_burner', 'f_anchor', 'f_fuses'], 'Weapons III done: the others keep their slots');
   // Quick Anchors (M5) on slot 4, key Q, the anchored Jackrig's picture; it needs a Foundry
   const qa = cardSlots(g, 0, [lab], null, null)[4];
   assert.deepEqual([qa.name, qa.hotkey, qa.iconAction, qa.why], ['Research Quick Anchors', 'Q', 'up:f_outrig_d', 'Requires Foundry']);
+  // Fast Fuses (M6) on slot 5, key F, the Breaker's picture; it needs the Crane Hall (standing) and a Foundry
+  const ff = cardSlots(g, 0, [lab], null, null)[5];
+  assert.deepEqual([ff.name, ff.hotkey, ff.iconAction], ['Research Fast Fuses', 'F', 'up:f_breaker']);
   assert.equal(researchSlots(g, 0, 'f_barracks').length, 0);
   // the tier-3 research structures of the other factions
   const g2 = newGame({ factions: ['thorn', 'lumen'] });
   g2.tech = 'deep';
-  assert.deepEqual(researchSlots(g2, 0, 't_taproot'), ['t_bark']);
+  assert.deepEqual(researchSlots(g2, 0, 't_taproot'), ['t_bark', 't_roots']);
   assert.deepEqual(researchSlots(g2, 0, 't_pool'), ['w1', 'a1', 't_wings', 't_cling']);
-  assert.deepEqual(researchSlots(g2, 1, 'l_lens'), ['l_skysail']);
+  assert.deepEqual(researchSlots(g2, 1, 'l_lens'), ['l_skysail', 'l_unfold']);
   // Deep Chorus (milestone M4) on the Archive after Resonant Facets
   assert.deepEqual(researchSlots(g2, 1, 'l_archive'), ['w1', 'a1', 'l_resonant', 'l_chorus']);
   g2.tech = 'classic';

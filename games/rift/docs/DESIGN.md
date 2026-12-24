@@ -336,6 +336,35 @@ The three support units (`support: true`, `deep: 2`) are the Fitter (Barracks, A
 (Spawning Den, Mutation Pool; Rotsap and Sapflow) and the Cantor (Sanctum, Archive; Shatter Tone and Refrain);
 Deep Chorus (Archive, after the Sanctum) raises the Cantor's energy to 200 and its start to 100.
 
+**Siege (Deep Tier M6, `ADVANCED.md` 3.3, 3.6, 3.7, 3.9, 4.1-4.3).** Weapon fields `min` (dead zone, every order
+kind: `acquire`, `engage` steps away for 1 s then ends the order, `holdFire`/`outRange`, the patrol and guard scans,
+and a deployed form drops an attack inside it), `land` (a delayed hit), `zone` (the zone it plants), `siege` (its
+hit Shakes a structure) and `bonus.structure`. A delayed hit (`game.js` `lob`) is pushed to `game.hits` as
+`{id, t0, at, owner, type, upw, x, y, r, full, zone, sx, sy}` (`hitN` numbers them) and a `shot` event with `land`
+(ticks) and `hid`; at the start of the unit phase (`landHits`, insertion order) each due hit damages the enemy ground
+units and structures within `r` of its point (`groundVictims`: edge distance, id order) with the firing type's damage
+and bonus plus `up * upw` (worked out per victim then, so a dead shooter still deals it; credit by an `{owner}`
+stub), half beyond `full` (0.4 tiles), workers half and without the light bonus, blast damage; siege hits on
+structures set `shakeUntil = tick + SHAKE_TIME` (5 s, tag 0x311d; while Shaken `repair()` waits unpaid and the
+automatic repair scans skip it); then posts `{k:'land', owner, x, y, r, fx, hid}` and plants its zone. Zones
+(`game.zones`, `{id, owner, kind, x, y, r, t0, until, next}`, `ZONES` in `data.js`; at most `ZONE_CAP` 12 per player,
+the 13th ends that player's oldest; never block pathing): every `every` ticks (`zoneStep`, creation order) each
+collects its victims first, then damages them in id order (no armour for brambles, workers half, structures `sdmg` and
+Shaken), slowing units with `applySlow` (strongest wins), so neither the spatial hash nor zone order changes the
+result; a zone's life comes from `ZONES` and the owner's research (`zoneLife`, the `{zone, set}` effect of Deep
+Roots). `game.hits` and `game.zones` are hashed only while not empty. The Heliostat (`l_helio` / `l_helio_d`, form
+code 2, verb Unfold/Fold, never automatic) uses the M5 form switch. Siege units (`auto.js` `SIEGE`) on patrol and
+guard never chase (`siegeFight`): targets within range + 1 tile, fire only in range, walk on otherwise, drop one
+inside `min` or beyond range + 1. The computer (`ai.js`): `siegeWeight` (one siege unit once tier 3, up to 3 after
+seeing 2 enemy towers or a failed attack, at most 25 % of army supply; Full bases never the Heliostat), `helioMode`
+(Normal unfolds when attacking and an enemy structure is in reach, Hard also against units with none within 6 tiles;
+folds after 3 s with nothing in reach or at once inside the minimum range), Hard's step back from enemies inside the
+minimum range (tactics), and Hard's `dodge` (`lv.dodge`: enemy hits and brambles inside its own units' sight, answered
+once from age 12 ticks on the next think, half of the units under it, nearest the edge first). Client: `siege.js`
+(markers dashed for enemy fire and solid for own, filling as they near impact; cached bramble tangles; the worker
+alert), `fx.js` (`lob`, `pod`, `glint`, `helio`, the `land` burst), `casting.js` (Shaken cracks on structures),
+`render.js` (the dead-zone ring of a selected siege unit).
+
 **Utility units and form switches (Deep Tier M5, `ADVANCED.md` 3.10, 4.1-4.3).** A unit with two forms is two `TYPES`
 entries linked by `mode: { to, time, auto, verb }` (the deployed one has `speed: 0`, `trainable: false`, a
 `formCode`, and the same health, shields, cost and supply). The switch is the order `{k: 'mode', dir, w}` (order code

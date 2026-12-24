@@ -26,6 +26,7 @@ import { loadRingPrefs, saveRingPrefs, ringLayers, knownTowers, towerReaching } 
 import { autoOrder } from './routes.js';
 import { govMessage, govBuiltText, govResearchText, govThrottle, loadAutoPrefs, saveAutoPrefs, prefCommands } from './govview.js';
 import { patrolPoint } from './picking.js';
+import { workersUnderMarker } from './siege.js';
 import { ROUTE_MAX } from '../sim/auto.js';
 
 const EDGE = 10;
@@ -2038,6 +2039,13 @@ export class GameUI {
     const g = this.game;
     const seat = this.seat;
     const visible = (x, y) => this.spectator || this.vision.visibleAt(x, y);
+    // the worker alert (docs/ADVANCED.md 8.4, Deep Tier M6): an enemy marker or bramble zone over own workers, once per
+    // 30 s, looked at every 10th step and only while the sim has any
+    if (seat >= 0 && (g.hits.length || g.zones.length) && g.tick % 10 === 0 && now - (this.lastMarkAlert || -1e9) > 30000
+      && workersUnderMarker(g, seat, (t) => TYPES[t].tags.includes('worker'))) {
+      this.lastMarkAlert = now;
+      this.hud.message('Your workers are under a marker', 'danger', 2600);
+    }
     this.renderer.addEvents(evs, visible, now);
     const cam = this.cam;
     const vw = this.canvas.clientWidth / cam.zoom, vh = this.canvas.clientHeight / cam.zoom;
