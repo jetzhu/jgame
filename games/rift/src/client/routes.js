@@ -6,13 +6,15 @@ import { TPS } from '../sim/math.js';
 import { PATROL, committed } from '../sim/auto.js';
 import { ledgerView } from '../sim/gov.js';
 
-/** the automation order a unit follows: { o: its patrol or guard order, rep: the automatic repair in front of it } */
+/** the automation order a unit follows: { o: its patrol or guard order, rep: the automatic repair in front of it,
+ *  mode: the form switch in front of it (Deep Tier M5: a pack-first, or an Outrigger anchoring on patrol) } */
 export function autoOrder(e) {
   if (!e || !e.orders || !e.orders.length) return null;
   const o0 = e.orders[0];
   if (o0.k === 'patrol' || o0.k === 'guard') return { o: o0, rep: null };
   const o1 = e.orders[1];
   if (o0.k === 'repair' && o0.auto && o1 && (o1.k === 'patrol' || o1.k === 'guard')) return { o: o1, rep: o0 };
+  if (o0.k === 'mode' && o1 && (o1.k === 'patrol' || o1.k === 'guard')) return { o: o1, rep: null, mode: o0 };
   return null;
 }
 
@@ -54,7 +56,7 @@ export function pausedText(game, seat) {
 export function autoStatus(game, e) {
   const a = autoOrder(e);
   if (!a) return null;
-  const { o, rep } = a;
+  const { o, rep, mode } = a;
   const now = game.tick;
   const pl = game.players[e.owner];
   const worker = TYPES[e.t].tags.includes('worker');
@@ -70,6 +72,10 @@ export function autoStatus(game, e) {
     head = `Guarding ${W && !W.dead ? TYPES[W.t].name : ''}${ally ? ' (ally)' : ''}`.trim();
   }
   let tail;
+  // Deep Tier M5 (docs/AUTOMATION.md 2.2): a deployed form packs before it walks; an Outrigger anchors when flyers come
+  const form = TYPES[e.t].trainable === false;
+  if (mode) return o.k === 'patrol' && !form ? 'Patrolling · anchoring (air)' : `${head} · packing`;
+  if (form && o.k === 'patrol') return 'Patrolling · anchored (air)';
   if (rep) tail = o.k === 'guard' && rep.target === o.target ? 'repairing' : `repairing ${nameOf(game, rep.target)}`;
   else if (o.k === 'patrol' && o.sk && now < o.su) tail = `point ${o.sk} unreachable, skipped`;
   else if (o.rp && now - o.rp < 2 * TPS) tail = pausedText(game, e.owner);

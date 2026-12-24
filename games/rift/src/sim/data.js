@@ -71,6 +71,11 @@ export const UPGRADES = {
   // milestone M4: the Cantor's research
   l_chorus: { name: 'Deep Chorus', faction: 'lumen', at: 'l_archive', req: ['l_sanctum'], cost: { ore: 100, flux: 100 }, time: sec(60), hotkey: 'C', deep: true,
     desc: 'Cantors hold 200 energy (from 150) and start with 100 (from 75).', effect: { types: ['l_cantor'], set: { 'energy.max': 200, 'energy.start': 100 } } },
+  // milestone M5: the utility units' research
+  f_anchor: { name: 'Quick Anchors', faction: 'forge', at: 'f_armory', req: ['f_foundry'], cost: { ore: 100, flux: 100 }, time: sec(50), hotkey: 'Q', deep: true,
+    desc: 'Outriggers anchor in 0.75 s (from 2 s).', effect: { types: ['f_outrig'], set: { 'mode.time': sec(0.75) } } },
+  t_cling: { name: 'Clinging Burrs', faction: 'thorn', at: 't_pool', req: [], cost: { ore: 100, flux: 100 }, time: sec(60), hotkey: 'C', deep: true,
+    desc: 'Burrs slow air units by 50 % (from 30 %).', effect: { types: ['t_burr'], set: { 'weapon.onHit.airPct': 50 } } },
 };
 for (const [id, U] of Object.entries(UPGRADES)) { U.id = id; U.key ||= id; U.level ||= 1; U.req ||= []; }
 /** every research key once, in table order ('w' and 'a' first): pl.up holds one level per key */
@@ -84,13 +89,16 @@ export const upgradeTier = (U) => (U.tier === 3 ? 3 : U.deep ? 2 : 1);
 /**
  * Abilities (docs/ADVANCED.md 3.5, milestone M4). The numbers live here, the rules in abilities.js. Fields:
  *   kind    'point' (aimed at the ground: the unit walks into range, winds up `cast` ticks, pays `energy`), 'auto'
- *           (the sim casts it on its cooldown `cd`, no energy), 'aura' (passive: a 12-tick status every 10 ticks)
- *   key, slot  the unit card's key and slot (aimed spells: Q in slot 5, 8.1)
+ *           (the sim casts it on its cooldown `cd`, no energy), 'aura' (passive: a 12-tick status every 10 ticks),
+ *           'self' (instant, no aim: the form switch `mode`, 3.10), 'passive' (a trait line only: the rule lives in
+ *           the weapon or the sim, such as Burrs, Ring and the Outrigger's anchoring; milestone M5)
+ *   key, slot  the unit card's key and slot (aimed spells: Q in slot 5, the form switch: D in slot 4, 8.1)
  *   range   how far from the caster (sub-tiles, to the point for 'point', edge distance to a target otherwise)
  *   radius  the area of a 'point' spell (edge distance from the point)
  *   effect  { k: 'status', s, dur } (s: brace, rot), { k: 'sear', dmg, dur } (damage that ignores armour, then
  *           Seared), { k: 'heal', hp, tags } (own units with one of the tags), { k: 'shield', sh, min } (own units'
- *           shields, at least `min` missing), { k: 'mend', amt } (an aura: Mend amt hp per second)
+ *           shields, at least `min` missing), { k: 'mend', amt } (an aura: Mend amt hp per second), { k: 'mode' } (switch
+ *           to the other form: TYPES[t].mode), { k: 'none' } (a passive trait)
  *   who     who it touches: 'ownForgeGround', 'enemy' (units and structures), 'enemyUnits', 'own', 'ownFaction'
  *   desc    one line for the card's tooltip, the trait line and the How to play page
  */
@@ -110,6 +118,15 @@ export const ABILITIES = {
     desc: 'Enemy units in the area take 10 damage (armor ignored) and are Seared for 10 s: no regeneration, healing or shield recharge.' },
   refrain: { name: 'Refrain', kind: 'auto', range: tiles(5), cd: sec(3), effect: { k: 'shield', sh: 15, min: 15 }, who: 'own',
     desc: 'Every 3 s, restores 15 shields to the unit within 5 tiles missing the largest share of its shields, even under fire.' },
+  // milestone M5 (docs/ADVANCED.md 3.10, 4.1-4.3): the form switch, and the utility units' traits
+  mode: { name: 'Deploy', kind: 'self', key: 'D', slot: 4, cd: 0, effect: { k: 'mode' }, who: 'self',
+    desc: 'Switch to the other form. A move or attack order to a deployed unit packs it first.' },
+  anchor: { name: 'Self-anchoring', kind: 'passive', effect: { k: 'none' }, who: 'self',
+    desc: 'With no orders, it anchors when enemy flyers come within 12 tiles and no enemy ground unit is within 5, and packs when ground units come and no flyer is near. Hold keeps its form.' },
+  burrs: { name: 'Burrs', kind: 'passive', effect: { k: 'none' }, who: 'self',
+    desc: 'Each hit slows the target by 30 % for 2 s (air units 50 % with Clinging Burrs). More Burrbacks keep a target slowed, not slower.' },
+  ring: { name: 'Ring', kind: 'passive', effect: { k: 'none' }, who: 'self',
+    desc: 'Rings when an enemy ground unit is within 2.5 tiles: every enemy ground unit within 3 tiles is struck, full damage within 1.5 tiles, half beyond. Workers take half.' },
 };
 for (const [id, A] of Object.entries(ABILITIES)) A.id = id;
 export const ZONES = {};
@@ -194,18 +211,23 @@ const W = (o) => ({
 });
 
 // Units. Deep Tier fields (docs/ADVANCED.md 4.0), inert unless set: energy { max, start, every (seconds) }, abilities
-// (ABILITIES ids), mode { to, time (seconds) } (a form switch), trainable (false: a deployed form, never trained),
+// (ABILITIES ids), mode { to, time (seconds), auto, verb } (a form switch to type `to` taking `time`; auto: the
+// Outrigger's automatic switching, 4.1; verb: the card's button name, "Anchor" or "Pack"), trainable (false: a
+// deployed form, never trained),
 // limit (alive plus queued per player), support (a caster the AI keeps behind its army), close (a short-reach unit
 // that Hard kites), deep (only in Deep Tier games: 2 = tier 2.5, 3 = tier 3; the AI's `tier` tune key caps it),
 // formCode (a deployed form's fixed hash tag, a positive integer unique among forms; 0 for every other unit, so a type
 // inserted anywhere in this table never changes a recorded hash).
+// (`mode` is in the defaults so its key has the same place in every unit, M5: the key order is the type object's
+// hidden class, DESIGN.md 2.4; the defaults are their own literal so the override below is not a duplicate key)
 const u = (o) => ({
-  kind: 'unit', armor: 0, sight: 8, air: false, supply: 1, tags: [], req: [], trainable: true, limit: 0, support: false,
-  close: false, deep: 0, abilities: [], formCode: 0, ...o,
+  ...{ kind: 'unit', armor: 0, sight: 8, air: false, supply: 1, tags: [], req: [], trainable: true, limit: 0, support: false,
+    close: false, deep: 0, abilities: [], formCode: 0, mode: null },
+  ...o,
   radius: tiles(o.radius ?? 0.35), speed: tps(o.speed ?? 3), time: sec(o.time ?? 20),
   weapon: o.weapon ? W(o.weapon) : null,
   energy: o.energy ? { max: o.energy.max, start: o.energy.start, every: sec(o.energy.every) } : null,
-  mode: o.mode ? { to: o.mode.to, time: sec(o.mode.time) } : null,
+  mode: o.mode ? { to: o.mode.to, time: sec(o.mode.time), auto: o.mode.auto === true, verb: o.mode.verb || 'Deploy' } : null,
 });
 const b = (o) => ({
   kind: 'building', armor: 1, sight: 9, supply: 0, provides: 0, tags: [], req: [], trains: [], deep: 0, ...o,
@@ -233,6 +255,15 @@ export const TYPES = {
   f_fitter: u({ name: 'Fitter', faction: 'forge', hp: 70, armor: 1, cost: { ore: 75, flux: 50 }, supply: 2, time: 26, speed: 2.8, radius: 0.35,
     sight: 9, tags: ['light', 'bio'], req: ['f_armory'], hotkey: 'F', support: true, deep: 2,
     weapon: { range: 4, dmg: 4, cd: 1.0, fx: 'rivet' }, energy: { max: 150, start: 75, every: 1.25 }, abilities: ['brace', 'weld'] }),
+  // Deep Tier (4.1, M5): the utility unit, a crane tractor that anchors into a flak battery (two forms, 3.10): mobile, it
+  // has a ground-only cab gun; anchored, a flak drum that hits only air
+  f_outrig: u({ name: 'Outrigger', faction: 'forge', hp: 200, armor: 2, cost: { ore: 125, flux: 75 }, supply: 3, time: 30, speed: 2.6, radius: 0.55,
+    sight: 10, tags: ['armored', 'mech'], req: ['f_armory'], hotkey: 'O', deep: 2,
+    weapon: { range: 5, dmg: 6, cd: 1.0 }, abilities: ['mode', 'anchor'], mode: { to: 'f_outrig_d', time: 2, auto: true, verb: 'Anchor' } }),
+  f_outrig_d: u({ name: 'Outrigger (anchored)', faction: 'forge', hp: 200, armor: 2, cost: { ore: 125, flux: 75 }, supply: 3, time: 30, speed: 0, radius: 0.55,
+    sight: 12, tags: ['armored', 'mech'], req: ['f_armory'], hotkey: 'O', trainable: false, deep: 2, formCode: 1,
+    weapon: { range: 9, dmg: 12, cd: 1.0, ground: false, air: true, splash: 0.8, bonus: { armored: 6 }, fx: 'flak' },
+    abilities: ['mode', 'anchor'], mode: { to: 'f_outrig', time: 1, auto: true, verb: 'Pack' } }),
 
   f_hub: b({ name: 'Command Yard', faction: 'forge', hp: 1500, size: [4, 4], cost: { ore: 400, flux: 0 }, time: 70, provides: 15,
     tags: ['armored', 'mech', 'drop', 'producer', 'hub'], trains: ['f_worker'], hotkey: 'C', sight: 11 }),
@@ -243,7 +274,7 @@ export const TYPES = {
   f_armory: b({ name: 'Armory', faction: 'forge', hp: 700, size: [3, 2], cost: { ore: 125, flux: 50 }, time: 40, req: ['f_barracks'],
     tags: ['armored', 'mech'], research: true, hotkey: 'R' }),
   f_foundry: b({ name: 'Foundry', faction: 'forge', hp: 1200, size: [3, 3], cost: { ore: 150, flux: 100 }, time: 50, req: ['f_barracks'],
-    tags: ['armored', 'mech', 'producer'], trains: ['f_walker'], hotkey: 'Y' }),
+    tags: ['armored', 'mech', 'producer'], trains: ['f_walker', 'f_outrig'], hotkey: 'Y' }),
   f_airstrip: b({ name: 'Airstrip', faction: 'forge', hp: 1100, size: [3, 3], cost: { ore: 150, flux: 100 }, time: 50, req: ['f_foundry'],
     tags: ['armored', 'mech', 'producer'], trains: ['f_hawk'], hotkey: 'A' }),
   f_turret: b({ name: 'Gun Turret', faction: 'forge', hp: 300, size: [2, 2], cost: { ore: 100, flux: 0 }, time: 25, req: ['f_barracks'],
@@ -269,6 +300,10 @@ export const TYPES = {
   t_grafter: u({ name: 'Grafter', faction: 'thorn', hp: 90, armor: 0, cost: { ore: 75, flux: 75 }, supply: 2, time: 24, speed: 3.0, radius: 0.4, regen: 2,
     sight: 9, tags: ['light', 'bio'], req: ['t_pool'], hotkey: 'G', support: true, deep: 2,
     weapon: { range: 3, dmg: 5, cd: 1.0, fx: 'sap' }, energy: { max: 150, start: 75, every: 1.25 }, abilities: ['rotsap', 'quicken'] }),
+  // Deep Tier (4.2, M5): the catcher; its burrs slow whatever they hit (weapon onHit)
+  t_burr: u({ name: 'Burrback', faction: 'thorn', hp: 100, armor: 1, cost: { ore: 75, flux: 50 }, supply: 2, time: 22, speed: 3.8, radius: 0.42, regen: 1,
+    sight: 9, tags: ['light', 'bio'], req: ['t_pool'], hotkey: 'B', deep: 2,
+    weapon: { range: 4.5, dmg: 7, cd: 1.0, air: true, onHit: { status: 'slow', pct: 30, dur: 2 }, fx: 'burr' }, abilities: ['burrs'] }),
 
   t_hub: b({ name: 'Hive Heart', faction: 'thorn', hp: 1300, size: [4, 4], cost: { ore: 350, flux: 0 }, time: 65, provides: 15, regen: 4,
     tags: ['armored', 'bio', 'drop', 'producer', 'hub'], trains: ['t_worker'], hotkey: 'H', sight: 11 }),
@@ -277,7 +312,7 @@ export const TYPES = {
   t_extract: b({ name: 'Sap Well', faction: 'thorn', hp: 400, size: [2, 2], cost: { ore: 50, flux: 0 }, time: 20, regen: 2,
     tags: ['armored', 'bio', 'extractor'], hotkey: 'E' }),
   t_den: b({ name: 'Spawning Den', faction: 'thorn', hp: 900, size: [3, 3], cost: { ore: 125, flux: 0 }, time: 40, req: ['t_supply'], regen: 3,
-    tags: ['armored', 'bio', 'producer'], trains: ['t_skitter', 't_spitter', 't_grafter'], hotkey: 'D' }),
+    tags: ['armored', 'bio', 'producer'], trains: ['t_skitter', 't_spitter', 't_grafter', 't_burr'], hotkey: 'D' }),
   t_pool: b({ name: 'Mutation Pool', faction: 'thorn', hp: 650, size: [3, 2], cost: { ore: 100, flux: 50 }, time: 40, req: ['t_den'], regen: 3,
     tags: ['armored', 'bio'], research: true, hotkey: 'M' }),
   t_pit: b({ name: 'Bone Pit', faction: 'thorn', hp: 1000, size: [3, 3], cost: { ore: 125, flux: 100 }, time: 45, req: ['t_den'], regen: 3,
@@ -306,6 +341,10 @@ export const TYPES = {
   l_cantor: u({ name: 'Cantor', faction: 'lumen', hp: 60, shields: 90, armor: 0, cost: { ore: 75, flux: 75 }, supply: 2, time: 28, speed: 3.0, radius: 0.4,
     sight: 9, tags: ['light', 'energy'], req: ['l_archive'], hotkey: 'C', support: true, deep: 2,
     weapon: { range: 4, dmg: 6, cd: 1.2, fx: 'tone' }, energy: { max: 150, start: 75, every: 1.25 }, abilities: ['shatter', 'refrain'] }),
+  // Deep Tier (4.3, M5): the anti-swarm front line; its shot is a ring around itself (weapon nova)
+  l_carillon: u({ name: 'Carillon', faction: 'lumen', hp: 200, shields: 150, armor: 1, cost: { ore: 175, flux: 100 }, supply: 3, time: 32, speed: 2.8, radius: 0.55,
+    sight: 9, tags: ['armored', 'energy'], hotkey: 'C', close: true, deep: 2,
+    weapon: { range: 2.5, nova: 3.0, novaFull: 1.5, dmg: 12, cd: 1.6, bonus: { light: 8 }, fx: 'chime' }, abilities: ['ring'] }),
 
   l_hub: b({ name: 'Beacon', faction: 'lumen', hp: 1000, shields: 1000, size: [4, 4], cost: { ore: 400, flux: 0 }, time: 70, provides: 15,
     tags: ['armored', 'energy', 'drop', 'producer', 'hub'], trains: ['l_worker'], hotkey: 'B', sight: 11 }),
@@ -318,7 +357,7 @@ export const TYPES = {
   l_archive: b({ name: 'Archive', faction: 'lumen', hp: 450, shields: 450, size: [3, 2], cost: { ore: 125, flux: 50 }, time: 40, req: ['l_sanctum'],
     tags: ['armored', 'energy'], research: true, hotkey: 'A' }),
   l_resonator: b({ name: 'Resonator', faction: 'lumen', hp: 600, shields: 600, size: [3, 3], cost: { ore: 150, flux: 100 }, time: 50, req: ['l_archive'],
-    tags: ['armored', 'energy', 'producer'], trains: ['l_strider'], hotkey: 'R' }),
+    tags: ['armored', 'energy', 'producer'], trains: ['l_strider', 'l_carillon'], hotkey: 'R' }),
   l_skyloom: b({ name: 'Skyloom', faction: 'lumen', hp: 600, shields: 600, size: [3, 3], cost: { ore: 150, flux: 150 }, time: 55, req: ['l_archive'],
     tags: ['armored', 'energy', 'producer'], trains: ['l_glider'], hotkey: 'K' }),
   l_obelisk: b({ name: 'Obelisk', faction: 'lumen', hp: 200, shields: 200, size: [2, 2], cost: { ore: 125, flux: 0 }, time: 30, req: ['l_sanctum'],

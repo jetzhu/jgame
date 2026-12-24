@@ -19,13 +19,17 @@ const at = (t) => t * TILE + TILE / 2;
  *  game8-classic (the same with the Classic roster only: the pre-Deep Tier unit count, for renderer comparisons);
  *  casters and casters-far (Deep Tier support units, docs/ADVANCED.md 4.1-4.3: per faction its caster, a cast
  *  winding up, units under every status, a selected Grafter's aura radius, the energy bars, a unit with two statuses
- *  and a Rotted tower; live) */
+ *  and a Rotted tower; live);
+ *  utility, utility-far and utility-live (Deep Tier utility units, docs/ADVANCED.md 4.1-4.3, M5: per faction a row of
+ *  its utility unit in every look: the Outrigger mobile, anchored and switching (ring filling) under enemy flyers,
+ *  Burrbacks with a Slowed enemy pack, Carillons in a Skitter swarm; utility-live lets them fight, for the flak,
+ *  burr and Ring effects) */
 export function gallerySession(scene) {
   const [name, mapArg] = scene.split('@');
   if (name === 'game8' || name === 'game8-far' || name === 'game8-classic') return game8(name === 'game8-far', mapArg, name === 'game8-classic');
   const teams = name === 'teams' || name === 'teams-far';
   const setup = {
-    seed: 7, map: teams ? mapArg || 'sluice' : scene === 'ash' ? 'crossing' : 'winds', tech: name.startsWith('casters') ? 'deep' : undefined,
+    seed: 7, map: teams ? mapArg || 'sluice' : scene === 'ash' ? 'crossing' : 'winds', tech: name.startsWith('casters') || name.startsWith('utility') ? 'deep' : undefined,
     players: (teams ? COLORS.map((_, i) => FACS[i % 3]) : scene === 'ash' ? ['forge', 'thorn'] : ['forge', 'thorn', 'lumen', 'forge']).map((f, i) => ({ name: `P${i + 1}`, faction: f, team: i, color: COLORS[i], ai: null })),
   };
   const s = new LocalSession(setup, -1);
@@ -155,6 +159,33 @@ export function gallerySession(scene) {
     // the scene shows the art, not a fight: the packs stand, the casts never land
     s.paused = true;
     Object.assign(view, { x: at(46), y: at(33), zoom: name === 'casters-far' ? 14 : 34, sel });
+  } else if (name === 'utility' || name === 'utility-far' || name === 'utility-live') {
+    const sel = [];
+    const T0 = g.tick, long = 99999;
+    const hold = (e) => { e.orders.push({ k: 'hold' }); return e; };
+    // Forge: mobile (selected), anchored, switching, and a second anchored one; two enemy Wasps over them
+    const y0 = 28;
+    const om = hold(_test.spawnUnit(g, 'f_outrig', 0, at(40), at(y0)));
+    sel.push(om.id);
+    hold(_test.spawnUnit(g, 'f_outrig_d', 0, at(42.5), at(y0)));
+    const sw = _test.spawnUnit(g, 'f_outrig', 0, at(45), at(y0));
+    sw.orders.push({ k: 'mode', dir: 1, w: 1 }); sw.modeUntil = T0 + 60;
+    hold(_test.spawnUnit(g, 'f_outrig_d', 0, at(47.5), at(y0 + 0.5)));
+    for (let k = 0; k < 2; k++) hold(_test.spawnUnit(g, 't_wasp', 1, at(50 + k * 1.4), at(y0 - 1)));
+    // Thornkin: three Burrbacks (one selected), a Slowed enemy pack in front
+    const y1 = 33;
+    for (let k = 0; k < 3; k++) { const b = hold(_test.spawnUnit(g, 't_burr', 1, at(40 + k * 1.4), at(y1 + (k % 2) * 0.8))); if (!k) sel.push(b.id); }
+    for (let k = 0; k < 4; k++) { const u = hold(_test.spawnUnit(g, k < 3 ? 'l_warden' : 'l_glider', 2, at(46 + k * 1.2), at(y1))); u.slowUntil = T0 + long; u.slowPct = 30; }
+    // Lumen: two Carillons in a Skitter swarm, one selected
+    const y2 = 38;
+    for (let k = 0; k < 2; k++) { const c = hold(_test.spawnUnit(g, 'l_carillon', 2, at(42 + k * 4), at(y2))); if (!k) sel.push(c.id); }
+    for (let k = 0; k < 10; k++) hold(_test.spawnUnit(g, 't_skitter', 1, at(40.5 + (k % 5) * 1.5), at(y2 - 1.3 + Math.floor(k / 5) * 2.6)));
+    _test.recount(g);
+    if (name === 'utility-live') {
+      // let everyone fire: the hold orders off the attackers (the targets stay)
+      for (const e of g.ents) if (!e.dead && e.orders && ['f_outrig_d', 't_burr', 'l_carillon'].includes(e.t)) e.orders.length = 0;
+    } else s.paused = true;
+    Object.assign(view, { x: at(45), y: at(33), zoom: name === 'utility-far' ? 14 : 34, sel });
   } else if (scene === 'damaged') {
     // every faction's main structures at a third of their health, so damage art and burning run live
     FACS.forEach((f, row) => {
@@ -319,7 +350,7 @@ function game8(far, map = 'meres', classic = false) {
   g.players.forEach((p, seat) => {
     s.system({ t: 'human', seat });
     const a = (seat / 8) * Math.PI * 2, ax = cx + Math.cos(a) * 11, ay = cy + Math.sin(a) * 11;
-    const types = Object.values(TYPES).filter((T) => T.kind === 'unit' && T.faction === p.faction && !T.tags.includes('worker') && !(classic && T.deep));
+    const types = Object.values(TYPES).filter((T) => T.kind === 'unit' && T.faction === p.faction && !T.tags.includes('worker') && T.trainable !== false && !(classic && T.deep));
     let n = 0;
     for (const T of types) for (let k = 0; k < 2; k++, n++) _test.spawnUnit(g, T.id, seat, at(ax + (n % 3) - 1), at(ay + Math.floor(n / 3) - 1));
   });

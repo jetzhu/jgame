@@ -245,6 +245,71 @@ const f_fitter = {
   },
 };
 
+// Deep Tier utility (docs/ADVANCED.md 4.1, milestone M5): the Outrigger, a long crane-cab tractor on two tracks. Mobile,
+// its flak drum lies folded back along the hull and its four outrigger legs are stowed at the corners; the far look
+// is a long low box with a cab at the front. Anchored (f_outrig_d), the four legs splay out to pads, the hull sits
+// low between them and the drum stands up with its four short barrels: far, a cross of legs round a round drum
+const outrigTracks = (k, f) => {
+  for (const s of [-1, 1]) {
+    k.solid(pRect(-0.98, s * 0.5 - 0.15, 1.9, 0.3, 0.12), DARK, { R: 0.6, y: s * 0.5, lift: 0.08, bev: 0.04 });
+    // tread bars, shifted by the frame so the track rolls
+    const off = f ? (f % 2) * 0.09 : 0;
+    for (let x = -0.9 + off; x < 0.86; x += 0.18) k.groove(x, s * 0.5 - 0.13, x, s * 0.5 + 0.13, 0.03);
+  }
+};
+function outrigLeg(k, s1, s2, out, A) {
+  // a box beam from the hull corner to a dark foot pad; hazard bands near the foot
+  const x0 = s1 * 0.42, y0 = s2 * 0.32;
+  const x1 = s1 * (0.42 + 0.62 * out), y1 = s2 * (0.32 + 0.72 * out);
+  k.tube([x0, y0, x1, y1], 0.16, STEEL, { lift: 0.06 });
+  if (out > 0.5) {
+    const mx = x0 + (x1 - x0) * 0.72, my = y0 + (y1 - y0) * 0.72;
+    k.solid(pEll(mx, my, 0.09, 0.09), A.hazard, { R: 0.1, x: mx, y: my, bev: 0.02, ol: 0 });
+    k.solid(pEll(x1, y1, 0.17, 0.15), DARK, { R: 0.17, x: x1, y: y1, bev: 0.04 });
+  }
+}
+const f_outrig = {
+  icon: 1.3, scale: 1.12, ext: 1.6, frames: 2, gait: 140, h: 0.6,
+  draw(k, team, f) {
+    const T = teamTone(team), A = accents(T);
+    outrigTracks(k, f);
+    // the hull, long and low
+    k.solid(pRect(-0.92, -0.4, 1.7, 0.8, 0.12), OLIVE_D, { R: 0.9, x: -0.07, lift: 0.1 });
+    // stowed outrigger legs folded along the corners
+    for (const s1 of [-1, 1]) for (const s2 of [-1, 1]) outrigLeg(k, s1, s2, 0.12, A);
+    // the folded drum boom lying back along the hull, the drum at the rear
+    k.tube([0.2, 0, -0.62, 0], 0.2, A.hazard, { cap: 'butt', lift: 0.08 });
+    k.stripes(pRect(-0.2, -0.1, 0.3, 0.2), A.hazard, DARK, 0.06);
+    k.solid(pEll(-0.66, 0, 0.3, 0.3), STEEL, { R: 0.3, x: -0.66, lift: 0.1, gloss: 0.4 });
+    k.solid(pEll(-0.66, 0, 0.19, 0.19), T, { R: 0.19, x: -0.66, bev: 0.04, gloss: 0.3 });
+    for (const [bx, by] of [[-0.6, -0.07], [-0.6, 0.07], [-0.72, -0.07], [-0.72, 0.07]]) k.solid(pEll(bx, by, 0.04, 0.04), DARK, { R: 0.04, x: bx, y: by, ol: 0, bev: 0 });
+    // the cab at the front, team-coloured, with its windscreen and the small ground gun on the right
+    k.solid(pRect(0.32, -0.36, 0.52, 0.72, 0.1), T, { R: 0.5, x: 0.58, lift: 0.1, gloss: 0.3 });
+    k.glass(pPoly([0.84, -0.26, 0.84, 0.26, 0.68, 0.22, 0.68, -0.22]), 0.76, 0, 0.26);
+    k.tube([0.5, 0.3, 1.02, 0.3], 0.09, GUN, { cap: 'butt' });
+    k.rivet(0.42, -0.26); k.rivet(0.42, 0.26); k.rivet(-0.84, -0.3); k.rivet(-0.84, 0.3);
+  },
+};
+const f_outrig_d = {
+  icon: 1.3, scale: 1.12, ext: 1.95, frames: 1, h: 0.9,
+  draw(k, team) {
+    const T = teamTone(team), A = accents(T);
+    // four legs splayed out to their pads, then the hull settled low between them (tracks tucked under)
+    for (const s1 of [-1, 1]) for (const s2 of [-1, 1]) outrigLeg(k, s1, s2, 1, A);
+    k.solid(pRect(-0.7, -0.52, 1.4, 1.04, 0.14), DARK, { R: 0.7, lift: 0.05, bev: 0.04 });
+    k.solid(pRect(-0.62, -0.42, 1.24, 0.84, 0.14), OLIVE_D, { R: 0.7, lift: 0.08 });
+    k.solid(pRect(-0.56, -0.42, 0.36, 0.84, 0.08), T, { R: 0.4, x: -0.38, bev: 0.04, gloss: 0.3 });
+    // the flak drum stands up: a big steel ring, team core, and four short barrels pointing at the sky ahead
+    k.solid(pEll(0.04, 0, 0.44, 0.44), STEEL, { R: 0.44, x: 0.04, lift: 0.22, liftA: 0.5, gloss: 0.45 });
+    k.solid(pEll(0.04, 0, 0.3, 0.3), T, { R: 0.3, x: 0.04, bev: 0.05, gloss: 0.4 });
+    for (const by of [-0.17, -0.06, 0.06, 0.17]) k.tube([0.2, by, 0.86, by], 0.075, DARK, { cap: 'butt', lift: 0.16 });
+    k.solid(pRect(0.76, -0.24, 0.12, 0.48, 0.03), GUN, { R: 0.2, x: 0.82, bev: 0.03 });
+    k.stripes(pRect(-0.2, -0.36, 0.14, 0.72), A.hazard, DARK, 0.05);
+    k.rivet(0.04, -0.36); k.rivet(0.04, 0.36);
+    k.gloss(0.0 + k.lx * 0.1, k.ly * 0.1, 0.1, 0.5);
+  },
+};
+
 // ================================================================== Thornkin
 /** glowing eyes: amber, unless the team colour is close to amber (accents) */
 function eyes(k, x, y, r = 0.07, team) {
@@ -462,6 +527,48 @@ const t_grafter = {
   },
 };
 
+// Deep Tier utility (docs/ADVANCED.md 4.2, milestone M5): the Burrback, a low, round, quick beast whose back is studded
+// with hooked seed burrs (a burdock head, no quills), and a thick tail that flicks them, its club hung with more
+// burrs. Far: a round blob with a fat tail
+function seedBurr(k, x, y, r) {
+  const ctx = k.ctx;
+  ctx.strokeStyle = '#3a2a12'; ctx.lineWidth = r * 0.35; ctx.lineCap = 'round';
+  ctx.beginPath();
+  for (let i = 0; i < 6; i++) {
+    const a = (i / 6) * TAU + x * 3, c = Math.cos(a), s = Math.sin(a);
+    ctx.moveTo(x + c * r * 0.7, y + s * r * 0.7); ctx.lineTo(x + c * r * 1.45, y + s * r * 1.45); ctx.lineTo(x + c * r * 1.45 - s * r * 0.4, y + s * r * 1.45 + c * r * 0.4);
+  }
+  ctx.stroke();
+  k.sphere(x, y, r, '#8a6a30', { ol: 0, gloss: 0.4 });
+}
+const t_burr = {
+  icon: 1.35, scale: 1.15, ext: 1.75, frames: 4, gait: 90, h: 0.45,
+  draw(k, team, f) {
+    const T = teamTone(team);
+    const a = phase(f);
+    // four quick short legs
+    for (const [x, s, off] of [[0.3, -1, 0], [0.3, 1, Math.PI], [-0.3, -1, Math.PI], [-0.3, 1, 0]]) {
+      const st = f ? Math.sin(a + off) * 0.2 : 0;
+      k.tube([x, s * 0.4, x + 0.08 + st, s * 0.78], 0.13, FLESH_D);
+    }
+    // the thick tail, swinging with the gait, its club hung with burrs
+    const sw = f ? Math.sin(a) * 0.18 : 0;
+    k.tube([-0.5, 0, -0.88, sw * 0.5, -1.12, sw], 0.26, FLESH);
+    k.solid(pEll(-1.15, sw, 0.22, 0.2), FLESH_D, { R: 0.22, x: -1.15, y: sw, lift: 0.04 });
+    for (const [bx, by] of [[-1.26, -0.1], [-1.2, 0.14], [-1.05, -0.12]]) seedBurr(k, bx, sw + by, 0.07);
+    // the round body: flesh under team-coloured back plates
+    k.solid(pEll(-0.02, 0, 0.66, 0.6), FLESH, { R: 0.66, lift: 0.07, gloss: 0.3 });
+    k.solid(pBlob([0.42, 0, 0.3, -0.44, -0.2, -0.54, -0.6, -0.2, -0.6, 0.2, -0.2, 0.54, 0.3, 0.44]), T, { R: 0.55, x: -0.08, gloss: 0.5, lift: 0.04 });
+    k.groove(0.3, 0, -0.55, 0, 0.03);
+    // the burrs studding the back
+    for (const [bx, by] of [[0.12, -0.24], [0.14, 0.22], [-0.16, -0.36], [-0.2, 0.02], [-0.18, 0.36], [-0.44, -0.16], [-0.44, 0.18]]) seedBurr(k, bx, by, 0.075);
+    // the low blunt head with bone jaws
+    k.solid(pEll(0.58, 0, 0.22, 0.24), BONE_D, { R: 0.24, x: 0.58, lift: 0.04, gloss: 0.3 });
+    for (const sg of [-1, 1]) k.tube([0.66, sg * 0.12, 0.84, sg * 0.1], 0.06, BONE);
+    eyes(k, 0.64, 0.1, 0.045, T);
+  },
+};
+
 // ================================================================== Lumen Accord
 function crystal(k, x, y, len, wid, team, rot = 0) {
   // elongated diamond with two facets; team-coloured with a hot pale core
@@ -652,5 +759,42 @@ const l_cantor = {
   },
 };
 
-export const MODELS = { f_worker, f_rifle, f_gren, f_walker, f_hawk, t_worker, t_skitter, t_spitter, t_ravager, t_wasp, l_worker, l_warden, l_lancer, l_strider, l_glider, f_fitter, t_grafter, l_cantor };
+// Deep Tier utility (docs/ADVANCED.md 4.3, milestone M5): the Carillon, a squat three-legged walker under a flat pearl
+// dome, with three crystal bells hung from silver yokes round it; far: a round dome with three bright bells
+function bell(k, x, y, ang, T) {
+  const c = Math.cos(ang), s = Math.sin(ang);
+  const P = (u, v) => [x + u * c - v * s, y + u * s + v * c];
+  // the yoke from the dome, then the bell: a rounded crown widening to a lip, team crystal with a pale clapper
+  k.tube([...P(-0.32, 0), ...P(-0.02, 0)], 0.07, SILVER);
+  k.solid(pPoly([...P(-0.05, -0.1), ...P(0.22, -0.2), ...P(0.26, 0), ...P(0.22, 0.2), ...P(-0.05, 0.1)]), T, { R: 0.22, x, y, hi: 0.6, lo: 0.3, bev: 0.04, lift: 0.08 });
+  k.solid(pPoly([...P(0.2, -0.21), ...P(0.3, -0.18), ...P(0.3, 0.18), ...P(0.2, 0.21)]), tint(T, 0.3), { R: 0.12, x, y, bev: 0.02, ol: 0 });
+  k.glow(...P(0.14, 0), 0.16, accents(T).teal, 0.8, true);
+}
+const l_carillon = {
+  icon: 1.3, scale: 1.1, ext: 1.7, frames: 4, gait: 150, h: 0.6,
+  draw(k, team, f) {
+    const T = teamTone(team);
+    const a = phase(f);
+    // three short thick legs
+    for (let i = 0; i < 3; i++) {
+      const ang = (i / 3) * TAU + Math.PI / 3 + (f ? Math.sin(a + (i * TAU) / 3) * 0.14 : 0);
+      const c = Math.cos(ang), sn = Math.sin(ang);
+      k.tube([c * 0.3, sn * 0.3, c * 0.78, sn * 0.78], 0.16, SILVER);
+      k.solid(pEll(c * 0.8, sn * 0.8, 0.12, 0.12), PEARL, { ...PEARL_O, R: 0.12, x: c * 0.8, y: sn * 0.8, bev: 0.03 });
+    }
+    halo(k, 1.15, 0.3, T);
+    // the flat pearl dome with a team-coloured band
+    k.solid(pPoly(regular(0, 0, 0.6, 9, 0)), PEARL, { ...PEARL_O, R: 0.6, lift: 0.1, gloss: 0.45 });
+    k.solid(pPoly(regular(0, 0, 0.44, 9, 0)), T, { R: 0.44, hi: 0.55, lo: 0.3, bev: 0.05 });
+    k.solid(pPoly(regular(0, 0, 0.26, 9, 0)), PEARL, { ...PEARL_O, R: 0.26, gloss: 0.6, lift: 0.04 });
+    k.glow(0, 0, 0.14, accents(T).teal, 0.85, true);
+    // the three bells, one ahead and two behind
+    for (let i = 0; i < 3; i++) {
+      const ang = (i / 3) * TAU;
+      bell(k, Math.cos(ang) * 0.62, Math.sin(ang) * 0.62, ang, T);
+    }
+  },
+};
+
+export const MODELS = { f_worker, f_rifle, f_gren, f_walker, f_hawk, t_worker, t_skitter, t_spitter, t_ravager, t_wasp, l_worker, l_warden, l_lancer, l_strider, l_glider, f_fitter, t_grafter, l_cantor, f_outrig, f_outrig_d, t_burr, l_carillon };
 export { Kit };

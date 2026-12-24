@@ -499,6 +499,13 @@ Touch has no hover cursor, so the confirmation must come after the tap:
   default, with a 40 px radius. Casts cost energy, not resources, so they are not costly buttons (3.4); the second
   tap is the guard. With a mouse the mode bar shows too
   ("Brace: click a point"); one left click casts, and Esc or a right click cancels (never a smart order).
+- **Anchor and Pack (Deep Tier M5, `ADVANCED.md` 3.10, 4.4)** are one tap, no aim: the button in slot 4 (D) reads
+  "Anchor" while any selected unit can anchor, else "Pack", and a tap switches every selected unit that can (a
+  mixed group never toggles both ways at once). With Queue on the switch waits behind the current orders. A hold on
+  the button shows its tooltip and, while held, the anchored reach of the selected mobile units as dashed rings (the
+  mouse: pointing at the button or holding D). A move or attack order to an anchored unit packs it first, so a
+  player never has to remember to pack. 44 px like every card button; checked on a phone (both orientations) and an
+  iPad by the e2e steps "touch: deploy ...".
 - **No hold with a mode armed** (2.3), so a careful finger that rests on the target still gives one order on release.
 - **Queue is always visible.** While Queue is on and no mode is armed, the mode bar reads "Queue on: orders line
   up" with ✕ (which turns Queue off). While a mode is armed with Queue on, the mode bar adds "· Queue". The rail
@@ -614,6 +621,10 @@ are one tap away: Stop on the card, Clear on the rail, or a new order.
   to wait, and a tap gives the sim's own reason ("Needs 75 energy (40)"). A selection with any worker shows the
   worker card and no spell. Automatic abilities have no button: they are trait lines in the info and hold cards
   ("Weld: ..."), with the caster's energy ("Energy 75 / 150") and the statuses on the unit ("Braced 8 s").
+- **Deploy button** (Deep Tier M5): slot 4 (D), between Attack and the spell, the picture of the form the unit
+  switches to with a turning-arrows badge. The utility units' passives (Burrs, Ring, the Outrigger's
+  Self-anchoring) are trait lines, and a switch in progress shows "Anchoring: 1 s" in the cards and a ring filling
+  round the unit on the map.
 
 ### 4.3 Info card and hold card
 

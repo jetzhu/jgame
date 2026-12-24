@@ -923,3 +923,124 @@ only welds: the gate is read as "each spell where it applies", `ADVANCED.md` 11.
 Each Hard faction no more than 5 points below its Classic number (Lumen 3 below). **Met.** Hard's aimed casts in
 these games 85 % of affordable. Easy vs Normal and Easy vs Hard are unchanged by construction (Easy plays Classic and
 has no caster).
+
+## 15. Utility units (ADVANCED.md M5, 2026-12-24)
+
+M5 adds one utility unit per faction (Outrigger, Burrback, Carillon), the form switch (Anchor and Pack) and the
+research Quick Anchors and Clinging Burrs, with the plan's numbers (`ADVANCED.md` 4.1-4.3; no unit number was
+changed). Classic is unchanged: the 362 `aimatch --hash` games, the 26 Chapter 1 battles and a `campaignsim odds`
+sample print the same text as the pre-M5 tree `5a52fc3` (`TEST_PLAN.md` "M5 results"). Every run below is
+`--tech deep --maps two`, nice, `--jobs 2` or less, against the Classic baseline of section 8 and the M4 review's
+numbers (14.2).
+
+**First version** (the computer trains its utility unit at weight 30 while it has fewer than wanted: Outrigger and
+Burrback one per 4 and 3 supply of enemy flyers, at most 4 and 6, the Carillon one per 6 points of enemy light ground
+units with melee counted twice, at most 4; never past 25, 30 and 20 % of the army's supply). Normal vs Normal, seeds
+1-24, 864 games: Forge-Thornkin 152-130 **54 %**, Forge-Lumen 206-82 **72 %**, Thornkin-Lumen 189-97 **66 %** (M4: 54,
+49, 46 %). Normal Lumen trained Carillons in every game that reached 10 minutes (285 of 285 against Forge, 282 of 282
+against Thornkin, 15 % of its army value): against Riflemen and Spitters, light units that outrange a 2.5-tile ring,
+they cost Lumen 20 points. The Outrigger and the Burrback were trained in 2-15 % of games (only against a real air
+force) and moved nothing. **Not met.**
+
+**What moved it** (scratch runs; a 48-game cell moves by about 7 points from noise alone, a 96-game cell by about 5):
+
+| Run (Normal vs Normal) | Sample | Forge-Thornkin / Forge-Lumen / Thornkin-Lumen |
+|---|---|---|
+| first version | all six maps, seeds 1-24 | 54 / 72 / 66 % |
+| no Carillon | all six maps, seeds 1-4 (144 games) | 60 / 56 / 52 % |
+| Carillon only against light **melee** units (Skitters, Wardens), one per 6 | the same | 60 / 56 / 54 % (Carillon in 47 of 47 Lumen-Thornkin games, 7 % of value; none against Forge) |
+| the same, full gate | all six maps, seeds 1-24 | 54 / 49 / 49 %, but Tallow Drift Thornkin-Lumen **79 %** (Classic 62) |
+
+| Run (Normal Thornkin vs Lumen, Tallow Drift, seeds 1-48, both seat orders, 96 games) | Thornkin's share |
+|---|---|
+| light melee, one per 6 | 78 % |
+| no Carillon | 66 % |
+| Carillon 175/75 (from 175/100) | 76 % |
+| Ring 16 damage (from 12; 70 games) | 83 % |
+| at most 2 Carillons | 77 % |
+| **one per 10 supply of light melee** | **72 %** |
+| one per 15 (Normal then trains none: 0 of 96) | 66 % |
+
+A cheaper or harder-hitting Carillon does not help Normal Lumen on Tallow Drift; fewer Carillons do. The unit's
+numbers stay the plan's; the computer's rule changed. Hard trains utility units only where they have work too, and
+Hard Thornkin fields no Skitters (its mix has none) and few flyers, so in Hard vs Hard games neither side trains one.
+
+**Changes** (all measured, none by hand): the Carillon's work is enemy light **melee** supply, not light ground
+supply (`ai.js` `foeSwarm`, as `ADVANCED.md` 7.1 asks), and the computer wants one per **10** of it (from 6), at most
+4. Outrigger and Burrback as in the first version.
+
+**Gate: Normal vs Normal, final code** (`--all normal --mixed --maps two --seeds 1-24 --tech deep`, 864 games; Classic
+baseline of section 4 in brackets, M4 review after the slash):
+
+| Map | Forge vs Thornkin | Forge vs Lumen | Thornkin vs Lumen |
+|---|---|---|---|
+| Ember Basin | 25-23 **52 %** (67 / 52) | 23-25 **48 %** (48 / 50) | 22-26 **46 %** (62 / 38) |
+| Ashen Crossing | 27-15 (6) **64 %** (51 / 64) | 17-31 **35 %** (48 / 35) | 21-25 (2) **46 %** (51 / 42) |
+| Kettle Yard | 28-20 **58 %** (42 / 58) | 18-30 **38 %** (21 / 33) | 25-23 **52 %** (58 / 50) |
+| Tallow Drift | 29-19 **60 %** (71 / 60) | 32-16 **67 %** (56 / 65) | 33-15 **69 %** (62 / 69) |
+| Pale Ford | 21-27 **44 %** (58 / 44) | 23-25 **48 %** (56 / 52) | 22-26 **46 %** (46 / 46) |
+| Glass Verge | 22-26 **46 %** (58 / 44) | 27-21 **56 %** (56 / 60) | 16-32 **33 %** (50 / 33) |
+| all six | 152-130 (6) **54 %** (58 / 54) | 140-148 **49 %** (48 / 49) | 139-147 (2) **49 %** (55 / 46) |
+
+- Every pairing total inside 40-60 %, no winning total up by more than 2 points (the largest share, Forge over
+  Thornkin, 54 % against the baseline's 58 %). **Met.**
+- Cells outside 35-65 %: 3 (Tallow Drift Forge-Lumen 67 % and Thornkin-Lumen 69 %, Glass Verge Thornkin-Lumen 33 %;
+  Ashen Crossing Forge-Lumen is at 35 %); baseline 3, so at most 4. **Met.** No cell newly outside 25-75 %. **Met.**
+- More than 10 points further from 50 % than the baseline at 48 games: Ashen Crossing Forge-Thornkin (64 %) and
+  Forge-Lumen (35 %), Tallow Drift Forge-Lumen (67 %), Glass Verge Thornkin-Lumen (33 %). Their seeds 25-48:
+  Forge 30-13 (5), Forge 24-22 (2), Forge 32-16, Thornkin 19-29; over seeds 1-48 **67 %, 44 %, 67 % and 36 %** against
+  Classic's 61, 53, 61 and 51 % over the same seeds (10.1): 6, 3, 6 and **13** points further. The first three are
+  met at 96 games (they are M4's games: no Lumen Carillon against Forge, the Outrigger in 14 % of Forge games).
+  **Glass Verge Thornkin-Lumen is not met by 3 points:** 36 % over seeds 1-48 (M4: 42 %). Without the Carillon the
+  same 96 games give 42 %, so the Carillon moves this cell 6 points towards Lumen, about the noise of a 96-game cell
+  (5 points), while on Tallow Drift it moves the same pairing 6 points towards Thornkin (72 against 66 %). One
+  Carillon per 15 supply of light melee brings both cells back (42 and 66 %), but then Normal never trains one (0 of
+  96 Lumen games on either map), which fails the Carillon gate; one per 10 is the least that meets it. Left in
+  `BACKLOG.md` for the M6 retune, where the Sower changes the Thornkin-Lumen matchup.
+- Timeouts 8 of 864 (0.9 %); average length 11:24 (Tallow Drift) to 12:55 (Ashen Crossing). **Met.**
+- **Carillon adoption** (the M5 gate): trained in **175 of 283** Lumen seat-games against Thornkin that reached 10
+  minutes (**62 %**, gate 40 %), **1 %** of Lumen's army value from 6:00 (gate at most 25 %; it comes late, once the
+  Skitters are there), never against Forge (no light melee). **Met.** Outrigger: 40 of 285 Forge games against Lumen
+  and 43 of 287 against Thornkin (14-15 %, 1 % of value, 250 anchorings, all against flyers); Burrback: 21 of 287
+  against Forge and 52 of 283 against Lumen (7-18 %, under 1 %).
+- Casters unchanged: trained in 1,529 of 1,710 seat-games reaching 10 minutes (89 %); Rotsap 569/576, Shatter Tone
+  287/287, Brace 285/575 (every Lumen game, as in M4).
+
+**Gate: Hard vs Hard, final code** (`--all hard --mixed --maps two --seeds 1-24 --tech deep`, 864 games): **every
+cell exactly as in the M4 review (14.2)**: Forge-Thornkin 114-171 (3) **40 %**, Forge-Lumen 187-101 **65 %**,
+Thornkin-Lumen 97-189 (2) **34 %**; Tallow Drift 23 / 81 / 10 %, Pale Ford 23 / 58 / 27 %, Ember Basin 38 / 62 / 23 %.
+Hard trains a utility unit only where it has work: an Outrigger in 1 of 125 Forge games against Lumen, a Burrback in
+3 of 58 Thornkin games against Lumen, no Carillon (Hard Thornkin fields no light melee unit). Every pairing total
+within 30-70 % (met); **6 of 18 cells outside 30-70 % (gate 5), as left open in M4** (the user's decision, 12.2:
+the small-map Hard Thornkin cells are the named gate item of the M5/M6 retune). Timeouts 5 (0.6 %). Hard's aimed casts
+2,379 of 3,777 affordable (63 %, gate 60 %); casters in 281 of 562 seat-games reaching 10 minutes (50 %).
+
+**The named gate item: small-map Hard Thornkin cells** (`BACKLOG.md`; Tallow Drift and Pale Ford against both
+factions, Ember Basin against Lumen). Hard Thornkin wins too much against Forge there (Forge 23 % on both maps) and
+too little against Lumen (10, 27, 23 %), so one Thornkin number cannot move both. Measured on Tallow Drift, Pale
+Ford and Ember Basin, seeds 1-24 (M4 review in brackets):
+
+| Candidate | Forge-Thornkin (Drift, Ford) | Thornkin-Lumen (Drift, Ford, Ember) |
+|---|---|---|
+| Hard Thornkin also trains Burrbacks against long-range ground units (6 tiles or more: Walkers, Lancers, Striders), one per 3 supply, Hard only | 77 %, 90 % (23, 23) | 6 %, 12 %, - (10, 27, 23) |
+| Shatter Tone's Seared 6 s (from 10), every level (Thornkin-Lumen both seat orders) | - | 12 %, 27 %, 23 % (10, 27, 23) |
+
+Burrbacks against kiting armies cost Hard Thornkin 50-70 points against Forge and a little against Lumen (a Burrback
+is 125 resources of control with 7 damage; it does not replace a Spitter); a shorter Seared changes nothing that
+noise does not. M4 already measured the other candidates (a Hard cast spacing trades the cast-share gate, Shatter
+Tone at 5 damage weakens Normal's Lumen, the Seared pull-back rule gains nothing). Normal's Thornkin-Lumen on Tallow
+Drift runs the other way (69 %, Thornkin ahead), so a data change for this pairing on that map moves Normal out as
+it brings Hard in. **Not met; left for M6** (the Sower and the siege units change the small maps most), with the
+measurements above in `BACKLOG.md`.
+
+**Hard vs Normal, final code** (`--all hard --vs normal --maps two --seeds 1-4 --tech deep`, 432 games): Forge
+135-8 (1) **94 %**, Thornkin 126-18 **88 %**, Lumen 128-16 **89 %** (Classic 93, 87, 92; M4 review the same three);
+total 389-42 (1), 90 %. Each Hard faction no more than 5 points below its Classic number. **Met.** Hard trains its
+utility unit where it has work here: Carillons against Normal Thornkin's Skitters and in the Lumen mirror, an
+Outrigger against Normal Thornkin's Wasps (25 anchorings in one game). Hard's aimed casts 85 % of affordable.
+
+**Easy** (plays Classic in a Deep Tier game; `--all easy --vs normal` and `--vs hard`, seeds 1-2, 216 games each):
+Easy vs Normal 2-210 (4), exactly as in M4; Easy vs Hard 1-212 (3) (M4 0-212 (4)): one long game (Ashen Crossing,
+seed 2, Easy Lumen against Hard Forge, a timeout before) ends in Easy's favour at 22:46. Hard beats Easy in 212 of 213
+decided games (99.5 %, gate 95 %). **Met.** Easy's own play is unchanged (the Classic hashes, and it never trains a
+Deep Tier unit).

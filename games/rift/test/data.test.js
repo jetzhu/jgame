@@ -311,7 +311,7 @@ test('each faction can reach every unit and structure through the tech tree from
       for (const b of have) for (const u of TYPES[b].trains) if (!units.has(u) && ok(TYPES[u])) { units.add(u); changed = true; }
     }
     for (const T of ofFaction(f)) {
-      if (T.kind === 'unit') assert.ok(units.has(T.id), `${f} cannot reach ${T.id}`);
+      if (T.kind === 'unit') assert.ok(units.has(T.trainable === false ? Object.values(TYPES).find((M) => M.mode && M.mode.to === T.id && M.trainable !== false).id : T.id), `${f} cannot reach ${T.id}`);
       else assert.ok(have.has(T.id), `${f} cannot reach ${T.id}`);
     }
   }

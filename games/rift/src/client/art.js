@@ -534,7 +534,8 @@ function badge(g, n, fn, low = false) {
 /**
  * data URL of a command icon that is no type (cached): 'up:<type>' is a research that improves a unit type (the
  * unit with an upward chevron badge, bottom-left); 'adv:<type>' is the Advanced build page (its tier-3 structure, smaller, with a
- * right-pointing chevron badge); 'patrol' is Patrol and Guard (a looping route of three waypoints with chevrons and a
+ * right-pointing chevron badge); 'mode:<type>' is a form switch (the form it switches to, with a turning-arrows badge,
+ * Deep Tier M5); 'patrol' is Patrol and Guard (a looping route of three waypoints with chevrons and a
  * team-coloured walker); 'pulse' is the Rift Pulse, a small team-coloured core with
  * three widening arcs of light around it and four faint dots in the arcs (positions found, not what is there).
  * Drawn once per colour, supersampled like the type icons.
@@ -547,7 +548,7 @@ export function actionIconURL(action, color, size = 64) {
   const g = big.getContext('2d');
   const n = size * S, cx = n / 2, cy = n * 0.53;
   const [kind, arg] = action.split(':');
-  if ((kind === 'up' || kind === 'adv') && TYPES[arg]) {
+  if ((kind === 'up' || kind === 'adv' || kind === 'mode') && TYPES[arg]) {
     if (kind === 'adv') {
       // the page's tier-3 structure, a little smaller and lower so the badge has room
       const sub = canvas(n, n);
@@ -557,7 +558,15 @@ export function actionIconURL(action, color, size = 64) {
     badge(g, n, (bx, by, r) => {
       g.beginPath();
       if (kind === 'up') { g.moveTo(bx - r * 0.5, by + r * 0.3); g.lineTo(bx, by - r * 0.25); g.lineTo(bx + r * 0.5, by + r * 0.3); }
-      else { g.moveTo(bx - r * 0.25, by - r * 0.5); g.lineTo(bx + r * 0.3, by); g.lineTo(bx - r * 0.25, by + r * 0.5); }
+      else if (kind === 'mode') {
+        // the form switch (Deep Tier M5): two arrows turning into each other, over the form it switches to
+        g.moveTo(bx - r * 0.45, by - r * 0.05); g.arc(bx, by, r * 0.45, Math.PI, Math.PI * 1.75);
+        g.moveTo(bx + r * 0.45, by + r * 0.05); g.arc(bx, by, r * 0.45, 0, Math.PI * 0.75);
+        g.stroke();
+        g.beginPath();
+        g.moveTo(bx + r * 0.1, by - r * 0.62); g.lineTo(bx + r * 0.38, by - r * 0.36); g.lineTo(bx + r * 0.02, by - r * 0.22);
+        g.moveTo(bx - r * 0.1, by + r * 0.62); g.lineTo(bx - r * 0.38, by + r * 0.36); g.lineTo(bx - r * 0.02, by + r * 0.22);
+      } else { g.moveTo(bx - r * 0.25, by - r * 0.5); g.lineTo(bx + r * 0.3, by); g.lineTo(bx - r * 0.25, by + r * 0.5); }
       g.stroke();
     }, kind === 'up'); // a research badge sits bottom-left: a locked button's lock is top-right, the cost bottom-right
   } else if (action === 'patrol') {

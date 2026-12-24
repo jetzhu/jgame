@@ -188,6 +188,17 @@ export function drawCasts(ctx, game, list, view, S, Sy, z, seen) {
         winds++;
       }
     }
+    // a form switch (Deep Tier M5, 3.10): a steel ring round the unit fills clockwise as the switch goes on (its
+    // owner and allies, and anyone who sees it: the unit stands still, unable to fire, which is worth reading)
+    if (e.modeUntil && e.T && e.T.mode) {
+      const left = Math.max(0, e.modeUntil - game.tick), all = Math.max(1, e.T.mode.time);
+      const r = (T.radius / TILE) * z * 1.35 + 3;
+      ctx.globalAlpha = 0.85; ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(0,0,0,0.55)';
+      ctx.beginPath(); ctx.arc(S(wx), Sy(wy), r, -Math.PI / 2, -Math.PI / 2 + (1 - left / all) * Math.PI * 2); ctx.stroke();
+      ctx.lineWidth = 2; ctx.strokeStyle = '#d8e0ea'; ctx.stroke();
+      ctx.globalAlpha = 1;
+      winds++;
+    }
     if (T.auto && view.sel.has(e.id) && e.owner === view.seat) {
       for (const ab of T.auto) {
         const A = ABILITIES[ab];

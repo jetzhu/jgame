@@ -18,7 +18,7 @@ import { TILE, TPS, isqrt, dist2, rint, sec, scaleTo, makeRng, clamp } from './m
 import { nearestWalkable, walkAt, lineWalkable } from './path.js';
 // game.js imports this module; these bindings are only used inside functions (ESM cycle is safe).
 import { canPlace, findPlacement, entity, gap, CELL, trainBlock, canResearch } from './game.js';
-import { castBlock, pendingCast, affects } from './abilities.js';
+import { castBlock, pendingCast, affects, anchorThreats, PACK_AFTER } from './abilities.js';
 
 // Ticks between two think() calls, by level (a seat's ai.lv.period, which a campaign may tune, wins).
 export const AI_PERIOD = { easy: 30, normal: 10, hard: 10 };
@@ -45,7 +45,7 @@ const LV = {
   hard: {
     perBase: 17, maxWorkers: 64, perExt: 3, maxExt: 8, extAt: 0, maxProd: 10, prodPerHub: 4, qdepth: 2,
     first: sec(300), need: 1300, ratio: 13, stage: true, group: 4, expandAt: sec(300), maxHubs: 4, retreat: true, micro: true,
-    towers: 9, towerAt: sec(240), resAt: 0, res: ['w1', 'a1', 'w2', 'a2', 'w3', 'a3', 'f_barrels', 'f_burner', 't_bark', 't_wings', 'l_resonant', 'l_skysail', 'l_chorus'], resArmy: 16, margin: 3, perProd: 2, bank: 220,
+    towers: 9, towerAt: sec(240), resAt: 0, res: ['w1', 'a1', 'w2', 'a2', 'w3', 'a3', 'f_barrels', 'f_burner', 't_bark', 't_wings', 'l_resonant', 'l_skysail', 'l_chorus', 'f_anchor', 't_cling'], resArmy: 16, margin: 3, perProd: 2, bank: 220,
     rebuildHub: true, workerDefense: true, expandPow: 14, recallPct: 35, adapt: 2, period: AI_PERIOD.hard, prodUp: 100, workUp: 100,
     tier: 3, fxHard: true, t3At: sec(540), t3Hubs: 0, t3Bank: false, resT3: true, resMix: true, casts: 2, dodge: 1,
   },
@@ -124,6 +124,7 @@ const FX = {
     arm: { f_walker: 20, f_rifle: -10 },
     light: { f_gren: 15 },
     caster: 'f_fitter', // Deep Tier support caster (docs/ADVANCED.md 7.1): its weight comes from casterWeight, in every mix
+    util: 'f_outrig', // Deep Tier utility unit (7.1, M5): its weight comes from utilWeight, in every mix
   },
   thorn: {
     open: ['t_supply', 't_den', 't_extract', 't_den', 't_pool', 't_supply', 't_pit', 't_extract'],
@@ -138,6 +139,7 @@ const FX = {
     // while it reloads and regenerates (rule 6)
     hard: { mix: { t_skitter: 0, t_spitter: 40, t_ravager: 50, t_wasp: 10 }, pace: true, dodge: 70 },
     caster: 't_grafter',
+    util: 't_burr',
   },
   lumen: {
     open: ['l_supply', 'l_sanctum', 'l_extract', 'l_sanctum', 'l_archive', 'l_supply', 'l_extract', 'l_resonator'],
@@ -147,8 +149,13 @@ const FX = {
     arm: { l_lancer: 20, l_warden: -10 },
     light: { l_strider: 15, l_warden: 10, l_lancer: -10 },
     caster: 'l_cantor',
+    util: 'l_carillon',
   },
 };
+
+// a deployed form's mobile type (Deep Tier M5, docs/ADVANCED.md 3.10): the army mix counts both forms as one type
+const MOBILE = {};
+for (const [id, T] of Object.entries(TYPES)) if (T.mode && T.trainable !== false) MOBILE[T.mode.to] = id;
 
 // per-type flags, computed once
 const F = {};
@@ -159,6 +166,7 @@ for (const [id, T] of Object.entries(TYPES)) {
     ext: tg.includes('extractor'), tower: tg.includes('tower'), lab: !!T.research, air: !!T.air,
     armored: tg.includes('armored'), value: T.cost ? T.cost.ore + T.cost.flux : 0, support: !!T.support,
     maxhp: (T.hp || 0) + (T.shields || 0),
+    form: T.trainable === false, // a deployed form (Deep Tier M5: the anchored Outrigger): the army's idle orders pass it over
   };
   // unit tactics (lv.micro): damage per second x10, melee, and whether the unit heals when pulled out of a fight
   // (Thornkin regenerate, Lumen shields recharge, Forge engineers repair machines)
@@ -216,6 +224,7 @@ export function think(game, seat, ai, issue) {
   trainArmy(ctx);
   army(ctx);
   if (S.casters.length) { if (lv.casts) casting(ctx); support(ctx); }
+  if (S.utils.length) utility(ctx);
 }
 
 // ---------------------------------------------------------------- state summary
@@ -225,7 +234,7 @@ function scan(game, seat) {
     workers: [], army: [], casters: [], mine: [], hubs: [], hubsAll: [], prods: [], exts: [], labs: [], sites: [], towers: [],
     count: {}, qWorkers: 0, sup: {}, armySup: 0, power: 0,
     foes: [], foeBld: [], otherBld: [], foePow: new Array(game.players.length).fill(0), foeAir: 0, foeArm: 0, foeLight: 0, foeSup: 0,
-    ore: [], vents: [],
+    ore: [], vents: [], utils: [], foeSwarm: 0,
   };
   const myTeam = game.players[seat].team;
   for (const e of game.ents) {
@@ -242,7 +251,9 @@ function scan(game, seat) {
         else if (T.weapon) {
           S.army.push(e);
           if (T.support) S.casters.push(e);
-          S.sup[e.t] = (S.sup[e.t] || 0) + T.supply;
+          if (T.mode) S.utils.push(e); // Deep Tier M5: units with a form switch (utility())
+          const k = f.form ? MOBILE[e.t] : e.t;
+          S.sup[k] = (S.sup[k] || 0) + T.supply;
           S.armySup += T.supply;
           S.power += pow(e);
         }
@@ -272,6 +283,8 @@ function scan(game, seat) {
           if (f.air) S.foeAir += T.supply;
           if (f.armored) S.foeArm += T.supply;
           else S.foeLight += T.supply;
+          // light melee ground units: the Carillon's work (Deep Tier M5, utilWeight)
+          if (f.melee && !f.air && !f.armored) S.foeSwarm += T.supply;
         }
       } else { S.foeBld.push(e); S.otherBld.push(e); }
     } else if (T.kind === 'building') S.otherBld.push(e);
@@ -872,6 +885,8 @@ function segNear(px, py, ax, ay, bx, by, r) {
  * (faction, requirements, tier 3, the tech setting) asked of canResearch. Keys of a higher tier than the computer's
  * are passed over. A key it cannot afford yet (after its reservations) ends the look at that structure (it saves).
  */
+/** research a computer takes only while its army has a unit it improves (the utility units', Deep Tier M5) */
+const UNIT_RES = new Set(['f_anchor', 't_cling']);
 function research(ctx) {
   const { game, seat, lv, S, pl, issue, res } = ctx;
   if (game.tick < lv.resAt || S.armySup < lv.resArmy) return;
@@ -884,6 +899,8 @@ function research(ctx) {
       if (!U || upgradeAt(U, pl.faction) !== lab.t || upgradeTier(U) > ctx.tier) continue;
       const lvl = pl.up[U.key] || 0;
       if (lvl >= U.level || lvl !== U.level - 1 || pl.busy[up]) continue;
+      // the utility units' research (Deep Tier M5) only once the army has one of them
+      if (UNIT_RES.has(up) && !U.effect.types.some((t) => S.sup[t])) continue;
       // the rules beyond level and money (faction, requirements, tier 3, the tech setting): a key that is not open is
       // passed over, one that only lacks money is saved for below. Weapons and Armor I-II have no such rules, so a
       // Classic game asks nothing more than before.
@@ -955,6 +972,7 @@ function mixWeights(ctx) {
   // Deep Tier support caster (7.1): one per 10 army supply, at most 2 (a computer only, never a governed base);
   // after the flux bonus, so floating flux never trains a caster past the cap
   if (fx.caster && ctx.tier >= 2 && !ctx.lv.layers) w[fx.caster] = casterWeight(ctx, fx.caster);
+  if (fx.util && ctx.tier >= 2 && !ctx.lv.layers) w[fx.util] = utilWeight(ctx, fx.util);
   for (const u in w) if (w[u] < 0) w[u] = 0;
   return w;
 }
@@ -1072,7 +1090,7 @@ function sendHome(ctx, all) {
   const { m, S, issue } = ctx;
   const ids = [];
   for (const u of S.army) {
-    if ((!all && u.orders.length) || healing(m, u)) continue;
+    if ((!all && (u.orders.length || F[u.t].form)) || healing(m, u)) continue;
     if (dist2(u.x, u.y, m.rx, m.ry) > T2(7)) ids.push(u.id);
   }
   if (ids.length) issue({ t: 'attack', ids, x: m.rx, y: m.ry });
@@ -1164,7 +1182,7 @@ function attack(ctx) {
     for (const u of S.army) if (dist2(u.x, u.y, m.sx, m.sy) <= T2(7)) near++;
     if (near * 10 >= S.army.length * 7 || game.tick - m.st0 > sec(25)) { m.st = 0; setTarget(ctx, t, true); }
     else {
-      const idle = S.army.filter((u) => !u.orders.length && !healing(m, u) && dist2(u.x, u.y, m.sx, m.sy) > T2(7)).map((u) => u.id);
+      const idle = S.army.filter((u) => !u.orders.length && !F[u.t].form && !healing(m, u) && dist2(u.x, u.y, m.sx, m.sy) > T2(7)).map((u) => u.id);
       if (idle.length) issue({ t: 'attack', ids: idle, x: m.sx, y: m.sy });
       return;
     }
@@ -1188,7 +1206,7 @@ function attack(ctx) {
   // reinforcements and idle units
   const idleHome = [], idleAway = [];
   for (const u of S.army) {
-    if (u.orders.length || healing(m, u)) continue;
+    if (u.orders.length || healing(m, u) || F[u.t].form) continue; // an anchored unit stays until utility() packs it
     if (dist2(u.x, u.y, m.rx, m.ry) <= T2(12)) idleHome.push(u.id); else idleAway.push(u.id);
   }
   if (idleAway.length) issue({ t: 'attack', ids: idleAway, x: t.x, y: t.y });
@@ -1203,7 +1221,7 @@ function defend(ctx) {
   for (const u of S.army) {
     const o = u.orders[0];
     if (healing(m, u)) continue;
-    if (!o) { ids.push(u.id); continue; }
+    if (!o) { if (!F[u.t].form) ids.push(u.id); continue; }
     if (!fresh) continue;
     if (o.k === 'move' || (o.k === 'amove' && dist2(o.x, o.y, m.dx, m.dy) > T2(8))) ids.push(u.id);
     // patrol and guard (docs/AUTOMATION.md 7.1) are re-tasked like an attack-move away from the threat; the computer
@@ -1221,7 +1239,7 @@ function holdHome(ctx) {
     if (healing(m, u)) continue;
     const o = u.orders[0];
     if (dist2(u.x, u.y, m.rx, m.ry) > T2(8)) { if (!o || o.k !== 'move' || o.x !== m.rx || o.y !== m.ry) walk.push(u.id); }
-    else if (!o) wait.push(u.id);
+    else if (!o && !F[u.t].form) wait.push(u.id);
   }
   if (walk.length) issue({ t: 'move', ids: walk, x: m.rx, y: m.ry });
   if (wait.length) issue({ t: 'attack', ids: wait, x: m.rx, y: m.ry });
@@ -1263,6 +1281,54 @@ function workerDefense(ctx, tx, ty) {
 //   casts 2 (Hard): every think: the point covering the most value: Rotsap weighted to armour and machines, Shatter
 //     Tone to regeneration and shields, Brace where enemy blast weapons are aimed; never on units already affected.
 
+// ---------------------------------------------------------------- utility units (Deep Tier M5)
+//
+// docs/ADVANCED.md 7.1. One utility unit per faction (FX[f].util), trained only against the enemy it answers: the
+// Outrigger and the Burrback one per UTIL[u].per supply of enemy air units, the Carillon one per `per` supply of
+// enemy light melee units (S.foeSwarm: Skitters, Wardens; ADVANCED.md 7.1); at most `max`, and never past `share` % of
+// the army's supply. (Counting light ranged units too made Normal Lumen train Carillons in every game, against
+// Riflemen and Spitters that outrange them: Forge-Lumen 72 %, Thornkin-Lumen 66 %; one per 6 left Tallow Drift
+// Thornkin-Lumen at 78 %, one per 10 at 72 %: BALANCE.md 15.) The Outrigger's form: utility() anchors a mobile one
+// when enemy flyers come within 12 tiles and no enemy ground unit is within 5 (the sim's own test, anchorThreats:
+// what the unit itself would react to), and packs an anchored one PACK_AFTER after the last flyer left; the army's
+// idle orders pass anchored units over (F.form).
+const UTIL = {
+  f_outrig: { per: 4, max: 4, share: 25, by: 'air' },
+  t_burr: { per: 3, max: 6, share: 30, by: 'air' },
+  l_carillon: { per: 10, max: 4, share: 20, by: 'swarm' },
+};
+/** the utility unit's weight in the army mix: 30 while fewer than wanted, else 0 */
+function utilWeight(ctx, u) {
+  const { S } = ctx;
+  const U = UTIL[u];
+  if (!U) return 0;
+  const work = U.by === 'air' ? S.foeAir : S.foeSwarm;
+  const want = Math.min(U.max, Math.floor(work / U.per));
+  const have = S.sup[u] || 0;
+  if (have * 100 >= U.share * Math.max(1, S.armySup)) return 0;
+  return Math.floor(have / TYPES[u].supply) < want ? 30 : 0;
+}
+/** the Outrigger's form for the computer (see the section comment); m.ow: id -> the last tick a flyer was near */
+function utility(ctx) {
+  const { game, m, S, issue } = ctx;
+  if (!m.ow) m.ow = {};
+  const ow = {}, up = [], down = [];
+  for (const u of S.utils) {
+    const T = TYPES[u.t];
+    if (!T.mode.auto) continue;
+    const o = u.orders[0];
+    if (o && o.k === 'mode') { if (m.ow[u.id] !== undefined) ow[u.id] = m.ow[u.id]; continue; }
+    const [air, ground] = anchorThreats(game, u);
+    if (!F[u.t].form) { if (air && !ground) { up.push(u.id); ow[u.id] = game.tick; } continue; }
+    const last = air ? game.tick : m.ow[u.id] !== undefined ? m.ow[u.id] : game.tick;
+    if (game.tick - last >= PACK_AFTER || (ground && !air)) down.push(u.id);
+    else ow[u.id] = last;
+  }
+  m.ow = ow;
+  if (up.length) issue({ t: 'cast', ab: 'mode', ids: up, dir: 1 });
+  if (down.length) issue({ t: 'cast', ab: 'mode', ids: down, dir: -1 });
+}
+
 const CASTER_MAX = 2, CASTER_PER = 10; // casters wanted: one per CASTER_PER army supply, at most CASTER_MAX
 const CAST_LOOK = 2 * TILE; // a caster walks this far past its spell's range to cast
 const CAST_FRESH = sec(2); // a unit whose status lasts longer than this counts as already affected
@@ -1297,7 +1363,8 @@ function casterUse(S, c, strict) {
     const T = TYPES[e.t], sp = T.supply;
     if (T.regen || T.shields) regen += sp;
     if (strict ? T.armor >= 2 || T.tags.includes('mech') : T.tags.includes('armored') || T.tags.includes('mech')) arm += sp;
-    if (T.weapon.splash && T.weapon.range >= 2 * TILE) blast += sp;
+    // blast against ground units (a flyer's flak is never Braced): splash with reach, or the Carillon's Ring (M5)
+    if ((T.weapon.splash && T.weapon.range >= 2 * TILE && T.weapon.ground) || T.weapon.nova) blast += sp;
   }
   if (!strict) for (const e of S.army) { const T = TYPES[e.t]; if (!T.support) { own += T.supply; if (T.tags.includes('mech')) mech += T.supply; } }
   let use = 0;
@@ -1394,7 +1461,8 @@ function castPoint(ctx, c, A, vis, claimed) {
   const pool = [];
   if (own) {
     // own Forge ground units in the reach of a seen enemy blast weapon (Hard: one aimed at them)
-    const blasts = S.foes.filter((f) => { const w = f.T.weapon; return w && w.splash && w.range >= 2 * TILE && dist2(f.x, f.y, c.x, c.y) <= (look + w.range + 3 * TILE) ** 2 && seenBySeat(ctx, f, vis); });
+    // (blast against ground: splash with reach, or the Carillon's Ring, M5; never a flak drum, which hits only flyers)
+    const blasts = S.foes.filter((f) => { const w = f.T.weapon; return w && ((w.splash && w.range >= 2 * TILE && w.ground) || w.nova) && dist2(f.x, f.y, c.x, c.y) <= (look + w.range + 3 * TILE) ** 2 && seenBySeat(ctx, f, vis); });
     if (!blasts.length) return null;
     for (const u of S.army) {
       if (!affects(game, seat, A, u) || dist2(u.x, u.y, c.x, c.y) > look * look) continue;
@@ -1611,6 +1679,8 @@ function tactics(ctx) {
     if (healing(m, u) || (u.orders.length && u.orders[0].k === 'move')) continue; // walking out (step aside, regroup)
     // a support caster (Deep Tier) with a cast to make is left alone: any order would drop the cast and its wind-up
     if (F[u.t].support && u.orders.some((o) => o.k === 'cast')) continue;
+    // a deployed form or a unit switching forms (Deep Tier M5) is left alone: it cannot step, and an order would pack it
+    if (F[u.t].form || (u.orders.length && u.orders[0].k === 'mode')) continue;
     const cur = curTarget(u);
     if (!cur && tick - u.lastHit >= sec(2)) continue; // not in a fight
     const U = TYPES[u.t], w = u.T.weapon, fu = F[u.t];
@@ -1785,6 +1855,13 @@ export function tacticsOnly(game, seat, ai, issue) {
   const S = scan(game, seat);
   const pl = game.players[seat];
   tactics({ game, seat, ai, issue, pl, lv: ai.lv, fx: FX[pl.faction], m, S, tier: 1, res: { ore: 0, flux: 0 }, home: S.hubs[0] || null });
+}
+
+/** utility() alone, for tests (Deep Tier M5): the Outrigger anchoring and packing of seat's units */
+export function utilityOnly(game, seat, ai, issue) {
+  const S = scan(game, seat);
+  const pl = game.players[seat];
+  utility({ game, seat, ai, issue, pl, lv: ai.lv, fx: FX[pl.faction], m: ai.mem, S, tier: 2, res: { ore: 0, flux: 0 } });
 }
 
 // ---------------------------------------------------------------- Base Autonomy seams (docs/AUTOMATION.md 7.1, A3)

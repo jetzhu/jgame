@@ -21,7 +21,7 @@ import { HIT, rankPick, tapIntent, tapLabel, confirmStep, CONFIRM } from './pick
 import { createCoach, loadTouchPrefs, saveTouchPrefs } from './coach.js';
 import { laneMode } from './lane.js';
 import { createWallCheck } from './wallin.js';
-import { salvageWords, armorName } from './card.js';
+import { salvageWords, armorName, MODE_SLOT } from './card.js';
 import { loadRingPrefs, saveRingPrefs, ringLayers, knownTowers, towerReaching } from './ranges.js';
 import { autoOrder } from './routes.js';
 import { govMessage, govBuiltText, govThrottle, loadAutoPrefs, saveAutoPrefs, prefCommands } from './govview.js';
@@ -530,6 +530,7 @@ export class GameUI {
     on(window, 'keydown', (e) => this.onKey(e));
     on(window, 'keyup', (e) => {
       this.keys.delete(e.key);
+      if (e.key === 'd' || e.key === 'D') this.keys.delete('D');
       // Patrol with a mouse: releasing Shift ends the route just drawn (docs/AUTOMATION.md 6.1)
       if (e.key === 'Shift' && this.mode && this.mode.k === 'patrol' && this.mode.pts) this.setMode(null);
       // a lone Alt press must not move the focus to the browser's menu bar (Windows, Linux) while it shows tower rings
@@ -1247,6 +1248,8 @@ export class GameUI {
     if (k === '+' || k === '=') { this.zoomAt(this.canvas.clientWidth / 2, this.canvas.clientHeight / 2, 1.15); return; }
     if (k === '-' || k === '_') { this.zoomAt(this.canvas.clientWidth / 2, this.canvas.clientHeight / 2, 1 / 1.15); return; }
     if (e.ctrlKey || e.metaKey || e.altKey) return;
+    // D held shows the deployed reach of the selected units that can deploy (Deep Tier M5; deployPeek)
+    if (k === 'd' || k === 'D') this.keys.add('D');
     if (this.hud.hotkey(k, e)) { e.preventDefault(); return; }
     if (k === 'Tab') e.preventDefault();
   }
@@ -1358,6 +1361,14 @@ export class GameUI {
     this.rings = ringLayers(this.ringPrefs);
     this.hud.updateRail(performance.now());
   }
+  /** the deployed reach shows (Deep Tier M5, docs/ADVANCED.md 4.4): D held, or the card's Deploy button under the
+   *  mouse or held on touch (the hold that shows its tooltip) */
+  deployPeek() {
+    const h = this.hud, slots = h.slots;
+    if (!slots || !slots[MODE_SLOT] || !slots[MODE_SLOT].deploy) return false;
+    return this.keys.has('D') || h.tipHover === MODE_SLOT || !!(h.pressing && h.pressing.i === MODE_SLOT);
+  }
+
   /** the armed structures this side knows (ranges.js knownTowers), at most 150 ms old */
   knownTowers(now) {
     if (this.towerMemo && now - this.towerMemo.t < 150 && now >= this.towerMemo.t) return this.towerMemo.list;
@@ -1872,6 +1883,7 @@ export class GameUI {
       // every own patrol route and guard tether: Alt held, or the rail's Rings toggle (docs/AUTOMATION.md 2.6)
       allRoutes: this.keys.has('Alt') || this.ringsAll,
       aim: this.aim(mouseLive),
+      deployPeek: this.deployPeek(),
     });
     if (this.marks.length && !this.skipDraw) this.drawMarks(now);
     if (this.pendingOrder && now - this.pendingOrder.t > CONFIRM.ms) this.pendingOrder = null;

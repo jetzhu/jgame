@@ -407,6 +407,23 @@ export function drop(kind) {
   });
 }
 
+/** a hooked seed burr (the Burrback's shot, Deep Tier M5): a brown seed ball with eight hooked spines */
+export function burr() {
+  return memo('burr', () => {
+    const n = 16, cv = canvas(n, n), g = cv.getContext('2d');
+    g.strokeStyle = '#3a2a12'; g.lineWidth = 1.4; g.lineCap = 'round';
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * Math.PI * 2, c = Math.cos(a), s = Math.sin(a);
+      g.beginPath(); g.moveTo(8 + c * 3, 8 + s * 3); g.lineTo(8 + c * 6.6, 8 + s * 6.6);
+      g.lineTo(8 + c * 6.6 - s * 1.6, 8 + s * 6.6 + c * 1.6); g.stroke();
+    }
+    g.fillStyle = '#4a3416'; g.beginPath(); g.arc(8, 8, 4, 0, Math.PI * 2); g.fill();
+    g.fillStyle = '#9a7434'; g.beginPath(); g.arc(7.4, 7.4, 2.9, 0, Math.PI * 2); g.fill();
+    g.fillStyle = '#e0c07a'; g.beginPath(); g.arc(6.4, 6.4, 1.1, 0, Math.PI * 2); g.fill();
+    return cv;
+  });
+}
+
 /** ground decals (drawn under units). kind: scorch | ichor | crystal | acid. 3 variants each. */
 export function decal(kind, v = 0) {
   return memo(`dc${kind}${v % 3}`, () => {

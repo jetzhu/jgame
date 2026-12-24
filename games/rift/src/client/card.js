@@ -140,7 +140,7 @@ function researchLock(game, seat, U) {
  * Resonant Shields (every Lumen unit) shows the Warden, the Lumen unit with the most shield. Weapons and Armor keep
  * their glyphs.
  */
-export const RESEARCH_ICON = { f_barrels: 'f_rifle', f_burner: 'f_hawk', t_wings: 't_wasp', t_bark: 't_ravager', l_resonant: 'l_warden', l_skysail: 'l_glider', l_chorus: 'l_cantor' };
+export const RESEARCH_ICON = { f_barrels: 'f_rifle', f_burner: 'f_hawk', t_wings: 't_wasp', t_bark: 't_ravager', l_resonant: 'l_warden', l_skysail: 'l_glider', l_chorus: 'l_cantor', f_anchor: 'f_outrig_d', t_cling: 't_burr' };
 
 /**
  * The aimed-spell buttons of a unit selection (docs/ADVANCED.md 8.1): every 'point' ability any selected unit has,
@@ -173,7 +173,36 @@ export function abilitySlots(game, seat, units, slots, ui) {
 }
 
 /** the automatic and passive abilities of a unit type (trait lines on the entity card, no button: 8.1) */
-export const traitsOf = (t) => (TYPES[t].abilities || []).filter((ab) => ABILITIES[ab].kind === 'auto' || ABILITIES[ab].kind === 'aura').map((ab) => ABILITIES[ab]);
+export const traitsOf = (t) => (TYPES[t].abilities || []).filter((ab) => TRAIT_KINDS.has(ABILITIES[ab].kind)).map((ab) => ABILITIES[ab]);
+const TRAIT_KINDS = new Set(['auto', 'aura', 'passive']);
+
+/** the form-switch card slot and key (docs/ADVANCED.md 4.4, 8.1; milestone M5): slot 4, D */
+export const MODE_SLOT = 4, MODE_KEY = 'D';
+/**
+ * The form switch of a unit selection (3.10): one button in slot 4 for every selected unit with the `mode` ability.
+ * It deploys while any of them is in its mobile form ("Anchor" for the Outrigger: the type's mode.verb), else it
+ * packs ("Pack"). Shift (or Queue on touch) queues it behind the current orders. The deployed form's ring shows while
+ * the button is hovered or held, or D is held (play.js deployPeek).
+ */
+export function modeSlot(game, seat, units, slots, ui) {
+  const us = units.filter((e) => TYPES[e.t].mode && TYPES[e.t].abilities.includes('mode'));
+  if (!us.length) return;
+  const mobile = us.filter((e) => TYPES[e.t].trainable !== false);
+  const deploy = mobile.length > 0;
+  const T0 = TYPES[(deploy ? mobile[0] : us[0]).t];
+  const verb = deploy ? T0.mode.verb : 'Pack';
+  const ids = us.map((e) => e.id);
+  const switching = us.filter((e) => e.modeUntil).length;
+  // the switch time with the owner's research (Quick Anchors): the first unit's effective type
+  const E = (deploy ? mobile[0] : us[0]).T || T0;
+  const secs = Math.round((E.mode.time * 10) / TPS) / 10;
+  const tip = deploy
+    ? `${verb}: the unit stops and takes its other form in ${secs} s, unable to move or fire meanwhile.`
+    : `Pack: back to the mobile form in ${secs} s. A move or attack order packs it by itself.`;
+  slots[MODE_SLOT] = { iconAction: `mode:${T0.mode.to}`, label: '⇅', hotkey: MODE_KEY, name: verb, deploy: true,
+    tipx: `${tip}${switching ? ` ${switching === 1 ? 'One unit is' : `${switching} units are`} switching now.` : ''} Shift queues it.`,
+    act: (ev) => ui.send({ t: 'cast', ab: 'mode', ids, dir: deploy ? 1 : -1, ...((ev && ev.shiftKey) || (ui && ui.queue) ? { q: true } : {}) }) };
+}
 
 /** The Advanced page key and its button's slot on the first build page (docs/ADVANCED.md 4.0, TOUCH.md 4.2). */
 export const ADV_KEY = 'V';
@@ -241,7 +270,7 @@ export function cardSlots(game, seat, sel, sub, place, ui = null) {
     if (!game.noAuto) slots[PATROL_SLOT] = { iconAction: 'patrol', label: '⟲', hotkey: PATROL_KEY, name: 'Patrol', mode: 'patrol', tipx: patrolTip(game.players[seat] ? game.players[seat].faction : ''), act: () => ui.setMode({ k: 'patrol', pts: 0 }) };
     const workers = units.filter((e) => TYPES[e.t].builds);
     // aimed spells (Deep Tier): workers win, so a selection with any worker shows no ability slots (8.1)
-    if (!workers.length && game.tech === 'deep') abilitySlots(game, seat, units, slots, ui);
+    if (!workers.length && game.tech === 'deep') { abilitySlots(game, seat, units, slots, ui); modeSlot(game, seat, units, slots, ui); }
     if (workers.length && workers.length === units.length) {
       slots[5] = { label: '⛏', hotkey: 'G', name: 'Gather', mode: 'gather', tipx: 'Gather from an ore node or your extractor.', act: () => ui.setMode({ k: 'gather' }) };
       slots[6] = { label: '⇩', hotkey: 'C', name: 'Return cargo', act: () => ui.send({ t: 'return', ids: workers.map((e) => e.id) }) };

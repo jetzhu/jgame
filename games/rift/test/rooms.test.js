@@ -508,6 +508,16 @@ test('cmd: cast (Deep Tier M4) is an ordinary player command, relayed in the tur
   assert.deepEqual(a.last('turn').c, [[0, { t: 'cast', ids: [5, 6], ab: 'brace', x: 900, y: 1400 }], [1, { t: 'cast', ids: [11], ab: 'shatter', x: 1900, y: 1400, q: true }]]);
 });
 
+test('cmd: the form switch (Deep Tier M5, cast with ab mode and no point) is relayed like any cast', () => {
+  const { h, a, b } = started();
+  a.send({ t: 'cmd', c: { t: 'cast', ab: 'mode', ids: [5, 6], dir: 1 } });
+  b.send({ t: 'cmd', c: { t: 'cast', ab: 'mode', ids: [11], dir: -1, q: true } });
+  assert.equal(a.last('error'), undefined);
+  assert.equal(b.last('error'), undefined);
+  h.advance(TURN_MS);
+  assert.deepEqual(a.last('turn').c, [[0, { t: 'cast', ab: 'mode', ids: [5, 6], dir: 1 }], [1, { t: 'cast', ab: 'mode', ids: [11], dir: -1, q: true }]]);
+});
+
 test('cmd rate limit: about 30 per second per connection', () => {
   const { h, a } = started();
   for (let i = 0; i < 40; i++) a.send({ t: 'cmd', c: { t: 'stop', ids: [i] } });

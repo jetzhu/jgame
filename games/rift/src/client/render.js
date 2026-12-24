@@ -627,6 +627,27 @@ export class Renderer {
       const vis = view.vision;
       towers = knownTowers(this.game, { seat: view.seat, allies: view.allies, all: !!view.showAll || !vis, visibleAt: (x, y) => vis.visibleAt(x, y), memory: vis && vis.memory });
     }
+    if (wantAlt && this.game.tech === 'deep') {
+      // deployed units (Deep Tier M5: the anchored Outrigger) act as towers while they stand: their rings too, for
+      // the ones drawn (seen) now
+      for (const [e, x, y] of list) {
+        if (drawn.has(e.id) || TYPES[e.t].trainable !== false) continue;
+        const r = ringTiles(e);
+        const sx = S(x), sy = Sy(y);
+        if (!r || !seen(sx, sy, r)) continue;
+        const rel = relOf(e.owner);
+        add(`alt:${rel}:d`, { ...soft(rel, 0.75), fill: 0, dash: true }, sx, sy, r, e.id);
+        drawn.add(e.id);
+      }
+    }
+    if (view.deployPeek && view.sel.size) {
+      // the deploy button hovered or held, or D held (M5): each selected mobile unit's deployed reach, dashed
+      for (const [e, x, y] of list) {
+        if (!view.sel.has(e.id) || e.owner !== view.seat || !TYPES[e.t].mode || TYPES[e.t].trainable === false) continue;
+        const r = ringTiles(TYPES[e.t].mode.to);
+        if (r) add('deploy', { ...styleOf('own'), dash: true, fill: 0.03 }, S(x), Sy(y), r, e.id);
+      }
+    }
     if (wantAlt) {
       // every known tower: own, allied, and enemy ones seen or remembered (where they were last seen)
       for (const o of towers) {

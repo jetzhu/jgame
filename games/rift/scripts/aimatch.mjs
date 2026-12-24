@@ -25,6 +25,9 @@
 //   With --tech deep (and no --hash) a tier-3 adoption table follows (docs/ADVANCED.md 11.2): per map size, the share
 //   of Normal and Hard computer seats in games longer than 12 and 14 minutes that finished their tier-3 structure,
 //   and Weapons III or Armor III
+//   With --tech deep (and no --hash) a utility table follows (docs/ADVANCED.md 11.3 row M5): per level and faction
+//   pairing, the seat-games reaching 10 minutes in which the seat trained its utility unit, the utility units' share
+//   of its army value (minute samples from 6:00) and the Outrigger's anchorings
 //   --trace / --trace2  print each player's economy, structures and army every game minute / 20 s
 import { Worker, isMainThread, workerData, parentPort } from 'node:worker_threads';
 import { fileURLToPath } from 'node:url';
@@ -39,6 +42,8 @@ const opt = (name, def) => {
   return i >= 0 && i + 1 < args.length ? args[i + 1] : def;
 };
 const { FACTION_IDS, TYPES } = DATA;
+/** the utility units (Deep Tier M5, docs/ADVANCED.md 4.1-4.3), for the utility table */
+const UTIL = new Set(['f_outrig', 't_burr', 'l_carillon']);
 const verbose = args.includes('-v');
 const hashMode = args.includes('--hash');
 const tech = opt('tech', null);
@@ -102,7 +107,8 @@ export function runMatch(seed, mapId, seatsSpec, maxTicks, teamIds) {
   let minMs = 0, worstMin = 0, worstTick = 0;
   // Deep Tier: when each seat finished its tier-3 structure and each research (ticks); casts per spell; casters
   // (id -> { owner, start energy, first and last tick seen, energy last seen, casts }); units by type at 8, 12, 16 min
-  const deep = g.players.map(() => ({ t3: 0, res: {}, casts: {}, units: {} }));
+  // utility units (M5): trained, value sampled each minute from 6:00 (util and whole army), anchorings
+  const deep = g.players.map(() => ({ t3: 0, res: {}, casts: {}, units: {}, util: { trained: 0, val: 0, army: 0, anchors: 0 } }));
   const casters = new Map();
   while (!g.over && g.tick < maxTicks) {
     const ts = performance.now();
@@ -111,6 +117,8 @@ export function runMatch(seed, mapId, seatsSpec, maxTicks, teamIds) {
       for (const ev of g.events) {
         if (ev.k === 'built' && ev.t === DATA.FACTIONS[g.players[ev.owner].faction].t3 && !deep[ev.owner].t3) deep[ev.owner].t3 = g.tick;
         else if (ev.k === 'research') deep[ev.owner].res[ev.up] ||= g.tick;
+        else if (ev.k === 'trained' && UTIL.has(ev.t)) deep[ev.owner].util.trained++;
+        else if (ev.k === 'mode' && ev.done && TYPES[ev.t].trainable === false) deep[ev.owner].util.anchors++;
         else if (ev.k === 'cast') {
           const D = deep[ev.owner].casts;
           D[ev.ab] = (D[ev.ab] || 0) + 1;
@@ -124,6 +132,14 @@ export function runMatch(seed, mapId, seatsSpec, maxTicks, teamIds) {
           let c = casters.get(e.id);
           if (!c) { c = { owner: e.owner, t: e.t, start: e.en, born: g.tick, last: g.tick, en: e.en, casts: 0 }; casters.set(e.id, c); }
           c.last = g.tick; c.en = e.en;
+        }
+      }
+      if (g.tick % 1200 === 0 && g.tick >= 6 * 1200) {
+        for (const e of g.ents) {
+          if (e.dead || e.owner < 0 || !e.orders || TYPES[e.t].tags.includes('worker')) continue;
+          const v = TYPES[e.t].cost.ore + TYPES[e.t].cost.flux, U = deep[e.owner].util;
+          U.army += v;
+          if (UTIL.has(e.t) || TYPES[e.t].trainable === false) U.val += v;
         }
       }
       if (g.tick % 1200 === 0 && [8, 12, 16].includes(g.tick / 1200)) {
@@ -206,7 +222,9 @@ function playOne(mi, seed, mp = map) {
   // tier-3 adoption (Deep Tier): per computer seat of Normal or Hard
   const adopt = tech === 'deep' ? r.g.players.filter((p) => p.ai && p.ai.level !== 'easy').map((p) => {
     const d = r.deep[p.seat];
-    return { level: p.ai.level, t3: d.t3 > 0, w3a3: !!(d.res.w3 || d.res.a3), trained: d.trained, afford: d.afford, casts: d.casts, lived: d.lived };
+    const foe = r.g.players.find((q) => q.team !== p.team);
+    return { level: p.ai.level, t3: d.t3 > 0, w3a3: !!(d.res.w3 || d.res.a3), trained: d.trained, afford: d.afford, casts: d.casts, lived: d.lived,
+      fac: p.faction, foe: foe ? foe.faction : '', util: d.util };
   }) : [];
   return { mi, seed, mp, wseats, lines, ms: r.ms, ticks: r.ticks, worstMin: r.worstMin, adopt };
 }
@@ -329,6 +347,25 @@ if (!isMainThread) {
       if (!n10 && !afford) continue;
       const pct = (x, n) => `${Math.round((x * 100) / Math.max(1, n))} %`;
       console.log(`  ${lvl}: caster trained in ${tr} of ${n10} seat-games reaching 10 min (${pct(tr, n10)}); casts ${casts} of ${afford} affordable (${pct(casts, afford)}); per spell, games cast where its caster lived 2 min: ${Object.entries(spell).map(([k, [a, b]]) => `${k} ${a}/${b}`).join(', ') || '-'}`);
+    }
+  }
+  if (tech === 'deep' && !hashMode) {
+    // utility units (docs/ADVANCED.md 11.3 row M5): per level and pairing, the seat-games reaching 10 minutes in
+    // which the seat trained its utility unit, and the utility units' share of its army value (minute samples
+    // from 6:00, both forms); the Outrigger's anchorings
+    console.log('\nutility units (Normal and Hard seats; trained in seat-games reaching 10 min; share of army value from 6:00):');
+    const pct = (x, n) => `${Math.round((x * 100) / Math.max(1, n))} %`;
+    for (const lvl of ['normal', 'hard']) {
+      const by = {};
+      for (const r of results) for (const a of r.adopt) {
+        if (a.level !== lvl || !a.foe) continue;
+        const B = (by[`${a.fac} vs ${a.foe}`] ||= { n10: 0, tr: 0, val: 0, army: 0, anchors: 0 });
+        if (r.ticks >= 10 * 1200) { B.n10++; if (a.util.trained) B.tr++; }
+        B.val += a.util.val; B.army += a.util.army; B.anchors += a.util.anchors;
+      }
+      const keys = Object.keys(by).sort();
+      if (!keys.length) continue;
+      console.log(`  ${lvl}: ` + keys.map((k) => `${k} trained ${by[k].tr}/${by[k].n10} (${pct(by[k].tr, by[k].n10)}), value ${pct(by[k].val, by[k].army)}${k.startsWith('forge') ? `, anchorings ${by[k].anchors}` : ''}`).join('; '));
     }
   }
   if (!hashMode) console.log(`\n${Math.round(totalMs)} ms total, ${Math.round((totalTicks / Math.max(1, totalMs)) * 1000 / 20)}x real time, worst minute ${worst.toFixed(2)} ms per tick`);

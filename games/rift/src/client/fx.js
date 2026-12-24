@@ -7,7 +7,7 @@
 // clock freezes them. Positions are world units (256 per tile); `h` is height above the ground (drawn upward).
 import { TYPES, SALVAGE_TIME } from '../sim/data.js';
 import { TILE } from '../sim/math.js';
-import { glow, flare, ring, band, muzzle, puff, plume, wisp, fire, flameTongue, flameBit, chunk, drop, decal } from './fx-sprites.js';
+import { glow, flare, ring, band, muzzle, puff, plume, wisp, fire, flameTongue, flameBit, chunk, drop, decal, burr } from './fx-sprites.js';
 
 const V = TILE / 1000; // 1 tile per second, in world units per ms
 const G = (TILE * 18) / 1e6; // debris gravity: 18 tiles/s²
@@ -31,6 +31,8 @@ const C = {
   shield: '120,220,255',
   // Deep Tier casts (docs/ADVANCED.md 8.4): steel grey Brace, sap green Rotsap, white-gold Shatter Tone, weld orange
   steel: '186,196,208', sap: '150,184,60', gold: '255,240,184', weld: '255,170,80',
+  // the utility units (M5): the Carillon's Ring, a warm pale bell gold; the Burrback's burr dust
+  bell: '255,222,150', burr: '176,140,80',
 };
 
 /** the light of each faction's salvage: torch sparks, amber sap, teal crystal */
@@ -113,6 +115,9 @@ export class Effects {
           break;
         case 'heal': // Weld and Refrain, on their own
           if (isVisible(ev.tx, ev.ty) || isVisible(ev.x, ev.y)) this.heal(ev, now);
+          break;
+        case 'mode': // a form switch starts or ends (Deep Tier M5)
+          if (isVisible(ev.x, ev.y)) this.modeFx(ev, now);
           break;
         case 'click':
           // a touch order's marker is half again as large and lasts 600 ms (docs/TOUCH.md 3.2)
@@ -226,6 +231,15 @@ export class Effects {
         this.addFx({ ...base, k: 'beam', t0: now, dur: 140, w: 0.45, seed: rnd() * 1e6 | 0 });
         this.later(now + 25, () => this.impact({ ...base, tx: this.liveX(base), ty: this.liveY(base), k: 'beam', w: 0.45 }, 'beam', now + 25));
         break;
+      // the utility units (Deep Tier M5): the anchored Outrigger's flak, the Burrback's burr, the Carillon's Ring
+      case 'flak':
+        this.addFx({ k: 'muzzle', x: sx, y: sy, h: TILE * 0.35, ang, t0: now, dur: 70, size: 0.7, top: true });
+        this.addFx({ ...base, sh: TILE * 0.35, k: 'tracer', t0: now, dur: Math.max(60, (dist / 34) * 1000), len: 0.7, lw: 1.4, hit: 'flak' });
+        break;
+      case 'burr':
+        this.addFx({ ...base, k: 'lob', t0: now, dur: 150 + dist * 38, arc: 0.2 + dist * 0.06, burr: true, hit: 'burr' });
+        break;
+      case 'chime': this.chime(ev, se, now); break;
       default:
         this.addFx({ ...base, k: 'tracer', t0: now, dur: Math.max(40, (dist / 48) * 1000), len: 0.9, lw: 1, hit: 'bullet' });
     }
@@ -368,8 +382,48 @@ export class Effects {
         if (big) this.addFx({ k: 'shock', x, y, h: 0, r0: 0.2, r1: Math.max(0.8, f.splash / TILE), t0: now + 40, dur: 260, col: C.amber, a: 0.35, top });
         break;
       }
+      case 'flak': {
+        // an air burst: a hot flash, a dark smoke puff where the shell went off, and a few fragments
+        this.addFx({ k: 'flash', img: glow(C.fireLight, true), x, y, h, size: 0.75, t0: now, dur: 110, a: 0.8, top: true });
+        for (let i = 0; i < this.q(2); i++)
+          this.part({ img: puff('grey', i), x: x + rr(-0.15, 0.15) * TILE, y: y + rr(-0.15, 0.15) * TILE, h, vx: rr(-0.2, 0.2) * V, vh: 0.2 * V, dr: 0.004, t0: now, life: rr(500, 750), s0: 0.3, s1: 0.8, a: 0.55, cur: 1, top: true });
+        sparks(3, C.spark, 4, 260);
+        break;
+      }
+      case 'burr':
+        // the burr hooks in: a puff of seed dust and a couple of husk bits
+        this.addFx({ k: 'flash', img: glow(C.burr), x, y, h, size: 0.45, t0: now, dur: 140, a: 0.55, top, normal: true });
+        sparks(2, C.burr, 2.5, 240);
+        break;
       default:
     }
+  }
+
+  /** the Carillon's Ring (M5): the bells flash and one pale gold ring sweeps out to the nova radius (a cached ring
+   *  sprite, as every shock), a fainter one behind it marking the full-damage half */
+  chime(ev, se, now) {
+    const x = ev.x, y = ev.y;
+    const body = se ? TYPES[se.t].radius / TILE : 0.55;
+    const R = (ev.nova || 3 * TILE) / TILE + body;
+    this.addFx({ k: 'flash', img: glow(C.bell, true), x, y, h: TILE * 0.3, size: 1.1, t0: now, dur: 160, a: 0.7 });
+    this.addFx({ k: 'shock', x, y, h: 0, r0: body, r1: R, t0: now, dur: 360, col: C.bell, a: 0.75 });
+    this.addFx({ k: 'shock', x, y, h: 0, r0: body, r1: R * 0.6, t0: now + 60, dur: 300, col: C.bell, a: 0.35, normal: true });
+  }
+
+  /** a form switch (M5): starting, a small steel ring; done, the anchors bite (dust) or come up (a puff) */
+  modeFx(ev, now) {
+    const T = TYPES[ev.t];
+    const R = T ? (T.radius / TILE) * 1.6 : 0.9;
+    if (!ev.done) {
+      this.addFx({ k: 'shock', x: ev.x, y: ev.y, h: 0, r0: R * 1.2, r1: R * 0.7, t0: now, dur: 300, col: C.steel, a: 0.6, implode: true });
+      return;
+    }
+    const n = T && T.trainable === false ? 4 : 2;
+    for (let i = 0; i < this.q(n); i++) {
+      const a = (i / n) * TAU + 0.8;
+      this.part({ img: puff('dust', i), x: ev.x + Math.cos(a) * R * TILE * 0.7, y: ev.y + Math.sin(a) * R * TILE * 0.5, vx: Math.cos(a) * 0.3 * V, vy: Math.sin(a) * 0.2 * V, vh: 0.3 * V, dr: 0.003, t0: now, life: rr(500, 800), s0: 0.25, s1: 0.6, a: 0.45, cur: 1 });
+    }
+    this.addFx({ k: 'shock', x: ev.x, y: ev.y, h: 0, r0: R * 0.5, r1: R * 1.2, t0: now, dur: 260, col: C.steel, a: 0.45, normal: true });
   }
 
   // ------------------------------------------------------------------ deaths
@@ -983,7 +1037,15 @@ export class Effects {
     ctx.globalAlpha = 0.25;
     ctx.fillStyle = '#000';
     ctx.beginPath(); ctx.ellipse(gx, gy, z * 0.1, z * 0.06, 0, 0, TAU); ctx.fill();
-    if (f.shell) {
+    if (f.burr) {
+      // a tumbling seed burr (M5)
+      ctx.globalAlpha = 1;
+      const s = Math.max(4, z * 0.22), a = t * 9;
+      const c = Math.cos(a) * s / 16, sn = Math.sin(a) * s / 16;
+      ctx.setTransform(c, sn, -sn, c, x, y);
+      ctx.drawImage(burr(), -8, -8);
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+    } else if (f.shell) {
       ctx.globalAlpha = 1;
       for (let i = 3; i >= 1; i--) {
         const [tx, ty] = pos(Math.max(0, t - i * 0.07));

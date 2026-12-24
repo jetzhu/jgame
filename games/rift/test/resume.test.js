@@ -110,6 +110,32 @@ test('a Deep Tier game with cast commands in its log rebuilds to the same hash (
   assert.equal(hashGame(r.session.game), hashGame(s.game));
 });
 
+test('a Deep Tier game with form switches in its log rebuilds to the same hash (Anchor, a queued Pack, pack-first)', async () => {
+  // Deep Tier M5: modeUntil and the swapped type (e.t, e.T) must come back from the log alone
+  const setup = { ...skirmish(), tech: 'deep', players: [{ name: 'A', faction: 'forge', team: 0 }, { name: 'B', faction: 'thorn', team: 1, ai: 'normal' }] };
+  const s = new LocalSession(setup, 0);
+  const mine = (t) => s.game.ents.filter((e) => !e.dead && e.owner === 0 && (e.t === t || e.t === `${t}_d`));
+  let anchored = 0;
+  for (let i = 0; i < 400; i++) {
+    const hb = s.game.ents.find((e) => !e.dead && e.owner === 0 && e.t === 'f_hub');
+    const tx = Math.floor(hb.x / 256) + 4, ty = Math.floor(hb.y / 256) + 4;
+    if (i === 5) s.system({ t: 'spawn', seat: 0, type: 'f_outrig', n: 3, tx, ty });
+    const os = mine('f_outrig').map((e) => e.id);
+    if (i === 20) s.send({ t: 'cast', ab: 'mode', ids: os, dir: 1 });
+    if (i === 30) s.send({ t: 'cast', ab: 'mode', ids: os.slice(0, 1), dir: -1, q: true });
+    if (i === 150) s.send({ t: 'move', ids: os, x: (tx + 6) * 256, y: ty * 256 });
+    if (i === 120) anchored = s.game.ents.filter((e) => e.t === 'f_outrig_d').length;
+    s.tick();
+  }
+  assert.equal(anchored, 2, 'two anchored, the third packed again by its queued Pack');
+  assert.equal(s.game.ents.filter((e) => e.t === 'f_outrig_d').length, 0, 'the move packed them first');
+  const rep = JSON.parse(JSON.stringify(s.snapshot()));
+  assert.equal(rep.log.filter((l) => l[2].t === 'cast').length, 2, 'switches logged');
+  const r = await LocalSession.resume(rep, () => {}, { slice: 0 });
+  assert.ok(r.ok, `resume failed: ${r.reason}`);
+  assert.equal(hashGame(r.session.game), hashGame(s.game));
+});
+
 test('resume in slices (the browser path) gives the same game', async () => {
   const s = played(skirmish(), 600);
   const rep = JSON.parse(JSON.stringify(s.snapshot()));

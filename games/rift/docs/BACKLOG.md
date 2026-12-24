@@ -2,7 +2,7 @@
 
 Known weaknesses to improve later. Newest first; move an item out when it is done.
 
-## Deep Tier (`docs/ADVANCED.md`; M0-M3 done 2026-12-22, automation A0 recorded, A1-A3 and M4 done 2026-12-23)
+## Deep Tier (`docs/ADVANCED.md`; M0-M3 done 2026-12-22, automation A0 recorded, A1-A3 and M4 done 2026-12-23, M5 done 2026-12-24)
 
 The foundations are in (tooling, effective types, generalised research and bonus damage, minimum range, the tech
 setting end to end); Classic plays and hashes exactly as before. M2 fixed Hard Thornkin (`BALANCE.md` 9), and A0
@@ -11,11 +11,35 @@ Lens Garden, Weapons and Armor III, six unit research items, the Advanced build 
 everyone as "Deep Tier (preview)" (`BALANCE.md` 10). Automation A1 added Patrol and Guard (`AUTOMATION.md` 2, 6;
 `src/sim/auto.js`), A2 Base Autonomy at level Upkeep and the two Automation settings (`AUTOMATION.md` 3.1, 5;
 `src/sim/gov.js`), A3 Base Autonomy at level Defend (`AUTOMATION.md` 5.2, 7.1, 9). M4 added the casters and
-abilities (Fitter, Grafter, Cantor; energy, statuses, the `cast` order, auras, Deep Chorus; `BALANCE.md` 14). Next:
-M5-M7 (content), A4 (Full) after M5, then Chapter 2 of the campaign (`docs/CHAPTER2.md`, replaces M8). Open points
+abilities (Fitter, Grafter, Cantor; energy, statuses, the `cast` order, auras, Deep Chorus; `BALANCE.md` 14). M5
+added the utility units (Outrigger with Anchor and Pack, Burrback, Carillon; Quick Anchors, Clinging Burrs; patrol
+with deployed forms; `BALANCE.md` 15). Next: M6-M7 (content), A4 (Full), then Chapter 2 of the campaign (`docs/CHAPTER2.md`, replaces M8). Open points
 from M0-M4 and A1-A3:
 
-- **Casters: Hard vs Hard is one cell over the gate (6 of 18 outside 30-70 %, gate 5): needs the user's decision.**
+- **Normal: Glass Verge Thornkin-Lumen is 3 points over the per-cell gate (M5).** 36 % over seeds 1-48, 13 points
+  further from 50 % than Classic's 51 % (gate 10; M4 42 %). Without the Carillon the same games give 42 %; on Tallow
+  Drift the same pairing goes the other way with the Carillon (72 % against 66 % without). One Carillon per 15 supply
+  of light melee brings both back but Normal then trains none, which fails the Carillon gate (`BALANCE.md` 15). Look
+  at it with the M6 retune (the Sower and the Heliostat change Thornkin-Lumen), and at why a Normal Carillon helps on
+  a 96x96 map and hurts on a 64x64 one (where Normal's army meets the Skitters, its walk speed 2.8).
+- **Names: the M5 names were checked from knowledge only** (Outrigger, Burrback, Carillon, Anchor, Pack,
+  Self-anchoring, Burrs, Ring, Quick Anchors, Clinging Burrs; the web search tool was unavailable). Run the per-name
+  web search with the M7 review (`ADVANCED.md` 13).
+- **Hard and the Carillon.** Hard trains a Carillon only against light melee units (as Normal), and Hard Thornkin
+  trains no Skitters, so Hard Lumen never fields one against Hard Thornkin; it does against Normal Thornkin and in the
+  Lumen mirror. If Hard Thornkin's mix gains Skitters (M6 retune), re-check the Hard Thornkin-Lumen cells.
+- **Performance: the forced clash with the M5 weighted roster** (`stress.mjs --roster deep --casters 2 --utility 3`)
+  is +18 to +25 % over Classic (gate 15 %; M4's weighted roster +12 to +20 % in the same rounds, so the utility units
+  add 2-9 %); the sim's per-tick counters rise 7 %, the type objects keep the Classic hidden classes, and Classic is
+  unchanged (`TEST_PLAN.md` "M5 results"). Part of the item below: look at `separate()` in dense crowds (and around
+  anchored units, mobility 0 in an attack-moving crowd) before M6 adds siege.
+- **Casters: Hard vs Hard is one cell over the gate (6 of 18 outside 30-70 %, gate 5); the small-map cells are the
+  named gate item of the M5/M6 retune.** M5 left every Hard vs Hard cell as it was (Hard trains no utility unit in
+  those games) and measured two more candidates on Tallow Drift, Pale Ford and Ember Basin (`BALANCE.md` 15): Hard
+  Thornkin Burrbacks against kiting armies (Forge-Thornkin 77 and 90 %, from 23 and 23; Thornkin-Lumen 6 and 12 %,
+  from 10 and 27) and a 6 s Seared (12, 27, 23 %: no change). Hard Thornkin is too strong against Forge and too weak
+  against Lumen on the same maps, and Normal's Tallow Drift Thornkin-Lumen leans the other way (69 %), so one
+  Thornkin or Shatter Tone number cannot fix it. **Left for M6.** Earlier record:
   The M4 review fixed a bug that cancelled Hard's casts and sent its casters into the fight (`BALANCE.md` 14.2). With
   the casts landing, Hard Lumen's Shatter Tone beats Hard Thornkin on the small maps: Tallow Drift Thornkin-Lumen
   10 %, Pale Ford 27 %, Ember Basin 23 %, Kettle Yard 38 % (M3: 50, 46, 53, 46 %); Tallow Drift and Pale Ford

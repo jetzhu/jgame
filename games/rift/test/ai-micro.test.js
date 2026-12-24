@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createGame, applyCommand, step, hashGame, _test, TYPES } from '../src/sim/game.js';
-import { newAi, tacticsOnly } from '../src/sim/ai.js';
+import { newAi, tacticsOnly, utilityOnly } from '../src/sim/ai.js';
 import { TILE } from '../src/sim/math.js';
 import { setRect } from '../src/sim/path.js';
 import { buildBattle, fixtureState } from '../src/campaign/setup.js';
@@ -165,6 +165,49 @@ test('a ranged unit chased by a melee unit that is no faster steps back while re
   const again = [];
   tacticsOnly(g, 0, ai, (c) => again.push(c));
   assert.ok(!again.some((c) => c.t === 'move' && c.ids.includes(lancer.id)), JSON.stringify(again));
+});
+
+test('Deep Tier M5: a Rifleman chased by a Carillon (close, no faster) steps back while reloading', () => {
+  const { g, ai, ax, ay } = setup('forge', 'lumen');
+  g.tech = 'deep';
+  const r = unit(g, 'f_rifle', 0, ax + 4, ay + 5);
+  const c = unit(g, 'l_carillon', 1, ax + 6, ay + 5);
+  applyCommand(g, 1, { t: 'attack', ids: [c.id], target: r.id });
+  step(g);
+  r.target = c.id; r.cd = 15;
+  const cmds = tactics(g, ai);
+  const mv = cmds.find((x) => x.t === 'move' && x.ids.includes(r.id));
+  assert.ok(mv, JSON.stringify(cmds));
+  assert.ok((mv.x - c.x) ** 2 + (mv.y - c.y) ** 2 > (r.x - c.x) ** 2 + (r.y - c.y) ** 2, 'away from the Carillon');
+});
+
+test('Deep Tier M5: Hard tactics leave an anchored or switching Outrigger alone; utility() anchors against flyers and packs 3 s after they left', () => {
+  const { g, ai, ax, ay } = setup('forge', 'thorn');
+  g.tech = 'deep';
+  const o = unit(g, 'f_outrig', 0, ax + 4, ay + 5);
+  const w = unit(g, 't_wasp', 1, ax + 10, ay + 5);
+  w.orders.push({ k: 'hold' });
+  o.orders.push({ k: 'amove', x: (ax + 14) * TILE, y: (ay + 5) * TILE });
+  step(g);
+  const cmds = [];
+  utilityOnly(g, 0, ai, (c) => { cmds.push(c); applyCommand(g, 0, c); });
+  assert.deepEqual(cmds, [{ t: 'cast', ab: 'mode', ids: [o.id], dir: 1 }], 'anchors when a flyer is near and no ground unit');
+  assert.equal(o.orders[0].k, 'mode');
+  // switching, then anchored and shooting: the tactics give it no order
+  o.lastHit = g.tick;
+  assert.ok(!tactics(g, ai).some((c) => c.ids && c.ids.includes(o.id)), 'no tactics order while switching');
+  // (the computer thinks every 10 ticks; while the flyer stays it keeps the Outrigger anchored)
+  for (let i = 0; i < 60; i++) { step(g); if (i % 10 === 0) utilityOnly(g, 0, ai, (c) => assert.fail(JSON.stringify(c))); }
+  assert.equal(o.t, 'f_outrig_d');
+  o.lastHit = g.tick;
+  assert.ok(!tactics(g, ai).some((c) => c.ids && c.ids.includes(o.id)), 'no tactics order while anchored');
+  // the flyer leaves: packed only after 3 s
+  _test.kill(g, w, -1);
+  const packs = [];
+  for (let i = 0; i < 80; i++) { step(g); if (i % 10 === 0) utilityOnly(g, 0, ai, (c) => { packs.push([i, c]); applyCommand(g, 0, c); }); }
+  assert.equal(packs.length, 1, JSON.stringify(packs));
+  assert.ok(packs[0][0] >= 50, `packed ${packs[0][0]} ticks after the flyer left`);
+  assert.deepEqual(packs[0][1], { t: 'cast', ab: 'mode', ids: [o.id], dir: -1 });
 });
 
 test('a ranged unit a splash weapon aims at steps away from its close neighbours', () => {
@@ -411,7 +454,8 @@ test('Hard plays as recorded (Deep Tier M2, Classic and Deep Tier): later milest
     // and casts Shatter Tone from 7:45; Hard Thornkin trains no Grafter against Lumen, whose armour 1 gives Rotsap
     // nothing to take; Lumen wins at 9:14), and for the M4 completeness pass (Hard focuses support casters three times
     // as hard, BALANCE.md 14: Lumen wins at 9:04), and for the M4 review (Hard's tactics leave casters and their casts
-    // alone, no two casts on one area, BALANCE.md 14.2: Lumen wins at 9:03). The first hash is M2's
+    // alone, no two casts on one area, BALANCE.md 14.2: Lumen wins at 9:03). The first hash is M2's. Unchanged by M5:
+    // Hard Thornkin fields no light melee unit and no flyer here, so neither side trains its utility unit
     [{ seed: 37, map: 'crossing', tech: 'deep', players: tl }, 12, [3615765132, 2950635490, 2167897057, 78893266]],
   ];
   for (const [setupDef, min, want] of cases) {
@@ -429,11 +473,13 @@ test('Normal plays a Deep Tier game as recorded (M3: tier-3 structure, W/A III, 
   // (casters; BALANCE.md 14). A 16-minute Normal Thornkin-Forge game on Ashen Crossing: Thornkin trains a Grafter at
   // 5:18 (Forge a Fitter at 5:21), finishes its Taproot at 11:01, researches Bark Hide, Weapons III and Carapace III
   // and casts Rotsap at 14:00; Forge finishes its Crane Hall at 13:56. The first two checkpoints (to 4:00, before any
-  // caster) are the earlier recording's.
+  // caster) are the earlier recording's. Re-recorded for M5 (utility units, BALANCE.md 15): the first five
+  // checkpoints (to 10:00) are M4's; Forge trains an Outrigger against the Thornkin Wasps at 11:55 and it anchors
+  // at 13:46.
   // Re-record only with an intended change to Deep Tier content or to the computer's Deep Tier play, and say so in
   // docs/BALANCE.md.
   const setupDef = { seed: 2, map: 'crossing', tech: 'deep', players: [{ faction: 'thorn', ai: 'normal' }, { faction: 'forge', ai: 'normal' }] };
-  const want = [1114185665, 1534461777, 3824474605, 2410435664, 815427774, 1544969563, 2532584731, 1398957401];
+  const want = [1114185665, 1534461777, 3824474605, 2410435664, 815427774, 878654634, 2614684046, 3933114325];
   const g = createGame(setupDef);
   const got = [];
   while (!g.over && g.tick < 16 * MIN) { step(g); if (g.tick % (2 * MIN) === 0) got.push(hashGame(g)); }

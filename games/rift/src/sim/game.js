@@ -2,7 +2,7 @@
 // API: createGame(setup), applyCommand(game, seat, cmd), step(game), hashGame(game). See docs/DESIGN.md.
 import { TILE, TPS, isqrt, dist2, hmix, makeRng, rint, clamp, scaleTo, sec, tiles } from './math.js';
 import { TYPES, FACTIONS, UPGRADES, UP_KEYS, RESOURCE, MAX_SUPPLY, QUEUE_MAX, SHIELD_DELAY, SHIELD_RATE, START_ORE, START_WORKERS, COLORS, SALVAGE_TIME, SALVAGE_PCT, PULSE, hasTech, reqName, upgradeAt } from './data.js';
-import { castBlock, castCmd, castStep, autoStep, bindAbilities, BLAST, NO_ARMOR, BRACE_SLOW, ROT_ARMOR } from './abilities.js';
+import { castBlock, castCmd, castStep, autoStep, bindAbilities, modeStep, autoMode, anchoredPatrol, applySlow, BLAST, NO_ARMOR, BRACE_SLOW, ROT_ARMOR } from './abilities.js';
 import { getMap } from './maps.js';
 import { makePather, seatView, walkTile, walkAt, stepWalkable, setRect, nearestWalkable, getField, fieldDist, steerPoint, lineWalkable, INF } from './path.js';
 import { think as aiThink, newAi, AI_PERIOD } from './ai.js';
@@ -339,6 +339,8 @@ function baseEnt(game, t, owner, x, y) {
     // a cast's wind-up, and the statuses (absolute until-ticks; strongest wins). All 0/null in a Classic game.
     en: 0, ready: null, castAt: 0,
     slowUntil: 0, slowPct: 0, braceUntil: 0, rotUntil: 0, searUntil: 0, mendUntil: 0, mendAmt: 0,
+    // Deep Tier M5 (docs/ADVANCED.md 3.10): the until-tick of a form switch (0 = none)
+    modeUntil: 0,
   };
   setT(game, e);
   if (e.T.energy) e.en = e.T.energy.start;
@@ -590,11 +592,27 @@ function giveOrder(e, o, queue) {
     e.target = 0;
     if (e.minUntil) e.minUntil = 0; // a new order ends a minimum-range step-away
     if (e.castAt) e.castAt = 0; // ... and a cast's wind-up
+    if (e.modeUntil) e.modeUntil = 0; // ... and a form switch (the unit stays in the form it has)
   }
   if (e.orders.length < ORDER_MAX) e.orders.push(o);
 }
 function releaseOrders(e) {
   if (e.inside) e.inside = false; // popped out by the extractor logic next tick
+}
+/** Stop: no orders, no target, no wind-up or form switch; it stands where it is */
+function stopUnit(e) {
+  releaseOrders(e);
+  e.orders.length = 0;
+  e.target = 0;
+  if (e.castAt) e.castAt = 0;
+  if (e.modeUntil) e.modeUntil = 0;
+  e.anchorX = e.x; e.anchorY = e.y;
+}
+/** a form switch ends (docs/ADVANCED.md 3.10): unit e becomes type `to` (health, shields and supply are the same in
+ *  both forms) and takes its owner's effective type of it */
+function swapType(game, e, to) {
+  e.t = to;
+  setT(game, e);
 }
 
 /**
@@ -650,7 +668,7 @@ function applyCommandUnsafe(game, seat, c, source) {
       const tgt = isId(c.target) ? entity(game, c.target) : null;
       if (c.t === 'attack' && tgt) {
         if (!enemies(game, seat, tgt.owner)) return; // no attacking own or allied units
-        for (const e of us) if (TYPES[e.t].weapon && canHit(e, tgt)) giveOrder(e, { k: 'attack', target: tgt.id }, q);
+        for (const e of us) if (TYPES[e.t].weapon && orderHits(e, tgt)) giveOrder(e, { k: 'attack', target: tgt.id }, q);
         return;
       }
       const x = pt(game, c.x, W), y = pt(game, c.y, H);
@@ -663,12 +681,8 @@ function applyCommandUnsafe(game, seat, c, source) {
     case 'stop':
     case 'hold':
       for (const e of ownUnits(game, seat, c.ids)) {
-        releaseOrders(e);
-        e.orders.length = 0;
-        e.target = 0;
-        if (e.castAt) e.castAt = 0;
+        stopUnit(e);
         if (c.t === 'hold') e.orders.push({ k: 'hold' });
-        e.anchorX = e.x; e.anchorY = e.y;
       }
       return;
     case 'smart':
@@ -1000,7 +1014,7 @@ function smart(game, seat, c, q) {
   for (const e of us) {
     const T = TYPES[e.t];
     if (tgt && tgt.owner >= 0 && enemies(game, seat, tgt.owner)) {
-      if (T.weapon && canHit(e, tgt)) giveOrder(e, { k: 'attack', target: tgt.id }, q);
+      if (T.weapon && orderHits(e, tgt)) giveOrder(e, { k: 'attack', target: tgt.id }, q);
       else if (hasPt) giveOrder(e, { k: 'move', x, y, gid, n }, q);
       continue;
     }
@@ -1024,6 +1038,14 @@ function canHit(e, t) {
   if (!w || !t || t.dead || t.owner < 0) return false;
   const air = !!TYPES[t.t].air;
   return air ? w.air : w.ground;
+}
+
+/** an attack order on t is taken: e can hit t, or e is a deployed form whose mobile form can (it packs first, 3.10) */
+function orderHits(e, t) {
+  if (canHit(e, t)) return true;
+  if (!e.T.mode || e.T.speed || t.dead || t.owner < 0) return false;
+  const w = TYPES[e.T.mode.to].weapon;
+  return !!w && (TYPES[t.t].air ? w.air : w.ground);
 }
 
 function damageFor(game, a, t, base) {
@@ -1070,12 +1092,15 @@ function applyDamage(game, a, t, dmg, flags = 0) {
 function fire(game, e, t) {
   const w = e.T.weapon;
   e.cd = w.cd;
+  if (w.nova) { ring(game, e, t, w); return; } // the Carillon's Ring (docs/ADVANCED.md 3.3)
   const dmg = damageFor(game, e, t, w.dmg);
   game.events.push({ k: 'shot', fx: w.fx, id: e.id, owner: e.owner, x: e.x, y: e.y, tx: t.x, ty: t.y, tid: t.id, air: !!TYPES[t.t].air, splash: w.splash });
   const tx = t.x, ty = t.y, tAir = !!TYPES[t.t].air;
   // blast damage (docs/ADVANCED.md 3.6): a splash weapon reaching 2 tiles or more, to its target and the splash
   const blast = w.splash && w.range >= tiles(2) ? BLAST : 0;
   applyDamage(game, e, t, dmg, blast);
+  // on-hit status (the Burrback's Burrs, 3.3): units only, the air figure against flyers; strongest wins (3.6)
+  if (w.onHit && !t.dead && t.orders) applySlow(game, t, tAir ? w.onHit.airPct : w.onHit.pct, game.tick + w.onHit.dur);
   if (w.splash) {
     const r = w.splash;
     forNear(game, tx, ty, r + tiles(1), (o) => {
@@ -1085,6 +1110,29 @@ function fire(game, e, t) {
       applyDamage(game, e, o, Math.floor(damageFor(game, e, o, w.dmg) / 2), blast);
     });
   }
+}
+
+/**
+ * A nova shot (docs/ADVANCED.md 3.3, the Carillon's Ring): every enemy ground unit whose edge is within w.nova of the
+ * shooter's edge is struck, collected and then damaged in id order: full damage within w.novaFull, half beyond. It is
+ * blast damage (Braced halves it, 3.6); workers take half and no light bonus. A structure the shooter aimed at takes
+ * the shot's damage as well (it is not a unit, so the ring alone would never reach it).
+ */
+function ring(game, e, t, w) {
+  game.events.push({ k: 'shot', fx: w.fx, id: e.id, owner: e.owner, x: e.x, y: e.y, tx: t.x, ty: t.y, tid: t.id, air: false, splash: 0, nova: w.nova });
+  const vs = [];
+  forNear(game, e.x, e.y, w.nova + tiles(1), (o) => {
+    if (o.dead || !o.orders || o.inside || o.owner < 0 || TYPES[o.t].air || !enemies(game, e.owner, o.owner)) return;
+    if (gap(e, o) <= w.nova) vs.push(o);
+  });
+  vs.sort((a, b) => a.id - b.id);
+  for (const o of vs) {
+    let dmg = damageFor(game, e, o, w.dmg);
+    if (WORKER.has(o.t)) dmg = Math.floor((dmg - (w.bonus && w.bonus.light && TYPES[o.t].tags.includes('light') ? w.bonus.light : 0)) / 2);
+    if (gap(e, o) > w.novaFull) dmg = Math.floor(dmg / 2);
+    applyDamage(game, e, o, dmg, BLAST);
+  }
+  if (!t.orders && !t.dead) applyDamage(game, e, t, damageFor(game, e, t, w.dmg));
 }
 
 function kill(game, e, by) {
@@ -1544,6 +1592,7 @@ function updateUnit(game, e) {
   }
   const o = e.orders[0];
   if (!o) return idle(game, e);
+  if (!e.T.speed && deployedOrder(game, e, o)) return; // a deployed form (docs/ADVANCED.md 3.10)
   switch (o.k) {
     case 'move':
       if (moveTo(game, e, o.x, o.y, o)) nextOrder(e);
@@ -1562,17 +1611,8 @@ function updateUnit(game, e) {
       if (!engage(game, e, t)) nextOrder(e); // inside the weapon's minimum range for too long: the order ends
       return;
     }
-    case 'hold': {
-      const w = e.T.weapon;
-      if (!w) return;
-      let t = entity(game, e.target);
-      if (!t || !canHit(e, t) || outRange(e, t, w)) {
-        t = (game.tick + e.id) % ACQUIRE_EVERY === 0 ? acquire(game, e, w.range) : null;
-        e.target = t ? t.id : 0;
-      }
-      if (t && e.cd === 0) fire(game, e, t);
-      return;
-    }
+    case 'hold':
+      return holdFire(game, e);
     case 'gather': return gather(game, e, o);
     case 'return': return returnCargo(game, e, o);
     case 'build': return build(game, e, o);
@@ -1580,8 +1620,50 @@ function updateUnit(game, e) {
     case 'patrol': return patrolStep(game, e, o); // docs/AUTOMATION.md 2.2
     case 'guard': return guardStep(game, e, o); // 2.4
     case 'cast': return castStep(game, e, o); // docs/ADVANCED.md 3.5
+    case 'mode': return modeStep(game, e, o); // 3.10
     default: nextOrder(e);
   }
+}
+
+/** Hold: fire at what is in weapon range (outside a minimum range), never move */
+function holdFire(game, e) {
+  const w = e.T.weapon;
+  if (!w) return;
+  let t = entity(game, e.target);
+  if (!t || !canHit(e, t) || outRange(e, t, w)) {
+    t = (game.tick + e.id) % ACQUIRE_EVERY === 0 ? acquire(game, e, w.range) : null;
+    e.target = t ? t.id : 0;
+  }
+  if (t && e.cd === 0) fire(game, e, t);
+}
+
+/**
+ * Order o at the front of a deployed form's queue (speed 0: an anchored Outrigger; docs/ADVANCED.md 3.10). Hold, a
+ * form switch and a cast run as usual (false). An attack on a target it can hit in weapon range fires as Hold does. An anchored
+ * Outrigger on patrol stays anchored while flyers are near (docs/AUTOMATION.md 2.2). Anything it cannot carry out
+ * where it stands (move, attack-move, patrol, guard, an attack out of reach) gets a pack in front of it, and the
+ * order stays behind: "pack, then move", with the rest of the queue kept. True when handled here.
+ */
+function deployedOrder(game, e, o) {
+  switch (o.k) {
+    case 'hold': case 'mode': case 'cast': return false;
+    case 'attack': {
+      const t = entity(game, o.target);
+      if (!t) { nextOrder(e); return true; }
+      // in reach of the deployed weapon: fire from here; a target only the other form can hit (a ground unit for an
+      // anchored Outrigger) or one out of reach: pack first, then the attack
+      if (canHit(e, t) && !outRange(e, t, e.T.weapon)) { e.target = t.id; if (e.cd === 0) fire(game, e, t); return true; }
+      break;
+    }
+    case 'patrol':
+      if (e.T.mode && e.T.mode.auto && anchoredPatrol(game, e, o)) { holdFire(game, e); return true; }
+      break;
+    default:
+  }
+  if (!e.T.mode) { nextOrder(e); return true; } // no form to switch to (no such type): drop what it cannot do
+  e.orders.unshift({ k: 'mode', dir: -1, w: 0 });
+  e.target = 0;
+  return true;
 }
 
 function nextOrder(e) {
@@ -1591,17 +1673,21 @@ function nextOrder(e) {
   e.stuck = 0;
   if (e.minUntil) e.minUntil = 0;
   if (e.castAt) e.castAt = 0;
+  if (e.modeUntil) e.modeUntil = 0;
   if (!e.orders.length) { e.anchorX = e.x; e.anchorY = e.y; }
 }
 
 function idle(game, e) {
   const T = e.T;
+  // the Outrigger's automatic switching (docs/ADVANCED.md 4.1; Hold is an order, so it freezes the form)
+  if (T.mode && T.mode.auto && autoMode(game, e)) return;
   if (!T.weapon || isWorker(e)) {
     // the setting "Idle Engineers repair nearby" (docs/AUTOMATION.md 3.1): off unless the player turned it on
     // a caretaker or computer playing the seat leaves the settings resting (3.1)
     if (game.players[e.owner].prefs & 2 && !game.players[e.owner].ai && isWorker(e)) idleRepair(game, e);
     return;
   }
+  if (!T.speed) return holdFire(game, e); // a deployed form acquires only in weapon range, never chases or leashes (3.10)
   let t = entity(game, e.target);
   if (t && (!canHit(e, t) || gap(e, t) > tiles(T.sight + 1) || outOfReach(game, e, t))) t = null;
   if (!t && (game.tick + e.id) % ACQUIRE_EVERY === 0) t = acquire(game, e, tiles(T.sight));
@@ -1818,8 +1904,8 @@ function nudge(game, e, dx, dy) {
 }
 function mobility(e) {
   const o = e.orders[0];
-  if (!o) return 1;
-  if (o.k === 'hold') return 0;
+  if (!o) return e.T.speed ? 1 : 0; // an idle deployed form (speed 0) pushes and is not pushed (3.10)
+  if (o.k === 'hold' || o.k === 'mode') return 0; // ... nor is a unit switching forms
   if (o.k === 'build' && o.site) return 0;
   if ((o.k === 'attack' || o.k === 'amove') && e.target && e.cd > 0) return 1; // firing units yield a little
   return 2;
@@ -1997,7 +2083,8 @@ function repair(game, e, o) {
 // ---------------------------------------------------------------- hashing
 
 // 9 cast (docs/ADVANCED.md 3.5); 10 patrol and 11 guard (docs/AUTOMATION.md 8.2)
-const ORDER_CODE = { move: 1, amove: 2, attack: 3, hold: 4, gather: 5, return: 6, build: 7, repair: 8, cast: 9, patrol: 10, guard: 11 };
+// 12 the form switch (docs/ADVANCED.md 3.10)
+const ORDER_CODE = { move: 1, amove: 2, attack: 3, hold: 4, gather: 5, return: 6, build: 7, repair: 8, cast: 9, patrol: 10, guard: 11, mode: 12 };
 
 // Conditional hashing (docs/ADVANCED.md 10.2): state that Classic games never set is mixed in only when it is set, so
 // a Classic game hashes exactly as before Deep Tier. Each tag keeps one field apart from another with the same value.
@@ -2047,6 +2134,7 @@ export function hashGame(game) {
     h = mixIf(h, 0x3114, e.castAt);
     h = mixIf(h, 0x3115, e.slowUntil); h = mixIf(h, 0x3116, e.slowPct); h = mixIf(h, 0x3117, e.braceUntil);
     h = mixIf(h, 0x3118, e.rotUntil); h = mixIf(h, 0x3119, e.searUntil); h = mixIf(h, 0x311a, e.mendUntil); h = mixIf(h, 0x311b, e.mendAmt);
+    h = mixIf(h, 0x311c, e.modeUntil); // Deep Tier M5: a form switch in progress (e.t itself is hashed by FORM_CODE above)
     if (e.queue) { h = hmix(h, e.queue.length); h = hmix(h, e.qprog); h = hmix(h, e.prog); if (e.salv) h = hmix(h, 0x5a1000 + e.salv); }
     if (e.t === 'ore' || e.t === 'vent') h = hmix(h, e.amount);
   }
@@ -2055,11 +2143,11 @@ export function hashGame(game) {
 
 export { TYPES, FACTIONS, UPGRADES, TILE, TPS };
 /** Internal constructors, exported for unit tests only (they bypass every rule check). */
-export const _test = { spawnUnit, spawnBuilding, kill, recount, engage, setT, onBuilt };
+export const _test = { spawnUnit, spawnBuilding, kill, recount, engage, setT, onBuilt, swapType };
 
 // the internals the automation orders use (src/sim/auto.js), handed over once
 bindAuto({ entity, ownUnits, giveOrder, nextOrder, err, pt, moveTo, moveToRect, engage, gap, edgeDist, canHit, enemies, outOfReach, forNear, isWorker, canRepair });
 // ... and those the abilities use (src/sim/abilities.js)
-bindAbilities({ entity, ownUnits, giveOrder, nextOrder, err, pt, moveTo, gap, edgeDist, enemies, forNear, applyDamage, orderMax: ORDER_MAX });
+bindAbilities({ entity, ownUnits, giveOrder, nextOrder, stopUnit, swapType, err, pt, moveTo, gap, edgeDist, enemies, forNear, applyDamage, orderMax: ORDER_MAX });
 // ... and those the governors use (src/sim/gov.js)
 bindGov({ entity, applyCommand, giveOrder, err, canPlace, padFree, hasTech, forNear, enemies, gatherable, nearestDrop });

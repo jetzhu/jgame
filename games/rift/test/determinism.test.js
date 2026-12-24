@@ -265,6 +265,50 @@ test('a Deep Tier fight casting every ability (Brace, Rotsap, Shatter Tone, Weld
   assert.deepEqual(nonIntegers({ eff: a.g.eff, T: a.g.ents.map((e) => e.T) }), [], 'non-integer effective types');
 });
 
+test('a Deep Tier fight with the utility units (deploy and pack, Burrs, the Ring, patrol) replays identically and keeps integer state', () => {
+  // docs/ADVANCED.md 10.2 for M5: Outriggers anchor by command and by themselves (enemy Wasps and Gliders), pack for
+  // an attack-move and on patrol, Burrbacks slow, Carillons ring; Quick Anchors and Clinging Burrs are researched
+  const run = () => {
+    const g = createGame({ seed: 6, map: 'winds', players: ['forge', 'thorn', 'lumen'].map((faction, i) => ({ name: `P${i}`, faction, team: i })), tech: 'deep' });
+    const { tx, ty } = arena(g, 16, 16);
+    const army = { forge: ['f_outrig', 'f_outrig', 'f_outrig', 'f_rifle', 'f_rifle', 'f_gren'],
+      thorn: ['t_burr', 't_burr', 't_burr', 't_skitter', 't_skitter', 't_wasp', 't_wasp'],
+      lumen: ['l_carillon', 'l_carillon', 'l_warden', 'l_glider', 'l_lancer'] };
+    const spots = [[tx + 1, ty + 1], [tx + 14, ty + 1], [tx + 7, ty + 14]];
+    g.players[0].up.f_anchor = 1; refreshTypes(g, 0);
+    g.players[1].up.t_cling = 1; refreshTypes(g, 1);
+    g.players.forEach((pl, s) => army[pl.faction].forEach((t, k) => unit(g, t, s, spots[s][0] + (k % 3), spots[s][1] + Math.floor(k / 3))));
+    const outs = g.ents.filter((e) => e.t === 'f_outrig').map((e) => e.id);
+    const centre = (s) => { // the army's centre (the start workers stay at home)
+      const us = g.ents.filter((e) => !e.dead && e.owner === s && e.orders && !TYPES[e.t].tags.includes('worker'));
+      return us.length ? [Math.floor(us.reduce((a, e) => a + e.x, 0) / us.length), Math.floor(us.reduce((a, e) => a + e.y, 0) / us.length)] : null;
+    };
+    const seen = new Set(), hashes = [];
+    for (let i = 0; i < 1200 && !g.over; i++) {
+      if (g.tick === 2) {
+        applyCommand(g, 0, { t: 'cast', ab: 'mode', ids: outs.slice(0, 2), dir: 1 });
+        applyCommand(g, 0, { t: 'patrol', ids: [outs[2]], x: (tx + 8) * 256, y: (ty + 2) * 256 });
+        for (let s = 1; s < 3; s++) { const c = centre((s + 1) % 3); if (c) applyCommand(g, s, { t: 'attack', ids: g.ents.filter((e) => e.owner === s && e.orders && !TYPES[e.t].tags.includes('worker')).map((e) => e.id), x: c[0], y: c[1] }); }
+      }
+      if (g.tick === 300) { const c = centre(1); if (c) applyCommand(g, 0, { t: 'attack', ids: outs.slice(0, 2), x: c[0], y: c[1] }); }
+      step(g);
+      for (const ev of g.events) {
+        if (ev.k === 'mode' && ev.done) seen.add(TYPES[ev.t].trainable === false ? 'anchor' : 'pack');
+        if (ev.k === 'shot' && ev.nova) seen.add('ring');
+      }
+      if (g.ents.some((e) => e.slowUntil > g.tick)) seen.add('slow');
+      if (g.tick % 200 === 0) hashes.push(hashGame(g));
+    }
+    hashes.push(g.tick, hashGame(g));
+    return { g, hashes, seen };
+  };
+  const a = run(), b = run();
+  assert.deepEqual(a.hashes, b.hashes, 'same hashes');
+  assert.deepEqual([...a.seen].sort(), ['anchor', 'pack', 'ring', 'slow'], 'every utility rule ran');
+  assert.deepEqual(nonIntegers(a.g), [], 'non-integer state (utility units)');
+  assert.deepEqual(nonIntegers({ eff: a.g.eff, T: a.g.ents.map((e) => e.T) }), [], 'non-integer effective types');
+});
+
 test("a seat covered by a computer and released ({t:'human'}) replays identically and keeps integer state", () => {
   const run = () => {
     const g = createGame(SETUP(9, ['forge', 'thorn'], 'duel', [null, 'normal']));

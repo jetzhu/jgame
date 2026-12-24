@@ -4,7 +4,7 @@
 // the spatial hash are sorted by id before anything is applied, and target choice is a total order (ties: lowest id).
 // The numbers live in ABILITIES (data.js); this file holds the rules. game.js hands its internals over once (bindAbilities).
 import { ABILITIES, TYPES } from './data.js';
-import { TPS, TILE, tiles, isqrt, dist2 } from './math.js';
+import { TPS, TILE, tiles, sec, isqrt, dist2 } from './math.js';
 
 const secsLeft = (ticks) => Math.max(1, Math.ceil(ticks / TPS));
 /** ticks between two looks of an automatic ability or an aura (staggered by id), and the life of an aura's status */
@@ -19,7 +19,7 @@ export const ROT_ARMOR = 2;
 
 let K = null;
 /** game.js internals (entity, forNear, gap, edgeDist, enemies, applyDamage, moveTo, giveOrder, nextOrder, err, pt,
- *  ownUnits, orderMax: the order queue's length cap) */
+ *  ownUnits, stopUnit, swapType, orderMax: the order queue's length cap) */
 export function bindAbilities(k) { K = k; }
 
 /**
@@ -35,7 +35,7 @@ export function castBlock(game, seat, e, ab, x, y) {
   if (game.tech !== 'deep') return 'Deep Tier only';
   const T = TYPES[e.t];
   if (!T.abilities || !T.abilities.includes(ab)) return `${T.name} cannot ${A.name}`;
-  if (A.kind === 'auto' || A.kind === 'aura') return `${A.name} works by itself`;
+  if (A.kind === 'auto' || A.kind === 'aura' || A.kind === 'passive') return `${A.name} works by itself`;
   if (A.energy && (e.en || 0) < A.energy) return `Needs ${A.energy} energy (${e.en || 0})`;
   const ready = e.ready && e.ready[ab];
   if (ready && game.tick < ready) return `Ready in ${secsLeft(ready - game.tick)} s`;
@@ -55,6 +55,7 @@ export const pendingCast = (e, ab) => !!e.orders && e.orders.some((o) => o.k ===
 export function castCmd(game, seat, c, q) {
   if (typeof c.ab !== 'string' || !Object.hasOwn(ABILITIES, c.ab)) return;
   const A = ABILITIES[c.ab];
+  if (A.kind === 'self') return selfCmd(game, seat, c, A, q);
   if (A.kind !== 'point') return;
   const us = K.ownUnits(game, seat, c.ids).filter((e) => TYPES[e.t].abilities.includes(c.ab));
   if (!us.length) return;
@@ -117,6 +118,125 @@ export function castStep(game, e, o) {
   game.events.push({ k: 'cast', ab: o.ab, id: e.id, owner: e.owner, x: e.x, y: e.y, tx: o.x, ty: o.y, r: A.radius });
   applyArea(game, e, A, o.x, o.y);
   K.nextOrder(e);
+}
+
+// ---------------------------------------------------------------- unit modes by type swap (3.10, milestone M5)
+//
+// Two TYPES entries linked by `mode: { to, time }` (the Outrigger and its anchored form). The switch is an order
+// { k: 'mode', dir, w } at the front of the queue: it starts the switch (e.modeUntil, the until-tick, shown on the
+// client; w marks the order that started it), waits `time` ticks (no move, no fire), then swaps e.t (health, shields
+// and supply are the same in both forms, so recount agrees) and e.T. dir: 1 deploy, -1 pack, 0 toggle; an order whose
+// direction is already the unit's form ends at once, so a queued Deploy behind a move never packs a unit that a
+// pack-first already switched. A deployed form (speed 0) behaves like Hold; an order it cannot carry out where it
+// stands gets a pack in front of it, and the order stays behind (game.js deployedOrder).
+
+/** unit type t is a deployed form (never trained; reached through its mobile form's mode) */
+export const isForm = (t) => TYPES[t].trainable === false;
+/** the switch of a unit now: null, or { to, at } (the form it switches to and the tick it gets there) */
+export const switching = (e) => (e.modeUntil ? { to: e.T.mode ? e.T.mode.to : e.t, at: e.modeUntil } : null);
+
+/**
+ * The form switch of a selection ({ t: 'cast', ab: 'mode', ids, dir?, q? }): every selected unit that has it.
+ * dir 1 (the card's Deploy) only switches mobile units, -1 (Pack) only deployed ones, absent toggles each. Without
+ * Queue it replaces the unit's orders (a switch the player ordered clears orders, 3.10); a unit already switching
+ * the asked way keeps going, one switching the other way stops where it is (the switch had not happened yet).
+ */
+function selfCmd(game, seat, c, A, q) {
+  if (A.effect.k !== 'mode') return;
+  const dir = c.dir === 1 || c.dir === -1 ? c.dir : 0;
+  for (const e of K.ownUnits(game, seat, c.ids)) {
+    const T = TYPES[e.t];
+    if (!T.abilities.includes(c.ab) || !T.mode || castBlock(game, seat, e, c.ab)) continue;
+    if (q) { if (e.orders.length < K.orderMax) e.orders.push({ k: 'mode', dir, w: 0 }); continue; }
+    const deployed = isForm(e.t);
+    const o0 = e.orders[0];
+    if (e.modeUntil && o0 && o0.k === 'mode') {
+      // mid-switch: toward the asked form, keep going; else stop the switch (and every order) where it stands
+      const toDeployed = isForm(T.mode.to);
+      if ((dir === 1 && toDeployed) || (dir === -1 && !toDeployed)) continue;
+      K.stopUnit(e);
+      continue;
+    }
+    if ((dir === 1 && deployed) || (dir === -1 && !deployed)) continue;
+    K.giveOrder(e, { k: 'mode', dir, w: 0 }, false);
+  }
+}
+
+/** one tick of a form switch (see the section comment); events are pushed here, inside the step */
+export function modeStep(game, e, o) {
+  const M = e.T.mode;
+  if (e.modeUntil && !o.w) e.modeUntil = 0; // left by an order list cleared elsewhere: start anew
+  if (!M || (o.dir === 1 && isForm(e.t)) || (o.dir === -1 && !isForm(e.t))) { K.nextOrder(e); return; }
+  if (!e.modeUntil) {
+    e.modeUntil = game.tick + Math.max(1, M.time);
+    o.w = 1;
+    e.target = 0;
+    game.events.push({ k: 'mode', id: e.id, owner: e.owner, x: e.x, y: e.y, t: e.t, to: M.to, at: e.modeUntil });
+    return;
+  }
+  if (game.tick < e.modeUntil) return;
+  e.modeUntil = 0;
+  const from = e.t;
+  K.swapType(game, e, M.to);
+  game.events.push({ k: 'mode', id: e.id, owner: e.owner, x: e.x, y: e.y, t: e.t, from, done: 1 });
+  K.nextOrder(e);
+}
+
+/** how near enemy flyers and ground units must be for the automatic switching (4.1): air within the anchored sight
+ *  (12 tiles), ground within 5, edge to edge */
+export const ANCHOR_AIR = tiles(12), ANCHOR_GROUND = tiles(5);
+/** a patrolling Outrigger packs this long after the last flyer left (docs/AUTOMATION.md 2.2) */
+export const PACK_AFTER = sec(3);
+
+/**
+ * [air, ground]: an armed enemy flyer within ANCHOR_AIR of e, an armed enemy ground unit (not a worker) within
+ * ANCHOR_GROUND. A unit's own reaction (as a unit acquires a target), the same for a player's and a computer's.
+ */
+export function anchorThreats(game, e) {
+  let air = false, ground = false;
+  K.forNear(game, e.x, e.y, ANCHOR_AIR, (o) => {
+    if ((air && ground) || o.dead || !o.orders || o.inside || !K.enemies(game, e.owner, o.owner)) return;
+    const T = TYPES[o.t];
+    if (!T.weapon || T.tags.includes('worker')) return;
+    const g = K.gap(e, o);
+    if (T.air) { if (g <= ANCHOR_AIR) air = true; } else if (g <= ANCHOR_GROUND) ground = true;
+  });
+  return [air, ground];
+}
+
+/**
+ * The Outrigger's automatic switching (4.1): with no orders and no target (game.js idle; never on Hold, which is an
+ * order), every AUTO_EVERY ticks staggered by id: a mobile unit anchors when enemy air is near and no enemy ground
+ * unit is close; an anchored one packs when enemy ground units are close and no flyer is near. True when a switch was
+ * queued.
+ */
+export function autoMode(game, e) {
+  if ((game.tick + e.id) % AUTO_EVERY !== 0 || e.target) return false;
+  const deployed = isForm(e.t);
+  const [air, ground] = anchorThreats(game, e);
+  if (deployed ? !(ground && !air) : !(air && !ground)) return false;
+  e.orders.push({ k: 'mode', dir: deployed ? -1 : 1, w: 0 });
+  return true;
+}
+
+/**
+ * A mobile Outrigger on patrol (docs/AUTOMATION.md 2.2): every AUTO_EVERY ticks, when flyers come (and no enemy ground
+ * unit is close) it stops and anchors, the patrol staying behind the switch. True when it did. o.aw: the last tick a
+ * flyer was near (the anchored form packs PACK_AFTER after it, anchoredPatrol).
+ */
+export function patrolAnchor(game, e, o) {
+  if ((game.tick + e.id) % AUTO_EVERY !== 0) return false;
+  const [air, ground] = anchorThreats(game, e);
+  if (!air || ground) return false;
+  o.aw = game.tick;
+  e.orders.unshift({ k: 'mode', dir: 1, w: 0 });
+  e.target = 0;
+  return true;
+}
+/** an anchored Outrigger whose order is a patrol: true while it stays anchored (a flyer near in the last PACK_AFTER) */
+export function anchoredPatrol(game, e, o) {
+  if (o.aw === undefined || (game.tick + e.id) % AUTO_EVERY === 0) { if (anchorThreats(game, e)[0]) o.aw = game.tick; else if (o.aw === undefined) o.aw = -PACK_AFTER; }
+  return game.tick - o.aw < PACK_AFTER;
 }
 
 /** the victims of an aimed spell: within A.radius (edge distance) of the point, by A.who, in id order */

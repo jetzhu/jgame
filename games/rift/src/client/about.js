@@ -23,16 +23,20 @@ for (const f of FACTION_IDS) {
   html += '<table><tr><th></th><th>Unit</th><th>Cost</th><th>Supply</th><th>HP</th><th>Armor</th><th>Attack</th><th>Range</th><th>Needs</th></tr>';
   for (const t of types.filter((x) => x.kind === 'unit')) {
     const w = t.weapon;
-    const atk = w ? `${w.dmg}${w.bonus ? ` (+${w.bonus.armored} armored)` : ''}${w.splash ? ' splash' : ''} / ${(w.cd / TPS).toFixed(1)}s · ${w.air && w.ground ? 'ground+air' : w.air ? 'air' : 'ground'}` : '—';
+    const bonus = w && w.bonus ? Object.entries(w.bonus).map(([k, v]) => `+${v} ${k}`).join(', ') : '';
+    const atk = w ? `${w.dmg}${bonus ? ` (${bonus})` : ''}${w.splash ? ' splash' : ''}${w.nova ? ' ring' : ''} / ${(w.cd / TPS).toFixed(1)}s · ${w.air && w.ground ? 'ground+air' : w.air ? 'air' : 'ground'}` : '—';
+    // a deployed form (Deep Tier M5) is reached from its mobile form, never trained
+    const mobile = t.trainable === false ? Object.values(TYPES).find((m) => m.mode && m.mode.to === t.id && m.trainable !== false) : null;
     const prod = Object.values(TYPES).find((b) => b.trains && b.trains.includes(t.id));
     // a caster's abilities (Deep Tier M4): the aimed spell with its key and energy, the automatic ones, the energy pool
     const abs = (t.abilities || []).map((ab) => {
       const A = ABILITIES[ab];
-      return `<b>${A.name}</b>${A.kind === 'point' ? ` (<kbd>${A.key}</kbd>, ${A.energy} energy)` : ' (automatic)'}: ${nb(A.desc)}`;
+      const name = A.kind === 'self' && t.mode ? t.mode.verb : A.name;
+      return `<b>${name}</b>${A.kind === 'point' ? ` (<kbd>${A.key}</kbd>, ${A.energy} energy)` : A.kind === 'self' ? ` (<kbd>${A.key}</kbd>, ${Math.round((t.mode.time * 10) / TPS) / 10} s)` : ' (automatic)'}: ${nb(A.desc)}`;
     });
     if (t.energy) abs.push(`Energy ${t.energy.max}, starts with ${t.energy.start}, +1 every ${(t.energy.every / TPS).toFixed(2).replace(/0$/, '')} s.`);
     const abLine = abs.length ? `<br><small class="abil">${abs.join('<br>')}</small>` : '';
-    html += `<tr><td><img src="${iconURL(t.id, COLOR[f], 48)}" alt=""></td><td><b>${t.name}</b>${t.air ? ' ✈' : ''}${t.deep ? DEEP : ''}<br><small>${descOf(t)}</small>${abLine}</td><td>${t.cost.ore}${t.cost.flux ? ` / ${t.cost.flux}` : ''}</td><td>${t.supply}</td><td>${t.hp}${t.shields ? ` +${t.shields} shields` : ''}</td><td>${t.armor}</td><td>${atk}</td><td>${w ? range(w.range) : ''}</td><td>${[prod ? prod.name : '', ...t.req.map((r) => TYPES[r].name)].filter(Boolean).join(', ')}</td></tr>`;
+    html += `<tr><td><img src="${iconURL(t.id, COLOR[f], 48)}" alt=""></td><td><b>${t.name}</b>${t.air ? ' ✈' : ''}${t.deep ? DEEP : ''}<br><small>${descOf(t)}</small>${abLine}</td><td>${t.cost.ore}${t.cost.flux ? ` / ${t.cost.flux}` : ''}</td><td>${t.supply}</td><td>${t.hp}${t.shields ? ` +${t.shields} shields` : ''}</td><td>${t.armor}</td><td>${atk}</td><td>${w ? range(w.range) : ''}</td><td>${mobile ? `${mobile.name}, anchored` : [prod ? prod.name : '', ...t.req.map((r) => TYPES[r].name)].filter(Boolean).join(', ')}</td></tr>`;
   }
   html += '</table><table><tr><th></th><th>Structure</th><th>Cost</th><th>HP</th><th>Size</th><th>Needs</th></tr>';
   for (const t of types.filter((x) => x.kind === 'building')) {

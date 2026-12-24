@@ -1362,10 +1362,12 @@ host that is several hours per run. Budget 2-4 runs per content milestone.
     the end of each list. Weapons III and Armor III hidden in Classic. `researchLock` takes its reason from
     `canResearch`. The changelog note.~~ All done in M3 (below).
   - M6: Bark Hide also gives the Sower +1 armour (add `t_sower` to its effect's `types`); Deep Roots, Swift Unfolding
-    and Fast Fuses come with their units (M6), Quick Anchors and Clinging Burrs with M5, Deep Chorus with M4; give
-    each a `desc` line, a `RESEARCH_ICON` and a place in the AI's `res` lists.
-  - M5: a unit with speed 0 never finishes a move or attack-move order (`stepToward` steps by 0, which resets
-    `stuck`); deployed forms must refuse or convert those orders.
+    and Fast Fuses come with their units (M6), ~~Quick Anchors and Clinging Burrs with M5~~ (done in M5: `desc`,
+    `RESEARCH_ICON`, Hard's `res` list once the unit is owned), Deep Chorus with M4; give each a `desc` line, a
+    `RESEARCH_ICON` and a place in the AI's `res` lists.
+  - ~~M5: a unit with speed 0 never finishes a move or attack-move order (`stepToward` steps by 0, which resets
+    `stuck`); deployed forms must refuse or convert those orders.~~ Done in M5: `deployedOrder` puts a pack in front
+    of every order a deployed form cannot carry out where it stands (tests in `utility.test.js`).
   - M7: `trainBlock` scans every entity per call, and the AI calls it for each limited or Deep Tier candidate (about
     30 times per think); count limited types once per think in `scan()`.
 - **M3 (2026-12-22): tier 3 and research.** Built:
@@ -1607,9 +1609,65 @@ host that is several hours per run. Budget 2-4 runs per content milestone.
     every-type roster (+18 to +24 %) and at it with the roster weighted like the computer's mix (`--casters 2`, median
     +15 %); `game8` shots +33 % from 16 more units, while the same scene with the Classic roster renders as fast as
     before (`game8-classic`, new). Both are open with the clash gate's method for M7 (`BACKLOG.md`).
-- Next: M5.
+- **M5 (2026-12-24): utility units.** Built:
+  - *Sim and data:* the Outrigger (`f_outrig`, Foundry, needs the Armory) and its anchored form (`f_outrig_d`,
+    `trainable: false`, `formCode` 1, speed 0), the Burrback (`t_burr`, Spawning Den, needs the Mutation Pool) and the
+    Carillon (`l_carillon`, Resonator), all with the plan's numbers (4.1-4.3), `deep: 2` and last in their producer's
+    list; Quick Anchors (`f_anchor`, Armory, needs the Foundry: `mode.time` 0.75 s) and Clinging Burrs (`t_cling`,
+    Mutation Pool: `weapon.onHit.airPct` 50). `u()` gives every unit a `mode` key (null), so the type objects keep
+    the Classic hidden classes. The form switch (3.10; `abilities.js`): the ability `mode` (kind `'self'`, slot 4,
+    key D) and the order `{k: 'mode', dir}` (order code 12): `e.modeUntil` (hashed, tag 0x311c) for `time` ticks
+    standing still, then `swapType` (`e.t`, hashed through `formCode`, and `e.T`), same health, shields and supply;
+    `mode` events. A deployed form behaves like Hold (`game.js` `deployedOrder`: fires only in reach, never chases or
+    leashes, pushes and is not pushed) and every order it cannot carry out where it stands gets a pack in front of
+    it with the rest of the queue kept; `attack` and `smart` take a target only the mobile form can hit
+    (`orderHits`). The Outrigger's automatic switching (`autoMode`, `anchorThreats`: armed enemy air within 12 tiles
+    and no armed enemy ground unit within 5, or the other way round), only with no orders and no target. Burrs
+    (`weapon.onHit`, `applySlow`: strongest wins) and the Ring (`weapon.nova`, `game.js` `ring`: id order, full within
+    1.5 tiles, half beyond, blast, workers half without the light bonus). Passives `anchor`, `burrs`, `ring` (kind
+    `'passive'`) are trait lines.
+  - *Automation (`AUTOMATION.md` 9, M5 row):* pack first for patrol and guard; a mobile Outrigger on patrol anchors
+    when flyers come (`patrolAnchor`), stays while one was near in the last 3 s (`anchoredPatrol`), then packs and
+    resumes the leg; status lines "Patrolling · anchoring (air)", "Patrolling · anchored (air)" and "... · packing".
+  - *Computer players (7.1):* `FX[f].util`, weight 30 while it has fewer than wanted (`utilWeight`, `UTIL`): the
+    Outrigger one per 4 supply of enemy flyers (at most 4, 25 % of the army), the Burrback one per 3 (at most 6,
+    30 %), the Carillon one per 10 supply of enemy light melee units (at most 4, 20 %); both forms count as one type
+    (`MOBILE`); `utility()` anchors on the sim's own test and packs 3 s after the last flyer; the army's idle loops
+    (sendHome, reinforcement, staging, defend's idle units, holdHome) pass deployed units over (`F.form`), Hard's
+    tactics leave deployed and switching units alone; Hard researches Quick Anchors and Clinging Burrs once it owns
+    the unit (`UNIT_RES`); never for a governed base. Easy never (it plays Classic).
+  - *Client:* the Deploy slot (`card.js` `modeSlot`: "Anchor" or "Pack", D, Shift or Queue queues, the icon of the
+    form it switches to with a turning-arrows badge), holding D or hovering or holding the button shows each selected
+    mobile unit's anchored reach dashed (`play.js` `deployPeek`, `render.js`), Alt adds the rings of every anchored
+    unit in sight, a switch draws a filling steel ring (`casting.js`) and "Anchoring: 1 s" on the cards (`hud.js`),
+    unit descriptions and research texts, the How to play unit reference (anchored form "Needs: Outrigger,
+    anchored") and a controls row. Art (`art-units.js`): a long tracked crane cab with folded legs and drum, the
+    anchored rig on four splayed legs with a raised four-barrel flak drum, a round Burrback studded with seed burrs
+    and a tail club, a three-legged Carillon with a pearl dome and three crystal bells; effects `flak`, `burr` (a
+    cached tumbling seed), `chime` (cached gold rings out to the nova radius), the switch's dust. Gallery scenes
+    `utility`, `utility-far`, `utility-live`.
+  - *Tooling:* `aimatch` prints a utility table (trained in seat-games reaching 10 minutes, share of army value from
+    6:00, the Outrigger's anchorings); `stress.mjs --utility N` (the weighted M5 run is `--casters 2 --utility 3`).
+  - *Tests:* `utility.test.js` (13), the M5 determinism fight, a resume with switches, the switch relayed by
+    `RoomHub`, two `ai-micro` cases, research slots, the blast list; e2e "deploy by keyboard and mouse" and "touch:
+    deploy" on a phone (both orientations) and an iPad.
+  - *Gates* (`BALANCE.md` 15, `TEST_PLAN.md` "M5 results"): Classic identical (362 `aimatch --hash` games, 26
+    Chapter 1 battles, `campaignsim odds`, `cmp` against `5a52fc3`); Normal vs Normal 54, 49, 49 % (met), with **Glass
+    Verge Thornkin-Lumen 13 points further from 50 % than Classic over 96 games (gate 10, not met by 3)**; the
+    first version (the Carillon against every light ground unit) cost Normal Lumen 20 points and was changed to the
+    plan's light-melee rule and one per 10; Hard vs Hard every cell as in the M4 review (6 of 18 outside, the open M4
+    item; Hard trains no utility unit there); Hard vs Normal 90 % (94, 88, 89); Easy unchanged; **Carillon trained
+    in 62 % of Normal Lumen games against Thornkin reaching 10 minutes, 1 % of the army value** (met); raid lab 625
+    of 648 in both settings. **The named small-map Hard Thornkin item** (`BACKLOG.md`): Burrbacks against kiting
+    armies and a 6 s Seared measured, neither helps (`BALANCE.md` 15); left for M6. Performance: 8 Hard computers
+    +11 % (gate 15 %), worst minute +14 % (gate 20 %); **the forced clash with the M5 weighted roster +18 to +25 %
+    (gate 15 %; M4's weighted roster +12 to +20 % in the same rounds)**, open with the clash gate for M7; Classic
+    within noise. Shots: the Classic scenes within the noise of a busy host.
+  - *Names (13):* checked from knowledge (the web search was unavailable); no collision found, no rename.
+- Next: M6.
 
-**Tooling added in M0-M4:** `aimatch --hash`; `aimatch --set` for `ABILITIES.x.y=`, `UPGRADES.x.y=` and
+**Tooling added in M0-M5:** `aimatch --hash`; the `aimatch` caster and utility tables; `stress.mjs --casters` and
+`--utility`; `aimatch --set` for `ABILITIES.x.y=`, `UPGRADES.x.y=` and
 `ZONES.x.y=`; `aimatch -v` prints casts per player, affordable casts per caster and units by type at minutes 8, 12
 and 16; `scripts/stress.mjs`; `npm run shots` gallery scenes for the new units, markers, zones and statuses, and a
 capital next to structures (scale check).
@@ -1753,6 +1811,15 @@ do-not-copy list appears. The M4 review renamed the Grafter's aura from Quickeni
 Fantasy XII system, to Sapflow (internal id `quicken` unchanged); it found no other collision among the M4 names, and
 Brace, the closest to a known damage-reduction area, works differently (a timed status that halves blast damage only
 and slows).
+
+**M5 review (2026-12-24).** The names built in M5 are Outrigger, Burrback, Carillon (units), Anchor and Pack (the
+switch's two verbs), Self-anchoring, Burrs and Ring (passives), Quick Anchors and Clinging Burrs (research). The
+web search tool was unavailable for this pass (usage limit), so the check is from knowledge only and the per-name
+search of revision 2 stands: none of them is a unit, ability or research name in the reference games above. The
+nearest echoes are generic: deploy/undeploy modes and a slowing attack are genre mechanics (13, first paragraph), and
+the Outrigger is deliberately the opposite of a siege mode (anchoring gives up all ground fire for anti-air only).
+"Clinging Burrs" is a plain description, not a known upgrade name. No rename needed; a web check per name stays on
+the list for the M7 review (`BACKLOG.md`).
 
 ---
 

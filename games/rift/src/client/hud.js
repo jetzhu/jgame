@@ -43,9 +43,9 @@ export const DESC = {
   l_hub: 'Main base. Forms Motes; workers drop off resources here. +15 supply.',
   f_supply: '+10 supply.', t_supply: '+10 supply.', l_supply: '+10 supply.',
   f_extract: 'Build on a flux vent so workers can gather flux.', t_extract: 'Build on a flux vent so workers can gather flux.', l_extract: 'Build on a flux vent so workers can gather flux.',
-  f_barracks: 'Trains Riflemen and Grenadiers (in Deep Tier also Fitters, once an Armory stands).', f_armory: 'Researches weapon and armor upgrades (in Deep Tier also Long Barrels and Afterburners). Unlocks Grenadiers (in Deep Tier also Fitters).', f_foundry: 'Builds Walkers.', f_airstrip: 'Builds Hawks.', f_turret: 'Defensive tower that hits ground and air.',
-  t_den: 'Spawns Skitters and Spitters (in Deep Tier also Grafters, once a Mutation Pool stands).', t_pool: 'Evolves weapon and carapace upgrades (in Deep Tier also Wing Membranes). Unlocks Spitters (in Deep Tier also Grafters).', t_pit: 'Grows Thrashers.', t_spire: 'Grows Wasps.', t_spine: 'Defensive spine that hits ground and air. Regenerates.',
-  l_sanctum: 'Forms Wardens and Lancers (in Deep Tier also Cantors, once an Archive stands).', l_archive: 'Researches weapon and shield upgrades (in Deep Tier also Resonant Shields and Deep Chorus). Unlocks Lancers (in Deep Tier also Cantors).', l_resonator: 'Forms Striders.', l_skyloom: 'Forms Gliders.', l_obelisk: 'Defensive obelisk that hits ground and air.',
+  f_barracks: 'Trains Riflemen and Grenadiers (in Deep Tier also Fitters, once an Armory stands).', f_armory: 'Researches weapon and armor upgrades (in Deep Tier also Long Barrels, Afterburners and Quick Anchors). Unlocks Grenadiers (in Deep Tier also Fitters and Outriggers).', f_foundry: 'Builds Walkers (in Deep Tier also Outriggers, once an Armory stands).', f_airstrip: 'Builds Hawks.', f_turret: 'Defensive tower that hits ground and air.',
+  t_den: 'Spawns Skitters and Spitters (in Deep Tier also Grafters and Burrbacks, once a Mutation Pool stands).', t_pool: 'Evolves weapon and carapace upgrades (in Deep Tier also Wing Membranes and Clinging Burrs). Unlocks Spitters (in Deep Tier also Grafters and Burrbacks).', t_pit: 'Grows Thrashers.', t_spire: 'Grows Wasps.', t_spine: 'Defensive spine that hits ground and air. Regenerates.',
+  l_sanctum: 'Forms Wardens and Lancers (in Deep Tier also Cantors, once an Archive stands).', l_archive: 'Researches weapon and shield upgrades (in Deep Tier also Resonant Shields and Deep Chorus). Unlocks Lancers (in Deep Tier also Cantors).', l_resonator: 'Forms Striders (in Deep Tier also Carillons).', l_skyloom: 'Forms Gliders.', l_obelisk: 'Defensive obelisk that hits ground and air.',
   // Deep Tier (docs/ADVANCED.md 4): the tier-3 structures; the Crane Hall builds Dockbarges in a later update
   f_crane: 'Deep Tier. Heavy fabrication hall: unlocks Weapons and Armor III at the Armory.',
   t_taproot: 'Deep Tier. Old roots grown down to deep flux: unlocks Weapons and Carapace III, evolves Bark Hide. Regenerates.',
@@ -55,6 +55,11 @@ export const DESC = {
   f_fitter: 'Deep Tier. Field fitter with a welding rig and a crane arm: Brace (Q) halves blast damage in an area.',
   t_grafter: 'Deep Tier. Gardener-beast: Rotsap (Q) softens enemy armor and spoils their repairs. Regenerates.',
   l_cantor: 'Deep Tier. Crystal singer: Shatter Tone (Q) cracks enemies so they cannot heal.',
+  // Deep Tier utility units (4.1-4.3, milestone M5)
+  f_outrig: 'Deep Tier. Crane tractor with a light gun against ground units. Anchor (D) turns it into a flak battery against flyers.',
+  f_outrig_d: 'Deep Tier. Anchored Outrigger: flak that splashes flyers, bonus against armored ones. It cannot shoot ground or move; Pack (D).',
+  t_burr: 'Deep Tier. Quick beast that flicks hooked burrs at ground and air units, slowing them. Regenerates.',
+  l_carillon: 'Deep Tier. Squat bell walker: every hit rings out round it, striking every enemy ground unit nearby.',
 };
 /** the statuses on an entity now with seconds left, for the info card: [[name, seconds]] (docs/ADVANCED.md 3.6).
  *  Mending is left out (3.6 "shown as: none"): it comes from an aura and is renewed every half second, so its
@@ -79,8 +84,15 @@ export function armorHTML(game, e) {
 }
 /** the M4 part of an entity's signature (energy, ready ticks, wind-up, statuses): '' for everything without them */
 export function abilitySig(e, game) {
-  if (!e.en && !e.ready && !e.castAt && !e.slowUntil && !e.braceUntil && !e.rotUntil && !e.searUntil) return '';
-  return `${e.en}:${e.ready ? Object.values(e.ready).map((t) => Math.max(0, Math.ceil((t - game.tick) / TPS))).join(',') : ''}:${e.castAt ? 1 : 0}:${statusList(e, game).map((s) => s.join('')).join(',')}`;
+  if (!e.en && !e.ready && !e.castAt && !e.slowUntil && !e.braceUntil && !e.rotUntil && !e.searUntil && !e.modeUntil) return '';
+  return `${e.en}:${e.ready ? Object.values(e.ready).map((t) => Math.max(0, Math.ceil((t - game.tick) / TPS))).join(',') : ''}:${e.castAt ? 1 : 0}:${statusList(e, game).map((s) => s.join('')).join(',')}:${e.modeUntil ? Math.ceil((e.modeUntil - game.tick) / TPS) : ''}`;
+}
+/** a form switch in progress (Deep Tier M5): "Anchoring: 2 s" / "Packing: 1 s", or '' */
+export function switchLine(e, game) {
+  if (!e.modeUntil || !TYPES[e.t].mode) return '';
+  const to = TYPES[TYPES[e.t].mode.to];
+  const verb = to.trainable === false ? `${TYPES[e.t].mode.verb.replace(/e$/, '')}ing` : 'Packing';
+  return `${verb}: ${Math.max(1, Math.ceil((e.modeUntil - game.tick) / TPS))} s`;
 }
 
 /** the research of a seat that changed this type (docs/ADVANCED.md 3.1): names, for the info card */
@@ -157,6 +169,8 @@ export function entityCardHTML(e, game, seat, { queue = false, portrait = 96 } =
     // Deep Tier casters (docs/ADVANCED.md 3.4, 8.1): energy for own units, the automatic abilities as trait lines, and
     // the statuses on anything seen
     if (E.energy && e.owner === seat) html += `<div class="stat energy">Energy <b>${e.en}</b> / ${E.energy.max}${e.castAt ? ' · casting' : ''}</div>`;
+    const sw = switchLine(e, game);
+    if (sw) html += `<div class="stat energy">${sw}</div>`;
     const traits = traitsOf(e.t);
     for (const A of traits) html += `<div class="stat trait" title="${esc(A.desc)}"><b>${A.name}</b>: ${esc(A.desc)}</div>`;
     const sts = statusList(e, game);

@@ -34,7 +34,7 @@ import { TILE, TPS, isqrt, dist2, clamp, sec, tiles } from './math.js';
 import { TYPES, FACTIONS } from './data.js';
 import { nearestWalkable, INF } from './path.js';
 import { committed, committedNow, earmarks, ledgerView, govRepairOk } from './gov.js';
-import { healAbility, supportScan, wounded } from './abilities.js';
+import { healAbility, supportScan, wounded, patrolAnchor } from './abilities.js';
 
 /** route points per patrol (2.1) */
 export const ROUTE_MAX = 8;
@@ -458,6 +458,8 @@ export function patrolStep(game, e, o) {
     }
     if (o.s === 1) o.s = o.ex ? 2 : 0;
   }
+  // a mobile Outrigger stops and anchors when flyers come (2.2; the anchored form packs 3 s after they left, game.js)
+  if (e.T.mode && e.T.mode.auto && patrolAnchor(game, e, o)) return;
   if (armed) {
     const returning = o.s === 2;
     const leash = tiles(e.T.sight + PATROL.leash);
