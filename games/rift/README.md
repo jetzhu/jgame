@@ -18,10 +18,15 @@ All factions, units, art, maps and sounds are original.
 always been, the default) or Deep Tier, a third tier that grows over the next updates. So far it adds a tier-3
 structure per faction (Crane Hall, Taproot, Lens Garden), Weapons and Armor III, and six research items that improve
 existing units (Long Barrels, Afterburners, Wing Membranes, Bark Hide, Resonant Shields, Skysail Facets), on a second
-build page (Advanced, key V). Easy computers always play Classic; the campaign stays Classic. The host picks it in
+build page (Advanced, key V), and one support caster per faction (Fitter, Grafter, Cantor) with energy, an aimed
+spell (key Q: Brace, Rotsap, Shatter Tone; on touch tap the spell, tap a point for the ring, tap inside it to cast)
+and an ability that works by itself (Weld, Quickening, Refrain), plus the research Deep Chorus. Easy computers always
+play Classic; the campaign stays Classic. The host picks it in
 the lobby, the public games list tags Deep Tier rooms, and the pause menu and result screen name the setting.
 *Changelog (Deep Tier M3):* the Tech control is shown to everyone. The server has accepted a Deep Tier room from any
-host since the foundations (M1), when it changed nothing; it now brings the content above.
+host since the foundations (M1), when it changed nothing; it now brings the content above. *Changelog (Deep Tier
+M4):* the three casters, their statuses (Braced, Rotted, Seared, Mending) and the cast controls for mouse, keyboard and
+touch; Normal and Hard computers train casters and cast only at what their own units see.
 
 **Patrol and Guard** (both tech settings, every faction): select units, press **P** (or the Patrol button; on touch,
 tap it) and click a point; hold Shift (Queue on touch) to add up to 8 points. Patrols walk back and forth or round a
@@ -84,7 +89,8 @@ Docs: [requirements](docs/REQUIREMENTS.md) · [design](docs/DESIGN.md) (architec
 AI, protocol, campaign modules) · [campaign design](docs/CAMPAIGN.md) (story, rules, battles, balance) ·
 [faction balance](docs/BALANCE.md) (skirmish win rates, every changed number and why) ·
 [test plan](docs/TEST_PLAN.md) · [backlog](docs/BACKLOG.md) · [Deep Tier plan](docs/ADVANCED.md) (advanced units,
-abilities and tier 3 behind a Classic / Deep Tier setting; M0-M3 done: foundations, Hard tactics, tier 3 and research) ·
+abilities and tier 3 behind a Classic / Deep Tier setting; M0-M4 done: foundations, Hard tactics, tier 3 and research,
+casters and abilities) ·
 [automation plan](docs/AUTOMATION.md) (patrol, guard, base Autonomy; A1 Patrol and Guard, A2 Upkeep and A3 Defend done).
 
 ## Layout
@@ -93,7 +99,8 @@ abilities and tier 3 behind a Classic / Deep Tier setting; M0-M3 done: foundatio
 src/sim/       the deterministic simulation (pure, integer-only, runs in browser and Node)
   game.js      createGame / applyCommand / step / hashGame: rules, orders, combat, economy, construction
   data.js      factions, units, structures, upgrades (all balance numbers; Deep Tier fields, inert in Classic)
-  abilities.js Deep Tier abilities: castBlock (why a cast is refused); a skeleton until M4
+  abilities.js Deep Tier abilities (M4): the cast command and order (smart cast, wind-up, castBlock reasons), statuses
+               (Braced, Rotted, Seared, Slowed, Mending), energy, automatic abilities and auras, the casters' patrol scan
   auto.js      automation (docs/AUTOMATION.md): Patrol and Guard orders, route records, leash, point budget,
                Engineer auto-repair
   gov.js       Base Autonomy (docs/AUTOMATION.md 5): Upkeep and Defend governors, base funds (earmark ledgers),
@@ -114,7 +121,8 @@ src/client/    browser UI: main.js (screens, lobby), play.js (input, camera, loo
                terrain*.js / art*.js / fx*.js (procedural art: ground, units+structures+icons, effects),
                hud.js (minimap, panel, command card), vision.js (fog), session.js (local + lockstep net, resume),
                audio.js, gallery.js (debug art scenes), card.js (command card slots, the Salvage plan, the Rift Pulse button),
-               routes.js (patrol routes, guard tethers, status lines), govview.js / govart.js (Base Autonomy texts,
+               routes.js (patrol routes, guard tethers, status lines), casting.js (Deep Tier status overlays, cast
+               wind-up rings, the aim of an armed spell), govview.js / govart.js (Base Autonomy texts,
                top-bar tag, settings; cached badges and cog pips), wallin.js (the wall-in warning and walled-in tip floods), ranges.js (range and sight rings, their
                settings), palette.js (player colour checks: OKLab, colour blindness, faction accents)
                campaign: campaign.js (controller), campaign-flow.js (its pure parts), starmap.js (star map, target

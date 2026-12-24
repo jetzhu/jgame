@@ -143,7 +143,9 @@ systemd unit, a `services.txt` line with a health URL, a Caddy `handle_path` rou
 - Deep Tier (plan and milestones: `docs/ADVANCED.md`) is behind `setup.tech === 'deep'`; Classic must hash exactly as
   before (recorded hashes, `aimatch --hash`). Read numbers through the entity's effective type `e.T` (non-enumerable,
   rebuilt from research by `refreshTypes`), not `TYPES[e.t]`; mix new hashed state in with `mixIf` (only when
-  non-zero). Abilities live in `src/sim/abilities.js`. Deep Tier types and research carry `deep` and go at the end of
+  non-zero). Abilities live in `src/sim/abilities.js` (since M4: the `cast` command and order, statuses, energy,
+  automatic abilities and auras; `ABILITIES`/`STATUSES` in `data.js`); the client's **`src/client/casting.js`** draws
+  statuses, wind-up rings and the aim (cached sprites), `card.js` `abilitySlots` the spell buttons. Deep Tier types and research carry `deep` and go at the end of
   every `builds`/`trains`/`UPGRADES` list, so Classic card slots and keys never move.
 - Computer players (`src/sim/ai.js`) run inside the sim and issue ordinary commands, so they cost nothing online and
   can take over a leaver's seat via the system command `[-1, {t:'ai', seat, level}]`. Balance is checked with

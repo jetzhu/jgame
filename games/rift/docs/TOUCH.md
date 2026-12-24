@@ -487,6 +487,16 @@ Touch has no hover cursor, so the confirmation must come after the tap:
   starts a new route. A ninth point is refused with "A patrol route has at most 8 points". The tap's mark sits on
   the centre of the tile the point goes to (the sim moves it to the nearest walkable tile centre), not under the
   finger. If the first tap is refused (the point budget), the following taps add nothing; tap a new first point.
+- **Aimed spells (Deep Tier M4, `ADVANCED.md` 8.3)** have their own **two-step state**, always on: tap the spell's
+  button (Brace, Rotsap or Shatter Tone: slot 5, Q) and the mode bar reads "Brace: tap a point" with ✕. The **first
+  tap places the area ring**, with a ring on each unit it would affect and the chosen caster's casting range; the
+  mode bar then reads "Brace: tap inside the ring to cast". A **second tap inside the ring** (the area, but never less
+  than 22 px round its centre, half a 44 px target, `castTapRadius`) casts at the ring's centre; a tap outside
+  **moves the ring**. ✕, Cancel on the rail, a second tap on the button or a two-finger tap cancel. With Queue on the
+  mode stays armed after a cast and the next ring starts fresh. The minimap takes a point cast in one tap. It does
+  not use Confirm orders (3.5): that gate is a setting, off by default, with a 40 px radius. Casts cost energy, not
+  resources, so they are not costly buttons (3.4); the second tap is the guard. With a mouse the mode bar shows too
+  ("Brace: click a point"); one left click casts, and Esc or a right click cancels (never a smart order).
 - **No hold with a mode armed** (2.3), so a careful finger that rests on the target still gives one order on release.
 - **Queue is always visible.** While Queue is on and no mode is armed, the mode bar reads "Queue on: orders line
   up" with ✕ (which turns Queue off). While a mode is armed with Queue on, the mode bar adds "· Queue". The rail
@@ -528,7 +538,8 @@ There is a setting in the pause menu: **Controls → Confirm orders** (off by de
 
 - When it is on, the first order tap shows a dashed marker with the verb icon. A second tap within 40 px and 2.5 s
   commits the order. A tap elsewhere moves the marker, and Clear drops it.
-- It applies to smart orders and armed modes, not to selection.
+- It applies to smart orders and armed modes, not to selection, and not to an aimed spell, which always takes its
+  own two taps (3.3).
 
 ### 3.6 No undo
 
@@ -596,6 +607,11 @@ are one tap away: Stop on the card, Clear on the rail, or a new order.
   (the top-right corner is a locked button's lock, the bottom-right its cost), and the tooltip (a hold
   on touch) says exactly what changes ("Riflemen reach 5.5 tiles (from 5)"). A locked research gives the sim's own
   reason on a tap ("Requires Crane Hall").
+- **Spell buttons** (Deep Tier M4, `ADVANCED.md` 8.1): a caster's aimed spell sits in slot 5 (Q) with its energy cost
+  in blue where flux sits; while no selected caster can cast, a dark sweep fills the button with the seconds still
+  to wait, and a tap gives the sim's own reason ("Needs 75 energy (40)"). A selection with any worker shows the
+  worker card and no spell. Automatic abilities have no button: they are trait lines in the info and hold cards
+  ("Weld: ..."), with the caster's energy ("Energy 75 / 150") and the statuses on the unit ("Braced 8 s").
 
 ### 4.3 Info card and hold card
 

@@ -664,3 +664,140 @@ needs a few minutes to stand up. **Upper bound** (`--sup 20`, a 20-supply raid a
 **Timelines** (the lab without the raid): producer 141-172 s, first garrison unit 154-191 s, first tower 171-199 s, 22
 workers 211-236 s, a full garrison at 275-279 s for Thornkin and Lumen (12 Skitters, 6 Wardens) and 396-401 s for
 Forge (12 Riflemen, 18 s each); then the base holds at most 100 ore.
+
+## 14. Casters and abilities (ADVANCED.md M4, 2026-12-23)
+
+M4 adds one support caster per faction (Fitter, Grafter, Cantor), their six abilities, the statuses and Deep Chorus
+(`ADVANCED.md` 4.1-4.3, 7.1). Classic is unchanged: the 362 `aimatch --hash` games, the Chapter 1 battles and a
+`campaignsim odds` sample print the same as before M4 (`TEST_PLAN.md` "M4 results"). Every run below is
+`--tech deep --maps two`, nice, `--jobs 2`, against the Classic baseline of section 8.
+
+**First version (the plan's numbers, the computer training about one caster per 8 army supply, at most 3, for every
+enemy).** Normal vs Normal, seeds 1-24, 864 games: Forge-Thornkin 174-109 (5) **61 %**, Forge-Lumen 178-110 **62 %**,
+Thornkin-Lumen 115-171 (2) **40 %** (baseline 58, 48, 55). Forge vs Lumen on Tallow Drift 81 %, on Pale Ford 73 %;
+Thornkin vs Lumen on Glass Verge 29 %. **Not met:** Forge-Lumen and Thornkin-Lumen moved by 14 and 15 points.
+
+**What moved it** (scratch runs of 48 games per cell, both seat orders, seeds 1-24, one change at a time; a 48-game
+cell moves by about 7 points from noise alone, so only large or repeated effects were acted on):
+
+| Run | Cell | First faction's share |
+|---|---|---|
+| first version | Ember Basin Forge-Lumen (Cantor 75/100) | 73 % |
+| no Cantor / no Fitter | same | 54 % / 69 % |
+| Cantor 75/50 / 75/75 | same | 54 % / 54 % |
+| Shatter Tone off, Refrain off, Refrain 25, Shatter Tone 20 damage | same | 73, 77, 65, 69 % (the spells barely matter) |
+| Cantor 75/50 | Ashen Crossing Thornkin-Lumen | 15 % (base 46 %): too cheap |
+| no Grafter / no Cantor | Kettle Yard Thornkin-Lumen (first version 35 %) | 71 % / 29 % |
+| Quickening 4 hp/s, Quickening 5 tiles, Grafter 75/25, Grafter 140 or 200 health | same | 46, 35, 48, 40, 27 % (noise) |
+| casters without the computer's support moves (an army unit like the others) | same | 50 % |
+| Brace off / Brace 5 s | Tallow Drift Forge-Lumen (81 %) | 69 % / 75 % |
+| at most 2 casters, one per 10 supply: Brace off / Brace energy 100 / Brace radius 1 tile | Forge-Lumen, all six maps, seeds 1-8 (96 games) | 35 / 57 / **52 %** (57 % with the plan's Brace) |
+| at most 2 casters, Brace 1 tile, Cantor 75/75 (second full run: Normal 56, 59, 49 %, Tallow Drift Forge-Lumen 85 %): no Cantor | Tallow Drift Forge-Lumen | 67 % |
+
+Three causes: a caster costs a fighter's supply, and the computer trained 3 of them in every game, against enemies
+where they had nothing to do (a Cantor's Shatter Tone against Forge, which neither regenerates nor has shields; a
+Fitter's Brace against Thornkin, which have no blast weapon), so a faction's casters often cost it more than they
+gave; and Brace over 1.5 tiles halved the Strider's blast for most of a Forge army.
+
+**Hard** (third and later runs, Hard vs Hard seeds 1-24 and 288-game samples): with the plan's caster rule Hard
+went Forge-Thornkin 30 %, Forge-Lumen 69 %, Thornkin-Lumen 26 % (M3: 49, 66, 51 %; 13 of 18 cells outside 30-70 %).
+Hard's aimed casts (every think, at the best point) make each spell count far more than Normal's (one per 8 s):
+
+| Run (Hard vs Hard) | Sample | First faction's share |
+|---|---|---|
+| Rotsap off / Quickening off / Grafter 0 / Fitter 0 | Tallow Drift Forge-Thornkin (15 %) | 23 / 33 / 33 / 19 % |
+| Shatter Tone off / its 10 damage off / 5 damage / Refrain off | Tallow Drift Thornkin-Lumen (21 %) | 58 / 46 / 35 / 29 % |
+| Brace off / Weld off / Brace 5 s / Brace energy 100 | Tallow Drift Forge-Lumen (90 %; 85 % in M3) | 67 / 83 / 88 / 83 % |
+| no Cantor / no Grafter / neither | Thornkin-Lumen, six maps, seeds 1-8 (26 %) | 40 / 39 / **47 %** |
+| no Grafter / no Fitter / neither / Quickening 1 hp/s | Forge-Thornkin, six maps, seeds 1-8 (29 %) | 31 / 33 / **56** / 37 % |
+| casters without the computer's support moves | Forge-Thornkin, six maps, seeds 1-8 | 35 % |
+
+A Hard Grafter against Lumen (armour 1: Rotsap takes it to 0, and Lumen damage lands on shields first) and a Fitter
+against Thornkin (no blast weapon, so no Brace) cost their own army 7-25 points; so Hard trains a caster only for its
+aimed spell and only where that spell has a target. Normal, with the same strict rule, swung the other way
+(Thornkin-Lumen 65 %, Tallow Drift 77 %, fourth full run): its rare casts make the Cantor weaker, and a Normal
+Thornkin without Grafters is the stronger army. Normal keeps the coarse reading below, which held its balance.
+
+**Changes** (all measured, none by hand):
+
+| Number | Plan | Now | Why |
+|---|---|---|---|
+| Cantor cost | 75 ore, 100 flux | 75 ore, **75 flux** | first version: Ember Basin Forge-Lumen (Normal) 73 % → 54 % |
+| Brace radius | 1.5 tiles | **1 tile** | Normal Forge-Lumen 57 % → 52 % (96 games): halved blast for 3-4 units, not a whole army |
+| Quickening | +2 health per second | **+1** | Hard Forge-Thornkin 29 % → 37 % (288 games) |
+| Computer casters | about 1 per 8 army supply, at most 3, scaled by the enemy mix | **1 per 10 army supply, at most 2**, scaled by `casterUse` (the share of the enemy's army the aimed spell works on: under 20 % no caster, under 50 % one) | the plan's count: Normal Forge-Lumen 62 %, Thornkin-Lumen 40 %; at most 2 without the scale: Tallow Drift Forge-Lumen 85 % |
+| `casterUse` | | Normal: the armoured tag for Rotsap, Weld's work (own machines), one caster before it sees an army; **Hard (strict)**: 2+ armour or a machine for Rotsap, aimed spells only, none without an enemy army | Hard Thornkin-Lumen 26 % → 40 %, Forge-Thornkin 30 % → 42 %; Normal unchanged |
+
+**Gate: Normal vs Normal, final code** (`--all normal --mixed --seeds 1-24`, 864 games; Classic baseline of section
+4 in brackets):
+
+| Map | Forge vs Thornkin | Forge vs Lumen | Thornkin vs Lumen |
+|---|---|---|---|
+| Ember Basin | 25-23 **52 %** (67) | 24-24 **50 %** (48) | 18-30 **38 %** (62) |
+| Ashen Crossing | 27-15 (6) **64 %** (51) | 17-31 **35 %** (48) | 19-26 (3) **42 %** (51) |
+| Kettle Yard | 28-20 **58 %** (42) | 16-32 **33 %** (21) | 24-24 **50 %** (58) |
+| Tallow Drift | 29-19 **60 %** (71) | 31-17 **65 %** (56) | 33-15 **69 %** (62) |
+| Pale Ford | 21-27 **44 %** (58) | 25-23 **52 %** (56) | 22-26 **46 %** (46) |
+| Glass Verge | 21-27 **44 %** (58) | 29-19 **60 %** (56) | 16-32 **33 %** (50) |
+| all six | 151-131 (6) **54 %** (58) | 142-146 **49 %** (48) | 132-153 (3) **46 %** (55) |
+
+- Every pairing total inside 40-60 %; no winning total up by more than 2 points (the largest share is Lumen's 54 %
+  over Thornkin; the baseline's largest, Forge over Thornkin 58 %, is now 54 %). **Met.**
+- Cells outside 35-65 %: 3 (Kettle Yard Forge-Lumen 33 %, 21 % in the baseline; Tallow Drift Thornkin-Lumen 69 %;
+  Glass Verge Thornkin-Lumen 33 %); baseline 3, so at most 4. **Met.** No cell newly outside 25-75 %. **Met.**
+- More than 10 points further from 50 % than the baseline at 48 games: Ashen Crossing Forge-Thornkin (64 %, 13
+  further), Ashen Crossing Forge-Lumen (35 %, 13), Glass Verge Thornkin-Lumen (33 %, 17). Their seeds 25-48: Forge
+  30-13 (5), Forge 24-22 (2), Thornkin 24-24; over seeds 1-48 **67 %, 44 % and 42 %** against Classic's 61, 53 and
+  51 % over the same seeds (section 10.1): 6, 3 and 7 points further. **Met** at 96 games; at 48 games these are
+  the noise of a cell (about 7 points).
+- Timeouts 9 of 864 (1.0 %); average length 11:24 (Pale Ford) to 12:51 (Ashen Crossing). **Met.**
+- **Casters trained** in 1,517 of 1,702 seat-games that reached 10 minutes (**89 %**; gate 60 %). A Lumen computer
+  against Forge trains a Cantor in 100 of 285 (only while Forge has no army at all); every other pairing 279-287 of
+  279-287.
+- **Normal's casts** (each spell at least once per game where its caster lives 2 minutes, `aimatch -v`): Rotsap 569
+  of 576, Shatter Tone 287 of 287, Brace 285 of 575: 285 of 285 against Lumen (the Strider is the blast weapon Brace
+  answers) and 0 against Thornkin, which have none (Normal's rule asks for one; that Fitter only welds). **Met**
+  where the spell applies. Normal casts 2,603 of the 7,009 casts its casters could afford (37 %; at most one per 8 s
+  by design).
+- Tier-3 adoption, Normal, games over 14 minutes: tier 3 92 %, W/A III 85 % (64x64 87 / 80 %, 96x96 97 / 89 %).
+
+**Gate: Hard vs Hard, final code** (`--all hard --mixed --seeds 1-24`, 864 games; M3 Deep Tier in brackets):
+
+| Map | Forge vs Thornkin | Forge vs Lumen | Thornkin vs Lumen |
+|---|---|---|---|
+| Ember Basin | 19-29 **40 %** (48) | 28-20 **58 %** (60) | 11-37 **23 %** (53) |
+| Ashen Crossing | 24-23 (1) **51 %** (64) | 27-21 **56 %** (65) | 27-18 (3) **60 %** (52) |
+| Kettle Yard | 21-27 **44 %** (50) | 35-12 (1) **74 %** (65) | 20-28 **42 %** (46) |
+| Tallow Drift | 12-36 **25 %** (46) | 43-5 **90 %** (85) | 10-38 **21 %** (50) |
+| Pale Ford | 13-35 **27 %** (19) | 31-17 **65 %** (56) | 15-33 **31 %** (46) |
+| Glass Verge | 32-16 **67 %** (71) | 30-18 **63 %** (65) | 31-17 **65 %** (60) |
+| all six | 121-166 (1) **42 %** (49) | 194-93 (1) **68 %** (66) | 114-171 (3) **40 %** (51) |
+
+- Every pairing total within 30-70 %. **Met.**
+- Cells outside 30-70 %: **6 of 18** (gate 5): Tallow Drift Forge-Lumen 90 % and Pale Ford Forge-Thornkin 27 % (both
+  outside since M2), Tallow Drift Forge-Thornkin 25 %, Tallow Drift Thornkin-Lumen 21 %, Ember Basin Thornkin-Lumen
+  23 %, Kettle Yard Forge-Lumen 74 %. **Not met by one cell** (M3: 3). Hard Lumen's Shatter Tone against Thornkin on
+  the two smallest maps is the clearest cause (its 10 damage alone was worth 25 points on Tallow Drift); taking the
+  damage down to 5 lifted Hard Thornkin there to 35 % but cost the spell its design and left Normal's Thornkin-Lumen,
+  which needs a stronger Cantor, worse. Recorded in `BACKLOG.md` for the M6 retune with the new units.
+- Timeouts 5 (0.6 %); average length 9:44 (Tallow Drift) to 11:41 (Ashen Crossing). **Met.**
+- **Hard's aimed casts: 3,029 of the 3,875 casts its casters could afford, 78 %** (gate 60 %): Forge against Lumen
+  70 %, Thornkin against Forge 75 %, Lumen against Thornkin 90 %. Casters trained in 269 of 538 seat-games that
+  reached 10 minutes (50 %; every game has a caster on one side: a Hard computer trains one only where its spell has a
+  target, so never a Fitter against Thornkin, a Grafter against Lumen or a Cantor against Forge).
+- W/A III in Hard games over 14 minutes 53 % (64x64 39 %, 96x96 65 %), tier 3 94 %.
+
+**Hard vs Normal and Easy, final code** (`--all hard --vs normal --mixed --seeds 1-4`, 432 games; Easy seeds 1-2,
+216 games each):
+
+| Hard faction | against Normal | Classic | M3 Deep Tier |
+|---|---|---|---|
+| Forge | 135-8 (1) **94 %** | 93 % | 93 % |
+| Thornkin | 127-16 (1) **89 %** | 87 % | 89 % |
+| Lumen | 126-17 (1) **88 %** | 92 % | 92 % |
+| all | 388-41 (3) **90 %** | | |
+
+- Each Hard faction no more than 5 points below its Classic number (Lumen 4 below). **Met.** Weakest pairing: Lumen
+  Hard against Forge Normal 34-13 (1).
+- Easy (plays Classic in every setup): Easy vs Normal 2-210 (4), Easy vs Hard 0-212 (4). Hard beats Easy in every
+  decided game. **Met** (unchanged).

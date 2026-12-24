@@ -1,7 +1,7 @@
 // Forced max-supply clash: the simulation's worst case for the performance gates of docs/ADVANCED.md 10.3.
 //   node scripts/stress.mjs [--map saltire] [--players 8] [--units 100] [--warm 40] [--ticks 200] [--runs 3]
 //                           [--roster classic|deep] [--seed 1] [--src DIR] [--no-prof] [--json]
-//                           [--patrol | --paths [--moves] | --guard | --escort]
+//                           [--patrol | --paths [--moves] | --guard | --escort] [--casters N]
 // Every seat (factions cycle forge, thorn, lumen) gets an army of up to --units units (types of its faction taken in
 // turn, within the 200 supply limit, besides its start workers) placed 16 tiles from the map centre towards its start,
 // attack-moving to the centre. Nobody issues other commands (no computer players). After --warm ticks (the armies
@@ -26,6 +26,11 @@
 // patrol beside the main base, which starts at 60 % health (Forge Engineers repair it, the other workers only walk).
 // --escort is its run without automation: the 2 guards get the wards' 16 queued attack-moves, the workers 16 queued
 // moves between the same two points. Compare the two like --patrol and --paths.
+// --casters N (with --roster deep, Deep Tier M4): every seat also gets N support casters of its faction (inside the
+// supply cap, full energy) in its army, and from the first tick every seat sends one cast of its aimed spell every 20
+// ticks (all its casters named: the sim picks the nearest ready one) at a point 4 tiles ahead of its casters (towards
+// the map centre, turning round by a tile), so Brace, Rotsap and Shatter Tone land in the clash and their statuses, Weld, Refrain and Quickening all run.
+// The per-tick counters add statuses (units under any status) and casts.
 // --no-prof leaves the phase hook and the counters off (a copy without them measures without them anyway): use it for
 // every speed comparison against code older than the hook, or the hook's own cost counts against the new code.
 import path from 'node:path';
@@ -58,12 +63,16 @@ const guard = args.includes('--guard'), escort = args.includes('--escort');
 const escorts = guard || escort;
 const paths = patrol || escorts || args.includes('--paths');
 const moves = args.includes('--moves');
+const nCasters = Number(opt('casters', 0));
+if (nCasters && roster !== 'deep') throw new Error('--casters needs --roster deep');
 
 /** the army unit types of a faction for the roster, in TYPES order */
 function armyTypes(faction) {
   return Object.values(TYPES).filter((T) => T.kind === 'unit' && T.faction === faction && !T.tags.includes('worker') && T.weapon
-    && T.trainable !== false && (roster === 'deep' || !T.deep)).map((T) => T.id);
+    && T.trainable !== false && (roster === 'deep' || !T.deep) && !(nCasters && T.support)).map((T) => T.id);
 }
+/** the support caster of a faction (Deep Tier M4) and its aimed spell */
+const casterOf = (faction) => Object.values(TYPES).find((T) => T.kind === 'unit' && T.faction === faction && T.support);
 
 async function oneRun() {
   const players = Array.from({ length: nPlayers }, (_, i) => ({ name: `P${i}`, faction: FACTION_IDS[i % 3], team: i }));
@@ -79,7 +88,7 @@ async function oneRun() {
     let sup = pl.supply, n = 0;
     // --patrol and --paths leave the supply for the patrol groups (5 groups of 4 at most): both runs get the same clash
     const wt = Object.values(TYPES).find((T) => T.kind === 'unit' && T.faction === pl.faction && T.tags.includes('worker'));
-    const cap = MAX_SUPPLY - (paths ? 20 * TYPES[types[0]].supply : 0) - (escorts ? 4 * wt.supply : 0);
+    const cap = MAX_SUPPLY - (paths ? 20 * TYPES[types[0]].supply : 0) - (escorts ? 4 * wt.supply : 0) - (nCasters ? nCasters * casterOf(pl.faction).supply : 0);
     for (let k = 0; n < nUnits; k++) {
       const t = types[k % types.length];
       if (sup + TYPES[t].supply > cap) { if (types.every((u) => sup + TYPES[u].supply > cap)) break; continue; }
@@ -91,6 +100,32 @@ async function oneRun() {
       }
     }
   }
+  // --casters: N casters per seat in its army, full energy
+  if (nCasters) {
+    for (const pl of g.players) {
+      const C = casterOf(pl.faction);
+      const sx = Math.floor(pl.startX / TILE), sy = Math.floor(pl.startY / TILE);
+      const d = Math.max(1, Math.hypot(sx - cx, sy - cy));
+      const tx = Math.round(cx + ((sx - cx) * 17) / d), ty = Math.round(cy + ((sy - cy) * 17) / d);
+      const before = new Set(g.ents.map((e) => e.id));
+      applyCommand(g, -1, { t: 'spawn', seat: pl.seat, type: C.id, n: Math.min(24, nCasters), tx, ty, amove: [cx, cy] });
+      for (const e of g.ents) if (!before.has(e.id) && e.owner === pl.seat) e.en = C.energy.max;
+    }
+  }
+  const castTick = (tick) => {
+    if (!nCasters || tick % 20) return;
+    for (const pl of g.players) {
+      const C = casterOf(pl.faction);
+      const ab = C.abilities.find((a) => D.ABILITIES[a].kind === 'point');
+      const cs = g.ents.filter((e) => !e.dead && e.owner === pl.seat && e.t === C.id);
+      if (!cs.length) continue;
+      // 4 tiles from the casters' centre towards the map centre, turning round by a tile: inside the spell's range
+      const mx = cs.reduce((t, e) => t + e.x, 0) / cs.length / TILE, my = cs.reduce((t, e) => t + e.y, 0) / cs.length / TILE;
+      const d = Math.max(1, Math.hypot(cx - mx, cy - my)), k = (tick / 20 + pl.seat * 3) % 8, ang = (k * Math.PI) / 4;
+      const px = mx + ((cx - mx) * Math.min(4, d)) / d + Math.cos(ang), py = my + ((cy - my) * Math.min(4, d)) / d + Math.sin(ang);
+      applyCommand(g, pl.seat, { t: 'cast', ids: cs.map((e) => e.id), ab, x: Math.round(px * TILE), y: Math.round(py * TILE) });
+    }
+  };
   let patrollers = 0, routes = 0;
   if (paths) {
     const A = await import(pathToFileURL(path.join(src, 'sim', 'auto.js')).href);
@@ -147,7 +182,7 @@ async function oneRun() {
   } : null;
   const army = () => g.ents.filter((e) => !e.dead && e.orders && !TYPES[e.t].tags.includes('worker')).length;
   const spawned = army();
-  for (let i = 0; i < warm; i++) step(g);
+  for (let i = 0; i < warm; i++) { castTick(g.tick); step(g); }
   const units0 = army();
   if (hook) g.onPhase = hook;
   // per-subsystem counters (target searches, steering calls), when the simulation counts them (game.prof)
@@ -155,20 +190,29 @@ async function oneRun() {
   if (prof) g.prof = prof;
   const pstats = paths ? { hit: 0, build: 0, stale: 0, starved: 0 } : null;
   if (pstats) g.P.stats = pstats;
-  let shots = 0, deaths = 0, worst = 0;
+  let shots = 0, deaths = 0, worst = 0, casts = 0, statuses = 0;
   const c0 = process.cpuUsage();
+  let cpuOut = 0; // the counting below (casters only) is left out of the CPU time
   for (let i = 0; i < ticks && !g.over; i++) {
+    castTick(g.tick);
     const a = performance.now();
     step(g);
     const dt = performance.now() - a;
     if (dt > worst) worst = dt;
-    for (const ev of g.events) { if (ev.k === 'shot') shots++; else if (ev.k === 'death') deaths++; }
+    for (const ev of g.events) { if (ev.k === 'shot') shots++; else if (ev.k === 'death') deaths++; else if (ev.k === 'cast') casts++; }
+    if (nCasters) {
+      const u0 = process.cpuUsage();
+      for (const e of g.ents) if (!e.dead && (e.braceUntil > g.tick || e.rotUntil > g.tick || e.searUntil > g.tick || e.slowUntil > g.tick || e.mendUntil > g.tick)) statuses++;
+      const u1 = process.cpuUsage(u0);
+      cpuOut += u1.user + u1.system;
+    }
   }
   const c1 = process.cpuUsage(c0);
+  c1.user -= cpuOut;
   const cpu = (c1.user + c1.system) / 1000 / ticks;
   const tot = phase.reduce((s, v) => s + v, 0);
   const per = (n) => Math.round((n * 10) / ticks) / 10;
-  const counters = { shots: per(shots), deaths: per(deaths), ...(prof && prof.acquire + prof.steer > 0 ? { acquire: per(prof.acquire), steer: per(prof.steer) } : {}) };
+  const counters = { shots: per(shots), deaths: per(deaths), ...(prof && prof.acquire + prof.steer > 0 ? { acquire: per(prof.acquire), steer: per(prof.steer) } : {}), ...(nCasters ? { statuses: per(statuses), casts: per(casts) } : {}) };
   return { cpu, worst, spawned, units0, units1: army(), shots, deaths, counters, pstats, patrollers, routes, phases: hook && tot > 0 ? PHASES.map((p, i) => [p, (phase[i] * 100) / tot]) : null };
 }
 

@@ -214,7 +214,8 @@ test('research slots 0..n (docs/ADVANCED.md 3.2): Weapons on 0, Armor on 1, each
   assert.deepEqual(researchSlots(g2, 0, 't_taproot'), ['t_bark']);
   assert.deepEqual(researchSlots(g2, 0, 't_pool'), ['w1', 'a1', 't_wings']);
   assert.deepEqual(researchSlots(g2, 1, 'l_lens'), ['l_skysail']);
-  assert.deepEqual(researchSlots(g2, 1, 'l_archive'), ['w1', 'a1', 'l_resonant']);
+  // Deep Chorus (milestone M4) on the Archive after Resonant Facets
+  assert.deepEqual(researchSlots(g2, 1, 'l_archive'), ['w1', 'a1', 'l_resonant', 'l_chorus']);
   g2.tech = 'classic';
   assert.deepEqual(researchSlots(g2, 0, 't_pool'), ['w1', 'a1']);
   // Armor's names per faction, up to level III
@@ -329,4 +330,65 @@ test('Autonomy (docs/AUTOMATION.md 5.6): slot 11, key U, on every main building 
   const b = cardSlots(off, 0, [hub(off, 0)], null, null)[11];
   assert.equal(b.disabled, true);
   assert.match(b.why, /turned Autonomy off/);
+});
+
+test('aimed spells (docs/ADVANCED.md 8.1, milestone M4): slot 5, key Q, on caster cards in Deep Tier; the union for a mixed selection; workers win; at most 9; castBlock reasons with the wait', async () => {
+  const { unit } = await import('./sim-helpers.js');
+  const { abilitySlots, traitsOf } = await import('../src/client/card.js');
+  const CAST = { forge: ['f_fitter', 'brace', 'Brace'], thorn: ['t_grafter', 'rotsap', 'Rotsap'], lumen: ['l_cantor', 'shatter', 'Shatter Tone'] };
+  for (const f of FACTION_IDS) {
+    const [t, ab, name] = CAST[f];
+    const g = newGame({ factions: [f, f] });
+    g.tech = 'deep';
+    const c = unit(g, t, 0, 20, 20);
+    const line = unit(g, Object.keys(TYPES).find((u) => TYPES[u].faction === f && TYPES[u].kind === 'unit' && !TYPES[u].deep && !TYPES[u].tags.includes('worker')), 0, 22, 20);
+    // starts with 75 energy: the spell is ready
+    let slots = cardSlots(g, 0, [c], null, null);
+    assert.equal(slots[5] && slots[5].name, name, `${t}: ${name} in slot 5`);
+    assert.equal(slots[5].hotkey, 'Q');
+    assert.equal(slots[5].mode, 'cast');
+    assert.equal(slots[5].ab, ab);
+    assert.equal(slots[5].iconAction, `ab:${ab}`);
+    assert.equal(slots[5].energy, 75);
+    assert.ok(!slots[5].disabled, `${t}: ready at 75 energy`);
+    const keys = slots.filter(Boolean).map((s) => s.hotkey);
+    assert.equal(new Set(keys).size, keys.length, `${t}: ${keys.join()}`);
+    assert.ok(filled(slots).length <= MAX);
+    assert.equal(slots[8].name, 'Patrol', 'Patrol stays in slot 8');
+    // a mixed selection with line units: the union, the same slot
+    slots = cardSlots(g, 0, [line, c], null, null);
+    assert.equal(slots[5].name, name);
+    assert.equal(filled(cardSlots(g, 0, [line], null, null)).filter((i) => i === 5).length, 0, 'line units alone: no slot 5');
+    // without the energy: disabled with the sim's reason and the seconds to wait (1 energy per every ticks)
+    c.en = 70;
+    slots = cardSlots(g, 0, [c], null, null);
+    assert.ok(slots[5].disabled);
+    assert.equal(slots[5].why, 'Needs 75 energy (70)');
+    assert.equal(slots[5].wait, Math.ceil((5 * TYPES[t].energy.every) / 20));
+    assert.ok(slots[5].waitFrac > 0 && slots[5].waitFrac < 1);
+    // two casters: ready while one of them can cast
+    const c2 = unit(g, t, 0, 24, 20);
+    assert.ok(!cardSlots(g, 0, [c, c2], null, null)[5].disabled);
+    // workers win: any worker in the selection shows the worker layout and no ability slot
+    const w = units(g, 0).find((e) => TYPES[e.t].tags.includes('worker'));
+    slots = cardSlots(g, 0, [w, c], null, null);
+    assert.notEqual(slots[5] && slots[5].ab, ab, 'workers win');
+    // Classic: never (the units cannot exist there, and the card would not offer them)
+    g.tech = 'classic';
+    assert.ok(!cardSlots(g, 0, [c], null, null)[5] || !cardSlots(g, 0, [c], null, null)[5].ab);
+    g.tech = 'deep';
+    // the button arms the cast mode
+    const ui = { setMode(m) { this.m = m; } };
+    c.en = 75;
+    cardSlots(g, 0, [c], null, null, ui)[5].act();
+    assert.deepEqual(ui.m, { k: 'cast', ab });
+    // the automatic abilities have no button: trait lines (8.1)
+    const traits = traitsOf(t).map((A) => A.id);
+    assert.equal(traits.length, 1);
+    assert.ok(!cardSlots(g, 0, [c], null, null).some((s) => s && traits.includes(s.ab)));
+    // abilitySlots never touches slot 8 or key P (reserved for Patrol)
+    const only = new Array(15).fill(null);
+    abilitySlots(g, 0, [c], only, ui);
+    assert.deepEqual(filled(only), [5]);
+  }
 });

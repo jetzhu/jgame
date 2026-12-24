@@ -29,6 +29,8 @@ const C = {
   acid: '178,236,64', amber: '255,186,64',
   teal: '96,240,228', cyan: '170,250,255', violet: '160,112,255', pearl: '236,240,250',
   shield: '120,220,255',
+  // Deep Tier casts (docs/ADVANCED.md 8.4): steel grey Brace, sap green Rotsap, white-gold Shatter Tone, weld orange
+  steel: '186,196,208', sap: '150,184,60', gold: '255,240,184', weld: '255,170,80',
 };
 
 /** the light of each faction's salvage: torch sparks, amber sap, teal crystal */
@@ -105,6 +107,12 @@ export class Effects {
           break;
         case 'pulse':
           if (isVisible(ev.x, ev.y)) this.pulseRing(ev, now);
+          break;
+        case 'cast': // an aimed spell lands (Deep Tier)
+          if (isVisible(ev.tx, ev.ty) || isVisible(ev.x, ev.y)) this.cast(ev, now);
+          break;
+        case 'heal': // Weld and Refrain, on their own
+          if (isVisible(ev.tx, ev.ty) || isVisible(ev.x, ev.y)) this.heal(ev, now);
           break;
         case 'click':
           // a touch order's marker is half again as large and lasts 600 ms (docs/TOUCH.md 3.2)
@@ -206,8 +214,79 @@ export class Effects {
         this.impact(base, big ? 'maul' : 'bite', now);
         break;
       }
+      // the casters' sidearms (Deep Tier): a rivet gun, a sap squirt, a ringing tone
+      case 'rivet':
+        this.addFx({ k: 'muzzle', x: sx, y: sy, h: sh, ang, t0: now, dur: 50, size: 0.4, top });
+        this.addFx({ ...base, k: 'tracer', t0: now, dur: Math.max(40, (dist / 40) * 1000), len: 0.6, lw: 1.2, hit: 'bullet' });
+        break;
+      case 'sap':
+        this.addFx({ ...base, k: 'lob', t0: now, dur: 160 + dist * 40, arc: 0.25 + dist * 0.1, big: false, hit: 'spit' });
+        break;
+      case 'tone':
+        this.addFx({ ...base, k: 'beam', t0: now, dur: 140, w: 0.45, seed: rnd() * 1e6 | 0 });
+        this.later(now + 25, () => this.impact({ ...base, tx: this.liveX(base), ty: this.liveY(base), k: 'beam', w: 0.45 }, 'beam', now + 25));
+        break;
       default:
         this.addFx({ ...base, k: 'tracer', t0: now, dur: Math.max(40, (dist / 48) * 1000), len: 0.9, lw: 1, hit: 'bullet' });
+    }
+  }
+
+  // ------------------------------------------------------------------ casts (Deep Tier, docs/ADVANCED.md 4.1-4.3)
+  /** an aimed spell lands at (tx, ty) with radius r: Brace a steel ring, Rotsap a sap splash, Shatter Tone a gold
+   *  implosion and burst. The wind-up ring before it is drawn by casting.js. */
+  cast(ev, now) {
+    const x = ev.tx, y = ev.ty, R = (ev.r || TILE) / TILE;
+    const sparks = (n, col, sp, life) => {
+      for (let i = 0; i < this.q(n); i++) {
+        const a = rnd() * TAU, s = rr(sp * 0.4, sp) * V;
+        this.part({ spark: col, x, y, h: TILE * 0.1, vx: Math.cos(a) * s, vy: Math.sin(a) * s * 0.8, vh: rr(0.5, 2) * V, g: G * 0.3, dr: 0.004, t0: now, life: rr(life * 0.5, life) });
+      }
+    };
+    if (ev.ab === 'brace') {
+      this.addFx({ k: 'shock', x, y, h: 0, r0: R * 1.1, r1: R * 0.6, t0: now, dur: 260, col: C.steel, a: 0.75, implode: true });
+      this.addFx({ k: 'flash', img: glow(C.steel), x, y, h: TILE * 0.1, size: R * 1.4, t0: now, dur: 300, a: 0.45, normal: true });
+      sparks(5, C.spark, 2.5, 320);
+    } else if (ev.ab === 'rotsap') {
+      const dist = Math.hypot(x - ev.x, y - ev.y) / TILE;
+      this.addFx({ sx: ev.x, sy: ev.y, sh: TILE * 0.2, tx: x, ty: y, th: 0, ang: Math.atan2(y - ev.y, x - ev.x), k: 'lob', t0: now - 120, dur: 120 + dist * 25, arc: 0.4 + dist * 0.1, big: true });
+      this.later(now, () => {
+        this.addFx({ k: 'flash', img: glow(C.sap, true), x, y, h: 0, size: R * 1.6, t0: now, dur: 220, a: 0.6 });
+        this.addFx({ k: 'shock', x, y, h: 0, r0: R * 0.2, r1: R * 1.1, t0: now, dur: 360, col: C.sap, a: 0.5 });
+        for (let i = 0; i < this.q(10); i++) {
+          const a = rnd() * TAU, s = rr(0.8, 2.6) * V;
+          this.part({ img: drop('acid'), x, y, h: TILE * 0.1, vx: Math.cos(a) * s * R, vy: Math.sin(a) * s * 0.8 * R, vh: rr(0.8, 2.2) * V, g: G * 0.8, floor: true, t0: now, life: rr(350, 600), s0: rr(0.1, 0.16), cur: 3 });
+        }
+        this.addDecal('acid', x, y, R * 1.2, now, 9000, 0.6);
+      });
+    } else if (ev.ab === 'shatter') {
+      this.addFx({ k: 'shock', x, y, h: TILE * 0.1, r0: R * 1.2, r1: R * 0.1, t0: now, dur: 180, col: C.gold, a: 0.85, implode: true });
+      this.later(now + 160, () => {
+        this.addFx({ k: 'flash', img: flare(C.gold), x, y, h: TILE * 0.15, size: R * 1.1, t0: now + 160, dur: 200, a: 1, rot: rnd() * TAU });
+        this.addFx({ k: 'shock', x, y, h: TILE * 0.1, r0: R * 0.3, r1: R * 1.25, t0: now + 160, dur: 300, col: C.gold, a: 0.6, normal: true });
+        for (let i = 0; i < this.q(7); i++) {
+          const a = rnd() * TAU, s = rr(1.2, 3.5) * V;
+          this.part({ img: chunk('crystal', i), x, y, h: TILE * 0.15, vx: Math.cos(a) * s, vy: Math.sin(a) * s * 0.8, vh: rr(1, 2.4) * V, g: G, floor: true, t0: now + 160, life: 420, s0: 0.1, rot: rnd() * TAU, vr: rr(-0.02, 0.02), cur: 3 });
+        }
+      });
+    }
+  }
+
+  /** an automatic ability: Weld a short orange torch line and sparks on the machine, Refrain a teal ripple on the
+   *  re-tuned shield */
+  heal(ev, now) {
+    const te = this.entity(ev.tid);
+    const top = !!(te && TYPES[te.t].air);
+    const th = top ? AIR_H : TILE * 0.15;
+    const base = { sx: ev.x, sy: ev.y, sh: TILE * 0.2, tx: ev.tx, ty: ev.ty, th, tid: ev.tid, ox: 0, oy: 0, ang: Math.atan2(ev.ty - ev.y, ev.tx - ev.x), top };
+    if (ev.ab === 'weld') {
+      this.addFx({ ...base, k: 'beam', t0: now, dur: 260, w: 0.35, seed: rnd() * 1e6 | 0, col: C.weld });
+      for (let i = 0; i < this.q(5); i++) {
+        const a = rnd() * TAU, s = rr(0.8, 2.5) * V;
+        this.part({ spark: C.weld, x: ev.tx, y: ev.ty, h: th, vx: Math.cos(a) * s, vy: Math.sin(a) * s * 0.8, vh: rr(0.5, 2) * V, g: G * 0.5, dr: 0.004, t0: now + i * 40, life: rr(160, 320), top });
+      }
+    } else {
+      if (te) this.addFx({ k: 'shield', tid: ev.tid, x: te.x, y: te.y, ang: base.ang + Math.PI, t0: now, dur: 420, top, strong: true });
+      this.addFx({ k: 'flash', img: glow(C.teal), x: ev.tx, y: ev.ty, h: th, size: 0.7, t0: now, dur: 260, a: 0.55, top });
     }
   }
 
@@ -951,19 +1030,20 @@ export class Effects {
     ctx.lineCap = 'round';
     ctx.globalAlpha = 1;
     // coloured body in normal blend (keeps its hue on bright ground), white-hot core added on top
+    // f.col: a beam in another light (Weld's orange torch line); the default is the Lumen violet and teal
     ctx.globalAlpha = 0.35 * I;
-    bandLine(ctx, band(C.violet), x0, y0, ex, ey, Math.max(8, z * 0.45 * w));
+    bandLine(ctx, band(f.col || C.violet), x0, y0, ex, ey, Math.max(8, z * 0.45 * w));
     ctx.globalAlpha = 0.95 * I;
-    bandLine(ctx, band('24,200,184'), x0, y0, ex, ey, Math.max(4, z * 0.2 * w));
+    bandLine(ctx, band(f.col || '24,200,184'), x0, y0, ex, ey, Math.max(4, z * 0.2 * w));
     ctx.globalAlpha = 1;
     ctx.globalCompositeOperation = 'lighter';
-    ctx.strokeStyle = `rgba(200,255,250,${0.85 * I})`;
+    ctx.strokeStyle = f.col ? `rgba(255,236,200,${0.85 * I})` : `rgba(200,255,250,${0.85 * I})`;
     ctx.lineWidth = Math.max(1, z * 0.03 * w);
     ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(ex, ey); ctx.stroke();
     ctx.lineCap = 'butt';
     const s = z * (0.35 + 0.3 * f.w) * (0.6 + 0.4 * I);
     ctx.globalAlpha = I;
-    ctx.drawImage(glow(C.teal, true), x0 - s / 2, y0 - s / 2, s, s);
+    ctx.drawImage(glow(f.col || C.teal, true), x0 - s / 2, y0 - s / 2, s, s);
     ctx.globalCompositeOperation = 'source-over';
     ctx.globalAlpha = 1;
   }

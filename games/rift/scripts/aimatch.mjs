@@ -16,7 +16,12 @@
 //   --hash  print, per game, the final hashGame(), the winner and the tick count instead of the timings, sorted, and no
 //           timing summary: two runs on the same code print the same text (the no-behaviour-change check)
 //   -v      print per-player stats (final army, losses, structures, income, upgrades) for every game; with --tech deep
-//           also when each player finished its tier-3 structure and each research
+//           also when each player finished its tier-3 structure and each research, its aimed casts (per spell), the
+//           casts its casters could afford (1 + floor(energy earned / 75) per caster) and its units by type at
+//           minutes 8, 12 and 16
+//   With --tech deep (and no --hash) a caster table follows (docs/ADVANCED.md 11.3 row M4): per level, the share of
+//   games reaching 10 minutes in which the seat trained a caster, Hard's casts against what its casters could
+//   afford, and per spell the games in which Normal cast it at least once where its caster lived 2 minutes
 //   With --tech deep (and no --hash) a tier-3 adoption table follows (docs/ADVANCED.md 11.2): per map size, the share
 //   of Normal and Hard computer seats in games longer than 12 and 14 minutes that finished their tier-3 structure,
 //   and Weapons III or Armor III
@@ -95,8 +100,10 @@ export function runMatch(seed, mapId, seatsSpec, maxTicks, teamIds) {
   const g = createGame({ seed, map: mapId, players, ...(tech ? { tech } : {}) });
   const t0 = performance.now();
   let minMs = 0, worstMin = 0, worstTick = 0;
-  // Deep Tier: when each seat finished its tier-3 structure and each research (ticks)
-  const deep = g.players.map(() => ({ t3: 0, res: {} }));
+  // Deep Tier: when each seat finished its tier-3 structure and each research (ticks); casts per spell; casters
+  // (id -> { owner, start energy, first and last tick seen, energy last seen, casts }); units by type at 8, 12, 16 min
+  const deep = g.players.map(() => ({ t3: 0, res: {}, casts: {}, units: {} }));
+  const casters = new Map();
   while (!g.over && g.tick < maxTicks) {
     const ts = performance.now();
     step(g);
@@ -104,6 +111,27 @@ export function runMatch(seed, mapId, seatsSpec, maxTicks, teamIds) {
       for (const ev of g.events) {
         if (ev.k === 'built' && ev.t === DATA.FACTIONS[g.players[ev.owner].faction].t3 && !deep[ev.owner].t3) deep[ev.owner].t3 = g.tick;
         else if (ev.k === 'research') deep[ev.owner].res[ev.up] ||= g.tick;
+        else if (ev.k === 'cast') {
+          const D = deep[ev.owner].casts;
+          D[ev.ab] = (D[ev.ab] || 0) + 1;
+          const c = casters.get(ev.id);
+          if (c) c.casts++;
+        }
+      }
+      if (g.tick % 20 === 0) {
+        for (const e of g.ents) {
+          if (e.dead || !TYPES[e.t].energy) continue;
+          let c = casters.get(e.id);
+          if (!c) { c = { owner: e.owner, t: e.t, start: e.en, born: g.tick, last: g.tick, en: e.en, casts: 0 }; casters.set(e.id, c); }
+          c.last = g.tick; c.en = e.en;
+        }
+      }
+      if (g.tick % 1200 === 0 && [8, 12, 16].includes(g.tick / 1200)) {
+        for (const p of g.players) {
+          const by = {};
+          for (const e of g.ents) if (!e.dead && e.owner === p.seat && e.orders && !TYPES[e.t].tags.includes('worker')) by[e.t] = (by[e.t] || 0) + 1;
+          deep[p.seat].units[g.tick / 1200] = by;
+        }
       }
     }
     const dt = performance.now() - ts;
@@ -134,6 +162,16 @@ export function runMatch(seed, mapId, seatsSpec, maxTicks, teamIds) {
     return { units, sup, workers };
   });
   if (g.tick % 1200) worstMin = Math.max(worstMin, minMs / (g.tick % 1200));
+  // per seat: casters trained, casts its casters could afford, the spells cast, and per spell whether a caster of it
+  // lived 2 minutes
+  for (const d of deep) { d.trained = 0; d.afford = 0; d.lived = {}; }
+  for (const c of casters.values()) {
+    const d = deep[c.owner];
+    d.trained++;
+    const earned = c.en - c.start + 75 * c.casts;
+    d.afford += 1 + Math.floor(Math.max(0, earned) / 75);
+    if (c.last - c.born >= 2 * 1200) for (const ab of TYPES[c.t].abilities) if (DATA.ABILITIES[ab].kind === 'point') d.lived[ab] = true;
+  }
   return { g, ms, winner: g.over ? g.winner : -2, ticks: g.tick, army, worstMin, worstTick, deep };
 }
 
@@ -159,13 +197,16 @@ function playOne(mi, seed, mp = map) {
       if (tech === 'deep') {
         const d = r.deep[p.seat];
         lines.push(`   ${''.padEnd(14)} tier3=${d.t3 ? fmt(d.t3) : '-'} research ${Object.entries(d.res).map(([k, t]) => `${k}@${fmt(t)}`).join(' ') || '-'}`);
+        const nc = Object.values(d.casts).reduce((a, b) => a + b, 0);
+        lines.push(`   ${''.padEnd(14)} casters=${d.trained} casts=${nc}${nc ? ` (${Object.entries(d.casts).map(([k, n]) => `${k} ${n}`).join(', ')})` : ''} affordable=${d.afford}`);
+        for (const [min, by] of Object.entries(d.units)) lines.push(`   ${''.padEnd(14)} ${min} min: ${Object.entries(by).map(([k, n]) => `${k.slice(2)} ${n}`).join(' ')}`);
       }
     }
   }
   // tier-3 adoption (Deep Tier): per computer seat of Normal or Hard
   const adopt = tech === 'deep' ? r.g.players.filter((p) => p.ai && p.ai.level !== 'easy').map((p) => {
     const d = r.deep[p.seat];
-    return { level: p.ai.level, t3: d.t3 > 0, w3a3: !!(d.res.w3 || d.res.a3) };
+    return { level: p.ai.level, t3: d.t3 > 0, w3a3: !!(d.res.w3 || d.res.a3), trained: d.trained, afford: d.afford, casts: d.casts, lived: d.lived };
   }) : [];
   return { mi, seed, mp, wseats, lines, ms: r.ms, ticks: r.ticks, worstMin: r.worstMin, adopt };
 }
@@ -268,6 +309,26 @@ if (!isMainThread) {
         const pct = (x, n) => `${Math.round((x * 100) / Math.max(1, n))} %`;
         console.log(`  ${lvl}, games over ${min} min: ` + keys.map((k) => `${k} ${by[k][0]} seats, tier 3 ${by[k][1]} (${pct(by[k][1], by[k][0])}), W/A III ${by[k][2]} (${pct(by[k][2], by[k][0])})`).join('; '));
       }
+    }
+  }
+  if (tech === 'deep' && !hashMode) {
+    // casters (docs/ADVANCED.md 11.3 row M4)
+    console.log('\ncasters (Normal and Hard seats):');
+    for (const lvl of ['normal', 'hard']) {
+      let n10 = 0, tr = 0, casts = 0, afford = 0;
+      const spell = {};
+      for (const r of results) {
+        for (const a of r.adopt) {
+          if (a.level !== lvl) continue;
+          if (r.ticks >= 10 * 1200) { n10++; if (a.trained) tr++; }
+          afford += a.afford;
+          for (const n of Object.values(a.casts)) casts += n;
+          for (const ab of Object.keys(a.lived)) { const S = (spell[ab] ||= [0, 0]); S[1]++; if (a.casts[ab]) S[0]++; }
+        }
+      }
+      if (!n10 && !afford) continue;
+      const pct = (x, n) => `${Math.round((x * 100) / Math.max(1, n))} %`;
+      console.log(`  ${lvl}: caster trained in ${tr} of ${n10} seat-games reaching 10 min (${pct(tr, n10)}); casts ${casts} of ${afford} affordable (${pct(casts, afford)}); per spell, games cast where its caster lived 2 min: ${Object.entries(spell).map(([k, [a, b]]) => `${k} ${a}/${b}`).join(', ') || '-'}`);
     }
   }
   if (!hashMode) console.log(`\n${Math.round(totalMs)} ms total, ${Math.round((totalTicks / Math.max(1, totalMs)) * 1000 / 20)}x real time, worst minute ${worst.toFixed(2)} ms per tick`);

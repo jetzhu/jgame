@@ -102,7 +102,18 @@ const MODE_HINT = {
   repair: 'Repair: tap a damaged building or machine',
   patrol: 'Patrol: tap points · first tap on a friendly guards it',
   build: 'Build: drag the ghost or tap the ground, then ✓',
+  cast: 'Cast: tap a point, then tap inside the ring',
 };
+
+/**
+ * The mode bar's line while an aimed spell is armed (docs/ADVANCED.md 8.2, 8.3). mode: { k: 'cast', ab, pt }, name:
+ * the ability's name. A mouse clicks a point; on touch the first tap places the ring (pt) and the second, inside it,
+ * casts.
+ */
+export function castHint(mode, touch, name) {
+  if (!touch) return `${name}: click a point`;
+  return mode.pt ? `${name}: tap inside the ring to cast` : `${name}: tap a point`;
+}
 
 /**
  * The word for what a tap on `target` does (the hold card's "A tap here: ..." line, 4.3), from tapIntent.

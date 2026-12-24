@@ -1,5 +1,5 @@
 // Renders the faction / unit reference on about.html straight from the game data, so it never drifts.
-import { TYPES, FACTIONS, FACTION_IDS, COLORS, UPGRADES, upgradeAt } from '../sim/data.js';
+import { TYPES, FACTIONS, FACTION_IDS, COLORS, UPGRADES, ABILITIES, upgradeAt } from '../sim/data.js';
 import { TILE, TPS } from '../sim/math.js';
 import { iconURL } from './render.js';
 import { DESC } from './hud.js';
@@ -21,7 +21,14 @@ for (const f of FACTION_IDS) {
     const w = t.weapon;
     const atk = w ? `${w.dmg}${w.bonus ? ` (+${w.bonus.armored} armored)` : ''}${w.splash ? ' splash' : ''} / ${(w.cd / TPS).toFixed(1)}s · ${w.air && w.ground ? 'ground+air' : w.air ? 'air' : 'ground'}` : '—';
     const prod = Object.values(TYPES).find((b) => b.trains && b.trains.includes(t.id));
-    html += `<tr><td><img src="${iconURL(t.id, COLOR[f], 48)}" alt=""></td><td><b>${t.name}</b>${t.air ? ' ✈' : ''}${t.deep ? DEEP : ''}<br><small>${DESC[t.id] || ''}</small></td><td>${t.cost.ore}${t.cost.flux ? ` / ${t.cost.flux}` : ''}</td><td>${t.supply}</td><td>${t.hp}${t.shields ? ` +${t.shields} shields` : ''}</td><td>${t.armor}</td><td>${atk}</td><td>${w ? range(w.range) : ''}</td><td>${[prod ? prod.name : '', ...t.req.map((r) => TYPES[r].name)].filter(Boolean).join(', ')}</td></tr>`;
+    // a caster's abilities (Deep Tier M4): the aimed spell with its key and energy, the automatic ones, the energy pool
+    const abs = (t.abilities || []).map((ab) => {
+      const A = ABILITIES[ab];
+      return `<b>${A.name}</b>${A.kind === 'point' ? ` (<kbd>${A.key}</kbd>, ${A.energy} energy)` : ' (automatic)'}: ${A.desc}`;
+    });
+    if (t.energy) abs.push(`Energy ${t.energy.max}, starts with ${t.energy.start}, +1 every ${(t.energy.every / TPS).toFixed(2).replace(/0$/, '')} s.`);
+    const abLine = abs.length ? `<br><small class="abil">${abs.join('<br>')}</small>` : '';
+    html += `<tr><td><img src="${iconURL(t.id, COLOR[f], 48)}" alt=""></td><td><b>${t.name}</b>${t.air ? ' ✈' : ''}${t.deep ? DEEP : ''}<br><small>${DESC[t.id] || ''}</small>${abLine}</td><td>${t.cost.ore}${t.cost.flux ? ` / ${t.cost.flux}` : ''}</td><td>${t.supply}</td><td>${t.hp}${t.shields ? ` +${t.shields} shields` : ''}</td><td>${t.armor}</td><td>${atk}</td><td>${w ? range(w.range) : ''}</td><td>${[prod ? prod.name : '', ...t.req.map((r) => TYPES[r].name)].filter(Boolean).join(', ')}</td></tr>`;
   }
   html += '</table><table><tr><th></th><th>Structure</th><th>Cost</th><th>HP</th><th>Size</th><th>Needs</th></tr>';
   for (const t of types.filter((x) => x.kind === 'building')) {

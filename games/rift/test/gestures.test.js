@@ -297,3 +297,21 @@ test('touch guard: a consumed pointer whose lift never came is forgotten; reset 
   tg.reset();
   assert.equal(tg.drop(4, 0, 0, 10), false);
 });
+
+test('the touch two-step of an aimed spell (docs/ADVANCED.md 8.3): place, move outside, cast inside; the inside takes a finger at any zoom', async () => {
+  const { castTapStep, castTapRadius, CAST_TAP_PX } = await import('../src/client/gestures.js');
+  const r = 384; // 1.5 tiles
+  assert.equal(castTapStep(null, 1000, 1000, r), 'place', 'the first tap places the ring');
+  const pt = { x: 1000, y: 1000 };
+  assert.equal(castTapStep(pt, 1000 + 383, 1000, r), 'cast', 'inside: cast');
+  assert.equal(castTapStep(pt, 1000 + 271, 1000 + 271, r), 'cast', 'inside on the diagonal');
+  assert.equal(castTapStep(pt, 1000 + 272, 1000 + 273, r), 'move', 'just outside: the ring moves');
+  assert.equal(castTapStep(pt, 3000, 1000, r), 'move');
+  // the inside is the area, but never under half a 44 px target: at 10 px per tile 22 px is 2.2 tiles
+  assert.equal(CAST_TAP_PX, 22);
+  assert.equal(castTapRadius(r, 40), r, 'near: the area itself');
+  assert.equal(castTapRadius(r, 10), Math.ceil((22 * 256) / 10), 'far: half a finger target');
+  assert.ok(castTapRadius(r, 10) > r);
+  // unlike the Confirm orders gate, the two-step is always on: it has no setting and no time limit
+  assert.equal(castTapStep.length, 4);
+});

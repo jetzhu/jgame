@@ -407,8 +407,10 @@ test('Hard plays as recorded (Deep Tier M2, Classic and Deep Tier): later milest
     [{ seed: 31, map: 'duel', players: [{ faction: 'thorn', ai: 'hard' }, { faction: 'forge', ai: 'hard' }] }, 8, [3133795348, 3447947009, 2894267756, 189833893]],
     [{ seed: 32, map: 'crossing', players: [{ faction: 'lumen', ai: 'hard' }, { faction: 'thorn', ai: 'normal' }] }, 8, [1779491691, 90936953, 4154115554, 1339320938]],
     [{ seed: 37, map: 'crossing', players: tl }, 12, [1875813429, 2435357944, 2957560645, 1353597349, 2504960837, 3151568622]],
-    // Deep Tier, re-recorded for M3 (tier 3 and research; the first five hashes, before any M3 research, are M2's)
-    [{ seed: 37, map: 'crossing', tech: 'deep', players: tl }, 12, [3615765132, 3467682157, 3890539708, 784807016, 3875157392, 4293525332]],
+    // Deep Tier, re-recorded for M3 (tier 3 and research) and for M4 (casters: Lumen trains Cantors at 3:26 and 4:20
+    // and casts Shatter Tone from 7:45; Hard Thornkin trains no Grafter against Lumen, whose armour 1 gives Rotsap
+    // nothing to take; Lumen wins at 9:14). The first hash is M2's
+    [{ seed: 37, map: 'crossing', tech: 'deep', players: tl }, 12, [3615765132, 2950635490, 2167897057, 741848212]],
   ];
   for (const [setupDef, min, want] of cases) {
     const g = createGame(setupDef);
@@ -421,13 +423,15 @@ test('Hard plays as recorded (Deep Tier M2, Classic and Deep Tier): later milest
 test('Normal plays a Deep Tier game as recorded (M3: tier-3 structure, W/A III, faction research)', () => {
   // recorded 2026-12-22 for Deep Tier M3 (docs/ADVANCED.md 11.3), re-recorded 2026-12-23 (the M3 completeness pass:
   // Normal's tier-3 structure not before 10:00, the Crane Hall at 200/200; BALANCE.md 10) and again for the M3 review
-  // (saving for Deep Tier research no longer holds back flux the computer does not have; BALANCE.md 10.2). A 16-minute
-  // Normal Thornkin-Forge game on Ashen Crossing: Thornkin starts its Taproot at 10:06 and researches Bark Hide,
-  // Weapons III and Carapace III; Forge starts its Crane Hall at 12:10. The first five checkpoints (to 10:00) are the
-  // earlier recording's. Re-record only with an intended change to Deep Tier content or to the computer's Deep Tier
-  // play, and say so in docs/BALANCE.md.
+  // (saving for Deep Tier research no longer holds back flux the computer does not have; BALANCE.md 10.2), and for M4
+  // (casters; BALANCE.md 14). A 16-minute Normal Thornkin-Forge game on Ashen Crossing: Thornkin trains a Grafter at
+  // 5:18 (Forge a Fitter at 5:21), finishes its Taproot at 11:01, researches Bark Hide, Weapons III and Carapace III
+  // and casts Rotsap at 14:00; Forge finishes its Crane Hall at 13:56. The first two checkpoints (to 4:00, before any
+  // caster) are the earlier recording's.
+  // Re-record only with an intended change to Deep Tier content or to the computer's Deep Tier play, and say so in
+  // docs/BALANCE.md.
   const setupDef = { seed: 2, map: 'crossing', tech: 'deep', players: [{ faction: 'thorn', ai: 'normal' }, { faction: 'forge', ai: 'normal' }] };
-  const want = [1114185665, 1534461777, 2771398160, 971977076, 2120682891, 2838475463, 1620951147, 4239149507];
+  const want = [1114185665, 1534461777, 3824474605, 2410435664, 815427774, 1544969563, 2532584731, 1398957401];
   const g = createGame(setupDef);
   const got = [];
   while (!g.over && g.tick < 16 * MIN) { step(g); if (g.tick % (2 * MIN) === 0) got.push(hashGame(g)); }

@@ -2,7 +2,7 @@
 // API: createGame(setup), applyCommand(game, seat, cmd), step(game), hashGame(game). See docs/DESIGN.md.
 import { TILE, TPS, isqrt, dist2, hmix, makeRng, rint, clamp, scaleTo, sec, tiles } from './math.js';
 import { TYPES, FACTIONS, UPGRADES, UP_KEYS, RESOURCE, MAX_SUPPLY, QUEUE_MAX, SHIELD_DELAY, SHIELD_RATE, START_ORE, START_WORKERS, COLORS, SALVAGE_TIME, SALVAGE_PCT, PULSE, hasTech, reqName, upgradeAt } from './data.js';
-import { castBlock } from './abilities.js';
+import { castBlock, castCmd, castStep, autoStep, bindAbilities, BLAST, NO_ARMOR, BRACE_SLOW, ROT_ARMOR } from './abilities.js';
 import { getMap } from './maps.js';
 import { makePather, seatView, walkTile, walkAt, stepWalkable, setRect, nearestWalkable, getField, fieldDist, steerPoint, lineWalkable, INF } from './path.js';
 import { think as aiThink, newAi, AI_PERIOD } from './ai.js';
@@ -174,13 +174,23 @@ export function refreshTypes(game, seat = -1) {
   for (const e of game.ents) if (e.owner === seat) e.T = typeFor(game, seat, e.t);
 }
 
-/** speed of unit e this tick (sub-tiles per tick): research through e.T (statuses later, docs/ADVANCED.md 3.6) */
-export const speedOf = (game, e) => e.T.speed;
-/** armour of e against a hit: its type's (research included) plus its owner's Armor level for units */
+/** speed of unit e this tick (sub-tiles per tick): research through e.T, then the strongest slow (Slow or Braced,
+ *  docs/ADVANCED.md 3.6). Two compares when no status is on. */
+export function speedOf(game, e) {
+  if (e.slowUntil > game.tick || e.braceUntil > game.tick) {
+    let p = e.slowUntil > game.tick ? e.slowPct : 0;
+    if (e.braceUntil > game.tick && BRACE_SLOW > p) p = BRACE_SLOW;
+    return Math.floor((e.T.speed * (100 - p)) / 100);
+  }
+  return e.T.speed;
+}
+/** armour of e against a hit: its type's (research included) plus its owner's Armor level for units; Rotted takes
+ *  ROT_ARMOR off, never below 0 (3.6) */
 export function armorOf(game, t) {
   const T = t.T;
   let armor = T.armor;
   if (T.kind === 'unit' && t.owner >= 0) armor += game.players[t.owner].up.a;
+  if (t.rotUntil > game.tick) armor = Math.max(0, armor - ROT_ARMOR);
   return armor;
 }
 /** the reach of e's weapon (sub-tiles, edge to edge), research included; 0 without a weapon */
@@ -325,8 +335,13 @@ function baseEnt(game, t, owner, x, y) {
     minUntil: 0,
     // Base Autonomy (docs/AUTOMATION.md 5.4, 8.2): a unit's or structure's base (hub id), or a hub's governor state
     gov: 0,
+    // Deep Tier M4 (docs/ADVANCED.md 3.4-3.6): energy, ability ready ticks ({ ab: tick }, null = none), the until-tick of
+    // a cast's wind-up, and the statuses (absolute until-ticks; strongest wins). All 0/null in a Classic game.
+    en: 0, ready: null, castAt: 0,
+    slowUntil: 0, slowPct: 0, braceUntil: 0, rotUntil: 0, searUntil: 0, mendUntil: 0, mendAmt: 0,
   };
   setT(game, e);
+  if (e.T.energy) e.en = e.T.energy.start;
   game.ents.push(e);
   game.byId.set(e.id, e);
   return e;
@@ -574,6 +589,7 @@ function giveOrder(e, o, queue) {
     e.orders.length = 0;
     e.target = 0;
     if (e.minUntil) e.minUntil = 0; // a new order ends a minimum-range step-away
+    if (e.castAt) e.castAt = 0; // ... and a cast's wind-up
   }
   if (e.orders.length < ORDER_MAX) e.orders.push(o);
 }
@@ -650,12 +666,15 @@ function applyCommandUnsafe(game, seat, c, source) {
         releaseOrders(e);
         e.orders.length = 0;
         e.target = 0;
+        if (e.castAt) e.castAt = 0;
         if (c.t === 'hold') e.orders.push({ k: 'hold' });
         e.anchorX = e.x; e.anchorY = e.y;
       }
       return;
     case 'smart':
       return smart(game, seat, c, q);
+    case 'cast': // docs/ADVANCED.md 3.5
+      return castCmd(game, seat, c, q);
     case 'patrol': // docs/AUTOMATION.md 2.1, 8.1
       return patrolCmd(game, seat, c, q);
     case 'guard': // 2.4
@@ -1022,10 +1041,15 @@ function damageFor(game, a, t, base) {
   return dmg;
 }
 
-function applyDamage(game, a, t, dmg) {
+/** flags (abilities.js): BLAST (Braced halves it, docs/ADVANCED.md 3.6), NO_ARMOR (Shatter Tone, brambles) */
+function applyDamage(game, a, t, dmg, flags = 0) {
   if (t.dead) return;
   const T = TYPES[t.t];
-  const armor = armorOf(game, t);
+  let armor = armorOf(game, t);
+  if (flags) {
+    if (flags & BLAST && t.braceUntil > game.tick) dmg = Math.floor(dmg / 2);
+    if (flags & NO_ARMOR) armor = 0;
+  }
   if (t.sh > 0) {
     const ab = Math.min(t.sh, dmg);
     t.sh -= ab;
@@ -1049,14 +1073,16 @@ function fire(game, e, t) {
   const dmg = damageFor(game, e, t, w.dmg);
   game.events.push({ k: 'shot', fx: w.fx, id: e.id, owner: e.owner, x: e.x, y: e.y, tx: t.x, ty: t.y, tid: t.id, air: !!TYPES[t.t].air, splash: w.splash });
   const tx = t.x, ty = t.y, tAir = !!TYPES[t.t].air;
-  applyDamage(game, e, t, dmg);
+  // blast damage (docs/ADVANCED.md 3.6): a splash weapon reaching 2 tiles or more, to its target and the splash
+  const blast = w.splash && w.range >= tiles(2) ? BLAST : 0;
+  applyDamage(game, e, t, dmg, blast);
   if (w.splash) {
     const r = w.splash;
     forNear(game, tx, ty, r + tiles(1), (o) => {
       if (o === t || o.dead || o.owner < 0 || !enemies(game, e.owner, o.owner)) return;
       if (!!TYPES[o.t].air !== tAir) return;
       if (edgeDist(o, tx, ty) > r) return;
-      applyDamage(game, e, o, Math.floor(damageFor(game, e, o, w.dmg) / 2));
+      applyDamage(game, e, o, Math.floor(damageFor(game, e, o, w.dmg) / 2), blast);
     });
   }
 }
@@ -1312,10 +1338,18 @@ function checkVictory(game) {
 
 function regen(game, e) {
   const T = e.T;
-  if (T.regen && e.hp < T.hp && (game.tick + e.id) % TPS === 0 && (e.done || T.kind === 'unit')) e.hp = Math.min(T.hp, e.hp + T.regen);
-  if (T.shields && e.sh < T.shields && e.done && game.tick - e.lastHit >= (T.shieldDelay || SHIELD_DELAY) && (game.tick + e.id) % SHIELD_EVERY === 0) {
+  // Seared (docs/ADVANCED.md 3.6): no natural regeneration, Mend or shield recharge; read last, so it costs nothing
+  // while nothing would heal
+  if (T.regen && e.hp < T.hp && (game.tick + e.id) % TPS === 0 && (e.done || T.kind === 'unit') && !(e.searUntil > game.tick)) e.hp = Math.min(T.hp, e.hp + T.regen);
+  if (T.shields && e.sh < T.shields && e.done && game.tick - e.lastHit >= (T.shieldDelay || SHIELD_DELAY) && (game.tick + e.id) % SHIELD_EVERY === 0 && !(e.searUntil > game.tick)) {
     e.sh = Math.min(T.shields, e.sh + (T.kind === 'building' ? 2 : 1));
   }
+  // Mend (an aura's +n hp per second, halved on a Rotted unit) and energy (3.4)
+  if (e.mendUntil > game.tick && e.hp < T.hp && (game.tick + e.id) % TPS === 0 && !(e.searUntil > game.tick)) {
+    e.hp = Math.min(T.hp, e.hp + (e.rotUntil > game.tick ? Math.floor(e.mendAmt / 2) : e.mendAmt));
+  }
+  const En = T.energy;
+  if (En && e.en < En.max && (game.tick + e.id) % En.every === 0) e.en++;
 }
 
 function onBuilt(game, b, initial) {
@@ -1499,6 +1533,7 @@ function updateUnit(game, e) {
   const T = TYPES[e.t];
   if (e.cd > 0) e.cd--;
   if (e.inside) { insideExtractor(game, e); return; }
+  if (T.auto) autoStep(game, e); // automatic abilities and auras (docs/ADVANCED.md 3.5, 3.8)
   // unit standing in a blocked tile (structure placed on it): pop out (a worker inside its own structure is fine)
   if (!T.air) {
     const P = nav(game, e);
@@ -1544,6 +1579,7 @@ function updateUnit(game, e) {
     case 'repair': return repair(game, e, o);
     case 'patrol': return patrolStep(game, e, o); // docs/AUTOMATION.md 2.2
     case 'guard': return guardStep(game, e, o); // 2.4
+    case 'cast': return castStep(game, e, o); // docs/ADVANCED.md 3.5
     default: nextOrder(e);
   }
 }
@@ -1554,6 +1590,7 @@ function nextOrder(e) {
   e.arrived = false;
   e.stuck = 0;
   if (e.minUntil) e.minUntil = 0;
+  if (e.castAt) e.castAt = 0;
   if (!e.orders.length) { e.anchorX = e.x; e.anchorY = e.y; }
 }
 
@@ -1952,14 +1989,15 @@ function repair(game, e, o) {
     if (o.auto && e.gov) govRepairPay(game, e); // a base's Engineer pays from its base funds (2.3)
   }
   const time = T.time || sec(30);
-  t.hp = Math.min(T.hp, t.hp + Math.max(1, Math.ceil(T.hp / time)));
+  // a Rotted target (docs/ADVANCED.md 3.6) is repaired at half speed: only on even ticks
+  if (!(t.rotUntil > game.tick && game.tick & 1)) t.hp = Math.min(T.hp, t.hp + Math.max(1, Math.ceil(T.hp / time)));
   if (t.hp >= T.hp) nextOrder(e);
 }
 
 // ---------------------------------------------------------------- hashing
 
-// reserved: 9 cast (docs/ADVANCED.md 3.5); 10 patrol and 11 guard (docs/AUTOMATION.md 8.2)
-const ORDER_CODE = { move: 1, amove: 2, attack: 3, hold: 4, gather: 5, return: 6, build: 7, repair: 8, patrol: 10, guard: 11 };
+// 9 cast (docs/ADVANCED.md 3.5); 10 patrol and 11 guard (docs/AUTOMATION.md 8.2)
+const ORDER_CODE = { move: 1, amove: 2, attack: 3, hold: 4, gather: 5, return: 6, build: 7, repair: 8, cast: 9, patrol: 10, guard: 11 };
 
 // Conditional hashing (docs/ADVANCED.md 10.2): state that Classic games never set is mixed in only when it is set, so
 // a Classic game hashes exactly as before Deep Tier. Each tag keeps one field apart from another with the same value.
@@ -2003,6 +2041,12 @@ export function hashGame(game) {
       }
     }
     if (e.gov && typeof e.gov === 'number') h = mixIf(h, 0x3105, e.gov); // the base of a unit or structure
+    // Deep Tier M4 (docs/ADVANCED.md 3.4-3.6): energy, ready ticks, wind-up and statuses, each only when set
+    h = mixIf(h, 0x3110, e.en);
+    if (e.ready) { const ab = TYPES[e.t].abilities; for (let i = 0; i < ab.length; i++) h = mixIf(h, 0x3111 + i, e.ready[ab[i]] || 0); }
+    h = mixIf(h, 0x3114, e.castAt);
+    h = mixIf(h, 0x3115, e.slowUntil); h = mixIf(h, 0x3116, e.slowPct); h = mixIf(h, 0x3117, e.braceUntil);
+    h = mixIf(h, 0x3118, e.rotUntil); h = mixIf(h, 0x3119, e.searUntil); h = mixIf(h, 0x311a, e.mendUntil); h = mixIf(h, 0x311b, e.mendAmt);
     if (e.queue) { h = hmix(h, e.queue.length); h = hmix(h, e.qprog); h = hmix(h, e.prog); if (e.salv) h = hmix(h, 0x5a1000 + e.salv); }
     if (e.t === 'ore' || e.t === 'vent') h = hmix(h, e.amount);
   }
@@ -2015,5 +2059,7 @@ export const _test = { spawnUnit, spawnBuilding, kill, recount, engage, setT, on
 
 // the internals the automation orders use (src/sim/auto.js), handed over once
 bindAuto({ entity, ownUnits, giveOrder, nextOrder, err, pt, moveTo, moveToRect, engage, gap, edgeDist, canHit, enemies, outOfReach, forNear, isWorker, canRepair });
+// ... and those the abilities use (src/sim/abilities.js)
+bindAbilities({ entity, ownUnits, giveOrder, nextOrder, err, pt, moveTo, gap, edgeDist, enemies, forNear, applyDamage });
 // ... and those the governors use (src/sim/gov.js)
 bindGov({ entity, applyCommand, giveOrder, err, canPlace, padFree, hasTech, forNear, enemies, gatherable, nearestDrop });

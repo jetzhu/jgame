@@ -148,3 +148,19 @@ test('clearRect: the top bar pushes the top down, the bottom HUD pulls the botto
   v = clearRect(800, 600, [R(0, 0, 0, 0), R(-300, 100, 200, 200)]);
   assert.deepEqual([v.left, v.top, v.right, v.bottom], [0, 0, 800, 600]);
 });
+
+test('the cast mode line follows the input (docs/ADVANCED.md 8.2, 8.3): click with a mouse, two taps on touch', async () => {
+  const { castHint, tapHint } = await import('../src/client/picking.js');
+  const win = fakeWindow();
+  const inp = createInputMode(win);
+  const line = (mode) => castHint(mode, inp.touchUI, 'Brace');
+  assert.equal(line({ k: 'cast', ab: 'brace' }), 'Brace: click a point');
+  win.fire('pointerdown', { pointerType: 'touch' });
+  assert.equal(line({ k: 'cast', ab: 'brace' }), 'Brace: tap a point');
+  assert.equal(line({ k: 'cast', ab: 'brace', pt: { x: 1, y: 1 } }), 'Brace: tap inside the ring to cast');
+  win.fire('pointermove', { pointerType: 'mouse', clientX: 100, clientY: 100 });
+  win.fire('pointermove', { pointerType: 'mouse', clientX: 110, clientY: 100 });
+  assert.equal(line({ k: 'cast', ab: 'brace', pt: { x: 1, y: 1 } }), 'Brace: click a point', 'back on the mouse: one click');
+  // the standing tap hint names the two taps too
+  assert.equal(tapHint({ units: 1 }, { mode: 'cast' }), 'Cast: tap a point, then tap inside the ring');
+});

@@ -2,7 +2,7 @@
 //   npm run build && node scripts/shots.mjs [outDir] [scene ...]
 // Scenes: units buildings battle base terrain far fire ash damaged salvage through teams teams-far (default: all; deep and
 // deep-far (the Deep Tier structures), patrol, patrol-far (routes and guard tethers) and autonomy, autonomy-far (Base
-// Autonomy badges) on request; teams and
+// Autonomy badges), casters, casters-far (Deep Tier casters, statuses, wind-up rings) on request; teams and
 // teams-far take a map after @, e.g. teams@saltire; game8 and game8-far on request). Each scene gets a fresh page. Prints the mean JS time of
 // Renderer.draw per scene and the sprite cache size;
 // headless Chrome here rasterises in software, so treat the numbers as relative (before vs after a change).

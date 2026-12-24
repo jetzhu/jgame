@@ -298,3 +298,19 @@ export function createTouchGuard(cfg = G) {
     reset() { held.clear(); until = -Infinity; hud = null; },
   };
 }
+
+/**
+ * The touch two-step of an aimed spell (docs/ADVANCED.md 8.3, TOUCH.md 3.4): with no ring placed a tap places it;
+ * with one, a tap within r of its centre casts there and a tap outside moves the ring. Always on (unlike the
+ * Confirm orders gate, which is a setting and off by default). pt: { x, y } or null, world sub-tiles.
+ * Returns 'place' | 'cast' | 'move'.
+ */
+export function castTapStep(pt, x, y, r) {
+  if (!pt) return 'place';
+  const dx = x - pt.x, dy = y - pt.y;
+  return dx * dx + dy * dy <= r * r ? 'cast' : 'move';
+}
+/** the inside of the ring for the second tap: the spell's area, at least half a 44 px target (CAST_TAP_PX) at this
+ *  zoom (CSS px per tile), so a small ring far out still takes a finger */
+export const CAST_TAP_PX = 22;
+export const castTapRadius = (radius, zoom) => Math.max(radius, Math.ceil((CAST_TAP_PX * 256) / Math.max(1, zoom)));

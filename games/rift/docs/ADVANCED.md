@@ -1344,6 +1344,7 @@ host that is several hours per run. Budget 2-4 runs per content milestone.
   detection design recorded in 12.3 (pointing at `AUTOMATION.md` 4), the planned rows in `TOUCH.md` 2.2, 3.3 and
   4.3, and the reserved commands (`cast`, `patrol`, `guard`, `auto`, `fund`, `pref`) in `DESIGN.md` 2.2.
 - **M3 done (2026-12-22, `BALANCE.md` 10).** See the entry below.
+- **M4 done (2026-12-23, `BALANCE.md` 14).** See the entry below (one Hard balance cell over the gate).
 - **Open points for later milestones (from the review):**
   - ~~M3: the Tech choice needs a heading and a one-line description; "Easy plays Classic" beside Easy rows; a "Deep
     Tier" tag in the public games list; the setting shown in the pause menu and the result screen. Deep Tier types at
@@ -1491,7 +1492,49 @@ host that is several hours per run. Budget 2-4 runs per content milestone.
   flux, a mined-out one none); each Autonomy limit counts its own level; Defend's activation line fits a phone;
   `scripts/govload.mjs` measures the 8.4 load (16 Defend governors 0.071 ms per tick after an early return for a
   complete base). Hashes, Chapter 1 and `campaignsim odds` unchanged (`TEST_PLAN.md` "A3 review fixes").
-- Next: M4.
+- **M4 (2026-12-23): casters and abilities.** Built:
+  - *Sim and data:* `ABILITIES` (Brace, Weld, Rotsap, Quickening, Shatter Tone, Refrain) and `STATUSES` in
+    `data.js`; the Fitter (Barracks, needs the Armory), Grafter (Spawning Den, needs the Mutation Pool) and Cantor
+    (Sanctum, needs the Archive), all `deep: 2` and last in their producer's list; Deep Chorus (Archive, Cantor energy
+    200, start 100). `abilities.js`: energy (start, gain on `(tick + id) % every`), the `cast` command (smart cast:
+    the eligible caster nearest the point, ties to the lowest id, a pending cast passed over) and order (walk into
+    range, wind-up `e.castAt`, re-check, pay, apply, `cast` event inside the step; order code 9), `castBlock` reasons,
+    automatic abilities and auras every 10 ticks staggered by id (`heal` events), the statuses Slow, Braced, Rotted,
+    Seared and Mending (strongest wins, never additive; Rotted halves repairs and Weld, Seared stops regeneration,
+    Mend and shield recharge but not repair or Weld), the blast flag (splash with 2+ tiles of reach, and Shatter
+    Tone). Every new field hashed with `mixIf` (tags 0x3110-0x311b), so Classic hashes as before. Automation
+    (`AUTOMATION.md` 9, M4 row): a caster on patrol or guard steps toward a wounded friend in sight (6 tiles off its
+    route at most) and heals its ward first; patrol never casts aimed spells. Detection auras stay with C1.
+  - *Computer players:* Normal and Hard train their caster (one per 10 army supply, at most 2, scaled by
+    `casterUse`); support moves keep casters behind the army; Normal casts at most once per 8 s at 4+ armed enemies
+    (Brace: 4+ own units in blast reach), Hard every think at the best point by value, never on units already affected;
+    both only at units and points their own units or structures see (the fog formula). Easy never trains one. The
+    `casts` and `dodge` tune keys (dodge reserved for M6).
+  - *Client:* spell buttons in slot 5 (key Q; Deep Tier only; workers win; energy cost in blue, cooldown sweep and
+    seconds, the sim's reason when disabled); cast mode with an aim ring, the caster that would go and its range, and
+    rings on the units the spell would touch (only what you see); mouse click, Shift keeps it armed, right click and
+    Escape cancel; touch two-step (tap a point for the ring, tap inside to cast, outside to move it, ✕ cancels; a
+    22 px finger minimum on the ring; `TOUCH.md` 3.3); trait lines, an energy line and a status line on the entity
+    card; pale-blue energy bars for your casters. `src/client/casting.js` draws status marks (cached sprites: steel
+    brackets, green drips, a cracked spark, chevrons, a plus; far zoom shows only Seared as a dot), wind-up rings and
+    a selected Grafter's aura; `fx.js` the casts, heals and the casters' sidearms. Three original procedural models
+    (a crane-armed Fitter with a welding torch, a broad-backed Grafter with fronds and a sap sac, a hovering bell-headed
+    Cantor) and three ability icons; gallery scenes `casters` and `casters-far`. How to play: the casters, statuses,
+    controls rows for casting and energy.
+  - *Deviations, all measured (`BALANCE.md` 14):* Cantor 75/75 (plan 75/100), Brace radius 1 tile (1.5), Quickening
+    +1 health per second (+2); the computer trains one caster per 10 army supply, at most 2 (plan about one per 8, at
+    most 3), scaled by the enemy mix through `casterUse`, strictly for Hard (a caster only for its aimed spell and
+    only where that spell has a target) and coarsely for Normal (the strict rule upset Normal's Thornkin-Lumen
+    balance). Slots 4 and 6 (Deploy, pinnacle powers) come with M5 and M7; `abilitySlots` already takes each
+    ability's slot from its data.
+  - *Gates:* Classic identical (the 362 `aimatch --hash` games, the 26 Chapter 1 battles, `campaignsim odds`);
+    Normal vs Normal met (54, 49, 46 %; three cells over the per-cell limit at 48 games, all within it at 96);
+    Hard vs Hard totals inside 30-70 % (42, 68, 40 %) but **6 of 18 cells outside** (gate 5; `BACKLOG.md`); Hard vs
+    Normal 90 % (Forge 94, Thornkin 89, Lumen 88 %), Easy unchanged; casters trained in 89 % of Normal seat-games
+    reaching 10 minutes (Hard 50 % of seat-games, every game); Hard's aimed casts 78 % of affordable; Normal casts
+    every spell where it applies (Rotsap 569 of 576, Shatter Tone 287 of 287, Brace 285 of 285 against Lumen; no
+    blast weapon to Brace against in Thornkin armies). Raid lab, performance and shots: `TEST_PLAN.md` "M4 results".
+- Next: M5.
 
 **Tooling added in M0-M4:** `aimatch --hash`; `aimatch --set` for `ABILITIES.x.y=`, `UPGRADES.x.y=` and
 `ZONES.x.y=`; `aimatch -v` prints casts per player, affordable casts per caster and units by type at minutes 8, 12

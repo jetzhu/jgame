@@ -68,6 +68,9 @@ export const UPGRADES = {
     desc: 'Shields of Lumen units start to recharge 5 s after a hit (from 7 s). Structures are not affected.', effect: { faction: 'lumen', shieldDelay: sec(5) } },
   l_skysail: { name: 'Skysail Facets', faction: 'lumen', at: 'l_lens', req: ['l_skyloom'], cost: { ore: 150, flux: 150 }, time: sec(70), hotkey: 'K', deep: true, tier: 3,
     desc: 'Gliders fly at 4 tiles per second (from 3.3).', effect: { types: ['l_glider'], set: { speed: tps(4) } } },
+  // milestone M4: the Cantor's research
+  l_chorus: { name: 'Deep Chorus', faction: 'lumen', at: 'l_archive', req: ['l_sanctum'], cost: { ore: 100, flux: 100 }, time: sec(60), hotkey: 'C', deep: true,
+    desc: 'Cantors hold 200 energy (from 150) and start with 100 (from 75).', effect: { types: ['l_cantor'], set: { 'energy.max': 200, 'energy.start': 100 } } },
 };
 for (const [id, U] of Object.entries(UPGRADES)) { U.id = id; U.key ||= id; U.level ||= 1; U.req ||= []; }
 /** every research key once, in table order ('w' and 'a' first): pl.up holds one level per key */
@@ -78,9 +81,46 @@ export const upgradeAt = (U, faction) => U.at || (FACTIONS[faction] ? FACTIONS[f
  *  other Deep Tier research) or 1 (Classic: Weapons and Armor I-II) */
 export const upgradeTier = (U) => (U.tier === 3 ? 3 : U.deep ? 2 : 1);
 
-/** Abilities (docs/ADVANCED.md 3.5) and ground zones (3.9): empty until Deep Tier content uses them. */
-export const ABILITIES = {};
+/**
+ * Abilities (docs/ADVANCED.md 3.5, milestone M4). The numbers live here, the rules in abilities.js. Fields:
+ *   kind    'point' (aimed at the ground: the unit walks into range, winds up `cast` ticks, pays `energy`), 'auto'
+ *           (the sim casts it on its cooldown `cd`, no energy), 'aura' (passive: a 12-tick status every 10 ticks)
+ *   key, slot  the unit card's key and slot (aimed spells: Q in slot 5, 8.1)
+ *   range   how far from the caster (sub-tiles, to the point for 'point', edge distance to a target otherwise)
+ *   radius  the area of a 'point' spell (edge distance from the point)
+ *   effect  { k: 'status', s, dur } (s: brace, rot), { k: 'sear', dmg, dur } (damage that ignores armour, then
+ *           Seared), { k: 'heal', hp, tags } (own units with one of the tags), { k: 'shield', sh, min } (own units'
+ *           shields, at least `min` missing), { k: 'mend', amt } (an aura: Mend amt hp per second)
+ *   who     who it touches: 'ownForgeGround', 'enemy' (units and structures), 'enemyUnits', 'own', 'ownFaction'
+ *   desc    one line for the card's tooltip, the trait line and the How to play page
+ */
+export const ABILITIES = {
+  brace: { name: 'Brace', kind: 'point', key: 'Q', slot: 5, range: tiles(6), radius: tiles(1), energy: 75, cast: sec(0.5), cd: 0,
+    effect: { k: 'status', s: 'brace', dur: sec(10) }, who: 'ownForgeGround',
+    desc: 'Your Forge ground units in the area are Braced for 10 s: blast damage taken is halved, and they move 25 % slower.' },
+  weld: { name: 'Weld', kind: 'auto', range: tiles(4), cd: sec(4), effect: { k: 'heal', hp: 15, tags: ['mech'] }, who: 'own',
+    desc: 'Every 4 s, restores 15 health to the most damaged of your machines within 4 tiles (not structures).' },
+  rotsap: { name: 'Rotsap', kind: 'point', key: 'Q', slot: 5, range: tiles(7), radius: tiles(1.75), energy: 75, cast: sec(0.75), cd: 0,
+    effect: { k: 'status', s: 'rot', dur: sec(10) }, who: 'enemy',
+    desc: 'Enemy units and structures in the area are Rotted for 10 s: 2 less armour, and repairs and healing on them work at half speed.' },
+  quicken: { name: 'Quickening', kind: 'aura', range: tiles(3), effect: { k: 'mend', amt: 1 }, who: 'ownFaction',
+    desc: 'Your Thornkin units within 3 tiles heal 1 more health per second. Two Grafters do not add up.' },
+  shatter: { name: 'Shatter Tone', kind: 'point', key: 'Q', slot: 5, range: tiles(7), radius: tiles(1.5), energy: 75, cast: sec(1), cd: 0,
+    effect: { k: 'sear', dmg: 10, dur: sec(10) }, who: 'enemyUnits',
+    desc: 'Enemy units in the area take 10 damage (armour ignored) and are Seared for 10 s: no regeneration, healing or shield recharge.' },
+  refrain: { name: 'Refrain', kind: 'auto', range: tiles(5), cd: sec(3), effect: { k: 'shield', sh: 15, min: 15 }, who: 'own',
+    desc: 'Every 3 s, restores 15 shields to the unit within 5 tiles that misses the largest share of its shields, even under fire.' },
+};
+for (const [id, A] of Object.entries(ABILITIES)) A.id = id;
 export const ZONES = {};
+/** statuses (docs/ADVANCED.md 3.6) and their names, for the card and the How to play page */
+export const STATUSES = {
+  slow: { name: 'Slowed', field: 'slowUntil' },
+  brace: { name: 'Braced', field: 'braceUntil' },
+  rot: { name: 'Rotted', field: 'rotUntil' },
+  sear: { name: 'Seared', field: 'searUntil' },
+  mend: { name: 'Mending', field: 'mendUntil' },
+};
 
 /** the fields of a type research may change (docs/ADVANCED.md 3.1): a whole path, or a prefix ending in '.'. Not hp:
  *  a unit spawns with TYPES[t].hp while regeneration reads e.T.hp, so the two would disagree */
@@ -189,13 +229,17 @@ export const TYPES = {
     tags: ['armored', 'mech'], hotkey: 'W', sight: 10, weapon: { range: 6, dmg: 22, cd: 1.4, bonus: { armored: 14 }, up: 2, fx: 'cannon' } }),
   f_hawk: u({ name: 'Hawk', faction: 'forge', hp: 140, armor: 1, cost: { ore: 150, flux: 75 }, supply: 2, time: 30, speed: 3.6, radius: 0.5, air: true,
     tags: ['armored', 'mech'], hotkey: 'H', sight: 10, weapon: { range: 5, dmg: 11, cd: 0.9, air: true, fx: 'bullet' } }),
+  // Deep Tier (docs/ADVANCED.md 4.1, milestone M4): the support caster
+  f_fitter: u({ name: 'Fitter', faction: 'forge', hp: 70, armor: 1, cost: { ore: 75, flux: 50 }, supply: 2, time: 26, speed: 2.8, radius: 0.35,
+    sight: 9, tags: ['light', 'bio'], req: ['f_armory'], hotkey: 'F', support: true, deep: 2,
+    energy: { max: 150, start: 75, every: 1.25 }, abilities: ['brace', 'weld'], weapon: { range: 4, dmg: 4, cd: 1.0, fx: 'rivet' } }),
 
   f_hub: b({ name: 'Command Yard', faction: 'forge', hp: 1500, size: [4, 4], cost: { ore: 400, flux: 0 }, time: 70, provides: 15,
     tags: ['armored', 'mech', 'drop', 'producer', 'hub'], trains: ['f_worker'], hotkey: 'C', sight: 11 }),
   f_supply: b({ name: 'Habitat', faction: 'forge', hp: 400, size: [2, 2], cost: { ore: 100, flux: 0 }, time: 25, provides: 10, tags: ['armored', 'mech'], hotkey: 'S' }),
   f_extract: b({ name: 'Flux Pump', faction: 'forge', hp: 450, size: [2, 2], cost: { ore: 75, flux: 0 }, time: 20, tags: ['armored', 'mech', 'extractor'], hotkey: 'F' }),
   f_barracks: b({ name: 'Barracks', faction: 'forge', hp: 1000, size: [3, 3], cost: { ore: 150, flux: 0 }, time: 45, req: ['f_supply'],
-    tags: ['armored', 'mech', 'producer'], trains: ['f_rifle', 'f_gren'], hotkey: 'B' }),
+    tags: ['armored', 'mech', 'producer'], trains: ['f_rifle', 'f_gren', 'f_fitter'], hotkey: 'B' }),
   f_armory: b({ name: 'Armory', faction: 'forge', hp: 700, size: [3, 2], cost: { ore: 125, flux: 50 }, time: 40, req: ['f_barracks'],
     tags: ['armored', 'mech'], research: true, hotkey: 'R' }),
   f_foundry: b({ name: 'Foundry', faction: 'forge', hp: 1200, size: [3, 3], cost: { ore: 150, flux: 100 }, time: 50, req: ['f_barracks'],
@@ -221,6 +265,10 @@ export const TYPES = {
     tags: ['armored', 'bio'], hotkey: 'R', weapon: { range: 0.4, dmg: 20, cd: 1.0, splash: 0.7, up: 2, fx: 'bite' } }),
   t_wasp: u({ name: 'Wasp', faction: 'thorn', hp: 110, cost: { ore: 100, flux: 100 }, supply: 2, time: 26, speed: 4.2, radius: 0.45, air: true, regen: 1,
     tags: ['light', 'bio'], hotkey: 'W', sight: 9, weapon: { range: 3, dmg: 9, cd: 0.8, air: true, fx: 'spit' } }),
+  // Deep Tier (4.2, M4): the support caster
+  t_grafter: u({ name: 'Grafter', faction: 'thorn', hp: 90, armor: 0, regen: 2, cost: { ore: 75, flux: 75 }, supply: 2, time: 24, speed: 3.0, radius: 0.4,
+    sight: 9, tags: ['light', 'bio'], req: ['t_pool'], hotkey: 'G', support: true, deep: 2,
+    energy: { max: 150, start: 75, every: 1.25 }, abilities: ['rotsap', 'quicken'], weapon: { range: 3, dmg: 5, cd: 1.0, fx: 'sap' } }),
 
   t_hub: b({ name: 'Hive Heart', faction: 'thorn', hp: 1300, size: [4, 4], cost: { ore: 350, flux: 0 }, time: 65, provides: 15, regen: 4,
     tags: ['armored', 'bio', 'drop', 'producer', 'hub'], trains: ['t_worker'], hotkey: 'H', sight: 11 }),
@@ -229,7 +277,7 @@ export const TYPES = {
   t_extract: b({ name: 'Sap Well', faction: 'thorn', hp: 400, size: [2, 2], cost: { ore: 50, flux: 0 }, time: 20, regen: 2,
     tags: ['armored', 'bio', 'extractor'], hotkey: 'E' }),
   t_den: b({ name: 'Spawning Den', faction: 'thorn', hp: 900, size: [3, 3], cost: { ore: 125, flux: 0 }, time: 40, req: ['t_supply'], regen: 3,
-    tags: ['armored', 'bio', 'producer'], trains: ['t_skitter', 't_spitter'], hotkey: 'D' }),
+    tags: ['armored', 'bio', 'producer'], trains: ['t_skitter', 't_spitter', 't_grafter'], hotkey: 'D' }),
   t_pool: b({ name: 'Mutation Pool', faction: 'thorn', hp: 650, size: [3, 2], cost: { ore: 100, flux: 50 }, time: 40, req: ['t_den'], regen: 3,
     tags: ['armored', 'bio'], research: true, hotkey: 'M' }),
   t_pit: b({ name: 'Bone Pit', faction: 'thorn', hp: 1000, size: [3, 3], cost: { ore: 125, flux: 100 }, time: 45, req: ['t_den'], regen: 3,
@@ -254,6 +302,10 @@ export const TYPES = {
     tags: ['armored', 'energy'], hotkey: 'S', sight: 10, weapon: { range: 6, dmg: 27, cd: 1.4, splash: 0.95, up: 2, fx: 'arc' } }),
   l_glider: u({ name: 'Glider', faction: 'lumen', hp: 120, shields: 90, cost: { ore: 175, flux: 125 }, supply: 3, time: 36, speed: 3.3, radius: 0.55, air: true,
     tags: ['armored', 'energy'], hotkey: 'G', sight: 10, weapon: { range: 6, dmg: 20, cd: 1.6, air: true, bonus: { armored: 6 }, up: 2, fx: 'beam' } }),
+  // Deep Tier (4.3, M4): the support caster
+  l_cantor: u({ name: 'Cantor', faction: 'lumen', hp: 60, shields: 90, armor: 0, cost: { ore: 75, flux: 75 }, supply: 2, time: 28, speed: 3.0, radius: 0.4,
+    sight: 9, tags: ['light', 'energy'], req: ['l_archive'], hotkey: 'C', support: true, deep: 2,
+    energy: { max: 150, start: 75, every: 1.25 }, abilities: ['shatter', 'refrain'], weapon: { range: 4, dmg: 6, cd: 1.2, fx: 'tone' } }),
 
   l_hub: b({ name: 'Beacon', faction: 'lumen', hp: 1000, shields: 1000, size: [4, 4], cost: { ore: 400, flux: 0 }, time: 70, provides: 15,
     tags: ['armored', 'energy', 'drop', 'producer', 'hub'], trains: ['l_worker'], hotkey: 'B', sight: 11 }),
@@ -262,7 +314,7 @@ export const TYPES = {
   l_extract: b({ name: 'Condenser', faction: 'lumen', hp: 300, shields: 300, size: [2, 2], cost: { ore: 75, flux: 0 }, time: 20,
     tags: ['armored', 'energy', 'extractor'], hotkey: 'C' }),
   l_sanctum: b({ name: 'Sanctum', faction: 'lumen', hp: 550, shields: 500, size: [3, 3], cost: { ore: 150, flux: 0 }, time: 45, req: ['l_supply'],
-    tags: ['armored', 'energy', 'producer'], trains: ['l_warden', 'l_lancer'], hotkey: 'S' }),
+    tags: ['armored', 'energy', 'producer'], trains: ['l_warden', 'l_lancer', 'l_cantor'], hotkey: 'S' }),
   l_archive: b({ name: 'Archive', faction: 'lumen', hp: 450, shields: 450, size: [3, 2], cost: { ore: 125, flux: 50 }, time: 40, req: ['l_sanctum'],
     tags: ['armored', 'energy'], research: true, hotkey: 'A' }),
   l_resonator: b({ name: 'Resonator', faction: 'lumen', hp: 600, shields: 600, size: [3, 3], cost: { ore: 150, flux: 100 }, time: 50, req: ['l_archive'],
@@ -275,7 +327,11 @@ export const TYPES = {
   l_lens: b({ name: 'Lens Garden', faction: 'lumen', hp: 500, shields: 500, size: [3, 3], cost: { ore: 200, flux: 200 }, time: 60, req: ['l_resonator'],
     tags: ['armored', 'energy'], research: true, hotkey: 'L', deep: 3 }),
 };
-for (const [id, t] of Object.entries(TYPES)) t.id = id;
+for (const [id, t] of Object.entries(TYPES)) {
+  t.id = id;
+  // the automatic and passive abilities of a unit type (null: none), so the unit loop pays one check for them
+  if (t.kind === 'unit') { const au = t.abilities.filter((a) => ABILITIES[a].kind === 'auto' || ABILITIES[a].kind === 'aura'); t.auto = au.length ? au : null; }
+}
 
 export const RESOURCE = {
   oreAmount: 1500, oreRich: 900, ventAmount: 2000,

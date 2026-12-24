@@ -9,9 +9,13 @@
 //   (GameUI.place, { by: 'touch' }) or null; ui: the controller (acts only).
 //   slot: { label | iconType, hotkey, name, type?, mode?, cost?, supply?, time?, disabled?, why?, tipx?, guard?,
 //           act(ev) }
-//   mode: the armed mode the button arms ('move'|'attack'|'gather'|'repair'); a non-mouse press while that mode is
-//   armed disarms it (3.3). guard: a costly button that takes two taps on touch (3.4).
-import { TYPES, FACTIONS, UPGRADES, UP_KEYS, MAX_SUPPLY, SALVAGE_TIME, PULSE, hasTech, reqName, upgradeAt } from '../sim/data.js';
+//   mode: the armed mode the button arms ('move'|'attack'|'gather'|'repair'|'patrol'|'cast'); a non-mouse press while
+//   that mode is armed disarms it (3.3). guard: a costly button that takes two taps on touch (3.4).
+//   Ability buttons (docs/ADVANCED.md 8.1, Deep Tier): ab (the ability id), energy (its cost, shown in blue where flux
+//   sits), wait (seconds until the readiest caster can cast: energy still to come or a cooldown) and waitFrac (0..1,
+//   the dark sweep).
+import { TYPES, FACTIONS, UPGRADES, UP_KEYS, ABILITIES, MAX_SUPPLY, SALVAGE_TIME, PULSE, hasTech, reqName, upgradeAt } from '../sim/data.js';
+import { castBlock } from '../sim/abilities.js';
 import { TPS } from '../sim/math.js';
 import { salvageRefund, pulseBlock, researchBlock } from '../sim/game.js';
 import { isGov, autoBlock, ledgerView, committed, spareWorkers, capOf, capFOf, GOV, LEVEL_NAMES, BUILT_LEVEL, AUTO_MAX, PRODUCER } from '../sim/gov.js';
@@ -136,7 +140,40 @@ function researchLock(game, seat, U) {
  * Resonant Shields (every Lumen unit) shows the Warden, the Lumen unit with the most shield. Weapons and Armor keep
  * their glyphs.
  */
-export const RESEARCH_ICON = { f_barrels: 'f_rifle', f_burner: 'f_hawk', t_wings: 't_wasp', t_bark: 't_ravager', l_resonant: 'l_warden', l_skysail: 'l_glider' };
+export const RESEARCH_ICON = { f_barrels: 'f_rifle', f_burner: 'f_hawk', t_wings: 't_wasp', t_bark: 't_ravager', l_resonant: 'l_warden', l_skysail: 'l_glider', l_chorus: 'l_cantor' };
+
+/**
+ * The aimed-spell buttons of a unit selection (docs/ADVANCED.md 8.1): every 'point' ability any selected unit has,
+ * each in its fixed slot and key (Q in slot 5), so a mixed selection shows the union and nothing collides. Enabled
+ * while one of its casters can cast now (castBlock, the sim's own reasons); else the reason of the caster closest to
+ * casting, with the seconds it still needs (energy still to come at 1 per `every` ticks, or a cooldown).
+ */
+export function abilitySlots(game, seat, units, slots, ui) {
+  const abs = [];
+  for (const e of units) for (const ab of TYPES[e.t].abilities) if (ABILITIES[ab].kind === 'point' && !abs.includes(ab)) abs.push(ab);
+  for (const ab of abs) {
+    const A = ABILITIES[ab];
+    const casters = units.filter((e) => TYPES[e.t].abilities.includes(ab)).sort((a, b) => a.id - b.id);
+    let ready = null, why = '', wait = 0, waitFrac = 0, wt = Infinity;
+    for (const e of casters) {
+      const r = castBlock(game, seat, e, ab, e.x, e.y);
+      if (!r) { ready = e; break; }
+      // ticks until e can cast: the cooldown, and the energy still missing
+      const cd = e.ready && e.ready[ab] > game.tick ? e.ready[ab] - game.tick : 0;
+      const en = e.T && e.T.energy && A.energy > e.en ? (A.energy - e.en) * e.T.energy.every : 0;
+      const t = Math.max(cd, en);
+      if (t < wt) { wt = t; why = r; waitFrac = A.energy && en >= cd ? Math.min(1, (A.energy - e.en) / A.energy) : A.cd ? Math.min(1, cd / A.cd) : 1; }
+    }
+    if (!ready && wt < Infinity && wt > 0) wait = Math.ceil(wt / TPS);
+    const many = casters.length > 1 ? ' Each press casts with the nearest ready caster; Shift queues it.' : '';
+    slots[A.slot] = { iconAction: `ab:${ab}`, label: '✶', hotkey: A.key, name: A.name, mode: 'cast', ab, energy: A.energy || 0,
+      disabled: !ready, why: ready ? '' : why, wait: ready ? 0 : wait, waitFrac: ready ? 0 : waitFrac,
+      tipx: `${A.desc} Range ${Math.round(A.range / 256)} tiles, ${A.energy} energy.${many}`, act: () => ui.setMode({ k: 'cast', ab }) };
+  }
+}
+
+/** the automatic and passive abilities of a unit type (trait lines on the entity card, no button: 8.1) */
+export const traitsOf = (t) => (TYPES[t].abilities || []).filter((ab) => ABILITIES[ab].kind === 'auto' || ABILITIES[ab].kind === 'aura').map((ab) => ABILITIES[ab]);
 
 /** The Advanced page key and its button's slot on the first build page (docs/ADVANCED.md 4.0, TOUCH.md 4.2). */
 export const ADV_KEY = 'V';
@@ -203,6 +240,8 @@ export function cardSlots(game, seat, sel, sub, place, ui = null) {
     // Patrol and Guard (docs/AUTOMATION.md 2, 6): every unit card; not in the tutorial (noAuto)
     if (!game.noAuto) slots[PATROL_SLOT] = { iconAction: 'patrol', label: '⟲', hotkey: PATROL_KEY, name: 'Patrol', mode: 'patrol', tipx: patrolTip(game.players[seat] ? game.players[seat].faction : ''), act: () => ui.setMode({ k: 'patrol', pts: 0 }) };
     const workers = units.filter((e) => TYPES[e.t].builds);
+    // aimed spells (Deep Tier): workers win, so a selection with any worker shows no ability slots (8.1)
+    if (!workers.length && game.tech === 'deep') abilitySlots(game, seat, units, slots, ui);
     if (workers.length && workers.length === units.length) {
       slots[5] = { label: '⛏', hotkey: 'G', name: 'Gather', mode: 'gather', tipx: 'Gather from an ore node or your extractor.', act: () => ui.setMode({ k: 'gather' }) };
       slots[6] = { label: '⇩', hotkey: 'C', name: 'Return cargo', act: () => ui.send({ t: 'return', ids: workers.map((e) => e.id) }) };

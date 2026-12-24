@@ -785,3 +785,15 @@ html.touchui[data-layout^="phone"] .res .bases { font-size: 10px; }
 /* the hold card of a governed main building on a short screen (phone landscape): its Autonomy lines replace the
    description, so the card and its 44 px buttons fit in the map (TOUCH.md 4.3) */
 @media (max-height: 500px) { #inspect:has(.gov) .desc { display: none; } #inspect .gov { margin-top: 2px; padding: 2px 5px; } #inspect .gov .stat { font-size: .78rem; } }
+/* ---- Deep Tier casters (docs/ADVANCED.md 8.1-8.3): the energy cost in blue, the dark wait sweep with its seconds,
+   the cast mode bar, and the info card's energy, trait and status lines ---- */
+.cmd .cost .en { color: #8fd0ff; }
+#tip .cost .en { color: #8fd0ff; }
+#tip .cost .en::before { background: #8fd0ff; border-radius: 50%; }
+.cmd .sweep { position: absolute; left: 0; right: 0; bottom: 0; background: rgba(4, 8, 14, .62); pointer-events: none; }
+.cmd .secs { position: absolute; inset: 0; display: grid; place-items: center; font: 800 .9rem/1 system-ui, sans-serif; color: #fff; text-shadow: 0 1px 2px #000, 0 0 4px #000; pointer-events: none; }
+#modeBar[data-mode="cast"] { border-left-color: #8fd0ff; }
+.stat.energy b { color: #9fd8ff; }
+.stat.trait { color: #c9d8e6; font-size: .78rem; }
+.stat.trait b { color: #ffe2a8; }
+.stat.status b { color: #f2e6b8; }

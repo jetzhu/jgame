@@ -13,11 +13,12 @@
 // A governor's ctx carries lv.layers ('def': a producer and towers only), face (the tower side: the nearest known
 // enemy), area (a placement filter: inside the base) and paid (pending builds are already held back by the money
 // view). The computer's presets have none of these, so each seam costs it one falsy check.
-import { TYPES, FACTIONS, UPGRADES, MAX_SUPPLY, hasTech, upgradeAt, upgradeTier } from './data.js';
+import { TYPES, FACTIONS, UPGRADES, ABILITIES, MAX_SUPPLY, hasTech, upgradeAt, upgradeTier } from './data.js';
 import { TILE, TPS, isqrt, dist2, rint, sec, scaleTo, makeRng, clamp } from './math.js';
 import { nearestWalkable, walkAt, lineWalkable } from './path.js';
 // game.js imports this module; these bindings are only used inside functions (ESM cycle is safe).
 import { canPlace, findPlacement, entity, gap, CELL, trainBlock, canResearch } from './game.js';
+import { castBlock, pendingCast, affects } from './abilities.js';
 
 // Ticks between two think() calls, by level (a seat's ai.lv.period, which a campaign may tune, wins).
 export const AI_PERIOD = { easy: 30, normal: 10, hard: 10 };
@@ -32,21 +33,21 @@ const LV = {
     first: sec(480), need: 900, ratio: 0, stage: false, group: 99, expandAt: -1, maxHubs: 1, retreat: false, micro: false,
     towers: 1, towerAt: sec(420), resAt: sec(600), res: ['w1'], resArmy: 0, margin: 2, perProd: 1, bank: 400,
     rebuildHub: true, workerDefense: false, expandPow: 8, recallPct: 60, adapt: 1, period: AI_PERIOD.easy, prodUp: 100, workUp: 100,
-    tier: 3, fxHard: false, t3At: -1, t3Hubs: -1, t3Bank: false, resT3: true, resMix: false,
+    tier: 3, fxHard: false, t3At: -1, t3Hubs: -1, t3Bank: false, resT3: true, resMix: false, casts: 0, dodge: 0,
   },
   normal: {
     perBase: 16, maxWorkers: 52, perExt: 3, maxExt: 6, extAt: 0, maxProd: 7, prodPerHub: 3, qdepth: 2,
     first: sec(300), need: 1300, ratio: 13, stage: true, group: 4, expandAt: sec(330), maxHubs: 3, retreat: true, micro: false,
     towers: 9, towerAt: sec(240), resAt: 0, res: ['w1', 'a1', 'w2', 'a2', 'w3', 'a3', 'f_barrels', 't_bark', 'l_resonant'], resArmy: 16, margin: 3, perProd: 2, bank: 260,
     rebuildHub: true, workerDefense: true, expandPow: 8, recallPct: 35, adapt: 1, period: AI_PERIOD.normal, prodUp: 100, workUp: 100,
-    tier: 3, fxHard: false, t3At: sec(600), t3Hubs: sec(600), t3Bank: true, resT3: true, resMix: false,
+    tier: 3, fxHard: false, t3At: sec(600), t3Hubs: sec(600), t3Bank: true, resT3: true, resMix: false, casts: 1, dodge: 0,
   },
   hard: {
     perBase: 17, maxWorkers: 64, perExt: 3, maxExt: 8, extAt: 0, maxProd: 10, prodPerHub: 4, qdepth: 2,
     first: sec(300), need: 1300, ratio: 13, stage: true, group: 4, expandAt: sec(300), maxHubs: 4, retreat: true, micro: true,
-    towers: 9, towerAt: sec(240), resAt: 0, res: ['w1', 'a1', 'w2', 'a2', 'w3', 'a3', 'f_barrels', 'f_burner', 't_bark', 't_wings', 'l_resonant', 'l_skysail'], resArmy: 16, margin: 3, perProd: 2, bank: 220,
+    towers: 9, towerAt: sec(240), resAt: 0, res: ['w1', 'a1', 'w2', 'a2', 'w3', 'a3', 'f_barrels', 'f_burner', 't_bark', 't_wings', 'l_resonant', 'l_skysail', 'l_chorus'], resArmy: 16, margin: 3, perProd: 2, bank: 220,
     rebuildHub: true, workerDefense: true, expandPow: 14, recallPct: 35, adapt: 2, period: AI_PERIOD.hard, prodUp: 100, workUp: 100,
-    tier: 3, fxHard: true, t3At: sec(540), t3Hubs: 0, t3Bank: false, resT3: true, resMix: true,
+    tier: 3, fxHard: true, t3At: sec(540), t3Hubs: 0, t3Bank: false, resT3: true, resMix: true, casts: 2, dodge: 1,
   },
   // Base Autonomy, level 2 Defend (docs/AUTOMATION.md 7.1): a governed base reuses the computer's placement and army
   // production, nothing else (layers 'def': a producer and towers; never a main building, never research). Normal's
@@ -56,7 +57,7 @@ const LV = {
     first: sec(300), need: 1300, ratio: 13, stage: false, group: 99, expandAt: -1, maxHubs: 1, retreat: false, micro: false,
     towers: 2, towerAt: 0, resAt: -1, res: [], resArmy: 0, margin: 3, perProd: 2, bank: 260,
     rebuildHub: false, workerDefense: false, expandPow: 8, recallPct: 35, adapt: 1, period: 20, prodUp: 100, workUp: 100,
-    tier: 3, fxHard: false, t3At: -1, t3Hubs: -1, t3Bank: false, resT3: true, resMix: false, layers: 'def',
+    tier: 3, fxHard: false, t3At: -1, t3Hubs: -1, t3Bank: false, resT3: true, resMix: false, casts: 0, dodge: 0, layers: 'def',
   },
 };
 /** the computer players' levels (LV also holds the governor presets, which no computer seat may take) */
@@ -87,9 +88,12 @@ const AI_LEVELS = ['easy', 'normal', 'hard'];
 //            rule 1) and no faction doctrine (FX[faction].hard: today Thornkin's mix without Skitters, stepping out
 //            to regenerate and keeping pace; docs/BALANCE.md 9). The campaign's Apex commander plays without it, so
 //            Chapter 1's finale stays as it was tuned (docs/CAMPAIGN.md 9.3).
-export const AI_TUNE_KEYS = ['first', 'need', 'ratio', 'stage', 'group', 'maxWorkers', 'maxProd', 'maxHubs', 'expandAt', 'towers', 'towerAt', 'bank', 'retreat', 'period', 'prodUp', 'workUp', 'tier', 'fxHard'];
+//   casts    aimed spells in a Deep Tier game (docs/ADVANCED.md 7.2): 0 none (Easy), 1 Normal's rules (every 2 s, a
+//            cluster above a threshold, one cast per 8 s), 2 Hard's (every think, the point covering the most value)
+//   dodge    Hard's dodging of damaging markers (0-1; read from milestone M6, when markers exist)
+export const AI_TUNE_KEYS = ['first', 'need', 'ratio', 'stage', 'group', 'maxWorkers', 'maxProd', 'maxHubs', 'expandAt', 'towers', 'towerAt', 'bank', 'retreat', 'period', 'prodUp', 'workUp', 'tier', 'fxHard', 'casts', 'dodge'];
 const TUNE_MIN = -1, TUNE_MAX = 1000000;
-const TUNE_RANGE = { period: [1, 1200], prodUp: [1, 100], workUp: [1, 100], tier: [1, 3] }; // keys with their own range
+const TUNE_RANGE = { period: [1, 1200], prodUp: [1, 100], workUp: [1, 100], tier: [1, 3], casts: [0, 2], dodge: [0, 1] }; // keys with their own range
 
 /**
  * A computer player's state. ai.lv is the level's tuning merged once with the whitelisted `tune` overrides; think()
@@ -119,6 +123,7 @@ const FX = {
     aa: { f_rifle: 20, f_hawk: 15, f_gren: -10, f_walker: -10 },
     arm: { f_walker: 20, f_rifle: -10 },
     light: { f_gren: 15 },
+    caster: 'f_fitter', // Deep Tier support caster (docs/ADVANCED.md 7.1): its weight comes from casterWeight, in every mix
   },
   thorn: {
     open: ['t_supply', 't_den', 't_extract', 't_den', 't_pool', 't_supply', 't_pit', 't_extract'],
@@ -132,6 +137,7 @@ const FX = {
     // tactics, rule 7); a Spitter below `dodge` % of its health steps away from a shooter (usually out of its reach)
     // while it reloads and regenerates (rule 6)
     hard: { mix: { t_skitter: 0, t_spitter: 40, t_ravager: 50, t_wasp: 10 }, pace: true, dodge: 70 },
+    caster: 't_grafter',
   },
   lumen: {
     open: ['l_supply', 'l_sanctum', 'l_extract', 'l_sanctum', 'l_archive', 'l_supply', 'l_extract', 'l_resonator'],
@@ -140,6 +146,7 @@ const FX = {
     aa: { l_lancer: 25, l_glider: 10, l_warden: -15, l_strider: -10 },
     arm: { l_lancer: 20, l_warden: -10 },
     light: { l_strider: 15, l_warden: 10, l_lancer: -10 },
+    caster: 'l_cantor',
   },
 };
 
@@ -196,6 +203,9 @@ export function think(game, seat, ai, issue) {
   // the tech tier this computer plays (docs/ADVANCED.md 3.12, 7.2): Classic games and Easy always 1
   const tier = game.tech === 'deep' && ai.level !== 'easy' ? lv.tier || 3 : 1;
   const ctx = { game, seat, ai, issue, pl, lv, fx, m, S, tier, res: { ore: 0, flux: 0 } };
+  // Deep Tier support casters (docs/ADVANCED.md 7.1): the army's position orders pass them over; support() walks them
+  // behind the army instead. Classic games and armies without one take neither branch.
+  if (S.casters.length) supportIssue(ctx);
   idleGc(ctx);
   pending(ctx);
   homeAndRally(ctx);
@@ -205,13 +215,14 @@ export function think(game, seat, ai, issue) {
   research(ctx);
   trainArmy(ctx);
   army(ctx);
+  if (S.casters.length) { if (lv.casts) casting(ctx); support(ctx); }
 }
 
 // ---------------------------------------------------------------- state summary
 
 function scan(game, seat) {
   const S = {
-    workers: [], army: [], mine: [], hubs: [], hubsAll: [], prods: [], exts: [], labs: [], sites: [], towers: [],
+    workers: [], army: [], casters: [], mine: [], hubs: [], hubsAll: [], prods: [], exts: [], labs: [], sites: [], towers: [],
     count: {}, qWorkers: 0, sup: {}, armySup: 0, power: 0,
     foes: [], foeBld: [], otherBld: [], foePow: new Array(game.players.length).fill(0), foeAir: 0, foeArm: 0, foeLight: 0, foeSup: 0,
     ore: [], vents: [],
@@ -230,6 +241,7 @@ function scan(game, seat) {
         if (f.worker) S.workers.push(e);
         else if (T.weapon) {
           S.army.push(e);
+          if (T.support) S.casters.push(e);
           S.sup[e.t] = (S.sup[e.t] || 0) + T.supply;
           S.armySup += T.supply;
           S.power += pow(e);
@@ -478,7 +490,7 @@ const AVG_TIME = {};
 /** mean training time (ticks) of what structure type t trains */
 function avgTime(t) {
   if (AVG_TIME[t] === undefined) {
-    const tr = TYPES[t].trains || [];
+    const tr = (TYPES[t].trains || []).filter((u) => !TYPES[u].deep); // Classic types only: the same in both settings
     AVG_TIME[t] = tr.length ? Math.floor(tr.reduce((s, u) => s + TYPES[u].time, 0) / tr.length) : 0;
   }
   return AVG_TIME[t];
@@ -940,6 +952,9 @@ function mixWeights(ctx) {
   }
   // spend floating flux on flux-heavy units
   if (ctx.pl.flux >= 400) for (const u in w) if (TYPES[u].cost.flux >= 75) w[u] += 15;
+  // Deep Tier support caster (7.1): one per 10 army supply, at most 2 (a computer only, never a governed base);
+  // after the flux bonus, so floating flux never trains a caster past the cap
+  if (fx.caster && ctx.tier >= 2 && !ctx.lv.layers) w[fx.caster] = casterWeight(ctx, fx.caster);
   for (const u in w) if (w[u] < 0) w[u] = 0;
   return w;
 }
@@ -1234,6 +1249,206 @@ function workerDefense(ctx, tx, ty) {
   if (ids.length) issue({ t: 'attack', ids, target: tgt.id });
 }
 
+// ---------------------------------------------------------------- support casters and aimed spells (Deep Tier M4)
+//
+// docs/ADVANCED.md 7.1, 7.2. Casters (TYPES[u].support) are trained at one per 10 army supply, at most 2 (7.1 says
+// about one per 8, at most 3: tuned with aimatch, BALANCE.md 14). The
+// army's position orders (attack-moves and moves) pass them over: support() gives each a plain move to the centre of
+// the fighters around it, snapped to a 4-tile grid, re-issued only when that point changes or the caster strayed more
+// than 3 tiles from it (attack-move would walk a caster to the front). Aimed spells (lv.casts) read only what the
+// seat sees: a candidate point and every unit counted there must be inside the sight of one of its own units or
+// structures (the fog formula), so the computer never casts into the fog.
+//   casts 1 (Normal): every 2 s, at most one cast per 8 s: Rotsap or Shatter Tone at 4 or more armed enemies in the
+//     area, Brace at 4 or more own Forge ground units in the reach of enemy blast weapons.
+//   casts 2 (Hard): every think: the point covering the most value: Rotsap weighted to armour and machines, Shatter
+//     Tone to regeneration and shields, Brace where enemy blast weapons are aimed; never on units already affected.
+
+const CASTER_MAX = 2, CASTER_PER = 10; // casters wanted: one per CASTER_PER army supply, at most CASTER_MAX
+const CAST_LOOK = 2 * TILE; // a caster walks this far past its spell's range to cast
+const CAST_FRESH = sec(2); // a unit whose status lasts longer than this counts as already affected
+
+/** the caster weight of the army mix: a high weight while the army has fewer casters than one per 10 supply (max 2),
+ * fewer or none when they have little work against this enemy (casterUse) */
+function casterWeight(ctx, c) {
+  const { S } = ctx;
+  let want = Math.min(CASTER_MAX, Math.floor(S.armySup / CASTER_PER));
+  // reactive (7.1): as many as that only while the caster has work against this enemy, 1 while it has some, else none
+  const use = casterUse(S, c, ctx.lv.casts >= 2);
+  if (use < 20) want = 0;
+  else if (use < 50) want = Math.min(want, 1);
+  return Math.floor((S.sup[c] || 0) / TYPES[c].supply) < want ? 30 : 0;
+}
+
+/**
+ * How much work caster type c has, 0-100 (docs/ADVANCED.md 7.1: the Grafter scales with the enemy's armoured and
+ * repairable share, the Cantor with its regenerating value): the largest of, per ability, Shatter Tone the share of
+ * the enemy's army supply that regenerates or recharges shields, Rotsap its armoured share, Brace twice its share with
+ * blast weapons. Hard (`strict`, lv.casts 2) reads the enemy closely: armoured means 2 or more armour or a machine
+ * (Rotsap takes 2 armour; machines are repaired, which it halves), only aimed spells count, and no enemy army means no
+ * caster. Normal reads it coarsely: the armoured tag, Weld's work (its own machine share) and one caster before it
+ * sees an army. Both rules come from the balance runs (BALANCE.md 14): a Hard Grafter against Lumen (armour 1), a Hard
+ * Fitter against Thornkin (no blast weapon) or a Cantor against Forge (no regeneration or shields) cost its army more
+ * than it gave, while Normal, which casts at most once per 8 s, kept its balance with the coarse rule.
+ */
+function casterUse(S, c, strict) {
+  if (!S.foeSup) return strict ? 0 : 50;
+  let regen = 0, arm = 0, blast = 0, mech = 0, own = 0;
+  for (const e of S.foes) {
+    const T = TYPES[e.t], sp = T.supply;
+    if (T.regen || T.shields) regen += sp;
+    if (strict ? T.armor >= 2 || T.tags.includes('mech') : T.tags.includes('armored') || T.tags.includes('mech')) arm += sp;
+    if (T.weapon.splash && T.weapon.range >= 2 * TILE) blast += sp;
+  }
+  if (!strict) for (const e of S.army) { const T = TYPES[e.t]; if (!T.support) { own += T.supply; if (T.tags.includes('mech')) mech += T.supply; } }
+  let use = 0;
+  for (const ab of TYPES[c].abilities) {
+    const ef = ABILITIES[ab].effect;
+    let v = 0;
+    if (ef.k === 'sear') v = (regen * 100) / S.foeSup;
+    else if (ef.s === 'rot') v = (arm * 100) / S.foeSup;
+    else if (ef.s === 'brace') v = (blast * 200) / S.foeSup;
+    else if (ef.k === 'heal' && own) v = (mech * 100) / own;
+    if (v > use) use = v;
+  }
+  return Math.floor(use);
+}
+
+/** army orders pass the casters over (they reach the army through support()) */
+function supportIssue(ctx) {
+  const raw = ctx.issue;
+  const ids = new Set(ctx.S.casters.map((u) => u.id));
+  ctx.issue0 = raw;
+  ctx.issue = (c) => {
+    if ((c.t === 'attack' || c.t === 'move') && Array.isArray(c.ids) && c.x !== undefined) {
+      const left = c.ids.filter((id) => !ids.has(id));
+      if (left.length < c.ids.length) { if (left.length) raw({ ...c, ids: left }); return; }
+    }
+    raw(c);
+  };
+}
+
+function support(ctx) {
+  const { game, m, S } = ctx;
+  const sp = {};
+  const groups = new Map(); // snapped point -> caster ids (one command per point, in caster id order)
+  for (const c of S.casters) {
+    const o = c.orders[0];
+    if (o && o.k === 'cast') { if (m.sp && m.sp[c.id] !== undefined) sp[c.id] = m.sp[c.id]; continue; }
+    let n = 0, sx = 0, sy = 0;
+    for (const u of S.army) if (!TYPES[u.t].support && dist2(u.x, u.y, c.x, c.y) <= T2(14)) { n++; sx += u.x; sy += u.y; }
+    if (!n) for (const u of S.army) if (!TYPES[u.t].support) { n++; sx += u.x; sy += u.y; }
+    const x = n ? Math.floor(sx / n) : m.rx, y = n ? Math.floor(sy / n) : m.ry;
+    const gx = Math.floor(x / (4 * TILE)), gy = Math.floor(y / (4 * TILE));
+    const key = gx * 10000 + gy;
+    sp[c.id] = key;
+    const px = gx * 4 * TILE + 2 * TILE, py = gy * 4 * TILE + 2 * TILE;
+    const same = m.sp && m.sp[c.id] === key;
+    if (same && (o || dist2(c.x, c.y, px, py) <= T2(3))) continue;
+    if (!same && !o && dist2(c.x, c.y, px, py) <= T2(3)) continue;
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(c.id);
+  }
+  m.sp = sp;
+  for (const [key, ids] of groups) {
+    const gx = Math.floor(key / 10000), gy = key % 10000;
+    const n = nearestWalkable(game.P, gx * 4 + 2, gy * 4 + 2, 4);
+    if (n) ctx.issue0({ t: 'move', ids, x: n[0] * TILE + TILE / 2, y: n[1] * TILE + TILE / 2 });
+  }
+}
+
+/** unit or structure e is inside the sight of one of the seat's own units or structures (the fog formula) */
+function seenBySeat(ctx, e, vis) {
+  let v = vis.get(e.id);
+  if (v !== undefined) return v;
+  v = false;
+  const { game, seat } = ctx;
+  const tx = Math.floor(e.x / TILE), ty = Math.floor(e.y / TILE);
+  nearby(game, e.x, e.y, 12 * TILE, (o) => {
+    if (v || o.owner !== seat || o.dead) return;
+    const r = o.T.sight || 0, dx = Math.floor(o.x / TILE) - tx, dy = Math.floor(o.y / TILE) - ty;
+    if (dx * dx + dy * dy <= r * r + r) v = true;
+  });
+  vis.set(e.id, v);
+  return v;
+}
+
+/** status field an aimed spell gives (to skip units already affected) */
+const castField = (A) => (A.effect.k === 'sear' ? 'searUntil' : A.effect.s === 'brace' ? 'braceUntil' : 'rotUntil');
+
+/** what one victim of spell A is worth to Hard (an enemy's value for Rotsap and Shatter Tone, an own unit's for Brace) */
+function castWorth(game, A, e) {
+  const T = TYPES[e.t], p = pow(e) + 10;
+  if (A.effect.k === 'sear') return p * (1 + (T.regen ? 1 : 0) + (T.shields ? 1 : 0));
+  if (A.effect.s === 'rot') return Math.floor((p * (2 + T.armor + (T.tags.includes('mech') ? 1 : 0))) / 2);
+  return p;
+}
+
+/** the point caster c aims spell A at, or null (see the section comment) */
+function castPoint(ctx, c, A, vis) {
+  const { game, seat, lv, S } = ctx;
+  const tick = game.tick, field = castField(A), own = A.who === 'ownForgeGround';
+  const reach = A.range + CAST_LOOK;
+  const look = reach + A.radius + TILE;
+  // the units the spell would touch near the caster, and the candidate points (positions of those units)
+  const pool = [];
+  if (own) {
+    // own Forge ground units in the reach of a seen enemy blast weapon (Hard: one aimed at them)
+    const blasts = S.foes.filter((f) => { const w = f.T.weapon; return w && w.splash && w.range >= 2 * TILE && dist2(f.x, f.y, c.x, c.y) <= (look + w.range + 3 * TILE) ** 2 && seenBySeat(ctx, f, vis); });
+    if (!blasts.length) return null;
+    for (const u of S.army) {
+      if (!affects(game, seat, A, u) || dist2(u.x, u.y, c.x, c.y) > look * look) continue;
+      let under = false;
+      for (const f of blasts) {
+        if (lv.casts === 2 ? f.target === u.id : gap(f, u) <= f.T.weapon.range + TILE) { under = true; break; }
+      }
+      pool.push([u, under]);
+    }
+  } else {
+    for (const f of S.foes) {
+      if (dist2(f.x, f.y, c.x, c.y) > look * look || !affects(game, seat, A, f) || !seenBySeat(ctx, f, vis)) continue;
+      pool.push([f, true]);
+    }
+  }
+  let best = null, bs = 0, bid = 0;
+  for (const [p, cand] of pool) {
+    if (!cand || dist2(p.x, p.y, c.x, c.y) > reach * reach) continue;
+    let n = 0, score = 0;
+    for (const [v] of pool) {
+      if (v[field] > tick + CAST_FRESH) continue;
+      if (isqrt(dist2(v.x, v.y, p.x, p.y)) - TYPES[v.t].radius > A.radius) continue;
+      n++;
+      score += castWorth(game, A, v);
+    }
+    const ok = lv.casts === 1 ? n >= 4 : own ? n >= 3 : n >= 2 && score >= 250;
+    if (!ok) continue;
+    const s = lv.casts === 1 ? n : score;
+    if (!best || s > bs || (s === bs && p.id < bid)) { best = p; bs = s; bid = p.id; }
+  }
+  return best ? [best.x, best.y] : null;
+}
+
+/** aimed spells of the computer's casters (lv.casts 1 or 2) */
+function casting(ctx) {
+  const { game, seat, lv, m, S } = ctx;
+  const tick = game.tick;
+  if (lv.casts === 1) {
+    if (tick < (m.cn || 0)) return;
+    m.cn = tick + sec(2);
+    if (m.ca && tick - m.ca < sec(8)) return;
+  }
+  const vis = new Map();
+  for (const c of S.casters) {
+    for (const ab of TYPES[c.t].abilities) {
+      const A = ABILITIES[ab];
+      if (A.kind !== 'point' || pendingCast(c, ab) || castBlock(game, seat, c, ab, c.x, c.y)) continue;
+      const p = castPoint(ctx, c, A, vis);
+      if (!p) continue;
+      ctx.issue({ t: 'cast', ids: [c.id], ab, x: p[0], y: p[1] });
+      if (lv.casts === 1) { m.ca = tick; return; }
+    }
+  }
+}
+
 // ---------------------------------------------------------------- unit tactics (lv.micro: Hard)
 //
 // Run after the army orders on every think (0.5 s). Only units in a fight are looked at (a target, or hit in the last
@@ -1294,7 +1509,8 @@ function shotOn(game, u, t) {
     if (B.structure && T.kind === 'building') d += B.structure;
   }
   if (t.sh > 0) return d;
-  const a = t.T.armor + (T.kind === 'unit' ? game.players[t.owner].up.a : 0);
+  let a = t.T.armor + (T.kind === 'unit' ? game.players[t.owner].up.a : 0);
+  if (t.rotUntil > game.tick) a = Math.max(0, a - 2); // Rotted (docs/ADVANCED.md 3.6): Hard focuses it
   return Math.max(1, d - a);
 }
 

@@ -1316,6 +1316,126 @@ const S_PAUSE = 'window.__rift.S.session.paused = true';
 await step('touch: Patrol and Guard on a phone (AUTOMATION.md 6.2): the armed mode, one tap, Queue for more points, ✕, Rings shows every route, a tap on the hub guards, the hold card with Stop patrol (phone landscape)', () => patrolTouchRun(844, 390, 'phone'));
 await step('touch: Patrol and Guard on a phone held upright (AUTOMATION.md 6.2): the same steps (phone portrait)', () => patrolTouchRun(390, 844, 'phone-portrait'));
 await step('touch: Patrol and Guard on an iPad (AUTOMATION.md 6.2): the same by touch, Queue off ends the route (iPad landscape)', () => patrolTouchRun(1180, 820, 'ipad'));
+// ---------------------------------------------------------------- casting (Deep Tier M4, docs/ADVANCED.md 8.2, 8.3)
+/** two Fitters and four Riflemen of the local seat in front of its hub (the sim's test hooks), the Fitters selected */
+const castSetup = () => js(`(() => { const S = window.__rift.S, g = S.session.game, seat = S.session.seat, h = ${hubJS}, T = window.__rift.simTest;
+  const at = (dx, dy) => [h.x + dx * 256, h.y + dy * 256];
+  const fs = [0, 1].map((k) => T.spawnUnit(g, 'f_fitter', seat, ...at(3 + k, 3)));
+  const rs = [0, 1, 2, 3].map((k) => T.spawnUnit(g, 'f_rifle', seat, ...at(6 + (k % 2), 4 + Math.floor(k / 2))));
+  for (const e of fs.concat(rs)) e.orders.push({ k: 'hold' });
+  T.recount(g);
+  S.ui.setSelection(fs.map((e) => e.id));
+  S.ui.centerOn(h.x + 5 * 256, h.y + 4 * 256);
+  return { fs: fs.map((e) => e.id), rs: rs.map((e) => e.id), r: at(6.5, 4.5) }; })()`);
+const castSent = (pred = 'true') => `window.__sent.some(c => c.t === 'cast' && c.ab === 'brace' && ${pred})`;
+await step('cast by keyboard and mouse (ADVANCED.md 8.2): Q arms Brace, the mode bar, the aim ring with its caster and the units it covers, a click casts, the Fitter walks in, winds up and braces the squad; right click and Esc cancel', async () => {
+  await chrome.send('Emulation.setDeviceMetricsOverride', { width: 1400, height: 850, deviceScaleFactor: 1, mobile: false });
+  const S = 'window.__rift.S', G = `${S}.session.game`, UI = `${S}.ui`;
+  try {
+    await chrome.send('Page.navigate', { url: 'about:blank' });
+    await sleep(300);
+    await open('#debug');
+    await waitFor('window.__rift && !document.getElementById("home").hidden', 10000, 'home page');
+    await js(`localStorage.setItem('rift.faction', 'forge'); localStorage.setItem('rift.map', 'duel')`);
+    await js(`(() => { const R = window.__rift; R.SK.rows = null; R.SK.map = 'duel'; R.SK.tech = 'deep'; R.openSkirmish(); R.startSkirmish(); })()`);
+    await waitFor(`${S}.session && ${G}.tick > 20 && !document.getElementById("hud").hidden`, 15000, 'Deep Tier skirmish');
+    await js(`(() => { const g = ${G}; for (const p of g.players) if (p.seat !== ${S}.session.seat) p.ai = null;
+      window.__sent = []; const s0 = ${S}.session.send.bind(${S}.session); ${S}.session.send = (c) => { window.__sent.push(c); s0(c); }; })()`);
+    const set = await castSetup();
+    await sleep(400);
+    const face = await js(`(() => { const s = ${UI}.hud.slots[5], b = document.querySelector('#card .cmd[data-i="5"]'); return s && b ? [s.name, b.querySelector('kbd').textContent, !!b.querySelector('img'), (b.querySelector('.cost .en') || {}).textContent, b.classList.contains('locked')] : null; })()`);
+    if (!face || face[0] !== 'Brace' || face[1] !== 'Q' || !face[2] || face[3] !== '75') throw new Error(`Brace button ${JSON.stringify(face)}`);
+    // the energy line on the info panel of one Fitter
+    await js(`${UI}.setSelection([${set.fs[0]}])`);
+    await waitFor(`/Energy 75 \\/ 150/.test(document.getElementById('panel').textContent) && /Weld:/.test(document.getElementById('panel').textContent)`, 3000, 'energy and the Weld trait line');
+    await js(`${UI}.setSelection(${JSON.stringify(set.fs)})`);
+    await sleep(200);
+    // Q arms; the mode bar shows on the desktop too
+    await key('q');
+    await waitFor(`${UI}.mode && ${UI}.mode.k === 'cast' && ${UI}.mode.ab === 'brace'`, 2000, 'Q arms Brace');
+    await waitFor(`!document.getElementById('modeBar').hidden && document.getElementById('modeText').textContent === 'Brace: click a point'`, 2000, 'the mode bar line');
+    const p = await js(`${UI}.toScreen(${set.r[0]}, ${set.r[1]})`);
+    await mouse('mouseMoved', p[0], p[1]);
+    await sleep(250);
+    const aim = await js(`${UI}.aimStat`);
+    if (!aim || !aim.caster || aim.hits < 4) throw new Error(`aim ${JSON.stringify(aim)}`);
+    await shot('cast-mouse-aim');
+    // right click cancels (no smart order)
+    await mouse('mousePressed', p[0], p[1], 'right');
+    await mouse('mouseReleased', p[0], p[1], 'right');
+    await waitFor(`!${UI}.mode`, 2000, 'right click cancels');
+    if (await js(`window.__sent.some(c => c.t === 'smart' || c.t === 'cast')`)) throw new Error('the right click gave an order');
+    // Esc cancels
+    await key('q');
+    await waitFor(`${UI}.mode && ${UI}.mode.k === 'cast'`, 2000, 'Q again');
+    await key('Escape');
+    await waitFor(`!${UI}.mode`, 2000, 'Esc cancels');
+    // a click casts: one command with both Fitters, the mode ends; the nearer one walks in, winds up and braces
+    await key('q');
+    await waitFor(`${UI}.mode && ${UI}.mode.k === 'cast'`, 2000, 'Q once more');
+    await mouse('mouseMoved', p[0], p[1]);
+    await mouse('mousePressed', p[0], p[1]);
+    await mouse('mouseReleased', p[0], p[1]);
+    await waitFor(castSent(`c.ids.length === 2 && !c.q`), 2000, 'cast sent');
+    if (await js(`${UI}.mode`)) throw new Error('the mode stayed armed after a click');
+    await waitFor(`${G}.ents.filter(e => ${JSON.stringify(set.rs)}.includes(e.id)).every(e => e.braceUntil > ${G}.tick)`, 8000, 'the squad is braced');
+    await sleep(300);
+    const cs = await js(`${UI}.renderer.castStat`);
+    if (!cs || cs.statuses < 4) throw new Error(`status overlays ${JSON.stringify(cs)}`);
+    await shot('cast-mouse-braced');
+    // the energy is spent: the button waits with the sim's reason
+    await waitFor(`${UI}.hud.slots[5] && ${UI}.hud.slots[5].disabled === false`, 2000, 'the other Fitter can still cast');
+  } finally {
+    await chrome.send('Emulation.clearDeviceMetricsOverride');
+    await js('window.__rift && window.__rift.S.ui && document.getElementById("menuQuit").click()').catch(() => {});
+  }
+});
+async function castTouchRun(width, height, name) {
+  await bootTouch(width, height, [1, 2, 3], 'duel', 'deep');
+  try {
+    const set = await castSetup();
+    await sleep(400);
+    const r5 = await rectOf('#card .cmd[data-i="5"]');
+    if (!r5 || r5[2] < 44 || r5[3] < 44) throw new Error(`Brace button ${JSON.stringify(r5)} (44 px at least)`);
+    await tapEl('#card .cmd[data-i="5"]');
+    await waitFor(`${U}.mode && ${U}.mode.k === 'cast' && ${U}.mode.ab === 'brace'`, 2000, 'Brace armed');
+    await sleep(150);
+    if ((await modeBarText()) !== 'Brace: tap a point') throw new Error(`mode bar "${await modeBarText()}"`);
+    // the first tap places the ring: nothing is sent
+    const p = await js(`${U}.toScreen(${set.r[0]}, ${set.r[1]})`);
+    await tap(p[0], p[1]);
+    await sleep(150);
+    if (await js(castSent())) throw new Error('the first tap cast');
+    if (!(await js(`${U}.mode && ${U}.mode.pt`))) throw new Error('no ring after the first tap');
+    if ((await modeBarText()) !== 'Brace: tap inside the ring to cast') throw new Error(`mode bar "${await modeBarText()}"`);
+    const aim = await js(`${U}.aimStat`);
+    if (!aim || !aim.pinned || aim.hits < 4) throw new Error(`aim ${JSON.stringify(aim)}`);
+    await shot(`cast-touch-ring-${name}`);
+    // a tap outside moves the ring; a tap inside casts there (at the ring's centre), the mode ends
+    const q = await js(`${U}.toScreen(${set.r[0]} - 5 * 256, ${set.r[1]} + 2 * 256)`);
+    await tap(q[0], q[1]);
+    await sleep(150);
+    if (await js(castSent())) throw new Error('a tap outside the ring cast');
+    const moved = await js(`${U}.mode.pt`);
+    await tap(q[0] + 6, q[1] - 4);
+    await waitFor(castSent(`c.x === ${moved.x} && c.y === ${moved.y}`), 2000, 'the second tap inside casts at the ring');
+    await waitFor(`!${U}.mode`, 2000, 'the mode ends');
+    // ✕ cancels an armed cast
+    await waitFor(`${U}.hud.slots[5] && !${U}.hud.slots[5].disabled`, 3000, 'the other Fitter is ready');
+    await tapEl('#card .cmd[data-i="5"]');
+    await waitFor(`${U}.mode && ${U}.mode.k === 'cast'`, 2000, 'armed again');
+    await tap(p[0], p[1]);
+    await sleep(100);
+    await tapEl('#modeX');
+    await waitFor(`!${U}.mode`, 2000, '✕ cancels');
+    if ((await js(`window.__sent.filter(c => c.t === 'cast').length`)) !== 1) throw new Error('✕ sent a cast');
+  } finally {
+    await endTouch();
+  }
+}
+await step('touch: cast on a phone (ADVANCED.md 8.3): the Brace button, the first tap places the ring with its highlights, a tap outside moves it, a tap inside casts, ✕ cancels (phone landscape)', () => castTouchRun(844, 390, 'phone'));
+await step('touch: cast on a phone held upright (ADVANCED.md 8.3): the same steps (phone portrait)', () => castTouchRun(390, 844, 'phone-portrait'));
+await step('touch: cast on an iPad (ADVANCED.md 8.3): the same steps (iPad landscape)', () => castTouchRun(1180, 820, 'ipad'));
 // ---------------------------------------------------------------- Base Autonomy, Upkeep (docs/AUTOMATION.md 5.6, 6)
 /** a second Command Yard at the nearest expansion and 12 more Engineers mining at the main base (spare for Take) */
 const autoSetup = () => js(`(() => { const R = window.__rift, S = R.S, g = S.session.game, seat = S.session.seat, st = g.map.starts[seat];

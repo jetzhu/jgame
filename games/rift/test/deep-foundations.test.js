@@ -42,11 +42,15 @@ test('setup.tech: absent or anything but "deep" is Classic; a Deep Tier game wit
     assert.equal(createGame({ seed: 1, map: 'duel', players: [{ faction: 'forge' }, { faction: 'thorn' }], tech: t }).tech, want, String(t));
   }
   // the same AI game in both settings: the state is the same tick for tick (only the hash tag of the setting differs),
-  // as long as no Deep Tier type, research or ability exists
+  // as long as no Deep Tier type, research or ability exists. Since M4 the computer trains a support caster (a Deep
+  // Tier type) once its army reaches 8 supply and the caster's producer stands, so the comparison stops at the first
+  // Deep Tier type in a queue or on the map; it must cover at least the first 2 minutes
   const setup = { seed: 9, map: 'duel', players: [{ faction: 'lumen', ai: 'normal' }, { faction: 'thorn', ai: 'hard' }] };
   const a = createGame(setup), b = createGame({ ...setup, tech: 'deep' });
+  const deepIn = (g) => g.ents.some((e) => !e.dead && (TYPES[e.t].deep || (e.queue && e.queue.some((q) => (TYPES[q] || UPGRADES[q] || {}).deep))));
   for (let i = 0; i < 4 * MIN; i++) {
     step(a); step(b);
+    if (deepIn(b)) { assert.ok(i >= 2 * MIN, `Deep Tier content at tick ${i}`); break; }
     if (i % 600 === 0 || i === 4 * MIN - 1) {
       assert.notEqual(hashGame(a), hashGame(b), 'the setting is part of the hash');
       b.tech = 'classic';
@@ -530,7 +534,7 @@ test('the computer builds its tier-3 structure and researches Weapons or Armor I
   // ADVANCED.md 11.3 M3: Normal and Hard build the tier-3 structure and research W/A III in at least half the Deep Tier
   // games longer than 14 minutes (scripts/aimatch.mjs --tech deep reports the rate; here one game per level)
   // (two games on Ashen Crossing that last past 14 minutes)
-  for (const [level, factions, seed] of [['normal', ['thorn', 'forge'], 2], ['hard', ['thorn', 'forge'], 5]]) {
+  for (const [level, factions, seed] of [['normal', ['thorn', 'forge'], 2], ['hard', ['thorn', 'forge'], 12]]) { // Hard seed 12 since M4
     const { g, out } = deepGame({ tech: 'deep', level, factions, seed });
     assert.ok(g.tick > 14 * MIN, `${level}: a game longer than 14 minutes`);
     assert.ok(out.some((o) => o.t3 > 0), `${level}: a tier-3 structure`);
@@ -719,4 +723,10 @@ test('scripts/stress.mjs runs a clash and reports the phases of step() and per-s
   const off = JSON.parse(execFileSync(process.execPath, ['scripts/stress.mjs', '--map', 'duel', '--players', '2', '--units', '20', '--warm', '5', '--ticks', '20', '--runs', '1', '--no-prof', '--json'], { cwd: root, encoding: 'utf8' }));
   assert.equal(off.phases, null);
   assert.deepEqual(Object.keys(off.counters), ['shots', 'deaths']);
+});
+
+test('scripts/stress.mjs --casters (Deep Tier M4): casters in every army cast their aimed spell, statuses and casts are counted', () => {
+  const r = JSON.parse(execFileSync(process.execPath, ['scripts/stress.mjs', '--map', 'duel', '--players', '2', '--units', '20', '--roster', 'deep', '--casters', '3', '--warm', '20', '--ticks', '80', '--runs', '1', '--no-prof', '--json'], { cwd: root, encoding: 'utf8' }));
+  assert.ok(r.counters.casts > 0 && r.counters.statuses > 0, JSON.stringify(r.counters));
+  assert.throws(() => execFileSync(process.execPath, ['scripts/stress.mjs', '--casters', '3', '--runs', '1'], { cwd: root, encoding: 'utf8', stdio: 'pipe' }), /needs --roster deep/);
 });

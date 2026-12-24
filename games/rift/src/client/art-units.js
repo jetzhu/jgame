@@ -206,6 +206,39 @@ const f_hawk = {
   },
 };
 
+// Deep Tier support (docs/ADVANCED.md 4.1, milestone M4): a stocky field fitter with a welding rig, its jointed
+// crane arm arching over the shoulder to a hot orange tip, a dark welding mask; far: a short body with one long arm
+const f_fitter = {
+  icon: 1.3, scale: 1.18, ext: 1.8, frames: 2, gait: 170, h: 0.8,
+  draw(k, team, f) {
+    const T = teamTone(team), A = accents(T);
+    boots(k, f, 0.28, 0.2);
+    // rig on the back: a team-coloured frame with a squat gas cylinder across it
+    k.solid(pRect(-0.98, -0.5, 0.56, 1.0, 0.16), T, { R: 0.6, x: -0.7, gloss: 0.25 });
+    k.solid(pRect(-0.9, -0.36, 0.38, 0.72, 0.18), STEEL, { R: 0.45, x: -0.71, lift: 0.06, gloss: 0.4 });
+    k.stripes(pRect(-0.9, -0.08, 0.38, 0.16), A.hazard, DARK, 0.06);
+    // broad torso armour, wider than a rifleman's
+    k.solid(pBlob([0.28, -0.25, 0.18, -0.64, -0.36, -0.68, -0.5, 0, -0.36, 0.68, 0.18, 0.64, 0.28, 0.25]), OLIVE_D, { R: 0.65, x: -0.08, lift: 0.06 });
+    k.solid(pRect(-0.34, -0.36, 0.44, 0.72, 0.12), T, { R: 0.4, x: -0.12, bev: 0.05, gloss: 0.3 });
+    k.groove(-0.12, -0.32, -0.12, 0.32, 0.035);
+    k.rivet(-0.3, -0.5); k.rivet(-0.3, 0.5);
+    // the crane arm: from the rig over the left shoulder, a hazard-banded elbow, forward to the torch head
+    k.tube([-0.7, -0.3, -0.35, -0.78, 0.35, -0.82], 0.13, STEEL);
+    k.solid(pEll(-0.35, -0.78, 0.13, 0.13), A.hazard, { R: 0.13, x: -0.35, y: -0.78, bev: 0.04 });
+    k.tube([0.35, -0.82, 0.9, -0.48], 0.1, GUN);
+    k.solid(pRect(0.84, -0.6, 0.22, 0.24, 0.05), DARK, { R: 0.15, x: 0.95, y: -0.48 });
+    k.glow(1.12, -0.48, 0.34, HOT, 0.85);
+    k.glow(1.12, -0.48, 0.12, '#fff2c8', 1, true);
+    // right arm with a rivet gun
+    k.tube([0.0, 0.55, 0.36, 0.48, 0.7, 0.36], 0.15, OLIVE);
+    k.tube([0.62, 0.36, 1.02, 0.36], 0.1, GUN, { cap: 'butt' });
+    // round helmet with the welding mask: a dark plate with a narrow amber slit
+    k.sphere(0.06, 0, 0.31, OLIVE, { lift: 0.08, gloss: 0.4 });
+    k.solid(pPoly([0.38, -0.2, 0.42, 0, 0.38, 0.2, 0.2, 0.17, 0.2, -0.17]), DARK, { R: 0.2, x: 0.32, bev: 0.03 });
+    k.solid(pRect(0.33, -0.12, 0.05, 0.24, 0.02), HOT, { R: 0.1, x: 0.35, bev: 0, ol: 0, hi: 0.7 });
+  },
+};
+
 // ================================================================== Thornkin
 /** glowing eyes: amber, unless the team colour is close to amber (accents) */
 function eyes(k, x, y, r = 0.07, team) {
@@ -382,6 +415,47 @@ const t_wasp = {
   },
 };
 
+// Deep Tier support (docs/ADVANCED.md 4.2, milestone M4): a hunched, broad-backed gardener-beast; drooping fronds
+// trail from its shoulders and a sap sac swells on its back; far: a wide low blob with a fringe
+const t_grafter = {
+  icon: 1.25, scale: 1.15, ext: 1.75, frames: 4, h: 0.6,
+  draw(k, team, f) {
+    const T = teamTone(team), A = accents(T);
+    const a = phase(f);
+    // four short legs
+    for (const [x, s, off] of [[0.28, -1, 0], [0.28, 1, Math.PI], [-0.38, -1, Math.PI], [-0.38, 1, 0]]) {
+      const st = f ? Math.sin(a + off) * 0.12 : 0;
+      k.tube([x, s * 0.42, x + 0.08 + st, s * 0.78], 0.16, FLESH_D);
+    }
+    // drooping fronds: long curved leaves from the shoulders, swaying with the gait, drawn under the body
+    const sway = f ? Math.sin(a) * 0.06 : 0;
+    const ctx = k.ctx;
+    for (const s of [-1, 1]) for (const [y0, len] of [[0.3, 1.0], [0.48, 0.85], [0.12, 0.9]]) {
+      ctx.fillStyle = css(tint(SINEW, -0.1));
+      ctx.strokeStyle = css(tint(FLESH_D, -0.3), 0.9);
+      ctx.lineWidth = 0.03;
+      ctx.beginPath();
+      ctx.moveTo(0.1, s * y0);
+      ctx.quadraticCurveTo(-0.3, s * (y0 + 0.55 + sway), -len, s * (y0 + 0.35 + sway));
+      ctx.quadraticCurveTo(-0.35, s * (y0 + 0.25), 0.1, s * (y0 - 0.06));
+      ctx.closePath();
+      ctx.fill(); ctx.stroke();
+    }
+    // the broad back
+    k.solid(pBlob([0.5, 0, 0.38, -0.6, -0.35, -0.72, -0.82, -0.35, -0.82, 0.35, -0.35, 0.72, 0.38, 0.6]), FLESH, { R: 0.8, x: -0.15, lift: 0.08, gloss: 0.3 });
+    // team-coloured leaf plates over the shoulders
+    for (const s of [-1, 1]) k.solid(pBlob([0.32, s * 0.12, 0.2, s * 0.55, -0.3, s * 0.62, -0.5, s * 0.3, -0.2, s * 0.14]), T, { R: 0.5, x: -0.05, y: s * 0.36, gloss: 0.5, lift: 0.05 });
+    // the sap sac: amber, translucent, glowing
+    k.glow(-0.42, 0, 0.6, A.amber, 0.35, false);
+    k.solid(pEll(-0.42, 0, 0.32, 0.28), A.amber, { R: 0.32, x: -0.42, hi: 0.6, lo: 0.35, gloss: 0.8, lift: 0.1 });
+    k.glow(-0.48, -0.06, 0.12, '#fff0c0', 0.7, true);
+    // small low head with bone mandibles
+    for (const s of [-1, 1]) k.tube([0.5, s * 0.1, 0.72, s * 0.2, 0.86, s * 0.08], 0.06, BONE);
+    k.solid(pEll(0.52, 0, 0.18, 0.2), BONE_D, { R: 0.2, x: 0.52, lift: 0.04 });
+    eyes(k, 0.58, 0.1, 0.04, T);
+  },
+};
+
 // ================================================================== Lumen Accord
 function crystal(k, x, y, len, wid, team, rot = 0) {
   // elongated diamond with two facets; team-coloured with a hot pale core
@@ -543,5 +617,34 @@ const l_glider = {
   },
 };
 
-export const MODELS = { f_worker, f_rifle, f_gren, f_walker, f_hawk, t_worker, t_skitter, t_spitter, t_ravager, t_wasp, l_worker, l_warden, l_lancer, l_strider, l_glider };
+// Deep Tier support (docs/ADVANCED.md 4.3, milestone M4): a tall, thin crystal singer; a bell-shaped head rings with
+// resonance lines, a long bright spike runs forward through it; far: a thin bright spike
+const l_cantor = {
+  icon: 1.2, scale: 1.1, ext: 1.7, frames: 1, hover: 0.3, h: 0,
+  draw(k, team) {
+    const T = teamTone(team);
+    halo(k, 1.2, 0.3, T);
+    // two trailing ribbons
+    for (const s of [-1, 1]) {
+      k.ctx.strokeStyle = css(tint(T, 0.25), 0.8);
+      k.ctx.lineWidth = 0.07;
+      k.ctx.beginPath(); k.ctx.moveTo(-0.2, s * 0.14); k.ctx.quadraticCurveTo(-0.7, s * 0.5, -1.05, s * 0.3); k.ctx.stroke();
+    }
+    // slender pearl body
+    k.solid(pPoly(sym([0.35, -0.14, -0.2, -0.2, -0.85, -0.08, -0.95, 0])), PEARL, { ...PEARL_O, R: 0.7, x: -0.3, lift: 0.08, gloss: 0.5 });
+    k.solid(pPoly(sym([0.1, -0.08, -0.6, -0.06])), T, { R: 0.4, x: -0.25, hi: 0.55, lo: 0.3, bev: 0.03, ol: 0 });
+    // the bell head: a pearl dome with a team-coloured rim and resonance rings
+    k.solid(pEll(0.3, 0, 0.36, 0.42), T, { R: 0.42, x: 0.3, hi: 0.55, lo: 0.3, bev: 0.06 });
+    k.solid(pEll(0.27, 0, 0.27, 0.32), PEARL, { ...PEARL_O, R: 0.32, x: 0.27, gloss: 0.6, lift: 0.06 });
+    k.ctx.strokeStyle = css(accents(T).teal, 0.8);
+    k.ctx.lineWidth = 0.035;
+    for (const r of [0.5, 0.62]) { k.ctx.beginPath(); k.ctx.ellipse(0.3, 0, r * 0.86, r, 0, -1.1, 1.1); k.ctx.stroke(); }
+    // the singing spike through the bell
+    k.glow(0.75, 0, 0.5, T, 0.35, false);
+    crystal(k, 0.62, 0, 0.62, 0.08, T);
+    k.glow(1.22, 0, 0.18, accents(T).teal, 0.95, true);
+  },
+};
+
+export const MODELS = { f_worker, f_rifle, f_gren, f_walker, f_hawk, t_worker, t_skitter, t_spitter, t_ravager, t_wasp, l_worker, l_warden, l_lancer, l_strider, l_glider, f_fitter, t_grafter, l_cantor };
 export { Kit };

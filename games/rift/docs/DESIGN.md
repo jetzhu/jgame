@@ -118,7 +118,7 @@ Every command is a small JSON object. `ids` lists entity ids, and the simulation
 | `salvage` | `id, on?` | `on: true` starts, `on: false` stops salvaging one of your finished structures; without `on` it toggles (2.2.1) |
 | `pulse` | `id` | Rift Pulse from your finished main base `id`: 5000 ore, shows every enemy position to your team as a plain dot for 10 s, 30 s cooldown (2.2.2) |
 | `rally` | `ids, x, y, target?` | rally point for production structures |
-| `cast` | `ids, ab, x?, y?, q?` | **reserved (Deep Tier M4, `ADVANCED.md` 3.5):** cast an ability; order code 9. Not accepted yet |
+| `cast` | `ids, ab, x, y, q?` | Deep Tier M4 (`ADVANCED.md` 3.4-3.6; `src/sim/abilities.js`): an aimed spell (`ABILITIES[ab].kind === 'point'`; an unknown id or one that is not an own key, `Object.hasOwn`, is ignored). A smart cast: of the named own units that have the ability, hold no pending cast of it and pass `castBlock` (Deep Tier, energy, cooldown, a point), the one nearest the point (ties: lowest id) gets the order `{k:'cast', ab, x, y}` (order code 9); none: the first refusal as an `err`. One command per press, so two presses in one turn pick two casters. The order walks into range (as attack does; "Out of range" if the path gives up), re-checks `castBlock` every tick, winds up `A.cast` ticks (`e.castAt`), then pays the energy, sets the cooldown, applies the effect to every unit in the area (edge distance, id order) and posts `{k:'cast', ab, id, owner, x, y, tx, ty, r}`. `q` queues it; stop, hold and a new order cancel the wind-up. Automatic abilities (Weld, Refrain) and auras (Quickening) run inside `updateUnit` every 10 ticks (staggered by id) and post `{k:'heal', ab, id, tid, owner, x, y, tx, ty, n}` |
 | `patrol` | `ids, x, y, q?, add?` | automation phase A1 (`AUTOMATION.md` 2, 8.1; `src/sim/auto.js`): a new route from the group's centre (snapped to the nearest walkable tile centre) to the point; `add: 1` appends the point to the seat's open route (the one its last accepted new route made; none after a refused one) for the named units patrolling it last (up to 8 points, copy-on-write when the route is shared); the group waits at each point for every member walking the route (at most 4 s for one that makes no progress, 30 s in all); `q` places it after the finite queued orders (it replaces a trailing endless order). Refused with an `err` over the seat's point budget (`clamp(floor(cacheMax / (2 x seats)), 6, 16)` distinct tiles), over 8 points and in a battle with `scenario.noAuto` (the tutorial). Order code 10; the route records are `players[s].routes[gid] = {pts, i, n, ft, fx, fy, lg, na, fa, wt, live}` (and `players[s].open`), hashed only while they exist. A computer taking over the seat (`ai`) ends its patrols and guards |
 | `guard` | `ids, target, q?` | A1: follow an own or allied unit (within 3 tiles) or stand around a structure (its sight), fight what comes within the leash and answer attackers of the ward (within the post or the guard's sight + 2 tiles while the ward was hit in the last 2 s); a guard behind a moving ward heads for the ward's own goal; Forge Engineers repair it. Refused under `noAuto`. Order code 11 |
 | `auto` | `ids, lv` or `ids, take: 1` | automation phase A2 (`AUTOMATION.md` 5, 8.1; `src/sim/gov.js`): Base Autonomy on your main buildings (finished or being built), `lv` the target level (0 Off, 1 Upkeep, 2 Defend from phase A3; 3 Full is refused with "comes in a later update" until A4). Refused with an `err` under `scenario.noAuto` or `noGov`, above the game's `setup.auto` setting, while salvaging, beyond 6 bases on Upkeep and beyond 3 on Defend or Full (each limit counts only the target level: a 7th hub may go straight to Defend beside 6 on Upkeep, and lowering a Defend base needs a free Upkeep place). Upkeep keeps up to 22 workers at the base (2 per ore node, at most 16, plus 3 per crewed extractor), trains them when short (one at a time, only with the building's queue empty and a supply reserve of `max(4, ceil(cap / 10))` kept free), builds an extractor on each free vent in the hub's sight once 6 ore workers per extractor mine there, and a supply structure in the base area when free supply is short. Switching on adopts the workers working the base's resources (or idle in its area); `take: 1` moves the spare workers of other bases (above 2 per node) to it (refused under the setting Off, like `rooms.js`; the moved workers belong to the target only if it is governed). A base's resources are the ore nodes and vents in its sight nearer it than any other finished main building, recomputed whenever one finishes or dies; workers above its target go only to another base below its target. **Defend** (A3) adds, paid from the base funds (ore and flux): one producer (Barracks, Spawning Den, Sanctum), one tower and a second once enemies were seen in the base area (at once while the producer can train only close-combat units, i.e. Thornkin Skitters), all inside the base area (both corners in the hub's sight), facing the nearest enemy structure (else unit) the team has seen, or the map centre, and a garrison of up to 12 supply trained at that producer, one at a time with its queue empty (your queue there goes first and its units are yours); with no room for a tower the garrison still grows to 12 (status `nospott`). Switching on at Defend (or raising to it) adopts your own untagged producer (one) and towers (two) standing in the base area and your idle armed units there up to 12 supply (`on` carries `ab`, `au`). The garrison guards the hub (the guard order); its units able to hit a seen enemy within the area plus 6 tiles sortie against it only while the garrison's power is at least twice the seen threat's (otherwise they fight at home); it falls back to the hub while its power with its towers' (250 each) is below 1.2 times the seen threat's, ignores seen enemies none of its units or towers can hit, and walks home beyond the area plus 10; a Forge base keeps one Engineer on guard (repairs). Its unit mix comes from `ai.js` `mixWeights` over the enemies the seat's team has seen (`players[s].seen = {at, units, mem, bld}`, its whole-map part refreshed every 100 ticks with `vision.js`'s rules; not hashed, rebuilt the same way on every client; threats near the base are checked at each think against the team's sight of that tick), so it never reacts to anything hidden in the fog. Lowering to Upkeep drops its defence builds and hands the garrison (idle), producer and towers to you (event `m:'lower'`). Governor commands use source `'gov'`, never untag and never post `err`. State: `b.gov = {lv, ore, flux, sent, sentF, got, gotF, spent, spentF, res, vents, byYou, tq, adopt, wk, wt, nx, st, sa, sb, sx, gs, gt, thr, hit, pq, rng, mem, at, mt, kp, kpF, ab, au}` (`rng` and `mem` only at Defend; `rng.s` is hashed), `players[s].govs` (sorted hub ids), `u.gov` (the hub id) on what the base trained, adopted or placed, `o.gov` on its build orders; hashed only while set. Events `{k:'gov', m:'on'\|'lower'\|'lost'\|'mined'\|'attack'\|'error'\|'take', ...}` (`on` at Defend also carries `lv, tp, tt, tg, ab, au`); `built`, `placed`, `trained` of the base carry `gov` |
@@ -308,8 +308,24 @@ resources:
   deep: 0|2|3 (Deep Tier only: tier 2.5 or 3), trainable (false: a deployed form), formCode (a deployed form's fixed
   hash tag, unique among forms, 0 for every other unit), limit (per player, 0 = none),
   support, close (melee-like for the AI), abilities: [ABILITIES ids], energy? {max, start, every (ticks per point)},
-  mode? {to: typeId, time (ticks)} }
+  mode? {to: typeId, time (ticks)},
+  auto (derived: the ids of its automatic and aura abilities, or null) }
 ```
+
+**Casters and statuses (Deep Tier M4, `ADVANCED.md` 3.4-3.6, 4.1-4.3).** `ABILITIES[id] = { id, name, kind:
+'point'|'auto'|'aura', key, slot, range, radius?, energy?, cast? (wind-up ticks), cd (ticks), effect: {k: 'status'
+(s, dur) | 'heal' (hp, tags) | 'mend' (amt) | 'sear' (dmg, dur) | 'shield' (sh, min)}, who, desc }` and `STATUSES`
+(Slowed, Braced, Rotted, Seared, Mending: name and entity field). Entity fields, all 0 / null outside Deep Tier:
+`en` (energy, +1 every `energy.every` ticks up to `max`), `ready` ({ab: tick} cooldowns), `castAt` (wind-up end),
+`slowUntil`/`slowPct`, `braceUntil`, `rotUntil`, `searUntil`, `mendUntil`/`mendAmt`; hashed only while set, so a
+Classic game hashes as before. The rules: Braced halves blast damage (a weapon with splash and at least 2 tiles of
+range, and Shatter Tone) and slows by 25 % (the strongest slow wins, never stacked); Rotted takes 2 armour (not
+below 0) and halves healing (Weld, Mend, regeneration and Engineer repair); Seared blocks regeneration, Mend and
+shield recharge but lets Weld and repair through; Mend (Quickening) heals its amount per second while the aura
+renews it (every 10 ticks, for 12), the strongest wins. Workers take half from ability damage.
+The three support units (`support: true`, `deep: 2`) are the Fitter (Barracks, Armory; Brace and Weld), the Grafter
+(Spawning Den, Mutation Pool; Rotsap and Quickening) and the Cantor (Sanctum, Archive; Shatter Tone and Refrain);
+Deep Chorus (Archive, after the Sanctum) raises the Cantor's energy to 200 and its start to 100.
 
 `setup.tech` and the `deep` marker keep Classic apart: a Deep Tier type is refused by `build`, `train` and the
 system `spawn` in a Classic game, and the client never shows it there. `FACTIONS[f]` also names the faction's
@@ -326,8 +342,8 @@ accepts `'@key'` entries. The card shows a structure's research in slots 0..n, o
 Armor on 1, in Classic exactly as before). Since M3: `w3`/`a3` (Weapons and Armor III, `tier: 3`, Deep Tier) and six
 unit research items (Long Barrels and Afterburners at the Armory, Wing Membranes at the Mutation Pool, Bark Hide at
 the Taproot, Resonant Shields at the Archive, Skysail Facets at the Lens Garden; `ADVANCED.md` 6). In Classic a
-finished Armor II leaves its slot empty: III is never shown locked. `ABILITIES` and `ZONES` exist and are empty until
-M4 and M6.
+finished Armor II leaves its slot empty: III is never shown locked. `ABILITIES` has the six caster abilities since
+M4 (above); `ZONES` exists and is empty until M6.
 
 Factions:
 
@@ -507,6 +523,22 @@ rules a human must follow. It is a layered, script-plus-rules AI (standard for R
   every faction item, in the order of its army mix (`resMix`: the item improving the most army value first); on both, research other than W/A waits for the tier-3 structure (`resT3`, at tier 3 only), so
   a lab is free when W/A III opens. Unit tactics read
   effective types (`e.T`) and skip units without a weapon; `close: true` makes a short-range unit count as melee.
+* **Casters (Deep Tier M4, ADVANCED.md 7.1-7.2).** Normal and Hard train their faction's support caster at tier 2
+  (weight 30 while the army has fewer than one per 10 supply, at most 2, and only while the caster has work against
+  the enemy, `casterUse`: the share of the enemy army that regenerates or has shields for Shatter Tone, that is
+  armoured for Rotsap, twice its blast share for Brace; under 20 % no caster, under 50 % one. Hard reads armoured as 2
+  or more armour or a machine, counts aimed spells only and trains none before an enemy army exists; Normal reads the
+  armoured tag, counts Weld's work (its own machine share) and trains one before it sees an army (`BALANCE.md` 14);
+  set after the floating-flux bonus, so it never overshoots; never on Easy or for a governed base). In an army a
+  caster gets a plain move to the army's centre snapped to a 4-tile grid (re-issued when the point changes, or when it idles more than 3 tiles away), never
+  attack-move: army orders pass casters over (`supportIssue`). Aimed casts (`lv.casts`): Normal (1) checks every
+  2 s and casts at most once per 8 s, at 4 or more armed enemies in the area (Rotsap, Shatter Tone) or 4 own units
+  within reach of enemy blast weapons (Brace); Hard (2) checks every think and casts at the point covering the most
+  value (Shatter Tone weighted to regeneration and shields, Rotsap to armour and machines, Brace where enemy blast
+  weapons aim at its units), at 2 or more enemies worth 250 or 3 own units. Both see only what the fog shows them
+  (every unit counted is inside the sight of one of their own units, the same formula as the client's fog) and never
+  cast on units already affected for more than 2 s more. `lv.dodge` (Hard 1) is read from M6, when markers exist.
+  Hard focus fire counts a Rotted target's lower armour (`shotOn`).
 * **Not used:** computer players never salvage and never cast a Rift Pulse (2.2.2). The AI reads the whole state and
   does not use fog of war, so a pulse would give it nothing.
 
@@ -748,6 +780,21 @@ and drops dead sockets. Watchers see the whole map (the spectator view); see `BA
   A unit research shows the unit it improves with an upward badge, bottom-left so a lock never covers it
   (`actionIconURL('up:<type>')`), the Advanced button
   its tier-3 structure with a chevron (`'adv:<type>'`); the info card names the research that improved a unit.
+* **Casting (Deep Tier M4, `ADVANCED.md` 8):** `card.js` `abilitySlots` puts each aimed spell of the selection in its
+  fixed slot (Q, slot 5; never 8 or P), enabled while one caster passes `castBlock`, else the sim's reason with the
+  seconds to wait (a dark sweep); a selection with any worker shows no ability slot; automatic abilities are trait
+  lines on the info card (with energy for own units and the statuses on anything seen). The button arms `mode {k:
+  'cast', ab}`: with a mouse the mode bar reads "Brace: click a point", the cursor carries the aim (`casting.js`
+  `castAim`/`drawAim`: the area ring, the caster `castCmd` would pick with its casting range, a ring on each unit the
+  spell would affect, enemies only where the seat sees), a left click (or a minimap click) sends one `cast` with every
+  selected caster, Shift or Queue keeps the mode armed, and Escape or a right click cancels. On touch
+  (`play.js` `castTap`, `gestures.js` `castTapStep`): the first tap places the ring, a tap inside it (at least 22 px
+  around the centre at any zoom) casts at its centre, a tap outside moves it; ✕, Clear or a two-finger tap cancel;
+  always on, independent of Confirm orders. `casting.js` also draws the status overlays (cached sprites per status
+  and size: steel brackets, sap drips, a cracked spark, chevrons, a plus; at far zoom only Seared, as a dot), the
+  wind-up ring of every visible cast in the caster's colour, a selected Grafter's aura radius, and `render.js` adds a
+  pale-blue energy bar for own casters. `fx.js` draws the casts (`cast` and `heal` events) and the casters' sidearms
+  (`rivet`, `sap`, `tone`). Gallery scenes `casters` and `casters-far`.
 * **Rift Pulse dots** (2.2.2): `hud.js` `drawPulseDots` on the minimap and `render.js` `drawPulse` over the fog, both
   from `pulseDots`, one identical dot per position, no per-frame gradients or filters.
 * **Session** (`session.js`): `LocalSession` (single player: speed, pause, one tick per turn) and `NetSession`

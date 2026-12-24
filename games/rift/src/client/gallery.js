@@ -15,13 +15,15 @@ const at = (t) => t * TILE + TILE / 2;
  *  of them being built), teams-far (the same at the farthest zoom); `@map` picks the map (theme) for teams, e.g.
  *  teams@saltire; patrol and patrol-far (patrol routes, guard tethers and an Engineer repair round, selected, live);
  *  autonomy and autonomy-far (Base Autonomy badges, the base-area ring and cog pips, live);
- *  game8 and game8-far (an 8-player game four minutes in, armies meeting in the middle; @map as for teams) */
+ *  game8 and game8-far (an 8-player game four minutes in, armies meeting in the middle; @map as for teams);
+ *  casters and casters-far (Deep Tier support units, docs/ADVANCED.md 4.1-4.3: per faction its caster, a cast
+ *  winding up, units under every status, a selected Grafter's aura radius and the energy bars; live) */
 export function gallerySession(scene) {
   const [name, mapArg] = scene.split('@');
   if (name === 'game8' || name === 'game8-far') return game8(name === 'game8-far', mapArg);
   const teams = name === 'teams' || name === 'teams-far';
   const setup = {
-    seed: 7, map: teams ? mapArg || 'sluice' : scene === 'ash' ? 'crossing' : 'winds',
+    seed: 7, map: teams ? mapArg || 'sluice' : scene === 'ash' ? 'crossing' : 'winds', tech: name.startsWith('casters') ? 'deep' : undefined,
     players: (teams ? COLORS.map((_, i) => FACS[i % 3]) : scene === 'ash' ? ['forge', 'thorn'] : ['forge', 'thorn', 'lumen', 'forge']).map((f, i) => ({ name: `P${i + 1}`, faction: f, team: i, color: COLORS[i], ai: null })),
   };
   const s = new LocalSession(setup, -1);
@@ -101,6 +103,51 @@ export function gallerySession(scene) {
     const row = name === 'deep-near' ? Math.max(0, Math.min(2, Number(mapArg) || 0)) : 1;
     Object.assign(view, { x: at(23), y: at(27.5 + row * 6), zoom: name === 'deep-far' ? 14 : name === 'deep-near' ? 60 : 34 });
     s.paused = name !== 'deep';
+  } else if (name === 'casters' || name === 'casters-far') {
+    // one row per faction: three casters (one selected with its energy shown, one winding up a cast at the enemy
+    // pack in front, one walking), then a pack of the faction's line units with a status each, and an enemy pack
+    // under the row's aimed spell
+    const sel = [];
+    const caster = { forge: 'f_fitter', thorn: 't_grafter', lumen: 'l_cantor' };
+    const line = { forge: 'f_rifle', thorn: 't_skitter', lumen: 'l_warden' };
+    const aimed = { forge: 'brace', thorn: 'rotsap', lumen: 'shatter' };
+    const T0 = g.tick, long = 99999;
+    FACS.forEach((f, row) => {
+      const y = 28 + row * 5;
+      const cs = [0, 1, 2].map((k) => _test.spawnUnit(g, caster[f], row, at(40 + k * 1.6), at(y)));
+      cs[0].orders.push({ k: 'hold' });
+      cs[0].en = 120;
+      sel.push(cs[0].id);
+      if (f === 'thorn') sel.push(cs[1].id);
+      // the second caster winds up its spell at the enemy pack (Brace: over its own pack)
+      const tx = f === 'forge' ? at(46) : at(52), ty = at(y);
+      cs[1].orders.push({ k: 'cast', ab: aimed[f], x: tx, y: ty });
+      cs[1].castAt = T0 + long;
+      cs[1].en = 100;
+      cs[2].orders.push({ k: 'move', x: at(38), y: at(y + 2) });
+      // own pack: every status once, a little hurt so the bars show
+      ['brace', 'rot', 'sear', 'slow', 'mend'].forEach((st, k) => {
+        const u = _test.spawnUnit(g, line[f], row, at(45 + k * 1.2), at(y + (k % 2) * 1.2));
+        u.orders.push({ k: 'hold' });
+        u.hp = Math.floor(u.hp * 0.6);
+        if (st === 'brace') u.braceUntil = T0 + long;
+        if (st === 'rot') u.rotUntil = T0 + long;
+        if (st === 'sear') u.searUntil = T0 + long;
+        if (st === 'slow') { u.slowUntil = T0 + long; u.slowPct = 30; }
+        if (st === 'mend') { u.mendUntil = T0 + long; u.mendAmt = 2; }
+      });
+      // the enemy pack under the row's spell (the next faction's line units)
+      for (let k = 0; k < 3; k++) {
+        const u = _test.spawnUnit(g, line[FACS[(row + 1) % 3]], 3, at(51.5 + k * 1.1), at(y + 0.2));
+        u.orders.push({ k: 'hold' });
+        if (f === 'thorn') u.rotUntil = T0 + long;
+        if (f === 'lumen') u.searUntil = T0 + long;
+      }
+    });
+    _test.recount(g);
+    // the scene shows the art, not a fight: the packs stand, the casts never land
+    s.paused = true;
+    Object.assign(view, { x: at(46), y: at(33), zoom: name === 'casters-far' ? 14 : 34, sel });
   } else if (scene === 'damaged') {
     // every faction's main structures at a third of their health, so damage art and burning run live
     FACS.forEach((f, row) => {

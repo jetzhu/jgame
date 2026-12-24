@@ -7,18 +7,18 @@
 // Step 7 (5.1-5.5): the phone info strip (#strip) and its sheet, the message lane (#lane, lane.js), messages routed
 // by layout (failures to the strip on phones, location alerts tappable on tablets and the Alert dot on phones), and
 // the rail's ⋯ popover on short screens.
-import { TYPES, UPGRADES, UP_KEYS, MAX_SUPPLY } from '../sim/data.js';
+import { TYPES, UPGRADES, UP_KEYS, ABILITIES, STATUSES, MAX_SUPPLY } from '../sim/data.js';
 import { TILE, TPS } from '../sim/math.js';
 import { pulseDots } from '../sim/game.js';
 import { iconURL, actionIconURL } from './render.js';
-import { cardSlots, armorName, salvagePlan, salvageWords } from './card.js';
+import { cardSlots, armorName, salvagePlan, salvageWords, traitsOf } from './card.js';
 import { input, layoutClass } from './input-mode.js';
 import { arbitrate, laneMode } from './lane.js';
 import { G } from './gestures.js';
 
 /** a press that has moved past its slop (a slide, not a hold): `at` is { x, y, slop } from its pointerdown */
 const slid = (at, ev) => !!at && Math.hypot(ev.clientX - at.x, ev.clientY - at.y) > at.slop;
-import { tapHint, tapLabel, holdActions } from './picking.js';
+import { tapHint, tapLabel, holdActions, castHint } from './picking.js';
 import { autoStatus, autoGlyph, autoOrder } from './routes.js';
 import { govLines, govHTML, govSig, topTag, cogTip, govState, STATE_COLOR } from './govview.js';
 
@@ -50,7 +50,25 @@ export const DESC = {
   f_crane: 'Deep Tier. Heavy fabrication hall: unlocks Weapons and Armor III at the Armory.',
   t_taproot: 'Deep Tier. Old roots grown down to deep flux: unlocks Weapons and Carapace III, evolves Bark Hide. Regenerates.',
   l_lens: 'Deep Tier. A ring of lenses round a floating core: unlocks Weapons and Shell III, researches Skysail Facets.',
+  // Deep Tier support casters (4.1-4.3, milestone M4)
+  f_fitter: 'Deep Tier. Field fitter with a welding rig: welds your machines back together on its own, and Brace (Q) halves blast damage in an area.',
+  t_grafter: 'Deep Tier. Gardener-beast: Thornkin near it heal faster, and Rotsap (Q) softens enemy armour and spoils their repairs. Regenerates.',
+  l_cantor: 'Deep Tier. Crystal singer: re-tunes the shields of your units on its own, and Shatter Tone (Q) cracks enemies so they cannot heal.',
 };
+/** the statuses on an entity now with seconds left, for the info card: [[name, seconds]] (docs/ADVANCED.md 3.6) */
+export function statusList(e, game) {
+  const out = [];
+  for (const k of Object.keys(STATUSES)) {
+    const until = e[STATUSES[k].field] || 0;
+    if (until > game.tick) out.push([STATUSES[k].name, Math.ceil((until - game.tick) / TPS)]);
+  }
+  return out;
+}
+/** the M4 part of an entity's signature (energy, ready ticks, wind-up, statuses): '' for everything without them */
+export function abilitySig(e, game) {
+  if (!e.en && !e.ready && !e.castAt && !e.slowUntil && !e.braceUntil && !e.rotUntil && !e.searUntil && !e.mendUntil) return '';
+  return `${e.en}:${e.ready ? Object.values(e.ready).map((t) => Math.max(0, Math.ceil((t - game.tick) / TPS))).join(',') : ''}:${e.castAt ? 1 : 0}:${statusList(e, game).map((s) => s.join('')).join(',')}`;
+}
 
 /** the research of a seat that changed this type (docs/ADVANCED.md 3.1): names, for the info card */
 export function researchedFor(owner, t) {
@@ -124,6 +142,12 @@ export function entityCardHTML(e, game, seat, { queue = false, portrait = 96 } =
     if (tight) html += `</div>`;
     const ups = researchedFor(owner, e.t);
     if (ups.length) html += `<div class="stat">Improved by <b>${ups.join(', ')}</b></div>`;
+    // Deep Tier casters (docs/ADVANCED.md 3.4, 8.1): energy for own units, the automatic abilities as trait lines, and
+    // the statuses on anything seen
+    if (E.energy && e.owner === seat) html += `<div class="stat energy">Energy <b>${e.en}</b> / ${E.energy.max}${e.castAt ? ' · casting' : ''}</div>`;
+    for (const A of traitsOf(e.t)) html += `<div class="stat trait" title="${esc(A.desc)}"><b>${A.name}</b>: ${esc(A.desc)}</div>`;
+    const sts = statusList(e, game);
+    if (sts.length) html += `<div class="stat status">${sts.map(([n, s]) => `<b>${n}</b> ${s} s`).join(' · ')}</div>`;
     if (e.carry) html += `<div class="stat">Carrying ${e.carry} ${e.carryKind === 1 ? 'ore' : 'flux'}</div>`;
     const auto = statusFor(e, game, seat);
     if (auto) html += `<div class="stat auto" data-auto="${autoGlyph(e)}">${esc(auto)}</div>`;
@@ -543,7 +567,7 @@ export class Hud {
     const ups = [...owners].sort((a, b) => a - b).map((o) => (game.players[o] ? `${o}=` + UP_KEYS.map((k) => game.players[o].up[k] || 0).join(':') : '')).join(';');
     // a unit on Patrol or Guard: its status line (one unit) or its glyph (several), so the panel never goes stale
     const auto = (e) => (!e.orders ? '' : sel.length === 1 ? statusFor(e, game, seat) || '' : autoGlyph(e) || '');
-    const sig = sel.map((e) => `${e.id}:${e.t}:${e.hp}:${e.sh}:${e.queue ? e.queue.join(',') + e.qprog : ''}:${e.res ? e.res.prog : ''}:${e.prog}:${e.done}:${e.carry}:${e.amount}:${Math.ceil((e.salv || 0) / TPS)}:${auto(e)}:${govSig(e)}`).join('|') + ups + (sel.length ? '' : ':' + input.last);
+    const sig = sel.map((e) => `${e.id}:${e.t}:${e.hp}:${e.sh}:${e.queue ? e.queue.join(',') + e.qprog : ''}:${e.res ? e.res.prog : ''}:${e.prog}:${e.done}:${e.carry}:${e.amount}:${Math.ceil((e.salv || 0) / TPS)}:${auto(e)}:${govSig(e)}:${abilitySig(e, game)}`).join('|') + ups + (sel.length ? '' : ':' + input.last);
     this.updateTapHint(sel);
     this.refreshInspect();
     this.updateStrip(sel, sig, force);
@@ -912,7 +936,7 @@ export class Hud {
     if (!e || e.dead) { this.hideInspect(); return; }
     // the type (a form switch) and the owner's research levels too: the card's armour, damage and range read them
     const up = e.owner >= 0 ? this.ui.game.players[e.owner].up : null;
-    const sig = `${e.t}:${e.hp}:${e.sh}:${e.prog}:${e.done}:${e.carry}:${e.amount}:${Math.ceil((e.salv || 0) / TPS)}:${up ? UP_KEYS.map((k) => up[k] || 0).join(',') : ''}:${statusFor(e, this.ui.game, this.ui.seat) || ''}:${govSig(e)}`;
+    const sig = `${e.t}:${e.hp}:${e.sh}:${e.prog}:${e.done}:${e.carry}:${e.amount}:${Math.ceil((e.salv || 0) / TPS)}:${up ? UP_KEYS.map((k) => up[k] || 0).join(',') : ''}:${statusFor(e, this.ui.game, this.ui.seat) || ''}:${govSig(e)}:${abilitySig(e, this.ui.game)}`;
     if (sig === this.inspectSig) return;
     const first = !this.inspectSig;
     this.inspectSig = sig;
@@ -1022,8 +1046,11 @@ export class Hud {
     if (!bar) return;
     const ui = this.ui;
     const m = ui.mode && ui.mode.k !== 'build' ? ui.mode.k : null;
-    if (!input.touchUI || ui.seat < 0 || (!m && !ui.queue)) { bar.hidden = true; return; }
-    const text = m ? tapHint({}, { mode: m }) + (ui.queue ? ' · Queue' : '') : 'Queue on: orders line up';
+    // an aimed spell shows the bar on every input (docs/ADVANCED.md 8.2, 8.3): its name, and ✕ to cancel
+    const cast = m === 'cast' && ABILITIES[ui.mode.ab];
+    if ((!input.touchUI && !cast) || ui.seat < 0 || (!m && !ui.queue)) { bar.hidden = true; return; }
+    const text = cast ? castHint(ui.mode, input.touchUI, cast.name) + (ui.queue ? ' · Queue' : '')
+      : m ? tapHint({}, { mode: m }) + (ui.queue ? ' · Queue' : '') : 'Queue on: orders line up';
     const t = el('modeText');
     if (t.textContent !== text) t.textContent = text;
     bar.dataset.mode = m || 'queue';
@@ -1127,8 +1154,8 @@ export class Hud {
     if (this.armed && !slots.some((s) => this.isArmed(s, now))) { this.retractMessage(this.armed.msg); this.armed = null; }
     const armed = this.armed ? `${this.armed.name}#${this.armed.key}` : '';
     const place = this.ui.place;
-    const sig = slots.map((s) => (s ? `${s.name}:${s.disabled ? 1 : 0}:${s.on ? 1 : 0}:${s.cost && pl ? (pl.ore >= s.cost.ore ? 1 : 0) + (pl.flux >= s.cost.flux ? 2 : 0) : ''}` : '-')).join('|')
-      + (this.ui.mode ? this.ui.mode.k + this.ui.mode.type : '') + ':' + armed + (place ? `:P${place.ok ? 1 : 0}` : '');
+    const sig = slots.map((s) => (s ? `${s.name}:${s.disabled ? 1 : 0}:${s.on ? 1 : 0}:${s.cost && pl ? (pl.ore >= s.cost.ore ? 1 : 0) + (pl.flux >= s.cost.flux ? 2 : 0) : ''}${s.ab ? `:${s.why}:${s.wait}` : ''}` : '-')).join('|')
+      + (this.ui.mode ? this.ui.mode.k + (this.ui.mode.type || this.ui.mode.ab || '') : '') + ':' + armed + (place ? `:P${place.ok ? 1 : 0}` : '');
     if (this.cardDirty) force = true;
     // a press in progress (or its click still to come): keep the buttons, rebuild afterwards
     if (this.pressing || now < (this.cardHoldUntil || 0)) { this.slots = this.slots || slots; if (force || sig !== this.cardSig) this.cardDirty = true; return; }
@@ -1149,12 +1176,17 @@ export class Hud {
       if (s.place) { b.classList.add(`place-${s.place}`); if (s.place === 'ok' && place && !place.ok) b.classList.add('bad'); }
       const isArmed = this.isArmed(s, now);
       if (isArmed) b.classList.add('confirm');
-      if (this.ui.mode && ((s.type && this.ui.mode.type === s.type) || (!s.type && s.mode === this.ui.mode.k))) b.classList.add('active');
+      if (this.ui.mode && ((s.type && this.ui.mode.type === s.type) || (!s.type && s.mode === this.ui.mode.k && (!s.ab || s.ab === this.ui.mode.ab)))) b.classList.add('active');
       if (s.on) b.classList.add('active'); // the Autonomy level in force glows (docs/AUTOMATION.md 5.6)
       let html = isArmed ? `<span class="glyph again">${touchType(this.lastPressType) ? 'Tap again' : 'Confirm'}</span>` : s.icon ? `<img src="${s.icon}" alt="">` : `<span class="glyph">${s.label}</span>`;
       html += `<kbd>${s.hotkey === 'Escape' ? 'Esc' : s.hotkey}</kbd>`;
       // the cost on the face, for every input (4.2): ore, and flux beneath it when not zero (CSS hides flux on narrow buttons)
       if (s.cost) html += `<span class="cost"><span class="or${okOre ? '' : ' no'}">${s.cost.ore}</span>${s.cost.flux ? `<span class="fx${okFlux ? '' : ' no'}">${s.cost.flux}</span>` : ''}</span>`;
+      // an aimed spell: its energy cost in blue, and a dark sweep with the seconds still to wait (docs/ADVANCED.md 8.1)
+      if (s.ab) {
+        if (s.waitFrac > 0) html += `<span class="sweep" style="height:${Math.round(s.waitFrac * 100)}%"></span>${s.wait ? `<span class="secs">${s.wait}</span>` : ''}`;
+        if (s.energy) html += `<span class="cost"><span class="en">${s.energy}</span></span>`;
+      }
       if (s.disabled && s.why && /^Requires/.test(s.why)) html += `<span class="lock" aria-hidden="true">🔒</span>`;
       b.innerHTML = html;
       C.appendChild(b);
@@ -1228,6 +1260,7 @@ export class Hud {
       if (s.time) html += `<span class="time">${Math.round(s.time / TPS)}s</span>`;
       html += `</div>`;
     }
+    if (s.ab && s.energy) html += `<div class="cost"><span class="en">${s.energy} energy</span></div>`;
     if (s.type && DESC[s.type]) html += `<div>${DESC[s.type]}</div>`;
     if (s.tipx) html += `<div>${s.tipx}</div>`;
     if (s.why) html += `<div class="why">${s.why}</div>`;

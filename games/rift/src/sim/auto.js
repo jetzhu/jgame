@@ -34,6 +34,7 @@ import { TILE, TPS, isqrt, dist2, clamp, sec, tiles } from './math.js';
 import { TYPES, FACTIONS } from './data.js';
 import { nearestWalkable, INF } from './path.js';
 import { committed, committedNow, earmarks, ledgerView, govRepairOk } from './gov.js';
+import { healAbility, supportScan, wounded } from './abilities.js';
 
 /** route points per patrol (2.1) */
 export const ROUTE_MAX = 8;
@@ -60,6 +61,7 @@ export const PATROL = {
   groupStall: sec(2), // (for this long)
   groupMax: sec(30), // and at the latest this long after the first arrival
   hitStop: sec(3), // an Engineer on patrol hit this recently stops repairing and starts no new repair
+  healR: tiles(6), // a support caster steps toward wounded friends at most this far from where it left the route (2.2)
 };
 
 let K = null;
@@ -410,6 +412,26 @@ export function idleRepair(game, e) {
   repairScan(game, e, { rp: 0 }, null);
 }
 
+/**
+ * A support caster (Fitter, Grafter, Cantor: Deep Tier M4) on patrol or guard (2.2, 2.4): every SCAN_EVERY ticks, a
+ * wounded friend in sight but outside the reach of its automatic heal or aura, within PATROL.healR of (lx, ly), or the
+ * ward first; then it steps toward that friend until it is in reach and stays while the friend is still wounded. The
+ * heal itself fires on its own (abilities.js autoStep). It never chases enemies, and casts no aimed spell. Returns true
+ * while busy with a friend (the caller does not walk).
+ */
+function supportStep(game, e, o, ward, lx, ly) {
+  const A = healAbility(TYPES[e.t]);
+  if (!A) return false;
+  let t = o.ht ? K.entity(game, o.ht) : null;
+  if (t && (!wounded(game, e, A, t) || !inR(t, lx, ly, PATROL.healR))) t = null;
+  if (!t && (game.tick + e.id) % SCAN_EVERY === 0) t = supportScan(game, e, A, ward, lx, ly, PATROL.healR);
+  o.ht = t ? t.id : 0;
+  if (!t) return false;
+  const reach = Math.max(HALF, A.range - HALF);
+  if (K.gap(e, t) > reach) K.moveTo(game, e, t.x, t.y, null, reach + TYPES[t.t].radius);
+  return true;
+}
+
 /** one tick of a patrol order (2.1, 2.2) */
 export function patrolStep(game, e, o) {
   const now = game.tick;
@@ -425,8 +447,17 @@ export function patrolStep(game, e, o) {
   }
   const P = R.pts[R.i];
   const worker = K.isWorker(e);
-  const armed = !!e.T.weapon && !worker;
+  const support = !!e.T.support; // a caster heals and never chases enemies on patrol (2.2)
+  const armed = !!e.T.weapon && !worker && !support;
   if (worker && (now + e.id) % SCAN_EVERY === 0 && repairer(game, e) && repairScan(game, e, o, null)) { o.s = 0; return; }
+  if (support) {
+    if (supportStep(game, e, o, null, o.ex || e.x, o.ey || e.y)) {
+      if (!o.ex) { o.ex = e.x; o.ey = e.y; } // the leave point, as for a fight
+      o.s = 1; o.bt = now;
+      return;
+    }
+    if (o.s === 1) o.s = o.ex ? 2 : 0;
+  }
   if (armed) {
     const returning = o.s === 2;
     const leash = tiles(e.T.sight + PATROL.leash);
@@ -486,7 +517,9 @@ export function guardStep(game, e, o) {
   const post = bld ? tiles(TW.sight) : PATROL.wardLeash;
   const worker = K.isWorker(e);
   if (worker && (now + e.id) % SCAN_EVERY === 0 && repairer(game, e) && repairScan(game, e, o, W)) { o.s = 0; return; }
-  if (e.T.weapon && !worker) {
+  // a support caster heals the ward first, then friends near it, and never chases enemies (2.4)
+  if (e.T.support) { if (supportStep(game, e, o, W, W.x, W.y)) { o.s = 1; return; } if (o.s === 1) o.s = 0; }
+  else if (e.T.weapon && !worker) {
     // while the ward is under fire, attackers around it within the post or the guard's sight + 2 (whichever is more):
     // a Walker shooting a unit ward from 7 tiles is answered
     const underFire = now - W.lastHit < PATROL.wardHit;

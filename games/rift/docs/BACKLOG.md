@@ -2,7 +2,7 @@
 
 Known weaknesses to improve later. Newest first; move an item out when it is done.
 
-## Deep Tier (`docs/ADVANCED.md`; M0-M3 done 2026-12-22, automation A0 recorded, A1 and A2 done 2026-12-23)
+## Deep Tier (`docs/ADVANCED.md`; M0-M3 done 2026-12-22, automation A0 recorded, A1-A3 and M4 done 2026-12-23)
 
 The foundations are in (tooling, effective types, generalised research and bonus damage, minimum range, the tech
 setting end to end); Classic plays and hashes exactly as before. M2 fixed Hard Thornkin (`BALANCE.md` 9), and A0
@@ -10,8 +10,37 @@ reserved the automation orders and card slot (`AUTOMATION.md` 9). M3 added tier 
 Lens Garden, Weapons and Armor III, six unit research items, the Advanced build page) and shows the Tech control to
 everyone as "Deep Tier (preview)" (`BALANCE.md` 10). Automation A1 added Patrol and Guard (`AUTOMATION.md` 2, 6;
 `src/sim/auto.js`), A2 Base Autonomy at level Upkeep and the two Automation settings (`AUTOMATION.md` 3.1, 5;
-`src/sim/gov.js`), A3 Base Autonomy at level Defend (`AUTOMATION.md` 5.2, 7.1, 9). Next: M4-M7 (content), A4 (Full)
-after M5, then Chapter 2 of the campaign (`docs/CHAPTER2.md`, replaces M8). Open points from M0-M3 and A1-A3:
+`src/sim/gov.js`), A3 Base Autonomy at level Defend (`AUTOMATION.md` 5.2, 7.1, 9). M4 added the casters and
+abilities (Fitter, Grafter, Cantor; energy, statuses, the `cast` order, auras, Deep Chorus; `BALANCE.md` 14). Next:
+M5-M7 (content), A4 (Full) after M5, then Chapter 2 of the campaign (`docs/CHAPTER2.md`, replaces M8). Open points
+from M0-M4 and A1-A3:
+
+- **Casters: Hard vs Hard has 6 cells outside 30-70 % (gate 5, M3 3).** `BALANCE.md` 14: the totals are inside
+  (42, 68, 40 %), but Hard Lumen's well-aimed Shatter Tone beats Hard Thornkin on Tallow Drift (21 %) and Ember Basin
+  (23 %), Hard Thornkin beats Hard Forge on Tallow Drift (25 %), and Kettle Yard Forge-Lumen is 74 %. Shatter Tone's
+  10 damage is worth about 25 points there (5 damage: 35 %), but Normal's Thornkin-Lumen needs a stronger Cantor, not
+  a weaker one. Retune with M6, when the Mortar, Sower and the other units change both mixes anyway; candidates: a
+  Hard-only cast limit per army, Shatter Tone damage, Hard Thornkin's pull-back rule under Seared.
+- **Performance: the forced clash with the Deep Tier roster is +38 % (gate 15 %).** `stress.mjs --roster deep`
+  cycles every trainable type, so one army unit in five is a caster (about 20 per seat; play has at most 2): they hit
+  softly, the clash stays crowded longer and separation grows with the crowd (`TEST_PLAN.md` "M4 results"; per unit
+  alive +26 %, automatic abilities 5 % of it). Real games are inside their gates (8 Hard computers +8 %, Classic
+  +1 %). Before M7's full-roster gate, weight the stress roster like the computer's mix (casters, pinnacles and siege
+  at their real counts) and look at separation's cost in dense crowds.
+- **Casters: the computer's caster count is coarse.** 7.1 asks for about one caster per 8 army supply, at most 3,
+  scaled by the enemy's mix. M4 trains one per 10 army supply, at most 2, scaled by `casterUse` in `ai.js` (the share
+  of the enemy's army the aimed spell works on; under 20 % none, under 50 % one). Hard reads it strictly (2+ armour
+  or machines for Rotsap, aimed spells only, none before an enemy army), Normal coarsely (the armoured tag, Weld's
+  work, one caster before it sees an army): the strict rule broke Normal's Thornkin-Lumen balance (65 %), the coarse
+  one Hard's (26 %). A finer scale (by value, by what the army fights right now) can follow with the M6/M7 mixes.
+- **Casters: Hard does not dodge** wind-up areas yet. The `dodge` tune key is reserved (in `AI_TUNE_KEYS`, value 0)
+  for M6, when the slow and delayed hits (Mortar, Sower) arrive; M4's spells wind up 0.5-1 s on a 1.5-1.75 tile area.
+- **Casters: detection auras** (`AUTOMATION.md` 4) stay with C1 (cloak and detection), as that section says.
+- **Casters: Defend never trains them.** A Defend garrison trains from the producer's army mix, which has no caster
+  weight for a governed base (`lv.layers`), so a garrison has no healer; a caster you leave there still runs its
+  automatic abilities and aura. A garrison caster could follow with A4 (Full).
+- **Casters: Deep Chorus is on Hard's research list only** (last, after Skysail Facets); Normal keeps one item per
+  faction as in M3, so a Normal Lumen never researches it. Revisit when M6 adds the other unit research.
 
 - **Autonomy: no end-of-game line yet.** 7.3's "Autonomy: 2 bases, peak Full, 9 min" on the results screen belongs
   to A4 with Full; A2 records nothing for it (no stats field, so nothing is hashed).

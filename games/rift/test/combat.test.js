@@ -353,3 +353,37 @@ test('queued orders run in sequence (shift)', () => {
   assert.ok(Math.abs(r.x - p2[0]) < 64 && Math.abs(r.y - p2[1]) < 64);
   assert.equal(r.orders.length, 0);
 });
+
+test('blast (docs/ADVANCED.md 3.6, Deep Tier M4): a weapon with splash and at least 2 tiles of reach; Braced halves it, never a melee cleave', async () => {
+  const { BLAST } = await import('../src/sim/abilities.js');
+  const blast = Object.values(TYPES).filter((T) => T.weapon && T.weapon.splash && T.weapon.range >= 2 * TILE).map((T) => T.id).sort();
+  assert.deepEqual(blast, ['f_gren', 'l_strider'], 'the Grenadier and the Strider are the blast weapons (the Thrasher cleave is not)');
+  assert.equal(BLAST, 1);
+  // a Braced Rifleman takes half a Grenadier shell, a Braced Skitter the whole of a Thrasher bite
+  const shell = (brace) => {
+    const { g, X, Y } = setup(['forge', 'forge']);
+    g.tech = 'deep';
+    const a = unit(g, 'f_gren', 0, X, Y), t = unit(g, 'f_rifle', 1, X + 3, Y);
+    t.orders.push({ k: 'hold' });
+    if (brace) t.braceUntil = 100000;
+    const hp = t.hp;
+    applyCommand(g, 0, { t: 'attack', ids: [a.id], target: t.id });
+    firstShot(g, a);
+    run(g, 40);
+    return hp - t.hp;
+  };
+  const full = shell(false), half = shell(true);
+  assert.ok(full > 0 && half === Math.floor(full / 2), `shell ${full} -> braced ${half}`);
+  const bite = (brace) => {
+    const { g, X, Y } = setup(['thorn', 'thorn']);
+    g.tech = 'deep';
+    const a = unit(g, 't_ravager', 0, X, Y), t = unit(g, 't_skitter', 1, X + 1, Y);
+    t.orders.push({ k: 'hold' });
+    if (brace) t.braceUntil = 100000;
+    const hp = t.hp;
+    applyCommand(g, 0, { t: 'attack', ids: [a.id], target: t.id });
+    firstShot(g, a);
+    return hp - t.hp;
+  };
+  assert.equal(bite(true), bite(false), 'a melee cleave is not blast');
+});

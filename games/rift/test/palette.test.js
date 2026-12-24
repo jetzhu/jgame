@@ -63,3 +63,15 @@ test('faction accents keep clear of the team colour (teal Lumen, orange Thornkin
   // with no choice far enough, the farthest one
   assert.equal(accentFor('#ffad2e', ['#ffad2e', '#ffb030'], 0.5), '#ffb030');
 });
+
+test('status colours (docs/ADVANCED.md 8.4): clear of every player colour and the faction accents, and apart from each other', async () => {
+  const { STATUS_COLORS } = await import('../src/client/casting.js');
+  const accentsAll = ['#ffad2e', '#5ff2e2', '#a88cff', '#f2a51f'];
+  const cs = Object.entries(STATUS_COLORS);
+  assert.deepEqual(cs.map(([k]) => k).sort(), ['brace', 'mend', 'rot', 'sear', 'slow']);
+  for (const [k, c] of cs) {
+    for (const p of COLORS) assert.ok(dE(c, p) >= 0.08, `${k} ${c} vs player ${p}: ${dE(c, p).toFixed(3)}`);
+    for (const a of accentsAll) assert.ok(dE(c, a) >= 0.08, `${k} ${c} vs accent ${a}: ${dE(c, a).toFixed(3)}`);
+  }
+  for (let i = 0; i < cs.length; i++) for (let j = i + 1; j < cs.length; j++) assert.ok(dE(cs[i][1], cs[j][1]) >= 0.06, `${cs[i][0]} / ${cs[j][0]}: ${dE(cs[i][1], cs[j][1]).toFixed(3)}`);
+});

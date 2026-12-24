@@ -722,6 +722,53 @@ export function actionIconURL(action, color, size = 64) {
       g.fillStyle = '#f4f8ff';
       g.beginPath(); g.arc(cx + dx * n, cy + dy * n, n * 0.019, 0, TAU); g.fill();
     }
+  } else if (kind === 'ab') {
+    // Deep Tier aimed spells (docs/ADVANCED.md 8.1): the area on the ground (a flattened ring in the team colour)
+    // and the spell's own mark over it, in the status colour it leaves (casting.js STATUS_COLORS)
+    const team = css(color), rim = 'rgba(6,12,20,0.85)';
+    g.fillStyle = 'rgba(0,0,0,0.3)';
+    g.beginPath(); g.ellipse(cx, cy + n * 0.12, n * 0.36, n * 0.17, 0, 0, TAU); g.fill();
+    for (const [col, lw] of [[rim, n * 0.06], [team, n * 0.03]]) { g.strokeStyle = col; g.lineWidth = lw; g.beginPath(); g.ellipse(cx, cy + n * 0.12, n * 0.34, n * 0.15, 0, 0, TAU); g.stroke(); }
+    g.lineCap = 'round'; g.lineJoin = 'round';
+    if (arg === 'brace') {
+      // two steel plates leaning together over the ring, riveted
+      for (const sgn of [-1, 1]) {
+        g.beginPath();
+        g.moveTo(cx + sgn * n * 0.05, cy - n * 0.26); g.lineTo(cx + sgn * n * 0.24, cy - n * 0.16);
+        g.lineTo(cx + sgn * n * 0.22, cy + n * 0.14); g.lineTo(cx + sgn * n * 0.04, cy + n * 0.06); g.closePath();
+        g.fillStyle = sgn < 0 ? '#c3ccd6' : '#8c96a2'; g.fill();
+        g.strokeStyle = rim; g.lineWidth = n * 0.03; g.stroke();
+        g.fillStyle = '#eef2f6';
+        g.beginPath(); g.arc(cx + sgn * n * 0.14, cy - n * 0.08, n * 0.022, 0, TAU); g.fill();
+      }
+    } else if (arg === 'rotsap') {
+      // a fat sap drop splashing on the ring
+      g.beginPath();
+      g.moveTo(cx, cy - n * 0.3); g.quadraticCurveTo(cx + n * 0.2, cy - n * 0.02, cx, cy + n * 0.08);
+      g.quadraticCurveTo(cx - n * 0.2, cy - n * 0.02, cx, cy - n * 0.3);
+      g.fillStyle = '#8fa83a'; g.fill(); g.strokeStyle = rim; g.lineWidth = n * 0.03; g.stroke();
+      g.fillStyle = '#e2f0b4';
+      g.beginPath(); g.arc(cx - n * 0.05, cy - n * 0.07, n * 0.035, 0, TAU); g.fill();
+      for (const [dx, dy] of [[-0.24, 0.1], [0.25, 0.08], [-0.12, 0.2], [0.14, 0.2]]) {
+        g.fillStyle = rim; g.beginPath(); g.arc(cx + dx * n, cy + dy * n, n * 0.04, 0, TAU); g.fill();
+        g.fillStyle = '#8fa83a'; g.beginPath(); g.arc(cx + dx * n, cy + dy * n, n * 0.026, 0, TAU); g.fill();
+      }
+    } else if (arg === 'shatter') {
+      // a four-point white-gold spark with cracks running out over the ring
+      for (const [col, lw] of [[rim, n * 0.06], ['#fff2b8', n * 0.026]]) {
+        g.strokeStyle = col; g.lineWidth = lw;
+        g.beginPath();
+        g.moveTo(cx, cy - n * 0.02); g.lineTo(cx - n * 0.2, cy + n * 0.1);
+        g.moveTo(cx, cy - n * 0.02); g.lineTo(cx + n * 0.22, cy + n * 0.06);
+        g.moveTo(cx, cy - n * 0.02); g.lineTo(cx + n * 0.04, cy + n * 0.2);
+        g.stroke();
+      }
+      const sy = cy - n * 0.12, a = n * 0.22, b = n * 0.05;
+      g.beginPath();
+      g.moveTo(cx, sy - a); g.lineTo(cx + b, sy - b); g.lineTo(cx + a, sy); g.lineTo(cx + b, sy + b);
+      g.lineTo(cx, sy + a); g.lineTo(cx - b, sy + b); g.lineTo(cx - a, sy); g.lineTo(cx - b, sy - b); g.closePath();
+      g.fillStyle = '#fff2b8'; g.fill(); g.strokeStyle = rim; g.lineWidth = n * 0.025; g.stroke();
+    }
   }
   const c = canvas(size, size);
   const ctx = c.getContext('2d');

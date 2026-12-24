@@ -3,7 +3,7 @@
 // (evaluated about four times a second and on every batch of events) feeding the radio panel; client.reveal applied
 // to the vision; input flags for the tutorial (this.used); map marks (this.marks: rings with an edge arrow when off
 // screen); the end of the battle when the commander's own seat is defeated; and autosave triggers (opts.onSave).
-import { TYPES, FACTIONS, PULSE, UPGRADES } from '../sim/data.js';
+import { TYPES, FACTIONS, PULSE, UPGRADES, ABILITIES } from '../sim/data.js';
 import { TILE, TPS } from '../sim/math.js';
 import { canPlace, findPlacement } from '../sim/game.js';
 import { walkTile } from '../sim/path.js';
@@ -15,7 +15,8 @@ import { createDirector } from '../campaign/director.js';
 import { BANKS, SPEAKERS } from '../campaign/story.js';
 import { Radio, TOUCH_STORY_MS } from './comms.js';
 import { input, layoutClass, clearRect } from './input-mode.js';
-import { createGestures, createTouchGuard, G, rejectTouch } from './gestures.js';
+import { createGestures, createTouchGuard, G, rejectTouch, castTapStep, castTapRadius } from './gestures.js';
+import { castAim } from './casting.js';
 import { HIT, rankPick, tapIntent, tapLabel, confirmStep, CONFIRM } from './picking.js';
 import { createCoach, loadTouchPrefs, saveTouchPrefs } from './coach.js';
 import { laneMode } from './lane.js';
@@ -577,6 +578,8 @@ export class GameUI {
       e.preventDefault();
       const [x, y] = mmAct(e);
       // with Move or Attack armed a left click on the minimap gives the target point (7.2)
+      // an armed cast: a right click cancels it, here as on the map (docs/ADVANCED.md 8.2)
+      if (e.button === 2 && this.mode && this.mode.k === 'cast') { this.setMode(null); return; }
       if (e.button === 2 || (this.mode && this.mode.k !== 'build' && e.button === 0)) { this.commandAt(Math.round(x), Math.round(y), null, e.shiftKey, e.button === 2); return; }
       this.mmDrag = true;
       this.used.minimap = true;
@@ -879,6 +882,10 @@ export class GameUI {
       if (t) this.send({ t: 'repair', ids: units.map((e) => e.id), target: t.id, q: shift });
     } else if (m.k === 'patrol') {
       if (this.patrolAt(x, y, t, shift, units, big)) return;
+    } else if (m.k === 'cast') {
+      this.castOrder(m.ab, x, y, shift, units, big);
+      if (!keep) this.setMode(null);
+      return;
     }
     if (big && m.k !== 'attack' && m.k !== 'patrol') {
       this.renderer.addEvents([{ k: 'click', x, y, color: m.k === 'move' ? '#5dff86' : '#ffd23a', big }], () => true, this.animT ?? performance.now());
@@ -925,6 +932,41 @@ export class GameUI {
     const c = (v) => Math.floor(v / TILE) * TILE + TILE / 2;
     this.renderer.addEvents([{ k: 'click', x: c(x), y: c(y), color: '#5dff86', big }], () => true, anim);
     return false;
+  }
+
+  /**
+   * An aimed spell at (x, y) (docs/ADVANCED.md 3.5, 8.2): one cast command with every selected unit that has it; the
+   * sim picks the caster (ready, nearest, lowest id). Shift or Queue keeps the mode armed, so the next point casts
+   * with the next ready caster.
+   */
+  castOrder(ab, x, y, shift, units, big) {
+    const ids = units.filter((e) => (TYPES[e.t].abilities || []).includes(ab)).map((e) => e.id);
+    if (!ids.length) return;
+    this.send({ t: 'cast', ids, ab, x, y, q: shift });
+    this.renderer.addEvents([{ k: 'click', x, y, color: '#8fd0ff', big }], () => true, this.animT ?? performance.now());
+    sfx('attack');
+  }
+
+  /**
+   * A touch tap while an aimed spell is armed (8.3): the always-on two-step state. The first tap places the area ring
+   * (mode.pt), a tap inside the ring casts there, a tap outside moves the ring. Clear, ✕ and a two-finger tap cancel.
+   */
+  castTap(sx, sy) {
+    const m = this.mode, A = ABILITIES[m.ab];
+    const [wx, wy] = this.toWorld(sx, sy);
+    const x = Math.round(wx), y = Math.round(wy);
+    const step = castTapStep(m.pt, x, y, castTapRadius(A.radius, this.cam.zoom));
+    if (step === 'cast') {
+      const units = this.ownSelected().filter((e) => e.orders);
+      const keep = this.queue;
+      this.fxBig = true;
+      try { this.castOrder(m.ab, m.pt.x, m.pt.y, keep, units, true); } finally { this.fxBig = false; }
+      if (keep) m.pt = null; else this.setMode(null);
+    } else {
+      m.pt = { x, y };
+      if (navigator.vibrate) navigator.vibrate(6);
+    }
+    this.hud.updateModeBar();
   }
 
   /** an own or allied unit or structure that a first Patrol point would guard (not a resource, not the only unit) */
@@ -1537,6 +1579,8 @@ export class GameUI {
     if (this.place) { if (!this.onGhost(sx, sy)) this.moveGhostTo(sx, sy); return; }
     // a touch during a mouse placement switches to the touch flow, with the ghost at the tap
     if (this.mode && this.mode.k === 'build') { this.startPlace(this.mode.type, this.tileAt(this.mode.type, sx, sy)); return; }
+    // an aimed spell has its own two taps, whatever the Confirm orders setting (docs/ADVANCED.md 8.3)
+    if (this.mode && this.mode.k === 'cast') { this.castTap(sx, sy); return; }
     if (this.mode) {
       if (this.confirmGate(sx, sy, this.mode.k[0].toUpperCase() + this.mode.k.slice(1))) return;
       this.fxBig = true; try { this.modeClick(sx, sy, false, kind); } finally { this.fxBig = false; } return;
@@ -1817,6 +1861,7 @@ export class GameUI {
       showPaths: this.keys.has('Shift') || (this.queue && input.touchUI), wpNums: input.touchUI,
       // every own patrol route and guard tether: Alt held, or the rail's Rings toggle (docs/AUTOMATION.md 2.6)
       allRoutes: this.keys.has('Alt') || this.ringsAll,
+      aim: this.aim(mouseLive),
     });
     if (this.marks.length && !this.skipDraw) this.drawMarks(now);
     if (this.pendingOrder && now - this.pendingOrder.t > CONFIRM.ms) this.pendingOrder = null;
@@ -1848,6 +1893,23 @@ export class GameUI {
     }
     if (this.opts.onFrame) this.opts.onFrame(this, now);
     requestAnimationFrame((t) => this.frame(t));
+  }
+
+  /**
+   * The aim of an armed cast for the renderer (casting.js): at the cursor with a mouse, at the placed ring on touch
+   * (nothing before the first tap). The units it would affect count only enemies the seat sees.
+   */
+  aim(mouseLive) {
+    const m = this.mode;
+    if (!m || m.k !== 'cast' || this.seat < 0) return null;
+    let x, y, pinned = false;
+    if (m.pt) { x = m.pt.x; y = m.pt.y; pinned = true; }
+    else if (mouseLive) { const w = this.toWorld(this.mouse.x, this.mouse.y); x = Math.round(w[0]); y = Math.round(w[1]); }
+    else return null;
+    const seen = (px, py) => this.spectator || this.vision.visibleAt(px, py);
+    const a = castAim(this.game, this.seat, this.ownSelected().filter((e) => e.orders), m.ab, x, y, seen);
+    this.aimStat = a ? { caster: a.caster ? a.caster.id : 0, hits: a.hits.length, inRange: a.inRange, pinned } : null;
+    return a ? { aim: a, x, y, pinned } : null;
   }
 
   /** a phone battle under 40 fps for 20 s: one tip, ever, that the battery saver exists (6.6) */

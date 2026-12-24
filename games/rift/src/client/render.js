@@ -15,6 +15,7 @@ import { ringTiles, sightTiles, sightCentre, knownTowers, ringLayers, drawRings,
 import { drawRoutes } from './routes.js';
 import { govBadge, govCog } from './govart.js';
 import { govState } from './govview.js';
+import { drawStatuses, drawCasts, drawAim, ENERGY_BAR } from './casting.js';
 export { shade, iconURL, actionIconURL };
 
 // Terrain chunks are built in idle time in PIECE x PIECE tile pieces. A chunk needed on screen before that is shown
@@ -200,6 +201,7 @@ export class Renderer {
     const now = view.now;
     this.time = now;
     this.dpr = dpr;
+    this.seat = view.seat;
     newFrame();
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.fillStyle = '#05070a';
@@ -348,6 +350,12 @@ export class Renderer {
     for (const [e, x, y] of air) drawAirShadow(ctx, e, TYPES[e.t], S(x), Sy(y), zu);
     for (const [e, x, y] of air) this.drawEntity(ctx, e, S(x), Sy(y) - z * 0.5, z, now);
     this.effects.draw(ctx, S, Sy, z, now, true, game.players);
+    // Deep Tier casters (casting.js): status overlays, casts winding up, selected aura carriers' radius. Classic
+    // games never have them, so they skip the pass
+    if (game.tech === 'deep') {
+      const all = ground.concat(air);
+      this.castStat = { statuses: drawStatuses(ctx, all, game, S, Sy, zu, far, z * 0.5), ...drawCasts(ctx, game, all, view, S, Sy, z, visibleAt) };
+    }
     // health bars
     for (const [e, x, y] of ground.concat(air)) {
       const T = TYPES[e.t];
@@ -437,6 +445,8 @@ export class Renderer {
     this.drawVignette(ctx, W, H);
     for (const g of rings) g.arcs = drawRings(ctx, g.circles, g.style, 'line', g.arcs);
     this.rangeStat = { groups: rings.length, rings: rings.reduce((n, g) => n + g.circles.length, 0), arcs: rings.reduce((n, g) => n + (g.arcs ? g.arcs.length : 0), 0), keys: Object.fromEntries(rings.map((g) => [g.key, g.circles.length])) };
+    // an armed cast's aim over the fog (casting.js): the area, the caster's range and the units it would affect
+    if (view.aim) drawAim(ctx, view.aim.aim, view.aim.x, view.aim.y, S, Sy, z, zu, view.aim.pinned);
     // placement ghost
     if (view.ghost) this.drawGhost(ctx, view.ghost, cx, cy, z);
     this.ghostStat = view.ghost ? { ok: !!view.ghost.ok, wall: !!view.ghost.wall, danger: !!view.ghost.danger } : null;
@@ -753,6 +763,10 @@ export class Renderer {
     }
     bar(f, f > 0.6 ? '#3fd45a' : f > 0.3 ? '#e8c440' : '#e8483c', hgt, T.kind === 'building' ? 250 : 50, T.hp);
     if (T.shields) bar(e.sh / T.shields, '#4fc3ff', Math.max(2, hgt - 1), T.kind === 'building' ? 250 : 50, T.shields);
+    // energy (Deep Tier casters, docs/ADVANCED.md 8.4): a pale-blue third bar, own units only (a spectator sees all),
+    // a tick per 25
+    const En = e.T && e.T.energy;
+    if (En && (e.owner === this.seat || this.seat < 0)) bar(e.en / En.max, ENERGY_BAR, Math.max(2, hgt - 1), 25, En.max);
   }
 
   /** the salvage countdown on a structure: a bar across its foot in the faction's light that empties, and the
