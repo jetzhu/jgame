@@ -1624,7 +1624,7 @@ await step('autonomy by keyboard and mouse (AUTOMATION.md 6.1): U on a Command Y
     await waitFor(`${UI}.sub === 'auto'`, 2000, 'U opens the sub-card');
     await sleep(150);
     const names = await js(`${UI}.hud.slots.map(s => s ? s.name : '').filter(Boolean).join('|')`);
-    if (!/^Autonomy off\|Upkeep\|Defend\|Add funds \+100 ore\|Take \d+ spare workers\|Back$/.test(names)) throw new Error(`sub-card ${names}`);
+    if (!/^Autonomy off\|Upkeep\|Defend\|Full\|Add funds \+100 ore\|Take \d+ spare workers\|Surplus: Reinforce\|Back$/.test(names)) throw new Error(`sub-card ${names}`);
     if (await js(`document.querySelector('#card .cmd[data-i="2"]').classList.contains('locked')`)) throw new Error('Defend locked (A3 makes it live)');
     await key('u');
     await waitFor(autoSent(`c.t === 'auto' && c.lv === 1 && c.ids[0] === ${hid}`), 2000, 'U sets Upkeep');
@@ -1697,6 +1697,63 @@ await step('autonomy by keyboard and mouse (AUTOMATION.md 6.1): U on a Command Y
     await js('window.__rift && window.__rift.S.ui && document.getElementById("menuQuit").click()').catch(() => {});
   }
 });
+await step('full by keyboard and mouse (AUTOMATION.md 5.6, 6.1, phase A4): F once arms (the confirmation line, nothing sent), F again sets Full, the lines (Army n/40, Surplus), E cycles Surplus (the face shows the state it sets), a click sets Attack waves and its status, U lowers it to Upkeep, the end screen line', async () => {
+  await chrome.send('Emulation.setDeviceMetricsOverride', { width: 1400, height: 850, deviceScaleFactor: 1, mobile: false });
+  const S = 'window.__rift.S', G = `${S}.session.game`, UI = `${S}.ui`;
+  try {
+    await chrome.send('Page.navigate', { url: 'about:blank' });
+    await sleep(300);
+    await open('#debug');
+    await waitFor('window.__rift && !document.getElementById("home").hidden', 10000, 'home page');
+    await js(`localStorage.setItem('rift.faction', 'forge'); localStorage.setItem('rift.map', 'duel'); localStorage.removeItem('rift.auto.v1')`);
+    await js(`(() => { const R = window.__rift; R.SK.rows = null; R.SK.map = 'duel'; R.SK.tech = 'classic'; R.openSkirmish(); R.startSkirmish(); })()`);
+    await waitFor(`${S}.session && ${G}.tick > 20 && !document.getElementById("hud").hidden`, 15000, 'skirmish');
+    await js(`(() => { const g = ${G}; for (const p of g.players) if (p.seat !== ${S}.session.seat) p.ai = null;
+      window.__sent = []; const s0 = ${S}.session.send.bind(${S}.session); ${S}.session.send = (c) => { window.__sent.push(c); s0(c); }; })()`);
+    const hid = await autoSetup();
+    const H = `${G}.byId.get(${hid})`;
+    await js(`(() => { ${UI}.setSelection([${hid}]); ${UI}.centerOn(${H}.x, ${H}.y); })()`);
+    await sleep(300);
+    await key('u');
+    await waitFor(`${UI}.sub === 'auto'`, 2000, 'U opens the sub-card');
+    await sleep(150);
+    if (!(await js(`document.querySelector('#card .cmd[data-i="3"] kbd').textContent === 'F' && !!document.querySelector('#card .cmd[data-i="3"] img')`))) throw new Error('Full (slot 3, F, an icon)');
+    if (!(await js(`document.querySelector('#card .cmd[data-i="7"]').classList.contains('locked')`))) throw new Error('Surplus should wait for a base on Full');
+    await key('f');
+    await sleep(300);
+    if (await js(`window.__sent.some(c => c.t === 'auto' && c.lv === 3)`)) throw new Error('one F press sent Full');
+    await waitFor(`/build, research and fight with its own funds/.test(document.body.textContent)`, 2000, 'the confirmation line');
+    await key('f');
+    await waitFor(autoSent(`c.t === 'auto' && c.lv === 3 && c.ids[0] === ${hid}`), 2000, 'F F sets Full');
+    await waitFor(`${H}.gov && ${H}.gov.lv === 3`, 3000, 'the base is on Full');
+    await waitFor(`/Autonomy: Full ●●●/.test(document.getElementById('panel').textContent) && /Army \\d+\\/40 supply · Surplus: Keep/.test(document.getElementById('panel').textContent)`, 5000, 'the Full lines in the panel');
+    if (!(await js(`document.querySelector('#card .cmd[data-i="3"]').classList.contains('active')`))) throw new Error('Full does not glow');
+    if (!(await js(`${UI}.hud.slots[11] ? true : ${UI}.hud.slots[7].name === 'Surplus: Reinforce'`))) throw new Error('Surplus face');
+    await key('e');
+    await waitFor(autoSent(`c.t === 'auto' && c.surplus === 1`), 2000, 'E sets Reinforce');
+    await waitFor(`${H}.gov.sp === 1 && ${UI}.hud.slots[7].name === 'Surplus: Attack waves' && /Surplus: Reinforce/.test(document.getElementById('panel').textContent)`, 3000, 'the face shows the next state');
+    const r7 = await rectOf('#card .cmd[data-i="7"]');
+    await mouse('mouseMoved', r7[0], r7[1]);
+    await mouse('mousePressed', r7[0], r7[1]);
+    await mouse('mouseReleased', r7[0], r7[1]);
+    await waitFor(autoSent(`c.t === 'auto' && c.surplus === 2`), 2000, 'a click sets Attack waves');
+    await waitFor(`/Surplus: Attack waves/.test(document.getElementById('panel').textContent)`, 8000, 'the Attack waves line');
+    await sleep(1000);
+    await shot('full-mouse');
+    await key('u');
+    await waitFor(`${H}.gov && ${H}.gov.lv === 1`, 3000, 'U lowers the base to Upkeep');
+    await key('Escape');
+    // the end screen's Autonomy line
+    await js(`${S}.session.send({ t: 'surrender' })`);
+    await waitFor(`!document.getElementById('result').hidden`, 5000, 'the result screen');
+    await waitFor(`/Autonomy: 1 base, peak Full, \\d+ min/.test(document.getElementById('resStats').textContent)`, 2000, 'the Autonomy line on the end screen');
+    await shot('full-end-screen');
+  } finally {
+    await chrome.send('Emulation.clearDeviceMetricsOverride');
+    await js('window.__rift && !document.getElementById("result").hidden && document.getElementById("resHome").click()').catch(() => {});
+    await js('window.__rift && window.__rift.S.ui && document.getElementById("menuQuit").click()').catch(() => {});
+  }
+});
 /** Base Autonomy by touch (AUTOMATION.md 6.2, TOUCH.md 4.1): the card button and the hold card's Autonomy, 44 px */
 async function autonomyTouchRun(width, height, name) {
   // also Defend (A3): a tap on Defend raises the base, its lines show the garrison, a tap on Upkeep lowers it
@@ -1734,6 +1791,18 @@ async function autonomyTouchRun(width, height, name) {
     const strip = await js(`(() => { const m = document.getElementById('stripMsg'), sp = m && m.querySelector('span'); if (!sp || m.hidden || !/Defend \\(about/.test(sp.textContent)) return null; const r = document.createRange(); r.setStart(sp.firstChild || sp, 0); r.setEnd(sp.firstChild || sp, Math.min((sp.textContent.indexOf('ore)') + 4), (sp.firstChild || sp).length || 0)); const rr = r.getBoundingClientRect(), box = sp.getBoundingClientRect(); return { text: sp.textContent, fits: rr.bottom <= box.bottom + 1 }; })()`);
     if (name !== 'ipad' && (!strip || !strip.fits)) throw new Error(`Defend line on the strip: ${JSON.stringify(strip)}`);
     await shot(`autonomy-defend-touch-${name}`);
+    // Full (A4): two taps (the first arms it and says what it does), then Surplus by a tap; both 44 px
+    for (const i of [3, 7]) { const r = await rectOf(`#card .cmd[data-i="${i}"]`); if (!r || r[2] < 44 || r[3] < 44) throw new Error(`sub-card button ${i}: ${JSON.stringify(r)}`); }
+    await tapEl('#card .cmd[data-i="3"]');
+    await sleep(300);
+    if (await js(`${H}.gov.lv === 3`)) throw new Error('one tap set Full');
+    await tapEl('#card .cmd[data-i="3"]');
+    await waitFor(`${H}.gov && ${H}.gov.lv === 3`, 3000, 'two taps on Full');
+    await sleep(300);
+    await tapEl('#card .cmd[data-i="7"]');
+    await waitFor(`${H}.gov.sp === 1`, 3000, 'a tap on Surplus sets Reinforce');
+    await sleep(900);
+    await shot(`full-touch-${name}`);
     await tapEl('#card .cmd[data-i="1"]');
     await waitFor(`${H}.gov && ${H}.gov.lv === 1`, 3000, 'a tap on Upkeep lowers it');
     await sleep(300);
@@ -1771,10 +1840,10 @@ async function autonomyTouchRun(width, height, name) {
     await endTouch();
   }
 }
-await step('touch: Autonomy on a phone (AUTOMATION.md 6.2): the card button, Upkeep, Add funds, Take spare workers, Defend and back to Upkeep, Back, the hold card Autonomy, Off (phone landscape)', () => autonomyTouchRun(844, 390, 'phone'));
+await step('touch: Autonomy on a phone (AUTOMATION.md 6.2): the card button, Upkeep, Add funds, Take spare workers, Defend, Full by two taps and Surplus by a tap (A4), back to Upkeep, Back, the hold card Autonomy, Off (phone landscape)', () => autonomyTouchRun(844, 390, 'phone'));
 await step('touch: Autonomy on a phone held upright (AUTOMATION.md 6.2): the same steps (phone portrait)', () => autonomyTouchRun(390, 844, 'phone-portrait'));
 await step('touch: Autonomy on an iPad (AUTOMATION.md 6.2): the same steps (iPad landscape)', () => autonomyTouchRun(1180, 820, 'ipad'));
-await step('autonomy lobby setting (AUTOMATION.md 7.3): Limited without "(later update)", the host sets it, the room list tags it, the started game allows Defend', async () => {
+await step('autonomy lobby setting (AUTOMATION.md 7.3): Full without "(later update)" (A4), the host sets Limited, the room list tags it, the started game allows Defend and locks Full; a Full room allows Full and Surplus through the server', async () => {
   await reopen('#debug');
   await click('#btnOnline');
   await waitFor('document.getElementById("netState").className === "ok"', 8000, 'connected');
@@ -1782,7 +1851,7 @@ await step('autonomy lobby setting (AUTOMATION.md 7.3): Limited without "(later 
   await waitFor('!document.getElementById("lobby").hidden', 5000, 'lobby');
   if (await js('document.getElementById("lobbyAutoRow").hidden || document.getElementById("lobbyAuto").disabled')) throw new Error('lobby Autonomy control not usable by the host');
   const opts = await js(`[...document.querySelectorAll('#lobbyAuto option')].map(o => o.textContent).join('|')`);
-  if (opts !== 'Off|Basic|Limited|Full (later update)') throw new Error(`options ${opts}`);
+  if (opts !== 'Off|Basic|Limited|Full') throw new Error(`options ${opts}`);
   await js(`(() => { const s = document.getElementById('lobbyAuto'); s.value = 'limited'; s.dispatchEvent(new Event('change')); })()`);
   await waitFor(`window.__rift.S.room && window.__rift.S.room.auto === 'limited'`, 5000, 'room Autonomy limited');
   await js(`(() => { const s = document.querySelector('#lobbySeats .prow:nth-child(2) select[data-k=kind]'); s.value = 'ai:normal'; s.dispatchEvent(new Event('change')); })()`);
@@ -1796,6 +1865,7 @@ await step('autonomy lobby setting (AUTOMATION.md 7.3): Limited without "(later 
   await js(`(() => { ${UI}.setSelection([${hid}]); ${UI}.sub = 'auto'; ${UI}.hud.refreshCard(true); })()`);
   await sleep(300);
   if (await js(`document.querySelector('#card .cmd[data-i="2"]').classList.contains('locked')`)) throw new Error('Defend locked under Limited');
+  if (!(await js(`document.querySelector('#card .cmd[data-i="3"]').classList.contains('locked') && ${UI}.hud.slots[3].why === 'Full is not allowed in this game' && !${UI}.hud.slots[7]`))) throw new Error('Full not locked (or Surplus shown) under Limited');
   await key('d');
   await waitFor(`${G}.byId.get(${hid}).gov && ${G}.byId.get(${hid}).gov.lv === 2`, 5000, 'D: Defend through the server');
   const room = await js('window.__rift.S.room.id');
@@ -1803,6 +1873,29 @@ await step('autonomy lobby setting (AUTOMATION.md 7.3): Limited without "(later 
   await waitFor(`!document.getElementById('online').hidden`, 3000, 'back to the online screen');
   await js(`document.getElementById('btnRefresh').click()`);
   await waitFor(`(() => { const b = document.querySelector('#roomList button[data-room="${room}"]'); const row = b && b.closest('.roomrow'); return !!row && [...row.querySelectorAll('.tag')].some(t => t.textContent === 'Autonomy: Limited'); })()`, 5000, 'the Autonomy tag in the public games list');
+  // a Full room (A4): F F sets Full and E sets Reinforce, both relayed by the server
+  await click('#btnCreate');
+  await waitFor('!document.getElementById("lobby").hidden', 5000, 'lobby');
+  await js(`(() => { const s = document.getElementById('lobbyAuto'); s.value = 'full'; s.dispatchEvent(new Event('change')); })()`);
+  await waitFor(`window.__rift.S.room && window.__rift.S.room.auto === 'full'`, 5000, 'room Autonomy full');
+  await js(`(() => { const s = document.querySelector('#lobbySeats .prow:nth-child(2) select[data-k=kind]'); s.value = 'ai:normal'; s.dispatchEvent(new Event('change')); })()`);
+  await waitFor(`document.querySelectorAll('#lobbySeats .prow select[data-k=faction]').length >= 2`, 5000, 'AI seat');
+  await click('#btnStart');
+  await waitFor('window.__rift.S.session && window.__rift.S.session.online && window.__rift.S.session.game.tick > 20', 10000, 'online ticks');
+  if (await js(`${G}.auto`) !== 'full') throw new Error('game Autonomy not full');
+  const hf = await js(`${G}.ents.find(e => !e.dead && e.owner === ${S}.session.seat && window.__rift.TYPES[e.t].tags.includes('hub')).id`);
+  await js(`(() => { ${UI}.setSelection([${hf}]); ${UI}.sub = 'auto'; ${UI}.hud.refreshCard(true); })()`);
+  await sleep(300);
+  await key('f');
+  await sleep(200);
+  await key('f');
+  await waitFor(`${G}.byId.get(${hf}).gov && ${G}.byId.get(${hf}).gov.lv === 3`, 5000, 'F F: Full through the server');
+  await sleep(300);
+  await key('e');
+  await waitFor(`${G}.byId.get(${hf}).gov.sp === 1`, 5000, 'E: Reinforce through the server');
+  await shot('lobby-autonomy-full');
+  await js('document.getElementById("menuBtn").click(); document.getElementById("menuQuit").click()');
+  await waitFor(`!document.getElementById('online').hidden`, 3000, 'back to the online screen');
   await reopen('#debug');
 });
 await step('touch: the Deep Tier build pages and research on a phone (TOUCH.md 4.2): Build, Advanced, the Crane Hall placed with ✓, Back and Clear step back one page, research by hold and tap', async () => {

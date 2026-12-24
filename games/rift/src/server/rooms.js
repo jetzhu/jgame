@@ -965,11 +965,12 @@ export class RoomHub {
     }
     if (size > LIMITS.cmdBytes) return this.error(conn, 'bad-cmd', 'command too large', 'cmd');
     // Base Autonomy only as far as the room's setting allows (docs/AUTOMATION.md 7.3): Off refuses every level, Add
-    // funds and Take spare workers; Basic allows Upkeep, Limited also Defend, Full everything. Switching off is always
+    // funds and Take spare workers; Basic allows Upkeep, Limited also Defend, Full everything (and the Surplus switch,
+    // phase A4). Switching off is always
     // allowed, and the sim checks the same rule (setup.auto)
     if (c.t === 'auto' || c.t === 'fund') {
       const max = AUTO_MAX[this.autoOf(room)] ?? 0;
-      if ((c.t === 'fund' && max === 0) || (c.t === 'auto' && ((c.take && max === 0) || (Number.isInteger(c.lv) && c.lv > max)))) {
+      if ((c.t === 'fund' && max === 0) || (c.t === 'auto' && ((c.take && max === 0) || (Number.isInteger(c.lv) && c.lv > max) || (c.surplus !== undefined && max < 3)))) {
         return this.error(conn, 'not-allowed', 'Autonomy is limited in this game', 'cmd');
       }
     }

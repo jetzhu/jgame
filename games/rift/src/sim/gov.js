@@ -1,5 +1,5 @@
-// Base Autonomy (docs/AUTOMATION.md 5, phases A2 and A3): the level-1 governor "Upkeep", the level-2 governor "Defend",
-// the earmark ledgers inside the seat's one bank ("base funds"), adoption and counting workers by activity, resource
+// Base Autonomy (docs/AUTOMATION.md 5, phases A2-A4): the level-1 governor "Upkeep", the level-2 governor "Defend",
+// the level-3 governor "Full" with its Surplus switch (Keep, Reinforce, Attack waves), the earmark ledgers inside the seat's one bank ("base funds"), adoption and counting workers by activity, resource
 // ownership, the supply rule, Add funds, Take spare workers, the seat's seen memory, and the two automation settings
 // (`pref`). Pure and deterministic like the rest of src/sim (integers only, id order, no clock or Math.random); part
 // of the lockstep files.
@@ -7,7 +7,10 @@
 // A governor is the seat itself issuing ordinary commands through applyCommand with source 'gov' (7.1): every command
 // passes the same validation as a player's, and its refusals are never shown (no `err`). Upkeep never uses ai.js;
 // Defend reuses its placement and army production through the seams of 7.1 (baseContext, moneyView, and the issue
-// wrapper govIssue here), and sees only what the seat's team has seen (seenRefresh: no map-hack). game.js
+// wrapper govIssue here), and sees only what the seat's team has seen (seenRefresh: no map-hack). Full (phase A4) adds
+// the base's other producers (up to 3), the faction's lab and tech producers counted across the seat (never a
+// duplicate), a 40-supply army, a short research list at the seat's idle labs, and what it does with the units above its
+// 12-supply home garrison (fullArmy: keep them, send them to your rally, or attack seen enemy main buildings). game.js
 // calls in through hooks only: the three commands (autoCmd, fundCmd, prefCmd), the untag rule of the player's own
 // commands (untagFor), step phase 1c (runGovernors) and the clamp at the end of the step (clampAll), the credit in
 // deliver() (credit), the governor branch of a placement (govPlaceOk, govPlaced), the tag of a trained worker
@@ -21,7 +24,7 @@
 // State (8.2), all integers (or short status strings, never hashed):
 //   hub b.gov = { lv, ore, flux, sent, sentF, got, spent, gotF, spentF, res, vents, byYou, tq, adopt, wk, wt, nx, st, sa,
 //                 sb, sx, at, mt, kp, gs, gt, thr, hit, pq, rng, mem }
-//     lv: 1 Upkeep, 2 Defend (3 Full comes with phase A4); ore, flux: the earmark (base funds), clamped to
+//     lv: 1 Upkeep, 2 Defend, 3 Full; ore, flux: the earmark (base funds), clamped to
 //     the bank at every read (clampLedgers); sent, sentF: income above the cap that went to the player's free money;
 //     got, spent (gotF, spentF): lifetime credits plus funding, and spending, from the earmark, in ore (flux) (the
 //     ledger invariants: spent <= got, spentF <= gotF);
@@ -37,18 +40,28 @@
 //     seen inside the base area (0: never; the second tower comes after that); pq: the producer whose queue head the
 //     governor put there (the unit is tagged when it comes out); rng: its own random stream (seeded from the game seed
 //     and the hub id, hashed); mem: { pend, pfail } the computer's pending-build list for its placements (ai.js)
+//     Full only (0 or null below it): sp: the Surplus switch (0 Keep, 1 Reinforce, 2 Attack waves; hashed when set);
+//     pqs: the producers whose queue head the governor put there (Full trains at up to 3); as: the army's supply (units
+//     and items in training, garrison included, at most GOV.army); ss: the surplus's supply (above the garrison);
+//     wv: the wave under way { ids, t, tt, x, y, p0 } (its units, the target main building as seen and its type, the power it left
+//     with) or null; wc: no wave before this tick (after one ended); rs: the last research the base started (status);
+//     rn: units sent to your rally by Reinforce (lifetime, for the card); rt: the tick of the last send
+//     fs: the state signature of the last think that found the base complete, fnt its missing tower ('' none; the early
+//     return of fullSpend, not hashed: rebuilt identically by every client)
 //   unit or structure gov: the hub id of the base that may give it orders (a tag, 5.4); 0 = none
 //   build order gov: the hub id that pays for it at placement
 //   player govs: the sorted ids of its governed hubs (null: none); prefs: settings bit field (1 Back to work,
 //   2 Idle Engineers repair nearby)
-//   player seen: the seat's seen memory while it has a Defend base (null otherwise; never hashed: replaying the log
+//   player stats.auto (the end screen's line, 7.3; created on first use, never hashed): { hubs: [ids ever governed],
+//   peak: the highest level set, ticks: ticks with a base on Autonomy, patrol, guard: your patrol and guard orders }
+//   player seen: the seat's seen memory while it has a Defend or Full base (null otherwise; never hashed: replaying the log
 //   rebuilds it): { at, units: [{ id, t, x, y, owner, p }] armed enemy units its team sees now, mem: { id: { t, at } }
 //   armed enemy units seen in the last 2 minutes (the garrison's mix), bld: { id: { id, t, x, y, owner } } enemy
 //   structures seen, until seen destroyed }, refreshed every 100 ticks with vision.js's rules. Threats near a base
 //   are not read from it: each think checks the enemies near the hub against the team's sight of that tick (seenNow)
 //   game.govN: governed hubs in the game (not hashed: derived; the cheap "any governor?" test of the step)
 import { TILE, TPS, isqrt, dist2, sec, tiles, scaleTo, makeRng } from './math.js';
-import { TYPES, FACTIONS, MAX_SUPPLY, hasTech, sightOf } from './data.js';
+import { TYPES, FACTIONS, MAX_SUPPLY, UPGRADES, hasTech, sightOf, upgradeTier } from './data.js';
 import { baseContext, moneyView, GOV_AI } from './ai.js';
 
 // var without an initializer: a page that loads gov.js first (rooms.js, vision.js) loads game.js through ai.js, and
@@ -59,8 +72,10 @@ export function bindGov(kit) { K = kit; }
 
 /** levels of Autonomy: 1 Upkeep, 2 Defend, 3 Full (docs/AUTOMATION.md 5.2) */
 export const LEVEL_NAMES = ['Off', 'Upkeep', 'Defend', 'Full'];
-/** the highest level built so far (phase A3: Defend) */
-export const BUILT_LEVEL = 2;
+/** the highest level built so far (phase A4: Full) */
+export const BUILT_LEVEL = 3;
+/** the Surplus switch of a Full base (5.2): what it does with the units above its home garrison */
+export const SURPLUS_NAMES = ['Keep', 'Reinforce', 'Attack waves'];
 /** the lobby setting `setup.auto` (7.3) and the highest level each allows; absent: 'full' (skirmish, tests) */
 export const AUTO_SETTINGS = ['off', 'basic', 'limited', 'full'];
 export const AUTO_MAX = { off: 0, basic: 1, limited: 2, full: 3 };
@@ -95,6 +110,14 @@ export const GOV = {
   holdR: 4, // tiles: a garrison unit this close to the hub with nothing to do stays where it is while holding
   seenEvery: 100, // ticks: the whole-map seen memory (the garrison's mix, tower facing) is refreshed this often
   memFor: sec(120), // an enemy unit seen this long ago leaves the garrison's mix
+  // Full (5.2, phase A4)
+  army: 40, // army supply at most: the 12-supply home garrison and the surplus
+  maxProd: 3, // producers at the base (the lab and the tech producers are counted across the seat)
+  resArmy: 8, // army supply before it researches
+  waveAt: 16, // Attack waves: surplus supply that launches a wave
+  waveBack: 3, // a wave turns home once its power falls below a third of what it left with
+  waveCool: sec(30), // ...and the next leaves no sooner than this
+  sendAt: 2, // Reinforce: surplus supply sent together (one unit of 2 supply or more goes alone)
 };
 /** the producer a Defend base builds and trains its garrison at (5.2) */
 export const PRODUCER = { forge: 'f_barracks', thorn: 't_den', lumen: 'l_sanctum' };
@@ -404,7 +427,11 @@ export function autoBlock(game, seat, b, lv) {
   return '';
 }
 
-/** { t: 'auto', ids, lv } (the target level: 0 Off, 1 Upkeep) or { t: 'auto', ids, take: 1 } (8.1) */
+/**
+ * { t: 'auto', ids, lv } (the target level: 0 Off, 1 Upkeep, 2 Defend, 3 Full), { t: 'auto', ids, take: 1 } (Take
+ * spare workers) or { t: 'auto', ids, surplus } (the Surplus switch of Full bases: 0 Keep, 1 Reinforce, 2 Attack
+ * waves; 8.1). Each carries the target state, so two presses in one turn never cancel out.
+ */
 export function autoCmd(game, seat, c) {
   const hubs = ownHubs(game, seat, c.ids);
   if (!hubs.length) return;
@@ -412,6 +439,22 @@ export function autoCmd(game, seat, c) {
   if (c.take === 1 || c.take === true) {
     if (!allowed(game)) return K.err(game, seat, 'Autonomy is off in this game'); // the rule rooms.js checks (7.3)
     return takeCmd(game, seat, hubs[0]);
+  }
+  if (c.surplus !== undefined) {
+    const sp = c.surplus;
+    if (!Number.isInteger(sp) || sp < 0 || sp > 2) return;
+    // Attack waves only when the lobby allows Full (it always does where a base can be Full; rooms.js checks the same)
+    if (allowed(game) < 3) return K.err(game, seat, 'Surplus is for Full bases, which this game does not allow');
+    const full = hubs.filter((b) => isGov(b) && b.gov.lv >= 3);
+    if (!full.length) return K.err(game, seat, 'Surplus is for bases on Full');
+    for (const b of full) {
+      const g = b.gov;
+      if (g.sp === sp) continue;
+      g.sp = sp;
+      // a wave under way comes home when the switch leaves Attack waves (its units are surplus at home again)
+      if (sp !== 2 && g.wv) waveEnd(game, game.players[seat], b, true);
+    }
+    return;
   }
   const lv = c.lv;
   if (!Number.isInteger(lv) || lv < 0 || lv > 3) return;
@@ -429,8 +472,10 @@ function govOn(game, b, lv) {
   const pl = game.players[b.owner];
   const L = baseResources(game, b);
   b.gov = { lv, ore: 0, flux: 0, sent: 0, sentF: 0, got: 0, spent: 0, gotF: 0, spentF: 0, res: L.res, vents: L.vents, byYou: 0, tq: 0, adopt: 0, wk: 0, wt: 0, nx: 0, st: 'start', sa: 0, sb: 0, sx: '', at: -100000, mt: -100000, kp: 0, kpF: 0,
-    gs: 0, gt: 0, thr: 0, hit: 0, pq: 0, rng: null, mem: null, ab: 0, au: 0 };
+    gs: 0, gt: 0, thr: 0, hit: 0, pq: 0, rng: null, mem: null, ab: 0, au: 0,
+    sp: 0, pqs: null, as: 0, ss: 0, wv: null, wc: 0, rs: '', rn: 0, rt: -100000, fs: '', fnt: '' };
   if (lv >= 2) defendOn(game, b);
+  autoStat(pl, b.id, lv);
   pl.govs = pl.govs ? [...pl.govs, b.id].sort((x, y) => x - y) : [b.id];
   game.govN = (game.govN || 0) + 1;
   refreshLists(game);
@@ -463,83 +508,143 @@ export function govOff(game, b, why = 1) {
 }
 
 /**
- * Defend's own state on hub b (raised to Defend, or switched on at Defend): its random stream and pending builds; and
- * adoption at that moment (5.5), as for workers: your structures of the kinds Defend builds that stand in the base
- * area and belong to no base (one producer, up to two towers, lowest id first), and your idle armed units in the area
- * up to the garrison's 12 supply. So switching Defend off and on again, or onto a base where you built a Barracks,
- * takes back what is there instead of building and training it twice. Counted for the activation line (ab, au).
+ * Defend's own state on hub b (raised to Defend or Full, or switched on at either): its random stream and pending
+ * builds; and adoption at that moment (adopt).
  */
 function defendOn(game, b) {
   const g = b.gov;
   g.gs = 0; g.gt = GOV.garrison; g.thr = 0; g.hit = 0; g.pq = 0;
   g.rng = makeRng((game.seed ^ Math.imul(b.id + 7, 0x2c1b3c6d)) | 0);
   g.mem = { pend: [], pfail: -1000 };
+  adopt(game, b);
+}
+
+/**
+ * Adoption when Defend or Full starts (5.5), as for workers: your structures of the kinds the level builds that stand
+ * in the base area and belong to no base (Defend: one producer of the faction's basic type; Full: up to 3 producers of
+ * any type; up to two towers; lowest id first), and your idle armed units in the area up to the garrison's 12 supply
+ * (Full: its 40-supply army). What the base already holds counts first (raised from Defend to Full). So switching it
+ * off and on again, or onto a base where you built a Barracks, takes back what is there instead of building and
+ * training it twice. Counted for the activation line (ab, au). Labs stay untagged: the base uses any of the seat's.
+ */
+function adopt(game, b) {
+  const g = b.gov;
+  const full = g.lv >= 3;
   const pl = game.players[b.owner];
   const pT = PRODUCER[pl.faction], r = areaR(b);
   let prod = 0, towers = 0, sup = 0, ab = 0, au = 0;
+  for (const e of game.ents) {
+    if (e.dead || e.gov !== b.id) continue;
+    if (!e.orders) { if (prodType(e.t)) prod++; else if (towerType(e.t)) towers++; } else if (!isWorkerT(e.t) && TYPES[e.t].weapon) sup += TYPES[e.t].supply;
+  }
+  const maxP = full ? GOV.maxProd : 1, maxS = full ? GOV.army : GOV.garrison;
   for (const e of game.ents) {
     if (e.dead || e.owner !== b.owner || e.gov || e.inside || !inSight(b, r, e.x, e.y)) continue;
     const T = TYPES[e.t];
     if (!e.orders) {
       if (e.salv || T.kind !== 'building') continue;
-      if (e.t === pT && prod < 1) { prod++; e.gov = b.id; ab++; } else if (T.tags.includes('tower') && !T.tags.includes('hub') && towers < GOV.towers) { towers++; e.gov = b.id; ab++; }
+      if ((full ? prodType(e.t) : e.t === pT) && prod < maxP) { prod++; e.gov = b.id; ab++; } else if (towerType(e.t) && towers < GOV.towers) { towers++; e.gov = b.id; ab++; }
       continue;
     }
-    if (e.orders.length || !T.weapon || isWorkerT(e.t) || sup + T.supply > GOV.garrison) continue;
+    if (e.orders.length || !T.weapon || isWorkerT(e.t) || sup + T.supply > maxS) continue;
     sup += T.supply; e.gov = b.id; au++;
   }
   g.ab = ab; g.au = au;
 }
+/** a producer other than a main building (Barracks, Foundry, Spawning Den, Sanctum...) */
+const prodType = (t) => !!TYPES[t] && TYPES[t].kind === 'building' && TYPES[t].tags.includes('producer') && !TYPES[t].tags.includes('hub');
+/** a tower (Gun Turret, Thorn Spine, Obelisk) */
+const towerType = (t) => !!TYPES[t] && TYPES[t].kind === 'building' && TYPES[t].tags.includes('tower') && !TYPES[t].tags.includes('hub');
+/**
+ * A structure type Full counts across the whole seat (5.2, "tech and lab structures"): the faction's lab and every
+ * producer other than its basic one (Armory, Foundry, Airstrip; Mutation Pool, Bone Pit, Wasp Spire; Archive,
+ * Resonator, Skyloom). A base never builds one while the seat has one, finished, under construction or ordered.
+ */
+export function techType(fac, t) {
+  const T = TYPES[t];
+  if (!T || T.kind !== 'building' || T.faction !== fac || t === PRODUCER[fac]) return false;
+  return t === FACTIONS[fac].lab || !!T.research || prodType(t);
+}
+
+/** the end screen's Autonomy line (7.3): a level set on hub id (never hashed; created on first use) */
+function autoStat(pl, id, lv) {
+  const A = pl.stats.auto || (pl.stats.auto = { hubs: [], peak: 0, ticks: 0, patrol: 0, guard: 0 });
+  if (!A.hubs.includes(id)) A.hubs.push(id);
+  if (lv > A.peak) A.peak = lv;
+}
+/** ...and a patrol or guard order of yours (game.js) */
+export function autoOrderStat(pl, k) {
+  const A = pl.stats.auto || (pl.stats.auto = { hubs: [], peak: 0, ticks: 0, patrol: 0, guard: 0 });
+  A[k]++;
+}
 
 /**
- * A governed base changes level (5.5). Raised: Defend's state starts, and its activation line follows at the next
- * think. Lowered: the units and structures the lower level does not use (garrison, producer, towers, the guard
- * Engineer's post) are untagged and handed to you, the garrison idle; their pending builds are dropped; the funds
- * above the lower caps go to your free money. Workers stay.
+ * A governed base changes level (5.5). Raised: Defend's state starts (from Upkeep), adoption runs with the new level's
+ * limits, and the activation line follows at the next think. Lowered: the units and structures the lower level does not
+ * use are untagged and handed to you (Defend keeps one basic producer, two towers and a 12-supply garrison, lowest ids
+ * first; Upkeep keeps none of them): units at home idle, units away (a wave) with their orders; pending builds of
+ * kinds the lower level does not build are dropped; the funds above the lower caps go to your free money. Workers stay.
  */
 function govLevel(game, b, lv) {
   const g = b.gov;
   const pl = game.players[b.owner];
+  autoStat(pl, b.id, lv);
   if (lv > g.lv) {
+    const was = g.lv;
     g.lv = lv;
-    defendOn(game, b);
-    g.adopt = 0; // the activation line once more (5.7): what Defend will add
+    if (was < 2) defendOn(game, b);
+    else adopt(game, b); // Defend to Full: more producers and units join
+    g.adopt = 0; // the activation line once more (5.7): what the new level will add
     return;
   }
   const id = b.id;
-  let units = 0;
+  const pT = PRODUCER[pl.faction];
+  /** what level lv builds or keeps (besides workers): extractors and supply always; Defend its producer and towers */
+  const keepsType = (t) => !!TYPES[t] && (TYPES[t].tags.includes('extractor') || t === FACTIONS[pl.faction].supply || (lv >= 2 && (t === pT || towerType(t))));
+  const homeR = tiles(areaR(b) + GOV.leash);
+  let units = 0, prods = 0, towers = 0, sup = 0;
   for (const e of game.ents) {
     if (e.dead || e.owner !== b.owner) continue;
     if (e.orders) {
-      // its pending defence builds are dropped (an extractor or supply build of the lower level goes on)
+      // its pending builds of other kinds are dropped (an extractor or supply build of the lower level goes on)
       let first = false;
       for (let i = e.orders.length - 1; i >= 0; i--) {
         const o = e.orders[i];
-        if (o.k === 'build' && o.gov === id && !o.site && defType(o.type)) { e.orders.splice(i, 1); if (i === 0) first = true; }
+        if (o.k === 'build' && o.gov === id && !o.site && !keepsType(o.type)) { e.orders.splice(i, 1); if (i === 0) first = true; }
       }
       if (first) { e.target = 0; e.arrived = false; e.stuck = 0; if (!e.orders.length) { e.anchorX = e.x; e.anchorY = e.y; } }
     }
     if (e.gov !== id) continue;
-    if (!e.orders) { if (defType(e.t)) e.gov = 0; continue; } // its producer and towers are yours
-    if (isWorkerT(e.t)) {
-      // the guard Engineer goes back to work (the base sends idle workers to its ore)
-      if (e.orders.some((o) => o.k === 'guard')) { e.orders.length = 0; e.target = 0; e.anchorX = e.x; e.anchorY = e.y; }
+    if (!e.orders) {
+      // its structures: Defend keeps one basic producer and two towers; everything else is yours
+      if (!keepsType(e.t) || (e.t === pT && prods++ >= 1) || (towerType(e.t) && towers++ >= GOV.towers)) e.gov = 0;
       continue;
     }
-    e.gov = 0; e.orders.length = 0; e.target = 0; e.arrived = false; e.anchorX = e.x; e.anchorY = e.y; // handed to you idle
-    if (e.castAt) e.castAt = 0;
+    if (isWorkerT(e.t)) {
+      // the guard Engineer goes back to work (the base sends idle workers to its ore); Defend keeps it
+      if (lv < 2 && e.orders.some((o) => o.k === 'guard')) { e.orders.length = 0; e.target = 0; e.anchorX = e.x; e.anchorY = e.y; }
+      continue;
+    }
+    // Defend keeps a 12-supply garrison of the units at home (lowest ids first)
+    const home = dist2(e.x, e.y, b.x, b.y) <= homeR * homeR;
+    if (lv >= 2 && home && TYPES[e.t].weapon && sup + TYPES[e.t].supply <= GOV.garrison) { sup += TYPES[e.t].supply; continue; }
+    e.gov = 0;
+    // handed to you idle (a unit away on a wave keeps its orders; a guard of the hub stops)
+    if (home || e.orders.some((o) => o.k === 'guard' && o.target === id)) { e.orders.length = 0; e.target = 0; e.arrived = false; e.anchorX = e.x; e.anchorY = e.y; if (e.castAt) e.castAt = 0; }
     units++;
   }
   g.lv = lv;
-  g.gs = 0; g.gt = 0; g.thr = 0; g.hit = 0; g.pq = 0; g.rng = null; g.mem = null; g.sx = '';
+  // Full's own state goes (lowered to Defend or Upkeep)
+  g.sp = 0; g.pqs = null; g.as = 0; g.ss = 0; g.wv = null; g.wc = 0; g.rs = ''; g.fs = ''; g.fnt = '';
+  if (lv < 2) { g.gs = 0; g.gt = 0; g.thr = 0; g.hit = 0; g.pq = 0; g.rng = null; g.mem = null; }
+  else g.mem.pend = g.mem.pend.filter((p) => keepsType(p.t));
+  g.sx = '';
   clampLedgers(game, pl);
   if (g.ore > capOf(g)) g.ore = capOf(g);
   if (g.flux > capFOf(g)) g.flux = capFOf(g);
   seenDrop(game, pl);
   game.events.push({ k: 'gov', m: 'lower', owner: b.owner, id, lv, n: units, x: b.x, y: b.y });
 }
-/** a type only Defend (and later Full) builds: a producer or a tower */
-const defType = (t) => !!TYPES[t] && TYPES[t].kind === 'building' && !TYPES[t].tags.includes('hub') && (TYPES[t].tags.includes('tower') || TYPES[t].tags.includes('producer'));
 /** the seat's seen memory goes once no base of it is on Defend (nothing is left behind by a game that tried it) */
 function seenDrop(game, pl) {
   if (!pl.seen) return;
@@ -857,9 +962,9 @@ export function govSpawned(game, b, u) {
  */
 export function govUnit(game, p, u) {
   const b = govHub(game, p.gov);
-  if (!b || b.gov.pq !== p.id) return false;
+  if (!b || (b.gov.pq !== p.id && !(b.gov.pqs && b.gov.pqs.includes(p.id)))) return false;
   return safe(game, b, () => {
-    b.gov.pq = 0;
+    dropPq(b.gov, p.id);
     u.gov = b.id;
     // while a caretaker plays the seat the unit stays free for it; the garrison controller posts it after the release
     if (!game.players[b.owner].ai) u.orders.push({ k: 'guard', target: b.id, fx: b.x, fy: b.y, s: 0, ct: 0, lt: 0, lu: 0, rp: 0 });
@@ -869,13 +974,18 @@ export function govUnit(game, p, u) {
 /** the last item of a structure with a base tag was cancelled (by you): the base no longer waits for its unit */
 export function govCancel(game, p) {
   const b = govHub(game, p.gov);
-  if (b && b.gov.pq === p.id) b.gov.pq = 0;
+  if (b) dropPq(b.gov, p.id);
 }
 /** you salvage a structure of a base (5.4): it is yours from now on */
 export function govUntag(game, p) {
   const b = govHub(game, p.gov);
-  if (b && b.gov.pq === p.id) b.gov.pq = 0;
+  if (b) dropPq(b.gov, p.id);
   p.gov = 0;
+}
+/** producer id no longer holds an item of the base (Defend's pq, Full's pqs) */
+function dropPq(g, id) {
+  if (g.pq === id) g.pq = 0;
+  if (g.pqs && g.pqs.includes(id)) { g.pqs = g.pqs.filter((x) => x !== id); if (!g.pqs.length) g.pqs = null; }
 }
 
 /** an automatic repair by a base's Engineer is paid from its base funds (2.3): may it start or go on? */
@@ -928,6 +1038,7 @@ function backToWorkUnsafe(game, e) {
 export function runGovernors(game) {
   for (const pl of game.players) {
     if (!pl.govs || !pl.alive) continue;
+    if (pl.stats.auto) pl.stats.auto.ticks++; // the end screen's "9 min" (7.3)
     let due = null, def = false;
     for (const id of pl.govs) {
       if ((game.tick + id * 3) % GOV.everyThreat) continue; // due neither at 10 nor at 20 ticks: no lookup
@@ -975,7 +1086,9 @@ export function runGovernors(game) {
 function seatPass(game, pl) {
   const seat = pl.seat;
   const own = resOwner(game, pl);
-  const P = { cm: 0, held: new Map(), base: new Map(), supPend: false, extPend: new Set() };
+  // have: the seat's structures by type (finished, sites, and build orders not placed yet: Full never builds a second
+  // lab or tech producer, 5.2); labs: its finished research structures (Full researches at any idle one)
+  const P = { cm: 0, held: new Map(), base: new Map(), supPend: false, extPend: new Set(), have: {}, labs: [] };
   // per base: ore workers, extractor crews, miners, idle workers, builders; and for Defend its tagged structures,
   // armed units, workers and the guard Engineer (8.4: one walk for every base of the seat)
   for (const id of pl.govs) P.base.set(id, { ore: 0, crew: new Map(), miners: [], idle: [], build: 0, bld: [], army: [], workers: [], eng: [] });
@@ -985,6 +1098,10 @@ function seatPass(game, pl) {
     if (!e.orders) {
       if (!e.done && e.t === supT) P.supPend = true;
       if (e.gov && P.base.has(e.gov)) P.base.get(e.gov).bld.push(e);
+      if (TYPES[e.t].kind === 'building') {
+        P.have[e.t] = (P.have[e.t] || 0) + 1;
+        if (e.done && !e.salv && TYPES[e.t].research) P.labs.push(e);
+      }
       continue;
     }
     if (!isWorkerT(e.t)) { if (e.gov && TYPES[e.t].weapon && P.base.has(e.gov)) P.base.get(e.gov).army.push(e); continue; }
@@ -997,6 +1114,7 @@ function seatPass(game, pl) {
     for (const o of e.orders) {
       if (o.k !== 'build' || o.site || !TYPES[o.type]) continue;
       if (o.type === supT) P.supPend = true;
+      P.have[o.type] = (P.have[o.type] || 0) + 1;
       if (o.gov) {
         P.held.set(o.gov, (P.held.get(o.gov) || 0) + TYPES[o.type].cost.ore);
         if (TYPES[o.type].tags.includes('extractor')) P.extPend.add(o.tx * 4096 + o.ty);
@@ -1124,20 +1242,23 @@ function think(game, pl, b, P) {
   if (g.adopt >= 0) {
     const planned = Math.min(GOV.perNode * g.res.length, GOV.oreMax) + GOV.perExt * (exts.length + free.length);
     const train = Math.max(0, planned - total) + (morph ? free.length : 0);
-    let tp = 0, tt = 0, tg = 0, more = 0;
+    let tp = 0, tt = 0, tg = 0, tl = 0, more = 0;
     if (D) {
       const pT = PRODUCER[pl.faction];
-      tp = B.bld.some((e) => e.t === pT) ? 0 : 1;
+      const nP = B.bld.filter((e) => (g.lv >= 3 ? prodType(e.t) : e.t === pT)).length;
+      // Full: up to 3 producers, the faction's lab if the seat has none, a 40-supply army (5.2)
+      tp = Math.max(0, (g.lv >= 3 ? GOV.maxProd : 1) - nP);
       tt = Math.max(0, 1 - B.bld.filter((e) => TYPES[e.t].tags.includes('tower')).length);
-      tg = Math.max(0, GOV.garrison - garrisonSup(game, b, B));
-      more = tp * TYPES[pT].cost.ore + tt * TYPES[F.tower].cost.ore + tg * GOV_UNIT_ORE;
+      tg = Math.max(0, (g.lv >= 3 ? GOV.army : GOV.garrison) - garrisonSup(game, b, B));
+      tl = g.lv >= 3 && !P.have[F.lab] ? 1 : 0;
+      more = tp * TYPES[pT].cost.ore + tt * TYPES[F.tower].cost.ore + tg * GOV_UNIT_ORE + tl * TYPES[F.lab].cost.ore;
     }
     const R = Math.max(GOV.reserve, Math.ceil(pl.supplyCap / 10));
     const short = Math.max(0, pl.supply + train + tg + R - pl.supplyCap);
     const sup = pl.supplyCap >= MAX_SUPPLY ? 0 : Math.ceil(short / sT.provides);
     game.events.push({ k: 'gov', m: 'on', owner: seat, id: b.id, x: b.x, y: b.y, n: g.adopt, tw: train, te: free.length, ts: sup,
       ore: train * wT.cost.ore + free.length * eT.cost.ore + sup * (sT.cost.ore + (morph ? wT.cost.ore : 0)) + more,
-      ...(D ? { lv: g.lv, tp, tt, tg, ab: g.ab, au: g.au } : {}) });
+      ...(D ? { lv: g.lv, tp, tt, tg, ab: g.ab, au: g.au } : {}), ...(tl ? { tl } : {}) });
     g.adopt = -1;
   }
 
@@ -1183,13 +1304,15 @@ function think(game, pl, b, P) {
     return;
   }
 
-  // Defend (5.2): the threat from what the team has seen, the garrison controller and the base Engineer (Forge)
+  // Defend (5.2): the threat from what the team has seen, the garrison controller and the base Engineer (Forge); Full:
+  // the same controller for the home garrison, and the Surplus switch for the units above it (fullArmy)
   let thr = null;
   if (D) {
     thr = threats(game, pl, b, B);
     g.thr = thr.n ? 1 : 0;
     if (thr.inArea) g.hit = game.tick;
-    garrison(game, pl, b, B, thr);
+    if (g.lv >= 3) fullArmy(game, pl, b, B, thr);
+    else garrison(game, pl, b, B, thr);
     if (F.build === 'stay') engineer(game, pl, b, B);
   }
   // 4. spending: one item per think. Upkeep's training pauses while armed enemies are at the base (workers keep
@@ -1207,17 +1330,20 @@ function think(game, pl, b, P) {
     else if (P.cm > 0) status(g, 'you', P.cm);
     else status(g, 'spent', Math.max(0, avail), cost);
   };
-  let defFull = true, busyT = '', keepF = 0, noTower = '';
+  let defFull = true, busyT = '', keepF = 0, noTower = '', noSup = '';
   if (D) {
-    const r = defendSpend(game, pl, b, P, B, { total, target, held, wait, atBase, thr });
-    defFull = r.full; busyT = r.busy; keepF = r.keepF; noTower = r.noTower;
+    const r = (g.lv >= 3 ? fullSpend : defendSpend)(game, pl, b, P, B, { total, target, held, wait, atBase, thr });
+    defFull = r.full; busyT = r.busy; keepF = r.keepF; noTower = r.noTower; noSup = r.noSup || '';
     if (atBase) { status(g, 'defend', thr.inArea); return; } // the garrison and towers fight; workers wait
     if (r.done) return;
   }
   upkeepSpend();
-  // the producer trains the garrison while the economy has nothing else to say; else a tower it has no room for
+  // the producer trains the garrison while the economy has nothing else to say; else a tower it has no room for; a
+  // Full base's Surplus has the last word (a wave gathering or under way, units sent to your rally)
   const idle = g.st === 'full' || g.st === 'novent' || g.st === 'supfull';
+  if (g.lv >= 3 && (idle || g.st === 'army') && surplusStatus(game, pl, b)) return;
   if (busyT && idle) status(g, 'army', 0, 0, busyT);
+  else if (noSup && idle) status(g, noSup); // a Full army short of supply with no room (or the cap) for more
   else if (noTower && idle) status(g, 'nospott', 0, 0, noTower);
   /** Upkeep's spending: an extractor, a worker or a supply structure */
   function upkeepSpend() {
@@ -1266,12 +1392,15 @@ function think(game, pl, b, P) {
 /** ore per supply the activation line counts for the garrison (a Rifleman's 50 per supply; an estimate only) */
 const GOV_UNIT_ORE = 50;
 
-/** the supply of hub b's garrison: its tagged armed units plus the item the governor queued at its producer */
+/** the supply of hub b's garrison (Full: its army): its tagged armed units plus the items the governor queued at its producers */
 function garrisonSup(game, b, B) {
   let n = 0;
   for (const u of B.army) n += TYPES[u.t].supply;
-  const p = b.gov.pq ? K.entity(game, b.gov.pq) : null;
+  const g = b.gov;
+  const p = g.pq ? K.entity(game, g.pq) : null;
   if (p && p.queue && p.queue.length) n += TYPES[p.queue[0]].supply;
+  // Full trains at up to 3 producers (pqs)
+  if (g.pqs) for (const id of g.pqs) { const q = K.entity(game, id); if (q && q.queue && q.queue.length) n += TYPES[q.queue[0]].supply; }
   return n;
 }
 
@@ -1434,9 +1563,19 @@ function garrison(game, pl, b, B, thr) {
     held = (army + towers) * 10 < thr.p * GOV.holdAt;
   }
   const holdR = tiles(GOV.holdR);
+  const stop = [], walk = [];
   for (const u of B.army) {
     if (u.inside) continue;
     const o = u.orders[0];
+    // a Jackrig (Deep Tier M5) is no guard: a guard follows its ward and packs, so it would never be anti-air. It
+    // stands idle near the hub, where the sim's own automatic switching anchors it when flyers come and packs it for
+    // ground units close (BACKLOG, the A4 item); a mobile one that strayed walks back (orders it had stop once)
+    if (TYPES[u.t].mode && TYPES[u.t].mode.auto) {
+      if (o && o.k === 'mode') continue; // switching forms: left alone (an order would restart it)
+      if (o && o.k === 'guard') { stop.push(u.id); continue; }
+      if (!o && !u.target && TYPES[u.t].trainable !== false && dist2(u.x, u.y, b.x, b.y) > tiles(GOV.holdR + 3) * tiles(GOV.holdR + 3)) walk.push(u.id);
+      continue;
+    }
     const guarding = !!o && o.k === 'guard' && o.target === b.id;
     const far = dist2(u.x, u.y, b.x, b.y) > homeR * homeR;
     if (held) {
@@ -1461,6 +1600,8 @@ function garrison(game, pl, b, B, thr) {
     }
     if (!guarding) guard.push(u.id);
   }
+  if (stop.length) govIssue(game, pl, b, { t: 'stop', ids: stop });
+  if (walk.length) govIssue(game, pl, b, { t: 'attack', ids: walk, x: b.x, y: b.y });
   if (hold.length) govIssue(game, pl, b, { t: 'attack', ids: hold, x: b.x, y: b.y });
   if (sortie.length) govIssue(game, pl, b, { t: 'attack', ids: sortie, x: thr.x, y: thr.y });
   if (guard.length) govIssue(game, pl, b, { t: 'guard', ids: guard, target: b.id });
@@ -1478,14 +1619,15 @@ function engineer(game, pl, b, B) {
 
 /**
  * Seam 3, the issue wrapper (7.1): the seat's own command with source 'gov', for units and structures of base b
- * only. It refuses forbidden commands (a main building, a capital, research, salvage, Rift Pulse, cancel), hides
+ * only. It refuses forbidden commands (a main building, a capital, salvage, Rift Pulse, cancel; research below Full), hides
  * every refusal (no `err`), debits what the command cost from the base funds (the bank before and after), and tags
  * after applyCommand returns (5.4: a tag is never read from a command): a build order carries the hub id, a producer
  * remembers that its queue head is the base's.
  */
 function govIssue(game, pl, b, cmd) {
   const t = cmd.t;
-  if (t === 'research' || t === 'salvage' || t === 'pulse' || t === 'cancel' || t === 'auto' || t === 'fund' || t === 'pref') return;
+  // research only for Full, which researches a short list at the seat's labs (fullResearch)
+  if ((t === 'research' && b.gov.lv < 3) || t === 'salvage' || t === 'pulse' || t === 'cancel' || t === 'auto' || t === 'fund' || t === 'pref') return;
   if ((t === 'build' || t === 'train') && (!TYPES[cmd.type] || TYPES[cmd.type].tags.includes('hub') || TYPES[cmd.type].limit)) return;
   if (Array.isArray(cmd.ids)) {
     const ids = cmd.ids.filter((id) => { const e = K.entity(game, id); return !!e && (e === b || e.gov === b.id); });
@@ -1499,7 +1641,9 @@ function govIssue(game, pl, b, cmd) {
   issue(game, pl.seat, cmd);
   const dOre = o0 - pl.ore, dFlux = f0 - pl.flux;
   if (dOre > 0 || dFlux > 0) debit(b, dOre, dFlux);
-  if (p && p !== b && p.queue && p.queue.length > q0 && q0 === 0) b.gov.pq = p.id;
+  if (p && p !== b && p.queue && p.queue.length > q0 && q0 === 0) {
+    if (b.gov.lv >= 3) { if (!b.gov.pqs) b.gov.pqs = [p.id]; else if (!b.gov.pqs.includes(p.id)) b.gov.pqs = [...b.gov.pqs, p.id].sort((x, y) => x - y); } else b.gov.pq = p.id;
+  }
   if (t === 'build') {
     const w = K.entity(game, cmd.ids[0]);
     const o = w && w.orders && w.orders[0];
@@ -1507,10 +1651,10 @@ function govIssue(game, pl, b, cmd) {
   }
 }
 
-/** the base area as a placement filter: the whole footprint inside the hub's sight circle (5.1) */
-function areaFilter(b) {
+/** the base area as a placement filter: the whole footprint inside the hub's sight circle (5.1); `more` tiles wider */
+function areaFilter(b, more = 0) {
   const hx = Math.floor(b.x / TILE), hy = Math.floor(b.y / TILE);
-  const r = areaR(b) - 1;
+  const r = areaR(b) - 1 + more;
   return (tx, ty, w, h) => inCircle(tx - hx, ty - hy, r) && inCircle(tx + w - 1 - hx, ty - hy, r)
     && inCircle(tx - hx, ty + h - 1 - hy, r) && inCircle(tx + w - 1 - hx, ty + h - 1 - hy, r);
 }
@@ -1635,7 +1779,7 @@ function minSupply(game, seat, p) {
 }
 
 /** Defend needs supply (for its garrison, or the producer's requirement): a supply structure as Upkeep builds one */
-function supplyFor(game, pl, b, B, P, E) {
+function supplyFor(game, pl, b, B, P, E, ctx = null) {
   const g = b.gov;
   const F = FACTIONS[pl.faction];
   const sT = TYPES[F.supply], wT = TYPES[F.worker];
@@ -1647,7 +1791,354 @@ function supplyFor(game, pl, b, B, P, E) {
   const spot = supplySpot(game, pl.seat, b, F.supply);
   const w = spot ? nearest(B.miners, (spot[0] + 1) * TILE, (spot[1] + 1) * TILE) : null;
   if (w && govBuild(game, pl, b, w, F.supply, spot[0], spot[1])) { g.nx = 0; P.supPend = true; status(g, 'sup'); return true; }
+  // a Full base crowded with its producers and lab: the computer's own placement inside the area (off the ore lines)
+  if (!spot && ctx) {
+    // ...up to 3 tiles beyond it when the area itself is full (as built: a deviation from 5.2's "inside the area")
+    const area = ctx.area;
+    ctx.area = areaFilter(b, 3);
+    const ok = GOV_AI.build(ctx, F.supply, b);
+    ctx.area = area;
+    if (ok) { g.nx = 0; P.supPend = true; status(g, 'sup'); return true; }
+  }
   status(g, 'nospot');
+  return false;
+}
+
+// ---------------------------------------------------------------- Full (5.2, phase A4)
+
+/** the tech producer of each faction's opening (ai.js FX.open): Full builds it after the lab if the seat has none */
+const TECH_PROD = { forge: 'f_foundry', thorn: 't_pit', lumen: 'l_resonator' };
+/** the base's producers (any producer type but the main building), finished and not being salvaged */
+const baseProds = (B) => B.bld.filter((e) => prodType(e.t) && e.done && !e.salv);
+
+/**
+ * Full's spending (5.2), before Upkeep's: everything a computer player does at one base except a main building or a
+ * capital, one step per think. Its economy comes first until the base has 12 workers (unless enemies are in its area);
+ * then: its first producer (the faction's supply structure first if the seat lacks it), the army to 6 supply, the first
+ * tower, the faction's lab if the seat has none (counted across the seat: never a second), the army up to 40 supply at
+ * every idle producer of the base (Normal's mix rules over the enemies its team has seen; casters and utility units where
+ * they have work), more producers up to 3 while every one is busy (the lab and tech producers again only if the seat has
+ * none), the second tower once enemies came into the area, and research at any idle lab of the seat (fullResearch).
+ * Returns what defendSpend returns ({ done, full, busy, keepF, noTower }).
+ */
+function fullSpend(game, pl, b, P, B, E) {
+  const g = b.gov;
+  const seat = pl.seat;
+  const F = FACTIONS[pl.faction];
+  const pT = PRODUCER[pl.faction], tT = F.tower;
+  const res = { done: false, full: false, busy: '', keepF: 0, noTower: '' };
+  const prods = baseProds(B);
+  // a producer that no longer holds the base's item leaves pqs (a unit came out, or you cancelled it)
+  if (g.pqs) { g.pqs = g.pqs.filter((id) => { const p = K.entity(game, id); return !!p && p.gov === b.id && p.queue.length > 0; }); if (!g.pqs.length) g.pqs = null; }
+  for (const p of prods) if (p.queue.length && g.pqs && g.pqs.includes(p.id)) { res.busy = p.queue[0]; break; }
+  const as = garrisonSup(game, b, B);
+  g.as = as; g.gs = Math.min(as, GOV.garrison); g.gt = GOV.garrison;
+  if (E.total < Math.min(E.target, GOV.defAt) && !E.atBase) return res; // workers first
+  for (const u of B.army) if (TYPES[u.t].cost.flux > res.keepF) res.keepF = TYPES[u.t].cost.flux;
+  // a complete base whose state has not changed since its last think (the same structures, army supply, labs, research
+  // and enemies seen in the area): the same answer, without the computer's context (8.4, as Defend's early return)
+  let busyLabs = 0;
+  for (const l of P.labs) if (l.res) busyLabs++;
+  let upSum = 0;
+  for (const k in pl.up) upSum += pl.up[k];
+  const sig = `${B.bld.length}:${B.bld.filter((e) => e.done).length}:${as}:${P.labs.length}:${busyLabs}:${upSum}:${g.hit}:${g.mem.pend.length}:${!!P.have[F.lab]}:${hasTech(game, seat, TYPES[F.tower].req)}:${hasTech(game, seat, TYPES[F.lab].req)}`;
+  if (g.fs && g.fs === sig && !E.atBase) { res.full = true; res.noTower = g.fnt || ''; return res; }
+  g.fs = '';
+  // the computer's placement and army production on this base (7.1 seams), the army capped at 40 supply
+  const cm = P.cm;
+  let lo = 0, lf = 0;
+  for (const id of pl.govs) { if (id >= b.id) break; const h = K.entity(game, id); if (isGov(h)) { lo += h.gov.ore; lf += h.gov.flux; } }
+  const s0 = pl.supply;
+  const R = Math.max(GOV.reserve, Math.ceil(pl.supplyCap / 10));
+  const room = GOV.army - as, free = pl.supplyCap - s0 - R;
+  const allow = Math.max(0, Math.min(room, free));
+  const view = moneyView(pl, {
+    ore: () => Math.max(0, Math.min(g.ore, pl.ore - cm - lo) - E.held),
+    flux: () => Math.max(0, Math.min(g.flux, pl.flux - lf)),
+    supplyCap: () => s0 + allow,
+  });
+  const queued = [];
+  if (g.pqs) for (const id of g.pqs) { const p = K.entity(game, id); if (p && p.queue.length) queued.push(p.queue[0]); }
+  const ores = [], vents = [];
+  for (const id of g.res) { const o = K.entity(game, id); if (o) ores.push(o); }
+  for (const id of g.vents) { const o = K.entity(game, id); if (o) vents.push(o); }
+  const seen = pl.seen ? { units: pl.seen.units, mix: seenMix(pl.seen), bld: Object.values(pl.seen.bld) } : null;
+  const ctx = baseContext(game, seat, b, {
+    preset: 'gov3', pl: view, issue: (cmd) => govIssue(game, pl, b, cmd), mem: g.mem, rng: g.rng,
+    workers: B.workers, army: B.army, bld: B.bld, queued, ore: ores, vents, seen, face: faceOf(pl, b), area: areaFilter(b),
+  });
+  GOV_AI.pending(ctx);
+  let nProd = 0;
+  for (const t in ctx.S.count) if (prodType(t)) nProd += ctx.S.count[t];
+  const towers = ctx.S.towers.length + g.mem.pend.filter((x) => towerType(x.t)).length;
+  const wantT = g.hit || (prods.length && prods.every((p) => meleeOnly(game, seat, p))) ? GOV.towers : 1;
+  const build = (type, st) => {
+    const T = TYPES[type];
+    if (GOV_AI.build(ctx, type, b)) { g.nx = 0; P.have[type] = (P.have[type] || 0) + 1; status(g, st, 0, 0, type); res.done = true; return true; }
+    if (ctx.saving) { E.wait(T.cost.ore); res.done = true; return true; }
+    return false;
+  };
+  // 1. the first producer (the faction's supply structure first, which it needs)
+  if (!nProd) {
+    if (E.atBase) return res;
+    if (!hasTech(game, seat, TYPES[pT].req)) { res.done = supplyFor(game, pl, b, B, P, E, ctx); return res; }
+    if (!build(pT, 'prod')) status(g, 'nospotp', 0, 0, pT);
+    return res;
+  }
+  // 2. the first tower once the army has 6 supply
+  const tReady = hasTech(game, seat, TYPES[tT].req);
+  let tFail = false;
+  if (towers < 1 && tReady && as >= GOV.towerAt && !E.atBase) { if (build(tT, 'tower')) return res; tFail = true; }
+  // 3. the faction's lab, once, if the seat has none (yours at another base counts)
+  const lab = F.lab;
+  const labOk = !!P.have[lab] || !hasTech(game, seat, TYPES[lab].req);
+  if (!labOk && as >= GOV.towerAt && !E.atBase && build(lab, 'tech')) return res;
+  // the computer's opening at one base: after the lab, its tech producer (Foundry, Bone Pit, Resonator) if the seat has
+  // none, when the base can pay it without saving (the army trains meanwhile)
+  const tp = TECH_PROD[pl.faction];
+  if (labOk && nProd < GOV.maxProd && !P.have[tp] && hasTech(game, seat, TYPES[tp].req) && !E.atBase && as >= GOV.garrison
+    && view.ore >= TYPES[tp].cost.ore + 50 && view.flux >= TYPES[tp].cost.flux && build(tp, 'tech')) return res;
+  // 4. the army, up to 40 supply, at every idle producer of the base (your queue there goes first)
+  const ms = prods.reduce((m, p) => Math.min(m, minSupply(game, seat, p)), 1000);
+  let armyFull = !prods.length || room < ms;
+  let noSup = false; // no room for a supply structure: the steps below still run (research, towers)
+  if (!armyFull && prods.some((p) => !p.queue.length)) {
+    if (free < ms) { if (supplyFor(game, pl, b, B, P, E, ctx)) { res.done = true; return res; } noSup = true; res.noSup = g.st; }
+    const n0 = g.pqs ? g.pqs.length : 0;
+    if (!noSup) GOV_AI.trainArmy(ctx);
+    if ((g.pqs ? g.pqs.length : 0) > n0) {
+      g.nx = 0;
+      const p = K.entity(game, g.pqs[g.pqs.length - 1]);
+      res.busy = p && p.queue.length ? p.queue[0] : res.busy;
+      status(g, 'army', 0, 0, res.busy); res.done = true; return res;
+    }
+    if (!noSup && ctx.res.ore > 0) { E.wait(ctx.res.ore); res.done = true; return res; }
+    if (!noSup && free < room) { if (supplyFor(game, pl, b, B, P, E, ctx)) { res.done = true; return res; } noSup = true; res.noSup = g.st; }
+    // nothing it wants fits the last few supply (a Walker with 2 left): full enough; else flux holds it back
+    if (!noSup) { if (room <= 3) armyFull = true; else status(g, 'fluxw'); }
+  }
+  // 5. more producers, up to 3, while every producer is busy and the base can pay one without saving for it
+  if (!E.atBase && nProd < GOV.maxProd && !armyFull && prods.length === nProd && prods.every((p) => p.queue.length)) {
+    const t = fullProducer(game, pl, ctx, P);
+    if (t && view.ore >= TYPES[t].cost.ore + 50 && view.flux >= TYPES[t].cost.flux && GOV_AI.build(ctx, t, b)) {
+      g.nx = 0; P.have[t] = (P.have[t] || 0) + 1; status(g, techType(pl.faction, t) ? 'tech' : 'prod', 0, 0, t); res.done = true; return res;
+    }
+  }
+  // 6. the second tower once enemies were seen in the area (at once for a close-combat army)
+  if (!tFail && towers < wantT && tReady && !E.atBase) { if (build(tT, 'tower')) return res; tFail = true; }
+  if (tFail) res.noTower = tT;
+  // 7. research at any idle lab of the seat (Weapons, Armor, and research for the units this base fields)
+  const left = fullResearch(game, pl, b, P, ctx, { ...E, res });
+  if (res.done) return res;
+  // nothing left to buy: the army is full, the producers and towers stand, and no research is left to do
+  res.full = armyFull && nProd >= Math.min(GOV.maxProd, 1) && labOk && (towers >= wantT || tFail || !tReady) && !left;
+  if (res.full) { g.fs = sig; g.fnt = res.noTower; } // remembered for the early return above
+  return res;
+}
+
+/**
+ * The producer Full adds (5.2): the one whose units the base's mix wants most per producer it already has (ai.js
+ * pickProducer's rule), among the faction's producers the seat can build and the base's tier allows; a tech producer
+ * (Foundry, Bone Pit, Resonator...) only while the seat has none. -> type id or null
+ */
+function fullProducer(game, pl, ctx, P) {
+  const seat = pl.seat;
+  const w = GOV_AI.mixWeights(ctx);
+  let best = null, bs = -1;
+  for (const p of Object.keys(TYPES)) {
+    const T = TYPES[p];
+    if (!prodType(p) || T.faction !== pl.faction || (T.deep && T.deep > ctx.tier) || (T.deep && game.tech !== 'deep')) continue;
+    if (!hasTech(game, seat, T.req)) continue;
+    if (techType(pl.faction, p) && P.have[p]) continue; // never a second one for the seat
+    let sum = 0;
+    for (const u of T.trains) if (w[u] > 0 && GOV_AI.usable(ctx, u)) sum += w[u];
+    if (!sum) continue;
+    const sc = Math.floor((sum * 100) / (1 + (ctx.S.count[p] || 0)));
+    if (sc > bs) { bs = sc; best = p; }
+  }
+  return best;
+}
+
+/**
+ * Full's research (5.2): Weapons, Armor (levels I-II; III needs the tier-3 structure, which A4 does not build), and the
+ * research for unit types the base fields (an effect on its units' types, or on the whole faction), at any idle lab of
+ * the seat, paid from base funds, one at a time and only once its army has 8 supply. Skipped while you research the
+ * same item (canResearch: already researching). Never saves for it. -> true when some item is still open (the base is
+ * not "full").
+ */
+function fullResearch(game, pl, b, P, ctx, E) {
+  const g = b.gov;
+  if (g.as < GOV.resArmy) return true;
+  const seat = pl.seat;
+  const types = new Set(ctx.S.army.map((u) => u.t));
+  for (const t of ctx.S.army) if (TYPES[t.t].mode && TYPES[t.t].mode.to) types.add(TYPES[t.t].mode.to);
+  const list = [];
+  for (const [up, U] of Object.entries(UPGRADES)) {
+    if (upgradeTier(U) > ctx.tier) continue;
+    if (U.key === 'w' || U.key === 'a') { list.push(up); continue; }
+    if (U.faction !== pl.faction || !U.effect) continue;
+    if (U.effect.faction === pl.faction || (U.effect.types && U.effect.types.some((t) => types.has(t)))) list.push(up);
+  }
+  let open = false;
+  if (P.labs.some((l) => l.res && l.res.gov === b.id)) return true; // one of its own at a time
+  const spendNow = !E.atBase && !g.nx && g.st !== 'army';
+  for (const up of list) {
+    const U = UPGRADES[up];
+    const lvl = pl.up[U.key] || 0;
+    if (lvl >= U.level || lvl !== U.level - 1) continue;
+    if (pl.busy[up]) { open = true; continue; } // you (or another base) research it now
+    for (const lab of P.labs) {
+      const ok = K.canResearch(game, seat, lab, up);
+      // a lab of the right kind that is busy, or only money is short: the item is still open
+      if (!ok.ok && !ok.why.startsWith('Not enough') && ok.why !== 'Already researching') continue;
+      open = true;
+      if (!ok.ok || !spendNow) continue;
+      const sp = spendable(game, pl, b, P.cm);
+      if (sp.ore - E.held < U.cost.ore || sp.flux < U.cost.flux) continue;
+      govIssue(game, pl, b, { t: 'research', id: lab.id, up });
+      if (lab.res && lab.res.up === up) { lab.res.gov = b.id; g.rs = up; g.nx = 0; status(g, 'research', 0, 0, ''); if (E.res) E.res.done = true; return true; }
+    }
+  }
+  return open;
+}
+
+/**
+ * The Surplus switch of a Full base (5.2): the home garrison (its first 12 supply of units at home, lowest ids first)
+ * is held by the garrison controller; the units above it are the surplus. Keep: they join the garrison's post.
+ * Reinforce: while the base is not attacked, they are handed to you and sent to your main rally (mainRally), at least
+ * 2 supply together; the base then trains their replacements, so it turns its income into units for you. Attack waves:
+ * they gather at the hub until they reach 16 supply, then attack the nearest enemy main building the team has seen
+ * (never one it has not); the garrison stays home, so the base is never left empty. A Jackrig never leaves on a wave
+ * (it anchors at home).
+ */
+function fullArmy(game, pl, b, B, thr) {
+  const g = b.gov;
+  const wave = g.wv ? new Set(g.wv.ids) : null;
+  const home = [], away = [];
+  for (const u of B.army) (wave && wave.has(u.id) ? away : home).push(u);
+  let sup = 0;
+  const gar = [], sur = [];
+  for (const u of home) { const s = TYPES[u.t].supply; if (sup + s <= GOV.garrison) { gar.push(u); sup += s; } else sur.push(u); }
+  let ss = 0;
+  for (const u of sur) ss += TYPES[u.t].supply;
+  g.ss = ss;
+  if (g.wv) waveStep(game, pl, b, away);
+  if (g.sp === 1 && sur.length && !thr.inArea) {
+    garrison(game, pl, b, { ...B, army: gar }, thr);
+    reinforce(game, pl, b, sur);
+    return;
+  }
+  garrison(game, pl, b, { ...B, army: home }, thr);
+  if (g.sp === 2 && !g.wv && !thr.n && game.tick >= g.wc) {
+    const go = sur.filter((u) => !(TYPES[u.t].mode && TYPES[u.t].mode.auto) && !u.target && !u.inside);
+    let gs = 0;
+    for (const u of go) gs += TYPES[u.t].supply;
+    if (gs >= GOV.waveAt) waveLaunch(game, pl, b, go);
+  }
+}
+
+/** the nearest enemy main building the seat's team has seen (and not seen destroyed) to (x, y), or null */
+function waveTarget(pl, x, y) {
+  const S = pl.seen;
+  if (!S) return null;
+  let best = null, bd = -1;
+  for (const id in S.bld) {
+    const m = S.bld[id];
+    if (!TYPES[m.t].tags.includes('hub')) continue;
+    const d = dist2(m.x, m.y, x, y);
+    if (bd < 0 || d < bd || (d === bd && m.id < best.id)) { bd = d; best = m; }
+  }
+  return best;
+}
+
+/** a wave of the surplus units `go` leaves for the nearest seen enemy main building (none seen: it waits) */
+function waveLaunch(game, pl, b, go) {
+  const g = b.gov;
+  const t = waveTarget(pl, b.x, b.y);
+  if (!t) return;
+  let p0 = 0;
+  for (const u of go) p0 += GOV_AI.pow(u);
+  g.wv = { ids: go.map((u) => u.id), t: t.id, tt: t.t, x: t.x, y: t.y, p0 };
+  govIssue(game, pl, b, { t: 'attack', ids: g.wv.ids, x: t.x, y: t.y });
+  game.events.push({ k: 'gov', m: 'wave', owner: pl.seat, id: b.id, n: go.length, tt: t.t, x: b.x, y: b.y });
+}
+
+/**
+ * A wave under way: its idle units go on to the target; a target seen destroyed gives way to the next seen enemy main
+ * building (none: the wave comes home); below a third of the power it left with, it turns home.
+ */
+function waveStep(game, pl, b, away) {
+  const g = b.gov;
+  const W = g.wv;
+  W.ids = away.map((u) => u.id);
+  if (!away.length) { waveEnd(game, pl, b, false); return; }
+  let p = 0, cx = 0, cy = 0;
+  for (const u of away) { p += GOV_AI.pow(u); cx += u.x; cy += u.y; }
+  if (p * GOV.waveBack < W.p0) { waveEnd(game, pl, b, true); return; }
+  if (!pl.seen || !pl.seen.bld[W.t]) {
+    const t = waveTarget(pl, Math.trunc(cx / away.length), Math.trunc(cy / away.length));
+    if (!t) { waveEnd(game, pl, b, true); return; }
+    W.t = t.id; W.tt = t.t; W.x = t.x; W.y = t.y;
+    govIssue(game, pl, b, { t: 'attack', ids: W.ids, x: W.x, y: W.y });
+    return;
+  }
+  const idle = away.filter((u) => !u.orders.length && !u.inside).map((u) => u.id);
+  if (idle.length) govIssue(game, pl, b, { t: 'attack', ids: idle, x: W.x, y: W.y });
+}
+/** the wave ends; `home`: its units walk back to the garrison's post (they are surplus at home again) */
+function waveEnd(game, pl, b, home) {
+  const g = b.gov;
+  if (home && g.wv && g.wv.ids.length) govIssue(game, pl, b, { t: 'guard', ids: g.wv.ids, target: b.id });
+  g.wv = null;
+  g.wc = game.tick + GOV.waveCool;
+}
+
+/**
+ * Your main rally (Reinforce, decision of 2026-12-22): the rally point of your first producer (id order) that belongs
+ * to no base and has one; else a point 9 tiles in front of your main base (the finished main building nearest your
+ * start) towards the map centre, the computer's own rule. -> [x, y]
+ */
+export function mainRally(game, seat) {
+  const pl = game.players[seat];
+  let main = null, md = -1;
+  for (const e of game.ents) {
+    if (e.dead || e.owner !== seat || !e.queue) continue;
+    const T = TYPES[e.t];
+    if (prodType(e.t) && !e.gov && e.rally && e.done) return [e.rally.x, e.rally.y];
+    if (T.tags.includes('hub') && e.done) { const d = dist2(e.x, e.y, pl.startX, pl.startY); if (md < 0 || d < md) { md = d; main = e; } }
+  }
+  if (!main) return null;
+  const cx = (game.map.w * TILE) / 2, cy = (game.map.h * TILE) / 2;
+  const [fx, fy] = main.x === cx && main.y === cy ? [tiles(9), 0] : scaleTo(cx - main.x, cy - main.y, tiles(9));
+  const n = K.nearestWalkable(game.P, Math.floor((main.x + fx) / TILE), Math.floor((main.y + fy) / TILE), 10);
+  return n ? [n[0] * TILE + TILE / 2, n[1] * TILE + TILE / 2] : [main.x, main.y + tiles(3)];
+}
+
+/** Reinforce: the surplus units not fighting are handed to you and walk (attack-move) to your main rally */
+function reinforce(game, pl, b, sur) {
+  const g = b.gov;
+  const go = sur.filter((u) => !u.target && !u.inside && !(u.orders[0] && u.orders[0].k === 'mode'));
+  let sup = 0;
+  for (const u of go) sup += TYPES[u.t].supply;
+  if (!go.length || sup < GOV.sendAt) return;
+  const r = mainRally(game, pl.seat);
+  if (!r) return;
+  const ids = go.map((u) => u.id);
+  govIssue(game, pl, b, { t: 'attack', ids, x: r[0], y: r[1] });
+  for (const u of go) u.gov = 0; // yours now: the base trains their replacements
+  g.rn += go.length; g.rt = game.tick;
+  game.events.push({ k: 'gov', m: 'reinf', owner: pl.seat, id: b.id, n: go.length, x: b.x, y: b.y });
+}
+
+/** the "Now:" line while a Full base has nothing else to say: its wave, or units just sent to you (true when set) */
+function surplusStatus(game, pl, b) {
+  const g = b.gov;
+  if (g.sp === 2) {
+    if (g.wv) { status(g, 'waveon', g.wv.ids.length, 0, g.wv.tt); return true; }
+    if (!waveTarget(pl, b.x, b.y)) { status(g, 'nowave', g.ss, GOV.waveAt); return true; }
+    status(g, 'wave', g.ss, GOV.waveAt); return true;
+  }
+  if (g.sp === 1 && game.tick - g.rt < sec(10)) { status(g, 'reinf', g.rn); return true; }
   return false;
 }
 

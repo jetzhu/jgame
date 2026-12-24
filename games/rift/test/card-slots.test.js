@@ -276,7 +276,7 @@ test('Patrol (docs/AUTOMATION.md 6, ADVANCED.md 8.1): slot 8, key P, on every un
   assert.equal(cardSlots(g, 0, units(g, 0), null, null)[8], null, 'noAuto (the tutorial) hides it');
 });
 
-test('Autonomy (docs/AUTOMATION.md 5.6): slot 11, key U, on every main building (also unfinished); sub-card Off, Upkeep, Defend, Add funds, Take, Back; at most 9; unique keys; hidden under noAuto and noGov', async () => {
+test('Autonomy (docs/AUTOMATION.md 5.6): slot 11, key U, on every main building (also unfinished); sub-card Off, Upkeep, Defend, Full, Add funds, Take, Surplus, Back; at most 9; unique keys; hidden under noAuto and noGov', async () => {
   const { applyCommand } = await import('../src/sim/game.js');
   const { AUTO_SLOT, salvagePlan } = await import('../src/client/card.js');
   for (const f of FACTION_IDS) for (const tech of ['classic', 'deep']) {
@@ -298,7 +298,15 @@ test('Autonomy (docs/AUTOMATION.md 5.6): slot 11, key U, on every main building 
     assert.equal(ui.sub, 'auto');
     const sub = cardSlots(g, 0, [h], 'auto', null, ui);
     assert.ok(filled(sub).length <= MAX);
-    assert.deepEqual(sub.map((s, i) => (s ? `${i}${s.hotkey}` : '')).filter(Boolean), ['0O', '1U', '2D', '5G', '6T', '14Escape']);
+    assert.deepEqual(sub.map((s, i) => (s ? `${i}${s.hotkey}` : '')).filter(Boolean), ['0O', '1U', '2D', '3F', '5G', '6T', '7E', '14Escape']);
+    // Full (A4): live, two presses on every input; Surplus waits for a base on Full and shows the state it sets
+    assert.equal(sub[3].disabled, false, 'Full is live (A4)');
+    assert.equal(sub[3].confirm, true);
+    assert.equal(sub[3].iconAction, 'auto:3');
+    assert.match(sub[3].tipx, /up to 3 producers/);
+    assert.equal(sub[7].disabled, true);
+    assert.equal(sub[7].why, 'Surplus is for bases on Full');
+    assert.equal(sub[7].name, 'Surplus: Reinforce');
     const keys = sub.filter(Boolean).map((s) => s.hotkey);
     assert.equal(new Set(keys).size, keys.length);
     assert.equal(sub[2].disabled, false, 'Defend is live (A3)');
@@ -333,6 +341,44 @@ test('Autonomy (docs/AUTOMATION.md 5.6): slot 11, key U, on every main building 
   const b = cardSlots(off, 0, [hub(off, 0)], null, null)[11];
   assert.equal(b.disabled, true);
   assert.match(b.why, /turned Autonomy off/);
+  // Limited: Full locked with the reason and no Surplus button
+  const lim = newGame();
+  lim.auto = 'limited';
+  const ls = cardSlots(lim, 0, [hub(lim, 0)], 'auto', null, { sub: 'auto', setMode() {}, send() {} });
+  assert.equal(ls[3].disabled, true);
+  assert.equal(ls[3].why, 'Full is not allowed in this game');
+  assert.equal(ls[7], null);
+});
+
+test('Full and Surplus (docs/AUTOMATION.md 5.6, phase A4): Full sends lv 3; Surplus cycles Keep -> Reinforce -> Attack waves -> Keep, each press the target state; the Full icon; the research button names the base', async () => {
+  const { applyCommand, _test } = await import('../src/sim/game.js');
+  const g = newGame({ factions: ['forge', 'forge'] });
+  const h = hub(g, 0);
+  const ui = { sub: 'auto', setMode() {}, sent: [], send(c) { this.sent.push(c); } };
+  cardSlots(g, 0, [h], 'auto', null, ui)[3].act();
+  assert.deepEqual(ui.sent.at(-1), { t: 'auto', ids: [h.id], lv: 3 });
+  applyCommand(g, 0, ui.sent.at(-1));
+  assert.equal(cardSlots(g, 0, [h], null, null)[11].iconAction, 'auto:3');
+  const seen = [];
+  for (let i = 0; i < 3; i++) {
+    const s = cardSlots(g, 0, [h], 'auto', null, ui);
+    assert.equal(s[3].on, true);
+    assert.equal(s[3].confirm, false, 'pressing the level in force needs no second press');
+    seen.push(s[7].name);
+    assert.equal(s[7].iconAction, `surplus:${(i + 1) % 3}`);
+    s[7].act();
+    applyCommand(g, 0, ui.sent.at(-1));
+  }
+  assert.deepEqual(seen, ['Surplus: Reinforce', 'Surplus: Attack waves', 'Surplus: Keep']);
+  assert.equal(h.gov.sp, 0);
+  // a base on Full researching: the research button says which base
+  const lab = building(g, 'f_armory', 0, 40, 40, true);
+  _test.recount(g);
+  lab.res = { up: 'w1', prog: 0, gov: h.id };
+  g.players[0].busy.w1 = 1;
+  const ls = cardSlots(g, 0, [lab], null, null);
+  const w = ls.find((s) => s && s.name === 'Research Weapons I');
+  assert.match(w.why, /base is researching Weapons I$/);
 });
 
 test('aimed spells (docs/ADVANCED.md 8.1, milestone M4): slot 5, key Q, on caster cards in Deep Tier; the union for a mixed selection; workers win; at most 9; castBlock reasons with the wait', async () => {

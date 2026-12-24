@@ -1,9 +1,10 @@
 // Base Autonomy load (docs/AUTOMATION.md 8.4, phase A3): the cost of the governors on an 8-player map.
-//   node scripts/govload.mjs [--level 0|1|2] [--minutes 12] [--from 1] [--raid 7] [--seed 1] [--map saltire] [--src DIR]
+//   node scripts/govload.mjs [--level 0|1|2|3|mixed] [--surplus 0|1|2] [--minutes 12] [--from 1] [--raid 7] [--seed 1] [--map saltire] [--src DIR]
 // Every seat of the map (8 on Cinder Saltire; factions cycle forge, thorn, lumen; human-style seats, no computer
 // players, nobody gives orders) has its main base and a second main building at its nearest free expansion, 2,000
 // ore and 1,000 flux; with --level 1 or 2 both hubs are switched to Upkeep or Defend at the start and get 1,200 ore and
-// 600 flux of Add funds (so 8 seats x 2 governors). With --raid M, at minute M every expansion is raided by 16 units
+// 600 flux of Add funds (so 8 seats x 2 governors); --level 3 is Full (phase A4) at both, with the Surplus state
+// --surplus (default 0, Keep); --level mixed puts the main base on Upkeep and the expansion on Full. With --raid M, at minute M every expansion is raided by 16 units
 // of the next seat (its faction's mix) attack-moving onto it, so the garrisons and towers fight. Measured from minute
 // --from to the end: CPU ms per tick (process.cpuUsage, so other jobs on the host count less than in wall time), the
 // worst tick in wall time, and through the simulation's phase hook (game.onPhase 'gov', when it offers one) the
@@ -21,7 +22,8 @@ const src = path.resolve(opt('src', path.join(here, '..', 'src')));
 const G = await import(pathToFileURL(path.join(src, 'sim', 'game.js')).href);
 const D = await import(pathToFileURL(path.join(src, 'sim', 'data.js')).href);
 const { createGame, applyCommand, step, _test, TYPES, FACTIONS } = G;
-const lv = Number(opt('level', 2)), minutes = Number(opt('minutes', 12)), from = Number(opt('from', 1));
+const lvArg = opt('level', '2'), mixed = lvArg === 'mixed', lv = mixed ? 3 : Number(lvArg), surplus = Number(opt('surplus', 0));
+const minutes = Number(opt('minutes', 12)), from = Number(opt('from', 1));
 const raidAt = args.includes('--raid') ? Number(opt('raid', 7)) : 0;
 const seed = Number(opt('seed', 1)), mapId = opt('map', 'saltire');
 
@@ -40,8 +42,10 @@ for (const pl of g.players) {
   const main = g.ents.find((e) => e.owner === pl.seat && e.t === FACTIONS[pl.faction].hub && e !== h2);
   pl.ore = 2000; pl.flux = 1000;
   if (lv) {
-    applyCommand(g, pl.seat, { t: 'auto', ids: [main.id, h2.id], lv });
+    if (mixed) { applyCommand(g, pl.seat, { t: 'auto', ids: [main.id], lv: 1 }); applyCommand(g, pl.seat, { t: 'auto', ids: [h2.id], lv: 3 }); }
+    else applyCommand(g, pl.seat, { t: 'auto', ids: [main.id, h2.id], lv });
     applyCommand(g, pl.seat, { t: 'fund', ids: [main.id, h2.id], ore: 1200, flux: 600 });
+    if (lv >= 3 && surplus) applyCommand(g, pl.seat, { t: 'auto', ids: [main.id, h2.id], surplus });
   }
 }
 const ARMY = { forge: ['f_rifle', 'f_rifle', 'f_gren', 'f_walker'], thorn: ['t_skitter', 't_spitter', 't_spitter', 't_ravager'], lumen: ['l_warden', 'l_lancer', 'l_warden', 'l_lancer'] };
@@ -78,7 +82,7 @@ while (g.tick < T1) {
 }
 const garrison = g.ents.filter((e) => !e.dead && e.gov && e.orders && TYPES[e.t].weapon && !TYPES[e.t].tags.includes('worker')).length;
 console.log(JSON.stringify({
-  level: lv, seats: nSeats, raid: raidAt, minutes: `${from}-${minutes}`, cpuPerTick: +(cpu / n).toFixed(4), worst: +worst.toFixed(2),
+  level: mixed ? 'mixed' : lv, ...(lv >= 3 ? { surplus } : {}), seats: nSeats, raid: raidAt, minutes: `${from}-${minutes}`, cpuPerTick: +(cpu / n).toFixed(4), worst: +worst.toFixed(2),
   govPerTick: +(govSum / n).toFixed(4), govWorst: +govMax.toFixed(2), govOver1ms: govOver1, ents: g.ents.filter((e) => !e.dead).length,
   garrison, expansionsLost: h2s.filter((h) => h.dead).length, errs, govErr,
 }));

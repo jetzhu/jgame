@@ -1120,3 +1120,54 @@ counts a utility unit only where it has work (`ADVANCED.md` 7.1, `BACKLOG.md`).
 **Carillon duels** (review, equal cost, three offsets each): 1 Carillon (275) beats 7 Skitters (280) with 115-120 hp
 left, 2 beat 14; 1 loses to 3 Wardens (300; they keep 147 hp), 2 beat 5; 1 loses to a Thrasher (225; it keeps 263
 of 320). `ADVANCED.md` 4.3 and the About page now name Skitters (and Wardens in numbers) as its targets.
+
+## 16. Base Autonomy: Full and the Surplus switch (AUTOMATION.md A4, 2026-12-24)
+
+A4 adds the third Autonomy level and changes no `data.js` number. Computer players never use it, so AI-vs-AI results
+cannot move: the `aimatch --hash` games, the 26 Chapter 1 battles and a `campaignsim odds` sample are unchanged
+(`TEST_PLAN.md` "A4 results"). Its numbers are `GOV` in `src/sim/gov.js` and the `gov3` preset in `src/sim/ai.js`:
+
+| Number | Value | Why |
+|---|---|---|
+| Funds cap | 1,000 ore, 600 flux (100 ore and one replacement's flux once the army and base are complete) | 5.3 |
+| Producers | up to 3 at the base (the first after 12 workers; more only while every one is busy and the base can pay one without saving) | 5.2 |
+| Lab and tech producers | counted across the seat: never a second Armory, Foundry, Airstrip (Mutation Pool, Bone Pit, Spire; Archive, Resonator, Skyloom); the tech producer of the computer's opening after the lab when it can be paid without saving | 5.2 |
+| Army | 40 supply, the first 12 at home the garrison; Normal's mix rules (`gov3`: tier 2, casters and utility units with their Normal weights) | 5.2, 7.1 |
+| Research | Weapons, Armor I-II and the Deep Tier research for the unit types it fields, at any idle lab of the seat, from base funds, once the army has 8 supply, one item at a time, never saving for it | 5.2 |
+| Reinforce | units not fighting above the garrison, at least 2 supply together, while no enemy is in the area, to your main rally | decision 2026-12-22 |
+| Attack waves | at 16 supply of surplus, only at enemy main buildings the team has seen; home below a third of its power or with no target left; 30 s before the next | 5.2 |
+| Bases on Defend or Full | 3 per player | 5.1 |
+
+**Labs** (`node scripts/fulllab.mjs cap|fair|abuse|never --jobs 2 [--tech deep]`, the six two-player maps x three
+factions x seeds 1-2 = 36 runs per mode; AUTOMATION 8.5):
+
+- **Lower bound, cap** (a Full main base from 0:00 with one base's income, nothing added, against an idle seat; gate:
+  the 40-supply army, within 3 supply, by 12:00 in at least 80 % of runs): **36 of 36** in Classic and in Deep Tier.
+  Mean time to the cap: Forge 8.1 min (Deep Tier 8.2), Thornkin 9.0, Lumen 8.7. Order seen on Ember Basin (seed 1):
+  extractor and supply at once, two producers by 1:00-2:00, the first tower and the lab by 2:00-3:00 (Forge's Foundry
+  at 3:00, Thornkin's Bone Pit only at about 9:00, when the base can pay it without saving), research from minute 5
+  (Lumen) to 9 (Forge).
+- **Fair against a matched bot** (the same base against a one-base Normal computer on the same map and seed: Normal's
+  rules with one main building, no expansion, no attack, at most 3 producers, tier 2, 22 workers and 2 extractors, 2
+  towers, and an army capped at 40 supply by cancelling, with a full refund, any army item that would pass it; both
+  measured at 12:00 as army value per ore and flux spent, the army value being the living armed units' cost plus the
+  research done or under way; gate 70-100 %): **99 %** in Classic (Forge 98, Thornkin 99, Lumen 100 %) and **99 %**
+  in Deep Tier (Forge 97, Thornkin 100, Lumen 101 %: 65.5 against 64.6 % of the spending in the army, within a
+  seed's noise). Both spend about 60-65 % of what they spent on the army by 12:00. Two first versions of the lab were
+  wrong and are recorded: measured when each army first reached 37 supply, Normal got there at 6 minutes and Full at
+  8-11, so Full had more research done and scored 101-109 %; and the first cap cancelled only the last queued item,
+  so Normal's army grew to 100 supply.
+- **Upper bound, abuse** (seat 0 takes its main base and the two nearest expansions, each built by one worker as soon
+  as its free money holds a main building's price, turns Full with Attack waves on at each and does nothing else;
+  seat 1 a computer; gate: seat 0 loses to Hard in at least 80 % and to Normal in at least 60 %): seat 0 never won
+  (Hard 36 of 36, Normal 36 of 36; 2-3 games open at 25:00 with 3 bases, the rest lost between 6 and 12 minutes).
+  Two harder forms, not in the plan: both expansions given finished at 0:00 for free (`--given`): never won against
+  either; and given with the enemy main building counted as seen from 3:00 (`--scouted`, so the waves have a target):
+  never won, with 42 waves launched against Hard and 44 against Normal (Deep Tier: 37 and 35; on the final code,
+  every form 34-35 of 36 lost and 1-2 open at 25:00). Without scouting a Full seat launches no wave
+  (it never attacks what nobody has seen), so "doing nothing else" means no waves at all.
+- **Never** (gate: no main building, duplicate tech structure or capital in 48 games): none in any of the Full games
+  of these labs (cap, fair and the six abuse forms, Classic and Deep Tier), no `err` from seat 0, no governor error.
+- **Raid lab** (the A3 gate, Defend unchanged): **625 of 648** held in Classic and in Deep Tier over 24 seeds, line
+  for line the table of 13 (the weakest pairing Thornkin against a Lumen raid on Ember Basin, 19 of 24), 0.8 workers
+  lost per run, no `err`, no governor error.

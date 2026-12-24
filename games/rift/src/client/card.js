@@ -18,7 +18,8 @@ import { TYPES, FACTIONS, UPGRADES, UP_KEYS, ABILITIES, MAX_SUPPLY, SALVAGE_TIME
 import { castBlock } from '../sim/abilities.js';
 import { TPS, TILE } from '../sim/math.js';
 import { salvageRefund, pulseBlock, researchBlock } from '../sim/game.js';
-import { isGov, autoBlock, ledgerView, committed, spareWorkers, capOf, capFOf, GOV, LEVEL_NAMES, BUILT_LEVEL, AUTO_MAX, PRODUCER } from '../sim/gov.js';
+import { isGov, autoBlock, ledgerView, committed, spareWorkers, capOf, capFOf, GOV, LEVEL_NAMES, SURPLUS_NAMES, BUILT_LEVEL, AUTO_MAX, PRODUCER } from '../sim/gov.js';
+import { govResearchWhy } from './govview.js';
 
 export const SLOTS = 15;
 /** the Salvage button's slot on a structure's card (Cancel keeps 14) and its key (free on every card) */
@@ -316,7 +317,7 @@ export function cardSlots(game, seat, sel, sub, place, ui = null) {
       const lock = researchLock(game, seat, U);
       const icon = RESEARCH_ICON[up];
       slots[i] = { label: U.key === 'w' ? '⚔' + U.level : U.key === 'a' ? '⛨' + U.level : '✦', ...(icon ? { iconAction: `up:${icon}` } : {}), hotkey: U.hotkey, name: `Research ${armorName(pl.faction, up)}`, cost: U.cost, time: U.time,
-        disabled: res || !!busy || !!lock, why: res ? 'Researching…' : busy || lock,
+        disabled: res || !!busy || !!lock, why: res ? govResearchWhy(game, seat, up) || 'Researching…' : busy || lock,
         tipx: U.key === 'w' ? 'Increases the damage of all your units.' : U.key === 'a' ? 'Increases the armor of all your units by 1.' : U.desc || '',
         act: () => ui.send({ t: 'research', id: (same.find((b) => !b.res && !b.salv) || same[0]).id, up }) };
     });
@@ -337,9 +338,9 @@ function autoSlot(game, seat, hubs, ui) {
 }
 
 /**
- * The Autonomy sub-card (docs/AUTOMATION.md 5.6): Off (O), Upkeep (U), Defend (D), Add funds (G),
- * Take spare workers (T), Back (Esc). Commands carry the target state, so two presses in one turn never cancel out;
- * a selection of several main buildings sets them all. 6 buttons, under the phone limit of 9.
+ * The Autonomy sub-card (docs/AUTOMATION.md 5.6): Off (O), Upkeep (U), Defend (D), Full (F, two presses), Add funds
+ * (G), Take spare workers (T), Surplus (E), Back (Esc). Commands carry the target state, so two presses in one turn
+ * never cancel out; a selection of several main buildings sets them all. 8 buttons, under the phone limit of 9.
  */
 function autoSlots(game, seat, hubs, ui, slots) {
   const ids = hubs.map((b) => b.id);
@@ -357,6 +358,23 @@ function autoSlots(game, seat, hubs, ui, slots) {
   slots[2] = { iconAction: 'auto:2', label: '●●', hotkey: 'D', name: 'Defend', on: lv === 2, disabled: !!why2 && lv !== 2, why: lv === 2 ? '' : why2,
     tipx: `Everything Upkeep does, and also builds a ${TYPES[PRODUCER[fac]].name}, up to ${GOV.towers} ${TYPES[FACTIONS[fac].tower].name}s (the second once enemies have come into the base area) and keeps a garrison of ${GOV.garrison} supply that guards the base and stays near it. It only reacts to enemies your team can see, and takes a few minutes to stand up. When you switch it on, your own ${TYPES[PRODUCER[fac]].name}, towers and idle units in the base area join it. Funds up to ${GOV.cap[2]} ore and ${GOV.capF[2]} flux.`,
     act: () => ui.send({ t: 'auto', ids, lv: 2 }) };
+  // Full (5.2): two presses on every input, like Salvage (it spends a lot of your income on its own)
+  const why3 = (AUTO_MAX[game.auto] ?? 3) < 3 ? 'Full is not allowed in this game' : BUILT_LEVEL < 3 ? 'Full comes in a later update'
+    : hubs.map((b) => autoBlock(game, seat, b, 3)).find((w) => w) || '';
+  slots[3] = { iconAction: 'auto:3', label: '●●●', hotkey: 'F', name: 'Full', on: lv === 3, disabled: !!why3 && lv !== 3, why: lv === 3 ? '' : why3,
+    confirm: lv !== 3, armKey: `full:${ids.join(',')}`, confirmMsg: 'This base will build, research and fight with its own funds',
+    tipx: `Everything Defend does, and also runs the base like a computer player would, except a main building or capital units: up to ${GOV.maxProd} producers, your ${TYPES[FACTIONS[fac].lab].name} if you have none (it uses yours and never builds a second), Weapons, Armor and research for the units it trains, and an army of up to ${GOV.army} supply (${GOV.garrison} stay home). Surplus decides what the rest do. Funds up to ${GOV.cap[3]} ore and ${GOV.capF[3]} flux.`,
+    act: () => ui.send({ t: 'auto', ids, lv: 3 }) };
+  // Surplus (5.2): each press sets the next state; the face shows the state it will set
+  const full3 = gov.filter((b) => b.gov.lv >= 3);
+  if ((AUTO_MAX[game.auto] ?? 3) >= 3 && BUILT_LEVEL >= 3) {
+    const cur = full3.length ? Math.min(...full3.map((b) => b.gov.sp || 0)) : 0;
+    const next = (cur + 1) % SURPLUS_NAMES.length;
+    const whyS = full3.length ? '' : 'Surplus is for bases on Full';
+    slots[7] = { iconAction: `surplus:${next}`, label: ['▣', '➜', '⚔'][next], hotkey: 'E', name: `Surplus: ${SURPLUS_NAMES[next]}`, disabled: !!whyS, why: whyS,
+      tipx: `Now: ${SURPLUS_NAMES[cur]}. What a Full base does with its army above the ${GOV.garrison}-supply home garrison. Keep: it stays home. Reinforce: it walks to your main rally point and becomes yours. Attack waves: at ${GOV.waveAt} supply it attacks the nearest enemy main building your team has seen; the garrison stays home.`,
+      act: () => ui.send({ t: 'auto', ids: full3.map((b) => b.id), surplus: next }) };
+  }
   // Add funds: free money (the bank less every base's funds and your pending builds) into the funds, up to the cap
   const pl = game.players[seat];
   const LV = ledgerView(game, seat);
@@ -368,7 +386,7 @@ function autoSlots(game, seat, hubs, ui, slots) {
   const canAdd = (free > 0 && gov.some((b) => b.gov.ore < capOf(b.gov))) || (freeF > 0 && gov.some((b) => b.gov.flux < capFOf(b.gov)));
   const whyF = !gov.length ? 'Turn Autonomy on first' : full ? 'Base funds are full' : !canAdd ? 'No free money: your bases and pending builds hold it all' : '';
   slots[5] = { iconAction: 'fund', label: '+', hotkey: 'G', name: `Add funds +${GOV.step} ore${flux ? ` / +${GOV.stepF} flux` : ''}`, disabled: !!whyF, why: whyF,
-    tipx: `Moves ${GOV.step} of your free ore${flux ? ` and ${GOV.stepF} flux` : ''} into the base funds (up to ${GOV.cap[1]} ore at Upkeep, ${GOV.cap[2]} ore and ${GOV.capF[2]} flux at Defend; ${GOV.keep} ore while it has nothing to buy). It stays in your bank: you can still spend it by hand.`,
+    tipx: `Moves ${GOV.step} of your free ore${flux ? ` and ${GOV.stepF} flux` : ''} into the base funds (up to ${GOV.cap[1]} ore at Upkeep, ${GOV.cap[2]} ore and ${GOV.capF[2]} flux at Defend, ${GOV.cap[3]} and ${GOV.capF[3]} at Full; ${GOV.keep} ore while it has nothing to buy). It stays in your bank: you can still spend it by hand.`,
     act: () => ui.send({ t: 'fund', ids, ore: GOV.step, flux: GOV.stepF }) };
   const spare = spareWorkers(game, seat, hubs[0]).length;
   const whyT = spare ? '' : 'No spare workers at other bases';

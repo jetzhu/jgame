@@ -155,14 +155,17 @@ systemd unit, a `services.txt` line with a health URL, a Caddy `handle_path` rou
   lines). Its state is hashed only while it exists ("unused means identical"): a game that never patrols must keep
   every recorded and `aimatch --hash` hash. `applyCommand`'s `source` ('you' | 'ai' | 'auto' | 'gov') is never read
   from a command; only 'you' untags a base's units.
-- Base Autonomy (A2 Upkeep) lives in **`src/sim/gov.js`**: per-hub `b.gov`, `players[s].govs`, earmark ledgers inside
+- Base Autonomy (A2 Upkeep, A3 Defend, A4 Full) lives in **`src/sim/gov.js`**: per-hub `b.gov`, `players[s].govs`, earmark ledgers inside
   the shared bank (`clampLedgers` at every read; the HUD uses the pure `ledgerView` and uncached `committed()`, never a
   sim write, or online games desync), the governors in step phase 1c. `src/client/govview.js` (texts, Node-tested)
   and `govart.js` (cached badges) show it. The lobby's Autonomy setting reaches the sim as `setup.auto`; Chapter 1
   battles set `scenario.noGov`. Defend (A3) reuses `ai.js` through its seams (`gov2` preset, `baseContext`,
   `moneyView`); it reacts only to what the seat's team has seen (`pl.seen`, rebuilt identically on every client, not
-  hashed), and every governor hook in `step()` is guarded so a failure switches that one governor off. Check it with
-  `scripts/raidlab.mjs` (in `npm test`) and `scripts/govload.mjs`, never by changing AI hashes.
+  hashed), and every governor hook in `step()` is guarded so a failure switches that one governor off. Full (A4) uses
+  the `gov3` preset (layers `'full'`): `fullSpend`, `fullResearch`, `fullArmy` and the Surplus switch (`b.gov.sp`,
+  hashed only when set) in `gov.js`; the lab and tech producers count across the seat (`techType`, `P.have`), never a
+  main building, tier-3 structure or capital. Check it with `scripts/raidlab.mjs` (in `npm test`),
+  `scripts/fulllab.mjs` (cap, fair, abuse, never) and `scripts/govload.mjs`, never by changing AI hashes.
 - Rendering: `render.js` orders the frame layers. Art is procedural and original, in `terrain*.js`, `art*.js` (units,
   structures, icons) and `fx*.js`. The host has no GPU (software raster), so expensive drawing is pre-rendered into
   caches and blitted. Avoid per-frame gradients, filters, shadowBlur and rotated full-screen blits.

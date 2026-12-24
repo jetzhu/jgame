@@ -36,6 +36,7 @@ function played(setup, ticks) {
     if (i === 400 && hb) { s.send({ t: 'auto', ids: [hb.id], lv: 1 }); s.send({ t: 'fund', ids: [hb.id], ore: 100, flux: 50 }); s.send({ t: 'pref', k: 'work', on: true }); }
     if (i === 700 && hb) s.send({ t: 'auto', ids: [hb.id], take: 1 });
     if (i === 750 && hb) s.send({ t: 'auto', ids: [hb.id], lv: 2 }); // Defend (A3): its RNG and seen memory replay too
+    if (i === 850 && hb) { s.send({ t: 'auto', ids: [hb.id], lv: 3 }); s.send({ t: 'auto', ids: [hb.id], surplus: 2 }); } // Full and Surplus (A4)
     if (i === 320 && ws.length > 2) s.send({ t: 'guard', ids: [ws[2].id], target: g.ents.find((e) => e.owner === 0 && e.t === 'f_hub').id });
     s.tick();
   }

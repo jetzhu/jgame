@@ -815,6 +815,58 @@ the final code (`ADVANCED.md` 11.3, `BALANCE.md` 15.1):
   `npm run e2e` (63 steps) passes, with the deploy step's right click on a flyer out of reach and the touch hold's
   "only flyers" check.
 
+**A4 results (2026-12-24),** Base Autonomy level Full and the Surplus switch (`AUTOMATION.md` 5.2-5.7, 7.1-7.3, 8.5,
+row A4 of 9; `BALANCE.md` 16), the pre-A4 tree `3a8cfee` (an export) against the A4 code:
+
+- **Classic identical:** `aimatch --hash` recorded on `3a8cfee` before any change and `cmp`-identical on the final
+  code: Normal and Hard `--all L --mixed --maps two --seeds 1-4`, Easy vs Hard on Ember Basin and Ashen Crossing,
+  8 players on Cinder Saltire. **Deep Tier samples:** the same Normal and Hard commands with `--tech deep`, identical
+  too (no AI game uses Full). 650 games in all. The 26 Chapter 1 battles (12 minutes, hashes every 2 minutes) print
+  the same text; `campaignsim odds '^6\.(3a|4a|5a)$' --seeds 2` the same table (2-0, 2-0, 1-1; marks 3 of 3; only the
+  elapsed time differs). A game that never turns Full on keeps every hash: the Surplus state is hashed with `mixIf`
+  only when set, Keep (0) hashes as never set, and Full on and off before a think hashes as never set
+  (`full.test.js`).
+- **New tests** (`test/full.test.js`, 19): for each faction in Classic and in Deep Tier a Full main base fills its
+  40-supply army by 12:00 with 1-3 producers, its lab, at most 2 towers and Weapons, and never a main building, a
+  tier-3 structure, a duplicate tech structure or an `err`; a Full expansion researches at your Armory at the main
+  base (never a second) and the research button names the base; Keep, Reinforce (the surplus reaches your rally and
+  is yours, the garrison stays, replacements come), `mainRally`; Attack waves (none without a seen enemy main
+  building, then only surplus units at 16 supply for the seen base, no Jackrig, the garrison home) and the end of a
+  wave; Surplus refused below the Full setting and on bases not on Full, target-state presses, the hash rule; Full to
+  Defend and Off (one basic producer, 2 towers, a 12-supply garrison, no lab tagged); ledger invariants with Full and
+  Surplus over 12 seeded random scripts after every tick; your walking build with a Full base spending beside it;
+  unused means identical; the texts (activation line, counts, statuses, end-screen line); a governed base's Jackrig
+  is never put on guard and anchors against a flyer. Also: `card-slots.test.js` (the sub-card's 8 buttons and keys,
+  Full's two presses, the Surplus cycle and its icons, Full locked under Limited, the research button text),
+  `automation.test.js` (each lobby setting with Full and Surplus), `rooms.test.js` (Limited refuses Full and
+  `surplus`, Full relays both), `determinism.test.js` (seat 1 on Full with Attack waves and Reinforce in the scripted
+  games, integer state), `resume.test.js` (Full and Surplus in the log).
+- **Strength gates** (`scripts/fulllab.mjs`, `BALANCE.md` 16): cap 36 of 36 by 12:00 (Classic and Deep Tier; gate 80
+  %); fair 99 % and 99 % (gate 70-100 %; per faction 97-101 %); abuse: a seat with only 3 Full bases on Attack waves
+  never won against Hard or Normal (36 games each; also with the expansions given free and the enemy base seen from
+  3:00, Classic and Deep Tier); never a main building, duplicate tech structure, tier-3 structure or capital in the 360
+  Full games of the final runs (gate: none in 48), no `err`, no governor error.
+- **Raid lab** (Defend, final code): 625 of 648 in Classic and in Deep Tier over 24 seeds, identical line for line
+  to the A3 review table.
+- **Performance** (`scripts/govload.mjs`, Cinder Saltire, 8 seats x 2 hubs, minutes 1-12, CPU time; load 1.5-3):
+  no Autonomy 0.19 ms per tick (344 entities); 16 Defend governors 0.081-0.088 ms (`3a8cfee` 0.075-0.076 in the same
+  interleaved rounds: +7 %, the seat-wide structure count of the shared pass); **16 Full governors 0.126 ms** (Keep),
+  0.151 ms with Attack waves, 0.126 ms with 16-unit raids at minute 7, 0.125 ms with the main bases on Upkeep and the
+  expansions on Full; governors' worst tick 3.0-5.2 ms, 18-54 of 13,200 ticks over 1 ms. With the 8.4 reference of 8
+  Normal computers (1.055 ms) that is 1.18-1.21 ms against the 1.30 ms gate (the A3 reading). The whole tick of the
+  Full load is 1.66 ms (1.87 with waves): it holds 1,235 entities, sixteen 40-supply armies on one map, which cost
+  what any army of that size costs. A complete Full base returns before building the computer's context when nothing
+  changed since its last think (`fs`, as Defend's early return; the cap and fair labs print the same results with and without it).
+- **`npm run shots`** (ms per frame, `3a8cfee` → final; host load 1.5-3, the 13 default scenes): units 1.80 → 1.58,
+  1.63; battle 5.50 → 4.36, 5.37; teams 4.31 → 5.54, 4.85; teams-far 18.89 → 21.89; the rest within 0.4 ms either way.
+  A4 draws no new world art (only the cached card icons: Full's gold pennant, the three Surplus states).
+- **e2e:** `ONLY='autonomy|full'` (the mouse Autonomy step with the 8-button sub-card, the new "full by keyboard and
+  mouse" step: F once arms and sends nothing, F F sets Full, the lines, E and a click cycle Surplus, the end screen's
+  Autonomy line) and `ONLY='lobby setting|touch: Autonomy'` (the phone both ways and the iPad: Full by two taps,
+  Surplus by a tap, both 44 px; the lobby's Full without "(later update)", Full locked under Limited, a Full room
+  relays F F and E through the server) pass.
+- **Tests:** `npm test` 832 of 832; `tools/check.sh` passes (chess 34, horde 34, jcode 176, rift 832, stun 3).
+
 ## Manual checklist (before a release with UI changes)
 
 1. Skirmish on each map against 1–7 computer players (on an 8-player map at phone width too: 8 short rows, teams 1–8,

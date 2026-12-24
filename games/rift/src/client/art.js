@@ -574,7 +574,8 @@ function badge(g, n, fn, low = false) {
  * right-pointing chevron badge); 'mode:<type>' is a form switch (the form it switches to, with a turning-arrows badge,
  * Deep Tier M5); 'patrol' is Patrol and Guard (a looping route of three waypoints with chevrons and a
  * team-coloured walker); 'pulse' is the Rift Pulse, a small team-coloured core with
- * three widening arcs of light around it and four faint dots in the arcs (positions found, not what is there).
+ * three widening arcs of light around it and four faint dots in the arcs (positions found, not what is there);
+ * 'auto:<0-3>' is Base Autonomy at a level (Full adds a gold pennant); 'surplus:<0-2>' the Surplus state a press sets.
  * Drawn once per colour, supersampled like the type icons.
  */
 export function actionIconURL(action, color, size = 64) {
@@ -702,6 +703,63 @@ export function actionIconURL(action, color, size = 64) {
       g.fillStyle = '#c8d4e0'; shield(1); g.fill();
       g.fillStyle = css(tint(color, 0.15));
       g.beginPath(); g.arc(sx, sy + sh * 0.05, sw * 0.42, 0, TAU); g.fill();
+    }
+    if (lv >= 3) {
+      // Full (phase A4): a small gold pennant on a staff at the cog's upper left (the base runs its own army)
+      const fx = cx - n * 0.27, fy = cy - n * 0.36;
+      for (const [col, lw] of [['rgba(6,12,20,0.9)', n * 0.065], ['#e8f4ff', n * 0.03]]) {
+        g.strokeStyle = col; g.lineWidth = lw; g.lineCap = 'round';
+        g.beginPath(); g.moveTo(fx, fy); g.lineTo(fx, fy + n * 0.3); g.stroke();
+      }
+      g.fillStyle = 'rgba(6,12,20,0.9)';
+      g.beginPath(); g.moveTo(fx, fy - n * 0.025); g.lineTo(fx + n * 0.2, fy + n * 0.06); g.lineTo(fx, fy + n * 0.15); g.closePath(); g.fill();
+      g.fillStyle = '#ffc84a';
+      g.beginPath(); g.moveTo(fx + n * 0.01, fy + n * 0.005); g.lineTo(fx + n * 0.16, fy + n * 0.06); g.lineTo(fx + n * 0.01, fy + n * 0.115); g.closePath(); g.fill();
+    }
+  } else if (kind === 'surplus') {
+    // the Surplus switch (phase A4), the state the press sets: 0 Keep (three team-coloured units inside a ring around
+    // a base block), 1 Reinforce (units walking along a light arrow to a flag), 2 Attack waves (units behind a red
+    // double chevron pointing at an enemy tower)
+    const st = Number(arg) || 0;
+    g.fillStyle = 'rgba(0,0,0,0.3)';
+    g.beginPath(); g.ellipse(cx, cy + n * 0.22, n * 0.38, n * 0.09, 0, 0, TAU); g.fill();
+    const dot = (x, y, r = n * 0.065) => {
+      g.fillStyle = 'rgba(6,12,20,0.9)'; g.beginPath(); g.arc(x, y, r + n * 0.025, 0, TAU); g.fill();
+      g.fillStyle = css(tint(color, 0.2)); g.beginPath(); g.arc(x, y, r, 0, TAU); g.fill();
+      g.fillStyle = 'rgba(255,255,255,0.45)'; g.beginPath(); g.arc(x - r * 0.3, y - r * 0.3, r * 0.35, 0, TAU); g.fill();
+    };
+    const line = (pts, col, lw) => { g.strokeStyle = col; g.lineWidth = lw; g.lineCap = 'round'; g.lineJoin = 'round'; g.beginPath(); pts.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y))); g.stroke(); };
+    if (st === 0) {
+      g.fillStyle = 'rgba(6,12,20,0.9)'; g.fillRect(cx - n * 0.13, cy - n * 0.09, n * 0.26, n * 0.2);
+      g.fillStyle = css(tint(color, -0.2)); g.fillRect(cx - n * 0.1, cy - n * 0.06, n * 0.2, n * 0.14);
+      for (const [col, lw] of [['rgba(6,12,20,0.85)', n * 0.08], ['#e8f4ff', n * 0.035]]) { g.strokeStyle = col; g.lineWidth = lw; g.beginPath(); g.arc(cx, cy, n * 0.32, 0, TAU); g.stroke(); }
+      for (const [dx, dy] of [[-0.22, -0.16], [0.22, -0.16], [0, 0.26]]) dot(cx + dx * n, cy + dy * n);
+    } else if (st === 1) {
+      for (const [col, lw] of [['rgba(6,12,20,0.85)', n * 0.1], ['#fff3b0', n * 0.045]]) {
+        line([[cx - n * 0.36, cy + n * 0.14], [cx + n * 0.18, cy + n * 0.14]], col, lw);
+        line([[cx + n * 0.08, cy + n * 0.04], [cx + n * 0.2, cy + n * 0.14], [cx + n * 0.08, cy + n * 0.24]], col, lw);
+      }
+      const fx = cx + n * 0.3, fy = cy - n * 0.34;
+      line([[fx, fy], [fx, fy + n * 0.5]], 'rgba(6,12,20,0.9)', n * 0.065);
+      line([[fx, fy], [fx, fy + n * 0.5]], '#e8f4ff', n * 0.03);
+      g.fillStyle = 'rgba(6,12,20,0.9)';
+      g.beginPath(); g.moveTo(fx, fy - n * 0.025); g.lineTo(fx - n * 0.22, fy + n * 0.07); g.lineTo(fx, fy + n * 0.16); g.closePath(); g.fill();
+      g.fillStyle = css(tint(color, 0.25));
+      g.beginPath(); g.moveTo(fx - n * 0.01, fy + n * 0.005); g.lineTo(fx - n * 0.18, fy + n * 0.07); g.lineTo(fx - n * 0.01, fy + n * 0.13); g.closePath(); g.fill();
+      dot(cx - n * 0.28, cy - n * 0.06); dot(cx - n * 0.1, cy - n * 0.1);
+    } else {
+      // the enemy tower: a dark red block with a light top at the upper right
+      const tx = cx + n * 0.24, ty = cy - n * 0.2;
+      g.fillStyle = 'rgba(6,12,20,0.9)'; g.fillRect(tx - n * 0.11, ty - n * 0.15, n * 0.22, n * 0.3);
+      g.fillStyle = '#a83a32'; g.fillRect(tx - n * 0.08, ty - n * 0.12, n * 0.16, n * 0.24);
+      g.fillStyle = '#ff8a72'; g.fillRect(tx - n * 0.08, ty - n * 0.12, n * 0.16, n * 0.05);
+      for (const [col, lw] of [['rgba(6,12,20,0.85)', n * 0.1], ['#ff6a50', n * 0.05]]) {
+        for (const k of [0, 1]) {
+          const ox = cx - n * 0.06 + k * n * 0.12, oy = cy + n * 0.04 - k * n * 0.1;
+          line([[ox - n * 0.1, oy - n * 0.04], [ox, oy - n * 0.02], [ox - n * 0.02, oy + n * 0.08]], col, lw);
+        }
+      }
+      dot(cx - n * 0.3, cy + n * 0.16); dot(cx - n * 0.14, cy + n * 0.22); dot(cx - n * 0.3, cy - 0.0 * n);
     }
   } else if (action === 'fund') {
     // Add funds: a stack of ore crystals with a light plus badge

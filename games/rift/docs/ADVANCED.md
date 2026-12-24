@@ -1735,6 +1735,22 @@ host that is several hours per run. Budget 2-4 runs per content milestone.
   - *Gates:* Classic identical (362 games, 26 battles, odds); Deep Tier Normal 54 / 47 / 49 %, Hard vs Hard as in M5,
     Hard vs Normal 90 %, Easy as before, Carillon 62 % and 1 %, raid lab 625/648; Glass Verge Thornkin-Lumen, Hard vs
     Hard 6 of 18 and the forced clash (+11 to +23 %) stay open as before, the M4 cast-spacing choice still the user's.
+- **Automation A4 (Base Autonomy, Full and the Surplus switch): done 2026-12-24** (`AUTOMATION.md` 5.2-5.7, 7.1-7.3,
+  8.5, 9; `src/sim/gov.js`, the `gov3` preset in `src/sim/ai.js`, `scripts/fulllab.mjs`). Full (key F pressed twice,
+  three pips) on up to 3 main buildings (with Defend) for every faction in Classic and Deep Tier: everything Defend
+  does, plus up to 3 producers, the seat's lab and tech producer if it has none (counted across the seat, never a
+  second), Weapons, Armor I-II and the research for its own unit types at any idle lab of yours, and a 40-supply army
+  chosen against the enemies the team has seen (casters and utility units where they have work); never a main
+  building, a tier-3 structure or a capital. The Surplus switch (key E): Keep, Reinforce (to your main rally, the units
+  become yours), Attack waves (16 supply, only at seen enemy main buildings; the garrison stays home). End-screen line
+  per player; the lobby's Full is live. Labs (36 runs per mode and tech): the 40-supply cap by 12:00 in 36 of 36
+  (Classic and Deep Tier), 99 % of a capped one-base Normal's army value per ore spent (gate 70-100 %), and a seat
+  with only 3 Full bases on Attack waves never beat Hard or Normal (gates 80 % and 60 %); never a main building,
+  duplicate tech structure or capital; the Defend raid lab still 625 of 648 (Classic and Deep Tier). Classic and Deep Tier hashes, Chapter 1 and `campaignsim odds`
+  unchanged; performance with 8 seats x 2 Full governors in `TEST_PLAN.md` "A4 results". Deviations: no Hard unit
+  tactics or worker defence for Full (map-hack), supply up to 3 tiles beyond the area when the area is full, no tier-3
+  research or structures until M6/M7 (`AUTOMATION.md` row A4). The sim version changes, so the deploy ends running
+  online games once.
 - Next: M6.
 
 **Tooling added in M0-M5:** `aimatch --hash`; the `aimatch` caster and utility tables; `stress.mjs --casters` and

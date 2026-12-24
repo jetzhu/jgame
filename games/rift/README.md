@@ -68,6 +68,16 @@ ore and one replacement's flux. Online it needs the lobby setting Limited (or Fu
 Full comes later. *A3 review:* no second producer or tower after Off and on again; Skitters no longer chase aircraft;
 the garrison fights at home unless it is twice as strong; a base with no room for a tower still fills its garrison.
 
+**Full** (the third level, key **F** pressed twice; at most 3 bases on Defend or Full together): everything Defend does,
+and the base runs itself like a computer player, except that it never builds a main building or trains capital units:
+up to 3 producers, your lab and tech producer if you have none (it uses yours anywhere and never builds a second),
+Weapons, Armor and the research for its own units at any idle lab of yours, and an army of up to 40 supply chosen
+against the enemies your team has seen (casters and utility units in Deep Tier where they have work). Its first 12
+supply stay home. **Surplus** (key **E**) decides the rest: **Keep** (default), **Reinforce** (they walk to your main
+rally and become yours) or **Attack waves** (at 16 supply they attack the nearest enemy main building your team has
+seen; the garrison stays home). Funds up to 1,000 ore and 600 flux. The end screen shows each player's Autonomy,
+Patrol and Guard use. Online it needs the lobby setting Full. *Changelog (automation A4):* new.
+
 **Maps:** 16 symmetric maps. Ember Basin, Ashen Crossing, Four Winds and the seven campaign maps hold 2 or 4
 players. Six larger maps hold 8 players, for free-for-all, 4v4 or four teams of two: Lantern Meres (144×144, home
 islands linked by causeways), The Sluiceworks (144×144, raised yards around a moated island), Cinder Saltire
@@ -100,7 +110,7 @@ AI, protocol, campaign modules) · [campaign design](docs/CAMPAIGN.md) (story, r
 [test plan](docs/TEST_PLAN.md) · [backlog](docs/BACKLOG.md) · [Deep Tier plan](docs/ADVANCED.md) (advanced units,
 abilities and tier 3 behind a Classic / Deep Tier setting; M0-M5 done: foundations, Hard tactics, tier 3 and research,
 casters and abilities, utility units) ·
-[automation plan](docs/AUTOMATION.md) (patrol, guard, base Autonomy; A1 Patrol and Guard, A2 Upkeep and A3 Defend done).
+[automation plan](docs/AUTOMATION.md) (patrol, guard, base Autonomy; A1 Patrol and Guard, A2 Upkeep, A3 Defend and A4 Full done).
 
 ## Layout
 
@@ -113,7 +123,7 @@ src/sim/       the deterministic simulation (pure, integer-only, runs in browser
                form switches (M5: deploy and pack, the Jackrig's automatic anchoring)
   auto.js      automation (docs/AUTOMATION.md): Patrol and Guard orders, route records, leash, point budget,
                Engineer auto-repair
-  gov.js       Base Autonomy (docs/AUTOMATION.md 5): Upkeep and Defend governors, base funds (earmark ledgers),
+  gov.js       Base Autonomy (docs/AUTOMATION.md 5): Upkeep, Defend and Full governors (Surplus switch), base funds (earmark ledgers),
                adoption, Take spare workers, the seen memory, the garrison controller, the lobby setting's levels
   maps.js      map generator (symmetric maps from small descriptions; 2, 4 or 8 players)
   path.js      flow-field pathfinding (Dial's bucket queue, computed lazily, LRU cache)
@@ -144,7 +154,8 @@ build.mjs      esbuild bundle -> public/app.js + about.js; cache-busting; GPL so
 scripts/       aimatch.mjs (AI balance matches; --hash for byte-identical runs), stress.mjs (forced 8-army clash, CPU per
                tick and per phase of step()), campaignsim.mjs (headless campaign battles and campaigns), raidlab.mjs
                (a Defend base against a 10-supply raid, every faction pairing), govload.mjs (the governors' cost per
-               tick on an 8-player map, docs/AUTOMATION.md 8.4),
+               tick on an 8-player map, docs/AUTOMATION.md 8.4), fulllab.mjs (the Full strength gates: cap,
+               fair, abuse, never),
                ascii.mjs (print maps, also a draft description with --def), e2e.mjs (headless Chrome smoke test), shots.mjs (art gallery screenshots +
                renderer timing), cdp.mjs (shared Chrome helpers)
 ```
@@ -160,6 +171,8 @@ node scripts/aimatch.mjs --all normal --mixed --maps two --seeds 1-4 --hash     
 node scripts/stress.mjs --src <other checkout>/src   # CPU per tick of a forced clash, for before/after comparisons
 node scripts/raidlab.mjs --maps duel,crossing,folds --seeds 1-24   # the Defend raid lab of docs/BALANCE.md
 node scripts/govload.mjs --level 2 [--raid 7]   # 8 seats x 2 Defend bases: CPU per tick and the governors' own time
+node scripts/govload.mjs --level 3 --surplus 2 --raid 7   # the same with Full bases on Attack waves (or --level mixed)
+node scripts/fulllab.mjs cap|fair|abuse|never --jobs 2 [--tech deep] [--foe normal] [--given]   # the Full gates
 npm run campaignsim -- case brink --hold cinder --both   # one campaign battle, both stand-in profiles
 npm run campaignsim -- odds --jobs 3   # every measured battle of CAMPAIGN.md 6 and 9.3 against the 9.2 targets
 npm run campaignsim -- odds --levels --level easy --stand casual --jobs 3   # a level against the casual stand-in (9.5)

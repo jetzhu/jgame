@@ -7,6 +7,7 @@ const MAP_MENU = [...MAP_IDS].sort((a, b) => MAP_INFO[b].players - MAP_INFO[a].p
 import { LocalSession, NetSession, ReplaySession, Net, SIM_VERSION } from './session.js';
 import { GameUI } from './play.js';
 import { esc } from './hud.js';
+import { autoSummary } from './govview.js';
 import { sfx, isMuted, setMuted, unlockAudio } from './audio.js';
 import { TutorialUI } from './tutorial-ui.js';
 import { tutorialSetup } from '../campaign/tutorial.js';
@@ -552,7 +553,10 @@ function statsTable(game, showTech = false) {
     const s = p.stats;
     html += `<tr><td><span class="swatch" style="background:${p.color}"></span>${esc(p.name)}${p.team === game.winner ? ' 🏆' : ''}</td><td>${FACTIONS[p.faction].name}</td><td>${s.unitsBuilt}</td><td>${s.unitsLost}</td><td>${s.kills}</td><td>${s.structuresBuilt}</td><td>${s.ore}</td><td>${s.flux}</td></tr>`;
   }
-  return html + '</table></div>';
+  html += '</table></div>';
+  // the Autonomy line (docs/AUTOMATION.md 7.3): who used Base Autonomy, Patrol or Guard, and how much
+  for (const p of game.players) { const a = autoSummary(p); if (a) html += `<p class="dim autoLine">${esc(p.name)}: ${esc(a)}</p>`; }
+  return html;
 }
 
 function endGame(game, sess) {

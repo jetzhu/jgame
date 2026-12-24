@@ -267,16 +267,18 @@ test('salvage switches Autonomy off first; Off untags everything and releases th
   assert.match(autoBlock(g, 0, h, 1), /in progress/);
 });
 
-test('Full is refused for now; levels need the lobby setting (Basic: Upkeep, Limited: Defend); at most 6 bases on Upkeep', () => {
-  const { g, h } = withBase('duel', 'forge');
-  applyCommand(g, 0, { t: 'auto', ids: [h.id], lv: 3 });
-  assert.equal(h.gov, 0);
-  assert.match(errsOf(g).at(-1).msg, /later update/);
+test('levels need the lobby setting (Basic: Upkeep, Limited: Defend, Full: Full and Surplus); at most 6 bases on Upkeep', () => {
   for (const [auto, ok] of [['basic', false], ['limited', true], ['full', true]]) {
     const L = createGame({ seed: 1, map: 'duel', auto, players: [{ faction: 'forge' }, { faction: 'forge' }] });
     applyCommand(L, 0, { t: 'auto', ids: [hub(L, 0).id], lv: 2 });
     assert.equal(isGov(hub(L, 0)) && hub(L, 0).gov.lv === 2, ok, auto);
     if (!ok) assert.match(L.events.filter((e) => e.k === 'err').at(-1).msg, /not allowed/);
+    // Full (phase A4) only with the Full setting; the Surplus switch likewise
+    applyCommand(L, 0, { t: 'auto', ids: [hub(L, 0).id], lv: 3 });
+    assert.equal(isGov(hub(L, 0)) && hub(L, 0).gov.lv === 3, auto === 'full', auto);
+    applyCommand(L, 0, { t: 'auto', ids: [hub(L, 0).id], surplus: 1 });
+    assert.equal(isGov(hub(L, 0)) ? hub(L, 0).gov.sp : 0, auto === 'full' ? 1 : 0, auto);
+    if (auto !== 'full') assert.match(L.events.filter((e) => e.k === 'err').at(-1).msg, /Surplus is for/);
   }
   const off = createGame({ seed: 1, map: 'duel', auto: 'off', players: [{ faction: 'forge' }, { faction: 'forge' }] });
   applyCommand(off, 0, { t: 'auto', ids: [hub(off, 0).id], lv: 1 });

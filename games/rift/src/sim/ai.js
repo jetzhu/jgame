@@ -10,7 +10,8 @@
 //      has seen, never the whole map);
 //   2. moneyView(pl, get): ctx.pl with getters for the money the base may spend and its supply allowance;
 //   3. the issue wrapper (src/sim/gov.js): refuses forbidden types, hides refusals, tags and debits.
-// A governor's ctx carries lv.layers ('def': a producer and towers only), face (the tower side: the nearest known
+// A governor's ctx carries lv.layers ('def': a producer and towers only; 'full': also labs, more producers, casters and
+// utility units), face (the tower side: the nearest known
 // enemy), area (a placement filter: inside the base) and paid (pending builds are already held back by the money
 // view). The computer's presets have none of these, so each seam costs it one falsy check.
 import { TYPES, FACTIONS, UPGRADES, ABILITIES, MAX_SUPPLY, hasTech, upgradeAt, upgradeTier, sightOf } from './data.js';
@@ -58,6 +59,18 @@ const LV = {
     towers: 2, towerAt: 0, resAt: -1, res: [], resArmy: 0, margin: 3, perProd: 2, bank: 260,
     rebuildHub: false, workerDefense: false, expandPow: 8, recallPct: 35, adapt: 1, period: 20, prodUp: 100, workUp: 100,
     tier: 3, fxHard: false, t3At: -1, t3Hubs: -1, t3Bank: false, resT3: true, resMix: false, casts: 0, dodge: 0, layers: 'def',
+  },
+  // Base Autonomy, level 3 Full (docs/AUTOMATION.md 5.2, 7.1, phase A4): as gov2, plus the base's other producers (up to
+  // 3), the faction's lab and tech producers (counted across the seat by gov.js), and support casters and utility units
+  // where they have work (casterWeight, utilWeight, from the seen enemy mix). Up to the tier-2.5 roster (tier 2): the
+  // tier-3 structures and siege join with M6/M7. Never a main building, a capital or research of its own (gov.js
+  // researches a short list at the seat's idle labs).
+  gov3: {
+    perBase: 16, maxWorkers: 22, perExt: 3, maxExt: 2, extAt: 0, maxProd: 3, prodPerHub: 3, qdepth: 1,
+    first: sec(300), need: 1300, ratio: 13, stage: false, group: 99, expandAt: -1, maxHubs: 1, retreat: false, micro: false,
+    towers: 2, towerAt: 0, resAt: -1, res: [], resArmy: 0, margin: 3, perProd: 2, bank: 260,
+    rebuildHub: false, workerDefense: false, expandPow: 8, recallPct: 35, adapt: 1, period: 20, prodUp: 100, workUp: 100,
+    tier: 2, fxHard: false, t3At: -1, t3Hubs: -1, t3Bank: false, resT3: true, resMix: false, casts: 0, dodge: 0, layers: 'full',
   },
 };
 /** the computer players' levels (LV also holds the governor presets, which no computer seat may take) */
@@ -971,8 +984,11 @@ function mixWeights(ctx) {
   if (ctx.pl.flux >= 400) for (const u in w) if (TYPES[u].cost.flux >= 75) w[u] += 15;
   // Deep Tier support caster (7.1): one per 10 army supply, at most 2 (a computer only, never a governed base);
   // after the flux bonus, so floating flux never trains a caster past the cap
-  if (fx.caster && ctx.tier >= 2 && !ctx.lv.layers) w[fx.caster] = casterWeight(ctx, fx.caster);
-  if (fx.util && ctx.tier >= 2 && !ctx.lv.layers) w[fx.util] = utilWeight(ctx, fx.util);
+  // A Full base (layers 'full', AUTOMATION.md 5.2) trains them too, by the same rules over the enemies its seat has
+  // seen; Defend ('def') never does. The computer's presets have no layers.
+  const lay = ctx.lv.layers;
+  if (fx.caster && ctx.tier >= 2 && (!lay || lay === 'full')) w[fx.caster] = casterWeight(ctx, fx.caster);
+  if (fx.util && ctx.tier >= 2 && (!lay || lay === 'full')) w[fx.util] = utilWeight(ctx, fx.util);
   for (const u in w) if (w[u] < 0) w[u] = 0;
   return w;
 }
@@ -1869,11 +1885,16 @@ export function utilityOnly(game, seat, ai, issue) {
 
 // ---------------------------------------------------------------- Base Autonomy seams (docs/AUTOMATION.md 7.1, A3)
 
-/** what a governor level may build through build(): 'def' (Defend) a producer or a tower, never a main building */
+/** what a governor level may build through build(): 'def' (Defend) a producer or a tower, 'full' (Full) also labs;
+ *  never a main building */
 function layerBuilds(layers, type) {
   const f = F[type];
   if (!f || f.hub) return false;
   if (layers === 'def') return f.prod || f.tower;
+  // Full: producers, towers and labs, up to tier 2.5 (no tier-3 structure until M6/M7), and a supply structure where
+  // gov.js's own spot search finds no room; gov.js decides which and counts the lab and the tech producers across the
+  // seat (never a duplicate)
+  if (layers === 'full') return (f.prod || f.tower || f.lab || !!TYPES[type].provides) && !(TYPES[type].deep >= 3);
   return false;
 }
 
@@ -1939,4 +1960,4 @@ export function baseContext(game, seat, hub, o) {
 }
 
 /** the computer's steps a governor reuses on a baseContext (7.1): pending builds, placement, army production, the mix */
-export const GOV_AI = { pending, build, trainArmy, mixWeights, pow: (e) => pow(e) };
+export const GOV_AI = { pending, build, trainArmy, mixWeights, usable, pow: (e) => pow(e) };

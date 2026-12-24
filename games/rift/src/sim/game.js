@@ -7,7 +7,7 @@ import { getMap } from './maps.js';
 import { makePather, seatView, walkTile, walkAt, stepWalkable, setRect, nearestWalkable, getField, fieldDist, steerPoint, lineWalkable, INF } from './path.js';
 import { think as aiThink, newAi, AI_PERIOD } from './ai.js';
 import { bindAuto, patrolCmd, guardCmd, patrolStep, guardStep, autoRepairStop, sweepRoutes, hashRoutes, dropAuto, idleRepair } from './auto.js';
-import { bindGov, autoCmd, fundCmd, prefCmd, untagFor, rallyByYou, runGovernors, clampAll, credit, govPlaceOk, govPlaced, govSpawned, govUnit, govCancel, govUntag, govLost, govHubDone, govOff, govRepairPay, backToWork, isGov, AUTO_SETTINGS } from './gov.js';
+import { bindGov, autoCmd, fundCmd, prefCmd, untagFor, rallyByYou, runGovernors, clampAll, credit, govPlaceOk, govPlaced, govSpawned, govUnit, govCancel, govUntag, govLost, govHubDone, govOff, govRepairPay, backToWork, isGov, AUTO_SETTINGS, autoOrderStat } from './gov.js';
 
 export const CELL = 4 * TILE; // spatial hash cell (ai.js reads the hash too)
 const ACQUIRE_EVERY = 4;
@@ -521,6 +521,13 @@ export function researchBlock(game, seat, up) {
   return '';
 }
 
+/** guard orders among the seat's units `ids` (the end screen's guard count: a refused guard order adds none) */
+function guardOrders(game, seat, ids) {
+  let n = 0;
+  if (Array.isArray(ids)) for (const id of ids.slice(0, 400)) { const e = entity(game, id); if (e && e.owner === seat && e.orders) for (const o of e.orders) if (o.k === 'guard') n++; }
+  return n;
+}
+
 export function canResearch(game, seat, b, up) {
   const U = typeof up === 'string' && Object.hasOwn(UPGRADES, up) ? UPGRADES[up] : null;
   const pl = game.players[seat];
@@ -696,10 +703,19 @@ function applyCommandUnsafe(game, seat, c, source) {
       return smart(game, seat, c, q);
     case 'cast': // docs/ADVANCED.md 3.5
       return castCmd(game, seat, c, q);
-    case 'patrol': // docs/AUTOMATION.md 2.1, 8.1
-      return patrolCmd(game, seat, c, q);
-    case 'guard': // 2.4
-      return guardCmd(game, seat, c, q);
+    case 'patrol': { // docs/AUTOMATION.md 2.1, 8.1
+      // the end screen counts the routes you start (7.3): a new route takes a new group id; a refused one changes nothing
+      const g0 = game.gid;
+      patrolCmd(game, seat, c, q);
+      if (source === 'you' && game.gid !== g0 && !c.add) autoOrderStat(pl, 'patrol');
+      return;
+    }
+    case 'guard': { // 2.4
+      const n0 = source === 'you' ? guardOrders(game, seat, c.ids) : 0;
+      guardCmd(game, seat, c, q);
+      if (source === 'you' && guardOrders(game, seat, c.ids) !== n0) autoOrderStat(pl, 'guard');
+      return;
+    }
     case 'auto': // Base Autonomy (docs/AUTOMATION.md 5, 8.1)
       return autoCmd(game, seat, c);
     case 'fund': // Add funds (5.3)
@@ -2159,7 +2175,7 @@ export function hashGame(game) {
     for (let i = 0; i < EXTRA_UP.length; i++) h = mixIf(h, 0x0b0000 + i, p.up[EXTRA_UP[i]] || 0);
     if (p.routes) h = hashRoutes(h, hmix, p); // patrol routes (docs/AUTOMATION.md 8.2), only while some exist
     // Base Autonomy (8.2): the governed hubs with their level and funds, and the settings; only when set
-    if (p.govs) for (const id of p.govs) { const b = game.byId.get(id); h = hmix(h, 0x60a000 + id); if (b && isGov(b)) { h = hmix(h, b.gov.lv); h = hmix(h, b.gov.ore); h = hmix(h, b.gov.flux); if (b.gov.rng) h = hmix(h, b.gov.rng.s); } }
+    if (p.govs) for (const id of p.govs) { const b = game.byId.get(id); h = hmix(h, 0x60a000 + id); if (b && isGov(b)) { h = hmix(h, b.gov.lv); h = hmix(h, b.gov.ore); h = hmix(h, b.gov.flux); if (b.gov.rng) h = hmix(h, b.gov.rng.s); h = mixIf(h, 0x60b000, b.gov.sp); } }
     h = mixIf(h, 0x60b000, p.prefs);
   }
   for (const e of game.ents) {
@@ -2199,4 +2215,4 @@ bindAuto({ entity, ownUnits, giveOrder, nextOrder, err, pt, moveTo, moveToRect, 
 // ... and those the abilities use (src/sim/abilities.js)
 bindAbilities({ entity, ownUnits, giveOrder, nextOrder, stopUnit, swapType, err, pt, moveTo, gap, edgeDist, enemies, forNear, applyDamage, orderMax: ORDER_MAX });
 // ... and those the governors use (src/sim/gov.js)
-bindGov({ entity, applyCommand, giveOrder, err, canPlace, padFree, hasTech, forNear, enemies, gatherable, nearestDrop });
+bindGov({ entity, applyCommand, giveOrder, err, canPlace, padFree, hasTech, forNear, enemies, gatherable, nearestDrop, canResearch, nearestWalkable });

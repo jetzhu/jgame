@@ -320,7 +320,7 @@ test('Autonomy setting (docs/AUTOMATION.md 7.3): Basic with two humans, Full aga
   assert.equal(a.room().auto, 'off');
 });
 
-test('cmd: auto, fund and pref are relayed as the Autonomy setting allows (Off: no level, funds or Take; Basic: Upkeep; Limited: Defend, not Full)', () => {
+test('cmd: auto, fund and pref are relayed as the Autonomy setting allows (Off: no level, funds or Take; Basic: Upkeep; Limited: Defend, not Full or Surplus; Full: all)', () => {
   const run = (auto, cmds) => {
     const g = twoPlayers('duel');
     if (auto) g.a.send({ t: 'autonomy', auto });
@@ -338,11 +338,14 @@ test('cmd: auto, fund and pref are relayed as the Autonomy setting allows (Off: 
   const basic = run(null, all); // two humans: Basic
   assert.deepEqual(basic.turn, all.filter((c) => c.lv !== 2));
   assert.deepEqual(basic.errors, ['not-allowed']);
-  // Limited: Defend too; a Full level (3) is refused
-  const lim = run('limited', [...all, { t: 'auto', ids: [1], lv: 3 }]);
+  // Limited: Defend too; a Full level (3) and the Surplus switch are refused
+  const full = [{ t: 'auto', ids: [1], lv: 3 }, { t: 'auto', ids: [1], surplus: 2 }];
+  const lim = run('limited', [...all, ...full]);
   assert.deepEqual(lim.turn, all);
-  assert.deepEqual(lim.errors, ['not-allowed']);
-  assert.deepEqual(run('full', all).turn, all);
+  assert.deepEqual(lim.errors, ['not-allowed', 'not-allowed']);
+  // Full (phase A4): everything, Full and the Surplus switch included
+  assert.deepEqual(run('full', [...all, ...full]).turn, [...all, ...full]);
+  assert.deepEqual(run('full', [...all, ...full]).errors, []);
 });
 
 test('start: host only, at least 2 sides and 2 teams', () => {

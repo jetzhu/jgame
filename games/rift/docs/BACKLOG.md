@@ -30,10 +30,10 @@ from M0-M4 and A1-A3:
   Thornkin 50-70 points against Forge (`BALANCE.md` 15); measure a Normal rule against kiting armies in M6 or M7.
   Optionally measure leaving Wardens out of the Carillon's work (`foeSwarm`) for the Lumen mirror (1 Carillon loses
   to 3 Wardens at equal cost; 2 beat 5).
-- **Defend and the Jackrig (M5 review).** A Defend base adopts an anchored Jackrig and puts it on Guard, which packs
-  it (a guard follows its ward), and a guard never anchors by itself, so a Defend base's Jackrig is no anti-air. Since
-  the review the pack is no longer restarted by the garrison's re-orders. For A4 or M6: let a guarding Jackrig anchor
-  against flyers as a patrolling one does (stay within the post), or have Defend leave Jackrigs idle at the hub.
+- **Defend and the Jackrig (M5 review): done in A4.** A Defend or Full base never puts a Jackrig on guard (its guard
+  order is stopped); it stands at the hub, a strayed idle one walks back, and the sim's own automatic anchoring
+  answers flyers (`full.test.js`). Not done: an anchored Jackrig stays anchored after the flyers leave (the sim's
+  rule for an idle Jackrig), and a Jackrig never leaves on an Attack wave.
 - **Art (M5 review notes, done):** the anchored Jackrig keeps its planted legs and turns only the drum; the Burrback
   is a brown seed husk with a team saddle band and big pale burrs (it read as a ladybird); the Carillon's three bells
   are bigger with dark mouths, hung outside the dome. Re-check them at phone zoom with the M6 shots.
@@ -98,8 +98,9 @@ from M0-M4 and A1-A3:
   read by nothing yet) waits for M6, when the delayed hits (Breaker, Sower) and brambles arrive.
 - **Casters: detection auras** (`AUTOMATION.md` 4) stay with C1 (cloak and detection), as that section says.
 - **Casters: Defend never trains them.** A Defend garrison trains from the producer's army mix, which has no caster
-  weight for a governed base (`lv.layers`), so a garrison has no healer; a caster you leave there still runs its
-  automatic abilities and aura. A garrison caster could follow with A4 (Full).
+  weight at layers `'def'`, so a garrison has no healer; a caster you leave there still runs its automatic abilities
+  and aura. A4's Full trains casters (and utility units) with Normal's weights where they have work; Defend was left
+  as it is so the raid lab and its numbers stand.
 - **Casters: Deep Chorus is on Hard's research list only** (last, after Skysail Facets); Normal keeps one item per
   faction as in M3, so a Normal Lumen never researches it. Revisit when M6 adds the other unit research.
 - **Casters: Normal trains weld-only Fitters against Thornkin.** Normal's coarse `casterUse` counts Weld's work, so
@@ -110,8 +111,18 @@ from M0-M4 and A1-A3:
   Cantor against Forge, Grafter against Lumen, Fitter against Thornkin); M7's "Hard trains every new unit" gate must
   allow for it (`ADVANCED.md` 7.1).
 
-- **Autonomy: no end-of-game line yet.** 7.3's "Autonomy: 2 bases, peak Full, 9 min" on the results screen belongs
-  to A4 with Full; A2 records nothing for it (no stats field, so nothing is hashed).
+- **Full: no Hard unit tactics and no worker defence** (A4, deviation from `AUTOMATION.md` 5.2 "Under attack").
+  Both read the units around a unit directly, which would be a map-hack on a human seat; a seen-filtered version
+  could follow if Full bases lose fights they should win.
+- **Full: waves need a scout.** Attack waves go only to enemy main buildings the team has seen, and a Full base never
+  scouts, so a player who never looks at the enemy gets no waves (the card says "no enemy base seen yet"). By design
+  (5.2); a governor scout could follow if players ask.
+- **Full: supply for Reinforce.** Units sent to you take your supply; the base builds supply for its own army only,
+  and a crowded base says "No room for a Habitat in the base area" (supply goes at most 3 tiles beyond the area).
+- **Full: no tier-3 structures, research III or siege** until M6/M7 (`AUTOMATION.md` 9, rows M6 and M7: re-run the
+  strength gates then). Capital units do not exist yet; `gov3`'s tier 2 keeps tier-3 units out.
+- **Full: the fair lab is a lab.** `scripts/fulllab.mjs fair` caps the one-base Normal by cancelling army items over
+  40 supply and counts research as army value; Lumen in Deep Tier is at 101 % of Normal (gate 70-100 % overall, 99 %).
 - **Autonomy: the supply structure spot** is searched on a ring around the hub, away from the resources and 3 tiles
   from them; a cramped base (cliffs on three sides) can say "No room for a Habitat in the base area" while a human
   would squeeze one in. Measured fine on the 16 maps' expansions; revisit if players report it.
@@ -126,10 +137,11 @@ from M0-M4 and A1-A3:
   health left; the weakest pairing is Thornkin against a Lumen raid on Ember Basin (19 of 24; a Thornkin garrison
   is 12 Skitters with two Thorn Spines: a Defend base never builds tech, so it trains only what you unlocked). 11 of
   the 23 misses keep hub and workers but leave one raider standing just outside the area, which a garrison weaker
-  than twice that raider does not chase. Revisit with A4's labs.
+  than twice that raider does not chase. A4 re-ran it on the final code (unchanged, `TEST_PLAN.md` "A4 results"); the
+  Full labs are separate (`scripts/fulllab.mjs`), so Defend was not retuned.
 - **Defend: the garrison uses only unlocked units.** Without your own tech structures a Forge garrison is 12
   Riflemen and takes about 6:40 to fill from a fresh expansion (Thornkin and Lumen about 4:40); its mix only changes
-  when you unlock more. A player who wants a stronger garrison builds the tech; Full (A4) will build it itself. So a
+  when you unlock more. A player who wants a stronger garrison builds the tech, or sets the base to Full (A4), which builds it. So a
   Forge Defend base is weak against an early raid (the tracked 5:00 lab, `BALANCE.md` 13: Forge against a Thornkin
   raid 4 of 12); How to play says Defend needs a few minutes to stand up.
 - **Defend: raiders can camp the base producer** (A3 review note). When the garrison is beaten, surviving raiders

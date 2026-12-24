@@ -2,9 +2,9 @@
 // hub (map and minimap), the top bar's "+230 bases" tag, the messages of governor events, and the throttle that keeps
 // them from spamming. Pure (no DOM), so Node tests check every text (test/govview.test.js). Reads the sim without ever
 // writing to it: ledgerView and committed() are the HUD's views (a write from here would desync online games).
-import { TYPES, FACTIONS } from '../sim/data.js';
+import { TYPES, FACTIONS, UPGRADES } from '../sim/data.js';
 import { TPS } from '../sim/math.js';
-import { isGov, ledgerView, committed, baseName, spareWorkers, capOf, capFOf, LEVEL_NAMES, GOV, PRODUCER } from '../sim/gov.js';
+import { isGov, ledgerView, committed, baseName, spareWorkers, capOf, capFOf, LEVEL_NAMES, SURPLUS_NAMES, GOV, PRODUCER } from '../sim/gov.js';
 
 const fmt = (n) => String(Math.max(0, Math.round(n))).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
 const plural = (n, one, many = `${one}s`) => `${fmt(n)} ${n === 1 ? one : many}`;
@@ -18,7 +18,8 @@ export function govState(b) {
   const st = b.gov.st;
   if (st === 'enemies' || st === 'defend') return 'attack';
   if (st === 'caretaker' || st === 'mined') return 'pause';
-  if (st === 'train' || st === 'ext' || st === 'sup' || st === 'full' || st === 'start' || st === 'army' || st === 'prod' || st === 'tower') return 'work';
+  if (st === 'train' || st === 'ext' || st === 'sup' || st === 'full' || st === 'start' || st === 'army' || st === 'prod' || st === 'tower'
+    || st === 'tech' || st === 'research' || st === 'wave' || st === 'waveon' || st === 'reinf') return 'work';
   return 'wait';
 }
 export const STATE_COLOR = { work: '#5dff86', wait: '#ffc24a', pause: '#9aa6b4', attack: '#ff5a4a' };
@@ -49,8 +50,14 @@ export function nowText(game, b) {
     case 'mined': return 'Base mined out';
     case 'enemies': return 'Paused: enemies at the base';
     case 'defend': return `Defending: ${plural(g.sa, 'enemy unit')} seen in the base area`;
-    case 'army': return `Training ${N || 'the garrison'} for the garrison`;
+    case 'army': return g.lv >= 3 ? `Training ${N || 'units'} for the base army` : `Training ${N || 'the garrison'} for the garrison`;
     case 'prod': return `Building ${an(N || TYPES[PRODUCER[fac]].name)}`;
+    case 'tech': return `Building ${an(N || TYPES[F.lab].name)}`;
+    case 'research': return `Researching ${g.rs && UPGRADES[g.rs] ? armorWord(fac, g.rs) : 'an upgrade'}`;
+    case 'wave': return `Attack waves: gathering ${fmt(g.sa)}/${fmt(g.sb)} supply`;
+    case 'nowave': return `Attack waves: no enemy base seen yet (${fmt(g.sa)}/${fmt(g.sb)} supply ready)`;
+    case 'waveon': return `Wave on its way: ${plural(g.sa, 'unit')} attacking ${N ? `an enemy ${N}` : 'an enemy base'}`;
+    case 'reinf': return `Reinforce: ${plural(g.sa, 'unit')} sent to your rally so far`;
     case 'tower': return `Building ${an(N || TYPES[F.tower].name)}`;
     case 'nospotp': return `No room for ${an(N || TYPES[PRODUCER[fac]].name)} in the base area`;
     case 'nospott': return `Garrison full · no room for ${an(N || TYPES[F.tower].name)} in the base area`;
@@ -61,7 +68,7 @@ export function nowText(game, b) {
     case 'spent': return `Waiting: funds ${fmt(g.sa)}/${fmt(g.sb)} ore, you spent the rest`;
     case 'ext': return `Building a ${X}`;
     case 'crew': return `Vent waiting for crew (${g.sa}/${g.sb} ore workers)`;
-    case 'full': return g.lv >= 2 ? `Workers and garrison full · keeps ${GOV.keep} ore${g.kpF ? ` and ${fmt(g.kpF)} flux` : ''} for replacements, the rest is yours` : `Workers full · keeps ${GOV.keep} ore for replacements, the rest is yours`;
+    case 'full': return g.lv >= 3 ? `Army and base complete · keeps ${GOV.keep} ore${g.kpF ? ` and ${fmt(g.kpF)} flux` : ''} for replacements, the rest is yours` : g.lv >= 2 ? `Workers and garrison full · keeps ${GOV.keep} ore${g.kpF ? ` and ${fmt(g.kpF)} flux` : ''} for replacements, the rest is yours` : `Workers full · keeps ${GOV.keep} ore for replacements, the rest is yours`;
     case 'novent': return 'Workers full · no free vent in sight';
     case 'youtrain': return 'Paused: you are training here';
     case 'train': return g.sa > 0 && g.sa <= 10 ? `Training ${W} · ${g.sa} supply still free` : `Training ${W}`;
@@ -84,7 +91,8 @@ export function govLines(game, seat, b) {
   const view = ledgerView(game, b.owner).hubs.find((h) => h.id === b.id) || { ore: 0, flux: 0 };
   // no "Workers 0/0" before the first think (or while the hub is a site): it has counted nothing yet
   const parts = g.wt || (g.st !== 'start' && g.st !== 'hub') ? [`Workers ${g.wk}/${g.wt}`] : [];
-  if (g.lv >= 2 && parts.length) parts.push(`Garrison ${g.gs}/${g.gt || GOV.garrison} supply`);
+  if (g.lv >= 3 && parts.length) parts.push(`Army ${g.as}/${GOV.army} supply`, `Surplus: ${SURPLUS_NAMES[g.sp] || 'Keep'}`);
+  else if (g.lv >= 2 && parts.length) parts.push(`Garrison ${g.gs}/${g.gt || GOV.garrison} supply`);
   if (g.sent) parts.push(`To your bank ${fmt(g.sent)} ore${g.sentF ? `, ${fmt(g.sentF)} flux` : ''}`);
   else if (g.sentF) parts.push(`To your bank ${fmt(g.sentF)} flux`);
   return {
@@ -113,7 +121,7 @@ export function govHTML(L, esc) {
 export function govSig(b) {
   if (!isGov(b)) return '';
   const g = b.gov;
-  return `${g.lv}:${g.ore}:${g.flux}:${g.wk}:${g.wt}:${g.st}:${g.sa}:${g.sb}:${g.sx}:${g.gs}:${g.sent}:${g.sentF}:${g.nx}:${g.byYou}`;
+  return `${g.lv}:${g.ore}:${g.flux}:${g.wk}:${g.wt}:${g.st}:${g.sa}:${g.sb}:${g.sx}:${g.gs}:${g.sent}:${g.sentF}:${g.nx}:${g.byYou}:${g.as}:${g.sp}:${g.rs}`;
 }
 
 /**
@@ -152,6 +160,7 @@ export function govMessage(game, ev) {
   const W = TYPES[F.worker].name, X = TYPES[F.extractor].name, S = TYPES[F.supply].name;
   switch (ev.m) {
     case 'on': {
+      if ((ev.lv || 1) >= 3) return fullOnText(game, ev, name, F, W, X, S);
       if ((ev.lv || 1) >= 2) return defendOnText(game, ev, name, F, W, X, S);
       const will = [];
       if (ev.tw) will.push(`train ${plural(ev.tw, W)}`);
@@ -176,6 +185,8 @@ export function govMessage(game, ev) {
     case 'attack': return `${name} is under attack`;
     case 'error': return `${name}: Autonomy stopped after an error`;
     case 'take': return `${name}: took ${plural(ev.n, 'spare worker')}`;
+    case 'wave': return `${name}: a wave of ${plural(ev.n, 'unit')} is attacking ${ev.tt && TYPES[ev.tt] ? `an enemy ${TYPES[ev.tt].name}` : 'an enemy base'}`;
+    case 'reinf': return `${name}: ${plural(ev.n, 'unit')} sent to your rally`;
     default: return '';
   }
 }
@@ -200,6 +211,64 @@ function defendOnText(game, ev, name, F, W, X, S) {
   const adopted = took.length ? `adopted ${took.length > 1 ? `${took.slice(0, -1).join(', ')} and ${took.at(-1)}` : took[0]}` : '';
   if (!parts.length) return `${name}, Defend: workers and garrison full${adopted ? `; ${adopted}` : ''}`;
   return `${name}, Defend (about ${fmt(ev.ore)} ore): ${parts.join(', ')}${adopted ? `; ${adopted}` : ''}`;
+}
+
+/**
+ * Full's activation line (5.7), cost first like Defend's: "East base, Full (about 3,900 ore): 16 Engineers, 2 Flux
+ * Pumps, 3 producers, an Armory, a Gun Turret, a 40-supply army, maybe 3 Habitats; adopted 4 workers"
+ */
+function fullOnText(game, ev, name, F, W, X, S) {
+  const parts = [];
+  if (ev.tw) parts.push(plural(ev.tw, W));
+  if (ev.te) parts.push(plural(ev.te, X));
+  if (ev.tp) parts.push(ev.tp === 1 ? 'a producer' : `${ev.tp} producers`);
+  if (ev.tl) parts.push(an(TYPES[F.lab].name));
+  if (ev.tt) parts.push(ev.tt === 1 ? an(TYPES[F.tower].name) : plural(ev.tt, TYPES[F.tower].name));
+  if (ev.tg) parts.push(`a ${ev.tg}-supply army`);
+  if (ev.ts) parts.push(`maybe ${plural(ev.ts, S)}`);
+  const took = [];
+  if (ev.n) took.push(plural(ev.n, 'worker'));
+  if (ev.ab) took.push(plural(ev.ab, 'structure'));
+  if (ev.au) took.push(plural(ev.au, 'unit'));
+  const adopted = took.length ? `adopted ${took.length > 1 ? `${took.slice(0, -1).join(', ')} and ${took.at(-1)}` : took[0]}` : '';
+  if (!parts.length) return `${name}, Full: army and base complete${adopted ? `; ${adopted}` : ''}`;
+  return `${name}, Full (about ${fmt(ev.ore)} ore): ${parts.join(', ')}${adopted ? `; ${adopted}` : ''}`;
+}
+
+/** Armor is Carapace (Thornkin) or Shell (Lumen) on screen (card.js armorName); other research keeps its name */
+function armorWord(fac, up) {
+  const U = UPGRADES[up];
+  if (U.key !== 'a') return U.name;
+  return U.name.replace('Armor', fac === 'thorn' ? 'Carapace' : fac === 'lumen' ? 'Shell' : 'Armor');
+}
+
+/**
+ * Who is researching `up` for the seat, when a base on Full is (5.2: "your research button then says 'East base is
+ * researching Weapons I'"): -> 'East base is researching Weapons I', or ''
+ */
+export function govResearchWhy(game, seat, up) {
+  for (const e of game.ents) {
+    if (e.dead || e.owner !== seat || !e.res || e.res.up !== up || !e.res.gov) continue;
+    const b = game.byId.get(e.res.gov);
+    return `${b && !b.dead ? baseName(game, b) : 'A base'} is researching ${armorWord(game.players[seat].faction, up)}`;
+  }
+  return '';
+}
+
+/**
+ * The end screen's Autonomy line for a player (7.3), or '' when they used none of it:
+ * "Autonomy: 2 bases, peak Full, 9 min · 4 patrol and 1 guard orders"
+ */
+export function autoSummary(pl) {
+  const A = pl && pl.stats && pl.stats.auto;
+  if (!A) return '';
+  const parts = [];
+  if (A.hubs.length) parts.push(`Autonomy: ${plural(A.hubs.length, 'base')}, peak ${LEVEL_NAMES[A.peak] || 'Upkeep'}, ${Math.max(1, Math.round(A.ticks / (TPS * 60)))} min`);
+  const orders = [];
+  if (A.patrol) orders.push(`${fmt(A.patrol)} patrol`);
+  if (A.guard) orders.push(`${fmt(A.guard)} guard`);
+  if (orders.length) parts.push(`${orders.join(' and ')} order${A.patrol + A.guard === 1 ? '' : 's'}`);
+  return parts.join(' · ');
 }
 
 /**
