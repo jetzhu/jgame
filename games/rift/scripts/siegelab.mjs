@@ -4,10 +4,10 @@
 //        each other on an empty arena, Hard's unit tactics on both sides). Gate: no siege unit wins (its share of
 //        wins at most 50 % against every army)
 //   node scripts/siegelab.mjs line   [--seeds 1-12]  a tower line: 3 siege units of each faction against 4 towers of
-//        each faction (2 tiles apart) with 2 workers repairing; gate: the line falls in every run, the siege units
+//        each faction (3 tiles apart) with 2 workers repairing; gate: the line falls in every run, the siege units
 //        never take a tower's fire (all fire from outside its reach), and the time
 //   node scripts/siegelab.mjs dodge  [--seeds 1-12]  Hard's dodge rate: 3 Breakers (with and without Fast Fuses)
-//        shell a squad of 8 Riflemen, 8 Spitters or 8 Lancers held by a Hard computer's tactics and dodge passes;
+//        shell a squad of 8 Riflemen, 8 Spitters or 8 Lancers holding its post for 12 s, with a Hard computer's dodge passes;
 //        prints the share of units under a marker at fire time that were outside it when it landed, with dodging on
 //        and off, and the damage taken
 import { createGame, applyCommand, step, refreshTypes, _test, TYPES, FACTIONS } from '../src/sim/game.js';
@@ -120,7 +120,7 @@ if (mode === 'open') {
         const hp0 = us.reduce((a, e) => a + e.hp + (e.sh || 0), 0);
         const watch = new Map(); // hit id -> ids under it at fire time
         applyCommand(g, 0, { t: 'attack', ids: bs.map((e) => e.id), x: at(X + 10), y: at(Y + 4) });
-        for (let t = 0; t < sec(30); t++) {
+        for (let t = 0; t < sec(12); t++) {
           step(g);
           for (const h of g.hits) if (!watch.has(h.id)) watch.set(h.id, { h, ids: us.filter((e) => !e.dead && Math.hypot(e.x - h.x, e.y - h.y) - TYPES[e.t].radius <= h.r).map((e) => e.id) });
           for (const [id, w] of watch) if (w.h.at === g.tick && !w.done) {

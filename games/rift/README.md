@@ -41,9 +41,9 @@ first; hold D to see the anchored reach), Jackrigs on patrol anchor when flyers 
 leave, and Normal and Hard computers train the utility units against what you field. *Changelog (Deep Tier M6):*
 the three siege units, delayed hits with their markers (a dashed ring is incoming enemy fire), brambles, the Shaken
 status, workers taking half damage from shells, pods, brambles and rings, minimum range for every order, Unfold and
-Fold (slot 4, key D), siege units on patrol stop to fire and never chase, Normal and Hard train siege after seeing
-your towers (Hard steps out of the markers it sees), and Full bases build the tier-3 structure and train Breakers and
-Sowers.
+Fold (slot 4, key D), siege units on patrol stop to fire and never chase, Normal and Hard train a siege unit at tier
+3 and up to three once they have seen your towers (Hard steps out of the markers it sees, and sends an aimed spell at
+most every 3 s), and Full bases build the tier-3 structure and train Breakers and Sowers.
 
 **Patrol and Guard** (both tech settings, every faction): select units, press **P** (or the Patrol button; on touch,
 tap it) and click a point; hold Shift (Queue on touch) to add up to 8 points. Patrols walk back and forth or round a

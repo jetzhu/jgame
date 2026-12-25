@@ -233,7 +233,7 @@ async function oneRun() {
   if (prof) g.prof = prof;
   const pstats = paths ? { hit: 0, build: 0, stale: 0, starved: 0 } : null;
   if (pstats) g.P.stats = pstats;
-  let shots = 0, deaths = 0, worst = 0, casts = 0, statuses = 0;
+  let shots = 0, deaths = 0, worst = 0, casts = 0, statuses = 0, hits = 0, zones = 0;
   const c0 = process.cpuUsage();
   let cpuOut = 0; // the counting below (casters only) is left out of the CPU time
   for (let i = 0; i < ticks && !g.over; i++) {
@@ -243,6 +243,7 @@ async function oneRun() {
     const dt = performance.now() - a;
     if (dt > worst) worst = dt;
     for (const ev of g.events) { if (ev.k === 'shot') shots++; else if (ev.k === 'death') deaths++; else if (ev.k === 'cast') casts++; }
+    if (nSiege) { hits += g.hits.length; zones += g.zones.length; } // delayed hits in flight and zones alive, per tick (M6)
     if (nCasters) {
       const u0 = process.cpuUsage();
       for (const e of g.ents) if (!e.dead && (e.braceUntil > g.tick || e.rotUntil > g.tick || e.searUntil > g.tick || e.slowUntil > g.tick || e.mendUntil > g.tick)) statuses++;
@@ -255,7 +256,7 @@ async function oneRun() {
   const cpu = (c1.user + c1.system) / 1000 / ticks;
   const tot = phase.reduce((s, v) => s + v, 0);
   const per = (n) => Math.round((n * 10) / ticks) / 10;
-  const counters = { shots: per(shots), deaths: per(deaths), ...(prof && prof.acquire + prof.steer > 0 ? { acquire: per(prof.acquire), steer: per(prof.steer) } : {}), ...(nCasters ? { statuses: per(statuses), casts: per(casts) } : {}) };
+  const counters = { shots: per(shots), deaths: per(deaths), ...(prof && prof.acquire + prof.steer > 0 ? { acquire: per(prof.acquire), steer: per(prof.steer) } : {}), ...(nCasters ? { statuses: per(statuses), casts: per(casts) } : {}), ...(nSiege ? { hits: per(hits), zones: per(zones) } : {}) };
   return { cpu, worst, spawned, units0, units1: army(), shots, deaths, counters, pstats, patrollers, routes, phases: hook && tot > 0 ? PHASES.map((p, i) => [p, (phase[i] * 100) / tot]) : null };
 }
 

@@ -34,21 +34,21 @@ const LV = {
     first: sec(480), need: 900, ratio: 0, stage: false, group: 99, expandAt: -1, maxHubs: 1, retreat: false, micro: false,
     towers: 1, towerAt: sec(420), resAt: sec(600), res: ['w1'], resArmy: 0, margin: 2, perProd: 1, bank: 400,
     rebuildHub: true, workerDefense: false, expandPow: 8, recallPct: 60, adapt: 1, period: AI_PERIOD.easy, prodUp: 100, workUp: 100,
-    tier: 3, fxHard: false, t3At: -1, t3Hubs: -1, t3Bank: false, resT3: true, resMix: false, casts: 0, dodge: 0,
+    tier: 3, fxHard: false, t3At: -1, t3Hubs: -1, t3Bank: false, resT3: true, resMix: false, casts: 0, castGap: 0, siegeLate: false, dodge: 0,
   },
   normal: {
     perBase: 16, maxWorkers: 52, perExt: 3, maxExt: 6, extAt: 0, maxProd: 7, prodPerHub: 3, qdepth: 2,
     first: sec(300), need: 1300, ratio: 13, stage: true, group: 4, expandAt: sec(330), maxHubs: 3, retreat: true, micro: false,
     towers: 9, towerAt: sec(240), resAt: 0, res: ['w1', 'a1', 'w2', 'a2', 'w3', 'a3', 'f_barrels', 't_bark', 'l_resonant'], resArmy: 16, margin: 3, perProd: 2, bank: 260,
     rebuildHub: true, workerDefense: true, expandPow: 8, recallPct: 35, adapt: 1, period: AI_PERIOD.normal, prodUp: 100, workUp: 100,
-    tier: 3, fxHard: false, t3At: sec(600), t3Hubs: sec(600), t3Bank: true, resT3: true, resMix: false, casts: 1, dodge: 0,
+    tier: 3, fxHard: false, t3At: sec(600), t3Hubs: sec(600), t3Bank: true, resT3: true, resMix: false, casts: 1, castGap: 0, siegeLate: false, dodge: 0,
   },
   hard: {
     perBase: 17, maxWorkers: 64, perExt: 3, maxExt: 8, extAt: 0, maxProd: 10, prodPerHub: 4, qdepth: 2,
     first: sec(300), need: 1300, ratio: 13, stage: true, group: 4, expandAt: sec(300), maxHubs: 4, retreat: true, micro: true,
     towers: 9, towerAt: sec(240), resAt: 0, res: ['w1', 'a1', 'w2', 'a2', 'w3', 'a3', 'f_barrels', 'f_burner', 't_bark', 't_wings', 'l_resonant', 'l_skysail', 'l_chorus', 'f_anchor', 't_cling', 'f_fuses', 't_roots', 'l_unfold'], resArmy: 16, margin: 3, perProd: 2, bank: 220,
     rebuildHub: true, workerDefense: true, expandPow: 14, recallPct: 35, adapt: 2, period: AI_PERIOD.hard, prodUp: 100, workUp: 100,
-    tier: 3, fxHard: true, t3At: sec(540), t3Hubs: 0, t3Bank: false, resT3: true, resMix: true, casts: 2, dodge: 1,
+    tier: 3, fxHard: true, t3At: sec(540), t3Hubs: 0, t3Bank: false, resT3: true, resMix: true, casts: 2, castGap: sec(3), siegeLate: true, dodge: 1,
   },
   // Base Autonomy, level 2 Defend (docs/AUTOMATION.md 7.1): a governed base reuses the computer's placement and army
   // production, nothing else (layers 'def': a producer and towers; never a main building, never research). Normal's
@@ -58,7 +58,7 @@ const LV = {
     first: sec(300), need: 1300, ratio: 13, stage: false, group: 99, expandAt: -1, maxHubs: 1, retreat: false, micro: false,
     towers: 2, towerAt: 0, resAt: -1, res: [], resArmy: 0, margin: 3, perProd: 2, bank: 260,
     rebuildHub: false, workerDefense: false, expandPow: 8, recallPct: 35, adapt: 1, period: 20, prodUp: 100, workUp: 100,
-    tier: 3, fxHard: false, t3At: -1, t3Hubs: -1, t3Bank: false, resT3: true, resMix: false, casts: 0, dodge: 0, layers: 'def',
+    tier: 3, fxHard: false, t3At: -1, t3Hubs: -1, t3Bank: false, resT3: true, resMix: false, casts: 0, castGap: 0, siegeLate: false, dodge: 0, layers: 'def',
   },
   // Base Autonomy, level 3 Full (docs/AUTOMATION.md 5.2, 7.1, phase A4): as gov2, plus the base's other producers (up to
   // 3), the faction's lab and tech producers (counted across the seat by gov.js), and support casters and utility units
@@ -71,7 +71,7 @@ const LV = {
     first: sec(300), need: 1300, ratio: 13, stage: false, group: 99, expandAt: -1, maxHubs: 1, retreat: false, micro: false,
     towers: 2, towerAt: 0, resAt: -1, res: [], resArmy: 0, margin: 3, perProd: 2, bank: 260,
     rebuildHub: false, workerDefense: false, expandPow: 8, recallPct: 35, adapt: 1, period: 20, prodUp: 100, workUp: 100,
-    tier: 3, fxHard: false, t3At: -1, t3Hubs: -1, t3Bank: false, resT3: true, resMix: false, casts: 0, dodge: 0, layers: 'full',
+    tier: 3, fxHard: false, t3At: -1, t3Hubs: -1, t3Bank: false, resT3: true, resMix: false, casts: 0, castGap: 0, siegeLate: false, dodge: 0, layers: 'full',
   },
 };
 /** the computer players' levels (LV also holds the governor presets, which no computer seat may take) */
@@ -1014,12 +1014,16 @@ function trainArmy(ctx) {
       if (p.queue.length > round || (slow && resting(ctx, p))) continue;
       for (const u of TYPES[p.t].trains) if (w[u] > 0 && hasTech(game, seat, TYPES[u].req) && usable(ctx, u)) cands.push([p, u]);
     }
-    // greedy by deficit: the most wanted unit first; save for it when ore is short
+    // greedy by deficit: the most wanted unit first; save for it when ore is short. A Full base (layers 'full')
+    // takes the first of each caster, utility or siege unit its mix wants ahead of the rest (FULL_FIRST): their weight
+    // of 30 never beats line units the enemy's mix raised (Thornkin's Spitters at 135 against flyers), so a 40-supply
+    // army would never get one (BACKLOG, A4 review)
+    const first = lv.layers === 'full' && S.armySup >= FULL_FIRST_AT ? fullFirst(ctx, w) : null;
     while (cands.length) {
       let bi = 0, bs = 0;
       for (let i = 0; i < cands.length; i++) {
         const u = cands[i][1];
-        const s = w[u] * (S.armySup + 10) - 100 * (S.sup[u] || 0);
+        const s = first && first.has(u) ? FULL_FIRST : w[u] * (S.armySup + 10) - 100 * (S.sup[u] || 0);
         if (i === 0 || s > bs) { bi = i; bs = s; }
       }
       const [p, u] = cands[bi];
@@ -1029,7 +1033,7 @@ function trainArmy(ctx) {
       if (ore >= T.cost.ore && flux >= T.cost.flux) {
         const before = p.queue.length;
         issue({ t: 'train', ids: [p.id], type: u });
-        if (p.queue.length > before) { S.sup[u] = (S.sup[u] || 0) + T.supply; S.armySup += T.supply; if (slow) filled(ctx, p); }
+        if (p.queue.length > before) { S.sup[u] = (S.sup[u] || 0) + T.supply; S.armySup += T.supply; if (slow) filled(ctx, p); if (first) first.delete(u); }
         for (let i = cands.length - 1; i >= 0; i--) if (cands[i][0] === p) cands.splice(i, 1);
       } else if (ore >= T.cost.ore) {
         // flux is the bottleneck: try other units
@@ -1041,6 +1045,17 @@ function trainArmy(ctx) {
       }
     }
   }
+}
+
+/** the score that puts a Full base's first caster, utility or siege unit ahead of every line unit */
+const FULL_FIRST = 1e9;
+/** ... once the army has this much supply (its line first) */
+const FULL_FIRST_AT = 20;
+/** the caster, utility and siege units a Full base's mix wants (weight > 0) and it has none of yet */
+function fullFirst(ctx, w) {
+  const fx = FX[ctx.pl.faction], out = new Set();
+  for (const u of [fx.caster, fx.util, fx.siege]) if (u && w[u] > 0 && !(ctx.S.sup[u] || 0)) out.add(u);
+  return out;
 }
 
 // ---------------------------------------------------------------- army control
@@ -1394,9 +1409,15 @@ function siegeWeight(ctx, u) {
   const T = TYPES[u];
   const have = S.sup[u] || 0;
   if (have * 100 >= SIEGE_SHARE * Math.max(1, S.armySup)) return 0;
+  // Hard (lv.siegeLate): no siege unit before Weapons or Armor III is under way, so the siege units do not take the
+  // flux that research needs (Hard's W/A III adoption fell from 59 to 44 % without it, BALANCE.md 17)
+  if (lv.siegeLate && !siegeTime(ctx.pl)) return 0;
   const want = towersKnown(ctx) >= 2 || (!lv.layers && m.need > lv.need) ? SIEGE_MAX : SIEGE_BASE;
   return Math.floor(have / T.supply) < want ? 30 : 0;
 }
+
+/** Weapons III or Armor III done or under way at the seat (lv.siegeLate) */
+const siegeTime = (pl) => (pl.up.w || 0) >= 3 || (pl.up.a || 0) >= 3 || !!pl.busy.w3 || !!pl.busy.a3;
 
 /** what a Heliostat u could hit unfolded: [a structure in reach, an armed enemy ground unit in reach, the gap of the
  *  nearest armed enemy ground unit] (edge distances; only within its own sight, which covers the unfolded reach) */
@@ -1672,6 +1693,10 @@ function castPoint(ctx, c, A, vis, claimed) {
 function casting(ctx) {
   const { game, seat, lv, m, S } = ctx;
   const tick = game.tick;
+  // Hard (lv.castGap): one aimed cast per seat every 3 s (the M4 option of a cast spacing, taken in M6 for the
+  // small-map Hard Thornkin cells: 2 s left 4 of those 9 cells outside 30-70 %, 3 s 2; Hard's casts are then about
+  // half of what its casters could afford, so its cast-share gate reads 45 % instead of 60 %; BALANCE.md 17)
+  if (lv.castGap && tick < (m.cg || 0)) return;
   if (lv.casts === 1) {
     if (tick < (m.cn || 0)) return;
     m.cn = tick + sec(2);
@@ -1693,6 +1718,7 @@ function casting(ctx) {
       cl.push(p);
       ctx.issue({ t: 'cast', ids: [c.id], ab, x: p[0], y: p[1] });
       if (lv.casts === 1) { m.ca = tick; return; }
+      if (lv.castGap) { m.cg = tick + lv.castGap; return; }
     }
   }
 }

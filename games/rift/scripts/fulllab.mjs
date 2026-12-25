@@ -258,7 +258,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
       if (verbose) for (const [j, r] of ab) console.log(`  ${j.map} ${j.fac} ${j.seed}: ${r.won ? 'WON' : r.lost ? 'lost' : 'open'} at ${(r.tick / MIN).toFixed(1)} min, ${r.hubs} bases, ${r.waves} waves`);
       console.log(`abuse total vs ${foe}: seat 0 did not win ${lost.length}/${ab.length} = ${pct(lost.length, ab.length)} % (gate ${foe === 'hard' ? 80 : 60} %), waves ${ab.reduce((s, [, r]) => s + r.waves, 0)}`);
     }
-    console.log(`never: ${bad.length ? bad.join('; ') : 'no main building, duplicate tech structure, tier-3 structure or capital'} in ${list.filter((j) => j.kind !== 'normal').length} games; err ${errs.errs}, governor errors ${errs.govErr}`);
+    console.log(`never: ${bad.length ? bad.join('; ') : `no main building, duplicate tech structure, ${tech === 'deep' ? 'second ' : ''}tier-3 structure or capital`} in ${list.filter((j) => j.kind !== 'normal').length} games; err ${errs.errs}, governor errors ${errs.govErr}`);
     console.log(`${Math.round((Date.now() - t0) / 1000)} s`);
   }
 }

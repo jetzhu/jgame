@@ -315,6 +315,45 @@ test('a Deep Tier fight with the utility units (deploy and pack, Burrs, the Ring
   assert.deepEqual(nonIntegers({ eff: a.g.eff, T: a.g.ents.map((e) => e.T) }), [], 'non-integer effective types');
 });
 
+test('a Deep Tier siege fight (shells, pods, brambles, Shaken, the Heliostat unfolded) replays identically and keeps integer state', () => {
+  // docs/ADVANCED.md 10.2 for M6: delayed hits land, brambles grow and tick, structures are Shaken, the Heliostat
+  // unfolds and beams; Fast Fuses and Deep Roots are researched
+  const run = () => {
+    const g = createGame({ seed: 7, map: 'winds', players: ['forge', 'thorn', 'lumen'].map((faction, i) => ({ name: `P${i}`, faction, team: i })), tech: 'deep' });
+    const { tx, ty } = arena(g, 16, 16);
+    const army = { forge: ['f_breaker', 'f_breaker', 'f_rifle', 'f_rifle', 'f_worker'], thorn: ['t_sower', 't_sower', 't_spitter', 't_skitter'], lumen: ['l_helio', 'l_helio', 'l_warden', 'l_lancer'] };
+    const spots = [[tx + 1, ty + 1], [tx + 14, ty + 1], [tx + 7, ty + 14]];
+    g.players[0].up.f_fuses = 1; g.players[1].up.t_roots = 1; refreshTypes(g);
+    g.players.forEach((pl, s) => army[pl.faction].forEach((t, k) => unit(g, t, s, spots[s][0] + (k % 3), spots[s][1] + Math.floor(k / 3))));
+    _test.spawnBuilding(g, 'f_turret', 0, tx + 3, ty + 4, true);
+    _test.recount(g);
+    const helios = g.ents.filter((e) => e.t === 'l_helio').map((e) => e.id);
+    const seen = new Set(), hashes = [];
+    for (let i = 0; i < 1200 && !g.over; i++) {
+      if (g.tick === 2) {
+        applyCommand(g, 2, { t: 'cast', ab: 'mode', ids: helios, dir: 1 });
+        for (let s = 0; s < 2; s++) { const o = spots[(s + 1) % 3]; applyCommand(g, s, { t: 'attack', ids: g.ents.filter((e) => e.owner === s && e.orders && e.t !== 'f_worker').map((e) => e.id), x: o[0] * 256, y: o[1] * 256 }); }
+      }
+      step(g);
+      for (const ev of g.events) {
+        if (ev.k === 'land') seen.add('land');
+        if (ev.k === 'mode' && ev.done) seen.add('unfold');
+        if (ev.k === 'shot' && ev.fx === 'helio') seen.add('beam');
+      }
+      if (g.zones.length) seen.add('zone');
+      if (g.ents.some((e) => e.shakeUntil > g.tick)) seen.add('shake');
+      if (g.tick % 200 === 0) hashes.push(hashGame(g));
+    }
+    hashes.push(g.tick, hashGame(g));
+    return { g, hashes, seen };
+  };
+  const a = run(), b = run();
+  assert.deepEqual(a.hashes, b.hashes, 'same hashes');
+  for (const k of ['land', 'zone', 'shake', 'unfold']) assert.ok(a.seen.has(k), `${k} ran (${[...a.seen]})`);
+  assert.deepEqual(nonIntegers(a.g), [], 'non-integer state (siege)');
+  assert.deepEqual(nonIntegers({ eff: a.g.eff, T: a.g.ents.map((e) => e.T) }), [], 'non-integer effective types');
+});
+
 test("a seat covered by a computer and released ({t:'human'}) replays identically and keeps integer state", () => {
   const run = () => {
     const g = createGame(SETUP(9, ['forge', 'thorn'], 'duel', [null, 'normal']));

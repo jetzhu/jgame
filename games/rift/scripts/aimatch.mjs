@@ -28,6 +28,9 @@
 //   With --tech deep (and no --hash) a utility table follows (docs/ADVANCED.md 11.3 row M5): per level and faction
 //   pairing, the seat-games reaching 10 minutes in which the seat trained its utility unit, the utility units' share
 //   of its army value (minute samples from 6:00) and the Jackrig's anchorings
+//   With --tech deep (and no --hash) a siege table follows (docs/ADVANCED.md 11.3 row M6): per level and faction
+//   pairing, the seat-games reaching 12 minutes in which the seat trained its siege unit, the siege units' share of
+//   its army value (both Heliostat forms), shells and pods landed and the Heliostats' unfoldings
 //   --trace / --trace2  print each player's economy, structures and army every game minute / 20 s
 import { Worker, isMainThread, workerData, parentPort } from 'node:worker_threads';
 import { fileURLToPath } from 'node:url';
@@ -44,6 +47,8 @@ const opt = (name, def) => {
 const { FACTION_IDS, TYPES } = DATA;
 /** the utility units (Deep Tier M5, docs/ADVANCED.md 4.1-4.3), for the utility table */
 const UTIL = new Set(['f_outrig', 't_burr', 'l_carillon']);
+/** the siege units (Deep Tier M6, 4.1-4.3), both Heliostat forms, for the siege table */
+const SIEGE_T = new Set(['f_breaker', 't_sower', 'l_helio', 'l_helio_d']);
 const verbose = args.includes('-v');
 const hashMode = args.includes('--hash');
 const tech = opt('tech', null);
@@ -108,7 +113,7 @@ export function runMatch(seed, mapId, seatsSpec, maxTicks, teamIds) {
   // Deep Tier: when each seat finished its tier-3 structure and each research (ticks); casts per spell; casters
   // (id -> { owner, start energy, first and last tick seen, energy last seen, casts }); units by type at 8, 12, 16 min
   // utility units (M5): trained, value sampled each minute from 6:00 (util and whole army), anchorings
-  const deep = g.players.map(() => ({ t3: 0, res: {}, casts: {}, units: {}, util: { trained: 0, val: 0, army: 0, anchors: 0 } }));
+  const deep = g.players.map(() => ({ t3: 0, res: {}, casts: {}, units: {}, util: { trained: 0, val: 0, army: 0, anchors: 0, siege: 0, sval: 0, lands: 0, unfolds: 0 } }));
   const casters = new Map();
   while (!g.over && g.tick < maxTicks) {
     const ts = performance.now();
@@ -118,6 +123,9 @@ export function runMatch(seed, mapId, seatsSpec, maxTicks, teamIds) {
         if (ev.k === 'built' && ev.t === DATA.FACTIONS[g.players[ev.owner].faction].t3 && !deep[ev.owner].t3) deep[ev.owner].t3 = g.tick;
         else if (ev.k === 'research') deep[ev.owner].res[ev.up] ||= g.tick;
         else if (ev.k === 'trained' && UTIL.has(ev.t)) deep[ev.owner].util.trained++;
+        else if (ev.k === 'trained' && SIEGE_T.has(ev.t)) deep[ev.owner].util.siege++;
+        else if (ev.k === 'land' && ev.owner >= 0) deep[ev.owner].util.lands++;
+        else if (ev.k === 'mode' && ev.done && ev.t === 'l_helio_d') deep[ev.owner].util.unfolds++;
         else if (ev.k === 'mode' && ev.done && TYPES[ev.t].trainable === false) deep[ev.owner].util.anchors++;
         else if (ev.k === 'cast') {
           const D = deep[ev.owner].casts;
@@ -139,7 +147,8 @@ export function runMatch(seed, mapId, seatsSpec, maxTicks, teamIds) {
           if (e.dead || e.owner < 0 || !e.orders || TYPES[e.t].tags.includes('worker')) continue;
           const v = TYPES[e.t].cost.ore + TYPES[e.t].cost.flux, U = deep[e.owner].util;
           U.army += v;
-          if (UTIL.has(e.t) || TYPES[e.t].trainable === false) U.val += v;
+          if (SIEGE_T.has(e.t)) U.sval += v;
+          else if (UTIL.has(e.t) || TYPES[e.t].trainable === false) U.val += v;
         }
       }
       if (g.tick % 1200 === 0 && [8, 12, 16].includes(g.tick / 1200)) {
@@ -366,6 +375,25 @@ if (!isMainThread) {
       const keys = Object.keys(by).sort();
       if (!keys.length) continue;
       console.log(`  ${lvl}: ` + keys.map((k) => `${k} trained ${by[k].tr}/${by[k].n10} (${pct(by[k].tr, by[k].n10)}), value ${pct(by[k].val, by[k].army)}${k.startsWith('forge') ? `, anchorings ${by[k].anchors}` : ''}`).join('; '));
+    }
+  }
+  if (tech === 'deep' && !hashMode) {
+    // siege units (docs/ADVANCED.md 11.3 row M6): per level and pairing, the seat-games reaching 12 minutes in which
+    // the seat trained a siege unit, their share of its army value (minute samples from 6:00), shells and pods
+    // landed, Heliostat unfoldings
+    console.log('\nsiege units (Normal and Hard seats; trained in seat-games reaching 12 min; share of army value from 6:00):');
+    const pct = (x, n) => `${Math.round((x * 100) / Math.max(1, n))} %`;
+    for (const lvl of ['normal', 'hard']) {
+      const by = {};
+      for (const r of results) for (const a of r.adopt) {
+        if (a.level !== lvl || !a.foe) continue;
+        const B = (by[`${a.fac} vs ${a.foe}`] ||= { n12: 0, tr: 0, val: 0, army: 0, lands: 0, unfolds: 0 });
+        if (r.ticks >= 12 * 1200) { B.n12++; if (a.util.siege) B.tr++; }
+        B.val += a.util.sval; B.army += a.util.army; B.lands += a.util.lands; B.unfolds += a.util.unfolds;
+      }
+      const keys = Object.keys(by).sort();
+      if (!keys.length) continue;
+      console.log(`  ${lvl}: ` + keys.map((k) => `${k} trained ${by[k].tr}/${by[k].n12} (${pct(by[k].tr, by[k].n12)}), value ${pct(by[k].val, by[k].army)}, ${k.startsWith('lumen') ? `unfoldings ${by[k].unfolds}` : `landed ${by[k].lands}`}`).join('; '));
     }
   }
   if (!hashMode) console.log(`\n${Math.round(totalMs)} ms total, ${Math.round((totalTicks / Math.max(1, totalMs)) * 1000 / 20)}x real time, worst minute ${worst.toFixed(2)} ms per tick`);

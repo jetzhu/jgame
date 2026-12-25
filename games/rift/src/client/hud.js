@@ -61,7 +61,7 @@ export const DESC = {
   t_burr: 'Deep Tier. Quick beast that flicks hooked burrs at ground and air units, slowing them. Regenerates.',
   l_carillon: 'Deep Tier. Squat bell walker: every hit rings out round it, striking every enemy ground unit nearby.',
   // Deep Tier siege units (4.1-4.3, milestone M6)
-  f_breaker: 'Deep Tier. Slow mortar plant: shells land where the target stood, wrecking structures from 10 tiles. No anti-air.',
+  f_breaker: 'Deep Tier. Slow mortar carriage: shells land where the target stood, wrecking structures from 10 tiles. No anti-air.',
   t_sower: 'Deep Tier. Siege beast: seed pods grow brambles that grind units and stone. No anti-air. Regenerates.',
   l_helio: 'Deep Tier. Crystal walker with only a glint folded. Unfold (D) to beam structures from 11 tiles.',
   l_helio_d: 'Deep Tier. Unfolded Heliostat: a long beam that breaks structures, from 4 to 11 tiles. It cannot move; Fold (D).',

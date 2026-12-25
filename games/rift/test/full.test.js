@@ -1,6 +1,6 @@
 // Base Autonomy, level 3 Full and the Surplus switch (docs/AUTOMATION.md 5.2-5.7, 7.1-7.3, 8.5, phase A4): the Full
 // layer for every faction in Classic and Deep Tier, the seat-wide tech count (never a duplicate lab or tech producer,
-// never a main building or tier-3 structure), limited research at your labs, the 40-supply army, Keep, Reinforce and
+// never a main building; a tier-3 structure only in Deep Tier, M6), limited research at your labs, the 40-supply army, Keep, Reinforce and
 // Attack waves (only surplus units, only to seen bases), level changes down from Full, ledger invariants, hash safety
 // and the texts.
 import test from 'node:test';
@@ -589,7 +589,9 @@ test('Full lowered to Defend (A4 review): research the base started is yours, an
   assert.equal(u.gov, h.id, 'it joins the garrison');
 });
 
-for (const [fac, foe, raider, n, want] of [['forge', 'thorn', 't_wasp', 3, 'f_outrig'], ['lumen', 'thorn', 't_skitter', 6, 'l_cantor']]) {
+// M6 (BACKLOG, A4 review): a Thornkin base raided by Hawks trains a Burrback (its first one goes ahead of the Spitters
+// the flyers raised, ai.js fullFirst)
+for (const [fac, foe, raider, n, want] of [['forge', 'thorn', 't_wasp', 3, 'f_outrig'], ['lumen', 'thorn', 't_skitter', 6, 'l_cantor'], ['thorn', 'forge', 'f_hawk', 3, 't_burr']]) {
   test(`${fac} under repeated raids by ${raider} (A4 review): the base still builds its tech producer and trains a ${want}`, () => {
     const g = createGame({ seed: 3, map: 'duel', tech: 'deep', players: [{ name: 'P0', faction: fac }, { name: 'P1', faction: foe }] });
     g.rethrow = true;
@@ -607,7 +609,7 @@ for (const [fac, foe, raider, n, want] of [['forge', 'thorn', 't_wasp', 3, 'f_ou
       }
     }
     const have = (t) => g.ents.some((e) => !e.dead && e.owner === 0 && e.t === t);
-    const tp = { forge: 'f_foundry', lumen: 'l_resonator' }[fac];
+    const tp = { forge: 'f_foundry', lumen: 'l_resonator', thorn: 't_den' }[fac];
     assert.ok(have(tp), `a ${tp}`);
     const alive = g.ents.filter((e) => !e.dead && e.owner === 0 && (e.t === want || TYPES[e.t].mode && TYPES[e.t].mode.to === want)).length;
     assert.ok(made + alive >= 1, `${want}: ${made} trained, ${alive} alive`);
@@ -625,4 +627,29 @@ test('texts (A4 review): the Attack waves hint, research a base finished, a Thor
   assert.ok(on);
   assert.equal(on.tt, 2, 'a Skitter army gets both Thorn Spines');
   assert.match(govMessage(g, on), /2 Thorn Spines/);
+});
+
+test('M6 (AUTOMATION.md 9 row M6): in Deep Tier a Full base builds its tier-3 structure after 10:00 (just beyond a crowded area if need be) and trains its first siege unit ahead of line units when its army has room; never in Classic', () => {
+  for (const [fac, siege] of [['forge', 'f_breaker'], ['lumen', null]]) {
+    const { g, h } = fullMain(fac, { tech: 'deep' });
+    const t3 = FACTIONS[fac].t3;
+    let at = 0;
+    while (g.tick < 12 * 60 * TPS && !at) { step(g); if (g.ents.some((e) => !e.dead && e.owner === 0 && e.t === t3)) at = g.tick; }
+    assert.ok(at >= GOV.t3At, `${fac}: the ${t3} placed after 10:00 (${at / TPS} s)`);
+    const site = g.ents.find((e) => e.owner === 0 && e.t === t3);
+    while (!site.done && !site.dead && g.tick < 14 * 60 * TPS) step(g);
+    assert.ok(site.done, `${fac}: the ${t3} finished`);
+    // losses: 8 supply of the army dies, the base refills it
+    let freed = 0;
+    for (const u of armyOf(g, h)) if (freed < 8) { freed += TYPES[u.t].supply; _test.kill(g, u, -1); }
+    _test.recount(g);
+    const made = new Set();
+    const t0 = g.tick;
+    while (g.tick < t0 + 90 * TPS) { step(g); for (const e of g.events) if (e.k === 'trained' && e.owner === 0) made.add(e.t); }
+    if (siege) assert.ok(made.has(siege), `${fac}: a ${siege} among ${[...made]}`);
+    else assert.ok(![...made].some((t) => t.startsWith('l_helio')), 'a Full Lumen base never trains a Heliostat (unfolding is the player\'s decision)');
+  }
+  const { g } = fullMain('forge');
+  while (g.tick < 13 * 60 * TPS) step(g);
+  assert.ok(!g.ents.some((e) => e.owner === 0 && e.t === FACTIONS.forge.t3), 'Classic: no tier-3 structure');
 });

@@ -61,6 +61,7 @@ export function nowText(game, b) {
     case 'tower': return `Building ${an(N || TYPES[F.tower].name)}`;
     case 'nospotp': return `No room for ${an(N || TYPES[PRODUCER[fac]].name)} in the base area`;
     case 'nospott': return `${g.lv >= 3 ? 'Army' : 'Garrison'} full · no room for ${an(N || TYPES[F.tower].name)} in the base area`;
+    case 't3w': return `Waiting: flux for ${an(N || 'the tier-3 structure')}`;
     case 'fluxw': return `Waiting: flux for the ${g.lv >= 3 ? 'army' : 'garrison'}`;
     case 'funds': return `Waiting: funds ${fmt(g.sa)}/${fmt(g.sb)} ore`;
     case 'needs': return 'Needs workers or funds: send workers here, Take spare workers, or Add funds';

@@ -1868,7 +1868,7 @@ function fullSpend(game, pl, b, P, B, E) {
   for (const l of P.labs) if (l.res) busyLabs++;
   let upSum = 0;
   for (const k in pl.up) upSum += pl.up[k];
-  const sig = `${B.bld.length}:${B.bld.filter((e) => e.done).length}:${as}:${P.labs.length}:${busyLabs}:${upSum}:${g.hit}:${g.mem.pend.length}:${!!P.have[F.lab]}:${hasTech(game, seat, TYPES[F.tower].req)}:${hasTech(game, seat, TYPES[F.lab].req)}`;
+  const sig = `${B.bld.length}:${B.bld.filter((e) => e.done).length}:${as}:${P.labs.length}:${busyLabs}:${upSum}:${g.hit}:${g.mem.pend.length}:${!!P.have[F.lab]}:${hasTech(game, seat, TYPES[F.tower].req)}:${hasTech(game, seat, TYPES[F.lab].req)}${t3Due(game, F) ? ':t3' : ''}`;
   if (g.fs && g.fs === sig && !E.atBase) { res.full = true; res.noTower = g.fnt || ''; return res; }
   g.fs = '';
   // the computer's placement and army production on this base (7.1 seams), the army capped at 40 supply
@@ -1961,12 +1961,32 @@ function fullSpend(game, pl, b, P, B, E) {
     }
   }
   // 5b. (Deep Tier M6) the seat's tier-3 structure, once, if the seat has none: after 10:00 (Normal's time), once the
-  // lab and the tech producer stand and the base's army is full or every producer is busy, when the base can pay it
-  // without saving; it opens the siege unit and level III research
+  // lab and the tech producer stand and the base's army is full or every producer is busy; it opens the siege unit
+  // and level III research. A base whose army is full saves for it ahead of research and the second tower (else its
+  // research takes every flux it earns and the structure never comes: Thornkin and Lumen bases had none at 16:00); a
+  // base still training pays it only without saving
   const t3 = F.t3;
   if (t3 && game.tech === 'deep' && !E.atBase && !P.have[t3] && game.tick >= GOV.t3At && P.have[lab] && P.have[tp] && as >= GOV.garrison
-    && (armyFull || (prods.length && prods.every((p) => p.queue.length))) && hasTech(game, seat, TYPES[t3].req)
-    && view.ore >= TYPES[t3].cost.ore + 50 && view.flux >= TYPES[t3].cost.flux && build(t3, 'tech')) return res;
+    && (armyFull || (prods.length && prods.every((p) => p.queue.length))) && hasTech(game, seat, TYPES[t3].req)) {
+    const T3 = TYPES[t3];
+    if (view.ore >= T3.cost.ore + 50 && view.flux >= T3.cost.flux) {
+      const pf = ctx.m.pfail;
+      if (build(t3, 'tech')) return res;
+      // a base crowded with its producers: up to 3 tiles beyond the area, as for supply (a Lumen base had no spot;
+      // the placement's 3 s back-off after the first failure is not applied to this second look)
+      ctx.m.pfail = pf;
+      const area = ctx.area;
+      ctx.area = areaFilter(b, 3);
+      const ok = build(t3, 'tech');
+      ctx.area = area;
+      if (ok) return res;
+    }
+    else if (armyFull) {
+      if (view.ore < T3.cost.ore + 50) E.wait(T3.cost.ore + 50);
+      else status(g, 't3w', 0, 0, t3);
+      res.done = true; return res;
+    }
+  }
   // 6. the second tower once enemies were seen in the area (at once for a close-combat army)
   if (!tFail && towers < wantT && tReady && !E.atBase) { if (build(tT, 'tower')) return res; tFail = true; }
   if (tFail) res.noTower = tT;
@@ -1978,6 +1998,9 @@ function fullSpend(game, pl, b, P, B, E) {
   if (res.full) { g.fs = sig; g.fnt = res.noTower; } // remembered for the early return above
   return res;
 }
+
+/** (Deep Tier M6) the time for a Full base's tier-3 structure has come (step 5b): a complete base looks again */
+const t3Due = (game, F) => !!F.t3 && game.tech === 'deep' && game.tick >= GOV.t3At;
 
 /**
  * The producer Full adds (5.2): the one whose units the base's mix wants most per producer it already has (ai.js

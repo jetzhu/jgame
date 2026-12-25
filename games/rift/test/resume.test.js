@@ -137,6 +137,28 @@ test('a Deep Tier game with form switches in its log rebuilds to the same hash (
   assert.equal(hashGame(r.session.game), hashGame(s.game));
 });
 
+test('a Deep Tier game saved with shells in flight and brambles growing rebuilds to the same hash (M6)', async () => {
+  // game.hits and game.zones are rebuilt from the log alone; the save is taken while both are non-empty
+  const setup = { ...skirmish(), tech: 'deep', players: [{ name: 'A', faction: 'thorn', team: 0 }, { name: 'B', faction: 'forge', team: 1 }] };
+  const s = new LocalSession(setup, 0);
+  let both = 0;
+  for (let i = 0; i < 400 && !both; i++) {
+    const hb = s.game.ents.find((e) => !e.dead && e.owner === 0 && e.t === 't_hub');
+    const tx = Math.floor(hb.x / 256) + 5, ty = Math.floor(hb.y / 256) + 5;
+    if (i === 5) { s.system({ t: 'spawn', seat: 0, type: 't_sower', n: 3, tx, ty }); s.system({ t: 'spawn', seat: 1, type: 'f_rifle', n: 4, tx: tx + 6, ty }); }
+    if (i === 10) s.send({ t: 'attack', ids: s.game.ents.filter((e) => e.t === 't_sower').map((e) => e.id), x: (tx + 6) * 256, y: ty * 256 });
+    s.tick();
+    if (s.game.hits.length && s.game.zones.length) both = s.game.tick;
+  }
+  assert.ok(both, 'a save with a pod in flight and a bramble growing');
+  const rep = JSON.parse(JSON.stringify(s.snapshot()));
+  const r = await LocalSession.resume(rep, () => {}, { slice: 0 });
+  assert.ok(r.ok, `resume failed: ${r.reason}`);
+  assert.equal(hashGame(r.session.game), hashGame(s.game));
+  assert.deepEqual(r.session.game.hits, s.game.hits);
+  assert.deepEqual(r.session.game.zones, s.game.zones);
+});
+
 test('resume in slices (the browser path) gives the same game', async () => {
   const s = played(skirmish(), 600);
   const rep = JSON.parse(JSON.stringify(s.snapshot()));

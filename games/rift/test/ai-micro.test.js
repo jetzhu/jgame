@@ -503,8 +503,10 @@ test('Hard plays as recorded (Deep Tier M2, Classic and Deep Tier): later milest
     // nothing to take; Lumen wins at 9:14), and for the M4 completeness pass (Hard focuses support casters three times
     // as hard, BALANCE.md 14: Lumen wins at 9:04), and for the M4 review (Hard's tactics leave casters and their casts
     // alone, no two casts on one area, BALANCE.md 14.2: Lumen wins at 9:03). The first hash is M2's. Unchanged by M5:
-    // Hard Thornkin fields no light melee unit and no flyer here, so neither side trains its utility unit
-    [{ seed: 37, map: 'crossing', tech: 'deep', players: tl }, 12, [3615765132, 2950635490, 2167897057, 78893266]],
+    // Hard Thornkin fields no light melee unit and no flyer here, so neither side trains its utility unit. Re-recorded
+    // for M6 (Hard's 3 s cast spacing, BALANCE.md 17): the first three checkpoints (to 6:00, before any cast) are
+    // M4's; Lumen casts Shatter Tone from 7:45 as before and wins at 9:15
+    [{ seed: 37, map: 'crossing', tech: 'deep', players: tl }, 12, [3615765132, 2950635490, 2167897057, 1818461839]],
   ];
   for (const [setupDef, min, want] of cases) {
     const g = createGame(setupDef);
@@ -525,10 +527,14 @@ test('Normal plays a Deep Tier game as recorded (M3: tier-3 structure, W/A III, 
   // checkpoints (to 10:00) are M4's; Forge trains a Jackrig against the Thornkin Wasps at 11:55 and it anchors
   // at 13:46. Re-recorded for the M5 review (the Jackrig reacts to flyers within 10 tiles, not 12): the first six
   // checkpoints (to 12:00) are M5's; the Jackrig anchors at 13:50 and 14:35 for Wasps passing by and packs after them.
+  // Re-recorded for M6 (siege, BALANCE.md 17): the first four checkpoints (to 8:00) are M5's; at 8:11 Forge builds
+  // a Foundry where it built an Airstrip (the Breaker's weight counts for its producer once tier 3 is open), Thornkin
+  // finishes its Taproot at 11:00 and trains Sowers at 14:08 and 15:45, Forge its Crane Hall at 13:29 and a Breaker
+  // at 14:42.
   // Re-record only with an intended change to Deep Tier content or to the computer's Deep Tier play, and say so in
   // docs/BALANCE.md.
   const setupDef = { seed: 2, map: 'crossing', tech: 'deep', players: [{ faction: 'thorn', ai: 'normal' }, { faction: 'forge', ai: 'normal' }] };
-  const want = [1114185665, 1534461777, 3824474605, 2410435664, 815427774, 878654634, 1396017395, 1507141030];
+  const want = [1114185665, 1534461777, 3824474605, 2410435664, 4140195597, 1963317644, 1835147160, 2448650219];
   const g = createGame(setupDef);
   const got = [];
   while (!g.over && g.tick < 16 * MIN) { step(g); if (g.tick % (2 * MIN) === 0) got.push(hashGame(g)); }

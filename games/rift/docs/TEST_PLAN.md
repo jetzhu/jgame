@@ -951,6 +951,76 @@ scripts first):
   timed out once at step 15 (a tap on an Engineer while the host ran at load 5) and passed 3 of 3 times run alone
   (`ONLY='tutorial played by touch'`); it touches no Autonomy code.
 
+**M6 results (2026-12-24),** siege (`ADVANCED.md` 3.3, 3.6, 3.7, 3.9, 3.10, 4.1-4.3, 7.1, 7.2, 8.4; `AUTOMATION.md`
+2.2 and 9 row M6; `BALANCE.md` 17), the pre-M6 tree **`4eb98d4`** (an export) against the final code:
+
+- **Classic identical:** the four `aimatch --hash` commands above (362 games) print byte-identical files (`cmp`:
+  Normal 144, Hard 144, Easy vs Hard 72, 8 players 2), recorded before any M6 change and run again on the final code;
+  the 26 Chapter 1 battles print the same text and `campaignsim odds '^6\.(3a|4a|5a)$' --seeds 2` the same table.
+  Recorded hashes in `scenario.test.js` and every Classic case of `ai-micro.test.js` unchanged. Re-recorded on purpose
+  (`BALANCE.md` 17): the Normal Deep Tier game (its first four checkpoints, to 8:00, are M5's) and the Hard Deep Tier
+  Thornkin-Lumen game (its first three, to 6:00).
+- **New tests:** `siege.test.js` (19): the roster and research slots; a delayed hit lands at its tick with damage
+  worked out at landing (full within 0.4 tile, half to the edge, workers half, credit to a dead shooter's owner); Fast
+  Fuses; Shaken stops repair for 5 s; Engineer guard skips a Shaken ward; brambles tick, slow, Shake structures and
+  last 9 s with Deep Roots; **zone order-independence** (the same zones planted in the opposite order give the same
+  state and hash); the 12-zone cap (oldest goes) and pathing through brambles; hashing only while hits or zones
+  exist; **minimum range for every order kind** (attack, attack-move, hold, patrol, guard, smart and the deployed
+  form: no shot is ever fired with an edge gap below the minimum); a deployed Heliostat drops an attack inside its
+  dead zone; Unfold and Swift Unfolding; **siege on patrol never chases** and **the Heliostat patrols folded**; **Hard's
+  dodge** (nothing before 12 ticks, at most half the units under a marker, nearest the edge first, each marker once)
+  and its brambles rule (it ignores its own team's markers and steps out of enemy brambles it stands in); the vision
+  limit holds by construction (only units under a marker move, and `dodge` still asks `seenBySeat` of the marker's
+  point, so a marker in fog is never read); the tower line (3 Breakers against 4
+  turrets and 2 Engineers, inside 30 s, no damage taken); the Heliostat's card. `determinism.test.js`: a siege fight
+  (shells, pods, brambles, Shaken, the unfolded beam) replays identically with integer state; `resume.test.js`: a save
+  with a pod in flight and a bramble growing rebuilds to the same hash and the same `hits` and `zones`;
+  `full.test.js`: a Thornkin base raided by Hawks trains a Burrback, and a Full base builds its tier-3 structure after
+  10:00 and trains a Breaker when its army has room (never a Heliostat; nothing in Classic); card slots, the blast
+  list, palette (brambles and Shaken). **`npm test` 870 of 870; `tools/check.sh` passes** (chess 34, horde 34, jcode
+  176, rift 870, stun 3).
+- **e2e** (`ONLY='^siege by|touch: siege' npm run e2e`, 5 steps, all pass): mouse and keyboard (slot 4 Unfold with
+  D, hovering shows the unfolded reach, D unfolds both Heliostats, the button reads Fold, a right-click move folds
+  them first, an enemy shell marker is drawn) and touch on a phone in both orientations and an iPad (the 44 px
+  button, a hold explains and shows the reach without switching, one tap unfolds, one tap folds).
+- **Labs** (`scripts/siegelab.mjs`, seeds 1-12): **open ground** (4 siege units, the Heliostats unfolded, against an
+  equal-value army of each faction's line units, Hard tactics on both sides): the siege side won 0 of 108 runs (gate:
+  no siege unit beats an equal-value mobile army). **Tower line** (3 siege units of each faction against 4 towers of
+  each faction 3 tiles apart, 2 workers repairing): the line fell in 108 of 108 runs, 22.6-29.3 s (Breakers 23.3-27.4,
+  Sowers 22.6-28.6, Heliostats 23.3-29.3), and no siege unit took a hit (all from outside the towers' reach).
+  **Dodge rate** (3 Breakers shelling 8 held units for 12 s, Hard's dodge passes on and off): with dodging 10 % of the
+  Riflemen, 7 % of the Spitters and 37 % of the Lancers under a marker were out of it when it landed, and the damage
+  taken halved (2,400 against 4,800, 4,080 against 8,160, 4,956 against 7,284); with Fast Fuses (0.75 s) none
+  (designed: 7.2).
+- **Balance gates** (`BALANCE.md` 17): Normal vs Normal 57, 49, 50 % (met; Glass Verge Thornkin-Lumen 42 % over 96
+  games, met); Hard vs Hard 44, 65, 44 %, 3 of 18 cells outside 30-70 % (met) after `siegeLate` and the 3 s cast
+  spacing (Hard's cast-share gate 45 %, it casts 47 %); Tallow Drift Thornkin-Lumen 25 % the one named cell left;
+  Hard vs Normal 94, 88, 88 % (met); Easy vs Normal 2-210 (4) and Easy vs Hard 1-212 (3), as in M5 (met); timeouts 1
+  and 1 (M5 9 and 5); games over 14 minutes shorter (Normal 16:04 against 16:47, Hard 16:09 against 16:22); tier-3
+  adoption W/A III 88 % and 59 % (gate 50 %).
+- **Autonomy:** raid lab (`raidlab.mjs --maps duel,crossing,folds --seeds 1-24`) 625 of 648 in Deep Tier and in
+  Classic, as before. Full labs (`fulllab.mjs`, 36 runs each): cap 36 of 36 in Deep Tier and Classic; fair 96 % in
+  Deep Tier (95, 97, 96 % per faction) and 99 % in Classic (gate 70-100 %); abuse (3 Full bases on Attack waves,
+  scouted, Deep Tier) never won against Hard or Normal (36 of 36 each; gates 80 and 60 %); never a main building,
+  duplicate tech structure, second tier-3 structure or capital, no `err`, no governor error.
+- **Performance** (CPU time, interleaved, `stress.mjs --no-prof --runs 3`, three rounds, host load 2.6-3.5 with other
+  work; the first run of each set is about 1.6 times the others, V8 warming up, so the median is read). Forced
+  clash, Classic old against new (the same games): medians 3.281/3.374, 3.184/3.290, 3.337/2.111 ms (noise). **The
+  M6 weighted roster** (`--roster deep --casters 2 --utility 3 --siege 3`: 3 siege units per seat behind the army,
+  the Heliostats unfolded; 3.3 shells in flight and 10.7 zones alive per tick) 3.907/3.855/3.725 ms, **+12 to +19 %
+  over Classic** in the same rounds, against the M5 weighted roster's 3.925/3.692/3.069 (+14 to +18 %): siege adds
+  0-5 %, inside the noise; the clash gate stays information until M7 (`BACKLOG.md`). **8 Hard computers** on Cinder
+  Saltire, first 10 minutes, seeds 1-2, two rounds (wall ms per tick, average): Deep Tier 1.21/1.01 and 0.99/0.97
+  (mean 1.05) against Classic 1.11/0.74, 1.07/1.05, 1.15/0.91 and 0.99/0.94 (new and old, the same games; mean 1.00):
+  **+5 %** (gate 15 %); the pre-M6 Deep Tier 1.12/1.10 and 1.12/1.08 in the same rounds (M6 not slower). Worst
+  minute: Deep Tier 1.45-2.29 ms against Classic 1.34-2.40 (gate +20 %). **Met.**
+- **`npm run shots`** (ms per frame, the pre-M6 build and the M6 build interleaved, a host at load 3-4):
+  `game8-classic` 5.28, 5.54, 5.90, 5.72, 6.05 old against 5.66, 5.89, 5.64, 5.68, 5.34 new (means 5.70 and 5.64:
+  the same); `units` 1.81/1.78 against 1.98/1.67, `utility` 0.90/0.88 against 0.89/1.10 (noise). `battle` and `far`
+  spawn every unit type, so they now include the siege units with their shells and brambles: 4.13/4.40 → 8.84/6.69
+  and 1.56/1.68 → 1.93/2.42. The new scenes: `siege` 0.91/0.74, `siege-far` 1.66/1.45, `siege-live` 1.41/1.05;
+  sprite caches 7-15 MB. Markers and brambles read at far zoom (gallery `siege-far`).
+
 ## Manual checklist (before a release with UI changes)
 
 1. Skirmish on each map against 1–7 computer players (on an 8-player map at phone width too: 8 short rows, teams 1–8,

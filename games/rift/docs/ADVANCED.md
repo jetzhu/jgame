@@ -545,7 +545,7 @@ f_outrig_d: u({ name: 'Jackrig (anchored)', faction: 'forge', hp: 200, armor: 2,
   zoom.
 
 #### Breaker (siege, tier 3): Foundry, needs the Crane Hall
-*A slow-walking mortar plant that throws drill-charge shells: the Corps' own ore-breaking charges, pointed at walls.*
+*A slow mortar carriage that throws drill-charge shells: the Corps' own ore-breaking charges, pointed at walls.*
 ```js
 f_breaker: u({ name: 'Breaker', faction: 'forge', hp: 220, armor: 1, cost: { ore: 200, flux: 150 }, supply: 4, time: 40,
   speed: 2.0, radius: 0.6, sight: 11, tags: ['armored', 'mech'], req: ['f_crane'], hotkey: 'B',
@@ -560,7 +560,8 @@ f_breaker: u({ name: 'Breaker', faction: 'forge', hp: 220, armor: 1, cost: { ore
 - **Against units:** 7.5 dps if the target stands still, nothing if it keeps moving.
 - **Sight 11** covers its whole reach, so it fires on what it sees by itself (2.3).
 - **Countered by:** anything fast inside 3 tiles, air (no anti-air), moving out of the marker, Heliostats (11).
-- **Reads as:** a squat two-legged plant with a fat vertical mortar tube. Shells are visible `lob` arcs with a landing
+- **Reads as:** a squat four-wheeled mortar carriage with a fat vertical mortar tube and a shell rack (as built in M6:
+  the planned two-legged plant read like the Walker at game zoom). Shells are visible `lob` arcs with a landing
   marker.
 
 #### Dockbarge (pinnacle, air capital): Crane Hall
@@ -1306,7 +1307,7 @@ host that is several hours per run. Budget 2-4 runs per content milestone.
 | **M1. Refactors, no behaviour change** (M-L) | `e.T`/`game.eff`, `speedOf`, `armorOf`, `rangeOf`; generalised `bonus` (+ `shotOn` mirror); `weapon.min` with `inMin` checks (inert); conditional-hash helpers; generalised `UPGRADES` (w/a unchanged), `canResearch` with `at`/`faction`/`req`; `hasTech('@key')`; `castBlock` skeleton; `setup.tech` in sim, server (`tech` message, `roomInfo`, `onStart`, header) and client (control hidden); AI `tier` tune key and derived tier, `trainBlock`, research fixes, `U.weapon` guards, `close` flag (inert); research slots 0..n (client) | yes | **identical** (`scenario.test.js:37`, `ai-micro.test.js:182`) | `data.test` learns the new shapes (bonus keys, upgrade table); `rooms.test` for the tech message | recorded hashes equal; `aimatch --hash` equal on 6 maps × 4 seeds; Classic performance within ± 5 % |
 | **M2. Hard close-range tactics** (S-M) | melee target choice in `tactics()` (BACKLOG) | yes | re-record Hard | `ai-micro` cases for melee | Hard vs Hard Thornkin pairings within 30-70 % on totals; Hard vs Normal unchanged or better; Deepbriar `campaignsim` rows re-run and recorded (7.3) |
 | **M3. Tier 3 and research** (M) | Crane Hall (trains nothing yet), Taproot, Lens Garden; w3/a3; research for existing units (Long Barrels, Afterburners, Wing Membranes, Bark Hide, Resonant Shields, Skysail Facets); the Advanced build page; the Tech control shown as "Deep Tier (preview)" | yes | Classic identical; Deep recorded | data (reachability through research), card-slots (build pages), research tests, determinism script researches everything | standard gate in Deep; the AI researches w3/a3 in ≥ 50 % of games longer than 14 min |
-| **M4. Casters and abilities** (M-L) | energy; statuses (Slow, Braced, Rotted, Seared, Mend); `cast` command and order; auras; automatic abilities on cooldown; Fitter, Grafter, Cantor; Deep Chorus; card slots 4-6 and trait lines; touch two-step cast state; Normal and Hard casting rules with information limits | yes | Classic identical; Deep re-recorded | new `abilities.test.js` (castBlock reasons, smart-cast choice by distance then id, no double pick within a turn, `Object.hasOwn`, energy, cooldowns, queueing, re-check at cast time, events inside the step); combat (status maths, blast definition, Rotted repair, Seared lets repair through); card-slots for mixed and worker selections; gestures and input-mode tests; e2e mouse and touch cast | standard gate; casters trained in ≥ 60 % of Deep games reaching 10 min; Hard's aimed casts ≥ 60 % of the casts its casters could afford (1 + floor(energy earned / 75) per caster, from `aimatch -v`); Normal casts each spell ≥ 1 per game where its caster lives 2 minutes |
+| **M4. Casters and abilities** (M-L) | energy; statuses (Slow, Braced, Rotted, Seared, Mend); `cast` command and order; auras; automatic abilities on cooldown; Fitter, Grafter, Cantor; Deep Chorus; card slots 4-6 and trait lines; touch two-step cast state; Normal and Hard casting rules with information limits | yes | Classic identical; Deep re-recorded | new `abilities.test.js` (castBlock reasons, smart-cast choice by distance then id, no double pick within a turn, `Object.hasOwn`, energy, cooldowns, queueing, re-check at cast time, events inside the step); combat (status maths, blast definition, Rotted repair, Seared lets repair through); card-slots for mixed and worker selections; gestures and input-mode tests; e2e mouse and touch cast | standard gate; casters trained in ≥ 60 % of Deep games reaching 10 min; Hard's aimed casts ≥ 60 % (45 % since M6's 3 s cast spacing, `BALANCE.md` 17) of the casts its casters could afford (1 + floor(energy earned / 75) per caster, from `aimatch -v`); Normal casts each spell ≥ 1 per game where its caster lives 2 minutes |
 | **M5. Utility units** (S-M) | type swap and deployed-form behaviour; Jackrig (automatic switching), Burrback (Burrs), Carillon (Ring); Quick Anchors, Clinging Burrs | yes | Classic identical; Deep re-recorded | deploy and pack (supply, hp, `e.t` hash, pack-first keeps the queue, no push, no chase, no leash, Hold freezes the form), on-hit slow, nova falloff; AI idle loops skip deployed forms; unit-art | standard gate; Carillon trained in ≥ 40 % of Lumen-vs-Thornkin games reaching 10 min and ≤ 25 % of Lumen army value in any pairing |
 | **M6. Siege** (M) | delayed hits, zones, Shaken, worker half-damage; Breaker, Sower, Heliostat; Fast Fuses, Deep Roots, Swift Unfolding; Hard dodging | yes | Classic identical; Deep re-recorded | dodging delayed hits (reaction, half cap, vision), zone order-independence, minimum range for every order kind, a tower-line lab with Engineers repairing (3 siege units destroy a 4-turret line from outside its reach); an ai-micro lab measuring Hard's dodge rate | standard gate; timeouts below the baseline; games over 14 min shorter on average; no siege unit beats an equal-value mobile army in an open-ground lab; tier-3 adoption gate |
 | **M7. Pinnacles** (M) | Dockbarge (Field Dock, Broadside) at the Crane Hall, Rootmaw (Drain, Shed Thorns), Lodestar (Covering Light, Flare); air radius 1.0; `limit`; capital repair cap | yes | Classic identical; Deep re-recorded | capitals (air radius, separation, limit counted at command time, repair cap, Drain blocked by Seared, cover only when settled, cover hand-over at 0 shields, Broadside marker and dodge); a Rootmaw lab against Walkers and Lancers with drain and Shed Thorns on; `ai.test`: each faction's Hard trains every new unit at least once in 8 games (an M4 caster only in pairings where its aimed spell has a target, 7.1) and uses each manual ability | standard gate; pinnacles ≤ 40 % of army value at game end on average; when only one side builds a pinnacle, that side wins ≤ 75 %; 8-player and stress gates. After M7 the lobby default may switch (decision 10) |
@@ -1761,9 +1762,68 @@ host that is several hours per run. Budget 2-4 runs per content milestone.
   force, leaving Full takes two presses with an army; texts. A determinism and resume test with waves, Reinforce,
   research and three producers; hashes (650 games), Chapter 1, `campaignsim odds` and the raid lab identical, the Full
   labs as before (`TEST_PLAN.md` "A4 review fixes", `BALANCE.md` 16.1). Open for the user: the 8.4 peak reading.
-- Next: M6.
+- **M6 (2026-12-24): siege.** Built:
+  - *Sim and data:* the Breaker (`f_breaker`, Foundry, needs the Crane Hall: drill shells 10-tile reach, 3-tile dead
+    zone, 1.25 s flight, 1-tile blast, +60 against structures), the Sower (`t_sower`, Spawning Den, needs the Taproot:
+    seed pods 9 tiles, dead zone 3, 1.0 s flight, each grows a bramble patch) and the Heliostat (`l_helio`, Resonator,
+    needs the Lens Garden: folded a 3-tile glint; Unfold (3 s, never automatic; Fold 2 s) into `l_helio_d`, an
+    11-tile mirror beam with a 4-tile dead zone, +66 against structures), with the plan's numbers (4.1-4.3), `deep: 3`
+    and last in their producer's list; Fast Fuses (`f_fuses`, Armory: 0.75 s flight), Deep Roots (`t_roots`, Taproot:
+    brambles last 9 s instead of 6) and Swift Unfolding (`l_unfold`, Lens Garden: 1.5 s). Delayed hits (3.7;
+    `game.js` `lob`, `landHits`): `game.hits` records the point, landing tick and owner; damage is worked out per
+    victim at landing (full within 0.4 tile, half beyond, ground only, id order), credited to the owner even if the
+    shooter died. Ground zones (3.9; `plant`, `zoneStep`): `game.zones`, brambles 1.25-tile radius, 5 damage every
+    10 ticks ignoring armour, 10 to structures, 25 % slow, at most 12 per player (the oldest goes), applied
+    order-independently. The Shaken status (`e.shakeUntil`, 5 s, from any siege hit or bramble tick on a structure;
+    no repair), workers take half damage from delayed hits and zones (no light bonus). Minimum range for every order
+    kind (attack, attack-move, hold, patrol, guard and the deployed form): never a shot inside it. Hashing only while
+    hits or zones exist (`mixIf` for `shakeUntil`), so Classic hashes exactly as before.
+  - *Automation (`AUTOMATION.md` 9, M6 row):* siege on patrol and guard never chases (`auto.js` `SIEGE`,
+    `siegeFight`); the Heliostat patrols folded; Engineer auto-repair skips Shaken wards; Full builds the seat's
+    tier-3 structure, researches W/A III and trains Breakers and Sowers (never the Heliostat), and its first caster,
+    utility or siege unit goes ahead of line units once its army has 20 supply (`fullFirst`; Thornkin's Grafter and
+    Burrback, A4 review).
+  - *Computer players (7.1, 7.2):* `FX[f].siege`, weight 30 while it has fewer than wanted (one, three once it has
+    seen 2 enemy towers or an attack failed, at most 25 % of the army's supply); the Heliostat's forms
+    (`helioMode`); units step back from an enemy inside their minimum range while reloading; Hard dodges (`dodge`:
+    damaging markers its units see, 12-tick reaction on the think cadence, at most half, nearest the edge first) and
+    researches the siege research once it owns the unit. Hard changes measured in this milestone (`BALANCE.md` 17):
+    no siege before W/A III is under way (`siegeLate`) and one aimed cast per seat every 3 s (`castGap`).
+  - *Client:* art for the Breaker (a squat four-wheeled mortar carriage), the Sower (a six-legged beast with a seed pod
+    and a bone flail), the Heliostat folded (a closed bud of six pearl petals on four legs) and unfolded (the petals
+    open into a ring of mirrors on planted legs); shells and pods that fly the exact
+    flight time, landing bursts, the beam; markers for hits in flight (dashed rings for enemy fire, solid for yours,
+    filling as they come; drawn over units and at far zoom; `src/client/siege.js`); cached bramble tangles with a
+    dashed edge; Shaken cracks on structures; the dead-zone ring of a selected siege unit; "Your workers are under a
+    marker" (every 30 s at most); the Unfold/Fold slot (D, mouse, keyboard and touch, the form's picture); sounds;
+    How to play (unit reference, a Siege units paragraph, the Unfold/Fold row); gallery scenes `siege`, `siege-far`,
+    `siege-live`.
+  - *Tooling:* `aimatch` siege table; `stress.mjs --siege N` (the weighted M6 run is `--casters 2 --utility 3 --siege
+    3`); `scripts/siegelab.mjs` (open ground, tower line, dodge rate).
+  - *Tests:* `siege.test.js` (19: delayed hits, falloff and workers, credit, Fast Fuses, Shaken and repair, brambles
+    and Deep Roots, order independence, the zone cap, hashing, minimum range for every order kind, the deployed
+    drop, Unfold and Swift Unfolding, patrol rules for siege, Hard's dodge, dodging brambles, the tower line, the
+    Heliostat's card), a siege determinism fight, a resume with shells in flight and brambles growing, two Full
+    tests, card slots, palette; e2e "siege by keyboard and mouse" and "touch: siege" on a phone (both orientations)
+    and an iPad.
+  - *Gates* (`BALANCE.md` 17, `TEST_PLAN.md` "M6 results"): Classic identical to `4eb98d4` (362 `aimatch --hash`
+    games, 26 Chapter 1 battles, `campaignsim odds`); Normal 57, 49, 50 % (met; 1 cell outside 35-65 %; Glass Verge
+    Thornkin-Lumen, the open M5 item, met at 42 % over 96 games); Hard vs Hard 44, 65, 44 % with 3 of 18 cells
+    outside 30-70 % (met; gate 5) after the two Hard changes; the named small-map Hard Thornkin item: 4 of its 5 cells
+    back inside, **Tallow Drift Thornkin-Lumen still 25 %**; Hard's cast-share gate lowered to 45 % (the user's M4
+    option; it casts 47 %); Hard vs Normal 94, 88, 88 % (met); Easy as in M5 (met); timeouts 1 and 1 (M5 9 and 5);
+    games over 14 minutes 43 s (Normal) and 13 s (Hard) shorter; tier-3 adoption W/A III 88 % Normal and 59 % Hard
+    (gate 50 %); no siege unit beats an equal-value mobile army in the open-ground lab (0 of 108 runs); the tower line
+    falls to 3 siege units in every run (22.6-29.3 s) with no hit taken; Hard's dodge rate measured (10-37 % of the
+    units under a 1.25 s marker, damage halved; 0 % against Fast Fuses, as designed); the raid lab and the Full labs
+    pass. A Normal Burrback rule against kiting armies was measured and not adopted (Thornkin 12 and 22 %).
+    Performance: 8 Hard computers +5 % over Classic (gate 15 %), worst minute within Classic's; the forced clash with
+    the M6 weighted roster +12 to +19 % (M5's +14 to +18 % in the same rounds; information until M7). Shots: Classic
+    scenes the same (`game8-classic` means 5.70 and 5.64 ms).
+  - *Names (13):* one web search per new name; no collision, no rename.
+- Next: M7.
 
-**Tooling added in M0-M5:** `aimatch --hash`; the `aimatch` caster and utility tables; `stress.mjs --casters` and
+**Tooling added in M0-M6:** `aimatch --hash`; the `aimatch` caster and utility tables; `stress.mjs --casters` and
 `--utility`; `aimatch --set` for `ABILITIES.x.y=`, `UPGRADES.x.y=` and
 `ZONES.x.y=`; `aimatch -v` prints casts per player, affordable casts per caster and units by type at minutes 8, 12
 and 16; `scripts/stress.mjs`; `npm run shots` gallery scenes for the new units, markers, zones and statuses, and a
@@ -1886,11 +1946,19 @@ Afterburners" for the Medivac; a common word, so it passes rule 4; "Thrust Vanes
 **Carapace III** (Thornkin's armour research, Carapace I-II before M3; "Carapace 1-3" on a swarm faction matches
 StarCraft's swarm armour research).
 
+**M6 name check (2026-12-24).** One web search per new name, each against well-known RTS and strategy games:
+**Breaker**, **Sower** and **Heliostat** (units), **Fast Fuses**, **Deep Roots** and **Swift Unfolding** (research),
+**Drill Shells**, **Seed Pods** and **Mirror Beam** (trait lines), **Brambles** (the Sower's zone) and **Shaken** (the
+status). No well-known game has a unit or ability of these names; the only hit for Heliostat is a small game-jam
+title on itch.io (not a unit). Near misses checked and kept: Tempest Rising has "drill pods" (a different unit and
+effect), Command & Conquer: Generals has a mirror-satellite Particle Cannon (a superweapon, not a unit's beam);
+brambles and "shaken" are common words used by many games for unrelated things. No rename.
+
 | Unit | One sentence | Why it is not a copy |
 |---|---|---|
 | **Fitter** | An infantry welder that mends machines on its own and bolts an area of allies into braced plate that halves blasts, at a speed cost | It heals machines only, on a cooldown, not people from energy, so it is not a medic. Blast-halving plate at a speed cost, cast by a crane-armed welder, is not a known kit |
 | **Jackrig** | A crane tractor that bolts its outrigger legs down into a ground-blind flak battery when flyers come | Not an air-to-ground transformer, not a walker that swaps anti-air ammo, not a siege tank: anchoring gives up all ground fire to gain anti-air. The crane rig is Forge's pump-lifting industry |
-| **Breaker** | A slow mortar walker whose drill-charge shells land after a visible flight; strong against structures, weak against moving units, with a dead zone and no deploy | Deliberately not a tracked tank that sieges into long-range splash against armies. Generic artillery in a two-legged mortar-plant shape, from Forge mining charges |
+| **Breaker** | A slow wheeled mortar carriage whose drill-charge shells land after a visible flight; strong against structures, weak against moving units, with a dead zone and no deploy | Deliberately not a tracked tank that sieges into long-range splash against armies. Generic artillery on a squat four-wheeled carriage with a shell rack (M6 art), from Forge mining charges |
 | **Dockbarge** | A flying repair-dock barge, built at a crane hall, that mends the machines below it, shoots ground only and calls one marked barrage | No teleport, no single big cannon shot, no launched or dropped units, not a zeppelin bomber, not built at the air producer. Its identity is the repair gantry, from the Long Haul fiction |
 | **Grafter** | A gardener-beast whose aura speeds regeneration and whose rotting sap softens armour and spoils repairs in an area | No root net, mind control, burrowing, pull, blinding cloud, larva injection or ground carpet. Armour-and-repair rot plus a regeneration aura is not a known kit |
 | **Burrback** | A quick burr-covered beast whose low-damage burrs stick and slow ground and air targets so the swarm can catch them | Not a spine-throwing serpent and not the swarm's ranged damage core (that stays the Spitter); no range upgrade, no burrow, no blink. Seed burrs come from the root-and-seed fiction |

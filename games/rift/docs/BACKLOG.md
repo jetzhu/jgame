@@ -2,7 +2,7 @@
 
 Known weaknesses to improve later. Newest first; move an item out when it is done.
 
-## Deep Tier (`docs/ADVANCED.md`; M0-M3 done 2026-12-22, automation A0 recorded, A1-A3 and M4 done 2026-12-23, M5 done 2026-12-24)
+## Deep Tier (`docs/ADVANCED.md`; M0-M3 done 2026-12-22, automation A0 recorded, A1-A3 and M4 done 2026-12-23, M5 and M6 done 2026-12-24)
 
 The foundations are in (tooling, effective types, generalised research and bonus damage, minimum range, the tech
 setting end to end); Classic plays and hashes exactly as before. M2 fixed Hard Thornkin (`BALANCE.md` 9), and A0
@@ -14,10 +14,28 @@ everyone as "Deep Tier (preview)" (`BALANCE.md` 10). Automation A1 added Patrol 
 abilities (Fitter, Grafter, Cantor; energy, statuses, the `cast` order, auras, Deep Chorus; `BALANCE.md` 14). M5
 added the utility units (Jackrig with Anchor and Pack, Burrback, Carillon; Quick Anchors, Clinging Burrs; patrol
 with deployed forms; `BALANCE.md` 15). A4 added Base Autonomy at level Full and the Surplus switch (`AUTOMATION.md`
-5.2, 9; `BALANCE.md` 16). Next: M6-M7 (content), then Chapter 2 of the campaign (`docs/CHAPTER2.md`, replaces M8).
-Open points from M0-M5 and A1-A4:
+5.2, 9; `BALANCE.md` 16). M6 added siege (Breaker, Sower, Heliostat with Unfold and Fold; delayed hits, brambles,
+Shaken, worker half-damage; Fast Fuses, Deep Roots, Swift Unfolding; Hard's dodging; `BALANCE.md` 17). Next: M7
+(pinnacles), then Chapter 2 of the campaign (`docs/CHAPTER2.md`, replaces M8).
+Open points from M0-M6 and A1-A4:
 
-- **Normal: Glass Verge Thornkin-Lumen is 3 points over the per-cell gate (M5).** 36 % over seeds 1-48, 13 points
+- **Siege plays a small part in computer games (M6).** Normal and Hard train their siege unit in about half the
+  games that reach 12 minutes, at 0-1 % of army value from 6:00 (`BALANCE.md` 17): it needs tier 3, and most games
+  end before it matters. The rule (one, up to 3 after seeing 2 towers or a failed attack) is the plan's; a bigger
+  share would need a computer that sieges a turtling base on purpose. Revisit with M7's pinnacles, which come at the
+  same time. A Full base never trains the Heliostat (nothing on a governed base would unfold it).
+- **Normal: the siege unit's weight counts for its producer before the unit can be made (M6).** Once tier 3 is
+  open, the Breaker's weight 30 adds to the Foundry's in the producer choice, so a Forge Normal may build its
+  Foundry where it built an Airstrip (the recorded Normal game in `ai-micro.test.js`, 8:11). Measured as part of the
+  Normal gate (`BALANCE.md` 17), not changed.
+- **Hard's dodge rate (M6, `scripts/siegelab.mjs dodge`).** Against three Breakers, Hard's dodging moves 10 % of the
+  Riflemen, 7 % of the Spitters and 37 % of the Lancers under a marker out before it lands (the half cap and a
+  12-21 tick reaction against a 1.25 s flight; slow units barely clear a 1.25-tile blast) and halves the damage taken
+  in 12 s; Fast Fuses (0.75 s) is never dodged, as designed (7.2).
+
+- **Normal: Glass Verge Thornkin-Lumen (M5): done in M6** without a rule change: 42 % over seeds 1-48 (gate met by
+  2 points; the Sower and the Heliostat moved it, `BALANCE.md` 17). Earlier record: 3 points over the per-cell gate
+  in M5. 36 % over seeds 1-48, 13 points
   further from 50 % than Classic's 51 % (gate 10; M4 42 %). Without the Carillon the same games give 42 %; on Tallow
   Drift the same pairing goes the other way with the Carillon (72 % against 66 % without). One Carillon per 15 supply
   of light melee brings both back but Normal then trains none, which fails the Carillon gate (`BALANCE.md` 15). Look
@@ -28,7 +46,9 @@ Open points from M0-M5 and A1-A4:
   they answer (`ai.js` `UTIL`), so M7's `ai.test` gate ("each Hard faction trains every new unit at least once in 8
   games") must count a utility unit only in pairings where it has work, as for casters (`ADVANCED.md` 7.1). No level
   uses the Burrback's ground role (slowing Lancers and Walkers so melee units catch them): the Hard version cost Hard
-  Thornkin 50-70 points against Forge (`BALANCE.md` 15); measure a Normal rule against kiting armies in M6 or M7.
+  Thornkin 50-70 points against Forge (`BALANCE.md` 15). M6 measured the same rule for Normal (one per 3 supply of
+  enemy ground units with 6 tiles of reach): Forge-Thornkin 88 % and Thornkin-Lumen 22 % (from 56 and 53 %), so it
+  was not adopted (`BALANCE.md` 17).
   Optionally measure leaving Wardens out of the Carillon's work (`foeSwarm`) for the Lumen mirror (1 Carillon loses
   to 3 Wardens at equal cost; 2 beat 5).
 - **Defend and the Jackrig (M5 review): done in A4.** A Defend or Full base never puts a Jackrig on guard (its guard
@@ -42,6 +62,9 @@ Open points from M0-M5 and A1-A4:
 - **Hard and the Carillon.** Hard trains a Carillon only against light melee units (as Normal), and Hard Thornkin
   trains no Skitters, so Hard Lumen never fields one against Hard Thornkin; it does against Normal Thornkin and in the
   Lumen mirror. If Hard Thornkin's mix gains Skitters (M6 retune), re-check the Hard Thornkin-Lumen cells.
+- **Performance, M6:** the forced clash with the M6 weighted roster (`stress.mjs --roster deep --casters 2 --utility
+  3 --siege 3`) is +12 to +19 % over Classic, M5's weighted roster +14 to +18 % in the same rounds (siege adds 0-5 %,
+  within noise); 8 Hard computers +5 % (`TEST_PLAN.md` "M6 results"). The items below stand for M7.
 - **Performance: the forced clash with the M5 weighted roster** (`stress.mjs --roster deep --casters 2 --utility 3`)
   is +18 to +25 % over Classic (gate 15 %; M4's weighted roster +12 to +20 % in the same rounds, so the utility units
   add 2-9 %); the sim's per-tick counters rise 7 %, the type objects keep the Classic hidden classes, and Classic is
@@ -50,6 +73,13 @@ Open points from M0-M5 and A1-A4:
   5 runs per round the M5 weighted roster is +9 to +25 % (median about +18 %), within noise of M4's weighted run, and
   its first run in a process is always about twice as slow as the rest (V8 recompiles `separate()`/`mobility()`
   while anchored units first appear); the gate's method should say whether that warm-up run counts.
+- **Hard vs Hard: one small-map cell left (M6).** M6 took the M4 option of a Hard cast spacing (one aimed cast per
+  seat every 3 s; 2 s left 4 of the 9 small-map cells outside) and lowered Hard's cast-share gate to 45 % (it casts
+  47 %): 3 of 18 cells outside 30-70 % (gate 5), and of the named small-map Hard Thornkin cells only **Tallow Drift
+  Thornkin-Lumen is still outside (25 %, from 10 %)** (`BALANCE.md` 17). The other two cells outside are Forge-Lumen
+  (Kettle Yard 71 %, Tallow Drift 75 %), as in M4-M5. Hard's Thornkin, Forge and Lumen beat each other in a circle on
+  Tallow Drift, so one faction number moves two cells in opposite directions; a pairing rule (what Hard Thornkin
+  trains against Lumen) is the next candidate. Earlier record:
 - **Casters: Hard vs Hard is one cell over the gate (6 of 18 outside 30-70 %, gate 5); the small-map cells are the
   named gate item of the M5/M6 retune.** M5 left every Hard vs Hard cell as it was (Hard trains no utility unit in
   those games) and measured two more candidates on Tallow Drift, Pale Ford and Ember Basin (`BALANCE.md` 15): Hard
@@ -95,9 +125,8 @@ Open points from M0-M5 and A1-A4:
   or machines for Rotsap, aimed spells only, none before an enemy army), Normal coarsely (the armoured tag, Weld's
   work, one caster before it sees an army): the strict rule broke Normal's Thornkin-Lumen balance (65 %), the coarse
   one Hard's (26 %). A finer scale (by value, by what the army fights right now) can follow with the M6/M7 mixes.
-- **Casters: Hard does not dodge yet.** By design (`ADVANCED.md` 7.2) Hard dodges only damaging markers (delayed
-  hits, brambles) and never a status spell, so none of M4's spells; the `dodge` tune key (in `AI_TUNE_KEYS`, Hard 1,
-  read by nothing yet) waits for M6, when the delayed hits (Breaker, Sower) and brambles arrive.
+- **Casters: Hard does not dodge status spells** (by design, `ADVANCED.md` 7.2). Since M6 it dodges delayed hits and
+  brambles (the `dodge` tune key, Hard 1; `ai.js` `dodge`).
 - **Casters: detection auras** (`AUTOMATION.md` 4) stay with C1 (cloak and detection), as that section says.
 - **Casters: Defend never trains them.** A Defend garrison trains from the producer's army mix, which has no caster
   weight at layers `'def'`, so a garrison has no healer; a caster you leave there still runs its automatic abilities
@@ -121,15 +150,19 @@ Open points from M0-M5 and A1-A4:
   (5.2); a governor scout could follow if players ask.
 - **Full: supply for Reinforce.** Units sent to you take your supply; the base builds supply for its own army only,
   and a crowded base says "No room for a Habitat in the base area" (supply goes at most 3 tiles beyond the area).
-- **Full: no tier-3 structures, research III or siege** until M6/M7 (`AUTOMATION.md` 9, rows M6 and M7: re-run the
-  strength gates then). Capital units do not exist yet; `gov3`'s tier 2 keeps tier-3 units out.
+- **Full: tier 3 since M6.** A Full base builds the seat's tier-3 structure (Deep Tier, after 10:00), researches
+  Weapons and Armor III and trains Breakers and Sowers (never the Heliostat); capitals stay out until M7 decides
+  (`AUTOMATION.md` 9 rows M6 and M7). The strength gates were re-run (`TEST_PLAN.md` "M6 results").
 - **Full: the fair lab is a lab.** `scripts/fulllab.mjs fair` caps the one-base Normal by cancelling army items over
   40 supply and counts research as army value; Lumen in Deep Tier is at 101 % of Normal (gate 70-100 % overall, 99 %).
   Two readings of 8.5 (A4 review): the gate is read on the total over the three factions (per faction 97-101 %, so a
   strict per-faction reading has Lumen Deep Tier 1 point over), and the labs run 36 games per mode (6 maps x 3
   factions x 2 seeds, 12 per faction) where 8.5 says "24 seeds". Both written in `AUTOMATION.md` 8.5; the user may pick
   the stricter ones.
-- **Full: Thornkin's Grafter and Burrback lose the Den to Spitters** (A4 review, root-caused). Both train at the
+- **Full: Thornkin's Grafter and Burrback lose the Den to Spitters: fixed in M6.** A Full base's first caster,
+  utility or siege unit its mix wants goes ahead of line units once its army has 20 supply (`ai.js` `fullFirst`); a
+  Thornkin base raided by Hawks now trains a Burrback (`full.test.js`). Without the 20-supply floor the rule starved
+  a raided base of Spitters (it lost its hub). Earlier record (A4 review, root-caused): Both train at the
   Spawning Den, and Normal's greedy mix rule (`ai.js` `trainArmy`: weight x (army + 10) - 100 x the unit's supply)
   never lets a weight-30 caster or utility unit beat Spitters whose weight the enemy's flyers raised to 135, at any
   army size up to the 40-supply cap. The Normal computer has the same rule but grows past 40 supply. Forge's Jackrig

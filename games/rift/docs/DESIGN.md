@@ -606,7 +606,8 @@ rules a human must follow. It is a layered, script-plus-rules AI (standard for R
   caster gets a plain move to the army's centre snapped to a 4-tile grid (re-issued when the point changes, or when it idles more than 3 tiles away), never
   attack-move: army orders pass casters over (`supportIssue`). Aimed casts (`lv.casts`): Normal (1) checks every
   2 s and casts at most once per 8 s, at 4 or more armed enemies in the area (Rotsap, Shatter Tone) or 4 own units
-  within reach of enemy blast weapons (Brace); Hard (2) checks every think and casts at the point covering the most
+  within reach of enemy blast weapons (Brace); Hard (2) checks every think (since M6 at most one cast per seat every 3 s,
+`lv.castGap`, `BALANCE.md` 17) and casts at the point covering the most
   value (Shatter Tone weighted to regeneration and shields, Rotsap to armour and machines, Brace where enemy blast
   weapons aim at its units), at 2 or more enemies worth 250 or 3 own units. Both see only what the fog shows them
   (every unit counted is inside the sight of one of their own units, the same formula as the client's fog, with

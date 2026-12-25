@@ -1195,3 +1195,132 @@ never set for a governed base). Waves now come home after 90 s without getting c
   killed the Hard workers and buildings, and the Full seat ended with one structure at 8:00. Never a main building,
   duplicate tech structure, tier-3 structure or capital in any of the 360 Full games; no `err`, no governor error.
 - **Raid lab** (Defend): 625 of 648 in Classic and Deep Tier, line for line as in 13 and 16.
+
+## 17. Siege (ADVANCED.md M6, 2026-12-24)
+
+M6 adds the siege units (Breaker, Sower, Heliostat and its unfolded form), delayed hits, brambles, the Shaken status,
+the research Fast Fuses, Deep Roots and Swift Unfolding, minimum range for every order kind and Hard's dodging, with
+the plan's numbers (`ADVANCED.md` 3.3, 3.6, 3.7, 3.9, 3.10, 4.1-4.3; no unit number was changed). Classic is unchanged: the 362
+`aimatch --hash` games, the 26 Chapter 1 battles and the `campaignsim odds` sample print the same text as the pre-M6
+tree `4eb98d4` (`TEST_PLAN.md` "M6 results"). Every run below is `--tech deep --maps two`, nice, `--jobs 2` or less,
+against the Classic baseline of section 8 and the M5 review's numbers (15.2, the same games as the pre-M6 tree: its
+Deep Tier hashes were unchanged through A4).
+
+**How the computer uses siege** (7.1, 7.2; `ai.js` "siege units"): once it plays tier 3 and can make its siege unit,
+one while the enemy shows fewer than 2 towers, up to 3 once its own units or structures have seen 2 or more enemy
+towers or one of its attacks failed, never more than 25 % of its army's supply (weight 30 while it has fewer). Normal
+unfolds a Heliostat when an attack has a structure in reach, Hard also for armed units when none is within 6 tiles,
+and folds it after 3 s with nothing in reach or with an enemy inside its 4-tile dead zone. Hard's units step back
+from an enemy inside their weapon's minimum range while they reload, and Hard dodges delayed hits and brambles
+(7.2: a marker its own units see, acted on once it has existed 12 ticks, at most half of its ground units under it,
+nearest the edge first, then back to their attack). Easy never (it plays Classic).
+
+**Gate: Normal vs Normal, final code** (`--all normal --mixed --maps two --seeds 1-24 --tech deep`, 864 games; Classic
+baseline of section 8 in brackets, M5 review after the slash):
+
+| Map | Forge vs Thornkin | Forge vs Lumen | Thornkin vs Lumen |
+|---|---|---|---|
+| Ember Basin | 27-21 **56 %** (67 / 52) | 21-26 (1) **45 %** (48 / 47) | 23-25 **48 %** (62 / 46) |
+| Ashen Crossing | 31-17 **65 %** (51 / 63) | 21-27 **44 %** (48 / 35) | 19-29 **40 %** (51 / 46) |
+| Kettle Yard | 29-19 **60 %** (42 / 58) | 18-30 **38 %** (21 / 35) | 29-19 **60 %** (58 / 52) |
+| Tallow Drift | 29-19 **60 %** (71 / 60) | 29-19 **60 %** (56 / 65) | 32-16 **67 %** (62 / 69) |
+| Pale Ford | 25-23 **52 %** (58 / 44) | 25-23 **52 %** (56 / 48) | 23-25 **48 %** (46 / 46) |
+| Glass Verge | 22-26 **46 %** (58 / 46) | 26-22 **54 %** (56 / 54) | 19-29 **40 %** (50 / 33) |
+| all six | 163-125 **57 %** (58 / 54) | 140-147 (1) **49 %** (48 / 47) | 145-143 **50 %** (55 / 49) |
+
+- Every pairing total inside 40-60 %, no winning total up by more than 2 points (Forge over Thornkin 57 % against the
+  baseline's 58 %). **Met.**
+- Cells outside 35-65 %: 1 (Tallow Drift Thornkin-Lumen 67 %; Ashen Crossing Forge-Thornkin is at 65 %); baseline 3.
+  **Met.** No cell newly outside 25-75 %. **Met.**
+- More than 10 points further from 50 % than the baseline at 48 games: Ashen Crossing Forge-Thornkin (65 %, 14
+  further). Its seeds 25-48, both seat orders: Forge 33-15; over seeds 1-48 **67 %** against Classic's 61 % (6 further;
+  met at 96 games, as in 15 and 15.2). **Glass Verge Thornkin-Lumen (the open M5 item, `BACKLOG.md`) is met:** 40 %
+  at 48 games (10 further, not more), seeds 25-48 21-27, over seeds 1-48 **42 %** against Classic's 51 % (8 further,
+  gate 10; M5 36 %). No rule was changed for it: the Sower and the Heliostat moved it.
+- **Timeouts 1 of 864** (M5 review 9). **Met** (below the baseline).
+- **Games over 14 minutes: 94, mean 16:04** against the M5 review's 89 games, mean 16:47 (43 s shorter). **Met.**
+  Mean length 11:53 (11:55).
+- **Tier-3 adoption** (games over 14 minutes): tier 3 95 %, W/A III 88 % (M5 review 92 % and 86 %; gate 50 %).
+  **Met.**
+- **Siege adoption** (the `aimatch` siege table, seeds 1-4 on the final code, 144 games; trained in seat-games reaching
+  12 minutes): Forge 6 of 14 against Lumen and 9 of 13 against Thornkin, Thornkin 7 of 13 and 4 of 13, Lumen 3 of 14
+  and 6 of 13; 0-1 % of army value from 6:00 (they come late and in ones and twos); 31-134 shells and pods landed per
+  pairing; Lumen unfolded its Heliostats 65 times against Thornkin and never against Forge (no structure in reach
+  during an attack in those games). Casters unchanged: 1,527 of 1,708 seat-games (89 %); Carillon 177 of 283 (63 %,
+  M5 gate 40 %).
+
+**Normal Burrback rule against kiting armies** (`BACKLOG.md`, measured for M6): Normal Thornkin also wanting one
+Burrback per 3 supply of enemy ground units with 6 tiles of reach or more (Walkers, Lancers, Striders), at most 6 and
+30 % of the army, as M5's Hard candidate. Seeds 1-8, 288 games, against the final code's same games: Forge-Thornkin
+**88 %** (56 %), Thornkin-Lumen **22 %** (53 %); Thornkin trained Burrbacks in every game reaching 10 minutes, 17 % of
+its army value. A Burrback is 125 resources of slowing with 7 damage, so trading Spitters for them costs Normal
+Thornkin 30-35 points. **Not adopted** (no rule changed).
+
+**Hard vs Hard, first version** (the M6 code before the two Hard changes below, 864 games): Forge-Lumen 200-88 **69 %**,
+Forge-Thornkin 116-172 **40 %**, Thornkin-Lumen 100-188 **35 %**; 6 of 18 cells outside 30-70 % (Tallow Drift 85 /
+23 / 13 %, Pale Ford Forge-Thornkin 29 %, Ember Basin Thornkin-Lumen 21 %, Glass Verge Forge-Lumen 73 %), as in M5.
+Timeouts 0; games over 14 minutes 99, mean 15:50 (M5 review 82, 16:22). **Tier-3 adoption not met:** W/A III in
+87 of 198 seat-games over 14 minutes (**44 %**, gate 50 %; M5 review 59 %): Hard's siege units (up to 3, 150-225 flux
+each, once it has seen 2 towers, which Hard always has) took the flux its W/A III research saves for.
+
+**What moved it** (Hard vs Hard, Ember Basin, Tallow Drift and Pale Ford, seeds 1-24, all six mixed matchups, 432
+games; a 48-game cell moves by about 7 points from noise alone):
+
+| Run | Ember Basin F-T / F-L / T-L | Tallow Drift F-T / F-L / T-L | Pale Ford F-T / F-L / T-L | outside 30-70 (these 9) | W/A III over 14 min (64x64) | Hard's aimed casts |
+|---|---|---|---|---|---|---|
+| first version (from the 864 games) | 31 / 56 / 21 % | 23 / 85 / 13 % | 29 / 65 / 33 % | 5 | 34 % | 64 % |
+| no siege before W/A III is under way (`siegeLate`) | 35 / 65 / 23 % | 23 / 83 / 10 % | 23 / 60 / 27 % | 6 | 46 % | 65 % |
+| the same and one aimed cast per seat every 2 s | 35 / 65 / 27 % | 27 / 79 / 25 % | 31 / 60 / 33 % | 4 | 43 % | 55 % |
+| **the same and one every 3 s** | **40 / 65 / 31 %** | **30 / 75 / 25 %** | **38 / 60 / 35 %** | **2** | 48 % | **48 %** |
+
+`siegeLate` gives Weapons and Armor III their flux back and moves no cell. The cast spacing is the M4 option the user
+kept open (`BACKLOG.md`): with M6's roster, 2 s leaves 4 of the 9 small-map cells outside and 3 s leaves 2. **Changes**
+(Hard only, measured, no number in `data.js` changed): Hard trains no siege unit before its Weapons III or Armor III
+is done or under way (`ai.js` `siegeLate`, `siegeTime`), and Hard sends at most one aimed cast per seat every 3 s
+(`castGap`). **Decision recorded:** with the spacing Hard casts 47-48 % of what its casters could afford, so Hard's
+cast-share gate (M4: 60 %) now reads **45 %**; the spacing makes Hard's Lumen win less with Shatter Tone on the small
+maps, which is what the named gate item asked for.
+
+**Gate: Hard vs Hard, final code** (`--all hard --mixed --maps two --seeds 1-24 --tech deep`, 864 games; M5 review in
+brackets):
+
+| Map | Forge vs Thornkin | Forge vs Lumen | Thornkin vs Lumen |
+|---|---|---|---|
+| Ember Basin | 19-29 **40 %** (38) | 31-17 **65 %** (63) | 15-33 **31 %** (23) |
+| Ashen Crossing | 28-20 **58 %** (55) | 28-20 **58 %** (54) | 28-20 **58 %** (48) |
+| Kettle Yard | 20-28 **42 %** (42) | 34-14 **71 %** (69) | 26-22 **54 %** (38) |
+| Tallow Drift | 14-33 (1) **30 %** (23) | 36-12 **75 %** (81) | 12-36 **25 %** (10) |
+| Pale Ford | 18-30 **38 %** (23) | 29-19 **60 %** (58) | 17-31 **35 %** (27) |
+| Glass Verge | 26-22 **54 %** (60) | 29-19 **60 %** (65) | 30-18 **63 %** (58) |
+| all six | 125-162 (1) **44 %** (40) | 187-101 **65 %** (65) | 128-160 **44 %** (34) |
+
+- Every pairing total inside 30-70 %. **Met.** **Cells outside 30-70 %: 3 of 18** (Kettle Yard Forge-Lumen 71 %,
+  Tallow Drift Forge-Lumen 75 % and Thornkin-Lumen 25 %; gate 5; M4-M5 6). **Met.**
+- **The named small-map Hard Thornkin item** (`BACKLOG.md`: Tallow Drift and Pale Ford against both factions, Ember
+  Basin against Lumen): Tallow Drift Forge-Thornkin 30 %, Pale Ford 38 % and 35 %, Ember Basin Thornkin-Lumen 31 %
+  are back inside 30-70 %; **Tallow Drift Thornkin-Lumen is 25 %** (from 10 %), the one cell of the five still
+  outside.
+- Timeouts 1 of 864 (M5 review 5). **Met.** **Games over 14 minutes: 97, mean 16:09** against 82, mean 16:22 (13 s
+  shorter). **Met.** Mean length 10:27 (10:20).
+- **Tier-3 adoption** (games over 14 minutes): tier 3 98 %, **W/A III 59 %** (114 of 194; M5 review 59 %; gate 50 %).
+  **Met.**
+- Hard's aimed casts 1,778 of 3,770 affordable (**47 %**; gate 45 % since this milestone); casters in 304 of 608
+  seat-games reaching 10 minutes (50 %), every aimed spell cast where it applies (Rotsap 242/248, Brace 252/284,
+  Shatter Tone 288/288).
+- **Siege adoption** (seat-games reaching 12 minutes): Forge 10 of 49 against Lumen and 36 of 71 against Thornkin
+  (489 shells landed), Lumen 33 of 49 against Forge (392 unfoldings) and 10 of 30 against Thornkin, Thornkin 9 of 71
+  and 5 of 30; 0-2 % of army value. Hard Thornkin rarely gets there (its W/A III comes late), Hard Lumen most often.
+
+**Hard vs Normal, final code** (`--all hard --vs normal --maps two --seeds 1-4 --tech deep`, 432 games): Forge 135-9
+**94 %**, Thornkin 127-17 **88 %**, Lumen 126-18 **88 %** (Classic 93, 87, 92; M5 review 94, 87, 89); total 388-44,
+90 %. Each Hard faction no more than 5 points below its Classic number (Lumen 4). **Met.**
+
+**Easy** (plays Classic in a Deep Tier game; `--all easy --vs normal` and `--vs hard`, seeds 1-2, 216 games each):
+Easy vs Normal 2-210 (4), the same games as in M5; Easy vs Hard 1-212 (3), as in M5 (a few Hard games changed with
+the cast spacing). Hard beats Easy in 212 of 213 decided games (99.5 %, gate 95 %). **Met.**
+
+**Labs** (`TEST_PLAN.md` "M6 results"): no siege unit beats an equal-value mobile army on open ground (0 of 108
+`siegelab.mjs open` runs); 3 siege units break a 4-tower line with 2 workers repairing in every run (22.6-29.3 s,
+no hit taken); Hard's dodging moves 7-37 % of the units under a 1.25 s marker out and halves the damage, and never
+dodges Fast Fuses. Raid lab 625 of 648 (Classic and Deep Tier); Full labs cap 36/36, fair 96 % (Deep Tier) and 99 %
+(Classic), abuse never won (36/36 against Hard and against Normal).

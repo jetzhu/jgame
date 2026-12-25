@@ -302,7 +302,7 @@ export const TYPES = {
     sight: 12, tags: ['armored', 'mech'], req: ['f_armory'], hotkey: 'O', trainable: false, deep: 2, formCode: 1,
     weapon: { range: 9, dmg: 12, cd: 1.0, ground: false, air: true, splash: 0.8, bonus: { armored: 6 }, fx: 'flak' },
     abilities: ['mode', 'anchor'], mode: { to: 'f_outrig', time: 1, auto: true, verb: 'Pack' } }),
-  // Deep Tier (4.1, M6): the siege unit, a two-legged mortar plant whose drill-charge shells land after a visible
+  // Deep Tier (4.1, M6): the siege unit, a wheeled mortar carriage whose drill-charge shells land after a visible
   // flight (a delayed hit, 3.7); no deploy, a minimum range, no anti-air
   f_breaker: u({ name: 'Breaker', faction: 'forge', hp: 220, armor: 1, cost: { ore: 200, flux: 150 }, supply: 4, time: 40, speed: 2.0, radius: 0.6,
     sight: 11, tags: ['armored', 'mech'], req: ['f_crane'], hotkey: 'B', deep: 3,
