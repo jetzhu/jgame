@@ -729,14 +729,14 @@ await step('online: the server restarts (a deploy): the notice shows, the page r
   await waitFor(`!document.getElementById('online').hidden`, 3000, 'back to the online screen');
 });
 // ---------------------------------------------------------------- touch (docs/TOUCH.md 8.3, steps 1-3 of 8.1)
-await step('tech setting (Deep Tier, ADVANCED.md 3.12): shown to everyone as Deep Tier (preview) in the skirmish and the lobby', async () => {
+await step('tech setting (Deep Tier, ADVANCED.md 3.12): shown to everyone as Deep Tier in the skirmish and the lobby', async () => {
   // shown with its heading and description; Classic by default (no setup.tech)
   await open('#debug');
   await js(`localStorage.removeItem('rift.tech')`);
   await js('window.__rift.openSkirmish()');
   if (await js('document.getElementById("skTechRow").hidden')) throw new Error('skirmish tech control hidden');
   const opt = await js(`document.querySelector('#skTech option[value=deep]').textContent`);
-  if (opt !== 'Deep Tier (preview)') throw new Error(`option ${opt}`);
+  if (opt !== 'Deep Tier') throw new Error(`option ${opt}`);
   if (await js(`document.getElementById('skTech').value`) !== 'classic') throw new Error('not Classic by default');
   await js(`(() => { const s = document.getElementById('skTech'); s.value = 'deep'; s.dispatchEvent(new Event('change')); })()`);
   // the default opponent is Easy: its row says it plays Classic
@@ -749,13 +749,13 @@ await step('tech setting (Deep Tier, ADVANCED.md 3.12): shown to everyone as Dee
   // the pause menu names the setting
   await js('document.getElementById("menuBtn").click()');
   const mt = await js(`(() => { const m = document.getElementById('menuTech'); return m.hidden ? '' : m.textContent; })()`);
-  if (mt !== 'Tech: Deep Tier (preview)') throw new Error(`menu ${mt}`);
+  if (mt !== 'Tech: Deep Tier') throw new Error(`menu ${mt}`);
   // the result screen names it too
   await click('#menuResume');
   await js(`window.__rift.S.session.send({ t: 'surrender' })`);
   await waitFor('!document.getElementById("result").hidden', 10000, 'result screen');
   const rt = await js(`document.getElementById('resStats').textContent`);
-  if (!rt.includes('Tech: Deep Tier (preview)')) throw new Error(`result screen: ${rt.slice(0, 80)}`);
+  if (!rt.includes('Tech: Deep Tier')) throw new Error(`result screen: ${rt.slice(0, 80)}`);
   await js(`localStorage.removeItem('rift.tech')`);
   // the lobby, reached straight from a fresh page (creating the room replaces the URL's hash before the lobby shows):
   // the host switches the room to Deep Tier, everyone sees it, the started game is Deep Tier
@@ -1697,6 +1697,106 @@ async function siegeTouchRun(width, height, name) {
 await step('touch: siege on a phone (ADVANCED.md 4.3, M6): the Unfold button (44 px), a hold shows what unfolding does and the unfolded reach and switches nothing, one tap unfolds, the button turns to Fold, one tap folds, a tap on an enemy turret unfolds them in its reach (phone landscape)', () => siegeTouchRun(844, 390, 'phone'));
 await step('touch: siege on a phone held upright: the same steps (phone portrait)', () => siegeTouchRun(390, 844, 'phone-portrait'));
 await step('touch: siege on an iPad: the same steps (iPad landscape)', () => siegeTouchRun(1180, 820, 'ipad'));
+// ---------------------------------------------------------------- pinnacle powers (Deep Tier M7, docs/ADVANCED.md 4.1-4.3, 8.1)
+/** a Dockbarge and a Lodestar of the local seat in front of its hub and an enemy Rifleman clump 6 tiles beyond (the
+ *  sim's test hooks; any seat may hold any type there), the Dockbarge selected */
+const pinnSetup = () => js(`(() => { const S = window.__rift.S, g = S.session.game, seat = S.session.seat, h = ${hubJS}, T = window.__rift.simTest;
+  const at = (dx, dy) => [h.x + dx * 256, h.y + dy * 256];
+  const d = T.spawnUnit(g, 'f_dock', seat, ...at(4, 4)), l = T.spawnUnit(g, 'l_lode', seat, ...at(4, 6.5));
+  const foe = g.players.find(p => p.seat !== seat).seat;
+  const rs = [0, 1, 2, 3].map((k) => T.spawnUnit(g, 'f_rifle', foe, ...at(10 + (k % 2), 4 + Math.floor(k / 2))));
+  for (const e of rs.concat([d, l])) { e.orders.push({ k: 'hold' }); e.cd = 1e6; }
+  T.recount(g);
+  S.ui.setSelection([d.id]);
+  S.ui.centerOn(h.x + 7 * 256, h.y + 5 * 256);
+  return { d: d.id, l: l.id, r: at(10.5, 4.5) }; })()`);
+const powerSent = (ab, pred = 'true') => `window.__sent.some(c => c.t === 'cast' && c.ab === '${ab}' && ${pred})`;
+await step('pinnacle powers by keyboard and mouse (ADVANCED.md 4.1-4.3, 8.1, M7): slot 6 Broadside (E) on the Dockbarge arms the aim, a click fires it and its marker is drawn; the button shows the cooldown; E on the Lodestar flares at once; the Lodestar card says whether Covering Light is on', async () => {
+  await chrome.send('Emulation.setDeviceMetricsOverride', { width: 1400, height: 850, deviceScaleFactor: 1, mobile: false });
+  const S = 'window.__rift.S', G = `${S}.session.game`, UI = `${S}.ui`;
+  try {
+    await chrome.send('Page.navigate', { url: 'about:blank' });
+    await sleep(300);
+    await open('#debug');
+    await waitFor('window.__rift && !document.getElementById("home").hidden', 10000, 'home page');
+    await js(`localStorage.setItem('rift.faction', 'forge'); localStorage.setItem('rift.map', 'duel')`);
+    await js(`(() => { const R = window.__rift; R.SK.rows = null; R.SK.map = 'duel'; R.SK.tech = 'deep'; R.openSkirmish(); R.startSkirmish(); })()`);
+    await waitFor(`${S}.session && ${G}.tick > 20 && !document.getElementById("hud").hidden`, 15000, 'Deep Tier skirmish');
+    await js(`(() => { const g = ${G}; for (const p of g.players) if (p.seat !== ${S}.session.seat) p.ai = null;
+      window.__sent = []; const s0 = ${S}.session.send.bind(${S}.session); ${S}.session.send = (c) => { window.__sent.push(c); s0(c); }; })()`);
+    const set = await pinnSetup();
+    await sleep(400);
+    const face = await js(`(() => { const s = ${UI}.hud.slots[6], b = document.querySelector('#card .cmd[data-i="6"]'); return s && b ? [s.name, b.querySelector('kbd').textContent, !!b.querySelector('img')] : null; })()`);
+    if (!face || face[0] !== 'Broadside' || face[1] !== 'E' || !face[2]) throw new Error(`Broadside button ${JSON.stringify(face)}`);
+    await key('e');
+    await waitFor(`${UI}.mode && ${UI}.mode.k === 'cast' && ${UI}.mode.ab === 'broadside'`, 2000, 'E arms Broadside');
+    const p = await js(`${UI}.toScreen(${set.r[0]}, ${set.r[1]})`);
+    await mouse('mouseMoved', p[0], p[1]);
+    await sleep(250);
+    const aim = await js(`${UI}.aimStat`);
+    if (!aim || !aim.caster || aim.hits < 4) throw new Error(`aim ${JSON.stringify(aim)}`);
+    await shot('pinnacle-mouse-aim');
+    await mouse('mousePressed', p[0], p[1]);
+    await mouse('mouseReleased', p[0], p[1]);
+    await waitFor(powerSent('broadside', `c.ids.includes(${set.d})`), 2000, 'Broadside sent');
+    await waitFor(`${G}.hits.some(h => h.ab === 'broadside')`, 4000, 'the shells fly');
+    await sleep(200);
+    const marks = await js(`${UI}.renderer.castStat && ${UI}.renderer.castStat.marks`);
+    if (!(marks >= 1)) throw new Error(`no Broadside marker drawn (${marks})`);
+    await shot('pinnacle-mouse-marker');
+    await waitFor(`${UI}.hud.slots[6] && ${UI}.hud.slots[6].disabled && /^Ready in/.test(${UI}.hud.slots[6].why)`, 3000, 'the cooldown on the button');
+    // the Lodestar: E flares at once (no aim); its card reads Covering Light
+    await js(`${UI}.setSelection([${set.l}])`);
+    await waitFor(`/Covering Light: (on|off while moving)/.test(document.getElementById('panel').textContent)`, 4000, 'the Covering Light line');
+    await waitFor(`/Covering Light: on/.test(document.getElementById('panel').textContent)`, 4000, 'settled: Covering Light on');
+    await key('e');
+    await waitFor(powerSent('flare', `c.ids.includes(${set.l}) && !c.q`), 2000, 'E sends Flare');
+    if (await js(`${UI}.mode`)) throw new Error('Flare armed a mode');
+    await waitFor(`${G}.byId.get(${set.l}).ready && ${G}.byId.get(${set.l}).ready.flare > ${G}.tick`, 4000, 'the Lodestar flared');
+    await shot('pinnacle-mouse-flare');
+  } finally {
+    await chrome.send('Emulation.clearDeviceMetricsOverride');
+    await js('window.__rift && window.__rift.S.ui && document.getElementById("menuQuit").click()').catch(() => {});
+  }
+});
+async function pinnTouchRun(width, height, name) {
+  await bootTouch(width, height, [1, 2, 3], 'duel', 'deep');
+  try {
+    const set = await pinnSetup();
+    await sleep(400);
+    const r6 = await rectOf('#card .cmd[data-i="6"]');
+    if (!r6 || r6[2] < 44 || r6[3] < 44) throw new Error(`Broadside button ${JSON.stringify(r6)} (44 px at least)`);
+    await tapEl('#card .cmd[data-i="6"]');
+    await waitFor(`${U}.mode && ${U}.mode.k === 'cast' && ${U}.mode.ab === 'broadside'`, 2000, 'Broadside armed');
+    await sleep(150);
+    if ((await modeBarText()) !== 'Broadside: tap a point') throw new Error(`mode bar "${await modeBarText()}"`);
+    const p = await js(`${U}.toScreen(${set.r[0]}, ${set.r[1]})`);
+    await tap(p[0], p[1]);
+    await sleep(150);
+    if (await js(powerSent('broadside'))) throw new Error('the first tap fired');
+    const pt = await js(`${U}.mode && ${U}.mode.pt`);
+    if (!pt) throw new Error('no ring after the first tap');
+    await tap(p[0] + 4, p[1] - 3);
+    await waitFor(powerSent('broadside', `c.x === ${pt.x} && c.y === ${pt.y}`), 2000, 'the tap inside the ring fires');
+    await waitFor(`${U}.game.hits.some(h => h.ab === 'broadside')`, 4000, 'the shells fly');
+    await shot(`pinnacle-touch-marker-${name}`);
+    // the Lodestar: one tap on Flare sends it
+    await js(`${U}.setSelection([${set.l}])`);
+    await sleep(300);
+    const f6 = await rectOf('#card .cmd[data-i="6"]');
+    if (!f6 || f6[2] < 44 || f6[3] < 44) throw new Error(`Flare button ${JSON.stringify(f6)}`);
+    if ((await js(`${U}.hud.slots[6].name`)) !== 'Flare') throw new Error('slot 6 is not Flare');
+    await tapEl('#card .cmd[data-i="6"]');
+    await waitFor(powerSent('flare', `c.ids.includes(${set.l})`), 2000, 'a tap sends Flare');
+    if (await js(`${U}.mode`)) throw new Error('Flare armed a mode');
+    await shot(`pinnacle-touch-flare-${name}`);
+  } finally {
+    await endTouch();
+  }
+}
+await step('touch: pinnacle powers on a phone (ADVANCED.md 8.3, M7): the Broadside button (44 px), the first tap places the ring, a tap inside fires; Flare goes off with one tap (phone landscape)', () => pinnTouchRun(844, 390, 'phone'));
+await step('touch: pinnacle powers on a phone held upright: the same steps (phone portrait)', () => pinnTouchRun(390, 844, 'phone-portrait'));
+await step('touch: pinnacle powers on an iPad: the same steps (iPad landscape)', () => pinnTouchRun(1180, 820, 'ipad'));
 // ---------------------------------------------------------------- Base Autonomy, Upkeep (docs/AUTOMATION.md 5.6, 6)
 /** a second Command Yard at the nearest expansion and 12 more Engineers mining at the main base (spare for Take) */
 const autoSetup = () => js(`(() => { const R = window.__rift, S = R.S, g = S.session.game, seat = S.session.seat, st = g.map.starts[seat];

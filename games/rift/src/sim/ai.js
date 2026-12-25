@@ -34,21 +34,21 @@ const LV = {
     first: sec(480), need: 900, ratio: 0, stage: false, group: 99, expandAt: -1, maxHubs: 1, retreat: false, micro: false,
     towers: 1, towerAt: sec(420), resAt: sec(600), res: ['w1'], resArmy: 0, margin: 2, perProd: 1, bank: 400,
     rebuildHub: true, workerDefense: false, expandPow: 8, recallPct: 60, adapt: 1, period: AI_PERIOD.easy, prodUp: 100, workUp: 100,
-    tier: 3, fxHard: false, t3At: -1, t3Hubs: -1, t3Bank: false, resT3: true, resMix: false, casts: 0, castGap: 0, siegeLate: false, dodge: 0,
+    tier: 3, fxHard: false, t3At: -1, t3Hubs: -1, t3Bank: false, resT3: true, resMix: false, casts: 0, castGap: 0, siegeLate: false, dodge: 0, capAt: -1,
   },
   normal: {
     perBase: 16, maxWorkers: 52, perExt: 3, maxExt: 6, extAt: 0, maxProd: 7, prodPerHub: 3, qdepth: 2,
     first: sec(300), need: 1300, ratio: 13, stage: true, group: 4, expandAt: sec(330), maxHubs: 3, retreat: true, micro: false,
     towers: 9, towerAt: sec(240), resAt: 0, res: ['w1', 'a1', 'w2', 'a2', 'w3', 'a3', 'f_barrels', 't_bark', 'l_resonant'], resArmy: 16, margin: 3, perProd: 2, bank: 260,
     rebuildHub: true, workerDefense: true, expandPow: 8, recallPct: 35, adapt: 1, period: AI_PERIOD.normal, prodUp: 100, workUp: 100,
-    tier: 3, fxHard: false, t3At: sec(600), t3Hubs: sec(600), t3Bank: true, resT3: true, resMix: false, casts: 1, castGap: 0, siegeLate: false, dodge: 0,
+    tier: 3, fxHard: false, t3At: sec(600), t3Hubs: sec(600), t3Bank: true, resT3: true, resMix: false, casts: 1, castGap: 0, siegeLate: false, dodge: 0, capAt: sec(720),
   },
   hard: {
     perBase: 17, maxWorkers: 64, perExt: 3, maxExt: 8, extAt: 0, maxProd: 10, prodPerHub: 4, qdepth: 2,
     first: sec(300), need: 1300, ratio: 13, stage: true, group: 4, expandAt: sec(300), maxHubs: 4, retreat: true, micro: true,
     towers: 9, towerAt: sec(240), resAt: 0, res: ['w1', 'a1', 'w2', 'a2', 'w3', 'a3', 'f_barrels', 'f_burner', 't_bark', 't_wings', 'l_resonant', 'l_skysail', 'l_chorus', 'f_anchor', 't_cling', 'f_fuses', 't_roots', 'l_unfold'], resArmy: 16, margin: 3, perProd: 2, bank: 220,
     rebuildHub: true, workerDefense: true, expandPow: 14, recallPct: 35, adapt: 2, period: AI_PERIOD.hard, prodUp: 100, workUp: 100,
-    tier: 3, fxHard: true, t3At: sec(540), t3Hubs: 0, t3Bank: false, resT3: true, resMix: true, casts: 2, castGap: sec(3), siegeLate: true, dodge: 1,
+    tier: 3, fxHard: true, t3At: sec(540), t3Hubs: 0, t3Bank: false, resT3: true, resMix: true, casts: 2, castGap: sec(3), siegeLate: true, dodge: 1, capAt: sec(660),
   },
   // Base Autonomy, level 2 Defend (docs/AUTOMATION.md 7.1): a governed base reuses the computer's placement and army
   // production, nothing else (layers 'def': a producer and towers; never a main building, never research). Normal's
@@ -58,7 +58,7 @@ const LV = {
     first: sec(300), need: 1300, ratio: 13, stage: false, group: 99, expandAt: -1, maxHubs: 1, retreat: false, micro: false,
     towers: 2, towerAt: 0, resAt: -1, res: [], resArmy: 0, margin: 3, perProd: 2, bank: 260,
     rebuildHub: false, workerDefense: false, expandPow: 8, recallPct: 35, adapt: 1, period: 20, prodUp: 100, workUp: 100,
-    tier: 3, fxHard: false, t3At: -1, t3Hubs: -1, t3Bank: false, resT3: true, resMix: false, casts: 0, castGap: 0, siegeLate: false, dodge: 0, layers: 'def',
+    tier: 3, fxHard: false, t3At: -1, t3Hubs: -1, t3Bank: false, resT3: true, resMix: false, casts: 0, castGap: 0, siegeLate: false, dodge: 0, capAt: -1, layers: 'def',
   },
   // Base Autonomy, level 3 Full (docs/AUTOMATION.md 5.2, 7.1, phase A4): as gov2, plus the base's other producers (up to
   // 3), the faction's lab and tech producers (counted across the seat by gov.js), and support casters and utility units
@@ -71,7 +71,7 @@ const LV = {
     first: sec(300), need: 1300, ratio: 13, stage: false, group: 99, expandAt: -1, maxHubs: 1, retreat: false, micro: false,
     towers: 2, towerAt: 0, resAt: -1, res: [], resArmy: 0, margin: 3, perProd: 2, bank: 260,
     rebuildHub: false, workerDefense: false, expandPow: 8, recallPct: 35, adapt: 1, period: 20, prodUp: 100, workUp: 100,
-    tier: 3, fxHard: false, t3At: -1, t3Hubs: -1, t3Bank: false, resT3: true, resMix: false, casts: 0, castGap: 0, siegeLate: false, dodge: 0, layers: 'full',
+    tier: 3, fxHard: false, t3At: -1, t3Hubs: -1, t3Bank: false, resT3: true, resMix: false, casts: 0, castGap: 0, siegeLate: false, dodge: 0, capAt: -1, layers: 'full',
   },
 };
 /** the computer players' levels (LV also holds the governor presets, which no computer seat may take) */
@@ -140,6 +140,7 @@ const FX = {
     caster: 'f_fitter', // Deep Tier support caster (docs/ADVANCED.md 7.1): its weight comes from casterWeight, in every mix
     util: 'f_outrig', // Deep Tier utility unit (7.1, M5): its weight comes from utilWeight, in every mix
     siege: 'f_breaker', // Deep Tier siege unit (7.1, M6): its weight comes from siegeWeight, in every mix
+    cap: 'f_dock', // Deep Tier pinnacle (7.1, M7): its weight comes from capWeight, a computer's mix only
   },
   thorn: {
     open: ['t_supply', 't_den', 't_extract', 't_den', 't_pool', 't_supply', 't_pit', 't_extract'],
@@ -157,6 +158,7 @@ const FX = {
     caster: 't_grafter',
     util: 't_burr',
     siege: 't_sower',
+    cap: 't_rootmaw',
   },
   lumen: {
     open: ['l_supply', 'l_sanctum', 'l_extract', 'l_sanctum', 'l_archive', 'l_supply', 'l_extract', 'l_resonator'],
@@ -168,6 +170,7 @@ const FX = {
     caster: 'l_cantor',
     util: 'l_carillon',
     siege: 'l_helio',
+    cap: 'l_lode',
   },
 };
 
@@ -180,7 +183,11 @@ const F = {};
 for (const [id, T] of Object.entries(TYPES)) {
   const tg = T.tags || [];
   F[id] = {
-    worker: tg.includes('worker'), hub: tg.includes('hub'), prod: tg.includes('producer') && !tg.includes('hub'),
+    worker: tg.includes('worker'), hub: tg.includes('hub'),
+    // a producer; capProd: one that trains only pinnacles (Deep Tier M7: the Crane Hall), which trains like one but
+    // is never counted for building more producers, the supply margin or a governor's producers
+    prod: tg.includes('producer') && !tg.includes('hub') && !(T.trains || []).every((u) => TYPES[u].limit),
+    capProd: tg.includes('producer') && !tg.includes('hub') && (T.trains || []).length > 0 && T.trains.every((u) => TYPES[u].limit),
     ext: tg.includes('extractor'), tower: tg.includes('tower'), lab: !!T.research, air: !!T.air,
     armored: tg.includes('armored'), value: T.cost ? T.cost.ore + T.cost.flux : 0, support: !!T.support,
     maxhp: (T.hp || 0) + (T.shields || 0),
@@ -239,6 +246,9 @@ export function think(game, seat, ai, issue) {
   // Deep Tier support casters (docs/ADVANCED.md 7.1): the army's position orders pass them over; support() walks them
   // behind the army instead. Classic games and armies without one take neither branch.
   if (S.casters.length) supportIssue(ctx);
+  // the enemy towers seen (m.tws, M7): remembered on every think of a tier-3 computer, not only when the siege
+  // weight is asked (Hard asked it only once Weapons or Armor III was under way, so towers seen before were missed)
+  if (tier >= 3 && fx.siege) towersKnown(ctx);
   idleGc(ctx);
   pending(ctx);
   homeAndRally(ctx);
@@ -250,6 +260,7 @@ export function think(game, seat, ai, issue) {
   army(ctx);
   if (S.casters.length) { if (lv.casts) casting(ctx); support(ctx); }
   if (S.utils.length) utility(ctx);
+  if (S.caps.length && lv.casts) powers(ctx);
   if (lv.dodge && (game.hits.length || game.zones.length || m.dg)) dodge(ctx);
 }
 
@@ -261,6 +272,7 @@ function scan(game, seat) {
     count: {}, qWorkers: 0, sup: {}, armySup: 0, power: 0,
     foes: [], foeBld: [], otherBld: [], foePow: new Array(game.players.length).fill(0), foeAir: 0, foeArm: 0, foeLight: 0, foeSup: 0,
     ore: [], vents: [], utils: [], foeSwarm: 0,
+    caps: [], lim: {}, // Deep Tier M7: own units with a pinnacle power; per limited type, the seat's alive plus queued
   };
   const myTeam = game.players[seat].team;
   for (const e of game.ents) {
@@ -278,6 +290,7 @@ function scan(game, seat) {
           S.army.push(e);
           if (T.support) S.casters.push(e);
           if (T.mode) S.utils.push(e); // Deep Tier M5: units with a form switch (utility())
+          if (T.limit) { S.lim[e.t] = (S.lim[e.t] || 0) + 1; if (POWER[e.t]) S.caps.push(e); } // M7: pinnacles
           const k = f.form ? MOBILE[e.t] : e.t;
           S.sup[k] = (S.sup[k] || 0) + T.supply;
           S.armySup += T.supply;
@@ -291,13 +304,13 @@ function scan(game, seat) {
         if (!e.done) S.sites.push(e);
         else {
           if (f.hub) S.hubs.push(e);
-          if (f.prod) S.prods.push(e);
+          if (f.prod || f.capProd) S.prods.push(e);
           if (f.ext) S.exts.push(e);
           if (f.lab) S.labs.push(e);
         }
         for (const q of e.queue) {
           if (F[q].worker) S.qWorkers++;
-          else { S.sup[q] = (S.sup[q] || 0) + TYPES[q].supply; S.armySup += TYPES[q].supply; }
+          else { S.sup[q] = (S.sup[q] || 0) + TYPES[q].supply; S.armySup += TYPES[q].supply; if (TYPES[q].limit) S.lim[q] = (S.lim[q] || 0) + 1; }
         }
       }
     } else if (game.players[e.owner].team !== myTeam) {
@@ -608,10 +621,11 @@ function structures(ctx) {
   let inProg = 0;
   for (const s of S.sites) inProg += TYPES[s.t].provides || 0;
   for (const p of ctx.m.pend) inProg += TYPES[p.t].provides || 0;
-  const margin = lv.margin + lv.perProd * S.prods.length + S.hubs.length;
+  const nP = S.prods.reduce((n, p) => n + (F[p.t].prod ? 1 : 0), 0); // (not the Crane Hall, M7)
+  const margin = lv.margin + lv.perProd * nP + S.hubs.length;
   if (pl.supplyCap + inProg < MAX_SUPPLY && pl.supplyCap + inProg - pl.supply < margin) {
     const pendSup = ctx.m.pend.filter((p) => p.t === f.supply).length;
-    if (pendSup < (lv.perProd >= 3 && S.prods.length >= 4 ? 2 : 1)) build(ctx, f.supply);
+    if (pendSup < (lv.perProd >= 3 && nP >= 4 ? 2 : 1)) build(ctx, f.supply);
   }
 
   // opening build order: the first item not yet satisfied
@@ -662,12 +676,19 @@ function structures(ctx) {
 
   // tier 3 (docs/ADVANCED.md 7.1, 7.2): the faction's tier-3 structure, once (again if it is lost)
   if (ctx.tier >= 3 && f.t3 && !S.count[f.t3] && hasTech(game, ctx.seat, TYPES[f.t3].req) && t3Time(ctx)) build(ctx, f.t3);
+  // the pinnacle's producer (M7: the Skyloom for the Lodestar), once, from a minute before lv.capAt, when the seat
+  // has none and could train the pinnacle there (the Crane Hall is the tier-3 structure; the Bone Pit is built early)
+  const cap = ctx.fx.cap;
+  if (cap && ctx.tier >= 3 && lv.capAt >= 0 && game.tick >= lv.capAt - sec(60) && hasTech(game, ctx.seat, TYPES[cap].req)) {
+    const cp = producers(cap);
+    if (cp.length && !cp.some((t) => S.count[t] || ctx.m.pend.some((q) => q.t === t)) && hasTech(game, ctx.seat, TYPES[cp[0]].req)) build(ctx, cp[0]);
+  }
 
   // more production when the bank is floating
   const maxProd = Math.min(lv.maxProd, lv.prodPerHub * Math.max(1, S.hubs.length));
   let nProd = 0;
   for (const t in S.count) if (F[t].prod) nProd += S.count[t];
-  const busy = S.prods.every((p) => p.queue.length > 0);
+  const busy = S.prods.every((p) => p.queue.length > 0 || !F[p.t].prod);
   const spare = pl.ore - ctx.res.ore;
   if (busy && nProd < maxProd && (spare >= lv.bank || (spare >= 150 && pl.flux >= 350)) && !S.sites.some((s) => F[s.t].prod) && !ctx.m.pend.some((p) => F[p.t].prod)) {
     const t = pickProducer(ctx);
@@ -737,8 +758,13 @@ function pickProducer(ctx) {
 function usable(ctx, u) {
   const T = TYPES[u];
   if (T.deep && T.deep > ctx.tier) return false;
+  // the pinnacle limit from the counts scan() made once per think (trainBlock's rule; the backlog's M7 item: it
+  // scanned every entity per call); a governor's ctx (no counts) asks trainBlock
+  if (T.limit && ctx.S && ctx.S.lim && !ctx.lv.layers) return (ctx.S.lim[u] || 0) < limitOf(ctx.game, T) && (!T.deep || ctx.game.tech === 'deep');
   return !(T.deep || T.limit) || !trainBlock(ctx.game, ctx.seat, u);
 }
+/** the per-player limit of type T in this game (game.js trainBlock: 1 with 5 or more players) */
+const limitOf = (game, T) => (game.players.length >= 5 ? Math.min(1, T.limit) : T.limit);
 
 const PRODUCERS = {};
 function producers(u) {
@@ -1004,6 +1030,9 @@ function mixWeights(ctx) {
   if (fx.util && ctx.tier >= 2 && (!lay || lay === 'full')) w[fx.util] = utilWeight(ctx, fx.util);
   // (a Full base trains Breakers and Sowers, never the Heliostat: nothing there would unfold it, and folded it only glints)
   if (fx.siege && ctx.tier >= 3 && (!lay || (lay === 'full' && !TYPES[fx.siege].mode))) w[fx.siege] = siegeWeight(ctx, fx.siege);
+  // Deep Tier pinnacle (7.1, 7.2; M7): a computer's mix only (a governed base never trains a capital, decision 13 of
+  // docs/AUTOMATION.md), from lv.capAt on
+  if (fx.cap && ctx.tier >= 3 && !lay && ctx.lv.capAt >= 0 && ctx.game.tick >= ctx.lv.capAt) w[fx.cap] = capWeight(ctx, fx.cap);
   for (const u in w) if (w[u] < 0) w[u] = 0;
   return w;
 }
@@ -1027,11 +1056,15 @@ function trainArmy(ctx) {
     // of 30 never beats line units the enemy's mix raised (Thornkin's Spitters at 135 against flyers), so a 40-supply
     // army would never get one (BACKLOG, A4 review)
     const first = lv.layers === 'full' && S.armySup >= FULL_FIRST_AT ? fullFirst(ctx, w) : null;
+    // (M7) a wanted pinnacle goes first: weight 30 never beat the line units at a shared producer (Bone Pit,
+    // Skyloom), so Hard Thornkin and Lumen trained one in 17 and 5 % of their games over 14 minutes; short of ore,
+    // the computer saves for it (below)
+    const capU = ctx.fx.cap && w[ctx.fx.cap] > 0 ? ctx.fx.cap : '';
     while (cands.length) {
       let bi = 0, bs = 0;
       for (let i = 0; i < cands.length; i++) {
         const u = cands[i][1];
-        const s = first && first.has(u) ? FULL_FIRST : w[u] * (S.armySup + 10) - 100 * (S.sup[u] || 0);
+        const s = (first && first.has(u)) || u === capU ? FULL_FIRST : w[u] * (S.armySup + 10) - 100 * (S.sup[u] || 0);
         if (i === 0 || s > bs) { bi = i; bs = s; }
       }
       const [p, u] = cands[bi];
@@ -1041,7 +1074,7 @@ function trainArmy(ctx) {
       if (ore >= T.cost.ore && flux >= T.cost.flux) {
         const before = p.queue.length;
         issue({ t: 'train', ids: [p.id], type: u });
-        if (p.queue.length > before) { S.sup[u] = (S.sup[u] || 0) + T.supply; S.armySup += T.supply; if (slow) filled(ctx, p); if (first) first.delete(u); }
+        if (p.queue.length > before) { S.sup[u] = (S.sup[u] || 0) + T.supply; S.armySup += T.supply; if (T.limit && S.lim) S.lim[u] = (S.lim[u] || 0) + 1; if (slow) filled(ctx, p); if (first) first.delete(u); }
         for (let i = cands.length - 1; i >= 0; i--) if (cands[i][0] === p) cands.splice(i, 1);
       } else if (ore >= T.cost.ore) {
         // flux is the bottleneck: try other units
@@ -1418,9 +1451,11 @@ function siegeWeight(ctx, u) {
   const have = S.sup[u] || 0;
   if (have * 100 >= SIEGE_SHARE * Math.max(1, S.armySup)) return 0;
   // Hard (lv.siegeLate): no siege unit before Weapons or Armor III is under way, so the siege units do not take the
-  // flux that research needs (Hard's W/A III adoption fell from 59 to 44 % without it, BALANCE.md 17)
-  if (lv.siegeLate && !siegeTime(ctx.pl)) return 0;
-  const want = towersKnown(ctx) >= 2 || (!lv.layers && m.need > lv.need) ? SIEGE_MAX : SIEGE_BASE;
+  // flux that research needs (Hard's W/A III adoption fell from 59 to 44 % without it, BALANCE.md 17); except once
+  // it has seen 2 or more enemy towers (M7, the siege-use gate: then the towers are what holds it back)
+  const tws = towersKnown(ctx);
+  if (lv.siegeLate && !siegeTime(ctx.pl) && tws < 2) return 0;
+  const want = tws >= 2 || (!lv.layers && m.need > lv.need) ? SIEGE_MAX : SIEGE_BASE;
   return Math.floor(have / T.supply) < want ? 30 : 0;
 }
 
@@ -1428,12 +1463,12 @@ function siegeWeight(ctx, u) {
 const siegeTime = (pl) => (pl.up.w || 0) >= 3 || (pl.up.a || 0) >= 3 || !!pl.busy.w3 || !!pl.busy.a3;
 
 /** what a Heliostat u could hit unfolded: [a structure in reach, an armed enemy ground unit in reach, the gap of the
- *  nearest armed enemy ground unit] (edge distances; only what the seat's units and structures see now, the fog
- *  formula: the unfolded reach goes past the folded walker's own sight) */
+ *  nearest armed enemy ground unit, a seen enemy tower whose reach covers u or null] (edge distances; only what the
+ *  seat's units and structures see now, the fog formula: the unfolded reach goes past the folded walker's own sight) */
 function helioView(ctx, u, vis) {
   const { game, seat } = ctx;
   const D = TYPES[F[u.t].form ? u.t : TYPES[u.t].mode.to].weapon;
-  let bld = false, unit = false, near = 1 << 30;
+  let bld = false, unit = false, near = 1 << 30, tw = null;
   nearby(game, u.x, u.y, D.range + 2 * TILE, (e) => {
     if (e.dead || e.inside || e.owner < 0 || game.players[e.owner].team === game.players[seat].team) return;
     const E = TYPES[e.t];
@@ -1441,12 +1476,17 @@ function helioView(ctx, u, vis) {
     const g = gap(u, e);
     if (g > D.range && (E.kind === 'building' || !E.weapon || F[e.t].worker)) return; // (no sight test needed)
     if (!seenBySeat(ctx, e, vis)) return;
-    if (E.kind === 'building') { if (g <= D.range - TILE / 2 && g >= D.min) bld = true; return; }
+    if (E.kind === 'building') {
+      if (g <= D.range - TILE / 2 && g >= D.min) bld = true;
+      // (M7, the M6 review's item) a finished tower whose reach covers the walker: like an enemy within HELIO_SAFE
+      if (F[e.t].tower && e.done && covers(e, u.x, u.y, TYPES[u.t].radius + TILE / 2) && (!tw || e.id < tw.id)) tw = e;
+      return;
+    }
     if (!E.weapon || F[e.t].worker) return;
     if (g < near) near = g;
     if (g <= D.range && g >= D.min) unit = true;
   });
-  return [bld, unit, near];
+  return [bld, unit, near, tw];
 }
 
 /** a Heliostat's form for the computer (see the section comment); hz: id -> the last tick it had something in reach */
@@ -1456,8 +1496,18 @@ function helioMode(ctx, u, hz, up, down) {
   if (o && o.k === 'mode') { if (m.hz && m.hz[u.id] !== undefined) hz[u.id] = m.hz[u.id]; return; }
   if (healing(m, u)) return;
   const D = TYPES[F[u.t].form ? u.t : TYPES[u.t].mode.to].weapon;
-  const [bld, unit, near] = helioView(ctx, u, ctx.hvis || (ctx.hvis = new Map()));
+  const [bld, unit, near, tw] = helioView(ctx, u, ctx.hvis || (ctx.hvis = new Map()));
   const hard = lv.micro;
+  if (tw && !(o && o.k === 'move')) {
+    // inside a seen tower's reach (BACKLOG, M6 review): never unfold there; walk out of it (a deployed one is packed
+    // first by the move, the sim's pack-first), to unfold from outside the tower's reach, which the beam outranges
+    const T = TYPES[tw.t], hw = (T.size[0] * TILE) / 2;
+    const out = tw.T.weapon.range + hw + TYPES[u.t].radius + TILE + TILE / 2 - isqrt(dist2(u.x, u.y, tw.x, tw.y));
+    const p = out > 0 && stepAway(game, u, tw.x, tw.y, out);
+    // (no attack queued behind: the army's idle orders send it on, and the next look unfolds it before it is back in)
+    if (p) ctx.issue({ t: 'move', ids: [u.id], x: p[0], y: p[1] });
+    return;
+  }
   if (!F[u.t].form) {
     if (o && o.k === 'move') return; // a retreat, a regroup: walks on
     if (near <= D.min + TILE) return; // too close to fire unfolded
@@ -1469,6 +1519,119 @@ function helioMode(ctx, u, hz, up, down) {
   const last = busy ? game.tick : m.hz && m.hz[u.id] !== undefined ? m.hz[u.id] : game.tick;
   if (game.tick - last >= HELIO_IDLE) down.push(u.id);
   else hz[u.id] = last;
+}
+
+// ---------------------------------------------------------------- pinnacles (Deep Tier M7)
+//
+// docs/ADVANCED.md 3.11, 7.1, 7.2. One pinnacle per faction (FX[f].cap: Dockbarge, Rootmaw, Lodestar), trained by a
+// computer playing tier 3 from lv.capAt on (Normal 12:00, Hard 11:00): one per CAP_PER army supply, the pinnacle's
+// own supply counted in (the first at 22 army supply; queued units count), within the per-player limit (2; 1 with 5
+// or more players: usable); it goes first in trainArmy, and the seat builds the pinnacle's producer a minute before
+// lv.capAt if it has none. Never by a governed base. In the army it is an ordinary unit (Field Dock, Drain, Covering Light and Shed Thorns' own trigger run in the sim). powers() casts
+// the pinnacle powers (slot 6) within the information limits of the aimed spells: only at what the seat sees now.
+//   Broadside (point): Normal every 2 s at the point with the most seen enemy units (at least 5) or structures (at
+//     least 2) in the ring; Hard every think at the point covering the most value (units by pow, structures at half
+//     their value), at least 300.
+//   Shed Thorns (self): Normal and Hard at 2 or more enemy ground units within its radius (the sim casts it at 4),
+//     Hard also at 1 while the Rootmaw is below half health. (Normal's first rule, 3, was never met in the M7 gate
+//     run: the Rootmaw meets ranged armies, so only the sim's own trigger cast it; BALANCE.md 18.)
+//   Flare (self): Normal at 300 or more light value within its radius (cost; workers not counted), Hard at a value of
+//     250 or more with light units counted twice.
+// 30, measured (BALANCE.md 18): at 40 Normal's pinnacle came only to the side already ahead, and that side won 81 %
+// of the games in which only one side trained one (gate 75 %); at 30, 72 %
+const CAP_PER = 30;
+
+/** the pinnacle's weight in the army mix: 30 while the seat has (alive plus queued) fewer than one per CAP_PER army
+ *  supply (the next pinnacle's own supply counted in), within the limit; else 0 */
+function capWeight(ctx, u) {
+  const { S, game } = ctx;
+  const have = S.lim[u] || 0;
+  // the army supply counted with the pinnacle in it (one at 22 army supply plus its own 8, the next at 52 plus 8)
+  const want = Math.min(limitOf(game, TYPES[u]), Math.floor((S.armySup + (have + 1) * TYPES[u].supply - (S.sup[u] || 0)) / CAP_PER));
+  return have < want ? 30 : 0;
+}
+
+/** the pinnacle power of each pinnacle type (its 'point' or 'self' ability other than a form switch) */
+const POWER = {};
+for (const [id, T] of Object.entries(TYPES)) {
+  if (!T.limit || T.kind !== 'unit') continue;
+  const ab = T.abilities.find((a) => ABILITIES[a].slot === 6);
+  if (ab) POWER[id] = ab;
+}
+
+/** a power's value at point (x, y) for the seat: [units hit, structures hit, Hard's score], counting only what it sees */
+function powerAt(ctx, A, x, y, vis, light) {
+  const { game, seat } = ctx;
+  let n = 0, b = 0, score = 0;
+  const ground = A.who === 'enemyGround' || A.who === 'enemyGroundAll';
+  nearby(game, x, y, A.radius + 2 * TILE, (o) => {
+    if (o.dead || o.owner < 0 || o.inside || game.players[o.owner].team === game.players[seat].team) return;
+    const T = TYPES[o.t];
+    if (T.kind === 'resource' || (ground && T.air)) return;
+    if (isqrt(dist2(o.x, o.y, x, y)) - (T.size ? T.size[0] * TILE / 2 : T.radius) > A.radius) return;
+    if (!seenBySeat(ctx, o, vis)) return;
+    if (T.kind === 'building') { if (A.who === 'enemyGroundAll') { b++; score += F[o.t].value >> 1; } return; }
+    const wk = F[o.t].worker;
+    if (light) { if (!wk && T.tags.includes('light')) { n++; score += 2 * pow(o); } else if (!wk) score += pow(o); return; }
+    n++;
+    score += wk ? pow(o) >> 1 : pow(o);
+  });
+  return [n, b, score];
+}
+
+/** the pinnacle powers of the computer's pinnacles (lv.casts 1 or 2; see the section comment) */
+function powers(ctx) {
+  const { game, seat, lv, m, S } = ctx;
+  const tick = game.tick;
+  const hard = lv.casts >= 2;
+  if (!hard) { if (tick < (m.pn || 0)) return; m.pn = tick + sec(2); }
+  const vis = ctx.hvis || (ctx.hvis = new Map());
+  const claimed = [];
+  for (const c of S.caps) for (const o of c.orders) if (o.k === 'cast' && o.ab === 'broadside') claimed.push([o.x, o.y]);
+  for (const c of S.caps) {
+    const ab = POWER[c.t];
+    if (!ab || pendingCast(c, ab) || healing(m, c) || castBlock(game, seat, c, ab, c.x, c.y)) continue;
+    const A = ABILITIES[ab];
+    if (A.kind === 'self') {
+      const T = TYPES[c.t];
+      const [n, , score] = powerAt(ctx, A, c.x, c.y, vis, A.effect.k === 'flare');
+      let go;
+      if (A.effect.k === 'flare') go = hard ? score >= 250 : powerLight(ctx, A, c, vis) >= 300;
+      else go = hard ? n >= 2 || (n >= 1 && c.hp * 2 < T.hp) : n >= 2;
+      if (go) ctx.issue({ t: 'cast', ids: [c.id], ab });
+      continue;
+    }
+    // Broadside: candidate points are the seen enemy units and structures within its range (plus a little walk)
+    const reach = A.range + CAST_LOOK;
+    let best = null, bs = 0;
+    nearby(game, c.x, c.y, reach + TILE, (o) => {
+      if (o.dead || o.owner < 0 || o.inside || game.players[o.owner].team === game.players[seat].team) return;
+      const T = TYPES[o.t];
+      if (T.kind === 'resource' || T.air || dist2(o.x, o.y, c.x, c.y) > reach * reach) return;
+      if (claimed.some(([x, y]) => isqrt(dist2(o.x, o.y, x, y)) <= A.radius)) return;
+      if (!seenBySeat(ctx, o, vis)) return;
+      const [n, b, score] = powerAt(ctx, A, o.x, o.y, vis, false);
+      const ok = hard ? score >= 300 : n >= 5 || b >= 2;
+      if (!ok) return;
+      const s = hard ? score : n * 2 + b * 3;
+      if (!best || s > bs || (s === bs && o.id < best.id)) { best = o; bs = s; }
+    });
+    if (!best) continue;
+    claimed.push([best.x, best.y]);
+    ctx.issue({ t: 'cast', ids: [c.id], ab, x: best.x, y: best.y });
+  }
+}
+/** Normal's Flare test: the light value (cost; not workers) of the seen enemy units within the Flare's radius */
+function powerLight(ctx, A, c, vis) {
+  const { game, seat } = ctx;
+  let v = 0;
+  nearby(game, c.x, c.y, A.radius + 2 * TILE, (o) => {
+    if (o.dead || !o.orders || o.owner < 0 || o.inside || game.players[o.owner].team === game.players[seat].team) return;
+    const T = TYPES[o.t];
+    if (F[o.t].worker || !T.tags.includes('light') || gap(c, o) > A.radius || !seenBySeat(ctx, o, vis)) return;
+    v += F[o.t].value;
+  });
+  return v;
 }
 
 // ---------------------------------------------------------------- dodging (Deep Tier M6, Hard: lv.dodge)
@@ -2101,6 +2264,18 @@ export function utilityOnly(game, seat, ai, issue) {
   const S = scan(game, seat);
   const pl = game.players[seat];
   utility({ game, seat, ai, issue, pl, lv: ai.lv, fx: FX[pl.faction], m: ai.mem, S, tier: 2, res: { ore: 0, flux: 0 } });
+}
+
+/** powers() alone, for tests (Deep Tier M7): the pinnacle powers of seat's pinnacles; mixWeights' pinnacle weight */
+export function powersOnly(game, seat, ai, issue) {
+  const S = scan(game, seat);
+  const pl = game.players[seat];
+  powers({ game, seat, ai, issue, pl, lv: ai.lv, fx: FX[pl.faction], m: ai.mem, S, tier: 3, res: { ore: 0, flux: 0 } });
+}
+export function capWeightOf(game, seat, ai) {
+  const S = scan(game, seat);
+  const pl = game.players[seat];
+  return mixWeights({ game, seat, ai, issue: () => {}, pl, lv: ai.lv, fx: FX[pl.faction], m: ai.mem, S, tier: 3, res: { ore: 0, flux: 0 } })[FX[pl.faction].cap] || 0;
 }
 
 // ---------------------------------------------------------------- Base Autonomy seams (docs/AUTOMATION.md 7.1, A3)

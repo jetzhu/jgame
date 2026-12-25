@@ -14,8 +14,8 @@ Skitter-free army that arrives together), or online with 2–8 seats mixing frie
 split.
 All factions, units, art, maps and sounds are original.
 
-**Tech setting: Classic or Deep Tier (preview).** Skirmish and online games choose Classic (the game as it has
-always been, the default) or Deep Tier, a third tier that grows over the next updates. So far it adds a tier-3
+**Tech setting: Classic or Deep Tier.** Skirmish and online games choose Classic (the game as it has
+always been, the default) or Deep Tier, a third tier of technology. It adds a tier-3
 structure per faction (Crane Hall, Taproot, Lens Garden), Weapons and Armor III, and six research items that improve
 existing units (Long Barrels, Afterburners, Wing Membranes, Bark Hide, Resonant Shields, Skysail Facets), on a second
 build page (Advanced, key V), and one support caster per faction (Fitter, Grafter, Cantor) with energy, an aimed
@@ -27,7 +27,12 @@ Carillon, which rings to strike every enemy ground unit close to it, with the re
 Burrs, and one siege unit per faction: the Forge Breaker, whose shells land where the target stood after a visible
 flight, the Thornkin Sower, whose seed pods grow armour-ignoring brambles, and the Lumen Heliostat, which unfolds (key
 D or the Unfold button) into a long beam that breaks structures; siege fire Shakes structures (no repair for 5 s),
-with the research Fast Fuses, Deep Roots and Swift Unfolding. Easy computers always
+with the research Fast Fuses, Deep Roots and Swift Unfolding, and one pinnacle (capital unit) per faction, at most
+2 each (1 with 5 or more players): the Forge Dockbarge, a flying repair barge from the Crane Hall whose Field Dock
+mends machines below it and whose Broadside (key E) shells an area after a 2-second marker, the Thornkin Rootmaw,
+whose bite heals it (Drain, blocked by Seared) and which sheds thorns around itself (E, also by itself when
+surrounded), and the Lumen Lodestar, a floating star that takes part of the hits on nearby Lumen units on its shields
+while it holds still (Covering Light) and flares to burn light units (E). Easy computers always
 play Classic; the campaign stays Classic. The host picks it in
 the lobby, the public games list tags Deep Tier rooms, and the pause menu and result screen name the setting.
 *Changelog (Deep Tier M3):* the Tech control is shown to everyone. The server has accepted a Deep Tier room from any
@@ -49,7 +54,12 @@ After the M6 review: a folded Heliostat never shoots at structures, so it no lon
 attack order (or a tap) on a structure walks it to just inside the beam's reach and unfolds it there, and an unfolded
 one ordered onto a target out of reach folds, walks back into reach and unfolds again; Defend and Full bases leave
 your Heliostats alone; brambles show over structures; markers are bolder on small screens and at far zoom; Hard no
-longer sends a unit that is walking out to heal back into the fight when it dodges.
+longer sends a unit that is walking out to heal back into the fight when it dodges. *Changelog (Deep Tier M7):* the
+three pinnacles and their powers (slot 6, key E; on touch Broadside is aimed with the two taps of a spell, Shed
+Thorns and Flare are one tap), Engineers repairing a pinnacle at most two at once, the Lodestar's card saying
+whether Covering Light is on, Normal and Hard training one pinnacle per 30 army supply from about 11-12 minutes and
+using each power only at what they see (Hard steps out of Broadside markers); a computer's Heliostat no longer
+unfolds inside the reach of a tower it has seen; bases on Autonomy never train or adopt a pinnacle.
 
 **Patrol and Guard** (both tech settings, every faction): select units, press **P** (or the Patrol button; on touch,
 tap it) and click a point; hold Shift (Queue on touch) to add up to 8 points. Patrols walk back and forth or round a
@@ -123,8 +133,8 @@ Docs: [requirements](docs/REQUIREMENTS.md) · [design](docs/DESIGN.md) (architec
 AI, protocol, campaign modules) · [campaign design](docs/CAMPAIGN.md) (story, rules, battles, balance) ·
 [faction balance](docs/BALANCE.md) (skirmish win rates, every changed number and why) ·
 [test plan](docs/TEST_PLAN.md) · [backlog](docs/BACKLOG.md) · [Deep Tier plan](docs/ADVANCED.md) (advanced units,
-abilities and tier 3 behind a Classic / Deep Tier setting; M0-M6 done: foundations, Hard tactics, tier 3 and research,
-casters and abilities, utility units, siege) ·
+abilities and tier 3 behind a Classic / Deep Tier setting; M0-M7 done: foundations, Hard tactics, tier 3 and research,
+casters and abilities, utility units, siege, pinnacles; Chapter 2 of the campaign follows) ·
 [automation plan](docs/AUTOMATION.md) (patrol, guard, base Autonomy; A1 Patrol and Guard, A2 Upkeep, A3 Defend and A4 Full done).
 
 ## Layout
@@ -169,7 +179,8 @@ server.js      static files, /healthz, /status, WebSocket /ws
 build.mjs      esbuild bundle -> public/app.js + about.js; cache-busting; GPL source tarball
 scripts/       aimatch.mjs (AI balance matches; --hash for byte-identical runs), stress.mjs (forced 8-army clash, CPU per
                tick and per phase of step()), campaignsim.mjs (headless campaign battles and campaigns), raidlab.mjs
-               (a Defend base against a 10-supply raid, every faction pairing), govload.mjs (the governors' cost per
+               (a Defend base against a 10-supply raid, every faction pairing), siegelab.mjs and rootlab.mjs (Deep Tier siege
+               and Rootmaw labs), govload.mjs (the governors' cost per
                tick on an 8-player map, docs/AUTOMATION.md 8.4), fulllab.mjs (the Full strength gates: cap,
                fair, abuse, never),
                ascii.mjs (print maps, also a draft description with --def), e2e.mjs (headless Chrome smoke test), shots.mjs (art gallery screenshots +

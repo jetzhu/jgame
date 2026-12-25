@@ -16,6 +16,11 @@ export const BLAST = 1, NO_ARMOR = 2;
 export const BRACE_SLOW = 25;
 /** Rotted: armour lost (never below 0) */
 export const ROT_ARMOR = 2;
+/** Covered (4.3): the share of a hit the covering Lodestar's shields take, percent */
+export const COVER_PCT = ABILITIES.cover.effect.pct;
+/** settled (4.3): a Lodestar that has stayed within SETTLE_SLACK of one point for SETTLE_TIME (two aura checks), and
+ *  is not on patrol, covers its escort */
+export const SETTLE_SLACK = tiles(0.5), SETTLE_TIME = sec(1);
 
 let K = null;
 /** game.js internals (entity, forNear, gap, edgeDist, enemies, applyDamage, moveTo, giveOrder, nextOrder, err, pt,
@@ -55,7 +60,7 @@ export const pendingCast = (e, ab) => !!e.orders && e.orders.some((o) => o.k ===
 export function castCmd(game, seat, c, q) {
   if (typeof c.ab !== 'string' || !Object.hasOwn(ABILITIES, c.ab)) return;
   const A = ABILITIES[c.ab];
-  if (A.kind === 'self') return selfCmd(game, seat, c, A, q);
+  if (A.kind === 'self') return A.effect.k === 'mode' ? selfCmd(game, seat, c, A, q) : selfCast(game, seat, c, A, q);
   if (A.kind !== 'point') return;
   const us = K.ownUnits(game, seat, c.ids).filter((e) => TYPES[e.t].abilities.includes(c.ab));
   if (!us.length) return;
@@ -84,6 +89,29 @@ export function castCmd(game, seat, c, q) {
 /** orders that never end by themselves (a queued cast goes in front of them) */
 const ENDLESS = new Set(['hold', 'patrol', 'guard', 'gather']);
 
+/**
+ * A power cast around the caster itself ({ t: 'cast', ab, ids, q }; Deep Tier M7: Shed Thorns, Flare): every selected
+ * unit that has it, holds no pending cast of it and passes castBlock casts it. It goes in front of the unit's orders,
+ * which it takes up again after the wind-up (a Rootmaw fighting sheds its thorns and fights on); with Queue, behind
+ * them (in front of an endless order, as a queued aimed spell). None: the first refusal as an error.
+ */
+function selfCast(game, seat, c, A, q) {
+  let why = '', n = 0;
+  for (const e of K.ownUnits(game, seat, c.ids)) {
+    if (!TYPES[e.t].abilities.includes(c.ab)) continue;
+    if (pendingCast(e, c.ab)) { why ||= 'Already casting'; continue; }
+    const r = castBlock(game, seat, e, c.ab);
+    if (r) { why ||= r; continue; }
+    const o = { k: 'cast', ab: c.ab, x: 0, y: 0 }, os = e.orders, last = os[os.length - 1];
+    if (os.length >= K.orderMax) { why ||= 'Too many orders'; continue; }
+    n++;
+    if (!q) { os.unshift(o); continue; }
+    if (last && ENDLESS.has(last.k)) os.splice(os.length - 1, 0, o);
+    else os.push(o);
+  }
+  if (!n && why) K.err(game, seat, why);
+}
+
 /** how far past its range a caster may be pushed during the wind-up (separation, a blast) and still cast (3.5) */
 export const CAST_SLACK = TILE / 2;
 
@@ -99,8 +127,9 @@ export function castStep(game, e, o) {
   const why = castBlock(game, e.owner, e, o.ab, o.x, o.y);
   if (why) { K.err(game, e.owner, why); K.nextOrder(e); return; }
   if (e.castAt && !o.w) e.castAt = 0;
+  const self = A.kind === 'self'; // a power around the caster: no walk, no range (Shed Thorns, Flare)
   if (!e.castAt) {
-    const d = isqrt(dist2(e.x, e.y, o.x, o.y));
+    const d = self ? 0 : isqrt(dist2(e.x, e.y, o.x, o.y));
     if (d > A.range) {
       if (K.moveTo(game, e, o.x, o.y, null, A.range) && isqrt(dist2(e.x, e.y, o.x, o.y)) > A.range) { K.err(game, e.owner, 'Out of range'); K.nextOrder(e); }
       return;
@@ -112,11 +141,13 @@ export function castStep(game, e, o) {
   if (game.tick < e.castAt) return;
   e.castAt = 0;
   // pushed out of range during the wind-up: walk back in and wind up again (nothing is paid)
-  if (isqrt(dist2(e.x, e.y, o.x, o.y)) > A.range + CAST_SLACK) { o.w = 0; return; }
+  if (!self && isqrt(dist2(e.x, e.y, o.x, o.y)) > A.range + CAST_SLACK) { o.w = 0; return; }
   e.en -= A.energy || 0;
   if (A.cd) (e.ready ||= {})[o.ab] = game.tick + A.cd;
-  game.events.push({ k: 'cast', ab: o.ab, id: e.id, owner: e.owner, x: e.x, y: e.y, tx: o.x, ty: o.y, r: A.radius });
-  applyArea(game, e, A, o.x, o.y);
+  const tx = self ? e.x : o.x, ty = self ? e.y : o.y;
+  game.events.push({ k: 'cast', ab: o.ab, id: e.id, owner: e.owner, x: e.x, y: e.y, tx, ty, r: A.radius, ...(o.auto ? { auto: 1 } : {}) });
+  if (self) applySelf(game, e, A);
+  else applyArea(game, e, A, o.x, o.y);
   K.nextOrder(e);
 }
 
@@ -281,12 +312,16 @@ export function affects(game, seat, A, o) {
     case 'ownForgeGround': return o.owner === seat && T.kind === 'unit' && !T.air && T.faction === 'forge';
     case 'enemy': return K.enemies(game, seat, o.owner);
     case 'enemyUnits': return K.enemies(game, seat, o.owner) && T.kind === 'unit';
+    // Broadside (M7): enemy ground units and structures; Shed Thorns: enemy ground units
+    case 'enemyGroundAll': return K.enemies(game, seat, o.owner) && !T.air && T.kind !== 'resource';
+    case 'enemyGround': return K.enemies(game, seat, o.owner) && T.kind === 'unit' && !T.air;
     default: return false;
   }
 }
 
 function applyArea(game, e, A, x, y) {
   const ef = A.effect;
+  if (ef.k === 'barrage') { barrage(game, e, A, x, y); return; }
   const until = game.tick + (ef.dur || 0);
   for (const o of victims(game, e, A, x, y)) {
     if (ef.k === 'status') {
@@ -299,6 +334,72 @@ function applyArea(game, e, A, x, y) {
     }
   }
 }
+
+// ---------------------------------------------------------------- the pinnacles' powers (Deep Tier M7, 4.1-4.3)
+
+/** Broadside (4.1): a delayed hit (3.7) on the point, landing ef.land ticks later with the ability's damage (game.js
+ *  landPower); everyone who sees the point sees its marker for the whole flight, and units can walk out of it */
+function barrage(game, e, A, x, y) {
+  const ef = A.effect;
+  const h = { id: ++game.hitN, t0: game.tick, at: game.tick + ef.land, owner: e.owner, type: e.t, upw: 0, x, y, r: A.radius, full: A.radius,
+    zone: null, sx: e.x, sy: e.y, ab: A.id };
+  game.hits.push(h);
+  game.events.push({ k: 'shot', fx: A.id, id: e.id, owner: e.owner, x: e.x, y: e.y, tx: x, ty: y, tid: 0, air: false, splash: A.radius, land: ef.land, hid: h.id });
+}
+
+/** the enemy units a power around e reaches (edge to edge within A.radius; ground only for 'enemyGround'), in id order */
+export function aroundVictims(game, e, A) {
+  const out = [], ground = A.who === 'enemyGround';
+  K.forNear(game, e.x, e.y, A.radius + TILE, (o) => {
+    if (o.dead || !o.orders || o.inside || o.owner < 0 || !K.enemies(game, e.owner, o.owner)) return;
+    if (ground && TYPES[o.t].air) return;
+    if (K.gap(e, o) <= A.radius) out.push(o);
+  });
+  return out.sort((a, b) => a.id - b.id);
+}
+
+/** Shed Thorns and Flare (4.2, 4.3): damage around the caster (blast; workers take half, and no light bonus), then a
+ *  slow (thorns) or Seared (flare) */
+function applySelf(game, e, A) {
+  const ef = A.effect, until = game.tick + (ef.dur || 0);
+  for (const o of aroundVictims(game, e, A)) {
+    const T = TYPES[o.t], worker = T.tags.includes('worker');
+    let dmg = ef.dmg + (ef.light && !worker && T.tags.includes('light') ? ef.light : 0);
+    if (worker) dmg = Math.floor(dmg / 2);
+    K.applyDamage(game, e, o, dmg, BLAST);
+    if (o.dead) continue;
+    if (ef.k === 'thorns') applySlow(game, o, ef.slow, until);
+    else if (ef.k === 'flare' && until > o.searUntil) o.searUntil = until;
+  }
+}
+
+/** Shed Thorns by itself (A.trigger): with no cast under way, A.trigger or more enemy ground units within its radius
+ *  put the cast in front of the unit's orders (marked auto) */
+function autoSelf(game, e, A) {
+  const o0 = e.orders[0];
+  if ((o0 && o0.k === 'cast') || e.modeUntil || castBlock(game, e.owner, e, A.id)) return;
+  let n = 0;
+  K.forNear(game, e.x, e.y, A.radius + TILE, (o) => {
+    if (o.dead || !o.orders || o.inside || o.owner < 0 || TYPES[o.t].air || !K.enemies(game, e.owner, o.owner)) return;
+    if (K.gap(e, o) <= A.radius) n++;
+  });
+  if (n >= A.trigger) e.orders.unshift({ k: 'cast', ab: A.id, x: 0, y: 0, auto: 1 });
+}
+
+/**
+ * The settle record of a Lodestar (4.3), updated at each of its aura checks: it is settled once it has stayed within
+ * SETTLE_SLACK of one point for SETTLE_TIME (separation's small pushes do not unsettle it) and is not on patrol
+ * (docs/AUTOMATION.md 2.2: a patrolling Lodestar never covers). True when settled.
+ */
+export function settle(game, e) {
+  const o = e.orders[0];
+  const c = e.cov;
+  if (!c) { e.cov = { x: e.x, y: e.y, at: game.tick }; return false; }
+  if (Math.abs(e.x - c.x) > SETTLE_SLACK || Math.abs(e.y - c.y) > SETTLE_SLACK || (o && o.k === 'patrol')) { c.x = e.x; c.y = e.y; c.at = game.tick; }
+  return game.tick - c.at >= SETTLE_TIME;
+}
+/** Lodestar e is settled now, as its last aura check found (the card and the art read this; no write) */
+export const isSettled = (game, e) => !!e.cov && game.tick - e.cov.at >= SETTLE_TIME && !(e.orders && e.orders[0] && e.orders[0].k === 'patrol');
 
 // ---------------------------------------------------------------- statuses (3.6)
 
@@ -336,18 +437,38 @@ export function autoStep(game, e) {
   for (const ab of TYPES[e.t].auto) {
     const A = ABILITIES[ab];
     if (A.kind === 'aura') aura(game, e, A);
-    else if (!(e.ready && e.ready[ab] > game.tick)) autoCast(game, e, A);
+    else if (!(e.ready && e.ready[ab] > game.tick)) { if (A.trigger) autoSelf(game, e, A); else autoCast(game, e, A); }
   }
 }
 
 function aura(game, e, A) {
   const ef = A.effect, fac = TYPES[e.t].faction, until = game.tick + AURA_LIFE;
+  // Covering Light (4.3) only while the Lodestar is settled and has shields
+  if (ef.k === 'cover' && (!settle(game, e) || e.sh <= 0)) return;
+  // Field Dock and Covering Light (M7) reach only units with one of ef.tags (if any), never capitals
+  const pick = ef.k === 'cover' || ef.tags;
   K.forNear(game, e.x, e.y, A.range + TILE, (o) => {
     if (o.dead || o.owner !== e.owner || !o.orders) return;
     if (A.who === 'ownFaction' && TYPES[o.t].faction !== fac) return;
     if (K.gap(e, o) > A.range) return;
+    if (pick) {
+      const tg = TYPES[o.t].tags;
+      if (tg.includes('capital') || (ef.tags && !ef.tags.some((t) => tg.includes(t)))) return;
+    }
     if (ef.k === 'mend') applyMend(game, o, ef.amt, until);
+    else if (ef.k === 'cover') cover(game, e, A, o, until);
   });
+}
+
+/** Covered (3.8, 4.3): the lowest-id settled Lodestar in range that has shields covers o outright; a higher one takes
+ *  over at its own check once that one stopped (no shields, moved, out of range) */
+function cover(game, e, A, o, until) {
+  if (o.coverUntil > game.tick && o.coverBy !== e.id && o.coverBy < e.id) {
+    const c = K.entity(game, o.coverBy);
+    if (c && !c.dead && c.sh > 0 && isSettled(game, c) && K.gap(c, o) <= A.range) return;
+  }
+  o.coverUntil = until;
+  o.coverBy = e.id;
 }
 
 /** the target of automatic ability A for e, or null: a total order, ties to the lowest id */

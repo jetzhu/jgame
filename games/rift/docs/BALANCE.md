@@ -1434,3 +1434,108 @@ how 15, 15.2 and 17 read it. Glass Verge Thornkin-Lumen is exactly 10 further at
 Both are recorded here as they stand; whether the 96-game re-reading of a cell that misses at 48 is accepted in 11.2
 is for the user to decide (no rule was changed for either).
 
+
+## 18. Pinnacles (ADVANCED.md M7, 2026-12-25)
+
+M7 adds one capital unit per faction behind the tier-3 structure, at most 2 per player (1 with 5 or more players):
+the Forge **Dockbarge** (Crane Hall; Field Dock, Broadside), the Thornkin **Rootmaw** (Bone Pit; Drain, Shed
+Thorns) and the Lumen **Lodestar** (Skyloom; Covering Light, Flare), with the numbers of `ADVANCED.md` 4.1-4.3
+unchanged (no `data.js` number was tuned). Normal and Hard train one from 12:00 and 11:00, use the powers at what
+their seat sees (`DESIGN.md`), and a governed base never trains or adopts one. Classic is identical to the pre-M7
+tree `4068f7b` (`TEST_PLAN.md` "M7 results").
+
+**Changes measured during M7** (Normal and Hard only; `ai.js`):
+
+| Run | What | Result |
+|---|---|---|
+| first version, Hard vs Hard seeds 1-8 (288 games) | weight 30 for the pinnacle in the mix | Hard trained one in 13 of 27 Forge, 1 of 20 Lumen and 4 of 23 Thornkin seat-games reaching 14 minutes: a weight of 30 never beat the line units at a shared producer (Bone Pit, Skyloom), and a Lumen seat often had no Skyloom |
+| the pinnacle goes first in `trainArmy` (saving for it when short of ore), the seat builds the pinnacle's producer a minute before `capAt` | | 18 of 27, 4 of 19, 12 of 22; totals unchanged within noise (45 / 60 / 52 %) |
+| Normal vs Normal seeds 1-24 (864 games), one pinnacle per 40 army supply | the one-sided gate | **only one side trained a pinnacle in 36 games, that side won 29 (81 %; gate 75 %)**. The same 35 games replayed with the pinnacles off: the same side won 25 (71 %), so the pinnacle adds about 9 points and the rest is the side that was ahead reaching 32 army supply first |
+| the same, Normal's pinnacle from 10:00 (`capAt`) | candidate | 43 games, 77 %; Ashen Crossing Forge-Thornkin 59 %, Kettle Yard Forge-Lumen 33 % |
+| **the same, one pinnacle per 30 army supply** (the pinnacle's own supply counted in: the first at 22 army supply) | **adopted** | 39 games, **72 %**; totals 56 / 49 / 51 %, the other gate numbers below |
+| Normal's Shed Thorns at 2 enemy ground units within its radius (was 3; Hard's rule) | adopted | at 3 Normal never cast it (the Rootmaw meets ranged armies; only its own trigger at 4 did, 7 times); at 2, 4 casts in 3 games; every gate number unchanged |
+| Hard's siege units once it has seen 2 towers (`siegeLate` skipped), a Heliostat never unfolds inside a seen tower's reach | M7 siege items | below |
+
+**Gate: Normal vs Normal, final code** (`--all normal --mixed --maps two --seeds 1-24 --tech deep`, 864 games; Classic
+baseline of section 8 in brackets, M6 review (17.2) after the slash):
+
+| Map | Forge vs Thornkin | Forge vs Lumen | Thornkin vs Lumen |
+|---|---|---|---|
+| Ember Basin | 27-21 **56 %** (67 / 56) | 22-26 **46 %** (48 / 45) | 24-24 **50 %** (62 / 48) |
+| Ashen Crossing | 31-16 (1) **66 %** (51 / 65) | 19-29 **40 %** (48 / 44) | 18-30 **38 %** (51 / 40) |
+| Kettle Yard | 29-19 **60 %** (42 / 60) | 17-31 **35 %** (21 / 38) | 29-19 **60 %** (58 / 60) |
+| Tallow Drift | 29-19 **60 %** (71 / 60) | 30-18 **63 %** (56 / 60) | 32-16 **67 %** (62 / 67) |
+| Pale Ford | 25-23 **52 %** (58 / 52) | 25-23 **52 %** (56 / 52) | 23-25 **48 %** (46 / 48) |
+| Glass Verge | 21-27 **44 %** (58 / 46) | 27-21 **56 %** (56 / 54) | 21-27 **44 %** (50 / 40) |
+| all six | 162-125 (1) **56 %** (58 / 57) | 140-148 **49 %** (48 / 49) | 147-141 **51 %** (55 / 50) |
+
+- Every pairing total inside 40-60 %, no winning total up by more than 2 points. **Met.**
+- Cells outside 35-65 %: 2 (Ashen Crossing Forge-Thornkin 66 %, Tallow Drift Thornkin-Lumen 67 %; Kettle Yard
+  Forge-Lumen is at 35 %); baseline 3. **Met.** No cell newly outside 25-75 %. **Met.**
+- More than 10 points further from 50 % than the baseline at 48 games: Ashen Crossing Forge-Thornkin (66 %, 15
+  further) and Thornkin-Lumen (38 %, 11 further). **The 96-game recheck** (seeds 25-48, as in 15, 15.2 and 17, with
+  Classic's seeds 25-48 run the same way): Forge-Thornkin 33-14 (1), over seeds 1-48 **68 %** against Classic's
+  61 % (51-33 (12)), 7 further; Thornkin-Lumen 18-29 (1), over seeds 1-48 **38 %** against Classic's 44 % (39-50
+  (7)), 6 further. **Met at 96 games** (the reading the user was asked about in 17.2).
+- Timeouts 1 of 864. Games over 14 minutes 99, mean 16:03 (17.2: 93, 16:05); mean length 11:53. **Met.**
+- Tier-3 adoption over 14 minutes: tier 3 95 %, W/A III 85 % (gate 50 %). Casters in 1,525 of 1,708 seat-games
+  reaching 10 minutes; Carillon 177 of 283 against Thornkin (63 %).
+- **Pinnacles** (seat-games reaching 14 minutes): trained by Forge in 33 of 67, Lumen 16 of 68, Thornkin 29 of 63;
+  **1 % of army value at game end on average** (the largest single share 21 %; gate 40 %); powers: Broadside 43
+  times in 27 games, Flare 2 in 2, Shed Thorns 4 by the computer in 3 games and 6 by its own trigger. **Only one side
+  trained a pinnacle in 39 games, that side won 28 (72 %; gate 75 %). Met.**
+- **Siege use** (seat-games over 14 minutes that saw 2 or more enemy towers): Forge trained a siege unit in 1 of 2,
+  Lumen 4 of 8, Thornkin 1 of 2 (gate: half), and it fired in 1 of 1, 3 of 4 and 1 of 1. **Met**, on small samples.
+
+**Gate: Hard vs Hard, final code** (`--all hard --mixed --maps two --seeds 1-24 --tech deep`, 864 games; M6 review
+(17.2) in brackets):
+
+| Map | Forge vs Thornkin | Forge vs Lumen | Thornkin vs Lumen |
+|---|---|---|---|
+| Ember Basin | 19-29 **40 %** (40) | 30-18 **63 %** (65) | 15-33 **31 %** (31) |
+| Ashen Crossing | 29-19 **60 %** (58) | 27-21 **56 %** (56) | 33-14 (1) **70 %** (69) |
+| Kettle Yard | 21-27 **44 %** (42) | 33-15 **69 %** (71) | 28-20 **58 %** (58) |
+| Tallow Drift | 16-32 **33 %** (30) | 37-10 (1) **78 %** (77) | 22-26 **46 %** (44) |
+| Pale Ford | 15-33 **31 %** (38) | 28-20 **58 %** (60) | 17-31 **35 %** (35) |
+| Glass Verge | 25-23 **52 %** (56) | 29-19 **60 %** (60) | 36-12 **75 %** (75) |
+| all six | 125-163 **43 %** (44) | 184-103 (1) **64 %** (65) | 151-136 (1) **53 %** (52) |
+
+- Every pairing total inside 30-70 %. **Met.** **Cells outside 30-70 %: 2 of 18** (Tallow Drift Forge-Lumen 78 %,
+  Glass Verge Thornkin-Lumen 75 %; gate 5; 17.2 had 3, Kettle Yard Forge-Lumen is now 69 %). **Met.** No Hard rule was
+  changed for the remaining two (no measured fix found; `BACKLOG.md`).
+- Timeouts 2 of 864. Games over 14 minutes 101, mean 16:16 (17.2: 95, 16:10); mean length 10:29. **Met.**
+- Tier-3 adoption over 14 minutes: tier 3 96 %, W/A III 63 % (gate 50 %). Hard's aimed casts 2,127 of 3,737
+  affordable (57 %; gate 45 %); every aimed spell cast where it applies (Rotsap 242/248, Brace 251/284, Shatter Tone
+  288/288).
+- **Pinnacles**: Forge 60 of 82, Lumen 18 of 55, Thornkin 40 of 65 seat-games reaching 14 minutes; **1-2 % of army
+  value at game end on average** (largest 26 %); Broadside 107 times in 56 games, Flare 6 in 4, Shed Thorns 24 by
+  the computer in 20 games and 12 by its trigger. **Only one side trained a pinnacle in 45 games, that side won 31
+  (69 %). Met.**
+- **Siege use**: Forge 4 of 6, Lumen 4 of 6, Thornkin 3 of 5 trained (gate: half); fired in 4 of 4, 3 of 4 and 2 of
+  3. **Met.** Siege adoption (seat-games reaching 12 minutes): Forge 8 of 49 against Lumen and 34 of 71 against
+  Thornkin (650 shells landed), Lumen 30 of 49 and 6 of 32 (316 unfoldings), Thornkin 11 of 71 and 5 of 32; 0-1 % of
+  army value.
+- Utility units: Jackrig 3 of 246 Forge seat-games reaching 10 minutes, Burrback 7 of 169, Carillon 0 (Hard fields
+  them only against flyers and light melee; the M7 `ai.test` gate counts them only there, `test/deep-roster.test.js`).
+
+**Hard vs Normal, final code** (`--all hard --vs normal --maps two --seeds 1-4 --tech deep`, 432 games): Forge 135-9
+**94 %**, Thornkin 126-18 **88 %**, Lumen 126-18 **88 %** (Classic 93, 87, 92; 17.2 the same). **Met.**
+
+**Easy** (`--all easy --vs normal` and `--vs hard`, seeds 1-2, 216 games each): Easy vs Normal 2-211 (3), Easy vs Hard
+0-214 (2) (17.2: 2-210 (4) and 1-212 (3)). Hard beats Easy in every decided game. **Met.**
+
+**Labs:**
+- **Rootmaw lab** (`scripts/rootlab.mjs`, new; seeds 1-12, open ground, Hard tactics and powers both sides; a Rootmaw
+  against equal value rounded to the nearest unit: 3 Walkers or 3 Lancers for its 600): alone against Walkers it loses 12 of 12 with
+  its kit on, off and in between
+  (it drains back 220 health with Drain, 96 without; Walkers kite, so Shed Thorns rarely fires); alone against
+  Lancers it wins 12 of 12 in every setting (3.4 Lancers in the hand numbers, rounded to 3, so the even trade of
+  `ADVANCED.md` 4.2 tips its way; Hard's Lancers do not kite a lone melee unit); with 6 Spitters against Walkers or
+  Lancers of equal value it loses 12 of 12 in every setting. Drain and Shed Thorns move no fight, which is the
+  reading of 4.2 ("the kit should not decide fights"); the plan's numbers were kept.
+- **Heliostat at a tower** (`siegelab.mjs helio`, new; 3 Heliostats and 4 Wardens attack-moving at a structure
+  behind a guarded tower, seeds 1-6, Normal and Hard, every tower): unfoldings inside a tower's reach 18 of 300 on
+  the M6 code (Normal against the Gun Turret 12 of 36, Hard against the Obelisk 6 of 138), 0 of 300 now.
+- `siegelab.mjs line` 108 of 108, no siege unit hurt (Heliostats 20.7-23.7 s, from 23.3-29.3). Raid lab 625 of 648
+  in Deep Tier and in Classic. Full labs (Deep Tier): cap 36 of 36, fair 96 % (95, 97, 96), abuse never won (36 of 36
+  against Hard and against Normal), never a capital; Classic cap 36 of 36, fair 99 %.

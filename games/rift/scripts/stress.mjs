@@ -38,6 +38,11 @@
 // --siege N (with --roster deep, Deep Tier M6): every seat also gets N of its faction's siege unit (Breaker, Sower,
 // Heliostat) behind its army, attack-moving with it; the Heliostats unfold at once where they stand, so shells, pods,
 // brambles and beams all run in the clash. The weighted run of M6: --casters 2 --utility 3 --siege 3.
+// --pinn N (with --roster deep, Deep Tier M7): every seat also gets N of its faction's pinnacle (Dockbarge, Rootmaw,
+// Lodestar; within the per-player limit: 2, 1 with 5 or more players) in its army, and every 60 ticks each seat uses
+// its pinnacle power (Broadside 5 tiles ahead towards the centre, Shed Thorns, Flare), so Field Dock, Drain, Covering
+// Light, the shells and the self-casts all run. The weighted run of M7 (the gate's method, BACKLOG):
+// --casters 2 --utility 3 --siege 3 --pinn 2 (8 players: the limit makes it 1).
 // --no-prof leaves the phase hook and the counters off (a copy without them measures without them anyway): use it for
 // every speed comparison against code older than the hook, or the hook's own cost counts against the new code.
 import path from 'node:path';
@@ -80,12 +85,18 @@ const nSiege = Number(opt('siege', 0));
 if (nSiege && roster !== 'deep') throw new Error('--siege needs --roster deep');
 /** the siege unit of a faction (Deep Tier M6) */
 const SIEGE = { forge: 'f_breaker', thorn: 't_sower', lumen: 'l_helio' };
+const nPinn = Number(opt('pinn', 0));
+if (nPinn && roster !== 'deep') throw new Error('--pinn needs --roster deep');
+/** the pinnacle of a faction (Deep Tier M7) and its power */
+const PINN = { forge: ['f_dock', 'broadside'], thorn: ['t_rootmaw', 'shed'], lumen: ['l_lode', 'flare'] };
 
 /** the army unit types of a faction for the roster, in TYPES order */
 function armyTypes(faction) {
   return Object.values(TYPES).filter((T) => T.kind === 'unit' && T.faction === faction && !T.tags.includes('worker') && T.weapon
-    && T.trainable !== false && (roster === 'deep' || !T.deep) && !(nCasters && T.deep) && !(nUtil && T.id === UTIL[faction]) && !(nSiege && T.id === SIEGE[faction])).map((T) => T.id);
+    && T.trainable !== false && (roster === 'deep' || !T.deep) && !(nCasters && T.deep) && !(nUtil && T.id === UTIL[faction]) && !(nSiege && T.id === SIEGE[faction]) && !(nPinn && T.id === PINN[faction][0])).map((T) => T.id);
 }
+/** pinnacles per seat: --pinn within the per-player limit (1 with 5 or more players) */
+const pinnCount = () => Math.min(nPinn, nPlayers >= 5 ? 1 : 2);
 /** the support caster of a faction (Deep Tier M4) and its aimed spell */
 const casterOf = (faction) => Object.values(TYPES).find((T) => T.kind === 'unit' && T.faction === faction && T.support);
 
@@ -104,7 +115,8 @@ async function oneRun() {
     // --patrol and --paths leave the supply for the patrol groups (5 groups of 4 at most): both runs get the same clash
     const wt = Object.values(TYPES).find((T) => T.kind === 'unit' && T.faction === pl.faction && T.tags.includes('worker'));
     const cap = MAX_SUPPLY - (paths ? 20 * TYPES[types[0]].supply : 0) - (escorts ? 4 * wt.supply : 0) - (nCasters ? nCasters * casterOf(pl.faction).supply : 0)
-      - (nUtil ? nUtil * TYPES[UTIL[pl.faction]].supply : 0) - (nSiege ? nSiege * TYPES[SIEGE[pl.faction]].supply : 0);
+      - (nUtil ? nUtil * TYPES[UTIL[pl.faction]].supply : 0) - (nSiege ? nSiege * TYPES[SIEGE[pl.faction]].supply : 0)
+      - (nPinn ? pinnCount() * TYPES[PINN[pl.faction][0]].supply : 0);
     for (let k = 0; n < nUnits; k++) {
       const t = types[k % types.length];
       if (sup + TYPES[t].supply > cap) { if (types.every((u) => sup + TYPES[u].supply > cap)) break; continue; }
@@ -155,7 +167,29 @@ async function oneRun() {
       if (TYPES[t].mode && fresh.length) applyCommand(g, pl.seat, { t: 'cast', ab: 'mode', ids: fresh.map((e) => e.id), dir: 1 });
     }
   }
+  // --pinn: N pinnacles per seat (within the limit) beside its army
+  if (nPinn) {
+    for (const pl of g.players) {
+      const t = PINN[pl.faction][0];
+      const sx = Math.floor(pl.startX / TILE), sy = Math.floor(pl.startY / TILE);
+      const d = Math.max(1, Math.hypot(sx - cx, sy - cy));
+      const tx = Math.round(cx + ((sx - cx) * 18) / d), ty = Math.round(cy + ((sy - cy) * 18) / d);
+      applyCommand(g, -1, { t: 'spawn', seat: pl.seat, type: t, n: pinnCount(), tx, ty, amove: [cx, cy] });
+    }
+  }
+  const pinnTick = (tick) => {
+    if (!nPinn || tick % 60) return;
+    for (const pl of g.players) {
+      const [t, ab] = PINN[pl.faction];
+      const ps = g.ents.filter((e) => !e.dead && e.owner === pl.seat && e.t === t);
+      if (!ps.length) continue;
+      if (D.ABILITIES[ab].kind !== 'point') { applyCommand(g, pl.seat, { t: 'cast', ab, ids: ps.map((e) => e.id) }); continue; }
+      const mx = ps[0].x / TILE, my = ps[0].y / TILE, d = Math.max(1, Math.hypot(cx - mx, cy - my));
+      applyCommand(g, pl.seat, { t: 'cast', ab, ids: ps.map((e) => e.id), x: Math.round((mx + ((cx - mx) * Math.min(5, d)) / d) * TILE), y: Math.round((my + ((cy - my) * Math.min(5, d)) / d) * TILE) });
+    }
+  };
   const castTick = (tick) => {
+    pinnTick(tick);
     if (!nCasters || tick % 20) return;
     for (const pl of g.players) {
       const C = casterOf(pl.faction);

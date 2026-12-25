@@ -26,7 +26,7 @@ const hp = (e) => e.hp + (e.sh || 0);
 
 test('the siege roster (4.1-4.3): Breaker, Sower, Heliostat in both forms at the end of their producers, with their kits', () => {
   assert.equal(TYPES.f_foundry.trains.at(-1), 'f_breaker');
-  assert.equal(TYPES.t_pit.trains.at(-1), 't_sower');
+  assert.equal(TYPES.t_pit.trains.at(-2), 't_sower'); // (M7: the Rootmaw after it)
   assert.equal(TYPES.l_resonator.trains.at(-1), 'l_helio');
   assert.deepEqual([TYPES.f_breaker.req, TYPES.t_sower.req, TYPES.l_helio.req], [['f_crane'], ['t_taproot'], ['l_lens']]);
   const B = TYPES.f_breaker.weapon, S = TYPES.t_sower.weapon, H = TYPES.l_helio_d.weapon;

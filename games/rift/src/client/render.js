@@ -6,7 +6,7 @@ import { TILE, TPS } from '../sim/math.js';
 import { CHUNK, THEMES, buildChunk, buildChunkPiece, newChunkCanvas, buildMinimapBase, drawTerrainAnim, shade } from './terrain.js';
 import { drawUnit, drawBuilding, drawResource, drawAirShadow, drawTeamRing, prewarmUnits, lerpAngle, iconURL, actionIconURL, FAR_ZOOM } from './art.js';
 import { zBucket, newFrame } from './art-kit.js';
-import { pulseDots } from '../sim/game.js';
+import { pulseDots, CELL } from '../sim/game.js';
 
 // far zoom: units are drawn larger (up to 1.35x at the farthest zoom) so their shapes still read
 export const unitBoost = (z) => (z < 26 ? Math.min(1.35, 1 + (26 - z) / 34) : 1);
@@ -17,6 +17,7 @@ import { govBadge, govCog } from './govart.js';
 import { govState } from './govview.js';
 import { drawStatuses, drawCasts, drawAim, ringSprite, ENERGY_BAR } from './casting.js';
 import { drawZones, drawHits } from './siege.js';
+import { isSettled } from '../sim/abilities.js';
 import { input } from './input-mode.js';
 export { shade, iconURL, actionIconURL };
 
@@ -359,7 +360,14 @@ export class Renderer {
     this.effects.drawAmbient(ctx, amb.length ? ground.concat(amb) : ground, S, Sy, z, now);
     // air units: silhouette shadow on the ground, body raised
     for (const [e, x, y] of air) drawAirShadow(ctx, e, TYPES[e.t], S(x), Sy(y), zu);
-    for (const [e, x, y] of air) this.drawEntity(ctx, e, S(x), Sy(y) - z * 0.5, z, now);
+    // a large air unit (the air capitals, M7) is drawn at 75 % whenever a ground unit is under its footprint
+    // (ADVANCED.md 8.4), so a squad below stays readable
+    for (const [e, x, y] of air) {
+      const big = TYPES[e.t].limit ? underAir(game, e) : false;
+      if (big) ctx.globalAlpha = 0.75;
+      this.drawEntity(ctx, e, S(x), Sy(y) - z * 0.5, z, now);
+      if (big) ctx.globalAlpha = 1;
+    }
     this.effects.draw(ctx, S, Sy, z, now, true, game.players);
     // every drawn entity once more, for the passes below (one list, built once per frame)
     const all = ground.concat(air);
@@ -941,7 +949,19 @@ export class Renderer {
     // a worker passing through its own structure is drawn over it, see-through, so it reads as inside
     const through = this.inOwnStructure(e);
     if (through) ctx.globalAlpha = 0.55;
-    drawUnit(ctx, e, T, x, y, this.zu || z, color, ang, now, moving, this.far);
+    drawUnit(ctx, e, T, x, y, this.zu || z, color, ang, now, moving, this.far, T.limit > 0 && T.air && isSettled(this.game, e));
     if (through) ctx.globalAlpha = 1;
   }
+}
+
+/** a ground unit stands under air unit a's footprint (its radius plus a quarter tile; read from the sim's spatial
+ *  hash, the cells round it only) */
+function underAir(game, a) {
+  const H = game.hash, R = TYPES[a.t].radius + TILE / 4;
+  const hit = (o) => !o.dead && o.orders && !TYPES[o.t].air && (o.x - a.x) ** 2 + (o.y - a.y) ** 2 <= (R + TYPES[o.t].radius) ** 2;
+  if (!H) return game.ents.some(hit); // (a game that has not stepped yet: the gallery's paused scenes)
+  const x0 = Math.max(0, Math.floor((a.x - R - TILE) / CELL)), x1 = Math.min(H.cw - 1, Math.floor((a.x + R + TILE) / CELL));
+  const y0 = Math.max(0, Math.floor((a.y - R - TILE) / CELL)), y1 = Math.min(H.ch - 1, Math.floor((a.y + R + TILE) / CELL));
+  for (let cy = y0; cy <= y1; cy++) for (let cx = x0; cx <= x1; cx++) for (const o of H.cells[cy * H.cw + cx]) if (hit(o)) return true;
+  return false;
 }

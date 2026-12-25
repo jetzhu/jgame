@@ -941,5 +941,125 @@ const l_helio_d = {
   draw(k, team) { this.base(k, team); this.top(k, team); },
 };
 
-export const MODELS = { f_worker, f_rifle, f_gren, f_walker, f_hawk, t_worker, t_skitter, t_spitter, t_ravager, t_wasp, l_worker, l_warden, l_lancer, l_strider, l_glider, f_fitter, t_grafter, l_cantor, f_outrig, f_outrig_d, t_burr, l_carillon, f_breaker, t_sower, l_helio, l_helio_d };
+// ================================================================== the pinnacles (Deep Tier M7, docs/ADVANCED.md 4.1-4.3)
+// Each is drawn at its large radius (1.0, 0.75, 1.0 tiles) with a silhouette of its own, readable at far zoom: the
+// Dockbarge a long flying hull with a gun deck along both flanks, the Rootmaw a domed tuber on root legs with a
+// thorn crown and a ringed maw, the Lodestar a four-pointed star of pearl vanes round a big team crystal.
+
+// a flying repair barge: a long keel hull on four lift fans, a gun deck of three short barrels along each flank (the
+// Broadside), a hazard-banded crane gantry over the deck (the Field Dock) and team-coloured deck plates
+const f_dock = {
+  icon: 1.0, ext: 1.5, frames: 1, h: 0,
+  draw(k, team) {
+    const T = teamTone(team), A = accents(T);
+    // four rotor pods on outriggers at the corners (far zoom: a thick grey block with four circles)
+    for (const [fx, fy] of [[0.62, -0.86], [0.62, 0.86], [-0.66, -0.86], [-0.66, 0.86]]) {
+      k.tube([fx, fy * 0.5, fx, fy * 0.8], 0.16, GUN, { cap: 'butt' });
+      k.solid(pEll(fx, fy, 0.33, 0.33), GUN, { R: 0.33, x: fx, y: fy, lift: 0.05, gloss: 0.3 });
+      k.solid(pEll(fx, fy, 0.25, 0.25), '#161a1f', { R: 0.25, x: fx, y: fy, ol: 0, hi: 0.1 });
+      k.tube([fx - 0.22, fy, fx + 0.22, fy], 0.06, STEEL, { cap: 'butt' });
+      k.tube([fx, fy - 0.22, fx, fy + 0.22], 0.06, STEEL, { cap: 'butt' });
+      k.solid(pEll(fx, fy, 0.08, 0.08), T, { R: 0.08, x: fx, y: fy, bev: 0.02 });
+    }
+    // the barge hull: a broad rectangle with chamfered corners, steel, a team-coloured deck
+    k.solid(pPoly(sym([1.2, 0, 1.12, -0.5, 0.95, -0.6, -0.98, -0.6, -1.14, -0.46, -1.18, 0])), STEEL, { R: 1.0, lift: 0.1, gloss: 0.3 });
+    k.solid(pPoly(sym([1.0, 0, 0.94, -0.42, -0.94, -0.44, -1.02, 0])), T, { R: 0.85, x: -0.02, bev: 0.04, gloss: 0.3, lift: 0.03 });
+    k.groove(0.45, -0.42, 0.45, 0.42); k.groove(-0.4, -0.44, -0.4, 0.44);
+    // the gun deck: three short barrels out of each flank, in dark sponsons (the Broadside)
+    for (const sg of [-1, 1]) {
+      k.solid(pRect(-0.72, sg * 0.56 - 0.08, 1.2, 0.16, 0.05), DARK, { R: 0.6, x: -0.12, y: sg * 0.58, lift: 0.04 });
+      for (const bx of [-0.52, -0.12, 0.28]) k.tube([bx, sg * 0.6, bx, sg * 0.8], 0.09, GUN, { cap: 'butt', lift: 0.04 });
+    }
+    // the hanging crane gantry: a hazard-banded beam across the deck on two posts, the hook block below it
+    for (const sg of [-1, 1]) k.solid(pRect(-0.26, sg * 0.34 - 0.07, 0.14, 0.14, 0.03), GUN, { R: 0.1, x: -0.19, y: sg * 0.34, lift: 0.12 });
+    k.solid(pRect(-0.3, -0.42, 0.22, 0.84, 0.04), A.hazard, { R: 0.45, x: -0.19, lift: 0.14, bev: 0.03 });
+    k.stripes(pRect(-0.28, -0.4, 0.18, 0.8), A.hazard, DARK, 0.07);
+    k.tube([-0.19, 0, -0.19, 0.16], 0.03, DARK);
+    k.solid(pRect(-0.26, 0.14, 0.14, 0.12, 0.03), DARK, { R: 0.1, x: -0.19, y: 0.2, lift: 0.06 });
+    // the bridge at the bow with a long window strip
+    k.solid(pPoly(sym([1.1, 0, 0.98, -0.24, 0.66, -0.26, 0.64, 0])), GUN, { R: 0.3, x: 0.86, lift: 0.08 });
+    k.glass(pPoly(sym([1.05, 0, 0.95, -0.15, 0.84, -0.15, 0.84, 0])), 0.92, 0, 0.16);
+    k.rivet(0.9, -0.5); k.rivet(0.9, 0.5); k.rivet(-0.92, -0.5); k.rivet(-0.92, 0.5);
+  },
+};
+
+// a domed tuber on six root legs: a heavy bark dome with a crown of team-coloured thorns, a ringed maw at the
+// front lined with inward teeth, two thick tendrils curling out beside it (its Drain lash)
+const t_rootmaw = {
+  icon: 1.15, ext: 1.6, frames: 4, gait: 190, h: 1.0,
+  draw(k, team, f) {
+    const T = teamTone(team), A = accents(T);
+    const a = phase(f);
+    // six root legs, gnarled, splayed
+    for (let i = 0; i < 6; i++) {
+      const s = i < 3 ? -1 : 1, j = i % 3, x = 0.35 - j * 0.42;
+      const st = f ? Math.sin(a + j * 2.1 + (s > 0 ? Math.PI : 0)) * 0.14 : 0;
+      k.tube([x, s * 0.45, x + 0.12 + st, s * 0.92, x - 0.04 + st, s * 1.08], 0.2, FLESH_D);
+      k.tube([x - 0.04 + st, s * 1.08, x - 0.14 + st, s * 1.16], 0.07, BONE_D);
+    }
+    // the tendrils beside the maw
+    for (const sg of [-1, 1]) {
+      k.tube([0.5, sg * 0.4, 0.92, sg * 0.66, 1.14, sg * 0.4, 1.04, sg * 0.2], 0.1, SINEW);
+      k.sphere(1.04, sg * 0.2, 0.06, A.amber, { ol: 0, hi: 0.7 });
+    }
+    // the dome: bark, heavy, and a darker ring at its base
+    k.solid(pBlob([0.78, 0, 0.62, -0.7, -0.1, -0.86, -0.82, -0.62, -0.98, 0, -0.82, 0.62, -0.1, 0.86, 0.62, 0.7]), '#5a4630', { R: 0.95, x: -0.08, lift: 0.18, liftA: 0.45, gloss: 0.25 });
+    k.solid(pBlob([0.6, 0, 0.46, -0.54, -0.1, -0.66, -0.66, -0.48, -0.78, 0, -0.66, 0.48, -0.1, 0.66, 0.46, 0.54]), FLESH, { R: 0.75, x: -0.1, lift: 0.06, gloss: 0.3, ol: 0 });
+    // bark seams
+    for (const ang of [-2.2, -1.2, 1.2, 2.2]) k.groove(-0.1 + Math.cos(ang) * 0.25, Math.sin(ang) * 0.25, -0.1 + Math.cos(ang) * 0.62, Math.sin(ang) * 0.6, 0.035);
+    // the thorn crown: seven team thorns round the top of the dome
+    for (let i = 0; i < 7; i++) {
+      const ang = (i / 7) * TAU + 0.45, cx = -0.12 + Math.cos(ang) * 0.36, cy = Math.sin(ang) * 0.36;
+      const tx = -0.12 + Math.cos(ang) * 0.72, ty = Math.sin(ang) * 0.7, px = -Math.sin(ang) * 0.1, py = Math.cos(ang) * 0.1;
+      k.solid(pPoly([cx + px, cy + py, tx, ty, cx - px, cy - py]), T, { R: 0.3, x: (cx + tx) / 2, y: (cy + ty) / 2, lift: 0.08, gloss: 0.4, bev: 0.03 });
+    }
+    k.solid(pEll(-0.12, 0, 0.24, 0.24), T, { R: 0.24, x: -0.12, lift: 0.1, gloss: 0.45 });
+    // the maw at the front: a dark ring with bone teeth pointing in
+    k.solid(pEll(0.62, 0, 0.26, 0.34), '#1c120c', { R: 0.34, x: 0.62, bev: 0.04 });
+    for (let i = 0; i < 8; i++) {
+      const ang = (i / 8) * TAU, ex = 0.62 + Math.cos(ang) * 0.24, ey = Math.sin(ang) * 0.31;
+      k.solid(pPoly([ex + Math.sin(ang) * 0.05, ey - Math.cos(ang) * 0.05, 0.62 + Math.cos(ang) * 0.1, Math.sin(ang) * 0.13, ex - Math.sin(ang) * 0.05, ey + Math.cos(ang) * 0.05]), BONE, { R: 0.1, x: ex, y: ey, ol: 0, hi: 0.6 });
+    }
+    k.glow(0.62, 0, 0.12, '#c0463c', 0.6, false);
+  },
+};
+
+// a many-pointed star: four long pearl vanes (their inner halves in the team colour) and four short ones between
+// them round a big faceted team crystal, a wide halo. Settled (Covering Light on), a second look: every point flares
+// outward (longer, wider apart, a bright tip), and a pale ring of light lies round the core, so the cover reads at a
+// glance (ADVANCED.md 4.3 "Reads as"); far zoom: a bright star either way
+function lodeStar(k, team, open) {
+  const T = teamTone(team), A = accents(T);
+  halo(k, open ? 1.6 : 1.4, open ? 0.42 : 0.3, T);
+  const L = open ? 1.22 : 1.08, Ls = open ? 0.86 : 0.66, W = open ? 0.27 : 0.22;
+  for (let i = 0; i < 8; i++) {
+    const long = i % 2 === 0, ang = (i / 8) * TAU, c = Math.cos(ang), sn = Math.sin(ang);
+    const P = (u, v) => [u * c - v * sn, u * sn + v * c];
+    const len = long ? L : Ls, w = long ? W : W * 0.7;
+    const vane = pPoly([...P(0.28, -w), ...P(len, 0), ...P(0.28, w), ...P(0.18, 0)]);
+    k.solid(vane, PEARL, { ...PEARL_O, R: 0.6, x: c * len * 0.55, y: sn * len * 0.55, lift: 0.06, gloss: 0.45 });
+    if (long) {
+      const inner = pPoly([...P(0.3, -w * 0.62), ...P(len * 0.7, 0), ...P(0.3, w * 0.62), ...P(0.22, 0)]);
+      k.solid(inner, T, { R: 0.4, x: c * 0.5, y: sn * 0.5, hi: 0.55, lo: 0.3, bev: 0.03, gloss: 0.35, ol: 0 });
+    }
+    k.glow(c * (len - 0.06), sn * (len - 0.06), open ? 0.16 : 0.1, A.teal, open ? 1 : 0.75, true);
+  }
+  if (open) {
+    k.ctx.strokeStyle = css('#dff2ff', 0.75);
+    k.ctx.lineWidth = 0.06;
+    k.ctx.beginPath(); k.ctx.arc(0, 0, 0.56, 0, TAU); k.ctx.stroke();
+  }
+  // the core: a big octagonal team crystal, a pale facet, a hot centre
+  k.solid(pPoly(regular(0, 0, 0.42, 8, TAU / 16)), SILVER, { ...PEARL_O, R: 0.42, lift: 0.1, gloss: 0.4 });
+  k.solid(pPoly(regular(0, 0, 0.32, 8, TAU / 16)), T, { R: 0.32, hi: 0.6, lo: 0.3, bev: 0.05, gloss: 0.5, lift: 0.04 });
+  k.solid(pPoly([0, -0.32, 0.12, -0.05, 0, 0.02, -0.12, -0.05]), '#eef6ff', { R: 0.15, y: -0.12, ol: 0, hi: 0.4 });
+  k.glow(0, 0, open ? 0.26 : 0.2, A.teal, 0.9, true);
+}
+const l_lode = {
+  icon: 1.0, ext: 1.6, frames: 1, h: 0,
+  draw(k, team) { lodeStar(k, team, false); },
+  settled(k, team) { lodeStar(k, team, true); },
+};
+
+export const MODELS = { f_worker, f_rifle, f_gren, f_walker, f_hawk, t_worker, t_skitter, t_spitter, t_ravager, t_wasp, l_worker, l_warden, l_lancer, l_strider, l_glider, f_fitter, t_grafter, l_cantor, f_outrig, f_outrig_d, t_burr, l_carillon, f_breaker, t_sower, l_helio, l_helio_d, f_dock, t_rootmaw, l_lode };
 export { Kit };

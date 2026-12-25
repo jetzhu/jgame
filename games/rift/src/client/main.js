@@ -231,9 +231,9 @@ function endTutorial(kind, result) {
 // ------------------------------------------------------------------ skirmish setup
 /**
  * The Tech control (Classic / Deep Tier, docs/ADVANCED.md 3.12) on the skirmish and lobby screens, shown to everyone
- * since milestone M3 as "Deep Tier (preview)". Classic leaves setup.tech out (absent means Classic).
+ * since milestone M3 (as "Deep Tier (preview)" until M7). Classic leaves setup.tech out (absent means Classic).
  */
-export const TECH_NAME = { classic: 'Classic', deep: 'Deep Tier (preview)' };
+export const TECH_NAME = { classic: 'Classic', deep: 'Deep Tier' };
 /** the note beside a computer seat of level Easy in a Deep Tier game: Easy always plays Classic (7.2) */
 const easyNote = (tech, kind, ai) => (tech === 'deep' && kind === 'ai' && ai === 'easy' ? '<span class="easynote" title="An Easy computer uses only the Classic units and research">Easy plays Classic</span>' : '');
 const SK = { map: localStorage.getItem('rift.map') || 'duel', rows: null, tech: localStorage.getItem('rift.tech') === 'deep' ? 'deep' : 'classic' };

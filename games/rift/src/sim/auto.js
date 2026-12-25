@@ -31,7 +31,7 @@
 //   repair orders pushed by automation carry auto (1 patrol or a guard's other targets: safety, cap and time-out;
 //   2 a guard's ward: none of those) and until (the time-out tick, auto 1 only)
 import { TILE, TPS, isqrt, dist2, clamp, sec, tiles } from './math.js';
-import { TYPES, FACTIONS } from './data.js';
+import { TYPES, FACTIONS, CAP_REPAIRERS } from './data.js';
 import { nearestWalkable, INF } from './path.js';
 import { committed, committedNow, earmarks, ledgerView, govRepairOk } from './gov.js';
 import { healAbility, supportScan, wounded, patrolAnchor } from './abilities.js';
@@ -398,15 +398,18 @@ function repairScan(game, e, o, ward) {
   if (now - e.lastHit < PATROL.hitStop) return false; // an Engineer under fire starts no other repair
   let best = null;
   const held = new Map(); // target id -> automatic repairers on it
+  const all = new Map(); // target id -> every repairer on it (a capital takes at most 2, Deep Tier M7)
   K.forNear(game, e.x, e.y, PATROL.repairR * 2, (t) => {
     if (t.dead || t.owner !== e.owner) return;
     const o0 = t.orders && t.orders[0];
-    if (o0 && o0.k === 'repair' && o0.auto) held.set(o0.target, (held.get(o0.target) || 0) + 1);
+    if (o0 && o0.k === 'repair') { all.set(o0.target, (all.get(o0.target) || 0) + 1); if (o0.auto) held.set(o0.target, (held.get(o0.target) || 0) + 1); }
   });
   K.forNear(game, e.x, e.y, PATROL.repairR, (t) => {
     if (t.dead || t === ward || !K.canRepair(game, e, t) || !worn(t) || !inR(t, e.x, e.y, PATROL.repairR + (TYPES[t.t].size ? TYPES[t.t].size[0] * HALF : 0))) return;
     if (now - t.lastHit < PATROL.repairSafe || shaken(game, t)) return;
     if ((held.get(t.id) || 0) >= (TYPES[t.t].kind === 'building' ? 2 : 1)) return;
+    // the capital repair cap (docs/ADVANCED.md 3.11): a capital with 2 repairers already is skipped (a third would wait)
+    if ((all.get(t.id) || 0) >= CAP_REPAIRERS && TYPES[t.t].tags.includes('capital')) return;
     // lowest health share first, ties by lowest id (never by visiting order)
     if (best) {
       const a = t.hp * TYPES[best.t].hp, b = best.hp * TYPES[t.t].hp;

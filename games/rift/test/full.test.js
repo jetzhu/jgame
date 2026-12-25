@@ -60,7 +60,8 @@ for (const fac of ['forge', 'thorn', 'lumen']) {
       assert.ok(at40 > 0, `${fac} ${tech}: army ${supOf(armyOf(g, h))} supply at 12:00`);
       assert.deepEqual(seen, { hub: 0, t3: 0 });
       const mine = g.ents.filter((e) => !e.dead && e.owner === 0 && TYPES[e.t].kind === 'building');
-      const prods = mine.filter((e) => e.gov === h.id && TYPES[e.t].trains.length && !isHub(e));
+      // (M7: the Crane Hall trains only the Dockbarge, which Full never trains: no producer of Full's)
+      const prods = mine.filter((e) => e.gov === h.id && TYPES[e.t].trains.length && !isHub(e) && !TYPES[e.t].trains.every((u) => TYPES[u].limit));
       assert.ok(prods.length >= 1 && prods.length <= GOV.maxProd, `${prods.length} producers`);
       assert.ok(mine.filter((e) => e.t === FACTIONS[fac].tower).length <= GOV.towers);
       const count = {};

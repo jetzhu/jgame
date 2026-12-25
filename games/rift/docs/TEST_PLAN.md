@@ -1091,6 +1091,65 @@ Classic and the M6 completeness code `fcccc2a` for the rest:
   rounds): `siege` 0.59/0.59 → 0.67/0.57, `siege-far` 1.00/1.23 → 1.05/1.00, `battle` 4.25/4.12 → 4.06/4.02, `game8`
   4.39/3.82 → 4.39/3.83, `game8-classic` 2.75/2.94 → 2.59/2.60 ms per frame: within noise.
 
+**M7 results (2026-12-25),** pinnacles (`ADVANCED.md` 3.11, 4.1-4.3, 7.1, 7.2, 8.1, 11.3 row M7; `AUTOMATION.md` 9
+row M7; `BALANCE.md` 18), the pre-M7 tree **`4068f7b`** (an export) against the final code:
+
+- **Classic identical:** the four `aimatch --hash` commands (362 games: Normal 144, Hard 144, Easy vs Hard 72, 8
+  players 2), the 26 Chapter 1 battles and `campaignsim odds '^6\.(3a|4a|5a)$' --seeds 2` print byte-identical files
+  (`cmp`), recorded before any M7 change and run again on the final code. Recorded hashes in `scenario.test.js` and
+  every Classic case of `ai-micro.test.js` unchanged. Re-recorded on purpose (`BALANCE.md` 18): the Normal Deep Tier
+  game (its first six checkpoints, to 12:00, are M6's; Forge trains a Dockbarge at 15:46).
+- **New tests:** `capitals.test.js` (19): the roster (limit 2, tier 3, producers, slot 6); **the limit counted at
+  command time** (a third train order in the same turn is refused, queued units count, 1 with 5 or more players);
+  **Broadside** (2 s flight, its marker as a delayed hit, 40 to units, 20 to workers, 100 to structures, a unit that
+  walks out takes nothing, the 45 s cooldown; Brace halves it as blast); **Hard dodges a Broadside marker** (of the
+  units that stepped out, at least 2 of 3 escape); **Field Dock** (Forge machines within 3 tiles heal 3 per second,
+  not Riflemen, not another pinnacle); **Drain** (30 % of health damage, none from shields, **none while Seared**,
+  capped at full); **Shed Thorns** by hand and by its trigger (3 enemies do not trigger it, 4 do), damage and Slow;
+  **Covering Light only when settled** (not while moving, not on patrol, a guarding Lodestar settles when its ward
+  stops), 35 % taken from its shields; **cover hand-over at 0 shields** (the lower-id Lodestar keeps a unit until its
+  shields run out, then the other takes it); **Flare** (damage, the light bonus, workers half, Seared 5 s); **the
+  capital repair cap** (two Engineers repair, a third waits; `auto.js` sends no third); **air radius 1.0 and
+  separation** (two Dockbarges ordered onto one point end apart); the new state hashed only when set, a Classic game
+  never has it; the computer's Broadside only at what it sees (none into fog), its Shed Thorns and Flare thresholds
+  and the pinnacle weight's timing and supply rule. **`deep-roster.test.js`** (the M7 `ai.test` gate, 12 fixed Hard
+  vs Hard games): each faction's Hard trains its pinnacle, siege unit and caster (where its aimed spell has a target),
+  a utility unit where it has work, casts its aimed spell, uses its pinnacle power and unfolds its Heliostats.
+  `card-slots.test.js`: the pinnacle powers in slot 6 (key E; self powers send at once). `data.test.js`,
+  `siege.test.js`, `full.test.js` follow the Crane Hall's train list. **`npm test` 903 of 903; `tools/check.sh`
+  passes.**
+- **e2e** (`ONLY=pinnacle npm run e2e`, 4 new steps, all pass): mouse and keyboard (slot 6 Broadside with E on a
+  Dockbarge, the aim ring with its caster and the units it covers, a click fires, the shells fly and the marker is
+  drawn, the button shows "Ready in"; the Lodestar's card reads "Covering Light: on" once settled, E sends Flare at
+  once without a mode) and touch on a phone in both orientations and an iPad (the 44 px button, the first tap places
+  the ring and sends nothing, a tap inside fires at the ring; one tap on Flare sends it). The cast, deploy and siege
+  steps and "tech setting" (now "Deep Tier") pass; the full `npm run e2e` passes on the final build (73 steps; its
+  first run caught How to play's unit reference failing on the pinnacle powers, which have no energy and no form
+  switch: `about.js` now prints their key and cooldown).
+- **Labs:** `rootlab.mjs` (new; seeds 1-12): a lone Rootmaw loses to Walkers 0-12 and beats Lancers 12-0 in every
+  kit setting, with 6 Spitters it loses to both 0-12 in every setting (Drain and Shed Thorns decide no fight;
+  `BALANCE.md` 18). `siegelab.mjs helio` (new): Heliostat unfoldings inside a seen tower's reach 18 of 300 on
+  `4068f7b`, 0 of 300 on the final code. `siegelab.mjs line` 108 of 108, no siege unit hurt. Raid lab 625 of 648 in
+  Deep Tier and in Classic. Full labs: cap 36/36 (Deep Tier and Classic), fair 96 % (Deep Tier) and 99 % (Classic),
+  abuse never won (36/36 against Hard and against Normal), never a capital.
+- **Balance gates** (`BALANCE.md` 18): Normal vs Normal 56, 49, 51 % (2 cells outside 35-65 %; Ashen Crossing
+  Forge-Thornkin and Thornkin-Lumen met at 96 games, 7 and 6 further than Classic); Hard vs Hard 43, 64, 53 %, 2 of
+  18 cells outside 30-70 %; Hard vs Normal 94, 88, 88 %; Easy vs Normal 2-211 (3), Easy vs Hard 0-214 (2); timeouts
+  1 and 2; pinnacles 1-2 % of army value at game end (gate 40 %); one side alone trained a pinnacle: Normal 72 %,
+  Hard 69 % (gate 75 %); siege use met for every faction (Normal and Hard); tier-3 adoption W/A III 85 % and 63 %.
+- **Performance.** The clash gate's method is now the weighted roster (`BACKLOG.md`): `stress.mjs --no-prof --runs
+  3 --roster deep --casters 2 --utility 3 --siege 3 --pinn 2` (8 players: 1 pinnacle per seat, its power every 3 s)
+  against `--roster classic`, interleaved, three rounds, read on each round's median run; host load 4-5 with other
+  work (CPU time). Classic 3.797, 3.684, 3.783 ms; **M7 weighted 4.339, 4.343, 4.102 (+14, +18, +8 %; median +14 %,
+  gate 15 %). Met**, close to the line; the M6 weighted roster 4.447, 4.208, 4.485 in the same rounds (+17, +14,
+  +19 %), so the pinnacles add nothing measurable. **8 Hard computers** on Cinder Saltire (10 minutes, seeds 1-2,
+  two rounds, wall ms per tick, load 4-5): Deep Tier 1.31/1.05 and 1.24/1.05 (mean 1.16) against Classic 1.26/1.13
+  and 1.00/0.94 (1.08): **+7 %** (gate 15 %); worst minute 1.58-2.98 against 1.98-2.64 (gate +20 %). **Met.**
+  `npm run shots` (`4068f7b` and the final build interleaved, two rounds, load 4-5): `game8-classic` 6.82/5.71 →
+  6.28/5.70, `units` 1.80/2.02 → 1.77/2.08 ms per frame (the same); `battle` 6.56/7.42 → 8.10/8.08 (it spawns every
+  type, now with the three pinnacles); new scenes `pinnacles` 0.92, `pinnacles-far` 1.66, `pinnacles-live` 1.31;
+  sprite caches 6.5-20 MB. The three pinnacles read at far zoom in their team colours (gallery `pinnacles-far`).
+
 ## Manual checklist (before a release with UI changes)
 
 1. Skirmish on each map against 1–7 computer players (on an 8-player map at phone width too: 8 short rows, teams 1–8,

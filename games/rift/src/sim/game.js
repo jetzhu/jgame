@@ -1,8 +1,8 @@
 // Rift Command simulation: pure and deterministic. Integers only; entities iterated in id order.
 // API: createGame(setup), applyCommand(game, seat, cmd), step(game), hashGame(game). See docs/DESIGN.md.
 import { TILE, TPS, isqrt, dist2, hmix, makeRng, rint, clamp, scaleTo, sec, tiles } from './math.js';
-import { TYPES, FACTIONS, UPGRADES, UP_KEYS, RESOURCE, MAX_SUPPLY, QUEUE_MAX, SHIELD_DELAY, SHIELD_RATE, START_ORE, START_WORKERS, COLORS, SALVAGE_TIME, SALVAGE_PCT, PULSE, ZONES, ZONE_CAP, SHAKE_TIME, hasTech, reqName, upgradeAt } from './data.js';
-import { castBlock, castCmd, castStep, autoStep, bindAbilities, modeStep, autoMode, anchoredPatrol, applySlow, BLAST, NO_ARMOR, BRACE_SLOW, ROT_ARMOR } from './abilities.js';
+import { TYPES, FACTIONS, UPGRADES, UP_KEYS, ABILITIES, RESOURCE, MAX_SUPPLY, QUEUE_MAX, SHIELD_DELAY, SHIELD_RATE, START_ORE, START_WORKERS, COLORS, SALVAGE_TIME, SALVAGE_PCT, PULSE, ZONES, ZONE_CAP, SHAKE_TIME, CAP_REPAIRERS, CAP_REPAIR_EVERY, hasTech, reqName, upgradeAt } from './data.js';
+import { castBlock, castCmd, castStep, autoStep, bindAbilities, modeStep, autoMode, anchoredPatrol, applySlow, BLAST, NO_ARMOR, BRACE_SLOW, ROT_ARMOR, COVER_PCT } from './abilities.js';
 import { getMap } from './maps.js';
 import { makePather, seatView, walkTile, walkAt, stepWalkable, setRect, nearestWalkable, getField, fieldDist, steerPoint, lineWalkable, INF } from './path.js';
 import { think as aiThink, newAi, AI_PERIOD } from './ai.js';
@@ -347,6 +347,9 @@ function baseEnt(game, t, owner, x, y) {
     modeUntil: 0,
     // Deep Tier M6 (3.6): a structure hit by a siege weapon is Shaken (no repair) until this tick
     shakeUntil: 0,
+    // Deep Tier M7 (3.6, 4.3): Covered by the Lodestar coverBy until coverUntil; cov: a Lodestar's settle record
+    // ({ x, y, at }: where it stands and since when; null until its first aura check, abilities.js settle)
+    coverUntil: 0, coverBy: 0, cov: null,
   };
   setT(game, e);
   if (e.T.energy) e.en = e.T.energy.start;
@@ -1100,6 +1103,19 @@ function applyDamage(game, a, t, dmg, flags = 0) {
     if (flags & BLAST && t.braceUntil > game.tick) dmg = Math.floor(dmg / 2);
     if (flags & NO_ARMOR) armor = 0;
   }
+  // Covered (docs/ADVANCED.md 4.3): a share of the hit goes to the covering Lodestar's shields (never its health),
+  // before the target's own shields and armour; the Lodestar does not recharge while it covers
+  if (t.coverUntil > game.tick) {
+    const c = game.byId.get(t.coverBy);
+    if (c && !c.dead && c.sh > 0) {
+      const cut = Math.min(c.sh, Math.floor((dmg * COVER_PCT) / 100));
+      if (cut > 0) {
+        c.sh -= cut; c.lastHit = game.tick; dmg -= cut;
+        // the client's facet glint (at most one per covered unit every 8 ticks; events are not state)
+        if ((game.tick + t.id) % 8 === 0 || dmg <= 0) game.events.push({ k: 'cover', id: t.id, by: c.id, owner: c.owner, x: t.x, y: t.y, tx: c.x, ty: c.y });
+      }
+    }
+  }
   if (t.sh > 0) {
     const ab = Math.min(t.sh, dmg);
     t.sh -= ab;
@@ -1127,6 +1143,7 @@ function fire(game, e, t) {
   const tx = t.x, ty = t.y, tAir = !!TYPES[t.t].air;
   // blast damage (docs/ADVANCED.md 3.6): a splash weapon reaching 2 tiles or more, to its target and the splash
   const blast = w.splash && w.range >= tiles(2) ? BLAST : 0;
+  if (w.drain) { drainHit(game, e, t, dmg, w.drain); return; } // the Rootmaw (no splash, no siege, no on-hit status)
   applyDamage(game, e, t, dmg, blast);
   if (w.siege && !t.dead && !t.orders) shake(game, t); // a siege weapon's hit on a structure: Shaken (3.6)
   // on-hit status (the Burrback's Burrs, 3.3): units only, the air figure against flyers; strongest wins (3.6)
@@ -1140,6 +1157,15 @@ function fire(game, e, t) {
       applyDamage(game, e, o, Math.floor(damageFor(game, e, o, w.dmg) / 2), blast);
     });
   }
+}
+
+/** a draining hit (docs/ADVANCED.md 3.3, the Rootmaw's Drain): the shooter heals pct % of the health damage dealt
+ *  (shield damage gives nothing), never above its maximum; Seared stops it (3.6) */
+function drainHit(game, e, t, dmg, pct) {
+  const hp0 = t.hp;
+  applyDamage(game, e, t, dmg, 0);
+  const n = Math.floor(((hp0 - Math.max(0, t.hp)) * pct) / 100);
+  if (n > 0 && !e.dead && !(e.searUntil > game.tick) && e.hp < e.T.hp) e.hp = Math.min(e.T.hp, e.hp + n);
 }
 
 /**
@@ -1183,7 +1209,7 @@ function shake(game, b) {
 function lob(game, e, t, w) {
   const at = game.tick + w.land;
   const h = { id: ++game.hitN, t0: game.tick, at, owner: e.owner, type: e.t, upw: e.owner >= 0 ? game.players[e.owner].up.w : 0,
-    x: t.x, y: t.y, r: w.splash || tiles(0.4), full: Math.min(w.splash || tiles(0.4), tiles(0.4)), zone: w.zone || null, sx: e.x, sy: e.y };
+    x: t.x, y: t.y, r: w.splash || tiles(0.4), full: Math.min(w.splash || tiles(0.4), tiles(0.4)), zone: w.zone || null, sx: e.x, sy: e.y, ab: null };
   game.hits.push(h);
   game.events.push({ k: 'shot', fx: w.fx, id: e.id, owner: e.owner, x: e.x, y: e.y, tx: t.x, ty: t.y, tid: t.id, air: false, splash: h.r, land: w.land, hid: h.id });
 }
@@ -1222,8 +1248,9 @@ function landHits(game) {
   let left = 0;
   for (const h of game.hits) {
     if (h.at > now) { game.hits[left++] = h; continue; }
-    const W = TYPES[h.type].weapon;
     const by = { owner: h.owner };
+    if (h.ab) { landPower(game, h, by); continue; }
+    const W = TYPES[h.type].weapon;
     for (const o of groundVictims(game, h.owner, h.x, h.y, h.r)) {
       let dmg = hitDamage(W, h.upw, o);
       if (edgeDist(o, h.x, h.y) > h.full) dmg = Math.floor(dmg / 2);
@@ -1234,6 +1261,17 @@ function landHits(game) {
     if (h.zone) plant(game, h.owner, h.zone, h.x, h.y);
   }
   game.hits.length = left;
+}
+
+/** a delayed hit an ability called (h.ab; Deep Tier M7, the Dockbarge's Broadside): its effect's damage, full in the
+ *  whole ring, to the enemy ground units (armour applies, workers take half) and structures inside; blast (3.6) */
+function landPower(game, h, by) {
+  const ef = ABILITIES[h.ab].effect;
+  for (const o of groundVictims(game, h.owner, h.x, h.y, h.r)) {
+    const dmg = !o.orders ? ef.sdmg : WORKER.has(o.t) ? Math.floor(ef.dmg / 2) : ef.dmg;
+    applyDamage(game, by, o, dmg, BLAST);
+  }
+  game.events.push({ k: 'land', owner: h.owner, x: h.x, y: h.y, r: h.r, fx: h.ab, hid: h.id });
 }
 
 /** the life of zone kind k for a seat: ZONES' own, changed by the seat's research ({ zone, set }, Deep Roots) */
@@ -2285,6 +2323,8 @@ function repair(game, e, o) {
   const reached = T.size ? moveToRect(game, e, t.tx, t.ty, T.size[0], T.size[1], tiles(0.6)) : (gap(e, t) <= tiles(0.6) || (moveTo(game, e, t.x, t.y, null, tiles(0.6) + T.radius), false));
   if (!reached) return;
   if (t.shakeUntil > game.tick) return; // Shaken by siege fire (docs/ADVANCED.md 3.6): the Engineer waits, unpaid
+  const cap = T.tags.includes('capital');
+  if (cap && !repairSlot(game, t)) return; // a capital takes at most CAP_REPAIRERS Engineers at once (3.11): this one waits, unpaid
   const pl = game.players[e.owner];
   if (game.tick % 10 === 0) {
     if (pl.ore < 1) { if (!o.auto) err(game, e.owner, 'Not enough ore'); nextOrder(e); return; } // automatic: silent (2.3)
@@ -2292,9 +2332,23 @@ function repair(game, e, o) {
     if (o.auto && e.gov) govRepairPay(game, e); // a base's Engineer pays from its base funds (2.3)
   }
   const time = T.time || sec(30);
+  // a capital (3.11): 1 hp every CAP_REPAIR_EVERY ticks per Engineer (5 hp/s), twice as slowly when Rotted
+  if (cap) { if (game.tick % (t.rotUntil > game.tick ? 2 * CAP_REPAIR_EVERY : CAP_REPAIR_EVERY) === 0) t.hp = Math.min(T.hp, t.hp + 1); }
   // a Rotted target (docs/ADVANCED.md 3.6) is repaired at half speed: only on even ticks
-  if (!(t.rotUntil > game.tick && game.tick & 1)) t.hp = Math.min(T.hp, t.hp + Math.max(1, Math.ceil(T.hp / time)));
+  else if (!(t.rotUntil > game.tick && game.tick & 1)) t.hp = Math.min(T.hp, t.hp + Math.max(1, Math.ceil(T.hp / time)));
   if (t.hp >= T.hp) nextOrder(e);
+}
+
+/** a repair slot on capital t for this tick: units update in id order, so the lowest-id Engineers in reach work.
+ *  The count lives on the game for one tick only (not state: nothing reads it on a later tick) */
+function repairSlot(game, t) {
+  let R = game.capRep;
+  if (!R) { R = { tick: -1, m: new Map() }; Object.defineProperty(game, 'capRep', { value: R, writable: true, enumerable: false, configurable: true }); }
+  if (R.tick !== game.tick) { R.tick = game.tick; R.m.clear(); }
+  const n = R.m.get(t.id) || 0;
+  if (n >= CAP_REPAIRERS) return false;
+  R.m.set(t.id, n + 1);
+  return true;
 }
 
 // ---------------------------------------------------------------- hashing
@@ -2322,7 +2376,7 @@ export function hashGame(game) {
   // Deep Tier M6 (docs/ADVANCED.md 3.7, 3.9): delayed hits in flight and zones, only while there are any
   // (the hit's weapon level, radius and zone and the zone's owner too, so a client that disagrees on them is caught
   // before the damage shows it; M6 review)
-  if (game.hits.length) { h = hmix(h, 0x417000 + game.hits.length); for (const x of game.hits) { h = hmix(h, x.at); h = hmix(h, x.x); h = hmix(h, x.y); h = hmix(h, x.owner); h = hmix(h, x.upw * 2 + (x.zone ? 1 : 0)); h = hmix(h, x.r); } }
+  if (game.hits.length) { h = hmix(h, 0x417000 + game.hits.length); for (const x of game.hits) { h = hmix(h, x.at); h = hmix(h, x.x); h = hmix(h, x.y); h = hmix(h, x.owner); h = hmix(h, x.upw * 2 + (x.zone ? 1 : 0) + (x.ab ? 4 : 0)); h = hmix(h, x.r); } }
   if (game.zones.length) { h = hmix(h, 0x20e000 + game.zones.length); for (const z of game.zones) { h = hmix(h, z.x); h = hmix(h, z.y); h = hmix(h, z.until); h = hmix(h, z.next); h = hmix(h, z.owner); } }
   for (const p of game.players) {
     h = hmix(h, p.ore); h = hmix(h, p.flux); h = hmix(h, p.supply); h = hmix(h, p.supplyCap);
@@ -2359,6 +2413,9 @@ export function hashGame(game) {
     h = mixIf(h, 0x3118, e.rotUntil); h = mixIf(h, 0x3119, e.searUntil); h = mixIf(h, 0x311a, e.mendUntil); h = mixIf(h, 0x311b, e.mendAmt);
     h = mixIf(h, 0x311c, e.modeUntil); // Deep Tier M5: a form switch in progress (e.t itself is hashed by FORM_CODE above)
     h = mixIf(h, 0x311d, e.shakeUntil); // Deep Tier M6: Shaken
+    // Deep Tier M7: Covered, and a Lodestar's settle record
+    h = mixIf(h, 0x311e, e.coverUntil); h = mixIf(h, 0x311f, e.coverBy);
+    if (e.cov) { h = hmix(h, 0x3120); h = hmix(h, e.cov.x); h = hmix(h, e.cov.y); h = hmix(h, e.cov.at); }
     if (e.queue) { h = hmix(h, e.queue.length); h = hmix(h, e.qprog); h = hmix(h, e.prog); if (e.salv) h = hmix(h, 0x5a1000 + e.salv); }
     if (e.t === 'ore' || e.t === 'vent') h = hmix(h, e.amount);
   }
@@ -2367,7 +2424,7 @@ export function hashGame(game) {
 
 export { TYPES, FACTIONS, UPGRADES, TILE, TPS };
 /** Internal constructors, exported for unit tests only (they bypass every rule check). */
-export const _test = { spawnUnit, spawnBuilding, kill, recount, engage, setT, onBuilt, swapType, plant };
+export const _test = { spawnUnit, spawnBuilding, kill, recount, engage, setT, onBuilt, swapType, plant, applyDamage };
 
 // the internals the automation orders use (src/sim/auto.js), handed over once
 bindAuto({ entity, ownUnits, giveOrder, nextOrder, err, pt, moveTo, moveToRect, engage, gap, edgeDist, canHit, enemies, outOfReach, forNear, isWorker, canRepair, fire });

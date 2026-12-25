@@ -39,6 +39,9 @@ const C = {
   // the siege units (M6): the Sower's rust bramble seed (the brambles' colour, siege.js BRAMBLE), the Heliostat's
   // sunlight beam
   seed: '154,90,44', sun: '255,236,170',
+  // the pinnacles (M7): the Rootmaw's tendril and thorns (bark and a red sap), the Flare's white-gold and the
+  // Covering Light glint (pale facet blue)
+  bark: '150,110,70', redsap: '190,70,60', facet: '200,230,255',
 };
 
 /** the light of each faction's salvage: torch sparks, amber sap, teal crystal */
@@ -125,6 +128,9 @@ export class Effects {
         case 'land': // a delayed hit lands (Deep Tier M6): the shell bursts, the pod splits
           if (isVisible(ev.x, ev.y)) this.land(ev, now);
           break;
+        case 'cover': // Covering Light takes a share of a hit (M7): a thin facet beam to the Lodestar, a glint on the unit
+          if (isVisible(ev.x, ev.y)) this.coverFx(ev, now);
+          break;
         case 'mode': // a form switch starts or ends (Deep Tier M5)
           if (isVisible(ev.x, ev.y)) this.modeFx(ev, now);
           break;
@@ -162,6 +168,16 @@ export class Effects {
    *  rust burst (the brambles themselves are drawn from the sim's zones, siege.js) */
   land(ev, now) {
     const R = Math.max(0.5, ev.r / TILE);
+    if (ev.fx === 'broadside') {
+      // Broadside (M7): four blasts staggered over the ring, a big shock and one scorch
+      for (let i = 0; i < 4; i++) {
+        const a = rnd() * TAU, d = i ? rr(0.3, 0.75) * ev.r : 0, t = now + i * 70;
+        this.later(t, () => this.boomForge(ev.x + Math.cos(a) * d, ev.y + Math.sin(a) * d, 0, R * (i ? 0.45 : 0.7), false, t, { decal: 0, dust: i === 0, small: i > 0 }));
+      }
+      this.addFx({ k: 'shock', x: ev.x, y: ev.y, h: 0, r0: R * 0.3, r1: R * 1.2, t0: now, dur: 380, col: C.fireLight, a: 0.55 });
+      this.addDecal('scorch', ev.x, ev.y, R * 1.1, now, 12000, 0.7);
+      return;
+    }
     if (ev.fx === 'pod') {
       this.addFx({ k: 'flash', img: glow(C.seed, true), x: ev.x, y: ev.y, h: 0, size: R * 1.8, t0: now, dur: 200, a: 0.7 });
       this.addFx({ k: 'shock', x: ev.x, y: ev.y, h: 0, r0: R * 0.2, r1: R * 1.3, t0: now, dur: 320, col: C.seed, a: 0.55 });
@@ -266,6 +282,22 @@ export class Effects {
         this.addFx({ ...base, k: 'lob', t0: now, dur: 150 + dist * 38, arc: 0.2 + dist * 0.06, burr: true, hit: 'burr' });
         break;
       case 'chime': this.chime(ev, se, now); break;
+      // the pinnacles (M7): the Rootmaw's bark tendril lash (Drain: a red sap bead runs back along it) and the
+      // Dockbarge's Broadside volley (the shells fly for the marker's whole time, the burst comes with 'land')
+      case 'tendril':
+        this.addFx({ ...base, k: 'slash', t0: now, dur: 240, big: true, flip: rnd() < 0.5 });
+        this.impact(base, 'maul', now);
+        this.part({ spark: C.redsap, x: base.tx, y: base.ty, h: TILE * 0.2, vx: (sx - base.tx) / 300, vy: (sy - base.ty) / 300, vh: 0, t0: now + 60, life: 300 });
+        break;
+      case 'broadside': {
+        const flight = Math.max(200, (ev.land || 40) * (1000 / 20));
+        for (let i = 0; i < 3; i++) {
+          const t0 = now + i * 90, j = (i - 1) * TILE * 0.6;
+          this.addFx({ k: 'muzzle', x: ev.x, y: ev.y, h: AIR_H, ang: ang + (i - 1) * 0.3, t0, dur: 110, size: 1.2, top: true });
+          this.addFx({ ...base, sx: ev.x, sy: ev.y, sh: AIR_H, tx: ev.tx + j, ty: ev.ty - j * 0.5, ox: 0, oy: 0, tid: 0, th: 0, k: 'lob', t0, dur: flight - i * 90, arc: 1.2 + dist * 0.15, shell: true });
+        }
+        break;
+      }
       // Deep Tier siege (M6): a delayed hit flies to the point for exactly its landing time (ev.land ticks; the
       // burst comes with the 'land' event, not here), high and slow, so the marker and the shell read together
       case 'lob': case 'pod': {
@@ -305,6 +337,23 @@ export class Effects {
         this.part({ spark: col, x, y, h: TILE * 0.1, vx: Math.cos(a) * s, vy: Math.sin(a) * s * 0.8, vh: rr(0.5, 2) * V, g: G * 0.3, dr: 0.004, t0: now, life: rr(life * 0.5, life) });
       }
     };
+    if (ev.ab === 'shed') {
+      // Shed Thorns (M7): a bark ring bursting outwards and thorn chips flying flat to the ring's edge
+      this.addFx({ k: 'shock', x, y, h: TILE * 0.1, r0: 0.6, r1: R * 1.05, t0: now, dur: 300, col: C.bark, a: 0.8, normal: true });
+      for (let i = 0; i < this.q(14); i++) {
+        const a = (i / 14) * TAU + rr(-0.15, 0.15), s = R * rr(2.6, 3.4) * V;
+        this.part({ img: chunk('chitin', i), x, y, h: TILE * 0.25, vx: Math.cos(a) * s, vy: Math.sin(a) * s * 0.8, vh: rr(0.2, 0.8) * V, g: G * 0.4, floor: true, t0: now, life: 340, s0: 0.12, rot: a, vr: 0, cur: 3 });
+      }
+      return;
+    }
+    if (ev.ab === 'flare') {
+      // Flare (M7): a blinding white-gold burst from the Lodestar's core and a ring of light rolling out over the area
+      this.addFx({ k: 'flash', img: flare(C.gold), x, y, h: AIR_H, size: R * 0.9, t0: now, dur: 260, a: 1, rot: rnd() * TAU, top: true });
+      this.addFx({ k: 'shock', x, y, h: TILE * 0.1, r0: 0.5, r1: R * 1.05, t0: now, dur: 420, col: C.sun, a: 0.7, normal: true });
+      this.addFx({ k: 'flash', img: glow(C.sun, true), x, y, h: 0, size: R * 1.6, t0: now + 60, dur: 380, a: 0.45 });
+      sparks(8, C.gold, 3.2, 420);
+      return;
+    }
     if (ev.ab === 'brace') {
       this.addFx({ k: 'shock', x, y, h: 0, r0: R * 1.1, r1: R * 0.6, t0: now, dur: 260, col: C.steel, a: 0.75, implode: true });
       this.addFx({ k: 'flash', img: glow(C.steel), x, y, h: TILE * 0.1, size: R * 1.4, t0: now, dur: 300, a: 0.45, normal: true });
@@ -351,6 +400,19 @@ export class Effects {
       if (te) this.addFx({ k: 'shield', tid: ev.tid, x: te.x, y: te.y, ang: base.ang + Math.PI, t0: now, dur: 420, top, strong: true });
       this.addFx({ k: 'flash', img: glow(C.teal), x: ev.tx, y: ev.ty, h: th, size: 0.7, t0: now, dur: 260, a: 0.55, top });
     }
+  }
+
+  /** Covering Light diverts a share of a hit (M7): a facet-blue thread from the Lodestar (air) down to the unit and a
+   *  shield glint on the unit; at most one per unit every 250 ms */
+  coverFx(ev, now) {
+    const last = (this.covLast ||= new Map());
+    if (now - (last.get(ev.id) || -1e9) < 250) return;
+    last.set(ev.id, now);
+    if (last.size > 200) last.clear();
+    const te = this.entity(ev.id), top = !!(te && TYPES[te.t].air);
+    this.addFx({ sx: ev.tx, sy: ev.ty, sh: AIR_H, tx: ev.x, ty: ev.y, th: top ? AIR_H : TILE * 0.2, tid: ev.id, ox: 0, oy: 0, ang: Math.atan2(ev.y - ev.ty, ev.x - ev.tx), top: true,
+      k: 'beam', t0: now, dur: 200, w: 0.3, seed: rnd() * 1e6 | 0, col: C.facet });
+    if (te) this.addFx({ k: 'shield', tid: ev.id, x: te.x, y: te.y, ang: Math.atan2(ev.ty - ev.y, ev.tx - ev.x), t0: now, dur: 260, top });
   }
 
   liveX(f) { const e = this.entity(f.tid); return e ? e.x + f.ox : f.tx; }

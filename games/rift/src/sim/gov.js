@@ -553,12 +553,15 @@ function adopt(game, b) {
     // a unit whose form you switch by hand (a Heliostat, folded or unfolded) stays yours: the garrison would fold it
     // and never unfold it again (M6 review)
     if (T.mode && !T.mode.auto) continue;
+    // a capital (M7) stays yours too: a governor never casts its power and never trains one (decision 13)
+    if (T.limit) continue;
     sup += T.supply; e.gov = b.id; au++;
   }
   g.ab = ab; g.au = au;
 }
 /** a producer other than a main building (Barracks, Foundry, Spawning Den, Sanctum...) */
-const prodType = (t) => !!TYPES[t] && TYPES[t].kind === 'building' && TYPES[t].tags.includes('producer') && !TYPES[t].tags.includes('hub');
+const prodType = (t) => !!TYPES[t] && TYPES[t].kind === 'building' && TYPES[t].tags.includes('producer') && !TYPES[t].tags.includes('hub')
+  && !TYPES[t].trains.every((u) => TYPES[u].limit); // (M7: the Crane Hall trains only the Dockbarge, which Full never trains)
 /** a tower (Gun Turret, Thorn Spine, Obelisk) */
 const towerType = (t) => !!TYPES[t] && TYPES[t].kind === 'building' && TYPES[t].tags.includes('tower') && !TYPES[t].tags.includes('hub');
 /**

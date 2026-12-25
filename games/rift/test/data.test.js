@@ -208,8 +208,9 @@ test('Deep Tier M3: tier-3 structures, W/A III and unit research are reachable, 
     const T = TYPES[t3];
     assert.equal(T.name, name);
     assert.equal(T.deep, 3);
-    assert.deepEqual(T.trains, [], `${t3} trains nothing in M3`);
-    assert.ok(!T.tags.includes('producer'), `${t3} is no producer yet`);
+    // M7: only the Crane Hall trains (the Forge pinnacle, the Dockbarge); the Taproot and the Lens Garden unlock theirs
+    assert.deepEqual(T.trains, f === 'forge' ? ['f_dock'] : [], `${t3} trains only its pinnacle (M7)`);
+    assert.equal(T.tags.includes('producer'), f === 'forge');
     const builds = TYPES[FACTIONS[f].worker].builds;
     assert.equal(builds[builds.length - 1], t3, `${t3} last in the build list`);
     assert.ok(builds.slice(0, -1).every((b) => !TYPES[b].deep), 'Classic structures first');

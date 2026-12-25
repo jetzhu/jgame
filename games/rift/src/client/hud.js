@@ -10,6 +10,7 @@
 import { TYPES, UPGRADES, UP_KEYS, ABILITIES, STATUSES, MAX_SUPPLY } from '../sim/data.js';
 import { TILE, TPS } from '../sim/math.js';
 import { pulseDots, armorOf } from '../sim/game.js';
+import { isSettled } from '../sim/abilities.js';
 import { iconURL, actionIconURL } from './render.js';
 import { cardSlots, armorName, salvagePlan, salvageWords, traitsOf } from './card.js';
 import { input, layoutClass } from './input-mode.js';
@@ -65,6 +66,10 @@ export const DESC = {
   t_sower: 'Deep Tier. Siege beast: seed pods grow brambles that grind units and stone. No anti-air. Regenerates.',
   l_helio: 'Deep Tier. Crystal walker with only a glint folded. Unfold (D) to beam structures from 11 tiles.',
   l_helio_d: 'Deep Tier. Unfolded Heliostat: a long beam that breaks structures, from 4 to 11 tiles. It cannot move; Fold (D).',
+  // Deep Tier pinnacles (4.1-4.3, milestone M7): at most 2 per player (1 with 5 or more players)
+  f_dock: 'Deep Tier. Pinnacle (2 at most). Flying repair barge whose cranes mend machines below it; Broadside (E) shells an area. No anti-air.',
+  t_rootmaw: 'Deep Tier. Pinnacle (2 at most). Huge root beast whose lash drains health back; Shed Thorns (E) when surrounded. Regenerates.',
+  l_lode: 'Deep Tier. Pinnacle (2 at most). Floating crystal star: settled, its shields guard its escort; Flare (E) burns small units near it.',
 };
 /** the statuses on an entity now with seconds left, for the info card: [[name, seconds]] (docs/ADVANCED.md 3.6).
  *  Mending is left out (3.6 "shown as: none"): it comes from an aura and is renewed every half second, so its
@@ -89,8 +94,18 @@ export function armorHTML(game, e) {
 }
 /** the M4 part of an entity's signature (energy, ready ticks, wind-up, statuses): '' for everything without them */
 export function abilitySig(e, game) {
-  if (!e.en && !e.ready && !e.castAt && !e.slowUntil && !e.braceUntil && !e.rotUntil && !e.searUntil && !e.modeUntil) return '';
+  if (!e.en && !e.ready && !e.castAt && !e.slowUntil && !e.braceUntil && !e.rotUntil && !e.searUntil && !e.modeUntil && !e.cov && !e.coverUntil && !e.shakeUntil) return '';
+  if (e.cov) return `${coverLine(e, game)}:${abilitySig({ ...e, cov: null }, game)}`;
   return `${e.en}:${e.ready ? Object.values(e.ready).map((t) => Math.max(0, Math.ceil((t - game.tick) / TPS))).join(',') : ''}:${e.castAt ? 1 : 0}:${statusList(e, game).map((s) => s.join('')).join(',')}:${e.modeUntil ? Math.ceil((e.modeUntil - game.tick) / TPS) : ''}`;
+}
+/** Covering Light's state on a Lodestar (M7, ADVANCED.md 4.3; AUTOMATION.md 2.2: a patrolling one never covers), or '' */
+export function coverLine(e, game) {
+  const T = TYPES[e.t];
+  if (!T.abilities || !T.abilities.includes('cover')) return '';
+  const o = e.orders && e.orders[0];
+  if (o && o.k === 'patrol') return 'Covering Light: off on patrol (guard covers)';
+  if (!(e.sh > 0)) return 'Covering Light: off, no shields';
+  return isSettled(game, e) ? 'Covering Light: on' : 'Covering Light: off while moving';
 }
 /** a form switch in progress (Deep Tier M5): "Anchoring: 2 s" / "Packing: 1 s", or '' */
 export function switchLine(e, game) {
@@ -174,7 +189,7 @@ export function entityCardHTML(e, game, seat, { queue = false, portrait = 96 } =
     // Deep Tier casters (docs/ADVANCED.md 3.4, 8.1): energy for own units, the automatic abilities as trait lines, and
     // the statuses on anything seen
     if (E.energy && e.owner === seat) html += `<div class="stat energy">Energy <b>${e.en}</b> / ${E.energy.max}${e.castAt ? ' · casting' : ''}</div>`;
-    const sw = switchLine(e, game);
+    const sw = switchLine(e, game) || coverLine(e, game);
     if (sw) html += `<div class="stat energy">${sw}</div>`;
     const traits = traitsOf(e.t);
     for (const A of traits) html += `<div class="stat trait" title="${esc(A.desc)}"><b>${A.name}</b>: ${esc(A.desc)}</div>`;

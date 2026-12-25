@@ -2,7 +2,7 @@
 
 Known weaknesses to improve later. Newest first; move an item out when it is done.
 
-## Deep Tier (`docs/ADVANCED.md`; M0-M3 done 2026-12-22, automation A0 recorded, A1-A3 and M4 done 2026-12-23, M5 and M6 done 2026-12-24)
+## Deep Tier (`docs/ADVANCED.md`; M0-M3 done 2026-12-22, automation A0 recorded, A1-A3 and M4 done 2026-12-23, M5 and M6 done 2026-12-24, M7 done 2026-12-25)
 
 The foundations are in (tooling, effective types, generalised research and bonus damage, minimum range, the tech
 setting end to end); Classic plays and hashes exactly as before. M2 fixed Hard Thornkin (`BALANCE.md` 9), and A0
@@ -15,10 +15,17 @@ abilities (Fitter, Grafter, Cantor; energy, statuses, the `cast` order, auras, D
 added the utility units (Jackrig with Anchor and Pack, Burrback, Carillon; Quick Anchors, Clinging Burrs; patrol
 with deployed forms; `BALANCE.md` 15). A4 added Base Autonomy at level Full and the Surplus switch (`AUTOMATION.md`
 5.2, 9; `BALANCE.md` 16). M6 added siege (Breaker, Sower, Heliostat with Unfold and Fold; delayed hits, brambles,
-Shaken, worker half-damage; Fast Fuses, Deep Roots, Swift Unfolding; Hard's dodging; `BALANCE.md` 17). Next: M7
-(pinnacles), then Chapter 2 of the campaign (`docs/CHAPTER2.md`, replaces M8).
+Shaken, worker half-damage; Fast Fuses, Deep Roots, Swift Unfolding; Hard's dodging; `BALANCE.md` 17). M7 added the
+pinnacles (Dockbarge, Rootmaw, Lodestar; Broadside, Field Dock, Drain, Shed Thorns, Covering Light, Flare; the
+per-player limit, the capital repair cap, slot 6 powers; `BALANCE.md` 18) and names the Tech control "Deep Tier".
+The Deep Tier plan is complete apart from Chapter 2 of the campaign (`docs/CHAPTER2.md`, replaces M8).
 Open points from M0-M6 and A1-A4:
 
+- **Siege use: the M7 gate is met** (`BALANCE.md` 18): in seat-games over 14 minutes that saw 2 or more enemy
+  towers, Hard trained a siege unit in 4 of 6 (Forge), 4 of 6 (Lumen) and 3 of 5 (Thornkin) and fired it in 4 of 4,
+  3 of 4 and 2 of 3; Normal in 1 of 2, 4 of 8 and 1 of 2, fired 1 of 1, 3 of 4 and 1 of 1. The samples are small
+  (few computer games last 14 minutes with two towers seen); no weight was changed for it (Hard's `siegeLate` is
+  skipped once it has seen 2 towers, M7). Siege stays at 0-1 % of army value. Earlier record:
 - **Siege plays a small part in computer games (M6): decided for M7, with a gate (M6 review).** Normal and Hard
   train their siege unit in 13-67 % of the seat-games that reach 12 minutes (per pairing), at 0-2 % of army value
   from 6:00 (`BALANCE.md` 17, 17.2), and Hard Thornkin lands few pods. It needs tier 3, most games end before it
@@ -29,6 +36,11 @@ Open points from M0-M6 and A1-A4:
   Hard, every faction), and it fires (shells or pods landed, or unfoldings) in at least half of those.** Tune the
   weight (or a "first siege unit ahead" rule like Full's `fullFirst`) with `aimatch`, never by hand. A Full base
   never trains the Heliostat (nothing on a governed base would unfold it).
+- **The computer's Heliostat inside a seen tower's reach: done in M7.** `helioView` also returns a seen, finished
+  enemy tower whose reach covers the walker, and `helioMode` walks it out of that reach (plus 1.5 tiles) before it
+  unfolds. Measured with the new `siegelab.mjs helio` (3 Heliostats and 4 Wardens attack-moving at a structure behind
+  a guarded tower, seeds 1-6, Normal and Hard): unfoldings inside a tower's reach 18 of 300 on the M6 code, 0 of 300
+  now. Earlier record:
 - **The computer's Heliostat unfolds at any seen structure in reach, even inside a tower's reach (M6 review).**
   `helioMode` counts only armed units as "too near"; a seen enemy tower whose reach covers the walker does not stop
   it unfolding there (`ADVANCED.md` 7.2 says "behind the line"). Since the M6 review the folded walker no longer
@@ -51,6 +63,12 @@ Open points from M0-M6 and A1-A4:
   of light melee brings both back but Normal then trains none, which fails the Carillon gate (`BALANCE.md` 15). Look
   at it with the M6 retune (the Sower and the Heliostat change Thornkin-Lumen), and at why a Normal Carillon helps on
   a 96x96 map and hurts on a 64x64 one (where Normal's army meets the Skitters, its walk speed 2.8).
+- **Utility units and casters under "counts only where it has work": the M7 gate is met** (`test/deep-roster.test.js`):
+  in 12 fixed Hard vs Hard games (each faction in 8) every faction's Hard trains its pinnacle, its siege unit and its
+  caster where the aimed spell has a target, casts that spell, uses its pinnacle power and unfolds its Heliostats;
+  a utility unit is required only where the opponent fielded what it answers (flyers for the Jackrig and the
+  Burrback, light melee units for the Carillon).
+  The adoption in the gate runs is still low (`BALANCE.md` 18). Earlier record:
 - **The computer barely fields the utility units (M5 review).** Normal: 0-1 % of army value in every pairing; Hard vs
   Hard: a Jackrig in 1 of 125 Forge games, a Burrback in 3 of 58, no Carillon. They are trained only against what
   they answer (`ai.js` `UTIL`), so M7's `ai.test` gate ("each Hard faction trains every new unit at least once in 8
@@ -72,6 +90,14 @@ Open points from M0-M6 and A1-A4:
 - **Hard and the Carillon.** Hard trains a Carillon only against light melee units (as Normal), and Hard Thornkin
   trains no Skitters, so Hard Lumen never fields one against Hard Thornkin; it does against Normal Thornkin and in the
   Lumen mirror. If Hard Thornkin's mix gains Skitters (M6 retune), re-check the Hard Thornkin-Lumen cells.
+- **Performance: the clash gate's method is adopted (M7).** The gate's runs are now `stress.mjs --no-prof --runs 3
+  --roster deep --casters 2 --utility 3 --siege 3 --pinn 2` (the weighted roster: the Classic army plus the
+  computer's Deep Tier units at their real counts, the pinnacles within the limit, 1 per seat on 8 players, their
+  powers every 3 s) against `--roster classic`, interleaved, three rounds, read on the median run of each round
+  (the first run of a set is a V8 warm-up and is about 1.5 times the others; it is not read), and `npm run shots
+  game8-classic` for the renderer. M7: +8, +14 and +18 % (median +14 %, gate 15 %); the M6 weighted roster +11 to
+  +19 % in the same rounds, so the pinnacles add nothing measurable (`TEST_PLAN.md` "M7 results"). Close to the gate:
+  separation (below) is still the place to look if a later roster misses it.
 - **Performance, M6:** the forced clash with the M6 weighted roster (`stress.mjs --roster deep --casters 2 --utility
   3 --siege 3`) is +12 to +19 % over Classic, M5's weighted roster +14 to +18 % in the same rounds (siege adds 0-5 %,
   within noise); 8 Hard computers +5 % (`TEST_PLAN.md` "M6 results"). The items below stand for M7.
@@ -83,6 +109,10 @@ Open points from M0-M6 and A1-A4:
   5 runs per round the M5 weighted roster is +9 to +25 % (median about +18 %), within noise of M4's weighted run, and
   its first run in a process is always about twice as slow as the rest (V8 recompiles `separate()`/`mobility()`
   while anchored units first appear); the gate's method should say whether that warm-up run counts.
+- **Hard vs Hard: 2 of 18 cells outside 30-70 % after M7** (`BALANCE.md` 18): Tallow Drift Forge-Lumen 78 % (as in
+  M4-M6) and Glass Verge Thornkin-Lumen 75 % (as since the M6 completeness pass); Kettle Yard Forge-Lumen 69 % and
+  Ashen Crossing Thornkin-Lumen 70 % sit on the edge; Tallow Drift Thornkin-Lumen 46 %. No measured fix was found for
+  the two (M7 changed no Hard rule for them: the pinnacles come after most of these games are decided). Earlier record:
 - **Hard vs Hard: the named small-map cells are back inside 30-70 % (M6 completeness pass, `BALANCE.md` 17.1).**
   Hard Thornkin now keeps its spacing near an enemy Cantor (the Thornkin doctrine's `spreadCast`: it spreads like
   against splash while a caster whose aimed spell hurts an area could reach it, never in answer to the cast itself)
@@ -156,7 +186,8 @@ Open points from M0-M6 and A1-A4:
   against Thornkin (no blast weapon) its Fitter never casts Brace (285 of 575 games cast it, all against Lumen). The
   M4 gate is read as "each spell where it applies"; giving Normal the blast-weapon test for the Fitter needs a Normal
   balance run (the strict rule broke Normal's Thornkin-Lumen before).
-- **Casters: Hard never meets a human with every caster.** Hard trains a caster only where its spell has a target (no
+- **Casters: Hard never meets a human with every caster** (the M7 gate counts a caster only where its spell has a
+  target, as below). Hard trains a caster only where its spell has a target (no
   Cantor against Forge, Grafter against Lumen, Fitter against Thornkin); M7's "Hard trains every new unit" gate must
   allow for it (`ADVANCED.md` 7.1).
 
@@ -256,8 +287,8 @@ Open points from M0-M6 and A1-A4:
 - **The Advanced button sits in slot 6, not 7** (`ADVANCED.md` 4.0 put the tower on 6 and Advanced on 7). In slot 6,
   where the air structure was, every other Classic structure keeps its slot and key in Deep Tier, which 4.0's own
   rule ("Classic buttons never move") needs. Revisit if M5-M7 add structures to the first page.
-- **The Crane Hall trains nothing until M7** (the Dockbarge). It has no `producer` tag yet, so the computer's
-  production count and a player's rally point ignore it; add the tag with the Dockbarge.
+- **The Crane Hall trains the Dockbarge since M7** and has the `producer` tag (a rally point works). The computer
+  does not count a producer that trains only pinnacles towards its production structures or Full's 3 producers.
 - **The computer saves for Deep Tier research** (W/A III and faction research reserve their cost, like a
   structure), and its faction research waits for its tier-3 structure (`resT3`, Normal and Hard). Without saving,
   Hard reached Weapons or Armor III in 36 % of games longer than 14 minutes; with saving but faction research as it
@@ -286,7 +317,7 @@ Open points from M0-M6 and A1-A4:
   tier-3 units of M6-M7 (the `t3Hubs` entry above).
 - **The default skirmish opponent is Easy, which plays Classic** even when Tech is Deep Tier ("Easy plays Classic"
   is shown beside it). Consider defaulting the computer rows to Normal when Deep Tier is chosen (a lobby default,
-  for decision 10 after M7).
+  with decision 10: `ADVANCED.md` 12.2 records the M7 evaluation; the default was not switched).
 - **Names for the decision 8 pass:** Afterburners (echoes StarCraft II's "Ignite Afterburners"; "Thrust Vanes" would
   avoid it) and Carapace I-III (`ADVANCED.md` 13, M3 review).
 - **How to play on a 390 px phone** scrolls sideways: the older unit table is 589 px wide, and the research tables

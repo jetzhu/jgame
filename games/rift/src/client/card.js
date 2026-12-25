@@ -151,7 +151,7 @@ export const RESEARCH_ICON = { f_barrels: 'f_rifle', f_burner: 'f_hawk', t_wings
  */
 export function abilitySlots(game, seat, units, slots, ui) {
   const abs = [];
-  for (const e of units) for (const ab of TYPES[e.t].abilities) if (ABILITIES[ab].kind === 'point' && !abs.includes(ab)) abs.push(ab);
+  for (const e of units) for (const ab of TYPES[e.t].abilities) if (castable(ABILITIES[ab]) && !abs.includes(ab)) abs.push(ab);
   for (const ab of abs) {
     const A = ABILITIES[ab];
     const casters = units.filter((e) => TYPES[e.t].abilities.includes(ab)).sort((a, b) => a.id - b.id);
@@ -166,12 +166,24 @@ export function abilitySlots(game, seat, units, slots, ui) {
       if (t < wt) { wt = t; why = r; waitFrac = A.energy && en >= cd ? Math.min(1, (A.energy - e.en) / A.energy) : A.cd ? Math.min(1, cd / A.cd) : 1; }
     }
     if (!ready && wt < Infinity && wt > 0) wait = Math.ceil(wt / TPS);
+    if (A.kind === 'self') {
+      // a power around the caster (Deep Tier M7: Shed Thorns, Flare): one press, no aim; every ready caster casts it
+      const ids = casters.map((e) => e.id);
+      slots[A.slot] = { iconAction: `ab:${ab}`, label: '✶', hotkey: A.key, name: A.name, ab, energy: 0, self: true,
+        disabled: !ready, why: ready ? '' : why, wait: ready ? 0 : wait, waitFrac: ready ? 0 : waitFrac,
+        tipx: `${A.desc}${casters.length > 1 ? ' Every selected one that is ready casts it.' : ''} Shift queues it.`,
+        act: (ev) => ui.send({ t: 'cast', ab, ids, ...((ev && ev.shiftKey) || (ui && ui.queue) ? { q: true } : {}) }) };
+      continue;
+    }
     const many = casters.length > 1 ? ' Each press casts with the nearest ready caster; Shift queues it.' : '';
     slots[A.slot] = { iconAction: `ab:${ab}`, label: '✶', hotkey: A.key, name: A.name, mode: 'cast', ab, energy: A.energy || 0,
       disabled: !ready, why: ready ? '' : why, wait: ready ? 0 : wait, waitFrac: ready ? 0 : waitFrac,
       tipx: `${A.desc} Range ${Math.round(A.range / 256)} tiles.${many}`, act: () => ui.setMode({ k: 'cast', ab }) };
   }
 }
+/** an ability with a card button: an aimed spell or power ('point'), or a power around the caster ('self' other than
+ *  the form switch, which has its own slot: modeSlot) */
+const castable = (A) => A.kind === 'point' || (A.kind === 'self' && A.effect.k !== 'mode');
 
 /** the automatic and passive abilities of a unit type (trait lines on the entity card, no button: 8.1) */
 export const traitsOf = (t) => (TYPES[t].abilities || []).filter((ab) => TRAIT_KINDS.has(ABILITIES[ab].kind)).map((ab) => ABILITIES[ab]);

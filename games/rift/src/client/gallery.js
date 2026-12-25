@@ -27,14 +27,18 @@ const at = (t) => t * TILE + TILE / 2;
  *  siege, siege-far and siege-live (Deep Tier siege units, docs/ADVANCED.md 4.1-4.3, M6: per faction a row of its siege
  *  unit (the Heliostat folded, unfolding and unfolded) before an enemy tower line, a Breaker shell and a Sower pod in
  *  flight with their markers (one enemy's dashed, one own solid), bramble patches, a Shaken tower; siege-live lets them
- *  fire, for the lob, pod, beam and landing effects) */
+ *  fire, for the lob, pod, beam and landing effects);
+ *  pinnacles, pinnacles-far and pinnacles-live (Deep Tier pinnacles, docs/ADVANCED.md 4.1-4.3, M7: a Dockbarge over a
+ *  Walker squad it mends (one selected: the Field Dock ring) with a Broadside marker on an enemy clump; a Rootmaw with
+ *  Spitters against Riflemen, Shed Thorns winding up; two Lodestars, one settled over Wardens (Covered, the cover
+ *  ring) and one moving; pinnacles-live lets them fight, for the tendril, Broadside, thorns, Flare and cover glints) */
 export function gallerySession(scene) {
   const [name, mapArg] = scene.split('@');
   if (name === 'game8' || name === 'game8-far' || name === 'game8-classic') return game8(name === 'game8-far', mapArg, name === 'game8-classic');
   const teams = name === 'teams' || name === 'teams-far';
   const setup = {
-    seed: 7, map: teams ? mapArg || 'sluice' : scene === 'ash' ? 'crossing' : 'winds', tech: name.startsWith('casters') || name.startsWith('utility') || name.startsWith('siege') ? 'deep' : undefined,
-    players: (teams ? COLORS.map((_, i) => FACS[i % 3]) : scene === 'ash' ? ['forge', 'thorn'] : ['forge', 'thorn', 'lumen', 'forge']).map((f, i) => ({ name: `P${i + 1}`, faction: f, team: name.startsWith('siege') ? (i === 3 ? 1 : 0) : i, color: COLORS[i], ai: null })),
+    seed: 7, map: teams ? mapArg || 'sluice' : scene === 'ash' ? 'crossing' : 'winds', tech: name.startsWith('casters') || name.startsWith('utility') || name.startsWith('siege') || name.startsWith('pinnacles') ? 'deep' : undefined,
+    players: (teams ? COLORS.map((_, i) => FACS[i % 3]) : scene === 'ash' ? ['forge', 'thorn'] : ['forge', 'thorn', 'lumen', 'forge']).map((f, i) => ({ name: `P${i + 1}`, faction: f, team: name.startsWith('siege') || name.startsWith('pinnacles') ? (i === 3 ? 1 : 0) : i, color: COLORS[i], ai: null })),
   };
   const s = new LocalSession(setup, -1);
   const g = s.game;
@@ -220,6 +224,40 @@ export function gallerySession(scene) {
       for (const e of g.ents) if (!e.dead && e.orders && ['f_breaker', 't_sower', 'l_helio_d'].includes(e.t)) e.orders.length = 0;
     } else s.paused = true;
     Object.assign(view, { x: at(47), y: at(33), zoom: name === 'siege-far' ? 14 : 32, sel });
+  } else if (name === 'pinnacles' || name === 'pinnacles-far' || name === 'pinnacles-live') {
+    const sel = [];
+    const T0 = g.tick;
+    const hold = (e) => { e.orders.push({ k: 'hold' }); return e; };
+    // the enemy (seat 3, Forge): a clump of Riflemen and a tower on the right
+    for (let k = 0; k < 8; k++) hold(_test.spawnUnit(g, 'f_rifle', 3, at(51 + (k % 4) * 0.9), at(29 + Math.floor(k / 4) * 0.9 + (k > 3 ? 5 : 0))));
+    _test.spawnBuilding(g, 'f_turret', 3, 55, 36, true);
+    for (let k = 0; k < 4; k++) hold(_test.spawnUnit(g, 'f_rifle', 3, at(50 + k * 0.8), at(39)));
+    // Forge: a Dockbarge (selected) over three Walkers, one hurt and mending; a Broadside in flight at the clump
+    const d = hold(_test.spawnUnit(g, 'f_dock', 0, at(43), at(29.5)));
+    sel.push(d.id);
+    for (let k = 0; k < 3; k++) { const w = hold(_test.spawnUnit(g, 'f_walker', 0, at(42 + k * 1.2), at(30.5 + (k % 2) * 0.8))); if (!k) { w.hp = Math.floor(w.hp * 0.6); w.mendUntil = T0 + 99999; w.mendAmt = 3; } }
+    g.hits.push({ id: ++g.hitN, t0: T0 - 15, at: T0 + 99999, owner: 0, type: 'f_dock', upw: 0, x: at(52.4), y: at(29.5), r: TILE * 2, full: TILE * 2, zone: null, sx: d.x, sy: d.y, ab: 'broadside' });
+    // Thornkin: a Rootmaw with Spitters, Shed Thorns winding up
+    const r = hold(_test.spawnUnit(g, 't_rootmaw', 1, at(44), at(34.5)));
+    r.orders.unshift({ k: 'cast', ab: 'shed', x: 0, y: 0 }); r.castAt = T0 + 99999;
+    for (let k = 0; k < 4; k++) hold(_test.spawnUnit(g, 't_spitter', 1, at(41.5 + (k % 2)), at(33.5 + Math.floor(k / 2) * 1.6)));
+    // Lumen: a settled Lodestar over three Wardens (Covered), and a second one moving behind
+    const L = hold(_test.spawnUnit(g, 'l_lode', 2, at(44), at(39)));
+    L.cov = { x: L.x, y: L.y, at: T0 - 999 };
+    sel.push(L.id);
+    for (let k = 0; k < 3; k++) { const w = hold(_test.spawnUnit(g, 'l_warden', 2, at(42.8 + k * 1.2), at(40.2))); w.coverUntil = T0 + 99999; w.coverBy = L.id; }
+    const L2 = _test.spawnUnit(g, 'l_lode', 2, at(39.5), at(39.5));
+    L2.orders.push({ k: 'move', x: at(41), y: at(41) });
+    _test.recount(g);
+    if (name === 'pinnacles-live') {
+      g.hits.length = 0;
+      r.orders.length = 0; r.castAt = 0;
+      for (const e of g.ents) if (!e.dead && e.orders && e.owner === 3) e.orders.length = 0;
+      for (const e of g.ents) if (!e.dead && e.orders && e.owner !== 3 && e.owner >= 0) { e.orders.length = 0; e.orders.push({ k: 'amove', x: at(52), y: at(34) }); }
+      d.orders.length = 0; d.orders.push({ k: 'cast', ab: 'broadside', x: at(52.4), y: at(29.5) });
+      L.orders.length = 0; L.orders.push({ k: 'hold' });
+    } else s.paused = true;
+    Object.assign(view, { x: at(47), y: at(34), zoom: name === 'pinnacles-far' ? 14 : 32, sel });
   } else if (scene === 'damaged') {
     // every faction's main structures at a third of their health, so damage art and burning run live
     FACS.forEach((f, row) => {

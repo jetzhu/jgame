@@ -84,6 +84,7 @@ function renderUnit(t, color, ang, frame, cargo, r, shadow = true, far = false) 
   const kit = new Kit(g, ang, 1 / r);
   if (part === 'b') M.base(kit, color, frame, cargo);
   else if (part === 't') M.top(kit, color, frame, cargo);
+  else if (part === 's') M.settled(kit, color, frame, cargo);
   else M.draw(kit, color, frame, cargo);
   if (far) farWash(g, size, color);
   if (flat) return { c: body, half };
@@ -248,8 +249,9 @@ function blitLook(ctx, v, dir, x, y, z, zb) {
 /** id -> { t, d }: the base facing of a unit drawn in two layers (M.top), kept while it stays that type */
 const baseDir = new Map();
 
-/** unit centred at screen (x, y); z px per tile; ang facing (0 = +x); far: the far-zoom look (team-washed) */
-export function drawUnit(ctx, e, T, x, y, z, color, ang, now, moving, far = false) {
+/** unit centred at screen (x, y); z px per tile; ang facing (0 = +x); far: the far-zoom look (team-washed); pose: a
+ *  model's second look (M.settled: the Lodestar settled, its points flared outward, M7) */
+export function drawUnit(ctx, e, T, x, y, z, color, ang, now, moving, far = false, pose = false) {
   beginFrame(now);
   const M = MODELS[e.t];
   const r = (T.radius / TILE) * z;
@@ -279,7 +281,7 @@ export function drawUnit(ctx, e, T, x, y, z, color, ang, now, moving, far = fals
     if (vt) { blitLook(ctx, vb, bd, x, y, z, zb); blitLook(ctx, vt, dir, x, y, z, zb); return; }
     // a layer not drawn yet on a busy frame: the one-piece look below
   }
-  const v = unitLook(e.t, lookColor(color, far), dir, frame, cargo, zb);
+  const v = unitLook(pose && M.settled ? e.t + '#s' : e.t, lookColor(color, far), dir, frame, cargo, zb);
   if (!v) {
     ctx.fillStyle = 'rgba(0,0,0,0.3)';
     ctx.beginPath(); ctx.arc(x + r * 0.15, y + r * 0.2, r * 0.75, 0, TAU); ctx.fill();
@@ -872,6 +874,38 @@ export function actionIconURL(action, color, size = 64) {
       g.moveTo(cx, sy - a); g.lineTo(cx + b, sy - b); g.lineTo(cx + a, sy); g.lineTo(cx + b, sy + b);
       g.lineTo(cx, sy + a); g.lineTo(cx - b, sy + b); g.lineTo(cx - a, sy); g.lineTo(cx - b, sy - b); g.closePath();
       g.fillStyle = '#fff2b8'; g.fill(); g.strokeStyle = rim; g.lineWidth = n * 0.025; g.stroke();
+    } else if (arg === 'broadside') {
+      // Broadside (M7): three shells falling in a fan onto the ring, each with a short trail, and a burst in the middle
+      for (const [dx, k] of [[-0.18, 0.9], [0, 1], [0.18, 0.9]]) {
+        const tx = cx + dx * n, ty = cy + n * 0.08, sx = cx + dx * n * 0.4 - n * 0.16, sy = cy - n * 0.34 * k;
+        for (const [col, lw] of [[rim, n * 0.05], ['#ffd08a', n * 0.022]]) { g.strokeStyle = col; g.lineWidth = lw; g.beginPath(); g.moveTo(sx, sy); g.lineTo(tx - (tx - sx) * 0.35, ty - (ty - sy) * 0.35); g.stroke(); }
+        g.fillStyle = rim; g.beginPath(); g.arc(tx - (tx - sx) * 0.3, ty - (ty - sy) * 0.3, n * 0.045, 0, TAU); g.fill();
+        g.fillStyle = '#e9edf2'; g.beginPath(); g.arc(tx - (tx - sx) * 0.3, ty - (ty - sy) * 0.3, n * 0.03, 0, TAU); g.fill();
+      }
+      g.fillStyle = '#ffb347';
+      g.beginPath();
+      for (let i = 0; i < 10; i++) { const a = (i / 10) * TAU, r = i & 1 ? n * 0.06 : n * 0.13; g.lineTo(cx + Math.cos(a) * r, cy + n * 0.12 + Math.sin(a) * r * 0.55); }
+      g.closePath(); g.fill(); g.strokeStyle = rim; g.lineWidth = n * 0.02; g.stroke();
+    } else if (arg === 'shed') {
+      // Shed Thorns (M7): a ring of thorns flung outwards from a dark bark knot, slow chevrons in the status colour
+      g.fillStyle = '#4a3a26'; g.beginPath(); g.arc(cx, cy, n * 0.1, 0, TAU); g.fill();
+      g.strokeStyle = rim; g.lineWidth = n * 0.025; g.stroke();
+      for (let i = 0; i < 8; i++) {
+        const a = (i / 8) * TAU + 0.2, c0 = Math.cos(a), s0 = Math.sin(a);
+        const bx = cx + c0 * n * 0.14, by = cy + s0 * n * 0.14, tx = cx + c0 * n * 0.33, ty = cy + s0 * n * 0.27;
+        g.beginPath(); g.moveTo(bx - s0 * n * 0.035, by + c0 * n * 0.035); g.lineTo(tx, ty); g.lineTo(bx + s0 * n * 0.035, by - c0 * n * 0.035); g.closePath();
+        g.fillStyle = '#c9b27a'; g.fill(); g.strokeStyle = rim; g.lineWidth = n * 0.018; g.stroke();
+      }
+      for (const [col, lw] of [[rim, n * 0.05], ['#a9b8d8', n * 0.025]]) { g.strokeStyle = col; g.lineWidth = lw; g.beginPath(); g.moveTo(cx - n * 0.08, cy + n * 0.29); g.lineTo(cx, cy + n * 0.35); g.lineTo(cx + n * 0.08, cy + n * 0.29); g.stroke(); }
+    } else if (arg === 'flare') {
+      // Flare (M7): a white-gold burst over the ring with eight rays, the outer ring of light broken into arcs
+      for (let i = 0; i < 8; i++) {
+        const a = (i / 8) * TAU, r0 = n * 0.12, r1 = i & 1 ? n * 0.26 : n * 0.34;
+        for (const [col, lw] of [[rim, n * 0.055], ['#fff2b8', n * 0.026]]) { g.strokeStyle = col; g.lineWidth = lw; g.beginPath(); g.moveTo(cx + Math.cos(a) * r0, cy - n * 0.04 + Math.sin(a) * r0 * 0.8); g.lineTo(cx + Math.cos(a) * r1, cy - n * 0.04 + Math.sin(a) * r1 * 0.8); g.stroke(); }
+      }
+      g.fillStyle = rim; g.beginPath(); g.arc(cx, cy - n * 0.04, n * 0.11, 0, TAU); g.fill();
+      g.fillStyle = '#fffbe6'; g.beginPath(); g.arc(cx, cy - n * 0.04, n * 0.085, 0, TAU); g.fill();
+      g.fillStyle = team; g.beginPath(); g.arc(cx, cy - n * 0.04, n * 0.035, 0, TAU); g.fill();
     }
   }
   const c = canvas(size, size);

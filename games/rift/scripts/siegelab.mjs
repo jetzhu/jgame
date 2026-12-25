@@ -8,6 +8,8 @@
 //        never take a tower's fire (all fire from outside its reach), and the time. --orders: no computer pass, each
 //        siege unit is given an attack order on the nearest standing tower, as a player would (the Heliostat walks
 //        into reach and unfolds by itself on that order)
+//   node scripts/siegelab.mjs helio  [--seeds 1-12]  (M7) the computer's Heliostat at a tower: 3 Heliostats and 4 Wardens
+//        attack-move at a structure behind a tower; unfoldings inside the tower's reach (gate: none), Heliostats hurt
 //   node scripts/siegelab.mjs dodge  [--seeds 1-12]  Hard's dodge rate: 3 Breakers (with and without Fast Fuses)
 //        shell a squad of 8 Riflemen, 8 Spitters or 8 Lancers holding its post for 12 s, with a Hard computer's dodge passes;
 //        prints the share of units under a marker at fire time that were outside it when it landed, with dodging on
@@ -111,6 +113,44 @@ if (mode === 'open') {
     }
     const mean = times.length ? (times.reduce((a, b) => a + b, 0) / times.length).toFixed(1) : '-';
     console.log(`  3 ${st(sf)} vs 4 ${TOWER[df].padEnd(10)}: fell ${fell}/${seeds.length}, mean ${mean} s, siege hurt in ${hurt}`);
+  }
+} else if (mode === 'helio') {
+  // M7 (BACKLOG, M6 review): the computer's Heliostat must not unfold inside a seen tower's reach. 3 Heliostats and 4
+  // Wardens attack-move at a supply structure 6 tiles behind a tower with 4 guards (the folded walker sees both; from 11 tiles the
+  // beam reaches the structure while the tower's reach still covers it); the computer's pass (Normal and Hard) unfolds
+  // them. Counts unfoldings finished inside a living tower's reach, Heliostats hurt or lost, and whether the tower and
+  // the structure fell in 90 s.
+  console.log("Heliostat at a tower: 3 Heliostats + 4 Wardens attack-move at a supply structure 6 tiles behind a guarded tower (unfoldings inside the tower's reach / all; Heliostats hurt; lost; tower and structure down)");
+  for (const lvl of ['normal', 'hard']) for (const df of Object.keys(TOWER)) {
+    let inside = 0, all = 0, hurt = 0, lost = 0, down = 0;
+    for (const seed of seeds) {
+      const { g, X, Y } = arenaGame(seed, ['lumen', df]);
+      const tw = _test.spawnBuilding(g, TOWER[df], 1, X + 16, Y + 4, true);
+      const sp = _test.spawnBuilding(g, FACTIONS[df].supply, 1, X + 22, Y + 4, true);
+      const hs = [-2, 0, 2].map((dy) => spawn(g, 'l_helio', 0, X + 1, Y + 5 + dy));
+      const ws = [0, 1, 2, 3].map((k) => spawn(g, 'l_warden', 0, X + 3, Y + 3 + k * 1.5));
+      // the tower's guard: 4 line units of the defender in front of it (they meet the escort inside the beam's dead
+      // zone, so the walkers come on, and the fight drifts into the tower's reach)
+      [0, 1, 2, 3].forEach((k) => spawn(g, LINE[df][k % 2], 1, X + 12, Y + 2 + k * 1.5));
+      _test.recount(g);
+      const ai = newAi(lvl, seed, 0);
+      Object.assign(ai.mem, { init: true, mode: 'attack', tx: sp.x, ty: sp.y, rx: at(X), ry: at(Y + 5), st: 0, pend: [] });
+      applyCommand(g, 0, { t: 'attack', ids: hs.concat(ws).map((e) => e.id), x: sp.x, y: sp.y });
+      const reach = TYPES[TOWER[df]].weapon.range + TYPES[TOWER[df]].size[0] * TILE / 2 + TYPES.l_helio.radius;
+      for (let t = 0; t < sec(90) && !(tw.dead && sp.dead); t++) {
+        step(g);
+        for (const ev of g.events) if (ev.k === 'mode' && ev.done && ev.t === 'l_helio_d') {
+          const u = g.byId.get(ev.id);
+          all++;
+          if (u && !tw.dead && Math.hypot(u.x - tw.x, u.y - tw.y) <= reach) inside++;
+        }
+        if (t % 10 === 0) utilityOnly(g, 0, ai, (c) => applyCommand(g, 0, c));
+        if (t % 40 === 0) for (const u of hs.concat(ws)) if (!u.dead && !u.orders.length) applyCommand(g, 0, { t: 'attack', ids: [u.id], x: sp.x, y: sp.y });
+      }
+      for (const u of hs) { if (u.dead) lost++; else if (u.hp + u.sh < TYPES[u.t].hp + TYPES[u.t].shields) hurt++; }
+      if (tw.dead && sp.dead) down++;
+    }
+    console.log(`  ${lvl.padEnd(6)} vs ${TOWER[df].padEnd(10)}: unfoldings inside ${inside}/${all}, Heliostats hurt ${hurt} lost ${lost} of ${3 * seeds.length}, both down ${down}/${seeds.length}`);
   }
 } else if (mode === 'dodge') {
   console.log('dodge rate: share of the units under a Breaker marker at fire time that are outside it when it lands');

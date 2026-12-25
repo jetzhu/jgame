@@ -30,7 +30,11 @@
 //   of its army value (minute samples from 6:00) and the Jackrig's anchorings
 //   With --tech deep (and no --hash) a siege table follows (docs/ADVANCED.md 11.3 row M6): per level and faction
 //   pairing, the seat-games reaching 12 minutes in which the seat trained its siege unit, the siege units' share of
-//   its army value (both Heliostat forms), shells and pods landed and the Heliostats' unfoldings
+//   its army value (both Heliostat forms), shells and pods landed and the Heliostats' unfoldings; then the siege-use
+//   gate of M7 (seat-games over 14 minutes in which the seat has seen 2 or more enemy towers: trained a siege unit,
+//   and of those, it fired: shells or pods, or Heliostat beams) and a pinnacle table (M7: trained in seat-games
+//   reaching 14 minutes, the pinnacles' share of army value at game end, powers cast, Shed Thorns' own casts, and the
+//   games in which only one side trained a pinnacle with that side's wins)
 //   --trace / --trace2  print each player's economy, structures and army every game minute / 20 s
 import { Worker, isMainThread, workerData, parentPort } from 'node:worker_threads';
 import { fileURLToPath } from 'node:url';
@@ -49,6 +53,8 @@ const { FACTION_IDS, TYPES } = DATA;
 const UTIL = new Set(['f_outrig', 't_burr', 'l_carillon']);
 /** the siege units (Deep Tier M6, 4.1-4.3), both Heliostat forms, for the siege table */
 const SIEGE_T = new Set(['f_breaker', 't_sower', 'l_helio', 'l_helio_d']);
+/** the pinnacles (Deep Tier M7, 3.11): unit types with a per-player limit */
+const PINN = new Set(Object.values(TYPES).filter((T) => T.kind === 'unit' && T.limit).map((T) => T.id));
 const verbose = args.includes('-v');
 const hashMode = args.includes('--hash');
 const tech = opt('tech', null);
@@ -113,7 +119,7 @@ export function runMatch(seed, mapId, seatsSpec, maxTicks, teamIds) {
   // Deep Tier: when each seat finished its tier-3 structure and each research (ticks); casts per spell; casters
   // (id -> { owner, start energy, first and last tick seen, energy last seen, casts }); units by type at 8, 12, 16 min
   // utility units (M5): trained, value sampled each minute from 6:00 (util and whole army), anchorings
-  const deep = g.players.map(() => ({ t3: 0, res: {}, casts: {}, units: {}, util: { trained: 0, val: 0, army: 0, anchors: 0, siege: 0, sval: 0, lands: 0, unfolds: 0 } }));
+  const deep = g.players.map(() => ({ t3: 0, res: {}, casts: {}, units: {}, util: { trained: 0, val: 0, army: 0, anchors: 0, siege: 0, sval: 0, lands: 0, unfolds: 0, fired: 0, tws: new Set(), pinn: 0, pval: 0, endArmy: 0, auto: 0 } }));
   const casters = new Map();
   while (!g.over && g.tick < maxTicks) {
     const ts = performance.now();
@@ -124,10 +130,13 @@ export function runMatch(seed, mapId, seatsSpec, maxTicks, teamIds) {
         else if (ev.k === 'research') deep[ev.owner].res[ev.up] ||= g.tick;
         else if (ev.k === 'trained' && UTIL.has(ev.t)) deep[ev.owner].util.trained++;
         else if (ev.k === 'trained' && SIEGE_T.has(ev.t)) deep[ev.owner].util.siege++;
+        else if (ev.k === 'trained' && PINN.has(ev.t)) deep[ev.owner].util.pinn++;
+        else if (ev.k === 'shot' && ev.owner >= 0 && (ev.fx === 'lob' || ev.fx === 'pod' || ev.fx === 'helio')) deep[ev.owner].util.fired++;
         else if (ev.k === 'land' && ev.owner >= 0) deep[ev.owner].util.lands++;
         else if (ev.k === 'mode' && ev.done && ev.t === 'l_helio_d') deep[ev.owner].util.unfolds++;
         else if (ev.k === 'mode' && ev.done && TYPES[ev.t].trainable === false) deep[ev.owner].util.anchors++;
         else if (ev.k === 'cast') {
+          if (ev.auto) { deep[ev.owner].util.auto++; continue; } // Shed Thorns by itself: not a computer's cast
           const D = deep[ev.owner].casts;
           D[ev.ab] = (D[ev.ab] || 0) + 1;
           const c = casters.get(ev.id);
@@ -151,6 +160,7 @@ export function runMatch(seed, mapId, seatsSpec, maxTicks, teamIds) {
           else if (UTIL.has(e.t) || TYPES[e.t].trainable === false) U.val += v;
         }
       }
+      if (g.tick % 1200 === 0) for (const p of g.players) if (p.ai && p.ai.mem && p.ai.mem.tws) for (const id of p.ai.mem.tws) deep[p.seat].util.tws.add(id);
       if (g.tick % 1200 === 0 && [8, 12, 16].includes(g.tick / 1200)) {
         for (const p of g.players) {
           const by = {};
@@ -187,6 +197,16 @@ export function runMatch(seed, mapId, seatsSpec, maxTicks, teamIds) {
     return { units, sup, workers };
   });
   if (g.tick % 1200) worstMin = Math.max(worstMin, minMs / (g.tick % 1200));
+  if (tech === 'deep') {
+    // pinnacles at game end (M7): their value against the seat's whole army value; seen towers as a count
+    for (const e of g.ents) {
+      if (e.dead || e.owner < 0 || !e.orders || TYPES[e.t].tags.includes('worker')) continue;
+      const v = TYPES[e.t].cost.ore + TYPES[e.t].cost.flux, U = deep[e.owner].util;
+      U.endArmy += v;
+      if (PINN.has(e.t)) U.pval += v;
+    }
+    for (const d of deep) d.util.tws = d.util.tws.size;
+  }
   // per seat: casters trained, casts its casters could afford, the spells cast, and per spell whether a caster of it
   // lived 2 minutes
   for (const d of deep) { d.trained = 0; d.afford = 0; d.lived = {}; }
@@ -233,7 +253,7 @@ function playOne(mi, seed, mp = map) {
     const d = r.deep[p.seat];
     const foe = r.g.players.find((q) => q.team !== p.team);
     return { level: p.ai.level, t3: d.t3 > 0, w3a3: !!(d.res.w3 || d.res.a3), trained: d.trained, afford: d.afford, casts: d.casts, lived: d.lived,
-      fac: p.faction, foe: foe ? foe.faction : '', util: d.util };
+      fac: p.faction, foe: foe ? foe.faction : '', util: d.util, seat: p.seat };
   }) : [];
   return { mi, seed, mp, wseats, lines, ms: r.ms, ticks: r.ticks, worstMin: r.worstMin, adopt };
 }
@@ -395,6 +415,48 @@ if (!isMainThread) {
       if (!keys.length) continue;
       console.log(`  ${lvl}: ` + keys.map((k) => `${k} trained ${by[k].tr}/${by[k].n12} (${pct(by[k].tr, by[k].n12)}), value ${pct(by[k].val, by[k].army)}, ${k.startsWith('lumen') ? `unfoldings ${by[k].unfolds}` : `landed ${by[k].lands}`}`).join('; '));
     }
+  }
+  if (tech === 'deep' && !hashMode) {
+    const pct = (x, n) => `${Math.round((x * 100) / Math.max(1, n))} %`;
+    // the siege-use gate (BACKLOG, M6 review; ADVANCED 11.3 row M7): seat-games over 14 minutes in which the seat had
+    // seen 2 or more enemy towers: trained a siege unit, and of those, a siege unit fired
+    console.log('\nsiege use (seat-games over 14 min that saw 2+ enemy towers: trained a siege unit; of those, it fired):');
+    for (const lvl of ['normal', 'hard']) {
+      const by = {};
+      for (const r of results) for (const a of r.adopt) {
+        if (a.level !== lvl || r.ticks < 14 * 1200 || a.util.tws < 2) continue;
+        const B = (by[a.fac] ||= { n: 0, tr: 0, fired: 0 });
+        B.n++; if (a.util.siege) { B.tr++; if (a.util.fired) B.fired++; }
+      }
+      const keys = Object.keys(by).sort();
+      if (keys.length) console.log(`  ${lvl}: ` + keys.map((k) => `${k} trained ${by[k].tr}/${by[k].n} (${pct(by[k].tr, by[k].n)}), fired ${by[k].fired}/${by[k].tr} (${pct(by[k].fired, by[k].tr)})`).join('; '));
+    }
+    // pinnacles (M7): trained in seat-games reaching 14 min; their share of army value at game end (over every seat
+    // and over the seats with one alive at the end); the pinnacle powers cast by the computer (Shed Thorns' own
+    // trigger apart); games in which only one side trained a pinnacle and who won them
+    console.log('\npinnacles (Normal and Hard seats; trained in seat-games reaching 14 min; share of army value at game end; powers cast):');
+    for (const lvl of ['normal', 'hard']) {
+      const by = {};
+      for (const r of results) for (const a of r.adopt) {
+        if (a.level !== lvl) continue;
+        const B = (by[a.fac] ||= { n14: 0, tr: 0, sh: 0, nsh: 0, shp: 0, np: 0, casts: 0, games: 0, auto: 0 });
+        if (r.ticks >= 14 * 1200) { B.n14++; if (a.util.pinn) B.tr++; }
+        if (a.util.endArmy) { B.sh += a.util.pval / a.util.endArmy; B.nsh++; if (a.util.pval) { B.shp += a.util.pval / a.util.endArmy; B.np++; } }
+        const pw = (a.casts.broadside || 0) + (a.casts.shed || 0) + (a.casts.flare || 0);
+        B.casts += pw; if (pw) B.games++; B.auto += a.util.auto;
+      }
+      const keys = Object.keys(by).sort();
+      if (keys.length) console.log(`  ${lvl}: ` + keys.map((k) => { const B = by[k]; return `${k} trained ${B.tr}/${B.n14} (${pct(B.tr, B.n14)}), share ${Math.round((B.sh * 100) / Math.max(1, B.nsh))} % (with one ${Math.round((B.shp * 100) / Math.max(1, B.np))} %), powers ${B.casts} in ${B.games} games${k === 'thorn' ? `, Shed Thorns by itself ${B.auto}` : ''}`; }).join('; '));
+    }
+    let one = 0, won = 0;
+    for (const r of results) {
+      if (r.adopt.length !== 2) continue;
+      const [a, b] = r.adopt;
+      if (!!a.util.pinn === !!b.util.pinn) continue;
+      one++;
+      if (r.wseats.includes((a.util.pinn ? a : b).seat)) won++;
+    }
+    console.log(`  only one side trained a pinnacle: ${one} games, that side won ${won} (${pct(won, one)})`);
   }
   if (!hashMode) console.log(`\n${Math.round(totalMs)} ms total, ${Math.round((totalTicks / Math.max(1, totalMs)) * 1000 / 20)}x real time, worst minute ${worst.toFixed(2)} ms per tick`);
 }

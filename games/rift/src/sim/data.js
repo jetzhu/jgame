@@ -150,6 +150,25 @@ export const ABILITIES = {
     desc: 'Its pods land 1 s after it fires, and brambles grow there for 6 s (9 s with Deep Roots): 5 damage every 0.5 s to enemy ground units, 10 to structures, armor ignored, 25 % slower inside. Workers take half (2 a hit). Cannot fire within 3 tiles.' },
   beam: { name: 'Mirror Beam', kind: 'passive', effect: { k: 'none' }, who: 'self',
     desc: 'Unfolded, it focuses a beam on one target up to 11 tiles away: 90 damage to a structure, 24 to a unit, every 3 s. Cannot fire within 4 tiles. Structures hit are Shaken: no repairs for 5 s. Folded, it carries only a weak glint that never hits structures; an attack on a structure walks it into reach and unfolds it.' },
+  // milestone M7 (docs/ADVANCED.md 3.11, 4.1-4.3): the pinnacles' powers (E, slot 6) and traits. Broadside is a
+  // delayed hit (3.7) the Dockbarge calls on a point; Shed Thorns and Flare burst around the caster after their wind-up
+  // (Shed Thorns also by itself, `trigger`: that many enemy ground units within its radius); Field Dock and Covering
+  // Light are auras (3.8; Covering Light only while the Lodestar is settled, game.js settled)
+  broadside: { name: 'Broadside', kind: 'point', key: 'E', slot: 6, range: tiles(9), radius: tiles(2), energy: 0, cast: sec(0.25), cd: sec(45),
+    effect: { k: 'barrage', dmg: 40, sdmg: 100, land: sec(2) }, who: 'enemyGroundAll',
+    desc: 'Marks a ring 2 tiles across up to 9 tiles away; 2 s later the deck guns hit everything on the ground inside: 40 damage to units (armor applies, workers take half) and 100 to structures. Move out of the dashed ring to escape. Every 45 s.' },
+  dock: { name: 'Field Dock', kind: 'aura', range: tiles(3), effect: { k: 'mend', amt: 3, tags: ['mech'] }, who: 'ownFaction',
+    desc: 'Your Forge machines within 3 tiles (not capitals) heal 3 health per second. Engineers repair a Dockbarge at 5 health per second each, at most two at once.' },
+  shed: { name: 'Shed Thorns', kind: 'self', key: 'E', slot: 6, range: 0, radius: tiles(2.5), energy: 0, cast: sec(0.3), cd: sec(25),
+    effect: { k: 'thorns', dmg: 35, slow: 25, dur: sec(3) }, who: 'enemyGround', trigger: 4,
+    desc: 'Bursts thorns at every enemy ground unit within 2.5 tiles: 35 damage (armor applies, workers take half) and 25 % slower for 3 s. Also by itself when 4 or more enemy ground units are that close. Every 25 s.' },
+  drain: { name: 'Drain', kind: 'passive', effect: { k: 'none' }, who: 'self',
+    desc: 'Heals 30 % of the health damage its tendrils deal (shield damage gives nothing). Seared stops it, and its regeneration.' },
+  flare: { name: 'Flare', kind: 'self', key: 'E', slot: 6, range: 0, radius: tiles(3), energy: 0, cast: sec(0.5), cd: sec(40),
+    effect: { k: 'flare', dmg: 30, light: 30, dur: sec(5) }, who: 'enemyUnits',
+    desc: 'Flares after a short glow: every enemy unit, ground or air, within 3 tiles takes 30 damage (60 if light; workers take half) and is Seared for 5 s: no regeneration, healing or shield recharge. Every 40 s.' },
+  cover: { name: 'Covering Light', kind: 'aura', range: tiles(4), effect: { k: 'cover', pct: 35 }, who: 'ownFaction',
+    desc: 'While it holds still (about 1 s without moving, not on patrol), 35 % of every hit on your Lumen units within 4 tiles (not capitals) is taken from its shields instead. Its own health is never used; with its shields gone it stops covering.' },
 };
 for (const [id, A] of Object.entries(ABILITIES)) A.id = id;
 /**
@@ -167,6 +186,9 @@ for (const [id, Z] of Object.entries(ZONES)) Z.id = id;
 export const ZONE_CAP = 12;
 /** Shaken (docs/ADVANCED.md 3.6): how long a structure hit by a siege weapon cannot be repaired */
 export const SHAKE_TIME = sec(5);
+/** the capital repair cap (docs/ADVANCED.md 3.11, milestone M7): Engineers repair a unit tagged `capital` at 1 hp every
+ *  CAP_REPAIR_EVERY ticks each (5 hp/s), at most CAP_REPAIRERS at once; the others wait */
+export const CAP_REPAIRERS = 2, CAP_REPAIR_EVERY = 4;
 /** statuses (docs/ADVANCED.md 3.6) and their names, for the card and the How to play page */
 export const STATUSES = {
   slow: { name: 'Slowed', field: 'slowUntil' },
@@ -175,6 +197,7 @@ export const STATUSES = {
   sear: { name: 'Seared', field: 'searUntil' },
   mend: { name: 'Mending', field: 'mendUntil' },
   shake: { name: 'Shaken', field: 'shakeUntil' },
+  cover: { name: 'Covered', field: 'coverUntil' },
 };
 
 /** the fields of a type research may change (docs/ADVANCED.md 3.1): a whole path, or a prefix ending in '.'. Not hp:
@@ -312,6 +335,11 @@ export const TYPES = {
   f_breaker: u({ name: 'Breaker', faction: 'forge', hp: 220, armor: 1, cost: { ore: 200, flux: 150 }, supply: 4, time: 40, speed: 2.0, radius: 0.6,
     sight: 11, tags: ['armored', 'mech'], req: ['f_crane'], hotkey: 'B', deep: 3,
     weapon: { range: 10, min: 3, dmg: 30, cd: 4.0, splash: 1.0, land: 1.25, siege: true, bonus: { structure: 60 }, up: 3, fx: 'lob' }, abilities: ['shells'] }),
+  // Deep Tier (4.1, M7): the pinnacle, a flying repair dock built at the Crane Hall; deck guns hit only the ground, its
+  // cranes mend the machines below it (Field Dock) and it calls one marked barrage (Broadside)
+  f_dock: u({ name: 'Dockbarge', faction: 'forge', hp: 1200, armor: 3, cost: { ore: 400, flux: 300 }, supply: 8, time: 75, speed: 2.2, radius: 1.0, air: true,
+    sight: 11, tags: ['armored', 'mech', 'capital'], req: ['f_crane'], hotkey: 'D', limit: 2, deep: 3,
+    weapon: { range: 6, dmg: 24, cd: 1.2, bonus: { armored: 8 }, up: 3, fx: 'cannon' }, abilities: ['broadside', 'dock'] }),
 
   f_hub: b({ name: 'Command Yard', faction: 'forge', hp: 1500, size: [4, 4], cost: { ore: 400, flux: 0 }, time: 70, provides: 15,
     tags: ['armored', 'mech', 'drop', 'producer', 'hub'], trains: ['f_worker'], hotkey: 'C', sight: 11 }),
@@ -328,9 +356,9 @@ export const TYPES = {
   f_turret: b({ name: 'Gun Turret', faction: 'forge', hp: 300, size: [2, 2], cost: { ore: 100, flux: 0 }, time: 25, req: ['f_barracks'],
     tags: ['armored', 'mech', 'tower'], hotkey: 'T', sight: 10, weapon: { range: 7, dmg: 12, cd: 0.8, air: true, fx: 'bullet' } }),
   // Deep Tier (docs/ADVANCED.md 4.1): the tier-3 structure. It gates Weapons and Armor III, Fast Fuses and the Breaker
-  // (milestone M6) and, from M7, the Dockbarge; it trains nothing yet (so it is no producer yet)
+  // (milestone M6) and trains the Dockbarge (M7)
   f_crane: b({ name: 'Crane Hall', faction: 'forge', hp: 1000, size: [3, 3], cost: { ore: 200, flux: 200 }, time: 60, req: ['f_foundry', 'f_armory'],
-    tags: ['armored', 'mech'], hotkey: 'K', deep: 3 }),
+    tags: ['armored', 'mech', 'producer'], trains: ['f_dock'], hotkey: 'K', deep: 3 }),
 
   // ---------------- Thornkin ----------------
   t_worker: u({ name: 'Grub', faction: 'thorn', hp: 40, cost: { ore: 50, flux: 0 }, time: 9, speed: 2.9, radius: 0.3, regen: 1,
@@ -356,6 +384,11 @@ export const TYPES = {
   t_sower: u({ name: 'Sower', faction: 'thorn', hp: 260, armor: 1, cost: { ore: 150, flux: 150 }, supply: 4, time: 36, speed: 2.6, radius: 0.6, regen: 3,
     sight: 10, tags: ['armored', 'bio'], req: ['t_taproot'], hotkey: 'S', deep: 3,
     weapon: { range: 9, min: 3, dmg: 15, cd: 5.0, land: 1.0, splash: 0.75, zone: 'bramble', siege: true, up: 2, fx: 'pod' }, abilities: ['pods'] }),
+  // Deep Tier (4.2, M7): the pinnacle, a slow walking knot of root and jaw; its tendrils drink what they bite (weapon
+  // drain) and it sheds thorns when crowded
+  t_rootmaw: u({ name: 'Rootmaw', faction: 'thorn', hp: 1100, armor: 3, cost: { ore: 350, flux: 250 }, supply: 8, time: 70, speed: 2.0, radius: 0.75, regen: 6,
+    sight: 9, tags: ['armored', 'bio', 'capital'], req: ['t_taproot'], hotkey: 'M', limit: 2, close: true, deep: 3,
+    weapon: { range: 2.5, dmg: 28, cd: 1.0, drain: 30, up: 3, fx: 'tendril' }, abilities: ['shed', 'drain'] }),
 
   t_hub: b({ name: 'Hive Heart', faction: 'thorn', hp: 1300, size: [4, 4], cost: { ore: 350, flux: 0 }, time: 65, provides: 15, regen: 4,
     tags: ['armored', 'bio', 'drop', 'producer', 'hub'], trains: ['t_worker'], hotkey: 'H', sight: 11 }),
@@ -368,7 +401,7 @@ export const TYPES = {
   t_pool: b({ name: 'Mutation Pool', faction: 'thorn', hp: 650, size: [3, 2], cost: { ore: 100, flux: 50 }, time: 40, req: ['t_den'], regen: 3,
     tags: ['armored', 'bio'], research: true, hotkey: 'M' }),
   t_pit: b({ name: 'Bone Pit', faction: 'thorn', hp: 1000, size: [3, 3], cost: { ore: 125, flux: 100 }, time: 45, req: ['t_den'], regen: 3,
-    tags: ['armored', 'bio', 'producer'], trains: ['t_ravager', 't_sower'], hotkey: 'B' }),
+    tags: ['armored', 'bio', 'producer'], trains: ['t_ravager', 't_sower', 't_rootmaw'], hotkey: 'B' }),
   t_spire: b({ name: 'Wasp Spire', faction: 'thorn', hp: 900, size: [3, 3], cost: { ore: 125, flux: 150 }, time: 50, req: ['t_pit'], regen: 3,
     tags: ['armored', 'bio', 'producer'], trains: ['t_wasp'], hotkey: 'W' }),
   t_spine: b({ name: 'Thorn Spine', faction: 'thorn', hp: 350, size: [2, 2], cost: { ore: 100, flux: 0 }, time: 25, req: ['t_den'], regen: 3,
@@ -406,6 +439,11 @@ export const TYPES = {
     sight: 12, tags: ['armored', 'energy'], req: ['l_lens'], hotkey: 'H', trainable: false, deep: 3, formCode: 2,
     weapon: { range: 11, min: 4, dmg: 24, cd: 3.0, siege: true, bonus: { structure: 66 }, up: 2, fx: 'helio' },
     abilities: ['mode', 'beam'], mode: { to: 'l_helio', time: 2, verb: 'Fold' } }),
+  // Deep Tier (4.3, M7): the pinnacle, a floating crystal star; while it holds still its shields take part of the blows
+  // meant for its escort (Covering Light), and it flares to sear small creatures around it
+  l_lode: u({ name: 'Lodestar', faction: 'lumen', hp: 500, shields: 750, armor: 2, cost: { ore: 400, flux: 350 }, supply: 8, time: 80, speed: 2.0, radius: 1.0, air: true,
+    sight: 11, tags: ['armored', 'energy', 'capital'], req: ['l_lens'], hotkey: 'O', limit: 2, deep: 3,
+    weapon: { range: 7, dmg: 36, cd: 1.8, air: true, bonus: { armored: 14 }, up: 3, fx: 'beam' }, abilities: ['flare', 'cover'] }),
 
   l_hub: b({ name: 'Beacon', faction: 'lumen', hp: 1000, shields: 1000, size: [4, 4], cost: { ore: 400, flux: 0 }, time: 70, provides: 15,
     tags: ['armored', 'energy', 'drop', 'producer', 'hub'], trains: ['l_worker'], hotkey: 'B', sight: 11 }),
@@ -420,7 +458,7 @@ export const TYPES = {
   l_resonator: b({ name: 'Resonator', faction: 'lumen', hp: 600, shields: 600, size: [3, 3], cost: { ore: 150, flux: 100 }, time: 50, req: ['l_archive'],
     tags: ['armored', 'energy', 'producer'], trains: ['l_strider', 'l_carillon', 'l_helio'], hotkey: 'R' }),
   l_skyloom: b({ name: 'Skyloom', faction: 'lumen', hp: 600, shields: 600, size: [3, 3], cost: { ore: 150, flux: 150 }, time: 55, req: ['l_archive'],
-    tags: ['armored', 'energy', 'producer'], trains: ['l_glider'], hotkey: 'K' }),
+    tags: ['armored', 'energy', 'producer'], trains: ['l_glider', 'l_lode'], hotkey: 'K' }),
   l_obelisk: b({ name: 'Obelisk', faction: 'lumen', hp: 200, shields: 200, size: [2, 2], cost: { ore: 125, flux: 0 }, time: 30, req: ['l_sanctum'],
     tags: ['armored', 'energy', 'tower'], hotkey: 'O', sight: 10, weapon: { range: 7, dmg: 14, cd: 1.0, air: true, fx: 'beam' } }),
   // Deep Tier (4.3): the tier-3 structure; researches Skysail Facets and Swift Unfolding (M6), and gates the Heliostat
@@ -430,7 +468,7 @@ export const TYPES = {
 for (const [id, t] of Object.entries(TYPES)) {
   t.id = id;
   // the automatic and passive abilities of a unit type (null: none), so the unit loop pays one check for them
-  if (t.kind === 'unit') { const au = t.abilities.filter((a) => ABILITIES[a].kind === 'auto' || ABILITIES[a].kind === 'aura'); t.auto = au.length ? au : null; }
+  if (t.kind === 'unit') { const au = t.abilities.filter((a) => ABILITIES[a].kind === 'auto' || ABILITIES[a].kind === 'aura' || ABILITIES[a].trigger); t.auto = au.length ? au : null; }
 }
 
 export const RESOURCE = {

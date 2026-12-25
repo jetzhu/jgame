@@ -32,7 +32,12 @@ for (const f of FACTION_IDS) {
     const abs = (t.abilities || []).map((ab) => {
       const A = ABILITIES[ab];
       const name = A.kind === 'self' && t.mode ? t.mode.verb : A.name;
-      return `<b>${name}</b>${A.kind === 'point' ? ` (<kbd>${A.key}</kbd>, ${A.energy} energy)` : A.kind === 'self' ? ` (<kbd>${A.key}</kbd>, ${Math.round((t.mode.time * 10) / TPS) / 10} s)` : ' (automatic)'}: ${nb(A.desc)}`;
+      // a pinnacle power (Deep Tier M7): its key and cooldown, no energy
+      const every = ` (<kbd>${A.key}</kbd>, every ${Math.round(A.cd / TPS)} s)`;
+      const tag = A.kind === 'point' ? (A.energy ? ` (<kbd>${A.key}</kbd>, ${A.energy} energy)` : every)
+        : A.kind === 'self' ? (t.mode && A.effect.k === 'mode' ? ` (<kbd>${A.key}</kbd>, ${Math.round((t.mode.time * 10) / TPS) / 10} s)` : every)
+          : ' (automatic)';
+      return `<b>${name}</b>${tag}: ${nb(A.desc)}`;
     });
     if (t.energy) abs.push(`Energy ${t.energy.max}, starts with ${t.energy.start}, +1 every ${(t.energy.every / TPS).toFixed(2).replace(/0$/, '')} s.`);
     const abLine = abs.length ? `<br><small class="abil">${abs.join('<br>')}</small>` : '';

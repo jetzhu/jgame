@@ -457,3 +457,50 @@ test('aimed spells (docs/ADVANCED.md 8.1, milestone M4): slot 5, key Q, on caste
     assert.deepEqual(filled(only), [5]);
   }
 });
+
+test('pinnacle powers (docs/ADVANCED.md 4.1-4.3, 8.1, milestone M7): slot 6, key E; Broadside arms the cast mode, Shed Thorns and Flare send at once (Shift or Queue queues); the cooldown disables with the wait; a mixed selection keeps both slots', async () => {
+  const { unit } = await import('./sim-helpers.js');
+  const POWER = { forge: ['f_dock', 'broadside', 'Broadside', true], thorn: ['t_rootmaw', 'shed', 'Shed Thorns', false], lumen: ['l_lode', 'flare', 'Flare', false] };
+  const CAST = { forge: 'f_fitter', thorn: 't_grafter', lumen: 'l_cantor' };
+  for (const f of FACTION_IDS) {
+    const [t, ab, name, aimed] = POWER[f];
+    const g = newGame({ factions: [f, f] });
+    g.tech = 'deep';
+    const p = unit(g, t, 0, 20, 20);
+    let slots = cardSlots(g, 0, [p], null, null);
+    assert.equal(slots[6] && slots[6].name, name, `${t}: ${name} in slot 6`);
+    assert.equal(slots[6].hotkey, 'E');
+    assert.equal(slots[6].iconAction, `ab:${ab}`);
+    assert.ok(!slots[6].disabled);
+    assert.equal(slots[8].name, 'Patrol');
+    const keys = slots.filter(Boolean).map((s) => s.hotkey);
+    assert.equal(new Set(keys).size, keys.length, `${t}: ${keys.join()}`);
+    assert.ok(filled(slots).length <= MAX);
+    const sent = [];
+    const ui = { setMode(m) { this.m = m; }, send(c) { sent.push(c); } };
+    cardSlots(g, 0, [p], null, null, ui)[6].act();
+    if (aimed) { assert.deepEqual(ui.m, { k: 'cast', ab }); assert.equal(sent.length, 0); }
+    else {
+      assert.deepEqual(sent.pop(), { t: 'cast', ab, ids: [p.id] });
+      cardSlots(g, 0, [p], null, null, ui)[6].act({ shiftKey: true });
+      assert.deepEqual(sent.pop(), { t: 'cast', ab, ids: [p.id], q: true });
+      ui.queue = true;
+      cardSlots(g, 0, [p], null, null, ui)[6].act();
+      assert.deepEqual(sent.pop(), { t: 'cast', ab, ids: [p.id], q: true });
+    }
+    // on cooldown: disabled with the sim's reason and the wait
+    p.ready = { [ab]: g.tick + 20 * 10 };
+    slots = cardSlots(g, 0, [p], null, null);
+    assert.ok(slots[6].disabled);
+    assert.match(slots[6].why, /^Ready in 10 s$/);
+    assert.equal(slots[6].wait, 10);
+    // with a caster in the selection: slot 5 (the spell) and slot 6 (the power) together
+    p.ready = null;
+    const c = unit(g, CAST[f], 0, 22, 20);
+    slots = cardSlots(g, 0, [p, c], null, null);
+    assert.ok(slots[5] && slots[5].mode === 'cast' && slots[6] && slots[6].ab === ab, `${t} + caster`);
+    // Classic: no slot 6
+    g.tech = 'classic';
+    assert.ok(!cardSlots(g, 0, [p], null, null)[6]);
+  }
+});

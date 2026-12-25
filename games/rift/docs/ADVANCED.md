@@ -1009,7 +1009,7 @@ for the rest.
   - Cantor scales with enemy regenerating value.
   - Siege scales up when the enemy has 2 or more towers, or after an attack failed at a base.
   - Casters: about 1 per 8 army supply, at most 3.
-  - Pinnacles: at most 1 per 40 army supply, within `limit`.
+  - Pinnacles: at most 1 per 40 army supply, within `limit` (as built in M7: 1 per 30, the pinnacle's own supply counted in, measured against the one-sided win gate; `BALANCE.md` 18).
   - Hard Thornkin replace `FX.thorn.mix` with `FX.thorn.hard.mix` (M2 doctrine, no Skitters), so every new Thornkin
     unit needs a weight in **both** tables (`fxHard: false`, the campaign's Apex, uses the first). A unit missing
     from the Hard table is never trained by Hard Thornkin; `ai.test` (each Hard faction trains every new unit, M7)
@@ -1857,10 +1857,40 @@ host that is several hours per run. Budget 2-4 runs per content milestone.
   24 (50 %). Performance: 8 Hard computers (quiet host, 3 rounds) Deep Tier 0.70 against Classic 0.64 ms per tick
   (+9 %, gate 15 %; `fcccc2a` 0.70 against 0.66); `npm run shots` within noise of `fcccc2a` (`game8-classic` 2.59 and
   2.60 against 2.75 and 2.94 ms per frame).
-- Next: M7.
+- **M7 done (2026-12-25, `BALANCE.md` 18, `TEST_PLAN.md` "M7 results").** The three pinnacles: the Dockbarge
+  (`f_dock`, Crane Hall, now a `producer`; Field Dock, Broadside), the Rootmaw (`t_rootmaw`, Bone Pit; Drain, Shed
+  Thorns) and the Lodestar (`l_lode`, Skyloom; Covering Light, Flare), with the numbers of 4.1-4.3 unchanged. Rules:
+  `limit` 2 (1 with 5 or more players) counted alive plus queued when the command is applied; air radius 1.0 tile with
+  the usual flyer separation (air pinnacles drawn at 75 % over units); the capital repair cap (two Engineers, +1 hp
+  every 4 ticks each; auto-repair sends no third); Broadside a delayed hit with a marker Hard dodges; Drain blocked
+  by Seared; Covering Light only while settled (half a tile, 1 s, never on patrol; a guarding Lodestar settles when
+  its ward stops), 35 % of each hit taken from the coverer's shields, handed to the next Lodestar at 0 shields;
+  self powers (Shed Thorns, Flare) as a `cast` with no point. Client: slot 6 powers (E; Broadside aimed like a spell,
+  two taps on touch; Shed Thorns and Flare one press or tap, 44 px), the Covering Light line and ring, procedural
+  cached art for the three (a rotor barge with a crane gantry, a six-legged bark beast with a ringed maw, an
+  eight-pointed crystal star that opens when settled), their shells, booms, thorn burst, flare and cover beam;
+  gallery `pinnacles`, `pinnacles-far`, `pinnacles-live`; How to play's unit reference and controls rows. AI: Normal
+  and Hard train one pinnacle per 30 army supply (its own supply counted in) from 12:00 and 11:00, ahead of the rest
+  of the mix, building the producer if needed, and use each power only at what the seat sees; Easy and every governed
+  base never (`gov.js`: no training, no adoption). The M7 siege items: Hard trains siege units once it has seen 2
+  towers, and a computer's Heliostat never unfolds inside a seen tower's reach (`siegelab.mjs helio`: 18 of 300
+  unfoldings inside on `4068f7b`, 0 of 300 now). Gates on the final code: Classic identical to `4068f7b` (362 `--hash`
+  games, 26 Chapter 1 battles, `campaignsim odds`); Normal 56 / 49 / 51 % (2 cells outside 35-65 %; Ashen Crossing
+  Forge-Thornkin and Thornkin-Lumen met at 96 games); Hard 43 / 64 / 53 %, 2 of 18 cells outside 30-70 % (Tallow
+  Drift Forge-Lumen 78 %, Glass Verge Thornkin-Lumen 75 %; no measured fix for them); Hard vs Normal 94 / 88 / 88 %;
+  Easy as before; pinnacles 1-2 % of army value at game end (gate 40 %); one side alone trained a pinnacle: Normal
+  72 %, Hard 69 % (gate 75 %; at one per 40 army supply Normal was 81 %, measured and changed); siege use met for
+  every faction; `deep-roster.test.js` (each Hard faction trains every Deep Tier unit where it has work and uses each
+  manual ability in 8 games); raid and Full labs pass; the clash gate with the weighted roster (now its method)
+  +14 % (gate 15 %), 8 Hard computers +7 %; shots within noise. The Rootmaw lab (`rootlab.mjs`): Drain and Shed
+  Thorns decide no fight; a lone Rootmaw loses to Walkers and beats 3 Lancers (4.2's hand numbers assumed kiting).
+  The Tech control now reads "Deep Tier" (it read "Deep Tier (preview)" since M3). Decision 10 evaluated (12.2): the
+  default stays Classic.
+- **The Deep Tier plan is complete apart from Chapter 2** of the campaign (`docs/CHAPTER2.md`, which replaces M8).
+  Optional later work stays in the last row of the table and `BACKLOG.md`.
 
-**Tooling added in M0-M6:** `aimatch --hash`; the `aimatch` caster and utility tables; `stress.mjs --casters` and
-`--utility`; `aimatch --set` for `ABILITIES.x.y=`, `UPGRADES.x.y=` and
+**Tooling added in M0-M7:** `aimatch --hash`; the `aimatch` caster, utility, siege, siege-use and pinnacle tables;
+`stress.mjs --casters`, `--utility`, `--siege` and `--pinn`; `siegelab.mjs` (open, line, helio, dodge); `rootlab.mjs`; `aimatch --set` for `ABILITIES.x.y=`, `UPGRADES.x.y=` and
 `ZONES.x.y=`; `aimatch -v` prints casts per player, affordable casts per caster and units by type at minutes 8, 12
 and 16; `scripts/stress.mjs`; `npm run shots` gallery scenes for the new units, markers, zones and statuses, and a
 capital next to structures (scale check).
@@ -1915,6 +1945,19 @@ Each has a recommended option. M0 can start before any of them is answered; deci
 | 13 | **Online deploys** | (a) accept that each milestone deploy (M1-M7, then Chapter 2's) ends running online games once; (b) only ship at quiet hours | **(a)**, announced in the changelog; M0 ends none |
 | 14 | **Hard AI fairness** | (a) dodge and cast only with human-like information and reaction (7.2); (b) Hard dodges everything it can | **(a).** Otherwise Breaker, Sower and Broadside almost never land against Hard |
 | 15 | **Repair limits** | (a) capitals repaired at 5 hp/s per Engineer, at most 2; shelled structures Shaken for 5 s; (b) no special rule | **(a).** Without it Engineers cancel siege and capitals (3.11, 5.4) |
+
+**Decision 10 evaluated after M7 (2026-12-25; not switched).** Every M7 gate passes on the final code (`BALANCE.md`
+18), so option (a), Deep Tier as the default for new skirmish and online games, is allowed by its own condition.
+**Recommendation: switch, but as its own small change after the M7 deploy, not inside it**, together with the
+backlog's lobby item (computer rows default to Normal when Deep Tier is chosen, since Easy plays Classic), and keep
+Classic one click away. Reasons for: Deep Tier is now the whole planned game (every faction has its casters, utility,
+siege and pinnacle units), its balance gates are as good as Classic's or better (Normal 2 cells outside 35-65 %
+against Classic's 3; Hard 2 of 18 outside 30-70 % against Classic's 12), and the clash and 8-player performance gates
+hold. Reasons to wait a little: the clash gate is met with only a point to spare (+14 %, gate 15 %) on a host with no
+GPU; Chapter 1 and the tutorial teach Classic, so a new player who goes from the campaign to a skirmish meets units
+nobody has introduced (Chapter 2 introduces them); and switching the default changes what every returning player's
+next game is, which is better announced on its own than mixed into a content deploy. The default was **not**
+switched in M7; the user decides.
 
 ### 12.3 Sketch for later: positional concealment (if decision 5 says yes)
 
@@ -2026,6 +2069,17 @@ nearest echoes are generic: deploy/undeploy modes and a slowing attack are genre
 the Jackrig is deliberately the opposite of a siege mode (anchoring gives up all ground fire for anti-air only).
 "Clinging Burrs" is a plain description, not a known upgrade name. No rename needed; a web check per name stays on
 the list for the M7 review (`BACKLOG.md`).
+
+**M7 name check (2026-12-25).** One web search per new name, against well-known RTS and strategy games:
+**Dockbarge**, **Rootmaw** and **Lodestar** (units), **Broadside**, **Field Dock**, **Shed Thorns**, **Drain**,
+**Covering Light** and **Flare** (abilities). No game has a unit called Dockbarge or Rootmaw (the nearest hits are
+unrelated titles: Rootmare, Rootbound, DeadRoot); "Lodestar" is the title of a 2022 space adventure game and a common
+word, not a unit of any RTS. No game ability is called Field Dock, Shed Thorns or Covering Light. "Broadside" is a
+plain naval word used widely (Bloons TD 6's "Full Broadside" tower upgrade, Warhammer 40,000's Broadside battlesuit,
+board wargames' broadside ratings), never for an aimed area power with a visible marker on a flying repair barge;
+Drain and Flare are plain words. The kits stay this game's own: a repair barge whose shells show a dodgeable marker,
+a rooted beast whose healing stops when Seared, a star that shares its escort's damage only while it holds still
+(13). No rename.
 
 **M5 completeness pass (2026-12-24): one collision, renamed.** With the web search available again, one search per
 name: **"Outrigger" is a unit of Battle for Wesnoth** (a naval raider of its mainline unit tree; a different role, but

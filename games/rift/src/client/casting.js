@@ -5,7 +5,7 @@
 // no gradient, filter or shadowBlur per frame (CLAUDE.md, Rendering).
 import { TYPES, ABILITIES, STATUSES } from '../sim/data.js';
 import { TILE } from '../sim/math.js';
-import { affects, castBlock } from '../sim/abilities.js';
+import { affects, castBlock, isSettled } from '../sim/abilities.js';
 
 /**
  * Status colours (8.4): checked against the player colours and the faction accents in test/palette.test.js. The
@@ -15,8 +15,9 @@ import { affects, castBlock } from '../sim/abilities.js';
  * selected Grafter shows its aura ring instead): on a Thornkin army it would be on every unit near a Grafter.
  */
 export const STATUS_COLORS = { slow: '#a9b8d8', brace: '#9aa3ad', rot: '#8fa83a', sear: '#fff2b8', shake: '#d9b48a' };
-/** the statuses drawn, in drawing order (and for the far-zoom rule: only Seared stays, as one bright dot) */
-export const STATUS_KEYS = Object.keys(STATUSES).filter((k) => k !== 'mend');
+/** the statuses drawn, in drawing order (and for the far-zoom rule: only Seared stays, as one bright dot). Covered
+ *  (M7) has no overlay either: a facet glint shows when a hit is diverted (fx.js), and the card names it */
+export const STATUS_KEYS = Object.keys(STATUSES).filter((k) => k !== 'mend' && k !== 'cover');
 /** the statuses on e now, in STATUS_KEYS order */
 export function statusesOf(e, tick) {
   const out = [];
@@ -190,13 +191,17 @@ export function drawCasts(ctx, game, list, view, S, Sy, z, seen) {
     const o = e.orders && e.orders[0];
     if (e.castAt && o && o.k === 'cast') {
       const A = ABILITIES[o.ab];
-      if (A && (e.owner === view.seat || (view.allies && view.allies.has(e.owner)) || seen(o.x, o.y))) {
+      const self = A && A.kind === 'self'; // a power around the caster (M7): the ring round the caster itself
+      const ox = self ? e.x : o.x, oy = self ? e.y : o.y;
+      if (A && (e.owner === view.seat || (view.allies && view.allies.has(e.owner)) || seen(ox, oy))) {
         const col = game.players[e.owner].color;
-        blit(ctx, ringSprite(col, (A.radius / TILE) * z, false, 0.16), S(o.x), Sy(o.y));
+        blit(ctx, ringSprite(col, (A.radius / TILE) * z, false, 0.16), S(ox), Sy(oy));
         // a thin line from the caster to its mark, so it reads who casts
-        ctx.globalAlpha = 0.5; ctx.strokeStyle = col; ctx.lineWidth = 1.5;
-        ctx.beginPath(); ctx.moveTo(S(wx), Sy(wy)); ctx.lineTo(S(o.x), Sy(o.y)); ctx.stroke();
-        ctx.globalAlpha = 1;
+        if (!self) {
+          ctx.globalAlpha = 0.5; ctx.strokeStyle = col; ctx.lineWidth = 1.5;
+          ctx.beginPath(); ctx.moveTo(S(wx), Sy(wy)); ctx.lineTo(S(o.x), Sy(o.y)); ctx.stroke();
+          ctx.globalAlpha = 1;
+        }
         winds++;
       }
     }
@@ -215,8 +220,10 @@ export function drawCasts(ctx, game, list, view, S, Sy, z, seen) {
       for (const ab of T.auto) {
         const A = ABILITIES[ab];
         if (A.kind !== 'aura') continue;
-        ctx.globalAlpha = 0.55;
-        blit(ctx, ringSprite('#d8f0c0', (A.range / TILE + T.radius / TILE) * z, true, 0.05), S(wx), Sy(wy));
+        // Covering Light (M7) in facet blue, faint while the Lodestar is not settled (it covers nobody then)
+        const cov = A.effect.k === 'cover';
+        ctx.globalAlpha = cov && !isSettled(game, e) ? 0.22 : 0.55;
+        blit(ctx, ringSprite(cov ? '#c8e6ff' : '#d8f0c0', (A.range / TILE + T.radius / TILE) * z, true, 0.05), S(cov ? e.x : wx), Sy(cov ? e.y : wy));
         ctx.globalAlpha = 1;
         auras++;
       }
