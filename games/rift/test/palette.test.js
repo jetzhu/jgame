@@ -93,3 +93,12 @@ test('the brambles colour (docs/ADVANCED.md 8.4, Deep Tier M6): rust brown, clea
   for (const a of ['#ffad2e', '#5ff2e2', '#a88cff', '#f2a51f']) assert.ok(dE(BRAMBLE, a) >= 0.08, `brambles ${BRAMBLE} vs accent ${a}: ${dE(BRAMBLE, a).toFixed(3)}`);
   for (const [k, c] of Object.entries({ ...STATUS_COLORS, ring: BELL })) assert.ok(dE(BRAMBLE, c) >= 0.06, `brambles ${BRAMBLE} vs ${k} ${c}: ${dE(BRAMBLE, c).toFixed(3)}`);
 });
+
+test('the Covering Light colour (docs/ADVANCED.md 8.4, Deep Tier M7): pale facet blue, clear of the player colours, the accents, the statuses, the Ring and the brambles', async () => {
+  const { STATUS_COLORS, COVER_COLOR } = await import('../src/client/casting.js');
+  const { BELL } = await import('../src/client/fx.js');
+  const { BRAMBLE } = await import('../src/client/siege.js');
+  for (const p of COLORS) assert.ok(dE(COVER_COLOR, p) >= 0.08, `cover ${COVER_COLOR} vs player ${p}: ${dE(COVER_COLOR, p).toFixed(3)}`);
+  for (const a of ['#ffad2e', '#5ff2e2', '#a88cff', '#f2a51f']) assert.ok(dE(COVER_COLOR, a) >= 0.08, `cover ${COVER_COLOR} vs accent ${a}: ${dE(COVER_COLOR, a).toFixed(3)}`);
+  for (const [k, c] of Object.entries({ ...STATUS_COLORS, ring: BELL, brambles: BRAMBLE })) assert.ok(dE(COVER_COLOR, c) >= 0.06, `cover ${COVER_COLOR} vs ${k} ${c}: ${dE(COVER_COLOR, c).toFixed(3)}`);
+});

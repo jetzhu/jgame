@@ -159,6 +159,37 @@ test('a Deep Tier game saved with shells in flight and brambles growing rebuilds
   assert.deepEqual(r.session.game.zones, s.game.zones);
 });
 
+test('a Deep Tier game saved with a Broadside in flight, a settled Lodestar covering rebuilds to the same hash (M7)', async () => {
+  // the pinnacle state (the hit's ability, coverUntil/coverBy, the settle record, the powers' ready ticks) is rebuilt from the log alone
+  const setup = { ...skirmish(), map: 'winds', tech: 'deep', players: [{ name: 'A', faction: 'forge', team: 0 }, { name: 'B', faction: 'lumen', team: 1 }, { name: 'C', faction: 'thorn', team: 2 }] };
+  const s = new LocalSession(setup, 0);
+  let saved = 0;
+  const one = (t) => s.game.ents.find((e) => !e.dead && e.t === t);
+  for (let i = 0; i < 400 && !saved; i++) {
+    const hb = s.game.ents.find((e) => !e.dead && e.owner === 0 && e.t === 'f_hub');
+    const tx = Math.floor(hb.x / 256) + 6, ty = Math.floor(hb.y / 256) + 6;
+    if (i === 5) {
+      s.system({ t: 'spawn', seat: 0, type: 'f_dock', n: 1, tx, ty });
+      s.system({ t: 'spawn', seat: 1, type: 'l_lode', n: 1, tx: tx + 7, ty });
+      s.system({ t: 'spawn', seat: 1, type: 'l_warden', n: 3, tx: tx + 8, ty });
+      s.system({ t: 'spawn', seat: 2, type: 't_rootmaw', n: 1, tx: tx + 7, ty: ty + 3 });
+      s.system({ t: 'spawn', seat: 2, type: 't_skitter', n: 3, tx: tx + 8, ty: ty + 3 });
+    }
+    if (i === 10) s.send({ t: 'hold', ids: s.game.ents.filter((e) => e.owner === 0 && e.t === 'f_dock').map((e) => e.id) });
+    if (i === 60) { const w = one('l_warden'); if (w) s.send({ t: 'cast', ids: [one('f_dock').id], ab: 'broadside', x: w.x, y: w.y }); }
+    s.tick();
+    if (s.game.hits.some((h) => h.ab === 'broadside') && s.game.ents.some((e) => e.coverUntil > s.game.tick)) saved = s.game.tick;
+  }
+  assert.ok(saved, 'a save with a Broadside in flight and a unit Covered');
+  const rep = JSON.parse(JSON.stringify(s.snapshot()));
+  const r = await LocalSession.resume(rep, () => {}, { slice: 0 });
+  assert.ok(r.ok, `resume failed: ${r.reason}`);
+  assert.equal(hashGame(r.session.game), hashGame(s.game));
+  assert.deepEqual(r.session.game.hits, s.game.hits);
+  const lode = (g) => g.ents.find((e) => e.t === 'l_lode');
+  assert.deepEqual(lode(r.session.game).cov, lode(s.game).cov);
+});
+
 test('resume in slices (the browser path) gives the same game', async () => {
   const s = played(skirmish(), 600);
   const rep = JSON.parse(JSON.stringify(s.snapshot()));

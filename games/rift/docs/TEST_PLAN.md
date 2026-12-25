@@ -1123,7 +1123,7 @@ row M7; `BALANCE.md` 18), the pre-M7 tree **`4068f7b`** (an export) against the 
   drawn, the button shows "Ready in"; the Lodestar's card reads "Covering Light: on" once settled, E sends Flare at
   once without a mode) and touch on a phone in both orientations and an iPad (the 44 px button, the first tap places
   the ring and sends nothing, a tap inside fires at the ring; one tap on Flare sends it). The cast, deploy and siege
-  steps and "tech setting" (now "Deep Tier") pass; the full `npm run e2e` passes on the final build (73 steps; its
+  steps and "tech setting" (then "Deep Tier"; "Deep Tier (preview)" again since the completeness pass) pass; the full `npm run e2e` passes on the final build (73 steps; its
   first run caught How to play's unit reference failing on the pinnacle powers, which have no energy and no form
   switch: `about.js` now prints their key and cooldown).
 - **Labs:** `rootlab.mjs` (new; seeds 1-12): a lone Rootmaw loses to Walkers 0-12 and beats Lancers 12-0 in every
@@ -1149,6 +1149,38 @@ row M7; `BALANCE.md` 18), the pre-M7 tree **`4068f7b`** (an export) against the 
   6.28/5.70, `units` 1.80/2.02 → 1.77/2.08 ms per frame (the same); `battle` 6.56/7.42 → 8.10/8.08 (it spawns every
   type, now with the three pinnacles); new scenes `pinnacles` 0.92, `pinnacles-far` 1.66, `pinnacles-live` 1.31;
   sprite caches 6.5-20 MB. The three pinnacles read at far zoom in their team colours (gallery `pinnacles-far`).
+
+**M7 completeness pass (2026-12-25)** (`ADVANCED.md` 11.3 M7 progress, `BALANCE.md` 18.1), on the final code:
+
+- **Classic identical** to `4068f7b` again after the last `ai.js` change: the 362 `aimatch --hash` games, the 26
+  Chapter 1 battles and `campaignsim odds` print byte-identical files (`cmp`).
+- **New tests:** `determinism.test.js` "a Deep Tier fight with the pinnacles" (Broadside lands, Field Dock mends, two
+  Engineers repair the Dockbarge, the Rootmaw drains, Shed Thorns by command and Flare with Seared, Covering Light
+  diverts hits; two runs hash the same, integer state); `resume.test.js` "a Broadside in flight, a settled Lodestar
+  covering" (rebuilt from the log to the same hash, hits and settle record); `palette.test.js` "the Covering Light
+  colour" (clear of the 8 player colours, the accents, the statuses, the Ring and the brambles). **`npm test`
+  906 of 906; `tools/check.sh` passes; full `npm run e2e` 73 of 73 (the "tech setting" step expects "Deep Tier (preview)" again).**
+- **Gates re-run** (the commands of "M7 results"): Normal seeds 1-24 56 / 49 / 51 % (2 cells outside 35-65 %), Hard
+  42 / 64 / 53 % (2 of 18 outside 30-70 %), Hard vs Normal 94 / 88 / 88 % and Easy 2-211 (3) and 0-214 (2) (both
+  identical), one side alone with a pinnacle won 74 % (Normal) and 72 % (Hard), pinnacles 1-3 % of army value; siege
+  use met on seeds 1-24 for every faction and level, and on seeds 1-48 for all but Hard Thornkin (6 of 13). Hard vs
+  Hard seeds 1-3 on the M7 commit reproduced the gate run's winners and times game for game (108 games). Full labs:
+  cap 36/36, fair 96 %, abuse never won against Hard or Normal, never a capital (identical). The raid lab runs no
+  computer seat's `think()` (a governed base against an idle raider), so it was not re-run.
+- **Performance** (interleaved, `stress.mjs --no-prof --runs 3`, three rounds, median run; host load 0.7-1.0, nothing else running):
+  Classic 1.885, 1.908, 1.854 ms per tick; **M7 weighted roster 2.849, 2.376, 2.432 (+51, +25, +31 %; gate 15 %): not
+  met.** A second set of three rounds with the M6 roster beside it: Classic 1.970, 1.866, 1.951; M6 weighted 2.217,
+  2.204, 2.180 (+13, +18, +12 %); M7 weighted 2.339, 2.364, 2.356 (+19, +27, +21 %). The 3-run reading is ruled by the
+  slow early runs of a process (V8 warm-up, which takes longer with the Deep Tier code paths: sorted runs such as
+  1.835, 2.849, 3.838 against Classic's 1.825, 1.885, 2.254). **Steady state** (`--runs 7`, median, three rounds):
+  Classic 1.684, 1.688, 1.727; M6 weighted 1.981, 1.895, 1.990 (+18, +12, +15 %); **M7 weighted 1.959, 2.005, 1.958
+  (+16, +19, +13 %; median +16 %)**. So the pinnacles add about 1 % over the M6 roster, and the Deep Tier clash sits
+  at the gate's line or just over it; the first M7 reading (+14 %) was taken at load 4-5, which narrows the gap. The
+  label stays "Deep Tier (preview)" until it is met (`BACKLOG.md`). A CPU profile of both rosters shows no single
+  Deep Tier hot spot: `separate()` 1,394 against 1,294 ms of samples, the step loop 312 against 243, the rest spread
+  over many small functions (more units alive in the crowd: tougher units die later). **8 Hard computers** (Cinder
+  Saltire, 10 minutes, seeds 1-2, two rounds, wall ms per tick): Deep Tier 0.77/0.68 and 0.80/0.68 against Classic
+  0.71/0.63 and 0.71/0.64: **+9 %** (gate 15 %); worst minute 1.27-1.59 against 1.17-1.48 (+8 %; gate 20 %). **Met.**
 
 ## Manual checklist (before a release with UI changes)
 

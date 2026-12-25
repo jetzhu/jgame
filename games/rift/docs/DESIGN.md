@@ -379,7 +379,10 @@ and before the units, the growth drawn from the full-size sprite; both culled to
 `fx.js` (`lob`, `pod`, `glint`, `helio`, the `land` burst), `casting.js` (Shaken cracks on structures: a dark split
 with a tan rim, thin at any footprint), `render.js` (the dead-zone ring of a selected siege unit). Since M7 a Heliostat
 inside a seen, finished enemy tower's reach never unfolds: `helioView` also returns that tower and `helioMode` walks
-the walker out of its reach (plus 1.5 tiles) first, to unfold from outside (`siegelab.mjs helio`).
+the walker out of its reach (plus 1.5 tiles) first, to unfold from outside (`siegelab.mjs helio`). Since the M7
+completeness pass, a computer that has seen 2 or more standing enemy towers trains its first siege unit ahead of the
+line units and builds its tier-3 structure without waiting for the bank, and `build()` takes an `own` key (the tier-3
+structure, the pinnacle's producer) that keeps a separate placement-failure timer from the shared `m.pfail`.
 
 **Pinnacles (Deep Tier M7, `ADVANCED.md` 3.11, 4.1-4.3).** One capital unit per faction, tag `capital`, `deep: 3`,
 `limit: 2` (1 with 5 or more players, `limitOf`): the Dockbarge `f_dock` (Crane Hall, now a `producer`; air, radius

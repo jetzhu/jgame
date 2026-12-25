@@ -17,10 +17,35 @@ with deployed forms; `BALANCE.md` 15). A4 added Base Autonomy at level Full and 
 5.2, 9; `BALANCE.md` 16). M6 added siege (Breaker, Sower, Heliostat with Unfold and Fold; delayed hits, brambles,
 Shaken, worker half-damage; Fast Fuses, Deep Roots, Swift Unfolding; Hard's dodging; `BALANCE.md` 17). M7 added the
 pinnacles (Dockbarge, Rootmaw, Lodestar; Broadside, Field Dock, Drain, Shed Thorns, Covering Light, Flare; the
-per-player limit, the capital repair cap, slot 6 powers; `BALANCE.md` 18) and names the Tech control "Deep Tier".
+per-player limit, the capital repair cap, slot 6 powers; `BALANCE.md` 18). The Tech control keeps "Deep Tier (preview)"
+until the clash performance gate is met (M7 completeness pass, below).
 The Deep Tier plan is complete apart from Chapter 2 of the campaign (`docs/CHAPTER2.md`, replaces M8).
 Open points from M0-M6 and A1-A4:
 
+- **Siege use, M7 completeness pass** (`BALANCE.md` 18.1): a second sample (seeds 25-48) put Normal Lumen (5 of 11
+  over seeds 1-48) and Hard Thornkin (5 of 13) under half. Fixed with three Deep Tier-only rules (the first siege
+  unit ahead of the line units once 2 towers are seen; the tier-3 structure without the bank rule then; the tier-3
+  structure and the pinnacle's producer on their own placement timer, see the Classic item below): met on seeds 1-24
+  for every row, and over seeds 1-48 for every row but Hard Thornkin (6 of 13; each miss a seat whose towers were
+  already gone, at full supply, without a base or in a game ending a minute later). A literal reading ("has ever
+  seen", not "sees standing") would ask the computer for siege units with no tower left to break; not done.
+- **Classic: a structure whose placement keeps failing holds back every other structure** (found in the M7
+  completeness pass; `ai.js` `build()`, `m.pfail`). A tower with no room near a base fails on every look and sets the
+  3 s hold each time, so the computer banks ore for minutes without building (Normal Lumen, Kettle Yard seed 3: 2,085
+  ore at 12:00). Deep Tier's tier-3 structure and pinnacle producer have their own timer since then; ordinary
+  structures keep the shared one, because changing it changes Classic games (their hashes are a gate). Fix with the
+  next change that may re-record Classic: a per-type hold, or skip a tower whose placement failed for a minute.
+- **The Lodestar is the least trained pinnacle** (`BALANCE.md` 18, 18.1: Normal 38 of 136 Lumen seat-games reaching 14
+  minutes over seeds 1-48, Hard 54 of 112; Dockbarge 67/131 and 122/159). `trainArmy` drops a candidate whose flux is
+  short and trains other units with it ("flux is the bottleneck"), so the 350-flux Lodestar waits behind Lumen's
+  flux-hungry line; it is never saved for, as ore is. Also not built: `ADVANCED.md` 7.1's "Lodestar scales with enemy
+  air value". The pinnacle already goes first whenever the per-supply rule wants one, so a weight scale would change
+  nothing; an earlier Lodestar against flyers, or saving flux for it, is a balance change for a later pass (the
+  one-sided pinnacle gate is at 72-74 %, gate 75 %).
+- **`deep-roster.test.js` is a recording of 12 fixed games** picked from the M7 gate run (its header says so). With
+  Hard games averaging 10:29 and the pinnacle from 11:00, 8 arbitrary games would often hold no Lodestar; the gate's
+  reading is "Hard can and does train and use every unit", which the recording shows, and the adoption rates over the
+  whole run are in `BALANCE.md` 18.
 - **Siege use: the M7 gate is met** (`BALANCE.md` 18): in seat-games over 14 minutes that saw 2 or more enemy
   towers, Hard trained a siege unit in 4 of 6 (Forge), 4 of 6 (Lumen) and 3 of 5 (Thornkin) and fired it in 4 of 4,
   3 of 4 and 2 of 3; Normal in 1 of 2, 4 of 8 and 1 of 2, fired 1 of 1, 3 of 4 and 1 of 1. The samples are small
@@ -90,6 +115,13 @@ Open points from M0-M6 and A1-A4:
 - **Hard and the Carillon.** Hard trains a Carillon only against light melee units (as Normal), and Hard Thornkin
   trains no Skitters, so Hard Lumen never fields one against Hard Thornkin; it does against Normal Thornkin and in the
   Lumen mirror. If Hard Thornkin's mix gains Skitters (M6 retune), re-check the Hard Thornkin-Lumen cells.
+- **Performance: the clash gate is not met on a quiet host (M7 completeness pass, `TEST_PLAN.md`).** The weighted
+  roster with the pinnacles is +21 % by the gate's 3-run reading (rounds +19, +27, +21 %; a first set +51, +25,
+  +31 %) and +16 % at steady state (`--runs 7`: +16, +19, +13 %), gate 15 %; the M6 roster +15 % in the same rounds.
+  The 3-run reading mostly measures V8 warm-up, which is longer for the Deep Tier code paths; the gate's method
+  should move to the steady-state reading (`--runs 7`, median) or count only runs after the first two. Either way
+  the clash needs a few per cent: `separate()` in the dense crowd (more units alive, since the tougher units die
+  later) is the place to look. Until it is met the Tech control keeps "Deep Tier (preview)", and decision 10 waits.
 - **Performance: the clash gate's method is adopted (M7).** The gate's runs are now `stress.mjs --no-prof --runs 3
   --roster deep --casters 2 --utility 3 --siege 3 --pinn 2` (the weighted roster: the Classic army plus the
   computer's Deep Tier units at their real counts, the pinnacles within the limit, 1 per seat on 8 players, their

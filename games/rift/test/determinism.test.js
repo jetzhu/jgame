@@ -354,6 +354,63 @@ test('a Deep Tier siege fight (shells, pods, brambles, Shaken, the Heliostat unf
   assert.deepEqual(nonIntegers({ eff: a.g.eff, T: a.g.ents.map((e) => e.T) }), [], 'non-integer effective types');
 });
 
+test('a Deep Tier fight with the pinnacles (Broadside, Field Dock, capital repair, Drain, Shed Thorns, Covering Light, Flare) replays identically and keeps integer state', () => {
+  // docs/ADVANCED.md 10.2 for M7: each seat fields its pinnacle with an escort; the Dockbarge calls Broadside on the
+  // Thornkin and mends the hurt Walkers below it while two of three Engineers repair it; the Rootmaw drains and sheds
+  // thorns (by command and by itself); the Lodestar holds still (Covering Light on its Wardens) and flares
+  const run = () => {
+    const g = createGame({ seed: 8, map: 'winds', players: ['forge', 'thorn', 'lumen'].map((faction, i) => ({ name: `P${i}`, faction, team: i })), tech: 'deep' });
+    const { tx, ty } = arena(g, 16, 16);
+    const army = { forge: ['f_dock', 'f_walker', 'f_walker', 'f_worker', 'f_worker', 'f_worker'],
+      thorn: ['t_rootmaw', 't_skitter', 't_skitter', 't_skitter', 't_skitter', 't_spitter'],
+      lumen: ['l_lode', 'l_warden', 'l_warden', 'l_warden', 'l_lancer'] };
+    const spots = [[tx + 2, ty + 2], [tx + 12, ty + 3], [tx + 7, ty + 9]];
+    g.players.forEach((pl, s) => army[pl.faction].forEach((t, k) => unit(g, t, s, spots[s][0] + (k % 3), spots[s][1] + Math.floor(k / 3))));
+    const dock = g.ents.find((e) => e.t === 'f_dock'), root = g.ents.find((e) => e.t === 't_rootmaw'), lode = g.ents.find((e) => e.t === 'l_lode');
+    dock.hp -= 400; root.hp -= 300;
+    for (const e of g.ents) if (e.t === 'f_walker') e.hp -= 80;
+    const engs = g.ents.filter((e) => e.t === 'f_worker' && e.owner === 0 && e.x < dock.x + 4 * 256).map((e) => e.id);
+    const centre = (s) => {
+      const us = g.ents.filter((e) => !e.dead && e.owner === s && e.orders && !TYPES[e.t].tags.includes('worker'));
+      return us.length ? [Math.floor(us.reduce((a, e) => a + e.x, 0) / us.length), Math.floor(us.reduce((a, e) => a + e.y, 0) / us.length)] : null;
+    };
+    const seen = new Set(), hashes = [];
+    for (let i = 0; i < 1400 && !g.over; i++) {
+      if (g.tick === 2) {
+        applyCommand(g, 0, { t: 'repair', ids: engs, target: dock.id });
+        applyCommand(g, 1, { t: 'attack', ids: g.ents.filter((e) => e.owner === 1 && e.orders && !TYPES[e.t].tags.includes('worker')).map((e) => e.id), x: spots[2][0] * 256, y: spots[2][1] * 256 });
+        applyCommand(g, 2, { t: 'hold', ids: g.ents.filter((e) => e.owner === 2 && e.orders && !TYPES[e.t].tags.includes('worker')).map((e) => e.id) });
+      }
+      if (g.tick === 200) applyCommand(g, 0, { t: 'attack', ids: g.ents.filter((e) => e.owner === 0 && e.orders && (e.t === 'f_dock' || e.t === 'f_walker')).map((e) => e.id), x: spots[1][0] * 256, y: spots[1][1] * 256 });
+      if (g.tick % 60 === 30) {
+        const c = centre(1);
+        if (c && !dock.dead) applyCommand(g, 0, { t: 'cast', ids: [dock.id], ab: 'broadside', x: c[0], y: c[1] });
+        if (!root.dead) applyCommand(g, 1, { t: 'cast', ids: [root.id], ab: 'shed' });
+        if (!lode.dead && g.tick > 150) applyCommand(g, 2, { t: 'cast', ids: [lode.id], ab: 'flare' });
+      }
+      const hp = { d: dock.hp, r: root.hp };
+      step(g);
+      for (const ev of g.events) {
+        if (ev.k === 'land' && ev.fx === 'broadside') seen.add('broadside');
+        if (ev.k === 'cast' && (ev.ab === 'shed' || ev.ab === 'flare')) seen.add(ev.auto ? `${ev.ab}-auto` : ev.ab);
+        if (ev.k === 'cover') seen.add('cover');
+        if (ev.k === 'shot' && ev.fx === 'tendril' && root.hp > hp.r) seen.add('drain');
+      }
+      if (!dock.dead && dock.hp > hp.d) seen.add('repair');
+      if (g.ents.some((e) => e.t === 'f_walker' && e.mendUntil > g.tick)) seen.add('dock');
+      if (g.ents.some((e) => e.searUntil > g.tick)) seen.add('sear');
+      if (g.tick % 200 === 0) hashes.push(hashGame(g));
+    }
+    hashes.push(g.tick, hashGame(g));
+    return { g, hashes, seen };
+  };
+  const a = run(), b = run();
+  assert.deepEqual(a.hashes, b.hashes, 'same hashes');
+  for (const k of ['broadside', 'cover', 'dock', 'drain', 'flare', 'repair', 'sear', 'shed']) assert.ok(a.seen.has(k), `${k} ran (${[...a.seen].sort()})`);
+  assert.deepEqual(nonIntegers(a.g), [], 'non-integer state (pinnacles)');
+  assert.deepEqual(nonIntegers({ eff: a.g.eff, T: a.g.ents.map((e) => e.T) }), [], 'non-integer effective types');
+});
+
 test("a seat covered by a computer and released ({t:'human'}) replays identically and keeps integer state", () => {
   const run = () => {
     const g = createGame(SETUP(9, ['forge', 'thorn'], 'duel', [null, 'normal']));

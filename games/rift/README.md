@@ -14,7 +14,7 @@ Skitter-free army that arrives together), or online with 2–8 seats mixing frie
 split.
 All factions, units, art, maps and sounds are original.
 
-**Tech setting: Classic or Deep Tier.** Skirmish and online games choose Classic (the game as it has
+**Tech setting: Classic or Deep Tier (preview).** Skirmish and online games choose Classic (the game as it has
 always been, the default) or Deep Tier, a third tier of technology. It adds a tier-3
 structure per faction (Crane Hall, Taproot, Lens Garden), Weapons and Armor III, and six research items that improve
 existing units (Long Barrels, Afterburners, Wing Membranes, Bark Hide, Resonant Shields, Skysail Facets), on a second

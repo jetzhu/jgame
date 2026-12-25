@@ -40,7 +40,7 @@ const C = {
   // sunlight beam
   seed: '154,90,44', sun: '255,236,170',
   // the pinnacles (M7): the Rootmaw's tendril and thorns (bark and a red sap), the Flare's white-gold and the
-  // Covering Light glint (pale facet blue)
+  // Covering Light glint (pale facet blue: casting.js COVER_COLOR)
   bark: '150,110,70', redsap: '190,70,60', facet: '200,230,255',
 };
 

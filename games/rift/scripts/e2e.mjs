@@ -729,14 +729,14 @@ await step('online: the server restarts (a deploy): the notice shows, the page r
   await waitFor(`!document.getElementById('online').hidden`, 3000, 'back to the online screen');
 });
 // ---------------------------------------------------------------- touch (docs/TOUCH.md 8.3, steps 1-3 of 8.1)
-await step('tech setting (Deep Tier, ADVANCED.md 3.12): shown to everyone as Deep Tier in the skirmish and the lobby', async () => {
+await step('tech setting (Deep Tier, ADVANCED.md 3.12): shown to everyone as Deep Tier (preview) in the skirmish and the lobby', async () => {
   // shown with its heading and description; Classic by default (no setup.tech)
   await open('#debug');
   await js(`localStorage.removeItem('rift.tech')`);
   await js('window.__rift.openSkirmish()');
   if (await js('document.getElementById("skTechRow").hidden')) throw new Error('skirmish tech control hidden');
   const opt = await js(`document.querySelector('#skTech option[value=deep]').textContent`);
-  if (opt !== 'Deep Tier') throw new Error(`option ${opt}`);
+  if (opt !== 'Deep Tier (preview)') throw new Error(`option ${opt}`);
   if (await js(`document.getElementById('skTech').value`) !== 'classic') throw new Error('not Classic by default');
   await js(`(() => { const s = document.getElementById('skTech'); s.value = 'deep'; s.dispatchEvent(new Event('change')); })()`);
   // the default opponent is Easy: its row says it plays Classic
@@ -749,13 +749,13 @@ await step('tech setting (Deep Tier, ADVANCED.md 3.12): shown to everyone as Dee
   // the pause menu names the setting
   await js('document.getElementById("menuBtn").click()');
   const mt = await js(`(() => { const m = document.getElementById('menuTech'); return m.hidden ? '' : m.textContent; })()`);
-  if (mt !== 'Tech: Deep Tier') throw new Error(`menu ${mt}`);
+  if (mt !== 'Tech: Deep Tier (preview)') throw new Error(`menu ${mt}`);
   // the result screen names it too
   await click('#menuResume');
   await js(`window.__rift.S.session.send({ t: 'surrender' })`);
   await waitFor('!document.getElementById("result").hidden', 10000, 'result screen');
   const rt = await js(`document.getElementById('resStats').textContent`);
-  if (!rt.includes('Tech: Deep Tier')) throw new Error(`result screen: ${rt.slice(0, 80)}`);
+  if (!rt.includes('Tech: Deep Tier (preview)')) throw new Error(`result screen: ${rt.slice(0, 80)}`);
   await js(`localStorage.removeItem('rift.tech')`);
   // the lobby, reached straight from a fresh page (creating the room replaces the URL's hash before the lobby shows):
   // the host switches the room to Deep Tier, everyone sees it, the started game is Deep Tier

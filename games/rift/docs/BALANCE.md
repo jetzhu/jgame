@@ -1539,3 +1539,64 @@ baseline of section 8 in brackets, M6 review (17.2) after the slash):
 - `siegelab.mjs line` 108 of 108, no siege unit hurt (Heliostats 20.7-23.7 s, from 23.3-29.3). Raid lab 625 of 648
   in Deep Tier and in Classic. Full labs (Deep Tier): cap 36 of 36, fair 96 % (95, 97, 96), abuse never won (36 of 36
   against Hard and against Normal), never a capital; Classic cap 36 of 36, fair 99 %.
+
+### 18.1 M7 completeness pass (2026-12-25)
+
+The siege-use gate was read again on a second sample (seeds 25-48, Normal and Hard, 864 games each, the M7 code):
+Normal Lumen trained a siege unit in 1 of 3 seat-games (seeds 1-48: **5 of 11**) and Hard Thornkin in 2 of 8
+(**5 of 13**), both under half; the other four rows were met. Replaying the misses showed three causes, two of them
+fixable without touching Classic:
+
+- **The tier-3 structure waited behind a tower** (Normal Lumen, Kettle Yard seed 3: two bases, 2,085 ore banked at
+  12:00, no Lens Garden until 13:30). A placement that fails (`build()`, `m.pfail`) holds every other structure for
+  3 s, and a tower that never finds room near a base fails on every look, so the tier-3 structure (and the Skyloom,
+  the Resonators) never got a turn. Fixed for the Deep Tier keys only: the tier-3 structure and the pinnacle's
+  producer keep their own timer (`build(..., own)`). The same starvation exists in Classic for ordinary structures; it
+  stays as it is (Classic must hash as before; `BACKLOG.md`).
+- **Normal had no tier 3 at 10-12 minutes** because its bank rule (300 ore, 250 flux) was never met while it spent
+  on its army. From `t3At` on, a computer that has seen 2 or more enemy towers that still stand now builds the tier-3
+  structure without the bank (`t3Time`).
+- **The siege unit's weight of 30 lost to the line units** at a shared producer. With 2 or more enemy towers seen and
+  no siege unit, the first one now goes ahead of the line units in `trainArmy`, as the pinnacle does (BACKLOG's
+  "first siege unit ahead").
+
+The remaining misses are seats that no longer needed siege when they could make it: the towers they saw were already
+destroyed (2), the seat was at 198 of 200 supply (1), its base was lost (1), the game ended within a minute of the
+second tower (1) (Hard Thornkin, seeds 25-48, replayed one by one).
+
+**Gate re-run on the final code** (the same commands as 18):
+
+| | Normal seeds 1-24 | Hard seeds 1-24 | Normal seeds 1-48 | Hard seeds 1-48 |
+|---|---|---|---|---|
+| totals (F-T / F-L / T-L) | 56 / 49 / 51 % | 42 / 64 / 53 % | 56 / 52 / 52 % | 42 / 67 / 52 % |
+| siege use, Forge (trained, fired) | 1/2, 1/1 | 6/6, 6/6 | 7/8, 6/7 | 10/13, 10/10 |
+| siege use, Lumen | 4/7, 3/4 | 4/6, 3/4 | 7/11, 4/7 | 10/12, 9/10 |
+| siege use, Thornkin | 1/2, 1/1 | 4/6, 3/4 | 8/12, 8/8 | **6/13**, 5/6 |
+| only one side trained a pinnacle: that side won | 29 of 39 (74 %) | 34 of 47 (72 %) | 67 of 93 (72 %) | 66 of 95 (69 %) |
+| pinnacles trained (seat-games reaching 14 min: Forge, Lumen, Thornkin) | 34/66, 16/68, 30/64 | 65/84, 21/53, 41/65 | 67/131, 38/136, 59/125 | 122/159, 54/112, 83/127 |
+
+- **Normal vs Normal, seeds 1-24:** every cell within 3 points of 18 (Kettle Yard Forge-Lumen 38 % from 35 %,
+  Ember Basin Thornkin-Lumen 52 % from 50 %, Pale Ford Forge-Lumen 54 % from 52 %; the rest equal). Cells outside
+  35-65 %: 2 (Ashen Crossing Forge-Thornkin 66 %, Tallow Drift Thornkin-Lumen 67 %), as in 18; the 96-game Ashen
+  Crossing reading is unchanged (Forge-Thornkin 68 %, Thornkin-Lumen 38 %; seeds 25-48 give the same 33-14 (1) and
+  18-29 (1)). Timeouts 1; mean length 11:53, 99 games over 14 minutes (mean 16:04). Tier 3 in 96 % and W/A III in
+  87 % of the seats over 14 minutes (from 95 and 85). **Met.**
+- **Hard vs Hard, seeds 1-24:** 2 of 18 cells outside 30-70 % (Tallow Drift Forge-Lumen 78 %, Glass Verge
+  Thornkin-Lumen 75 %, as in 18); Ember Basin Forge-Thornkin 33 % (from 40 %), Pale Ford Thornkin-Lumen 38 % (from 35 %), the rest within 2 points. Timeouts 2;
+  mean length 10:29, 101 games over 14 minutes. Tier 3 in 100 %, W/A III in 66 % over 14 minutes (from 96 and 63 %).
+  Aimed casts 2,129 of 3,723 affordable (57 %). **Met.**
+- **Siege use: met on the gate's seeds 1-24 for every faction and both levels.** Over seeds 1-48 every row but Hard
+  Thornkin is met; Hard Thornkin trained one in 6 of 13 (46 %; 5 of 13 before), every miss one of the cases above.
+  Siege units fired in at least half of the games where they were trained, every row.
+- **Hard vs Normal** (seeds 1-4, 432 games): Forge 135-9 (94 %), Thornkin 126-18 (88 %), Lumen 126-18 (88 %),
+  identical to 18.
+- **Pinnacles:** 1-3 % of army value at game end on average (gate 40 %); one-sided 74 % (Normal) and 72 % (Hard) on
+  the gate's seeds, 72 and 69 % over seeds 1-48 (gate 75 %). The Lodestar is still the least trained pinnacle
+  (Normal 16 of 68 Lumen seat-games reaching 14 minutes, Hard 21 of 53; `BACKLOG.md`).
+- **Easy** (seeds 1-2): Easy vs Normal 2-211 (3), Easy vs Hard 0-214 (2), identical to 18. **Full labs** (Deep Tier):
+  cap 36/36, fair 96 %, abuse never won against Hard or Normal, never a capital, identical to 18 (the raid lab runs no
+  computer seat's `think()`). **Classic** identical to `4068f7b` (362 `--hash` games, 26 Chapter 1 battles,
+  `campaignsim odds`).
+- **Performance** (`TEST_PLAN.md` "M7 completeness pass"): on a quiet host the forced clash is +21 % by the gate's
+  3-run reading and +16 % at steady state (gate 15 %), the M6 roster +15 % in the same rounds: **not met**, so the Tech
+  control keeps "Deep Tier (preview)". 8 Hard computers +9 % (met).

@@ -1007,7 +1007,9 @@ for the rest.
   - Carillon scales with enemy light melee supply.
   - Grafter scales with the enemy's armoured and repairable share.
   - Cantor scales with enemy regenerating value.
-  - Siege scales up when the enemy has 2 or more towers, or after an attack failed at a base.
+  - Siege scales up when the enemy has 2 or more towers, or after an attack failed at a base. (As built since the M7
+    completeness pass: with 2 or more standing enemy towers seen, the first siege unit is trained ahead of the line
+    units and the tier-3 structure no longer waits for the bank; `BALANCE.md` 18.1.)
   - Casters: about 1 per 8 army supply, at most 3.
   - Pinnacles: at most 1 per 40 army supply, within `limit` (as built in M7: 1 per 30, the pinnacle's own supply counted in, measured against the one-sided win gate; `BALANCE.md` 18).
   - Hard Thornkin replace `FX.thorn.mix` with `FX.thorn.hard.mix` (M2 doctrine, no Skitters), so every new Thornkin
@@ -1884,8 +1886,23 @@ host that is several hours per run. Budget 2-4 runs per content milestone.
   manual ability in 8 games); raid and Full labs pass; the clash gate with the weighted roster (now its method)
   +14 % (gate 15 %), 8 Hard computers +7 %; shots within noise. The Rootmaw lab (`rootlab.mjs`): Drain and Shed
   Thorns decide no fight; a lone Rootmaw loses to Walkers and beats 3 Lancers (4.2's hand numbers assumed kiting).
-  The Tech control now reads "Deep Tier" (it read "Deep Tier (preview)" since M3). Decision 10 evaluated (12.2): the
-  default stays Classic.
+  The Tech control was renamed "Deep Tier"; the completeness pass below put "(preview)" back, because the clash
+  performance gate is not met on a quiet host. Decision 10 evaluated (12.2): the default stays Classic.
+- **M7 completeness pass (2026-12-25, `BALANCE.md` 18.1, `TEST_PLAN.md` "M7 completeness pass").** Checked item by
+  item against the M7 row and the sections it relies on. Added: the determinism case for the pinnacles (Broadside,
+  Field Dock, the capital repair cap, Drain, Shed Thorns, Covering Light, Flare and Seared replay identically with
+  integer state, 10.2), a resume case (a Broadside in flight and a Covered unit rebuilt from the log), the Covering
+  Light colour in `palette.test.js` (8.4; `casting.js` `COVER_COLOR`). The siege-use gate, read again on seeds 25-48,
+  missed for Normal Lumen and Hard Thornkin; three Deep Tier-only computer rules fixed most of it (the first siege
+  unit ahead once 2 towers are seen, the tier-3 structure without the bank rule then, and its own placement timer so
+  a tower that finds no room no longer holds it back): met on seeds 1-24 for every row, over seeds 1-48 for every row
+  but Hard Thornkin (6 of 13, each miss explained). Every other gate re-run on the final code: Classic identical to
+  `4068f7b` again, Normal 56 / 49 / 51 %, Hard 42 / 64 / 53 % (2 of 18 cells outside), Hard vs Normal and Easy
+  identical, one-sided pinnacle 74 % and 72 %, Full labs as before, 8 Hard computers +9 %. **The clash gate is
+  not met on a quiet host** (steady state, 7 runs a set: +16 %; the gate's 3-run reading +21 %; gate 15 %), the same
+  as the M6 roster in the same rounds (+15 %), so the label is "Deep Tier (preview)" again (it was renamed in M7). Not built, recorded in `BACKLOG.md`: 7.1's Lodestar scaling with enemy air (the pinnacle already goes
+  first whenever wanted) and saving flux for the Lodestar (the least trained pinnacle); a Classic structure whose
+  placement keeps failing still holds the others back (Classic must hash as before).
 - **The Deep Tier plan is complete apart from Chapter 2** of the campaign (`docs/CHAPTER2.md`, which replaces M8).
   Optional later work stays in the last row of the table and `BACKLOG.md`.
 
@@ -1946,15 +1963,17 @@ Each has a recommended option. M0 can start before any of them is answered; deci
 | 14 | **Hard AI fairness** | (a) dodge and cast only with human-like information and reaction (7.2); (b) Hard dodges everything it can | **(a).** Otherwise Breaker, Sower and Broadside almost never land against Hard |
 | 15 | **Repair limits** | (a) capitals repaired at 5 hp/s per Engineer, at most 2; shelled structures Shaken for 5 s; (b) no special rule | **(a).** Without it Engineers cancel siege and capitals (3.11, 5.4) |
 
-**Decision 10 evaluated after M7 (2026-12-25; not switched).** Every M7 gate passes on the final code (`BALANCE.md`
-18), so option (a), Deep Tier as the default for new skirmish and online games, is allowed by its own condition.
-**Recommendation: switch, but as its own small change after the M7 deploy, not inside it**, together with the
+**Decision 10 evaluated after M7 (2026-12-25; not switched).** Every M7 gate but one passes on the final code
+(`BALANCE.md` 18, 18.1): the forced-clash performance gate measures +16 % at steady state and +21 % by its 3-run
+method on a quiet host (gate 15 %; the M6 roster +15 % in the same rounds, so the pinnacles add about 1 %; +14 % on the
+loaded host of the first M7 reading). So the "(preview)" label stays and option (a) waits for that gate.
+**Recommendation once it is met: switch, but as its own small change after the M7 deploy, not inside it**, together with the
 backlog's lobby item (computer rows default to Normal when Deep Tier is chosen, since Easy plays Classic), and keep
 Classic one click away. Reasons for: Deep Tier is now the whole planned game (every faction has its casters, utility,
 siege and pinnacle units), its balance gates are as good as Classic's or better (Normal 2 cells outside 35-65 %
 against Classic's 3; Hard 2 of 18 outside 30-70 % against Classic's 12), and the clash and 8-player performance gates
-hold. Reasons to wait a little: the clash gate is met with only a point to spare (+14 %, gate 15 %) on a host with no
-GPU; Chapter 1 and the tutorial teach Classic, so a new player who goes from the campaign to a skirmish meets units
+hold except the clash gate. Reasons to wait a little: the clash gate is at or just over its line (+14 to +21 %
+depending on host load and method, gate 15 %) on a host with no GPU; Chapter 1 and the tutorial teach Classic, so a new player who goes from the campaign to a skirmish meets units
 nobody has introduced (Chapter 2 introduces them); and switching the default changes what every returning player's
 next game is, which is better announced on its own than mixed into a content deploy. The default was **not**
 switched in M7; the user decides.

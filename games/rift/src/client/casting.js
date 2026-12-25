@@ -15,6 +15,9 @@ import { affects, castBlock, isSettled } from '../sim/abilities.js';
  * selected Grafter shows its aura ring instead): on a Thornkin army it would be on every unit near a Grafter.
  */
 export const STATUS_COLORS = { slow: '#a9b8d8', brace: '#9aa3ad', rot: '#8fa83a', sear: '#fff2b8', shake: '#d9b48a' };
+/** Covering Light (M7): its aura ring and the facet glint of a diverted hit (fx.js C.facet is the same colour), pale
+ *  facet blue, checked in test/palette.test.js like the statuses */
+export const COVER_COLOR = '#c8e6ff';
 /** the statuses drawn, in drawing order (and for the far-zoom rule: only Seared stays, as one bright dot). Covered
  *  (M7) has no overlay either: a facet glint shows when a hit is diverted (fx.js), and the card names it */
 export const STATUS_KEYS = Object.keys(STATUSES).filter((k) => k !== 'mend' && k !== 'cover');
@@ -223,7 +226,7 @@ export function drawCasts(ctx, game, list, view, S, Sy, z, seen) {
         // Covering Light (M7) in facet blue, faint while the Lodestar is not settled (it covers nobody then)
         const cov = A.effect.k === 'cover';
         ctx.globalAlpha = cov && !isSettled(game, e) ? 0.22 : 0.55;
-        blit(ctx, ringSprite(cov ? '#c8e6ff' : '#d8f0c0', (A.range / TILE + T.radius / TILE) * z, true, 0.05), S(cov ? e.x : wx), Sy(cov ? e.y : wy));
+        blit(ctx, ringSprite(cov ? COVER_COLOR : '#d8f0c0', (A.range / TILE + T.radius / TILE) * z, true, 0.05), S(cov ? e.x : wx), Sy(cov ? e.y : wy));
         ctx.globalAlpha = 1;
         auras++;
       }

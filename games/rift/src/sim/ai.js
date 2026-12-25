@@ -675,13 +675,13 @@ function structures(ctx) {
   }
 
   // tier 3 (docs/ADVANCED.md 7.1, 7.2): the faction's tier-3 structure, once (again if it is lost)
-  if (ctx.tier >= 3 && f.t3 && !S.count[f.t3] && hasTech(game, ctx.seat, TYPES[f.t3].req) && t3Time(ctx)) build(ctx, f.t3);
+  if (ctx.tier >= 3 && f.t3 && !S.count[f.t3] && hasTech(game, ctx.seat, TYPES[f.t3].req) && t3Time(ctx)) build(ctx, f.t3, null, null, 't3');
   // the pinnacle's producer (M7: the Skyloom for the Lodestar), once, from a minute before lv.capAt, when the seat
   // has none and could train the pinnacle there (the Crane Hall is the tier-3 structure; the Bone Pit is built early)
   const cap = ctx.fx.cap;
   if (cap && ctx.tier >= 3 && lv.capAt >= 0 && game.tick >= lv.capAt - sec(60) && hasTech(game, ctx.seat, TYPES[cap].req)) {
     const cp = producers(cap);
-    if (cp.length && !cp.some((t) => S.count[t] || ctx.m.pend.some((q) => q.t === t)) && hasTech(game, ctx.seat, TYPES[cp[0]].req)) build(ctx, cp[0]);
+    if (cp.length && !cp.some((t) => S.count[t] || ctx.m.pend.some((q) => q.t === t)) && hasTech(game, ctx.seat, TYPES[cp[0]].req)) build(ctx, cp[0], null, null, 'cap');
   }
 
   // more production when the bank is floating
@@ -697,12 +697,15 @@ function structures(ctx) {
 }
 
 /** time for the tier-3 structure (7.2): two finished main bases (from lv.t3Hubs on), or from lv.t3At on with a bank
- *  of 300 ore and 250 flux (Normal), or with that bank or an army within a tenth of its nearest foe's or stronger (Hard) */
+ *  of 300 ore and 250 flux (Normal), or with that bank or an army within a tenth of its nearest foe's or stronger (Hard),
+ *  or (M7) from lv.t3At on once it has seen 2 or more enemy towers that still stand */
 function t3Time(ctx) {
   const { game, lv, S, pl, res } = ctx;
   if (lv.t3At < 0) return false;
   if (S.hubs.length >= 2 && game.tick >= lv.t3Hubs) return true;
   if (game.tick < lv.t3At) return false;
+  // (M7 completeness pass) 2 or more enemy towers seen: the siege unit needs tier 3, so the bank rule is skipped
+  if ((ctx.m.tws || []).length >= 2) return true;
   const bank = pl.ore - res.ore >= 300 && pl.flux - res.flux >= 250;
   if (lv.t3Bank) return bank;
   // Hard: even (within a tenth) or ahead of its nearest foe, or floating the same bank
@@ -798,7 +801,7 @@ function wantHub(ctx) {
 const enemyBld = (game, seat, e) => game.players[e.owner].team !== game.players[seat].team;
 
 /** try to start building `type`; reserves its cost when it can't be afforded yet */
-function build(ctx, type, near = null, spot = null) {
+function build(ctx, type, near = null, spot = null, own = '') {
   const { game, seat, pl, S, m, issue, res, ai } = ctx;
   const T = TYPES[type];
   if (ctx.lv.layers && !layerBuilds(ctx.lv.layers, type)) return false; // a governor's level builds only its own list
@@ -811,9 +814,12 @@ function build(ctx, type, near = null, spot = null) {
     return false;
   }
   if (!spot) {
-    if (!F[type].ext && game.tick - m.pfail < sec(3)) return false;
+    // a failed placement holds every other structure for 3 s (m.pfail); a Deep Tier key `own` keeps its own timer
+    // (M7 completeness pass: a tower that never found room held the tier-3 structure back for minutes)
+    const pk = own ? `pf_${own}` : 'pfail';
+    if (!F[type].ext && game.tick - (own ? m[pk] || -1e9 : m.pfail) < sec(3)) return false;
     spot = placeFor(ctx, type, near);
-    if (!spot) { if (!F[type].ext) m.pfail = game.tick; return false; }
+    if (!spot) { if (!F[type].ext) m[pk] = game.tick; return false; }
   }
   const cx = spot[0] * TILE + (T.size[0] * TILE) / 2, cy = spot[1] * TILE + (T.size[1] * TILE) / 2;
   const w = nearestOreWorker(ctx, cx, cy, T2(200));
@@ -1060,11 +1066,15 @@ function trainArmy(ctx) {
     // Skyloom), so Hard Thornkin and Lumen trained one in 17 and 5 % of their games over 14 minutes; short of ore,
     // the computer saves for it (below)
     const capU = ctx.fx.cap && w[ctx.fx.cap] > 0 ? ctx.fx.cap : '';
+    // (M7 completeness pass) a computer that has seen 2 or more enemy towers and has no siege unit takes its first
+    // one ahead of the line units too (BACKLOG's "first siege unit ahead"): at weight 30 it could lose to them at a
+    // shared producer for the rest of the game (the siege-use gate, BALANCE.md 18.1)
+    const sgU = !lv.layers && ctx.fx.siege && w[ctx.fx.siege] > 0 && !(S.sup[ctx.fx.siege] || 0) && (ctx.m.tws || []).length >= 2 ? ctx.fx.siege : '';
     while (cands.length) {
       let bi = 0, bs = 0;
       for (let i = 0; i < cands.length; i++) {
         const u = cands[i][1];
-        const s = (first && first.has(u)) || u === capU ? FULL_FIRST : w[u] * (S.armySup + 10) - 100 * (S.sup[u] || 0);
+        const s = (first && first.has(u)) || u === capU || u === sgU ? FULL_FIRST : w[u] * (S.armySup + 10) - 100 * (S.sup[u] || 0);
         if (i === 0 || s > bs) { bi = i; bs = s; }
       }
       const [p, u] = cands[bi];
@@ -1425,6 +1435,10 @@ function utility(ctx) {
 // an enemy structure is in the unfolded reach, Hard also against enemy units in reach when none is within HELIO_SAFE
 // (behind its line); both fold again when nothing was in reach for HELIO_IDLE, at once when an armed enemy ground unit
 // comes inside the minimum range; an army order to a deployed one packs it (the sim), so it leapfrogs with the front.
+// M7 completeness pass (the siege-use gate, BALANCE.md 18.1): with 2 or more enemy towers seen (alive), the first
+// siege unit goes ahead of the line units in trainArmy (like the pinnacle), and from lv.t3At on the tier-3 structure
+// no longer waits for the bank (t3Time); the tier-3 structure and the pinnacle's producer keep their own placement
+// timer in build() (`own`), so a tower that finds no room no longer holds them back.
 const SIEGE_BASE = 1, SIEGE_MAX = 3, SIEGE_SHARE = 25;
 const HELIO_SAFE = 6 * TILE, HELIO_IDLE = sec(3);
 
