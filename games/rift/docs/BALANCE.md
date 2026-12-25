@@ -1386,3 +1386,51 @@ sees): 856 games as in 17, the cells as in 17 except Ashen Crossing Forge-Lumen 
 50 %; timeouts 2; games over 14 minutes 94, mean 16:05; W/A III 88 %. **Met** (as in 17). **Easy** 2-210 (4) against
 Normal and 1-212 (3) against Hard, as in 17. **Labs:** open ground 0 of 108 siege wins, the tower line 108 of 108,
 Hard's dodge rate as in 17, raid lab 625 of 648, Full abuse never won (36 of 36 against Hard and Normal).
+
+### 17.2 M6 review fixes (2026-12-25)
+
+Two reviews of M6 led to these changes that reach games (`ADVANCED.md` 11.3 progress, `TEST_PLAN.md` "M6 review
+fixes"; no `data.js` number changed; Classic identical, below):
+
+- **The folded Heliostat's glint never targets a structure** (weapon flag `nobld`). Before, an idle Heliostat chased
+  any tower it saw and an attack or attack-move on a tower walked it to 3 tiles, where it died; the labs drove it with
+  Normal's unfold rule and never saw this. An attack order on a structure now walks it to just inside the beam's
+  reach and unfolds it there, and an unfolded one given an attack out of reach folds, walks back into reach and
+  unfolds again. The computer's Heliostats see the same rules (their own unfold rule was already ahead of them).
+- **Hard's dodging leaves a unit on a move or walking out to heal alone** (it was sent back to the army's attack).
+- **Governed bases never adopt a Heliostat.** (No computer game has one; the labs never meet it.)
+- The hash now covers each delayed hit's weapon level, radius and zone and each zone's owner (no game changes).
+
+**Re-run on the final code** (the same commands as 17 and 17.1):
+
+- **Hard vs Hard** (864 games): 834 games end as in 17.1 to the second, 29 more with the same winner; one game
+  changed hands, so one cell moved (Glass Verge Forge-Thornkin 26-22 → 27-21, 54 → 56 %). Totals **44 / 65 / 52 %**; cells outside 30-70 %: **3 of 18**, the same
+  three (Kettle Yard and Tallow Drift Forge-Lumen 71 and 77 %, Glass Verge Thornkin-Lumen 75 %); the five named
+  small-map cells as in 17.1 (Tallow Drift Forge-Thornkin 30 % still on the edge). Timeouts 1; games over 14 minutes
+  95, mean 16:10 (17.1: 16:12); W/A III over 14 minutes 56 % (107 of 190; gate 50 %); Hard's aimed casts 53 %
+  (2,008 of 3,788; gate 45 %). **Met.**
+- **Hard vs Normal** (432 games): Forge 135-9 **94 %**, Thornkin 126-18 **88 %** (one game fewer), Lumen 126-18
+  **88 %**; total 387-45, 90 %. **Met.**
+- **Normal vs Normal** (864 games): 850 games end as in 17.1, 13 more with the same winner, and the Ashen
+  Crossing Forge-Lumen timeout of 17.1 is now a Lumen win (21-26 (1) → 21-27, as in 17); every other cell as in 17.1;
+  totals 57 / 49 / 50 %; timeouts 1; games over 14 minutes 93, mean 16:05; W/A III 88 %. **Met** with the same
+  reading as 17 (below).
+- **Easy**: 2-210 (4) against Normal, 1-212 (3) against Hard. **Met.**
+- **Siege adoption** (Hard, seat-games reaching 12 minutes): Forge 9 of 49 against Lumen (70 shells landed) and 36
+  of 71 against Thornkin (467), Lumen 33 of 49 against Forge (343 unfoldings) and 4 of 32 against Thornkin, Thornkin
+  9 of 71 and 4 of 32; 0-2 % of army value. Normal as in 17.1. The review's point that the computer barely uses siege
+  is **decided for M7**: M7's row now carries a siege-use gate (`ADVANCED.md` 11.3, `BACKLOG.md`), measured with this
+  table, because M7's pinnacles compete for the same late supply and flux.
+- **Labs:** open ground 0 of 108 siege wins; tower line 108 of 108 with no siege unit hurt, and the new
+  **`line --orders`** run (each siege unit given a plain attack order on the nearest standing tower, as a player
+  would; the case the review reproduced) 108 of 108, no siege unit hurt, Heliostats 20.4-25.8 s; Hard's dodge rate
+  10 / 7 / 37 %, 0 % against Fast Fuses (as in 17); raid lab 625 of 648 (Deep Tier and Classic); Full (Deep Tier) cap 36 of 36, fair 96 %, abuse never won (36 of 36
+  against Hard and against Normal). **Met.**
+
+**The 48-game reading of the Normal gate (review note, put to the user).** 11.2 asks for 48 games per cell. At 48
+games Ashen Crossing Forge-Thornkin is 65 %, **14 points further from 50 % than the Classic baseline (gate 10): a
+miss at the gate's sample size**; over 96 games (seeds 1-48) it is 67 % against Classic's 61 %, 6 further, which is
+how 15, 15.2 and 17 read it. Glass Verge Thornkin-Lumen is exactly 10 further at 48 games (40 %), 8 further over 96.
+Both are recorded here as they stand; whether the 96-game re-reading of a cell that misses at 48 is accepted in 11.2
+is for the user to decide (no rule was changed for either).
+

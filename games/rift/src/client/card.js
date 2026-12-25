@@ -371,7 +371,7 @@ function autoSlots(game, seat, hubs, ui, slots) {
     : hubs.map((b) => autoBlock(game, seat, b, 3)).find((w) => w) || '';
   slots[3] = { iconAction: 'auto:3', label: '●●●', hotkey: 'F', name: 'Full', on: lv === 3, disabled: !!why3 && lv !== 3, why: lv === 3 ? '' : why3,
     confirm: lv !== 3, armKey: `full:${ids.join(',')}`, confirmMsg: 'This base will build, research and fight with its own funds',
-    tipx: `Everything Defend does, and also runs the base like a computer player would, except a main building or capital units: up to ${GOV.maxProd} producers, your ${TYPES[FACTIONS[fac].lab].name} if you have none (it uses yours and never builds a second), Weapons, Armor and research for the units it trains, and an army of up to ${GOV.army} supply (${GOV.garrison} stay home). Surplus decides what the rest do. Funds up to ${GOV.cap[3]} ore and ${GOV.capF[3]} flux.`,
+    tipx: `Everything Defend does, and also runs the base like a computer player would, except a main building or capital units: up to ${GOV.maxProd} producers, your ${TYPES[FACTIONS[fac].lab].name} if you have none (it uses yours and never builds a second), Weapons, Armor and research for the units it trains, and an army of up to ${GOV.army} supply (${GOV.garrison} stay home).${game.tech === 'deep' && FACTIONS[fac].t3 ? ` After 10:00 it also builds your ${TYPES[FACTIONS[fac].t3].name} if you have none (from its funds), then researches Weapons and Armor III.` : ''} Surplus decides what the rest do. Funds up to ${GOV.cap[3]} ore and ${GOV.capF[3]} flux.`,
     act: () => ui.send({ t: 'auto', ids, lv: 3 }) };
   // Surplus (5.2): each press sets the next state; the face shows the state it will set
   const full3 = gov.filter((b) => b.gov.lv >= 3);

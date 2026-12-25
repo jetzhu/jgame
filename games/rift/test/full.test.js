@@ -653,3 +653,23 @@ test('M6 (AUTOMATION.md 9 row M6): in Deep Tier a Full base builds its tier-3 st
   while (g.tick < 13 * 60 * TPS) step(g);
   assert.ok(!g.ents.some((e) => e.owner === 0 && e.t === FACTIONS.forge.t3), 'Classic: no tier-3 structure');
 });
+
+test('a governed base never adopts a Heliostat (M6 review): an idle unfolded one in its area stays yours, unfolded, at Defend and at Full', () => {
+  for (const lv of [2, 3]) {
+    const g = createGame({ seed: 1, map: 'duel', tech: 'deep', players: [{ name: 'P0', faction: 'lumen' }, { name: 'P1', faction: 'forge' }] });
+    g.rethrow = true;
+    const h = hub(g, 0);
+    const hx = Math.floor(h.x / TILE), hy = Math.floor(h.y / TILE);
+    const he = _test.spawnUnit(g, 'l_helio_d', 0, hx * TILE + 5 * TILE, hy * TILE + 4 * TILE);
+    const folded = _test.spawnUnit(g, 'l_helio', 0, hx * TILE + 4 * TILE, hy * TILE + 6 * TILE);
+    const warden = _test.spawnUnit(g, 'l_warden', 0, hx * TILE + 3 * TILE, hy * TILE + 5 * TILE);
+    _test.recount(g);
+    applyCommand(g, 0, { t: 'auto', ids: [h.id], lv });
+    run(g, 30 * TPS);
+    assert.equal(he.gov || 0, 0, `level ${lv}: not adopted`);
+    assert.equal(folded.gov || 0, 0, `level ${lv}: a folded one neither`);
+    assert.equal(he.t, 'l_helio_d', `level ${lv}: still unfolded`);
+    assert.equal(he.orders.length, 0, `level ${lv}: no order given`);
+    assert.equal(warden.gov, h.id, `level ${lv}: other idle units still join`);
+  }
+});

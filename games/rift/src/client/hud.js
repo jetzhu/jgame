@@ -165,7 +165,7 @@ export function entityCardHTML(e, game, seat, { queue = false, portrait = 96 } =
     html += `<div class="stat">${armorHTML(game, e)}`;
     if (E.weapon) {
       const w = E.weapon;
-      html += ` · Damage <b>${w.dmg + w.up * up.w}</b>${bonusText(w.bonus)}${w.splash ? ' splash' : ''} · Range <b>${tilesText(w.range)}</b> · ${w.air && w.ground ? 'ground & air' : w.air ? 'air' : 'ground'}`;
+      html += ` · Damage <b>${w.dmg + w.up * up.w}</b>${bonusText(w.bonus)}${w.splash ? ' splash' : ''} · Range <b>${tilesText(w.range)}</b> · ${w.air && w.ground ? 'ground & air' : w.air ? 'air' : w.nobld ? 'ground units' : 'ground'}`;
     }
     html += `</div>`;
     if (tight) html += `</div>`;

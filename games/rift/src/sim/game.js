@@ -1065,8 +1065,9 @@ function smart(game, seat, c, q) {
 function canHit(e, t) {
   const w = e.T.weapon;
   if (!w || !t || t.dead || t.owner < 0) return false;
-  const air = !!TYPES[t.t].air;
-  return air ? w.air : w.ground;
+  const T = TYPES[t.t];
+  if (w.nobld && T.kind === 'building') return false; // the folded Heliostat's glint (M6 review)
+  return T.air ? w.air : w.ground;
 }
 
 /** an attack order on t is taken: e can hit t, or e's other form can (a deployed form packs first, a mobile one walks
@@ -1750,8 +1751,10 @@ function updateUnit(game, e) {
       return attackMove(game, e, o);
     case 'attack': {
       const t = entity(game, o.target);
-      if (!t || !canHit(e, t)) {
-        if (t && e.T.mode && formHits(e, t)) { formAttack(game, e, t, o); return; } // only the deployed form hits it
+      if (!t || !canHit(e, t) || o.fa) {
+        // only the deployed form hits it, or the order came to a deployed unit out of its reach (o.fa, deployedOrder)
+        if (t && e.T.mode && formHits(e, t)) { formAttack(game, e, t, o); return; }
+        if (t && o.fa) { delete o.fa; return; } // the walking form can still hit it: an ordinary attack from now on
         nextOrder(e);
         return;
       }
@@ -1819,6 +1822,9 @@ function deployedOrder(game, e, o) {
       if (canHit(e, t) && !outRange(e, t, e.T.weapon)) { e.target = t.id; if (e.cd === 0) fire(game, e, t); return true; }
       // inside the deployed weapon's minimum range (an unfolded Heliostat, 3.3): the deployed unit drops the target
       if (canHit(e, t) && gap(e, t) < e.T.weapon.min) { nextOrder(e); return true; }
+      // out of the reach of a form the player switches by hand (an unfolded Heliostat): it packs, walks back into the
+      // deployed reach and switches again (formAttack, o.fa), never closing to the mobile form's short reach (M6 review)
+      if (canHit(e, t) && e.T.mode && !e.T.mode.auto) o.fa = 1;
       break;
     }
     case 'patrol':
@@ -1842,18 +1848,33 @@ function deployedOrder(game, e, o) {
 /** the anchored (or mobile) form of e could hit t: an attack order on t is taken by e (orderHits) */
 function formHits(e, t) {
   const w = TYPES[e.T.mode.to].weapon;
-  return !!w && !t.dead && t.owner >= 0 && (TYPES[t.t].air ? !!w.air : !!w.ground);
+  if (!w || t.dead || t.owner < 0) return false;
+  const T = TYPES[t.t];
+  return !(w.nobld && T.kind === 'building') && (T.air ? !!w.air : !!w.ground);
 }
-/** a mobile unit ordered to attack a target only its deployed form can hit (a flyer for a Jackrig): walk until the
- *  target is half a tile inside the deployed reach, then switch in front of the attack (the deployed form fires). No
+/** a mobile unit ordered to attack a target only its deployed form can hit (a flyer for a Jackrig, a structure for a
+ *  folded Heliostat), or one that was deployed when the order came (o.fa): walk until the target is half a tile
+ *  inside the deployed reach (stepping out of its minimum range first), then switch in front of the attack (the
+ *  deployed form fires). No
  *  closer for a second (an anchored friend in the way): switch if it is in reach at all; no closer for 3 s and still
  *  out of reach (a flyer that flies off faster): the order ends. o.fg / o.ft: the best gap so far and its tick */
 function formAttack(game, e, t, o) {
   e.target = 0;
-  const g = gap(e, t), R = TYPES[e.T.mode.to].weapon.range;
+  const D = TYPES[e.T.mode.to].weapon;
+  const g = gap(e, t), R = D.range;
+  if (D.min && g < D.min + HALF) {
+    // inside (or at the edge of) the deployed form's minimum range (a Heliostat at a structure 3 tiles off): step
+    // straight away first, for up to 3 s (a wall behind it), then the closing rule below starts anew
+    if (o.fm === undefined) o.fm = game.tick;
+    if (game.tick - o.fm > 3 * TPS) { nextOrder(e); return; }
+    o.fg = undefined;
+    const [vx, vy] = scaleTo(e.x - t.x, e.y - t.y, tiles(2));
+    if (vx || vy) stepToward(game, e, e.x + vx, e.y + vy, !!TYPES[e.t].air);
+    return;
+  }
   if (o.fg === undefined || g + tiles(0.25) < o.fg) { o.fg = g; o.ft = game.tick; }
   const still = game.tick - o.ft;
-  if (g <= R - HALF || (g <= R && still > TPS)) { e.orders.unshift({ k: 'mode', dir: 1, w: 0 }); o.fg = undefined; return; }
+  if (g <= R - HALF || (g <= R && still > TPS)) { e.orders.unshift({ k: 'mode', dir: 1, w: 0 }); o.fg = undefined; o.fm = undefined; return; }
   if (still > 3 * TPS) { nextOrder(e); return; }
   moveTo(game, e, t.x, t.y, null);
 }
@@ -2299,8 +2320,10 @@ export function hashGame(game) {
   h = hmix(h, game.rng.s);
   if (game.tech === 'deep') h = hmix(h, 0xdee9);
   // Deep Tier M6 (docs/ADVANCED.md 3.7, 3.9): delayed hits in flight and zones, only while there are any
-  if (game.hits.length) { h = hmix(h, 0x417000 + game.hits.length); for (const x of game.hits) { h = hmix(h, x.at); h = hmix(h, x.x); h = hmix(h, x.y); h = hmix(h, x.owner); } }
-  if (game.zones.length) { h = hmix(h, 0x20e000 + game.zones.length); for (const z of game.zones) { h = hmix(h, z.x); h = hmix(h, z.y); h = hmix(h, z.until); h = hmix(h, z.next); } }
+  // (the hit's weapon level, radius and zone and the zone's owner too, so a client that disagrees on them is caught
+  // before the damage shows it; M6 review)
+  if (game.hits.length) { h = hmix(h, 0x417000 + game.hits.length); for (const x of game.hits) { h = hmix(h, x.at); h = hmix(h, x.x); h = hmix(h, x.y); h = hmix(h, x.owner); h = hmix(h, x.upw * 2 + (x.zone ? 1 : 0)); h = hmix(h, x.r); } }
+  if (game.zones.length) { h = hmix(h, 0x20e000 + game.zones.length); for (const z of game.zones) { h = hmix(h, z.x); h = hmix(h, z.y); h = hmix(h, z.until); h = hmix(h, z.next); h = hmix(h, z.owner); } }
   for (const p of game.players) {
     h = hmix(h, p.ore); h = hmix(h, p.flux); h = hmix(h, p.supply); h = hmix(h, p.supplyCap);
     h = hmix(h, p.up.w * 4 + p.up.a); h = hmix(h, p.alive ? 1 : 0);

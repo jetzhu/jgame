@@ -38,8 +38,10 @@ function wheelZoom(e) {
   return e.deltaY < 0 ? 1.12 : 1 / 1.12;
 }
 const isWorker = (e) => TYPES[e.t].tags.includes('worker');
-/** client mirror of the simulation's canHit (src/sim/game.js): can attacker e shoot target t at all */
-const canHit = (e, t) => { const w = TYPES[e.t].weapon; return !!(w && t && !t.dead && t.owner >= 0 && (TYPES[t.t].air ? w.air : w.ground)); };
+/** client mirror of the simulation's orderHits (src/sim/game.js): does attacker e take an attack order on target t
+ *  (its weapon can shoot t, or its other form's can: a folded Heliostat walks into reach of a structure and unfolds) */
+const wHits = (w, t) => !!(w && !(w.nobld && TYPES[t.t].kind === 'building') && (TYPES[t.t].air ? w.air : w.ground));
+const canHit = (e, t) => !!(t && !t.dead && t.owner >= 0 && (wHits(TYPES[e.t].weapon, t) || (TYPES[e.t].mode && wHits(TYPES[TYPES[e.t].mode.to].weapon, t))));
 /**
  * The fixed chrome that bounds the clear map rect (TOUCH.md 5.1), per layout: [selector, edge]. Tablets: the top bar
  * and the bottom HUD with the chips and the rail above it. phoneL: the left column (minimap, chips) and the right

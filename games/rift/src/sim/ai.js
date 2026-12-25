@@ -209,7 +209,7 @@ const pow = (e) => {
   const f = F[e.t];
   return f.maxhp ? Math.floor((f.value * (e.hp + e.sh)) / f.maxhp) : 0;
 };
-const canHitT = (w, t) => (F[t.t].air ? w.air : w.ground);
+const canHitT = (w, t) => !(w.nobld && TYPES[t.t].kind === 'building') && (F[t.t].air ? w.air : w.ground); // nobld: the folded Heliostat's glint
 
 // ---------------------------------------------------------------- entry point
 
@@ -1476,8 +1476,11 @@ function helioMode(ctx, u, hz, up, down) {
 // docs/ADVANCED.md 7.2 and decision 14: Hard steps its units out of damaging markers (delayed hits in flight and
 // brambles; never a status spell) with human-like limits: only markers inside the sight of one of its own units or
 // structures (the fog formula), each answered once, on the first think after it has existed DODGE_AGE ticks (so 12-21
-// ticks of reaction at the 10-tick cadence); of its ground units under it, at most half step out (floor), those
-// nearest the edge first (ties lowest id). A unit holding a cast, deployed or switching forms stays. A stepping unit
+// ticks of reaction at the 10-tick cadence); of its ground units under it, at most half step out (floor: a unit alone
+// under a marker stays), those nearest the edge first (ties lowest id). A unit holding a cast, deployed or switching
+// forms stays, and so does one on a move or walking out to heal (it walks on). Only units under a marker step, and a
+// unit always sees the point it stands near, so the fog test never refuses today (documented, not a gate); it
+// keeps the information limit if a rule ever reacts to markers away from its units. A stepping unit
 // walks just outside the ring, straight away from its centre, then resumes the army's attack-move (as rule 4's step
 // aside). m.dg: the marker keys answered and still alive (hits by id, zones by -id).
 const DODGE_AGE = 12;
@@ -1510,7 +1513,10 @@ function dodge(ctx) {
     for (const u of S.army) {
       if (moved.has(u.id) || F[u.t].air || F[u.t].form) continue;
       const o = u.orders[0];
-      if (o && (o.k === 'mode' || o.k === 'cast')) continue;
+      // a cast or form switch under way holds; a unit on a move (a retreat, a regroup, a step aside) or walking out to
+      // heal walks on: the step out would end with the army's attack and send it back into the fight (M6 review)
+      if (o && (o.k === 'mode' || o.k === 'cast' || o.k === 'move')) continue;
+      if (healing(m, u)) continue;
       const d = isqrt(dist2(u.x, u.y, x, y)) - TYPES[u.t].radius;
       if (d <= r) under.push([u, r - d]);
     }

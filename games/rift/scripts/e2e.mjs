@@ -1592,7 +1592,22 @@ const siegeSetup = () => js(`(() => { const S = window.__rift.S, g = S.session.g
   S.ui.setSelection(hs.map((e) => e.id));
   S.ui.centerOn(h.x + 5 * 256, h.y + 5 * 256);
   return { hs: hs.map((e) => e.id), far: at(10, 6) }; })()`);
-await step('siege by keyboard and mouse (ADVANCED.md 4.3, 8.4, M6): slot 4 Unfold with D, hovering it shows the unfolded reach, D unfolds both Heliostats, the button reads Fold, a right-click move folds them first; an enemy shell marker is drawn', async () => {
+/** an enemy Gun Turret whose edge is 8 tiles beyond the Heliostat farthest along x (in the beam's reach, out of the
+ *  turret's own 7, in its sight); returns its id */
+const siegeTower = (set, G) => js(`(() => { const g = ${G}, T = window.__rift.simTest, seat = window.__rift.S.session.seat;
+  const hs = ${JSON.stringify(set.hs)}.map(id => g.byId.get(id)), n = hs.reduce((a, b) => (b.x > a.x ? b : a));
+  const foe = g.players.find(p => p.seat !== seat).seat;
+  const tw = T.spawnBuilding(g, 'f_turret', foe, Math.floor((n.x + 9.6 * 256) / 256) - 1, Math.floor(n.y / 256) - 1, true);
+  T.recount(g);
+  return tw.id; })()`);
+/** the folded Heliostats were ordered onto the turret: an attack on it at the front (or behind the switch), then both
+ *  unfold where they stand (it is in the beam's reach) and the turret is hit (M6 review: never a walk to glint range) */
+async function siegeOnTower(set, G) {
+  await waitFor(`${JSON.stringify(set.hs)}.every(id => { const e = ${G}.byId.get(id); return e.orders.some(o => o.k === 'attack' && o.target === ${set.tw}); })`, 2000, 'an attack order on the turret');
+  await waitFor(`${formsJS(set.hs)}.every(t => t === 'l_helio_d')`, 12000, 'both unfolded in reach of the turret');
+  await waitFor(`(() => { const t = ${G}.byId.get(${set.tw}); return !t || t.dead || t.hp < 300; })()`, 8000, 'the beam hits the turret');
+}
+await step('siege by keyboard and mouse (ADVANCED.md 4.3, 8.4, M6): slot 4 Unfold with D, hovering it shows the unfolded reach, D unfolds both Heliostats, the button reads Fold, a right-click move folds them first; an enemy shell marker is drawn; a right-click on an enemy turret unfolds them in its reach', async () => {
   await chrome.send('Emulation.setDeviceMetricsOverride', { width: 1400, height: 850, deviceScaleFactor: 1, mobile: false });
   const S = 'window.__rift.S', G = `${S}.session.game`, UI = `${S}.ui`;
   try {
@@ -1628,6 +1643,15 @@ await step('siege by keyboard and mouse (ADVANCED.md 4.3, 8.4, M6): slot 4 Unfol
     await mouse('mouseReleased', p[0], p[1], 'right');
     await waitFor(`${JSON.stringify(set.hs)}.every(id => { const e = ${G}.byId.get(id); return e.orders[0] && e.orders[0].k === 'mode' && e.orders[1]; })`, 2000, 'a fold in front of the move');
     await waitFor(`${formsJS(set.hs)}.every(t => t === 'l_helio')`, 8000, 'folded for the move');
+    // a right-click on the enemy turret: the folded Heliostats take it (their glint never hits a structure) and unfold
+    await waitFor(`${JSON.stringify(set.hs)}.every(id => !${G}.byId.get(id).orders.length)`, 8000, 'the move done');
+    set.tw = await siegeTower(set, G);
+    await sleep(300);
+    const q = await js(`(() => { const t = ${G}.byId.get(${set.tw}); return ${UI}.toScreen(t.x, t.y); })()`);
+    await mouse('mousePressed', q[0], q[1], 'right');
+    await mouse('mouseReleased', q[0], q[1], 'right');
+    await siegeOnTower(set, G);
+    await shot('siege-mouse-tower');
   } finally {
     await chrome.send('Emulation.clearDeviceMetricsOverride');
     await js('window.__rift && window.__rift.S.ui && document.getElementById("menuQuit").click()').catch(() => {});
@@ -1658,11 +1682,19 @@ async function siegeTouchRun(width, height, name) {
     await tapEl('#card .cmd[data-i="4"]');
     await waitFor(modeSent(`c.dir === -1`), 2000, 'a tap folds');
     await waitFor(`${formsJS(set.hs)}.every(t => t === 'l_helio')`, 12000, 'both folded');
+    // a tap on the enemy turret orders the folded Heliostats onto it (the tap reads as an order: they can take it)
+    set.tw = await siegeTower(set, `${U}.game`);
+    await js(`(() => { const t = ${U}.game.byId.get(${set.tw}); ${U}.centerOn(t.x, t.y); })()`);
+    await sleep(300);
+    const q = await js(`(() => { const t = ${U}.game.byId.get(${set.tw}); return ${U}.toScreen(t.x, t.y); })()`);
+    await tap(Math.round(q[0]), Math.round(q[1]));
+    await siegeOnTower(set, `${U}.game`);
+    await shot(`siege-touch-tower-${name}`);
   } finally {
     await endTouch();
   }
 }
-await step('touch: siege on a phone (ADVANCED.md 4.3, M6): the Unfold button (44 px), a hold shows what unfolding does and the unfolded reach and switches nothing, one tap unfolds, the button turns to Fold, one tap folds (phone landscape)', () => siegeTouchRun(844, 390, 'phone'));
+await step('touch: siege on a phone (ADVANCED.md 4.3, M6): the Unfold button (44 px), a hold shows what unfolding does and the unfolded reach and switches nothing, one tap unfolds, the button turns to Fold, one tap folds, a tap on an enemy turret unfolds them in its reach (phone landscape)', () => siegeTouchRun(844, 390, 'phone'));
 await step('touch: siege on a phone held upright: the same steps (phone portrait)', () => siegeTouchRun(390, 844, 'phone-portrait'));
 await step('touch: siege on an iPad: the same steps (iPad landscape)', () => siegeTouchRun(1180, 820, 'ipad'));
 // ---------------------------------------------------------------- Base Autonomy, Upkeep (docs/AUTOMATION.md 5.6, 6)

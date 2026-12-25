@@ -526,7 +526,7 @@ function defendOn(game, b) {
  * Adoption when Defend or Full starts (5.5), as for workers: your structures of the kinds the level builds that stand
  * in the base area and belong to no base (Defend: one producer of the faction's basic type; Full: up to 3 producers of
  * any type; up to two towers; lowest id first), and your idle armed units in the area up to the garrison's 12 supply
- * (Full: its 40-supply army). What the base already holds counts first (raised from Defend to Full). So switching it
+ * (Full: its 40-supply army), never a Heliostat (you switch its form). What the base already holds counts first (raised from Defend to Full). So switching it
  * off and on again, or onto a base where you built a Barracks, takes back what is there instead of building and
  * training it twice. Counted for the activation line (ab, au). Labs stay untagged: the base uses any of the seat's.
  */
@@ -550,6 +550,9 @@ function adopt(game, b) {
       continue;
     }
     if (e.orders.length || !T.weapon || isWorkerT(e.t) || sup + T.supply > maxS) continue;
+    // a unit whose form you switch by hand (a Heliostat, folded or unfolded) stays yours: the garrison would fold it
+    // and never unfold it again (M6 review)
+    if (T.mode && !T.mode.auto) continue;
     sup += T.supply; e.gov = b.id; au++;
   }
   g.ab = ab; g.au = au;
@@ -1526,7 +1529,7 @@ function seenMix(S) {
 }
 
 /** weapon w can hit a unit of type t (air or ground) */
-const hitsT = (w, t) => (TYPES[t].air ? w.air : w.ground);
+const hitsT = (w, t) => !(w.nobld && TYPES[t].kind === 'building') && (TYPES[t].air ? w.air : w.ground);
 
 /**
  * The threat at hub b from what the team sees now only (an enemy the team has not seen never counts): seen armed

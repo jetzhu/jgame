@@ -1049,6 +1049,48 @@ scripts first):
   5.95/6.70 (+5 %): within +10 %; `teams-far` timed out waiting for its terrain in both trees at that load (a tool
   limit, not a regression). (The `battle` 4.13/4.40 → 8.84/6.69 of "M6 results" was host noise.)
 
+**M6 review fixes (2026-12-25)** (`ADVANCED.md` 11.3 progress, `BALANCE.md` 17.2), the pre-M6 tree `4eb98d4` for
+Classic and the M6 completeness code `fcccc2a` for the rest:
+
+- **Classic identical:** the four `aimatch --hash` commands (362 games), the 26 Chapter 1 battles and `campaignsim
+  odds '^6\.(3a|4a|5a)$' --seeds 2` print byte-identical files (`cmp`) to `4eb98d4` on the final code. The Normal
+  Deep Tier recording in `ai-micro.test.js` re-recorded for the wider hit and zone hash only (with the old hash formula
+  all eight checkpoints match the M6 recording; the last one has a pod and a bramble patch alive).
+- **New tests** (`siege.test.js` 23 → 30, `full.test.js` +1, `data.test.js` +3 cases): a folded Heliostat idle within
+  sight of a turret stays and never fires at it, and a right click on the turret is taken as an attack; an attack
+  order on a turret from 12.6 tiles walks it no closer than 9 tiles, unfolds it and breaks the turret unhurt, and
+  from 1.6 tiles it steps out of the 4-tile dead zone first; an unfolded Heliostat ordered onto a Habitat or a Walker
+  out of reach folds, walks back into reach, unfolds and fires, never within 9 tiles; a Breaker idle or on Hold with
+  an enemy inside its dead zone fires at another enemy in reach (engine review gap a); Hard leaves a unit walking out
+  to heal and one on a move alone under a marker, the others still step out (fails on the old code); dodging while
+  retreating ends with the walk to the rally point, and a lone unit under a marker stays (the half cap's floor;
+  gaps c and the vision note); rule 4b ignores a turret under construction (gap b); a Defend or Full base adopts no
+  Heliostat, folded or unfolded, and leaves an unfolded one unfolded with no order (fails on the old code);
+  `effectProblems` refuses research that changes a delayed-hit weapon's damage or bonus and accepts Fast Fuses'
+  flight time. The first three Heliostat cases fail on the old code.
+- **e2e:** the siege steps also right-click (mouse) and tap (phone landscape and portrait, iPad) an enemy Gun Turret
+  8 tiles beyond the folded Heliostats: an attack order on it, both unfold in reach, the beam hits it.
+- **Gates re-run:** Hard vs Hard 864 games (44, 65, 52 %; 3 of 18 cells outside 30-70 %; timeouts 1; games over 14
+  minutes 95 at 16:10; W/A III 56 %; casts 53 %); Hard vs Normal 432 games (94, 88, 88 %); Normal vs Normal 864 games
+  (57, 49, 50 %, every cell as in 17.1 but one timeout now a win; timeouts 1; over 14 minutes 93 at 16:05; W/A III
+  88 %); Easy vs Normal 2-210 (4), Easy vs Hard 1-212 (3).
+- **Labs:** `siegelab.mjs open` 0 of 108 siege wins; `line` 108 of 108; the new `line --orders` (plain attack orders
+  on the nearest tower, the player's case) 108 of 108, no siege unit hurt; `dodge` 10 / 7 / 37 %, 0 % against Fast
+  Fuses; raid lab 625 of 648 in Deep Tier and in Classic; Full (Deep Tier) cap 36/36, fair 96 %, abuse never won (36
+  of 36 against Hard and against Normal), never a main building, duplicate tech structure, second tier-3 structure or
+  capital.
+- **Tier-3 adoption on 128x128 maps** (`--map winds` and `--map throat`, 4 players, `--seeds 1-4 --tech deep`, Hard
+  and Normal; the 2-player gate runs cover only 64x64 and 96x96): Normal tier 3 in 20 of 32 seat-games over 12
+  minutes (63 %, gate 30 %), W/A III 16 (50 %); Hard tier 3 in 12 of 24 (50 %), W/A III 2 of 24 (free-for-all: seats
+  fall early).
+- **Performance:** 8 Hard computers on Cinder Saltire (10 minutes, seeds 1-2, wall ms per tick, the final code and
+  `fcccc2a` interleaved): two rounds at host load 5 (Deep Tier 1.64-1.75 against Classic 1.32-1.56; `fcccc2a` Deep
+  Tier 0.79-1.67, too noisy to read) and three on a quiet host (load 1.3-1.5): Deep Tier 0.74, 0.64, 0.75, 0.65, 0.75,
+  0.64 (mean 0.70) against Classic 0.64 (+9 %, gate 15 %), `fcccc2a` 0.70 against 0.66; worst minute 1.39 against
+  Classic's 1.26 (mean; `fcccc2a` 1.40 and 1.34). `npm run shots` (`fcccc2a` and the final build interleaved, two
+  rounds): `siege` 0.59/0.59 → 0.67/0.57, `siege-far` 1.00/1.23 → 1.05/1.00, `battle` 4.25/4.12 → 4.06/4.02, `game8`
+  4.39/3.82 → 4.39/3.83, `game8-classic` 2.75/2.94 → 2.59/2.60 ms per frame: within noise.
+
 ## Manual checklist (before a release with UI changes)
 
 1. Skirmish on each map against 1–7 computer players (on an 8-player map at phone width too: 8 short rows, teams 1–8,

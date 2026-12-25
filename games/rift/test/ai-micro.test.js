@@ -532,11 +532,13 @@ test('Normal plays a Deep Tier game as recorded (M3: tier-3 structure, W/A III, 
   // Re-recorded for M6 (siege, BALANCE.md 17): the first four checkpoints (to 8:00) are M5's; at 8:11 Forge builds
   // a Foundry where it built an Airstrip (the Breaker's weight counts for its producer once tier 3 is open), Thornkin
   // finishes its Taproot at 11:00 and trains Sowers at 14:08 and 15:45, Forge its Crane Hall at 13:29 and a Breaker
-  // at 14:42.
+  // at 14:42. Re-recorded for the M6 review: the hash now also covers each delayed hit's weapon level, radius and
+  // zone and each zone's owner; the game is the same (with the old hash formula all eight checkpoints match the M6
+  // recording), only the last checkpoint, with a pod and a bramble patch alive, hashes differently.
   // Re-record only with an intended change to Deep Tier content or to the computer's Deep Tier play, and say so in
   // docs/BALANCE.md.
   const setupDef = { seed: 2, map: 'crossing', tech: 'deep', players: [{ faction: 'thorn', ai: 'normal' }, { faction: 'forge', ai: 'normal' }] };
-  const want = [1114185665, 1534461777, 3824474605, 2410435664, 4140195597, 1963317644, 1835147160, 2448650219];
+  const want = [1114185665, 1534461777, 3824474605, 2410435664, 4140195597, 1963317644, 1835147160, 2009959892];
   const g = createGame(setupDef);
   const got = [];
   while (!g.over && g.tick < 16 * MIN) { step(g); if (g.tick % (2 * MIN) === 0) got.push(hashGame(g)); }

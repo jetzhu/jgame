@@ -19,11 +19,21 @@ Shaken, worker half-damage; Fast Fuses, Deep Roots, Swift Unfolding; Hard's dodg
 (pinnacles), then Chapter 2 of the campaign (`docs/CHAPTER2.md`, replaces M8).
 Open points from M0-M6 and A1-A4:
 
-- **Siege plays a small part in computer games (M6).** Normal and Hard train their siege unit in about half the
-  games that reach 12 minutes, at 0-1 % of army value from 6:00 (`BALANCE.md` 17): it needs tier 3, and most games
-  end before it matters. The rule (one, up to 3 after seeing 2 towers or a failed attack) is the plan's; a bigger
-  share would need a computer that sieges a turtling base on purpose. Revisit with M7's pinnacles, which come at the
-  same time. A Full base never trains the Heliostat (nothing on a governed base would unfold it).
+- **Siege plays a small part in computer games (M6): decided for M7, with a gate (M6 review).** Normal and Hard
+  train their siege unit in 13-67 % of the seat-games that reach 12 minutes (per pairing), at 0-2 % of army value
+  from 6:00 (`BALANCE.md` 17, 17.2), and Hard Thornkin lands few pods. It needs tier 3, most games end before it
+  matters, and the mix gives it weight 30 for one unit (three after seeing 2 towers or a failed attack). The M6
+  review asked for a number that gates it; it goes into M7's row (`ADVANCED.md` 11.3), measured with `aimatch`'s
+  siege table, because M7's pinnacles compete for the same late-game supply and flux: **in seat-games over 14
+  minutes in which the seat has seen 2 or more enemy towers, a siege unit is trained in at least half (Normal and
+  Hard, every faction), and it fires (shells or pods landed, or unfoldings) in at least half of those.** Tune the
+  weight (or a "first siege unit ahead" rule like Full's `fullFirst`) with `aimatch`, never by hand. A Full base
+  never trains the Heliostat (nothing on a governed base would unfold it).
+- **The computer's Heliostat unfolds at any seen structure in reach, even inside a tower's reach (M6 review).**
+  `helioMode` counts only armed units as "too near"; a seen enemy tower whose reach covers the walker does not stop
+  it unfolding there (`ADVANCED.md` 7.2 says "behind the line"). Since the M6 review the folded walker no longer
+  walks up to towers by itself, so this happens only when the army's attack-move leads it into a tower's reach.
+  Fix with the M7 siege work above (treat a covering seen tower like an enemy within `HELIO_SAFE`), measured.
 - **Normal: the siege unit's weight counts for its producer before the unit can be made (M6).** Once tier 3 is
   open, the Breaker's weight 30 adds to the Foundry's in the producer choice, so a Forge Normal may build its
   Foundry where it built an Airstrip (the recorded Normal game in `ai-micro.test.js`, 8:11). Measured as part of the

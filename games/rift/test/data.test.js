@@ -253,6 +253,7 @@ test('effectProblems accepts the research effects of docs/ADVANCED.md 6 and refu
     { types: ['f_hawk'], add: { speed: 5 } },
     { types: ['f_rifle', 'f_walker'], set: { armor: 3, 'weapon.cd': 10 } },
     { types: ['f_rifle'], add: { sight: 1 } },
+    { types: ['f_breaker'], set: { 'weapon.land': 15 } }, // Fast Fuses: the flight time is read when it fires
   ]) assert.deepEqual(effectProblems(U(ef)), [], JSON.stringify(ef));
   assert.deepEqual(effectProblems(U({ types: ['t_skitter'], add: { regen: 1 } }, 'thorn')), []);
   assert.deepEqual(effectProblems(U({ faction: 'lumen', shieldDelay: 100 }, 'lumen')), []);
@@ -276,6 +277,9 @@ test('effectProblems accepts the research effects of docs/ADVANCED.md 6 and refu
     [{ faction: 'thorn', shieldDelay: 100 }, /faction thorn/],
     [{ ability: 'nope', set: { cd: 3 } }, /no ability/],
     [{ types: ['f_rifle'], add: { speed: 1 }, shieldDelay: 100 }, /exactly one/],
+    // a delayed hit is damaged from the base type when it lands (game.js landHits, M6 review)
+    [{ types: ['f_breaker'], add: { 'weapon.dmg': 5 } }, /fires delayed hits/],
+    [{ types: ['f_breaker'], add: { 'weapon.bonus.structure': 10 } }, /fires delayed hits/],
   ]) assert.match(effectProblems(U(ef, ef.shieldDelay ? 'lumen' : 'forge')).join('; '), why, JSON.stringify(ef));
 });
 

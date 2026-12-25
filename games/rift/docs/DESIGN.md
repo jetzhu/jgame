@@ -352,8 +352,18 @@ the 13th ends that player's oldest; never block pathing): every `every` ticks (`
 collects its victims first, then damages them in id order (no armour for brambles, workers half, structures `sdmg` and
 Shaken), slowing units with `applySlow` (strongest wins), so neither the spatial hash nor zone order changes the
 result; a zone's life comes from `ZONES` and the owner's research (`zoneLife`, the `{zone, set}` effect of Deep
-Roots). `game.hits` and `game.zones` are hashed only while not empty. The Heliostat (`l_helio` / `l_helio_d`, form
-code 2, verb Unfold/Fold, never automatic) uses the M5 form switch. Siege units (`auto.js` `SIEGE`) on patrol and
+Roots). `game.hits` and `game.zones` are hashed only while not empty (each hit's point, landing tick, owner, weapon
+level, radius and zone flag; each zone's point, end, next tick and owner). A delayed hit is damaged from
+`TYPES[type].weapon` when it lands, so `effectProblems` refuses research that changes the damage, bonus or `up` of a
+weapon with `land` (the flight time is read when it fires). The Heliostat (`l_helio` / `l_helio_d`, form
+code 2, verb Unfold/Fold, never automatic) uses the M5 form switch. Its folded glint has the weapon flag `nobld`
+(`canHit`, `formHits`, `ai.js canHitT`, `gov.js hitsT` and the client's `play.js canHit` all read it): it never
+targets a structure, so an idle or attack-moving Heliostat never walks up to a tower. An attack order on a
+structure is taken through `orderHits` (the unfolded beam can hit it) and runs `formAttack`: walk until the target is
+half a tile inside the beam's reach (stepping out of the 4-tile dead zone first, for up to 3 s), then unfold in front
+of the attack. An unfolded one given an attack out of its reach packs first and marks the order `fa`, so the folded
+walker runs the same `formAttack` instead of closing to the glint's reach (M6 review). A governed base never adopts a
+unit whose form switch is manual (`gov.js adopt`). Siege units (`auto.js` `SIEGE`) on patrol and
 guard never chase (`siegeFight`): targets within range + 1 tile, fire only in range, walk on otherwise, drop one
 inside `min` or beyond range + 1. The computer (`ai.js`): `siegeWeight` (one siege unit once tier 3, up to 3 after
 seeing 2 enemy towers or a failed attack, at most 25 % of army supply; Full bases never the Heliostat), `helioMode`
@@ -361,10 +371,13 @@ seeing 2 enemy towers or a failed attack, at most 25 % of army supply; Full base
 only at enemies its seat sees now, since the unfolded reach goes past the folded walker's sight; folds after 3 s with
 nothing in reach or at once inside the minimum range), Hard's step back from enemies inside the minimum range and
 its siege units' hold 1 tile outside the reach of the enemy towers they outrange (tactics, rule 4b), and Hard's `dodge` (`lv.dodge`: enemy hits and brambles inside its own units' sight, answered
-once from age 12 ticks on the next think, half of the units under it, nearest the edge first). Client: `siege.js`
-(markers dashed for enemy fire and solid for own, filling as they near impact; cached bramble tangles; the worker
-alert), `fx.js` (`lob`, `pod`, `glint`, `helio`, the `land` burst), `casting.js` (Shaken cracks on structures),
-`render.js` (the dead-zone ring of a selected siege unit).
+once from age 12 ticks on the next think, half of the units under it (floor), nearest the edge first; never a unit
+holding a cast or switching forms, on a move or walking out to heal). Client: `siege.js` (markers dashed for enemy
+fire and solid for own, filling as they near impact, drawn after the health bars, with a wider stroke (`markSprite`
+bold) at far zoom, below 30 css px per tile and with the touch UI; cached bramble tangles, drawn after the structures
+and before the units, the growth drawn from the full-size sprite; both culled to the view; the worker alert),
+`fx.js` (`lob`, `pod`, `glint`, `helio`, the `land` burst), `casting.js` (Shaken cracks on structures: a dark split
+with a tan rim, thin at any footprint), `render.js` (the dead-zone ring of a selected siege unit).
 
 **Utility units and form switches (Deep Tier M5, `ADVANCED.md` 3.10, 4.1-4.3).** A unit with two forms is two `TYPES`
 entries linked by `mode: { to, time, auto, verb }` (the deployed one has `speed: 0`, `trainable: false`, a

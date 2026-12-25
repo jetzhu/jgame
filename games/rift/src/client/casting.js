@@ -75,9 +75,14 @@ export function statusSprite(k, r) {
     x.lineWidth = 2; x.strokeStyle = 'rgba(0,0,0,0.8)'; x.stroke();
     x.fillStyle = col; x.fill();
   } else if (k === 'shake') {
-    // forked cracks across the face and three grit chips falling (a structure under siege fire cannot be repaired)
-    both(() => { x.beginPath(); x.moveTo(m - rb * 1.0, m - rb * 0.5); x.lineTo(m - rb * 0.4, m - rb * 0.15); x.lineTo(m - rb * 0.55, m + rb * 0.35); x.moveTo(m - rb * 0.4, m - rb * 0.15); x.lineTo(m + rb * 0.1, m - rb * 0.05); });
-    both(() => { x.beginPath(); x.moveTo(m + rb * 1.0, m - rb * 0.6); x.lineTo(m + rb * 0.5, m - rb * 0.1); x.lineTo(m + rb * 0.75, m + rb * 0.45); });
+    // forked cracks across the face and three grit chips falling (a structure under siege fire cannot be repaired):
+    // a dark split with a dusty tan rim, thin at any size (a main building's cracks once read as two flat strokes,
+    // M6 review), and a third, finer crack on big footprints
+    const cw = Math.max(1.2, Math.min(2.4, rb / 10));
+    const crack = (fn, k = 1) => { x.strokeStyle = col; x.lineWidth = cw * k + 2; fn(); x.stroke(); x.strokeStyle = '#24170c'; x.lineWidth = cw * k; fn(); x.stroke(); };
+    crack(() => { x.beginPath(); x.moveTo(m - rb * 1.0, m - rb * 0.5); x.lineTo(m - rb * 0.72, m - rb * 0.38); x.lineTo(m - rb * 0.4, m - rb * 0.15); x.lineTo(m - rb * 0.48, m + rb * 0.1); x.lineTo(m - rb * 0.55, m + rb * 0.35); x.moveTo(m - rb * 0.4, m - rb * 0.15); x.lineTo(m - rb * 0.12, m - rb * 0.12); x.lineTo(m + rb * 0.1, m - rb * 0.05); });
+    crack(() => { x.beginPath(); x.moveTo(m + rb * 1.0, m - rb * 0.6); x.lineTo(m + rb * 0.78, m - rb * 0.28); x.lineTo(m + rb * 0.5, m - rb * 0.1); x.lineTo(m + rb * 0.62, m + rb * 0.18); x.lineTo(m + rb * 0.75, m + rb * 0.45); });
+    if (rb > 24) crack(() => { x.beginPath(); x.moveTo(m - rb * 0.1, m + rb * 0.25); x.lineTo(m + rb * 0.12, m + rb * 0.42); x.lineTo(m + rb * 0.05, m + rb * 0.62); }, 0.7);
     x.fillStyle = col;
     for (const [dx, dy] of [[-0.2, 0.75], [0.25, 0.95], [0.6, 0.7]]) { x.fillStyle = '#000'; x.fillRect(m + dx * rb - 2, m + dy * rb - 2, 4, 4); x.fillStyle = col; x.fillRect(m + dx * rb - 1, m + dy * rb - 1, 2, 2); }
   } else if (k === 'slow') {

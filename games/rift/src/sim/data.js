@@ -147,9 +147,9 @@ export const ABILITIES = {
   shells: { name: 'Drill Shells', kind: 'passive', effect: { k: 'none' }, who: 'self',
     desc: 'Its shells land 1.25 s after it fires (0.75 s with Fast Fuses), where the target stood: full damage within 0.4 tiles, half out to 1 tile. Units that move out of the dashed ring escape. Cannot fire within 3 tiles. Structures hit are Shaken: no repairs for 5 s.' },
   pods: { name: 'Seed Pods', kind: 'passive', effect: { k: 'none' }, who: 'self',
-    desc: 'Its pods land 1 s after it fires, and brambles grow there for 6 s (9 s with Deep Roots): 5 damage every 0.5 s to enemy ground units, 10 to structures, armor ignored, 25 % slower inside. Workers take half. Cannot fire within 3 tiles.' },
+    desc: 'Its pods land 1 s after it fires, and brambles grow there for 6 s (9 s with Deep Roots): 5 damage every 0.5 s to enemy ground units, 10 to structures, armor ignored, 25 % slower inside. Workers take half (2 a hit). Cannot fire within 3 tiles.' },
   beam: { name: 'Mirror Beam', kind: 'passive', effect: { k: 'none' }, who: 'self',
-    desc: 'Unfolded, it focuses a beam on one target up to 11 tiles away: 90 damage to a structure, 24 to a unit, every 3 s. Cannot fire within 4 tiles. Structures hit are Shaken: no repairs for 5 s. Folded, it carries only a weak glint.' },
+    desc: 'Unfolded, it focuses a beam on one target up to 11 tiles away: 90 damage to a structure, 24 to a unit, every 3 s. Cannot fire within 4 tiles. Structures hit are Shaken: no repairs for 5 s. Folded, it carries only a weak glint that never hits structures; an attack on a structure walks it into reach and unfolds it.' },
 };
 for (const [id, A] of Object.entries(ABILITIES)) A.id = id;
 /**
@@ -214,6 +214,10 @@ export function effectProblems(U) {
         for (const [path, v] of [...Object.entries(ef.add || {}), ...Object.entries(ef.set || {})]) {
           if (!pathOk(path)) out.push(`${path} is not research-changeable`);
           else if (numAt(T, path) === undefined) out.push(`${t} has no number at ${path}`);
+          // a delayed hit is damaged when it lands from TYPES[type].weapon (the shooter may be dead by then, game.js
+          // landHits): its damage, bonus and per-level step must not change by research, or the change would be
+          // silently ignored (the flight time, reach and splash are read from the effective type when it fires)
+          if (T.weapon && T.weapon.land && /^weapon\.(dmg|up|bonus\.)/.test(path)) out.push(`${t} fires delayed hits: ${path} would not reach them`);
           if (!int(v)) out.push(`${path}: ${v} is not an integer`);
         }
       }
@@ -239,13 +243,14 @@ export const BONUS_KEYS = ['armored', 'light', 'structure'];
 // null unless a weapon sets them, and the simulation ignores them then:
 //   min (tiles) no fire at a target whose edge gap is below it; land (seconds) a delayed point hit; nova, novaFull
 //   (tiles) hit every enemy ground unit around the shooter; onHit { status, pct, airPct, dur (seconds) }; drain
-//   (percent of hp damage healed); zone (ZONES id spawned where a delayed hit lands); siege (structures hit are Shaken)
+//   (percent of hp damage healed); zone (ZONES id spawned where a delayed hit lands); siege (structures hit are Shaken);
+//   nobld (never targets a structure: the folded Heliostat's token glint, so it never walks into tower reach)
 const W = (o) => ({
   range: tiles(o.range ?? 0.25), dmg: o.dmg, cd: sec(o.cd), ground: o.ground ?? true, air: o.air ?? false,
   bonus: o.bonus || null, splash: o.splash ? tiles(o.splash) : 0, up: o.up ?? 1, fx: o.fx || 'bullet',
   min: o.min ? tiles(o.min) : 0, land: o.land ? sec(o.land) : 0, nova: o.nova ? tiles(o.nova) : 0, novaFull: o.novaFull ? tiles(o.novaFull) : 0,
   onHit: o.onHit ? { status: o.onHit.status, pct: o.onHit.pct, airPct: o.onHit.airPct ?? o.onHit.pct, dur: sec(o.onHit.dur) } : null,
-  drain: o.drain || 0, zone: o.zone || null, siege: o.siege === true,
+  drain: o.drain || 0, zone: o.zone || null, siege: o.siege === true, nobld: o.nobld === true,
 });
 
 // Units. Deep Tier fields (docs/ADVANCED.md 4.0), inert unless set: energy { max, start, every (seconds) }, abilities
@@ -396,7 +401,7 @@ export const TYPES = {
   // itself) it focuses a long beam that breaks structures (two forms, 3.10)
   l_helio: u({ name: 'Heliostat', faction: 'lumen', hp: 150, shields: 150, armor: 1, cost: { ore: 225, flux: 175 }, supply: 4, time: 40, speed: 2.4, radius: 0.6,
     sight: 10, tags: ['armored', 'energy'], req: ['l_lens'], hotkey: 'H', deep: 3,
-    weapon: { range: 3, dmg: 4, cd: 1.5, fx: 'glint' }, abilities: ['mode', 'beam'], mode: { to: 'l_helio_d', time: 3, verb: 'Unfold' } }),
+    weapon: { range: 3, dmg: 4, cd: 1.5, fx: 'glint', nobld: true }, abilities: ['mode', 'beam'], mode: { to: 'l_helio_d', time: 3, verb: 'Unfold' } }),
   l_helio_d: u({ name: 'Heliostat (unfolded)', faction: 'lumen', hp: 150, shields: 150, armor: 1, cost: { ore: 225, flux: 175 }, supply: 4, time: 40, speed: 0, radius: 0.6,
     sight: 12, tags: ['armored', 'energy'], req: ['l_lens'], hotkey: 'H', trainable: false, deep: 3, formCode: 2,
     weapon: { range: 11, min: 4, dmg: 24, cd: 3.0, siege: true, bonus: { structure: 66 }, up: 2, fx: 'helio' },

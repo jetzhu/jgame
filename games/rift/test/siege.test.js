@@ -316,6 +316,87 @@ test('the Heliostat: Unfold takes 3 s (1.5 s with Swift Unfolding), the beam hit
   assert.ok(n <= sec(1.5) + 1, `Swift Unfolding: ${n} ticks`);
 });
 
+/** the edge gap between unit e and 2x2 structure b, in tiles (an approximation good to a few hundredths) */
+const gapTo = (e, b) => {
+  const hw = (TYPES[b.t].size[0] * TILE) / 2, hh = (TYPES[b.t].size[1] * TILE) / 2;
+  const dx = Math.max(0, Math.abs(e.x - b.x) - hw), dy = Math.max(0, Math.abs(e.y - b.y) - hh);
+  return (Math.hypot(dx, dy) - TYPES[e.t].radius) / TILE;
+};
+
+test('a folded Heliostat never targets a structure (M6 review): idle within sight of a turret it stays where it is', () => {
+  const { g, X, Y } = lab(['lumen', 'forge']);
+  const h = unit(g, 'l_helio', 0, X, Y);
+  const tw = building(g, 'f_turret', 1, X + 9, Y - 1); // edge about 7.9 tiles away: in sight, out of the turret's reach
+  const x0 = h.x;
+  run(g, sec(20));
+  assert.ok(Math.abs(h.x - x0) < TILE / 4, `stayed (moved ${((h.x - x0) / TILE).toFixed(2)} tiles)`);
+  assert.equal(tw.hp, TYPES.f_turret.hp, 'never fired at it');
+  assert.equal(hp(h), TYPES.l_helio.hp + TYPES.l_helio.shields, 'never walked into its reach');
+  assert.equal(h.t, 'l_helio', 'never unfolded by itself');
+  // the card's line and the right click agree: an attack order on a structure is taken (the unfolded form can hit it)
+  cmd(g, 0, { t: 'smart', ids: [h.id], x: tw.x, y: tw.y, target: tw.id });
+  assert.equal(h.orders[0] && h.orders[0].k, 'attack');
+});
+
+test('an attack order on a structure walks a folded Heliostat to its beam reach and unfolds it there, outside the turret\'s reach; from inside 4 tiles it steps out first', () => {
+  for (const [dx, why] of [[14, 'from 12.6 tiles'], [3, 'from 1.6 tiles']]) {
+    const { g, X, Y } = lab(['lumen', 'forge']);
+    const h = unit(g, 'l_helio', 0, X + 4, Y);
+    const tw = building(g, 'f_turret', 1, X + 4 + dx, Y - 1);
+    tw.cd = dx < 5 ? 1e6 : 0; // close up, the turret holds its fire: only the walk is under test
+    cmd(g, 0, { t: 'attack', ids: [h.id], target: tw.id });
+    let closest = 99, firedAt = -1;
+    const n = run(g, sec(40), () => {
+      closest = Math.min(closest, gapTo(h, tw));
+      for (const ev of g.events) if (ev.k === 'shot' && ev.id === h.id && firedAt < 0) firedAt = gapTo(h, tw);
+      return tw.dead;
+    });
+    assert.ok(tw.dead, `${why}: the turret fell (${n / TPS} s)`);
+    assert.ok(firedAt >= 4 && firedAt <= 11, `${why}: fired unfolded from ${firedAt.toFixed(2)} tiles`);
+    if (dx > 5) {
+      assert.ok(closest > TYPES.f_turret.weapon.range / TILE + 2, `${why}: came no closer than ${closest.toFixed(2)} tiles`);
+      assert.equal(hp(h), TYPES.l_helio.hp + TYPES.l_helio.shields, `${why}: never hit`);
+    }
+    assert.equal(h.t, 'l_helio_d', `${why}: unfolded`);
+  }
+});
+
+test('an unfolded Heliostat given an attack out of its reach folds, walks back into reach and unfolds again, never closing to the glint\'s reach (M6 review)', () => {
+  for (const tgt of ['f_supply', 'f_walker']) {
+    const { g, X, Y } = lab(['lumen', 'forge']);
+    const h = unit(g, 'l_helio_d', 0, X, Y);
+    const t = tgt === 'f_supply' ? building(g, tgt, 1, X + 15, Y - 1) : unit(g, tgt, 1, X + 16, Y);
+    if (t.orders) { t.orders.push({ k: 'hold' }); t.cd = 1e6; }
+    cmd(g, 0, { t: 'attack', ids: [h.id], target: t.id });
+    let folded = false, closest = 1e9, firedAt = -1;
+    run(g, sec(25), () => {
+      if (h.t === 'l_helio') folded = true;
+      const gp = Math.hypot(h.x - t.x, h.y - t.y) / TILE;
+      closest = Math.min(closest, gp);
+      for (const ev of g.events) if (ev.k === 'shot' && ev.id === h.id && firedAt < 0) firedAt = gp;
+      return firedAt >= 0;
+    });
+    assert.ok(folded, `${tgt}: it folded to walk`);
+    assert.ok(firedAt > 0, `${tgt}: and fired`);
+    assert.equal(h.t, 'l_helio_d', `${tgt}: unfolded again to fire`);
+    assert.ok(closest > 9, `${tgt}: never closer than ${closest.toFixed(2)} tiles (centres)`);
+  }
+});
+
+test('a Breaker idle or on Hold with an enemy inside its minimum range fires at another enemy in reach, never at the close one', () => {
+  for (const hold of [false, true]) {
+    const { g, X, Y } = lab(['forge', 'forge']);
+    const br = unit(g, 'f_breaker', 0, X, Y);
+    const close = unit(g, 'f_walker', 1, X + 2, Y);
+    const far = unit(g, 'f_walker', 1, X + 7, Y + 1);
+    for (const e of [close, far]) { e.orders.push({ k: 'hold' }); e.cd = 1e6; }
+    if (hold) cmd(g, 0, { t: 'hold', ids: [br.id] });
+    const fired = run(g, sec(3), () => g.hits.length > 0);
+    assert.ok(fired < sec(3), `${hold ? 'hold' : 'idle'}: fired`);
+    assert.deepEqual([g.hits[0].x, g.hits[0].y], [far.x, far.y], `${hold ? 'hold' : 'idle'}: at the enemy outside its minimum range`);
+  }
+});
+
 // ---------------------------------------------------------------- patrol and guard (AUTOMATION.md 2.2)
 
 test('siege on patrol never chases: it stops on the route to fire at a target in reach, ignores one beyond reach + 1, drops one inside the minimum range', () => {
@@ -405,6 +486,46 @@ test('Hard ignores its own team\'s markers and dodges brambles it stands in', ()
   assert.ok(Math.hypot(out.x - z.x, out.y - z.y) - TYPES[out.t].radius > z.r, 'outside the brambles');
 });
 
+test('Hard: a unit walking out to heal or on a move walks on through a marker (M6 review); the others still step out', () => {
+  const { g, X, Y } = lab(['thorn', 'forge']);
+  const ai = newAi('hard', 1, 1);
+  Object.assign(ai.mem, { init: true, mode: 'attack', st: 0, tx: at(X + 16), ty: at(Y), rx: at(X), ry: at(Y), pend: [] });
+  const us = [0, 1, 2, 3].map((i) => unit(g, 'f_rifle', 1, X + 6, Y, (i - 1.5) * 40, 0));
+  for (const e of us) { e.orders.push({ k: 'hold' }); e.cd = 1e6; }
+  _test.plant(g, 0, 'bramble', at(X + 6), at(Y));
+  const cmds = [];
+  run(g, 15);
+  // the marker is old enough to answer; now two of the four set off: one walking out to heal, one on a move
+  us[0].orders = [{ k: 'move', x: at(X), y: at(Y) }];
+  us[1].orders = [{ k: 'move', x: at(X), y: at(Y + 2) }];
+  ai.mem.rt = { [us[0].id]: g.tick };
+  dodgeOnly(g, 1, ai, (c) => { cmds.push(c); applyCommand(g, 1, c); });
+  const moved = new Set(cmds.filter((c) => c.t === 'move').flatMap((c) => c.ids));
+  assert.ok(!moved.has(us[0].id) && !moved.has(us[1].id), 'the healing unit and the one on a move were left alone');
+  assert.equal(moved.size, 1, 'one of the two others steps out (the half cap)');
+  assert.ok(!cmds.some((c) => c.t === 'attack' && (c.ids.includes(us[0].id) || c.ids.includes(us[1].id))), 'neither was sent back to the attack');
+  assert.deepEqual([us[0].orders.length, us[0].orders[0].k, us[1].orders[0].k], [1, 'move', 'move']);
+});
+
+test('Hard dodging while retreating ends with the walk to its rally point, not an attack; a lone unit under a marker stays (the half cap\'s floor)', () => {
+  const { g, X, Y } = lab(['thorn', 'forge']);
+  const ai = newAi('hard', 1, 1);
+  Object.assign(ai.mem, { init: true, mode: 'retreat', rx: at(X + 14), ry: at(Y + 2), pend: [] });
+  const us = [0, 1].map((i) => { const e = unit(g, 'f_rifle', 1, X + 6, Y, i * 60, 0); e.orders.push({ k: 'hold' }); return e; });
+  const lone = unit(g, 'f_rifle', 1, X + 6, Y + 6);
+  lone.orders.push({ k: 'hold' });
+  _test.plant(g, 0, 'bramble', at(X + 6), at(Y));
+  _test.plant(g, 0, 'bramble', at(X + 6), at(Y + 6));
+  const cmds = [];
+  run(g, 15);
+  dodgeOnly(g, 1, ai, (c) => cmds.push(c));
+  const mv = cmds.filter((c) => c.t === 'move');
+  assert.equal(mv.length, 1, 'one of the pair steps out; the lone unit stays');
+  assert.ok(!mv[0].ids.includes(lone.id));
+  const back = cmds.find((c) => c.t === 'attack' && c.q);
+  assert.ok(back && back.x === at(X + 14) && back.y === at(Y + 2), `then on to the rally point: ${JSON.stringify(back)}`);
+});
+
 // ---------------------------------------------------------------- Hard's siege and spell tactics (M6 completeness pass)
 
 /** a Hard state for seat s on lab g, attacking towards (tx, ty) */
@@ -443,6 +564,16 @@ test('Hard: a Breaker holds 1 tile outside a turret\'s reach (7.2): inside reach
   cmds = tacticsCmds(g3, 0, hardAi(g3, 0, X3 + 15, Y3));
   assert.equal(g3.hits.length, 1, 'fired');
   assert.ok(cmds.some((c) => c.t === 'move' && c.ids.includes(b3.id)), 'then steps out');
+});
+
+test('Hard: rule 4b counts only finished towers: a turret still being built does not push a Breaker back', () => {
+  const { g, X, Y } = lab(['forge', 'forge']);
+  const tw = building(g, 'f_turret', 1, X + 14, Y, false);
+  const ai = hardAi(g, 0, X + 15, Y);
+  const br = unit(g, 'f_breaker', 0, X + 5, Y, 64, 128); // inside the finished turret's reach + 1
+  br.target = tw.id; br.cd = sec(2);
+  const cmds = tacticsCmds(g, 0, ai);
+  assert.ok(!cmds.some((c) => c.t === 'move' && c.ids.includes(br.id)), `stays: ${JSON.stringify(cmds)}`);
 });
 
 test('Hard Thornkin spreads out within reach of an enemy Cantor (Shatter Tone hurts an area); no Cantor, no spreading', () => {

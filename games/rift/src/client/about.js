@@ -24,7 +24,7 @@ for (const f of FACTION_IDS) {
   for (const t of types.filter((x) => x.kind === 'unit')) {
     const w = t.weapon;
     const bonus = w && w.bonus ? Object.entries(w.bonus).map(([k, v]) => `+${v} ${k}`).join(', ') : '';
-    const atk = w ? `${w.dmg}${bonus ? ` (${bonus})` : ''}${w.splash ? ' splash' : ''}${w.nova ? ' ring' : ''}${w.land ? `, lands after ${(w.land / TPS).toFixed(2).replace(/0$/, '')} s` : ''}${w.zone ? ', brambles' : ''} / ${(w.cd / TPS).toFixed(1)}s · ${w.air && w.ground ? 'ground+air' : w.air ? 'air' : 'ground'}` : '—';
+    const atk = w ? `${w.dmg}${bonus ? ` (${bonus})` : ''}${w.splash ? ' splash' : ''}${w.nova ? ' ring' : ''}${w.land ? `, lands after ${(w.land / TPS).toFixed(2).replace(/0$/, '')} s` : ''}${w.zone ? ', brambles' : ''} / ${(w.cd / TPS).toFixed(1)}s · ${w.air && w.ground ? 'ground+air' : w.air ? 'air' : w.nobld ? 'ground units' : 'ground'}` : '—';
     // a deployed form (Deep Tier M5) is reached from its mobile form, never trained
     const mobile = t.trainable === false ? Object.values(TYPES).find((m) => m.mode && m.mode.to === t.id && m.trainable !== false) : null;
     const prod = Object.values(TYPES).find((b) => b.trains && b.trains.includes(t.id));

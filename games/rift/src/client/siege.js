@@ -86,23 +86,28 @@ const blit = (ctx, c, x, y) => ctx.drawImage(c, Math.round(x - c.width / 2), Mat
 const friendly = (view, owner) => owner === view.seat || !!(view.allies && view.allies.has(owner));
 
 /**
- * The bramble zones the viewer can see (seen(x, y)) or owns: the cached tangle, growing over its first 0.5 s and
- * withering over its last second (globalAlpha), with a dashed rust edge for an enemy's. Drawn on the ground, under
- * the units. Returns how many it drew.
+ * The bramble zones the viewer can see (seen(x, y)) or owns, inside the world box minX..maxY (the view plus its
+ * margin; all when left out): the cached tangle, growing over its first 0.5 s (the full-size sprite drawn smaller, so
+ * a zoom never builds a sprite per growth step) and withering over its last second (globalAlpha), with a dashed rust
+ * edge for an enemy's. Drawn over the structures and under the units. Returns how many it drew.
  */
-export function drawZones(ctx, game, view, S, Sy, z, seen) {
+export function drawZones(ctx, game, view, S, Sy, z, seen, minX = -Infinity, maxX = Infinity, minY = -Infinity, maxY = Infinity) {
   if (!game.zones.length) return 0;
   const tick = game.tick + (view.alpha || 0);
   let n = 0;
   for (const zn of game.zones) {
+    if (zn.x < minX || zn.x > maxX || zn.y < minY || zn.y > maxY) continue;
     if (!friendly(view, zn.owner) && !seen(zn.x, zn.y)) continue;
     const r = (zn.r / TILE) * z;
     const grow = Math.min(1, (tick - zn.t0) / 10), wither = Math.min(1, (zn.until - tick) / 20);
     const a = Math.max(0, Math.min(grow, wither));
     if (a <= 0) continue;
     ctx.globalAlpha = a;
-    const c = brambleSprite(r * (0.7 + 0.3 * grow), zn.id % 3);
-    blit(ctx, c, S(zn.x), Sy(zn.y));
+    const c = brambleSprite(r, zn.id % 3);
+    if (grow < 1) {
+      const k = 0.7 + 0.3 * grow, w = c.width * k, h = c.height * k;
+      ctx.drawImage(c, Math.round(S(zn.x) - w / 2), Math.round(Sy(zn.y) - h / 2), Math.round(w), Math.round(h));
+    } else blit(ctx, c, S(zn.x), Sy(zn.y));
     if (!friendly(view, zn.owner)) blit(ctx, ringSprite(BRAMBLE, r, true, 0), S(zn.x), Sy(zn.y));
     n++;
   }
@@ -110,17 +115,42 @@ export function drawZones(ctx, game, view, S, Sy, z, seen) {
   return n;
 }
 
+const MARK = new Map();
 /**
- * The markers of delayed hits in flight the viewer can see (seen(x, y)) or owns: a ring of the hit's outer radius,
- * dashed for enemy fire and solid for own and allied, and a disc in the shooter's colour that grows from the centre
- * as the hit nears impact. At most MAX_MARKS, the newest first. Returns how many it drew.
+ * A marker ring of radius r px (bucketed to 2 px) in colour col: dashed (enemy fire) or solid, with a dark
+ * under-stroke; bold: a wider stroke and longer dashes for far zoom and small screens (8.4, M6 review). Cached.
  */
-export function drawHits(ctx, game, view, S, Sy, z, seen) {
+export function markSprite(col, r, dashed, bold) {
+  const rb = Math.max(4, Math.round(r / 2) * 2);
+  const key = `${col}:${rb}:${dashed ? 1 : 0}:${bold ? 1 : 0}`;
+  let c = MARK.get(key);
+  if (c) return c;
+  const s = rb * 2 + 12, m = s / 2;
+  c = mk(s, s);
+  const x = c.getContext('2d');
+  x.beginPath(); x.arc(m, m, rb, 0, Math.PI * 2);
+  x.globalAlpha = 0.08; x.fillStyle = col; x.fill(); x.globalAlpha = 1;
+  if (dashed) x.setLineDash(bold ? [Math.max(6, rb / 3), Math.max(4, rb / 6)] : [Math.max(4, rb / 5), Math.max(3, rb / 7)]);
+  x.lineWidth = bold ? 6 : 4; x.strokeStyle = 'rgba(0,0,0,0.6)'; x.stroke();
+  x.lineWidth = bold ? 3.5 : 2; x.strokeStyle = col; x.stroke();
+  if (MARK.size > 200) MARK.clear();
+  MARK.set(key, c);
+  return c;
+}
+
+/**
+ * The markers of delayed hits in flight the viewer can see (seen(x, y)) or owns, inside the world box minX..maxY
+ * (all when left out): a ring of the hit's outer radius, dashed for enemy fire and solid for own and allied (bold:
+ * wider, markSprite), and a disc in the shooter's colour that grows from the centre as the hit nears impact. At most
+ * MAX_MARKS, the newest first. Returns how many it drew.
+ */
+export function drawHits(ctx, game, view, S, Sy, z, seen, bold = false, minX = -Infinity, maxX = Infinity, minY = -Infinity, maxY = Infinity) {
   if (!game.hits.length) return 0;
   const tick = game.tick + (view.alpha || 0);
   let n = 0;
   for (let i = game.hits.length - 1; i >= 0 && n < MAX_MARKS; i--) {
     const h = game.hits[i];
+    if (h.x < minX || h.x > maxX || h.y < minY || h.y > maxY) continue;
     const own = friendly(view, h.owner);
     if (!own && !seen(h.x, h.y)) continue;
     const col = h.owner >= 0 ? game.players[h.owner].color : '#ffffff';
@@ -131,7 +161,7 @@ export function drawHits(ctx, game, view, S, Sy, z, seen) {
     ctx.fillStyle = col;
     ctx.beginPath(); ctx.arc(x, y, Math.max(1, r * p), 0, Math.PI * 2); ctx.fill();
     ctx.globalAlpha = 1;
-    blit(ctx, ringSprite(col, r, !own, 0.08), x, y);
+    blit(ctx, markSprite(col, r, !own, bold), x, y);
     n++;
   }
   return n;

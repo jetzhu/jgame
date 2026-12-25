@@ -45,6 +45,11 @@ Fold (slot 4, key D), siege units on patrol stop to fire and never chase, Normal
 3 and up to three once they have seen your towers (Hard steps out of the markers it sees, keeps its siege units out
 of your towers' reach, spreads its Thornkin near your Cantors, and sends an aimed spell at most every 3 s; a computer
 unfolds a Heliostat only at what it sees), and Full bases build the tier-3 structure and train Breakers and Sowers.
+After the M6 review: a folded Heliostat never shoots at structures, so it no longer walks up to towers by itself; an
+attack order (or a tap) on a structure walks it to just inside the beam's reach and unfolds it there, and an unfolded
+one ordered onto a target out of reach folds, walks back into reach and unfolds again; Defend and Full bases leave
+your Heliostats alone; brambles show over structures; markers are bolder on small screens and at far zoom; Hard no
+longer sends a unit that is walking out to heal back into the fight when it dodges.
 
 **Patrol and Guard** (both tech settings, every faction): select units, press **P** (or the Patrol button; on touch,
 tap it) and click a point; hold Shift (Queue on touch) to add up to 8 points. Patrols walk back and forth or round a

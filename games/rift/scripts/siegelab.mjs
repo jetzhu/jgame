@@ -5,7 +5,9 @@
 //        wins at most 50 % against every army)
 //   node scripts/siegelab.mjs line   [--seeds 1-12]  a tower line: 3 siege units of each faction against 4 towers of
 //        each faction (3 tiles apart) with 2 workers repairing; gate: the line falls in every run, the siege units
-//        never take a tower's fire (all fire from outside its reach), and the time
+//        never take a tower's fire (all fire from outside its reach), and the time. --orders: no computer pass, each
+//        siege unit is given an attack order on the nearest standing tower, as a player would (the Heliostat walks
+//        into reach and unfolds by itself on that order)
 //   node scripts/siegelab.mjs dodge  [--seeds 1-12]  Hard's dodge rate: 3 Breakers (with and without Fast Fuses)
 //        shell a squad of 8 Riflemen, 8 Spitters or 8 Lancers holding its post for 12 s, with a Hard computer's dodge passes;
 //        prints the share of units under a marker at fire time that were outside it when it landed, with dodging on
@@ -74,7 +76,8 @@ if (mode === 'open') {
     console.log(`  ${SIEGE[sf].padEnd(9)} vs ${af.padEnd(5)} army: siege ${wins}-${losses} (${draws} unresolved), ${Math.round((wins * 100) / Math.max(1, wins + losses))} %`);
   }
 } else if (mode === 'line') {
-  console.log('tower line: 3 siege units against 4 towers 3 tiles apart, 2 workers repairing (seconds to break the line; hits taken)');
+  const byOrders = process.argv.includes('--orders');
+  console.log(`tower line${byOrders ? ' by player orders' : ''}: 3 siege units against 4 towers 3 tiles apart, 2 workers repairing (seconds to break the line; hits taken)`);
   for (const sf of Object.keys(SIEGE)) for (const df of Object.keys(TOWER)) {
     const times = [];
     let fell = 0, hurt = 0;
@@ -88,12 +91,20 @@ if (mode === 'open') {
       _test.recount(g);
       const ai = newAi('normal', seed, 0);
       Object.assign(ai.mem, { init: true, mode: 'attack', tx: at(X + 16), ty: at(Y + 5), rx: at(X), ry: at(Y + 5), st: 0, pend: [] });
-      applyCommand(g, 0, { t: 'attack', ids: us.map((e) => e.id), x: at(X + 16), y: at(Y + 5) });
+      // by the computer (an attack-move, Normal's unfolding) or by a player's orders (--orders: every siege unit
+      // ordered onto the nearest standing tower, again whenever its target falls; the Heliostat is never unfolded by
+      // hand, the attack order walks it into reach and unfolds it, M6 review)
+      if (!byOrders) applyCommand(g, 0, { t: 'attack', ids: us.map((e) => e.id), x: at(X + 16), y: at(Y + 5) });
       let t = 0;
       for (; t < sec(120) && !tw.every((x) => x.dead); t++) {
         if (t % 20 === 0) for (const w of ws) if (!w.dead && !w.orders.length) { const d = tw.find((x) => !x.dead && x.hp < TYPES[x.t].hp && !(x.shakeUntil > g.tick)) || tw.find((x) => !x.dead && x.hp < TYPES[x.t].hp); if (d) applyCommand(g, 1, { t: 'repair', ids: [w.id], target: d.id }); }
+        if (byOrders && t % 20 === 0) for (const u of us) {
+          if (u.dead || u.orders.some((o) => o.k === 'attack' && !g.byId.get(o.target)?.dead && g.byId.get(o.target))) continue;
+          const live = tw.filter((x) => !x.dead).sort((a, b) => Math.hypot(a.x - u.x, a.y - u.y) - Math.hypot(b.x - u.x, b.y - u.y) || a.id - b.id);
+          if (live.length) applyCommand(g, 0, { t: 'attack', ids: [u.id], target: live[0].id });
+        }
         step(g);
-        if (t % 10 === 0) utilityOnly(g, 0, ai, (c) => applyCommand(g, 0, c)); // the Heliostat unfolds as Normal does
+        if (!byOrders && t % 10 === 0) utilityOnly(g, 0, ai, (c) => applyCommand(g, 0, c)); // the Heliostat unfolds as Normal does
       }
       if (tw.every((x) => x.dead)) { fell++; times.push(t / TPS); }
       if (us.some((u) => u.dead || u.hp + (u.sh || 0) < TYPES[u.t].hp + (TYPES[u.t].shields || 0))) hurt++;

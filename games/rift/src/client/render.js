@@ -17,6 +17,7 @@ import { govBadge, govCog } from './govart.js';
 import { govState } from './govview.js';
 import { drawStatuses, drawCasts, drawAim, ringSprite, ENERGY_BAR } from './casting.js';
 import { drawZones, drawHits } from './siege.js';
+import { input } from './input-mode.js';
 export { shade, iconURL, actionIconURL };
 
 // Terrain chunks are built in idle time in PIECE x PIECE tile pieces. A chunk needed on screen before that is shown
@@ -241,8 +242,6 @@ export class Renderer {
     const vis = view.vision;
     const visibleAt = (x, y) => view.showAll || vis.visibleAt(x, y);
     const a = view.alpha;
-    // Deep Tier siege (siege.js, M6): brambles on the ground under everything that stands on it
-    if (game.zones.length) drawZones(ctx, game, view, S, Sy, z, visibleAt);
     const margin = 3 * TILE;
     const minX = cx * TILE - margin, maxX = (cx + tilesW) * TILE + margin, minY = cy * TILE - margin, maxY = (cy + tilesH) * TILE + margin;
 
@@ -344,7 +343,16 @@ export class Renderer {
     for (const [e, x, y] of ground.concat(air)) if (!this.inOwnStructure(e)) ringOf(e, x, y);
     // ground layer (resources & buildings first, then units)
     ground.sort((p, q) => (TYPES[q[0].t].kind === 'unit' ? 0 : 1) - (TYPES[p[0].t].kind === 'unit' ? 0 : 1) || p[2] - q[2]);
-    for (const [e, x, y] of ground) this.drawEntity(ctx, e, S(x), Sy(y), z, now);
+    // Deep Tier siege (siege.js, M6): brambles over the structures (a patch on a tower would hide under its sprite)
+    // and under the units that stand in them
+    let zonesAt = game.zones.length ? ground.findIndex((g) => TYPES[g[0].t].kind === 'unit') : -2;
+    if (zonesAt === -1) zonesAt = ground.length;
+    for (let i = 0; i < ground.length; i++) {
+      if (i === zonesAt) drawZones(ctx, game, view, S, Sy, z, visibleAt, minX, maxX, minY, maxY);
+      const [e, x, y] = ground[i];
+      this.drawEntity(ctx, e, S(x), Sy(y), z, now);
+    }
+    if (zonesAt === ground.length) drawZones(ctx, game, view, S, Sy, z, visibleAt, minX, maxX, minY, maxY);
     for (const [e, x, y] of ground) if (this.inOwnStructure(e)) ringOf(e, x, y);
     // ground effects, then ambient effects on visible entities (smoke/fire on damaged structures, ...)
     this.effects.draw(ctx, S, Sy, z, now, false, game.players);
@@ -359,8 +367,6 @@ export class Renderer {
     // games never have them, so they skip the pass
     if (game.tech === 'deep') {
       this.castStat = { statuses: drawStatuses(ctx, all, game, S, Sy, zu, far, z * 0.5), ...drawCasts(ctx, game, all, view, S, Sy, z, visibleAt) };
-      // the markers of delayed hits in flight (siege.js, M6), over the units so a crowd cannot hide them
-      if (game.hits.length) this.castStat.marks = drawHits(ctx, game, view, S, Sy, z, visibleAt);
     }
     // health bars
     for (const [e, x, y] of all) {
@@ -370,6 +376,9 @@ export class Renderer {
       if (show) this.drawBars(ctx, e, T, S(x), Sy(y) - (T.air ? z * 0.5 : 0), z);
       if (e.salv) this.drawSalvage(ctx, e, T, S(x), Sy(y), z);
     }
+    // the markers of delayed hits in flight (siege.js, M6), over the units, selection rings and health bars so a
+    // crowd cannot hide them; a bolder stroke at far zoom and with the touch UI (a small screen)
+    if (game.tech === 'deep' && game.hits.length) this.castStat.marks = drawHits(ctx, game, view, S, Sy, z, visibleAt, far || z / dpr < 30 || input.touchUI, minX, maxX, minY, maxY);
     // Base Autonomy marks: their own pass, only while some seat has a governed base (every tag needs one), so the
     // bar loop above stays as it was for games without Autonomy
     if (game.players.some((p) => p.govs)) {

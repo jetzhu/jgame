@@ -513,9 +513,13 @@ Touch has no hover cursor, so the confirmation must come after the tap:
   "Unfold" while any selected Heliostat is folded, else "Fold"; a hold shows what unfolding does ("stands still and
   opens its mirrors in 3 s. Unfolded, it beams one target from 4 to 11 tiles, hardest against structures. It cannot
   move; a move order folds it first") and the unfolded reach. A Heliostat never unfolds by itself (unlike the
-  Jackrig's anchoring) and stays folded on patrol. Checked on a phone (both orientations) and an iPad by the e2e
-  steps "touch: siege ...". A selected siege unit shows its dead zone (minimum range) as a dashed inner ring; enemy
-  shells and pods in flight show dashed markers and brambles a rust tangle on every layout, also at far zoom.
+  Jackrig's anchoring) and stays folded on patrol. A tap on an enemy structure reads as an order for selected
+  Heliostats (folded, their glint never hits a structure, but the attack is taken): they walk to just inside the
+  beam's reach and unfold there, as a tap on a flyer does for the Jackrig (M6 review). Checked on a phone (both
+  orientations) and an iPad by the e2e steps "touch: siege ...", which also tap an enemy turret. A selected siege
+  unit shows its dead zone (minimum range) as a dashed inner ring; enemy shells and pods in flight show dashed
+  markers (with a wider stroke under the touch UI and at far zoom) and brambles a rust tangle, drawn over structures,
+  on every layout, also at far zoom.
 - **No hold with a mode armed** (2.3), so a careful finger that rests on the target still gives one order on release.
 - **Queue is always visible.** While Queue is on and no mode is armed, the mode bar reads "Queue on: orders line
   up" with ✕ (which turns Queue off). While a mode is armed with Queue on, the mode bar adds "· Queue". The rail
