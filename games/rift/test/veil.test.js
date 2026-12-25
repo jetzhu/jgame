@@ -10,6 +10,7 @@ import { LIE, VEIL, lieType, hiddenFrom, seenBy, lyingLow, detectReach, auraOf, 
 import { _aiTest, newAi, think } from '../src/sim/ai.js';
 import { _govTest, seenRefresh } from '../src/sim/gov.js';
 import { _autoTest } from '../src/sim/auto.js';
+import { anchorThreats } from '../src/sim/abilities.js';
 import { pulseDots } from '../src/sim/game.js';
 import { TILE, TPS, sec, tiles } from '../src/sim/math.js';
 import { LocalSession } from '../src/client/session.js';
@@ -300,6 +301,52 @@ test("the computer's think (unit tactics, worker defence, threat and casts), an 
   }
 });
 
+test("a unit's own threat checks leave an undetected hidden unit out: the Engineer's repair, the Jackrig's anchor and pack, the Rootmaw's Shed Thorns trigger", () => {
+  // the Engineer (auto.js threatened): a hidden Rifleman within the repair radius of a damaged depot holds nothing
+  // back; detected, it does
+  {
+    const { g, X, Y } = lab(['thorn', 'forge']);
+    const r = hider(g, 't_spitter', X, Y, { muzzled: true });
+    const dep = building(g, 'f_supply', 1, X + 4, Y - 1); dep.hp = 50;
+    const eng = unit(g, 'f_worker', 1, X + 7, Y);
+    r.seen = 0;
+    assert.equal(_autoTest.threatened(g, eng, dep), false, 'hidden: no threat');
+    r.seen = teamBits(g, 1);
+    assert.equal(_autoTest.threatened(g, eng, dep), true, 'detected: a threat');
+  }
+  // the Jackrig (abilities.js anchorThreats): an armed ground unit within 5 tiles packs an anchored one
+  {
+    const { g, X, Y } = lab(['forge', 'forge']);
+    const r = hider(g, 'f_rifle', X, Y, { muzzled: true });
+    const jr = unit(g, 'f_outrig', 1, X + 4, Y);
+    r.seen = 0;
+    assert.equal(anchorThreats(g, jr)[1], false, 'hidden: no ground threat');
+    r.seen = teamBits(g, 1);
+    assert.equal(anchorThreats(g, jr)[1], true, 'detected: a ground threat');
+  }
+  // the Rootmaw's Shed Thorns (4 enemy ground units within 2.5 tiles cast it by itself): four hidden Riflemen do not
+  // trigger it (the blast would still hit them), four detected ones do. The Rootmaw is made first, so its automatic
+  // step runs before the Riflemen's scan in each tick, and their bits are cleared after each tick
+  for (const detected of [false, true]) {
+    const { g, X, Y } = lab(['forge', 'thorn']);
+    const rm = unit(g, 't_rootmaw', 1, X + 20, Y);
+    const rs = [[0, 0], [0, 1], [1, 0], [1, 1]].map(([dx, dy]) => unit(g, 'f_rifle', 0, X + dx, Y + dy));
+    cmd(g, 0, { t: 'hold', ids: rs.map((e) => e.id) });
+    for (const e of rs) e.cd = 1e9;
+    run(g, HIDE);
+    assert.ok(rs.every((e) => e.veil), 'all four hidden');
+    rm.x = at(X + 3); rm.y = at(Y); rm.px = rm.x; rm.py = rm.y;
+    _test.recount(g);
+    let cast = false;
+    for (let i = 0; i < 2 * VEIL.every; i++) {
+      for (const e of rs) { e.seen = detected ? teamBits(g, 1) : 0; e.cd = 1e9; }
+      step(g);
+      if (rm.orders.some((o) => o.k === 'cast' && o.ab === 'shed')) cast = true;
+    }
+    assert.equal(cast, detected, detected ? 'detected: it sheds' : 'hidden: no trigger');
+  }
+});
+
 // ---------------------------------------------------------------- determinism, resume
 
 test('a Deep Tier fight with units lying low replays identically, keeps integer state, and the hash covers the hiding fields', () => {
@@ -392,7 +439,7 @@ test("Normal and Hard answer an ambush by units lying low: a support caster firs
   }
 });
 
-test('a Defend base answers an ambush by units lying low (4.5): the second tower at once and a support caster first in its next production, from base funds', () => {
+for (const [lv, name] of [[2, 'Defend'], [3, 'Full']]) test(`a ${name} base answers an ambush by units lying low (4.5): the second tower at once and a support caster first in its next production, from base funds`, () => {
   const g = createGame({ seed: 1, map: 'duel', tech: 'deep', players: [{ name: 'P0', faction: 'forge' }, { name: 'P1', faction: 'forge' }] });
   g.rethrow = true;
   const s = g.map.starts[0];
@@ -406,19 +453,23 @@ test('a Defend base answers an ambush by units lying low (4.5): the second tower
   const ores = g.ents.filter((e) => e.t === 'ore' && Math.abs(e.x - h.x) < tiles(9) && Math.abs(e.y - h.y) < tiles(9));
   ws.slice(0, 12).forEach((w, i) => applyCommand(g, 0, { t: 'gather', ids: [w.id], target: ores[i % ores.length].id }));
   g.players[0].ore = 4000; g.players[0].flux = 1000;
-  applyCommand(g, 0, { t: 'auto', ids: [h.id], lv: 2 });
+  applyCommand(g, 0, { t: 'auto', ids: [h.id], lv });
   applyCommand(g, 0, { t: 'fund', ids: [h.id], ore: 1500, flux: 300 });
   const towers = () => g.ents.filter((e) => !e.dead && e.gov === h.id && TYPES[e.t].tags.includes('tower')).length;
   run(g, 4 * 60 * TPS, () => towers() >= 1 && h.gov.gs >= 10);
   assert.equal(towers(), 1, 'one tower before the ambush');
   assert.ok(!h.gov.mem.amb && !h.gov.hit, 'no ambush, nothing written');
   // two Riflemen of seat 1 lie low 14 tiles from the base's hub (outside its area), then open fire on one of its workers
+  // (they hide farther out and are put there hidden: a Full garrison hunts them down while they wait 5 s in sight)
   const away = [Math.sign(32 * TILE - h.x) || 1, Math.sign(32 * TILE - h.y) || 1];
-  const rs = [0, 1].map((i) => _test.spawnUnit(g, 'f_rifle', 1, h.x + away[0] * tiles(10), h.y + away[1] * tiles(10) + tiles(i)));
+  const rs = [0, 1].map((i) => _test.spawnUnit(g, 'f_rifle', 1, h.x + away[0] * tiles(18), h.y + away[1] * tiles(18) + tiles(i)));
   _test.recount(g);
   applyCommand(g, 1, { t: 'hold', ids: rs.map((e) => e.id) });
   rs.forEach((e) => { e.cd = 1e9; });
   run(g, HIDE);
+  assert.ok(rs.every((e) => !e.dead && e.veil), 'both lie low');
+  rs.forEach((e, i) => { e.x = e.px = h.x + away[0] * tiles(10); e.y = e.py = h.y + away[1] * tiles(10) + tiles(i); });
+  _test.recount(g);
   rs.forEach((e) => { e.cd = 0; e.seen = 0; });
   const w = g.ents.find((e) => e.owner === 0 && e.gov === h.id && e.t === 'f_worker' && !e.inside);
   w.x = rs[0].x - away[0] * tiles(4); w.y = rs[0].y; w.orders.length = 0;

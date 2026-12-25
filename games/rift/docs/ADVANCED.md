@@ -1954,7 +1954,10 @@ host that is several hours per run. Budget 2-4 runs per content milestone.
   expansion against Easy and Normal) passes 72 of 72 (the computer never loses; Easy never answers; Normal answers 33
   of 36 ambushes, the other 3 games ended first), with the computer winning 67 of 72 against 66 of 72 in the same
   runs without hiding; raid and Full labs as before; the stress clash with 40-90 units per seat on Hold +7 to +9 %
-  CPU against the same units on a Hold that never hides (gate 15 %).
+  CPU against the same units on a Hold that never hides (gate 15 %). A completeness pass the same day added the
+  Jackrig's anchor check, the Shed Thorns trigger and the heal effects to the sites that respect hiding, a Full-base
+  ambush test and the full e2e run (76 steps); every gate above re-run on the final code with the same results
+  (`npm test` 938 of 938).
 - **The Deep Tier plan is complete apart from Chapter 2** of the campaign (`docs/CHAPTER2.md`, which replaces M8).
   Optional later work stays in the last row of the table and `BACKLOG.md`.
 

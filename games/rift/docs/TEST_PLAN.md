@@ -1276,6 +1276,18 @@ H1, `BALANCE.md` 19). Recorded before the first change on `3666fdd` and compared
   1.52, battle 8.91 → 9.06, far 3.63 → 3.09, teams-far 13.49 → 13.93, casters 1.10 → 0.90, siege 0.68 → 0.62,
   pinnacles 0.74 → 0.71 ms per frame); the new `veil` 0.49, `veil-far` 3.49, `veil-live` 0.76 (a player's view:
   shimmers, dimmed units with the eye mark, the reveal ring; `shots.mjs` waits only for the explored terrain there).
+- **Completeness pass (2026-12-25, after `50d3cc5`).** Three sites the first build missed: the Jackrig's
+  `anchorThreats` (anchor and pack) and the Shed Thorns trigger (`autoSelf`) counted an undetected hidden enemy (the
+  blast itself still hits it), and the effects drew a Weld or Refrain beam from or onto a hidden enemy (automatic
+  heals do not reveal; `veilview.js veilEvents` now filters them in `play.js`). New tests: "a unit's own threat
+  checks ..." (Engineer threatened, now proving both states; Jackrig; Rootmaw; it fails on `50d3cc5`), the Defend
+  ambush test also run for a **Full** base, and `veilEvents` in `veilview.test.js`. **`npm test` 938 of 938.** The
+  full **e2e** (76 steps, mouse, phone and iPad) passes on the final build (the first build ran 24 of them). Re-run
+  on the final code: the 362 Classic `aimatch --hash` games, the 26 Chapter 1 battles, `campaignsim odds` and the 288
+  computer-only Deep Tier games are byte-identical to `3666fdd`; `lielab.mjs` (72 games) prints the same lines;
+  raid lab (Deep Tier) and the Full labs (cap, fair, abuse vs Hard and Normal, never) print the same lines as
+  before. Stress and `npm run shots` were not re-run (two integer checks on scans that test `veil` first; no
+  render change).
 
 ## Manual checklist (before a release with UI changes)
 

@@ -103,7 +103,7 @@ function drop(game, e) {
   e.veil = 0; e.seen = 0; e.stillSince = 0;
 }
 
-/** e fired or cast (game.js fire, abilities.js castStep): seen at once, quiet again from the next tick */
+/** e fired (game.js fire; a cast in front of the Hold reveals through veilStep): seen at once, quiet again from the next tick */
 export function veilAct(game, e) { quiet(game, e, game.tick + 1); }
 
 /**

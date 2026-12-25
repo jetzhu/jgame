@@ -5,6 +5,7 @@
 // The numbers live in ABILITIES (data.js); this file holds the rules. game.js hands its internals over once (bindAbilities).
 import { ABILITIES, TYPES } from './data.js';
 import { TPS, TILE, tiles, sec, isqrt, dist2 } from './math.js';
+import { hiddenFrom } from './veil.js';
 
 const secsLeft = (ticks) => Math.max(1, Math.ceil(ticks / TPS));
 /** ticks between two looks of an automatic ability or an aura (staggered by id), and the life of an aura's status */
@@ -245,6 +246,7 @@ export function anchorThreats(game, e) {
   const R = D.weapon ? D.weapon.range : 0;
   K.forNear(game, e.x, e.y, ANCHOR_AIR, (o) => {
     if ((reach && ground) || o.dead || !o.orders || o.inside || !K.enemies(game, e.owner, o.owner)) return;
+    if (o.veil && hiddenFrom(o, e.owner)) return; // lying low, not detected by the team (H1)
     const T = TYPES[o.t];
     if (!T.weapon || T.tags.includes('worker')) return;
     const g = K.gap(e, o);
@@ -383,6 +385,7 @@ function autoSelf(game, e, A) {
   let n = 0;
   K.forNear(game, e.x, e.y, A.radius + TILE, (o) => {
     if (o.dead || !o.orders || o.inside || o.owner < 0 || TYPES[o.t].air || !K.enemies(game, e.owner, o.owner)) return;
+    if (o.veil && hiddenFrom(o, e.owner)) return; // lying low, not detected (H1): no trigger (the blast still hits it)
     if (K.gap(e, o) <= A.radius) n++;
   });
   if (n >= A.trigger) e.orders.unshift({ k: 'cast', ab: A.id, x: 0, y: 0, auto: 1 });

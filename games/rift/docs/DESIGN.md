@@ -429,14 +429,16 @@ of hiding, for the reveal ring and the computer's ambush check). `veilStep` (in 
 drops tracking when the unit has no Hold left, its seat gets a computer, or a non-Hold order comes in front (except a
 cast queued in front of Hold, which reveals it while it runs); every 10 ticks, staggered by id, a hit since
 `stillSince` restarts the quiet (lazily, from `lastHit`), and after `VEIL.still` (5 s) the unit hides and its `seen`
-is rebuilt from one `forNear` of 10 tiles: each enemy entity (not inside) within its detection reach (`detectReach`:
-the caster's detector aura 8, a finished tower 9, a finished main building 8, anything else 3; the fog's tile circle)
-sets its team's bits. Firing (`fire`, `veilAct`) reveals at once; moving drops tracking (a separation push is not a
+is rebuilt (`detectedBy`): each enemy entity (not inside) within its detection reach (`detectReach`: the caster's
+detector aura 8, a finished tower 9, a finished main building 8, anything else 3; the fog's tile circle) sets its
+team's bits. The scan is one 4-tile `forNear` for contact plus a list of the entities that detect farther (finished
+towers and main buildings, the casters), made once per tick in id order (`detectors`, not hashed). Firing (`fire`, `veilAct`) reveals at once; moving drops tracking (a separation push is not a
 move). `hiddenFrom(t, seat)` = `t.veil && !(t.seen & 1 << seat) && t.lastHit < t.veil` (a hit reveals at once without
 a write in the damage path). Targeting checks: `canHit` (so `acquire`, attack orders, patrol and guard), `towerFire`
 (current target and scan), the `attack` command (refused) and `smart` (a move instead), `pulseDots`, `auto.js
-threatened`, the computer's `scan`, `tactics` (nearby), `seenBySeat` (casts, powers, Heliostat view), and the
-governors' `enemiesAt`, `seenRefresh` and `threats`. Splash and area spells are unchanged (they hit hidden units).
+threatened`, the Jackrig's `anchorThreats` (anchor and pack), the Shed Thorns trigger (`autoSelf`), the computer's
+`scan` (so `workerDefense` and its threat point), `tactics` (nearby), `seenBySeat` (casts, powers, Heliostat view), and
+the governors' `enemiesAt`, `seenRefresh` and `threats`. Splash and area spells are unchanged (they hit hidden units).
 Detector auras are passive abilities (`lamp`, `fronds`, `pitch`; effect `detect`, range 8) on the three casters.
 **The answer to an ambush** (Normal and Hard; Defend and Full bases, `gov.js`): `ambushAt` finds a unit or structure
 of the seat hit within 2 s with an enemy `LIE` unit within 10 tiles that is hidden from the seat or out of hiding for
@@ -447,7 +449,8 @@ missing requirement), and a governor sets `g.hit` (Defend's second tower). It ne
 bits; Easy never answers. A game where nobody lies low writes none of this, so every Classic and every computer-only
 Deep Tier hash is unchanged. Client (`src/client/veilview.js` texts and the reveal watch, `veilart.js` cached
 sprites): one `seenBy(game, e, seat)` (render, `isVisibleEnt` for picking, hover and range rings, the minimap, the
-selection prune, `castAim`, the campaign director's sightings); the shimmer (a hidden enemy in a lit tile, its card
+selection prune, `castAim`, the campaign director's sightings, `veilEvents`: no Weld or Refrain effect from or onto
+a hidden enemy, since automatic heals do not reveal); the shimmer (a hidden enemy in a lit tile, its card
 on hover or a touch hold, `pickShimmer`), the dashed ring for 2 s (`revealed`), own hidden units at 50 % alpha with
 the eye mark, the card lines (`veilLine`, `detectLine`), the Hold tooltip line and the one-time tip (`rift.veil.v1`).
 

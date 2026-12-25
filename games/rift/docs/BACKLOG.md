@@ -39,6 +39,10 @@ Open points from M0-M7, H1 and A1-A4:
 - **H1, found by the lab (older than H1): "Not enough supply" errors from the computer** after an enemy destroys a
   supply structure and its used supply passes the new cap (the worker or unit training is tried every think). It is
   harmless (refused commands) and also possible in Classic, so it was left alone to keep every hash.
+- **H1: detection reach is told, not drawn.** The card lines say "Reveals units lying low within 9 tiles" (towers),
+  8 (main buildings) and the casters' trait lines say 8, but no ring shows that reach (the range rings show weapon
+  reach and sight). A faint detection ring on the Alt/Rings view for your towers, main buildings and casters would
+  help a player place pickets and detectors; it needs a `ranges.js` layer and a menu entry.
 - **H1: the Rift Pulse shows no dot for a unit lying low** (`pulseDots` asks `hiddenFrom`). If players expect the
   pulse to reveal everything, make it a timed detection instead (it would then be the "timed reveal" of 4.3, still
   design-only).

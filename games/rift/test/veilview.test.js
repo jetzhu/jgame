@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { createGame, applyCommand, step, _test } from '../src/sim/game.js';
 import { TILE, TPS } from '../src/sim/math.js';
 import { VEIL } from '../src/sim/veil.js';
-import { veilLine, detectLine, tipText, holdTip, loadVeilPrefs, saveVeilPrefs, VEIL_KEY, revealed, SHIMMER_TEXT, shimmerAlpha } from '../src/client/veilview.js';
+import { veilLine, detectLine, tipText, holdTip, loadVeilPrefs, saveVeilPrefs, VEIL_KEY, revealed, SHIMMER_TEXT, shimmerAlpha, veilEvents } from '../src/client/veilview.js';
 
 const game = (tech = 'deep') => {
   const g = createGame({ seed: 4, map: 'winds', tech, players: [{ name: 'A', faction: 'forge', team: 0 }, { name: 'B', faction: 'thorn', team: 1 }, { name: 'C', faction: 'lumen', team: 0 }] });
@@ -86,4 +86,26 @@ test('the reveal watch: an enemy turning from hidden to seen in a lit tile gives
   revealed(g, 0, [], lit, st);
   assert.equal(st.size, 0);
   void TPS;
+});
+
+test("the effects never draw an automatic heal from or onto an enemy hidden from the seat; its own side's and a detected one's still show", () => {
+  const g = game();
+  const sp = _test.spawnUnit(g, 't_spitter', 1, 30 * TILE, 30 * TILE), gr = _test.spawnUnit(g, 't_grafter', 1, 31 * TILE, 30 * TILE);
+  const fit = _test.spawnUnit(g, 'f_fitter', 0, 40 * TILE, 30 * TILE), rf = _test.spawnUnit(g, 'f_rifle', 0, 41 * TILE, 30 * TILE);
+  _test.recount(g);
+  applyCommand(g, 1, { t: 'hold', ids: [sp.id, gr.id] }); // (all on Hold: nobody walks into a fight)
+  applyCommand(g, 0, { t: 'hold', ids: [fit.id, rf.id] });
+  sp.cd = 1e9; fit.cd = 1e9;
+  run(g, VEIL.still + VEIL.every + 1);
+  sp.seen = 0; fit.seen = 0;
+  assert.ok(sp.veil && fit.veil);
+  const onto = { k: 'heal', ab: 'weld', id: gr.id, tid: sp.id, owner: 1 }; // (a test event: a heal onto the hidden Spitter)
+  const from = { k: 'heal', ab: 'weld', id: fit.id, tid: rf.id, owner: 0 }; // from the hidden Fitter
+  const shot = { k: 'shot', id: gr.id, tid: rf.id };
+  const evs = [onto, from, shot];
+  assert.deepEqual(veilEvents(g, 0, evs), [from, shot], 'seat 0: the heal onto the hidden enemy is left out, its own Fitter shows');
+  assert.deepEqual(veilEvents(g, 1, evs), [onto, shot], 'seat 1: the reverse');
+  assert.deepEqual(veilEvents(g, 2, evs), [from, shot], "seat 2 (seat 0's ally) as seat 0");
+  sp.seen = 0b101; // detected by seat 0's team
+  assert.equal(veilEvents(g, 0, evs), evs, 'detected: everything, the same array');
 });

@@ -80,5 +80,16 @@ export function revealed(game, seat, ents, visibleAt, state) {
   return out;
 }
 
+/**
+ * The events this seat's effects may draw (H1): an automatic heal (Weld, Refrain: they do not reveal) whose healer or
+ * target is an enemy hidden from the seat is left out, or its beam would point at the hidden unit. Returns `evs` itself
+ * when nothing is dropped (the common case: no allocation).
+ */
+export function veilEvents(game, seat, evs) {
+  const hid = (id) => { const e = id ? game.byId.get(id) : null; return !!e && !!e.veil && !seenBy(game, e, seat); };
+  const drop = (ev) => ev.k === 'heal' && (hid(ev.id) || hid(ev.tid));
+  return evs.some(drop) ? evs.filter((ev) => !drop(ev)) : evs;
+}
+
 /** a unit's shimmer flicker (0..1) at time `now` (ms): a slow pulse offset by id, so a group does not blink at once */
 export const shimmerAlpha = (id, now) => 0.26 + 0.1 * Math.sin(now / 420 + id * 1.7);
