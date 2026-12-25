@@ -676,7 +676,7 @@ function structures(ctx) {
 
   // tier 3 (docs/ADVANCED.md 7.1, 7.2): the faction's tier-3 structure, once (again if it is lost)
   if (ctx.tier >= 3 && f.t3 && !S.count[f.t3] && hasTech(game, ctx.seat, TYPES[f.t3].req) && t3Time(ctx)) build(ctx, f.t3, null, null, 't3');
-  // the pinnacle's producer (M7: the Skyloom for the Lodestar), once, from a minute before lv.capAt, when the seat
+  // the pinnacle's producer (M7: the Skyloom for the Gloriole), once, from a minute before lv.capAt, when the seat
   // has none and could train the pinnacle there (the Crane Hall is the tier-3 structure; the Bone Pit is built early)
   const cap = ctx.fx.cap;
   if (cap && ctx.tier >= 3 && lv.capAt >= 0 && game.tick >= lv.capAt - sec(60) && hasTech(game, ctx.seat, TYPES[cap].req)) {
@@ -742,7 +742,9 @@ function pickProducer(ctx) {
   for (const u in w) {
     if (w[u] <= 0 || !usable(ctx, u)) continue;
     for (const p of producers(u)) {
-      if (!hasTech(game, seat, TYPES[p].req)) continue;
+      // the Crane Hall (capProd) is built by the pinnacle's own line, never as a producer (M7 review: no producer
+      // guard counts it, so a second one could be ordered)
+      if (F[p].capProd || !hasTech(game, seat, TYPES[p].req)) continue;
       let sum = 0, fluxy = false;
       for (const v of TYPES[p].trains) if (w[v] > 0 && usable(ctx, v)) { sum += w[v]; if (TYPES[v].cost.flux >= 75) fluxy = true; }
       if (fluxy && ctx.pl.flux >= 350) sum *= 2; // banked flux: more structures for flux-heavy units
@@ -1065,21 +1067,32 @@ function trainArmy(ctx) {
     // (M7) a wanted pinnacle goes first: weight 30 never beat the line units at a shared producer (Bone Pit,
     // Skyloom), so Hard Thornkin and Lumen trained one in 17 and 5 % of their games over 14 minutes; short of ore,
     // the computer saves for it (below)
-    const capU = ctx.fx.cap && w[ctx.fx.cap] > 0 ? ctx.fx.cap : '';
+    let capU = ctx.fx.cap && w[ctx.fx.cap] > 0 ? ctx.fx.cap : '';
     // (M7 completeness pass) a computer that has seen 2 or more enemy towers and has no siege unit takes its first
     // one ahead of the line units too (BACKLOG's "first siege unit ahead"): at weight 30 it could lose to them at a
     // shared producer for the rest of the game (the siege-use gate, BALANCE.md 18.1)
-    const sgU = !lv.layers && ctx.fx.siege && w[ctx.fx.siege] > 0 && !(S.sup[ctx.fx.siege] || 0) && (ctx.m.tws || []).length >= 2 ? ctx.fx.siege : '';
+    let sgU = !lv.layers && ctx.fx.siege && w[ctx.fx.siege] > 0 && !(S.sup[ctx.fx.siege] || 0) && (ctx.m.tws || []).length >= 2 ? ctx.fx.siege : '';
+    // (M7 review) so does the first utility unit once it has work (utilWeight: enemy flyers for the Jackrig and the
+    // Burrback, light melee for the Carillon): at weight 30 it lost to the line units at a shared producer, and Hard
+    // Forge trained no Jackrig in the rule-picked deep-roster games against flyers
+    let utU = !lv.layers && ctx.fx.util && w[ctx.fx.util] > 0 && !(S.sup[ctx.fx.util] || 0) ? ctx.fx.util : '';
     while (cands.length) {
       let bi = 0, bs = 0;
       for (let i = 0; i < cands.length; i++) {
         const u = cands[i][1];
-        const s = (first && first.has(u)) || u === capU || u === sgU ? FULL_FIRST : w[u] * (S.armySup + 10) - 100 * (S.sup[u] || 0);
+        const s = (first && first.has(u)) || u === capU || u === sgU || u === utU ? FULL_FIRST : w[u] * (S.armySup + 10) - 100 * (S.sup[u] || 0);
         if (i === 0 || s > bs) { bi = i; bs = s; }
       }
       const [p, u] = cands[bi];
       const T = TYPES[u];
-      if (pl.supply + T.supply > pl.supplyCap) return;
+      if (pl.supply + T.supply > pl.supplyCap) {
+        // (M7 review) a pinnacle, first siege or first utility unit that does not fit drops out and the rest still train: the
+        // return stopped all army training at 193-199 of 200 supply while a second pinnacle was wanted
+        if (u !== capU && u !== sgU && u !== utU) return;
+        for (let i = cands.length - 1; i >= 0; i--) if (cands[i][1] === u) cands.splice(i, 1);
+        if (u === capU) capU = ''; else if (u === sgU) sgU = ''; else utU = '';
+        continue;
+      }
       const ore = pl.ore - res.ore, flux = pl.flux - res.flux;
       if (ore >= T.cost.ore && flux >= T.cost.flux) {
         const before = p.queue.length;
@@ -1537,7 +1550,7 @@ function helioMode(ctx, u, hz, up, down) {
 
 // ---------------------------------------------------------------- pinnacles (Deep Tier M7)
 //
-// docs/ADVANCED.md 3.11, 7.1, 7.2. One pinnacle per faction (FX[f].cap: Dockbarge, Rootmaw, Lodestar), trained by a
+// docs/ADVANCED.md 3.11, 7.1, 7.2. One pinnacle per faction (FX[f].cap: Dockbarge, Rootmaw, Gloriole), trained by a
 // computer playing tier 3 from lv.capAt on (Normal 12:00, Hard 11:00): one per CAP_PER army supply, the pinnacle's
 // own supply counted in (the first at 22 army supply; queued units count), within the per-player limit (2; 1 with 5
 // or more players: usable); it goes first in trainArmy, and the seat builds the pinnacle's producer a minute before
@@ -1574,7 +1587,7 @@ for (const [id, T] of Object.entries(TYPES)) {
 }
 
 /** a power's value at point (x, y) for the seat: [units hit, structures hit, Hard's score], counting only what it sees */
-function powerAt(ctx, A, x, y, vis, light) {
+function powerAt(ctx, A, x, y, vis, light, c) {
   const { game, seat } = ctx;
   let n = 0, b = 0, score = 0;
   const ground = A.who === 'enemyGround' || A.who === 'enemyGroundAll';
@@ -1582,7 +1595,9 @@ function powerAt(ctx, A, x, y, vis, light) {
     if (o.dead || o.owner < 0 || o.inside || game.players[o.owner].team === game.players[seat].team) return;
     const T = TYPES[o.t];
     if (T.kind === 'resource' || (ground && T.air)) return;
-    if (isqrt(dist2(o.x, o.y, x, y)) - (T.size ? T.size[0] * TILE / 2 : T.radius) > A.radius) return;
+    // a self power (caster c) hits by edge gap, as the sim's aroundVictims does (M7 review: the centre distance left
+    // out a tile of the Gloriole's reach); a point power by the distance from its point minus the victim's size
+    if (c ? gap(c, o) > A.radius : isqrt(dist2(o.x, o.y, x, y)) - (T.size ? T.size[0] * TILE / 2 : T.radius) > A.radius) return;
     if (!seenBySeat(ctx, o, vis)) return;
     if (T.kind === 'building') { if (A.who === 'enemyGroundAll') { b++; score += F[o.t].value >> 1; } return; }
     const wk = F[o.t].worker;
@@ -1608,10 +1623,17 @@ function powers(ctx) {
     const A = ABILITIES[ab];
     if (A.kind === 'self') {
       const T = TYPES[c.t];
-      const [n, , score] = powerAt(ctx, A, c.x, c.y, vis, A.effect.k === 'flare');
+      const [n, , score] = powerAt(ctx, A, c.x, c.y, vis, A.effect.k === 'flare', c);
       let go;
-      if (A.effect.k === 'flare') go = hard ? score >= 250 : powerLight(ctx, A, c, vis) >= 300;
-      else go = hard ? n >= 2 || (n >= 1 && c.hp * 2 < T.hp) : n >= 2;
+      if (A.effect.k === 'flare') {
+        go = hard ? score >= 250 : powerLight(ctx, A, c, vis) >= 300;
+        // (M7 review) Hard closes in on a seen clump just out of the Flare's reach: the Gloriole fights from 7 tiles,
+        // so the 3-tile Flare almost never had a target (4 casts in 576 Hard Lumen seat-games)
+        if (!go && hard) {
+          const p = flareStep(ctx, A, c, vis);
+          if (p) ctx.issue({ t: 'move', ids: [c.id], x: p[0], y: p[1] });
+        }
+      } else go = hard ? n >= 2 || (n >= 1 && c.hp * 2 < T.hp) : n >= 2;
       if (go) ctx.issue({ t: 'cast', ids: [c.id], ab });
       continue;
     }
@@ -1634,6 +1656,23 @@ function powers(ctx) {
     claimed.push([best.x, best.y]);
     ctx.issue({ t: 'cast', ids: [c.id], ab, x: best.x, y: best.y });
   }
+}
+/** how far past the Flare's reach Hard looks for a clump to close in on (flareStep) */
+const FLARE_STEP = 2 * TILE;
+/** Hard's Flare approach: with Hard's Flare score (powerAt's light weighting) of 250 or more among the seen enemy
+ *  units within FLARE_STEP past the Flare's reach, the point to move to (their score-weighted centre); else null */
+function flareStep(ctx, A, c, vis) {
+  const [, , score] = powerAt(ctx, { ...A, radius: A.radius + FLARE_STEP }, c.x, c.y, vis, true, c);
+  if (score < 250) return null;
+  const { game, seat } = ctx;
+  let sx = 0, sy = 0, sw = 0;
+  nearby(game, c.x, c.y, A.radius + FLARE_STEP + 2 * TILE, (o) => {
+    if (o.dead || !o.orders || o.owner < 0 || o.inside || game.players[o.owner].team === game.players[seat].team) return;
+    if (F[o.t].worker || gap(c, o) > A.radius + FLARE_STEP || !seenBySeat(ctx, o, vis)) return;
+    const w = TYPES[o.t].tags.includes('light') ? 2 : 1;
+    sx += o.x * w; sy += o.y * w; sw += w;
+  });
+  return sw ? [Math.trunc(sx / sw), Math.trunc(sy / sw)] : null;
 }
 /** Normal's Flare test: the light value (cost; not workers) of the seen enemy units within the Flare's radius */
 function powerLight(ctx, A, c, vis) {
@@ -2066,8 +2105,10 @@ function tactics(ctx) {
   const leave = [], fix = [], aside = [];
   for (const u of S.army) {
     if (healing(m, u) || (u.orders.length && u.orders[0].k === 'move')) continue; // walking out (step aside, regroup)
-    // a support caster (Deep Tier) with a cast to make is left alone: any order would drop the cast and its wind-up
-    if (F[u.t].support && u.orders.some((o) => o.k === 'cast')) continue;
+    // a support caster (Deep Tier) or a pinnacle (M7) with a cast to make is left alone: any order would drop the
+    // cast and its wind-up (M7 review: a pinnacle's re-target every think dropped its cast, and powers() gave it
+    // again, so the Flare's 0.5 s wind-up, as long as Hard's think period, never ended in a fight)
+    if ((F[u.t].support || TYPES[u.t].limit) && u.orders.some((o) => o.k === 'cast')) continue;
     // a deployed form or a unit switching forms (Deep Tier M5) is left alone: it cannot step, and an order would pack it
     if (F[u.t].form || (u.orders.length && u.orders[0].k === 'mode')) continue;
     const cur = curTarget(u);

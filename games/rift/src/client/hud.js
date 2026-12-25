@@ -23,6 +23,12 @@ import { tapHint, tapLabel, holdActions, castHint } from './picking.js';
 import { autoStatus, autoGlyph, autoOrder } from './routes.js';
 import { govLines, govHTML, govSig, topTag, cogTip, govState, STATE_COLOR } from './govview.js';
 
+/** a type's description in this game: a pinnacle's limit is 1 in games of 5 or more players (M7 review: the text
+ *  said 2 there too) */
+export const descFor = (game, t) => {
+  const d = DESC[t] || '';
+  return TYPES[t] && TYPES[t].limit && game && game.players.length >= 5 ? d.replace('(2 at most)', '(1 at most)') : d;
+};
 export const DESC = {
   f_worker: 'Gathers ore and flux, builds and repairs structures and machines. Stays on site while building.',
   f_rifle: 'Cheap ranged infantry. Hits ground and air.',
@@ -45,12 +51,12 @@ export const DESC = {
   f_supply: '+10 supply.', t_supply: '+10 supply.', l_supply: '+10 supply.',
   f_extract: 'Build on a flux vent so workers can gather flux.', t_extract: 'Build on a flux vent so workers can gather flux.', l_extract: 'Build on a flux vent so workers can gather flux.',
   f_barracks: 'Trains Riflemen and Grenadiers (in Deep Tier also Fitters, once an Armory stands).', f_armory: 'Researches weapon and armor upgrades (in Deep Tier also Long Barrels, Afterburners, Quick Anchors and Fast Fuses). Unlocks Grenadiers (in Deep Tier also Fitters and Jackrigs).', f_foundry: 'Builds Walkers (in Deep Tier also Jackrigs, once an Armory stands, and Breakers, once a Crane Hall stands).', f_airstrip: 'Builds Hawks.', f_turret: 'Defensive tower that hits ground and air.',
-  t_den: 'Spawns Skitters and Spitters (in Deep Tier also Grafters and Burrbacks, once a Mutation Pool stands).', t_pool: 'Evolves weapon and carapace upgrades (in Deep Tier also Wing Membranes and Clinging Burrs). Unlocks Spitters (in Deep Tier also Grafters and Burrbacks).', t_pit: 'Grows Thrashers (in Deep Tier also Sowers, once a Taproot stands).', t_spire: 'Grows Wasps.', t_spine: 'Defensive spine that hits ground and air. Regenerates.',
-  l_sanctum: 'Forms Wardens and Lancers (in Deep Tier also Cantors, once an Archive stands).', l_archive: 'Researches weapon and shield upgrades (in Deep Tier also Resonant Shields and Deep Chorus). Unlocks Lancers (in Deep Tier also Cantors).', l_resonator: 'Forms Striders (in Deep Tier also Carillons, and Heliostats once a Lens Garden stands).', l_skyloom: 'Forms Gliders.', l_obelisk: 'Defensive obelisk that hits ground and air.',
-  // Deep Tier (docs/ADVANCED.md 4): the tier-3 structures; the Crane Hall builds Dockbarges in a later update
-  f_crane: 'Deep Tier. Heavy fabrication hall: unlocks Breakers, Fast Fuses and Weapons and Armor III at the Armory.',
-  t_taproot: 'Deep Tier. Old roots grown down to deep flux: unlocks Sowers and Weapons and Carapace III, evolves Bark Hide and Deep Roots. Regenerates.',
-  l_lens: 'Deep Tier. A ring of lenses round a floating core: unlocks Heliostats and Weapons and Shell III, researches Skysail Facets and Swift Unfolding.',
+  t_den: 'Spawns Skitters and Spitters (in Deep Tier also Grafters and Burrbacks, once a Mutation Pool stands).', t_pool: 'Evolves weapon and carapace upgrades (in Deep Tier also Wing Membranes and Clinging Burrs). Unlocks Spitters (in Deep Tier also Grafters and Burrbacks).', t_pit: 'Grows Thrashers (in Deep Tier also Sowers and the Rootmaw, once a Taproot stands).', t_spire: 'Grows Wasps.', t_spine: 'Defensive spine that hits ground and air. Regenerates.',
+  l_sanctum: 'Forms Wardens and Lancers (in Deep Tier also Cantors, once an Archive stands).', l_archive: 'Researches weapon and shield upgrades (in Deep Tier also Resonant Shields and Deep Chorus). Unlocks Lancers (in Deep Tier also Cantors).', l_resonator: 'Forms Striders (in Deep Tier also Carillons, and Heliostats once a Lens Garden stands).', l_skyloom: 'Forms Gliders (in Deep Tier also the Gloriole, once a Lens Garden stands).', l_obelisk: 'Defensive obelisk that hits ground and air.',
+  // Deep Tier (docs/ADVANCED.md 4): the tier-3 structures; the Crane Hall also builds the Forge pinnacle (M7)
+  f_crane: 'Deep Tier. Heavy fabrication hall: builds Dockbarges; unlocks Breakers, Fast Fuses and Weapons and Armor III at the Armory.',
+  t_taproot: 'Deep Tier. Old roots grown down to deep flux: unlocks Sowers, the Rootmaw and Weapons and Carapace III, evolves Bark Hide and Deep Roots. Regenerates.',
+  l_lens: 'Deep Tier. A ring of lenses round a floating core: unlocks Heliostats, the Gloriole and Weapons and Shell III, researches Skysail Facets and Swift Unfolding.',
   // Deep Tier support casters (4.1-4.3, milestone M4): the aimed spell only; the card's trait line describes the
   // automatic ability, and a longer text would push the panel past its height at 1024 px (M4 review)
   f_fitter: 'Deep Tier. Field fitter with a welding rig and a crane arm: Brace (Q) halves blast damage in an area.',
@@ -98,12 +104,12 @@ export function abilitySig(e, game) {
   if (e.cov) return `${coverLine(e, game)}:${abilitySig({ ...e, cov: null }, game)}`;
   return `${e.en}:${e.ready ? Object.values(e.ready).map((t) => Math.max(0, Math.ceil((t - game.tick) / TPS))).join(',') : ''}:${e.castAt ? 1 : 0}:${statusList(e, game).map((s) => s.join('')).join(',')}:${e.modeUntil ? Math.ceil((e.modeUntil - game.tick) / TPS) : ''}`;
 }
-/** Covering Light's state on a Lodestar (M7, ADVANCED.md 4.3; AUTOMATION.md 2.2: a patrolling one never covers), or '' */
+/** Covering Light's state on a Gloriole (M7, ADVANCED.md 4.3; AUTOMATION.md 2.2: a patrolling one never covers), or '' */
 export function coverLine(e, game) {
   const T = TYPES[e.t];
   if (!T.abilities || !T.abilities.includes('cover')) return '';
   const o = e.orders && e.orders[0];
-  if (o && o.k === 'patrol') return 'Covering Light: off on patrol (guard covers)';
+  if (o && o.k === 'patrol') return 'Covering Light: off while patrolling (Guard lets it cover)';
   if (!(e.sh > 0)) return 'Covering Light: off, no shields';
   return isSettled(game, e) ? 'Covering Light: on' : 'Covering Light: off while moving';
 }
@@ -165,7 +171,7 @@ export function entityCardHTML(e, game, seat, { queue = false, portrait = 96 } =
   const owner = e.owner >= 0 ? game.players[e.owner] : null;
   const color = owner ? owner.color : '#cccccc';
   let html = `<div class="single"><img class="portrait" src="${iconURL(e.t, color, portrait)}" alt=""><div class="info">`;
-  html += `<div class="name">${T.name}${owner ? ` <small style="color:${color}">${esc(owner.name)}</small>` : ''}</div>`;
+  html += `<div class="name"${DESC[e.t] ? ` title="${esc(descFor(game, e.t))}"` : ''}>${T.name}${owner ? ` <small style="color:${color}">${esc(owner.name)}</small>` : ''}</div>`;
   if (T.kind === 'resource') {
     html += `<div class="stat">${e.t === 'ore' ? 'Ore' : 'Flux'} remaining: <b>${e.amount}</b></div>`;
   } else {
@@ -219,8 +225,10 @@ export function entityCardHTML(e, game, seat, { queue = false, portrait = 96 } =
       });
       html += `</div>`;
     }
-    // with trait lines the description gets one line (ellipsis) in the panel, so nothing is cut mid-line (style.css)
-    if ((T.desc || DESC[e.t]) && !tight) html += `<div class="desc${traits.length ? ' one' : ''}">${DESC[e.t] || ''}</div>`;
+    // with trait lines the selection panel leaves the description out (M7 review: a Gloriole's trait and Covering
+    // Light lines pushed it half out of the 147 px panel at 1024-1400 px wide); it stays the name's tooltip, and the
+    // info / hold card (queue false) keeps it
+    if ((T.desc || DESC[e.t]) && !tight && !(queue && traits.length)) html += `<div class="desc${traits.length ? ' one' : ''}">${descFor(game, e.t)}</div>`;
   }
   html += `</div></div>`;
   return html;
@@ -1312,7 +1320,7 @@ export class Hud {
       html += `</div>`;
     }
     if (s.ab && s.energy) html += `<div class="cost"><span class="en">${s.energy} energy</span></div>`;
-    if (s.type && DESC[s.type]) html += `<div>${DESC[s.type]}</div>`;
+    if (s.type && DESC[s.type]) html += `<div>${descFor(this.ui && this.ui.game, s.type)}</div>`;
     if (s.tipx) html += `<div>${s.tipx}</div>`;
     if (s.why) html += `<div class="why">${s.why}</div>`;
     if (s.type && s.name.startsWith('Train')) html += `<div class="dim">${touch ? 'With Queue on, a tap queues 5' : 'Shift+click: queue 5'}</div>`;

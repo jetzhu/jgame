@@ -386,7 +386,7 @@ structure, the pinnacle's producer) that keeps a separate placement-failure time
 
 **Pinnacles (Deep Tier M7, `ADVANCED.md` 3.11, 4.1-4.3).** One capital unit per faction, tag `capital`, `deep: 3`,
 `limit: 2` (1 with 5 or more players, `limitOf`): the Dockbarge `f_dock` (Crane Hall, now a `producer`; air, radius
-1.0 tile), the Rootmaw `t_rootmaw` (Bone Pit) and the Lodestar `l_lode` (Skyloom; air). `trainBlock` counts the
+1.0 tile), the Rootmaw `t_rootmaw` (Bone Pit) and the Gloriole `l_lode` (Skyloom; air). `trainBlock` counts the
 seat's alive and queued units of the type when the command is applied, so a third is refused in the same turn.
 Abilities (`data.js` `ABILITIES`, `abilities.js`): **Broadside** (point, slot 6, E; range 9, radius 2, 45 s) pushes one
 delayed hit with `ab: 'broadside'` (hashed by a flag) and a `shot` event with `land` (2 s), so the marker and Hard's
@@ -394,8 +394,9 @@ dodge work as for siege; it lands through `landPower` (`who: 'enemyGroundAll'`: 
 all blast, no Shaken). **Field Dock** (aura, 3 tiles, 3 hp/s to own Forge units tagged `mech`, never a capital).
 **Drain** (passive; the weapon field `drain: 30`): `drainHit` heals 30 % of the health damage dealt, none to shields,
 none while Seared (`searUntil`), capped at full health. **Shed Thorns** (self, slot 6, E; 2.5 tiles, 0.3 s wind-up,
-25 s; also `trigger: 4`: `autoStep` casts it when 4 or more enemy ground units are within its radius, event `auto: 1`):
-35 blast damage and Slow 25 % for 3 s. **Covering Light** (aura, 4 tiles, 35 %): only while the Lodestar is settled
+25 s; also `trigger: 4`: `autoStep` casts it when 4 or more enemy ground units are within its radius, event `auto: 1`,
+and never while the player's own Shed Thorns waits in the queue, `pendingCast`):
+35 blast damage and Slow 25 % for 3 s. **Covering Light** (aura, 4 tiles, 35 %): only while the Gloriole is settled
 (`settle`/`isSettled`: within half a tile of `e.cov = {x, y, at}` for 1 s, and not patrolling; guard settles whenever
 the ward stops) and has shields, it stamps `coverUntil`/`coverBy` on own Lumen units in range (not capitals); a
 lower-id settled coverer with shields keeps a unit, so cover hands over when one runs out. `applyDamage` takes
@@ -680,7 +681,13 @@ rules a human must follow. It is a layered, script-plus-rules AI (standard for R
   Pinnacle powers (M7, `powers()`, run while the seat has a pinnacle and `lv.casts`) use the same seen rule: Normal
   every 2 s (Broadside at 5 or more seen enemy units or 2 structures in the ring, Shed Thorns at 2 enemy ground units
   within its radius, Flare at 300 light value), Hard every think (Broadside at the point worth most, at least 300;
-  Shed Thorns also at 1 below half health; Flare at 250 with light units counted twice). Hard's `dodge` answers a
+  Shed Thorns also at 1 below half health; Flare at 250 with light units counted twice; short of that, Hard moves a
+  ready Gloriole toward a seen clump worth 250 within 2 tiles past the Flare's reach, `flareStep`). A self power
+  counts its targets by edge gap as the sim hits them (`powerAt` with the caster; the M7 review found the centre
+  distance missed a tile of reach), and unit tactics leave a pinnacle that holds a cast alone (a re-target every
+  think had dropped every 0.5 s Flare wind-up in a fight). In `trainArmy`, a wanted pinnacle or first siege unit
+  that does not fit in supply drops out and the rest of the army still trains; `pickProducer` never picks a
+  pinnacle-only producer (`capProd`, the Crane Hall). Hard's `dodge` answers a
   Broadside marker like a siege shell. `lv.capAt` (Normal 12:00, Hard 11:00, others -1) starts the pinnacle weight.
   Hard focus fire counts a Rotted target's lower armour (`shotOn`) and values a support caster three times as much as
   its damage and cost say (`SUPPORT_WORTH`; the M4 completeness pass, `BALANCE.md` 14.1), so it picks casters off.
@@ -969,8 +976,12 @@ and drops dead sockets. Watchers see the whole map (the spectator view); see `BA
 * **Pinnacle powers (Deep Tier M7, `ADVANCED.md` 8.1):** `abilitySlots` also puts a pinnacle's power in slot 6 (key
   E): Broadside is aimed and arms the cast mode like a spell (the aim ring, the dashed marker after the shot); Shed
   Thorns and Flare (`kind: 'self'`) send `{t: 'cast', ab, ids}` at once (Shift or Queue adds `q`), with the cooldown
-  sweep while they wait. The Lodestar's card has the Covering Light line (`hud.js` `coverLine`: on, off while moving,
-  off with no shields, off on patrol); `casting.js` draws its 4-tile ring in facet blue, faint while not settled, and
+  sweep while they wait; a press now with no enemy in any ready caster's reach (`aroundVictims`) is refused on the
+  client ("No enemy in reach", `ui.refuse`), so the sim and its hashes never see it. Their queued cast order keeps
+  x/y 0 in the sim and is never drawn as a waypoint (`casting.js` `waypointOf`). In the selection panel a unit with
+  trait lines shows no description line (it stays the name's tooltip and the info card's text), so the panel never
+  cuts a line. The Gloriole's card has the Covering Light line (`hud.js` `coverLine`: on, off while moving,
+  off with no shields, off while patrolling); `casting.js` draws its 4-tile ring in facet blue, faint while not settled, and
   the wind-up ring of a self power at the caster. Gallery scenes `pinnacles`, `pinnacles-far` and `pinnacles-live`.
 * **Rift Pulse dots** (2.2.2): `hud.js` `drawPulseDots` on the minimap and `render.js` `drawPulse` over the fog, both
   from `pulseDots`, one identical dot per position, no per-frame gradients or filters.

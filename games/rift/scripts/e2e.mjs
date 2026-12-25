@@ -1698,20 +1698,33 @@ await step('touch: siege on a phone (ADVANCED.md 4.3, M6): the Unfold button (44
 await step('touch: siege on a phone held upright: the same steps (phone portrait)', () => siegeTouchRun(390, 844, 'phone-portrait'));
 await step('touch: siege on an iPad: the same steps (iPad landscape)', () => siegeTouchRun(1180, 820, 'ipad'));
 // ---------------------------------------------------------------- pinnacle powers (Deep Tier M7, docs/ADVANCED.md 4.1-4.3, 8.1)
-/** a Dockbarge and a Lodestar of the local seat in front of its hub and an enemy Rifleman clump 6 tiles beyond (the
- *  sim's test hooks; any seat may hold any type there), the Dockbarge selected */
+/** a Dockbarge, a Gloriole and a Rootmaw of the local seat in front of its hub and an enemy Rifleman clump 6 tiles
+ *  beyond (the sim's test hooks; any seat may hold any type there), the Dockbarge selected. The Rootmaw stands with 2
+ *  Riflemen in Shed Thorns' reach (its own trigger needs 4); the Gloriole has none in Flare's reach until near() */
 const pinnSetup = () => js(`(() => { const S = window.__rift.S, g = S.session.game, seat = S.session.seat, h = ${hubJS}, T = window.__rift.simTest;
   const at = (dx, dy) => [h.x + dx * 256, h.y + dy * 256];
-  const d = T.spawnUnit(g, 'f_dock', seat, ...at(4, 4)), l = T.spawnUnit(g, 'l_lode', seat, ...at(4, 6.5));
+  const d = T.spawnUnit(g, 'f_dock', seat, ...at(4, 4)), l = T.spawnUnit(g, 'l_lode', seat, ...at(4, 6.5)), m = T.spawnUnit(g, 't_rootmaw', seat, ...at(7, 5));
   const foe = g.players.find(p => p.seat !== seat).seat;
   const rs = [0, 1, 2, 3].map((k) => T.spawnUnit(g, 'f_rifle', foe, ...at(10 + (k % 2), 4 + Math.floor(k / 2))));
-  for (const e of rs.concat([d, l])) { e.orders.push({ k: 'hold' }); e.cd = 1e6; }
+  for (const e of rs.concat([d, l, m])) { e.orders.push({ k: 'hold' }); e.cd = 1e6; }
   T.recount(g);
+  window.__pinnNear = () => { const e = T.spawnUnit(g, 'f_rifle', foe, ...at(5.5, 6.5)); e.orders.push({ k: 'hold' }); e.cd = 1e6; T.recount(g); return e.id; };
   S.ui.setSelection([d.id]);
   S.ui.centerOn(h.x + 7 * 256, h.y + 5 * 256);
-  return { d: d.id, l: l.id, r: at(10.5, 4.5) }; })()`);
+  return { d: d.id, l: l.id, m: m.id, r: at(10.5, 4.5) }; })()`);
 const powerSent = (ab, pred = 'true') => `window.__sent.some(c => c.t === 'cast' && c.ab === '${ab}' && ${pred})`;
-await step('pinnacle powers by keyboard and mouse (ADVANCED.md 4.1-4.3, 8.1, M7): slot 6 Broadside (E) on the Dockbarge arms the aim, a click fires it and its marker is drawn; the button shows the cooldown; E on the Lodestar flares at once; the Lodestar card says whether Covering Light is on', async () => {
+/** (M7 review) a self power pressed with no enemy in reach is refused on the client: nothing is sent, the message
+ *  says why, the cooldown is kept */
+async function refusedPress(U, id, ab, press) {
+  const before = await js(`window.__sent.length`);
+  await press();
+  await waitFor(`${U}.hud.msgs.some(m => m.text === 'No enemy in reach')`, 2000, `${ab} with nothing in reach: "No enemy in reach"`);
+  await sleep(300);
+  if (await js(`window.__sent.slice(${before}).some(c => c.t === 'cast' && c.ab === '${ab}')`)) throw new Error(`${ab} was sent with nothing in reach`);
+  if (await js(`(() => { const e = ${U}.game.byId.get(${id}); return !!(e.ready && e.ready.${ab} > ${U}.game.tick); })()`)) throw new Error(`${ab} spent its cooldown`);
+  await js(`${U}.hud.msgs.length = 0`);
+}
+await step('pinnacle powers by keyboard and mouse (ADVANCED.md 4.1-4.3, 8.1, M7): slot 6 Broadside (E) on the Dockbarge arms the aim, a click fires it and its marker is drawn; the button shows the cooldown; E on the Gloriole with nothing in reach is refused, with an enemy near it flares at once; E on the Rootmaw sheds thorns; the Gloriole card says whether Covering Light is on', async () => {
   await chrome.send('Emulation.setDeviceMetricsOverride', { width: 1400, height: 850, deviceScaleFactor: 1, mobile: false });
   const S = 'window.__rift.S', G = `${S}.session.game`, UI = `${S}.ui`;
   try {
@@ -1745,15 +1758,25 @@ await step('pinnacle powers by keyboard and mouse (ADVANCED.md 4.1-4.3, 8.1, M7)
     if (!(marks >= 1)) throw new Error(`no Broadside marker drawn (${marks})`);
     await shot('pinnacle-mouse-marker');
     await waitFor(`${UI}.hud.slots[6] && ${UI}.hud.slots[6].disabled && /^Ready in/.test(${UI}.hud.slots[6].why)`, 3000, 'the cooldown on the button');
-    // the Lodestar: E flares at once (no aim); its card reads Covering Light
+    // the Gloriole: E flares at once (no aim); its card reads Covering Light
     await js(`${UI}.setSelection([${set.l}])`);
     await waitFor(`/Covering Light: (on|off while moving)/.test(document.getElementById('panel').textContent)`, 4000, 'the Covering Light line');
     await waitFor(`/Covering Light: on/.test(document.getElementById('panel').textContent)`, 4000, 'settled: Covering Light on');
+    await refusedPress(UI, set.l, 'flare', () => key('e'));
+    await js(`window.__pinnNear()`);
+    await sleep(150);
     await key('e');
     await waitFor(powerSent('flare', `c.ids.includes(${set.l}) && !c.q`), 2000, 'E sends Flare');
     if (await js(`${UI}.mode`)) throw new Error('Flare armed a mode');
-    await waitFor(`${G}.byId.get(${set.l}).ready && ${G}.byId.get(${set.l}).ready.flare > ${G}.tick`, 4000, 'the Lodestar flared');
+    await waitFor(`${G}.byId.get(${set.l}).ready && ${G}.byId.get(${set.l}).ready.flare > ${G}.tick`, 4000, 'the Gloriole flared');
     await shot('pinnacle-mouse-flare');
+    // the Rootmaw: E sheds thorns at the 2 Riflemen beside it (M7 review: no step pressed it)
+    await js(`${UI}.setSelection([${set.m}])`);
+    await waitFor(`${UI}.hud.slots[6] && ${UI}.hud.slots[6].name === 'Shed Thorns'`, 2000, 'slot 6 is Shed Thorns');
+    await key('e');
+    await waitFor(powerSent('shed', `c.ids.includes(${set.m}) && !c.q`), 2000, 'E sends Shed Thorns');
+    await waitFor(`${G}.byId.get(${set.m}).ready && ${G}.byId.get(${set.m}).ready.shed > ${G}.tick`, 4000, 'the Rootmaw shed its thorns');
+    await shot('pinnacle-mouse-shed');
   } finally {
     await chrome.send('Emulation.clearDeviceMetricsOverride');
     await js('window.__rift && window.__rift.S.ui && document.getElementById("menuQuit").click()').catch(() => {});
@@ -1780,21 +1803,33 @@ async function pinnTouchRun(width, height, name) {
     await waitFor(powerSent('broadside', `c.x === ${pt.x} && c.y === ${pt.y}`), 2000, 'the tap inside the ring fires');
     await waitFor(`${U}.game.hits.some(h => h.ab === 'broadside')`, 4000, 'the shells fly');
     await shot(`pinnacle-touch-marker-${name}`);
-    // the Lodestar: one tap on Flare sends it
+    // the Gloriole: with nothing in reach a tap is refused; then one tap on Flare sends it
     await js(`${U}.setSelection([${set.l}])`);
     await sleep(300);
     const f6 = await rectOf('#card .cmd[data-i="6"]');
     if (!f6 || f6[2] < 44 || f6[3] < 44) throw new Error(`Flare button ${JSON.stringify(f6)}`);
     if ((await js(`${U}.hud.slots[6].name`)) !== 'Flare') throw new Error('slot 6 is not Flare');
+    await refusedPress(U, set.l, 'flare', () => tapEl('#card .cmd[data-i="6"]'));
+    await js(`window.__pinnNear()`);
+    await sleep(150);
     await tapEl('#card .cmd[data-i="6"]');
     await waitFor(powerSent('flare', `c.ids.includes(${set.l})`), 2000, 'a tap sends Flare');
     if (await js(`${U}.mode`)) throw new Error('Flare armed a mode');
     await shot(`pinnacle-touch-flare-${name}`);
+    // the Rootmaw: one tap on Shed Thorns (44 px) sends it
+    await js(`${U}.setSelection([${set.m}])`);
+    await sleep(300);
+    const s6 = await rectOf('#card .cmd[data-i="6"]');
+    if (!s6 || s6[2] < 44 || s6[3] < 44) throw new Error(`Shed Thorns button ${JSON.stringify(s6)}`);
+    if ((await js(`${U}.hud.slots[6].name`)) !== 'Shed Thorns') throw new Error('slot 6 is not Shed Thorns');
+    await tapEl('#card .cmd[data-i="6"]');
+    await waitFor(powerSent('shed', `c.ids.includes(${set.m})`), 2000, 'a tap sends Shed Thorns');
+    await shot(`pinnacle-touch-shed-${name}`);
   } finally {
     await endTouch();
   }
 }
-await step('touch: pinnacle powers on a phone (ADVANCED.md 8.3, M7): the Broadside button (44 px), the first tap places the ring, a tap inside fires; Flare goes off with one tap (phone landscape)', () => pinnTouchRun(844, 390, 'phone'));
+await step('touch: pinnacle powers on a phone (ADVANCED.md 8.3, M7): the Broadside button (44 px), the first tap places the ring, a tap inside fires; Flare is refused with nothing in reach, then goes off with one tap; Shed Thorns with one tap (phone landscape)', () => pinnTouchRun(844, 390, 'phone'));
 await step('touch: pinnacle powers on a phone held upright: the same steps (phone portrait)', () => pinnTouchRun(390, 844, 'phone-portrait'));
 await step('touch: pinnacle powers on an iPad: the same steps (iPad landscape)', () => pinnTouchRun(1180, 820, 'ipad'));
 // ---------------------------------------------------------------- Base Autonomy, Upkeep (docs/AUTOMATION.md 5.6, 6)

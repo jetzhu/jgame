@@ -357,7 +357,7 @@ test('a Deep Tier siege fight (shells, pods, brambles, Shaken, the Heliostat unf
 test('a Deep Tier fight with the pinnacles (Broadside, Field Dock, capital repair, Drain, Shed Thorns, Covering Light, Flare) replays identically and keeps integer state', () => {
   // docs/ADVANCED.md 10.2 for M7: each seat fields its pinnacle with an escort; the Dockbarge calls Broadside on the
   // Thornkin and mends the hurt Walkers below it while two of three Engineers repair it; the Rootmaw drains and sheds
-  // thorns (by command and by itself); the Lodestar holds still (Covering Light on its Wardens) and flares
+  // thorns (by command and by itself); the Gloriole holds still (Covering Light on its Wardens) and flares
   const run = () => {
     const g = createGame({ seed: 8, map: 'winds', players: ['forge', 'thorn', 'lumen'].map((faction, i) => ({ name: `P${i}`, faction, team: i })), tech: 'deep' });
     const { tx, ty } = arena(g, 16, 16);

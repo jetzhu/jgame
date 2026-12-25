@@ -521,15 +521,17 @@ Touch has no hover cursor, so the confirmation must come after the tap:
   markers (with a wider stroke under the touch UI and at far zoom) and brambles a rust tangle, drawn over structures,
   on every layout, also at far zoom.
 - **Pinnacle powers (Deep Tier M7, slot 6, E; `ADVANCED.md` 4.1-4.3, 8.1).** Broadside (the Dockbarge) is aimed and
-  uses the two-step cast above: tap the power ("Broadside: tap a point"), the first tap places the 2-tile ring, a tap
-  outside moves it, a tap inside fires (the minimap only places it); the shells' landing area shows a dashed marker
-  for 2 s that every player sees, so units can walk out of it. Shed Thorns (the Rootmaw) and Flare (the Lodestar)
-  are one tap, no aim: they go off around the unit at once (Queue on: they wait behind the current orders). A hold
+  uses the two-step cast above: tap the power ("Broadside: tap a point"), the first tap places the ring (radius 2
+  tiles, 4 across), a tap outside moves it, a tap inside fires (the minimap only places it); the shells' landing area
+  shows a marker for 2 s that every player who sees the point sees (dashed for enemy fire, solid for your own), so
+  units can walk out of it. Shed Thorns (the Rootmaw) and Flare (the Gloriole) are one tap, no aim: they go off
+  around the unit at once (Queue on: they wait behind the current orders); with no enemy in reach the tap is refused
+  ("No enemy in reach") and the cooldown is kept (M7 review: a stray tap spent it). A hold
   on the button shows its tooltip and never casts. The button shows the cooldown left ("Ready in 38 s"). The
-  Lodestar's card says whether Covering Light is on ("Covering Light: on", "off while moving", "off, no shields",
-  "off on patrol (guard covers)"), so no hidden rule decides it; settled, its points open wide and a pale ring shows
+  Gloriole's card says whether Covering Light is on ("Covering Light: on", "off while moving", "off, no shields",
+  "off while patrolling (Guard lets it cover)"), so no hidden rule decides it; settled, its points open wide and a pale ring shows
   round its core. 44 px like every card button; checked on a phone (both orientations) and an iPad by the e2e steps
-  "touch: pinnacle powers ...".
+  "touch: pinnacle powers ..." (Broadside, Flare, and Shed Thorns with its refusal).
 - **No hold with a mode armed** (2.3), so a careful finger that rests on the target still gives one order on release.
 - **Queue is always visible.** While Queue is on and no mode is armed, the mode bar reads "Queue on: orders line
   up" with ✕ (which turns Queue off). While a mode is armed with Queue on, the mode bar adds "· Queue". The rail

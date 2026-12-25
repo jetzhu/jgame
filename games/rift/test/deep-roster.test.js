@@ -3,18 +3,23 @@
 // where its aimed spell has a target (Fitter against Lumen, Grafter against Forge, Cantor against Thornkin) and a
 // utility unit only where it has work (the opponent trained flyers for the Jackrig and the Burrback, light melee
 // units for the Carillon; BACKLOG "counts only where it has work"). The manual abilities are the aimed spells, the
-// pinnacle powers and the Heliostat's Unfold (the Jackrig anchors by itself, so its Anchor is not one). The 12 games (each faction in 8) are fixed seeds
-// from the M7 Hard vs Hard run (BALANCE.md 18); the simulation is deterministic, so this is a recording of what
-// Hard does. Re-pick the games (scripts in TEST_PLAN.md "M7 results") only with an intended change to Hard's play.
+// pinnacle powers and the Heliostat's Unfold (the Jackrig anchors by itself, so its Anchor is not one).
+// The games are picked by a fixed rule (M7 review: the first 12 were hand-picked from the run): from the Hard vs Hard
+// Deep Tier gate run (`aimatch --tech deep --all hard --mixed --maps two --seeds 1-24`), for each faction pairing
+// the first 4 games that lasted 14 minutes or more (a pinnacle exists from 11:00), in the order seed, map (duel,
+// crossing, kettle, drift, ford, verge), seat order; each faction is then in 8 games. `node scripts/rosterpick.mjs
+// <log>` prints the list; regenerate it whenever Hard's play changes on purpose (the simulation is deterministic, so
+// this is a recording of what Hard does in those games).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createGame, step, TYPES } from '../src/sim/game.js';
 
 const MIN = 1200;
+// scripts/rosterpick.mjs on the M7 review run (BALANCE.md 18.2)
 const GAMES = [
-  ['duel', 'forge', 'thorn', 1], ['crossing', 'thorn', 'forge', 2], ['kettle', 'forge', 'thorn', 8], ['verge', 'thorn', 'forge', 4],
-  ['kettle', 'forge', 'lumen', 5], ['crossing', 'lumen', 'forge', 2], ['crossing', 'lumen', 'forge', 5], ['verge', 'forge', 'lumen', 5],
-  ['crossing', 'thorn', 'lumen', 7], ['ford', 'thorn', 'lumen', 6], ['drift', 'lumen', 'thorn', 5], ['drift', 'thorn', 'lumen', 4],
+  ['duel', 'forge', 'thorn', 1], ['drift', 'forge', 'thorn', 1], ['duel', 'thorn', 'forge', 2], ['crossing', 'thorn', 'forge', 2],
+  ['crossing', 'lumen', 'forge', 2], ['kettle', 'forge', 'lumen', 3], ['drift', 'lumen', 'forge', 4], ['verge', 'forge', 'lumen', 4],
+  ['kettle', 'thorn', 'lumen', 3], ['ford', 'lumen', 'thorn', 3], ['drift', 'lumen', 'thorn', 5], ['duel', 'thorn', 'lumen', 7],
 ];
 const ROSTER = {
   forge: { caster: ['f_fitter', 'lumen', 'brace'], util: ['f_outrig', 'air', ''], siege: 'f_breaker', cap: ['f_dock', 'broadside'] },

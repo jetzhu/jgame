@@ -128,7 +128,7 @@ export class Effects {
         case 'land': // a delayed hit lands (Deep Tier M6): the shell bursts, the pod splits
           if (isVisible(ev.x, ev.y)) this.land(ev, now);
           break;
-        case 'cover': // Covering Light takes a share of a hit (M7): a thin facet beam to the Lodestar, a glint on the unit
+        case 'cover': // Covering Light takes a share of a hit (M7): a thin facet beam to the Gloriole, a glint on the unit
           if (isVisible(ev.x, ev.y)) this.coverFx(ev, now);
           break;
         case 'mode': // a form switch starts or ends (Deep Tier M5)
@@ -347,10 +347,13 @@ export class Effects {
       return;
     }
     if (ev.ab === 'flare') {
-      // Flare (M7): a blinding white-gold burst from the Lodestar's core and a ring of light rolling out over the area
-      this.addFx({ k: 'flash', img: flare(C.gold), x, y, h: AIR_H, size: R * 0.9, t0: now, dur: 260, a: 1, rot: rnd() * TAU, top: true });
-      this.addFx({ k: 'shock', x, y, h: TILE * 0.1, r0: 0.5, r1: R * 1.05, t0: now, dur: 420, col: C.sun, a: 0.7, normal: true });
-      this.addFx({ k: 'flash', img: glow(C.sun, true), x, y, h: 0, size: R * 1.6, t0: now + 60, dur: 380, a: 0.45 });
+      // Flare (M7): a blinding white-gold burst from the Gloriole's core and a ring of light rolling out over the area
+      // (M7 review: it read as a fleeting flash) the burst and the ring last longer, and a second ring holds at the
+      // edge of the reach, so the area that was hit stays readable for about a second
+      this.addFx({ k: 'flash', img: flare(C.gold), x, y, h: AIR_H, size: R * 0.9, t0: now, dur: 380, a: 1, rot: rnd() * TAU, top: true });
+      this.addFx({ k: 'shock', x, y, h: TILE * 0.1, r0: 0.5, r1: R * 1.05, t0: now, dur: 620, col: C.sun, a: 0.75, normal: true });
+      this.addFx({ k: 'shock', x, y, h: TILE * 0.1, r0: R * 0.95, r1: R * 1.05, t0: now + 300, dur: 900, col: C.gold, a: 0.45, normal: true });
+      this.addFx({ k: 'flash', img: glow(C.sun, true), x, y, h: 0, size: R * 1.6, t0: now + 60, dur: 560, a: 0.45 });
       sparks(8, C.gold, 3.2, 420);
       return;
     }
@@ -402,7 +405,7 @@ export class Effects {
     }
   }
 
-  /** Covering Light diverts a share of a hit (M7): a facet-blue thread from the Lodestar (air) down to the unit and a
+  /** Covering Light diverts a share of a hit (M7): a facet-blue thread from the Gloriole (air) down to the unit and a
    *  shield glint on the unit; at most one per unit every 250 ms */
   coverFx(ev, now) {
     const last = (this.covLast ||= new Map());

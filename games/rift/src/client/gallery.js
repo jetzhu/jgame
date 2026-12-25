@@ -30,7 +30,7 @@ const at = (t) => t * TILE + TILE / 2;
  *  fire, for the lob, pod, beam and landing effects);
  *  pinnacles, pinnacles-far and pinnacles-live (Deep Tier pinnacles, docs/ADVANCED.md 4.1-4.3, M7: a Dockbarge over a
  *  Walker squad it mends (one selected: the Field Dock ring) with a Broadside marker on an enemy clump; a Rootmaw with
- *  Spitters against Riflemen, Shed Thorns winding up; two Lodestars, one settled over Wardens (Covered, the cover
+ *  Spitters against Riflemen, Shed Thorns winding up; two Glorioles, one settled over Wardens (Covered, the cover
  *  ring) and one moving; pinnacles-live lets them fight, for the tendril, Broadside, thorns, Flare and cover glints) */
 export function gallerySession(scene) {
   const [name, mapArg] = scene.split('@');
@@ -241,7 +241,7 @@ export function gallerySession(scene) {
     const r = hold(_test.spawnUnit(g, 't_rootmaw', 1, at(44), at(34.5)));
     r.orders.unshift({ k: 'cast', ab: 'shed', x: 0, y: 0 }); r.castAt = T0 + 99999;
     for (let k = 0; k < 4; k++) hold(_test.spawnUnit(g, 't_spitter', 1, at(41.5 + (k % 2)), at(33.5 + Math.floor(k / 2) * 1.6)));
-    // Lumen: a settled Lodestar over three Wardens (Covered), and a second one moving behind
+    // Lumen: a settled Gloriole over three Wardens (Covered), and a second one moving behind
     const L = hold(_test.spawnUnit(g, 'l_lode', 2, at(44), at(39)));
     L.cov = { x: L.x, y: L.y, at: T0 - 999 };
     sel.push(L.id);

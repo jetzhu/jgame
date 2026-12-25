@@ -10,7 +10,8 @@
 // (game.onPhase), the share of each phase of step(): computer players, structures, regeneration, units (orders,
 // steering, acquiring, firing), separation, the rest. Counters: units at the start and end of the measured window,
 // shots and deaths in it, and per tick: shots, deaths, target searches (acquire) and steering calls (moveTo), the last
-// two through game.prof when the simulation offers it. --runs repeats the whole thing (fresh game each time) and prints the median.
+// two through game.prof when the simulation offers it. --runs repeats the whole thing (fresh game each time) and prints the median,
+// after --warmup runs (default 1) that are left out: the first run of a process is always the slowest (M7 review).
 // --roster deep uses every trainable unit type (Deep Tier, setup.tech 'deep'); classic only the Classic roster.
 // --src runs another copy of the simulation (a directory holding sim/game.js), for before/after comparisons run in
 // turn on the same host (ADVANCED.md 10.3: interleaved runs, CPU time).
@@ -39,9 +40,10 @@
 // Heliostat) behind its army, attack-moving with it; the Heliostats unfold at once where they stand, so shells, pods,
 // brambles and beams all run in the clash. The weighted run of M6: --casters 2 --utility 3 --siege 3.
 // --pinn N (with --roster deep, Deep Tier M7): every seat also gets N of its faction's pinnacle (Dockbarge, Rootmaw,
-// Lodestar; within the per-player limit: 2, 1 with 5 or more players) in its army, and every 60 ticks each seat uses
-// its pinnacle power (Broadside 5 tiles ahead towards the centre, Shed Thorns, Flare), so Field Dock, Drain, Covering
-// Light, the shells and the self-casts all run. The weighted run of M7 (the gate's method, BACKLOG):
+// Gloriole; within the per-player limit: 2, 1 with 5 or more players) in its army, and each pinnacle uses its power
+// as soon as it is ready and has a target (checked every 20 ticks: Broadside at the nearest enemy ground unit within
+// 9 tiles, Shed Thorns and Flare with an enemy in reach), so Field Dock, Drain, Covering Light, the shells and the
+// self-casts all run (the powers fired are printed). The weighted run of M7 (the gate's method, BACKLOG):
 // --casters 2 --utility 3 --siege 3 --pinn 2 (8 players: the limit makes it 1).
 // --no-prof leaves the phase hook and the counters off (a copy without them measures without them anyway): use it for
 // every speed comparison against code older than the hook, or the hook's own cost counts against the new code.
@@ -57,6 +59,7 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const src = path.resolve(opt('src', path.join(here, '..', 'src')));
 const G = await import(pathToFileURL(path.join(src, 'sim', 'game.js')).href);
 const D = await import(pathToFileURL(path.join(src, 'sim', 'data.js')).href);
+const AB = await import(pathToFileURL(path.join(src, 'sim', 'abilities.js')).href);
 const { createGame, applyCommand, step, TYPES, TILE } = G;
 const { FACTION_IDS, MAX_SUPPLY } = D;
 
@@ -89,6 +92,7 @@ const nPinn = Number(opt('pinn', 0));
 if (nPinn && roster !== 'deep') throw new Error('--pinn needs --roster deep');
 /** the pinnacle of a faction (Deep Tier M7) and its power */
 const PINN = { forge: ['f_dock', 'broadside'], thorn: ['t_rootmaw', 'shed'], lumen: ['l_lode', 'flare'] };
+const PINN_AB = new Set(Object.values(PINN).map((p) => p[1]));
 
 /** the army unit types of a faction for the roster, in TYPES order */
 function armyTypes(faction) {
@@ -177,15 +181,28 @@ async function oneRun() {
       applyCommand(g, -1, { t: 'spawn', seat: pl.seat, type: t, n: pinnCount(), tx, ty, amove: [cx, cy] });
     }
   }
+  // (M7 review) each pinnacle uses its power as soon as it is ready and has something to hit (the first version cast
+  // every 60 ticks at a point 5 tiles ahead and with no enemy near, so in 600 ticks Broadside ran 0 times): every 20
+  // ticks, Broadside at the nearest enemy ground unit within its range, Shed Thorns and Flare with an enemy in reach
   const pinnTick = (tick) => {
-    if (!nPinn || tick % 60) return;
+    if (!nPinn || tick % 20 || !g.hash) return;
     for (const pl of g.players) {
       const [t, ab] = PINN[pl.faction];
-      const ps = g.ents.filter((e) => !e.dead && e.owner === pl.seat && e.t === t);
-      if (!ps.length) continue;
-      if (D.ABILITIES[ab].kind !== 'point') { applyCommand(g, pl.seat, { t: 'cast', ab, ids: ps.map((e) => e.id) }); continue; }
-      const mx = ps[0].x / TILE, my = ps[0].y / TILE, d = Math.max(1, Math.hypot(cx - mx, cy - my));
-      applyCommand(g, pl.seat, { t: 'cast', ab, ids: ps.map((e) => e.id), x: Math.round((mx + ((cx - mx) * Math.min(5, d)) / d) * TILE), y: Math.round((my + ((cy - my) * Math.min(5, d)) / d) * TILE) });
+      const A = D.ABILITIES[ab];
+      for (const e of g.ents) {
+        if (e.dead || e.owner !== pl.seat || e.t !== t || (e.ready && e.ready[ab] > tick) || e.orders.some((o) => o.k === 'cast')) continue;
+        if (A.kind !== 'point') {
+          if (AB.aroundVictims(g, e, A).length) applyCommand(g, pl.seat, { t: 'cast', ab, ids: [e.id] });
+          continue;
+        }
+        let best = null, bd = A.range * A.range;
+        for (const o of g.ents) {
+          if (o.dead || !o.orders || o.owner < 0 || o.owner === pl.seat || TYPES[o.t].air) continue;
+          const d = (o.x - e.x) ** 2 + (o.y - e.y) ** 2;
+          if (d <= bd) { bd = d; best = o; }
+        }
+        if (best) applyCommand(g, pl.seat, { t: 'cast', ab, ids: [e.id], x: best.x, y: best.y });
+      }
     }
   };
   const castTick = (tick) => {
@@ -259,7 +276,8 @@ async function oneRun() {
   } : null;
   const army = () => g.ents.filter((e) => !e.dead && e.orders && !TYPES[e.t].tags.includes('worker')).length;
   const spawned = army();
-  for (let i = 0; i < warm; i++) { castTick(g.tick); step(g); }
+  let warmPowers = 0;
+  for (let i = 0; i < warm; i++) { castTick(g.tick); step(g); for (const ev of g.events) if (ev.k === 'cast' && PINN_AB.has(ev.ab)) warmPowers++; }
   const units0 = army();
   if (hook) g.onPhase = hook;
   // per-subsystem counters (target searches, steering calls), when the simulation counts them (game.prof)
@@ -268,15 +286,19 @@ async function oneRun() {
   const pstats = paths ? { hit: 0, build: 0, stale: 0, starved: 0 } : null;
   if (pstats) g.P.stats = pstats;
   let shots = 0, deaths = 0, worst = 0, casts = 0, statuses = 0, hits = 0, zones = 0;
+  const powersDone = {};
   const c0 = process.cpuUsage();
   let cpuOut = 0; // the counting below (casters only) is left out of the CPU time
   for (let i = 0; i < ticks && !g.over; i++) {
+    const k0 = process.cpuUsage();
     castTick(g.tick);
+    const k1 = process.cpuUsage(k0);
+    cpuOut += k1.user + k1.system; // the load's own target search is not the simulation's
     const a = performance.now();
     step(g);
     const dt = performance.now() - a;
     if (dt > worst) worst = dt;
-    for (const ev of g.events) { if (ev.k === 'shot') shots++; else if (ev.k === 'death') deaths++; else if (ev.k === 'cast') casts++; }
+    for (const ev of g.events) { if (ev.k === 'shot') shots++; else if (ev.k === 'death') deaths++; else if (ev.k === 'cast') { casts++; if (nPinn && PINN_AB.has(ev.ab)) powersDone[ev.ab] = (powersDone[ev.ab] || 0) + 1; } }
     if (nSiege) { hits += g.hits.length; zones += g.zones.length; } // delayed hits in flight and zones alive, per tick (M6)
     if (nCasters) {
       const u0 = process.cpuUsage();
@@ -291,20 +313,26 @@ async function oneRun() {
   const tot = phase.reduce((s, v) => s + v, 0);
   const per = (n) => Math.round((n * 10) / ticks) / 10;
   const counters = { shots: per(shots), deaths: per(deaths), ...(prof && prof.acquire + prof.steer > 0 ? { acquire: per(prof.acquire), steer: per(prof.steer) } : {}), ...(nCasters ? { statuses: per(statuses), casts: per(casts) } : {}), ...(nSiege ? { hits: per(hits), zones: per(zones) } : {}) };
-  return { cpu, worst, spawned, units0, units1: army(), shots, deaths, counters, pstats, patrollers, routes, phases: hook && tot > 0 ? PHASES.map((p, i) => [p, (phase[i] * 100) / tot]) : null };
+  return { cpu, worst, spawned, units0, units1: army(), shots, deaths, counters, powers: nPinn ? { ...powersDone, 'in the warm-up': warmPowers } : null, pstats, patrollers, routes, phases: hook && tot > 0 ? PHASES.map((p, i) => [p, (phase[i] * 100) / tot]) : null };
 }
 
+// (M7 review) the first run of a process is always the slowest (1.5-2 times the others: the JIT warms up), so
+// --warmup runs (default 1) are played first and left out; runs print in the order they ran
+const warmups = Math.max(0, Number(opt('warmup', 1)) | 0);
+for (let r = 0; r < warmups; r++) await oneRun();
 const all = [];
 for (let r = 0; r < runs; r++) all.push(await oneRun());
+const inOrder = all.map((r) => r.cpu);
 all.sort((a, b) => a.cpu - b.cpu);
 const med = all[Math.floor(all.length / 2)];
-if (args.includes('--json')) console.log(JSON.stringify({ map: mapId, players: nPlayers, roster, src, runs: all.map((r) => r.cpu), ...med }));
+if (args.includes('--json')) console.log(JSON.stringify({ map: mapId, players: nPlayers, roster, src, warmups, runs: inOrder, ...med }));
 else {
-  console.log(`${mapId}, ${nPlayers} players, ${roster} roster, ${runs} runs (${src}):`);
-  console.log(`  CPU ms per tick: median ${med.cpu.toFixed(3)} (runs ${all.map((r) => r.cpu.toFixed(3)).join(', ')}); worst tick ${med.worst.toFixed(1)} ms wall`);
+  console.log(`${mapId}, ${nPlayers} players, ${roster} roster, ${runs} runs after ${warmups} warm-up (${src}):`);
+  console.log(`  CPU ms per tick: median ${med.cpu.toFixed(3)} (runs in order ${inOrder.map((v) => v.toFixed(3)).join(', ')}); worst tick ${med.worst.toFixed(1)} ms wall`);
   console.log(`  army units: ${med.spawned} placed, ${med.units0} -> ${med.units1}; shots ${med.shots}, deaths ${med.deaths} in ${ticks} ticks`);
   console.log('  per tick: ' + Object.entries(med.counters).map(([k, v]) => `${k} ${v}`).join(', ') + ' (statuses, delayed hits and zones are counted once those systems exist)');
   if (med.patrollers) console.log(`  ${patrol ? 'patrol load' : guard ? 'guard and Engineer load' : escort ? 'the same units on moves and attack-moves (no guards)' : moves ? 'the same groups on plain moves' : 'the same groups on attack-moves'}: ${med.patrollers} units in ${med.routes} groups`);
+  if (med.powers) console.log('  pinnacle powers fired: ' + (Object.entries(med.powers).map(([k, v]) => `${k} ${v}`).join(', ') || 'none') + ` in ${ticks} ticks (each at most once per cooldown: 45, 25 and 40 s)`);
   if (med.pstats) console.log('  flow fields: ' + Object.entries(med.pstats).map(([k, v]) => `${k} ${v}`).join(', ') + ` in ${ticks} ticks`);
   if (med.phases) console.log('  phases: ' + med.phases.map(([p, v]) => `${p} ${v.toFixed(1)} %`).join(', '));
   else console.log(`  phases: (${profOn || !G.PHASE_HOOK ? 'this simulation has no phase hook' : 'off: --no-prof'})`);

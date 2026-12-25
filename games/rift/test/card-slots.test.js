@@ -477,11 +477,21 @@ test('pinnacle powers (docs/ADVANCED.md 4.1-4.3, 8.1, milestone M7): slot 6, key
     assert.equal(new Set(keys).size, keys.length, `${t}: ${keys.join()}`);
     assert.ok(filled(slots).length <= MAX);
     const sent = [];
-    const ui = { setMode(m) { this.m = m; }, send(c) { sent.push(c); } };
+    const ui = { setMode(m) { this.m = m; }, send(c) { sent.push(c); }, refuse(m) { this.refused = m; } };
+    const { step } = await import('../src/sim/game.js');
+    step(g); // the spatial hash the reach check reads
     cardSlots(g, 0, [p], null, null, ui)[6].act();
     if (aimed) { assert.deepEqual(ui.m, { k: 'cast', ab }); assert.equal(sent.length, 0); }
     else {
+      // (M7 review) a press now with no enemy in reach is refused on the client (the cooldown is not spent); a queued
+      // press is sent; with an enemy in reach the press is sent
+      assert.equal(sent.length, 0, `${t}: nothing in reach, nothing sent`);
+      assert.equal(ui.refused, 'No enemy in reach');
+      const foe = unit(g, f === 'forge' ? 't_skitter' : 'f_rifle', 1, 21, 20);
+      step(g);
+      cardSlots(g, 0, [p], null, null, ui)[6].act();
       assert.deepEqual(sent.pop(), { t: 'cast', ab, ids: [p.id] });
+      foe.dead = true;
       cardSlots(g, 0, [p], null, null, ui)[6].act({ shiftKey: true });
       assert.deepEqual(sent.pop(), { t: 'cast', ab, ids: [p.id], q: true });
       ui.queue = true;

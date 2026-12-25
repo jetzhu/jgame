@@ -521,6 +521,16 @@ test('cmd: the form switch (Deep Tier M5, cast with ab mode and no point) is rel
   assert.deepEqual(a.last('turn').c, [[0, { t: 'cast', ab: 'mode', ids: [5, 6], dir: 1 }], [1, { t: 'cast', ab: 'mode', ids: [11], dir: -1, q: true }]]);
 });
 
+test('cmd: a pinnacle self power (Deep Tier M7: Shed Thorns, Flare; cast with no point) is relayed like any cast', () => {
+  const { h, a, b } = started();
+  a.send({ t: 'cmd', c: { t: 'cast', ab: 'shed', ids: [5] } });
+  b.send({ t: 'cmd', c: { t: 'cast', ab: 'flare', ids: [11], q: true } });
+  assert.equal(a.last('error'), undefined);
+  assert.equal(b.last('error'), undefined);
+  h.advance(TURN_MS);
+  assert.deepEqual(a.last('turn').c, [[0, { t: 'cast', ab: 'shed', ids: [5] }], [1, { t: 'cast', ab: 'flare', ids: [11], q: true }]]);
+});
+
 test('cmd rate limit: about 30 per second per connection', () => {
   const { h, a } = started();
   for (let i = 0; i < 40; i++) a.send({ t: 'cmd', c: { t: 'stop', ids: [i] } });

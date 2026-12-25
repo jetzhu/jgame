@@ -347,7 +347,7 @@ function baseEnt(game, t, owner, x, y) {
     modeUntil: 0,
     // Deep Tier M6 (3.6): a structure hit by a siege weapon is Shaken (no repair) until this tick
     shakeUntil: 0,
-    // Deep Tier M7 (3.6, 4.3): Covered by the Lodestar coverBy until coverUntil; cov: a Lodestar's settle record
+    // Deep Tier M7 (3.6, 4.3): Covered by the Gloriole coverBy until coverUntil; cov: a Gloriole's settle record
     // ({ x, y, at }: where it stands and since when; null until its first aura check, abilities.js settle)
     coverUntil: 0, coverBy: 0, cov: null,
   };
@@ -1103,8 +1103,8 @@ function applyDamage(game, a, t, dmg, flags = 0) {
     if (flags & BLAST && t.braceUntil > game.tick) dmg = Math.floor(dmg / 2);
     if (flags & NO_ARMOR) armor = 0;
   }
-  // Covered (docs/ADVANCED.md 4.3): a share of the hit goes to the covering Lodestar's shields (never its health),
-  // before the target's own shields and armour; the Lodestar does not recharge while it covers
+  // Covered (docs/ADVANCED.md 4.3): a share of the hit goes to the covering Gloriole's shields (never its health),
+  // before the target's own shields and armour; the Gloriole does not recharge while it covers
   if (t.coverUntil > game.tick) {
     const c = game.byId.get(t.coverBy);
     if (c && !c.dead && c.sh > 0) {
@@ -2088,34 +2088,74 @@ function stepToward(game, e, sx, sy, air) {
   return d <= speed;
 }
 
+/** separate()'s scratch (per game, not enumerable: never hashed, saved or walked): per participant its start
+ *  position, radius, air flag and id in typed arrays, and participant index by entity id */
+function sepScratch(game, n, maxId) {
+  let S = game._sep;
+  if (!S) {
+    S = { P: [], cap: 0, at: new Int32Array(0) };
+    Object.defineProperty(game, '_sep', { value: S, writable: true, enumerable: false, configurable: true });
+  }
+  if (S.cap < n) {
+    S.cap = Math.max(n, 2 * S.cap, 256);
+    S.px = new Int32Array(S.cap); S.py = new Int32Array(S.cap); S.pr = new Int32Array(S.cap);
+    S.air = new Uint8Array(S.cap); S.pid = new Int32Array(S.cap);
+  }
+  if (S.at.length <= maxId) S.at = new Int32Array(Math.max(maxId + 1, 2 * S.at.length, 1024));
+  return S;
+}
+
 function separate(game) {
   const H = game.hash;
   // rebuild positions are slightly stale (hash built at tick start); fine for soft separation
   for (const e of game.ents) e.contact = false;
   // Only units that can push take part: dead units, units inside an extractor and workers on the job (they pass
-  // through everyone) never do, and none of that changes during separation, so filter the cells once (same order).
+  // through everyone) never do, and none of that changes during separation, so filter once (same order).
+  // Every pair is visited and pushed in exactly the order of the plain version (entity order; for each, the 3x3
+  // cells round it, each in id order, ids above its own); the typed arrays only skip, without touching the entity, a
+  // unit that cannot be in reach: one that started more than ra + rmax + D away on an axis, where D is the furthest any
+  // unit has been pushed from its start so far in this pass (stress clash: 97 % of the pairs looked at are skipped)
+  let n = 0, maxId = 0;
+  for (const e of game.ents) if (!e.dead && e.orders && !e.inside && !gathering(e)) { n++; if (e.id > maxId) maxId = e.id; }
+  const S = sepScratch(game, n, maxId);
+  const P = S.P, px = S.px, py = S.py, pr = S.pr, air = S.air, pid = S.pid, at = S.at;
+  P.length = 0;
+  let rmax = 0;
+  for (const e of game.ents) {
+    if (e.dead || !e.orders || e.inside || gathering(e)) continue;
+    const i = P.length, T = TYPES[e.t];
+    P.push(e);
+    px[i] = e.x; py[i] = e.y; pr[i] = T.radius; air[i] = T.air ? 1 : 0; pid[i] = e.id; at[e.id] = i;
+    if (T.radius > rmax) rmax = T.radius;
+  }
+  // cells: the participants of each spatial hash cell (participant indices, in entity order)
   const cells = H.sep;
   for (let c = 0; c < cells.length; c++) {
     const out = cells[c];
     out.length = 0;
-    for (const e of H.cells[c]) if (!e.dead && e.orders && !e.inside && !gathering(e)) out.push(e);
+    for (const e of H.cells[c]) if (!e.dead && e.orders && !e.inside && !gathering(e)) out.push(at[e.id]);
   }
-  for (const a of game.ents) {
-    if (a.dead || !a.orders || a.inside || gathering(a)) continue;
-    const Ta = TYPES[a.t];
-    const ra = Ta.radius;
+  let D = 0;
+  for (let i = 0; i < n; i++) {
+    const a = P[i];
+    const ra = pr[i], airA = air[i];
     const cx = clamp(Math.floor(a.x / CELL), 0, H.cw - 1), cy = clamp(Math.floor(a.y / CELL), 0, H.ch - 1);
     for (let yy = Math.max(0, cy - 1); yy <= Math.min(H.ch - 1, cy + 1); yy++)
       for (let xx = Math.max(0, cx - 1); xx <= Math.min(H.cw - 1, cx + 1); xx++) {
         // cells keep the entity order (ascending ids): start at the first id above a's
         const list = cells[yy * H.cw + xx];
         let lo = 0, hi = list.length;
-        while (lo < hi) { const mid = (lo + hi) >> 1; if (list[mid].id <= a.id) lo = mid + 1; else hi = mid; }
+        while (lo < hi) { const mid = (lo + hi) >> 1; if (pid[list[mid]] <= a.id) lo = mid + 1; else hi = mid; }
         for (let k = lo; k < list.length; k++) {
-          const b = list[k];
-          const Tb = TYPES[b.t];
-          if (!!Ta.air !== !!Tb.air) continue;
-          const rr = ra + Tb.radius;
+          const j = list[k];
+          if (air[j] !== airA) continue;
+          const lim = ra + rmax + D;
+          const ex = px[j] - a.x;
+          if (ex >= lim || ex <= -lim) continue;
+          const ey = py[j] - a.y;
+          if (ey >= lim || ey <= -lim) continue;
+          const b = P[j];
+          const rr = ra + pr[j];
           const dx = b.x - a.x, dy = b.y - a.y;
           if (Math.abs(dx) >= rr || Math.abs(dy) >= rr) continue;
           const d2 = dx * dx + dy * dy;
@@ -2141,6 +2181,10 @@ function separate(game) {
           const bx = Math.trunc((nx * push * pb) / (1024 * 100)), by = Math.trunc((ny * push * pb) / (1024 * 100));
           nudge(game, a, -ax, -ay);
           nudge(game, b, bx, by);
+          // the furthest any unit has moved from its start (either axis), for the skip above
+          const da = Math.max(Math.abs(a.x - px[i]), Math.abs(a.y - py[i])), db = Math.max(Math.abs(b.x - px[j]), Math.abs(b.y - py[j]));
+          if (da > D) D = da;
+          if (db > D) D = db;
         }
       }
   }
@@ -2413,7 +2457,7 @@ export function hashGame(game) {
     h = mixIf(h, 0x3118, e.rotUntil); h = mixIf(h, 0x3119, e.searUntil); h = mixIf(h, 0x311a, e.mendUntil); h = mixIf(h, 0x311b, e.mendAmt);
     h = mixIf(h, 0x311c, e.modeUntil); // Deep Tier M5: a form switch in progress (e.t itself is hashed by FORM_CODE above)
     h = mixIf(h, 0x311d, e.shakeUntil); // Deep Tier M6: Shaken
-    // Deep Tier M7: Covered, and a Lodestar's settle record
+    // Deep Tier M7: Covered, and a Gloriole's settle record
     h = mixIf(h, 0x311e, e.coverUntil); h = mixIf(h, 0x311f, e.coverBy);
     if (e.cov) { h = hmix(h, 0x3120); h = hmix(h, e.cov.x); h = hmix(h, e.cov.y); h = hmix(h, e.cov.at); }
     if (e.queue) { h = hmix(h, e.queue.length); h = hmix(h, e.qprog); h = hmix(h, e.prog); if (e.salv) h = hmix(h, 0x5a1000 + e.salv); }

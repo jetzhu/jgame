@@ -446,7 +446,7 @@ if (!isMainThread) {
         B.casts += pw; if (pw) B.games++; B.auto += a.util.auto;
       }
       const keys = Object.keys(by).sort();
-      if (keys.length) console.log(`  ${lvl}: ` + keys.map((k) => { const B = by[k]; return `${k} trained ${B.tr}/${B.n14} (${pct(B.tr, B.n14)}), share ${Math.round((B.sh * 100) / Math.max(1, B.nsh))} % (with one ${Math.round((B.shp * 100) / Math.max(1, B.np))} %), powers ${B.casts} in ${B.games} games${k === 'thorn' ? `, Shed Thorns by itself ${B.auto}` : ''}`; }).join('; '));
+      if (keys.length) console.log(`  ${lvl}: ` + keys.map((k) => { const B = by[k]; return `${k} trained ${B.tr}/${B.n14} (${pct(B.tr, B.n14)}), share ${Math.round((B.sh * 100) / Math.max(1, B.nsh))} % (over the ${B.np} seats with one alive at the end: ${Math.round((B.shp * 100) / Math.max(1, B.np))} %), powers ${B.casts} in ${B.games} games${k === 'thorn' ? `, Shed Thorns by itself ${B.auto}` : ''}`; }).join('; '));
     }
     let one = 0, won = 0;
     for (const r of results) {

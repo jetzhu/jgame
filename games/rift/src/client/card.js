@@ -15,7 +15,7 @@
 //   sits), wait (seconds until the readiest caster can cast: energy still to come or a cooldown) and waitFrac (0..1,
 //   the dark sweep).
 import { TYPES, FACTIONS, UPGRADES, UP_KEYS, ABILITIES, MAX_SUPPLY, SALVAGE_TIME, PULSE, hasTech, reqName, upgradeAt } from '../sim/data.js';
-import { castBlock } from '../sim/abilities.js';
+import { castBlock, aroundVictims } from '../sim/abilities.js';
 import { TPS, TILE } from '../sim/math.js';
 import { salvageRefund, pulseBlock, researchBlock } from '../sim/game.js';
 import { isGov, autoBlock, ledgerView, committed, spareWorkers, capOf, capFOf, GOV, LEVEL_NAMES, SURPLUS_NAMES, BUILT_LEVEL, AUTO_MAX, PRODUCER } from '../sim/gov.js';
@@ -172,7 +172,14 @@ export function abilitySlots(game, seat, units, slots, ui) {
       slots[A.slot] = { iconAction: `ab:${ab}`, label: '✶', hotkey: A.key, name: A.name, ab, energy: 0, self: true,
         disabled: !ready, why: ready ? '' : why, wait: ready ? 0 : wait, waitFrac: ready ? 0 : waitFrac,
         tipx: `${A.desc}${casters.length > 1 ? ' Every selected one that is ready casts it.' : ''} Shift queues it.`,
-        act: (ev) => ui.send({ t: 'cast', ab, ids, ...((ev && ev.shiftKey) || (ui && ui.queue) ? { q: true } : {}) }) };
+        act: (ev) => {
+          const q = !!((ev && ev.shiftKey) || (ui && ui.queue));
+          // (M7 review) a press now with no enemy in any ready caster's reach is refused here, not sent: the sim
+          // would cast it at nothing and spend the 25-40 s cooldown. An enemy that close is always in sight. A
+          // queued press is sent (it casts wherever the caster then is).
+          if (!q && game.hash && !casters.some((e) => !castBlock(game, seat, e, ab, e.x, e.y) && aroundVictims(game, e, A).length)) { if (ui.refuse) ui.refuse('No enemy in reach'); return; }
+          ui.send({ t: 'cast', ab, ids, ...(q ? { q: true } : {}) });
+        } };
       continue;
     }
     const many = casters.length > 1 ? ' Each press casts with the nearest ready caster; Shift queues it.' : '';

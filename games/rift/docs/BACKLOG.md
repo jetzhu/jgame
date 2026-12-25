@@ -16,11 +16,24 @@ added the utility units (Jackrig with Anchor and Pack, Burrback, Carillon; Quick
 with deployed forms; `BALANCE.md` 15). A4 added Base Autonomy at level Full and the Surplus switch (`AUTOMATION.md`
 5.2, 9; `BALANCE.md` 16). M6 added siege (Breaker, Sower, Heliostat with Unfold and Fold; delayed hits, brambles,
 Shaken, worker half-damage; Fast Fuses, Deep Roots, Swift Unfolding; Hard's dodging; `BALANCE.md` 17). M7 added the
-pinnacles (Dockbarge, Rootmaw, Lodestar; Broadside, Field Dock, Drain, Shed Thorns, Covering Light, Flare; the
+pinnacles (Dockbarge, Rootmaw, Gloriole; Broadside, Field Dock, Drain, Shed Thorns, Covering Light, Flare; the
 per-player limit, the capital repair cap, slot 6 powers; `BALANCE.md` 18). The Tech control keeps "Deep Tier (preview)"
 until the clash performance gate is met (M7 completeness pass, below).
 The Deep Tier plan is complete apart from Chapter 2 of the campaign (`docs/CHAPTER2.md`, replaces M8).
-Open points from M0-M6 and A1-A4:
+Open points from M0-M7 and A1-A4:
+
+- **Siege use, M7 review: Hard Thornkin under half over seeds 1-48** (`BALANCE.md` 18.2; the review asked for the
+  gate to be read over seeds 1-48): Hard Thornkin trained a Sower in 6 of 16 seat-games over 14 minutes that saw 2
+  enemy towers (seeds 1-24 4 of 9, so the gate's own seeds miss too); Forge 11 of 14, Lumen 6 of 11, every Normal
+  row met. Most misses are games Thornkin won within 2 minutes of seeing the second tower; the others are the Bone
+  Pit's queue (the Sower waits behind Thrashers and Spitters) and the Rootmaw, which goes first at the same Bone Pit
+  and wins the tie with the first Sower. Candidate, to be measured with the Hard gate runs: when both are wanted,
+  the first Sower before the Rootmaw (it is cheaper and is what the towers call for), or a Sower jumping the Bone
+  Pit's queue once 2 towers are seen.
+- **Normal's Flare is rare** (`BALANCE.md` 18.2): 6 of the 38 Normal Lumen seat-games over 14 minutes (seeds 1-48)
+  that trained a Gloriole flared. Normal's rule is 300 light value within reach with no approach; Hard's approach
+  (`flareStep`) took Hard from 6 casts in 4 games to 25 in 15. Giving Normal a milder approach is a balance change
+  to measure with the Normal gate runs (the one-sided pinnacle gate is at 74 %).
 
 - **Siege use, M7 completeness pass** (`BALANCE.md` 18.1): a second sample (seeds 25-48) put Normal Lumen (5 of 11
   over seeds 1-48) and Hard Thornkin (5 of 13) under half. Fixed with three Deep Tier-only rules (the first siege
@@ -35,17 +48,18 @@ Open points from M0-M6 and A1-A4:
   ore at 12:00). Deep Tier's tier-3 structure and pinnacle producer have their own timer since then; ordinary
   structures keep the shared one, because changing it changes Classic games (their hashes are a gate). Fix with the
   next change that may re-record Classic: a per-type hold, or skip a tower whose placement failed for a minute.
-- **The Lodestar is the least trained pinnacle** (`BALANCE.md` 18, 18.1: Normal 38 of 136 Lumen seat-games reaching 14
+- **The Gloriole is the least trained pinnacle** (`BALANCE.md` 18, 18.1: Normal 38 of 136 Lumen seat-games reaching 14
   minutes over seeds 1-48, Hard 54 of 112; Dockbarge 67/131 and 122/159). `trainArmy` drops a candidate whose flux is
-  short and trains other units with it ("flux is the bottleneck"), so the 350-flux Lodestar waits behind Lumen's
-  flux-hungry line; it is never saved for, as ore is. Also not built: `ADVANCED.md` 7.1's "Lodestar scales with enemy
+  short and trains other units with it ("flux is the bottleneck"), so the 350-flux Gloriole waits behind Lumen's
+  flux-hungry line; it is never saved for, as ore is. Also not built: `ADVANCED.md` 7.1's "Gloriole scales with enemy
   air value". The pinnacle already goes first whenever the per-supply rule wants one, so a weight scale would change
-  nothing; an earlier Lodestar against flyers, or saving flux for it, is a balance change for a later pass (the
+  nothing; an earlier Gloriole against flyers, or saving flux for it, is a balance change for a later pass (the
   one-sided pinnacle gate is at 72-74 %, gate 75 %).
-- **`deep-roster.test.js` is a recording of 12 fixed games** picked from the M7 gate run (its header says so). With
-  Hard games averaging 10:29 and the pinnacle from 11:00, 8 arbitrary games would often hold no Lodestar; the gate's
-  reading is "Hard can and does train and use every unit", which the recording shows, and the adoption rates over the
-  whole run are in `BALANCE.md` 18.
+- **`deep-roster.test.js` picks its 12 games by a fixed rule (M7 review; it was 12 games picked by hand):** for each
+  faction pairing the first 4 Hard vs Hard games of the seeds 1-24 gate run lasting 14 minutes or more, in the order
+  seed, map, seat; `node scripts/rosterpick.mjs <log>` regenerates the list after an intended change to Hard's play.
+  It is still a recording (the gate's reading is "Hard can and does train and use every unit"); the adoption rates
+  over the whole run are in `BALANCE.md` 18.2.
 - **Siege use: the M7 gate is met** (`BALANCE.md` 18): in seat-games over 14 minutes that saw 2 or more enemy
   towers, Hard trained a siege unit in 4 of 6 (Forge), 4 of 6 (Lumen) and 3 of 5 (Thornkin) and fired it in 4 of 4,
   3 of 4 and 2 of 3; Normal in 1 of 2, 4 of 8 and 1 of 2, fired 1 of 1, 3 of 4 and 1 of 1. The samples are small
@@ -93,7 +107,9 @@ Open points from M0-M6 and A1-A4:
   caster where the aimed spell has a target, casts that spell, uses its pinnacle power and unfolds its Heliostats;
   a utility unit is required only where the opponent fielded what it answers (flyers for the Jackrig and the
   Burrback, light melee units for the Carillon).
-  The adoption in the gate runs is still low (`BALANCE.md` 18). Earlier record:
+  The adoption in the gate runs is still low, though the M7 review made the first utility unit go ahead of the line
+  units once it has work (Hard: Jackrig against Lumen in 14 of 132 seat-games reaching 10 minutes, from 2; Burrback
+  against Forge 33 of 114, from 5; `BALANCE.md` 18.2). Earlier record:
 - **The computer barely fields the utility units (M5 review).** Normal: 0-1 % of army value in every pairing; Hard vs
   Hard: a Jackrig in 1 of 125 Forge games, a Burrback in 3 of 58, no Carillon. They are trained only against what
   they answer (`ai.js` `UTIL`), so M7's `ai.test` gate ("each Hard faction trains every new unit at least once in 8
@@ -115,6 +131,16 @@ Open points from M0-M6 and A1-A4:
 - **Hard and the Carillon.** Hard trains a Carillon only against light melee units (as Normal), and Hard Thornkin
   trains no Skitters, so Hard Lumen never fields one against Hard Thornkin; it does against Normal Thornkin and in the
   Lumen mirror. If Hard Thornkin's mix gains Skitters (M6 retune), re-check the Hard Thornkin-Lumen cells.
+- **Performance: the clash gate is still not met after the M7 review** (`TEST_PLAN.md` "M7 review fixes",
+  `BALANCE.md` 18.2). `separate()` now skips, from typed arrays, every pair that cannot touch (same pairs pushed in
+  the same order; every hash identical) and the clash is 17-31 % faster in absolute terms, Classic and Deep Tier
+  alike, so the relative gate barely moves: the gate's reading (200 ticks, 3 runs after one warm-up run) +15 %
+  median, 5 runs +21 to +31 %, 600 ticks +17 to +28 % (gate 15 %). Over 600 ticks the pinnacles cost 4-14 points
+  over the M6 roster (the capitals keep more units alive in the crowd). What is left: the units phase (steering,
+  target searches) now takes about half the step and separation 41 %; a Deep Tier crowd has more units alive at
+  the end. Next candidates: a cheaper `mobility()`/`nudge()` pair in `separate()`, target searches that reuse the
+  last tick's target in a crowd, or a gate read on the 600-tick window with a fixed roster. Until it is met the Tech
+  control keeps "Deep Tier (preview)" and decision 10 waits. Earlier record:
 - **Performance: the clash gate is not met on a quiet host (M7 completeness pass, `TEST_PLAN.md`).** The weighted
   roster with the pinnacles is +21 % by the gate's 3-run reading (rounds +19, +27, +21 %; a first set +51, +25,
   +31 %) and +16 % at steady state (`--runs 7`: +16, +19, +13 %), gate 15 %; the M6 roster +15 % in the same rounds.
@@ -124,11 +150,14 @@ Open points from M0-M6 and A1-A4:
   later) is the place to look. Until it is met the Tech control keeps "Deep Tier (preview)", and decision 10 waits.
 - **Performance: the clash gate's method is adopted (M7).** The gate's runs are now `stress.mjs --no-prof --runs 3
   --roster deep --casters 2 --utility 3 --siege 3 --pinn 2` (the weighted roster: the Classic army plus the
-  computer's Deep Tier units at their real counts, the pinnacles within the limit, 1 per seat on 8 players, their
-  powers every 3 s) against `--roster classic`, interleaved, three rounds, read on the median run of each round
+  computer's Deep Tier units at their real counts, the pinnacles within the limit, 1 per seat on 8 players; since
+  the M7 review each power fires whenever it is ready and has a target, in `pinnTick`: "every 3 s" was the check's
+  period, and the old check hardly ever found a target) against `--roster classic`, interleaved, three rounds, read on the median run of each round
   (the first run of a set is a V8 warm-up and is about 1.5 times the others; it is not read), and `npm run shots
   game8-classic` for the renderer. M7: +8, +14 and +18 % (median +14 %, gate 15 %); the M6 weighted roster +11 to
-  +19 % in the same rounds, so the pinnacles add nothing measurable (`TEST_PLAN.md` "M7 results"). Close to the gate:
+  +19 % in the same rounds, so the pinnacles add nothing measurable (`TEST_PLAN.md` "M7 results"; corrected by
+  the M7 review: true only for 200-tick windows, over 600 ticks they add 4-14 points). Since the M7 review
+  `stress.mjs` leaves out one warm-up run (`--warmup`) and prints the runs in order. Close to the gate:
   separation (below) is still the place to look if a later roster misses it.
 - **Performance, M6:** the forced clash with the M6 weighted roster (`stress.mjs --roster deep --casters 2 --utility
   3 --siege 3`) is +12 to +19 % over Classic, M5's weighted roster +14 to +18 % in the same rounds (siege adds 0-5 %,
@@ -141,9 +170,11 @@ Open points from M0-M6 and A1-A4:
   5 runs per round the M5 weighted roster is +9 to +25 % (median about +18 %), within noise of M4's weighted run, and
   its first run in a process is always about twice as slow as the rest (V8 recompiles `separate()`/`mobility()`
   while anchored units first appear); the gate's method should say whether that warm-up run counts.
-- **Hard vs Hard: 2 of 18 cells outside 30-70 % after M7** (`BALANCE.md` 18): Tallow Drift Forge-Lumen 78 % (as in
-  M4-M6) and Glass Verge Thornkin-Lumen 75 % (as since the M6 completeness pass); Kettle Yard Forge-Lumen 69 % and
-  Ashen Crossing Thornkin-Lumen 70 % sit on the edge; Tallow Drift Thornkin-Lumen 46 %. No measured fix was found for
+- **Hard vs Hard: 3 of 18 cells outside 30-70 % after the M7 review** (`BALANCE.md` 18.2; gate 5): Tallow Drift
+  Forge-Lumen 77 % (as in M4-M6; its games end near 9:20, before any pinnacle), Glass Verge Thornkin-Lumen 75 % (as
+  since the M6 completeness pass) and Ember Basin Thornkin-Lumen 29 % (31 % before, one game); Kettle Yard Forge-Lumen
+  69 % and Ashen Crossing Thornkin-Lumen 70 % sit on the edge; Tallow Drift Thornkin-Lumen 46 %. Earlier, after M7
+  (`BALANCE.md` 18): 2 of 18. No measured fix was found for
   the two (M7 changed no Hard rule for them: the pinnacles come after most of these games are decided). Earlier record:
 - **Hard vs Hard: the named small-map cells are back inside 30-70 % (M6 completeness pass, `BALANCE.md` 17.1).**
   Hard Thornkin now keeps its spacing near an enemy Cantor (the Thornkin doctrine's `spreadCast`: it spreads like

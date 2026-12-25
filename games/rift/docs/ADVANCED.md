@@ -67,7 +67,7 @@ Scores are 1-10. P1 = faction identity first, P2 = counter web first, P3 = lean 
 
 **Verdict.** P2 is the spine. Its units exist because a measured matchup lacks a readable answer. Its systems fit the
 audit's architecture. From P3 it takes the engineering discipline: roster isolation, armed casters and the narrow
-system set. From P1 it takes the Classic option, the Lodestar's damage-sharing mechanic, silhouette rules and the fixed
+system set. From P1 it takes the Classic option, the Gloriole's damage-sharing mechanic, silhouette rules and the fixed
 Q/E/D keys.
 
 ### 1.3 Conflicts and how they were resolved
@@ -76,7 +76,7 @@ Q/E/D keys.
 |---|---|---|---|---|---|
 | 1 | Forge pinnacle | Crucible (ground, slag pools) | flying repair dock | Anvil (ground, brace) | **Flying repair dock (the Dockbarge).** Air capitals cost almost nothing in pathing (audit 2.15), a radius of 1.0 tile is safe, and a dock that mends machines exaggerates Forge's "repairable" identity. It is trained at the tier-3 Crane Hall, not the Airstrip. A ground pinnacle is decision 3 (12.2) |
 | 2 | Forge siege | Longbore (braced mode) | Breaker (no mode, minimum range) | Bore Rig (anchored mode) | **Breaker.** Forge's deploy unit is already the Jackrig. Two deploy units would spend Forge's whole button budget. A mortar with no mode also stays far from the "tank that sieges" template |
-| 3 | Lumen capital aura | takes 40 % of escort damage | shields recharge with no delay | same as P1 | **Damage sharing (Covering Light), at 35 %, only while the Lodestar holds still.** A no-delay recharge would be the third shield-recharge effect. Sharing gives a clear counter: break the capital's shields first, or make it move |
+| 3 | Lumen capital aura | takes 40 % of escort damage | shields recharge with no delay | same as P1 | **Damage sharing (Covering Light), at 35 %, only while the Gloriole holds still.** A no-delay recharge would be the third shield-recharge effect. Sharing gives a clear counter: break the capital's shields first, or make it move |
 | 4 | Persistent zones | three kinds | one kind (brambles), capped | none | **One kind (brambles)**, capped at 12 per player. The Sower's identity needs it |
 | 5 | Cloak and detection | optional | out | out | **Out of this upgrade.** It is the system with the most surfaces, it is binary for new players and the AI, and it pulls the factions toward known templates. A rule sketch is kept (12.3) |
 | 6 | Crowd control | 1.5 s root | slows only (25 %) | slow up to root | **Slows only**, no roots or stuns |
@@ -218,7 +218,7 @@ there (`tiles()` for distances, `sec()` for times).
 
 | Field | Rule | Used by |
 |---|---|---|
-| `bonus: { armored, light, structure }` | adds damage when the target has the tag, or (`structure`) is a building. The `armored` path stays byte-identical. `ai.js shotOn` (:1134) mirrors the new keys, or the AI's focus fire misjudges | Carillon, Breaker, Heliostat, Dockbarge, Lodestar |
+| `bonus: { armored, light, structure }` | adds damage when the target has the tag, or (`structure`) is a building. The `armored` path stays byte-identical. `ai.js shotOn` (:1134) mirrors the new keys, or the AI's focus fire misjudges | Carillon, Breaker, Heliostat, Dockbarge, Gloriole |
 | `min` (tiles) | the weapon cannot fire at a target whose edge gap is below `min` (see "minimum range" below) | Breaker 3, Sower 3, Heliostat 4 |
 | `land` (seconds) | delayed point hit (3.7) | Breaker, Sower |
 | `nova`, `novaFull` (tiles) | the shot hits every enemy ground unit whose edge is within `nova` of the shooter: full damage within `novaFull`, 50 % beyond | Carillon |
@@ -299,7 +299,7 @@ down per tick. Stacking is **strongest wins** (higher value, then later end), ne
 | Rotted | `rotUntil` | armour −2 (units and structures, never below 0); repair, Weld, Mend and Field Dock received are halved | Rotsap 10 s | green drip |
 | Seared | `searUntil` | no natural regeneration, Mend, Refrain or drain; shields do not recharge. Repair and Weld still work | Shatter Tone 10 s, Flare 5 s | white-gold cracks |
 | Mend | `mendUntil`, `mendAmt` | +n hp per second in the `regen` pass | Sapflow 2, Field Dock 3 | none (a selected carrier shows its aura ring) |
-| Covered | `coverUntil`, `coverBy` | 35 % of incoming damage goes to the covering Lodestar's shields (4.3) | Lodestar | a faint facet glint when damage is diverted |
+| Covered | `coverUntil`, `coverBy` | 35 % of incoming damage goes to the covering Gloriole's shields (4.3) | Gloriole | a faint facet glint when damage is diverted |
 | Shaken | `shakeUntil` (structures) | cannot be repaired | siege weapons, 5 s | small cracks on the footprint |
 
 - **Blast damage** = damage from a splash weapon with range 2 tiles or more (to its main target and to splash
@@ -341,7 +341,7 @@ down per tick. Stacking is **strongest wins** (higher value, then later end), ne
 - **Rule:** every 10 ticks, staggered by id, a carrier applies a 12-tick status to the right units within its radius.
   Strongest wins, so two carriers do not stack. Order-independent. For Covered, the **lower carrier id wins
   outright** (so two staggered carriers never swap `coverBy`).
-- **Used by:** Sapflow (Grafter), Field Dock (Dockbarge), Covering Light (Lodestar).
+- **Used by:** Sapflow (Grafter), Field Dock (Dockbarge), Covering Light (Gloriole).
 - **Cost/risk:** S after 3.6. One hash query per carrier every 10 ticks.
 
 ### 3.9 Ground zones
@@ -388,7 +388,7 @@ down per tick. Stacking is **strongest wins** (higher value, then later end), ne
 - **Ground units** stay at radius 0.75 tiles or less (the Rootmaw). Pathing tests unit centres only.
 - **`limit: 2`** (1 in games with 5 or more players): alive plus queued, counted exactly at command time by scanning
   the seat's units and queues for limited types only (`recount` runs only every 20 ticks). Checked in `canTrain` and
-  shown as a card reason ("Limit 2 Lodestars").
+  shown as a card reason ("Limit 2 Glorioles").
 - **Repair cap.** Engineer repair heals `max(1, ceil(hp/time))` per tick, which is 20 hp/s per Engineer on any mech
   unit or structure with a long build time. Against a capital that would be far too strong. Units tagged `capital`
   are repaired at a fixed 5 hp/s per Engineer (1 hp every 4 ticks), by at most 2 Engineers at once (others wait).
@@ -536,9 +536,9 @@ f_outrig_d: u({ name: 'Jackrig (anchored)', faction: 'forge', hp: 200, armor: 2,
     flyers. The air test is now 10 tiles (the reach plus one, the mobile sight), and ground units close win over a
     flyer out of reach.
 - **Numbers (anchored):** 17 dps against armoured air (Hawk, Glider, capitals), 12 against Wasps, 50 % splash to
-  neighbours. It outranges every air unit (Hawk 5, Glider 6, Lodestar 7). Equal-cost ratios: Dockbarge 1.29,
-  Lodestar 1.73 in its favour. A Dockbarge's Field Dock mends Jackrigs (they are mech), which is Forge's answer to
-  the Lodestar.
+  neighbours. It outranges every air unit (Hawk 5, Glider 6, Gloriole 7). Equal-cost ratios: Dockbarge 1.29,
+  Gloriole 1.73 in its favour. A Dockbarge's Field Dock mends Jackrigs (they are mech), which is Forge's answer to
+  the Gloriole.
 - **Countered by:** any ground unit (anchored it cannot shoot ground; mobile it does 4 dps to a Walker), attacks during
   the anchoring, Sower brambles and Heliostats from beyond 9 tiles.
 - **Reads as:** a long crane cab. Anchored, four legs splay and the flak drum points up. Both silhouettes survive far
@@ -581,8 +581,8 @@ f_dock: u({ name: 'Dockbarge', faction: 'forge', hp: 1200, armor: 3, cost: { ore
   healthy on its own: Riflemen are left at 10 hp, Skitters at 6. It softens a clump before the guns, and it breaks
   structures.
 - **Countered by:** every faction's anti-air. Equal-cost ratios in the answerer's favour: Rifleman 2.35, Spitter 1.76,
-  Lancer 1.66, anchored Jackrig 1.29. Hawks, Wasps and Gliders take no return fire. Lodestars beat it outright; Forge
-  answers Lodestars with Jackrigs under the Field Dock.
+  Lancer 1.66, anchored Jackrig 1.29. Hawks, Wasps and Gliders take no return fire. Glorioles beat it outright; Forge
+  answers Glorioles with Jackrigs under the Field Dock.
 - **Reads as:** the largest Forge silhouette: a rectangular barge with four rotor pods and a hanging crane gantry (its
   signature shape). Far zoom: a thick grey rectangle with four circles.
 
@@ -702,7 +702,15 @@ t_rootmaw: u({ name: 'Rootmaw', faction: 'thorn', hp: 1100, armor: 3, regen: 6, 
     trade). Kiting (3.0 against 2.0, range 7) or Shatter Tone (no sustain: dies in about 18 s, kills about 3) tips it
     to Lumen.
   - These replace the calculator ratios of revision 1 and are checked in an M7 lab with drain and Shed Thorns on.
-- **Countered by:** ranged anti-armour that kites (Walkers, Lancers), Shatter Tone, every air unit.
+  - **Measured (M7 review, `scripts/rootlab.mjs`, seeds 1-12, the layout varied by seed, each fight at the whole
+    counts just under and just over equal value):** Walkers beat it at equal value (2 Rootmaws against 5 Walkers,
+    94 % of their value, 3-9; against 6 Walkers 0-12; with 12 Spitters beside them against 10 or 11 Walkers 0-12).
+    Lancers alone do **not**: 2 Rootmaws beat 6 Lancers (88 %) 12-0 and 7 Lancers (102 %) 7-3 (with the kit off
+    4-8), because Hard's Lancers do not kite a melee unit that walks into them. In a mixed army Lancers win
+    (2 Rootmaws and 12 Spitters against 13 Lancers 3-9, against 14 Lancers 1-11). Drain and Shed Thorns move a fight
+    by about 3 wins in 12, never more.
+- **Countered by:** Walkers (they kite it and win at equal value), Shatter Tone, every air unit; Lancers only inside
+  a mixed army (alone, at equal value, they trade evenly with it at best).
 - **Reads as:** a bulbous mass on six root-legs with a ring of tendrils at the front, amber-veined (the Old Marrow
   colour). The largest Thornkin silhouette.
 
@@ -716,7 +724,7 @@ the Advanced page).
 ### 4.3 Lumen Accord: "resonance and light"
 
 Late-game shape: **few, very strong units that protect each other.** Shields are traded around: the Cantor mends them,
-the Lodestar takes blows meant for others while it holds still. Lumen's weakness to regeneration and swarms gets two
+the Gloriole takes blows meant for others while it holds still. Lumen's weakness to regeneration and swarms gets two
 targeted answers. The new units avoid the other games' crystal-faction signatures on purpose: no warp-in at power
 fields, no blink, recall or teleport, no merging casters, no drone carrier, no cloak field, no barriers, no stasis.
 
@@ -728,7 +736,7 @@ Beacon
  │   ├─ Archive ......... research: Weapons I-III, Shell I-III, Resonant Shields, Deep Chorus
  │   │   ├─ Resonator ... Strider, Carillon, Heliostat (needs Lens Garden)
  │   │   │   └─ LENS GARDEN (needs Resonator) ... research: Swift Unfolding, Skysail Facets
- │   │   └─ Skyloom ..... Glider, Lodestar (needs Lens Garden)
+ │   │   └─ Skyloom ..... Glider, Gloriole (needs Lens Garden)
  │   └─ Obelisk
  └─ Condenser                                   (* Lancer needs the Archive, as today)
 ```
@@ -751,7 +759,7 @@ l_cantor: u({ name: 'Cantor', faction: 'lumen', hp: 60, shields: 90, armor: 0, c
 ```
 - **Refrain** (automatic, cooldown 3 s, no energy): restores 15 shields to the own unit within 5 tiles (not itself)
   with the **largest missing share** of its shields (at least 15 missing; ties: lowest id). Sustained 5 shields/s.
-  Choosing by share, not amount, keeps it from always feeding a Lodestar. It works during the 7 s shield delay and
+  Choosing by share, not amount, keeps it from always feeding a Gloriole. It works during the 7 s shield delay and
   **does not reset `lastHit`**. Seared targets are skipped.
 - **Shatter Tone** (Q, slot 5; point, range 7, radius 1.5, 75 energy, 1.0 s wind-up ring): 10 damage (armour ignored)
   to enemies inside, which are **Seared** for 10 s: no natural regeneration, Mend, drain or shield recharge. Repair and
@@ -802,11 +810,11 @@ l_helio_d: u({ name: 'Heliostat (unfolded)', faction: 'lumen', hp: 150, shields:
   unfolded).
 - **Reads as:** folded, a tall narrow walker with closed petals; unfolded, a wide fan of mirror petals.
 
-#### Lodestar (pinnacle, air capital): Skyloom, needs the Lens Garden
+#### Gloriole (pinnacle, air capital): Skyloom, needs the Lens Garden
 *A Lattice elder that rose off the ground: a slow, floating star of clear crystal. When it settles, the light it holds
 covers everything below it, and it can flare bright enough to sear small creatures.*
 ```js
-l_lode: u({ name: 'Lodestar', faction: 'lumen', hp: 500, shields: 750, armor: 2, cost: { ore: 400, flux: 350 }, supply: 8,
+l_lode: u({ name: 'Gloriole', faction: 'lumen', hp: 500, shields: 750, armor: 2, cost: { ore: 400, flux: 350 }, supply: 8,
   time: 80, speed: 2.0, radius: 1.0, air: true, sight: 11, tags: ['armored', 'energy', 'capital'], req: ['l_lens'],
   hotkey: 'O', limit: 2, abilities: ['flare', 'cover'],
   weapon: { range: 7, dmg: 36, cd: 1.8, air: true, bonus: { armored: 14 }, up: 3, fx: 'beam' } }),
@@ -814,13 +822,13 @@ l_lode: u({ name: 'Lodestar', faction: 'lumen', hp: 500, shields: 750, armor: 2,
 - **Weapon:** hits ground and air, 20 dps, 27.8 against armoured. It beats Hawks (equal-cost 0.54 for the Hawk),
   Gliders (0.70) and Wasps (0.82). Massed basic anti-air beats it: Rifleman 4.32, Spitter 2.69, Lancer 2.04,
   anchored Jackrig 1.73.
-- **Covering Light** (aura, works only while **settled**: the Lodestar has not moved between two aura checks, about
+- **Covering Light** (aura, works only while **settled**: the Gloriole has not moved between two aura checks, about
   1 s): own Lumen units within 4 tiles (not capitals, not structures) are Covered. `cut = floor(dmg * 35 / 100)` of
-  each hit on a Covered unit is taken from the covering Lodestar's shields instead (at most what it has), before the
+  each hit on a Covered unit is taken from the covering Gloriole's shields instead (at most what it has), before the
   target's own shields and armour. Its `lastHit` is set, so it does not recharge while it covers. Its hp is never
   used.
-  - **Which Lodestar covers:** the lowest-id settled Lodestar in range wins outright. When its shields reach 0 it stops
-    covering, and the next lowest-id settled Lodestar in range that still has shields takes over at its next refresh
+  - **Which Gloriole covers:** the lowest-id settled Gloriole in range wins outright. When its shields reach 0 it stops
+    covering, and the next lowest-id settled Gloriole in range that still has shields takes over at its next refresh
     (at most 10 ticks later). With none, cover ends when the 12-tick status runs out.
   - Field name: `coverBy`. (`shelterOf()` already means "a worker inside its structure", game.js:958.)
 - **Flare** (E, slot 6; self, cooldown 40 s, 0.5 s glow): 30 damage (+30 against light units, but not workers;
@@ -834,7 +842,7 @@ l_lode: u({ name: 'Lodestar', faction: 'lumen', hp: 500, shields: 750, armor: 2,
 
 #### Changes to existing Lumen units
 No base stats change. Research adds Resonant Shields (shield delay 7 s → 5 s for Lumen units) and Skysail Facets
-(Glider speed 3.3 → 4.0). Train lists: Sanctum + Cantor; Resonator + Carillon, Heliostat; Skyloom + Lodestar. The
+(Glider speed 3.3 → 4.0). Train lists: Sanctum + Cantor; Resonator + Carillon, Heliostat; Skyloom + Gloriole. The
 Mote's build list gains the Lens Garden (on the Advanced page).
 
 ### 4.4 Active orders per faction
@@ -863,22 +871,22 @@ the milestone labs.
 | **Fitter** (Forge caster) | mirror: Hawks snipe it; Breaker shells on the clump | Skitters run it down; Rotsap halves Weld; bites ignore Brace | Lancers snipe it from 7; Gliders pick it off; single-target beams ignore Brace |
 | **Jackrig** (Forge flak) | Walkers, Breakers; keep air outside 9 tiles | Skitters and Thrashers (it cannot shoot ground anchored); brambles from 9 | Heliostat from 11; Wardens and Carillons walk in |
 | **Breaker** (Forge siege) | Hawks dive it | Skitter packs inside 3 tiles; Wasps; keep moving | Heliostat outranges it (11 vs 10); Gliders; Wardens |
-| **Dockbarge** (Forge capital) | Riflemen (2.35), Hawks, Jackrigs (1.29) | Spitters (1.76), Wasps (no return fire), Burrbacks keep it slowed | Lancers (1.66), Gliders, Lodestar |
+| **Dockbarge** (Forge capital) | Riflemen (2.35), Hawks, Jackrigs (1.29) | Spitters (1.76), Wasps (no return fire), Burrbacks keep it slowed | Lancers (1.66), Gliders, Gloriole |
 | **Grafter** (Thornkin caster) | Grenadier splash; Riflemen focus it | mirror | Shatter Tone stops Sapflow; Lancer snipes from 7 |
 | **Burrback** (Thornkin catcher) | Grenadiers; Walkers and Riflemen outrange it | mirror; Skitters | Carillon, Lancers (range 7), Flare |
 | **Sower** (Thornkin siege) | Breakers outrange it; Hawks; Riflemen inside 3 tiles; Brace halves brambles | mirror | Heliostat; Gliders; Shatter Tone stops its regeneration |
-| **Rootmaw** (Thornkin capital) | Walkers kite it (2.25 vs 2.0); Dockbarge overhead; Broadside | mirror | Shatter Tone; Lancers kite (7 vs 2.5); Lodestar overhead |
+| **Rootmaw** (Thornkin capital) | Walkers kite it (2.25 vs 2.0); Dockbarge overhead; Broadside | mirror | Shatter Tone; Gloriole overhead; Lancers inside a mixed army (alone they trade evenly at best, M7 lab) |
 | **Cantor** (Lumen caster) | Hawks and Riflemen focus it; Broadside | Burrbacks, Wasps; Skitters run it down (4.1 vs 3.0) | mirror |
 | **Carillon** (Lumen anti-swarm) | Walkers, Breakers, kiting Riflemen | Spitters and Burrbacks from range, brambles; never send Skitters in | mirror; Lancers |
 | **Heliostat** (Lumen siege) | Hawks; Broadside on it unfolded; anything inside 4 tiles | Skitters inside 4 tiles; Wasps; catch it folded | mirror |
-| **Lodestar** (Lumen capital) | massed Riflemen (4.32), anchored Jackrigs under the Field Dock (1.73); do not clump under it | massed Spitters (2.69); Burrbacks keep it slowed so it cannot escape; spread against Flare | Lancers (2.04) |
+| **Gloriole** (Lumen capital) | massed Riflemen (4.32), anchored Jackrigs under the Field Dock (1.73); do not clump under it | massed Spitters (2.69); Burrbacks keep it slowed so it cannot escape; spread against Flare | Lancers (2.04) |
 
 ### 5.2 Gap matrix after the upgrade
 
 | Need | Forge | Thornkin | Lumen |
 |---|---|---|---|
-| Anti-air | Rifleman, Hawk, Turret, **Jackrig** | Spitter, Wasp, Spine, **Burrback** (slows flyers) | Lancer, Glider, Obelisk, **Lodestar** |
-| Anti-armour | Walker, **Dockbarge** | **Rotsap**, **brambles** (ignore armour), **Rootmaw** | Lancer, Glider, **Lodestar** |
+| Anti-air | Rifleman, Hawk, Turret, **Jackrig** | Spitter, Wasp, Spine, **Burrback** (slows flyers) | Lancer, Glider, Obelisk, **Gloriole** |
+| Anti-armour | Walker, **Dockbarge** | **Rotsap**, **brambles** (ignore armour), **Rootmaw** | Lancer, Glider, **Gloriole** |
 | Anti-swarm | Grenadier, **Broadside** | Thrasher, **Shed Thorns**, brambles | Strider, **Carillon**, **Flare** |
 | Anti-tower (outranges 7-8) | **Breaker** 10 | **Sower** 9 | **Heliostat** 11 |
 | Sustain | Repair, **Weld**, **Field Dock** | Regeneration, **Sapflow**, **Drain** | Shields, **Refrain**, **Covering Light** |
@@ -915,8 +923,8 @@ tile), Bark Hide is armour (it matters against Forge's small hits much more than
   against splash" rule extends to markers, within its human-like limits (7.2).
 - **Siege order:** Heliostat 11 > Breaker 10 > Sower 9 > towers 7-8. Each siege unit dies to the fast units of the
   faction it outranges: Skitters reach Breakers, Wardens and Carillons reach Sowers, Hawks reach Heliostats.
-- **Capital wars:** no capital beats every other. The Lodestar beats the Dockbarge (which cannot shoot air); Forge
-  answers it with Jackrigs under the Field Dock. Broadside and Jackrigs hit the Rootmaw and the Lodestar. The
+- **Capital wars:** no capital beats every other. The Gloriole beats the Dockbarge (which cannot shoot air); Forge
+  answers it with Jackrigs under the Field Dock. Broadside and Jackrigs hit the Rootmaw and the Gloriole. The
   Rootmaw touches neither flyer. Massed basic anti-air hard-counters both air capitals.
 
 ### 5.5 Match timeline (2-player, Normal AI or an average player)
@@ -941,7 +949,7 @@ first and is measured.
 
 ## 6. Upgrades and research
 
-Weapon `up` values for new units: 3 for Breaker, Dockbarge, Rootmaw, Lodestar; 2 for Sower, Heliostat; 1 (default)
+Weapon `up` values for new units: 3 for Breaker, Dockbarge, Rootmaw, Gloriole; 2 for Sower, Heliostat; 1 (default)
 for the rest.
 
 | Faction | Key | Name | At | Requires | Cost | Time | Hotkey | Effect |
@@ -1003,7 +1011,7 @@ for the rest.
 - **Research:** `research()` (:775-789) tries `lv.res` keys only at the structure named by the key's `at`, reads
   `pl.up[key] || 0`, and uses `canResearch`.
 - **Production** (`FX[f].mix`, reactive weights like today's `aa` and `arm`):
-  - Jackrig, Burrback and Lodestar scale with enemy air value.
+  - Jackrig, Burrback and Gloriole scale with enemy air value.
   - Carillon scales with enemy light melee supply.
   - Grafter scales with the enemy's armoured and repairable share.
   - Cantor scales with enemy regenerating value.
@@ -1041,7 +1049,7 @@ for the rest.
 | | Easy | Normal | Hard |
 |---|---|---|---|
 | Roster | **Classic** in every game (today's units, W/A I-II); plays and hashes exactly as now | tier-2.5 units from about 6:00; tier 3 after 2 bases, or from 10:00 with a bank of at least 300/250 (as built since the M3 completeness pass: neither before 10:00, `t3Hubs`) | tier-2.5 units in the mix from tier 2; tier 3 after 2 bases or about 9:00 when even or ahead; a pinnacle from about 11:00 |
-| Aimed spells | none | `casts: 1`. Every 2 s, on the army's front unit only, cast at the biggest cluster if above a threshold: Rotsap and Shatter Tone at 4+ armed enemies in the radius; Brace at 4+ own units within reach of enemy blast weapons; Broadside at 5+ units or 2 structures; Flare at 300+ light value within 3 tiles. At most one cast per army every 8 s | `casts: 2`, in `tactics()` with the existing per-unit hash query. Picks the point covering the most `pow` (candidates are enemy positions in range). Brace where enemy blasts are aimed, Shatter Tone on the highest regeneration and drain value, Rotsap weighted to armour and repair. Never casts on a group already affected |
+| Aimed spells | none | `casts: 1`. Every 2 s, on the army's front unit only, cast at the biggest cluster if above a threshold: Rotsap and Shatter Tone at 4+ armed enemies in the radius; Brace at 4+ own units within reach of enemy blast weapons; Broadside at 5+ units or 2 structures; Flare at 300+ light value within 3 tiles. At most one cast per army every 8 s | `casts: 2`, in `tactics()` with the existing per-unit hash query. Picks the point covering the most `pow` (candidates are enemy positions in range). Brace where enemy blasts are aimed, Shatter Tone on the highest regeneration and drain value, Rotsap weighted to armour and repair. Never casts on a group already affected. Pinnacle powers (as built in M7, `DESIGN.md`): Broadside at the point worth most; Shed Thorns and Flare counted by edge gap as the sim hits; a ready Gloriole steps toward a seen clump just past Flare's reach (M7 review), and unit tactics never re-order a pinnacle that holds a cast |
 | Information limits (Normal and Hard) | — | casts only at points within the sight of one of its own units | the same, and dodging below |
 | Modes | Jackrig switching only (in the sim) | Heliostat unfolds when an enemy structure is within 11 tiles and the army attacks it; folds when none is | leapfrog: Heliostats unfold behind the line and fold when the front moves 6 tiles. Breakers hold 1 tile outside enemy reach and step back from units inside 3 tiles |
 | Dodging | — | — | `dodge: 1`. Only damaging markers (delayed hits, brambles), never status spells (Rotsap, Shatter Tone). Only markers within the sight of one of its own units. A hit is acted on only once it has existed 12 ticks, on the next AI think (so 12-21 ticks of reaction). At most half of its units inside a marker step out (those nearest the edge, ties lowest id). A 1.25 s Breaker shell is dodgeable by some; a 0.75 s shell (Fast Fuses) is not. Focuses Seared and Rotted targets (`worth()` reads effective armour) |
@@ -1175,7 +1183,7 @@ before its tip. Story text goes only in `story.js`.
 | Act 3 card (first approach held) | **Crane Hall + Breaker** | Hale ships siege kits "for the Throat", which fits his Wellspring motive | Fortress systems (The Narrows, Marrow Gate) field Sowers |
 | Lantern Shoal in supply (the Foundry row of 4.4) | **Dockbarge** trainable | The Long Haul releases its dock-barge | — |
 | Deepbriar (the finale) | one Dockbarge pre-placed if Board favour ≥ 2 | Hale's last "asset" | **Rootmaw**, Old Marrow's guardian, scaled by difficulty: Easy one Rootmaw and no automatic Shed Thorns; Normal one plus one per Gathering turn, at most 2; Hard the same |
-| Accord systems (Glass Verge, Chime Deep, Lantern Shoal) | Pact host: + 1 Cantor | Ilun: "One of our singers walks with you." | Cantors and Carillons in enclave mixes; Chime Deep at war adds Heliostats and one Lodestar |
+| Accord systems (Glass Verge, Chime Deep, Lantern Shoal) | Pact host: + 1 Cantor | Ilun: "One of our singers walks with you." | Cantors and Carillons in enclave mixes; Chime Deep at war adds Heliostats and one Gloriole |
 
 - **Weapons/Armor III stay skirmish-only.** Core and Archive keep granting level I, so the threat formula holds.
 - **Enemy mixes** are driven by integer AI tune knobs only (the campaign can pass nothing else): `tier` (1-3) and a
@@ -1199,7 +1207,7 @@ before its tip. Story text goes only in `story.js`.
 5. First Seared unit: "Seared: no regeneration or shield recharge for a few seconds."
 6. First Rotted unit: "Rotted: weaker armour, and repairs work at half speed."
 7. First Dockbarge: "Its cranes mend machines below it. It cannot shoot air: keep escorts."
-8. First enemy Lodestar: "While it holds still, its shields guard its escort. Break the light or make it move."
+8. First enemy Gloriole: "While it holds still, its shields guard its escort. Break the light or make it move."
 
 ---
 
@@ -1312,7 +1320,7 @@ host that is several hours per run. Budget 2-4 runs per content milestone.
 | **M4. Casters and abilities** (M-L) | energy; statuses (Slow, Braced, Rotted, Seared, Mend); `cast` command and order; auras; automatic abilities on cooldown; Fitter, Grafter, Cantor; Deep Chorus; card slots 4-6 and trait lines; touch two-step cast state; Normal and Hard casting rules with information limits | yes | Classic identical; Deep re-recorded | new `abilities.test.js` (castBlock reasons, smart-cast choice by distance then id, no double pick within a turn, `Object.hasOwn`, energy, cooldowns, queueing, re-check at cast time, events inside the step); combat (status maths, blast definition, Rotted repair, Seared lets repair through); card-slots for mixed and worker selections; gestures and input-mode tests; e2e mouse and touch cast | standard gate; casters trained in ≥ 60 % of Deep games reaching 10 min; Hard's aimed casts ≥ 60 % (45 % since M6's 3 s cast spacing, `BALANCE.md` 17) of the casts its casters could afford (1 + floor(energy earned / 75) per caster, from `aimatch -v`); Normal casts each spell ≥ 1 per game where its caster lives 2 minutes |
 | **M5. Utility units** (S-M) | type swap and deployed-form behaviour; Jackrig (automatic switching), Burrback (Burrs), Carillon (Ring); Quick Anchors, Clinging Burrs | yes | Classic identical; Deep re-recorded | deploy and pack (supply, hp, `e.t` hash, pack-first keeps the queue, no push, no chase, no leash, Hold freezes the form), on-hit slow, nova falloff; AI idle loops skip deployed forms; unit-art | standard gate; Carillon trained in ≥ 40 % of Lumen-vs-Thornkin games reaching 10 min and ≤ 25 % of Lumen army value in any pairing |
 | **M6. Siege** (M) | delayed hits, zones, Shaken, worker half-damage; Breaker, Sower, Heliostat; Fast Fuses, Deep Roots, Swift Unfolding; Hard dodging | yes | Classic identical; Deep re-recorded | dodging delayed hits (reaction, half cap, vision), zone order-independence, minimum range for every order kind, a tower-line lab with Engineers repairing (3 siege units destroy a 4-turret line from outside its reach); an ai-micro lab measuring Hard's dodge rate | standard gate; timeouts below the baseline; games over 14 min shorter on average; no siege unit beats an equal-value mobile army in an open-ground lab; tier-3 adoption gate |
-| **M7. Pinnacles** (M) | Dockbarge (Field Dock, Broadside) at the Crane Hall, Rootmaw (Drain, Shed Thorns), Lodestar (Covering Light, Flare); air radius 1.0; `limit`; capital repair cap | yes | Classic identical; Deep re-recorded | capitals (air radius, separation, limit counted at command time, repair cap, Drain blocked by Seared, cover only when settled, cover hand-over at 0 shields, Broadside marker and dodge); a Rootmaw lab against Walkers and Lancers with drain and Shed Thorns on; `ai.test`: each faction's Hard trains every new unit at least once in 8 games (an M4 caster only in pairings where its aimed spell has a target, 7.1) and uses each manual ability | standard gate; pinnacles ≤ 40 % of army value at game end on average; when only one side builds a pinnacle, that side wins ≤ 75 %; siege use (added by the M6 review, `BACKLOG.md`): in seat-games over 14 min in which the seat has seen 2 or more enemy towers, Normal and Hard train a siege unit in at least half, and it fires (shells or pods landed, or unfoldings) in at least half of those, every faction (`aimatch`'s siege table counts it); 8-player and stress gates. After M7 the lobby default may switch (decision 10) |
+| **M7. Pinnacles** (M) | Dockbarge (Field Dock, Broadside) at the Crane Hall, Rootmaw (Drain, Shed Thorns), Gloriole (Covering Light, Flare); air radius 1.0; `limit`; capital repair cap | yes | Classic identical; Deep re-recorded | capitals (air radius, separation, limit counted at command time, repair cap, Drain blocked by Seared, cover only when settled, cover hand-over at 0 shields, Broadside marker and dodge); a Rootmaw lab against Walkers and Lancers with drain and Shed Thorns on; `ai.test`: each faction's Hard trains every new unit at least once in 8 games (an M4 caster only in pairings where its aimed spell has a target, 7.1) and uses each manual ability | standard gate; pinnacles ≤ 40 % of army value at game end on average; when only one side builds a pinnacle, that side wins ≤ 75 %; siege use (added by the M6 review, `BACKLOG.md`): in seat-games over 14 min in which the seat has seen 2 or more enemy towers, Normal and Hard train a siege unit in at least half, and it fires (shells or pods landed, or unfoldings) in at least half of those, every faction (`aimatch`'s siege table counts it); 8-player and stress gates. After M7 the lobby default may switch (decision 10) |
 | **M8. Campaign pass** (L, about the campaign's own size). **Replaced by Chapter 2** (`docs/CHAPTER2.md`, 12.2): Chapter 1 stays Classic | 9.2 unlocks (seat roster grants), story lines, tips, enemy rosters by Bloom and doctrine, save migration | yes | campaign rows re-recorded | campaign-setup, teaching order, story, tips and store (migration) tests | `CAMPAIGN.md` 9.3 and 9.5 rerun; threat marks within one band in ≥ 95 % of battles |
 | later, optional | positional concealment, a recall beacon, a ground pinnacle with a clearance grid, a fifth unit per faction | | | | only after the user decides (section 12) |
 
@@ -1861,12 +1869,12 @@ host that is several hours per run. Budget 2-4 runs per content milestone.
   2.60 against 2.75 and 2.94 ms per frame).
 - **M7 done (2026-12-25, `BALANCE.md` 18, `TEST_PLAN.md` "M7 results").** The three pinnacles: the Dockbarge
   (`f_dock`, Crane Hall, now a `producer`; Field Dock, Broadside), the Rootmaw (`t_rootmaw`, Bone Pit; Drain, Shed
-  Thorns) and the Lodestar (`l_lode`, Skyloom; Covering Light, Flare), with the numbers of 4.1-4.3 unchanged. Rules:
+  Thorns) and the Gloriole (`l_lode`, Skyloom; Covering Light, Flare), with the numbers of 4.1-4.3 unchanged. Rules:
   `limit` 2 (1 with 5 or more players) counted alive plus queued when the command is applied; air radius 1.0 tile with
   the usual flyer separation (air pinnacles drawn at 75 % over units); the capital repair cap (two Engineers, +1 hp
   every 4 ticks each; auto-repair sends no third); Broadside a delayed hit with a marker Hard dodges; Drain blocked
-  by Seared; Covering Light only while settled (half a tile, 1 s, never on patrol; a guarding Lodestar settles when
-  its ward stops), 35 % of each hit taken from the coverer's shields, handed to the next Lodestar at 0 shields;
+  by Seared; Covering Light only while settled (half a tile, 1 s, never on patrol; a guarding Gloriole settles when
+  its ward stops), 35 % of each hit taken from the coverer's shields, handed to the next Gloriole at 0 shields;
   self powers (Shed Thorns, Flare) as a `cast` with no point. Client: slot 6 powers (E; Broadside aimed like a spell,
   two taps on touch; Shed Thorns and Flare one press or tap, 44 px), the Covering Light line and ring, procedural
   cached art for the three (a rotor barge with a crane gantry, a six-legged bark beast with a ringed maw, an
@@ -1900,14 +1908,37 @@ host that is several hours per run. Budget 2-4 runs per content milestone.
   `4068f7b` again, Normal 56 / 49 / 51 %, Hard 42 / 64 / 53 % (2 of 18 cells outside), Hard vs Normal and Easy
   identical, one-sided pinnacle 74 % and 72 %, Full labs as before, 8 Hard computers +9 %. **The clash gate is
   not met on a quiet host** (steady state, 7 runs a set: +16 %; the gate's 3-run reading +21 %; gate 15 %), the same
-  as the M6 roster in the same rounds (+15 %), so the label is "Deep Tier (preview)" again (it was renamed in M7). Not built, recorded in `BACKLOG.md`: 7.1's Lodestar scaling with enemy air (the pinnacle already goes
-  first whenever wanted) and saving flux for the Lodestar (the least trained pinnacle); a Classic structure whose
+  as the M6 roster in the same rounds (+15 %), so the label is "Deep Tier (preview)" again (it was renamed in M7). Not built, recorded in `BACKLOG.md`: 7.1's Gloriole scaling with enemy air (the pinnacle already goes
+  first whenever wanted) and saving flux for the Gloriole (the least trained pinnacle); a Classic structure whose
   placement keeps failing still holds the others back (Classic must hash as before).
+- **M7 review fixes (2026-12-25, `BALANCE.md` 18.2, `TEST_PLAN.md` "M7 review fixes").** Two reviews of `a58b6d7`.
+  The Lumen pinnacle was renamed **Gloriole** (it was "Lodestar", a well-known PlanetSide vehicle; id `l_lode` kept;
+  13). Computer: self powers count their targets by edge gap as the sim hits them; unit tactics no longer re-order a
+  pinnacle that holds a cast (every Flare wind-up was dropped in a fight); a ready Hard Gloriole steps toward a seen
+  clump just past Flare's reach (Hard Flare 6 casts in 4 games → 25 in 15, seeds 1-24); a pinnacle, first siege or
+  first utility unit that does not fit in supply no longer stops army training; the first utility unit goes ahead of
+  the line units once it has work (as the first siege unit); `pickProducer` never picks the Crane Hall. Sim: the
+  automatic Shed Thorns waits for the player's queued one; `separate()` skips pairs that cannot touch (17-31 % off
+  every clash, every hash identical). Client: a self power's queued cast draws no waypoint line to the map corner; a
+  press or tap with no enemy in reach is refused ("No enemy in reach", the cooldown kept); the panel drops the
+  description line when trait lines show (the Gloriole card no longer cuts its last line); "Pinnacle (1 at most)" in
+  games of 5 or more players; the patrol card line, the Broadside ring ("radius 2 tiles, 4 across"; dashed marker
+  for enemy fire, solid for your own) and the structure descriptions (Crane Hall, Bone Pit, Skyloom, Taproot, Lens
+  Garden) corrected; a dark rim on the far-zoom air pinnacles; a longer Flare. Tests: four `capitals.test.js` cases,
+  the client refusal, self casts through `RoomHub` and `LocalSession`, `deep-roster.test.js` games picked by a written
+  rule (`scripts/rosterpick.mjs`), e2e Shed Thorns and refusal steps. Labs: `rootlab.mjs` now fights at the whole
+  counts around equal value on varied layouts: Walkers counter the Rootmaw, Lancers only inside a mixed army (4.2
+  corrected). Gates: Classic identical to `4068f7b`; Normal 56 / 49 / 52 % (1 cell outside 35-65 %), Hard 42 / 64 /
+  53 % (3 of 18 outside 30-70 %), Hard vs Normal 94 / 88 / 87 %, Easy as before; one-sided pinnacle 74 % (Normal and
+  Hard); pinnacles 15-25 % of army value over the seats with one alive at the end; siege use over seeds 1-48 met for
+  every row but **Hard Thornkin (6 of 16): not met**, recorded in `BACKLOG.md`; 8 Hard computers +11 %. **The clash
+  gate is still not met** (+15 % median by its reading, +21 to +31 % with 5 runs; gate 15 %), so the label stays
+  "Deep Tier (preview)".
 - **The Deep Tier plan is complete apart from Chapter 2** of the campaign (`docs/CHAPTER2.md`, which replaces M8).
   Optional later work stays in the last row of the table and `BACKLOG.md`.
 
 **Tooling added in M0-M7:** `aimatch --hash`; the `aimatch` caster, utility, siege, siege-use and pinnacle tables;
-`stress.mjs --casters`, `--utility`, `--siege` and `--pinn`; `siegelab.mjs` (open, line, helio, dodge); `rootlab.mjs`; `aimatch --set` for `ABILITIES.x.y=`, `UPGRADES.x.y=` and
+`stress.mjs --casters`, `--utility`, `--siege`, `--pinn` and `--warmup`; `siegelab.mjs` (open, line, helio, dodge); `rootlab.mjs`; `rosterpick.mjs`; `aimatch --set` for `ABILITIES.x.y=`, `UPGRADES.x.y=` and
 `ZONES.x.y=`; `aimatch -v` prints casts per player, affordable casts per caster and units by type at minutes 8, 12
 and 16; `scripts/stress.mjs`; `npm run shots` gallery scenes for the new units, markers, zones and statuses, and a
 capital next to structures (scale check).
@@ -1949,7 +1980,7 @@ Each has a recommended option. M0 can start before any of them is answered; deci
 |---|---|---|---|
 | 1 | **Scope and shape** | (a) the Deep Tier plan as written, behind a Classic / Deep Tier setting; (b) a smaller upgrade (tier 3 and research only); (c) replace Classic outright | **(a).** Classic stays available and byte-identical, which also protects the campaign and every recorded test |
 | 2 | **Order of work** | (a) by system across all three factions (M3-M7 as planned); (b) Forge first (all four units), then the others | **(a).** Balance is measured by faction pairs, so a Forge-only Deep Tier cannot pass its gates. Forge still gets campaign priority in M8 (now Chapter 2, `CHAPTER2.md` 6) |
-| 3 | **Forge pinnacle** | (a) the flying Dockbarge, trained at the Crane Hall; (b) a ground crane walker at radius 0.75 (cheap); (c) a bigger ground unit (needs a clearance grid in the pather, M-L) | **(a).** Cheapest in the engine, the clearest Forge identity, and a different shape from the Rootmaw (ground) and the Lodestar (air, Lumen) |
+| 3 | **Forge pinnacle** | (a) the flying Dockbarge, trained at the Crane Hall; (b) a ground crane walker at radius 0.75 (cheap); (c) a bigger ground unit (needs a clearance grid in the pather, M-L) | **(a).** Cheapest in the engine, the clearest Forge identity, and a different shape from the Rootmaw (ground) and the Gloriole (air, Lumen) |
 | 4 | **Pinnacle limit** | (a) 2 per type per player, 1 in games with 5+ players; (b) 2 everywhere; (c) 1 everywhere; (d) none | **(a).** It protects 8-player readability and performance without making each capital a single point of failure in 1v1 |
 | 5 | **Cloak and detection** | (a) leave out; (b) add later as positional concealment (12.3) | **(a)** for this upgrade; revisit after M7. The approved automation design (`AUTOMATION.md` 4) keeps this and plans "Lie low" hiding with detection for every faction for after M7, in place of the single hider of 12.3 |
 | 6 | **Transports** | (a) leave out; (b) a recall beacon later; (c) a real transport | **(a)**, with (b) as the likely later answer |
@@ -1962,6 +1993,13 @@ Each has a recommended option. M0 can start before any of them is answered; deci
 | 13 | **Online deploys** | (a) accept that each milestone deploy (M1-M7, then Chapter 2's) ends running online games once; (b) only ship at quiet hours | **(a)**, announced in the changelog; M0 ends none |
 | 14 | **Hard AI fairness** | (a) dodge and cast only with human-like information and reaction (7.2); (b) Hard dodges everything it can | **(a).** Otherwise Breaker, Sower and Broadside almost never land against Hard |
 | 15 | **Repair limits** | (a) capitals repaired at 5 hp/s per Engineer, at most 2; shelled structures Shaken for 5 s; (b) no special rule | **(a).** Without it Engineers cancel siege and capitals (3.11, 5.4) |
+
+**Decision 10 evaluated again after the M7 review (2026-12-25; not switched).** Two gates do not pass on the final
+code (`BALANCE.md` 18.2): the forced-clash performance gate (the gate's reading +15 % median, at the line, and +21
+to +31 % with 5 runs or +17 to +28 % over 600 ticks; gate 15 %), even after `separate()` became 17-31 % faster for
+both rule sets, and the siege-use gate for Hard Thornkin read over seeds 1-48 (6 of 16; every other row met).
+Recommendation unchanged: **keep Classic as the default and the "(preview)" label until both are met, then switch as
+its own small change** (the reasons below still hold). The first evaluation follows.
 
 **Decision 10 evaluated after M7 (2026-12-25; not switched).** Every M7 gate but one passes on the final code
 (`BALANCE.md` 18, 18.1): the forced-clash performance gate measures +16 % at steady state and +21 % by its 3-run
@@ -2027,7 +2065,7 @@ redesign; (2) it comes from its faction's fiction; (3) its silhouette differs fr
 
 **Name checks (revision 2).** Web searches on 2026-12-22 found no unit of these names in StarCraft I/II, Warcraft III,
 Stormgate, Command & Conquer, Age of Empires, Supreme Commander, Beyond All Reason or Zero-K: Fitter, Outrigger (now Jackrig, M5 completeness pass),
-Breaker, Dockbarge, Grafter, Burrback, Sower, Rootmaw, Cantor, Carillon, Heliostat, Lodestar, Crane Hall, Taproot,
+Breaker, Dockbarge, Grafter, Burrback, Sower, Rootmaw, Cantor, Carillon, Heliostat, Gloriole, Crane Hall, Taproot,
 Lens Garden. The searches were shallow (combined queries); a final check per name is part of M3-M7 (M3's review, below).
 Names dropped in revision 2 because of real collisions: "Observatory" (a Brood War Protoss tech building), "Machine Works" (next to
 Brood War's Machine Shop add-on, which unlocked siege at the Factory), "Ironclad" (a Halo Wars 2 unit that absorbs
@@ -2070,7 +2108,7 @@ with Afterburners and Carapace III.
 | **Cantor** | A crystal singer that re-tunes allied shields on its own and casts a tone that stops regeneration in an area | No damage storm, no draining enemy energy, no merging into a bigger being, no barriers or illusions. Its automatic shield top-up is a walking caster ability, not a structure; the bell-headed singer comes from the Accord's chime fiction |
 | **Carillon** | A walking cluster of crystal bells that rings, striking every small enemy close to it | Not a merged energy being, not a tall walker with sweeping beams, not a flame unit. A self-centred ring from bells matches the Resonator and Chime Deep names |
 | **Heliostat** | A crystal walker that unfolds into a mirror field and focuses a long single-target beam on structures | Single target, no splash, no chaining or splitting beams, no damage ramp, ground-bound and not a capital |
-| **Lodestar** | A floating crystal star that, while it holds still, takes part of the damage dealt to its escort into its own shields, and flares to burn small enemies around it | No cloak field, no recall, no time stop, no launched fighters, no long-range siege. Cover works only while settled and comes from the Accord's "light that shelters" fiction. Its shape is a many-pointed star, not a disc |
+| **Gloriole** | A floating crystal star that, while it holds still, takes part of the damage dealt to its escort into its own shields, and flares to burn small enemies around it | No cloak field, no recall, no time stop, no launched fighters, no long-range siege. Cover works only while settled and comes from the Accord's "light that shelters" fiction. Its shape is a many-pointed star, not a disc |
 | Crane Hall, Taproot, Lens Garden | Tier-3 structures | Plain words and compounds; no known building of these names in the reference games |
 
 Ability names (Weld, Brace, Broadside, Field Dock, Sapflow, Rotsap, Burrs, Shed Thorns, Drain, Refrain, Shatter
@@ -2090,15 +2128,27 @@ the Jackrig is deliberately the opposite of a siege mode (anchoring gives up all
 the list for the M7 review (`BACKLOG.md`).
 
 **M7 name check (2026-12-25).** One web search per new name, against well-known RTS and strategy games:
-**Dockbarge**, **Rootmaw** and **Lodestar** (units), **Broadside**, **Field Dock**, **Shed Thorns**, **Drain**,
+**Dockbarge**, **Rootmaw** and **Gloriole** (units), **Broadside**, **Field Dock**, **Shed Thorns**, **Drain**,
 **Covering Light** and **Flare** (abilities). No game has a unit called Dockbarge or Rootmaw (the nearest hits are
-unrelated titles: Rootmare, Rootbound, DeadRoot); "Lodestar" is the title of a 2022 space adventure game and a common
-word, not a unit of any RTS. No game ability is called Field Dock, Shed Thorns or Covering Light. "Broadside" is a
+unrelated titles: Rootmare, Rootbound, DeadRoot); the Lumen pinnacle was then called "Lodestar", found only as the
+title of a 2022 space adventure game and a common word, not a unit of any RTS (but see the M7 review below: the
+check was too narrow). No game ability is called Field Dock, Shed Thorns or Covering Light. "Broadside" is a
 plain naval word used widely (Bloons TD 6's "Full Broadside" tower upgrade, Warhammer 40,000's Broadside battlesuit,
 board wargames' broadside ratings), never for an aimed area power with a visible marker on a flying repair barge;
 Drain and Flare are plain words. The kits stay this game's own: a repair barge whose shells show a dodgeable marker,
 a rooted beast whose healing stops when Seared, a star that shares its escort's damage only while it holds still
 (13). No rename.
+
+**M7 review (2026-12-25): one collision, renamed.** The gameplay review searched beyond RTS games, as the rule asks
+(well-known games, not only strategy games): **"Lodestar" is a named vehicle of PlanetSide**, a huge box-shaped
+transport aircraft that repairs and rearms the vehicles near it when it has landed. Following the M5 precedent
+(Outrigger), the Lumen pinnacle is renamed **Gloriole** (a halo of light round a figure: its Covering Light), with
+the internal id `l_lode` kept as `t_ravager` and `f_outrig` were. Searches for "Gloriole" as a unit, vehicle or
+character in well-known games (strategy, shooters, RPGs) found none. The review also noted that PlanetSide's vehicle
+is close to the **Dockbarge**'s idea (a big flying box that repairs machines). The Dockbarge stays: it repairs in
+flight, never landed, and only Forge machines below it (an aura, not a station); it carries nothing; and its other
+half is Broadside, an aimed area power with a marker units can walk out of, which that vehicle has no counterpart
+for. The look (a rotor barge with a crane gantry and a gun deck) and the name are this game's own.
 
 **M5 completeness pass (2026-12-24): one collision, renamed.** With the web search available again, one search per
 name: **"Outrigger" is a unit of Battle for Wesnoth** (a naval raider of its mainline unit tree; a different role, but
@@ -2135,14 +2185,14 @@ given).
 | 6 | Hard cast gate not achievable | **done.** Gate is a share of affordable casts |
 | 7 | Rootmaw counters need kiting the speeds do not allow | **done.** Speed 2.0, drain 30 %, hp 1100; hand numbers re-done; M7 lab |
 | 8 | Brace widens Forge > Thornkin | **done.** Brace halves blast damage instead of adding armour |
-| 9 | Tools widen winning matchups | **done, one part changed.** Gate forbids winning totals growing; Long Barrels +0.5; Broadside 40 to units; Thick Sap replaced by Bark Hide; Seared no longer stops repair or Weld; Quillhound gone. Changed: the Dockbarge still cannot hit air (two weapons are out of scope, 3.13); Forge's answer to the Lodestar is Jackrigs under the Field Dock. Resonant Shields kept, left to the gate |
+| 9 | Tools widen winning matchups | **done, one part changed.** Gate forbids winning totals growing; Long Barrels +0.5; Broadside 40 to units; Thick Sap replaced by Bark Hide; Seared no longer stops repair or Weld; Quillhound gone. Changed: the Dockbarge still cannot hit air (two weapons are out of scope, 3.13); Forge's answer to the Gloriole is Jackrigs under the Field Dock. Resonant Shields kept, left to the gate |
 | 10 | Thornkin has no anti-sustain | **done.** Rotted halves repair, Weld, Mend and Field Dock |
 | 11 | Air capitals and area powers wipe worker lines | **done.** Workers take half from new area sources, no light bonus on workers, worker alert |
 | 12 | Hard dodging and casting superhuman | **done.** Vision limit, 12-tick reaction on the AI cadence, half cap, no status-spell dodging, casts only at seen points, dodge-rate lab |
 | 13 | Fitter close to the Brood War Medic | **done.** Weld: mech only, on a cooldown |
 | 14 | Reserve rule makes healing invisible | **done.** Reserve rule removed; automatic abilities use cooldowns, no energy |
 | 15 | Ironclad fills the Battlecruiser slot; name used | **done.** Renamed Dockbarge (Gantry rejected: Supreme Commander 2); trained at the Crane Hall; the ground option stays decision 3 |
-| 16 | Lodestar close to the Mothership; hand-over undefined | **done.** Cover only while settled; limit is a shared pinnacle rule; hand-over defined |
+| 16 | Gloriole close to the Mothership; hand-over undefined | **done.** Cover only while settled; limit is a shared pinnacle rule; hand-over defined |
 | 17 | Jackrig self-anchoring traps players | **done.** Anchors only with air near and no ground threat; packs against ground; Hold freezes the form |
 | 18 | Carillon dead weight | **done.** Trigger 2.5, ring 3 with full damage within 1.5; niche accepted and its adoption gated |
 | 19 | "Breaker needs a spotter" is wrong | **done.** Spotter fiction dropped; sight ≥ range rule; Spotter Optics replaced by Fast Fuses |

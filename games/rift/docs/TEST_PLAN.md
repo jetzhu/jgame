@@ -1106,8 +1106,8 @@ row M7; `BALANCE.md` 18), the pre-M7 tree **`4068f7b`** (an export) against the 
   units that stepped out, at least 2 of 3 escape); **Field Dock** (Forge machines within 3 tiles heal 3 per second,
   not Riflemen, not another pinnacle); **Drain** (30 % of health damage, none from shields, **none while Seared**,
   capped at full); **Shed Thorns** by hand and by its trigger (3 enemies do not trigger it, 4 do), damage and Slow;
-  **Covering Light only when settled** (not while moving, not on patrol, a guarding Lodestar settles when its ward
-  stops), 35 % taken from its shields; **cover hand-over at 0 shields** (the lower-id Lodestar keeps a unit until its
+  **Covering Light only when settled** (not while moving, not on patrol, a guarding Gloriole settles when its ward
+  stops), 35 % taken from its shields; **cover hand-over at 0 shields** (the lower-id Gloriole keeps a unit until its
   shields run out, then the other takes it); **Flare** (damage, the light bonus, workers half, Seared 5 s); **the
   capital repair cap** (two Engineers repair, a third waits; `auto.js` sends no third); **air radius 1.0 and
   separation** (two Dockbarges ordered onto one point end apart); the new state hashed only when set, a Classic game
@@ -1120,7 +1120,7 @@ row M7; `BALANCE.md` 18), the pre-M7 tree **`4068f7b`** (an export) against the 
   passes.**
 - **e2e** (`ONLY=pinnacle npm run e2e`, 4 new steps, all pass): mouse and keyboard (slot 6 Broadside with E on a
   Dockbarge, the aim ring with its caster and the units it covers, a click fires, the shells fly and the marker is
-  drawn, the button shows "Ready in"; the Lodestar's card reads "Covering Light: on" once settled, E sends Flare at
+  drawn, the button shows "Ready in"; the Gloriole's card reads "Covering Light: on" once settled, E sends Flare at
   once without a mode) and touch on a phone in both orientations and an iPad (the 44 px button, the first tap places
   the ring and sends nothing, a tap inside fires at the ring; one tap on Flare sends it). The cast, deploy and siege
   steps and "tech setting" (then "Deep Tier"; "Deep Tier (preview)" again since the completeness pass) pass; the full `npm run e2e` passes on the final build (73 steps; its
@@ -1156,7 +1156,7 @@ row M7; `BALANCE.md` 18), the pre-M7 tree **`4068f7b`** (an export) against the 
   Chapter 1 battles and `campaignsim odds` print byte-identical files (`cmp`).
 - **New tests:** `determinism.test.js` "a Deep Tier fight with the pinnacles" (Broadside lands, Field Dock mends, two
   Engineers repair the Dockbarge, the Rootmaw drains, Shed Thorns by command and Flare with Seared, Covering Light
-  diverts hits; two runs hash the same, integer state); `resume.test.js` "a Broadside in flight, a settled Lodestar
+  diverts hits; two runs hash the same, integer state); `resume.test.js` "a Broadside in flight, a settled Gloriole
   covering" (rebuilt from the log to the same hash, hits and settle record); `palette.test.js` "the Covering Light
   colour" (clear of the 8 player colours, the accents, the statuses, the Ring and the brambles). **`npm test`
   906 of 906; `tools/check.sh` passes; full `npm run e2e` 73 of 73 (the "tech setting" step expects "Deep Tier (preview)" again).**
@@ -1181,6 +1181,53 @@ row M7; `BALANCE.md` 18), the pre-M7 tree **`4068f7b`** (an export) against the 
   over many small functions (more units alive in the crowd: tougher units die later). **8 Hard computers** (Cinder
   Saltire, 10 minutes, seeds 1-2, two rounds, wall ms per tick): Deep Tier 0.77/0.68 and 0.80/0.68 against Classic
   0.71/0.63 and 0.71/0.64: **+9 %** (gate 15 %); worst minute 1.27-1.59 against 1.17-1.48 (+8 %; gate 20 %). **Met.**
+
+**M7 review fixes (2026-12-25)** (`ADVANCED.md` 11.3 M7 progress, `BALANCE.md` 18.2), on the final code. Every
+finding was reproduced first (the reviewers' scripts, then new tests):
+
+- **Classic identical** to `4068f7b` once more after the last sim change (`separate()` and `ai.js`): the 362
+  `aimatch --hash` games, the 26 Chapter 1 battles and `campaignsim odds` print byte-identical files (`cmp`). The
+  new `separate()` was also checked on Deep Tier and 8-player games against the old one (identical hashes) before it
+  was kept.
+- **New tests:** `capitals.test.js` (23): a self power counts its targets by edge gap ([2,1], [3,1], [6,1] and none
+  out of reach); a wanted pinnacle at 194-198 of 200 supply no longer stops army training; the automatic Shed Thorns
+  waits for the player's queued one (one cast, not the automatic one); `waypointOf` never draws a self power's
+  queued cast. `card-slots.test.js`: Shed Thorns or Flare with no enemy in reach is refused on the client ("No
+  enemy in reach", nothing sent, cooldown kept). `rooms.test.js`: self power casts (with and without `q`) are relayed
+  by `RoomHub`. `resume.test.js`: a Shed Thorns sent through `LocalSession` is logged without a point and resumes to
+  the same hash. `deep-roster.test.js` now takes its 12 games by a written rule (`scripts/rosterpick.mjs`).
+  Re-recorded on purpose: the Normal Deep Tier game in `ai-micro.test.js` (its first six checkpoints are M7's).
+  **`npm test` 912 of 912; `tools/check.sh` passes.**
+- **e2e:** the pinnacle steps now also press E (mouse) or tap (touch) on a Gloriole with no enemy near (refused,
+  nothing sent, cooldown kept), then flare with an enemy near, and use Shed Thorns on a Rootmaw (mouse, phone
+  landscape and portrait, iPad; the 44 px check). The full `npm run e2e` passes, 73 of 73.
+- **Balance gates** (`BALANCE.md` 18.2): Normal 56 / 49 / 52 % (1 cell outside 35-65 %; the Ashen Crossing cells
+  met at 96 games, 5 and 6 further than Classic); Hard 42 / 64 / 53 %, 3 of 18 cells outside 30-70 % (gate 5);
+  Hard vs Normal 94 / 88 / 87 %; Easy vs Normal 2-211 (3), Easy vs Hard 0-214 (2); one side alone with a pinnacle won
+  74 % (Normal and Hard; seeds 1-48 72 % both); pinnacles 1-3 % of army value on average, 15-25 % over the seats
+  with one alive at the end; Hard Flare 25 casts in 15 games (from 6 in 4); siege use over seeds 1-48 met for every
+  row but Hard Thornkin (6 of 16). Labs: raid lab 625 of 648 (Deep Tier, line for line as before); Full labs cap 36/36, fair 96 %, abuse never
+  won (36/36 against Hard and Normal), never a capital; `rootlab.mjs` redone at the whole counts around equal value
+  (Walkers counter the Rootmaw; Lancers alone do not, in a mixed army they do).
+- **Performance** (quiet host, load 1.5-2.5 from an emulator, `stress.mjs --no-prof`, one warm-up run left out,
+  interleaved, three rounds, CPU ms per tick, median run):
+  - The new `separate()` (the same pairs in the same order; it skips, from typed arrays, the units that cannot be in
+    reach) against the old one (`a58b6d7`'s `src`, `--src`): Classic 1.713, 1.825, 1.862 → 1.250, 1.511, 1.284
+    (-27, -17, -31 %); the M7 weighted roster 1.933, 2.080, 2.065 → 1.437, 1.661, 1.506 (-26, -20, -27 %).
+    Separation is now 41 % of the step in the 600-tick clash (51 % before).
+  - **The clash gate (relative to Classic) is still not met:** the gate's reading (200 ticks, 3 runs) +15, +10, +17 %
+    (median +15 %, at the line); 5 runs +23, +21, +31 %; 600 ticks +17, +21, +28 %. The M6 roster over 600 ticks
+    +14, +14, +17 % against the M7 roster's +18, +30, +22 % in the same rounds, so the pinnacles cost about 4-14
+    points there (the M7 claim of "about 1 %" came from 200-tick windows; corrected in `BALANCE.md` and
+    `BACKLOG.md`). `--pinn` now fires the powers (Broadside, Shed Thorns and Flare whenever ready with a target, in
+    `pinnTick`): 5 in the warm-up ticks and 3 in 600 measured ticks per run, each once per cooldown.
+  - **8 Hard computers** (Cinder Saltire, 10 minutes, seeds 1-2, two rounds, wall ms per tick): Deep Tier 0.75/0.65
+    and 0.74/0.68 against Classic 0.70/0.59 and 0.67/0.58: **+11 %** (gate 15 %); worst minute 1.18-1.56 against
+    1.02-1.35 (+16 %; gate 20 %). **Met.**
+  - `npm run shots` (`a58b6d7` and the final build interleaved, two rounds, host shared with a gate run):
+    `game8-classic` 5.49/3.63 → 3.88/4.14, `pinnacles` 0.94/0.88 → 0.89/0.97, `pinnacles-far` 1.60/1.80 →
+    1.64/1.57, `pinnacles-live` 1.35/1.72 → 2.58/1.37 ms per frame (noise); the far-zoom Dockbarge and Gloriole now
+    have a dark rim (once per cached look) and stand clear of the units below them.
 
 ## Manual checklist (before a release with UI changes)
 

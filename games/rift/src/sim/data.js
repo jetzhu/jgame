@@ -153,10 +153,10 @@ export const ABILITIES = {
   // milestone M7 (docs/ADVANCED.md 3.11, 4.1-4.3): the pinnacles' powers (E, slot 6) and traits. Broadside is a
   // delayed hit (3.7) the Dockbarge calls on a point; Shed Thorns and Flare burst around the caster after their wind-up
   // (Shed Thorns also by itself, `trigger`: that many enemy ground units within its radius); Field Dock and Covering
-  // Light are auras (3.8; Covering Light only while the Lodestar is settled, game.js settled)
+  // Light are auras (3.8; Covering Light only while the Gloriole is settled, game.js settled)
   broadside: { name: 'Broadside', kind: 'point', key: 'E', slot: 6, range: tiles(9), radius: tiles(2), energy: 0, cast: sec(0.25), cd: sec(45),
     effect: { k: 'barrage', dmg: 40, sdmg: 100, land: sec(2) }, who: 'enemyGroundAll',
-    desc: 'Marks a ring 2 tiles across up to 9 tiles away; 2 s later the deck guns hit everything on the ground inside: 40 damage to units (armor applies, workers take half) and 100 to structures. Move out of the dashed ring to escape. Every 45 s.' },
+    desc: 'Marks a ring of radius 2 tiles (4 across) up to 9 tiles away; 2 s later the deck guns hit everything on the ground inside: 40 damage to units (armor applies, workers take half) and 100 to structures. Move out of the ring to escape (dashed when an enemy fires). Every 45 s.' },
   dock: { name: 'Field Dock', kind: 'aura', range: tiles(3), effect: { k: 'mend', amt: 3, tags: ['mech'] }, who: 'ownFaction',
     desc: 'Your Forge machines within 3 tiles (not capitals) heal 3 health per second. Engineers repair a Dockbarge at 5 health per second each, at most two at once.' },
   shed: { name: 'Shed Thorns', kind: 'self', key: 'E', slot: 6, range: 0, radius: tiles(2.5), energy: 0, cast: sec(0.3), cd: sec(25),
@@ -168,7 +168,7 @@ export const ABILITIES = {
     effect: { k: 'flare', dmg: 30, light: 30, dur: sec(5) }, who: 'enemyUnits',
     desc: 'Flares after a short glow: every enemy unit, ground or air, within 3 tiles takes 30 damage (60 if light; workers take half) and is Seared for 5 s: no regeneration, healing or shield recharge. Every 40 s.' },
   cover: { name: 'Covering Light', kind: 'aura', range: tiles(4), effect: { k: 'cover', pct: 35 }, who: 'ownFaction',
-    desc: 'While it holds still (about 1 s without moving, not on patrol), 35 % of every hit on your Lumen units within 4 tiles (not capitals) is taken from its shields instead. Its own health is never used; with its shields gone it stops covering.' },
+    desc: 'Held still (1 s, not on patrol): 35 % of each hit on your Lumen units within 4 tiles (not capitals) comes off its shields. Never its health.' },
 };
 for (const [id, A] of Object.entries(ABILITIES)) A.id = id;
 /**
@@ -441,7 +441,7 @@ export const TYPES = {
     abilities: ['mode', 'beam'], mode: { to: 'l_helio', time: 2, verb: 'Fold' } }),
   // Deep Tier (4.3, M7): the pinnacle, a floating crystal star; while it holds still its shields take part of the blows
   // meant for its escort (Covering Light), and it flares to sear small creatures around it
-  l_lode: u({ name: 'Lodestar', faction: 'lumen', hp: 500, shields: 750, armor: 2, cost: { ore: 400, flux: 350 }, supply: 8, time: 80, speed: 2.0, radius: 1.0, air: true,
+  l_lode: u({ name: 'Gloriole', faction: 'lumen', hp: 500, shields: 750, armor: 2, cost: { ore: 400, flux: 350 }, supply: 8, time: 80, speed: 2.0, radius: 1.0, air: true,
     sight: 11, tags: ['armored', 'energy', 'capital'], req: ['l_lens'], hotkey: 'O', limit: 2, deep: 3,
     weapon: { range: 7, dmg: 36, cd: 1.8, air: true, bonus: { armored: 14 }, up: 3, fx: 'beam' }, abilities: ['flare', 'cover'] }),
 

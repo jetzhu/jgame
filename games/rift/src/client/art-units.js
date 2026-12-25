@@ -944,7 +944,7 @@ const l_helio_d = {
 // ================================================================== the pinnacles (Deep Tier M7, docs/ADVANCED.md 4.1-4.3)
 // Each is drawn at its large radius (1.0, 0.75, 1.0 tiles) with a silhouette of its own, readable at far zoom: the
 // Dockbarge a long flying hull with a gun deck along both flanks, the Rootmaw a domed tuber on root legs with a
-// thorn crown and a ringed maw, the Lodestar a four-pointed star of pearl vanes round a big team crystal.
+// thorn crown and a ringed maw, the Gloriole a four-pointed star of pearl vanes round a big team crystal.
 
 // a flying repair barge: a long keel hull on four lift fans, a gun deck of three short barrels along each flank (the
 // Broadside), a hazard-banded crane gantry over the deck (the Field Dock) and team-coloured deck plates

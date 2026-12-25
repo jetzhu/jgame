@@ -159,7 +159,7 @@ test('a Deep Tier game saved with shells in flight and brambles growing rebuilds
   assert.deepEqual(r.session.game.zones, s.game.zones);
 });
 
-test('a Deep Tier game saved with a Broadside in flight, a settled Lodestar covering rebuilds to the same hash (M7)', async () => {
+test('a Deep Tier game saved with a Broadside in flight, a settled Gloriole covering rebuilds to the same hash (M7)', async () => {
   // the pinnacle state (the hit's ability, coverUntil/coverBy, the settle record, the powers' ready ticks) is rebuilt from the log alone
   const setup = { ...skirmish(), map: 'winds', tech: 'deep', players: [{ name: 'A', faction: 'forge', team: 0 }, { name: 'B', faction: 'lumen', team: 1 }, { name: 'C', faction: 'thorn', team: 2 }] };
   const s = new LocalSession(setup, 0);
@@ -188,6 +188,30 @@ test('a Deep Tier game saved with a Broadside in flight, a settled Lodestar cove
   assert.deepEqual(r.session.game.hits, s.game.hits);
   const lode = (g) => g.ents.find((e) => e.t === 'l_lode');
   assert.deepEqual(lode(r.session.game).cov, lode(s.game).cov);
+});
+
+test('a self power sent through LocalSession (M7: Shed Thorns, a cast with no point) is applied, logged without a point and rebuilt to the same hash', async () => {
+  const setup = { ...skirmish(), map: 'winds', tech: 'deep', players: [{ name: 'A', faction: 'thorn', team: 0 }, { name: 'B', faction: 'forge', team: 1 }] };
+  const s = new LocalSession(setup, 0);
+  let cast = 0;
+  for (let i = 0; i < 200 && !cast; i++) {
+    const hb = s.game.ents.find((e) => !e.dead && e.owner === 0 && e.t === 't_hub');
+    const tx = Math.floor(hb.x / 256) + 6, ty = Math.floor(hb.y / 256) + 6;
+    if (i === 5) {
+      s.system({ t: 'spawn', seat: 0, type: 't_rootmaw', n: 1, tx, ty });
+      s.system({ t: 'spawn', seat: 1, type: 'f_rifle', n: 2, tx: tx + 2, ty });
+    }
+    if (i === 10) s.send({ t: 'cast', ab: 'shed', ids: s.game.ents.filter((e) => e.t === 't_rootmaw').map((e) => e.id) });
+    s.tick();
+    if (s.game.events.some((e) => e.k === 'cast' && e.ab === 'shed' && !e.auto)) cast = s.game.tick;
+  }
+  assert.ok(cast, 'Shed Thorns went off');
+  const rep = JSON.parse(JSON.stringify(s.snapshot()));
+  const entry = rep.log.find((l) => l[2].t === 'cast');
+  assert.ok(entry && entry[1] === 0 && entry[2].ab === 'shed' && entry[2].x === undefined, JSON.stringify(entry));
+  const r = await LocalSession.resume(rep, () => {}, { slice: 0 });
+  assert.ok(r.ok, `resume failed: ${r.reason}`);
+  assert.equal(hashGame(r.session.game), hashGame(s.game));
 });
 
 test('resume in slices (the browser path) gives the same game', async () => {

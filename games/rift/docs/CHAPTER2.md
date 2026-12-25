@@ -198,7 +198,7 @@ and the `campaign2-reach` test (11.5) proves every start can still reach every e
 | `brask` | **Commissioner Ottilie Brask** | Union Board | Runs Project Undertow, the Sink and the Charter Guard. **The antagonist** | Warm, direct, sincere, never contemptuous. Talks in homes and winters, not assets. Owns her choices. "I keep them warm, Commander. What do you keep?" | **ivory `#f1ead6` with a gold rim**, keystone glyph, high collar, Board blip |
 | `mott` | **Surveyor Ansel Mott** | Union exile | Sited the Deepbriar drill. Holds the **Ledger** (the survey of all six mouths) at Plumb Station | Old, exact, guilty. Short sentences with figures in them. "Depth four thousand. They told me to write 'rock'." | **weathered copper `#c08a6a`**, plumb-bob glyph, spectacles |
 | `burl` | **Burl** | Thornkin | A young Rootmaw grown in Old Marrow's amber. Speaks for the broods that never went home. Calls Marrow **"the singer"** (never "the old one": in Chapter 1 that is the thing that fell at Deepbriar) | Marrow's style (lower case, fragments, only full stops, italics, a wobbling frame), but says **"i", not "we"**. Says "we" only in The Measure | **amber-green `#a4c84a`**, seed glyph, small tendrils |
-| `orune` | **Eldest Orune of the First Facet** | Lumen Accord | A Lodestar, the oldest Lattice mind. **"It"** in all text. It is going dark as the Sink drinks | Slower and colder than Ilun. Speaks of humans in the past tense. "I was cold stone when your kind learned fire." | pale violet `#b6a8f0`, many-facet glyph, a crown of shards |
+| `orune` | **Eldest Orune of the First Facet** | Lumen Accord | A Gloriole, the oldest Lattice mind. **"It"** in all text. It is going dark as the Sink drinks | Slower and colder than Ilun. Speaks of humans in the past tense. "I was cold stone when your kind learned fire." | pale violet `#b6a8f0`, many-facet glyph, a crown of shards |
 
 **Colour rule.** Every pair of speakers that can share a channel differs by at least 0.09 in OKLab distance (Chapter
 1's closest pair, Penn and Ilun, is 0.096). The new colours were chosen with that measure: the closest new pairs are
@@ -237,7 +237,7 @@ Acts follow how far into the map you are, not a fixed battle list, as in Chapter
   - **The Hearing** (the Act III card). Brask summons you by link. **Swear** (no Compact, favour 1 or more),
     **Plead** (no Compact, favour 0: pay with proof), or **Refuse**. Swearing or pleading puts you on the **Charter
     road**. Refusing, or holding any Compact, puts you in **Mutiny**.
-  - The far ring: Amberdeep (Burl's nursery and its Rootmaw keeper), Oldlight (Orune's seat and its Lodestar elder),
+  - The far ring: Amberdeep (Burl's nursery and its Rootmaw keeper), Oldlight (Orune's seat and its Gloriole elder),
     and Charter Slips (the Guard's dry dock).
   - The finale at the Blind Crown, then the decision.
 
@@ -669,7 +669,7 @@ until that people's capital is assaulted. The first offer is that turn's teachin
 | | **Root Compact** (Burl) | **Facet Compact** (Orune) |
 |---|---|---|
 | Price | Favour −1. Cullet Pit is ceded, and its amber seam goes back to the broods | Favour −1. Every relay you lit goes dark: no proof, and the Board claws back 1 core each (to 0) |
-| Gives | The Thornkin are neutral: no strikes, and their systems block nothing. Supply through Thornkin space and the two root lanes. **Burl's brood** as an ally once, and again at the finale. Half of The Measure | The Lattice is neutral: no strikes. Supply through Lattice space. **Orune's host** (Cantors, Carillons, one Lodestar at the finale) as an ally once, and again at the finale. Half of The Measure |
+| Gives | The Thornkin are neutral: no strikes, and their systems block nothing. Supply through Thornkin space and the two root lanes. **Burl's brood** as an ally once, and again at the finale. Half of The Measure | The Lattice is neutral: no strikes. Supply through Lattice space. **Orune's host** (Cantors, Carillons, one Gloriole at the finale) as an ally once, and again at the finale. Half of The Measure |
 | Closes | Assaulting Amberdeep | Assaulting Oldlight |
 | Card lines | "+ Root lanes: Fathom Weir is one lane from Cullet Pit." / "− Any Compact means Mutiny at the Hearing." | "+ Orune's host fights at the Crown." / "− Relays you lit go dark, and the Board takes their cores back." / "− Any Compact means Mutiny at the Hearing." |
 
@@ -753,7 +753,7 @@ and each one appears only in the act it belongs to.
 **Limit:** she counts toward the in-battle pinnacle limit of 2 (ADV 3.11).
 
 **Backfire:**
-- She is the enemy's favourite target. Charter Guard Jackrigs and Lattice Lodestars beat her outright.
+- She is the enemy's favourite target. Charter Guard Jackrigs and Lattice Glorioles beat her outright.
 - At 50 % she is bait.
 - She cannot hit air.
 
@@ -944,7 +944,7 @@ Pleading at the Hearing costs proof 2 (5.5). Proof is shown on the Endings sheet
 | Enemy shells (Breaker) | The Hungry Walk, or Brine Ladder | "Get under them." |
 | Brambles (Sower) | A Thornkin defence at hunger 2, or the next Warren battle | ADV tip 4, plus "Brace halves them." |
 | Drain (Rootmaw) | Amberdeep | "Kite it. Seared stops the drain." |
-| Covering Light (Lodestar) | Oldlight, or the finale | ADV tip 8 |
+| Covering Light (Gloriole) | Oldlight, or the finale | ADV tip 8 |
 
 ### 6.3 The throttle: one new thing per battle
 
@@ -1065,7 +1065,7 @@ order, and absent in Classic games and in Chapter 1.
 | 10 | **Shardmere** | 9-10 | winds 128² | `wipe` | Stronghold, Organised, Choir; Heliostats on the ridge (`at`) | — | Practice (or a leftover tag) |
 | 11 | **Brine Ladder** (Relay Two; Mutiny) | 10+ | rim 96² | `destroy` the Charter depot | Stronghold, Organised, Audit: Fitters, **2 Jackrigs**, 1 Breaker | The Detachment may join | The Forge mirror: enemy flak against *Patience* |
 | 12 | **Amberdeep** (no Root Compact) | 10+ | floes 160² | `destroy` the **Mawkeeper** (a Rootmaw at the nursery, `at`) | Citadel, Apex, Garrison: Sowers, Grafters; the roster allows one Rootmaw on Hard | *Patience*, the Detachment | **Drain** (set piece). A hunt leaves the brood alive |
-| 13 | **Oldlight** (Lattice hostile) | 10+ | meres 144² | `destroy` the **elder Lodestar** | Fortress, Elite, Choir: Cantors, Heliostats | *Patience* | **Covering Light** (set piece). Orune is not killed; the elder is |
+| 13 | **Oldlight** (Lattice hostile) | 10+ | meres 144² | `destroy` the **elder Gloriole** | Fortress, Elite, Choir: Cantors, Heliostats | *Patience* | **Covering Light** (set piece). Orune is not killed; the elder is |
 | 14 | **Charter Slips** (Mutiny) | 11+ | saltire 160² | `destroy` the two Crane Halls on the slips | Citadel, Elite, Audit: 1 Dockbarge (60 % hull), Breakers, Jackrigs; the roster allows one Dockbarge | *Patience*, the Detachment, a Compact host | Capital against capital |
 | 15a | **The Last Draw** (Crown; Charter road; op `hold`) | 11+ | crown 128² (fallback wardstone) | `survive` 14:00, `guard` the Governor | **Two enemy seats on team 1**: broods (Thornkin) and First Facet (Lumen), each sized by its own systems next to the Crown, plus the Draw | Charter Guard ally (Forge, Normal, 1 Dockbarge), *Patience* | The finale (leftover tags admitted) |
 | 15b | **Storm the Crown** (Crown; Mutiny) | 12+ | crown 128² | `destroy` the Governor (the Board's lock) | Citadel, Apex, Fortress: Dockbarges (1, +1 if Charter Slips is not yours), +1 Breaker per lit Board relay, Jackrigs, Fitters; the roster allows one Dockbarge | Up to 2 ally seats: the Detachment, Burl's brood, Orune's host, or (no Compact) the militia (5.5) | The finale (leftover tags admitted) |
@@ -1175,7 +1175,7 @@ Targets are wins of 6 for the better stand-in profile, at the expected support.
    - The Easy AI cannot be a stand-in, because it is Classic only.
 3. **Refit `strength()`** on about 30 rows. Start values:
    - casters and siege units at cost × 1.0;
-   - pinnacles: 700 for a Dockbarge, 600 for a Rootmaw, 750 for a Lodestar, all × hull;
+   - pinnacles: 700 for a Dockbarge, 600 for a Rootmaw, 750 for a Gloriole, all × hull;
    - 150 per pre-researched key;
    - **roster terms** `STRENGTH.roster[item]` and `STRENGTH.res`, fitted from rows with and without each grant (so the
      Workshop's Helps line can move, 5.3).

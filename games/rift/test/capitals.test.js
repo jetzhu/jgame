@@ -1,12 +1,13 @@
 // Deep Tier M7, the pinnacles (docs/ADVANCED.md 3.11, 4.1-4.3, 7.1, 7.2; docs/AUTOMATION.md 2.2, 2.3): the Dockbarge
-// (Broadside, Field Dock), the Rootmaw (Drain, Shed Thorns), the Lodestar (Covering Light, Flare), the per-player
+// (Broadside, Field Dock), the Rootmaw (Drain, Shed Thorns), the Gloriole (Covering Light, Flare), the per-player
 // limit, the capital repair cap, large air units, the card's slot 6, and the computer's use of each power.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createGame, applyCommand, step, hashGame, _test, TYPES } from '../src/sim/game.js';
 import { ABILITIES, FACTIONS, CAP_REPAIRERS } from '../src/sim/data.js';
-import { newAi, powersOnly, capWeightOf, dodgeOnly } from '../src/sim/ai.js';
-import { isSettled, SETTLE_TIME } from '../src/sim/abilities.js';
+import { newAi, powersOnly, capWeightOf, dodgeOnly, think } from '../src/sim/ai.js';
+import { isSettled, SETTLE_TIME, aroundVictims } from '../src/sim/abilities.js';
+import { waypointOf } from '../src/client/casting.js';
 import { TILE, TPS, sec, tiles } from '../src/sim/math.js';
 import { unit, building, arena, run, clearUnits } from './sim-helpers.js';
 
@@ -216,9 +217,9 @@ test('Shed Thorns by itself: 4 or more enemy ground units within its radius; mar
   }
 });
 
-// ---------------------------------------------------------------- the Lodestar (4.3)
+// ---------------------------------------------------------------- the Gloriole (4.3)
 
-test('Covering Light: only while settled (1 s still, not on patrol); 35 % of a hit to the Lodestar\'s shields; it does not recharge while covering', () => {
+test('Covering Light: only while settled (1 s still, not on patrol); 35 % of a hit to the Gloriole\'s shields; it does not recharge while covering', () => {
   const { g, X, Y } = lab(['lumen', 'forge']);
   const L = unit(g, 'l_lode', 0, X, Y); still(L);
   const w = unit(g, 'l_warden', 0, X + 2, Y); w.cd = 1e6; w.orders.push({ k: 'hold' });
@@ -227,7 +228,7 @@ test('Covering Light: only while settled (1 s still, not on patrol); 35 % of a h
   run(g, SETTLE_TIME + 20);
   assert.ok(isSettled(g, L), 'settled');
   assert.ok(w.coverUntil > g.tick && w.coverBy === L.id, 'covered');
-  // a hit: 35 % to the Lodestar's shields
+  // a hit: 35 % to the Gloriole's shields
   w.sh = 0;
   const sh0 = L.sh, whp = w.hp;
   _test.applyDamage(g, { owner: 1 }, w, 100, 0);
@@ -239,17 +240,17 @@ test('Covering Light: only while settled (1 s still, not on patrol); 35 % of a h
   cmd(g, 0, { t: 'move', ids: [L.id], x: at(X + 6), y: at(Y) });
   run(g, 25);
   assert.ok(!isSettled(g, L));
-  assert.ok(!(w.coverUntil > g.tick), 'a moving Lodestar covers nobody');
+  assert.ok(!(w.coverUntil > g.tick), 'a moving Gloriole covers nobody');
   // patrolling: never settled even standing (a two-point patrol on its own spot)
   const g2 = lab(['lumen', 'forge']);
   const L2 = unit(g2.g, 'l_lode', 0, g2.X, g2.Y); still(L2);
   cmd(g2.g, 0, { t: 'patrol', ids: [L2.id], x: L2.x + 40, y: L2.y }); // a route inside the settle slack: only the patrol rule
   const w2 = unit(g2.g, 'l_warden', 0, g2.X + 2, g2.Y); w2.cd = 1e6; w2.orders.push({ k: 'hold' });
   run(g2.g, sec(3));
-  assert.ok(!(w2.coverUntil > g2.g.tick), 'a patrolling Lodestar never covers');
+  assert.ok(!(w2.coverUntil > g2.g.tick), 'a patrolling Gloriole never covers');
 });
 
-test('a guarding Lodestar settles when its ward stops (AUTOMATION.md 2.2), so Covering Light works on guard', () => {
+test('a guarding Gloriole settles when its ward stops (AUTOMATION.md 2.2), so Covering Light works on guard', () => {
   const { g, X, Y } = lab(['lumen', 'forge']);
   const L = unit(g, 'l_lode', 0, X, Y); still(L);
   const w = unit(g, 'l_warden', 0, X + 2, Y); w.cd = 1e6;
@@ -264,13 +265,13 @@ test('a guarding Lodestar settles when its ward stops (AUTOMATION.md 2.2), so Co
   assert.ok(w.coverUntil > g.tick && w.coverBy === L.id, 'the ward is Covered');
 });
 
-test('cover hand-over: the lowest-id settled Lodestar covers; at 0 shields the next one takes over; a capital is never covered', () => {
+test('cover hand-over: the lowest-id settled Gloriole covers; at 0 shields the next one takes over; a capital is never covered', () => {
   const { g, X, Y } = lab(['lumen', 'forge']);
   const A = unit(g, 'l_lode', 0, X, Y), B = unit(g, 'l_lode', 0, X, Y + 3); still(A, B);
   const w = unit(g, 'l_warden', 0, X + 2, Y + 1); w.cd = 1e6; w.orders.push({ k: 'hold' });
   run(g, SETTLE_TIME + 25);
   assert.equal(w.coverBy, A.id);
-  assert.ok(!(A.coverUntil > g.tick) && !(B.coverUntil > g.tick), 'Lodestars never cover each other');
+  assert.ok(!(A.coverUntil > g.tick) && !(B.coverUntil > g.tick), 'Glorioles never cover each other');
   A.sh = 0; A.lastHit = g.tick;
   run(g, 25);
   assert.equal(w.coverBy, B.id, 'handed over at 0 shields');
@@ -369,7 +370,7 @@ test('the computer fires Broadside at a seen group (Normal 5+ units, Hard by val
   }
 });
 
-test('the computer sheds thorns at enemies close round its Rootmaw (2 or more; Hard also 1 while hurt) and flares at light units round its Lodestar', () => {
+test('the computer sheds thorns at enemies close round its Rootmaw (2 or more; Hard also 1 while hurt) and flares at light units round its Gloriole', () => {
   for (const [level, n, want] of [['normal', 1, 0], ['normal', 2, 1], ['hard', 2, 1], ['hard', 1, 0]]) {
     const { g, X, Y } = lab(['thorn', 'forge']);
     const r = unit(g, 't_rootmaw', 0, X, Y); still(r);
@@ -404,4 +405,68 @@ test('pinnacle training: from 12:00 (Normal) or 11:00 (Hard) with 30 army supply
   assert.ok(capWeightOf(g, 0, hard) > 0, '8 Walkers');
   _test.kill(g, g.ents.find((x) => x.t === 'f_walker' && !x.dead), -1);
   assert.equal(capWeightOf(g, 0, hard), 0, '7 Walkers');
+});
+
+// ---------------------------------------------------------------- M7 review fixes
+
+test('the computer counts its self powers\' targets by edge gap, as the sim hits (M7 review): Shed Thorns at 3 tiles, Flare at 3.6 tiles centre to centre', () => {
+  const trial = (cap, ab, foe, n, dist, level) => {
+    const { g, X, Y } = lab([TYPES[cap].faction, TYPES[foe].faction]);
+    const c = unit(g, cap, 0, X + 4, Y); still(c);
+    for (let i = 0; i < n; i++) {
+      const a = (i / n) * 2 * Math.PI;
+      const e = unit(g, foe, 1, X + 4, Y, Math.round(Math.cos(a) * dist * TILE), Math.round(Math.sin(a) * dist * TILE));
+      e.cd = 1e6; e.orders.push({ k: 'hold' });
+    }
+    const out = powerCmds(g, 0, cpu(g, 0, level));
+    return [aroundVictims(g, c, ABILITIES[ab]).length, out.filter((x) => x.ab === ab).length];
+  };
+  assert.deepEqual(trial('t_rootmaw', 'shed', 'f_rifle', 2, 3.0, 'normal'), [2, 1]);
+  assert.deepEqual(trial('t_rootmaw', 'shed', 'f_rifle', 3, 3.0, 'hard'), [3, 1]);
+  assert.deepEqual(trial('l_lode', 'flare', 't_skitter', 6, 3.6, 'hard'), [6, 1]);
+  assert.deepEqual(trial('t_rootmaw', 'shed', 'f_rifle', 2, 4.5, 'hard'), [0, 0], 'out of reach: no cast');
+});
+
+test('a wanted pinnacle that does not fit in supply no longer stops the computer\'s army training (M7 review): at 194 of 200 it still trains small units', () => {
+  for (const free of [3, 6]) {
+    const g = createGame({ seed: 3, map: 'winds', tech: 'deep', players: [{ name: 'A', faction: 'thorn', team: 0 }, { name: 'B', faction: 'forge', team: 1 }] });
+    const s = g.map.starts[0];
+    clearUnits(g, 0);
+    for (const [t, dx, dy] of [['t_den', 6, -6], ['t_pit', 6, 0], ['t_pool', -8, 6], ['t_taproot', 6, 6]]) building(g, t, 0, s.x + dx, s.y + dy);
+    for (let i = 0; i < 12; i++) unit(g, 't_worker', 0, s.x - 3, s.y - 3 + (i % 6));
+    unit(g, 't_rootmaw', 0, s.x - 6, s.y);
+    for (let n = 0; ; n++) { unit(g, 't_skitter', 0, s.x - 8 - (n % 8), s.y - 4 + (Math.floor(n / 8) % 10)); _test.recount(g); if (g.players[0].supply >= 200 - free) break; }
+    step(g); g.tick = sec(15 * 60);
+    const pl = g.players[0];
+    pl.ore = 5000; pl.flux = 5000; pl.supplyCap = 200;
+    const ai = newAi('hard', 3, 0);
+    assert.ok(capWeightOf(g, 0, ai) > 0, 'a second Rootmaw is wanted');
+    const out = [];
+    think(g, 0, ai, (c) => out.push(c));
+    const army = out.filter((c) => c.t === 'train' && c.type !== 't_worker' && c.type !== 't_rootmaw');
+    assert.ok(army.length > 0, `${pl.supply}/200: ${JSON.stringify(out.filter((c) => c.t === 'train').map((c) => c.type))}`);
+  }
+});
+
+test('Shed Thorns by itself waits for the player\'s own queued Shed Thorns (M7 review: it fired first and the queued one failed on the cooldown)', () => {
+  const { g, X, Y } = lab(['thorn', 'forge']);
+  const r = unit(g, 't_rootmaw', 0, X, Y); still(r);
+  cmd(g, 0, { t: 'move', ids: [r.id], x: at(X + 1), y: at(Y) });
+  cmd(g, 0, { t: 'cast', ids: [r.id], ab: 'shed', q: true });
+  for (let i = 0; i < 4; i++) { const e = unit(g, 'f_rifle', 1, X - 2, Y - 1 + i); e.cd = 1e6; e.orders.push({ k: 'hold' }); }
+  const ev = [];
+  for (let i = 0; i < sec(4); i++) { step(g); for (const e of g.events) if ((e.k === 'cast' && e.id === r.id) || (e.k === 'err' && e.owner === 0)) ev.push(e); }
+  assert.equal(ev.length, 1, JSON.stringify(ev.map((e) => [e.k, e.msg])));
+  assert.equal(ev[0].k, 'cast');
+  assert.ok(!ev[0].auto, 'the player\'s cast, not the trigger');
+});
+
+test('a self power\'s cast order is never drawn as a waypoint (M7 review: a line to map (0,0)); aimed casts and moves are', () => {
+  const { g, X, Y } = lab(['thorn', 'forge']);
+  const r = unit(g, 't_rootmaw', 0, X, Y);
+  cmd(g, 0, { t: 'move', ids: [r.id], x: at(X + 10), y: at(Y) });
+  cmd(g, 0, { t: 'cast', ids: [r.id], ab: 'shed', q: true });
+  assert.deepEqual(r.orders.map(waypointOf), [true, false]);
+  assert.equal(waypointOf({ k: 'cast', ab: 'broadside', x: 100, y: 100 }), true);
+  assert.equal(waypointOf({ k: 'hold' }), false);
 });

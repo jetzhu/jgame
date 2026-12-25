@@ -223,7 +223,7 @@ export function drawCasts(ctx, game, list, view, S, Sy, z, seen) {
       for (const ab of T.auto) {
         const A = ABILITIES[ab];
         if (A.kind !== 'aura') continue;
-        // Covering Light (M7) in facet blue, faint while the Lodestar is not settled (it covers nobody then)
+        // Covering Light (M7) in facet blue, faint while the Gloriole is not settled (it covers nobody then)
         const cov = A.effect.k === 'cover';
         ctx.globalAlpha = cov && !isSettled(game, e) ? 0.22 : 0.55;
         blit(ctx, ringSprite(cov ? COVER_COLOR : '#d8f0c0', (A.range / TILE + T.radius / TILE) * z, true, 0.05), S(cov ? e.x : wx), Sy(cov ? e.y : wy));
@@ -292,4 +292,8 @@ export function drawAim(ctx, aim, x, y, S, Sy, z, zu, pinned) {
 }
 
 /** the energy bar (8.4): a pale-blue third bar, own units only */
+/** order o has a map point to draw as a waypoint: a self power's cast (Shed Thorns, Flare) carries x/y 0 in the sim
+ *  and is drawn by drawCasts, so it is never a waypoint (M7 review: a line and a numbered disc at map (0,0)) */
+export const waypointOf = (o) => o.x !== undefined && !(o.k === 'cast' && ABILITIES[o.ab] && ABILITIES[o.ab].kind === 'self');
+
 export const ENERGY_BAR = '#a8dcff';

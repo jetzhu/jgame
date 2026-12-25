@@ -267,6 +267,11 @@ export class GameUI {
   }
 
   // ------------------------------------------------------------------ helpers
+  /** a card button the client refuses before sending (M7 review: a self power with no enemy in reach) */
+  refuse(msg) {
+    this.hud.message(msg, 'warn');
+    sfx('error');
+  }
   send(cmd) {
     if (this.spectator) return;
     this.session.send(cmd);

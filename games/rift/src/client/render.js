@@ -15,7 +15,7 @@ import { ringTiles, sightTiles, sightCentre, knownTowers, ringLayers, drawRings,
 import { drawRoutes } from './routes.js';
 import { govBadge, govCog } from './govart.js';
 import { govState } from './govview.js';
-import { drawStatuses, drawCasts, drawAim, ringSprite, ENERGY_BAR } from './casting.js';
+import { drawStatuses, drawCasts, drawAim, ringSprite, ENERGY_BAR, waypointOf } from './casting.js';
 import { drawZones, drawHits } from './siege.js';
 import { isSettled } from '../sim/abilities.js';
 import { input } from './input-mode.js';
@@ -422,7 +422,7 @@ export class Renderer {
         ctx.beginPath();
         ctx.moveTo(lx, ly);
         for (const o of e.orders) {
-          if (o.x === undefined) continue;
+          if (!waypointOf(o)) continue;
           lx = S(o.x); ly = Sy(o.y);
           ctx.lineTo(lx, ly);
         }
@@ -440,7 +440,7 @@ export class Renderer {
           if (!e || e.dead || e.owner !== view.seat || !e.orders) continue;
           let n = 0;
           for (const o of e.orders) {
-            if (o.x === undefined) continue;
+            if (!waypointOf(o)) continue;
             n++;
             const key = `${Math.round(o.x / 64)},${Math.round(o.y / 64)},${n}`;
             if (seen.has(key)) continue;

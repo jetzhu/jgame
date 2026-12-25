@@ -31,7 +31,7 @@ with the research Fast Fuses, Deep Roots and Swift Unfolding, and one pinnacle (
 2 each (1 with 5 or more players): the Forge Dockbarge, a flying repair barge from the Crane Hall whose Field Dock
 mends machines below it and whose Broadside (key E) shells an area after a 2-second marker, the Thornkin Rootmaw,
 whose bite heals it (Drain, blocked by Seared) and which sheds thorns around itself (E, also by itself when
-surrounded), and the Lumen Lodestar, a floating star that takes part of the hits on nearby Lumen units on its shields
+surrounded), and the Lumen Gloriole, a floating star that takes part of the hits on nearby Lumen units on its shields
 while it holds still (Covering Light) and flares to burn light units (E). Easy computers always
 play Classic; the campaign stays Classic. The host picks it in
 the lobby, the public games list tags Deep Tier rooms, and the pause menu and result screen name the setting.
@@ -56,10 +56,14 @@ one ordered onto a target out of reach folds, walks back into reach and unfolds 
 your Heliostats alone; brambles show over structures; markers are bolder on small screens and at far zoom; Hard no
 longer sends a unit that is walking out to heal back into the fight when it dodges. *Changelog (Deep Tier M7):* the
 three pinnacles and their powers (slot 6, key E; on touch Broadside is aimed with the two taps of a spell, Shed
-Thorns and Flare are one tap), Engineers repairing a pinnacle at most two at once, the Lodestar's card saying
+Thorns and Flare are one tap), Engineers repairing a pinnacle at most two at once, the Gloriole's card saying
 whether Covering Light is on, Normal and Hard training one pinnacle per 30 army supply from about 11-12 minutes and
 using each power only at what they see (Hard steps out of Broadside markers); a computer's Heliostat no longer
-unfolds inside the reach of a tower it has seen; bases on Autonomy never train or adopt a pinnacle.
+unfolds inside the reach of a tower it has seen; bases on Autonomy never train or adopt a pinnacle. The Lumen
+pinnacle is called the Gloriole (its first name belonged to another game's vehicle); Shed Thorns or Flare with no
+enemy in reach is refused instead of wasting its cooldown; Hard now flares (its Gloriole steps toward a clump of
+light units) and keeps training its army when a pinnacle does not fit in supply; a queued Shed Thorns or Flare no
+longer draws a line to the map corner; the far-zoom Dockbarge and Gloriole stand out from the units below them.
 
 **Patrol and Guard** (both tech settings, every faction): select units, press **P** (or the Patrol button; on touch,
 tap it) and click a point; hold Shift (Queue on touch) to add up to 8 points. Patrols walk back and forth or round a

@@ -56,6 +56,17 @@ function farWash(g, size, color) {
   g.restore();
 }
 
+/** a dark rim of w px round the opaque pixels of canvas c (drawn behind them) */
+function farRim(c, size, w) {
+  const sil = silhouette(c, 'rgba(12,14,18,0.9)');
+  const g = c.getContext('2d');
+  g.save();
+  g.setTransform(1, 0, 0, 1, 0, 0);
+  g.globalCompositeOperation = 'destination-over';
+  for (const [dx, dy] of [[-w, 0], [w, 0], [0, -w], [0, w], [-w, -w], [w, -w], [-w, w], [w, w]]) g.drawImage(sil, dx, dy);
+  g.restore();
+}
+
 /** draw one look of a unit into a new canvas; r = radius in px; far: the far-zoom look (farWash) */
 let scratch = null;
 // A look id is a type id, or `type#b` / `type#t` for the two layers of a model with a turning top (M.base, M.top:
@@ -87,6 +98,9 @@ function renderUnit(t, color, ang, frame, cargo, r, shadow = true, far = false) 
   else if (part === 's') M.settled(kit, color, frame, cargo);
   else M.draw(kit, color, frame, cargo);
   if (far) farWash(g, size, color);
+  // (M7 review) an air pinnacle's far look gets a dark rim, so its block does not merge with the units under it;
+  // once per cached look, never per frame
+  if (far && T.air && T.limit) farRim(body, size, Math.max(1, Math.round(r / 12)));
   if (flat) return { c: body, half };
   const out = canvas(size, size);
   const o = out.getContext('2d');
@@ -250,7 +264,7 @@ function blitLook(ctx, v, dir, x, y, z, zb) {
 const baseDir = new Map();
 
 /** unit centred at screen (x, y); z px per tile; ang facing (0 = +x); far: the far-zoom look (team-washed); pose: a
- *  model's second look (M.settled: the Lodestar settled, its points flared outward, M7) */
+ *  model's second look (M.settled: the Gloriole settled, its points flared outward, M7) */
 export function drawUnit(ctx, e, T, x, y, z, color, ang, now, moving, far = false, pose = false) {
   beginFrame(now);
   const M = MODELS[e.t];

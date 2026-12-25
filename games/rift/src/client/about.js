@@ -11,7 +11,7 @@ const range = (r) => String(Math.max(1, Math.round((r * 10) / TILE) / 10));
 /** "25 %" never wraps between the number and the sign */
 const nb = (s) => s.replace(/(\d) %/g, '$1&nbsp;%');
 /** a type's description; the badge already says Deep Tier, so its leading "Deep Tier." goes */
-const descOf = (t) => nb((DESC[t.id] || '').replace(t.deep ? /^Deep Tier\. / : /^$/, ''));
+const descOf = (t) => nb((DESC[t.id] || '').replace(t.deep ? /^Deep Tier\. / : /^$/, '').replace('(2 at most)', '(2 at most, 1 in games of 5 or more players)'));
 
 const COLOR = { forge: COLORS[0], thorn: COLORS[1], lumen: COLORS[4] }; // player colours (blue, red, violet)
 const box = document.getElementById('ref');

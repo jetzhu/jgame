@@ -16,9 +16,9 @@ export const BLAST = 1, NO_ARMOR = 2;
 export const BRACE_SLOW = 25;
 /** Rotted: armour lost (never below 0) */
 export const ROT_ARMOR = 2;
-/** Covered (4.3): the share of a hit the covering Lodestar's shields take, percent */
+/** Covered (4.3): the share of a hit the covering Gloriole's shields take, percent */
 export const COVER_PCT = ABILITIES.cover.effect.pct;
-/** settled (4.3): a Lodestar that has stayed within SETTLE_SLACK of one point for SETTLE_TIME (two aura checks), and
+/** settled (4.3): a Gloriole that has stayed within SETTLE_SLACK of one point for SETTLE_TIME (two aura checks), and
  *  is not on patrol, covers its escort */
 export const SETTLE_SLACK = tiles(0.5), SETTLE_TIME = sec(1);
 
@@ -377,7 +377,9 @@ function applySelf(game, e, A) {
  *  put the cast in front of the unit's orders (marked auto) */
 function autoSelf(game, e, A) {
   const o0 = e.orders[0];
-  if ((o0 && o0.k === 'cast') || e.modeUntil || castBlock(game, e.owner, e, A.id)) return;
+  // a cast at the front, or the player's own one queued behind other orders (M7 review: the trigger fired first and
+  // the queued cast then failed on the cooldown), waits
+  if ((o0 && o0.k === 'cast') || pendingCast(e, A.id) || e.modeUntil || castBlock(game, e.owner, e, A.id)) return;
   let n = 0;
   K.forNear(game, e.x, e.y, A.radius + TILE, (o) => {
     if (o.dead || !o.orders || o.inside || o.owner < 0 || TYPES[o.t].air || !K.enemies(game, e.owner, o.owner)) return;
@@ -387,9 +389,9 @@ function autoSelf(game, e, A) {
 }
 
 /**
- * The settle record of a Lodestar (4.3), updated at each of its aura checks: it is settled once it has stayed within
+ * The settle record of a Gloriole (4.3), updated at each of its aura checks: it is settled once it has stayed within
  * SETTLE_SLACK of one point for SETTLE_TIME (separation's small pushes do not unsettle it) and is not on patrol
- * (docs/AUTOMATION.md 2.2: a patrolling Lodestar never covers). True when settled.
+ * (docs/AUTOMATION.md 2.2: a patrolling Gloriole never covers). True when settled.
  */
 export function settle(game, e) {
   const o = e.orders[0];
@@ -398,7 +400,7 @@ export function settle(game, e) {
   if (Math.abs(e.x - c.x) > SETTLE_SLACK || Math.abs(e.y - c.y) > SETTLE_SLACK || (o && o.k === 'patrol')) { c.x = e.x; c.y = e.y; c.at = game.tick; }
   return game.tick - c.at >= SETTLE_TIME;
 }
-/** Lodestar e is settled now, as its last aura check found (the card and the art read this; no write) */
+/** Gloriole e is settled now, as its last aura check found (the card and the art read this; no write) */
 export const isSettled = (game, e) => !!e.cov && game.tick - e.cov.at >= SETTLE_TIME && !(e.orders && e.orders[0] && e.orders[0].k === 'patrol');
 
 // ---------------------------------------------------------------- statuses (3.6)
@@ -443,7 +445,7 @@ export function autoStep(game, e) {
 
 function aura(game, e, A) {
   const ef = A.effect, fac = TYPES[e.t].faction, until = game.tick + AURA_LIFE;
-  // Covering Light (4.3) only while the Lodestar is settled and has shields
+  // Covering Light (4.3) only while the Gloriole is settled and has shields
   if (ef.k === 'cover' && (!settle(game, e) || e.sh <= 0)) return;
   // Field Dock and Covering Light (M7) reach only units with one of ef.tags (if any), never capitals
   const pick = ef.k === 'cover' || ef.tags;
@@ -460,7 +462,7 @@ function aura(game, e, A) {
   });
 }
 
-/** Covered (3.8, 4.3): the lowest-id settled Lodestar in range that has shields covers o outright; a higher one takes
+/** Covered (3.8, 4.3): the lowest-id settled Gloriole in range that has shields covers o outright; a higher one takes
  *  over at its own check once that one stopped (no shields, moved, out of range) */
 function cover(game, e, A, o, until) {
   if (o.coverUntil > game.tick && o.coverBy !== e.id && o.coverBy < e.id) {

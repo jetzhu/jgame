@@ -1439,7 +1439,7 @@ is for the user to decide (no rule was changed for either).
 
 M7 adds one capital unit per faction behind the tier-3 structure, at most 2 per player (1 with 5 or more players):
 the Forge **Dockbarge** (Crane Hall; Field Dock, Broadside), the Thornkin **Rootmaw** (Bone Pit; Drain, Shed
-Thorns) and the Lumen **Lodestar** (Skyloom; Covering Light, Flare), with the numbers of `ADVANCED.md` 4.1-4.3
+Thorns) and the Lumen **Gloriole** (Skyloom; Covering Light, Flare), with the numbers of `ADVANCED.md` 4.1-4.3
 unchanged (no `data.js` number was tuned). Normal and Hard train one from 12:00 and 11:00, use the powers at what
 their seat sees (`DESIGN.md`), and a governed base never trains or adopts one. Classic is identical to the pre-M7
 tree `4068f7b` (`TEST_PLAN.md` "M7 results").
@@ -1591,7 +1591,7 @@ second tower (1) (Hard Thornkin, seeds 25-48, replayed one by one).
 - **Hard vs Normal** (seeds 1-4, 432 games): Forge 135-9 (94 %), Thornkin 126-18 (88 %), Lumen 126-18 (88 %),
   identical to 18.
 - **Pinnacles:** 1-3 % of army value at game end on average (gate 40 %); one-sided 74 % (Normal) and 72 % (Hard) on
-  the gate's seeds, 72 and 69 % over seeds 1-48 (gate 75 %). The Lodestar is still the least trained pinnacle
+  the gate's seeds, 72 and 69 % over seeds 1-48 (gate 75 %). The Gloriole is still the least trained pinnacle
   (Normal 16 of 68 Lumen seat-games reaching 14 minutes, Hard 21 of 53; `BACKLOG.md`).
 - **Easy** (seeds 1-2): Easy vs Normal 2-211 (3), Easy vs Hard 0-214 (2), identical to 18. **Full labs** (Deep Tier):
   cap 36/36, fair 96 %, abuse never won against Hard or Normal, never a capital, identical to 18 (the raid lab runs no
@@ -1600,3 +1600,124 @@ second tower (1) (Hard Thornkin, seeds 25-48, replayed one by one).
 - **Performance** (`TEST_PLAN.md` "M7 completeness pass"): on a quiet host the forced clash is +21 % by the gate's
   3-run reading and +16 % at steady state (gate 15 %), the M6 roster +15 % in the same rounds: **not met**, so the Tech
   control keeps "Deep Tier (preview)". 8 Hard computers +9 % (met).
+
+### 18.2 M7 review fixes (2026-12-25)
+
+Two reviews of `a58b6d7` found the computer's self powers counted their targets wrongly, Flare almost never used,
+a wanted pinnacle that did not fit in supply stopping all army training, and the Rootmaw lab rounding unevenly
+(`TEST_PLAN.md` "M7 review fixes"). **Changes** (all in the computer's Deep Tier play, `ai.js`; no `data.js` number
+changed; Classic identical):
+
+| What | Why | Measured |
+|---|---|---|
+| A self power (Shed Thorns, Flare) counts its targets by edge gap, as the sim hits them (`powerAt` with the caster) | it measured centre distance minus the target's radius, so a tile of reach was missing: Hard flared less than Normal at mid range, and Normal's Shed Thorns rule was almost never met | Normal's Shed Thorns 4 casts in 3 games → 11 in 11 (seeds 1-24) |
+| Unit tactics leave a pinnacle that holds a cast alone | Hard's army micro re-targeted the Gloriole on every think, which dropped the 0.5 s Flare wind-up before it ended: in a fight a Flare could never go off | with the fix above: Hard Flare 8 → 13 casts in the first 16 Gloriole seat-games, 0 seconds with Flare ready and a clump in reach |
+| Hard moves a ready Gloriole toward a seen clump worth 250 within 2 tiles past Flare's reach (`flareStep`) | the Gloriole fights from 7 tiles, Flare reaches 3 | 13 → 18 casts in those games; seeds 1-24: **Hard Flare 6 casts in 4 games → 25 in 15** (22 seat-games over 14 minutes trained a Gloriole); seeds 25-48: 60 in 26 |
+| A wanted pinnacle, first siege unit or first utility unit that does not fit in supply drops out, and the rest of the army still trains | `trainArmy` returned: at 193-199 of 200 supply with a second pinnacle wanted, nothing but workers was trained | `capitals.test.js` |
+| The first utility unit goes ahead of the line units once it has work (as the first siege unit) | at weight 30 it lost to the line units at a shared producer: in the 12 games picked by the new rule (below), Hard Forge trained no Jackrig against Lumen's Gliders | Hard: Jackrig against Lumen 2 → 14 of 132 seat-games reaching 10 minutes, Burrback against Forge 5 → 33 of 114, against Lumen 2 → 5 of 55; Normal: Jackrig 15 → 20 of 285, Burrback against Forge 14 → 28 and against Lumen 4 → 19; Carillon unchanged (Hard 0, Normal 178 of 283). Totals unchanged |
+| `pickProducer` never picks a pinnacle-only producer (the Crane Hall) | it could order a second one while a Dockbarge was wanted (never seen in play) | |
+
+`test/deep-roster.test.js` (the `ai.test` gate) no longer uses 12 games picked by hand: for each faction pairing it
+takes the first 4 Hard vs Hard games of the seeds 1-24 gate run that lasted 14 minutes or more, in the order seed,
+map, seat (`scripts/rosterpick.mjs` prints the list). Each faction is in 8 games; the gate passes (Flare in the
+Lumen games, a Jackrig where Lumen flew Gliders).
+
+**Gate: Normal vs Normal, final code** (`--all normal --mixed --maps two --seeds 1-24 --tech deep`, 864 games; 18.1
+in brackets):
+
+| Map | Forge vs Thornkin | Forge vs Lumen | Thornkin vs Lumen |
+|---|---|---|---|
+| Ember Basin | 27-21 **56 %** (56) | 22-26 **46 %** (46) | 26-22 **54 %** (52) |
+| Ashen Crossing | 30-17 (1) **64 %** (66) | 19-29 **40 %** (40) | 18-30 **38 %** (38) |
+| Kettle Yard | 29-19 **60 %** (60) | 17-31 **35 %** (38) | 29-19 **60 %** (60) |
+| Tallow Drift | 29-19 **60 %** (60) | 30-18 **63 %** (63) | 32-16 **67 %** (67) |
+| Pale Ford | 26-22 **54 %** (52) | 26-22 **54 %** (54) | 23-25 **48 %** (48) |
+| Glass Verge | 20-28 **42 %** (44) | 26-22 **54 %** (56) | 21-27 **44 %** (44) |
+| all six | 161-126 (1) **56 %** (56) | 140-148 **49 %** (49) | 149-139 **52 %** (51) |
+
+- Totals inside 40-60 %. **Met.** Cells outside 35-65 %: 1 (Tallow Drift Thornkin-Lumen 67 %; Kettle Yard
+  Forge-Lumen at 35 %); 18.1 had 2, Classic 3. **Met.** The 96-game recheck of the two Ashen Crossing cells (seeds
+  25-48: 32-15 (1) and 18-29 (1)): Forge-Thornkin **66 %** over seeds 1-48 against Classic's 61 % (5 further),
+  Thornkin-Lumen **38 %** against 44 % (6 further). **Met.** Seeds 25-48 totals 56 / 55 / 52 %; seeds 1-48 56 / 52 /
+  52 %.
+- **Pinnacles** (seat-games reaching 14 minutes): Forge 34 of 67, Lumen 17 of 68, Thornkin 29 of 63. Share of army
+  value at game end: 1 % on average (gate 40 %); **over the seats with a pinnacle alive at the end** (review note):
+  Forge 22 % (16 seats), Lumen 15 % (12), Thornkin 16 % (22). Powers: Broadside 49 in 28 games, Flare 2 in 2, Shed
+  Thorns 11 by the computer in 11 games and 3 by its trigger (seeds 25-48: Flare 4 in 4, Shed Thorns 14 in 10).
+  **Only one side trained a pinnacle: 39 games, that side won 29 (74 %; gate 75 %). Met.** Seeds 25-48: 37 of 53
+  (70 %); seeds 1-48: 66 of 92 (72 %).
+- **Siege use:** Forge 1 of 1, Lumen 4 of 7, Thornkin 1 of 2 trained, fired 1/1, 3/4, 1/1; **over seeds 1-48** (as
+  the review asked): Forge 7 of 7, Lumen 7 of 11, Thornkin 8 of 11 trained, fired 7/7, 4/7, 8/8. **Met.**
+- Normal's Flare stays rare (its rule is still 300 light value within reach, with no approach): it is used, in 6 of
+  the 38 Lumen seat-games over seeds 1-48 that trained a Gloriole; `BACKLOG.md`.
+
+**Gate: Hard vs Hard, final code** (`--all hard --mixed --maps two --seeds 1-24 --tech deep`, 864 games; 18.1 in
+brackets):
+
+| Map | Forge vs Thornkin | Forge vs Lumen | Thornkin vs Lumen |
+|---|---|---|---|
+| Ember Basin | 16-32 **33 %** (33) | 30-18 **63 %** (63) | 14-34 **29 %** (31) |
+| Ashen Crossing | 28-20 **58 %** (60) | 27-21 **56 %** (56) | 33-14 (1) **70 %** (70) |
+| Kettle Yard | 21-27 **44 %** (44) | 33-15 **69 %** (69) | 28-20 **58 %** (58) |
+| Tallow Drift | 16-32 **33 %** (33) | 37-11 **77 %** (78) | 22-26 **46 %** (46) |
+| Pale Ford | 15-33 **31 %** (31) | 29-19 **60 %** (58) | 18-30 **38 %** (38) |
+| Glass Verge | 25-23 **52 %** (52) | 29-19 **60 %** (60) | 36-12 **75 %** (75) |
+| all six | 121-167 **42 %** (42) | 185-103 **64 %** (64) | 151-136 (1) **53 %** (53) |
+
+- Totals inside 30-70 %. **Met.** **Cells outside 30-70 %: 3 of 18** (Tallow Drift Forge-Lumen 77 %, Glass Verge
+  Thornkin-Lumen 75 %, Ember Basin Thornkin-Lumen 29 %, which was 31 % and moved by one game; gate 5). **Met.** No
+  measured fix exists for the named cells (Tallow Drift Forge-Lumen ends near 9:20 on average, before any pinnacle;
+  `BACKLOG.md`). Seeds 25-48 totals 42 / 71 / 51 %; seeds 1-48 42 / 67 / 52 % (18.1: the same).
+- **Pinnacles:** Forge 65 of 82, Lumen 22 of 52, Thornkin 38 of 62 seat-games reaching 14 minutes (seeds 25-48: 56/73,
+  35/59, 40/60). Share at game end 1-3 % on average; over the seats with one alive at the end Forge 25 % (29 seats),
+  Lumen 18 % (16), Thornkin 16 % (26) (seeds 25-48: 24, 21, 15 %); the largest single share stays well under 40 %.
+  Powers: Broadside 115 in 61 games, **Flare 25 in 15**, Shed Thorns 53 by the computer in 34 games and 1 by its
+  trigger. **Only one side trained a pinnacle: 47 games, that side won 35 (74 %). Met.** Seeds 25-48: 33 of 48
+  (69 %); seeds 1-48: 68 of 95 (72 %).
+- **Siege use, read over seeds 1-48 as the review asked** (seat-games over 14 minutes that saw 2 or more enemy
+  towers): Forge trained a siege unit in 11 of 14 (fired 11/11), Lumen 6 of 11 (fired 5/6), **Thornkin 6 of 16
+  (38 %; fired 4/6): not met** (seeds 1-24 4 of 9, seeds 25-48 2 of 7; 18.1 6 of 13). Replaying the Hard Thornkin
+  seat-games of seeds 1-24 that saw 2 towers (20, by the seat's memory each tick): in 9 the game ended within 2
+  minutes of the second tower and Thornkin won all 9, 7 of them without a siege unit; where a Sower came, it came
+  38 s to 2:16 after the second tower, behind the Bone Pit's queue; in 2 games (Glass Verge seed 16, Ember Basin seed
+  20) the Bone Pit trained the Rootmaw instead (both go first, and the Rootmaw wins the tie), and in 2 more (Ember
+  Basin seed 7 against Lumen, Kettle Yard seed 11) no Sower came in 3 minutes. Recorded as open (`BACKLOG.md`); no rule was changed for it in
+  this pass.
+- Tier-3 adoption over 14 minutes: tier 3 99 %, W/A III 66 %. Aimed casts 2,177 of 3,737 affordable (58 %; gate
+  45 %); every aimed spell cast where it applies (Rotsap 242/248, Brace 251/284, Shatter Tone 288/288).
+
+**Hard vs Normal** (seeds 1-4, 432 games): Forge 135-9 **94 %**, Thornkin 126-18 **88 %**, Lumen 125-19 **87 %**
+(18.1: 94, 88, 88 %; Classic 93, 87, 92). **Met.** **Easy** (seeds 1-2): Easy vs Normal 2-211 (3), Easy vs Hard
+0-214 (2), identical to 18.1. **Met.**
+
+**Performance** (`TEST_PLAN.md` "M7 review fixes"). The M7 record's "the pinnacles add about 1 %" held only for
+200-tick windows: over 600 ticks the M7 roster is +18 to +30 % over Classic against the M6 roster's +14 to +17 % in
+the same rounds, and the old `--pinn` hardly fired the powers (now it does, whenever ready with a target).
+`separate()` was rewritten to skip, from typed arrays, the pairs that cannot touch, visiting and pushing the rest in
+the same order (every hash identical): it cuts 17-31 % off every clash, Classic and Deep Tier alike, so the
+**relative clash gate is still not met** (the gate's reading +15 % median, at the line; 5 runs +21 to +31 %; gate
+15 %) and the Tech control keeps "Deep Tier (preview)". 8 Hard computers +11 % (met).
+
+**Labs:**
+- **Rootmaw lab, redone** (`scripts/rootlab.mjs`: each fight at both whole counts around equal value, the layout
+  varied by seed; seeds 1-12; kit on / Drain off / Shed Thorns off / both off). The first version put the Rootmaw
+  against 3 Walkers (112 % of its value) and 3 Lancers (88 %) on one fixed layout, so each fight was 12-0 or 0-12.
+  Now, 2 Rootmaws (1,200):
+  - alone against 5 Walkers (94 %) 3-9, 2-10, 4-8, 3-9; against 6 Walkers (113 %) 0-12 in every setting; with 12
+    Spitters against 10 or 11 Walkers 0-12 in every setting: **Walkers counter it.**
+  - alone against 6 Lancers (88 %) 12-0, 12-0, 7-5, 7-5; against 7 Lancers (102 %) 7-3, 5-4, 5-7, 4-8: **alone,
+    Lancers do not counter it** (Hard's Lancers do not kite a melee unit that walks into them); with 12 Spitters
+    against 13 Lancers 3-9, 1-10, 0-12, 0-12, against 14 Lancers 1-11, 0-12, 0-12, 0-12: in a mixed army the Lancers
+    win.
+  - 1 Rootmaw: against 2 Walkers (75 %) 12-0, 3 Walkers (113 %) 0-12; against 3 Lancers (88 %) 12-0, 4 Lancers
+    (117 %) 6-6 with the kit and 0-12 without.
+  - Drain and Shed Thorns move a fight by about 3 wins in 12 (7 Lancers: 7-3 with the kit, 4-8 without), never more.
+  `ADVANCED.md` 4.2's "Countered by" now says so (Walkers, Shatter Tone, air; Lancers only inside a mixed army).
+  **Does Lumen need another counter?** In the Hard Thornkin-Lumen games over 14 minutes (seeds 1-24) where only
+  one side trained a pinnacle, Thornkin with a Rootmaw won 6 of 7 and Lumen with a Gloriole 1 of 1; the pairing's
+  totals are 53 % (Hard) and 52 % (Normal), and the one-sided gate holds overall (74 %). The games where only
+  Thornkin reached its pinnacle are mostly games it already led (as measured in 18 for Normal), so no number was
+  changed; re-check with Chapter 2's tuning if a Rootmaw-led army starts winning Thornkin-Lumen.
+- Raid lab 625 of 648 in Deep Tier, line for line as before. Full labs (Deep Tier, `--maps two --seeds 1-2`): cap
+  36 of 36, fair 96 % (95, 97, 96), abuse never won (36 of 36 against Hard and against Normal; the attack waves
+  differ because the computers changed), never a capital; identical to 18.1 apart from the wave counts.

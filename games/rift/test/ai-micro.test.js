@@ -537,10 +537,14 @@ test('Normal plays a Deep Tier game as recorded (M3: tier-3 structure, W/A III, 
   // recording), only the last checkpoint, with a pod and a bramble patch alive, hashes differently.
   // Re-recorded for M7 (pinnacles, BALANCE.md 18): the first six checkpoints (to 12:00) are M6's; from 12:00 the
   // pinnacle is in Normal's mix, Forge finishes its Crane Hall at 13:29 and trains a Dockbarge at 15:46.
+  // Re-recorded for the M7 review (the first utility unit goes ahead of the line units once it has work, as the
+  // first siege unit does; BALANCE.md 18.2): the first six checkpoints (to 12:00) are M7's; Thornkin trains a
+  // Burrback against the Forge Hawks at 14:22, and Forge, at 149 of 165 supply with 140 ore, trains no Dockbarge
+  // before 16:00 (its Breaker at 14:42 as before).
   // Re-record only with an intended change to Deep Tier content or to the computer's Deep Tier play, and say so in
   // docs/BALANCE.md.
   const setupDef = { seed: 2, map: 'crossing', tech: 'deep', players: [{ faction: 'thorn', ai: 'normal' }, { faction: 'forge', ai: 'normal' }] };
-  const want = [1114185665, 1534461777, 3824474605, 2410435664, 4140195597, 1963317644, 2072336440, 119087484];
+  const want = [1114185665, 1534461777, 3824474605, 2410435664, 4140195597, 1963317644, 1835147160, 3521381140];
   const g = createGame(setupDef);
   const got = [];
   while (!g.over && g.tick < 16 * MIN) { step(g); if (g.tick % (2 * MIN) === 0) got.push(hashGame(g)); }
