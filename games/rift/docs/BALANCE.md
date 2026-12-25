@@ -1324,3 +1324,65 @@ the cast spacing). Hard beats Easy in 212 of 213 decided games (99.5 %, gate 95 
 no hit taken); Hard's dodging moves 7-37 % of the units under a 1.25 s marker out and halves the damage, and never
 dodges Fast Fuses. Raid lab 625 of 648 (Classic and Deep Tier); Full labs cap 36/36, fair 96 % (Deep Tier) and 99 %
 (Classic), abuse never won (36/36 against Hard and against Normal).
+
+### 17.1 M6 completeness pass (2026-12-24)
+
+A check of M6 against its scope (`ADVANCED.md` 11.3 row M6, 7.2) found two missing computer rules and the open
+small-map cell. **Changes** (`ai.js`, Deep Tier only; no `data.js` number changed; Classic hashes identical, below):
+
+- **Hard siege units hold 1 tile outside the reach of enemy towers** (7.2 "Breakers hold 1 tile outside enemy
+  reach"; unit tactics rule 4b): a Breaker or Sower inside a known enemy tower's reach + 1 tile, when it outranges the
+  tower, steps 3 tiles straight away from it while it reloads. (Every tower that close is inside the siege unit's own
+  sight, so the rule reads nothing hidden.)
+- **The Heliostat unfolds only at enemies its seat sees now** (Normal and Hard, 7.2 information limits): the unfolded
+  reach (11 tiles from the edge) goes past the folded walker's 10-tile sight, and `helioMode` counted structures and
+  units beyond it.
+- **The named small-map Hard Thornkin item** (Tallow Drift Thornkin-Lumen, 25 % in 17). Without Shatter Tone at all
+  (`--set ABILITIES.shatter.energy=999`, diagnosis only) the cell is 42 % (20 of 48), so the spell's 10 area damage on
+  clumped Spitters is most of the gap. Measured on Tallow Drift Thornkin-Lumen, seeds 1-24, both seat orders (48
+  games; a cell moves about 7 points from noise):
+
+  | Candidate (Hard only) | Thornkin wins |
+  |---|---|
+  | M6 final (17) | 12 of 48, 25 % |
+  | a Seared regenerating unit does not walk out of the fight to regenerate (rules 3 and 6) | 13, 27 % |
+  | Thornkin doctrine `spreadCast`: spread as against splash while an enemy Cantor could reach it | 18, 38 % |
+  | **both** | **21, 44 %** |
+
+  Both were kept (`FX.thorn.hard.spreadCast`; the Seared rule only for regenerating units: for shields it cost Hard
+  Lumen a game in the Lumen mirror against Normal, below). The spreading never answers a cast (status spells are not
+  dodged, 7.2): it keeps the Spitters apart while a Cantor stands within its spell range + area + 1 tile, which is
+  what a player does against an area spell (5.4 "Shatter Tone ... rewards spreading").
+
+**Gate: Hard vs Hard, completeness code** (`--all hard --mixed --maps two --seeds 1-24 --tech deep`, 864 games; 17's
+final code in brackets):
+
+| Map | Forge vs Thornkin | Forge vs Lumen | Thornkin vs Lumen |
+|---|---|---|---|
+| Ember Basin | 19-29 **40 %** (40) | 31-17 **65 %** (65) | 15-33 **31 %** (31) |
+| Ashen Crossing | 28-20 **58 %** (58) | 27-21 **56 %** (58) | 33-15 **69 %** (58) |
+| Kettle Yard | 20-28 **42 %** (42) | 34-14 **71 %** (71) | 28-20 **58 %** (54) |
+| Tallow Drift | 14-33 (1) **30 %** (30) | 37-11 **77 %** (75) | 21-27 **44 %** (25) |
+| Pale Ford | 18-30 **38 %** (38) | 29-19 **60 %** (60) | 17-31 **35 %** (35) |
+| Glass Verge | 26-22 **54 %** (54) | 29-19 **60 %** (60) | 36-12 **75 %** (63) |
+| all six | 125-162 (1) **44 %** (44) | 187-101 **65 %** (65) | 150-138 **52 %** (44) |
+
+- Every pairing total inside 30-70 %. **Met.** Cells outside 30-70 %: **3 of 18** (Kettle Yard and Tallow Drift
+  Forge-Lumen 71 and 77 %, as before; Glass Verge Thornkin-Lumen 75 %, pushed out by the spreading; gate 5). **Met.**
+- **The named small-map item is met:** all five cells inside 30-70 % (Tallow Drift Forge-Thornkin 30 % and
+  Thornkin-Lumen 44 %, Pale Ford 38 and 35 %, Ember Basin Thornkin-Lumen 31 %).
+- Timeouts 1 of 864; games over 14 minutes 95, mean 16:12 (M5 review 82, 16:22). **Met.** Mean 10:28.
+- Tier-3 adoption, games over 14 minutes: tier 3 96 %, **W/A III 57 %** (109 of 190; gate 50 %). **Met.**
+- Hard's aimed casts 2,008 of 3,796 affordable (**53 %**, gate 45 %); casters in 301 of 602 seat-games (50 %).
+- The Forge-Thornkin cells did not move (the tower rule changes few games); Forge-Lumen moved in 2 cells by one game.
+
+**Hard vs Normal, completeness code** (`--all hard --vs normal --maps two --seeds 1-4 --tech deep`, 432 games): Forge
+135-9 **94 %**, Thornkin 127-17 **88 %**, Lumen 126-18 **88 %** (Classic 93, 87, 92), total 388-44, 90 %. **Met.** With
+the Seared rule for shields too, Hard Lumen lost one more Lumen-mirror game (125-19, 5.2 points under its Classic
+92 %); for regenerating units only, the mirror's 48 games are the same as in 17, game for game.
+
+**Normal vs Normal, completeness code** (864 games; the Heliostat's information limit is the only change Normal
+sees): 856 games as in 17, the cells as in 17 except Ashen Crossing Forge-Lumen 21-26 (1) (17: 21-27); totals 57, 49,
+50 %; timeouts 2; games over 14 minutes 94, mean 16:05; W/A III 88 %. **Met** (as in 17). **Easy** 2-210 (4) against
+Normal and 1-212 (3) against Hard, as in 17. **Labs:** open ground 0 of 108 siege wins, the tower line 108 of 108,
+Hard's dodge rate as in 17, raid lab 625 of 648, Full abuse never won (36 of 36 against Hard and Normal).

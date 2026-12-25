@@ -1021,6 +1021,34 @@ scripts first):
   and 1.56/1.68 → 1.93/2.42. The new scenes: `siege` 0.91/0.74, `siege-far` 1.66/1.45, `siege-live` 1.41/1.05;
   sprite caches 7-15 MB. Markers and brambles read at far zoom (gallery `siege-far`).
 
+**M6 completeness pass (2026-12-24)** (`ADVANCED.md` 11.3 progress, `BALANCE.md` 17.1), the same pre-M6 tree
+`4eb98d4` against the final code:
+
+- **Classic identical:** the four `aimatch --hash` commands (362 games), the 26 Chapter 1 battles and `campaignsim
+  odds '^6\.(3a|4a|5a)$' --seeds 2` print byte-identical files (`cmp`) on the final code. Every Classic recording in
+  `ai-micro.test.js` and `scenario.test.js` unchanged; the Hard Deep Tier Thornkin-Lumen recording re-recorded (the
+  first three checkpoints, to 6:00, are M4's; Thornkin now wins at 10:05).
+- **New tests** (`siege.test.js`, 19 → 23): Hard's Breaker steps out of a turret's reach + 1 tile while it reloads,
+  stays at 9.6 tiles, and fires before it steps; Hard Thornkin spreads within an enemy Cantor's reach and not
+  without one; a Seared Spitter does not walk out to regenerate (an unseared one does); Hard unfolds a Heliostat at a
+  structure its seat sees, not at one only the unfolded reach would cover (the same case unfolded before the fix).
+- **Gates re-run:** Hard vs Hard 864 games (3 of 18 cells outside 30-70 %, the five named small-map cells inside,
+  timeouts 1, games over 14 minutes 95 at 16:12, W/A III 57 %, Hard's aimed casts 53 %); Hard vs Normal 432 games
+  (94, 88, 88 %); Normal vs Normal 864 games (57, 49, 50 %, the cells of 17 with one Ashen Crossing Forge-Lumen game now a timeout; 856 of 864 games identical; timeouts 2, over 14 minutes 94 at
+  16:05, W/A III 88 %); Easy vs Normal 2-210 (4), Easy vs Hard 1-212 (3), as in 17.
+- **Labs:** `siegelab.mjs open` 0 of 108 siege wins; `line` 108 of 108 lines fell (Breakers 23.3-27.4 s, Sowers
+  22.6-28.6, Heliostats 20.7-23.7, from 23.3-29.3: Normal's unfold rule now waits for a tower its seat sees), no siege unit
+  hurt; `dodge` 10 / 7 / 37 % of the units under a 1.25 s marker out (damage 2,400 / 4,080 / 4,956 against 4,800 /
+  8,160 / 7,284), 0 % against Fast Fuses. Raid lab (Deep Tier) 625 of 648. Full abuse (Deep Tier, scouted) never won,
+  36 of 36 against Hard and against Normal. Full cap and fair use no computer tactics and Normal at tier 2 (neither
+  rule reaches them), so they stand as in "M6 results".
+- **Performance:** 8 Hard computers on Cinder Saltire (10 minutes, seeds 1-2, two rounds, wall ms per tick): Deep
+  Tier 1.30, 0.91, 1.04, 0.89 (mean 1.04) against Classic 1.41, 1.41, 1.54, 0.78 (1.29) and the pre-M6 Deep Tier
+  1.01, 1.14, 1.02, 0.93 (1.03): within the gates (host load 4 with other work). `npm run shots` (old and new trees
+  interleaved, two rounds): `teams` 6.37/6.37 → 5.26/4.66, `game8` 6.52/5.22 → 6.48/6.22 (+8 %), `battle` 6.43/5.67 →
+  5.95/6.70 (+5 %): within +10 %; `teams-far` timed out waiting for its terrain in both trees at that load (a tool
+  limit, not a regression). (The `battle` 4.13/4.40 → 8.84/6.69 of "M6 results" was host noise.)
+
 ## Manual checklist (before a release with UI changes)
 
 1. Skirmish on each map against 1–7 computer players (on an 8-player map at phone width too: 8 short rows, teams 1–8,

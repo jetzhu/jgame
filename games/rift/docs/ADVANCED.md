@@ -1821,6 +1821,17 @@ host that is several hours per run. Budget 2-4 runs per content milestone.
     the M6 weighted roster +12 to +19 % (M5's +14 to +18 % in the same rounds; information until M7). Shots: Classic
     scenes the same (`game8-classic` means 5.70 and 5.64 ms).
   - *Names (13):* one web search per new name; no collision, no rename.
+- **M6 completeness pass (2026-12-24, `BALANCE.md` 17.1, `TEST_PLAN.md` "M6 completeness pass").** Checked item by
+  item against the row above, 3.3-3.10, 4.1-4.3, 7.1-7.2 and 8.1-8.4. Found and fixed: Hard's siege units did not
+  hold outside tower reach (7.2; now unit tactics rule 4b: a Breaker or Sower inside an enemy tower's reach + 1 tile
+  steps out while it reloads); the computer's Heliostat counted enemies beyond what its seat saw when it chose to
+  unfold (the unfolded reach goes past the folded sight; now only what its seat sees). **The named small-map item
+  is met:** Hard Thornkin keeps its spacing near an enemy Cantor (`FX.thorn.hard.spreadCast`, never in answer to a
+  cast) and a Seared regenerating unit no longer walks out to regenerate: Tallow Drift Thornkin-Lumen 25 → 44 %, all
+  five named cells inside 30-70 %, 3 of 18 outside (Glass Verge Thornkin-Lumen 75 % the new one), Hard vs Normal 94,
+  88, 88 %. Four new `siege.test.js` cases (19 → 23: the tower hold, the Heliostat's information limit, the Cantor spacing and the Seared rule), the Hard Deep Tier
+  Thornkin-Lumen recording in `ai-micro.test.js` re-recorded (Thornkin wins at 10:05). Name check: StarCraft II's
+  "Siege Breakers" mercenaries noted as a near miss (13). Classic identical to `4eb98d4` again.
 - Next: M7.
 
 **Tooling added in M0-M6:** `aimatch --hash`; the `aimatch` caster and utility tables; `stress.mjs --casters` and
@@ -1952,7 +1963,12 @@ StarCraft's swarm armour research).
 status). No well-known game has a unit or ability of these names; the only hit for Heliostat is a small game-jam
 title on itch.io (not a unit). Near misses checked and kept: Tempest Rising has "drill pods" (a different unit and
 effect), Command & Conquer: Generals has a mirror-satellite Particle Cannon (a superweapon, not a unit's beam);
-brambles and "shaken" are common words used by many games for unrelated things. No rename.
+brambles and "shaken" are common words used by many games for unrelated things. No rename. *M6 completeness pass
+(2026-12-24):* a second search found the **Siege Breakers**, a mercenary siege-tank squad in StarCraft II's Wings of
+Liberty campaign (a tank variant that sieges into rapid cannon fire). A near miss, not a collision: a different name
+(the plain word "Breaker" is common to many games) on a different unit (no tank, no siege mode, no direct fire; a
+wheeled mortar with a dead zone whose shells land late). Kept, and listed for the separate naming pass of decision 8
+with Afterburners and Carapace III.
 
 | Unit | One sentence | Why it is not a copy |
 |---|---|---|

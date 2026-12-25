@@ -505,8 +505,10 @@ test('Hard plays as recorded (Deep Tier M2, Classic and Deep Tier): later milest
     // alone, no two casts on one area, BALANCE.md 14.2: Lumen wins at 9:03). The first hash is M2's. Unchanged by M5:
     // Hard Thornkin fields no light melee unit and no flyer here, so neither side trains its utility unit. Re-recorded
     // for M6 (Hard's 3 s cast spacing, BALANCE.md 17): the first three checkpoints (to 6:00, before any cast) are
-    // M4's; Lumen casts Shatter Tone from 7:45 as before and wins at 9:15
-    [{ seed: 37, map: 'crossing', tech: 'deep', players: tl }, 12, [3615765132, 2950635490, 2167897057, 1818461839]],
+    // M4's; Lumen casts Shatter Tone from 7:45 as before and wins at 9:15. Re-recorded for the M6 completeness pass
+    // (Hard Thornkin keeps its spacing near an enemy Cantor and does not walk out to regenerate while Seared,
+    // BALANCE.md 17.1): the first three checkpoints are M4's, and Thornkin now holds and wins at 10:05
+    [{ seed: 37, map: 'crossing', tech: 'deep', players: tl }, 12, [3615765132, 2950635490, 2167897057, 3150117328, 925747895]],
   ];
   for (const [setupDef, min, want] of cases) {
     const g = createGame(setupDef);

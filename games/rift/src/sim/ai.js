@@ -151,8 +151,9 @@ const FX = {
     // Hard (lv.micro) fights another way (docs/BALANCE.md 9): no Skitters, which focus fire picks off before they
     // reach anything; a melee unit closing in on an enemy melee unit or worker keeps pace with the army (unit
     // tactics, rule 7); a Spitter below `dodge` % of its health steps away from a shooter (usually out of its reach)
-    // while it reloads and regenerates (rule 6)
-    hard: { mix: { t_skitter: 0, t_spitter: 40, t_ravager: 50, t_wasp: 10 }, pace: true, dodge: 70 },
+    // while it reloads and regenerates (rule 6); spreadCast (Deep Tier M6): it spreads as against splash while an
+    // enemy caster whose aimed spell hurts an area could reach it (rule 5; BALANCE.md 17.1)
+    hard: { mix: { t_skitter: 0, t_spitter: 40, t_ravager: 50, t_wasp: 10 }, pace: true, dodge: 70, spreadCast: true },
     caster: 't_grafter',
     util: 't_burr',
     siege: 't_sower',
@@ -195,6 +196,13 @@ for (const [id, T] of Object.entries(TYPES)) {
   // heal: 'regen' (Thornkin: health grows back), 'shields' (Lumen: only the shields recharge), 'repair' (Forge machines:
   // an engineer at a base repairs them), or '' (the unit never heals)
   F[id].heal = T.kind !== 'unit' ? '' : T.regen ? 'regen' : T.shields ? 'shields' : T.faction === 'forge' && tg.includes('mech') ? 'repair' : '';
+  // tone (Deep Tier M6): the reach (spell range + area + 1 tile) of an aimed spell this unit casts that hurts enemy
+  // units in an area (Shatter Tone), else 0; Hard Thornkin spreads out within it (unit tactics, rule 5)
+  F[id].tone = 0;
+  for (const ab of T.abilities || []) {
+    const A = ABILITIES[ab];
+    if (A.kind === 'point' && A.effect.dmg && String(A.who).startsWith('enemy')) F[id].tone = Math.max(F[id].tone, A.range + A.radius + TILE);
+  }
 }
 
 const pow = (e) => {
@@ -1420,8 +1428,10 @@ function siegeWeight(ctx, u) {
 const siegeTime = (pl) => (pl.up.w || 0) >= 3 || (pl.up.a || 0) >= 3 || !!pl.busy.w3 || !!pl.busy.a3;
 
 /** what a Heliostat u could hit unfolded: [a structure in reach, an armed enemy ground unit in reach, the gap of the
- *  nearest armed enemy ground unit] (edge distances; only within its own sight, which covers the unfolded reach) */
-function helioView(game, seat, u) {
+ *  nearest armed enemy ground unit] (edge distances; only what the seat's units and structures see now, the fog
+ *  formula: the unfolded reach goes past the folded walker's own sight) */
+function helioView(ctx, u, vis) {
+  const { game, seat } = ctx;
   const D = TYPES[F[u.t].form ? u.t : TYPES[u.t].mode.to].weapon;
   let bld = false, unit = false, near = 1 << 30;
   nearby(game, u.x, u.y, D.range + 2 * TILE, (e) => {
@@ -1429,6 +1439,8 @@ function helioView(game, seat, u) {
     const E = TYPES[e.t];
     if (E.air || E.kind === 'resource') return;
     const g = gap(u, e);
+    if (g > D.range && (E.kind === 'building' || !E.weapon || F[e.t].worker)) return; // (no sight test needed)
+    if (!seenBySeat(ctx, e, vis)) return;
     if (E.kind === 'building') { if (g <= D.range - TILE / 2 && g >= D.min) bld = true; return; }
     if (!E.weapon || F[e.t].worker) return;
     if (g < near) near = g;
@@ -1444,7 +1456,7 @@ function helioMode(ctx, u, hz, up, down) {
   if (o && o.k === 'mode') { if (m.hz && m.hz[u.id] !== undefined) hz[u.id] = m.hz[u.id]; return; }
   if (healing(m, u)) return;
   const D = TYPES[F[u.t].form ? u.t : TYPES[u.t].mode.to].weapon;
-  const [bld, unit, near] = helioView(game, seat, u);
+  const [bld, unit, near] = helioView(ctx, u, ctx.hvis || (ctx.hvis = new Map()));
   const hard = lv.micro;
   if (!F[u.t].form) {
     if (o && o.k === 'move') return; // a retreat, a regroup: walks on
@@ -1886,6 +1898,7 @@ function tactics(ctx) {
     const armed = [], gaps = [], workers = [];
     let mine = 0, theirs = 0, danger = false, chased = null, doomed = false, splashed = false, shot = null, sg = 0;
     let close = null, cg = 0; // (a unit with a minimum range, Deep Tier M6) the nearest armed enemy ground unit inside it
+    let toned = false; // (Thornkin doctrine, M6) an enemy caster whose aimed spell hurts an area could reach it
     let nx = 0, ny = 0, nn = 0;
     const near = [];
     for (const t of towers) if (dist2(t.x, t.y, u.x, u.y) <= T2(16)) near.push(t);
@@ -1911,6 +1924,7 @@ function tactics(ctx) {
       if (!ew) return;
       if (g <= 8 * TILE) theirs += pow(e);
       if (w.min && !E.air && g < w.min + TILE / 2 && (!close || g < cg)) { close = e; cg = g; }
+      if (hard && hard.spreadCast && !toned && fe.tone && g <= fe.tone) toned = true;
       if (canHitT(ew, u) && g <= ew.range + TILE) {
         danger = true;
         if (ew.splash && curTarget(e) === u.id) splashed = true;
@@ -1926,7 +1940,10 @@ function tactics(ctx) {
     });
 
     // 3. pull a badly damaged unit that heals out of the fight (not when a faster melee unit is on it)
-    if (fu.heal && danger && !doomed && (u.hp + u.sh) * 100 < fu.maxhp * HEAL_LOW && mine > pow(u) * 3) {
+    // (Deep Tier M6) a regenerating unit does not walk out while Seared: it would not regenerate out there (docs/ADVANCED.md
+    // 3.6). Not for shields: a Lumen unit walking out while Seared measured worse in the Lumen mirror (BALANCE.md 17.1)
+    const seared = fu.heal === 'regen' && u.searUntil > tick;
+    if (fu.heal && !seared && danger && !doomed && (u.hp + u.sh) * 100 < fu.maxhp * HEAL_LOW && mine > pow(u) * 3) {
       if (fu.heal !== 'repair') { leave.push(u); continue; }
       // Forge machine: to the nearest base within 20 tiles (and ore for the repair), else it stays in the fight
       let hub = null, hd = T2(20) + 1;
@@ -1940,19 +1957,27 @@ function tactics(ctx) {
       const p = stepAway(game, u, close.x, close.y, 2 * STEP);
       if (p) { aside.push([u, p]); continue; }
     }
+    // 4b. (Deep Tier M6, docs/ADVANCED.md 7.2) a siege unit that outranges towers holds 1 tile outside their reach: while
+    // it reloads it steps straight away from a known enemy tower whose reach + 1 tile covers it
+    if (w.siege && u.cd > 4) {
+      let tw = null;
+      for (const b of near) if (b.T.weapon.range < w.range && covers(b, u.x, u.y, U.radius + TILE)) { tw = b; break; }
+      const p = tw && stepAway(game, u, tw.x, tw.y, 2 * STEP);
+      if (p) { aside.push([u, p]); continue; }
+    }
     if (!fu.melee && chased && u.cd > 4) {
       const p = stepAway(game, u, chased.x, chased.y, STEP);
       if (p) { aside.push([u, p]); continue; }
     }
 
     // 6. (Thornkin) a hurt unit that regenerates steps out of the reach of a ranged attacker while it reloads
-    if (hard && hard.dodge && !fu.melee && fu.heal === 'regen' && shot && u.cd > 6 && (u.hp + u.sh) * 100 < fu.maxhp * hard.dodge) {
+    if (hard && hard.dodge && !fu.melee && fu.heal === 'regen' && !seared && shot && u.cd > 6 && (u.hp + u.sh) * 100 < fu.maxhp * hard.dodge) {
       const p = stepAway(game, u, shot.x, shot.y, STEP);
       if (p) { aside.push([u, p]); continue; }
     }
 
     // 5. spreading: step away from close neighbours while a splash weapon aims at this unit
-    if (!fu.melee && splashed && nn && u.cd > 4) {
+    if (!fu.melee && (splashed || toned) && nn && u.cd > 4) {
       const p = stepAway(game, u, Math.floor(nx / nn), Math.floor(ny / nn), STEP);
       if (p) { aside.push([u, p]); continue; }
     }

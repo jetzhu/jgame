@@ -358,8 +358,9 @@ guard never chase (`siegeFight`): targets within range + 1 tile, fire only in ra
 inside `min` or beyond range + 1. The computer (`ai.js`): `siegeWeight` (one siege unit once tier 3, up to 3 after
 seeing 2 enemy towers or a failed attack, at most 25 % of army supply; Full bases never the Heliostat), `helioMode`
 (Normal unfolds when attacking and an enemy structure is in reach, Hard also against units with none within 6 tiles;
-folds after 3 s with nothing in reach or at once inside the minimum range), Hard's step back from enemies inside the
-minimum range (tactics), and Hard's `dodge` (`lv.dodge`: enemy hits and brambles inside its own units' sight, answered
+only at enemies its seat sees now, since the unfolded reach goes past the folded walker's sight; folds after 3 s with
+nothing in reach or at once inside the minimum range), Hard's step back from enemies inside the minimum range and
+its siege units' hold 1 tile outside the reach of the enemy towers they outrange (tactics, rule 4b), and Hard's `dodge` (`lv.dodge`: enemy hits and brambles inside its own units' sight, answered
 once from age 12 ticks on the next think, half of the units under it, nearest the edge first). Client: `siege.js`
 (markers dashed for enemy fire and solid for own, filling as they near impact; cached bramble tangles; the worker
 alert), `fx.js` (`lob`, `pod`, `glint`, `helio`, the `land` burst), `casting.js` (Shaken cracks on structures),
@@ -548,11 +549,17 @@ rules a human must follow. It is a layered, script-plus-rules AI (standard for R
      orders (also the walk home when a defence ends) leave them alone.
   4. *Kiting.* A ranged unit that a melee unit no faster than itself is attacking steps 1.5 tiles straight back while
      its weapon reloads (more than 4 ticks to go), then resumes its attack-move.
+  4b. *Siege outside tower reach* (Deep Tier M6). A siege unit (Breaker, Sower) inside a known enemy tower's reach
+     + 1 tile, when it outranges that tower, steps 3 tiles straight away from it while it reloads.
   5. *Spreading against splash.* A ranged unit that a splash weapon (Grenadier, Strider, Thrasher) is aiming at
-     steps 1.5 tiles away from its close neighbours (within 1.5 tiles) while reloading.
+     steps 1.5 tiles away from its close neighbours (within 1.5 tiles) while reloading. Hard Thornkin
+     (`FX.thorn.hard.spreadCast`, Deep Tier M6) also spreads so while an enemy caster whose aimed spell hurts an area
+     (Shatter Tone) could reach it (spell range + area + 1 tile): it never reacts to the cast itself (status spells are
+     not dodged, `ADVANCED.md` 7.2), it keeps its spacing near the caster.
   6. *Thornkin: stepping out to regenerate* (`FX.thorn.hard.dodge`, Deep Tier M2). A Spitter below 70 % of its
      health that a ranged enemy is aiming at steps 1.5 tiles straight away from that enemy while it reloads (more
-     than 6 ticks to go), and regenerates; the shooter must walk after it or pick another target.
+     than 6 ticks to go), and regenerates; the shooter must walk after it or pick another target. Neither this rule
+     nor the healing retreat (3) applies to a Seared unit (Deep Tier M6): it would not regenerate or recharge.
   7. *Thornkin: keeping pace* (`FX.thorn.hard.pace`). A melee unit closing in on an enemy **melee** unit (a front
      line of Wardens, Thrashers or Skitters) or an enemy **worker** (its short reach makes it melee too; a mineral
      line lies inside the enemy's base, by its army and towers) that it does not touch yet falls back 2 tiles towards

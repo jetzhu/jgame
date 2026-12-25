@@ -73,6 +73,14 @@ Open points from M0-M6 and A1-A4:
   5 runs per round the M5 weighted roster is +9 to +25 % (median about +18 %), within noise of M4's weighted run, and
   its first run in a process is always about twice as slow as the rest (V8 recompiles `separate()`/`mobility()`
   while anchored units first appear); the gate's method should say whether that warm-up run counts.
+- **Hard vs Hard: the named small-map cells are back inside 30-70 % (M6 completeness pass, `BALANCE.md` 17.1).**
+  Hard Thornkin now keeps its spacing near an enemy Cantor (the Thornkin doctrine's `spreadCast`: it spreads like
+  against splash while a caster whose aimed spell hurts an area could reach it, never in answer to the cast itself)
+  and does not walk out of a fight to regenerate while Seared. Tallow Drift Thornkin-Lumen 25 → 44 %; all five named
+  cells inside (Tallow Drift Forge-Thornkin 30 %, Pale Ford 38 and 35 %, Ember Basin Thornkin-Lumen 31 %); 3 of 18
+  cells outside (Kettle Yard 71 % and Tallow Drift 77 % Forge-Lumen, as before, and **Glass Verge Thornkin-Lumen
+  75 %**, from 63 %: the one cell the rule pushed out; Thornkin-Lumen over all six maps 52 %). Look at Glass Verge
+  with M7. Earlier record:
 - **Hard vs Hard: one small-map cell left (M6).** M6 took the M4 option of a Hard cast spacing (one aimed cast per
   seat every 3 s; 2 s left 4 of the 9 small-map cells outside) and lowered Hard's cast-share gate to 45 % (it casts
   47 %): 3 of 18 cells outside 30-70 % (gate 5), and of the named small-map Hard Thornkin cells only **Tallow Drift
@@ -223,9 +231,8 @@ Open points from M0-M6 and A1-A4:
   and how many are on Autonomy ("Autonomy: Upkeep (1 of 2)"); Take spare workers acts for the first one (its tooltip
   says so). A per-building choice would need a list on the sub-card.
 
-- **Patrol: siege units and casters are not special yet.** AUTOMATION.md 2.2 gives siege units (range + 1, never
-  chase) and support casters (step toward the wounded) their own patrol rules; neither role exists before M4/M6, so
-  A1 treats every armed unit alike. Add them with the units (AUTOMATION.md 9, the M4 and M6 rows).
+- **Patrol: siege units and casters: done** (casters in M4, siege in M6: `auto.js` `supportStep` and `siegeFight`,
+  `AUTOMATION.md` 9, the M4 and M6 rows).
 - **Computer players never patrol or guard** (not needed by A1). A Hard base guard or a worker repair round could
   use it later; it would change Hard's hashes, so it needs its own gate.
 - **Touch: a patrol route has no undo for one point.** A wrong tap with Queue on adds a point; the only fix is a new

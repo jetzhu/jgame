@@ -5,7 +5,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createGame, applyCommand, step, hashGame, refreshTypes, _test, TYPES } from '../src/sim/game.js';
 import { UPGRADES, ZONES, ZONE_CAP, SHAKE_TIME, upgradeTypes } from '../src/sim/data.js';
-import { newAi, dodgeOnly } from '../src/sim/ai.js';
+import { newAi, dodgeOnly, tacticsOnly, utilityOnly } from '../src/sim/ai.js';
 import { SIEGE } from '../src/sim/auto.js';
 import { TILE, TPS, sec, tiles } from '../src/sim/math.js';
 import { unit, building, arena, run, clearUnits } from './sim-helpers.js';
@@ -403,6 +403,96 @@ test('Hard ignores its own team\'s markers and dodges brambles it stands in', ()
   const z = g.zones.find((zz) => zz.owner === 0);
   const out = us.find((e) => e.id === moves[0]);
   assert.ok(Math.hypot(out.x - z.x, out.y - z.y) - TYPES[out.t].radius > z.r, 'outside the brambles');
+});
+
+// ---------------------------------------------------------------- Hard's siege and spell tactics (M6 completeness pass)
+
+/** a Hard state for seat s on lab g, attacking towards (tx, ty) */
+function hardAi(g, s, tx, ty) {
+  const ai = newAi('hard', 1, s);
+  Object.assign(ai.mem, { init: true, mode: 'attack', tx: at(tx), ty: at(ty), rx: at(tx - 12), ry: at(ty), st: 0, pend: [] });
+  return ai;
+}
+const tacticsCmds = (g, s, ai) => { step(g); const out = []; tacticsOnly(g, s, ai, (c) => out.push(c)); return out; };
+
+test('Hard: a Breaker holds 1 tile outside a turret\'s reach (7.2): inside reach + 1 it steps straight away while it reloads', () => {
+  const { g, X, Y } = lab(['forge', 'forge']);
+  const tw = building(g, 'f_turret', 1, X + 14, Y);
+  const ai = hardAi(g, 0, X + 15, Y);
+  // gap to the turret about 7.6 tiles: outside its 7-tile reach but inside reach + 1
+  const br = unit(g, 'f_breaker', 0, X + 5, Y, 64, 128);
+  br.target = tw.id; br.cd = sec(2);
+  let cmds = tacticsCmds(g, 0, ai);
+  const mv = cmds.find((c) => c.t === 'move' && c.ids.includes(br.id));
+  assert.ok(mv, `steps out: ${JSON.stringify(cmds)}`);
+  assert.ok(mv.x < br.x, 'away from the turret');
+  assert.ok(cmds.some((c) => c.t === 'attack' && c.q && c.ids.includes(br.id)), 'then back to the attack');
+  // 9.6 tiles from the turret's edge (outside reach + 1, still in its own 10-tile reach): it stays and fires
+  const { g: g2, X: X2, Y: Y2 } = lab(['forge', 'forge']);
+  const tw2 = building(g2, 'f_turret', 1, X2 + 14, Y2);
+  const ai2 = hardAi(g2, 0, X2 + 15, Y2);
+  const b2 = unit(g2, 'f_breaker', 0, X2 + 3, Y2, 64, 128);
+  b2.target = tw2.id; b2.cd = sec(2);
+  cmds = tacticsCmds(g2, 0, ai2);
+  assert.ok(!cmds.some((c) => c.t === 'move' && c.ids.includes(b2.id)), `stays: ${JSON.stringify(cmds)}`);
+  // loaded, it fires first (the step before the tactics pass), and steps out only while it reloads
+  const { g: g3, X: X3, Y: Y3 } = lab(['forge', 'forge']);
+  const tw3 = building(g3, 'f_turret', 1, X3 + 14, Y3);
+  const b3 = unit(g3, 'f_breaker', 0, X3 + 5, Y3, 64, 128);
+  cmd(g3, 0, { t: 'attack', ids: [b3.id], target: tw3.id });
+  cmds = tacticsCmds(g3, 0, hardAi(g3, 0, X3 + 15, Y3));
+  assert.equal(g3.hits.length, 1, 'fired');
+  assert.ok(cmds.some((c) => c.t === 'move' && c.ids.includes(b3.id)), 'then steps out');
+});
+
+test('Hard Thornkin spreads out within reach of an enemy Cantor (Shatter Tone hurts an area); no Cantor, no spreading', () => {
+  for (const withCantor of [true, false]) {
+    const { g, X, Y } = lab(['thorn', 'lumen']);
+    const ai = hardAi(g, 0, X + 14, Y);
+    const sp = [0, 1, 2].map((i) => unit(g, 't_spitter', 0, X + 4, Y, 0, (i - 1) * 90));
+    const foe = unit(g, 'l_warden', 1, X + 9, Y + 3);
+    foe.orders.push({ k: 'hold' });
+    if (withCantor) unit(g, 'l_cantor', 1, X + 10, Y).orders.push({ k: 'hold' });
+    for (const u of sp) { u.target = foe.id; u.cd = sec(1); }
+    const cmds = tacticsCmds(g, 0, ai);
+    const moved = cmds.filter((c) => c.t === 'move').flatMap((c) => c.ids);
+    if (withCantor) assert.ok(moved.length >= 2, `spreads: ${JSON.stringify(cmds)}`);
+    else assert.equal(moved.length, 0, `no Cantor: ${JSON.stringify(cmds)}`);
+  }
+});
+
+test('Hard: a Seared Spitter does not walk out of the fight to regenerate (it could not)', () => {
+  for (const seared of [false, true]) {
+    const { g, X, Y } = lab(['thorn', 'forge']);
+    const ai = hardAi(g, 0, X + 14, Y);
+    const hurt = unit(g, 't_spitter', 0, X + 4, Y);
+    hurt.hp = 15; hurt.target = 0;
+    for (let i = 0; i < 4; i++) unit(g, 't_spitter', 0, X + 4, Y + 2 + i);
+    const foe = unit(g, 'f_rifle', 1, X + 7, Y);
+    foe.orders.push({ k: 'hold' });
+    hurt.target = foe.id; hurt.cd = sec(1);
+    if (seared) hurt.searUntil = g.tick + sec(10);
+    foe.target = hurt.id;
+    const cmds = tacticsCmds(g, 0, ai);
+    const left = cmds.some((c) => c.t === 'move' && c.ids.includes(hurt.id));
+    assert.equal(left, !seared, `${seared ? 'Seared: stays' : 'leaves to regenerate'}: ${JSON.stringify(cmds)}`);
+  }
+});
+
+test('Hard unfolds a Heliostat only at a structure its seat sees (information limit): the unfolded reach is past the walker\'s own sight', () => {
+  for (const scout of [false, true]) {
+    const { g, X, Y } = lab(['lumen', 'forge']);
+    const ai = hardAi(g, 0, X + 16, Y);
+    const h = unit(g, 'l_helio', 0, X, Y);
+    // a Habitat whose edge is about 10.3 tiles away: in the unfolded reach (11), its centre beyond the 10-tile sight
+    building(g, 'f_supply', 1, X + 11, Y - 1);
+    if (scout) unit(g, 'l_warden', 0, X + 6, Y + 4).orders.push({ k: 'hold' });
+    step(g);
+    const cmds = [];
+    utilityOnly(g, 0, ai, (c) => cmds.push(c));
+    const unfold = cmds.some((c) => c.t === 'cast' && c.ab === 'mode' && c.ids.includes(h.id));
+    assert.equal(unfold, scout, scout ? 'seen by a Warden: unfolds' : 'unseen: stays folded');
+  }
 });
 
 // ---------------------------------------------------------------- a tower line (5.4)
