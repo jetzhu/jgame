@@ -31,18 +31,24 @@ const at = (t) => t * TILE + TILE / 2;
  *  pinnacles, pinnacles-far and pinnacles-live (Deep Tier pinnacles, docs/ADVANCED.md 4.1-4.3, M7: a Dockbarge over a
  *  Walker squad it mends (one selected: the Field Dock ring) with a Broadside marker on an enemy clump; a Rootmaw with
  *  Spitters against Riflemen, Shed Thorns winding up; two Glorioles, one settled over Wardens (Covered, the cover
- *  ring) and one moving; pinnacles-live lets them fight, for the tendril, Broadside, thorns, Flare and cover glints) */
+ *  ring) and one moving; pinnacles-live lets them fight, for the tendril, Broadside, thorns, Flare and cover glints)
+ *  veil, veil-far and veil-live (Lie low, docs/AUTOMATION.md 4.4, H1; viewed as P1, not a spectator: P1's Riflemen
+ *  and a Fitter lie low (half strength, the eye mark), enemy Spitters and Lancers lie low in P1's sight (the shimmer),
+ *  one enemy Lancer seen; veil-live walks a second Fitter (its Survey Lamp) up to the shimmer, which turns into
+ *  units with the dashed reveal ring) */
 export function gallerySession(scene) {
   const [name, mapArg] = scene.split('@');
   if (name === 'game8' || name === 'game8-far' || name === 'game8-classic') return game8(name === 'game8-far', mapArg, name === 'game8-classic');
   const teams = name === 'teams' || name === 'teams-far';
+  const veil = name.startsWith('veil');
   const setup = {
-    seed: 7, map: teams ? mapArg || 'sluice' : scene === 'ash' ? 'crossing' : 'winds', tech: name.startsWith('casters') || name.startsWith('utility') || name.startsWith('siege') || name.startsWith('pinnacles') ? 'deep' : undefined,
-    players: (teams ? COLORS.map((_, i) => FACS[i % 3]) : scene === 'ash' ? ['forge', 'thorn'] : ['forge', 'thorn', 'lumen', 'forge']).map((f, i) => ({ name: `P${i + 1}`, faction: f, team: name.startsWith('siege') || name.startsWith('pinnacles') ? (i === 3 ? 1 : 0) : i, color: COLORS[i], ai: null })),
+    seed: 7, map: teams ? mapArg || 'sluice' : scene === 'ash' ? 'crossing' : 'winds', tech: name.startsWith('casters') || name.startsWith('utility') || name.startsWith('siege') || name.startsWith('pinnacles') || veil ? 'deep' : undefined,
+    players: (teams ? COLORS.map((_, i) => FACS[i % 3]) : scene === 'ash' ? ['forge', 'thorn'] : ['forge', 'thorn', 'lumen', 'forge']).map((f, i) => ({ name: `P${i + 1}`, faction: f, team: name.startsWith('siege') || name.startsWith('pinnacles') ? (i === 3 ? 1 : 0) : veil ? (i === 0 || i === 3 ? 0 : 1) : i, color: COLORS[i], ai: null })),
   };
-  const s = new LocalSession(setup, -1);
+  const s = new LocalSession(setup, veil ? 0 : -1);
   const g = s.game;
   const view = { x: at(36), y: at(36), zoom: 40 };
+  if (veil) return veilScene(s, name, view);
   if (teams) {
     // one row per player colour, the map's middle cleared of the starting bases' view
     const x0 = Math.floor(g.map.w / 2) - 22, y0 = Math.floor(g.map.h / 2) - 16;
@@ -409,6 +415,30 @@ export function gallerySession(scene) {
     s.paused = true;
   }
   return { session: s, view };
+}
+
+/** veil scenes (H1): see gallerySession's comment. Hiding is set directly (a gallery is not a game) */
+function veilScene(s, name, view) {
+  const g = s.game;
+  const T0 = g.tick;
+  const hide = (e, seen = 0) => { e.orders.push({ k: 'hold' }); e.stillSince = T0 - 200; e.veil = T0 - 100; e.seen = seen; return e; };
+  const sel = [];
+  // P1 (Forge, the viewer): four Riflemen and a Fitter lying low, two Riflemen standing beside them
+  for (let k = 0; k < 4; k++) { const r = hide(_test.spawnUnit(g, 'f_rifle', 0, at(38 + (k % 2) * 1.2), at(31 + Math.floor(k / 2) * 1.2))); if (!k) sel.push(r.id); }
+  hide(_test.spawnUnit(g, 'f_fitter', 0, at(37), at(34)));
+  for (let k = 0; k < 2; k++) _test.spawnUnit(g, 'f_rifle', 0, at(41 + k), at(36)).orders.push({ k: 'hold' });
+  // the enemy (P2 Thornkin, P3 Lumen): Spitters and Lancers lying low 5 to 6 tiles away, in P1's sight; one Lancer seen
+  for (let k = 0; k < 3; k++) hide(_test.spawnUnit(g, 't_spitter', 1, at(45 + k * 1.1), at(30 + (k % 2) * 0.8)));
+  for (let k = 0; k < 2; k++) hide(_test.spawnUnit(g, 'l_lancer', 2, at(45.5 + k * 1.3), at(34.5)));
+  hide(_test.spawnUnit(g, 'l_lancer', 2, at(46), at(37)), 1 | 8);
+  _test.recount(g);
+  if (name === 'veil-live') {
+    // a second Fitter walks at the Spitters: within 8 tiles its Survey Lamp reveals them (the ring), and they fire
+    const f = _test.spawnUnit(g, 'f_fitter', 0, at(34), at(30.5));
+    applyCommand(g, 0, { t: 'move', ids: [f.id], x: at(39.5), y: at(30.5) });
+    sel.push(f.id);
+  } else s.paused = true;
+  return { session: s, view: { x: at(42), y: at(33), zoom: name === 'veil-far' ? 14 : 34, sel } };
 }
 
 /** game8: eight hard computers (factions in turn, every player colour) on an 8-player map build up for four minutes

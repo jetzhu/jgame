@@ -22,6 +22,7 @@ const slid = (at, ev) => !!at && Math.hypot(ev.clientX - at.x, ev.clientY - at.y
 import { tapHint, tapLabel, holdActions, castHint } from './picking.js';
 import { autoStatus, autoGlyph, autoOrder } from './routes.js';
 import { govLines, govHTML, govSig, topTag, cogTip, govState, STATE_COLOR } from './govview.js';
+import { seenBy, veilLine, detectLine, SHIMMER_TEXT, SHIMMER_MORE } from './veilview.js';
 
 /** a type's description in this game: a pinnacle's limit is 1 in games of 5 or more players (M7 review: the text
  *  said 2 there too) */
@@ -199,6 +200,9 @@ export function entityCardHTML(e, game, seat, { queue = false, portrait = 96 } =
     if (sw) html += `<div class="stat energy">${sw}</div>`;
     const traits = traitsOf(e.t);
     for (const A of traits) html += `<div class="stat trait" title="${esc(A.desc)}"><b>${A.name}</b>: ${esc(A.desc)}</div>`;
+    // Lie low (H1): an own unit's hiding line, a tower's or main building's detection line (Deep Tier games)
+    const vl = veilLine(game, e, seat) || detectLine(game, e);
+    if (vl) html += `<div class="stat veil">${esc(vl)}</div>`;
     const sts = statusList(e, game);
     if (sts.length) html += `<div class="stat status">${sts.map(([n, s]) => `<b>${n}</b> ${s} s`).join(' · ')}</div>`;
     if (e.carry) html += `<div class="stat">Carrying ${e.carry} ${e.carryKind === 1 ? 'ore' : 'flux'}</div>`;
@@ -489,6 +493,7 @@ export class Hud {
         s = Math.max(1.5, T.size[0] * k * 0.8);
       } else {
         if (!view.showAll && e.owner !== view.seat && !(view.allies && view.allies.has(e.owner)) && !vis.visibleAt(e.x, e.y)) continue;
+        if (e.veil && !view.showAll && !seenBy(game, e, view.seat)) continue; // lying low (H1): not on the minimap
         col = game.players[e.owner].color;
         s = T.size ? Math.max(2, T.size[0] * k) : Math.max(2, k * 0.9);
       }
@@ -623,7 +628,7 @@ export class Hud {
     const ups = [...owners].sort((a, b) => a - b).map((o) => (game.players[o] ? `${o}=` + UP_KEYS.map((k) => game.players[o].up[k] || 0).join(':') : '')).join(';');
     // a unit on Patrol or Guard: its status line (one unit) or its glyph (several), so the panel never goes stale
     const auto = (e) => (!e.orders ? '' : sel.length === 1 ? statusFor(e, game, seat) || '' : autoGlyph(e) || '');
-    const sig = sel.map((e) => `${e.id}:${e.t}:${e.hp}:${e.sh}:${e.queue ? e.queue.join(',') + e.qprog : ''}:${e.res ? e.res.prog : ''}:${e.prog}:${e.done}:${e.carry}:${e.amount}:${Math.ceil((e.salv || 0) / TPS)}:${auto(e)}:${govSig(e)}:${abilitySig(e, game)}`).join('|') + ups + (sel.length ? '' : ':' + input.last);
+    const sig = sel.map((e) => `${e.id}:${e.t}:${e.hp}:${e.sh}:${e.queue ? e.queue.join(',') + e.qprog : ''}:${e.res ? e.res.prog : ''}:${e.prog}:${e.done}:${e.carry}:${e.amount}:${Math.ceil((e.salv || 0) / TPS)}:${auto(e)}:${govSig(e)}:${abilitySig(e, game)}:${veilLine(game, e, seat)}`).join('|') + ups + (sel.length ? '' : ':' + input.last);
     this.updateTapHint(sel);
     this.refreshInspect();
     this.updateStrip(sel, sig, force);
@@ -973,6 +978,27 @@ export class Hud {
     if (kind === 'hold') this.inspectTimer = setTimeout(() => this.hideInspect(), 6000);
     if (this.ui.onCardOpened) this.ui.onCardOpened();
   }
+  /**
+   * The shimmer card (H1): a hidden enemy lying low in a tile you see, under the mouse (hover) or a finger (hold). No
+   * entity id is kept (the card names nothing the sim refuses to show), so refreshInspect and the range ring skip it.
+   */
+  inspectShimmer(sx, sy, touch) {
+    const box = this.inspectEl;
+    if (!box) return;
+    clearTimeout(this.inspectTimer);
+    if (this.inspectKind !== 'shimmer' || box.hidden) {
+      box.dataset.kind = 'shimmer';
+      box.innerHTML = `<div class="ibody"><div class="ishimmer"><div>${esc(SHIMMER_TEXT)}</div><div class="muted">${esc(SHIMMER_MORE)}</div></div></div>`;
+      box.hidden = false;
+    }
+    this.inspectKind = 'shimmer';
+    this.inspectId = 0;
+    this.inspectReleased = !!touch;
+    this.placeInspect(sx, sy);
+    if (touch) this.inspectTimer = setTimeout(() => this.hideInspect(), 6000);
+  }
+  /** the mouse left the shimmer: hide its card (a touch card stays until its timer or a tap) */
+  unshimmer() { if (this.inspectKind === 'shimmer' && !this.inspectReleased) this.hideInspect(); }
   /** 64 px above the finger, inside the clear map rect, below the finger when there is no room above */
   placeInspect(sx, sy) {
     const box = this.inspectEl;
@@ -994,7 +1020,7 @@ export class Hud {
     if (!e || e.dead) { this.hideInspect(); return; }
     // the type (a form switch) and the owner's research levels too: the card's armour, damage and range read them
     const up = e.owner >= 0 ? this.ui.game.players[e.owner].up : null;
-    const sig = `${e.t}:${e.hp}:${e.sh}:${e.prog}:${e.done}:${e.carry}:${e.amount}:${Math.ceil((e.salv || 0) / TPS)}:${up ? UP_KEYS.map((k) => up[k] || 0).join(',') : ''}:${statusFor(e, this.ui.game, this.ui.seat) || ''}:${govSig(e)}:${abilitySig(e, this.ui.game)}`;
+    const sig = `${e.t}:${e.hp}:${e.sh}:${e.prog}:${e.done}:${e.carry}:${e.amount}:${Math.ceil((e.salv || 0) / TPS)}:${up ? UP_KEYS.map((k) => up[k] || 0).join(',') : ''}:${statusFor(e, this.ui.game, this.ui.seat) || ''}:${govSig(e)}:${abilitySig(e, this.ui.game)}:${veilLine(this.ui.game, e, this.ui.seat)}`;
     if (sig === this.inspectSig) return;
     const first = !this.inspectSig;
     this.inspectSig = sig;

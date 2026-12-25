@@ -8,7 +8,8 @@
 //   bank: id, pri: 'story' | 'event' | 'tip', once (default true), do: [systemCmd] }.
 // - seat: the commander's seat. seed: the battle seed (often negative). banks: story.js BANKS.
 // - comms: 'all' | 'story' (hides tip and event lines) | 'off' (hides every line). Hidden lines still go to `log`.
-// - visible(x, y): the client's vision of the commander (world sub-tile coords). nowMs: the ANIMATION clock (it
+// - visible(x, y, ent?): the client's vision of the commander (world sub-tile coords; with the entity, false for an
+//   enemy lying low that the commander's side has not detected, H1). nowMs: the ANIMATION clock (it
 //   stops while paused, so lines freeze with the picture).
 // - update() is meant to run about four times a second and on every batch of events (pass [] when there are none).
 //   Returns lines that become visible NOW ({ id, speaker, text, pri, slot: 'radio' | 'tip', ms }), system commands
@@ -107,7 +108,7 @@ export function createDirector({ script = [], seat = 0, seed = 0, banks = {}, co
           if (x.dead || x.inside || x.owner < 0 || !enemies.has(x.owner) || seen.has(x.id)) continue;
           if (w.tag && !hasTag(x, w.tag)) continue;
           if (w.type && x.t !== w.type) continue;
-          if (visible && visible(x.x, x.y)) return { ent: x.id };
+          if (visible && visible(x.x, x.y, x)) return { ent: x.id };
         }
         return false;
       }

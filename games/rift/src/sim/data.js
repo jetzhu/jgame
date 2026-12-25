@@ -167,6 +167,14 @@ export const ABILITIES = {
   flare: { name: 'Flare', kind: 'self', key: 'E', slot: 6, range: 0, radius: tiles(3), energy: 0, cast: sec(0.5), cd: sec(40),
     effect: { k: 'flare', dmg: 30, light: 30, dur: sec(5) }, who: 'enemyUnits',
     desc: 'Flares after a short glow: every enemy unit, ground or air, within 3 tiles takes 30 damage (60 if light; workers take half) and is Seared for 5 s: no regeneration, healing or shield recharge. Every 40 s.' },
+  // milestone H1 (docs/AUTOMATION.md 4.3): the support casters' detector auras. Passive (a trait line, no button): the
+  // rule lives in veil.js, which reads `range` (sub-tiles; the fog's tile circle of range / TILE tiles)
+  lamp: { name: 'Survey Lamp', kind: 'passive', range: tiles(8), effect: { k: 'detect' }, who: 'self',
+    desc: 'Reveals enemies lying low within 8 tiles, also while it lies low itself.' },
+  fronds: { name: 'Scent Fronds', kind: 'passive', range: tiles(8), effect: { k: 'detect' }, who: 'self',
+    desc: 'Reveals enemies lying low within 8 tiles, also while it lies low itself.' },
+  pitch: { name: 'True Pitch', kind: 'passive', range: tiles(8), effect: { k: 'detect' }, who: 'self',
+    desc: 'Reveals enemies lying low within 8 tiles, also while it lies low itself.' },
   cover: { name: 'Covering Light', kind: 'aura', range: tiles(4), effect: { k: 'cover', pct: 35 }, who: 'ownFaction',
     desc: 'Held still (1 s, not on patrol): 35 % of each hit on your Lumen units within 4 tiles (not capitals) comes off its shields. Never its health.' },
 };
@@ -320,7 +328,7 @@ export const TYPES = {
   // Deep Tier (docs/ADVANCED.md 4.1, milestone M4): the support caster
   f_fitter: u({ name: 'Fitter', faction: 'forge', hp: 70, armor: 1, cost: { ore: 75, flux: 50 }, supply: 2, time: 26, speed: 2.8, radius: 0.35,
     sight: 9, tags: ['light', 'bio'], req: ['f_armory'], hotkey: 'F', support: true, deep: 2,
-    weapon: { range: 4, dmg: 4, cd: 1.0, fx: 'rivet' }, energy: { max: 150, start: 75, every: 1.25 }, abilities: ['brace', 'weld'] }),
+    weapon: { range: 4, dmg: 4, cd: 1.0, fx: 'rivet' }, energy: { max: 150, start: 75, every: 1.25 }, abilities: ['brace', 'weld', 'lamp'] }),
   // Deep Tier (4.1, M5): the utility unit, a crane tractor that anchors into a flak battery (two forms, 3.10): mobile, it
   // has a ground-only cab gun; anchored, a flak drum that hits only air
   f_outrig: u({ name: 'Jackrig', faction: 'forge', hp: 200, armor: 2, cost: { ore: 125, flux: 75 }, supply: 3, time: 30, speed: 2.6, radius: 0.55,
@@ -375,7 +383,7 @@ export const TYPES = {
   // Deep Tier (4.2, M4): the support caster
   t_grafter: u({ name: 'Grafter', faction: 'thorn', hp: 90, armor: 0, cost: { ore: 75, flux: 75 }, supply: 2, time: 24, speed: 3.0, radius: 0.4, regen: 2,
     sight: 9, tags: ['light', 'bio'], req: ['t_pool'], hotkey: 'G', support: true, deep: 2,
-    weapon: { range: 3, dmg: 5, cd: 1.0, fx: 'sap' }, energy: { max: 150, start: 75, every: 1.25 }, abilities: ['rotsap', 'quicken'] }),
+    weapon: { range: 3, dmg: 5, cd: 1.0, fx: 'sap' }, energy: { max: 150, start: 75, every: 1.25 }, abilities: ['rotsap', 'quicken', 'fronds'] }),
   // Deep Tier (4.2, M5): the catcher; its burrs slow whatever they hit (weapon onHit)
   t_burr: u({ name: 'Burrback', faction: 'thorn', hp: 100, armor: 1, cost: { ore: 75, flux: 50 }, supply: 2, time: 22, speed: 3.8, radius: 0.42, regen: 1,
     sight: 9, tags: ['light', 'bio'], req: ['t_pool'], hotkey: 'B', deep: 2,
@@ -425,7 +433,7 @@ export const TYPES = {
   // Deep Tier (4.3, M4): the support caster
   l_cantor: u({ name: 'Cantor', faction: 'lumen', hp: 60, shields: 90, armor: 0, cost: { ore: 75, flux: 75 }, supply: 2, time: 28, speed: 3.0, radius: 0.4,
     sight: 9, tags: ['light', 'energy'], req: ['l_archive'], hotkey: 'C', support: true, deep: 2,
-    weapon: { range: 4, dmg: 6, cd: 1.2, fx: 'tone' }, energy: { max: 150, start: 75, every: 1.25 }, abilities: ['shatter', 'refrain'] }),
+    weapon: { range: 4, dmg: 6, cd: 1.2, fx: 'tone' }, energy: { max: 150, start: 75, every: 1.25 }, abilities: ['shatter', 'refrain', 'pitch'] }),
   // Deep Tier (4.3, M5): the anti-swarm front line; its shot is a ring around itself (weapon nova)
   l_carillon: u({ name: 'Carillon', faction: 'lumen', hp: 200, shields: 150, armor: 1, cost: { ore: 175, flux: 100 }, supply: 3, time: 32, speed: 2.8, radius: 0.55,
     sight: 9, tags: ['armored', 'energy'], hotkey: 'C', close: true, deep: 2,

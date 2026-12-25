@@ -28,6 +28,7 @@ import { govMessage, govBuiltText, govResearchText, govThrottle, loadAutoPrefs, 
 import { patrolPoint } from './picking.js';
 import { workersUnderMarker } from './siege.js';
 import { ROUTE_MAX } from '../sim/auto.js';
+import { seenBy, lyingLow, tipText, loadVeilPrefs, saveVeilPrefs } from './veilview.js';
 
 const EDGE = 10;
 const MAX_PIXELS = 2.6e6; // backing-store cap on the touch UI (TOUCH.md 6.6)
@@ -235,7 +236,8 @@ export class GameUI {
   /** Run the director: on every batch of events and about four times a second. */
   runStory(evs, now) {
     if (!this.story) return;
-    const out = this.story.update(this.game, evs, (x, y) => this.vision.visibleAt(x, y), now);
+    // the director sees what the commander sees: a hidden enemy lying low is not "sighted" (H1)
+    const out = this.story.update(this.game, evs, (x, y, e) => this.vision.visibleAt(x, y) && (!e || !e.veil || seenBy(this.game, e, this.seat)), now);
     for (const c of out.cmds) this.session.system && this.session.system(c);
     for (const l of out.log) this.radio.log(l);
     for (const l of out.lines) this.showLine(l, now);
@@ -412,7 +414,23 @@ export class GameUI {
   isVisibleEnt(e) {
     if (e.owner === this.seat || this.allies.has(e.owner)) return true;
     if (TYPES[e.t].kind === 'resource') return this.vision.exploredAt(e.x, e.y);
+    // lying low (H1): a hidden enemy cannot be picked, hovered or ringed (its shimmer has its own text, pickShimmer)
+    if (e.veil && !this.spectator && !seenBy(this.game, e, this.seat)) return false;
     return this.vision.visibleAt(e.x, e.y);
+  }
+  /** the shimmer of a hidden enemy under a screen point (the renderer's last list), or null; at least 22 css px */
+  pickShimmer(sx, sy) {
+    const list = this.renderer.shimmer;
+    if (!list || !list.length) return null;
+    const [wx, wy] = this.toWorld(sx, sy);
+    let best = null, bd = Infinity;
+    for (const [e, x, y] of list) {
+      if (e.dead) continue;
+      const r = Math.max((22 * TILE) / this.cam.zoom, TYPES[e.t].radius * unitBoost(this.cam.zoom) * 1.5);
+      const d = (wx - x) ** 2 + (wy - y) ** 2;
+      if (d <= r * r && d < bd) { bd = d; best = e; }
+    }
+    return best;
   }
   /**
    * Entity under screen point (units first, then structures/resources). kind 'touch' or 'pen' uses the touch hit
@@ -507,6 +525,7 @@ export class GameUI {
     const box = this.touchOpts.holdBox;
     if (hit && (hit.rel === 'enemy' || hit.rel === 'ally')) return { holdAs: 'inspect', on: 'map' };
     if (hit) return { holdAs: box ? 'hold' : 'card', on: 'map' };
+    if (this.pickShimmer(sx, sy)) return { holdAs: 'inspect', on: 'map' }; // an enemy lying low (H1): its text
     return { holdAs: box ? 'box' : 'none', on: 'map' };
   }
 
@@ -1367,6 +1386,20 @@ export class GameUI {
     this.autoPrefs = saveAutoPrefs(storage(), { ...this.autoPrefs, tip: true });
     this.hud.message('Tip: Pause menu, Automation, Back to work sends workers back to mining after a build', 'info', 6000);
   }
+  /**
+   * The one-time tip (H1, AUTOMATION.md 4.4): the first time a unit of yours lies low, looked at twice a second while
+   * the game is Deep Tier and the tip was never shown (saved in rift.veil.v1).
+   */
+  veilTip() {
+    const g = this.game;
+    if (g.tech !== 'deep' || this.spectator || this.client || this.seat < 0) return;
+    if (!this.veilPrefs) this.veilPrefs = loadVeilPrefs(storage());
+    if (this.veilPrefs.tip) return;
+    const e = g.ents.find((x) => !x.dead && x.owner === this.seat && x.veil && lyingLow(x));
+    if (!e) return;
+    this.veilPrefs = saveVeilPrefs(storage(), { tip: true });
+    this.hud.message(`Tip: ${tipText(e.t)}`, 'info', 6500, { x: e.x, y: e.y });
+  }
   /** the menu's ring settings ({ rings: 'all' | 'sel' | 'off', sight }), saved in rift.rings.v1 */
   setRingPrefs(p) {
     this.ringPrefs = saveRingPrefs(storage(), { ...this.ringPrefs, ...p });
@@ -1554,6 +1587,7 @@ export class GameUI {
           // hold and lift on an own entity or a resource: the hold card (4.3); nothing exact under the finger: a tap
           const hit = rankPick(this.pickCands(ev.x, ev.y, kind).filter((c) => c.exact));
           if (hit) { this.hud.holdCard(hit.e, ev.x, ev.y); if (navigator.vibrate) navigator.vibrate(8); }
+          else if (this.pickShimmer(ev.x, ev.y)) this.hud.inspectShimmer(ev.x, ev.y, true); // lying low (H1)
           else this.tapAt(ev.x, ev.y, 1, kind);
           break;
         }
@@ -1562,6 +1596,7 @@ export class GameUI {
           this.ring = null;
           const hit = rankPick(this.pickCands(ev.x, ev.y, kind).filter((c) => c.exact));
           if (hit) this.hud.inspect(hit.e, ev.x, ev.y);
+          else if (this.pickShimmer(ev.x, ev.y)) this.hud.inspectShimmer(ev.x, ev.y, true); // lying low (H1)
           else if (this.hud.inspectId) { const e0 = this.game.byId.get(this.hud.inspectId); if (e0 && !e0.dead) this.hud.placeInspect(ev.x, ev.y); }
           break;
         }
@@ -1619,6 +1654,8 @@ export class GameUI {
       this.fxBig = true; try { this.modeClick(sx, sy, false, kind); } finally { this.fxBig = false; } return;
     }
     let t = this.pick(sx, sy, kind);
+    // a tap on an enemy shimmer (lying low, H1) with no unit of yours selected to order: its card, as a hold shows it
+    if (!t && n === 1 && !this.ownSelected().some((e) => e.orders) && this.pickShimmer(sx, sy)) { this.hud.inspectShimmer(sx, sy, true); return; }
     // the second tap of a double tap means the unit the first tap picked: that tap selected it, so this one would
     // otherwise need an exact hit (2.4) and a finger a few px off would give a move order instead
     const prev = this.lastTapPick;
@@ -1852,9 +1889,10 @@ export class GameUI {
       if (this.session.paused && !this.wasPaused) this.save('pause');
       this.wasPaused = this.session.paused;
     }
-    // prune dead selection
-    if (this.sel.length && this.sel.some((id) => { const e = g.byId.get(id); return !e || e.dead; })) {
-      this.sel = this.sel.filter((id) => { const e = g.byId.get(id); return e && !e.dead; });
+    // prune dead selection, and an enemy that went into hiding (lying low, H1: the card would tell where it is)
+    const gone = (id) => { const e = g.byId.get(id); return !e || e.dead || (e.veil && !this.spectator && e.owner !== this.seat && !seenBy(g, e, this.seat)); };
+    if (this.sel.length && this.sel.some(gone)) {
+      this.sel = this.sel.filter((id) => !gone(id));
       this.hud.refreshCard(true);
     }
     // hover
@@ -1862,6 +1900,9 @@ export class GameUI {
     if (mouseLive) {
       const h = this.pick(this.mouse.x, this.mouse.y);
       this.hover = h ? h.id : this.pickMemory(this.mouse.x, this.mouse.y);
+      // the shimmer of an enemy lying low under the cursor (H1): its text on the info card beside the cursor
+      if (!h && !this.mode && this.renderer.shimmer && this.renderer.shimmer.length && this.pickShimmer(this.mouse.x, this.mouse.y)) this.hud.inspectShimmer(this.mouse.x + 0, this.mouse.y, false);
+      else this.hud.unshimmer();
       if (!this.mode) this.canvas.style.cursor = this.hoverCursor(h);
       else if (this.mode.k === 'patrol') {
         const guard = patrolPoint(this.mode.pts, this.keys.has('Shift') || this.queue, this.wardable(h, this.ownSelected().filter((e) => e.orders))) === 'guard';
@@ -2048,6 +2089,7 @@ export class GameUI {
     const visible = (x, y) => this.spectator || this.vision.visibleAt(x, y);
     // the worker alert (docs/ADVANCED.md 8.4, Deep Tier M6): an enemy marker or bramble zone over own workers, once per
     // 30 s, looked at every 10th step and only while the sim has any
+    if (g.tech === 'deep' && g.tick % 10 === 0) this.veilTip(); // lying low (H1): the one-time tip
     if (seat >= 0 && (g.hits.length || g.zones.length) && g.tick % 10 === 0 && now - (this.lastMarkAlert || -1e9) > 30000
       && workersUnderMarker(g, seat, (t) => TYPES[t].tags.includes('worker'))) {
       this.lastMarkAlert = now;

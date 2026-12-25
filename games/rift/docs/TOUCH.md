@@ -694,6 +694,16 @@ and the card share it.
 - **Selection is unchanged** while either card is open. So "look at that enemy tower" no longer attacks it.
 - **It works in fog** exactly as picking does: only visible entities, and remembered structures through
   `vision.memory`, labelled "Last seen".
+- **Lie low (H1, `AUTOMATION.md` 4.4, Deep Tier):** an enemy lying low that your team does not detect cannot be
+  picked or held (`isVisibleEnt` asks `seenBy`). Where it stands in a tile you see, its faint shimmer answers a hold
+  (`holdAsAt` returns `inspect` over a shimmer, `pickShimmer`, at least 22 px round it) with the **shimmer card**
+  (`#inspect`, kind `shimmer`): "Lying low. Towers, main buildings and support casters reveal it." and "Anything of
+  yours within 3 tiles reveals it too, and it shows itself when it fires." It names no entity (no id is kept, so the
+  card's refresh and the range ring skip it) and hides 1.5 s after release like the info card. The mouse gets the same
+  card while the cursor is over a shimmer. With units of yours selected, a tap on a shimmer is a tap on the ground (a move; `smart` on a hidden id is
+  a move in the sim too); with none, the tap opens the same card. Lie low itself is the existing **Hold** button (44 px); its hold tooltip adds the Lie low
+  line in a Deep Tier game when a selected unit can lie low. Your own unit lying low says "Lying low: hidden until it
+  moves, fires or casts" on its card and hold card.
 
 ### 4.4 Selection panel, info strip, tap hint and the top bar
 

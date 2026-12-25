@@ -62,7 +62,8 @@
 //   game.govN: governed hubs in the game (not hashed: derived; the cheap "any governor?" test of the step)
 import { TILE, TPS, isqrt, dist2, sec, tiles, scaleTo, makeRng } from './math.js';
 import { TYPES, FACTIONS, MAX_SUPPLY, UPGRADES, hasTech, sightOf, upgradeTier, upgradeTypes } from './data.js';
-import { baseContext, moneyView, GOV_AI } from './ai.js';
+import { baseContext, moneyView, GOV_AI, ambushMark } from './ai.js';
+import { hiddenFrom, ambushAt } from './veil.js';
 
 // var without an initializer: a page that loads gov.js first (rooms.js, vision.js) loads game.js through ai.js, and
 // game.js calls bindGov before this module's body has run (a let would still be in its temporal dead zone)
@@ -1182,7 +1183,7 @@ function enemiesAt(game, b) {
   let hit = false;
   const r = areaR(b);
   K.forNear(game, b.x, b.y, tiles(r + 1), (o) => {
-    if (hit || o.dead || !o.orders || !K.enemies(game, b.owner, o.owner)) return;
+    if (hit || o.dead || !o.orders || !K.enemies(game, b.owner, o.owner) || (o.veil && hiddenFrom(o, b.owner))) return;
     const T = TYPES[o.t];
     if (!T.weapon || T.tags.includes('worker')) return;
     if (inSight(b, r, o.x, o.y)) hit = true;
@@ -1332,6 +1333,12 @@ function think(game, pl, b, P) {
     thr = threats(game, pl, b, B);
     g.thr = thr.n ? 1 : 0;
     if (thr.inArea) g.hit = game.tick;
+    // ambushed by a unit lying low (H1, docs/AUTOMATION.md 4.5): a support caster first in the base's next production
+    // (ai.js trainArmy reads the memory) and the second tower at once (g.hit), paid from base funds
+    if (game.tech === 'deep') {
+      const u = ambushAt(game, seat, B.army.concat(B.workers, B.bld, [b]));
+      if (u) { g.hit = game.tick; ambushMark(g.mem, game, u); }
+    }
     if (g.lv >= 3) fullArmy(game, pl, b, B, thr);
     else garrison(game, pl, b, B, thr);
     if (F.build === 'stay') engineer(game, pl, b, B);
@@ -1487,6 +1494,7 @@ export function seenRefresh(game, pl) {
     const T = TYPES[e.t];
     if (T.kind === 'building') { if (vis(e.x, e.y)) S.bld[e.id] = { id: e.id, t: e.t, x: e.x, y: e.y, owner: e.owner }; continue; }
     if (!e.orders || e.inside || !T.weapon || T.tags.includes('worker') || !vis(e.x, e.y)) continue;
+    if (e.veil && hiddenFrom(e, pl.seat)) continue; // lying low, not detected by the team (H1)
     S.units.push({ id: e.id, t: e.t, x: e.x, y: e.y, owner: e.owner, p: GOV_AI.pow(e) });
     S.mem[e.id] = { t: e.t, at: game.tick };
   }
@@ -1552,6 +1560,7 @@ function threats(game, pl, b, B) {
   const near = [];
   K.forNear(game, b.x, b.y, tiles(r + GOV.near), (e) => {
     if (e.dead || e.owner < 0 || !e.orders || game.players[e.owner].team === team) return;
+    if (e.veil && hiddenFrom(e, pl.seat)) return; // lying low, not detected by the team (H1)
     const T = TYPES[e.t];
     if (T.weapon && !T.tags.includes('worker') && inSight(b, r + GOV.near, e.x, e.y)) near.push(e);
   });
@@ -2222,3 +2231,6 @@ function surplusStatus(game, pl, b) {
 }
 
 export { TPS };
+
+/** internals for unit tests only (test/veil.test.js: the hiding checks at each site) */
+export const _govTest = { threats, enemiesAt };

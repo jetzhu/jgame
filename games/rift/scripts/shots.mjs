@@ -1,6 +1,7 @@
 // Art review: screenshots of the debug gallery scenes (src/client/gallery.js) plus renderer timing.
 //   npm run build && node scripts/shots.mjs [outDir] [scene ...]
-// Scenes: units buildings battle base terrain far fire ash damaged salvage through teams teams-far (default: all; deep and
+// Scenes: units buildings battle base terrain far fire ash damaged salvage through teams teams-far (default: all; veil,
+// veil-far, veil-live (Lie low: own units dimmed with the eye mark, enemy shimmer, the reveal ring; H1); deep and
 // deep-far (the Deep Tier structures), patrol, patrol-far (routes and guard tethers) and autonomy, autonomy-far (Base
 // Autonomy badges), casters, casters-far (Deep Tier casters, statuses, wind-up rings), utility, utility-far, utility-live
 // (Deep Tier utility units in both forms, their effects), siege, siege-far, siege-live (Deep Tier siege units, markers,
@@ -26,7 +27,9 @@ try {
     await sleep(scene === 'battle' || scene === 'far' ? 5000 : scene === 'base' || scene === 'fire' ? 4000 : 1200);
     // the first view's terrain is drawn from a quick pass and sharpened over the next frames: wait for it, so the
     // shot shows the final ground and the timing leaves the refinement out
-    await waitFor('window.__rift.S.ui.renderer.drafts.size === 0', 60000, 'terrain refined');
+    // (the veil scenes view as a player, not a spectator: drafts in unexplored ground are never refined, so only the
+    // explored ones are waited for)
+    await waitFor(scene.startsWith('veil') ? `[...window.__rift.S.ui.renderer.drafts.values()].every((d) => !window.__rift.S.ui.vision.exploredAt((d.cx * 32 + 16) * 256, (d.cy * 32 + 16) * 256))` : 'window.__rift.S.ui.renderer.drafts.size === 0', 60000, 'terrain refined');
     const ms = await js(`(async () => {
       const r = window.__rift.S.ui.renderer, orig = r.draw.bind(r); let n = 0, t = 0;
       r.draw = (v) => { const a = performance.now(); orig(v); t += performance.now() - a; n++; };

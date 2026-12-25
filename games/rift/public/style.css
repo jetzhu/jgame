@@ -804,4 +804,8 @@ html.touchui[data-layout^="phone"] .res .bases { font-size: 10px; }
 .stat.energy b { color: #9fd8ff; }
 .stat.trait { color: #c9d8e6; font-size: .78rem; }
 .stat.trait b { color: #ffe2a8; }
+.stat.veil { color: #bcdcff; font-size: .78rem; }
+#inspect .ishimmer { min-width: 14em; max-width: 19em; font-size: .86rem; line-height: 1.35; padding: 2px 2px 4px; }
+#inspect .ishimmer b { color: #cfe6ff; display: block; margin-bottom: 2px; }
+#inspect .ishimmer .muted { color: var(--muted); font-size: .8rem; margin-top: 3px; }
 .stat.status b { color: #f2e6b8; }

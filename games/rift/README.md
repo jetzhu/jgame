@@ -65,6 +65,14 @@ enemy in reach is refused instead of wasting its cooldown; Hard now flares (its 
 light units) and keeps training its army when a pinnacle does not fit in supply; a queued Shed Thorns or Flare no
 longer draws a line to the map corner; the far-zoom Dockbarge and Gloriole stand out from the units below them.
 
+**Lie low** (Deep Tier only): Riflemen, Grenadiers, Spitters, Burrbacks, Lancers, the support casters and other ranged
+units of 2 supply or less hide after 5 s on Hold, until they move, fire, cast or are hit (splash still hits them).
+Every faction detects them the same way: anything within 3 tiles, main buildings within 8, towers within 9, and the
+support casters' detector auras within 8 (Survey Lamp, Scent Fronds, True Pitch). Your hidden units show at half
+strength with a mark; an enemy one is a faint shimmer you can point at (or hold on touch) to read what reveals it.
+Computer players never lie low; Normal and Hard answer an ambush with a support caster and a tower. *Changelog
+(milestone H1):* new.
+
 **Patrol and Guard** (both tech settings, every faction): select units, press **P** (or the Patrol button; on touch,
 tap it) and click a point; hold Shift (Queue on touch) to add up to 8 points. Patrols walk back and forth or round a
 loop (a group waits for its slowest member at each point), fight what comes near within a short leash and go back

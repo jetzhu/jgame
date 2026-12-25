@@ -1721,3 +1721,31 @@ the same order (every hash identical): it cuts 17-31 % off every clash, Classic 
 - Raid lab 625 of 648 in Deep Tier, line for line as before. Full labs (Deep Tier, `--maps two --seeds 1-2`): cap
   36 of 36, fair 96 % (95, 97, 96), abuse never won (36 of 36 against Hard and against Normal; the attack waves
   differ because the computers changed), never a capital; identical to 18.1 apart from the wave counts.
+
+## 19. Lie low and detection (milestone H1, 2026-12-25)
+
+Hiding (`AUTOMATION.md` 4.2-4.5; `src/sim/veil.js`). No `data.js` number of an existing unit changed; the three
+casters gained a passive detector ability (Survey Lamp, Scent Fronds, True Pitch; 8 tiles), the rules' numbers live in
+`VEIL` (5 s quiet, a scan every 10 ticks, contact 3, main building 8, tower 9; the computer's ambush check 10 tiles
+and 2 s, its answer 3 min).
+
+- **The 11.2 gate needs no new run:** computers never lie low and no one else does in an `aimatch` game, so every
+  computer-only Deep Tier game is byte-identical to `3666fdd` (Normal and Hard, six maps, seeds 1-4, 288 games
+  `cmp`), and the gate's numbers are those of 18.2 per faction. The detection auras change nothing in computer
+  games. Classic identical (362 games, Chapter 1, `campaignsim odds`).
+- **Against a player who lies low** (`scripts/lielab.mjs`, 72 games, Easy and Normal, every pairing; two 6-supply
+  pickets at 4:00, one on the lane, one by the computer's expansion, kept on Hold):
+
+  | | Easy | Normal |
+  |---|---|---|
+  | computer won (lying low / control without hiding) | 36 / 36 of 36 | 31 / 30 of 36 |
+  | its main building stood | 36 | 36 |
+  | ambushed / answered (caster and tower) | 0 / 0 (never answers) | 36 / 33 (3 games ended first) |
+  | its units lost to pickets lying low or just out, per game | 1.3 | 2.4 |
+
+  The 5 Normal games not won are the same seeds as in the control (a passive seat on Ashen Crossing seed 2 outlasts
+  20 minutes). Hiding costs the computer about two units a game; it never decides one.
+- **Faction differences to watch** (4.2): Thornkin regeneration and Lumen shield recharge keep working while lying
+  low. With Lumen pickets the computer lost 1.7 (Easy) and 3.5 (Normal) units per game against 1.1 and 1.9 for the
+  other two factions' pickets: a lead, but within noise at 4 games per cell. Re-measure when computers lie low (`BACKLOG.md`).
+

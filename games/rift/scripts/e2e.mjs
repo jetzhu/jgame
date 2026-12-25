@@ -1580,6 +1580,106 @@ async function deployTouchRun(width, height, name) {
 await step('touch: deploy on a phone (ADVANCED.md 4.4): the Anchor button (44 px), a hold shows what anchoring does and the anchored reach and switches nothing, one tap anchors, the button turns to Pack, one tap packs (phone landscape)', () => deployTouchRun(844, 390, 'phone'));
 await step('touch: deploy on a phone held upright: the same steps (phone portrait)', () => deployTouchRun(390, 844, 'phone-portrait'));
 await step('touch: deploy on an iPad: the same steps (iPad landscape)', () => deployTouchRun(1180, 820, 'ipad'));
+
+// ---------------------------------------------------------------- Lie low (H1, docs/AUTOMATION.md 4.2-4.5)
+/** two Riflemen of the local seat in front of its hub, selected; two enemy Riflemen lying low 7 tiles further on (in
+ *  sight, beyond contact, far from the hub; they hold their fire) */
+const veilSetup = () => js(`(() => { const S = window.__rift.S, g = S.session.game, seat = S.session.seat, h = ${hubJS}, T = window.__rift.simTest;
+  const foe = g.players.findIndex((p, i) => i !== seat && p.team !== g.players[seat].team);
+  const at = (dx, dy) => [h.x + dx * 256, h.y + dy * 256];
+  const rs = [0, 1].map((k) => T.spawnUnit(g, 'f_rifle', seat, ...at(5 + 1.2 * k, 4)));
+  const es = [0, 1].map((k) => { const e = T.spawnUnit(g, 'f_rifle', foe, ...at(12.5 + 1.2 * k, 4)); e.orders.push({ k: 'hold' }); e.stillSince = g.tick - 200; e.veil = g.tick - 100; e.seen = 0; e.cd = 1e9; return e; });
+  T.recount(g);
+  localStorage.removeItem('rift.veil.v1');
+  S.ui.veilPrefs = null;
+  S.ui.setSelection(rs.map((e) => e.id));
+  S.ui.centerOn(h.x + 9 * 256, h.y + 4 * 256);
+  return { rs: rs.map((e) => e.id), es: es.map((e) => e.id) }; })()`);
+const veilJS = (ids) => `${JSON.stringify(ids)}.map(id => window.__rift.S.session.game.byId.get(id)).every(e => e && !e.dead && e.veil > 0)`;
+const shimmerAt = (id) => js(`(() => { const ui = window.__rift.S.ui, e = ui.session.game.byId.get(${id}); return ui.toScreen(e.x, e.y); })()`);
+const inspectSays = () => js(`(() => { const b = document.getElementById('inspect'); return b && !b.hidden ? [b.dataset.kind, b.textContent] : null; })()`);
+await step('lie low by keyboard and mouse (AUTOMATION.md 4.4): H on two Riflemen in a Deep Tier game, after 5 s they lie low (the card line, the one-time tip), an enemy lying low cannot be picked, its shimmer text on hover', async () => {
+  await chrome.send('Emulation.setDeviceMetricsOverride', { width: 1400, height: 850, deviceScaleFactor: 1, mobile: false });
+  const S = 'window.__rift.S', G = `${S}.session.game`, UI = `${S}.ui`;
+  try {
+    await chrome.send('Page.navigate', { url: 'about:blank' });
+    await sleep(300);
+    await open('#debug');
+    await waitFor('window.__rift && !document.getElementById("home").hidden', 10000, 'home page');
+    await js(`localStorage.setItem('rift.faction', 'forge'); localStorage.setItem('rift.map', 'duel')`);
+    await js(`(() => { const R = window.__rift; R.SK.rows = null; R.SK.map = 'duel'; R.SK.tech = 'deep'; R.openSkirmish(); R.startSkirmish(); })()`);
+    await waitFor(`${S}.session && ${G}.tick > 20 && !document.getElementById("hud").hidden`, 15000, 'Deep Tier skirmish');
+    await js(`(() => { const g = ${G}; for (const p of g.players) if (p.seat !== ${S}.session.seat) p.ai = null; })()`);
+    const set = await veilSetup();
+    await sleep(300);
+    // the Hold tooltip names Lie low in a Deep Tier game
+    if (!/lie low after 5 s on Hold/.test(await js(`${UI}.hud.slots[2].tipx`))) throw new Error('the Hold tooltip has no Lie low line');
+    await key('h');
+    await waitFor(veilJS(set.rs), 9000, 'both Riflemen lie low');
+    await waitFor(`[...document.querySelectorAll('#alerts .alert'), document.querySelector('#stripMsg span')].some(a => a && /Riflemen on Hold are lying low/.test(a.textContent))`, 3000, 'the one-time tip');
+    await js(`${UI}.setSelection([${set.rs[0]}])`);
+    await waitFor(`/Lying low: hidden until it moves/.test(${UI}.hud.panelEl.textContent)`, 3000, 'the card line');
+    await shot('veil-mouse-own');
+    await js(`${UI}.setSelection(${JSON.stringify(set.rs)})`);
+    if ((await js(`localStorage.getItem('rift.veil.v1')`)) !== '{"tip":true}') throw new Error('the tip flag is not saved');
+    // the enemy shimmer: never picked; hovering it shows its text, moving off hides it
+    await waitFor(`${UI}.renderer.shimmer && ${UI}.renderer.shimmer.length === 2`, 3000, 'two shimmers drawn');
+    const p = await shimmerAt(set.es[0]);
+    if (await js(`!!${UI}.pick(${p[0]}, ${p[1]})`)) throw new Error('a hidden enemy was picked');
+    await mouse('mouseMoved', p[0], p[1]);
+    await waitFor(`(() => { const b = document.getElementById('inspect'); return !b.hidden && b.dataset.kind === 'shimmer'; })()`, 2000, 'the shimmer card on hover');
+    const said = await inspectSays();
+    if (!/Towers, main buildings and support casters reveal it/.test(said[1])) throw new Error(`shimmer text ${JSON.stringify(said)}`);
+    await shot('veil-mouse-shimmer');
+    await mouse('mouseMoved', 200, 200);
+    await waitFor(`document.getElementById('inspect').hidden`, 2000, 'the card hides off the shimmer');
+    // a right click on it is a move, not an attack
+    await js(`window.__sent = []; const s0 = ${S}.session.send.bind(${S}.session); ${S}.session.send = (c) => { window.__sent.push(c); s0(c); }`);
+    await key('s');
+    await mouse('mousePressed', p[0], p[1], 'right'); await mouse('mouseReleased', p[0], p[1], 'right');
+    await waitFor(`window.__sent.some(c => c.t === 'smart' || c.t === 'move')`, 2000, 'a right click sends an order');
+    if (await js(`window.__sent.some(c => c.target && ${JSON.stringify(set.es)}.includes(c.target))`)) throw new Error('an order named the hidden enemy');
+  } finally {
+    await js('window.__rift && window.__rift.S.ui && document.getElementById("menuQuit").click()').catch(() => {});
+    await chrome.send('Emulation.clearDeviceMetricsOverride');
+  }
+});
+async function veilTouchRun(width, height, name) {
+  await bootTouch(width, height, [1, 2, 3], 'duel', 'deep');
+  try {
+    const set = await veilSetup();
+    await sleep(400);
+    const r2 = await rectOf('#card .cmd[data-i="2"]');
+    if (!r2 || r2[2] < 44 || r2[3] < 44) throw new Error(`Hold button ${JSON.stringify(r2)} (44 px at least)`);
+    await tapEl('#card .cmd[data-i="2"]');
+    await waitFor(`window.__sent.some(c => c.t === 'hold')`, 2000, 'a tap on Hold sends it');
+    await waitFor(veilJS(set.rs), 9000, 'both Riflemen lie low');
+    await waitFor(`/Lying low: hidden until it moves/.test(${U}.hud.panelHTML([${U}.session.game.byId.get(${set.rs[0]})]))`, 3000, 'the card line');
+    await waitFor(`${U}.renderer.shimmer && ${U}.renderer.shimmer.length === 2`, 3000, 'two shimmers drawn');
+    await shot(`veil-touch-own-${name}`);
+    // a touch hold on the shimmer: the info card with its text (never the unit's card)
+    const p = await shimmerAt(set.es[0]);
+    await touch('touchStart', [[p[0], p[1]]]);
+    await waitFor(`(() => { const b = document.getElementById('inspect'); return !b.hidden && b.dataset.kind === 'shimmer'; })()`, 2000, 'the shimmer card on a hold');
+    const said = await inspectSays();
+    await shot(`veil-touch-shimmer-${name}`);
+    await touch('touchEnd', []);
+    await sleep(200);
+    if (!/Towers, main buildings and support casters reveal it/.test(said[1])) throw new Error(`shimmer text ${JSON.stringify(said)}`);
+    if (await js(`window.__sent.some(c => c.target && ${JSON.stringify(set.es)}.includes(c.target))`)) throw new Error('an order named the hidden enemy');
+    // with nothing of yours selected, a tap on the shimmer opens the same card (and orders nothing)
+    await js(`${U}.hud.hideInspect(); ${U}.setSelection([])`);
+    await sleep(200);
+    const n0 = await js('window.__sent.length');
+    await tap(p[0], p[1]);
+    await waitFor(`(() => { const b = document.getElementById('inspect'); return !b.hidden && b.dataset.kind === 'shimmer'; })()`, 2000, 'the shimmer card on a tap');
+    if ((await js('window.__sent.length')) !== n0) throw new Error('a tap on a shimmer sent an order');
+  } finally {
+    await endTouch();
+  }
+}
+await step('touch: lie low on a phone (AUTOMATION.md 4.4): the Hold button (44 px), the units lie low with the card line, a hold on an enemy shimmer shows its text, and a tap with nothing selected (phone landscape)', () => veilTouchRun(844, 390, 'phone'));
+await step('touch: lie low on an iPad: the same steps (iPad landscape)', () => veilTouchRun(1180, 820, 'ipad'));
 // ---------------------------------------------------------------- siege: the Heliostat's Unfold and Fold, markers (Deep Tier M6)
 /** two Heliostats of the local seat in front of its hub, selected; an enemy shell in flight over the screen centre */
 const siegeSetup = () => js(`(() => { const S = window.__rift.S, g = S.session.game, seat = S.session.seat, h = ${hubJS}, T = window.__rift.simTest;

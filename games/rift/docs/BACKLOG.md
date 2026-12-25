@@ -2,7 +2,7 @@
 
 Known weaknesses to improve later. Newest first; move an item out when it is done.
 
-## Deep Tier (`docs/ADVANCED.md`; M0-M3 done 2026-12-22, automation A0 recorded, A1-A3 and M4 done 2026-12-23, M5 and M6 done 2026-12-24, M7 done 2026-12-25)
+## Deep Tier (`docs/ADVANCED.md`; M0-M3 done 2026-12-22, automation A0 recorded, A1-A3 and M4 done 2026-12-23, M5 and M6 done 2026-12-24, M7 and H1 done 2026-12-25)
 
 The foundations are in (tooling, effective types, generalised research and bonus damage, minimum range, the tech
 setting end to end); Classic plays and hashes exactly as before. M2 fixed Hard Thornkin (`BALANCE.md` 9), and A0
@@ -19,8 +19,29 @@ Shaken, worker half-damage; Fast Fuses, Deep Roots, Swift Unfolding; Hard's dodg
 pinnacles (Dockbarge, Rootmaw, Gloriole; Broadside, Field Dock, Drain, Shed Thorns, Covering Light, Flare; the
 per-player limit, the capital repair cap, slot 6 powers; `BALANCE.md` 18). The Tech control keeps "Deep Tier (preview)"
 until the clash performance gate is met (M7 completeness pass, below).
+H1 added hiding and detection (Lie low on Hold, contact, main building, tower and caster detection, the computer's
+answer to an ambush; `src/sim/veil.js`, `AUTOMATION.md` 4 and the C1 row of 9, `BALANCE.md` 19).
 The Deep Tier plan is complete apart from Chapter 2 of the campaign (`docs/CHAPTER2.md`, replaces M8).
-Open points from M0-M7 and A1-A4:
+Open points from M0-M7, H1 and A1-A4:
+
+- **H1: computers never lie low** (`AUTOMATION.md` 4.5, first version, to keep balance measurement clean). Normal
+  and Hard lying low (an ambush picket on the lane before an attack, a Lumen Lancer line resting its shields) is the
+  natural next step; it needs its own gate (every computer-only Deep Tier hash changes then).
+- **H1: a Defend base adds its support caster only when the lab stands** (Armory, Mutation Pool, Archive): Defend
+  never builds a lab, so a seat without one gets the tower at once and the caster later. The computer and a Full
+  base build the lab (the computer when it is the one missing requirement, a Full base always).
+- **H1: an ambush inside the base area at 0:05** (the first version of `lielab.mjs`: 12 supply lying low 11 tiles
+  from the main building, beyond its 8-tile detection, before the computer has an army): the computer kept placing
+  its producer and tower inside the pickets' reach (Lumen warp-ins died while warping) and trained units one by one
+  into them. The rally now moves inside the main building's detection while an ambush is remembered and the army
+  walks onto the spot once it has 8 supply, but structure placement still ignores ambush points. Not a gate (no
+  player has 12 supply at 0:05); a candidate: keep new structures out of 9 tiles of a remembered ambush point.
+- **H1, found by the lab (older than H1): "Not enough supply" errors from the computer** after an enemy destroys a
+  supply structure and its used supply passes the new cap (the worker or unit training is tried every think). It is
+  harmless (refused commands) and also possible in Classic, so it was left alone to keep every hash.
+- **H1: the Rift Pulse shows no dot for a unit lying low** (`pulseDots` asks `hiddenFrom`). If players expect the
+  pulse to reveal everything, make it a timed detection instead (it would then be the "timed reveal" of 4.3, still
+  design-only).
 
 - **Siege use, M7 review: Hard Thornkin under half over seeds 1-48** (`BALANCE.md` 18.2; the review asked for the
   gate to be read over seeds 1-48): Hard Thornkin trained a Sower in 6 of 16 seat-games over 14 minutes that saw 2
@@ -238,7 +259,7 @@ Open points from M0-M7 and A1-A4:
   one Hard's (26 %). A finer scale (by value, by what the army fights right now) can follow with the M6/M7 mixes.
 - **Casters: Hard does not dodge status spells** (by design, `ADVANCED.md` 7.2). Since M6 it dodges delayed hits and
   brambles (the `dodge` tune key, Hard 1; `ai.js` `dodge`).
-- **Casters: detection auras** (`AUTOMATION.md` 4) stay with C1 (cloak and detection), as that section says.
+- **Casters: detection auras**: done in H1 (Survey Lamp, Scent Fronds, True Pitch; 8 tiles; `src/sim/veil.js`).
 - **Casters: Defend never trains them.** A Defend garrison trains from the producer's army mix, which has no caster
   weight at layers `'def'`, so a garrison has no healer; a caster you leave there still runs its automatic abilities
   and aura. A4's Full trains casters (and utility units) with Normal's weights where they have work; Defend was left

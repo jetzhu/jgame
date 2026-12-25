@@ -7,6 +7,7 @@ import { getMap } from './maps.js';
 import { makePather, seatView, walkTile, walkAt, stepWalkable, setRect, nearestWalkable, getField, fieldDist, steerPoint, lineWalkable, INF } from './path.js';
 import { think as aiThink, newAi, AI_PERIOD } from './ai.js';
 import { bindAuto, patrolCmd, guardCmd, patrolStep, guardStep, autoRepairStop, sweepRoutes, hashRoutes, dropAuto, idleRepair } from './auto.js';
+import { bindVeil, veilHold, veilStep, veilAct, hiddenFrom } from './veil.js';
 import { bindGov, autoCmd, fundCmd, prefCmd, untagFor, rallyByYou, runGovernors, clampAll, credit, govPlaceOk, govPlaced, govSpawned, govUnit, govCancel, govUntag, govLost, govHubDone, govOff, govRepairPay, backToWork, isGov, AUTO_SETTINGS, autoOrderStat } from './gov.js';
 
 export const CELL = 4 * TILE; // spatial hash cell (ai.js reads the hash too)
@@ -350,6 +351,8 @@ function baseEnt(game, t, owner, x, y) {
     // Deep Tier M7 (3.6, 4.3): Covered by the Gloriole coverBy until coverUntil; cov: a Gloriole's settle record
     // ({ x, y, at }: where it stands and since when; null until its first aura check, abilities.js settle)
     coverUntil: 0, coverBy: 0, cov: null,
+    // Lie low (docs/AUTOMATION.md 4.4, milestone H1; veil.js): set only on units that can lie low, in Deep Tier games
+    veil: 0, stillSince: 0, seen: 0, unveilUntil: 0,
   };
   setT(game, e);
   if (e.T.energy) e.en = e.T.energy.start;
@@ -691,6 +694,7 @@ function applyCommandUnsafe(game, seat, c, source) {
       const tgt = isId(c.target) ? entity(game, c.target) : null;
       if (c.t === 'attack' && tgt) {
         if (!enemies(game, seat, tgt.owner)) return; // no attacking own or allied units
+        if (tgt.veil && hiddenFrom(tgt, seat)) return; // a unit lying low that the seat's team does not detect (H1)
         for (const e of us) if (TYPES[e.t].weapon && orderHits(e, tgt)) giveOrder(e, { k: 'attack', target: tgt.id }, q);
         return;
       }
@@ -704,8 +708,9 @@ function applyCommandUnsafe(game, seat, c, source) {
     case 'stop':
     case 'hold':
       for (const e of ownUnits(game, seat, c.ids)) {
+        const wasHold = !!e.orders[0] && e.orders[0].k === 'hold';
         stopUnit(e);
-        if (c.t === 'hold') e.orders.push({ k: 'hold' });
+        if (c.t === 'hold') { e.orders.push({ k: 'hold' }); veilHold(game, e, source, wasHold); } // Lie low (H1)
       }
       return;
     case 'smart':
@@ -902,6 +907,7 @@ export function pulseDots(game, seat, out = []) {
   if (!pulseActiveFor(game, seat)) return out;
   for (const e of game.ents) {
     if (e.dead || e.inside || e.owner < 0 || !enemies(game, seat, e.owner)) continue;
+    if (e.veil && hiddenFrom(e, seat)) continue; // lying low (H1): the pulse does not reveal it either
     out.push(e.x, e.y);
   }
   return out;
@@ -1031,7 +1037,10 @@ function canRepair(game, e, t) {
 function smart(game, seat, c, q) {
   const W = game.map.w, H = game.map.h;
   const x = pt(game, c.x, W), y = pt(game, c.y, H);
-  const tgt = isId(c.target) ? entity(game, c.target) : null;
+  let tgt = isId(c.target) ? entity(game, c.target) : null;
+  // a unit lying low that the seat's team does not detect is no target (a modified client can send any id; H1): the
+  // command is taken as one on the ground under it
+  if (tgt && tgt.veil && hiddenFrom(tgt, seat)) tgt = null;
   // structures selected: set rally
   const bs = ownBuildings(game, seat, c.ids);
   if (bs.length && x !== null && y !== null) {
@@ -1070,6 +1079,7 @@ function canHit(e, t) {
   if (!w || !t || t.dead || t.owner < 0) return false;
   const T = TYPES[t.t];
   if (w.nobld && T.kind === 'building') return false; // the folded Heliostat's glint (M6 review)
+  if (t.veil && hiddenFrom(t, e.owner)) return false; // lying low and not detected by e's team (H1, veil.js)
   return T.air ? w.air : w.ground;
 }
 
@@ -1136,6 +1146,7 @@ function applyDamage(game, a, t, dmg, flags = 0) {
 function fire(game, e, t) {
   const w = e.T.weapon;
   e.cd = w.cd;
+  if (e.stillSince) veilAct(game, e); // firing reveals a unit lying low (H1)
   if (w.nova) { ring(game, e, t, w); return; } // the Carillon's Ring (docs/ADVANCED.md 3.3)
   if (w.land) { lob(game, e, t, w); return; } // a delayed hit: the Breaker's shell, the Sower's pod (3.7)
   const dmg = damageFor(game, e, t, w.dmg);
@@ -1663,12 +1674,12 @@ function towerFire(game, b) {
   if (b.cd > 0) return;
   const w = b.T.weapon;
   let t = entity(game, b.target);
-  if (!t || !enemies(game, b.owner, t.owner) || edgeDist(t, b.x, b.y) - (TYPES[b.t].size[0] * TILE) / 2 > w.range) {
+  if (!t || !enemies(game, b.owner, t.owner) || (t.veil && hiddenFrom(t, b.owner)) || edgeDist(t, b.x, b.y) - (TYPES[b.t].size[0] * TILE) / 2 > w.range) {
     t = null;
     if ((game.tick + b.id) % ACQUIRE_EVERY === 0) {
       let best = null, bs = INF;
       forNear(game, b.x, b.y, w.range + tiles(2), (o) => {
-        if (o.dead || !enemies(game, b.owner, o.owner) || !canHitW(w, o)) return;
+        if (o.dead || !enemies(game, b.owner, o.owner) || !canHitW(w, o) || (o.veil && hiddenFrom(o, b.owner))) return;
         const d = edgeDist(o, b.x, b.y) - (TYPES[b.t].size[0] * TILE) / 2;
         if (d > w.range) return;
         const s = d + (TYPES[o.t].kind === 'building' ? tiles(8) : 0);
@@ -1769,6 +1780,7 @@ function updateUnit(game, e) {
   const T = TYPES[e.t];
   if (e.cd > 0) e.cd--;
   if (e.inside) { insideExtractor(game, e); return; }
+  if (e.stillSince) veilStep(game, e); // a unit on Hold that can lie low (H1, veil.js): never set in Classic
   if (T.auto) autoStep(game, e); // automatic abilities and auras (docs/ADVANCED.md 3.5, 3.8)
   // unit standing in a blocked tile (structure placed on it): pop out (a worker inside its own structure is fine)
   if (!T.air) {
@@ -2460,6 +2472,9 @@ export function hashGame(game) {
     // Deep Tier M7: Covered, and a Gloriole's settle record
     h = mixIf(h, 0x311e, e.coverUntil); h = mixIf(h, 0x311f, e.coverBy);
     if (e.cov) { h = hmix(h, 0x3120); h = hmix(h, e.cov.x); h = hmix(h, e.cov.y); h = hmix(h, e.cov.at); }
+    if (e.stillSince || e.unveilUntil) { // Lie low (H1): only on a unit a player has put on Hold in a Deep Tier game
+      h = mixIf(h, 0x3121, e.stillSince); h = mixIf(h, 0x3122, e.veil); h = mixIf(h, 0x3123, e.seen); h = mixIf(h, 0x3124, e.unveilUntil);
+    }
     if (e.queue) { h = hmix(h, e.queue.length); h = hmix(h, e.qprog); h = hmix(h, e.prog); if (e.salv) h = hmix(h, 0x5a1000 + e.salv); }
     if (e.t === 'ore' || e.t === 'vent') h = hmix(h, e.amount);
   }
@@ -2474,5 +2489,7 @@ export const _test = { spawnUnit, spawnBuilding, kill, recount, engage, setT, on
 bindAuto({ entity, ownUnits, giveOrder, nextOrder, err, pt, moveTo, moveToRect, engage, gap, edgeDist, canHit, enemies, outOfReach, forNear, isWorker, canRepair, fire });
 // ... and those the abilities use (src/sim/abilities.js)
 bindAbilities({ entity, ownUnits, giveOrder, nextOrder, stopUnit, swapType, err, pt, moveTo, gap, edgeDist, enemies, forNear, applyDamage, orderMax: ORDER_MAX });
+// ... and those the hiding rules use (src/sim/veil.js)
+bindVeil({ forNear, enemies });
 // ... and those the governors use (src/sim/gov.js)
 bindGov({ entity, applyCommand, giveOrder, err, canPlace, padFree, hasTech, forNear, enemies, gatherable, nearestDrop, canResearch, nearestWalkable });

@@ -35,6 +35,7 @@ import { TYPES, FACTIONS, CAP_REPAIRERS } from './data.js';
 import { nearestWalkable, INF } from './path.js';
 import { committed, committedNow, earmarks, ledgerView, govRepairOk } from './gov.js';
 import { healAbility, supportScan, wounded, patrolAnchor } from './abilities.js';
+import { hiddenFrom } from './veil.js';
 
 /** route points per patrol (2.1) */
 export const ROUTE_MAX = 8;
@@ -348,6 +349,8 @@ function siegeFight(game, e, o) {
 const repairer = (game, e) => K.isWorker(e) && FACTIONS[game.players[e.owner].faction].build === 'stay';
 
 export { committed };
+/** for tests (H1): the Engineer's threat check */
+export const _autoTest = { threatened: (game, e, t) => threatened(game, e, t) };
 /**
  * Automatic repair paid by you stops (silently) while the bank is below this (2.3): max(100, your walking builds) on
  * your free money, so it never spends what your bases hold (their earmarks, A2) nor what your builders still need.
@@ -367,6 +370,7 @@ function threatened(game, e, t) {
   const sees = (ox, oy, sx, sy, r) => (ox - sx) * (ox - sx) + (oy - sy) * (oy - sy) <= r * r + r;
   K.forNear(game, t.x, t.y, PATROL.repairR, (o) => {
     if (hit || o.dead || !K.enemies(game, e.owner, o.owner) || !(o.T || TYPES[o.t]).weapon || K.isWorker(o)) return;
+    if (o.veil && hiddenFrom(o, e.owner)) return; // lying low, not detected by the team (H1)
     if (!inR(o, t.x, t.y, PATROL.repairR)) return;
     const ox = Math.floor(o.x / TILE), oy = Math.floor(o.y / TILE);
     if (sees(ox, oy, ttx, tty, ts) || sees(ox, oy, etx, ety, es)) hit = true;

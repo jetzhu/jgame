@@ -19,6 +19,8 @@ import { drawStatuses, drawCasts, drawAim, ringSprite, ENERGY_BAR, waypointOf } 
 import { drawZones, drawHits } from './siege.js';
 import { isSettled } from '../sim/abilities.js';
 import { input } from './input-mode.js';
+import { seenBy, lyingLow, revealed, shimmerAlpha, RING_MS } from './veilview.js';
+import { shimmerSprite, veilMark, revealRing, blitCentre } from './veilart.js';
 export { shade, iconURL, actionIconURL };
 
 // Terrain chunks are built in idle time in PIECE x PIECE tile pieces. A chunk needed on screen before that is shown
@@ -264,6 +266,10 @@ export class Renderer {
     // damaged structures and vehicles just off screen to the left or below: not drawn, but their smoke rises and
     // drifts (up and downwind, to the right) into the view
     const amb = [];
+    // Lie low (H1, veil.js; Deep Tier only): enemies hidden from this seat in a tile it sees shimmer; units just out of
+    // hiding get a dashed ring (the reveal watch)
+    const deep = game.tech === 'deep';
+    const shimmer = [], watch = [];
     for (const e of ents) {
       if (e.dead || e.inside) continue;
       const x = e.px + (e.x - e.px) * a, y = e.py + (e.y - e.py) * a;
@@ -281,7 +287,15 @@ export class Renderer {
       } else if (e.owner !== view.seat && !visibleAt(e.x, e.y)) {
         if (!(view.allies && view.allies.has(e.owner))) continue;
       }
+      if (deep && (e.stillSince || e.unveilUntil) && !view.showAll && e.owner !== view.seat && !(view.allies && view.allies.has(e.owner))) {
+        watch.push(e);
+        if (!seenBy(game, e, view.seat)) { if (!off) shimmer.push([e, x, y]); continue; }
+      }
       (smoke ? amb : off ? offSel : T.air ? air : ground).push([e, x, y]);
+    }
+    if (deep) {
+      const st = this.veilState || (this.veilState = new Map());
+      for (const id of revealed(game, view.seat, watch, visibleAt, st)) (this.veilRings ||= []).push({ id, t0: now });
     }
     const zu = z * unitBoost(z / dpr) ; // unit drawing scale
     const zb = zBucket(zu);
@@ -351,8 +365,21 @@ export class Renderer {
     for (let i = 0; i < ground.length; i++) {
       if (i === zonesAt) drawZones(ctx, game, view, S, Sy, z, visibleAt, minX, maxX, minY, maxY);
       const [e, x, y] = ground[i];
+      // your own (or an ally's) unit lying low: drawn at half strength (H1)
+      const dim = e.veil && lyingLow(e) && this.ownSide(e, view);
+      if (dim) ctx.globalAlpha = 0.5;
       this.drawEntity(ctx, e, S(x), Sy(y), z, now);
+      if (dim) ctx.globalAlpha = 1;
     }
+    // enemies lying low in a tile this seat sees: a faint cached shimmer, never the unit (H1)
+    for (const [e, x, y] of shimmer) {
+      // (far zoom: a little larger and stronger, so it still reads among the far looks)
+      const d = Math.max((far ? 20 : 16) * dpr, (TYPES[e.t].radius / TILE) * zu * 3);
+      ctx.globalAlpha = shimmerAlpha(e.id, now) * (far ? 1.7 : 1);
+      blitCentre(ctx, shimmerSprite(d), S(x), Sy(y), d);
+    }
+    if (shimmer.length) ctx.globalAlpha = 1;
+    this.shimmer = shimmer; // (the hover and hold text, play.js pickShimmer)
     if (zonesAt === ground.length) drawZones(ctx, game, view, S, Sy, z, visibleAt, minX, maxX, minY, maxY);
     for (const [e, x, y] of ground) if (this.inOwnStructure(e)) ringOf(e, x, y);
     // ground effects, then ambient effects on visible entities (smoke/fire on damaged structures, ...)
@@ -382,7 +409,22 @@ export class Renderer {
       if (T.kind === 'resource') continue;
       const show = view.sel.has(e.id) || view.hover === e.id || e.hp < T.hp || (T.shields && e.sh < T.shields) || view.showBars;
       if (show) this.drawBars(ctx, e, T, S(x), Sy(y) - (T.air ? z * 0.5 : 0), z);
+      // the mark over your own unit lying low (H1): a half-shut eye above it, readable at far zoom too
+      if (e.veil && lyingLow(e) && this.ownSide(e, view)) { const d = Math.max(11 * dpr, z * 0.42); blitCentre(ctx, veilMark(d), S(x) + (T.radius / TILE) * zu * 0.9, Sy(y) - (T.radius / TILE) * zu * 1.1 - d * 0.3, d); }
       if (e.salv) this.drawSalvage(ctx, e, T, S(x), Sy(y), z);
+    }
+    // the dashed ring of a unit just out of hiding, for 2 s (H1)
+    if (this.veilRings && this.veilRings.length) {
+      this.veilRings = this.veilRings.filter((r) => now - r.t0 < RING_MS);
+      for (const r of this.veilRings) {
+        const e = game.byId.get(r.id);
+        if (!e || e.dead || !visibleAt(e.x, e.y)) continue;
+        const x = e.px + (e.x - e.px) * a, y = e.py + (e.y - e.py) * a;
+        const k = (now - r.t0) / RING_MS, d = Math.max(22 * dpr, (TYPES[e.t].radius / TILE) * zu * 3.4) * (1 + 0.25 * k);
+        ctx.globalAlpha = 1 - k * k;
+        blitCentre(ctx, revealRing(d), S(x), Sy(y), d);
+      }
+      ctx.globalAlpha = 1;
     }
     // the markers of delayed hits in flight (siege.js, M6), over the units, selection rings and health bars so a
     // crowd cannot hide them; a bolder stroke at far zoom and with the touch UI (a small screen)
@@ -913,6 +955,9 @@ export class Renderer {
     const P = this.game.P, tx = Math.floor(e.x / TILE), ty = Math.floor(e.y / TILE);
     return tx >= 0 && ty >= 0 && tx < P.w && ty < P.h && P.own[ty * P.w + tx] === e.owner;
   }
+  /** e is the viewer's own or an ally's (a spectator sees every side as its own: the hiding marks show for all) */
+  ownSide(e, view) { return view.showAll || e.owner === view.seat || !!(view.allies && view.allies.has(e.owner)); }
+
   drawEntity(ctx, e, x, y, z, now) {
     const T = TYPES[e.t];
     if (T.kind === 'resource') return drawResource(ctx, e, x, y, z, now);

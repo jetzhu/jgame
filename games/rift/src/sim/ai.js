@@ -20,6 +20,7 @@ import { nearestWalkable, walkAt, lineWalkable } from './path.js';
 // game.js imports this module; these bindings are only used inside functions (ESM cycle is safe).
 import { canPlace, findPlacement, entity, gap, CELL, trainBlock, canResearch } from './game.js';
 import { castBlock, pendingCast, affects, anchorThreats, PACK_AFTER } from './abilities.js';
+import { hiddenFrom, ambushAt, VEIL } from './veil.js';
 
 // Ticks between two think() calls, by level (a seat's ai.lv.period, which a campaign may tune, wins).
 export const AI_PERIOD = { easy: 30, normal: 10, hard: 10 };
@@ -243,6 +244,8 @@ export function think(game, seat, ai, issue) {
   // the tech tier this computer plays (docs/ADVANCED.md 3.12, 7.2): Classic games and Easy always 1
   const tier = game.tech === 'deep' && ai.level !== 'easy' ? lv.tier || 3 : 1;
   const ctx = { game, seat, ai, issue, pl, lv, fx, m, S, tier, res: { ore: 0, flux: 0 } };
+  // ambushed by a unit lying low (H1, docs/AUTOMATION.md 4.5): Normal and Hard answer with a support caster and a tower
+  if (tier > 1) ambush(ctx);
   // Deep Tier support casters (docs/ADVANCED.md 7.1): the army's position orders pass them over; support() walks them
   // behind the army instead. Classic games and armies without one take neither branch.
   if (S.casters.length) supportIssue(ctx);
@@ -263,6 +266,22 @@ export function think(game, seat, ai, issue) {
   if (S.caps.length && lv.casts) powers(ctx);
   if (lv.dodge && (game.hits.length || game.zones.length || m.dg)) dodge(ctx);
 }
+
+/**
+ * The answer to an ambush (H1, docs/AUTOMATION.md 4.5; Normal and Hard, Deep Tier only): one of the seat's units or
+ * structures was hit and an enemy that can lie low stands within 10 tiles, hidden from the seat or just out of hiding.
+ * For VEIL.react after it, the seat's next production takes a support caster first (trainArmy) and the main base
+ * nearest the ambush gets a tower (structures), and the army walks onto the spot while nothing else threatens (m.hunt,
+ * army). m.amb: until when; m.ax, m.ay: where. A game where nothing lies low never writes these.
+ */
+function ambush(ctx) {
+  const { game, seat, m, S } = ctx;
+  const u = ambushAt(game, seat, S.army.concat(S.workers, S.mine));
+  if (!u) return;
+  m.amb = game.tick + VEIL.react; m.ax = u.x; m.ay = u.y; m.hunt = 1;
+}
+/** a governed base's answer (gov.js): the same memory fields on the base's own computer memory */
+export function ambushMark(mem, game, u) { mem.amb = game.tick + VEIL.react; mem.ax = u.x; mem.ay = u.y; }
 
 // ---------------------------------------------------------------- state summary
 
@@ -315,6 +334,8 @@ function scan(game, seat) {
       }
     } else if (game.players[e.owner].team !== myTeam) {
       if (T.kind === 'unit') {
+        // a unit lying low that the seat's team does not detect: unknown to the computer (H1; its own seat's bit only)
+        if (e.veil && hiddenFrom(e, seat)) continue;
         if (T.weapon && !f.worker) {
           S.foes.push(e);
           S.foePow[e.owner] += pow(e);
@@ -363,12 +384,21 @@ function homeAndRally(ctx) {
     if (!home || d < bd) { home = h; bd = d; }
   }
   ctx.home = home;
-  if (home.id === m.home && m.rx && walkAt(game.P, m.rx, m.ry)) return;
+  // (H1) while an ambush is remembered (m.amb) and the rally point lies within 10 tiles of it, the rally moves to 4
+  // tiles in front of the main building, inside its detection (m.rxA): new units walked into the ambush one by one
+  const amb = m.amb > game.tick;
+  const near = (x, y) => dist2(x, y, m.ax, m.ay) <= T2(10);
+  if (home.id === m.home && m.rx && walkAt(game.P, m.rx, m.ry) && !(amb ? !m.rxA && near(m.rx, m.ry) : m.rxA)) return;
   m.home = home.id;
-  const [fx, fy] = front(game, home, 9);
   const P = game.P;
-  const n = nearestWalkable(P, Math.floor((home.x + fx) / TILE), Math.floor((home.y + fy) / TILE), 10);
-  if (n) { m.rx = n[0] * TILE + TILE / 2; m.ry = n[1] * TILE + TILE / 2; } else { m.rx = home.x; m.ry = home.y + 3 * TILE; }
+  const at = (len) => {
+    const [fx, fy] = front(game, home, len);
+    const n = nearestWalkable(P, Math.floor((home.x + fx) / TILE), Math.floor((home.y + fy) / TILE), 10);
+    if (n) { m.rx = n[0] * TILE + TILE / 2; m.ry = n[1] * TILE + TILE / 2; } else { m.rx = home.x; m.ry = home.y + 3 * TILE; }
+  };
+  at(9);
+  if (m.rxA) m.rxA = 0;
+  if (amb && near(m.rx, m.ry)) { at(4); m.rxA = 1; }
 }
 
 /** vector of `len` tiles from building b towards the map centre (sub-tiles) */
@@ -626,6 +656,22 @@ function structures(ctx) {
   if (pl.supplyCap + inProg < MAX_SUPPLY && pl.supplyCap + inProg - pl.supply < margin) {
     const pendSup = ctx.m.pend.filter((p) => p.t === f.supply).length;
     if (pendSup < (lv.perProd >= 3 && nP >= 4 ? 2 : 1)) build(ctx, f.supply);
+  }
+
+  // (H1) ambushed by a unit lying low: a tower at the main base nearest the ambush, opening or not (docs/AUTOMATION.md 4.5)
+  if (ctx.m.amb > tick && S.hubs.length && hasTech(game, ctx.seat, TYPES[f.tower].req)) {
+    let h = S.hubs[0];
+    for (const x of S.hubs) if (dist2(x.x, x.y, ctx.m.ax, ctx.m.ay) < dist2(h.x, h.y, ctx.m.ax, ctx.m.ay)) h = x;
+    let has = false;
+    for (const t of S.towers) if (dist2(t.x, t.y, h.x, h.y) <= T2(14)) { has = true; break; }
+    for (const p of ctx.m.pend) if (p.t === f.tower && dist2(p.x * TILE, p.y * TILE, h.x, h.y) <= T2(15)) has = true;
+    if (!has) build(ctx, f.tower, h);
+  }
+  // ... and the support caster's requirement (Armory, Mutation Pool, Archive) when it is the one thing missing, so the
+  // answer does not wait for the opening to reach it (an ambush in the first minutes found no caster to train)
+  if (ctx.m.amb > tick && fx.caster && !(S.sup[fx.caster] || 0) && usable(ctx, fx.caster)) {
+    const miss = TYPES[fx.caster].req.filter((r) => !(S.count[r] > 0));
+    if (miss.length === 1 && hasTech(game, ctx.seat, TYPES[miss[0]].req) && !ctx.m.pend.some((p) => p.t === miss[0])) build(ctx, miss[0]);
   }
 
   // opening build order: the first item not yet satisfied
@@ -1076,11 +1122,18 @@ function trainArmy(ctx) {
     // Burrback, light melee for the Carillon): at weight 30 it lost to the line units at a shared producer, and Hard
     // Forge trained no Jackrig in the rule-picked deep-roster games against flyers
     let utU = !lv.layers && ctx.fx.util && w[ctx.fx.util] > 0 && !(S.sup[ctx.fx.util] || 0) ? ctx.fx.util : '';
+    // (H1) ambushed by a unit lying low (ambush): the first support caster, a detector, goes ahead of everything (a
+    // Defend base, which never trains casters otherwise, too)
+    let dtU = ctx.m.amb > game.tick && ctx.fx.caster && !(S.sup[ctx.fx.caster] || 0) && usable(ctx, ctx.fx.caster) ? ctx.fx.caster : '';
+    if (dtU && !(w[dtU] > 0)) {
+      w[dtU] = 30;
+      if (round === 0) for (const p of S.prods) if (!p.queue.length && !(slow && resting(ctx, p)) && TYPES[p.t].trains.includes(dtU) && hasTech(game, seat, TYPES[dtU].req)) cands.push([p, dtU]);
+    }
     while (cands.length) {
       let bi = 0, bs = 0;
       for (let i = 0; i < cands.length; i++) {
         const u = cands[i][1];
-        const s = (first && first.has(u)) || u === capU || u === sgU || u === utU ? FULL_FIRST : w[u] * (S.armySup + 10) - 100 * (S.sup[u] || 0);
+        const s = (first && first.has(u)) || u === capU || u === sgU || u === utU || u === dtU ? FULL_FIRST : w[u] * (S.armySup + 10) - 100 * (S.sup[u] || 0);
         if (i === 0 || s > bs) { bi = i; bs = s; }
       }
       const [p, u] = cands[bi];
@@ -1088,9 +1141,9 @@ function trainArmy(ctx) {
       if (pl.supply + T.supply > pl.supplyCap) {
         // (M7 review) a pinnacle, first siege or first utility unit that does not fit drops out and the rest still train: the
         // return stopped all army training at 193-199 of 200 supply while a second pinnacle was wanted
-        if (u !== capU && u !== sgU && u !== utU) return;
+        if (u !== capU && u !== sgU && u !== utU && u !== dtU) return;
         for (let i = cands.length - 1; i >= 0; i--) if (cands[i][1] === u) cands.splice(i, 1);
-        if (u === capU) capU = ''; else if (u === sgU) sgU = ''; else utU = '';
+        if (u === capU) capU = ''; else if (u === sgU) sgU = ''; else if (u === utU) utU = ''; else dtU = '';
         continue;
       }
       const ore = pl.ore - res.ore, flux = pl.flux - res.flux;
@@ -1154,6 +1207,16 @@ function army(ctx) {
   ctx.threat = threat;
 
   if (lv.workerDefense && threat > 0) workerDefense(ctx, tx, ty);
+  // (H1) the answer to an ambush, part three: with no threat in sight, the army walks onto the spot it was hit from
+  // (contact reveals units lying low within 3 tiles; firing reveals the rest) until one of its units stands within 2
+  // tiles of it, once it has 8 supply. Without this the army went home each time the ambushers hid again, 5 s after
+  // their last shot
+  if (threat === 0 && m.hunt && m.amb > tick && S.armySup >= 8) {
+    let there = false;
+    for (const u of S.army) if (dist2(u.x, u.y, m.ax, m.ay) <= T2(2)) { there = true; break; }
+    if (there) m.hunt = 0;
+    else { threat = 1; tx = m.ax; ty = m.ay; }
+  }
 
   // mode transitions
   if (threat > 0) {
@@ -1849,6 +1912,7 @@ function support(ctx) {
 
 /** unit or structure e is inside the sight of one of the seat's own units or structures (the fog formula) */
 function seenBySeat(ctx, e, vis) {
+  if (e.veil && hiddenFrom(e, ctx.seat)) return false; // lying low, not detected (H1): never a cast or power target
   let v = vis.get(e.id);
   if (v !== undefined) return v;
   v = false;
@@ -2136,6 +2200,7 @@ function tactics(ctx) {
         return;
       }
       if (e.owner < 0 || game.players[e.owner].team === game.players[seat].team) return;
+      if (e.veil && hiddenFrom(e, seat)) return; // lying low, not detected (H1)
       const fe = F[e.t];
       const g = gap(u, e);
       if (E.kind === 'building') {
@@ -2413,3 +2478,6 @@ export function baseContext(game, seat, hub, o) {
 
 /** the computer's steps a governor reuses on a baseContext (7.1): pending builds, placement, army production, the mix */
 export const GOV_AI = { pending, build, trainArmy, mixWeights, usable, pow: (e) => pow(e) };
+
+/** internals for unit tests only (test/veil.test.js: the hiding checks at each site) */
+export const _aiTest = { scan, seenBySeat };

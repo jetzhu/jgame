@@ -4,7 +4,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { cardSlots, PLACE_OK, PLACE_CANCEL } from '../src/client/card.js';
-import { TYPES, FACTION_IDS, FACTIONS } from '../src/sim/data.js';
+import { TYPES, FACTION_IDS, FACTIONS, ABILITIES } from '../src/sim/data.js';
 import { newGame, building, units, hub } from './sim-helpers.js';
 
 const filled = (slots) => slots.map((s, i) => (s ? i : -1)).filter((i) => i >= 0);
@@ -449,7 +449,8 @@ test('aimed spells (docs/ADVANCED.md 8.1, milestone M4): slot 5, key Q, on caste
     assert.deepEqual(ui.m, { k: 'cast', ab });
     // the automatic abilities have no button: trait lines (8.1)
     const traits = traitsOf(t).map((A) => A.id);
-    assert.equal(traits.length, 1);
+    assert.equal(traits.length, 2, 'the automatic ability and the detector aura (H1)');
+    assert.equal(ABILITIES[traits[1]].effect.k, 'detect');
     assert.ok(!cardSlots(g, 0, [c], null, null).some((s) => s && traits.includes(s.ab)));
     // abilitySlots never touches slot 8 or key P (reserved for Patrol)
     const only = new Array(15).fill(null);

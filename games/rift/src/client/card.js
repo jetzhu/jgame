@@ -20,6 +20,7 @@ import { TPS, TILE } from '../sim/math.js';
 import { salvageRefund, pulseBlock, researchBlock } from '../sim/game.js';
 import { isGov, autoBlock, ledgerView, committed, spareWorkers, capOf, capFOf, GOV, LEVEL_NAMES, SURPLUS_NAMES, BUILT_LEVEL, AUTO_MAX, PRODUCER } from '../sim/gov.js';
 import { govResearchWhy } from './govview.js';
+import { holdTip } from './veilview.js';
 
 export const SLOTS = 15;
 /** the Salvage button's slot on a structure's card (Cancel keeps 14) and its key (free on every card) */
@@ -291,7 +292,9 @@ export function cardSlots(game, seat, sel, sub, place, ui = null) {
   if (units.length) {
     slots[0] = { label: '➜', hotkey: 'M', name: 'Move', mode: 'move', tipx: 'Move without stopping to fight.', act: () => ui.setMode({ k: 'move' }) };
     slots[1] = { label: '■', hotkey: 'S', name: 'Stop', act: () => ui.send({ t: 'stop', ids: units.map((e) => e.id) }) };
-    slots[2] = { label: '✋', hotkey: 'H', name: 'Hold position', tipx: 'Fire at enemies in range without moving.', act: () => ui.send({ t: 'hold', ids: units.map((e) => e.id) }) };
+    // Deep Tier (H1): a selection with a unit that can lie low gets the Lie low line in the tooltip
+    const lie = holdTip(game, units);
+    slots[2] = { label: '✋', hotkey: 'H', name: 'Hold position', tipx: `Fire at enemies in range without moving.${lie ? ` ${lie}` : ''}`, act: () => ui.send({ t: 'hold', ids: units.map((e) => e.id) }) };
     slots[3] = { label: '⚔', hotkey: 'A', name: 'Attack', mode: 'attack', tipx: 'Attack a target, or attack-move: fight anything on the way.', act: () => ui.setMode({ k: 'attack' }) };
     // Patrol and Guard (docs/AUTOMATION.md 2, 6): every unit card; not in the tutorial (noAuto)
     if (!game.noAuto) slots[PATROL_SLOT] = { iconAction: 'patrol', label: '⟲', hotkey: PATROL_KEY, name: 'Patrol', mode: 'patrol', tipx: patrolTip(game.players[seat] ? game.players[seat].faction : ''), act: () => ui.setMode({ k: 'patrol', pts: 0 }) };

@@ -1229,6 +1229,54 @@ finding was reproduced first (the reviewers' scripts, then new tests):
     1.64/1.57, `pinnacles-live` 1.35/1.72 → 2.58/1.37 ms per frame (noise); the far-zoom Dockbarge and Gloriole now
     have a dark rim (once per cached look) and stand clear of the units below them.
 
+**H1 results: Lie low and detection (2026-12-25)** (`AUTOMATION.md` 4.2-4.5 and its C1 row, `ADVANCED.md` 11.3
+H1, `BALANCE.md` 19). Recorded before the first change on `3666fdd` and compared with `cmp` on the final code:
+
+- **Classic identical:** the 362 `aimatch --hash` games (Normal and Hard, six maps, seeds 1-4; Easy vs Hard; the
+  8-player game), the 26 Chapter 1 battles and `campaignsim odds '^6\.(3a|4a|5a)$' --seeds 2` print byte-identical
+  files. **Every computer-only Deep Tier hash identical too** (`--tech deep`, Normal and Hard, 288 games): nobody
+  lies low unless a player presses Hold, so the computers, the auras and the scan change nothing there.
+- **New tests:** `veil.test.js` (19): who can lie low and the three detector auras; detection reach per layer; hiding
+  after 5 s and the sim refusing the target; never in Classic, for an ineligible unit, from a computer, a caretaker
+  or a seat a computer covers; a Classic game with Hold orders hashes as if the rules did not exist; reveals (move,
+  fire, Hold again keeps it); hit and splash reveal, splash hits a hidden unit; a cast queued in front of Hold;
+  contact, main building, tower and caster aura per faction with the seen bits per seat shared by the team; a third
+  team cannot target what another detected; **every targeting site** (tower current target and scan, acquire when
+  idle, on attack-move, on Hold and on patrol, the attack command refused, smart made a move, an attack order dropped
+  when the unit hides again); the computer's and the governors' scans (`scan`, `threats`, `enemiesAt`, the seen
+  memory); the computer's think (unit tactics, worker defence, its threat point, `seenBySeat` for casts), the
+  Engineer's threat check (`auto.js`) and the Rift Pulse; determinism with integer state and the hash covering the
+  fields; a save with units lying low rebuilt from its log to the same hash and fields; Normal and Hard answering an
+  ambush (memory, hunt, a Fitter, a tower at that base), Easy not, nothing written without one; a Defend base
+  answering (second tower, a Fitter from base funds); the rally moving out of a remembered ambush and back; a
+  `lielab.mjs` slice. `veilview.test.js` (4): card lines, detection lines, tip and tooltip texts, the tip flag, the
+  reveal watch. `card-slots.test.js`: the caster cards carry a second trait (the detector). **`npm test` 935 of 935;
+  `tools/check.sh` passes.**
+- **e2e** (`ONLY='lie low'`): keyboard and mouse (H on two Riflemen: they lie low, the one-time tip and the flag,
+  the card line, two shimmers drawn, a hidden enemy never picked, its card on hover and gone off it, a right click on
+  it sends no order naming it); touch on a phone held sideways and an iPad (the Hold button 44 px, a tap sends Hold,
+  the card line, a hold on a shimmer opens its card with the text, a tap on it with nothing selected opens it too and
+  orders nothing). 3 of 3 pass, and 21 steps over the changed client code (skirmish, right clicks, range rings, the
+  campaign steps, patrol, Rift Pulse, cast, deploy, siege, the touch rail and coach mark) pass on the final build.
+- **Lie low lab** (`scripts/lielab.mjs`, `--maps duel,crossing --seeds 1-2`, every faction pairing, Easy and
+  Normal, 72 games; `--control` the same pickets on a Hold that never hides): **72 of 72 pass**: the computer never
+  loses (it won 67, the other 5 still stand at 20:00 against a passive seat, as in the control's 66 of 72), Easy
+  never answers, Normal answers 33 of 36 ambushes (caster and tower) and the other 3 games ended first; the pickets
+  cost the computer 1.8 units per game. Its first version (12 supply lying low 11 tiles from the main building at
+  0:05) found the rally walking units one by one into the ambush (fixed: the rally moves inside the main building's
+  detection, the army walks onto the spot) and the placement weakness in `BACKLOG.md`.
+- **Labs:** raid lab 625 of 648 (Deep Tier) and Full cap 36/36, fair 96 %, abuse never won (Hard and Normal), never
+  a capital: line for line as `3666fdd`.
+- **Performance** (`stress.mjs`, CPU ms per tick, median of 3 runs after a warm-up, interleaved, host shared with a
+  lab): the 8-player clash with 40 units per seat on Hold 1.154 against 1.058 for the same units on a Hold that never
+  hides (`--lie-control`, +9 %); 90 per seat on Hold with a small clash 1.211 / 1.128 and 1.282 / 1.196 (+7 %, two
+  rounds; 256 hidden and 381 tracked per tick). Gate 15 %: **met.** The first scan (one 10-tile neighbourhood per
+  unit) cost +18 to +20 % there; it is now contact plus a per-tick detector list.
+- **`npm run shots`** (`3666fdd` and the final build, host shared with a lab): every scene within noise (units 1.40 →
+  1.52, battle 8.91 → 9.06, far 3.63 → 3.09, teams-far 13.49 → 13.93, casters 1.10 → 0.90, siege 0.68 → 0.62,
+  pinnacles 0.74 → 0.71 ms per frame); the new `veil` 0.49, `veil-far` 3.49, `veil-live` 0.76 (a player's view:
+  shimmers, dimmed units with the eye mark, the reveal ring; `shots.mjs` waits only for the explored terrain there).
+
 ## Manual checklist (before a release with UI changes)
 
 1. Skirmish on each map against 1–7 computer players (on an 8-player map at phone width too: 8 short rows, teams 1–8,

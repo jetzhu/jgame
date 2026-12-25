@@ -78,7 +78,7 @@ Q/E/D keys.
 | 2 | Forge siege | Longbore (braced mode) | Breaker (no mode, minimum range) | Bore Rig (anchored mode) | **Breaker.** Forge's deploy unit is already the Jackrig. Two deploy units would spend Forge's whole button budget. A mortar with no mode also stays far from the "tank that sieges" template |
 | 3 | Lumen capital aura | takes 40 % of escort damage | shields recharge with no delay | same as P1 | **Damage sharing (Covering Light), at 35 %, only while the Gloriole holds still.** A no-delay recharge would be the third shield-recharge effect. Sharing gives a clear counter: break the capital's shields first, or make it move |
 | 4 | Persistent zones | three kinds | one kind (brambles), capped | none | **One kind (brambles)**, capped at 12 per player. The Sower's identity needs it |
-| 5 | Cloak and detection | optional | out | out | **Out of this upgrade.** It is the system with the most surfaces, it is binary for new players and the AI, and it pulls the factions toward known templates. A rule sketch is kept (12.3) |
+| 5 | Cloak and detection | optional | out | out | **Out of this upgrade.** It is the system with the most surfaces, it is binary for new players and the AI, and it pulls the factions toward known templates. A rule sketch is kept (12.3). **Changed 2026-12-22 and built 2026-12-25 as milestone H1:** "Lie low" for every faction with per-faction detection (`AUTOMATION.md` 4; 11.3 H1) |
 | 6 | Crowd control | 1.5 s root | slows only (25 %) | slow up to root | **Slows only**, no roots or stuns |
 | 7 | Deploy command | separate `morph` | separate `morph` | through `cast` | **Through `cast`** (`ab: 'mode'`): one command and one validator for everything |
 | 8 | Move order to a deployed unit | pack, then move | pack, then move | rejected | **Pack, then move,** keeping the rest of the queue. It avoids a dead button on touch |
@@ -1934,6 +1934,27 @@ host that is several hours per run. Budget 2-4 runs per content milestone.
   every row but **Hard Thornkin (6 of 16): not met**, recorded in `BACKLOG.md`; 8 Hard computers +11 %. **The clash
   gate is still not met** (+15 % median by its reading, +21 to +31 % with 5 runs; gate 15 %), so the label stays
   "Deep Tier (preview)".
+- **H1 done (2026-12-25, hiding and detection; `AUTOMATION.md` 4.2-4.5 and its C1 row, `BALANCE.md` 19,
+  `TEST_PLAN.md` "H1 results").** Decision 5 changed (2026-12-22) and is now built: in Deep Tier games a player's
+  ranged ground unit of 2 supply or less that is not a worker (Rifleman, Grenadier, Fitter, Spitter, Burrback, Lancer,
+  Cantor) **lies low** after 5 s on Hold: hidden until it moves, fires, casts or is hit (splash still hits it; it hides
+  again 5 s later). Detection is the same for every faction: contact 3 tiles, main buildings 8, towers 9, the
+  support casters' detector auras 8 (**Survey Lamp**, **Scent Fronds**, **True Pitch**: passive abilities with a trait
+  line). `src/sim/veil.js` holds the rules (state on units that can hide only, hashed only while set; the scan every 10
+  ticks, staggered; `hiddenFrom` at every targeting site, the attack command refused and smart turned into a move).
+  Computers never lie low; Normal and Hard (and bases on Defend or Full) answer an ambush with a support caster and a
+  tower at the base nearest it, and the computer also moves its rally out of the ambush and walks its army onto the
+  spot; Easy never answers. Client: `seenBy` everywhere (render, picking, hover, minimap, range rings, cast aims, the
+  director), the faint shimmer with its text on hover and on a touch hold, the dashed reveal ring, own hidden units at
+  half strength with an eye mark, card lines, the Hold tooltip and a one-time tip; mouse, keyboard and touch (Hold is
+  the existing 44 px button). Gates: Classic identical to `3666fdd` (362 `aimatch --hash` games, 26 Chapter 1 battles,
+  `campaignsim odds`); every computer-only Deep Tier hash identical too (Normal and Hard, six maps, seeds 1-4), so
+  the 11.2 balance gate's numbers are M7's (`BALANCE.md` 18.2) and the detection auras change nothing in computer
+  games; the Lie low lab (`scripts/lielab.mjs`, 72 games: a human-like seat lies low on the lane and at the
+  expansion against Easy and Normal) passes 72 of 72 (the computer never loses; Easy never answers; Normal answers 33
+  of 36 ambushes, the other 3 games ended first), with the computer winning 67 of 72 against 66 of 72 in the same
+  runs without hiding; raid and Full labs as before; the stress clash with 40-90 units per seat on Hold +7 to +9 %
+  CPU against the same units on a Hold that never hides (gate 15 %).
 - **The Deep Tier plan is complete apart from Chapter 2** of the campaign (`docs/CHAPTER2.md`, which replaces M8).
   Optional later work stays in the last row of the table and `BACKLOG.md`.
 
@@ -1982,7 +2003,7 @@ Each has a recommended option. M0 can start before any of them is answered; deci
 | 2 | **Order of work** | (a) by system across all three factions (M3-M7 as planned); (b) Forge first (all four units), then the others | **(a).** Balance is measured by faction pairs, so a Forge-only Deep Tier cannot pass its gates. Forge still gets campaign priority in M8 (now Chapter 2, `CHAPTER2.md` 6) |
 | 3 | **Forge pinnacle** | (a) the flying Dockbarge, trained at the Crane Hall; (b) a ground crane walker at radius 0.75 (cheap); (c) a bigger ground unit (needs a clearance grid in the pather, M-L) | **(a).** Cheapest in the engine, the clearest Forge identity, and a different shape from the Rootmaw (ground) and the Gloriole (air, Lumen) |
 | 4 | **Pinnacle limit** | (a) 2 per type per player, 1 in games with 5+ players; (b) 2 everywhere; (c) 1 everywhere; (d) none | **(a).** It protects 8-player readability and performance without making each capital a single point of failure in 1v1 |
-| 5 | **Cloak and detection** | (a) leave out; (b) add later as positional concealment (12.3) | **(a)** for this upgrade; revisit after M7. The approved automation design (`AUTOMATION.md` 4) keeps this and plans "Lie low" hiding with detection for every faction for after M7, in place of the single hider of 12.3 |
+| 5 | **Cloak and detection** | (a) leave out; (b) add later as positional concealment (12.3) | **(a)** for this upgrade; revisit after M7. The approved automation design (`AUTOMATION.md` 4) keeps this and plans "Lie low" hiding with detection for every faction for after M7, in place of the single hider of 12.3. **Built (H1, 2026-12-25):** Lie low on Hold, contact / main building / tower / caster detection, the computer's answer to an ambush; the timed reveal stays design-only |
 | 6 | **Transports** | (a) leave out; (b) a recall beacon later; (c) a real transport | **(a)**, with (b) as the likely later answer |
 | 7 | **Weapons/Armor III** | (a) keep; (b) only behaviour research at tier 3 | **(a).** Players expect it; it is the cheapest late-game sink |
 | 8 | **Renaming existing units with name collisions** | (a) rename the Ravager in M4 (when the Grafter's sap spell arrives) and review the rest separately; (b) rename all collisions (Ravager, Lancer, Obelisk, Warden, Wasp Spire, Spawning Den, Archive, Prism) in one release; (c) rename nothing | **Done (2026-12-22), before M0:** the Ravager (a StarCraft II swarm unit name on our swarm faction) is now the **Thrasher**. Its internal id `t_ravager` is unchanged, so saves and recorded numbers keep working. The other names are common words in other uses; review them in a separate pass |

@@ -418,6 +418,39 @@ the `cover` beam), `casting.js` (self-cast wind-up at the caster; the Covering L
 `render.js` (air pinnacles at 75 % alpha over units), `hud.js` (`coverLine`), `card.js` (slot 6 powers; a self power
 sends `{t: 'cast', ab, ids}` at once).
 
+**Lie low and detection (H1, `AUTOMATION.md` 4.2-4.5; `src/sim/veil.js`).** Deep Tier only. `LIE` (from `lieType`):
+ground units with a weapon of at least 4 tiles reach, at most 2 supply, no worker, capital, form switch or landing
+weapon: Rifleman, Grenadier, Fitter, Spitter, Burrback, Lancer, Cantor. A `hold` command from a player (source
+`'you'`, `veilHold`) on such a unit of a seat with no computer starts tracking it (`stillSince`); Hold pressed again
+keeps its state. Entity fields (0 on every entity, set only on tracked units, hashed only while `stillSince` or
+`unveilUntil` is set: 0x3121-0x3124): `stillSince` (the tick its 5 s quiet started), `veil` (the tick it hid, 0 while
+not hidden), `seen` (a bit per seat; a team's seats share each bit, `teamBits`), `unveilUntil` (5 s after it came out
+of hiding, for the reveal ring and the computer's ambush check). `veilStep` (in `updateUnit`, only for tracked units)
+drops tracking when the unit has no Hold left, its seat gets a computer, or a non-Hold order comes in front (except a
+cast queued in front of Hold, which reveals it while it runs); every 10 ticks, staggered by id, a hit since
+`stillSince` restarts the quiet (lazily, from `lastHit`), and after `VEIL.still` (5 s) the unit hides and its `seen`
+is rebuilt from one `forNear` of 10 tiles: each enemy entity (not inside) within its detection reach (`detectReach`:
+the caster's detector aura 8, a finished tower 9, a finished main building 8, anything else 3; the fog's tile circle)
+sets its team's bits. Firing (`fire`, `veilAct`) reveals at once; moving drops tracking (a separation push is not a
+move). `hiddenFrom(t, seat)` = `t.veil && !(t.seen & 1 << seat) && t.lastHit < t.veil` (a hit reveals at once without
+a write in the damage path). Targeting checks: `canHit` (so `acquire`, attack orders, patrol and guard), `towerFire`
+(current target and scan), the `attack` command (refused) and `smart` (a move instead), `pulseDots`, `auto.js
+threatened`, the computer's `scan`, `tactics` (nearby), `seenBySeat` (casts, powers, Heliostat view), and the
+governors' `enemiesAt`, `seenRefresh` and `threats`. Splash and area spells are unchanged (they hit hidden units).
+Detector auras are passive abilities (`lamp`, `fronds`, `pitch`; effect `detect`, range 8) on the three casters.
+**The answer to an ambush** (Normal and Hard; Defend and Full bases, `gov.js`): `ambushAt` finds a unit or structure
+of the seat hit within 2 s with an enemy `LIE` unit within 10 tiles that is hidden from the seat or out of hiding for
+less than 5 s; `ai.js ambush` / `ambushMark` set `m.amb` (until, `VEIL.react` 3 min), `m.ax`, `m.ay`. While set,
+`trainArmy` takes the faction's support caster first (`dtU`, also for a Defend base, which trains no casters
+otherwise), `structures` builds a tower at the main base nearest the ambush (and the caster's lab if it is the one
+missing requirement), and a governor sets `g.hit` (Defend's second tower). It never reads another team's `seen`
+bits; Easy never answers. A game where nobody lies low writes none of this, so every Classic and every computer-only
+Deep Tier hash is unchanged. Client (`src/client/veilview.js` texts and the reveal watch, `veilart.js` cached
+sprites): one `seenBy(game, e, seat)` (render, `isVisibleEnt` for picking, hover and range rings, the minimap, the
+selection prune, `castAim`, the campaign director's sightings); the shimmer (a hidden enemy in a lit tile, its card
+on hover or a touch hold, `pickShimmer`), the dashed ring for 2 s (`revealed`), own hidden units at 50 % alpha with
+the eye mark, the card lines (`veilLine`, `detectLine`), the Hold tooltip line and the one-time tip (`rift.veil.v1`).
+
 **Utility units and form switches (Deep Tier M5, `ADVANCED.md` 3.10, 4.1-4.3).** A unit with two forms is two `TYPES`
 entries linked by `mode: { to, time, auto, verb }` (the deployed one has `speed: 0`, `trainable: false`, a
 `formCode`, and the same health, shields, cost and supply). The switch is the order `{k: 'mode', dir, w}` (order code

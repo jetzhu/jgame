@@ -2,6 +2,7 @@
 //   node scripts/stress.mjs [--map saltire] [--players 8] [--units 100] [--warm 40] [--ticks 200] [--runs 3]
 //                           [--roster classic|deep] [--seed 1] [--src DIR] [--no-prof] [--json]
 //                           [--patrol | --paths [--moves] | --guard | --escort] [--casters N] [--utility N] [--siege N]
+//                           [--pinn N] [--lie N [--lie-control]]
 // Every seat (factions cycle forge, thorn, lumen) gets an army of up to --units units (types of its faction taken in
 // turn, within the 200 supply limit, besides its start workers) placed 16 tiles from the map centre towards its start,
 // attack-moving to the centre. Nobody issues other commands (no computer players). After --warm ticks (the armies
@@ -45,6 +46,12 @@
 // 9 tiles, Shed Thorns and Flare with an enemy in reach), so Field Dock, Drain, Covering Light, the shells and the
 // self-casts all run (the powers fired are printed). The weighted run of M7 (the gate's method, BACKLOG):
 // --casters 2 --utility 3 --siege 3 --pinn 2 (8 players: the limit makes it 1).
+// --lie N (with --roster deep, milestone H1, docs/AUTOMATION.md 4.4): every seat also gets N units that can lie low
+// (its faction's: Riflemen and Grenadiers, Spitters and Burrbacks, Lancers, in turn) in a line 12 tiles from the map
+// centre towards its start, on Hold from the first tick (a player's Hold: they hide after 5 s, the clash walks past
+// and over them, they fire and hide again), so the 10-tick hiding scan runs for every one of them. The per-tick
+// counters add hidden (units lying low) and tracked (units on Hold that can lie low). --lie-control gives the same
+// units the same Hold as an automatic order, which never hides: the run to compare with (CPU time, H1's gate).
 // --no-prof leaves the phase hook and the counters off (a copy without them measures without them anyway): use it for
 // every speed comparison against code older than the hook, or the hook's own cost counts against the new code.
 import path from 'node:path';
@@ -93,6 +100,11 @@ if (nPinn && roster !== 'deep') throw new Error('--pinn needs --roster deep');
 /** the pinnacle of a faction (Deep Tier M7) and its power */
 const PINN = { forge: ['f_dock', 'broadside'], thorn: ['t_rootmaw', 'shed'], lumen: ['l_lode', 'flare'] };
 const PINN_AB = new Set(Object.values(PINN).map((p) => p[1]));
+const nLie = Number(opt('lie', 0));
+if (nLie && roster !== 'deep') throw new Error('--lie needs --roster deep');
+const lieControl = args.includes('--lie-control');
+/** the units that can lie low of a faction, in turn (H1) */
+const LIE_T = { forge: ['f_rifle', 'f_rifle', 'f_gren'], thorn: ['t_spitter', 't_spitter', 't_burr'], lumen: ['l_lancer'] };
 
 /** the army unit types of a faction for the roster, in TYPES order */
 function armyTypes(faction) {
@@ -120,7 +132,7 @@ async function oneRun() {
     const wt = Object.values(TYPES).find((T) => T.kind === 'unit' && T.faction === pl.faction && T.tags.includes('worker'));
     const cap = MAX_SUPPLY - (paths ? 20 * TYPES[types[0]].supply : 0) - (escorts ? 4 * wt.supply : 0) - (nCasters ? nCasters * casterOf(pl.faction).supply : 0)
       - (nUtil ? nUtil * TYPES[UTIL[pl.faction]].supply : 0) - (nSiege ? nSiege * TYPES[SIEGE[pl.faction]].supply : 0)
-      - (nPinn ? pinnCount() * TYPES[PINN[pl.faction][0]].supply : 0);
+      - (nPinn ? pinnCount() * TYPES[PINN[pl.faction][0]].supply : 0) - (nLie ? nLie * 2 : 0);
     for (let k = 0; n < nUnits; k++) {
       const t = types[k % types.length];
       if (sup + TYPES[t].supply > cap) { if (types.every((u) => sup + TYPES[u].supply > cap)) break; continue; }
@@ -179,6 +191,24 @@ async function oneRun() {
       const d = Math.max(1, Math.hypot(sx - cx, sy - cy));
       const tx = Math.round(cx + ((sx - cx) * 18) / d), ty = Math.round(cy + ((sy - cy) * 18) / d);
       applyCommand(g, -1, { t: 'spawn', seat: pl.seat, type: t, n: pinnCount(), tx, ty, amove: [cx, cy] });
+    }
+  }
+  // --lie: N units per seat on Hold in a line 12 tiles from the centre (H1)
+  if (nLie) {
+    for (const pl of g.players) {
+      const sx = Math.floor(pl.startX / TILE), sy = Math.floor(pl.startY / TILE);
+      const d = Math.max(1, Math.hypot(sx - cx, sy - cy));
+      const ux = (sx - cx) / d, uy = (sy - cy) / d;
+      const ids = [];
+      for (let k = 0; k < nLie; k++) {
+        const t = LIE_T[pl.faction][k % LIE_T[pl.faction].length];
+        const off = (k % 12) - 5.5, row = Math.floor(k / 12);
+        const x = Math.round((cx + ux * (12 + row) - uy * off) * TILE), y = Math.round((cy + uy * (12 + row) + ux * off) * TILE);
+        const e = G._test.spawnUnit(g, t, pl.seat, x, y);
+        ids.push(e.id);
+      }
+      G._test.recount(g);
+      applyCommand(g, pl.seat, { t: 'hold', ids }, lieControl ? 'auto' : 'you');
     }
   }
   // (M7 review) each pinnacle uses its power as soon as it is ready and has something to hit (the first version cast
@@ -285,7 +315,7 @@ async function oneRun() {
   if (prof) g.prof = prof;
   const pstats = paths ? { hit: 0, build: 0, stale: 0, starved: 0 } : null;
   if (pstats) g.P.stats = pstats;
-  let shots = 0, deaths = 0, worst = 0, casts = 0, statuses = 0, hits = 0, zones = 0;
+  let shots = 0, deaths = 0, worst = 0, casts = 0, statuses = 0, hits = 0, zones = 0, hidden = 0, tracked = 0;
   const powersDone = {};
   const c0 = process.cpuUsage();
   let cpuOut = 0; // the counting below (casters only) is left out of the CPU time
@@ -300,6 +330,12 @@ async function oneRun() {
     if (dt > worst) worst = dt;
     for (const ev of g.events) { if (ev.k === 'shot') shots++; else if (ev.k === 'death') deaths++; else if (ev.k === 'cast') { casts++; if (nPinn && PINN_AB.has(ev.ab)) powersDone[ev.ab] = (powersDone[ev.ab] || 0) + 1; } }
     if (nSiege) { hits += g.hits.length; zones += g.zones.length; } // delayed hits in flight and zones alive, per tick (M6)
+    if (nLie) {
+      const u0 = process.cpuUsage();
+      for (const e of g.ents) if (!e.dead && e.stillSince) { tracked++; if (e.veil) hidden++; }
+      const u1 = process.cpuUsage(u0);
+      cpuOut += u1.user + u1.system;
+    }
     if (nCasters) {
       const u0 = process.cpuUsage();
       for (const e of g.ents) if (!e.dead && (e.braceUntil > g.tick || e.rotUntil > g.tick || e.searUntil > g.tick || e.slowUntil > g.tick || e.mendUntil > g.tick)) statuses++;
@@ -312,7 +348,7 @@ async function oneRun() {
   const cpu = (c1.user + c1.system) / 1000 / ticks;
   const tot = phase.reduce((s, v) => s + v, 0);
   const per = (n) => Math.round((n * 10) / ticks) / 10;
-  const counters = { shots: per(shots), deaths: per(deaths), ...(prof && prof.acquire + prof.steer > 0 ? { acquire: per(prof.acquire), steer: per(prof.steer) } : {}), ...(nCasters ? { statuses: per(statuses), casts: per(casts) } : {}), ...(nSiege ? { hits: per(hits), zones: per(zones) } : {}) };
+  const counters = { shots: per(shots), deaths: per(deaths), ...(prof && prof.acquire + prof.steer > 0 ? { acquire: per(prof.acquire), steer: per(prof.steer) } : {}), ...(nCasters ? { statuses: per(statuses), casts: per(casts) } : {}), ...(nSiege ? { hits: per(hits), zones: per(zones) } : {}), ...(nLie ? { tracked: per(tracked), hidden: per(hidden) } : {}) };
   return { cpu, worst, spawned, units0, units1: army(), shots, deaths, counters, powers: nPinn ? { ...powersDone, 'in the warm-up': warmPowers } : null, pstats, patrollers, routes, phases: hook && tot > 0 ? PHASES.map((p, i) => [p, (phase[i] * 100) / tot]) : null };
 }
 

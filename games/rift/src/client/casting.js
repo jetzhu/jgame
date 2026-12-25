@@ -6,6 +6,7 @@
 import { TYPES, ABILITIES, STATUSES } from '../sim/data.js';
 import { TILE } from '../sim/math.js';
 import { affects, castBlock, isSettled } from '../sim/abilities.js';
+import { seenBy } from '../sim/veil.js';
 
 /**
  * Status colours (8.4): checked against the player colours and the faction accents in test/palette.test.js. The
@@ -262,6 +263,7 @@ export function castAim(game, seat, units, ab, x, y, seen) {
     if (d > r) continue;
     if (!affects(game, seat, A, o)) continue;
     if (o.owner !== seat && !seen(o.x, o.y)) continue;
+    if (o.veil && !seenBy(game, o, seat)) continue; // lying low (H1): the aim does not count a hidden enemy
     hits.push(o);
   }
   return { A, caster, hits, inRange: !!caster && Math.hypot(caster.x - x, caster.y - y) <= A.range };
