@@ -15,6 +15,10 @@ export const CSS2 = `
 .sm2-voice .tp i { width: 8px; height: 8px; border-radius: 50%; border: 1px solid #5a6a7a; background: #0a1017; }
 .sm2-voice .tp i.on { background: var(--ring); border-color: #fff8; }
 .sm2-chip .ic { font-size: 1rem; line-height: 1; }
+.sm2-note { position: absolute; left: 50%; top: 10px; transform: translateX(-50%); z-index: 4; width: min(420px, calc(100% - 24px)); min-height: 44px;
+  box-sizing: border-box; padding: 9px 12px; cursor: pointer; font-size: .9rem; line-height: 1.35; border: 1px solid #3c4b5c; border-top: 2px solid var(--fac);
+  border-radius: 6px; background: #111922f6; box-shadow: 0 10px 28px #000c; }
+.sm2-note b { display: block; text-transform: uppercase; font-size: .74rem; letter-spacing: .06em; color: var(--fac); margin-bottom: 2px; }
 .sm2:not(.sm-narrow) .sm2-chip .n { display: none; } /* the chip's words carry the number on a wide screen */
 .sm2-chip.k-draw .ic { color: #ffb36a; text-shadow: 0 0 6px #ff9a3a; }
 .sm2-chip.k-road .k { display: inline !important; }
@@ -86,7 +90,7 @@ export const CSS2 = `
 .c2picks { display: flex; flex-direction: column; gap: 8px; }
 .c2pick { display: flex; flex-direction: column; align-items: flex-start; text-align: left; gap: 2px; }
 .c2pick .c2ph { display: flex; gap: 8px; align-items: center; }
-.c2pick .c2ph em { font-style: normal; font-size: .72rem; padding: 1px 6px; border-radius: 3px; background: #3fd0ff33; color: var(--accent); }
+.c2pick .c2ph em { font-style: normal; font-size: .72rem; font-weight: 700; padding: 2px 7px; border-radius: 3px; background: #f4f8fc; color: #0b2233; box-shadow: 0 0 0 1px #0006; } /* solid: readable on the blue primary card (C4 review) */
 .c2pick .c2pl { font-weight: 400; font-size: .9rem; }
 .c2knob { display: flex; flex-direction: column; gap: 4px; }
 .c2knob > span { color: var(--muted); font-size: .82rem; }

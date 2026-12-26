@@ -200,14 +200,16 @@ export function recapLines(L) {
 /** The consequence line of a history (3.2), by ch2/legacy.js consequenceLine id. */
 export const CONSEQUENCE = {
   open: 'Every road is open.',
-  drinking: 'The Sink is already drinking: the Draw starts {pips} pips ahead.',
+  drinking: 'The Sink is already drinking: the Draw (the Sink\'s pull, 8 pips to a level) starts {pips} pips up.',
+  // both pip sources together (capped): one line, so the two never read as adding up (C4 review)
+  drinking_restored: 'The Sink is already drinking and Relay Six feeds it: the Draw (the Sink\'s pull, 8 pips to a level) starts {pips} pips up, the most a history can give.',
   war: 'The Lattice is at war with you, and Orune starts at trust -1.',
   closing: 'The Accord trusts you; the Board does not. No flux from the Landing.',
   pact: 'The Pact holds: the Facet Compact needs trust 1, not 2.',
   hale: 'Hale may testify.',
-  restored: 'Relay Six was restored: the Draw starts {pips} pips ahead.',
-  proof: 'Varga kept the relay logs: proof starts at 1.',
-  beacon: 'Strand is lost somewhere below. Quillfen becomes The Beacon.',
+  restored: 'Relay Six was restored: the Draw (the Sink\'s pull, 8 pips to a level) starts {pips} pips up.',
+  proof: 'Varga kept the relay logs: you start with 1 proof, evidence against the Board.',
+  beacon: 'Strand is lost somewhere below: the Quillfen battle becomes The Beacon, a rescue. Win it and he joins you.',
   strand_late: 'Strand reaches you on turn 3.',
   measure_hard: 'The Measure is the hardest road.',
 };
@@ -685,7 +687,8 @@ export const ENDINGS_SHEET2 = {
   well: 'Always open.',
   breaking: 'Proof {proof} of {need}.',
   breakingSworn: 'Proof {proof} of {need} ({sworn} if you swear).',
-  measure: 'Root Compact {root}, Facet Compact {facet}, Draw 3 or less {draw}, Storm the Crown {storm}.',
+  // {storm}: not sworn to the Board, so Storm the Crown can still be fought (C4 review: "Storm the Crown ✓" read as won)
+  measure: 'Root Compact {root}, Facet Compact {facet}, Draw 3 or less {draw}, not sworn to the Board {storm}; then win Storm the Crown.',
   measureClosed: 'Closed: {why}.',
   closedWhy: { draw: 'the Draw passed 3', charter: 'you swore to the Board' },
   trustOf: '(trust {trust} of {need})',
@@ -708,7 +711,8 @@ export function endingsLines2(sheet, { facetNeed = 2, burlNeed = 2 } = {}) {
     : fill(T.measure, { root: withTrust(m.root, m.burlTrust, burlNeed), facet: withTrust(m.facet, m.oruneTrust, facetNeed), draw: tick(m.drawOk), storm: tick(m.storm) });
   const reach = Object.entries(sheet.projection.reach || {}).filter(([, t]) => t !== null)
     .map(([level, turn]) => fill(T.reachOne, { level, turn }));
-  let projection = reach.length ? fill(T.projection, { list: reach.join(' and ') }) : T.still;
+  const list = reach.length > 1 ? `${reach.slice(0, -1).join(', ')} and ${reach[reach.length - 1]}` : reach.join('');
+  let projection = reach.length ? fill(T.projection, { list }) : T.still;
   if (reach.length && !m.closed && sheet.projection.reach[4] != null) projection += ` ${T.closesMeasure}`;
   return { well: T.well, breaking, measure, projection };
 }
@@ -756,7 +760,7 @@ export const RESULTS2 = {
   hostile: () => STATUS.latticeHostile,
   result: (e) => (e.withdrawn ? fill('We pulled out of {sys}.', e) : !e.won && e.fought ? RESULTS2.failed(e) : null),
   purged: () => 'The Charter Guard burned the Spindlewood brood. Spindlewood is the Board\'s now.',
-  skipped: (e) => fill('No strike this turn: we broke their strike force at {sys}.', e),
+  skipped: (e) => fill('No strike next turn: we broke their strike force at {sys}.', e),
   patienceRepair: (e) => fill('Patience repaired to {hull} %.', e),
 };
 /** Each request's short title (a result line and the request card's heading). */
@@ -982,7 +986,7 @@ export const BRIEFS2 = {
     ['varga', 'The Guard\'s last fortress, built round a machine. The Governor is the Board\'s lock on the Sink.'],
     ['strand', 'Break the lock and the valve is ours. Let\'s go.'],
   ] },
-  defend: { title: 'Defend {sys}', goal: 'Hold your Command Yard.', by: 'faction',
+  defend: { title: 'Defend {sys}', goal: 'Destroy every enemy structure, and keep your Command Yard standing.', by: 'faction',
     thorn: [['penn', 'Strike on {sys}: broods, strength {S}.'], ['varga', 'Hold the Command Yard.']],
     lumen: [['penn', 'The First Facet is coming for {sys}, strength {S}.'], ['varga', 'Hold the Command Yard.']],
     forge: [['penn', 'Charter Guard at {sys}, strength {S}.'], ['varga', 'Hold the Command Yard. It\'s our own kit against us.']],
@@ -1332,7 +1336,7 @@ export { CHAPTERS_UI, MENU2 } from './strings.js';
 /** The difficulty for Chapter 2 (8.1): the levels are Chapter 1's, with Chapter 2's own rows. */
 export const LEVEL_TEXT2 = {
   pick: 'How hard should the enemy fight? You can change it between battles.',
-  easy: { name: 'Easy', help: 'Enemy computers stay on Classic units, start smaller and cast only by script. Patience flies at full hull. No Gold medal.' },
+  easy: { name: 'Easy', help: 'Enemy computers build only Classic units and start smaller; their few placed Deep Tier units cast on a fixed timetable. Patience flies at full hull. No Gold medal.' },
   standard: { name: 'Standard', help: 'The chapter as it is meant to be played.' },
   hard: { name: 'Hard', help: 'Every enemy seat at full strength, and a hungrier Draw.' },
 };
@@ -1386,11 +1390,22 @@ export const MAP_UI2 = {
   endings: 'Endings', crownText: 'The Blind Crown glows with the Draw. Tap it for the endings.',
   strike: 'Strike {S} next turn', request: 'Request', recon_eye: 'Penn flew here',
   patience: 'Patience · {hull} %', patienceDock: 'Patience · in dock ({turns})', detachment: 'Strand\'s Detachment',
+  // the tokens' labels on a small wheel, and their lines on the system card (C4 review: the tokens were unnamed)
+  patienceShort: '{hull} %', patienceDockShort: 'dock {turns}', detachmentShort: 'Strand',
+  patienceHere: 'Patience is moored here: hull {hull} %.', patienceDockHere: 'Patience is in dock here: {turns} more turns.',
+  detachmentHere: 'Strand\'s Detachment is here.', detachmentRest: 'Strand\'s Detachment rests here: {turns} more turns.',
   quiet: 'Nothing new on the wheel.', enemyPhase: 'The enemy moves', skip: 'Tap or click to skip',
   drawFlicker: 'The Draw reached level {level}.',
   reportHint: 'Read the report, then Orders.', pickHint: 'Pick a system with marks: {n} operations this turn.',
   noOps: 'No operation this turn: Stand by, or use Orders.', opsTitle: 'Operations', confirm: 'Confirm',
-  strikeStep: 'A strike from {src} hits {tgt}.',
+  // the enemy phase's strike step, one caption per outcome (C4 review: a beaten strike must never read as a hit)
+  strikeSteps: {
+    beaten: 'We beat off the strike from {src} on {tgt}.',
+    held: '{tgt} held the strike from {src} (Garrison {gar}).',
+    fallen: 'A strike from {src} took {tgt}.',
+    lost: '{tgt} was lost in battle: the strike from {src} is spent.',
+    cancelled: 'The strike from {src} on {tgt} was called off.',
+  },
 };
 
 /** The target card's rows (10.2): toggles, the commit button, research lines, the Fields chips. */
@@ -1402,7 +1417,7 @@ export const CARD_UI2 = {
   join: 'The Detachment joins',
   host: { burl: 'Burl\'s brood fights beside you', orune: 'Orune\'s host fights beside you' },
   researched: '+ {name} (researched)',
-  fields: 'Fields:', notFlown: 'Fields: not flown.', fieldPre: '{n} {name}', fieldFrom: '{name} from {at}',
+  fields: 'Fields:', notFlown: 'Their field units: unknown (fly Recon to see them).', fieldPre: '{n} {name}', fieldFrom: '{name} from {at}',
   hostileAsk: 'This assault makes the First Facet hostile. Brief anyway?', yes: 'Brief anyway', no: 'Cancel',
   changes: '{from} → {to}',
 };
@@ -1437,11 +1452,13 @@ export const GOAL_HUD2 = {
   destroy: 'Targets left: {left} of {n}',
   survive: 'Hold for {time}',
   guard: 'Keep the guarded structure standing',
+  // the guard named when the HUD knows it (C4 review): yours, or an ally's
+  guardMine: 'Keep your {name} standing', guardAlly: 'Keep the {name} standing',
   guards: '{left} of {n} guarded standing',
   wipe: 'Destroy every enemy structure',
   role: {
     target: 'Target: destroy it to win.',
-    guard: 'Your guard: if it falls, the battle is lost.',
+    guard: 'Protect this: if it falls, the battle is lost.',
     theirTarget: 'Their target.',
     theirGuard: 'Their guard.',
   },
@@ -1449,12 +1466,14 @@ export const GOAL_HUD2 = {
 const clockText = (ticks) => { const s = Math.ceil(Math.max(0, ticks) / 20); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
 /**
  * The HUD's goal line for goal.js goalState (pure): { text, frac } with frac the bar's fill (0-1: targets destroyed,
- * or time held), or null without a goal.
+ * or time held), or null without a goal. `guardName`: the one guard's name ("Keep your Command Yard standing"), and
+ * whether it is the viewer's own (else an ally's).
  */
-export function goalHud2(gs) {
+export function goalHud2(gs, { guardName = null, guardMine = true } = {}) {
   if (!gs) return null;
   const G = GOAL_HUD2;
-  const guard = gs.guards ? (gs.guards > 1 ? fill(G.guards, { left: gs.guardsLeft, n: gs.guards }) : G.guard) : '';
+  const one = guardName ? fill(guardMine ? G.guardMine : G.guardAlly, { name: guardName }) : G.guard;
+  const guard = gs.guards ? (gs.guards > 1 ? fill(G.guards, { left: gs.guardsLeft, n: gs.guards }) : one) : '';
   if (gs.k === 'destroy') {
     const t = fill(G.destroy, { left: gs.targetsLeft, n: gs.targets });
     return { text: guard ? `${t} · ${guard}` : t, frac: gs.targets ? (gs.targets - gs.targetsLeft) / gs.targets : 0 };

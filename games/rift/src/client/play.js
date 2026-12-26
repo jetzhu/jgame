@@ -267,7 +267,10 @@ export class GameUI {
   goalLine() {
     const obj = document.getElementById('objective');
     const gs = goalState(this.game);
-    const hud = gs && this.shell.goalHud(gs);
+    // one guard: named on the line ("Keep your Command Yard standing"; C4 review)
+    const gid = gs && gs.guards === 1 ? this.game.goal.gids[0] : null;
+    const ge = gid != null ? this.game.byId.get(gid) : null;
+    const hud = gs && this.shell.goalHud(gs, ge && !ge.dead ? { guardName: TYPES[ge.t].name, guardMine: ge.owner === this.seat } : {});
     if (!obj || !hud) return;
     const pct = hud.frac == null ? null : Math.round(hud.frac * 100);
     const key = `${hud.text}|${pct}`;

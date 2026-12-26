@@ -23,7 +23,7 @@ import { esc } from './hud.js';
 import { input } from './input-mode.js';
 import {
   createViews2, chipsView2, voicesView2, voiceSheet2, endingsView2, workshopView2, ordersView2, cardView2, infoView2,
-  requestPins, flownOver, roman, screenSpeakers2,
+  requestPins, flownOver, roman, screenSpeakers2, detachmentKnown,
 } from './campaign2-flow.js';
 
 export const OWNER_COLOR2 = { P: '#5aa0e6', T: '#d9862b', L: '#3fc9b8', B: '#d4b25a', I: '#9a9a9a' };
@@ -43,7 +43,7 @@ export const approxWidth = (text, px = LABEL_FONT) => Math.ceil(text.length * px
  * labels are the short forms (4.3), and outer-ring labels try the side toward the Crown first (10.2).
  *   w, h: the canvas size in CSS px; narrow: phone layout; measure(text): text width in px
  */
-export function wheelLayout(w, h, { narrow = null, measure = approxWidth, pad = null } = {}) {
+export function wheelLayout(w, h, { narrow = null, measure = approxWidth, pad = null, strikes = [] } = {}) {
   const P = pad || { l: 8, r: 8, t: 8, b: 8 };
   const side = Math.max(120, Math.min(w - P.l - P.r, h - P.t - P.b));
   // short labels (4.3) on a phone and whenever the wheel is small (the iPad's portrait column, a phone on its side)
@@ -58,7 +58,10 @@ export function wheelLayout(w, h, { narrow = null, measure = approxWidth, pad = 
   // obstacles for the labels: every disc, and the relays' lamps above their discs (a label over a lamp hid it)
   const discs = SYSTEM_IDS.map((id) => ({ id, x: pos[id][0] - r - 2, y: pos[id][1] - r - 2, w: 2 * r + 4, h: 2 * r + 4 }));
   const lamps = LINE.map((id) => ({ id, ...lampBox(pos[id], r) }));
+  // next turn's strikes (C4 review): a label never sits on a strike's arrow or its "S" box
+  const arrows = strikes.filter(([a, b]) => pos[a] && pos[b]).map(([a, b]) => strikeGeom(pos, r, a, b));
   const hit = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+  const onArrow = (b) => arrows.some((k) => hit(k.box, b) || segHitsBox(k.seg, b, 1));
   const inside = (b) => b.x >= 0 && b.y >= 0 && b.x + b.w <= w && b.y + b.h <= h;
   const [cx, cy] = pos.crown;
   const labels = {};
@@ -73,13 +76,25 @@ export function wheelLayout(w, h, { narrow = null, measure = approxWidth, pad = 
     const inward = x < cx ? [right, left] : [left, right];
     const vert = y < cy ? [below, above] : [above, below];
     const outer = Math.hypot(x - cx, y - cy) > side * 0.3;
-    const order = narrow && outer ? [...inward, ...vert] : [below, above, ...inward];
+    // the corners last (a strike's arrow can block all four sides of a crowded disc)
+    const corners = [{ x: x + r - 2, y: y + r }, { x: x - r + 2 - tw, y: y + r }, { x: x + r - 2, y: y - r - LABEL_H }, { x: x - r + 2 - tw, y: y - r - LABEL_H }];
+    const order = [...(narrow && outer ? [...inward, ...vert] : [below, above, ...inward]), ...corners];
     let pick = null;
     for (const c of order) {
       const b = { x: Math.round(c.x), y: Math.round(c.y), w: Math.round(tw), h: LABEL_H };
-      if (!inside(b) || placed.some((o) => hit(o, b)) || discs.some((d) => d.id !== id && hit(d, b)) || lamps.some((m) => hit(m, b))) continue;
+      if (!inside(b) || placed.some((o) => hit(o, b)) || discs.some((d) => d.id !== id && hit(d, b)) || lamps.some((m) => hit(m, b)) || (arrows.length && onArrow(b))) continue;
       pick = b;
       break;
+    }
+    // with a strike on screen and no clear spot: the clear-but-for-the-arrow spot first (as before strikes counted),
+    // then the one crossing least
+    if (!pick && arrows.length) {
+      for (const c of order) {
+        const b = { x: Math.round(c.x), y: Math.round(c.y), w: Math.round(tw), h: LABEL_H };
+        if (!inside(b) || placed.some((o) => hit(o, b)) || discs.some((d) => d.id !== id && hit(d, b)) || lamps.some((m) => hit(m, b))) continue;
+        pick = b;
+        break;
+      }
     }
     if (!pick) {
       const c = order[0];
@@ -89,6 +104,29 @@ export function wheelLayout(w, h, { narrow = null, measure = approxWidth, pad = 
     labels[id] = { ...pick, text };
   }
   return { pos, r, hitR: HIT_R, labels, side, center: [cx, cy] };
+}
+
+/**
+ * A strike arrow's geometry on the wheel: the shaft from the source's rim to just short of the target's (seg: [x0, y0,
+ * x1, y1]), and the "S" box beside it (24 x 16 around (lx, ly), placed by starmap.js strikeLabelAt).
+ */
+export function strikeGeom(pos, r, src, tgt) {
+  const [x0, y0] = pos[src], [x1, y1] = pos[tgt];
+  const a = Math.atan2(y1 - y0, x1 - x0), c = Math.cos(a), s = Math.sin(a);
+  const [lx, ly] = strikeLabelAt([x0, y0], [x1, y1], 24, r);
+  return { seg: [x0 + c * (r + 4), y0 + s * (r + 4), x1 - c * (r + 6), y1 - s * (r + 6)], a, lx, ly, box: { x: lx - 12, y: ly - 8, w: 24, h: 16 } };
+}
+
+/** Whether the segment [x0, y0, x1, y1] crosses the box grown by m px (Liang-Barsky clipping). */
+export function segHitsBox([x0, y0, x1, y1], b, m = 0) {
+  const dx = x1 - x0, dy = y1 - y0;
+  let t0 = 0, t1 = 1;
+  for (const [p, q] of [[-dx, x0 - (b.x - m)], [dx, b.x + b.w + m - x0], [-dy, y0 - (b.y - m)], [dy, b.y + b.h + m - y0]]) {
+    if (p === 0) { if (q < 0) return false; continue; }
+    const t = q / p;
+    if (p < 0) { if (t > t1) return false; if (t > t0) t0 = t; } else { if (t < t0) return false; if (t < t1) t1 = t; }
+  }
+  return t0 <= t1;
 }
 
 /** A relay lamp's box above its disc (drawn at (x, y - r - 6), radius 4). */
@@ -118,6 +156,48 @@ export function tokenBox(L, id, { prefer = 'right', taken = [], w = Infinity, h 
   }
   const s0 = spots[order[0]];
   return { x: Math.round(s0.x), y: Math.round(s0.y), w: TOKEN_W, h: TOKEN_H };
+}
+
+/**
+ * A token's name tag (tw px wide, 13 high) beside its token: right, left, below or above it, clear of every label, disc,
+ * lamp and `taken` box, inside the canvas; null when there is no room (the system card lists the token then).
+ */
+export function tokenLabelBox(L, tb, tw, { taken = [], w = Infinity, h = Infinity } = {}) {
+  const th = 13, r = L.r;
+  const spots = [
+    { x: tb.x + tb.w + 2, y: tb.y + tb.h / 2 - th / 2 }, { x: tb.x - 2 - tw, y: tb.y + tb.h / 2 - th / 2 },
+    { x: tb.x + tb.w / 2 - tw / 2, y: tb.y + tb.h + 1 }, { x: tb.x + tb.w / 2 - tw / 2, y: tb.y - th - 1 },
+    // corners, toward the token's open side (a token at the canvas edge)
+    { x: tb.x + tb.w - tw, y: tb.y - th - 1 }, { x: tb.x, y: tb.y - th - 1 }, { x: tb.x + tb.w - tw, y: tb.y + tb.h + 1 }, { x: tb.x, y: tb.y + tb.h + 1 },
+  ].map((p) => ({ x: Math.min(Math.max(0, p.x), w - tw), y: p.y })); // slid inside the canvas, never cut off
+  const hit = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+  const blocks = [...Object.values(L.labels), ...taken, ...SYSTEM_IDS.map((s) => ({ x: L.pos[s][0] - r - 2, y: L.pos[s][1] - r - 2, w: 2 * r + 4, h: 2 * r + 4 })),
+    ...LINE.map((s) => lampBox(L.pos[s], r))];
+  for (const sp of spots) {
+    const b = { x: Math.round(sp.x), y: Math.round(sp.y), w: Math.round(tw), h: th };
+    if (b.x < 0 || b.y < 0 || b.x + b.w > w || b.y + b.h > h || blocks.some((o) => hit(o, b))) continue;
+    return b;
+  }
+  return null;
+}
+
+/** The layout moved up by dy px (positions, labels, the centre); the same object when dy is 0. */
+export function shiftLayout(L, dy) {
+  if (!dy) return L;
+  const pos = {}, labels = {};
+  for (const id of Object.keys(L.pos)) pos[id] = [L.pos[id][0], L.pos[id][1] - dy];
+  for (const id of Object.keys(L.labels)) labels[id] = { ...L.labels[id], y: L.labels[id].y - dy };
+  return { ...L, pos, labels, center: [L.center[0], L.center[1] - dy], shift: dy };
+}
+
+/**
+ * How far the wheel must slide up so system `id` (its disc, label and threat marks) ends 8 px above a sheet whose top
+ * is at `top` px: 0 when it already does.
+ */
+export function sheetShift(L, id, top) {
+  const [, y] = L.pos[id], lb = L.labels[id];
+  const bottom = Math.max(y + L.r + 14, lb.y + lb.h + (lb.y > y ? 12 : 0));
+  return Math.max(0, Math.ceil(bottom + 8 - top));
 }
 
 /** The system under (x, y), within the hit radius, nearest first; null if none. */
@@ -152,7 +232,12 @@ export function enemySteps2(events = []) {
   const steps = [];
   events.forEach((e, j) => {
     if (e.k === 'drawLevel') { steps.push({ j, text: T.fill(T.MAP_UI2.drawFlicker, { level: e.level }), sys: 'crown', flicker: true }); return; }
-    if (e.k === 'strike') { steps.push({ j, text: T.fill(T.MAP_UI2.strikeStep, { src: SYSTEMS[e.src] ? SYSTEMS[e.src].name : e.src, tgt: SYSTEMS[e.tgt] ? SYSTEMS[e.tgt].name : e.tgt }), sys: e.tgt, flicker: false }); return; }
+    if (e.k === 'strike') {
+      const W = T.MAP_UI2.strikeSteps;
+      const text = T.fill(W[e.outcome] || W.cancelled, { src: SYSTEMS[e.src] ? SYSTEMS[e.src].name : e.src, tgt: SYSTEMS[e.tgt] ? SYSTEMS[e.tgt].name : e.tgt, gar: e.gar | 0 });
+      steps.push({ j, text, sys: e.tgt, flicker: false });
+      return;
+    }
     if (T.NO_RESULT2.includes(e.k)) return;
     const text = T.resultLine2(e);
     if (!text) return;
@@ -195,7 +280,7 @@ const TEMPLATE = `
 <div class="sm2-voices" role="toolbar"></div>
 <div class="sm-body"><div class="sm-mapwrap"><canvas class="sm-canvas" tabindex="0" aria-label="Star map"></canvas>
   <section class="sm-report" hidden></section><button class="sm-reportTab" data-act="report" hidden></button>
-  <div class="sm-caption" data-act="skip" hidden></div></div>
+  <div class="sm-caption" data-act="skip" hidden></div><div class="sm2-note" data-act="note" role="status" hidden></div></div>
   <aside class="sm-card" aria-live="polite"></aside></div>
 <footer class="sm-foot"><div class="sm-advice"></div><button class="tb sm2-ordersBtn" data-act="orders"></button>
   <button class="big sm-standby" data-act="standby"></button></footer>`;
@@ -210,7 +295,7 @@ export class StarMap2 {
     this.el = {
       chips: q('.sm-chips'), voices: q('.sm2-voices'), body: q('.sm-body'), wrap: q('.sm-mapwrap'), canvas: q('.sm-canvas'),
       report: q('.sm-report'), reportTab: q('.sm-reportTab'), caption: q('.sm-caption'), card: q('.sm-card'),
-      advice: q('.sm-advice'), standby: q('.sm-standby'), orders: q('.sm2-ordersBtn'), ends: q('.sm2-ends'),
+      advice: q('.sm-advice'), standby: q('.sm-standby'), orders: q('.sm2-ordersBtn'), ends: q('.sm2-ends'), note: q('.sm2-note'),
     };
     this.g = this.el.canvas.getContext('2d');
     this.views = createViews2();
@@ -260,10 +345,11 @@ export class StarMap2 {
     this.start();
   }
 
-  hide() { this.root.hidden = true; this.running = false; }
+  hide() { this.root.hidden = true; this.running = false; this.hideNote(); }
 
   destroy() {
     this.running = false;
+    clearTimeout(this.noteT);
     this.root.removeEventListener('click', this.onClick);
     window.removeEventListener('keydown', this.onKey);
     window.removeEventListener('resize', this.onResize);
@@ -292,7 +378,10 @@ export class StarMap2 {
     if (e.target === this.el.canvas) {
       if (this.anim) { this.endAnim(); return; }
       const r = this.el.canvas.getBoundingClientRect();
-      const id = this.L ? hitTest(this.L, e.clientX - r.left, e.clientY - r.top) : null;
+      const cx = e.clientX - r.left, cy = e.clientY - r.top;
+      // a system first; then a token or its name tag opens the card of the system it stands at
+      const tok = (this.tokenHits || []).find((b) => cx >= b.x && cx <= b.x + b.w && cy >= b.y && cy <= b.y + b.h);
+      const id = this.L ? hitTest(this.L, cx, cy) || (tok && tok.sys) : null;
       if (id) this.pick(id);
       else if (this.sheet) this.closeSheet();
       return;
@@ -312,7 +401,8 @@ export class StarMap2 {
       case 'standbyGo': return this.h.onOrder && this.h.onOrder({ op: 'standby' });
       case 'close': return this.closeSheet();
       case 'voice': return this.openSheet('voice', t.dataset.who);
-      case 'chip': return t.dataset.k === 'draw' ? this.openSheet('endings') : this.chipNote(t.dataset.k);
+      case 'chip': return t.dataset.k === 'draw' ? this.openSheet('endings') : this.chipNote(t.dataset.k, t.querySelector('.k') ? t.querySelector('.k').textContent : '');
+      case 'note': return this.hideNote();
       case 'item': this.open = this.open === t.dataset.id ? null : t.dataset.id; this.ask = null; return this.renderSheet();
       case 'row': this.open = this.open === t.dataset.id ? null : t.dataset.id; this.ask = null; return this.renderSheet();
       case 'buy': this.ask = { act: { a: 'buy', item: t.dataset.id }, text: t.dataset.confirm }; return this.renderSheet();
@@ -392,10 +482,20 @@ export class StarMap2 {
     return cardView2(this.state, op, card);
   }
 
-  chipNote(k) {
+  /**
+   * A header chip's note (C4 review: on a phone the chips are icons and the footer cut the note at two lines): a note
+   * over the map that wraps, starting with the chip's name and number ("Favour 2"); a tap or 6 s closes it.
+   */
+  chipNote(k, label = '') {
     const n = T.HEADER2.notes && T.HEADER2.notes[k];
-    if (n) this.flash(n);
+    if (!n) return;
+    const el = this.el.note;
+    el.innerHTML = `${label ? `<b>${esc(label)}</b>` : ''}<span>${esc(n)}</span>`;
+    el.hidden = false;
+    clearTimeout(this.noteT);
+    this.noteT = setTimeout(() => this.hideNote(), 6000);
   }
+  hideNote() { clearTimeout(this.noteT); if (this.el.note) this.el.note.hidden = true; }
   flash(text) {
     this.el.advice.textContent = text;
   }
@@ -460,7 +560,7 @@ export class StarMap2 {
     const el = this.el.card;
     const sh = this.sheet;
     el.classList.toggle('open', !!sh);
-    if (!sh) { el.innerHTML = this.overviewHTML(); return; }
+    if (!sh) { el.innerHTML = this.overviewHTML(); this.applyShift(); return; }
     const x = `<button class="sm-x" data-act="close" aria-label="${esc(T.MAP_UI2.close)}">✕</button>`;
     let body = '';
     let foot = '';
@@ -479,6 +579,7 @@ export class StarMap2 {
     if (this.ask) foot = `<div class="sm-confirm"><p>${esc(this.ask.text)}</p><div class="row"><button class="tb" data-act="no">${esc(T.CARD_UI2.no)}</button>`
       + `<button class="big primary" ${this.ask.brief ? 'data-act="brief" data-force="1"' : 'data-act="yes"'}>${esc(this.ask.brief ? T.CARD_UI2.yes : T.MAP_UI2.confirm)}</button></div></div>`;
     el.innerHTML = `<div class="sm-cbody">${body}</div>${foot ? `<div class="sm-cfoot">${foot}</div>` : ''}`;
+    this.applyShift(); // the sheet's height may have changed (a toggle, a confirmation)
   }
 
   /** Desktop with nothing selected: the battles of the turn, one row each (as Chapter 1's overview). */
@@ -603,7 +704,7 @@ export class StarMap2 {
     const rep = !narrow && !this.el.report.hidden ? this.el.report.offsetWidth + 16 : 0;
     const sideW = side && this.sheet ? Math.min(400, w / 2) : 0;
     const key = `${w}x${h}x${dpr}:${narrow}:${rep}:${sideW}`;
-    if (key === this.layoutKey) return;
+    if (key === this.layoutKey) { this.applyShift(); return; }
     this.layoutKey = key;
     if (w !== this.size.w || h !== this.size.h || dpr !== this.size.dpr) {
       this.size = { w, h, dpr };
@@ -614,9 +715,53 @@ export class StarMap2 {
     g.font = `600 ${LABEL_FONT}px system-ui, sans-serif`;
     // the docked card (a phone on its side) covers the right of the canvas: the wheel and its labels keep to the rest
     const pad = { l: 8 + (rep && w - rep > 380 ? rep : 0), r: 8, t: 8, b: 8 };
-    this.L = wheelLayout(w - sideW, h, { measure: (t) => Math.ceil(g.measureText(t).width), pad });
+    this.layoutArgs = [w - sideW, h, { measure: (t) => Math.ceil(g.measureText(t).width), pad }];
+    this.strikeKey = null;
+    this.shiftY = 0;
+    this.placeLabels();
+    this.applyShift();
     this.bg = null;
     this.dirty = true;
+  }
+
+  /**
+   * A phone held upright with a sheet open (C4 review): the bottom sheet covered the selected system while the space
+   * above the wheel stayed empty. The wheel slides up so the selected disc, its label and marks clear the sheet's top
+   * (at most as far as the empty band above it, then further as a pan); back down when the sheet closes.
+   */
+  applyShift() {
+    if (!this.L0) return;
+    const el = this.el, card = el.card;
+    let d = 0;
+    if (this.sel && this.sheet && this.root.classList.contains('sm-narrow') && !this.root.classList.contains('sm-side') && card.classList.contains('open')) {
+      const top = card.offsetTop - el.wrap.offsetTop; // the sheet's top inside the map's box (transforms not counted)
+      d = sheetShift(this.L0, this.sel, top);
+    }
+    if (d === this.shiftY && this.L) return;
+    this.shiftY = d;
+    this.L = shiftLayout(this.L0, d);
+    this.bg = null;
+    this.dirty = true;
+  }
+
+  /** The strikes the layer draws now (hidden during the enemy phase until their announcement plays). */
+  shownStrikes() {
+    const D = this.anim && this.anim.disp;
+    const S = D ? D.state : this.state;
+    if (!S || (D && D.hideStrikes)) return [];
+    return ((S.pending && S.pending.strikes) || []).filter((k) => !k.done).map((k) => [k.src, k.tgt]);
+  }
+
+  /** (Re)place the labels clear of the strikes on screen: once per size and per change of the strikes shown. */
+  placeLabels() {
+    if (!this.layoutArgs) return;
+    const strikes = this.shownStrikes();
+    const key = JSON.stringify(strikes);
+    if (key === this.strikeKey && this.L) return;
+    this.strikeKey = key;
+    const [w, h, o] = this.layoutArgs;
+    this.L0 = wheelLayout(w, h, { ...o, strikes });
+    this.L = shiftLayout(this.L0, this.shiftY || 0);
   }
 
   // ---------------------------------------------------------------- drawing
@@ -624,8 +769,11 @@ export class StarMap2 {
   start() {
     if (this.running || this.root.hidden) return;
     this.running = true;
+    // a generation per loop: a hide() then show() before the old loop's next frame must not leave two loops (C4 review)
+    const gen = this.loopGen = (this.loopGen || 0) + 1;
     let last = 0;
     const loop = (now) => {
+      if (gen !== this.loopGen) return;
       if (!this.running || this.root.hidden) { this.running = false; return; }
       if (now - last >= 33) { last = now; this.frame(now); }
       requestAnimationFrame(loop);
@@ -711,6 +859,7 @@ export class StarMap2 {
     g.clearRect(0, 0, this.layer.width, this.layer.height);
     g.scale(dpr, dpr);
     const D = this.anim && this.anim.disp; // the enemy phase: the state as of the step on screen (displayState2)
+    this.placeLabels();
     const S = D ? D.state : this.state, L = this.L, iv = this.v.intel;
     const P = (id) => L.pos[id];
     // lanes: bright when both ends are yours, dim otherwise; root lanes only once the broods' Compact opens them
@@ -734,12 +883,10 @@ export class StarMap2 {
     // next turn's strikes: arrows with "S"
     for (const k of (D && D.hideStrikes ? [] : S.pending.strikes) || []) {
       if (k.done || !P(k.src) || !P(k.tgt)) continue;
-      const [x0, y0] = P(k.src), [x1, y1] = P(k.tgt);
+      const { seg: [sx, sy, ex, ey], a, lx, ly } = strikeGeom(L.pos, L.r, k.src, k.tgt); // the labels keep clear of both
       g.strokeStyle = '#ff6a50'; g.fillStyle = '#ff6a50'; g.lineWidth = 2.5;
-      const a = Math.atan2(y1 - y0, x1 - x0), ex = x1 - Math.cos(a) * (L.r + 6), ey = y1 - Math.sin(a) * (L.r + 6);
-      g.beginPath(); g.moveTo(x0 + Math.cos(a) * (L.r + 4), y0 + Math.sin(a) * (L.r + 4)); g.lineTo(ex, ey); g.stroke();
+      g.beginPath(); g.moveTo(sx, sy); g.lineTo(ex, ey); g.stroke();
       g.beginPath(); g.moveTo(ex, ey); g.lineTo(ex - Math.cos(a - 0.5) * 8, ey - Math.sin(a - 0.5) * 8); g.lineTo(ex - Math.cos(a + 0.5) * 8, ey - Math.sin(a + 0.5) * 8); g.fill();
-      const [lx, ly] = strikeLabelAt([x0, y0], [x1, y1], 24, L.r); // the label's box is 24 px wide (not the canvas)
       g.font = '700 11px system-ui'; g.textAlign = 'center'; g.textBaseline = 'middle';
       g.fillStyle = '#04070bcc'; g.fillRect(lx - 12, ly - 8, 24, 16); g.fillStyle = '#ffb3a0'; g.fillText(`S${k.S}`, lx, ly);
     }
@@ -773,17 +920,37 @@ export class StarMap2 {
     }
     // tokens: Patience at the Landing (amber while in dock), the Detachment where it stands
     // each beside its disc where no label, disc or lamp is (tokenBox)
+    // and named where there is room (a short name on a small wheel); a tap on one opens its system's card, which lists
+    // them (C4 review)
     const taken = [];
+    const tokens = [];
+    const narrow = L.side < 560;
     if (S.patience.have) {
       const b = tokenBox(L, CAPITALS.P, { prefer: 'right', w, h });
       taken.push(b);
       g.fillStyle = S.patience.dock > 0 ? '#e8862b' : '#9cc9f5'; g.strokeStyle = '#04070b'; g.lineWidth = 1;
       g.beginPath(); g.moveTo(b.x, b.y); g.lineTo(b.x + b.w, b.y + b.h / 2); g.lineTo(b.x, b.y + b.h); g.closePath(); g.fill(); g.stroke();
+      const M = T.MAP_UI2, dock = S.patience.dock > 0;
+      const text = narrow ? T.fill(dock ? M.patienceDockShort : M.patienceShort, { hull: S.patience.hull, turns: S.patience.dock })
+        : T.fill(dock ? M.patienceDock : M.patience, { hull: S.patience.hull, turns: S.patience.dock });
+      tokens.push({ b, sys: CAPITALS.P, text, color: dock ? '#f0a860' : '#b8dcff' });
     }
-    if (S.detachment.have && P(S.detachment.at)) {
+    if (detachmentKnown(S) && P(S.detachment.at)) {
       const b = tokenBox(L, S.detachment.at, { prefer: 'left', taken, w, h });
+      taken.push(b);
       g.fillStyle = '#5aa0e6'; g.strokeStyle = '#fff'; g.lineWidth = 1;
       g.beginPath(); g.rect(b.x + 1.5, b.y + 0.5, 9, 9); g.fill(); g.stroke();
+      tokens.push({ b, sys: S.detachment.at, text: narrow ? T.MAP_UI2.detachmentShort : T.MAP_UI2.detachment, color: '#9cc9f5' });
+    }
+    g.font = '600 10px system-ui, sans-serif'; g.textBaseline = 'middle';
+    this.tokenHits = tokens.map((t) => ({ sys: t.sys, x: t.b.x - 8, y: t.b.y - 8, w: t.b.w + 16, h: t.b.h + 16 }));
+    for (const t of tokens) {
+      const lb = tokenLabelBox(L, t.b, Math.ceil(g.measureText(t.text).width) + 6, { taken, w, h });
+      if (!lb) continue;
+      taken.push(lb);
+      this.tokenHits.push({ sys: t.sys, ...lb });
+      g.fillStyle = '#04070bcc'; g.fillRect(lb.x, lb.y, lb.w, lb.h);
+      g.fillStyle = t.color; g.textAlign = 'left'; g.fillText(t.text, lb.x + 3, lb.y + lb.h / 2 + 0.5);
     }
     // labels
     g.font = `600 ${LABEL_FONT}px system-ui, sans-serif`; g.textAlign = 'left'; g.textBaseline = 'top';

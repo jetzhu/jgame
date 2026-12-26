@@ -1575,7 +1575,7 @@ await step('chapter select (CHAPTER2.md 3.1, C4): without the debug switch Chapt
   if (!(await js(`document.getElementById('chap2').classList.contains('soon') && /Coming soon/.test(document.getElementById('chap2').textContent)`))) throw new Error('Chapter 2 is not Coming soon');
   if (!(await js(vis('cmpNew')))) throw new Error('Chapter 1\'s New campaign is not on the Campaign screen');
   await click('#chap2');
-  await waitFor(`!document.getElementById('toast').hidden && /being built/.test(document.getElementById('toast').textContent)`, 3000, 'the Coming soon toast');
+  await waitFor(`!document.getElementById('toast').hidden && /still being made/.test(document.getElementById('toast').textContent)`, 3000, 'the Coming soon toast');
   if (await js(`!!document.getElementById('c2menu')`)) throw new Error('the Chapter 2 chunk loaded before its release');
   if (await js(`[...document.scripts].some(s => /campaign2/.test(s.src)) || performance.getEntriesByType('resource').some(e => /campaign2-/.test(e.name))`)) throw new Error('the Chapter 2 chunk was downloaded');
 });
@@ -1622,6 +1622,20 @@ await step('touch: Chapter 2 on a phone 360 px (CHAPTER2.md 11.5, #debug&ch2): c
     await js('window.__rift.chapter2Fixture(8)');
     await waitFor(`${SM} && ${SM}.state && ${SM}.state.turn === 8`, 5000, 'the turn 8 fixture');
     await wheelFits('turn 8');
+    // a header chip's note wraps over the map with the chip's name, and a tap closes it (C4 review)
+    await tapEl('#starmap2 .sm2-chip.k-favour');
+    await waitFor(`!document.querySelector('#starmap2 .sm2-note').hidden && /Favour 2/.test(document.querySelector('#starmap2 .sm2-note').textContent) && /keep it\./.test(document.querySelector('#starmap2 .sm2-note').textContent)`, 3000, 'the Favour note');
+    if ((await rectOf('#starmap2 .sm2-note'))[2] > 360) throw new Error('the chip note is wider than the phone');
+    await shot('c2-chipnote-360');
+    await tapEl('#starmap2 .sm2-note');
+    await waitFor(`document.querySelector('#starmap2 .sm2-note').hidden`, 2000, 'the note closed');
+    // a tap on Patience's token opens the Landing's card, which names her hull (C4 review)
+    const tk = await js(`(() => { const m = ${SM}, r = m.el.canvas.getBoundingClientRect(), b = m.tokenHits[0]; return [r.left + b.x + b.w / 2, r.top + b.y + b.h / 2]; })()`);
+    await tap(tk[0], tk[1]);
+    await waitFor(`${SM}.sheet && ${SM}.sheet.id === 'landing' && /Patience is moored here: hull 75 %/.test(document.querySelector('#starmap2 .sm-card').textContent)`, 3000, 'the Landing card with Patience');
+    await sleep(300);
+    await tapEl('#starmap2 .sm-x');
+    await sleep(350); // the sheet slides away (it covers the footer until then)
     // Orders, then the Workshop: a tap opens an item, Buy asks once more with the effect, Confirm buys
     await tapEl('#starmap2 .sm2-ordersBtn');
     await waitFor(`document.querySelector('#starmap2 .sm-card.open .sm2-orow[data-act="workshop"]')`, 3000, 'the Orders sheet');
@@ -1784,6 +1798,7 @@ await step('touch: the Chapter 2 wheel and its sheets at phone landscape 844x390
       await wheelTargets(`${what} target card`);
       await shot(`c2-card-${what}`);
       await tapEl('#starmap2 .sm-x');
+      await sleep(350); // the sheet slides away (it covers the footer until then)
       await tapEl('#starmap2 .sm2-ordersBtn');
       await waitFor(`document.querySelector('#starmap2 .sm-card.open .sm2-orow')`, 3000, 'the Orders sheet');
       await sleep(350);
@@ -1835,6 +1850,81 @@ await step('touch: the Proving saves in Chapter 2\'s own battle key and Continue
     if (await js(`!!localStorage.getItem('rift.campaign2.battle.v1')`)) throw new Error('the Proving\'s save outlived its end');
     await js(`localStorage.removeItem('rift.campaign.battle.v1')`);
   } finally { await phoneDone(); }
+});
+
+await step('the Proving: leaving with Save and exit right after the Command Yard falls is not undone by the drill\'s restart (C4 review; phone landscape, #debug&ch2)', async () => {
+  await chrome.send('Emulation.setDeviceMetricsOverride', { width: 844, height: 390, deviceScaleFactor: 2, mobile: true, screenOrientation: { type: 'landscapePrimary', angle: 90 } });
+  await chrome.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
+  try {
+    await reopen('#debug&ch2');
+    await waitFor('window.__rift && !document.getElementById("home").hidden', 10000, 'home page');
+    await js(`localStorage.removeItem('rift.campaign2.v1'); localStorage.removeItem('rift.campaign2.battle.v1')`);
+    await tapEl('#btnCampaign');
+    await tapEl('#chap2');
+    await waitFor(vis('c2menu'), 8000, 'the Chapter 2 menu');
+    await tapEl('#c2mNew');
+    for (let i = 0; i < 6 && !(await js(`!!document.querySelector('#c2rBody [data-canon="watch"]') || !!document.querySelector('#c2rBody [data-level="standard"]')`)); i++) { await tapEl('#c2rGo'); await sleep(150); }
+    if (await js(`!!document.querySelector('#c2rBody [data-canon="watch"]')`)) await tapEl('#c2rBody [data-canon="watch"]');
+    await tapEl('#c2rBody [data-level="standard"]');
+    await waitFor(vis('c2card'), 3000, 'the opening card');
+    await tapEl('#c2cNext');
+    await waitFor(`window.__rift.S.tut && window.__rift.S.session && window.__rift.S.tut.view`, 15000, 'the Proving');
+    await sleep(1000);
+    // the Command Yard falls: the table schedules its drill restart (2.6 s); the player leaves at once
+    await js(`(() => { const g = window.__rift.S.session.game; const y = g.ents.find(e => e.owner === 0 && e.t === 'f_hub' && !e.dead); window.__rift.simTest.kill(g, y); })()`);
+    await waitFor('window.__rift.S.tut && window.__rift.S.tut.finished', 5000, 'the restart scheduled');
+    await js('window.__rift.S.ui.opts.onMenu()');
+    await sleep(150);
+    await js(`document.getElementById('menuQuit').click()`);
+    await waitFor(`!document.getElementById('home').hidden && !window.__rift.S.session`, 3000, 'home after Save and exit');
+    await sleep(3500);
+    const after = await js(`({ home: ${vis('home')}, session: !!window.__rift.S.session, tut: !!window.__rift.S.tut, hud: !document.getElementById('hud').hidden, save: !!localStorage.getItem('rift.campaign2.v1') })`);
+    if (!after.home || after.session || after.tut || after.hud) throw new Error(`the drill restarted after the player left: ${JSON.stringify(after)}`);
+    if (!after.save) throw new Error('the Chapter 2 campaign save was wiped');
+  } finally { await phoneDone(); }
+});
+
+await step('a Chapter 2 save that Chapter 2 cannot read does not keep Continue (C4 review, #debug&ch2): Continue falls back to Chapter 1 and stays there', async () => {
+  // a Chapter 1 campaign (made by the rules in Node, written as the store writes it), lastChapter 2, and a Chapter 2
+  // entry the title screen's peek accepts but Chapter 2's own load rejects (an empty system map)
+  const { createStore, memoryStorage, KEYS } = await import('../src/campaign/store.js');
+  const { newCampaign, finishTutorial } = await import('../src/campaign/rules.js');
+  const mem = memoryStorage();
+  createStore(mem).save(finishTutorial(newCampaign(11)).state);
+  const c1 = mem.get(KEYS.campaign);
+  await reopen('#debug&ch2');
+  await waitFor('window.__rift && !document.getElementById("home").hidden', 10000, 'home page');
+  const keep = await js(`localStorage.getItem('rift.campaign.v1')`);
+  await js(`(() => { for (const k of ['rift.campaign2.v1', 'rift.campaign2.battle.v1', 'rift.campaign.battle.v1']) localStorage.removeItem(k);
+    localStorage.setItem('rift.campaign.v1', ${JSON.stringify(c1)});
+    const p = JSON.parse(localStorage.getItem('rift.profile.v1') || '{}'); p.lastChapter = 2; localStorage.setItem('rift.profile.v1', JSON.stringify(p));
+    localStorage.setItem('rift.campaign2.v1', JSON.stringify({ v: 1, chapter: 2, turn: 5, seed: 3, phase: 'orders', flags: { act: 2 }, sys: {} })); })()`);
+  await reopen('#debug&ch2');
+  await waitFor('window.__rift && !document.getElementById("home").hidden', 10000, 'home page');
+  await click('#btnCampaign');
+  await waitFor(vis('campaign'), 3000, 'the Campaign screen');
+  if (!(await js(`/Chapter 2/.test(document.getElementById('cmpContinue').textContent)`))) throw new Error('Continue does not pick Chapter 2 (the case under test)');
+  await click('#cmpContinue');
+  await waitFor(`JSON.parse(localStorage.getItem('rift.profile.v1')).lastChapter === 1`, 8000, 'lastChapter back to 1');
+  await waitFor(`!document.getElementById('toast').hidden && /could not be read/.test(document.getElementById('toast').textContent)`, 3000, 'the toast');
+  await reopen('#debug&ch2');
+  await waitFor('window.__rift && !document.getElementById("home").hidden', 10000, 'home page');
+  await click('#btnCampaign');
+  await waitFor(vis('campaign'), 3000, 'the Campaign screen');
+  if (await js(`/Chapter 2/.test(document.getElementById('cmpContinue').textContent)`)) throw new Error('Continue still picks the unreadable Chapter 2 save');
+  await js(`(() => { localStorage.removeItem('rift.campaign2.v1'); const k = ${JSON.stringify(keep)}; if (k) localStorage.setItem('rift.campaign.v1', k); else localStorage.removeItem('rift.campaign.v1'); })()`);
+  await reopen('#debug');
+  await waitFor('window.__rift && !document.getElementById("home").hidden', 10000, 'home page');
+});
+
+await step('Chapter 2 goal marks on the battlefield (C4 review): the guard and the target each get a mark over them (gallery scene "governor")', async () => {
+  await js(`window.__rift.gallery('governor')`);
+  await waitFor(`window.__rift.S.ui && window.__rift.S.ui.renderer && window.__rift.S.ui.renderer.goalStat >= 2`, 5000, 'two goal marks drawn');
+  await shot('c2-goal-marks');
+  await js('window.__rift.S.ui.opts.onMenu && window.__rift.S.ui.opts.onMenu()');
+  await sleep(100);
+  await js(`document.getElementById('menuQuit').click()`);
+  await waitFor(`!document.getElementById('home').hidden`, 3000, 'home');
 });
 
 // ---------------------------------------------------------------- deploy and pack (Deep Tier M5, docs/ADVANCED.md 3.10, 4.4)

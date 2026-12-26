@@ -419,3 +419,23 @@ test('the Voices row sheets: a title, a quote and a stance for each voice; Orune
     for (const t of [...Object.values(V.stance), V.silent || '']) assert.ok(t.length <= 80 && !(who === 'orune' && /\b(she|her)\b/i.test(t)), t);
   }
 });
+
+test('C4 review words: the guard named on the HUD, "Protect this", the defence goal, one pip line, the Endings tick', async () => {
+  const S2 = await import('../src/campaign/ch2/story.js');
+  const { consequenceLine: cl, canonLegacy: canon } = await import('../src/campaign/ch2/legacy.js');
+  const gs = { k: 'wipe', guards: 1, guardsLeft: 1, targets: 0, targetsLeft: 0 };
+  assert.equal(S2.goalHud2(gs, { guardName: 'Command Yard', guardMine: true }).text, 'Destroy every enemy structure · Keep your Command Yard standing');
+  assert.match(S2.goalHud2(gs, { guardName: 'Hive Heart', guardMine: false }).text, /Keep the Hive Heart standing/);
+  assert.match(S2.goalHud2(gs).text, /guarded structure/, 'without a name, the generic line');
+  assert.match(S2.goalRole2('guard', true), /^Protect this/);
+  assert.doesNotMatch(S2.goalRole2('guard', true), /guard/i, 'never "guard" (the Patrol order\'s word)');
+  assert.match(S2.BRIEFS2.defend.goal, /Destroy every enemy structure/, 'the defence briefing states the win condition');
+  // the Well with a restored relay: one capped line, never two "4 pips" lines
+  const L = { ...canon('well'), relay: 'restored' };
+  const ids = cl(L).map((x) => x.id);
+  assert.ok(ids.includes('drinking_restored') && !ids.includes('drinking') && !ids.includes('restored'), ids.join());
+  assert.equal((consequenceText(cl(L)).match(/pips/g) || []).length, 2, 'one line: "8 pips to a level" and the start');
+  const e = S2.endingsLines2({ breaking: { road: 'mutiny', proof: 1, need: 3 }, measure: { closed: false, root: false, facet: false, burlTrust: 0, oruneTrust: 0, drawOk: true, storm: true }, projection: { reach: { 2: 10, 3: 13, 4: 15 } } });
+  assert.match(e.measure, /not sworn to the Board ✓; then win Storm the Crown/);
+  assert.equal(e.projection.split(' and ').length, 2, 'commas, then one "and"');
+});

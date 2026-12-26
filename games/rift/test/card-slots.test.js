@@ -538,6 +538,13 @@ test('Chapter 2 (E1, E5): a Deep Tier slot off the seat\'s roster stays in place
   const adv = cardSlots(g, 0, [pick(g, 'f_worker')[0]], 'adv', null).find((s) => s && s.type === 'f_crane');
   assert.equal(adv.why, 'Crane Hall: not available in this battle');
   assert.ok(adv.roster);
+  // research off the roster: the same lock glyph flag, and the research named (C4 review)
+  const bar = cardSlots(g, 0, pick(g, 'f_armory'), null, null).find((s) => s && s.name === 'Research Long Barrels');
+  assert.ok(bar.disabled);
+  assert.ok(bar.roster, 'research slots carry the lock glyph flag too');
+  assert.equal(bar.why, 'Long Barrels: not available in this battle');
+  const barFree = cardSlots(free, 0, pick(free, 'f_armory'), null, null).find((s) => s && s.name === 'Research Long Barrels');
+  assert.ok(!barFree.roster);
   const gov = cardSlots(g, 0, pick(g, 'x_governor'), null, null);
   assert.deepEqual(filled(gov), [], 'nothing to press on the Governor');
   // with another structure selected too, salvage counts only that one

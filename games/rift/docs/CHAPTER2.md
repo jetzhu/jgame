@@ -1878,8 +1878,8 @@ Ship it as one release after C7 passes. Until then, the chapter card can say "Co
     need, the epilogue panels, the record and medal, and the Chapter 3 hook. Hale shows his full title on every
     Chapter 2 screen (`screenSpeakers2`; `lineHTML`, `renderBriefing` and `renderDebrief` take a speakers table).
   - **In battle:** the HUD goal line and bar under the objective ("Targets left: 1 of 2", "Hold for 9:40", the
-    guard), flashed into a phone's lane when a target or guard falls; the info card of a goal entity says "Your
-    guard" or "Target" (theirs or ours); a roster-locked slot shows the lock and names the unit ("Jackrig: not
+    guard), flashed into a phone's lane when a target or guard falls; the info card of a goal entity says "Protect
+    this" (review fix; was "Your guard") or "Target" (theirs or ours); a roster-locked slot shows the lock and names the unit ("Jackrig: not
     available in this battle"); target units on the minimap at their last-seen position, dimmed (only positions the
     side saw, never tracked through the fog).
   - **Backlog items:** the star map's views (`mapIntel`, `legalOps`, `workshopRows`, the cards) are made once per
@@ -1936,6 +1936,53 @@ Ship it as one release after C7 passes. Until then, the chapter card can say "Co
       Easy vs Hard 106, the 26 Chapter 1 battles (`camp.mjs`), `campaignsim odds '^6\.(3a|4a|5a)$' --seeds 2`:
       **all identical**; sim version `fc5aa060c055`. `npm run shots starmap starmap2`: 10.6 and 2.8 ms a frame
       (chart layers 1.2 and 0.6 ms), within the noise of the runs above.
+  - **Review fixes (2026-12-26; engine review 3 should-fix, play review 2 must-fix and 10 should-fix):**
+    - *The enemy phase says what each strike did* (must-fix): a beaten strike read "A strike from Chalk Sound hits
+      Plumb Station" after the player won its defence. One caption per outcome now (`MAP_UI2.strikeSteps`: beaten,
+      held with the Garrison left, fallen, lost in battle, called off), and the skipped announcement says "No strike
+      next turn".
+    - *Goal marks on the battlefield* (must-fix): the tips and radio say "marked", but only the ~100 px minimap
+      showed it. `render.js` `drawGoalMarks` draws the minimap's shapes (a ring with ticks for a target, a diamond
+      for a guard) as a cached badge (`goalart.js`) above each goal entity, over the fog and above its health bar;
+      a structure also where it is not seen (it never moves, and the briefing names it), a target unit only while
+      seen (the minimap keeps its last-seen spot).
+    - *The Proving's drill restart after leaving* (engine): `TutorialUI` keeps its 2.6 s restart timer and
+      `destroy()` clears it; `runProving` ignores an end from a Proving that is no longer the one running; `quitGame`
+      drops the stale save handle. Kettle Yard had the same race.
+    - *An unreadable Chapter 2 save took Continue over for good* (engine): Continue that picks Chapter 2 and finds
+      its own load rejecting the save sets `lastChapter` back to 1 and resumes Chapter 1 with a toast (or opens the
+      Chapter 2 menu when there is no Chapter 1 campaign); `Campaign2.open()` does the same with no usable save.
+    - *Research locked by the roster* now shows the lock glyph and names the research ("Long Barrels: not available
+      in this battle"), as the build and train slots do (engine).
+    - *Strike arrows under labels:* labels are placed per strike shown (`wheelLayout`'s `strikes`; the shaft and
+      the S box are obstacles, with four corner spots after the sides); the starmap2 test checks every possible
+      strike at every size (5 of 50 at the 322 px card-docked wheel cannot clear First Light's corner; 0 elsewhere).
+    - *Patience and the Detachment named:* each token gets a name tag where there is room ("Patience · 75 %",
+      "Strand"; "75 %" on a small wheel), a tap on a token opens its system's card, and the card lists them
+      ("Patience is moored here: hull 75 %", in dock with turns left, "Strand's Detachment is here" or resting).
+    - *The Detachment waits for its introduction:* its token and Join toggle show only once its report beat played
+      (`column`, `strand_found`, or from turn 7). Display only: the rules, setups and campaignsim2 are unchanged.
+    - *Words:* The Well with a restored relay gives one capped line ("starts 4 pips up, the most a history can
+      give"); pips, proof and The Beacon explained on the picker; the Endings row reads "not sworn to the Board ✓;
+      then win Storm the Crown"; the projection lists with commas; the info card says "Protect this: if it falls,
+      the battle is lost." (never "guard", the Patrol order's word); the HUD names a single guard ("Keep your Command
+      Yard standing"); the defence briefing's goal states the win ("Destroy every enemy structure, and keep your
+      Command Yard standing."); the Coming soon toast "Chapter 2 is still being made. It will arrive complete in a
+      later update."; "Their field units: unknown (fly Recon to see them)."; Easy's help line in plain words.
+    - *Phone screens:* a header chip's note opens over the map where it wraps, starting with the chip's name
+      ("FAVOUR 2"), a tap or 6 s closes it; on a phone held upright the wheel slides up above the bottom sheet so the
+      selected system stays in view (`sheetShift`, back down when it closes); the picker's Suggested badge has a
+      solid light background; the chapter cards are compact on a short screen (max-height 500 px).
+    - *Notes taken:* a generation counter keeps one star-map animation loop; `build.mjs` adds a `modulepreload`
+      link for the shared chunk to `index.html` (one round trip less on a phone's first visit); the load-failed toast
+      says to reload the page. Left as notes (`BACKLOG.md`): the enemy-phase replay of a clamped held strike and of
+      supply cuts is approximate (display only); "buy it in the Workshop" on a roster lock; "Favourable · You 1200 ·
+      Them 2300" without a Why list; the Workshop's Helps line rarely tells items apart; empty bands on wide screens.
+    - Checked: `npm test` 1121 of 1121; the full e2e and `tools/check.sh` (numbers in `ADVANCED.md`'s progress);
+      no file under `src/sim`, `src/client/session.js`, `src/campaign/rules.js` or `map.js` changed, and Easy vs Hard
+      `aimatch --hash` (106 lines), the 26 Chapter 1 battles and `campaignsim odds` are byte-identical to `67dec15`;
+      `npm run shots starmap starmap2` 13.8 and 6.7 ms a frame under today's load (the engine reviewer measured 13.4
+      and 5.6 at `765ede0` on the same machine).
 
 ---
 

@@ -85,12 +85,14 @@ export function consequenceLine(L) {
   const out = [];
   const pips = legacyPips(L);
   if (L.ending === 'watch') out.push({ id: 'open' });
-  if (L.ending === 'well') out.push({ id: 'drinking', pips });
+  // the Well and a restored relay give one capped total: one line for both (C4 review: two lines read as 8 pips)
+  const both = L.ending === 'well' && L.relay === 'restored';
+  if (L.ending === 'well') out.push({ id: both ? 'drinking_restored' : 'drinking', pips });
   if (L.stance === 'war') out.push({ id: 'war', chime: !!L.chime });
   if (L.ending === 'closing') out.push({ id: 'closing' });
   else if (L.stance === 'pact') out.push({ id: 'pact' });
   if (L.ending === 'watch') out.push({ id: 'hale' });
-  if (L.relay === 'restored') out.push({ id: 'restored', pips });
+  if (L.relay === 'restored' && !both) out.push({ id: 'restored', pips });
   if (L.relay === 'shut') out.push({ id: 'proof' });
   if (L.wren === 'fallen') out.push({ id: 'beacon' });
   else if (L.wren === 'besieged') out.push({ id: 'strand_late' });

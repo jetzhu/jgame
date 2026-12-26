@@ -268,7 +268,9 @@ export class Campaign2 {
 
   open() {
     const s = this.load();
-    if (!s) return this.menu();
+    // no usable save (none, or one this build's migrate2 rejects): never leave lastChapter on 2, or every later
+    // Continue would come back here (C4 review)
+    if (!s) { touchChapter(this.profile, 1); return this.menu(); }
     touchChapter(this.profile, 2);
     switch (s.phase) {
       case 'proving': {
@@ -312,7 +314,8 @@ export class Campaign2 {
       session, table: PROVING, restore, storyRestore, resumed,
       briefing: brief.lines, objectives: [brief.goal],
       onSave: () => this.saveProving(),
-      onEnd: (kind) => this.provingEnded(kind),
+      // only while this Proving is the one running (a late end from a left or replaced run is ignored)
+      onEnd: (kind) => { if (this.prov === p) this.provingEnded(kind); },
     });
     p.tut = h.tut;
     p.ui = h.ui;

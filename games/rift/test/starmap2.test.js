@@ -4,7 +4,7 @@
 // draw (computed once per state change). Pure parts only: no DOM.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { wheelLayout, hitTest, stepToward, enemySteps2, displayState2, tokenBox, lampBox, HIT_R, approxWidth } from '../src/client/starmap2.js';
+import { wheelLayout, hitTest, stepToward, enemySteps2, displayState2, tokenBox, lampBox, HIT_R, approxWidth, strikeGeom, segHitsBox } from '../src/client/starmap2.js';
 import { strikeLabelAt } from '../src/client/starmap.js';
 import {
   createViews2, chipsView2, voicesView2, workshopView2, ordersView2, cardView2, infoView2, endingsView2, voiceSheet2,
@@ -12,7 +12,7 @@ import {
 } from '../src/client/campaign2-flow.js';
 import * as R from '../src/campaign/ch2/rules.js';
 import { buildBattle, fixtureState2 } from '../src/campaign/ch2/setup.js';
-import { SYSTEMS, SYSTEM_IDS, LINE, CAPITALS } from '../src/campaign/ch2/map.js';
+import { SYSTEMS, SYSTEM_IDS, LINE, CAPITALS, NEIGHBOURS } from '../src/campaign/ch2/map.js';
 
 // the canvas each screen leaves the wheel (header, Voices row and footer taken off; the iPad's portrait column beside
 // the 360 px card; a phone on its side with the left column and the docked card)
@@ -84,6 +84,24 @@ test('the enemy phase: one caption per step with a line, the lamp flicker on a D
   assert.match(steps[0].text, /Gall Barrow.*Cullet Pit/);
   assert.equal(steps[0].sys, 'cullet');
   assert.ok(steps[1].flicker && /level 1/.test(steps[1].text));
+});
+
+test('the enemy phase says what each strike did: beaten, held, fallen, lost in battle, called off (C4 review)', () => {
+  const at = (outcome, extra = {}) => enemySteps2([{ step: 2, k: 'strike', power: 'T', src: 'chalk', tgt: 'plumb', S: 2, outcome, ...extra }])[0].text;
+  const texts = {
+    beaten: at('beaten'), held: at('held', { gar: 1 }), fallen: at('fallen'), lost: at('lost'), cancelled: at('cancelled'),
+  };
+  for (const [k, t] of Object.entries(texts)) assert.match(t, /Chalk Sound/, `${k} names the source`), assert.match(t, /Plumb Station/, `${k} names the target`);
+  assert.doesNotMatch(texts.beaten, /\b(hits|took|fell)\b/, 'a beaten strike never reads as a hit');
+  assert.match(texts.beaten, /beat off/);
+  assert.match(texts.held, /held.*Garrison 1/);
+  assert.match(texts.fallen, /took/);
+  assert.match(texts.lost, /lost in battle/);
+  assert.match(texts.cancelled, /called off/);
+  assert.equal(new Set(Object.values(texts)).size, 5, 'five different captions');
+  // the skipped announcement is about next turn
+  const sk = enemySteps2([{ step: 4, k: 'skipped', sys: 'plumb' }]);
+  assert.match(sk[0].text, /next turn/);
 });
 
 test('labels clear the relay lamps; Patience and the Detachment sit beside their disc clear of every label, disc and lamp; a strike\'s S label sits by its arrow (C4 completeness)', () => {
@@ -211,7 +229,7 @@ test('the target card: Chapter 2 rows in the order of 10.2 (Patience with hull a
   assert.deepEqual(order, order.slice().sort((a, b) => ['patience', 'join'].indexOf(a) - ['patience', 'join'].indexOf(b)));
   const p = cv.rows.find((r) => r.k === 'patience');
   assert.ok(p && /Hull 75 %/.test(p.note), 'Patience\'s hull on her toggle');
-  assert.equal(cv.fields, 'Fields: not flown.');
+  assert.equal(cv.fields, 'Their field units: unknown (fly Recon to see them).');
   for (const r of cv.rows) if (r.blocked) assert.ok(typeof r.blocked === 'string' && r.blocked.length > 4);
   const low = { ...s, patience: { ...s.patience, hull: 25 } };
   const lp = cardView2(low, op, buildBattle(low, op).card).rows.find((r) => r.k === 'patience');
@@ -234,4 +252,98 @@ test('the system card, the Endings sheet, request pins and the Hearing preview r
   assert.ok(swear.disabled && !swear.cost, 'a disabled button carries its reason, not a cost');
   const refuse = h.buttons.find((b) => b.id === 'refuse');
   assert.ok(!refuse.disabled && /proof/.test(refuse.cost), 'an enabled button says what it costs later');
+});
+
+test('no label sits on a strike\'s arrow or its S box, for every possible strike at every size (C4 review)', () => {
+  const crossings = {};
+  for (const [name, w, h] of SIZES) {
+    crossings[name] = [];
+    for (const tgt of SYSTEM_IDS) {
+      if (tgt === CAPITALS.P) continue;
+      for (const src of NEIGHBOURS[tgt]) {
+        const L = wheelLayout(w, h, { strikes: [[src, tgt]] });
+        const k = strikeGeom(L.pos, L.r, src, tgt);
+        for (const id of SYSTEM_IDS) {
+          const b = L.labels[id];
+          assert.ok(b.x >= 0 && b.y >= 0 && b.x + b.w <= w && b.y + b.h <= h, `${name}: ${id}'s label inside with a strike ${src}->${tgt}`);
+          if (overlap(k.box, b) || segHitsBox(k.seg, b, 1)) crossings[name].push(`${src}->${tgt} over ${id}`);
+        }
+        // the positions never move with a strike (taps and the arrow keys stay where they were)
+        assert.deepEqual(L.pos, wheelLayout(w, h).pos);
+      }
+    }
+  }
+  for (const [name] of SIZES) {
+    // the phone on its side with the card docked leaves a 322 px wheel: First Light's corner cannot always clear an
+    // arrow that runs past it (5 of 50 strikes); every other size is clear
+    const allowed = name === 'phone landscape 844, card open' ? 5 : 0;
+    assert.ok(crossings[name].length <= allowed, `${name}: ${crossings[name].join('; ')}`);
+  }
+});
+
+test('segHitsBox: a segment through, beside and ending short of a box', () => {
+  const b = { x: 10, y: 10, w: 10, h: 10 };
+  assert.ok(segHitsBox([0, 15, 30, 15], b));
+  assert.ok(!segHitsBox([0, 0, 30, 0], b));
+  assert.ok(!segHitsBox([0, 15, 8, 15], b));
+  assert.ok(segHitsBox([0, 15, 9, 15], b, 1));
+  assert.ok(segHitsBox([12, 12, 14, 14], b), 'inside');
+});
+
+test('Strand\'s Detachment waits for its introduction; the Landing\'s card lists Patience and the Detachment (C4 review)', async () => {
+  const C2 = await import('../src/client/campaign2-flow.js');
+  const { newCampaign2 } = await import('../src/campaign/ch2/rules.js');
+  const { canonLegacy } = await import('../src/campaign/ch2/legacy.js');
+  let s = C2.toOrders2(C2.afterProving(newCampaign2(5, { legacy: canonLegacy('watch') }), { won: true }).state);
+  assert.equal(s.turn, 1);
+  assert.ok(s.detachment.have, 'Strand is on the board from turn 1 (Wren saved)');
+  assert.ok(!C2.detachmentKnown(s), 'but not introduced yet');
+  const rows = (st) => Object.entries(C2.createViews2().of(st).cards).flatMap(([sys, { m, card }]) => C2.cardView2(st, { op: m.op, sys }, card).rows.map((r) => r.k));
+  assert.ok(!rows(s).includes('join'), 'no Join toggle before his beat');
+  assert.deepEqual(C2.tokenLines2(s, CAPITALS.P), []);
+  const met = { ...s, seen: { ...s.seen, beats: [...s.seen.beats, 'column'] } };
+  assert.ok(C2.detachmentKnown(met));
+  assert.ok(rows(met).includes('join'), 'the Join toggle once he is introduced');
+  assert.match(C2.tokenLines2(met, CAPITALS.P).join(' '), /Strand's Detachment is here/);
+  const st = fixtureState2({ turn: 8, patience: 1 });
+  st.patience = { ...st.patience, have: true, hull: 80, dock: 0 };
+  const info = C2.infoView2(st, CAPITALS.P, R.mapIntel(st));
+  assert.ok(info.lines.some((l) => /Patience is moored here: hull 80 %/.test(l)), info.lines.join(' | '));
+  assert.ok(info.lines.some((l) => /Strand's Detachment/.test(l)), 'a fixture past turn 7 knows him');
+  st.patience.dock = 2;
+  assert.match(C2.tokenLines2(st, CAPITALS.P)[0], /in dock here: 2 more turns/);
+});
+
+test('the wheel slides up above a phone\'s bottom sheet so the selected system stays in view (C4 review)', async () => {
+  const { shiftLayout, sheetShift } = await import('../src/client/starmap2.js');
+  const L = wheelLayout(360, 570);
+  const top = 300; // a sheet over the lower half
+  for (const id of SYSTEM_IDS) {
+    const d = sheetShift(L, id, top);
+    const S = shiftLayout(L, d);
+    const lb = S.labels[id];
+    assert.ok(S.pos[id][1] + S.r <= top - 8, `${id}: its disc above the sheet`);
+    assert.ok(lb.y + lb.h <= top, `${id}: its label above the sheet`);
+    if (L.pos[id][1] + L.r + 40 < top) assert.equal(d, 0, `${id} is already clear: no slide`);
+    assert.equal(S.pos[id][0], L.pos[id][0]);
+  }
+  assert.equal(shiftLayout(L, 0), L);
+});
+
+test('token name tags stay inside the canvas and clear of every label, disc and lamp', async () => {
+  const { tokenLabelBox } = await import('../src/client/starmap2.js');
+  for (const [name, w, h] of SIZES) {
+    const L = wheelLayout(w, h);
+    const p = tokenBox(L, CAPITALS.P, { prefer: 'right', w, h });
+    const d = tokenBox(L, CAPITALS.P, { prefer: 'left', taken: [p], w, h });
+    const taken = [p, d];
+    for (const tw of [approxWidth('Patience · 100 %', 10) + 6, approxWidth('Strand', 10) + 6]) {
+      const b = tokenLabelBox(L, p, tw, { taken, w, h });
+      if (!b) continue; // no room: the Landing's card lists it
+      taken.push(b);
+      assert.ok(b.x >= 0 && b.y >= 0 && b.x + b.w <= w && b.y + b.h <= h, `${name}: inside`);
+      for (const id of SYSTEM_IDS) assert.ok(!overlap(b, L.labels[id]), `${name}: over ${id}'s label`);
+      assert.ok(!overlap(b, p) && !overlap(b, d), `${name}: clear of the tokens`);
+    }
+  }
 });

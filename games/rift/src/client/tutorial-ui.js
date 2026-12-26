@@ -127,7 +127,9 @@ export class TutorialUI {
     if (out.end === 'restart' && !this.finished) {
       this.finished = true;
       this.clearHighlights();
-      setTimeout(() => this.onEnd('restart', this.tut.result()), 2600);
+      // kept so destroy() can cancel it: a player who leaves (Save and exit) in these 2.6 s must not be pulled back
+      // into a restarted drill (C4 review)
+      this.restartT = setTimeout(() => { this.restartT = 0; if (!this.destroyed) this.onEnd('restart', this.tut.result()); }, 2600);
       return;
     }
     this.view = this.tut.view(ctx);
@@ -376,6 +378,8 @@ export class TutorialUI {
   save() { return this.tut.save(); }
 
   destroy() {
+    this.destroyed = true;
+    if (this.restartT) { clearTimeout(this.restartT); this.restartT = 0; }
     this.finished = true;
     this.clearHighlights();
     this.panel.hidden = true;

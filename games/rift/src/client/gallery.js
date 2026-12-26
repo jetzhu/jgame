@@ -125,7 +125,7 @@ export function gallerySession(scene) {
     s.paused = name !== 'deep';
   } else if (name === 'governor' || name === 'governor-far' || name === 'governor-near') {
     // Chapter 2's objective (docs/CHAPTER2.md 7.1, E5): the Sink Governor in two team colours, one damaged, beside a
-    // Command Yard and a Crane Hall for scale; the blue one is the battle's guard, the other its target (minimap rings)
+    // Command Yard and a Crane Hall for scale; the blue one is the battle's guard, the other its target (goal marks on the map and the minimap)
     let x = 12;
     for (const [t, owner, mode] of [['f_hub', 0, 'done'], ['x_governor', 0, 'done'], ['x_governor', 3, 'hurt'], ['f_crane', 0, 'done']]) {
       const b = _test.spawnBuilding(g, t, owner, x, 28, true);

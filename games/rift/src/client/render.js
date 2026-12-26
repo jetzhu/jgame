@@ -21,6 +21,7 @@ import { isSettled } from '../sim/abilities.js';
 import { input } from './input-mode.js';
 import { seenBy, lyingLow, revealed, shimmerAlpha, RING_MS } from './veilview.js';
 import { shimmerSprite, veilMark, revealRing, blitCentre } from './veilart.js';
+import { goalMark } from './goalart.js';
 export { shade, iconURL, actionIconURL };
 
 // Terrain chunks are built in idle time in PIECE x PIECE tile pieces. A chunk needed on screen before that is shown
@@ -508,6 +509,8 @@ export class Renderer {
     this.routeStat = drawRoutes(ctx, game, { seat: view.seat, sel: view.sel, allies: view.allies, all: !!view.allRoutes, nums: !!view.wpNums, dpr, now, showAll: !!view.showAll, alpha: a, w: W, h: H }, S, Sy);
     // Rift Pulse markers over the fog, only where the side cannot see (there the real thing is drawn)
     this.pulseStat.map = view.showAll ? 0 : this.drawPulse(ctx, view, S, Sy, minX, maxX, minY, maxY, now);
+    // a Chapter 2 battle's goal marks over the fog (goalart.js): no goal, no work
+    this.goalStat = game.goal ? this.drawGoalMarks(ctx, game, all, S, Sy, z, minX, maxX, minY, maxY) : 0;
     this.drawVignette(ctx, W, H);
     for (const g of rings) g.arcs = drawRings(ctx, g.circles, g.style, 'line', g.arcs);
     // the dead zone of a selected weapon with a minimum range (docs/ADVANCED.md 8.4; Deep Tier siege, M6): a dashed
@@ -543,6 +546,46 @@ export class Renderer {
     // expire effects
     this.effects.expire(now);
     this.prebuild(view.cam);
+  }
+
+  /**
+   * A Chapter 2 battle's goal marks (docs/CHAPTER2.md 7.1; C4 review: the tips and radio say "marked", and the minimap
+   * alone is ~100 px on a phone): the minimap's shapes as a cached badge above each goal entity, over the fog. Drawn
+   * where the entity is drawn this frame (yours, or a foe you see); a structure, which never moves, also where it is not
+   * (in the fog, seen or not: the briefing names it, as on the minimap); a target unit out of sight gets none here (the
+   * minimap keeps its last-seen spot). Returns how many were drawn.
+   */
+  drawGoalMarks(ctx, game, all, S, Sy, z, minX, maxX, minY, maxY) {
+    const goal = game.goal;
+    if (this.goalIds !== goal) { this.goalIds = goal; this.goalRole = new Map([...goal.tids.map((id) => [id, false]), ...goal.gids.map((id) => [id, true])]); }
+    const role = this.goalRole;
+    if (!role.size) return 0;
+    const dpr = this.dpr || 1, zu = this.zu || z;
+    const d = Math.max(22 * dpr, Math.min(34 * dpr, z * 0.7));
+    const drawn = new Set();
+    let n = 0;
+    const hgt = Math.max(3, Math.round(z / 9)); // drawBars' bar height
+    const mark = (e, T, x, y, guard) => {
+      // above where drawBars puts the health bar (and a shield bar over it), so the two never overlap
+      const barTop = T.size ? y - (T.size[1] / 2 + 0.5) * z - hgt - 4 : y - (T.air ? z * 0.5 : 0) - (T.radius / TILE) * zu - hgt - 6;
+      const img = goalMark(d, guard);
+      ctx.drawImage(img, Math.round(x - img.width / 2), Math.round(barTop - (T.shields ? hgt + 3 : 0) - img.height - 3 * dpr));
+      n++;
+    };
+    for (const [e, x, y] of all) {
+      const guard = role.get(e.id);
+      if (guard === undefined || e.dead) continue;
+      drawn.add(e.id);
+      mark(e, TYPES[e.t], S(x), Sy(y), guard);
+    }
+    for (const [id, guard] of role) {
+      if (drawn.has(id)) continue;
+      const e = game.byId.get(id);
+      if (!e || e.dead || TYPES[e.t].kind !== 'building') continue;
+      if (e.x < minX || e.x > maxX || e.y < minY || e.y > maxY) continue;
+      mark(e, TYPES[e.t], S(e.x), Sy(e.y), guard);
+    }
+    return n;
   }
 
   /**

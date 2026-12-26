@@ -1598,6 +1598,21 @@ stand. The Chapter 1 golden test (`campaign1-golden`) passes unchanged.
   Normal 161 and Hard 161, Easy vs Hard 106, the 26 Chapter 1 battles, `campaignsim odds '^6\.(3a|4a|5a)$' --seeds 2`
   identical to the `67dec15` export (`cmp`). **`npm test` 1,113 of 1,113; the full e2e 85 of 85 steps passed;
   `tools/check.sh` green.**
+- **Review fixes** (`CHAPTER2.md` 11.6): `starmap2` +7 (one caption per strike outcome and "next turn" on a skipped
+  strike; no label on any possible strike's arrow or S box at the seven sizes, 5 of 50 allowed at the 322 px docked
+  wheel; `segHitsBox`; the Detachment hidden until its beat and the Landing's card listing *Patience* and the
+  Detachment; the wheel's slide above a phone's sheet for every system; token name tags inside and clear),
+  `campaign2-story` +1 (the HUD names a single guard, "Protect this", the defence goal states the win, one pip line
+  for the Well with a restored relay, the Endings tick and its commas), `campaign2-store` +1 (a Chapter 2 save the
+  title screen's peek accepts but Chapter 2 rejects, and Continue back to Chapter 1 after `touchChapter(1)`),
+  `card-slots` (research off the roster: the lock flag and its name). New e2e steps: the Proving's drill restart does
+  not undo Save and exit (the engine reviewer's repro, 844 x 390 touch); an unreadable Chapter 2 save gives Continue
+  back to Chapter 1 and keeps it there; the goal marks drawn over the gallery's `governor` scene
+  (`renderer.goalStat`); in the 360 px step a header chip's note (wraps, names the chip, a tap closes it) and a tap on
+  *Patience*'s token opening the Landing's card. Two existing steps now wait 350 ms after closing a sheet before
+  tapping the footer (the sliding sheet covered it: the one timing failure seen while fixing). Gates rerun: Easy vs
+  Hard `aimatch --hash` 106 lines, the 26 Chapter 1 battles and `campaignsim odds` identical to the `67dec15` export.
+  **`npm test` 1,121 of 1,121; the full e2e 88 of 88 steps passed; `tools/check.sh` green (rift 1,121, the other suites all pass).**
 
 ## Manual checklist (before a release with UI changes)
 

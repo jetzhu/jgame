@@ -347,9 +347,12 @@ export function cardSlots(game, seat, sel, sub, place, ui = null) {
       const U = UPGRADES[up];
       const res = pl.busy[up];
       const lock = researchLock(game, seat, U);
+      // a Chapter 2 seat's roster (E1): research off it keeps its slot, locked with the glyph and named (C4 review)
+      const off = lock === NOT_ROSTER;
       const icon = RESEARCH_ICON[up];
       slots[i] = { label: U.key === 'w' ? '⚔' + U.level : U.key === 'a' ? '⛨' + U.level : '✦', ...(icon ? { iconAction: `up:${icon}` } : {}), hotkey: U.hotkey, name: `Research ${armorName(pl.faction, up)}`, cost: U.cost, time: U.time,
-        disabled: res || !!busy || !!lock, why: res ? govResearchWhy(game, seat, up) || 'Researching…' : busy || lock,
+        disabled: res || !!busy || !!lock, roster: off,
+        why: res ? govResearchWhy(game, seat, up) || 'Researching…' : off ? `${armorName(pl.faction, up)}: ${NOT_ROSTER.charAt(0).toLowerCase()}${NOT_ROSTER.slice(1)}` : busy || lock,
         tipx: U.key === 'w' ? 'Increases the damage of all your units.' : U.key === 'a' ? 'Increases the armor of all your units by 1.' : U.desc || '',
         act: () => ui.send({ t: 'research', id: (same.find((b) => !b.res && !b.salv) || same[0]).id, up }) };
     });

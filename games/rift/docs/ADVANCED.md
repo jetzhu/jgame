@@ -2021,7 +2021,12 @@ host that is several hours per run. Budget 2-4 runs per content milestone.
   Chapter 2 as a lazy esbuild chunk (80 KB gzip on demand; a Chapter 1 player's download fell from 356 to 327 KB).
   No file under `src/sim` or `src/client/session.js` changed (sim version `fc5aa060c055`): Classic, the 26 Chapter 1
   battles and `campaignsim odds` byte-identical to `67dec15`. The vertical-slice review of Act I by touch at 360 px
-  fixed six must-fix points and left one pacing point for C7.
+  fixed six must-fix points and left one pacing point for C7. **C4 review fixes (2026-12-26):** the enemy phase says
+  what each strike did (a beaten strike read as a hit), goal targets and guards carry a mark on the battlefield, the
+  Proving's drill restart no longer undoes Save and exit, an unreadable Chapter 2 save no longer holds Continue,
+  roster-locked research shows the lock, labels clear strike arrows, *Patience* and the Detachment are named (the
+  Detachment after its introduction), chip notes wrap over the map, the wheel slides above a phone's sheet, clearer
+  words (`CHAPTER2.md` 11.6); `npm test` 1,121 of 1,121, the full e2e 88 of 88 steps passed, `tools/check.sh` green (rift 1,121, the other suites all pass).
 - **The Deep Tier plan is complete apart from Chapter 2** of the campaign (`docs/CHAPTER2.md`, which replaces M8).
   Optional later work stays in the last row of the table and `BACKLOG.md`.
 

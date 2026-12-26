@@ -1133,6 +1133,13 @@ on its own 16-system star map, forked from Chapter 1's module shape (`CHAPTER2.m
   profile shared.
 - **Release switch:** `src/client/release.js` `CHAPTER2_OPEN` (false until C7). Closed, the Chapter 2 card says
   "Coming soon" and Continue never picks Chapter 2; `#debug&ch2` or `window.__rift.chapter2()` opens it for that page.
+- `peekCampaign` only looks at a save's outline, so Continue can pick a Chapter 2 save that Chapter 2's own `load()`
+  then rejects: `main.js` `continueChapter2` and `Campaign2.open()` set `lastChapter` back to 1 (and resume Chapter
+  1 when there is one), so a broken entry never holds Continue. `build.mjs` adds a `<link rel="modulepreload">` for
+  each chunk `app.js` imports statically (the shared chunk) to `index.html`; Chapter 2's chunk is not preloaded.
+- **Goal marks in battle:** `render.js` `drawGoalMarks` draws a cached badge (`goalart.js`: a ring with ticks for a
+  target, a diamond for a guard, the minimap's shapes) above each goal entity over the fog, only while `game.goal` is
+  set (Chapter 1 and skirmishes do no work).
 
 ### 5.2 State flow
 

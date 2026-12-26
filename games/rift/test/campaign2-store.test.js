@@ -114,3 +114,20 @@ test('peekCampaign reads each chapter\'s progress without loading its rules, and
   touchChapter(s1, 2);
   assert.equal(s1.loadProfile().lastChapter, 2);
 });
+
+test('a Chapter 2 save the title screen peeks but Chapter 2 cannot load does not take Continue over (C4 review)', () => {
+  const io = memoryStorage();
+  const one = createStore(io);
+  one.save(finishTutorial(newCampaign(11)).state);
+  touchChapter(one, 2);
+  // looks usable to peekCampaign (v, chapter, turn, phase) but migrate2 rejects it (an empty system map)
+  io.set(KEYS2.campaign, JSON.stringify({ v: 1, chapter: 2, turn: 5, seed: 3, phase: 'orders', flags: { act: 2 }, sys: {} }));
+  const pick = () => continueChapter({ lastChapter: one.loadProfile().lastChapter, has: { 1: !!one.load(), 2: !!peekCampaign(io, 2) }, open: { 2: true } });
+  assert.ok(peekCampaign(io, 2));
+  assert.equal(pick().chapter, 2);
+  assert.equal(createStore2(io).load(), null, 'Chapter 2 rejects it when opened');
+  // what main.js continueChapter2 and Campaign2.open() do then: lastChapter back to 1, so Continue resumes Chapter 1
+  touchChapter(one, 1);
+  assert.equal(pick().chapter, 1);
+  assert.ok(one.load(), 'Chapter 1 untouched');
+});

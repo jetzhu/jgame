@@ -11,7 +11,7 @@ export const CHAPTERS_UI = {
   c1: { kicker: 'Chapter 1', name: 'The Cinder Reach', blurb: 'Take the Reach back, one system at a time.' },
   c2: { kicker: 'Chapter 2', name: 'The Deep Draw', blurb: 'Eighteen months on, every vent roared. Follow it down, with Deep Tier units.' },
   soon: 'Coming soon',
-  soonText: 'Chapter 2 is being built. It comes in one piece.',
+  soonText: 'Chapter 2 is still being made. It will arrive complete in a later update.',
   notStarted: 'Not started',
   proving: 'The Proving',
   turn: 'Turn {turn} · Act {act}',
@@ -34,5 +34,6 @@ export const MENU2 = {
   difficulty: 'Difficulty',
   restarted: 'This battle could not be resumed after an update. It starts again from its briefing.',
   loading: 'Loading Chapter 2…',
-  loadFailed: 'Chapter 2 could not be loaded. Check the connection and try again.',
+  loadFailed: 'Chapter 2 could not be loaded. Check the connection, then reload the page and try again.',
+  unreadable: 'This Chapter 2 save could not be read, so Continue goes back to Chapter 1.',
 };

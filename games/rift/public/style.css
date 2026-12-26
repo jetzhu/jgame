@@ -411,6 +411,8 @@ button.chap { cursor: pointer; }
 button.chap:hover { border-color: var(--accent2); }
 .chap.soon { opacity: .7; border-style: dashed; }
 .chap.soon .cn { color: var(--accent2); }
+/* a short screen (a phone on its side): compact cards, so Chapter 1's menu moves down as little as it can */
+@media (max-height: 500px) { .chap { min-height: 44px; padding: 4px 10px; gap: 0; } .chap .ck { font-size: .64rem; } .chap b { font-size: .88rem; } }
 .cmpmenu .levels { display: flex; flex-direction: column; gap: 8px; margin: 8px 0 12px; }
 .cmpmenu .levels .big { text-align: left; }
 .cmpmenu .levels .big small { white-space: normal; line-height: 1.35; }

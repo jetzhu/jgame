@@ -2023,3 +2023,10 @@ Chapter 2's screens follow the rules above; checked by `test/starmap2.test.js` (
   the mouse the chips are 40 px (mouse sizes); the map hint and the enemy-phase caption use words for both inputs.
 - **Tokens and lamps never cover a label:** labels avoid the relay lamps, and *Patience* and the Detachment sit beside
   their disc where no label, disc or lamp is (`tokenBox`).
+- **Review fixes (C4):** labels also keep clear of a strike's arrow and its S box (placed per strike shown); a token
+  carries a name tag where there is room (`tokenLabelBox`, slid inside the canvas) and a tap on it (16 px larger than
+  the token) opens its system's card, which lists it; a header chip's note opens over the map (44 px tall, wraps,
+  starts with the chip's name; a tap or 6 s closes it) instead of the two-line footer; on a phone held upright the
+  wheel slides up above the bottom sheet so the selected disc, label and marks stay in view (`sheetShift`); goal
+  entities carry a mark in battle (not only on the ~100 px minimap); a roster-locked research slot shows the lock
+  and names the research like the build and train slots.

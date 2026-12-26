@@ -33,13 +33,18 @@ const sim = simVersion();
 // its own, without splitting, so it shares no chunk with the game.
 const common = { bundle: true, minify: true, sourcemap: true, format: 'esm', target: ['es2020'], define: { __RIFT_SIM__: JSON.stringify(sim) }, logLevel: 'info' };
 fs.rmSync(out('chunks'), { recursive: true, force: true });
-await build({
+const app = await build({
   ...common,
   entryPoints: { app: path.join(root, 'src/client/main.js') },
   splitting: true,
   chunkNames: 'chunks/[name]-[hash]',
   outdir: path.join(root, 'public'),
+  metafile: true,
 });
+// the chunks app.js imports statically (the shared chunk): preloaded from index.html, so a phone's first visit does not
+// wait for app.js to be parsed before it asks for them (C4 review); Chapter 2's own chunk (a dynamic import) is not
+const appOut = Object.entries(app.metafile.outputs).find(([f, o]) => o.entryPoint && f.endsWith('public/app.js'));
+const preload = appOut ? appOut[1].imports.filter((i) => i.kind === 'import-statement').map((i) => path.relative(path.join(root, 'public'), path.resolve(process.cwd(), i.path)).split(path.sep).join('/')) : [];
 await build({ ...common, entryPoints: { about: path.join(root, 'src/client/about.js') }, outdir: path.join(root, 'public') });
 
 fs.copyFileSync(path.join(repoRoot, 'LICENSE'), out('LICENSE.txt'));
@@ -50,7 +55,12 @@ for (const f of ['app.js', 'about.js', 'style.css', 'starmap.css', 'manifest.jso
 const v = hash.digest('hex').slice(0, 10);
 for (const page of ['index.html', 'about.html']) {
   const file = out(page);
-  fs.writeFileSync(file, fs.readFileSync(file, 'utf8').replace(/(app\.js|about\.js|style\.css|starmap\.css|manifest\.json)(\?v=\w+)?/g, `$1?v=${v}`));
+  let html = fs.readFileSync(file, 'utf8').replace(/(app\.js|about\.js|style\.css|starmap\.css|manifest\.json)(\?v=\w+)?/g, `$1?v=${v}`);
+  if (page === 'index.html') {
+    html = html.replace(/[ \t]*<link rel="modulepreload" href="chunks\/[^"]*">\n/g, '');
+    html = html.replace(/([ \t]*)(<script type="module" src="app\.js)/, (m, ind, tag) => preload.map((f) => `${ind}<link rel="modulepreload" href="${f}">\n`).join('') + ind + tag);
+  }
+  fs.writeFileSync(file, html);
 }
 
 // Complete corresponding source for GPL compliance, linked from about.html.

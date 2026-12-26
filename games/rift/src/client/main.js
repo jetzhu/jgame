@@ -11,7 +11,7 @@ import { autoSummary } from './govview.js';
 import { sfx, isMuted, setMuted, unlockAudio } from './audio.js';
 import { TutorialUI } from './tutorial-ui.js';
 import { tutorialSetup } from '../campaign/tutorial.js';
-import { createStore, browserStorage, peekCampaign, continueChapter } from '../campaign/store.js';
+import { createStore, browserStorage, peekCampaign, continueChapter, touchChapter } from '../campaign/store.js';
 import { BRIEFINGS, UI, LEVEL_TEXT } from '../campaign/story.js';
 import { levelOf } from '../campaign/map.js';
 import { Campaign, CAMPAIGN_SCREENS, confirmBox } from './campaign.js';
@@ -146,6 +146,16 @@ async function openChapter2(fn) {
   if (!chapter2Open()) { toast(CHAPTERS_UI.soonText); return; }
   try { const c = await chapter2(); fn(c); } catch (e) { console.error(e); toast(MENU2.loadFailed); }
 }
+/**
+ * Continue into Chapter 2. The title screen only peeks at its save (peekCampaign); when Chapter 2's own load rejects
+ * it, Continue must not stay stuck on that chapter: lastChapter goes back to 1 and Chapter 1 resumes (or the Chapter
+ * 2 menu opens when there is no Chapter 1 campaign). C4 review.
+ */
+function continueChapter2(c) {
+  if (c.load()) { c.open(); return; }
+  touchChapter(store, 1);
+  if (campaign.load()) { toast(MENU2.unreadable); campaign.open(); } else c.menu();
+}
 /** The battle controller in charge of the pause menu: Chapter 2's while one of its battles runs, else Chapter 1's. */
 const cmpCtl = () => (c2 && (c2.inBattle() || c2.battleDecided()) ? c2 : campaign);
 
@@ -169,7 +179,7 @@ function openCampaign(back) {
   cont.hidden = !pick;
   const label = pick && pick.chapter === 2 ? T2label() : campaign.continueLabel();
   cont.innerHTML = pick ? `${esc(UI.menu.continue)}<small>${esc(label || '')}</small>` : '';
-  cont.onclick = () => { unlockAudio(); if (pick && pick.chapter === 2) openChapter2((c) => c.open()); else campaign.open(); };
+  cont.onclick = () => { unlockAudio(); if (pick && pick.chapter === 2) openChapter2(continueChapter2); else campaign.open(); };
   $('cmpNew').onclick = async () => {
     unlockAudio();
     if (campaign.load() && !(await confirmBox(UI.menu.newConfirm, { yes: UI.menu.newCampaign, danger: true }))) return;
@@ -654,6 +664,7 @@ function quitGame() {
   S.cmpBattle = false;
   if (S.ui) { S.ui.destroy(); S.ui = null; }
   if (S.tut) { S.tut.destroy(); S.tut = null; }
+  S.tutSave = null;
   $('resumeBar').hidden = true;
   const online = S.session && S.session.online;
   S.session = null;

@@ -488,7 +488,7 @@ export function cardView2(state, op, card) {
     rows.push({ k: 'patience', label: C.patience, on: !!op.patience, blocked: p.blocked ? T.reasonLine2('patience', p.blocked) : null, then: band(p),
       note: T.fill(C.patienceHull, { hull: p.hull, risk: T.fill('{level}', { level: (card.risk && card.risk.level) || 'low' }) }) });
   }
-  if (tg.join) rows.push({ k: 'join', label: C.join, on: !!op.join, blocked: tg.join.blocked ? T.reasonLine2('join', tg.join.blocked) : null, then: band(tg.join), note: null });
+  if (tg.join && detachmentKnown(state)) rows.push({ k: 'join', label: C.join, on: !!op.join, blocked: tg.join.blocked ? T.reasonLine2('join', tg.join.blocked) : null, then: band(tg.join), note: null });
   const research = [...(card.you.res || []).map((id) => id), ...(card.you.roster || []).filter((t) => TYPES[t] && TYPES[t].kind === 'unit' && t !== 'f_fitter')]
     .map((id) => { const n = TYPES[id] ? plural(TYPES[id].name, 2) : researchName(id); return T.fill(C.researched, { name: n }); });
   const fields = flownOver(state, card.sys) ? fieldsText(card) : null;
@@ -505,6 +505,25 @@ const RESEARCH_NAMES = { f_barrels: 'Long Barrels', f_anchor: 'Deep Anchors', f_
 const researchName = (id) => { for (const [k, W] of Object.entries(WORKSHOP)) if (W.res === id) return T.WORKSHOP_TEXT2[k].name; return RESEARCH_NAMES[id] || id; };
 
 /** The info card of a system with no legal battle (10.1): owner, intel, relay lamp, site, and the Recon button's reason. */
+/**
+ * Whether the player has met Strand's Detachment (C4 review): it can be on the board from turn 1 (a saved Wren), but
+ * its token and its Join toggle wait for the report beat that introduces it ('column', or 'strand_found' after The
+ * Beacon; always played by the turn his orders open, which also covers a fixture's state). Display only: the rules
+ * allow the join either way.
+ */
+export const detachmentKnown = (state) => !!state.detachment.have
+  && (state.seen.beats.includes('column') || state.seen.beats.includes('strand_found') || state.turn >= R.RULES.detachFrom);
+
+/** Patience's and the Detachment's lines for a system's card (where they stand), [] when neither is there. */
+export function tokenLines2(state, id) {
+  const M = T.MAP_UI2, out = [];
+  const p = state.patience;
+  if (p.have && id === CAPITALS.P) out.push(p.dock > 0 ? T.fill(M.patienceDockHere, { turns: p.dock }) : T.fill(M.patienceHere, { hull: p.hull }));
+  const d = state.detachment;
+  if (detachmentKnown(state) && d.at === id) out.push(d.rest > 0 ? T.fill(M.detachmentRest, { turns: d.rest }) : M.detachmentHere);
+  return out;
+}
+
 export function infoView2(state, id, intel) {
   const M = T.MAP_UI2;
   const v = intel[id];
@@ -515,6 +534,7 @@ export function infoView2(state, id, intel) {
   else if (v.range) lines.push(T.fill(M.range, { lo: v.range[0], hi: v.range[1] }));
   else if (id !== CAPITALS.P && id !== 'crown') lines.push(M.unknown);
   if (LINE.includes(id)) lines.push(v.owner === 'B' ? M.relay.board : v.relay === 'lit' ? M.relay.lit : v.relay === 'dark' ? M.relay.dark : M.relay.none);
+  lines.push(...tokenLines2(state, id));
   const site = T.SITE_TEXT2[S.site] ? T.fill('{site}', { site: S.site }) : '';
   const recon = v.owner !== 'P' && id !== CAPITALS.P ? R.reconBlocked(state, id) : 'yours';
   const fields = v.fields ? fieldsText({ fields: v.fields }) : null;
