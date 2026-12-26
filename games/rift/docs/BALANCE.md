@@ -2006,3 +2006,16 @@ Orders sheet lists Hard or Desperate Take/Raid targets disabled with their reaso
 the numbers above (every policy finishes, the same turns, battles, losses, endings and first purchases). The battle
 rows are unchanged by construction (no `setup.js` number or placement changed; `campaignsim2 battles` above stands,
 scenarioSkipped 0).
+
+**Review fixes (same day):** no number changed. The rules now keep a Take or Raid within the Detachment's reach (next
+to its system or to a system it can march to), refuse one on a system an open request asks you to fight for, and
+refuse a Join where no allied start is left (The Last Draw, both Compacts at the Crown, a host beside Mott or the
+brood), so the stand-in's orders and Joins shift a little. Re-run with `--jobs 2`:
+- `campaignsim2 battles --levels easy,standard,hard --seeds 1,2` (137 s): every row identical to the table above, 42
+  of 57 marks within one band, scenarioSkipped 0.
+- `policy all --canon watch --seeds 1 --level standard` (139 s): every policy finishes. charter 10 turns, 0 lost (the
+  Well); measure 10, 1 lost (the Measure); breaking 11, 8 battles, 0 lost (the Breaking); rush 9 (the Well);
+  conqueror 18 (the Well), as before; charter_breaking 15 turns, 10 battles, 0 lost (was 16 and 13; the Breaking);
+  drifter 13 turns, 13 battles, 3 lost (was 11 and 1; the Well). First purchase Jackrigs in 6 of 7.
+- `policy all --forced` (every canon start): all 21 finish; turns charter 11.0, measure 9.0, breaking 11.0,
+  charter_breaking 15.3 (was 16.0), conqueror 19.0, rush 9.0, drifter 10.3 (was 10.7); Jackrigs first in 18 of 21.

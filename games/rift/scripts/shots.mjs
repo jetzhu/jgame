@@ -3,7 +3,7 @@
 // Scenes: units buildings battle base terrain far fire ash damaged salvage through teams teams-far (default: all; veil,
 // veil-far, veil-live (Lie low: own units dimmed with the eye mark, enemy shimmer, the reveal ring; H1); deep and
 // deep-far (the Deep Tier structures), governor, governor-far, governor-near (Chapter 2's Sink Governor; governor@crown on the crown map's ground), crown,
-// crown-far, crown-live (Chapter 2's crown map: the Sink plaza with the Governor, both sides at its gates; C5), patrol, patrol-far (routes and guard tethers) and autonomy, autonomy-far (Base
+// crown-far, crown-live, crown-fog, crown-fog-far (Chapter 2's crown map: the Sink plaza with the Governor, both sides at its gates; C5; -fog from your seat with the finale's explored plaza), patrol, patrol-far (routes and guard tethers) and autonomy, autonomy-far (Base
 // Autonomy badges), casters, casters-far (Deep Tier casters, statuses, wind-up rings), utility, utility-far, utility-live
 // (Deep Tier utility units in both forms, their effects), siege, siege-far, siege-live (Deep Tier siege units, markers,
 // brambles, a Shaken tower; M6), pinnacles, pinnacles-far, pinnacles-live (Deep Tier pinnacles, their powers; M7) on
@@ -32,9 +32,9 @@ try {
     await sleep(scene === 'battle' || scene === 'far' ? 5000 : scene === 'base' || scene === 'fire' ? 4000 : scene === 'crown-live' ? 3000 : 1200);
     // the first view's terrain is drawn from a quick pass and sharpened over the next frames: wait for it, so the
     // shot shows the final ground and the timing leaves the refinement out
-    // (the veil scenes view as a player, not a spectator: drafts in unexplored ground are never refined, so only the
+    // (the veil and crown-fog scenes view as a player, not a spectator: drafts in unexplored ground are never refined, so only the
     // explored ones are waited for)
-    await waitFor(scene.startsWith('veil') ? `[...window.__rift.S.ui.renderer.drafts.values()].every((d) => !window.__rift.S.ui.vision.exploredAt((d.cx * 32 + 16) * 256, (d.cy * 32 + 16) * 256))` : 'window.__rift.S.ui.renderer.drafts.size === 0', 60000, 'terrain refined');
+    await waitFor(scene.startsWith('veil') || scene.startsWith('crown-fog') ? `[...window.__rift.S.ui.renderer.drafts.values()].every((d) => !window.__rift.S.ui.vision.exploredAt((d.cx * 32 + 16) * 256, (d.cy * 32 + 16) * 256))` : 'window.__rift.S.ui.renderer.drafts.size === 0', 60000, 'terrain refined');
     const ms = await js(`(async () => {
       const r = window.__rift.S.ui.renderer, orig = r.draw.bind(r); let n = 0, t = 0;
       r.draw = (v) => { const a = performance.now(); orig(v); t += performance.now() - a; n++; };

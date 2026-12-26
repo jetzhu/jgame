@@ -803,16 +803,18 @@ arrival; its Take and Raid orders open as the teaching idea of turn 7 (6.4). One
 
 | Order | Target | Result |
 |---|---|---|
-| **Take** | An enemy system next to your supply that is not a relay, Fortress, Citadel or capital. Only if its band is **Favourable** | The system is yours at Garrison 1. Its site works from the following turn |
+| **Take** | An enemy system next to your supply that is not a relay, Fortress, Citadel or capital, within the Detachment's reach: next to its system or to a system it can march to (C6 review). Not a system an open request asks you to fight for (the Hungry Walk's Spindlewood, Plumb Station). Only if its band is **Favourable** | The system is yours at Garrison 1. Its site works from the following turn |
 | **Raid** | The same targets, at band **Even** | For the next battle there (within 3 turns): enemy bank −25 % and one tower fewer |
-| **Join** | This turn's battle target, when it is next to the Detachment's system and the map has 4 or more starts | It fights as the ally seat: Forge, Normal, roster up to tier 2; Barracks, Armory, 6 Riflemen, 2 Fitters, and 1 Jackrig if researched |
+| **Join** | This turn's battle target, when it is next to the Detachment's system, the map has 4 or more starts and an allied start is left once the battle's own allies stand (The Last Draw's Charter Guard takes the only one; both Compacts' hosts fill Storm the Crown; a called host beside Mott or the brood fills a 4-start map) | It fights as the ally seat: Forge, Normal, roster up to tier 2; Barracks, Armory, 6 Riflemen, 2 Fitters, and 1 Jackrig if researched |
 
 **How a Take or Raid resolves:**
 - There is no randomness and no simulated battle. The band comes from `buildBattle` with the militia kit in seat 0
   (its strength term fitted with the other rows), and **the result is printed on the button before you press it**.
-- Hard or Desperate targets are disabled, with the reason shown.
+- Hard or Desperate targets are disabled, with the reason shown; so is a request's system ("Burl asked you to fight
+  here yourself."). A Take of a Thornkin or Lumen system prints its trust cost on the button ("Costs Burl's trust.").
 
-**Rest:** after a Take or a Raid the Detachment rests one turn and cannot Join.
+**Rest:** after a Take or a Raid the Detachment rests one turn and cannot Join: no Join in the turn of the order nor
+in the next one (the Orders row says "No joining this turn; it rests next turn.").
 
 **The token (C6).** The Detachment is a token on the wheel that stands at one of your systems:
 - It arrives at the Landing (turn 1 or 3), or at Quillfen after The Beacon.
@@ -826,7 +828,9 @@ arrival; its Take and Raid orders open as the teaching idea of turn 7 (6.4). One
   in supply (by lanes; the Landing if none), and the enemy phase shows the step.
 - The Orders sheet's row says where it stands ("At Gall Barrow.", resting, or ordered this turn) and lists its orders
   under one heading each (Take, Raid, March, Rest), every one with its result printed (the band; a march's lanes and
-  the battles it could join from there). A system's card shows the orders that act on that system.
+  the battles it could join from there). Rest lists "Rest here" and, elsewhere, only a rest that answers Hale's quiet
+  word (C6 review: every march target twice made 13-15 buttons at 360 px). A system's card shows the orders that act
+  on that system.
 
 **Backfire:** a system taken at Garrison 1 is the lowest Garrison on the map, so it is often the next strike target.
 
@@ -2064,6 +2068,28 @@ Ship it as one release after C7 passes. Until then, the chapter card can say "Co
     to `BALANCE.md` 24. `npm test` 1,140 of 1,140, the full e2e 90 of 90, `tools/check.sh` green; every recorded
     Classic, Chapter 1, `campaignsim odds` and computer-only Deep Tier hash re-run on the final tree: identical to
     `391c14c` (`TEST_PLAN.md`).
+  - **Review fixes (2026-12-26),** after an engine and a play review:
+    - *Rules:* the Detachment cannot Take or Raid a system an open request asks you to fight for (`REQUEST_FIGHT`:
+      a Take of Spindlewood during the Hungry Walk cost Burl's trust twice and left the request pointing at nothing);
+      Take and Raid reach only systems next to its system or to a system it can march to (a Take moved it 4 lanes in
+      one order, a March 2); Join needs a free allied start (`joinBlocked` 'full' for every battle, not only Storm:
+      The Last Draw offered a Join that never fought), so `legalOps`, the card toggle and the march's "can join" agree.
+      The Take/Raid rest is unchanged (no Join that turn nor the next); its text now says so.
+    - *UI and text:* a Take prints its trust cost; a request's system is a disabled Take saying who asked; Rest lists
+      "Rest here" plus the quiet word's rest only (13-15 buttons at 360 px before); "Take and Raid open soon." while the
+      teaching order waits; the Hard/Desperate reason in plain words; group headings name the band; the Why? totals
+      round to 50 like the verdict; cards say "1 tower." and "Strike camp".
+    - *Finales:* both start with the Sink's walled plaza explored (`client.reveal`, display only; the Governor sees 8
+      tiles, so ring, gates and pools were never shown to the player). Shots: `crown-live` plays a 14:00 hold (it ended
+      at 0:01), new `crown-fog` and `crown-fog-far` from your seat. The Governor's sight-glasses are larger.
+    - *Tooling:* `aimatch --map crown --tech deep` no longer crashes in its tier-3 table; `rooms.test` sends `crown`
+      to create, map change and restore.
+    - *Left* (`BACKLOG.md`): the finales' tuning (Storm too easy, The Last Draw's 9:00 first attack on every level,
+      Easy's short pressure) for C7; the pools' violet read as Lumen glass (art, C8); the Storm garrison's do-nothing
+      hold command (harmless by construction); a card with a host and Join both on still launches when the host took
+      the last start; How to play for C8.
+    - *Checked:* `npm test` 1,143 of 1,143; e2e the full run 90 of 90 steps passed (12 min; the 88 older steps unchanged); `tools/check.sh` green (rift 1,143; the other suites 34, 34, 176 and 3); `campaignsim2 battles` identical,
+      every policy finishes played and forced (`BALANCE.md` 24); every recorded hash identical to `391c14c`.
 
 ---
 

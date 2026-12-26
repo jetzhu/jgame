@@ -2042,6 +2042,9 @@ host that is several hours per run. Budget 2-4 runs per content milestone.
   90 steps passed, `tools/check.sh` green. Chapter 2 stays behind the release switch. Completeness pass: Hard or
   Desperate Detachment targets shown disabled with their reason, the "Take and Raid open" line, a joined defence moves
   the token; `npm test` 1,140 of 1,140, `tools/check.sh` green, hashes re-checked identical (`CHAPTER2.md` 11.6).
+  Review fixes: Take and Raid stay within the token's reach and off a request's system, Join needs a free allied
+  start (The Last Draw has none), a Take prints its trust cost, the finales start with the Sink's plaza explored,
+  `aimatch` on `crown` fixed; `npm test` 1,143 of 1,143, e2e the full run 90 of 90 steps passed (12 min; the 88 older steps unchanged), `tools/check.sh` green (rift 1,143; the other suites 34, 34, 176 and 3), hashes identical.
 - **The Deep Tier plan is complete apart from Chapter 2** of the campaign (`docs/CHAPTER2.md`, which replaces M8).
   Optional later work stays in the last row of the table and `BACKLOG.md`.
 

@@ -762,11 +762,17 @@ export function detachReach(state) {
   return Object.fromEntries(SYSTEM_IDS.filter((id) => dist[id] !== undefined).map((id) => [id, dist[id]]));
 }
 
+/** The system an open request asks you to fight for (5.9): the Detachment may not Take or Raid it meanwhile. */
+export const REQUEST_FIGHT = { 'plumb': 'plumb', 'hungry_walk': 'spindle' }; // keys quoted: campaign2-story scans this file for "k: '"
+/** The open request that asks you to fight for `id`, or null. */
+export const requestAt = (state, id) => (state.requests || []).find((r) => REQUEST_FIGHT[r.id] === id) || null;
+
 /**
  * A Detachment order's outcome, printed on the button before it is pressed (5.8): { blocked, band } where band is the
  * threat mark of the target with the militia kit in your seat. Take needs Favourable, Raid Even. Move and Rest go to a
  * system in detachReach (Rest may also stay where it is); they work from the Detachment's arrival, Take and Raid from
- * turn 7 (the teaching order, 6.4).
+ * turn 7 (the teaching order, 6.4). A Take or Raid target lies next to the Detachment's system or next to a system it
+ * can march to ('far' otherwise), and is not a system an open request asks you to fight for ('request').
  */
 export function detachOutcome(state, order, id) {
   const d = state.detachment;
@@ -784,6 +790,9 @@ export function detachOutcome(state, order, id) {
   if (!s || !assailable(state, id) || !inReach(state, supplied(state), id) || id === 'crown') { out.blocked = 'target'; return out; }
   if (LINE.includes(id) || s.F >= 3 || Object.values(CAPITALS).includes(id)) { out.blocked = 'fort'; return out; }
   if (order !== 'take' && order !== 'raid') { out.blocked = 'order'; return out; }
+  const from = [d.at, ...Object.keys(detachReach(state))];
+  if (!neighboursOf(state, id).some((n) => from.includes(n))) { out.blocked = 'far'; return out; }
+  if (requestAt(state, id)) { out.blocked = 'request'; return out; }
   out.band = verdictOf(state, { op: 'assault', sys: id, detach: true }).marks;
   if (out.band >= 3) out.blocked = 'band';
   else if (order === 'take' && out.band !== 1) out.blocked = 'band';

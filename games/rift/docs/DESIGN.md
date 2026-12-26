@@ -1164,7 +1164,13 @@ on its own 16-system star map, forked from Chapter 1's module shape (`CHAPTER2.m
   `detachView2` (memoised in `createViews2`) groups the orders with their printed results (a Hard or Desperate
   target listed disabled with its reason; `early` says when Take and Raid open) for the Orders sheet and
   `detachActs2` for a system's card; `requestsView2` gives each open request its terms (`REQUEST_TERMS`) and Go to
-  target; `whyView2` is the target card's Why? list (Chapter 1's pattern, ally columns from `card.allies`).
+  target; `whyView2` is the target card's Why? list (Chapter 1's pattern, ally columns from `card.allies`, totals
+  rounded to 50 like the verdict). Review fixes: a Take or Raid target must lie next to the token's system or next to
+  a system it can march to (`detachOutcome` 'far') and must not be a system an open request asks you to fight for
+  ('request', `REQUEST_FIGHT`: the Hungry Walk's Spindlewood, Plumb Station); `setup.js` `joinBlocked` also returns
+  'full' when no allied start is left for it once the battle's own allies stand (The Last Draw always; both
+  Compacts at the Crown; a called host beside Mott or the brood), so `legalOps`, the card toggle and the march's
+  "can join" agree. The finales' `client.reveal` explores the Sink's walled plaza at the start (display only).
 - **Goal marks in battle:** `render.js` `drawGoalMarks` draws a cached badge (`goalart.js`: a ring with ticks for a
   target, a diamond for a guard, the minimap's shapes) above each goal entity over the fog, only while `game.goal` is
   set (Chapter 1 and skirmishes do no work).

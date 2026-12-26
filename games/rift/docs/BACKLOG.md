@@ -76,7 +76,19 @@ Open points from M0-M7, H1 and A1-A4:
     (`BATTLES.hold.seat.tune.first`), giving Easy 2 of 2, Standard 2 of 2, Hard 0 of 2. Holding the Guard's units
     or towers at the Sink made the defence worse (it fights better free), so neither ships. C7's refit should give
     Storm a Guard that answers at the Sink (a defend order for its computer, or its start nearer the middle) before
-    the bands are tuned;
+    the bands are tuned. From the C5+C6 reviews: `BATTLES.hold.seat.tune.first` (9:00) applies on every level, but
+    Easy's hold is 10:30, so Easy has about 1:30 of enemy pressure (scale `first` with `goal.sec`, or set it only on
+    Standard and Hard); on Standard an idle player's Governor is untouched until about 9:30, two thirds of the finale
+    without contact (small early probes plus a main wave); Storm's card says Hard while the stand-in wins it 2 of 2
+    on every level (the Guard's computer defending at the Sink);
+  - **left from the C5+C6 reviews (notes):** the four violet plaza pools on `crown` are water tiles the theme draws
+    as "deep flux"; the play review read them as Lumen glass (flux is green on every other map). An art call for C8's
+    polish with the Sink's story text, not a rules matter. The Storm garrison stays held by a do-nothing `pack`
+    script command naming its tag (`sinkGarrison`): harmless by construction, since `game.js` always places kit units
+    in their base form (no mode-only forms), so the pack never un-anchors anything; an explicit `scenario.held` would
+    need a sim change. A card with a called host and Join both on, where the host takes the last allied start, shows
+    Join blocked ('full') but is still accepted and fights without the Detachment (the policies set both; refusing it
+    in `checkOp` would need the client to clear Join when a host is picked);
   - **Hard uses mostly Normal computers** (Hard-level seats only at Apex Command: Amberdeep, the Crown), and Standard
     and Hard rosters differ only by Weapons and Armor III: Hard's AI difference is small (C7, review note);
   - **a script-held caster is often not met**: it never walks, so in a defence it waits on your side of the map (24
@@ -105,6 +117,8 @@ Open points from M0-M7, H1 and A1-A4:
   - `campaignsim2` has no `odds`, cache, `--emit` or `LEVEL_DOC` yet (C7), and its stand-in does not use Recon; it
     marches the Detachment next to the route's next target (or the Crown) and takes a weak system from turn 7 (C6),
     but never raids or rests;
+  - **How to play** has nothing on the Detachment, requests or the `crown` finale yet; add them in C8 when Chapter 2
+    leaves "Coming soon" (C6 play review);
   - ~~all Chapter 2 text is a `[C3]` placeholder~~: written in C3 (`ch2/story.js`, checked by `campaign2-story`);
   - ~~the Workshop sheet's six-row cap~~ (10.4): **done in C4** (done rows fold, the list scrolls past six).
 - **Chapter 2 after C3** (`CHAPTER2.md` 11.6), for C4 (**all done in C4**: the launch merges the briefing, debrief and radio; the Proving runs its table; every sheet reads `ch2/story.js`):

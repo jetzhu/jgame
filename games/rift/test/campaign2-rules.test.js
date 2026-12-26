@@ -324,6 +324,30 @@ test('C6: the Detachment\'s token: marches 2 lanes through your supply, rests, h
   assert.ok(q.events.some((x) => x.k === 'requestDone' && x.id === 'quiet_word'), JSON.stringify(q.events));
 });
 
+test('C6 review: Take and Raid stay within the Detachment\'s reach and leave a request\'s system to you', () => {
+  // a target lies next to its system or next to a system it can march to (a Take moved it 4 lanes in one order)
+  const at = (strandAt) => orders({ turn: 9, hold: ['cullet', 'plumb', 'quill', 'gall', 'chalk'], lit: ['gall'], act: 2, strandAt });
+  assert.equal(detachOutcome(at('cullet'), 'take', 'spindle').blocked, null);
+  assert.equal(detachOutcome(at('chalk'), 'take', 'spindle').blocked, 'far');
+  assert.throws(() => applyFree(at('chalk'), { a: 'detach', order: 'take', sys: 'spindle' }), /far/);
+  for (const strandAt of ['landing', 'quill', 'plumb', 'cullet', 'chalk']) {
+    const s = at(strandAt);
+    const from = [s.detachment.at, ...Object.keys(detachReach(s))];
+    for (const id of SYSTEM_IDS) for (const order of ['take', 'raid']) {
+      if (detachOutcome(s, order, id).blocked === 'far') continue;
+      if (['early', 'target', 'fort'].includes(detachOutcome(s, order, id).blocked)) continue;
+      assert.ok(NEIGHBOURS[id].some((n) => from.includes(n)), `${strandAt}: ${order} ${id}`);
+    }
+  }
+  // Burl's Hungry Walk asks you to fight for Spindlewood: no Take or Raid there while it is open (it cost his trust
+  // twice and left the request pointing at nothing)
+  const hw = { ...at('cullet'), requests: [{ id: 'hungry_walk', until: 11 }] };
+  for (const order of ['take', 'raid']) assert.equal(detachOutcome(hw, order, 'spindle').blocked, 'request', order);
+  assert.throws(() => applyFree(hw, { a: 'detach', order: 'take', sys: 'spindle' }), /request/);
+  assert.ok(legalOps(hw).some((o) => o.op === 'walk' && o.sys === 'spindle'), 'the Walk stays on offer');
+  assert.ok(REASONS2.detach.request && REASONS2.detach.far);
+});
+
 test('requests: deadlines and rewards; survey only with a lit relay', () => {
   let s = { ...fixtureState2({ turn: 3 }), phase: 'report', seen: { beats: ['undertow', 'ring'], tags: [] } };
   const r = reportFor(s, []);

@@ -193,10 +193,10 @@ export class GameUI {
   }
 
   // ------------------------------------------------------------------ campaign
-  initCampaign(opts) {
-    const g = this.game, c = this.client;
-    // reveal: discs [tx, ty, r] marked explored at the start; enemy structures in them are remembered
-    for (const d of Array.isArray(c.reveal) ? c.reveal : []) {
+  /** reveal: discs [tx, ty, r] marked explored (display only, never the sim); enemy structures in them are remembered */
+  revealDiscs(list) {
+    const g = this.game;
+    for (const d of Array.isArray(list) ? list : []) {
       const [cx, cy, r] = d;
       for (let y = cy - r; y <= cy + r; y++)
         for (let x = cx - r; x <= cx + r; x++) {
@@ -208,6 +208,11 @@ export class GameUI {
         if ((e.x / TILE - cx) ** 2 + (e.y / TILE - cy) ** 2 <= r * r) this.vision.memory.set(e.id, { t: e.t, x: e.x, y: e.y, owner: e.owner });
       }
     }
+  }
+
+  initCampaign(opts) {
+    const g = this.game, c = this.client;
+    this.revealDiscs(c.reveal);
     const touch = input.touchUI; // the touch story card and its 12 s hold follow the touch-sized HUD (1.3)
     this.story = createDirector({
       script: c.script || [], seat: c.seat ?? this.seat, seed: g.seed, banks: this.shell.banks, comms: opts.comms || 'all', restore: opts.storyRestore || null,

@@ -41,7 +41,7 @@ import { fileURLToPath } from 'node:url';
 import { createGame, step } from '../src/sim/game.js';
 import * as DATA from '../src/sim/data.js';
 import { hashGame } from '../src/sim/game.js';
-import { getMap, MAP_IDS, MAP_INFO } from '../src/sim/maps.js';
+import { getMap, MAP_IDS, MAP_INFO, mapInfo } from '../src/sim/maps.js';
 
 const args = isMainThread ? process.argv.slice(2) : workerData.args;
 const opt = (name, def) => {
@@ -339,7 +339,8 @@ if (!isMainThread) {
   }
   if (tech === 'deep' && !hashMode) {
     // tier-3 adoption per map size (docs/ADVANCED.md 11.2): Normal and Hard seats in games longer than 12 / 14 minutes
-    const size = (mp) => { const n = Math.max(MAP_INFO[mp].w, MAP_INFO[mp].h); return n <= 64 ? '64x64' : n <= 96 ? '96x96' : '128x128+'; };
+    // mapInfo: the campaign-only maps too (crown)
+    const size = (mp) => { const n = Math.max(mapInfo(mp).w, mapInfo(mp).h); return n <= 64 ? '64x64' : n <= 96 ? '96x96' : '128x128+'; };
     console.log('\ntier-3 adoption (Normal and Hard seats; tier 3 = tier-3 structure finished, W/A III = Weapons III or Armor III done):');
     for (const lvl of ['normal', 'hard']) {
       for (const min of [12, 14]) {

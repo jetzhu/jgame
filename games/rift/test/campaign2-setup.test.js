@@ -17,6 +17,7 @@ import { canonLegacy, CANON_IDS } from '../src/campaign/ch2/legacy.js';
 import { buildBattle as buildBattle1, fixtureState } from '../src/campaign/setup.js';
 import { newCampaign, finishTutorial, legalOps as legalOps1 } from '../src/campaign/rules.js';
 import { ROWS, rowBattle, POLICIES2, playCampaign2 } from '../scripts/campaignsim2.mjs';
+import * as R2 from '../src/campaign/ch2/rules.js';
 
 const LEVELS = ['easy', 'standard', 'hard'];
 
@@ -450,6 +451,28 @@ test('the Fields chips name each type once; the Storm card offers the Detachment
   assert.ok(c.toggles.join && c.toggles.join.blocked === null, 'the Detachment can join Storm the Crown');
   const both = fixtureState2({ turn: 13, hold: ['plumb'], dark: ['gall', 'chalk', 'mirror'], board: 'mutiny', compacts: ['burl', 'orune'] }); both.detachment.at = 'gall';
   assert.equal(buildBattle(both, { op: 'assault', sys: 'crown' }).card.toggles.join.blocked, 'full', 'two Compacts fill the allied seats');
+});
+
+test('C6 review: every Join the rules offer fights (an allied start is left for it); The Last Draw has none', () => {
+  const { legalOps } = R2;
+  let n = 0;
+  const check = (s, what) => {
+    for (const o of legalOps(s)) {
+      if (!o.can || !o.can.join) continue;
+      const b = buildBattle(s, { op: o.op, sys: o.sys, join: true });
+      assert.ok(b.card.allies.some((a) => a.kind === 'detachment'), `${what}: ${o.op} ${o.sys} offers Join but the Detachment has no seat`);
+      assert.equal(b.card.toggles.join.blocked, null, `${what}: ${o.op} ${o.sys}`);
+      n++;
+    }
+  };
+  for (const name of ['charter', 'measure', 'breaking']) playCampaign2(name, 1, { canon: 'watch', level: 'standard', onTurn: (s) => check(s, `${name} t${s.turn}`) });
+  assert.ok(n > 5, `${n} joins checked`);
+  // The Last Draw: the Charter Guard takes the one allied start the second enemy leaves, so no Join even next door
+  const h = { ...fixtureState2({ turn: 12, hold: ['cullet', 'plumb'], lit: ['gall', 'chalk'], board: 'charter', act: 3, strandAt: 'gall' }), phase: 'orders' };
+  const hold = legalOps(h).find((o) => o.op === 'hold');
+  assert.equal(hold.can.join, false);
+  assert.equal(buildBattle(h, { op: 'hold', sys: 'crown' }).card.toggles.join.blocked, 'full');
+  assert.equal(R2.isLegal(h, { op: 'hold', sys: 'crown', join: true }), false);
 });
 
 test('enemy rosters carry their faction\'s Deep Tier research for what they may field, within the act\'s tier', () => {

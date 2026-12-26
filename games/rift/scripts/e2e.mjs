@@ -1803,6 +1803,8 @@ await step('touch: Strand\'s Detachment and a request on a phone 360 px (CHAPTER
     await sleep(200);
     await wheelTargets('360 Detachment orders');
     if (!(await js(`/2 lanes/.test(document.querySelector(${JSON.stringify(DET('move', 'gall'))}).textContent)`))) throw new Error('the march does not say how far');
+    // a Take of a Thornkin system prints its trust cost before it is pressed (C6 review)
+    if (!(await js(`/Costs Burl's trust/.test(document.querySelector(${JSON.stringify(DET('take', 'quill'))}).textContent)`))) throw new Error('the Take does not print its trust cost');
     // a disabled order (a Hard or Desperate target, 5.8) says why
     if (!(await js(`[...document.querySelectorAll('#starmap2 .sm2-it[data-free*="detach"][disabled]')].every((b) => b.querySelector('small.why'))`))) throw new Error('a disabled Detachment order without its reason');
     await shot('c2-detach-orders-360');
@@ -1834,6 +1836,21 @@ await step('touch: Strand\'s Detachment and a request on a phone 360 px (CHAPTER
     await shot('c2-detach-card-360');
     await tapEl(DET('rest', 'gall'));
     await waitFor(`${C2}.state.detachment.at === 'gall' && ${C2}.state.detachment.rest === 1 && !${C2}.state.requests.some((r) => r.id === 'quiet_word')`, 3000, 'resting at Gall Barrow, the quiet word answered');
+    // C6 review: a Take prints its trust cost; Burl's Hungry Walk keeps Spindlewood out of Strand's hands (disabled, saying who asked)
+    if (await js(`!!${SM}.sheet`)) { await tapEl('#starmap2 .sm-x'); await sleep(350); }
+    await js(`window.__rift.chapter2Fixture('detach-walk')`);
+    await waitFor(`${C2}.state.detachment.at === 'cullet' && ${C2}.state.requests.some((r) => r.id === 'hungry_walk') && ${SM}.L`, 8000, 'the Hungry Walk fixture');
+    await sleep(300);
+    if (await js(`!document.querySelector('#starmap2 .sm-report').hidden`)) { await tapEl('#starmap2 [data-act="closeReport"]'); await sleep(300); }
+    await tapEl('#starmap2 .sm2-ordersBtn');
+    await waitFor(`document.querySelector('#starmap2 .sm-card.open .sm2-orow[data-id="detach"]')`, 3000, 'the Orders sheet');
+    await sleep(350);
+    await tapEl('#starmap2 .sm2-orow[data-id="detach"]');
+    await waitFor(`document.querySelector(${JSON.stringify(DET('take', 'spindle'))})`, 3000, 'Spindlewood under Take');
+    await sleep(200);
+    if (!(await js(`(() => { const b = document.querySelector(${JSON.stringify(DET('take', 'spindle'))}); return b.disabled && /Burl asked you to fight here yourself/.test(b.textContent); })()`))) throw new Error('Spindlewood\'s Take is not disabled with the request named');
+    await wheelTargets('360 Detachment orders with a request');
+    await shot('c2-detach-request-360');
   } finally { await phoneDone(); }
 });
 

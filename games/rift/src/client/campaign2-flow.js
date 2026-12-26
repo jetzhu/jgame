@@ -13,8 +13,7 @@ import * as R from '../campaign/ch2/rules.js';
 import { SYSTEMS, SYSTEM_IDS, LINE, RELAY_BADGE, WORKSHOP, KIT, CAPITALS, mapOf, THREAT, LEVELS } from '../campaign/ch2/map.js';
 import * as T from '../campaign/ch2/story.js';
 import { TYPES } from '../sim/data.js';
-import { mapInfo } from '../sim/maps.js';
-import { buildBattle } from '../campaign/ch2/setup.js';
+import { buildBattle, joinBlocked, battleKind, round50 } from '../campaign/ch2/setup.js';
 import { resultOf } from './campaign-flow.js';
 import { modParts } from './starmap.js';
 
@@ -489,11 +488,13 @@ export function detachView2(state) {
   const out = { at, status, blocked: null, items: [] };
   const first = R.detachOutcome(state, 'rest', at);
   if (first.blocked && first.blocked !== 'where') { out.blocked = T.reasonLine2('detach', first.blocked); return out; }
-  // the battles of this turn the Detachment could join from a system (a target there or next door)
-  // (only on maps with room for an ally: 4 or more starts)
-  const targets = [...new Set(R.legalOps(state).filter((o) => BATTLE_OPS2.includes(o.op)).map((o) => o.sys))]
-    .filter((x) => { const m = mapInfo(mapOf(x)); return !!m && m.players >= 4; });
-  const near = (id) => targets.filter((x) => x === id || R.neighboursOf(state, x).includes(id));
+  // the battles of this turn the Detachment could join from a system (a target there or next door), by the rule the
+  // card's Join toggle uses (joinBlocked: 4 or more starts and an allied start left; The Last Draw has none, C6 review)
+  const battles = R.legalOps(state).filter((o) => BATTLE_OPS2.includes(o.op));
+  const near = (id) => {
+    const there = { ...state, detachment: { ...d, at: id } };
+    return [...new Set(battles.filter((o) => !joinBlocked(there, { kind: battleKind(state, o), mapId: mapOf(o.sys), X: o.sys })).map((o) => o.sys))];
+  };
   const takes = [], raids = [];
   let why = null;
   for (const id of SYSTEM_IDS) {
@@ -506,9 +507,18 @@ export function detachView2(state) {
         raids.push({ act: { a: 'detach', order, sys: id }, group: order, sys: id, label: T.fill(O[order], { sys: SYSTEMS[id].name }), note: null, blocked: T.fill(O.tooStrong, { band: word }) });
         continue;
       }
-      if (o.blocked === 'target' || o.blocked === 'fort' || o.blocked === 'band') continue;
+      if (o.blocked === 'target' || o.blocked === 'fort' || o.blocked === 'band' || o.blocked === 'far') continue;
+      // a system an open request asks you to fight for: shown disabled with who asked, once, under Take (C6 review)
+      if (o.blocked === 'request') {
+        if (order === 'take') takes.push({ act: { a: 'detach', order, sys: id }, group: order, sys: id, label: T.fill(O[order], { sys: SYSTEMS[id].name }), note: null, blocked: T.reasonLine2('detach', 'request', { who: T.SPEAKERS2[REQUEST_VOICE[R.requestAt(state, id).id]].name }) });
+        continue;
+      }
       if (o.blocked) { why = why || o.blocked; continue; }
-      const note = `${THREAT.words[o.band - 1] || ''}: ${order === 'take' ? O.takeNote : O.raidNote}`;
+      // a Take of a Thornkin or Lumen system costs that voice's trust (rules.gain): printed before it is pressed
+      const was = state.sys[id].owner;
+      const cost = order === 'take' && (was === 'T' || was === 'L') && state.voices[was === 'T' ? 'burl' : 'orune'].spoke
+        ? ` · ${T.fill(T.CARD_TEXT.trust, { who: T.SPEAKERS2[was === 'T' ? 'burl' : 'orune'].name })}` : '';
+      const note = `${THREAT.words[o.band - 1] || ''}: ${order === 'take' ? O.takeNote : O.raidNote}${cost}`;
       (order === 'take' ? takes : raids).push({ act: { a: 'detach', order, sys: id }, group: order, sys: id, label: T.fill(O[order], { sys: SYSTEMS[id].name }), note, blocked: null });
     }
   }
@@ -519,10 +529,14 @@ export function detachView2(state) {
     const lanes = reach[id] === 1 ? O.lane : T.fill(O.lanes, { n: reach[id] });
     moves.push({ act: { a: 'detach', order: 'move', sys: id }, group: 'move', sys: id, label: T.fill(O.move, { sys: SYSTEMS[id].name }), note: j.length ? `${lanes} · ${T.fill(O.canJoin, { list: j.join(', ') })}` : lanes, blocked: null });
   }
+  // Rest here, plus a Rest elsewhere only where it meets Hale's quiet word (a rest anywhere else is a March and a Rest
+  // here next turn; listing every march target twice made 13-15 buttons at 360 px, C6 review)
   const rests = [];
+  const quietOpen = (state.requests || []).some((r) => r.id === 'quiet_word');
   for (const id of [at, ...Object.keys(reach)]) {
+    const quiet = quietOpen && R.neighboursOf(state, 'ladder').includes(id);
+    if (id !== at && !quiet) continue;
     if (R.detachOutcome(state, 'rest', id).blocked) continue;
-    const quiet = (state.requests || []).some((r) => r.id === 'quiet_word') && R.neighboursOf(state, 'ladder').includes(id);
     rests.push({ act: { a: 'detach', order: 'rest', sys: id }, group: 'rest', sys: id, label: id === at ? O.restHere : T.fill(O.rest, { sys: SYSTEMS[id].name }), note: quiet ? O.quietNote : null, blocked: null });
   }
   out.items = [...takes, ...raids, ...moves, ...rests];
@@ -563,7 +577,7 @@ export function cardView2(state, op, card) {
     .map((id) => { const n = TYPES[id] ? plural(TYPES[id].name, 2) : researchName(id); return T.fill(C.researched, { name: n }); });
   const fields = flownOver(state, card.sys) ? fieldsText(card) : null;
   return {
-    sys: card.sys, name: card.name, kind: card.kind, sub: [fac, card.fort === 'siege' ? C.siegeCamp : card.fort, card.command].filter(Boolean).join(' · '),
+    sys: card.sys, name: card.name, kind: card.kind, sub: [fac, card.fort === 'siege' ? C.siegeCamp : card.fort === 'camp' ? C.strikeCamp : card.fort, card.command].filter(Boolean).join(' · '),
     verdict: { word: card.verdict.word, marks: card.verdict.marks, you: card.verdict.you, them: card.verdict.them, first: T.fill(C.first, { at: card.verdict.first }) },
     reward: T.cardLine(lines.reward), pros: lines.pros.map(T.cardLine), cons: lines.cons.map(T.cardLine), lose: T.cardLine(lines.lose),
     rows, research, fields: fields ? (fields.length ? `${C.fields} ${fields.join(', ')}` : null) : C.notFlown, toggles,
@@ -664,9 +678,10 @@ export function whyView2(card) {
   const nThem = (card.them.seats || [card.them]).length;
   const rows = (pred) => card.why.filter((m) => pred(m.seat)).map((m) => ({ label: W.src[m.src] || m.src, parts: modParts(m) || '-' }));
   return {
-    you: { title: W.you, rows: rows((x) => x === 0), strength: card.you.strength },
-    allies: card.allies.map((a, i) => ({ title: T.allyName(a.kind, a.from), rows: rows((x) => x === 1 + nThem + i), strength: a.strength })),
-    them: { title: W.them, rows: rows((x) => x >= 1 && x <= nThem), strength: card.them.strength },
+    // rounded to 50 like the card's verdict header (C6 review: "Them 4500" over a Why total of 4475)
+    you: { title: W.you, rows: rows((x) => x === 0), strength: round50(card.you.strength) },
+    allies: card.allies.map((a, i) => ({ title: T.allyName(a.kind, a.from), rows: rows((x) => x === 1 + nThem + i), strength: round50(a.strength) })),
+    them: { title: W.them, rows: rows((x) => x >= 1 && x <= nThem), strength: round50(card.them.strength) },
   };
 }
 

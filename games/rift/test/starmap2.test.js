@@ -366,7 +366,7 @@ test('C6: the Detachment in the Orders sheet: where it stands, orders grouped Ta
   for (const g of new Set(groups)) assert.ok(ORDERS2.detachGroups[g], g);
   for (const it of d.items) {
     const out = R.detachOutcome(s, it.act.order, it.act.sys);
-    if (it.blocked) assert.ok(out.blocked === 'band' && out.band >= 3 && it.group === 'raid', it.label);
+    if (it.blocked) assert.ok((out.blocked === 'band' && out.band >= 3 && it.group === 'raid') || (out.blocked === 'request' && it.group === 'take'), it.label);
     else assert.equal(out.blocked, null, it.label);
     assert.equal(it.sys, it.act.sys);
     if (it.group === 'take' || it.group === 'raid') assert.match(it.note, /Favourable|Even/);
@@ -376,7 +376,9 @@ test('C6: the Detachment in the Orders sheet: where it stands, orders grouped Ta
   const row = ordersView2(s, d).rows.find((r) => r.id === 'detach');
   assert.equal(row.status, d.status);
   assert.equal(row.items, d.items);
-  assert.deepEqual(detachActs2(d, 'cullet').map((it) => it.group).sort(), ['move', 'rest']);
+  // Rest elsewhere is listed only where it meets Hale's quiet word (C6 review: every march target twice was 13-15 buttons)
+  assert.deepEqual(detachActs2(d, 'cullet').map((it) => it.group).sort(), ['move']);
+  assert.deepEqual(d.items.filter((it) => it.group === 'rest').map((it) => it.sys), ['landing']);
   assert.deepEqual(detachActs2(d, 'gall'), []);
   // a march names the battles it could join from there (maps of 4 or more starts only)
   const late = { ...fixtureState2({ turn: 13, hold: ['cullet', 'plumb'], dark: ['gall', 'chalk'], board: 'mutiny', strandAt: 'cullet' }), phase: 'orders' };
@@ -415,6 +417,30 @@ test('C6 completeness: a Hard or Desperate target is listed disabled with its re
   const wait = { ...early, turn: 9, flags: { ...early.flags, detachWait: true } };
   assert.equal(detachView2(wait).early, ORDERS2.detachNext);
   assert.equal(detachView2({ ...fixtureState2({ turn: 9, hold: ['cullet', 'plumb'] }), phase: 'orders' }).early, undefined);
+});
+
+test('C6 review: the Orders row prints a Take\'s trust cost, shows a request\'s system disabled, and joins only where a seat is free', () => {
+  const base = (o = {}) => ({ ...fixtureState2({ turn: 9, hold: ['cullet', 'plumb', 'quill', 'gall', 'chalk'], lit: ['gall'], act: 2, strandAt: 'cullet', ...o }), phase: 'orders' });
+  const s = base({ level: 'easy' });
+  const take = detachView2(s).items.find((it) => it.group === 'take' && it.sys === 'spindle');
+  assert.ok(take && !take.blocked && take.note.includes('Costs Burl\'s trust.'), take && take.note);
+  // a Take of a system nobody speaks for, and every Raid, cost no trust
+  for (const it of detachView2(s).items) if (it.group === 'raid') assert.ok(!/trust/.test(it.note || ''), it.label);
+  // Burl's Hungry Walk asks you to fight for Spindlewood: listed under Take, disabled, saying who asked
+  const hw = { ...s, requests: [{ id: 'hungry_walk', until: 11 }] };
+  const items = detachView2(hw).items.filter((it) => it.sys === 'spindle' && (it.group === 'take' || it.group === 'raid'));
+  assert.equal(items.length, 1);
+  assert.equal(items[0].group, 'take');
+  assert.match(items[0].blocked, /Burl/);
+  // a target out of its reach is not listed (Take and Raid act next to its system or next to a march)
+  const far = base({ strandAt: 'chalk' });
+  assert.ok(!detachView2(far).items.some((it) => it.sys === 'spindle'));
+  // a march's "can join" follows the card's Join rule: The Last Draw has no allied start left for it
+  const h = { ...fixtureState2({ turn: 12, hold: ['cullet', 'plumb'], lit: ['gall', 'chalk'], board: 'charter', act: 3 }), phase: 'orders' };
+  for (const it of detachView2(h).items.filter((x) => x.group === 'move')) assert.ok(!it.note.includes(SYSTEMS.crown.name), it.note);
+  // the Take turn's status says it cannot join now or next turn
+  const t = R.applyFree(s, { a: 'detach', order: 'take', sys: 'spindle' }).state;
+  assert.match(detachView2(t).status, /No joining this turn/);
 });
 
 test('C6: requests are cards with ask, deadline, reward, penalty and a Go to target', () => {
@@ -462,8 +488,9 @@ test('C6: the target card\'s Why? list: your kit by modifier, each ally (counted
   const s = { ...fixtureState2({ turn: 13, hold: ['cullet', 'plumb'], dark: ['gall', 'chalk'], board: 'mutiny', strandAt: 'gall' }), phase: 'orders' };
   const card = buildBattle(s, { op: 'assault', sys: 'crown', join: true }).card;
   const w = whyView2(card);
-  assert.equal(w.you.strength, card.you.strength);
-  assert.equal(w.them.strength, card.them.strength);
+  // rounded to 50 like the card's verdict header (C6 review)
+  assert.equal(w.you.strength, card.verdict.you);
+  assert.equal(w.them.strength, card.verdict.them);
   assert.equal(w.allies.length, card.allies.length);
   assert.ok(w.allies.some((a) => a.title === 'Strand\'s Detachment'));
   const n = w.you.rows.length + w.them.rows.length + w.allies.reduce((k, a) => k + a.rows.length, 0);

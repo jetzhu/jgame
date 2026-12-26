@@ -769,10 +769,14 @@ export class Campaign2 {
       },
       /** Strand's Detachment at the Landing with four systems held and Hale's quiet word open (e2e, C6: march, rest,
        *  the request card's Go to). */
-      detachFixture() {
-        const st = fixtureState2({ turn: 9, hold: ['cullet', 'plumb', 'gall', 'chalk'], lit: ['gall'], draw: 1, act: 2 });
+      detachFixture(walk = false) {
+        const st = fixtureState2({ turn: 9, hold: ['cullet', 'plumb', 'gall', 'chalk', ...(walk ? ['quill'] : [])], lit: ['gall'], draw: 1, act: 2 });
         st.voices.burl.spoke = true; st.voices.orune.spoke = true;
         st.requests = [{ id: 'quiet_word', until: 11 }];
+        st.seen.beats.push('idea_detach'); // its orders already taught, so Take and Raid are open (not held a turn)
+        // walk (e2e, C6 review): Quillfen held too, at Cullet Pit with Burl's Hungry Walk open, so Spindlewood's Take
+        // is disabled
+        if (walk) { st.detachment.at = 'cullet'; st.requests.push({ id: 'hungry_walk', until: 11 }); }
         this.fixture(st);
       },
       /** The Hearing due with the Root Compact signed (e2e: Swear and Plead disabled, each with its reason). */

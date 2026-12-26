@@ -37,11 +37,12 @@ const at = (t) => t * TILE + TILE / 2;
  *  one enemy Lancer seen; veil-live walks a second Fitter (its Survey Lamp) up to the shimmer, which turns into
  *  units with the dashed reveal ring);
  *  crown, crown-far and crown-live (Chapter 2's `crown` map: the Sink plaza with the Governor, both sides at its gates,
- *  docs/CHAPTER2.md 7.2, C5); governor@crown (and -far, -near) shows the Governor scenes on the crown map's ground */
+ *  docs/CHAPTER2.md 7.2, C5); crown-fog and crown-fog-far (the same from your seat, with the fog and the plaza explored
+ *  as a finale starts); governor@crown (and -far, -near) shows the Governor scenes on the crown map's ground */
 export function gallerySession(scene) {
   const [name, mapArg] = scene.split('@');
   if (name === 'game8' || name === 'game8-far' || name === 'game8-classic') return game8(name === 'game8-far', mapArg, name === 'game8-classic');
-  if (name === 'crown' || name === 'crown-far' || name === 'crown-live') return crownScene(name);
+  if (name === 'crown' || name === 'crown-far' || name === 'crown-live' || name === 'crown-fog' || name === 'crown-fog-far') return crownScene(name);
   const teams = name === 'teams' || name === 'teams-far';
   const veil = name.startsWith('veil');
   const setup = {
@@ -469,7 +470,8 @@ function crownScene(name) {
     { name: 'Commander', faction: 'forge', team: 0, color: C2.you, ai: null }, { name: 'Charter Guard', faction: 'forge', team: 0, color: C2.guard, ai: null },
     { name: 'The broods', faction: 'thorn', team: 1, color: C2.thorn, ai: null }, { name: 'The First Facet', faction: 'lumen', team: 1, color: C2.lumen, ai: null },
   ] };
-  const s = new LocalSession(setup, -1);
+  const fog = name.startsWith('crown-fog'), far = name.endsWith('-far');
+  const s = new LocalSession(setup, fog ? 0 : -1);
   const g = s.game;
   const c = g.map.w / 2;
   const gov = _test.spawnBuilding(g, 'x_governor', 0, c - 2, c - 2, true);
@@ -481,11 +483,13 @@ function crownScene(name) {
   const foes = [...put('t_skitter', 2, c - 2, c + 14, 6), ...put('t_spitter', 2, c + 2, c + 17, 2, 2), ...put('t_grafter', 2, c - 1, c + 18, 1),
     ...put('l_warden', 3, c - 17, c - 1, 3, 1), ...put('l_cantor', 3, c - 19, c + 1, 1)];
   _test.recount(g);
-  g.goal = { k: 'destroy', seat: 0, team: 0, at: 0, tids: [], gids: [gov.id] };
+  // The Last Draw's goal: hold the Governor 14:00 (a destroy goal with no targets ended crown-live at once, C6 review)
+  g.goal = { k: 'survive', seat: 0, team: 0, at: 14 * 60 * 20, tids: [], gids: [gov.id] };
   if (name === 'crown-live') {
     for (const seat of [2, 3]) { const ids = foes.filter((e) => e.owner === seat).map((e) => e.id); applyCommand(g, seat, { t: 'attack', ids, x: at(c), y: at(c) }); }
   } else { hold(foes); s.paused = true; }
-  return { session: s, view: { x: at(c), y: at(c - (name === 'crown-far' ? 0 : 1)), zoom: name === 'crown-far' ? 14 : 30 } };
+  // the fogged views explore the plaza as ch2/setup.js's finale `client.reveal` does
+  return { session: s, view: { x: at(c), y: at(c - (far ? 0 : 1)), zoom: far ? 14 : 30, ...(fog ? { reveal: [[c, c, 23]] } : {}) } };
 }
 
 /** game8: eight hard computers (factions in turn, every player colour) on an 8-player map build up for four minutes

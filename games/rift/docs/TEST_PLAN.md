@@ -1658,6 +1658,25 @@ stand. The Chapter 1 golden test (`campaign1-golden`) passes unchanged.
   `CHAPTER2.md` 11.6). Hashes re-run on the final tree against the `391c14c` export: Classic Normal 161, Hard 161,
   Easy vs Hard 106, 8-seat 4, the 26 Chapter 1 battles, `campaignsim odds` 8, Deep Tier Normal 161 and Hard 161,
   all byte-identical; sim version `9e4bee86aeb5`.
+- **Review fixes (same day):** `campaign2-rules` +1 (Take and Raid only next to the token's system or a system it can
+  march to; never on Spindlewood while the Hungry Walk is open, the Walk still offered), `campaign2-setup` +1 (on
+  three played policy routes every Join the rules offer gets a Detachment seat and an unblocked card toggle; The Last
+  Draw offers none: `can.join` false, the toggle 'full', the op with Join illegal), `starmap2` +1 (a Take's trust
+  cost on its button, a request's system disabled under Take with who asked, a far target not listed, no "can join
+  The Blind Crown" in The Last Draw's march notes, the Take turn's "No joining this turn"), `rooms` (create and map
+  change with `crown` give `bad-map`; a stored header on `crown` is dropped at restore); the Detachment's Rest list
+  and the Why? totals (rounded to 50) updated in `starmap2`. The 360 px Detachment e2e step adds the trust line and
+  the `detach-walk` fixture (the disabled Spindlewood Take with its reason, 44 px targets); the fixture now has its
+  orders taught, so the step sees Take and Raid (before, `flags.detachWait` hid them and the disabled-reason check
+  ran on nothing). **`npm test` 1,143 of 1,143.** e2e: the full run 90 of 90 steps passed (12 min; the 88 older steps unchanged). `tools/check.sh`: green (rift 1,143; the other suites 34, 34, 176 and 3).
+  Hashes re-run on the final tree against the `391c14c` export: Classic Normal 161, Hard 161, Easy vs Hard 106,
+  8-seat 4, the 26 Chapter 1 battles, `campaignsim odds` 8, Deep Tier Normal 161 and Hard 161, all byte-identical.
+  `aimatch --map crown --tech deep` (4 players, seeds 1-2) now finishes its tables (it crashed on `MAP_INFO[mp]`).
+  Renderer (`npm run shots ... crown crown-far crown-live crown-fog crown-fog-far governor governor@crown`): crown
+  0.47 ms a frame, crown-far 0.81, crown-live 0.74 (it now plays: the scene's goal is a 14:00 hold, it used to end at
+  0:01), crown-fog 0.35, crown-fog-far 0.56 (your seat's fog with the finale's explored plaza), governor 0.47,
+  governor@crown 0.46. Both finales started in the browser (desktop): the plaza, ring, gates and pools show from the
+  first second at normal and far zoom; in Storm the Guard's tower ring and the Governor show as remembered structures.
 
 ## Manual checklist (before a release with UI changes)
 

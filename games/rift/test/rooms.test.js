@@ -99,6 +99,8 @@ test('create: host in seat 0, seat count from the map, short URL-safe id', () =>
   const a = h.conn('Alice');
   a.send({ t: 'create', map: 'nowhere' });
   assert.equal(a.last('error').code, 'bad-map');
+  a.send({ t: 'create', map: 'crown' }); // campaign-only (Chapter 2), never in a room
+  assert.equal(a.last('error').code, 'bad-map');
   a.send({ t: 'create', map: 'winds', public: true, name: 'Fun' });
   const r = a.room();
   assert.match(r.id, /^[A-HJKMNP-Z2-9]{5}$/);
@@ -221,6 +223,8 @@ test('map change resizes the seats and keeps the players', () => {
   b.send({ t: 'map', map: 'winds' });
   assert.equal(err(b), 'not-allowed');
   a.send({ t: 'map', map: 'mars' });
+  assert.equal(err(a), 'bad-map');
+  a.send({ t: 'map', map: 'crown' });
   assert.equal(err(a), 'bad-map');
   a.send({ t: 'map', map: 'winds' });
   assert.equal(a.room().map, 'winds');
@@ -1329,6 +1333,12 @@ test('persistence: start-up prunes files older than 24 h, logs without a header 
   fs.writeFileSync(path.join(dir, 'ORPHAN.log'), '[0]\n');
   fs.writeFileSync(path.join(dir, 'X.json.tmp'), '{}');
   fs.writeFileSync(path.join(dir, 'BADV.json'), JSON.stringify({ id: 'BADV', v: 99 }));
+  // a stored game on the campaign-only map (Chapter 2's crown, never in a room): dropped like a broken header
+  const crown = JSON.parse(fs.readFileSync(path.join(g.dir, `${g.id}.json`), 'utf8'));
+  Object.assign(crown, { id: 'CROWN', map: 'crown' });
+  crown.setup.map = 'crown';
+  fs.writeFileSync(path.join(dir, 'CROWN.json'), JSON.stringify(crown));
+  fs.copyFileSync(path.join(g.dir, `${g.id}.log`), path.join(dir, 'CROWN.log'));
   const hub = new RoomHub({ send: () => {}, now: g.h.now, store: new RoomStore(dir, { now: g.h.now }) });
   assert.deepEqual([...hub.rooms.keys()], ['FRESH']);
   assert.deepEqual(fs.readdirSync(dir).sort(), ['FRESH.json', 'FRESH.log']);

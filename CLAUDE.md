@@ -207,7 +207,8 @@ systemd unit, a `services.txt` line with a health URL, a Caddy `handle_path` rou
   the finale's `crown`) stays out of `MAP_IDS`/`MAP_INFO` (menus, `rooms.js`): read any map's info with `mapInfo(id)`.
   Adding a map changes the sim version but must leave every existing map's hashes as recorded. Strand's Detachment is
   a token (`detachment.at`, `detachReach`, `detachFallBack` in `ch2/rules.js`); its views (`detachView2`,
-  `requestsView2`) are memoised per state in `createViews2`, never built per frame.
+  `requestsView2`) are memoised per state in `createViews2`, never built per frame. Every "can it" answer comes from
+  the rules (`detachOutcome`, `joinBlocked`, the latter including a free allied start), never recomputed in a view.
 - Chapter 2's text (briefings, radio, beats with legacy variants, debriefs, reports, the Hearing, endings, tips'
   words) lives only in **`src/campaign/ch2/story.js`**; `campaign2-story` checks lengths, speakers, every legacy
   variant (`DOMAINS`), Burl's "i" (and "we" only in the Measure's lines) and Orune never "she". A briefing names an

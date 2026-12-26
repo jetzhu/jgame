@@ -793,25 +793,36 @@ function alliesOf(state, ctx) {
     if (state.voices.burl.compact) list.push('burl');
     if (state.voices.orune.compact) list.push('orune');
     if (!state.voices.burl.compact && !state.voices.orune.compact) list.push('militia');
-    if (ctx.op.join && joinReady(state, ctx)) list.push('detachment');
+    if (ctx.op.join && !joinBase(state, ctx)) list.push('detachment');
   } else {
     if (host) list.push(host);
-    if (ctx.op.join && joinReady(state, ctx) && !list.includes('detachment')) list.push('detachment');
+    if (ctx.op.join && !joinBase(state, ctx) && !list.includes('detachment')) list.push('detachment');
   }
   return list.slice(0, Math.min(2, max));
 }
-/**
- * The Detachment can join this battle (5.8): with you, not resting, on a map of four or more starts, and the target is
- * its own system or next to it (the token at `detachment.at`, which you march, C6). Returns the reason it cannot, or
- * null, with `joinBlocked`; joinReady is the boolean.
- */
-export function joinBlocked(state, ctx) {
+/** joinBlocked without the free-seat check (alliesOf uses it, so the two never call each other) */
+function joinBase(state, ctx) {
   const d = state.detachment;
   if (!d || !d.have || ctx.kind === 'proving') return 'none';
   if ((d.rest | 0) > 0) return 'rest';
   if (mapInfo(ctx.mapId).players < 4) return 'starts';
   const X = ctx.X || (ctx.kind === 'hold' || ctx.kind === 'storm' ? 'crown' : null);
   if (X && d.at && X !== d.at && !neighboursOf(state, X).includes(d.at)) return 'far';
+  return null;
+}
+/**
+ * The Detachment can join this battle (5.8): with you, not resting, on a map of four or more starts, the target is
+ * its own system or next to it (the token at `detachment.at`, which you march, C6), and an allied start is left for it
+ * once the battle's own allies stand ('full': The Last Draw's Charter Guard takes the only one; both Compacts' hosts
+ * at the Crown; a called host beside Mott or the brood). ctx: { kind, mapId, X, table?, op? } (legalOps passes the
+ * operation without a host; the card passes its toggles). Returns the reason it cannot, or null; joinReady is the
+ * boolean.
+ */
+export function joinBlocked(state, ctx) {
+  const why = joinBase(state, ctx);
+  if (why) return why;
+  const table = ctx.table || startTable(ctx.mapId, mapInfo(ctx.mapId).players);
+  if (!alliesOf(state, { ...ctx, table, op: { ...(ctx.op || {}), join: true } }).includes('detachment')) return 'full';
   return null;
 }
 export const joinReady = (state, ctx) => !joinBlocked(state, ctx);
@@ -914,6 +925,8 @@ function scenarioGoal(a) {
 }
 
 const SINK_TAG = 'sink';
+/** the radius explored at a finale's start: the `crown` map's black rock ring round the Sink (maps.js) */
+const SINK_SEEN = 23;
 /**
  * The Sink's garrison (C5): every untagged unit entry of `kit` stands at the Sink (inside the tower ring, by the four
  * gates in turn), holding, tagged SINK_TAG; the script then names the tag (a harmless pack: none of them is deployed),
@@ -1030,6 +1043,9 @@ export function buildBattle(state, op) {
     ending: (state.legacy && state.legacy.ending) || 'watch', // the battle shell's Hale title (2.2, campaign/shell.js)
   };
   if (ctx.DL.speed !== 1) client.speed = ctx.DL.speed;
+  // the finales: the Sink's walled plaza starts explored (display only, play.js; the Governor sees 8 tiles, the plaza
+  // is 18.5 wide and its rock ring 23, so the player never saw the ground it fights for, C6 review)
+  if (kind === 'hold' || kind === 'storm') { const m = getMap(a.mapId); client.reveal = [[m.w >> 1, m.h >> 1, SINK_SEEN]]; }
   const mott = a.allies.find((x) => x.kind === 'mott');
   if (mott) client.keep = mott.seat;
   const scenario = { seats, client, noGov: true };
@@ -1136,8 +1152,7 @@ function toggles(state, op, a) {
   if (state.patience && state.patience.have) out.patience = { on: !!op.patience, blocked: op.patience ? null : pb, hull: state.patience.hull, ...(op.patience || !pb ? verdictOf(state, flip('patience', !op.patience)) : {}) };
   if (state.detachment && state.detachment.have) {
     // at the Crown it joins beside the Compacts' hosts up to two allied seats ('full' when both Compacts fight)
-    let why = joinBlocked(state, a.ctx);
-    if (!why && a.kind === 'storm' && !alliesOf(state, { ...a.ctx, op: { ...op, join: true } }).includes('detachment')) why = 'full';
+    const why = joinBlocked(state, a.ctx);
     out.join = { on: !!op.join, blocked: why, ...(why ? {} : verdictOf(state, flip('join', !op.join))) };
   }
   for (const who of ['burl', 'orune']) {

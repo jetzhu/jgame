@@ -2056,3 +2056,12 @@ and a request on a phone 360 px" and "Strand's Detachment by mouse at desktop si
   Favourable, Raid Even).", 5.8), on the Orders sheet and on that system's card; before Take and Raid open, the
   Detachment row carries a line saying when ("Take and Raid open on turn 7." or "...next turn." while the teaching
   order holds them a turn). The e2e step checks that every disabled Detachment order carries its reason.
+- **Review fixes (C6):** the Hard or Desperate reason now reads "Hard: too strong for Strand. Take needs Favourable
+  odds, Raid needs Even." and the group headings say which band each order takes ("Take: a Favourable target (it
+  holds the system; no joining this turn or next)"). A system an open request asks you to fight for is a disabled
+  Take with who asked ("Burl asked you to fight here yourself."); a Take of a Thornkin or Lumen system prints its
+  trust cost on its second line ("Favourable: yours at Garrison 1 · Costs Burl's trust."). Rest lists "Rest here"
+  and, elsewhere, only a rest that answers Hale's quiet word: at 360 px the section had 13-15 buttons, every march
+  target repeated as a Rest. "Take and Raid open soon." replaces "...next turn." while the teaching order holds them.
+  The 360 px e2e step loads the `detach-walk` fixture (Cullet Pit, the Hungry Walk open) and checks the disabled
+  Spindlewood Take and its reason, the trust line on Take Quillfen, and the 44 px targets again.
