@@ -1218,7 +1218,7 @@ function openQuiet(s, events) {
 export function reportFor(state, events = []) {
   if (state.report && state.report.turn === state.turn) {
     const r = state.report;
-    return { state: clone(state), beat: r.beat, status: clone(r.status), more: clone(r.more), opened: clone(r.opened || []), acts: clone(r.acts || []), teach: clone(r.teach || []), ideas: clone(r.ideas || []) };
+    return { state: clone(state), beat: r.beat, status: clone(r.status), more: clone(r.more), opened: clone(r.opened || []), acts: clone(r.acts || []), teach: clone(r.teach || []), ideas: clone(r.ideas || []), ...(r.also ? { also: clone(r.also) } : {}) };
   }
   const s = clone(state);
   const opened = [];
@@ -1241,7 +1241,9 @@ export function reportFor(state, events = []) {
   if (beat) { see(s, beat); beatEffect(s, beat, opened); if (IDEA_OF[beat]) teachIdea(IDEA_OF[beat]); }
   for (const e of events0) teachIdea(e);
   // a beat displaced by the queue still opens its request and lets its voice speak (one idea a turn, 6.4)
-  for (const id of ['burl', 'orune']) if (!s.voices[id].spoke && beatDue(s, id) && s.turn >= (id === 'burl' ? 7 : 9)) { see(s, id); beatEffect(s, id, opened); teachIdea('voices'); }
+  // `also` names such a beat, so the report still shows the voice's first words after its own beat
+  const also = [];
+  for (const id of ['burl', 'orune']) if (!s.voices[id].spoke && beatDue(s, id) && s.turn >= (id === 'burl' ? 7 : 9)) { see(s, id); beatEffect(s, id, opened); teachIdea('voices'); also.push(id); }
   if (opened.length) teachIdea('requests'); // a voice's (or Mott's) request comes with its card
   if (s.turn >= RULES.workshopFrom) teachIdea('workshop');
   // requests that open without a beat, and the Detachment's orders, wait for a report with no other idea
@@ -1258,7 +1260,8 @@ export function reportFor(state, events = []) {
   const more = lines.slice(2);
   const teach = newcomerTeach(s, events, lines);
   s.report = { turn: s.turn, beat, status, more, opened, acts, teach, ideas };
-  return { state: s, beat, status, more, opened, acts, teach, ideas };
+  if (also.length) s.report.also = also; // rare (no policy route meets it): present only when a voice was displaced
+  return { state: s, beat, status, more, opened, acts, teach, ideas, ...(also.length ? { also: also.slice() } : {}) };
 }
 
 /**

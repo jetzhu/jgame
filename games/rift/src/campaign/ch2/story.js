@@ -16,7 +16,7 @@
 //   first met, by eventTags), goalLeft (targets left), goalTime (survive time left), tagHp and tagLost (a tagged unit
 //   of yours, e.g. Patience).
 import { SPEAKERS, BANKS } from '../story.js';
-import { SYSTEMS } from './map.js';
+import { SYSTEMS, KIT } from './map.js';
 
 // ---------------------------------------------------------------- seats, names, speakers
 
@@ -507,6 +507,256 @@ export const WORKSHOP_TEXT2 = {
   slips: { name: 'Dock Slips', line: 'Build your own Dockbarge in battle.' },
   forward: { name: 'Forward Base', line: 'Start every battle with a second Barracks and a Turret.' },
 };
+
+// ---------------------------------------------------------------- choice cards and result lines (5.2-5.12, 10.1-10.4)
+
+/**
+ * The light-or-dark card (5.2): in the debrief when you first take a relay, a two-button card like Relay Six. Each
+ * button lists what it gains and costs; an item with `voice` is a trust change, shown only once that voice has spoken
+ * (5.4). `fx` is each relay's own line (5.2; `trust`: whose trust +1 darking it also gives), `darken` the later choice
+ * to dark a relay you lit.
+ */
+export const RELAY2 = {
+  title: '{sys}: light or dark?',
+  prompt: 'The relay is ours. Light it for the Board, or weld it shut.',
+  light: {
+    label: 'Light it',
+    gains: [{ text: '+1 Deep core (once).' }, { text: 'Board favour +1.' }, { text: `Relay battery: +${KIT.battery} flux in every battle it supports.` }],
+    costs: [{ text: 'The Draw gains 1 pip more a turn.' }, { text: 'Orune\'s trust -1.', voice: 'orune' }],
+    reply: [['brask', 'Thank you, Commander. Somewhere in the Reach a furnace just stayed lit.']],
+  },
+  dark: {
+    label: 'Dark it',
+    gains: [{ text: 'Proof +1.' }, { text: 'Orune\'s trust +1.', voice: 'orune' }, { text: 'The Draw gains 1 pip less a turn.' }],
+    costs: [{ text: 'Board favour -1.' }],
+    reply: [['varga', 'Welded shut. It won\'t pull for anyone now.'], ['brask', 'Noted, Commander. Winter will note it too.']],
+  },
+  fx: {
+    gall: { lit: 'Board crews: +1 Gun Turret in every forward base it supports.', trust: 'burl' },
+    chalk: { lit: 'Board beacons: Penn is never grounded over Board systems.', dark: 'Recon reaches one lane farther.' },
+    ladder: { lit: 'The Charter depot: +1 Reserve, once.', dark: 'Board barrage strength -1.' },
+    fathom: { lit: 'Board siege crews: 1 Breaker on loan in every battle it supports.', dark: 'The root lane from Cullet Pit to Fathom Weir opens.', trust: 'burl' },
+    mirror: { lit: '+1 Reserve, once.', dark: 'Lattice strike strength -1.' },
+  },
+  darken: {
+    label: 'Dark it now',
+    text: 'Board favour -1, and the Board claws back its core (at 0 cores, favour -1 more). No proof, no trust.',
+    reply: [['varga', 'Welded shut. The Board took its core back on the way out.']],
+  },
+  never: 'A dark relay stays dark. Varga welds it shut.',
+};
+/** The light-or-dark card's lines for one relay and story context: { title, prompt, light, dark } with plain strings. */
+export function relayCard2(sys, ctx = {}) {
+  const spoke = { orune: !!ctx.oruneSpoke, burl: !!ctx.burlSpoke };
+  const keep = (items) => items.filter((x) => !x.voice || spoke[x.voice]).map((x) => x.text);
+  const fx = RELAY2.fx[sys] || {};
+  const side = (k, extra) => ({ label: RELAY2[k].label, gains: [...keep(RELAY2[k].gains), ...extra], costs: keep(RELAY2[k].costs), reply: RELAY2[k].reply.map((l) => [...l]) });
+  const darkFx = [...(fx.dark ? [fx.dark] : []), ...(fx.trust && spoke[fx.trust] ? [`${SPEAKERS2[fx.trust].name}'s trust +1.`] : [])];
+  return { title: fill(RELAY2.title, { sys }), prompt: RELAY2.prompt, light: side('light', fx.lit ? [fx.lit] : []), dark: side('dark', darkFx) };
+}
+
+/** The Ledger card (5.12): in the debrief after Plumb Station is relieved. Opening it answers who ordered the drill. */
+export const LEDGER2 = {
+  title: 'Mott\'s Ledger',
+  lines: [
+    ['mott', 'Survey order, thirty-one years ago. Board Survey Office. Site the drill at Deepbriar. Write "rock".'],
+    ['mott', 'The order cites an older survey. Its stamp says Survey Zero. No office owns that stamp.'],
+    ['varga', 'Hand it over and the Board pays. Keep it and it\'s proof. Your call, Commander.'],
+  ],
+  hand: {
+    label: 'Hand it to the Board', text: 'Board favour +1, +2 Deep cores. Mott goes quiet.',
+    reply: [['brask', 'Thank you. The Survey Office will be glad to have it back on its shelf.'], ['mott', 'Thirty-one years. Filed again.']],
+  },
+  keep: {
+    label: 'Keep it', text: 'Board favour -1, proof +1. Mott stays: Plumb Station shows exact strength everywhere.',
+    reply: [['mott', 'Good. The mast stays on. I will read you every figure in it.']],
+  },
+};
+
+/** The Compact offer cards (5.4), like Chapter 1's Pact: the voice's offer, what it gives and costs, when it closes. */
+export const COMPACT2 = {
+  burl: {
+    title: 'The Root Compact',
+    offer: [['burl', 'you came when i called. share the deep with my broods. i will share the roots.']],
+    gain: [
+      'The broods are neutral: no Thornkin strikes, and their systems block nothing.',
+      'Root lanes: Fathom Weir is one lane from Cullet Pit.',
+      'Burl\'s brood fights beside you once, and again at the Crown.',
+      'Half of The Measure.',
+    ],
+    pay: ['Board favour -1.', 'Cullet Pit is ceded, with its amber seam.', 'Any Compact means Mutiny at the Hearing.'],
+    closes: 'The offer closes if you assault Amberdeep.',
+    sign: 'Sign the Root Compact', later: 'Not now',
+    reply: [['burl', 'share. i will remember the word.']],
+  },
+  orune: {
+    title: 'The Facet Compact',
+    offer: [['orune', 'You darked a lamp. Dark them all, and my light will stand beside yours.']],
+    gain: [
+      'The First Facet is neutral: no Lattice strikes.',
+      'Supply through Lattice space.',
+      'Orune\'s host fights beside you once, and again at the Crown.',
+      'Half of The Measure.',
+    ],
+    pay: ['Board favour -1.', 'Relays you lit go dark, and the Board takes their cores back.', 'Any Compact means Mutiny at the Hearing.'],
+    closes: 'The offer closes if you assault Oldlight.',
+    sign: 'Sign the Facet Compact', later: 'Not now',
+    reply: [['orune', 'Then we are bound. I have not been bound to anything in a long time.']],
+  },
+};
+
+/** Patience's refit choice (5.6, after her 2nd and 4th battle survived) and the free repair. */
+export const REFIT2 = {
+  title: 'Refit Patience',
+  prompt: 'She came through again. Pick one refit. It stays with her.',
+  crane: { label: 'Crane crew', text: '2 Engineers start under her.' },
+  flak: { label: 'Flak escort', text: '2 Jackrigs start with her.' },
+  magazine: { label: 'Deep magazine', text: 'She starts with full energy: Broadside is ready at once.' },
+  repair: { label: 'Refit', text: '1 Deep core: +25 % hull.' },
+  reply: [['varga', 'Done. She\'ll grumble about it for a week.']],
+};
+
+/** Recon's result (5.7): Penn's line after a flight, by the flight's risk. */
+export const RECON2 = {
+  none: ['penn', 'Over {sys} and back. Exact numbers, this turn and the next.'],
+  flak: ['penn', 'Got the numbers on {sys}. Got flak too. I\'m grounded next turn.'],
+  jam: ['penn', 'Charter airspace. They don\'t shoot, they just jam me.'],
+};
+
+/** The Workshop screen's fixed words (10.4); item names and lines are WORKSHOP_TEXT2. */
+export const WORKSHOP_UI2 = {
+  title: 'Workshop', top: 'Cores {cores} · one purchase this turn', bought: 'Bought this turn.', done: 'Done',
+  needs: 'Needs: {needs}.', helps: 'Helps: {list}.', gives: 'Gives', teaches: 'Teaches', confirm: 'Arrives next battle.', buy: 'Buy',
+};
+
+/**
+ * The Voices row's sheets (10.1): each voice's title, a quote, its stance by state, and the fixed words of the sheet.
+ * A trust line shows only once that voice has spoken (5.4); before, `silent`. Brask's sheet carries the Hearing
+ * preview (the `hearing_preview` beat's lines) from the Act II card.
+ */
+export const VOICES2 = {
+  brask: {
+    title: 'Commissioner Brask', quote: ['brask', 'I keep them warm, Commander. What do you keep?'],
+    stance: { board: 'The Board: she pays for the war.', charter: 'Sworn: the Charter road.', mutiny: 'Mutiny: the Board is against you.' },
+  },
+  burl: {
+    title: 'Burl of the deep broods', quote: ['burl', 'i was in the amber. the singer sang me.'],
+    stance: { hostile: 'Hostile: the broods strike.', compact: 'Neutral under the Root Compact.' },
+    silent: 'Burl has not spoken yet.',
+  },
+  orune: {
+    title: 'Eldest Orune of the First Facet', quote: ['orune', 'I was cold stone when your kind learned fire.'],
+    stance: { neutral: 'Neutral, and watching.', hostile: 'Hostile: the First Facet strikes.', compact: 'Neutral under the Facet Compact.' },
+    silent: 'Orune has not spoken yet.',
+  },
+  trust: 'Trust {trust} of {need}.',
+  request: 'Asks: {ask}.',
+  compact: 'A Compact would cost: {cost}',
+  preview: 'When she calls you in',
+};
+
+/** The star map header's chips and road badges (10.1). */
+export const HEADER2 = {
+  turn: 'Turn {turn}', favour: 'Favour {favour}', cores: 'Cores {cores}', reserves: 'Reserves {reserves}', draw: 'Draw {level}', pace: '+{pace}/turn',
+  road: { charter: 'Charter road', mutiny: 'Mutiny' },
+};
+
+/** The Endings sheet (10.1): one row per ending, with the numbers behind each gate. */
+export const ENDINGS_SHEET2 = {
+  title: 'Endings',
+  well: 'Always open.',
+  breaking: 'Proof {proof} of {need}.',
+  breakingSworn: 'Proof {proof} of {need} ({sworn} if you swear).',
+  measure: 'Root Compact {root}, Facet Compact {facet}, Draw 3 or less {draw}, Storm the Crown {storm}.',
+  measureClosed: 'Closed: {why}.',
+  closedWhy: { draw: 'the Draw passed 3', charter: 'you swore to the Board' },
+  trustOf: '(trust {trust} of {need})',
+  yes: '✓', no: '✗',
+  projection: 'At this pace the Draw reaches {list}.',
+  reachOne: '{level} on turn {turn}',
+  still: 'At this pace the Draw stays where it is.',
+  closesMeasure: 'Level 4 closes The Measure.',
+};
+/** The Endings sheet's lines from rules.endingsSheet (pure): { well, breaking, measure, projection }. */
+export function endingsLines2(sheet, { facetNeed = 2, burlNeed = 2 } = {}) {
+  const T = ENDINGS_SHEET2;
+  const tick = (ok) => (ok ? T.yes : T.no);
+  const b = sheet.breaking;
+  const breaking = !b.road ? fill(T.breakingSworn, { proof: b.proof, need: b.need, sworn: b.needIfSworn }) : fill(T.breaking, b);
+  const m = sheet.measure;
+  const withTrust = (ok, trust, need) => (ok ? T.yes : `${T.no} ${fill(T.trustOf, { trust, need })}`);
+  const measure = m.closed
+    ? fill(T.measureClosed, { why: m.drawOk ? T.closedWhy.charter : T.closedWhy.draw })
+    : fill(T.measure, { root: withTrust(m.root, m.burlTrust, burlNeed), facet: withTrust(m.facet, m.oruneTrust, facetNeed), draw: tick(m.drawOk), storm: tick(m.storm) });
+  const reach = Object.entries(sheet.projection.reach || {}).filter(([, t]) => t !== null)
+    .map(([level, turn]) => fill(T.reachOne, { level, turn }));
+  let projection = reach.length ? fill(T.projection, { list: reach.join(' and ') }) : T.still;
+  if (reach.length && !m.closed && sheet.projection.reach[4] != null) projection += ` ${T.closesMeasure}`;
+  return { well: T.well, breaking, measure, projection };
+}
+
+/**
+ * Result lines (10.3): the debrief's and the free actions' outcomes, by rules event kind. Each is a template filled
+ * from the event (system ids under `sys` read as names), or a function of the event. NO_RESULT2 lists the kinds that
+ * have their own text elsewhere (beats, act cards, the Hearing) or none.
+ */
+const sign = (d) => (d > 0 ? `+${d}` : `${d}`);
+export const RESULTS2 = {
+  gain: (e) => (e.walk ? 'Spindlewood is ours, and the brood lives.'
+    : e.sys === 'plumb' ? (e.keep ? 'Plumb Station is ours, mast and all: it joins at Garrison 2.' : 'Plumb Station is ours, but the mast fell: it joins at Garrison 1.')
+      : fill('{sys} is ours: {site}.', { sys: e.sys, site: SYSTEMS[e.sys] ? SYSTEMS[e.sys].site : '' })),
+  failed: (e) => fill('The turn is spent, and {sys} is as strong as before.', e),
+  held: (e) => fill('{sys} holds (Garrison {gar}).', e),
+  lost: (e) => fill('{sys} is lost.', e),
+  fortify: (e) => fill('{sys} fortified: Garrison {gar}.', e),
+  post: (e) => fill('A Reserve is posted on {sys}: Garrison {gar}.', e),
+  favour: (e) => (e.changed ? `Board favour ${sign(e.delta)}.` : null),
+  cores: (e) => (e.changed ? `Deep cores ${sign(e.delta)}.` : null),
+  proof: (e) => (e.changed ? `Proof ${sign(e.delta)}.` : null),
+  trust: (e) => (e.changed ? `${SPEAKERS2[e.who] ? SPEAKERS2[e.who].name : e.who}'s trust ${sign(e.delta)}.` : null),
+  reserve: (e) => (e.added > 0 ? `+${e.added} Reserve.` : 'No room for another Reserve.'),
+  dispatch: (e) => (e.added > 0 ? `The Board sends ${e.added === 1 ? 'one Reserve company' : `${e.added} Reserve companies`}.` : e.n > 0 ? 'The Board has companies for you, but your Reserves are full.' : null),
+  relief: (e) => (e.by === 'varga' ? 'Varga has scraped together a relief company for the next battle.' : 'The Board offers a relief company for the next battle.'),
+  patience: () => 'Patience is with you: the Long Haul lowered her to the Landing.',
+  patienceHull: (e) => fill('Patience came home at {hull} %.', e),
+  patienceLost: () => `Patience was destroyed: ${KIT.patienceDock} turns in dock.`,
+  refit: (e) => fill('Patience refitted: {hull} %.', e),
+  refitPick: (e) => `${(REFIT2[e.choice] || {}).label || e.choice}: ${(REFIT2[e.choice] || {}).text || ''}`.trim(),
+  ceded: () => 'Cullet Pit goes back to the broods, with its amber seam.',
+  relay: (e) => (e.facet ? fill('{sys} goes dark for the Facet. The Board took its core back.', e)
+    : e.clawback ? fill('{sys} is dark now. The Board took its core back.', e)
+      : fill(e.choice === 'light' ? '{sys} is lit.' : '{sys} is dark.', e)),
+  compact: (e) => `${(COMPACT2[e.who] || {}).title || 'The Compact'} is signed.`,
+  ledger: (e) => (e.choice === 'kept' ? 'You kept Mott\'s Ledger.' : 'The Ledger went to the Board.'),
+  request: (e) => (REQUEST_TITLES[e.id] ? `New request: ${REQUEST_TITLES[e.id]}.` : null),
+  requestDone: (e) => (REQUEST_TITLES[e.id] ? `Request answered: ${REQUEST_TITLES[e.id]}.` : null),
+  take: (e) => fill('Strand\'s Detachment took {sys}. It holds at Garrison 1.', e),
+  raid: (e) => fill('Strand\'s Detachment raided {sys}: a weaker bank and one tower fewer in the next battle there.', e),
+  rest: (e) => fill('Strand\'s Detachment rests at {sys}.', e),
+  buy: (e) => `${(WORKSHOP_TEXT2[e.item] || {}).name || e.item}${e.up ? ` ${['', 'I', 'II', 'III'][e.up] || e.up}` : ''}: ready for the next battle.`,
+  recon: (e) => fill(RECON2[e.risk || 'none'][1], e),
+  hostile: () => STATUS.latticeHostile,
+  result: (e) => (e.withdrawn ? fill('We pulled out of {sys}.', e) : !e.won && e.fought ? RESULTS2.failed(e) : null),
+  purged: () => 'The Charter Guard burned the Spindlewood brood. Spindlewood is the Board\'s now.',
+  skipped: (e) => fill('No strike this turn: we broke their strike force at {sys}.', e),
+  patienceRepair: (e) => fill('Patience repaired to {hull} %.', e),
+};
+/** Each request's short title (a result line and the request card's heading). */
+export const REQUEST_TITLES = { plumb: 'relieve Plumb Station', hungry_walk: 'the Hungry Walk', dark_one: 'dark one lamp', quiet_word: 'a quiet word', survey: 'survey a lit relay' };
+/**
+ * The rules events whose words live elsewhere: beats, act cards, the Hearing card and the ending have their own text;
+ * the enemy phase's strike, Draw, Plumb, request and cut-off events are report status lines (STATUS, rules.statusLines);
+ * `op` (your own operation, replayed), `drawPips` (the Draw chip) and `restart` (the battle starts again from its
+ * briefing) show none.
+ */
+export const NO_RESULT2 = ['beat', 'act', 'hearing', 'ending', 'announce', 'strike', 'drawLevel', 'plumbFallen', 'requestExpired', 'patienceBack', 'cut', 'uncut', 'op', 'drawPips', 'restart'];
+/** A result line's text for a rules event, or null (no line for this event). */
+export function resultLine2(e) {
+  const f = e && RESULTS2[e.k];
+  return f ? f(e) : null;
+}
+/** Penn's radio line after a Recon flight ([speaker, text]). */
+export const reconLine2 = (e) => { const l = RECON2[(e && e.risk) || 'none'] || RECON2.none; return [l[0], fill(l[1], e || {})]; };
 
 // ---------------------------------------------------------------- the Hearing, endings, epilogue, hook (2.5, 9)
 

@@ -419,6 +419,7 @@ const doneText = (n, ctx) => { const T = TEXT.steps[n] || {}; return (ctx && ctx
 /** Kettle Yard's failsafes (7.5): the loan, new Engineers, the rebuild grant, a lost Habitat or Barracks. */
 function kettleFailsafes(h, S, act, go, T = KETTLE) {
   const g = h.game, pl = h.pl, t = g.tick;
+  const TEXT = T.text && T.text.failsafe ? T.text : KETTLE.text, HOME = T.home, WIN_STEP = T.winStep; // the table's (Kettle Yard's by default)
   const eng = h.mine('f_worker');
   // ore only: a pump crew gathers too (flux), and a player whose other Engineers stand idle gets no ore from it
   const oreJob = (e) => {

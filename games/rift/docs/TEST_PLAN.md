@@ -1507,6 +1507,12 @@ to read the active chapter (`play.js`, `comms.js`, `portraits.js`, the campaign'
   defence at Draw 2, where hungry camps bring Grafters), `campaign2-rules` (the survey fixture marks the ideas already
   taught). The existing `tutorial`, `campaign1-golden`, `campaign-*` and `director` tests pass unchanged.
   **`npm test` 1,084 of 1,084; `tools/check.sh` green.**
+- **Completeness pass:** `campaign2-story` +3 (the battle shell by chapter with Hale's title by `client.ending`; the
+  light-or-dark card for every relay with trust lines only once a voice has spoken, the Ledger with the Survey Zero
+  stamp, both Compact offers, the refit, Recon lines, a result line for every event kind `ch2/rules.js` emits and on
+  three policy routes, the Endings sheet's rows at every turn; the Voices row sheets), `campaign2-rules` +1 (a
+  displaced voice's beat comes back in `report.also`), `director` +1 (`met` carried across a resume; a Classic
+  snapshot has no `met` field). **`npm test` 1,089 of 1,089.**
 - **Gates:** recorded on an export of `a7a9347` before the first change and on the final C3 tree, compared with `cmp`:
   Classic `aimatch --hash` Normal 161 lines and Hard 161 (six 2-player maps x seeds 1-4), Easy vs Hard 106, the
   8-player game 4; the 26 Chapter 1 battles (`camp.mjs`); `campaignsim odds '^6\.(3a|4a|5a)$' --seeds 2`; the

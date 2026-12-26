@@ -84,6 +84,7 @@ export function createDirector({ script = [], seat = 0, seed = 0, banks = {}, co
   const heldAt = { radio: null, tip: null }; // nowMs when the slot's timer was paused (hold), or null
   const sayLog = []; // ad-hoc lines, reported in the next update's log
   if (restore && Array.isArray(restore.fired)) for (const [id, n] of restore.fired) fired.set(id, n | 0);
+  if (restore && Array.isArray(restore.met)) for (const t of restore.met) if (typeof t === 'string') met.add(t); // Chapter 2
   if (restore && Array.isArray(restore.pending)) {
     for (const p of restore.pending) {
       if (!p || typeof p.text !== 'string') continue;
@@ -273,8 +274,8 @@ export function createDirector({ script = [], seat = 0, seed = 0, banks = {}, co
     },
     /** Skip the radio line on show (the panel's dismiss button, or a tap on the touch story card). */
     dismiss() { showing = null; },
-    /** Saved state for a resumed battle: fired ids and the story/tip lines not yet (fully) shown. Without nowMs the
-     *  radio line on show counts as not fully shown. */
+    /** Saved state for a resumed battle: fired ids and the story/tip lines not yet (fully) shown, plus (Chapter 2, when
+     *  any) the enemy mechanics met. Without nowMs the radio line on show counts as not fully shown. */
     snapshot(now) {
       sync(now);
       const keep = (l) => ({ id: l.id, speaker: l.speaker, text: l.text, pri: l.pri, kind: l.kind ?? null });
@@ -284,7 +285,9 @@ export function createDirector({ script = [], seat = 0, seed = 0, banks = {}, co
       for (const q of queue) if (q.line.pri !== 'event') pending.push(keep(q.line));
       if (live(tipShowing)) pending.push(keep(tipShowing.line));
       for (const q of tipq) pending.push(keep(q.line));
-      return { fired: [...fired], pending };
+      const snap = { fired: [...fired], pending };
+      if (met.size) snap.met = [...met].sort(); // Chapter 2 only (a Classic battle never meets one): the mechanics met so far
+      return snap;
     },
     update(game, events = [], visible = null, now = 0) {
       const out = { lines: [], cmds: [], log: sayLog.splice(0) };

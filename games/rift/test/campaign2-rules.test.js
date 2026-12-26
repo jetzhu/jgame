@@ -9,11 +9,11 @@ import {
   RULES, legalOps, applyFree, launch, applyResult, enemyPhase, relayCount, drawPace, drawProjection, buyBlocked, itemCost, compactBlocked,
   hearingBlocked, reconBlocked, reconRisk, reconReach, detachOutcome, strikesDue, strikeTarget, strikeStrength, endings, endingsSheet, medal,
   reportFor, isLegal, workshopRows, mapIntel, header, commendations, epilogue, legacyOf2, isChapter2, currentBattle, restartBattle,
-  REPORT_BEATS, NEWCOMER_TEACH, hearingView,
+  REPORT_BEATS, NEWCOMER_TEACH, hearingView, newCampaign2, finishProving,
 } from '../src/campaign/ch2/rules.js';
 import { canonLegacy } from '../src/campaign/ch2/legacy.js';
 import { WORKSHOP } from '../src/campaign/ch2/map.js';
-import { TEACH2, MILITIA2, REASONS2 } from '../src/campaign/ch2/story.js';
+import { TEACH2, MILITIA2, REASONS2, BEATS2, beatLines2 } from '../src/campaign/ch2/story.js';
 
 const orders = (o) => ({ ...fixtureState2(o), phase: 'orders' });
 const free = (s, a) => applyFree(s, a).state;
@@ -532,4 +532,20 @@ test('C2 review: the map\'s strengths are the cards\' (measured with card number
     const op = v.owner === 'I' ? { op: 'relieve', sys: id } : { op: 'assault', sys: id };
     assert.equal(v.strength, buildBattle(s, op).card.them.strength, id);
   }
+});
+
+test('a voice displaced by another beat still speaks its own words: the report names it in `also` (6.4)', () => {
+  let s = JSON.parse(JSON.stringify(finishProving(newCampaign2(5, { legacy: canonLegacy('watch'), level: 'standard' })).state));
+  s.turn = 7; s.phase = 'report'; s.report = null;
+  s.seen.beats.push('ring', 'mott_call', 'idea_wheel', 'idea_requests', 'idea_workshop');
+  s.detachment.have = true; // Strand's column comes first in the queue, Burl is due since turn 6
+  const r = reportFor(s, []);
+  assert.equal(r.beat, 'column');
+  assert.deepEqual(r.also, ['burl']);
+  assert.ok(r.state.voices.burl.spoke);
+  assert.ok(beatLines2('burl', { ending: 'watch' }).length && BEATS2.burl);
+  assert.deepEqual(reportFor(r.state, []).also, ['burl'], 'the stored report keeps it');
+  // the usual case has no `also` field at all
+  const plain = reportFor({ ...JSON.parse(JSON.stringify(s)), turn: 1, seen: { ...s.seen, beats: [] } }, []);
+  assert.equal('also' in plain, false);
 });

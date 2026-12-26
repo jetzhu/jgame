@@ -959,6 +959,7 @@ export function buildBattle(state, op) {
   const client = {
     chapter: 2, kind: kind === 'defend' ? 'defend' : kind, sys: X, turn: state.turn | 0, seat: 0, level: ctx.lvl, tips: true,
     script: [], newTag: a.th.newTag, tags,
+    ending: (state.legacy && state.legacy.ending) || 'watch', // the battle shell's Hale title (2.2, campaign/shell.js)
   };
   if (ctx.DL.speed !== 1) client.speed = ctx.DL.speed;
   const mott = a.allies.find((x) => x.kind === 'mott');

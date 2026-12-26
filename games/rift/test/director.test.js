@@ -367,3 +367,15 @@ test('goalTime: a survive goal\'s time left; no goal, no line (Chapter 1 battles
   g.tick += 61 * SEC;
   assert.deepEqual(drain(d, g, 12000, 8000).map((l) => l.id), ['min']);
 });
+
+test('met carries across a resumed battle (Chapter 2); a Classic snapshot has no met field', () => {
+  const g = game();
+  const d = createDirector({ script: [say('rot', { k: 'met', tag: 'rotted' }, 'event')], seat: 0, seed: 2 });
+  assert.equal('met' in d.snapshot(1000), false, 'nothing met: the snapshot is Chapter 1\'s shape');
+  d.update(g, [{ k: 'cast', ab: 'rotsap', owner: 1 }], all, 2000);
+  const snap = d.snapshot(2000);
+  assert.deepEqual(snap.met, ['rotted']);
+  const r = createDirector({ script: [say('rot', { k: 'met', tag: 'rotted' }, 'event')], seat: 0, seed: 2, restore: JSON.parse(JSON.stringify(snap)) });
+  assert.deepEqual([...r.met], ['rotted']);
+  assert.deepEqual(drain(r, g, 3000, 9000), [], 'the line fired before the resume does not play again');
+});

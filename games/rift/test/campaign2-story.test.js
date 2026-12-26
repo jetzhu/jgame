@@ -259,3 +259,94 @@ test('real cards on every policy route get a briefing, a debrief and a script wh
   }
   assert.ok(n > 50, `cards checked: ${n}`);
 });
+
+test('the battle shell: Chapter 1 by default, Chapter 2 by scenario.client.chapter, Hale\'s title by client.ending', async () => {
+  const { SHELL1, shellOf, setShell, speakerOf, activeShell } = await import('../src/campaign/shell.js');
+  const { SPEAKERS, BANKS } = await import('../src/campaign/story.js');
+  const { buildBattle } = await import('../src/campaign/ch2/setup.js');
+  const { startState, canonLegacy } = await import('../src/campaign/ch2/legacy.js');
+  assert.equal(shellOf(null), SHELL1);
+  assert.equal(shellOf({ kind: 'assault' }), SHELL1, 'a Chapter 1 battle (no chapter field)');
+  assert.equal(SHELL1.speakers, SPEAKERS);
+  assert.equal(SHELL1.banks, BANKS);
+  for (const ending of DOMAINS.ending) {
+    const sh = shellOf({ chapter: 2, ending });
+    assert.equal(sh.id, 2);
+    assert.equal(sh.speakers.hale.full, HALE_FULL[ending]);
+    assert.equal(sh.banks, BANKS2);
+    const st = startState(canonLegacy(ending), 3, 'standard');
+    const { setup } = buildBattle(st, { op: 'proving' });
+    assert.equal(setup.scenario.client.chapter, 2);
+    assert.equal(setup.scenario.client.ending, ending);
+    assert.equal(shellOf(setup.scenario.client).speakers.hale.full, HALE_FULL[ending]);
+  }
+  setShell(shellOf({ chapter: 2, ending: 'well' }));
+  assert.equal(speakerOf('brask').name, 'Brask');
+  assert.equal(speakerOf('hale').full, HALE_FULL.well);
+  setShell(null);
+  assert.equal(activeShell(), SHELL1);
+  assert.equal(speakerOf('hale'), SPEAKERS.hale);
+  assert.equal(speakerOf('burl').name, 'Burl', 'a Chapter 2 id still draws under Chapter 1\'s shell');
+});
+
+test('choice cards (relay, Ledger, Compacts, refit), Recon, the Workshop and Endings sheet words, result lines', async () => {
+  const { readFileSync } = await import('node:fs');
+  const { endingsSheet } = await import('../src/campaign/ch2/rules.js');
+  const { LINE } = await import('../src/campaign/ch2/map.js');
+  // the light-or-dark card for every relay, before and after the voices speak; trust lines only once spoken (5.4)
+  for (const sys of LINE) for (const spoke of [false, true]) {
+    const c = S2.relayCard2(sys, { burlSpoke: spoke, oruneSpoke: spoke });
+    assert.ok(c.title.includes(S2.fill('{sys}', { sys })), `${sys}: title`);
+    for (const side of ['light', 'dark']) {
+      const items = [...c[side].gains, ...c[side].costs];
+      assert.ok(c[side].label && items.length >= 2, `${sys} ${side}`);
+      for (const t of items) assert.ok(t.length <= 80 && !/undefined|\{/.test(t), `${sys} ${side}: "${t}"`);
+      assert.equal(items.some((t) => /trust/.test(t)), spoke && (side === 'dark' || side === 'light'), `${sys} ${side}: trust lines follow the voices`);
+      c[side].reply.forEach((l, i) => checkLine(l, `relay ${side} reply ${i}`));
+    }
+  }
+  S2.RELAY2.darken.reply.forEach((l, i) => checkLine(l, `darken ${i}`));
+  [...S2.LEDGER2.lines, ...S2.LEDGER2.hand.reply, ...S2.LEDGER2.keep.reply].forEach((l, i) => checkLine(l, `ledger ${i}`));
+  assert.ok(S2.LEDGER2.lines.some((l) => /Survey Zero/.test(l[1])), 'the Ledger shows the Survey Zero stamp (5.12, 9.3)');
+  for (const who of ['burl', 'orune']) {
+    const C = S2.COMPACT2[who];
+    [...C.offer, ...C.reply].forEach((l, i) => checkLine(l, `compact ${who} ${i}`));
+    assert.equal(C.offer[0][0], who);
+    for (const t of [...C.gain, ...C.pay, C.closes]) assert.ok(t.length <= 90, t);
+    assert.ok(C.pay.some((t) => /Mutiny/.test(t)), 'any Compact means Mutiny');
+  }
+  for (const k of ['crane', 'flak', 'magazine', 'repair']) assert.ok(S2.REFIT2[k].label && S2.REFIT2[k].text);
+  for (const risk of [null, 'flak', 'jam']) checkLine(S2.reconLine2({ k: 'recon', sys: 'ladder', risk }), `recon ${risk}`);
+  assert.equal(S2.reconLine2({ k: 'recon', sys: 'ladder', risk: 'jam' })[1], 'Charter airspace. They don\'t shoot, they just jam me.');
+  // every event kind the rules emit has a result line or is listed where its words live
+  const src = readFileSync(new URL('../src/campaign/ch2/rules.js', import.meta.url), 'utf8');
+  const kinds = new Set([...src.matchAll(/k: '([a-zA-Z]+)'/g)].map((m) => m[1]));
+  for (const k of kinds) assert.ok(S2.RESULTS2[k] || S2.NO_RESULT2.includes(k), `event kind ${k} has no result line`);
+  // and on real routes: each debrief event gives a short line or none; the Endings sheet reads at every turn
+  for (const policy of ['measure', 'charter', 'breaking']) {
+    playCampaign2(policy, 1, {
+      canon: 'watch', level: 'standard',
+      onTurn: (s) => {
+        const L = S2.endingsLines2(endingsSheet(s));
+        for (const t of Object.values(L)) assert.ok(t && t.length <= 160 && !/undefined|NaN|\{/.test(t), `${policy} t${s.turn}: "${t}"`);
+      },
+      onStep: (k, s, d) => {
+        if (k !== 'debrief' && k !== 'enemy') return;
+        for (const e of d.events) {
+          const t = S2.resultLine2(e);
+          if (t !== null) assert.ok(typeof t === 'string' && t.length <= 110 && !/undefined|NaN|\{|\[C3\]/.test(t), `${policy} ${e.k}: "${t}"`);
+        }
+      },
+    });
+  }
+});
+
+test('the Voices row sheets: a title, a quote and a stance for each voice; Orune is never "she"', () => {
+  for (const who of ['brask', 'burl', 'orune']) {
+    const V = S2.VOICES2[who];
+    assert.ok(V.title && Object.keys(V.stance).length >= 2, who);
+    checkLine(V.quote, `voices ${who}`);
+    assert.equal(V.quote[0], who);
+    for (const t of [...Object.values(V.stance), V.silent || '']) assert.ok(t.length <= 80 && !(who === 'orune' && /\b(she|her)\b/i.test(t)), t);
+  }
+});

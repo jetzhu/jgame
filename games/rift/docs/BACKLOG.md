@@ -74,19 +74,24 @@ Open points from M0-M7, H1 and A1-A4:
   - ~~all Chapter 2 text is a `[C3]` placeholder~~: written in C3 (`ch2/story.js`, checked by `campaign2-story`);
   - the Workshop sheet's six-row cap (10.4) is the C4 sheet's: from Act II up to nine items show (done rows fold).
 - **Chapter 2 after C3** (`CHAPTER2.md` 11.6), for C4, which makes Chapter 2 visible:
-  - a Chapter 2 battle must be launched with `scenario.client.chapter: 2` (so `play.js` picks Chapter 2's shell:
-    speakers with Hale's title by legacy via `shell2(legacy)`, `BANKS2`, `createTips2`), its briefing from
-    `briefingFor2`, its debrief from `debriefFor2` and its radio from `scriptFor2` (C2's `buildBattle` leaves
-    `client.script` empty);
+  - `buildBattle` sets `scenario.client.chapter: 2` and `client.ending` (so `play.js` picks Chapter 2's shell:
+    speakers with Hale's title by legacy, `BANKS2`, `createTips2`); the launch must add the briefing from
+    `briefingFor2`, the debrief from `debriefFor2` and the radio from `scriptFor2` (`buildBattle` leaves
+    `client.script` empty, as Chapter 1's flow merges its scripts);
   - the Proving must run with `new TutorialUI({ table: PROVING })`, as `#debug`'s `window.__rift.proving()` does
     (its e2e steps play steps 0-4 by mouse and by touch on a phone through that hook; the debrief and the iPad and
     portrait layouts were not looked at yet);
   - the recap, picker, Hearing card, Workshop and Endings sheets read their words from `ch2/story.js`
-    (`RECAP_C1`, `recapLines`, `CANON_TEXT`, `PICKER2`, `HEARING`, `WORKSHOP_TEXT2`, `ENDINGS2`, `DECISION2`,
-    `epiloguePanels2`, `hookCard`);
-  - the director keeps its `met` set only in memory: a resumed battle starts it empty, so a mechanic's radio line
-    (an event line, which is not saved, as in Chapter 1) may play again after a resume; its tip does not (tips are
-    shown once per profile). `resultOf`'s `seen` is C4's work above;
+    (`RECAP_C1`, `recapLines`, `CANON_TEXT`, `PICKER2`, `HEARING`, `WORKSHOP_TEXT2`, `WORKSHOP_UI2`, `ENDINGS2`,
+    `endingsLines2`, `DECISION2`, `epiloguePanels2`, `hookCard`, `HEADER2`, `VOICES2`), and so do the debrief's
+    cards and lines: the light-or-dark card (`relayCard2`, trust lines only once a voice has spoken), the Ledger
+    (`LEDGER2`, which shows the Survey Zero stamp), the Compact offers (`COMPACT2`), Patience's refit (`REFIT2`),
+    Penn's Recon line (`reconLine2`) and every rules event's result line (`resultLine2`; `NO_RESULT2` names the
+    kinds whose words live elsewhere);
+  - a report may carry `also: ['burl' | 'orune']`: a voice whose first beat another beat displaced still speaks in that
+    report (rare; no policy route meets it), so the report shows that beat's lines after its own beat;
+  - the director's `met` set is saved in its snapshot (only when not empty, so Chapter 1's snapshots keep their
+    shape) and restored with the battle; `resultOf`'s `seen` is C4's work above;
   - `TIPS2` is written for the commander's Forge side; Chapter 2 never seats you as another faction, so no
     per-faction variants exist.
 

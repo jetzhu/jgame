@@ -1772,8 +1772,18 @@ Ship it as one release after C7 passes. Until then, the chapter card can say "Co
     `a7a9347`); Classic `aimatch --hash`, the 26 Chapter 1 battles, `campaignsim odds` and the computer-only Deep
     Tier games byte-identical to `a7a9347`; the Chapter 1 golden test unchanged; `npm test` all pass; the e2e
     tutorial, campaign and cast steps pass (mouse and touch).
-  - **Left for C4** (`BACKLOG.md`): Chapter 2's screens (recap, picker, Hearing card, Workshop and Endings sheets)
-    show this text; launching a Chapter 2 battle must pass `client.chapter: 2`, the briefing from `briefingFor2`,
+  - **Completeness pass (2026-12-26):** the debrief's cards and result lines got their words too (`ch2/story.js`):
+    the light-or-dark card per relay (`RELAY2`, `relayCard2`: 5.2's gains, costs and each relay's own line, trust
+    lines only once that voice has spoken), the Ledger card with the Survey Office order and the Survey Zero stamp
+    (`LEDGER2`, 5.12), the two Compact offers (`COMPACT2`, 5.4), Patience's refit (`REFIT2`), Penn's Recon lines
+    (`reconLine2`, with 2.6's jamming line), the Workshop and header words (`WORKSHOP_UI2`, `HEADER2`), the Voices row
+    sheets (`VOICES2`), the Endings sheet's rows and projection (`endingsLines2`, 10.1) and a result line for every
+    rules event (`resultLine2`; `campaign2-story` fails on an event kind without one). A voice whose first beat is
+    displaced by another beat now shows in that report (`report.also`) instead of speaking unseen; `buildBattle`
+    writes `client.ending`, so the battle shell gives Hale his title by legacy; the director saves its `met` set
+    with the battle (only when not empty); Kettle Yard's failsafes read their table's words.
+  - **Left for C4** (`BACKLOG.md`): Chapter 2's screens (recap, picker, Hearing card, Workshop and Endings sheets,
+    the debrief's cards) show this text; launching a Chapter 2 battle must add the briefing from `briefingFor2`,
     `scriptFor2`'s entries and a TutorialUI with `table: PROVING` (as the debug hook does).
 
 ---

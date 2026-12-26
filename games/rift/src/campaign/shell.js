@@ -4,7 +4,8 @@
 // skirmish and the tutorial behave exactly as before.
 //
 //   setShell(shell) / activeShell()   the shell of the battle on screen (play.js sets it when a campaign battle starts)
-//   shellOf(client, given)            the shell for a battle: the one given, else by scenario.client.chapter
+//   shellOf(client, given)            the shell for a battle: the one given, else by scenario.client.chapter (and
+//                                     client.ending, Chapter 1's ending, for Hale's title)
 //   speakerOf(id)                     the active speaker entry (a Chapter 2 id falls back to Chapter 2's table)
 import { SPEAKERS, BANKS } from './story.js';
 import { createTips } from './tips.js';
@@ -18,5 +19,5 @@ export const shell2 = (legacy = null) => ({ id: 2, speakers: speakersFor(legacy)
 let active = SHELL1;
 export function setShell(s) { active = s || SHELL1; return active; }
 export const activeShell = () => active;
-export const shellOf = (client, given = null) => given || (client && client.chapter === 2 ? shell2(null) : SHELL1);
+export const shellOf = (client, given = null) => given || (client && client.chapter === 2 ? shell2({ ending: client.ending }) : SHELL1);
 export const speakerOf = (id) => active.speakers[id] || SPEAKERS2[id] || null;
