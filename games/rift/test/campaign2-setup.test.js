@@ -16,7 +16,7 @@ import { SEATS2, TAG_NAMES, CARD_TEXT, cardLine } from '../src/campaign/ch2/stor
 import { canonLegacy, CANON_IDS } from '../src/campaign/ch2/legacy.js';
 import { buildBattle as buildBattle1, fixtureState } from '../src/campaign/setup.js';
 import { newCampaign, finishTutorial, legalOps as legalOps1 } from '../src/campaign/rules.js';
-import { ROWS, rowBattle, POLICIES2, playCampaign2 } from '../scripts/campaignsim2.mjs';
+import { ROWS, rowBattle, POLICIES2, playCampaign2, ODDS_ROWS, LEVEL_DOC2, TARGETS2, GROUP } from '../scripts/campaignsim2.mjs';
 import * as R2 from '../src/campaign/ch2/rules.js';
 
 const LEVELS = ['easy', 'standard', 'hard'];
@@ -214,12 +214,16 @@ test('Storm the Crown: the Guard\'s towers ring the Sink and its standing units 
   const units = g.ents.filter((e) => e.owner === 1 && e.tag === 'sink');
   assert.ok(units.length > 0 && units.every((e) => near(e, 12)));
   // The Last Draw keeps the Charter Guard's units free (held at the Sink they defended worse), and its enemies' first
-  // attack waits for 9:00 (on `crown` they reach the Sink sooner than on the old stand-in map; BALANCE.md 24)
-  const hb = buildBattle(fixtureState2({ turn: 12, hold: ['cullet', 'plumb'], board: 'charter', lit: ['gall'] }), { op: 'hold', sys: 'crown' });
-  const h = hb.setup;
-  assert.ok(!h.scenario.seats.some((k) => (k.units || []).some((u) => u[2] && u[2].tag === 'sink')));
-  assert.equal(hb.card.them.first, 10800);
-  for (const i of [1, 2]) assert.equal(h.scenario.seats[i].aiTune.first, 10800);
+  // attacks come per level (C7, TUNE2.hold, BALANCE.md 25): the brood probes four minutes before the Facet's wave; the
+  // card shows the earlier one
+  const want = { easy: [8400, 10800], standard: [7200, 12000], hard: [3600, 8400] };
+  for (const [level, [T, L]] of Object.entries(want)) {
+    const hb = buildBattle(fixtureState2({ turn: 12, hold: ['cullet', 'plumb'], board: 'charter', lit: ['gall'], level }), { op: 'hold', sys: 'crown' });
+    const h = hb.setup;
+    assert.ok(!h.scenario.seats.some((k) => (k.units || []).some((u) => u[2] && u[2].tag === 'sink')));
+    assert.equal(hb.card.them.first, T, level);
+    assert.deepEqual([1, 2].map((i) => [h.players[i].faction, h.scenario.seats[i].aiTune.first]), [['thorn', T], ['lumen', L]], level);
+  }
 });
 
 test('the throttle: one new thing per battle, stand-ins of the same cost, Patience\'s first flight', () => {
@@ -237,18 +241,21 @@ test('the throttle: one new thing per battle, stand-ins of the same cost, Patien
   assert.equal(fin.card.them.swapped.length, 0);
 });
 
-test('recorded campaignsim2 numbers (C2, CHAPTER2.md 11.6; BALANCE.md 21): the cards of the P0 table', () => {
-  // first numbers of the P0 table on Standard (marks, your strength, theirs); the stand-in records are in BALANCE.md 21
+test('recorded campaignsim2 numbers (C7, CHAPTER2.md 8.4; BALANCE.md 25): the cards of the P0 table', () => {
+  // the P0 table's cards on Standard after the C7 tuning (marks, your strength, theirs, the throttle's tag); the
+  // stand-in's results are LEVEL_DOC2 (BALANCE.md 25)
   const got = Object.fromEntries(ROWS.map((r) => { const { card } = rowBattle(r); return [r.id, [card.threat.marks, card.you.strength, card.them.strength, card.new]]; }));
   assert.deepEqual(got, RECORDED);
 });
 
 const RECORDED = {
-  proving: [1, 1625, 1000, 'casters'], cullet: [1, 700, 435, 'destroy'], quill: [1, 1200, 2175, 'deploy'], beacon: [1, 1600, 1460, 'deploy'],
-  plumb: [1, 700, 1005, 'rotted'], hush: [3, 700, 1475, 'seared'], gall: [1, 1750, 1460, 'siege'], chalk: [3, 1650, 3375, 'unfold'],
-  fathom: [4, 1100, 3845, 'burrs'], mirror: [3, 1900, 3975, 'bells'], walk: [2, 850, 2150, 'shells'], shardmere: [4, 1250, 4575, null],
-  ladder: [2, 2100, 3575, null], amberdeep: [3, 2250, 4780, 'drain'], firstlight: [4, 2600, 5435, 'cover'], charter: [4, 2700, 6645, null],
-  defend: [2, 1150, 1655, 'brambles'], hold: [2, 3350, 6070, null], storm: [3, 2900, 7325, null],
+  proving: [1, 1625, 875, 'casters'], cullet: [1, 700, 420, 'destroy'], quill: [1, 1200, 1912, 'deploy'],
+  beacon: [1, 1600, 1472, 'deploy'], plumb: [1, 700, 971, 'rotted'], hush: [2, 700, 1566, 'seared'],
+  gall: [1, 2200, 1438, 'siege'], chalk: [2, 1600, 3450, 'unfold'], fathom: [2, 1500, 2772, 'burrs'],
+  mirror: [2, 2300, 3650, 'bells'], walk: [2, 800, 2243, 'shells'], shardmere: [3, 1650, 4565, null],
+  ladder: [2, 2700, 3700, null], amberdeep: [4, 3250, 4806, 'drain'], firstlight: [4, 3600, 5179, 'cover'],
+  charter: [2, 3900, 6195, null], defend: [1, 1150, 1065, 'brambles'], hold: [2, 4350, 5992, null],
+  storm: [2, 4100, 8675, null],
 };
 
 // ---------------------------------------------------------------- C2 review fixes
@@ -465,7 +472,8 @@ test('C6 review: every Join the rules offer fights (an allied start is left for 
       n++;
     }
   };
-  for (const name of ['charter', 'measure', 'breaking']) playCampaign2(name, 1, { canon: 'watch', level: 'standard', onTurn: (s) => check(s, `${name} t${s.turn}`) });
+  // (since C7 the Detachment joins only after Strand's report, so the conqueror route brings most of the joins)
+  for (const name of ['charter', 'measure', 'breaking', 'conqueror']) playCampaign2(name, 1, { canon: 'watch', level: 'standard', onTurn: (s) => check(s, `${name} t${s.turn}`) });
   assert.ok(n > 5, `${n} joins checked`);
   // The Last Draw: the Charter Guard takes the one allied start the second enemy leaves, so no Join even next door
   const h = { ...fixtureState2({ turn: 12, hold: ['cullet', 'plumb'], lit: ['gall', 'chalk'], board: 'charter', act: 3, strandAt: 'gall' }), phase: 'orders' };
@@ -498,4 +506,72 @@ test('enemy rosters carry their faction\'s Deep Tier research for what they may 
   assert.ok(!researchFor('lumen', 3, []).includes('l_unfold'));
   assert.ok(researchFor('forge', 3, ['f_breaker', 'f_crane']).includes('f_fuses'));
   assert.ok(!researchFor('forge', 2, ['f_breaker', 'f_crane']).includes('f_fuses'), 'a tier-3 key waits for tier 3');
+});
+
+// ---------------------------------------------------------------- C7 tuning levers
+
+test('C7: on Hard, Elite and Apex seats play as the Hard computer (hardFrom); Standard and Easy keep Chapter 1\'s Command levels', () => {
+  const mirror = (level) => rowBattle(ROWS.find((r) => r.id === 'mirror'), { level });
+  assert.equal(mirror('hard').setup.players[1].ai, 'hard', 'Mirror Flats is Elite');
+  assert.equal(mirror('standard').setup.players[1].ai, 'normal');
+  assert.equal(mirror('easy').setup.players[1].ai, 'normal', 'Easy shifts Elite to Organised');
+  // without the Hard Thornkin doctrine, as Apex
+  assert.equal(mirror('hard').setup.scenario.seats[1].aiTune.fxHard, false);
+  assert.equal(rowBattle(ROWS.find((r) => r.id === 'cullet'), { level: 'hard' }).setup.players[1].ai, 'easy', 'Scattered stays the Easy computer');
+});
+
+test('C7: TUNE2 levers reach the kit and the card: bank percent, first attack (per power at The Last Draw), computer tune keys', async () => {
+  const { TUNE2 } = await import('../src/campaign/ch2/map.js');
+  const saved = JSON.parse(JSON.stringify(TUNE2));
+  try {
+    const row = ROWS.find((r) => r.id === 'hush');
+    for (const k of Object.keys(TUNE2)) delete TUNE2[k];
+    const a = rowBattle(row, { level: 'hard' });
+    TUNE2.hush = { hard: { bank: 50, first: 9000, ai: { maxWorkers: 9 } } };
+    const b = rowBattle(row, { level: 'hard' });
+    assert.ok(b.card.them.strength < a.card.them.strength, 'a lower bank weakens the card');
+    assert.equal(b.setup.scenario.seats[1].aiTune.first, 9000);
+    assert.equal(b.setup.scenario.seats[1].aiTune.maxWorkers, 9);
+    assert.deepEqual(rowBattle(row, { level: 'standard' }).card.them, rowBattle(row, { level: 'standard' }).card.them, 'other levels untouched');
+    const hold = ROWS.find((r) => r.id === 'hold');
+    TUNE2.hold = { hard: { first: { T: 6000, L: 10800 } } };
+    const h = rowBattle(hold, { level: 'hard' });
+    const seat = (p) => h.setup.scenario.seats[h.setup.players.findIndex((x, i) => i > 0 && x.team === 1 && x.faction === p)];
+    assert.equal(seat('thorn').aiTune.first, 6000);
+    assert.equal(seat('lumen').aiTune.first, 10800);
+    // units (8.3 item 4's second lever): a garrison on the card, held at the Sink in Storm
+    const storm = ROWS.find((r) => r.id === 'storm');
+    TUNE2.storm = {};
+    const s0 = rowBattle(storm, { level: 'hard' });
+    TUNE2.storm = { hard: { units: [['f_rifle', 4]] } };
+    const s1 = rowBattle(storm, { level: 'hard' });
+    assert.ok(s1.card.them.strength > s0.card.them.strength, 'the garrison is on the card');
+    const held = (b) => b.setup.scenario.seats[1].units.filter((u) => u[0] === 'f_rifle' && u[2].tag === 'sink').reduce((a, u) => a + u[1], 0);
+    assert.equal(held(s1), held(s0) + 4);
+  } finally {
+    for (const k of Object.keys(TUNE2)) delete TUNE2[k];
+    Object.assign(TUNE2, saved);
+  }
+});
+
+test('C7: LEVEL_DOC2 covers every odds row and level, its marks are today\'s cards, and at least 95 % are within one band', () => {
+  const levels = ['easy', 'standard', 'hard'];
+  assert.deepEqual(Object.keys(LEVEL_DOC2).sort(), ODDS_ROWS.map((r) => r.id).sort());
+  const band = (b) => (b >= 45 ? 1 : b >= 25 ? 2 : b >= 5 ? 3 : 4); // 9.3's bands on wins of 6 (x 10)
+  let within = 0, n = 0;
+  for (const r of ODDS_ROWS) for (const level of levels) {
+    const [best, , marks] = LEVEL_DOC2[r.id][level];
+    assert.equal(rowBattle(r, { level }).card.threat.marks, marks, `${r.id} ${level}: the card moved; measure it again`);
+    n++; if (Math.abs(band(best) - marks) <= 1) within++;
+  }
+  assert.ok(within * 100 >= 95 * n, `marks within one band ${within} of ${n}`);
+  // 8.2's promises the tuning keeps (BALANCE.md 25): Easy wins every finale for the casual stand-in, Standard's finales
+  // are real fights at two doors and won at three, Hard's need the third door
+  const best = (id, level) => LEVEL_DOC2[id][level][0] / 10;
+  for (const id of ['hold', 'hold1', 'hold3', 'storm', 'storm1', 'storm2']) assert.equal(best(id, 'easy'), 6, `${id} easy`);
+  for (const id of ['hold', 'storm']) assert.ok(best(id, 'standard') >= 2 && best(id, 'standard') <= 6, `${id} standard`);
+  assert.ok(best('hold3', 'hard') > best('hold', 'hard'), 'a third door helps on Hard');
+  const easy = ODDS_ROWS.filter((r) => GROUP[r.id]);
+  const onTarget = easy.filter((r) => { const [lo, hi] = TARGETS2[GROUP[r.id]].easy; const b = best(r.id, 'easy'); return b >= lo && b <= hi; });
+  assert.ok(onTarget.length >= easy.length - 1, `Easy on target ${onTarget.length} of ${easy.length}`);
 });

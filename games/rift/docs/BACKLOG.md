@@ -41,9 +41,11 @@ Open points from M0-M7, H1 and A1-A4:
   - **a page left open across a deploy** asks for a Chapter 2 chunk the new release has removed (chunk names carry a
     content hash): the card says it could not be loaded and a reload fixes it. Keeping the previous release's chunks
     for a day would hide it (deploy work, not the game's);
-  - **Act I's strategic layer stacks up** (vertical-slice review, should-fix for C7): the Ledger, Strand's Detachment,
-    the Act II card, the first light-or-dark choice and *Patience* all land on turns 1-4; spread them so each turn
-    brings one idea a player acts on;
+  - ~~**Act I's strategic layer stacks up**~~ (**done in C7**, `CHAPTER2.md` 2.6, 6.4): Strand's `column` report
+    waits for turn 5 and for the voices' first beats, and the Detachment (token, Join, Take and Raid) exists for the
+    player only from that report (`detachKnown`, turn 7 at the latest), so turns 1-7 bring the Ledger, the Workshop,
+    the Act II card with the first light-or-dark choice, *Patience*, Orune's voice, Burl, then Strand, one a turn
+    (`campaign2-teaching` 7 of 7);
   - ~~the Detachment's token, its requests and moves keep C2's simplified rules and a plain Orders row~~ (**done in
     C6**: the token marches, rests, holds what it takes and falls back, `CHAPTER2.md` 5.8; request cards with terms
     and Go to; Strand's orders on the Orders sheet and on a system's card); ~~the wide-screen operations list has no
@@ -66,9 +68,14 @@ Open points from M0-M7, H1 and A1-A4:
   - ~~teaching at the finales~~ (12.3 #37): **settled in C3** with option (b) (Bells at Shardmere, Brambles in
     hungry Thornkin strike camps): at most one leftover tag at any finale on every policy route and level
     (`campaign2-teaching`). The played Shardmere and defence rows want a fresh look in C7 (`BALANCE.md` 22);
-  - **Easy is barely easier than Standard in the late rows** even with each placed entry halved on Easy: the stand-in
-    still loses Mirror Flats and Charter Slips on Easy (`BALANCE.md` 21, 24). First rows for C7's Easy pass;
-  - **the finales on `crown` (C5, `BALANCE.md` 24), for C7:** Storm the Crown is now won on every level (2 of 2 on
+  - ~~**Easy is barely easier than Standard in the late rows**~~ (**C7**, `BALANCE.md` 25: Easy 27 of 28 target rows
+    for the casual stand-in, both finales 10 of 10 at every door count). Left: First Light at support 2 with
+    *Patience* on Easy 2.4 of 6 (want 4.5; its bank at 40 % did not move it, the Lodestar's cover decides it);
+  - ~~**the finales on `crown` (C5, `BALANCE.md` 24), for C7**~~ (**C7**, `BALANCE.md` 25: Storm's Guard holds a
+    larger garrison at the Sink, `TUNE2.storm.units`, and is won 6, 4.8 and 3.6 of 6 on Easy, Standard and Hard; The
+    Last Draw's first attacks are per level and power, `TUNE2.hold`. Left: The Last Draw is a cliff, all games won or
+    all lost, on every level, since its stand-in barely moves; the doors barely move Storm, whose garrison decides it;
+    a Guard that gathers its own army at the Sink would need a computer change). Was: Storm the Crown is now won on every level (2 of 2 on
     Easy, Standard and Hard; 0 wins on Four Winds at C2): the Charter Guard's computer gathers its army at its
     corner start, about 50 tiles from the Sink, and the Governor falls to the first push. The towers in a ring around
     the Sink and its standing units held there (`sinkRing`, `sinkGarrison`) only slowed Hard (11:28). The Last
@@ -86,11 +93,11 @@ Open points from M0-M7, H1 and A1-A4:
     polish with the Sink's story text, not a rules matter. The Storm garrison stays held by a do-nothing `pack`
     script command naming its tag (`sinkGarrison`): harmless by construction, since `game.js` always places kit units
     in their base form (no mode-only forms), so the pack never un-anchors anything; an explicit `scenario.held` would
-    need a sim change. A card with a called host and Join both on, where the host takes the last allied start, shows
-    Join blocked ('full') but is still accepted and fights without the Detachment (the policies set both; refusing it
-    in `checkOp` would need the client to clear Join when a host is picked);
-  - **Hard uses mostly Normal computers** (Hard-level seats only at Apex Command: Amberdeep, the Crown), and Standard
-    and Hard rosters differ only by Weapons and Armor III: Hard's AI difference is small (C7, review note);
+    need a sim change. ~~A card with a called host and Join both on, where the host takes the last allied start, still
+    launches~~ (**done in C7**: `settleToggles` clears Join when a host takes the last allied start, on the card and in
+    the policies, and `checkOp` refuses the pair);
+  - ~~**Hard uses mostly Normal computers**~~ (**C7**: `DIFFICULTY.hard.hardFrom: 2`, Elite and Apex seats play the
+    Hard computer; Organised stays Normal, Scattered Easy);
   - **a script-held caster is often not met**: it never walks, so in a defence it waits on your side of the map (24
     tiles out in a strike), where a long-range unit (*Patience*'s cannon) or an army walking onto it can kill it
     before an enemy comes within 7 tiles (1 of 3 Easy defence games met Rotted). ~~In The Last Draw it must wait 42
@@ -104,9 +111,12 @@ Open points from M0-M7, H1 and A1-A4:
     `workshopRows` two verdicts per item and battle (about 8 ms). The C4 star map must compute them once per state
     change (memoised on the state), never per frame or hover;
   - **cores earned** are below 8.3's targets on both roads, and every policy buys Jackrigs first (one buying order for
-    all policies): C7's policy work;
-  - marks are more than one band off the stand-in on several rows of the P0 table (the strength refit of 8.3 with
-    roster terms; enemy research is not in `strength()`);
+    all policies; still 6 of 7 after C7, `BALANCE.md` 25): policy work left for C8's review;
+  - ~~marks are more than one band off the stand-in on several rows~~ (**C7**: refit with roster terms and the enemy
+    roster's research, `STRENGTH.enemyRes`; 133 of 135 rows within one band with five overrides, 128 by the formula).
+    Left: **the Hungry Walk's stand-in** defends only its own structures, so it loses the brood 0 of 6 on Standard and
+    Hard whatever the levers; a stand-in that guards an ally's hub needs `ai.js` work (a sim change); its card keeps
+    the formula. Chalk Sound and Gall Barrow at support 1 on Standard do not move with bank or cut (0 and 5 of 6);
   - *Patience* dies in most battles she flies on Standard (the stand-in sends her in with the first attack); her risk
     line and the stand-in's use of her want a look before the hull bands are tuned;
   - ~~the Detachment's position is simplified to the system you gained last~~ (**done in C6**: a token you march,
@@ -114,7 +124,8 @@ Open points from M0-M7, H1 and A1-A4:
   - the magazine refit gives +200 flux (the Dockbarge has no energy to fill);
   - ~~the `crown` map is Four Winds until C5~~ (**done in C5**: The Blind Crown, campaign-only; both Governors on
     the Sink; Shardmere keeps Four Winds alone);
-  - `campaignsim2` has no `odds`, cache, `--emit` or `LEVEL_DOC` yet (C7), and its stand-in does not use Recon; it
+  - ~~`campaignsim2` has no `odds`, cache, `--emit` or `LEVEL_DOC` yet~~ (**C7**: `odds`, `--cache`, `--emit`,
+    `--doc`/`LEVEL_DOC2`, `tune`, `fit`); its stand-in does not use Recon; it
     marches the Detachment next to the route's next target (or the Crown) and takes a weak system from turn 7 (C6),
     but never raids or rests;
   - **How to play** has nothing on the Detachment, requests or the `crown` finale yet; add them in C8 when Chapter 2

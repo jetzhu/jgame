@@ -1678,6 +1678,27 @@ stand. The Chapter 1 golden test (`campaign1-golden`) passes unchanged.
   governor@crown 0.46. Both finales started in the browser (desktop): the plaza, ring, gates and pools show from the
   first second at normal and far zoom; in Storm the Guard's tower ring and the Governor show as remembered structures.
 
+**Chapter 2 C7 (2026-12-26)** (`CHAPTER2.md` 8.4 and 11.6, `ADVANCED.md` 11 progress, `BALANCE.md` 25): the tuning.
+No file under `src/sim/` or `src/client/session.js` changed, so the sim version stays `9e4bee86aeb5` and every recorded
+hash (Classic `aimatch --hash`, the 26 Chapter 1 battles, `campaignsim odds`) is as recorded at `b241b49`;
+`campaign1-golden` passes against its unchanged fixture.
+
+- **Balance runs** (`campaignsim2`, `nice`, `--jobs 2`; about 6,700 cached games over four passes): `odds` 135 rows
+  (45 rows x 3 levels), marks within one band of the stand-in 133 of 135 (99 %; the formula alone 128, 95 %); 8.2's
+  targets Easy 27 of 28, Standard 19 of 28, Hard 21 of 28; scenarioSkipped 0. `policy all` played on Easy, Standard and
+  Hard (`--canon watch --seeds 1`) and `--forced` on each level (every canon start): every policy finishes.
+- **New and changed tests:** `campaign2-setup` +3 (Hard's Elite and Apex seats play the Hard computer, Standard and Easy
+  keep Chapter 1's levels; `TUNE2`'s bank, first, first per power, `ai` keys and `units` reach the kit and the card;
+  `LEVEL_DOC2` covers every odds row and level, its marks are today's cards, at least 95 % within one band, Easy wins
+  every finale, a third door helps on Hard), The Last Draw's first attacks per level and power, `RECORDED` (the P0
+  cards after the refit), the Join check also walks the conqueror route; `campaign2-rules` +2 (Strand reports from turn
+  5 and his token, Join and orders wait for that beat; a called host that takes the last allied start clears Join and
+  `checkOp` refuses the pair), the displaced-voice test now uses the Draw's first lamp, the reach test accepts a band
+  block; `starmap2` (the disabled Detachment target is Shardmere, Desperate, since the refit reads Hushwater Even).
+  **`npm test` 1,148 of 1,148; `tools/check.sh` green (rift 1,148; the other suites 34, 34, 176 and 3).**
+- **e2e** (`ONLY='Chapter 2|Strand|Proving|chapter select|Hearing'`): 15 of 15 steps passed (the home page and every
+  Chapter 2 step, mouse, keyboard and touch), unchanged.
+
 ## Manual checklist (before a release with UI changes)
 
 1. Skirmish on each map against 1–7 computer players (on an 8-player map at phone width too: 8 short rows, teams 1–8,

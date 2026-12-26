@@ -2045,6 +2045,15 @@ host that is several hours per run. Budget 2-4 runs per content milestone.
   Review fixes: Take and Raid stay within the token's reach and off a request's system, Join needs a free allied
   start (The Last Draw has none), a Take prints its trust cost, the finales start with the Sink's plaza explored,
   `aimatch` on `crown` fixed; `npm test` 1,143 of 1,143, e2e the full run 90 of 90 steps passed (12 min; the 88 older steps unchanged), `tools/check.sh` green (rift 1,143; the other suites 34, 34, 176 and 3), hashes identical.
+- **Chapter 2 step C7 done (2026-12-26; `CHAPTER2.md` 8.4 and 11.6, `BALANCE.md` 25): the tuning.** Deep Tier
+  numbers frozen (no `data.js` or `src/sim/` change; sim version `9e4bee86aeb5`, every recorded hash as at `b241b49`).
+  `campaignsim2` gained `odds` (45 rows x 3 levels, each level's stand-in), a kit-keyed cache, `--emit`, `--doc`
+  (`LEVEL_DOC2`), `tune` and `fit`; four passes moved only Chapter 2 data (`DIFFICULTY` Standard and `hardFrom`, `TUNE2`
+  per battle and level, the refitted `STRENGTH`/`THREAT` with the enemy's research, five overrides). Marks within one
+  band 133 of 135 (99 %); 8.2's targets Easy 27 of 28, Standard 19 of 28, Hard 21 of 28; every policy finishes played and
+  forced on every level. Act I pacing spread (Strand from turn 5), Join cleared when a host takes the last start.
+  `npm test` 1,148 of 1,148, `tools/check.sh` green, e2e Chapter 2 steps 15 of 15. Chapter 2 stays behind the release
+  switch (C8).
 - **The Deep Tier plan is complete apart from Chapter 2** of the campaign (`docs/CHAPTER2.md`, which replaces M8).
   Optional later work stays in the last row of the table and `BACKLOG.md`.
 

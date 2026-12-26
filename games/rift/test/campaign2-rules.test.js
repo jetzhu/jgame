@@ -9,8 +9,9 @@ import {
   RULES, legalOps, applyFree, launch, applyResult, enemyPhase, relayCount, drawPace, drawProjection, buyBlocked, itemCost, compactBlocked,
   hearingBlocked, reconBlocked, reconRisk, reconReach, detachOutcome, detachReach, strikesDue, strikeTarget, strikeStrength, endings, endingsSheet, medal,
   reportFor, isLegal, workshopRows, mapIntel, header, commendations, epilogue, legacyOf2, isChapter2, currentBattle, restartBattle,
-  REPORT_BEATS, NEWCOMER_TEACH, hearingView, newCampaign2, finishProving,
+  REPORT_BEATS, NEWCOMER_TEACH, hearingView, newCampaign2, finishProving, settleToggles,
 } from '../src/campaign/ch2/rules.js';
+import { DETACH_FROM } from '../src/campaign/ch2/setup.js';
 import { canonLegacy } from '../src/campaign/ch2/legacy.js';
 import { WORKSHOP, NEIGHBOURS, SYSTEM_IDS } from '../src/campaign/ch2/map.js';
 import { TEACH2, MILITIA2, REASONS2, BEATS2, beatLines2 } from '../src/campaign/ch2/story.js';
@@ -234,7 +235,10 @@ test('Recon: reach, flak and jamming; once a turn', () => {
 
 test('the Detachment: outcomes printed before the order; rest', () => {
   const s = orders({ turn: 7, hold: ['cullet', 'plumb'] });
-  assert.equal(detachOutcome(orders({ turn: 5 }), 'take', 'quill').blocked, 'early');
+  const t5 = orders({ turn: 5 });
+  assert.equal(detachOutcome(t5, 'take', 'quill').blocked, 'none', 'not introduced yet (C7)');
+  t5.seen.beats.push('column');
+  assert.equal(detachOutcome(t5, 'take', 'quill').blocked, 'early');
   assert.equal(detachOutcome(s, 'take', 'gall').blocked, 'fort', 'never a relay');
   const q = detachOutcome(s, 'take', 'quill');
   assert.ok(Number.isInteger(q.band));
@@ -264,8 +268,10 @@ test('C6: the Detachment\'s token: marches 2 lanes through your supply, rests, h
   const r2 = detachReach(wide);
   assert.ok(Object.values(r2).includes(2), 'two lanes');
   for (const id of Object.keys(r2)) assert.equal(wide.sys[id].owner, 'P');
-  // march: from its arrival (before turn 7, when Take and Raid open), one order a turn, can still join
-  const early = orders({ turn: 3, hold: ['cullet', 'plumb'] });
+  // march: from its introduction (the `column` beat, before turn 7 when Take and Raid open), one order a turn, can still join
+  const early = orders({ turn: 5, hold: ['cullet', 'plumb'] });
+  assert.equal(detachOutcome(early, 'move', 'cullet').blocked, 'none', 'not introduced yet (C7)');
+  early.seen.beats.push('column');
   assert.equal(detachOutcome(early, 'move', 'cullet').blocked, null);
   assert.equal(detachOutcome(early, 'take', 'quill').blocked, 'early');
   assert.equal(detachOutcome(early, 'move', 'gall').blocked, 'where', 'never onto a system you do not hold');
@@ -327,7 +333,8 @@ test('C6: the Detachment\'s token: marches 2 lanes through your supply, rests, h
 test('C6 review: Take and Raid stay within the Detachment\'s reach and leave a request\'s system to you', () => {
   // a target lies next to its system or next to a system it can march to (a Take moved it 4 lanes in one order)
   const at = (strandAt) => orders({ turn: 9, hold: ['cullet', 'plumb', 'quill', 'gall', 'chalk'], lit: ['gall'], act: 2, strandAt });
-  assert.equal(detachOutcome(at('cullet'), 'take', 'spindle').blocked, null);
+  // in reach from Cullet Pit (since C7's refit its militia kit reads Hard there, so the band may block it instead)
+  assert.ok([null, 'band'].includes(detachOutcome(at('cullet'), 'take', 'spindle').blocked));
   assert.equal(detachOutcome(at('chalk'), 'take', 'spindle').blocked, 'far');
   assert.throws(() => applyFree(at('chalk'), { a: 'detach', order: 'take', sys: 'spindle' }), /far/);
   for (const strandAt of ['landing', 'quill', 'plumb', 'cullet', 'chalk']) {
@@ -636,9 +643,11 @@ test('a voice displaced by another beat still speaks its own words: the report n
   let s = JSON.parse(JSON.stringify(finishProving(newCampaign2(5, { legacy: canonLegacy('watch'), level: 'standard' })).state));
   s.turn = 7; s.phase = 'report'; s.report = null;
   s.seen.beats.push('ring', 'mott_call', 'idea_wheel', 'idea_requests', 'idea_workshop');
-  s.detachment.have = true; // Strand's column comes first in the queue, Burl is due since turn 6
+  // the Draw's first lamp comes first in the queue, Burl is due since turn 6 (Strand's column no longer displaces a
+  // voice's first words since C7: it waits for a report without one)
+  s.sys.gall.owner = 'P'; s.sys.gall.relay = 'light';
   const r = reportFor(s, []);
-  assert.equal(r.beat, 'column');
+  assert.equal(r.beat, 'draw');
   assert.deepEqual(r.also, ['burl']);
   assert.ok(r.state.voices.burl.spoke);
   assert.ok(beatLines2('burl', { ending: 'watch' }).length && BEATS2.burl);
@@ -646,4 +655,39 @@ test('a voice displaced by another beat still speaks its own words: the report n
   // the usual case has no `also` field at all
   const plain = reportFor({ ...JSON.parse(JSON.stringify(s)), turn: 1, seen: { ...s.seen, beats: [] } }, []);
   assert.equal('also' in plain, false);
+});
+
+test('C7 pacing (6.4): Strand reports from turn 5; his token, Join and orders wait for that beat', () => {
+  // a saved Wren: he is with you from turn 1, but his column beat waits until RULES.columnFrom
+  let s = newCampaign2(5, { legacy: canonLegacy('watch'), level: 'standard' });
+  s = finishProving(s, { won: true }).state;
+  const beats = [];
+  for (let t = 0; t < 6; t++) {
+    const rep = reportFor(s, []);
+    if (rep.beat) beats.push([rep.state.turn, rep.beat]);
+    const st = { ...rep.state, phase: 'orders' };
+    if (st.detachment.have && !st.seen.beats.includes('column')) {
+      assert.equal(detachOutcome(st, 'move', 'landing').blocked, 'none', `turn ${st.turn}: no order before his beat`);
+      assert.ok(legalOps(st).every((o) => !o.can || !o.can.join), `turn ${st.turn}: no Join before his beat`);
+    }
+    s = enemyPhase(launch(st, { op: 'standby' }).state).state;
+  }
+  const col = beats.find(([, b]) => b === 'column');
+  assert.ok(col && col[0] >= RULES.columnFrom, `column on turn ${col && col[0]}`);
+  assert.equal(RULES.detachFrom, DETACH_FROM);
+});
+
+test('C7: a called host that takes the last allied start clears Join; launching both is refused (5.8)', () => {
+  // Plumb Station's relief: Mott on one allied start, Burl's host on the other: no start is left for the Detachment
+  const s = orders({ turn: 7, hold: ['cullet'], compacts: ['burl'], strandAt: 'landing' });
+  s.seen.beats.push('column');
+  const o = legalOps(s).find((x) => x.op === 'relieve');
+  assert.ok(o && o.can.join && o.can.burl, 'each alone is offered');
+  const both = { op: 'relieve', sys: 'plumb', join: true, host: 'burl' };
+  assert.equal(isLegal(s, both), false);
+  assert.deepEqual(settleToggles(s, both), { ...both, join: false });
+  assert.equal(isLegal(s, settleToggles(s, both)), true);
+  assert.equal(buildBattle(s, both).card.toggles.join.blocked, 'full');
+  // without the host, Join stays
+  assert.deepEqual(settleToggles(s, { op: 'relieve', sys: 'plumb', join: true }), { op: 'relieve', sys: 'plumb', join: true });
 });

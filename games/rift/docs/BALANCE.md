@@ -2019,3 +2019,153 @@ brood), so the stand-in's orders and Joins shift a little. Re-run with `--jobs 2
   drifter 13 turns, 13 battles, 3 lost (was 11 and 1; the Well). First purchase Jackrigs in 6 of 7.
 - `policy all --forced` (every canon start): all 21 finish; turns charter 11.0, measure 9.0, breaking 11.0,
   charter_breaking 15.3 (was 16.0), conqueror 19.0, rush 9.0, drifter 10.3 (was 10.7); Jackrigs first in 18 of 21.
+
+## 25. Chapter 2 tuning (CHAPTER2.md step C7, 2026-12-26)
+
+No number of a unit, structure, research, computer level, map or Chapter 1 campaign row changed: Deep Tier is frozen
+(12.3 #35), no file under `src/sim/` or `src/client/session.js` changed, so the sim version stays `9e4bee86aeb5` and every
+recorded Classic hash, the 26 Chapter 1 battles and `campaignsim odds` stand as recorded at `b241b49`. Every change is
+Chapter 2 campaign data (`ch2/map.js` `DIFFICULTY`, `TUNE2`, `STRENGTH`, `THREAT`; `ch2/overrides.js`), measured with
+`campaignsim2` and nothing else.
+
+**Tools** (`scripts/campaignsim2.mjs`, 8.3): `odds` plays every row of `ODDS_ROWS` (the 19-row P0 table plus 26 variants:
+support 1 and 2, Workshop roster states, Patience on and off, Draw 2 and 3, the Detachment joining, the finales at one,
+two and three doors, defences at S 1-3) on each level with that level's stand-in (`STAND_OF`: casual on Easy and
+Standard, full on Hard), 6 seeds a row and 10 where a pinnacle is in play, with the default and patient profiles and the
+siege profile (`siegeWait: 2`) where a Breaker meets a Fortress, a Citadel or the Crown; `--cache` keeps every game
+keyed by the row's kit hash, so a change replays only the kits it touched; `--emit` prints override entries, `--doc` the
+`LEVEL_DOC2` lines, `--json` the table. `tune` bisects one `TUNE2` lever (bank, first, first2, cut, `ai.<key>`) for a
+battle and level against 8.2's targets; `fit` refits the card's terms (coordinate descent over `FIT_TERMS`) against a
+measured table. Patience's hull is read back from her tag in every game.
+
+**Pass 1** (the C6 numbers, the new stand-ins; stopped after 1,484 of 2,562 games because the host was loaded by other
+work, 79 % of the 90 rows it finished within one band): Easy 17 of 19 target rows on 8.2's target (The Last Draw 0 of
+10: every loss at about 9:40, the 9:00 first attack before Easy's 10:30 timer), Standard 6 of 19, Hard 11 of 19. Standard
+was far too hard for the casual stand-in (Quillfen, Hushwater, Chalk Sound, Fathom Weir, Mirror Flats, the Hungry Walk,
+the late rows and both defences at 0-1 of 6) and Hard fielded the Normal computer everywhere but Apex.
+
+**Pass 2** (`ch2/map.js` `DIFFICULTY`, Standard and Hard target rows only, 774 new games, 25 min): Standard's own row
+(cut 30 instead of 20, the computer's period 40 and production 55 % as Easy's, first attack no sooner than 5:00:
+`firstMin: 6000`), and Hard's Elite seats play the Hard computer (`hardFrom: 2`, without the Thornkin Hard doctrine, as
+Apex). Within one band 42 of 56 (75 %); Standard 10 of 28 on target, Hard 13 of 28.
+
+**Pass 3** (`TUNE2`, one lever per battle and level searched with `campaignsim2 tune`, about 40 searches; then the whole
+table, 1,368 new games, 47 min): the bank lever moved Hushwater, Chalk Sound, Shardmere, Amberdeep, First Light,
+Charter Slips and the defences; it did not move the Hungry Walk, Fathom Weir, Mirror Flats or Chalk Sound at support 1
+(their placed units and towers decide them), so a second lever, the battle's own difficulty `cut` (percent of the plain
+units, ore and flux), was added (8.3 item 4's "count of pre-placed units"): Fathom Weir 75, Mirror Flats 60 (Standard),
+the defences 60 / 80. Mirror Flats on Hard needed its first attack at 12:30 (`first: 15000`; the Hard computer broke
+the stand-in at 8:10 whatever its bank). The Last Draw: its seats trained from what they mined (bank 50 % changed
+nothing), so their mining is capped (`ai: { maxWorkers, prodUp }`) and the broods' probe comes four minutes before the
+Facet's wave, per level (`first: { T, L }`: Easy 7:00 / 9:00, Standard 6:00 / 10:00, Hard 3:00 / 7:00). The Hold is a
+cliff on every level (all 6 or 10 games won or all lost, the stand-in barely moves): on Hard a wave at 7:30 won all, 7:00 lost
+all. Storm the Crown: a later first attack made it easier (the stand-in walks to the Sink while the Guard's army is in
+its corner), a larger bank alone did not stop a default-profile rush, the Hard computer's micro keeps its army home
+against a raid stronger than it on a far structure; what turned it was a larger garrison held at the Sink
+(`units`, on the card as "Garrison", Standard Riflemen 8, Walkers 2, Jackrigs 2; Hard 12, 4, 4) with the bank
+(Standard 150 %, Hard 200 %). No sim code: the Guard still gathers its own army at its corner. Result: within one band
+111 of 135 (82 %); Easy 27 of 28 on target, Standard 19 of 28, Hard 21 of 28.
+
+**Pass 4** (the finales and the S3 defence again, 316 new games, 13 min; then `fit` and `--emit`): Storm Standard
+bank 150 (4.8 of 6) and Hard 200 (3.6), The Last Draw on Hard 3:00 / 7:00 (0 of 10 at two doors, 10 of 10 at three),
+the S3 defence on Standard cut 60 (2 of 6). **The strength refit** (`campaignsim2 fit --json`, 135 measured rows, two
+sweeps): Weapons and Armor levels 400 a level (was 200), Jackrigs 100 (150), Crane Hall 700 (250), Charter Slips 400
+(200), the Rootmaw 1,300 (600), an ally's base 1,300 (800), the assault steps 95 / 210 / 270 % (115 / 160 / 200) and
+the defence's second step 145 % (130): formula marks within one band 128 of 135 (95 %, from 111). The enemy roster's
+research is now in the card (`STRENGTH.enemyRes` 50 a key: 0 to 50 fit equally, 75 or more worse). Five battles stay
+two bands off and get measured overrides (`ch2/overrides.js`: Amberdeep and First Light at support 2 without
+*Patience* on Standard, The Last Draw at one and two doors on Hard, the S3 defence on Hard; all Desperate). With them
+**133 of 135 (99 %)** within one band; the two left are the Hungry Walk on Standard and Hard (below).
+
+**Final table** (best of the profiles, wins of 6; `d` default, `p` patient, `s` siege; `m` the card's marks, `o` an
+override; `(!)` outside 8.2's target). Recorded in `campaignsim2.mjs` `LEVEL_DOC2` and checked by `campaign2-setup`:
+
+| Row | Group | Easy (casual) | Standard (casual) | Hard (full) |
+|---|---|---|---|---|
+| proving | proving | 6.0 d, m1 | 6.0 d, m1 | 6.0 d, m1 |
+| cullet | teach | 6.0 d, m1 | 6.0 d, m1 | 6.0 d, m1 |
+| quill | teach | 6.0 d, m1 | 6.0 d, m1 | 6.0 d, m1 |
+| beacon | teach | 6.0 d, m1 | 6.0 d, m1 | 6.0 d, m1 |
+| plumb | plumb | 6.0 d, m1 | 6.0 d, m1 | 6.0 d, m1 |
+| hush | teach | 6.0 d, m1 | 4.0 d, m2 (!) | 4.0 p, m2 |
+| gall | relay1 | 6.0 p, m1 | 5.0 d, m1 (!) | 6.0 p, m1 |
+| chalk | relay2 | 6.0 d, m1 | 4.0 d, m2 | 5.0 d, m2 |
+| fathom | line | 5.0 d, m2 | 4.0 s, m2 | 4.0 p, m3 |
+| mirror | line | 5.4 p, m2 | 3.0 d, m2 | 1.8 p, m2 (!) |
+| walk | line | 6.0 d, m1 | 0.0 d, m2 (!) | 0.0 d, m2 (!) |
+| shardmere | - | 6.0 d, m1 | 0.0 d, m3 | 0.0 d, m4 |
+| ladder | line | 6.0 d, m1 | 4.2 d, m2 | 5.4 d, m2 |
+| amberdeep | - | 2.4 d, m2 | 0.0 d, m4o | 0.6 d, m2 |
+| firstlight | - | 4.2 s, m2 | 0.0 d, m4o | 3.0 s, m2 |
+| charter | - | 4.2 s, m2 | 3.0 s, m2 | 1.8 p, m2 |
+| defend | def2 | 6.0 d, m1 | 5.0 d, m1 | 6.0 d, m1 |
+| hold | fin2 | 6.0 d, m2 | 4.2 d, m2 | 0.0 d, m4o (!) |
+| storm | fin3 | 6.0 d, m2 | 4.8 s, m2 | 3.6 p, m3 |
+| quill_b | - | 6.0 d, m1 | 6.0 d, m1 | 6.0 d, m1 |
+| plumb1 | plumb | 6.0 d, m1 | 6.0 d, m1 | 6.0 d, m1 |
+| gall_l | - | 6.0 d, m1 | 6.0 d, m1 | 6.0 p, m1 |
+| gall2 | relay2 | 6.0 d, m1 | 5.0 d, m1 | 5.0 p, m1 |
+| chalk1 | relay1 | 6.0 d, m1 | 0.0 d, m4 (!) | 2.0 p, m4 |
+| chalk_chime | - | 6.0 d, m1 | 1.0 d, m2 | 5.0 d, m2 |
+| fathom_p | - | 5.4 p, m2 | 6.0 s, m2 | 5.4 s, m2 |
+| mirror_np | - | 1.0 d, m2 | 1.0 d, m3 | 0.0 d, m3 |
+| mirror_d2 | - | 6.0 p, m2 | 4.8 d, m2 | 1.8 p, m2 |
+| ladder_j | - | 6.0 d, m1 | 6.0 d, m2 | 6.0 d, m2 |
+| shardmere_p | late | 6.0 d, m1 | 3.6 p, m2 | 3.0 p, m2 |
+| amberdeep_p | late | 4.8 p, m1 | 2.4 d, m2 (!) | 1.8 d, m2 |
+| amberdeep_d3 | - | 3.0 p, m2 | 3.6 d, m2 | 3.6 s, m2 |
+| firstlight_p | late | 2.4 s, m2 (!) | 3.0 s, m2 | 1.8 s, m2 |
+| charter_p | late | 5.4 s, m2 | 2.4 s, m2 (!) | 3.0 s, m2 |
+| charter_j | - | 6.0 d, m2 | 6.0 s, m2 | 6.0 d, m2 |
+| defend1 | def1 | 6.0 d, m1 | 6.0 d, m1 | 6.0 d, m1 |
+| defend3 | def3 | 6.0 d, m1 | 2.0 d, m2 | 0.0 d, m4o (!) |
+| defend_l | - | 6.0 d, m1 | 5.0 p, m2 | 6.0 d, m1 |
+| defend_b | - | 6.0 d, m1 | 6.0 d, m2 | 6.0 d, m2 |
+| hold1 | fin1 | 6.0 d, m2 | 0.6 d, m2 (!) | 0.0 d, m4o |
+| hold3 | fin3 | 6.0 d, m1 | 6.0 d, m2 | 6.0 d, m2 (!) |
+| storm1 | fin1 | 6.0 d, m2 | 2.4 s, m2 (!) | 3.0 d, m3 (!) |
+| storm2 | fin2 | 6.0 d, m2 | 1.8 p, m2 (!) | 3.6 s, m3 (!) |
+| storm_c | - | 6.0 d, m1 | 6.0 d, m2 | 6.0 d, m2 |
+| storm_j | - | 6.0 d, m1 | 6.0 d, m2 | 6.0 d, m2 |
+
+Against 8.2 (target rows only): **Easy 27 of 28** on target (First Light at support 2 with *Patience* 2.4 of 6, want
+4.5: its bank at 40 % did not move it, the Lodestar's cover decides it); the casual stand-in wins both finales at every
+door count 6 of 6 (10 of 10 games each). **Standard 19 of 28**: the finales are real fights (The Last Draw 4.2 at two
+doors, 6.0 at three, 0.6 at one; Storm 4.8, 2.4 and 1.8 at three, one and two doors), the lines, relays and teaching
+rows are won most of the time; outside: Hushwater 4.0 (want 4.5), Gall Barrow at support 1 5.0 (want 2.5-4: even 150 %
+bank and cut 5 stayed 5 to 6), Chalk Sound at support 1 0.0 (the Heliostat's unfold decides it; bank and cut 85 changed
+nothing), Amberdeep and Charter Slips with *Patience* 2.4 (want 2.5), The Last Draw at one door 0.6 (want 1), Storm at
+one and two doors 2.4 and 1.8 (want 1-2 and 2-4.5: the Guard's garrison, not the doors, decides Storm), and the Hungry
+Walk. **Hard 21 of 28** for the full stand-in: outside Mirror Flats 1.8 (want 2), The Last Draw at two doors 0 and three
+10 of 10 (want 1-3 and 2-4: a cliff, see pass 3), the S3 defence 0, Storm at one and two doors 3.0 and 3.6 (want 0-1 and
+1-3), and the Hungry Walk.
+
+- **The Hungry Walk** (Spindlewood's brood must keep its hub) is lost 0 of 6 by both stand-ins on Standard and Hard
+  whatever its bank, cut (to 90) or first attack (to 10:00): the stand-in defends only its own structures, so the Guard's
+  first attack always reaches the brood. It is a stand-in limit, not a battle a player cannot win (a player walks to the
+  brood), so the card keeps its formula marks (Even) and no override; a stand-in that guards an ally's hub would need
+  ai.js work (a sim change), left for later (`BACKLOG.md`).
+- **Easy is Classic** (Easy computers, 6.5) and nothing in pass 1-4 changed its row; Easy's TUNE2 entries are banks
+  (Mirror Flats 65, First Light 40, Charter Slips 65) and The Last Draw's timing and mining.
+- Deep Tier numbers stayed frozen: no battle needed a `data.js` change to be tuned (the misses above are levers that
+  did not move the result, not units that are wrong).
+
+**Act I pacing** (`BACKLOG.md` should-fix, 6.4): Strand's column report waits for turn 5 and for the voices' first
+beats, and his Detachment exists for the player only from that report (turn 7 at the latest). On the charter route the
+first seven reports are now the Ledger (turn 1), the Workshop (2), the Act II card with the first light-or-dark choice
+(3), *Patience* (4), Orune's voice and requests (5), Burl (6) and Strand with the Detachment's orders (7);
+`campaign2-teaching` 7 of 7.
+
+**Policies** (`campaignsim2 policy all --canon watch --seeds 1 --level L --jobs 2`, played with the level's stand-in):
+every policy finishes on every level. Easy: charter 14 turns (2 lost), measure 10 (1), breaking 11 (2),
+charter_breaking 15 (0), conqueror 18 (0), rush 9 (1), drifter 11 (1). Standard: charter 12 (1), measure 11 (2),
+breaking 11 (1), charter_breaking 16 (4, ends at the Well), conqueror 22 (1), rush 9 (2), drifter 12 (3). Hard: charter
+13 (2), measure 10 (1), breaking 11 (2), charter_breaking 16 (4, the Well), conqueror 22 (1), rush 9 (2), drifter 11
+(1). **Forced** (`--forced`, every canon start, each level): all 21 runs finish on each level with their own ending
+(charter 11.0 turns on average, measure 9.0, breaking 11.0, charter_breaking 15.3, conqueror 19.0, rush 9.0, drifter
+10.3). The first Workshop purchase is still Jackrigs in 6 of 7 played runs (8.2's "none above half"; one buying order
+for all policies, `BACKLOG.md`).
+
+**Gates.** `npm test` and `tools/check.sh` green (numbers in `TEST_PLAN.md`); the sim version is unchanged
+(`9e4bee86aeb5`: no file under `src/sim/` or `src/client/session.js` changed), so Classic `aimatch --hash`, the 26
+Chapter 1 battles (`campaign1-golden`, unchanged fixture) and `campaignsim odds` are as recorded at `b241b49`.

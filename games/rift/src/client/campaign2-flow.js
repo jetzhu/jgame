@@ -589,14 +589,9 @@ const RESEARCH_NAMES = { f_barrels: 'Long Barrels', f_anchor: 'Deep Anchors', f_
 const researchName = (id) => { for (const [k, W] of Object.entries(WORKSHOP)) if (W.res === id) return T.WORKSHOP_TEXT2[k].name; return RESEARCH_NAMES[id] || id; };
 
 /** The info card of a system with no legal battle (10.1): owner, intel, relay lamp, site, and the Recon button's reason. */
-/**
- * Whether the player has met Strand's Detachment (C4 review): it can be on the board from turn 1 (a saved Wren), but
- * its token and its Join toggle wait for the report beat that introduces it ('column', or 'strand_found' after The
- * Beacon; always played by the turn his orders open, which also covers a fixture's state). Display only: the rules
- * allow the join either way.
- */
-export const detachmentKnown = (state) => !!state.detachment.have
-  && (state.seen.beats.includes('column') || state.seen.beats.includes('strand_found') || state.turn >= R.RULES.detachFrom);
+/** Whether the player has met Strand's Detachment: the rule of ch2/setup.js detachKnown (its token, Join toggle and
+ *  orders wait for the report beat that introduces it; C4 review, a rule since C7). */
+export const detachmentKnown = (state) => R.detachKnown(state);
 
 /** Patience's and the Detachment's lines for a system's card (where they stand), [] when neither is there. */
 export function tokenLines2(state, id) {

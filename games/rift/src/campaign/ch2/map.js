@@ -172,11 +172,19 @@ export const WORKSHOP_IDS = Object.keys(WORKSHOP);
 export const OWN_TAGS = { f_fitter: 'casters', f_outrig: 'deploy', f_breaker: 'siege' };
 
 // ---------------------------------------------------------------- difficulty (8.1)
-/** Chapter 1's three levels (CAM 4.18) apply unchanged; Chapter 2 adds the rows of 8.1. */
+/**
+ * Chapter 1's three levels (CAM 4.18) with Chapter 2's rows of 8.1, and C7's measured changes (BALANCE.md 25):
+ * Standard's computers play slower and lighter than Chapter 1's (Easy's pace, a 30 % cut, first attack not before
+ * 5:00): with Chapter 1's Standard the casual stand-in lost almost every Act II battle (pass 1); on Hard, Elite plays as
+ * the Hard computer (`hardFrom`: the lowest Command that does; Chapter 1 has only Apex).
+ */
 export const DIFFICULTY = {
   easy: { ...C1_DIFFICULTY.easy, draw: 'ore', pinnHp: 60, noAutoCast: true, patienceFull: true, patienceFavour: false, surviveCut: 25, script: true },
-  standard: { ...C1_DIFFICULTY.standard, draw: 'half', pinnHp: 0, noAutoCast: false, patienceFull: false, patienceFavour: true, surviveCut: 0, script: false },
-  hard: { ...C1_DIFFICULTY.hard, draw: 'all', pinnHp: 0, noAutoCast: false, patienceFull: false, patienceFavour: true, surviveCut: 0, script: false },
+  standard: {
+    ...C1_DIFFICULTY.standard, cut: 30, firstMin: 6000, tune: { ...C1_DIFFICULTY.standard.tune, period: 40, prodUp: 55 },
+    draw: 'half', pinnHp: 0, noAutoCast: false, patienceFull: false, patienceFavour: true, surviveCut: 0, script: false,
+  },
+  hard: { ...C1_DIFFICULTY.hard, hardFrom: 2, draw: 'all', pinnHp: 0, noAutoCast: false, patienceFull: false, patienceFavour: true, surviveCut: 0, script: false },
 };
 /**
  * The computer's Deep Tier ceiling by level and act (8.1): tier 2 (casters and the tier-2.5 units) before Act II and
@@ -258,11 +266,50 @@ export const BATTLES = {
   // The finales (7.2 rows 15a and 15b) are assembled in setup.js from these numbers; in both the Governor stands on the
   // Sink, the middle of the `crown` map (setup.js sinkStruct, C5)
   // first: the enemies' first attack at 9:00 (the level's default is 5:00): on the `crown` map they reach the Sink
-  // about 2:40 sooner than on the Four Winds stand-in (C5; campaignsim2, BALANCE.md 24)
+  // about 2:40 sooner than on the Four Winds stand-in (C5; campaignsim2, BALANCE.md 24). TUNE2.hold sets it per level
+  // and power since C7 (BALANCE.md 25)
   hold: { sec: 840, seat: { bank: 500, perFeeder: 300, cmd: 2, tune: { first: 10800 } }, feeders: { thorn: [['t_skitter', 4], ['t_spitter', 2]], lumen: [['l_warden', 2], ['l_lancer', 1]] }, deep: { thorn: [['t_grafter', 2, 6], ['t_sower', 1, 6]], lumen: [['l_cantor', 2, 6], ['l_carillon', 1, 6]] } },
   // Storm the Crown (7.2 row 15b): Dockbarges (1, +1 while Charter Slips is not yours), +1 Breaker per lit relay the
   // Board still holds, Jackrigs, Fitters
   storm: { deep: [['f_dock', 1, 4], ['f_outrig', 2, 5], ['f_fitter', 2, 5]], perLit: [['f_breaker', 1, 5]], uncut: [['f_dock', 1, 4]] },
+};
+
+/**
+ * The tuning levers per battle and level (8.3 item 4, set with campaignsim2 in C7; BALANCE.md 25): keyed by system id,
+ * or by battle kind for the battles that are not a system's own (walk, beacon, defend, hold, storm).
+ *   bank   percent of the enemy bank (a landing camp's ore; The Last Draw's seat banks)
+ *   first  the enemy computer's first attack in ticks (one number, or per power for The Last Draw's two seats);
+ *          Easy's floor (DIFFICULTY.easy.firstMin, 7:00) still applies
+ *   ai     computer tune keys (ai.js AI_TUNE_KEYS) for the enemy seats, after the level's own (an economy cap such as
+ *          maxWorkers or prodUp: The Last Draw's seats trained so much from mining that their bank hardly mattered)
+ *   cut, towerCut  the level's difficulty cut for this battle (DIFFICULTY: percent of the ore, flux and plain unit
+ *          counts, percent of the towers; tagged and placed entries are never cut)
+ *   units  standing units added to each enemy seat's kit, [type, n] (the card's "Garrison"; Storm holds them at the
+ *          Sink with the rest of the Guard's standing units)
+ */
+export const TUNE2 = {
+  quill: { hard: { first: 7800 } },
+  hush: { standard: { bank: 35 }, hard: { bank: 65 } },
+  chalk: { standard: { bank: 40 }, hard: { bank: 40 } },
+  fathom: { standard: { bank: 65, cut: 75 } },
+  mirror: { easy: { bank: 65 }, standard: { bank: 50, cut: 60 }, hard: { bank: 65, first: 15000 } },
+  shardmere: { standard: { bank: 50 }, hard: { bank: 150 } },
+  amberdeep: { standard: { bank: 45 }, hard: { bank: 65 } },
+  firstlight: { easy: { bank: 40 }, standard: { bank: 50 }, hard: { bank: 135 } },
+  charter: { easy: { bank: 65 }, standard: { bank: 40 } },
+  defend: { standard: { bank: 65, cut: 60 }, hard: { bank: 65, cut: 80 } },
+  // The Last Draw: the broods probe four minutes before the Facet's wave (T, L), and the seats' mining is capped (their
+  // banks hardly mattered: they trained from what they mined)
+  hold: {
+    easy: { first: { T: 8400, L: 10800 }, ai: { prodUp: 45, maxWorkers: 8 } },
+    standard: { first: { T: 7200, L: 12000 }, ai: { maxWorkers: 10, prodUp: 45 } },
+    hard: { first: { T: 3600, L: 8400 }, ai: { prodUp: 60, maxWorkers: 8 } },
+  },
+  // Storm the Crown: a larger garrison held at the Sink (the Guard's own army gathers at its corner, 50 tiles away)
+  storm: {
+    standard: { bank: 150, units: [['f_rifle', 8], ['f_walker', 2], ['f_outrig', 2]] },
+    hard: { bank: 200, units: [['f_rifle', 12], ['f_walker', 4], ['f_outrig', 4]] },
+  },
 };
 
 /** Allied seats (5.4, 5.5, 5.8, 7.2). level: computer level; units/pre: the seat kit; roster: its Deep Tier list. */
@@ -321,16 +368,18 @@ export const STANDIN = { thorn: ['t_ravager', 't_skitter'], lumen: ['l_strider',
 
 // ---------------------------------------------------------------- strength and threat (4.5, 4.8, 8.3)
 /**
- * Strength terms (8.3 start values, refitted in C7): pinnacles count a fixed value times their hull instead of their
- * cost; each pre-researched key 150; roster terms per Workshop item (so its "Helps" line can move, 5.3).
+ * Strength terms (8.3 start values, refitted in C7 with `campaignsim2 fit` against the measured table, BALANCE.md 25):
+ * pinnacles count a fixed value times their hull instead of their cost; each pre-researched key of yours 150, each
+ * Deep research key of an enemy roster 50 (enemyRes; 0 to 50 fit equally well, more fit worse); roster terms per
+ * Workshop item (so its "Helps" line can move, 5.3).
  */
 export const STRENGTH = {
-  upgrade: 200, extraWorker: 50, round: 50, res: 150,
-  pinnacle: { f_dock: 700, t_rootmaw: 600, l_lode: 750 },
-  roster: { fitters: 100, jackrigs: 150, crane: 250, slips: 200 },
+  upgrade: 400, extraWorker: 50, round: 50, res: 150, enemyRes: 50,
+  pinnacle: { f_dock: 700, t_rootmaw: 1300, l_lode: 750 },
+  roster: { fitters: 100, jackrigs: 100, crane: 700, slips: 400 },
 };
 export const THREAT = {
-  base: 800, ally: 800, scatteredPct: 30, rushPct: 115, latticeAdd: 600,
-  steps: { assault: [115, 160, 200], defence: [115, 130, 150] },
+  base: 800, ally: 1300, scatteredPct: 30, rushPct: 115, latticeAdd: 600,
+  steps: { assault: [95, 210, 270], defence: [115, 145, 150] },
   words: ['Favourable', 'Even', 'Hard', 'Desperate'],
 };

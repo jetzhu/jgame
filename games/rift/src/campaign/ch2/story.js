@@ -1350,7 +1350,7 @@ export const LEVEL_TEXT2 = {
   pick: 'How hard should the enemy fight? You can change it between battles.',
   easy: { name: 'Easy', help: 'Enemy computers build only Classic units and start smaller; their few placed Deep Tier units cast on a fixed timetable. Patience flies at full hull. No Gold medal.' },
   standard: { name: 'Standard', help: 'The chapter as it is meant to be played.' },
-  hard: { name: 'Hard', help: 'Every enemy seat at full strength, and a hungrier Draw.' },
+  hard: { name: 'Hard', help: 'Every enemy seat at full strength, Elite and Apex commanders play the hardest computer, and a hungrier Draw.' },
 };
 
 /** The recap and canon picker screens (3.1, 3.2); PICKER2, CANON_TEXT and RECAP_C1 hold the rest. */

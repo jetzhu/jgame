@@ -21,13 +21,13 @@ import {
   mapOf,
 } from './map.js';
 import {
-  buildBattle, supplied, holds, assailable, inReach, neighboursOf, patienceBlocked, joinReady, hostReady, battleKind, beaconDue, verdictOf,
-  round50, workshopKit,
+  buildBattle, supplied, holds, assailable, inReach, neighboursOf, patienceBlocked, joinReady, joinBlocked, hostReady, battleKind, beaconDue, verdictOf,
+  round50, workshopKit, detachKnown, DETACH_FROM,
 } from './setup.js';
 import { startState } from './legacy.js';
 import { mapInfo } from '../../sim/maps.js';
 
-export { supplied, levelOf, neighboursOf };
+export { supplied, levelOf, neighboursOf, detachKnown };
 
 /** Rule constants (section 5). Plain numbers so tests and the UI read the same values. */
 export const RULES = {
@@ -36,7 +36,7 @@ export const RULES = {
   drawPips: 8, maxDraw: 4,
   thornFrom: 4, latticeEvery: 3, barrageEvery: 2, maxStrike: 3,
   plumbDeadline: 6, act1End: 6, act3From: 8, act2End: 11, patienceBy: 8,
-  workshopFrom: 2, requestsFrom: 3, detachFrom: 7, reconFrom: 8, reconReach: 2, detachMove: 2,
+  workshopFrom: 2, requestsFrom: 3, columnFrom: 5, detachFrom: DETACH_FROM, reconFrom: 8, reconReach: 2, detachMove: 2,
   trustMin: -1, trustMax: 2, compactTrust: 2, pactFacetTrust: 1, compactDraw: 3,
   breaking: { mutiny: 3, charter: 4 }, measureDraw: 3,
   patience: { dock: KIT.patienceDock, back: 50, repair: 25, refitAt: [2, 4], refitCost: 1, refitStep: 25, minHull: 50 },
@@ -185,8 +185,20 @@ function checkOp(state, op) {
     if (op.patience && !m.can.patience) throw new Error(`Patience cannot fly: ${patienceBlocked(state, op)}`);
     if (op.join && !m.can.join) throw new Error('the Detachment cannot join');
     if (op.host && !m.can[op.host]) throw new Error('that host cannot be called here');
+    // 5.8: Join needs an allied start left once the battle's own allies stand, the called host among them (C7: a host
+    // that took the last start used to launch with Join on and fight without the Detachment; settleToggles clears it)
+    if (op.join && op.host && joinBlocked(state, { kind: battleKind(state, op), mapId: mapOf(op.sys), X: op.sys, op })) throw new Error('no allied start is left for the Detachment');
   }
   return m;
+}
+
+/**
+ * An operation's toggles made consistent (5.8, C7): a called host that takes the last allied start clears Join (the
+ * card's Join toggle then shows 'full'). The client calls it after each toggle, the policies before they launch.
+ */
+export function settleToggles(state, op) {
+  if (!op || !op.join || !op.host || !BATTLE_OPS.includes(op.op)) return op;
+  return joinBlocked(state, { kind: battleKind(state, op), mapId: mapOf(op.sys), X: op.sys, op }) ? { ...op, join: false } : op;
 }
 
 /** Is this operation legal now (with its toggles)? */
@@ -777,7 +789,7 @@ export const requestAt = (state, id) => (state.requests || []).find((r) => REQUE
 export function detachOutcome(state, order, id) {
   const d = state.detachment;
   const out = { blocked: null, band: null };
-  if (!d || !d.have) { out.blocked = 'none'; return out; }
+  if (!d || !d.have || !detachKnown(state)) { out.blocked = 'none'; return out; }
   if (!freeActionPhase(state)) { out.blocked = 'phase'; return out; }
   if (d.turn === state.turn) { out.blocked = 'ordered'; return out; }
   if ((d.rest | 0) > 0) { out.blocked = 'rest'; return out; }
@@ -1246,7 +1258,11 @@ function beatDue(s, id) {
   switch (id) {
     case 'ring': return s.turn >= 1;
     case 'mott_call': return s.turn >= RULES.requestsFrom && s.sys.plumb.owner === 'I';
-    case 'column': return s.detachment.have && s.flags.beacon !== 'won'; // after The Beacon, strand_found was his entrance
+    // after The Beacon, strand_found was his entrance. Strand reports from turn 5 (C7 pacing, 6.4: the Ledger, the
+    // Workshop, the first light-or-dark card and Patience take turns 1-4 on a fast route; his orders open on turn 7)
+    // A voice's first words go first (they open its request): Strand waits for a report without one
+    case 'column': return s.detachment.have && s.flags.beacon !== 'won' && s.turn >= RULES.columnFrom
+      && !['burl', 'orune'].some((v) => !seen(s, v) && beatDue(s, v));
     case 'draw': return LINE.some((x) => s.sys[x].owner === 'P' && s.sys[x].relay);
     case 'burl': return s.turn >= 6;
     case 'patience': return s.patience.have;
