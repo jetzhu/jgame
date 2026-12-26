@@ -492,7 +492,7 @@ export const TEACH2 = {
 export const REASONS2 = {
   buy: { done: 'Done.', hidden: 'Not yet.', level3: 'Level III needs the Crane Hall and Act III.', top: 'At the top level.', cores: 'Not enough cores.', turn: 'One purchase a turn.', phase: 'Not now.', early: 'The Workshop opens on turn {turn}.', unknown: 'Unknown item.' },
   patience: { none: 'Patience is not with you yet.', dock: 'Patience is in dock.', hull: 'Patience needs 50 % hull to fly.', reach: 'Too far from your supply.', firstFlight: 'Her first flight cannot be into a new set piece.' },
-  join: { none: 'The Detachment is not with you.', rest: 'The Detachment is resting.', starts: 'This map has no room for another force.', far: 'Too far from the Detachment.', full: 'Two allies already fight here.' },
+  join: { none: 'The Detachment is not with you.', rest: 'The Detachment is resting.', starts: 'This map has no room for another force.', far: 'Too far: march the Detachment next to it first (Orders).', full: 'Two allies already fight here.' },
   compact: { signed: 'Signed.', silent: 'Has not spoken yet.', closed: 'Closed for good.', sworn: 'You swore to the Board.', draw: 'The Draw is too deep.', trust: 'Needs trust 2.', phase: 'Not now.', unknown: 'Unknown.' },
   hearing: { compact: 'You hold a Compact: refusing is the only answer left.', favour: 'Swear needs favour 1 or more.', plead: 'Plead is for favour 0.', unknown: 'Unknown.' },
   recon: { early: 'Recon opens on turn {turn}.', phase: 'Not now.', flown: 'Penn has flown this turn.', grounded: 'Penn is grounded this turn.', yours: 'Already yours.', reach: 'Out of reach.', unknown: 'Unknown.', flak: 'Flak likely: Penn is grounded next turn.', jam: 'Jamming likely: the report may be thin.' },
@@ -1466,6 +1466,7 @@ export const ORDERS2 = {
   detachAt: 'At {sys}.', detachResting: 'At {sys}, resting this turn.', detachRestNext: 'At {sys}. It rests next turn.', detachOrdered: 'At {sys}. Ordered this turn.',
   detachGroups: { take: 'Take (it holds the system, then rests a turn)', raid: 'Raid (their next battle there is weaker; it rests a turn)', move: 'March (it can still join this turn\'s battle)', rest: 'Rest (no orders or joining this turn)' },
   lanes: '{n} lanes', lane: '1 lane', canJoin: 'can join {list}', takeNote: 'yours at Garrison 1', raidNote: 'their bank -25 %, one tower fewer',
+  tooStrong: '{band}: too strong for it (Take needs Favourable, Raid Even).', detachEarly: 'Take and Raid open on turn {turn}.', detachNext: 'Take and Raid open next turn.',
   quietNote: 'Hale\'s quiet word', lastTurn: 'last turn', goTo: 'Go to', ask: 'Ask', reward: 'Reward', penalty: 'If ignored',
   refitFull: 'She is at full hull.',
   noTarget: 'No system in reach this turn.',

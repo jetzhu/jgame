@@ -651,7 +651,7 @@ export class StarMap2 {
     if (iv.post && S.phase !== 'report') btns.push(`<button class="tb" data-act="free" data-free='${JSON.stringify({ a: 'post', sys: id })}'>${esc(T.MAP_UI2.post)}</button>`);
     if (iv.darken) btns.push(`<button class="tb" data-act="free" data-free='${JSON.stringify({ a: 'darken', sys: id })}' data-confirm="${esc(T.ORDERS2.darken.effect)}">${esc(T.ORDERS2.darken.label)}</button>`);
     // Strand's orders on this system (5.8, C6): march, rest, take or raid, each with its result
-    for (const it of detachActs2(this.v.detach, id)) btns.push(`<button class="tb sm2-dact" data-act="free" data-free='${JSON.stringify(it.act)}'><b>${esc(it.label)}</b>${it.note ? `<small>${esc(it.note)}</small>` : ''}</button>`);
+    for (const it of detachActs2(this.v.detach, id)) btns.push(`<button class="tb sm2-dact" data-act="free" data-free='${JSON.stringify(it.act)}'${it.blocked ? ' disabled' : ''}><b>${esc(it.label)}</b>${it.note ? `<small>${esc(it.note)}</small>` : ''}${it.blocked ? `<small class="why">${esc(it.blocked)}</small>` : ''}</button>`);
     if (id === 'crown' && !btns.length) body += `<p class="dim">${esc(T.MAP_UI2.crownText)}</p>`;
     const foot = [];
     if (iv.fortify && S.phase !== 'report') foot.push(`<button class="big primary sm-commit" data-act="fortify" data-sys="${id}">${esc(T.MAP_UI2.fortify)}</button><small class="dim">${esc(T.MAP_UI2.fortifyText)}</small>`);
@@ -666,7 +666,7 @@ export class StarMap2 {
       const opened = this.open === r.id;
       const sub = r.status ? `<small class="st">${esc(r.status)}</small>` : '';
       const head = r.open ? `<button class="sm2-orow" data-act="workshop"><b>${esc(r.label)}</b><small>${esc(r.effect)}</small><span class="chev">›</span></button>`
-        : `<button class="sm2-orow${opened ? ' on' : ''}" data-act="row" data-id="${r.id}"${r.blocked ? ' aria-disabled="true"' : ''}><b>${esc(r.label)}</b>${sub}<small>${esc(r.effect)}</small>${r.blocked ? `<small class="why">${esc(r.blocked)}</small>` : ''}<span class="chev">${opened ? '⌄' : '›'}</span></button>`;
+        : `<button class="sm2-orow${opened ? ' on' : ''}" data-act="row" data-id="${r.id}"${r.blocked ? ' aria-disabled="true"' : ''}><b>${esc(r.label)}</b>${sub}<small>${esc(r.effect)}</small>${r.note ? `<small class="st">${esc(r.note)}</small>` : ''}${r.blocked ? `<small class="why">${esc(r.blocked)}</small>` : ''}<span class="chev">${opened ? '⌄' : '›'}</span></button>`;
       if (!opened || r.blocked) return head;
       // the Detachment's choices under a heading per order (5.8, C6): what each one does, once
       let last = null, body = '';

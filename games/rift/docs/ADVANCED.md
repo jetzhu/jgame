@@ -2039,7 +2039,9 @@ host that is several hours per run. Budget 2-4 runs per content milestone.
   Chapter 1 battles, `campaignsim odds` and the computer-only Deep Tier hashes are byte-identical to `391c14c`.
   `campaignsim2`: scenarioSkipped 0, every policy finishes; The Last Draw's enemy first attack moved to 9:00 for the
   new map, Storm the Crown now too easy (a C7 row) (`BALANCE.md` 24). `npm test` 1,138 of 1,138, the full e2e 90 of
-  90 steps passed, `tools/check.sh` green. Chapter 2 stays behind the release switch.
+  90 steps passed, `tools/check.sh` green. Chapter 2 stays behind the release switch. Completeness pass: Hard or
+  Desperate Detachment targets shown disabled with their reason, the "Take and Raid open" line, a joined defence moves
+  the token; `npm test` 1,140 of 1,140, `tools/check.sh` green, hashes re-checked identical (`CHAPTER2.md` 11.6).
 - **The Deep Tier plan is complete apart from Chapter 2** of the campaign (`docs/CHAPTER2.md`, which replaces M8).
   Optional later work stays in the last row of the table and `BACKLOG.md`.
 

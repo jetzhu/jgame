@@ -11,7 +11,7 @@ import {
   createViews2, chipsView2, voicesView2, workshopView2, ordersView2, cardView2, infoView2, endingsView2, voiceSheet2,
   hearingView2, requestPins, requestsView2, detachView2, detachActs2, whyView2,
 } from '../src/client/campaign2-flow.js';
-import { REQUEST_TITLES, REQUEST_TERMS, ORDERS2, RESULTS2, WHY2 } from '../src/campaign/ch2/story.js';
+import { REQUEST_TITLES, REQUEST_TERMS, ORDERS2, RESULTS2, WHY2, fill } from '../src/campaign/ch2/story.js';
 import * as R from '../src/campaign/ch2/rules.js';
 import { buildBattle, fixtureState2 } from '../src/campaign/ch2/setup.js';
 import { SYSTEMS, SYSTEM_IDS, LINE, CAPITALS, NEIGHBOURS, SITES } from '../src/campaign/ch2/map.js';
@@ -365,7 +365,9 @@ test('C6: the Detachment in the Orders sheet: where it stands, orders grouped Ta
   assert.deepEqual(groups, [...groups].sort((a, b) => order.indexOf(a) - order.indexOf(b)), 'grouped in order');
   for (const g of new Set(groups)) assert.ok(ORDERS2.detachGroups[g], g);
   for (const it of d.items) {
-    assert.equal(R.detachOutcome(s, it.act.order, it.act.sys).blocked, null, it.label);
+    const out = R.detachOutcome(s, it.act.order, it.act.sys);
+    if (it.blocked) assert.ok(out.blocked === 'band' && out.band >= 3 && it.group === 'raid', it.label);
+    else assert.equal(out.blocked, null, it.label);
     assert.equal(it.sys, it.act.sys);
     if (it.group === 'take' || it.group === 'raid') assert.match(it.note, /Favourable|Even/);
   }
@@ -391,6 +393,28 @@ test('C6: the Detachment in the Orders sheet: where it stands, orders grouped Ta
   const t2 = { ...fixtureState2({ turn: 2 }), phase: 'orders' };
   assert.ok(!ordersView2(t2).rows.some((r) => r.id === 'detach'));
   for (const k of ['detachMove', 'detachBack']) assert.ok(RESULTS2[k], k);
+});
+
+test('C6 completeness: a Hard or Desperate target is listed disabled with its reason (5.8); the row says when Take and Raid open', () => {
+  const hard = { ...fixtureState2({ turn: 9, hold: ['cullet', 'plumb', 'gall', 'chalk'], lit: ['gall'], act: 2, level: 'hard', seed: 1 }), phase: 'orders' };
+  assert.equal(R.detachOutcome(hard, 'raid', 'hush').band, 3, 'Hushwater reads Hard for the militia kit on Hard');
+  const d = detachView2(hard);
+  const hush = d.items.filter((it) => it.sys === 'hush');
+  assert.equal(hush.length, 1, 'one disabled entry per target');
+  assert.equal(hush[0].group, 'raid');
+  assert.ok(hush[0].blocked && hush[0].blocked.startsWith('Hard') && !hush[0].blocked.includes('{'), hush[0].blocked);
+  assert.deepEqual(detachActs2(d, 'hush'), hush, 'the system card shows it too');
+  // before turn 7: Take and Raid are not offered, and the row says when they open
+  const e0 = fixtureState2({ turn: 5, hold: ['cullet', 'plumb'] });
+  const early = { ...e0, phase: 'orders', seen: { ...e0.seen, beats: [...e0.seen.beats, 'column'] } }; // after its beat
+  const e = detachView2(early);
+  assert.ok(!e.items.some((it) => it.group === 'take' || it.group === 'raid'));
+  assert.equal(e.early, fill(ORDERS2.detachEarly, { turn: R.RULES.detachFrom }));
+  assert.equal(ordersView2(early, e).rows.find((r) => r.id === 'detach').note, e.early);
+  // held back a turn by the teaching order (flags.detachWait): "next turn"
+  const wait = { ...early, turn: 9, flags: { ...early.flags, detachWait: true } };
+  assert.equal(detachView2(wait).early, ORDERS2.detachNext);
+  assert.equal(detachView2({ ...fixtureState2({ turn: 9, hold: ['cullet', 'plumb'] }), phase: 'orders' }).early, undefined);
 });
 
 test('C6: requests are cards with ask, deadline, reward, penalty and a Go to target', () => {

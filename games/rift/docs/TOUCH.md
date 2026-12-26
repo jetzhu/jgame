@@ -2051,3 +2051,8 @@ and a request on a phone 360 px" and "Strand's Detachment by mouse at desktop si
   unchanged.
 - At 360 px the Orders sheet's Detachment row and its orders, and Gall Barrow's card with Post, Dark, March and Rest,
   pass the e2e's 44 px / inside the screen / no overlap check.
+- **Completeness pass (C6):** an order that cannot be given is still shown where it matters: a Hard or Desperate
+  target is a disabled Raid button with its reason in the warning colour ("Hard: too strong for it (Take needs
+  Favourable, Raid Even).", 5.8), on the Orders sheet and on that system's card; before Take and Raid open, the
+  Detachment row carries a line saying when ("Take and Raid open on turn 7." or "...next turn." while the teaching
+  order holds them a turn). The e2e step checks that every disabled Detachment order carries its reason.

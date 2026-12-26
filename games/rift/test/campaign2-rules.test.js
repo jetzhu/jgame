@@ -298,6 +298,14 @@ test('C6: the Detachment\'s token: marches 2 lanes through your supply, rests, h
   const jw = applyResult(launch(j, { op: 'assault', sys: 'ladder', join: true }).state, { won: true, ticks: 8000 });
   assert.equal(jw.state.detachment.at, 'ladder');
   assert.ok(jw.events.some((x) => x.k === 'detachMove' && x.joined));
+  // a defence it joined and won leaves it there too (5.8: "a battle it joined and won")
+  const dj = orders({ turn: 9, hold: ['cullet', 'plumb', 'gall', 'chalk'], strikes: [{ power: 'L', src: 'hush', tgt: 'plumb', S: 2 }] });
+  const dop = legalOps(dj).find((o) => o.op === 'defend' && o.sys === 'plumb');
+  assert.ok(dop && dop.can.join, 'the Detachment can join the defence next to it');
+  const dw = applyResult(launch(dj, { op: 'defend', sys: 'plumb', join: true }).state, { won: true, ticks: 8000 });
+  assert.equal(dw.state.detachment.at, 'plumb');
+  const dn = applyResult(launch(dj, { op: 'defend', sys: 'plumb' }).state, { won: true, ticks: 8000 });
+  assert.equal(dn.state.detachment.at, 'landing', 'not joined: it stays');
   // a lost system: it falls back to the nearest system you hold in supply, in the enemy phase
   const base = orders({ turn: 13, hold: ['cullet', 'plumb'], dark: ['gall', 'chalk'], strandAt: 'chalk' });
   const pw = base.sys.mirror.owner;

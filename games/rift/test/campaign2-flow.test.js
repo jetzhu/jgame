@@ -11,7 +11,8 @@ import {
   BEATS2, CARD_TEXT, STATUS, REQUESTS, TAG_TIPS, ENDINGS2, BRIEFINGS2, TEACH2, REASONS2, EPILOGUE2, HOOK2, COMMENDATIONS2, cardLine, statusLine, briefingLines,
 } from '../src/campaign/ch2/story.js';
 import { reportFor, header, mapIntel, endingsSheet, workshopRows, epilogue, medal, commendations } from '../src/campaign/ch2/rules.js';
-import { ENEMY_TAGS, GOAL_TAGS, OWN_TAG_ORDER } from '../src/campaign/ch2/map.js';
+import { ENEMY_TAGS, GOAL_TAGS, OWN_TAG_ORDER, SYSTEM_IDS, CAPITALS } from '../src/campaign/ch2/map.js';
+import { supplied } from '../src/campaign/ch2/setup.js';
 
 function bad(v, path = '$', out = []) {
   if (v === undefined) out.push(path);
@@ -93,6 +94,27 @@ test('every turn of every policy: the report (beat, act cards, newcomer sentence
     }
   }
   assert.ok(turns > 100, `${turns} turns`);
+});
+
+test('C6: Strand\'s Detachment on every policy route: the token always stands at a system you hold in supply, rests at most a turn, marches, and at most two requests are open', () => {
+  const marched = new Set();
+  for (const p of ['charter', 'measure', 'breaking', 'charter_breaking', 'conqueror', 'rush', 'drifter']) {
+    for (const canon of ['watch', 'well', 'closing']) {
+      let first = null;
+      const onTurn = (s) => {
+        assert.ok(s.requests.length <= 2, `${p} ${canon} turn ${s.turn}: ${s.requests.length} requests`);
+        const d = s.detachment;
+        if (!d.have) return;
+        const sup = supplied(s);
+        assert.ok(SYSTEM_IDS.includes(d.at), `${p} ${canon} turn ${s.turn}: at ${d.at}`);
+        assert.ok(s.sys[d.at].owner === 'P' && (sup.has(d.at) || d.at === CAPITALS.P), `${p} ${canon} turn ${s.turn}: ${d.at} is not yours in supply`);
+        assert.ok((d.rest | 0) >= 0 && (d.rest | 0) <= 1, `${p} ${canon} turn ${s.turn}: rest ${d.rest}`);
+        if (first === null) first = d.at; else if (d.at !== first) marched.add(p);
+      };
+      assert.ok(playCampaign2(p, 11, { canon, onTurn }).finished, `${p} ${canon}`);
+    }
+  }
+  assert.ok(marched.size >= 5, `the token moved on ${[...marched].join(', ')}`);
 });
 
 test('the pure views and the report render at every turn of a campaign', () => {

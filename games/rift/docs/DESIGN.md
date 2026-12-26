@@ -1161,7 +1161,8 @@ on its own 16-system star map, forked from Chapter 1's module shape (`CHAPTER2.m
   supplied systems within `RULES.detachMove` lanes through your supply) feeds the `move` and `rest` orders; `take`
   moves it into the system taken; a won battle it joined leaves it there (`detachMove` event); `detachFallBack` in
   the enemy phase moves it off a lost or cut system (`detachBack` event, replayed by `displayState2`). The client's
-  `detachView2` (memoised in `createViews2`) groups the orders with their printed results for the Orders sheet and
+  `detachView2` (memoised in `createViews2`) groups the orders with their printed results (a Hard or Desperate
+  target listed disabled with its reason; `early` says when Take and Raid open) for the Orders sheet and
   `detachActs2` for a system's card; `requestsView2` gives each open request its terms (`REQUEST_TERMS`) and Go to
   target; `whyView2` is the target card's Why? list (Chapter 1's pattern, ally columns from `card.allies`).
 - **Goal marks in battle:** `render.js` `drawGoalMarks` draws a cached badge (`goalart.js`: a ring with ticks for a

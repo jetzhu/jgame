@@ -1005,8 +1005,9 @@ export function applyResult(state, result) {
         events.push({ k: 'held', sys: X, gar: s.sys[X].gar });
       }
     }
-    // the Detachment went in with you: it stands at the system it helped take (5.8, C6)
-    if (b.join && s.detachment.have && !finale && ['assault', 'relieve', 'walk'].includes(b.kind) && s.sys[X].owner === 'P' && s.detachment.at !== X) {
+    // the Detachment went in with you: it stands at the system it helped take or hold (5.8, C6: "a battle it joined and
+    // won leaves it at that system", a defence included)
+    if (b.join && s.detachment.have && !finale && ['assault', 'relieve', 'walk', 'defend'].includes(b.kind) && s.sys[X].owner === 'P' && s.detachment.at !== X) {
       events.push({ k: 'detachMove', sys: X, from: s.detachment.at, joined: true });
       s.detachment.at = X;
     }

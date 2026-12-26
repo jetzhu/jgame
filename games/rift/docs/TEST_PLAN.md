@@ -1648,6 +1648,16 @@ stand. The Chapter 1 golden test (`campaign1-golden`) passes unchanged.
   0.60 ms a frame, `crown-far` 1.21, `crown-live` 0.78, `governor@crown` 0.61; the existing terrain scene 0.35 against
   0.37 at `391c14c` (3 px differ: the material cache key); buildings 296 px differ, all on the Governor (its new
   sight-glasses). Crown at normal and far zoom reviewed: plaza, ring, gates and starts read at both.
+- **Completeness pass (same day):** `campaign2-flow` +1 (on every policy x canon start, each turn: the Detachment
+  stands at a system you hold in supply, rests at most one turn, has moved on at least five routes; at most two
+  requests open), `campaign2-rules` (a won defence it joined leaves it there; not joined, it stays), `starmap2` +1
+  (a Hard target listed once, disabled, with its reason, on the Orders sheet and the system card; the "Take and Raid
+  open on turn 7" / "next turn" line). The 360 px Detachment e2e step also checks every disabled order carries a
+  reason. **`npm test` 1,140 of 1,140; `tools/check.sh` green (rift 1,140; 34, 34, 176 and 3).** e2e: every Chapter 2
+  step (16 with the home page and console check) passed after the changes, then the full run (numbers in
+  `CHAPTER2.md` 11.6). Hashes re-run on the final tree against the `391c14c` export: Classic Normal 161, Hard 161,
+  Easy vs Hard 106, 8-seat 4, the 26 Chapter 1 battles, `campaignsim odds` 8, Deep Tier Normal 161 and Hard 161,
+  all byte-identical; sim version `9e4bee86aeb5`.
 
 ## Manual checklist (before a release with UI changes)
 

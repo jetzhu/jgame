@@ -802,8 +802,8 @@ function alliesOf(state, ctx) {
 }
 /**
  * The Detachment can join this battle (5.8): with you, not resting, on a map of four or more starts, and the target is
- * its own system or next to it (it stands at the system you gained last, a simplification of 5.8's token; CHAPTER2.md
- * 11.6). Returns the reason it cannot, or null, with `joinBlocked`; joinReady is the boolean.
+ * its own system or next to it (the token at `detachment.at`, which you march, C6). Returns the reason it cannot, or
+ * null, with `joinBlocked`; joinReady is the boolean.
  */
 export function joinBlocked(state, ctx) {
   const d = state.detachment;

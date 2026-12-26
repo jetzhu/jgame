@@ -2051,6 +2051,19 @@ Ship it as one release after C7 passes. Until then, the chapter card can say "Co
     policy finishes, played and forced. Review: `crown` looked at in the gallery at normal and far zoom (plaza, ring,
     gates and starts read at both), the Detachment flow played by touch at 360 px through the e2e step's screenshots.
     Not done: per-step burst effects in the enemy phase (the highlight ring only; `BACKLOG.md`).
+  - **Completeness pass (2026-12-26):** checked item by item against this section, 5.8, 5.9 and the C5/C6 brief.
+    *Fixed:* 5.8's "Hard or Desperate targets are disabled, with the reason shown" (they were hidden; now a disabled
+    Raid button with "Hard: too strong for it (Take needs Favourable, Raid Even).", on the Orders sheet and the
+    system's card); the Detachment row says when Take and Raid open ("on turn 7", or "next turn" while the teaching
+    order holds them, `flags.detachWait`; the view computed it but nothing showed it); a won **defence** the
+    Detachment joined now leaves it there like any won battle it joined (5.8); the Join toggle's "far" reason says
+    what to do ("march the Detachment next to it first"). *Tests:* `campaign2-flow` +1 (every policy x canon: the
+    token always stands at a system you hold in supply, rests at most a turn, moves on most routes, at most two
+    requests open), `campaign2-rules` (the defence join), `starmap2` +1 (disabled targets, the "open" line); the 360 px
+    e2e step checks every disabled order carries its reason. `campaignsim2 policy` played and forced re-run: identical
+    to `BALANCE.md` 24. `npm test` 1,140 of 1,140, the full e2e 90 of 90, `tools/check.sh` green; every recorded
+    Classic, Chapter 1, `campaignsim odds` and computer-only Deep Tier hash re-run on the final tree: identical to
+    `391c14c` (`TEST_PLAN.md`).
 
 ---
 

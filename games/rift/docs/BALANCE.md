@@ -1999,3 +1999,10 @@ fixed. First Workshop purchase Jackrigs in 6 of 7. **Forced** (`policy all --for
 finish, turns charter 11.0, measure 9.0, breaking 11.0, charter_breaking 16.0, conqueror 19.0, rush 9.0, drifter 10.7
 (as in section 22), first purchase Jackrigs in 18 of 21. The C6 Detachment reaches the policies only through
 `detachTurn` (march next to the route's next target, a Take from turn 7), which changed no forced turn count.
+
+**Completeness pass (same day):** a won defence the Detachment joined now leaves it at that system too (5.8), and the
+Orders sheet lists Hard or Desperate Take/Raid targets disabled with their reason (display only). Re-run: `policy all
+--canon watch --seeds 1 --level standard --jobs 2` (127 s) and `policy all --forced`: every summary line identical to
+the numbers above (every policy finishes, the same turns, battles, losses, endings and first purchases). The battle
+rows are unchanged by construction (no `setup.js` number or placement changed; `campaignsim2 battles` above stands,
+scenarioSkipped 0).

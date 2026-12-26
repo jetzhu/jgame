@@ -435,7 +435,7 @@ export function ordersView2(state, dview = null) {
   }
   if (detachmentKnown(state)) {
     const D = dview || detachView2(state);
-    rows.push({ id: 'detach', label: O.detach.label, effect: O.detach.effect, status: D.status, blocked: D.items.length ? null : D.blocked || O.noTarget, items: D.items });
+    rows.push({ id: 'detach', label: O.detach.label, effect: O.detach.effect, status: D.status, blocked: D.items.length ? null : D.blocked || O.noTarget, items: D.items, note: D.early || null });
   }
   if (state.patience.have) {
     const P = state.patience;
@@ -477,8 +477,9 @@ export function requestsView2(state) {
 /**
  * Strand's Detachment for the Orders sheet and the system cards (5.8, C6): where it stands and its state, then every
  * order it can take this turn, grouped Take, Raid, March, Rest, each with its result printed (the band; for a march
- * the battles it could join from there). `blocked` says why there is none. Made once per state (createViews2).
- *   { at, status, blocked, items: [{ act, group, sys, label, note, blocked: null }] }
+ * the battles it could join from there); a Hard or Desperate target is listed disabled with its reason (5.8).
+ * `blocked` says why there is none; `early` when Take and Raid open (before turn 7). Made once per state (createViews2).
+ *   { at, status, blocked, early, items: [{ act, group, sys, label, note, blocked }] }
  */
 export function detachView2(state) {
   const O = T.ORDERS2, d = state.detachment;
@@ -499,6 +500,12 @@ export function detachView2(state) {
     if (state.sys[id].owner === 'P') continue;
     for (const order of ['take', 'raid']) {
       const o = R.detachOutcome(state, order, id);
+      // a Hard or Desperate target is shown disabled with its reason (5.8), once, under Raid (the smaller order)
+      if (o.blocked === 'band' && order === 'raid' && o.band >= 3) {
+        const word = THREAT.words[o.band - 1] || '';
+        raids.push({ act: { a: 'detach', order, sys: id }, group: order, sys: id, label: T.fill(O[order], { sys: SYSTEMS[id].name }), note: null, blocked: T.fill(O.tooStrong, { band: word }) });
+        continue;
+      }
       if (o.blocked === 'target' || o.blocked === 'fort' || o.blocked === 'band') continue;
       if (o.blocked) { why = why || o.blocked; continue; }
       const note = `${THREAT.words[o.band - 1] || ''}: ${order === 'take' ? O.takeNote : O.raidNote}`;
@@ -519,7 +526,9 @@ export function detachView2(state) {
     rests.push({ act: { a: 'detach', order: 'rest', sys: id }, group: 'rest', sys: id, label: id === at ? O.restHere : T.fill(O.rest, { sys: SYSTEMS[id].name }), note: quiet ? O.quietNote : null, blocked: null });
   }
   out.items = [...takes, ...raids, ...moves, ...rests];
-  if (!takes.length && !raids.length && why === 'early') out.early = T.reasonLine2('detach', 'early');
+  // before turn 7 (6.4) the row says when Take and Raid open
+  // (or, from turn 7, next turn when this report already taught another idea: flags.detachWait)
+  if (!takes.length && !raids.length && why === 'early') out.early = state.turn < R.RULES.detachFrom ? T.fill(O.detachEarly, { turn: R.RULES.detachFrom }) : O.detachNext;
   if (!out.items.length) out.blocked = why ? T.reasonLine2('detach', why) : null;
   return out;
 }

@@ -1803,6 +1803,8 @@ await step('touch: Strand\'s Detachment and a request on a phone 360 px (CHAPTER
     await sleep(200);
     await wheelTargets('360 Detachment orders');
     if (!(await js(`/2 lanes/.test(document.querySelector(${JSON.stringify(DET('move', 'gall'))}).textContent)`))) throw new Error('the march does not say how far');
+    // a disabled order (a Hard or Desperate target, 5.8) says why
+    if (!(await js(`[...document.querySelectorAll('#starmap2 .sm2-it[data-free*="detach"][disabled]')].every((b) => b.querySelector('small.why'))`))) throw new Error('a disabled Detachment order without its reason');
     await shot('c2-detach-orders-360');
     await tapEl(DET('move', 'gall'));
     await waitFor(`${C2}.state.detachment.at === 'gall' && /Ordered this turn/.test(document.querySelector('#starmap2 .sm2-orow[data-id="detach"]').textContent)`, 3000, 'it marched to Gall Barrow');
