@@ -28,7 +28,7 @@ import { buildBattle, fixtureState2, clock } from '../src/campaign/ch2/setup.js'
 import { canonLegacy, CANON_IDS } from '../src/campaign/ch2/legacy.js';
 import {
   newCampaign2, finishProving, provingBattle, reportFor, legalOps, applyFree, launch, applyResult, enemyPhase, buyBlocked,
-  compactBlocked, hearingBlocked, strikeOutcome, canPost, reliefOffer, endings, medal, reconBlocked, detachOutcome, RULES,
+  compactBlocked, hearingBlocked, strikeOutcome, canPost, reliefOffer, endings, medal, reconBlocked, detachOutcome, detachReach, neighboursOf, RULES,
 } from '../src/campaign/ch2/rules.js';
 
 const PATIENT_DELAY = 2400; // 2:00
@@ -147,6 +147,28 @@ export function hearingTurn(s, pol) {
   return applyFree(s, { a: 'hearing', choice: c }).state;
 }
 
+/**
+ * The Detachment's order (5.8, C6): march next to the route's next target (or the Crown once the route is done) so it
+ * can join that battle; when it already stands there (or cannot march), take a system the policy does not mean to fight
+ * itself (a route system may wait for a voice), as C2's policy did.
+ */
+function detachTurn(s, pol, tryFree) {
+  const d = s.detachment;
+  const goal = pol.route.find((id) => s.sys[id].owner !== 'P') || (pol.more || []).find((id) => s.sys[id].owner !== 'P') || 'crown';
+  const by = (id) => id === goal || neighboursOf(s, goal).includes(id);
+  if (!by(d.at)) {
+    const reach = detachReach(s);
+    const to = Object.keys(reach).find(by) || Object.keys(reach).sort((a, b) => reach[b] - reach[a])[0];
+    if (to && tryFree({ a: 'detach', order: 'move', sys: to })) return;
+  }
+  if (s.turn < RULES.detachFrom) return;
+  for (const id of SYSTEM_IDS) {
+    if (s.sys[id].owner === 'P' || LINE.includes(id) || pol.route.includes(id)) continue;
+    const out = detachOutcome(s, 'take', id);
+    if (!out.blocked && tryFree({ a: 'detach', order: 'take', sys: id })) return;
+  }
+}
+
 /** The free actions every policy takes before its operation (phase 'orders'). */
 export function policyFree(state, pol) {
   let s = state;
@@ -162,14 +184,7 @@ export function policyFree(state, pol) {
   if (s.patience.have && s.patience.hull < 50 && s.patience.dock === 0 && s.cores > 3) tryFree({ a: 'refit' });
   const tgt = pol.route.find((id) => s.sys[id].owner !== 'P');
   if (tgt && !reconBlocked(s, tgt)) tryFree({ a: 'recon', sys: tgt });
-  if (s.turn >= RULES.detachFrom && s.detachment.have) {
-    for (const id of SYSTEM_IDS) {
-      // the Detachment takes systems the policy does not mean to fight itself (a route system may wait for a voice)
-      if (s.sys[id].owner === 'P' || LINE.includes(id) || pol.route.includes(id)) continue;
-      const out = detachOutcome(s, 'take', id);
-      if (!out.blocked) { tryFree({ a: 'detach', order: 'take', sys: id }); break; }
-    }
-  }
+  if (s.detachment.have) detachTurn(s, pol, tryFree);
   return s;
 }
 

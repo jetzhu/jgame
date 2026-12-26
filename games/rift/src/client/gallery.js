@@ -35,14 +35,17 @@ const at = (t) => t * TILE + TILE / 2;
  *  veil, veil-far and veil-live (Lie low, docs/AUTOMATION.md 4.4, H1; viewed as P1, not a spectator: P1's Riflemen
  *  and a Fitter lie low (half strength, the eye mark), enemy Spitters and Lancers lie low in P1's sight (the shimmer),
  *  one enemy Lancer seen; veil-live walks a second Fitter (its Survey Lamp) up to the shimmer, which turns into
- *  units with the dashed reveal ring) */
+ *  units with the dashed reveal ring);
+ *  crown, crown-far and crown-live (Chapter 2's `crown` map: the Sink plaza with the Governor, both sides at its gates,
+ *  docs/CHAPTER2.md 7.2, C5); governor@crown (and -far, -near) shows the Governor scenes on the crown map's ground */
 export function gallerySession(scene) {
   const [name, mapArg] = scene.split('@');
   if (name === 'game8' || name === 'game8-far' || name === 'game8-classic') return game8(name === 'game8-far', mapArg, name === 'game8-classic');
+  if (name === 'crown' || name === 'crown-far' || name === 'crown-live') return crownScene(name);
   const teams = name === 'teams' || name === 'teams-far';
   const veil = name.startsWith('veil');
   const setup = {
-    seed: 7, map: teams ? mapArg || 'sluice' : scene === 'ash' ? 'crossing' : 'winds', tech: name.startsWith('casters') || name.startsWith('utility') || name.startsWith('siege') || name.startsWith('pinnacles') || veil ? 'deep' : undefined,
+    seed: 7, map: teams ? mapArg || 'sluice' : scene === 'ash' ? 'crossing' : name.startsWith('governor') && mapArg ? mapArg : 'winds', tech: name.startsWith('casters') || name.startsWith('utility') || name.startsWith('siege') || name.startsWith('pinnacles') || veil ? 'deep' : undefined,
     players: (teams ? COLORS.map((_, i) => FACS[i % 3]) : scene === 'ash' ? ['forge', 'thorn'] : ['forge', 'thorn', 'lumen', 'forge']).map((f, i) => ({ name: `P${i + 1}`, faction: f, team: name.startsWith('siege') || name.startsWith('pinnacles') ? (i === 3 ? 1 : 0) : veil ? (i === 0 || i === 3 ? 0 : 1) : i, color: COLORS[i], ai: null })),
   };
   const s = new LocalSession(setup, veil ? 0 : -1);
@@ -454,6 +457,35 @@ function veilScene(s, name, view) {
     sel.push(f.id);
   } else s.paused = true;
   return { session: s, view: { x: at(42), y: at(33), zoom: name === 'veil-far' ? 14 : 34, sel } };
+}
+
+/** crown, crown-far, crown-live: Chapter 2's finale ground (docs/CHAPTER2.md 7.2, The Last Draw; C5). The `crown` map's
+ *  Sink plaza with the Sink Governor on it (yours, its guard mark), your squad and a Charter Guard ally (gold) at its
+ *  north gate, the broods (red) coming through the south gate and the First Facet (pink) through the west one; the far
+ *  view shows the ring, its gates, the spires and the flux mouths; crown-live lets them fight */
+function crownScene(name) {
+  const C2 = { you: COLORS[0], guard: COLORS[3], thorn: COLORS[1], lumen: COLORS[6] };
+  const setup = { seed: 7, map: 'crown', tech: 'deep', players: [
+    { name: 'Commander', faction: 'forge', team: 0, color: C2.you, ai: null }, { name: 'Charter Guard', faction: 'forge', team: 0, color: C2.guard, ai: null },
+    { name: 'The broods', faction: 'thorn', team: 1, color: C2.thorn, ai: null }, { name: 'The First Facet', faction: 'lumen', team: 1, color: C2.lumen, ai: null },
+  ] };
+  const s = new LocalSession(setup, -1);
+  const g = s.game;
+  const c = g.map.w / 2;
+  const gov = _test.spawnBuilding(g, 'x_governor', 0, c - 2, c - 2, true);
+  gov.tag = 'guard';
+  const put = (t, seat, x, y, n, cols = 3) => { const out = []; for (let k = 0; k < n; k++) out.push(_test.spawnUnit(g, t, seat, at(x + (k % cols) * 1.3), at(y + Math.floor(k / cols) * 1.3))); return out; };
+  const hold = (l) => { for (const e of l) e.orders.push({ k: 'hold' }); return l; };
+  hold([...put('f_rifle', 0, c - 6, c - 9, 6), ...put('f_walker', 0, c - 2, c - 9, 2, 2), ...put('f_fitter', 0, c - 6, c - 6, 2, 2)]);
+  hold([...put('f_rifle', 1, c + 3, c - 9, 4, 2), ...put('f_outrig', 1, c + 6, c - 8, 1)]);
+  const foes = [...put('t_skitter', 2, c - 2, c + 14, 6), ...put('t_spitter', 2, c + 2, c + 17, 2, 2), ...put('t_grafter', 2, c - 1, c + 18, 1),
+    ...put('l_warden', 3, c - 17, c - 1, 3, 1), ...put('l_cantor', 3, c - 19, c + 1, 1)];
+  _test.recount(g);
+  g.goal = { k: 'destroy', seat: 0, team: 0, at: 0, tids: [], gids: [gov.id] };
+  if (name === 'crown-live') {
+    for (const seat of [2, 3]) { const ids = foes.filter((e) => e.owner === seat).map((e) => e.id); applyCommand(g, seat, { t: 'attack', ids, x: at(c), y: at(c) }); }
+  } else { hold(foes); s.paused = true; }
+  return { session: s, view: { x: at(c), y: at(c - (name === 'crown-far' ? 0 : 1)), zoom: name === 'crown-far' ? 14 : 30 } };
 }
 
 /** game8: eight hard computers (factions in turn, every player colour) on an 8-player map build up for four minutes

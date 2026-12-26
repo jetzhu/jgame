@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { getMap, buildMap, registerMap, baseLayout, MAP_IDS, MAP_INFO, GROUND, ROCK, WATER, THEME_IDS } from '../src/sim/maps.js';
+import { getMap, buildMap, registerMap, baseLayout, MAP_IDS, MAP_INFO, CAMPAIGN_MAP_IDS, mapInfo, GROUND, ROCK, WATER, THEME_IDS } from '../src/sim/maps.js';
 import { makePather, setRect, walkTile, getField, INF } from '../src/sim/path.js';
 import { TYPES, FACTIONS, FACTION_IDS, START_WORKERS } from '../src/sim/data.js';
 import { createGame, canPlace, startOrder } from '../src/sim/game.js';
@@ -18,9 +18,10 @@ const FIXTURES = {
   },
 };
 for (const [id, def] of Object.entries(FIXTURES)) registerMap(id, def);
-/** every map the generic tests cover: all of DEFS (so new maps are checked automatically) plus the fixtures */
-const ALL_IDS = [...MAP_IDS, ...Object.keys(FIXTURES)];
-const infoOf = (id) => MAP_INFO[id] || FIXTURES[id];
+/** every map the generic tests cover: all of DEFS, campaign-only maps included (so new maps are checked automatically),
+ *  plus the fixtures */
+const ALL_IDS = [...MAP_IDS, ...CAMPAIGN_MAP_IDS, ...Object.keys(FIXTURES)];
+const infoOf = (id) => mapInfo(id) || FIXTURES[id];
 
 const resRects = (map) => {
   const out = [];
@@ -87,12 +88,24 @@ test('MAP_INFO lists 2-player maps, a 4-player map and at least six 8-player map
 });
 
 test('every map names a known terrain theme; the original maps keep their own look', () => {
-  assert.deepEqual(THEME_IDS, ['duel', 'crossing', 'winds']);
-  for (const id of MAP_IDS) {
-    assert.ok(THEME_IDS.includes(MAP_INFO[id].theme), `${id} theme ${MAP_INFO[id].theme}`);
-    assert.equal(getMap(id).theme, MAP_INFO[id].theme, `${id}: map.theme`);
+  assert.deepEqual(THEME_IDS, ['duel', 'crossing', 'winds', 'crown']);
+  for (const id of [...MAP_IDS, ...CAMPAIGN_MAP_IDS]) {
+    assert.ok(THEME_IDS.includes(mapInfo(id).theme), `${id} theme ${mapInfo(id).theme}`);
+    assert.equal(getMap(id).theme, mapInfo(id).theme, `${id}: map.theme`);
   }
-  for (const id of THEME_IDS) assert.equal(MAP_INFO[id].theme, id);
+  for (const id of THEME_IDS) assert.equal(mapInfo(id).theme, id);
+});
+
+test('campaign-only maps: built and loadable, never offered in a menu or an online room (docs/CHAPTER2.md 4.3)', () => {
+  assert.deepEqual(CAMPAIGN_MAP_IDS, ['crown']);
+  for (const id of CAMPAIGN_MAP_IDS) {
+    assert.ok(!MAP_IDS.includes(id) && !Object.hasOwn(MAP_INFO, id), `${id} is not offered`);
+    assert.equal(mapInfo(id).campaign, true);
+    assert.equal(getMap(id).id, id);
+  }
+  for (const id of MAP_IDS) assert.equal(mapInfo(id), MAP_INFO[id]);
+  assert.equal(mapInfo('nope'), undefined);
+  assert.equal(mapInfo('toString'), undefined);
 });
 
 test('the seven campaign battlefields exist with their shapes (docs/CAMPAIGN.md 3.5)', () => {
@@ -342,6 +355,47 @@ test('wardstone: walled valleys; neighbours are far by ground though close in a 
   const basin = near.filter((n) => Math.hypot(n.b.x - c, n.b.y - c) < 44);
   assert.equal(basin.length, 8);
   for (const n of basin) assert.ok(n.min >= 350, `basin base ${n.b.x},${n.b.y} only ${n.min} from a main`);
+});
+
+test('crown: the Sink plaza in a ring with four gates, a spire per main, two edge bases each (docs/CHAPTER2.md 4.3, 7.2)', () => {
+  const { map, start, near } = hubPaths('crown');
+  const c = map.w / 2, T = (x, y) => map.tiles[Math.floor(y) * map.w + Math.floor(x)];
+  assert.deepEqual([map.w, map.h, map.players, map.sym, map.theme], [128, 128, 4, 4, 'crown']);
+  // the plaza: open ground round the middle but for the four flux mouths; the Governor (4x4) fits at its centre
+  let water = 0;
+  for (let y = c - 17; y < c + 17; y++) for (let x = c - 17; x < c + 17; x++) {
+    if ((x + 0.5 - c) ** 2 + (y + 0.5 - c) ** 2 > 17 * 17) continue;
+    assert.notEqual(map.tiles[y * map.w + x], ROCK, `plaza tile ${x},${y}`);
+    if (map.tiles[y * map.w + x] === WATER) water++;
+  }
+  assert.ok(water >= 4 * 12 && water <= 4 * 30, `four flux mouths: ${water} tiles`);
+  for (let y = c - 4; y < c + 4; y++) for (let x = c - 4; x < c + 4; x++) assert.equal(map.tiles[y * map.w + x], GROUND, `Sink ${x},${y}`);
+  const g = createGame({ seed: 1, map: 'crown', players: [{ faction: 'forge' }, { faction: 'thorn' }] });
+  assert.ok(canPlace(g, 0, 'f_crane', c - 2, c - 2), 'a 4x4 structure fits on the Sink');
+  // the ring (radius 18.5 to 23): rock all round but for four gates, one on each axis
+  const gaps = [];
+  for (let i = 0; i < 720; i++) {
+    const a = (i / 720) * Math.PI * 2, open = T(c + Math.cos(a) * 20.75, c + Math.sin(a) * 20.75) !== ROCK;
+    if (open && (!gaps.length || gaps[gaps.length - 1].end !== i - 1)) gaps.push({ from: i, end: i }); else if (open) gaps[gaps.length - 1].end = i;
+  }
+  if (gaps.length > 1 && gaps[0].from === 0 && gaps[gaps.length - 1].end === 719) { gaps[0].from = gaps.pop().from - 720; }
+  assert.equal(gaps.length, 4, `ring gates ${JSON.stringify(gaps)}`);
+  for (const gp of gaps) {
+    const mid = (((gp.from + gp.end) / 2) + 720) % 720;
+    assert.ok([0, 180, 360, 540].some((q) => Math.abs(mid - q) <= 2), `gate at ${mid / 2} degrees`);
+  }
+  // a spire on each diagonal, joined to the ring, pointing at the main's ramp
+  for (let t = 40; t <= 46; t++) assert.equal(map.tiles[t * map.w + t], ROCK, `spire ${t},${t}`);
+  // every start is as far from the Sink by ground (the field's tie-breaks differ by a tile at most)
+  const fields = map.starts.map((s) => { const P = terrainPather(map); P.budget = 1e9; return getField(P, s.x - 2, s.y - 2, s.x + 2, s.y + 2).dist; });
+  const toSink = fields.map((f) => f[c * map.w + c]);
+  assert.ok(Math.max(...toSink) - Math.min(...toSink) <= 20, `to the Sink ${toSink}`);
+  assert.ok(Math.min(...toSink) >= 700, 'the Sink is a march away from every main');
+  // two edge bases per main, equally near it and far nearer to it than to anyone else
+  const own = near.filter((n) => n.seats.length === 1 && n.seats[0] === 0).sort((a, b) => a.min - b.min);
+  assert.equal(own.length, 2);
+  assert.ok(Math.abs(own[0].min - own[1].min) <= 10 && own[0].next - own[0].min >= 400, JSON.stringify(own.map((n) => [n.min, n.next])));
+  assert.ok(start(0, 1) >= 900 && start(0, 2) > start(0, 1), `neighbour ${start(0, 1)}, opposite ${start(0, 2)}`);
 });
 
 test('buildMap builds a description without caching it; getMap caches the same result', () => {

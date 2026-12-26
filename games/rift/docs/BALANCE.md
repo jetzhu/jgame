@@ -1954,3 +1954,48 @@ Chapter 1 battles, `campaignsim odds` and section 22's Chapter 2 rows stand as r
 (`CHAPTER2.md` 11.6) read every Act I card Favourable on Standard from the Watch start (Plumb Station 700 vs 1000
 with the relief's support, Cullet Pit 700 vs 450, Gall Barrow 1500 vs 1450 cut off), matching section 21's Act I
 rows; its one difficulty-adjacent finding (Act I's strategic choices bunch up on turns 1-4) is pacing, left for C7.
+
+## 24. Chapter 2 map and Detachment (CHAPTER2.md steps C5 and C6, 2026-12-26)
+
+No number of an existing unit, structure, research, computer level, map or Chapter 1 campaign row changed. Adding the
+campaign-only `crown` map to `src/sim/maps.js` changed the sim version (`fc5aa060c055` to `9e4bee86aeb5`), as the
+brief allowed; every recorded hash stands, checked with `cmp` against an export of `391c14c` run in the same session:
+Classic `aimatch --hash` Normal (`--all normal --mixed --maps two --seeds 1-4`, 161 lines) and Hard (161), Easy vs Hard
+(`--maps duel,crossing --seeds 1-2`, 106), the 8-seat Saltire game (4), the 26 Chapter 1 battles,
+`campaignsim odds '^6\.(3a|4a|5a)$' --seeds 2` (8 lines), and the computer-only Deep Tier games (`--tech deep`, Normal
+161 and Hard 161): all byte-identical.
+
+**Chapter 2 rows** (`campaignsim2 battles --levels easy,standard,hard --seeds 1,2 --jobs 2`, 126 s): 42 of 57 marks
+within one band of the stand-in, scenarioSkipped 0. Against the `391c14c` export run the same day only the two
+finales changed (marks / you / them unchanged on every row: the C5 placements and the new map do not touch the card):
+
+| Row | Level | Wins at `391c14c` (Four Winds) | Wins now (`crown`) | Avg length | Seen |
+|---|---|---|---|---|---|
+| hold (The Last Draw) | easy | 0/2 | 2/2 | 9:21 | bells, brambles |
+| hold | standard | 2/2 | 2/2 | 12:00 | bells, brambles, burrs, rotted, seared |
+| hold | hard | 0/2 | 0/2 | 9:31 | bells, brambles, burrs, rotted, seared |
+| storm (Storm the Crown) | easy | 0/2 | 2/2 | 7:15 | shells |
+| storm | standard | 0/2 | 2/2 | 8:04 | shells |
+| storm | hard | 0/2 | 2/2 | 11:28 | shells |
+
+- **The Last Draw** on `crown` first lost on every level (0/4 Standard, 4 seeds): the enemies reach the Sink about
+  2:40 sooner than on Four Winds and break the Governor at about 6:10 with 60 units at once. Tried and measured
+  (Standard, seeds 1-4): Command 1 instead of 2 (0/4); the Charter Guard's units held at the Sink (worse: it fights
+  better free); 8 Guard towers ringing the Sink (0/4); the held casters 42 tiles out as before (0/4). Kept: the enemy
+  seats' first attack at 9:00 (`BATTLES.hold.seat.tune.first: 10800`, the level's default 6000), Easy 4/4, Standard
+  3/4, Hard 0/4 on seeds 1-4. On `crown` the held casters (17 tiles from the Sink) are met on every level: Easy saw
+  Bells and Brambles (none met there at C2, `BACKLOG.md`).
+- **Storm the Crown** is now won on every level: the Charter Guard's computer gathers its army at its corner start,
+  about 50 tiles from the Sink, so the Governor falls to the first push. The ring of up to 8 Guard towers around the
+  Sink and its standing units held there (placement only, the card unchanged) slowed Hard from about 7 to 11:28 but
+  did not turn it. This is a C7 row (`BACKLOG.md`): the Guard needs to answer at the Sink before its bands are tuned.
+
+**Policies** (`campaignsim2 policy all --canon watch --seeds 1 --level standard --jobs 2`, played, 126 s): every policy
+finishes. charter 10 turns, 10 battles, 0 lost (the Well); measure 10, 1 lost (the Measure); breaking 11 turns, 8
+battles, 0 lost (the Breaking); charter_breaking 16 turns, 13 battles, 0 lost (the Breaking); conqueror 18, 0 lost
+(the Well); rush 9, 0 lost (the Well); drifter 11, 1 lost (the Well). Before the first-attack change, played charter
+lost The Last Draw over and over and did not finish in 24 turns (10 of 24 battles lost); that is what the change
+fixed. First Workshop purchase Jackrigs in 6 of 7. **Forced** (`policy all --forced`, every canon start): all 21
+finish, turns charter 11.0, measure 9.0, breaking 11.0, charter_breaking 16.0, conqueror 19.0, rush 9.0, drifter 10.7
+(as in section 22), first purchase Jackrigs in 18 of 21. The C6 Detachment reaches the policies only through
+`detachTurn` (march next to the route's next target, a Take from turn 7), which changed no forced turn count.

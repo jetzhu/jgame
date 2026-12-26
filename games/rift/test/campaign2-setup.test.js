@@ -7,9 +7,10 @@ import assert from 'node:assert/strict';
 import { createGame } from '../src/sim/game.js';
 import { TYPES, UPGRADES } from '../src/sim/data.js';
 import { newAi } from '../src/sim/ai.js';
-import { getMap, MAP_INFO } from '../src/sim/maps.js';
+import { getMap, mapInfo, MAP_INFO } from '../src/sim/maps.js';
+import { makePather, setRect, getField } from '../src/sim/path.js';
 import { tagOk, GOAL_KINDS } from '../src/sim/goal.js';
-import { SYSTEM_IDS, SYSTEMS, NEIGHBOURS, LINE, TYPE_TAG, mapOf, STANDIN_MAPS, WORKSHOP, ENEMY } from '../src/campaign/ch2/map.js';
+import { SYSTEM_IDS, SYSTEMS, NEIGHBOURS, LINE, TYPE_TAG, mapOf, MAP_STARTS, START_TABLE, startTable, WORKSHOP, ENEMY } from '../src/campaign/ch2/map.js';
 import { buildBattle, fixtureState2, workshopKit, threat, strength, KINDS, SEAT_COLOR, researchFor } from '../src/campaign/ch2/setup.js';
 import { SEATS2, TAG_NAMES, CARD_TEXT, cardLine } from '../src/campaign/ch2/story.js';
 import { canonLegacy, CANON_IDS } from '../src/campaign/ch2/legacy.js';
@@ -60,9 +61,9 @@ function check(state, op, label) {
   const { setup, card } = buildBattle(state, op);
   assert.equal(setup.tech, 'deep', label);
   assert.equal(setup.scenario.noGov, true, `${label}: Base Autonomy is off`);
-  assert.ok(MAP_INFO[setup.map], `${label}: map ${setup.map}`);
+  assert.ok(mapInfo(setup.map), `${label}: map ${setup.map}`);
   const starts = setup.scenario.seats.map((k) => k.start);
-  assert.ok(starts.every((x) => Number.isInteger(x) && x >= 0 && x < MAP_INFO[setup.map].players), `${label}: start slots ${starts}`);
+  assert.ok(starts.every((x) => Number.isInteger(x) && x >= 0 && x < mapInfo(setup.map).players), `${label}: start slots ${starts}`);
   assert.equal(new Set(starts).size, starts.length, `${label}: distinct starts`);
   const g = createGame(structuredClone(setup));
   assert.equal(g.scenarioSkipped, 0, `${label}: scenarioSkipped`);
@@ -144,10 +145,80 @@ test('setup.tech is deep on every Chapter 2 battle and never on Chapter 1', () =
   for (const row of ROWS) assert.equal(rowBattle(row).setup.tech, 'deep', row.id);
 });
 
-test('the crown map is a stand-in until C5', () => {
-  assert.equal(mapOf('crown'), STANDIN_MAPS.crown);
-  assert.ok(MAP_INFO[mapOf('crown')].players >= 4);
-  for (const id of SYSTEM_IDS) assert.ok(MAP_INFO[mapOf(id)], id);
+test('battle maps: the Crown on its own campaign-only map, no map used twice; the 8-start maps\' start tables (C5, 4.3)', () => {
+  assert.equal(mapOf('crown'), 'crown');
+  assert.equal(mapInfo('crown').players, 4);
+  assert.ok(!MAP_INFO.crown, 'crown is campaign-only');
+  for (const id of SYSTEM_IDS) assert.ok(mapInfo(mapOf(id)), id);
+  // 15 fightable systems, 15 maps (Quillfen's Beacon is the same system)
+  const used = SYSTEM_IDS.filter((id) => id !== 'landing').map(mapOf);
+  assert.equal(new Set(used).size, used.length, `no map twice: ${used}`);
+  // the 8-start maps: every one has a table; you, the enemies and the allies on distinct starts; the first ally is the
+  // start nearest you by ground; the enemy is the opposite start and the second enemy beside it
+  for (const id of ['sluice', 'folds', 'floes', 'meres', 'saltire', 'wardstone']) {
+    const t = MAP_STARTS[id], m = getMap(id);
+    assert.ok(t, `${id} has a start table`);
+    assert.equal(startTable(id, 8), t);
+    const slots = [t.you, t.enemy, t.enemy2, ...t.allies];
+    assert.equal(new Set(slots).size, slots.length, `${id}: distinct starts`);
+    assert.ok(slots.every((x) => Number.isInteger(x) && x >= 0 && x < m.players), id);
+    const P = makePather(m.w, m.h, m.tiles);
+    for (const b of m.bases) { for (const o of b.ore) setRect(P, o.x, o.y, 1, 1, true); for (const v of b.vents) setRect(P, v.x, v.y, 2, 2, true); }
+    P.budget = 1e9;
+    const me = m.starts[t.you];
+    const f = getField(P, me.x - 2, me.y - 2, me.x + 2, me.y + 2).dist;
+    const d = m.starts.map((s) => f[s.y * m.w + s.x]);
+    const others = d.map((v, i) => [v, i]).filter(([, i]) => i !== t.you).sort((a, b) => a[0] - b[0]);
+    // the first ally: your pair (seats 2i, 2i + 1 share a corner, fold, island or plateau) or, on the maps without
+    // pairs, the nearest start; either way within 5 % of the nearest start by ground
+    assert.ok(t.allies[0] === (t.you ^ 1) || t.allies[0] === others[0][1], `${id}: first ally ${t.allies[0]}`);
+    assert.ok(d[t.allies[0]] <= others[0][0] * 1.05, `${id}: the first ally is beside you (${d})`);
+    assert.equal(t.enemy, (t.you + 4) % 8, `${id}: the enemy sits opposite`);
+    assert.equal(Math.abs(t.enemy2 - t.enemy), 1, `${id}: the second enemy beside the first`);
+  }
+  // maps of 2 and 4 starts keep the rule by start count
+  assert.equal(startTable('crown', 4), START_TABLE[4]);
+  assert.equal(startTable('duel', 2), START_TABLE[2]);
+});
+
+test('the Governor stands on the Sink in both finales (C5)', () => {
+  for (const [op, fx, tag, seat] of [[{ op: 'hold', sys: 'crown' }, { board: 'charter', lit: ['gall'] }, 'guard', 0], [{ op: 'assault', sys: 'crown' }, { board: 'mutiny', dark: ['gall'] }, 'target', 1]]) {
+    const s = fixtureState2({ turn: 12, hold: ['cullet', 'plumb'], ...fx });
+    const { setup } = buildBattle(s, op);
+    assert.equal(setup.map, 'crown');
+    const g = createGame(structuredClone(setup));
+    const gov = g.ents.find((e) => e.t === 'x_governor');
+    assert.ok(gov && gov.owner === seat && gov.tag === tag, `${op.op}: Governor of seat ${seat} tagged ${tag}`);
+    const m = getMap('crown');
+    assert.ok(Math.abs(gov.tx + 2 - m.w / 2) <= 1 && Math.abs(gov.ty + 2 - m.h / 2) <= 1, `${op.op}: Governor at ${gov.tx},${gov.ty}`);
+  }
+});
+
+test('Storm the Crown: the Guard\'s towers ring the Sink and its standing units hold there; the card is unchanged (C5)', () => {
+  const s = fixtureState2({ turn: 13, hold: ['cullet', 'plumb'], dark: ['gall', 'chalk', 'mirror'], board: 'mutiny', draw: 1 });
+  const { setup, card } = buildBattle(s, { op: 'assault', sys: 'crown' });
+  const kit = setup.scenario.seats[1];
+  const ringed = kit.pre.filter((p) => Array.isArray(p) && p[0] === 'f_turret' && p[1].at);
+  assert.equal(ringed.length, 8, 'eight towers around the machine');
+  // the card counts the same towers as the kit holds
+  assert.equal(card.them.towers, kit.pre.filter((p) => (Array.isArray(p) ? p[0] : p) === 'f_turret').length);
+  assert.ok(kit.units.length && kit.units.every((u) => u[2] && u[2].tag === 'sink' && u[2].hold), 'every standing unit holds at the Sink');
+  assert.ok(setup.scenario.cmds.some(([, c]) => c.tag === 'sink'), 'the script names the garrison, so the computer leaves it');
+  const g = createGame(structuredClone(setup));
+  assert.equal(g.scenarioSkipped, 0);
+  const gov = g.ents.find((e) => e.t === 'x_governor');
+  const near = (e, r) => Math.abs(e.x - gov.x) <= r * 256 && Math.abs(e.y - gov.y) <= r * 256;
+  assert.equal(g.ents.filter((e) => e.owner === 1 && e.t === 'f_turret' && near(e, 12)).length, 8);
+  assert.ok(g.held && g.held.has('sink'));
+  const units = g.ents.filter((e) => e.owner === 1 && e.tag === 'sink');
+  assert.ok(units.length > 0 && units.every((e) => near(e, 12)));
+  // The Last Draw keeps the Charter Guard's units free (held at the Sink they defended worse), and its enemies' first
+  // attack waits for 9:00 (on `crown` they reach the Sink sooner than on the old stand-in map; BALANCE.md 24)
+  const hb = buildBattle(fixtureState2({ turn: 12, hold: ['cullet', 'plumb'], board: 'charter', lit: ['gall'] }), { op: 'hold', sys: 'crown' });
+  const h = hb.setup;
+  assert.ok(!h.scenario.seats.some((k) => (k.units || []).some((u) => u[2] && u[2].tag === 'sink')));
+  assert.equal(hb.card.them.first, 10800);
+  for (const i of [1, 2]) assert.equal(h.scenario.seats[i].aiTune.first, 10800);
 });
 
 test('the throttle: one new thing per battle, stand-ins of the same cost, Patience\'s first flight', () => {
@@ -256,7 +327,7 @@ test('a pre-placed caster whose seat cannot cast is scripted, on every level (Pl
   }
 });
 
-test('a script-held caster in a defence waits on your side of the map', () => {
+test('a script-held caster waits where the defenders meet it: your side in a defence, the Sink\'s plaza in The Last Draw', () => {
   for (const id of ['defend', 'hold']) {
     // the defence row's Thornkin strike carries its Grafters from Draw 2 (its Draw 1 Sower teaches Brambles, 12.3 #37)
     const row = ROWS.find((r) => r.id === id);
@@ -266,11 +337,21 @@ test('a script-held caster in a defence waits on your side of the map', () => {
     let n = 0;
     for (let i = 1; i < setup.players.length; i++) {
       if (setup.players[i].team !== 1) continue;
+      const own = m.starts[setup.scenario.seats[i].start];
       for (const u of setup.scenario.seats[i].units || []) {
         if (!(u[2] && typeof u[2].tag === 'string' && u[2].tag.startsWith('cast_'))) continue;
         n++;
-        const d = Math.hypot(u[2].at[0] - you.x, u[2].at[1] - you.y);
-        assert.ok(Math.abs(d - ENEMY.heldCasterAt[id]) <= 1, `${id}: ${u[0]} at ${u[2].at} is ${d.toFixed(1)} tiles from your start`);
+        const [x, y] = u[2].at;
+        if (id === 'defend') {
+          const d = Math.hypot(x - you.x, y - you.y);
+          assert.ok(Math.abs(d - ENEMY.heldCasterAt.defend) <= 1, `${id}: ${u[0]} at ${u[2].at} is ${d.toFixed(1)} tiles from your start`);
+        } else {
+          // inside the ring (inner radius 18.5), at least 13 tiles from the Governor's middle, on its own seat's side
+          const d = Math.hypot(x - m.w / 2, y - m.h / 2);
+          assert.ok(Math.abs(d - ENEMY.heldCasterAt.hold) <= 1 && d < 18, `${id}: ${u[0]} at ${u[2].at} is ${d.toFixed(1)} tiles from the Sink`);
+          assert.ok(Math.hypot(x - own.x, y - own.y) < Math.hypot(x - you.x, y - you.y), `${id}: ${u[0]} waits on its own side`);
+          assert.equal(m.tiles[y * m.w + x], 0, `${id}: on open ground`);
+        }
       }
     }
     assert.ok(n > 0, `${id}: Easy places scripted casters`);
@@ -283,7 +364,7 @@ test('Easy halves each placed Deep entry (every teaching unit stays); targets an
     const easy = rowBattle(row, { level: 'easy', seed: 3 });
     // placed entries (an `at` tile, not a target) of the enemy seats
     const count = (setup, type) => setup.scenario.seats.slice(1).filter((k, i) => setup.players[i + 1].team === 1).flatMap((k) => k.units || [])
-      .filter((u) => u[0] === type && u[2] && u[2].at && u[2].tag !== 'target').reduce((a, u) => a + u[1], 0);
+      .filter((u) => u[0] === type && u[2] && u[2].at && u[2].tag !== 'target' && u[2].tag !== 'sink').reduce((a, u) => a + u[1], 0);
     for (const [type] of easy.card.them.seats.flatMap((x) => x.units).filter((u) => TYPES[u[0]].deep)) {
       const e = count(easy.setup, type), s = count(std.setup, type);
       if (!s) continue;

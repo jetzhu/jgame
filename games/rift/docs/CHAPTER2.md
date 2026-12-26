@@ -457,7 +457,12 @@ These are Chapter 1's `TEACH` texts, shortened. Nothing else changes.
   has room.
 - **On 8-player maps** the campaign uses a per-map **start table** in `ch2/map.js`: you, the enemy, and an adjacent ally
   start. The starts are chosen once by hand and pinned in a test.
-- **`crown`** must pass `maps.test.js` like every map (fairness, reachability, start spacing).
+- **`crown`** must pass `maps.test.js` like every map (fairness, reachability, start spacing). **Built in C5:** "The
+  Blind Crown", 128², four starts in the corners (4-fold symmetry, so every start is the same), the Sink's plaza in the
+  middle inside a ring of black rock with one gate between each pair of neighbours, a basalt spire on each main's
+  diagonal, two edge bases per main. Campaign-only (`DEFS.crown.campaign`, kept out of `MAP_IDS`, so the skirmish and
+  online lists never offer it and `rooms.js` rejects it); its theme `crown` is basalt with gold-rimmed ledges and
+  violet flux seams. Shardmere keeps `winds` (7.2), so no map is used twice.
 
 ### 4.4 Roads, keystones and cut points
 
@@ -809,6 +814,20 @@ arrival; its Take and Raid orders open as the teaching idea of turn 7 (6.4). One
 
 **Rest:** after a Take or a Raid the Detachment rests one turn and cannot Join.
 
+**The token (C6).** The Detachment is a token on the wheel that stands at one of your systems:
+- It arrives at the Landing (turn 1 or 3), or at Quillfen after The Beacon.
+- **March** (an order, from its arrival): to one of your supplied systems within **2 lanes**, through your supplied
+  systems only. It can still Join this turn's battle from there.
+- **Rest** (an order, from its arrival): march there (or stay) and stand down for this turn: no Join this turn. Hale's
+  `quiet_word` asks for a Rest next to Brine Ladder.
+- **Take** moves it into the system it took (it holds it, then rests); **Raid** leaves it where it is.
+- **A battle it joined** and won leaves it at that system.
+- **Falling back:** if its system is lost or cut off, in the enemy phase it falls back to the nearest system you hold
+  in supply (by lanes; the Landing if none), and the enemy phase shows the step.
+- The Orders sheet's row says where it stands ("At Gall Barrow.", resting, or ordered this turn) and lists its orders
+  under one heading each (Take, Raid, March, Rest), every one with its result printed (the band; a march's lanes and
+  the battles it could join from there). A system's card shows the orders that act on that system.
+
 **Backfire:** a system taken at Garrison 1 is the lowest Garrison on the map, so it is often the next strike target.
 
 **Cost:** S-M.
@@ -816,7 +835,10 @@ arrival; its Take and Raid orders open as the teaching idea of turn 7 (6.4). One
 ### 5.9 Requests (P1)
 
 At most two are open at once. Each shows in the report as a card with its ask, deadline, reward and penalty, plus a
-"Go to" button. The map pins the request to its system. Requests are taught at turn 3 (6.4).
+"Go to" button. The map pins the request to its system. Requests are taught at turn 3 (6.4). **Built in C6:** the
+report's card for a request that just opened, and the Orders sheet's Requests list (every open request), carry the
+same terms (`REQUEST_TERMS` in `ch2/story.js`); the deadline reads "last turn" on its last turn; Go to opens the first
+pinned system's card (none for a request with nothing on the map yet).
 
 | Id | From | Opens | Ask | Reward | If ignored |
 |---|---|---|---|---|---|
@@ -1499,8 +1521,8 @@ engineering review's.
 | **C3** | `ch2/story` with legacy variants, tips, director triggers; per-chapter speakers, banks and tips in the battle shell; `createTutorial(STEPS, text)` and the Proving script | M-L+ (0.2-0.25) | Alongside C2; the Proving's cast step after ADV M4 |
 | **Gate** | **Vertical slice after Act I** (the Proving through Gall Barrow): a phone review and a mini-tune before Act III content is built | — | After C2-C4 cover Act I |
 | **C4** | Client: chapter select, the drill prompt, two-chapter Continue, recap, picker, `starmap2`, chips, the Voices row, Orders, Workshop and Endings sheets, the Hearing card, `campaign2-flow` (**done 2026-12-26**, behind the release switch) | L (0.35) | After C2's rules |
-| **C5** | The `crown` map (passing `maps.test`), start tables for the 8-player maps, the Governor's art, four portraits; `npm run shots` scenes | M (0.1-0.15) | Any time after C1 |
-| **C6** | P1: the Detachment and requests (rules, setup, UI), after a phone review of C4 | S-M (0.05-0.1) | After C4 |
+| **C5** | The `crown` map (passing `maps.test`), start tables for the 8-player maps, the Governor's art, four portraits; `npm run shots` scenes (**done 2026-12-26**) | M (0.1-0.15) | Any time after C1 |
+| **C6** | P1: the Detachment and requests (rules, setup, UI), after a phone review of C4 (**done 2026-12-26**) | S-M (0.05-0.1) | After C4 |
 | **C7** | campaignsim2, the strength refit (with roster terms), 3 tuning passes. Deep Tier numbers frozen first | M (0.15 engineering + 15-25 h of host time) | After C2, C5 and C6 |
 | **C8** | Phone e2e, polish, docs (`docs/CAMPAIGN2.md`, the README section, the `CLAUDE.md` lines) | S (0.05-0.1) | Last |
 | **Total** | | **About 1.6-1.9× Chapter 1** | |
@@ -1983,6 +2005,52 @@ Ship it as one release after C7 passes. Until then, the chapter card can say "Co
       `aimatch --hash` (106 lines), the 26 Chapter 1 battles and `campaignsim odds` are byte-identical to `67dec15`;
       `npm run shots starmap starmap2` 13.8 and 6.7 ms a frame under today's load (the engine reviewer measured 13.4
       and 5.6 at `765ede0` on the same machine).
+
+- **C5 done (2026-12-26).** The finale's map and the battle maps' starts:
+  - **`crown`, The Blind Crown** (`src/sim/maps.js`, theme `crown`): 128x128, four corner starts, mirrored and
+    rotated (`sym: 4`) so every start is the same; the Sink's plaza in the middle (radius 18.5, the 4x4 Governor at the
+    centre) inside a ring of black rock with one gate on each axis, between each pair of neighbouring starts; a basalt
+    spire on each main's diagonal, two edge bases per main, small lava pools. It passes every `maps.test` fairness and
+    reachability check plus its own shape test. **Campaign-only** (decided here, as 4.3 names it only for the Crown):
+    `campaign: true` keeps it out of `MAP_IDS` and `MAP_INFO`, so no menu lists it and `rooms.js` refuses it;
+    `CAMPAIGN_MAP_IDS` and `mapInfo(id)` serve the campaign. The sim version changed (`9e4bee86aeb5`); every recorded
+    Classic, Chapter 1 and computer-only Deep Tier hash is unchanged (`BALANCE.md` 24).
+  - **Art:** basalt ground with gold-rimmed ledges and violet flux seams (`terrain.js`, materials cached per theme
+    name), a slow heat shimmer on its lava (`terrain-anim.js`); the Governor reviewed against it: it gained violet
+    sight-glasses at its trunk ends so it reads on the dark plaza. `npm run shots` scenes `crown`, `crown-far`,
+    `crown-live` and `governor@crown` (0.6-1.2 ms a frame). The four portraits already existed from C3.
+  - **Battles:** `STANDIN_MAPS` is gone; both finales fight on `crown` (Shardmere keeps Four Winds, so no map is used
+    twice). Both Governors stand on the Sink (`sinkStruct`), as the C2 note asked. The Last Draw's script-held casters
+    wait 17 tiles from the Sink on their own seat's side (met on every level now) and its enemy seats' first attack
+    waits for 9:00 (on `crown` they reached the Sink 2:40 sooner and won every Standard game). In Storm the Crown the
+    Guard's towers ring the Sink and its gates (`sinkRing`) and its standing units hold there (`sinkGarrison`, tag
+    `sink`); placement only, every card number unchanged. Storm is now won on every level by the stand-in: a C7 row
+    (`BACKLOG.md`).
+  - **Start tables** for the 8-start maps (`MAP_STARTS`, `startTable`): you at 0, the enemy opposite, the second
+    enemy beside it, the first ally your pair or the start nearest you by ground (floes, wardstone).
+  - **Site icons** in the wide-screen operations list (C4 BACKLOG): one small cached drawing per site (`SITE_ICON2`,
+    `portraits.js` `SITE_DRAWINGS`).
+- **C6 done (2026-12-26).** Strand's Detachment and the requests, per 5.8 and 5.9:
+  - **Rules** (`rules.js`): the token stands at `detachment.at` (Quillfen from the Beacon's win); one order a turn:
+    from its arrival *March* to a supplied system of yours within 2 lanes through your supply (`detachReach`) or
+    *Rest* there or where it stands (no Join this turn; a rest next to Brine Ladder answers Hale's quiet word); from
+    turn 7 *Take* or *Raid* a weak enemy system in reach (as before; a Take moves it in, then it rests). A won battle it joined moves it there; in the enemy phase a token on a lost or cut-off system falls back
+    to your nearest held system (`detachFallBack`, the `detachBack` step). Held strikes carry the garrison before the
+    hit (`before`) so the replay is exact.
+  - **UI** (`campaign2-flow.js`, `starmap2.js`): the Orders sheet's Detachment row says where it stands and whether it
+    rests; opened, its orders are grouped Take, Raid, March, Rest, each with its printed result (lanes, the battles
+    it could join from there, the band of a Take or Raid). A system's card offers the same orders. Requests are cards
+    (who asks, what, until when, reward, penalty) with Go to, on the report and in Orders. The target card has a Why?
+    list (your kit by modifier, each ally under it, every enemy seat beside it). Mouse, keyboard and touch; at 360 px
+    every control is 44 px and inside the screen (`TOUCH.md`).
+  - **C4 notes:** fixed the enemy-phase replay of held strikes and cuts, "(buy it in the Workshop)" on a roster lock,
+    the Why list and the Helps line (largest change first, two battles at most). Left in `BACKLOG.md` with reasons:
+    empty bands on wide screens (a layout pass for C8) and 5 of 50 strike crossings at the 322 px docked wheel.
+  - **Checked** (`BALANCE.md` 24, `TEST_PLAN.md`): `npm test` 1,138 of 1,138; the full e2e 90 of 90 (two new C6 steps:
+    touch at 360 x 740 and mouse at 1400 x 850); `tools/check.sh` green; `campaignsim2` scenarioSkipped 0 and every
+    policy finishes, played and forced. Review: `crown` looked at in the gallery at normal and far zoom (plaza, ring,
+    gates and starts read at both), the Detachment flow played by touch at 360 px through the e2e step's screenshots.
+    Not done: per-step burst effects in the enemy phase (the highlight ring only; `BACKLOG.md`).
 
 ---
 

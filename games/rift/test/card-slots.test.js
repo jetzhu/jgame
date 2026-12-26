@@ -543,6 +543,11 @@ test('Chapter 2 (E1, E5): a Deep Tier slot off the seat\'s roster stays in place
   assert.ok(bar.disabled);
   assert.ok(bar.roster, 'research slots carry the lock glyph flag too');
   assert.equal(bar.why, 'Long Barrels: not available in this battle');
+  // what the Chapter 2 Workshop can still grant says where to get it (C6, BACKLOG C4 note; the battle's opts.shop)
+  const shopUi = { opts: { shop: ['f_crane', 'f_breaker', 'f_barrels'] } };
+  assert.equal(cardSlots(g, 0, pick(g, 'f_foundry'), null, null, shopUi).find((s) => s && s.type === 'f_breaker').why, 'Breaker: not available in this battle (buy it in the Workshop)');
+  assert.equal(cardSlots(g, 0, pick(g, 'f_armory'), null, null, shopUi).find((s) => s && s.name === 'Research Long Barrels').why, 'Long Barrels: not available in this battle (buy it in the Workshop)');
+  assert.equal(cardSlots(g, 0, [pick(g, 'f_worker')[0]], 'adv', null, { opts: { shop: ['f_breaker'] } }).find((s) => s && s.type === 'f_crane').why, 'Crane Hall: not available in this battle', 'only what the Workshop sells');
   const barFree = cardSlots(free, 0, pick(free, 'f_armory'), null, null).find((s) => s && s.name === 'Research Long Barrels');
   assert.ok(!barFree.roster);
   const gov = cardSlots(g, 0, pick(g, 'x_governor'), null, null);

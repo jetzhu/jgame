@@ -3,7 +3,8 @@
 //
 //   portrait(id, size = 64)      -> canvas: a rounded frame in the speaker's colour, a silhouette, a glyph, scanlines
 //   portraitURL(id, size = 64)   -> data URL of the same (for <img> in HTML strings)
-//   siteIcon(site, size = 24)    -> canvas for a SITES key of campaign/map.js (flux drop, ore block, mast, ...)
+//   siteIcon(site, size = 24)    -> canvas for a SITES key of campaign/map.js (flux drop, ore block, mast, ...), or a
+//                                   drawing's own name (Chapter 2's sites: starmap2.js SITE_ICON2)
 //   threatMark(n, size = 24)     -> canvas: n filled marks of 4
 // Speakers come from the active chapter's table (campaign/shell.js speakerOf: color, glyph, silhouette, rim), so
 // Chapter 2's four new voices (Brask, Mott, Burl, Orune) draw too. An unknown id gets a plain grey frame.
@@ -293,7 +294,17 @@ const SITE_DRAW = {
   crystal(g) { g.beginPath(); g.moveTo(12, 2); g.lineTo(18, 9); g.lineTo(15, 21); g.lineTo(9, 21); g.lineTo(6, 9); g.closePath(); g.fill(); },
   crater(g) { g.beginPath(); g.ellipse(12, 14, 9, 5, 0, 0, Math.PI * 2); g.fill(); g.fillStyle = '#06090d'; g.beginPath(); g.ellipse(12, 14, 5, 2.5, 0, 0, Math.PI * 2); g.fill(); },
   star(g) { g.beginPath(); for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + (i / 10) * Math.PI * 2, r = i % 2 ? 4 : 9; g.lineTo(12 + Math.cos(a) * r, 12 + Math.sin(a) * r); } g.closePath(); g.fill(); },
+  // Chapter 2's sites (starmap2.js SITE_ICON2)
+  anchor(g) { g.lineWidth = 2.2; g.beginPath(); g.arc(12, 5.5, 2.5, 0, Math.PI * 2); g.moveTo(12, 8); g.lineTo(12, 20); g.moveTo(7, 11); g.lineTo(17, 11); g.moveTo(4.5, 14); g.quadraticCurveTo(6, 20, 12, 20); g.quadraticCurveTo(18, 20, 19.5, 14); g.stroke(); },
+  radar(g) { g.beginPath(); g.ellipse(11, 10, 8, 4.5, -0.6, 0, Math.PI * 2); g.fill(); g.lineWidth = 2; g.beginPath(); g.moveTo(11, 12); g.lineTo(9, 20); g.moveTo(5, 20); g.lineTo(15, 20); g.moveTo(11, 10); g.lineTo(17, 4); g.stroke(); },
+  lamp(g) { g.beginPath(); g.arc(12, 8, 5, 0, Math.PI * 2); g.fill(); g.lineWidth = 2; g.beginPath(); g.moveTo(12, 13); g.lineTo(12, 21); g.moveTo(7, 21); g.lineTo(17, 21); g.stroke(); g.globalAlpha = 0.45; g.beginPath(); g.arc(12, 8, 8.5, 0, Math.PI * 2); g.lineWidth = 1.2; g.stroke(); g.globalAlpha = 1; },
+  shards(g) { for (const [x, h, w] of [[7, 12, 3], [12, 17, 3.5], [17, 10, 3]]) { g.beginPath(); g.moveTo(x, 21 - h); g.lineTo(x + w, 21 - h * 0.45); g.lineTo(x + w * 0.6, 21); g.lineTo(x - w * 0.6, 21); g.lineTo(x - w, 21 - h * 0.45); g.closePath(); g.fill(); } },
+  pod(g) { g.beginPath(); g.ellipse(12, 13, 6, 8, 0, 0, Math.PI * 2); g.fill(); g.fillStyle = '#06090d'; g.beginPath(); g.moveTo(12, 7); g.quadraticCurveTo(9, 13, 12, 19); g.quadraticCurveTo(15, 13, 12, 7); g.fill(); },
+  crane(g) { g.lineWidth = 2; g.beginPath(); g.moveTo(5, 21); g.lineTo(5, 4); g.lineTo(20, 4); g.moveTo(5, 9); g.lineTo(10, 4); g.moveTo(17, 4); g.lineTo(17, 12); g.stroke(); g.fillRect(14.5, 12, 5, 3); g.fillRect(3, 19, 10, 2.5); },
+  valve(g) { g.lineWidth = 2.2; g.beginPath(); g.arc(12, 12, 8, 0, Math.PI * 2); g.stroke(); g.beginPath(); for (let i = 0; i < 4; i++) { const a = (i * Math.PI) / 4; g.moveTo(12 - Math.cos(a) * 8, 12 - Math.sin(a) * 8); g.lineTo(12 + Math.cos(a) * 8, 12 + Math.sin(a) * 8); } g.lineWidth = 1.5; g.stroke(); g.beginPath(); g.arc(12, 12, 3, 0, Math.PI * 2); g.fill(); },
 };
+/** the names of the site drawings (siteIcon takes a site key of campaign/map.js or one of these) */
+export const SITE_DRAWINGS = Object.keys(SITE_DRAW);
 /** Which drawing each site of campaign/map.js uses. */
 export const SITE_ICON = {
   capital: 'star', flux: 'flux', ore: 'ore', junction: 'sprout', holdout: 'shield', arsenal: 'gear', muster: 'rifle',

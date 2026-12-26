@@ -25,9 +25,9 @@ import {
   round50, workshopKit,
 } from './setup.js';
 import { startState } from './legacy.js';
-import { MAP_INFO } from '../../sim/maps.js';
+import { mapInfo } from '../../sim/maps.js';
 
-export { supplied, levelOf };
+export { supplied, levelOf, neighboursOf };
 
 /** Rule constants (section 5). Plain numbers so tests and the UI read the same values. */
 export const RULES = {
@@ -36,7 +36,7 @@ export const RULES = {
   drawPips: 8, maxDraw: 4,
   thornFrom: 4, latticeEvery: 3, barrageEvery: 2, maxStrike: 3,
   plumbDeadline: 6, act1End: 6, act3From: 8, act2End: 11, patienceBy: 8,
-  workshopFrom: 2, requestsFrom: 3, detachFrom: 7, reconFrom: 8, reconReach: 2,
+  workshopFrom: 2, requestsFrom: 3, detachFrom: 7, reconFrom: 8, reconReach: 2, detachMove: 2,
   trustMin: -1, trustMax: 2, compactTrust: 2, pactFacetTrust: 1, compactDraw: 3,
   breaking: { mutiny: 3, charter: 4 }, measureDraw: 3,
   patience: { dock: KIT.patienceDock, back: 50, repair: 25, refitAt: [2, 4], refitCost: 1, refitStep: 25, minHull: 50 },
@@ -141,8 +141,8 @@ export function legalOps(state) {
       reserve: state.reserves > 0, relief,
       patience: !patienceBlocked(state, o),
       join: joinReady(state, ctx) && kind !== 'proving',
-      burl: kind !== 'hold' && kind !== 'storm' && hostReady(state, 'burl', kind) && MAP_INFO[mapId].players >= 4,
-      orune: kind !== 'hold' && kind !== 'storm' && hostReady(state, 'orune', kind) && MAP_INFO[mapId].players >= 4,
+      burl: kind !== 'hold' && kind !== 'storm' && hostReady(state, 'burl', kind) && mapInfo(mapId).players >= 4,
+      orune: kind !== 'hold' && kind !== 'storm' && hostReady(state, 'orune', kind) && mapInfo(mapId).players >= 4,
     };
   };
   const ops = [];
@@ -362,7 +362,8 @@ export function buyBlocked(s, id) {
 
 /**
  * The Workshop sheet (10.4): one row per item shown, with its cost, why it is locked, and "Helps": the legal battles
- * whose verdict improves with it (buildBattle rerun with the item bought, as Chapter 1's Reserve toggle).
+ * whose verdict improves with it (buildBattle rerun with the item bought, as Chapter 1's Reserve toggle), each with
+ * the strength it adds to yours (`gain`) or takes from theirs (`drop`), the largest first.
  */
 export function workshopRows(state) {
   const ops = legalOps(state).filter((o) => BATTLE_OPS.includes(o.op));
@@ -375,9 +376,11 @@ export function workshopRows(state) {
         try {
           const before = verdictOf(state, { op: o.op, sys: o.sys });
           const then = verdictOf(after, { op: o.op, sys: o.sys });
-          if (then.marks < before.marks) row.helps.push({ op: o.op, sys: o.sys, from: before.word, to: then.word });
+          if (then.marks < before.marks) row.helps.push({ op: o.op, sys: o.sys, from: before.word, to: then.word, gain: round50(then.you - before.you), drop: round50(before.them - then.them) });
         } catch { /* an op the hypothetical state no longer allows */ }
       }
+      // the largest change first (C6, BACKLOG C4 note: six items naming the same battle read alike)
+      row.helps.sort((a, b) => (b.gain + b.drop) - (a.gain + a.drop));
     }
     return row;
   });
@@ -397,7 +400,8 @@ function boughtView(state, id) {
  * Free actions and choices. Returns { state, events }.
  *   { a: 'buy', item }              a Workshop purchase (one per turn, from turn 2)
  *   { a: 'recon', sys }             Penn's flight (once a turn, from turn 8)
- *   { a: 'detach', order, sys }     the Detachment: 'take' | 'raid' | 'rest' (one order a turn, from turn 7)
+ *   { a: 'detach', order, sys }     the Detachment (5.8, one order a turn): 'move' | 'rest' (from its arrival), 'take' |
+ *                                   'raid' (from turn 7)
  *   { a: 'refit' }                  Patience: 1 core for +25 % hull
  *   { a: 'refitPick', choice }      Patience's refit after her 2nd and 4th battle: 'crane' | 'flak' | 'magazine'
  *   { a: 'post', sys }              post a Reserve: +1 Garrison
@@ -443,14 +447,20 @@ export function applyFree(state, action) {
         s.sys[action.sys] = { ...s.sys[action.sys], owner: 'P', gar: RULES.takenGar };
         events.push({ k: 'take', sys: action.sys, from: before });
         gain(s, action.sys, before, events, { salvage: false });
+        s.detachment.at = action.sys; // it holds what it took
         s.detachment.rest = 2;
       } else if (action.order === 'raid') {
         s.raids[action.sys] = { until: s.turn + 3 };
         events.push({ k: 'raid', sys: action.sys, until: s.turn + 3 });
         s.detachment.rest = 2;
-      } else {
+      } else if (action.order === 'move') {
+        events.push({ k: 'detachMove', sys: action.sys, from: s.detachment.at });
         s.detachment.at = action.sys;
-        s.detachment.rest = 2;
+      } else {
+        // rest: march there (or stay) and stand down for this turn; Hale's quiet word asks for it next to Brine Ladder
+        if (action.sys !== s.detachment.at) events.push({ k: 'detachMove', sys: action.sys, from: s.detachment.at });
+        s.detachment.at = action.sys;
+        s.detachment.rest = 1;
         events.push({ k: 'rest', sys: action.sys });
         if (NEIGHBOURS.ladder.includes(action.sys)) fulfil(s, 'quiet_word', events);
       }
@@ -734,8 +744,29 @@ export function reconBlocked(state, id) {
 }
 
 /**
+ * Where the Detachment can march this turn (5.8, C6): your systems in supply within RULES.detachMove lanes of the one
+ * it stands at, through your supplied systems only; { id: lanes }, its own system left out. In SYSTEM_IDS order.
+ */
+export function detachReach(state) {
+  const d = state.detachment;
+  if (!d || !d.have || !state.sys[d.at]) return {};
+  const sup = supplied(state);
+  const dist = { [d.at]: 0 };
+  const queue = [d.at];
+  while (queue.length) {
+    const id = queue.shift();
+    if (dist[id] >= RULES.detachMove) continue;
+    for (const n of neighboursOf(state, id)) if (dist[n] === undefined && holds(state, sup, n)) { dist[n] = dist[id] + 1; queue.push(n); }
+  }
+  delete dist[d.at];
+  return Object.fromEntries(SYSTEM_IDS.filter((id) => dist[id] !== undefined).map((id) => [id, dist[id]]));
+}
+
+/**
  * A Detachment order's outcome, printed on the button before it is pressed (5.8): { blocked, band } where band is the
- * threat mark of the target with the militia kit in your seat. Take needs Favourable, Raid Even.
+ * threat mark of the target with the militia kit in your seat. Take needs Favourable, Raid Even. Move and Rest go to a
+ * system in detachReach (Rest may also stay where it is); they work from the Detachment's arrival, Take and Raid from
+ * turn 7 (the teaching order, 6.4).
  */
 export function detachOutcome(state, order, id) {
   const d = state.detachment;
@@ -744,8 +775,8 @@ export function detachOutcome(state, order, id) {
   if (!freeActionPhase(state)) { out.blocked = 'phase'; return out; }
   if (d.turn === state.turn) { out.blocked = 'ordered'; return out; }
   if ((d.rest | 0) > 0) { out.blocked = 'rest'; return out; }
-  if (order === 'rest') {
-    if (!state.sys[id] || !holds(state, supplied(state), id)) out.blocked = 'where';
+  if (order === 'move' || order === 'rest') {
+    if (!state.sys[id] || !(id in detachReach(state) || (order === 'rest' && id === d.at && holds(state, supplied(state), id)))) out.blocked = 'where';
     return out;
   }
   if (state.turn < RULES.detachFrom || (state.flags && state.flags.detachWait)) { out.blocked = 'early'; return out; }
@@ -758,6 +789,30 @@ export function detachOutcome(state, order, id) {
   else if (order === 'take' && out.band !== 1) out.blocked = 'band';
   else if (order === 'raid' && out.band !== 2) out.blocked = 'band';
   return out;
+}
+
+/**
+ * The Detachment falls back (5.8, C6) when the system it stands at is no longer yours in supply (a strike took it, a
+ * cut, a purge): to the nearest of your supplied systems by lanes from there (ties in SYSTEM_IDS order), else the
+ * Landing. Runs in the enemy phase, after the strikes and the clocks.
+ */
+function detachFallBack(s, ev) {
+  const d = s.detachment;
+  if (!d.have) return;
+  const sup = supplied(s);
+  if (holds(s, sup, d.at)) return;
+  let to = CAPITALS.P;
+  const seen = new Set([d.at]);
+  let ring = [d.at];
+  while (ring.length) {
+    const next = [];
+    for (const id of ring) for (const n of neighboursOf(s, id)) if (!seen.has(n)) { seen.add(n); next.push(n); }
+    const found = SYSTEM_IDS.filter((id) => next.includes(id) && holds(s, sup, id));
+    if (found.length) { to = found[0]; break; }
+    ring = next;
+  }
+  ev.push({ step: 3, k: 'detachBack', sys: to, from: d.at });
+  d.at = to;
 }
 
 // ---------------------------------------------------------------- requests (5.9)
@@ -843,7 +898,6 @@ function gain(s, X, before, events, { salvage = true } = {}) {
     if (before === 'T') trust(s, 'burl', -1, 'taken', events);
     if (before === 'L') trust(s, 'orune', -1, 'taken', events);
   }
-  s.detachment.at = X;
   if (!s.patience.have && LINE.some((id) => s.sys[id].owner === 'P')) joinPatience(s, events);
   beats.push(...acts(s, events));
   return beats;
@@ -928,6 +982,7 @@ export function applyResult(state, result) {
         s.flags.beacon = 'won';
         s.detachment.have = true;
         s.detachment.joined = s.turn;
+        s.detachment.at = X; // found at Quillfen, where it was dug in
         beats.push('strand_found');
       }
       beats.push(...gain(s, X, was, events));
@@ -949,6 +1004,11 @@ export function applyResult(state, result) {
         s.pending.skipNext = X;
         events.push({ k: 'held', sys: X, gar: s.sys[X].gar });
       }
+    }
+    // the Detachment went in with you: it stands at the system it helped take (5.8, C6)
+    if (b.join && s.detachment.have && !finale && ['assault', 'relieve', 'walk'].includes(b.kind) && s.sys[X].owner === 'P' && s.detachment.at !== X) {
+      events.push({ k: 'detachMove', sys: X, from: s.detachment.at, joined: true });
+      s.detachment.at = X;
     }
     if (finale) {
       // the epilogue's "He went down with his rifles" (9.2): the Detachment fought the finale and none of it came back
@@ -1070,6 +1130,7 @@ export function enemyPhase(state) {
     else if (k.done === 'lost') e.outcome = 'lost';
     else if (s.sys[k.tgt].owner !== 'P' || !k.src || s.sys[k.src].owner !== k.power || !snap.has(k.src)) e.outcome = 'cancelled';
     else if (s.sys[k.tgt].gar >= k.S) {
+      e.before = s.sys[k.tgt].gar; // the enemy phase replays it exactly (starmap2 displayState2)
       s.sys[k.tgt].gar = Math.max(0, s.sys[k.tgt].gar - (k.power === 'B' ? 2 : 1));
       e.outcome = 'held';
       e.gar = s.sys[k.tgt].gar;
@@ -1130,6 +1191,7 @@ export function enemyPhase(state) {
     }
   }
   P.deployed = false;
+  detachFallBack(s, ev);
   if (s.detachment.rest > 0) s.detachment.rest -= 1;
   expireRequests(s, ev);
   if (!P.have && s.turn + 1 >= RULES.patienceBy) joinPatience(s, ev);

@@ -2030,3 +2030,24 @@ Chapter 2's screens follow the rules above; checked by `test/starmap2.test.js` (
   wheel slides up above the bottom sheet so the selected disc, label and marks stay in view (`sheetShift`); goal
   entities carry a mark in battle (not only on the ~100 px minimap); a roster-locked research slot shows the lock
   and names the research like the build and train slots.
+
+### Chapter 2: the Detachment and requests (CHAPTER2.md C6, 2026-12-26)
+
+Checked by `test/starmap2.test.js` (the views) and two e2e steps through `#debug&ch2`: "touch: Strand's Detachment
+and a request on a phone 360 px" and "Strand's Detachment by mouse at desktop size".
+
+- **Two ways to give an order, both two taps:** Orders, then the "Strand's Detachment" row (it says where the token
+  stands: "At Gall Barrow.", resting, or ordered this turn), then an order; or a tap on a system, whose card lists the
+  orders that act on it ("March to Gall Barrow", "Rest at Gall Barrow", "Take Quillfen"). Every order is a full-width
+  button at least 44 px tall with its result on a second line (the band, how many lanes, the battles it could join,
+  "Hale's quiet word"); the groups (Take, Raid, March, Rest) are headings, not buttons. An order is free and has no
+  confirm (it changes only the token or one weak system, and the result was printed on the button).
+- **Requests are cards** in the report (when one opens) and in the Orders sheet: who asks, the ask, the deadline
+  ("last turn" in the warning colour on its last turn), the reward and what ignoring it costs, and a 44 px "Go to"
+  button that opens the pinned system's card (from the report it closes the report first).
+- **Why?** on a target card opens the same two-column list as Chapter 1's card (your kit and each ally's, theirs
+  beside), a 44 px toggle.
+- **Mouse and keyboard:** the same buttons by click; Esc closes the sheet; the wheel's arrow keys and Enter are
+  unchanged.
+- At 360 px the Orders sheet's Detachment row and its orders, and Gall Barrow's card with Post, Dark, March and Rest,
+  pass the e2e's 44 px / inside the screen / no overlap check.

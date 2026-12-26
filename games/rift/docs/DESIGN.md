@@ -286,8 +286,19 @@ Seven more maps were made as campaign battlefields and are offered in skirmish a
 *Kettle Yard* (the tutorial), `drift` *Tallow Drift*, `ford` *Pale Ford* (64×64, 2 players), `rim` *Crater Rim*,
 `yard` *Muster Yard* (96×96, 4 players), `verge` *Glass Verge* (96×96, 2 players) and `throat` *The Throat*
 (128×128, 4 players). Every description names a `theme` (`duel` volcanic, `crossing` industrial, `winds`
-savanna), copied to `map.theme` and `MAP_INFO[id].theme`; the renderer and the map thumbnails pick their look by
-theme, not by map id.
+savanna, `crown` basalt with gold-rimmed ledges and violet flux), copied to `map.theme` and `MAP_INFO[id].theme`; the
+renderer and the map thumbnails pick their look by theme, not by map id (the baked materials are cached per theme
+name).
+
+**Campaign-only maps** (`campaign: true` in the description) are built, loaded and hashed like every map but left out
+of `MAP_IDS` and `MAP_INFO`, so the menus never list them and `rooms.js` (which accepts only `MAP_INFO` ids) rejects
+them; `CAMPAIGN_MAP_IDS` lists them and `mapInfo(id)` describes any map. The one so far is `crown` *The Blind Crown*
+(Chapter 2's finale, C5), 128×128, 4 players in the corners: the Sink's plaza in the middle (ground, radius 18.5,
+room for the 4×4 Governor at the centre) inside a ring of black rock (radius 23) with one gate on each axis, between
+each pair of neighbouring starts; a basalt spire on each main's diagonal toward the plaza, two edge bases per main
+(about 300 path sub-tiles away), small lava pools and outcrops. `maps.test.js` checks it like every map plus its own
+shape (four gates, the plaza, the spires, equal distances to the Sink). Adding it changed the sim version (the
+lockstep hash covers `maps.js`) but no existing map, Classic or Deep Tier hash.
 
 ### 2.4 Entities and data (`data.js`)
 
@@ -1137,6 +1148,22 @@ on its own 16-system star map, forked from Chapter 1's module shape (`CHAPTER2.m
   then rejects: `main.js` `continueChapter2` and `Campaign2.open()` set `lastChapter` back to 1 (and resume Chapter
   1 when there is one), so a broken entry never holds Continue. `build.mjs` adds a `<link rel="modulepreload">` for
   each chunk `app.js` imports statically (the shared chunk) to `index.html`; Chapter 2's chunk is not preloaded.
+- **Battle maps and starts (C5):** each system's battle map is `SYSTEMS[id].map` (`mapOf`); both finales fight on
+  `crown`, with the Governor on the Sink (`setup.js` `sinkStruct`: the bare 4×4 nearest the map's centre) and The Last
+  Draw's script-held casters 17 tiles from the Sink toward each enemy's own start (`sinkTile`); The Last Draw's
+  enemy seats make their first attack at 9:00 (`BATTLES.hold.seat.tune.first`: on `crown` they reach the Sink sooner). In Storm the Crown
+  the Guard's fortress stands around the machine (2.5): up to 8 of its towers ring the Sink and its gates
+  (`sinkRing`) and its standing units hold at the Sink (`sinkGarrison`, tag `sink`, named by a harmless script
+  command so its computer leaves them there); placement only, the card is unchanged. The 8-start maps use
+  `MAP_STARTS` (`startTable`): you at start 0, the enemy opposite, a second enemy beside it, the first ally your pair
+  or nearest start (`campaign2-setup` pins it).
+- **Strand's Detachment (C6, `CHAPTER2.md` 5.8):** a token at `detachment.at`. `rules.js` `detachReach` (your
+  supplied systems within `RULES.detachMove` lanes through your supply) feeds the `move` and `rest` orders; `take`
+  moves it into the system taken; a won battle it joined leaves it there (`detachMove` event); `detachFallBack` in
+  the enemy phase moves it off a lost or cut system (`detachBack` event, replayed by `displayState2`). The client's
+  `detachView2` (memoised in `createViews2`) groups the orders with their printed results for the Orders sheet and
+  `detachActs2` for a system's card; `requestsView2` gives each open request its terms (`REQUEST_TERMS`) and Go to
+  target; `whyView2` is the target card's Why? list (Chapter 1's pattern, ally columns from `card.allies`).
 - **Goal marks in battle:** `render.js` `drawGoalMarks` draws a cached badge (`goalart.js`: a ring with ticks for a
   target, a diamond for a guard, the minimap's shapes) above each goal entity over the fog, only while `game.goal` is
   set (Chapter 1 and skirmishes do no work).

@@ -4,15 +4,17 @@
 // draw (computed once per state change). Pure parts only: no DOM.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { wheelLayout, hitTest, stepToward, enemySteps2, displayState2, tokenBox, lampBox, HIT_R, approxWidth, strikeGeom, segHitsBox } from '../src/client/starmap2.js';
+import { wheelLayout, hitTest, stepToward, enemySteps2, displayState2, tokenBox, lampBox, HIT_R, approxWidth, strikeGeom, segHitsBox, SITE_ICON2 } from '../src/client/starmap2.js';
+import { SITE_DRAWINGS } from '../src/client/portraits.js';
 import { strikeLabelAt } from '../src/client/starmap.js';
 import {
   createViews2, chipsView2, voicesView2, workshopView2, ordersView2, cardView2, infoView2, endingsView2, voiceSheet2,
-  hearingView2, requestPins,
+  hearingView2, requestPins, requestsView2, detachView2, detachActs2, whyView2,
 } from '../src/client/campaign2-flow.js';
+import { REQUEST_TITLES, REQUEST_TERMS, ORDERS2, RESULTS2, WHY2 } from '../src/campaign/ch2/story.js';
 import * as R from '../src/campaign/ch2/rules.js';
 import { buildBattle, fixtureState2 } from '../src/campaign/ch2/setup.js';
-import { SYSTEMS, SYSTEM_IDS, LINE, CAPITALS, NEIGHBOURS } from '../src/campaign/ch2/map.js';
+import { SYSTEMS, SYSTEM_IDS, LINE, CAPITALS, NEIGHBOURS, SITES } from '../src/campaign/ch2/map.js';
 
 // the canvas each screen leaves the wheel (header, Voices row and footer taken off; the iPad's portrait column beside
 // the 360 px card; a phone on its side with the left column and the docked card)
@@ -346,4 +348,118 @@ test('token name tags stay inside the canvas and clear of every label, disc and 
       assert.ok(!overlap(b, p) && !overlap(b, d), `${name}: clear of the tokens`);
     }
   }
+});
+
+test('every Chapter 2 site has its own icon for the wide-screen operations list (C5)', () => {
+  for (const site of Object.keys(SITES)) assert.ok(SITE_DRAWINGS.includes(SITE_ICON2[site]), `${site}: ${SITE_ICON2[site]}`);
+  for (const id of SYSTEM_IDS) assert.ok(SITE_ICON2[SYSTEMS[id].site], id);
+});
+
+test('C6: the Detachment in the Orders sheet: where it stands, orders grouped Take, Raid, March, Rest with results printed; the same orders on a system\'s card', () => {
+  const s = { ...fixtureState2({ turn: 8, hold: ['cullet', 'plumb'], seed: 1 }), phase: 'orders' };
+  const d = detachView2(s);
+  assert.equal(d.at, 'landing');
+  assert.ok(d.status.includes(SYSTEMS.landing.name));
+  const order = ['take', 'raid', 'move', 'rest'];
+  const groups = d.items.map((it) => it.group);
+  assert.deepEqual(groups, [...groups].sort((a, b) => order.indexOf(a) - order.indexOf(b)), 'grouped in order');
+  for (const g of new Set(groups)) assert.ok(ORDERS2.detachGroups[g], g);
+  for (const it of d.items) {
+    assert.equal(R.detachOutcome(s, it.act.order, it.act.sys).blocked, null, it.label);
+    assert.equal(it.sys, it.act.sys);
+    if (it.group === 'take' || it.group === 'raid') assert.match(it.note, /Favourable|Even/);
+  }
+  assert.deepEqual(d.items.filter((it) => it.group === 'move').map((it) => it.sys).sort(), Object.keys(R.detachReach(s)).sort());
+  assert.ok(d.items.some((it) => it.group === 'rest' && it.sys === 'landing'), 'rest where it stands');
+  const row = ordersView2(s, d).rows.find((r) => r.id === 'detach');
+  assert.equal(row.status, d.status);
+  assert.equal(row.items, d.items);
+  assert.deepEqual(detachActs2(d, 'cullet').map((it) => it.group).sort(), ['move', 'rest']);
+  assert.deepEqual(detachActs2(d, 'gall'), []);
+  // a march names the battles it could join from there (maps of 4 or more starts only)
+  const late = { ...fixtureState2({ turn: 13, hold: ['cullet', 'plumb'], dark: ['gall', 'chalk'], board: 'mutiny', strandAt: 'cullet' }), phase: 'orders' };
+  const toGall = detachView2(late).items.find((it) => it.group === 'move' && it.sys === 'gall');
+  assert.ok(toGall && toGall.note.includes(SYSTEMS.ladder.name) && toGall.note.includes(SYSTEMS.crown.name), toGall && toGall.note);
+  // resting or ordered: the row says so and offers nothing
+  const resting = { ...s, detachment: { ...s.detachment, rest: 1 } };
+  const rd = detachView2(resting);
+  assert.equal(rd.items.length, 0);
+  assert.ok(rd.blocked && rd.status.includes('resting'));
+  const ordered = { ...s, detachment: { ...s.detachment, turn: s.turn } };
+  assert.equal(detachView2(ordered).items.length, 0);
+  // before its introduction there is no row (detachmentKnown)
+  const t2 = { ...fixtureState2({ turn: 2 }), phase: 'orders' };
+  assert.ok(!ordersView2(t2).rows.some((r) => r.id === 'detach'));
+  for (const k of ['detachMove', 'detachBack']) assert.ok(RESULTS2[k], k);
+});
+
+test('C6: requests are cards with ask, deadline, reward, penalty and a Go to target', () => {
+  for (const id of Object.keys(REQUEST_TITLES)) {
+    const t = REQUEST_TERMS[id];
+    assert.ok(t && t.ask && t.reward && t.penalty, id);
+  }
+  const s = { ...fixtureState2({ turn: 9, hold: ['cullet', 'plumb', 'gall'], lit: ['gall'] }), phase: 'orders' };
+  s.requests = [{ id: 'plumb', until: 9 }, { id: 'survey', until: 11 }, { id: 'quiet_word', until: 10 }];
+  const v = requestsView2(s);
+  assert.deepEqual(v.map((r) => r.id), ['plumb', 'survey', 'quiet_word']);
+  const pins = requestPins(s);
+  for (const r of v) {
+    assert.ok(r.title && r.ask && r.reward && r.penalty && r.until);
+    for (const id of r.sys) assert.ok(pins[id].includes(r.id));
+    assert.equal(r.go, r.sys[0] || null);
+  }
+  assert.equal(v[0].until, ORDERS2.lastTurn, 'its last turn');
+  assert.ok(v[0].last);
+  assert.equal(v[1].go, 'gall', 'the lit lamp');
+  assert.equal(v[2].go, 'ladder');
+  assert.deepEqual(ordersView2(s).requests, v);
+});
+
+test('C6: the enemy phase replays the Detachment falling back', () => {
+  const st = fixtureState2({ turn: 8, hold: ['cullet', 'plumb'], strandAt: 'cullet' });
+  const ev = [{ step: 3, k: 'detachBack', sys: 'cullet', from: 'gall' }, { step: 3, k: 'drawPips', pace: 1, pips: 1 }];
+  assert.equal(displayState2(st, ev, -1).state.detachment.at, 'gall');
+  assert.equal(displayState2(st, ev, 0).state.detachment.at, 'cullet');
+  assert.deepEqual(enemySteps2(ev).map((x) => x.sys), ['cullet']);
+  // exact replay (BACKLOG C4 note): a hit clamped at Garrison 0 shows its pre-hit Garrison; a fallen system's cut-offs
+  // are undone with it
+  const h = fixtureState2({ turn: 8, hold: ['cullet', 'plumb'] });
+  h.sys.plumb.gar = 0;
+  const hev = [{ step: 2, k: 'strike', power: 'B', src: 'chalk', tgt: 'plumb', S: 1, outcome: 'held', gar: 0, before: 1 }, { step: 3, k: 'drawPips', pace: 1, pips: 1 }];
+  assert.equal(displayState2(h, hev, -1).state.sys.plumb.gar, 1);
+  const c = fixtureState2({ turn: 8, hold: ['plumb', 'cullet', 'quill'] });
+  c.sys.cullet.owner = 'T';
+  const cev = [{ step: 2, k: 'strike', power: 'T', src: 'gall', tgt: 'cullet', S: 2, outcome: 'fallen', cut: ['quill'] }, { step: 3, k: 'drawPips', pace: 1, pips: 1 }];
+  assert.ok(!displayState2(c, cev, -1).cut.has('quill'), 'before the strike: in supply');
+  assert.ok(displayState2(c, cev, 0).cut.has('quill'), 'after: cut off');
+});
+
+test('C6: the target card\'s Why? list: your kit by modifier, each ally (counted in the verdict) under it, every enemy seat beside; every modifier named', () => {
+  const s = { ...fixtureState2({ turn: 13, hold: ['cullet', 'plumb'], dark: ['gall', 'chalk'], board: 'mutiny', strandAt: 'gall' }), phase: 'orders' };
+  const card = buildBattle(s, { op: 'assault', sys: 'crown', join: true }).card;
+  const w = whyView2(card);
+  assert.equal(w.you.strength, card.you.strength);
+  assert.equal(w.them.strength, card.them.strength);
+  assert.equal(w.allies.length, card.allies.length);
+  assert.ok(w.allies.some((a) => a.title === 'Strand\'s Detachment'));
+  const n = w.you.rows.length + w.them.rows.length + w.allies.reduce((k, a) => k + a.rows.length, 0);
+  assert.equal(n, card.why.length, 'every modifier in one column');
+  // every modifier source a battle can carry has a label
+  for (const row of ['quill', 'gall', 'plumb', 'ladder', 'hush', 'crown']) {
+    for (const op of R.legalOps(s).filter((o) => o.sys === row && ['assault', 'relieve', 'walk', 'defend', 'hold'].includes(o.op))) {
+      for (const m of buildBattle(s, { op: op.op, sys: op.sys }).card.why) assert.ok(WHY2.src[m.src], `${row}: ${m.src}`);
+    }
+  }
+});
+
+test('C6: the Workshop\'s Helps line: the largest change first, with its size, at most two battles named', () => {
+  const s = { ...fixtureState2({ turn: 9, hold: ['cullet', 'plumb'], seed: 1 }), phase: 'orders' };
+  const rows = R.workshopRows(s).map((r) => ({ ...r, helps: [
+    { op: 'assault', sys: 'quill', from: 'Hard', to: 'Even', gain: 100, drop: 0 }, { op: 'assault', sys: 'gall', from: 'Even', to: 'Favourable', gain: 300, drop: 50 },
+    { op: 'assault', sys: 'hush', from: 'Hard', to: 'Even', gain: 50, drop: 0 }] }));
+  const w = workshopView2(s, rows);
+  const it = w.items.find((x) => x.helps);
+  assert.ok(it.helps.includes('+100') && it.helps.includes('1 more'), it.helps);
+  const real = R.workshopRows(s);
+  for (const r of real) for (let i = 1; i < r.helps.length; i++) assert.ok(r.helps[i - 1].gain + r.helps[i - 1].drop >= r.helps[i].gain + r.helps[i].drop, r.id);
 });

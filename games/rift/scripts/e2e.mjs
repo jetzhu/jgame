@@ -1777,6 +1777,91 @@ await step('Chapter 2 wheel by keyboard and mouse at desktop size (#debug&ch2, C
   } finally { await chrome.send('Emulation.clearDeviceMetricsOverride'); }
 });
 
+// C6: Strand's Detachment and the requests (CHAPTER2.md 5.8, 5.9), by touch at 360 px and by mouse at desktop size
+const DET = (order, sys) => `#starmap2 [data-free='${JSON.stringify({ a: 'detach', order, sys })}']`;
+const C2 = 'window.__riftCampaign2';
+async function detachFixture() {
+  await js(`window.__rift.chapter2Fixture('detach')`);
+  await waitFor(`${SM} && ${SM}.state && ${SM}.state.turn === 9 && ${vis('starmap2')} && ${SM}.L && ${C2}.state.detachment.at === 'landing'`, 8000, 'the Detachment fixture');
+  await sleep(300);
+}
+await step('touch: Strand\'s Detachment and a request on a phone 360 px (CHAPTER2.md 5.8, 5.9, C6, #debug&ch2): the Orders row says where it stands, its orders grouped with results printed, a tap marches it; the request card\'s Go to; Rest from a system\'s card answers Hale\'s quiet word', async () => {
+  await phone360();
+  try {
+    await reopen('#debug&ch2');
+    await waitFor('window.__rift && !document.getElementById("home").hidden', 10000, 'home page');
+    await detachFixture();
+    if (await js(`!document.querySelector('#starmap2 .sm-report').hidden`)) { await tapEl('#starmap2 [data-act="closeReport"]'); await sleep(300); }
+    await tapEl('#starmap2 .sm2-ordersBtn');
+    await waitFor(`document.querySelector('#starmap2 .sm-card.open .sm2-orow[data-id="detach"]')`, 3000, 'the Orders sheet with the Detachment');
+    await sleep(350);
+    if (!(await js(`/At Deepbriar Landing\./.test(document.querySelector('#starmap2 .sm2-orow[data-id="detach"]').textContent)`))) throw new Error('the Detachment row does not say where it stands');
+    // the request card: ask, deadline, reward, penalty and Go to
+    if (!(await js(`(() => { const t = document.querySelector('#starmap2 .sm-card .sm2-req').textContent; return /a quiet word/.test(t) && /until turn 11/.test(t) && /Reward/.test(t) && /If ignored/.test(t); })()`))) throw new Error('the request card lacks its terms');
+    await tapEl('#starmap2 .sm2-orow[data-id="detach"]');
+    await waitFor(`document.querySelectorAll('#starmap2 .sm2-ig').length >= 2 && document.querySelector(${JSON.stringify(DET('move', 'gall'))})`, 3000, 'the Detachment\'s orders, grouped');
+    await sleep(200);
+    await wheelTargets('360 Detachment orders');
+    if (!(await js(`/2 lanes/.test(document.querySelector(${JSON.stringify(DET('move', 'gall'))}).textContent)`))) throw new Error('the march does not say how far');
+    await shot('c2-detach-orders-360');
+    await tapEl(DET('move', 'gall'));
+    await waitFor(`${C2}.state.detachment.at === 'gall' && /Ordered this turn/.test(document.querySelector('#starmap2 .sm2-orow[data-id="detach"]').textContent)`, 3000, 'it marched to Gall Barrow');
+    if (await js(`!!document.querySelector('#starmap2 .sm2-it[data-free*="detach"]')`)) throw new Error('a second order is offered in the same turn');
+    // the request's Go to opens Brine Ladder's card
+    await tapEl('#starmap2 .sm-card .sm2-go');
+    await waitFor(`${SM}.sheet && ${SM}.sheet.k === 'sys' && ${SM}.sheet.id === 'ladder'`, 3000, 'Go to opens Brine Ladder');
+    await sleep(350);
+    await tapEl('#starmap2 .sm-x');
+    await sleep(350);
+    // the token moved with it: Gall Barrow's card says so
+    const g = await js(`${SM}.positions().gall`);
+    await tap(g[0], g[1]);
+    await waitFor(`${SM}.sheet && ${SM}.sheet.id === 'gall' && /Strand's Detachment is here/.test(document.querySelector('#starmap2 .sm-card').textContent)`, 3000, 'Gall Barrow\'s card with the Detachment');
+    await sleep(350);
+    await tapEl('#starmap2 .sm-x');
+    await sleep(350);
+    // a fresh turn: Rest from Gall Barrow's own card, next to Brine Ladder, answers the request
+    await detachFixture();
+    if (await js(`!document.querySelector('#starmap2 .sm-report').hidden`)) { await tapEl('#starmap2 [data-act="closeReport"]'); await sleep(300); }
+    const g2 = await js(`${SM}.positions().gall`);
+    await tap(g2[0], g2[1]);
+    await waitFor(`document.querySelector(${JSON.stringify(DET('rest', 'gall'))})`, 3000, 'Rest on Gall Barrow\'s card');
+    await sleep(350);
+    if (!(await js(`/Hale's quiet word/.test(document.querySelector(${JSON.stringify(DET('rest', 'gall'))}).textContent)`))) throw new Error('the Rest button does not name the request');
+    await wheelTargets('360 system card with Strand\'s orders');
+    await shot('c2-detach-card-360');
+    await tapEl(DET('rest', 'gall'));
+    await waitFor(`${C2}.state.detachment.at === 'gall' && ${C2}.state.detachment.rest === 1 && !${C2}.state.requests.some((r) => r.id === 'quiet_word')`, 3000, 'resting at Gall Barrow, the quiet word answered');
+  } finally { await phoneDone(); }
+});
+
+await step('Strand\'s Detachment by mouse at desktop size (C6, #debug&ch2): the Orders row, a click marches it; a battle card\'s Why? list opens and closes', async () => {
+  await chrome.send('Emulation.setDeviceMetricsOverride', { width: 1400, height: 850, deviceScaleFactor: 1, mobile: false });
+  const mouseEl = async (sel) => { const r = await rectOf(sel); if (!r) throw new Error(`no visible ${sel}`); await mouse('mousePressed', r[0], r[1]); await mouse('mouseReleased', r[0], r[1]); };
+  try {
+    await detachFixture();
+    if (await js(`!document.querySelector('#starmap2 .sm-report').hidden`)) { await mouseEl('#starmap2 [data-act="closeReport"]'); await sleep(200); }
+    await mouseEl('#starmap2 .sm2-ordersBtn');
+    await waitFor(`document.querySelector('#starmap2 .sm2-orow[data-id="detach"]')`, 3000, 'the Orders sheet');
+    await mouseEl('#starmap2 .sm2-orow[data-id="detach"]');
+    await waitFor(`document.querySelector(${JSON.stringify(DET('move', 'chalk'))})`, 3000, 'the Detachment\'s orders');
+    await wheelTargets('desktop Detachment orders', 36);
+    await mouseEl(DET('move', 'chalk'));
+    await waitFor(`${C2}.state.detachment.at === 'chalk'`, 3000, 'it marched to Chalk Sound');
+    await key('Escape');
+    await waitFor(`!${SM}.sheet`, 2000, 'Esc closes the sheet');
+    const sys = await js(`Object.keys(${SM}.v.cards)[0]`);
+    const p = await js(`${SM}.positions()[${JSON.stringify(sys)}]`);
+    await mouse('mousePressed', p[0], p[1]); await mouse('mouseReleased', p[0], p[1]);
+    await waitFor(`document.querySelector('#starmap2 .sm-card.open [data-act="why"]')`, 3000, 'the target card\'s Why?');
+    await mouseEl('#starmap2 [data-act="why"]');
+    await waitFor(`document.querySelector('#starmap2 .sm-whybox') && /You bring/.test(document.querySelector('#starmap2 .sm-whybox').textContent) && /They have/.test(document.querySelector('#starmap2 .sm-whybox').textContent)`, 3000, 'the Why? list');
+    await shot('c2-why-desktop');
+    await mouseEl('#starmap2 [data-act="why"]');
+    await waitFor(`!document.querySelector('#starmap2 .sm-whybox')`, 2000, 'Why? closes');
+  } finally { await chrome.send('Emulation.clearDeviceMetricsOverride'); }
+});
+
 await step('touch: the Chapter 2 wheel and its sheets at phone landscape 844x390 and on an iPad (1180x820, 820x1180): every system 44 px apart, labels inside, every control 44 px tall, inside the screen and clear of the others (#debug&ch2)', async () => {
   for (const [w, h] of [[844, 390], [1180, 820], [820, 1180], [360, 740]]) {
     await chrome.send('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 2, mobile: true, screenOrientation: w > h ? { type: 'landscapePrimary', angle: 90 } : { type: 'portraitPrimary', angle: 0 } });

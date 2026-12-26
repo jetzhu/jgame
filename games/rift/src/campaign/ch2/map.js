@@ -18,7 +18,7 @@ export const POWERS = ['P', 'T', 'L', 'B'];
 // The order of SYSTEM_IDS breaks every tie in the rules (the # column of 4.3).
 //   x, y     star-map position in Chapter 1's 0..100 box
 //   links    neighbours by normal lanes (root lanes are ROOT_LANES, open only under their rule)
-//   owner    owner at the start; map: battle map (src/sim/maps.js; 'crown' is C5, STANDIN_MAPS until it exists)
+//   owner    owner at the start; map: battle map (src/sim/maps.js; 'crown' is campaign-only, C5)
 //   site     id into SITES; bank, F (fort level 0..4), cmd (Command index), doc (doctrine id)
 export const SYSTEM_IDS = ['landing', 'cullet', 'plumb', 'quill', 'hush', 'gall', 'chalk', 'ladder', 'fathom', 'mirror', 'spindle', 'shardmere', 'amberdeep', 'firstlight', 'charter', 'crown'];
 
@@ -42,13 +42,11 @@ export const SYSTEMS = {
 };
 
 /**
- * Battle maps that do not exist yet: the `crown` map is milestone C5. Until then the Crown's battles use an existing
- * 4-start map of the planned size (128²), as the C2 brief asks (7.2 names Wardstone Ring as the fallback; an
- * 8-start map works too, START_TABLE[8]). Four Winds is also Shardmere's map, so one map is used twice until C5.
+ * The battle map a system's battles are played on. Until C5 the Crown used Four Winds as a stand-in; since C5 it has its
+ * own map, `crown` (campaign-only: src/sim/maps.js leaves it out of the skirmish and online lists), so no map is used
+ * twice (4.3). Shardmere keeps Four Winds, the map 4.3 names for it.
  */
-export const STANDIN_MAPS = { crown: 'winds' };
-/** the battle map a system's battles are played on (a stand-in while its own map does not exist) */
-export const mapOf = (id) => STANDIN_MAPS[SYSTEMS[id].map] || SYSTEMS[id].map;
+export const mapOf = (id) => SYSTEMS[id].map;
 
 /** The 26 lanes of 4.3 (SYSTEMS[id].links is the same graph). */
 export const LANES = [
@@ -106,15 +104,28 @@ export const SITES = {
 
 /**
  * Start slots per battle map (4.3 "start table"): you, the enemy, a second enemy seat (The Last Draw) and the allies
- * in order. 2-start maps take no ally. On 4-start maps the enemy sits opposite and the allies beside you; on 8-start
- * maps (starts clockwise, i + 4 opposite i, 2i and 2i + 1 share a valley) the first ally shares your valley.
- * Pinned by test/campaign2-setup.test.js.
+ * in order. 2-start maps take no ally. On 4-start maps the enemy sits opposite and the allies beside you.
+ * START_TABLE is the rule by start count; MAP_STARTS the 8-start maps' tables, chosen once by hand (C5) from each map's
+ * shape (starts clockwise, i + 4 opposite i): the first ally is your pair (seats 2i, 2i + 1 share a corner, fold, island
+ * or plateau) or, on the maps without pairs (floes, wardstone), the start nearest you by ground; the enemy is the
+ * opposite start and the second enemy beside it, so the two sides face each other.
+ * Pinned by test/campaign2-setup.test.js (with the ground distances).
  */
 export const START_TABLE = {
   4: { you: 0, enemy: 2, enemy2: 3, allies: [1, 3] },
   8: { you: 0, enemy: 4, enemy2: 5, allies: [1, 7] },
   2: { you: 0, enemy: 1, enemy2: null, allies: [] },
 };
+export const MAP_STARTS = {
+  sluice: { you: 0, enemy: 4, enemy2: 5, allies: [1, 7] }, // Fathom Weir: 1 shares your canal corner
+  folds: { you: 0, enemy: 4, enemy2: 5, allies: [1, 7] }, // Mirror Flats: a pairs map, 1 is your fold partner
+  floes: { you: 0, enemy: 4, enemy2: 3, allies: [7, 1] }, // Amberdeep: free-for-all plates, 7 is nearest by ground
+  meres: { you: 0, enemy: 4, enemy2: 5, allies: [1, 7] }, // Oldlight: 1 shares your island base
+  saltire: { you: 0, enemy: 4, enemy2: 5, allies: [1, 7] }, // Charter Slips: a pairs map, 1 shares your plateau
+  wardstone: { you: 0, enemy: 4, enemy2: 3, allies: [7, 1] }, // the Crown's old fallback: 7 shares your corner pocket
+};
+/** The start table of a battle map (MAP_STARTS, else the rule for its number of starts). */
+export const startTable = (mapId, starts) => MAP_STARTS[mapId] || START_TABLE[starts] || START_TABLE[2];
 
 // ---------------------------------------------------------------- your kit (5.1-5.6)
 export const KIT = {
@@ -244,12 +255,14 @@ export const BATTLES = {
   // The Beacon (Quillfen when Wren Hold fell, 7.2 row 2b): Strand's Habitat to guard, 4 Skitters at its walls
   // (tiles from your start towards the centre: the Habitat guardAt, Strand's Riflemen strandAt, the Skitters unitsAt)
   beacon: { guardPre: [['f_supply', 1]], guardAt: 18, units: [['t_skitter', 4]], unitsAt: 23, strand: [['f_rifle', 6]], strandAt: 17, lesson: 'deploy' },
-  // The finales (7.2 rows 15a and 15b) are assembled in setup.js from these numbers
-  // governorAt: the Governor's tiles from your start (hold) or from the Guard's (storm) towards the centre (C5: the Sink)
-  hold: { sec: 840, governorAt: 26, seat: { bank: 500, perFeeder: 300, cmd: 2 }, feeders: { thorn: [['t_skitter', 4], ['t_spitter', 2]], lumen: [['l_warden', 2], ['l_lancer', 1]] }, deep: { thorn: [['t_grafter', 2, 6], ['t_sower', 1, 6]], lumen: [['l_cantor', 2, 6], ['l_carillon', 1, 6]] } },
+  // The finales (7.2 rows 15a and 15b) are assembled in setup.js from these numbers; in both the Governor stands on the
+  // Sink, the middle of the `crown` map (setup.js sinkStruct, C5)
+  // first: the enemies' first attack at 9:00 (the level's default is 5:00): on the `crown` map they reach the Sink
+  // about 2:40 sooner than on the Four Winds stand-in (C5; campaignsim2, BALANCE.md 24)
+  hold: { sec: 840, seat: { bank: 500, perFeeder: 300, cmd: 2, tune: { first: 10800 } }, feeders: { thorn: [['t_skitter', 4], ['t_spitter', 2]], lumen: [['l_warden', 2], ['l_lancer', 1]] }, deep: { thorn: [['t_grafter', 2, 6], ['t_sower', 1, 6]], lumen: [['l_cantor', 2, 6], ['l_carillon', 1, 6]] } },
   // Storm the Crown (7.2 row 15b): Dockbarges (1, +1 while Charter Slips is not yours), +1 Breaker per lit relay the
   // Board still holds, Jackrigs, Fitters
-  storm: { governorAt: 20, deep: [['f_dock', 1, 4], ['f_outrig', 2, 5], ['f_fitter', 2, 5]], perLit: [['f_breaker', 1, 5]], uncut: [['f_dock', 1, 4]] },
+  storm: { deep: [['f_dock', 1, 4], ['f_outrig', 2, 5], ['f_fitter', 2, 5]], perLit: [['f_breaker', 1, 5]], uncut: [['f_dock', 1, 4]] },
 };
 
 /** Allied seats (5.4, 5.5, 5.8, 7.2). level: computer level; units/pre: the seat kit; roster: its Deep Tier list. */
@@ -273,9 +286,10 @@ export const ENEMY = {
   chimePct: 20, // Lattice banks -20 % after Chapter 1's Chime Deep was taken
   raidPct: 25, // a Detachment raid: bank -25 % and one tower fewer (5.8)
   siege: { pre: ['t_supply'], units: [['t_skitter', 8]] }, // Plumb Station's besiegers
-  // a script-held caster in a defence waits this many tiles from your start towards the centre: beyond your towers' reach
-  // (they stand up to ~9 tiles out and shoot 7), and in The Last Draw beyond the Governor (BATTLES.hold.governorAt)
-  heldCasterAt: { defend: 24, hold: 42 },
+  // a script-held caster in a defence waits this many tiles from your start towards the centre, beyond your towers'
+  // reach (they stand up to ~9 tiles out and shoot 7); in The Last Draw this many tiles from the Sink towards its own
+  // seat's start: inside the plaza, by the ring, out of the Governor's reach but where its defenders stand (C5)
+  heldCasterAt: { defend: 24, hold: 17 },
 };
 
 /** Strike camps (5.10). S is the strike strength; ore = ore[0] + ore[1] * S; flux = ore / 4. */

@@ -32,8 +32,9 @@ Open points from M0-M7, H1 and A1-A4:
   (`src/client/release.js`), the Governor's info card (guard or target), the roster lock glyph naming the unit, target
   units on the minimap at their last-seen position, the Proving's own save and end path, Hale's `full` title on every
   Chapter 2 screen, and **Chapter 2 as a lazy chunk** (esbuild `splitting`; a Chapter 1 player downloads 327 KB gzip
-  instead of 356 KB, Chapter 2's chunk is 80 KB on demand). Still open: the Governor's art review against the `crown`
-  map (C5); the Foundry's description still promises Jackrigs and Breakers in a battle whose roster locks them; the
+  instead of 356 KB, Chapter 2's chunk is 80 KB on demand). ~~the Governor's art review against the `crown` map~~
+  (**done in C5**: the `crown` map's basalt and gold-rimmed ledges read under it; it gained violet sight-glasses at
+  its trunk ends, `npm run shots governor@crown crown crown-far`). Still open: the Foundry's description still promises Jackrigs and Breakers in a battle whose roster locks them; the
   Proving's Brace cast is only a drill (Spitters do not blast; the C4 vertical-slice review found it clear, no change);
   on a phone held upright Penn's step-3 warning in Kettle Yard hides behind the "turn your phone sideways" tip (older
   than C3). New from C4:
@@ -43,18 +44,21 @@ Open points from M0-M7, H1 and A1-A4:
   - **Act I's strategic layer stacks up** (vertical-slice review, should-fix for C7): the Ledger, Strand's Detachment,
     the Act II card, the first light-or-dark choice and *Patience* all land on turns 1-4; spread them so each turn
     brings one idea a player acts on;
-  - the Detachment's token, its requests and moves keep C2's simplified rules and a plain Orders row (C6 is their UI
-    pass; the C4 review gave the tokens name tags, a tap to their system's card and hid the Detachment until its
-    beat); the enemy phase replays the map step by step (completeness pass) but has no burst effects; the wide-screen
-    operations list has no site icons yet (C5's art).
-  - **left from the C4 reviews (notes):** the enemy-phase replay undoes a held strike as `gar + 1` (or + 2), so a hit
-    clamped at Garrison 0 shows 2 before instead of 1, and supply cuts from a fallen system are not undone (display
-    only; a pre-hit garrison field on the strike event would make it exact); a roster lock reads the same as
-    "Requires Armory" until tapped, and could add "(buy it in the Workshop)" for a Workshop type; "Favourable · You
-    1200 · Them 2300" has no Why list on Chapter 2's card (Chapter 1's pattern, with allies counted in the verdict);
-    the Workshop's Helps line often names the same battle for six items (sort by the largest change, or show only
-    what differs); wide screens (the iPad's portrait column, desktop rows) leave empty bands; at the 322 px wheel of a
-    phone on its side with the card docked, 5 of 50 possible strikes still run under First Light's label.
+  - ~~the Detachment's token, its requests and moves keep C2's simplified rules and a plain Orders row~~ (**done in
+    C6**: the token marches, rests, holds what it takes and falls back, `CHAPTER2.md` 5.8; request cards with terms
+    and Go to; Strand's orders on the Orders sheet and on a system's card); ~~the wide-screen operations list has no
+    site icons~~ (**done in C5**, `SITE_ICON2`). The enemy phase still has no burst effects per step (Chapter 1's
+    `drawEffects`), only the highlight ring.
+  - **left from the C4 reviews (notes), C6's pass:** ~~the enemy-phase replay of a clamped held strike and of supply
+    cuts is approximate~~ (**fixed**: the strike event carries `before`, and `displayState2` returns the cut-off rings
+    of its state); ~~"(buy it in the Workshop)" on a roster lock~~ (**fixed**: the battle's `opts.shop`); ~~no Why
+    list on Chapter 2's card~~ (**fixed**: `whyView2`, ally columns); ~~the Helps line names the same battle for six
+    items~~ (**fixed**: the largest change first with its size, two battles at most). **Still open:** wide screens
+    (the iPad's portrait column, desktop rows) leave empty bands: a layout pass over every Chapter 2 sheet, not cheap,
+    and best done with C8's polish once the late-act sheets are final; at the 322 px wheel of a phone on its side with
+    the card docked, 5 of 50 possible strikes still run under First Light's label: moving that label breaks its
+    clearance from Mirror Flats' disc and the lamps at that size, and a strike from the far side of the wheel to First
+    Light is rare (Lattice strikes come from its neighbours), so it stays a note.
 - **Chapter 2 after C2** (`CHAPTER2.md` 11.6, `BALANCE.md` 21; first numbers only, tuning is C7). Settled by the C2
   review fixes: Act III waits for the end of turn 8 (12.3 #36 (b)), so no finale comes before turn 9; Plumb Station
   teaches Rotted on every level; retaken systems fight as their new owner's camp; seat names and colours; the Beacon's
@@ -63,15 +67,25 @@ Open points from M0-M7, H1 and A1-A4:
     hungry Thornkin strike camps): at most one leftover tag at any finale on every policy route and level
     (`campaign2-teaching`). The played Shardmere and defence rows want a fresh look in C7 (`BALANCE.md` 22);
   - **Easy is barely easier than Standard in the late rows** even with each placed entry halved on Easy: the stand-in
-    still loses Mirror Flats, Charter Slips and Storm the Crown on Easy (`BALANCE.md` 21). First rows for C7's Easy
-    pass;
+    still loses Mirror Flats and Charter Slips on Easy (`BALANCE.md` 21, 24). First rows for C7's Easy pass;
+  - **the finales on `crown` (C5, `BALANCE.md` 24), for C7:** Storm the Crown is now won on every level (2 of 2 on
+    Easy, Standard and Hard; 0 wins on Four Winds at C2): the Charter Guard's computer gathers its army at its
+    corner start, about 50 tiles from the Sink, and the Governor falls to the first push. The towers in a ring around
+    the Sink and its standing units held there (`sinkRing`, `sinkGarrison`) only slowed Hard (11:28). The Last
+    Draw's enemies reach the Sink about 2:40 sooner than on Four Winds; their first attack now waits for 9:00
+    (`BATTLES.hold.seat.tune.first`), giving Easy 2 of 2, Standard 2 of 2, Hard 0 of 2. Holding the Guard's units
+    or towers at the Sink made the defence worse (it fights better free), so neither ships. C7's refit should give
+    Storm a Guard that answers at the Sink (a defend order for its computer, or its start nearer the middle) before
+    the bands are tuned;
   - **Hard uses mostly Normal computers** (Hard-level seats only at Apex Command: Amberdeep, the Crown), and Standard
     and Hard rosters differ only by Weapons and Armor III: Hard's AI difference is small (C7, review note);
   - **a script-held caster is often not met**: it never walks, so in a defence it waits on your side of the map (24
     tiles out in a strike), where a long-range unit (*Patience*'s cannon) or an army walking onto it can kill it
-    before an enemy comes within 7 tiles (1 of 3 Easy defence games met Rotted). In The Last Draw it must wait 42
-    tiles out, past the Governor (nearer, it walks up and shoots the Governor), where a defending player never meets
-    it (0 of 3 Easy games). A "walk with the army, then cast" script order would need a sim change. Chapter 2's tips
+    before an enemy comes within 7 tiles (1 of 3 Easy defence games met Rotted). ~~In The Last Draw it must wait 42
+    tiles out, where a defending player never meets it~~ (**changed in C5**: on `crown` the held casters wait 17
+    tiles from the Sink on their own seat's side (`sinkTile`, `ENEMY.heldCasterAt.hold`), and every level of
+    `campaignsim2` meets Bells and Brambles there). A "walk with the army, then cast" script order would need a sim
+    change. Chapter 2's tips
     (C3) show a mechanic's tip only when it is met, so an unmet held caster shows none; its Fields chip is C4's;
   - ~~star-map views are not cheap~~ (**done in C4**: `createViews2` makes them once per state object; engine review): `mapIntel` builds a card per enemy system within two lanes (now
     card numbers only, `verdictOf`: about half the old cost, 4.9 to 2.5 ms on a turn-8 fixture here) and
@@ -83,12 +97,14 @@ Open points from M0-M7, H1 and A1-A4:
     roster terms; enemy research is not in `strength()`);
   - *Patience* dies in most battles she flies on Standard (the stand-in sends her in with the first attack); her risk
     line and the stand-in's use of her want a look before the hull bands are tuned;
-  - the Detachment's position is simplified to the system you gained last (5.8 has a token you move; Join needs the
-    target next to it); the Take and Raid bands come from `buildBattle` with the militia kit;
+  - ~~the Detachment's position is simplified to the system you gained last~~ (**done in C6**: a token you march,
+    5.8); the Take and Raid bands come from `buildBattle` with the militia kit;
   - the magazine refit gives +200 flux (the Dockbarge has no energy to fill);
-  - the `crown` map is Four Winds until C5 (Shardmere shares it); C5 moves the Governors to the Sink;
-  - `campaignsim2` has no `odds`, cache, `--emit` or `LEVEL_DOC` yet (C7), and its stand-in does not use Recon or
-    the Detachment beyond a Take;
+  - ~~the `crown` map is Four Winds until C5~~ (**done in C5**: The Blind Crown, campaign-only; both Governors on
+    the Sink; Shardmere keeps Four Winds alone);
+  - `campaignsim2` has no `odds`, cache, `--emit` or `LEVEL_DOC` yet (C7), and its stand-in does not use Recon; it
+    marches the Detachment next to the route's next target (or the Crown) and takes a weak system from turn 7 (C6),
+    but never raids or rests;
   - ~~all Chapter 2 text is a `[C3]` placeholder~~: written in C3 (`ch2/story.js`, checked by `campaign2-story`);
   - ~~the Workshop sheet's six-row cap~~ (10.4): **done in C4** (done rows fold, the list scrolls past six).
 - **Chapter 2 after C3** (`CHAPTER2.md` 11.6), for C4 (**all done in C4**: the launch merges the briefing, debrief and radio; the Proving runs its table; every sheet reads `ch2/story.js`):

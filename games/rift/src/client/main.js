@@ -1132,7 +1132,7 @@ if (location.hash.includes('debug')) {
   // Proving with a canon history (no campaign save), or show the star map of a fixture turn
   const chapter2Debug = () => { openChapter2ForDebug(); openCampaign('home'); };
   const proving = async (canon = 'watch') => { (await chapter2()).debugProving(canon); };
-  const chapter2Fixture = async (turn = 8) => { openChapter2ForDebug(); (await chapter2()).debugHooks().fixtureTurn(turn); };
+  const chapter2Fixture = async (turn = 8) => { openChapter2ForDebug(); const h = (await chapter2()).debugHooks(); if (turn === 'detach') h.detachFixture(); else h.fixtureTurn(turn); };
   window.__rift = { S, TYPES, startSkirmish, openSkirmish, SK, gallery, startTutorial, resumeTutorial, store, openCampaign, simTest, portraitURL, proving, chapter2: chapter2Debug, chapter2Fixture };
   window.__riftCampaign = campaign.debugHooks();
 }

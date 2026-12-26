@@ -15,15 +15,15 @@
 // `#debug` exposes it as window.__riftStarmap (positions(), select(id), tap(id), skip(), sheet(kind)).
 import { SYSTEMS, SYSTEM_IDS, LANES, ROOT_LANES, LINE, RELAY_BADGE, CAPITALS } from '../campaign/ch2/map.js';
 import * as T from '../campaign/ch2/story.js';
-import { buildBattle } from '../campaign/ch2/setup.js';
+import { buildBattle, supplied } from '../campaign/ch2/setup.js';
 import { strikeLabelAt, MARK_COLOR } from './starmap.js';
 import { lineHTML } from './comms.js';
-import { portraitURL, threatMark } from './portraits.js';
+import { portraitURL, threatMark, siteIcon } from './portraits.js';
 import { esc } from './hud.js';
 import { input } from './input-mode.js';
 import {
   createViews2, chipsView2, voicesView2, voiceSheet2, endingsView2, workshopView2, ordersView2, cardView2, infoView2,
-  requestPins, flownOver, roman, screenSpeakers2, detachmentKnown,
+  requestPins, flownOver, roman, screenSpeakers2, detachmentKnown, requestsView2, detachActs2, whyView2,
 } from './campaign2-flow.js';
 
 export const OWNER_COLOR2 = { P: '#5aa0e6', T: '#d9862b', L: '#3fc9b8', B: '#d4b25a', I: '#9a9a9a' };
@@ -31,6 +31,15 @@ const REGION_TINT = { rootlands: '#d9862b', glasswaste: '#3fc9b8', gilt: '#d4b25
 /** The smallest distance between two system centres and the hit radius, in CSS px (TOUCH.md: 44 px targets). */
 export const HIT_R = 22;
 const DISC_R = { narrow: 11, wide: 14 };
+/** The drawing (portraits.js SITE_DRAW) of each Chapter 2 site (ch2/map.js SITES): the wide-screen operations list's icons. */
+export const SITE_ICON2 = { mooring: 'anchor', amber: 'crystal', mast: 'mast', radar: 'radar', springs: 'flux', relay: 'lamp', brood: 'sprout', shards: 'shards', nursery: 'pod', seat: 'crystal', drydock: 'crane', sink: 'valve' };
+const siteURLs = new Map();
+/** a site icon as a data URL, made once per site and colour */
+function siteURL2(site, color) {
+  const k = `${site}${color}`;
+  if (!siteURLs.has(k)) siteURLs.set(k, siteIcon(SITE_ICON2[site] || 'star', 24, color).toDataURL());
+  return siteURLs.get(k);
+}
 const LABEL_FONT = 12;
 const LABEL_H = 15;
 
@@ -250,8 +259,10 @@ export function enemySteps2(events = []) {
  * The state as the wheel draws it during the enemy phase (10.1, as Chapter 1's displayState): every event after index
  * `upto` of the phase's events is undone, so the map changes step by step (a fallen system turns back to yours until
  * its strike plays, a held one keeps its Garrison, the Crown's glow rises with the Draw level, and next turn's
- * announced strikes stay hidden until the end). The battle's own result is not undone (the debrief showed it).
- * Returns { state, hideStrikes }; with upto past the last event it is the state itself.
+ * announced strikes stay hidden until the end, the Detachment stands where it stood). The battle's own result is not
+ * undone (the debrief showed it). A held strike restores its pre-hit Garrison (`before`), and `cut` holds the cut-off
+ * rings of that state (C6: exact, BACKLOG C4 note). Returns { state, hideStrikes, cut }; with upto past the last
+ * event it is the state itself (no `cut`: the map reads mapIntel).
  */
 export function displayState2(state, events = [], upto = Infinity) {
   if (upto >= events.length - 1) return { state, hideStrikes: false };
@@ -261,16 +272,20 @@ export function displayState2(state, events = [], upto = Infinity) {
     const e = events[j];
     switch (e.k) {
       case 'strike':
-        if (e.outcome === 'held' && s.sys[e.tgt]) s.sys[e.tgt] = { ...s.sys[e.tgt], gar: (e.gar | 0) + (e.power === 'B' ? 2 : 1) };
+        if (e.outcome === 'held' && s.sys[e.tgt]) s.sys[e.tgt] = { ...s.sys[e.tgt], gar: e.before !== undefined ? e.before : (e.gar | 0) + (e.power === 'B' ? 2 : 1) };
         else if (e.outcome === 'fallen' && s.sys[e.tgt]) s.sys[e.tgt] = { ...s.sys[e.tgt], owner: 'P' };
         break;
       case 'plumbFallen': s.sys.plumb = { ...s.sys.plumb, owner: 'I' }; break;
       case 'drawLevel': s.draw = { ...s.draw, level: Math.max(0, e.level - 1) }; break;
       case 'announce': hideStrikes = true; break;
+      case 'detachBack': s.detachment = { ...s.detachment, at: e.from }; break;
       default: break;
     }
   }
-  return { state: s, hideStrikes };
+  // the cut-off rings as of this step (a fallen system's cut undone with it): your systems out of supply
+  const sup = supplied(s);
+  const cut = new Set(SYSTEM_IDS.filter((id) => s.sys[id].owner !== 'I' && !sup.has(id)));
+  return { state: s, hideStrikes, cut };
 }
 
 const TEMPLATE = `
@@ -422,6 +437,8 @@ export class StarMap2 {
       case 'fortify': return this.h.onOrder && this.h.onOrder({ op: 'fortify', sys: t.dataset.sys });
       case 'hearing': return this.h.onHearingPreview && this.h.onHearingPreview();
       case 'pin': return this.pick(t.dataset.sys);
+      case 'goto': this.toOrders(); return this.pick(t.dataset.sys);
+      case 'why': this.why = !this.why; return this.renderSheet();
       default:
     }
     void S;
@@ -442,6 +459,7 @@ export class StarMap2 {
 
   pick(id) {
     if (!SYSTEMS[id]) return;
+    if (this.sel !== id) this.why = false;
     this.sel = id;
     this.ask = null;
     const c = this.v.cards[id];
@@ -537,7 +555,12 @@ export class StarMap2 {
     if (!R0 || !this.reportOpen || this.anim) { el.hidden = true; return; }
     el.hidden = false;
     const status = [...R0.status, ...(R0.more || [])].map((l) => `<div class="sm-sline"${l.sys ? ` data-act="pin" data-sys="${l.sys}"` : ''}>${esc(l.text)}</div>`).join('');
-    const reqs = (R0.requests || []).map((q) => `<div class="sm2-req"><b>${esc(q.title)}</b>${q.lines.map((l) => lineHTML(l, 32, this.speakers())).join('')}</div>`).join('');
+    // a request that opened this turn is a card (5.9): its voice's line, then ask, deadline, reward, penalty and Go to
+    const open = requestsView2(this.state);
+    const reqs = (R0.requests || []).map((q) => {
+      const v = open.find((x) => x.id === q.id);
+      return `<div class="sm2-req">${q.lines.map((l) => lineHTML(l, 32, this.speakers())).join('')}${v ? this.requestHTML(v, 'goto') : `<b>${esc(q.title)}</b>`}</div>`;
+    }).join('');
     el.innerHTML = `<div class="sm-rhead"><b>${esc(T.MAP_UI2.report)}</b><span>${esc(T.fill(T.MAP_UI2.turnAct, { turn: R0.turn, act: roman(R0.act) }))}</span></div>`
       + `<div class="lines">${R0.lines.map((l) => lineHTML(l, 36, this.speakers())).join('') || `<p class="dim">${esc(T.MAP_UI2.quiet)}</p>`}</div>`
       + reqs + (status ? `<div class="sm-status">${status}</div>` : '')
@@ -586,7 +609,8 @@ export class StarMap2 {
   overviewHTML() {
     const rows = Object.entries(this.v.cards).map(([id, { card }]) => {
       const mk = MARK_COLOR[card.verdict.marks - 1] || MARK_COLOR[1];
-      return `<button class="sm-orow" data-act="pin" data-sys="${id}" style="--own:${OWNER_COLOR2[this.state.sys[id].owner]};--mk:${mk}"><span class="si"></span>`
+      const own = OWNER_COLOR2[this.state.sys[id].owner];
+      return `<button class="sm-orow" data-act="pin" data-sys="${id}" style="--own:${own};--mk:${mk}"><img class="si" src="${siteURL2(SYSTEMS[id].site, own)}" alt="">`
         + `<span class="nm"><b>${esc(SYSTEMS[id].name)}</b><small>${esc(T.BRIEF_UI2.op[card.kind] ? T.fill(T.BRIEF_UI2.op[card.kind], { sys: id }) : '')}</small></span>`
         + `<span class="th"><b>${esc(card.verdict.word)}</b></span></button>`;
     }).join('');
@@ -598,7 +622,8 @@ export class StarMap2 {
     const c = this.v.cards[id];
     const own = OWNER_COLOR2[S.sys[id].owner] || '#9a9a9a';
     if (c && this.op && this.op.sys === id) {
-      const v = this.cardOf(this.op);
+      const card = buildBattle(this.state, this.op).card;
+      const v = cardView2(this.state, this.op, card);
       const mk = MARK_COLOR[v.verdict.marks - 1] || MARK_COLOR[1];
       const tog = (t) => `<button class="sm-tog${t.on ? ' on' : ''}" data-act="tog" data-k="${t.k}"${t.blocked ? ' disabled' : ''}><i></i><span>${esc(t.label)}${t.note ? `<small>${esc(t.note)}</small>` : ''}${t.blocked ? `<small class="why">${esc(t.blocked)}</small>` : ''}</span>${t.then ? `<em>${esc(t.then)}</em>` : ''}</button>`;
       const body = `<div class="sm-ctitle" style="--own:${own}"><div><b>${esc(v.name)}</b><span>${esc(v.sub)}</span></div><!--x--></div>`
@@ -609,7 +634,8 @@ export class StarMap2 {
         + (v.research.length ? `<ul class="sm-lines sm2-res">${v.research.map((r) => `<li class="info">${esc(r)}</li>`).join('')}</ul>` : '')
         + (v.fields ? `<div class="sm2-fields">${esc(v.fields)}</div>` : '')
         + (v.toggles.length ? `<div class="sm-togs">${v.toggles.map(tog).join('')}</div>` : '')
-        + `<div class="sm-lose">${esc(v.lose)}</div>`;
+        + `<div class="sm-lose">${esc(v.lose)}</div>`
+        + `<button class="sm-why tb quiet" data-act="why" aria-expanded="${!!this.why}">${esc(T.WHY2.button)} ${this.why ? '▾' : '▸'}</button>${this.why ? this.whyHTML(card) : ''}`;
       const foot = S.phase === 'report' ? '' : `<button class="big primary sm-commit${v.hostile ? ' danger' : ''}" data-act="brief">${esc(v.commit)}</button>`;
       return [body, foot];
     }
@@ -624,6 +650,8 @@ export class StarMap2 {
     }
     if (iv.post && S.phase !== 'report') btns.push(`<button class="tb" data-act="free" data-free='${JSON.stringify({ a: 'post', sys: id })}'>${esc(T.MAP_UI2.post)}</button>`);
     if (iv.darken) btns.push(`<button class="tb" data-act="free" data-free='${JSON.stringify({ a: 'darken', sys: id })}' data-confirm="${esc(T.ORDERS2.darken.effect)}">${esc(T.ORDERS2.darken.label)}</button>`);
+    // Strand's orders on this system (5.8, C6): march, rest, take or raid, each with its result
+    for (const it of detachActs2(this.v.detach, id)) btns.push(`<button class="tb sm2-dact" data-act="free" data-free='${JSON.stringify(it.act)}'><b>${esc(it.label)}</b>${it.note ? `<small>${esc(it.note)}</small>` : ''}</button>`);
     if (id === 'crown' && !btns.length) body += `<p class="dim">${esc(T.MAP_UI2.crownText)}</p>`;
     const foot = [];
     if (iv.fortify && S.phase !== 'report') foot.push(`<button class="big primary sm-commit" data-act="fortify" data-sys="${id}">${esc(T.MAP_UI2.fortify)}</button><small class="dim">${esc(T.MAP_UI2.fortifyText)}</small>`);
@@ -631,16 +659,43 @@ export class StarMap2 {
   }
 
   ordersHTML() {
-    const o = ordersView2(this.state);
+    const o = ordersView2(this.state, this.v.detach);
+    const G = T.ORDERS2.detachGroups;
+    const item = (it) => `<button class="tb sm2-it" data-act="free" data-free='${JSON.stringify(it.act)}'${it.blocked ? ' disabled' : ''}${it.confirm && !it.blocked ? ` data-confirm="${esc(this.confirmText(it))}"` : ''}><b>${esc(it.label)}</b>${it.note ? `<small>${esc(it.note)}</small>` : ''}${it.blocked ? `<small class="why">${esc(it.blocked)}</small>` : ''}</button>`;
     const rows = o.rows.map((r) => {
       const opened = this.open === r.id;
+      const sub = r.status ? `<small class="st">${esc(r.status)}</small>` : '';
       const head = r.open ? `<button class="sm2-orow" data-act="workshop"><b>${esc(r.label)}</b><small>${esc(r.effect)}</small><span class="chev">›</span></button>`
-        : `<button class="sm2-orow${opened ? ' on' : ''}" data-act="row" data-id="${r.id}"${r.blocked ? ' aria-disabled="true"' : ''}><b>${esc(r.label)}</b><small>${esc(r.effect)}</small>${r.blocked ? `<small class="why">${esc(r.blocked)}</small>` : ''}<span class="chev">${opened ? '⌄' : '›'}</span></button>`;
-      const items = opened && !r.blocked ? `<div class="sm2-items">${r.items.map((it) => `<button class="tb sm2-it" data-act="free" data-free='${JSON.stringify(it.act)}'${it.blocked ? ' disabled' : ''}${it.confirm && !it.blocked ? ` data-confirm="${esc(this.confirmText(it))}"` : ''}><b>${esc(it.label)}</b>${it.note ? `<small>${esc(it.note)}</small>` : ''}${it.blocked ? `<small class="why">${esc(it.blocked)}</small>` : ''}</button>`).join('')}</div>` : '';
-      return head + items;
+        : `<button class="sm2-orow${opened ? ' on' : ''}" data-act="row" data-id="${r.id}"${r.blocked ? ' aria-disabled="true"' : ''}><b>${esc(r.label)}</b>${sub}<small>${esc(r.effect)}</small>${r.blocked ? `<small class="why">${esc(r.blocked)}</small>` : ''}<span class="chev">${opened ? '⌄' : '›'}</span></button>`;
+      if (!opened || r.blocked) return head;
+      // the Detachment's choices under a heading per order (5.8, C6): what each one does, once
+      let last = null, body = '';
+      for (const it of r.items) {
+        if (it.group && it.group !== last) { last = it.group; body += `<div class="sm2-ig">${esc(G[it.group] || '')}</div>`; }
+        body += item(it);
+      }
+      return `${head}<div class="sm2-items">${body}</div>`;
     }).join('');
-    const reqs = o.requests.length ? `<h3 class="sm2-h">${esc(T.MAP_UI2.request)}</h3>${o.requests.map((q) => `<div class="sm2-req"><b>${esc(q.title)}</b> <small class="dim">${esc(q.until)}</small>${q.line ? lineHTML(q.line, 28, this.speakers()) : ''}</div>`).join('')}` : '';
+    const reqs = o.requests.length ? `<h3 class="sm2-h">${esc(T.ORDERS2.requests)}</h3>${o.requests.map((q) => `<div class="sm2-req">${q.line ? lineHTML(q.line, 28, this.speakers()) : ''}${this.requestHTML(q, 'pin')}</div>`).join('')}` : '';
     return `<div class="sm-ctitle"><div><b>${esc(o.title)}</b><span>${esc(o.hint)}</span></div><!--x--></div><div class="sm2-list">${rows}</div>${reqs}`;
+  }
+
+  /** Why? (C6, Chapter 1's whyHTML): your kit by modifier, each ally under it, theirs beside; the strengths */
+  whyHTML(card) {
+    const w = whyView2(card), W = T.WHY2;
+    const rows = (col) => col.rows.map((r) => `<div class="wr"><span>${esc(r.label)}</span><b>${esc(r.parts)}</b></div>`).join('')
+      + `<div class="wr tot"><span>${esc(W.strength)}</span><b>${col.strength}</b></div>`;
+    const allies = w.allies.map((a) => `<div class="wt sub">${esc(a.title)}</div>${rows(a)}`).join('');
+    return `<div class="sm-whybox"><div class="wc"><div class="wt">${esc(w.you.title)}</div>${rows(w.you)}${allies}</div>`
+      + `<div class="wc"><div class="wt">${esc(w.them.title)}</div>${rows(w.them)}</div></div>`;
+  }
+
+  /** a request's terms (5.9): title and deadline, ask, reward, penalty, and the Go to button (act 'pin' or 'goto') */
+  requestHTML(q, act) {
+    const O = T.ORDERS2;
+    return `<div class="sm2-rq"><b>${esc(q.title)}</b> <small class="${q.last ? 'why' : 'dim'}">${esc(q.until)}</small></div>`
+      + `<dl class="sm2-terms">${q.ask ? `<dt>${esc(O.ask)}</dt><dd>${esc(q.ask)}</dd>` : ''}${q.reward ? `<dt>${esc(O.reward)}</dt><dd>${esc(q.reward)}</dd>` : ''}${q.penalty ? `<dt>${esc(O.penalty)}</dt><dd>${esc(q.penalty)}</dd>` : ''}</dl>`
+      + (q.go ? `<button class="tb sm2-go" data-act="${act}" data-sys="${q.go}">${esc(O.goTo)} ${esc(SYSTEMS[q.go].name)}</button>` : '');
   }
 
   confirmText(it) {
@@ -900,7 +955,7 @@ export class StarMap2 {
       g.fillStyle = '#0a1119'; g.beginPath(); g.arc(x, y, L.r, 0, Math.PI * 2); g.fill();
       g.fillStyle = `${col}${legal ? 'ff' : 'bb'}`; g.beginPath(); g.arc(x, y, L.r - 3, 0, Math.PI * 2); g.fill();
       g.strokeStyle = legal ? '#ffffff' : '#ffffff55'; g.lineWidth = legal ? 2 : 1; g.beginPath(); g.arc(x, y, L.r, 0, Math.PI * 2); g.stroke();
-      if (iv[id] && iv[id].cut) { g.strokeStyle = '#ff5a4f'; g.setLineDash([3, 3]); g.beginPath(); g.arc(x, y, L.r + 3, 0, Math.PI * 2); g.stroke(); g.setLineDash([]); }
+      if (D && D.cut ? D.cut.has(id) : iv[id] && iv[id].cut) { g.strokeStyle = '#ff5a4f'; g.setLineDash([3, 3]); g.beginPath(); g.arc(x, y, L.r + 3, 0, Math.PI * 2); g.stroke(); g.setLineDash([]); }
       // the relay lamp and badge
       if (LINE.includes(id)) {
         const r = S.sys[id].relay;

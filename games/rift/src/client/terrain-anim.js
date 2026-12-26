@@ -28,7 +28,7 @@ export function buildAnim(game, th, depthAt) {
         for (let x = cx * CS; x < Math.min(m.w, cx * CS + CS); x++) if (m.tiles[y * m.w + x] === 2) { any = true; break; }
       if (any) cells.set(cy * 1000 + cx, { cx, cy, frames: null });
     }
-  a = { cells, lava: !!th.lava, depthAt, glints: th.lava ? null : glints(m, depthAt), sprite: th.lava ? null : glintSprite() };
+  a = { cells, lava: !!th.lava, heat: th.heat || [255, 150, 60], depthAt, glints: th.lava ? null : glints(m, depthAt), sprite: th.lava ? null : glintSprite() };
   cache.set(m, a);
   return a;
 }
@@ -86,7 +86,7 @@ function frames(a, c) {
       if (amp[i] > 0.01) used = true;
     }
   if (!used) return [];
-  const col = [255, 150, 60];
+  const col = a.heat;
   const out = [];
   for (let f = 0; f < NF; f++) {
     const cv = document.createElement('canvas');

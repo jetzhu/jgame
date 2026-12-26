@@ -13,8 +13,10 @@ import * as R from '../campaign/ch2/rules.js';
 import { SYSTEMS, SYSTEM_IDS, LINE, RELAY_BADGE, WORKSHOP, KIT, CAPITALS, mapOf, THREAT, LEVELS } from '../campaign/ch2/map.js';
 import * as T from '../campaign/ch2/story.js';
 import { TYPES } from '../sim/data.js';
+import { mapInfo } from '../sim/maps.js';
 import { buildBattle } from '../campaign/ch2/setup.js';
 import { resultOf } from './campaign-flow.js';
+import { modParts } from './starmap.js';
 
 export { resultOf };
 const clone = (o) => JSON.parse(JSON.stringify(o));
@@ -390,7 +392,9 @@ export function workshopView2(state, rows) {
     const W = WORKSHOP[r.id];
     const text = T.WORKSHOP_TEXT2[r.id] || { name: r.id, line: '' };
     if (r.done || r.blocked === 'top') { done.push(`${text.name}${W.up ? ` ${roman(state.up[W.up] | 0)}` : ''}`); continue; }
-    const helps = r.helps.map((h) => `${SYSTEMS[h.sys].name} (${T.fill(T.CARD_UI2.changes, { from: h.from, to: h.to })})`);
+    // the largest change first, with its size, so items that help the same battle read apart (C6, BACKLOG C4 note)
+    const helps = r.helps.slice(0, 2).map((h) => `${SYSTEMS[h.sys].name} (${T.fill(T.CARD_UI2.changes, { from: h.from, to: h.to })}${h.gain + h.drop > 0 ? `, +${h.gain + h.drop}` : ''})`);
+    if (r.helps.length > 2) helps.push(T.fill(U.helpsMore, { n: r.helps.length - 2 }));
     const unit = (W.roster || []).map((t) => TYPES[t]).find((x) => x && x.kind === 'unit');
     const confirm = unit ? T.fill('Arrives next battle with {n} {name} pre-placed.', { n: KIT.pair, name: plural(unit.name, KIT.pair) }) : U.confirm;
     items.push({
@@ -411,7 +415,7 @@ export function workshopView2(state, rows) {
  * the Detachment's orders, Reserve posts, Compacts, lit relays); a row that cannot be used says why.
  * Each row: { id, label, effect, blocked, items: [{ act, label, note, blocked }] } (act: the free action to send).
  */
-export function ordersView2(state) {
+export function ordersView2(state, dview = null) {
   const O = T.ORDERS2;
   const rows = [];
   const free = R.freeActionPhase(state);
@@ -429,22 +433,9 @@ export function ordersView2(state) {
     }
     rows.push({ id: 'recon', label: O.recon.label, effect: O.recon.effect, blocked: items.length ? null : why ? T.reasonLine2('recon', why, { turn: R.RULES.reconFrom }) : O.noTarget, items });
   }
-  if (state.detachment.have) {
-    const items = [];
-    let why = null;
-    for (const id of SYSTEM_IDS) {
-      if (state.sys[id].owner === 'P') continue;
-      for (const order of ['take', 'raid']) {
-        const o = R.detachOutcome(state, order, id);
-        if (o.blocked === 'target' || o.blocked === 'fort' || o.blocked === 'band') continue;
-        if (o.blocked) { why = why || o.blocked; continue; }
-        items.push({ act: { a: 'detach', order, sys: id }, label: T.fill(O[order], { sys: id }), note: THREAT.words[o.band - 1] || null, blocked: null });
-      }
-    }
-    const rest = SYSTEM_IDS.filter((id) => id !== state.detachment.at && !R.detachOutcome(state, 'rest', id).blocked);
-    for (const id of rest) items.push({ act: { a: 'detach', order: 'rest', sys: id }, label: T.fill(O.rest, { sys: id }), note: null, blocked: null });
-    if (!items.length && !why) why = R.detachOutcome(state, 'rest', 'landing').blocked;
-    rows.push({ id: 'detach', label: O.detach.label, effect: O.detach.effect, blocked: items.length ? null : why ? T.reasonLine2('detach', why) : O.noTarget, items });
+  if (detachmentKnown(state)) {
+    const D = dview || detachView2(state);
+    rows.push({ id: 'detach', label: O.detach.label, effect: O.detach.effect, status: D.status, blocked: D.items.length ? null : D.blocked || O.noTarget, items: D.items });
   }
   if (state.patience.have) {
     const P = state.patience;
@@ -462,9 +453,79 @@ export function ordersView2(state) {
   }
   const lit = LINE.filter((id) => state.sys[id].owner === 'P' && state.sys[id].relay === 'lit');
   if (lit.length) rows.push({ id: 'darken', label: O.darken.label, effect: O.darken.effect, blocked: free ? null : T.reasonLine2('buy', 'phase'), items: free ? lit.map((id) => ({ act: { a: 'darken', sys: id }, label: `${sysName(id)} (${RELAY_BADGE[id]})`, note: null, blocked: null, confirm: 'darken' })) : [] });
-  const requests = (state.requests || []).map((r) => ({ id: r.id, who: REQUEST_VOICE[r.id], title: T.REQUEST_TITLES[r.id], line: (T.REQUESTS[r.id] || [])[0] || null, until: T.fill(O.until, { turn: r.until }) }));
-  return { title: O.title, hint: O.hint, rows, requests };
+  return { title: O.title, hint: O.hint, rows, requests: requestsView2(state) };
 }
+
+/**
+ * The open requests as cards (5.9, C6): who asks and their line, the ask, the deadline ("until turn N", "last turn"
+ * on its last turn), the reward and the penalty, and the systems its "Go to" button and map pin point at (the first
+ * is the Go to target; none for a request with nothing on the map yet).
+ */
+export function requestsView2(state) {
+  const O = T.ORDERS2, pins = requestPins(state);
+  return (state.requests || []).map((r) => {
+    const terms = T.REQUEST_TERMS[r.id] || {};
+    const sys = SYSTEM_IDS.filter((id) => (pins[id] || []).includes(r.id));
+    return {
+      id: r.id, who: REQUEST_VOICE[r.id], title: T.REQUEST_TITLES[r.id] || r.id, line: (T.REQUESTS[r.id] || [])[0] || null,
+      until: r.until <= state.turn ? O.lastTurn : T.fill(O.until, { turn: r.until }), last: r.until <= state.turn,
+      ask: terms.ask || null, reward: terms.reward || null, penalty: terms.penalty || null, sys, go: sys[0] || null,
+    };
+  });
+}
+
+/**
+ * Strand's Detachment for the Orders sheet and the system cards (5.8, C6): where it stands and its state, then every
+ * order it can take this turn, grouped Take, Raid, March, Rest, each with its result printed (the band; for a march
+ * the battles it could join from there). `blocked` says why there is none. Made once per state (createViews2).
+ *   { at, status, blocked, items: [{ act, group, sys, label, note, blocked: null }] }
+ */
+export function detachView2(state) {
+  const O = T.ORDERS2, d = state.detachment;
+  const at = d.at;
+  const sys = { sys: SYSTEMS[at].name };
+  const status = T.fill(d.rest >= 2 ? O.detachRestNext : d.rest === 1 ? O.detachResting : d.turn === state.turn ? O.detachOrdered : O.detachAt, sys);
+  const out = { at, status, blocked: null, items: [] };
+  const first = R.detachOutcome(state, 'rest', at);
+  if (first.blocked && first.blocked !== 'where') { out.blocked = T.reasonLine2('detach', first.blocked); return out; }
+  // the battles of this turn the Detachment could join from a system (a target there or next door)
+  // (only on maps with room for an ally: 4 or more starts)
+  const targets = [...new Set(R.legalOps(state).filter((o) => BATTLE_OPS2.includes(o.op)).map((o) => o.sys))]
+    .filter((x) => { const m = mapInfo(mapOf(x)); return !!m && m.players >= 4; });
+  const near = (id) => targets.filter((x) => x === id || R.neighboursOf(state, x).includes(id));
+  const takes = [], raids = [];
+  let why = null;
+  for (const id of SYSTEM_IDS) {
+    if (state.sys[id].owner === 'P') continue;
+    for (const order of ['take', 'raid']) {
+      const o = R.detachOutcome(state, order, id);
+      if (o.blocked === 'target' || o.blocked === 'fort' || o.blocked === 'band') continue;
+      if (o.blocked) { why = why || o.blocked; continue; }
+      const note = `${THREAT.words[o.band - 1] || ''}: ${order === 'take' ? O.takeNote : O.raidNote}`;
+      (order === 'take' ? takes : raids).push({ act: { a: 'detach', order, sys: id }, group: order, sys: id, label: T.fill(O[order], { sys: SYSTEMS[id].name }), note, blocked: null });
+    }
+  }
+  const reach = R.detachReach(state);
+  const moves = [];
+  for (const id of Object.keys(reach)) {
+    const j = near(id).map((x) => SYSTEMS[x].name);
+    const lanes = reach[id] === 1 ? O.lane : T.fill(O.lanes, { n: reach[id] });
+    moves.push({ act: { a: 'detach', order: 'move', sys: id }, group: 'move', sys: id, label: T.fill(O.move, { sys: SYSTEMS[id].name }), note: j.length ? `${lanes} · ${T.fill(O.canJoin, { list: j.join(', ') })}` : lanes, blocked: null });
+  }
+  const rests = [];
+  for (const id of [at, ...Object.keys(reach)]) {
+    if (R.detachOutcome(state, 'rest', id).blocked) continue;
+    const quiet = (state.requests || []).some((r) => r.id === 'quiet_word') && R.neighboursOf(state, 'ladder').includes(id);
+    rests.push({ act: { a: 'detach', order: 'rest', sys: id }, group: 'rest', sys: id, label: id === at ? O.restHere : T.fill(O.rest, { sys: SYSTEMS[id].name }), note: quiet ? O.quietNote : null, blocked: null });
+  }
+  out.items = [...takes, ...raids, ...moves, ...rests];
+  if (!takes.length && !raids.length && why === 'early') out.early = T.reasonLine2('detach', 'early');
+  if (!out.items.length) out.blocked = why ? T.reasonLine2('detach', why) : null;
+  return out;
+}
+
+/** The Detachment's orders that act on one system (its card's buttons, C6): [] when none. */
+export const detachActs2 = (dview, id) => (dview ? dview.items.filter((it) => it.sys === id) : []);
 
 /**
  * The target card (4.14, 10.2) as data: title and sub line, the verdict, the card lines, Chapter 2's rows in the order
@@ -520,7 +581,7 @@ export function tokenLines2(state, id) {
   const p = state.patience;
   if (p.have && id === CAPITALS.P) out.push(p.dock > 0 ? T.fill(M.patienceDockHere, { turns: p.dock }) : T.fill(M.patienceHere, { hull: p.hull }));
   const d = state.detachment;
-  if (detachmentKnown(state) && d.at === id) out.push(d.rest > 0 ? T.fill(M.detachmentRest, { turns: d.rest }) : M.detachmentHere);
+  if (detachmentKnown(state) && d.at === id) out.push(d.rest >= 2 ? M.detachmentRestNext : d.rest === 1 ? M.detachmentRest : M.detachmentHere);
   return out;
 }
 
@@ -559,14 +620,44 @@ export const LEVELS2 = LEVELS.map((id) => ({ id, ...T.LEVEL_TEXT2[id] }));
  *   fns: the view functions (the defaults; tests pass counting ones)
  */
 export function createViews2(fns = {}) {
-  const F = { intel: R.mapIntel, legal: R.legalOps, workshop: R.workshopRows, cards: cardsOf2, ...fns };
+  const F = { intel: R.mapIntel, legal: R.legalOps, workshop: R.workshopRows, cards: cardsOf2, detach: (s) => (detachmentKnown(s) ? detachView2(s) : null), ...fns };
   let key = null, memo = {};
   return {
     of(state) {
       if (state !== key) { key = state; memo = {}; }
       const get = (k) => (k in memo ? memo[k] : (memo[k] = F[k](state)));
-      return { get intel() { return get('intel'); }, get legal() { return get('legal'); }, get workshop() { return get('workshop'); }, get cards() { return get('cards'); } };
+      return { get intel() { return get('intel'); }, get legal() { return get('legal'); }, get workshop() { return get('workshop'); }, get cards() { return get('cards'); }, get detach() { return get('detach'); } };
     },
+  };
+}
+
+/**
+ * The types and research the Workshop can still grant (C6, BACKLOG C4 note): a battle's roster lock on one of them
+ * adds "(buy it in the Workshop)" (card.js rosterWhy, through the battle's `opts.shop`).
+ */
+export function shopTypes2(state) {
+  const out = [];
+  for (const [id, W] of Object.entries(WORKSHOP)) {
+    if ((state.workshop.done || []).includes(id)) continue;
+    for (const t of W.roster || []) if (!out.includes(t)) out.push(t);
+    if (W.res && !out.includes(W.res)) out.push(W.res);
+  }
+  return out;
+}
+
+/**
+ * The target card's Why? list (C6; Chapter 1's whyHTML pattern): your kit itemised by modifier with its strength, each
+ * allied seat under it (the verdict counts them), then theirs (every enemy seat). Rows: { label, parts }.
+ *   card: buildBattle(...).card
+ */
+export function whyView2(card) {
+  const W = T.WHY2;
+  const nThem = (card.them.seats || [card.them]).length;
+  const rows = (pred) => card.why.filter((m) => pred(m.seat)).map((m) => ({ label: W.src[m.src] || m.src, parts: modParts(m) || '-' }));
+  return {
+    you: { title: W.you, rows: rows((x) => x === 0), strength: card.you.strength },
+    allies: card.allies.map((a, i) => ({ title: T.allyName(a.kind, a.from), rows: rows((x) => x === 1 + nThem + i), strength: a.strength })),
+    them: { title: W.them, rows: rows((x) => x >= 1 && x <= nThem), strength: card.them.strength },
   };
 }
 

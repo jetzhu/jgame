@@ -639,7 +639,7 @@ export const RECON2 = {
 /** The Workshop screen's fixed words (10.4); item names and lines are WORKSHOP_TEXT2. */
 export const WORKSHOP_UI2 = {
   title: 'Workshop', top: 'Cores {cores} · one purchase this turn', bought: 'Bought this turn.', done: 'Done',
-  needs: 'Needs: {needs}.', helps: 'Helps: {list}.', gives: 'Gives', teaches: 'Teaches', confirm: 'Arrives next battle.', buy: 'Buy · ⬢ {cost}',
+  needs: 'Needs: {needs}.', helps: 'Helps: {list}.', helpsMore: '{n} more', gives: 'Gives', teaches: 'Teaches', confirm: 'Arrives next battle.', buy: 'Buy · ⬢ {cost}',
 };
 
 /**
@@ -755,6 +755,8 @@ export const RESULTS2 = {
   take: (e) => fill('Strand\'s Detachment took {sys}. It holds at Garrison 1.', e),
   raid: (e) => fill('Strand\'s Detachment raided {sys}: a weaker bank and one tower fewer in the next battle there.', e),
   rest: (e) => fill('Strand\'s Detachment rests at {sys}.', e),
+  detachMove: (e) => (e.joined ? fill('Strand\'s Detachment stays at {sys}, where it fought.', e) : fill('Strand\'s Detachment marched to {sys}.', e)),
+  detachBack: (e) => fill('Strand\'s Detachment fell back to {sys}.', e),
   buy: (e) => `${(WORKSHOP_TEXT2[e.item] || {}).name || e.item}${e.up ? ` ${['', 'I', 'II', 'III'][e.up] || e.up}` : ''}: ready for the next battle.`,
   recon: (e) => fill(RECON2[e.risk || 'none'][1], e),
   hostile: () => STATUS.latticeHostile,
@@ -762,6 +764,14 @@ export const RESULTS2 = {
   purged: () => 'The Charter Guard burned the Spindlewood brood. Spindlewood is the Board\'s now.',
   skipped: (e) => fill('No strike next turn: we broke their strike force at {sys}.', e),
   patienceRepair: (e) => fill('Patience repaired to {hull} %.', e),
+};
+/** Each request's terms on its card (5.9, C6): the ask, the reward and what ignoring it costs. */
+export const REQUEST_TERMS = {
+  plumb: { ask: 'Relieve Plumb Station.', reward: 'Mott\'s Ledger, and Plumb\'s mooring.', penalty: 'Plumb falls to the broods; the Ledger is lost.' },
+  hungry_walk: { ask: 'Fight the Charter Guard\'s purge at Spindlewood.', reward: 'Burl trust +1; Spindlewood is yours.', penalty: 'Burl trust -1; the brood is burned.' },
+  dark_one: { ask: 'Dark one lamp of the Line, or leave the next one dark.', reward: 'Orune trust +1.', penalty: 'Orune trust -1.' },
+  quiet_word: { ask: 'Rest Strand\'s Detachment next to Brine Ladder.', reward: 'Hale\'s testimony: proof +1.', penalty: 'The chance passes.' },
+  survey: { ask: 'Fortify a lamp you lit.', reward: 'Board favour +1 and a Deep core.', penalty: 'Board favour -1.' },
 };
 /** Each request's short title (a result line and the request card's heading). */
 export const REQUEST_TITLES = { plumb: 'relieve Plumb Station', hungry_walk: 'the Hungry Walk', dark_one: 'dark one lamp', quiet_word: 'a quiet word', survey: 'survey a lit relay' };
@@ -1393,7 +1403,7 @@ export const MAP_UI2 = {
   // the tokens' labels on a small wheel, and their lines on the system card (C4 review: the tokens were unnamed)
   patienceShort: '{hull} %', patienceDockShort: 'dock {turns}', detachmentShort: 'Strand',
   patienceHere: 'Patience is moored here: hull {hull} %.', patienceDockHere: 'Patience is in dock here: {turns} more turns.',
-  detachmentHere: 'Strand\'s Detachment is here.', detachmentRest: 'Strand\'s Detachment rests here: {turns} more turns.',
+  detachmentHere: 'Strand\'s Detachment is here.', detachmentRest: 'Strand\'s Detachment rests here this turn.', detachmentRestNext: 'Strand\'s Detachment is here. It rests next turn.',
   quiet: 'Nothing new on the wheel.', enemyPhase: 'The enemy moves', skip: 'Tap or click to skip',
   drawFlicker: 'The Draw reached level {level}.',
   reportHint: 'Read the report, then Orders.', pickHint: 'Pick a system with marks: {n} operations this turn.',
@@ -1422,19 +1432,41 @@ export const CARD_UI2 = {
   changes: '{from} → {to}',
 };
 
+/**
+ * The target card's Why? list (C6, Chapter 1's pattern, BACKLOG C4 note): each modifier of ch2/setup.js by its `src`,
+ * the columns' titles and the strength line.
+ */
+export const WHY2 = {
+  button: 'Why?', you: 'You bring', them: 'They have', strength: 'Strength',
+  src: {
+    base: 'Base kit', support: 'Supporting systems', mooring: 'Long Haul mooring', site: 'Site', forward: 'Forward base', forwardCrane: 'Forward Crane Hall',
+    loan: 'On loan', pair: 'Workshop pair', up: 'Workshop research', crews: 'Yard crews', reserve: 'Reserve company', relief: 'Relief company',
+    patience: 'Patience', refit: 'Patience\'s refit', raid: 'Raided', strand: 'Strand\'s Detachment', detachment: 'Strand\'s Detachment',
+    allyBase: 'Their base', ally: 'Their force', governor: 'The Governor', target: 'The target', bank: 'Bank', bankCut: 'Bank (cut off)',
+    flux: 'Flux', fort: 'Defences', battle: 'This battle', fed: 'Fed by the Draw', command: 'Command', difficulty: 'Difficulty',
+    supply: 'Supply', doctrine: 'Doctrine', deep: 'Deep Tier', camp: 'Strike camp', garrison: 'Garrison', hunger: 'Hunger', fade: 'Fading',
+    battery: 'Battery', relayBreaker: 'Lit lamp: Breaker', relayTowers: 'Lit lamp: towers', proving: 'The Proving',
+  },
+};
+
 /** The Orders sheet (10.2): the free actions, each with a one-line effect. */
 export const ORDERS2 = {
   title: 'Orders', hint: 'Free actions come before the turn\'s operation.',
   workshop: { label: 'Workshop', effect: 'Spend Deep cores on kit for every battle.' },
   recon: { label: 'Recon', effect: 'Penn flies over a system: exact numbers and its Fields.' },
-  detach: { label: 'Strand\'s Detachment', effect: 'Take or raid a weak system, or rest.' },
+  detach: { label: 'Strand\'s Detachment', effect: 'March, rest, or take or raid a weak enemy system. One order a turn.' },
   refit: { label: 'Refit Patience', effect: '1 Deep core: +25 % hull.' },
   post: { label: 'Post a Reserve', effect: 'Garrison +1 on a system you hold.' },
   compact: { label: 'Sign a Compact', effect: 'Peace with a voice, at a price.' },
   darken: { label: 'Dark a lit relay', effect: 'Board favour -1, and the Board claws back its core.' },
   requests: 'Requests',
   until: 'until turn {turn}',
-  take: 'Take {sys}', raid: 'Raid {sys}', rest: 'Rest at {sys}',
+  take: 'Take {sys}', raid: 'Raid {sys}', rest: 'Rest at {sys}', restHere: 'Rest here', move: 'March to {sys}',
+  // the Detachment's row (5.8, C6): where it stands, what each order does, and the groups of its choices
+  detachAt: 'At {sys}.', detachResting: 'At {sys}, resting this turn.', detachRestNext: 'At {sys}. It rests next turn.', detachOrdered: 'At {sys}. Ordered this turn.',
+  detachGroups: { take: 'Take (it holds the system, then rests a turn)', raid: 'Raid (their next battle there is weaker; it rests a turn)', move: 'March (it can still join this turn\'s battle)', rest: 'Rest (no orders or joining this turn)' },
+  lanes: '{n} lanes', lane: '1 lane', canJoin: 'can join {list}', takeNote: 'yours at Garrison 1', raidNote: 'their bank -25 %, one tower fewer',
+  quietNote: 'Hale\'s quiet word', lastTurn: 'last turn', goTo: 'Go to', ask: 'Ask', reward: 'Reward', penalty: 'If ignored',
   refitFull: 'She is at full hull.',
   noTarget: 'No system in reach this turn.',
   trustLine: '{who}: trust {trust} of {need}.',

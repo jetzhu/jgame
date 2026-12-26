@@ -1614,6 +1614,41 @@ stand. The Chapter 1 golden test (`campaign1-golden`) passes unchanged.
   Hard `aimatch --hash` 106 lines, the 26 Chapter 1 battles and `campaignsim odds` identical to the `67dec15` export.
   **`npm test` 1,121 of 1,121; the full e2e 88 of 88 steps passed; `tools/check.sh` green (rift 1,121, the other suites all pass).**
 
+**Chapter 2 C5 and C6 (2026-12-26)** (`CHAPTER2.md` 11.6, `ADVANCED.md` 11 progress, `BALANCE.md` 24). The campaign-only
+`crown` map changed the sim version (`fc5aa060c055` to `9e4bee86aeb5`); every recorded hash is unchanged.
+
+- **Gates** (`cmp` against an export of `391c14c` run the same session): Classic `aimatch --hash` Normal 161 lines,
+  Hard 161, Easy vs Hard 106, the 8-seat Saltire game 4, the 26 Chapter 1 battles, `campaignsim odds
+  '^6\.(3a|4a|5a)$' --seeds 2` 8 lines, and the computer-only Deep Tier games (`--tech deep`) Normal 161 and Hard 161:
+  all byte-identical. `campaignsim2 battles` (3 levels x 2 seeds): scenarioSkipped 0, only the two finales changed
+  against the export; `policy all` played and forced: every policy finishes (numbers in `BALANCE.md` 24).
+- **New tests:** `maps` +2 (campaign-only maps are built and loadable but in no menu list or online room; `crown`'s
+  shape: the Sink's plaza in a ring with four gates, a spire per main, two edge bases each, equal ground distances to
+  the Sink; it also passes every per-map fairness and reachability check through `CAMPAIGN_MAP_IDS`),
+  `campaign2-setup` +4 / -2 (no map used twice and the 8-start maps' start tables with their ground distances; the
+  Governor on the Sink in both finales; Storm the Crown's tower ring and Sink garrison with an unchanged card; the
+  held casters on the defenders' side and on the Sink's plaza; The Last Draw's 9:00 first attack; the Easy-halving
+  test leaves the Sink garrison's tag out), `campaign2-rules` +1 (the Detachment marches two lanes through your
+  supply, rests, holds what it takes, moves with a won battle it joined, falls back from a lost or cut system;
+  `quiet_word` fulfilled by a rest next to the ladder), `starmap2` +6 (a site icon per site; the Orders sheet's
+  Detachment rows grouped Take, Raid, March, Rest with printed results and the same orders on a system's card; request
+  cards with ask, deadline, reward, penalty and Go to; the enemy phase replaying a fall-back, a clamped held strike
+  (`before`) and the cut-off rings; the Why? list with ally columns and every modifier named; the Helps line largest
+  first, two battles at most), `card-slots` (a roster lock with a Workshop item says "(buy it in the Workshop)").
+  **`npm test` 1,138 of 1,138; `tools/check.sh` green (rift 1,138; the other suites 34, 34, 176 and 3, all pass).**
+- **e2e:** the full run, 90 of 90 steps passed (12 min); the 88 existing steps unchanged. Two new steps through
+  `#debug&ch2` and the `detach` fixture (`__rift.chapter2Fixture('detach')`): by touch at 360 x 740, the Orders
+  sheet's Detachment row says where it stands, the request card shows its ask, deadline, reward and penalty, the
+  orders are grouped with results printed and the march says how far, every control at least 44 px, inside the screen
+  and clear of the others (`wheelTargets`), a tap marches it ("Ordered this turn", no second order offered), the
+  request's Go to opens Brine Ladder's card, a tap on the token opens Gall Barrow's card, and Rest there answers Hale's
+  quiet word; by mouse at 1400 x 850, a click marches it and a battle card's Why? list opens and closes. Screenshots reviewed (Orders and a card at 360 px, Why on the
+  desktop).
+- **Renderer** (`npm run shots <dir> terrain buildings governor crown crown-far crown-live governor@crown`): `crown`
+  0.60 ms a frame, `crown-far` 1.21, `crown-live` 0.78, `governor@crown` 0.61; the existing terrain scene 0.35 against
+  0.37 at `391c14c` (3 px differ: the material cache key); buildings 296 px differ, all on the Governor (its new
+  sight-glasses). Crown at normal and far zoom reviewed: plaza, ring, gates and starts read at both.
+
 ## Manual checklist (before a release with UI changes)
 
 1. Skirmish on each map against 1–7 computer players (on an 8-player map at phone width too: 8 short rows, teams 1–8,

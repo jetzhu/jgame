@@ -2027,6 +2027,19 @@ host that is several hours per run. Budget 2-4 runs per content milestone.
   roster-locked research shows the lock, labels clear strike arrows, *Patience* and the Detachment are named (the
   Detachment after its introduction), chip notes wrap over the map, the wheel slides above a phone's sheet, clearer
   words (`CHAPTER2.md` 11.6); `npm test` 1,121 of 1,121, the full e2e 88 of 88 steps passed, `tools/check.sh` green (rift 1,121, the other suites all pass).
+- **Chapter 2 steps C5 and C6 done (2026-12-26; `CHAPTER2.md` 11.6).** C5: the campaign-only finale map `crown`
+  *The Blind Crown* (128x128, four mirrored starts, the Sink's walled plaza with four gates; `campaign: true` keeps it
+  out of every menu and online room, `mapInfo` serves the campaign; procedural basalt theme, `npm run shots crown
+  crown-far crown-live governor@crown`), both Governors on the Sink, start tables for the 8-start maps, the Governor's
+  art reviewed against `crown` (violet sight-glasses), site icons in the wide-screen operations list. C6: Strand's
+  Detachment as a token you march, rest, use to take or raid, that moves with a battle it joined and falls back in
+  the enemy phase; its orders on the Orders sheet and a system's card with printed results; request cards with terms
+  and Go to; the target card's Why? list; three C4 notes fixed, two left in `BACKLOG.md` with reasons. Adding the map
+  changed the sim version (`9e4bee86aeb5`); Classic Normal, Hard, Easy vs Hard and 8-seat `aimatch --hash`, the 26
+  Chapter 1 battles, `campaignsim odds` and the computer-only Deep Tier hashes are byte-identical to `391c14c`.
+  `campaignsim2`: scenarioSkipped 0, every policy finishes; The Last Draw's enemy first attack moved to 9:00 for the
+  new map, Storm the Crown now too easy (a C7 row) (`BALANCE.md` 24). `npm test` 1,138 of 1,138, the full e2e 90 of
+  90 steps passed, `tools/check.sh` green. Chapter 2 stays behind the release switch.
 - **The Deep Tier plan is complete apart from Chapter 2** of the campaign (`docs/CHAPTER2.md`, which replaces M8).
   Optional later work stays in the last row of the table and `BACKLOG.md`.
 

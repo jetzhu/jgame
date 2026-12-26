@@ -125,7 +125,8 @@ seams; made for free-for-all: no natural is private, every expansion is shared w
 (136×136, the smallest: four pairs in corner folds parted by rock ridges; a pairs map, since team-mates start 31
 tiles apart, so a free-for-all suits 4 or fewer) and Wardstone Ring (160×160, eight walled valleys around a ring of
 stone, each with one gate to the open basin and a narrow pass to a corner pocket). With fewer players than starts,
-the starts spread out evenly.
+the starts spread out evenly. A seventeenth map, The Blind Crown (128×128, four starts around a walled plaza), is
+Chapter 2's finale map and is not offered in skirmish or online games.
 
 **Campaign, "The Cinder Reach":** a single-player Forge Union story campaign. It opens with a tutorial battle
 (Kettle Yard) that teaches the controls step by step, then moves to a turn-based star map of 14 systems. Each turn
@@ -148,10 +149,11 @@ AI, protocol, campaign modules) · [campaign design](docs/CAMPAIGN.md) (story, r
 [test plan](docs/TEST_PLAN.md) · [backlog](docs/BACKLOG.md) · [Deep Tier plan](docs/ADVANCED.md) (advanced units,
 abilities and tier 3 behind a Classic / Deep Tier setting; M0-M7 done: foundations, Hard tactics, tier 3 and research,
 casters and abilities, utility units, siege, pinnacles; Chapter 2 of the campaign follows) ·
-[Chapter 2 design](docs/CHAPTER2.md) (the second campaign, Deep Tier on a new star map; steps C0-C4 built: the
+[Chapter 2 design](docs/CHAPTER2.md) (the second campaign, Deep Tier on a new star map; steps C0-C6 built: the
 Chapter 1 golden test, the chapter store, the battle hooks, the headless campaign in `src/campaign/ch2/`, its text,
-tips, radio triggers, per-chapter battle shell and the Proving's tutorial table, and (C4) its client: the chapter
-select, the wheel and its sheets, loaded as a separate chunk; shown as "Coming soon" until it ships whole) ·
+tips, radio triggers, per-chapter battle shell and the Proving's tutorial table, (C4) its client: the chapter
+select, the wheel and its sheets, loaded as a separate chunk, (C5) the finale map The Blind Crown, and (C6) Strand's
+Detachment token and the request cards; shown as "Coming soon" until it ships whole) ·
 [automation plan](docs/AUTOMATION.md) (patrol, guard, base Autonomy; A1 Patrol and Guard, A2 Upkeep, A3 Defend and A4 Full done).
 
 ## Layout

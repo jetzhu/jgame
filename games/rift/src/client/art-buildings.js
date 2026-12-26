@@ -235,6 +235,9 @@ const FORGE = {
     b.pipe(0, 0.05, 1.6, 0, 0.05, 2.7, 0.06, '#9aa3ad');
     b.pipe(-0.22, 0.05, 2.25, 0.22, 0.05, 2.25, 0.03, '#9aa3ad');
     b.glow(0, 0.05, 2.7, 0.16, VIOLET, 0.9, true);
+    // flux sight-glasses where the trunk main leaves the pad (C5 review against the crown map: the Sink's violet,
+    // as in its flux mouths, shows at both ends of the lock at any zoom)
+    for (const x of [-1.86, 1.68]) b.glow(x + 0.08, 0.53, 0.4, 0.11, VIOLET, 0.85, true);
     banner(b, -1.55, -1.55, 0.08, 0.7, T);
   },
   f_crane(b, W, H, T) {

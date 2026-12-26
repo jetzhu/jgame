@@ -11,11 +11,11 @@
 // move a unit of your seat, and a tagged unit (Patience, a guard, a loan) must stay where the battle put it (C2
 // decision, CHAPTER2.md 11.6).
 import { TYPES, FACTIONS, COLORS, MAX_SUPPLY, START_ORE, UPGRADES } from '../../sim/data.js';
-import { MAP_INFO, getMap } from '../../sim/maps.js';
+import { mapInfo, getMap } from '../../sim/maps.js';
 import { newAi } from '../../sim/ai.js';
 import { battleSeed, reduce, seatKit, clock, round50 } from '../setup.js';
 import {
-  SYSTEMS, SYSTEM_IDS, NEIGHBOURS, ROOT_LANES, CAPITALS, POWERS, POWER_FACTION, LINE, RELAY_FX, SITES, START_TABLE, KIT, WORKSHOP,
+  SYSTEMS, SYSTEM_IDS, NEIGHBOURS, ROOT_LANES, CAPITALS, POWERS, POWER_FACTION, LINE, RELAY_FX, SITES, startTable, KIT, WORKSHOP,
   DIFFICULTY, AI_DEEP, FORT, FORT_NAMES, COMMANDS, DOCTRINES, BATTLES, ALLIES, ENEMY, STRIKE_CAMP, GOAL_TAGS, THROTTLED_GOALS, OWN_TAG_ORDER, ENEMY_TAGS,
   TYPE_TAG, TYPE_NEEDS, FREE_DEEP, PINNACLE, STANDIN, STRENGTH, THREAT, OWN_TAGS, mapOf, levelOf,
 } from './map.js';
@@ -229,11 +229,54 @@ const spots = new Map();
  * checks the structures and units placed before it; campaign2-setup pins scenarioSkipped == 0 for every battle.
  */
 export function structTile(mapId, slot, d, type) {
-  const key = `${mapId}|${slot}|${d}|${type}`;
+  return structNear(mapId, atTile(mapId, slot, d), type);
+}
+
+/**
+ * A tile `d` tiles from the Sink (the map centre) towards start slot `slot` (integer, as atTile): where a held caster
+ * waits in The Last Draw (ENEMY.heldCasterAt.hold).
+ */
+export function sinkTile(mapId, slot, d) {
+  const m = getMap(mapId);
+  const s = m.starts[slot];
+  const dx = s.x - m.w / 2, dy = s.y - m.h / 2;
+  const len = Math.sqrt(dx * dx + dy * dy) || 1;
+  return [Math.round(m.w / 2 + (dx * d) / len), Math.round(m.h / 2 + (dy * d) / len)];
+}
+
+/** The top-left tile of a `type` structure on the Sink, the middle of the map (the Governor, C5; 7.2). */
+export const sinkStruct = (mapId, type) => { const m = getMap(mapId); return structNear(mapId, [m.w >> 1, m.h >> 1], type); };
+
+/**
+ * Up to `n` top-left tiles for `type` structures in a ring around the Sink (C5, 2.5's "industrial fortress around a
+ * machine"): first the four gates' approaches (axes, `d` tiles out), then the diagonals (`d - 2` tiles out), each the
+ * nearest bare ground to its point (structNear), never two on the same tile.
+ */
+export function sinkRing(mapId, type, n, d = 9) {
+  const m = getMap(mapId);
+  const c = [m.w >> 1, m.h >> 1], e = d - 2;
+  const pts = [[0, -d], [d, 0], [0, d], [-d, 0], [e, -e], [e, e], [-e, e], [-e, -e]];
+  const out = [];
+  for (const [dx, dy] of pts.slice(0, n)) {
+    const at = structNear(mapId, [c[0] + dx, c[1] + dy], type);
+    if (at && !out.some((o) => o[0] === at[0] && o[1] === at[1])) out.push(at);
+  }
+  return out;
+}
+
+/** up to 8 of a seat kit's `tower` entries placed in the Sink's ring (sinkRing); the same entries, so the same card */
+function ringTowers(kit, mapId, tower) {
+  const ring = sinkRing(mapId, tower, Math.min(8, kit.pre.filter((x) => x === tower).length));
+  let i = 0;
+  kit.pre = kit.pre.map((x) => (x === tower && i < ring.length ? [tower, { at: ring[i++] }] : x));
+}
+
+/** structTile's search around a given tile [cx, cy] (cached per map, point and type). */
+function structNear(mapId, [cx, cy], type) {
+  const key = `${mapId}|${cx},${cy}|${type}`;
   if (spots.has(key)) return spots.get(key).slice();
   const m = getMap(mapId);
   const [w, h] = TYPES[type].size;
-  const [cx, cy] = atTile(mapId, slot, d);
   const res = [];
   for (const b of m.bases) for (const r of [...b.ore, ...b.vents]) res.push(r);
   const ok = (tx, ty) => {
@@ -321,7 +364,7 @@ function holdSpec(state, ctx, power) {
   const H = BATTLES.hold;
   const faction = POWER_FACTION[power];
   const feeders = NEIGHBOURS.crown.filter((n) => state.sys[n].owner === power && ctx.sup.has(n)).slice(0, ENEMY.maxFed);
-  return { power, faction, F: 2, cmd: H.seat.cmd, doc: 'garrison', hold: true, feeders, bank: H.seat.bank + H.seat.perFeeder * feeders.length, deep: H.deep[faction].slice(), name: power === 'T' ? 'broods' : 'facet' };
+  return { power, faction, F: 2, cmd: H.seat.cmd, doc: 'garrison', hold: true, feeders, bank: H.seat.bank + H.seat.perFeeder * feeders.length, deep: H.deep[faction].slice(), name: power === 'T' ? 'broods' : 'facet', ...(H.seat.tune ? { tune: { ...H.seat.tune } } : {}) };
 }
 
 // ---------------------------------------------------------------- the throttle (6.3)
@@ -465,9 +508,10 @@ function enemyMods(state, ctx, spec, seat, slot, th, mods) {
     if (scripted && allowed && CAST_OF[t] && !opts.tag) {
       opts.tag = CAST_OF[t].tag;
       // a script owns the unit (game.held), so it never walks: in a defence it waits on your side of the map, where
-      // the attack comes, or a defending player would never meet it (review note C2)
-      // (The Last Draw: past the Governor, so they do not stand at its walls and shoot it from the first tick)
-      if (ctx.kind === 'defend' || ctx.kind === 'hold') opts.at = atTile(ctx.mapId, ctx.table.you, ENEMY.heldCasterAt[ctx.kind]);
+      // the attack comes, or a defending player would never meet it (review note C2). The Last Draw (C5): inside the
+      // Sink's plaza on its own seat's side, out of reach of the Governor but where its defenders stand
+      if (ctx.kind === 'defend') opts.at = atTile(ctx.mapId, ctx.table.you, ENEMY.heldCasterAt.defend);
+      if (ctx.kind === 'hold') opts.at = sinkTile(ctx.mapId, slot, ENEMY.heldCasterAt.hold);
     }
     // Easy (8.1): half of each placed Deep entry (rounded up, so every teaching unit stays); targets and pinnacles whole
     let extra = null;
@@ -507,6 +551,7 @@ function enemyMods(state, ctx, spec, seat, slot, th, mods) {
     info.fed = spec.feeders;
     const cmd = shift(spec.cmd);
     if (COMMANDS[cmd].tune) tune.push(COMMANDS[cmd].tune);
+    if (spec.tune) tune.push(spec.tune);
     Object.assign(info, { cmd, cmdFrom: cmd !== spec.cmd ? spec.cmd : null, doc: 'garrison', level: COMMANDS[cmd].level, F: spec.F });
   } else {
     const D = DOCTRINES[spec.doc];
@@ -670,14 +715,14 @@ function yourMods(state, ctx, sp, own, th, mods) {
     return out;
   }
   // The Beacon (7.2 row 2b): Strand's Habitat out towards the centre, his Riflemen at its walls (review fix C2: without
-  // `at` it was a depot inside your own base); The Last Draw: the Governor forward of your base, where both enemy seats
-  // come for it (review fix C2: it stood in the map corner behind your base). First in the kit, so the structures placed
-  // around the base and the towers placed in front of it never take their tiles.
+  // `at` it was a depot inside your own base); The Last Draw: the Governor on the Sink, the middle of the `crown` map,
+  // where both enemy seats come for it (C5; before, 26 tiles forward of your base on the stand-in map). First in the
+  // kit, so the structures placed around the base and the towers placed in front of it never take their tiles.
   if (kind === 'beacon') {
     const B = BATTLES.beacon;
     mods.push({ seat: 0, src: 'strand', pre: B.guardPre.map(([t]) => [t, { tag: 'guard', at: structTile(ctx.mapId, ctx.table.you, B.guardAt, t) }]), units: B.strand.map(([t, n]) => [t, n, { at: atTile(ctx.mapId, ctx.table.you, B.strandAt) }]) });
   }
-  if (kind === 'hold') mods.push({ seat: 0, src: 'governor', pre: [['x_governor', { tag: 'guard', at: structTile(ctx.mapId, ctx.table.you, BATTLES.hold.governorAt, 'x_governor') }]] });
+  if (kind === 'hold') mods.push({ seat: 0, src: 'governor', pre: [['x_governor', { tag: 'guard', at: sinkStruct(ctx.mapId, 'x_governor') }]] });
   mods.push({ seat: 0, src: 'base', ore: KIT.baseOre, workers: KIT.workers });
   if (sp.support) mods.push({ seat: 0, src: 'support', n: sp.support, from: sp.from, corridor: sp.corridor, ore: KIT.perSupport * sp.support });
   if (!(state.legacy && state.legacy.ending === 'closing')) { out.sites.push('mooring'); mods.push({ seat: 0, src: 'mooring', flux: SITES.mooring.flux }); }
@@ -764,7 +809,7 @@ export function joinBlocked(state, ctx) {
   const d = state.detachment;
   if (!d || !d.have || ctx.kind === 'proving') return 'none';
   if ((d.rest | 0) > 0) return 'rest';
-  if (MAP_INFO[ctx.mapId].players < 4) return 'starts';
+  if (mapInfo(ctx.mapId).players < 4) return 'starts';
   const X = ctx.X || (ctx.kind === 'hold' || ctx.kind === 'storm' ? 'crown' : null);
   if (X && d.at && X !== d.at && !neighboursOf(state, X).includes(d.at)) return 'far';
   return null;
@@ -804,8 +849,8 @@ function assemble(state, op) {
   const X = kind === 'proving' ? 'landing' : op.sys;
   const lvl = levelOf(state), DL = DIFFICULTY[lvl];
   const mapId = mapOf(X);
-  const starts = MAP_INFO[mapId].players;
-  const table = START_TABLE[starts] || START_TABLE[2];
+  const starts = mapInfo(mapId).players;
+  const table = startTable(mapId, starts);
   const sup = supplied(state);
   const act = Math.max(1, Math.min(3, (state.flags && state.flags.act) | 0 || 1));
   const tier = AI_DEEP[lvl] ? AI_DEEP[lvl].tier[act] : 1;
@@ -821,10 +866,9 @@ function assemble(state, op) {
   const allies = op.detach ? [] : alliesOf(state, ctx);
   // seats: you, the enemy (and the second enemy of The Last Draw), then the allies
   const slots = { 0: table.you };
-  // Storm the Crown: the Governor in front of the Guard's fortress, between the bases (review fix C2: it stood on the map
-  // edge behind the enemy base); first in the seat's kit, so its towers are placed around it. On the `crown` map (C5)
-  // it moves to the Sink.
-  if (kind === 'storm') mods.push({ seat: 1, src: 'governor', pre: [['x_governor', { tag: 'target', at: structTile(mapId, table.enemy, BATTLES.storm.governorAt, 'x_governor') }]] });
+  // Storm the Crown: the Governor stands on the Sink, the middle of the `crown` map (C5; until then it stood in front of
+  // the Guard's fortress on the stand-in map); first in the seat's kit, so nothing else takes its tiles.
+  if (kind === 'storm') mods.push({ seat: 1, src: 'governor', pre: [['x_governor', { tag: 'target', at: sinkStruct(mapId, 'x_governor') }]] });
   const them = specs.map((spec, i) => {
     const seat = 1 + i;
     const slot = i === 0 ? table.enemy : table.enemy2;
@@ -867,6 +911,27 @@ function scenarioGoal(a) {
   if (g.guardHub !== undefined) out.guards = [{ seat: g.guardHub, hub: true }];
   if (g.guardAlly) { const s = a.allies.find((x) => x.kind === g.guardAlly); if (s) out.guards = [{ seat: s.seat, hub: true }]; }
   return out;
+}
+
+const SINK_TAG = 'sink';
+/**
+ * The Sink's garrison (C5): every untagged unit entry of `kit` stands at the Sink (inside the tower ring, by the four
+ * gates in turn), holding, tagged SINK_TAG; the script then names the tag (a harmless pack: none of them is deployed),
+ * so the seat's computer leaves them there (goal.js game.held). Placement only: the same entries, the same card.
+ * Returns whether any entry moved.
+ */
+function sinkGarrison(kit, mapId) {
+  if (!kit || !kit.units) return false;
+  const m = getMap(mapId);
+  const c = [m.w >> 1, m.h >> 1];
+  const pts = [[0, -6], [6, 0], [0, 6], [-6, 0]];
+  let i = 0;
+  kit.units = kit.units.map((u) => {
+    if (u[2] && typeof u[2] === 'object' && u[2].tag) return u;
+    const [dx, dy] = pts[i++ % pts.length];
+    return [u[0], u[1], { ...(u[2] && typeof u[2] === 'object' ? u[2] : {}), at: [c[0] + dx, c[1] + dy], hold: true, tag: SINK_TAG }];
+  });
+  return i > 0;
 }
 
 /** the scripted system commands (E8): the battle's own (the Heliostat's unfold) and the casts of the pre-placed casters
@@ -940,6 +1005,9 @@ export function buildBattle(state, op) {
   for (const t of them) {
     players.push({ name: kind === 'proving' ? SEATS2.proving : SEATS2.enemy[t.power], faction: t.faction, team: 1, color: SEAT_COLOR[t.power], ai: t.level });
     const kit = seatKit(mods, t.seat, a.slots[t.seat], true, true, 3);
+    // Storm the Crown (C5): the Guard's fortress stands around the machine (2.5), so up to 8 of its towers ring the
+    // Sink and its gates instead of its base. Placement only: the kit (and so the card) holds the same entries.
+    if (kind === 'storm' && t.seat === 1) ringTowers(kit, a.mapId, FACTIONS[t.faction].tower);
     if (t.roster) kit.roster = t.roster;
     if (ctx.DL.noAutoCast) kit.noAutoCast = true; // Easy: no automatic Shed Thorns on any enemy seat (6.5, E6)
     seats.push(kit);
@@ -968,6 +1036,10 @@ export function buildBattle(state, op) {
   const g = scenarioGoal(a);
   if (g) scenario.goal = g;
   const cmds = scriptOf(a);
+  // Storm the Crown on the Sink (C5): the Guard garrisons its machine with its standing units, held there by a script
+  // tag so its computer neither counts nor sends them away. (The Last Draw keeps the Charter Guard's units free: held
+  // at the Sink they defended worse than its computer does, campaignsim2 hold 0 of 6 against 2 of 6.)
+  if (kind === 'storm' && sinkGarrison(seats[1], a.mapId)) cmds.push([20, { t: 'mode', tag: SINK_TAG, mode: 'pack' }]);
   if (cmds.length) scenario.cmds = cmds;
   const setup = { seed, map: a.mapId, tech: 'deep', players, scenario };
 
@@ -1126,7 +1198,7 @@ function cardLines(state, a, card) {
  */
 export function fixtureState2({
   seed = 1, turn = 3, level = 'standard', hold = [], lit = [], dark = [], lost = [], draw = 0, act = null, bought = [], up = { w: 0, a: 0 },
-  patience = 0, strand = true, compacts = [], board = 'board', seen = null, gar = {}, strikes = [], legacy = null, reserves = 1, hostile = false, raids = {},
+  patience = 0, strand = true, strandAt = 'landing', compacts = [], board = 'board', seen = null, gar = {}, strikes = [], legacy = null, reserves = 1, hostile = false, raids = {},
 } = {}) {
   const sys = {};
   for (const id of SYSTEM_IDS) {
@@ -1156,7 +1228,7 @@ export function fixtureState2({
       orune: { spoke: turn >= 8, trust: compacts.includes('orune') ? 2 : 0, compact: compacts.includes('orune'), hostUsed: false, closed: false, hostile: !!hostile, since: hostile ? 1 : null, warBonus: false },
     },
     patience: { have: patience > 0, hull: patience || 100, dock: 0, battles: 0, flown: patience > 0, refits: [], lost: 0, joined: patience > 0 ? 1 : null, deployed: false },
-    detachment: { have: !!strand, at: 'landing', rest: 0, arrives: L.wren === 'fallen' ? null : 1, used: false },
+    detachment: { have: !!strand, at: strandAt, rest: 0, arrives: L.wren === 'fallen' ? null : 1, used: false },
     recon: { sys: null, until: -1, grounded: -1, turn: -1 },
     requests: [], pending: { strikes: strikes.map((s) => ({ power: 'T', ...s })), skipNext: false, waiting: [] }, raids,
     battle: null,

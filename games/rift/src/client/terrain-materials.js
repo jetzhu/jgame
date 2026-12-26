@@ -225,6 +225,7 @@ function top(th, wx, wy) {
     lerpTo(th.top2, id * 0.6);
     const fis = crack(wx, wy, 16, 37, 0.05);
     mul((1 - 0.16 * seam) * (1 - 0.4 * fis) * (1.04 - 0.08 * R[0]) * grit(wx, wy, 43, 10));
+    if (th.seamGold) lerpTo(th.seamGold, seam * 0.5); // the Crown: gold between the columns
   } else { // grey rock with lichen and cracks
     set(th.top, 1);
     lerpTo(th.top2, smooth(0.5, 0.75, M2) * 0.8);
@@ -260,7 +261,7 @@ const cache = new Map();
 /** baked textures for a theme at ts px per tile: { tp, g: 4 x RGBA(height) per texel, top: RGBA, liq: RGBA } (g and
  * top: tp x tp texels, then the same mirrored on the diagonal) */
 export function materials(th, ts) {
-  const key = th.kind + ':' + ts;
+  const key = th.name + ':' + ts; // per theme: two themes may share a kind (the Crown's black glass on duel's basalt)
   let mt = cache.get(key);
   if (mt) return mt;
   const tp = P * ts, n = tp * tp;

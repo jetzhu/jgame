@@ -452,7 +452,7 @@ export class Campaign2 {
       campaign: { kind: 'battle', chapter: 2 },
       // the battle's objective line is the goal alone (the briefing showed the New line and its tip; the tips teach it
       // in battle): a phone shows it in the lane, where the whole list was too long (C4 play review)
-      briefing: v.lines, objectives: [v.goal], storyRestore: restore,
+      briefing: v.lines, objectives: [v.goal], storyRestore: restore, shop: F.shopTypes2(s),
       comms: this.profile.loadProfile().comms,
       onSave: () => this.saveBattle(),
       onDecided: (game, sess, info) => (this.battle === b ? this.commitResult(game, info) : false),
@@ -765,6 +765,14 @@ export class Campaign2 {
       fixtureTurn(turn = 8) {
         const st = fixtureState2({ turn, hold: ['cullet', 'plumb'], lit: ['gall'], draw: 1, patience: 75, strikes: [{ power: 'L', src: 'chalk', tgt: 'plumb', S: 2 }] });
         st.voices.burl.spoke = true; st.voices.burl.trust = 1; st.voices.orune.spoke = true;
+        this.fixture(st);
+      },
+      /** Strand's Detachment at the Landing with four systems held and Hale's quiet word open (e2e, C6: march, rest,
+       *  the request card's Go to). */
+      detachFixture() {
+        const st = fixtureState2({ turn: 9, hold: ['cullet', 'plumb', 'gall', 'chalk'], lit: ['gall'], draw: 1, act: 2 });
+        st.voices.burl.spoke = true; st.voices.orune.spoke = true;
+        st.requests = [{ id: 'quiet_word', until: 11 }];
         this.fixture(st);
       },
       /** The Hearing due with the Root Compact signed (e2e: Swear and Plead disabled, each with its reason). */

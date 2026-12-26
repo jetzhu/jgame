@@ -7,12 +7,12 @@ import assert from 'node:assert/strict';
 import { fixtureState2, supplied, inReach, buildBattle } from '../src/campaign/ch2/setup.js';
 import {
   RULES, legalOps, applyFree, launch, applyResult, enemyPhase, relayCount, drawPace, drawProjection, buyBlocked, itemCost, compactBlocked,
-  hearingBlocked, reconBlocked, reconRisk, reconReach, detachOutcome, strikesDue, strikeTarget, strikeStrength, endings, endingsSheet, medal,
+  hearingBlocked, reconBlocked, reconRisk, reconReach, detachOutcome, detachReach, strikesDue, strikeTarget, strikeStrength, endings, endingsSheet, medal,
   reportFor, isLegal, workshopRows, mapIntel, header, commendations, epilogue, legacyOf2, isChapter2, currentBattle, restartBattle,
   REPORT_BEATS, NEWCOMER_TEACH, hearingView, newCampaign2, finishProving,
 } from '../src/campaign/ch2/rules.js';
 import { canonLegacy } from '../src/campaign/ch2/legacy.js';
-import { WORKSHOP } from '../src/campaign/ch2/map.js';
+import { WORKSHOP, NEIGHBOURS, SYSTEM_IDS } from '../src/campaign/ch2/map.js';
 import { TEACH2, MILITIA2, REASONS2, BEATS2, beatLines2 } from '../src/campaign/ch2/story.js';
 
 const orders = (o) => ({ ...fixtureState2(o), phase: 'orders' });
@@ -248,6 +248,72 @@ test('the Detachment: outcomes printed before the order; rest', () => {
   const r = free(s, { a: 'detach', order: 'rest', sys: 'cullet' });
   assert.equal(r.detachment.at, 'cullet');
   assert.equal(detachOutcome({ ...r, turn: 8 }, 'take', 'quill').blocked, 'rest');
+});
+
+test('C6: the Detachment\'s token: marches 2 lanes through your supply, rests, holds what it takes, falls back', () => {
+  // it stands where it is put; the old rule (it follows the system you gained last) is gone
+  const s = orders({ turn: 7, hold: ['cullet', 'plumb'] });
+  assert.equal(s.detachment.at, 'landing');
+  const g = won(orders({ turn: 7, hold: ['cullet', 'plumb'] }), { op: 'assault', sys: 'quill' });
+  assert.equal(g.detachment.at, 'landing', 'a battle it did not join leaves it where it was');
+  // reach: your supplied systems within RULES.detachMove lanes, through your systems only
+  const reach = detachReach(s);
+  assert.deepEqual(Object.keys(reach).sort(), ['cullet', 'plumb']);
+  for (const [id, n] of Object.entries(reach)) assert.ok(n >= 1 && n <= RULES.detachMove && s.sys[id].owner === 'P', id);
+  const wide = orders({ turn: 9, hold: ['cullet', 'plumb', 'quill', 'gall', 'hush'] });
+  const r2 = detachReach(wide);
+  assert.ok(Object.values(r2).includes(2), 'two lanes');
+  for (const id of Object.keys(r2)) assert.equal(wide.sys[id].owner, 'P');
+  // march: from its arrival (before turn 7, when Take and Raid open), one order a turn, can still join
+  const early = orders({ turn: 3, hold: ['cullet', 'plumb'] });
+  assert.equal(detachOutcome(early, 'move', 'cullet').blocked, null);
+  assert.equal(detachOutcome(early, 'take', 'quill').blocked, 'early');
+  assert.equal(detachOutcome(early, 'move', 'gall').blocked, 'where', 'never onto a system you do not hold');
+  const m = applyFree(early, { a: 'detach', order: 'move', sys: 'cullet' });
+  assert.equal(m.state.detachment.at, 'cullet');
+  assert.equal(m.state.detachment.rest, 0);
+  assert.deepEqual(m.events.map((e) => e.k), ['detachMove']);
+  assert.equal(detachOutcome(m.state, 'move', 'plumb').blocked, 'ordered');
+  // rest: march and stand down this turn only (no join); free next turn
+  const r = free(early, { a: 'detach', order: 'rest', sys: 'plumb' });
+  assert.equal(r.detachment.at, 'plumb');
+  assert.equal(r.detachment.rest, 1);
+  const after = enemyPhase(r).state;
+  assert.equal(after.detachment.rest, 0);
+  const here = orders({ turn: 7, hold: ['cullet', 'plumb'], strandAt: 'cullet' });
+  assert.equal(detachOutcome(here, 'rest', 'cullet').blocked, null, 'rest where it stands');
+  // take: it holds the system it took, and rests the next turn
+  const t0 = ['quill', 'hush'].find((id) => !detachOutcome(s, 'take', id).blocked);
+  assert.ok(t0);
+  {
+    const t = free(s, { a: 'detach', order: 'take', sys: t0 });
+    assert.equal(t.detachment.at, t0);
+    assert.equal(t.detachment.rest, 2);
+    assert.equal(enemyPhase(t).state.detachment.rest, 1);
+  }
+  // a battle it joined: it stands at the system it helped take
+  const j = orders({ turn: 13, hold: ['cullet', 'plumb'], dark: ['gall', 'chalk'], board: 'mutiny', strandAt: 'gall' });
+  const op = legalOps(j).find((o) => o.op === 'assault' && o.sys === 'ladder');
+  assert.ok(op && op.can.join);
+  const jw = applyResult(launch(j, { op: 'assault', sys: 'ladder', join: true }).state, { won: true, ticks: 8000 });
+  assert.equal(jw.state.detachment.at, 'ladder');
+  assert.ok(jw.events.some((x) => x.k === 'detachMove' && x.joined));
+  // a lost system: it falls back to the nearest system you hold in supply, in the enemy phase
+  const base = orders({ turn: 13, hold: ['cullet', 'plumb'], dark: ['gall', 'chalk'], strandAt: 'chalk' });
+  const pw = base.sys.mirror.owner;
+  const lostSys = { ...base, pending: { ...base.pending, strikes: [{ power: pw, src: 'mirror', tgt: 'chalk', S: 9 }] } };
+  const e = enemyPhase(lostSys);
+  assert.notEqual(e.state.sys.chalk.owner, 'P', 'the strike took Chalk Sound');
+  const back = e.events.find((x) => x.k === 'detachBack');
+  assert.ok(back && back.from === 'chalk' && back.sys === e.state.detachment.at);
+  assert.equal(e.state.sys[back.sys].owner, 'P');
+  assert.ok(NEIGHBOURS.chalk.includes(back.sys), back.sys);
+  // Hale's quiet word: resting next to Brine Ladder answers it
+  const qw = { ...orders({ turn: 9, hold: ['cullet', 'plumb', 'gall', 'chalk'], strandAt: 'chalk' }), requests: [{ id: 'quiet_word', until: 11 }] };
+  const ladderSide = SYSTEM_IDS.find((id) => NEIGHBOURS.ladder.includes(id) && qw.sys[id].owner === 'P' && !detachOutcome(qw, 'rest', id).blocked);
+  assert.equal(ladderSide, 'gall');
+  const q = applyFree(qw, { a: 'detach', order: 'rest', sys: ladderSide });
+  assert.ok(q.events.some((x) => x.k === 'requestDone' && x.id === 'quiet_word'), JSON.stringify(q.events));
 });
 
 test('requests: deadlines and rewards; survey only with a lit relay', () => {

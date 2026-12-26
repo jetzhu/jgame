@@ -53,6 +53,15 @@ export const CSS2 = `
 .sm2-proj { font-size: .8rem; color: var(--muted); }
 .sm2-h { margin: 8px 0 2px; font-size: .74rem; text-transform: uppercase; letter-spacing: .1em; color: var(--fac); }
 .sm2-req { font-size: .84rem; padding: 6px 8px; border-left: 2px solid #e8c96a; background: #0b1118; border-radius: 3px; display: flex; flex-direction: column; gap: 4px; }
+.sm2-rq b { color: #f2e2a8; }
+.sm2-terms { display: grid; grid-template-columns: auto 1fr; gap: 1px 8px; margin: 0; font-size: .8rem; }
+.sm2-terms dt { color: var(--muted); }
+.sm2-terms dd { margin: 0; }
+.sm2-go { align-self: flex-start; min-height: 44px; }
+.sm2-ig { margin: 6px 0 0; font-size: .72rem; color: var(--fac); text-transform: uppercase; letter-spacing: .06em; }
+.sm2-orow small.st { color: #9cc9f5; }
+.sm2-dact { display: flex; flex-direction: column; align-items: flex-start; text-align: left; flex-basis: 100%; }
+.sm2-dact small { color: var(--muted); font-size: .76rem; }
 .sm2-trust { color: #cfdbe6; }
 .sm2-hear { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
 .sm2-hb { display: flex; flex-direction: column; gap: 2px; padding: 6px; border-radius: 4px; background: #0b1118; border: 1px solid #34465a; font-size: .76rem; }

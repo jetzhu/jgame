@@ -203,6 +203,11 @@ systemd unit, a `services.txt` line with a health URL, a Caddy `handle_path` rou
   A system's own battle (`map.js` `BATTLES[X]`) applies only while its first owner holds it (`setup.js` `battleOf`);
   seat names come from `ch2/story.js` `SEATS2`. Headless play and tuning: `scripts/campaignsim2.mjs` (`battles`,
   `policy`, `--forced`; `--jobs 2` at most); never touch `campaignsim.mjs`, whose Chapter 1 numbers stay as recorded.
+  A battle's map is `SYSTEMS[X].map`; a map made only for the campaign (`campaign: true` in `src/sim/maps.js`, like
+  the finale's `crown`) stays out of `MAP_IDS`/`MAP_INFO` (menus, `rooms.js`): read any map's info with `mapInfo(id)`.
+  Adding a map changes the sim version but must leave every existing map's hashes as recorded. Strand's Detachment is
+  a token (`detachment.at`, `detachReach`, `detachFallBack` in `ch2/rules.js`); its views (`detachView2`,
+  `requestsView2`) are memoised per state in `createViews2`, never built per frame.
 - Chapter 2's text (briefings, radio, beats with legacy variants, debriefs, reports, the Hearing, endings, tips'
   words) lives only in **`src/campaign/ch2/story.js`**; `campaign2-story` checks lengths, speakers, every legacy
   variant (`DOMAINS`), Burl's "i" (and "we" only in the Measure's lines) and Orune never "she". A briefing names an

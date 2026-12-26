@@ -51,6 +51,20 @@ export const THEMES = {
     shallow: [58, 96, 92], deep: [22, 56, 90], bank: [92, 76, 54], foam: [190, 196, 186],
     scree: [150, 112, 82],
   },
+  // The Blind Crown (Chapter 2's `crown` map): the basalt look of `duel` in black glass with a gold rim, and deep flux
+  // (violet, glowing) where the volcanic map has lava. The `lava*`, `ledge`, `*Glow` and `heat` keys recolour the
+  // liquid ramp (defaults: the lava of `duel`).
+  crown: {
+    kind: 0, name: 'crown',
+    ground: [44, 40, 48], ground2: [64, 60, 62], rock: [30, 28, 34], rockTop: [58, 54, 60], water: [120, 70, 220], water2: [200, 170, 255], lava: true,
+    g: { base: [42, 40, 46], alt: [60, 57, 63], alt2: [54, 46, 44], alt3: [74, 64, 46] },
+    top: [40, 37, 45], top2: [54, 49, 50], wall: [28, 26, 32], wall2: [40, 36, 44], wall3: [22, 20, 26], rim: [204, 168, 90],
+    shallow: [120, 70, 220], deep: [220, 196, 255], bank: [24, 18, 34], foam: [190, 150, 255],
+    scree: [58, 54, 62],
+    lavaRamp: [[28, 20, 44], [86, 38, 150], [168, 108, 240], [238, 218, 255]], ledge: [[36, 30, 46], [56, 48, 64]],
+    seamGlow: [206, 160, 255], crackGlow: [70, 40, 130], shoreGlow: [60, 34, 120], heat: [190, 140, 255],
+    rimGold: [214, 172, 84], seamGold: [150, 118, 58], // a gold lip on every plateau edge, gold between the columns
+  },
 };
 
 // legacy smooth noise (others import it)
@@ -226,7 +240,8 @@ function ground(ti, ib) {
   // cooled crust near lava: its cracks glow faintly
   if (TH.lava && fwe > -5 && b2s > 0) {
     const crack = smooth(0.25, 0.05, G[ti + 11] * INV) * b2s * smooth(-5, -1, fwe) * 0.9;
-    C[0] += 150 * crack; C[1] += 40 * crack; C[2] += 8 * crack;
+    const cg = TH.crackGlow || CRACK_GLOW;
+    C[0] += cg[0] * crack; C[1] += cg[1] * crack; C[2] += cg[2] * crack;
   }
   // cliff foot: scree, occlusion and the plateau's cast shadow
   if (fe > -1.8) {
@@ -244,8 +259,8 @@ function ground(ti, ib) {
     const t = smooth(-0.45, 0, fwe);
     if (TH.lava) {
       lerpTo(TH.bank, t * 0.8);
-      const gl = smooth(-0.6, 0, fwe);
-      C[0] += 120 * gl * gl; C[1] += 36 * gl * gl * gl; C[2] += 6 * gl;
+      const gl = smooth(-0.6, 0, fwe), hg = TH.shoreGlow || SHORE_GLOW;
+      C[0] += hg[0] * gl * gl; C[1] += hg[1] * gl * gl * gl; C[2] += hg[2] * gl;
     } else {
       mul(1 - 0.3 * t);
       lerpTo(TH.bank, t * 0.35);
@@ -306,19 +321,22 @@ function rock(ti, fe) {
   // rounded rim: the bevel facing the light is bright, the other dark
   const bev = 1 - smooth(0, 0.22 + small * 0.9, tt);
   k *= 1 + 0.38 * lf * bev;
+  if (TH.rimGold) { const gr = 1 - smooth(0.05, 0.2, tt); if (gr > 0) lerpTo(TH.rimGold, gr * (0.45 + 0.25 * clamp01(lf + 0.5))); } // the Crown's gold rim
   if (tt < AA * 1.6) k *= wt > 0.02 ? 1.22 : 1.12 + 0.2 * clamp01(lf); // crisp rim highlight
   if (wt <= 0.02 && fe < AA * 1.2) k *= 0.62; // contact line on lit edges
   mul(k);
 }
 
 function lavaRamp(v) {
-  // crust -> deep red -> orange -> yellow
-  if (v < 0.35) lerp3(LAVA0, LAVA1, v / 0.35, 1);
-  else if (v < 0.7) lerp3(LAVA1, LAVA2, (v - 0.35) / 0.35, 1);
-  else lerp3(LAVA2, LAVA3, (v - 0.7) / 0.3, 1);
+  // crust -> deep red -> orange -> yellow (a theme's `lavaRamp` recolours it: the Crown's deep flux)
+  const L = TH.lavaRamp || LAVA;
+  if (v < 0.35) lerp3(L[0], L[1], v / 0.35, 1);
+  else if (v < 0.7) lerp3(L[1], L[2], (v - 0.35) / 0.35, 1);
+  else lerp3(L[2], L[3], (v - 0.7) / 0.3, 1);
 }
-const LAVA0 = [46, 24, 20], LAVA1 = [150, 34, 10], LAVA2 = [250, 110, 24], LAVA3 = [255, 222, 120];
-const LEDGE0 = [48, 36, 32], LEDGE1 = [70, 54, 48];
+const LAVA = [[46, 24, 20], [150, 34, 10], [250, 110, 24], [255, 222, 120]];
+const LEDGE = [[48, 36, 32], [70, 54, 48]];
+const SEAM_GLOW = [255, 130, 30], CRACK_GLOW = [150, 40, 8], SHORE_GLOW = [120, 36, 6];
 
 function liquid(ti) {
   const d = PS[2];
@@ -333,9 +351,10 @@ function liquid(ti) {
     // cooled crust ledge at the shore, with a glowing seam just inside it
     if (d < 0.24) {
       const line = 1 - Math.abs(d - 0.13) / 0.06;
-      if (line > 0) { C[0] += (255 - C[0]) * line * 0.7; C[1] += (130 - C[1]) * line * 0.7; C[2] += (30 - C[2]) * line * 0.5; }
+      const sg = TH.seamGlow || SEAM_GLOW, LE = TH.ledge || LEDGE;
+      if (line > 0) { C[0] += (sg[0] - C[0]) * line * 0.7; C[1] += (sg[1] - C[1]) * line * 0.7; C[2] += (sg[2] - C[2]) * line * 0.5; }
       const ledge = 1 - smooth(0.06, 0.12, d);
-      if (ledge > 0) { lerp3(LEDGE0, LEDGE1, n, 1 - 0.3 * (1 - ledge)); C[0] += 30 * (1 - ledge); }
+      if (ledge > 0) { lerp3(LE[0], LE[1], n, 1 - 0.3 * (1 - ledge)); C[0] += 30 * (1 - ledge); }
     }
     return;
   }

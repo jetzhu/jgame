@@ -236,13 +236,41 @@ const DEFS = {
     ],
     bases: [{ cx: 12, cy: 12, dir: 7, main: true }, { cx: 12, cy: 37, dir: 6 }, { cx: 38, cy: 40, dir: 7 }],
   },
+  // Campaign-only maps (`campaign: true`): built and loaded like every map, never offered in skirmish or online play
+  // (MAP_IDS and MAP_INFO leave them out; mapInfo covers them).
+  // The Blind Crown (Chapter 2's finale, docs/CHAPTER2.md 4.3 and 7.2): four corner starts around the Sink. A ring of
+  // black rock (radius 18.5 to 23) walls the Sink's plaza, with one gate on each axis between two neighbours and a
+  // spire on each diagonal pointing at a main's ramp (the crown's points); four flux mouths drink round the plaza's
+  // middle, where the Sink Governor stands. Each main has a walled corner and two edge bases, one along each edge; a
+  // flux seam on each edge's middle parts the neighbours' edge bases.
+  crown: {
+    name: 'The Blind Crown', w: 128, h: 128, sym: 4, players: 4, theme: 'crown', campaign: true,
+    blurb: 'Four starts around the Sink. A ring of black rock walls its plaza, with a gate between each pair of neighbours; each main has two edge bases.',
+    feats: [
+      { s: [1, 24, 17, 24, 1.6, ROCK] }, { s: [24, 1, 24, 17, 1.6, ROCK] },
+      { c: [64, 64, 23, ROCK] }, { c: [64, 64, 18.5, GROUND] },
+      { s: [64, 36, 64, 50, 3, GROUND] },
+      { s: [47, 47, 39, 39, 2.2, ROCK] },
+      { s: [64, 3, 64, 16, 2.4, WATER] },
+      { c: [55, 55, 2.6, WATER] },
+      { c: [30, 52, 3, WATER] }, { c: [46, 28, 2, ROCK] }, { c: [28, 46, 2, ROCK] },
+    ],
+    bases: [{ cx: 13, cy: 13, dir: 7, main: true }, { cx: 40, cy: 12, dir: 0 }, { cx: 12, cy: 40, dir: 6 }],
+  },
 };
 
 /** The terrain looks the renderer knows; every map description names one in `theme`. */
-export const THEME_IDS = ['duel', 'crossing', 'winds'];
+export const THEME_IDS = ['duel', 'crossing', 'winds', 'crown'];
 
-export const MAP_IDS = Object.keys(DEFS);
-export const MAP_INFO = Object.fromEntries(MAP_IDS.map((id) => [id, { id, name: DEFS[id].name, w: DEFS[id].w, h: DEFS[id].h, players: DEFS[id].players, theme: DEFS[id].theme, blurb: DEFS[id].blurb }]));
+/** The maps offered in skirmish and online play (campaign-only maps left out); MAP_INFO describes them. */
+export const MAP_IDS = Object.keys(DEFS).filter((id) => !DEFS[id].campaign);
+/** Campaign-only maps (Chapter 2's `crown`): never in a menu or an online room. */
+export const CAMPAIGN_MAP_IDS = Object.keys(DEFS).filter((id) => DEFS[id].campaign);
+const infoOf = (id) => ({ id, name: DEFS[id].name, w: DEFS[id].w, h: DEFS[id].h, players: DEFS[id].players, theme: DEFS[id].theme, blurb: DEFS[id].blurb });
+export const MAP_INFO = Object.fromEntries(MAP_IDS.map((id) => [id, infoOf(id)]));
+const CAMPAIGN_INFO = Object.fromEntries(CAMPAIGN_MAP_IDS.map((id) => [id, { ...infoOf(id), campaign: true }]));
+/** The description of any map in DEFS, campaign-only ones included (undefined for an unknown id). */
+export const mapInfo = (id) => (Object.hasOwn(MAP_INFO, id) ? MAP_INFO[id] : Object.hasOwn(CAMPAIGN_INFO, id) ? CAMPAIGN_INFO[id] : undefined);
 
 // ---------------------------------------------------------------- symmetry
 // A copy is a symmetry element { k, m }: mirror across the diagonal x = y when m is 1, then turn k times by 90 degrees
