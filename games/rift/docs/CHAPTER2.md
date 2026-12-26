@@ -232,7 +232,7 @@ Acts follow how far into the map you are, not a fixed battle list, as in Chapter
   - *Patience* comes down from the Long Haul.
   - Burl's and Orune's first words. Ilun's admission. Requests. The Compacts open at trust 2.
   - From the Act II card, Brask's voice sheet previews the Hearing.
-  - It ends when you hold two Sounding Line systems, or at the end of turn 11.
+  - It ends when you hold two Sounding Line systems once turn 8 has ended, or at the end of turn 11 (12.3 #36).
 - **Act III, "The Sink".** About turns 10 to 15.
   - **The Hearing** (the Act III card). Brask summons you by link. **Swear** (no Compact, favour 1 or more),
     **Plead** (no Compact, favour 0: pay with proof), or **Refuse**. Swearing or pleading puts you on the **Charter
@@ -474,7 +474,8 @@ These are Chapter 1's `TEACH` texts, shortened. Nothing else changes.
 - **Fathom Weir** joins the north road to Charter Slips.
 
 **Cut points** (Chapter 1's rule: half bank, one fort level and one Command step down, no strikes):
-- Holding Gall Barrow cuts Cullet Pit off from the Rootlands, if the broods still hold it.
+- Holding Gall Barrow and Quillfen cuts Cullet Pit off from the Rootlands, if the broods still hold it (Cullet Pit
+  links Quillfen, which links Spindlewood; 12.3 #38).
 - Holding Brine Ladder and Fathom Weir cuts Spindlewood and Amberdeep off from the Line.
 - Holding Mirror Flats cuts Shardmere and Oldlight off from Chalk Sound.
 - On the Mutiny road, holding Charter Slips cuts off the Crown.
@@ -965,7 +966,8 @@ Pleading at the Hearing costs proof 2 (5.5). Proof is shown on the Endings sheet
     left out (it still trains if bought).
   - **Enemy AI seats get per-seat rosters** (E9), built from the same rule: an AI never trains a type whose tag is
     unseen or not admitted. ADV's coarse `tier` key stays as a ceiling; the roster does the fine work, so ADV's
-    `pinnacle` knob is not needed.
+    `pinnacle` knob is not needed. A roster replaces everything, research too, so it also lists the faction's Deep
+    Tier research that improves only what the seat may field, within the act's tier (none on Easy; C2 review).
 - **The finales are exempt**: they admit any leftover tags, each with its tip. The teaching test fails if any policy
   route reaches a finale with more than one unseen tag, and the map data is adjusted until none does.
 - The card's and the briefing's **"New:"** line names the one thing being taught.
@@ -1005,6 +1007,13 @@ every policy route, as Chapter 1's test does.
   from real events (6.3).
 - Enemy pinnacles on Easy start at 60 % hp, and the Rootmaw's automatic Shed Thorns is off (a per-seat ability flag,
   E6).
+- **Easy halves each pre-placed Deep entry** (rounded up, so one of each teaching unit stays; targets and pinnacles
+  stay whole). Easy's 25 % difficulty cut never touched placed entries, so the late rows were barely easier than
+  Standard (C2 review).
+- **A caster scripts whenever its seat cannot cast**, on every level: an Easy computer (Easy's Command shift, a
+  Scattered camp, Plumb Station's besiegers, a relief camp) never casts. A scripted caster belongs to the script and
+  never walks, so in a defence (a strike, The Last Draw) it waits on your side of the map, past your towers' reach and
+  past the Governor (C2 review).
 - Losing *Patience* on Easy costs no favour, and she is fully repaired each turn.
 
 ---
@@ -1129,7 +1138,7 @@ Chapter 1's three levels (CAM 4.18) apply unchanged. Chapter 2 adds:
 | | Easy | Standard | Hard |
 |---|---|---|---|
 | The Draw in battle | Ore only | Ore + half the units | Everything |
-| Enemy Deep units | Pre-placed only (Classic AI); scripted casts and unfolds (E8) | Pre-placed; AI roster per 6.3, `tier` at most 2 before Act II, 3 after; `casts` 1 | As in section 7; `tier` 3 from Act II; one pinnacle allowed at capitals |
+| Enemy Deep units | Pre-placed only, half of each entry (Classic AI); scripted casts and unfolds (E8) | Pre-placed; AI roster per 6.3, `tier` at most 2 before Act II, 3 after; `casts` 1 (an Easy computer's casters scripted) | As in section 7; `tier` 3 from Act II; one pinnacle allowed at capitals |
 | Enemy pinnacles | 60 % hp; no automatic Shed Thorns | Full | Full |
 | *Patience*'s repair | Full each turn | +25 % a turn | +25 % a turn |
 | Losing *Patience* | No favour cost | Favour −1 (before a Mutiny) | Favour −1 (before a Mutiny) |
@@ -1663,6 +1672,39 @@ Ship it as one release after C7 passes. Until then, the chapter card can say "Co
     The P0 rows `proving` (now turn 0: casters) and `fathom` (burrs not yet seen: 7.2's New is Burrs) were fixed.
   - **Open for the lead** (12.3): the finale opens at Act III, which `rush` reaches by turn 3, and the Charter road
     reaches The Last Draw with 4-6 unseen tags (forced wins), where 6.3's teaching test allows one.
+- **C2 review fixes (2026-12-25).** The engine and gameplay reviews' findings, each reproduced first and each with a
+  test (`TEST_PLAN.md` "Chapter 2 C2"; numbers in `BALANCE.md` 21):
+  - **A retaken system fights as its new owner's camp.** `BATTLES[X]` names its first owner's types, so a system a
+    strike gave to another power (a Board-held Gall Barrow, a Lattice-held Plumb Station) fielded entries the sim
+    skipped, and a `destroy` card played as a wipe. `battleOf(state, X, kind)` returns a system's own battle only while
+    4.3's owner holds it (Plumb Station's only for its relief), else a plain camp; the kit, goal, set piece and loan
+    all read it.
+  - **A caster scripts whenever its seat cannot cast** (6.5): an Easy computer (Plumb Station's besiegers, a Scattered
+    camp, a relief camp) never casts, and only Easy scripted, so Plumb Station never taught Rotted on Standard or
+    Hard. Scripts start at tick 20 and try every 20 ticks. A script-held caster never walks, so in a defence it waits
+    on your side of the map: 24 tiles from your start in a strike (past your towers' reach), 42 in The Last Draw (past
+    the Governor, or it shoots the Governor from the first tick).
+  - **Easy halves each placed Deep entry** (8.1; rounded up, targets and pinnacles whole).
+  - **Enemy rosters carry research** (6.3): the faction's Deep Tier keys that improve only what the seat may field,
+    within the act's tier, none on Easy (a roster replaced everything, research too).
+  - **Placements:** Strand's Habitat 18 tiles from your start towards the centre with his Riflemen at its walls and
+    the Skitters 5 tiles beyond (it was a depot inside your base); the Governor 26 tiles forward of your base in The
+    Last Draw and 20 in front of the Guard's fortress in Storm the Crown (they stood in a corner and on the map edge),
+    each first in its seat's kit so towers are placed around it (`structTile` finds bare ground; C5 moves them to the
+    Sink).
+  - **Seats:** names from `ch2/story.js` `SEATS2` (enemy by power, allies by kind, the militia by whose it is; the
+    sim prints them) and colours by side: you blue, the broods red, the First Facet pink, the Charter Guard gold as
+    enemy and as ally, other allies green then cyan. Card lines name tags and allies (`TAG_NAMES`, `allyName`).
+  - **Act III waits for the end of turn 8** (12.3 #36 (b)): two Line systems once turn 8 has ended, or the end of turn
+    11. The Last Draw needs Act III; no operation is offered while the Hearing is due. **12.3 #37 (a)**: the finale's
+    own goal is not a leftover (`campaignsim2` reports `leftover`), and the policies fight while they wait for Act
+    III. **12.3 #38**: 4.4's sentence fixed.
+  - **Smaller:** one Fields chip per type; the Storm card offers the Detachment (`full` when both Compacts fight);
+    the finale debrief beat `crown_hold` after The Last Draw; the Bells tip; `mapIntel` measures with card numbers only
+    (`verdictOf`); `campaignsim2 --jobs` at most 2; `atTile`'s floats documented (outside the sim, integer result).
+  - **Still open** (`BACKLOG.md`): the rest of #37 (charter 3 leftovers, drifter 4, rush 2); Easy's late rows; the
+    played `measure` run ends in the Well after a lost Walk; Easy's Last Draw never meets its held casters; the C4 star
+    map must compute `mapIntel` and `workshopRows` once per state change.
 
 ---
 
@@ -1745,13 +1787,14 @@ open questions.
 
 ### 12.3 Open after C2 (for the lead)
 
-The headless campaign (C2, `BALANCE.md` 21) found these. None is decided in code; C2 plays the design as written.
+The headless campaign (C2, `BALANCE.md` 21) found these. The C2 review fixes (11.6) built the recommended option of
+#36 and #38 and option (a) of #37; the rest of #37 stays open for the lead before C7.
 
 | # | Question | Options | Recommended |
 |---|---|---|---|
-| 36 | **When may a finale be fought?** Act III starts at two Line relays held, and the Hearing and the finale come with it. `cullet`, `gall`, `chalk` reaches that by turn 3: `rush` won Storm the Crown on turn 4 of a played Standard campaign; `drifter` held The Last Draw on turn 5. 7.2 plans finales for turn 11 or later | (a) numbers only, in C7 (finale strength, the act's AI tier); (b) Act III needs two Line relays **and** the end of turn 8 (the Hearing waits); (c) the finale needs a third relay or Charter Slips | **(b)**, then tune with C7. It keeps 2.4's "acts follow how far you are" for Acts I-II, keeps every road, and gives the teaching order (6.4) its turns. (a) alone cannot stop a turn-4 finale that the stand-in already wins |
-| 37 | **Teaching at the finales.** 6.3's teaching test fails a route that reaches a finale with more than one unseen tag. With forced wins the Charter road reaches The Last Draw with 4-6 unseen (`survive` plus Bells, Brambles, Burrs, sometimes Seared); the Mutiny roads with 1-3 | (a) count `survive` as the finale's own and allow one more; (b) move enemy threats onto the Charter road's battles (Brambles in Thornkin defences, Bells at Shardmere); (c) both | **(c)** after #36: a later finale already leaves fewer leftovers |
-| 38 | **4.4's cut point "Holding Gall Barrow cuts Cullet Pit off from the Rootlands"** does not hold on 4.3's lanes: Cullet Pit links Quillfen, which links Spindlewood and Amberdeep | (a) fix the sentence (only Quillfen and Gall Barrow together cut Cullet Pit off); (b) drop the Quillfen-Spindlewood lane | **(a)**, a text fix |
+| 36 | **When may a finale be fought?** Act III starts at two Line relays held, and the Hearing and the finale come with it. `cullet`, `gall`, `chalk` reaches that by turn 3: `rush` won Storm the Crown on turn 4 of a played Standard campaign; `drifter` held The Last Draw on turn 5. 7.2 plans finales for turn 11 or later | (a) numbers only, in C7 (finale strength, the act's AI tier); (b) Act III needs two Line relays **and** the end of turn 8 (the Hearing waits); (c) the finale needs a third relay or Charter Slips | **(b)**, then tune with C7. It keeps 2.4's "acts follow how far you are" for Acts I-II, keeps every road, and gives the teaching order (6.4) its turns. (a) alone cannot stop a turn-4 finale that the stand-in already wins. **Built in the C2 review fixes** (`RULES.act3From` 8; The Last Draw also needs Act III): no finale before turn 9 |
+| 37 | **Teaching at the finales.** 6.3's teaching test fails a route that reaches a finale with more than one unseen tag. With forced wins the Charter road reaches The Last Draw with 4-6 unseen (`survive` plus Bells, Brambles, Burrs, sometimes Seared); the Mutiny roads with 1-3 | (a) count `survive` as the finale's own and allow one more; (b) move enemy threats onto the Charter road's battles (Brambles in Thornkin defences, Bells at Shardmere); (c) both | **(c)** after #36: a later finale already leaves fewer leftovers. **(a) built in the C2 review fixes** (`campaignsim2` reports `leftover` without the finale's own goal; policies fight while they wait for Act III). Leftovers then (forced wins): conqueror 0, breaking 1, charter_breaking 1, measure 1-2, rush 2, charter 3, drifter 4. **Still open:** (b), or a later Act III: a road of eight battles before turn 9 cannot meet 13 tags one at a time |
+| 38 | **4.4's cut point "Holding Gall Barrow cuts Cullet Pit off from the Rootlands"** does not hold on 4.3's lanes: Cullet Pit links Quillfen, which links Spindlewood and Amberdeep | (a) fix the sentence (only Quillfen and Gall Barrow together cut Cullet Pit off); (b) drop the Quillfen-Spindlewood lane | **(a)**, a text fix. **Done** (4.4) |
 
 ---
 

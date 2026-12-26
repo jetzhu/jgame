@@ -7,12 +7,38 @@
 import { SPEAKERS } from '../story.js';
 import { SYSTEMS } from './map.js';
 
-/** {key} placeholders from `vars` (a system id under `sys` reads as its Chapter 2 name; lists join with commas). */
+/**
+ * Seat names in battle (players[].name, which the sim's own messages print, e.g. "... has been defeated"), by
+ * ch2/setup.js seatName: an enemy seat by its power (or the Proving's brood), an allied seat by its kind, the militia
+ * by whose it is (setup.js militiaOf). Plain names from the cast of 2.3; C3 may reword them.
+ */
+export const SEATS2 = {
+  enemy: { T: 'The broods', L: 'The First Facet', B: 'The Charter Guard' },
+  proving: 'The vent brood',
+  ally: { mott: 'Mott\'s station', detachment: 'Strand\'s Detachment', burl: 'Burl\'s brood', orune: 'Orune\'s host', guard: 'The Charter Guard', brood: 'The Spindlewood brood' },
+  militia: { mott: 'Mott\'s crews', hale: 'Hale\'s defectors', varga: 'Varga\'s yard crews' },
+};
+/** an allied seat's name (militia by whose it is) */
+export const allyName = (kind, from = null) => (kind === 'militia' ? SEATS2.militia[from] || SEATS2.militia.varga : SEATS2.ally[kind] || kind);
+
+/** The name of each battle tag (6.3) where a card or report shows it ({tag} in a line). */
+export const TAG_NAMES = {
+  casters: 'Field Fitters', deploy: 'Jackrigs', siege: 'Breakers', patience: 'Patience', destroy: 'Destroy the targets', survive: 'Survive',
+  guard: 'Guard', rotted: 'Rotsap', seared: 'Searing', unfold: 'Heliostats', burrs: 'Burrs', bells: 'Carillon bells', shells: 'Enemy Breakers',
+  brambles: 'Brambles', drain: 'The Rootmaw', cover: 'Covering Light',
+};
+
+/**
+ * {key} placeholders from `vars`: a system id under `sys` reads as its Chapter 2 name, a tag under `tag` as its
+ * TAG_NAMES name, allied seat kinds under `allies` as their seat names; lists join with commas.
+ */
 export function fill(text, vars = {}) {
   return String(text).replace(/\{(\w+)\}/g, (m, k) => {
     if (!(k in vars)) return m;
     const v = vars[k];
     if (k === 'sys' && SYSTEMS[v]) return SYSTEMS[v].name;
+    if (k === 'tag' && TAG_NAMES[v]) return TAG_NAMES[v];
+    if (k === 'allies' && Array.isArray(v)) return v.map((a) => (typeof a === 'string' ? allyName(a) : allyName(a.kind, a.from))).join(', ');
     return Array.isArray(v) ? v.join(', ') : String(v);
   });
 }
@@ -67,6 +93,7 @@ export const BEATS2 = {
   act3: P('varga', 'Act III: the Hearing.'),
   three: P('penn', 'Three voices on one channel.'),
   crown: P('brask', 'The Governor is down.'),
+  crown_hold: P('brask', 'The Governor held. The Sink drank its fill.'),
   sworn: P('brask', 'Sworn.'),
   plead: P('brask', 'Pleaded.'),
   mutiny: P('brask', 'Mutiny.'),
@@ -152,7 +179,7 @@ export const TAG_TIPS = {
   seared: '[C3] Shatter Tone and Flare sear.',
   unfold: '[C3] A Heliostat is weak while it unfolds.',
   burrs: '[C3] Burrs stick and slow.',
-  bells: '[C3] Carillon bells ring through shields.',
+  bells: '[C3] No infantry into the bells: a Carillon rings at ground units that come close.',
   shells: '[C3] Enemy Breakers shell your base.',
   brambles: '[C3] Sower pods grow brambles.',
   drain: '[C3] The Rootmaw drains.',
@@ -172,7 +199,7 @@ export const TEACH2 = {
 export const REASONS2 = {
   buy: { done: '[C3] Done.', hidden: '[C3] Not yet.', level3: '[C3] Level III needs the Crane Hall and Act III.', top: '[C3] At the top.', cores: '[C3] Not enough cores.', turn: '[C3] One purchase a turn.', phase: '[C3] Not now.', early: '[C3] The Workshop opens at turn 2.', unknown: '[C3] Unknown item.' },
   patience: { none: '[C3] Patience is not with you.', dock: '[C3] Patience is in dock.', hull: '[C3] Patience needs hull 50 %.', reach: '[C3] Too far from your supply.', firstFlight: '[C3] Her first flight cannot be into a new set piece.' },
-  join: { none: '[C3] The Detachment is not with you.', rest: '[C3] The Detachment is resting.', starts: '[C3] This map has no room for another force.', far: '[C3] Too far from the Detachment.' },
+  join: { none: '[C3] The Detachment is not with you.', rest: '[C3] The Detachment is resting.', starts: '[C3] This map has no room for another force.', far: '[C3] Too far from the Detachment.', full: '[C3] Two allies already fight here.' },
   compact: { signed: '[C3] Signed.', silent: '[C3] Has not spoken yet.', closed: '[C3] Closed.', sworn: '[C3] You swore to the Board.', draw: '[C3] The Draw is too deep.', trust: '[C3] Needs trust 2.', phase: '[C3] Not now.', unknown: '[C3] Unknown.' },
   hearing: { compact: '[C3] Any Compact means Mutiny.', favour: '[C3] Swear needs favour 1.', plead: '[C3] Plead is for favour 0.', unknown: '[C3] Unknown.' },
   recon: { early: '[C3] Recon opens at turn 8.', phase: '[C3] Not now.', flown: '[C3] Penn flew this turn.', grounded: '[C3] Penn is grounded.', yours: '[C3] Already yours.', reach: '[C3] Out of reach.', unknown: '[C3] Unknown.', flak: '[C3] Flak likely. Penn grounded next turn.', jam: '[C3] Jamming likely.' },

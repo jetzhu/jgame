@@ -242,12 +242,14 @@ export const BATTLES = {
   // The Hungry Walk (Spindlewood, 7.2 row 9): the Charter Guard's purge, Forge Organised, against Burl's brood
   walk: { F: 1, cmd: 1, doc: 'garrison', bank: 450, deep: [['f_breaker', 2, 6], ['f_fitter', 2, 6]], ally: 'brood', lesson: 'shells' },
   // The Beacon (Quillfen when Wren Hold fell, 7.2 row 2b): Strand's Habitat to guard, 4 Skitters at its walls
-  beacon: { guardPre: [['f_supply', 1]], units: [['t_skitter', 4]], strand: [['f_rifle', 6]], lesson: 'deploy' },
+  // (tiles from your start towards the centre: the Habitat guardAt, Strand's Riflemen strandAt, the Skitters unitsAt)
+  beacon: { guardPre: [['f_supply', 1]], guardAt: 18, units: [['t_skitter', 4]], unitsAt: 23, strand: [['f_rifle', 6]], strandAt: 17, lesson: 'deploy' },
   // The finales (7.2 rows 15a and 15b) are assembled in setup.js from these numbers
-  hold: { sec: 840, seat: { bank: 500, perFeeder: 300, cmd: 2 }, feeders: { thorn: [['t_skitter', 4], ['t_spitter', 2]], lumen: [['l_warden', 2], ['l_lancer', 1]] }, deep: { thorn: [['t_grafter', 2, 6], ['t_sower', 1, 6]], lumen: [['l_cantor', 2, 6], ['l_carillon', 1, 6]] } },
+  // governorAt: the Governor's tiles from your start (hold) or from the Guard's (storm) towards the centre (C5: the Sink)
+  hold: { sec: 840, governorAt: 26, seat: { bank: 500, perFeeder: 300, cmd: 2 }, feeders: { thorn: [['t_skitter', 4], ['t_spitter', 2]], lumen: [['l_warden', 2], ['l_lancer', 1]] }, deep: { thorn: [['t_grafter', 2, 6], ['t_sower', 1, 6]], lumen: [['l_cantor', 2, 6], ['l_carillon', 1, 6]] } },
   // Storm the Crown (7.2 row 15b): Dockbarges (1, +1 while Charter Slips is not yours), +1 Breaker per lit relay the
   // Board still holds, Jackrigs, Fitters
-  storm: { deep: [['f_dock', 1, 4], ['f_outrig', 2, 5], ['f_fitter', 2, 5]], perLit: [['f_breaker', 1, 5]], uncut: [['f_dock', 1, 4]] },
+  storm: { governorAt: 20, deep: [['f_dock', 1, 4], ['f_outrig', 2, 5], ['f_fitter', 2, 5]], perLit: [['f_breaker', 1, 5]], uncut: [['f_dock', 1, 4]] },
 };
 
 /** Allied seats (5.4, 5.5, 5.8, 7.2). level: computer level; units/pre: the seat kit; roster: its Deep Tier list. */
@@ -271,6 +273,9 @@ export const ENEMY = {
   chimePct: 20, // Lattice banks -20 % after Chapter 1's Chime Deep was taken
   raidPct: 25, // a Detachment raid: bank -25 % and one tower fewer (5.8)
   siege: { pre: ['t_supply'], units: [['t_skitter', 8]] }, // Plumb Station's besiegers
+  // a script-held caster in a defence waits this many tiles from your start towards the centre: beyond your towers' reach
+  // (they stand up to ~9 tiles out and shoot 7), and in The Last Draw beyond the Governor (BATTLES.hold.governorAt)
+  heldCasterAt: { defend: 24, hold: 42 },
 };
 
 /** Strike camps (5.10). S is the strike strength; ore = ore[0] + ore[1] * S; flux = ore / 4. */

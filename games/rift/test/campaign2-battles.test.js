@@ -1,6 +1,6 @@
 // Chapter 2 battle smoke test (docs/CHAPTER2.md 11.5 campaign2-battles): createGame on every Chapter 2 battle of the P0
-// table, step about 1,200 ticks with Easy, Normal and Hard enemy seats and the stand-in in your seat, catching AI
-// exceptions (an exception in aiThink freezes clients, ADVANCED.md 7.1); the goal state, the tagged health and the goal
+// table, step about 1,200 ticks (and 600 past its last scripted command) with Easy, Normal and Hard enemy seats and the
+// stand-in in your seat, catching AI exceptions (whole battles: campaign2-battles-full.test.js) (an exception in aiThink freezes clients, ADVANCED.md 7.1); the goal state, the tagged health and the goal
 // record stay integer-only (the determinism walker's rule).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -10,6 +10,8 @@ import { ROWS, rowBattle } from '../scripts/campaignsim2.mjs';
 import { fixtureState2, buildBattle } from '../src/campaign/ch2/setup.js';
 
 const TICKS = 1200;
+/** a battle runs at least TICKS, and 600 ticks past its last scripted command (Chalk Sound's Heliostat unfolds at 6000) */
+const ticksOf = (setup) => Math.max(TICKS, ...(setup.scenario.cmds || []).map(([t]) => t + 600));
 
 /** paths of numbers that are not integers (and of NaN or Infinity) in a plain value */
 function floats(v, path = '$', out = []) {
@@ -43,7 +45,8 @@ function stepAll(id, setup, ai) {
   assert.equal(g.scenarioSkipped, 0, id);
   const seen = new Set();
   try {
-    while (g.tick < TICKS && !g.over) { step(g); eventTags(g, g.events, 0, seen); }
+    const end = ticksOf(setup);
+    while (g.tick < end && !g.over) { step(g); eventTags(g, g.events, 0, seen); }
   } catch (e) {
     assert.fail(`${id} (${ai}): exception at tick ${g.tick}: ${e.stack}`);
   }
@@ -70,7 +73,7 @@ for (const ai of ['easy', 'normal', 'hard']) {
 }
 
 for (const ai of ['easy', 'normal', 'hard']) {
-  test(`every P0 battle runs ${TICKS} ticks with ${ai} enemy seats`, () => {
+  test(`every P0 battle runs ${TICKS} ticks (and past its scripts) with ${ai} enemy seats`, () => {
     for (const row of ROWS) {
       const { setup } = rowBattle(row, { level: ai === 'easy' ? 'easy' : ai === 'hard' ? 'hard' : 'standard', seed: 3 });
       const s = structuredClone(setup);
@@ -81,7 +84,8 @@ for (const ai of ['easy', 'normal', 'hard']) {
       assert.equal(g.scenarioSkipped, 0, row.id);
       const seen = new Set();
       try {
-        while (g.tick < TICKS && !g.over) { step(g); eventTags(g, g.events, 0, seen); }
+        const end = ticksOf(setup);
+        while (g.tick < end && !g.over) { step(g); eventTags(g, g.events, 0, seen); }
       } catch (e) {
         assert.fail(`${row.id} (${ai}): exception at tick ${g.tick}: ${e.stack}`);
       }
@@ -93,3 +97,4 @@ for (const ai of ['easy', 'normal', 'hard']) {
     }
   });
 }
+

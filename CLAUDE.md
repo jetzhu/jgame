@@ -200,8 +200,9 @@ systemd unit, a `services.txt` line with a health URL, a Caddy `handle_path` rou
   `ch2/setup.js` `buildBattle` is the single source of every Chapter 2 battle's numbers (one modifier list, card and
   setup; `setup.tech = 'deep'` and `scenario.noGov` on every one). Rules and setup emit ids only; every id (beats,
   card and status lines, reasons, epilogue flags) needs its entry in `ch2/story.js` (`campaign2-flow` checks).
-  Headless play and tuning: `scripts/campaignsim2.mjs` (`battles`, `policy`, `--forced`; `--jobs 2` at most); never
-  touch `campaignsim.mjs`, whose Chapter 1 numbers stay as recorded.
+  A system's own battle (`map.js` `BATTLES[X]`) applies only while its first owner holds it (`setup.js` `battleOf`);
+  seat names come from `ch2/story.js` `SEATS2`. Headless play and tuning: `scripts/campaignsim2.mjs` (`battles`,
+  `policy`, `--forced`; `--jobs 2` at most); never touch `campaignsim.mjs`, whose Chapter 1 numbers stay as recorded.
 - `#debug` in the URL exposes `window.__rift` (`gallery(scene)` shows fixed art scenes). `npm run e2e` is a
   headless-Chrome smoke test, not run in CI. `npm run shots <dir>` screenshots the gallery and prints renderer time.
   Compare before and after any art change.

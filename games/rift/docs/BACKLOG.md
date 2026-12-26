@@ -36,29 +36,46 @@ Open points from M0-M7, H1 and A1-A4:
   event, also ones in the fog or aimed at a far ally (filter by the seat's team or vision); target units on the
   minimap show only while seen (last-seen positions would be nicer). Settled in C2: Chapter 2 battles set `noGov`
   (Base Autonomy off), and `campaign2-setup` asserts that only Easy seats carry `noAutoCast`.
-- **Chapter 2 after C2** (`CHAPTER2.md` 11.6, `BALANCE.md` 21; first numbers only, tuning is C7):
-  - **the campaign is too short:** `rush` reaches the Crown at turn 4 (two Line relays by turn 3 bring Act III and
-    the Hearing) and **won Storm the Crown there in a played Standard campaign**; the other policies finish in 5-18
-    turns, mostly without a defeat (`BALANCE.md` 21). A decision for the lead, `CHAPTER2.md` 12.3 #36 (recommended:
-    Act III needs two Line relays and the end of turn 8), then C7's finale strength;
-  - **teaching at the finales:** the Charter road reaches The Last Draw with 4-6 unseen tags (12.3 #37), where the
-    C3 teaching test allows one;
-  - **cores earned** are below 8.3's targets on both roads (Charter 9, Measure 6, forced wins), and every policy
-    buys Jackrigs first (one buying order for all policies): C7's policy work;
-  - marks are more than one band off the stand-in on several rows of the P0 table (Hushwater, Fathom Weir, Mirror
-    Flats, the Hungry Walk, the defence; the strength refit of 8.3 with roster terms);
+- **Chapter 2 after C2** (`CHAPTER2.md` 11.6, `BALANCE.md` 21; first numbers only, tuning is C7). Settled by the C2
+  review fixes: Act III waits for the end of turn 8 (12.3 #36 (b)), so no finale comes before turn 9; Plumb Station
+  teaches Rotted on every level; retaken systems fight as their new owner's camp; seat names and colours; the Beacon's
+  Habitat and both Governors placed with `at`; enemy rosters carry their research; the 4.4 cut-point text (#38).
+  - **teaching at the finales** (12.3 #37): with the finale's own goal not counted (#37 (a)) and the policies
+    fighting while they wait for Act III, the leftover tags at the finale are conqueror 0, breaking 1,
+    charter_breaking 1, measure 1-2, rush 2, charter 3, drifter 4 (forced wins). A road of 8 battles before turn 9
+    cannot meet 13 tags one at a time: the remaining levers are #37 (b) (threats moved onto the Charter road's
+    battles) or a later Act III, the lead's call before C7;
+  - **Easy is barely easier than Standard in the late rows** even with each placed entry halved on Easy: the stand-in
+    still loses Mirror Flats, Charter Slips and Storm the Crown on Easy (`BALANCE.md` 21). First rows for C7's Easy
+    pass;
+  - **Hard uses mostly Normal computers** (Hard-level seats only at Apex Command: Amberdeep, the Crown), and Standard
+    and Hard rosters differ only by Weapons and Armor III: Hard's AI difference is small (C7, review note);
+  - **a script-held caster is often not met**: it never walks, so in a defence it waits on your side of the map (24
+    tiles out in a strike), where a long-range unit (*Patience*'s cannon) or an army walking onto it can kill it
+    before an enemy comes within 7 tiles (1 of 3 Easy defence games met Rotted). In The Last Draw it must wait 42
+    tiles out, past the Governor (nearer, it walks up and shoots the Governor), where a defending player never meets
+    it (0 of 3 Easy games). A "walk with the army, then cast" script order would need a sim change; or leave held
+    casters out of a defence's Fields chips and tips (C3/C4);
+  - **star-map views are not cheap** (engine review): `mapIntel` builds a card per enemy system within two lanes (now
+    card numbers only, `verdictOf`: about half the old cost, 4.9 to 2.5 ms on a turn-8 fixture here) and
+    `workshopRows` two verdicts per item and battle (about 8 ms). The C4 star map must compute them once per state
+    change (memoised on the state), never per frame or hover;
+  - **cores earned** are below 8.3's targets on both roads, and every policy buys Jackrigs first (one buying order for
+    all policies): C7's policy work;
+  - marks are more than one band off the stand-in on several rows of the P0 table (the strength refit of 8.3 with
+    roster terms; enemy research is not in `strength()`);
   - *Patience* dies in most battles she flies on Standard (the stand-in sends her in with the first attack); her risk
     line and the stand-in's use of her want a look before the hull bands are tuned;
   - the Detachment's position is simplified to the system you gained last (5.8 has a token you move; Join needs the
     target next to it); the Take and Raid bands come from `buildBattle` with the militia kit;
   - the magazine refit gives +200 flux (the Dockbarge has no energy to fill);
-  - the `crown` map is Four Winds until C5 (Shardmere shares it);
+  - the `crown` map is Four Winds until C5 (Shardmere shares it); C5 moves the Governors to the Sink;
   - `campaignsim2` has no `odds`, cache, `--emit` or `LEVEL_DOC` yet (C7), and its stand-in does not use Recon or
     the Detachment beyond a Take;
   - all Chapter 2 text is a `[C3]` placeholder in `ch2/story.js` (C3), including the reasons under disabled
-    buttons (`REASONS2`), the newcomer sentences (`TEACH2`), the epilogue panels and hook (`EPILOGUE2`, `HOOK2`);
-  - the Workshop sheet's six-row cap (10.4) is the C4 sheet's: from Act II up to nine items show (done rows fold);
-  - 4.4's cut-point sentence for Gall Barrow does not match the lanes (12.3 #38, a text fix).
+    buttons (`REASONS2`), the newcomer sentences (`TEACH2`), the epilogue panels and hook (`EPILOGUE2`, `HOOK2`); the
+    seat names (`SEATS2`) and tag names (`TAG_NAMES`) are plain names C3 may reword;
+  - the Workshop sheet's six-row cap (10.4) is the C4 sheet's: from Act II up to nine items show (done rows fold).
 
 - **H1: computers never lie low** (`AUTOMATION.md` 4.5, first version, to keep balance measurement clean). Normal
   and Hard lying low (an ambush picket on the lane before an attack, a Lumen Lancer line resting its shields) is the

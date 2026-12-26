@@ -35,7 +35,7 @@ export const RULES = {
   foughtTicks: 6 * 60 * 20, reliefStreak: 2,
   drawPips: 8, maxDraw: 4,
   thornFrom: 4, latticeEvery: 3, barrageEvery: 2, maxStrike: 3,
-  plumbDeadline: 6, act1End: 6, act2End: 11, patienceBy: 8,
+  plumbDeadline: 6, act1End: 6, act3From: 8, act2End: 11, patienceBy: 8,
   workshopFrom: 2, requestsFrom: 3, detachFrom: 7, reconFrom: 8, reconReach: 2,
   trustMin: -1, trustMax: 2, compactTrust: 2, pactFacetTrust: 1, compactDraw: 3,
   breaking: { mutiny: 3, charter: 4 }, measureDraw: 3,
@@ -51,7 +51,8 @@ export const RULES = {
 // names no id for it, so it sits after the voices' own beats.
 export const REPORT_BEATS = ['ring', 'mott_call', 'column', 'draw', 'burl', 'patience', 'recon', 'orune', 'ilun_truth', 'listening', 'hearing_preview', 'desperate', 'plumb_fallen'];
 /** Debrief beats in the order they play (2.6). */
-export const DEBRIEF_BEATS = ['drinking2', 'strand_found', 'act2', 'logs', 'logs_signed', 'six_mouths', 'hale_review', 'act3', 'three', 'crown'];
+// `crown` follows Storm the Crown (the Governor falls), `crown_hold` The Last Draw (it held)
+export const DEBRIEF_BEATS = ['drinking2', 'strand_found', 'act2', 'logs', 'logs_signed', 'six_mouths', 'hale_review', 'act3', 'three', 'crown', 'crown_hold'];
 /** The beat that introduces each header element and each rule a status line may name (6.4). */
 export const TEACH = { workshop: 'ring', requests: 'mott_call', strike: 'ring', draw: 'draw', voices: 'burl', recon: 'recon', patience: 'patience' };
 /** Chapter 1's ideas a newcomer (no recorded Chapter 1, 3.3) gets one extra sentence for, the first time a report uses
@@ -116,6 +117,7 @@ const hasCompact = (s) => s.voices.burl.compact || s.voices.orune.compact;
  */
 export function legalOps(state) {
   if (state.phase === 'proving' || state.phase === 'decision' || state.phase === 'done') return [];
+  if (state.flags.hearingDue) return []; // the Hearing comes first (checkOp refuses every operation until it is answered)
   const sup = supplied(state);
   const relief = !!reliefOffer(state);
   const can = (op, sys) => {
@@ -152,7 +154,7 @@ export function legalOps(state) {
     defended.add(k.tgt);
     ops.push({ op: 'defend', sys: k.tgt, can: can('defend', k.tgt) });
   }
-  if (state.board === 'charter' && LINE.some((id) => holds(state, sup, id))) ops.push({ op: 'hold', sys: 'crown', can: can('hold', 'crown') });
+  if (state.board === 'charter' && state.flags.act >= 3 && LINE.some((id) => holds(state, sup, id))) ops.push({ op: 'hold', sys: 'crown', can: can('hold', 'crown') });
   for (const id of SYSTEM_IDS) if (id !== CAPITALS.P && holds(state, sup, id) && state.sys[id].gar < RULES.maxGar) ops.push({ op: 'fortify', sys: id });
   ops.push({ op: 'standby' });
   return ops;
@@ -842,14 +844,19 @@ function joinPatience(s, events) {
   events.push({ k: 'patience', joined: true });
 }
 
-/** Act changes (2.4): Act II at the first Line system held (or the end of turn 6), Act III at two (or turn 11). */
+/**
+ * Act changes (2.4): Act II at the first Line system held (or the end of turn 6); Act III, and with it the Hearing and
+ * the finales, at two Line systems held once turn 8 has ended (12.3 #36, option (b): a rush reached two relays by turn
+ * 3 and won Storm the Crown on turn 4), or at the end of turn 11.
+ */
 function acts(s, events, endOfTurn = false) {
   const beats = [];
   const line = LINE.filter((id) => s.sys[id].owner === 'P').length;
   if (s.flags.act < 2 && (line >= 1 || (endOfTurn && s.turn >= RULES.act1End))) {
     s.flags.act = 2; s.flags.act2Turn = s.turn; beats.push('act2'); dispatch(s, 2, events); events.push({ k: 'act', act: 2 });
   }
-  if (s.flags.act < 3 && (line >= 2 || (endOfTurn && s.turn >= RULES.act2End))) {
+  const late = s.turn > RULES.act3From || (endOfTurn && s.turn >= RULES.act3From);
+  if (s.flags.act < 3 && ((line >= 2 && late) || (endOfTurn && s.turn >= RULES.act2End))) {
     s.flags.act = 3; s.flags.act3Turn = s.turn; beats.push('act3'); dispatch(s, 3, events); events.push({ k: 'act', act: 3 });
     if (s.board === 'board') s.flags.hearingDue = true;
   }
@@ -936,7 +943,7 @@ export function applyResult(state, result) {
       s.flags.strandFell = !!(b.join && st && st.n > 0 && st.alive === 0);
       if (b.kind === 'storm') { s.sys.crown = { ...s.sys.crown, owner: 'P', gar: 0 }; s.flags.stormed = true; }
       s.flags.finale = b.kind;
-      beats.push('crown');
+      beats.push(b.kind === 'storm' ? 'crown' : 'crown_hold');
       s.phase = 'decision';
       s.record.finalTurn = s.turn;
     }
@@ -1307,7 +1314,7 @@ function measureOp(state, id) {
 /** The strength the map shows for an enemy (or besieged) system. */
 export function enemyStrength(state, id) {
   const m = measureOp(state, id);
-  return m ? buildBattle(m.state, m.op).card.them.strength : null;
+  return m ? verdictOf(m.state, m.op).them : null; // card numbers only: no lines or toggles (each toggle is a battle build)
 }
 function enemyFields(state, id) {
   const m = measureOp(state, id);

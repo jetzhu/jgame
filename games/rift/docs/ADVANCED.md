@@ -1990,7 +1990,10 @@ host that is several hours per run. Budget 2-4 runs per content milestone.
   are byte-identical to `3b1fb2d`. Chapter 2 is not yet visible to players (C4). The completeness pass made every
   Easy enemy seat Classic (`tier 1`, `casts 0`, `noAutoCast`, as decision 12 and `CHAPTER2.md` 6.5 say) and left
   three questions for the lead (`CHAPTER2.md` 12.3: when a finale may be fought, teaching at the finales, a cut-point
-  sentence).
+  sentence). The review fixes built the recommended answers to the first and third (Act III waits for the end of turn
+  8) and part of the second, and fixed retaken systems, Plumb Station's Rotted on every level, Easy's placed units,
+  enemy research in the rosters, the Beacon's and the Governors' placements, and seat names and colours; the gates
+  stay byte-identical.
 - **The Deep Tier plan is complete apart from Chapter 2** of the campaign (`docs/CHAPTER2.md`, which replaces M8).
   Optional later work stays in the last row of the table and `BACKLOG.md`.
 

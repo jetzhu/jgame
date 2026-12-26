@@ -10,7 +10,7 @@
 // Base Autonomy is off in every Chapter 2 battle (scenario.noGov, as in Chapter 1): auto.js and gov.js may adopt and
 // move a unit of your seat, and a tagged unit (Patience, a guard, a loan) must stay where the battle put it (C2
 // decision, CHAPTER2.md 11.6).
-import { TYPES, FACTIONS, COLORS, MAX_SUPPLY, START_ORE } from '../../sim/data.js';
+import { TYPES, FACTIONS, COLORS, MAX_SUPPLY, START_ORE, UPGRADES } from '../../sim/data.js';
 import { MAP_INFO, getMap } from '../../sim/maps.js';
 import { newAi } from '../../sim/ai.js';
 import { battleSeed, reduce, seatKit, clock, round50 } from '../setup.js';
@@ -20,6 +20,7 @@ import {
   TYPE_TAG, TYPE_NEEDS, FREE_DEEP, PINNACLE, STANDIN, STRENGTH, THREAT, OWN_TAGS, mapOf, levelOf,
 } from './map.js';
 import { OVERRIDES, overrideKey } from './overrides.js';
+import { SEATS2, allyName } from './story.js';
 
 export { clock, round50, battleSeed };
 
@@ -29,6 +30,12 @@ const cost = (t) => (TYPES[t] && TYPES[t].cost ? TYPES[t].cost.ore + TYPES[t].co
 const times = (units, k) => units.map(([t, n, o]) => (o === undefined ? [t, n * k] : [t, n * k, o]));
 const copy = (units) => units.map((u) => u.slice());
 const preType = (p) => (Array.isArray(p) ? p[0] : p);
+/**
+ * Seat colours by side and power (12.1 risk 5; review fix C2: they followed the seat number, so a second enemy took
+ * Chapter 1's green ally colour): you blue; the broods red, the First Facet pink, the Board's Charter Guard gold as an
+ * enemy and as an ally; other allies green, then cyan. No enemy ever wears an ally colour (campaign2-setup).
+ */
+export const SEAT_COLOR = { you: COLORS[0], T: COLORS[1], L: COLORS[6], B: COLORS[3], allies: [COLORS[2], COLORS[7]] };
 /** the kinds of battle buildBattle makes */
 export const KINDS = ['proving', 'assault', 'beacon', 'relieve', 'walk', 'defend', 'hold', 'storm'];
 export const FINALES = ['hold', 'storm'];
@@ -148,6 +155,21 @@ const drawOf = (state) => (state.draw && state.draw.level) | 0;
 /** the Draw's units in battle by difficulty (8.1): Easy none, Standard half (rounded down), Hard all */
 const drawUnits = (DL, n) => (DL.draw === 'all' ? n : DL.draw === 'half' ? Math.floor(n / 2) : 0);
 
+/**
+ * A system's own battle (ch2/map.js BATTLES) while it is still held by the power it belongs to (4.3's owner), else
+ * `{}`: a plain camp. BATTLES[X] names that power's types (its targets, structures, Deep units and scripts), so a system
+ * a strike gave to another power (rules.js loseSystem) fights as that power's camp, with a wipe goal, no set piece and
+ * no loan (review fix C2: a retaken Gall Barrow fielded Thornkin entries in a Board seat, which the sim skipped).
+ * Plumb Station's battle is its relief only.
+ */
+export function battleOf(state, X, kind) {
+  if (kind === 'walk') return BATTLES.walk;
+  if (kind === 'beacon') return BATTLES.quill;
+  if (kind === 'storm' || !BATTLES[X]) return {};
+  if (X === 'plumb') return kind === 'relieve' ? BATTLES.plumb : {};
+  return state.sys[X].owner === SYSTEMS[X].owner ? BATTLES[X] : {};
+}
+
 /** Is The Beacon the battle at Quillfen (2.2, 7.3): Wren Hold fell, Strand is not yet found, and it was lost less than twice. */
 export const beaconDue = (state) => state.legacy && state.legacy.wren === 'fallen' && state.flags.beacon === 'lost' && state.sys.quill.owner === 'T';
 
@@ -186,13 +208,52 @@ export function supportOf(state, X, sup, kind) {
   return { support, from, corridor };
 }
 
-/** a tile `d` tiles from start slot `slot` of `mapId` towards the map centre (E7 `at`) */
+/**
+ * A tile `d` tiles from start slot `slot` of `mapId` towards the map centre (E7 `at`). This runs outside the sim, once
+ * per battle build: Math.sqrt, the division and Math.round are IEEE-exact and give the same integers on every machine,
+ * and only the integer tile reaches the setup (never move this into src/sim, which is integer-only).
+ */
 export function atTile(mapId, slot, d) {
   const m = getMap(mapId);
   const s = m.starts[slot];
   const dx = m.w / 2 - s.x, dy = m.h / 2 - s.y;
   const len = Math.sqrt(dx * dx + dy * dy) || 1;
   return [Math.round(s.x + (dx * d) / len), Math.round(s.y + (dy * d) / len)];
+}
+
+const spots = new Map();
+/**
+ * The top-left tile of a `type` structure placed `d` tiles from start slot `slot` towards the centre (a `{ at }` pre
+ * entry, E7): the nearest tile, in rings around atTile, where its footprint and a 1-tile margin are bare ground inside
+ * the border, 3 tiles clear of every ore field and vent and 6 tiles clear of every base site. The sim's canPlace also
+ * checks the structures and units placed before it; campaign2-setup pins scenarioSkipped == 0 for every battle.
+ */
+export function structTile(mapId, slot, d, type) {
+  const key = `${mapId}|${slot}|${d}|${type}`;
+  if (spots.has(key)) return spots.get(key).slice();
+  const m = getMap(mapId);
+  const [w, h] = TYPES[type].size;
+  const [cx, cy] = atTile(mapId, slot, d);
+  const res = [];
+  for (const b of m.bases) for (const r of [...b.ore, ...b.vents]) res.push(r);
+  const ok = (tx, ty) => {
+    if (tx < 2 || ty < 2 || tx + w > m.w - 2 || ty + h > m.h - 2) return false;
+    for (let y = ty - 1; y < ty + h + 1; y++) for (let x = tx - 1; x < tx + w + 1; x++) if (m.tiles[y * m.w + x] !== 0) return false;
+    for (const r of res) if (r.x >= tx - 3 && r.x < tx + w + 3 && r.y >= ty - 3 && r.y < ty + h + 3) return false;
+    for (const b of m.bases) if (Math.abs(b.x - (tx + (w >> 1))) < 6 && Math.abs(b.y - (ty + (h >> 1))) < 6) return false;
+    return true;
+  };
+  let at = null;
+  const x0 = cx - (w >> 1), y0 = cy - (h >> 1);
+  for (let r = 0; r <= 10 && !at; r++) {
+    for (let dy = -r; dy <= r && !at; dy++) for (let dx = -r; dx <= r && !at; dx++) {
+      if (Math.max(Math.abs(dx), Math.abs(dy)) !== r) continue;
+      if (ok(x0 + dx, y0 + dy)) at = [x0 + dx, y0 + dy];
+    }
+  }
+  if (!at) throw new Error(`structTile: no room for ${type} on ${mapId}`);
+  spots.set(key, at);
+  return at.slice();
 }
 
 // ---------------------------------------------------------------- the enemy seats (5.2, 5.10, 5.11, 7.2)
@@ -206,7 +267,7 @@ function enemySpecs(state, ctx) {
   if (kind === 'proving') return [{ power: 'T', faction: 'thorn', F: null, cmd: 0, doc: 'garrison', proving: true, deep: [], name: 'proving' }];
   if (kind === 'defend') return [strikeSpec(state, ctx)];
   if (kind === 'hold') return ['T', 'L'].map((power) => holdSpec(state, ctx, power));
-  const B = kind === 'walk' ? BATTLES.walk : kind === 'beacon' ? BATTLES.quill : kind === 'storm' ? {} : BATTLES[X] || {};
+  const B = battleOf(state, X, kind);
   const besieged = kind === 'relieve';
   const power = kind === 'walk' || kind === 'storm' ? 'B' : besieged ? 'T' : state.sys[X].owner;
   const faction = POWER_FACTION[power];
@@ -274,7 +335,7 @@ function ownOffers(state, ctx) {
     const W = WORKSHOP[item];
     if (bought(state, item) && !seen.has(W.tag)) out.push({ tag: W.tag, src: 'pair', item, units: [[W.roster[W.roster.length - 1], KIT.pair]] });
   }
-  const B = ctx.kind === 'assault' || ctx.kind === 'beacon' ? (ctx.kind === 'beacon' ? BATTLES.beacon : BATTLES[ctx.X]) : null;
+  const B = ctx.kind === 'beacon' ? BATTLES.beacon : ctx.kind === 'assault' ? battleOf(state, ctx.X, ctx.kind) : null;
   const loanItem = B && B.loan === 'jackrigs' ? 'jackrigs' : B && B.loan === 'breakers' ? 'crane' : ctx.kind === 'beacon' ? 'jackrigs' : null;
   if (loanItem && !bought(state, loanItem)) out.push({ tag: WORKSHOP[loanItem].tag, src: 'loan', item: loanItem, units: copy(KIT.loans[loanItem === 'crane' ? 'breakers' : 'jackrigs']) });
   return out;
@@ -324,8 +385,12 @@ function rosterCandidates(state, ctx, spec) {
   return out;
 }
 
-/** An enemy seat's roster (E9): the Deep types whose mechanic is seen or admitted (or that teach none), their tier-3
- *  structures, and Weapons and Armor III on Hard from Act II. */
+/**
+ * An enemy seat's roster (E9): the Deep types whose mechanic is seen or admitted (or that teach none), their tier-3
+ * structures, the faction's Deep Tier research that improves only what the seat may field (review fix C2: a roster
+ * replaces everything, so without these keys every Chapter 2 enemy was weaker than its Deep Tier skirmish self), and
+ * Weapons and Armor III on Hard from Act II.
+ */
 function enemyRoster(state, ctx, spec, th) {
   const out = [];
   for (const t of rosterCandidates(state, ctx, spec)) {
@@ -333,9 +398,34 @@ function enemyRoster(state, ctx, spec, th) {
     out.push(t);
     for (const s of TYPE_NEEDS[t] || []) if (!out.includes(s)) out.push(s);
   }
+  if (!ctx.easy) for (const id of researchFor(spec.faction, ctx.tier, out)) out.push(id);
   if (ctx.lvl === 'hard' && ctx.act >= 2) out.push('w3', 'a3');
   return out;
 }
+
+/**
+ * The faction's Deep Tier research keys (not Weapons and Armor III) a roster allows, in UPGRADES order: within the act's
+ * tier (a key without one is tier 2), done at and requiring Classic structures or ones in the roster, and improving only
+ * Classic types or types in the roster (a zone key, its unit's; a faction-wide key, always).
+ */
+export function researchFor(faction, tier, roster) {
+  const have = (t) => !TYPES[t] || !TYPES[t].deep || roster.includes(t);
+  const out = [];
+  for (const [id, U] of Object.entries(UPGRADES)) {
+    if (!U.deep || U.faction !== faction || (U.tier || 2) > tier) continue;
+    if (!have(U.at) || !U.req.every(have)) continue;
+    const e = U.effect || {};
+    if (e.types && !e.types.every(have)) continue;
+    if (e.zone && !have(ZONE_UNIT[e.zone])) continue;
+    out.push(id);
+  }
+  return out;
+}
+/** the unit whose zone a research key improves */
+const ZONE_UNIT = { bramble: 't_sower' };
+
+/** the pre-placed casters a script makes cast when their seat cannot (E8): the tag that names them and the spell */
+const CAST_OF = { t_grafter: { tag: 'cast_rotsap', ab: 'rotsap' }, l_cantor: { tag: 'cast_shatter', ab: 'shatter' } };
 
 /** a Deep unit not taught yet, as Classic stand-ins of about the same cost (6.3); options (tag, at, hp) are kept */
 function standIn(faction, t, n, o) {
@@ -359,19 +449,36 @@ function enemyMods(state, ctx, spec, seat, slot, th, mods) {
   const draw = drawOf(state);
   const tune = [];
   const at = (d) => atTile(ctx.mapId, slot, d);
-  const put = (src, units) => { if (units.length) mods.push({ seat, src, units }); };
+  const put = (src, units, extra = null) => { if (units.length) mods.push({ seat, src, units, ...extra }); };
+  // The seat's computer level, known before its kit: an Easy computer (Easy's Command shift, a Scattered camp, a relief
+  // camp, Plumb Station's besiegers) plays tier 1 and never casts (ai.js), so its pre-placed casters cast by script
+  // (E8) on every level, not only on Easy (review fix C2: Plumb Station never taught Rotted on Standard or Hard)
+  const cmdNow = shift(spec.proving ? 0 : spec.cmd);
+  const levelNow = spec.proving ? 'easy' : spec.camp ? (cmdNow === 0 ? COMMANDS[0].level : STRIKE_CAMP[fac].level) : COMMANDS[cmdNow].level;
+  const scripted = ctx.easy || levelNow === 'easy';
+  info.scripted = scripted;
   const deepEntry = (src, [t, n, where, o]) => {
     let opts = { ...(o || {}) };
     if (where !== undefined && where !== null) opts.at = at(where);
     if (DL.pinnHp && TYPES[t].tags.includes('capital')) opts.hp = Math.min(opts.hp || 100, DL.pinnHp);
-    if (ctx.easy && (t === 't_grafter' || t === 'l_cantor') && !opts.tag) opts.tag = t === 't_grafter' ? 'cast_rotsap' : 'cast_shatter';
-    if (!th.allowed(TYPE_TAG[t])) {
+    const allowed = th.allowed(TYPE_TAG[t]);
+    if (scripted && allowed && CAST_OF[t] && !opts.tag) {
+      opts.tag = CAST_OF[t].tag;
+      // a script owns the unit (game.held), so it never walks: in a defence it waits on your side of the map, where
+      // the attack comes, or a defending player would never meet it (review note C2)
+      // (The Last Draw: past the Governor, so they do not stand at its walls and shoot it from the first tick)
+      if (ctx.kind === 'defend' || ctx.kind === 'hold') opts.at = atTile(ctx.mapId, ctx.table.you, ENEMY.heldCasterAt[ctx.kind]);
+    }
+    // Easy (8.1): half of each placed Deep entry (rounded up, so every teaching unit stays); targets and pinnacles whole
+    let extra = null;
+    if (ctx.easy && n > 1 && opts.tag !== 'target' && !TYPES[t].tags.includes('capital')) { extra = { easy: n }; n = Math.ceil(n / 2); }
+    if (!allowed) {
       info.swapped.push(t);
-      put(src, [standIn(fac, t, n, opts)]);
+      put(src, [standIn(fac, t, n, opts)], extra);
       return;
     }
     info.deep.push([t, n]);
-    put(src, [Object.keys(opts).length ? [t, n, opts] : [t, n]]);
+    put(src, [Object.keys(opts).length ? [t, n, opts] : [t, n]], extra);
   };
 
   if (spec.proving) {
@@ -430,7 +537,7 @@ function enemyMods(state, ctx, spec, seat, slot, th, mods) {
       mods.push({ seat, src: 'target', drop, pre: tagged });
     }
     if (spec.pre.length) mods.push({ seat, src: 'battle', pre: spec.pre.slice() });
-    if (spec.units.length) mods.push({ seat, src: 'battle', units: ctx.kind === 'beacon' ? spec.units.map(([t, n]) => [t, n, { at: atTile(ctx.mapId, ctx.table.you, 9) }]) : copy(spec.units) });
+    if (spec.units.length) mods.push({ seat, src: 'battle', units: ctx.kind === 'beacon' ? spec.units.map(([t, n]) => [t, n, { at: atTile(ctx.mapId, ctx.table.you, BATTLES.beacon.unitsAt) }]) : copy(spec.units) });
     if (raid && ctx.kind === 'assault') {
       const tower = FACTIONS[fac].tower;
       if (reduce(mods, seat).pre.includes(tower)) mods.push({ seat, src: 'raid', drop: [tower] });
@@ -562,6 +669,15 @@ function yourMods(state, ctx, sp, own, th, mods) {
     supplyRule(mods, 0, 'forge');
     return out;
   }
+  // The Beacon (7.2 row 2b): Strand's Habitat out towards the centre, his Riflemen at its walls (review fix C2: without
+  // `at` it was a depot inside your own base); The Last Draw: the Governor forward of your base, where both enemy seats
+  // come for it (review fix C2: it stood in the map corner behind your base). First in the kit, so the structures placed
+  // around the base and the towers placed in front of it never take their tiles.
+  if (kind === 'beacon') {
+    const B = BATTLES.beacon;
+    mods.push({ seat: 0, src: 'strand', pre: B.guardPre.map(([t]) => [t, { tag: 'guard', at: structTile(ctx.mapId, ctx.table.you, B.guardAt, t) }]), units: B.strand.map(([t, n]) => [t, n, { at: atTile(ctx.mapId, ctx.table.you, B.strandAt) }]) });
+  }
+  if (kind === 'hold') mods.push({ seat: 0, src: 'governor', pre: [['x_governor', { tag: 'guard', at: structTile(ctx.mapId, ctx.table.you, BATTLES.hold.governorAt, 'x_governor') }]] });
   mods.push({ seat: 0, src: 'base', ore: KIT.baseOre, workers: KIT.workers });
   if (sp.support) mods.push({ seat: 0, src: 'support', n: sp.support, from: sp.from, corridor: sp.corridor, ore: KIT.perSupport * sp.support });
   if (!(state.legacy && state.legacy.ending === 'closing')) { out.sites.push('mooring'); mods.push({ seat: 0, src: 'mooring', flux: SITES.mooring.flux }); }
@@ -608,8 +724,6 @@ function yourMods(state, ctx, sp, own, th, mods) {
       mods.push({ seat: 0, src: 'refit', refit: r, ...(R.workers ? { workers: R.workers } : {}), ...(R.flux ? { flux: R.flux } : {}), ...(R.units ? { units: copy(R.units) } : {}) });
     }
   }
-  if (kind === 'beacon') mods.push({ seat: 0, src: 'strand', pre: BATTLES.beacon.guardPre.map(([t]) => [t, { tag: 'guard' }]), units: copy(BATTLES.beacon.strand) });
-  if (kind === 'hold') mods.push({ seat: 0, src: 'governor', pre: [['x_governor', { tag: 'guard' }]] });
   const up = { w: state.up.w | 0, a: state.up.a | 0 };
   if (up.w || up.a) mods.push({ seat: 0, src: 'up', up });
   supplyRule(mods, 0, 'forge');
@@ -695,7 +809,7 @@ function assemble(state, op) {
   const sup = supplied(state);
   const act = Math.max(1, Math.min(3, (state.flags && state.flags.act) | 0 || 1));
   const tier = AI_DEEP[lvl] ? AI_DEEP[lvl].tier[act] : 1;
-  const lesson = kind === 'proving' ? 'casters' : kind === 'beacon' ? BATTLES.beacon.lesson : kind === 'walk' ? BATTLES.walk.lesson : (kind === 'assault' || kind === 'relieve') && BATTLES[X] ? BATTLES[X].lesson || null : null;
+  const lesson = kind === 'proving' ? 'casters' : kind === 'beacon' ? BATTLES.beacon.lesson : kind === 'walk' ? BATTLES.walk.lesson : kind === 'assault' || kind === 'relieve' ? battleOf(state, X, kind).lesson || null : null;
   const ctx = { state, op, kind, X, lvl, DL, mapId, starts, table, sup, act, tier, lesson, seen: seenTags(state), finale: FINALES.includes(kind), easy: lvl === 'easy' };
   const sp = supportOf(state, X, sup, kind);
   const specs = enemySpecs(state, ctx);
@@ -707,6 +821,10 @@ function assemble(state, op) {
   const allies = op.detach ? [] : alliesOf(state, ctx);
   // seats: you, the enemy (and the second enemy of The Last Draw), then the allies
   const slots = { 0: table.you };
+  // Storm the Crown: the Governor in front of the Guard's fortress, between the bases (review fix C2: it stood on the map
+  // edge behind the enemy base); first in the seat's kit, so its towers are placed around it. On the `crown` map (C5)
+  // it moves to the Sink.
+  if (kind === 'storm') mods.push({ seat: 1, src: 'governor', pre: [['x_governor', { tag: 'target', at: structTile(mapId, table.enemy, BATTLES.storm.governorAt, 'x_governor') }]] });
   const them = specs.map((spec, i) => {
     const seat = 1 + i;
     const slot = i === 0 ? table.enemy : table.enemy2;
@@ -720,14 +838,13 @@ function assemble(state, op) {
     allyMods(state, ctx, k, seat, mods);
     return { kind: k, seat, slot: free[0] };
   });
-  if (kind === 'storm') mods.push({ seat: 1, src: 'governor', pre: [['x_governor', { tag: 'target' }]] });
   return { kind, X, ctx, sp, specs, own, goal, th, mods, yours, them, allies: allySeats, slots, mapId };
 }
 
 /** The battle's goal (7.1) and the goal kinds it carries (for the throttle). */
 function goalOf(state, ctx) {
   const { kind, X } = ctx;
-  const B = kind === 'assault' && BATTLES[X] ? BATTLES[X] : {};
+  const B = kind === 'assault' ? battleOf(state, X, kind) : {};
   if (kind === 'hold') {
     const sec = Math.floor((BATTLES.hold.sec * (100 - ctx.DL.surviveCut)) / 100);
     return { k: 'survive', sec, tags: ['survive', 'guard'] };
@@ -752,16 +869,16 @@ function scenarioGoal(a) {
   return out;
 }
 
-/** the scripted system commands (E8): the battle's own (the Heliostat's unfold) and Easy's casters */
+/** the scripted system commands (E8): the battle's own (the Heliostat's unfold) and the casts of the pre-placed casters
+ *  whose seat cannot cast (every enemy seat on Easy, and an Easy computer on any level: enemyMods tags them cast_*) */
 function scriptOf(a) {
   const cmds = [];
   for (const spec of a.specs) for (const c of spec.script || []) cmds.push(c);
-  if (a.ctx.easy) {
-    const tags = new Set();
-    for (const m of a.mods) for (const u of m.units || []) if (u[2] && typeof u[2] === 'object' && typeof u[2].tag === 'string' && u[2].tag.startsWith('cast_')) tags.add(u[2].tag);
-    if (tags.has('cast_rotsap')) cmds.push([600, { t: 'cast', tag: 'cast_rotsap', ab: 'rotsap' }, 40]);
-    if (tags.has('cast_shatter')) cmds.push([600, { t: 'cast', tag: 'cast_shatter', ab: 'shatter' }, 40]);
-  }
+  const tags = new Set();
+  for (const m of a.mods) for (const u of m.units || []) if (u[2] && typeof u[2] === 'object' && typeof u[2].tag === 'string' && u[2].tag.startsWith('cast_')) tags.add(u[2].tag);
+  // every 20 ticks (E8's least): a held caster casts within a second of an enemy coming into range, before an army
+  // that walks onto it kills it; its energy, not the script, sets how often it casts
+  for (const C of Object.values(CAST_OF)) if (tags.has(C.tag)) cmds.push([20, { t: 'cast', tag: C.tag, ab: C.ab }, 20]);
   // a script naming a unit that a stand-in replaced does nothing; leave it out
   const tagsInKits = new Set();
   for (const m of a.mods) for (const u of m.units || []) if (u[2] && typeof u[2] === 'object' && u[2].tag) tagsInKits.add(u[2].tag);
@@ -814,22 +931,24 @@ export function buildBattle(state, op) {
   const { X, mods, them, ctx, kind } = a;
   const nSeats = 1 + them.length + a.allies.length;
   // ---- setup
-  const players = [{ name: op.name || 'Commander', faction: 'forge', team: 0, color: COLORS[0], ai: null }];
+  const players = [{ name: op.name || 'Commander', faction: 'forge', team: 0, color: SEAT_COLOR.you, ai: null }];
   const seats = [seatKit(mods, 0, a.slots[0], false, true, 3)];
   const ws = workshopKit(state);
   if (kind === 'proving') seats[0].roster = ['f_fitter'];
   else if (!op.detach) { seats[0].roster = ws.roster.slice(); if (ws.res.length) seats[0].res = ws.res.slice(); }
   else seats[0].roster = ['f_fitter'];
   for (const t of them) {
-    players.push({ name: `${t.power}:${t.faction}`, faction: t.faction, team: 1, color: COLORS[players.length % COLORS.length], ai: t.level });
+    players.push({ name: kind === 'proving' ? SEATS2.proving : SEATS2.enemy[t.power], faction: t.faction, team: 1, color: SEAT_COLOR[t.power], ai: t.level });
     const kit = seatKit(mods, t.seat, a.slots[t.seat], true, true, 3);
     if (t.roster) kit.roster = t.roster;
     if (ctx.DL.noAutoCast) kit.noAutoCast = true; // Easy: no automatic Shed Thorns on any enemy seat (6.5, E6)
     seats.push(kit);
   }
+  const allyColors = SEAT_COLOR.allies.slice();
   for (const al of a.allies) {
     const A = ALLIES[al.kind];
-    players.push({ name: al.kind, faction: A.faction, team: 0, color: COLORS[players.length % COLORS.length], ai: A.level });
+    const color = al.kind === 'guard' ? SEAT_COLOR.B : allyColors.shift();
+    players.push({ name: allyName(al.kind, al.kind === 'militia' ? militiaOf(state) : null), faction: A.faction, team: 0, color, ai: A.level });
     const kit = seatKit(mods, al.seat, al.slot, true, true, 3);
     if (A.roster) kit.roster = A.roster.slice();
     seats.push(kit);
@@ -877,13 +996,23 @@ export function buildBattle(state, op) {
 /** The "Fields:" chips (5.7): each enemy seat's pre-placed Deep units and what its roster allows, with timing. */
 export function fieldsOf(a, them) {
   const out = [];
+  // one chip per type (review fix C2: Storm the Crown listed its two Dockbarge entries as two chips): pre-placed counts
+  // add up; a roster chip keeps the earliest time any seat can field the type
   for (const t of them) {
-    for (const [type, n] of t.deep) out.push({ type, n, pre: true });
+    for (const [type, n] of t.deep) {
+      const f = out.find((x) => x.type === type && x.pre);
+      if (f) f.n += n; else out.push({ type, n, pre: true });
+    }
+  }
+  for (const t of them) {
     const tierAt = t.level === 'hard' ? 540 * TPS : 600 * TPS;
     for (const type of t.roster || []) {
       const T = TYPES[type];
-      if (!T || T.kind !== 'unit' || out.some((f) => f.type === type)) continue;
-      out.push({ type, n: 0, pre: false, from: T.deep >= 3 ? tierAt : t.first });
+      if (!T || T.kind !== 'unit') continue;
+      const from = T.deep >= 3 ? tierAt : t.first;
+      const f = out.find((x) => x.type === type);
+      if (!f) out.push({ type, n: 0, pre: false, from });
+      else if (!f.pre && from < f.from) f.from = from;
     }
   }
   return out;
@@ -932,8 +1061,10 @@ function toggles(state, op, a) {
   if ((state.reserves | 0) > 0 || op.reserve) out.reserve = { on: !!op.reserve, ...verdictOf(state, flip('reserve', !op.reserve)) };
   const pb = op.patience ? null : patienceBlocked(state, op, null);
   if (state.patience && state.patience.have) out.patience = { on: !!op.patience, blocked: op.patience ? null : pb, hull: state.patience.hull, ...(op.patience || !pb ? verdictOf(state, flip('patience', !op.patience)) : {}) };
-  if (state.detachment && state.detachment.have && a.kind !== 'storm') {
-    const why = joinBlocked(state, a.ctx);
+  if (state.detachment && state.detachment.have) {
+    // at the Crown it joins beside the Compacts' hosts up to two allied seats ('full' when both Compacts fight)
+    let why = joinBlocked(state, a.ctx);
+    if (!why && a.kind === 'storm' && !alliesOf(state, { ...a.ctx, op: { ...op, join: true } }).includes('detachment')) why = 'full';
     out.join = { on: !!op.join, blocked: why, ...(why ? {} : verdictOf(state, flip('join', !op.join))) };
   }
   for (const who of ['burl', 'orune']) {
@@ -1009,7 +1140,7 @@ export function fixtureState2({
   for (const id of SYSTEM_IDS) if (sys[id].owner === 'P' && id !== 'landing') sys[id].gar = gar[id] ?? 1;
   if (compacts.includes('burl') && sys.cullet.owner === 'P') sys.cullet = { ...sys.cullet, owner: 'T', gar: 0 };
   const lineHeld = LINE.filter((id) => sys[id].owner === 'P').length;
-  const actN = act || (lineHeld >= 2 || turn >= 12 ? 3 : lineHeld >= 1 || turn >= 7 ? 2 : 1);
+  const actN = act || ((lineHeld >= 2 && turn >= 9) || turn >= 12 ? 3 : lineHeld >= 1 || turn >= 7 ? 2 : 1);
   const L = legacy || { ending: 'watch', stance: 'neutral', chime: false, relay: 'shut', wren: 'saved', favour: 1, reserves: 1, tech: { w: 0, a: 0 }, medal: 'silver', level, seed: 0, source: 'chosen' };
   const std = ['casters', 'destroy', 'deploy', 'rotted', 'seared', 'siege', 'unfold', 'burrs', 'patience', 'bells', 'shells', 'guard'];
   const order = [0, 1, 2, 3, 4, 5, 6, 7, 7, 8, 9, 9];

@@ -1455,6 +1455,28 @@ code apart from docs, `package.json`'s `campaignsim2` script and `CLAUDE.md`), s
   commendation text), `campaign2-setup` (Easy enemy seats tier 1, casts 0, `noAutoCast`; re-recorded P0 cards),
   `campaign2-battles` +3 (the Lattice and Board camps, brambles, a host ally, Storm with both Compacts and with the
   militia and the Detachment, at Easy, Normal and Hard). All gates re-run on the final tree, identical to `3b1fb2d`.
+- **Review fixes (2026-12-25).** Each finding reproduced first (the engine review's `retaken.test.mjs` failed on
+  `c7cb000`). New tests: `campaign2-setup` +9 (15): every system a strike gave to another power, from each power and
+  on each level, builds as that power's camp with `scenarioSkipped` 0 and the card's goal live in the game; a
+  forced-loss fuzz (7 policies x 3 canon starts x 3 levels, every 2nd or 3rd battle lost, 1,000+ battles) with
+  `scenarioSkipped` 0 and every card goal live; a caster whose seat cannot cast is scripted on every row and level
+  (Plumb Station on Standard and Hard included); script-held casters in a defence wait on your side of the map;
+  Easy halves placed Deep entries (targets and pinnacles whole); the Beacon's Habitat and both Governors stand off
+  the base and the map edge, and build; seat names from `ch2/story.js` and colours by side (no enemy in an ally
+  colour, the Charter Guard gold as enemy and ally, all distinct); one Fields chip per type and the Storm card's
+  Detachment toggle (`full` when both Compacts fight); enemy rosters' research only for types they field, within the
+  act's tier, none on Easy. `campaign2-rules` +4 (23): Act III not before the end of turn 8, at once after it, and at
+  the end of turn 11 without relays; no operation while the Hearing is due, The Last Draw only in Act III; the finale
+  beat by finale (`crown`, `crown_hold`); the map's strengths equal the cards'. `campaign2-battles`: each battle runs
+  600 ticks past its last scripted command (Chalk Sound to 6,600). New **`campaign2-battles-full`** (10): one whole
+  battle of each kind (the Proving, Cullet Pit, the Beacon, Plumb Station, Chalk Sound with its unfold, the Hungry
+  Walk, Charter Slips, a defence, The Last Draw, Storm the Crown) to its end or 15 minutes, on Standard or Hard, no
+  exception, integer-only goal state and tagged health (about 22 s, beside the other files).
+  **Gates:** no file under `src/sim`, `src/client`, `src/server` or Chapter 1's campaign changed (sim version
+  `fc5aa060c055`); Classic `aimatch --hash` (Easy vs Hard, 106 lines), the 26 Chapter 1 battles and `campaignsim odds`
+  re-run and byte-identical to `3b1fb2d`; `campaign1-golden` passes. **`npm test` 1,055 of 1,055; `tools/check.sh`
+  green; `npm run e2e` all 76 steps passed** (no client change). The Beacon, both Governors and the held casters were
+  also looked at in the real client through `#debug` (desktop).
 
 ## Manual checklist (before a release with UI changes)
 

@@ -5,15 +5,17 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createGame } from '../src/sim/game.js';
-import { TYPES } from '../src/sim/data.js';
+import { TYPES, UPGRADES } from '../src/sim/data.js';
+import { newAi } from '../src/sim/ai.js';
 import { getMap, MAP_INFO } from '../src/sim/maps.js';
 import { tagOk, GOAL_KINDS } from '../src/sim/goal.js';
-import { SYSTEM_IDS, NEIGHBOURS, LINE, TYPE_TAG, mapOf, STANDIN_MAPS, WORKSHOP } from '../src/campaign/ch2/map.js';
-import { buildBattle, fixtureState2, workshopKit, threat, strength, KINDS } from '../src/campaign/ch2/setup.js';
+import { SYSTEM_IDS, SYSTEMS, NEIGHBOURS, LINE, TYPE_TAG, mapOf, STANDIN_MAPS, WORKSHOP, ENEMY } from '../src/campaign/ch2/map.js';
+import { buildBattle, fixtureState2, workshopKit, threat, strength, KINDS, SEAT_COLOR, researchFor } from '../src/campaign/ch2/setup.js';
+import { SEATS2, TAG_NAMES, CARD_TEXT, cardLine } from '../src/campaign/ch2/story.js';
 import { canonLegacy, CANON_IDS } from '../src/campaign/ch2/legacy.js';
 import { buildBattle as buildBattle1, fixtureState } from '../src/campaign/setup.js';
 import { newCampaign, finishTutorial, legalOps as legalOps1 } from '../src/campaign/rules.js';
-import { ROWS, rowBattle } from '../scripts/campaignsim2.mjs';
+import { ROWS, rowBattle, POLICIES2, playCampaign2 } from '../scripts/campaignsim2.mjs';
 
 const LEVELS = ['easy', 'standard', 'hard'];
 
@@ -176,3 +178,218 @@ const RECORDED = {
   ladder: [2, 2100, 3575, null], amberdeep: [3, 2250, 4780, 'drain'], firstlight: [4, 2600, 5435, 'cover'], charter: [4, 2700, 6645, null],
   defend: [2, 1150, 1655, null], hold: [2, 3350, 6070, null], storm: [3, 2900, 7325, null],
 };
+
+// ---------------------------------------------------------------- C2 review fixes
+
+test('a system a strike gave to another power fights as that power\'s camp: a clean kit, and the card\'s goal is the game\'s', () => {
+  // rules.js loseSystem hands a struck system to the striking power; its own battle (BATTLES[X]) names its first owner's
+  // types, which the sim would skip (review finding: a Board-held Gall Barrow fielded Thornkin targets)
+  const camp = { F: 1, cmd: 1, doc: 'garrison' };
+  let n = 0;
+  for (const power of ['T', 'L', 'B']) for (const X of SYSTEM_IDS) {
+    if (['landing', 'crown'].includes(X) || SYSTEMS[X].owner === power) continue;
+    const near = NEIGHBOURS[X].filter((h) => !['landing', 'crown'].includes(h) && h !== X).slice(0, 1);
+    for (const level of LEVELS) {
+      const s = fixtureState2({ turn: 9, level, hold: ['cullet', 'plumb', ...near].filter((h) => h !== X), board: 'mutiny', hostile: true });
+      s.sys[X] = { ...s.sys[X], owner: power, ...camp, gar: 0 };
+      const { setup, card, g } = check(s, { op: 'assault', sys: X }, `${X} held by ${power} (${level})`);
+      assert.equal(card.goal.k === 'wipe', !setup.scenario.goal || setup.scenario.goal.k === 'wipe', `${X} by ${power}: card goal ${card.goal.k}`);
+      if (card.goal.k === 'destroy') assert.ok(g.goal && g.goal.tids.length, `${X} by ${power}: destroy has live targets`);
+      n++;
+    }
+  }
+  assert.ok(n > 80, `${n} battles`);
+});
+
+test('forced-loss fuzz: every policy, canon and level with lost battles builds every battle cleanly', () => {
+  let n = 0;
+  for (const level of LEVELS) for (const name of Object.keys(POLICIES2)) for (const canon of CANON_IDS) for (const lose of [2, 3]) {
+    let k = 0;
+    const decide = (setup, card) => {
+      k++; n++;
+      const g = createGame(structuredClone(setup));
+      assert.equal(g.scenarioSkipped, 0, `${level} ${name} ${canon} lose${lose}: ${card.kind} ${card.sys}`);
+      if (card.goal.k !== 'wipe') assert.ok(g.goal, `${card.kind} ${card.sys}: the card's goal is live`);
+      const won = k % lose !== 0;
+      return { won, ticks: won ? 7000 : 9000, seen: card.offered.filter((t) => t === card.new), ...(card.you.patience !== null ? { tagged: { patience: { n: 1, alive: won ? 1 : 0, pct: won ? card.you.patience : 0 } } } : {}) };
+    };
+    playCampaign2(name, 5, { canon, level, decide, turns: 30 });
+  }
+  assert.ok(n > 1000, `${n} battles`);
+});
+
+test('a pre-placed caster whose seat cannot cast is scripted, on every level (Plumb Station teaches Rotted)', () => {
+  // an Easy computer (every seat on Easy, a Scattered camp, Plumb Station's besiegers, a relief camp) never casts: its
+  // casters cast by script (E8); a seat that can cast (Normal or Hard computer, casts >= 1) is left to its computer
+  const casterTag = { rotted: 't_grafter', seared: 'l_cantor' };
+  const rows = [...ROWS.map((r) => ({ id: r.id, fx: r.fx, more: r.more, op: r.op })),
+    { id: 'relief-camp', fx: { turn: 8, hold: ['cullet', 'plumb'], draw: 1, gar: { cullet: 1 }, strikes: [{ src: 'gall', tgt: 'cullet', S: 2 }], reserves: 0 }, op: { op: 'defend', sys: 'cullet', relief: true } }];
+  for (const row of rows) for (const level of LEVELS) {
+    const s = fixtureState2({ ...row.fx, level, seed: 3 });
+    if (row.more) row.more(s);
+    if (row.op.relief) s.record.streak = 2;
+    const { setup, card } = buildBattle(s, row.op);
+    for (let i = 1; i < setup.players.length; i++) {
+      if (setup.players[i].team !== 1) continue;
+      const kit = setup.scenario.seats[i];
+      const lv = newAi(setup.players[i].ai, 0, 1, kit.aiTune || {}).lv;
+      const canCast = setup.players[i].ai !== 'easy' && lv.casts >= 1;
+      for (const [tag, type] of Object.entries(casterTag)) {
+        const entries = (kit.units || []).filter((u) => u[0] === type);
+        if (!entries.length) continue;
+        for (const u of entries) {
+          const t = u[2] && u[2].tag;
+          if (canCast) continue;
+          assert.ok(t && t.startsWith('cast_'), `${row.id} ${level}: seat ${i}'s ${type} cannot cast and is not scripted`);
+          assert.ok((setup.scenario.cmds || []).some(([, c]) => c.tag === t && c.t === 'cast'), `${row.id} ${level}: a script casts ${t}`);
+        }
+        if (card.new === tag) assert.ok(canCast || (setup.scenario.cmds || []).length, `${row.id} ${level}: ${tag} is taught`);
+      }
+    }
+  }
+  // Plumb Station on Standard and Hard: the besiegers are an Easy computer, so the Grafters cast by script
+  for (const level of ['standard', 'hard']) {
+    const { setup, card } = rowBattle(ROWS.find((r) => r.id === 'plumb'), { level });
+    assert.equal(card.new, 'rotted');
+    assert.equal(setup.players[1].ai, 'easy');
+    assert.ok(setup.scenario.cmds.some(([, c]) => c.ab === 'rotsap'), `plumb ${level}: Rotsap is scripted`);
+  }
+});
+
+test('a script-held caster in a defence waits on your side of the map', () => {
+  for (const id of ['defend', 'hold']) {
+    const { setup } = rowBattle(ROWS.find((r) => r.id === id), { level: 'easy', seed: 3 });
+    const m = getMap(setup.map);
+    const you = m.starts[setup.scenario.seats[0].start];
+    let n = 0;
+    for (let i = 1; i < setup.players.length; i++) {
+      if (setup.players[i].team !== 1) continue;
+      for (const u of setup.scenario.seats[i].units || []) {
+        if (!(u[2] && typeof u[2].tag === 'string' && u[2].tag.startsWith('cast_'))) continue;
+        n++;
+        const d = Math.hypot(u[2].at[0] - you.x, u[2].at[1] - you.y);
+        assert.ok(Math.abs(d - ENEMY.heldCasterAt[id]) <= 1, `${id}: ${u[0]} at ${u[2].at} is ${d.toFixed(1)} tiles from your start`);
+      }
+    }
+    assert.ok(n > 0, `${id}: Easy places scripted casters`);
+  }
+});
+
+test('Easy halves each placed Deep entry (every teaching unit stays); targets and pinnacles stay whole', () => {
+  for (const row of ROWS) {
+    const std = rowBattle(row, { level: 'standard', seed: 3 });
+    const easy = rowBattle(row, { level: 'easy', seed: 3 });
+    // placed entries (an `at` tile, not a target) of the enemy seats
+    const count = (setup, type) => setup.scenario.seats.slice(1).filter((k, i) => setup.players[i + 1].team === 1).flatMap((k) => k.units || [])
+      .filter((u) => u[0] === type && u[2] && u[2].at && u[2].tag !== 'target').reduce((a, u) => a + u[1], 0);
+    for (const [type] of easy.card.them.seats.flatMap((x) => x.units).filter((u) => TYPES[u[0]].deep)) {
+      const e = count(easy.setup, type), s = count(std.setup, type);
+      if (!s) continue;
+      assert.ok(e >= 1, `${row.id}: Easy keeps a ${type}`);
+      if (!TYPES[type].tags.includes('capital')) assert.ok(e <= Math.ceil(s / 2) || e === 1, `${row.id}: Easy ${type} ${e} of ${s}`);
+    }
+  }
+  // a pinnacle target is never halved (Amberdeep's Rootmaw)
+  const a = rowBattle(ROWS.find((r) => r.id === 'amberdeep'), { level: 'easy' });
+  assert.ok(a.setup.scenario.seats[1].units.some((u) => u[0] === 't_rootmaw' && u[2].tag === 'target'));
+});
+
+test('The Beacon: Strand\'s Habitat stands out towards the centre with his Riflemen; the Governor stands forward in both finales', () => {
+  const dist = (setup, slot, [x, y]) => { const s = getMap(setup.map).starts[slot]; return Math.hypot(x - s.x, y - s.y); };
+  for (const level of LEVELS) {
+    const b = rowBattle(ROWS.find((r) => r.id === 'beacon'), { level });
+    assert.equal(b.card.kind, 'beacon');
+    const k = b.setup.scenario.seats[0];
+    const hab = k.pre.find((p) => Array.isArray(p) && p[1].tag === 'guard');
+    assert.ok(hab && hab[1].at, 'the Habitat has its own tile');
+    assert.ok(dist(b.setup, k.start, hab[1].at) >= 15, `the Habitat is out of your base (${hab[1].at})`);
+    const rifles = k.units.find((u) => u[0] === 'f_rifle' && u[2] && u[2].at);
+    assert.ok(rifles && Math.hypot(rifles[2].at[0] - hab[1].at[0], rifles[2].at[1] - hab[1].at[1]) <= 4, 'Strand\'s Riflemen stand at its walls');
+    const g = createGame(structuredClone(b.setup));
+    assert.equal(g.scenarioSkipped, 0);
+    for (const id of ['hold', 'storm']) {
+      const f = rowBattle(ROWS.find((r) => r.id === id), { level });
+      const seat = id === 'hold' ? 0 : 1;
+      const gov = f.setup.scenario.seats[seat].pre.find((p) => Array.isArray(p) && p[0] === 'x_governor');
+      const m = getMap(f.setup.map);
+      const [x, y] = gov[1].at;
+      assert.ok(x >= 8 && y >= 8 && x <= m.w - 12 && y <= m.h - 12, `${id}: the Governor is off the map edge (${x},${y})`);
+      assert.ok(dist(f.setup, f.setup.scenario.seats[seat].start, gov[1].at) >= 15, `${id}: the Governor stands forward of its base`);
+      assert.equal(createGame(structuredClone(f.setup)).scenarioSkipped, 0, `${id} ${level}`);
+    }
+  }
+});
+
+test('seat names come from ch2/story.js and seat colours follow the side (12.1 risk 5)', () => {
+  const ALLY = new Set(SEAT_COLOR.allies);
+  const cases = [...ROWS.map((r) => rowBattle(r, { seed: 3 })), ...['standard'].flatMap(() => {
+    const s = fixtureState2({ turn: 13, hold: ['plumb'], dark: ['gall', 'chalk', 'mirror'], board: 'mutiny', compacts: ['burl', 'orune'] });
+    const t = fixtureState2({ turn: 13, hold: ['cullet', 'plumb'], dark: ['gall', 'chalk'], board: 'mutiny' }); t.detachment.at = 'gall';
+    const h = fixtureState2({ turn: 12, hold: ['cullet', 'plumb'], lit: ['gall', 'chalk'], board: 'charter' }); h.detachment.at = 'gall';
+    return [buildBattle(s, { op: 'assault', sys: 'crown' }), buildBattle(t, { op: 'assault', sys: 'crown', join: true }), buildBattle(h, { op: 'hold', sys: 'crown', join: true })];
+  })];
+  for (const { setup, card } of cases) {
+    const ps = setup.players;
+    assert.equal(ps[0].color, SEAT_COLOR.you);
+    assert.equal(new Set(ps.map((p) => p.color)).size, ps.length, `${card.kind} ${card.sys}: distinct colours`);
+    for (let i = 1; i < ps.length; i++) {
+      assert.ok(typeof ps[i].name === 'string' && ps[i].name.length > 0 && !/[:_]/.test(ps[i].name), `${card.kind}: seat name ${ps[i].name}`);
+      assert.ok(!/^(T|L|B|guard|militia|mott|brood|burl|orune|detachment)$/.test(ps[i].name), `${card.kind}: raw id ${ps[i].name}`);
+      if (ps[i].team === 1) {
+        assert.ok(!ALLY.has(ps[i].color) && ps[i].color !== SEAT_COLOR.you, `${card.kind}: enemy seat ${i} wears ${ps[i].color}`);
+        const power = card.them.seats[i - 1].power;
+        assert.equal(ps[i].color, SEAT_COLOR[power], `${card.kind}: enemy ${power}`);
+        if (card.kind !== 'proving') assert.equal(ps[i].name, SEATS2.enemy[power]);
+      } else {
+        const kind = card.allies[i - 1 - card.them.seats.length].kind;
+        if (kind === 'guard') assert.equal(ps[i].color, SEAT_COLOR.B, 'the Charter Guard is gold beside you too');
+        else assert.ok(ALLY.has(ps[i].color), `${kind}: ally colour`);
+      }
+    }
+  }
+  // card text names tags and allies, not ids
+  assert.equal(cardLine({ id: 'new', args: { tag: 'bells' } }), CARD_TEXT.new.replace('{tag}', TAG_NAMES.bells));
+  assert.ok(!cardLine({ id: 'ally', args: { allies: ['guard', 'detachment'] } }).includes('guard'));
+});
+
+test('the Fields chips name each type once; the Storm card offers the Detachment', () => {
+  for (const row of ROWS) {
+    const { card } = rowBattle(row, { level: 'hard', seed: 3 });
+    const types = card.fields.map((f) => f.type);
+    assert.equal(new Set(types).size, types.length, `${row.id}: ${types}`);
+  }
+  const st = fixtureState2({ turn: 13, hold: ['cullet', 'plumb'], dark: ['gall', 'chalk'], board: 'mutiny', bought: ['jackrigs', 'crane', 'slips'] });
+  const storm = buildBattle(st, { op: 'assault', sys: 'crown' }).card;
+  const dock = storm.fields.find((f) => f.type === 'f_dock' && f.pre);
+  assert.equal(dock.n, 2, 'Storm\'s two Dockbarge entries are one chip (Charter Slips is not yours)');
+  st.detachment.at = 'gall';
+  const c = buildBattle(st, { op: 'assault', sys: 'crown' }).card;
+  assert.ok(c.toggles.join && c.toggles.join.blocked === null, 'the Detachment can join Storm the Crown');
+  const both = fixtureState2({ turn: 13, hold: ['plumb'], dark: ['gall', 'chalk', 'mirror'], board: 'mutiny', compacts: ['burl', 'orune'] }); both.detachment.at = 'gall';
+  assert.equal(buildBattle(both, { op: 'assault', sys: 'crown' }).card.toggles.join.blocked, 'full', 'two Compacts fill the allied seats');
+});
+
+test('enemy rosters carry their faction\'s Deep Tier research for what they may field, within the act\'s tier', () => {
+  for (const row of ROWS) for (const level of LEVELS) {
+    const { setup } = rowBattle(row, { level, seed: 3 });
+    for (let i = 1; i < setup.players.length; i++) {
+      if (setup.players[i].team !== 1) continue;
+      const roster = setup.scenario.seats[i].roster;
+      if (!roster) continue;
+      const fac = setup.players[i].faction;
+      const res = roster.filter((id) => UPGRADES[id] && id !== 'w3' && id !== 'a3');
+      if (level === 'easy') { assert.deepEqual(res, [], `${row.id}: Easy researches nothing Deep`); continue; }
+      const units = roster.filter((id) => TYPES[id]);
+      assert.deepEqual(res, researchFor(fac, 3, units).filter((id) => res.includes(id)), `${row.id}`);
+      for (const id of res) {
+        const e = UPGRADES[id].effect || {};
+        for (const t of e.types || []) assert.ok(!TYPES[t].deep || roster.includes(t), `${row.id}: ${id} improves ${t}, outside the roster`);
+      }
+    }
+  }
+  // the Oldlight Hard roster has Heliostats, so Swift Unfolding is allowed; Breakers bring Fast Fuses
+  assert.ok(researchFor('lumen', 3, ['l_helio', 'l_lens']).includes('l_unfold'));
+  assert.ok(!researchFor('lumen', 3, []).includes('l_unfold'));
+  assert.ok(researchFor('forge', 3, ['f_breaker', 'f_crane']).includes('f_fuses'));
+  assert.ok(!researchFor('forge', 2, ['f_breaker', 'f_crane']).includes('f_fuses'), 'a tier-3 key waits for tier 3');
+});

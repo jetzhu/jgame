@@ -118,14 +118,16 @@ export function rowBattle(row, { level = 'standard', seed = 1 } = {}) {
  * compacts: voices to sign as soon as allowed; ending: the ending it decides for when offered; finale: when it takes
  * the finale ('ready' when its ending's gate holds, or the route is done, or turn `late`).
  */
+// more: systems a policy takes, in order, once its route is done and while its finale is not open yet (Act III waits
+// for the end of turn 8, 12.3 #36): a player with turns to wait fights rather than standing by
 export const POLICIES2 = {
-  charter: { route: ['plumb', 'cullet', 'gall', 'chalk', 'quill', 'hush'], relay: 'light', hearing: 'swear', ledger: 'hand', compacts: [], ending: 'well', late: 14 },
+  charter: { route: ['plumb', 'cullet', 'gall', 'chalk', 'quill', 'hush'], more: ['fathom', 'mirror'], relay: 'light', hearing: 'swear', ledger: 'hand', compacts: [], ending: 'well', late: 14 },
   measure: { route: ['plumb', 'cullet', 'quill', 'hush', 'spindle', 'gall', 'chalk', 'fathom', 'mirror'], relay: 'dark', hearing: 'refuse', ledger: 'hand', compacts: ['burl', 'orune'], ending: 'measure', late: 16, walk: true, wait: { gall: 'burl', fathom: 'burl', chalk: 'orune', mirror: 'orune', spindle: 'burl' } },
   breaking: { route: ['plumb', 'cullet', 'gall', 'chalk', 'ladder', 'fathom', 'mirror'], relay: 'dark', hearing: 'refuse', ledger: 'keep', compacts: [], ending: 'breaking', late: 16 },
   charter_breaking: { route: ['plumb', 'cullet', 'gall', 'chalk', 'quill', 'hush', 'fathom', 'mirror'], relay: 'proof', hearing: 'swear', ledger: 'auto', compacts: [], ending: 'breaking', late: 16 },
   conqueror: { route: ['plumb', 'cullet', 'quill', 'gall', 'chalk', 'hush', 'spindle', 'ladder', 'fathom', 'mirror', 'shardmere', 'amberdeep', 'firstlight', 'charter'], relay: 'light', hearing: 'refuse', ledger: 'hand', compacts: [], ending: 'breaking', late: 18 },
-  rush: { route: ['cullet', 'gall', 'chalk'], relay: 'dark', hearing: 'refuse', ledger: 'hand', compacts: [], ending: 'well', late: 0 },
-  drifter: { route: ['plumb', 'cullet', 'gall', 'chalk'], relay: 'dark', hearing: 'plead', ledger: 'keep', compacts: [], ending: 'well', late: 12, buy: false },
+  rush: { route: ['cullet', 'gall', 'chalk'], more: ['plumb', 'quill', 'hush', 'fathom', 'mirror'], relay: 'dark', hearing: 'refuse', ledger: 'hand', compacts: [], ending: 'well', late: 0 },
+  drifter: { route: ['plumb', 'cullet', 'gall', 'chalk'], more: ['quill', 'hush'], relay: 'dark', hearing: 'plead', ledger: 'keep', compacts: [], ending: 'well', late: 12, buy: false },
 };
 const BUY = ['jackrigs', 'crane', 'weapons', 'armor', 'slips', 'crews', 'barrels', 'fuses', 'anchors', 'burners', 'forward'];
 
@@ -191,7 +193,9 @@ export function policyTurn2(state, pol, marksOf = null) {
   // turn-11 Hearing)
   const waits = (id) => (pol.wait && pol.wait[id] && !s.voices[pol.wait[id]].spoke)
     || (pol.relay === 'proof' && LINE.includes(id) && s.board === 'board' && s.favour < 2);
-  const target = pol.route.find((id) => s.sys[id].owner !== 'P' && !waits(id) && ops2.some((o) => o.sys === id && (o.op === 'assault' || o.op === 'relieve' || o.op === 'walk')));
+  const open = (id) => s.sys[id].owner !== 'P' && !waits(id) && ops2.some((o) => o.sys === id && (o.op === 'assault' || o.op === 'relieve' || o.op === 'walk'));
+  let target = pol.route.find(open);
+  if (!target && !fin) target = (pol.more || []).find(open);
   if (fin && (finaleReady(s, pol) && (!target || s.turn >= pol.late))) return { state: s, op: toggles(fin, 4), why: 'finale' };
   const falling = s.pending.strikes.filter((k) => !k.done && s.sys[k.tgt].owner === 'P' && strikeOutcome(s, k) === 'fall');
   if (falling.length) {
@@ -261,8 +265,13 @@ export function playCampaign2(name, seed, { canon = 'watch', level = 'standard',
     if (BATTLE_OPS.includes(t.op.op)) {
       const r = play(L2.setup, L2.card, { turn: s.turn });
       Object.assign(entry, { kind: L2.card.kind, marks: L2.card.threat.marks, you: L2.card.you.strength, them: L2.card.them.strength, new: L2.card.new, won: !!r.won, ticks: r.ticks, patience: t.op.patience ? (r.tagged && r.tagged.patience ? r.tagged.patience.pct : null) : undefined });
-      // 6.3: a finale admits every leftover tag; the teaching test (C3) fails a route that reaches one with more than one
-      if (L2.card.kind === 'hold' || L2.card.kind === 'storm') entry.unseen = L2.card.offered.slice();
+      // 6.3: a finale admits every leftover tag; the teaching test fails a route that reaches one with more than one.
+      // The finale's own goal kind (survive at The Last Draw, destroy at Storm the Crown) is its lesson, not a leftover
+      // (12.3 #37 (a)): `leftover` leaves it out
+      if (L2.card.kind === 'hold' || L2.card.kind === 'storm') {
+        entry.unseen = L2.card.offered.slice();
+        entry.leftover = entry.unseen.filter((t) => t !== (L2.card.kind === 'hold' ? 'survive' : 'destroy'));
+      }
       const ar = applyResult(s, r);
       s = debrief(ar.state, pol);
       entry.beats = ar.beats;
@@ -335,7 +344,7 @@ function work(data, t) {
 function args(argv) {
   const opt = (name, def) => { const i = argv.indexOf(`--${name}`); return i >= 0 && i + 1 < argv.length ? argv[i + 1] : def; };
   const list = (name, def) => String(opt(name, def)).split(',').filter(Boolean);
-  return { opt, list, flag: (n) => argv.includes(`--${n}`), jobs: Math.max(1, Math.min(3, Number(opt('jobs', 1)))) };
+  return { opt, list, flag: (n) => argv.includes(`--${n}`), jobs: Math.max(1, Math.min(2, Number(opt('jobs', 1)))) };
 }
 
 async function mainBattles(argv) {
@@ -376,7 +385,7 @@ function campaignLine(c, verbose) {
     + ` ${f.battles} battles, ${f.defeats} lost; road ${f.board}, proof ${f.proof}, draw ${f.draw}, cores ${f.cores} (earned ${f.earned}), compacts ${f.compacts.join('+') || '-'},`
     + ` workshop ${f.workshop.join('+') || '-'} w${f.up.w}a${f.up.a} (first ${f.firstBuy[0] || '-'}), medal ${f.medal || '-'}`;
   const fin = c.log.find((e) => e.unseen);
-  if (fin) line += `; unseen at the finale ${fin.unseen.length}${fin.unseen.length ? ` (${fin.unseen.join(',')})` : ''}`;
+  if (fin) line += `; unseen at the finale ${fin.unseen.length}${fin.unseen.length ? ` (${fin.unseen.join(',')})` : ''}, leftover ${fin.leftover.length}`;
   if (verbose) for (const e of c.log) line += `\n    T${e.turn} ${e.lost ? `lost ${e.lost} to ${e.power}` : `${e.op} ${e.sys || ''}${e.kind ? ` (${e.kind}, marks ${e.marks}, new ${e.new || '-'}) ${e.won ? 'won' : 'lost'}${e.patience != null ? ` patience ${e.patience}` : ''}` : ''} ${e.why}`}`;
   return line;
 }

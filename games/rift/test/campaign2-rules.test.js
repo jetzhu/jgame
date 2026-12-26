@@ -417,7 +417,7 @@ test('C2 completeness: Storm the Crown\'s Breakers, the militia, the Detachment\
   assert.ok(legalOps(near).find((o) => o.sys === 'crown').can.join);
   assert.equal(buildBattle(near, { op: 'assault', sys: 'ladder' }).card.toggles.join.blocked, null);
   assert.equal(buildBattle(far, { op: 'assault', sys: 'ladder' }).card.toggles.join.blocked, 'far');
-  for (const id of ['none', 'rest', 'starts', 'far']) assert.ok(REASONS2.join[id]);
+  for (const id of ['none', 'rest', 'starts', 'far', 'full']) assert.ok(REASONS2.join[id]);
   // in a finale the Detachment's units carry the `strand` tag: none back means Strand fell (9.2)
   const storm = launch(near, { op: 'assault', sys: 'crown', join: true });
   assert.ok(storm.setup.scenario.seats.some((k) => (k.units || []).some((u) => u[2] && u[2].tag === 'strand')));
@@ -472,4 +472,62 @@ test('C2 completeness: the Hearing preview (5.5): buttons, why disabled, the Bre
   assert.equal(c.swear, 'compact');
   assert.equal(c.militia, false);
   assert.equal(hearingView({ ...s, favour: 0 }).plead, null);
+});
+
+test('C2 review: Act III (the Hearing, the finales) waits for two Line systems and the end of turn 8 (12.3 #36)', () => {
+  // a second relay on turn 5 opens nothing yet
+  const g = orders({ turn: 5, hold: ['cullet', 'plumb'], dark: ['gall'] });
+  assert.equal(g.flags.act, 2);
+  let s = won(g, { op: 'assault', sys: 'chalk' });
+  s = free(s, { a: 'relay', choice: 'dark' });
+  assert.equal(s.flags.act, 2, 'two relays on turn 5: still Act II');
+  assert.equal(s.flags.hearingDue, false);
+  // the end of turns 5-7 changes nothing; the end of turn 8 starts Act III and the Hearing comes due
+  for (let t = 5; t <= 8; t++) {
+    s = { ...s, turn: t, phase: 'orders', battle: { op: 'standby', started: true }, pending: { ...s.pending, strikes: [] } };
+    s = enemyPhase(s).state;
+    if (t < 8) assert.equal(s.flags.act, 2, `end of turn ${t}`);
+  }
+  assert.equal(s.flags.act, 3);
+  assert.equal(s.flags.hearingDue, true);
+  assert.equal(s.flags.act3Turn, 8);
+  // after turn 8 a second relay starts Act III at once
+  const late = orders({ turn: 9, hold: ['cullet', 'plumb'], dark: ['gall'], act: 2 });
+  const l2 = won(late, { op: 'assault', sys: 'chalk' });
+  assert.equal(l2.flags.act, 3);
+  assert.equal(l2.flags.hearingDue, true);
+  // the end of turn 11 starts it without the relays (2.4)
+  const t11 = enemyPhase({ ...orders({ turn: 11, hold: ['cullet'], act: 2 }), battle: { op: 'standby', started: true } }).state;
+  assert.equal(t11.flags.act, 3);
+});
+
+test('C2 review: no operation is offered while the Hearing is due; The Last Draw needs Act III', () => {
+  const s = orders({ turn: 9, hold: ['cullet', 'plumb'], dark: ['gall', 'chalk'] });
+  s.flags.hearingDue = true;
+  assert.deepEqual(legalOps(s), []);
+  s.flags.hearingDue = false;
+  assert.ok(legalOps(s).length > 0);
+  const c = orders({ turn: 9, hold: ['cullet', 'plumb'], lit: ['gall', 'chalk'], board: 'charter' });
+  assert.ok(legalOps(c).some((o) => o.op === 'hold'));
+  c.flags.act = 2;
+  assert.ok(!legalOps(c).some((o) => o.op === 'hold'), 'not before Act III');
+});
+
+test('C2 review: the finale debrief beat follows the finale (the Governor falls only at Storm the Crown)', () => {
+  const h = orders({ turn: 12, hold: ['cullet', 'plumb'], lit: ['gall', 'chalk'], board: 'charter' });
+  const rh = applyResult(launch(h, { op: 'hold', sys: 'crown' }).state, { won: true, ticks: 16800, goal: { k: 'survive', done: true } });
+  assert.ok(rh.beats.includes('crown_hold') && !rh.beats.includes('crown'));
+  const m = orders({ turn: 13, hold: ['cullet', 'plumb'], dark: ['gall', 'chalk', 'mirror'], board: 'mutiny' });
+  const rs = applyResult(launch(m, { op: 'assault', sys: 'crown' }).state, { won: true, ticks: 9000 });
+  assert.ok(rs.beats.includes('crown') && !rs.beats.includes('crown_hold'));
+});
+
+test('C2 review: the map\'s strengths are the cards\' (measured with card numbers only)', () => {
+  const s = orders({ turn: 9, hold: ['cullet', 'plumb'], dark: ['gall', 'chalk'], board: 'mutiny' });
+  const intel = mapIntel(s);
+  for (const [id, v] of Object.entries(intel)) {
+    if (v.strength === undefined) continue;
+    const op = v.owner === 'I' ? { op: 'relieve', sys: id } : { op: 'assault', sys: id };
+    assert.equal(v.strength, buildBattle(s, op).card.them.strength, id);
+  }
 });

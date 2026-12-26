@@ -1096,6 +1096,10 @@ on its own 16-system star map, forked from Chapter 1's module shape (`CHAPTER2.m
 - Every Chapter 2 battle sets `setup.tech = 'deep'` and `scenario.noGov` (Base Autonomy off: a governor could move a
   tagged unit); goals, tags, `at` placements and scripted casts reach the sim only through the E1-E10 scenario hooks
   (`goal.js`, `applyKit`), and the result payload's `tagged`, `goal` and `seen` come back from them (`resultOf`).
+- A system's own battle (`map.js` `BATTLES[X]`: targets, set piece, loan, scripts) applies only while 4.3's owner
+  holds it (`battleOf`); a system a strike gave to another power fights as that power's plain camp. Seat names come
+  from `ch2/story.js` `SEATS2`, seat colours by side (`SEAT_COLOR`); a structure placed with `at` is found by
+  `structTile` (bare ground, clear of ore, vents and base sites) and put first in its seat's kit.
 - `scripts/campaignsim2.mjs` plays Chapter 2 headless: `battles` (the P0 table) and `policy` (whole campaigns from the
   canon starts; `--forced` decides every battle as a win). It never imports `campaignsim.mjs` in a worker (that
   script registers its own worker listener).

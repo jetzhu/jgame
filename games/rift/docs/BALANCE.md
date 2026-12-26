@@ -1833,8 +1833,10 @@ wins. `scenarioSkipped` 0 in every game.
   candidates for the strength refit (8.3 item 3) and for the banks and pre-placed counts (item 4).
 - **Patience** was flown in the Mirror Flats, Brine Ladder, Charter Slips and Last Draw rows: she came back from 5 of
   her 24 flights (hull 45-100); the stand-in sends her in with its first attack (`BACKLOG.md`).
-- **The enemy mechanics met** (`eventTags`, real events) match each row's new thing wherever it was admitted, so the
-  `seen` marking of 6.3 works from played battles.
+- **The enemy mechanics met** (`eventTags`, real events) matched each row's new thing where it was admitted, except
+  Plumb Station on Standard and Hard (its besiegers are an Easy computer, which never casts, and only Easy scripted
+  the Grafters; fixed in the review fixes below) and Oldlight on Standard (Covering Light was not met in 2 of 2 games
+  then; it is met in both now).
 - **Policies with forced wins** (`campaignsim2 policy all --forced`, every canon start): every policy finishes; turns
   charter 7.3, measure 9.3, breaking 8.0, charter_breaking 16.0, conqueror 18.0, rush 4.0, drifter 5.0 (forced wins
   make every campaign short; the `rush` route reaches the Crown at turn 4). `campaign2-reach` runs the four ending
@@ -1866,3 +1868,34 @@ computer): identical marks and wins on all 19 rows (16 of 19 within one band). S
 - **Policies with played battles** (Watch, Standard, `--jobs 2`, 103 s): measure 8 turns (0 lost), charter 8 (1 lost),
   charter_breaking 15 (0), breaking 8 (0), rush 4 (0; Storm the Crown won on turn 4), drifter 5 (0; The Last Draw held
   on turn 5), conqueror 18 battles (0). Cores earned 3-17. The finale timing is `CHAPTER2.md` 12.3 #36.
+
+**C2 review fixes (2026-12-25, same section).** The fixes that move numbers, re-measured with the same commands
+(`battles --levels easy,standard,hard --seeds 1,2 --jobs 2`, 114 games, 137 s; then `--rows defend,hold --levels easy`
+after the last placement change; `policy all --canon watch --level standard --jobs 2`, 119 s; `policy all --forced`):
+- **What changed:** an Easy computer's casters cast by script on every level (Plumb Station's Grafters on Standard and
+  Hard); Easy halves each placed Deep entry (rounded up; targets and pinnacles whole); script-held casters in a
+  defence wait 24 tiles from your start (a strike) or 42 (The Last Draw, past the Governor); enemy rosters list the
+  faction's Deep Tier research for what they field (not in `strength()`, so no card moved); the Beacon's Habitat and
+  both Governors placed with `at`; Act III (the Hearing, the finales) waits for the end of turn 8.
+- **The P0 table:** Standard and Hard cards are unchanged. Their records moved by one win in four rows, because the
+  research in the rosters changes how the computers play: Hushwater Standard 1 (was 2) and Hard 1 (0), Shardmere
+  Standard 2 (1), Oldlight Standard 1 (0), The Last Draw Standard 2 (1). Plumb Station meets Rotted on all three levels
+  (it met it only on Easy). Easy cards fell where placed units were halved (Easy them / Standard them): Fathom Weir
+  2947 / 3845 (77 %, was 94 %), Mirror Flats 3281 / 3975 (83 %), Amberdeep 3562 / 4780 (75 %), Oldlight 4208 / 5435,
+  Charter Slips 5732 / 6645, The Last Draw 5146 / 6070, Storm the Crown 6015 / 7325. Easy wins of 2: Fathom Weir 1 (was
+  0), Amberdeep 1 (0), Oldlight 1 (1), The Last Draw 0 (0); Mirror Flats, Charter Slips and Storm the Crown still 0.
+  **Marks within one band of the stand-in: 42 of 57** (was 41). The six late Easy rows stay C7's first.
+- **Script-held casters in a defence:** the Easy defence met Rotted in 1 of 3 games (0 before: its Grafter waited by
+  the camp); Easy's Last Draw never met its held casters (they must stand past the Governor, or they shoot it from the
+  first tick, and the stand-in defends at the Governor; `BACKLOG.md`).
+- **Policies with forced wins:** no finale before turn 9. Turns charter 9, measure 9-12, breaking 11, charter_breaking
+  16, conqueror 18-20, rush 9, drifter 9. The policies now fight while they wait for Act III (`more` routes for
+  charter, rush and drifter). Leftover tags at the finale (6.3's teaching test, the finale's own goal not counted,
+  `CHAPTER2.md` 12.3 #37 (a)): conqueror 0, breaking 1, charter_breaking 1, measure 1-2, rush 2, charter 3, drifter 4.
+- **Policies with played battles** (Watch, Standard): charter 9 turns (0 lost), breaking 12 (1 lost), charter_breaking
+  15 (0), rush 9 (0; Storm the Crown on turn 9, was 4), drifter 9 (1 lost; The Last Draw on turn 9, was 5), conqueror
+  18 battles (0); **measure ends in the Well on turn 16** (it lost Chalk Sound and the Hungry Walk, then Burl's trust
+  never reached 2 for the Root Compact; it reached the Measure in 8 turns before). The enemy research in the rosters
+  makes the Lattice and Board seats a little stronger; the policies' recovery after a lost Walk is C7's policy work.
+  Jackrigs were the first purchase in 6 of 7 runs.
+
