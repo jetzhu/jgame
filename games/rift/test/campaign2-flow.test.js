@@ -7,7 +7,9 @@ import assert from 'node:assert/strict';
 import { createGame } from '../src/sim/game.js';
 import { playCampaign2 } from '../scripts/campaignsim2.mjs';
 import { migrate2 } from '../src/campaign/ch2/store.js';
-import { BEATS2, CARD_TEXT, STATUS, REQUESTS, TAG_TIPS, ENDINGS2, BRIEFINGS2, cardLine, statusLine, briefingLines } from '../src/campaign/ch2/story.js';
+import {
+  BEATS2, CARD_TEXT, STATUS, REQUESTS, TAG_TIPS, ENDINGS2, BRIEFINGS2, TEACH2, REASONS2, EPILOGUE2, HOOK2, COMMENDATIONS2, cardLine, statusLine, briefingLines,
+} from '../src/campaign/ch2/story.js';
 import { reportFor, header, mapIntel, endingsSheet, workshopRows, epilogue, medal, commendations } from '../src/campaign/ch2/rules.js';
 import { ENEMY_TAGS, GOAL_TAGS, OWN_TAG_ORDER } from '../src/campaign/ch2/map.js';
 
@@ -61,6 +63,36 @@ test('forced defeats: relief, strikes and the campaign still ends', () => {
     assert.ok(r.final.defeats > 0, `${p} lost battles`);
     assert.ok(r.finished, `${p} still finishes`);
   }
+});
+
+test('every turn of every policy: the report (beat, act cards, newcomer sentences, status, requests) has text; the views are integer-only', () => {
+  let turns = 0;
+  const onTurn = (s, rep) => {
+    turns++;
+    if (rep.beat) assert.ok(BEATS2[rep.beat], `report beat ${rep.beat}`);
+    for (const id of rep.acts) assert.ok(BEATS2[id], `act card ${id}`);
+    for (const id of rep.teach) assert.ok(TEACH2[id], `newcomer sentence ${id}`);
+    for (const l of [...rep.status, ...rep.more]) { assert.ok(STATUS[l.id], `status ${l.id}`); assert.ok(!statusLine(l).includes('{'), `status ${l.id} filled`); }
+    for (const r of s.requests) assert.ok(REQUESTS[r.id], `request ${r.id}`);
+    assert.deepEqual(bad(header(s)), [], 'header');
+    for (const [id, v] of Object.entries(mapIntel(s))) assert.deepEqual(bad(v), [], `map intel ${id}`);
+    assert.deepEqual(bad(endingsSheet(s)), [], 'endings sheet');
+    for (const row of workshopRows(s)) { assert.ok(row.done || row.blocked === null || REASONS2.buy[row.blocked], `reason ${row.blocked}`); }
+  };
+  for (const p of ['charter', 'measure', 'breaking', 'charter_breaking', 'conqueror', 'rush', 'drifter']) {
+    for (const canon of ['watch', 'well', 'closing']) {
+      let last = null;
+      const r = playCampaign2(p, 11, { canon, onTurn, onState: (st) => { last = st; } });
+      assert.ok(r.finished, `${p} ${canon}`);
+      const ep = epilogue(last);
+      assert.ok(EPILOGUE2.ending[ep.broken ? 'well_broken' : ep.ending], `epilogue ending ${ep.ending}`);
+      assert.ok(EPILOGUE2.strand[ep.strand] && EPILOGUE2.patience[ep.patience] && EPILOGUE2.ledger[ep.ledger], `epilogue ${JSON.stringify(ep)}`);
+      assert.ok(EPILOGUE2.hale[ep.testified ? `${ep.hale}_testified` : ep.hale] || EPILOGUE2.hale[ep.hale], `epilogue hale ${ep.hale}`);
+      assert.ok(HOOK2[ep.ending] && HOOK2.shared);
+      for (const c of commendations(last)) assert.ok(COMMENDATIONS2[c], `commendation ${c}`);
+    }
+  }
+  assert.ok(turns > 100, `${turns} turns`);
 });
 
 test('the pure views and the report render at every turn of a campaign', () => {

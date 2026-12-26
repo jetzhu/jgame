@@ -1987,7 +1987,10 @@ host that is several hours per run. Budget 2-4 runs per content milestone.
   research keys, pairs and loans, *Patience*, goals, tags, `at` placements, scripted casts, two enemy seats, allies
   and the one-new-thing throttle; the rules cover every P0 and P1 system of `CHAPTER2.md` 5. No file under `src/sim`
   or of Chapter 1 changed: Classic, the 26 Chapter 1 battles, `campaignsim odds` and the computer-only Deep Tier games
-  are byte-identical to `3b1fb2d`. Chapter 2 is not yet visible to players (C4).
+  are byte-identical to `3b1fb2d`. Chapter 2 is not yet visible to players (C4). The completeness pass made every
+  Easy enemy seat Classic (`tier 1`, `casts 0`, `noAutoCast`, as decision 12 and `CHAPTER2.md` 6.5 say) and left
+  three questions for the lead (`CHAPTER2.md` 12.3: when a finale may be fought, teaching at the finales, a cut-point
+  sentence).
 - **The Deep Tier plan is complete apart from Chapter 2** of the campaign (`docs/CHAPTER2.md`, which replaces M8).
   Optional later work stays in the last row of the table and `BACKLOG.md`.
 

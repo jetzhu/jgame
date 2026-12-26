@@ -23,7 +23,7 @@ import { writeFileSync } from 'node:fs';
 import { createGame, step } from '../src/sim/game.js';
 import { TYPES } from '../src/sim/data.js';
 import { taggedHp, goalState, eventTags } from '../src/sim/goal.js';
-import { SYSTEM_IDS, LINE } from '../src/campaign/ch2/map.js';
+import { SYSTEM_IDS, LINE, ENEMY_TAGS } from '../src/campaign/ch2/map.js';
 import { buildBattle, fixtureState2, clock } from '../src/campaign/ch2/setup.js';
 import { canonLegacy, CANON_IDS } from '../src/campaign/ch2/legacy.js';
 import {
@@ -81,7 +81,7 @@ export function bandOf(wins, n) {
 
 /** One row per P0 battle on its standard-route state (7.2): fixtureState2 options and the operation. */
 export const ROWS = [
-  { id: 'proving', fx: {}, op: { op: 'proving' } },
+  { id: 'proving', fx: { turn: 0 }, op: { op: 'proving' } },
   { id: 'cullet', fx: { turn: 1 }, op: { op: 'assault', sys: 'cullet' } },
   { id: 'quill', fx: { turn: 2, hold: ['cullet'] }, op: { op: 'assault', sys: 'quill' } },
   { id: 'beacon', fx: { turn: 2, hold: ['cullet'], legacy: canonLegacy('well'), strand: false }, op: { op: 'assault', sys: 'quill' } },
@@ -89,7 +89,7 @@ export const ROWS = [
   { id: 'hush', fx: { turn: 4, hold: ['cullet', 'plumb'] }, op: { op: 'assault', sys: 'hush' } },
   { id: 'gall', fx: { turn: 5, hold: ['cullet', 'quill', 'plumb'], bought: ['crane'] }, op: { op: 'assault', sys: 'gall' } },
   { id: 'chalk', fx: { turn: 6, hold: ['cullet', 'plumb'], lit: ['gall'], bought: ['jackrigs'] }, op: { op: 'assault', sys: 'chalk' } },
-  { id: 'fathom', fx: { turn: 8, hold: ['cullet', 'plumb', 'spindle'], dark: ['gall', 'chalk'], board: 'mutiny', ladder: true, patience: 100, bought: ['jackrigs', 'crane'] }, op: { op: 'assault', sys: 'fathom' }, more: (s) => { s.sys.ladder.owner = 'P'; s.sys.ladder.relay = 'dark'; s.sys.ladder.gar = 1; } },
+  { id: 'fathom', fx: { turn: 8, seen: ['casters', 'destroy', 'deploy', 'rotted', 'seared', 'siege', 'unfold'], hold: ['cullet', 'plumb', 'spindle'], dark: ['gall', 'chalk'], board: 'mutiny', ladder: true, patience: 100, bought: ['jackrigs', 'crane'] }, op: { op: 'assault', sys: 'fathom' }, more: (s) => { s.sys.ladder.owner = 'P'; s.sys.ladder.relay = 'dark'; s.sys.ladder.gar = 1; } },
   { id: 'mirror', fx: { turn: 8, hold: ['cullet', 'plumb'], dark: ['gall', 'chalk'], patience: 100, bought: ['jackrigs', 'crane'] }, op: { op: 'assault', sys: 'mirror', patience: true } },
   { id: 'walk', fx: { turn: 7, hold: ['cullet', 'quill', 'plumb'], lit: ['gall'], bought: ['jackrigs'] }, op: { op: 'walk', sys: 'spindle' }, more: (s) => { s.requests.push({ id: 'hungry_walk', until: 9 }); } },
   { id: 'shardmere', fx: { turn: 9, hold: ['cullet', 'plumb', 'hush'], dark: ['gall', 'chalk'], bought: ['jackrigs', 'crane'] }, op: { op: 'assault', sys: 'shardmere' } },
@@ -228,33 +228,41 @@ function debrief(s, pol) {
  * always wins; it gets (setup, card)). onState(state) receives the final state. Returns { policy, canon, seed, finished,
  * turns, ending, log, final }.
  */
-export function playCampaign2(name, seed, { canon = 'watch', level = 'standard', turns = 24, decide = null, legacy = null, onState = null } = {}) {
+export function playCampaign2(name, seed, { canon = 'watch', level = 'standard', turns = 24, decide = null, legacy = null, onState = null, onTurn = null } = {}) {
   const pol = POLICIES2[name];
   if (!pol) throw new Error(`unknown policy ${name}`);
   const L = legacy || canonLegacy(canon, { level, seed });
   let s = newCampaign2(seed, { legacy: L, level });
   const log = [];
-  const play = decide || ((setup, card) => ({ won: true, ticks: 6000, ...(card.you.patience !== null ? { tagged: { patience: { n: 1, alive: 1, pct: card.you.patience } } } : {}) }));
+  // forced wins: the battle's admitted enemy mechanic counts as met (a played battle marks it from its events)
+  const play = decide || ((setup, card) => ({
+    won: true, ticks: 6000, seen: card.offered.filter((t) => ENEMY_TAGS.includes(t) && (card.kind === 'hold' || card.kind === 'storm' || t === card.new)),
+    ...(card.you.patience !== null ? { tagged: { patience: { n: 1, alive: 1, pct: card.you.patience } } } : {}),
+  }));
   const pv = provingBattle(s);
   const pr = play(pv.setup, pv.card, { proving: true });
   s = finishProving(s, { won: !!pr.won }).state;
   let prev = [];
-  let cores = s.cores;
-  const earned = { cores: 0 };
-  const firstBuy = [];
+  const firstBuy = []; // the first Workshop purchase (8.3: no first purchase in more than half of the runs)
   while (s.turn <= turns && s.phase !== 'done') {
     const rep = reportFor(s, prev);
     s = { ...rep.state, phase: 'orders' };
-    const before = s.workshop.done.length + s.up.w + s.up.a;
+    if (onTurn) onTurn(s, rep);
+    const was = { done: s.workshop.done.slice(), up: { ...s.up } };
     const t = policyTurn2(s, pol);
     s = t.state;
-    if (s.workshop.done.length + s.up.w + s.up.a > before && firstBuy.length < 1) firstBuy.push(s.workshop.boughtTurn);
+    if (!firstBuy.length) {
+      const item = s.workshop.done.find((id) => !was.done.includes(id)) || (s.up.w > was.up.w ? 'weapons' : s.up.a > was.up.a ? 'armor' : null);
+      if (item) firstBuy.push(item);
+    }
     const entry = { turn: s.turn, op: t.op.op, sys: t.op.sys || null, why: t.why, beat: rep.beat };
     const L2 = launch(s, t.op);
     s = L2.state;
     if (BATTLE_OPS.includes(t.op.op)) {
       const r = play(L2.setup, L2.card, { turn: s.turn });
       Object.assign(entry, { kind: L2.card.kind, marks: L2.card.threat.marks, you: L2.card.you.strength, them: L2.card.them.strength, new: L2.card.new, won: !!r.won, ticks: r.ticks, patience: t.op.patience ? (r.tagged && r.tagged.patience ? r.tagged.patience.pct : null) : undefined });
+      // 6.3: a finale admits every leftover tag; the teaching test (C3) fails a route that reaches one with more than one
+      if (L2.card.kind === 'hold' || L2.card.kind === 'storm') entry.unseen = L2.card.offered.slice();
       const ar = applyResult(s, r);
       s = debrief(ar.state, pol);
       entry.beats = ar.beats;
@@ -266,11 +274,9 @@ export function playCampaign2(name, seed, { canon = 'watch', level = 'standard',
       break;
     }
     const e = enemyPhase(s);
-    if (e.state.cores > s.cores) earned.cores += e.state.cores - s.cores;
     s = e.state;
     prev = e.events;
     for (const ev of prev) if (ev.k === 'strike' && ev.outcome === 'fallen') log.push({ turn: s.turn - 1, lost: ev.tgt, power: ev.power });
-    void cores;
   }
   const finished = s.phase === 'done';
   if (onState) onState(s);
@@ -278,7 +284,7 @@ export function playCampaign2(name, seed, { canon = 'watch', level = 'standard',
     policy: name, canon: L.ending, seed, finished, turns: finished ? s.record.finalTurn : s.turn - 1, ending: s.flags.ending, log,
     final: {
       battles: s.record.battles, defeats: s.record.defeats, reliefs: s.record.reliefs, board: s.board, proof: s.proof, favour: s.favour,
-      cores: s.cores, draw: s.draw.level, compacts: [s.voices.burl.compact && 'burl', s.voices.orune.compact && 'orune'].filter(Boolean),
+      cores: s.cores, earned: s.record.earned | 0, draw: s.draw.level, compacts: [s.voices.burl.compact && 'burl', s.voices.orune.compact && 'orune'].filter(Boolean),
       workshop: s.workshop.done.slice(1), up: { ...s.up }, patience: s.patience.have ? s.patience.hull : null, medal: finished ? medal(s).medal : null,
       own: SYSTEM_IDS.filter((id) => s.sys[id].owner === 'P'), firstBuy,
     },
@@ -367,8 +373,10 @@ async function mainBattles(argv) {
 function campaignLine(c, verbose) {
   const f = c.final;
   let line = `${c.policy.padEnd(17)} ${c.canon.padEnd(8)} seed ${c.seed}: ${c.finished ? `${c.ending} in ${c.turns}` : `unfinished after ${c.turns}`};`
-    + ` ${f.battles} battles, ${f.defeats} lost; road ${f.board}, proof ${f.proof}, draw ${f.draw}, cores ${f.cores}, compacts ${f.compacts.join('+') || '-'},`
-    + ` workshop ${f.workshop.join('+') || '-'} w${f.up.w}a${f.up.a}, medal ${f.medal || '-'}`;
+    + ` ${f.battles} battles, ${f.defeats} lost; road ${f.board}, proof ${f.proof}, draw ${f.draw}, cores ${f.cores} (earned ${f.earned}), compacts ${f.compacts.join('+') || '-'},`
+    + ` workshop ${f.workshop.join('+') || '-'} w${f.up.w}a${f.up.a} (first ${f.firstBuy[0] || '-'}), medal ${f.medal || '-'}`;
+  const fin = c.log.find((e) => e.unseen);
+  if (fin) line += `; unseen at the finale ${fin.unseen.length}${fin.unseen.length ? ` (${fin.unseen.join(',')})` : ''}`;
   if (verbose) for (const e of c.log) line += `\n    T${e.turn} ${e.lost ? `lost ${e.lost} to ${e.power}` : `${e.op} ${e.sys || ''}${e.kind ? ` (${e.kind}, marks ${e.marks}, new ${e.new || '-'}) ${e.won ? 'won' : 'lost'}${e.patience != null ? ` patience ${e.patience}` : ''}` : ''} ${e.why}`}`;
   return line;
 }
@@ -393,8 +401,11 @@ async function mainPolicy(argv) {
     const cs = out.filter((c) => c.policy === name);
     const fin = cs.filter((c) => c.finished);
     const avg = (f, l) => (l.length ? (l.reduce((n, c) => n + f(c), 0) / l.length).toFixed(1) : '-');
-    console.log(`${name}: finished ${fin.length} of ${cs.length}; turns avg ${avg((c) => c.turns, fin)}; battles avg ${avg((c) => c.final.battles, cs)}, lost avg ${avg((c) => c.final.defeats, cs)}; endings ${fin.map((c) => c.ending).join(',') || '-'}`);
+    console.log(`${name}: finished ${fin.length} of ${cs.length}; turns avg ${avg((c) => c.turns, fin)}; battles avg ${avg((c) => c.final.battles, cs)}, lost avg ${avg((c) => c.final.defeats, cs)}; cores earned avg ${avg((c) => c.final.earned, cs)}; endings ${fin.map((c) => c.ending).join(',') || '-'}`);
   }
+  const first = {};
+  for (const c of out) { const k = c.final.firstBuy[0] || '-'; first[k] = (first[k] || 0) + 1; }
+  console.log(`first Workshop purchase: ${Object.entries(first).sort((a, b) => b[1] - a[1]).map(([k, n]) => `${k} ${n}`).join(', ')} (of ${out.length}; 8.3: none above half)`);
   console.log(`${Math.round((performance.now() - t0) / 1000)} s`);
   const json = opt('json', null);
   if (json) { writeFileSync(json, JSON.stringify(out)); console.log(`saved ${json}`); }

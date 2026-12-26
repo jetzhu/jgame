@@ -75,10 +75,17 @@ function check(state, op, label) {
       const tag = TYPE_TAG[t];
       if (tag) assert.ok(seen.has(tag) || admitted.has(tag), `${label}: enemy roster ${t} (${tag}) is not throttled`);
     }
-    if (setup.players[i].ai === 'easy') assert.ok(!(setup.scenario.seats[i].aiTune || {}).tier || setup.scenario.seats[i].aiTune.tier === 1, `${label}: Easy stays Classic`);
+    // Easy: every enemy seat plays Classic, whatever its computer level (6.5, 8.1): tier 1, no aimed casts, no
+    // automatic powers; its Deep threats are pre-placed
+    const tune = setup.scenario.seats[i].aiTune || {};
+    if (card.level === 'easy') {
+      assert.equal(tune.tier, 1, `${label}: Easy seat ${i} stays Classic`);
+      assert.equal(tune.casts, 0, `${label}: Easy seat ${i} casts nothing itself`);
+      assert.equal(setup.scenario.seats[i].noAutoCast, true, `${label}: Easy seat ${i} has no automatic powers`);
+    } else if (setup.players[i].ai === 'easy') assert.ok(!tune.tier || tune.tier === 1, `${label}: an Easy computer stays Classic`);
   }
-  // noAutoCast only on Easy seats (on a Normal or Hard seat the computer still casts pinnacle powers itself)
-  setup.scenario.seats.forEach((k, i) => { if (k.noAutoCast) assert.equal(setup.players[i].ai, 'easy', `${label}: noAutoCast on seat ${i}`); });
+  // noAutoCast only on the enemy seats of an Easy battle (a Normal or Hard battle's computer casts its powers)
+  setup.scenario.seats.forEach((k, i) => { if (k.noAutoCast) assert.ok(card.level === 'easy' && setup.players[i].team === 1, `${label}: noAutoCast on seat ${i}`); });
   // at most one unseen tag outside the finales
   if (card.kind !== 'hold' && card.kind !== 'storm') assert.ok(card.new === null || typeof card.new === 'string');
   // goals, tags, seat-hub refs, at tiles
@@ -156,16 +163,16 @@ test('the throttle: one new thing per battle, stand-ins of the same cost, Patien
   assert.equal(fin.card.them.swapped.length, 0);
 });
 
-test('recorded campaignsim2 numbers (C2 first pass, CHAPTER2.md 11.6): the cards of the P0 table', () => {
+test('recorded campaignsim2 numbers (C2, CHAPTER2.md 11.6; BALANCE.md 21): the cards of the P0 table', () => {
   // first numbers of the P0 table on Standard (marks, your strength, theirs); the stand-in records are in BALANCE.md 21
   const got = Object.fromEntries(ROWS.map((r) => { const { card } = rowBattle(r); return [r.id, [card.threat.marks, card.you.strength, card.them.strength, card.new]]; }));
   assert.deepEqual(got, RECORDED);
 });
 
 const RECORDED = {
-  proving: [1, 1625, 1000, null], cullet: [1, 700, 435, 'destroy'], quill: [1, 1200, 2175, 'deploy'], beacon: [1, 1600, 1460, 'deploy'],
+  proving: [1, 1625, 1000, 'casters'], cullet: [1, 700, 435, 'destroy'], quill: [1, 1200, 2175, 'deploy'], beacon: [1, 1600, 1460, 'deploy'],
   plumb: [1, 700, 1005, 'rotted'], hush: [3, 700, 1475, 'seared'], gall: [1, 1750, 1460, 'siege'], chalk: [3, 1650, 3375, 'unfold'],
-  fathom: [4, 1100, 3770, 'brambles'], mirror: [3, 1900, 3975, 'bells'], walk: [2, 850, 2150, 'shells'], shardmere: [4, 1250, 4025, null],
+  fathom: [4, 1100, 3845, 'burrs'], mirror: [3, 1900, 3975, 'bells'], walk: [2, 850, 2150, 'shells'], shardmere: [4, 1250, 4025, null],
   ladder: [2, 2100, 3575, null], amberdeep: [3, 2250, 4780, 'drain'], firstlight: [4, 2600, 5435, 'cover'], charter: [4, 2700, 6645, null],
-  defend: [2, 1150, 1655, null], hold: [2, 3350, 6070, null], storm: [3, 2900, 6975, null],
+  defend: [2, 1150, 1655, null], hold: [2, 3350, 6070, null], storm: [3, 2900, 7325, null],
 };

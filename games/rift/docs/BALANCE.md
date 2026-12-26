@@ -1807,7 +1807,7 @@ wins. `scenarioSkipped` 0 in every game.
 
 | Row | Easy marks / wins | Standard marks / wins | Hard marks / wins | Standard you / them | New |
 |---|---|---|---|---|---|
-| proving | 1 / 2 | 1 / 2 | 1 / 2 | 1625 / 1000 | (casters) |
+| proving | 1 / 2 | 1 / 2 | 1 / 2 | 1625 / 1000 | casters |
 | cullet | 1 / 2 | 1 / 2 | 1 / 2 | 700 / 435 | destroy |
 | quill | 1 / 2 | 1 / 1 | 1 / 0 | 1200 / 2175 | deploy |
 | beacon | 1 / 2 | 1 / 2 | 1 / 2 | 1600 / 1460 | deploy |
@@ -1815,7 +1815,7 @@ wins. `scenarioSkipped` 0 in every game.
 | hush | 1 / 2 | 3 / 2 | 3 / 0 | 700 / 1475 | seared |
 | gall | 1 / 2 | 1 / 2 | 1 / 0 | 1750 / 1460 | siege |
 | chalk | 1 / 2 | 3 / 1 | 4 / 1 | 1650 / 3375 | unfold |
-| fathom | 3 / 0 | 4 / 0 | 4 / 0 | 1100 / 3770 | brambles |
+| fathom | 3 / 0 | 4 / 0 | 4 / 0 | 1100 / 3845 | burrs |
 | mirror | 3 / 0 | 3 / 0 | 4 / 0 | 1900 / 3975 | bells |
 | walk | 1 / 2 | 2 / 0 | 2 / 0 | 850 / 2150 | shells |
 | shardmere | 1 / 2 | 4 / 1 | 4 / 1 | 1250 / 4025 | - |
@@ -1825,7 +1825,7 @@ wins. `scenarioSkipped` 0 in every game.
 | charter | 3 / 0 | 4 / 1 | 4 / 1 | 2700 / 6645 | - |
 | defend | 1 / 2 | 2 / 0 | 3 / 0 | 1150 / 1655 | - |
 | hold | 2 / 0 | 2 / 1 | 3 / 0 | 3350 / 6070 | (finale) |
-| storm | 2 / 0 | 3 / 0 | 3 / 0 | 2900 / 6975 | (finale) |
+| storm | 2 / 0 | 3 / 0 | 3 / 0 | 2900 / 7325 | (finale) |
 
 - **Marks within one band of the stand-in: 41 of 57 (72 %)**, against the C7 target of 95 % (ADV 9.2 gate). The
   formula overrates you where the stand-in loses: Hushwater and Gall Barrow on Hard, the Hungry Walk and the defence
@@ -1849,3 +1849,20 @@ wins. `scenarioSkipped` 0 in every game.
   Crown on turn 4** (two Line relays by turn 3 bring Act III, the Hearing and the finale). C7 must answer this first:
   finale strength (the Crown's fort, the Draw's share, the act's AI tier), and if the numbers alone cannot, a turn or
   Line condition on the finales (a design decision for `CHAPTER2.md` 12).
+
+**Completeness pass (2026-12-25, same section).** Three rows of the table above were re-measured after fixes, with the
+same marks and wins as before on every level: `proving` (now its turn-0 state, so its New is casters), `fathom` (burrs
+not yet seen, as 7.2 plans: New burrs, them 3845 on Standard) and `storm` (+1 Breaker per lit relay the Board still
+holds: them 7325). The whole Easy column was re-measured after every Easy enemy seat became Classic (`tier 1`,
+`casts 0`, `noAutoCast`; before, an Elite or Apex seat shifted to Organised or Elite played as a Deep Tier Normal
+computer): identical marks and wins on all 19 rows (16 of 19 within one band). Still 41 of 57 within one band.
+- **Policies with forced wins** (every canon start; forced wins now mark the admitted enemy mechanic as met): turns
+  charter 7.3, measure 9.3, breaking 8.0, charter_breaking 16.0, conqueror 18.0, rush 4.0, drifter 5.0; **cores
+  earned** charter 9.3, measure 5.7, breaking 6.3, charter_breaking 7.3, conqueror 17.0 (8.3's targets: 12-14 on the
+  Charter road, 8-10 on the Measure road: both roads earn too few, partly because they are short); **first Workshop
+  purchase** Jackrigs in 18 of 21 runs (8.3: none above half; every policy uses one buying order, so this is the
+  policy model's, C7); **unseen tags at the finale** (6.3's teaching test allows one): measure 1-2, breaking 1, rush
+  3, conqueror 0, charter 4-5, charter_breaking 2, drifter 6 (`CHAPTER2.md` 12.3 #37).
+- **Policies with played battles** (Watch, Standard, `--jobs 2`, 103 s): measure 8 turns (0 lost), charter 8 (1 lost),
+  charter_breaking 15 (0), breaking 8 (0), rush 4 (0; Storm the Crown won on turn 4), drifter 5 (0; The Last Draw held
+  on turn 5), conqueror 18 battles (0). Cores earned 3-17. The finale timing is `CHAPTER2.md` 12.3 #36.

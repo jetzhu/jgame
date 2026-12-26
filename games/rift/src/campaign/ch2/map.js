@@ -88,7 +88,9 @@ export const RELAY_FX = {
 // ---------------------------------------------------------------- sites (4.3)
 /** What each system gives while you hold it in supply. The card's reward line is story.js SITE_TEXT[site]. */
 export const SITES = {
-  mooring: { patienceRepair: 25, flux: 100 }, // Landing: Patience repairs +25 % more; +100 flux in every battle (not after The Closing)
+  // Landing: Patience repairs +25 % more while she stays at the mooring (a Stand-by turn: 25 + 25 = 50 %, 5.6); +100
+  // flux in every battle (not after The Closing)
+  mooring: { patienceRepair: 25, flux: 100 },
   amber: { cores: 1 }, // Cullet Pit: +1 Deep core, once (the Root Compact's price gives it back)
   mast: { intel: true }, // Plumb Station: exact strength everywhere while Mott keeps the Ledger
   radar: { recon: 1 }, // Quillfen: Recon reaches 3 lanes
@@ -136,6 +138,7 @@ export const KIT = {
   // power since M7), so the magazine is flux for her escort instead (CHAPTER2.md 11.6, C2 note).
   refits: { crane: { workers: 2 }, flak: { units: [['f_outrig', 2]] }, magazine: { flux: 200 } },
   supplyHeadroom: 6,
+  patienceDock: 2, // turns in dock after Patience is destroyed (5.6; rules.js RULES.patience.dock)
 };
 
 /** The Workshop (5.3). cost: cores; from: 'turn:n' | 'act:n' | 'patience'; needs: item ids. Effects in setup.js. */
@@ -242,7 +245,9 @@ export const BATTLES = {
   beacon: { guardPre: [['f_supply', 1]], units: [['t_skitter', 4]], strand: [['f_rifle', 6]], lesson: 'deploy' },
   // The finales (7.2 rows 15a and 15b) are assembled in setup.js from these numbers
   hold: { sec: 840, seat: { bank: 500, perFeeder: 300, cmd: 2 }, feeders: { thorn: [['t_skitter', 4], ['t_spitter', 2]], lumen: [['l_warden', 2], ['l_lancer', 1]] }, deep: { thorn: [['t_grafter', 2, 6], ['t_sower', 1, 6]], lumen: [['l_cantor', 2, 6], ['l_carillon', 1, 6]] } },
-  storm: { deep: [['f_dock', 1, 4], ['f_outrig', 2, 5], ['f_fitter', 2, 5]], perLit: [['f_breaker', 1]], uncut: [['f_dock', 1, 4]] },
+  // Storm the Crown (7.2 row 15b): Dockbarges (1, +1 while Charter Slips is not yours), +1 Breaker per lit relay the
+  // Board still holds, Jackrigs, Fitters
+  storm: { deep: [['f_dock', 1, 4], ['f_outrig', 2, 5], ['f_fitter', 2, 5]], perLit: [['f_breaker', 1, 5]], uncut: [['f_dock', 1, 4]] },
 };
 
 /** Allied seats (5.4, 5.5, 5.8, 7.2). level: computer level; units/pre: the seat kit; roster: its Deep Tier list. */
@@ -266,15 +271,15 @@ export const ENEMY = {
   chimePct: 20, // Lattice banks -20 % after Chapter 1's Chime Deep was taken
   raidPct: 25, // a Detachment raid: bank -25 % and one tower fewer (5.8)
   siege: { pre: ['t_supply'], units: [['t_skitter', 8]] }, // Plumb Station's besiegers
-  crownPinn: [['f_dock', 1, 4]], // the Sink Governor's Dockbarge at a Citadel Crown
-  pinnHp: { f_dock: 100, t_rootmaw: 100, l_lode: 100 },
 };
 
 /** Strike camps (5.10). S is the strike strength; ore = ore[0] + ore[1] * S; flux = ore / 4. */
 export const STRIKE_CAMP = {
   thorn: { pre: ['t_supply', 't_supply', 't_den'], ore: [100, 150], units: [['t_skitter', 4], ['t_spitter', 2]], hunger1: [['t_grafter', 2]], hunger2: [['t_sower', 2]], level: 'normal', tune: { first: 3600, need: 0, ratio: 0, stage: false } },
   lumen: { pre: ['l_supply', 'l_sanctum'], ore: [250, 150], units: [['l_warden', 2], ['l_lancer', 1]], draw1: [['l_cantor', 1]], level: 'normal', tune: { first: 4800, need: 0, ratio: 0, stage: false } },
-  forge: { pre: ['f_supply', 'f_barracks', 'f_foundry'], ore: [200, 150], units: [['f_rifle', 4], ['f_fitter', 2], ['f_outrig', 1]], s2: [['f_breaker', 2]], level: 'normal', tune: { first: 4200, need: 0, ratio: 0, stage: false } },
+  // the Board's firebase: 4 Riflemen here; its 2 Fitters, 1 Jackrig and (S 2 or more) 2 Breakers are placed by
+  // setup.js campDeep with `at`, like the other camps' Deep units
+  forge: { pre: ['f_supply', 'f_barracks', 'f_foundry'], ore: [200, 150], units: [['f_rifle', 4]], deep: [['f_fitter', 2], ['f_outrig', 1]], s2: [['f_breaker', 2]], level: 'normal', tune: { first: 4200, need: 0, ratio: 0, stage: false } },
 };
 
 // ---------------------------------------------------------------- the throttle (6.2, 6.3)

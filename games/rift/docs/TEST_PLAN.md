@@ -1445,6 +1445,16 @@ code apart from docs, `package.json`'s `campaignsim2` script and `CLAUDE.md`), s
 - **e2e** (`ONLY='campaign|about|skirmish starts'`, no client change in C2): home page, skirmish, the six Chapter 1
   campaign steps through the decision and epilogue, phone briefing and debrief, the about page: all passed. No art
   changed, so no `npm run shots` comparison was needed.
+- **Completeness pass (2026-12-25).** Fixes from the item-by-item check (`CHAPTER2.md` 11.6): Easy
+  enemy seats Classic, Storm's Breakers, the firebase's doubled units, the listening beat, `logs_signed`, end-of-turn
+  act cards, `column` after The Beacon, Workshop prerequisites, newcomer sentences, raids spent by the next battle,
+  Join next to the Detachment, the throttle's order (set piece first), finale epilogue flags, the Hearing preview,
+  Patience's "If she falls" line, militia source, campaignsim2's first purchase, cores earned and forced `seen`. New
+  or extended tests: `campaign2-rules` +6 (19), `campaign2-flow` +1 (every turn of 7 policies x 3 canon starts: report
+  beat, act cards, newcomer sentences, status and requests have text; views integer-only; epilogue, hook and
+  commendation text), `campaign2-setup` (Easy enemy seats tier 1, casts 0, `noAutoCast`; re-recorded P0 cards),
+  `campaign2-battles` +3 (the Lattice and Board camps, brambles, a host ally, Storm with both Compacts and with the
+  militia and the Detachment, at Easy, Normal and Hard). All gates re-run on the final tree, identical to `3b1fb2d`.
 
 ## Manual checklist (before a release with UI changes)
 

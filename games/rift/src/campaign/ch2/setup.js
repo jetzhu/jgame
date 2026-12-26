@@ -222,6 +222,8 @@ function enemySpecs(state, ctx) {
   if (kind === 'storm') {
     for (const e of BATTLES.storm.deep) deep.push(e);
     if (state.sys.charter.owner !== 'P') for (const e of BATTLES.storm.uncut) deep.push(e);
+    const boardLit = LINE.filter((id) => state.sys[id].owner === 'B').length; // the Board's relays are lit (5.2)
+    for (const [t, n, where] of BATTLES.storm.perLit) if (boardLit) deep.push([t, n * boardLit, where]);
   }
   const targets = B.targets || {};
   return [{
@@ -250,7 +252,7 @@ function campDeep(state, power, S) {
   const draw = drawOf(state);
   if (power === 'T') return [...(draw >= 1 ? STRIKE_CAMP.thorn.hunger1.map(([t, n]) => [t, n, 4]) : []), ...(draw >= 2 ? STRIKE_CAMP.thorn.hunger2.map(([t, n]) => [t, n, 4]) : [])];
   if (power === 'L') return draw >= 1 ? STRIKE_CAMP.lumen.draw1.map(([t, n]) => [t, n, 4]) : [];
-  return [['f_fitter', 2, 4], ['f_outrig', 1, 4], ...((S | 0) >= 2 ? STRIKE_CAMP.forge.s2.map(([t, n]) => [t, n, 5]) : [])];
+  return [...STRIKE_CAMP.forge.deep.map(([t, n]) => [t, n, 4]), ...((S | 0) >= 2 ? STRIKE_CAMP.forge.s2.map(([t, n]) => [t, n, 5]) : [])];
 }
 
 /** one enemy seat of The Last Draw (7.2 row 15a): sized by its own supplied systems next to the Crown, and the Draw */
@@ -279,11 +281,12 @@ function ownOffers(state, ctx) {
 }
 
 /**
- * The throttle (6.3): at most one unseen tag per battle, yours or theirs. Goal kinds are structural (a goal cannot be
- * swapped for a stand-in), so an unseen `destroy` or `survive` is the battle's new thing (`guard` never takes the slot,
- * 7.2); then the set piece; then Patience, your
- * new unit, the enemy's pre-placed mechanics in the order of 6.2, and last what the enemy's roster could field. The
- * finales admit everything. Returns { admitted, offered, allowed(tag) }.
+ * The throttle (6.3): at most one unseen tag per battle, yours or theirs. The battle's set piece (its named lesson,
+ * fixed per system in ch2/map.js BATTLES) always wins; otherwise Patience, your new unit, an unseen goal kind (`destroy`
+ * or `survive`; `guard` never takes the slot, 7.2), the enemy's pre-placed mechanics in the order of 6.2, and last
+ * what the enemy's roster could field. A goal is structural (it cannot become a stand-in), so an unseen goal kind that
+ * is not admitted still plays and is marked seen when fought; Patience's first flight is refused into such a battle
+ * (patienceBlocked). The finales admit everything. Returns { admitted, offered, allowed(tag), newTag }.
  */
 function throttle(state, ctx, specs, own, goalTags) {
   const seen = ctx.seen;
@@ -295,10 +298,10 @@ function throttle(state, ctx, specs, own, goalTags) {
   }
   const lesson = ctx.lesson;
   const offered = [
-    ...goalTags.filter((t) => THROTTLED_GOALS.includes(t) && unseen(t)),
     ...(unseen(lesson) && (enemyPre.has(lesson) || own.some((o) => o.tag === lesson) || GOAL_TAGS.includes(lesson) || lesson === 'casters') ? [lesson] : []),
     ...(ctx.op.patience && unseen('patience') ? ['patience'] : []),
     ...OWN_TAG_ORDER.filter((t) => own.some((o) => o.tag === t) && unseen(t)),
+    ...goalTags.filter((t) => THROTTLED_GOALS.includes(t) && unseen(t)),
     ...ENEMY_TAGS.filter((t) => enemyPre.has(t) && unseen(t)),
     ...(ctx.easy ? [] : ENEMY_TAGS.filter((t) => enemyRoster.has(t) && unseen(t))),
   ].filter((t, i, a) => a.indexOf(t) === i);
@@ -451,9 +454,12 @@ function enemyMods(state, ctx, spec, seat, slot, th, mods) {
     Object.assign(info, { cmd, cmdFrom: cmd !== cmd0 ? cmd0 : null, doc: spec.doc, level: COMMANDS[cmd].level, F: spec.F, siege: !!spec.siege });
   }
   if (DL.tune) tune.push(DL.tune);
-  // the computer's Deep Tier ceiling (8.1): never on Easy (Classic), tier by act, Standard casts once
+  // the computer's Deep Tier ceiling (8.1): tier by act, Standard casts once. On Easy every enemy seat plays Classic
+  // (6.5, ADV decision 12), whatever its Command makes its computer level: tier 1, no aimed casts; its Deep threats
+  // are the pre-placed units, and the scripted casts (E8) make Easy's casters cast
   const deep = AI_DEEP[lvl];
-  if (deep && info.level !== 'easy') tune.push({ tier: deep.tier[Math.min(3, ctx.act)], ...(deep.casts !== undefined ? { casts: deep.casts } : {}) });
+  if (ctx.easy) tune.push({ tier: 1, casts: 0 });
+  else if (deep && info.level !== 'easy') tune.push({ tier: deep.tier[Math.min(3, ctx.act)], ...(deep.casts !== undefined ? { casts: deep.casts } : {}) });
   let t = Object.assign({}, ...tune);
   if (DL.firstMin && newAi(info.level, 0, 1, t).lv.first < DL.firstMin) { t = { ...t, first: DL.firstMin }; info.firstFloor = true; }
   info.tune = t;
@@ -635,11 +641,21 @@ function alliesOf(state, ctx) {
   }
   return list.slice(0, Math.min(2, max));
 }
-/** The Detachment can join this battle (5.8): with you, not resting, on a map of four or more starts */
-export function joinReady(state, ctx) {
+/**
+ * The Detachment can join this battle (5.8): with you, not resting, on a map of four or more starts, and the target is
+ * its own system or next to it (it stands at the system you gained last, a simplification of 5.8's token; CHAPTER2.md
+ * 11.6). Returns the reason it cannot, or null, with `joinBlocked`; joinReady is the boolean.
+ */
+export function joinBlocked(state, ctx) {
   const d = state.detachment;
-  return !!d && d.have && (d.rest | 0) <= 0 && MAP_INFO[ctx.mapId].players >= 4 && ctx.kind !== 'proving';
+  if (!d || !d.have || ctx.kind === 'proving') return 'none';
+  if ((d.rest | 0) > 0) return 'rest';
+  if (MAP_INFO[ctx.mapId].players < 4) return 'starts';
+  const X = ctx.X || (ctx.kind === 'hold' || ctx.kind === 'storm' ? 'crown' : null);
+  if (X && d.at && X !== d.at && !neighboursOf(state, X).includes(d.at)) return 'far';
+  return null;
 }
+export const joinReady = (state, ctx) => !joinBlocked(state, ctx);
 /** A Compact's host can be called (5.4): signed, once before the finale, and again at the finale */
 export function hostReady(state, who, kind) {
   const v = state.voices[who];
@@ -647,13 +663,23 @@ export function hostReady(state, who, kind) {
   return kind === 'storm' || kind === 'hold' || !v.hostUsed;
 }
 
+/** Who the militia of a Mutiny without a Compact is (5.5): Mott's station crews if Plumb Station is yours, else Hale's
+ *  defectors in the Watch legacy, else Varga's yard crews (one kit; story.js names it). */
+export function militiaOf(state) {
+  if (state.sys.plumb.owner === 'P') return 'mott';
+  if (state.legacy && state.legacy.ending === 'watch') return 'hale';
+  return 'varga';
+}
+
 function allyMods(state, ctx, kind, seat, mods) {
   const A = ALLIES[kind];
   mods.push({ seat, src: 'allyBase', ore: START_ORE, flux: 0, workers: KIT.workers });
-  const units = copy(A.units);
+  let units = copy(A.units);
   if (kind === 'orune' && ctx.finale) units.push(...copy(A.finale));
   if (kind === 'detachment' && bought(state, 'jackrigs')) units.push(['f_outrig', 1]);
-  mods.push({ seat, src: 'ally', ally: kind, pre: A.pre.slice(), units, ...(A.tune ? { tune: { ...A.tune } } : {}) });
+  // in a finale the Detachment's units are tagged so the result tells whether Strand came back (the epilogue, 9.2)
+  if (kind === 'detachment' && ctx.finale) units = units.map(([t, n, o]) => [t, n, { ...(o && typeof o === 'object' ? o : {}), tag: 'strand' }]);
+  mods.push({ seat, src: 'ally', ally: kind, ...(kind === 'militia' ? { from: militiaOf(state) } : {}), pre: A.pre.slice(), units, ...(A.tune ? { tune: { ...A.tune } } : {}) });
   supplyRule(mods, seat, A.faction);
 }
 
@@ -771,7 +797,7 @@ function cardNumbers(state, a) {
   const you = side(a.mods, 0, a.ctx.op.detach ? [] : ws.items, a.ctx.op.detach || a.kind === 'proving' ? [] : ws.res);
   const seats = a.them.map((t) => ({ ...side(a.mods, t.seat), power: t.power, faction: t.faction, cmd: t.cmd, doc: t.doc, level: t.level }));
   const them = { strength: seats.reduce((n, s) => n + s.strength, 0), seats };
-  const card = { op: a.kind === 'defend' ? 'defend' : 'assault', you, them, allies: a.allies.map((x) => ({ kind: x.kind, ...side(a.mods, x.seat) })), new: a.th.newTag };
+  const card = { op: a.kind === 'defend' ? 'defend' : 'assault', you, them, allies: a.allies.map((x) => ({ kind: x.kind, ...(x.kind === 'militia' ? { from: militiaOf(state) } : {}), ...side(a.mods, x.seat) })), new: a.th.newTag };
   card.key = battleKey(state, a, card);
   card.threat = threat(card);
   return card;
@@ -798,7 +824,7 @@ export function buildBattle(state, op) {
     players.push({ name: `${t.power}:${t.faction}`, faction: t.faction, team: 1, color: COLORS[players.length % COLORS.length], ai: t.level });
     const kit = seatKit(mods, t.seat, a.slots[t.seat], true, true, 3);
     if (t.roster) kit.roster = t.roster;
-    if (ctx.DL.noAutoCast && t.level === 'easy') kit.noAutoCast = true;
+    if (ctx.DL.noAutoCast) kit.noAutoCast = true; // Easy: no automatic Shed Thorns on any enemy seat (6.5, E6)
     seats.push(kit);
   }
   for (const al of a.allies) {
@@ -894,7 +920,8 @@ export function patienceBlocked(state, op, a = null) {
   if (!(state.seen.tags || []).includes('patience')) {
     // her first flight is that battle's new thing: not into an unseen set piece or an unseen goal kind (6.3, 12.2 #32)
     const ctxA = a || assemble(state, { ...op, patience: false });
-    if (!ctxA.ctx.finale && ctxA.th.newTag && ctxA.th.newTag !== 'patience' && (ctxA.th.newTag === ctxA.ctx.lesson || THROTTLED_GOALS.includes(ctxA.th.newTag))) return 'firstFlight';
+    const off = ctxA.th.offered.filter((t) => t !== 'patience');
+    if (!ctxA.ctx.finale && off.some((t) => t === ctxA.ctx.lesson || THROTTLED_GOALS.includes(t))) return 'firstFlight';
   }
   return null;
 }
@@ -906,8 +933,8 @@ function toggles(state, op, a) {
   const pb = op.patience ? null : patienceBlocked(state, op, null);
   if (state.patience && state.patience.have) out.patience = { on: !!op.patience, blocked: op.patience ? null : pb, hull: state.patience.hull, ...(op.patience || !pb ? verdictOf(state, flip('patience', !op.patience)) : {}) };
   if (state.detachment && state.detachment.have && a.kind !== 'storm') {
-    const ok = joinReady(state, a.ctx);
-    out.join = { on: !!op.join, blocked: ok ? null : (state.detachment.rest | 0) > 0 ? 'rest' : 'starts', ...(ok ? verdictOf(state, flip('join', !op.join)) : {}) };
+    const why = joinBlocked(state, a.ctx);
+    out.join = { on: !!op.join, blocked: why, ...(why ? {} : verdictOf(state, flip('join', !op.join))) };
   }
   for (const who of ['burl', 'orune']) {
     if (a.kind === 'storm' || a.kind === 'hold') continue;
@@ -945,6 +972,7 @@ function cardLines(state, a, card) {
   if (kind !== 'defend' && sp.support === 1 && kind !== 'hold' && kind !== 'storm') con('thin', {});
   if (card.them.draw) con('hunger', { level: card.them.draw, ore: ENEMY.hungerOre * card.them.draw });
   if (card.them.towers) con('towers', { n: card.them.towers });
+  if (card.you.patience !== null) con('patienceFalls', { dock: KIT.patienceDock, favour: !!(DIFFICULTY[a.ctx.lvl].patienceFavour && state.board !== 'mutiny') }, true);
   if (card.risk && card.you.patience !== null && card.risk.level !== 'low') con('risk', { ...card.risk }, true);
   if (card.them.swapped.length) con('standins', { types: card.them.swapped });
   con('first', { at: card.them.first });

@@ -9,8 +9,11 @@ import {
   RULES, legalOps, applyFree, launch, applyResult, enemyPhase, relayCount, drawPace, drawProjection, buyBlocked, itemCost, compactBlocked,
   hearingBlocked, reconBlocked, reconRisk, reconReach, detachOutcome, strikesDue, strikeTarget, strikeStrength, endings, endingsSheet, medal,
   reportFor, isLegal, workshopRows, mapIntel, header, commendations, epilogue, legacyOf2, isChapter2, currentBattle, restartBattle,
+  REPORT_BEATS, NEWCOMER_TEACH, hearingView,
 } from '../src/campaign/ch2/rules.js';
 import { canonLegacy } from '../src/campaign/ch2/legacy.js';
+import { WORKSHOP } from '../src/campaign/ch2/map.js';
+import { TEACH2, MILITIA2, REASONS2 } from '../src/campaign/ch2/story.js';
 
 const orders = (o) => ({ ...fixtureState2(o), phase: 'orders' });
 const free = (s, a) => applyFree(s, a).state;
@@ -100,9 +103,11 @@ test('the Workshop: one purchase a turn, costs, needs, level III gate', () => {
   s = orders({ turn: 2 });
   assert.equal(buyBlocked(s, 'fitters'), 'done');
   assert.equal(buyBlocked(s, 'crane'), 'hidden', 'the Crane Hall shows from Act II');
-  assert.equal(buyBlocked(s, 'anchors'), 'needs');
+  assert.equal(buyBlocked(s, 'anchors'), 'hidden', 'an item shows only once its prerequisite is met (5.3)');
+  assert.ok(!workshopRows(s).some((r) => r.id === 'anchors'));
   s = free(s, { a: 'buy', item: 'jackrigs' });
   assert.equal(s.cores, 1);
+  assert.equal(buyBlocked(s, 'anchors'), 'turn', 'Quick Anchors show once the Jackrigs are bought');
   assert.equal(buyBlocked(s, 'barrels'), 'hidden', 'Long Barrels show from turn 3');
   s = { ...s, turn: 3, cores: 5 };
   assert.equal(buyBlocked(s, 'weapons'), null);
@@ -351,4 +356,120 @@ test('a restarted battle rebuilds exactly what was launched (Reserve, host, the 
     assert.equal(H.state.voices.orune.hostUsed, true);
     assert.deepEqual(currentBattle(H.state).setup, H.setup);
   }
+});
+
+test('C2 completeness: Penn\'s listening beat, logs_signed in the next debrief, act cards, newcomer sentences', () => {
+  // Penn's listening beat (5.4): once, when both voices have spoken and stand at trust 1 or more: +1 with each
+  const before = REPORT_BEATS.slice(0, REPORT_BEATS.indexOf('listening'));
+  const v = orders({ turn: 9, hold: ['cullet', 'plumb'] });
+  v.voices.burl.trust = 1; v.voices.orune.trust = 1;
+  v.seen.beats.push(...before);
+  const L = reportFor({ ...v, phase: 'report', report: null }, []);
+  assert.equal(L.beat, 'listening');
+  assert.equal(L.state.voices.burl.trust, 2);
+  assert.equal(L.state.voices.orune.trust, 2);
+  const again = reportFor({ ...L.state, turn: 10, report: null }, []);
+  assert.notEqual(again.beat, 'listening', 'once');
+  const low = { ...v, voices: { ...v.voices, orune: { ...v.voices.orune, trust: 0 } } };
+  assert.notEqual(reportFor({ ...low, phase: 'report', report: null }, []).beat, 'listening', 'both at 1 or more');
+  // logs in the debrief of the first relay, logs_signed in the next debrief (2.6, 7.3)
+  const g = orders({ turn: 5, hold: ['cullet', 'quill'] });
+  const r1 = applyResult(launch(g, { op: 'assault', sys: 'gall' }).state, { won: true, ticks: 8000 });
+  assert.ok(r1.beats.includes('logs') && !r1.beats.includes('logs_signed'));
+  let n = free(r1.state, { a: 'relay', choice: 'dark' });
+  n = { ...enemyPhase(n).state, phase: 'orders' };
+  const r2 = applyResult(launch(n, { op: 'assault', sys: 'spindle' }).state, { won: false, ticks: 9000 });
+  assert.ok(r2.beats.includes('logs_signed'), 'in the next debrief, won or lost');
+  // an act reached at the end of a turn plays in the next report
+  const a = { ...orders({ turn: 6, act: 1 }), battle: { op: 'standby', started: true } };
+  const e = enemyPhase(a).state;
+  assert.equal(e.flags.act, 2);
+  const rep = reportFor(e, []);
+  assert.deepEqual(rep.acts, ['act2']);
+  assert.ok(rep.state.seen.beats.includes('act2'));
+  assert.deepEqual(reportFor({ ...rep.state, report: null }, []).acts, [], 'once');
+  // 3.3: a chosen history (no recorded Chapter 1) gets one extra sentence the first time a report uses an idea
+  const c = reportFor({ ...orders({ turn: 2 }), phase: 'report', report: null }, [{ step: 4, k: 'announce', power: 'T', src: 'quill', tgt: 'cullet', S: 1, outcome: 'hold' }]);
+  assert.ok(c.teach.includes('favour') && c.teach.includes('strikes') && c.teach.includes('garrison'));
+  assert.ok(!reportFor({ ...c.state, turn: 3, report: null }, []).teach.includes('favour'), 'once');
+  const played = orders({ turn: 2, legacy: { ...canonLegacy('watch'), source: 'played' } });
+  assert.deepEqual(reportFor({ ...played, phase: 'report', report: null }, []).teach, [], 'a recorded Chapter 1 needs none');
+  for (const id of NEWCOMER_TEACH) assert.ok(TEACH2[id], `text for ${id}`);
+});
+
+test('C2 completeness: Storm the Crown\'s Breakers, the militia, the Detachment\'s reach, the finale epilogue', () => {
+  // +1 Breaker per lit relay the Board still holds (7.2 row 15b)
+  const breakers = (s) => buildBattle(s, { op: 'assault', sys: 'crown' }).setup.scenario.seats[1].units.filter((u) => u[0] === 'f_breaker').reduce((k, u) => k + u[1], 0);
+  const board = orders({ turn: 13, hold: ['cullet', 'plumb'], dark: ['gall', 'chalk'], board: 'mutiny' });
+  const taken = orders({ turn: 13, hold: ['cullet', 'plumb'], dark: ['gall', 'chalk', 'ladder'], board: 'mutiny' });
+  assert.equal(breakers(board) - breakers(taken), 1, 'Brine Ladder lit and the Board\'s');
+  // the militia of a Mutiny without a Compact (5.5): Mott's crews, Hale's defectors, Varga's yard crews
+  const mil = (s) => buildBattle(s, { op: 'assault', sys: 'crown' }).card.allies.find((x) => x.kind === 'militia').from;
+  assert.equal(mil(board), 'mott');
+  const noPlumb = orders({ turn: 13, hold: ['cullet'], dark: ['gall', 'chalk'], board: 'mutiny' });
+  assert.equal(mil(noPlumb), 'hale');
+  assert.equal(mil({ ...noPlumb, legacy: { ...canonLegacy('well') } }), 'varga');
+  for (const k of ['mott', 'hale', 'varga']) assert.ok(MILITIA2[k]);
+  // the Detachment joins only next to its own system (5.8)
+  const far = { ...board, detachment: { ...board.detachment, at: 'landing' } };
+  assert.ok(!legalOps(far).find((o) => o.sys === 'crown').can.join);
+  const near = { ...board, detachment: { ...board.detachment, at: 'gall' } };
+  assert.ok(legalOps(near).find((o) => o.sys === 'crown').can.join);
+  assert.equal(buildBattle(near, { op: 'assault', sys: 'ladder' }).card.toggles.join.blocked, null);
+  assert.equal(buildBattle(far, { op: 'assault', sys: 'ladder' }).card.toggles.join.blocked, 'far');
+  for (const id of ['none', 'rest', 'starts', 'far']) assert.ok(REASONS2.join[id]);
+  // in a finale the Detachment's units carry the `strand` tag: none back means Strand fell (9.2)
+  const storm = launch(near, { op: 'assault', sys: 'crown', join: true });
+  assert.ok(storm.setup.scenario.seats.some((k) => (k.units || []).some((u) => u[2] && u[2].tag === 'strand')));
+  const fell = applyResult(storm.state, { won: true, ticks: 9000, tagged: { strand: { n: 8, alive: 0, pct: 0 }, target: { n: 1, alive: 0, pct: 0 } } }).state;
+  assert.equal(epilogue(free(fell, { a: 'decide', ending: 'well' })).strand, 'fallen');
+  const home = applyResult(storm.state, { won: true, ticks: 9000, tagged: { strand: { n: 8, alive: 3, pct: 30 } } }).state;
+  assert.equal(epilogue(free(home, { a: 'decide', ending: 'well' })).strand, 'home');
+  // Patience lost in the finale, or lost earlier and back from dock (9.2)
+  const pat = { ...near, patience: { ...near.patience, have: true, hull: 100 }, seen: { ...near.seen, tags: [...near.seen.tags, 'patience'] } };
+  const sunk = applyResult(launch(pat, { op: 'assault', sys: 'crown', patience: true }).state, { won: true, ticks: 9000, tagged: { patience: { n: 1, alive: 0, pct: 0 } } }).state;
+  assert.equal(epilogue(free(sunk, { a: 'decide', ending: 'well' })).patience, 'lost');
+  const limps = { ...pat, patience: { ...pat.patience, lost: 1 } };
+  const back = applyResult(launch(limps, { op: 'assault', sys: 'crown', patience: true }).state, { won: true, ticks: 9000, tagged: { patience: { n: 1, alive: 1, pct: 60 } } }).state;
+  assert.equal(epilogue(free(back, { a: 'decide', ending: 'well' })).patience, 'limps');
+  // the policies' cores earned (8.3)
+  const lit = free({ ...orders({ turn: 6, hold: ['cullet'] }), phase: 'debrief', flags: { ...orders({}).flags, relayPending: 'gall' }, sys: { ...orders({ hold: ['cullet', 'gall'] }).sys } }, { a: 'relay', choice: 'light' });
+  assert.equal(lit.record.earned, 1);
+});
+
+test('C2 completeness: every reason a rule returns has its line in ch2/story.js', () => {
+  const s = orders({ turn: 9, hold: ['cullet', 'plumb'], patience: 100 });
+  const ids = { buy: new Set(), patience: new Set(), compact: new Set(), hearing: new Set(), recon: new Set(), detach: new Set() };
+  for (const t of [1, 2, 3, 9]) for (const it of Object.keys(WORKSHOP)) { const w = buyBlocked({ ...s, turn: t }, it); if (w) ids.buy.add(w); }
+  for (const who of ['burl', 'orune']) { const w = compactBlocked(s, who); if (w) ids.compact.add(w); }
+  for (const c of ['swear', 'plead']) { const w = hearingBlocked({ ...s, favour: 0 }, c) || hearingBlocked(s, c); if (w) ids.hearing.add(w); }
+  for (const id of ['cullet', 'amberdeep', 'firstlight', 'ladder']) { const w = reconBlocked(s, id); if (w) ids.recon.add(w); const k = reconRisk({ ...s, draw: { level: 1, pips: 0 } }, id); if (k) ids.recon.add(k); }
+  for (const id of ['quill', 'gall', 'hush']) for (const o of ['take', 'raid']) { const w = detachOutcome(s, o, id).blocked; if (w) ids.detach.add(w); }
+  for (const o of legalOps(s)) if (['assault', 'relieve'].includes(o.op)) { const w = buildBattle(s, o).card.toggles.patience; if (w && w.blocked) ids.patience.add(w.blocked); }
+  for (const [k, set] of Object.entries(ids)) for (const id of set) assert.ok(REASONS2[k][id], `${k}: ${id}`);
+  const all = { buy: ['done', 'hidden', 'level3', 'top', 'cores', 'turn', 'phase', 'early'], patience: ['none', 'dock', 'hull', 'reach', 'firstFlight'], compact: ['signed', 'silent', 'closed', 'sworn', 'draw', 'trust', 'phase'], hearing: ['compact', 'favour', 'plead'], recon: ['early', 'phase', 'flown', 'grounded', 'yours', 'reach', 'flak', 'jam'], detach: ['none', 'phase', 'ordered', 'rest', 'where', 'early', 'target', 'fort', 'order', 'band'] };
+  for (const [k, list] of Object.entries(all)) for (const id of list) assert.ok(REASONS2[k][id], `${k}: ${id}`);
+});
+
+test('C2 completeness: a raid weakens the next battle there only; a restart rebuilds it', () => {
+  const s = { ...orders({ turn: 8, hold: ['cullet', 'plumb'] }), raids: { quill: { until: 10 } } };
+  const L = launch(s, { op: 'assault', sys: 'quill' });
+  assert.ok(L.card.them.raid, 'the raided battle');
+  assert.ok(!L.state.raids.quill, 'spent at Begin');
+  assert.deepEqual(currentBattle(L.state).setup, L.setup, 'a restart rebuilds the raided battle');
+  const again = { ...applyResult(L.state, { won: false, ticks: 9000 }).state, phase: 'orders', battle: null, turn: 9 };
+  assert.ok(!buildBattle(again, { op: 'assault', sys: 'quill' }).card.them.raid, 'not the battle after');
+});
+
+test('C2 completeness: the Hearing preview (5.5): buttons, why disabled, the Breaking on each road', () => {
+  const s = orders({ turn: 9, hold: ['cullet', 'plumb'] });
+  const v = hearingView(s);
+  assert.equal(v.swear, null);
+  assert.equal(v.plead, 'plead');
+  assert.equal(v.breaking.charter, 4);
+  assert.equal(v.breaking.mutiny, 3);
+  const c = hearingView({ ...s, voices: { ...s.voices, burl: { ...s.voices.burl, compact: true } } });
+  assert.equal(c.swear, 'compact');
+  assert.equal(c.militia, false);
+  assert.equal(hearingView({ ...s, favour: 0 }).plead, null);
 });

@@ -53,6 +53,7 @@ export const BEATS2 = {
   recon: P('penn', 'Recon flights are open.'),
   orune: P('orune', 'You were loud. Dark the lamp and we will talk.'),
   ilun_truth: P('ilun', 'What I hid, and why.'),
+  listening: P('penn', 'The bells and the roots: the same tune.'),
   hearing_preview: P('brask', 'The Hearing is coming.'),
   desperate: P('orune', 'The Draw is at three. The First Facet strikes.'),
   plumb_fallen: P('varga', 'Plumb Station has fallen.'),
@@ -107,6 +108,7 @@ export const CARD_TEXT = {
   hunger: '[C3] Hunger {level}: +{ore} ore.',
   towers: '[C3] {n} towers.',
   risk: '[C3] Patience risk: {level}.',
+  patienceFalls: '[C3] If she falls: {dock} turns in dock.',
   standins: '[C3] Stand-ins for what you have not met yet.',
   first: '[C3] First attack around {at}.',
   lose: '[C3] Lose: {sys} stays theirs.',
@@ -155,6 +157,50 @@ export const TAG_TIPS = {
   brambles: '[C3] Sower pods grow brambles.',
   drain: '[C3] The Rootmaw drains.',
   cover: '[C3] Covering Light shields its friends.',
+};
+
+/** 3.3: one extra Varga sentence for a newcomer (no recorded Chapter 1) the first time a report uses each idea. */
+export const TEACH2 = {
+  favour: P('varga', 'Board favour pays for dispatches and shipments.'),
+  supply: P('varga', 'A system cut off from its capital fights at half strength.'),
+  garrison: P('varga', 'Garrison holds a system against a strike of its strength.'),
+  strikes: P('varga', 'A strike is announced a turn ahead: defend it or post a Reserve.'),
+  reserves: P('varga', 'A Reserve: commit it to a battle or post it as Garrison.'),
+};
+
+/** Why a button or toggle is disabled (the line under it, 5.3-5.9), by the reason ids the rules return. */
+export const REASONS2 = {
+  buy: { done: '[C3] Done.', hidden: '[C3] Not yet.', level3: '[C3] Level III needs the Crane Hall and Act III.', top: '[C3] At the top.', cores: '[C3] Not enough cores.', turn: '[C3] One purchase a turn.', phase: '[C3] Not now.', early: '[C3] The Workshop opens at turn 2.', unknown: '[C3] Unknown item.' },
+  patience: { none: '[C3] Patience is not with you.', dock: '[C3] Patience is in dock.', hull: '[C3] Patience needs hull 50 %.', reach: '[C3] Too far from your supply.', firstFlight: '[C3] Her first flight cannot be into a new set piece.' },
+  join: { none: '[C3] The Detachment is not with you.', rest: '[C3] The Detachment is resting.', starts: '[C3] This map has no room for another force.', far: '[C3] Too far from the Detachment.' },
+  compact: { signed: '[C3] Signed.', silent: '[C3] Has not spoken yet.', closed: '[C3] Closed.', sworn: '[C3] You swore to the Board.', draw: '[C3] The Draw is too deep.', trust: '[C3] Needs trust 2.', phase: '[C3] Not now.', unknown: '[C3] Unknown.' },
+  hearing: { compact: '[C3] Any Compact means Mutiny.', favour: '[C3] Swear needs favour 1.', plead: '[C3] Plead is for favour 0.', unknown: '[C3] Unknown.' },
+  recon: { early: '[C3] Recon opens at turn 8.', phase: '[C3] Not now.', flown: '[C3] Penn flew this turn.', grounded: '[C3] Penn is grounded.', yours: '[C3] Already yours.', reach: '[C3] Out of reach.', unknown: '[C3] Unknown.', flak: '[C3] Flak likely. Penn grounded next turn.', jam: '[C3] Jamming likely.' },
+  detach: { none: '[C3] The Detachment is not with you.', phase: '[C3] Not now.', ordered: '[C3] One order a turn.', rest: '[C3] Resting.', where: '[C3] Only at a system you hold.', early: '[C3] Orders open at turn 7.', target: '[C3] Not a target.', fort: '[C3] Not a relay, fortress or capital.', order: '[C3] Unknown order.', band: '[C3] The odds are not good enough.' },
+};
+
+/** The militia of a Mutiny without a Compact (5.5), by setup.js militiaOf. */
+export const MILITIA2 = { mott: '[C3] Mott\'s station crews.', hale: '[C3] Hale\'s defectors.', varga: '[C3] Varga\'s yard crews.' };
+
+/** Epilogue panels (9.2) by rules.epilogue flags, and the hook card (9.3) by ending. */
+export const EPILOGUE2 = {
+  ending: { well: '[C3] The Deep Well.', well_broken: '[C3] The Compacts were broken at the Crown.', breaking: '[C3] The Breaking.', measure: '[C3] The Measure.' },
+  strand: { home: '[C3] Strand went home with the Wren militia.', fallen: '[C3] He went down with his rifles, facing the right way.', never: '[C3] Strand was never found.' },
+  patience: { none: '[C3] Patience never came down.', whistles: '[C3] She still whistles when the pumps run hot.', lost: '[C3] We found her bell. Varga kept it.', limps: '[C3] She limps. She flies.' },
+  ledger: { kept: '[C3] Mott\'s Ledger went to every school in the Reach.', handed: '[C3] The Board filed the Ledger.', lost: '[C3] Nobody has the Ledger.' },
+  hale: { well: '[C3] Hale, promoted.', watch: '[C3] Hale, reviewed.', watch_testified: '[C3] Hale testified.', closing: '[C3] Hale, on his last chance.' },
+  echo: '[C3] Old Marrow: {echo}.',
+};
+export const HOOK2 = {
+  well: P('burl', 'something under the floor wears the old mark.'),
+  breaking: P('mott', 'My mast still hears one mouth. Survey Zero\'s sign.'),
+  measure: P('penn', 'A fourth voice in the song.'),
+  shared: P('varga', 'Survey Zero. Not the Board\'s.'),
+};
+/** Commendations (9.1) by rules.commendations id. */
+export const COMMENDATIONS2 = {
+  whistles: '[C3] She Still Whistles', lightsOut: '[C3] Lights Out', threeVoices: '[C3] Three Voices', strandHome: '[C3] Strand Came Home',
+  ledgerKept: '[C3] The Ledger Kept', noStepBack: '[C3] Not One Step Back',
 };
 
 /** The Hearing's buttons and the decision's endings (2.5, 5.5). */

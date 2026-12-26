@@ -188,12 +188,6 @@ systemd unit, a `services.txt` line with a health URL, a Caddy `handle_path` rou
   them only with `scripts/campaignsim.mjs` (`odds`, `policy`; `--jobs 3` at most) and record the results in
   `CAMPAIGN.md` 9.3 and `test/campaign-setup.test.js`.
 - Campaign text (briefings, radio scripts, beats, debriefs, reports, endings) lives only in `src/campaign/story.js`.
-- Chapter 2 (design: `docs/CHAPTER2.md`; not shown to players until its C4 client) lives in **`src/campaign/ch2/`**
-  (`map`, `rules`, `legacy`, `setup`, `store`, `story`, `overrides`), pure like Chapter 1's, which it imports and never
-  changes. `ch2/setup.js` `buildBattle` is the single source of every Chapter 2 battle's numbers (one modifier list,
-  card and setup; `setup.tech = 'deep'` and `scenario.noGov` on every one); its text lives only in `ch2/story.js`.
-  Headless play and tuning: `scripts/campaignsim2.mjs` (`battles`, `policy`, `--forced`; `--jobs 2` at most), never
-  `campaignsim.mjs`, whose Chapter 1 numbers stay as recorded.
 - Chapter 2 (`docs/CHAPTER2.md`, built in steps C0-C8; not visible until it ships whole) leaves Chapter 1 untouched:
   `test/campaign1-golden.test.js` replays Chapter 1 against a committed fixture (`GOLDEN_WRITE=1` only for an
   intended change). Its battle hooks live in **`src/sim/goal.js`** (goals, tags, scripted casts and form switches)
@@ -201,6 +195,13 @@ systemd unit, a `services.txt` line with a health URL, a Caddy `handle_path` rou
   inert and unhashed when absent. A unit whose tag the script names belongs to the script (the computer never orders
   it; other tagged units are ordinary); the Sink Governor `x_governor` is kit-only (`kitOnly`: never built, salvaged
   or listed with a faction's tech) and repairs like a capital (`objective` tag); goal structures are never salvaged.
+- Chapter 2's campaign (not shown to players until its C4 client) lives in **`src/campaign/ch2/`** (`map`, `rules`,
+  `legacy`, `setup`, `store`, `story`, `overrides`), pure like Chapter 1's, which it imports and never changes.
+  `ch2/setup.js` `buildBattle` is the single source of every Chapter 2 battle's numbers (one modifier list, card and
+  setup; `setup.tech = 'deep'` and `scenario.noGov` on every one). Rules and setup emit ids only; every id (beats,
+  card and status lines, reasons, epilogue flags) needs its entry in `ch2/story.js` (`campaign2-flow` checks).
+  Headless play and tuning: `scripts/campaignsim2.mjs` (`battles`, `policy`, `--forced`; `--jobs 2` at most); never
+  touch `campaignsim.mjs`, whose Chapter 1 numbers stay as recorded.
 - `#debug` in the URL exposes `window.__rift` (`gallery(scene)` shows fixed art scenes). `npm run e2e` is a
   headless-Chrome smoke test, not run in CI. `npm run shots <dir>` screenshots the gallery and prints renderer time.
   Compare before and after any art change.

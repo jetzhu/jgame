@@ -39,19 +39,26 @@ Open points from M0-M7, H1 and A1-A4:
 - **Chapter 2 after C2** (`CHAPTER2.md` 11.6, `BALANCE.md` 21; first numbers only, tuning is C7):
   - **the campaign is too short:** `rush` reaches the Crown at turn 4 (two Line relays by turn 3 bring Act III and
     the Hearing) and **won Storm the Crown there in a played Standard campaign**; the other policies finish in 5-18
-    turns, mostly without a defeat (`BALANCE.md` 21). C7's first task: finale strength, then, if numbers cannot, a
-    turn or Line condition on the finales (a design decision);
+    turns, mostly without a defeat (`BALANCE.md` 21). A decision for the lead, `CHAPTER2.md` 12.3 #36 (recommended:
+    Act III needs two Line relays and the end of turn 8), then C7's finale strength;
+  - **teaching at the finales:** the Charter road reaches The Last Draw with 4-6 unseen tags (12.3 #37), where the
+    C3 teaching test allows one;
+  - **cores earned** are below 8.3's targets on both roads (Charter 9, Measure 6, forced wins), and every policy
+    buys Jackrigs first (one buying order for all policies): C7's policy work;
   - marks are more than one band off the stand-in on several rows of the P0 table (Hushwater, Fathom Weir, Mirror
     Flats, the Hungry Walk, the defence; the strength refit of 8.3 with roster terms);
   - *Patience* dies in most battles she flies on Standard (the stand-in sends her in with the first attack); her risk
     line and the stand-in's use of her want a look before the hull bands are tuned;
-  - the Detachment's position is simplified to the system you gained last (5.8 has a token you move); the Take and
-    Raid bands come from `buildBattle` with the militia kit;
+  - the Detachment's position is simplified to the system you gained last (5.8 has a token you move; Join needs the
+    target next to it); the Take and Raid bands come from `buildBattle` with the militia kit;
   - the magazine refit gives +200 flux (the Dockbarge has no energy to fill);
   - the `crown` map is Four Winds until C5 (Shardmere shares it);
   - `campaignsim2` has no `odds`, cache, `--emit` or `LEVEL_DOC` yet (C7), and its stand-in does not use Recon or
     the Detachment beyond a Take;
-  - all Chapter 2 text is a `[C3]` placeholder in `ch2/story.js` (C3).
+  - all Chapter 2 text is a `[C3]` placeholder in `ch2/story.js` (C3), including the reasons under disabled
+    buttons (`REASONS2`), the newcomer sentences (`TEACH2`), the epilogue panels and hook (`EPILOGUE2`, `HOOK2`);
+  - the Workshop sheet's six-row cap (10.4) is the C4 sheet's: from Act II up to nine items show (done rows fold);
+  - 4.4's cut-point sentence for Gall Barrow does not match the lanes (12.3 #38, a text fix).
 
 - **H1: computers never lie low** (`AUTOMATION.md` 4.5, first version, to keep balance measurement clean). Normal
   and Hard lying low (an ambush picket on the lane before an attack, a Lumen Lancer line resting its shields) is the

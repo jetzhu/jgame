@@ -1602,9 +1602,12 @@ Ship it as one release after C7 passes. Until then, the chapter card can say "Co
   - **Seats:** 0 you; 1 the enemy (and 2 the second enemy of The Last Draw); then up to two allies on the free starts
     of `START_TABLE` (a 4-start map has room for one ally beside two enemy seats). Two-start maps take no ally, so a
     Compact host and the Detachment join only on maps of 4 or more starts (5.8's rule, applied to hosts too).
-  - **The throttle (6.3)** admits one unseen tag in this order: an unseen `destroy` or `survive` goal (structural: a
-    goal cannot become a stand-in), the battle's set piece, *Patience*'s first flight, your new unit (Workshop pair
-    or loan), the enemy's pre-placed mechanics in the order of 6.2, then what its roster could field (never on Easy).
+  - **The throttle (6.3)** admits one unseen tag in 6.3's order: the battle's set piece, *Patience*'s first flight,
+    your new unit (Workshop pair or loan), an unseen `destroy` or `survive` goal, the enemy's pre-placed mechanics in
+    the order of 6.2, then what its roster could field (never on Easy). A goal is structural (it cannot become a
+    stand-in), so an unseen goal kind that is not admitted still plays and is marked seen when fought (completeness
+    pass: the first build put goals before the set piece, which swapped a set-piece target such as the Mawkeeper for
+    a stand-in on an unusual route).
     **`guard` never takes the slot:** in 7.2 it always rides with another lesson (the Beacon teaches Deploy, the Walk
     enemy shells, a defence Brambles); it is marked seen when fought. An unseen enemy unit that is not admitted becomes
     Classic stand-ins of about the same cost (its `at`, `hp` and non-script tag kept); an own pair or loan not admitted
@@ -1625,6 +1628,8 @@ Ship it as one release after C7 passes. Until then, the chapter card can say "Co
     displaced power waits a turn (`pending.waiting`).
   - **The Detachment** stands at the system you gained last (a simplification of 5.8's token); Take needs a
     Favourable band and Raid an Even band, both from `buildBattle` with the militia kit in your seat (`op.detach`).
+    Join needs the target to be its system or next to it (`joinBlocked` 'far'); a raid is spent by the next battle
+    there (at Begin; a restart rebuilds it).
   - **The magazine refit** gives +200 flux, not energy: the Dockbarge has no energy (Broadside is cooldown-only).
   - **Text:** card lines, status lines, beats, requests, the consequence line and briefings are ids with arguments;
     `ch2/story.js` holds a `[C3]` placeholder for each, and `campaign2-flow` fails on an id without one.
@@ -1637,6 +1642,27 @@ Ship it as one release after C7 passes. Until then, the chapter card can say "Co
   - Gates (`TEST_PLAN.md` "Chapter 2 C2"): no file under `src/sim` or Chapter 1's campaign changed, so the sim
     version is unchanged; Classic `aimatch --hash`, the 26 Chapter 1 battles, `campaignsim odds` and the Deep Tier
     computer-only games byte-identical to `3b1fb2d`; the Chapter 1 golden test unchanged.
+- **C2 completeness pass (2026-12-25).** Checked item by item against sections 2-9 and 11; fixed or finished:
+  - **Easy plays Classic on every enemy seat** (6.5, 8.1): an Elite or Apex seat that Easy's Command shift makes a
+    Normal computer trained seen Deep units at tier 3 and cast its pinnacles' powers. Every Easy enemy seat now has
+    `aiTune` `tier: 1`, `casts: 0` and `noAutoCast`; its Deep threats are the pre-placed units and the scripts.
+  - **Storm the Crown** gets its +1 Breaker per lit relay the Board still holds (7.2 row 15b); the Board's firebase
+    camp no longer fields its Fitters and Jackrig twice.
+  - **Rules:** Penn's listening beat (5.4; report beat `listening`, after `ilun_truth`: trust +1 with both voices,
+    once, when both have spoken and stand at 1 or more); `logs_signed` in the debrief after `logs` (it waited for a
+    second relay); act cards reached at the end of a turn play in the next report (`report.acts`; they were never
+    shown); `column` no longer repeats after The Beacon's `strand_found`; Workshop items stay hidden until their
+    prerequisite item is bought (5.3); a newcomer's extra sentence (3.3: `report.teach`, a chosen history only);
+    `hearingView` (5.5's preview and Hearing card in numbers); Patience's "If she falls" card line (5.6); the militia
+    says whose it is (`militiaOf`: Mott, Hale or Varga, 5.5); the epilogue's "lost in the finale" and Strand's
+    "fallen in the finale" (the Detachment's finale units carry the tag `strand`); `record.earned` (8.3).
+  - **Text ids** (`ch2/story.js` placeholders): `listening`, `TEACH2`, `REASONS2` (every disabled-button reason the
+    rules return), `MILITIA2`, `EPILOGUE2`, `HOOK2`, `COMMENDATIONS2`, `patienceFalls`.
+  - **campaignsim2:** the first Workshop purchase is the item (it was the turn), cores earned and the unseen tags at
+    each finale are reported, and forced wins mark the admitted enemy mechanic as met (forced results carry no events).
+    The P0 rows `proving` (now turn 0: casters) and `fathom` (burrs not yet seen: 7.2's New is Burrs) were fixed.
+  - **Open for the lead** (12.3): the finale opens at Act III, which `rush` reaches by turn 3, and the Charter road
+    reaches The Last Draw with 4-6 unseen tags (forced wins), where 6.3's teaching test allows one.
 
 ---
 
@@ -1716,6 +1742,16 @@ open questions.
 | 33 | Renames | Keep v1 names / rename collisions | **Rename** (1.3). Keep "the Deep Draw" and "Commissioner" unless the name review finds a direct collision |
 | 34 | A vertical-slice gate | None / after Act I | **After Act I**, with a phone review and a mini-tune |
 | 35 | Deep Tier numbers during C7 | Free / frozen | **Frozen before C7**, with the 12-row smoke subset in Deep Tier's checklist |
+
+### 12.3 Open after C2 (for the lead)
+
+The headless campaign (C2, `BALANCE.md` 21) found these. None is decided in code; C2 plays the design as written.
+
+| # | Question | Options | Recommended |
+|---|---|---|---|
+| 36 | **When may a finale be fought?** Act III starts at two Line relays held, and the Hearing and the finale come with it. `cullet`, `gall`, `chalk` reaches that by turn 3: `rush` won Storm the Crown on turn 4 of a played Standard campaign; `drifter` held The Last Draw on turn 5. 7.2 plans finales for turn 11 or later | (a) numbers only, in C7 (finale strength, the act's AI tier); (b) Act III needs two Line relays **and** the end of turn 8 (the Hearing waits); (c) the finale needs a third relay or Charter Slips | **(b)**, then tune with C7. It keeps 2.4's "acts follow how far you are" for Acts I-II, keeps every road, and gives the teaching order (6.4) its turns. (a) alone cannot stop a turn-4 finale that the stand-in already wins |
+| 37 | **Teaching at the finales.** 6.3's teaching test fails a route that reaches a finale with more than one unseen tag. With forced wins the Charter road reaches The Last Draw with 4-6 unseen (`survive` plus Bells, Brambles, Burrs, sometimes Seared); the Mutiny roads with 1-3 | (a) count `survive` as the finale's own and allow one more; (b) move enemy threats onto the Charter road's battles (Brambles in Thornkin defences, Bells at Shardmere); (c) both | **(c)** after #36: a later finale already leaves fewer leftovers |
+| 38 | **4.4's cut point "Holding Gall Barrow cuts Cullet Pit off from the Rootlands"** does not hold on 4.3's lanes: Cullet Pit links Quillfen, which links Spindlewood and Amberdeep | (a) fix the sentence (only Quillfen and Gall Barrow together cut Cullet Pit off); (b) drop the Quillfen-Spindlewood lane | **(a)**, a text fix |
 
 ---
 

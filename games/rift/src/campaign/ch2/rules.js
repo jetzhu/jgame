@@ -17,7 +17,7 @@
 //   enemyPhase(state)                      phase 'report', turn + 1
 //   applyFree(state, { a: 'decide' })      phase 'done'
 import {
-  SYSTEMS, SYSTEM_IDS, NEIGHBOURS, CAPITALS, LINE, RELAY_FX, SITES, WORKSHOP, WORKSHOP_IDS, DIFFICULTY, LEVELS, DEFAULT_LEVEL, levelOf, lowerLevel,
+  SYSTEMS, SYSTEM_IDS, NEIGHBOURS, CAPITALS, LINE, RELAY_FX, SITES, WORKSHOP, WORKSHOP_IDS, DIFFICULTY, LEVELS, DEFAULT_LEVEL, levelOf, lowerLevel, KIT,
   mapOf,
 } from './map.js';
 import {
@@ -39,7 +39,7 @@ export const RULES = {
   workshopFrom: 2, requestsFrom: 3, detachFrom: 7, reconFrom: 8, reconReach: 2,
   trustMin: -1, trustMax: 2, compactTrust: 2, pactFacetTrust: 1, compactDraw: 3,
   breaking: { mutiny: 3, charter: 4 }, measureDraw: 3,
-  patience: { dock: 2, back: 50, repair: 25, standby: 50, refitAt: [2, 4], refitCost: 1, refitStep: 25, minHull: 50 },
+  patience: { dock: KIT.patienceDock, back: 50, repair: 25, refitAt: [2, 4], refitCost: 1, refitStep: 25, minHull: 50 },
   requests: { max: 2, window: 3 },
   medal: { gold: 13, silver: 16, silverDefeats: 2 },
   camp: { F: 1, cmd: 1, doc: 'garrison' },
@@ -47,11 +47,16 @@ export const RULES = {
 };
 
 /** Report beats in queue order (2.6): at most one per report. */
-export const REPORT_BEATS = ['ring', 'mott_call', 'column', 'draw', 'burl', 'patience', 'recon', 'orune', 'ilun_truth', 'hearing_preview', 'desperate', 'plumb_fallen'];
+// `listening` is Penn's listening beat of 5.4 (trust +1 with both voices, once, when both are at 1 or more); 2.6's queue
+// names no id for it, so it sits after the voices' own beats.
+export const REPORT_BEATS = ['ring', 'mott_call', 'column', 'draw', 'burl', 'patience', 'recon', 'orune', 'ilun_truth', 'listening', 'hearing_preview', 'desperate', 'plumb_fallen'];
 /** Debrief beats in the order they play (2.6). */
 export const DEBRIEF_BEATS = ['drinking2', 'strand_found', 'act2', 'logs', 'logs_signed', 'six_mouths', 'hale_review', 'act3', 'three', 'crown'];
 /** The beat that introduces each header element and each rule a status line may name (6.4). */
 export const TEACH = { workshop: 'ring', requests: 'mott_call', strike: 'ring', draw: 'draw', voices: 'burl', recon: 'recon', patience: 'patience' };
+/** Chapter 1's ideas a newcomer (no recorded Chapter 1, 3.3) gets one extra sentence for, the first time a report uses
+ *  them (ch2/story.js TEACH2). */
+export const NEWCOMER_TEACH = ['favour', 'supply', 'garrison', 'strikes', 'reserves'];
 
 const BATTLE_OPS = ['assault', 'relieve', 'walk', 'defend', 'hold'];
 const ORDER = Object.fromEntries(SYSTEM_IDS.map((id, i) => [id, i]));
@@ -117,7 +122,7 @@ export function legalOps(state) {
     const o = { op, sys };
     const kind = battleKind(state, o);
     const mapId = mapOf(sys);
-    const ctx = { mapId, kind };
+    const ctx = { mapId, kind, X: sys };
     return {
       reserve: state.reserves > 0, relief,
       patience: !patienceBlocked(state, o),
@@ -235,7 +240,10 @@ export function launch(state, op = state.battle) {
   const favourPaid = b.op === 'walk' && s.board === 'board';
   if (favourPaid) favour(s, -1, 'walk', events);
   if (built.card.faction === 'lumen' || built.card.them.seats.some((x) => x.power === 'L')) s.flags.latticeFought = true;
-  s.battle = { ...b, started: true, kind: built.card.kind, tags: built.card.tags, ...(favourPaid ? { favourPaid: state.favour > 0 } : {}) };
+  // a Detachment raid weakens the next battle there only (5.8): spent at Begin (a restart rebuilds it, currentBattle)
+  const raided = !!built.card.them.raid;
+  if (raided) delete s.raids[b.sys];
+  s.battle = { ...b, started: true, kind: built.card.kind, tags: built.card.tags, ...(favourPaid ? { favourPaid: state.favour > 0 } : {}), ...(raided ? { raided: true } : {}) };
   s.phase = 'battle';
   return { state: s, events, ...built };
 }
@@ -247,6 +255,7 @@ export function currentBattle(state) {
   const view = clone(state);
   if (b.host && b.kind !== 'storm' && b.kind !== 'hold') view.voices[b.host].hostUsed = false;
   if (b.op === 'walk' && b.favourPaid) view.favour += 1;
+  if (b.raided) view.raids = { ...view.raids, [b.sys]: { until: view.turn } };
   return buildBattle(view, battleOp(b));
 }
 
@@ -265,6 +274,7 @@ function favour(s, delta, why, events) {
 function cores(s, delta, why, events) {
   const before = s.cores;
   s.cores = clamp(s.cores + delta, 0, RULES.maxCores);
+  if (s.cores > before) s.record.earned = (s.record.earned | 0) + s.cores - before; // the policies' cores earned (8.3)
   events.push({ k: 'cores', delta, why, cores: s.cores, changed: s.cores !== before });
   return s.cores - before;
 }
@@ -304,16 +314,19 @@ export function itemCost(s, id) {
   if (Array.isArray(W.cost)) { const n = nextUp(s, W.up); return n ? W.cost[n - 1] : null; }
   return W.cost;
 }
-/** Is an item shown yet (its act, turn or Patience), and why not. */
+/** Is an item shown yet: its act, turn or Patience, and its prerequisite items (5.3: "An item shows only once its act
+ *  and its prerequisite are met"). */
 function itemShown(s, id) {
-  const f = WORKSHOP[id].from || {};
+  const W = WORKSHOP[id];
+  const f = W.from || {};
   if (f.turn && s.turn < f.turn) return false;
   if (f.act && s.flags.act < f.act) return false;
   if (f.patience && !s.patience.have) return false;
+  if ((W.needs || []).some((n) => !s.workshop.done.includes(n))) return false;
   return true;
 }
 /**
- * Why an item cannot be bought now, or null: 'done', 'hidden', 'needs' (an item first), 'level3' (III needs the Crane
+ * Why an item cannot be bought now, or null: 'done', 'hidden' (its act, turn or prerequisite item), 'level3' (III needs the Crane
  * Hall and Act III), 'top', 'cores', 'turn' (one purchase per turn), 'phase', 'early' (the Workshop opens at turn 2).
  */
 export function buyBlocked(s, id) {
@@ -321,7 +334,6 @@ export function buyBlocked(s, id) {
   if (!W) return 'unknown';
   if (W.granted || (!W.up && s.workshop.done.includes(id))) return 'done';
   if (!itemShown(s, id)) return 'hidden';
-  if ((W.needs || []).some((n) => !s.workshop.done.includes(n))) return 'needs';
   if (W.up) {
     const n = nextUp(s, W.up);
     if (!n) return 'top';
@@ -635,6 +647,19 @@ export function hearingBlocked(state, choice) {
   return null;
 }
 
+/**
+ * The Hearing as Brask's voice sheet previews it from the Act II card and the Hearing card shows it (5.5): each button
+ * with why it is disabled, what Plead costs, and what the Breaking will need on the road it leads to. Numbers only.
+ */
+export function hearingView(state) {
+  return {
+    swear: hearingBlocked(state, 'swear'), plead: hearingBlocked(state, 'plead'), refuse: null,
+    favour: state.favour, compact: hasCompact(state), proof: state.proof, pleadCost: 2,
+    breaking: { charter: RULES.breaking.charter, mutiny: RULES.breaking.mutiny },
+    militia: !hasCompact(state),
+  };
+}
+
 function hearing(s, choice, events) {
   s.flags.hearingDue = false;
   s.flags.hearing = choice;
@@ -797,8 +822,7 @@ function gain(s, X, before, events, { salvage = true } = {}) {
     (s.flags.relayWas ||= {})[X] = before;
     s.sys[X].relay = null;
     s.flags.relayPending = X;
-    if (!seen(s, 'logs')) beats.push('logs');
-    else if (!seen(s, 'logs_signed')) beats.push('logs_signed');
+    if (!seen(s, 'logs')) { beats.push('logs'); s.flags.logsAt = s.record.battles; }
     if (s.legacy.ending === 'closing' && seen(s, 'logs') && !seen(s, 'six_mouths')) beats.push('six_mouths');
     if (!s.flags.lineFirst) s.flags.lineFirst = s.turn;
   } else {
@@ -855,9 +879,11 @@ export function applyResult(state, result) {
   // what the battle taught (6.3): its goal kinds and your new things when fought, the enemy's from its events
   for (const t of [...(won || fought ? b.tags || [] : []), ...((result.seen || []).filter((t) => typeof t === 'string'))]) if (!s.seen.tags.includes(t)) s.seen.tags.push(t);
   // Patience (5.6): her hull in bands, or the dock
+  const finale = b.kind === 'hold' || b.kind === 'storm';
   if (b.patience) {
     s.patience.flown = true;
     const p = result.tagged && result.tagged.patience;
+    if (finale) s.flags.patienceFinale = !!(p && p.alive === 0); // the epilogue's "lost in the finale" (9.2)
     if (p && p.alive === 0) {
       s.patience.dock = RULES.patience.dock;
       s.patience.hull = 0;
@@ -904,7 +930,10 @@ export function applyResult(state, result) {
         events.push({ k: 'held', sys: X, gar: s.sys[X].gar });
       }
     }
-    if (b.kind === 'hold' || b.kind === 'storm') {
+    if (finale) {
+      // the epilogue's "He went down with his rifles" (9.2): the Detachment fought the finale and none of it came back
+      const st = result.tagged && result.tagged.strand;
+      s.flags.strandFell = !!(b.join && st && st.n > 0 && st.alive === 0);
       if (b.kind === 'storm') { s.sys.crown = { ...s.sys.crown, owner: 'P', gar: 0 }; s.flags.stormed = true; }
       s.flags.finale = b.kind;
       beats.push('crown');
@@ -929,6 +958,8 @@ export function applyResult(state, result) {
   }
   if (s.flags.threeDue && !seen(s, 'three')) { beats.push('three'); s.flags.threeDue = false; }
   if (s.flags.haleDue && !seen(s, 'hale_review')) { beats.push('hale_review'); s.flags.haleDue = false; }
+  // `logs_signed` follows `logs` in the next debrief (2.6, 7.3)
+  if (seen(s, 'logs') && !seen(s, 'logs_signed') && s.flags.logsAt != null && s.record.battles > s.flags.logsAt) beats.push('logs_signed');
   const cuts = supplyChanges(s, before, supplySnap(s), 1);
   events.push(...cuts);
   for (const id of beats) see(s, id);
@@ -1073,7 +1104,8 @@ export function enemyPhase(state) {
       P.dock -= 1;
       if (P.dock === 0) { P.hull = RULES.patience.back; ev.push({ step: 3, k: 'patienceBack', hull: P.hull }); }
     } else if (!P.deployed && P.hull < 100) {
-      P.hull = DL(s).patienceFull ? 100 : Math.min(100, P.hull + (standby ? RULES.patience.standby : RULES.patience.repair));
+      // +25 % a turn; a Stand-by turn keeps her at the Long Haul mooring, which repairs +25 % more (5.6, 4.3)
+      P.hull = DL(s).patienceFull ? 100 : Math.min(100, P.hull + RULES.patience.repair + (standby ? SITES.mooring.patienceRepair : 0));
       ev.push({ step: 3, k: 'patienceRepair', hull: P.hull });
     }
   }
@@ -1122,13 +1154,14 @@ function beatDue(s, id) {
   switch (id) {
     case 'ring': return s.turn >= 1;
     case 'mott_call': return s.turn >= RULES.requestsFrom && s.sys.plumb.owner === 'I';
-    case 'column': return s.detachment.have;
+    case 'column': return s.detachment.have && s.flags.beacon !== 'won'; // after The Beacon, strand_found was his entrance
     case 'draw': return LINE.some((x) => s.sys[x].owner === 'P' && s.sys[x].relay);
     case 'burl': return s.turn >= 6;
     case 'patience': return s.patience.have;
     case 'recon': return s.turn >= RULES.reconFrom;
     case 'orune': return s.turn >= 8 || !!s.flags.latticeFought;
     case 'ilun_truth': return s.voices.orune.spoke && (s.legacy.stance === 'pact' || s.legacy.stance === 'war');
+    case 'listening': return s.voices.burl.spoke && s.voices.orune.spoke && s.voices.burl.trust >= 1 && s.voices.orune.trust >= 1;
     case 'hearing_preview': return s.flags.act >= 2;
     case 'desperate': return !!s.flags.desperate;
     case 'plumb_fallen': return s.flags.plumb === 'fallen';
@@ -1148,6 +1181,7 @@ function beatEffect(s, id, events) {
     s.voices.orune.spoke = true;
     openRequest(s, 'dark_one', s.turn + RULES.requests.window - 1, events);
   }
+  if (id === 'listening') { trust(s, 'burl', +1, 'listening', events); trust(s, 'orune', +1, 'listening', events); }
 }
 
 /** Requests that open without a beat (5.9): Hale's quiet word and Brask's survey, from Act II. */
@@ -1164,7 +1198,7 @@ function openQuiet(s, events) {
 export function reportFor(state, events = []) {
   if (state.report && state.report.turn === state.turn) {
     const r = state.report;
-    return { state: clone(state), beat: r.beat, status: clone(r.status), more: clone(r.more), opened: clone(r.opened || []) };
+    return { state: clone(state), beat: r.beat, status: clone(r.status), more: clone(r.more), opened: clone(r.opened || []), acts: clone(r.acts || []), teach: clone(r.teach || []) };
   }
   const s = clone(state);
   const opened = [];
@@ -1176,8 +1210,33 @@ export function reportFor(state, events = []) {
   const lines = statusLines(s, events);
   const status = lines.slice(0, 2);
   const more = lines.slice(2);
-  s.report = { turn: s.turn, beat, status, more, opened };
-  return { state: s, beat, status, more, opened };
+  // act cards that came at the end of a turn (2.4: Act II at the end of turn 6, Act III at the end of turn 11) play here;
+  // an act reached in a battle plays in that debrief
+  const acts = (s.flags.actBeats || []).filter((id) => !seen(s, id));
+  for (const id of acts) see(s, id);
+  s.flags.actBeats = [];
+  const teach = newcomerTeach(s, events, lines);
+  s.report = { turn: s.turn, beat, status, more, opened, acts, teach };
+  return { state: s, beat, status, more, opened, acts, teach };
+}
+
+/**
+ * 3.3: without a recorded Chapter 1 (a chosen history), the first report that uses supply, Garrison, strikes, Reserves
+ * or Board favour adds one extra sentence (Chapter 1's TEACH text, shortened; ch2/story.js TEACH2). Marked in
+ * seen.beats as `teach_<id>` so each comes once.
+ */
+function newcomerTeach(s, events, lines) {
+  if (s.legacy.source === 'played') return [];
+  const uses = {
+    favour: s.turn >= 1,
+    supply: lines.some((l) => l.id === 'ownCutOff') || events.some((e) => e.k === 'cut' || e.k === 'uncut'),
+    garrison: lines.some((l) => l.id === 'strikeAnnounced' || l.id === 'strikeHeld'),
+    strikes: lines.some((l) => l.id === 'strikeAnnounced' || l.id === 'strikeFell'),
+    reserves: events.some((e) => (e.k === 'reserve' || e.k === 'dispatch') && e.added > 0),
+  };
+  const out = [];
+  for (const id of NEWCOMER_TEACH) if (uses[id] && !seen(s, `teach_${id}`)) { see(s, `teach_${id}`); out.push(id); }
+  return out;
 }
 
 function statusLines(s, events) {
@@ -1310,8 +1369,8 @@ export function epilogue(state) {
   const ending = state.flags.ending;
   return {
     ending, broken: ending === 'well' && hasCompact(state),
-    strand: state.flags.beacon === 'never' ? 'never' : state.detachment.have ? 'home' : 'never',
-    patience: !state.patience.have ? 'none' : state.patience.lost === 0 ? 'whistles' : state.patience.dock > 0 ? 'lost' : 'limps',
+    strand: state.flags.strandFell ? 'fallen' : state.flags.beacon === 'never' ? 'never' : state.detachment.have ? 'home' : 'never',
+    patience: !state.patience.have ? 'none' : state.patience.lost === 0 ? 'whistles' : state.flags.patienceFinale ? 'lost' : 'limps',
     ledger: state.flags.ledger === 'kept' ? 'kept' : state.flags.ledger === 'handed' ? 'handed' : 'lost',
     hale: state.legacy.ending, testified: !!state.flags.testimony,
     echo: `${state.legacy.ending}_${ending}`,
