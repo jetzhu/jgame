@@ -1395,7 +1395,7 @@ export const MAP_UI2 = {
 
 /** The target card's rows (10.2): toggles, the commit button, research lines, the Fields chips. */
 export const CARD_UI2 = {
-  brief: 'Brief', briefDefend: 'Brief the defence', briefHold: 'Brief The Last Draw',
+  brief: 'Brief', briefDefend: 'Brief the defence', briefHold: 'Brief The Last Draw', siegeCamp: 'Siege camp',
   you: 'You', them: 'Them', first: 'First attack {at}',
   reserve: 'Commit a Reserve', relief: 'Take the relief company',
   patience: 'Patience flies', patienceHull: 'Hull {hull} % · risk {risk}',

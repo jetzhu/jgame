@@ -27,24 +27,25 @@ the headless campaign in `src/campaign/ch2/` with `scripts/campaignsim2.mjs`, an
 triggers, battle shell and the Proving's tutorial table).
 Open points from M0-M7, H1 and A1-A4:
 
-- **Chapter 2, left for later steps** (`CHAPTER2.md` 11.6): the director gathers the enemy mechanics met (`met`,
-  only what the commander could see) and keeps them across a resume (C3); C4 passes `seen: ui.story.met` to
-  `resultOf` (`campaign.js`; `resultOf` already adds `tagged` and `goal` when the game has them), the HUD goal line
-  and bar (C4; the director's goal
-  triggers `goalLeft`, `goalTime`, `tagHp`, `tagLost` and `met` are built, C3), the chapter select with its "Coming soon" card (C4), the Governor's art review against the
-  `crown` map (C5). From the C0+C1 review, for C4: the Governor's info card should say whether it is your guard or
-  the target; a roster-locked slot could show a lock glyph and name the unit on touch ("Jackrig: not available in
-  this battle"; the Foundry's description still promises Jackrigs and Breakers); target units on the
-  minimap show only while seen (last-seen positions would be nicer). Settled in C2: Chapter 2 battles set `noGov`
-  (Base Autonomy off), and `campaign2-setup` asserts that only Easy seats carry `noAutoCast`. From the C3 reviews, for
-  C4: the Proving needs its own save and end path when the campaign launches it (its save already names its table;
-  `main.js` saves and ends only Kettle Yard through the tutorial paths); C4 screens should pass the shell explicitly
-  and show Hale's `full` title; **lazy-load Chapter 2** (the client bundle grew 91 KB minified, 32 KB gzip, when C3's
-  battle shell and `#debug` hook imported `ch2/`: accepted for now, `CHAPTER2.md` 11.6; esbuild `splitting` with a
-  dynamic `import()` of the chapter would keep it out of a Chapter 1 player's download); the Proving's Brace cast is
-  honest but only a drill (Spitters do not blast; a real blast would be a second new thing in battle 0): look again
-  at the vertical-slice review; on a phone held upright Penn's step-3 warning in Kettle Yard hides behind the "turn
-  your phone sideways" tip (older than C3).
+- **Chapter 2, left for later steps** (`CHAPTER2.md` 11.6). **Done in C4** (2026-12-26): `seen: ui.story.met` into
+  `resultOf`, the HUD goal line and bar, the chapter select with its "Coming soon" card behind the release switch
+  (`src/client/release.js`), the Governor's info card (guard or target), the roster lock glyph naming the unit, target
+  units on the minimap at their last-seen position, the Proving's own save and end path, Hale's `full` title on every
+  Chapter 2 screen, and **Chapter 2 as a lazy chunk** (esbuild `splitting`; a Chapter 1 player downloads 327 KB gzip
+  instead of 356 KB, Chapter 2's chunk is 80 KB on demand). Still open: the Governor's art review against the `crown`
+  map (C5); the Foundry's description still promises Jackrigs and Breakers in a battle whose roster locks them; the
+  Proving's Brace cast is only a drill (Spitters do not blast; the C4 vertical-slice review found it clear, no change);
+  on a phone held upright Penn's step-3 warning in Kettle Yard hides behind the "turn your phone sideways" tip (older
+  than C3). New from C4:
+  - **a page left open across a deploy** asks for a Chapter 2 chunk the new release has removed (chunk names carry a
+    content hash): the card says it could not be loaded and a reload fixes it. Keeping the previous release's chunks
+    for a day would hide it (deploy work, not the game's);
+  - **Act I's strategic layer stacks up** (vertical-slice review, should-fix for C7): the Ledger, Strand's Detachment,
+    the Act II card, the first light-or-dark choice and *Patience* all land on turns 1-4; spread them so each turn
+    brings one idea a player acts on;
+  - the Detachment's token, its requests and moves keep C2's simplified rules and a plain Orders row (C6 is their UI
+    pass); the enemy phase is captions with a highlight per step, not Chapter 1's animated replay; the wide-screen
+    operations list has no site icons yet (C5's art).
 - **Chapter 2 after C2** (`CHAPTER2.md` 11.6, `BALANCE.md` 21; first numbers only, tuning is C7). Settled by the C2
   review fixes: Act III waits for the end of turn 8 (12.3 #36 (b)), so no finale comes before turn 9; Plumb Station
   teaches Rotted on every level; retaken systems fight as their new owner's camp; seat names and colours; the Beacon's
@@ -63,7 +64,7 @@ Open points from M0-M7, H1 and A1-A4:
     tiles out, past the Governor (nearer, it walks up and shoots the Governor), where a defending player never meets
     it (0 of 3 Easy games). A "walk with the army, then cast" script order would need a sim change. Chapter 2's tips
     (C3) show a mechanic's tip only when it is met, so an unmet held caster shows none; its Fields chip is C4's;
-  - **star-map views are not cheap** (engine review): `mapIntel` builds a card per enemy system within two lanes (now
+  - ~~star-map views are not cheap~~ (**done in C4**: `createViews2` makes them once per state object; engine review): `mapIntel` builds a card per enemy system within two lanes (now
     card numbers only, `verdictOf`: about half the old cost, 4.9 to 2.5 ms on a turn-8 fixture here) and
     `workshopRows` two verdicts per item and battle (about 8 ms). The C4 star map must compute them once per state
     change (memoised on the state), never per frame or hover;
@@ -80,8 +81,8 @@ Open points from M0-M7, H1 and A1-A4:
   - `campaignsim2` has no `odds`, cache, `--emit` or `LEVEL_DOC` yet (C7), and its stand-in does not use Recon or
     the Detachment beyond a Take;
   - ~~all Chapter 2 text is a `[C3]` placeholder~~: written in C3 (`ch2/story.js`, checked by `campaign2-story`);
-  - the Workshop sheet's six-row cap (10.4) is the C4 sheet's: from Act II up to nine items show (done rows fold).
-- **Chapter 2 after C3** (`CHAPTER2.md` 11.6), for C4, which makes Chapter 2 visible:
+  - ~~the Workshop sheet's six-row cap~~ (10.4): **done in C4** (done rows fold, the list scrolls past six).
+- **Chapter 2 after C3** (`CHAPTER2.md` 11.6), for C4 (**all done in C4**: the launch merges the briefing, debrief and radio; the Proving runs its table; every sheet reads `ch2/story.js`):
   - `buildBattle` sets `scenario.client.chapter: 2` and `client.ending` (so `play.js` picks Chapter 2's shell:
     speakers with Hale's title by legacy, `BANKS2`, `createTips2`); the launch must add the briefing from
     `briefingFor2`, the debrief from `debriefFor2` and the radio from `scriptFor2` (`buildBattle` leaves

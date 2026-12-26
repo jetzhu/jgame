@@ -1586,7 +1586,13 @@ await step('touch: Chapter 2 on a phone 360 px (CHAPTER2.md 11.5, #debug&ch2): c
     start: async () => {
       await reopen('#debug&ch2');
       await waitFor('window.__rift && !document.getElementById("home").hidden', 10000, 'home page');
-      await js('localStorage.removeItem("rift.campaign2.v1"); localStorage.removeItem("rift.campaign2.battle.v1")');
+      // a player without a Chapter 1 record (an earlier step may have finished Chapter 1: that player gets the one-page
+      // record recap instead of the three panels and the picker)
+      await js(`(() => { localStorage.removeItem("rift.campaign2.v1"); localStorage.removeItem("rift.campaign2.battle.v1");
+        const p = JSON.parse(localStorage.getItem("rift.profile.v1") || "{}"); if (p.legacy) delete p.legacy.c1;
+        localStorage.setItem("rift.profile.v1", JSON.stringify(p)); })()`);
+      await reopen('#debug&ch2');
+      await waitFor('window.__rift && !document.getElementById("home").hidden', 10000, 'home page');
       await tapEl('#btnCampaign');
       await waitFor(vis('campaign'), 3000, 'the Campaign screen');
       await tapEl('#chap2');

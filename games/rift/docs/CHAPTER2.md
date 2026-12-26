@@ -1498,7 +1498,7 @@ engineering review's.
 | **C2** | `ch2/map`, `rules`, `legacy` (these need only type ids, so they **start alongside ADV M4-M7**), then `ch2/setup` with the P0 systems and their tests; the campaign playable headless in campaignsim2 | L (0.4) | `map`/`rules`/`legacy` now-ish; `setup` after C1 |
 | **C3** | `ch2/story` with legacy variants, tips, director triggers; per-chapter speakers, banks and tips in the battle shell; `createTutorial(STEPS, text)` and the Proving script | M-L+ (0.2-0.25) | Alongside C2; the Proving's cast step after ADV M4 |
 | **Gate** | **Vertical slice after Act I** (the Proving through Gall Barrow): a phone review and a mini-tune before Act III content is built | — | After C2-C4 cover Act I |
-| **C4** | Client: chapter select, the drill prompt, two-chapter Continue, recap, picker, `starmap2`, chips, the Voices row, Orders, Workshop and Endings sheets, the Hearing card, `campaign2-flow` | L (0.35) | After C2's rules |
+| **C4** | Client: chapter select, the drill prompt, two-chapter Continue, recap, picker, `starmap2`, chips, the Voices row, Orders, Workshop and Endings sheets, the Hearing card, `campaign2-flow` (**done 2026-12-26**, behind the release switch) | L (0.35) | After C2's rules |
 | **C5** | The `crown` map (passing `maps.test`), start tables for the 8-player maps, the Governor's art, four portraits; `npm run shots` scenes | M (0.1-0.15) | Any time after C1 |
 | **C6** | P1: the Detachment and requests (rules, setup, UI), after a phone review of C4 | S-M (0.05-0.1) | After C4 |
 | **C7** | campaignsim2, the strength refit (with roster terms), 3 tuning passes. Deep Tier numbers frozen first | M (0.15 engineering + 15-25 h of host time) | After C2, C5 and C6 |
@@ -1817,6 +1817,104 @@ Ship it as one release after C7 passes. Until then, the chapter card can say "Co
     the debrief's cards) show this text; launching a Chapter 2 battle must add the briefing from `briefingFor2`,
     `scriptFor2`'s entries and a TutorialUI with `table: PROVING` (as the debug hook does), the Proving's own save and
     end path (its save already names its table), and pass `seen: ui.story.met` to `resultOf`.
+- **C4 done (2026-12-26).** Chapter 2's client, behind the release switch (the lead's decision: Chapter 2 ships whole
+  after C7). Built:
+  - **Release switch:** `src/client/release.js` `CHAPTER2_OPEN = false`. Until it is true the Campaign screen's
+    Chapter 2 card says "Coming soon" (a tap explains it; nothing loads) and Continue never picks Chapter 2.
+    `#debug&ch2` in the URL, or `window.__rift.chapter2()` under `#debug`, opens it on that page.
+  - **Lazy chunk** (the lead's decision): esbuild `splitting`; `main.js` imports `campaign2.js` with `import()` on
+    the first tap of the Chapter 2 card (or a Continue that picks it). The chunk holds `campaign2.js`,
+    `campaign2-flow.js`, `starmap2.js`, `campaign2-css.js` and all of `src/campaign/ch2/` except `strings.js` (the
+    chapter card's and the Chapter 2 menu's load words, plain strings, so the main bundle carries no Chapter 2 story).
+    `src/campaign/shell.js` no longer imports `ch2/`; `ch2/shell.js` registers Chapter 2's battle shell when the
+    chunk loads, and `shellOf({ chapter: 2 })` throws before. Sizes (minified, gzip): `app.js` 44.5 KB plus the
+    shared chunk 282.7 KB = 327 KB for a Chapter 1 or skirmish player (one bundle of 356 KB at `67dec15`), and
+    the Chapter 2 chunk 79.9 KB on demand. Chunk names carry their content hash (`public/chunks/`, git-ignored,
+    emptied by each build); the GPL tarball already ships all of `src`. A page left open across a deploy that then
+    opens Chapter 2 asks for a chunk the new release no longer has: the card says it could not be loaded, and a
+    reload fixes it.
+  - **Chapter select** (3.1): two cards on the Campaign screen. Chapter 1's card is the menu under it, so Chapter 1
+    takes no extra tap and its buttons, saves and e2e steps are unchanged; Chapter 2's card shows its progress from
+    the raw save (`store.js` `peekCampaign`, no chunk needed) or "Finish Chapter 1 to carry your choices".
+    **Continue** (`continueChapter`) picks `profile.lastChapter` when it has a save and is open, else the other
+    chapter, with that chapter's battle key; the home button's line follows it.
+  - **Chapter 2 menu:** Continue, Begin (or Start again), Difficulty between battles, Reset Chapter 2 (Chapter 1 is
+    never touched), and the drill prompt ("New to Rift? Play the Kettle Yard drill first", while
+    `profile.tutorialDone` is false; the drill is Chapter 1's tutorial and ends at home).
+  - **Recap and picker** (3.1, 3.2): with a Chapter 1 record, its five lines, its consequence line, "Continue the
+    story" (seed `chapterSeed(c1.seed)`) and "Start from a different history"; without, the three recap panels and
+    the canon picker (each history with its line and consequence line, The Watch "Suggested"), and "Choose every
+    detail" (each knob a row; a value that would make an impossible history is greyed, struck through, with its
+    reason under the row). Then the difficulty, preselected from the history.
+  - **The wheel** (`starmap2.js`, 10.1, 10.2): `wheelLayout` places the 16 systems from their map coordinates in a
+    square, short labels whenever the wheel is under 560 px (phones, the iPad's portrait column, a phone on its
+    side), each label below, above or beside its disc (outer-ring labels toward the Crown on a phone) inside the
+    canvas and clear of every disc and label. Layers: region tints and the ghosted Cinder Reach (cached backdrop),
+    lanes (yours bright), root lanes only after the Root Compact, the Sounding Line ring with lit, dark and untaken
+    lamps and R1-R5 badges, the Crown's glow (a ring per Draw level), strike arrows with "S2", threat marks,
+    *Patience* (amber in dock) and the Detachment, request pins and the Recon eye; a 30 fps frame blits backdrop and
+    layer and draws only the selection pulse, the lamp flicker after a Draw level and the enemy-phase highlight
+    (6.4 ms a frame, layer 1.3 ms, `npm run shots starmap2`). Header chips Turn · Favour (road badge after the
+    Hearing) · Cores · Reserves · Draw, icons with numbers on a phone (one row at 360 px; the Draw chip opens the
+    Endings, so the header's Endings button goes once it shows). The Voices row: Brask, Burl, Orune with their
+    stance ring and trust pips once spoken; a tap opens the voice's sheet (stance, trust, request, what a Compact
+    costs or why it cannot be signed, Brask's Hearing preview from Act II with the three buttons and their lines).
+    Sheets: the target card (10.2's four rows in order; a blocked toggle says why), a system card (owner, intel,
+    lamp, site, Fly Recon or why not, Post a Reserve, Dark a lit relay, Fortify), Orders (every free action with a
+    one-line effect and its choices, a blocked row says why, requests with their voice and deadline), the Workshop
+    (10.4: top line, one card per item with Helps, a tap opens Gives and Teaches and Buy, the confirm repeats the
+    effect, bought items fold into Done, six rows before it scrolls), Endings (a row per ending and the projection),
+    Stand by. Mouse, keyboard (arrows step to the neighbour in that direction, Enter briefs, Esc closes) and touch;
+    a phone on its side stacks the chips, Voices and footer in a left column so the wheel has the full height.
+  - **Cards and flow** (`campaign2.js`, `campaign2-flow.js`): the opening card, the Proving (`runTable` with the
+    PROVING table, its own save in `rift.campaign2.battle.v1` with `kind: 'proving'`, resumed on Continue, never
+    over Kettle Yard's; its end runs `finishProving` and shows the Proving's beat), the report's act cards and the
+    Compact offers once per turn (`ctl.acts`), the choices before the map or the enemy phase in the debrief's order
+    (light or dark with gains and costs, the Ledger, the refit, the Hearing), the briefing with the kicker, goal,
+    New line with its tip, and Fields only when not flown; the battle (objective line = the goal; the launch beat on
+    the radio; Chapter 2's tips; `resultOf(..., { seen: ui.story.met })`, so *Patience*'s tagged hp and the mechanics
+    met reach the rules), Withdraw and Save and exit through the pause menu (`main.js` asks the controller in
+    charge), the debrief with Chapter 2's speakers and its act-card pages, the decision with each closed ending's
+    need, the epilogue panels, the record and medal, and the Chapter 3 hook. Hale shows his full title on every
+    Chapter 2 screen (`screenSpeakers2`; `lineHTML`, `renderBriefing` and `renderDebrief` take a speakers table).
+  - **In battle:** the HUD goal line and bar under the objective ("Targets left: 1 of 2", "Hold for 9:40", the
+    guard), flashed into a phone's lane when a target or guard falls; the info card of a goal entity says "Your
+    guard" or "Target" (theirs or ours); a roster-locked slot shows the lock and names the unit ("Jackrig: not
+    available in this battle"); target units on the minimap at their last-seen position, dimmed (only positions the
+    side saw, never tracked through the fog).
+  - **Backlog items:** the star map's views (`mapIntel`, `legalOps`, `workshopRows`, the cards) are made once per
+    state object (`createViews2`; tested with counting functions), never per frame, hover or sheet; the met-tracker
+    counts only events in vision (C3).
+  - **Vertical slice gate** (Act I by touch at 360 x 740 in headless Chrome, the review run of `TEST_PLAN.md`
+    "Chapter 2 C4"; battles started and looked at, their results forced, since a full RTS battle cannot be driven by
+    a script; battle difficulty is campaignsim2's): new campaign (recap, The Watch, Standard), the Proving, then
+    Plumb Station (turn 1, relief), Cullet Pit (turn 2) and Gall Barrow (turn 3), Act II on turn 4. Findings as a
+    first-time player:
+    - *Clarity.* The wheel reads at 360 px: owners by colour, the line by its lamps and numbers, marks under the
+      battles. The light-or-dark card states gains and costs in two colours and highlights neither. The Proving's
+      panel and the briefing's New line plus tip explain each new thing once. **Must-fix, fixed:** (1) a relief card
+      showed the raw id "siege" in its sub line (now "Siege camp"); (2) the battle's objective repeated the whole
+      briefing list (goal, New line, tip, Fields), too long for a phone's lane (now the goal alone; the tips teach the
+      rest); (3) Orders on the report did not let the map brief a battle until the map was reopened (the map now
+      redraws in phase `orders`); (4) the Workshop sheet's rows overlapped when a Helps line wrapped; (5) the header
+      wrapped to two rows at 360 px (pips hidden on phones, one row of icons); (6) labels could run under the docked
+      card on a phone on its side.
+    - *Pacing.* Act I is the Proving and three battles in three turns, each with one new thing (Brace, Rotsap,
+      Destroy the targets, Breakers), but the strategic layer stacks up after the first battle: the Ledger choice,
+      Strand's Detachment, then after Gall Barrow the Act II card, the first light-or-dark card and *Patience* on
+      turn 4. **Should-fix (C7's tuning, not changed here):** spread the Ledger later or the Detachment's
+      introduction, so turns 1-4 each bring one idea a player must act on.
+    - *Difficulty.* All three Act I cards read Favourable on Standard with the Watch start (Gall Barrow 1500 vs 1450
+      cut off); campaignsim2's Act I rows win as recorded in `BALANCE.md` 21-22. Nothing reads as a wall; the first
+      Hard or Desperate card a player sees is in Act II. No change.
+  - Checked: `npm test` (`TEST_PLAN.md` "Chapter 2 C4"), the e2e steps of 11.5 through the debug switch plus the
+    existing campaign, tutorial and Proving steps, `tools/check.sh`; no file under `src/sim` or
+    `src/client/session.js` changed (sim version `fc5aa060c055`), so Classic, the 26 Chapter 1 battles and
+    `campaignsim odds` are byte-identical to `67dec15`; the Chapter 1 golden test unchanged; `npm run shots starmap`
+    13.0 ms a frame and chart layer 1.7 ms against 12.6 and 1.7 at `67dec15` (runs there ranged 9.1-15.2: noise).
+  - **Left** (`BACKLOG.md`): the Detachment's token and requests stay as C2 built them (C6 is their UI pass); the
+    enemy-phase animation is captions with a highlight, not Chapter 1's step-by-step replay of the map; the
+    overview rows on a wide screen have no site icon yet (C5's art).
 
 ---
 

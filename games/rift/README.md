@@ -148,9 +148,10 @@ AI, protocol, campaign modules) · [campaign design](docs/CAMPAIGN.md) (story, r
 [test plan](docs/TEST_PLAN.md) · [backlog](docs/BACKLOG.md) · [Deep Tier plan](docs/ADVANCED.md) (advanced units,
 abilities and tier 3 behind a Classic / Deep Tier setting; M0-M7 done: foundations, Hard tactics, tier 3 and research,
 casters and abilities, utility units, siege, pinnacles; Chapter 2 of the campaign follows) ·
-[Chapter 2 design](docs/CHAPTER2.md) (the second campaign, Deep Tier on a new star map; steps C0-C3 built: the
+[Chapter 2 design](docs/CHAPTER2.md) (the second campaign, Deep Tier on a new star map; steps C0-C4 built: the
 Chapter 1 golden test, the chapter store, the battle hooks, the headless campaign in `src/campaign/ch2/`, its text,
-tips, radio triggers, per-chapter battle shell and the Proving's tutorial table; not playable yet) ·
+tips, radio triggers, per-chapter battle shell and the Proving's tutorial table, and (C4) its client: the chapter
+select, the wheel and its sheets, loaded as a separate chunk; shown as "Coming soon" until it ships whole) ·
 [automation plan](docs/AUTOMATION.md) (patrol, guard, base Autonomy; A1 Patrol and Guard, A2 Upkeep, A3 Defend and A4 Full done).
 
 ## Layout

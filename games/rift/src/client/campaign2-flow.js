@@ -493,7 +493,7 @@ export function cardView2(state, op, card) {
     .map((id) => { const n = TYPES[id] ? plural(TYPES[id].name, 2) : researchName(id); return T.fill(C.researched, { name: n }); });
   const fields = flownOver(state, card.sys) ? fieldsText(card) : null;
   return {
-    sys: card.sys, name: card.name, kind: card.kind, sub: [fac, card.fort, card.command].filter(Boolean).join(' · '),
+    sys: card.sys, name: card.name, kind: card.kind, sub: [fac, card.fort === 'siege' ? C.siegeCamp : card.fort, card.command].filter(Boolean).join(' · '),
     verdict: { word: card.verdict.word, marks: card.verdict.marks, you: card.verdict.you, them: card.verdict.them, first: T.fill(C.first, { at: card.verdict.first }) },
     reward: T.cardLine(lines.reward), pros: lines.pros.map(T.cardLine), cons: lines.cons.map(T.cardLine), lose: T.cardLine(lines.lose),
     rows, research, fields: fields ? (fields.length ? `${C.fields} ${fields.join(', ')}` : null) : C.notFlown, toggles,

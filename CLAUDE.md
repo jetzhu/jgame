@@ -195,7 +195,7 @@ systemd unit, a `services.txt` line with a health URL, a Caddy `handle_path` rou
   inert and unhashed when absent. A unit whose tag the script names belongs to the script (the computer never orders
   it; other tagged units are ordinary); the Sink Governor `x_governor` is kit-only (`kitOnly`: never built, salvaged
   or listed with a faction's tech) and repairs like a capital (`objective` tag); goal structures are never salvaged.
-- Chapter 2's campaign (not shown to players until its C4 client) lives in **`src/campaign/ch2/`** (`map`, `rules`,
+- Chapter 2's campaign lives in **`src/campaign/ch2/`** (`map`, `rules`,
   `legacy`, `setup`, `store`, `story`, `overrides`), pure like Chapter 1's, which it imports and never changes.
   `ch2/setup.js` `buildBattle` is the single source of every Chapter 2 battle's numbers (one modifier list, card and
   setup; `setup.tech = 'deep'` and `scenario.noGov` on every one). Rules and setup emit ids only; every id (beats,
@@ -213,6 +213,13 @@ systemd unit, a `services.txt` line with a health URL, a Caddy `handle_path` rou
   (`src/campaign/shell.js`; Chapter 1's by default, Chapter 2's when `scenario.client.chapter` is 2), and
   `tutorial.js` `createTutorial(table)` runs Kettle Yard's table (`KETTLE`, the default) or the Proving's
   (`ch2/proving.js`); keep Chapter 1's behaviour byte-identical through both.
+- Chapter 2's client (C4: `src/client/campaign2.js` controller, `campaign2-flow.js` pure views and flow, Node-tested,
+  `starmap2.js` the wheel, `campaign2-css.js`) is a **lazy chunk**: esbuild `splitting` (`public/chunks/`, git-ignored)
+  and one `import()` in `main.js`. Never import `ch2/` or those files statically from the main bundle (the one
+  exception is `ch2/strings.js`, the chapter card's plain words); `ch2/shell.js` registers Chapter 2's battle shell
+  when the chunk loads. **Release switch:** `src/client/release.js` `CHAPTER2_OPEN` (false until Chapter 2 ships
+  whole after C7): until then the Chapter 2 card says "Coming soon" and only `#debug&ch2` or
+  `window.__rift.chapter2()` opens it.
 - `#debug` in the URL exposes `window.__rift` (`gallery(scene)` shows fixed art scenes; `proving()` plays Chapter 2's
-  Proving before C4 makes it visible). `npm run e2e` is a headless-Chrome smoke test, not run in CI.
+  Proving, `chapter2()` opens Chapter 2, `chapter2Fixture(turn)` a fixed turn's wheel). `npm run e2e` is a headless-Chrome smoke test, not run in CI.
   `npm run shots <dir>` screenshots the gallery and prints renderer time. Compare before and after any art change.

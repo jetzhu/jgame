@@ -1544,6 +1544,48 @@ to read the active chapter (`play.js`, `comms.js`, `portraits.js`, the campaign'
   runs count every event), `campaign2-teaching` (`deepContext`'s marker needs vision). **`npm test` 1,094 of 1,094.**
   Gates on the final tree: no file under `src/sim` or `session.js` changed (sim version `fc5aa060c055`); Easy vs Hard 106 lines, the 26 Chapter 1 battles, `campaignsim odds` 8 lines and Classic Hard 161 lines `cmp`-identical to `a7a9347`; the teaching numbers are unchanged (no rule or setup file changed). e2e: the full `npm run e2e`, 78 steps, all passed (the Proving by mouse and by touch included); the Proving played by touch at 844x390 shows Brask's opening line and the new glyph. `tools/check.sh`: green.
 
+**Chapter 2 C4 (2026-12-26)** (`CHAPTER2.md` 11.6, `ADVANCED.md` 11 progress, `BALANCE.md` 23). Client only: no file
+under `src/sim` or `src/client/session.js` changed (sim version `fc5aa060c055`, as at `67dec15`), and neither did
+`ch2/map.js`, `rules.js` or `setup.js`, so the recorded Classic hashes, the 26 Chapter 1 battles and `campaignsim odds`
+stand. The Chapter 1 golden test (`campaign1-golden`) passes unchanged.
+
+- **New tests (11.5):** `starmap2` (10: every system's 44 px disc and centres at least 44 px apart at seven sizes from
+  322 x 374 to 1000 x 700; labels inside the canvas and clear of every disc and label, short names under 560 px;
+  `hitTest` and arrow-key `stepToward`; `enemySteps2`'s captions for strikes, captures and Draw levels; the memoised
+  views (`createViews2` calls `mapIntel`, `legalOps`, `workshopRows` once per state object, counted with stubs);
+  chips and the Voices row by turn; the Workshop's rows, folds and blocked reasons; Orders' rows and blocked lines;
+  the target card's four rows in 10.2's order and *Patience*'s blocked toggle with its reason; the system card,
+  Endings rows, request pins and the Hearing's disabled-reason lines), `campaign2-flow` +3 (a whole campaign through
+  the client flow: `afterBattle2` with `tagged.patience` 60 % reads back the 50 band, a battle's `seen` tag reaches
+  `s.seen.tags`, the decision and epilogue views; `restart2` counted once and Hale's full title "Security Chief Hale
+  Corvane" on the closing screens; the battle shell is registered only after `ch2/shell.js` loads),
+  `campaign2-store` +2 (`continueChapter`: the last chapter played if it has a save and is open, else the other, with
+  its battle key; `peekCampaign` and `touchChapter`). Changed: `card-slots` (a roster-locked slot carries `roster`
+  and names the unit, "Breaker: not available in this battle"), `campaign2-story` (`CHAPTERS_UI` and `MENU2` read
+  from `ch2/strings.js`). **`npm test` 1,109 of 1,109; `tools/check.sh` green.**
+- **e2e** (`ONLY='tutorial|campaign|cast|Proving|Chapter 2|chapter select'`): the three tutorial steps, the six
+  Chapter 1 campaign steps, the cast steps (mouse, phone landscape, portrait, iPad), the six touch layout checks, the
+  tutorial by touch and the two C3 Proving steps: all passed, unchanged. Four new steps, all passed: the chapter
+  select without the debug switch (Chapter 2 says Coming soon and loads nothing, Chapter 1's menu still one tap
+  away); Chapter 2 by touch at 360 x 740 through `#debug&ch2` (chapter card, the three recap panels, the picker with
+  The Watch Suggested, the difficulty, the Proving's two-tap Brace cast, the first report on the wheel, labels and
+  44 px targets inside 360 px, then on turn 8 the Workshop sheet with a Buy confirm and *Patience*'s toggle with hull
+  and risk); a Chapter 2 battle's Save and exit, Continue resumes it paused, a forced win shows the debrief and the
+  next report; the Hearing with Swear and Plead greyed by "You hold a Compact" and Refuse stating its cost. The 360 px
+  step clears the profile's Chapter 1 record first (a full run finishes Chapter 1 in an earlier step, which gives the
+  one-page record recap instead of the picker).
+- **Wheel layout in headless Chrome** (turn-8 fixture, `#debug&ch2`): 844 x 390 touch (side layout, card docked:
+  minimum centre distance 53 px, no label out of bounds or under the card), 1180 x 820, 768 x 1024, 412 x 915 and
+  360 x 740: none out of bounds, minimum 57-90 px.
+- **Renderer** (`npm run shots <dir> starmap starmap2`): Chapter 1's star map 13.03 and 13.07 ms a frame, chart layer
+  1.71 and 1.76 ms, against 12.60 ms and 1.73 ms on the `67dec15` export in the same session (earlier runs of that
+  export: 15.21 and 9.08 ms: noise); its picture unchanged. Chapter 2's wheel 6.45 and 6.35 ms a frame, layer 1.29 and
+  1.24 ms.
+- **Bundle** (esbuild splitting, gzip): `app.js` 44.5 KB + shared chunk 282.7 KB for every player (356.4 KB in one
+  file at `67dec15`), the Chapter 2 chunk 79.9 KB on demand; "Survey Zero" appears only in the Chapter 2 chunk.
+- **Vertical slice** (`CHAPTER2.md` 11.6): Act I by touch at 360 x 740 (a scratch script that taps through the
+  screens; battles started, looked at and their results forced through `#debug`), findings recorded there.
+
 ## Manual checklist (before a release with UI changes)
 
 1. Skirmish on each map against 1–7 computer players (on an 8-player map at phone width too: 8 short rows, teams 1–8,

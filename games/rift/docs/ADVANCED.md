@@ -2013,6 +2013,15 @@ host that is several hours per run. Budget 2-4 runs per content milestone.
   set pieces the enemy really fields, Seared and drain lines speak to a Forge commander, `met` and the marker tip
   count only what the commander can see, a saved Proving never resumes as Kettle Yard (`CHAPTER2.md` 11.6, "Review
   fixes").
+- **Chapter 2 step C4 done (2026-12-26; `CHAPTER2.md` 11.6).** Chapter 2's client: the chapter select (Chapter 2
+  "Coming soon" for players until the release switch `src/client/release.js` opens it after C7; `#debug&ch2` opens it
+  for tests and reviewers), the drill prompt, two-chapter Continue, the recap and canon picker, the wheel
+  (`starmap2.js`) with its chips, Voices row and sheets, the Hearing, the Proving's own save, the battle's goal line
+  and bar, guard or target on the info card, roster locks naming the unit, last-seen goal units on the minimap, and
+  Chapter 2 as a lazy esbuild chunk (80 KB gzip on demand; a Chapter 1 player's download fell from 356 to 327 KB).
+  No file under `src/sim` or `src/client/session.js` changed (sim version `fc5aa060c055`): Classic, the 26 Chapter 1
+  battles and `campaignsim odds` byte-identical to `67dec15`. The vertical-slice review of Act I by touch at 360 px
+  fixed six must-fix points and left one pacing point for C7.
 - **The Deep Tier plan is complete apart from Chapter 2** of the campaign (`docs/CHAPTER2.md`, which replaces M8).
   Optional later work stays in the last row of the table and `BACKLOG.md`.
 

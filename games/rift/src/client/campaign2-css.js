@@ -15,6 +15,7 @@ export const CSS2 = `
 .sm2-voice .tp i { width: 8px; height: 8px; border-radius: 50%; border: 1px solid #5a6a7a; background: #0a1017; }
 .sm2-voice .tp i.on { background: var(--ring); border-color: #fff8; }
 .sm2-chip .ic { font-size: 1rem; line-height: 1; }
+.sm2:not(.sm-narrow) .sm2-chip .n { display: none; } /* the chip's words carry the number on a wide screen */
 .sm2-chip.k-draw .ic { color: #ffb36a; text-shadow: 0 0 6px #ff9a3a; }
 .sm2-chip.k-road .k { display: inline !important; }
 .sm-togs .sm-tog small { display: block; color: var(--muted); font-size: .76rem; }

@@ -361,7 +361,8 @@ export class Campaign2 {
         onOrder: (op) => this.order(op),
         onFree: (a) => this.free(a),
         onMenu: () => { this.map.hide(); this.menu({ back: 'map' }); },
-        onOrders: () => { const s = F.toOrders2(this.state); if (s !== this.state) this.save(s); },
+        // Orders on the report: phase 'orders', and the map redraws with it (its cards can be briefed from now on)
+        onOrders: () => { const s = F.toOrders2(this.state); if (s !== this.state) { this.save(s); this.map.show(s); } },
       });
     }
     this.map.show(this.state, { report, enemyEvents, animate });
@@ -446,7 +447,9 @@ export class Campaign2 {
     if (this.map) this.map.hide();
     b.ui = this.d.startGame(session, {
       campaign: { kind: 'battle', chapter: 2 },
-      briefing: v.lines, objectives: v.objectives, storyRestore: restore,
+      // the battle's objective line is the goal alone (the briefing showed the New line and its tip; the tips teach it
+      // in battle): a phone shows it in the lane, where the whole list was too long (C4 play review)
+      briefing: v.lines, objectives: [v.goal], storyRestore: restore,
       comms: this.profile.loadProfile().comms,
       onSave: () => this.saveBattle(),
       onDecided: (game, sess, info) => (this.battle === b ? this.commitResult(game, info) : false),

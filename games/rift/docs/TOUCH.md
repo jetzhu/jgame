@@ -1995,3 +1995,25 @@ mouse wording.
   that cut "then drag, to select several" and "Pump: Crew".
 - **`Hud.message` keeps 20 entries on every path** (the phone strip and the lane's location alerts pushed without
   trimming).
+
+### Chapter 2's client (CHAPTER2.md C4, 2026-12-26)
+
+Chapter 2's screens follow the rules above; checked by `test/starmap2.test.js` (Node) and the e2e steps "Chapter 2
+... touch phone 360" (all through `#debug&ch2` while the release switch is closed).
+
+- **The wheel's discs are the tap targets:** `HIT_R` 22 px (44 px across) and `wheelLayout` keeps every pair of system
+  centres at least 44 px apart at 360 x 570 (portrait under the header and Voices row), 412 x 640, 408 x 860 (the
+  iPad's portrait column), 322 x 374, 640 x 656, 844 x 390 (a phone on its side) and 1000 x 700. A tap picks the
+  nearest disc within `HIT_R`; a tap outside closes the card. Labels use short names whenever the wheel is under
+  560 px and always sit inside the canvas, clear of every disc and label (asserted at the same sizes).
+- **Phones:** the header is one row of icon chips with numbers (pips hidden, the Endings button goes once the Draw
+  chip shows: the chip opens the Endings); every chip, Voice, sheet row and footer button is at least 44 px tall.
+  Held sideways (`sm-side`, touch only, like Chapter 1's star map) the chips, Voices row and footer stack in a left
+  column and the target card docks on the right; the wheel lays out in the canvas left of the docked card.
+- **Sheets** (target and system card, Orders, Workshop, Endings, a Voice, Stand by) are bottom sheets on a phone held
+  upright and side cards otherwise; Esc or the close button (44 px) shuts them; a confirm (Buy, Post, a Compact, the
+  Hearing) is a second tap on a dialog that repeats the effect. The Workshop's rows never shrink (a wrapped Helps
+  line once made them overlap at 360 px) and the list scrolls past six.
+- **In battle:** the goal line and bar sit under the objective and, on a phone, flash into the lane when a target or
+  guard falls; a roster-locked card slot shows the lock and a tap names the unit ("Jackrig: not available in this
+  battle") instead of doing nothing.

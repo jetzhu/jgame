@@ -13,7 +13,7 @@
 //                                  onHearingPreview() })
 //   m.show(state, { report, enemyEvents, animate })   m.hide()   m.destroy()
 // `#debug` exposes it as window.__riftStarmap (positions(), select(id), tap(id), skip(), sheet(kind)).
-import { SYSTEMS, SYSTEM_IDS, LANES, ROOT_LANES, LINE, RELAY_BADGE, REGIONS, CAPITALS } from '../campaign/ch2/map.js';
+import { SYSTEMS, SYSTEM_IDS, LANES, ROOT_LANES, LINE, RELAY_BADGE, CAPITALS } from '../campaign/ch2/map.js';
 import * as T from '../campaign/ch2/story.js';
 import { buildBattle } from '../campaign/ch2/setup.js';
 import { strikeLabelAt, MARK_COLOR } from './starmap.js';
@@ -554,8 +554,9 @@ export class StarMap2 {
     }
     const g = this.g;
     g.font = `600 ${LABEL_FONT}px system-ui, sans-serif`;
-    const pad = { l: 8 + (rep && w - rep > 380 ? rep : 0), r: 8 + sideW, t: 8, b: 8 };
-    this.L = wheelLayout(w, h, { measure: (t) => Math.ceil(g.measureText(t).width), pad });
+    // the docked card (a phone on its side) covers the right of the canvas: the wheel and its labels keep to the rest
+    const pad = { l: 8 + (rep && w - rep > 380 ? rep : 0), r: 8, t: 8, b: 8 };
+    this.L = wheelLayout(w - sideW, h, { measure: (t) => Math.ceil(g.measureText(t).width), pad });
     this.bg = null;
     this.dirty = true;
   }
@@ -568,7 +569,7 @@ export class StarMap2 {
     let last = 0;
     const loop = (now) => {
       if (!this.running || this.root.hidden) { this.running = false; return; }
-      if (now - last >= 33) { last = now; this.draw(now); }
+      if (now - last >= 33) { last = now; this.frame(now); }
       requestAnimationFrame(loop);
     };
     requestAnimationFrame(loop);
@@ -579,7 +580,7 @@ export class StarMap2 {
     if (!this.L || !this.state) return;
     if (this.anim) this.tickAnim(now);
     if (!this.bg) this.drawBackdrop();
-    if (this.dirty || !this.layer) this.drawLayer();
+    if (this.dirty || !this.layer) this.renderLayer();
     const g = this.g, { dpr } = this.size;
     g.setTransform(1, 0, 0, 1, 0, 0);
     g.drawImage(this.bg, 0, 0);
@@ -605,7 +606,7 @@ export class StarMap2 {
     }
   }
 
-  /** Stars, region tints, the ghost of the Cinder Reach (Chapter 1's map, far to the left) and the Crown's well. */
+  /** Stars, region tints (no names: they collided with system labels), the ghost of the Cinder Reach (Chapter 1's map, far to the left) and the Crown's well. */
   drawBackdrop() {
     const { w, h, dpr } = this.size;
     const c = document.createElement('canvas');
@@ -626,7 +627,6 @@ export class StarMap2 {
       const gr = g.createRadialGradient(cx, cy, 0, cx, cy, rr);
       gr.addColorStop(0, `${col}22`); gr.addColorStop(1, `${col}00`);
       g.fillStyle = gr; g.beginPath(); g.arc(cx, cy, rr, 0, Math.PI * 2); g.fill();
-      if (L.side > 420) { g.fillStyle = `${col}55`; g.font = `700 ${Math.round(L.side / 50)}px system-ui`; g.textAlign = 'center'; g.fillText(REGIONS[rg].toUpperCase(), cx, cy - rr * 0.55); }
     }
     // the Cinder Reach, ghosted behind the Landing: three faint discs and a lane
     const [lx, ly] = L.pos.landing;

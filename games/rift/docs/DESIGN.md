@@ -1074,7 +1074,7 @@ tutorial, interface, balance). This section is the map of the code.
 
 ### 5.1a Chapter 2 (`src/campaign/ch2/`)
 
-Chapter 2, "The Deep Draw" (`CHAPTER2.md`; built headless since step C2, the client comes with C4), is a second campaign
+Chapter 2, "The Deep Draw" (`CHAPTER2.md`; built headless since step C2, its client since C4, behind the release switch), is a second campaign
 on its own 16-system star map, forked from Chapter 1's module shape (`CHAPTER2.md` 11.1: export, don't extract):
 
 ```
@@ -1120,6 +1120,19 @@ on its own 16-system star map, forked from Chapter 1's module shape (`CHAPTER2.m
 - `scripts/campaignsim2.mjs` plays Chapter 2 headless: `battles` (the P0 table) and `policy` (whole campaigns from the
   canon starts; `--forced` decides every battle as a win). It never imports `campaignsim.mjs` in a worker (that
   script registers its own worker listener).
+- **The client (C4) is a lazy chunk.** `build.mjs` bundles `src/client/main.js` with esbuild `splitting` (ESM,
+  `public/chunks/[name]-[hash].js`, emptied by each build, git-ignored); `main.js` reaches Chapter 2 only through
+  `import('./campaign2.js')`, so `campaign2.js` (controller: menus, recap, picker, the Proving, battles, cards),
+  `campaign2-flow.js` (pure: views, `afterBattle2`, `storyCtx2`, memoised `createViews2`), `starmap2.js` (the wheel,
+  `wheelLayout`, sheets), `campaign2-css.js` and `src/campaign/ch2/` (but `strings.js`) load on the first Chapter 2
+  tap. `ch2/shell.js` registers Chapter 2's battle shell with `src/campaign/shell.js` when the chunk loads
+  (`shellOf({ chapter: 2 })` throws before). The main bundle reads a Chapter 2 save only raw (`store.js`
+  `peekCampaign`), for the chapter card and Continue (`continueChapter`: the last chapter played if it has a save
+  and is open, else the other, with that chapter's battle key). Saves: `rift.campaign2.v1` and
+  `rift.campaign2.battle.v1` (a battle `kind: 'campaign2'`, or the Proving `kind: 'proving'` with its table), the
+  profile shared.
+- **Release switch:** `src/client/release.js` `CHAPTER2_OPEN` (false until C7). Closed, the Chapter 2 card says
+  "Coming soon" and Continue never picks Chapter 2; `#debug&ch2` or `window.__rift.chapter2()` opens it for that page.
 
 ### 5.2 State flow
 

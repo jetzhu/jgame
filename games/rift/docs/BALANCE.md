@@ -1945,3 +1945,12 @@ drifter 10.7 (the fights on the way make the Charter roads a few turns longer th
 every level, unfold on Standard); the defence easy 1 / 2, standard 2 / 0, hard 3 / 0 (brambles met on every level) —
 the defence's marks and wins as in section 21. 4 of these 6 within one band of the stand-in (the defence on Standard
 and Hard stays a C7 strength-refit row).
+
+## 23. Chapter 2 client (CHAPTER2.md step C4, 2026-12-26)
+
+No number changed. C4 is client only: no file under `src/sim`, `src/client/session.js`, `src/campaign/ch2/map.js`,
+`rules.js` or `setup.js` changed (sim version `fc5aa060c055`, as at `67dec15`), so Classic `aimatch --hash`, the 26
+Chapter 1 battles, `campaignsim odds` and section 22's Chapter 2 rows stand as recorded. The vertical-slice review
+(`CHAPTER2.md` 11.6) read every Act I card Favourable on Standard from the Watch start (Plumb Station 700 vs 1000
+with the relief's support, Cullet Pit 700 vs 450, Gall Barrow 1500 vs 1450 cut off), matching section 21's Act I
+rows; its one difficulty-adjacent finding (Act I's strategic choices bunch up on turns 1-4) is pacing, left for C7.
