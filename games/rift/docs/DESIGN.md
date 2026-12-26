@@ -1136,7 +1136,9 @@ A campaign battle is an ordinary setup plus `setup.scenario = { seats: [SeatKit 
   system casts and form switches by tag at set ticks). They live in **`src/sim/goal.js`**: `game.tags`, `game.goal`
   and `game.script`, null in every other game and hashed only when set. A met goal sets `game.over` and `winner`
   itself (the `over` event carries `goal`); `goalState`, `taggedHp` and `eventTags` are read-only views for the HUD
-  and the result payload. A tagged unit belongs to the battle: the computer neither counts nor orders it. The Sink
+  and the result payload. A tagged unit belongs to the battle: the computer neither counts nor orders it (a tagged pinnacle still fills
+  its limit). The campaign's `resultOf` adds `tagged` (per tag `{ n, alive, pct }`), `goal` and `seen` (the enemy
+  mechanics met) to the result only when the game has them. The Sink
   Governor (`x_governor`) is a kit-only Forge structure: no worker builds it, nothing salvages it.
 
 ### 5.4 Director, tutorial and tips
@@ -1159,10 +1161,11 @@ A campaign battle is an ordinary setup plus `setup.scenario = { seats: [SeatKit 
 
 ### 5.5 System commands
 
-`spawn` and `grant` (section 2.2) exist for the tutorial only. A Chapter 2 battle's scripted `cast` and `mode`
+`spawn` and `grant` (section 2.2) exist for the tutorial only. They travel in the command stream as seat −1, so the
+command log and a resumed battle replay them exactly. A Chapter 2 battle's scripted `cast` and `mode`
 (`{ t, tag, ab | mode }`, `goal.js`) are system commands too, but the sim applies them itself from `scenario.cmds`
-at their ticks, so they never travel in the log; as seat −1 commands they are accepted the same way. They travel in the command stream as seat −1, so the
-command log and a resumed battle replay them exactly. `LocalSession.system()` has its own queue because `send()`
+at their ticks, so they never travel in the log (a resumed battle replays them from the setup); they are also
+accepted as seat −1 commands, which no client can send. `LocalSession.system()` has its own queue because `send()`
 drops commands while paused and the tutorial sends from paused steps.
 
 ### 5.6 Resume

@@ -1788,4 +1788,5 @@ data, all inert outside a Chapter 2 battle:
   battles, `campaignsim odds` and the 288 computer-only Deep Tier games are byte-identical to `11521ca`, so 18.2's
   per-faction Deep Tier tables stand. The raid lab (Deep Tier and Classic) and the Full labs (cap 36/36 by 12:00,
   fair 96 %, abuse not won 36/36 against Hard and against Normal, never: no forbidden structure in 36 games) print
-  the same lines as on `11521ca`.
+  the same lines as on `11521ca`. The completeness pass re-ran every one of these gates on the final sim code (sim
+  version `717918a10908`, after the tagged-pinnacle limit fix in the computer's scan): all identical again.

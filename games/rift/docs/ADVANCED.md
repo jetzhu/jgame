@@ -1976,7 +1976,7 @@ host that is several hours per run. Budget 2-4 runs per content milestone.
   kit-only Sink Governor (`x_governor`, with art and a gallery scene), `noAutoCast`, scripted system casts and form
   switches, tagged units left to the battle by the computer, and the stand-in's `siegeWait` key. One lockstep bump.
   Gates: Classic (362 games), the 26 Chapter 1 battles, `campaignsim odds` and the 288 computer-only Deep Tier games
-  byte-identical to `11521ca`; raid and Full labs as before; `npm test` 976 of 976.
+  byte-identical to `11521ca` (re-run on the final code in the completeness pass); raid and Full labs as before; `npm test` 978 of 978.
 - **The Deep Tier plan is complete apart from Chapter 2** of the campaign (`docs/CHAPTER2.md`, which replaces M8).
   Optional later work stays in the last row of the table and `BACKLOG.md`.
 

@@ -309,8 +309,9 @@ function scan(game, seat) {
     if (e.owner === seat) {
       if (T.kind === 'unit') {
         // a unit a Chapter 2 kit tagged belongs to the battle (its script, its goal; goal.js): the computer neither
-        // counts nor orders it. No unit carries a tag in any other game
-        if (e.tag) continue;
+        // counts nor orders it. No unit carries a tag in any other game. A tagged pinnacle still counts toward its
+        // limit (trainBlock counts it), so the computer never queues one the sim would refuse
+        if (e.tag) { if (T.limit) S.lim[e.t] = (S.lim[e.t] || 0) + 1; continue; }
         if (f.worker) S.workers.push(e);
         else if (T.weapon) {
           S.army.push(e);

@@ -326,3 +326,41 @@ test('a battle with a goal, tags and a script resumes to the same hash and the s
   for (const x of [s, r.session]) for (let i = 0; i < 500; i++) x.tick();
   assert.equal(hashGame(r.session.game), hashGame(s.game));
 });
+
+// ---------------------------------------------------------------- the computer and tagged units, the result payload
+
+test('a tagged unit is left to the battle by the computer, but a tagged pinnacle still counts toward its limit', async () => {
+  const { _aiTest } = await import('../src/sim/ai.js');
+  const g = createGame(battle([{ start: 0 }, { start: 1, units: [['t_rootmaw', 1, { tag: 'mawkeeper', at: [40, 40] }], ['t_rootmaw', 1], ['t_grafter', 2, { tag: 'g' }], ['t_skitter', 3]] }],
+    { players: [P('forge', 0), P('thorn', 1, 'hard')] }));
+  assert.equal(g.scenarioSkipped, 0);
+  const S = _aiTest.scan(g, 1);
+  assert.equal(S.army.filter((e) => e.tag).length, 0, 'no tagged unit in the computer\'s army');
+  assert.equal(S.army.filter((e) => e.t === 't_skitter').length, 3);
+  assert.equal(S.army.filter((e) => e.t === 't_rootmaw').length, 1, 'the untagged Rootmaw is the computer\'s');
+  assert.equal(S.lim.t_rootmaw, 2, 'the Mawkeeper counts toward the limit of 2 too');
+  assert.match(trainBlock(g, 1, 't_rootmaw'), /^Limit/);
+});
+
+test('resultOf carries a Chapter 2 battle\'s tagged hp, goal state and the enemy mechanics met; nothing extra otherwise', async () => {
+  const { resultOf } = await import('../src/client/campaign-flow.js');
+  const { eventTags } = await import('../src/sim/goal.js');
+  const g = createGame(scripted([['t_grafter', 1, { tag: 'cast', hold: true, energy: 150, at: [28, 5] }]], [[40, { t: 'cast', tag: 'cast', ab: 'rotsap' }]]));
+  const seen = new Set();
+  for (let i = 0; i < 200; i++) { step(g); eventTags(g, g.events, 0, seen); }
+  const r = resultOf(g, 0, { seen });
+  assert.deepEqual(Object.keys(r), ['won', 'ticks', 'eliminated', 'withdrawn', 'keep', 'tagged', 'seen']);
+  assert.deepEqual(r.tagged, taggedHp(g));
+  assert.equal(r.tagged.cast.n, 1);
+  assert.deepEqual(r.seen, ['rotted']);
+  const s = createGame(battle([{ start: 0, pre: [['f_supply', { tag: 'guard' }]] }, { start: 1 }], { goal: { k: 'survive', sec: 5 } }));
+  for (let i = 0; i < 120; i++) step(s);
+  const w = resultOf(s, 0);
+  assert.equal(w.won, true);
+  assert.deepEqual(w.goal, { k: 'survive', team: 0, at: 100, left: 0, targets: 0, targetsLeft: 0, guards: 1, guardsLeft: 1, done: 'won' });
+  assert.equal(w.tagged.guard.alive, 1);
+  // a game without goals or tags (every Chapter 1 battle) gives exactly the fields it always gave
+  const c = createGame({ seed: 5, map: 'duel', players: [P('forge', 0), P('thorn', 1)], scenario: { seats: [{ start: 0, units: [['f_rifle', 2, 'hold']] }, { start: 1 }] } });
+  step(c);
+  assert.deepEqual(Object.keys(resultOf(c, 0)), ['won', 'ticks', 'eliminated', 'withdrawn', 'keep']);
+});

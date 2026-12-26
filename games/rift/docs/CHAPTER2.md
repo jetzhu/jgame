@@ -1520,11 +1520,15 @@ Ship it as one release after C7 passes. Until then, the chapter card can say "Co
   - **E2:** `up` 0-3 in Deep Tier (Classic 0-2); `res` takes Deep Tier research other than Weapons and Armor.
   - **E3/E7:** unit entry `[type, n, 'hold' | { hold, hp, energy, tag, at }]`, pre entry `['type', { tag, at }]`; a
     tag is `[a-z][a-z0-9_]*`, at most 24 characters; malformed options skip the entry. `taggedHp`, `goalState` and
-    `eventTags` (the enemy tags of 6.3 from a tick's events) are the result payload's parts; wiring them into the
-    payload is C2/C4 work (no Chapter 2 battle runs yet).
+    `eventTags` (the enemy tags of 6.3 from a tick's events) are the result payload's parts: `resultOf` adds
+    `tagged` and `goal` whenever the game has tags or a goal (never in Chapter 1, whose payload keeps exactly its five
+    fields) and `seen` from the set the battle shell gathers with `eventTags`; gathering that set over a battle and
+    keeping it across a resume is battle-shell work for C4 (completeness pass).
   - **A tagged unit belongs to the battle:** the computer neither counts nor orders it. Without this rule Easy's
     pre-placed casters walked off to the rally point (the support code moves casters) and their scripted casts never
-    came. No unit carries a tag outside a Chapter 2 battle.
+    came. No unit carries a tag outside a Chapter 2 battle. A tagged pinnacle still counts toward its limit in the computer's
+    scan (as in `trainBlock`), so a seat holding a tagged Mawkeeper never queues a Rootmaw the sim would refuse
+    (completeness pass).
   - **E5:** `scenario.goal = { k, sec?, seat?, targets?, guards? }`; the goal check runs after the victory check's
     eliminations, guard first; a goal win needs a living player on the goal's side; the `over` event carries `goal`.
     A malformed goal is skipped and the battle plays `wipe`. The Sink Governor: Forge, 4×4, 4000 hp, armour 3, cost
@@ -1542,7 +1546,7 @@ Ship it as one release after C7 passes. Until then, the chapter card can say "Co
     stand, at most until 15:00.
   - Gates (`TEST_PLAN.md` "Chapter 2 C0+C1", `BALANCE.md` 20): Classic `aimatch --hash`, the 26 Chapter 1 battles,
     `campaignsim odds` and the 288 computer-only Deep Tier games byte-identical to `11521ca`; raid and Full labs line
-    for line as before. One lockstep bump (sim version `48095a3b7b35` → `5a3a0ea06f5e`). No player-facing change: no
+    for line as before. One lockstep bump (sim version `48095a3b7b35` → `717918a10908` after the completeness pass; every gate re-run on that final code). No player-facing change: no
     "Coming soon" card yet (the chapter select is C4).
 
 ---

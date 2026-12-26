@@ -1368,10 +1368,23 @@ on the final code. Each finding was reproduced first (the reviewers' scripts, or
   **identical** (no intended change: rosters, tags, goals and scripts are absent from every computer game). Full labs
   (cap 36/36, fair 96 %, abuse vs Hard 36/36 and vs Normal 36/36, never) and the raid labs (Deep Tier and Classic,
   625 of 648 held each) print the same lines on both trees (only the elapsed seconds differ). The sim version changes once
-  (`48095a3b7b35` → `5a3a0ea06f5e`).
+  (`48095a3b7b35` → `5a3a0ea06f5e`; `717918a10908` after the completeness pass below).
 - **Art:** `npm run shots` scenes `governor`, `governor-far`, `governor-near` (new; 0.45-0.70, 1.09 and 0.62 ms per
   frame; readable at far zoom as a round drum with a ring), and `buildings` and `deep` on both trees, within noise
   (buildings 0.52/0.49 → 0.51/0.53, deep 0.97 → 0.94 ms per frame; the Governor stays out of the structure rows).
+
+**Chapter 2 C0+C1 completeness pass (2026-12-25).** Two gaps closed: `resultOf` (`campaign-flow.js`) now carries a
+Chapter 2 battle's `tagged` hp, `goal` state and `seen` enemy mechanics (only when the game has them; a Chapter 1
+game's result keeps exactly its five fields), and the computer's scan counts a tagged pinnacle toward its limit (it
+skipped tagged units entirely, so a seat holding a tagged Mawkeeper kept queuing a Rootmaw the sim refused).
+`kit.test.js` +2 (18). The golden test also passes on an export of `11521ca` (the fixture is Chapter 1 as it was).
+Every gate re-run on the final code (sim version `717918a10908`) and compared with `cmp` against the `11521ca`
+recordings: Classic Normal 144, Hard 144, Easy vs Hard 72, 8-player 2, the 26 Chapter 1 battles, `campaignsim odds`,
+computer-only Deep Tier Normal 144 and Hard 144: **identical**; Full labs and raid labs (Deep Tier and Classic):
+the same lines (only elapsed seconds differ). A computer-vs-computer smoke with a Governor on each side and a
+scripted Fitter (`destroy`, three level pairs) ends by the goal with no exception. **`npm test` 978 of 978**,
+`tools/check.sh` green, e2e (`ONLY=` the campaign steps, the Deep Tier build pages, the about page, no console
+errors): all passed.
 
 ## Manual checklist (before a release with UI changes)
 

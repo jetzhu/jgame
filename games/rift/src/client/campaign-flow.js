@@ -16,6 +16,7 @@ import {
   briefingFor, debriefFor, scriptFor, beatLines, fill, reportLine, RESULTS, BEATS, ACT_CARDS, DECISION, ENDINGS,
   epiloguePanels, EPILOGUE, LEVEL_TEXT,
 } from '../campaign/story.js';
+import { goalState, taggedHp } from '../sim/goal.js';
 
 const clone = (o) => JSON.parse(JSON.stringify(o));
 const BATTLE_OPS = ['assault', 'relieve', 'defend'];
@@ -96,18 +97,26 @@ export function briefingView(state, op, card) {
  * The result of a finished battle for rules.applyResult (5.4): { won, ticks, eliminated, withdrawn, keep }.
  *   game: the finished (or abandoned) game; seat: the commander's seat; keepId: the entity id of the hub that seat
  *   client.keep started with (or null); forced: { won } from a debug hook (no game end needed).
+ * A Chapter 2 battle's payload (docs/CHAPTER2.md 11.3 E3) adds, only when the game has them (never in Chapter 1):
+ *   tagged  per kit tag { n, alive, pct } (goal.js taggedHp; Patience's hull is read back from it)
+ *   goal    the goal as it ended (goal.js goalState)
+ *   seen    the enemy mechanics met (goal.js eventTags), sorted, when the battle shell passes the set it gathered
  */
-export function resultOf(game, seat, { withdrawn = false, keepId = null, forced = null } = {}) {
+export function resultOf(game, seat, { withdrawn = false, keepId = null, forced = null, seen = null } = {}) {
   const me = game.players[seat];
   const won = forced ? !!forced.won : !!(game.over && me && game.winner === me.team && me.alive !== false);
   const hub = keepId != null ? game.byId && game.byId.get(keepId) : null;
-  return {
+  const out = {
     won,
     ticks: game.tick | 0,
     eliminated: !won && !withdrawn && !!me && me.alive === false,
     withdrawn: !!withdrawn && !won,
     keep: won && !!hub && !hub.dead,
   };
+  if (game.tags) out.tagged = taggedHp(game);
+  if (game.goal) out.goal = goalState(game);
+  if (seen) out.seen = [...seen].sort();
+  return out;
 }
 
 /** Enemy systems (and Wren Hold's relief) that are legal targets now (the "in reach" line compares two of these). */

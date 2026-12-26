@@ -25,8 +25,9 @@ The Deep Tier plan is complete apart from Chapter 2 of the campaign (`docs/CHAPT
 and C1 are built (the Chapter 1 golden test, the chapter store and record, the battle hooks in `src/sim/goal.js`).
 Open points from M0-M7, H1 and A1-A4:
 
-- **Chapter 2, left for later steps** (`CHAPTER2.md` 11.6): the result payload does not carry `taggedHp`, `goalState`
-  and `eventTags` yet (C2/C4, when a Chapter 2 battle first runs), the HUD goal line and bar and the director's goal
+- **Chapter 2, left for later steps** (`CHAPTER2.md` 11.6): the battle shell does not yet gather the enemy mechanics
+  met (`eventTags`) over a battle and keep them across a resume for `resultOf`'s `seen` (C4; `resultOf` already adds
+  `tagged` and `goal` when the game has them), the HUD goal line and bar and the director's goal
   triggers (C3/C4), the chapter select with its "Coming soon" card (C4), the Governor's art review against the
   `crown` map (C5). A tagged unit is left out of the computer's counts and orders: if a Normal or Hard battle wants
   the computer to use a pre-placed unit, give it no tag (or add a per-tag switch then).
