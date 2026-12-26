@@ -55,7 +55,9 @@ export function wheelLayout(w, h, { narrow = null, measure = approxWidth, pad = 
   const pos = {};
   for (const id of SYSTEM_IDS) pos[id] = [Math.round(ox + at(SYSTEMS[id].x) * side), Math.round(oy + at(SYSTEMS[id].y) * side)];
   const r = narrow ? DISC_R.narrow : DISC_R.wide;
-  const discs = SYSTEM_IDS.map((id) => ({ x: pos[id][0] - r - 2, y: pos[id][1] - r - 2, w: 2 * r + 4, h: 2 * r + 4 }));
+  // obstacles for the labels: every disc, and the relays' lamps above their discs (a label over a lamp hid it)
+  const discs = SYSTEM_IDS.map((id) => ({ id, x: pos[id][0] - r - 2, y: pos[id][1] - r - 2, w: 2 * r + 4, h: 2 * r + 4 }));
+  const lamps = LINE.map((id) => ({ id, ...lampBox(pos[id], r) }));
   const hit = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
   const inside = (b) => b.x >= 0 && b.y >= 0 && b.x + b.w <= w && b.y + b.h <= h;
   const [cx, cy] = pos.crown;
@@ -75,7 +77,7 @@ export function wheelLayout(w, h, { narrow = null, measure = approxWidth, pad = 
     let pick = null;
     for (const c of order) {
       const b = { x: Math.round(c.x), y: Math.round(c.y), w: Math.round(tw), h: LABEL_H };
-      if (!inside(b) || placed.some((o) => hit(o, b)) || discs.some((d, i) => SYSTEM_IDS[i] !== id && hit(d, b))) continue;
+      if (!inside(b) || placed.some((o) => hit(o, b)) || discs.some((d) => d.id !== id && hit(d, b)) || lamps.some((m) => hit(m, b))) continue;
       pick = b;
       break;
     }
@@ -87,6 +89,35 @@ export function wheelLayout(w, h, { narrow = null, measure = approxWidth, pad = 
     labels[id] = { ...pick, text };
   }
   return { pos, r, hitR: HIT_R, labels, side, center: [cx, cy] };
+}
+
+/** A relay lamp's box above its disc (drawn at (x, y - r - 6), radius 4). */
+export const lampBox = ([x, y], r) => ({ x: x - 5, y: y - r - 11, w: 10, h: 10 });
+
+/**
+ * Where a token (Patience, the Detachment; TOKEN_W x TOKEN_H) sits beside a system's disc: the first of right, left,
+ * below-right and above-left (from `prefer`) that is clear of every label, disc and lamp and of `taken` boxes, inside
+ * the canvas; else the preferred spot. Returns its box.
+ */
+export const TOKEN_W = 12, TOKEN_H = 10;
+export function tokenBox(L, id, { prefer = 'right', taken = [], w = Infinity, h = Infinity } = {}) {
+  const [x, y] = L.pos[id], r = L.r;
+  const spots = {
+    right: { x: x + r + 3, y: y - TOKEN_H / 2 }, left: { x: x - r - 3 - TOKEN_W, y: y - TOKEN_H / 2 },
+    belowRight: { x: x + r - 2, y: y + r }, aboveLeft: { x: x - r - TOKEN_W + 2, y: y - r - TOKEN_H },
+    belowLeft: { x: x - r - TOKEN_W + 2, y: y + r }, aboveRight: { x: x + r - 2, y: y - r - TOKEN_H },
+  };
+  const order = prefer === 'left' ? ['left', 'right', 'belowLeft', 'aboveRight', 'belowRight', 'aboveLeft'] : ['right', 'left', 'belowRight', 'aboveLeft', 'belowLeft', 'aboveRight'];
+  const hit = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+  const blocks = [...Object.values(L.labels), ...taken, ...SYSTEM_IDS.map((s) => ({ x: L.pos[s][0] - r, y: L.pos[s][1] - r, w: 2 * r, h: 2 * r })),
+    ...LINE.map((s) => lampBox(L.pos[s], r))];
+  for (const k of order) {
+    const b = { x: Math.round(spots[k].x), y: Math.round(spots[k].y), w: TOKEN_W, h: TOKEN_H };
+    if (b.x < 0 || b.y < 0 || b.x + b.w > w || b.y + b.h > h || blocks.some((o) => hit(o, b))) continue;
+    return b;
+  }
+  const s0 = spots[order[0]];
+  return { x: Math.round(s0.x), y: Math.round(s0.y), w: TOKEN_W, h: TOKEN_H };
 }
 
 /** The system under (x, y), within the hit radius, nearest first; null if none. */
@@ -119,15 +150,42 @@ export function stepToward(layout, from, dx, dy) {
 /** The enemy phase as caption steps (CHAPTER2.md 10.1: as Chapter 1, plus the lamp flicker on a Draw level). */
 export function enemySteps2(events = []) {
   const steps = [];
-  for (const e of events) {
-    if (e.k === 'drawLevel') { steps.push({ text: T.fill(T.MAP_UI2.drawFlicker, { level: e.level }), sys: 'crown', flicker: true }); continue; }
-    if (e.k === 'strike') { steps.push({ text: T.fill(T.MAP_UI2.strikeStep, { src: SYSTEMS[e.src] ? SYSTEMS[e.src].name : e.src, tgt: SYSTEMS[e.tgt] ? SYSTEMS[e.tgt].name : e.tgt }), sys: e.tgt, flicker: false }); continue; }
-    if (T.NO_RESULT2.includes(e.k)) continue;
+  events.forEach((e, j) => {
+    if (e.k === 'drawLevel') { steps.push({ j, text: T.fill(T.MAP_UI2.drawFlicker, { level: e.level }), sys: 'crown', flicker: true }); return; }
+    if (e.k === 'strike') { steps.push({ j, text: T.fill(T.MAP_UI2.strikeStep, { src: SYSTEMS[e.src] ? SYSTEMS[e.src].name : e.src, tgt: SYSTEMS[e.tgt] ? SYSTEMS[e.tgt].name : e.tgt }), sys: e.tgt, flicker: false }); return; }
+    if (T.NO_RESULT2.includes(e.k)) return;
     const text = T.resultLine2(e);
-    if (!text) continue;
-    steps.push({ text, sys: e.tgt || e.sys || null, flicker: e.k === 'drawLevel' });
-  }
+    if (!text) return;
+    steps.push({ j, text, sys: e.tgt || e.sys || null, flicker: false });
+  });
   return steps;
+}
+
+/**
+ * The state as the wheel draws it during the enemy phase (10.1, as Chapter 1's displayState): every event after index
+ * `upto` of the phase's events is undone, so the map changes step by step (a fallen system turns back to yours until
+ * its strike plays, a held one keeps its Garrison, the Crown's glow rises with the Draw level, and next turn's
+ * announced strikes stay hidden until the end). The battle's own result is not undone (the debrief showed it).
+ * Returns { state, hideStrikes }; with upto past the last event it is the state itself.
+ */
+export function displayState2(state, events = [], upto = Infinity) {
+  if (upto >= events.length - 1) return { state, hideStrikes: false };
+  const s = JSON.parse(JSON.stringify(state));
+  let hideStrikes = false;
+  for (let j = events.length - 1; j > upto; j--) {
+    const e = events[j];
+    switch (e.k) {
+      case 'strike':
+        if (e.outcome === 'held' && s.sys[e.tgt]) s.sys[e.tgt] = { ...s.sys[e.tgt], gar: (e.gar | 0) + (e.power === 'B' ? 2 : 1) };
+        else if (e.outcome === 'fallen' && s.sys[e.tgt]) s.sys[e.tgt] = { ...s.sys[e.tgt], owner: 'P' };
+        break;
+      case 'plumbFallen': s.sys.plumb = { ...s.sys.plumb, owner: 'I' }; break;
+      case 'drawLevel': s.draw = { ...s.draw, level: Math.max(0, e.level - 1) }; break;
+      case 'announce': hideStrikes = true; break;
+      default: break;
+    }
+  }
+  return { state: s, hideStrikes };
 }
 
 const TEMPLATE = `
@@ -196,7 +254,7 @@ export class StarMap2 {
     if (this.op && !this.v.cards[this.op.sys]) { this.op = null; if (this.sheet && this.sheet.k === 'sys') this.sheet = null; }
     this.ask = null;
     const steps = animate && enemyEvents ? enemySteps2(enemyEvents) : [];
-    this.anim = steps.length ? { steps, i: 0, t: 0 } : null;
+    this.anim = steps.length ? { steps, events: enemyEvents, i: 0, t: 0, upto: null, disp: displayState2(state, enemyEvents, steps[0].j - 1) } : null;
     this.dirty = true;
     this.renderAll();
     this.start();
@@ -652,7 +710,8 @@ export class StarMap2 {
     g.setTransform(1, 0, 0, 1, 0, 0);
     g.clearRect(0, 0, this.layer.width, this.layer.height);
     g.scale(dpr, dpr);
-    const S = this.state, L = this.L, iv = this.v.intel;
+    const D = this.anim && this.anim.disp; // the enemy phase: the state as of the step on screen (displayState2)
+    const S = D ? D.state : this.state, L = this.L, iv = this.v.intel;
     const P = (id) => L.pos[id];
     // lanes: bright when both ends are yours, dim otherwise; root lanes only once the broods' Compact opens them
     for (const [a, b] of LANES) {
@@ -673,14 +732,14 @@ export class StarMap2 {
     // the Crown's glow: one ring per Draw level
     for (let i = 0; i <= S.draw.level; i++) { g.strokeStyle = `rgba(255,${200 - i * 30},${120 - i * 25},${0.5 - i * 0.08})`; g.lineWidth = 2; g.beginPath(); g.arc(cx, cy, L.r + 6 + i * 5, 0, Math.PI * 2); g.stroke(); }
     // next turn's strikes: arrows with "S"
-    for (const k of S.pending.strikes || []) {
+    for (const k of (D && D.hideStrikes ? [] : S.pending.strikes) || []) {
       if (k.done || !P(k.src) || !P(k.tgt)) continue;
       const [x0, y0] = P(k.src), [x1, y1] = P(k.tgt);
       g.strokeStyle = '#ff6a50'; g.fillStyle = '#ff6a50'; g.lineWidth = 2.5;
       const a = Math.atan2(y1 - y0, x1 - x0), ex = x1 - Math.cos(a) * (L.r + 6), ey = y1 - Math.sin(a) * (L.r + 6);
       g.beginPath(); g.moveTo(x0 + Math.cos(a) * (L.r + 4), y0 + Math.sin(a) * (L.r + 4)); g.lineTo(ex, ey); g.stroke();
       g.beginPath(); g.moveTo(ex, ey); g.lineTo(ex - Math.cos(a - 0.5) * 8, ey - Math.sin(a - 0.5) * 8); g.lineTo(ex - Math.cos(a + 0.5) * 8, ey - Math.sin(a + 0.5) * 8); g.fill();
-      const [lx, ly] = strikeLabelAt([x0, y0], [x1, y1], w, L.r);
+      const [lx, ly] = strikeLabelAt([x0, y0], [x1, y1], 24, L.r); // the label's box is 24 px wide (not the canvas)
       g.font = '700 11px system-ui'; g.textAlign = 'center'; g.textBaseline = 'middle';
       g.fillStyle = '#04070bcc'; g.fillRect(lx - 12, ly - 8, 24, 16); g.fillStyle = '#ffb3a0'; g.fillText(`S${k.S}`, lx, ly);
     }
@@ -713,15 +772,18 @@ export class StarMap2 {
       if (flownOver(S, id)) { g.strokeStyle = '#9fe0ff'; g.lineWidth = 1.5; g.beginPath(); g.ellipse(x - L.r - 4, y - L.r, 5, 3, 0, 0, Math.PI * 2); g.stroke(); g.fillStyle = '#9fe0ff'; g.beginPath(); g.arc(x - L.r - 4, y - L.r, 1.5, 0, Math.PI * 2); g.fill(); }
     }
     // tokens: Patience at the Landing (amber while in dock), the Detachment where it stands
+    // each beside its disc where no label, disc or lamp is (tokenBox)
+    const taken = [];
     if (S.patience.have) {
-      const [x, y] = P(CAPITALS.P);
-      g.fillStyle = S.patience.dock > 0 ? '#e8862b' : '#9cc9f5';
-      g.beginPath(); g.moveTo(x + L.r + 2, y + L.r - 2); g.lineTo(x + L.r + 14, y + L.r + 2); g.lineTo(x + L.r + 2, y + L.r + 6); g.closePath(); g.fill();
+      const b = tokenBox(L, CAPITALS.P, { prefer: 'right', w, h });
+      taken.push(b);
+      g.fillStyle = S.patience.dock > 0 ? '#e8862b' : '#9cc9f5'; g.strokeStyle = '#04070b'; g.lineWidth = 1;
+      g.beginPath(); g.moveTo(b.x, b.y); g.lineTo(b.x + b.w, b.y + b.h / 2); g.lineTo(b.x, b.y + b.h); g.closePath(); g.fill(); g.stroke();
     }
     if (S.detachment.have && P(S.detachment.at)) {
-      const [x, y] = P(S.detachment.at);
+      const b = tokenBox(L, S.detachment.at, { prefer: 'left', taken, w, h });
       g.fillStyle = '#5aa0e6'; g.strokeStyle = '#fff'; g.lineWidth = 1;
-      g.beginPath(); g.rect(x - L.r - 10, y + L.r - 6, 9, 9); g.fill(); g.stroke();
+      g.beginPath(); g.rect(b.x + 1.5, b.y + 0.5, 9, 9); g.fill(); g.stroke();
     }
     // labels
     g.font = `600 ${LABEL_FONT}px system-ui, sans-serif`; g.textAlign = 'left'; g.textBaseline = 'top';
@@ -740,6 +802,14 @@ export class StarMap2 {
     const a = this.anim;
     if (!a.t) a.t = now;
     const i = Math.min(a.steps.length - 1, Math.floor((now - a.t) / 1300));
+    // each step shows the map before it, then its change from 60 % of the step on (as Chapter 1's 8.3)
+    const applied = (now - a.t) - i * 1300 >= 780 || now - a.t >= a.steps.length * 1300;
+    const upto = applied ? (a.steps[i + 1] ? a.steps[i + 1].j - 1 : Infinity) : a.steps[i].j - 1;
+    if (upto !== a.upto) {
+      a.upto = upto;
+      a.disp = displayState2(this.state, a.events, upto);
+      this.dirty = true;
+    }
     if (i !== a.shown) {
       a.shown = i;
       const st = a.steps[i];
@@ -754,6 +824,7 @@ export class StarMap2 {
 
   endAnim() {
     this.anim = null;
+    this.dirty = true;
     this.el.caption.hidden = true;
     this.renderReport();
     this.layoutKey = null;

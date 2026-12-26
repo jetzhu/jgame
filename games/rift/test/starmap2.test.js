@@ -4,14 +4,15 @@
 // draw (computed once per state change). Pure parts only: no DOM.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { wheelLayout, hitTest, stepToward, enemySteps2, HIT_R, approxWidth } from '../src/client/starmap2.js';
+import { wheelLayout, hitTest, stepToward, enemySteps2, displayState2, tokenBox, lampBox, HIT_R, approxWidth } from '../src/client/starmap2.js';
+import { strikeLabelAt } from '../src/client/starmap.js';
 import {
   createViews2, chipsView2, voicesView2, workshopView2, ordersView2, cardView2, infoView2, endingsView2, voiceSheet2,
   hearingView2, requestPins,
 } from '../src/client/campaign2-flow.js';
 import * as R from '../src/campaign/ch2/rules.js';
 import { buildBattle, fixtureState2 } from '../src/campaign/ch2/setup.js';
-import { SYSTEMS, SYSTEM_IDS } from '../src/campaign/ch2/map.js';
+import { SYSTEMS, SYSTEM_IDS, LINE, CAPITALS } from '../src/campaign/ch2/map.js';
 
 // the canvas each screen leaves the wheel (header, Voices row and footer taken off; the iPad's portrait column beside
 // the 360 px card; a phone on its side with the left column and the docked card)
@@ -83,6 +84,60 @@ test('the enemy phase: one caption per step with a line, the lamp flicker on a D
   assert.match(steps[0].text, /Gall Barrow.*Cullet Pit/);
   assert.equal(steps[0].sys, 'cullet');
   assert.ok(steps[1].flicker && /level 1/.test(steps[1].text));
+});
+
+test('labels clear the relay lamps; Patience and the Detachment sit beside their disc clear of every label, disc and lamp; a strike\'s S label sits by its arrow (C4 completeness)', () => {
+  const overlap2 = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+  for (const [name, w, h] of SIZES) {
+    const L = wheelLayout(w, h);
+    for (const id of SYSTEM_IDS) for (const r of LINE) assert.ok(!overlap2(L.labels[id], lampBox(L.pos[r], L.r)), `${name}: ${id}'s label over ${r}'s lamp`);
+    const p = tokenBox(L, CAPITALS.P, { prefer: 'right', w, h });
+    // the Detachment at the Landing too (its usual start) and at a relay
+    for (const at of [CAPITALS.P, 'gall', 'plumb']) {
+      const d = tokenBox(L, at, { prefer: 'left', taken: at === CAPITALS.P ? [p] : [], w, h });
+      for (const b of at === CAPITALS.P ? [p, d] : [d]) {
+        assert.ok(b.x >= 0 && b.y >= 0 && b.x + b.w <= w && b.y + b.h <= h, `${name}: token inside`);
+        for (const id of SYSTEM_IDS) {
+          assert.ok(!overlap2(b, L.labels[id]), `${name}: a token at ${at} over ${id}'s label`);
+          assert.ok(!overlap2(b, { x: L.pos[id][0] - L.r, y: L.pos[id][1] - L.r, w: 2 * L.r, h: 2 * L.r }), `${name}: a token at ${at} over ${id}'s disc`);
+        }
+      }
+      if (at === CAPITALS.P) assert.ok(!overlap2(p, d), `${name}: Patience and the Detachment apart`);
+    }
+    // the S label is placed with its own 24 px box (the canvas width there put it far off the arrow)
+    const [lx, ly] = strikeLabelAt(L.pos.chalk, L.pos.plumb, 24, L.r);
+    const mx = (L.pos.chalk[0] + L.pos.plumb[0]) / 2, my = (L.pos.chalk[1] + L.pos.plumb[1]) / 2;
+    assert.ok(Math.hypot(lx - mx, ly - my) < 40, `${name}: S label ${Math.hypot(lx - mx, ly - my).toFixed(0)} px from its arrow`);
+  }
+});
+
+test('the enemy phase replays on the wheel step by step (displayState2): fallen and held strikes, the Draw level, the announced strike hidden until the end', () => {
+  const st = fixtureState2({ turn: 8, hold: ['cullet', 'plumb', 'gall'], draw: 2 });
+  st.sys.cullet.owner = 'T'; st.sys.plumb.gar = 1;
+  st.pending.strikes = [{ power: 'T', src: 'quill', tgt: 'gall', S: 2 }];
+  const ev = [
+    { step: 2, k: 'strike', power: 'T', src: 'quill', tgt: 'cullet', S: 2, outcome: 'fallen' },
+    { step: 2, k: 'strike', power: 'L', src: 'hush', tgt: 'plumb', S: 1, outcome: 'held', gar: 1 },
+    { step: 3, k: 'drawPips', pace: 2, pips: 1 }, { step: 3, k: 'drawLevel', level: 2 },
+    { step: 4, k: 'announce', power: 'T', src: 'quill', tgt: 'gall', S: 2 },
+  ];
+  const steps = enemySteps2(ev);
+  assert.deepEqual(steps.map((x) => x.j), [0, 1, 3]);
+  const before = displayState2(st, ev, -1);
+  assert.equal(before.state.sys.cullet.owner, 'P');
+  assert.equal(before.state.sys.plumb.gar, 2);
+  assert.equal(before.state.draw.level, 1);
+  assert.ok(before.hideStrikes);
+  const one = displayState2(st, ev, 0);
+  assert.equal(one.state.sys.cullet.owner, 'T');
+  assert.equal(one.state.sys.plumb.gar, 2);
+  const three = displayState2(st, ev, 3);
+  assert.equal(three.state.draw.level, 2);
+  assert.ok(three.hideStrikes, 'the announcement shows only once the phase has played');
+  const all = displayState2(st, ev, Infinity);
+  assert.equal(all.state, st);
+  assert.ok(!all.hideStrikes);
+  assert.equal(st.sys.cullet.owner, 'T', 'the real state is never touched');
 });
 
 const mid = () => {

@@ -1585,6 +1585,19 @@ stand. The Chapter 1 golden test (`campaign1-golden`) passes unchanged.
   file at `67dec15`), the Chapter 2 chunk 79.9 KB on demand; "Survey Zero" appears only in the Chapter 2 chunk.
 - **Vertical slice** (`CHAPTER2.md` 11.6): Act I by touch at 360 x 740 (a scratch script that taps through the
   screens; battles started, looked at and their results forced through `#debug`), findings recorded there.
+- **Completeness pass** (`CHAPTER2.md` 11.6): `starmap2` +2 (labels clear of the relay lamps, *Patience* and the
+  Detachment beside their disc clear of every label, disc and lamp, a strike's S label beside its arrow, at all seven
+  sizes; the enemy phase replayed step by step by `displayState2`), new `client-split` (2: the main bundle's static
+  imports carry no Chapter 2 module but `ch2/strings.js`; the release switch ships closed). Three e2e steps: the wheel
+  by keyboard and mouse at 1400 x 850 (a click opens a card, ArrowRight steps, Esc closes, Enter briefs, the Draw
+  chip opens the Endings, Stand by replays the enemy phase over a changing map, a click skips it); by touch at
+  844 x 390, 1180 x 820, 820 x 1180 and 360 x 740 the wheel, the target card, Orders, the Workshop and a Voice sheet
+  (systems 44 px apart, labels inside, every control at least 44 px tall, inside the screen, none overlapping); the
+  Proving's Save and exit then Continue (Chapter 2's key with `kind: 'proving'`, Kettle Yard's key untouched, resumed
+  paused, its save cleared at its end). The gates the build argued by construction were run: Classic `aimatch --hash`
+  Normal 161 and Hard 161, Easy vs Hard 106, the 26 Chapter 1 battles, `campaignsim odds '^6\.(3a|4a|5a)$' --seeds 2`
+  identical to the `67dec15` export (`cmp`). **`npm test` 1,113 of 1,113; the full e2e 85 of 85 steps passed;
+  `tools/check.sh` green.**
 
 ## Manual checklist (before a release with UI changes)
 

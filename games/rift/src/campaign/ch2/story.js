@@ -1386,9 +1386,9 @@ export const MAP_UI2 = {
   endings: 'Endings', crownText: 'The Blind Crown glows with the Draw. Tap it for the endings.',
   strike: 'Strike {S} next turn', request: 'Request', recon_eye: 'Penn flew here',
   patience: 'Patience · {hull} %', patienceDock: 'Patience · in dock ({turns})', detachment: 'Strand\'s Detachment',
-  quiet: 'Nothing new on the wheel.', enemyPhase: 'The enemy moves', skip: 'Tap to skip',
+  quiet: 'Nothing new on the wheel.', enemyPhase: 'The enemy moves', skip: 'Tap or click to skip',
   drawFlicker: 'The Draw reached level {level}.',
-  reportHint: 'Read the report, then Orders.', pickHint: 'Tap a system with marks: {n} operations this turn.',
+  reportHint: 'Read the report, then Orders.', pickHint: 'Pick a system with marks: {n} operations this turn.',
   noOps: 'No operation this turn: Stand by, or use Orders.', opsTitle: 'Operations', confirm: 'Confirm',
   strikeStep: 'A strike from {src} hits {tgt}.',
 };

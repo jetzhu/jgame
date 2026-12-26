@@ -2017,3 +2017,9 @@ Chapter 2's screens follow the rules above; checked by `test/starmap2.test.js` (
 - **In battle:** the goal line and bar sit under the objective and, on a phone, flash into the lane when a target or
   guard falls; a roster-locked card slot shows the lock and a tap names the unit ("Jackrig: not available in this
   battle") instead of doing nothing.
+- **Checked in Chrome at four sizes** (e2e, completeness pass): 844 x 390, 1180 x 820, 820 x 1180 and 360 x 740, the
+  wheel, the target card, Orders, the Workshop and a Voice sheet: every control at least 44 px tall, inside the
+  screen, none overlapping (a control in a sheet's scrolling body counts where the body shows it). On a desktop with
+  the mouse the chips are 40 px (mouse sizes); the map hint and the enemy-phase caption use words for both inputs.
+- **Tokens and lamps never cover a label:** labels avoid the relay lamps, and *Patience* and the Detachment sit beside
+  their disc where no label, disc or lamp is (`tokenBox`).

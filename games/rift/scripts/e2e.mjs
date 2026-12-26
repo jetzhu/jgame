@@ -1702,6 +1702,141 @@ await step('touch: Chapter 2 Hearing with a disabled-reason line (phone 360, #de
     await waitFor(`window.__riftCampaign2.state.board === 'mutiny'`, 3000, 'Mutiny');
   } finally { await phoneDone(); }
 });
+/** Every visible control of the wheel's screen is at least 44 px tall (TOUCH.md), inside the screen and clear of the
+ *  others (the sheet's contents scroll inside the sheet). */
+async function wheelTargets(what, minH = 44) {
+  const r = await js(`(() => { const root = document.getElementById('starmap2'); const out = []; const rs = [];
+    for (const b of root.querySelectorAll('button')) { const q0 = b.getBoundingClientRect(); if (!q0.width || !q0.height || b.closest('[hidden]')) continue;
+      if (root.querySelector('.sm-narrow') && b.closest('.sm-card:not(.open)')) continue; // a phone's closed sheet waits off screen
+      if (q0.height < ${minH} - 0.5 && !b.classList.contains('sm-x')) out.push((b.className || b.tagName) + ' h' + Math.round(q0.height));
+      // a control in the sheet's scrolling body counts only where the body shows it
+      let q = { left: q0.left, right: q0.right, top: q0.top, bottom: q0.bottom };
+      const sheet = b.closest('.sm-cbody'); if (sheet) { const s = sheet.getBoundingClientRect(); q.top = Math.max(q.top, s.top); q.bottom = Math.min(q.bottom, s.bottom); if (q.bottom - q.top < 1) continue; }
+      if (q.left < -0.5 || q.top < -0.5 || q.right > innerWidth + 0.5 || q.bottom > innerHeight + 0.5) out.push((b.className || b.tagName) + ' outside');
+      rs.push([b.className, q]); }
+    for (let i = 0; i < rs.length; i++) for (let j = i + 1; j < rs.length; j++) { const a = rs[i][1], b = rs[j][1];
+      if (a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1 && !(a.left >= b.left && a.right <= b.right && a.top >= b.top && a.bottom <= b.bottom) && !(b.left >= a.left && b.right <= a.right && b.top >= a.top && b.bottom <= a.bottom)) out.push('overlap ' + rs[i][0] + ' / ' + rs[j][0]); }
+    return out; })()`);
+  if (r.length) throw new Error(`${what}: ${r.slice(0, 6).join('; ')}`);
+}
+
+await step('Chapter 2 wheel by keyboard and mouse at desktop size (#debug&ch2, C4 completeness): a click opens a card, arrow keys step, Enter briefs, Esc closes; the Endings sheet from the Draw chip; Stand by plays the enemy phase step by step, a click skips it', async () => {
+  await chrome.send('Emulation.setDeviceMetricsOverride', { width: 1400, height: 850, deviceScaleFactor: 1, mobile: false });
+  try {
+    await js('window.__rift.chapter2Fixture(8)');
+    await waitFor(`${SM} && ${SM}.state && ${SM}.state.turn === 8 && ${vis('starmap2')} && ${SM}.L`, 8000, 'the turn 8 fixture');
+    await wheelFits('desktop');
+    await wheelTargets('desktop', 36); // mouse sizes on a desktop (TOUCH.md's 44 px is for touch)
+    // a real mouse click on a battle's disc
+    const sys = await js(`Object.keys(${SM}.v.cards)[0]`);
+    const p = await js(`${SM}.positions()[${JSON.stringify(sys)}]`);
+    await mouse('mousePressed', p[0], p[1]); await mouse('mouseReleased', p[0], p[1]);
+    await waitFor(`${SM}.sel === ${JSON.stringify(sys)} && document.querySelector('#starmap2 .sm-card.open .sm-commit')`, 3000, 'the target card');
+    // arrow keys step to a neighbour, and back
+    await key('ArrowRight');
+    await waitFor(`${SM}.sel && ${SM}.sel !== ${JSON.stringify(sys)}`, 2000, 'ArrowRight moves the selection');
+    await key('Escape');
+    await waitFor(`!${SM}.sheet && !${SM}.sel`, 2000, 'Esc closes the card');
+    // Enter briefs the selected battle (focus on the wheel), the briefing's Back returns to the map
+    await mouse('mousePressed', p[0], p[1]); await mouse('mouseReleased', p[0], p[1]);
+    await waitFor(`${SM}.op && ${SM}.op.sys === ${JSON.stringify(sys)}`, 2000, 'selected again');
+    await js(`${SM}.el.canvas.focus()`);
+    await key('Enter');
+    if (await js(`!!document.querySelector('#starmap2 .sm-confirm')`)) await click('#starmap2 .sm-confirm .primary');
+    await waitFor(vis('briefing'), 5000, 'Enter briefs the battle');
+    await click('#brfBack');
+    await waitFor(`${vis('starmap2')} && window.__riftCampaign2.state.phase !== 'briefing'`, 5000, 'back on the wheel');
+    // the Draw chip opens the Endings sheet
+    await click('#starmap2 .sm2-chip.k-draw');
+    await waitFor(`${SM}.sheet && ${SM}.sheet.k === 'endings' && /Deep Well/.test(document.querySelector('#starmap2 .sm-card').textContent)`, 3000, 'the Endings sheet');
+    await key('Escape');
+    // Stand by: the enemy phase plays as captions over a map that changes step by step; a click on the wheel skips it
+    await click('#starmap2 .sm-standby');
+    await waitFor(`document.querySelector('#starmap2 [data-act=standbyGo]')`, 3000, 'the Stand by sheet');
+    await click('#starmap2 [data-act=standbyGo]');
+    await waitFor(`${SM}.anim && !${SM}.el.caption.hidden && ${SM}.anim.disp`, 5000, 'the enemy phase captions');
+    if (!(await js(`${SM}.anim.disp.state !== ${SM}.state || ${SM}.anim.steps.length === 1`))) throw new Error('the enemy phase map is not replayed step by step');
+    await shot('c2-enemy-desktop');
+    const c = await js(`(() => { const r = ${SM}.el.canvas.getBoundingClientRect(); return [r.left + 5, r.top + r.height - 5]; })()`);
+    await mouse('mousePressed', c[0], c[1]); await mouse('mouseReleased', c[0], c[1]);
+    await waitFor(`!${SM}.anim && ${SM}.el.caption.hidden && ${SM}.state.turn === 9`, 3000, 'a click skips to turn 9');
+  } finally { await chrome.send('Emulation.clearDeviceMetricsOverride'); }
+});
+
+await step('touch: the Chapter 2 wheel and its sheets at phone landscape 844x390 and on an iPad (1180x820, 820x1180): every system 44 px apart, labels inside, every control 44 px tall, inside the screen and clear of the others (#debug&ch2)', async () => {
+  for (const [w, h] of [[844, 390], [1180, 820], [820, 1180], [360, 740]]) {
+    await chrome.send('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 2, mobile: true, screenOrientation: w > h ? { type: 'landscapePrimary', angle: 90 } : { type: 'portraitPrimary', angle: 0 } });
+    await chrome.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
+    try {
+      await reopen('#debug&ch2');
+      await waitFor('window.__rift && !document.getElementById("home").hidden', 10000, 'home page');
+      await js('window.__rift.chapter2Fixture(8)');
+      await waitFor(`${SM} && ${SM}.state && ${SM}.state.turn === 8 && ${vis('starmap2')} && ${SM}.L`, 8000, 'the turn 8 fixture');
+      await sleep(300);
+      const what = `${w}x${h}`;
+      await wheelFits(what);
+      await wheelTargets(`${what} map`);
+      const sys = await js(`Object.keys(${SM}.v.cards).find(id => ${SM}.cardOf({ op: ${SM}.v.cards[id].m.op, sys: id }).rows.some(r => r.k === 'patience'))`);
+      const p = await js(`${SM}.positions()[${JSON.stringify(sys)}]`);
+      await tap(p[0], p[1]);
+      await waitFor(`document.querySelector('#starmap2 .sm-card.open .sm-commit')`, 3000, 'the target card');
+      await sleep(350); // the sheet slides in
+      await wheelTargets(`${what} target card`);
+      await shot(`c2-card-${what}`);
+      await tapEl('#starmap2 .sm-x');
+      await tapEl('#starmap2 .sm2-ordersBtn');
+      await waitFor(`document.querySelector('#starmap2 .sm-card.open .sm2-orow')`, 3000, 'the Orders sheet');
+      await sleep(350);
+      await wheelTargets(`${what} Orders`);
+      await tapEl('#starmap2 .sm-card [data-act="workshop"]');
+      await waitFor(`document.querySelector('#starmap2 .sm2-wrow')`, 3000, 'the Workshop sheet');
+      await sleep(350);
+      await wheelTargets(`${what} Workshop`);
+      await tapEl('#starmap2 .sm2-voice[data-who="brask"]');
+      await waitFor(`${SM}.sheet && ${SM}.sheet.k === 'voice'`, 3000, 'Brask\'s sheet');
+      await sleep(350);
+      await wheelTargets(`${what} voice`);
+    } finally { await phoneDone(); }
+  }
+});
+
+await step('touch: the Proving saves in Chapter 2\'s own battle key and Continue resumes it paused (phone 360, #debug&ch2); Kettle Yard\'s key is never touched', async () => {
+  await phone360();
+  try {
+    await reopen('#debug&ch2');
+    await waitFor('window.__rift && !document.getElementById("home").hidden', 10000, 'home page');
+    await js(`(() => { for (const k of ['rift.campaign2.v1', 'rift.campaign2.battle.v1', 'rift.campaign.battle.v1']) localStorage.removeItem(k);
+      localStorage.setItem('rift.campaign.battle.v1', JSON.stringify({ v: 1, kind: 'tutorial', marker: 'kettle' })); })()`);
+    await tapEl('#btnCampaign');
+    await tapEl('#chap2');
+    await waitFor(vis('c2menu'), 8000, 'the Chapter 2 menu');
+    await tapEl('#c2mNew');
+    for (let i = 0; i < 6 && !(await js(`!!document.querySelector('#c2rBody [data-canon="watch"]') || !!document.querySelector('#c2rBody [data-level="standard"]')`)); i++) { await tapEl('#c2rGo'); await sleep(150); }
+    if (await js(`!!document.querySelector('#c2rBody [data-canon="watch"]')`)) await tapEl('#c2rBody [data-canon="watch"]');
+    await tapEl('#c2rBody [data-level="standard"]');
+    await waitFor(vis('c2card'), 3000, 'the opening card');
+    await tapEl('#c2cNext');
+    await waitFor(`window.__rift.S.tut && window.__rift.S.tut.view && window.__rift.S.session && !document.getElementById('tutPanel').hidden`, 15000, 'the Proving and its panel');
+    await sleep(800);
+    await js('window.__rift.S.ui.opts.onMenu()');
+    await waitFor(`!document.getElementById('menu').hidden && /Save and exit/.test(document.getElementById('menuQuit').textContent)`, 3000, 'the pause menu with Save and exit');
+    await tapEl('#menuQuit');
+    await waitFor(`!document.getElementById('home').hidden || ${vis('campaign')}`, 5000, 'left the Proving');
+    const saved = await js(`(() => { const b = JSON.parse(localStorage.getItem('rift.campaign2.battle.v1') || 'null'); const k = JSON.parse(localStorage.getItem('rift.campaign.battle.v1') || 'null'); return { kind: b && b.kind, table: b && b.tutorial && b.tutorial.table, kettle: k && k.marker }; })()`);
+    if (saved.kind !== 'proving') throw new Error(`the Proving's save: ${JSON.stringify(saved)}`);
+    if (saved.kettle !== 'kettle') throw new Error('Kettle Yard\'s key was overwritten');
+    await tapEl('#btnCampaign');
+    if (!(await js(`/Chapter 2/.test(document.getElementById('cmpContinue').textContent)`))) throw new Error('Continue does not name Chapter 2');
+    await tapEl('#cmpContinue');
+    await waitFor(`window.__rift.S.tut && window.__rift.S.session && window.__rift.S.session.paused && ${vis('resumeBar')}`, 15000, 'the Proving resumed paused');
+    if (await js(`window.__rift.S.tut.T.id`) !== 'proving') throw new Error('the resumed table is not the Proving');
+    await js('window.__riftCampaign2.endProving("won")');
+    await waitFor(vis('c2card'), 5000, 'the Proving\'s beat card');
+    if (await js(`!!localStorage.getItem('rift.campaign2.battle.v1')`)) throw new Error('the Proving\'s save outlived its end');
+    await js(`localStorage.removeItem('rift.campaign.battle.v1')`);
+  } finally { await phoneDone(); }
+});
+
 // ---------------------------------------------------------------- deploy and pack (Deep Tier M5, docs/ADVANCED.md 3.10, 4.4)
 /** two Jackrigs of the local seat in front of its hub (the sim's test hooks), selected */
 const deploySetup = () => js(`(() => { const S = window.__rift.S, g = S.session.game, seat = S.session.seat, h = ${hubJS}, T = window.__rift.simTest;

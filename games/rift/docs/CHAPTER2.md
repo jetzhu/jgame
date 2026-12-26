@@ -1913,8 +1913,29 @@ Ship it as one release after C7 passes. Until then, the chapter card can say "Co
     `campaignsim odds` are byte-identical to `67dec15`; the Chapter 1 golden test unchanged; `npm run shots starmap`
     13.0 ms a frame and chart layer 1.7 ms against 12.6 and 1.7 at `67dec15` (runs there ranged 9.1-15.2: noise).
   - **Left** (`BACKLOG.md`): the Detachment's token and requests stay as C2 built them (C6 is their UI pass); the
-    enemy-phase animation is captions with a highlight, not Chapter 1's step-by-step replay of the map; the
-    overview rows on a wide screen have no site icon yet (C5's art).
+    overview rows on a wide screen have no site icon yet (C5's art); the enemy phase has no burst effects per step
+    (Chapter 1's `drawEffects`), only the highlight ring.
+  - **Completeness pass (2026-12-26):**
+    - *Fixed:* a strike's "S2" label was placed with the canvas width as its box width, so it landed far from its
+      arrow (on a phone on its side, over the Landing's label); relay lamps could sit under a label (labels now
+      avoid the lamps, `lampBox`); *Patience* and the Detachment were drawn over the Landing's label (`tokenBox`
+      puts each beside its disc where no label, disc or lamp is); the map hint and the enemy-phase caption said
+      "Tap" to mouse players too.
+    - *Built:* the enemy phase replays on the wheel step by step, as Chapter 1's (`displayState2`): each step shows
+      the map before it, then its change (a fallen system turns from yours to theirs, a held one loses its Garrison,
+      the Crown's glow gains its ring), and next turn's announced strike stays hidden until the phase has played.
+    - *Guarded:* `test/client-split.test.js` walks `main.js`'s static imports and fails on any Chapter 2 module but
+      `ch2/strings.js`, and asserts the release switch closed; `starmap2` +2 (lamps, tokens and the S label at every
+      size; the replay); three e2e steps: the wheel by keyboard and mouse on a desktop (click, arrows, Enter briefs,
+      Esc, the Endings from the Draw chip, Stand by and the replayed enemy phase, a click skips it), the wheel and its
+      sheets by touch at 844 x 390, 1180 x 820, 820 x 1180 and 360 x 740 (systems 44 px apart, labels inside, every
+      control 44 px tall, inside the screen, none overlapping), and the Proving's Save and exit then Continue
+      (its own key, `kind: 'proving'`, Kettle Yard's key untouched, resumed paused).
+    - *Gates run* (the C4 build had argued them by construction): on an export of `67dec15` and on the final tree,
+      compared with `cmp`: Classic `aimatch --hash` Normal 161 lines and Hard 161 (six 2-player maps x seeds 1-4),
+      Easy vs Hard 106, the 26 Chapter 1 battles (`camp.mjs`), `campaignsim odds '^6\.(3a|4a|5a)$' --seeds 2`:
+      **all identical**; sim version `fc5aa060c055`. `npm run shots starmap starmap2`: 10.6 and 2.8 ms a frame
+      (chart layers 1.2 and 0.6 ms), within the noise of the runs above.
 
 ---
 

@@ -44,7 +44,7 @@ Open points from M0-M7, H1 and A1-A4:
     the Act II card, the first light-or-dark choice and *Patience* all land on turns 1-4; spread them so each turn
     brings one idea a player acts on;
   - the Detachment's token, its requests and moves keep C2's simplified rules and a plain Orders row (C6 is their UI
-    pass); the enemy phase is captions with a highlight per step, not Chapter 1's animated replay; the wide-screen
+    pass); the enemy phase replays the map step by step (completeness pass) but has no burst effects; the wide-screen
     operations list has no site icons yet (C5's art).
 - **Chapter 2 after C2** (`CHAPTER2.md` 11.6, `BALANCE.md` 21; first numbers only, tuning is C7). Settled by the C2
   review fixes: Act III waits for the end of turn 8 (12.3 #36 (b)), so no finale comes before turn 9; Plumb Station

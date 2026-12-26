@@ -216,10 +216,10 @@ systemd unit, a `services.txt` line with a health URL, a Caddy `handle_path` rou
 - Chapter 2's client (C4: `src/client/campaign2.js` controller, `campaign2-flow.js` pure views and flow, Node-tested,
   `starmap2.js` the wheel, `campaign2-css.js`) is a **lazy chunk**: esbuild `splitting` (`public/chunks/`, git-ignored)
   and one `import()` in `main.js`. Never import `ch2/` or those files statically from the main bundle (the one
-  exception is `ch2/strings.js`, the chapter card's plain words); `ch2/shell.js` registers Chapter 2's battle shell
-  when the chunk loads. **Release switch:** `src/client/release.js` `CHAPTER2_OPEN` (false until Chapter 2 ships
-  whole after C7): until then the Chapter 2 card says "Coming soon" and only `#debug&ch2` or
-  `window.__rift.chapter2()` opens it.
+  exception is `ch2/strings.js`, the chapter card's plain words; `test/client-split.test.js` walks the imports);
+  `ch2/shell.js` registers Chapter 2's battle shell when the chunk loads. **Release switch:** `src/client/release.js` `CHAPTER2_OPEN` (false until Chapter 2 ships
+  whole after C7; flip the assertion in `client-split.test.js` with it): until then the Chapter 2 card says "Coming
+  soon" and only `#debug&ch2` or `window.__rift.chapter2()` opens it.
 - `#debug` in the URL exposes `window.__rift` (`gallery(scene)` shows fixed art scenes; `proving()` plays Chapter 2's
   Proving, `chapter2()` opens Chapter 2, `chapter2Fixture(turn)` a fixed turn's wheel). `npm run e2e` is a headless-Chrome smoke test, not run in CI.
   `npm run shots <dir>` screenshots the gallery and prints renderer time. Compare before and after any art change.
