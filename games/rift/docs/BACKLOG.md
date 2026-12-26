@@ -21,8 +21,15 @@ per-player limit, the capital repair cap, slot 6 powers; `BALANCE.md` 18). The T
 until the clash performance gate is met (M7 completeness pass, below).
 H1 added hiding and detection (Lie low on Hold, contact, main building, tower and caster detection, the computer's
 answer to an ambush; `src/sim/veil.js`, `AUTOMATION.md` 4 and the C1 row of 9, `BALANCE.md` 19).
-The Deep Tier plan is complete apart from Chapter 2 of the campaign (`docs/CHAPTER2.md`, replaces M8).
+The Deep Tier plan is complete apart from Chapter 2 of the campaign (`docs/CHAPTER2.md`, replaces M8); its steps C0
+and C1 are built (the Chapter 1 golden test, the chapter store and record, the battle hooks in `src/sim/goal.js`).
 Open points from M0-M7, H1 and A1-A4:
+
+- **Chapter 2, left for later steps** (`CHAPTER2.md` 11.6): the result payload does not carry `taggedHp`, `goalState`
+  and `eventTags` yet (C2/C4, when a Chapter 2 battle first runs), the HUD goal line and bar and the director's goal
+  triggers (C3/C4), the chapter select with its "Coming soon" card (C4), the Governor's art review against the
+  `crown` map (C5). A tagged unit is left out of the computer's counts and orders: if a Normal or Hard battle wants
+  the computer to use a pre-placed unit, give it no tag (or add a per-tag switch then).
 
 - **H1: computers never lie low** (`AUTOMATION.md` 4.5, first version, to keep balance measurement clean). Normal
   and Hard lying low (an ambush picket on the lane before an attack, a Lumen Lancer line resting its shields) is the

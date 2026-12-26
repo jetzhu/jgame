@@ -188,6 +188,12 @@ systemd unit, a `services.txt` line with a health URL, a Caddy `handle_path` rou
   them only with `scripts/campaignsim.mjs` (`odds`, `policy`; `--jobs 3` at most) and record the results in
   `CAMPAIGN.md` 9.3 and `test/campaign-setup.test.js`.
 - Campaign text (briefings, radio scripts, beats, debriefs, reports, endings) lives only in `src/campaign/story.js`.
+- Chapter 2 (`docs/CHAPTER2.md`, built in steps C0-C8; not visible until it ships whole) leaves Chapter 1 untouched:
+  `test/campaign1-golden.test.js` replays Chapter 1 against a committed fixture (`GOLDEN_WRITE=1` only for an
+  intended change). Its battle hooks live in **`src/sim/goal.js`** (goals, tags, scripted casts and form switches)
+  and the seat kit (`roster`, `res`, `up` III, `noAutoCast`, unit options `{ hold, hp, energy, tag, at }`): all
+  inert and unhashed when absent. A tagged unit belongs to the battle (the computer never orders it); the Sink
+  Governor `x_governor` is kit-only (`kitOnly`: never built, salvaged or listed with a faction's tech).
 - `#debug` in the URL exposes `window.__rift` (`gallery(scene)` shows fixed art scenes). `npm run e2e` is a
   headless-Chrome smoke test, not run in CI. `npm run shots <dir>` screenshots the gallery and prints renderer time.
   Compare before and after any art change.

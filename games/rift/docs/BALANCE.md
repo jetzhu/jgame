@@ -1772,3 +1772,20 @@ the standing main base nearest the latest ambush (the first version once looked 
 `--bait` (one picket unit 30 % down the lane firing a shot every 40 s, 36 games of 15 minutes against Normal):
 ambushed 9 times, all answered, the army walked out at most once per game (0.2 hunts per game, at most 21 tiles from
 home), and no bait was still lying low at 15:00.
+
+## 20. Chapter 2 engine hooks (CHAPTER2.md steps C0 and C1, 2026-12-25)
+
+No number of an existing unit, structure, research or computer level changed, so no `aimatch` tuning was needed. New
+data, all inert outside a Chapter 2 battle:
+
+- **The Sink Governor** (`x_governor`, kit-only Forge objective): 4000 hp, armour 3, 4×4, sight 8, cost 0, no
+  weapon. A first value, so an early raid cannot end a battle while a committed attack can: undefended, from 8 tiles
+  away on duel, 12 Riflemen break it in 83 s, 6 Spitters in 74 s, 4 Walkers in 42 s, 6 Lancers in 37 s (Classic, no
+  research). The Last Draw and Storm the Crown set their numbers with `campaignsim2` in C7.
+- **`siegeWait`** (AI tune key, 0-8, 0 on every level): the stand-in's siege profile for `campaignsim2`. With 2 on a
+  Normal Forge seat (duel, seed 2, Deep Tier) the first attack comes later than without it (`kit.test.js`).
+- **The gates of `ADVANCED.md` 11.2 need no new numbers:** Classic `aimatch --hash` (362 games), the 26 Chapter 1
+  battles, `campaignsim odds` and the 288 computer-only Deep Tier games are byte-identical to `11521ca`, so 18.2's
+  per-faction Deep Tier tables stand. The raid lab (Deep Tier and Classic) and the Full labs (cap 36/36 by 12:00,
+  fair 96 %, abuse not won 36/36 against Hard and against Normal, never: no forbidden structure in 36 games) print
+  the same lines as on `11521ca`.

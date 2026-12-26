@@ -18,7 +18,7 @@ import { TYPES, FACTIONS, UPGRADES, ABILITIES, MAX_SUPPLY, hasTech, upgradeAt, u
 import { TILE, TPS, isqrt, dist2, rint, sec, scaleTo, makeRng, clamp } from './math.js';
 import { nearestWalkable, walkAt, lineWalkable } from './path.js';
 // game.js imports this module; these bindings are only used inside functions (ESM cycle is safe).
-import { canPlace, findPlacement, entity, gap, CELL, trainBlock, canResearch } from './game.js';
+import { canPlace, findPlacement, entity, gap, CELL, trainBlock, canResearch, rosterBlock } from './game.js';
 import { castBlock, pendingCast, affects, anchorThreats, PACK_AFTER } from './abilities.js';
 import { hiddenFrom, ambushAt, veilEver, VEIL } from './veil.js';
 
@@ -35,21 +35,21 @@ const LV = {
     first: sec(480), need: 900, ratio: 0, stage: false, group: 99, expandAt: -1, maxHubs: 1, retreat: false, micro: false,
     towers: 1, towerAt: sec(420), resAt: sec(600), res: ['w1'], resArmy: 0, margin: 2, perProd: 1, bank: 400,
     rebuildHub: true, workerDefense: false, expandPow: 8, recallPct: 60, adapt: 1, period: AI_PERIOD.easy, prodUp: 100, workUp: 100,
-    tier: 3, fxHard: false, t3At: -1, t3Hubs: -1, t3Bank: false, resT3: true, resMix: false, casts: 0, castGap: 0, siegeLate: false, dodge: 0, capAt: -1,
+    tier: 3, fxHard: false, t3At: -1, t3Hubs: -1, t3Bank: false, resT3: true, resMix: false, casts: 0, castGap: 0, siegeLate: false, dodge: 0, capAt: -1, siegeWait: 0,
   },
   normal: {
     perBase: 16, maxWorkers: 52, perExt: 3, maxExt: 6, extAt: 0, maxProd: 7, prodPerHub: 3, qdepth: 2,
     first: sec(300), need: 1300, ratio: 13, stage: true, group: 4, expandAt: sec(330), maxHubs: 3, retreat: true, micro: false,
     towers: 9, towerAt: sec(240), resAt: 0, res: ['w1', 'a1', 'w2', 'a2', 'w3', 'a3', 'f_barrels', 't_bark', 'l_resonant'], resArmy: 16, margin: 3, perProd: 2, bank: 260,
     rebuildHub: true, workerDefense: true, expandPow: 8, recallPct: 35, adapt: 1, period: AI_PERIOD.normal, prodUp: 100, workUp: 100,
-    tier: 3, fxHard: false, t3At: sec(600), t3Hubs: sec(600), t3Bank: true, resT3: true, resMix: false, casts: 1, castGap: 0, siegeLate: false, dodge: 0, capAt: sec(720),
+    tier: 3, fxHard: false, t3At: sec(600), t3Hubs: sec(600), t3Bank: true, resT3: true, resMix: false, casts: 1, castGap: 0, siegeLate: false, dodge: 0, capAt: sec(720), siegeWait: 0,
   },
   hard: {
     perBase: 17, maxWorkers: 64, perExt: 3, maxExt: 8, extAt: 0, maxProd: 10, prodPerHub: 4, qdepth: 2,
     first: sec(300), need: 1300, ratio: 13, stage: true, group: 4, expandAt: sec(300), maxHubs: 4, retreat: true, micro: true,
     towers: 9, towerAt: sec(240), resAt: 0, res: ['w1', 'a1', 'w2', 'a2', 'w3', 'a3', 'f_barrels', 'f_burner', 't_bark', 't_wings', 'l_resonant', 'l_skysail', 'l_chorus', 'f_anchor', 't_cling', 'f_fuses', 't_roots', 'l_unfold'], resArmy: 16, margin: 3, perProd: 2, bank: 220,
     rebuildHub: true, workerDefense: true, expandPow: 14, recallPct: 35, adapt: 2, period: AI_PERIOD.hard, prodUp: 100, workUp: 100,
-    tier: 3, fxHard: true, t3At: sec(540), t3Hubs: 0, t3Bank: false, resT3: true, resMix: true, casts: 2, castGap: sec(3), siegeLate: true, dodge: 1, capAt: sec(660),
+    tier: 3, fxHard: true, t3At: sec(540), t3Hubs: 0, t3Bank: false, resT3: true, resMix: true, casts: 2, castGap: sec(3), siegeLate: true, dodge: 1, capAt: sec(660), siegeWait: 0,
   },
   // Base Autonomy, level 2 Defend (docs/AUTOMATION.md 7.1): a governed base reuses the computer's placement and army
   // production, nothing else (layers 'def': a producer and towers; never a main building, never research). Normal's
@@ -59,7 +59,7 @@ const LV = {
     first: sec(300), need: 1300, ratio: 13, stage: false, group: 99, expandAt: -1, maxHubs: 1, retreat: false, micro: false,
     towers: 2, towerAt: 0, resAt: -1, res: [], resArmy: 0, margin: 3, perProd: 2, bank: 260,
     rebuildHub: false, workerDefense: false, expandPow: 8, recallPct: 35, adapt: 1, period: 20, prodUp: 100, workUp: 100,
-    tier: 3, fxHard: false, t3At: -1, t3Hubs: -1, t3Bank: false, resT3: true, resMix: false, casts: 0, castGap: 0, siegeLate: false, dodge: 0, capAt: -1, layers: 'def',
+    tier: 3, fxHard: false, t3At: -1, t3Hubs: -1, t3Bank: false, resT3: true, resMix: false, casts: 0, castGap: 0, siegeLate: false, dodge: 0, capAt: -1, siegeWait: 0, layers: 'def',
   },
   // Base Autonomy, level 3 Full (docs/AUTOMATION.md 5.2, 7.1, phase A4): as gov2, plus the base's other producers (up to
   // 3), the faction's lab and tech producers (counted across the seat by gov.js), and support casters and utility units
@@ -72,7 +72,7 @@ const LV = {
     first: sec(300), need: 1300, ratio: 13, stage: false, group: 99, expandAt: -1, maxHubs: 1, retreat: false, micro: false,
     towers: 2, towerAt: 0, resAt: -1, res: [], resArmy: 0, margin: 3, perProd: 2, bank: 260,
     rebuildHub: false, workerDefense: false, expandPow: 8, recallPct: 35, adapt: 1, period: 20, prodUp: 100, workUp: 100,
-    tier: 3, fxHard: false, t3At: -1, t3Hubs: -1, t3Bank: false, resT3: true, resMix: false, casts: 0, castGap: 0, siegeLate: false, dodge: 0, capAt: -1, layers: 'full',
+    tier: 3, fxHard: false, t3At: -1, t3Hubs: -1, t3Bank: false, resT3: true, resMix: false, casts: 0, castGap: 0, siegeLate: false, dodge: 0, capAt: -1, siegeWait: 0, layers: 'full',
   },
 };
 /** the computer players' levels (LV also holds the governor presets, which no computer seat may take) */
@@ -106,9 +106,12 @@ const AI_LEVELS = ['easy', 'normal', 'hard'];
 //   casts    aimed spells in a Deep Tier game (docs/ADVANCED.md 7.2): 0 none (Easy), 1 Normal's rules (every 2 s, a
 //            cluster above a threshold, one cast per 8 s), 2 Hard's (every think, the point covering the most value)
 //   dodge    Hard's dodging of damaging markers (0-1; Deep Tier M6: delayed hits and brambles, dodge())
-export const AI_TUNE_KEYS = ['first', 'need', 'ratio', 'stage', 'group', 'maxWorkers', 'maxProd', 'maxHubs', 'expandAt', 'towers', 'towerAt', 'bank', 'retreat', 'period', 'prodUp', 'workUp', 'tier', 'fxHard', 'casts', 'dodge'];
+//   siegeWait  the first attack waits until this many of the faction's siege units stand (0-8; 0: never waits, every
+//            level). Chapter 2's campaignsim stand-in plays the siege profile with it (docs/CHAPTER2.md 8.3, 11.3 E10);
+//            no computer player of a game sets it. Defending is never held back, and from 15:00 it attacks anyway
+export const AI_TUNE_KEYS = ['first', 'need', 'ratio', 'stage', 'group', 'maxWorkers', 'maxProd', 'maxHubs', 'expandAt', 'towers', 'towerAt', 'bank', 'retreat', 'period', 'prodUp', 'workUp', 'tier', 'fxHard', 'casts', 'dodge', 'siegeWait'];
 const TUNE_MIN = -1, TUNE_MAX = 1000000;
-const TUNE_RANGE = { period: [1, 1200], prodUp: [1, 100], workUp: [1, 100], tier: [1, 3], casts: [0, 2], dodge: [0, 1] }; // keys with their own range
+const TUNE_RANGE = { period: [1, 1200], prodUp: [1, 100], workUp: [1, 100], tier: [1, 3], casts: [0, 2], dodge: [0, 1], siegeWait: [0, 8] }; // keys with their own range
 
 /**
  * A computer player's state. ai.lv is the level's tuning merged once with the whitelisted `tune` overrides; think()
@@ -305,6 +308,9 @@ function scan(game, seat) {
     }
     if (e.owner === seat) {
       if (T.kind === 'unit') {
+        // a unit a Chapter 2 kit tagged belongs to the battle (its script, its goal; goal.js): the computer neither
+        // counts nor orders it. No unit carries a tag in any other game
+        if (e.tag) continue;
         if (f.worker) S.workers.push(e);
         else if (T.weapon) {
           S.army.push(e);
@@ -722,11 +728,12 @@ function structures(ctx) {
   }
 
   // tier 3 (docs/ADVANCED.md 7.1, 7.2): the faction's tier-3 structure, once (again if it is lost)
-  if (ctx.tier >= 3 && f.t3 && !S.count[f.t3] && hasTech(game, ctx.seat, TYPES[f.t3].req) && t3Time(ctx)) build(ctx, f.t3, null, null, 't3');
+  // (Chapter 2, E9) never outside a campaign seat's roster
+  if (ctx.tier >= 3 && f.t3 && !S.count[f.t3] && hasTech(game, ctx.seat, TYPES[f.t3].req) && !rosterBlock(game, ctx.seat, f.t3) && t3Time(ctx)) build(ctx, f.t3, null, null, 't3');
   // the pinnacle's producer (M7: the Skyloom for the Gloriole), once, from a minute before lv.capAt, when the seat
   // has none and could train the pinnacle there (the Crane Hall is the tier-3 structure; the Bone Pit is built early)
   const cap = ctx.fx.cap;
-  if (cap && ctx.tier >= 3 && lv.capAt >= 0 && game.tick >= lv.capAt - sec(60) && hasTech(game, ctx.seat, TYPES[cap].req)) {
+  if (cap && ctx.tier >= 3 && lv.capAt >= 0 && game.tick >= lv.capAt - sec(60) && hasTech(game, ctx.seat, TYPES[cap].req) && !rosterBlock(game, ctx.seat, cap)) {
     const cp = producers(cap);
     if (cp.length && !cp.some((t) => S.count[t] || ctx.m.pend.some((q) => q.t === t)) && hasTech(game, ctx.seat, TYPES[cp[0]].req)) build(ctx, cp[0], null, null, 'cap');
   }
@@ -812,7 +819,7 @@ function usable(ctx, u) {
   if (T.deep && T.deep > ctx.tier) return false;
   // the pinnacle limit from the counts scan() made once per think (trainBlock's rule; the backlog's M7 item: it
   // scanned every entity per call); a governor's ctx (no counts) asks trainBlock
-  if (T.limit && ctx.S && ctx.S.lim && !ctx.lv.layers) return (ctx.S.lim[u] || 0) < limitOf(ctx.game, T) && (!T.deep || ctx.game.tech === 'deep');
+  if (T.limit && ctx.S && ctx.S.lim && !ctx.lv.layers) return (ctx.S.lim[u] || 0) < limitOf(ctx.game, T) && (!T.deep || ctx.game.tech === 'deep') && !rosterBlock(ctx.game, ctx.seat, u);
   return !(T.deep || T.limit) || !trainBlock(ctx.game, ctx.seat, u);
 }
 /** the per-player limit of type T in this game (game.js trainBlock: 1 with 5 or more players) */
@@ -1016,7 +1023,8 @@ function research(ctx) {
         if (!ok.ok && !ok.why.startsWith('Not enough')) continue;
         // research other than Weapons and Armor once the tier-3 structure stands (7.2), so a lab is free for W/A III
         // when it opens; a computer below tier 3 never builds that structure and researches its tier-2 keys freely
-        if (lv.resT3 && ctx.tier >= 3 && U.key !== 'w' && U.key !== 'a' && !hasTech(game, seat, [FACTIONS[pl.faction].t3])) continue;
+        // (Chapter 2, E9) a seat whose roster leaves the tier-3 structure out never builds it: it researches freely too
+        if (lv.resT3 && ctx.tier >= 3 && U.key !== 'w' && U.key !== 'a' && !hasTech(game, seat, [FACTIONS[pl.faction].t3]) && !rosterBlock(game, seat, FACTIONS[pl.faction].t3)) continue;
       }
       if (pl.ore - res.ore < U.cost.ore || pl.flux - res.flux < U.cost.flux) {
         // Deep Tier research (W/A III, faction research) is saved for, like a structure (build()): ore is held back
@@ -1266,6 +1274,8 @@ function readyToAttack(ctx) {
   const { game, lv, m, S, pl } = ctx;
   const tick = game.tick;
   if (tick < lv.first || tick < m.cool || !S.army.length) return false;
+  // (Chapter 2, E10) the stand-in's siege profile: the first attack waits for its siege units, at most until 15:00
+  if (lv.siegeWait && !m.waves && tick < sec(900) && siegeCount(ctx) < lv.siegeWait) return false;
   if (pl.supply >= 150 || S.power >= 3 * m.need) return true;
   if (S.power < m.need) return false;
   if (!lv.ratio || tick >= sec(900)) return true;
@@ -1276,6 +1286,14 @@ function readyToAttack(ctx) {
   let foe = S.foePow[tgt.owner];
   for (const b of S.foeBld) if (F[b.t].tower && b.done && b.owner === tgt.owner && dist2(b.x, b.y, tgt.x, tgt.y) <= T2(14)) foe += 250;
   return S.power * 10 >= foe * lv.ratio;
+}
+
+/** the faction's siege units standing (both forms; not queued) */
+function siegeCount(ctx) {
+  const sg = ctx.fx.siege;
+  let n = 0;
+  if (sg) for (const u of ctx.S.army) if ((F[u.t].form ? MOBILE[u.t] : u.t) === sg) n++;
+  return n;
 }
 
 function pickTarget(ctx, x, y) {

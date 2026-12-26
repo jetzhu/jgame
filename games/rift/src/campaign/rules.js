@@ -839,6 +839,33 @@ export function medal(state) {
 }
 
 /**
+ * The record a finished campaign leaves for Chapter 2 (docs/CHAPTER2.md 2.2, 11.4): one independent knob per rule
+ * Chapter 2 reads. Null unless the campaign is over (phase 'done', an ending chosen). store.recordLegacy writes it
+ * into the profile (profile.legacy.c1). Pure; reads nothing else.
+ *   ending 'well' | 'watch' | 'closing'; stance 'pact' | 'neutral' | 'war'; chime: Chime Deep taken (War only);
+ *   relay 'shut' | 'restored' | 'never'; wren 'saved' | 'besieged' (never relieved) | 'fallen'; favour 0-3;
+ *   reserves left; tech { w, a } (captured, 0-2); medal; level (the campaign's difficulty); seed; source 'played'
+ */
+export function legacyOf(state) {
+  if (!state || state.phase !== 'done' || !state.flags || !state.flags.ending) return null;
+  const stance = state.accord.stance;
+  return {
+    ending: state.flags.ending,
+    stance,
+    chime: stance === 'war' && !!state.sys.chime && state.sys.chime.owner === 'P',
+    relay: state.relay === 'shut' || state.relay === 'restored' ? state.relay : 'never',
+    wren: state.flags.wren === 'saved' || state.flags.wren === 'fallen' ? state.flags.wren : 'besieged',
+    favour: clamp(state.favour | 0, 0, 3),
+    reserves: Math.max(0, state.reserves | 0),
+    tech: { w: clamp((state.tech && state.tech.w) | 0, 0, 2), a: clamp((state.tech && state.tech.a) | 0, 0, 2) },
+    medal: medal(state).medal,
+    level: levelOf(state),
+    seed: state.seed | 0,
+    source: 'played',
+  };
+}
+
+/**
  * Which epilogue panels apply (2.7):
  *   panel3: 'saved' | 'fallen' | 'never' (never relieved and never fell)
  *   panel4: 'pact_closing' | 'pact_other' | 'war' | 'neutral'

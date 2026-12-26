@@ -55,6 +55,8 @@ export const DESC = {
   t_den: 'Spawns Skitters and Spitters (in Deep Tier also Grafters and Burrbacks, once a Mutation Pool stands).', t_pool: 'Evolves weapon and carapace upgrades (in Deep Tier also Wing Membranes and Clinging Burrs). Unlocks Spitters (in Deep Tier also Grafters and Burrbacks).', t_pit: 'Grows Thrashers (in Deep Tier also Sowers and the Rootmaw, once a Taproot stands).', t_spire: 'Grows Wasps.', t_spine: 'Defensive spine that hits ground and air. Regenerates.',
   l_sanctum: 'Forms Wardens and Lancers (in Deep Tier also Cantors, once an Archive stands).', l_archive: 'Researches weapon and shield upgrades (in Deep Tier also Resonant Shields and Deep Chorus). Unlocks Lancers (in Deep Tier also Cantors).', l_resonator: 'Forms Striders (in Deep Tier also Carillons, and Heliostats once a Lens Garden stands).', l_skyloom: 'Forms Gliders (in Deep Tier also the Gloriole, once a Lens Garden stands).', l_obelisk: 'Defensive obelisk that hits ground and air.',
   // Deep Tier (docs/ADVANCED.md 4): the tier-3 structures; the Crane Hall also builds the Forge pinnacle (M7)
+  // Chapter 2's objective (kit-only, never built): the Board's lock on the Sink's valve
+  x_governor: 'The Board\'s lock on the Sink\'s valve. It cannot be built or salvaged; a battle may ask you to hold it or to break it.',
   f_crane: 'Deep Tier. Heavy fabrication hall: builds Dockbarges; unlocks Breakers, Fast Fuses and Weapons and Armor III at the Armory.',
   t_taproot: 'Deep Tier. Old roots grown down to deep flux: unlocks Sowers, the Rootmaw and Weapons and Carapace III, evolves Bark Hide and Deep Roots. Regenerates.',
   l_lens: 'Deep Tier. A ring of lenses round a floating core: unlocks Heliostats, the Gloriole and Weapons and Shell III, researches Skysail Facets and Swift Unfolding.',
@@ -526,6 +528,22 @@ export class Hud {
         ctx.beginPath(); ctx.arc(px, py, 3.6, 0, Math.PI * 2); ctx.fill();
         ctx.fillStyle = STATE_COLOR[st];
         ctx.beginPath(); ctx.arc(px, py, 2.4, 0, Math.PI * 2); ctx.fill();
+      }
+    }
+    // a Chapter 2 battle's goal (goal.js, docs/CHAPTER2.md 7.1): a ring round each target still standing (red) and each
+    // guard (gold), seen or not: the briefing names them, so the minimap shows where they are. No goal, no work
+    if (game.goal) {
+      for (const [ids, col] of [[game.goal.tids, '#ff5a4a'], [game.goal.gids, '#ffd040']]) {
+        for (const id of ids) {
+          const e = game.byId.get(id);
+          if (!e || e.dead) continue;
+          const r = Math.max(4, ((TYPES[e.t].size ? TYPES[e.t].size[0] : 1) * k) / 2 + 2.5);
+          const px = ox + (e.x / TILE) * k, py = oy + (e.y / TILE) * k;
+          ctx.lineWidth = 3; ctx.strokeStyle = '#05080c';
+          ctx.beginPath(); ctx.arc(px, py, r, 0, Math.PI * 2); ctx.stroke();
+          ctx.lineWidth = 1.5; ctx.strokeStyle = col;
+          ctx.beginPath(); ctx.arc(px, py, r, 0, Math.PI * 2); ctx.stroke();
+        }
       }
     }
     // Rift Pulse (docs/DESIGN.md 2.2.2): every enemy position as the same light dot with a dark rim, over the units and

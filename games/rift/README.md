@@ -148,6 +148,8 @@ AI, protocol, campaign modules) · [campaign design](docs/CAMPAIGN.md) (story, r
 [test plan](docs/TEST_PLAN.md) · [backlog](docs/BACKLOG.md) · [Deep Tier plan](docs/ADVANCED.md) (advanced units,
 abilities and tier 3 behind a Classic / Deep Tier setting; M0-M7 done: foundations, Hard tactics, tier 3 and research,
 casters and abilities, utility units, siege, pinnacles; Chapter 2 of the campaign follows) ·
+[Chapter 2 design](docs/CHAPTER2.md) (the second campaign, Deep Tier on a new star map; steps C0 and C1 built: the
+Chapter 1 golden test, the chapter store, the battle hooks; not playable yet) ·
 [automation plan](docs/AUTOMATION.md) (patrol, guard, base Autonomy; A1 Patrol and Guard, A2 Upkeep, A3 Defend and A4 Full done).
 
 ## Layout
@@ -163,6 +165,8 @@ src/sim/       the deterministic simulation (pure, integer-only, runs in browser
                Engineer auto-repair
   gov.js       Base Autonomy (docs/AUTOMATION.md 5): Upkeep, Defend and Full governors (Surplus switch), base funds (earmark ledgers),
                adoption, Take spare workers, the seen memory, the garrison controller, the lobby setting's levels
+  goal.js      Chapter 2 battle hooks (docs/CHAPTER2.md 11.3): goals (wipe, destroy, survive, guard), kit tags, scripted
+               system casts and form switches; inert in every other game
   maps.js      map generator (symmetric maps from small descriptions; 2, 4 or 8 players)
   path.js      flow-field pathfinding (Dial's bucket queue, computed lazily, LRU cache)
   ai.js        computer players (run inside the sim, so they are free in multiplayer)
@@ -174,7 +178,8 @@ src/campaign/  the campaign rules (pure, no DOM, tested in Node like the sim; do
   overrides.js measured threat marks for battles the formula misjudges
   story.js     all campaign text: speakers, briefings, radio scripts and banks, beats, debriefs, endings
   director.js  in-battle radio triggers and queue;  tips.js: tips of the first battles
-  tutorial.js  Kettle Yard: setup, step table, failsafes;  store.js: save, load, migrate (injected storage)
+  tutorial.js  Kettle Yard: setup, step table, failsafes;  store.js: save, load, migrate (injected storage; one set
+               of keys per chapter, the profile's Chapter 1 record for Chapter 2)
 src/client/    browser UI: main.js (screens, lobby), play.js (input, camera, loop), render.js (frame layers),
                terrain*.js / art*.js / fx*.js (procedural art: ground, units+structures+icons, effects),
                hud.js (minimap, panel, command card), vision.js (fog), session.js (local + lockstep net, resume),

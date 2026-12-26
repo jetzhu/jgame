@@ -472,6 +472,13 @@ export const TYPES = {
   // Deep Tier (4.3): the tier-3 structure; researches Skysail Facets and Swift Unfolding (M6), and gates the Heliostat
   l_lens: b({ name: 'Lens Garden', faction: 'lumen', hp: 500, shields: 500, size: [3, 3], cost: { ore: 200, flux: 200 }, time: 60, req: ['l_resonator'],
     tags: ['armored', 'energy'], research: true, hotkey: 'L', deep: 3 }),
+
+  // ---------------- campaign objectives (Chapter 2, docs/CHAPTER2.md 7.1, E5) ----------------
+  // The Sink Governor: kit-only (in no builds list; only a campaign kit's `pre` places it, game.js preBuild), no
+  // weapon, no production, never salvaged. Forge so a Forge seat's kit may place it (your guard in The Last Draw, the
+  // Charter Guard's target in Storm the Crown). Last in TYPES, so every other type keeps its place.
+  x_governor: b({ name: 'Sink Governor', faction: 'forge', hp: 4000, armor: 3, size: [4, 4], cost: { ore: 0, flux: 0 }, time: 1, sight: 8,
+    tags: ['armored', 'mech', 'objective'], kitOnly: true, hotkey: '' }),
 };
 for (const [id, t] of Object.entries(TYPES)) {
   t.id = id;

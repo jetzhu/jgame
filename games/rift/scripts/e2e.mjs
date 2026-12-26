@@ -565,6 +565,10 @@ await step('campaign: win through to the decision and the epilogue (act card, re
   await waitFor(visible('epiEnd'), 2000, 'closing card and record');
   if (!(await js('/Gold|Silver|Bronze/.test(document.getElementById("epiMedal").textContent)'))) throw new Error('no medal');
   if ((await js(`${C}.state.phase`)) !== 'done') throw new Error('phase is not done');
+  // Chapter 1's record for Chapter 2 (docs/CHAPTER2.md 11.2): written at the decision, the chapter played last noted
+  const prof = await js('JSON.parse(localStorage.getItem("rift.profile.v1") || "{}")');
+  const L = prof.legacy && prof.legacy.c1;
+  if (!L || L.ending !== 'watch' || L.relay !== 'shut' || L.source !== 'played' || prof.lastChapter !== 1) throw new Error(`no Chapter 1 record: ${JSON.stringify(prof)}`);
   await shot('campaign-epilogue');
 });
 await step('campaign: at phone size the briefing and the debrief fit with their buttons reachable', async () => {
@@ -3289,6 +3293,8 @@ await step('about page renders the unit reference', async () => {
   await waitFor('document.querySelectorAll("#ref table").length === 9', 5000, 'reference tables');
   const info = await js(`({ deep: document.querySelectorAll('#ref .deep').length, sec: !!document.getElementById('deep'), names: ['Crane Hall', 'Taproot', 'Lens Garden', 'Long Barrels', 'Resonant Shields', 'Skysail Facets', 'Carapace III'].filter((n) => !document.getElementById('ref').textContent.includes(n)) })`);
   if (info.deep < 3 + 2 * 3 + 6 || !info.sec || info.names.length) throw new Error(`about page: ${JSON.stringify(info)}`);
+  // Chapter 2's kit-only objective is no structure a player builds: not in the reference
+  if (await js('document.getElementById("ref").textContent.includes("Sink Governor")')) throw new Error('the Sink Governor is listed');
   await shot('about');
 });
 await step('no console errors', async () => {

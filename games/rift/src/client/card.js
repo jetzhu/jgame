@@ -17,7 +17,7 @@
 import { TYPES, FACTIONS, UPGRADES, UP_KEYS, ABILITIES, MAX_SUPPLY, SALVAGE_TIME, PULSE, hasTech, reqName, upgradeAt } from '../sim/data.js';
 import { castBlock, aroundVictims } from '../sim/abilities.js';
 import { TPS, TILE } from '../sim/math.js';
-import { salvageRefund, pulseBlock, researchBlock } from '../sim/game.js';
+import { salvageRefund, pulseBlock, researchBlock, rosterBlock } from '../sim/game.js';
 import { isGov, autoBlock, ledgerView, committed, spareWorkers, capOf, capFOf, GOV, LEVEL_NAMES, SURPLUS_NAMES, BUILT_LEVEL, AUTO_MAX, PRODUCER } from '../sim/gov.js';
 import { govResearchWhy } from './govview.js';
 import { holdTip } from './veilview.js';
@@ -56,7 +56,8 @@ export function salvageWords(faction) {
 export function salvagePlan(game, seat, sel) {
   const pl = seat >= 0 ? game.players[seat] : null;
   if (!pl) return null;
-  const mine = sel.filter((e) => e && !e.dead && e.owner === seat && e.queue);
+  // never the Sink Governor (Chapter 2's kit-only objective: the sim refuses it, so no button offers it)
+  const mine = sel.filter((e) => e && !e.dead && e.owner === seat && e.queue && !TYPES[e.t].kitOnly);
   if (!mine.length) return null;
   const W = salvageWords(pl.faction);
   const done = mine.filter((b) => b.done);
@@ -281,8 +282,10 @@ export function cardSlots(game, seat, sel, sub, place, ui = null) {
       }
       const T = TYPES[bt];
       const tech = hasTech(game, seat, T.req);
-      slots[i] = { iconType: bt, hotkey: T.hotkey, name: `Build ${T.name}`, type: bt, cost: T.cost, time: T.time, disabled: !tech,
-        why: tech ? '' : `Requires ${T.req.map(reqName).join(', ')}`, act: () => ui.chooseBuild(bt) };
+      // a Chapter 2 seat's roster (E1): a Deep Tier structure off it keeps its slot, locked with the reason
+      const off = T.deep ? rosterBlock(game, seat, bt) : '';
+      slots[i] = { iconType: bt, hotkey: T.hotkey, name: `Build ${T.name}`, type: bt, cost: T.cost, time: T.time, disabled: !tech || !!off,
+        why: off || (tech ? '' : `Requires ${T.req.map(reqName).join(', ')}`), act: () => ui.chooseBuild(bt) };
     });
     // Back: from the Advanced page to the first page, from the first page out of the menu
     slots[14] = page === pages.adv ? { label: '↩', hotkey: 'Escape', name: 'Back', tipx: 'Back to the first build page.', act: () => { ui.sub = 'build'; ui.setMode(null); } }
@@ -327,8 +330,9 @@ export function cardSlots(game, seat, sel, sub, place, ui = null) {
   T0.trains.filter((ut) => inGame(game, ut)).forEach((ut, i) => {
     const T = TYPES[ut];
     const tech = hasTech(game, seat, T.req);
-    slots[i] = { iconType: ut, hotkey: T.hotkey, name: `Train ${T.name}`, type: ut, cost: T.cost, supply: T.supply, time: T.time, disabled: !tech || !!busy,
-      why: busy || (tech ? '' : `Requires ${T.req.map(reqName).join(', ')}`),
+    const off = T.deep ? rosterBlock(game, seat, ut) : ''; // a Chapter 2 seat's roster (E1): the slot stays, locked
+    slots[i] = { iconType: ut, hotkey: T.hotkey, name: `Train ${T.name}`, type: ut, cost: T.cost, supply: T.supply, time: T.time, disabled: !tech || !!busy || !!off,
+      why: off || busy || (tech ? '' : `Requires ${T.req.map(reqName).join(', ')}`),
       // Shift+click, or a tap with Queue on, queues five (3.3)
       act: (ev) => { const n = (ev && ev.shiftKey) || (ui && ui.queue) ? 5 : 1; for (let k = 0; k < n; k++) ui.send({ t: 'train', ids: same.map((b) => b.id), type: ut }); } };
   });

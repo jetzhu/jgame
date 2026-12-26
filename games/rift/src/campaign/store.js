@@ -1,13 +1,17 @@
 // Campaign persistence (docs/CAMPAIGN.md 4.16, 5.6, 7.6) through an injected { get, set, remove } store, so tests run
-// without localStorage. Three keys:
+// without localStorage. Three keys for Chapter 1:
 //   rift.campaign.v1         the campaign (rules.js state), written after every state change
 //   rift.campaign.battle.v1  the battle in progress: { setup, seat, log, ticks, hash, build, ... } (5.6)
 //   rift.profile.v1          what belongs to the player, not to one campaign: seen tips, tutorial done, comms setting,
-//                            the difficulty last picked for a new campaign (level)
+//                            the difficulty last picked for a new campaign (level), the record of how each chapter
+//                            ended (legacy.c1, legacy.c2) and the chapter played last (lastChapter; docs/CHAPTER2.md
+//                            3.1, 11.4)
+// Each chapter has its own campaign and battle keys (createStore(io, chapter), docs/CHAPTER2.md 11.2): both chapters
+// can be in progress at once, and resetting one never touches the other's keys. The profile is shared.
 // Nothing here throws on bad data: a missing, corrupt or unknown-version entry loads as null (the profile as its
 // defaults), and the caller starts a new campaign. A refused write (quota) returns false.
 import { SYSTEM_IDS, LEVELS, lowerLevel } from './map.js';
-import { newCampaign } from './rules.js';
+import { newCampaign, legacyOf } from './rules.js';
 
 // The key names keep their first version so a save from an older build is found; the version inside is what counts.
 export const KEYS = { campaign: 'rift.campaign.v1', battle: 'rift.campaign.battle.v1', profile: 'rift.profile.v1' };
@@ -37,6 +41,8 @@ const isInt = (n) => Number.isInteger(n);
 
 export const PROFILE_DEFAULTS = { v: 1, tips: [], tutorialDone: false, comms: 'all' };
 const COMMS = ['all', 'story', 'off'];
+/** the chapters a profile's lastChapter may name */
+export const CHAPTERS = [1, 2];
 
 /**
  * Bring a stored campaign to the current version, or null if it cannot be used. Missing optional fields (added by
@@ -81,40 +87,62 @@ function parse(text) {
 }
 
 /**
- * createStore({ get, set, remove }) ->
+ * The record Chapter 1 leaves for Chapter 2 (docs/CHAPTER2.md 2.2, 11.4), as rules.legacyOf makes it, or false when
+ * `L` is not one: every knob present with a known value. A record that fails this is dropped on load.
+ */
+export function validLegacy1(L) {
+  if (!isObj(L)) return false;
+  const one = (v, list) => list.includes(v);
+  const lvl = (v, hi) => isInt(v) && v >= 0 && v <= hi;
+  return one(L.ending, ['well', 'watch', 'closing']) && one(L.stance, ['pact', 'neutral', 'war']) && typeof L.chime === 'boolean'
+    && one(L.relay, ['shut', 'restored', 'never']) && one(L.wren, ['saved', 'besieged', 'fallen']) && lvl(L.favour, 9) && lvl(L.reserves, 99)
+    && isObj(L.tech) && lvl(L.tech.w, 2) && lvl(L.tech.a, 2) && one(L.medal, ['gold', 'silver', 'bronze']) && LEVELS.includes(L.level)
+    && isInt(L.seed) && one(L.source, ['played', 'chosen']);
+}
+
+/**
+ * Chapter 1's keys and save rules: the default of createStore. A chapter is { id, keys: { campaign, battle },
+ * version, migrate(raw) -> state | null, newCampaign(seed) }; Chapter 2 passes its own (docs/CHAPTER2.md 11.4).
+ */
+export const CHAPTER1 = { id: 1, keys: { campaign: KEYS.campaign, battle: KEYS.battle }, version: CAMPAIGN_VERSION, migrate, newCampaign };
+
+/**
+ * createStore({ get, set, remove }, chapter = CHAPTER1) ->
  *   load()               the campaign or null (none, corrupt, unknown version)
  *   loadOrNew(seed)      the campaign, or newCampaign(seed) when there is none usable (fresh: true)
  *   save(state)          true, or false when the write was refused
- *   reset()              removes the campaign and the battle in progress (the profile stays)
+ *   reset()              removes this chapter's campaign and battle in progress (the profile and the other chapter stay)
  *   loadBattle() / saveBattle(entry) / clearBattle()   the battle in progress (5.6); a refused write removes it
  *   loadProfile() / saveProfile(profile)               the profile, always a valid object
  */
-export function createStore(io) {
+export function createStore(io, chapter = CHAPTER1) {
+  const ch = chapter;
   const read = (k) => { try { return io.get(k); } catch { return null; } };
   const write = (k, v) => { try { io.set(k, JSON.stringify(v)); return true; } catch { return false; } };
   const drop = (k) => { try { io.remove(k); } catch { /* nothing to do */ } };
 
-  const load = () => migrate(parse(read(KEYS.campaign)));
+  const load = () => ch.migrate(parse(read(ch.keys.campaign)));
   return {
+    chapter: ch.id,
     load,
     loadOrNew(seed) {
       const s = load();
-      return s ? { state: s, fresh: false } : { state: newCampaign(seed), fresh: true };
+      return s ? { state: s, fresh: false } : { state: ch.newCampaign(seed), fresh: true };
     },
-    save: (state) => write(KEYS.campaign, { ...state, v: CAMPAIGN_VERSION }),
-    reset() { drop(KEYS.campaign); drop(KEYS.battle); },
+    save: (state) => write(ch.keys.campaign, { ...state, v: ch.version }),
+    reset() { drop(ch.keys.campaign); drop(ch.keys.battle); },
 
     loadBattle() {
-      const b = parse(read(KEYS.battle));
+      const b = parse(read(ch.keys.battle));
       if (!isObj(b) || b.v !== VERSION || !isObj(b.setup) || !Array.isArray(b.log) || !isInt(b.ticks)) return null;
       return b;
     },
     saveBattle(entry) {
-      if (write(KEYS.battle, { v: VERSION, ...entry })) return true;
-      drop(KEYS.battle); // 5.6: a refused write falls back to a restart
+      if (write(ch.keys.battle, { v: VERSION, ...entry })) return true;
+      drop(ch.keys.battle); // 5.6: a refused write falls back to a restart
       return false;
     },
-    clearBattle: () => drop(KEYS.battle),
+    clearBattle: () => drop(ch.keys.battle),
 
     loadProfile() {
       const p = parse(read(KEYS.profile));
@@ -128,8 +156,39 @@ export function createStore(io) {
       // old key is dropped, so the next save no longer carries it
       if (!LEVELS.includes(out.level) && p.assist === true) out.level = 'easy';
       delete out.assist;
+      // Chapter 2 (docs/CHAPTER2.md 11.4): the chapter records and the chapter played last, only when present and
+      // valid (a profile from before Chapter 2 loads exactly as it did)
+      if ('legacy' in out) {
+        const L = isObj(out.legacy) ? out.legacy : {};
+        out.legacy = { c1: validLegacy1(L.c1) ? L.c1 : null, c2: isObj(L.c2) ? L.c2 : null };
+      }
+      if ('lastChapter' in out && !CHAPTERS.includes(out.lastChapter)) delete out.lastChapter;
       return out;
     },
     saveProfile: (profile) => write(KEYS.profile, { ...PROFILE_DEFAULTS, ...profile, v: VERSION }),
   };
+}
+
+/**
+ * Write Chapter 1's record (docs/CHAPTER2.md 2.2, 11.2) into the profile from a finished campaign (phase 'done'):
+ * at the decision, before a finished save is reset, and once when a finished save is loaded (the backfill for runs
+ * finished before Chapter 2 existed). Writes only when the record differs from the stored one, so calling it again
+ * is free. Returns true when it wrote.
+ */
+export function recordLegacy(store, state) {
+  const L = legacyOf(state);
+  if (!L) return false;
+  const prof = store.loadProfile();
+  const old = prof.legacy && prof.legacy.c1;
+  if (old && JSON.stringify(old) === JSON.stringify(L)) return false;
+  return store.saveProfile({ ...prof, legacy: { c1: L, c2: (prof.legacy && prof.legacy.c2) || null } });
+}
+
+/** Mark `chapter` as the one played last (Continue on the title screen picks it, docs/CHAPTER2.md 3.1). Writes only
+ *  when it changes. */
+export function touchChapter(store, chapter) {
+  if (!CHAPTERS.includes(chapter)) return false;
+  const prof = store.loadProfile();
+  if (prof.lastChapter === chapter) return false;
+  return store.saveProfile({ ...prof, lastChapter: chapter });
 }

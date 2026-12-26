@@ -2,7 +2,7 @@
 //   npm run build && node scripts/shots.mjs [outDir] [scene ...]
 // Scenes: units buildings battle base terrain far fire ash damaged salvage through teams teams-far (default: all; veil,
 // veil-far, veil-live (Lie low: own units dimmed with the eye mark, enemy shimmer, the reveal ring; H1); deep and
-// deep-far (the Deep Tier structures), patrol, patrol-far (routes and guard tethers) and autonomy, autonomy-far (Base
+// deep-far (the Deep Tier structures), governor, governor-far, governor-near (Chapter 2's Sink Governor), patrol, patrol-far (routes and guard tethers) and autonomy, autonomy-far (Base
 // Autonomy badges), casters, casters-far (Deep Tier casters, statuses, wind-up rings), utility, utility-far, utility-live
 // (Deep Tier utility units in both forms, their effects), siege, siege-far, siege-live (Deep Tier siege units, markers,
 // brambles, a Shaken tower; M6), pinnacles, pinnacles-far, pinnacles-live (Deep Tier pinnacles, their powers; M7) on

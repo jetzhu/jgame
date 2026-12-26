@@ -1982,7 +1982,7 @@ function fullSpend(game, pl, b, P, B, E) {
   // base still training pays it only without saving
   const t3 = F.t3;
   if (t3 && game.tech === 'deep' && !E.atBase && !P.have[t3] && game.tick >= GOV.t3At && P.have[lab] && P.have[tp] && as >= GOV.garrison
-    && (armyFull || (prods.length && prods.every((p) => p.queue.length))) && hasTech(game, seat, TYPES[t3].req)) {
+    && (armyFull || (prods.length && prods.every((p) => p.queue.length))) && hasTech(game, seat, TYPES[t3].req) && !(pl.roster && !pl.roster.includes(t3))) {
     const T3 = TYPES[t3];
     if (view.ore >= T3.cost.ore + 50 && view.flux >= T3.cost.flux) {
       const pf = ctx.m.pfail;

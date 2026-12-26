@@ -1165,38 +1165,33 @@ can be read from M3 on.
   shift the Normal Forge stand-in, which that re-run catches. (M2 changes Hard on purpose, 7.3, but the Apex commander
   keeps the Hard of before M2, so Chapter 1 stays unchanged there too; checked by game hashes.)
 
-### 9.2 Stage 2: the campaign pass (milestone M8)
+### 9.2 Stage 2: the campaign pass (milestone M8 = the remaining hooks plus Chapter 2)
 
-**Superseded by `CHAPTER2.md`** (decisions taken, 12.2). Chapter 1 stays Classic and is never changed; Deep Tier
-enters the campaign in Chapter 2, on a new star map, after M7. The text below is the original M8 sketch, kept for
-reference until Chapter 2's step C0 rewrites this section.
+**Rewritten in Chapter 2's step C0 (2026-12-25; decisions of `CHAPTER2.md` 12.2).** Chapter 1 stays Classic and is
+never changed. M8 is now **the remaining engine hooks plus Chapter 2**, a second campaign on its own star map
+(`CHAPTER2.md`), built after M7:
 
-New tech enters through the seat kit (`KIT` in `map.js`) and per-seat roster grants (`scenario.seats[i].roster`, read
-in `applyKit`), so `buildBattle(state, op)` stays the single source of a battle's numbers. One new idea per act, never
-before its tip. Story text goes only in `story.js`.
-
-| When (`CAMPAIGN.md` 2.5) | Player gains | Story hook | Enemy gains |
-|---|---|---|---|
-| Act 1 (west ring) | nothing new | — | nothing new |
-| Act 2 card (first middle system held) | **Fitter** | Board dispatch: "Field fitters assigned." Varga: "They weld anything that leaks oil." | Bloom ≥ 1: Grafters join the brood mixes |
-| Wren Hold relieved, or turn 7 at the latest | **Jackrig** | Strand: "We kept the Wasps off with anchored flak. Take the rigs." The turn-7 fallback means no route locks it out | Bloom ≥ 2: Burrbacks |
-| Act 3 card (first approach held) | **Crane Hall + Breaker** | Hale ships siege kits "for the Throat", which fits his Wellspring motive | Fortress systems (The Narrows, Marrow Gate) field Sowers |
-| Lantern Shoal in supply (the Foundry row of 4.4) | **Dockbarge** trainable | The Long Haul releases its dock-barge | — |
-| Deepbriar (the finale) | one Dockbarge pre-placed if Board favour ≥ 2 | Hale's last "asset" | **Rootmaw**, Old Marrow's guardian, scaled by difficulty: Easy one Rootmaw and no automatic Shed Thorns; Normal one plus one per Gathering turn, at most 2; Hard the same |
-| Accord systems (Glass Verge, Chime Deep, Lantern Shoal) | Pact host: + 1 Cantor | Ilun: "One of our singers walks with you." | Cantors and Carillons in enclave mixes; Chime Deep at war adds Heliostats and one Gloriole |
-
-- **Weapons/Armor III stay skirmish-only.** Core and Archive keep granting level I, so the threat formula holds.
-- **Enemy mixes** are driven by integer AI tune knobs only (the campaign can pass nothing else): `tier` (1-3) and a
-  `pinnacle` knob (0-1).
-- **Pre-placed kit units** (the Dockbarge, the Rootmaw) need `STRENGTH` values in `setup.js:125`.
-- **Saves:** `campaign/store.js` moves to `CAMPAIGN_VERSION = 3` with a `migrate()` step that derives roster unlocks
-  from the turn and holds, so campaigns in progress keep working. Battle snapshots are already dropped across builds
-  (`session.js resumeProblem`); that happens on every milestone deploy.
-- **Measurement before release:** every changed row of `CAMPAIGN.md` 9.3 is re-run with `campaignsim odds` and
-  `policy`, with the stand-in on that battle's roster. Threat marks stay within one band in at least 95 % of measured
-  battles. Results go in 9.3 and `test/campaign-setup.test.js`.
-- The Apex commander at Deepbriar (Hard) gets `tier: 3` last.
-- The tutorial (Kettle Yard) does not change.
+- **Chapter 1 never sets `setup.tech`** and gets no save migration: `CAMPAIGN_VERSION` stays 2, its numbers, text and
+  save format are unchanged, and `test/campaign1-golden.test.js` (five policies x two seeds with forced results
+  against a committed fixture) proves it on every change. Chapter 1's only additions are additive exports in
+  `setup.js`, a chapter parameter in `store.js` whose default is byte-identical, and the record it writes for
+  Chapter 2 (`profile.legacy.c1`, `CHAPTER2.md` 2.2).
+- **The engine hooks** (`CHAPTER2.md` 11.3, E1-E10, built in step C1; all inert when absent, so Classic and Chapter 1
+  hash as before): per-seat roster grants (`scenario.seats[i].roster`), `up` to level III and a `res` list for Deep
+  Tier seats, kit options (`{ hold, hp, energy, tag, at }`, tagged entries never merged), two enemy seats on one team,
+  `scenario.goal` (`wipe`, `destroy`, `survive`, the `guard` loss rule, seat-hub references) with the kit-only Sink
+  Governor (`x_governor`), a per-seat switch for automatic casts, explicit placement, scripted system casts and form
+  switches, the computer respecting rosters, and the stand-in's siege tune key.
+- **Every Chapter 2 battle sets `setup.tech = 'deep'`.** New tech enters through the Workshop (roster grants per
+  seat, read by `buildBattle` in `src/campaign/ch2/setup.js`), so `buildBattle` stays the single source of a battle's
+  numbers. Enemy rosters follow the throttle (one new thing per battle, `CHAPTER2.md` 6.3); the computer's `tier` key
+  stays a ceiling, and the `pinnacle` knob of the original sketch is dropped in favour of the roster.
+- **The Workshop sells level III** of Weapons and Armor (the original sketch kept it skirmish-only).
+- **The unlock order of the original sketch survives as the Workshop's pacing:** Fitter, then Jackrig, then Crane
+  Hall and Breaker, then the Dockbarge (*Patience*, `CHAPTER2.md` 5.6).
+- Story text goes only in Chapter 2's story module; tips are those of 9.3 plus Chapter 2's map tips.
+- **Measurement:** Chapter 2 is tuned with its own `scripts/campaignsim2.mjs` (`CHAPTER2.md` 8.3) after the Deep Tier
+  numbers are frozen; Chapter 1's `campaignsim odds` must stay identical.
 
 ### 9.3 Tips (shown once per profile, touch variants per `TOUCH.md` 7.4)
 
@@ -1321,7 +1316,7 @@ host that is several hours per run. Budget 2-4 runs per content milestone.
 | **M5. Utility units** (S-M) | type swap and deployed-form behaviour; Jackrig (automatic switching), Burrback (Burrs), Carillon (Ring); Quick Anchors, Clinging Burrs | yes | Classic identical; Deep re-recorded | deploy and pack (supply, hp, `e.t` hash, pack-first keeps the queue, no push, no chase, no leash, Hold freezes the form), on-hit slow, nova falloff; AI idle loops skip deployed forms; unit-art | standard gate; Carillon trained in ≥ 40 % of Lumen-vs-Thornkin games reaching 10 min and ≤ 25 % of Lumen army value in any pairing |
 | **M6. Siege** (M) | delayed hits, zones, Shaken, worker half-damage; Breaker, Sower, Heliostat; Fast Fuses, Deep Roots, Swift Unfolding; Hard dodging | yes | Classic identical; Deep re-recorded | dodging delayed hits (reaction, half cap, vision), zone order-independence, minimum range for every order kind, a tower-line lab with Engineers repairing (3 siege units destroy a 4-turret line from outside its reach); an ai-micro lab measuring Hard's dodge rate | standard gate; timeouts below the baseline; games over 14 min shorter on average; no siege unit beats an equal-value mobile army in an open-ground lab; tier-3 adoption gate |
 | **M7. Pinnacles** (M) | Dockbarge (Field Dock, Broadside) at the Crane Hall, Rootmaw (Drain, Shed Thorns), Gloriole (Covering Light, Flare); air radius 1.0; `limit`; capital repair cap | yes | Classic identical; Deep re-recorded | capitals (air radius, separation, limit counted at command time, repair cap, Drain blocked by Seared, cover only when settled, cover hand-over at 0 shields, Broadside marker and dodge); a Rootmaw lab against Walkers and Lancers with drain and Shed Thorns on; `ai.test`: each faction's Hard trains every new unit at least once in 8 games (an M4 caster only in pairings where its aimed spell has a target, 7.1) and uses each manual ability | standard gate; pinnacles ≤ 40 % of army value at game end on average; when only one side builds a pinnacle, that side wins ≤ 75 %; siege use (added by the M6 review, `BACKLOG.md`): in seat-games over 14 min in which the seat has seen 2 or more enemy towers, Normal and Hard train a siege unit in at least half, and it fires (shells or pods landed, or unfoldings) in at least half of those, every faction (`aimatch`'s siege table counts it); 8-player and stress gates. After M7 the lobby default may switch (decision 10) |
-| **M8. Campaign pass** (L, about the campaign's own size). **Replaced by Chapter 2** (`docs/CHAPTER2.md`, 12.2): Chapter 1 stays Classic | 9.2 unlocks (seat roster grants), story lines, tips, enemy rosters by Bloom and doctrine, save migration | yes | campaign rows re-recorded | campaign-setup, teaching order, story, tips and store (migration) tests | `CAMPAIGN.md` 9.3 and 9.5 rerun; threat marks within one band in ≥ 95 % of battles |
+| **M8. The remaining hooks and Chapter 2** (about 1.6-1.9 times the Chapter 1 campaign build, `CHAPTER2.md` 11.6). Chapter 1 stays Classic and unchanged | C0: Chapter 1's legacy write, additive exports, the chapter store, the golden test; C1: engine hooks E1-E10 (11.3 of `CHAPTER2.md`; the sim version changes once); C2-C8: Chapter 2's map, rules, setup, story, client, `crown` map, tuning and docs | yes (C1) | Classic and Chapter 1 identical; Deep Tier computer-only hashes identical unless explained | `campaign1-golden`, `goal`, `kit`, store, then Chapter 2's own (`CHAPTER2.md` 11.5) | Classic `aimatch --hash` and the Chapter 1 battles identical; `campaignsim odds` identical; Chapter 2's targets (`CHAPTER2.md` 8.2) |
 | later, optional | positional concealment, a recall beacon, a ground pinnacle with a clearance grid, a fifth unit per faction | | | | only after the user decides (section 12) |
 
 **Progress.**
@@ -1972,6 +1967,16 @@ host that is several hours per run. Budget 2-4 runs per content milestone.
   can fail (`--push`, `--army`, `--bait`): 72/72 in each variant, hiding never decides a game. Gates: Classic and
   every computer-only Deep Tier hash identical to `3666fdd`, Chapter 1 and `campaignsim odds` identical, raid and Full
   labs as before, stress with units on Hold +8 % (gate 15 %), shots within noise, `npm test` 942 of 942.
+- **M8 under way: Chapter 2 steps C0 and C1 done (2026-12-25; `CHAPTER2.md` 11.6 has the details).** C0: the
+  Chapter 1 golden test (committed fixture), additive `setup.js` exports, `createStore(io, chapter)`, the profile's
+  Chapter 1 record (`legacy.c1`, written at the decision, before a reset and as a backfill), and 9.2, the M8 row and
+  decision 11 rewritten. C1: the engine hooks E1-E10 (`CHAPTER2.md` 11.3), none of which M3, M4 or M7 had built: per-seat
+  rosters (player, card, computer, Full governor), `up` III and `res` for Deep Tier seats, kit options `{ hold, hp,
+  energy, tag, at }` and pre-build `{ tag, at }`, battle goals and seat-hub references in **`src/sim/goal.js`**, the
+  kit-only Sink Governor (`x_governor`, with art and a gallery scene), `noAutoCast`, scripted system casts and form
+  switches, tagged units left to the battle by the computer, and the stand-in's `siegeWait` key. One lockstep bump.
+  Gates: Classic (362 games), the 26 Chapter 1 battles, `campaignsim odds` and the 288 computer-only Deep Tier games
+  byte-identical to `11521ca`; raid and Full labs as before; `npm test` 976 of 976.
 - **The Deep Tier plan is complete apart from Chapter 2** of the campaign (`docs/CHAPTER2.md`, which replaces M8).
   Optional later work stays in the last row of the table and `BACKLOG.md`.
 
@@ -2026,7 +2031,7 @@ Each has a recommended option. M0 can start before any of them is answered; deci
 | 8 | **Renaming existing units with name collisions** | (a) rename the Ravager in M4 (when the Grafter's sap spell arrives) and review the rest separately; (b) rename all collisions (Ravager, Lancer, Obelisk, Warden, Wasp Spire, Spawning Den, Archive, Prism) in one release; (c) rename nothing | **Done (2026-12-22), before M0:** the Ravager (a StarCraft II swarm unit name on our swarm faction) is now the **Thrasher**. Its internal id `t_ravager` is unchanged, so saves and recorded numbers keep working. The other names are common words in other uses; review them in a separate pass |
 | 9 | **Friendly fire** | (a) off everywhere; (b) on for Broadside | **(a).** Simpler for touch, the AI and readability |
 | 10 | **Default lobby setting after M7** | (a) Deep Tier for new skirmish and online games, Classic one click away; (b) keep Classic as default | **(a)**, only if the M7 gates pass |
-| 11 | **Campaign timing** | (a) skirmish and online first, campaign pass (M8) later; (b) hold everything for the campaign | **(a)**; the campaign pass is now Chapter 2 (`CHAPTER2.md`) |
+| 11 | **Campaign timing** | (a) skirmish and online first, campaign pass (M8) later; (b) hold everything for the campaign | **(a)**. Rewritten in Chapter 2's C0: M8 is the remaining engine hooks (E1-E10) plus Chapter 2 (`CHAPTER2.md`), after M7; Chapter 1 stays Classic, gets no migration, and keeps its tuned numbers (9.2) |
 | 12 | **Easy AI** | (a) always Classic; (b) Easy builds casters too | **(a).** Easy is for learning the basics |
 | 13 | **Online deploys** | (a) accept that each milestone deploy (M1-M7, then Chapter 2's) ends running online games once; (b) only ship at quiet hours | **(a)**, announced in the changelog; M0 ends none |
 | 14 | **Hard AI fairness** | (a) dodge and cast only with human-like information and reaction (7.2); (b) Hard dodges everything it can | **(a).** Otherwise Breaker, Sower and Broadside almost never land against Hard |

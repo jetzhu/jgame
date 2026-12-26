@@ -515,3 +515,29 @@ test('pinnacle powers (docs/ADVANCED.md 4.1-4.3, 8.1, milestone M7): slot 6, key
     assert.ok(!cardSlots(g, 0, [p], null, null)[6]);
   }
 });
+
+test('Chapter 2 (E1, E5): a Deep Tier slot off the seat\'s roster stays in place, locked with the reason; the Sink Governor offers no salvage', async () => {
+  const { createGame, NOT_ROSTER } = await import('../src/sim/game.js');
+  const g = createGame({ seed: 1, map: 'duel', tech: 'deep', players: [{ faction: 'forge', team: 0 }, { faction: 'forge', team: 1 }],
+    scenario: { seats: [{ start: 0, roster: ['f_fitter'], ore: 9999, flux: 9999, pre: ['f_supply', 'f_barracks', 'f_armory', 'f_foundry', ['x_governor', { tag: 'guard' }]] }, { start: 1 }] } });
+  assert.equal(g.scenarioSkipped, 0);
+  const free = createGame({ seed: 1, map: 'duel', tech: 'deep', players: [{ faction: 'forge', team: 0 }, { faction: 'forge', team: 1 }],
+    scenario: { seats: [{ start: 0, ore: 9999, flux: 9999, pre: ['f_supply', 'f_barracks', 'f_armory', 'f_foundry'] }, { start: 1 }] } });
+  const pick = (game, t) => game.ents.filter((e) => e.owner === 0 && e.t === t);
+  const foundry = cardSlots(g, 0, pick(g, 'f_foundry'), null, null);
+  const foundryFree = cardSlots(free, 0, pick(free, 'f_foundry'), null, null);
+  assert.deepEqual(filled(foundry), filled(foundryFree), 'the same slots as without a roster');
+  const br = foundry.find((s) => s && s.type === 'f_breaker');
+  assert.ok(br.disabled);
+  assert.equal(br.why, NOT_ROSTER);
+  assert.ok(!foundry.find((s) => s && s.type === 'f_walker').disabled || foundry.find((s) => s && s.type === 'f_walker').why !== NOT_ROSTER, 'Classic types are never locked by it');
+  const fit = cardSlots(g, 0, pick(g, 'f_barracks'), null, null).find((s) => s && s.type === 'f_fitter');
+  assert.notEqual(fit.why, NOT_ROSTER);
+  const adv = cardSlots(g, 0, [pick(g, 'f_worker')[0]], 'adv', null).find((s) => s && s.type === 'f_crane');
+  assert.equal(adv.why, NOT_ROSTER);
+  const gov = cardSlots(g, 0, pick(g, 'x_governor'), null, null);
+  assert.deepEqual(filled(gov), [], 'nothing to press on the Governor');
+  // with another structure selected too, salvage counts only that one
+  const both = cardSlots(g, 0, [...pick(g, 'x_governor'), ...pick(g, 'f_supply')], null, null);
+  assert.ok(both.some((s) => s && /Salvage|Recycle|Dissolve/i.test(s.name || '')) || filled(both).length >= 1);
+});

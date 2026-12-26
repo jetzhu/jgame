@@ -1495,6 +1495,56 @@ engineering review's.
 
 Ship it as one release after C7 passes. Until then, the chapter card can say "Coming soon".
 
+**Progress.**
+
+- **C0 done (2026-12-25).** `test/campaign1-golden.test.js` came first: the five campaignsim policies x seeds 1-2,
+  each on a fixed level, with forced battle results (seed 2 loses every third battle), compared step by step against
+  `test/fixtures/campaign1-golden.json` (setups, cards, events, saves, reports, the starmap's pure views, briefings,
+  debriefs, decisions and epilogues; 10 runs, 9 finished). Additive exports in `setup.js` (`reduce(mods, seat, maxUp
+  = 2)`, `unitEntries`, `seatKit`, `cardSide`, `supplyRule`, `fillText`), with E3's merging rule (entries merge per
+  type and options; a tagged entry never merges and is never split). `createStore(io, chapter)`: Chapter 1's default
+  writes the same text; each chapter has its own campaign and battle keys and `reset()` drops only those. The
+  profile gains `legacy.c1`, `legacy.c2` and `lastChapter`, each validated and present only once written (a profile
+  from before loads exactly as it did). `rules.legacyOf` makes the record of 2.2 (ending, stance, Chime Deep, relay
+  `shut`/`restored`/`never`, Wren, favour, reserves, captured tech, medal, level, seed, `source: 'played'`);
+  `recordLegacy` writes it at the decision, before a finished save is reset, and once when a finished save loads
+  (only when it differs, so the backfill is free). ADV 9.2, 11.3 M8 and decision 11 are rewritten.
+- **C1 done (2026-12-25).** The audit found none of E1, E2, E3 (beyond the sim's energy field), E6 or E9 built in ADV
+  M3, M4 or M7, so C1 built all of E1-E10 (E4 needed nothing in the sim: two enemy seats on one team already play;
+  `goal.test.js` covers them). Decisions taken while building, within 11.3:
+  - **Roster (E1):** a list of the seat's Deep Tier unit types, structures and research ids (Weapons and Armor III
+    included); Classic types are never limited, no roster means everything. `rosterBlock` is read by `trainBlock`,
+    the build command, `researchBlock`, the card (the slot stays, locked with "Not available in this battle"), the
+    computer (training, its tier-3 structure, its pinnacle producer, research) and the Full governor's tier-3 build.
+    Every roster entry in a Classic game is skipped and counted.
+  - **E2:** `up` 0-3 in Deep Tier (Classic 0-2); `res` takes Deep Tier research other than Weapons and Armor.
+  - **E3/E7:** unit entry `[type, n, 'hold' | { hold, hp, energy, tag, at }]`, pre entry `['type', { tag, at }]`; a
+    tag is `[a-z][a-z0-9_]*`, at most 24 characters; malformed options skip the entry. `taggedHp`, `goalState` and
+    `eventTags` (the enemy tags of 6.3 from a tick's events) are the result payload's parts; wiring them into the
+    payload is C2/C4 work (no Chapter 2 battle runs yet).
+  - **A tagged unit belongs to the battle:** the computer neither counts nor orders it. Without this rule Easy's
+    pre-placed casters walked off to the rally point (the support code moves casters) and their scripted casts never
+    came. No unit carries a tag outside a Chapter 2 battle.
+  - **E5:** `scenario.goal = { k, sec?, seat?, targets?, guards? }`; the goal check runs after the victory check's
+    eliminations, guard first; a goal win needs a living player on the goal's side; the `over` event carries `goal`.
+    A malformed goal is skipped and the battle plays `wipe`. The Sink Governor: Forge, 4×4, 4000 hp, armour 3, cost
+    0, tags `objective`, `kitOnly` (no builds list, refused by the build command, `salvageBlock` and the card's
+    Salvage plan; left out of the about page's reference and the gallery's structure rows); an original procedural
+    model (valve drum, clamps, wheel, relay mast with a violet beacon) and a breathing core with a blinking beacon,
+    gallery scenes `governor`, `governor-far`, `governor-near` (C5 may still revise it). The minimap rings targets
+    (red) and guards (gold). The HUD goal line and bar stay C4.
+  - **E6:** `noAutoCast` turns off the seat's automatic powers (Shed Thorns' trigger); auras and heals stay on.
+  - **E8:** `scenario.cmds = [[tick, cmd, every?]]` (`every` at least 20 ticks); the sim applies them itself after
+    the computer players, so they never travel in the log and a resumed battle replays them. A cast goes to the
+    nearest enemy unit within the spell's range (ties by id; undetected units lying low are passed over), in front of
+    the caster's orders; a form switch likewise. They are also accepted as seat −1 commands, which no client can send.
+  - **E10:** AI tune key `siegeWait` (0-8, 0 on every level): the first attack waits until that many siege units
+    stand, at most until 15:00.
+  - Gates (`TEST_PLAN.md` "Chapter 2 C0+C1", `BALANCE.md` 20): Classic `aimatch --hash`, the 26 Chapter 1 battles,
+    `campaignsim odds` and the 288 computer-only Deep Tier games byte-identical to `11521ca`; raid and Full labs line
+    for line as before. One lockstep bump (sim version `48095a3b7b35` → `5a3a0ea06f5e`). No player-facing change: no
+    "Coming soon" card yet (the chapter select is C4).
+
 ---
 
 ## 12. Risks and decisions

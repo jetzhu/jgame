@@ -8,6 +8,7 @@ import { makePather, seatView, walkTile, walkAt, stepWalkable, setRect, nearestW
 import { think as aiThink, newAi, AI_PERIOD } from './ai.js';
 import { bindAuto, patrolCmd, guardCmd, patrolStep, guardStep, autoRepairStop, sweepRoutes, hashRoutes, dropAuto, idleRepair } from './auto.js';
 import { bindVeil, veilHold, veilStep, veilAct, veilRelease, hiddenFrom, hiddenTo } from './veil.js';
+import { bindGoal, setupGoal, runScript, systemCast, systemMode, checkGoal, tagOk } from './goal.js';
 import { bindGov, autoCmd, fundCmd, prefCmd, untagFor, rallyByYou, runGovernors, clampAll, credit, govPlaceOk, govPlaced, govSpawned, govUnit, govCancel, govUntag, govLost, govHubDone, govOff, govRepairPay, backToWork, isGov, AUTO_SETTINGS, autoOrderStat } from './gov.js';
 
 export const CELL = 4 * TILE; // spatial hash cell (ai.js reads the hash too)
@@ -42,6 +43,9 @@ export function createGame(setup) {
       // Base Autonomy (docs/AUTOMATION.md 5, 8.2): governed hub ids (sorted) and the settings bit field; hashed only when set
       govs: null, prefs: 0,
       seen: null, // the seen memory while the seat has a Defend base (gov.js seenRefresh; never hashed)
+      // Chapter 2 seat kits (docs/CHAPTER2.md 11.3 E1, E6): the Deep Tier types and research the seat may use (null: all
+      // of them, as in a skirmish), and no automatic powers (Shed Thorns) for its units. Hashed only when set
+      roster: null, noAutoCast: false,
       // Rift Pulse: the reveal shows while tick < pulseUntil; the next cast at pulseReady; pulseHub: the last caster hub
       pulseUntil: 0, pulseReady: 0, pulseHub: 0,
       stats: { unitsBuilt: 0, unitsLost: 0, structuresBuilt: 0, structuresLost: 0, kills: 0, ore: 0, flux: 0 },
@@ -66,6 +70,9 @@ export function createGame(setup) {
     // zoneN number them (the computer's dodging remembers which it answered). Empty in a Classic game, hashed only
     // when not empty.
     hits: [], zones: [], hitN: 0, zoneN: 0,
+    // Chapter 2 battles (goal.js; docs/CHAPTER2.md 7.1, 11.3 E3, E5, E8): the tags placed by the kits, the battle goal
+    // and the scripted system commands. null in every other game; hashed only when set
+    tags: null, goal: null, script: null,
     P: makePather(map.w, map.h, map.tiles),
   };
   game.P.lazy = true; // fields survive grid changes that only open tiles (see path.js)
@@ -104,6 +111,7 @@ export function createGame(setup) {
     }
   }
   for (let i = 0; i < seats; i++) if (kits[i]) applyKit(game, i, kits[i]);
+  if (isObj(setup.scenario) && (setup.scenario.goal !== undefined || setup.scenario.cmds !== undefined || game.ents.some((e) => e.tag))) setupGoal(game, setup.scenario);
   recount(game);
   return game;
 }
@@ -228,16 +236,30 @@ function kitStarts(kits, n) {
   return kits.map((k) => k.start);
 }
 
+/**
+ * A seat kit (docs/CAMPAIGN.md 5.1, docs/CHAPTER2.md 11.3): money, automatic workers, Weapons and Armor levels (0-2;
+ * 0-3 in a Deep Tier game, E2), research done at the start (`res`, Deep Tier only), the roster of Deep Tier types and
+ * research the seat may use (`roster`, E1), no automatic powers (`noAutoCast`, E6), finished structures (`pre`) and
+ * units (`units`). A unit entry is [type, n, opt]: opt is Chapter 1's 'hold' or { hold, hp, energy, tag, at } (E3,
+ * E7): hp an integer percentage (1-100) of the type's, energy at most the type's, a tag (goal.js tagOk), and `at` the
+ * tile the entry's block stands around instead of the front point. A pre entry is 'type', ['type', tx, ty] or
+ * ['type', { tag, at }].
+ */
 function applyKit(game, seat, kit) {
   const pl = game.players[seat];
   const fac = pl.faction;
+  const deep = game.tech === 'deep';
   pl.ore = kitInt(kit.ore, 0, 99999, START_ORE);
   pl.flux = kitInt(kit.flux, 0, 99999, 0);
   pl.autoW = kitInt(kit.autoWorkers, 0, AUTO_MAX, 0); // campaign Easy (CAMPAIGN.md 4.18): automatic workers up to this count
   if (isObj(kit.up)) {
-    pl.up.w = kitInt(kit.up.w, 0, 2, 0);
-    pl.up.a = kitInt(kit.up.a, 0, 2, 0);
+    const hi = deep ? 3 : 2; // level III only in a Deep Tier game (E2); the Classic clamp stays 0-2
+    pl.up.w = kitInt(kit.up.w, 0, hi, 0);
+    pl.up.a = kitInt(kit.up.a, 0, hi, 0);
   }
+  if (kit.roster !== undefined) kitRoster(game, pl, kit.roster);
+  if (kit.res !== undefined) kitRes(game, pl, kit.res);
+  if (kit.noAutoCast === true) pl.noAutoCast = true;
   const hub = game.ents.find((e) => !e.dead && e.owner === seat && TYPES[e.t].tags.includes('hub'));
   if (!hub) return;
   const hx = Math.floor(hub.x / TILE), hy = Math.floor(hub.y / TILE);
@@ -256,30 +278,103 @@ function applyKit(game, seat, kit) {
       const T = Array.isArray(entry) && typeof entry[0] === 'string' && Object.hasOwn(TYPES, entry[0]) ? TYPES[entry[0]] : null;
       // the tech rule of build/train applies to kits too: Deep Tier types only in a Deep Tier game, no mode-only forms
       if (!T || T.kind !== 'unit' || T.faction !== fac || (T.deep && game.tech !== 'deep') || T.trainable === false || typeof entry[1] !== 'number' || !Number.isFinite(entry[1])) { game.scenarioSkipped++; continue; }
+      const opt = unitOpt(game, T, entry[2]);
+      if (!opt) { game.scenarioSkipped++; continue; }
       const n = kitInt(entry[1], 1, 32, 1);
-      const hold = entry[2] === 'hold';
-      for (let j = 0; j < n; j++) {
+      let j = 0; // an entry with its own tile (E7) stands in its own block there
+      for (let i = 0; i < n; i++) {
         if (supply + T.supply > MAX_SUPPLY) { game.scenarioSkipped++; continue; }
-        const x = hub.x + frx + ((k % 6) - 3) * 200 + 100, y = hub.y + fry + (Math.floor(k / 6) - 1) * 200;
+        const at = opt.at;
+        const c = at ? j : k;
+        const x = (at ? at[0] * TILE + HALF : hub.x + frx) + ((c % 6) - 3) * 200 + 100;
+        const y = (at ? at[1] * TILE + HALF : hub.y + fry) + (Math.floor(c / 6) - 1) * 200;
         const u = placeUnit(game, T.id, seat, x, y);
         if (!u) { game.scenarioSkipped++; continue; }
-        k++;
+        if (at) j++; else k++;
         supply += T.supply;
-        if (hold) u.orders.push({ k: 'hold' });
+        if (opt.hp) u.hp = Math.max(1, Math.floor((TYPES[T.id].hp * opt.hp) / 100));
+        if (opt.energy >= 0) u.en = opt.energy;
+        if (opt.tag) u.tag = opt.tag;
+        if (opt.hold) u.orders.push({ k: 'hold' });
       }
     }
   }
 }
 
-/** one `pre` entry: a finished structure, placed by the rules of 5.2. Returns false when skipped. */
+/** a tile [tx, ty] inside the map, or null */
+const kitTile = (game, v) => (Array.isArray(v) && v.length === 2 && Number.isInteger(v[0]) && Number.isInteger(v[1]) && v[0] >= 0 && v[1] >= 0 && v[0] < game.map.w && v[1] < game.map.h ? [v[0], v[1]] : null);
+
+/** a unit entry's options (E3): { hold, hp (0 = as trained), energy (-1 = as trained), tag, at }, or null when malformed */
+function unitOpt(game, T, o) {
+  if (o === undefined || o === null) return { hold: false, hp: 0, energy: -1, tag: '', at: null };
+  if (o === 'hold') return { hold: true, hp: 0, energy: -1, tag: '', at: null };
+  if (!isObj(o)) return null;
+  for (const k of Object.keys(o)) if (!UNIT_OPTS.includes(k)) return null;
+  const out = { hold: o.hold === true, hp: 0, energy: -1, tag: '', at: null };
+  if (o.hold !== undefined && typeof o.hold !== 'boolean') return null;
+  if (o.hp !== undefined) { if (!Number.isInteger(o.hp) || o.hp < 1 || o.hp > 100) return null; out.hp = o.hp; }
+  if (o.energy !== undefined) { if (!T.energy || !Number.isInteger(o.energy) || o.energy < 0 || o.energy > T.energy.max) return null; out.energy = o.energy; }
+  if (o.tag !== undefined) { if (!tagOk(o.tag)) return null; out.tag = o.tag; }
+  if (o.at !== undefined) { out.at = kitTile(game, o.at); if (!out.at) return null; }
+  return out;
+}
+const UNIT_OPTS = ['hold', 'hp', 'energy', 'tag', 'at'];
+
+/**
+ * A seat's roster (E1): the Deep Tier unit types, structures and research it may use, in a Deep Tier game. Every
+ * entry that is not one of its faction's Deep Tier things, and every entry in a Classic game (which has none), is
+ * skipped. Classic types are never limited. A list (even empty) replaces "everything" for the seat.
+ */
+function kitRoster(game, pl, list) {
+  if (!Array.isArray(list)) { game.scenarioSkipped++; return; }
+  if (game.tech !== 'deep') { game.scenarioSkipped += list.length; return; }
+  const out = [];
+  for (const id of list.slice(0, 64)) {
+    if (typeof id !== 'string' || out.includes(id) || !rosterId(pl.faction, id)) { game.scenarioSkipped++; continue; }
+    out.push(id);
+  }
+  if (list.length > 64) game.scenarioSkipped += list.length - 64;
+  pl.roster = out;
+}
+/** id names a Deep Tier unit type (not a form), structure or research of `fac` */
+function rosterId(fac, id) {
+  if (Object.hasOwn(TYPES, id)) { const T = TYPES[id]; return !!T.deep && T.faction === fac && T.trainable !== false && T.kind !== 'resource'; }
+  if (Object.hasOwn(UPGRADES, id)) { const U = UPGRADES[id]; return !!U.deep && (!U.faction || U.faction === fac); }
+  return false;
+}
+
+/**
+ * Research done at the start (E2): Deep Tier research ids of the seat's faction other than Weapons and Armor (those
+ * come from `up`), in a Deep Tier game only. The seat's types are rebuilt once afterwards.
+ */
+function kitRes(game, pl, list) {
+  if (!Array.isArray(list)) { game.scenarioSkipped++; return; }
+  if (game.tech !== 'deep') { game.scenarioSkipped += list.length; return; }
+  let n = 0;
+  for (const id of list.slice(0, 32)) {
+    const U = typeof id === 'string' && Object.hasOwn(UPGRADES, id) ? UPGRADES[id] : null;
+    if (!U || !U.deep || U.key === 'w' || U.key === 'a' || (U.faction && U.faction !== pl.faction) || (pl.up[U.key] || 0) >= U.level) { game.scenarioSkipped++; continue; }
+    pl.up[U.key] = U.level;
+    n++;
+  }
+  if (list.length > 32) game.scenarioSkipped += list.length - 32;
+  if (n) refreshTypes(game, pl.seat);
+}
+
+/** one `pre` entry: a finished structure, placed by the rules of 5.2 (or at its own tile, E7). Returns false when skipped. */
 function preBuild(game, seat, fac, hub, hx, hy, fx, fy, entry) {
   const explicit = Array.isArray(entry);
   const type = explicit ? entry[0] : entry;
   const T = typeof type === 'string' && Object.prototype.hasOwnProperty.call(TYPES, type) ? TYPES[type] : null;
   if (!T || T.kind !== 'building' || T.faction !== fac || T.tags.includes('hub')) return false; // no second hub in the first release
   if (T.deep && game.tech !== 'deep') return false; // Deep Tier structures only in a Deep Tier game
+  // ['type', { tag, at }] (Chapter 2, E3, E7): a tag for goals, and its own tile
+  const opt = explicit && entry.length === 2 ? entry[1] : null;
+  if (explicit && entry.length === 2 && (!isObj(opt) || Object.keys(opt).some((k) => k !== 'tag' && k !== 'at') || (opt.tag !== undefined && !tagOk(opt.tag)) || (opt.at !== undefined && !kitTile(game, opt.at)))) return false;
   let at = null;
-  if (explicit) {
+  if (opt && opt.at) {
+    if (canPlace(game, seat, type, opt.at[0], opt.at[1])) at = [opt.at[0], opt.at[1]];
+  } else if (explicit && !opt) {
     if (canPlace(game, seat, type, entry[1], entry[2])) at = [entry[1], entry[2]];
   } else if (T.tags.includes('extractor')) {
     let best = null, bd = tiles(12) * tiles(12) + 1;
@@ -295,7 +390,9 @@ function preBuild(game, seat, fac, hub, hx, hy, fx, fy, entry) {
     at = findPlacement(game, seat, type, hx, hy, 18, 1);
   }
   if (!at) return false;
-  spawnBuilding(game, type, seat, at[0], at[1], true).free = true; // a kit structure: salvage refunds nothing
+  const b = spawnBuilding(game, type, seat, at[0], at[1], true);
+  b.free = true; // a kit structure: salvage refunds nothing
+  if (opt && opt.tag) b.tag = opt.tag;
   return true;
 }
 
@@ -353,6 +450,8 @@ function baseEnt(game, t, owner, x, y) {
     coverUntil: 0, coverBy: 0, cov: null,
     // Lie low (docs/AUTOMATION.md 4.4, milestone H1; veil.js): set only on units that can lie low, in Deep Tier games
     veil: 0, stillSince: 0, seen: 0, unveilUntil: 0,
+    // Chapter 2 (goal.js, docs/CHAPTER2.md 11.3 E3): a campaign kit's tag ('' = none), for goals and scripted commands
+    tag: '',
   };
   setT(game, e);
   if (e.T.energy) e.en = e.T.energy.start;
@@ -491,6 +590,7 @@ export function trainBlock(game, seat, type) {
   const T = TYPES[type];
   if (!T) return 'Cannot train that';
   if (T.deep && game.tech !== 'deep') return 'Deep Tier only';
+  if (T.deep && rosterBlock(game, seat, type)) return NOT_ROSTER;
   if (T.limit) {
     const lim = game.players.length >= 5 ? Math.min(1, T.limit) : T.limit;
     const alt = T.mode ? T.mode.to : '';
@@ -503,6 +603,18 @@ export function trainBlock(game, seat, type) {
     if (n >= lim) return `Limit ${lim} ${T.name}${lim > 1 ? 's' : ''}`;
   }
   return '';
+}
+
+/** the reason a Deep Tier type or research outside the seat's roster gives (card, error, computer) */
+export const NOT_ROSTER = 'Not available in this battle';
+/**
+ * Why `seat` may not use Deep Tier unit type, structure or research `id` in this battle, or '' (docs/CHAPTER2.md 11.3
+ * E1): only a seat whose campaign kit gave a roster is limited, and only in what is Deep Tier. One array lookup;
+ * nothing at all for a seat without a roster (every skirmish, online and Classic game).
+ */
+export function rosterBlock(game, seat, id) {
+  const r = seat >= 0 && game.players[seat] ? game.players[seat].roster : null;
+  return r && !r.includes(id) ? NOT_ROSTER : '';
 }
 
 /** the previous level's name of research U ('Weapons I' before 'Weapons II') */
@@ -522,6 +634,7 @@ export function researchBlock(game, seat, up) {
   const pl = game.players[seat];
   if (!U || !pl) return 'Cannot research here';
   if (U.deep && game.tech !== 'deep') return 'Deep Tier only';
+  if (U.deep && pl.roster && !pl.roster.includes(U.id)) return NOT_ROSTER;
   const lvl = pl.up[U.key] || 0;
   if (lvl >= U.level) return 'Already researched';
   if (lvl !== U.level - 1) return `Requires ${prevName(U)}`;
@@ -671,6 +784,9 @@ function applyCommandUnsafe(game, seat, c, source) {
       game.events.push({ k: 'aiRelease', owner: c.seat });
     } else if (c.t === 'spawn') systemSpawn(game, c);
     else if (c.t === 'grant') systemGrant(game, c);
+    // Chapter 2's scripted casts and form switches (goal.js, E8): by tag, for whichever seat owns the tagged units
+    else if (c.t === 'cast' && typeof c.tag === 'string') systemCast(game, c);
+    else if (c.t === 'mode' && typeof c.tag === 'string') systemMode(game, c);
     return;
   }
   if (!Number.isInteger(seat)) return; // e.g. '0' would find players['0'] but own nothing (owner ids are numbers)
@@ -754,6 +870,8 @@ function applyCommandUnsafe(game, seat, c, source) {
       const T = typeof c.type === 'string' && Object.hasOwn(TYPES, c.type) ? TYPES[c.type] : null;
       if (!T || T.kind !== 'building' || T.faction !== pl.faction) return;
       if (T.deep && game.tech !== 'deep') return err(game, seat, 'Deep Tier only');
+      if (T.kitOnly) return; // the Sink Governor: only a campaign kit places it (no worker builds it either)
+      if (T.deep && pl.roster && !pl.roster.includes(c.type)) return err(game, seat, NOT_ROSTER);
       if (!Number.isInteger(c.tx) || !Number.isInteger(c.ty)) return;
       const us = ownUnits(game, seat, c.ids).filter((e) => (TYPES[e.t].builds || []).includes(c.type));
       if (!us.length) return;
@@ -920,7 +1038,7 @@ export function pulseDots(game, seat, out = []) {
 /** Why `seat` cannot start salvaging structure b now, or '' when it can: it must be finished, and another of the
  *  seat's structures (finished or not) that is not being salvaged must remain, so salvage never ends a player. */
 export function salvageBlock(game, seat, b) {
-  if (!b || b.dead || b.owner !== seat || !b.queue) return 'Cannot salvage that';
+  if (!b || b.dead || b.owner !== seat || !b.queue || TYPES[b.t].kitOnly) return 'Cannot salvage that'; // never the Sink Governor
   if (!b.done) return 'Finish or cancel the construction first';
   for (const e of game.ents) if (e !== b && !e.dead && e.owner === seat && e.queue && !e.salv) return '';
   return 'Cannot salvage your last structure';
@@ -1485,6 +1603,8 @@ export function step(game) {
       aiThink(game, pl.seat, pl.ai, (cmd) => applyCommand(game, pl.seat, cmd, 'ai'));
     }
   }
+  // 1a. a Chapter 2 battle's scripted system commands (goal.js, docs/CHAPTER2.md 11.3 E8): never in another game
+  if (game.script) runScript(game, (c) => applyCommand(game, -1, c, 'ai'));
   // 1b. automatic workers (a campaign seat kit's autoWorkers, CAMPAIGN.md 4.18)
   for (const pl of game.players) if (pl.autoW && pl.alive && (game.tick + pl.seat * 7) % AUTO_EVERY === 0) autoWorkers(game, pl);
   // 1c. governors (Base Autonomy, docs/AUTOMATION.md 8.3): only in a game where some hub has Autonomy on
@@ -1582,7 +1702,9 @@ function checkVictory(game) {
     game.over = true;
     game.winner = teams.size === 1 ? [...teams][0] : -1;
     game.events.push({ k: 'over', winner: game.winner });
+    return;
   }
+  if (game.goal) checkGoal(game); // a Chapter 2 battle's goal (goal.js): destroy, survive, and the guard loss rule
 }
 
 function regen(game, e) {
@@ -2430,6 +2552,14 @@ const EXTRA_UP = UP_KEYS.filter((k) => k !== 'w' && k !== 'a');
 const FORM_CODE = {};
 for (const t in TYPES) if (TYPES[t].trainable === false) FORM_CODE[t] = TYPES[t].formCode;
 
+/** a 31-bit integer from a short string (tags, roster ids) for the hash */
+function strHash(t) {
+  let h = 0;
+  for (let i = 0; i < t.length; i++) h = (Math.imul(h, 31) + t.charCodeAt(i)) & 0x7fffffff;
+  return h;
+}
+const GOAL_CODE = { wipe: 1, destroy: 2, survive: 3 };
+
 export function hashGame(game) {
   let h = 2166136261;
   h = hmix(h, game.tick);
@@ -2451,7 +2581,13 @@ export function hashGame(game) {
     // with its own tag), and the settings; only when set
     if (p.govs) for (const id of p.govs) { const b = game.byId.get(id); h = hmix(h, 0x60a000 + id); if (b && isGov(b)) { h = hmix(h, b.gov.lv); h = hmix(h, b.gov.ore); h = hmix(h, b.gov.flux); if (b.gov.rng) h = hmix(h, b.gov.rng.s); h = mixIf(h, 0x60c000, b.gov.sp); h = mixIf(h, 0x60c001, b.gov.wv ? b.gov.wv.ids.length + 1 : 0); h = mixIf(h, 0x60c002, b.gov.wc); } }
     h = mixIf(h, 0x60b000, p.prefs);
+    // Chapter 2 seat kits (E1, E6): the roster (its length and each id) and the automatic-power switch, only when set
+    if (p.roster) { h = hmix(h, 0x60d000 + p.roster.length); for (const id of p.roster) h = hmix(h, strHash(id)); }
+    h = mixIf(h, 0x60d100, p.noAutoCast ? 1 : 0);
   }
+  // Chapter 2 battles (goal.js): the goal (kind, side, timer, targets and guards) and the script's length, only when set
+  if (game.goal) { const g = game.goal; h = hmix(h, 0x60e000 + GOAL_CODE[g.k]); h = hmix(h, g.seat); h = hmix(h, g.at); for (const id of g.tids) h = hmix(h, id); h = hmix(h, 0x60e100); for (const id of g.gids) h = hmix(h, id); }
+  if (game.script) h = hmix(h, 0x60e200 + game.script.length);
   for (const e of game.ents) {
     h = hmix(h, e.id); h = hmix(h, e.x); h = hmix(h, e.y); h = hmix(h, e.hp); h = hmix(h, e.sh);
     if (e.orders) {
@@ -2481,6 +2617,7 @@ export function hashGame(game) {
     if (e.stillSince || e.unveilUntil) { // Lie low (H1): only on a unit a player has put on Hold in a Deep Tier game
       h = mixIf(h, 0x3121, e.stillSince); h = mixIf(h, 0x3122, e.veil); h = mixIf(h, 0x3123, e.seen); h = mixIf(h, 0x3124, e.unveilUntil);
     }
+    if (e.tag) h = hmix(h, 0x3125 ^ strHash(e.tag)); // a Chapter 2 kit's tag (goal.js), only when set
     if (e.queue) { h = hmix(h, e.queue.length); h = hmix(h, e.qprog); h = hmix(h, e.prog); if (e.salv) h = hmix(h, 0x5a1000 + e.salv); }
     if (e.t === 'ore' || e.t === 'vent') h = hmix(h, e.amount);
   }
@@ -2497,5 +2634,7 @@ bindAuto({ entity, ownUnits, giveOrder, nextOrder, err, pt, moveTo, moveToRect, 
 bindAbilities({ entity, ownUnits, giveOrder, nextOrder, stopUnit, swapType, err, pt, moveTo, gap, edgeDist, enemies, forNear, applyDamage, orderMax: ORDER_MAX });
 // ... and those the hiding rules use (src/sim/veil.js)
 bindVeil({ forNear, enemies });
+// ... and those the battle goals and scripts use (src/sim/goal.js)
+bindGoal({ entity, enemies, forNear, orderMax: ORDER_MAX });
 // ... and those the governors use (src/sim/gov.js)
 bindGov({ entity, applyCommand, giveOrder, err, canPlace, padFree, hasTech, forNear, enemies, gatherable, nearestDrop, canResearch, nearestWalkable });

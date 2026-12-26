@@ -5,7 +5,8 @@ import { TYPES, FACTIONS, FACTION_IDS, UPGRADES, UP_KEYS, ABILITIES, ZONES, BONU
 
 const posInt = (v) => Number.isInteger(v) && v > 0;
 const natInt = (v) => Number.isInteger(v) && v >= 0;
-const ofFaction = (f) => Object.values(TYPES).filter((t) => t.faction === f);
+// kit-only types (the Sink Governor, Chapter 2) are no part of a faction's tech tree: their own test below
+const ofFaction = (f) => Object.values(TYPES).filter((t) => t.faction === f && !t.kitOnly);
 
 test('every type id matches its key and has a known kind', () => {
   for (const [id, T] of Object.entries(TYPES)) {
@@ -73,7 +74,7 @@ test('every req / trains / builds reference exists, has the right kind and facti
 
 test('costs, hp, times and other numbers are integers in sane ranges', () => {
   for (const T of Object.values(TYPES)) {
-    if (T.kind === 'resource') continue;
+    if (T.kind === 'resource' || T.kitOnly) continue;
     const id = T.id;
     assert.ok(posInt(T.hp), `${id} hp`);
     assert.ok(posInt(T.time), `${id} time`);
@@ -345,4 +346,22 @@ test('each faction meets requirement G1', () => {
     if (f === 'lumen') for (const t of all) assert.ok(posInt(t.shields), `${t.id} has shields`);
     if (f === 'forge') assert.ok(units.some((t) => t.tags.includes('mech')), 'forge has repairable machines');
   }
+});
+
+test('kit-only types (Chapter 2 E5): the Sink Governor is placed only by a kit, trains, researches and fires nothing, and is last', () => {
+  const kit = Object.values(TYPES).filter((T) => T.kitOnly);
+  assert.deepEqual(kit.map((T) => T.id), ['x_governor']);
+  const ids = Object.keys(TYPES);
+  assert.equal(ids[ids.length - 1], 'x_governor', 'last in TYPES: every other type keeps its place');
+  const G = TYPES.x_governor;
+  assert.equal(G.kind, 'building');
+  assert.equal(G.faction, 'forge', 'Forge, so a Forge seat kit may place it');
+  assert.ok(posInt(G.hp) && G.hp >= 3000 && natInt(G.armor) && posInt(G.sight) && posInt(G.time));
+  assert.deepEqual([G.cost.ore, G.cost.flux, G.supply, G.provides, G.deep], [0, 0, 0, 0, 0]);
+  assert.deepEqual(G.trains, []);
+  assert.ok(!G.research && !G.weapon && !G.tags.includes('producer') && !G.tags.includes('hub') && !G.tags.includes('tower'));
+  assert.ok(G.tags.includes('objective'));
+  for (const T of Object.values(TYPES)) assert.ok(!(T.builds || []).includes('x_governor'), `${T.id} builds the Governor`);
+  for (const U of Object.values(UPGRADES)) assert.ok(!(U.req || []).includes('x_governor') && !(U.at === 'x_governor'));
+  for (const T of Object.values(TYPES)) assert.ok(!(T.req || []).includes('x_governor'), `${T.id} requires the Governor`);
 });

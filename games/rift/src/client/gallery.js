@@ -93,7 +93,7 @@ export function gallerySession(scene) {
     // Tier structures are in the scene 'deep', so this one stays comparable)
     FACS.forEach((f, row) => {
       let x = 12;
-      const types = Object.values(TYPES).filter((T) => T.kind === 'building' && T.faction === f && !T.tags.includes('extractor') && !T.deep);
+      const types = Object.values(TYPES).filter((T) => T.kind === 'building' && T.faction === f && !T.tags.includes('extractor') && !T.deep && !T.kitOnly);
       types.forEach((T, i) => {
         const b = _test.spawnBuilding(g, T.id, row, x, 26 + row * 6, i !== types.length - 1);
         if (!b.done) b.prog = Math.floor(T.time * 0.5);
@@ -123,6 +123,21 @@ export function gallerySession(scene) {
     const row = name === 'deep-near' ? Math.max(0, Math.min(2, Number(mapArg) || 0)) : 1;
     Object.assign(view, { x: at(23), y: at(27.5 + row * 6), zoom: name === 'deep-far' ? 14 : name === 'deep-near' ? 60 : 34 });
     s.paused = name !== 'deep';
+  } else if (name === 'governor' || name === 'governor-far' || name === 'governor-near') {
+    // Chapter 2's objective (docs/CHAPTER2.md 7.1, E5): the Sink Governor in two team colours, one damaged, beside a
+    // Command Yard and a Crane Hall for scale; the blue one is the battle's guard, the other its target (minimap rings)
+    let x = 12;
+    for (const [t, owner, mode] of [['f_hub', 0, 'done'], ['x_governor', 0, 'done'], ['x_governor', 3, 'hurt'], ['f_crane', 0, 'done']]) {
+      const b = _test.spawnBuilding(g, t, owner, x, 28, true);
+      if (mode === 'hurt') b.hp = Math.floor(TYPES[t].hp * 0.3);
+      if (t === 'x_governor') b.tag = owner === 0 ? 'guard' : 'target';
+      x += TYPES[t].size[0] + 1;
+    }
+    _test.recount(g);
+    const ids = (tag) => g.ents.filter((e) => e.tag === tag).map((e) => e.id);
+    g.goal = { k: 'destroy', seat: 0, team: 0, at: 0, tids: ids('target'), gids: ids('guard') };
+    Object.assign(view, { x: at(22), y: at(30), zoom: name === 'governor-far' ? 14 : name === 'governor-near' ? 60 : 36 });
+    s.paused = name !== 'governor';
   } else if (name === 'casters' || name === 'casters-far') {
     // one row per faction: three casters (one selected with its energy shown, one winding up a cast at the enemy
     // pack in front, one walking), then a pack of the faction's line units with a status each, and an enemy pack
@@ -309,7 +324,7 @@ export function gallerySession(scene) {
     // standing inside, and a soldier sent the same way that has to go around
     FACS.forEach((f, row) => {
       const y = 24 + row * 7;
-      const types = Object.values(TYPES).filter((T) => T.kind === 'building' && T.faction === f && !T.tags.includes('extractor') && !T.tags.includes('hub'));
+      const types = Object.values(TYPES).filter((T) => T.kind === 'building' && T.faction === f && !T.tags.includes('extractor') && !T.tags.includes('hub') && !T.kitOnly);
       let x = 22;
       for (const T of types.slice(0, 3)) { _test.spawnBuilding(g, T.id, row, x, y, true); x += T.size[0]; }
       const worker = FACTIONS[f].worker;

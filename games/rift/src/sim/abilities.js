@@ -442,7 +442,10 @@ export function autoStep(game, e) {
   for (const ab of TYPES[e.t].auto) {
     const A = ABILITIES[ab];
     if (A.kind === 'aura') aura(game, e, A);
-    else if (!(e.ready && e.ready[ab] > game.tick)) { if (A.trigger) autoSelf(game, e, A); else autoCast(game, e, A); }
+    else if (!(e.ready && e.ready[ab] > game.tick)) {
+      // a Chapter 2 seat kit's noAutoCast (docs/CHAPTER2.md 6.5, E6: Easy's pinnacles) turns the automatic powers off
+      if (A.trigger) { if (!game.players[e.owner].noAutoCast) autoSelf(game, e, A); } else autoCast(game, e, A);
+    }
   }
 }
 

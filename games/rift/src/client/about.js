@@ -18,7 +18,7 @@ const box = document.getElementById('ref');
 let html = '';
 for (const f of FACTION_IDS) {
   const F = FACTIONS[f];
-  const types = Object.values(TYPES).filter((t) => t.faction === f);
+  const types = Object.values(TYPES).filter((t) => t.faction === f && !t.kitOnly); // not Chapter 2's objective (kit-only)
   html += `<section class="fac ${f}"><h2>${F.name}</h2><p>${F.blurb}</p>`;
   html += '<table><tr><th></th><th>Unit</th><th>Cost</th><th>Supply</th><th>HP</th><th>Armor</th><th>Attack</th><th>Range</th><th>Needs</th></tr>';
   for (const t of types.filter((x) => x.kind === 'unit')) {

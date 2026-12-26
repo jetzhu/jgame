@@ -1329,6 +1329,50 @@ on the final code. Each finding was reproduced first (the reviewers' scripts, or
   interleaved runs, scenes units, battle, far, teams-far, casters, siege, pinnacles, veil, veil-far, veil-live): all
   within noise (veil 0.45/0.45 → 0.48/0.46, veil-live 0.63/0.78 → 0.70/0.78 ms per frame).
 
+**Chapter 2 C0+C1 (2026-12-25)** (`CHAPTER2.md` 11.6, `ADVANCED.md` 11.3 M8, `BALANCE.md` 20), on the final code.
+
+- **Golden test first:** `test/campaign1-golden.test.js` was written and committed before any C0 change, against a
+  fixture recorded from `11521ca` (`test/fixtures/campaign1-golden.json`): the five campaignsim policies x seeds 1-2,
+  each on a level picked from its index, forced results (seed 1 always wins; seed 2 loses every third battle, keeps
+  the relief bonus every second), every step digested (sha-1 of the JSON) and compared in order: saves (the stored
+  text), reports, header, map intel, lane styles, the starmap's display states, enemy steps, advisor lines, legal ops,
+  cards, briefings, setups, built kits, launch/result/relay/free-op/decide/enemy events, debriefs, decisions,
+  epilogues and medals. 10 runs, 9 finished (every ending reached: well 4, watch 3, closing 2), 2,665 steps; it stayed green through
+  every C0 and C1 change. `GOLDEN_WRITE=1` rewrites the fixture, `GOLDEN_DUMP=<dir>` writes the full values.
+- **New tests:** `goal.test.js` (11: no goal = nothing set and the same hash; wipe; destroy with a tagged structure
+  and a seat-hub reference, won with enemy structures standing; survive at its exact tick with the HUD countdown;
+  guard lost on your seat, on an ally seat, the enemy's 'guard' ignored, a goal for seat 1; two enemy seats on one
+  team for wipe and destroy; malformed goals skipped; integer-only walk of the state, `goalState` and `taggedHp`,
+  determinism and order independence of the references, the goal hashed; `taggedHp`; `eventTags` from real events
+  only; a computer-only survive battle ends itself). `kit.test.js` (16: roster for training, building, research,
+  Weapons III and the empty roster; bad roster entries and Classic; `up` III Deep only; `res` and the rebuilt types;
+  unit options and the untouched Chapter 1 block; malformed options; pre-build options; the Governor accepted only
+  from a kit (build, spawn and salvage refused); scripted Rotsap and Shatter Tone by an **Easy** computer seat's
+  pre-placed casters apply Rotted and Seared; out of range, no energy, `every`, malformed script entries; the scripted
+  Heliostat unfold and fold; `noAutoCast` against Shed Thorns; **the computer's roster respect over a 20-minute game**
+  (Hard Forge and Normal Thornkin with rosters: no unit, queue item, research or tier-3 structure outside them,
+  checked every 100 ticks); `siegeWait` delays the first attack; `reduce`/`unitEntries` merging and splitting;
+  a battle with a goal, tags and a script resumes to the same hash and the same tagged hp). `campaign-store.test.js`
+  +4 (Chapter 1's store text byte-identical by default, a second chapter's keys and reset, `legacyOf`, the three
+  writes and the backfill once, profiles from before Chapter 2), `card-slots.test.js` +1 (roster-locked slots keep
+  their place; the Governor has no buttons), `data.test.js` +1 (the kit-only exception). **`npm test` 976 of 976.**
+- **e2e:** the campaign decision step now checks that the profile holds `legacy.c1` (ending, relay, `source`) and
+  `lastChapter: 1`; the about page step checks that the Governor is not listed. Run on the final build (`ONLY=`):
+  home page, skirmish, canvas, command card and build placement, salvage, the three campaign steps through the
+  decision and epilogue, the Deep Tier build page and research by mouse and on a phone, the about page, no console
+  errors: all passed.
+- **Gates:** recorded before the first change on an export of `11521ca` and again on the C1 tree, compared with `cmp`:
+  Classic `aimatch --hash` Normal 144 and Hard 144 games (six 2-player maps x seeds 1-4), Easy vs Hard 72, the
+  8-player game 2: **identical**; the 26 Chapter 1 battles (`camp.mjs`, setup hashes and results): **identical**;
+  `campaignsim odds '^6\.(3a|4a|5a)$' --seeds 2`: **identical**; computer-only Deep Tier Normal 144 and Hard 144:
+  **identical** (no intended change: rosters, tags, goals and scripts are absent from every computer game). Full labs
+  (cap 36/36, fair 96 %, abuse vs Hard 36/36 and vs Normal 36/36, never) and the raid labs (Deep Tier and Classic,
+  625 of 648 held each) print the same lines on both trees (only the elapsed seconds differ). The sim version changes once
+  (`48095a3b7b35` → `5a3a0ea06f5e`).
+- **Art:** `npm run shots` scenes `governor`, `governor-far`, `governor-near` (new; 0.45-0.70, 1.09 and 0.62 ms per
+  frame; readable at far zoom as a round drum with a ring), and `buildings` and `deep` on both trees, within noise
+  (buildings 0.52/0.49 → 0.51/0.53, deep 0.97 → 0.94 ms per frame; the Governor stays out of the structure rows).
+
 ## Manual checklist (before a release with UI changes)
 
 1. Skirmish on each map against 1–7 computer players (on an 8-player map at phone width too: 8 short rows, teams 1–8,

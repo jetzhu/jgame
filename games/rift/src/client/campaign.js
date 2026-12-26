@@ -23,6 +23,7 @@ import { LocalSession } from './session.js';
 import { renderBriefing, renderDebrief, lineHTML } from './comms.js';
 import { StarMap, intelCardHTML } from './starmap.js';
 import { createTips, tipShown } from '../campaign/tips.js';
+import { recordLegacy, touchChapter } from '../campaign/store.js';
 import { esc } from './hud.js';
 import { sfx } from './audio.js';
 import { input } from './input-mode.js';
@@ -62,15 +63,20 @@ export class Campaign {
   constructor(deps) {
     this.d = deps;
     this.store = deps.store;
-    this.state = this.store.load();
+    this.state = this.load();
     this.map = null;
     this.battle = null; // { session, ui, keepId, withdrawn, ended, launchEvents }
   }
 
   // ---------------------------------------------------------------- state and save
 
-  /** The campaign in the save (null if none), re-read from the store. */
-  load() { this.state = this.store.load(); return this.state; }
+  /** The campaign in the save (null if none), re-read from the store. A finished save also writes Chapter 1's record
+   *  for Chapter 2 once (docs/CHAPTER2.md 11.2: the backfill for runs finished before it existed). */
+  load() {
+    this.state = this.store.load();
+    if (this.state && this.state.phase === 'done') recordLegacy(this.store, this.state);
+    return this.state;
+  }
   save(state = this.state) {
     this.state = state;
     if (!this.store.save(state)) this.d.toast('The campaign could not be saved (storage full?).');
@@ -101,6 +107,10 @@ export class Campaign {
     if (!LEVELS.includes(level)) { this.pickLevel(); return; }
     const prof = this.store.loadProfile();
     if (prof.level !== level) this.store.saveProfile({ ...prof, level });
+    // a finished campaign leaves its record for Chapter 2 before it goes (docs/CHAPTER2.md 11.2)
+    const old = this.store.load();
+    if (old && old.phase === 'done') recordLegacy(this.store, old);
+    touchChapter(this.store, 1);
     this.store.reset();
     this.save(rulesNew((Math.random() * 2 ** 31) | 0, { level }));
     this.actCard({ title: OPENING.title, text: OPENING.text, button: UI.begin, onContinue: () => this.d.startTutorial() });
@@ -130,6 +140,7 @@ export class Campaign {
   open() {
     const s = this.load();
     if (!s) return this.newCampaign();
+    touchChapter(this.store, 1);
     switch (s.phase) {
       case 'tutorial': {
         const b = this.store.loadBattle();
@@ -503,6 +514,7 @@ export class Campaign {
         let r;
         try { r = applyFree(this.state, { a: 'decide', ending: c.id }); } catch (e) { this.d.toast(String(e.message || e)); return; }
         this.save(r.state);
+        recordLegacy(this.store, r.state); // Chapter 1's record for Chapter 2 (docs/CHAPTER2.md 2.2, 11.2)
         this.showEpilogue();
       };
       box.appendChild(btn);

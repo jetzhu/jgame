@@ -538,7 +538,9 @@ Factions:
 5. Movement: flow-field steering, then pairwise separation between ground units (spatial hash). Moving units push
    idle ones; gathering workers pass through each other. Nobody ends in a blocked tile (for a worker: blocked for
    its seat, 2.6).
-6. Deaths: removal, refunds of unfinished work, events, stats. The victory check runs every 20 ticks.
+6. Deaths: removal, refunds of unfinished work, events, stats. The victory check runs every 20 ticks, followed by a
+   Chapter 2 battle's goal check (`goal.js`). A Chapter 2 battle's scripted system commands run right after the
+   computer players (step 1a).
 
 ### 2.6 Pathfinding (`path.js`)
 
@@ -1092,6 +1094,12 @@ Fortify / Stand by: orders ─► launch ─► enemy.   Deepbriar taken: applyR
 - **Saving:** `store.js` writes `rift.campaign.v1` after every transition, and the battle result in `onEnd`
   before the debrief is drawn. `rift.profile.v1` holds what belongs to the player (seen tips, tutorial done,
   comms setting). A missing, corrupt or unknown-version entry loads as a new campaign; nothing throws.
+  `createStore(io, chapter)` keeps each chapter's campaign and battle under its own keys (Chapter 1's default is
+  byte-identical; `reset()` drops only its own keys). The profile also holds `legacy.c1` (Chapter 1's record for
+  Chapter 2, `rules.legacyOf`, written by `recordLegacy` at the decision, before a finished save is reset and once
+  when a finished save loads), `legacy.c2` and `lastChapter`, each only once set (`docs/CHAPTER2.md` 11.2, 11.4).
+  `test/campaign1-golden.test.js` replays Chapter 1 (five policies x two seeds, forced results) against a committed
+  fixture, so no Chapter 2 work can change it.
 
 ### 5.3 Scenario contract (summary of `CAMPAIGN.md` section 5)
 
@@ -1117,6 +1125,19 @@ A campaign battle is an ordinary setup plus `setup.scenario = { seats: [SeatKit 
   fought at 6:00 or by elimination.
 - **Online play never sees a scenario:** `rooms.js` builds setups from seat fields only and rejects system
   commands.
+- **Chapter 2 hooks (`docs/CHAPTER2.md` 11.3 E1-E10, built in step C1; inert when absent):** a Deep Tier seat kit may
+  also carry `roster` (the Deep Tier unit types, structures and research the seat may use; `rosterBlock`, read by
+  `trainBlock`, the build command, `researchBlock`, the card and the computer; Classic types are never limited; null
+  = all), `res` (Deep Tier research done at the start, not Weapons or Armor), `up` up to III (Classic keeps 0-2),
+  `noAutoCast` (the seat's automatic powers, Shed Thorns, stay off; auras and heals do not) and unit or pre-build
+  options: a unit entry is `[type, n, 'hold' | { hold, hp, energy, tag, at }]` (hp an integer percentage, `at` the
+  tile its block stands round), a pre entry also `['type', { tag, at }]`. The scenario may add `goal` (`wipe`,
+  `destroy`, `survive`, the `guard` loss rule, seat-hub references `{ seat, hub: true }`) and `cmds` (scripted
+  system casts and form switches by tag at set ticks). They live in **`src/sim/goal.js`**: `game.tags`, `game.goal`
+  and `game.script`, null in every other game and hashed only when set. A met goal sets `game.over` and `winner`
+  itself (the `over` event carries `goal`); `goalState`, `taggedHp` and `eventTags` are read-only views for the HUD
+  and the result payload. A tagged unit belongs to the battle: the computer neither counts nor orders it. The Sink
+  Governor (`x_governor`) is a kit-only Forge structure: no worker builds it, nothing salvages it.
 
 ### 5.4 Director, tutorial and tips
 
@@ -1138,7 +1159,9 @@ A campaign battle is an ordinary setup plus `setup.scenario = { seats: [SeatKit 
 
 ### 5.5 System commands
 
-`spawn` and `grant` (section 2.2) exist for the tutorial only. They travel in the command stream as seat −1, so the
+`spawn` and `grant` (section 2.2) exist for the tutorial only. A Chapter 2 battle's scripted `cast` and `mode`
+(`{ t, tag, ab | mode }`, `goal.js`) are system commands too, but the sim applies them itself from `scenario.cmds`
+at their ticks, so they never travel in the log; as seat −1 commands they are accepted the same way. They travel in the command stream as seat −1, so the
 command log and a resumed battle replay them exactly. `LocalSession.system()` has its own queue because `send()`
 drops commands while paused and the tutorial sends from paused steps.
 

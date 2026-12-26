@@ -154,8 +154,13 @@ export function threat(card) {
  * seat 0 is you, 1 the enemy commander, 2 the ally. `workers` is added (the base row carries the 8). Only the
  * difficulty row takes away: negative ore, flux and unit counts, and `drop`, structures removed from the `pre` before
  * it (the last of each). `auto`: automatic workers up to this count (the largest wins).
+ *
+ * Exported for Chapter 2 (docs/CHAPTER2.md 11.1: additive exports, no Chapter 1 behaviour change). `maxUp` caps the
+ * Weapons and Armor levels (Chapter 1: 2; a Deep Tier seat may have 3, 11.3 E2). A unit entry's third element is its
+ * options (11.3 E3): Chapter 1's 'hold', or an object { hold, hp, energy, tag, at }. Entries merge per type and
+ * options (an object keyed by its fields in sorted order), and an entry with a `tag` is never merged with another.
  */
-function reduce(mods, seat) {
+export function reduce(mods, seat, maxUp = 2) {
   const k = { ore: 0, flux: 0, workers: 0, pre: [], units: [], up: { w: 0, a: 0 }, tune: {}, auto: 0 };
   const at = new Map();
   for (const m of mods) {
@@ -167,19 +172,24 @@ function reduce(mods, seat) {
     if (m.drop) for (const t of m.drop) { const i = k.pre.lastIndexOf(t); if (i >= 0) k.pre.splice(i, 1); }
     if (m.auto) k.auto = Math.max(k.auto, m.auto);
     if (m.units) {
-      for (const [t, n, hold] of m.units) {
+      for (const [t, n, opt] of m.units) {
         if (!n) continue;
-        const key = hold ? `${t}|hold` : t;
+        if (tagged(opt)) { k.units.push([t, n, { ...opt }]); continue; } // a tagged entry stands alone
+        const key = opt ? `${t}|${optKey(opt)}` : t;
         if (at.has(key)) k.units[at.get(key)][1] += n;
-        else { at.set(key, k.units.length); k.units.push(hold ? [t, n, hold] : [t, n]); }
+        else { at.set(key, k.units.length); k.units.push(opt ? [t, n, typeof opt === 'object' ? { ...opt } : opt] : [t, n]); }
       }
     }
-    if (m.up) { k.up.w = Math.min(2, k.up.w + (m.up.w | 0)); k.up.a = Math.min(2, k.up.a + (m.up.a | 0)); }
+    if (m.up) { k.up.w = Math.min(maxUp, k.up.w + (m.up.w | 0)); k.up.a = Math.min(maxUp, k.up.a + (m.up.a | 0)); }
     if (m.tune) Object.assign(k.tune, m.tune);
   }
   k.units = k.units.filter((u) => u[1] > 0);
   return k;
 }
+/** a unit entry's options carry a tag (never merged, never split: E3) */
+const tagged = (opt) => !!opt && typeof opt === 'object' && typeof opt.tag === 'string' && opt.tag !== '';
+/** the merge key of a unit entry's options: Chapter 1's 'hold' as itself, an object by its fields in sorted order */
+const optKey = (opt) => (typeof opt === 'object' ? JSON.stringify(Object.keys(opt).sort().map((f) => [f, opt[f]])) : String(opt));
 
 /** supply used by a kit at tick 0, and the cap its structures give */
 function supplyOf(kit, faction) {
@@ -190,8 +200,8 @@ function supplyOf(kit, faction) {
   return { used, cap: Math.min(MAX_SUPPLY, cap) };
 }
 
-/** 4.4: append supply structures until the cap is at least 6 above the starting supply */
-function supplyRule(mods, seat, faction) {
+/** 4.4: append supply structures until the cap is at least 6 above the starting supply (exported for Chapter 2) */
+export function supplyRule(mods, seat, faction) {
   const k = reduce(mods, seat);
   let { used, cap } = supplyOf(k, faction);
   const t = FACTIONS[faction].supply;
@@ -200,11 +210,13 @@ function supplyRule(mods, seat, faction) {
   if (add.length) mods.push({ seat, src: 'supply', label: 'supply for the starting units', pre: add });
 }
 
-/** a scenario unit list with no entry above createGame's per-entry clamp of 32 */
-function unitEntries(units) {
+/** a scenario unit list with no entry above createGame's per-entry clamp of 32 (exported for Chapter 2). A tagged
+ *  entry (E3) is never split: it keeps its count (the sim places at most 32 of one entry). */
+export function unitEntries(units) {
   const out = [];
-  for (const [t, n, hold] of units) {
-    for (let left = n; left > 0; left -= 32) out.push(hold ? [t, Math.min(32, left), hold] : [t, Math.min(32, left)]);
+  for (const [t, n, opt] of units) {
+    if (tagged(opt)) { out.push([t, n, opt]); continue; }
+    for (let left = n; left > 0; left -= 32) out.push(opt ? [t, Math.min(32, left), opt] : [t, Math.min(32, left)]);
   }
   return out;
 }
@@ -330,8 +342,8 @@ function enemyMods(state, op, X, sup, mods, hostCalled) {
   return info;
 }
 
-/** {placeholders} in a LEVEL_TEXT row */
-const fillText = (text, vars) => String(text).replace(/\{(\w+)\}/g, (m, k) => (k in vars ? String(vars[k]) : m));
+/** {placeholders} in a LEVEL_TEXT row (exported for Chapter 2) */
+export const fillText = (text, vars) => String(text).replace(/\{(\w+)\}/g, (m, k) => (k in vars ? String(vars[k]) : m));
 
 /**
  * The difficulty row of the enemy's kit (4.18): `cut` percent of its ore and flux (rounded) and of each standing unit
@@ -459,7 +471,8 @@ function assemble(state, op) {
   return { X, sup, stance, mods, sp, yours, them, ally, mapId, four, hostCalled };
 }
 
-function seatKit(mods, seat, start, isAi, withRes) {
+/** one seat of setup.scenario.seats from the modifier list (exported for Chapter 2) */
+export function seatKit(mods, seat, start, isAi, withRes) {
   const k = reduce(mods, seat);
   const kit = { start };
   if (withRes) { kit.ore = k.ore; kit.flux = k.flux; }
@@ -472,7 +485,8 @@ function seatKit(mods, seat, start, isAi, withRes) {
   return kit;
 }
 
-function cardSide(mods, seat) {
+/** one side of the target card from the modifier list (exported for Chapter 2) */
+export function cardSide(mods, seat) {
   const k = reduce(mods, seat);
   return { strength: strength(k), ore: k.ore, flux: k.flux, workers: k.workers, up: k.up, pre: k.pre, units: k.units };
 }

@@ -203,6 +203,40 @@ const FORGE = {
     b.rivets(regular(0, 0.05, 0.7, 8, 0), 0.42, 0.03);
     b.hazardWall(-0.3, 0.6, 0.83, 0.04, 0.16, 0.06);
   },
+  x_governor(b, W, H, T) {
+    // The Sink Governor (Chapter 2's objective, kit-only): the Board's lock on the Sink's valve. A great valve drum on
+    // an octagonal plinth, the Sink's trunk main running through it east to west, four hazard-striped lock clamps
+    // biting the drum, a valve wheel on top and, from its centre, the lock column and the relay mast with a violet
+    // beacon (the signature at far zoom: a round drum with a ring and a tall mast).
+    forgePad(b, W, H);
+    // the trunk main, under the plinth, with flanged collars at the pad edges
+    b.box(-1.98, 0.28, 3.96, 0.5, 0.3, GUN, { bev: 0.06, roof: STEEL });
+    for (const x of [-1.86, -1.5, 1.32, 1.68]) b.box(x, 0.22, 0.16, 0.62, 0.38, STEEL_L, { bev: 0.03 });
+    b.rivets([-1.78, 0.53, -1.42, 0.53, 1.4, 0.53, 1.76, 0.53], 0.38, 0.03);
+    // octagonal plinth
+    b.prism(regular(0, 0.05, 1.42, 8, Math.PI / 8), 0.24, CONCRETE, { bev: 0.06 });
+    b.rivets(regular(0, 0.05, 1.3, 8, 0), 0.24, 0.035);
+    // four lock clamps (back pair first, so the drum covers them; the front pair after it)
+    const clamp = (x, y) => { b.box(x - 0.2, y - 0.2, 0.4, 0.4, 0.78, b.hazardCol, { z0: 0.24, bev: 0.04, roof: tint(b.hazardCol, 0.2) }); b.box(x - 0.12, y - 0.12, 0.24, 0.24, 0.1, GUN, { z0: 1.02, bev: 0.02 }); };
+    clamp(-1.02, -0.45); clamp(1.02, -0.45);
+    // the valve drum with a team band and a darker cap
+    b.cyl(0, 0.05, 0.98, 0.72, STEEL, { z0: 0.24 });
+    b.cyl(0, 0.05, 0.995, 0.12, T, { z0: 0.5, cast: false, rim: false });
+    b.cyl(0, 0.05, 0.9, 0.08, GUN, { z0: 0.96 });
+    clamp(-1.02, 0.55); clamp(1.02, 0.55);
+    // the valve wheel: a rim on spokes over the cap
+    b.cyl(0, 0.05, 0.74, 0.06, DARK, { z0: 1.04, cast: false });
+    for (let i = 0; i < 4; i++) { const a = (i * Math.PI) / 4; b.pipe(-Math.cos(a) * 0.68, 0.05 - Math.sin(a) * 0.68, 1.12, Math.cos(a) * 0.68, 0.05 + Math.sin(a) * 0.68, 1.12, 0.05, STEEL_L); }
+    b.cyl(0, 0.05, 0.78, 0.04, b.hazardCol, { z0: 1.1, cast: false, rim: false });
+    b.cyl(0, 0.05, 0.62, 0.05, '#2b3036', { z0: 1.1, cast: false, rim: false });
+    // the lock column and the relay mast
+    b.cyl(0, 0.05, 0.26, 0.5, STEEL_L, { z0: 1.1 });
+    b.cyl(0, 0.05, 0.28, 0.08, T, { z0: 1.4, cast: false, rim: false });
+    b.pipe(0, 0.05, 1.6, 0, 0.05, 2.7, 0.06, '#9aa3ad');
+    b.pipe(-0.22, 0.05, 2.25, 0.22, 0.05, 2.25, 0.03, '#9aa3ad');
+    b.glow(0, 0.05, 2.7, 0.16, VIOLET, 0.9, true);
+    banner(b, -1.55, -1.55, 0.08, 0.7, T);
+  },
   f_crane(b, W, H, T) {
     // Crane Hall (Deep Tier): a heavy fabrication hall. A roofed shop on the west, an open assembly bay on the east
     // with a hazard-striped cradle, and over the bay a tall travelling gantry crane (the signature: two yellow
@@ -1382,6 +1416,16 @@ function live(ctx, e, T, x, y, z, color, now, zb, ang, seed) {
       const r = Math.max(1, z * (on ? 0.06 : 0.035));
       ctx.fillRect(px - r, py - r, r * 2, r * 2);
     }
+  } else if (id === 'x_governor') {
+    // the Sink Governor: the drum's flux core breathing under the wheel, and the relay beacon blinking
+    const gs = glowSprite(VIOLET);
+    const r = z * 0.7;
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.globalAlpha = pa * (0.18 + 0.12 * Math.sin(now / 700 + seed));
+    ctx.drawImage(gs, x - r, y + (0.05 - 1.1 * K) * z - r, r * 2, r * 2);
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.globalAlpha = pa;
+    blink(ctx, x, y + (0.05 - 2.7 * K) * z, z, now, seed, VIOLET);
   } else if (id === 'f_supply' || id === 'f_airstrip' || id === 'f_extract') {
     // nothing extra
   } else if (T.faction === 'thorn') {

@@ -2,8 +2,8 @@
 // and bad data (unknown version, corrupt JSON, a refused write) never throws.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createStore, memoryStorage, browserStorage, migrate, KEYS, PROFILE_DEFAULTS } from '../src/campaign/store.js';
-import { newCampaign, finishTutorial, legalOps, launch, applyResult, enemyPhase, reportFor } from '../src/campaign/rules.js';
+import { createStore, memoryStorage, browserStorage, migrate, KEYS, PROFILE_DEFAULTS, recordLegacy, touchChapter, validLegacy1 } from '../src/campaign/store.js';
+import { newCampaign, finishTutorial, legalOps, launch, applyResult, enemyPhase, reportFor, applyFree, legacyOf } from '../src/campaign/rules.js';
 
 /** a campaign a few turns in, with a strike pending and a battle in progress */
 function midCampaign() {
@@ -169,4 +169,102 @@ test('browserStorage adapts a localStorage-like object', () => {
   store.save(s);
   assert.deepEqual(store.load(), s);
   assert.ok(m.has('rift.campaign.v1'));
+});
+
+// ---------------------------------------------------------------- Chapter 2 step C0 (docs/CHAPTER2.md 11.2, 11.4)
+
+/** a finished campaign: the decision taken (relay shut, so The Watch) */
+function finished(seed = 4242, ending = 'watch') {
+  let s = finishTutorial(newCampaign(seed, { level: 'standard' })).state;
+  s = { ...s, phase: 'decision', relay: 'shut', favour: 1, reserves: 2, tech: { w: 1, a: 0 }, flags: { ...s.flags, wren: 'saved' }, record: { ...s.record, finalTurn: 11, battles: 9 } };
+  return applyFree(s, { a: 'decide', ending }).state;
+}
+
+test('C0: Chapter 1\'s store is byte-identical by default; a second chapter keeps its own keys and resets only them', () => {
+  const io = memoryStorage();
+  const one = createStore(io);
+  assert.equal(one.chapter, 1);
+  const s = newCampaign(31);
+  one.save(s);
+  assert.equal(io.dump()[KEYS.campaign], JSON.stringify({ ...s, v: 2 }), 'the save text as before');
+  // a stand-in Chapter 2 (its real save format arrives in C2)
+  const ch2 = { id: 2, keys: { campaign: 'rift.campaign2.v1', battle: 'rift.campaign2.battle.v1' }, version: 1,
+    migrate: (raw) => (raw && raw.v === 1 && raw.chapter === 2 ? raw : null), newCampaign: (seed) => ({ chapter: 2, seed, turn: 0 }) };
+  const two = createStore(io, ch2);
+  assert.equal(two.load(), null);
+  assert.equal(two.loadOrNew(7).fresh, true);
+  two.save({ chapter: 2, seed: 7, turn: 3 });
+  two.saveBattle({ setup: { seed: 1 }, log: [], ticks: 20 });
+  one.saveBattle({ setup: { seed: 2 }, log: [], ticks: 40 });
+  assert.deepEqual(two.load(), { chapter: 2, seed: 7, turn: 3, v: 1 });
+  assert.deepEqual(one.load(), s, 'both chapters in progress at once');
+  assert.equal(one.loadBattle().ticks, 40);
+  assert.equal(two.loadBattle().ticks, 20);
+  // resetting one chapter keeps the other's campaign and battle, and the shared profile
+  one.saveProfile({ tips: ['idle'] });
+  two.reset();
+  assert.equal(two.load(), null);
+  assert.equal(two.loadBattle(), null);
+  assert.deepEqual(one.load(), s);
+  assert.equal(one.loadBattle().ticks, 40);
+  one.reset();
+  assert.equal(one.load(), null);
+  assert.deepEqual(two.loadProfile().tips, ['idle'], 'the profile is shared and stays');
+});
+
+test('C0: legacyOf reads every knob of a finished campaign, and nothing before the end', () => {
+  assert.equal(legacyOf(newCampaign(1)), null);
+  const done = finished(4242, 'watch');
+  assert.deepEqual(legacyOf(done), {
+    ending: 'watch', stance: 'neutral', chime: false, relay: 'shut', wren: 'saved', favour: 1, reserves: 2,
+    tech: { w: 1, a: 0 }, medal: legacyOf(done).medal, level: 'standard', seed: 4242, source: 'played',
+  });
+  assert.ok(['gold', 'silver', 'bronze'].includes(legacyOf(done).medal));
+  assert.ok(validLegacy1(legacyOf(done)));
+  // Chime Deep counts only under the War stance; a relay never reached is 'never'; besieged Wren stays 'besieged'
+  const war = { ...done, accord: { ...done.accord, stance: 'war' }, relay: null, flags: { ...done.flags, wren: 'besieged', ending: 'well' }, sys: { ...done.sys, chime: { ...done.sys.chime, owner: 'P' } } };
+  assert.deepEqual([legacyOf(war).chime, legacyOf(war).relay, legacyOf(war).wren, legacyOf(war).ending], [true, 'never', 'besieged', 'well']);
+  assert.equal(legacyOf({ ...war, accord: { ...war.accord, stance: 'neutral' } }).chime, false);
+  for (const bad of [null, {}, { ...legacyOf(done), ending: 'other' }, { ...legacyOf(done), tech: { w: 3, a: 0 } }, { ...legacyOf(done), seed: 1.5 }]) assert.equal(validLegacy1(bad), false);
+});
+
+test('C0: the legacy is written once (decision, before a reset, backfill), and unknown profile fields are kept', () => {
+  const io = memoryStorage();
+  const store = createStore(io);
+  store.saveProfile({ tips: ['supply'], futureField: { x: 1 } });
+  const done = finished(99, 'watch');
+  store.save(done);
+  assert.equal(recordLegacy(store, done), true, 'first write');
+  const text = io.dump()[KEYS.profile];
+  assert.equal(recordLegacy(store, done), false, 'the same record is not written again');
+  assert.equal(recordLegacy(store, store.load()), false, 'nor by the backfill of the loaded save');
+  assert.equal(io.dump()[KEYS.profile], text);
+  const p = store.loadProfile();
+  assert.deepEqual(p.legacy, { c1: legacyOf(done), c2: null });
+  assert.deepEqual(p.futureField, { x: 1 }, 'unknown fields kept');
+  assert.deepEqual(p.tips, ['supply']);
+  // a later finished run replaces it; an unfinished campaign writes nothing
+  const other = finished(100, 'well');
+  assert.equal(recordLegacy(store, other), true);
+  assert.equal(store.loadProfile().legacy.c1.seed, 100);
+  assert.equal(recordLegacy(store, newCampaign(5)), false);
+  // Chapter 2's record is left alone
+  store.saveProfile({ ...store.loadProfile(), legacy: { c1: store.loadProfile().legacy.c1, c2: { ending: 'measure' } } });
+  recordLegacy(store, finished(101, 'watch'));
+  assert.deepEqual(store.loadProfile().legacy.c2, { ending: 'measure' });
+});
+
+test('C0: a profile from before Chapter 2 loads as before; bad legacy and lastChapter values are dropped', () => {
+  const store = (p) => createStore(memoryStorage({ [KEYS.profile]: JSON.stringify({ v: 1, tips: [], tutorialDone: true, comms: 'all', ...p }) }));
+  assert.equal('legacy' in store({}).loadProfile(), false);
+  assert.equal('lastChapter' in store({}).loadProfile(), false);
+  assert.deepEqual(store({ legacy: { c1: { ending: 'nope' }, c2: 5 } }).loadProfile().legacy, { c1: null, c2: null });
+  assert.deepEqual(store({ legacy: 'x' }).loadProfile().legacy, { c1: null, c2: null });
+  assert.equal(store({ lastChapter: 2 }).loadProfile().lastChapter, 2);
+  assert.equal('lastChapter' in store({ lastChapter: 7 }).loadProfile(), false);
+  const s = createStore(memoryStorage());
+  assert.equal(touchChapter(s, 1), true);
+  assert.equal(touchChapter(s, 1), false, 'written only when it changes');
+  assert.equal(s.loadProfile().lastChapter, 1);
+  assert.equal(touchChapter(s, 3), false);
 });
