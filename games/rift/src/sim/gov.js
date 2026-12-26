@@ -63,7 +63,7 @@
 import { TILE, TPS, isqrt, dist2, sec, tiles, scaleTo, makeRng } from './math.js';
 import { TYPES, FACTIONS, MAX_SUPPLY, UPGRADES, hasTech, sightOf, upgradeTier, upgradeTypes } from './data.js';
 import { baseContext, moneyView, GOV_AI, ambushMark } from './ai.js';
-import { hiddenFrom, ambushAt } from './veil.js';
+import { hiddenFrom, ambushAt, veilEver } from './veil.js';
 
 // var without an initializer: a page that loads gov.js first (rooms.js, vision.js) loads game.js through ai.js, and
 // game.js calls bindGov before this module's body has run (a let would still be in its temporal dead zone)
@@ -1335,7 +1335,7 @@ function think(game, pl, b, P) {
     if (thr.inArea) g.hit = game.tick;
     // ambushed by a unit lying low (H1, docs/AUTOMATION.md 4.5): a support caster first in the base's next production
     // (ai.js trainArmy reads the memory) and the second tower at once (g.hit), paid from base funds
-    if (game.tech === 'deep') {
+    if (game.tech === 'deep' && veilEver(game)) { // (nothing ever lay low: no check at all)
       const u = ambushAt(game, seat, B.army.concat(B.workers, B.bld, [b]));
       if (u) { g.hit = game.tick; ambushMark(g.mem, game, u); }
     }

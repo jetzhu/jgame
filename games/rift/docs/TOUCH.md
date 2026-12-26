@@ -697,13 +697,17 @@ and the card share it.
 - **Lie low (H1, `AUTOMATION.md` 4.4, Deep Tier):** an enemy lying low that your team does not detect cannot be
   picked or held (`isVisibleEnt` asks `seenBy`). Where it stands in a tile you see, its faint shimmer answers a hold
   (`holdAsAt` returns `inspect` over a shimmer, `pickShimmer`, at least 22 px round it) with the **shimmer card**
-  (`#inspect`, kind `shimmer`): "Lying low. Towers, main buildings and support casters reveal it." and "Anything of
+  (`#inspect`, kind `shimmer`): "Lying low. Towers, main buildings, Fitters, Grafters and Cantors reveal it." and "Anything of
   yours within 3 tiles reveals it too, and it shows itself when it fires." It names no entity (no id is kept, so the
   card's refresh and the range ring skip it) and hides 1.5 s after release like the info card. The mouse gets the same
-  card while the cursor is over a shimmer. With units of yours selected, a tap on a shimmer is a tap on the ground (a move; `smart` on a hidden id is
-  a move in the sim too); with none, the tap opens the same card. Lie low itself is the existing **Hold** button (44 px); its hold tooltip adds the Lie low
-  line in a Deep Tier game when a selected unit can lie low. Your own unit lying low says "Lying low: hidden until it
-  moves, fires or casts" on its card and hold card.
+  card while the cursor is over a shimmer. With units of yours selected, a tap on a shimmer **attack-moves** them to that
+  point (`commandAt` with `shim`; the same for a right click, whose cursor turns to the attack cross over a shimmer; no
+  id is sent, and Confirm orders names it "Attack"), so they fire as soon as the hidden units show; a plain move walked
+  them into the ambush (H1 review). With none, the tap opens the same card. Lie low itself is the existing **Hold** button (44 px); its hold tooltip adds the Lie low
+  line in a Deep Tier game when a selected unit can lie low, naming the selection's own types. Your own unit lying low
+  says "Lying low: hidden until it moves, fires, casts or is hit" on its card and hold card. The one-time tip has no
+  map point, so a phone's one-lane strip shows it (a message with a point goes to the Alert dot there). An enemy's info
+  card closes when that enemy goes into hiding.
 
 ### 4.4 Selection panel, info strip, tap hint and the top bar
 

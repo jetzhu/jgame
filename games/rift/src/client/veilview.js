@@ -10,8 +10,12 @@ export { seenBy, lyingLow, LIE, VEIL };
 
 /** the hover (mouse) and hold (touch) text of an enemy shimmer: a hidden enemy in a tile the seat sees */
 export const SHIMMER_TITLE = 'Lying low';
-export const SHIMMER_TEXT = 'Lying low. Towers, main buildings and support casters reveal it.';
+export const SHIMMER_TEXT = 'Lying low. Towers, main buildings, Fitters, Grafters and Cantors reveal it.';
 export const SHIMMER_MORE = 'Anything of yours within 3 tiles reveals it too, and it shows itself when it fires.';
+
+/** the reveal rule, worded the same on the card, the tip, the Hold tooltip and How to play (gameplay review H1 6) */
+export const REVEAL = 'hidden until it moves, fires, casts or is hit';
+const REVEAL_THEY = 'hidden until they move, fire, cast or are hit';
 
 /** the reveal ring's life (ms) */
 export const RING_MS = 2000;
@@ -22,7 +26,7 @@ export const RING_MS = 2000;
  */
 export function veilLine(game, e, seat) {
   if (!e.stillSince || seat < 0 || !game.players[seat] || game.players[seat].team !== game.players[e.owner].team) return '';
-  if (lyingLow(e)) return e.owner === seat ? 'Lying low: hidden until it moves, fires or casts' : 'Lying low';
+  if (lyingLow(e)) return e.owner === seat ? `Lying low: ${REVEAL}` : 'Lying low';
   const left = Math.max(1, Math.ceil((e.stillSince + VEIL.still - game.tick) / TPS));
   return `Lies low in ${left} s if it stays still`;
 }
@@ -39,16 +43,24 @@ export function detectLine(game, e) {
 
 /** the one-time tip, the first time a unit of yours lies low: "Your Riflemen on Hold are lying low: ..." */
 export function tipText(t) {
-  const n = TYPES[t] ? TYPES[t].name : 'units';
-  const plural = /man$/.test(n) ? n.replace(/man$/, 'men') : `${n}s`;
-  return `Your ${plural} on Hold are lying low: hidden until they move or fire.`;
+  return `Your ${plural(t)} on Hold are lying low: ${REVEAL_THEY}.`;
+}
+/** a type's name in the plural ("Riflemen", "Spitters") */
+function plural(t) {
+  const n = TYPES[t] ? TYPES[t].name : 'unit';
+  return /man$/.test(n) ? n.replace(/man$/, 'men') : `${n}s`;
 }
 
-/** the Hold button's tooltip line in Deep Tier games (a selection with a unit that can lie low) */
-export const HOLD_TIP = 'Riflemen, Grenadiers, Spitters, Lancers and other ranged units of 2 supply or less lie low after 5 s on Hold: hidden until they move, fire, cast or are hit.';
-/** the Hold tooltip line for the given selection, or '' (Classic, or nothing selected can lie low) */
+/** the Hold tooltip line for the given selection, or '' (Classic, or nothing selected can lie low). It names the
+ *  selection's own types that lie low (never another faction's), then the rule: "Riflemen and Fitters lie low after
+ *  5 s on Hold (ranged units with a reach of 4 tiles or more and 2 supply or less, not workers): hidden until ..." */
 export function holdTip(game, units) {
-  return game.tech === 'deep' && units.some((e) => LIE.has(e.t)) ? HOLD_TIP : '';
+  if (game.tech !== 'deep') return '';
+  const ts = [...new Set(units.filter((e) => LIE.has(e.t)).map((e) => e.t))];
+  if (!ts.length) return '';
+  const ns = ts.map(plural);
+  const list = ns.length === 1 ? ns[0] : `${ns.slice(0, -1).join(', ')} and ${ns[ns.length - 1]}`;
+  return `${list} lie low after 5 s on Hold (ranged units with a reach of 4 tiles or more and 2 supply or less, not workers): ${REVEAL_THEY}.`;
 }
 
 /** the tip flag, saved in rift.veil.v1 ({ tip }) */

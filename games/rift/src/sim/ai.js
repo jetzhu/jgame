@@ -20,7 +20,7 @@ import { nearestWalkable, walkAt, lineWalkable } from './path.js';
 // game.js imports this module; these bindings are only used inside functions (ESM cycle is safe).
 import { canPlace, findPlacement, entity, gap, CELL, trainBlock, canResearch } from './game.js';
 import { castBlock, pendingCast, affects, anchorThreats, PACK_AFTER } from './abilities.js';
-import { hiddenFrom, ambushAt, VEIL } from './veil.js';
+import { hiddenFrom, ambushAt, veilEver, VEIL } from './veil.js';
 
 // Ticks between two think() calls, by level (a seat's ai.lv.period, which a campaign may tune, wins).
 export const AI_PERIOD = { easy: 30, normal: 10, hard: 10 };
@@ -276,6 +276,7 @@ export function think(game, seat, ai, issue) {
  */
 function ambush(ctx) {
   const { game, seat, m, S } = ctx;
+  if (!veilEver(game)) return; // nothing ever lay low in this game: no check (engine review H1 7)
   const u = ambushAt(game, seat, S.army.concat(S.workers, S.mine));
   if (!u) return;
   m.amb = game.tick + VEIL.react; m.ax = u.x; m.ay = u.y; m.hunt = 1;

@@ -7,7 +7,7 @@ import { getMap } from './maps.js';
 import { makePather, seatView, walkTile, walkAt, stepWalkable, setRect, nearestWalkable, getField, fieldDist, steerPoint, lineWalkable, INF } from './path.js';
 import { think as aiThink, newAi, AI_PERIOD } from './ai.js';
 import { bindAuto, patrolCmd, guardCmd, patrolStep, guardStep, autoRepairStop, sweepRoutes, hashRoutes, dropAuto, idleRepair } from './auto.js';
-import { bindVeil, veilHold, veilStep, veilAct, hiddenFrom } from './veil.js';
+import { bindVeil, veilHold, veilStep, veilAct, veilRelease, hiddenFrom, hiddenTo } from './veil.js';
 import { bindGov, autoCmd, fundCmd, prefCmd, untagFor, rallyByYou, runGovernors, clampAll, credit, govPlaceOk, govPlaced, govSpawned, govUnit, govCancel, govUntag, govLost, govHubDone, govOff, govRepairPay, backToWork, isGov, AUTO_SETTINGS, autoOrderStat } from './gov.js';
 
 export const CELL = 4 * TILE; // spatial hash cell (ai.js reads the hash too)
@@ -667,6 +667,7 @@ function applyCommandUnsafe(game, seat, c, source) {
     } else if (c.t === 'human' && Number.isInteger(c.seat) && game.players[c.seat] && game.players[c.seat].ai) {
       // the owner of a covered seat is back: the computer lets go (its units keep their current orders)
       game.players[c.seat].ai = null;
+      veilRelease(game, c.seat); // its units still on the player's Hold may lie low again (H1)
       game.events.push({ k: 'aiRelease', owner: c.seat });
     } else if (c.t === 'spawn') systemSpawn(game, c);
     else if (c.t === 'grant') systemGrant(game, c);
@@ -854,7 +855,8 @@ function applyCommandUnsafe(game, seat, c, source) {
     case 'rally': {
       const x = pt(game, c.x, W), y = pt(game, c.y, H);
       if (x === null || y === null) return;
-      const tgt = isId(c.target) ? entity(game, c.target) : null;
+      let tgt = isId(c.target) ? entity(game, c.target) : null;
+      if (tgt && hiddenTo(game, tgt, seat)) tgt = null; // an enemy lying low is no rally target, as in smart (H1)
       for (const b of ownBuildings(game, seat, c.ids)) if (TYPES[b.t].trains.length) b.rally = { x, y, target: tgt ? tgt.id : 0 };
       if (game.govN && source === 'you') rallyByYou(game, seat, c); // your rally on a governed hub wins (5.4)
       return;
@@ -1039,8 +1041,8 @@ function smart(game, seat, c, q) {
   const x = pt(game, c.x, W), y = pt(game, c.y, H);
   let tgt = isId(c.target) ? entity(game, c.target) : null;
   // a unit lying low that the seat's team does not detect is no target (a modified client can send any id; H1): the
-  // command is taken as one on the ground under it
-  if (tgt && tgt.veil && hiddenFrom(tgt, seat)) tgt = null;
+  // command is taken as one on the ground under it. Own and allied units lying low stay targets (hiddenTo).
+  if (tgt && hiddenTo(game, tgt, seat)) tgt = null;
   // structures selected: set rally
   const bs = ownBuildings(game, seat, c.ids);
   if (bs.length && x !== null && y !== null) {
@@ -1733,7 +1735,8 @@ function rallyUnit(game, b, u) {
     if (!r || game.players[u.owner].autoW) { autoGather(game, u); if (!r || u.orders.length) return; }
   }
   if (r) {
-    const tgt = r.target ? entity(game, r.target) : null;
+    let tgt = r.target ? entity(game, r.target) : null;
+    if (tgt && hiddenTo(game, tgt, u.owner)) tgt = null; // an enemy that lay low since the rally was set: the spot (H1)
     const x = tgt ? tgt.x : r.x, y = tgt ? tgt.y : r.y;
     u.orders.push({ k: TYPES[u.t].weapon && !isWorker(u) ? 'amove' : 'move', x, y, gid: ++game.gid, n: 1 });
   }
@@ -1865,7 +1868,9 @@ function deployedOrder(game, e, o) {
     }
     case 'attack': {
       const t = entity(game, o.target);
-      if (!t) { nextOrder(e); return true; }
+      // gone, or lying low and not detected (H1): the order ends, and the deployed unit stays as it is (it would pack
+      // for a target neither form can see, and unfold again: engine review H1 1)
+      if (!t || (t.veil && hiddenFrom(t, e.owner))) { nextOrder(e); return true; }
       // in reach of the deployed weapon: fire from here; a target only the other form can hit (a ground unit for an
       // anchored Jackrig) or one out of reach: pack first, then the attack (a flyer out of reach: the mobile form walks
       // into reach and anchors again, updateUnit)
@@ -1899,6 +1904,7 @@ function deployedOrder(game, e, o) {
 function formHits(e, t) {
   const w = TYPES[e.T.mode.to].weapon;
   if (!w || t.dead || t.owner < 0) return false;
+  if (t.veil && hiddenFrom(t, e.owner)) return false; // lying low and not detected: no form can hit it (H1)
   const T = TYPES[t.t];
   return !(w.nobld && T.kind === 'building') && (T.air ? !!w.air : !!w.ground);
 }

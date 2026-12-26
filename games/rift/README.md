@@ -70,8 +70,9 @@ units of 2 supply or less hide after 5 s on Hold, until they move, fire, cast or
 Every faction detects them the same way: anything within 3 tiles, main buildings within 8, towers within 9, and the
 support casters' detector auras within 8 (Survey Lamp, Scent Fronds, True Pitch). Your hidden units show at half
 strength with a mark; an enemy one is a faint shimmer you can point at (or hold on touch) to read what reveals it.
-Computer players never lie low; Normal and Hard answer an ambush with a support caster and a tower. *Changelog
-(milestone H1):* new.
+A right click or tap on a shimmer attack-moves your selected units there. Computer players never lie low; Normal and
+Hard answer an ambush (hidden units opening fire on them) with a support caster and a tower. *Changelog (milestone
+H1):* new.
 
 **Patrol and Guard** (both tech settings, every faction): select units, press **P** (or the Patrol button; on touch,
 tap it) and click a point; hold Shift (Queue on touch) to add up to 8 points. Patrols walk back and forth or round a

@@ -1958,6 +1958,20 @@ host that is several hours per run. Budget 2-4 runs per content milestone.
   Jackrig's anchor check, the Shed Thorns trigger and the heal effects to the sites that respect hiding, a Full-base
   ambush test and the full e2e run (76 steps); every gate above re-run on the final code with the same results
   (`npm test` 938 of 938).
+- **H1 review fixes (2026-12-25, `BALANCE.md` 19.1, `TEST_PLAN.md` "H1 review fixes").** Two reviews of `21eb228`.
+  Sim: a Heliostat ordered onto a unit that then lies low no longer folds and unfolds forever (`formHits` and the
+  deployed attack check hiding; the order ends); `smart` and `rally` filter only enemies lying low (`hiddenTo`: own and
+  allied units lying low stay rally targets) and a rally never follows a hidden enemy; units still on the player's
+  Hold lie low again after a computer that covered the seat lets go; moving out of hiding is no ambush for the
+  computer (only firing, casting or a hit count); the ambush check is skipped in games where nothing was ever
+  tracked; the per-tick detector list reads a per-type table. Client: the one-time tip shows on phones (it had a map
+  point, which a phone's strip leaves to the Alert dot) and no longer waits for a frame with events; a right click or
+  tap on a shimmer attack-moves (a move walked the units into the ambush); an enemy's info card closes when it hides;
+  the reveal ring also after a move out; one reveal phrase, the Hold tooltip per selection, the shimmer text naming
+  Fitters, Grafters and Cantors, the Scent Fronds text. The Lie low lab now plays each game hiding and control and
+  can fail (`--push`, `--army`, `--bait`): 72/72 in each variant, hiding never decides a game. Gates: Classic and
+  every computer-only Deep Tier hash identical to `3666fdd`, Chapter 1 and `campaignsim odds` identical, raid and Full
+  labs as before, stress with units on Hold +8 % (gate 15 %), shots within noise, `npm test` 942 of 942.
 - **The Deep Tier plan is complete apart from Chapter 2** of the campaign (`docs/CHAPTER2.md`, which replaces M8).
   Optional later work stays in the last row of the table and `BACKLOG.md`.
 

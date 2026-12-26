@@ -1289,6 +1289,46 @@ H1, `BALANCE.md` 19). Recorded before the first change on `3666fdd` and compared
   before. Stress and `npm run shots` were not re-run (two integer checks on scans that test `veil` first; no
   render change).
 
+**H1 review fixes (2026-12-25)** (`ADVANCED.md` 11.3 H1, `AUTOMATION.md` C1 row deviation (10), `BALANCE.md` 19.1),
+on the final code. Each finding was reproduced first (the reviewers' scripts, or a test that fails on `21eb228`).
+
+- **Sim fixes:** a Heliostat ordered onto a unit that then lies low folded and unfolded forever (44 switches in 40 s):
+  `formHits` and the deployed form's attack now check hiding, and the order ends. `smart` and `rally` treated your own
+  and allied units lying low as hidden (seen bits exist only for enemy teams): the new `hiddenTo` checks enemies
+  first; a `rally` naming a hidden enemy is taken as a spot, and new units walk to the spot when the enemy a rally
+  followed has hidden since. A seat a computer covered and gave back: its units still on the player's Hold start
+  lying low again (`veilRelease`). Moving out of hiding no longer sets `unveilUntil`, so an army that lay low and then
+  attacks in the open is no ambush for Normal, Hard, Defend or Full. The ambush check is skipped while nothing was
+  ever tracked (`veilEver`), and the per-tick detector list reads a per-type table (stress below).
+- **Client fixes:** the one-time tip has no map point (a phone's one-lane strip sent it to the Alert dot and showed
+  nothing, while the flag was saved) and is looked at twice a second from the frame loop (it waited for a frame with
+  events); a right click or tap on a shimmer with units selected attack-moves them there (a plain move walked them
+  into the ambush: 3 Riflemen died with 2 shots against 22 shots for an attack-move); the attack cursor over a
+  shimmer; an enemy's info card closes when the enemy hides; the reveal ring also for a unit that came out by moving;
+  one reveal phrase ("hidden until it moves, fires, casts or is hit") on the card, tip, Hold tooltip and How to play;
+  the Hold tooltip names the selection's own types and the 4-tile reach rule; the shimmer text names Fitters,
+  Grafters and Cantors; the Scent Fronds text drops "also while it lies low itself" (a Grafter never lies low).
+- **New tests** (`veil.test.js` 25, `veilview.test.js` 5): an attack order whose target hides, for a Heliostat in
+  both forms; smart and rally onto own and allied units lying low and a rally onto a hidden enemy, also through
+  `rallyUnit`; a seat given back after a cover (and nothing in Classic); an army that lay low and attacks in the open
+  sets no ambush memory (`veilEver` false before any Hold); the Hold tooltip per selection; the lab slice with a
+  pushing army, hiding against control. The four sim cases fail on `21eb228`. **`npm test` 942 of 942.**
+- **e2e:** the mouse step checks that a right click on a shimmer sends an attack-move (and the attack cursor); the
+  phone and iPad steps check the one-time tip, a tap on a shimmer with units selected (an attack-move), and that an
+  enemy's info card closes when it hides (the tip and card checks fail without their fixes).
+- **Gates:** Classic `aimatch --hash` (Normal and Hard, six maps, seeds 1-4; Easy vs Hard; the 8-player game), the 26
+  Chapter 1 battles, `campaignsim odds` and the 288 computer-only Deep Tier games are byte-identical to `3666fdd`.
+  `lielab.mjs` now plays each game hiding and control from the same seed and fails a pairing when hiding loses a game
+  the control did not; 72/72 for pickets only, `--push 270` and `--push 270 --army 70` (`BALANCE.md` 19.1), and
+  `--bait` reported. Raid lab 625 of 648 and the Full labs (cap, fair, abuse vs Hard and Normal, never) line for
+  line as before (only the elapsed seconds differ).
+- **Performance:** `stress.mjs --roster deep --lie 40 --no-prof --runs 7 --ticks 600` against the same with
+  `--lie-control`, 6 interleaved rounds on a quiet host (an emulator on about half a core): before the detector-table
+  change +9.6 to +15.4 % (mean +11.5 %), after it +5.1, +7.0, +8.7, +8.0, +11.6, +8.0 % (mean +8 %; 0.919-1.002
+  against 0.864-0.898 CPU ms per tick). Gate 15 %: **met.** `npm run shots` (`21eb228` and the final build, two
+  interleaved runs, scenes units, battle, far, teams-far, casters, siege, pinnacles, veil, veil-far, veil-live): all
+  within noise (veil 0.45/0.45 → 0.48/0.46, veil-live 0.63/0.78 → 0.70/0.78 ms per frame).
+
 ## Manual checklist (before a release with UI changes)
 
 1. Skirmish on each map against 1–7 computer players (on an 8-player map at phone width too: 8 short rows, teams 1–8,

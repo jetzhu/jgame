@@ -26,7 +26,9 @@ Open points from M0-M7, H1 and A1-A4:
 
 - **H1: computers never lie low** (`AUTOMATION.md` 4.5, first version, to keep balance measurement clean). Normal
   and Hard lying low (an ambush picket on the lane before an attack, a Lumen Lancer line resting its shields) is the
-  natural next step; it needs its own gate (every computer-only Deep Tier hash changes then).
+  natural next step; it needs its own gate (every computer-only Deep Tier hash changes then). Re-check then that the
+  Grafter (Thornkin's detector caster, reach 3) cannot lie low while the Fitter and Cantor can (H1 review note), and
+  draw the detection ring below first.
 - **H1: a Defend base adds its support caster only when the lab stands** (Armory, Mutation Pool, Archive): Defend
   never builds a lab, so a seat without one gets the tower at once and the caster later. The computer and a Full
   base build the lab (the computer when it is the one missing requirement, a Full base always).
@@ -35,7 +37,15 @@ Open points from M0-M7, H1 and A1-A4:
   its producer and tower inside the pickets' reach (Lumen warp-ins died while warping) and trained units one by one
   into them. The rally now moves inside the main building's detection while an ambush is remembered and the army
   walks onto the spot once it has 8 supply, but structure placement still ignores ambush points. Not a gate (no
-  player has 12 supply at 0:05); a candidate: keep new structures out of 9 tiles of a remembered ambush point.
+  player has 12 supply at 0:05); a candidate: keep new structures out of 9 tiles of a remembered ambush point. The
+  review's push variant of the lab showed the same at an expansion: Normal Thornkin on Ashen Crossing seed 2 sent a
+  worker to found its expansion under a hidden picket for 15 minutes (each one shot, the ambush renewed; its army
+  hunted once and came back), while its main base had its tower and Grafters. Not a loss (the base stood); the same
+  candidate fix covers it.
+- **H1: the computer can be baited, a little** (`lielab.mjs --bait`, review note 8: one hidden Rifleman, Spitter or
+  Lancer 30 % down the lane fires a shot every 40 s). Normal was ambushed 9 times in 36 games of 15 minutes and
+  answered all 9; its army walked out at most once per game (at most 21 tiles from home), and no bait was still lying
+  low at 15:00. No repeated pull was seen; re-measure when computers lie low (`BALANCE.md` 19.1).
 - **H1, found by the lab (older than H1): "Not enough supply" errors from the computer** after an enemy destroys a
   supply structure and its used supply passes the new cap (the worker or unit training is tried every think). It is
   harmless (refused commands) and also possible in Classic, so it was left alone to keep every hash.

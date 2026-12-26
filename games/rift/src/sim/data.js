@@ -172,7 +172,7 @@ export const ABILITIES = {
   lamp: { name: 'Survey Lamp', kind: 'passive', range: tiles(8), effect: { k: 'detect' }, who: 'self',
     desc: 'Reveals enemies lying low within 8 tiles, also while it lies low itself.' },
   fronds: { name: 'Scent Fronds', kind: 'passive', range: tiles(8), effect: { k: 'detect' }, who: 'self',
-    desc: 'Reveals enemies lying low within 8 tiles, also while it lies low itself.' },
+    desc: 'Reveals enemies lying low within 8 tiles.' }, // (the Grafter's reach is 3 tiles: it never lies low itself)
   pitch: { name: 'True Pitch', kind: 'passive', range: tiles(8), effect: { k: 'detect' }, who: 'self',
     desc: 'Reveals enemies lying low within 8 tiles, also while it lies low itself.' },
   cover: { name: 'Covering Light', kind: 'aura', range: tiles(4), effect: { k: 'cover', pct: 35 }, who: 'ownFaction',

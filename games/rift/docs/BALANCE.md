@@ -1749,3 +1749,26 @@ and 2 s, its answer 3 min).
   low. With Lumen pickets the computer lost 1.7 (Easy) and 3.5 (Normal) units per game against 1.1 and 1.9 for the
   other two factions' pickets: a lead, but within noise at 4 games per cell. Re-measure when computers lie low (`BACKLOG.md`).
 
+
+### 19.1 Review fixes (2026-12-25)
+
+No number changed. The review found that the lab could not fail (the hiding seat had no army) and that its control
+counted no losses by definition, so `lielab.mjs` now plays every game twice from the same seed, hiding and control,
+counts losses the same way in both (computer units dying within 10 tiles of a picket's spot), and fails a pairing
+when the computer loses a game hiding whose control it did not lose. `--push 270` adds an 18-supply army that holds at
+home and attack-moves onto the computer's main building at 4:30; `--army 70` sends 70 % of it, which finds the even
+fights. 72 games per variant (`--maps duel,crossing --seeds 1-2`, Easy and Normal, every pairing), hiding / control:
+
+| Variant | pass | computer won | computer lost | minutes | losses at the pickets | ambushed / answered (Normal) |
+|---|---|---|---|---|---|---|
+| pickets only | 72/72 | 67 / 66 | 0 / 0 | 8.3 / 8.3 | 1.9 / 2.2 | 36 / 33 (3 games ended first) |
+| push 270 | 72/72 | 34 / 34 | 32 / 32 | 7.3 / 7.3 | 5.4 / 5.3 | 35 / 32 |
+| push 270, army 70 % | 72/72 | 61 / 61 | 5 / 5 | 8.2 / 8.3 | 3.7 / 5.0 | 35 / 32 |
+
+Every game the computer lost (mostly Easy against the full push) it also lost in its control: hiding never decides a
+game. The pickets cost the computer no more units than the same pickets on a Hold that never hides. The counting changed with the
+review fixes: an army that lay low and then attacks in the open is no ambush any more, and the answer is checked at
+the standing main base nearest the latest ambush (the first version once looked at an expansion that had died).
+`--bait` (one picket unit 30 % down the lane firing a shot every 40 s, 36 games of 15 minutes against Normal):
+ambushed 9 times, all answered, the army walked out at most once per game (0.2 hunts per game, at most 21 tiles from
+home), and no bait was still lying low at 15:00.

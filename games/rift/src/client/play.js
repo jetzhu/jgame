@@ -885,11 +885,12 @@ export class GameUI {
   smartAt(sx, sy, shift, kind) {
     const [wx, wy] = this.toWorld(sx, sy);
     const t = this.pick(sx, sy, kind);
-    this.commandAt(Math.round(wx), Math.round(wy), t, shift, true);
+    this.commandAt(Math.round(wx), Math.round(wy), t, shift, true, !t && !!this.pickShimmer(sx, sy));
   }
 
-  /** issue an order at world point (x, y); `smart` = right click, otherwise the current mode */
-  commandAt(x, y, t, shift, smart) {
+  /** issue an order at world point (x, y); `smart` = right click, otherwise the current mode; `shim`: the point is on an
+   *  enemy shimmer (lying low, H1) */
+  commandAt(x, y, t, shift, smart, shim = false) {
     const own = this.ownSelected();
     if (!own.length) return;
     shift = shift || this.queue; // the rail's Queue acts as Shift (3.3)
@@ -897,6 +898,17 @@ export class GameUI {
     const ids = own.map((e) => e.id);
     const units = own.filter((e) => e.orders);
     const m = smart ? null : this.mode;
+    if (!m && shim && units.length) {
+      // a right click or tap on an enemy shimmer (H1): an attack-move to that point, so the units fire once contact or
+      // the hidden units' shots reveal them (a plain move walked them into the ambush; gameplay review H1 2). The sim
+      // never hears of the hidden unit: no id is sent.
+      this.send({ t: 'attack', ids: units.map((e) => e.id), x, y, q: shift });
+      const bs = own.filter((e) => !e.orders);
+      if (bs.length) this.send({ t: 'smart', ids: bs.map((e) => e.id), x, y, target: 0, q: shift }); // their rally
+      this.renderer.addEvents([{ k: 'click', x, y, color: '#ff5050', big }], () => true, this.animT ?? performance.now());
+      sfx('attack');
+      return;
+    }
     if (!m) {
       this.send({ t: 'smart', ids, x, y, target: t ? t.id : 0, q: shift });
       const enemy = t && t.owner >= 0 && t.owner !== this.seat && !this.allies.has(t.owner);
@@ -1398,7 +1410,8 @@ export class GameUI {
     const e = g.ents.find((x) => !x.dead && x.owner === this.seat && x.veil && lyingLow(x));
     if (!e) return;
     this.veilPrefs = saveVeilPrefs(storage(), { tip: true });
-    this.hud.message(`Tip: ${tipText(e.t)}`, 'info', 6500, { x: e.x, y: e.y });
+    // no map point: a phone's one-lane strip leaves a message with a point to the Alert dot (gameplay review H1 1)
+    this.hud.message(`Tip: ${tipText(e.t)}`, 'info', 6500);
   }
   /** the menu's ring settings ({ rings: 'all' | 'sel' | 'off', sight }), saved in rift.rings.v1 */
   setRingPrefs(p) {
@@ -1663,13 +1676,14 @@ export class GameUI {
     this.lastTapPick = null;
     const sel = this.selFlags();
     const intent = tapIntent(sel, t ? this.targetFlags(t, sel) : null);
-    if (intent === 'order' && this.confirmGate(sx, sy, tapLabel(sel, t ? this.targetFlags(t, sel) : null) || 'Order')) return;
+    const shim = !t && intent === 'order' && sel.units && !!this.pickShimmer(sx, sy); // an enemy shimmer: attack-move (H1)
+    if (intent === 'order' && this.confirmGate(sx, sy, shim ? 'Attack' : tapLabel(sel, t ? this.targetFlags(t, sel) : null) || 'Order')) return;
     // double tap a unit: every unit of that type on screen (a second order tap on a building stays an order)
     if (n === 2 && t && t.owner === this.seat && (TYPES[t.t].kind === 'unit' || intent === 'select')) { this.selectSameType(t); this.flashPick(t); return; }
     if (intent === 'order') {
       const [wx, wy] = this.toWorld(sx, sy);
       this.fxBig = true;
-      try { this.commandAt(Math.round(wx), Math.round(wy), t, false, true); } finally { this.fxBig = false; }
+      try { this.commandAt(Math.round(wx), Math.round(wy), t, false, true, shim); } finally { this.fxBig = false; }
       return;
     }
     if (intent !== 'select') return;
@@ -1877,6 +1891,8 @@ export class GameUI {
     // events
     const evs = this.session.drainEvents();
     if (evs.length) this.handleEvents(evs, anim);
+    // lying low (H1): the one-time tip, looked at twice a second (not only on frames with events)
+    if (g.tech === 'deep' && now - (this.lastVeilTip || 0) >= 500) { this.lastVeilTip = now; this.veilTip(); }
     if (now - this.lastVis > 180) { this.vision.update(g); this.lastVis = now; }
     if (this.story) {
       if (evs.length || now - this.lastStory >= 250) { this.lastStory = now; this.runStory(evs, anim); }
@@ -1895,15 +1911,20 @@ export class GameUI {
       this.sel = this.sel.filter((id) => !gone(id));
       this.hud.refreshCard(true);
     }
+    // ... and the info card of an enemy that went into hiding (a touch hold or tap keeps it up to 6 s: its health and
+    // statuses would stay live; engine review H1 5)
+    if (this.hud.inspectId && this.hud.inspectKind !== 'shimmer' && gone(this.hud.inspectId)) this.hud.hideInspect();
     // hover
     const mouseLive = this.mouse.in && input.last === 'mouse' && this.gest.state() === 'idle';
     if (mouseLive) {
       const h = this.pick(this.mouse.x, this.mouse.y);
       this.hover = h ? h.id : this.pickMemory(this.mouse.x, this.mouse.y);
       // the shimmer of an enemy lying low under the cursor (H1): its text on the info card beside the cursor
-      if (!h && !this.mode && this.renderer.shimmer && this.renderer.shimmer.length && this.pickShimmer(this.mouse.x, this.mouse.y)) this.hud.inspectShimmer(this.mouse.x + 0, this.mouse.y, false);
+      const shim = !h && !this.mode && this.renderer.shimmer && this.renderer.shimmer.length && this.pickShimmer(this.mouse.x, this.mouse.y);
+      if (shim) this.hud.inspectShimmer(this.mouse.x + 0, this.mouse.y, false);
       else this.hud.unshimmer();
-      if (!this.mode) this.canvas.style.cursor = this.hoverCursor(h);
+      // (a right click on a shimmer attack-moves there: the attack cursor)
+      if (!this.mode) this.canvas.style.cursor = shim ? (this.ownSelected().some((e) => e.orders) ? 'crosshair' : '') : this.hoverCursor(h);
       else if (this.mode.k === 'patrol') {
         const guard = patrolPoint(this.mode.pts, this.keys.has('Shift') || this.queue, this.wardable(h, this.ownSelected().filter((e) => e.orders))) === 'guard';
         const cur = patrolCursor(guard ? 'guard' : 'route');
@@ -2087,7 +2108,6 @@ export class GameUI {
     const g = this.game;
     const seat = this.seat;
     const visible = (x, y) => this.spectator || this.vision.visibleAt(x, y);
-    if (g.tech === 'deep' && g.tick % 10 === 0) this.veilTip(); // lying low (H1): the one-time tip
     // lying low (H1): an automatic heal (Weld, Refrain) from or onto an enemy hidden from this seat draws nothing
     if (g.tech === 'deep' && !this.spectator) evs = veilEvents(g, seat, evs);
     // the worker alert (docs/ADVANCED.md 8.4, Deep Tier M6): an enemy marker or bramble zone over own workers, once per

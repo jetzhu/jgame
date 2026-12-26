@@ -24,7 +24,7 @@ test('the card lines: counting down, lying low (own and ally), nothing for an en
   assert.match(veilLine(g, r, 0), /^Lies low in [1-5] s if it stays still$/);
   run(g, VEIL.still + VEIL.every + 1);
   assert.ok(r.veil);
-  assert.equal(veilLine(g, r, 0), 'Lying low: hidden until it moves, fires or casts');
+  assert.equal(veilLine(g, r, 0), 'Lying low: hidden until it moves, fires, casts or is hit');
   assert.equal(veilLine(g, r, 2), 'Lying low', 'an ally');
   assert.equal(veilLine(g, r, 1), '', 'an enemy sees nothing');
   assert.equal(veilLine(g, r, -1), '', 'a spectator');
@@ -41,15 +41,18 @@ test('the card lines: counting down, lying low (own and ally), nothing for an en
 });
 
 test('the tip, the Hold tooltip line and the shimmer text', () => {
-  assert.equal(tipText('f_rifle'), 'Your Riflemen on Hold are lying low: hidden until they move or fire.');
-  assert.equal(tipText('t_spitter'), 'Your Spitters on Hold are lying low: hidden until they move or fire.');
-  assert.equal(tipText('l_lancer'), 'Your Lancers on Hold are lying low: hidden until they move or fire.');
+  assert.equal(tipText('f_rifle'), 'Your Riflemen on Hold are lying low: hidden until they move, fire, cast or are hit.');
+  assert.equal(tipText('t_spitter'), 'Your Spitters on Hold are lying low: hidden until they move, fire, cast or are hit.');
+  assert.equal(tipText('l_lancer'), 'Your Lancers on Hold are lying low: hidden until they move, fire, cast or are hit.');
   const g = game(), c = game('classic');
   const r = _test.spawnUnit(g, 'f_rifle', 0, 30 * TILE, 30 * TILE), w = _test.spawnUnit(g, 'f_walker', 0, 31 * TILE, 30 * TILE);
-  assert.match(holdTip(g, [w, r]), /lie low after 5 s on Hold/);
+  assert.match(holdTip(g, [w, r]), /^Riflemen lie low after 5 s on Hold \(ranged units with a reach of 4 tiles or more and 2 supply or less, not workers\): hidden until they move, fire, cast or are hit\.$/);
+  const f = _test.spawnUnit(g, 'f_fitter', 0, 32 * TILE, 30 * TILE), r2 = _test.spawnUnit(g, 'f_rifle', 0, 33 * TILE, 30 * TILE), gr = _test.spawnUnit(g, 'f_gren', 0, 34 * TILE, 30 * TILE);
+  assert.match(holdTip(g, [r, f, r2, gr]), /^Riflemen, Fitters and Grenadiers lie low/, 'the selection\'s own types, each once');
+  assert.doesNotMatch(holdTip(g, [r]), /Spitter|Lancer/, 'never another faction\'s units');
   assert.equal(holdTip(g, [w]), '', 'nothing selected can lie low');
   assert.equal(holdTip(c, [r]), '', 'Classic');
-  assert.equal(SHIMMER_TEXT, 'Lying low. Towers, main buildings and support casters reveal it.');
+  assert.equal(SHIMMER_TEXT, 'Lying low. Towers, main buildings, Fitters, Grafters and Cantors reveal it.');
   for (let t = 0; t < 5000; t += 137) { const a = shimmerAlpha(7, t); assert.ok(a >= 0.15 && a <= 0.37); }
 });
 

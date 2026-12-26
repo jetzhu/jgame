@@ -1629,15 +1629,18 @@ await step('lie low by keyboard and mouse (AUTOMATION.md 4.4): H on two Riflemen
     await mouse('mouseMoved', p[0], p[1]);
     await waitFor(`(() => { const b = document.getElementById('inspect'); return !b.hidden && b.dataset.kind === 'shimmer'; })()`, 2000, 'the shimmer card on hover');
     const said = await inspectSays();
-    if (!/Towers, main buildings and support casters reveal it/.test(said[1])) throw new Error(`shimmer text ${JSON.stringify(said)}`);
+    if (!/Towers, main buildings, Fitters, Grafters and Cantors reveal it/.test(said[1])) throw new Error(`shimmer text ${JSON.stringify(said)}`);
     await shot('veil-mouse-shimmer');
     await mouse('mouseMoved', 200, 200);
     await waitFor(`document.getElementById('inspect').hidden`, 2000, 'the card hides off the shimmer');
-    // a right click on it is a move, not an attack
+    // a right click on it is an attack-move to that point (never naming the hidden unit); the cursor shows the attack
     await js(`window.__sent = []; const s0 = ${S}.session.send.bind(${S}.session); ${S}.session.send = (c) => { window.__sent.push(c); s0(c); }`);
     await key('s');
+    await mouse('mouseMoved', p[0], p[1]);
+    await waitFor(`${UI}.canvas.style.cursor === 'crosshair'`, 2000, 'the attack cursor over the shimmer');
     await mouse('mousePressed', p[0], p[1], 'right'); await mouse('mouseReleased', p[0], p[1], 'right');
-    await waitFor(`window.__sent.some(c => c.t === 'smart' || c.t === 'move')`, 2000, 'a right click sends an order');
+    await waitFor(`window.__sent.some(c => c.t === 'attack' && Number.isInteger(c.x) && !c.target)`, 2000, 'a right click on a shimmer sends an attack-move');
+    if (await js(`window.__sent.some(c => c.t === 'smart' || c.t === 'move')`)) throw new Error('a right click on a shimmer sent a move');
     if (await js(`window.__sent.some(c => c.target && ${JSON.stringify(set.es)}.includes(c.target))`)) throw new Error('an order named the hidden enemy');
   } finally {
     await js('window.__rift && window.__rift.S.ui && document.getElementById("menuQuit").click()').catch(() => {});
@@ -1654,6 +1657,9 @@ async function veilTouchRun(width, height, name) {
     await tapEl('#card .cmd[data-i="2"]');
     await waitFor(`window.__sent.some(c => c.t === 'hold')`, 2000, 'a tap on Hold sends it');
     await waitFor(veilJS(set.rs), 9000, 'both Riflemen lie low');
+    // the one-time tip shows on a touch screen too (a phone's strip, a tablet's alerts; gameplay review H1 1)
+    await waitFor(`[...document.querySelectorAll('#alerts .alert'), document.querySelector('#stripMsg span')].some(a => a && /Riflemen on Hold are lying low/.test(a.textContent))`, 3000, 'the one-time tip');
+    if ((await js(`localStorage.getItem('rift.veil.v1')`)) !== '{"tip":true}') throw new Error('the tip flag is not saved');
     await waitFor(`/Lying low: hidden until it moves/.test(${U}.hud.panelHTML([${U}.session.game.byId.get(${set.rs[0]})]))`, 3000, 'the card line');
     await waitFor(`${U}.renderer.shimmer && ${U}.renderer.shimmer.length === 2`, 3000, 'two shimmers drawn');
     await shot(`veil-touch-own-${name}`);
@@ -1665,7 +1671,7 @@ async function veilTouchRun(width, height, name) {
     await shot(`veil-touch-shimmer-${name}`);
     await touch('touchEnd', []);
     await sleep(200);
-    if (!/Towers, main buildings and support casters reveal it/.test(said[1])) throw new Error(`shimmer text ${JSON.stringify(said)}`);
+    if (!/Towers, main buildings, Fitters, Grafters and Cantors reveal it/.test(said[1])) throw new Error(`shimmer text ${JSON.stringify(said)}`);
     if (await js(`window.__sent.some(c => c.target && ${JSON.stringify(set.es)}.includes(c.target))`)) throw new Error('an order named the hidden enemy');
     // with nothing of yours selected, a tap on the shimmer opens the same card (and orders nothing)
     await js(`${U}.hud.hideInspect(); ${U}.setSelection([])`);
@@ -1674,11 +1680,20 @@ async function veilTouchRun(width, height, name) {
     await tap(p[0], p[1]);
     await waitFor(`(() => { const b = document.getElementById('inspect'); return !b.hidden && b.dataset.kind === 'shimmer'; })()`, 2000, 'the shimmer card on a tap');
     if ((await js('window.__sent.length')) !== n0) throw new Error('a tap on a shimmer sent an order');
+    // with the Riflemen selected, a tap on the shimmer attack-moves them there (never a plain move, never its id)
+    await js(`${U}.hud.hideInspect(); ${U}.setSelection(${JSON.stringify(set.rs)})`);
+    await sleep(400); // (past the double-tap window of the tap above)
+    await tap(p[0], p[1]);
+    await waitFor(`window.__sent.slice(${n0}).some(c => c.t === 'attack' && Number.isInteger(c.x) && !c.target)`, 2000, 'a tap on a shimmer sends an attack-move');
+    if (await js(`window.__sent.slice(${n0}).some(c => c.t === 'smart' || c.t === 'move' || (c.target && ${JSON.stringify(set.es)}.includes(c.target)))`)) throw new Error('a tap on a shimmer sent a move or named the hidden enemy');
+    // an enemy's info card (opened while it was seen) closes once it is hidden from you: its health would stay live
+    await js(`(() => { const g = ${U}.session.game, e = g.byId.get(${set.es[1]}); if (e.veil && !e.dead) ${U}.hud.inspect(e, ${p[0]}, ${p[1]}); return true; })()`);
+    await waitFor(`document.getElementById('inspect').hidden || document.getElementById('inspect').dataset.kind !== 'info'`, 2000, 'the info card of a hidden enemy closes');
   } finally {
     await endTouch();
   }
 }
-await step('touch: lie low on a phone (AUTOMATION.md 4.4): the Hold button (44 px), the units lie low with the card line, a hold on an enemy shimmer shows its text, and a tap with nothing selected (phone landscape)', () => veilTouchRun(844, 390, 'phone'));
+await step('touch: lie low on a phone (AUTOMATION.md 4.4): the Hold button (44 px), the units lie low with the card line and the one-time tip, a hold on an enemy shimmer shows its text, a tap with nothing selected, a tap with units selected attack-moves (phone landscape)', () => veilTouchRun(844, 390, 'phone'));
 await step('touch: lie low on an iPad: the same steps (iPad landscape)', () => veilTouchRun(1180, 820, 'ipad'));
 // ---------------------------------------------------------------- siege: the Heliostat's Unfold and Fold, markers (Deep Tier M6)
 /** two Heliostats of the local seat in front of its hub, selected; an enemy shell in flight over the screen centre */

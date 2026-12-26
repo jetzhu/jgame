@@ -270,6 +270,7 @@ export class Renderer {
     // hiding get a dashed ring (the reveal watch)
     const deep = game.tech === 'deep';
     const shimmer = [], watch = [];
+    const vst = deep ? this.veilState || (this.veilState = new Map()) : null; // id -> hidden last frame (revealed)
     for (const e of ents) {
       if (e.dead || e.inside) continue;
       const x = e.px + (e.x - e.px) * a, y = e.py + (e.y - e.py) * a;
@@ -287,15 +288,15 @@ export class Renderer {
       } else if (e.owner !== view.seat && !visibleAt(e.x, e.y)) {
         if (!(view.allies && view.allies.has(e.owner))) continue;
       }
-      if (deep && (e.stillSince || e.unveilUntil) && !view.showAll && e.owner !== view.seat && !(view.allies && view.allies.has(e.owner))) {
+      // (a unit that was hidden last frame stays watched after it moved out: moving sets neither field)
+      if (deep && (e.stillSince || e.unveilUntil || (vst.size && vst.get(e.id) === true)) && !view.showAll && e.owner !== view.seat && !(view.allies && view.allies.has(e.owner))) {
         watch.push(e);
         if (!seenBy(game, e, view.seat)) { if (!off) shimmer.push([e, x, y]); continue; }
       }
       (smoke ? amb : off ? offSel : T.air ? air : ground).push([e, x, y]);
     }
-    if (deep) {
-      const st = this.veilState || (this.veilState = new Map());
-      for (const id of revealed(game, view.seat, watch, visibleAt, st)) (this.veilRings ||= []).push({ id, t0: now });
+    if (deep && (watch.length || vst.size)) {
+      for (const id of revealed(game, view.seat, watch, visibleAt, vst)) (this.veilRings ||= []).push({ id, t0: now });
     }
     const zu = z * unitBoost(z / dpr) ; // unit drawing scale
     const zb = zBucket(zu);

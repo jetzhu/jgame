@@ -6,7 +6,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createGame, applyCommand, step, hashGame, _test, TYPES, FACTIONS } from '../src/sim/game.js';
 import { ABILITIES } from '../src/sim/data.js';
-import { LIE, VEIL, lieType, hiddenFrom, seenBy, lyingLow, detectReach, auraOf, teamBits } from '../src/sim/veil.js';
+import { LIE, VEIL, lieType, hiddenFrom, hiddenTo, seenBy, lyingLow, detectReach, auraOf, teamBits, veilEver } from '../src/sim/veil.js';
 import { _aiTest, newAi, think } from '../src/sim/ai.js';
 import { _govTest, seenRefresh } from '../src/sim/gov.js';
 import { _autoTest } from '../src/sim/auto.js';
@@ -243,6 +243,88 @@ test('every targeting site refuses an undetected hidden unit: towers, acquire (i
   assert.ok(!idle.orders.length || idle.orders[0].k !== 'attack', 'dropped');
 });
 
+test('an attack order whose target lies low ends; a Heliostat does not fold and unfold for it (engine review H1 1)', () => {
+  const { g, X, Y } = lab(['forge', 'lumen']);
+  const r = unit(g, 'f_rifle', 0, X, Y);
+  r.cd = 1e9;
+  const h = unit(g, 'l_helio', 1, X + 22, Y);
+  cmd(g, 0, { t: 'hold', ids: [r.id] });
+  cmd(g, 1, { t: 'attack', ids: [h.id], target: r.id }); // given while it is still seen
+  let switches = 0, last = h.t;
+  for (let i = 0; i < 40 * TPS; i++) { step(g); if (h.t !== last) { switches++; last = h.t; } }
+  assert.ok(hiddenFrom(r, 1), 'hidden from the Heliostat');
+  assert.ok(switches <= 2, `form switches: ${switches}`);
+  assert.ok(!h.orders.some((o) => o.k === 'attack'), 'the attack order ended');
+  assert.equal(r.hp, TYPES.f_rifle.hp, 'never hit');
+  // an unfolded Heliostat with an attack on a hidden unit its team detected, once the detection is gone: the order
+  // is dropped where it stands, never a pack
+  const { g: g2, X: X2, Y: Y2 } = lab(['forge', 'lumen']);
+  const r2 = hider(g2, 'f_rifle', X2, Y2, { muzzled: true });
+  const d = unit(g2, 'l_helio_d', 1, X2 + 8, Y2);
+  r2.seen = teamBits(g2, 1);
+  cmd(g2, 1, { t: 'attack', ids: [d.id], target: r2.id });
+  assert.equal(d.orders[0].k, 'attack');
+  r2.seen = 0; d.cd = 1e9;
+  step(g2);
+  assert.ok(!d.orders.length, 'dropped');
+  run(g2, 4 * TPS);
+  assert.equal(d.t, 'l_helio_d', 'stays unfolded');
+});
+
+test('own and allied units lying low stay targets of your own commands (smart rally); an enemy lying low is no rally target (engine review H1 2, 3)', () => {
+  // seats 0 and 2 allied, seat 1 the enemy
+  const { g, X, Y } = lab(['forge', 'forge', 'forge'], { teams: [0, 1, 0] });
+  const b = building(g, 'f_barracks', 0, X + 10, Y - 4);
+  const own = hider(g, 'f_rifle', X, Y, { muzzled: true });
+  const ally = hider(g, 'f_rifle', X, Y + 2, { seat: 2, muzzled: true });
+  assert.ok(own.veil && ally.veil);
+  assert.ok(!hiddenTo(g, own, 0) && !hiddenTo(g, ally, 0) && hiddenTo(g, own, 1), 'hiddenTo: enemies only');
+  cmd(g, 0, { t: 'smart', ids: [b.id], x: own.x, y: own.y, target: own.id });
+  assert.equal(b.rally.target, own.id, 'smart onto an own unit lying low: the rally follows it');
+  cmd(g, 0, { t: 'rally', ids: [b.id], x: ally.x, y: ally.y, target: ally.id });
+  assert.equal(b.rally.target, ally.id, 'rally onto an allied unit lying low');
+  // the enemy's Barracks: a rally (or smart) naming the hidden unit is taken as a spot on the ground
+  const eb = building(g, 'f_barracks', 1, X + 14, Y + 4);
+  cmd(g, 1, { t: 'rally', ids: [eb.id], x: at(X + 3), y: at(Y + 6), target: own.id });
+  assert.deepEqual([eb.rally.target, eb.rally.x, eb.rally.y], [0, at(X + 3), at(Y + 6)], 'rally: no hidden enemy target');
+  cmd(g, 1, { t: 'smart', ids: [eb.id], x: at(X + 3), y: at(Y + 6), target: own.id });
+  assert.equal(eb.rally.target, 0, 'smart: no hidden enemy target');
+  // a rally set onto the enemy while it was seen: new units walk to the rally spot, not to where it hides
+  own.seen = teamBits(g, 1);
+  cmd(g, 1, { t: 'rally', ids: [eb.id], x: at(X + 3), y: at(Y + 6), target: own.id });
+  assert.equal(eb.rally.target, own.id);
+  own.seen = 0;
+  g.players[1].ore = 1000;
+  cmd(g, 1, { t: 'train', ids: [eb.id], type: 'f_rifle' });
+  const u = run(g, 60 * TPS, () => g.ents.some((e) => e.owner === 1 && e.t === 'f_rifle' && !e.dead)) && g.ents.find((e) => e.owner === 1 && e.t === 'f_rifle');
+  assert.ok(u && u.orders[0], 'trained, with a rally order');
+  assert.deepEqual([u.orders[0].x, u.orders[0].y], [at(X + 3), at(Y + 6)], 'walks to the spot');
+});
+
+test('a seat a computer covered and gave back: its units still on Hold start lying low again (engine review H1 6)', () => {
+  const { g, X, Y } = lab();
+  const r = hider(g, 'f_rifle', X, Y, { muzzled: true });
+  const m = unit(g, 'f_rifle', 0, X, Y + 3);
+  assert.ok(r.veil);
+  cmd(g, -1, { t: 'ai', seat: 0, level: 'normal', hold: true });
+  run(g, 1);
+  assert.ok(!r.veil && !r.stillSince, 'the cover ends tracking');
+  r.orders.length = 0; r.orders.push({ k: 'hold' }); // still on the player's Hold (the computer never gives Hold)
+  cmd(g, -1, { t: 'human', seat: 0 });
+  assert.ok(r.stillSince > 0 && !m.stillSince, 'tracking again; a unit not on Hold stays untracked');
+  run(g, HIDE);
+  assert.ok(r.veil > 0 && lyingLow(r), 'lies low again');
+  // Classic: nothing
+  const c = lab(['forge', 'thorn'], { tech: 'classic' });
+  const cr = unit(c.g, 'f_rifle', 0, c.X, c.Y);
+  cmd(c.g, 0, { t: 'hold', ids: [cr.id] });
+  cmd(c.g, -1, { t: 'ai', seat: 0, level: 'normal', hold: true });
+  run(c.g, 1);
+  cr.orders.length = 0; cr.orders.push({ k: 'hold' });
+  cmd(c.g, -1, { t: 'human', seat: 0 });
+  assert.deepEqual([cr.stillSince, cr.veil], [0, 0]);
+});
+
 test("the computer's and the governors' scans leave an undetected hidden unit out (scan, threats, enemies at a base, seen memory)", () => {
   const { g, X, Y } = lab(['forge', 'thorn']);
   const r = hider(g, 'f_rifle', X, Y);
@@ -439,6 +521,35 @@ test("Normal and Hard answer an ambush by units lying low: a support caster firs
   }
 });
 
+test('units that lay low and then attack in the open are no ambush: moving out does not count, only firing, casting or a hit does (gameplay review H1 3)', () => {
+  const g = createGame({ seed: 3, map: 'duel', tech: 'deep', players: [{ name: 'A', faction: 'forge', team: 0 }, { name: 'B', faction: 'forge', team: 1, ai: 'normal' }] });
+  g.rethrow = true;
+  const ai = g.players[1].ai;
+  assert.ok(!veilEver(g), 'nothing tracked yet: the ambush check is skipped');
+  const hb = g.ents.find((e) => e.owner === 1 && e.t === 'f_hub');
+  const dir = hb.x < 32 * TILE ? 1 : -1;
+  const rs = [0, 1, 2].map((i) => _test.spawnUnit(g, 'f_rifle', 0, hb.x + dir * tiles(16), hb.y + tiles(i)));
+  _test.recount(g);
+  cmd(g, 0, { t: 'hold', ids: rs.map((e) => e.id) });
+  assert.ok(veilEver(g));
+  rs.forEach((e) => { e.cd = 1e9; });
+  run(g, HIDE);
+  assert.ok(rs.every((e) => e.veil), 'hidden');
+  rs.forEach((e) => { e.cd = 0; });
+  // an attack-move on the computer's base: out of hiding by moving, seen all the way, firing on what it meets
+  cmd(g, 0, { t: 'attack', ids: rs.map((e) => e.id), x: hb.x, y: hb.y });
+  run(g, 1);
+  assert.ok(rs.every((e) => !e.veil && !e.stillSince && e.unveilUntil === 0), 'out, and no reveal-by-acting mark');
+  let shot = 0;
+  for (let t = 0; t < 30 * TPS; t++) {
+    step(g);
+    if (!shot && g.ents.some((e) => e.owner === 1 && g.tick - e.lastHit < 2)) shot = g.tick;
+    if (ai.mem.amb) break;
+  }
+  assert.ok(shot > 0, 'the attack hit something of the computer');
+  assert.equal(ai.mem.amb, undefined, 'no ambush remembered');
+});
+
 for (const [lv, name] of [[2, 'Defend'], [3, 'Full']]) test(`a ${name} base answers an ambush by units lying low (4.5): the second tower at once and a support caster first in its next production, from base funds`, () => {
   const g = createGame({ seed: 1, map: 'duel', tech: 'deep', players: [{ name: 'P0', faction: 'forge' }, { name: 'P1', faction: 'forge' }] });
   g.rethrow = true;
@@ -502,12 +613,20 @@ test('while an ambush is remembered, a rally point within 10 tiles of it moves t
   assert.deepEqual([m.rx, m.ry], r0);
 });
 
-test('the Lie low lab (scripts/lielab.mjs), a slice: a human-like seat lies low against Easy and Normal; the computer never loses to it, Easy never answers, Normal has its caster and a tower', async () => {
+test('the Lie low lab (scripts/lielab.mjs), a slice: a human-like seat lies low against Easy and Normal (also pushing an army); the computer never loses to it, Easy never answers, Normal has its caster and a tower', async () => {
   const { lieRun } = await import('../scripts/lielab.mjs');
   for (const [level, fac, foe] of [['easy', 'lumen', 'forge'], ['normal', 'thorn', 'lumen'], ['normal', 'forge', 'forge']]) {
     const r = lieRun({ map: 'duel', fac, foe, level, seed: 1, mins: 12 });
     assert.ok(r.won || r.hubStood, `${level} ${fac} vs ${foe}: never lost ${JSON.stringify(r)}`);
     if (level === 'easy') assert.ok(!r.amb, 'Easy never answers');
     else { assert.ok(r.amb, 'ambushed'); assert.ok(r.answered || r.short, `${level}: answered ${JSON.stringify(r)}`); }
+  }
+  // with an army pushing at 4:30 (so the computer can lose at all): hiding never loses a game its control does not
+  // lose, and the control (nothing ever lay low) is never taken for an ambush
+  for (const [level, fac, foe] of [['easy', 'forge', 'thorn'], ['normal', 'lumen', 'forge']]) {
+    const o = { map: 'duel', fac, foe, level, seed: 1, mins: 12, push: 270, army: 70 };
+    const h = lieRun(o), c = lieRun({ ...o, control: true });
+    assert.ok(!(h.lost && !c.lost), `${level} ${fac} vs ${foe}: lost to the ambush ${JSON.stringify([h, c])}`);
+    assert.ok(!c.amb, 'the control is no ambush');
   }
 });

@@ -9,8 +9,8 @@
 //   stillSince   0: not tracked; else the tick its quiet time began (a unit on Hold that can lie low)
 //   veil         0: not hidden; else the tick it went hidden
 //   seen         while hidden: one bit per seat whose team detects it (a team's seats all get the bit)
-//   unveilUntil  the tick 5 s after it last came out of hiding (fired, cast, was hit or moved while hidden): the
-//                client's reveal ring and the computer's ambush reaction read it
+//   unveilUntil  the tick 5 s after it last came out of hiding by acting (fired, cast or was hit; moving out does not
+//                set it): the client's reveal ring and the computer's ambush reaction read it
 // Pure and deterministic like the rest of the sim: integers only, no clock; the scan's result is an OR of bits, so the
 // spatial hash's cell order cannot change it. Computer players never lie low (only a player's own Hold starts it).
 import { TYPES, ABILITIES } from './data.js';
@@ -43,6 +43,15 @@ for (const t in TYPES) {
   const T = TYPES[t];
   for (const ab of T.abilities || []) { const A = ABILITIES[ab]; if (A.effect.k === 'detect') AURA[t] = Math.max(AURA[t] || 0, Math.floor(A.range / TILE)); }
 }
+/** per type: the reach beyond contact (0: contact only) and whether it needs a finished structure; the per-tick
+ *  detector list reads this table, not the tags (review: the list is made every tick a scan runs) */
+const FAR = {};
+for (const t in TYPES) {
+  const T = TYPES[t];
+  if (AURA[t]) FAR[t] = { r: AURA[t], done: false };
+  else if (T.kind === 'building' && T.tags.includes('tower')) FAR[t] = { r: VEIL.tower, done: true };
+  else if (T.kind === 'building' && T.tags.includes('hub')) FAR[t] = { r: VEIL.hub, done: true };
+}
 export function detectReach(e) {
   const T = TYPES[e.t];
   if (AURA[e.t]) return AURA[e.t];
@@ -69,6 +78,11 @@ export function teamBits(game, s) {
  *  lazy reveal on damage: the damage path writes nothing new). Reads only that seat's own bit. */
 export const hiddenFrom = (t, seat) => t.veil !== 0 && seat >= 0 && (t.seen & (1 << seat)) === 0 && t.lastHit < t.veil;
 
+/** the sim's rule wherever a command names a target that may be own, allied or neutral (smart, rally): t is an enemy
+ *  of `seat` hidden from it. hiddenFrom alone would also call an own or allied unit lying low hidden (seen bits are
+ *  only set for enemy teams; engine review H1 2). */
+export const hiddenTo = (game, t, seat) => t.veil !== 0 && t.owner >= 0 && seat >= 0 && K.enemies(game, seat, t.owner) && hiddenFrom(t, seat);
+
 /** the client's and the director's rule: `seat` (-1: a spectator, who sees everything) sees e, as far as hiding goes
  *  (fog is separate). Own and allied units are always seen. */
 export function seenBy(game, e, seat) {
@@ -90,16 +104,35 @@ export function veilHold(game, e, source, wasHold) {
   quiet(game, e, game.tick + 1);
 }
 
+/**
+ * A computer took seat `seat` and let it go again (game.js 'human'): the cover dropped its units' tracking (veilStep),
+ * so a unit that can lie low and is still on the player's Hold alone starts its quiet time again (engine review H1 6;
+ * the computer never gives Hold, so a Hold left in the queue is the player's own).
+ */
+export function veilRelease(game, seat) {
+  if (game.tech !== 'deep') return;
+  for (const e of game.ents) {
+    if (e.dead || e.owner !== seat || !LIE.has(e.t) || e.stillSince || e.orders.length !== 1 || e.orders[0].k !== 'hold') continue;
+    quiet(game, e, game.tick + 1);
+  }
+}
+
+/** something was ever tracked in this game (derived, not hashed: a resumed or replayed game rebuilds it the same way
+ *  at the same tick); the computer's and the governors' ambush check costs nothing while it is false */
+export const veilEver = (game) => !!game._veil;
+
 /** the quiet time starts again at tick t (an action at t - 1): out of hiding, revealed for VEIL.still */
 function quiet(game, e, t) {
+  if (!game._veil) Object.defineProperty(game, '_veil', { value: 1, writable: true, enumerable: false, configurable: true });
   if (e.veil) e.unveilUntil = t - 1 + VEIL.still;
   e.veil = 0; e.seen = 0;
   e.stillSince = t;
 }
 
-/** e no longer holds (a new order, a computer took the seat): tracking ends, a hidden unit comes out */
+/** e no longer holds (a new order, a computer took the seat): tracking ends, a hidden unit comes out. Moving out is no
+ *  reveal by acting: unveilUntil (the computer's ambush check) is left alone, so an army that lay low and then
+ *  attacks in the open is no ambush (gameplay review H1 3); the client's reveal ring finds it by its own watch. */
 function drop(game, e) {
-  if (e.veil) e.unveilUntil = game.tick + VEIL.still;
   e.veil = 0; e.seen = 0; e.stillSince = 0;
 }
 
@@ -158,7 +191,10 @@ function detectors(game) {
   let d = game._det;
   if (d && d.t === game.tick) return d.list;
   const list = [];
-  for (const o of game.ents) if (!o.dead && o.owner >= 0 && detectReach(o) > VEIL.contact) list.push(o);
+  for (const o of game.ents) {
+    const f = FAR[o.t];
+    if (f && !o.dead && o.owner >= 0 && (o.done || !f.done) && f.r > VEIL.contact) list.push(o);
+  }
   if (!d) { d = { t: 0, list }; Object.defineProperty(game, '_det', { value: d, writable: true, enumerable: false, configurable: true }); }
   d.t = game.tick; d.list = list;
   return list;
@@ -171,6 +207,7 @@ function detectors(game) {
  * where nothing ever lay low never finds one (and nothing is written), so its hashes stay as they were.
  */
 export function ambushAt(game, seat, list) {
+  if (!game._veil) return null;
   for (const u of list) {
     if (u.dead || game.tick - u.lastHit >= VEIL.ambushHit) continue;
     let hit = false;

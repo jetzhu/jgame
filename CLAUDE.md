@@ -172,7 +172,8 @@ systemd unit, a `services.txt` line with a health URL, a Caddy `handle_path` rou
 - Hiding (Lie low, milestone H1, `docs/AUTOMATION.md` 4) lives in **`src/sim/veil.js`**: Deep Tier only, started
   only by a player's own Hold (source 'you', no computer on the seat), so computer-only and Classic games never write
   its fields (`veil`, `stillSince`, `seen`, `unveilUntil`, hashed only while set). Every targeting site asks
-  `hiddenFrom(t, seat)`, every client site `seenBy(game, e, seat)` (`src/client/veilview.js` texts, `veilart.js`
+  `hiddenFrom(t, seat)` (a command whose target may be own or allied asks `hiddenTo`, which checks enemies first:
+  seen bits exist only for enemy teams), every client site `seenBy(game, e, seat)` (`src/client/veilview.js` texts, `veilart.js`
   cached sprites); the computer reads only its own seat's bit. Check it with `scripts/lielab.mjs` (a slice is in
   `npm test`) and `stress.mjs --lie N` against `--lie-control`.
 - Rendering: `render.js` orders the frame layers. Art is procedural and original, in `terrain*.js`, `art*.js` (units,
