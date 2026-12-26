@@ -1072,6 +1072,34 @@ tutorial, interface, balance). This section is the map of the code.
   including each battle's seed (a hash of campaign seed, turn and system), is a pure function of the state and
   the battle results, so `scripts/campaignsim.mjs` can play whole campaigns headless.
 
+### 5.1a Chapter 2 (`src/campaign/ch2/`)
+
+Chapter 2, "The Deep Draw" (`CHAPTER2.md`; built headless since step C2, the client comes with C4), is a second campaign
+on its own 16-system star map, forked from Chapter 1's module shape (`CHAPTER2.md` 11.1: export, don't extract):
+
+```
+ src/campaign/ch2/  map.js       16 systems, lanes, root lanes, start tables, KIT, forts, doctrines, relay effects,
+                                 set pieces, the Workshop, allies, strike camps, throttle tables (numbers)
+                    setup.js     buildBattle(state, op) -> { setup, card }: Deep Tier, rosters, tags, goals, scripts,
+                                 two enemy seats, allies, the throttle, Fields chips; imports Chapter 1's helpers
+                    rules.js     newCampaign2 .. legalOps .. launch .. applyResult .. enemyPhase .. reportFor ..
+                                 endings / medal / legacyOf2 (supply with corridors, the Draw, Workshop, Compacts,
+                                 the Hearing, Patience, Recon, the Detachment, requests, strikes)
+                    legacy.js    Chapter 1's record -> knobs -> startState; canon histories; consequence line
+                    store.js     CHAPTER2 for createStore (own keys), migrate2, recordLegacy2
+                    story.js     all Chapter 2 text (C2: placeholders keyed by every emitted id)
+                    overrides.js measured threat marks (empty until C7)
+```
+
+- The same two rules hold: `buildBattle` is the single source of a battle's numbers (one modifier list, card and
+  setup), and rules are transitions returning `{ state, events }` with ids for `ch2/story.js`.
+- Every Chapter 2 battle sets `setup.tech = 'deep'` and `scenario.noGov` (Base Autonomy off: a governor could move a
+  tagged unit); goals, tags, `at` placements and scripted casts reach the sim only through the E1-E10 scenario hooks
+  (`goal.js`, `applyKit`), and the result payload's `tagged`, `goal` and `seen` come back from them (`resultOf`).
+- `scripts/campaignsim2.mjs` plays Chapter 2 headless: `battles` (the P0 table) and `policy` (whole campaigns from the
+  canon starts; `--forced` decides every battle as a win). It never imports `campaignsim.mjs` in a worker (that
+  script registers its own worker listener).
+
 ### 5.2 State flow
 
 ```

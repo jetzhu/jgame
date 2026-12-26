@@ -1793,3 +1793,59 @@ data, all inert outside a Chapter 2 battle:
   the same lines as on `11521ca`. The completeness pass re-ran every one of these gates on the final sim code (sim
   version `717918a10908`, after the tagged-pinnacle limit fix in the computer's scan): all identical again, and once
   more after the review fixes (sim version `fc5aa060c055`).
+
+## 21. Chapter 2 first numbers (CHAPTER2.md step C2, 2026-12-25)
+
+No number of an existing unit, structure, research, computer level or Chapter 1 campaign row changed. Chapter 2's
+own numbers (`src/campaign/ch2/map.js`) are the design's first values; this section records the first measurement
+with `scripts/campaignsim2.mjs`. Full tuning (about 100-120 rows, the strength refit, overrides) is step C7.
+
+**The P0 battle table** (`campaignsim2 battles --levels easy,standard,hard --seeds 1,2 --jobs 2`, 114 games, 128 s;
+each row's standard-route state from `ROWS`; the stand-in is a Normal Forge computer with the battle's roster,
+`casts: 1`, default profile). Marks are the card's (formula; no overrides yet), wins of 2, band = 9.3's band of those
+wins. `scenarioSkipped` 0 in every game.
+
+| Row | Easy marks / wins | Standard marks / wins | Hard marks / wins | Standard you / them | New |
+|---|---|---|---|---|---|
+| proving | 1 / 2 | 1 / 2 | 1 / 2 | 1625 / 1000 | (casters) |
+| cullet | 1 / 2 | 1 / 2 | 1 / 2 | 700 / 435 | destroy |
+| quill | 1 / 2 | 1 / 1 | 1 / 0 | 1200 / 2175 | deploy |
+| beacon | 1 / 2 | 1 / 2 | 1 / 2 | 1600 / 1460 | deploy |
+| plumb | 1 / 2 | 1 / 2 | 1 / 2 | 700 / 1005 | rotted |
+| hush | 1 / 2 | 3 / 2 | 3 / 0 | 700 / 1475 | seared |
+| gall | 1 / 2 | 1 / 2 | 1 / 0 | 1750 / 1460 | siege |
+| chalk | 1 / 2 | 3 / 1 | 4 / 1 | 1650 / 3375 | unfold |
+| fathom | 3 / 0 | 4 / 0 | 4 / 0 | 1100 / 3770 | brambles |
+| mirror | 3 / 0 | 3 / 0 | 4 / 0 | 1900 / 3975 | bells |
+| walk | 1 / 2 | 2 / 0 | 2 / 0 | 850 / 2150 | shells |
+| shardmere | 1 / 2 | 4 / 1 | 4 / 1 | 1250 / 4025 | - |
+| ladder | 1 / 2 | 2 / 2 | 3 / 2 | 2100 / 3575 | - |
+| amberdeep | 2 / 0 | 3 / 0 | 3 / 0 | 2250 / 4780 | drain |
+| firstlight | 3 / 1 | 4 / 0 | 4 / 2 | 2600 / 5435 | cover |
+| charter | 3 / 0 | 4 / 1 | 4 / 1 | 2700 / 6645 | - |
+| defend | 1 / 2 | 2 / 0 | 3 / 0 | 1150 / 1655 | - |
+| hold | 2 / 0 | 2 / 1 | 3 / 0 | 3350 / 6070 | (finale) |
+| storm | 2 / 0 | 3 / 0 | 3 / 0 | 2900 / 6975 | (finale) |
+
+- **Marks within one band of the stand-in: 41 of 57 (72 %)**, against the C7 target of 95 % (ADV 9.2 gate). The
+  formula overrates you where the stand-in loses: Hushwater and Gall Barrow on Hard, the Hungry Walk and the defence
+  on Standard and Hard, Easy's Fathom Weir, Mirror Flats, Amberdeep and both finales. These rows are the first
+  candidates for the strength refit (8.3 item 3) and for the banks and pre-placed counts (item 4).
+- **Patience** was flown in the Mirror Flats, Brine Ladder, Charter Slips and Last Draw rows: she came back from 5 of
+  her 24 flights (hull 45-100); the stand-in sends her in with its first attack (`BACKLOG.md`).
+- **The enemy mechanics met** (`eventTags`, real events) match each row's new thing wherever it was admitted, so the
+  `seen` marking of 6.3 works from played battles.
+- **Policies with forced wins** (`campaignsim2 policy all --forced`, every canon start): every policy finishes; turns
+  charter 7.3, measure 9.3, breaking 8.0, charter_breaking 16.0, conqueror 18.0, rush 4.0, drifter 5.0 (forced wins
+  make every campaign short; the `rush` route reaches the Crown at turn 4). `campaign2-reach` runs the four ending
+  policies from every Chapter 1 end state (57, each with favour 0-3) and the canon starts on every level: all
+  2,772 reach their ending.
+- **Policies with played battles** (`campaignsim2 policy all --canon watch --seeds 1 --level standard --jobs 2`, 100 s;
+  profile "better": default, then patient): every policy finishes with its ending — measure (8 turns, 0 lost),
+  charter (8, 1 lost: Chalk Sound at 3 marks, won on the retry), breaking (8, 0), charter_breaking (15, 0; proof 5),
+  conqueror (18 battles, 0 lost; the Well, since lighting leaves too little proof), rush (4, 0), drifter (5, 0).
+  **The campaign is far shorter and easier than 7.2's timeline** (the finales are planned for turn 11+): policies
+  commit Reserves, *Patience*, the Detachment and the militia, which the P0 rows do not, and **`rush` won Storm the
+  Crown on turn 4** (two Line relays by turn 3 bring Act III, the Hearing and the finale). C7 must answer this first:
+  finale strength (the Crown's fort, the Draw's share, the act's AI tier), and if the numbers alone cannot, a turn or
+  Line condition on the finales (a design decision for `CHAPTER2.md` 12).

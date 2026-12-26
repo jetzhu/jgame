@@ -1406,6 +1406,46 @@ guard, distinct from every team colour. Every gate re-run on the final code (sim
 same lines. **`npm test` 986 of 986**, the whole `npm run e2e` (76 steps, no console errors) and `tools/check.sh`
 passed.
 
+**Chapter 2 C2 (2026-12-25)** (`CHAPTER2.md` 11.6, `ADVANCED.md` 11 progress, `BALANCE.md` 21). New files only: no
+file under `src/sim`, no Chapter 1 campaign module and no client module changed (`git diff --stat` empty for tracked
+code apart from docs, `package.json`'s `campaignsim2` script and `CLAUDE.md`), so the sim version is unchanged.
+
+- **New tests (11.5):** `campaign2-legacy` (5: all 57 valid Chapter 1 end states with every favour, plus the three
+  canon starts, give a start with no undefined or non-integer field whose Proving builds and whose first report has
+  text; invalid combinations rejected; every knob of 2.2 changes the start; legacy pips at most +4; a consequence line
+  for each; a played record goes through Chapter 1's `legacyOf` and the backfill writes once), `campaign2-reach`
+  (3: with forced wins the `measure`, `breaking`, `charter_breaking` and `charter` policies reach their endings from
+  every canon start on every level and from every one of the 57 end states with every favour; `conqueror`, `rush`
+  and `drifter` finish; no legacy is listed as locking an ending), `campaign2-rules` (14: supply with every stance
+  and corridor, the root lanes and cut-offs; the Draw's pace, levels, shipments and projection; light, dark, the
+  claw-back and the relay effects in the kit; the Workshop's one purchase a turn, costs, needs and the level III
+  gate, grants in the kit; trust only after the voice has spoken; the Compact gates and prices; the Hearing's three
+  buttons and the militia; *Patience*'s bands, dock, repair, Withdraw and first flight; Recon reach, flak and
+  jamming; the Detachment's outcomes and rest; request deadlines, rewards and `survey` only with a lit relay; one
+  strike a turn by priority; endings, medals, the record; relief; a restarted battle rebuilds exactly what launched),
+  `campaign2-flow` (3: each ending through the pure helpers with forced results, every battle checked on the way
+  (Deep Tier, `scenarioSkipped` 0, every card line and briefing has text); forced defeats; the pure views),
+  `campaign2-setup` (6: every fightable system x support x Draw 0/2/4 x canon legacy x level, 1,000+ battles:
+  `setup.tech === 'deep'`, `noGov`, distinct start slots, `scenarioSkipped` 0, your roster equals the Workshop's, no
+  enemy roster mechanic outside seen + admitted, `noAutoCast` only on Easy seats, goals accepted with their targets
+  and guards, tags valid, `at` tiles on the map, scripts naming kit tags, card strength = the kit's; the Workshop
+  states; Chapter 1 battles never Deep Tier; the crown stand-in; the throttle's stand-ins; the recorded P0 cards),
+  `campaign2-battles` (3: every P0 battle 1,200 ticks with Easy, Normal and Hard enemy seats, no exception, goal state,
+  tagged hp and goal record integer-only), `campaign2-store` (3: both chapters at once, per-chapter battle keys,
+  reset keeps the other chapter, Chapter 1 and 2 saves never cross, `migrate2`, `recordLegacy2` once, unknown profile
+  fields and `lastChapter` kept).
+  **`npm test` 1,023 of 1,023; `tools/check.sh` green.**
+- **Gates:** recorded before the first change on an export of `3b1fb2d` and on the final C2 tree, compared with `cmp`:
+  Classic `aimatch --hash` Normal 144 and Hard 144 (six 2-player maps x seeds 1-4), Easy vs Hard 72, the 8-player
+  game; the 26 Chapter 1 battles (`camp.mjs`); `campaignsim odds '^6\.(3a|4a|5a)$' --seeds 2`; computer-only Deep
+  Tier Normal 144 and Hard 144: **all identical**. `campaign1-golden.test.js` passes with its fixture untouched.
+- **campaignsim2 first numbers** (`BALANCE.md` 21): the P0 table, 114 games on three levels, `scenarioSkipped` 0,
+  marks within one band of the stand-in on 41 of 57 rows; every policy finishes with forced wins and with played
+  battles.
+- **e2e** (`ONLY='campaign|about|skirmish starts'`, no client change in C2): home page, skirmish, the six Chapter 1
+  campaign steps through the decision and epilogue, phone briefing and debrief, the about page: all passed. No art
+  changed, so no `npm run shots` comparison was needed.
+
 ## Manual checklist (before a release with UI changes)
 
 1. Skirmish on each map against 1–7 computer players (on an 8-player map at phone width too: 8 short rows, teams 1–8,

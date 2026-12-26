@@ -1,0 +1,83 @@
+// Chapter 2's save rules (docs/CHAPTER2.md 11.4, 11.5 campaign2-store): both chapters in progress at once; resetting one
+// keeps the other; each chapter's battle key is its own; Chapter 1 saves never load as Chapter 2 (and back); the
+// Chapter 2 record writes once; unknown profile fields are kept.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { createStore, memoryStorage, KEYS, touchChapter } from '../src/campaign/store.js';
+import { createStore2, KEYS2, migrate2, CHAPTER2, recordLegacy2, chapterOneRecord } from '../src/campaign/ch2/store.js';
+import { newCampaign, finishTutorial } from '../src/campaign/rules.js';
+import { newCampaign2, finishProving, applyFree } from '../src/campaign/ch2/rules.js';
+import { canonLegacy } from '../src/campaign/ch2/legacy.js';
+import { playCampaign2 } from '../scripts/campaignsim2.mjs';
+
+const c2 = () => finishProving(newCampaign2(77, { legacy: canonLegacy('watch') })).state;
+
+test('both chapters in progress at once; resetting one keeps the other', () => {
+  const io = memoryStorage();
+  const one = createStore(io), two = createStore2(io);
+  const s1 = finishTutorial(newCampaign(11)).state, s2 = c2();
+  assert.ok(one.save(s1) && two.save(s2));
+  one.saveBattle({ setup: { a: 1 }, log: [], ticks: 0 });
+  two.saveBattle({ setup: { b: 2 }, log: [], ticks: 5 });
+  assert.deepEqual(Object.keys(KEYS2).map((k) => KEYS2[k] !== KEYS[k]), [true, true]);
+  assert.equal(two.load().turn, s2.turn);
+  assert.equal(one.load().seed, s1.seed);
+  assert.equal(two.loadBattle().ticks, 5, 'the battle key is per chapter');
+  assert.equal(one.loadBattle().ticks, 0);
+  two.reset();
+  assert.equal(two.load(), null);
+  assert.equal(two.loadBattle(), null);
+  assert.ok(one.load(), 'Chapter 1 kept');
+  assert.ok(one.loadBattle());
+  assert.equal(createStore2(io).loadOrNew(3).fresh, true);
+});
+
+test('a Chapter 2 save round-trips; Chapter 1 saves are not Chapter 2 saves', () => {
+  const s = applyFree({ ...c2(), turn: 3, phase: 'orders' }, { a: 'level', level: 'hard' }).state;
+  const io = memoryStorage();
+  const two = createStore2(io);
+  two.save(s);
+  assert.deepEqual(two.load(), { ...s, v: 1 });
+  assert.equal(migrate2({ ...finishTutorial(newCampaign(1)).state, v: 2 }), null);
+  assert.equal(migrate2({ ...s, v: 1, chapter: 1 }), null);
+  assert.equal(migrate2({ ...s, v: 2 }), null);
+  const { gall, ...missing } = s.sys;
+  assert.equal(migrate2({ ...s, v: 1, sys: missing }), null);
+  assert.equal(migrate2({ ...s, v: 1, turn: 1.5 }), null);
+  assert.equal(migrate2({ ...s, v: 1, legacy: { ...s.legacy, chime: true } }), null, 'an invalid legacy');
+  const { requests, ...old } = s;
+  assert.deepEqual(migrate2({ ...old, v: 1 }).requests, [], 'a missing optional field is filled');
+  io.set(KEYS2.campaign, '{bad json');
+  assert.equal(two.load(), null);
+  assert.equal(CHAPTER2.id, 2);
+  // a Chapter 2 save under Chapter 1's key does not load as Chapter 1
+  io.set(KEYS.campaign, JSON.stringify({ ...s, v: 2 }));
+  assert.equal(createStore(io).load(), null);
+});
+
+test('Chapter 2\'s record writes once; the profile keeps both records, unknown fields and the chapter played last', () => {
+  const io = memoryStorage();
+  const two = createStore2(io);
+  two.saveProfile({ ...two.loadProfile(), legacy: { c1: canonLegacy('watch'), c2: null }, extra: 'kept' });
+  assert.equal(chapterOneRecord(two).ending, 'watch');
+  assert.equal(recordLegacy2(two, c2()), false, 'not before the end');
+  const done = playCampaign2('breaking', 4, { canon: 'watch' });
+  assert.ok(done.finished);
+  // replay the same campaign to its final state through the forced decider
+  const end = finalState('breaking', 4);
+  assert.equal(recordLegacy2(two, end), true);
+  assert.equal(recordLegacy2(two, end), false);
+  const p = two.loadProfile();
+  assert.equal(p.legacy.c2.ending, 'breaking');
+  assert.equal(p.legacy.c1.ending, 'watch');
+  assert.equal(p.extra, 'kept');
+  assert.equal(touchChapter(two, 2), true);
+  assert.equal(createStore(io).loadProfile().lastChapter, 2, 'Continue picks Chapter 2');
+});
+
+/** a finished campaign's final state (the forced route) */
+function finalState(policy, seed) {
+  let last = null;
+  playCampaign2(policy, seed, { canon: 'watch', onState: (s) => { last = s; } });
+  return last;
+}

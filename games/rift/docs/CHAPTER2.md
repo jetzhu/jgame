@@ -1575,6 +1575,68 @@ Ship it as one release after C7 passes. Until then, the chapter card can say "Co
     notes: scripts take only enemy-facing abilities and aim at units the ability affects, a tagged entry above 32 and
     `energy` against the researched maximum are checked. Left for C2/C4 (`BACKLOG.md`): the Governor's role line, the
     roster-lock glyph, `eventTags` by vision, Autonomy and tagged units, `noAutoCast` only on Easy seats.
+- **C2 done (2026-12-25).** The pure campaign modules of 11.2 in **`src/campaign/ch2/`**: `map.js` (the 16 systems
+  of 4.3 with short labels, lanes, root lanes, start tables, `KIT`, forts and doctrines of 5.11, relay effects,
+  sites, set pieces, the Workshop table, allies, strike camps, the throttle tables, strength and threat constants),
+  `rules.js` (the turn machine with every P0 and P1 rule of 5: supply with stances and corridors, the Draw, light,
+  dark and the claw-back, cores and the Workshop, trust and the Compacts, the Hearing with Plead, *Patience*, Recon,
+  the Detachment, requests, three kinds of strike, endings and their gates, the Endings sheet, epilogue flags, medal,
+  commendations, `legacyOf2`), `legacy.js` (`legacyOf`, `CANON`, `consequenceLine`, `startState`), `setup.js`
+  (`buildBattle`), `store.js` (the `CHAPTER2` chapter for `createStore`: keys `rift.campaign2.v1` and
+  `rift.campaign2.battle.v1`, `migrate2`, `recordLegacy2`), `story.js` (**placeholder** text keyed for every id the
+  rules emit, the four new speakers with the colours of 2.3, Hale's post by legacy; C3 writes the real text) and an
+  empty `overrides.js`. `buildBattle` is the single source of every Chapter 2 battle's numbers, as in Chapter 1: one
+  modifier list gives the card and the setup. It imports Chapter 1's helpers (`reduce`, `seatKit`, `battleSeed`,
+  `clock`, `round50`) and changes none of them; its own supply rule counts `['type', { tag }]` pre entries (Chapter
+  1's `supplyRule` reads `TYPES[p]` and would throw on one). `setup.tech === 'deep'` on every Chapter 2 battle; no
+  Chapter 1 file changed. **`scripts/campaignsim2.mjs`** plays the P0 battle table (`battles`) and whole campaigns
+  (`policy`, `--forced` for forced wins) with the stand-in of 8.3 (Normal Forge, the battle's roster, `casts: 1`;
+  profiles default, patient and siege) and reads *Patience*'s hull, the goal and the enemy mechanics met back into the
+  same payload `resultOf` builds. Chapter 2 is still invisible to players (no client code imports `ch2/`).
+  Decisions taken while building:
+  - **Base Autonomy is off in every Chapter 2 battle** (`scenario.noGov: true`, as Chapter 1). `auto.js` and
+    `gov.js` may adopt and move units of your seat, and a tagged unit (*Patience*, a loan, a guard) must stay where
+    the battle put it; no Chapter 2 rule needs a governor (the BACKLOG question from C0+C1).
+  - **The `crown` map is a stand-in until C5:** Four Winds (4 starts, 128²), as the C2 brief asks; 7.2 names Wardstone
+    Ring as the fallback, and `START_TABLE[8]` already handles an 8-start map. Shardmere also plays on Four Winds.
+  - **Seats:** 0 you; 1 the enemy (and 2 the second enemy of The Last Draw); then up to two allies on the free starts
+    of `START_TABLE` (a 4-start map has room for one ally beside two enemy seats). Two-start maps take no ally, so a
+    Compact host and the Detachment join only on maps of 4 or more starts (5.8's rule, applied to hosts too).
+  - **The throttle (6.3)** admits one unseen tag in this order: an unseen `destroy` or `survive` goal (structural: a
+    goal cannot become a stand-in), the battle's set piece, *Patience*'s first flight, your new unit (Workshop pair
+    or loan), the enemy's pre-placed mechanics in the order of 6.2, then what its roster could field (never on Easy).
+    **`guard` never takes the slot:** in 7.2 it always rides with another lesson (the Beacon teaches Deploy, the Walk
+    enemy shells, a defence Brambles); it is marked seen when fought. An unseen enemy unit that is not admitted becomes
+    Classic stand-ins of about the same cost (its `at`, `hp` and non-script tag kept); an own pair or loan not admitted
+    is left out; the enemy roster lists only seen or admitted mechanics (and the pinnacle only where the battle names
+    it). The finales admit everything. *Patience*'s first flight is refused (`firstFlight`) into an unseen set piece
+    or goal kind.
+  - **What a battle teaches** is marked from the result: its goal kinds and your placed new things when the battle
+    was fought or won, the enemy's from `result.seen` (`eventTags`, real events only). A skipped Proving still marks
+    `casters` seen (a player who skips it knows casters; otherwise the throttle would hold back the first pair).
+  - **The Hearing** comes due when Act III starts (two Line systems held, or the end of turn 11): in the debrief after
+    the battle that started it, or in the next report. No operation and no enemy phase run until it is answered.
+  - **Act changes:** Act II at the first Line system held or the end of turn 6; Act III as above. The Board's dispatch
+    runs at each.
+  - **Corridors and reach:** supply passes through a power's systems under its Compact and the Board's on the Charter
+    road (5.1), and those systems also give reach ("their systems block nothing"), so the Charter road reaches Fathom
+    Weir through Brine Ladder. They add +1 support, never a forward base.
+  - **Strikes:** at most one strike is announced a turn, by priority the Board's barrage, the broods, the Lattice; a
+    displaced power waits a turn (`pending.waiting`).
+  - **The Detachment** stands at the system you gained last (a simplification of 5.8's token); Take needs a
+    Favourable band and Raid an Even band, both from `buildBattle` with the militia kit in your seat (`op.detach`).
+  - **The magazine refit** gives +200 flux, not energy: the Dockbarge has no energy (Broadside is cooldown-only).
+  - **Text:** card lines, status lines, beats, requests, the consequence line and briefings are ids with arguments;
+    `ch2/story.js` holds a `[C3]` placeholder for each, and `campaign2-flow` fails on an id without one.
+  - **First numbers** (campaignsim2, `BALANCE.md` 21; full tuning is C7): the P0 table on Standard, 2 seeds a row,
+    the default profile; and the seven policies of 8.3 from every canon start with forced wins (each reaches its ending
+    from every one of the 57 Chapter 1 end states and the canon starts, on every level: `campaign2-reach`) and with
+    played battles (every policy reaches its ending). **Known for C7:** the campaign plays far shorter than 7.2's
+    timeline: `rush` won Storm the Crown on turn 4 of a played Standard campaign, and the policies lose almost no
+    battle; on the P0 table 41 of 57 marks are within one band of the stand-in (the strength refit of 8.3).
+  - Gates (`TEST_PLAN.md` "Chapter 2 C2"): no file under `src/sim` or Chapter 1's campaign changed, so the sim
+    version is unchanged; Classic `aimatch --hash`, the 26 Chapter 1 battles, `campaignsim odds` and the Deep Tier
+    computer-only games byte-identical to `3b1fb2d`; the Chapter 1 golden test unchanged.
 
 ---
 

@@ -148,8 +148,9 @@ AI, protocol, campaign modules) · [campaign design](docs/CAMPAIGN.md) (story, r
 [test plan](docs/TEST_PLAN.md) · [backlog](docs/BACKLOG.md) · [Deep Tier plan](docs/ADVANCED.md) (advanced units,
 abilities and tier 3 behind a Classic / Deep Tier setting; M0-M7 done: foundations, Hard tactics, tier 3 and research,
 casters and abilities, utility units, siege, pinnacles; Chapter 2 of the campaign follows) ·
-[Chapter 2 design](docs/CHAPTER2.md) (the second campaign, Deep Tier on a new star map; steps C0 and C1 built: the
-Chapter 1 golden test, the chapter store, the battle hooks; not playable yet) ·
+[Chapter 2 design](docs/CHAPTER2.md) (the second campaign, Deep Tier on a new star map; steps C0-C2 built: the
+Chapter 1 golden test, the chapter store, the battle hooks, the headless campaign in `src/campaign/ch2/`; not
+playable yet) ·
 [automation plan](docs/AUTOMATION.md) (patrol, guard, base Autonomy; A1 Patrol and Guard, A2 Upkeep, A3 Defend and A4 Full done).
 
 ## Layout
@@ -180,6 +181,8 @@ src/campaign/  the campaign rules (pure, no DOM, tested in Node like the sim; do
   director.js  in-battle radio triggers and queue;  tips.js: tips of the first battles
   tutorial.js  Kettle Yard: setup, step table, failsafes;  store.js: save, load, migrate (injected storage; one set
                of keys per chapter, the profile's Chapter 1 record for Chapter 2)
+  ch2/         Chapter 2 (docs/CHAPTER2.md; headless until its client, C4): map, rules, legacy, setup (buildBattle:
+               every battle Deep Tier), store (its own keys), story (placeholder text), overrides
 src/client/    browser UI: main.js (screens, lobby), play.js (input, camera, loop), render.js (frame layers),
                terrain*.js / art*.js / fx*.js (procedural art: ground, units+structures+icons, effects),
                hud.js (minimap, panel, command card), vision.js (fog), session.js (local + lockstep net, resume),
@@ -196,7 +199,8 @@ src/server/    rooms.js: transport-agnostic lobby + turn clock + command relay (
 server.js      static files, /healthz, /status, WebSocket /ws
 build.mjs      esbuild bundle -> public/app.js + about.js; cache-busting; GPL source tarball
 scripts/       aimatch.mjs (AI balance matches; --hash for byte-identical runs), stress.mjs (forced 8-army clash, CPU per
-               tick and per phase of step()), campaignsim.mjs (headless campaign battles and campaigns), raidlab.mjs
+               tick and per phase of step()), campaignsim.mjs (headless campaign battles and campaigns; campaignsim2.mjs
+               for Chapter 2), raidlab.mjs
                (a Defend base against a 10-supply raid, every faction pairing), siegelab.mjs and rootlab.mjs (Deep Tier siege
                and Rootmaw labs), govload.mjs (the governors' cost per
                tick on an 8-player map, docs/AUTOMATION.md 8.4), fulllab.mjs (the Full strength gates: cap,
@@ -224,6 +228,8 @@ npm run campaignsim -- case brink --hold cinder --both   # one campaign battle, 
 npm run campaignsim -- odds --jobs 3   # every measured battle of CAMPAIGN.md 6 and 9.3 against the 9.2 targets
 npm run campaignsim -- odds --levels --level easy --stand casual --jobs 3   # a level against the casual stand-in (9.5)
 npm run campaignsim -- policy all      # whole campaigns played by scripted strategies
+npm run campaignsim2 -- battles --levels standard --jobs 2   # Chapter 2's P0 battles with the stand-in
+npm run campaignsim2 -- policy all --forced                  # Chapter 2 campaigns with forced wins (seconds)
 npm run e2e                     # browser smoke test (needs Chrome; not part of CI)
 ```
 

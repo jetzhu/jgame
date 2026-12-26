@@ -21,8 +21,9 @@ per-player limit, the capital repair cap, slot 6 powers; `BALANCE.md` 18). The T
 until the clash performance gate is met (M7 completeness pass, below).
 H1 added hiding and detection (Lie low on Hold, contact, main building, tower and caster detection, the computer's
 answer to an ambush; `src/sim/veil.js`, `AUTOMATION.md` 4 and the C1 row of 9, `BALANCE.md` 19).
-The Deep Tier plan is complete apart from Chapter 2 of the campaign (`docs/CHAPTER2.md`, replaces M8); its steps C0
-and C1 are built (the Chapter 1 golden test, the chapter store and record, the battle hooks in `src/sim/goal.js`).
+The Deep Tier plan is complete apart from Chapter 2 of the campaign (`docs/CHAPTER2.md`, replaces M8); its steps C0,
+C1 and C2 are built (the Chapter 1 golden test, the chapter store and record, the battle hooks in `src/sim/goal.js`,
+and the headless campaign in `src/campaign/ch2/` with `scripts/campaignsim2.mjs`).
 Open points from M0-M7, H1 and A1-A4:
 
 - **Chapter 2, left for later steps** (`CHAPTER2.md` 11.6): the battle shell does not yet gather the enemy mechanics
@@ -33,11 +34,24 @@ Open points from M0-M7, H1 and A1-A4:
   the target; a roster-locked slot could show a lock glyph and name the unit on touch ("Jackrig: not available in
   this battle"; the Foundry's description still promises Jackrigs and Breakers); `eventTags` counts every enemy
   event, also ones in the fog or aimed at a far ally (filter by the seat's team or vision); target units on the
-  minimap show only while seen (last-seen positions would be nicer). For C2: a unit the script names is left to it
-  by the computer, other tagged units are ordinary, so a Normal or Hard battle's pre-placed unit keeps its tag. Base
-  Autonomy can still adopt a tagged unit of your own seat (and auto.js move it): decide whether Chapter 2 battles set
-  `noGov`. `campaign2-setup` should assert that only Easy seats carry `noAutoCast` (on a Normal or Hard seat the
-  computer still casts pinnacle powers itself).
+  minimap show only while seen (last-seen positions would be nicer). Settled in C2: Chapter 2 battles set `noGov`
+  (Base Autonomy off), and `campaign2-setup` asserts that only Easy seats carry `noAutoCast`.
+- **Chapter 2 after C2** (`CHAPTER2.md` 11.6, `BALANCE.md` 21; first numbers only, tuning is C7):
+  - **the campaign is too short:** `rush` reaches the Crown at turn 4 (two Line relays by turn 3 bring Act III and
+    the Hearing) and **won Storm the Crown there in a played Standard campaign**; the other policies finish in 5-18
+    turns, mostly without a defeat (`BALANCE.md` 21). C7's first task: finale strength, then, if numbers cannot, a
+    turn or Line condition on the finales (a design decision);
+  - marks are more than one band off the stand-in on several rows of the P0 table (Hushwater, Fathom Weir, Mirror
+    Flats, the Hungry Walk, the defence; the strength refit of 8.3 with roster terms);
+  - *Patience* dies in most battles she flies on Standard (the stand-in sends her in with the first attack); her risk
+    line and the stand-in's use of her want a look before the hull bands are tuned;
+  - the Detachment's position is simplified to the system you gained last (5.8 has a token you move); the Take and
+    Raid bands come from `buildBattle` with the militia kit;
+  - the magazine refit gives +200 flux (the Dockbarge has no energy to fill);
+  - the `crown` map is Four Winds until C5 (Shardmere shares it);
+  - `campaignsim2` has no `odds`, cache, `--emit` or `LEVEL_DOC` yet (C7), and its stand-in does not use Recon or
+    the Detachment beyond a Take;
+  - all Chapter 2 text is a `[C3]` placeholder in `ch2/story.js` (C3).
 
 - **H1: computers never lie low** (`AUTOMATION.md` 4.5, first version, to keep balance measurement clean). Normal
   and Hard lying low (an ambush picket on the lane before an attack, a Lumen Lancer line resting its shields) is the

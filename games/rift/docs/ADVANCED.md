@@ -1981,6 +1981,13 @@ host that is several hours per run. Budget 2-4 runs per content milestone.
   are never salvaged, `taggedHp` after the dead are swept, the scripted-cast range edge, wrong-side goal references
   counted, `maxUp` through the setup helpers, only script-named tags left alone by the computer, minimap goal marks by
   shape (`CHAPTER2.md` 11.6).
+- **Chapter 2 step C2 done (2026-12-25; `CHAPTER2.md` 11.6).** The headless campaign in `src/campaign/ch2/` (`map`,
+  `rules`, `legacy`, `setup`, `store`, placeholder `story`, empty `overrides`) and `scripts/campaignsim2.mjs`:
+  `buildBattle` makes every Chapter 2 battle Deep Tier (`setup.tech = 'deep'`, Base Autonomy off) with roster grants,
+  research keys, pairs and loans, *Patience*, goals, tags, `at` placements, scripted casts, two enemy seats, allies
+  and the one-new-thing throttle; the rules cover every P0 and P1 system of `CHAPTER2.md` 5. No file under `src/sim`
+  or of Chapter 1 changed: Classic, the 26 Chapter 1 battles, `campaignsim odds` and the computer-only Deep Tier games
+  are byte-identical to `3b1fb2d`. Chapter 2 is not yet visible to players (C4).
 - **The Deep Tier plan is complete apart from Chapter 2** of the campaign (`docs/CHAPTER2.md`, which replaces M8).
   Optional later work stays in the last row of the table and `BACKLOG.md`.
 
