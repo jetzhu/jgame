@@ -1,0 +1,38 @@
+// Chapter 2's words that the main bundle needs before the chapter's chunk loads (docs/CHAPTER2.md 3.1, C4): the
+// chapter select's card and the Chapter 2 menu's load messages. Every other Chapter 2 text is in story.js, which
+// re-exports these; keep this file to plain strings (it must not import anything from ch2/).
+
+/**
+ * The chapter select on the Campaign screen (3.1): the two chapter cards and their progress lines. `soon` is the
+ * Chapter 2 card's word until the release switch (src/client/release.js) opens it.
+ */
+export const CHAPTERS_UI = {
+  title: 'Campaign',
+  c1: { kicker: 'Chapter 1', name: 'The Cinder Reach', blurb: 'Take the Reach back, one system at a time.' },
+  c2: { kicker: 'Chapter 2', name: 'The Deep Draw', blurb: 'Eighteen months on, every vent roared. Follow it down, with Deep Tier units.' },
+  soon: 'Coming soon',
+  soonText: 'Chapter 2 is being built. It comes in one piece.',
+  notStarted: 'Not started',
+  proving: 'The Proving',
+  turn: 'Turn {turn} · Act {act}',
+  finished: 'Finished: {ending}',
+  open: 'Open',
+  finishFirst: 'Finish Chapter 1 to carry your choices.',
+  finishedShort: 'Finished',
+  continueAs: 'Chapter {n}: {label}',
+};
+
+/** Chapter 2's menu (its card opened from the chapter select). */
+export const MENU2 = {
+  title: 'Chapter 2: The Deep Draw',
+  continue: 'Continue',
+  newChapter: 'Start Chapter 2 again',
+  newConfirm: 'Start Chapter 2 again? This Chapter 2 campaign will be lost. Chapter 1 is not touched.',
+  reset: 'Reset Chapter 2',
+  resetConfirm: 'Delete this Chapter 2 campaign? Chapter 1 is not touched.',
+  back: 'Back',
+  difficulty: 'Difficulty',
+  restarted: 'This battle could not be resumed after an update. It starts again from its briefing.',
+  loading: 'Loading Chapter 2…',
+  loadFailed: 'Chapter 2 could not be loaded. Check the connection and try again.',
+};

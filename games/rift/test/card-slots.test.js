@@ -529,12 +529,15 @@ test('Chapter 2 (E1, E5): a Deep Tier slot off the seat\'s roster stays in place
   assert.deepEqual(filled(foundry), filled(foundryFree), 'the same slots as without a roster');
   const br = foundry.find((s) => s && s.type === 'f_breaker');
   assert.ok(br.disabled);
-  assert.equal(br.why, NOT_ROSTER);
+  assert.ok(br.roster, 'flagged for the lock glyph (C4)');
+  assert.equal(br.why, 'Breaker: not available in this battle', 'the unit named, so a tap on a phone says what is missing (C4)');
+  assert.ok(br.why.toLowerCase().endsWith(NOT_ROSTER.toLowerCase()));
   assert.ok(!foundry.find((s) => s && s.type === 'f_walker').disabled || foundry.find((s) => s && s.type === 'f_walker').why !== NOT_ROSTER, 'Classic types are never locked by it');
   const fit = cardSlots(g, 0, pick(g, 'f_barracks'), null, null).find((s) => s && s.type === 'f_fitter');
-  assert.notEqual(fit.why, NOT_ROSTER);
+  assert.ok(!fit.roster);
   const adv = cardSlots(g, 0, [pick(g, 'f_worker')[0]], 'adv', null).find((s) => s && s.type === 'f_crane');
-  assert.equal(adv.why, NOT_ROSTER);
+  assert.equal(adv.why, 'Crane Hall: not available in this battle');
+  assert.ok(adv.roster);
   const gov = cardSlots(g, 0, pick(g, 'x_governor'), null, null);
   assert.deepEqual(filled(gov), [], 'nothing to press on the Governor');
   // with another structure selected too, salvage counts only that one

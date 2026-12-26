@@ -11,21 +11,25 @@ import { autoSummary } from './govview.js';
 import { sfx, isMuted, setMuted, unlockAudio } from './audio.js';
 import { TutorialUI } from './tutorial-ui.js';
 import { tutorialSetup } from '../campaign/tutorial.js';
-import { createStore, browserStorage } from '../campaign/store.js';
+import { createStore, browserStorage, peekCampaign, continueChapter } from '../campaign/store.js';
 import { BRIEFINGS, UI, LEVEL_TEXT } from '../campaign/story.js';
 import { levelOf } from '../campaign/map.js';
 import { Campaign, CAMPAIGN_SCREENS, confirmBox } from './campaign.js';
 import { input, initInputMode } from './input-mode.js';
+import { chapter2Open, openChapter2ForDebug } from './release.js';
+import { CHAPTERS_UI, MENU2 } from '../campaign/ch2/strings.js';
 
 const $ = (id) => document.getElementById(id);
 const screens = ['home', 'skirmish', 'online', 'lobby', 'loading', 'result', 'campaign', ...CAMPAIGN_SCREENS];
 const AI_LEVELS = [['easy', 'Easy'], ['normal', 'Normal'], ['hard', 'Hard']];
 const S = { ui: null, session: null, net: null, room: null, lastReplay: null, pendingJoin: null, token: sessionStorage.getItem('rift.token') || '', tut: null, cmpBattle: false, netDown: false, claimed: false, leaving: null, skipRoom: null, rejoin: null, restarting: false };
 let store = null;
-try { store = createStore(browserStorage(localStorage)); } catch { store = createStore({ get: () => null, set: () => {}, remove: () => {} }); }
+let io = null;
+try { io = browserStorage(localStorage); store = createStore(io); } catch { io = { get: () => null, set: () => {}, remove: () => {} }; store = createStore(io); }
+if (location.hash.includes('debug') && /[#&]ch2\b/.test(location.hash)) openChapter2ForDebug();
 
 function show(id) {
-  for (const s of screens) $(s).hidden = s !== id;
+  for (const s of screens) { const el = $(s); if (el) el.hidden = s !== id; }
   const inGame = id === null;
   $('hud').hidden = !inGame;
   document.body.classList.toggle('ingame', inGame);
@@ -88,9 +92,63 @@ const campaign = new Campaign({
 function campaignLabel() {
   const b = $('btnCampaign');
   if (!b) return;
-  const cont = campaign.continueLabel();
+  const pick = continuePick();
+  const cont = pick && pick.chapter === 2 ? T2label() : campaign.continueLabel();
   b.querySelector('small').textContent = cont || (savedTutorial() ? 'Resume the tutorial battle' : UI.menu.newCampaign);
 }
+
+// ------------------------------------------------------------------ chapters (docs/CHAPTER2.md 3.1, C4)
+// Chapter 2 is a separate chunk (esbuild splitting): campaign2.js and everything under campaign/ch2/ load only when
+// a player opens Chapter 2 (or Continue picks it). Until release.js opens it, its card says "Coming soon".
+let c2 = null;
+let c2loading = null;
+/** The chapter Continue resumes: the one played last that has a save (and is open), else the other, else null. */
+function continuePick() {
+  return continueChapter({ lastChapter: store.loadProfile().lastChapter || null, has: { 1: !!campaign.load(), 2: !!peekCampaign(io, 2) }, open: { 2: chapter2Open() } });
+}
+/** Chapter 2's progress from its raw save, without loading the chunk. */
+function T2label() {
+  const p = peekCampaign(io, 2);
+  if (!p) return null;
+  const roman = ['', 'I', 'II', 'III'][p.act] || p.act;
+  const text = p.phase === 'proving' ? CHAPTERS_UI.proving : p.phase === 'done' ? CHAPTERS_UI.finishedShort : CHAPTERS_UI.turn.replace('{turn}', p.turn).replace('{act}', roman);
+  return CHAPTERS_UI.continueAs.replace('{n}', 2).replace('{label}', text);
+}
+/** Load Chapter 2's chunk once and make its controller. */
+async function chapter2() {
+  if (c2) return c2;
+  if (!c2loading) {
+    c2loading = import('./campaign2.js').then((m) => {
+      c2 = new m.Campaign2({
+        io, store,
+        show: (id) => show(id),
+        addScreens: (ids) => { for (const id of ids) if (!screens.includes(id)) screens.push(id); },
+        startGame: (session, extra) => { startGame(session, extra); return S.ui; },
+        leaveGame: () => leaveGame(),
+        runTutorial: (o) => runTable(o),
+        endTutorial: () => closeTutorial(),
+        toast: (t) => toast(t),
+        statsHTML: (g) => statsTable(g),
+        mapThumb: (c, id) => drawMapThumb(c, id),
+        playerName: () => playerName(),
+        home: () => goHome(),
+        back: () => openCampaign(),
+        drill: () => { unlockAudio(); startTutorial(); },
+        confirmBox: (t, o) => confirmBox(t, o),
+      });
+      if (location.hash.includes('debug')) window.__riftCampaign2 = c2.debugHooks();
+      return c2;
+    }).catch((e) => { c2loading = null; throw e; });
+  }
+  return c2loading;
+}
+async function openChapter2(fn) {
+  if (!chapter2Open()) { toast(CHAPTERS_UI.soonText); return; }
+  try { const c = await chapter2(); fn(c); } catch (e) { console.error(e); toast(MENU2.loadFailed); }
+}
+/** The battle controller in charge of the pause menu: Chapter 2's while one of its battles runs, else Chapter 1's. */
+const cmpCtl = () => (c2 && (c2.inBattle() || c2.battleDecided()) ? c2 : campaign);
+
 
 /**
  * The Campaign menu (8.1): Continue, New campaign, Replay tutorial, Comms, Difficulty, Reset progress. `back`: where
@@ -105,16 +163,19 @@ function openCampaign(back) {
     leaveOnline(); goHome();
   };
   const prof = store.loadProfile();
+  chapterCards(st);
+  const pick = continuePick();
   const cont = $('cmpContinue');
-  cont.hidden = !st;
-  cont.innerHTML = st ? `${esc(UI.menu.continue)}<small>${esc(campaign.continueLabel() || '')}</small>` : '';
-  cont.onclick = () => { unlockAudio(); campaign.open(); };
+  cont.hidden = !pick;
+  const label = pick && pick.chapter === 2 ? T2label() : campaign.continueLabel();
+  cont.innerHTML = pick ? `${esc(UI.menu.continue)}<small>${esc(label || '')}</small>` : '';
+  cont.onclick = () => { unlockAudio(); if (pick && pick.chapter === 2) openChapter2((c) => c.open()); else campaign.open(); };
   $('cmpNew').onclick = async () => {
     unlockAudio();
     if (campaign.load() && !(await confirmBox(UI.menu.newConfirm, { yes: UI.menu.newCampaign, danger: true }))) return;
     campaign.newCampaign();
   };
-  $('cmpNew').classList.toggle('primary', !st);
+  $('cmpNew').classList.toggle('primary', !st && !pick);
   // a replayed tutorial in progress (the campaign is past its tutorial, or there is none)
   const replay = savedTutorial() && !(st && st.phase === 'tutorial');
   $('cmpResume').hidden = !replay;
@@ -159,6 +220,25 @@ function openCampaign(back) {
   show('campaign');
 }
 
+/** The chapter cards on the Campaign screen (3.1): Chapter 1 is the menu below; Chapter 2 opens its own menu, or says
+ *  "Coming soon" until release.js opens it. */
+function chapterCards(st) {
+  const U = CHAPTERS_UI;
+  const c1 = $('chap1'), c2b = $('chap2');
+  if (!c1 || !c2b) return;
+  const open = chapter2Open();
+  const p2 = open ? peekCampaign(io, 2) : null;
+  c1.querySelector('.ck').textContent = U.c1.kicker;
+  c1.querySelector('b').textContent = U.c1.name;
+  c1.querySelector('.cn').textContent = st ? campaign.continueLabel() || '' : U.notStarted;
+  c2b.querySelector('.ck').textContent = U.c2.kicker;
+  c2b.querySelector('b').textContent = U.c2.name;
+  c2b.classList.toggle('soon', !open);
+  c2b.setAttribute('aria-disabled', open ? 'false' : 'true');
+  c2b.querySelector('.cn').textContent = !open ? U.soon : p2 ? T2label() : store.loadProfile().legacy && store.loadProfile().legacy.c1 ? U.open : U.finishFirst;
+  c2b.onclick = () => { unlockAudio(); openChapter2((c) => c.menu()); };
+}
+
 function startTutorial() {
   if (savedTutorial()) store.clearBattle();
   runTutorial(new LocalSession(tutorialSetup(playerName()), 0), null, null, false);
@@ -182,7 +262,10 @@ async function resumeTutorial() {
 /** Write the tutorial battle in progress (never over a campaign battle). Kettle Yard's only: the Proving (debug hook
  *  until C4) has no save of its own yet and must never overwrite a saved Kettle Yard (C3 review). */
 const kettleTut = () => !!S.tut && (!S.tut.T || S.tut.T.id === 'kettle');
+/** A tutorial table that saves: Kettle Yard (here), or one run by a chapter with its own save (the Proving). */
+const savableTut = () => kettleTut() || (!!S.tut && !!S.tutSave);
 function saveTutorial() {
+  if (S.tut && !kettleTut()) { if (S.tutSave) S.tutSave(); return; }
   const sess = S.session;
   if (!kettleTut() || !sess || sess.game.over || S.tut.finished) return;
   const cur = store.loadBattle();
@@ -192,6 +275,7 @@ function saveTutorial() {
 
 function runTutorial(session, restore, storyRestore, resumed) {
   if (S.tut) S.tut.destroy();
+  S.tutSave = null;
   const brief = BRIEFINGS.kettle || { lines: [], objectives: [] };
   const tut = new TutorialUI({
     restore,
@@ -211,6 +295,33 @@ function runTutorial(session, restore, storyRestore, resumed) {
   const bar = $('resumeBar');
   bar.hidden = !resumed;
   $('resumeBtn').onclick = () => { bar.hidden = true; if (S.session) S.session.paused = false; };
+}
+
+/**
+ * A tutorial table run for a chapter (Chapter 2's Proving): its own save (o.onSave) and end (o.onEnd(kind, result));
+ * Kettle Yard's save key and paths are never touched. Returns { tut, ui }.
+ */
+function runTable({ session, table, restore = null, storyRestore = null, resumed = false, briefing = [], objectives = [], onSave, onEnd }) {
+  if (S.tut) S.tut.destroy();
+  const tut = new TutorialUI({ table, restore, statsHTML: (g) => statsTable(g), showScreen: (id) => show(id), onEnd: (kind, result) => onEnd(kind, result) });
+  S.tut = tut;
+  S.tutSave = onSave;
+  startGame(session, {
+    campaign: { kind: 'tutorial' }, briefing, objectives, storyRestore, comms: store.loadProfile().comms,
+    onSave: () => onSave(), onFrame: (ui, now) => tut.frame(ui, now), onEnd: () => {},
+  });
+  const bar = $('resumeBar');
+  bar.hidden = !resumed;
+  $('resumeBtn').onclick = () => { bar.hidden = true; if (S.session) S.session.paused = false; };
+  return { tut, ui: S.ui };
+}
+/** Close a chapter's tutorial table (after its onEnd). */
+function closeTutorial() {
+  if (S.ui) { S.ui.destroy(); S.ui = null; }
+  if (S.tut) { S.tut.destroy(); S.tut = null; }
+  S.tutSave = null;
+  S.session = null;
+  $('resumeBar').hidden = true;
 }
 
 function endTutorial(kind, result) {
@@ -334,11 +445,6 @@ function renderMaps(box, current, onPick, disabled) {
 import { getMap } from '../sim/maps.js';
 import { gallerySession } from './gallery.js';
 import { portraitURL } from './portraits.js'; // the debug hook: speaker portraits for the art check
-// the debug hook's Proving (Chapter 2 stays invisible to players until C4)
-import { buildBattle as buildBattle2 } from '../campaign/ch2/setup.js';
-import { canonLegacy, startState as startState2 } from '../campaign/ch2/legacy.js';
-import { ctxOf2, scriptFor2, briefingFor2 } from '../campaign/ch2/story.js';
-import { PROVING } from '../campaign/ch2/proving.js';
 import { _test as simTest } from '../sim/game.js';
 function drawMapThumb(c, id) {
   const m = getMap(id);
@@ -393,7 +499,7 @@ function startSkirmish() {
 /** extra: GameUI options for a campaign battle (see play.js), plus `campaign` ({ kind }) */
 function startGame(session, extra = {}) {
   if (S.ui) S.ui.destroy();
-  if (!extra.campaign && S.tut) { S.tut.destroy(); S.tut = null; }
+  if (!extra.campaign && S.tut) { S.tut.destroy(); S.tut = null; S.tutSave = null; }
   S.cmpBattle = !!(extra.campaign && extra.campaign.kind === 'battle');
   S.session = session;
   show(null);
@@ -444,8 +550,9 @@ function openMenu() {
   }
   $('menuResume').onclick = () => { m.hidden = true; if (local) sess.paused = false; };
   // a campaign battle: Surrender is Withdraw and Quit is Save and exit (8.5); the tutorial cannot be lost (7)
-  const cmp = S.cmpBattle && campaign.inBattle();
-  const cmpDone = S.cmpBattle && campaign.battleDecided(); // decided and saved: only the debrief is left
+  const ctl = cmpCtl(); // Chapter 2's controller while one of its battles runs
+  const cmp = S.cmpBattle && ctl.inBattle();
+  const cmpDone = S.cmpBattle && ctl.battleDecided(); // decided and saved: only the debrief is left
   const sur = $('menuSurrender');
   sur.hidden = sess.seat < 0 || sess.game.over || !!S.tut || cmpDone;
   sur.innerHTML = cmp ? `${esc(UI.withdraw)}<small>${esc(UI.withdrawHelp)}</small>` : 'Surrender';
@@ -457,17 +564,17 @@ function openMenu() {
   // Surrender asks first on the touch UI (TOUCH.md 3.4; a desktop click keeps today's one step)
   $('surConfirm').hidden = true;
   sur.onclick = () => {
-    if (cmp) { m.hidden = true; campaign.withdraw(); return; }
+    if (cmp) { m.hidden = true; ctl.withdraw(); return; }
     if (input.touchUI) { $('surConfirm').hidden = false; sur.hidden = true; return; }
     surrender();
   };
   $('surYes').onclick = () => { $('surConfirm').hidden = true; surrender(); };
   $('surNo').onclick = () => { $('surConfirm').hidden = true; sur.hidden = false; };
   const quit = $('menuQuit');
-  quit.innerHTML = cmpDone ? esc(UI.continue) : kettleTut() || cmp ? `${esc(UI.saveExit)}<small>${esc(UI.saveExitHelp)}</small>` : sess.online ? 'Leave game' : 'Quit to menu';
+  quit.innerHTML = cmpDone ? esc(UI.continue) : savableTut() || cmp ? `${esc(UI.saveExit)}<small>${esc(UI.saveExitHelp)}</small>` : sess.online ? 'Leave game' : 'Quit to menu';
   quit.onclick = () => {
     m.hidden = true;
-    if (cmp || cmpDone) { campaign.saveExit(); return; }
+    if (cmp || cmpDone) { ctl.saveExit(); return; }
     if (S.tut) saveTutorial();
     quitGame();
   };
@@ -1010,24 +1117,11 @@ if (location.hash.includes('debug')) {
     if (view.sel) S.ui.sel = view.sel.slice();
   };
   // simTest: the sim's test helpers (spawnBuilding, kill), for e2e set-ups the commands cannot make (an enemy tower)
-  // debug only (CHAPTER2.md C3): Chapter 2's Proving with its tutorial table, briefing and radio, until C4 launches it
-  const proving = (canon = 'watch') => {
-    const st = startState2(canonLegacy(canon), 7, 'standard');
-    const { setup, card } = buildBattle2(st, { op: 'proving', name: playerName() });
-    const ctx = ctxOf2(st);
-    setup.scenario.client.script = scriptFor2(card, ctx);
-    const brief = briefingFor2(card, ctx);
-    if (S.tut) S.tut.destroy();
-    const tut = new TutorialUI({
-      table: PROVING, statsHTML: (g) => statsTable(g), showScreen: (id) => show(id),
-      onEnd: () => { if (S.ui) { S.ui.destroy(); S.ui = null; } if (S.tut) { S.tut.destroy(); S.tut = null; } S.session = null; goHome(); },
-    });
-    S.tut = tut;
-    startGame(new LocalSession(setup, 0), {
-      campaign: { kind: 'tutorial' }, briefing: brief.lines, objectives: [brief.goal], comms: 'all',
-      onFrame: (ui, now) => tut.frame(ui, now), onEnd: () => {},
-    });
-  };
-  window.__rift = { S, TYPES, startSkirmish, openSkirmish, SK, gallery, startTutorial, resumeTutorial, store, openCampaign, simTest, portraitURL, proving };
+  // Chapter 2 under #debug (CHAPTER2.md C4; the release switch is src/client/release.js): open its card, start the
+  // Proving with a canon history (no campaign save), or show the star map of a fixture turn
+  const chapter2Debug = () => { openChapter2ForDebug(); openCampaign('home'); };
+  const proving = async (canon = 'watch') => { (await chapter2()).debugProving(canon); };
+  const chapter2Fixture = async (turn = 8) => { openChapter2ForDebug(); (await chapter2()).debugHooks().fixtureTurn(turn); };
+  window.__rift = { S, TYPES, startSkirmish, openSkirmish, SK, gallery, startTutorial, resumeTutorial, store, openCampaign, simTest, portraitURL, proving, chapter2: chapter2Debug, chapter2Fixture };
   window.__riftCampaign = campaign.debugHooks();
 }

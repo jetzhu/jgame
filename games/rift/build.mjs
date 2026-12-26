@@ -26,17 +26,21 @@ function simVersion() {
 }
 const sim = simVersion();
 
+// The client is split (docs/CHAPTER2.md 11.6 C4): Chapter 2's controller, star map and campaign modules are a chunk
+// that main.js loads with import() only when a player opens Chapter 2, so Chapter 1 and skirmish players never download
+// it. esbuild puts code that both need in a shared chunk; every chunk name carries its content hash (public/chunks/,
+// git-ignored, emptied before each build so stale chunks never pile up). The reference page (about.js) is built on
+// its own, without splitting, so it shares no chunk with the game.
+const common = { bundle: true, minify: true, sourcemap: true, format: 'esm', target: ['es2020'], define: { __RIFT_SIM__: JSON.stringify(sim) }, logLevel: 'info' };
+fs.rmSync(out('chunks'), { recursive: true, force: true });
 await build({
-  entryPoints: { app: path.join(root, 'src/client/main.js'), about: path.join(root, 'src/client/about.js') },
-  bundle: true,
-  minify: true,
-  sourcemap: true,
-  format: 'esm',
-  target: ['es2020'],
-  define: { __RIFT_SIM__: JSON.stringify(sim) },
+  ...common,
+  entryPoints: { app: path.join(root, 'src/client/main.js') },
+  splitting: true,
+  chunkNames: 'chunks/[name]-[hash]',
   outdir: path.join(root, 'public'),
-  logLevel: 'info',
 });
+await build({ ...common, entryPoints: { about: path.join(root, 'src/client/about.js') }, outdir: path.join(root, 'public') });
 
 fs.copyFileSync(path.join(repoRoot, 'LICENSE'), out('LICENSE.txt'));
 

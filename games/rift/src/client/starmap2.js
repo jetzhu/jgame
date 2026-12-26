@@ -1,0 +1,762 @@
+// Chapter 2's star map, the wheel (docs/CHAPTER2.md 10.1, 10.2): sixteen systems round the Blind Crown, the Sounding
+// Line ring with its lamps, root lanes only once usable, the Crown's glow by Draw level, Patience and the
+// Detachment, request pins, the Recon eye and next turn's strikes. DOM around the canvas: the header chips (at most
+// five), the Voices row, the situation report, one sheet (target card, system info, Orders, Workshop, Endings, a
+// voice, Stand by) and the footer with Orders and Stand by.
+//
+// Forked from starmap.js (11.1: "fork, don't adapt"); it reuses only that file's pure exports. Rules come through
+// campaign2-flow.js's views, computed once per state (createViews2), never per frame or hover. The canvas has three
+// parts: a backdrop drawn once per size, a layer drawn when the state or selection changes, and a 30 fps frame that
+// blits both and draws the pulses only (TOUCH.md 6, no GPU on the host).
+//
+//   const m = new StarMap2(root, { onBrief(op), onOrder(op), onFree(action), onMenu(), onOrders(), onCompact(who),
+//                                  onHearingPreview() })
+//   m.show(state, { report, enemyEvents, animate })   m.hide()   m.destroy()
+// `#debug` exposes it as window.__riftStarmap (positions(), select(id), tap(id), skip(), sheet(kind)).
+import { SYSTEMS, SYSTEM_IDS, LANES, ROOT_LANES, LINE, RELAY_BADGE, REGIONS, CAPITALS } from '../campaign/ch2/map.js';
+import * as T from '../campaign/ch2/story.js';
+import { buildBattle } from '../campaign/ch2/setup.js';
+import { strikeLabelAt, MARK_COLOR } from './starmap.js';
+import { lineHTML } from './comms.js';
+import { portraitURL, threatMark } from './portraits.js';
+import { esc } from './hud.js';
+import { input } from './input-mode.js';
+import {
+  createViews2, chipsView2, voicesView2, voiceSheet2, endingsView2, workshopView2, ordersView2, cardView2, infoView2,
+  requestPins, flownOver, roman, screenSpeakers2,
+} from './campaign2-flow.js';
+
+export const OWNER_COLOR2 = { P: '#5aa0e6', T: '#d9862b', L: '#3fc9b8', B: '#d4b25a', I: '#9a9a9a' };
+const REGION_TINT = { rootlands: '#d9862b', glasswaste: '#3fc9b8', gilt: '#d4b25a', line: '#8fa1b3', hub: '#ffffff' };
+/** The smallest distance between two system centres and the hit radius, in CSS px (TOUCH.md: 44 px targets). */
+export const HIT_R = 22;
+const DISC_R = { narrow: 11, wide: 14 };
+const LABEL_FONT = 12;
+const LABEL_H = 15;
+
+/** A rough text width for Node tests (the browser passes canvas measureText). */
+export const approxWidth = (text, px = LABEL_FONT) => Math.ceil(text.length * px * 0.58);
+
+/**
+ * The wheel's geometry (pure, tested at 360, 412 and 768 px): system centres, the disc radius, the hit radius and one
+ * label box per system, placed inside the canvas and clear of every disc and earlier label. On a narrow screen the
+ * labels are the short forms (4.3), and outer-ring labels try the side toward the Crown first (10.2).
+ *   w, h: the canvas size in CSS px; narrow: phone layout; measure(text): text width in px
+ */
+export function wheelLayout(w, h, { narrow = null, measure = approxWidth, pad = null } = {}) {
+  const P = pad || { l: 8, r: 8, t: 8, b: 8 };
+  const side = Math.max(120, Math.min(w - P.l - P.r, h - P.t - P.b));
+  // short labels (4.3) on a phone and whenever the wheel is small (the iPad's portrait column, a phone on its side)
+  if (narrow === null) narrow = side < 560;
+  const ox = P.l + (w - P.l - P.r - side) / 2, oy = P.t + (h - P.t - P.b - side) / 2;
+  // the systems' 0-100 coordinates, inset so a disc and a short label fit at the edges
+  const inset = narrow ? 0.05 : 0.06;
+  const at = (v) => inset + (v / 100) * (1 - 2 * inset);
+  const pos = {};
+  for (const id of SYSTEM_IDS) pos[id] = [Math.round(ox + at(SYSTEMS[id].x) * side), Math.round(oy + at(SYSTEMS[id].y) * side)];
+  const r = narrow ? DISC_R.narrow : DISC_R.wide;
+  const discs = SYSTEM_IDS.map((id) => ({ x: pos[id][0] - r - 2, y: pos[id][1] - r - 2, w: 2 * r + 4, h: 2 * r + 4 }));
+  const hit = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+  const inside = (b) => b.x >= 0 && b.y >= 0 && b.x + b.w <= w && b.y + b.h <= h;
+  const [cx, cy] = pos.crown;
+  const labels = {};
+  const placed = [];
+  for (const id of SYSTEM_IDS) {
+    const text = narrow ? SYSTEMS[id].short : SYSTEMS[id].name;
+    const tw = measure(text) + 4;
+    const [x, y] = pos[id];
+    const below = { x: x - tw / 2, y: y + r + 3 }, above = { x: x - tw / 2, y: y - r - 3 - LABEL_H };
+    const right = { x: x + r + 4, y: y - LABEL_H / 2 }, left = { x: x - r - 4 - tw, y: y - LABEL_H / 2 };
+    // toward the Crown first for the outer ring on a phone (10.2), below first otherwise
+    const inward = x < cx ? [right, left] : [left, right];
+    const vert = y < cy ? [below, above] : [above, below];
+    const outer = Math.hypot(x - cx, y - cy) > side * 0.3;
+    const order = narrow && outer ? [...inward, ...vert] : [below, above, ...inward];
+    let pick = null;
+    for (const c of order) {
+      const b = { x: Math.round(c.x), y: Math.round(c.y), w: Math.round(tw), h: LABEL_H };
+      if (!inside(b) || placed.some((o) => hit(o, b)) || discs.some((d, i) => SYSTEM_IDS[i] !== id && hit(d, b))) continue;
+      pick = b;
+      break;
+    }
+    if (!pick) {
+      const c = order[0];
+      pick = { x: Math.round(Math.min(Math.max(0, c.x), w - tw)), y: Math.round(Math.min(Math.max(0, c.y), h - LABEL_H)), w: Math.round(tw), h: LABEL_H };
+    }
+    placed.push(pick);
+    labels[id] = { ...pick, text };
+  }
+  return { pos, r, hitR: HIT_R, labels, side, center: [cx, cy] };
+}
+
+/** The system under (x, y), within the hit radius, nearest first; null if none. */
+export function hitTest(layout, x, y) {
+  let best = null, bd = Infinity;
+  for (const id of SYSTEM_IDS) {
+    const [px, py] = layout.pos[id];
+    const d = Math.hypot(px - x, py - y);
+    if (d <= layout.hitR && d < bd) { best = id; bd = d; }
+  }
+  return best;
+}
+
+/** The neighbour of `from` best in the direction (dx, dy), by screen angle (arrow keys). */
+export function stepToward(layout, from, dx, dy) {
+  const [fx, fy] = layout.pos[from];
+  let best = null, bs = -Infinity;
+  for (const id of SYSTEM_IDS) {
+    if (id === from) continue;
+    const [x, y] = layout.pos[id];
+    const vx = x - fx, vy = y - fy, d = Math.hypot(vx, vy);
+    const cos = (vx * dx + vy * dy) / d;
+    if (cos < 0.5) continue;
+    const score = cos * 2 - d / 200;
+    if (score > bs) { bs = score; best = id; }
+  }
+  return best || from;
+}
+
+/** The enemy phase as caption steps (CHAPTER2.md 10.1: as Chapter 1, plus the lamp flicker on a Draw level). */
+export function enemySteps2(events = []) {
+  const steps = [];
+  for (const e of events) {
+    if (e.k === 'drawLevel') { steps.push({ text: T.fill(T.MAP_UI2.drawFlicker, { level: e.level }), sys: 'crown', flicker: true }); continue; }
+    if (e.k === 'strike') { steps.push({ text: T.fill(T.MAP_UI2.strikeStep, { src: SYSTEMS[e.src] ? SYSTEMS[e.src].name : e.src, tgt: SYSTEMS[e.tgt] ? SYSTEMS[e.tgt].name : e.tgt }), sys: e.tgt, flicker: false }); continue; }
+    if (T.NO_RESULT2.includes(e.k)) continue;
+    const text = T.resultLine2(e);
+    if (!text) continue;
+    steps.push({ text, sys: e.tgt || e.sys || null, flicker: e.k === 'drawLevel' });
+  }
+  return steps;
+}
+
+const TEMPLATE = `
+<header class="sm-head"><div class="sm-chips" role="toolbar"></div>
+  <div class="sm-hbtns"><button class="sm-hb sm2-ends" data-act="endings" title="Endings"><span>◉</span><span class="lbl"></span></button>
+  <button class="sm-hb" data-act="menu" title="Menu"><span>☰</span></button></div></header>
+<div class="sm2-voices" role="toolbar"></div>
+<div class="sm-body"><div class="sm-mapwrap"><canvas class="sm-canvas" tabindex="0" aria-label="Star map"></canvas>
+  <section class="sm-report" hidden></section><button class="sm-reportTab" data-act="report" hidden></button>
+  <div class="sm-caption" data-act="skip" hidden></div></div>
+  <aside class="sm-card" aria-live="polite"></aside></div>
+<footer class="sm-foot"><div class="sm-advice"></div><button class="tb sm2-ordersBtn" data-act="orders"></button>
+  <button class="big sm-standby" data-act="standby"></button></footer>`;
+
+export class StarMap2 {
+  constructor(root, handlers = {}) {
+    this.root = root;
+    this.h = handlers;
+    root.classList.add('starmap', 'sm2');
+    root.innerHTML = TEMPLATE;
+    const q = (s) => root.querySelector(s);
+    this.el = {
+      chips: q('.sm-chips'), voices: q('.sm2-voices'), body: q('.sm-body'), wrap: q('.sm-mapwrap'), canvas: q('.sm-canvas'),
+      report: q('.sm-report'), reportTab: q('.sm-reportTab'), caption: q('.sm-caption'), card: q('.sm-card'),
+      advice: q('.sm-advice'), standby: q('.sm-standby'), orders: q('.sm2-ordersBtn'), ends: q('.sm2-ends'),
+    };
+    this.g = this.el.canvas.getContext('2d');
+    this.views = createViews2();
+    this.state = null;
+    this.sheet = null; // null | { k: 'sys' | 'orders' | 'workshop' | 'endings' | 'voice' | 'standby', id }
+    this.sel = null;
+    this.op = null; // the selected battle with its toggles
+    this.open = null; // the Workshop item or Orders row opened
+    this.ask = null; // a confirmation inside the sheet: { act, text }
+    this.report = null;
+    this.reportOpen = false;
+    this.anim = null;
+    this.L = null;
+    this.size = { w: 0, h: 0, dpr: 1 };
+    this.bg = null;
+    this.layer = null;
+    this.dirty = true;
+    this.running = false;
+    this.flicker = 0;
+    this.onClick = (e) => this.click(e);
+    this.onKey = (e) => this.key(e);
+    this.onResize = () => { this.layout(); this.start(); };
+    root.addEventListener('click', this.onClick);
+    window.addEventListener('keydown', this.onKey);
+    window.addEventListener('resize', this.onResize);
+    if (typeof ResizeObserver !== 'undefined') { this.ro = new ResizeObserver(this.onResize); this.ro.observe(this.el.wrap); }
+    if (typeof location !== 'undefined' && location.hash.includes('debug')) window.__riftStarmap = this;
+  }
+
+  // ---------------------------------------------------------------- public API
+
+  show(state, { report = null, enemyEvents = null, animate = false } = {}) {
+    const turnChanged = !this.state || this.state.turn !== state.turn;
+    this.state = state;
+    this.v = this.views.of(state);
+    this.root.hidden = false;
+    if (report) { this.report = report; this.reportOpen = state.phase === 'report'; }
+    else if (turnChanged) { this.report = null; this.reportOpen = false; }
+    if (turnChanged) { this.sheet = null; this.sel = null; this.op = null; }
+    // the selection survives a free action only while its battle is still legal
+    if (this.op && !this.v.cards[this.op.sys]) { this.op = null; if (this.sheet && this.sheet.k === 'sys') this.sheet = null; }
+    this.ask = null;
+    const steps = animate && enemyEvents ? enemySteps2(enemyEvents) : [];
+    this.anim = steps.length ? { steps, i: 0, t: 0 } : null;
+    this.dirty = true;
+    this.renderAll();
+    this.start();
+  }
+
+  hide() { this.root.hidden = true; this.running = false; }
+
+  destroy() {
+    this.running = false;
+    this.root.removeEventListener('click', this.onClick);
+    window.removeEventListener('keydown', this.onKey);
+    window.removeEventListener('resize', this.onResize);
+    if (this.ro) this.ro.disconnect();
+    this.root.innerHTML = '';
+    this.root.classList.remove('starmap', 'sm2', 'sm-narrow', 'sm-sheet', 'sm-side');
+    if (typeof window !== 'undefined' && window.__riftStarmap === this) delete window.__riftStarmap;
+  }
+
+  // debug helpers (window.__riftStarmap; scripts/e2e.mjs and scripts/shots.mjs)
+  positions() {
+    const r = this.el.canvas.getBoundingClientRect();
+    return Object.fromEntries(Object.entries(this.L ? this.L.pos : {}).map(([id, [x, y]]) => [id, [Math.round(r.left + x), Math.round(r.top + y)]]));
+  }
+  select(id) { this.pick(id); }
+  tap(id) { this.pick(id); }
+  skip() { if (this.anim) this.endAnim(); }
+  openSheet(k, id = null) { this.sheet = { k, id }; this.open = null; this.renderSheet(); this.layout(); }
+  frame(now = performance.now()) { this.draw(now); }
+  renderLayer() { this.dirty = true; this.drawLayer(); }
+
+  // ---------------------------------------------------------------- input
+
+  click(e) {
+    const t = e.target.closest('[data-act]');
+    if (e.target === this.el.canvas) {
+      if (this.anim) { this.endAnim(); return; }
+      const r = this.el.canvas.getBoundingClientRect();
+      const id = this.L ? hitTest(this.L, e.clientX - r.left, e.clientY - r.top) : null;
+      if (id) this.pick(id);
+      else if (this.sheet) this.closeSheet();
+      return;
+    }
+    if (!t || !this.root.contains(t) || t.disabled) return;
+    const a = t.dataset.act;
+    const S = this.state;
+    switch (a) {
+      case 'menu': return this.h.onMenu && this.h.onMenu();
+      case 'endings': return this.openSheet('endings');
+      case 'report': this.reportOpen = true; return this.renderReport();
+      case 'closeReport': return this.toOrders();
+      case 'skip': return this.endAnim();
+      case 'orders': this.toOrders(); return this.openSheet('orders');
+      case 'workshop': return this.openSheet('workshop');
+      case 'standby': return this.openSheet('standby');
+      case 'standbyGo': return this.h.onOrder && this.h.onOrder({ op: 'standby' });
+      case 'close': return this.closeSheet();
+      case 'voice': return this.openSheet('voice', t.dataset.who);
+      case 'chip': return t.dataset.k === 'draw' ? this.openSheet('endings') : this.chipNote(t.dataset.k);
+      case 'item': this.open = this.open === t.dataset.id ? null : t.dataset.id; this.ask = null; return this.renderSheet();
+      case 'row': this.open = this.open === t.dataset.id ? null : t.dataset.id; this.ask = null; return this.renderSheet();
+      case 'buy': this.ask = { act: { a: 'buy', item: t.dataset.id }, text: t.dataset.confirm }; return this.renderSheet();
+      case 'free': {
+        const act = JSON.parse(t.dataset.free);
+        if (t.dataset.confirm && !(this.ask && JSON.stringify(this.ask.act) === t.dataset.free)) {
+          this.ask = { act, text: t.dataset.confirm };
+          return this.renderSheet();
+        }
+        this.ask = null;
+        return this.h.onFree && this.h.onFree(act);
+      }
+      case 'yes': { const act = this.ask && this.ask.act; this.ask = null; if (act) this.h.onFree && this.h.onFree(act); return; }
+      case 'no': this.ask = null; return this.renderSheet();
+      case 'tog': return this.toggle(t.dataset.k);
+      case 'brief': return this.brief(t.dataset.force === '1');
+      case 'fortify': return this.h.onOrder && this.h.onOrder({ op: 'fortify', sys: t.dataset.sys });
+      case 'hearing': return this.h.onHearingPreview && this.h.onHearingPreview();
+      case 'pin': return this.pick(t.dataset.sys);
+      default:
+    }
+    void S;
+  }
+
+  key(e) {
+    if (this.root.hidden || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (e.target && /INPUT|TEXTAREA|SELECT/.test(e.target.tagName)) return;
+    const dir = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
+    if (dir && this.L) { e.preventDefault(); this.pick(stepToward(this.L, this.sel || CAPITALS.P, dir[0], dir[1])); return; }
+    if (e.key === 'Escape') {
+      if (this.anim) this.endAnim(); else if (this.ask) { this.ask = null; this.renderSheet(); } else if (this.sheet) this.closeSheet(); else if (this.h.onMenu) this.h.onMenu();
+      e.preventDefault();
+      return;
+    }
+    if (e.key === 'Enter' && this.sheet && this.sheet.k === 'sys' && this.op && e.target === this.el.canvas) { e.preventDefault(); this.brief(false); }
+  }
+
+  pick(id) {
+    if (!SYSTEMS[id]) return;
+    this.sel = id;
+    this.ask = null;
+    const c = this.v.cards[id];
+    if (c && this.state.phase !== 'report') {
+      if (!this.op || this.op.sys !== id) this.op = { op: c.m.op, sys: id };
+    } else this.op = null;
+    if (id === 'crown' && !c) { this.sheet = { k: 'endings' }; } else this.sheet = { k: 'sys', id };
+    this.dirty = true;
+    this.renderSheet();
+    this.layout();
+  }
+
+  closeSheet() { this.sheet = null; this.ask = null; this.open = null; this.sel = null; this.op = null; this.dirty = true; this.renderSheet(); this.layout(); }
+
+  toOrders() {
+    if (this.reportOpen) { this.reportOpen = false; this.renderReport(); }
+    if (this.state.phase === 'report' && this.h.onOrders) this.h.onOrders();
+  }
+
+  toggle(k) {
+    if (!this.op) return;
+    const o = { ...this.op };
+    if (k === 'burl' || k === 'orune') o.host = o.host === k ? null : k;
+    else o[k] = !o[k];
+    this.op = o;
+    this.renderSheet();
+  }
+
+  brief(force) {
+    if (!this.op) return;
+    const cv = this.cardOf(this.op);
+    if (cv.hostile && !force) { this.ask = { brief: true, text: T.CARD_UI2.hostileAsk }; this.renderSheet(); return; }
+    this.h.onBrief && this.h.onBrief({ ...this.op });
+  }
+
+  cardOf(op) {
+    const card = buildBattle(this.state, op).card;
+    return cardView2(this.state, op, card);
+  }
+
+  chipNote(k) {
+    const n = T.HEADER2.notes && T.HEADER2.notes[k];
+    if (n) this.flash(n);
+  }
+  flash(text) {
+    this.el.advice.textContent = text;
+  }
+
+  // ---------------------------------------------------------------- DOM
+
+  renderAll() {
+    this.renderChips();
+    this.renderVoices();
+    this.renderReport();
+    this.renderSheet();
+    this.renderFoot();
+    this.layout();
+  }
+
+  renderChips() {
+    const chips = chipsView2(this.state);
+    this.root.classList.toggle('has-draw', chips.some((c) => c.k === 'draw'));
+    this.el.chips.innerHTML = chips.map((c) => {
+      const pips = c.pips ? `<span class="pips">${Array.from({ length: c.pips[1] }, (_, i) => `<i class="${c.k === 'favour' ? 'fp' : 'rp'}${i < c.pips[0] ? ' on' : ''}"></i>`).join('')}</span>` : '';
+      return `<button class="sm-chip sm2-chip k-${c.k}" data-act="chip" data-k="${c.k}" title="${esc(c.text)}"><span class="ic">${esc(c.icon)}</span><span class="k">${esc(c.text)}</span><b class="n">${esc(c.short)}</b>${pips}</button>`;
+    }).join('');
+    this.el.ends.querySelector('.lbl').textContent = T.MAP_UI2.endings;
+  }
+
+  renderVoices() {
+    this.el.voices.innerHTML = voicesView2(this.state).map((v) => {
+      const pips = v.trust === null ? '' : `<span class="tp">${Array.from({ length: v.need }, (_, i) => `<i class="${i < v.trust ? 'on' : ''}"></i>`).join('')}</span>`;
+      return `<button class="sm2-voice${v.spoke ? '' : ' silent'}${v.hostile ? ' hostile' : ''}" data-act="voice" data-who="${v.who}" style="--ring:${v.ring}" title="${esc(v.stance)}">`
+        + `<img src="${portraitURL(v.who, 64)}" alt="" width="32" height="32"><span class="vn">${esc(T.SPEAKERS2[v.who].name)}</span>${pips}</button>`;
+    }).join('');
+  }
+
+  renderReport() {
+    const R0 = this.report, el = this.el.report;
+    const showTab = !!R0 && !this.reportOpen && !this.anim;
+    this.el.reportTab.hidden = !showTab;
+    this.el.reportTab.textContent = T.MAP_UI2.reportTab;
+    if (!R0 || !this.reportOpen || this.anim) { el.hidden = true; return; }
+    el.hidden = false;
+    const status = [...R0.status, ...(R0.more || [])].map((l) => `<div class="sm-sline"${l.sys ? ` data-act="pin" data-sys="${l.sys}"` : ''}>${esc(l.text)}</div>`).join('');
+    const reqs = (R0.requests || []).map((q) => `<div class="sm2-req"><b>${esc(q.title)}</b>${q.lines.map((l) => lineHTML(l, 32, this.speakers())).join('')}</div>`).join('');
+    el.innerHTML = `<div class="sm-rhead"><b>${esc(T.MAP_UI2.report)}</b><span>${esc(T.fill(T.MAP_UI2.turnAct, { turn: R0.turn, act: roman(R0.act) }))}</span></div>`
+      + `<div class="lines">${R0.lines.map((l) => lineHTML(l, 36, this.speakers())).join('') || `<p class="dim">${esc(T.MAP_UI2.quiet)}</p>`}</div>`
+      + reqs + (status ? `<div class="sm-status">${status}</div>` : '')
+      + `<div class="sm-rfoot"><button class="big primary sm-orders" data-act="closeReport">${esc(T.MAP_UI2.orders)}</button></div>`;
+  }
+
+  speakers() { return screenSpeakers2(this.state.legacy); }
+
+  renderFoot() {
+    const S = this.state;
+    this.el.orders.textContent = T.MAP_UI2.orders;
+    this.el.standby.textContent = T.MAP_UI2.standBy;
+    const legal = this.v.legal;
+    this.el.standby.disabled = !legal.some((o) => o.op === 'standby') || S.phase === 'report';
+    const ops = Object.keys(this.v.cards).length;
+    this.el.advice.textContent = S.phase === 'report' ? T.MAP_UI2.reportHint : ops ? T.fill(T.MAP_UI2.pickHint, { n: ops }) : T.MAP_UI2.noOps;
+  }
+
+  renderSheet() {
+    const el = this.el.card;
+    const sh = this.sheet;
+    el.classList.toggle('open', !!sh);
+    if (!sh) { el.innerHTML = this.overviewHTML(); return; }
+    const x = `<button class="sm-x" data-act="close" aria-label="${esc(T.MAP_UI2.close)}">✕</button>`;
+    let body = '';
+    let foot = '';
+    if (sh.k === 'sys') [body, foot] = this.sysHTML(sh.id);
+    else if (sh.k === 'orders') body = this.ordersHTML();
+    else if (sh.k === 'workshop') body = this.workshopHTML();
+    else if (sh.k === 'endings') body = this.endingsHTML();
+    else if (sh.k === 'voice') body = this.voiceHTML(sh.id);
+    else if (sh.k === 'standby') {
+      body = `<div class="sm-ctitle"><div><b>${esc(T.MAP_UI2.standByTitle)}</b></div>${x}</div><p>${esc(T.MAP_UI2.standByText)}</p>`
+        + (this.state.patience.have && this.state.patience.hull < 100 ? `<p class="dim">${esc(T.MAP_UI2.standByPatience)}</p>` : '');
+      foot = `<button class="big primary sm-commit" data-act="standbyGo">${esc(T.MAP_UI2.standByGo)}</button>`;
+    }
+    if (sh.k !== 'sys' && sh.k !== 'standby') body = body.replace('<!--x-->', x);
+    else body = body.replace('<!--x-->', x);
+    if (this.ask) foot = `<div class="sm-confirm"><p>${esc(this.ask.text)}</p><div class="row"><button class="tb" data-act="no">${esc(T.CARD_UI2.no)}</button>`
+      + `<button class="big primary" ${this.ask.brief ? 'data-act="brief" data-force="1"' : 'data-act="yes"'}>${esc(this.ask.brief ? T.CARD_UI2.yes : T.MAP_UI2.confirm)}</button></div></div>`;
+    el.innerHTML = `<div class="sm-cbody">${body}</div>${foot ? `<div class="sm-cfoot">${foot}</div>` : ''}`;
+  }
+
+  /** Desktop with nothing selected: the battles of the turn, one row each (as Chapter 1's overview). */
+  overviewHTML() {
+    const rows = Object.entries(this.v.cards).map(([id, { card }]) => {
+      const mk = MARK_COLOR[card.verdict.marks - 1] || MARK_COLOR[1];
+      return `<button class="sm-orow" data-act="pin" data-sys="${id}" style="--own:${OWNER_COLOR2[this.state.sys[id].owner]};--mk:${mk}"><span class="si"></span>`
+        + `<span class="nm"><b>${esc(SYSTEMS[id].name)}</b><small>${esc(T.BRIEF_UI2.op[card.kind] ? T.fill(T.BRIEF_UI2.op[card.kind], { sys: id }) : '')}</small></span>`
+        + `<span class="th"><b>${esc(card.verdict.word)}</b></span></button>`;
+    }).join('');
+    return `<div class="sm-cbody sm-ov"><h3>${esc(T.MAP_UI2.opsTitle)}<small>${esc(T.fill(T.MAP_UI2.turnAct, { turn: this.state.turn, act: roman(this.state.flags.act) }))}</small></h3>${rows || `<p class="dim">${esc(T.MAP_UI2.noOps)}</p>`}</div>`;
+  }
+
+  sysHTML(id) {
+    const S = this.state;
+    const c = this.v.cards[id];
+    const own = OWNER_COLOR2[S.sys[id].owner] || '#9a9a9a';
+    if (c && this.op && this.op.sys === id) {
+      const v = this.cardOf(this.op);
+      const mk = MARK_COLOR[v.verdict.marks - 1] || MARK_COLOR[1];
+      const tog = (t) => `<button class="sm-tog${t.on ? ' on' : ''}" data-act="tog" data-k="${t.k}"${t.blocked ? ' disabled' : ''}><i></i><span>${esc(t.label)}${t.note ? `<small>${esc(t.note)}</small>` : ''}${t.blocked ? `<small class="why">${esc(t.blocked)}</small>` : ''}</span>${t.then ? `<em>${esc(t.then)}</em>` : ''}</button>`;
+      const body = `<div class="sm-ctitle" style="--own:${own}"><div><b>${esc(v.name)}</b><span>${esc(v.sub)}</span></div><!--x--></div>`
+        + `<div class="sm-verdict" style="--mk:${mk}"><span class="w">${esc(v.verdict.word)}</span><img class="mk" src="${threatMark(v.verdict.marks, 16, mk).toDataURL()}" alt="">`
+        + `<span class="vs">${esc(T.CARD_UI2.you)} <b>${v.verdict.you}</b> · ${esc(T.CARD_UI2.them)} <b>${v.verdict.them}</b></span></div>`
+        + `<ul class="sm-lines"><li class="pro reward">${esc(v.reward)}</li>${v.pros.map((p) => `<li class="pro">${esc(p)}</li>`).join('')}${v.cons.map((p) => `<li class="con">${esc(p)}</li>`).join('')}</ul>`
+        + (v.rows.length ? `<div class="sm-togs sm2-rows">${v.rows.map(tog).join('')}</div>` : '')
+        + (v.research.length ? `<ul class="sm-lines sm2-res">${v.research.map((r) => `<li class="info">${esc(r)}</li>`).join('')}</ul>` : '')
+        + (v.fields ? `<div class="sm2-fields">${esc(v.fields)}</div>` : '')
+        + (v.toggles.length ? `<div class="sm-togs">${v.toggles.map(tog).join('')}</div>` : '')
+        + `<div class="sm-lose">${esc(v.lose)}</div>`;
+      const foot = S.phase === 'report' ? '' : `<button class="big primary sm-commit${v.hostile ? ' danger' : ''}" data-act="brief">${esc(v.commit)}</button>`;
+      return [body, foot];
+    }
+    const iv = infoView2(S, id, this.v.intel);
+    let body = `<div class="sm-ctitle" style="--own:${own}"><div><b>${esc(iv.name)}${iv.badge ? ` <small class="sm2-badge">${esc(iv.badge)}</small>` : ''}</b><span>${esc(iv.site)}</span></div><!--x--></div>`
+      + `<ul class="sm-lines">${iv.lines.map((l) => `<li class="info">${esc(l)}</li>`).join('')}</ul>` + (iv.fields ? `<div class="sm2-fields">${esc(iv.fields)}</div>` : '');
+    const btns = [];
+    if (id === 'crown') btns.push(`<button class="tb" data-act="endings">${esc(T.MAP_UI2.endings)}</button>`);
+    if (iv.recon) {
+      if (iv.recon.blocked) body += `<p class="sm-reason">${esc(T.MAP_UI2.recon)}: ${esc(iv.recon.blocked)}</p>`;
+      else btns.push(`<button class="tb" data-act="free" data-free='${JSON.stringify({ a: 'recon', sys: id })}'${iv.recon.risk ? ` data-confirm="${esc(iv.recon.risk)}"` : ''}>${esc(T.MAP_UI2.recon)}</button>`);
+    }
+    if (iv.post && S.phase !== 'report') btns.push(`<button class="tb" data-act="free" data-free='${JSON.stringify({ a: 'post', sys: id })}'>${esc(T.MAP_UI2.post)}</button>`);
+    if (iv.darken) btns.push(`<button class="tb" data-act="free" data-free='${JSON.stringify({ a: 'darken', sys: id })}' data-confirm="${esc(T.ORDERS2.darken.effect)}">${esc(T.ORDERS2.darken.label)}</button>`);
+    if (id === 'crown' && !btns.length) body += `<p class="dim">${esc(T.MAP_UI2.crownText)}</p>`;
+    const foot = [];
+    if (iv.fortify && S.phase !== 'report') foot.push(`<button class="big primary sm-commit" data-act="fortify" data-sys="${id}">${esc(T.MAP_UI2.fortify)}</button><small class="dim">${esc(T.MAP_UI2.fortifyText)}</small>`);
+    return [body + (btns.length ? `<div class="sm-extra">${btns.join('')}</div>` : ''), foot.join('')];
+  }
+
+  ordersHTML() {
+    const o = ordersView2(this.state);
+    const rows = o.rows.map((r) => {
+      const opened = this.open === r.id;
+      const head = r.open ? `<button class="sm2-orow" data-act="workshop"><b>${esc(r.label)}</b><small>${esc(r.effect)}</small><span class="chev">›</span></button>`
+        : `<button class="sm2-orow${opened ? ' on' : ''}" data-act="row" data-id="${r.id}"${r.blocked ? ' aria-disabled="true"' : ''}><b>${esc(r.label)}</b><small>${esc(r.effect)}</small>${r.blocked ? `<small class="why">${esc(r.blocked)}</small>` : ''}<span class="chev">${opened ? '⌄' : '›'}</span></button>`;
+      const items = opened && !r.blocked ? `<div class="sm2-items">${r.items.map((it) => `<button class="tb sm2-it" data-act="free" data-free='${JSON.stringify(it.act)}'${it.blocked ? ' disabled' : ''}${it.confirm && !it.blocked ? ` data-confirm="${esc(this.confirmText(it))}"` : ''}><b>${esc(it.label)}</b>${it.note ? `<small>${esc(it.note)}</small>` : ''}${it.blocked ? `<small class="why">${esc(it.blocked)}</small>` : ''}</button>`).join('')}</div>` : '';
+      return head + items;
+    }).join('');
+    const reqs = o.requests.length ? `<h3 class="sm2-h">${esc(T.MAP_UI2.request)}</h3>${o.requests.map((q) => `<div class="sm2-req"><b>${esc(q.title)}</b> <small class="dim">${esc(q.until)}</small>${q.line ? lineHTML(q.line, 28, this.speakers()) : ''}</div>`).join('')}` : '';
+    return `<div class="sm-ctitle"><div><b>${esc(o.title)}</b><span>${esc(o.hint)}</span></div><!--x--></div><div class="sm2-list">${rows}</div>${reqs}`;
+  }
+
+  confirmText(it) {
+    if (it.confirm === 'darken') return T.ORDERS2.darken.effect;
+    const C = T.COMPACT2[it.confirm];
+    return C ? `${C.pay.join(' ')} ${C.closes || ''}`.trim() : '';
+  }
+
+  workshopHTML() {
+    const w = workshopView2(this.state, this.v.workshop);
+    const items = w.items.map((it) => {
+      const opened = this.open === it.id;
+      const det = opened ? `<div class="sm2-det"><p><b>${esc(T.WORKSHOP_UI2.gives)}</b> ${esc(it.gives)}</p>${it.teaches ? `<p><b>${esc(T.WORKSHOP_UI2.teaches)}</b> ${esc(it.teaches)}</p>` : ''}`
+        + (it.blocked ? '' : `<button class="big primary sm2-buy" data-act="buy" data-id="${it.id}" data-confirm="${esc(it.confirm)}">${esc(T.fill(T.WORKSHOP_UI2.buy, { cost: it.cost }))}</button>`) + '</div>' : '';
+      return `<button class="sm2-wrow${it.blocked ? ' locked' : ''}${opened ? ' on' : ''}" data-act="item" data-id="${it.id}"><span class="nm"><b>${esc(it.name)}</b><em>⬢ ${it.cost}</em></span>`
+        + `${it.reason ? `<small class="why">${esc(it.reason)}</small>` : it.helps ? `<small>${esc(it.helps)}</small>` : `<small class="dim">${esc(it.gives)}</small>`}</button>${det}`;
+    }).join('');
+    return `<div class="sm-ctitle"><div><b>${esc(w.title)}</b><span>${esc(w.top)}</span></div><!--x--></div>${w.bought ? `<p class="sm-reason">${esc(w.bought)}</p>` : ''}`
+      + `<div class="sm2-list sm2-cap">${items}</div>${w.done ? `<div class="sm2-done">${esc(w.done)}</div>` : ''}`;
+  }
+
+  endingsHTML() {
+    const e = endingsView2(this.state);
+    return `<div class="sm-ctitle"><div><b>${esc(e.title)}</b><span>${esc(T.fill(T.HEADER2.draw, { level: this.state.draw.level }))}</span></div><!--x--></div>`
+      + `<div class="sm2-list">${e.rows.map((r) => `<div class="sm2-end${r.open ? ' open' : ''}${r.closed ? ' closed' : ''}"><b>${esc(r.name)}</b><span>${esc(r.text)}</span></div>`).join('')}</div>`
+      + `<p class="sm2-proj">${esc(e.projection)}</p>`;
+  }
+
+  voiceHTML(who) {
+    const v = voiceSheet2(this.state, who);
+    let h = `<div class="sm-ctitle"><div><b>${esc(v.title)}</b><span>${esc(v.stance)}</span></div><!--x--></div>${lineHTML(v.quote, 40, this.speakers())}`;
+    if (v.trust) h += `<p class="sm2-trust">${esc(v.trust)}</p>`;
+    if (v.request) h += `<div class="sm2-req"><b>${esc(v.request.text)}</b> <small class="dim">${esc(T.fill(T.ORDERS2.until, { turn: v.request.until }))}</small></div>`;
+    if (v.compact) {
+      h += `<p>${esc(v.compact.cost)}</p>`;
+      h += v.compact.blocked ? `<p class="sm-reason">${esc(v.compact.blocked)}</p>`
+        : `<button class="big primary" data-act="free" data-free='${JSON.stringify({ a: 'compact', who })}' data-confirm="${esc(T.COMPACT2[who].pay.join(' '))}">${esc(v.compact.sign)}</button>`;
+    }
+    if (v.preview) {
+      h += `<h3 class="sm2-h">${esc(v.preview.title)}</h3>${v.preview.lines.map((l) => lineHTML(l, 28, this.speakers())).join('')}`;
+      h += `<div class="sm2-hear">${v.preview.hearing.buttons.map((b) => `<div class="sm2-hb${b.disabled ? ' off' : ''}"><b>${esc(b.label)}</b><small>${esc(b.disabled || b.cost)}</small></div>`).join('')}</div>`;
+    }
+    return h;
+  }
+
+  // ---------------------------------------------------------------- layout
+
+  /** A phone, upright or on its side (the card is a sheet, not a column). */
+  isNarrow() { return window.innerWidth < 760 || window.innerHeight < 500; }
+
+  layout() {
+    const narrow = this.isNarrow();
+    this.root.classList.toggle('sm-narrow', narrow);
+    this.root.classList.toggle('sm-sheet', narrow && !!this.sheet);
+    const side = input.touchUI && narrow && window.innerHeight < 500 && window.innerWidth >= window.innerHeight * 1.5;
+    this.root.classList.toggle('sm-side', side);
+    const wrap = this.el.wrap;
+    const w = wrap.clientWidth, h = wrap.clientHeight;
+    if (!w || !h) return;
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    const rep = !narrow && !this.el.report.hidden ? this.el.report.offsetWidth + 16 : 0;
+    const sideW = side && this.sheet ? Math.min(400, w / 2) : 0;
+    const key = `${w}x${h}x${dpr}:${narrow}:${rep}:${sideW}`;
+    if (key === this.layoutKey) return;
+    this.layoutKey = key;
+    if (w !== this.size.w || h !== this.size.h || dpr !== this.size.dpr) {
+      this.size = { w, h, dpr };
+      this.el.canvas.width = Math.round(w * dpr);
+      this.el.canvas.height = Math.round(h * dpr);
+    }
+    const g = this.g;
+    g.font = `600 ${LABEL_FONT}px system-ui, sans-serif`;
+    const pad = { l: 8 + (rep && w - rep > 380 ? rep : 0), r: 8 + sideW, t: 8, b: 8 };
+    this.L = wheelLayout(w, h, { measure: (t) => Math.ceil(g.measureText(t).width), pad });
+    this.bg = null;
+    this.dirty = true;
+  }
+
+  // ---------------------------------------------------------------- drawing
+
+  start() {
+    if (this.running || this.root.hidden) return;
+    this.running = true;
+    let last = 0;
+    const loop = (now) => {
+      if (!this.running || this.root.hidden) { this.running = false; return; }
+      if (now - last >= 33) { last = now; this.draw(now); }
+      requestAnimationFrame(loop);
+    };
+    requestAnimationFrame(loop);
+  }
+
+  draw(now) {
+    if (!this.L) this.layout();
+    if (!this.L || !this.state) return;
+    if (this.anim) this.tickAnim(now);
+    if (!this.bg) this.drawBackdrop();
+    if (this.dirty || !this.layer) this.drawLayer();
+    const g = this.g, { dpr } = this.size;
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    g.drawImage(this.bg, 0, 0);
+    g.drawImage(this.layer, 0, 0);
+    g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    // pulses: the selection ring, the strike arrows' heads, the lamp flicker after a Draw level (10.1)
+    const p = (Math.sin(now / 260) + 1) / 2;
+    if (this.sel) {
+      const [x, y] = this.L.pos[this.sel];
+      g.strokeStyle = `rgba(255,255,255,${0.35 + 0.5 * p})`;
+      g.lineWidth = 2;
+      g.beginPath(); g.arc(x, y, this.L.r + 6 + 2 * p, 0, Math.PI * 2); g.stroke();
+    }
+    if (this.flicker > now) {
+      const on = Math.floor(now / 90) % 2 === 0;
+      if (on) for (const id of LINE) if (this.state.sys[id].relay === 'lit') { const [x, y] = this.L.pos[id]; g.fillStyle = '#fff3b0'; g.beginPath(); g.arc(x, y - this.L.r - 6, 4, 0, Math.PI * 2); g.fill(); }
+    }
+    if (this.anim && this.anim.sys && this.L.pos[this.anim.sys]) {
+      const [x, y] = this.L.pos[this.anim.sys];
+      g.strokeStyle = `rgba(255,120,90,${0.4 + 0.6 * p})`;
+      g.lineWidth = 3;
+      g.beginPath(); g.arc(x, y, this.L.r + 10 + 4 * p, 0, Math.PI * 2); g.stroke();
+    }
+  }
+
+  /** Stars, region tints, the ghost of the Cinder Reach (Chapter 1's map, far to the left) and the Crown's well. */
+  drawBackdrop() {
+    const { w, h, dpr } = this.size;
+    const c = document.createElement('canvas');
+    c.width = Math.round(w * dpr); c.height = Math.round(h * dpr);
+    const g = c.getContext('2d');
+    g.scale(dpr, dpr);
+    g.fillStyle = '#04070b'; g.fillRect(0, 0, w, h);
+    let seed = 7;
+    const rnd = () => ((seed = (seed * 1103515245 + 12345) >>> 0) / 4294967296);
+    for (let i = 0; i < Math.round((w * h) / 1800); i++) { g.fillStyle = `rgba(220,230,255,${0.15 + rnd() * 0.5})`; g.fillRect(rnd() * w, rnd() * h, rnd() < 0.1 ? 2 : 1, 1); }
+    const L = this.L;
+    for (const [rg, col] of Object.entries(REGION_TINT)) {
+      const ids = SYSTEM_IDS.filter((id) => SYSTEMS[id].region === rg);
+      if (!ids.length || rg === 'hub' || rg === 'line') continue;
+      const xs = ids.map((id) => L.pos[id][0]), ys = ids.map((id) => L.pos[id][1]);
+      const cx = (Math.min(...xs) + Math.max(...xs)) / 2, cy = (Math.min(...ys) + Math.max(...ys)) / 2;
+      const rr = Math.max(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys)) / 2 + L.side * 0.08;
+      const gr = g.createRadialGradient(cx, cy, 0, cx, cy, rr);
+      gr.addColorStop(0, `${col}22`); gr.addColorStop(1, `${col}00`);
+      g.fillStyle = gr; g.beginPath(); g.arc(cx, cy, rr, 0, Math.PI * 2); g.fill();
+      if (L.side > 420) { g.fillStyle = `${col}55`; g.font = `700 ${Math.round(L.side / 50)}px system-ui`; g.textAlign = 'center'; g.fillText(REGIONS[rg].toUpperCase(), cx, cy - rr * 0.55); }
+    }
+    // the Cinder Reach, ghosted behind the Landing: three faint discs and a lane
+    const [lx, ly] = L.pos.landing;
+    g.strokeStyle = '#5aa0e622'; g.lineWidth = 1; g.setLineDash([3, 5]);
+    g.beginPath(); g.moveTo(lx, ly); g.lineTo(Math.max(2, lx - L.side * 0.08), ly - L.side * 0.04); g.stroke(); g.setLineDash([]);
+    for (const [dx, dy] of [[-0.08, -0.04], [-0.1, 0.05], [-0.06, 0.12]]) { g.fillStyle = '#5aa0e618'; g.beginPath(); g.arc(lx + dx * L.side, ly + dy * L.side, 5, 0, Math.PI * 2); g.fill(); }
+    // the Sink's well under the Crown
+    const [cx, cy] = L.center;
+    const gr = g.createRadialGradient(cx, cy, 0, cx, cy, L.side * 0.16);
+    gr.addColorStop(0, '#000000cc'); gr.addColorStop(1, '#00000000');
+    g.fillStyle = gr; g.beginPath(); g.arc(cx, cy, L.side * 0.16, 0, Math.PI * 2); g.fill();
+    this.bg = c;
+  }
+
+  /** Lanes, the ring, the Crown's glow, discs, labels, marks and tokens: redrawn only when dirty. */
+  drawLayer() {
+    const { w, h, dpr } = this.size;
+    if (!this.layer || this.layer.width !== Math.round(w * dpr) || this.layer.height !== Math.round(h * dpr)) {
+      this.layer = document.createElement('canvas');
+      this.layer.width = Math.round(w * dpr); this.layer.height = Math.round(h * dpr);
+    }
+    const g = this.layer.getContext('2d');
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    g.clearRect(0, 0, this.layer.width, this.layer.height);
+    g.scale(dpr, dpr);
+    const S = this.state, L = this.L, iv = this.v.intel;
+    const P = (id) => L.pos[id];
+    // lanes: bright when both ends are yours, dim otherwise; root lanes only once the broods' Compact opens them
+    for (const [a, b] of LANES) {
+      const mine = S.sys[a].owner === 'P' && S.sys[b].owner === 'P';
+      g.strokeStyle = mine ? '#5aa0e6aa' : '#8fa1b344'; g.lineWidth = mine ? 2 : 1.2;
+      g.beginPath(); g.moveTo(...P(a)); g.lineTo(...P(b)); g.stroke();
+    }
+    if (S.voices.burl.compact) {
+      g.setLineDash([6, 4]); g.strokeStyle = '#a4c84a99'; g.lineWidth = 1.5;
+      for (const [a, b] of ROOT_LANES) { g.beginPath(); g.moveTo(...P(a)); g.lineTo(...P(b)); g.stroke(); }
+      g.setLineDash([]);
+    }
+    // the Sounding Line ring through R1-R5
+    const [cx, cy] = L.center;
+    const rr = LINE.reduce((s, id) => s + Math.hypot(P(id)[0] - cx, P(id)[1] - cy), 0) / LINE.length;
+    g.strokeStyle = '#ffd76a33'; g.lineWidth = 3; g.setLineDash([2, 6]);
+    g.beginPath(); g.arc(cx, cy, rr, 0, Math.PI * 2); g.stroke(); g.setLineDash([]);
+    // the Crown's glow: one ring per Draw level
+    for (let i = 0; i <= S.draw.level; i++) { g.strokeStyle = `rgba(255,${200 - i * 30},${120 - i * 25},${0.5 - i * 0.08})`; g.lineWidth = 2; g.beginPath(); g.arc(cx, cy, L.r + 6 + i * 5, 0, Math.PI * 2); g.stroke(); }
+    // next turn's strikes: arrows with "S"
+    for (const k of S.pending.strikes || []) {
+      if (k.done || !P(k.src) || !P(k.tgt)) continue;
+      const [x0, y0] = P(k.src), [x1, y1] = P(k.tgt);
+      g.strokeStyle = '#ff6a50'; g.fillStyle = '#ff6a50'; g.lineWidth = 2.5;
+      const a = Math.atan2(y1 - y0, x1 - x0), ex = x1 - Math.cos(a) * (L.r + 6), ey = y1 - Math.sin(a) * (L.r + 6);
+      g.beginPath(); g.moveTo(x0 + Math.cos(a) * (L.r + 4), y0 + Math.sin(a) * (L.r + 4)); g.lineTo(ex, ey); g.stroke();
+      g.beginPath(); g.moveTo(ex, ey); g.lineTo(ex - Math.cos(a - 0.5) * 8, ey - Math.sin(a - 0.5) * 8); g.lineTo(ex - Math.cos(a + 0.5) * 8, ey - Math.sin(a + 0.5) * 8); g.fill();
+      const [lx, ly] = strikeLabelAt([x0, y0], [x1, y1], w, L.r);
+      g.font = '700 11px system-ui'; g.textAlign = 'center'; g.textBaseline = 'middle';
+      g.fillStyle = '#04070bcc'; g.fillRect(lx - 12, ly - 8, 24, 16); g.fillStyle = '#ffb3a0'; g.fillText(`S${k.S}`, lx, ly);
+    }
+    // discs
+    const pins = requestPins(S);
+    for (const id of SYSTEM_IDS) {
+      const [x, y] = P(id);
+      const o = S.sys[id].owner;
+      const col = OWNER_COLOR2[o] || '#9a9a9a';
+      const legal = !!this.v.cards[id];
+      g.fillStyle = '#0a1119'; g.beginPath(); g.arc(x, y, L.r, 0, Math.PI * 2); g.fill();
+      g.fillStyle = `${col}${legal ? 'ff' : 'bb'}`; g.beginPath(); g.arc(x, y, L.r - 3, 0, Math.PI * 2); g.fill();
+      g.strokeStyle = legal ? '#ffffff' : '#ffffff55'; g.lineWidth = legal ? 2 : 1; g.beginPath(); g.arc(x, y, L.r, 0, Math.PI * 2); g.stroke();
+      if (iv[id] && iv[id].cut) { g.strokeStyle = '#ff5a4f'; g.setLineDash([3, 3]); g.beginPath(); g.arc(x, y, L.r + 3, 0, Math.PI * 2); g.stroke(); g.setLineDash([]); }
+      // the relay lamp and badge
+      if (LINE.includes(id)) {
+        const r = S.sys[id].relay;
+        g.fillStyle = r === 'lit' ? '#ffd76a' : r === 'dark' ? '#3a3f46' : '#6a6f76';
+        g.beginPath(); g.arc(x, y - L.r - 6, 4, 0, Math.PI * 2); g.fill();
+        g.font = '700 9px system-ui'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = '#04070b'; g.fillText(RELAY_BADGE[id].slice(1), x, y + 0.5);
+      }
+      if (id === CAPITALS.P) { g.fillStyle = '#fff'; g.font = `700 ${L.r}px system-ui`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('★', x, y + 1); }
+      // threat marks under a battle's disc
+      const c = this.v.cards[id];
+      if (c) {
+        const m = c.card.verdict.marks, mk = MARK_COLOR[m - 1] || MARK_COLOR[1];
+        g.drawImage(threatMark(m, 10, mk), x - 20, y + L.r + (L.labels[id].y > y ? LABEL_H + 3 : 2), 40, 10);
+      }
+      if (pins[id]) { g.fillStyle = '#e8c96a'; g.beginPath(); g.moveTo(x + L.r - 2, y - L.r - 10); g.lineTo(x + L.r + 6, y - L.r - 10); g.lineTo(x + L.r + 2, y - L.r - 2); g.fill(); }
+      if (flownOver(S, id)) { g.strokeStyle = '#9fe0ff'; g.lineWidth = 1.5; g.beginPath(); g.ellipse(x - L.r - 4, y - L.r, 5, 3, 0, 0, Math.PI * 2); g.stroke(); g.fillStyle = '#9fe0ff'; g.beginPath(); g.arc(x - L.r - 4, y - L.r, 1.5, 0, Math.PI * 2); g.fill(); }
+    }
+    // tokens: Patience at the Landing (amber while in dock), the Detachment where it stands
+    if (S.patience.have) {
+      const [x, y] = P(CAPITALS.P);
+      g.fillStyle = S.patience.dock > 0 ? '#e8862b' : '#9cc9f5';
+      g.beginPath(); g.moveTo(x + L.r + 2, y + L.r - 2); g.lineTo(x + L.r + 14, y + L.r + 2); g.lineTo(x + L.r + 2, y + L.r + 6); g.closePath(); g.fill();
+    }
+    if (S.detachment.have && P(S.detachment.at)) {
+      const [x, y] = P(S.detachment.at);
+      g.fillStyle = '#5aa0e6'; g.strokeStyle = '#fff'; g.lineWidth = 1;
+      g.beginPath(); g.rect(x - L.r - 10, y + L.r - 6, 9, 9); g.fill(); g.stroke();
+    }
+    // labels
+    g.font = `600 ${LABEL_FONT}px system-ui, sans-serif`; g.textAlign = 'left'; g.textBaseline = 'top';
+    for (const id of SYSTEM_IDS) {
+      const lb = L.labels[id];
+      g.fillStyle = '#04070baa'; g.fillRect(lb.x, lb.y, lb.w, lb.h);
+      g.fillStyle = id === this.sel ? '#ffffff' : this.v.cards[id] ? '#e8eef4' : '#a8b6c4';
+      g.fillText(lb.text, lb.x + 2, lb.y + 1);
+    }
+    this.dirty = false;
+  }
+
+  // ---------------------------------------------------------------- the enemy phase (10.1)
+
+  tickAnim(now) {
+    const a = this.anim;
+    if (!a.t) a.t = now;
+    const i = Math.min(a.steps.length - 1, Math.floor((now - a.t) / 1300));
+    if (i !== a.shown) {
+      a.shown = i;
+      const st = a.steps[i];
+      a.sys = st.sys;
+      if (st.flicker) this.flicker = now + 1200;
+      this.el.caption.hidden = false;
+      this.el.caption.innerHTML = `<span class="n">${i + 1}/${a.steps.length}</span><p><b>${esc(T.MAP_UI2.enemyPhase)}</b>${esc(st.text)}</p><p class="dim">${esc(T.MAP_UI2.skip)}</p>`;
+      this.renderReport();
+    }
+    if (now - a.t > a.steps.length * 1300 + 600) this.endAnim();
+  }
+
+  endAnim() {
+    this.anim = null;
+    this.el.caption.hidden = true;
+    this.renderReport();
+    this.layoutKey = null;
+    this.layout();
+  }
+}

@@ -13,6 +13,7 @@ import { Hud } from './hud.js';
 import { sfx, blip, unlockAudio, audioNeedsUnlock, suspendAudio } from './audio.js';
 import { createDirector } from '../campaign/director.js';
 import { setShell, shellOf, speakerOf, activeShell } from '../campaign/shell.js';
+import { goalState } from '../sim/goal.js';
 import { Radio, TOUCH_STORY_MS } from './comms.js';
 import { input, layoutClass, clearRect } from './input-mode.js';
 import { createGestures, createTouchGuard, G, rejectTouch, castTapStep, castTapRadius } from './gestures.js';
@@ -219,6 +220,9 @@ export class GameUI {
     this.playMs = 0;
     const obj = document.getElementById('objective');
     if (obj) { obj.textContent = (opts.objectives || []).join(' '); obj.hidden = !(opts.objectives || []).length; }
+    this.goalBase = (opts.objectives || []).join(' ');
+    this.goalKey = null;
+    this.goalT = -1e9;
     this.flashObjective(4000); // phones keep the objective behind the clock: it shows in the lane at the start (5.1)
     if (opts.onSave) {
       const hidden = () => { if (document.visibilityState === 'hidden') this.save('hidden'); };
@@ -255,6 +259,38 @@ export class GameUI {
     this.story.say(line, this.animT ?? 0, pri);
   }
 
+  /**
+   * A Chapter 2 goal's live line under the objective (docs/CHAPTER2.md 7.1, C4): "Targets left: 2 of 3", "Hold for
+   * 9:40" and the guard, with a progress bar. Redrawn only when its text changes; flashed into the phone lane when a
+   * target or guard falls (not on every clock second).
+   */
+  goalLine() {
+    const obj = document.getElementById('objective');
+    const gs = goalState(this.game);
+    const hud = gs && this.shell.goalHud(gs);
+    if (!obj || !hud) return;
+    const pct = hud.frac == null ? null : Math.round(hud.frac * 100);
+    const key = `${hud.text}|${pct}`;
+    if (key === this.goalKey) return;
+    const counts = `${gs.targetsLeft}:${gs.guardsLeft}`;
+    if (this.goalCounts !== undefined && counts !== this.goalCounts) this.flashObjective(3000);
+    this.goalCounts = counts;
+    this.goalKey = key;
+    obj.textContent = this.goalBase;
+    const line = document.createElement('span');
+    line.className = 'goalline';
+    line.textContent = hud.text;
+    obj.appendChild(line);
+    if (pct != null) {
+      const bar = document.createElement('span');
+      bar.className = 'gbar';
+      const i = document.createElement('i');
+      i.style.width = `${pct}%`;
+      bar.appendChild(i);
+      obj.appendChild(bar);
+    }
+    obj.hidden = false;
+  }
   /** the objective in the lane for ms (phones and narrow tablets; elsewhere it always shows under the clock) */
   flashObjective(ms = 4000) { this.objFlashUntil = performance.now() + ms; }
   /** the lane holds the story line or the tip: their timers pause until it shows them again (5.1, 7.1) */
@@ -1990,6 +2026,7 @@ export class GameUI {
       this.decided();
       setTimeout(() => { if (this.running) this.opts.onEnd(g, this.session); }, 1800); // not after the view was left
     }
+    if (g.goal && this.shell.goalHud && now - this.goalT >= 250) { this.goalT = now; this.goalLine(); }
     if (this.opts.onFrame) this.opts.onFrame(this, now);
     requestAnimationFrame((t) => this.frame(t));
   }

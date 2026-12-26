@@ -427,7 +427,11 @@ export const STATUS = {
 };
 
 /** a card line's text */
-export const cardLine = (line) => fill(CARD_TEXT[line.id] || line.id, line.args || {});
+export const cardLine = (line) => {
+  const a = line.args || {};
+  // the first attack's time arrives in ticks (setup.js cardLines): shown as m:ss (C4: the card printed "around 9600")
+  return fill(CARD_TEXT[line.id] || line.id, line.id === 'first' && Number.isInteger(a.at) ? { ...a, at: `${Math.floor(a.at / 1200)}:${String(Math.floor(a.at / 20) % 60).padStart(2, '0')}` } : a);
+};
 /** a status line's text */
 export const statusLine = (line) => fill(STATUS[line.id] || line.id, { ...line.args, sys: line.sys || '' });
 
@@ -633,7 +637,7 @@ export const RECON2 = {
 /** The Workshop screen's fixed words (10.4); item names and lines are WORKSHOP_TEXT2. */
 export const WORKSHOP_UI2 = {
   title: 'Workshop', top: 'Cores {cores} · one purchase this turn', bought: 'Bought this turn.', done: 'Done',
-  needs: 'Needs: {needs}.', helps: 'Helps: {list}.', gives: 'Gives', teaches: 'Teaches', confirm: 'Arrives next battle.', buy: 'Buy',
+  needs: 'Needs: {needs}.', helps: 'Helps: {list}.', gives: 'Gives', teaches: 'Teaches', confirm: 'Arrives next battle.', buy: 'Buy · ⬢ {cost}',
 };
 
 /**
@@ -666,6 +670,13 @@ export const VOICES2 = {
 export const HEADER2 = {
   turn: 'Turn {turn}', favour: 'Favour {favour}', cores: 'Cores {cores}', reserves: 'Reserves {reserves}', draw: 'Draw {level}', pace: '+{pace}/turn',
   road: { charter: 'Charter road', mutiny: 'Mutiny' },
+  notes: {
+    turn: 'Each turn: free orders, then one operation, then the enemy moves.',
+    favour: 'Board favour buys kit and dispatches. Win for the Board to keep it.',
+    road: 'The road you chose at the Hearing.',
+    cores: 'Deep cores buy Workshop kit, one purchase a turn.',
+    reserves: 'Reserves commit to a battle or post to a system.',
+  },
 };
 
 /** The Endings sheet (10.1): one row per ending, with the numbers behind each gate. */
@@ -1311,3 +1322,162 @@ export const PROVING_TEXT = {
   title: 'The Proving',
   objectives: [DESTROY_ALL],
 };
+
+// ---------------------------------------------------------------- the client's words (C4: docs/CHAPTER2.md 3, 10)
+
+// CHAPTERS_UI and MENU2 (the title screen's words for Chapter 2) live in ./strings.js, so the main bundle can show
+// the chapter select without this file (C4: Chapter 2 is a lazy chunk); re-exported here with the rest of the text.
+export { CHAPTERS_UI, MENU2 } from './strings.js';
+
+/** The difficulty for Chapter 2 (8.1): the levels are Chapter 1's, with Chapter 2's own rows. */
+export const LEVEL_TEXT2 = {
+  pick: 'How hard should the enemy fight? You can change it between battles.',
+  easy: { name: 'Easy', help: 'Enemy computers stay on Classic units, start smaller and cast only by script. Patience flies at full hull. No Gold medal.' },
+  standard: { name: 'Standard', help: 'The chapter as it is meant to be played.' },
+  hard: { name: 'Hard', help: 'Every enemy seat at full strength, and a hungrier Draw.' },
+};
+
+/** The recap and canon picker screens (3.1, 3.2); PICKER2, CANON_TEXT and RECAP_C1 hold the rest. */
+export const PICKER_UI2 = {
+  recapTitle: 'The story so far',
+  yourTitle: 'Your Chapter 1',
+  next: 'Next',
+  back: 'Back',
+  level: 'Difficulty',
+  detailTitle: 'Choose every detail',
+  detailNote: 'A chosen history plays the same, but does not count toward the Long Haul ribbon.',
+};
+
+/** "Choose every detail" (3.2): each knob's name and values, and why a combination cannot happen (legacy.js invalidLegacy). */
+export const DETAIL2 = {
+  knobs: { ending: 'How Chapter 1 ended', stance: 'The Accord', chime: 'Chime Deep', relay: 'Relay Six', wren: 'Wren Hold', favour: 'Board favour', reserves: 'Reserves', tech: 'Research carried over', medal: 'Medal' },
+  values: {
+    ending: { well: 'The Well', watch: 'The Watch', closing: 'The Closing' },
+    stance: { pact: 'Pact', neutral: 'Neutral', war: 'War' },
+    chime: { false: 'Not taken', true: 'Taken' },
+    relay: { shut: 'Shut', restored: 'Restored', never: 'Never reached' },
+    wren: { saved: 'Saved', besieged: 'Besieged', fallen: 'Fallen' },
+    favour: ['0', '1', '2', '3'],
+    reserves: ['0', '1', '2'],
+    tech: ['None', 'Weapons I', 'Armor I', 'Weapons I and Armor I'],
+    medal: { gold: 'Gold', silver: 'Silver', bronze: 'Bronze' },
+  },
+  invalid: {
+    watch_relay: 'The Watch means Relay Six was shut.',
+    closing_pact: 'The Closing means the Pact was signed.',
+    chime_war: 'Chime Deep could only be taken in a war.',
+    shape: 'That history cannot happen.',
+  },
+};
+
+/** The star map's own words (10.1, 10.2): panels, buttons, the system card and the Stand by card. */
+export const MAP_UI2 = {
+  report: 'Situation report', reportTab: 'Report', orders: 'Orders', log: 'Log', menu: 'Menu', close: 'Close',
+  standBy: 'Stand by', standByTitle: 'Stand by this turn?', standByText: 'No operation this turn. The enemy moves.',
+  standByPatience: 'Patience repairs at the mooring meanwhile.', standByGo: 'Stand by',
+  turnAct: 'Turn {turn} · Act {act}',
+  owners: { P: 'Yours', T: 'The broods', L: 'The First Facet', B: 'The Board', I: 'Besieged' },
+  garrison: 'Garrison {gar}', cut: 'Cut off from the Landing.',
+  strength: 'Strength {n}', range: 'Strength {lo} to {hi}', unknown: 'Strength unknown: too far for intel.',
+  relay: { lit: 'Lamp lit: it pulls for the Sink.', dark: 'Lamp dark: welded shut.', board: 'The Board\'s lamp, lit.', none: 'Lamp not taken yet.' },
+  fortify: 'Fortify', fortifyText: 'Garrison +2. This is the turn\'s operation.',
+  post: 'Post a Reserve', postText: 'Garrison +1. Free.',
+  recon: 'Fly Recon', reconText: 'Exact numbers and its Fields, this turn and the next.',
+  endings: 'Endings', crownText: 'The Blind Crown glows with the Draw. Tap it for the endings.',
+  strike: 'Strike {S} next turn', request: 'Request', recon_eye: 'Penn flew here',
+  patience: 'Patience · {hull} %', patienceDock: 'Patience · in dock ({turns})', detachment: 'Strand\'s Detachment',
+  quiet: 'Nothing new on the wheel.', enemyPhase: 'The enemy moves', skip: 'Tap to skip',
+  drawFlicker: 'The Draw reached level {level}.',
+  reportHint: 'Read the report, then Orders.', pickHint: 'Tap a system with marks: {n} operations this turn.',
+  noOps: 'No operation this turn: Stand by, or use Orders.', opsTitle: 'Operations', confirm: 'Confirm',
+  strikeStep: 'A strike from {src} hits {tgt}.',
+};
+
+/** The target card's rows (10.2): toggles, the commit button, research lines, the Fields chips. */
+export const CARD_UI2 = {
+  brief: 'Brief', briefDefend: 'Brief the defence', briefHold: 'Brief The Last Draw',
+  you: 'You', them: 'Them', first: 'First attack {at}',
+  reserve: 'Commit a Reserve', relief: 'Take the relief company',
+  patience: 'Patience flies', patienceHull: 'Hull {hull} % · risk {risk}',
+  join: 'The Detachment joins',
+  host: { burl: 'Burl\'s brood fights beside you', orune: 'Orune\'s host fights beside you' },
+  researched: '+ {name} (researched)',
+  fields: 'Fields:', notFlown: 'Fields: not flown.', fieldPre: '{n} {name}', fieldFrom: '{name} from {at}',
+  hostileAsk: 'This assault makes the First Facet hostile. Brief anyway?', yes: 'Brief anyway', no: 'Cancel',
+  changes: '{from} → {to}',
+};
+
+/** The Orders sheet (10.2): the free actions, each with a one-line effect. */
+export const ORDERS2 = {
+  title: 'Orders', hint: 'Free actions come before the turn\'s operation.',
+  workshop: { label: 'Workshop', effect: 'Spend Deep cores on kit for every battle.' },
+  recon: { label: 'Recon', effect: 'Penn flies over a system: exact numbers and its Fields.' },
+  detach: { label: 'Strand\'s Detachment', effect: 'Take or raid a weak system, or rest.' },
+  refit: { label: 'Refit Patience', effect: '1 Deep core: +25 % hull.' },
+  post: { label: 'Post a Reserve', effect: 'Garrison +1 on a system you hold.' },
+  compact: { label: 'Sign a Compact', effect: 'Peace with a voice, at a price.' },
+  darken: { label: 'Dark a lit relay', effect: 'Board favour -1, and the Board claws back its core.' },
+  requests: 'Requests',
+  until: 'until turn {turn}',
+  take: 'Take {sys}', raid: 'Raid {sys}', rest: 'Rest at {sys}',
+  refitFull: 'She is at full hull.',
+  noTarget: 'No system in reach this turn.',
+  trustLine: '{who}: trust {trust} of {need}.',
+};
+
+/** The briefing's kicker (10.3): act, turn and the operation. */
+export const BRIEF_UI2 = {
+  kicker: 'Act {act} · Turn {turn} · {op}',
+  op: { assault: 'Assault on {sys}', relieve: 'Relief of {sys}', walk: 'The Hungry Walk', defend: 'Defence of {sys}', hold: 'The Last Draw', storm: 'Storm the Crown', beacon: 'The Beacon', proving: 'The Proving' },
+  begin: 'Begin', back: 'Back to the map', intel: 'Intel',
+};
+
+/** The battle HUD's goal line and bar (10.3) and the info card's goal role line (C4). */
+export const GOAL_HUD2 = {
+  destroy: 'Targets left: {left} of {n}',
+  survive: 'Hold for {time}',
+  guard: 'Keep the guarded structure standing',
+  guards: '{left} of {n} guarded standing',
+  wipe: 'Destroy every enemy structure',
+  role: {
+    target: 'Target: destroy it to win.',
+    guard: 'Your guard: if it falls, the battle is lost.',
+    theirTarget: 'Their target.',
+    theirGuard: 'Their guard.',
+  },
+};
+const clockText = (ticks) => { const s = Math.ceil(Math.max(0, ticks) / 20); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
+/**
+ * The HUD's goal line for goal.js goalState (pure): { text, frac } with frac the bar's fill (0-1: targets destroyed,
+ * or time held), or null without a goal.
+ */
+export function goalHud2(gs) {
+  if (!gs) return null;
+  const G = GOAL_HUD2;
+  const guard = gs.guards ? (gs.guards > 1 ? fill(G.guards, { left: gs.guardsLeft, n: gs.guards }) : G.guard) : '';
+  if (gs.k === 'destroy') {
+    const t = fill(G.destroy, { left: gs.targetsLeft, n: gs.targets });
+    return { text: guard ? `${t} · ${guard}` : t, frac: gs.targets ? (gs.targets - gs.targetsLeft) / gs.targets : 0 };
+  }
+  if (gs.k === 'survive') {
+    const t = fill(G.survive, { time: clockText(gs.left) });
+    return { text: guard ? `${t} · ${guard}` : t, frac: gs.at ? Math.min(1, (gs.at - gs.left) / gs.at) : 0 };
+  }
+  return { text: guard ? `${G.wipe} · ${guard}` : G.wipe, frac: null };
+}
+/** The info card's line for a goal entity: 'target' or 'guard', and whether the goal is the viewer's side's. */
+export const goalRole2 = (role, mine) => (role === 'guard' ? (mine ? GOAL_HUD2.role.guard : GOAL_HUD2.role.theirGuard) : (mine ? GOAL_HUD2.role.target : GOAL_HUD2.role.theirTarget));
+
+/** The medal of 9.1 (Chapter 2's turn limits) and the epilogue's record rows. */
+export const MEDALS2 = {
+  gold: { name: 'Gold', text: '13 turns or fewer, no defeat, no relief accepted, never on Easy.' },
+  silver: { name: 'Silver', text: '16 turns or fewer, at most two defeats.' },
+  bronze: { name: 'Bronze', text: 'The chapter is done.' },
+};
+export const EPILOGUE_UI2 = {
+  record: 'Record', turns: 'Turns', battles: 'Battles', defeats: 'Defeats', reliefs: 'Relief accepted', restarts: 'Restarts',
+  lowest: 'Lowest difficulty', hardMark: 'Hard', commendations: 'Commendations', home: 'Home', again: 'Start Chapter 2 again',
+  kicker: 'Epilogue', continue: 'Continue',
+};
+/** The debrief's words for Chapter 2's choice pages. */
+export const DEBRIEF_UI2 = { victory: 'VICTORY', defeat: 'DEFEAT', continue: 'Continue', gains: 'Gains', costs: 'Costs', later: 'Not now', choose: 'Choose' };

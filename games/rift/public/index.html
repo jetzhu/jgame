@@ -8,14 +8,14 @@
   <meta name="theme-color" content="#0b1016">
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
   <!-- home-screen play (TOUCH.md 6.7) -->
-  <link rel="manifest" href="manifest.json?v=449b26b286">
+  <link rel="manifest" href="manifest.json?v=f0885ae7de">
   <link rel="apple-touch-icon" href="icon-180.png">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="Rift">
-  <link rel="stylesheet" href="style.css?v=449b26b286">
-  <link rel="stylesheet" href="starmap.css?v=449b26b286">
+  <link rel="stylesheet" href="style.css?v=f0885ae7de">
+  <link rel="stylesheet" href="starmap.css?v=f0885ae7de">
 </head>
 <body>
   <canvas id="game"></canvas>
@@ -118,6 +118,10 @@
   <section class="screen" id="campaign" hidden>
     <div class="card cmpmenu">
       <h2>Campaign <small class="dim">The Cinder Reach</small></h2>
+      <div class="chapters" id="cmpChapters">
+        <div class="chap on" id="chap1"><span class="ck">Chapter 1</span><b>The Cinder Reach</b><span class="cn"></span></div>
+        <button class="chap soon" id="chap2" aria-disabled="true"><span class="ck">Chapter 2</span><b>The Deep Draw</b><span class="cn">Coming soon</span></button>
+      </div>
       <p class="dim small">Kettle Yard, the last Union pump yard in the Cinder Reach, stopped answering nine days ago. Take the Reach back, one system at a time. The first battle is a tutorial: Chief Engineer Varga talks you through it.</p>
       <button class="big primary" id="cmpContinue" hidden>Continue</button>
       <button class="big" id="cmpResume" hidden>Resume the tutorial battle</button>
@@ -348,6 +352,6 @@
 
   <div id="toast" hidden></div>
   <noscript><p class="noscript">Rift Command needs JavaScript.</p></noscript>
-  <script type="module" src="app.js?v=449b26b286"></script>
+  <script type="module" src="app.js?v=f0885ae7de"></script>
 </body>
 </html>

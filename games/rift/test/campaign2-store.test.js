@@ -81,3 +81,36 @@ function finalState(policy, seed) {
   playCampaign2(policy, seed, { canon: 'watch', onState: (s) => { last = s; } });
   return last;
 }
+
+// ---------------------------------------------------------------- Continue across chapters (C4)
+import { peekCampaign, continueChapter, CHAPTER_KEYS } from '../src/campaign/store.js';
+
+test('Continue across chapters (C4, 3.1): the chapter played last with a save, else the other; Chapter 2 only once open', () => {
+  const both = { 1: true, 2: true };
+  assert.equal(continueChapter({ lastChapter: 2, has: both, open: { 2: true } }).chapter, 2);
+  assert.equal(continueChapter({ lastChapter: 1, has: both, open: { 2: true } }).chapter, 1);
+  assert.equal(continueChapter({ lastChapter: 2, has: both, open: { 2: false } }).chapter, 1, 'before the release Continue never picks Chapter 2');
+  assert.equal(continueChapter({ lastChapter: 2, has: { 1: true, 2: false }, open: { 2: true } }).chapter, 1);
+  assert.equal(continueChapter({ lastChapter: 1, has: { 1: false, 2: true }, open: { 2: true } }).chapter, 2);
+  assert.equal(continueChapter({ lastChapter: null, has: {}, open: { 2: true } }), null);
+  assert.deepEqual(continueChapter({ lastChapter: 2, has: both, open: { 2: true } }).keys, KEYS2, 'and its own battle key');
+  assert.deepEqual(continueChapter({ lastChapter: 1, has: both, open: { 2: true } }).keys, CHAPTER_KEYS[1]);
+});
+
+test('peekCampaign reads each chapter\'s progress without loading its rules, and never mixes the chapters', () => {
+  const io = memoryStorage();
+  assert.equal(peekCampaign(io, 1), null);
+  const s1 = createStore(io), s2 = createStore2(io);
+  s1.save(finishTutorial(newCampaign(5)).state);
+  const c2 = finishProving(newCampaign2(9, { legacy: canonLegacy('watch') }), { won: true }).state;
+  s2.save(c2);
+  assert.deepEqual(peekCampaign(io, 1), { chapter: 1, turn: 1, phase: 'report', act: 1, ending: null });
+  assert.deepEqual(peekCampaign(io, 2), { chapter: 2, turn: 1, phase: 'report', act: 1, ending: null });
+  io.set(KEYS2.campaign, io.get(KEYS.campaign)); // a Chapter 1 save under Chapter 2's key
+  assert.equal(peekCampaign(io, 2), null);
+  io.set(KEYS2.campaign, '{not json');
+  assert.equal(peekCampaign(io, 2), null, 'never throws');
+  // touchChapter marks the chapter played last, and Continue follows it
+  touchChapter(s1, 2);
+  assert.equal(s1.loadProfile().lastChapter, 2);
+});

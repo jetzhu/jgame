@@ -266,6 +266,10 @@ table.stats th:first-child, table.stats td:first-child, table.stats th:nth-child
 #objective { position: fixed; top: calc(44px + var(--sat)); right: calc(12px + var(--sar)); z-index: 5; max-width: min(360px, 60vw); font-size: .78rem; color: var(--muted);
   text-align: right; text-shadow: 0 1px 2px #000; pointer-events: none; }
 #objective::before { content: '◆ '; color: var(--fac); }
+/* a Chapter 2 goal's live line and bar (play.js goalLine) */
+#objective .goalline { display: block; color: #d7e3ee; font-weight: 600; margin-top: 2px; }
+#objective .gbar { display: block; height: 4px; margin-top: 3px; border-radius: 2px; background: #ffffff1a; overflow: hidden; }
+#objective .gbar i { display: block; height: 100%; background: var(--fac); }
 
 /* radio panel: left, above the minimap; never covers the card, the selection panel or the minimap */
 #commsStack { position: fixed; left: calc(8px + var(--sal)); bottom: calc(210px + var(--sab)); width: min(360px, calc(100vw - 16px)); z-index: 7; pointer-events: none;
@@ -395,6 +399,18 @@ table.stats th:first-child, table.stats td:first-child, table.stats th:nth-child
 .card.brief::before, .card.cmpmenu::before { content: ''; position: absolute; left: -1px; top: -2px; width: 16px; height: 16px; pointer-events: none;
   border-left: 2px solid var(--fac); border-top: 2px solid var(--fac); border-top-left-radius: 6px; }
 .cmpmenu .big { min-height: 48px; }
+/* the chapter select (docs/CHAPTER2.md 3.1): Chapter 1 is the menu under it; Chapter 2's card opens its own menu */
+.chapters { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 2px 0 4px; }
+.chap { display: flex; flex-direction: column; gap: 2px; min-height: 64px; padding: 8px 10px; border-radius: 10px; text-align: left;
+  border: 1px solid var(--line); background: var(--panel2); color: var(--text); font: inherit; }
+.chap .ck { color: var(--muted); font-size: .72rem; text-transform: uppercase; letter-spacing: .1em; }
+.chap b { font-size: .95rem; }
+.chap .cn { color: var(--muted); font-size: .78rem; }
+.chap.on { border-color: var(--accent); background: #10202c; }
+button.chap { cursor: pointer; }
+button.chap:hover { border-color: var(--accent2); }
+.chap.soon { opacity: .7; border-style: dashed; }
+.chap.soon .cn { color: var(--accent2); }
 .cmpmenu .levels { display: flex; flex-direction: column; gap: 8px; margin: 8px 0 12px; }
 .cmpmenu .levels .big { text-align: left; }
 .cmpmenu .levels .big small { white-space: normal; line-height: 1.35; }

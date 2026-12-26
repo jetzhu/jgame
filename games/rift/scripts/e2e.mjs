@@ -1470,10 +1470,10 @@ await step('touch: cast on an iPad (ADVANCED.md 8.3): the same steps (iPad lands
 
 // ---------------------------------------------------------------- Chapter 2's Proving (CHAPTER2.md C3: the #debug hook until C4)
 /** The Proving's tutorial table in the real panel: Continue, select a Fitter, arm Brace, aim it (two taps on touch). */
-async function provingRun(touchUI) {
+async function provingRun(touchUI, { size = [844, 390], start = null, end = 'home' } = {}) {
   const T = 'window.__rift.S.tut', G = 'window.__rift.S.session.game';
   if (touchUI) {
-    await chrome.send('Emulation.setDeviceMetricsOverride', { width: 844, height: 390, deviceScaleFactor: 2, mobile: true, screenOrientation: { type: 'landscapePrimary', angle: 90 } });
+    await chrome.send('Emulation.setDeviceMetricsOverride', { width: size[0], height: size[1], deviceScaleFactor: 2, mobile: true, screenOrientation: size[0] > size[1] ? { type: 'landscapePrimary', angle: 90 } : { type: 'portraitPrimary', angle: 0 } });
     await chrome.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
   } else await chrome.send('Emulation.setDeviceMetricsOverride', { width: 1400, height: 850, deviceScaleFactor: 1, mobile: false });
   const stepIs = (n, ms = 8000) => waitFor(`${T}.tut.step === ${n}`, ms, `Proving step ${n}`);
@@ -1482,9 +1482,12 @@ async function provingRun(touchUI) {
   try {
     await chrome.send('Page.navigate', { url: 'about:blank' });
     await sleep(300);
-    await open('#debug');
-    await waitFor('window.__rift && !document.getElementById("home").hidden', 10000, 'home page');
-    await js('window.__rift.proving()');
+    if (start) await start();
+    else {
+      await open('#debug');
+      await waitFor('window.__rift && !document.getElementById("home").hidden', 10000, 'home page');
+      await js('window.__rift.proving()');
+    }
     await waitFor(`${T} && ${T}.view && ${U} && !document.getElementById('tutPanel').hidden`, 15000, 'the Proving and its panel');
     if (await js(`${U}.shell.id`) !== 2) throw new Error('the battle shell is not Chapter 2\'s');
     await waitFor(`/The Proving/.test(document.getElementById('tutPanel').textContent)`, 3000, 'step 0 reads The Proving');
@@ -1531,7 +1534,8 @@ async function provingRun(touchUI) {
     if (touchUI) await tapEl('#tutChev');
     await click('#tutSkipAll');
     await click('#tutYes');
-    await waitFor('!document.getElementById("home").hidden', 8000, 'home after skipping');
+    if (end === 'home') await waitFor('!document.getElementById("home").hidden', 8000, 'home after skipping');
+    else await end();
   } finally {
     if (touchUI) await chrome.send('Emulation.setTouchEmulationEnabled', { enabled: false });
     await chrome.send('Emulation.clearDeviceMetricsOverride');
@@ -1539,6 +1543,159 @@ async function provingRun(touchUI) {
 }
 await step('Chapter 2 Proving by keyboard and mouse (CHAPTER2.md C3, #debug hook): Continue, a click selects a Fitter, Q arms Brace, the Spitter wave, a click braces the Walkers, Skip', () => provingRun(false));
 await step('touch: Chapter 2 Proving on a phone (CHAPTER2.md C3): Continue, a tap on a Fitter, Brace on the card, a tap places the ring and a tap inside casts, the collapsed lines (phone landscape)', () => provingRun(true));
+
+// ---------------------------------------------------------------- Chapter 2's client (CHAPTER2.md C4, behind the release switch)
+const vis = (id) => `(document.getElementById('${id}') && !document.getElementById('${id}').hidden)`;
+const SM = 'window.__riftStarmap';
+async function phone360(touchUI = true) {
+  await chrome.send('Emulation.setDeviceMetricsOverride', { width: 360, height: 740, deviceScaleFactor: 2, mobile: true, screenOrientation: { type: 'portraitPrimary', angle: 0 } });
+  if (touchUI) await chrome.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
+}
+async function phoneDone() {
+  await chrome.send('Emulation.setTouchEmulationEnabled', { enabled: false });
+  await chrome.send('Emulation.clearDeviceMetricsOverride');
+}
+/** The wheel on screen: every system centre inside the canvas and 44 px from the next, every label inside it. */
+async function wheelFits(what) {
+  const r = await js(`(() => { const m = ${SM}, c = m.el.canvas.getBoundingClientRect(), L = m.L; const ids = Object.keys(L.pos); let min = 1e9;
+    for (const a of ids) for (const b of ids) if (a < b) min = Math.min(min, Math.hypot(L.pos[a][0] - L.pos[b][0], L.pos[a][1] - L.pos[b][1]));
+    const out = ids.filter((id) => { const l = L.labels[id]; return l.x < 0 || l.y < 0 || l.x + l.w > c.width || l.y + l.h > c.height; });
+    return { min, out, w: c.width, vw: innerWidth }; })()`);
+  if (r.min < 44) throw new Error(`${what}: two systems ${r.min.toFixed(1)} px apart`);
+  if (r.out.length) throw new Error(`${what}: labels outside the wheel: ${r.out}`);
+  if (r.w > r.vw) throw new Error(`${what}: the wheel is wider than the screen`);
+}
+
+await step('chapter select (CHAPTER2.md 3.1, C4): without the debug switch Chapter 2 says Coming soon and stays shut; Chapter 1\'s menu is still one tap away', async () => {
+  await reopen('#debug');
+  await waitFor('window.__rift && !document.getElementById("home").hidden', 10000, 'home page');
+  await js('localStorage.removeItem("rift.campaign2.v1"); localStorage.removeItem("rift.campaign2.battle.v1")');
+  await click('#btnCampaign');
+  await waitFor(vis('campaign'), 3000, 'the Campaign screen');
+  if (!(await js(`document.getElementById('chap2').classList.contains('soon') && /Coming soon/.test(document.getElementById('chap2').textContent)`))) throw new Error('Chapter 2 is not Coming soon');
+  if (!(await js(vis('cmpNew')))) throw new Error('Chapter 1\'s New campaign is not on the Campaign screen');
+  await click('#chap2');
+  await waitFor(`!document.getElementById('toast').hidden && /being built/.test(document.getElementById('toast').textContent)`, 3000, 'the Coming soon toast');
+  if (await js(`!!document.getElementById('c2menu')`)) throw new Error('the Chapter 2 chunk loaded before its release');
+  if (await js(`[...document.scripts].some(s => /campaign2/.test(s.src)) || performance.getEntriesByType('resource').some(e => /campaign2-/.test(e.name))`)) throw new Error('the Chapter 2 chunk was downloaded');
+});
+
+await step('touch: Chapter 2 on a phone 360 px (CHAPTER2.md 11.5, #debug&ch2): chapter select, the recap and the canon picker, the Proving cast by touch, the first report on the wheel; on a later turn the Workshop sheet and Patience\'s toggle; labels and tap targets inside 360 px', async () => {
+  await provingRun(true, {
+    size: [360, 740],
+    start: async () => {
+      await reopen('#debug&ch2');
+      await waitFor('window.__rift && !document.getElementById("home").hidden', 10000, 'home page');
+      await js('localStorage.removeItem("rift.campaign2.v1"); localStorage.removeItem("rift.campaign2.battle.v1")');
+      await tapEl('#btnCampaign');
+      await waitFor(vis('campaign'), 3000, 'the Campaign screen');
+      await tapEl('#chap2');
+      await waitFor(vis('c2menu'), 8000, 'the Chapter 2 menu (its chunk loaded)');
+      await shot('c2-menu-360');
+      await tapEl('#c2mNew');
+      for (let i = 0; i < 3; i++) { await waitFor(vis('c2recap'), 3000, 'the recap'); await tapEl('#c2rGo'); }
+      await waitFor(`document.querySelector('[data-canon="watch"]')`, 3000, 'the canon picker');
+      if (!(await js(`/Suggested/.test(document.querySelector('[data-canon="watch"]').textContent) && document.querySelectorAll('.c2pick small').length === 3`))) throw new Error('the picker lacks its Suggested badge or consequence lines');
+      await shot('c2-picker-360');
+      await tapEl('[data-canon="watch"]');
+      await tapEl('[data-level="standard"]');
+      await waitFor(vis('c2card'), 3000, 'the opening card');
+      await tapEl('#c2cNext');
+    },
+    end: async () => {
+      await waitFor(vis('c2card'), 8000, 'the Proving\'s beat card');
+      await tapEl('#c2cNext');
+      await waitFor(`${vis('starmap2')} && ${SM} && ${SM}.L`, 8000, 'the wheel');
+      await waitFor(`!document.querySelector('#starmap2 .sm-report').hidden`, 3000, 'the first report');
+      await wheelFits('turn 1');
+      await shot('c2-map-t1-360');
+    },
+  });
+  await phone360();
+  try {
+    await js('window.__rift.chapter2Fixture(8)');
+    await waitFor(`${SM} && ${SM}.state && ${SM}.state.turn === 8`, 5000, 'the turn 8 fixture');
+    await wheelFits('turn 8');
+    // Orders, then the Workshop: a tap opens an item, Buy asks once more with the effect, Confirm buys
+    await tapEl('#starmap2 .sm2-ordersBtn');
+    await waitFor(`document.querySelector('#starmap2 .sm-card.open .sm2-orow[data-act="workshop"]')`, 3000, 'the Orders sheet');
+    await sleep(300); // the sheet slides up
+    await tapEl('#starmap2 .sm-card [data-act="workshop"]');
+    await waitFor(`/Cores 2 · one purchase this turn/.test(document.querySelector('#starmap2 .sm-card').textContent)`, 3000, 'the Workshop sheet');
+    await tapEl('#starmap2 .sm2-wrow[data-id="jackrigs"]');
+    await waitFor(`document.querySelector('#starmap2 .sm2-buy')`, 3000, 'the Buy button');
+    await tapEl('#starmap2 .sm2-buy');
+    await waitFor(`/2 Jackrigs pre-placed/.test(document.querySelector('#starmap2 .sm-confirm').textContent)`, 3000, 'the confirm line');
+    await shot('c2-workshop-360');
+    await tapEl('#starmap2 .sm-confirm [data-act="yes"]');
+    await waitFor(`window.__riftCampaign2.state.workshop.done.includes('jackrigs')`, 3000, 'Jackrigs bought');
+    // a battle's card with Patience's toggle: a tap turns her on (her hull and risk on the row)
+    const sys = await js(`Object.keys(${SM}.v.cards).find(id => ${SM}.cardOf({ op: ${SM}.v.cards[id].m.op, sys: id }).rows.some(r => r.k === 'patience' && !r.blocked))`);
+    if (!sys) throw new Error('no battle with Patience\'s toggle open');
+    const p = await js(`${SM}.positions()[${JSON.stringify(sys)}]`);
+    await tap(p[0], p[1]);
+    await waitFor(`document.querySelector('#starmap2 [data-act="tog"][data-k="patience"]')`, 3000, 'Patience\'s toggle');
+    await sleep(300);
+    if (!(await js(`/Hull 75 %/.test(document.querySelector('#starmap2 [data-k="patience"]').textContent)`))) throw new Error('no hull on Patience\'s row');
+    const r = await rectOf('#starmap2 [data-k="patience"]');
+    if (r[3] < 44) throw new Error(`Patience's toggle is ${r[3]} px tall`);
+    await tapEl('#starmap2 [data-act="tog"][data-k="patience"]');
+    await waitFor(`${SM}.op && ${SM}.op.patience === true && document.querySelector('#starmap2 [data-k="patience"]').classList.contains('on')`, 3000, 'Patience on');
+    await shot('c2-patience-360');
+  } finally { await phoneDone(); }
+});
+
+await step('touch: Chapter 2 battle Save and exit, then Continue resumes it paused (phone 360, #debug&ch2); a forced win shows the debrief and the next report', async () => {
+  await phone360();
+  try {
+    await js('window.__rift.chapter2Fixture(8)');
+    await waitFor(`${SM} && ${SM}.state && ${SM}.state.turn === 8 && ${vis('starmap2')}`, 5000, 'the turn 8 fixture');
+    const sys = await js(`Object.keys(${SM}.v.cards)[0]`);
+    const p = await js(`${SM}.positions()[${JSON.stringify(sys)}]`);
+    await tap(p[0], p[1]);
+    await tapEl('#starmap2 .sm-commit');
+    if (await js(`!!document.querySelector('#starmap2 .sm-confirm')`)) await tapEl('#starmap2 .sm-confirm .primary');
+    await waitFor(vis('briefing'), 5000, 'the briefing');
+    if (!(await js(`/Act II · Turn 8/.test(document.getElementById('brfKicker').textContent)`))) throw new Error('the kicker');
+    await tapEl('#brfBegin');
+    await waitFor(`window.__rift.S.ui && window.__rift.S.cmpBattle && window.__rift.S.ui.shell.id === 2`, 10000, 'the Chapter 2 battle');
+    await sleep(1500);
+    await js('window.__rift.S.ui.opts.onMenu()');
+    await waitFor(`!document.getElementById('menu').hidden`, 3000, 'the pause menu');
+    if (!(await js(`/Save and exit/.test(document.getElementById('menuQuit').textContent) && /Withdraw/.test(document.getElementById('menuSurrender').textContent)`))) throw new Error('the pause menu is not the campaign\'s');
+    await tapEl('#menuQuit');
+    await waitFor(vis('campaign'), 5000, 'back on the Campaign screen');
+    if (!(await js(`localStorage.getItem('rift.campaign2.battle.v1') && !localStorage.getItem('rift.campaign.battle.v1')`))) throw new Error('the battle went to the wrong key');
+    if (!(await js(`/Chapter 2/.test(document.getElementById('cmpContinue').textContent)`))) throw new Error('Continue does not name Chapter 2');
+    await tapEl('#cmpContinue');
+    await waitFor(`window.__rift.S.ui && window.__rift.S.session.paused && ${vis('resumeBar')}`, 15000, 'resumed paused');
+    await js('window.__riftCampaign2.winBattle()');
+    await waitFor(vis('debrief'), 5000, 'the debrief');
+    await shot('c2-debrief-360');
+    for (let i = 0; i < 12 && !(await js(vis('starmap2'))); i++) {
+      if (await js(vis('debrief'))) await tapEl('#dbfContinue');
+      else if (await js(vis('c2card'))) { if (await js(`!document.getElementById('c2cNext').hidden`)) await tapEl('#c2cNext'); else await tapEl('#c2cChoices button:not([disabled])'); }
+      await sleep(300);
+    }
+    await waitFor(`${vis('starmap2')} && ${SM}.state.turn === 9`, 15000, 'turn 9 on the wheel');
+  } finally { await phoneDone(); }
+});
+
+await step('touch: Chapter 2 Hearing with a disabled-reason line (phone 360, #debug&ch2): Swear and Plead greyed with "You hold a Compact", Refuse says what it costs', async () => {
+  await phone360();
+  try {
+    await js('window.__riftCampaign2.hearingFixture()');
+    await waitFor(`${vis('c2card')} && /The Hearing/.test(document.getElementById('c2cTitle').textContent)`, 5000, 'the Hearing card');
+    const r = await js(`(() => { const b = (id) => document.querySelector('#c2cChoices [data-choice="' + id + '"]');
+      return { swear: b('swear').disabled, why: (b('swear').querySelector('.why') || {}).textContent || '', refuse: b('refuse').disabled, cost: (b('refuse').querySelector('.cost') || {}).textContent || '', h: b('refuse').getBoundingClientRect().height }; })()`);
+    if (!r.swear || !/Compact/.test(r.why)) throw new Error(`Swear: ${JSON.stringify(r)}`);
+    if (r.refuse || !/proof/.test(r.cost)) throw new Error(`Refuse: ${JSON.stringify(r)}`);
+    if (r.h < 44) throw new Error('Refuse is smaller than 44 px');
+    await shot('c2-hearing-360');
+    await tapEl('#c2cChoices [data-choice="refuse"]');
+    await waitFor(`window.__riftCampaign2.state.board === 'mutiny'`, 3000, 'Mutiny');
+  } finally { await phoneDone(); }
+});
 // ---------------------------------------------------------------- deploy and pack (Deep Tier M5, docs/ADVANCED.md 3.10, 4.4)
 /** two Jackrigs of the local seat in front of its hub (the sim's test hooks), selected */
 const deploySetup = () => js(`(() => { const S = window.__rift.S, g = S.session.game, seat = S.session.seat, h = ${hubJS}, T = window.__rift.simTest;

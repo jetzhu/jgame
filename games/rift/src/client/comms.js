@@ -28,7 +28,8 @@
 //        choices: [{ label, help, primary, onClick }] (relay or decision buttons: shown instead of Continue when
 //        given); recap: [[speakerId, text]] (story lines of the battle, collapsed); stats: HTML string (the results
 //        table, collapsed behind "Battle statistics").
-//   lineHTML([speakerId, text], size) -> one speaker line (portrait, name in the speaker's colour, text).
+//   lineHTML([speakerId, text], size, speakers?) -> one speaker line (portrait, name in the speaker's colour, text);
+//        `speakers` is a chapter's own table (Chapter 2's screens), else the active battle shell's.
 import { speakerOf } from '../campaign/shell.js';
 import { portraitURL } from './portraits.js';
 import { esc } from './hud.js';
@@ -47,9 +48,10 @@ export function richText(text) {
   return esc(text).replace(/\*([^*]+)\*/g, '<em>$1</em>');
 }
 
-export function lineHTML(line, size = 40) {
+export function lineHTML(line, size = 40, speakers = null) {
   const [id, text] = Array.isArray(line) ? line : [line.speaker, line.text];
-  const sp = speaker(id);
+  // a chapter's screens pass their own speakers (Chapter 2: Hale's full title by legacy, campaign2-flow.js)
+  const sp = (speakers && speakers[id]) || speaker(id);
   return `<div class="sayline${sp.italic ? ' italic' : ''}"><img class="face" width="${size}" height="${size}" src="${portraitURL(id, 64)}" alt="">`
     + `<div class="said"><b style="color:${sp.color}">${esc(sp.name)}</b><span>${richText(text)}</span></div></div>`;
 }
@@ -209,14 +211,14 @@ function foldRow(row, body) {
 }
 
 export function renderBriefing({ kicker = '', title = '', preview = null, lines = [], objectives = [], intel = null,
-  beginLabel = 'Begin', backLabel = 'Back to the map', onBegin = null, onBack = null } = {}) {
+  beginLabel = 'Begin', backLabel = 'Back to the map', onBegin = null, onBack = null, speakers = null } = {}) {
   $('brfKicker').textContent = kicker;
   $('brfTitle').textContent = title;
   const pv = $('brfPreview');
   pv.innerHTML = '';
   if (preview) pv.appendChild(preview);
   pv.hidden = !preview;
-  $('brfLines').innerHTML = lines.map((l) => lineHTML(l, 48)).join('');
+  $('brfLines').innerHTML = lines.map((l) => lineHTML(l, 48, speakers)).join('');
   $('brfObjectives').innerHTML = objectives.map((o) => `<li>${esc(o)}</li>`).join('');
   const row = $('brfIntel'), body = $('brfIntelBody');
   row.hidden = !intel;
@@ -234,17 +236,17 @@ export function renderBriefing({ kicker = '', title = '', preview = null, lines 
 // ---------------------------------------------------------------- debrief (8.6)
 
 export function renderDebrief({ won = true, title = '', lines = [], objectives = [], results = [], beat = null, choices = null,
-  recap = null, stats = '', continueLabel = 'Continue', onContinue = null } = {}) {
+  recap = null, stats = '', continueLabel = 'Continue', onContinue = null, speakers = null } = {}) {
   const v = $('dbfVerdict');
   v.textContent = won ? 'VICTORY' : 'DEFEAT';
   v.className = `verdict ${won ? 'win' : 'lose'}`;
   $('dbfTitle').textContent = title;
-  $('dbfLines').innerHTML = lines.map((l) => lineHTML(l, 48)).join('');
+  $('dbfLines').innerHTML = lines.map((l) => lineHTML(l, 48, speakers)).join('');
   $('dbfObjectives').innerHTML = objectives.map((o) => `<li class="${o.done ? 'done' : 'open'}">${esc(o.text)}</li>`).join('');
   $('dbfObjectives').hidden = !objectives.length;
   $('dbfResults').innerHTML = results.map((r) => `<li>${esc(r)}</li>`).join('');
   $('dbfResults').hidden = !results.length;
-  $('dbfBeat').innerHTML = beat && beat.length ? beat.map((l) => lineHTML(l, 48)).join('') : '';
+  $('dbfBeat').innerHTML = beat && beat.length ? beat.map((l) => lineHTML(l, 48, speakers)).join('') : '';
   $('dbfBeat').hidden = !(beat && beat.length);
   const fold = (rowId, bodyId, html) => {
     const row = $(rowId), body = $(bodyId);
@@ -252,7 +254,7 @@ export function renderDebrief({ won = true, title = '', lines = [], objectives =
     foldRow(row, body);
     body.innerHTML = html || '';
   };
-  fold('dbfRecapRow', 'dbfRecap', recap && recap.length ? recap.map((l) => lineHTML(l, 32)).join('') : '');
+  fold('dbfRecapRow', 'dbfRecap', recap && recap.length ? recap.map((l) => lineHTML(l, 32, speakers)).join('') : '');
   fold('dbfStatsRow', 'dbfStats', stats);
   const box = $('dbfChoices');
   box.innerHTML = '';

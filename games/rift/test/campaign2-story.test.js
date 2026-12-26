@@ -328,7 +328,9 @@ test('disabled reasons name the rules\' turns, not numbers written in the text (
 });
 
 test('the battle shell: Chapter 1 by default, Chapter 2 by scenario.client.chapter, Hale\'s title by client.ending', async () => {
-  const { SHELL1, shellOf, setShell, speakerOf, activeShell } = await import('../src/campaign/shell.js');
+  const { SHELL1, shellOf, setShell, speakerOf, activeShell, chapter2Loaded } = await import('../src/campaign/shell.js');
+  await import('../src/campaign/ch2/shell.js'); // Chapter 2's chunk registers its tables (C4: lazily loaded in the client)
+  assert.ok(chapter2Loaded());
   const { SPEAKERS, BANKS } = await import('../src/campaign/story.js');
   const { buildBattle } = await import('../src/campaign/ch2/setup.js');
   const { startState, canonLegacy } = await import('../src/campaign/ch2/legacy.js');

@@ -1,12 +1,12 @@
 // Chapter 2's save rules (docs/CHAPTER2.md 11.4): its own campaign and battle keys, passed to the shared
 // createStore(io, chapter) of ../store.js, so both chapters can be in progress at once and resetting one never touches
 // the other. Pure: no DOM, no clock.
-import { createStore, VERSION } from '../store.js';
+import { createStore, VERSION, KEYS2 } from '../store.js';
 import { SYSTEM_IDS, LEVELS } from './map.js';
 import { startState, legacyOf, canonLegacy, SUGGESTED, invalidLegacy } from './legacy.js';
 import { legacyOf2 } from './rules.js';
 
-export const KEYS2 = { campaign: 'rift.campaign2.v1', battle: 'rift.campaign2.battle.v1' };
+export { KEYS2 }; // defined in ../store.js, so the title screen can peek without this chunk
 export const CAMPAIGN2_VERSION = 1;
 export { VERSION };
 

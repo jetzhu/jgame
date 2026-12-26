@@ -23,6 +23,7 @@ import { tapHint, tapLabel, holdActions, castHint } from './picking.js';
 import { autoStatus, autoGlyph, autoOrder } from './routes.js';
 import { govLines, govHTML, govSig, topTag, cogTip, govState, STATE_COLOR } from './govview.js';
 import { seenBy, veilLine, detectLine, SHIMMER_TEXT, SHIMMER_MORE } from './veilview.js';
+import { activeShell } from '../campaign/shell.js';
 
 /** a type's description in this game: a pinnacle's limit is 1 in games of 5 or more players (M7 review: the text
  *  said 2 there too) */
@@ -169,12 +170,24 @@ export function bonusText(B) {
  * The body of an entity's info: name, owner, bars, armor, weapon, cargo, construction, flux left, description. The
  * selection panel (with its production queue) and the info / hold card share it (4.3).
  */
+/** The goal line of an entity on the info card (Chapter 2's shell words), or null (no goal, not a goal entity). */
+export function goalRoleOf(game, e, seat, shell = activeShell()) {
+  const g = game.goal;
+  if (!g || !shell.goalRole) return null;
+  const role = g.tids.includes(e.id) ? 'target' : g.gids.includes(e.id) ? 'guard' : null;
+  if (!role) return null;
+  const me = game.players[seat];
+  return shell.goalRole(role, !!me && me.team === g.team);
+}
 export function entityCardHTML(e, game, seat, { queue = false, portrait = 96 } = {}) {
   const T = TYPES[e.t];
   const owner = e.owner >= 0 ? game.players[e.owner] : null;
   const color = owner ? owner.color : '#cccccc';
   let html = `<div class="single"><img class="portrait" src="${iconURL(e.t, color, portrait)}" alt=""><div class="info">`;
   html += `<div class="name"${DESC[e.t] ? ` title="${esc(descFor(game, e.t))}"` : ''}>${T.name}${owner ? ` <small style="color:${color}">${esc(owner.name)}</small>` : ''}</div>`;
+  // a Chapter 2 goal entity says whether it is the viewer's guard or target (theirs or ours; C0+C1 review)
+  const role = goalRoleOf(game, e, seat);
+  if (role) html += `<div class="stat goalrole">${esc(role)}</div>`;
   if (T.kind === 'resource') {
     html += `<div class="stat">${e.t === 'ore' ? 'Ore' : 'Flux'} remaining: <b>${e.amount}</b></div>`;
   } else {
@@ -540,9 +553,15 @@ export class Hud {
           const e = game.byId.get(id);
           if (!e || e.dead) continue;
           const T = TYPES[e.t];
-          if (T.kind === 'unit' && !view.showAll && e.owner !== view.seat && !(view.allies && view.allies.has(e.owner)) && (!vis.visibleAt(e.x, e.y) || (e.veil && !seenBy(game, e, view.seat)))) continue;
+          // a target unit out of sight: at its last-seen position, dimmed (C4; never tracked through the fog)
+          let at = e, dim = false;
+          if (T.kind === 'unit' && !view.showAll && e.owner !== view.seat && !(view.allies && view.allies.has(e.owner))) {
+            const seen = this.goalSeen || (this.goalSeen = new Map());
+            if (vis.visibleAt(e.x, e.y) && !(e.veil && !seenBy(game, e, view.seat))) seen.set(id, { x: e.x, y: e.y });
+            else { at = seen.get(id); dim = true; if (!at) continue; }
+          }
           const r = Math.max(4, ((T.size ? T.size[0] : 1) * k) / 2 + 2.5);
-          const px = ox + (e.x / TILE) * k, py = oy + (e.y / TILE) * k;
+          const px = ox + (at.x / TILE) * k, py = oy + (at.y / TILE) * k;
           const shape = () => {
             ctx.beginPath();
             if (guard) { const d = r * 1.25; ctx.moveTo(px, py - d); ctx.lineTo(px + d, py); ctx.lineTo(px, py + d); ctx.lineTo(px - d, py); ctx.closePath(); } else {
@@ -552,8 +571,10 @@ export class Hud {
               ctx.moveTo(px - t0, py); ctx.lineTo(px - t1, py); ctx.moveTo(px + t0, py); ctx.lineTo(px + t1, py);
             }
           };
+          if (dim) ctx.globalAlpha = 0.5;
           ctx.lineWidth = 3.5; ctx.strokeStyle = '#05080c'; shape(); ctx.stroke();
           ctx.lineWidth = 1.5; ctx.strokeStyle = '#ffffff'; shape(); ctx.stroke();
+          ctx.globalAlpha = 1;
         }
       }
     }
@@ -1301,7 +1322,7 @@ export class Hud {
         if (s.energy) html += `<span class="cost"><span class="en">${s.energy}</span></span>`;
       }
       if (s.now) html += `<span class="now" title="Now: ${s.nowName}">${s.now}</span>`; // the Surplus in force
-      if (s.disabled && s.why && /^Requires/.test(s.why)) html += `<span class="lock" aria-hidden="true">🔒</span>`;
+      if (s.disabled && s.why && (s.roster || /^Requires/.test(s.why))) html += `<span class="lock" aria-hidden="true">🔒</span>`;
       b.innerHTML = html;
       C.appendChild(b);
     });

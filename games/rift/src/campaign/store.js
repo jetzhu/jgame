@@ -15,6 +15,11 @@ import { newCampaign, legacyOf } from './rules.js';
 
 // The key names keep their first version so a save from an older build is found; the version inside is what counts.
 export const KEYS = { campaign: 'rift.campaign.v1', battle: 'rift.campaign.battle.v1', profile: 'rift.profile.v1' };
+/** Chapter 2's keys (docs/CHAPTER2.md 11.4), named here too so the title screen can see a Chapter 2 save without
+ *  loading Chapter 2's part of the client (ch2/store.js re-exports them). */
+export const KEYS2 = { campaign: 'rift.campaign2.v1', battle: 'rift.campaign2.battle.v1' };
+/** Each chapter's campaign and battle keys. */
+export const CHAPTER_KEYS = { 1: { campaign: KEYS.campaign, battle: KEYS.battle }, 2: KEYS2 };
 /** Version of the campaign entry. 2: difficulty levels (4.18) in place of the Assist setting. */
 export const CAMPAIGN_VERSION = 2;
 /** Version of the battle and profile entries (unchanged since the first release). */
@@ -191,4 +196,33 @@ export function touchChapter(store, chapter) {
   const prof = store.loadProfile();
   if (prof.lastChapter === chapter) return false;
   return store.saveProfile({ ...prof, lastChapter: chapter });
+}
+
+/**
+ * What the title screen and the chapter select show of a chapter's save without loading that chapter's rules (C4):
+ * { chapter, turn, phase, act, ending } from the raw entry, or null when there is none that looks usable (the
+ * chapter's own load() decides for real when it is opened). Never throws.
+ */
+export function peekCampaign(io, chapter) {
+  const keys = CHAPTER_KEYS[chapter];
+  if (!keys) return null;
+  let raw = null;
+  try { raw = parse(io.get(keys.campaign)); } catch { return null; }
+  if (!isObj(raw) || !isInt(raw.turn) || typeof raw.phase !== 'string') return null;
+  if (chapter === 2 ? raw.v !== 1 || raw.chapter !== 2 : (raw.v !== 1 && raw.v !== CAMPAIGN_VERSION) || raw.chapter === 2) return null;
+  const flags = isObj(raw.flags) ? raw.flags : {};
+  return { chapter, turn: raw.turn, phase: raw.phase, act: isInt(flags.act) ? flags.act : 1, ending: typeof flags.ending === 'string' ? flags.ending : null };
+}
+
+/**
+ * Continue across chapters (docs/CHAPTER2.md 3.1): the chapter played last (profile.lastChapter) when it has a save,
+ * else the other chapter with a save, else null. A chapter that is not open (Chapter 2 before its release,
+ * src/client/release.js) never continues. Returns { chapter, keys } (keys: that chapter's campaign and battle keys,
+ * so the battle in progress is read from the right one) or null.
+ *   has: { 1: bool, 2: bool } (a save exists); open: { 2: bool }
+ */
+export function continueChapter({ lastChapter = null, has = {}, open = {} } = {}) {
+  const ok = (c) => !!has[c] && (c === 1 || !!open[c]);
+  const pick = ok(lastChapter) ? lastChapter : ok(1) ? 1 : ok(2) ? 2 : null;
+  return pick ? { chapter: pick, keys: CHAPTER_KEYS[pick] } : null;
 }

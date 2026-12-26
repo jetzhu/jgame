@@ -10,6 +10,9 @@
 // teams-far take a map after @, e.g. teams@saltire; game8, game8-far and game8-classic (the Classic roster only) on request). Each scene gets a fresh page. Prints the mean JS time of
 // Renderer.draw per scene and the sprite cache size;
 // headless Chrome here rasterises in software, so treat the numbers as relative (before vs after a change).
+// Star map scenes (on request): starmap (Chapter 1's star map on turn 1, a new Standard campaign with the tutorial
+// skipped) and starmap2 (Chapter 2's wheel on a fixed turn-8 state, through #debug's Chapter 2 switch): the shot and
+// the mean JS time of the map's frame and of its chart layer (rebuilt once per frame here, as on a state change).
 import path from 'node:path';
 import { sleep, startServer, startChrome, pageHelpers } from './cdp.mjs';
 
@@ -20,6 +23,7 @@ const chrome = await startChrome('1600,900');
 const { js, waitFor, open, screenshot } = pageHelpers(chrome, server.base);
 try {
   for (const scene of scenes) {
+    if (scene === 'starmap' || scene === 'starmap2') { await starmapScene(scene); continue; }
     await open('#debug');
     await waitFor('window.__rift');
     await js(`window.__rift.gallery(${JSON.stringify(scene)})`);
@@ -38,6 +42,26 @@ try {
       const c = window.__riftArt && window.__riftArt.cache; // the sprite cache after this scene (each scene loads a fresh page)
       return (n ? (t / n).toFixed(2) + ' ms/frame over ' + n + ' frames' : 'no frames') + (c ? ', sprite cache ' + (c.bytes / 1048576).toFixed(1) + ' MB' : '');
     })()`);
+    await screenshot(path.join(out, `${scene}.png`));
+    console.log(`${scene}: ${ms}`);
+  }
+  async function starmapScene(scene) {
+    await open(scene === 'starmap2' ? '#debug&ch2' : '#debug');
+    await waitFor('window.__riftCampaign');
+    if (scene === 'starmap') {
+      await js(`(() => { localStorage.removeItem('rift.campaign.v1'); localStorage.removeItem('rift.campaign.battle.v1'); const c = window.__riftCampaign.campaign; c.newCampaign('standard'); c.tutorialEnded('skipped'); })()`);
+    } else await js('window.__rift.chapter2Fixture(8)');
+    await waitFor('window.__riftStarmap && window.__riftStarmap.size.w > 0', 20000, 'star map');
+    await sleep(800);
+    const ms = await js(`(async () => {
+      const m = window.__riftStarmap, f = m.frame.bind(m), L = m.renderLayer.bind(m); let n = 0, t = 0, ln = 0, lt = 0;
+      m.renderLayer = () => { const a = performance.now(); const r = L(); lt += performance.now() - a; ln++; return r; };
+      m.frame = (now) => { m.dirty = true; const a = performance.now(); f(now); t += performance.now() - a; n++; };
+      await new Promise((res) => setTimeout(res, 1500));
+      m.frame = f; m.renderLayer = L;
+      return (n ? (t / n).toFixed(2) + ' ms/frame over ' + n + ' frames' : 'no frames') + (ln ? ', chart layer ' + (lt / ln).toFixed(2) + ' ms' : '');
+    })()`);
+    await sleep(300);
     await screenshot(path.join(out, `${scene}.png`));
     console.log(`${scene}: ${ms}`);
   }
