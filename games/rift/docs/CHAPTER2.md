@@ -1261,13 +1261,15 @@ Targets are wins of 6 for the better stand-in profile, at the expected support.
      production server shares the host.
 8. **Coupling with Deep Tier.** Any Deep Tier balance or AI change after release invalidates the campaignsim2 cache.
    - **Freeze Deep Tier numbers before C7.**
-   - Add a **12-row Chapter 2 smoke subset** (about 1 h) to Deep Tier's change checklist.
+   - Add a **12-row Chapter 2 smoke subset** (about 1 h) to Deep Tier's change checklist. **Built in C7's completeness
+     pass:** `campaignsim2 smoke` (`SMOKE2`, 12 rows of `LEVEL_DOC2`, about 250 games, 15-20 minutes at `--jobs 2`,
+     played without the cache; exits 1 when a band moved), listed in `ADVANCED.md` 11.2 and `TEST_PLAN.md`.
 9. **Where results go:** this document's 8.4, `test/campaign2-setup.test.js` (`RECORDED`, the P0 cards on
    Standard) and `campaignsim2.mjs` `LEVEL_DOC2` (checked by `campaign2-setup`); every pass in `BALANCE.md` 25.
 
 ### 8.4 Recorded results (C7, 2026-12-26)
 
-Four passes (`BALANCE.md` 25; the CAM 9.3 rule applies: change these numbers only with a `campaignsim2` run and
+Five passes (`BALANCE.md` 25; the fifth is the completeness pass; the CAM 9.3 rule applies: change these numbers only with a `campaignsim2` run and
 record it here, in `BALANCE.md` and in the tests). The levers (`ch2/map.js`): Standard's own difficulty row (cut 30, the
 computer's period 40 and production 55 %, first attack no sooner than 5:00), Hard's Elite seats on the Hard computer
 (`DIFFICULTY.hard.hardFrom: 2`), and `TUNE2` per battle and level: `bank`, `cut`/`towerCut`, `first` (per power at The
@@ -1277,7 +1279,7 @@ battles carry measured overrides (`ch2/overrides.js`).
 
 - **Marks within one band of the stand-in: 133 of 135 rows (99 %); the formula alone 128 of 135 (95 %).** The two
   left are the Hungry Walk on Standard and Hard (its stand-in never defends the brood; a player can).
-- **8.2's targets:** Easy 27 of 28 target rows, Standard 19 of 28, Hard 21 of 28 (the misses and why in
+- **8.2's targets:** Easy 28 of 28 target rows, Standard 20 of 28, Hard 22 of 28 (the misses and why in
   `BALANCE.md` 25). Easy: the casual stand-in wins both finales at every door count (10 of 10). Standard: The Last Draw
   4.2 of 6 at two doors, Storm 4.8 at three: real fights, won more often than lost. Hard (full stand-in): The Last
   Draw needs the third door (0 of 10 at two, 10 of 10 at three), Storm 3.6 of 6.
@@ -1297,12 +1299,12 @@ Best of the stand-in's profiles in wins of 6 (`d` default, `p` patient, `s` sieg
 | gall | relay1 | 6.0 p, m1 | 5.0 d, m1 (!) | 6.0 p, m1 |
 | chalk | relay2 | 6.0 d, m1 | 4.0 d, m2 | 5.0 d, m2 |
 | fathom | line | 5.0 d, m2 | 4.0 s, m2 | 4.0 p, m3 |
-| mirror | line | 5.4 p, m2 | 3.0 d, m2 | 1.8 p, m2 (!) |
+| mirror | line | 5.4 p, m2 | 3.0 d, m2 | 2.4 p, m2 |
 | walk | line | 6.0 d, m1 | 0.0 d, m2 (!) | 0.0 d, m2 (!) |
 | shardmere | - | 6.0 d, m1 | 0.0 d, m3 | 0.0 d, m4 |
 | ladder | line | 6.0 d, m1 | 4.2 d, m2 | 5.4 d, m2 |
 | amberdeep | - | 2.4 d, m2 | 0.0 d, m4o | 0.6 d, m2 |
-| firstlight | - | 4.2 s, m2 | 0.0 d, m4o | 3.0 s, m2 |
+| firstlight | - | 5.4 d, m2 | 0.0 d, m4o | 3.0 s, m2 |
 | charter | - | 4.2 s, m2 | 3.0 s, m2 | 1.8 p, m2 |
 | defend | def2 | 6.0 d, m1 | 5.0 d, m1 | 6.0 d, m1 |
 | hold | fin2 | 6.0 d, m2 | 4.2 d, m2 | 0.0 d, m4o (!) |
@@ -1314,15 +1316,15 @@ Best of the stand-in's profiles in wins of 6 (`d` default, `p` patient, `s` sieg
 | chalk1 | relay1 | 6.0 d, m1 | 0.0 d, m4 (!) | 2.0 p, m4 |
 | chalk_chime | - | 6.0 d, m1 | 1.0 d, m2 | 5.0 d, m2 |
 | fathom_p | - | 5.4 p, m2 | 6.0 s, m2 | 5.4 s, m2 |
-| mirror_np | - | 1.0 d, m2 | 1.0 d, m3 | 0.0 d, m3 |
-| mirror_d2 | - | 6.0 p, m2 | 4.8 d, m2 | 1.8 p, m2 |
+| mirror_np | - | 1.0 d, m2 | 1.0 d, m3 | 1.0 p, m3 |
+| mirror_d2 | - | 6.0 p, m2 | 4.8 d, m2 | 3.0 p, m2 |
 | ladder_j | - | 6.0 d, m1 | 6.0 d, m2 | 6.0 d, m2 |
 | shardmere_p | late | 6.0 d, m1 | 3.6 p, m2 | 3.0 p, m2 |
 | amberdeep_p | late | 4.8 p, m1 | 2.4 d, m2 (!) | 1.8 d, m2 |
 | amberdeep_d3 | - | 3.0 p, m2 | 3.6 d, m2 | 3.6 s, m2 |
-| firstlight_p | late | 2.4 s, m2 (!) | 3.0 s, m2 | 1.8 s, m2 |
-| charter_p | late | 5.4 s, m2 | 2.4 s, m2 (!) | 3.0 s, m2 |
-| charter_j | - | 6.0 d, m2 | 6.0 s, m2 | 6.0 d, m2 |
+| firstlight_p | late | 4.8 p, m1 | 3.0 s, m2 | 1.8 s, m2 |
+| charter_p | late | 5.4 s, m2 | 3.6 s, m2 | 3.0 s, m2 |
+| charter_j | - | 6.0 d, m2 | 6.0 d, m2 | 6.0 d, m2 |
 | defend1 | def1 | 6.0 d, m1 | 6.0 d, m1 | 6.0 d, m1 |
 | defend3 | def3 | 6.0 d, m1 | 2.0 d, m2 | 0.0 d, m4o (!) |
 | defend_l | - | 6.0 d, m1 | 5.0 p, m2 | 6.0 d, m1 |
@@ -1604,7 +1606,7 @@ engineering review's.
 | **C4** | Client: chapter select, the drill prompt, two-chapter Continue, recap, picker, `starmap2`, chips, the Voices row, Orders, Workshop and Endings sheets, the Hearing card, `campaign2-flow` (**done 2026-12-26**, behind the release switch) | L (0.35) | After C2's rules |
 | **C5** | The `crown` map (passing `maps.test`), start tables for the 8-player maps, the Governor's art, four portraits; `npm run shots` scenes (**done 2026-12-26**) | M (0.1-0.15) | Any time after C1 |
 | **C6** | P1: the Detachment and requests (rules, setup, UI), after a phone review of C4 (**done 2026-12-26**) | S-M (0.05-0.1) | After C4 |
-| **C7** | campaignsim2, the strength refit (with roster terms), 3 tuning passes. Deep Tier numbers frozen first. **Built 2026-12-26** (4 passes, 8.4) | M (0.15 engineering + 15-25 h of host time) | After C2, C5 and C6 |
+| **C7** | campaignsim2, the strength refit (with roster terms), 3 tuning passes. Deep Tier numbers frozen first. **Built 2026-12-26** (4 passes and a completeness pass, 8.4) | M (0.15 engineering + 15-25 h of host time) | After C2, C5 and C6 |
 | **C8** | Phone e2e, polish, docs (`docs/CAMPAIGN2.md`, the README section, the `CLAUDE.md` lines) | S (0.05-0.1) | Last |
 | **Total** | | **About 1.6-1.9× Chapter 1** | |
 
@@ -2194,6 +2196,22 @@ Ship it as one release after C7 passes. Until then, the chapter card can say "Co
     Chalk Sound at support 1 and Gall Barrow at support 1 do not move with bank or cut on Standard; The Last Draw is
     a cliff (all games won or all lost) on every level; the doors barely move Storm (its garrison decides it); the
     first Workshop purchase is still Jackrigs in 6 of 7 policies.
+  - **Completeness pass (2026-12-26):** checked item by item against the C7 brief, 8.1-8.4, 6.4 and the C7 items of
+    `BACKLOG.md`. *Verified:* the recorded table is today's (the cache serves all 135 rows with no new game and
+    reproduces `LEVEL_DOC2`), and a fresh replay of 12 rows without the cache gives the same numbers to the decimal;
+    every recorded hash re-run against an export of `b241b49` (Classic Normal 161 lines, Hard 161, Easy vs Hard 106,
+    8-seat 4, the 26 Chapter 1 battles, `campaignsim odds` 8, Deep Tier Normal 161 and Hard 161): all byte-identical.
+    *Added:* 8.3 item 8's smoke subset (`campaignsim2 smoke`, `SMOKE2`; in `ADVANCED.md` 11.2's gate list and
+    `TEST_PLAN.md`), with a test. *Tuned* (`BALANCE.md` 25 pass 5, 330 games): First Light on Easy `cut` 60 (with
+    *Patience* 2.4 to 4.8), Charter Slips on Standard bank 30 (2.4 to 3.6), Mirror Flats on Hard bank 50 (1.8 to 2.4):
+    Easy 28 of 28, Standard 20 of 28, Hard 22 of 28, marks 133 of 135. *Tried and dropped:* a per-door garrison at
+    Storm (held units take the Guard's supply, so a door short made Storm easier), lower banks for Hushwater and
+    Amberdeep on Standard (no easier, or a jump past the ceiling), and the Hungry Walk with fewer Breakers and
+    script-given stand-in orders (still lost: the computer calls its army home). *Left, with reasons* (`BACKLOG.md`):
+    the Hungry Walk's stand-in, The Last Draw's cliff, Storm's doors, Chalk Sound and Gall Barrow at support 1 on
+    Standard, and the first Workshop purchase (on turn 2 Jackrigs is the only item the Workshop shows, by 6.4's teaching
+    order, so every policy that buys on turn 2 buys it: 8.2's "none above half" cannot hold while the teaching order
+    stands; measure it from the first turn with a choice, or accept it).
 
 ---
 

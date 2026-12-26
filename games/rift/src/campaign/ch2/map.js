@@ -292,11 +292,11 @@ export const TUNE2 = {
   hush: { standard: { bank: 35 }, hard: { bank: 65 } },
   chalk: { standard: { bank: 40 }, hard: { bank: 40 } },
   fathom: { standard: { bank: 65, cut: 75 } },
-  mirror: { easy: { bank: 65 }, standard: { bank: 50, cut: 60 }, hard: { bank: 65, first: 15000 } },
+  mirror: { easy: { bank: 65 }, standard: { bank: 50, cut: 60 }, hard: { bank: 50, first: 15000 } },
   shardmere: { standard: { bank: 50 }, hard: { bank: 150 } },
   amberdeep: { standard: { bank: 45 }, hard: { bank: 65 } },
-  firstlight: { easy: { bank: 40 }, standard: { bank: 50 }, hard: { bank: 135 } },
-  charter: { easy: { bank: 65 }, standard: { bank: 40 } },
+  firstlight: { easy: { bank: 40, cut: 60 }, standard: { bank: 50 }, hard: { bank: 135 } },
+  charter: { easy: { bank: 65 }, standard: { bank: 30 } },
   defend: { standard: { bank: 65, cut: 60 }, hard: { bank: 65, cut: 80 } },
   // The Last Draw: the broods probe four minutes before the Facet's wave (T, L), and the seats' mining is capped (their
   // banks hardly mattered: they trained from what they mined)

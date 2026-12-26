@@ -207,7 +207,8 @@ systemd unit, a `services.txt` line with a health URL, a Caddy `handle_path` rou
   `THREAT`; `ch2/overrides.js`) change only with `campaignsim2` (`odds --cache` replays only the kits a change
   touched; `tune` searches one `TUNE2` lever; `fit` refits the card's terms; `odds --emit` prints overrides), each
   level measured with its stand-in (`STAND_OF`: casual on Easy and Standard, full on Hard), and the results recorded
-  in `BALANCE.md`, `CHAPTER2.md` 8.4 and `test/campaign2-setup.test.js` (`RECORDED`, `LEVEL_DOC2`).
+  in `BALANCE.md`, `CHAPTER2.md` 8.4 and `test/campaign2-setup.test.js` (`RECORDED`, `LEVEL_DOC2`). Any Deep Tier
+  balance or computer change runs `campaignsim2 smoke` (12 rows replayed without the cache; exits 1 when a band moved).
   A battle's map is `SYSTEMS[X].map`; a map made only for the campaign (`campaign: true` in `src/sim/maps.js`, like
   the finale's `crown`) stays out of `MAP_IDS`/`MAP_INFO` (menus, `rooms.js`): read any map's info with `mapInfo(id)`.
   Adding a map changes the sim version but must leave every existing map's hashes as recorded. Strand's Detachment is

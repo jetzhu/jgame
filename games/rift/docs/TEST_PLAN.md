@@ -99,6 +99,10 @@ node scripts/aimatch.mjs --hash --jobs 2 --all easy --vs hard --maps duel,crossi
 node scripts/aimatch.mjs --hash --jobs 2 --map saltire --p forge:hard,thorn:hard,lumen:hard,forge:hard,thorn:hard,lumen:hard,forge:normal,thorn:easy --seeds 1-2
 ```
 
+**Chapter 2** (since C7, `CHAPTER2.md` 8.3 item 8): after any Deep Tier balance or computer change, `nice node
+scripts/campaignsim2.mjs smoke --jobs 2` (12 rows, about 250 games, played without a cache) must print every row in its
+recorded band (`LEVEL_DOC2`; unchanged code reproduces it exactly); it exits 1 when a band moved.
+
 **Performance** is compared in interleaved runs (old, new, old, new...) in CPU time, from a copy of the old tree
 (`git archive`): `scripts/stress.mjs --src <old>/src` against the new `src` (the forced clash: 8 armies of about 100
 units on Cinder Saltire, 40 warm-up ticks, 200 measured, median of 3 runs), and 8 Hard computers on Cinder Saltire for
@@ -1698,6 +1702,16 @@ hash (Classic `aimatch --hash`, the 26 Chapter 1 battles, `campaignsim odds`) is
   **`npm test` 1,148 of 1,148; `tools/check.sh` green (rift 1,148; the other suites 34, 34, 176 and 3).**
 - **e2e** (`ONLY='Chapter 2|Strand|Proving|chapter select|Hearing'`): 15 of 15 steps passed (the home page and every
   Chapter 2 step, mouse, keyboard and touch), unchanged.
+- **Completeness pass (same day):** hashes re-run against an export of `b241b49` (`cmp`): Classic `aimatch --hash`
+  Normal 161 lines, Hard 161, Easy vs Hard 106, the 8-seat Saltire game 4, the 26 Chapter 1 battles, `campaignsim odds
+  '^6\.(3a|4a|5a)$' --seeds 2` 8 lines, Deep Tier Normal 161 and Hard 161: all byte-identical; sim version
+  `9e4bee86aeb5`. `campaignsim2 odds --cache` serves all 135 rows with no new game and reproduces `LEVEL_DOC2`; the new
+  `campaignsim2 smoke` (12 rows, 254 games without the cache) reproduces them to the decimal. Pass 5 (`BALANCE.md` 25):
+  three `TUNE2` levers; marks 133 of 135, Easy 28 of 28, Standard 20 of 28, Hard 22 of 28; `policy all` played on every
+  level and forced from every canon start: every policy finishes. **New tests:** `campaign2-setup` +1 (the smoke subset
+  is 12 measured rows of `LEVEL_DOC2`, none a sure win), Easy's 8.2 check tightened to every target row, `RECORDED`
+  (Charter Slips' card on Standard). **`npm test` 1,149 of 1,149; `tools/check.sh` green (rift 1,149; the other suites
+  34, 34, 176 and 3).** e2e (`ONLY='Chapter 2|Strand|Proving|chapter select|Hearing'`): 15 of 15 steps passed.
 
 ## Manual checklist (before a release with UI changes)
 

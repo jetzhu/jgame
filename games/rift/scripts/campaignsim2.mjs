@@ -26,6 +26,9 @@
 //        towerCut|ai.<key>] [--lo n --hi n] [--steps 5] [--set key:level:field:value] [--cache f] [--jobs 2]
 //      One TUNE2 lever searched (8.3 item 4): bisection until every listed row lands inside 8.2's target. Prints the
 //      TUNE2 entry to put in map.js.
+//   node scripts/campaignsim2.mjs smoke [--jobs 2]
+//      The 12-row smoke subset (SMOKE2, 8.3 item 8) played fresh and compared with LEVEL_DOC2: run it after any Deep Tier
+//      balance or computer change (about 300 games). Exits 1 when a row's band moved.
 //   node scripts/campaignsim2.mjs fit --json odds.json [--levels ...]
 //      The strength refit (8.3 item 3): coordinate descent over STRENGTH and THREAT (FIT_TERMS) to put the formula's
 //      marks within one band of the measured bands on as many rows as possible. Prints the values to put in map.js.
@@ -228,12 +231,12 @@ export const LEVEL_DOC2 = {
   gall: { easy: [60, 'p', 1], standard: [50, 'd', 1], hard: [60, 'p', 1] },
   chalk: { easy: [60, 'd', 1], standard: [40, 'd', 2], hard: [50, 'd', 2] },
   fathom: { easy: [50, 'd', 2], standard: [40, 's', 2], hard: [40, 'p', 3] },
-  mirror: { easy: [54, 'p', 2], standard: [30, 'd', 2], hard: [18, 'p', 2] },
+  mirror: { easy: [54, 'p', 2], standard: [30, 'd', 2], hard: [24, 'p', 2] },
   walk: { easy: [60, 'd', 1], standard: [0, 'd', 2], hard: [0, 'd', 2] },
   shardmere: { easy: [60, 'd', 1], standard: [0, 'd', 3], hard: [0, 'd', 4] },
   ladder: { easy: [60, 'd', 1], standard: [42, 'd', 2], hard: [54, 'd', 2] },
   amberdeep: { easy: [24, 'd', 2], standard: [0, 'd', 4], hard: [6, 'd', 2] },
-  firstlight: { easy: [42, 's', 2], standard: [0, 'd', 4], hard: [30, 's', 2] },
+  firstlight: { easy: [54, 'd', 2], standard: [0, 'd', 4], hard: [30, 's', 2] },
   charter: { easy: [42, 's', 2], standard: [30, 's', 2], hard: [18, 'p', 2] },
   defend: { easy: [60, 'd', 1], standard: [50, 'd', 1], hard: [60, 'd', 1] },
   hold: { easy: [60, 'd', 2], standard: [42, 'd', 2], hard: [0, 'd', 4] },
@@ -245,15 +248,15 @@ export const LEVEL_DOC2 = {
   chalk1: { easy: [60, 'd', 1], standard: [0, 'd', 4], hard: [20, 'p', 4] },
   chalk_chime: { easy: [60, 'd', 1], standard: [10, 'd', 2], hard: [50, 'd', 2] },
   fathom_p: { easy: [54, 'p', 2], standard: [60, 's', 2], hard: [54, 's', 2] },
-  mirror_np: { easy: [10, 'd', 2], standard: [10, 'd', 3], hard: [0, 'd', 3] },
-  mirror_d2: { easy: [60, 'p', 2], standard: [48, 'd', 2], hard: [18, 'p', 2] },
+  mirror_np: { easy: [10, 'd', 2], standard: [10, 'd', 3], hard: [10, 'p', 3] },
+  mirror_d2: { easy: [60, 'p', 2], standard: [48, 'd', 2], hard: [30, 'p', 2] },
   ladder_j: { easy: [60, 'd', 1], standard: [60, 'd', 2], hard: [60, 'd', 2] },
   shardmere_p: { easy: [60, 'd', 1], standard: [36, 'p', 2], hard: [30, 'p', 2] },
   amberdeep_p: { easy: [48, 'p', 1], standard: [24, 'd', 2], hard: [18, 'd', 2] },
   amberdeep_d3: { easy: [30, 'p', 2], standard: [36, 'd', 2], hard: [36, 's', 2] },
-  firstlight_p: { easy: [24, 's', 2], standard: [30, 's', 2], hard: [18, 's', 2] },
-  charter_p: { easy: [54, 's', 2], standard: [24, 's', 2], hard: [30, 's', 2] },
-  charter_j: { easy: [60, 'd', 2], standard: [60, 's', 2], hard: [60, 'd', 2] },
+  firstlight_p: { easy: [48, 'p', 1], standard: [30, 's', 2], hard: [18, 's', 2] },
+  charter_p: { easy: [54, 's', 2], standard: [36, 's', 2], hard: [30, 's', 2] },
+  charter_j: { easy: [60, 'd', 2], standard: [60, 'd', 2], hard: [60, 'd', 2] },
   defend1: { easy: [60, 'd', 1], standard: [60, 'd', 1], hard: [60, 'd', 1] },
   defend3: { easy: [60, 'd', 1], standard: [20, 'd', 2], hard: [0, 'd', 4] },
   defend_l: { easy: [60, 'd', 1], standard: [50, 'p', 2], hard: [60, 'd', 1] },
@@ -265,6 +268,19 @@ export const LEVEL_DOC2 = {
   storm_c: { easy: [60, 'd', 1], standard: [60, 'd', 2], hard: [60, 'd', 2] },
   storm_j: { easy: [60, 'd', 1], standard: [60, 'd', 2], hard: [60, 'd', 2] },
 };
+
+/**
+ * The Chapter 2 smoke subset (CHAPTER2.md 8.3 item 8, C7): 12 rows of LEVEL_DOC2 that each depend on a different Deep
+ * Tier mechanic (casters, the unfold window, burrs, bells, the Forge mirror, Rootmaw, Gloriole, Dockbarge, Breakers
+ * against a fort, a defence, both finales), none of them a sure 6 of 6. Played fresh (no cache) after any Deep Tier
+ * balance or computer change (`ADVANCED.md` 11's change checklist, `TEST_PLAN.md`): unchanged code reproduces
+ * LEVEL_DOC2 exactly; a row whose band moved means Chapter 2 needs a tuning pass for it.
+ */
+export const SMOKE2 = [
+  ['hush', 'standard'], ['chalk', 'standard'], ['fathom', 'standard'], ['mirror', 'hard'], ['ladder', 'standard'],
+  ['shardmere_p', 'standard'], ['amberdeep_p', 'standard'], ['firstlight_p', 'hard'], ['charter_p', 'standard'],
+  ['defend3', 'standard'], ['hold', 'standard'], ['storm', 'hard'],
+];
 
 /** is `best6` inside the row's target at `level` (true for a lever row) */
 export function onTarget(id, level, best6) {
@@ -721,11 +737,37 @@ async function mainOdds(argv) {
     console.log('\n// LEVEL_DOC2 entries (row: { level: [best of 6 x 10, profile, marks] })');
     const by = {};
     for (const r of table) (by[r.id] ||= {})[r.level] = [Math.round(r.best6 * 10), r.best ? r.best.profile[0] : '-', r.marks];
-    for (const [id, v] of Object.entries(by)) console.log(`  ${id}: ${JSON.stringify(v).replace(/"(\w+)":/g, '$1: ').replace(/"/g, "'")},`);
+    for (const [id, v] of Object.entries(by)) console.log(`  ${id}: { ${Object.entries(v).map(([l, [b, p, m]]) => `${l}: [${b}, '${p}', ${m}]`).join(', ')} },`);
   }
   console.log(`${Math.round((performance.now() - t0) / 1000)} s`);
   const json = opt('json', null);
   if (json) { writeFileSync(json, JSON.stringify(table, null, 1)); console.log(`saved ${json}`); }
+}
+
+// ---- smoke (8.3 item 8: the 12-row subset for Deep Tier's change checklist)
+
+async function mainSmoke(argv) {
+  const { opt, jobs } = args(argv);
+  const t0 = performance.now();
+  const out = [];
+  for (const level of ['easy', 'standard', 'hard']) {
+    const rows = SMOKE2.filter(([, l]) => l === level).map(([id]) => ODDS_ROWS.find((r) => r.id === id));
+    if (!rows.length) continue;
+    // no cache unless asked: the point is to replay the games with today's simulation and computer
+    out.push(...await oddsTable({ rows, levels: [level], seeds: [1, 2, 3, 4, 5, 6], pinnSeeds: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10], cache: opt('cache', null), jobs }));
+  }
+  let same = 0, moved = 0;
+  console.log('\nrow           level     recorded       now            band');
+  for (const r of out) {
+    const [w10, p, marks] = LEVEL_DOC2[r.id][r.level];
+    const was = bandOf(w10, 60), now = r.band;
+    const exact = Math.round(r.best6 * 10) === w10 && r.marks === marks;
+    if (exact) same++;
+    if (was !== now) moved++;
+    console.log(`${r.id.padEnd(13)} ${r.level.padEnd(9)} ${`${(w10 / 10).toFixed(1)} ${p} m${marks}`.padEnd(14)} ${`${r.best6.toFixed(1)} ${r.best ? r.best.profile[0] : '-'} m${r.marks}`.padEnd(14)} ${was === now ? (exact ? 'same' : 'same band') : `MOVED ${was} -> ${now}`}`);
+  }
+  console.log(`\nsmoke: ${same} of ${out.length} rows exactly as recorded, ${moved} moved band (LEVEL_DOC2); ${Math.round((performance.now() - t0) / 1000)} s`);
+  if (moved) process.exitCode = 1;
 }
 
 // ---- fit (8.3 item 3: the strength refit)
@@ -918,7 +960,7 @@ async function mainPolicy(argv) {
     console.log('\n// LEVEL_DOC2 entries (row: { level: [best of 6 x 10, profile, marks] })');
     const by = {};
     for (const r of table) (by[r.id] ||= {})[r.level] = [Math.round(r.best6 * 10), r.best ? r.best.profile[0] : '-', r.marks];
-    for (const [id, v] of Object.entries(by)) console.log(`  ${id}: ${JSON.stringify(v).replace(/"(\w+)":/g, '$1: ').replace(/"/g, "'")},`);
+    for (const [id, v] of Object.entries(by)) console.log(`  ${id}: { ${Object.entries(v).map(([l, [b, p, m]]) => `${l}: [${b}, '${p}', ${m}]`).join(', ')} },`);
   }
   console.log(`${Math.round((performance.now() - t0) / 1000)} s`);
   const json = opt('json', null);
@@ -929,6 +971,7 @@ function usage() {
   console.log('usage: node scripts/campaignsim2.mjs odds [row regexp] [--levels easy,standard,hard] [--seeds 1-6 list] [--pinn-seeds 1..10] [--stand full|casual] [--cache f.jsonl] [--json out.json] [--emit] [--doc] [--jobs 2]\n'
     + '       node scripts/campaignsim2.mjs fit --json odds.json [--levels ...] [--sweeps 4]\n'
     + '       node scripts/campaignsim2.mjs tune --key <system|kind> --level L [--rows a,b] [--lever bank|first|first2|cut|towerCut|ai.<key>] [--lo n --hi n] [--cache f] [--jobs 2]\n'
+    + '       node scripts/campaignsim2.mjs smoke [--jobs 2]\n'
     + '       node scripts/campaignsim2.mjs battles [--rows a,b] [--levels easy,standard,hard] [--seeds 1,2] [--profile default|patient|siege] [--jobs 2]\n'
     + '       node scripts/campaignsim2.mjs policy <name,...|all> [--canon watch,well,closing] [--seeds 1] [--level standard] [--forced] [--jobs 2] [-v]');
   process.exit(1);
@@ -938,7 +981,7 @@ if (!isMainThread && workerData && workerData.cs2) {
   parentPort.on('message', (t) => parentPort.postMessage(work(workerData, t)));
 } else if (isMainThread && process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   const argv = process.argv.slice(2);
-  const cmd = { battles: mainBattles, policy: mainPolicy, odds: mainOdds, fit: mainFit, tune: mainTune }[argv[0]];
+  const cmd = { battles: mainBattles, policy: mainPolicy, odds: mainOdds, fit: mainFit, tune: mainTune, smoke: mainSmoke }[argv[0]];
   if (!cmd) usage();
   cmd(argv);
 }

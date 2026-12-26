@@ -254,7 +254,7 @@ const RECORDED = {
   gall: [1, 2200, 1438, 'siege'], chalk: [2, 1600, 3450, 'unfold'], fathom: [2, 1500, 2772, 'burrs'],
   mirror: [2, 2300, 3650, 'bells'], walk: [2, 800, 2243, 'shells'], shardmere: [3, 1650, 4565, null],
   ladder: [2, 2700, 3700, null], amberdeep: [4, 3250, 4806, 'drain'], firstlight: [4, 3600, 5179, 'cover'],
-  charter: [2, 3900, 6195, null], defend: [1, 1150, 1065, 'brambles'], hold: [2, 4350, 5992, null],
+  charter: [2, 3900, 6107, null], defend: [1, 1150, 1065, 'brambles'], hold: [2, 4350, 5992, null],
   storm: [2, 4100, 8675, null],
 };
 
@@ -554,6 +554,16 @@ test('C7: TUNE2 levers reach the kit and the card: bank percent, first attack (p
   }
 });
 
+test('C7: the smoke subset (8.3 item 8) is 12 measured rows of LEVEL_DOC2, none a sure win', async () => {
+  const { SMOKE2 } = await import('../scripts/campaignsim2.mjs');
+  assert.equal(SMOKE2.length, 12);
+  assert.equal(new Set(SMOKE2.map(([id, l]) => `${id}@${l}`)).size, 12);
+  for (const [id, level] of SMOKE2) {
+    assert.ok(ODDS_ROWS.some((r) => r.id === id), id);
+    assert.ok(LEVEL_DOC2[id][level][0] < 60, `${id} ${level} is not a sure win`);
+  }
+});
+
 test('C7: LEVEL_DOC2 covers every odds row and level, its marks are today\'s cards, and at least 95 % are within one band', () => {
   const levels = ['easy', 'standard', 'hard'];
   assert.deepEqual(Object.keys(LEVEL_DOC2).sort(), ODDS_ROWS.map((r) => r.id).sort());
@@ -573,5 +583,5 @@ test('C7: LEVEL_DOC2 covers every odds row and level, its marks are today\'s car
   assert.ok(best('hold3', 'hard') > best('hold', 'hard'), 'a third door helps on Hard');
   const easy = ODDS_ROWS.filter((r) => GROUP[r.id]);
   const onTarget = easy.filter((r) => { const [lo, hi] = TARGETS2[GROUP[r.id]].easy; const b = best(r.id, 'easy'); return b >= lo && b <= hi; });
-  assert.ok(onTarget.length >= easy.length - 1, `Easy on target ${onTarget.length} of ${easy.length}`);
+  assert.equal(onTarget.length, easy.length, `Easy on target ${onTarget.length} of ${easy.length}`); // since the C7 completeness pass (First Light's Easy cut)
 });

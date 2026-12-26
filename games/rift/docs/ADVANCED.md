@@ -1306,6 +1306,10 @@ compare Deep Tier with that baseline, run with the same commands and seeds:
   information from M3 and as a gate from M6 (at least 30 % of Normal games longer than 12 minutes).
 - 8-player smoke test and the performance gates of 10.3.
 - `campaignsim odds` unchanged within noise (Chapter 1 never changes).
+- **Chapter 2's smoke subset** unchanged (since C7, `CHAPTER2.md` 8.3 item 8): `nice node scripts/campaignsim2.mjs smoke
+  --jobs 2` (12 rows of `LEVEL_DOC2`, about 250 games, 15-20 minutes) prints each row beside its recorded result and
+  exits 1 when a band moved. Any Deep Tier balance or computer change after C7 runs it; a moved row needs a Chapter 2
+  tuning pass (`campaignsim2 odds`, a new cache file) before it ships.
 
 Balance-run cost: a full Normal gate is about 1,700 games, plus about 1,700 for Hard. At `--jobs 2-3` on the shared
 host that is several hours per run. Budget 2-4 runs per content milestone.
