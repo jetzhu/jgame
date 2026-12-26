@@ -15,11 +15,14 @@ export class PyRunner {
    * @param {(stream: string, text: string) => void} [o.onOutput]
    * @param {(prompt: string) => void} [o.onInput] Python is waiting for a line: call provideInput() or endInput().
    * @param {(status: string, detail?: object) => void} [o.onStatus] loading | ready | running | error | restarting
+   * @param {number} [o.interruptGraceMs] how long Python gets to stop before the worker is restarted. Tests raise it
+   *   so a busy machine does not turn an in-place interrupt into a restart; the page keeps the default.
    */
-  constructor({ createPort, shared, timeLimitMs = DEFAULT_TIME_LIMIT_MS, onOutput, onInput, onStatus }) {
+  constructor({ createPort, shared, timeLimitMs = DEFAULT_TIME_LIMIT_MS, onOutput, onInput, onStatus, interruptGraceMs = INTERRUPT_GRACE_MS }) {
     this.createPort = createPort;
     this.shared = shared ?? (typeof SharedArrayBuffer === 'function' && globalThis.crossOriginIsolated !== false);
     this.timeLimitMs = timeLimitMs;
+    this.interruptGraceMs = interruptGraceMs;
     this.onOutput = onOutput || (() => {});
     this.onInput = onInput || (() => {});
     this.onStatus = onStatus || (() => {});
@@ -183,7 +186,7 @@ export class PyRunner {
       if (this.waitingForInput) this.wakeInput(IN_STOP);
     }
     // If Python does not stop (no shared memory, or stuck outside the interpreter), restart the worker.
-    job.graceTimer = setTimeout(() => this.restartFor(job), this.shared ? INTERRUPT_GRACE_MS : 0);
+    job.graceTimer = setTimeout(() => this.restartFor(job), this.shared ? this.interruptGraceMs : 0);
   }
 
   restartFor(job) {

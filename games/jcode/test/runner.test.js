@@ -1,16 +1,23 @@
 // PyRunner + the worker session in a real worker thread with shared memory: time limits, Stop, input(), recovery.
-import { test, before, after } from 'node:test';
+import { test, before, beforeEach, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { PyRunner } from '../src/client/runner.js';
 import { nodePort } from './support/node-port.js';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
+// Timing has slack for a busy machine (the deploy check shares 4 cores with other work): a tight limit or stop
+// window failed deploys under load. LIMIT is the per-run limit; GRACE is how long Python gets to stop before the
+// runner restarts the worker (the page keeps its own 1.5 s default). Stop latency is reported, not asserted tightly.
+const LIMIT = 1500;
+const GRACE = 5000;
+
 function makeRunner(opts = {}) {
   const log = { out: [], inputs: [], statuses: [] };
   const runner = new PyRunner({
     createPort: nodePort(),
-    timeLimitMs: 800,
+    timeLimitMs: LIMIT,
+    interruptGraceMs: GRACE,
     onOutput: (stream, text) => log.out.push([stream, text]),
     onInput: (prompt) => {
       log.inputs.push(prompt);
@@ -35,6 +42,8 @@ before(async () => {
   await R.ready();
 });
 after(() => R.terminate());
+// A restart left by a slow test must finish before the next one starts, so one slow moment cannot fail the rest.
+beforeEach(() => R.ready());
 
 test('loads Python 3 in a worker and runs a program, streaming output', async () => {
   assert.match(R.python, /^3\.\d+/);
@@ -69,20 +78,23 @@ test('input(): ending input raises EOFError in the program', async () => {
 
 test('time spent waiting for the learner to type does not count toward the limit', async () => {
   L.reset();
-  L.onInput = () => setTimeout(() => R.provideInput('ok'), 1200); // longer than the 800 ms limit
+  L.onInput = () => setTimeout(() => R.provideInput('ok'), LIMIT + 400); // longer than the limit
   const res = await R.run('print(input())');
   assert.equal(res.ok, true, JSON.stringify(res));
   assert.equal(res.reason, undefined);
 });
 
-test('an infinite loop hits the time limit, is interrupted in place, and the runner keeps working', async () => {
+test('an infinite loop hits the time limit, is interrupted in place, and the runner keeps working', async (t) => {
   L.reset();
   const t0 = Date.now();
   const res = await R.run('print("start")\nwhile True:\n    pass');
+  const elapsed = Date.now() - t0;
+  t.diagnostic(`stopped ${elapsed - LIMIT} ms after the ${LIMIT} ms limit`);
   assert.equal(res.reason, 'timeout');
   assert.equal(res.interrupted, true);
   assert.equal(res.restarted, undefined, 'interrupt buffer stopped Python without restarting the worker');
-  assert.ok(Date.now() - t0 < 2500);
+  assert.ok(elapsed >= LIMIT - 20, `stopped early, after ${elapsed} ms`);
+  assert.ok(elapsed < LIMIT + 2000, `stopped late, after ${elapsed} ms`);
   assert.match(L.text(), /^start\n/, 'output printed before the loop was shown');
   const next = await R.run('print("again")');
   assert.equal(next.ok, true);
@@ -90,8 +102,11 @@ test('an infinite loop hits the time limit, is interrupted in place, and the run
 
 test('a print just before a long loop shows right away, not only when the program ends', async () => {
   L.reset();
-  const p = R.run('print("working...")\nwhile True:\n    pass');
-  await new Promise((r) => setTimeout(r, 400)); // well before the 800 ms limit
+  let settled = false;
+  const p = R.run('print("working...")\nwhile True:\n    pass').then((res) => ((settled = true), res));
+  // The print must arrive while the loop is still running, not with the result.
+  while (!/^working\.\.\.\n/.test(L.text()) && !settled) await sleep(10);
+  assert.equal(settled, false, 'the output only arrived when the program ended');
   assert.match(L.text(), /^working\.\.\.\n/);
   assert.equal((await p).reason, 'timeout');
 });
@@ -132,9 +147,9 @@ test('tests: a test that loops forever times out; the rest are marked not run', 
 });
 
 test('tests: each test gets its own time limit', async () => {
-  // 3 tests x 500 ms each would exceed one 800 ms limit, but each test alone is fine.
+  // 3 tests x 600 ms each would exceed one 1500 ms limit, but each test alone is fine.
   const tests = [0, 1, 2].map((i) => ({ kind: 'call', fn: 'slow', args: [i], expect: i }));
-  const res = await R.test('import time\ndef slow(n):\n    time.sleep(0.5)\n    return n', tests);
+  const res = await R.test('import time\ndef slow(n):\n    time.sleep(0.6)\n    return n', tests);
   assert.equal(res.passed, 3, JSON.stringify(res));
 });
 
