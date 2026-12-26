@@ -1523,31 +1523,58 @@ Ship it as one release after C7 passes. Until then, the chapter card can say "Co
     `eventTags` (the enemy tags of 6.3 from a tick's events) are the result payload's parts: `resultOf` adds
     `tagged` and `goal` whenever the game has tags or a goal (never in Chapter 1, whose payload keeps exactly its five
     fields) and `seen` from the set the battle shell gathers with `eventTags`; gathering that set over a battle and
-    keeping it across a resume is battle-shell work for C4 (completeness pass).
-  - **A tagged unit belongs to the battle:** the computer neither counts nor orders it. Without this rule Easy's
-    pre-placed casters walked off to the rally point (the support code moves casters) and their scripted casts never
-    came. No unit carries a tag outside a Chapter 2 battle. A tagged pinnacle still counts toward its limit in the computer's
-    scan (as in `trainBlock`), so a seat holding a tagged Mawkeeper never queues a Rootmaw the sim would refuse
-    (completeness pass).
+    keeping it across a resume is battle-shell work for C4 (completeness pass). `taggedHp` counts a dead entity at
+    the full health and shields it had at the start (`game.tagMax`), also after the step swept it away (review fix),
+    and counts shields, while a kit's `hp` option sets health only. A tagged unit entry (never split) above 32 is clamped
+    and the rest counted in `scenarioSkipped`; `energy` is checked against the seat's maximum after the kit's research (a Cantor
+    with Deep Chorus may start at 200). `seatKit`, `cardSide` and `supplyRule` take a trailing `maxUp = 2` for
+    Chapter 2's level III. A guard loss reports `won: false` with neither `eliminated` nor `withdrawn`: Chapter 2's
+    result rules read `goal.done`.
+  - **A unit the script names belongs to the script:** the computer neither counts nor orders a unit whose tag a
+    scenario command names (`game.held`, built once from `scenario.cmds`). Without this rule Easy's pre-placed casters
+    walked off to the rally point (the support code moves casters) and their scripted casts never came. Every other
+    tagged unit is an ordinary unit to the computer, so the campaignsim2 stand-in takes *Patience* (tagged `patience`
+    so her hull can be read back) out with its attacks (review fix; the first rule left every tagged unit parked). No
+    unit carries a tag outside a Chapter 2 battle. A held pinnacle still counts toward its limit in the computer's
+    scan (as in `trainBlock`), so a seat holding a held Mawkeeper never queues a Rootmaw the sim would refuse.
   - **E5:** `scenario.goal = { k, sec?, seat?, targets?, guards? }`; the goal check runs after the victory check's
     eliminations, guard first; a goal win needs a living player on the goal's side; the `over` event carries `goal`.
     A malformed goal is skipped and the battle plays `wipe`. The Sink Governor: Forge, 4×4, 4000 hp, armour 3, cost
     0, tags `objective`, `kitOnly` (no builds list, refused by the build command, `salvageBlock` and the card's
     Salvage plan; left out of the about page's reference and the gallery's structure rows); an original procedural
     model (valve drum, clamps, wheel, relay mast with a violet beacon) and a breathing core with a blinking beacon,
-    gallery scenes `governor`, `governor-far`, `governor-near` (C5 may still revise it). The minimap rings targets
-    (red) and guards (gold). The HUD goal line and bar stay C4.
+    gallery scenes `governor`, `governor-far`, `governor-near` (C5 may still revise it). Its `objective` tag gives it
+    the capital repair rule (5 hp/s per Engineer, at most two at once), so an Engineer cannot undo a siege (review
+    fix: the first build healed 200 hp a tick). A structure tagged `guard` or `target` is never salvaged (sim and
+    Salvage button). A target on the goal side's own entity, a guard on an enemy's, and a seat-hub reference to the
+    wrong side are skipped and counted (the reference tags nothing). The minimap marks the goal by shape, in white on
+    a dark rim (no team colour is white): a ring with four crosshair ticks for a target, a diamond for a guard; a
+    structure shows seen or not, a target unit only while the side sees it. The HUD goal line and bar stay C4.
   - **E6:** `noAutoCast` turns off the seat's automatic powers (Shed Thorns' trigger); auras and heals stay on.
   - **E8:** `scenario.cmds = [[tick, cmd, every?]]` (`every` at least 20 ticks); the sim applies them itself after
     the computer players, so they never travel in the log and a resumed battle replays them. A cast goes to the
-    nearest enemy unit within the spell's range (ties by id; undetected units lying low are passed over), in front of
-    the caster's orders; a form switch likewise. They are also accepted as seat −1 commands, which no client can send.
+    nearest enemy unit within the spell's range that the spell affects (ties by id; ground only for Broadside and
+    Shed Thorns; undetected units lying low are passed over), in front of the caster's orders; a form switch
+    likewise. Only enemy-facing abilities may be scripted (not Brace, Weld or the form switch as a cast). They are
+    also accepted as seat −1 commands, which no client can send. A cast fires only on its ticks and only if it can
+    then (energy, cooldown, an enemy in range), so 6.5's "again each time its energy is full" is written as a short
+    `every` (20-40 ticks): a cast that cannot be paid is simply not made.
   - **E10:** AI tune key `siegeWait` (0-8, 0 on every level): the first attack waits until that many siege units
     stand, at most until 15:00.
   - Gates (`TEST_PLAN.md` "Chapter 2 C0+C1", `BALANCE.md` 20): Classic `aimatch --hash`, the 26 Chapter 1 battles,
     `campaignsim odds` and the 288 computer-only Deep Tier games byte-identical to `11521ca`; raid and Full labs line
-    for line as before. One lockstep bump (sim version `48095a3b7b35` → `717918a10908` after the completeness pass; every gate re-run on that final code). No player-facing change: no
+    for line as before. One lockstep bump (sim version `48095a3b7b35` → `fc5aa060c055` after the completeness pass and the review fixes;
+    every gate re-run on that final code). No player-facing change: no
     "Coming soon" card yet (the chapter select is C4).
+  - **Review fixes (2026-12-25).** The engine and gameplay reviews' must-fix and should-fix findings, each reproduced
+    first and each with a test: the Governor repairs like a capital; guard and target structures cannot be salvaged;
+    `taggedHp` keeps a swept dead entity in the total; a scripted cast at an enemy exactly at range² + 1 no longer
+    throws (which dropped every later caster of that command); wrong-side targets, guards and seat-hub references are
+    counted; the setup helpers pass `maxUp`; the computer leaves only script-named tags alone (so *Patience* fights in
+    `campaignsim2`); the minimap marks the goal by shape in white, and a target unit only while seen. Also from the
+    notes: scripts take only enemy-facing abilities and aim at units the ability affects, a tagged entry above 32 and
+    `energy` against the researched maximum are checked. Left for C2/C4 (`BACKLOG.md`): the Governor's role line, the
+    roster-lock glyph, `eventTags` by vision, Autonomy and tagged units, `noAutoCast` only on Easy seats.
 
 ---
 

@@ -5,7 +5,8 @@
 //
 //   tags     a string on an entity (e.tag, '' = none), given by a kit entry's options ({ tag } on a unit entry or a
 //            pre-build, E3) or by a goal's seat-hub reference ({ seat, hub: true }: kits cannot place or tag a hub).
-//            'target' and 'guard' are the goal's; any other tag names units for scripted commands.
+//            'target' and 'guard' are the goal's (a target on an enemy entity, a guard on a friendly one: the wrong
+//            side is skipped and counted); any other tag names units for scripted commands.
 //   goal     scenario.goal = { k: 'wipe' | 'destroy' | 'survive', sec?, seat?, targets?: [ref], guards?: [ref] }:
 //              wipe     the enemy has no structures (the default rule of every game)
 //              destroy  every enemy entity tagged 'target' is dead
@@ -15,20 +16,28 @@
 //            sets game.over and game.winner itself (so campaignsim's win test works unchanged).
 //   script   scenario.cmds = [[tick, cmd, every?]]: system commands (seat -1) the sim applies itself at `tick` and,
 //            with `every` (ticks, at least 20), again every `every` ticks: { t: 'cast', tag, ab } (each living unit with
-//            the tag and the ability casts it at the nearest enemy unit in its range, ties by id, when it can) and
-//            { t: 'mode', tag, mode: 'deploy' | 'pack' } (the form switch). Easy's pre-placed casters and the
-//            Heliostat's unfold use them (6.5, 7.2). They never travel as commands, so a resumed battle replays them.
+//            the tag and the ability casts it at the nearest enemy unit in its range that the ability affects, ties by
+//            id, when it can; enemy-facing abilities only) and { t: 'mode', tag, mode: 'deploy' | 'pack' } (the form
+//            switch). Easy's pre-placed casters and the Heliostat's unfold use them (6.5, 7.2). They never travel as
+//            commands, so a resumed battle replays them. A cast fires only on its ticks and only if it can then (energy,
+//            cooldown, an enemy in range): "whenever it can" is a short `every` (20-40 ticks), since a cast that cannot
+//            be paid is simply not made. The computer leaves a unit whose tag a script command names to the script
+//            (game.held; it neither counts nor orders it); other tagged units are ordinary units to it.
 // Pure and deterministic like the rest of the sim: integers only, entities in id order, targets by a total order.
 import { TYPES, ABILITIES } from './data.js';
 import { TPS, dist2 } from './math.js';
 import { hiddenFrom } from './veil.js';
-import { castBlock, pendingCast, isForm } from './abilities.js';
+import { castBlock, pendingCast, isForm, affects } from './abilities.js';
 
 let K = null;
 /** game.js internals (entity, enemies, forNear, orderMax), handed over once */
 export function bindGoal(k) { K = k; }
 
 export const GOAL_KINDS = ['wipe', 'destroy', 'survive'];
+/** the abilities a script may cast: aimed spells and powers that strike the enemy (not Brace, not the form switch) */
+const SCRIPT_WHO = ['enemy', 'enemyUnits', 'enemyGround', 'enemyGroundAll'];
+export const scriptCastOk = (ab) => typeof ab === 'string' && Object.hasOwn(ABILITIES, ab) && SCRIPT_WHO.includes(ABILITIES[ab].who)
+  && (ABILITIES[ab].kind === 'point' || (ABILITIES[ab].kind === 'self' && ABILITIES[ab].effect.k !== 'mode'));
 /** a tag: lower-case letters, digits and '_', starting with a letter, at most 24 characters */
 export const tagOk = (t) => typeof t === 'string' && /^[a-z][a-z0-9_]{0,23}$/.test(t);
 const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
@@ -51,29 +60,45 @@ export function setupGoal(game, sc) {
       for (const r of list) {
         const hub = isObj(r) && r.hub === true && Number.isInteger(r.seat) && game.players[r.seat]
           ? game.ents.find((e) => !e.dead && e.owner === r.seat && TYPES[e.t].tags.includes('hub')) : null;
-        if (!hub || hub.tag) { game.scenarioSkipped++; continue; }
+        // a target must be the goal side's enemy, a guard its own or an ally's: the wrong side is skipped untagged
+        if (!hub || hub.tag || K.enemies(game, seat, hub.owner) !== (tag === 'target')) { game.scenarioSkipped++; continue; }
         hub.tag = tag;
       }
     }
   }
-  // every tag in the game, with the ids that carried it at the start (the result payload's tagged hp)
-  let tags = null;
-  for (const e of game.ents) if (e.tag && !e.dead) ((tags ||= {})[e.tag] ||= []).push(e.id);
+  // every tag in the game, with the ids that carried it at the start and their full health and shields then (the
+  // result payload's tagged hp: an entity that died and was swept from game.byId still counts in the total)
+  let tags = null, tagMax = null;
+  for (const e of game.ents) {
+    if (!e.tag || e.dead) continue;
+    ((tags ||= {})[e.tag] ||= []).push(e.id);
+    ((tagMax ||= {})[e.tag] ||= []).push(fullOf(e));
+  }
   game.tags = tags;
+  game.tagMax = tagMax;
   if (g) {
     const ok = GOAL_KINDS.includes(g.k);
     const at = g.k === 'survive' ? (Number.isInteger(g.sec) && g.sec >= 1 && g.sec <= SURVIVE_MAX ? g.sec * TPS : 0) : 0;
     const tids = [], gids = [];
     for (const e of game.ents) {
-      if (e.dead || e.owner < 0) continue;
-      if (e.tag === 'target' && K.enemies(game, seat, e.owner)) tids.push(e.id);
-      else if (e.tag === 'guard' && !K.enemies(game, seat, e.owner)) gids.push(e.id);
+      if (e.dead || e.owner < 0 || (e.tag !== 'target' && e.tag !== 'guard')) continue;
+      const foe = K.enemies(game, seat, e.owner);
+      if (e.tag === 'target' && foe) tids.push(e.id);
+      else if (e.tag === 'guard' && !foe) gids.push(e.id);
+      else game.scenarioSkipped++; // a target on the goal side's own entity, or a guard on an enemy's
     }
     if (!ok || (g.k === 'survive' && !at) || (g.k === 'destroy' && !tids.length)) game.scenarioSkipped++;
     else game.goal = { k: g.k, seat, team: game.players[seat].team, at, tids, gids };
   }
   game.script = scriptOf(game, sc.cmds);
+  // the tags the script names: the computer leaves those units to it (derived from the setup, never hashed)
+  let held = null;
+  if (game.script) for (const [, c] of game.script) (held ||= new Set()).add(c.tag);
+  Object.defineProperty(game, 'held', { value: held, writable: true, enumerable: false, configurable: true });
 }
+
+/** full health and shields of entity e (its current type) */
+const fullOf = (e) => (TYPES[e.t].hp || 0) + (TYPES[e.t].shields || 0);
 
 /** the scenario's scripted system commands, validated: [[tick, cmd, every]] or null */
 function scriptOf(game, list) {
@@ -85,7 +110,7 @@ function scriptOf(game, list) {
     const c = Array.isArray(it) && isObj(it[1]) ? it[1] : null;
     const every = Array.isArray(it) && it[2] !== undefined ? it[2] : 0;
     const okT = Array.isArray(it) && Number.isInteger(it[0]) && it[0] >= 0 && Number.isInteger(every) && (every === 0 || every >= EVERY_MIN);
-    const okC = c && tagOk(c.tag) && ((c.t === 'cast' && typeof c.ab === 'string' && Object.hasOwn(ABILITIES, c.ab)) || (c.t === 'mode' && (c.mode === 'deploy' || c.mode === 'pack')));
+    const okC = c && tagOk(c.tag) && ((c.t === 'cast' && scriptCastOk(c.ab)) || (c.t === 'mode' && (c.mode === 'deploy' || c.mode === 'pack')));
     if (!okT || !okC) { game.scenarioSkipped++; continue; }
     out.push([it[0], c.t === 'cast' ? { t: 'cast', tag: c.tag, ab: c.ab } : { t: 'mode', tag: c.tag, mode: c.mode }, every]);
   }
@@ -101,18 +126,19 @@ export function runScript(game, apply) {
 /**
  * A scripted cast { t: 'cast', tag, ab } (seat -1): every living unit with the tag and the ability, in id order, that
  * can cast it now (castBlock: Deep Tier, energy, cooldown) and is not casting it already: an aimed spell at the
- * nearest enemy unit within its range (centre distance, ties lowest id; units lying low that its team does not detect
- * are passed over), a power around the caster when an enemy unit is in its reach. The cast goes in front of the
- * unit's orders, which it takes up again afterwards (a held caster holds again). Nothing in range: nothing happens.
+ * nearest enemy unit within its range that the spell affects (A.who: ground only for Broadside; centre distance, ties
+ * lowest id; units lying low that its team does not detect are passed over), a power around the caster when an enemy
+ * unit it affects is in its reach (no Shed Thorns for a passing flyer). The cast goes in front of the unit's orders,
+ * which it takes up again afterwards (a held caster holds again). Nothing in range: nothing happens. Only the
+ * enemy-facing abilities (scriptCastOk).
  */
 export function systemCast(game, c) {
-  if (!tagOk(c.tag) || typeof c.ab !== 'string' || !Object.hasOwn(ABILITIES, c.ab)) return;
+  if (!tagOk(c.tag) || !scriptCastOk(c.ab)) return;
   const A = ABILITIES[c.ab];
-  if (A.kind !== 'point' && !(A.kind === 'self' && A.effect.k !== 'mode')) return;
   for (const e of game.ents) {
     if (e.dead || e.tag !== c.tag || !e.orders || e.owner < 0 || e.modeUntil || !TYPES[e.t].abilities.includes(c.ab)) continue;
     if (pendingCast(e, c.ab) || e.orders.length >= K.orderMax) continue;
-    const t = nearestFoe(game, e, A.kind === 'point' ? A.range : A.radius + (TYPES[e.t].radius || 0));
+    const t = nearestFoe(game, e, A.kind === 'point' ? A.range : A.radius + (TYPES[e.t].radius || 0), A);
     if (!t) continue;
     if (A.kind === 'point') {
       if (castBlock(game, e.owner, e, c.ab, t.x, t.y)) continue;
@@ -124,14 +150,14 @@ export function systemCast(game, c) {
   }
 }
 
-/** the nearest enemy unit of e within centre distance r (ties lowest id), or null */
-function nearestFoe(game, e, r) {
-  let best = null, bd = r * r + 1;
+/** the nearest enemy unit of e within centre distance r that ability A affects (ties lowest id), or null */
+function nearestFoe(game, e, r, A) {
+  let best = null, bd = r * r;
   K.forNear(game, e.x, e.y, r, (o) => {
-    if (o.dead || !o.orders || o.inside || o.owner < 0 || !K.enemies(game, e.owner, o.owner)) return;
+    if (o.dead || !o.orders || o.inside || o.owner < 0 || !K.enemies(game, e.owner, o.owner) || !affects(game, e.owner, A, o)) return;
     if (o.veil && hiddenFrom(o, e.owner)) return;
     const d = dist2(e.x, e.y, o.x, o.y);
-    if (d < bd || (d === bd && o.id < best.id)) { bd = d; best = o; }
+    if (d < bd || (d === bd && (!best || o.id < best.id))) { bd = d; best = o; }
   });
   return best;
 }
@@ -197,20 +223,18 @@ export function goalState(game) {
 /**
  * The health of each tag's entities for the result payload (E3; Patience's hull is read back from it): per tag
  * { n: carried it at the start, alive, pct: integer percent of their summed health and shields, the dead counting
- * 0 }. {} without tags.
+ * 0 at the full health and shields they had at the start }. {} without tags. Shields count (a kit's `hp` option
+ * sets health only and shields start full, so a Lumen unit set to 50 reads back higher than 50).
  */
 export function taggedHp(game) {
   const out = {};
   for (const [tag, ids] of Object.entries(game.tags || {})) {
     let hp = 0, max = 0, alive = 0;
-    for (const id of ids) {
-      const e = game.byId.get(id);
-      const T = e ? TYPES[e.t] : null;
-      const m = T ? (T.hp || 0) + (T.shields || 0) : 0;
-      max += m;
-      if (e && !e.dead) { alive++; hp += e.hp + e.sh; }
+    for (let i = 0; i < ids.length; i++) {
+      const e = game.byId.get(ids[i]);
+      if (e && !e.dead) { alive++; hp += e.hp + e.sh; max += fullOf(e); } else max += game.tagMax[tag][i];
     }
-    out[tag] = { n: ids.length, alive, pct: max ? Math.floor((hp * 100) / max) : 0 };
+    out[tag] = { n: ids.length, alive, pct: max ? Math.min(100, Math.floor((hp * 100) / max)) : 0 };
   }
   return out;
 }

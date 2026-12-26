@@ -308,10 +308,11 @@ function scan(game, seat) {
     }
     if (e.owner === seat) {
       if (T.kind === 'unit') {
-        // a unit a Chapter 2 kit tagged belongs to the battle (its script, its goal; goal.js): the computer neither
-        // counts nor orders it. No unit carries a tag in any other game. A tagged pinnacle still counts toward its
-        // limit (trainBlock counts it), so the computer never queues one the sim would refuse
-        if (e.tag) { if (T.limit) S.lim[e.t] = (S.lim[e.t] || 0) + 1; continue; }
+        // a unit whose tag a Chapter 2 battle's script names (Easy's pre-placed casters; goal.js game.held) belongs to
+        // the script: the computer neither counts nor orders it. Other tagged units (a target, Patience in the
+        // stand-in's seat) are ordinary units to it. No unit carries a tag in any other game. A held pinnacle still
+        // counts toward its limit (trainBlock counts it), so the computer never queues one the sim would refuse
+        if (e.tag && game.held && game.held.has(e.tag)) { if (T.limit) S.lim[e.t] = (S.lim[e.t] || 0) + 1; continue; }
         if (f.worker) S.workers.push(e);
         else if (T.weapon) {
           S.army.push(e);

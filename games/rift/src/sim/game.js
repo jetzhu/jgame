@@ -71,8 +71,9 @@ export function createGame(setup) {
     // when not empty.
     hits: [], zones: [], hitN: 0, zoneN: 0,
     // Chapter 2 battles (goal.js; docs/CHAPTER2.md 7.1, 11.3 E3, E5, E8): the tags placed by the kits, the battle goal
-    // and the scripted system commands. null in every other game; hashed only when set
-    tags: null, goal: null, script: null,
+    // and the scripted system commands. null in every other game; hashed only when set (tagMax, the tagged entities'
+    // full health at the start for the result payload, is derived from the setup and not hashed)
+    tags: null, tagMax: null, goal: null, script: null,
     P: makePather(map.w, map.h, map.tiles),
   };
   game.P.lazy = true; // fields survive grid changes that only open tiles (see path.js)
@@ -278,9 +279,12 @@ function applyKit(game, seat, kit) {
       const T = Array.isArray(entry) && typeof entry[0] === 'string' && Object.hasOwn(TYPES, entry[0]) ? TYPES[entry[0]] : null;
       // the tech rule of build/train applies to kits too: Deep Tier types only in a Deep Tier game, no mode-only forms
       if (!T || T.kind !== 'unit' || T.faction !== fac || (T.deep && game.tech !== 'deep') || T.trainable === false || typeof entry[1] !== 'number' || !Number.isFinite(entry[1])) { game.scenarioSkipped++; continue; }
-      const opt = unitOpt(game, T, entry[2]);
+      const opt = unitOpt(game, seat, T, entry[2]);
       if (!opt) { game.scenarioSkipped++; continue; }
       const n = kitInt(entry[1], 1, 32, 1);
+      // a tagged entry (E3) is never split (setup.unitEntries), so units above the clamp are lost: counted (an untagged
+      // entry keeps the quiet clamp it always had)
+      if (opt.tag && entry[1] > 32) game.scenarioSkipped += Math.floor(entry[1]) - 32;
       let j = 0; // an entry with its own tile (E7) stands in its own block there
       for (let i = 0; i < n; i++) {
         if (supply + T.supply > MAX_SUPPLY) { game.scenarioSkipped++; continue; }
@@ -304,8 +308,9 @@ function applyKit(game, seat, kit) {
 /** a tile [tx, ty] inside the map, or null */
 const kitTile = (game, v) => (Array.isArray(v) && v.length === 2 && Number.isInteger(v[0]) && Number.isInteger(v[1]) && v[0] >= 0 && v[1] >= 0 && v[0] < game.map.w && v[1] < game.map.h ? [v[0], v[1]] : null);
 
-/** a unit entry's options (E3): { hold, hp (0 = as trained), energy (-1 = as trained), tag, at }, or null when malformed */
-function unitOpt(game, T, o) {
+/** a unit entry's options (E3): { hold, hp (0 = as trained), energy (-1 = as trained, at most the seat's maximum after
+ *  the kit's research), tag, at }, or null when malformed */
+function unitOpt(game, seat, T, o) {
   if (o === undefined || o === null) return { hold: false, hp: 0, energy: -1, tag: '', at: null };
   if (o === 'hold') return { hold: true, hp: 0, energy: -1, tag: '', at: null };
   if (!isObj(o)) return null;
@@ -313,7 +318,11 @@ function unitOpt(game, T, o) {
   const out = { hold: o.hold === true, hp: 0, energy: -1, tag: '', at: null };
   if (o.hold !== undefined && typeof o.hold !== 'boolean') return null;
   if (o.hp !== undefined) { if (!Number.isInteger(o.hp) || o.hp < 1 || o.hp > 100) return null; out.hp = o.hp; }
-  if (o.energy !== undefined) { if (!T.energy || !Number.isInteger(o.energy) || o.energy < 0 || o.energy > T.energy.max) return null; out.energy = o.energy; }
+  if (o.energy !== undefined) {
+    const E = typeFor(game, seat, T.id).energy;
+    if (!E || !Number.isInteger(o.energy) || o.energy < 0 || o.energy > E.max) return null;
+    out.energy = o.energy;
+  }
   if (o.tag !== undefined) { if (!tagOk(o.tag)) return null; out.tag = o.tag; }
   if (o.at !== undefined) { out.at = kitTile(game, o.at); if (!out.at) return null; }
   return out;
@@ -1039,6 +1048,7 @@ export function pulseDots(game, seat, out = []) {
  *  seat's structures (finished or not) that is not being salvaged must remain, so salvage never ends a player. */
 export function salvageBlock(game, seat, b) {
   if (!b || b.dead || b.owner !== seat || !b.queue || TYPES[b.t].kitOnly) return 'Cannot salvage that'; // never the Sink Governor
+  if (b.tag === 'guard' || b.tag === 'target') return 'This battle needs it'; // a Chapter 2 goal's structure (goal.js)
   if (!b.done) return 'Finish or cancel the construction first';
   for (const e of game.ents) if (e !== b && !e.dead && e.owner === seat && e.queue && !e.salv) return '';
   return 'Cannot salvage your last structure';
@@ -2507,8 +2517,9 @@ function repair(game, e, o) {
   const reached = T.size ? moveToRect(game, e, t.tx, t.ty, T.size[0], T.size[1], tiles(0.6)) : (gap(e, t) <= tiles(0.6) || (moveTo(game, e, t.x, t.y, null, tiles(0.6) + T.radius), false));
   if (!reached) return;
   if (t.shakeUntil > game.tick) return; // Shaken by siege fire (docs/ADVANCED.md 3.6): the Engineer waits, unpaid
-  const cap = T.tags.includes('capital');
-  if (cap && !repairSlot(game, t)) return; // a capital takes at most CAP_REPAIRERS Engineers at once (3.11): this one waits, unpaid
+  // a capital, and a battle objective (the Sink Governor, Chapter 2), repairs slowly (3.11; docs/CHAPTER2.md 11.3 E5)
+  const cap = T.tags.includes('capital') || T.tags.includes('objective');
+  if (cap && !repairSlot(game, t)) return; // at most CAP_REPAIRERS Engineers at once (3.11): this one waits, unpaid
   const pl = game.players[e.owner];
   if (game.tick % 10 === 0) {
     if (pl.ore < 1) { if (!o.auto) err(game, e.owner, 'Not enough ore'); nextOrder(e); return; } // automatic: silent (2.3)
@@ -2516,7 +2527,7 @@ function repair(game, e, o) {
     if (o.auto && e.gov) govRepairPay(game, e); // a base's Engineer pays from its base funds (2.3)
   }
   const time = T.time || sec(30);
-  // a capital (3.11): 1 hp every CAP_REPAIR_EVERY ticks per Engineer (5 hp/s), twice as slowly when Rotted
+  // a capital or an objective (3.11): 1 hp every CAP_REPAIR_EVERY ticks per Engineer (5 hp/s), twice as slowly when Rotted
   if (cap) { if (game.tick % (t.rotUntil > game.tick ? 2 * CAP_REPAIR_EVERY : CAP_REPAIR_EVERY) === 0) t.hp = Math.min(T.hp, t.hp + 1); }
   // a Rotted target (docs/ADVANCED.md 3.6) is repaired at half speed: only on even ticks
   else if (!(t.rotUntil > game.tick && game.tick & 1)) t.hp = Math.min(T.hp, t.hp + Math.max(1, Math.ceil(T.hp / time)));

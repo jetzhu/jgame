@@ -1386,6 +1386,26 @@ scripted Fitter (`destroy`, three level pairs) ends by the goal with no exceptio
 `tools/check.sh` green, e2e (`ONLY=` the campaign steps, the Deep Tier build pages, the about page, no console
 errors): all passed.
 
+**Chapter 2 C0+C1 review fixes (2026-12-25).** Each finding of the engine and gameplay reviews was reproduced first
+with the reviewers' scripts, and each fix has a test that fails on the code before it. `goal.test.js` +1 (13): a
+target or guard on the wrong side, and a wrong-side seat-hub reference, are skipped and counted and tag nothing;
+`taggedHp` also after the step swept the dead (it read 100 % for a pair with one dead). `kit.test.js` +7 (25): the
+Governor repairs like a capital (two of three Engineers, about 600 hp in 60 s; one Engineer healed it from 400 to 4000
+in 17 ticks); guard and target structures, a guard hub included, are never salvaged (sim, the enemy's own target, and
+no Salvage button); a scripted cast with an enemy at range squared + 1 no longer throws and drops the next caster;
+scripts take only enemy-facing abilities and aim only at units the ability affects (no Shed Thorns for a Hawk); the
+computer leaves only script-named tags alone, and the stand-in's `patience`-tagged Dockbarge moves exactly like an
+untagged one and goes out with the first attack; `seatKit`, `cardSide` and `supplyRule` pass `maxUp`; a tagged entry
+above 32 is counted, and `energy` is checked against the seat's researched maximum (Deep Chorus: 200). `data.test.js`
+checks the kit-only Governor in the sanity loop too (only its cost may be 0). The minimap goal marks were checked by
+screenshot (desktop and phone, gallery `governor`): a white crosshair ring for the target and a white diamond for the
+guard, distinct from every team colour. Every gate re-run on the final code (sim version
+`fc5aa060c055`) and compared with `cmp` against the `11521ca` recordings: Classic Normal 144, Hard 144, Easy vs Hard 72,
+8-player 2, the 26 Chapter 1 battles, `campaignsim odds`, computer-only Deep Tier Normal 144 and Hard 144:
+**identical**; Full labs (cap, fair, abuse against Hard and Normal, never) and raid labs (Deep Tier and Classic): the
+same lines. **`npm test` 986 of 986**, the whole `npm run e2e` (76 steps, no console errors) and `tools/check.sh`
+passed.
+
 ## Manual checklist (before a release with UI changes)
 
 1. Skirmish on each map against 1–7 computer players (on an 8-player map at phone width too: 8 short rows, teams 1–8,

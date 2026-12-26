@@ -171,6 +171,20 @@ test('a malformed goal is skipped (counted), never thrown, and the game plays th
   assert.deepEqual(GOAL_KINDS, ['wipe', 'destroy', 'survive']);
 });
 
+test('a target or guard on the wrong side is skipped and counted, and a wrong-side hub reference tags nothing', () => {
+  // a guard reference to the enemy hub, a target reference to your own, a target tag on your own depot, a guard tag on
+  // the enemy's: four skips; the one good target stays
+  const g = createGame(battle({
+    seats: [{ start: 0, pre: [['f_supply', { tag: 'target' }]] }, { start: 1, pre: [['f_supply', { tag: 'target' }], ['f_barracks', { tag: 'guard' }]] }],
+    goal: { k: 'destroy', guards: [{ seat: 1, hub: true }], targets: [{ seat: 0, hub: true }] },
+  }));
+  assert.equal(g.scenarioSkipped, 4);
+  assert.equal(hub(g, 0).tag, '', 'your hub is not tagged by the wrong-side target reference');
+  assert.equal(hub(g, 1).tag, '', 'the enemy hub is not tagged by the wrong-side guard reference');
+  const enemyDepot = g.ents.find((e) => e.owner === 1 && e.t === 'f_supply');
+  assert.deepEqual([g.goal.tids, g.goal.gids], [[enemyDepot.id], []]);
+});
+
 test('integer-only state, determinism, and order independence of the references', () => {
   const players = [P('forge', 0, 'normal'), P('thorn', 1, 'normal'), P('lumen', 1, 'normal')];
   const seats = [{ start: 0, pre: [['f_supply', { tag: 'guard' }]] }, { start: 1, pre: [['t_supply', { tag: 'target' }]] }, { start: 2 }];
@@ -196,7 +210,15 @@ test('taggedHp: each tag\'s summed health and shields as an integer percentage, 
   assert.deepEqual(taggedHp(g), { pair: { n: 2, alive: 2, pct: 50 } });
   kill(g, w[0]);
   assert.deepEqual(taggedHp(g), { pair: { n: 2, alive: 1, pct: 25 } });
+  // the step sweeps the dead one out of game.byId: it still counts at its full health in the total
+  step(g);
+  assert.ok(!g.byId.has(w[0].id));
+  assert.deepEqual(taggedHp(g), { pair: { n: 2, alive: 1, pct: 25 } });
   assert.equal(w[1].hp, Math.floor(TYPES.f_walker.hp / 2));
+  kill(g, w[1]);
+  step(g);
+  assert.deepEqual(taggedHp(g), { pair: { n: 2, alive: 0, pct: 0 } });
+  assert.deepEqual(nonIntegers(g.tagMax), []);
 });
 
 test('eventTags: the enemy mechanics met, from real events only (docs/CHAPTER2.md 6.3)', () => {

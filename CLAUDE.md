@@ -192,8 +192,9 @@ systemd unit, a `services.txt` line with a health URL, a Caddy `handle_path` rou
   `test/campaign1-golden.test.js` replays Chapter 1 against a committed fixture (`GOLDEN_WRITE=1` only for an
   intended change). Its battle hooks live in **`src/sim/goal.js`** (goals, tags, scripted casts and form switches)
   and the seat kit (`roster`, `res`, `up` III, `noAutoCast`, unit options `{ hold, hp, energy, tag, at }`): all
-  inert and unhashed when absent. A tagged unit belongs to the battle (the computer never orders it); the Sink
-  Governor `x_governor` is kit-only (`kitOnly`: never built, salvaged or listed with a faction's tech).
+  inert and unhashed when absent. A unit whose tag the script names belongs to the script (the computer never orders
+  it; other tagged units are ordinary); the Sink Governor `x_governor` is kit-only (`kitOnly`: never built, salvaged
+  or listed with a faction's tech) and repairs like a capital (`objective` tag); goal structures are never salvaged.
 - `#debug` in the URL exposes `window.__rift` (`gallery(scene)` shows fixed art scenes). `npm run e2e` is a
   headless-Chrome smoke test, not run in CI. `npm run shots <dir>` screenshots the gallery and prints renderer time.
   Compare before and after any art change.

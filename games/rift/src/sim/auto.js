@@ -412,8 +412,9 @@ function repairScan(game, e, o, ward) {
     if (t.dead || t === ward || !K.canRepair(game, e, t) || !worn(t) || !inR(t, e.x, e.y, PATROL.repairR + (TYPES[t.t].size ? TYPES[t.t].size[0] * HALF : 0))) return;
     if (now - t.lastHit < PATROL.repairSafe || shaken(game, t)) return;
     if ((held.get(t.id) || 0) >= (TYPES[t.t].kind === 'building' ? 2 : 1)) return;
-    // the capital repair cap (docs/ADVANCED.md 3.11): a capital with 2 repairers already is skipped (a third would wait)
-    if ((all.get(t.id) || 0) >= CAP_REPAIRERS && TYPES[t.t].tags.includes('capital')) return;
+    // the capital repair cap (docs/ADVANCED.md 3.11): a capital (or a Chapter 2 objective) with 2 repairers already is
+    // skipped (a third would wait)
+    if ((all.get(t.id) || 0) >= CAP_REPAIRERS && (TYPES[t.t].tags.includes('capital') || TYPES[t.t].tags.includes('objective'))) return;
     // lowest health share first, ties by lowest id (never by visiting order)
     if (best) {
       const a = t.hp * TYPES[best.t].hp, b = best.hp * TYPES[t.t].hp;

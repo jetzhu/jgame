@@ -6,7 +6,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createGame, applyCommand, step, hashGame, trainBlock, researchBlock, salvageBlock, rosterBlock, NOT_ROSTER, TYPES } from '../src/sim/game.js';
 import { taggedHp } from '../src/sim/goal.js';
-import { reduce, unitEntries } from '../src/campaign/setup.js';
+import { reduce, unitEntries, seatKit, cardSide, supplyRule } from '../src/campaign/setup.js';
+import { salvagePlan } from '../src/client/card.js';
 import { LocalSession } from '../src/client/session.js';
 import { TILE } from '../src/sim/math.js';
 import { hub } from './sim-helpers.js';
@@ -150,6 +151,39 @@ test('the Sink Governor is accepted only from a kit: never built, spawned or sal
   assert.deepEqual(TYPES.x_governor.trains, []);
 });
 
+test('the Sink Governor repairs like a capital: 5 hp/s per Engineer, at most two at once', () => {
+  const g = createGame(battle([{ start: 0, ore: 500, pre: [['x_governor', { tag: 'guard' }]] }, { start: 1 }], { goal: { k: 'wipe' } }));
+  const gov = g.ents.find((e) => e.t === 'x_governor');
+  gov.hp = 400;
+  const ws = g.ents.filter((e) => e.owner === 0 && e.t === 'f_worker').slice(0, 3);
+  applyCommand(g, 0, { t: 'repair', ids: ws.map((w) => w.id), target: gov.id });
+  // walk there, then 60 s of work: three Engineers, of which two work, give 2 x 5 hp/s
+  for (let i = 0; i < 400; i++) step(g);
+  const h0 = gov.hp;
+  assert.ok(h0 > 400, 'the repair started');
+  for (let i = 0; i < 1200; i++) step(g);
+  assert.ok(gov.hp - h0 <= 600 && gov.hp - h0 >= 560, `two Engineers repaired ${gov.hp - h0} hp in 60 s (expected about 600)`);
+});
+
+test('a structure a goal guards or targets is never salvaged (sim and Salvage button); a guard hub neither', () => {
+  const g = createGame(battle([{ start: 0, pre: [['f_supply', { tag: 'guard' }], 'f_barracks'] }, { start: 1, pre: [['t_supply', { tag: 'target' }], 't_supply'] }],
+    { goal: { k: 'destroy', guards: [{ seat: 0, hub: true }] } }));
+  assert.equal(g.scenarioSkipped, 0);
+  const dep = g.ents.find((e) => e.owner === 0 && e.t === 'f_supply'), myHub = hub(g, 0), tgt = g.ents.find((e) => e.tag === 'target');
+  const bar = g.ents.find((e) => e.owner === 0 && e.t === 'f_barracks');
+  assert.deepEqual([dep.tag, myHub.tag], ['guard', 'guard']);
+  for (const b of [dep, myHub]) assert.equal(salvageBlock(g, 0, b), 'This battle needs it');
+  assert.equal(salvageBlock(g, 1, tgt), 'This battle needs it', 'the enemy cannot salvage its own target either');
+  assert.equal(salvageBlock(g, 0, bar), '');
+  assert.equal(salvagePlan(g, 0, [dep, myHub]), null, 'no Salvage button for them');
+  assert.deepEqual(salvagePlan(g, 0, [dep, bar]).ids, [bar.id]);
+  applyCommand(g, 0, { t: 'salvage', ids: [dep.id, myHub.id] });
+  applyCommand(g, 1, { t: 'salvage', ids: [tgt.id] });
+  for (let i = 0; i < 200; i++) step(g);
+  assert.equal(g.over, false);
+  assert.deepEqual([dep.salv, myHub.salv, tgt.salv], [0, 0, 0]);
+});
+
 // ---------------------------------------------------------------- E8 scripted casts and form switches
 
 /** seat 0's workers holding at [24, 5] (no reach: the casters live) and seat 1's tagged units (an Easy computer
@@ -195,6 +229,42 @@ test('scripted cast: nothing in range or no energy, nothing happens; `every` rep
   const bad = createGame(scripted([['t_grafter', 1, { tag: 'g' }]], [[20, { t: 'cast', tag: 'g', ab: 'nope' }], [-1, { t: 'mode', tag: 'g', mode: 'deploy' }], [5, { t: 'mode', tag: 'g', mode: 'fly' }], [5, { t: 'cast', tag: 'g', ab: 'rotsap' }, 3], 'x']));
   assert.equal(bad.scenarioSkipped, 5);
   assert.equal(bad.script, null);
+});
+
+test('scripted cast: an enemy just out of range (centre distance squared = range squared + 1) never stops the next caster', () => {
+  const run = (dx) => {
+    const g = createGame(battle([
+      { start: 0, units: [['f_rifle', 1, { hold: true, tag: 'w1', at: [20, 30] }], ['f_rifle', 1, { hold: true, tag: 'w2', at: [44, 30] }]] },
+      { start: 1, units: [['t_grafter', 1, { tag: 'g', hold: true, energy: 150, at: [20, 30] }], ['t_grafter', 1, { tag: 'g', hold: true, energy: 150, at: [44, 30] }]] },
+    ], { cmds: [[10, { t: 'cast', tag: 'g', ab: 'rotsap' }]] }));
+    const [g1, g2] = g.ents.filter((e) => e.tag === 'g').sort((a, b) => a.id - b.id);
+    const w1 = g.ents.find((e) => e.tag === 'w1'), w2 = g.ents.find((e) => e.tag === 'w2');
+    // rotsap's range is 7 tiles: (dx, 7 tiles) with dx = 1 sits at range squared + 1
+    g1.x = 20 * TILE + 128; g1.y = 22 * TILE + 128; w1.x = g1.x + dx; w1.y = g1.y + 7 * TILE;
+    g2.x = 44 * TILE + 128; g2.y = 22 * TILE + 128; w2.x = g2.x; w2.y = g2.y + 3 * TILE;
+    for (let i = 0; i < 11; i++) step(g);
+    return [g1, g2].map((e) => e.orders.map((o) => o.k).join(','));
+  };
+  for (const dx of [0, 1, 2]) {
+    const [a, b] = run(dx);
+    assert.equal(b, 'cast,hold', `dx ${dx}: the second Grafter casts`);
+    assert.equal(a, dx === 0 ? 'cast,hold' : 'hold', `dx ${dx}: the first only at the range itself`);
+  }
+});
+
+test('scripted cast: only enemy-facing abilities, and only at units the ability affects (no Shed Thorns for a flyer)', () => {
+  const bad = createGame(scripted([['t_grafter', 1, { tag: 'g' }]], [[20, { t: 'cast', tag: 'g', ab: 'brace' }], [20, { t: 'cast', tag: 'g', ab: 'mode' }], [20, { t: 'cast', tag: 'g', ab: 'weld' }], [20, { t: 'cast', tag: 'g', ab: 'broadside' }]]));
+  assert.equal(bad.scenarioSkipped, 3, 'Brace, the form switch and Weld are refused; Broadside is accepted');
+  assert.equal(bad.script.length, 1);
+  const maw = (enemy) => {
+    const g = createGame(battle([{ start: 0, units: [[enemy, 2, { hold: true, at: [28, 6] }]] }, { start: 1, units: [['t_rootmaw', 1, { tag: 'maw', hold: true, at: [28, 5] }]] }],
+      { players: [P('forge', 0), P('thorn', 1, 'easy')], cmds: [[10, { t: 'cast', tag: 'maw', ab: 'shed' }]] }));
+    let n = 0;
+    for (let i = 0; i < 40; i++) { step(g); n += g.events.filter((e) => e.k === 'cast' && e.ab === 'shed').length; }
+    return n;
+  };
+  assert.equal(maw('f_hawk'), 0, 'only flyers near: no Shed Thorns');
+  assert.equal(maw('f_rifle'), 1);
 });
 
 test('scripted form switch (E8): a Heliostat unfolds at its tick and folds again', () => {
@@ -297,6 +367,30 @@ test('setup.reduce and unitEntries: entries merge per type and options, tagged e
   ]);
 });
 
+test('seatKit, cardSide and supplyRule pass a level cap through (Chapter 2: III); the default stays II', () => {
+  const mods = [{ seat: 0, workers: 8, up: { w: 2, a: 1 } }, { seat: 0, up: { w: 2, a: 3 }, units: [['f_rifle', 40]] }];
+  assert.deepEqual(seatKit(mods, 0, 0, false, false).up, { w: 2, a: 2 });
+  assert.deepEqual(seatKit(mods, 0, 0, false, false, 3).up, { w: 3, a: 3 });
+  assert.deepEqual(cardSide(mods, 0).up, { w: 2, a: 2 });
+  assert.deepEqual(cardSide(mods, 0, 3).up, { w: 3, a: 3 });
+  const a = mods.map((m) => ({ ...m })), b = mods.map((m) => ({ ...m }));
+  supplyRule(a, 0, 'forge');
+  supplyRule(b, 0, 'forge', 3);
+  assert.deepEqual(a, b, 'the cap does not change the supply rule');
+});
+
+test('a tagged unit entry above 32 is clamped and the rest counted; energy is checked against the seat\'s researched maximum', () => {
+  const g = createGame(battle([{ start: 0, units: [['f_rifle', 35, { tag: 'many' }]] }, { start: 1 }]));
+  assert.equal(g.ents.filter((e) => e.tag === 'many').length, 32);
+  assert.equal(g.scenarioSkipped, 3);
+  const L = [P('lumen', 0), P('thorn', 1)];
+  const ok = createGame(battle([{ start: 0, res: ['l_chorus'], units: [['l_cantor', 1, { energy: 200 }]] }, { start: 1 }], { players: L }));
+  assert.equal(ok.scenarioSkipped, 0);
+  assert.equal(ok.ents.find((e) => e.t === 'l_cantor').en, 200);
+  const no = createGame(battle([{ start: 0, units: [['l_cantor', 1, { energy: 200 }]] }, { start: 1 }], { players: L }));
+  assert.equal(no.scenarioSkipped, 1, 'without Deep Chorus the most is 150');
+});
+
 // ---------------------------------------------------------------- resume
 
 test('a battle with a goal, tags and a script resumes to the same hash and the same tagged hp', async () => {
@@ -329,17 +423,34 @@ test('a battle with a goal, tags and a script resumes to the same hash and the s
 
 // ---------------------------------------------------------------- the computer and tagged units, the result payload
 
-test('a tagged unit is left to the battle by the computer, but a tagged pinnacle still counts toward its limit', async () => {
+test('a unit the script names is left to it by the computer (a held pinnacle still counts toward its limit); other tagged units are its own', async () => {
   const { _aiTest } = await import('../src/sim/ai.js');
-  const g = createGame(battle([{ start: 0 }, { start: 1, units: [['t_rootmaw', 1, { tag: 'mawkeeper', at: [40, 40] }], ['t_rootmaw', 1], ['t_grafter', 2, { tag: 'g' }], ['t_skitter', 3]] }],
-    { players: [P('forge', 0), P('thorn', 1, 'hard')] }));
+  const g = createGame(battle([{ start: 0 }, { start: 1, units: [['t_rootmaw', 1, { tag: 'mawkeeper', at: [40, 40] }], ['t_rootmaw', 1], ['t_grafter', 2, { tag: 'g' }], ['t_skitter', 3, { tag: 'pack' }]] }],
+    { players: [P('forge', 0), P('thorn', 1, 'hard')], cmds: [[20, { t: 'cast', tag: 'g', ab: 'rotsap' }, 40], [20, { t: 'cast', tag: 'mawkeeper', ab: 'shed' }]] }));
   assert.equal(g.scenarioSkipped, 0);
   const S = _aiTest.scan(g, 1);
-  assert.equal(S.army.filter((e) => e.tag).length, 0, 'no tagged unit in the computer\'s army');
-  assert.equal(S.army.filter((e) => e.t === 't_skitter').length, 3);
+  assert.equal(S.army.filter((e) => e.tag === 'g' || e.tag === 'mawkeeper').length, 0, 'no script-held unit in the computer\'s army');
+  assert.equal(S.army.filter((e) => e.t === 't_skitter').length, 3, 'a tag no script names is an ordinary unit');
   assert.equal(S.army.filter((e) => e.t === 't_rootmaw').length, 1, 'the untagged Rootmaw is the computer\'s');
   assert.equal(S.lim.t_rootmaw, 2, 'the Mawkeeper counts toward the limit of 2 too');
   assert.match(trainBlock(g, 1, 't_rootmaw'), /^Limit/);
+});
+
+test('the campaignsim2 stand-in: a Normal Forge seat takes a `patience`-tagged Dockbarge out with its attack', () => {
+  // the same battle with and without the tag: the Dockbarge moves exactly alike, and it goes out with the first attack
+  const trail = (opt) => {
+    const g = createGame({ seed: 3, map: 'duel', tech: 'deep', players: [P('forge', 0, 'normal'), P('thorn', 1, 'easy')],
+      scenario: { seats: [{ start: 0, ore: 1500, flux: 600, units: [['f_dock', 1, opt], ['f_rifle', 12], ['f_walker', 3]] }, { start: 1 }] } });
+    assert.equal(g.scenarioSkipped, 0);
+    const d = g.ents.find((e) => e.t === 'f_dock');
+    const out = [];
+    for (let i = 0; i < 20 * 60 * 6 && !g.over; i++) { step(g); if (i % 100 === 0) out.push(d.dead ? -1 : Math.floor(d.x / TILE) * 1000 + Math.floor(d.y / TILE)); }
+    return out;
+  };
+  const tagged = trail({ tag: 'patience', hp: 80 });
+  assert.deepEqual(tagged, trail({ hp: 80 }));
+  const far = Math.max(...tagged.map((v) => Math.abs(Math.floor(v / 1000) - Math.floor(tagged[0] / 1000)) + Math.abs((v % 1000) - (tagged[0] % 1000))));
+  assert.ok(far >= 20, `Patience went out with the army (${far} tiles)`);
 });
 
 test('resultOf carries a Chapter 2 battle\'s tagged hp, goal state and the enemy mechanics met; nothing extra otherwise', async () => {

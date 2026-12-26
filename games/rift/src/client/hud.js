@@ -530,19 +530,30 @@ export class Hud {
         ctx.beginPath(); ctx.arc(px, py, 2.4, 0, Math.PI * 2); ctx.fill();
       }
     }
-    // a Chapter 2 battle's goal (goal.js, docs/CHAPTER2.md 7.1): a ring round each target still standing (red) and each
-    // guard (gold), seen or not: the briefing names them, so the minimap shows where they are. No goal, no work
+    // a Chapter 2 battle's goal (goal.js, docs/CHAPTER2.md 7.1), told apart by shape, in white on a dark rim (no team
+    // colour is white): a target still standing gets a ring with four crosshair ticks, a guard a diamond. A structure
+    // shows seen or not (the briefing names it, and it does not move); a target unit only while the side sees it, so
+    // the minimap never tracks it through the fog. No goal, no work
     if (game.goal) {
-      for (const [ids, col] of [[game.goal.tids, '#ff5a4a'], [game.goal.gids, '#ffd040']]) {
+      for (const [ids, guard] of [[game.goal.tids, false], [game.goal.gids, true]]) {
         for (const id of ids) {
           const e = game.byId.get(id);
           if (!e || e.dead) continue;
-          const r = Math.max(4, ((TYPES[e.t].size ? TYPES[e.t].size[0] : 1) * k) / 2 + 2.5);
+          const T = TYPES[e.t];
+          if (T.kind === 'unit' && !view.showAll && e.owner !== view.seat && !(view.allies && view.allies.has(e.owner)) && (!vis.visibleAt(e.x, e.y) || (e.veil && !seenBy(game, e, view.seat)))) continue;
+          const r = Math.max(4, ((T.size ? T.size[0] : 1) * k) / 2 + 2.5);
           const px = ox + (e.x / TILE) * k, py = oy + (e.y / TILE) * k;
-          ctx.lineWidth = 3; ctx.strokeStyle = '#05080c';
-          ctx.beginPath(); ctx.arc(px, py, r, 0, Math.PI * 2); ctx.stroke();
-          ctx.lineWidth = 1.5; ctx.strokeStyle = col;
-          ctx.beginPath(); ctx.arc(px, py, r, 0, Math.PI * 2); ctx.stroke();
+          const shape = () => {
+            ctx.beginPath();
+            if (guard) { const d = r * 1.25; ctx.moveTo(px, py - d); ctx.lineTo(px + d, py); ctx.lineTo(px, py + d); ctx.lineTo(px - d, py); ctx.closePath(); } else {
+              ctx.arc(px, py, r, 0, Math.PI * 2);
+              const t0 = r - 1.5, t1 = r + 3;
+              ctx.moveTo(px, py - t0); ctx.lineTo(px, py - t1); ctx.moveTo(px, py + t0); ctx.lineTo(px, py + t1);
+              ctx.moveTo(px - t0, py); ctx.lineTo(px - t1, py); ctx.moveTo(px + t0, py); ctx.lineTo(px + t1, py);
+            }
+          };
+          ctx.lineWidth = 3.5; ctx.strokeStyle = '#05080c'; shape(); ctx.stroke();
+          ctx.lineWidth = 1.5; ctx.strokeStyle = '#ffffff'; shape(); ctx.stroke();
         }
       }
     }

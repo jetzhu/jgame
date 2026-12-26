@@ -477,6 +477,8 @@ export const TYPES = {
   // The Sink Governor: kit-only (in no builds list; only a campaign kit's `pre` places it, game.js preBuild), no
   // weapon, no production, never salvaged. Forge so a Forge seat's kit may place it (your guard in The Last Draw, the
   // Charter Guard's target in Storm the Crown). Last in TYPES, so every other type keeps its place.
+  // never built (time 1 is a placeholder); the `objective` tag gives it the capital repair rule: 5 hp/s per Engineer, at
+  // most two at once (game.js repair), so one Engineer cannot undo a siege
   x_governor: b({ name: 'Sink Governor', faction: 'forge', hp: 4000, armor: 3, size: [4, 4], cost: { ore: 0, flux: 0 }, time: 1, sight: 8,
     tags: ['armored', 'mech', 'objective'], kitOnly: true, hotkey: '' }),
 };

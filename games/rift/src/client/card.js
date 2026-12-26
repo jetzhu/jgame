@@ -56,8 +56,9 @@ export function salvageWords(faction) {
 export function salvagePlan(game, seat, sel) {
   const pl = seat >= 0 ? game.players[seat] : null;
   if (!pl) return null;
-  // never the Sink Governor (Chapter 2's kit-only objective: the sim refuses it, so no button offers it)
-  const mine = sel.filter((e) => e && !e.dead && e.owner === seat && e.queue && !TYPES[e.t].kitOnly);
+  // never the Sink Governor (Chapter 2's kit-only objective) or a structure a Chapter 2 goal guards or targets: the sim
+  // refuses them, so no button offers them
+  const mine = sel.filter((e) => e && !e.dead && e.owner === seat && e.queue && !TYPES[e.t].kitOnly && e.tag !== 'guard' && e.tag !== 'target');
   if (!mine.length) return null;
   const W = salvageWords(pl.faction);
   const done = mine.filter((b) => b.done);

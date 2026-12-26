@@ -159,6 +159,7 @@ export function threat(card) {
  * Weapons and Armor levels (Chapter 1: 2; a Deep Tier seat may have 3, 11.3 E2). A unit entry's third element is its
  * options (11.3 E3): Chapter 1's 'hold', or an object { hold, hp, energy, tag, at }. Entries merge per type and
  * options (an object keyed by its fields in sorted order), and an entry with a `tag` is never merged with another.
+ * A difficulty row cannot cut a tagged entry (nothing merges into it; a negative tagged entry is dropped at the end).
  */
 export function reduce(mods, seat, maxUp = 2) {
   const k = { ore: 0, flux: 0, workers: 0, pre: [], units: [], up: { w: 0, a: 0 }, tune: {}, auto: 0 };
@@ -200,9 +201,10 @@ function supplyOf(kit, faction) {
   return { used, cap: Math.min(MAX_SUPPLY, cap) };
 }
 
-/** 4.4: append supply structures until the cap is at least 6 above the starting supply (exported for Chapter 2) */
-export function supplyRule(mods, seat, faction) {
-  const k = reduce(mods, seat);
+/** 4.4: append supply structures until the cap is at least 6 above the starting supply (exported for Chapter 2;
+ *  `maxUp` as in reduce, it does not change the supply) */
+export function supplyRule(mods, seat, faction, maxUp = 2) {
+  const k = reduce(mods, seat, maxUp);
   let { used, cap } = supplyOf(k, faction);
   const t = FACTIONS[faction].supply;
   const add = [];
@@ -471,9 +473,9 @@ function assemble(state, op) {
   return { X, sup, stance, mods, sp, yours, them, ally, mapId, four, hostCalled };
 }
 
-/** one seat of setup.scenario.seats from the modifier list (exported for Chapter 2) */
-export function seatKit(mods, seat, start, isAi, withRes) {
-  const k = reduce(mods, seat);
+/** one seat of setup.scenario.seats from the modifier list (exported for Chapter 2; `maxUp` as in reduce) */
+export function seatKit(mods, seat, start, isAi, withRes, maxUp = 2) {
+  const k = reduce(mods, seat, maxUp);
   const kit = { start };
   if (withRes) { kit.ore = k.ore; kit.flux = k.flux; }
   kit.workers = k.workers;
@@ -485,9 +487,9 @@ export function seatKit(mods, seat, start, isAi, withRes) {
   return kit;
 }
 
-/** one side of the target card from the modifier list (exported for Chapter 2) */
-export function cardSide(mods, seat) {
-  const k = reduce(mods, seat);
+/** one side of the target card from the modifier list (exported for Chapter 2; `maxUp` as in reduce) */
+export function cardSide(mods, seat, maxUp = 2) {
+  const k = reduce(mods, seat, maxUp);
   return { strength: strength(k), ore: k.ore, flux: k.flux, workers: k.workers, up: k.up, pre: k.pre, units: k.units };
 }
 

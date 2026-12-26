@@ -1781,7 +1781,9 @@ data, all inert outside a Chapter 2 battle:
 - **The Sink Governor** (`x_governor`, kit-only Forge objective): 4000 hp, armour 3, 4×4, sight 8, cost 0, no
   weapon. A first value, so an early raid cannot end a battle while a committed attack can: undefended, from 8 tiles
   away on duel, 12 Riflemen break it in 83 s, 6 Spitters in 74 s, 4 Walkers in 42 s, 6 Lancers in 37 s (Classic, no
-  research). The Last Draw and Storm the Crown set their numbers with `campaignsim2` in C7.
+  research). The Last Draw and Storm the Crown set their numbers with `campaignsim2` in C7. It repairs like a
+  capital (review fix): 5 hp/s per Engineer, at most two at once, so 3600 hp takes two Engineers 6 minutes and
+  repair cannot outpace any of the attacks above (it was 200 hp a tick per Engineer through `hp / time`).
 - **`siegeWait`** (AI tune key, 0-8, 0 on every level): the stand-in's siege profile for `campaignsim2`. With 2 on a
   Normal Forge seat (duel, seed 2, Deep Tier) the first attack comes later than without it (`kit.test.js`).
 - **The gates of `ADVANCED.md` 11.2 need no new numbers:** Classic `aimatch --hash` (362 games), the 26 Chapter 1
@@ -1789,4 +1791,5 @@ data, all inert outside a Chapter 2 battle:
   per-faction Deep Tier tables stand. The raid lab (Deep Tier and Classic) and the Full labs (cap 36/36 by 12:00,
   fair 96 %, abuse not won 36/36 against Hard and against Normal, never: no forbidden structure in 36 games) print
   the same lines as on `11521ca`. The completeness pass re-ran every one of these gates on the final sim code (sim
-  version `717918a10908`, after the tagged-pinnacle limit fix in the computer's scan): all identical again.
+  version `717918a10908`, after the tagged-pinnacle limit fix in the computer's scan): all identical again, and once
+  more after the review fixes (sim version `fc5aa060c055`).

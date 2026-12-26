@@ -1136,10 +1136,15 @@ A campaign battle is an ordinary setup plus `setup.scenario = { seats: [SeatKit 
   system casts and form switches by tag at set ticks). They live in **`src/sim/goal.js`**: `game.tags`, `game.goal`
   and `game.script`, null in every other game and hashed only when set. A met goal sets `game.over` and `winner`
   itself (the `over` event carries `goal`); `goalState`, `taggedHp` and `eventTags` are read-only views for the HUD
-  and the result payload. A tagged unit belongs to the battle: the computer neither counts nor orders it (a tagged pinnacle still fills
-  its limit). The campaign's `resultOf` adds `tagged` (per tag `{ n, alive, pct }`), `goal` and `seen` (the enemy
-  mechanics met) to the result only when the game has them. The Sink
-  Governor (`x_governor`) is a kit-only Forge structure: no worker builds it, nothing salvages it.
+  and the result payload. A unit whose tag a scripted command names belongs to the script (`game.held`): the
+  computer neither counts nor orders it (a held pinnacle still fills its limit); every other tagged unit is an
+  ordinary unit to it. A scripted cast takes only enemy-facing abilities and aims at the nearest enemy unit the
+  ability affects. A target on the goal side's own entity, a guard on an enemy's and a wrong-side seat-hub reference
+  are skipped and counted; a structure tagged `guard` or `target` is never salvaged. The campaign's `resultOf` adds
+  `tagged` (per tag `{ n, alive, pct }`, the dead counted at their full health at the start, `game.tagMax`), `goal`
+  and `seen` (the enemy mechanics met) to the result only when the game has them. The Sink Governor (`x_governor`) is
+  a kit-only Forge structure: no worker builds it, nothing salvages it, and its `objective` tag gives it the capital
+  repair rule (5 hp/s per Engineer, at most two).
 
 ### 5.4 Director, tutorial and tips
 

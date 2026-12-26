@@ -74,11 +74,12 @@ test('every req / trains / builds reference exists, has the right kind and facti
 
 test('costs, hp, times and other numbers are integers in sane ranges', () => {
   for (const T of Object.values(TYPES)) {
-    if (T.kind === 'resource' || T.kitOnly) continue;
+    if (T.kind === 'resource') continue;
     const id = T.id;
     assert.ok(posInt(T.hp), `${id} hp`);
     assert.ok(posInt(T.time), `${id} time`);
-    assert.ok(posInt(T.cost.ore), `${id} ore cost`);
+    // a kit-only type (the Sink Governor) is free: only its cost may be 0 (its repair rate is the capital's, not hp/time)
+    assert.ok(T.kitOnly ? natInt(T.cost.ore) : posInt(T.cost.ore), `${id} ore cost`);
     assert.ok(natInt(T.cost.flux), `${id} flux cost`);
     assert.ok(natInt(T.armor), `${id} armor`);
     assert.ok(posInt(T.sight), `${id} sight`);
@@ -360,7 +361,7 @@ test('kit-only types (Chapter 2 E5): the Sink Governor is placed only by a kit, 
   assert.deepEqual([G.cost.ore, G.cost.flux, G.supply, G.provides, G.deep], [0, 0, 0, 0, 0]);
   assert.deepEqual(G.trains, []);
   assert.ok(!G.research && !G.weapon && !G.tags.includes('producer') && !G.tags.includes('hub') && !G.tags.includes('tower'));
-  assert.ok(G.tags.includes('objective'));
+  assert.ok(G.tags.includes('objective'), 'the objective tag gives it the capital repair rule (game.js repair, auto.js)');
   for (const T of Object.values(TYPES)) assert.ok(!(T.builds || []).includes('x_governor'), `${T.id} builds the Governor`);
   for (const U of Object.values(UPGRADES)) assert.ok(!(U.req || []).includes('x_governor') && !(U.at === 'x_governor'));
   for (const T of Object.values(TYPES)) assert.ok(!(T.req || []).includes('x_governor'), `${T.id} requires the Governor`);

@@ -29,8 +29,15 @@ Open points from M0-M7, H1 and A1-A4:
   met (`eventTags`) over a battle and keep them across a resume for `resultOf`'s `seen` (C4; `resultOf` already adds
   `tagged` and `goal` when the game has them), the HUD goal line and bar and the director's goal
   triggers (C3/C4), the chapter select with its "Coming soon" card (C4), the Governor's art review against the
-  `crown` map (C5). A tagged unit is left out of the computer's counts and orders: if a Normal or Hard battle wants
-  the computer to use a pre-placed unit, give it no tag (or add a per-tag switch then).
+  `crown` map (C5). From the C0+C1 review, for C4: the Governor's info card should say whether it is your guard or
+  the target; a roster-locked slot could show a lock glyph and name the unit on touch ("Jackrig: not available in
+  this battle"; the Foundry's description still promises Jackrigs and Breakers); `eventTags` counts every enemy
+  event, also ones in the fog or aimed at a far ally (filter by the seat's team or vision); target units on the
+  minimap show only while seen (last-seen positions would be nicer). For C2: a unit the script names is left to it
+  by the computer, other tagged units are ordinary, so a Normal or Hard battle's pre-placed unit keeps its tag. Base
+  Autonomy can still adopt a tagged unit of your own seat (and auto.js move it): decide whether Chapter 2 battles set
+  `noGov`. `campaign2-setup` should assert that only Easy seats carry `noAutoCast` (on a Normal or Hard seat the
+  computer still casts pinnacle powers itself).
 
 - **H1: computers never lie low** (`AUTOMATION.md` 4.5, first version, to keep balance measurement clean). Normal
   and Hard lying low (an ambush picket on the lane before an attack, a Lumen Lancer line resting its shields) is the
