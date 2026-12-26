@@ -203,6 +203,14 @@ systemd unit, a `services.txt` line with a health URL, a Caddy `handle_path` rou
   A system's own battle (`map.js` `BATTLES[X]`) applies only while its first owner holds it (`setup.js` `battleOf`);
   seat names come from `ch2/story.js` `SEATS2`. Headless play and tuning: `scripts/campaignsim2.mjs` (`battles`,
   `policy`, `--forced`; `--jobs 2` at most); never touch `campaignsim.mjs`, whose Chapter 1 numbers stay as recorded.
-- `#debug` in the URL exposes `window.__rift` (`gallery(scene)` shows fixed art scenes). `npm run e2e` is a
-  headless-Chrome smoke test, not run in CI. `npm run shots <dir>` screenshots the gallery and prints renderer time.
-  Compare before and after any art change.
+- Chapter 2's text (briefings, radio, beats with legacy variants, debriefs, reports, the Hearing, endings, tips'
+  words) lives only in **`src/campaign/ch2/story.js`**; `campaign2-story` checks lengths, speakers, every legacy
+  variant (`DOMAINS`), Burl's "i" (and "we" only in the Measure's lines) and Orune never "she". One strategic idea per
+  turn (`ch2/rules.js` `reportFor`, `report.ideas`) and one new thing per battle are checked on every policy route by
+  `campaign2-teaching`. The battle shell reads speakers, banks and tips from the active chapter
+  (`src/campaign/shell.js`; Chapter 1's by default, Chapter 2's when `scenario.client.chapter` is 2), and
+  `tutorial.js` `createTutorial(table)` runs Kettle Yard's table (`KETTLE`, the default) or the Proving's
+  (`ch2/proving.js`); keep Chapter 1's behaviour byte-identical through both.
+- `#debug` in the URL exposes `window.__rift` (`gallery(scene)` shows fixed art scenes; `proving()` plays Chapter 2's
+  Proving before C4 makes it visible). `npm run e2e` is a headless-Chrome smoke test, not run in CI.
+  `npm run shots <dir>` screenshots the gallery and prints renderer time. Compare before and after any art change.

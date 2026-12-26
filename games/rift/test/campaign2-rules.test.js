@@ -261,9 +261,11 @@ test('requests: deadlines and rewards; survey only with a lit relay', () => {
   assert.equal(e.state.sys.plumb.owner, 'T');
   assert.equal(e.state.flags.ledger, 'lost');
   // survey opens only with a lit relay, on the Board road, from Act II
-  const noLit = reportFor({ ...fixtureState2({ turn: 7, hold: ['cullet'], dark: ['gall'] }), phase: 'report', report: null }, []).state;
+  // (the earlier ideas already taught: a request that opens without a beat waits for a report with no other idea, 6.4)
+  const taughtBy7 = (s) => ({ ...s, seen: { ...s.seen, beats: [...s.seen.beats, 'idea_wheel', 'idea_workshop', 'idea_draw', 'idea_requests'] } });
+  const noLit = reportFor({ ...taughtBy7(fixtureState2({ turn: 7, hold: ['cullet'], dark: ['gall'] })), phase: 'report', report: null }, []).state;
   assert.ok(!noLit.requests.some((q) => q.id === 'survey'));
-  const lit = reportFor({ ...fixtureState2({ turn: 7, hold: ['cullet'], lit: ['gall'] }), phase: 'report', report: null }, []).state;
+  const lit = reportFor({ ...taughtBy7(fixtureState2({ turn: 7, hold: ['cullet'], lit: ['gall'] })), phase: 'report', report: null }, []).state;
   assert.ok(lit.requests.some((q) => q.id === 'survey'));
   // an ignored request expires with its penalty
   const ex = { ...lit, phase: 'orders', battle: { op: 'standby', started: true }, requests: [{ id: 'survey', until: 7 }] };

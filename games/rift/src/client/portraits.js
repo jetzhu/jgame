@@ -5,8 +5,9 @@
 //   portraitURL(id, size = 64)   -> data URL of the same (for <img> in HTML strings)
 //   siteIcon(site, size = 24)    -> canvas for a SITES key of campaign/map.js (flux drop, ore block, mast, ...)
 //   threatMark(n, size = 24)     -> canvas: n filled marks of 4
-// Speakers come from story.js SPEAKERS (color, glyph, silhouette). An unknown id gets a plain grey frame.
-import { SPEAKERS } from '../campaign/story.js';
+// Speakers come from the active chapter's table (campaign/shell.js speakerOf: color, glyph, silhouette, rim), so
+// Chapter 2's four new voices (Brask, Mott, Burl, Orune) draw too. An unknown id gets a plain grey frame.
+import { speakerOf } from '../campaign/shell.js';
 
 const cache = new Map();
 
@@ -91,13 +92,64 @@ const SIL = {
     g.strokeStyle = '#ffffff66'; g.lineWidth = 1;
     g.beginPath(); g.moveTo(32, 6); g.lineTo(32, 46); g.moveTo(18, 26); g.lineTo(46, 26); g.moveTo(24, 46); g.lineTo(32, 26); g.lineTo(40, 46); g.stroke();
   },
+  highcollar(g, col) { // Brask: a tall stiff collar to the ears, hair drawn up, a pin at the throat
+    g.fillStyle = col;
+    g.beginPath(); g.moveTo(6, 64); g.lineTo(16, 47); g.lineTo(48, 47); g.lineTo(58, 64); g.fill(); // shoulders
+    g.beginPath(); g.ellipse(32, 31, 10, 13, 0, 0, Math.PI * 2); g.fill(); // head
+    g.beginPath(); g.ellipse(32, 17, 8, 6, 0, 0, Math.PI * 2); g.fill(); // hair drawn up
+    g.beginPath(); g.moveTo(19, 52); g.lineTo(21, 34); g.lineTo(27, 44); g.lineTo(32, 50); g.lineTo(37, 44); g.lineTo(43, 34); g.lineTo(45, 52); g.closePath(); g.fill(); // the collar
+    g.strokeStyle = '#00000055'; g.lineWidth = 1;
+    g.beginPath(); g.moveTo(21, 34); g.lineTo(27, 44); g.lineTo(32, 50); g.lineTo(37, 44); g.lineTo(43, 34); g.stroke();
+    g.fillStyle = '#ffe08a'; g.beginPath(); g.arc(32, 53, 2, 0, Math.PI * 2); g.fill(); // the pin
+  },
+  spectacles(g, col) { // Mott: an old surveyor, bald crown, round spectacles, a short beard
+    g.fillStyle = col;
+    g.beginPath(); g.ellipse(32, 64, 21, 13, 0, Math.PI, 0); g.fill();
+    g.fillRect(27, 41, 10, 9);
+    g.beginPath(); g.ellipse(32, 31, 12, 14, 0, 0, Math.PI * 2); g.fill();
+    g.beginPath(); g.ellipse(32, 42, 8, 6, 0, 0, Math.PI); g.fill(); // beard
+    g.fillRect(18, 27, 3, 9); g.fillRect(43, 27, 3, 9); // the fringe left at the sides
+    g.strokeStyle = '#ffe9c8'; g.lineWidth = 1.5;
+    g.beginPath(); g.arc(27, 31, 4, 0, Math.PI * 2); g.stroke();
+    g.beginPath(); g.arc(37, 31, 4, 0, Math.PI * 2); g.stroke();
+    g.beginPath(); g.moveTo(31, 31); g.lineTo(33, 31); g.stroke();
+  },
+  smalltendrils(g, col) { // Burl: a young seed-body, a few short tendrils, one eye-pit
+    g.strokeStyle = col; g.lineCap = 'round';
+    for (let i = 0; i < 6; i++) {
+      const a = Math.PI * (1.05 + (i / 5) * 0.9);
+      g.lineWidth = 3 - (i % 2);
+      g.beginPath();
+      g.moveTo(32, 38);
+      g.quadraticCurveTo(32 + Math.cos(a) * 12 + (i % 2 ? 4 : -4), 38 + Math.sin(a) * 10, 32 + Math.cos(a) * 19, 38 + Math.sin(a) * 19);
+      g.stroke();
+    }
+    g.fillStyle = col;
+    g.beginPath(); g.ellipse(32, 46, 14, 16, 0, 0, Math.PI * 2); g.fill(); // the seed
+    g.beginPath(); g.moveTo(14, 64); g.quadraticCurveTo(32, 54, 50, 64); g.fill(); // roots
+    g.fillStyle = '#132006'; g.beginPath(); g.ellipse(32, 46, 4, 5, 0, 0, Math.PI * 2); g.fill(); // eye-pit
+    g.fillStyle = '#e6ff9a'; g.beginPath(); g.arc(33, 45, 1.2, 0, Math.PI * 2); g.fill();
+  },
+  crownofshards(g, col) { // Orune: a broad faceted head under a crown of upright shards
+    g.fillStyle = col;
+    g.beginPath(); g.moveTo(10, 64); g.lineTo(24, 50); g.lineTo(40, 50); g.lineTo(54, 64); g.fill();
+    g.beginPath(); g.moveTo(32, 18); g.lineTo(47, 30); g.lineTo(42, 50); g.lineTo(22, 50); g.lineTo(17, 30); g.closePath(); g.fill(); // head
+    for (const [x, h, w] of [[19, 13, 4], [25, 18, 4], [32, 22, 5], [39, 18, 4], [45, 13, 4]]) { // the crown
+      g.beginPath(); g.moveTo(x - w, 26); g.lineTo(x, 26 - h); g.lineTo(x + w, 26); g.closePath(); g.fill();
+    }
+    g.strokeStyle = '#ffffff55'; g.lineWidth = 1;
+    g.beginPath(); g.moveTo(17, 30); g.lineTo(47, 30); g.moveTo(32, 18); g.lineTo(32, 50); g.moveTo(22, 50); g.lineTo(32, 38); g.lineTo(42, 50); g.stroke();
+  },
   none(g, col) {
     g.fillStyle = col;
     g.beginPath(); g.ellipse(32, 64, 22, 14, 0, Math.PI, 0); g.fill();
     g.beginPath(); g.ellipse(32, 34, 11, 13, 0, 0, Math.PI * 2); g.fill();
   },
 };
-const SIL_KEY = { helmet: 'helmet', 'flight cap': 'flightcap', collar: 'collar', "officer's cap": 'officerscap', tendrils: 'tendrils', 'crystal head': 'crystalhead' };
+const SIL_KEY = {
+  helmet: 'helmet', 'flight cap': 'flightcap', collar: 'collar', "officer's cap": 'officerscap', tendrils: 'tendrils', 'crystal head': 'crystalhead',
+  'high collar': 'highcollar', spectacles: 'spectacles', 'small tendrils': 'smalltendrils', 'crown of shards': 'crownofshards',
+};
 
 // ---------------------------------------------------------------- glyphs (drawn in a 14 x 14 box at the origin)
 
@@ -108,13 +160,22 @@ const GLYPH = {
   chevron(g) { g.lineWidth = 2.5; for (const y of [4, 9]) { g.beginPath(); g.moveTo(2, y + 3); g.lineTo(7, y); g.lineTo(12, y + 3); g.stroke(); } },
   maw(g) { g.beginPath(); g.ellipse(7, 7, 6, 4, 0, 0, Math.PI * 2); g.fill(); g.fillStyle = '#1a0c02'; for (let i = 0; i < 4; i++) { g.beginPath(); g.moveTo(3 + i * 2.6, 4); g.lineTo(4.3 + i * 2.6, 8); g.lineTo(5.6 + i * 2.6, 4); g.fill(); } },
   facet(g) { g.beginPath(); g.moveTo(7, 0); g.lineTo(13, 5); g.lineTo(10, 13); g.lineTo(4, 13); g.lineTo(1, 5); g.closePath(); g.fill(); g.strokeStyle = '#0006'; g.lineWidth = 1; g.beginPath(); g.moveTo(7, 0); g.lineTo(7, 13); g.stroke(); },
+  // Chapter 2 (2.3): Brask's keystone, Mott's plumb bob, Burl's seed, Orune's many facets
+  keystone(g) { g.beginPath(); g.moveTo(2, 2); g.lineTo(12, 2); g.lineTo(10, 12); g.lineTo(4, 12); g.closePath(); g.fill(); g.strokeStyle = '#0007'; g.lineWidth = 1; g.beginPath(); g.moveTo(3, 6); g.lineTo(11, 6); g.stroke(); },
+  plumb(g) { g.lineWidth = 1.2; g.beginPath(); g.moveTo(7, 0); g.lineTo(7, 5); g.stroke(); g.beginPath(); g.moveTo(3, 6); g.lineTo(11, 6); g.lineTo(7, 13); g.closePath(); g.fill(); },
+  seed(g) { g.beginPath(); g.ellipse(7, 9, 4, 4.5, 0, 0, Math.PI * 2); g.fill(); g.lineWidth = 1.4; g.beginPath(); g.moveTo(7, 5); g.quadraticCurveTo(7, 1, 11, 1); g.stroke(); g.beginPath(); g.moveTo(7, 4); g.quadraticCurveTo(5, 1, 2, 2); g.stroke(); },
+  facets(g) {
+    g.beginPath(); g.moveTo(7, 0); g.lineTo(10, 4); g.lineTo(7, 7); g.lineTo(4, 4); g.closePath(); g.fill();
+    g.beginPath(); g.moveTo(3, 6); g.lineTo(6, 9); g.lineTo(3, 13); g.lineTo(0, 9); g.closePath(); g.fill();
+    g.beginPath(); g.moveTo(11, 6); g.lineTo(14, 9); g.lineTo(11, 13); g.lineTo(8, 9); g.closePath(); g.fill();
+  },
 };
 
 /** A speaker portrait canvas (cached). */
 export function portrait(id, size = 64) {
   const key = `p:${id}:${size}`;
   if (cache.has(key)) return cache.get(key);
-  const sp = SPEAKERS[id] || { color: '#8a96a3', silhouette: '', glyph: '' };
+  const sp = speakerOf(id) || { color: '#8a96a3', silhouette: '', glyph: '' };
   const c = canvas(size);
   const g = c.getContext('2d');
   const k = size / 64;
@@ -133,7 +194,7 @@ export function portrait(id, size = 64) {
   // silhouette: a lit figure in a darker tone of the speaker's colour (drawn apart, so the light only falls on it)
   const fig = canvas(64);
   const f = fig.getContext('2d');
-  (SIL[SIL_KEY[sp.silhouette]] || SIL.none)(f, shade(col, 0.62));
+  (SIL[SIL_KEY[sp.silhouette]] || SIL.none)(f, sp.figure || shade(col, 0.62)); // `figure`: a set tone (Brask's dark coat on a pale plate)
   f.globalCompositeOperation = 'source-atop';
   const lit = f.createLinearGradient(0, 8, 0, 64);
   lit.addColorStop(0, '#ffffff38');
@@ -165,7 +226,7 @@ export function portrait(id, size = 64) {
   g.setLineDash([]);
   rr(g, 4, 4, 56, 56, 7);
   g.lineWidth = 1;
-  g.strokeStyle = '#00000088';
+  g.strokeStyle = sp.rim || '#00000088'; // a second colour on the inner edge (Brask's gold rim, 2.3)
   g.stroke();
   // glyph badge, bottom right
   g.fillStyle = '#06090dd8';

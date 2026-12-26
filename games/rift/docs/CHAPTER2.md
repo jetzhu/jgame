@@ -1477,6 +1477,7 @@ rift.campaign2.v1 = { v: 1, chapter: 2, seed, level, phase, turn,
 | `campaign2-battles` (smoke) | `createGame` on every Chapter 2 battle; step about 1,200 ticks with Easy, Normal and Hard enemy seats, catching AI exceptions (an exception in `aiThink` freezes clients, ADV 7.1); goal state is integer-only (the determinism walker) |
 | `campaign2-teaching` | One new strategic idea per turn and one new battle thing per battle (6.4) on every policy route; latest turns met; no finale with more than one unseen tag; every tag's tip exists |
 | `campaign2-story` | Length limits; every speaker exists; every beat, briefing and debrief has text for every legacy value it reads; Burl says "i" until `three` and "we" only in the Measure lines; Burl never says "the old one"; Orune is never "she"; every speaker pair that can share a channel differs by at least 0.09 in OKLab |
+| `tutorial-proving` (C3) | `createTutorial` with no table, `{ restore }`, `KETTLE` and `(STEPS, TEXT)` all run Kettle Yard; the Proving's table has text for every step; a bot plays the Proving in order with the mouse and with the touch two-step cast (place, confirm), the scripted wave goes out once, the run is deterministic; failsafes |
 | `campaign2-store` | Both chapters in progress at once; resetting one keeps the other; Continue picks the right chapter and battle key; the legacy backfill happens once; unknown profile fields kept |
 | `resume` | A Chapter 2 battle with a goal, tags and *Patience* resumes to the same hash and the same tagged hp |
 | Simulation | `goal.test.js` (each goal kind, seat-hub refs, `game.over`/`winner`, integer-only, order independence, the determinism walker); `applyKit` roster, clamp, `{ hp, energy, tag, at }` and no merging of tagged entries; scripted `cast` and `mode`; the Governor accepted only from a kit; **AI roster respect** (a seat never trains outside its roster in a 20-minute game); **Easy pre-placed casters apply their statuses**; Classic hashes unchanged |
@@ -1706,6 +1707,75 @@ Ship it as one release after C7 passes. Until then, the chapter card can say "Co
     played `measure` run ends in the Well after a lost Walk; Easy's Last Draw never meets its held casters; the C4 star
     map must compute `mapIntel` and `workshopRows` once per state change.
 
+- **C3 done (2026-12-26).** Chapter 2's words and its battle shell, still invisible to players (C4 adds the chapter
+  select). Files and rules:
+  - **Text** (`src/campaign/ch2/story.js`, the only home of Chapter 2's player text): every `[C3]` placeholder is
+    real text: the opening and act cards, the recap for a player without Chapter 1 (three panels, `RECAP_C1`), the
+    canon picker (`CANON_TEXT`, `PICKER2`), the five-line recap of a recorded Chapter 1 (`recapLines`), the
+    consequence lines, every report and debrief beat with its legacy variants, card and status lines, requests,
+    newcomer sentences, disabled-button reasons, the Workshop's item lines, the Hearing, the decision, the three
+    endings, the epilogue panels (with Old Marrow's echo for each pair of endings), the Chapter 3 hook,
+    commendations, an authored briefing and debrief for every battle (a defence by its enemy faction), the line banks
+    (`BANKS2`), a standard script, a radio line for each enemy mechanic, each battle's own script (`scriptFor2`) and
+    the Proving's tutorial text. Hale's title follows Chapter 1's ending (`speakersFor`). A line that depends on the
+    history is a variant entry `{ by, <value>: lines, extra }` read through `linesOf(entry, ctxOf2(state))`;
+    `DOMAINS` lists the values each key can take, and `campaign2-story` checks that every variant has them all.
+  - **Tips** (`src/campaign/ch2/tips.js`): ADVANCED 9.3's eight plus one per battle tag of 6.3 (`TIPS2`, touch words
+    where they differ), on Chapter 1's tip engine (`createTips` now takes a table, an order and a `due` function;
+    Chapter 1 passes none and behaves as before) with Chapter 1's general tips kept. `deepContext` reads your Deep
+    units, enemy shell markers, the goal tags and the mechanics met.
+  - **Director** (`src/campaign/director.js`): the kinds `met` (an enemy mechanic first met, from `eventTags`),
+    `goalLeft`, `goalTime`, `tagHp` and `tagLost` (Patience), read from the sim's state, so a resumed battle sees the
+    same. The director tracks the mechanics met in a Deep Tier battle and exposes them (`met`) to the tips. Chapter 1's
+    scripts use none of these kinds.
+  - **Battle shell** (`src/campaign/shell.js`): the active chapter's speakers, line banks and tip engine.
+    `play.js`, `comms.js`, `portraits.js` and the campaign's tip setup read it; Chapter 1's shell is the default, and
+    a battle whose `scenario.client.chapter` is 2 gets Chapter 2's. Four new procedural portraits (Brask's high collar
+    and keystone with a gold rim and a set dark figure, Mott's spectacles and plumb bob, Burl's small tendrils and
+    seed, Orune's crown of shards and facets), cached like the others.
+  - **Tutorial** (`src/campaign/tutorial.js`, `src/client/tutorial-ui.js`): `createTutorial(table, { restore })`
+    and `createTutorial(STEPS, TEXT)`; Kettle Yard's table (`KETTLE`: steps, text, home, nest, win and debrief steps,
+    debrief, failsafes, touch micro-actions, no-nudge steps) is the default, so `createTutorial()` and
+    `createTutorial({ restore })` run exactly as before. The Proving (`src/campaign/ch2/proving.js`, 7 steps on the
+    `buildBattle(state, { op: 'proving' })` battle): select a Fitter, arm Brace (Q, or the card's Brace on touch),
+    aim it at the Walkers as a scripted wave of three Spitters comes (on touch the two-step cast of ADVANCED 8.3:
+    place the ring, tap inside it), watch the weld, finish the brood; failsafes for energy, lost Fitters and a broken
+    army. The panel moves off the cast mode bar (the table's `avoid`). Until C4 launches it, `#debug`'s
+    `window.__rift.proving(canon)` plays it in the real client with its briefing and `scriptFor2` radio.
+  - **Teaching order** (6.4, `ch2/rules.js` `reportFor`): one new strategic idea per turn, enforced. The ideas
+    (`IDEAS`) are the wheel, Workshop, requests, the Draw, the voices, the Detachment's orders, *Patience*, Recon,
+    Compacts and the Hearing; each is marked `idea_<id>` when its beat or card plays, and the report returns the ideas
+    it introduced. Event ideas (the first Compact offer, the Act III card, *Patience*'s beat, the Draw) take their
+    turn when they happen; a fixed idea that meets one waits for the next free report. A voice's first request comes
+    with that voice's card (as Mott's call does), so it is one idea. Quiet requests and the Detachment's orders wait
+    for a report with no other idea (the orders never later than turn 10: `RULES.ideaBy`). Strikes are taught by the
+    `ring` beat; a newcomer's extra sentences (3.3) are reminders of Chapter 1's ideas, not new ones.
+  - **12.3 #37 (b) built**: the Charter road meets its threats before the finale: Shardmere's battle places two
+    Carillons beside its Heliostats (Bells, `map.js` `BATTLES.shardmere`), and a hungry Thornkin strike camp
+    fields Sowers from Draw 1 (Brambles in Thornkin defences: `STRIKE_CAMP.thorn.hunger1` one Sower,
+    `hunger2` two Grafters and a Sower, the same cost as before). The policies' `more` lists (systems they take
+    while they wait for Act III, now also on the way to a finale) add Fathom Weir and Mirror Flats for `charter`,
+    Shardmere for `charter_breaking`, and the Line's other relays for `rush` and `drifter`; a policy signs a Compact
+    only after taking its route's open systems of that power, and the Detachment never takes a route system. Teaching numbers (`campaignsim2 policy
+    all --forced --seeds 1,2,3`, every canon; the finale's own goal not counted): **no route reaches a finale with
+    more than one leftover tag** on any level. Standard: conqueror 0 (9 of 9), charter 0 (3) or 1 (6: Brambles),
+    charter_breaking 0 (6) or 1 (3: Bells), drifter 0 (3) or 1 (6: Brambles), breaking 1 (Shells), measure 1
+    (*Patience*), rush 1 (Shells); Easy and Hard close to it (Easy: breaking 0 in 9 of 9; Hard: charter_breaking 1 in 6 of 9, drifter 1 in 9 of 9;
+    `BALANCE.md` 22). Before C3: charter 3, drifter 4,
+    rush 2, measure 1-2. The P0 card of `shardmere` is now them 4575 (was 4025) and `defend` shows New Brambles
+    (`campaign2-setup`, `BALANCE.md` 22).
+  - **Tests** (11.5): `campaign2-story`, `campaign2-teaching`, `tutorial-proving` (createTutorial with both tables,
+    the Proving played by a bot with the mouse and with the touch cast), and new `director` cases; two e2e steps play
+    the Proving's first four steps in headless Chrome by keyboard and mouse and by touch on a phone (through the
+    debug hook); the existing tutorial tests and e2e steps pass unchanged.
+  - **Gates** (`TEST_PLAN.md` "Chapter 2 C3"): no file under `src/sim` changed (sim version `fc5aa060c055` as at
+    `a7a9347`); Classic `aimatch --hash`, the 26 Chapter 1 battles, `campaignsim odds` and the computer-only Deep
+    Tier games byte-identical to `a7a9347`; the Chapter 1 golden test unchanged; `npm test` all pass; the e2e
+    tutorial, campaign and cast steps pass (mouse and touch).
+  - **Left for C4** (`BACKLOG.md`): Chapter 2's screens (recap, picker, Hearing card, Workshop and Endings sheets)
+    show this text; launching a Chapter 2 battle must pass `client.chapter: 2`, the briefing from `briefingFor2`,
+    `scriptFor2`'s entries and a TutorialUI with `table: PROVING` (as the debug hook does).
+
 ---
 
 ## 12. Risks and decisions
@@ -1788,12 +1858,12 @@ open questions.
 ### 12.3 Open after C2 (for the lead)
 
 The headless campaign (C2, `BALANCE.md` 21) found these. The C2 review fixes (11.6) built the recommended option of
-#36 and #38 and option (a) of #37; the rest of #37 stays open for the lead before C7.
+#36 and #38 and option (a) of #37; the lead decided the rest of #37 as option (b), built in C3 (11.6).
 
 | # | Question | Options | Recommended |
 |---|---|---|---|
 | 36 | **When may a finale be fought?** Act III starts at two Line relays held, and the Hearing and the finale come with it. `cullet`, `gall`, `chalk` reaches that by turn 3: `rush` won Storm the Crown on turn 4 of a played Standard campaign; `drifter` held The Last Draw on turn 5. 7.2 plans finales for turn 11 or later | (a) numbers only, in C7 (finale strength, the act's AI tier); (b) Act III needs two Line relays **and** the end of turn 8 (the Hearing waits); (c) the finale needs a third relay or Charter Slips | **(b)**, then tune with C7. It keeps 2.4's "acts follow how far you are" for Acts I-II, keeps every road, and gives the teaching order (6.4) its turns. (a) alone cannot stop a turn-4 finale that the stand-in already wins. **Built in the C2 review fixes** (`RULES.act3From` 8; The Last Draw also needs Act III): no finale before turn 9 |
-| 37 | **Teaching at the finales.** 6.3's teaching test fails a route that reaches a finale with more than one unseen tag. With forced wins the Charter road reaches The Last Draw with 4-6 unseen (`survive` plus Bells, Brambles, Burrs, sometimes Seared); the Mutiny roads with 1-3 | (a) count `survive` as the finale's own and allow one more; (b) move enemy threats onto the Charter road's battles (Brambles in Thornkin defences, Bells at Shardmere); (c) both | **(c)** after #36: a later finale already leaves fewer leftovers. **(a) built in the C2 review fixes** (`campaignsim2` reports `leftover` without the finale's own goal; policies fight while they wait for Act III). Leftovers then (forced wins): conqueror 0, breaking 1, charter_breaking 1, measure 1-2, rush 2, charter 3, drifter 4. **Still open:** (b), or a later Act III: a road of eight battles before turn 9 cannot meet 13 tags one at a time |
+| 37 | **Teaching at the finales.** 6.3's teaching test fails a route that reaches a finale with more than one unseen tag. With forced wins the Charter road reaches The Last Draw with 4-6 unseen (`survive` plus Bells, Brambles, Burrs, sometimes Seared); the Mutiny roads with 1-3 | (a) count `survive` as the finale's own and allow one more; (b) move enemy threats onto the Charter road's battles (Brambles in Thornkin defences, Bells at Shardmere); (c) both | **(c)** after #36: a later finale already leaves fewer leftovers. **(a) built in the C2 review fixes** (`campaignsim2` reports `leftover` without the finale's own goal; policies fight while they wait for Act III). Leftovers then (forced wins): conqueror 0, breaking 1, charter_breaking 1, measure 1-2, rush 2, charter 3, drifter 4. **(b) decided by the lead and built in C3**: Bells at Shardmere, Brambles in hungry Thornkin strike camps, and the Charter policies fight the Line's other relays while they wait. Leftovers now (forced wins, every canon, seeds 1-3, every level): at most 1 on every route (`campaign2-teaching`) |
 | 38 | **4.4's cut point "Holding Gall Barrow cuts Cullet Pit off from the Rootlands"** does not hold on 4.3's lanes: Cullet Pit links Quillfen, which links Spindlewood and Amberdeep | (a) fix the sentence (only Quillfen and Gall Barrow together cut Cullet Pit off); (b) drop the Quillfen-Spindlewood lane | **(a)**, a text fix. **Done** (4.4) |
 
 ---

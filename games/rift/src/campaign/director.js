@@ -31,7 +31,15 @@
 // were already shown do not play again, and the lines not yet shown (story and tip lines waiting, plus the radio line
 // on show: pause freezes it, so it is shown again in full) come back queued, so a story line is never lost. Waiting
 // event lines are not saved (they may be dropped anyway).
+//
+// Chapter 2's trigger kinds (docs/CHAPTER2.md 6.3, 11.6 C3), read from the sim's own state, so a resumed battle sees
+// the same: met { tag } (an enemy mechanic met in this battle: sim/goal.js eventTags over the events passed to
+// update), goalLeft { n } (the goal's targets left are n or fewer, after at least one fell), goalTime { sec } (a
+// survive goal has sec seconds or fewer left), tagHp { tag, pct } (a tagged group of the commander, e.g. Patience,
+// below pct % of its health) and tagLost { tag } (one of them destroyed). Chapter 1's scripts use none of them, so
+// its battles run exactly as before.
 import { TYPES } from '../sim/data.js';
+import { eventTags, goalState, taggedHp } from '../sim/goal.js';
 
 export const TPS = 20;
 export const EVENT_MAX = 3;
@@ -66,6 +74,8 @@ export function createDirector({ script = [], seat = 0, seed = 0, banks = {}, co
   const seenIds = new Map(); // sighted entry id -> Set of entity ids already announced
   const counts = { built: {}, trained: {}, hubDown: new Map() }; // event counters for the commander
   let maxEnemy = -1; // the most finished enemy structures seen at once (structuresLeft only fires after a drop)
+  const met = new Set(); // Chapter 2: the enemy mechanics met in this battle (met)
+  const usesMet = entries.some((e) => e.when.k === 'met');
   const queue = []; // radio lines waiting: { line, at }
   const tipq = [];
   let showing = null; // { line, until }
@@ -165,6 +175,21 @@ export function createDirector({ script = [], seat = 0, seed = 0, banks = {}, co
         for (const p of g.players) if (enemies.has(p.seat) && !p.alive) return true;
         return false;
       }
+      case 'met': return met.has(w.tag);
+      case 'goalLeft': {
+        const gs = g.goal ? goalState(g) : null;
+        return !!gs && gs.targets > 0 && gs.targetsLeft < gs.targets && gs.targetsLeft <= (w.n | 0);
+      }
+      case 'goalTime': {
+        const gs = g.goal ? goalState(g) : null;
+        return !!gs && gs.k === 'survive' && !gs.done && gs.at > 0 && gs.left <= (w.sec | 0) * TPS;
+      }
+      case 'tagHp': case 'tagLost': {
+        if (!g.tags || !g.tags[w.tag]) return false;
+        const t = taggedHp(g)[w.tag];
+        if (!t || !t.n) return false;
+        return w.k === 'tagLost' ? t.alive < t.n : t.alive > 0 && t.pct < (w.pct ?? 50);
+      }
       default: return false;
     }
   }
@@ -218,6 +243,8 @@ export function createDirector({ script = [], seat = 0, seed = 0, banks = {}, co
   }
 
   return {
+    /** Chapter 2: the enemy mechanics met so far in this battle (a Deep Tier battle or a script with `met`) */
+    get met() { return met; },
     get comms() { return mode; },
     setComms(m) { mode = m; },
     /** The touch story card's minimum time (TOUCH_STORY_MS on touch, 0 with the mouse), from the next line on. */
@@ -263,6 +290,7 @@ export function createDirector({ script = [], seat = 0, seed = 0, banks = {}, co
       const out = { lines: [], cmds: [], log: sayLog.splice(0) };
       if (!game) return out;
       const enemies = enemySeats(game);
+      if ((usesMet || game.tech === 'deep') && events && events.length) eventTags(game, events, seat, met);
       for (const ev of events || []) {
         if ((ev.k === 'built' || ev.k === 'trained') && ev.owner === seat) counts[ev.k][ev.t] = (counts[ev.k][ev.t] || 0) + 1;
         else if (ev.k === 'death' && ev.building && TYPES[ev.t] && TYPES[ev.t].tags.includes('hub')) counts.hubDown.set(ev.owner, (counts.hubDown.get(ev.owner) || 0) + 1);

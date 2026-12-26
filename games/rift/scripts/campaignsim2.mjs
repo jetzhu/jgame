@@ -121,13 +121,13 @@ export function rowBattle(row, { level = 'standard', seed = 1 } = {}) {
 // more: systems a policy takes, in order, once its route is done and while its finale is not open yet (Act III waits
 // for the end of turn 8, 12.3 #36): a player with turns to wait fights rather than standing by
 export const POLICIES2 = {
-  charter: { route: ['plumb', 'cullet', 'gall', 'chalk', 'quill', 'hush'], more: ['fathom', 'mirror'], relay: 'light', hearing: 'swear', ledger: 'hand', compacts: [], ending: 'well', late: 14 },
+  charter: { route: ['plumb', 'cullet', 'gall', 'chalk', 'quill', 'hush'], more: ['fathom', 'mirror', 'shardmere'], relay: 'light', hearing: 'swear', ledger: 'hand', compacts: [], ending: 'well', late: 14 },
   measure: { route: ['plumb', 'cullet', 'quill', 'hush', 'spindle', 'gall', 'chalk', 'fathom', 'mirror'], relay: 'dark', hearing: 'refuse', ledger: 'hand', compacts: ['burl', 'orune'], ending: 'measure', late: 16, walk: true, wait: { gall: 'burl', fathom: 'burl', chalk: 'orune', mirror: 'orune', spindle: 'burl' } },
   breaking: { route: ['plumb', 'cullet', 'gall', 'chalk', 'ladder', 'fathom', 'mirror'], relay: 'dark', hearing: 'refuse', ledger: 'keep', compacts: [], ending: 'breaking', late: 16 },
-  charter_breaking: { route: ['plumb', 'cullet', 'gall', 'chalk', 'quill', 'hush', 'fathom', 'mirror'], relay: 'proof', hearing: 'swear', ledger: 'auto', compacts: [], ending: 'breaking', late: 16 },
+  charter_breaking: { route: ['plumb', 'cullet', 'gall', 'chalk', 'quill', 'hush', 'fathom', 'mirror'], more: ['shardmere'], relay: 'proof', hearing: 'swear', ledger: 'auto', compacts: [], ending: 'breaking', late: 16 },
   conqueror: { route: ['plumb', 'cullet', 'quill', 'gall', 'chalk', 'hush', 'spindle', 'ladder', 'fathom', 'mirror', 'shardmere', 'amberdeep', 'firstlight', 'charter'], relay: 'light', hearing: 'refuse', ledger: 'hand', compacts: [], ending: 'breaking', late: 18 },
-  rush: { route: ['cullet', 'gall', 'chalk'], more: ['plumb', 'quill', 'hush', 'fathom', 'mirror'], relay: 'dark', hearing: 'refuse', ledger: 'hand', compacts: [], ending: 'well', late: 0 },
-  drifter: { route: ['plumb', 'cullet', 'gall', 'chalk'], more: ['quill', 'hush'], relay: 'dark', hearing: 'plead', ledger: 'keep', compacts: [], ending: 'well', late: 12, buy: false },
+  rush: { route: ['cullet', 'gall', 'chalk'], more: ['plumb', 'quill', 'hush', 'fathom', 'mirror', 'shardmere'], relay: 'dark', hearing: 'refuse', ledger: 'hand', compacts: [], ending: 'well', late: 0 },
+  drifter: { route: ['plumb', 'cullet', 'gall', 'chalk'], more: ['quill', 'hush', 'shardmere', 'mirror', 'fathom'], relay: 'dark', hearing: 'plead', ledger: 'keep', compacts: [], ending: 'well', late: 12, buy: false },
 };
 const BUY = ['jackrigs', 'crane', 'weapons', 'armor', 'slips', 'crews', 'barrels', 'fuses', 'anchors', 'burners', 'forward'];
 
@@ -152,14 +152,20 @@ export function policyFree(state, pol) {
   let s = state;
   const tryFree = (a) => { try { s = applyFree(s, a).state; return true; } catch { return false; } };
   s = hearingTurn(s, pol);
-  for (const who of pol.compacts) if (!compactBlocked(s, who)) tryFree({ a: 'compact', who });
+  // a Compact closes assaults on that people's systems: take the route's open systems of theirs first (the relays to
+  // dark), then sign
+  const ops0 = legalOps(s);
+  const takeFirst = (pw) => pol.route.some((id) => s.sys[id].owner === pw && !(pol.wait && pol.wait[id] && !s.voices[pol.wait[id]].spoke)
+    && ops0.some((o) => o.sys === id && o.op === 'assault'));
+  for (const who of pol.compacts) if (!compactBlocked(s, who) && !takeFirst(who === 'burl' ? 'T' : 'L')) tryFree({ a: 'compact', who });
   if (pol.buy !== false) for (const it of BUY) if (!buyBlocked(s, it)) { tryFree({ a: 'buy', item: it }); break; }
   if (s.patience.have && s.patience.hull < 50 && s.patience.dock === 0 && s.cores > 3) tryFree({ a: 'refit' });
   const tgt = pol.route.find((id) => s.sys[id].owner !== 'P');
   if (tgt && !reconBlocked(s, tgt)) tryFree({ a: 'recon', sys: tgt });
   if (s.turn >= RULES.detachFrom && s.detachment.have) {
     for (const id of SYSTEM_IDS) {
-      if (s.sys[id].owner === 'P' || LINE.includes(id)) continue;
+      // the Detachment takes systems the policy does not mean to fight itself (a route system may wait for a voice)
+      if (s.sys[id].owner === 'P' || LINE.includes(id) || pol.route.includes(id)) continue;
       const out = detachOutcome(s, 'take', id);
       if (!out.blocked) { tryFree({ a: 'detach', order: 'take', sys: id }); break; }
     }
@@ -195,7 +201,7 @@ export function policyTurn2(state, pol, marksOf = null) {
     || (pol.relay === 'proof' && LINE.includes(id) && s.board === 'board' && s.favour < 2);
   const open = (id) => s.sys[id].owner !== 'P' && !waits(id) && ops2.some((o) => o.sys === id && (o.op === 'assault' || o.op === 'relieve' || o.op === 'walk'));
   let target = pol.route.find(open);
-  if (!target && !fin) target = (pol.more || []).find(open);
+  if (!target) target = (pol.more || []).find(open);
   if (fin && (finaleReady(s, pol) && (!target || s.turn >= pol.late))) return { state: s, op: toggles(fin, 4), why: 'finale' };
   const falling = s.pending.strikes.filter((k) => !k.done && s.sys[k.tgt].owner === 'P' && strikeOutcome(s, k) === 'fall');
   if (falling.length) {
@@ -213,26 +219,29 @@ export function policyTurn2(state, pol, marksOf = null) {
   return { state: s, op: fort ? { op: 'fortify', sys: fort.sys } : { op: 'standby' }, why: 'idle' };
 }
 
-/** the choices of a debrief: relay, Ledger, refit */
-function debrief(s, pol) {
+/** the choices of a debrief: relay, Ledger, refit (their events go to `events` when given) */
+function debrief(s, pol, events = null) {
+  const free = (a) => { const r = applyFree(s, a); if (events) events.push(...r.events); return r.state; };
   if (s.flags.relayPending) {
     const c = pol.relay === 'proof' ? (s.board !== 'board' || s.favour >= 2 ? 'dark' : 'light') : pol.relay;
-    s = applyFree(s, { a: 'relay', choice: c }).state;
+    s = free({ a: 'relay', choice: c });
   }
-  if (s.flags.ledgerPending) s = applyFree(s, { a: 'ledger', choice: pol.ledger === 'auto' ? (s.favour >= 2 ? 'keep' : 'hand') : pol.ledger }).state;
+  if (s.flags.ledgerPending) s = free({ a: 'ledger', choice: pol.ledger === 'auto' ? (s.favour >= 2 ? 'keep' : 'hand') : pol.ledger });
   if (s.flags.refitPending) {
     const pick = ['flak', 'crane', 'magazine'].find((r) => !s.patience.refits.includes(r));
-    s = applyFree(s, { a: 'refitPick', choice: pick }).state;
+    s = free({ a: 'refitPick', choice: pick });
   }
   return hearingTurn(s, pol);
 }
 
 /**
  * Play one whole Chapter 2 campaign. `decide(setup, card, ctx)` returns a battle payload (forced mode passes one that
- * always wins; it gets (setup, card)). onState(state) receives the final state. Returns { policy, canon, seed, finished,
- * turns, ending, log, final }.
+ * always wins; it gets (setup, card)). onState(state) receives the final state; onTurn(state, report) each turn's
+ * report; onStep(kind, state, data) every step for the teaching test: 'orders' (state after the free actions, data
+ * { op }), 'battle' (data { card, result, setup }), 'debrief' (data { beats, events }: the result's and the debrief choices'),
+ * 'enemy' (data { events }). Returns { policy, canon, seed, finished, turns, ending, log, final }.
  */
-export function playCampaign2(name, seed, { canon = 'watch', level = 'standard', turns = 24, decide = null, legacy = null, onState = null, onTurn = null } = {}) {
+export function playCampaign2(name, seed, { canon = 'watch', level = 'standard', turns = 24, decide = null, legacy = null, onState = null, onTurn = null, onStep = null } = {}) {
   const pol = POLICIES2[name];
   if (!pol) throw new Error(`unknown policy ${name}`);
   const L = legacy || canonLegacy(canon, { level, seed });
@@ -255,6 +264,7 @@ export function playCampaign2(name, seed, { canon = 'watch', level = 'standard',
     const was = { done: s.workshop.done.slice(), up: { ...s.up } };
     const t = policyTurn2(s, pol);
     s = t.state;
+    if (onStep) onStep('orders', s, { op: t.op });
     if (!firstBuy.length) {
       const item = s.workshop.done.find((id) => !was.done.includes(id)) || (s.up.w > was.up.w ? 'weapons' : s.up.a > was.up.a ? 'armor' : null);
       if (item) firstBuy.push(item);
@@ -272,9 +282,12 @@ export function playCampaign2(name, seed, { canon = 'watch', level = 'standard',
         entry.unseen = L2.card.offered.slice();
         entry.leftover = entry.unseen.filter((t) => t !== (L2.card.kind === 'hold' ? 'survive' : 'destroy'));
       }
+      if (onStep) onStep('battle', s, { card: L2.card, result: r, setup: L2.setup });
       const ar = applyResult(s, r);
-      s = debrief(ar.state, pol);
+      const dev = ar.events.slice();
+      s = debrief(ar.state, pol, dev);
       entry.beats = ar.beats;
+      if (onStep) onStep('debrief', s, { beats: ar.beats, events: dev });
     }
     log.push(entry);
     if (s.phase === 'decision') {
@@ -285,6 +298,7 @@ export function playCampaign2(name, seed, { canon = 'watch', level = 'standard',
     const e = enemyPhase(s);
     s = e.state;
     prev = e.events;
+    if (onStep) onStep('enemy', s, { events: prev });
     for (const ev of prev) if (ev.k === 'strike' && ev.outcome === 'fallen') log.push({ turn: s.turn - 1, lost: ev.tgt, power: ev.power });
   }
   const finished = s.phase === 'done';

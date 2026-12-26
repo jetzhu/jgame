@@ -234,7 +234,7 @@ export const BATTLES = {
   fathom: { pre: ['t_pit', 't_taproot'] },
   mirror: { goal: 'destroy', targets: { pre: [['l_lens', 2]] }, pre: [], deep: [['l_carillon', 2, 5]], lesson: 'bells' },
   spindle: { walk: true },
-  shardmere: { pre: ['l_resonator', 'l_lens'], deep: [['l_helio', 2, 10]] },
+  shardmere: { pre: ['l_resonator', 'l_lens'], deep: [['l_helio', 2, 10], ['l_carillon', 2, 6]] },
   ladder: { goal: 'destroy', targets: { pre: [['f_supply', 2]] }, deep: [['f_fitter', 2, 5], ['f_outrig', 2, 6], ['f_breaker', 1, 6]] },
   amberdeep: { goal: 'destroy', targets: { units: [['t_rootmaw', 1, 3]] }, deep: [['t_sower', 2, 5], ['t_grafter', 2, 6]], pinn: 'hard', lesson: 'drain' },
   firstlight: { goal: 'destroy', targets: { units: [['l_lode', 1, 3]] }, pre: ['l_lens'], deep: [['l_helio', 2, 10]], lesson: 'cover' },
@@ -280,7 +280,7 @@ export const ENEMY = {
 
 /** Strike camps (5.10). S is the strike strength; ore = ore[0] + ore[1] * S; flux = ore / 4. */
 export const STRIKE_CAMP = {
-  thorn: { pre: ['t_supply', 't_supply', 't_den'], ore: [100, 150], units: [['t_skitter', 4], ['t_spitter', 2]], hunger1: [['t_grafter', 2]], hunger2: [['t_sower', 2]], level: 'normal', tune: { first: 3600, need: 0, ratio: 0, stage: false } },
+  thorn: { pre: ['t_supply', 't_supply', 't_den'], ore: [100, 150], units: [['t_skitter', 4], ['t_spitter', 2]], hunger1: [['t_sower', 1]], hunger2: [['t_grafter', 2], ['t_sower', 1]], level: 'normal', tune: { first: 3600, need: 0, ratio: 0, stage: false } },
   lumen: { pre: ['l_supply', 'l_sanctum'], ore: [250, 150], units: [['l_warden', 2], ['l_lancer', 1]], draw1: [['l_cantor', 1]], level: 'normal', tune: { first: 4800, need: 0, ratio: 0, stage: false } },
   // the Board's firebase: 4 Riflemen here; its 2 Fitters, 1 Jackrig and (S 2 or more) 2 Breakers are placed by
   // setup.js campDeep with `at`, like the other camps' Deep units

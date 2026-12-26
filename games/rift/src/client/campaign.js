@@ -22,7 +22,9 @@ import { OPENING, PACT, RELAY, UI, LEVEL_TEXT, beatLines, relayChoice, reportLin
 import { LocalSession } from './session.js';
 import { renderBriefing, renderDebrief, lineHTML } from './comms.js';
 import { StarMap, intelCardHTML } from './starmap.js';
-import { createTips, tipShown } from '../campaign/tips.js';
+import { tipShown } from '../campaign/tips.js';
+import { shellOf } from '../campaign/shell.js';
+import { deepContext } from '../campaign/ch2/tips.js';
 import { recordLegacy, touchChapter } from '../campaign/store.js';
 import { esc } from './hud.js';
 import { sfx } from './audio.js';
@@ -279,7 +281,7 @@ export class Campaign {
     // the tips of the first two campaign battles (7.6), once per profile
     if (client.tips) {
       const prof = this.store.loadProfile();
-      b.tips = createTips({ seen: prof.tips, taught: prof.tutorialTips || [] });
+      b.tips = shellOf(client).createTips({ seen: prof.tips, taught: prof.tutorialTips || [] }); // Chapter 1's unless the battle is Chapter 2's
       b.second = ((this.state && this.state.record && this.state.record.battles) | 0) === 1; // the army tip (TOUCH.md 7.4)
       b.tipT = 0;
       b.tipSeen = { idle: new Map(), hp: new Map(), hitAt: -1e9, attack: b.ui.lastAttackMsg };
@@ -303,7 +305,9 @@ export class Campaign {
     if (!b || !b.tips || b.ended || ui !== b.ui || now - b.tipT < 250 || b.session.paused) return;
     b.tipT = now;
     const touch = input.last !== 'mouse';
-    const tip = b.tips.update({ ...tipContext(ui, b.tipSeen, now), touch, second: b.second }, now);
+    const deep = ui.client && ui.client.chapter === 2 // Chapter 2's tips also read its Deep units, markers and mechanics met
+      ? deepContext(ui.game, ui.seat, { met: ui.story && ui.story.met, visible: (x, y) => ui.vision.visibleAt(x, y), goals: ui.client.tags || [] }) : null;
+    const tip = b.tips.update({ ...tipContext(ui, b.tipSeen, now), ...deep, touch, second: b.second }, now);
     if (!tip) return;
     // the words follow the input of the moment the tip shows (TOUCH.md 7.4)
     ui.say({ id: `tip_${tip.id}`, speaker: tip.speaker, text: touch && tip.touch ? tip.touch : tip.text }, 'tip');

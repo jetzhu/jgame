@@ -29,7 +29,7 @@
 //        given); recap: [[speakerId, text]] (story lines of the battle, collapsed); stats: HTML string (the results
 //        table, collapsed behind "Battle statistics").
 //   lineHTML([speakerId, text], size) -> one speaker line (portrait, name in the speaker's colour, text).
-import { SPEAKERS } from '../campaign/story.js';
+import { speakerOf } from '../campaign/shell.js';
 import { portraitURL } from './portraits.js';
 import { esc } from './hud.js';
 
@@ -39,7 +39,7 @@ export const TOUCH_STORY_MS = 12000;
 
 /** Speaker display data, with a neutral fallback. */
 export function speaker(id) {
-  return SPEAKERS[id] || { name: id || '', color: '#9aa4ae' };
+  return speakerOf(id) || { name: id || '', color: '#9aa4ae' };
 }
 
 /** Text with *word* emphasis; Old Marrow (italic speakers) is set in italics by the caller's class. */

@@ -44,6 +44,8 @@ export const RULES = {
   medal: { gold: 13, silver: 16, silverDefeats: 2 },
   camp: { F: 1, cmd: 1, doc: 'garrison' },
   rangeWidth: 500,
+  // 6.4's latest turns for the ideas (campaign2-teaching checks them)
+  ideaBy: { draw: 6, recon: 10, detach: 10 },
 };
 
 /** Report beats in queue order (2.6): at most one per report. */
@@ -58,6 +60,16 @@ export const TEACH = { workshop: 'ring', requests: 'mott_call', strike: 'ring', 
 /** Chapter 1's ideas a newcomer (no recorded Chapter 1, 3.3) gets one extra sentence for, the first time a report uses
  *  them (ch2/story.js TEACH2). */
 export const NEWCOMER_TEACH = ['favour', 'supply', 'garrison', 'strikes', 'reserves'];
+/**
+ * 6.4: one new strategic idea per turn. The report beats that introduce an idea, and the ideas that are events (they
+ * take their turn when they happen; a fixed idea they meet in the same report waits for the next free report). An idea
+ * is marked in seen.beats as `idea_<id>` when its card plays. A voice's first request comes with that voice's card (as
+ * Mott's call does), so it is not a second idea; requests that open without a beat wait for a report with no other
+ * idea. The Detachment's orders wait the same way (from RULES.detachFrom, never later than RULES.ideaBy.detach).
+ */
+export const IDEA_OF = { ring: 'wheel', mott_call: 'requests', draw: 'draw', burl: 'voices', orune: 'voices', patience: 'patience', recon: 'recon' };
+export const EVENT_IDEAS = ['draw', 'patience', 'compacts', 'hearing'];
+export const IDEAS = ['wheel', 'workshop', 'requests', 'draw', 'voices', 'detach', 'patience', 'recon', 'compacts', 'hearing'];
 
 const BATTLE_OPS = ['assault', 'relieve', 'walk', 'defend', 'hold'];
 const ORDER = Object.fromEntries(SYSTEM_IDS.map((id, i) => [id, i]));
@@ -567,7 +579,7 @@ function chooseRelay(s, X, choice, events) {
   const was = s.flags.relayWas && s.flags.relayWas[X];
   const fx = RELAY_FX[X];
   s.sys[X].relay = choice === 'light' ? 'lit' : 'dark';
-  if (!seen(s, 'draw')) { see(s, 'draw'); events.push({ k: 'beat', id: 'draw' }); }
+  if (!seen(s, 'draw')) { see(s, 'draw'); see(s, 'idea_draw'); events.push({ k: 'beat', id: 'draw' }); }
   if (choice === 'light') {
     if (!s.sys[X].litOnce) { s.sys[X].litOnce = true; cores(s, 1, 'light', events); }
     favour(s, +1, 'light', events);
@@ -736,7 +748,7 @@ export function detachOutcome(state, order, id) {
     if (!state.sys[id] || !holds(state, supplied(state), id)) out.blocked = 'where';
     return out;
   }
-  if (state.turn < RULES.detachFrom) { out.blocked = 'early'; return out; }
+  if (state.turn < RULES.detachFrom || (state.flags && state.flags.detachWait)) { out.blocked = 'early'; return out; }
   const s = state.sys[id];
   if (!s || !assailable(state, id) || !inReach(state, supplied(state), id) || id === 'crown') { out.blocked = 'target'; return out; }
   if (LINE.includes(id) || s.F >= 3 || Object.values(CAPITALS).includes(id)) { out.blocked = 'fort'; return out; }
@@ -858,6 +870,7 @@ function acts(s, events, endOfTurn = false) {
   const late = s.turn > RULES.act3From || (endOfTurn && s.turn >= RULES.act3From);
   if (s.flags.act < 3 && ((line >= 2 && late) || (endOfTurn && s.turn >= RULES.act2End))) {
     s.flags.act = 3; s.flags.act3Turn = s.turn; beats.push('act3'); dispatch(s, 3, events); events.push({ k: 'act', act: 3 });
+    if (!endOfTurn) see(s, 'idea_hearing'); // the act card plays in this debrief (at the end of a turn, in the next report)
     if (s.board === 'board') s.flags.hearingDue = true;
   }
   return beats;
@@ -1205,26 +1218,47 @@ function openQuiet(s, events) {
 export function reportFor(state, events = []) {
   if (state.report && state.report.turn === state.turn) {
     const r = state.report;
-    return { state: clone(state), beat: r.beat, status: clone(r.status), more: clone(r.more), opened: clone(r.opened || []), acts: clone(r.acts || []), teach: clone(r.teach || []) };
+    return { state: clone(state), beat: r.beat, status: clone(r.status), more: clone(r.more), opened: clone(r.opened || []), acts: clone(r.acts || []), teach: clone(r.teach || []), ideas: clone(r.ideas || []) };
   }
   const s = clone(state);
   const opened = [];
-  const beat = REPORT_BEATS.find((id) => !seen(s, id) && beatDue(s, id)) || null;
-  if (beat) { see(s, beat); beatEffect(s, beat, opened); }
-  // a beat displaced by the queue still opens its request and lets its voice speak (one idea a turn, 6.4)
-  for (const id of ['burl', 'orune']) if (!s.voices[id].spoke && beatDue(s, id) && s.turn >= (id === 'burl' ? 7 : 9)) { see(s, id); beatEffect(s, id, opened); }
-  openQuiet(s, opened);
-  const lines = statusLines(s, events);
-  const status = lines.slice(0, 2);
-  const more = lines.slice(2);
   // act cards that came at the end of a turn (2.4: Act II at the end of turn 6, Act III at the end of turn 11) play here;
   // an act reached in a battle plays in that debrief
   const acts = (s.flags.actBeats || []).filter((id) => !seen(s, id));
   for (const id of acts) see(s, id);
   s.flags.actBeats = [];
+  // 6.4: the event ideas of this report (the first Compact offer, the Hearing's act card, Patience's beat) go first; a
+  // beat that would bring a fixed idea waits
+  const ideas = [];
+  const known = (idea) => seen(s, `idea_${idea}`);
+  const teachIdea = (idea) => { if (!known(idea)) { see(s, `idea_${idea}`); ideas.push(idea); } };
+  const events0 = [];
+  if (!known('compacts') && ['burl', 'orune'].some((w) => !compactBlocked({ ...s, phase: 'orders' }, w))) events0.push('compacts');
+  if (!known('hearing') && acts.includes('act3')) events0.push('hearing');
+  const joins = !seen(s, 'patience') && beatDue(s, 'patience'); // Patience's beat is an event: it plays first
+  const waits = (id) => (events0.length || joins) && IDEA_OF[id] && !EVENT_IDEAS.includes(IDEA_OF[id]) && !known(IDEA_OF[id]);
+  const beat = joins ? 'patience' : REPORT_BEATS.find((id) => !seen(s, id) && beatDue(s, id) && !waits(id)) || null;
+  if (beat) { see(s, beat); beatEffect(s, beat, opened); if (IDEA_OF[beat]) teachIdea(IDEA_OF[beat]); }
+  for (const e of events0) teachIdea(e);
+  // a beat displaced by the queue still opens its request and lets its voice speak (one idea a turn, 6.4)
+  for (const id of ['burl', 'orune']) if (!s.voices[id].spoke && beatDue(s, id) && s.turn >= (id === 'burl' ? 7 : 9)) { see(s, id); beatEffect(s, id, opened); teachIdea('voices'); }
+  if (opened.length) teachIdea('requests'); // a voice's (or Mott's) request comes with its card
+  if (s.turn >= RULES.workshopFrom) teachIdea('workshop');
+  // requests that open without a beat, and the Detachment's orders, wait for a report with no other idea
+  if (known('requests') || !ideas.length) {
+    const n = opened.length;
+    openQuiet(s, opened);
+    if (opened.length > n) teachIdea('requests');
+  }
+  if (s.detachment.have && s.turn >= RULES.detachFrom && !known('detach')) {
+    if (!ideas.length || s.turn >= RULES.ideaBy.detach) { s.flags.detachWait = false; teachIdea('detach'); } else s.flags.detachWait = true;
+  }
+  const lines = statusLines(s, events);
+  const status = lines.slice(0, 2);
+  const more = lines.slice(2);
   const teach = newcomerTeach(s, events, lines);
-  s.report = { turn: s.turn, beat, status, more, opened, acts, teach };
-  return { state: s, beat, status, more, opened, acts, teach };
+  s.report = { turn: s.turn, beat, status, more, opened, acts, teach, ideas };
+  return { state: s, beat, status, more, opened, acts, teach, ideas };
 }
 
 /**

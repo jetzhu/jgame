@@ -325,3 +325,45 @@ test('setStoryMinMs changes the touch hold from the next line; hold() pauses the
   d.dismiss();
   assert.equal(d.current(t1 + 17001).radio, null);
 });
+
+test('Chapter 2 kinds: met (an enemy mechanic from the events), goalLeft, goalTime, tagHp and tagLost', () => {
+  const g = game();
+  const heart = g.ents.find((e) => e.t === 't_hub'), den = g.ents.find((e) => e.t === 't_den');
+  const rifle = g.ents.find((e) => e.owner === 0 && e.t === 'f_worker');
+  g.goal = { k: 'destroy', team: 0, tids: [heart.id, den.id], gids: [], at: 0 };
+  g.tags = { patience: [rifle.id] };
+  g.tagMax = { patience: [rifle.hp + (rifle.sh || 0)] };
+  const d = createDirector({
+    script: [
+      say('rot', { k: 'met', tag: 'rotted' }, 'event'),
+      say('one', { k: 'goalLeft', n: 1 }),
+      say('none', { k: 'goalLeft', n: 0 }),
+      say('half', { k: 'tagHp', tag: 'patience', pct: 50 }),
+      say('lost', { k: 'tagLost', tag: 'patience' }),
+    ], seat: 0, seed: 3,
+  });
+  assert.deepEqual(drain(d, g, 3000), [], 'nothing yet');
+  // a friendly cast or one of another kind is not met; an enemy Rotsap is
+  let shown = d.update(g, [{ k: 'cast', ab: 'rotsap', owner: 0 }, { k: 'cast', ab: 'brace', owner: 1 }], all, 4000).lines;
+  assert.deepEqual(shown, []);
+  shown = [...d.update(g, [{ k: 'cast', ab: 'rotsap', owner: 1 }], all, 5000).lines, ...drain(d, g, 5000, 5250)];
+  assert.deepEqual(shown.map((l) => l.id), ['rot']);
+  _test.kill(g, den);
+  assert.deepEqual(drain(d, g, 12000, 11000).map((l) => l.id), ['one']);
+  rifle.hp = Math.floor(rifle.hp / 3);
+  assert.deepEqual(drain(d, g, 12000, 24000).map((l) => l.id), ['half']);
+  _test.kill(g, rifle);
+  _test.kill(g, heart);
+  assert.deepEqual(drain(d, g, 30000, 37000).map((l) => l.id).sort(), ['lost', 'none']);
+});
+
+test('goalTime: a survive goal\'s time left; no goal, no line (Chapter 1 battles never fire the new kinds)', () => {
+  const g = game();
+  const d = createDirector({ script: [say('min', { k: 'goalTime', sec: 60 }), say('m', { k: 'met', tag: 'bells' })], seat: 0, seed: 1 });
+  g.tick = 1000 * SEC;
+  assert.deepEqual(drain(d, g, 3000), [], 'no goal');
+  g.goal = { k: 'survive', team: 0, tids: [], gids: [], at: g.tick + 120 * SEC };
+  assert.deepEqual(drain(d, g, 3000, 4000), []);
+  g.tick += 61 * SEC;
+  assert.deepEqual(drain(d, g, 12000, 8000).map((l) => l.id), ['min']);
+});

@@ -4,6 +4,13 @@
 //   STEPS                      the step table of 7.4: title, text, control lines, test, highlights, on-enter actions
 //   createTutorial({ restore }) the controller: update(ctx) about four times a second, cont(), skipStep(), skipAll(),
 //                              view(ctx), save(), result()
+//   createTutorial(table, { restore })   the same controller over another step table (KETTLE is the default; Chapter
+//                              2's Proving passes ch2/proving.js PROVING); createTutorial(STEPS, TEXT) also works and
+//                              takes the rest (home, win step, failsafes) from KETTLE
+//
+// A table: { id, steps, text, home, nest, winStep, debriefStep, debrief, title, objectives, lost(h), failsafes(h, S,
+// act, go, table), touchNow(i, ctx), noNudge: [steps], spot(game, type), avoid: [DOM ids the panel never covers] }. The controller only knows the steps' fields (below), the
+// win step (a step the player reaches by playing; winning earlier skips straight to the debrief) and the debrief step.
 //
 // Step tests are pure functions of a context object (7.3), so a headless bot can drive the whole tutorial:
 //   ctx = { game, sel: [entity], cam: [tx, ty] (centre of the view), view: { x0, y0, x1, y1 } (tiles on screen),
@@ -404,12 +411,72 @@ export const STEPS = [
   },
 ];
 export const STEP_COUNT = STEPS.length;
-/** a step's done tip in the words of the last input */
+/** a step's done tip in the words of the last input (Kettle Yard's text) */
 const doneText = (n, ctx) => { const T = TEXT.steps[n] || {}; return (ctx && ctx.touch && T.doneTouch) || T.done; };
 
 // ---------------------------------------------------------------- the controller
 
-export function createTutorial({ restore = null } = {}) {
+/** Kettle Yard's failsafes (7.5): the loan, new Engineers, the rebuild grant, a lost Habitat or Barracks. */
+function kettleFailsafes(h, S, act, go, T = KETTLE) {
+  const g = h.game, pl = h.pl, t = g.tick;
+  const eng = h.mine('f_worker');
+  // ore only: a pump crew gathers too (flux), and a player whose other Engineers stand idle gets no ore from it
+  const oreJob = (e) => {
+    const o = e.orders && e.orders[0];
+    if (!o) return false;
+    if (o.k === 'return') return e.carryKind === 1;
+    const n = o.k === 'gather' ? g.byId.get(o.target) : null;
+    return !!n && n.t === 'ore';
+  };
+  if (eng.some(oreJob)) S.lastMining = t;
+  // a purchase the player cannot pay for, with nobody mining: the loan
+  const d = T.steps[S.step];
+  const need = d && d.need ? d.need(h) : 0;
+  if (need > 0 && pl.ore < need && t - S.lastMining >= 15 * SEC) {
+    act.cmd({ t: 'grant', seat: 0, ore: need - pl.ore });
+    act.say(TEXT.failsafe.loan, 'story');
+    S.lastMining = t;
+  }
+  // no Engineers at all
+  if (!eng.length && !h.queued('f_worker') && pl.ore < 50 && t - S.lastSpawn >= 10 * SEC) {
+    act.cmd({ t: 'spawn', seat: 0, type: 'f_worker', n: 2, tx: HOME[0], ty: HOME[1] });
+    act.say(TEXT.failsafe.workers, 'story');
+    S.lastSpawn = t;
+  }
+  // from the Defend step on: an army too small to win with, and no ore to train one
+  if (S.step >= 14 && S.step <= WIN_STEP && h.army().length < 3 && pl.ore < 100 && t - S.lastRebuild >= 30 * SEC
+    && !h.placed('f_barracks').some((b) => b.queue && b.queue.length)) {
+    act.cmd({ t: 'grant', seat: 0, ore: 150 });
+    act.say(TEXT.failsafe.rebuild, 'story');
+    S.lastRebuild = t;
+  }
+  // the Habitat or the Barracks lost: their build step again
+  if (S.step > 7 && S.step <= WIN_STEP && !h.placed('f_supply').length) go(7, h);
+  else if (S.step > 9 && S.step <= WIN_STEP && !h.placed('f_barracks').length) go(9, h);
+}
+
+/** Kettle Yard's table (today's tutorial): every number and step exactly as before the table existed. */
+export const KETTLE = Object.freeze({
+  id: 'kettle', steps: STEPS, text: TEXT, home: HOME, nest: NEST, winStep: WIN_STEP, debriefStep: DEBRIEF_STEP, debrief: DEBRIEF_WIN,
+  title: (story.BRIEFINGS && story.BRIEFINGS.kettle && story.BRIEFINGS.kettle.title) || 'Kettle Yard',
+  objectives: (story.BRIEFINGS && story.BRIEFINGS.kettle && story.BRIEFINGS.kettle.objectives) || ['Destroy every enemy structure.'],
+  lost: (h) => !h.placed('f_hub').length || (h.game.over && h.game.winner !== 0),
+  failsafes: kettleFailsafes, touchNow, noNudge: [1, 2], spot,
+});
+
+/** The table of createTutorial's arguments: (opts), (table, opts) or (steps, text, opts). */
+function tableOf(a, b, c) {
+  if (Array.isArray(a)) return [{ ...KETTLE, steps: a, text: b || KETTLE.text }, c || {}];
+  if (a && Array.isArray(a.steps)) return [{ ...KETTLE, ...a }, b || {}];
+  return [KETTLE, a || {}];
+}
+
+export function createTutorial(a = undefined, b = undefined, c = undefined) {
+  const [T, opts] = tableOf(a, b, c);
+  const restore = opts.restore || null;
+  const STEPS = T.steps, TEXT = T.text, WIN_STEP = T.winStep, DEBRIEF_STEP = T.debriefStep, DEBRIEF_WIN = T.debrief;
+  const STEP_COUNT = STEPS.length;
+  const doneOf = (n, ctx) => { const X = TEXT.steps[n] || {}; return (ctx && ctx.touch && X.doneTouch) || X.done; };
   const fresh = { step: 0, mark: { tick: 0 }, done: [], skipped: [], kept: {}, lastMining: 0, lastFs: -SEC, lastSpawn: -1e9, lastRebuild: -1e9, ahead: false, end: null };
   const S = restore && Number.isInteger(restore.step) ? { ...fresh, ...JSON.parse(JSON.stringify(restore)) } : fresh;
   let out = null; // the output being collected by update()
@@ -443,51 +510,15 @@ export function createTutorial({ restore = null } = {}) {
     const n = S.step;
     if (!S.done.includes(n)) S.done.push(n);
     const d = STEPS[n];
-    if (d.done && TEXT.steps[n].done) act.say(['varga', doneText(n, h.ctx)], 'tip');
+    if (d.done && TEXT.steps[n].done) act.say(['varga', doneOf(n, h.ctx)], 'tip');
     go(n + 1, h);
-  }
-
-  function failsafes(h) {
-    const g = h.game, pl = h.pl, t = g.tick;
-    const eng = h.mine('f_worker');
-    // ore only: a pump crew gathers too (flux), and a player whose other Engineers stand idle gets no ore from it
-    const oreJob = (e) => {
-      const o = e.orders && e.orders[0];
-      if (!o) return false;
-      if (o.k === 'return') return e.carryKind === 1;
-      const n = o.k === 'gather' ? g.byId.get(o.target) : null;
-      return !!n && n.t === 'ore';
-    };
-    if (eng.some(oreJob)) S.lastMining = t;
-    // a purchase the player cannot pay for, with nobody mining: the loan
-    const d = STEPS[S.step];
-    const need = d && d.need ? d.need(h) : 0;
-    if (need > 0 && pl.ore < need && t - S.lastMining >= 15 * SEC) {
-      act.cmd({ t: 'grant', seat: 0, ore: need - pl.ore });
-      act.say(TEXT.failsafe.loan, 'story');
-      S.lastMining = t;
-    }
-    // no Engineers at all
-    if (!eng.length && !h.queued('f_worker') && pl.ore < 50 && t - S.lastSpawn >= 10 * SEC) {
-      act.cmd({ t: 'spawn', seat: 0, type: 'f_worker', n: 2, tx: HOME[0], ty: HOME[1] });
-      act.say(TEXT.failsafe.workers, 'story');
-      S.lastSpawn = t;
-    }
-    // from the Defend step on: an army too small to win with, and no ore to train one
-    if (S.step >= 14 && S.step <= WIN_STEP && h.army().length < 3 && pl.ore < 100 && t - S.lastRebuild >= 30 * SEC
-      && !h.placed('f_barracks').some((b) => b.queue && b.queue.length)) {
-      act.cmd({ t: 'grant', seat: 0, ore: 150 });
-      act.say(TEXT.failsafe.rebuild, 'story');
-      S.lastRebuild = t;
-    }
-    // the Habitat or the Barracks lost: their build step again
-    if (S.step > 7 && S.step <= WIN_STEP && !h.placed('f_supply').length) go(7, h);
-    else if (S.step > 9 && S.step <= WIN_STEP && !h.placed('f_barracks').length) go(9, h);
   }
 
   return {
     get state() { return S; },
     get step() { return S.step; },
+    /** the table this controller runs (the panel reads its text, step count, debrief and title) */
+    get table() { return T; },
     /** Evaluate the current step (about four times a second). Returns { cmds, say, end, step, changed }. */
     update(ctx) {
       out = { cmds: [], say: [], end: null, step: S.step, changed: false };
@@ -496,7 +527,7 @@ export function createTutorial({ restore = null } = {}) {
       const h = helpers(ctx);
       const g = ctx.game;
       // the Command Yard is gone (or the battle somehow lost): a drill, start again
-      if ((!h.placed('f_hub').length || (g.over && g.winner !== 0)) && S.step < DEBRIEF_STEP) {
+      if (T.lost(h) && S.step < DEBRIEF_STEP) {
         S.end = 'restart';
         act.say(TEXT.failsafe.drill, 'story');
         out.end = 'restart';
@@ -515,7 +546,7 @@ export function createTutorial({ restore = null } = {}) {
           if (d.keep) { const { tick, already, ...rest } = S.mark; S.kept[S.step] = rest; }
           if (S.mark.already !== undefined ? g.tick >= S.mark.already + ALREADY_TICKS : d.test(h, S.mark)) complete(h);
         }
-        if (g.tick - S.lastFs >= SEC && S.step < DEBRIEF_STEP) { S.lastFs = g.tick; failsafes(h); }
+        if (g.tick - S.lastFs >= SEC && S.step < DEBRIEF_STEP) { S.lastFs = g.tick; if (T.failsafes) T.failsafes(h, S, act, go, T); }
       }
       out.step = S.step;
       out.changed = S.step !== before;
@@ -545,16 +576,16 @@ export function createTutorial({ restore = null } = {}) {
     view(ctx) {
       const n = S.step;
       const d = STEPS[n];
-      const T = TEXT.steps[n] || {};
+      const X = TEXT.steps[n] || {};
       const h = helpers(ctx);
-      let text = (ctx.touch && T.textTouch) || T.text || '';
+      let text = (ctx.touch && X.textTouch) || X.text || '';
       if (n === DEBRIEF_STEP) text = DEBRIEF_WIN.map((l) => l[1]).join(' ');
-      const nowKey = ctx.touch && T.now ? touchNow(n, ctx) : null;
+      const nowKey = ctx.touch && X.now && T.touchNow ? T.touchNow(n, ctx) : null;
       return {
-        step: n, count: STEP_COUNT, title: T.title || '', text,
-        control: ctx.touch ? T.touch || '' : T.mouse || '',
-        now: (nowKey && T.now[nowKey]) || '',
-        extra: S.mark.already !== undefined ? TEXT.alreadyDone : (d.extra ? d.extra(h, S.mark) : '') || (ctx.touch && T.extraTouch) || '',
+        step: n, count: STEP_COUNT, title: X.title || '', text,
+        control: ctx.touch ? X.touch || '' : X.mouse || '',
+        now: (nowKey && X.now[nowKey]) || '',
+        extra: S.mark.already !== undefined ? TEXT.alreadyDone : (d.extra ? d.extra(h, S.mark) : '') || (ctx.touch && X.extraTouch) || '',
         highlights: d.hl ? d.hl(h, S.mark).filter((x) => !x.touch || ctx.touch) : [],
         paused: !!d.paused, canSkip: this.canSkip(ctx), canContinue: !!d.paused, debrief: n === DEBRIEF_STEP ? DEBRIEF_WIN : null,
       };

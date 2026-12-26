@@ -1899,3 +1899,45 @@ after the last placement change; `policy all --canon watch --level standard --jo
   makes the Lattice and Board seats a little stronger; the policies' recovery after a lost Walk is C7's policy work.
   Jackrigs were the first purchase in 6 of 7 runs.
 
+
+## 22. Chapter 2 teaching numbers (CHAPTER2.md step C3, 2026-12-26)
+
+No number of an existing unit, structure, research, computer level or Chapter 1 campaign row changed (no file under
+`src/sim`; Classic `aimatch --hash`, the 26 Chapter 1 battles, `campaignsim odds` and the computer-only Deep Tier games
+byte-identical to `a7a9347`). Two Chapter 2 rows changed for `CHAPTER2.md` 12.3 #37 (b), the lead's decision: move the
+enemy threats onto the Charter road's battles so no finale is reached with more than one unseen tag.
+
+- **Bells at Shardmere:** `BATTLES.shardmere.deep` gains two Carillons beside its two Heliostats
+  (`['l_carillon', 2, 6]`). Its P0 card on Standard is now them 4575 (was 4025), still 4 marks.
+- **Brambles in Thornkin defences:** a hungry Thornkin strike camp fields a Sower from Draw 1
+  (`STRIKE_CAMP.thorn.hunger1` one Sower, was two Grafters; `hunger2` two Grafters and a Sower, was two Sowers: the
+  same cost, so every defence card keeps its numbers). The P0 `defend` row shows New Brambles (was none), them 1655.
+- **The policies** (`scripts/campaignsim2.mjs`): the `more` lists are now also fought on the way to a finale, add
+  Fathom Weir and Mirror Flats for `charter`, Shardmere for `charter_breaking` and the Line's other relays for `rush`
+  and `drifter`; a policy signs a Compact only after taking its route's open systems of that power, and the
+  Detachment never takes a route system (it took Spindlewood and made the Measure's Hungry Walk impossible).
+
+**Leftover tags at the finale** (`campaignsim2 policy all --forced --seeds 1,2,3`, canon starts watch, well, closing;
+the finale's own goal not counted, 12.3 #37 (a)), runs with 0 / 1 leftover:
+
+| Policy | Easy | Standard | Hard | Before C3 (Standard) | The leftover |
+|---|---|---|---|---|---|
+| charter | 3 / 6 | 3 / 6 | 3 / 6 | 3 | Brambles |
+| measure | 0 / 9 | 0 / 9 | 0 / 9 | 1-2 | *Patience* |
+| breaking | 9 / 0 | 0 / 9 | 0 / 9 | 1 | Shells |
+| charter_breaking | 6 / 3 | 6 / 3 | 3 / 6 | 1 | Bells |
+| conqueror | 9 / 0 | 9 / 0 | 9 / 0 | 0 | - |
+| rush | 0 / 9 | 0 / 9 | 0 / 9 | 2 | Shells |
+| drifter | 3 / 6 | 3 / 6 | 0 / 9 | 4 | Brambles |
+
+No run on any level reaches a finale with more than one leftover (`test/campaign2-teaching.test.js` checks it, and
+that every non-finale battle holds at most its one admitted new thing in its setup). Endings with forced wins:
+charter, conqueror, rush and drifter the Well; measure the Measure; breaking and charter_breaking the Breaking.
+Turns (Standard): charter 11.0, measure 9.0, breaking 11.0, charter_breaking 16.0, conqueror 19.0, rush 9.0,
+drifter 10.7 (the fights on the way make the Charter roads a few turns longer than C2's 7.3).
+
+**The two changed rows, played** (`campaignsim2 battles --rows shardmere,defend --levels easy,standard,hard --seeds
+1,2 --jobs 2`, 15 s; marks / wins of 2): Shardmere easy 1 / 2, standard 4 / 1, hard 4 / 0 (bells and seared met on
+every level, unfold on Standard); the defence easy 1 / 2, standard 2 / 0, hard 3 / 0 (brambles met on every level) —
+the defence's marks and wins as in section 21. 4 of these 6 within one band of the stand-in (the defence on Standard
+and Hard stays a C7 strength-refit row).

@@ -36,6 +36,7 @@ None of them need a network or a browser.
 | Story | `test/campaign-story.test.js` | every script entry names a known speaker, trigger kind and type; radio lines at most 110 characters, briefings at most 50 words; every system has a briefing and both debriefs; every beat has text | CA10, CA17 |
 | Director | `test/director.test.js` | each trigger kind fires once on a hand-made game; story lines never dropped; event queue limits and gaps; a negative battle seed picks a valid bank variant; the comms setting; snapshot and restore | CA11 |
 | Tutorial | `test/tutorial.test.js` | deterministic setup; a bot completes every step in order and wins within 15 game minutes; the failsafes of 7.5; an early win jumps to the debrief; save and restore of the step | CA2 |
+| Chapter 2 text, teaching, Proving (C3) | `test/campaign2-story.test.js`, `test/campaign2-teaching.test.js`, `test/tutorial-proving.test.js`, `test/director.test.js` | `CHAPTER2.md` 11.5: Chapter 2's length limits, speakers, legacy variants, Burl's and Orune's rules and OKLab distances; one strategic idea per turn and one new thing per battle on every policy route, latest turns, at most one leftover at a finale, every tag's tip; `createTutorial` with Kettle Yard's and the Proving's tables, the Proving played by mouse and by the touch two-step cast; the director's `met`, `goalLeft`, `goalTime`, `tagHp` and `tagLost` | CA10 |
 | Tips, store, star map, radio | `test/campaign-tips.test.js`, `test/campaign-store.test.js`, `test/starmap.test.js`, `test/comms.test.js` | tips once per profile and one at a time; save round trip for all three keys, bad data never throws; star-map view fitting, lanes, keyboard navigation, the advisor line, the enemy phase played backwards, strike label placement; the touch story card dismisses | CA11, CA12, CA15 |
 | Difficulty levels | `test/difficulty.test.js` | the computer player's `period`, `prodUp` and `workUp` (defaults play the same game and draw nothing from its random stream; decisions only every `period` ticks; idle production and workers; integer memory, same hash twice); `autoWorkers` (trained up to the count, 3 supply left free, a hub being dismantled passed over, the first Easy battle has supply free at 3:00, mining, rally on the ground ignored, clamped); Hard has no difficulty row; Easy and Standard rows on the card equal the setup (strength, Command step, tuning, cut, towers, the Gathering cap, your extra kit, ¾ speed); overrides only on Hard; every measured row builds on every level with nothing skipped. Level save migration in `campaign-store.test.js`, the medal rules in `campaign-rules.test.js` | CA4, CA16 |
 | campaignsim helpers | `test/campaignsim.test.js` | band arithmetic, every measured row builds, targets name real rows, policy first moves, Pact signing (no battle is simulated) | CA16 |
@@ -1477,6 +1478,53 @@ code apart from docs, `package.json`'s `campaignsim2` script and `CLAUDE.md`), s
   re-run and byte-identical to `3b1fb2d`; `campaign1-golden` passes. **`npm test` 1,055 of 1,055; `tools/check.sh`
   green; `npm run e2e` all 76 steps passed** (no client change). The Beacon, both Governors and the held casters were
   also looked at in the real client through `#debug` (desktop).
+
+**Chapter 2 C3 (2026-12-26)** (`CHAPTER2.md` 11.6, `ADVANCED.md` 11 progress, `BALANCE.md` 22). No file under
+`src/sim` or `src/client/session.js` changed (sim version `fc5aa060c055`, as at `a7a9347`). Client modules changed only
+to read the active chapter (`play.js`, `comms.js`, `portraits.js`, the campaign's tip setup), to run any tutorial table
+(`tutorial-ui.js`) and to add `portraitURL` to the `#debug` hook; Chapter 1 passes none of the new options.
+
+- **New tests (11.5):** `campaign2-story` (13: the ten speakers with colour, glyph, silhouette, Hale's title by legacy;
+  every speaker pair at least 0.09 apart in OKLab (the closest: Penn and Ilun 0.096); no `[C3]` left in any export;
+  every variant entry has text for every value of its key; every report, debrief and event beat for every legacy
+  value, at most four lines, radio lines at most 110 characters; Burl in lower case with full stops, "i", "we" only
+  in the Measure's lines, never "the old one", "the singer"; Orune never "she"; every briefing one to three authored
+  lines and at most 50 words with the longest situational line; both debriefs for every battle; banks, the standard
+  script, mechanic lines and battle scripts name known speakers, kinds and banks; the consequence line and five-line
+  recap for every one of the legacies; endings, the Hearing and every epilogue combination at most 40 words a panel;
+  real cards on every policy route get a briefing with its New line and tip, a debrief and a script whose ally seats
+  exist), `campaign2-teaching` (7: on every policy route x canon start, forced wins, Easy, Standard (2 seeds) and
+  Hard: one strategic idea per report or debrief (event ideas excepted, a voice's request with its card), the latest
+  turns of `RULES.ideaBy`, every non-finale battle's setup holding at most its one admitted new thing (your
+  pre-placed Deep units, Patience, enemy pre-placed units and rosters, throttled goals), at most one leftover at a
+  finale; the Charter roads on three seeds; every tag's tip, name and mechanic line; the Chapter 2 tip engine and
+  Chapter 1's unchanged by default; `deepContext`), `tutorial-proving` (7: `createTutorial()`, `{ restore }`,
+  `(KETTLE)` and `(STEPS, TEXT)` run Kettle Yard; the Proving's text; a bot plays the Proving on its `buildBattle`
+  battle to the debrief in order with a Brace landing on its units, by mouse and by the touch two-step cast (place,
+  then confirm), the wave sent once; deterministic; the touch micro-actions; skipping grants the casters tip; the lost
+  Fitters failsafe), `director` +2 (the `met`, `goalLeft`, `goalTime`, `tagHp`, `tagLost` kinds; no goal, no line).
+  Changed: `campaign2-setup` (the recorded `shardmere` and `defend` P0 cards; the held-caster check reads the
+  defence at Draw 2, where hungry camps bring Grafters), `campaign2-rules` (the survey fixture marks the ideas already
+  taught). The existing `tutorial`, `campaign1-golden`, `campaign-*` and `director` tests pass unchanged.
+  **`npm test` 1,084 of 1,084; `tools/check.sh` green.**
+- **Gates:** recorded on an export of `a7a9347` before the first change and on the final C3 tree, compared with `cmp`:
+  Classic `aimatch --hash` Normal 161 lines and Hard 161 (six 2-player maps x seeds 1-4), Easy vs Hard 106, the
+  8-player game 4; the 26 Chapter 1 battles (`camp.mjs`); `campaignsim odds '^6\.(3a|4a|5a)$' --seeds 2`; the
+  computer-only Deep Tier Normal 161 and Hard 161: **all identical**.
+- **Teaching numbers** (`BALANCE.md` 22): no policy route on any level reaches a finale with more than one leftover tag
+  (before: charter 3, drifter 4, rush 2).
+- **e2e** (`ONLY='tutorial|campaign|cast|Proving'`): the three tutorial steps, the six Chapter 1 campaign steps, the
+  cast steps by mouse and by touch on a phone (landscape and portrait) and an iPad, the six touch layout checks with
+  the tutorial panel, and the tutorial played by touch at 844x390: **all passed**, unchanged. Two new steps play
+  Chapter 2's Proving through `#debug`'s `window.__rift.proving()` (Chapter 2's shell; Continue, select a Fitter, Q or
+  the card's Brace, the Spitter wave, a click or the two-tap cast on the Walkers braces them, the collapsed touch
+  lines, Skip): both passed; the desktop panel moves off the cast mode bar.
+- **Art:** `npm run shots` on the `a7a9347` export and on the final tree: the static scenes match (under 0.2 % of
+  pixels differ by more than 24 levels; the live battle, far and fire scenes differ by their moment, as two runs of the
+  same build do: 2 % for the battle), renderer times within noise (battle 7.10 / 7.50 ms, teams-far 12.41 / 12.79
+  ms). The ten portraits at 96, 40 and 24 px looked at in headless Chrome (`window.__rift.portraitURL`): the four new
+  ones read at 24 px (Brask's dark figure on a pale plate with a gold rim; Mott's spectacles; Burl's tendrils and
+  eye-pit; Orune's crown), Chapter 1's six unchanged.
 
 ## Manual checklist (before a release with UI changes)
 

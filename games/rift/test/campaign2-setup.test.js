@@ -174,9 +174,9 @@ test('recorded campaignsim2 numbers (C2, CHAPTER2.md 11.6; BALANCE.md 21): the c
 const RECORDED = {
   proving: [1, 1625, 1000, 'casters'], cullet: [1, 700, 435, 'destroy'], quill: [1, 1200, 2175, 'deploy'], beacon: [1, 1600, 1460, 'deploy'],
   plumb: [1, 700, 1005, 'rotted'], hush: [3, 700, 1475, 'seared'], gall: [1, 1750, 1460, 'siege'], chalk: [3, 1650, 3375, 'unfold'],
-  fathom: [4, 1100, 3845, 'burrs'], mirror: [3, 1900, 3975, 'bells'], walk: [2, 850, 2150, 'shells'], shardmere: [4, 1250, 4025, null],
+  fathom: [4, 1100, 3845, 'burrs'], mirror: [3, 1900, 3975, 'bells'], walk: [2, 850, 2150, 'shells'], shardmere: [4, 1250, 4575, null],
   ladder: [2, 2100, 3575, null], amberdeep: [3, 2250, 4780, 'drain'], firstlight: [4, 2600, 5435, 'cover'], charter: [4, 2700, 6645, null],
-  defend: [2, 1150, 1655, null], hold: [2, 3350, 6070, null], storm: [3, 2900, 7325, null],
+  defend: [2, 1150, 1655, 'brambles'], hold: [2, 3350, 6070, null], storm: [3, 2900, 7325, null],
 };
 
 // ---------------------------------------------------------------- C2 review fixes
@@ -258,7 +258,9 @@ test('a pre-placed caster whose seat cannot cast is scripted, on every level (Pl
 
 test('a script-held caster in a defence waits on your side of the map', () => {
   for (const id of ['defend', 'hold']) {
-    const { setup } = rowBattle(ROWS.find((r) => r.id === id), { level: 'easy', seed: 3 });
+    // the defence row's Thornkin strike carries its Grafters from Draw 2 (its Draw 1 Sower teaches Brambles, 12.3 #37)
+    const row = ROWS.find((r) => r.id === id);
+    const { setup } = rowBattle(id === 'defend' ? { ...row, fx: { ...row.fx, draw: 2 } } : row, { level: 'easy', seed: 3 });
     const m = getMap(setup.map);
     const you = m.starts[setup.scenario.seats[0].start];
     let n = 0;

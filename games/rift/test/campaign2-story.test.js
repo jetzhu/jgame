@@ -1,0 +1,261 @@
+// Chapter 2's text as data (docs/CHAPTER2.md 2.3, 2.6, 9, 10, tests of 11.5): length limits as Chapter 1's (radio
+// lines 110 characters, briefings one to three authored lines and 50 words, beats four lines, epilogue panels and
+// closing cards 40 words); every speaker exists; every beat, briefing and debrief has text for every legacy value it
+// reads; Burl's and Orune's rules; every speaker pair that can share a channel differs by at least 0.09 in OKLab; no
+// [C3] placeholder is left; real campaign cards (every policy route) get a briefing, a debrief and a valid script.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import * as S2 from '../src/campaign/ch2/story.js';
+import {
+  SPEAKERS2, BEATS2, DOMAINS, linesOf, beatLines2, ctxOf2, BRIEFS2, briefingFor2, DEBRIEFS2, debriefFor2, scriptFor2,
+  BANKS2, STANDARD_SCRIPT2, TAG_SCRIPT2, SCRIPTS2, CONSEQUENCE, consequenceText, RECAP_C1, recapLines, CANON_TEXT,
+  EPILOGUE2, epiloguePanels2, HOOK2, hookCard, ENDINGS2, HEARING, DECISION2, REQUESTS, TEACH2, TIPS2, PROVING_TEXT,
+  HALE_FULL, speakersFor, ACT_CARDS2, OPENING2, BRIEFING_SITUATION2, DEBRIEF_BANK2, CARD_TEXT, STATUS, fill,
+} from '../src/campaign/ch2/story.js';
+import { REPORT_BEATS, DEBRIEF_BEATS } from '../src/campaign/ch2/rules.js';
+import { allLegacies, consequenceLine, CANON_IDS } from '../src/campaign/ch2/legacy.js';
+import { ENEMY_TAGS } from '../src/campaign/ch2/map.js';
+import { playCampaign2, POLICIES2 } from '../scripts/campaignsim2.mjs';
+
+const RADIO_MAX = 110, BRIEF_WORDS = 50, PANEL_WORDS = 40, BEAT_LINES = 4;
+const KINDS = ['start', 'time', 'sighted', 'baseHit', 'built', 'trained', 'hubDown', 'structuresLeft', 'hubHp', 'defeat',
+  'met', 'goalLeft', 'goalTime', 'tagHp', 'tagLost'];
+const PRI = ['story', 'event', 'tip'];
+const words = (s) => s.split(/\s+/).filter(Boolean).length;
+const isLine = (l) => Array.isArray(l) && l.length === 2 && typeof l[0] === 'string' && typeof l[1] === 'string';
+
+// The Measure's lines: the only place Burl says "we" (2.3)
+const MEASURE = new Set([...EPILOGUE2.ending.measure.map((l) => l[1])]);
+function checkLine(l, where, max = RADIO_MAX) {
+  assert.ok(isLine(l), `${where}: a line is [speaker, text]`);
+  assert.ok(SPEAKERS2[l[0]], `${where}: unknown speaker ${l[0]}`);
+  const t = l[1];
+  assert.ok(t.trim().length > 0, `${where}: empty text`);
+  assert.ok(!/undefined|NaN|\s{2}|\[C3\]/.test(t), `${where}: broken text "${t}"`);
+  if (max) assert.ok(t.length <= max, `${where}: ${t.length} characters: "${t}"`);
+  if (l[0] === 'marrow' || l[0] === 'burl') {
+    assert.equal(t, t.toLowerCase(), `${where}: ${l[0]} writes in lower case`);
+    assert.ok(!/[!?;:*]/.test(t.replace(/\.$/, '')), `${where}: ${l[0]} uses full stops only`);
+  }
+  if (l[0] === 'burl') {
+    if (!MEASURE.has(t)) assert.ok(!/\b(we|us|our)\b/.test(t), `${where}: Burl says "we" only in the Measure's lines: "${t}"`);
+    assert.ok(!/the old one/.test(t), `${where}: Burl never says "the old one"`);
+  }
+  // Orune is never "she" (2.3): no line that names Orune uses she or her
+  if (/Orune/.test(t) || l[0] === 'orune') assert.ok(!/\b(she|her|hers|herself)\b/i.test(t), `${where}: Orune is never "she": "${t}"`);
+}
+
+/** every combination of the variant keys an entry reads (the full DOMAINS product would be large: per key) */
+function* ctxs() {
+  const base = ctxOf2(null);
+  yield { ...base };
+  for (const [k, vals] of Object.entries(DOMAINS)) for (const v of vals) yield { ...base, [k]: v };
+  yield { ...base, chime: true, skipped: true, burlSpoke: true, oruneSpoke: true, burlTrusts: true, reserve: true };
+}
+/** every variant object below `o` (an entry with `by`), with its path */
+function* variants(o, path) {
+  if (!o || typeof o !== 'object') return;
+  if (o.by) yield [path, o];
+  if (Array.isArray(o)) return;
+  for (const [k, v] of Object.entries(o)) if (v && typeof v === 'object' && !Array.isArray(v)) yield* variants(v, `${path}.${k}`);
+}
+
+test('the speakers: Chapter 1\'s six and the four new voices, each with colour, glyph and silhouette', () => {
+  for (const id of ['varga', 'penn', 'hale', 'strand', 'marrow', 'ilun', 'brask', 'mott', 'burl', 'orune']) {
+    const sp = SPEAKERS2[id];
+    assert.ok(sp && sp.name && sp.full && /^#[0-9a-f]{6}$/.test(sp.color) && sp.glyph && sp.silhouette, id);
+  }
+  assert.ok(SPEAKERS2.burl.italic && SPEAKERS2.marrow.italic, 'Burl and Old Marrow are set in italics');
+  assert.equal(SPEAKERS2.brask.rim, '#d4b25a', 'Brask\'s second colour (2.3)');
+  for (const e of ['well', 'watch', 'closing']) assert.equal(speakersFor({ ending: e }).hale.full, HALE_FULL[e]);
+  assert.equal(speakersFor({ ending: 'watch' }).hale.color, SPEAKERS2.hale.color, 'Hale keeps Chapter 1\'s colour');
+});
+
+// OKLab (Björn Ottosson's matrices) from sRGB
+const lin = (c) => { c /= 255; return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; };
+function oklab(hex) {
+  const n = parseInt(hex.slice(1), 16), r = lin(n >> 16), g = lin((n >> 8) & 255), b = lin(n & 255);
+  const l = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b);
+  const m = Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b);
+  const s = Math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b);
+  return [0.2104542553 * l + 0.793617785 * m - 0.0040720468 * s, 1.9779984951 * l - 2.428592205 * m + 0.4505937099 * s, 0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s];
+}
+test('every speaker pair that can share a channel differs by at least 0.09 in OKLab (every pair: all ten can)', () => {
+  const ids = Object.keys(SPEAKERS2);
+  for (let i = 0; i < ids.length; i++) for (let j = i + 1; j < ids.length; j++) {
+    const a = oklab(SPEAKERS2[ids[i]].color), b = oklab(SPEAKERS2[ids[j]].color);
+    const d = Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+    assert.ok(d >= 0.09, `${ids[i]} / ${ids[j]}: ${d.toFixed(3)}`);
+  }
+});
+
+test('no [C3] placeholder is left anywhere in Chapter 2\'s text', () => {
+  const walk = (v, path) => {
+    if (typeof v === 'string') assert.ok(!v.includes('[C3]'), `${path}: "${v}"`);
+    else if (v && typeof v === 'object') for (const [k, x] of Object.entries(v)) walk(x, `${path}.${k}`);
+  };
+  for (const [k, v] of Object.entries(S2)) if (typeof v !== 'function') walk(v, k);
+});
+
+test('every variant entry has text for every value of the key it reads', () => {
+  const tables = { BEATS2, BRIEFS2, DEBRIEFS2 };
+  for (const [name, t] of Object.entries(tables)) for (const [path, v] of variants(t, name)) {
+    assert.ok(DOMAINS[v.by], `${path}: unknown key ${v.by}`);
+    for (const val of DOMAINS[v.by]) assert.ok(Array.isArray(v[val]) && v[val].length, `${path}: no text for ${v.by} = ${val}`);
+  }
+});
+
+test('beats: every report and debrief beat has text, at most four lines, for every legacy value', () => {
+  for (const id of [...REPORT_BEATS, ...DEBRIEF_BEATS, 'undertow', 'proving', 'sworn', 'plead', 'mutiny']) {
+    assert.ok(BEATS2[id], `beat ${id}`);
+    for (const c of ctxs()) {
+      const lines = beatLines2({ k: 'beat', id, skipped: !!c.skipped }, c);
+      const card = BEATS2[id].card;
+      assert.ok(lines.length || card, `${id}: no lines for ${JSON.stringify(c)}`);
+      assert.ok(lines.length <= BEAT_LINES, `${id}: ${lines.length} lines`);
+      lines.forEach((l, i) => checkLine(l, `${id}[${i}]`));
+    }
+  }
+  for (const a of [1, 2, 3]) assert.ok(ACT_CARDS2[a].title && words(ACT_CARDS2[a].text) <= PANEL_WORDS);
+  assert.ok(words(OPENING2.text) <= PANEL_WORDS);
+});
+
+test('Burl says "i" before the three beat (lower case, the singer), "we" only in the Measure\'s lines', () => {
+  const burlLines = [];
+  const collect = (v) => {
+    if (isLine(v)) { if (v[0] === 'burl') burlLines.push(v[1]); return; }
+    if (v && typeof v === 'object') for (const x of Object.values(v)) collect(x);
+  };
+  for (const [k, v] of Object.entries(S2)) if (typeof v !== 'function' && k !== 'SPEAKERS2' && k !== 'SPEAKERS') collect(v);
+  assert.ok(burlLines.length >= 10, `Burl speaks (${burlLines.length} lines)`);
+  assert.ok(burlLines.some((t) => /\bi\b/.test(t)), 'Burl says "i"');
+  const we = burlLines.filter((t) => /\bwe\b/.test(t));
+  assert.ok(we.length >= 1 && we.every((t) => MEASURE.has(t)), `Burl's "we" only in the Measure: ${we}`);
+  assert.ok(BEATS2.three.some((l) => l[0] === 'burl' && /\bi\b/.test(l[1])), 'the three beat is the last "i"');
+  assert.ok(burlLines.some((t) => /the singer/.test(t)), 'Burl calls Old Marrow "the singer"');
+});
+
+test('briefings: an authored one for every battle key and faction; one to three authored lines, 50 words', () => {
+  for (const [key, B] of Object.entries(BRIEFS2)) {
+    for (const c of ctxs()) {
+      const lines = linesOf(B, c);
+      assert.ok(lines.length >= 1 && lines.length <= 3, `${key}: ${lines.length} authored lines`);
+      lines.forEach((l, i) => checkLine(l, `BRIEFS2.${key}[${i}]`));
+      const sit = BRIEFING_SITUATION2.map((s) => s.line);
+      const longest = Math.max(0, ...sit.map((l) => words(l[1])));
+      const n = lines.reduce((s, l) => s + words(fill(l[1], { sys: 'gall', S: 3 })), 0);
+      assert.ok(n + longest <= BRIEF_WORDS, `${key}: ${n} words + situational ${longest}`);
+    }
+    assert.ok(B.title && B.goal, `${key}: title and goal`);
+  }
+});
+
+test('debriefs: both results for every battle key, two lines at most; the bank as a fallback', () => {
+  for (const [key, d] of Object.entries(DEBRIEFS2)) {
+    for (const won of [true, false]) {
+      const base = won ? d.win : d.loss;
+      assert.ok(base && base.length >= 1 && base.length <= 2, `${key} ${won}`);
+      for (const c of ctxs()) linesOf({ lines: base, extra: won ? d.extra : null }, c).forEach((l, i) => checkLine(l, `DEBRIEFS2.${key}.${won}[${i}]`));
+    }
+  }
+  for (const l of [...DEBRIEF_BANK2.win, ...DEBRIEF_BANK2.loss]) checkLine(l, 'DEBRIEF_BANK2');
+  assert.ok(debriefFor2({ kind: 'assault', sys: 'nowhere' }, true).length === 1);
+});
+
+test('radio: banks, the standard script, mechanic lines and battle scripts name known speakers, kinds and banks', () => {
+  for (const [k, list] of Object.entries(BANKS2)) {
+    assert.ok(list.length, `bank ${k}`);
+    list.forEach((l, i) => { checkLine(l, `BANKS2.${k}[${i}]`); assert.ok(!['marrow', 'ilun'].includes(l[0]), `${k}: Old Marrow and Ilun speak rarely (2.3)`); });
+  }
+  const all = [...STANDARD_SCRIPT2.map((e) => ['STANDARD', e]), ...Object.entries(TAG_SCRIPT2), ...Object.entries(SCRIPTS2).flatMap(([k, l]) => l.map((e) => [k, e]))];
+  for (const [where, e] of all) {
+    assert.ok(e.id && e.when && KINDS.includes(e.when.k), `${where}: kind ${e.when && e.when.k}`);
+    assert.ok(PRI.includes(e.pri), `${where}: pri`);
+    assert.ok(!!e.say !== !!e.bank, `${where}: say or bank`);
+    if (e.say) checkLine(e.say, `${where}.${e.id}`);
+    if (e.bank) assert.ok(BANKS2[e.bank], `${where}: bank ${e.bank}`);
+    if (e.when.k === 'met') assert.ok(ENEMY_TAGS.includes(e.when.tag), `${where}: met tag`);
+  }
+});
+
+test('legacy: the consequence line, the recap and the canon picker for every history', () => {
+  for (const L of allLegacies({ minor: true })) {
+    for (const x of consequenceLine(L)) assert.ok(CONSEQUENCE[x.id], `consequence ${x.id}`);
+    const t = consequenceText(consequenceLine(L));
+    assert.ok(t.length > 0 && !/\{|undefined/.test(t), t);
+    const r = recapLines(L);
+    assert.equal(r.length, 5, JSON.stringify(L));
+    for (const line of r) assert.ok(line.length <= RADIO_MAX);
+    const c = ctxOf2({ legacy: L, voices: { burl: {}, orune: {} }, flags: {} });
+    for (const k of ['ending', 'stance', 'relay', 'wren']) assert.ok(DOMAINS[k].includes(c[k]), `${k} = ${c[k]}`);
+  }
+  assert.equal(RECAP_C1.length, 3);
+  RECAP_C1.forEach((l, i) => { checkLine(l, `RECAP_C1[${i}]`, 0); assert.ok(words(l[1]) <= PANEL_WORDS); });
+  for (const id of CANON_IDS) assert.ok(CANON_TEXT[id].title && CANON_TEXT[id].line.length <= RADIO_MAX);
+});
+
+test('endings, the Hearing, epilogue panels and the hook: 40 words a panel, every combination', () => {
+  for (const id of ['well', 'breaking', 'measure']) {
+    assert.ok(words(ENDINGS2[id].line) <= PANEL_WORDS && ENDINGS2[id].title && ENDINGS2[id].decide);
+    const hook = hookCard(id);
+    assert.ok(words(hook.map((l) => l[1]).join(' ')) <= PANEL_WORDS * 2);
+    hook.forEach((l, i) => { checkLine(l, `hook ${id}[${i}]`, 0); assert.ok(words(l[1]) <= PANEL_WORDS); });
+  }
+  assert.ok(HOOK2.title);
+  HEARING.lines.forEach((l) => checkLine(l, 'HEARING'));
+  for (const k of ['swear', 'plead', 'refuse', 'militia']) assert.ok(HEARING.cost[k]);
+  [...DECISION2.lines, ...DECISION2.charterBreaking].forEach((l) => checkLine(l, 'DECISION2'));
+  for (const c1 of ['well', 'watch', 'closing']) for (const ending of ['well', 'breaking', 'measure']) for (const broken of [false, true]) {
+    for (const strand of ['home', 'fallen', 'never']) for (const patience of ['none', 'whistles', 'lost', 'limps']) for (const ledger of ['kept', 'handed', 'lost']) for (const testified of [false, true]) {
+      const panels = epiloguePanels2({ ending, broken: broken && ending === 'well', strand, patience, ledger, hale: c1, testified, echo: `${c1}_${ending}` });
+      assert.equal(panels.length, 4);
+      panels.forEach((p, i) => {
+        assert.ok(p.length >= 1);
+        p.forEach((l) => checkLine(l, `epilogue ${ending} panel ${i}`, 0));
+        assert.ok(words(p.map((l) => l[1]).join(' ')) <= PANEL_WORDS, `panel ${i} of ${ending}: ${words(p.map((l) => l[1]).join(' '))} words`);
+      });
+    }
+  }
+  for (const k of Object.keys(EPILOGUE2.echo)) assert.equal(EPILOGUE2.echo[k][0], 'marrow');
+});
+
+test('requests, newcomer lines, tips, the Proving\'s text and the card and status lines fit', () => {
+  for (const [k, l] of Object.entries(REQUESTS)) l.forEach((x) => checkLine(x, `REQUESTS.${k}`));
+  for (const [k, l] of Object.entries(TEACH2)) l.forEach((x) => checkLine(x, `TEACH2.${k}`));
+  for (const [k, t] of Object.entries(TIPS2)) {
+    checkLine([t.speaker, t.text], `TIPS2.${k}`);
+    if (t.touch) checkLine([t.speaker, t.touch], `TIPS2.${k}.touch`);
+  }
+  for (const s of PROVING_TEXT.steps) if (s.say) checkLine(s.say, 'PROVING say');
+  for (const l of [...PROVING_TEXT.debrief, ...Object.values(PROVING_TEXT.failsafe)]) checkLine(l, 'PROVING');
+  for (const t of [...Object.values(CARD_TEXT), ...Object.values(STATUS)]) assert.ok(t.length <= 80 && !t.includes('[C3]'), t);
+});
+
+test('real cards on every policy route get a briefing, a debrief and a script whose ally seats exist', () => {
+  let n = 0;
+  for (const p of Object.keys(POLICIES2)) for (const canon of ['watch', 'closing']) {
+    playCampaign2(p, 1, {
+      canon,
+      onStep: (k, s, d) => {
+        if (k !== 'battle') return;
+        n++;
+        const c = ctxOf2(s);
+        const b = briefingFor2(d.card, c);
+        assert.ok(b.title && b.goal && b.lines.length >= 1, `${p} ${d.card.kind} ${d.card.sys}`);
+        b.lines.forEach((l, i) => checkLine(l, `${d.card.kind} ${d.card.sys} briefing[${i}]`));
+        assert.ok(!/\{\w+\}/.test(b.title + b.lines.map((l) => l[1]).join(' ')), `filled: ${b.title}`);
+        if (d.card.new) assert.ok(b.newLine && b.tip, `${d.card.sys}: the New line and tip of ${d.card.new}`);
+        for (const won of [true, false]) debriefFor2(d.card, won, c).forEach((l, i) => checkLine(l, `${d.card.sys} debrief[${i}]`));
+        const sc = scriptFor2(d.card, c);
+        const nSeats = d.setup.players.length;
+        for (const e of sc) {
+          assert.ok(KINDS.includes(e.when.k), e.id);
+          if (e.when.seat !== undefined) assert.ok(Number.isInteger(e.when.seat) && e.when.seat > 0 && e.when.seat < nSeats, `${d.card.sys}: seat ${e.when.seat}`);
+          if (e.bank) assert.ok(BANKS2[e.bank], e.bank);
+        }
+        assert.equal(new Set(sc.map((e) => e.id)).size, sc.length, `${d.card.sys}: script ids unique`);
+      },
+    });
+  }
+  assert.ok(n > 50, `cards checked: ${n}`);
+});

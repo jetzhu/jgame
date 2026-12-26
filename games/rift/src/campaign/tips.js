@@ -27,7 +27,8 @@ export const TIP_GAP_MS = 20000;
 export const TIP_ORDER = ['touch', 'groups', 'army', 'supply', 'idle', 'noflux', 'armory', 'foundry', 'alert', 'towers', 'turret', 'repair', 'amove', 'air', 'double'];
 const ONLY_IF_TAUGHT = new Set(['amove', 'groups']);
 
-function due(id, c, touch) {
+/** Chapter 1's tip conditions (exported for Chapter 2's tips, which keep the general ones). */
+export function due(id, c, touch) {
   switch (id) {
     case 'touch': return touch;
     case 'groups': return true;
@@ -48,8 +49,12 @@ function due(id, c, touch) {
   }
 }
 
-/** touch: the default when ctx.touch is not given (the caller should pass ctx.touch at every update) */
-export function createTips({ seen = [], taught = [], touch = false } = {}) {
+/**
+ * touch: the default when ctx.touch is not given (the caller should pass ctx.touch at every update).
+ * table, order, due, onlyIfTaught: the chapter's tips (default Chapter 1's TIPS, TIP_ORDER, due and the tutorial-only
+ * tips); Chapter 2 passes its own (ch2/tips.js createTips2).
+ */
+export function createTips({ seen = [], taught = [], touch = false, table = TIPS, order = TIP_ORDER, due: dueOf = due, onlyIfTaught = ONLY_IF_TAUGHT } = {}) {
   const teach = new Set(taught);
   const done = new Set(seen.filter((id) => !teach.has(id)));
   let last = -Infinity;
@@ -57,11 +62,11 @@ export function createTips({ seen = [], taught = [], touch = false } = {}) {
     /** The next tip to show now, or null. */
     update(ctx = {}, now = 0) {
       if (now - last < TIP_GAP_MS) return null;
-      for (const id of TIP_ORDER) {
-        const T = TIPS[id];
-        if (!T || done.has(id) || (ONLY_IF_TAUGHT.has(id) && !teach.has(id))) continue;
+      for (const id of order) {
+        const T = table[id];
+        if (!T || done.has(id) || (onlyIfTaught.has(id) && !teach.has(id))) continue;
         const t = ctx.touch ?? touch;
-        if (!due(id, ctx, t)) continue;
+        if (!dueOf(id, ctx, t)) continue;
         done.add(id);
         last = now;
         return { id, speaker: T.speaker, text: t && T.touch ? T.touch : T.text, mouse: T.text, touch: T.touch || null };

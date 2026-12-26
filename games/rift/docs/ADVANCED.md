@@ -1994,6 +1994,15 @@ host that is several hours per run. Budget 2-4 runs per content milestone.
   8) and part of the second, and fixed retaken systems, Plumb Station's Rotted on every level, Easy's placed units,
   enemy research in the rosters, the Beacon's and the Governors' placements, and seat names and colours; the gates
   stay byte-identical.
+- **Chapter 2 step C3 done (2026-12-26; `CHAPTER2.md` 11.6).** Chapter 2's text (`src/campaign/ch2/story.js`:
+  briefings, radio, beats with legacy variants, debriefs, reports, the Hearing, endings, epilogues, the recap and the
+  canon picker), its tips (`ch2/tips.js`: 9.3's eight and one per battle tag), the director's `met`, `goalLeft`,
+  `goalTime`, `tagHp` and `tagLost` triggers, the battle shell's per-chapter speakers, banks and tips
+  (`src/campaign/shell.js`, four new portraits), `createTutorial(table)` with Kettle Yard's table unchanged and the
+  Proving's table with its Brace cast step (mouse and the touch two-step cast of 8.3), one strategic idea per turn in
+  the reports, and `CHAPTER2.md` 12.3 #37 (b) (no finale with more than one leftover tag). No file under `src/sim`
+  changed; Classic, the 26 Chapter 1 battles, `campaignsim odds` and the computer-only Deep Tier games are
+  byte-identical to `a7a9347`. Chapter 2 stays invisible to players until C4.
 - **The Deep Tier plan is complete apart from Chapter 2** of the campaign (`docs/CHAPTER2.md`, which replaces M8).
   Optional later work stays in the last row of the table and `BACKLOG.md`.
 

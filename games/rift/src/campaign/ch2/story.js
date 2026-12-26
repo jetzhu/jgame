@@ -1,16 +1,29 @@
-// Chapter 2 text (docs/CHAPTER2.md 2, 6.4, 9.2, 10). PLACEHOLDERS for milestone C2: every id that ch2/rules.js,
-// ch2/setup.js and ch2/legacy.js emit has an entry here, so the campaign is complete headless and a test can check
-// that no id is missing. Milestone C3 writes the real story text (legacy variants, tips, director lines) into these same
-// keys. The rules and the battle builder never hold player text; they emit ids with plain-data arguments.
-// - A line is [speakerId, text]. Speaker ids are the keys of SPEAKERS2.
-// - {placeholders} are filled by fill() (Chapter 1's), from the id's arguments.
-import { SPEAKERS } from '../story.js';
+// Chapter 2 text, "The Deep Draw" (docs/CHAPTER2.md 2, 3, 6.4, 7, 9, 10). Pure: no DOM, no clock, no random. All of
+// Chapter 2's player text lives here (as Chapter 1's lives in ../story.js); the rules, the battle builder and the
+// legacy module emit ids with plain-data arguments, and these tables and helpers turn them into words.
+//
+// Conventions (as Chapter 1's story.js)
+// - A line is [speakerId, text]. Speaker ids are the keys of SPEAKERS2. Radio lines fit 110 characters, a briefing
+//   has one to three authored lines and at most 50 words, a beat at most four lines, an epilogue panel and a closing
+//   card at most 40 words (test/campaign2-story.test.js).
+// - Burl and Old Marrow write in lower case with full stops only (set in italics by the speaker entry). Burl says
+//   "i", never "we", except in The Measure's lines, and never calls Old Marrow anything but "the singer". Orune is
+//   "it" in every line, never "she".
+// - A beat or a battle line that depends on the history is a variant object { by: ctxKey, <value>: lines, ... } (one
+//   entry per value of DOMAINS[ctxKey]), optionally with extra: [{ if, at?, line }] like Chapter 1's.
+// - {placeholders} are filled by fill().
+// - Script entries follow Chapter 1's (5.5) plus the Chapter 2 trigger kinds of director.js: met (an enemy mechanic
+//   first met, by eventTags), goalLeft (targets left), goalTime (survive time left), tagHp and tagLost (a tagged unit
+//   of yours, e.g. Patience).
+import { SPEAKERS, BANKS } from '../story.js';
 import { SYSTEMS } from './map.js';
+
+// ---------------------------------------------------------------- seats, names, speakers
 
 /**
  * Seat names in battle (players[].name, which the sim's own messages print, e.g. "... has been defeated"), by
  * ch2/setup.js seatName: an enemy seat by its power (or the Proving's brood), an allied seat by its kind, the militia
- * by whose it is (setup.js militiaOf). Plain names from the cast of 2.3; C3 may reword them.
+ * by whose it is (setup.js militiaOf).
  */
 export const SEATS2 = {
   enemy: { T: 'The broods', L: 'The First Facet', B: 'The Charter Guard' },
@@ -28,27 +41,21 @@ export const TAG_NAMES = {
   brambles: 'Brambles', drain: 'The Rootmaw', cover: 'Covering Light',
 };
 
-/**
- * {key} placeholders from `vars`: a system id under `sys` reads as its Chapter 2 name, a tag under `tag` as its
- * TAG_NAMES name, allied seat kinds under `allies` as their seat names; lists join with commas.
- */
-export function fill(text, vars = {}) {
-  return String(text).replace(/\{(\w+)\}/g, (m, k) => {
-    if (!(k in vars)) return m;
-    const v = vars[k];
-    if (k === 'sys' && SYSTEMS[v]) return SYSTEMS[v].name;
-    if (k === 'tag' && TAG_NAMES[v]) return TAG_NAMES[v];
-    if (k === 'allies' && Array.isArray(v)) return v.map((a) => (typeof a === 'string' ? allyName(a) : allyName(a.kind, a.from))).join(', ');
-    return Array.isArray(v) ? v.join(', ') : String(v);
-  });
-}
+/** What each site gives, as the card's reward noun ({site}). */
+export const SITE_TEXT2 = {
+  mooring: 'Patience\'s mooring', amber: 'an amber seam (one Deep core)', mast: 'the Sounding Mast (exact strengths)', radar: 'a radar (Recon reaches further)',
+  springs: 'hot springs (+150 flux)', relay: 'a relay of the Sounding Line', brood: 'the spindle brood', shards: 'shard fields (+200 flux)',
+  nursery: 'the nursery (Thornkin strikes end)', seat: 'the Facet\'s seat (Lattice strikes end)', drydock: 'the dry dock (the Board\'s files)', sink: 'the Sink',
+};
+const LOAN_NAMES = { jackrigs: 'two Jackrigs', breakers: 'two Breakers' };
+const RISK_NAMES = { low: 'low', medium: 'medium', high: 'high' };
 
 /** Chapter 1's six returning voices (Hale's full name changes with the legacy, 2.2) and the four new ones (2.3). */
 export const SPEAKERS2 = {
   ...SPEAKERS,
   brask: {
     name: 'Brask', full: 'Commissioner Ottilie Brask', role: 'Union Board', faction: 'forge',
-    color: '#f1ead6', rim: '#d4b25a', initials: 'OB', glyph: 'keystone', silhouette: 'high collar', blip: 'board',
+    color: '#f1ead6', rim: '#d4b25a', figure: '#2e2b26', initials: 'OB', glyph: 'keystone', silhouette: 'high collar', blip: 'board',
   },
   mott: {
     name: 'Mott', full: 'Surveyor Ansel Mott', role: 'Plumb Station', faction: 'forge',
@@ -64,199 +71,952 @@ export const SPEAKERS2 = {
   },
 };
 
-const P = (who, text) => [[who, `[C3] ${text}`]];
+/** Hale's post by Chapter 1 ending (2.2): his speaker entry with that `full` name; colour and glyph stay Chapter 1's. */
+export const HALE_FULL = { well: 'Deputy Commissioner Hale Corvane', watch: 'Liaison Hale Corvane', closing: 'Security Chief Hale Corvane' };
+export const speakersFor = (legacy) => ({ ...SPEAKERS2, hale: { ...SPEAKERS2.hale, full: HALE_FULL[legacy && legacy.ending] || SPEAKERS2.hale.full } });
 
-/** Report and debrief beats (2.6): one placeholder line each. */
-export const BEATS2 = {
-  undertow: P('varga', 'Project Undertow: the Board has opened the Sink.'),
-  proving: P('varga', 'The Proving: Field Fitters are ours.'),
-  ring: P('varga', 'The Workshop is open, and the broods are moving.'),
-  mott_call: P('mott', 'Plumb Station is besieged. Six turns.'),
-  column: P('strand', 'The Detachment is with you.'),
-  draw: P('varga', 'The relays feed the Draw. Light or dark.'),
-  burl: P('burl', 'i hear the singer. talk.'),
-  patience: P('penn', 'The Long Haul lowers Patience.'),
-  recon: P('penn', 'Recon flights are open.'),
-  orune: P('orune', 'You were loud. Dark the lamp and we will talk.'),
-  ilun_truth: P('ilun', 'What I hid, and why.'),
-  listening: P('penn', 'The bells and the roots: the same tune.'),
-  hearing_preview: P('brask', 'The Hearing is coming.'),
-  desperate: P('orune', 'The Draw is at three. The First Facet strikes.'),
-  plumb_fallen: P('varga', 'Plumb Station has fallen.'),
-  drinking2: P('varga', 'The first system of the Deep Draw is ours.'),
-  strand_found: P('strand', 'Strand is found. The Detachment joins.'),
-  act2: P('varga', 'Act II: the Sounding Line.'),
-  logs: P('mott', 'The relay logs.'),
-  logs_signed: P('mott', 'The logs are signed.'),
-  six_mouths: P('mott', 'Six mouths.'),
-  hale_review: P('hale', 'A quiet word about the review.'),
-  act3: P('varga', 'Act III: the Hearing.'),
-  three: P('penn', 'Three voices on one channel.'),
-  crown: P('brask', 'The Governor is down.'),
-  crown_hold: P('brask', 'The Governor held. The Sink drank its fill.'),
-  sworn: P('brask', 'Sworn.'),
-  plead: P('brask', 'Pleaded.'),
-  mutiny: P('brask', 'Mutiny.'),
+/**
+ * {key} placeholders from `vars`: a system id under `sys` reads as its Chapter 2 name, a tag under `tag` as its
+ * TAG_NAMES name, allied seat kinds under `allies` as their seat names, `site` as SITE_TEXT2, `items` as loan names,
+ * `who` as a speaker's name; lists join with commas.
+ */
+export function fill(text, vars = {}) {
+  return String(text).replace(/\{(\w+)\}/g, (m, k) => {
+    if (!(k in vars)) return m;
+    const v = vars[k];
+    if (k === 'sys' && SYSTEMS[v]) return SYSTEMS[v].name;
+    if (k === 'tag' && TAG_NAMES[v]) return TAG_NAMES[v];
+    if (k === 'site' && SITE_TEXT2[v]) return SITE_TEXT2[v];
+    if (k === 'who' && SPEAKERS2[v]) return SPEAKERS2[v].name;
+    if (k === 'level' && RISK_NAMES[v]) return RISK_NAMES[v];
+    if (k === 'items' && Array.isArray(v)) return v.map((x) => LOAN_NAMES[x] || x).join(', ');
+    if (k === 'allies' && Array.isArray(v)) return v.map((a) => (typeof a === 'string' ? allyName(a) : allyName(a.kind, a.from))).join(', ');
+    return Array.isArray(v) ? v.join(', ') : String(v);
+  });
+}
+
+// ---------------------------------------------------------------- the story context
+
+/** The values each variant key can take (the campaign2-story test checks every variant has them all). */
+export const DOMAINS = {
+  ending: ['well', 'watch', 'closing'],
+  stance: ['pact', 'neutral', 'war'],
+  relay: ['shut', 'restored', 'never'],
+  wren: ['saved', 'besieged', 'fallen'],
+  mott: ['here', 'gone'],
+  compact: ['none', 'burl', 'orune', 'both'],
+  board: ['board', 'charter', 'mutiny'],
+  faction: ['thorn', 'lumen', 'forge'],
 };
+
+/**
+ * The story context of a Chapter 2 state (pure): the legacy knobs, whether Mott is still at Plumb Station, the
+ * Compacts, the road, and booleans for the `if` conditions (chime, burlSpoke, oruneSpoke, burlTrusts, newcomer).
+ * `extra` adds battle fields (reserve, ...).
+ */
+export function ctxOf2(state, extra = {}) {
+  const L = (state && state.legacy) || {};
+  const v = (state && state.voices) || { burl: {}, orune: {} };
+  const both = !!(v.burl.compact && v.orune.compact);
+  return {
+    ending: L.ending || 'watch', stance: L.stance || 'neutral', relay: L.relay || 'shut', wren: L.wren || 'saved', chime: !!L.chime,
+    mott: state && state.flags && state.flags.plumb === 'fallen' ? 'gone' : 'here',
+    compact: both ? 'both' : v.burl.compact ? 'burl' : v.orune.compact ? 'orune' : 'none',
+    board: (state && state.board) || 'board',
+    burlSpoke: !!v.burl.spoke, oruneSpoke: !!v.orune.spoke, burlTrusts: (v.burl.trust | 0) >= 1,
+    newcomer: L.source !== 'played',
+    ...extra,
+  };
+}
+
+const holds = (cond, ctx) => {
+  if (!cond) return true;
+  return cond[0] === '!' ? !ctx[cond.slice(1)] : !!ctx[cond];
+};
+/** Lines of a plain or variant entry for a context (extras with `if` inserted; `at` before that index). */
+export function linesOf(entry, ctx = {}) {
+  if (!entry) return [];
+  let base = Array.isArray(entry) ? entry : entry.by ? entry[ctx[entry.by]] || entry[DOMAINS[entry.by][0]] : entry.lines || [];
+  base = (base || []).map((l) => [...l]);
+  const extra = (!Array.isArray(entry) && entry.extra) || [];
+  const ins = extra.filter((e) => holds(e.if, ctx));
+  for (const e of ins.filter((x) => x.at != null).sort((a, b) => b.at - a.at)) base.splice(e.at, 0, [...e.line]);
+  for (const e of ins.filter((x) => x.at == null)) base.push([...e.line]);
+  return base;
+}
+
+// ---------------------------------------------------------------- the opening, act cards and recaps (3.1, 3.2)
+
+export const OPENING2 = {
+  title: 'Act I: Aftershock',
+  text: 'Eighteen months after the Throat, every vent in the Reach went cold for a minute, then roared. Follow it down.',
+};
+export const ACT_CARDS2 = {
+  1: { title: OPENING2.title, text: OPENING2.text },
+  2: {
+    title: 'Act II: The Sounding Line',
+    text: 'A Board courier lands with crated siege kits stamped "for the Line". The Crane Hall opens in the Workshop.',
+  },
+  3: {
+    title: 'Act III: The Sink',
+    text: 'The Blind Crown glows from inside. Commissioner Brask has called a Hearing, and the Charter Guard is moving.',
+  },
+};
+
+/** Without a recorded Chapter 1 (3.1): three panels tell it in brief, then the canon picker. */
+export const RECAP_C1 = [
+  ['varga', 'Kettle Yard, the last Union pump yard in the Cinder Reach, went silent. The Corps went in and found the swarm in the pump galleries, drinking the flux.'],
+  ['penn', 'The Board\'s answer was Wellspring: blast the Rift wider and drink faster. Relay Six guided it to the Throat at Deepbriar, where the broods came up.'],
+  ['varga', 'At the Throat the Corps chose. The Rift was fed, watched or closed. Eighteen months later the vents went cold for one minute, all at once.'],
+];
+
+/** The canon picker (3.2): one line per history, the badge, and the screen's labels. */
+export const CANON_TEXT = {
+  watch: { title: 'The Watch', line: 'You shut Relay Six and left the Rift open, watched and quiet.', badge: 'Suggested' },
+  well: { title: 'The Well', line: 'You obeyed the Board. Wellspring runs at full scale.' },
+  closing: { title: 'The Closing', line: 'You made peace with the Accord and closed the Throat.' },
+};
+export const PICKER2 = {
+  chapter1: 'Chapter 1: The Cinder Reach', chapter2: 'Chapter 2: The Deep Draw',
+  finishFirst: 'Finish Chapter 1 to carry your choices.', newToRift: 'New to Rift? Play the Kettle Yard drill first (5 min).',
+  drill: 'Play the drill', continueStory: 'Continue the story', different: 'Start from a different history',
+  chooseDetail: 'Choose every detail', pick: 'Choose a history', start: 'Begin Chapter 2',
+};
+
+/** A recorded Chapter 1 as five short lines (3.1): ending, relay, Wren Hold, the Accord, the Board. */
+export const RECAP_LINES = {
+  ending: { well: 'Wellspring runs at full scale.', watch: 'The Throat is open, watched and quiet.', closing: 'You closed the Throat.' },
+  relay: { shut: 'You shut Relay Six.', restored: 'You switched Relay Six back on.', never: 'Nobody reached Relay Six.' },
+  wren: { saved: 'Wren Hold is planting again.', besieged: 'Wren Hold held out until someone opened the road.', fallen: 'Wren Hold fell. Strand is missing.' },
+  stance: { pact: 'You signed the Pact with the Accord.', neutral: 'The Accord kept its distance.', war: 'You went to war with the Accord.' },
+  favour: ['The Board has not forgiven you.', 'The Board is watching you.', 'The Board likes you, for now.', 'The Board likes you, for now.'],
+};
+export function recapLines(L) {
+  return [RECAP_LINES.ending[L.ending], RECAP_LINES.relay[L.relay], RECAP_LINES.wren[L.wren], RECAP_LINES.stance[L.stance],
+    RECAP_LINES.favour[Math.max(0, Math.min(3, L.favour | 0))]].filter(Boolean);
+}
 
 /** The consequence line of a history (3.2), by ch2/legacy.js consequenceLine id. */
 export const CONSEQUENCE = {
-  open: '[C3] Every road is open.',
-  drinking: '[C3] The Draw starts {pips} pips ahead.',
-  war: '[C3] The First Facet remembers the war.',
-  closing: '[C3] Burl remembers the Closing.',
-  pact: '[C3] The Pact softens the First Facet.',
-  hale: '[C3] Hale watches from the Board.',
-  restored: '[C3] Relay Six was restored: the Draw starts {pips} pips ahead.',
-  proof: '[C3] Relay Six was shut: proof 1.',
-  beacon: '[C3] Wren Hold fell: Strand is out there.',
-  strand_late: '[C3] Strand arrives late.',
-  measure_hard: '[C3] The Measure will be hard.',
+  open: 'Every road is open.',
+  drinking: 'The Sink is already drinking: the Draw starts {pips} pips ahead.',
+  war: 'The Lattice is at war with you, and Orune starts at trust -1.',
+  closing: 'The Accord trusts you; the Board does not. No flux from the Landing.',
+  pact: 'The Pact holds: the Facet Compact needs trust 1, not 2.',
+  hale: 'Hale may testify.',
+  restored: 'Relay Six was restored: the Draw starts {pips} pips ahead.',
+  proof: 'Varga kept the relay logs: proof starts at 1.',
+  beacon: 'Strand is lost somewhere below. Quillfen becomes The Beacon.',
+  strand_late: 'Strand reaches you on turn 3.',
+  measure_hard: 'The Measure is the hardest road.',
 };
+/** The consequence line as one sentence chain ("Every road is open. Hale may testify."). */
+export const consequenceText = (list) => list.map((x) => fill(CONSEQUENCE[x.id] || '', x)).filter(Boolean).join(' ');
+
+// ---------------------------------------------------------------- beats (2.6)
+
+/**
+ * Report, debrief and event beats. A card beat (undertow, act2, act3) also has `card` and `text`. Variant keys:
+ * DOMAINS. Conditions in `extra`: ctxOf2 booleans plus `skipped` (the Proving was skipped).
+ */
+export const BEATS2 = {
+  undertow: { card: OPENING2.title, text: OPENING2.text, lines: [] },
+  proving: {
+    by: 'ending',
+    well: [
+      ['brask', 'Commissioner Brask, Project Undertow. Eleven million homes run on flux, Commander. I keep them warm.'],
+      ['hale', 'Output up four hundred percent, Commander. Then last night: zero. For one whole minute.'],
+      ['varga', 'The Fitters are ours now. They weld while they walk. Keep them close behind the Walkers.'],
+    ],
+    watch: [
+      ['brask', 'Commissioner Brask, Project Undertow. Eleven million homes run on flux, Commander. I keep them warm.'],
+      ['varga', 'The Throat\'s been quiet since last spring. Last night it breathed in. I don\'t like a hole that breathes.'],
+      ['varga', 'The Fitters are ours now. They weld while they walk. Keep them close behind the Walkers.'],
+    ],
+    closing: [
+      ['brask', 'Commissioner Brask, Project Undertow. Eleven million homes run on flux, Commander. I keep them warm.'],
+      ['varga', 'The Throat\'s been shut a year and a half. Last night every vent in the Reach coughed anyway.'],
+      ['varga', 'The Fitters are ours now. They weld while they walk. Keep them close behind the Walkers.'],
+    ],
+    extra: [{ if: 'skipped', line: ['brask', 'No show today, then. The Fitters are signed over anyway. Learn them in the field.'] }],
+  },
+  ring: [
+    ['penn', 'Five lights round a hole. Four lit. No, three. It\'s blinking, Commander.'],
+    ['varga', 'That\'s the Sounding Line: five relays round the Blind Crown. The broods sit on most of them.'],
+    ['varga', 'The Workshop opens next turn: deep cores buy new kit. Strikes still come with a turn\'s warning.'],
+  ],
+  mott_call: [
+    ['mott', 'Ansel Mott. Surveyor. Thirty years ago I picked the spot at Deepbriar. They told me to write \'rock\'.'],
+    ['mott', 'Plumb Station. Broods at the fence. I can hold six turns. Five, perhaps.'],
+    ['varga', 'That\'s a request, Commander. Answer it in time and it pays. Leave it and it lapses.'],
+  ],
+  column: {
+    by: 'wren',
+    saved: [['strand', 'Wren militia, reporting. You\'ll want someone on the other road. That\'s us.']],
+    besieged: [['strand', 'We walked out the far end once somebody opened it. Wren militia, reporting.']],
+    fallen: [['strand', 'Found our own way down. Wren militia, what\'s left of it. Point us somewhere.']],
+    extra: [{ line: ['varga', 'Strand\'s Detachment has its own token. From turn 7 he takes orders: take, raid or rest.'] }],
+  },
+  draw: [
+    ['varga', 'Every lit relay pulls a little more. That gauge is how much. Every dark one pulls a little less.'],
+    ['brask', 'Light it, Commander. Winter is long in the Reach.'],
+    ['varga', 'Light pays cores and favour. Dark builds proof. The Draw decides which endings stay open.'],
+  ],
+  burl: {
+    by: 'ending',
+    well: [['burl', 'i was in the amber. the singer sang me. then the song went quiet. are you the ones who burn.']],
+    watch: [['burl', 'i was in the amber. the singer sang me. then the song turned to the throat. are you the ones who burn.']],
+    closing: [['burl', 'i was in the amber. the singer sang me. then the song went far. are you the ones who burn.']],
+    extra: [{ line: ['varga', 'That voice is Burl. Every system we take from the broods, Burl will remember.'] }],
+  },
+  patience: [
+    ['penn', 'She\'s slow, she\'s ugly, she fixes everything. I\'m calling her Patience.'],
+    ['varga', 'The Long Haul lent her to us. Her hull carries over from battle to battle. Bring her home.'],
+  ],
+  recon: [
+    ['penn', 'Give me one hop a turn and I\'ll tell you what\'s waiting. Not the flak, though. I don\'t fly into flak.'],
+  ],
+  orune: {
+    by: 'stance',
+    pact: [['orune', 'I was cold stone when your kind learned fire. Now I am going dark. You are the reason, or the cure.']],
+    neutral: [['orune', 'I was cold stone when your kind learned fire. Now I am going dark. You are the reason, or the cure.']],
+    war: [['orune', 'I was cold stone when your kind learned fire. You made war on the Ninth. Now I am going dark.']],
+    extra: [{ line: ['orune', 'Dark one of your lamps, loud one. Then I will listen.'] }],
+  },
+  ilun_truth: {
+    by: 'stance',
+    pact: [
+      ['ilun', 'I said the Closing would heal the far side. I did not say it would dim my kind. I asked anyway.'],
+      ['ilun', 'Save the First Facet, Commander. I disagree with it. That is no reason to let it die.'],
+    ],
+    neutral: [['ilun', 'The Closing would have dimmed my kind. I knew, and I asked for it anyway.']],
+    war: [
+      ['ilun', 'I remain, and I watch. I said the Closing would heal the far side. It would have dimmed us too.'],
+      ['ilun', 'Save the First Facet, Commander. Not for me. For what it still remembers.'],
+    ],
+    extra: [{ if: 'chime', at: 0, line: ['penn', 'Ilun\'s on the band. One shard\'s worth of her. Chime Deep is still dark.'] }],
+  },
+  listening: [
+    ['penn', 'I keep the band open at night. The bells and the roots keep the same time. I don\'t know why.'],
+    ['varga', 'Both of them listened to us this turn. Let\'s keep it that way.'],
+  ],
+  hearing_preview: [
+    ['brask', 'When I call you in, I will ask one thing. Think about your answer before I ask.'],
+    ['brask', 'Swear to the Charter and the Guard stands with you. Sign with the broods or the Facet and it will not.'],
+  ],
+  desperate: [
+    ['orune', 'The light is thin. We will not wait for the loud ones to choose.'],
+    ['varga', 'Draw three. The First Facet just turned on us, Commander.'],
+  ],
+  plumb_fallen: [
+    ['varga', 'Plumb Station\'s gone dark. The broods have the mast.'],
+    ['penn', 'No word from Mott. I\'ll keep the band open.'],
+  ],
+  drinking2: [
+    ['penn', 'They\'re round the dead pylon, Commander. Drinking the cable. Like back in the Reach, only thinner.'],
+    ['varga', 'Amber in the pit wall. One deep core for the Workshop. First of many, if Brask has her way.'],
+  ],
+  strand_found: [
+    ['strand', 'You took your time. So did we.'],
+    ['strand', 'Wren militia, what\'s left of it. We know the tunnels down here. Use us.'],
+  ],
+  act2: {
+    card: ACT_CARDS2[2].title, text: ACT_CARDS2[2].text,
+    by: 'ending',
+    well: [['hale', 'Siege kits for the Line, Commander. The Commissioner wants those relays by spring.']],
+    watch: [['hale', 'Siege kits for the Line. My name is on the cover sheet. I am trying to keep it there.']],
+    closing: [['hale', 'Breakers and cranes. Everything you need to finish what your Closing started. Sign here.']],
+    extra: [{ line: ['varga', 'The Crane Hall is in the Workshop now. Breakers, Commander. Proper siege guns.'] }],
+  },
+  logs: [
+    ['varga', 'Test pulls. Every Undertow since spring, logged and signed. It\'s not the Rift breathing. It\'s us.'],
+    ['penn', 'Every cold minute in the Reach. Somebody pulled every one of them.'],
+  ],
+  logs_signed: [
+    ['brask', 'I signed every one. A minute of cold, so a century stays warm. I would sign them again.'],
+    ['brask', 'Eleven million homes, Commander. Name the ones you would turn off.'],
+  ],
+  six_mouths: {
+    by: 'mott',
+    here: [['mott', 'The Throat fed the Reach. The other five feed nothing of ours. Until the Sink.']],
+    gone: [['varga', 'The Throat fed the Reach. The other five feed nothing of ours. Until the Sink.']],
+  },
+  hale_review: [
+    ['hale', 'I have read my review, Commander. All of it. I would rather not be its footnote.'],
+    ['hale', 'Send Strand to rest near Brine Ladder. I can tell him what the Board keeps there.'],
+  ],
+  act3: {
+    card: ACT_CARDS2[3].title, text: ACT_CARDS2[3].text,
+    lines: [['brask', 'Swear to the Sink and the Corps eats for a century. Refuse, and you are a deserter with a nice ship.']],
+  },
+  three: [
+    ['penn', 'Commander, the bells and the roots. Listen. They\'re singing the same tune.'],
+    ['burl', 'i hear it. the bright one sings low. like the singer.'],
+    ['orune', 'It is an old tune. Older than either of us.'],
+  ],
+  crown: {
+    by: 'compact',
+    none: [['varga', 'Lock\'s off. The valve\'s ours. Now what?']],
+    burl: [['burl', 'the warm is here. under the gold. do not drink it all.'], ['varga', 'Lock\'s off. The valve\'s ours. Now what?']],
+    orune: [['orune', 'The lock is broken. The light may choose again.'], ['varga', 'Lock\'s off. The valve\'s ours. Now what?']],
+    both: [['burl', 'the warm is here. under the gold. do not drink it all.'], ['orune', 'The lock is broken. The light may choose again.'], ['varga', 'Lock\'s off. The valve\'s ours. Now what?']],
+  },
+  crown_hold: [
+    ['brask', 'Fourteen minutes. The Crown held and the Sink drank its fill. Thank you, Commander.'],
+    ['varga', 'The valve is still the Board\'s. Unless somebody finds the switch.'],
+  ],
+  sworn: [['brask', 'Good. Now hold the Crown when it fires. Everything that hates us will come at once.']],
+  plead: [['brask', 'Your engineer\'s copies, and the Ledger. Thank you. That is what a second chance costs.']],
+  mutiny: {
+    by: 'ending',
+    well: [['varga', 'Board\'s cut our pay. Patience is still ours. I checked the registry. I may have edited the registry.'], ['hale', 'Regrettable. I did like you, Commander.']],
+    watch: [['varga', 'Board\'s cut our pay. Patience is still ours. I checked the registry. I may have edited the registry.'], ['hale', 'I am coming with you, Commander. A few of my people too.']],
+    closing: [['varga', 'Board\'s cut our pay. Patience is still ours. I checked the registry. I may have edited the registry.'], ['hale', 'You shut the Throat. Let us call it even when the Sink runs.']],
+  },
+};
+/** The lines of a beat event ({ k: 'beat', id, skipped? } or a bare id) for a story context. */
+export function beatLines2(event, ctx = {}) {
+  const id = typeof event === 'string' ? event : event && event.id;
+  return linesOf(BEATS2[id], { ...ctx, skipped: !!(event && event.skipped) });
+}
+
+// ---------------------------------------------------------------- the target card, status lines, requests (10.1, 5.9)
 
 /** Card lines (4.14) by id: reward, pros, cons, lose. */
 export const CARD_TEXT = {
-  holds: '[C3] {sys} holds (Garrison {gar}).',
-  finale: '[C3] The finale.',
-  walk: '[C3] Spindlewood, and Burl\'s trust.',
-  relieve: '[C3] Plumb Station and the Ledger.',
-  site: '[C3] {sys}: {site}.',
-  new: '[C3] New: {tag}.',
-  cut: '[C3] Cut off: half bank, one fort and Command step lower.',
-  ally: '[C3] Allies: {allies}.',
-  support: '[C3] Support {n}.',
-  patience: '[C3] Patience at {hull} %.',
-  loan: '[C3] On loan: {items}.',
-  hostile: '[C3] Makes the First Facet hostile.',
-  trust: '[C3] Costs {who} trust.',
-  favour: '[C3] Costs Board favour.',
-  compactEnds: '[C3] Closes the Compact with {who}.',
-  thin: '[C3] Support 1 only.',
-  hunger: '[C3] Hunger {level}: +{ore} ore.',
-  towers: '[C3] {n} towers.',
-  risk: '[C3] Patience risk: {level}.',
-  patienceFalls: '[C3] If she falls: {dock} turns in dock.',
-  standins: '[C3] Stand-ins for what you have not met yet.',
-  first: '[C3] First attack around {at}.',
-  lose: '[C3] Lose: {sys} stays theirs.',
-  loseDefend: '[C3] Lose: {sys} falls.',
-  loseRelieve: '[C3] Lose: Plumb Station holds one more turn, or falls.',
+  holds: '{sys} holds (Garrison {gar}).',
+  finale: 'The Blind Crown, and the end of the chapter.',
+  walk: 'Spindlewood stays a brood, and Burl remembers.',
+  relieve: 'Plumb Station, Mott and his Ledger.',
+  site: '{sys}: {site}.',
+  new: 'New: {tag}.',
+  cut: 'They are cut off: half bank, one fort and Command step lower.',
+  ally: 'Allies: {allies}.',
+  support: 'Support {n}: more ore at the start.',
+  patience: 'Patience flies at {hull} %.',
+  loan: 'On loan: {items}.',
+  hostile: 'Makes the First Facet hostile.',
+  trust: 'Costs {who}\'s trust.',
+  favour: 'Costs Board favour.',
+  compactEnds: 'Ends any Compact with {who}.',
+  thin: 'Support 1 only: a lean start.',
+  hunger: 'Hunger {level}: they have +{ore} ore.',
+  towers: '{n} towers.',
+  risk: 'Patience risk: {level}.',
+  patienceFalls: 'If she falls: {dock} turns in dock.',
+  standins: 'Stand-ins for what you have not met yet.',
+  first: 'First attack around {at}.',
+  lose: 'If you lose, {sys} stays theirs.',
+  loseDefend: 'If you lose, {sys} falls.',
+  loseRelieve: 'If you lose, Plumb Station holds one more turn, or falls.',
 };
 
 /** Report status lines (10.1) by id. */
 export const STATUS = {
-  strikeAnnounced: '[C3] A strike on {sys} (strength {S}).',
-  strikeFell: '[C3] {sys} fell.',
-  strikeHeld: '[C3] {sys} held (Garrison {gar}).',
-  drawLevel: '[C3] The Draw reached {level}.',
-  plumbFallen: '[C3] Plumb Station fell.',
-  requestExpired: '[C3] A request lapsed.',
-  patienceBack: '[C3] Patience is back at {hull} %.',
-  ownCutOff: '[C3] {sys} is cut off.',
-  latticeHostile: '[C3] The First Facet is hostile.',
-  quiet: '[C3] A quiet turn.',
+  strikeAnnounced: 'Strike on {sys} next turn, strength {S}.',
+  strikeFell: '{sys} fell to the strike.',
+  strikeHeld: '{sys} held the strike (Garrison {gar}).',
+  drawLevel: 'The Draw reached level {level}.',
+  plumbFallen: 'Plumb Station fell.',
+  requestExpired: 'A request lapsed unanswered.',
+  patienceBack: 'Patience is back from dock at {hull} %.',
+  ownCutOff: '{sys} is cut off from the Landing.',
+  latticeHostile: 'The First Facet is hostile now.',
+  quiet: 'A quiet turn on the wheel.',
 };
 
-/** Requests (5.9). */
+/** a card line's text */
+export const cardLine = (line) => fill(CARD_TEXT[line.id] || line.id, line.args || {});
+/** a status line's text */
+export const statusLine = (line) => fill(STATUS[line.id] || line.id, { ...line.args, sys: line.sys || '' });
+
+/** Requests (5.9), each a line of the voice that asks. */
 export const REQUESTS = {
-  plumb: P('mott', 'Relieve Plumb Station.'),
-  hungry_walk: P('burl', 'the walk. come.'),
-  dark_one: P('orune', 'Dark one lamp.'),
-  quiet_word: P('hale', 'Send Strand near Brine Ladder.'),
-  survey: P('brask', 'Survey a lit relay.'),
+  plumb: [['mott', 'Relieve Plumb Station before the broods break the fence.']],
+  hungry_walk: [['burl', 'the gold ones burn my brood in the spindle trees. come. walk with me.']],
+  dark_one: [['orune', 'Dark one lamp of the Line. One. Then I will believe you.']],
+  quiet_word: [['hale', 'Send Strand to rest near Brine Ladder. I will tell him what the Board keeps there.']],
+  survey: [['brask', 'Survey a lit relay for the Board. I want numbers, Commander, not stories.']],
 };
 
-/** One tip per battle tag (6.3, 6.4): the tip the battle shell shows the first time a tag is met. */
-export const TAG_TIPS = {
-  casters: '[C3] Casters spend energy on aimed powers.',
-  deploy: '[C3] Deploy anchors a Jackrig.',
-  siege: '[C3] Breakers fire delayed shells.',
-  patience: '[C3] Patience is persistent: her hull carries over.',
-  destroy: '[C3] Destroy the targets to win.',
-  survive: '[C3] Survive until the timer runs out.',
-  guard: '[C3] Keep the guarded structure alive.',
-  rotted: '[C3] Rotsap rots armour.',
-  seared: '[C3] Shatter Tone and Flare sear.',
-  unfold: '[C3] A Heliostat is weak while it unfolds.',
-  burrs: '[C3] Burrs stick and slow.',
-  bells: '[C3] No infantry into the bells: a Carillon rings at ground units that come close.',
-  shells: '[C3] Enemy Breakers shell your base.',
-  brambles: '[C3] Sower pods grow brambles.',
-  drain: '[C3] The Rootmaw drains.',
-  cover: '[C3] Covering Light shields its friends.',
+// ---------------------------------------------------------------- tips (ADVANCED 9.3, CHAPTER2 6.2-6.4)
+
+/**
+ * The battle tips of Chapter 2 (ch2/tips.js decides when): ADVANCED 9.3's eight (casters, marker, deploy, brambles,
+ * seared, rotted, patience, cover) and one per battle tag of 6.3, so every tag has its tip. `touch` replaces `text`
+ * when the last input was a finger or a pen (docs/TOUCH.md 7.4).
+ */
+export const TIPS2 = {
+  casters: { speaker: 'varga', text: 'Fitters weld machines on their own. Q (or tap Brace): halve blast damage in an area.',
+    touch: 'Fitters weld machines on their own. Tap Brace, then tap twice where it should land.' },
+  marker: { speaker: 'varga', text: 'A dashed ring is incoming fire. Move out before it lands.' },
+  deploy: { speaker: 'varga', text: 'Anchors itself when flyers come. It cannot shoot ground while anchored.' },
+  siege: { speaker: 'varga', text: 'Breakers lob delayed shells and cannot hit close. Keep a screen in front of them.' },
+  patience: { speaker: 'varga', text: 'Her cranes mend machines below her. She cannot shoot air: keep escorts.' },
+  destroy: { speaker: 'varga', text: 'Destroy the marked targets to win. The rest of their base can wait.' },
+  survive: { speaker: 'varga', text: 'Hold until the timer runs out, and keep the guarded structure standing.' },
+  guard: { speaker: 'varga', text: 'A guarded structure is marked. If it falls, the battle is lost.' },
+  rotted: { speaker: 'varga', text: 'Rotted: weaker armour, and repairs work at half speed. Pull back and repair later.' },
+  seared: { speaker: 'varga', text: 'Seared: no regeneration or shield recharge for a few seconds.' },
+  unfold: { speaker: 'penn', text: 'A Heliostat is weak while it unfolds. Hit it then.' },
+  burrs: { speaker: 'varga', text: 'Burrs slow. Use splash, or outrange them.' },
+  bells: { speaker: 'varga', text: 'No infantry into the bells. A Carillon rings at ground troops that come close.' },
+  shells: { speaker: 'varga', text: 'Enemy Breakers cannot fire close. Get under their shells.' },
+  brambles: { speaker: 'varga', text: 'Thorn brambles grind whatever stays inside. Step out. Brace halves them.' },
+  drain: { speaker: 'varga', text: 'The Rootmaw drains what it bites. Kite it. Seared stops the drain.' },
+  cover: { speaker: 'varga', text: 'While it holds still, its shields guard its escort. Break the light or make it move.' },
 };
+/** One tip per battle tag (6.3, 6.4), plain text: the briefing's tip preview. */
+export const TAG_TIPS = Object.fromEntries(Object.entries(TIPS2).filter(([k]) => k !== 'marker').map(([k, v]) => [k, v.text]));
 
 /** 3.3: one extra Varga sentence for a newcomer (no recorded Chapter 1) the first time a report uses each idea. */
 export const TEACH2 = {
-  favour: P('varga', 'Board favour pays for dispatches and shipments.'),
-  supply: P('varga', 'A system cut off from its capital fights at half strength.'),
-  garrison: P('varga', 'Garrison holds a system against a strike of its strength.'),
-  strikes: P('varga', 'A strike is announced a turn ahead: defend it or post a Reserve.'),
-  reserves: P('varga', 'A Reserve: commit it to a battle or post it as Garrison.'),
+  favour: [['varga', 'Board favour buys dispatches and kit. Win for the Board and it grows.']],
+  supply: [['varga', 'A system cut off from the Landing fights at half strength and feeds nobody.']],
+  garrison: [['varga', 'Garrison holds a system against a strike of its strength or less.']],
+  strikes: [['varga', 'Strikes come with a turn\'s warning. Defend the system, or post a Reserve there.']],
+  reserves: [['varga', 'A Reserve: commit it to a battle, or post it on a system as Garrison.']],
 };
 
 /** Why a button or toggle is disabled (the line under it, 5.3-5.9), by the reason ids the rules return. */
 export const REASONS2 = {
-  buy: { done: '[C3] Done.', hidden: '[C3] Not yet.', level3: '[C3] Level III needs the Crane Hall and Act III.', top: '[C3] At the top.', cores: '[C3] Not enough cores.', turn: '[C3] One purchase a turn.', phase: '[C3] Not now.', early: '[C3] The Workshop opens at turn 2.', unknown: '[C3] Unknown item.' },
-  patience: { none: '[C3] Patience is not with you.', dock: '[C3] Patience is in dock.', hull: '[C3] Patience needs hull 50 %.', reach: '[C3] Too far from your supply.', firstFlight: '[C3] Her first flight cannot be into a new set piece.' },
-  join: { none: '[C3] The Detachment is not with you.', rest: '[C3] The Detachment is resting.', starts: '[C3] This map has no room for another force.', far: '[C3] Too far from the Detachment.', full: '[C3] Two allies already fight here.' },
-  compact: { signed: '[C3] Signed.', silent: '[C3] Has not spoken yet.', closed: '[C3] Closed.', sworn: '[C3] You swore to the Board.', draw: '[C3] The Draw is too deep.', trust: '[C3] Needs trust 2.', phase: '[C3] Not now.', unknown: '[C3] Unknown.' },
-  hearing: { compact: '[C3] Any Compact means Mutiny.', favour: '[C3] Swear needs favour 1.', plead: '[C3] Plead is for favour 0.', unknown: '[C3] Unknown.' },
-  recon: { early: '[C3] Recon opens at turn 8.', phase: '[C3] Not now.', flown: '[C3] Penn flew this turn.', grounded: '[C3] Penn is grounded.', yours: '[C3] Already yours.', reach: '[C3] Out of reach.', unknown: '[C3] Unknown.', flak: '[C3] Flak likely. Penn grounded next turn.', jam: '[C3] Jamming likely.' },
-  detach: { none: '[C3] The Detachment is not with you.', phase: '[C3] Not now.', ordered: '[C3] One order a turn.', rest: '[C3] Resting.', where: '[C3] Only at a system you hold.', early: '[C3] Orders open at turn 7.', target: '[C3] Not a target.', fort: '[C3] Not a relay, fortress or capital.', order: '[C3] Unknown order.', band: '[C3] The odds are not good enough.' },
+  buy: { done: 'Done.', hidden: 'Not yet.', level3: 'Level III needs the Crane Hall and Act III.', top: 'At the top level.', cores: 'Not enough cores.', turn: 'One purchase a turn.', phase: 'Not now.', early: 'The Workshop opens on turn 2.', unknown: 'Unknown item.' },
+  patience: { none: 'Patience is not with you yet.', dock: 'Patience is in dock.', hull: 'Patience needs 50 % hull to fly.', reach: 'Too far from your supply.', firstFlight: 'Her first flight cannot be into a new set piece.' },
+  join: { none: 'The Detachment is not with you.', rest: 'The Detachment is resting.', starts: 'This map has no room for another force.', far: 'Too far from the Detachment.', full: 'Two allies already fight here.' },
+  compact: { signed: 'Signed.', silent: 'Has not spoken yet.', closed: 'Closed for good.', sworn: 'You swore to the Board.', draw: 'The Draw is too deep.', trust: 'Needs trust 2.', phase: 'Not now.', unknown: 'Unknown.' },
+  hearing: { compact: 'You hold a Compact: refusing is the only answer left.', favour: 'Swear needs favour 1 or more.', plead: 'Plead is for favour 0.', unknown: 'Unknown.' },
+  recon: { early: 'Recon opens on turn 8.', phase: 'Not now.', flown: 'Penn has flown this turn.', grounded: 'Penn is grounded this turn.', yours: 'Already yours.', reach: 'Out of reach.', unknown: 'Unknown.', flak: 'Flak likely: Penn is grounded next turn.', jam: 'Jamming likely: the report may be thin.' },
+  detach: { none: 'The Detachment is not with you.', phase: 'Not now.', ordered: 'One order a turn.', rest: 'Resting.', where: 'Only at a system you hold.', early: 'Orders open soon.', target: 'Not a target.', fort: 'Not a relay, fortress or capital.', order: 'Unknown order.', band: 'The odds are not good enough.' },
 };
 
 /** The militia of a Mutiny without a Compact (5.5), by setup.js militiaOf. */
-export const MILITIA2 = { mott: '[C3] Mott\'s station crews.', hale: '[C3] Hale\'s defectors.', varga: '[C3] Varga\'s yard crews.' };
+export const MILITIA2 = { mott: 'Mott\'s station crews, with rifles from the mast.', hale: 'Hale\'s defectors, still in Board grey.', varga: 'Varga\'s yard crews, with whatever they could carry.' };
 
-/** Epilogue panels (9.2) by rules.epilogue flags, and the hook card (9.3) by ending. */
+/** The Workshop screen (10.4): each item's name and one line. */
+export const WORKSHOP_TEXT2 = {
+  fitters: { name: 'Field Fitters', line: 'Casters: weld, Brace. Granted by the Proving.' },
+  jackrigs: { name: 'Jackrigs', line: 'Anchor against flyers.' },
+  weapons: { name: 'Weapons', line: 'Every unit hits harder.' },
+  armor: { name: 'Armor', line: 'Every unit takes less.' },
+  crane: { name: 'Crane Hall', line: 'Breakers: delayed siege shells.' },
+  crews: { name: 'Field Crews', line: 'Two more Engineers in every battle.' },
+  barrels: { name: 'Long Barrels', line: 'Riflemen reach further.' },
+  anchors: { name: 'Deep Anchors', line: 'Jackrigs anchor faster.' },
+  fuses: { name: 'Short Fuses', line: 'Breaker shells land sooner.' },
+  burners: { name: 'Afterburners', line: 'Hawks fly faster.' },
+  slips: { name: 'Dock Slips', line: 'Build your own Dockbarge in battle.' },
+  forward: { name: 'Forward Base', line: 'Start every battle with a second Barracks and a Turret.' },
+};
+
+// ---------------------------------------------------------------- the Hearing, endings, epilogue, hook (2.5, 9)
+
+/** The Hearing (10.3): a full-screen card with three buttons, each with what it costs later. */
+export const HEARING = {
+  title: 'The Hearing',
+  lines: [['brask', 'Swear to the Sink and the Corps eats for a century. Refuse, and you are a deserter with a nice ship.']],
+  swear: 'Swear', plead: 'Plead', refuse: 'Refuse',
+  cost: {
+    swear: 'The Charter road: the Guard fights beside you. The Breaking will need proof {charter}.',
+    plead: 'The Charter road, paid with proof: {pleadCost} proof, and the Ledger if you kept it.',
+    refuse: 'Mutiny: the Board turns on you. The Breaking needs proof {mutiny}.',
+    militia: 'With no Compact, a militia stands with you at the Crown.',
+  },
+};
+
+export const ENDINGS2 = {
+  well: { title: 'The Deep Well', line: 'The Reach stayed warm for a hundred winters. Under the far side, the deep went cold, and nobody went down to look.',
+    decide: 'Let the Sink run in full.', needs: 'Always open.' },
+  breaking: { title: 'The Breaking', line: 'The Sink came down in one long night. The Board came down in a longer year. The Reach learned to be cold.',
+    decide: 'Break the Sink.', needs: 'Proof {need}.' },
+  measure: { title: 'The Measure', line: 'Three peoples shared one well and argued about it every year. That was the peace.',
+    decide: 'Turn the Sink down to a measured draw.', needs: 'Both Compacts, Draw 3 or less, Storm the Crown.' },
+};
+/** The decision's lines (2.5), before the ending's closing card. */
+export const DECISION2 = {
+  title: 'The valve',
+  lines: [['varga', 'The lock is gone. Whatever we set now stays set. Your call, Commander.']],
+  charterBreaking: [['brask', 'You held it for fourteen minutes just to break it yourself?'], ['varga', 'Somebody had to hold the door while I found the switch.']],
+};
+
+/** Epilogue panels (9.2) by rules.epilogue flags; each panel at most 40 words. */
 export const EPILOGUE2 = {
-  ending: { well: '[C3] The Deep Well.', well_broken: '[C3] The Compacts were broken at the Crown.', breaking: '[C3] The Breaking.', measure: '[C3] The Measure.' },
-  strand: { home: '[C3] Strand went home with the Wren militia.', fallen: '[C3] He went down with his rifles, facing the right way.', never: '[C3] Strand was never found.' },
-  patience: { none: '[C3] Patience never came down.', whistles: '[C3] She still whistles when the pumps run hot.', lost: '[C3] We found her bell. Varga kept it.', limps: '[C3] She limps. She flies.' },
-  ledger: { kept: '[C3] Mott\'s Ledger went to every school in the Reach.', handed: '[C3] The Board filed the Ledger.', lost: '[C3] Nobody has the Ledger.' },
-  hale: { well: '[C3] Hale, promoted.', watch: '[C3] Hale, reviewed.', watch_testified: '[C3] Hale testified.', closing: '[C3] Hale, on his last chance.' },
-  echo: '[C3] Old Marrow: {echo}.',
+  ending: {
+    well: [['brask', 'Eleven million homes stayed warm. Thank you, Commander.'], ['burl', 'cold. so cold. where is the floor.']],
+    well_broken: [['burl', 'you said share.'], ['varga', 'Orune\'s frame went dark and stayed dark. The Compacts were broken at the Crown.']],
+    breaking: [['brask', 'I asked you which homes. You did not answer. You only broke the question.'], ['varga', 'We learned to build lean. Again.']],
+    measure: [['varga', 'We learn to build lean. We\'ve done it before.'], ['orune', 'Three voices. One measure. The light keeps.'], ['burl', 'we. not i. we.']],
+  },
+  strand: {
+    home: ['strand', 'Home with the Wren militia for planting. I\'m told I\'m bad at it.'],
+    fallen: ['varga', 'He went down with his rifles, facing the right way.'],
+    never: ['penn', 'Strand was never found. I still leave the band open at night.'],
+  },
+  patience: {
+    none: ['varga', 'Patience never came down from the Long Haul. Their loss.'],
+    whistles: ['varga', 'She still whistles when the pumps run hot.'],
+    lost: ['penn', 'We found her bell. Varga kept it.'],
+    limps: ['varga', 'She limps. She flies.'],
+  },
+  ledger: {
+    kept: ['varga', 'Mott\'s Ledger went to every school in the Reach.'],
+    handed: ['varga', 'The Board filed the Ledger. Mott filed a complaint. Both are still waiting.'],
+    lost: ['varga', 'Nobody has the Ledger. Mott still recites it.'],
+  },
+  hale: {
+    well: ['varga', 'Hale made Commissioner within the year. He sends a card every winter. Nobody opens it.'],
+    watch: ['hale', 'My review is closed. I am a liaison still. It suits me better than I expected.'],
+    watch_testified: ['hale', 'I testified. Every word. The Board will not forgive it, and I find I do not mind.'],
+    closing: ['varga', 'Hale kept his post by one vote. He still looks at the Throat as if it owes him money.'],
+  },
+  /** Old Marrow's one line, set by both endings (Chapter 1's then Chapter 2's) */
+  echo: {
+    well_well: ['marrow', 'cold.'],
+    well_breaking: ['marrow', 'free.'],
+    well_measure: ['marrow', 'share.'],
+    watch_well: ['marrow', 'the seed went cold. we watched. we will watch the cold too.'],
+    watch_breaking: ['marrow', 'the floor broke. the seed is free. the singer is glad.'],
+    watch_measure: ['marrow', 'the seed is grown. the seed says we.'],
+    closing_well: ['marrow', 'far side. dark. the seed did not come home.'],
+    closing_breaking: ['marrow', 'far side. the floor is broken. the seed can come.'],
+    closing_measure: ['marrow', 'far side. a small song. three voices. good.'],
+  },
 };
+/** The epilogue panels in order (9.2): the ending, Strand and Patience, Mott and Hale, the Chapter 1 echo. */
+export function epiloguePanels2(ep) {
+  const hale = (ep.testified && EPILOGUE2.hale[`${ep.hale}_testified`]) || EPILOGUE2.hale[ep.hale] || EPILOGUE2.hale.watch;
+  return [
+    (EPILOGUE2.ending[ep.broken ? 'well_broken' : ep.ending] || EPILOGUE2.ending.well).map((l) => [...l]),
+    [[...EPILOGUE2.strand[ep.strand]], [...EPILOGUE2.patience[ep.patience]]],
+    [[...EPILOGUE2.ledger[ep.ledger]], [...hale]],
+    [[...(EPILOGUE2.echo[ep.echo] || EPILOGUE2.echo.watch_measure)]],
+  ];
+}
+
+/** The Chapter 3 hook card (9.3): the ending's line, then Varga's shared line. */
 export const HOOK2 = {
-  well: P('burl', 'something under the floor wears the old mark.'),
-  breaking: P('mott', 'My mast still hears one mouth. Survey Zero\'s sign.'),
-  measure: P('penn', 'A fourth voice in the song.'),
-  shared: P('varga', 'Survey Zero. Not the Board\'s.'),
+  title: 'Chapter 3: Survey Zero',
+  well: [['burl', 'the floor breaks. something under it. someone put it there. it wears the old mark.']],
+  breaking: [['mott', 'Five mouths collapsed. My mast still hears one. Far out. It calls in Survey Zero\'s sign.']],
+  measure: [['penn', 'There\'s a fourth voice in the song, Commander. It\'s singing the call sign on Mott\'s stamp.']],
+  shared: [['varga', 'Mott\'s first survey has a stamp on it. Survey Zero. Not the Board\'s. Not anyone\'s we know.']],
 };
+export const hookCard = (ending) => [...(HOOK2[ending] || HOOK2.well), ...HOOK2.shared].map((l) => [...l]);
+
 /** Commendations (9.1) by rules.commendations id. */
 export const COMMENDATIONS2 = {
-  whistles: '[C3] She Still Whistles', lightsOut: '[C3] Lights Out', threeVoices: '[C3] Three Voices', strandHome: '[C3] Strand Came Home',
-  ledgerKept: '[C3] The Ledger Kept', noStepBack: '[C3] Not One Step Back',
+  whistles: 'She Still Whistles', lightsOut: 'Lights Out', threeVoices: 'Three Voices', strandHome: 'Strand Came Home',
+  ledgerKept: 'The Ledger Kept', noStepBack: 'Not One Step Back',
 };
 
-/** The Hearing's buttons and the decision's endings (2.5, 5.5). */
-export const HEARING = { swear: '[C3] Swear.', plead: '[C3] Plead.', refuse: '[C3] Refuse.' };
-export const ENDINGS2 = {
-  well: { title: '[C3] The Deep Well', line: '[C3] The Sink drinks on.' },
-  breaking: { title: '[C3] The Breaking', line: '[C3] The Sink is broken.' },
-  measure: { title: '[C3] The Measure', line: '[C3] Three peoples shared one well and argued about it every year. That was the peace.' },
-};
+// ---------------------------------------------------------------- briefings and debriefs (7.3, 10.3)
 
-/** Briefing headlines by battle kind (the per-system text is C3). */
+/** Briefing headlines by battle kind: the fallback when a battle has no authored briefing. */
 export const BRIEFINGS2 = {
-  proving: P('varga', 'The Proving at the Landing.'),
-  assault: P('varga', 'Assault {name}.'),
-  beacon: P('strand', 'The Beacon at Quillfen.'),
-  relieve: P('mott', 'Relieve Plumb Station.'),
-  walk: P('burl', 'the hungry walk.'),
-  defend: P('varga', 'Defend {name}.'),
-  hold: P('brask', 'The Last Draw.'),
-  storm: P('varga', 'Storm the Crown.'),
+  proving: [['varga', 'The Proving at the Landing. Live fire, with the Board in the gallery.']],
+  assault: [['varga', 'Assault {name}. Clear it and it is ours.']],
+  beacon: [['strand', 'The Beacon at Quillfen. We are still here.']],
+  relieve: [['mott', 'Relieve Plumb Station.']],
+  walk: [['burl', 'the gold ones burn my brood. come.']],
+  defend: [['varga', 'Defend {name}. Hold the Command Yard.']],
+  hold: [['brask', 'The Last Draw. Hold the Governor while the Sink fires.']],
+  storm: [['varga', 'Storm the Crown. Break the Governor, the Board\'s lock.']],
 };
 
-/** a card line's text */
-export const cardLine = (line) => fill(CARD_TEXT[line.id] || `[C3] ${line.id}`, line.args || {});
-/** a status line's text */
-export const statusLine = (line) => fill(STATUS[line.id] || `[C3] ${line.id}`, { ...line.args, sys: line.sys || '' });
-/** a briefing's lines for a card */
-export const briefingLines = (card) => (BRIEFINGS2[card.kind] || BRIEFINGS2.assault).map(([w, t]) => [w, fill(t, { name: card.name })]);
+const DESTROY_ALL = 'Destroy every enemy structure.';
+/**
+ * The authored briefings, by battle key (briefKey): title, one to three lines, the goal line; `extra` by the story
+ * context (ctxOf2 plus the battle's fields); a defence by its enemy faction.
+ */
+export const BRIEFS2 = {
+  proving: { title: 'The Proving', goal: DESTROY_ALL, lines: [
+    ['varga', 'A brood is coming up the Landing vent, and the Board is watching from the gallery. Live fire.'],
+    ['brask', 'The Board likes to see what it is paying for, Commander.'],
+  ] },
+  cullet: { title: 'Cullet Pit', goal: 'Destroy the drinking nest at the pylon.', lines: [
+    ['penn', 'Broods round a dead relay pylon. They\'ve chewed into its cable.'],
+    ['varga', 'Kill the nest at the pylon and the rest will scatter. No need to dig out every hole.'],
+  ] },
+  quill: { title: 'Quillfen', goal: DESTROY_ALL, lines: [
+    ['penn', 'Quillfen. Wasps off a spire, raiding from about three minutes in.'],
+    ['varga', 'Jackrigs anchor when flyers come over. Put them where the wasps want to go.'],
+  ] },
+  beacon: { title: 'The Beacon', goal: 'Destroy the camp. Keep Strand\'s Habitat standing.', lines: [
+    ['strand', 'The beacon\'s real. We\'re dug in at the old Habitat. Bring guns.'],
+    ['varga', 'Keep his Habitat standing and clear the camp. Jackrigs for the wasps.'],
+  ] },
+  plumb: { title: 'Plumb Station', goal: 'Destroy the siege camp. Bonus: keep the Sounding Mast standing.', lines: [
+    ['mott', 'Siege camp at the fence. Two of them spit a sap that eats armour.'],
+    ['varga', 'Pull rotted machines back and repair them later. Save the mast if you can.'],
+  ] },
+  hush: { title: 'Hushwater', goal: DESTROY_ALL, lines: [
+    ['penn', 'Hushwater. Hot springs and Facet singers. Two Cantors.'],
+    ['varga', 'Their tone sears: no regeneration, no shield recharge. Hit hard and finish what you hit.'],
+  ] },
+  gall: { title: 'Gall Barrow', goal: 'Destroy the two pylon nests.', lines: [
+    ['varga', 'Relay One. Two nests on the pylons and a fortress round them. Breakers, Commander.'],
+    ['penn', 'Thorn Spines all along the ridge. Shell them from range.'],
+  ] },
+  chalk: { title: 'Chalk Sound', goal: 'Destroy the Prism and the Sanctum at the lamp.', lines: [
+    ['penn', 'Relay Five. A Heliostat by the lamp. It unfolds at five minutes.'],
+    ['varga', 'It\'s soft while it unfolds. Be there when it does.'],
+  ] },
+  fathom: { title: 'Fathom Weir', goal: DESTROY_ALL, lines: [
+    ['varga', 'Relay Three. The Warren is dug in behind its Spines: Burrbacks, Sowers, the lot.'],
+    ['penn', 'Biggest field yet. Don\'t string out.'],
+  ] },
+  mirror: { title: 'Mirror Flats', goal: 'Destroy the Lens structures.', lines: [
+    ['penn', 'Relay Four. Bells on the flats: two Carillons, and Cantors behind them.'],
+    ['varga', 'No infantry into the bells. Walkers and Breakers break the Lens structures.'],
+  ] },
+  walk: { title: 'The Hungry Walk', goal: 'Destroy the purge. Keep Burl\'s Hive Heart standing.', lines: [
+    ['burl', 'the gold ones burn my brood. come.'],
+    ['varga', 'A Charter purge with Breakers. We defend the brood, we don\'t lead the purge. Keep its heart alive.'],
+  ] },
+  spindle: { title: 'Spindlewood', goal: DESTROY_ALL, lines: [
+    ['penn', 'Spindlewood. A brood up in the spindle trees.'],
+    ['varga', 'A plain fight. Clear it out.'],
+  ] },
+  shardmere: { title: 'Shardmere', goal: DESTROY_ALL, lines: [
+    ['penn', 'Shardmere. Heliostats on the ridge, and bells down in the glass.'],
+    ['varga', 'Take it and its flux is ours. Good practice for the Line.'],
+  ] },
+  ladder: { title: 'Brine Ladder', goal: 'Destroy the Charter depot.', lines: [
+    ['varga', 'Relay Two. A Charter depot: Fitters, Jackrigs, a Breaker. Our own kit, pointed at us.'],
+    ['penn', 'Their Jackrigs shoot air. Keep Patience back until they\'re down.'],
+  ] },
+  amberdeep: { title: 'Amberdeep', goal: 'Destroy the Mawkeeper.', lines: [
+    ['penn', 'Amberdeep. The nursery, and a Rootmaw keeping it. A big one.'],
+    ['varga', 'Kill the Mawkeeper and the brood lives. Kite it: it drains what it bites.'],
+  ], extra: [{ if: 'burlTrusts', line: ['burl', 'do not. it is the singer\'s keeper.'] }] },
+  firstlight: { title: 'Oldlight', goal: 'Destroy the elder Gloriole.', lines: [
+    ['penn', 'Oldlight. The elder Gloriole holds the seat.'],
+    ['varga', 'Its light shields everything near it while it holds still. Make it move.'],
+  ] },
+  charter: { title: 'Charter Slips', goal: 'Destroy the two Crane Halls.', lines: [
+    ['varga', 'Charter Slips. Two Crane Halls on the slips, and a Dockbarge at sixty percent.'],
+    ['penn', 'Capital against capital. I\'ll take the low road.'],
+  ] },
+  hold: { title: 'The Last Draw', goal: 'Hold the Governor for 14:00.', lines: [
+    ['brask', 'The Sink fires in full. Hold the Governor for fourteen minutes. The Guard stands with you.'],
+    ['varga', 'Broods from one side, the Facet from the other. Every lit relay pulses.'],
+  ] },
+  storm: { title: 'Storm the Crown', goal: 'Destroy the Sink Governor.', lines: [
+    ['varga', 'The Guard\'s last fortress, built round a machine. The Governor is the Board\'s lock on the Sink.'],
+    ['strand', 'Break the lock and the valve is ours. Let\'s go.'],
+  ] },
+  defend: { title: 'Defend {sys}', goal: 'Hold your Command Yard.', by: 'faction',
+    thorn: [['penn', 'Strike on {sys}: broods, strength {S}.'], ['varga', 'Hold the Command Yard. If they\'re hungry there\'ll be brambles. Step out of them.']],
+    lumen: [['penn', 'The First Facet is coming for {sys}, strength {S}.'], ['varga', 'Hold the Command Yard. Their singers sear, so finish what you hit.']],
+    forge: [['penn', 'Charter Guard at {sys}, strength {S}.'], ['varga', 'Our own kit against us. Get under their shells.']],
+  },
+};
 
-/** Hale's post by Chapter 1 ending (2.2): his speaker entry with that `full` name; colour and glyph stay Chapter 1's. */
-export const HALE_FULL = { well: 'Deputy Commissioner Hale Corvane', watch: 'Liaison Hale Corvane', closing: 'Security Chief Hale Corvane' };
-export const speakersFor = (legacy) => ({ ...SPEAKERS2, hale: { ...SPEAKERS2.hale, full: HALE_FULL[legacy && legacy.ending] || SPEAKERS2.hale.full } });
+/** At most one situational line, the first that holds (10.3). */
+export const BRIEFING_SITUATION2 = [
+  { if: 'reserve', line: ['varga', 'The Reserve is with us: four Riflemen and two Grenadiers.'] },
+  { if: 'cut', line: ['penn', 'They\'re cut off. Half a bank, and it shows.'] },
+  { if: 'support1', line: ['varga', 'Only one system feeding this one. A lean start.'] },
+  { if: 'support3', line: ['varga', 'Three systems feeding this one. We start rich.'] },
+];
+
+/** The battle key of a card: the authored briefing, debrief and script it uses. */
+export function briefKey(card) {
+  if (!card) return 'assault';
+  if (['proving', 'beacon', 'walk', 'defend', 'hold', 'storm'].includes(card.kind)) return card.kind;
+  if (card.kind === 'relieve') return 'plumb';
+  return card.sys;
+}
+/** A card's briefing context: ctxOf2 plus its faction and situations. */
+function cardCtx(card, ctx) {
+  const sp = (card && card.you && card.you.support) | 0;
+  return {
+    ...ctx, faction: (card && card.faction) || 'thorn', reserve: !!ctx.reserve, cut: !!(card && card.them && card.them.cut),
+    support1: sp === 1 && !['hold', 'storm', 'defend', 'proving'].includes(card && card.kind), support3: sp >= 3,
+    patience: !!(card && card.you && card.you.patience !== null && card.you.patience !== undefined),
+  };
+}
+
+/**
+ * The briefing of a Chapter 2 battle (10.3): { title, lines, goal, newLine, tip } from its card. ctx: ctxOf2(state)
+ * plus situational fields (reserve). `tip` is the tip preview of the one new thing.
+ */
+export function briefingFor2(card, ctx = {}) {
+  const key = briefKey(card);
+  const B = BRIEFS2[key];
+  const c = cardCtx(card, ctx);
+  const vars = { sys: card.sys, S: (card.them && card.them.S) || '', name: card.name };
+  const lines = B ? linesOf(B, c) : (BRIEFINGS2[card.kind] || BRIEFINGS2.assault).map((l) => [...l]);
+  const sit = key === 'proving' ? null : BRIEFING_SITUATION2.find((s) => holds(s.if, c));
+  if (sit) lines.push([...sit.line]);
+  const tag = card.new || null;
+  return {
+    title: fill(B ? B.title : card.name || '', vars),
+    lines: lines.map(([s, t]) => [s, fill(t, vars)]),
+    goal: B ? B.goal : DESTROY_ALL,
+    newLine: tag ? fill(CARD_TEXT.new, { tag }) : null,
+    tip: tag && TIPS2[tag] ? TIPS2[tag].text : null,
+  };
+}
+
+/** a briefing's lines for a card (the authored ones, or the kind's headline) */
+export const briefingLines = (card) => briefingFor2(card).lines;
+
+/** The authored debriefs (10.3), by battle key: win and loss, two lines at most each. */
+export const DEBRIEFS2 = {
+  proving: { win: [['brask', 'Well fought. The Board has seen what it paid for, and so have I.'], ['varga', 'Fitters are ours. Next stop, the Sounding Line.']],
+    loss: [['varga', 'Messy, and the Board saw it. The Fitters are ours anyway, Commander.']] },
+  cullet: { win: [['varga', 'Pit\'s clear. The amber in the wall is a deep core for the Workshop.']], loss: [['penn', 'They\'re still drinking. We\'ll be back.']] },
+  quill: { win: [['varga', 'The Jackrigs did their job. Quillfen\'s radar is ours: Penn reaches further now.']], loss: [['penn', 'Too many wasps. More anchors next time.']] },
+  beacon: { win: [['varga', 'Strand\'s alive, and the Detachment is ours.']], loss: [['strand', 'Beacon\'s still lit. We\'ll hold. Come back.']] },
+  plumb: { win: [['mott', 'The fence holds. The mast too. Commander, you will want to read my Ledger.']], loss: [['mott', 'One more turn. Perhaps. Perhaps not.']] },
+  hush: { win: [['varga', 'The springs are ours. The First Facet knows our name now.']], loss: [['penn', 'Those singers. My ears are still ringing.']] },
+  gall: { win: [['varga', 'Relay One is ours. Now we find out what it\'s been doing.']], loss: [['varga', 'The Spines held. More Breakers, or more patience.']] },
+  chalk: { win: [['penn', 'The lamp\'s ours. That Heliostat folded like paper once we caught it open.']], loss: [['varga', 'We missed the window. It will unfold again.']] },
+  fathom: { win: [['varga', 'Relay Three. Burrs in everything, but it\'s ours.']], loss: [['penn', 'The Warren\'s deeper than it looked.']] },
+  mirror: { win: [['varga', 'Relay Four. Nobody walked into the bells. Well done.']], loss: [['penn', 'The bells won. My ears lost.']] },
+  walk: { win: [['burl', 'you came. nobody comes.'], ['varga', 'The brood lives. The Board won\'t thank us for it.']], loss: [['burl', 'the gold ones burned it. you were late.']] },
+  spindle: { win: [['varga', 'Spindlewood is ours.']], loss: [['varga', 'Not today. The trees are thicker than they look.']] },
+  shardmere: { win: [['varga', 'Shardmere\'s flux is ours. Good practice for the Line.']], loss: [['penn', 'The glass got us. Everything echoes out there.']] },
+  ladder: { win: [['varga', 'Charter depot down. Our own kit, and we were better with it.']], loss: [['varga', 'They know our tricks. Time we learned theirs.']] },
+  amberdeep: { win: [['penn', 'The Mawkeeper\'s down. The nursery\'s quiet.']], loss: [['varga', 'It drained us dry. Kite it next time.']],
+    extra: [{ if: 'burlSpoke', line: ['burl', 'the keeper is gone. i will remember this.'] }] },
+  firstlight: { win: [['orune', 'You put out a star. I felt it.']], loss: [['penn', 'We couldn\'t break the light.']] },
+  charter: { win: [['varga', 'Both Crane Halls down. And their files: the Board signed everything.']], loss: [['varga', 'The slips held. They\'ll rebuild faster than we do.']] },
+  hold: { win: [['varga', 'Fourteen minutes. The Crown held.']], loss: [['brask', 'The Governor fell. What happens now is out of my hands, Commander.']] },
+  storm: { win: [['strand', 'Fortress taken. Nobody ran.']], loss: [['varga', 'The Guard held the Crown. We regroup.']] },
+  defend: { win: [['varga', '{sys} holds.']], loss: [['varga', '{sys} is lost. We\'ll take it back.']] },
+};
+/** The generic debrief bank, when a battle has no authored line. */
+export const DEBRIEF_BANK2 = {
+  win: [['varga', 'System\'s ours. I\'ll get the pumps running.'], ['penn', 'Sky\'s clear. Best feeling in the world.']],
+  loss: [['varga', 'We pull out. We regroup. We come back smarter.'], ['strand', 'We lost the field, not the war.']],
+};
+/** The authored debrief lines of a battle (10.3). Falls back to the bank (variant by `pick`). */
+export function debriefFor2(card, won, ctx = {}, pick = 0) {
+  const d = DEBRIEFS2[briefKey(card)];
+  const vars = { sys: card && card.sys };
+  let lines = d && (won ? d.win : d.loss);
+  if (!lines || !lines.length) { const b = DEBRIEF_BANK2[won ? 'win' : 'loss']; return [[...b[(pick >>> 0) % b.length]]]; }
+  lines = won ? linesOf({ lines, extra: d.extra }, ctx) : lines.map((l) => [...l]);
+  return lines.map(([s, t]) => [s, fill(t, vars)]);
+}
+
+// ---------------------------------------------------------------- the radio (5.5, director.js)
+
+/** Chapter 2's line banks: Chapter 1's where they fit (no Old Marrow or Ilun lines here: they speak rarely, 2.3). */
+export const BANKS2 = {
+  'first.garrison': [['penn', 'Their army moves in about a minute, Commander.']],
+  'first.fortress': [['penn', 'The nest is boiling over. All of it comes out in a minute.']],
+  'first.rush': [['penn', 'They\'re massing already. The rush is a minute out.']],
+  'first.siege': [['penn', 'The siege camp is stirring. A minute, maybe less.']],
+  'first.enclave': [['penn', 'Facet columns forming up. A minute, maybe less.']],
+  'first.choir': [['penn', 'The singers are moving. A minute out, and they bring the tone.']],
+  'first.warren': [['penn', 'The Warren\'s opening up. A minute, and it\'s all coming at once.']],
+  'first.audit': [['penn', 'Charter column forming. A minute out. Neat rows, as ever.']],
+  'sight.thorn': BANKS['sight.thorn'],
+  'sight.lumen': [
+    ['penn', 'Crystal walkers, glowing like lanterns. Pretty. Armed.'],
+    ['varga', 'Facet troops. Their shields come back if you stop hitting. So don\'t stop.'],
+  ],
+  'sight.forge': [
+    ['penn', 'Gold trim on the hulls. That\'s the Charter Guard.'],
+    ['varga', 'Board kit. Same as ours, better paint.'],
+  ],
+  basehit: BANKS.basehit,
+  tower: BANKS.tower,
+  air: BANKS.air,
+  hubhp: BANKS.hubhp,
+  'hubdown.thorn': [['varga', 'Their heart\'s down. Everything else out there is leftovers.'], ['penn', 'Ha! Did you see that come down?']],
+  'hubdown.lumen': [['varga', 'Their beacon\'s dark. Mop up.'], ['penn', 'Lights out over there.']],
+  'hubdown.forge': [['varga', 'Their Command Yard is down. Tell the Board it was an accident.'], ['penn', 'Charter yard down. Shiny bits everywhere.']],
+  last3: BANKS.last3,
+};
+/** The first-attack warning line of a card (Chapter 2's counterpart of Chapter 1's firstWarning). */
+export function firstEntry2(card) {
+  const doc = card.them.doc === 'camp' ? (card.faction === 'lumen' ? 'enclave' : 'garrison') : card.them.doc;
+  const bank = BANKS2[`first.${doc}`] ? `first.${doc}` : 'first.garrison';
+  return { id: 'first', when: { k: 'time', sec: Math.max(0, Math.floor((card.them.first | 0) / 20) - 60) }, bank, pri: 'story', once: true };
+}
+
+const story = (id, when, speaker, text, extra = {}) => ({ id, when, say: [speaker, text], pri: 'story', once: true, ...extra });
+const ev = (id, when, speaker, text, extra = {}) => ({ id, when, say: [speaker, text], pri: 'event', once: true, ...extra });
+const at = (sec) => ({ k: 'start', sec });
+const time = (sec) => ({ k: 'time', sec });
+
+/** In every Chapter 2 battle but the Proving. Conditions: the battle's faction, allies, Patience. */
+export const STANDARD_SCRIPT2 = [
+  { id: 'sight', when: { k: 'sighted' }, bank: 'sight.thorn', pri: 'event', once: true, if: 'thorn' },
+  { id: 'sight', when: { k: 'sighted' }, bank: 'sight.lumen', pri: 'event', once: true, if: 'lumen' },
+  { id: 'sight', when: { k: 'sighted' }, bank: 'sight.forge', pri: 'event', once: true, if: 'forge' },
+  { id: 'base', when: { k: 'baseHit' }, bank: 'basehit', pri: 'event', once: false },
+  { id: 'tower', when: { k: 'sighted', tag: 'tower' }, bank: 'tower', pri: 'event', once: true },
+  { id: 'air', when: { k: 'sighted', tag: 'air' }, bank: 'air', pri: 'event', once: true },
+  { id: 'hubhp', when: { k: 'hubHp', pct: 40 }, bank: 'hubhp', pri: 'story', once: true },
+  { id: 'hubdown', when: { k: 'hubDown' }, bank: 'hubdown.thorn', pri: 'story', once: true, if: 'thorn' },
+  { id: 'hubdown', when: { k: 'hubDown' }, bank: 'hubdown.lumen', pri: 'story', once: true, if: 'lumen' },
+  { id: 'hubdown', when: { k: 'hubDown' }, bank: 'hubdown.forge', pri: 'story', once: true, if: 'forge' },
+  { id: 'last3', when: { k: 'structuresLeft', n: 3 }, bank: 'last3', pri: 'event', once: true },
+  story('hull50', { k: 'tagHp', tag: 'patience', pct: 50 }, 'varga', 'She\'s leaking, Commander. Bring her home or bring me a bucket.', { if: 'patience' }),
+  story('hull0', { k: 'tagLost', tag: 'patience' }, 'penn', 'Patience is down! Varga, tell me she\'s coming back.', { if: 'patience' }),
+  story('det1', at(6), 'strand', 'Detachment on your flank. We hold our corner. You do the walking.', { if: 'detachment' }),
+  story('mott1', at(6), 'mott', 'Station guns are yours to call on, Commander. Two of them. Old, but they aim true.', { if: 'mott' }),
+  story('burl1', at(6), 'burl', 'my brood is with you. do not waste it.', { if: 'burl' }),
+  story('orune1', at(6), 'orune', 'My light walks with you. Slowly. It was never in a hurry.', { if: 'orune' }),
+  story('guard1', at(6), 'hale', 'The Charter Guard is on your flank, Commander. Do try to keep up.', { if: 'guard' }),
+  story('mil1', at(6), 'varga', 'Militia on the flank. Not pretty, but they came.', { if: 'militia' }),
+];
+
+/** Each enemy mechanic's radio line the first time it is met in a battle (6.2). */
+export const TAG_SCRIPT2 = {
+  rotted: ev('m_rotted', { k: 'met', tag: 'rotted' }, 'varga', 'Rotsap on our armour. Pull back and repair later.'),
+  seared: ev('m_seared', { k: 'met', tag: 'seared' }, 'varga', 'We\'re seared. No regeneration for a few seconds. Finish what you hit.'),
+  unfold: ev('m_unfold', { k: 'met', tag: 'unfold' }, 'penn', 'It\'s unfolding! Hit it while it unfolds.'),
+  burrs: ev('m_burrs', { k: 'met', tag: 'burrs' }, 'varga', 'Burrs. They slow. Use splash, or outrange them.'),
+  bells: ev('m_bells', { k: 'met', tag: 'bells' }, 'varga', 'Bells ringing. No infantry into the bells.'),
+  shells: ev('m_shells', { k: 'met', tag: 'shells' }, 'varga', 'Their shells can\'t land close. Get under them.'),
+  brambles: ev('m_brambles', { k: 'met', tag: 'brambles' }, 'varga', 'Brambles. Step out. Brace halves them.'),
+  drain: ev('m_drain', { k: 'met', tag: 'drain' }, 'varga', 'It\'s draining us. Kite it. Seared stops the drain.'),
+  cover: ev('m_cover', { k: 'met', tag: 'cover' }, 'varga', 'Covering Light. Break the light, or make it move.'),
+};
+
+/** Each battle's own radio, by battle key (an entry with the id of a standard one replaces it). */
+export const SCRIPTS2 = {
+  proving: [{ id: 'hubhp', when: { k: 'hubHp', pct: 40 }, bank: 'hubhp', pri: 'story', once: true }],
+  cullet: [
+    story('open', at(5), 'varga', 'The nest at the pylon is marked. That\'s the one that matters.'),
+    story('nest', { k: 'goalLeft', n: 0 }, 'penn', 'The nest\'s down! They\'re scattering like spilt ore.'),
+  ],
+  quill: [
+    story('open', at(5), 'varga', 'Wasps soon. Jackrigs anchor by themselves when flyers come over.'),
+    story('wasps', time(180), 'penn', 'Wasps off the spire! Here they come.'),
+  ],
+  beacon: [
+    story('open', at(5), 'strand', 'Good to see Union colours. Mind the walls. They\'re mine.'),
+    story('camp', { k: 'hubDown' }, 'strand', 'Camp\'s down. Two months in a hole, and you take a morning.'),
+  ],
+  plumb: [
+    story('open', at(5), 'mott', 'The mast is the tall thing. Please do not let them knock it over.'),
+    story('camp', { k: 'hubDown' }, 'mott', 'They are going. Thirty years, and I have never seen them go.'),
+  ],
+  hush: [story('open', at(5), 'penn', 'Pretty water, pretty singers. Don\'t stand still near either.')],
+  gall: [
+    story('open', at(5), 'varga', 'Set the Breakers out of the Spines\' reach and let them work.'),
+    story('one', { k: 'goalLeft', n: 1 }, 'penn', 'One nest left on the pylons!'),
+    story('relay', { k: 'goalLeft', n: 0 }, 'varga', 'Relay One is quiet. First time in years, I\'d guess.'),
+  ],
+  chalk: [
+    story('open', at(5), 'penn', 'Heliostat by the lamp. Five minutes until it unfolds.'),
+    story('soon', time(280), 'varga', 'It unfolds any moment. Get close and hit it while it\'s soft.'),
+    story('orune', time(120), 'orune', 'Loud ones at my lamp. I see you. I have seen your kind before.', { if: '!oruneSpoke' }),
+  ],
+  fathom: [story('open', at(5), 'varga', 'Big field. Keep together and let the Breakers open the Spines.')],
+  mirror: [story('open', at(5), 'penn', 'Bells on the flats. Ground troops, keep your distance.')],
+  walk: [
+    story('open', at(5), 'burl', 'i am here. the gold ones come from the west.'),
+    story('heart', { k: 'hubHp', seat: 'burl', pct: 50 }, 'burl', 'it burns. the heart burns.'),
+    story('purge', { k: 'hubDown' }, 'varga', 'The purge is broken. The Board will hear about this. Let them.'),
+  ],
+  spindle: [story('open', at(5), 'penn', 'Branches everywhere. Watch the canopy.')],
+  shardmere: [story('open', at(5), 'penn', 'Glass everywhere. Watch the ridge.')],
+  ladder: [story('open', at(5), 'varga', 'Their Jackrigs shoot air, Commander. Ground first.')],
+  amberdeep: [
+    story('open', at(5), 'penn', 'There it is. The Mawkeeper. Bigger than the briefing.'),
+    story('keeper', { k: 'goalLeft', n: 0 }, 'penn', 'The keeper\'s down! The nursery\'s still there. Just quiet.'),
+  ],
+  firstlight: [
+    story('open', at(5), 'orune', 'You came to my seat with fire. Of course you did.'),
+    story('elder', { k: 'goalLeft', n: 0 }, 'penn', 'The elder\'s out. All that light, just gone.'),
+  ],
+  charter: [story('open', at(5), 'penn', 'Their Dockbarge is up, sixty percent hull. Somebody hit her once already.')],
+  hold: [
+    story('open', at(4), 'brask', 'The Sink fires now. Fourteen minutes, Commander. I am on the channel the whole time.'),
+    story('both', time(40), 'penn', 'Broods from the west, Facet from the east. Both at once.'),
+    story('half', { k: 'goalTime', sec: 420 }, 'varga', 'Halfway. Every lit relay is pulsing.'),
+    story('last', { k: 'goalTime', sec: 60 }, 'brask', 'One minute. Hold.'),
+  ],
+  storm: [
+    story('open', at(5), 'varga', 'The Governor is in the middle. Everything else is in the way.'),
+    story('three', time(20), 'burl', 'i am with you. the bright one too.', { if: 'compactBoth' }),
+    story('three2', time(32), 'orune', 'We share a channel now. Do not make it strange.', { if: 'compactBoth' }),
+    story('lock', { k: 'goalLeft', n: 0 }, 'varga', 'Lock\'s off. The valve\'s ours.'),
+  ],
+  defend: [story('open', at(5), 'varga', 'Hold the Yard. Everything else can burn.')],
+};
+
+/**
+ * The radio script of a Chapter 2 battle (scenario.client.script; the campaign flow merges it as Chapter 1's does):
+ * the battle's own entries, the standard script, the first-attack warning, and the line of each enemy mechanic the
+ * card admits (`card.offered`; a finale's every leftover). Entries whose `if` fails are dropped. An ally entry's
+ * `seat: 'burl'` names the allied seat of that kind (setup.players order: you, the enemy seats, then the allies; The
+ * Last Draw has two enemy seats).
+ */
+export function scriptFor2(card, ctx = {}) {
+  const key = briefKey(card);
+  const allies = (card.allies || []).map((a) => a.kind);
+  const nEnemy = card.kind === 'hold' ? 2 : 1;
+  const allySeat = (kind) => { const i = allies.indexOf(kind); return i < 0 ? null : 1 + nEnemy + i; };
+  const c = {
+    ...cardCtx(card, ctx), thorn: card.faction === 'thorn', lumen: card.faction === 'lumen', forge: card.faction === 'forge',
+    compactBoth: ctx.compact === 'both',
+  };
+  for (const k of ['detachment', 'mott', 'burl', 'orune', 'guard', 'militia']) c[k] = allies.includes(k);
+  const own = (SCRIPTS2[key] || []).filter((e) => holds(e.if, c));
+  const std = key === 'proving' ? [] : STANDARD_SCRIPT2.filter((e) => holds(e.if, c));
+  const ids = new Set(own.map((e) => e.id));
+  const out = [...own, ...std.filter((e) => !ids.has(e.id))];
+  if (key !== 'proving' && card.them && card.kind !== 'defend' && card.kind !== 'hold') out.push(firstEntry2(card));
+  for (const t of card.offered || []) if (TAG_SCRIPT2[t]) out.push(TAG_SCRIPT2[t]);
+  return out.map(({ if: _drop, ...e }) => {
+    const x = JSON.parse(JSON.stringify(e));
+    if (typeof x.when.seat === 'string') {
+      const s = allySeat(x.when.seat);
+      if (s === null) return null;
+      x.when.seat = s;
+    }
+    return x;
+  }).filter(Boolean);
+}
+
+// ---------------------------------------------------------------- the Proving's tutorial text (7.3, tutorial.js)
+
+/**
+ * The Proving's steps for tutorial.js PROVING (createTutorial(PROVING_STEPS, PROVING_TEXT)): title, Varga's text, the
+ * mouse and touch control lines, `now` (the touch micro-actions), `say` (a radio line when the step starts). Index =
+ * step number.
+ */
+export const PROVING_TEXT = {
+  steps: [
+    { title: 'The Proving', text: 'Live fire, Commander. A brood is coming up the Landing vent, and the Board is watching from the gallery. Their audience, our rifles.',
+      say: ['brask', 'The Board likes to see what it is paying for.'], mouse: 'Continue', touch: 'Continue' },
+    { title: 'Field Fitters', text: 'Field Fitters weld machines near them on their own, and carry an aimed power. Select a Fitter.',
+      mouse: 'Left-click a Fitter.', touch: 'Tap a Fitter.' },
+    { title: 'Brace', text: 'Brace halves blast damage in a small area for ten seconds. It costs 75 energy: the blue bar under the Fitter.',
+      mouse: 'Press Q.', touch: 'Tap Brace on the card.', now: { select: 'Tap a Fitter', arm: 'Tap Brace' } },
+    { title: 'Aim it', say: ['penn', 'Spitters on the ridge! They\'re going for the Walkers!'],
+      text: 'Aim Brace at your Walkers as the Spitters open up.',
+      mouse: 'Click on the Walkers.', touch: 'Tap the Walkers to place the ring, then tap inside the ring to cast.',
+      now: { select: 'Tap a Fitter', arm: 'Tap Brace', place: 'Tap the Walkers', confirm: 'Tap inside the ring' } },
+    { title: 'Welding', text: 'Braced. The Fitters weld the Walkers by themselves. Keep them behind the Walkers, not in front.',
+      mouse: 'Clear the Spitters.', touch: 'Clear the Spitters.' },
+    { title: 'Finish it', text: 'Now finish the brood. Destroy every enemy structure at the vent.',
+      mouse: 'Select your army, press A, click the nest.', touch: 'Tap Army, tap Attack, then tap the nest on the minimap.',
+      now: { army: 'Tap Army on the rail', arm: 'Tap Attack', order: 'Tap the nest' }, say: ['penn', 'Almost clean!'] },
+    { title: 'Debrief', text: '', mouse: 'Continue', touch: 'Continue' },
+  ],
+  alreadyDone: 'Already done. Good.',
+  skippedAhead: 'You skipped ahead. The gallery noticed.',
+  skipStep: 'Skip step',
+  skipTutorial: 'Skip the Proving',
+  skipConfirm: 'Skip the Proving? The Field Fitters are granted anyway.',
+  failsafe: {
+    energy: ['varga', 'Out of energy? It comes back on its own. Give it a few seconds.'],
+    rebuild: ['varga', 'Quartermaster\'s loan. The Board can afford it.'],
+    drill: ['brask', 'Again, Commander. The Board has all day.'],
+  },
+  debrief: [
+    ['brask', 'Well fought. The Board has seen what it paid for, and so have I.'],
+    ['varga', 'The Fitters are ours. Next stop, the Sounding Line.'],
+  ],
+  title: 'The Proving',
+  objectives: [DESTROY_ALL],
+};

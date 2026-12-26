@@ -331,6 +331,12 @@ function renderMaps(box, current, onPick, disabled) {
 
 import { getMap } from '../sim/maps.js';
 import { gallerySession } from './gallery.js';
+import { portraitURL } from './portraits.js'; // the debug hook: speaker portraits for the art check
+// the debug hook's Proving (Chapter 2 stays invisible to players until C4)
+import { buildBattle as buildBattle2 } from '../campaign/ch2/setup.js';
+import { canonLegacy, startState as startState2 } from '../campaign/ch2/legacy.js';
+import { ctxOf2, scriptFor2, briefingFor2 } from '../campaign/ch2/story.js';
+import { PROVING } from '../campaign/ch2/proving.js';
 import { _test as simTest } from '../sim/game.js';
 function drawMapThumb(c, id) {
   const m = getMap(id);
@@ -1002,6 +1008,24 @@ if (location.hash.includes('debug')) {
     if (view.sel) S.ui.sel = view.sel.slice();
   };
   // simTest: the sim's test helpers (spawnBuilding, kill), for e2e set-ups the commands cannot make (an enemy tower)
-  window.__rift = { S, TYPES, startSkirmish, openSkirmish, SK, gallery, startTutorial, resumeTutorial, store, openCampaign, simTest };
+  // debug only (CHAPTER2.md C3): Chapter 2's Proving with its tutorial table, briefing and radio, until C4 launches it
+  const proving = (canon = 'watch') => {
+    const st = startState2(canonLegacy(canon), 7, 'standard');
+    const { setup, card } = buildBattle2(st, { op: 'proving', name: playerName() });
+    const ctx = ctxOf2(st);
+    setup.scenario.client.script = scriptFor2(card, ctx);
+    const brief = briefingFor2(card, ctx);
+    if (S.tut) S.tut.destroy();
+    const tut = new TutorialUI({
+      table: PROVING, statsHTML: (g) => statsTable(g), showScreen: (id) => show(id),
+      onEnd: () => { if (S.ui) { S.ui.destroy(); S.ui = null; } if (S.tut) { S.tut.destroy(); S.tut = null; } S.session = null; goHome(); },
+    });
+    S.tut = tut;
+    startGame(new LocalSession(setup, 0), {
+      campaign: { kind: 'tutorial' }, briefing: brief.lines, objectives: [brief.goal], comms: 'all',
+      onFrame: (ui, now) => tut.frame(ui, now), onEnd: () => {},
+    });
+  };
+  window.__rift = { S, TYPES, startSkirmish, openSkirmish, SK, gallery, startTutorial, resumeTutorial, store, openCampaign, simTest, portraitURL, proving };
   window.__riftCampaign = campaign.debugHooks();
 }

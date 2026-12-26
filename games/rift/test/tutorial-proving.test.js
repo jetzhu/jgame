@@ -1,0 +1,195 @@
+// createTutorial over two tables (docs/CHAPTER2.md 11.6 C3): Kettle Yard's (the default, also as (STEPS, TEXT)) and
+// Chapter 2's Proving (src/campaign/ch2/proving.js). A bot plays the Proving headless on the battle buildBattle makes
+// for it, including the cast step: Brace armed (the cast mode the card and the touch two-step state share) and cast on
+// the Walkers as the scripted Spitter wave comes; touch micro-actions follow the two-step cast (place, confirm).
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { TYPES } from '../src/sim/data.js';
+import { TILE } from '../src/sim/math.js';
+import { hashGame, findPlacement } from '../src/sim/game.js';
+import { LocalSession } from '../src/client/session.js';
+import { createTutorial, KETTLE, STEPS, TEXT, STEP_COUNT, WIN_STEP, DEBRIEF_STEP, HOME, NEST } from '../src/campaign/tutorial.js';
+import { PROVING, PROVING_STEPS, provingNow, WAVE_FROM } from '../src/campaign/ch2/proving.js';
+import { PROVING_TEXT } from '../src/campaign/ch2/story.js';
+import { buildBattle } from '../src/campaign/ch2/setup.js';
+import { canonLegacy, startState } from '../src/campaign/ch2/legacy.js';
+import { castTapStep } from '../src/client/gestures.js';
+
+const SEC = 20, EVAL = 5;
+const own = (g, t) => g.ents.filter((e) => !e.dead && e.owner === 0 && e.t === t);
+const provingSetup = () => buildBattle(startState(canonLegacy('watch'), 7, 'standard'), { op: 'proving' }).setup;
+
+function bot(g) {
+  const b = {
+    sel: [], cam: [12, 12], groups: {}, used: {}, ui: { sub: null, mode: null }, touch: false, sent: {},
+    ctx: () => ({ game: g, sel: b.sel.map((id) => g.byId.get(id)).filter((e) => e && !e.dead), cam: b.cam,
+      view: { x0: b.cam[0] - 30, x1: b.cam[0] + 30, y0: b.cam[1] - 16, y1: b.cam[1] + 16 }, groups: b.groups, used: b.used, ui: b.ui, touch: b.touch }),
+  };
+  return b;
+}
+
+/** What a player does on each Proving step; `touch` aims with the two taps of the touch cast state. */
+function act(b, session, tut, log) {
+  const g = session.game;
+  const send = (c) => session.send(c);
+  const fit = own(g, 'f_fitter');
+  const walk = own(g, 'f_walker');
+  economy(g, send);
+  switch (tut.step) {
+    case 0: tut.cont(b.ctx()); break;
+    case 1: b.sel = fit.map((e) => e.id); break;
+    case 2: b.sel = fit.map((e) => e.id); b.ui.mode = { k: 'cast', ab: 'brace' }; break; // Q, or Brace on the card
+    case 3: {
+      if (b.sent[3] || !walk.length) break;
+      // wait until the Spitters are close, as a player would
+      const near = g.ents.some((e) => !e.dead && e.owner === 1 && e.t === 't_spitter' && Math.hypot(e.x - walk[0].x, e.y - walk[0].y) < 9 * TILE);
+      if (!near && g.tick < 60 * SEC) break;
+      const x = walk[0].x, y = walk[0].y;
+      if (b.touch) {
+        // the touch cast: the first tap places the ring, a tap inside it casts
+        if (!b.ui.mode.pt) { log.push(provingNow(3, b.ctx())); assert.equal(castTapStep(null, x, y, 300), 'place'); b.ui.mode.pt = { x, y }; break; }
+        log.push(provingNow(3, b.ctx()));
+        assert.equal(castTapStep(b.ui.mode.pt, x + 40, y, 300), 'cast');
+      }
+      b.sent[3] = 1;
+      send({ t: 'cast', ids: fit.map((e) => e.id), ab: 'brace', x, y });
+      b.ui.mode = null;
+      break;
+    }
+    case 5: {
+      // the whole army once it is big enough (or late): attack-move to the brood's structures
+      const army = g.ents.filter((e) => !e.dead && e.owner === 0 && e.orders && TYPES[e.t].weapon && e.t !== 'f_worker');
+      if (!b.sent[5] && army.length < 14 && g.tick < 8 * 60 * SEC) break;
+      b.sent[5] = 1;
+      const idle = army.filter((e) => !e.orders.length || e.orders[0].k === 'move');
+      if (idle.length) {
+        const tgt = g.ents.find((e) => !e.dead && e.owner === 1 && TYPES[e.t].kind === 'building');
+        const [x, y] = tgt ? [tgt.x, tgt.y] : [NEST[0] * TILE, NEST[1] * TILE];
+        send({ t: 'attack', ids: idle.map((e) => e.id), x, y });
+      }
+      break;
+    }
+    case 6: tut.cont(b.ctx()); break;
+    default:
+  }
+}
+
+/** a sensible player's economy: idle Engineers mine, the Barracks trains Riflemen, a Habitat when supply runs short */
+function economy(g, send) {
+  const pl = g.players[0];
+  for (const w of own(g, 'f_worker')) {
+    if (w.inside || w.orders.length) continue;
+    let best = null, bd = Infinity;
+    for (const o of g.ents) if (!o.dead && o.t === 'ore' && o.amount > 0) { const d = (o.x - w.x) ** 2 + (o.y - w.y) ** 2; if (d < bd) { bd = d; best = o; } }
+    if (best) send({ t: 'smart', ids: [w.id], x: best.x, y: best.y, target: best.id });
+  }
+  const bar = own(g, 'f_barracks').find((e) => e.done);
+  if (bar && bar.queue.length < 2 && pl.ore >= 50 && pl.supply + 2 <= pl.supplyCap) send({ t: 'train', ids: [bar.id], type: 'f_rifle' });
+  if (pl.supply + 3 >= pl.supplyCap && pl.ore >= 100 && !own(g, 'f_supply').some((e) => !e.done)) {
+    const w = own(g, 'f_worker').find((e) => !e.inside && !(e.orders[0] && e.orders[0].k === 'build'));
+    const at = findPlacement(g, 0, 'f_supply', HOME[0], HOME[1], 18, 1);
+    if (w && at) send({ t: 'build', ids: [w.id], type: 'f_supply', tx: at[0], ty: at[1] });
+  }
+}
+
+function playProving({ touch = false, maxTicks = 20 * 60 * SEC } = {}) {
+  const session = new LocalSession(provingSetup(), 0);
+  const tut = createTutorial(PROVING);
+  const b = bot(session.game);
+  b.touch = touch;
+  const order = [0], cmds = [], log = [];
+  let end = null, braced = false;
+  while (session.game.tick < maxTicks && !end) {
+    act(b, session, tut, log);
+    const out = tut.update(b.ctx());
+    for (const c of out.cmds) { session.system(c); cmds.push(c); }
+    if (tut.step !== order[order.length - 1]) order.push(tut.step);
+    if (out.end || tut.state.end) { end = out.end || tut.state.end; break; }
+    for (let i = 0; i < EVAL; i++) {
+      session.tick();
+      if (session.game.ents.some((e) => !e.dead && e.owner === 0 && e.braceUntil > session.game.tick)) braced = true;
+    }
+  }
+  return { session, tut, order, end, cmds, log, braced };
+}
+
+test('createTutorial: no argument, { restore }, (KETTLE) and (STEPS, TEXT) all run Kettle Yard', () => {
+  const a = createTutorial(), b = createTutorial(KETTLE), c = createTutorial(STEPS, TEXT);
+  for (const t of [a, b, c]) {
+    assert.equal(t.table.steps, STEPS);
+    assert.equal(t.table.winStep, WIN_STEP);
+    assert.equal(t.table.debriefStep, DEBRIEF_STEP);
+    assert.deepEqual(t.table.home, HOME);
+  }
+  assert.equal(STEP_COUNT, 19);
+  const r = createTutorial({ restore: { ...a.save(), step: 5 } });
+  assert.equal(r.step, 5);
+  assert.equal(r.table, KETTLE);
+});
+
+test('the Proving table: every step has text, control lines and a touch micro-action key that exists', () => {
+  assert.equal(PROVING_STEPS.length, PROVING_TEXT.steps.length);
+  assert.equal(PROVING.winStep, PROVING_STEPS.length - 2);
+  assert.equal(PROVING.debriefStep, PROVING_STEPS.length - 1);
+  PROVING_TEXT.steps.forEach((s, i) => {
+    assert.ok(s.title, `step ${i} title`);
+    assert.ok(typeof s.mouse === 'string' && typeof s.touch === 'string', `step ${i} control lines`);
+    if (i !== PROVING.debriefStep) assert.ok(s.text, `step ${i} text`);
+  });
+  for (const line of [...PROVING_TEXT.debrief, ...Object.values(PROVING_TEXT.failsafe)]) assert.ok(line[1].length <= 110, line[1]);
+  assert.ok(PROVING_TEXT.steps[3].now.place && PROVING_TEXT.steps[3].now.confirm, 'the cast step names both touch taps');
+});
+
+for (const touch of [false, true]) {
+  test(`a bot completes the Proving in order with a Brace cast on the Walkers (${touch ? 'touch' : 'mouse'})`, () => {
+    const run = playProving({ touch });
+    assert.equal(run.end, 'won', `ended ${run.end} at step ${run.tut.step} (order ${run.order})`);
+    assert.deepEqual(run.order, [0, 1, 2, 3, 4, 5, 6]);
+    assert.ok(run.braced, 'a Brace landed on the commander\'s units');
+    const wave = run.cmds.filter((c) => c.t === 'spawn' && c.seat === 1);
+    assert.equal(wave.length, 1, 'the scripted wave goes out once');
+    assert.deepEqual([wave[0].tx, wave[0].ty], WAVE_FROM);
+    assert.equal(run.tut.result().skipped.length, 0);
+    if (touch) assert.deepEqual(run.log, ['place', 'confirm'], 'touch: place the ring, then tap inside it');
+  });
+}
+
+test('the Proving run is deterministic', () => {
+  const a = playProving(), b = playProving();
+  assert.deepEqual(a.order, b.order);
+  assert.equal(hashGame(a.session.game), hashGame(b.session.game));
+});
+
+test('Proving touch micro-actions: select, arm, place, confirm; skipping to the end grants the casters tip', () => {
+  const session = new LocalSession(provingSetup(), 0);
+  const b = bot(session.game);
+  b.touch = true;
+  const fit = own(session.game, 'f_fitter');
+  assert.equal(provingNow(3, b.ctx()), 'select');
+  b.sel = fit.map((e) => e.id);
+  assert.equal(provingNow(3, b.ctx()), 'arm');
+  b.ui.mode = { k: 'cast', ab: 'brace' };
+  assert.equal(provingNow(3, b.ctx()), 'place');
+  b.ui.mode.pt = { x: 1000, y: 1000 };
+  assert.equal(provingNow(3, b.ctx()), 'confirm');
+  const tut = createTutorial(PROVING);
+  tut.cont(b.ctx());
+  assert.equal(tut.step, 1);
+  tut.skipAll();
+  assert.deepEqual(tut.result().tips, ['casters']);
+});
+
+test('Proving failsafe: Fitters lost before the Welding step bring two more, once per 20 s', () => {
+  const session = new LocalSession(provingSetup(), 0);
+  const b = bot(session.game);
+  const tut = createTutorial(PROVING);
+  tut.cont(b.ctx());
+  for (const e of own(session.game, 'f_fitter')) e.dead = true;
+  session.game.ents = session.game.ents.filter((e) => !e.dead);
+  for (const e of [...session.game.byId.values()]) if (e.dead) session.game.byId.delete(e.id);
+  for (let i = 0; i < 25; i++) session.tick();
+  const out = tut.update(b.ctx());
+  const spawn = out.cmds.filter((c) => c.t === 'spawn' && c.type === 'f_fitter');
+  assert.equal(spawn.length, 1);
+  assert.deepEqual(out.say[0].line, PROVING_TEXT.failsafe.rebuild);
+});

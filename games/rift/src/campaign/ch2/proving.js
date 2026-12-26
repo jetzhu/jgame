@@ -1,0 +1,144 @@
+// The Proving (docs/CHAPTER2.md 7.3 battle 0, 11.6 C3): Chapter 2's short drill on the Kettle map, run by the same
+// tutorial controller as Kettle Yard (../tutorial.js createTutorial(PROVING)). Pure: no DOM, no clock, no random.
+// The battle itself is ch2/setup.js buildBattle(state, { op: 'proving' }) (Fitters, Walkers, an easy vent brood);
+// this table only adds the steps: select a Fitter, arm Brace, aim it at the Walkers as a scripted Spitter wave opens
+// up (on touch the two-step cast of docs/ADVANCED.md 8.3: place the ring, tap inside it), watch the weld, finish the
+// brood. Text: ch2/story.js PROVING_TEXT. Like Kettle Yard, everything it does to the game goes out as system
+// commands, so a resumed battle replays it exactly.
+import { TYPES } from '../../sim/data.js';
+import { TILE } from '../../sim/math.js';
+import { helpers, SEC } from '../tutorial.js';
+import { PROVING_TEXT } from './story.js';
+
+export const HOME = [10, 10]; // the Command Yard
+export const NEST = [54, 54]; // the brood's Hive Heart
+export const WAVE_FROM = [24, 22]; // where the scripted Spitters come out of the ground: in range of the Walkers soon
+export const WIN_STEP = 5;
+export const DEBRIEF_STEP = 6;
+const WAVE = 3; // Spitters in the scripted wave
+const WELD_MAX = 40 * SEC; // the Welding step completes on its own after this
+const NEAR = 12; // tiles: an enemy this close to the Walkers is still part of the fight
+
+const ids = (list) => list.filter(Boolean).map((e) => e.id);
+const centre = (list) => {
+  if (!list.length) return HOME;
+  let x = 0, y = 0;
+  for (const e of list) { x += e.x; y += e.y; }
+  return [Math.floor(x / list.length / TILE), Math.floor(y / list.length / TILE)];
+};
+const braceArmed = (h) => { const m = h.ctx.ui && h.ctx.ui.mode; return !!m && m.k === 'cast' && m.ab === 'brace'; };
+/** a Brace on its way (a Fitter's cast order) or landed (a unit of yours braced now) */
+const braced = (h) => h.game.ents.some((e) => !e.dead && e.owner === 0 && e.braceUntil > h.game.tick);
+const casting = (h) => h.mine('f_fitter').some((e) => e.orders && e.orders.some((o) => o.k === 'cast' && o.ab === 'brace'));
+const walkers = (h) => h.mine('f_walker');
+
+/** The current touch micro-action of a step (a key of PROVING_TEXT.steps[i].now), as tutorial.js touchNow. */
+export function provingNow(i, ctx) {
+  const h = helpers(ctx);
+  const sel = ctx.sel || [];
+  const mode = ctx.ui && ctx.ui.mode;
+  switch (i) {
+    case 2: return h.selType('f_fitter') ? 'arm' : 'select';
+    case 3:
+      if (!braceArmed(h)) return h.selType('f_fitter') ? 'arm' : 'select';
+      return mode.pt ? 'confirm' : 'place';
+    case 5: {
+      const army = h.army().filter((e) => TYPES[e.t].weapon);
+      if (army.some((e) => sel.includes(e))) return mode && mode.k === 'attack' ? 'order' : 'arm';
+      return 'army';
+    }
+    default: return null;
+  }
+}
+
+/** The steps (fields as tutorial.js STEPS). */
+export const PROVING_STEPS = [
+  { // 0 The Proving
+    paused: true, test: () => false, hl: () => [],
+  },
+  { // 1 Field Fitters
+    skip: true, skill: 'casters',
+    test: (h) => h.selType('f_fitter') || braced(h) || casting(h),
+    hl: (h) => [{ ents: ids(h.mine('f_fitter')) }],
+  },
+  { // 2 Brace: armed (Q or the card's button), or already cast
+    skip: true, skill: 'casters',
+    test: (h) => braceArmed(h) || braced(h) || casting(h),
+    hl: (h) => (h.selType('f_fitter') ? [{ key: 'Q' }] : [{ ents: ids(h.mine('f_fitter')) }]),
+  },
+  { // 3 Aim it: the Spitter wave comes for the Walkers; the step is done when a Brace lands on your units.
+    // `keep`: the wave outlives the step, so a return here never sends a second one.
+    once: true, keep: true, skill: 'casters',
+    tick: (h, mark, act) => {
+      if (mark.sent !== undefined) return;
+      mark.fromId = h.game.nextId;
+      mark.sent = h.game.tick;
+      const at = centre(walkers(h));
+      act.cmd({ t: 'spawn', seat: 1, type: 't_spitter', n: WAVE, tx: WAVE_FROM[0], ty: WAVE_FROM[1], amove: at });
+      if (PROVING_TEXT.steps[3].say) act.say(PROVING_TEXT.steps[3].say, 'story');
+    },
+    test: (h) => braced(h),
+    hl: (h) => {
+      if (braceArmed(h)) { const at = centre(walkers(h)); return [{ ring: at, r: 2 }, { ping: at }]; }
+      if (h.selType('f_fitter')) return [{ key: 'Q' }];
+      return [{ ents: ids(h.mine('f_fitter')) }];
+    },
+  },
+  { // 4 Welding: no enemy left near the Walkers (the wave beaten), or 40 s
+    skip: true,
+    test: (h, mark) => {
+      if (h.game.tick - mark.tick >= WELD_MAX) return true;
+      const at = centre(walkers(h));
+      return h.game.tick > mark.tick + 2 && !h.enemyUnits().some((e) => Math.max(Math.abs(e.x / TILE - at[0]), Math.abs(e.y / TILE - at[1])) <= NEAR);
+    },
+    hl: (h) => [{ ents: ids(walkers(h)) }],
+  },
+  { // 5 Finish it
+    test: (h) => h.game.over && h.game.winner === 0,
+    tick: (h, mark, act) => {
+      if (mark.almost) return;
+      if (h.enemyStructures().filter((e) => e.done).length === 1) { mark.almost = 1; if (PROVING_TEXT.steps[5].say) act.say(PROVING_TEXT.steps[5].say, 'story'); }
+    },
+    hl: (h) => {
+      const ui = h.ctx.ui || {};
+      if (ui.mode && ui.mode.k === 'attack') return [{ ring: NEST, r: 4 }, { ping: NEST }];
+      if (h.ctx.touch && provingNow(5, h.ctx) === 'army') return [{ dom: '#armyBtn', touch: true }];
+      return [{ ents: ids(h.enemyStructures()) }];
+    },
+  },
+  { // 6 Debrief
+    paused: true, test: () => false, hl: () => [],
+  },
+];
+/**
+ * The Proving's failsafes: Brace has no energy (a word: it comes back), the Fitters lost before the Welding step (two
+ * more), the army broken in the last step with no ore (a grant, as Kettle Yard's).
+ */
+function provingFailsafes(h, S, act) {
+  const g = h.game, t = g.tick;
+  const fit = h.mine('f_fitter');
+  if ((S.step === 2 || S.step === 3) && fit.length && fit.every((e) => (e.en | 0) < 75) && t - (S.lastEnergy ?? -1e9) >= 20 * SEC) {
+    act.say(PROVING_TEXT.failsafe.energy, 'story');
+    S.lastEnergy = t;
+  }
+  if (S.step >= 1 && S.step <= 4 && !fit.length && t - S.lastSpawn >= 20 * SEC) {
+    act.cmd({ t: 'spawn', seat: 0, type: 'f_fitter', n: 2, tx: HOME[0] + 3, ty: HOME[1] + 4 });
+    act.say(PROVING_TEXT.failsafe.rebuild, 'story');
+    S.lastSpawn = t;
+  }
+  if (S.step === WIN_STEP && h.army().filter((e) => TYPES[e.t].weapon).length < 3 && h.pl.ore < 100 && t - S.lastRebuild >= 30 * SEC) {
+    act.cmd({ t: 'grant', seat: 0, ore: 150 });
+    act.say(PROVING_TEXT.failsafe.rebuild, 'story');
+    S.lastRebuild = t;
+  }
+}
+
+/** The Proving's table for createTutorial (fields: tutorial.js KETTLE). */
+export const PROVING = Object.freeze({
+  id: 'proving', steps: PROVING_STEPS, text: PROVING_TEXT, home: HOME, nest: NEST, winStep: WIN_STEP, debriefStep: DEBRIEF_STEP,
+  debrief: PROVING_TEXT.debrief, title: PROVING_TEXT.title, objectives: PROVING_TEXT.objectives,
+  // lost: the Command Yard gone, or the battle lost (the brood broke the Landing): a drill, again
+  lost: (h) => !h.placed('f_hub').length || (h.game.over && h.game.winner !== 0),
+  failsafes: provingFailsafes, touchNow: provingNow, noNudge: [], spot: null,
+  avoid: ['modeBar'], // the panel never covers the cast mode bar (tutorial-ui.js)
+});

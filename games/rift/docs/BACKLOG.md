@@ -22,14 +22,15 @@ until the clash performance gate is met (M7 completeness pass, below).
 H1 added hiding and detection (Lie low on Hold, contact, main building, tower and caster detection, the computer's
 answer to an ambush; `src/sim/veil.js`, `AUTOMATION.md` 4 and the C1 row of 9, `BALANCE.md` 19).
 The Deep Tier plan is complete apart from Chapter 2 of the campaign (`docs/CHAPTER2.md`, replaces M8); its steps C0,
-C1 and C2 are built (the Chapter 1 golden test, the chapter store and record, the battle hooks in `src/sim/goal.js`,
-and the headless campaign in `src/campaign/ch2/` with `scripts/campaignsim2.mjs`).
+C1, C2 and C3 are built (the Chapter 1 golden test, the chapter store and record, the battle hooks in `src/sim/goal.js`,
+the headless campaign in `src/campaign/ch2/` with `scripts/campaignsim2.mjs`, and Chapter 2's text, tips, director
+triggers, battle shell and the Proving's tutorial table).
 Open points from M0-M7, H1 and A1-A4:
 
 - **Chapter 2, left for later steps** (`CHAPTER2.md` 11.6): the battle shell does not yet gather the enemy mechanics
   met (`eventTags`) over a battle and keep them across a resume for `resultOf`'s `seen` (C4; `resultOf` already adds
-  `tagged` and `goal` when the game has them), the HUD goal line and bar and the director's goal
-  triggers (C3/C4), the chapter select with its "Coming soon" card (C4), the Governor's art review against the
+  `tagged` and `goal` when the game has them), the HUD goal line and bar (C4; the director's goal
+  triggers `goalLeft`, `goalTime`, `tagHp`, `tagLost` and `met` are built, C3), the chapter select with its "Coming soon" card (C4), the Governor's art review against the
   `crown` map (C5). From the C0+C1 review, for C4: the Governor's info card should say whether it is your guard or
   the target; a roster-locked slot could show a lock glyph and name the unit on touch ("Jackrig: not available in
   this battle"; the Foundry's description still promises Jackrigs and Breakers); `eventTags` counts every enemy
@@ -40,11 +41,9 @@ Open points from M0-M7, H1 and A1-A4:
   review fixes: Act III waits for the end of turn 8 (12.3 #36 (b)), so no finale comes before turn 9; Plumb Station
   teaches Rotted on every level; retaken systems fight as their new owner's camp; seat names and colours; the Beacon's
   Habitat and both Governors placed with `at`; enemy rosters carry their research; the 4.4 cut-point text (#38).
-  - **teaching at the finales** (12.3 #37): with the finale's own goal not counted (#37 (a)) and the policies
-    fighting while they wait for Act III, the leftover tags at the finale are conqueror 0, breaking 1,
-    charter_breaking 1, measure 1-2, rush 2, charter 3, drifter 4 (forced wins). A road of 8 battles before turn 9
-    cannot meet 13 tags one at a time: the remaining levers are #37 (b) (threats moved onto the Charter road's
-    battles) or a later Act III, the lead's call before C7;
+  - ~~teaching at the finales~~ (12.3 #37): **settled in C3** with option (b) (Bells at Shardmere, Brambles in
+    hungry Thornkin strike camps): at most one leftover tag at any finale on every policy route and level
+    (`campaign2-teaching`). The played Shardmere and defence rows want a fresh look in C7 (`BALANCE.md` 22);
   - **Easy is barely easier than Standard in the late rows** even with each placed entry halved on Easy: the stand-in
     still loses Mirror Flats, Charter Slips and Storm the Crown on Easy (`BALANCE.md` 21). First rows for C7's Easy
     pass;
@@ -54,8 +53,8 @@ Open points from M0-M7, H1 and A1-A4:
     tiles out in a strike), where a long-range unit (*Patience*'s cannon) or an army walking onto it can kill it
     before an enemy comes within 7 tiles (1 of 3 Easy defence games met Rotted). In The Last Draw it must wait 42
     tiles out, past the Governor (nearer, it walks up and shoots the Governor), where a defending player never meets
-    it (0 of 3 Easy games). A "walk with the army, then cast" script order would need a sim change; or leave held
-    casters out of a defence's Fields chips and tips (C3/C4);
+    it (0 of 3 Easy games). A "walk with the army, then cast" script order would need a sim change. Chapter 2's tips
+    (C3) show a mechanic's tip only when it is met, so an unmet held caster shows none; its Fields chip is C4's;
   - **star-map views are not cheap** (engine review): `mapIntel` builds a card per enemy system within two lanes (now
     card numbers only, `verdictOf`: about half the old cost, 4.9 to 2.5 ms on a turn-8 fixture here) and
     `workshopRows` two verdicts per item and battle (about 8 ms). The C4 star map must compute them once per state
@@ -72,10 +71,24 @@ Open points from M0-M7, H1 and A1-A4:
   - the `crown` map is Four Winds until C5 (Shardmere shares it); C5 moves the Governors to the Sink;
   - `campaignsim2` has no `odds`, cache, `--emit` or `LEVEL_DOC` yet (C7), and its stand-in does not use Recon or
     the Detachment beyond a Take;
-  - all Chapter 2 text is a `[C3]` placeholder in `ch2/story.js` (C3), including the reasons under disabled
-    buttons (`REASONS2`), the newcomer sentences (`TEACH2`), the epilogue panels and hook (`EPILOGUE2`, `HOOK2`); the
-    seat names (`SEATS2`) and tag names (`TAG_NAMES`) are plain names C3 may reword;
+  - ~~all Chapter 2 text is a `[C3]` placeholder~~: written in C3 (`ch2/story.js`, checked by `campaign2-story`);
   - the Workshop sheet's six-row cap (10.4) is the C4 sheet's: from Act II up to nine items show (done rows fold).
+- **Chapter 2 after C3** (`CHAPTER2.md` 11.6), for C4, which makes Chapter 2 visible:
+  - a Chapter 2 battle must be launched with `scenario.client.chapter: 2` (so `play.js` picks Chapter 2's shell:
+    speakers with Hale's title by legacy via `shell2(legacy)`, `BANKS2`, `createTips2`), its briefing from
+    `briefingFor2`, its debrief from `debriefFor2` and its radio from `scriptFor2` (C2's `buildBattle` leaves
+    `client.script` empty);
+  - the Proving must run with `new TutorialUI({ table: PROVING })`, as `#debug`'s `window.__rift.proving()` does
+    (its e2e steps play steps 0-4 by mouse and by touch on a phone through that hook; the debrief and the iPad and
+    portrait layouts were not looked at yet);
+  - the recap, picker, Hearing card, Workshop and Endings sheets read their words from `ch2/story.js`
+    (`RECAP_C1`, `recapLines`, `CANON_TEXT`, `PICKER2`, `HEARING`, `WORKSHOP_TEXT2`, `ENDINGS2`, `DECISION2`,
+    `epiloguePanels2`, `hookCard`);
+  - the director keeps its `met` set only in memory: a resumed battle starts it empty, so a mechanic's radio line
+    (an event line, which is not saved, as in Chapter 1) may play again after a resume; its tip does not (tips are
+    shown once per profile). `resultOf`'s `seen` is C4's work above;
+  - `TIPS2` is written for the commander's Forge side; Chapter 2 never seats you as another faction, so no
+    per-faction variants exist.
 
 - **H1: computers never lie low** (`AUTOMATION.md` 4.5, first version, to keep balance measurement clean). Normal
   and Hard lying low (an ambush picket on the lane before an attack, a Lumen Lancer line resting its shields) is the

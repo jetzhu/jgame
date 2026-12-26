@@ -1467,6 +1467,78 @@ async function castTouchRun(width, height, name) {
 await step('touch: cast on a phone (ADVANCED.md 8.3): the Brace button, the first tap places the ring with its highlights, a tap outside moves it, a tap inside casts, ✕ cancels, a minimap tap only places the ring (phone landscape)', () => castTouchRun(844, 390, 'phone'));
 await step('touch: cast on a phone held upright (ADVANCED.md 8.3): the same steps (phone portrait)', () => castTouchRun(390, 844, 'phone-portrait'));
 await step('touch: cast on an iPad (ADVANCED.md 8.3): the same steps (iPad landscape)', () => castTouchRun(1180, 820, 'ipad'));
+
+// ---------------------------------------------------------------- Chapter 2's Proving (CHAPTER2.md C3: the #debug hook until C4)
+/** The Proving's tutorial table in the real panel: Continue, select a Fitter, arm Brace, aim it (two taps on touch). */
+async function provingRun(touchUI) {
+  const T = 'window.__rift.S.tut', G = 'window.__rift.S.session.game';
+  if (touchUI) {
+    await chrome.send('Emulation.setDeviceMetricsOverride', { width: 844, height: 390, deviceScaleFactor: 2, mobile: true, screenOrientation: { type: 'landscapePrimary', angle: 90 } });
+    await chrome.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
+  } else await chrome.send('Emulation.setDeviceMetricsOverride', { width: 1400, height: 850, deviceScaleFactor: 1, mobile: false });
+  const stepIs = (n, ms = 8000) => waitFor(`${T}.tut.step === ${n}`, ms, `Proving step ${n}`);
+  const fitters = `${G}.ents.filter(e => !e.dead && e.owner === 0 && e.t === 'f_fitter')`;
+  const walkers = `${G}.ents.filter(e => !e.dead && e.owner === 0 && e.t === 'f_walker')`;
+  try {
+    await chrome.send('Page.navigate', { url: 'about:blank' });
+    await sleep(300);
+    await open('#debug');
+    await waitFor('window.__rift && !document.getElementById("home").hidden', 10000, 'home page');
+    await js('window.__rift.proving()');
+    await waitFor(`${T} && ${T}.view && ${U} && !document.getElementById('tutPanel').hidden`, 15000, 'the Proving and its panel');
+    if (await js(`${U}.shell.id`) !== 2) throw new Error('the battle shell is not Chapter 2\'s');
+    await waitFor(`/The Proving/.test(document.getElementById('tutPanel').textContent)`, 3000, 'step 0 reads The Proving');
+    await shot(`proving-0-${touchUI ? 'touch' : 'mouse'}`);
+    if (touchUI) await tapEl('#tutContinue'); else await click('#tutContinue');
+    await stepIs(1);
+    // 1: select a Fitter (a tap or a click on it)
+    const p = await js(`(() => { const ui = ${U}, e = ${fitters}[0]; ui.centerOn(e.x, e.y); return ui.toScreen(e.x, e.y); })()`);
+    await sleep(200);
+    if (touchUI) await tap(p[0], p[1]);
+    else { await mouse('mousePressed', p[0], p[1]); await mouse('mouseReleased', p[0], p[1]); }
+    await stepIs(2);
+    // 2: Brace: Q, or the card's Brace button on touch; the panel's highlight is the Q button
+    await waitFor(`[...document.querySelectorAll('#card .cmd')].some(b => (b.querySelector('kbd') || {}).textContent === 'Q')`, 3000, 'the Brace button');
+    if (touchUI) {
+      await waitFor(`document.getElementById('tutControl').textContent === 'Tap Brace'`, 3000, 'the collapsed line reads Tap Brace');
+      await tapEl('#card .cmd[data-i="5"]');
+    } else await key('q');
+    await stepIs(3);
+    await waitFor(`${U}.mode && ${U}.mode.k === 'cast' && ${U}.mode.ab === 'brace'`, 2000, 'Brace armed');
+    await waitFor(`${G}.ents.some(e => !e.dead && e.owner === 1 && e.t === 't_spitter' && e.id >= 0)`, 3000, 'the Spitter wave');
+    // 3: aim at the Walkers: a click; on touch, a tap places the ring and a tap inside casts
+    const w = await js(`(() => { const ui = ${U}, ws = ${walkers}; const x = ws.reduce((s, e) => s + e.x, 0) / ws.length, y = ws.reduce((s, e) => s + e.y, 0) / ws.length; ui.centerOn(x, y); return ui.toScreen(x, y); })()`);
+    await sleep(250);
+    if (touchUI) {
+      await waitFor(`document.getElementById('tutControl').textContent === 'Tap the Walkers'`, 3000, 'the collapsed line reads Tap the Walkers');
+      await tap(w[0], w[1]);
+      await waitFor(`${U}.mode && ${U}.mode.pt`, 2000, 'the ring placed');
+      await waitFor(`document.getElementById('tutControl').textContent === 'Tap inside the ring'`, 3000, 'the collapsed line reads Tap inside the ring');
+      await shot('proving-3-touch-ring');
+      await tap(w[0] + 4, w[1] - 3);
+    } else {
+      await mouse('mouseMoved', w[0], w[1]);
+      await sleep(150);
+      await shot('proving-3-mouse-aim');
+      await mouse('mousePressed', w[0], w[1]);
+      await mouse('mouseReleased', w[0], w[1]);
+    }
+    await waitFor(`!${U}.mode`, 2000, 'the cast ends the mode');
+    await stepIs(4, 20000);
+    if (!(await js(`${G}.ents.some(e => !e.dead && e.owner === 0 && e.braceUntil > ${G}.tick)`))) throw new Error('nobody braced');
+    await shot(`proving-4-${touchUI ? 'touch' : 'mouse'}`);
+    // Skip the Proving: the debrief path ends at home
+    if (touchUI) await tapEl('#tutChev');
+    await click('#tutSkipAll');
+    await click('#tutYes');
+    await waitFor('!document.getElementById("home").hidden', 8000, 'home after skipping');
+  } finally {
+    if (touchUI) await chrome.send('Emulation.setTouchEmulationEnabled', { enabled: false });
+    await chrome.send('Emulation.clearDeviceMetricsOverride');
+  }
+}
+await step('Chapter 2 Proving by keyboard and mouse (CHAPTER2.md C3, #debug hook): Continue, a click selects a Fitter, Q arms Brace, the Spitter wave, a click braces the Walkers, Skip', () => provingRun(false));
+await step('touch: Chapter 2 Proving on a phone (CHAPTER2.md C3): Continue, a tap on a Fitter, Brace on the card, a tap places the ring and a tap inside casts, the collapsed lines (phone landscape)', () => provingRun(true));
 // ---------------------------------------------------------------- deploy and pack (Deep Tier M5, docs/ADVANCED.md 3.10, 4.4)
 /** two Jackrigs of the local seat in front of its hub (the sim's test hooks), selected */
 const deploySetup = () => js(`(() => { const S = window.__rift.S, g = S.session.game, seat = S.session.seat, h = ${hubJS}, T = window.__rift.simTest;

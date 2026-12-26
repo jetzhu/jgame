@@ -1055,7 +1055,7 @@ tutorial, interface, balance). This section is the map of the code.
  │              beats, debriefs, reports, endings, UI words     │           │ tutorial-ui.js  panel, highlights│
  │ director.js  radio triggers and queue (in battle)            │           │ portraits.js speakers, icons     │
  │ tips.js      tips of the first battles                       │           │ play.js      runs the director,  │
- │ tutorial.js  Kettle Yard setup, step table, failsafes        │           │   applies reveal, ends the battle│
+ │ tutorial.js  Kettle Yard setup, step tables, failsafes       │           │   applies reveal, ends the battle│
  │ store.js     load/save/migrate through injected storage      │           └──────────────────────────────────┘
  └──────────────────────────────────────────────────────────────┘
 ```
@@ -1087,8 +1087,13 @@ on its own 16-system star map, forked from Chapter 1's module shape (`CHAPTER2.m
                                  the Hearing, Patience, Recon, the Detachment, requests, strikes)
                     legacy.js    Chapter 1's record -> knobs -> startState; canon histories; consequence line
                     store.js     CHAPTER2 for createStore (own keys), migrate2, recordLegacy2
-                    story.js     all Chapter 2 text (C2: placeholders keyed by every emitted id)
+                    story.js     all Chapter 2 text (C3): speakers, variants by legacy (DOMAINS, ctxOf2,
+                                 linesOf), beats, briefings, debriefs, banks, scripts (scriptFor2), tips, the
+                                 Hearing, endings, epilogues, recap and picker, the Proving's text
+                    tips.js      Chapter 2's tip table, order and conditions on the shared tip engine; deepContext
+                    proving.js   the Proving's step table for tutorial.js createTutorial(PROVING)
                     overrides.js measured threat marks (empty until C7)
+ src/campaign/shell.js           the active chapter's speakers, line banks and tip engine for the battle shell
 ```
 
 - The same two rules hold: `buildBattle` is the single source of a battle's numbers (one modifier list, card and
@@ -1100,6 +1105,13 @@ on its own 16-system star map, forked from Chapter 1's module shape (`CHAPTER2.m
   holds it (`battleOf`); a system a strike gave to another power fights as that power's plain camp. Seat names come
   from `ch2/story.js` `SEATS2`, seat colours by side (`SEAT_COLOR`); a structure placed with `at` is found by
   `structTile` (bare ground, clear of ore, vents and base sites) and put first in its seat's kit.
+- **The battle shell is per chapter** (C3): `play.js` sets the shell from `scenario.client.chapter` (Chapter 1's by
+  default), and `comms.js`, `portraits.js` and the campaign's tips read speakers, banks and the tip engine through
+  it, so Chapter 1's battles, skirmishes and the tutorial draw exactly as before. The director's Chapter 2 trigger
+  kinds (`met`, `goalLeft`, `goalTime`, `tagHp`, `tagLost`) read the sim's goal and tag state. `tutorial.js` runs any
+  step table (`createTutorial(table)`; `KETTLE` by default, the Proving's in `ch2/proving.js`).
+- **One strategic idea per turn** (`CHAPTER2.md` 6.4): `reportFor` marks each idea it introduces (`idea_<id>` in
+  `seen.beats`) and returns them as `report.ideas`; `test/campaign2-teaching.test.js` checks every policy route.
 - `scripts/campaignsim2.mjs` plays Chapter 2 headless: `battles` (the P0 table) and `policy` (whole campaigns from the
   canon starts; `--forced` decides every battle as a win). It never imports `campaignsim.mjs` in a worker (that
   script registers its own worker listener).

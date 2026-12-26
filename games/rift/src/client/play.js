@@ -12,7 +12,7 @@ import { Vision } from './vision.js';
 import { Hud } from './hud.js';
 import { sfx, blip, unlockAudio, audioNeedsUnlock, suspendAudio } from './audio.js';
 import { createDirector } from '../campaign/director.js';
-import { BANKS, SPEAKERS } from '../campaign/story.js';
+import { setShell, shellOf, speakerOf } from '../campaign/shell.js';
 import { Radio, TOUCH_STORY_MS } from './comms.js';
 import { input, layoutClass, clearRect } from './input-mode.js';
 import { createGestures, createTouchGuard, G, rejectTouch, castTapStep, castTapRadius } from './gestures.js';
@@ -153,6 +153,8 @@ export class GameUI {
     this.wallTipT = 0;
     this.marks = []; // map marks: { x, y, r (tiles), color } in world sub-tiles; off screen they get an edge arrow
     this.client = (session.setup && session.setup.scenario && session.setup.scenario.client) || null;
+    // the chapter's speakers and line banks (campaign/shell.js): Chapter 1's unless this battle names another
+    this.shell = setShell(shellOf(this.client, opts.shell || null));
     // camera starts on our base
     const startSeat = this.seat >= 0 ? this.seat : (session.watchSeat ?? 0);
     const sp = g.players[startSeat] || g.players[0];
@@ -207,7 +209,7 @@ export class GameUI {
     }
     const touch = input.touchUI; // the touch story card and its 12 s hold follow the touch-sized HUD (1.3)
     this.story = createDirector({
-      script: c.script || [], seat: c.seat ?? this.seat, seed: g.seed, banks: BANKS, comms: opts.comms || 'all', restore: opts.storyRestore || null,
+      script: c.script || [], seat: c.seat ?? this.seat, seed: g.seed, banks: this.shell.banks, comms: opts.comms || 'all', restore: opts.storyRestore || null,
       storyMinMs: touch ? TOUCH_STORY_MS : 0, // the touch story card stays 12 s (8.5): hold the next line as long
     });
     this.radio = new Radio({ touch, onDismiss: () => this.story.dismiss() });
@@ -244,7 +246,7 @@ export class GameUI {
   }
   showLine(l, now) {
     this.radio.show(l, now);
-    const sp = SPEAKERS[l.speaker];
+    const sp = speakerOf(l.speaker);
     blip(sp ? sp.blip : 'forge');
   }
   /** An ad-hoc radio line (the tutorial): queued through the director, so it obeys the same queue. */

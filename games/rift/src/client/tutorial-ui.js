@@ -5,15 +5,16 @@
 // the highlights (a pulsing outline over a DOM element, or a ring on the map with an edge arrow when off screen).
 // Nothing important is covered: when a highlight would lie under the panel, the panel moves to the opposite side.
 //
-//   const tut = new TutorialUI({ restore, onEnd, statsHTML, showScreen });
+//   const tut = new TutorialUI({ restore, onEnd, statsHTML, showScreen, table });
+//   table: the step table (campaign/tutorial.js KETTLE by default; Chapter 2's Proving passes ch2/proving.js PROVING):
+//   its text, step count, debrief step, debrief lines, title, objectives, placement spots and no-nudge steps.
 //   new GameUI(session, { ..., onFrame: (ui, now) => tut.frame(ui, now) });
 //   onEnd(kind, result): kind 'won' (debrief Continue), 'skipped' (Skip tutorial, confirmed), 'restart' (the
 //   Command Yard was lost: start again from step 0); result = controller.result() ({ skipped, tips, ahead }).
 //   tut.save() -> the controller state to store with the battle (5.6); tut.destroy().
 import { TYPES } from '../sim/data.js';
 import { TILE } from '../sim/math.js';
-import { createTutorial, TEXT, STEP_COUNT, DEBRIEF_STEP, DEBRIEF, spot } from '../campaign/tutorial.js';
-import { BRIEFINGS } from '../campaign/story.js';
+import { createTutorial, KETTLE } from '../campaign/tutorial.js';
 import { portraitURL } from './portraits.js';
 import { renderDebrief } from './comms.js';
 import { input, layoutClass } from './input-mode.js';
@@ -39,12 +40,13 @@ export function tutorialContext(ui, touch) {
 const overlap = (a, b) => a && b && a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
 
 const MIN_ZOOM = 14; // play.js ZMIN
-/** steps whose map ring is the goal of a camera move (1 Look around, 2 The minimap): never nudge the camera there */
-const NO_NUDGE = new Set([1, 2]);
 
 export class TutorialUI {
-  constructor({ restore = null, onEnd = () => {}, statsHTML = null, showScreen = null } = {}) {
-    this.tut = createTutorial({ restore });
+  constructor({ restore = null, onEnd = () => {}, statsHTML = null, showScreen = null, table = KETTLE } = {}) {
+    this.T = table;
+    this.tut = createTutorial(table, { restore });
+    // steps whose map ring is the goal of a camera move (Kettle Yard's 1 Look around, 2 The minimap): never nudge there
+    this.noNudge = new Set(table.noNudge || []);
     this.onEnd = onEnd;
     this.statsHTML = statsHTML;
     this.showScreen = showScreen;
@@ -75,11 +77,11 @@ export class TutorialUI {
     $('tutNo').onclick = () => { $('tutConfirm').hidden = true; };
     $('tutYes').onclick = () => { $('tutConfirm').hidden = true; this.tut.skipAll(); this.finish('skipped'); };
     $('tutChev').onclick = () => { P.classList.toggle('open'); if (this.view) this.render(false); };
-    $('tutSkip').textContent = TEXT.skipStep;
-    $('tutSkipAll').textContent = TEXT.skipTutorial;
-    $('tutConfirmText').textContent = TEXT.skipConfirm;
+    $('tutSkip').textContent = this.T.text.skipStep;
+    $('tutSkipAll').textContent = this.T.text.skipTutorial;
+    $('tutConfirmText').textContent = this.T.text.skipConfirm;
     $('tutConfirm').hidden = true;
-    $('tutDots').innerHTML = Array.from({ length: STEP_COUNT }, () => '<i></i>').join('');
+    $('tutDots').innerHTML = Array.from({ length: this.T.steps.length }, () => '<i></i>').join('');
     this.evaluate(true);
   }
 
@@ -93,7 +95,7 @@ export class TutorialUI {
       }
       return null;
     }
-    const at = spot(ui.game, type);
+    const at = this.T.spot ? this.T.spot(ui.game, type) : null;
     return at ? [at[0] - (T.size[0] >> 1), at[1] - (T.size[1] >> 1)] : null;
   }
 
@@ -130,7 +132,7 @@ export class TutorialUI {
     this.view = this.tut.view(ctx);
     // steps 0 to 3 teach panning and tapping: no hold-to-box yet, so a resting finger cannot box (TOUCH.md 7.2)
     if (ui.touchOpts) ui.touchOpts.holdBox = this.view.step >= 4;
-    if (this.view.step === DEBRIEF_STEP) { this.debrief(); return; }
+    if (this.view.step === this.T.debriefStep) { this.debrief(); return; }
     this.render(force || out.changed);
   }
 
@@ -151,7 +153,7 @@ export class TutorialUI {
     // the docked one-line panel follows the touch-sized HUD; its words follow the last input (TOUCH.md 1.3, 7.2)
     P.classList.toggle('touch', input.touchUI);
     $('tutTitle').textContent = v.title;
-    $('tutCount').textContent = `${v.step}/${STEP_COUNT - 1}`;
+    $('tutCount').textContent = `${v.step}/${this.T.steps.length - 1}`;
     $('tutText').textContent = v.text;
     // collapsed on touch: only the next micro-action (7.3); the full touch line stays behind the chevron
     const ctl = input.touchUI && !P.classList.contains('open') && v.now ? v.now : v.control;
@@ -259,7 +261,9 @@ export class TutorialUI {
     ui.marks = marks;
     // never cover a highlight: move the panel to the other side for the rest of the step. On the touch UI the chips,
     // the rail, the strip and the placement bar are never covered either (TOUCH.md 7.2).
-    const never = input.touchUI ? ['groups', 'rail', 'strip', 'placeBar'].map((id) => { const e = $(id); const r = e && !e.hidden ? e.getBoundingClientRect() : null; return r && r.width && r.height ? r : null; }).filter(Boolean) : [];
+    // A table may name more (the Proving's `avoid`: the cast mode bar, which sits where the desktop panel does).
+    const neverIds = [...(input.touchUI ? ['groups', 'rail', 'strip', 'placeBar'] : []), ...(this.T.avoid || [])];
+    const never = neverIds.map((id) => { const e = $(id); const r = e && !e.hidden ? e.getBoundingClientRect() : null; return r && r.width && r.height ? r : null; }).filter(Boolean);
     if (!this.alt && (rects.length || never.length)) {
       const pr = this.panel.getBoundingClientRect();
       if (rects.some((r) => overlap(r, pr)) || never.some((r) => overlap(r, pr))) { this.alt = true; this.altT = now; this.panel.classList.add('alt'); }
@@ -281,7 +285,7 @@ export class TutorialUI {
       const vr = ui.viewRect(), W = window.innerWidth, H = window.innerHeight;
       const onScreen = (m) => m.rect.right > 0 && m.rect.left < W && m.rect.bottom > 0 && m.rect.top < H;
       const whole = (m) => m.rect.left >= vr.left && m.rect.right <= vr.right && m.rect.top >= vr.top && m.rect.bottom <= vr.bottom;
-      if (input.touchUI && still && !this.nudged && mapAt.length && v && !NO_NUDGE.has(v.step) && mapAt.some(onScreen) && !mapAt.some(whole)) {
+      if (input.touchUI && still && !this.nudged && mapAt.length && v && !this.noNudge.has(v.step) && mapAt.some(onScreen) && !mapAt.some(whole)) {
         // where the panel docks (bottom of the clear map, dock()): early in a step it may still sit in the lane
         const h = this.panel.offsetHeight || 60;
         this.fitRings(this.withSelection(mapAt), { left: vr.left, right: vr.right, top: vr.bottom - 8 - h, bottom: vr.bottom - 8 }); // the panel's own nudge may still follow
@@ -346,11 +350,11 @@ export class TutorialUI {
     this.clearHighlights();
     this.panel.hidden = true;
     const ui = this.ui;
-    const objectives = ((BRIEFINGS.kettle && BRIEFINGS.kettle.objectives) || ['Destroy every enemy structure.']).map((text) => ({ text, done: true }));
+    const objectives = (this.T.objectives || ['Destroy every enemy structure.']).map((text) => ({ text, done: true }));
     setTimeout(() => {
       if (this.finished) return;
       renderDebrief({
-        won: true, title: (BRIEFINGS.kettle && BRIEFINGS.kettle.title) || 'Kettle Yard', lines: DEBRIEF, objectives,
+        won: true, title: this.T.title || 'Kettle Yard', lines: this.T.debrief, objectives,
         recap: ui.radio ? ui.radio.storyLines() : null, stats: this.statsHTML ? this.statsHTML(ui.game) : '',
         onContinue: () => this.cont(),
       });

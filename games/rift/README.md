@@ -148,9 +148,9 @@ AI, protocol, campaign modules) · [campaign design](docs/CAMPAIGN.md) (story, r
 [test plan](docs/TEST_PLAN.md) · [backlog](docs/BACKLOG.md) · [Deep Tier plan](docs/ADVANCED.md) (advanced units,
 abilities and tier 3 behind a Classic / Deep Tier setting; M0-M7 done: foundations, Hard tactics, tier 3 and research,
 casters and abilities, utility units, siege, pinnacles; Chapter 2 of the campaign follows) ·
-[Chapter 2 design](docs/CHAPTER2.md) (the second campaign, Deep Tier on a new star map; steps C0-C2 built: the
-Chapter 1 golden test, the chapter store, the battle hooks, the headless campaign in `src/campaign/ch2/`; not
-playable yet) ·
+[Chapter 2 design](docs/CHAPTER2.md) (the second campaign, Deep Tier on a new star map; steps C0-C3 built: the
+Chapter 1 golden test, the chapter store, the battle hooks, the headless campaign in `src/campaign/ch2/`, its text,
+tips, radio triggers, per-chapter battle shell and the Proving's tutorial table; not playable yet) ·
 [automation plan](docs/AUTOMATION.md) (patrol, guard, base Autonomy; A1 Patrol and Guard, A2 Upkeep, A3 Defend and A4 Full done).
 
 ## Layout
@@ -179,10 +179,12 @@ src/campaign/  the campaign rules (pure, no DOM, tested in Node like the sim; do
   overrides.js measured threat marks for battles the formula misjudges
   story.js     all campaign text: speakers, briefings, radio scripts and banks, beats, debriefs, endings
   director.js  in-battle radio triggers and queue;  tips.js: tips of the first battles
-  tutorial.js  Kettle Yard: setup, step table, failsafes;  store.js: save, load, migrate (injected storage; one set
+  tutorial.js  Kettle Yard: setup, step table, failsafes; createTutorial(table) runs any step table;  shell.js: the
+               active chapter's speakers, line banks and tips for the battle shell;  store.js: save, load, migrate (injected storage; one set
                of keys per chapter, the profile's Chapter 1 record for Chapter 2)
   ch2/         Chapter 2 (docs/CHAPTER2.md; headless until its client, C4): map, rules, legacy, setup (buildBattle:
-               every battle Deep Tier), store (its own keys), story (placeholder text), overrides
+               every battle Deep Tier), store (its own keys), story (all Chapter 2 text, by legacy), tips, proving (the
+               Proving's tutorial table), overrides
 src/client/    browser UI: main.js (screens, lobby), play.js (input, camera, loop), render.js (frame layers),
                terrain*.js / art*.js / fx*.js (procedural art: ground, units+structures+icons, effects),
                hud.js (minimap, panel, command card), vision.js (fog), session.js (local + lockstep net, resume),
