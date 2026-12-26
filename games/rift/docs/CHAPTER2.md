@@ -286,7 +286,7 @@ Each report plays one beat and each debrief plays one beat, in a fixed queue ord
 | Turn 0 (Closing) | `proving` | Varga: "The Throat's been shut a year and a half. Last night every vent in the Reach coughed anyway." |
 | Turn 1 | `ring` | Penn: "Five lights round a hole. Four lit. No, three. It's blinking, Commander." |
 | First system gained | `drinking2` | Penn: "They're round the dead pylon, Commander. Drinking the cable. Like back in the Reach, only thinner." |
-| Turn 3 | `mott_call` | Mott: "Ansel Mott. Surveyor. Thirty years ago I picked the spot at Deepbriar. They told me to write 'rock'." |
+| Turn 3 | `mott_call` | Mott: "Ansel Mott. Surveyor. Thirty-one years ago I picked the spot at Deepbriar. They told me to write 'rock'." |
 | Strand joins | `column` | Strand: "Wren militia, reporting. You'll want someone on the other road. That's us." |
 | Strand joins (never relieved) | `column` | Strand: "We walked out the far end once somebody opened it. Wren militia, reporting." |
 | First light-or-dark card | `draw` | Varga: "Every lit relay pulls a little more. That gauge is how much. Every dark one pulls a little less." |
@@ -304,7 +304,7 @@ Each report plays one beat and each debrief plays one beat, in a fixed queue ord
 | Watch legacy, a relay darked | `hale_review` | Hale: "I have read my review, Commander. All of it. I would rather not be its footnote." |
 | Act II card, on Brask's sheet | `hearing_preview` | Brask: "When I call you in, I will ask one thing. Think about your answer before I ask." |
 | Draw level 3 | `desperate` | Orune: "The light is thin. We will not wait for the Loud to choose." |
-| Act III card | `hearing` | Brask: "Swear to the Sink and the Corps eats for a century. Refuse, and you are a deserter with a nice ship." |
+| Act III card | `hearing` | Brask: "Swear to the Charter and the Corps eats for a century. Refuse, and you are a deserter with a nice ship." |
 | Plead | `plead` | Brask: "Your engineer's copies, and the Ledger. Thank you. That is what a second chance costs." |
 | Mutiny | `mutiny` | Varga: "Board's cut our pay. Patience is still ours. I checked the registry. I may have edited the registry." |
 | Sworn | `sworn` | Brask: "Good. Now hold the Crown when it fires. Everything that hates us will come at once." |
@@ -944,7 +944,7 @@ Pleading at the Hearing costs proof 2 (5.5). Proof is shown on the Endings sheet
 | Bells (Carillon) | Mirror Flats | "No infantry into the bells." |
 | Enemy shells (Breaker) | The Hungry Walk, or Brine Ladder | "Get under them." |
 | Brambles (Sower) | A Thornkin defence at hunger 2, or the next Warren battle | ADV tip 4, plus "Brace halves them." |
-| Drain (Rootmaw) | Amberdeep | "Kite it. Seared stops the drain." |
+| Drain (Rootmaw) | Amberdeep | "Kite it, and never feed it a clump." (Seared stops the drain, but only Orune's host can sear: C3 review) |
 | Covering Light (Gloriole) | Oldlight, or the finale | ADV tip 8 |
 
 ### 6.3 The throttle: one new thing per battle
@@ -1088,6 +1088,8 @@ order, and absent in Classic games and in Chapter 1.
   - It uses the tutorial framework, parameterised for Chapter 2 (`createTutorial(STEPS, text)`, 11.2), with scripted
     steps: select a Fitter, press Q or tap Brace, aim it at the Walkers as the Spitters open up.
   - It needs ADV M4's touch cast state.
+  - Spitters do not blast, so Brace halves nothing they do: the cast is a drill for the gallery, and the text says so
+    ("Spit is not a blast"; C3 review). A real blast here would be a second new thing (Brambles) in battle 0.
   - It teaches casters only; base RTS skills come from the Kettle Yard drill (3.1).
   - Skipping it grants the Fitters anyway.
 - **Cullet Pit.**
@@ -1602,7 +1604,8 @@ Ship it as one release after C7 passes. Until then, the chapter card can say "Co
   Chapter 1 file changed. **`scripts/campaignsim2.mjs`** plays the P0 battle table (`battles`) and whole campaigns
   (`policy`, `--forced` for forced wins) with the stand-in of 8.3 (Normal Forge, the battle's roster, `casts: 1`;
   profiles default, patient and siege) and reads *Patience*'s hull, the goal and the enemy mechanics met back into the
-  same payload `resultOf` builds. Chapter 2 is still invisible to players (no client code imports `ch2/`).
+  same payload `resultOf` builds. Chapter 2 is still invisible to players (no client code imports `ch2/`; since C3 the
+  battle shell and the `#debug` hook do, see the C3 review notes in this section).
   Decisions taken while building:
   - **Base Autonomy is off in every Chapter 2 battle** (`scenario.noGov: true`, as Chapter 1). `auto.js` and
     `gov.js` may adopt and move units of your seat, and a tagged unit (*Patience*, a loan, a guard) must stay where
@@ -1738,7 +1741,7 @@ Ship it as one release after C7 passes. Until then, the chapter card can say "Co
     debrief, failsafes, touch micro-actions, no-nudge steps) is the default, so `createTutorial()` and
     `createTutorial({ restore })` run exactly as before. The Proving (`src/campaign/ch2/proving.js`, 7 steps on the
     `buildBattle(state, { op: 'proving' })` battle): select a Fitter, arm Brace (Q, or the card's Brace on touch),
-    aim it at the Walkers as a scripted wave of three Spitters comes (on touch the two-step cast of ADVANCED 8.3:
+    aim it at the Walkers as a scripted wave of four Spitters comes (on touch the two-step cast of ADVANCED 8.3:
     place the ring, tap inside it), watch the weld, finish the brood; failsafes for energy, lost Fitters and a broken
     army. The panel moves off the cast mode bar (the table's `avoid`). Until C4 launches it, `#debug`'s
     `window.__rift.proving(canon)` plays it in the real client with its briefing and `scriptFor2` radio.
@@ -1761,7 +1764,8 @@ Ship it as one release after C7 passes. Until then, the chapter card can say "Co
     more than one leftover tag** on any level. Standard: conqueror 0 (9 of 9), charter 0 (3) or 1 (6: Brambles),
     charter_breaking 0 (6) or 1 (3: Bells), drifter 0 (3) or 1 (6: Brambles), breaking 1 (Shells), measure 1
     (*Patience*), rush 1 (Shells); Easy and Hard close to it (Easy: breaking 0 in 9 of 9; Hard: charter_breaking 1 in 6 of 9, drifter 1 in 9 of 9;
-    `BALANCE.md` 22). Before C3: charter 3, drifter 4,
+    `BALANCE.md` 22; with `--forced` the three seeds repeat each canon start's run, so "6 of 9" is two of the three
+    canon starts). Before C3: charter 3, drifter 4,
     rush 2, measure 1-2. The P0 card of `shardmere` is now them 4575 (was 4025) and `defend` shows New Brambles
     (`campaign2-setup`, `BALANCE.md` 22).
   - **Tests** (11.5): `campaign2-story`, `campaign2-teaching`, `tutorial-proving` (createTutorial with both tables,
@@ -1782,9 +1786,37 @@ Ship it as one release after C7 passes. Until then, the chapter card can say "Co
     displaced by another beat now shows in that report (`report.also`) instead of speaking unseen; `buildBattle`
     writes `client.ending`, so the battle shell gives Hale his title by legacy; the director saves its `met` set
     with the battle (only when not empty); Kettle Yard's failsafes read their table's words.
+  - **Review fixes (2026-12-26, after the engine and gameplay reviews of `deb4f7d`):**
+    - The Proving: Spitters do not blast, so the Aim step now says the cast is a drill ("Spit is not a blast") and the
+      Brace step names what Brace halves (shells, pods, brambles); a test fails if the drill's enemies cannot blast
+      and the text claims otherwise. The wave is four Spitters (was three), and the Welding step waits for a weld (a
+      Walker's health going up) or 8 s once the wave is beaten (it used to end before any weld). Brask speaks from
+      the gallery as the drill starts (the table's `opening`; step 0's `say` was never played). A saved Proving keeps
+      its table id (`save().table`, Kettle Yard's save shape unchanged); a save never restores into another table, and
+      `main.js` saves and ends only Kettle Yard through the tutorial paths (the Proving has no save until C4).
+      `tutorial-ui.js` reads hold-to-box and the touch ✓ steps from the table (`holdBoxFrom`, `placeSteps`).
+    - Text: briefings name a set piece only when its enemy seat really fields it (`cardCtx` `has_<tag>` from the
+      card's `why` rows; Fathom Weir, Mirror Flats, Hushwater, Shardmere, Brine Ladder and the defences), with
+      `if` conditions that may join keys with `&`. Seared and drain lines speak to a Forge commander (the tone goes
+      through armour and stops *Patience*'s mending; kite the Rootmaw). No compass directions in radio lines. The
+      `goalLeft n: 0` lines (spoken as the battle ended) moved into the debriefs. Burl's Walk line names the Walk's
+      ally seat (`brood`), and *Patience*'s "below half" line waits for half the hull she started with. The tips name
+      their subject (Jackrig, *Patience*, Gloriole); turn numbers come from the rules (`reasonLine2`); Mott's thirty-one
+      years, "Swear to the Charter" and one Proving debrief everywhere. Brask's keystone glyph is an arch with its
+      keystone, Burl's seed a sprouting seed.
+    - `met` and the marker tip count only what the commander could see (`director.js` `perceived`, `deepContext`'s
+      vision); the battle shell goes back to Chapter 1's when a battle ends.
+    - **The client bundle carries Chapter 2's modules** (the battle shell's `ch2/story.js` and `ch2/tips.js`, and the
+      `#debug` hook's `ch2/setup.js`, `legacy.js`, `proving.js`): +91 KB minified, +32 KB gzip. Accepted: C4 needs
+      every one of them in the bundle to show the chapter select, and the text is public already (the GPL source
+      tarball and the repository). Lazy-loading Chapter 2 is a BACKLOG item.
+    - Checked after the fixes: `npm test` 1,094 of 1,094, the full e2e (78 steps), `tools/check.sh` green; Easy vs
+      Hard, Classic Hard, the 26 Chapter 1 battles and `campaignsim odds` byte-identical to `a7a9347` (no file under
+      `src/sim` changed); the teaching numbers unchanged (`TEST_PLAN.md` "Chapter 2 C3", review fixes).
   - **Left for C4** (`BACKLOG.md`): Chapter 2's screens (recap, picker, Hearing card, Workshop and Endings sheets,
     the debrief's cards) show this text; launching a Chapter 2 battle must add the briefing from `briefingFor2`,
-    `scriptFor2`'s entries and a TutorialUI with `table: PROVING` (as the debug hook does).
+    `scriptFor2`'s entries and a TutorialUI with `table: PROVING` (as the debug hook does), the Proving's own save and
+    end path (its save already names its table), and pass `seen: ui.story.met` to `resultOf`.
 
 ---
 

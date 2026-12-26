@@ -1930,6 +1930,10 @@ the finale's own goal not counted, 12.3 #37 (a)), runs with 0 / 1 leftover:
 | rush | 0 / 9 | 0 / 9 | 0 / 9 | 2 | Shells |
 | drifter | 3 / 6 | 3 / 6 | 0 / 9 | 4 | Brambles |
 
+With `--forced`, the seeds give the same run for a canon start (every battle is a win without being played, and the
+seed changes nothing a policy reads), so each row is 3 distinct runs, one per canon start, counted three times (C3
+review): read 3 / 6 as "one canon start with no leftover, two with one".
+
 No run on any level reaches a finale with more than one leftover (`test/campaign2-teaching.test.js` checks it, and
 that every non-finale battle holds at most its one admitted new thing in its setup). Endings with forced wins:
 charter, conqueror, rush and drifter the Well; measure the Measure; breaking and charter_breaking the Breaking.

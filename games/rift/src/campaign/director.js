@@ -37,7 +37,8 @@
 // update), goalLeft { n } (the goal's targets left are n or fewer, after at least one fell), goalTime { sec } (a
 // survive goal has sec seconds or fewer left), tagHp { tag, pct } (a tagged group of the commander, e.g. Patience,
 // below pct % of its health) and tagLost { tag } (one of them destroyed). Chapter 1's scripts use none of them, so
-// its battles run exactly as before.
+// its battles run exactly as before. With a `visible` function, `met` counts only events the commander could see
+// (perceived()); without one (headless tests), every event.
 import { TYPES } from '../sim/data.js';
 import { eventTags, goalState, taggedHp } from '../sim/goal.js';
 
@@ -65,6 +66,18 @@ const hasTag = (e, tag) => {
   if (tag === 'air') return !!T.air;
   return T.tags.includes(tag);
 };
+
+/**
+ * Chapter 2's `met`: an event the commander could perceive, by the vision given to update(): its source (the shooter or
+ * caster, as `visible(x, y, ent)` sees it, so an enemy lying low that nobody has detected does not count) or where it
+ * lands (a shot's target, a cast's point). Fog and far-off fights meet nothing (C3 review).
+ */
+export function perceived(game, ev, visible) {
+  if (!Number.isFinite(ev.x) || !Number.isFinite(ev.y)) return true;
+  const src = Number.isInteger(ev.id) ? game.byId.get(ev.id) : null;
+  if (visible(ev.x, ev.y, src && !src.dead ? src : undefined)) return true;
+  return Number.isFinite(ev.tx) && Number.isFinite(ev.ty) && !!visible(ev.tx, ev.ty);
+}
 
 export function createDirector({ script = [], seat = 0, seed = 0, banks = {}, comms = 'all', restore = null, storyMinMs = 0 } = {}) {
   const entries = (Array.isArray(script) ? script : []).filter((e) => e && e.id && e.when && e.when.k);
@@ -293,7 +306,7 @@ export function createDirector({ script = [], seat = 0, seed = 0, banks = {}, co
       const out = { lines: [], cmds: [], log: sayLog.splice(0) };
       if (!game) return out;
       const enemies = enemySeats(game);
-      if ((usesMet || game.tech === 'deep') && events && events.length) eventTags(game, events, seat, met);
+      if ((usesMet || game.tech === 'deep') && events && events.length) eventTags(game, visible ? events.filter((ev) => perceived(game, ev, visible)) : events, seat, met);
       for (const ev of events || []) {
         if ((ev.k === 'built' || ev.k === 'trained') && ev.owner === seat) counts[ev.k][ev.t] = (counts[ev.k][ev.t] || 0) + 1;
         else if (ev.k === 'death' && ev.building && TYPES[ev.t] && TYPES[ev.t].tags.includes('hub')) counts.hubDown.set(ev.owner, (counts.hubDown.get(ev.owner) || 0) + 1);

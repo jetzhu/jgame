@@ -16,7 +16,7 @@
 //   first met, by eventTags), goalLeft (targets left), goalTime (survive time left), tagHp and tagLost (a tagged unit
 //   of yours, e.g. Patience).
 import { SPEAKERS, BANKS } from '../story.js';
-import { SYSTEMS, KIT } from './map.js';
+import { SYSTEMS, KIT, TYPE_TAG } from './map.js';
 
 // ---------------------------------------------------------------- seats, names, speakers
 
@@ -129,9 +129,10 @@ export function ctxOf2(state, extra = {}) {
   };
 }
 
+/** an `if` condition: a ctx key, '!key', or several joined by '&' (all must hold) */
 const holds = (cond, ctx) => {
   if (!cond) return true;
-  return cond[0] === '!' ? !ctx[cond.slice(1)] : !!ctx[cond];
+  return cond.split('&').every((c) => (c[0] === '!' ? !ctx[c.slice(1)] : !!ctx[c]));
 };
 /** Lines of a plain or variant entry for a context (extras with `if` inserted; `at` before that index). */
 export function linesOf(entry, ctx = {}) {
@@ -246,7 +247,7 @@ export const BEATS2 = {
     ['varga', 'The Workshop opens next turn: deep cores buy new kit. Strikes still come with a turn\'s warning.'],
   ],
   mott_call: [
-    ['mott', 'Ansel Mott. Surveyor. Thirty years ago I picked the spot at Deepbriar. They told me to write \'rock\'.'],
+    ['mott', 'Ansel Mott. Surveyor. Thirty-one years ago I picked the spot at Deepbriar. They told me to write \'rock\'.'],
     ['mott', 'Plumb Station. Broods at the fence. I can hold six turns. Five, perhaps.'],
     ['varga', 'That\'s a request, Commander. Answer it in time and it pays. Leave it and it lapses.'],
   ],
@@ -255,7 +256,7 @@ export const BEATS2 = {
     saved: [['strand', 'Wren militia, reporting. You\'ll want someone on the other road. That\'s us.']],
     besieged: [['strand', 'We walked out the far end once somebody opened it. Wren militia, reporting.']],
     fallen: [['strand', 'Found our own way down. Wren militia, what\'s left of it. Point us somewhere.']],
-    extra: [{ line: ['varga', 'Strand\'s Detachment has its own token. From turn 7 he takes orders: take, raid or rest.'] }],
+    extra: [{ line: ['varga', 'Strand\'s Detachment has its own token. Once he\'s settled in, he takes orders: take, raid or rest.'] }],
   },
   draw: [
     ['varga', 'Every lit relay pulls a little more. That gauge is how much. Every dark one pulls a little less.'],
@@ -347,7 +348,7 @@ export const BEATS2 = {
   ],
   act3: {
     card: ACT_CARDS2[3].title, text: ACT_CARDS2[3].text,
-    lines: [['brask', 'Swear to the Sink and the Corps eats for a century. Refuse, and you are a deserter with a nice ship.']],
+    lines: [['brask', 'Swear to the Charter and the Corps eats for a century. Refuse, and you are a deserter with a nice ship.']],
   },
   three: [
     ['penn', 'Commander, the bells and the roots. Listen. They\'re singing the same tune.'],
@@ -450,21 +451,21 @@ export const TIPS2 = {
   casters: { speaker: 'varga', text: 'Fitters weld machines on their own. Q (or tap Brace): halve blast damage in an area.',
     touch: 'Fitters weld machines on their own. Tap Brace, then tap twice where it should land.' },
   marker: { speaker: 'varga', text: 'A dashed ring is incoming fire. Move out before it lands.' },
-  deploy: { speaker: 'varga', text: 'Anchors itself when flyers come. It cannot shoot ground while anchored.' },
+  deploy: { speaker: 'varga', text: 'A Jackrig anchors itself when flyers come. It cannot shoot ground while anchored.' },
   siege: { speaker: 'varga', text: 'Breakers lob delayed shells and cannot hit close. Keep a screen in front of them.' },
-  patience: { speaker: 'varga', text: 'Her cranes mend machines below her. She cannot shoot air: keep escorts.' },
+  patience: { speaker: 'varga', text: 'Patience\'s cranes mend machines below her. She cannot shoot air: keep escorts.' },
   destroy: { speaker: 'varga', text: 'Destroy the marked targets to win. The rest of their base can wait.' },
   survive: { speaker: 'varga', text: 'Hold until the timer runs out, and keep the guarded structure standing.' },
   guard: { speaker: 'varga', text: 'A guarded structure is marked. If it falls, the battle is lost.' },
   rotted: { speaker: 'varga', text: 'Rotted: weaker armour, and repairs work at half speed. Pull back and repair later.' },
-  seared: { speaker: 'varga', text: 'Seared: no regeneration or shield recharge for a few seconds.' },
+  seared: { speaker: 'varga', text: 'Shatter Tone hits through armour and sears: Patience cannot mend the seared. Spread out.' },
   unfold: { speaker: 'penn', text: 'A Heliostat is weak while it unfolds. Hit it then.' },
   burrs: { speaker: 'varga', text: 'Burrs slow. Use splash, or outrange them.' },
   bells: { speaker: 'varga', text: 'No infantry into the bells. A Carillon rings at ground troops that come close.' },
   shells: { speaker: 'varga', text: 'Enemy Breakers cannot fire close. Get under their shells.' },
   brambles: { speaker: 'varga', text: 'Thorn brambles grind whatever stays inside. Step out. Brace halves them.' },
-  drain: { speaker: 'varga', text: 'The Rootmaw drains what it bites. Kite it. Seared stops the drain.' },
-  cover: { speaker: 'varga', text: 'While it holds still, its shields guard its escort. Break the light or make it move.' },
+  drain: { speaker: 'varga', text: 'The Rootmaw heals on what it bites. Kite it, and never feed it a clump.' },
+  cover: { speaker: 'varga', text: 'A Gloriole holding still shields its escort. Break the light or make it move.' },
 };
 /** One tip per battle tag (6.3, 6.4), plain text: the briefing's tip preview. */
 export const TAG_TIPS = Object.fromEntries(Object.entries(TIPS2).filter(([k]) => k !== 'marker').map(([k, v]) => [k, v.text]));
@@ -478,16 +479,22 @@ export const TEACH2 = {
   reserves: [['varga', 'A Reserve: commit it to a battle, or post it on a system as Garrison.']],
 };
 
-/** Why a button or toggle is disabled (the line under it, 5.3-5.9), by the reason ids the rules return. */
+/**
+ * Why a button or toggle is disabled (the line under it, 5.3-5.9), by the reason ids the rules return. A {turn} is the
+ * rules' own turn (reasonLine2 with RULES.workshopFrom or RULES.reconFrom), never a number written here.
+ */
 export const REASONS2 = {
-  buy: { done: 'Done.', hidden: 'Not yet.', level3: 'Level III needs the Crane Hall and Act III.', top: 'At the top level.', cores: 'Not enough cores.', turn: 'One purchase a turn.', phase: 'Not now.', early: 'The Workshop opens on turn 2.', unknown: 'Unknown item.' },
+  buy: { done: 'Done.', hidden: 'Not yet.', level3: 'Level III needs the Crane Hall and Act III.', top: 'At the top level.', cores: 'Not enough cores.', turn: 'One purchase a turn.', phase: 'Not now.', early: 'The Workshop opens on turn {turn}.', unknown: 'Unknown item.' },
   patience: { none: 'Patience is not with you yet.', dock: 'Patience is in dock.', hull: 'Patience needs 50 % hull to fly.', reach: 'Too far from your supply.', firstFlight: 'Her first flight cannot be into a new set piece.' },
   join: { none: 'The Detachment is not with you.', rest: 'The Detachment is resting.', starts: 'This map has no room for another force.', far: 'Too far from the Detachment.', full: 'Two allies already fight here.' },
   compact: { signed: 'Signed.', silent: 'Has not spoken yet.', closed: 'Closed for good.', sworn: 'You swore to the Board.', draw: 'The Draw is too deep.', trust: 'Needs trust 2.', phase: 'Not now.', unknown: 'Unknown.' },
   hearing: { compact: 'You hold a Compact: refusing is the only answer left.', favour: 'Swear needs favour 1 or more.', plead: 'Plead is for favour 0.', unknown: 'Unknown.' },
-  recon: { early: 'Recon opens on turn 8.', phase: 'Not now.', flown: 'Penn has flown this turn.', grounded: 'Penn is grounded this turn.', yours: 'Already yours.', reach: 'Out of reach.', unknown: 'Unknown.', flak: 'Flak likely: Penn is grounded next turn.', jam: 'Jamming likely: the report may be thin.' },
+  recon: { early: 'Recon opens on turn {turn}.', phase: 'Not now.', flown: 'Penn has flown this turn.', grounded: 'Penn is grounded this turn.', yours: 'Already yours.', reach: 'Out of reach.', unknown: 'Unknown.', flak: 'Flak likely: Penn is grounded next turn.', jam: 'Jamming likely: the report may be thin.' },
   detach: { none: 'The Detachment is not with you.', phase: 'Not now.', ordered: 'One order a turn.', rest: 'Resting.', where: 'Only at a system you hold.', early: 'Orders open soon.', target: 'Not a target.', fort: 'Not a relay, fortress or capital.', order: 'Unknown order.', band: 'The odds are not good enough.' },
 };
+
+/** A disabled reason's text: REASONS2[group][id] filled from vars ({ turn }). */
+export const reasonLine2 = (group, id, vars = {}) => fill((REASONS2[group] || {})[id] || '', vars);
 
 /** The militia of a Mutiny without a Compact (5.5), by setup.js militiaOf. */
 export const MILITIA2 = { mott: 'Mott\'s station crews, with rifles from the mast.', hale: 'Hale\'s defectors, still in Board grey.', varga: 'Varga\'s yard crews, with whatever they could carry.' };
@@ -763,7 +770,7 @@ export const reconLine2 = (e) => { const l = RECON2[(e && e.risk) || 'none'] || 
 /** The Hearing (10.3): a full-screen card with three buttons, each with what it costs later. */
 export const HEARING = {
   title: 'The Hearing',
-  lines: [['brask', 'Swear to the Sink and the Corps eats for a century. Refuse, and you are a deserter with a nice ship.']],
+  lines: [['brask', 'Swear to the Charter and the Corps eats for a century. Refuse, and you are a deserter with a nice ship.']],
   swear: 'Swear', plead: 'Plead', refuse: 'Refuse',
   cost: {
     swear: 'The Charter road: the Guard fights beside you. The Breaking will need proof {charter}.',
@@ -899,8 +906,11 @@ export const BRIEFS2 = {
     ['varga', 'Pull rotted machines back and repair them later. Save the mast if you can.'],
   ] },
   hush: { title: 'Hushwater', goal: DESTROY_ALL, lines: [
-    ['penn', 'Hushwater. Hot springs and Facet singers. Two Cantors.'],
-    ['varga', 'Their tone sears: no regeneration, no shield recharge. Hit hard and finish what you hit.'],
+    ['penn', 'Hushwater. Hot springs, and the First Facet camped round them.'],
+  ], extra: [
+    { if: 'has_seared', line: ['penn', 'Two Cantors among them. Facet singers.'] },
+    { if: 'has_seared', line: ['varga', 'Their tone goes straight through armour. Spread out and hit the singers first.'] },
+    { if: '!has_seared', line: ['varga', 'Take the springs and their flux is ours. Keep together.'] },
   ] },
   gall: { title: 'Gall Barrow', goal: 'Destroy the two pylon nests.', lines: [
     ['varga', 'Relay One. Two nests on the pylons and a fortress round them. Breakers, Commander.'],
@@ -911,13 +921,16 @@ export const BRIEFS2 = {
     ['varga', 'It\'s soft while it unfolds. Be there when it does.'],
   ] },
   fathom: { title: 'Fathom Weir', goal: DESTROY_ALL, lines: [
-    ['varga', 'Relay Three. The Warren is dug in behind its Spines: Burrbacks, Sowers, the lot.'],
-    ['penn', 'Biggest field yet. Don\'t string out.'],
+    ['varga', 'Relay Three. The Warren is dug in behind its Spines. Biggest field yet.'],
+  ], extra: [
+    { if: 'has_burrs', line: ['varga', 'Burrbacks in there. Their burrs slow whatever they hit.'] },
+    { if: 'has_brambles', line: ['penn', 'Sowers too. Their pods grow brambles. Step out of them.'] },
+    { if: '!has_burrs', line: ['penn', 'Don\'t string out.'] },
   ] },
   mirror: { title: 'Mirror Flats', goal: 'Destroy the Lens structures.', lines: [
-    ['penn', 'Relay Four. Bells on the flats: two Carillons, and Cantors behind them.'],
+    ['penn', 'Relay Four. Bells on the flats: two Carillons.'],
     ['varga', 'No infantry into the bells. Walkers and Breakers break the Lens structures.'],
-  ] },
+  ], extra: [{ if: 'has_seared', at: 1, line: ['penn', 'Cantors behind the bells. Their tone goes through armour.'] }] },
   walk: { title: 'The Hungry Walk', goal: 'Destroy the purge. Keep Burl\'s Hive Heart standing.', lines: [
     ['burl', 'the gold ones burn my brood. come.'],
     ['varga', 'A Charter purge with Breakers. We defend the brood, we don\'t lead the purge. Keep its heart alive.'],
@@ -927,13 +940,17 @@ export const BRIEFS2 = {
     ['varga', 'A plain fight. Clear it out.'],
   ] },
   shardmere: { title: 'Shardmere', goal: DESTROY_ALL, lines: [
-    ['penn', 'Shardmere. Heliostats on the ridge, and bells down in the glass.'],
+    ['penn', 'Shardmere. Glass flats, and the First Facet dug in on the ridge.'],
     ['varga', 'Take it and its flux is ours. Good practice for the Line.'],
+  ], extra: [
+    { if: 'has_unfold&has_bells', at: 1, line: ['penn', 'Heliostats on the ridge, and bells down in the glass.'] },
+    { if: 'has_unfold&!has_bells', at: 1, line: ['penn', 'Heliostats on the ridge. They\'re soft while they unfold.'] },
+    { if: '!has_unfold&has_bells', at: 1, line: ['penn', 'Bells down in the glass. Keep the infantry clear.'] },
   ] },
   ladder: { title: 'Brine Ladder', goal: 'Destroy the Charter depot.', lines: [
-    ['varga', 'Relay Two. A Charter depot: Fitters, Jackrigs, a Breaker. Our own kit, pointed at us.'],
+    ['varga', 'Relay Two. A Charter depot: Fitters and Jackrigs. Our own kit, pointed at us.'],
     ['penn', 'Their Jackrigs shoot air. Keep Patience back until they\'re down.'],
-  ] },
+  ], extra: [{ if: 'has_shells', at: 1, line: ['varga', 'A Breaker too. Get in close, under its shells.'] }] },
   amberdeep: { title: 'Amberdeep', goal: 'Destroy the Mawkeeper.', lines: [
     ['penn', 'Amberdeep. The nursery, and a Rootmaw keeping it. A big one.'],
     ['varga', 'Kill the Mawkeeper and the brood lives. Kite it: it drains what it bites.'],
@@ -955,9 +972,16 @@ export const BRIEFS2 = {
     ['strand', 'Break the lock and the valve is ours. Let\'s go.'],
   ] },
   defend: { title: 'Defend {sys}', goal: 'Hold your Command Yard.', by: 'faction',
-    thorn: [['penn', 'Strike on {sys}: broods, strength {S}.'], ['varga', 'Hold the Command Yard. If they\'re hungry there\'ll be brambles. Step out of them.']],
-    lumen: [['penn', 'The First Facet is coming for {sys}, strength {S}.'], ['varga', 'Hold the Command Yard. Their singers sear, so finish what you hit.']],
-    forge: [['penn', 'Charter Guard at {sys}, strength {S}.'], ['varga', 'Our own kit against us. Get under their shells.']],
+    thorn: [['penn', 'Strike on {sys}: broods, strength {S}.'], ['varga', 'Hold the Command Yard.']],
+    lumen: [['penn', 'The First Facet is coming for {sys}, strength {S}.'], ['varga', 'Hold the Command Yard.']],
+    forge: [['penn', 'Charter Guard at {sys}, strength {S}.'], ['varga', 'Hold the Command Yard. It\'s our own kit against us.']],
+    extra: [
+      { if: 'thorn&has_brambles&has_rotted', line: ['varga', 'They\'re hungry: Grafters and a Sower. Step out of the brambles.'] },
+      { if: 'thorn&has_brambles&!has_rotted', line: ['varga', 'They\'re hungry: a Sower with them. Step out of its brambles.'] },
+      { if: 'thorn&has_rotted&!has_brambles', line: ['varga', 'Grafters with them. Pull rotted machines back and repair later.'] },
+      { if: 'lumen&has_seared', line: ['varga', 'A Cantor with them. Its tone cuts through armour, so spread out.'] },
+      { if: 'forge&has_shells', line: ['varga', 'They bring Breakers. Get in close, under their shells.'] },
+    ],
   },
 };
 
@@ -976,13 +1000,31 @@ export function briefKey(card) {
   if (card.kind === 'relieve') return 'plumb';
   return card.sys;
 }
-/** A card's briefing context: ctxOf2 plus its faction and situations. */
-function cardCtx(card, ctx) {
+/** the enemy mechanics a card's enemy seats really field pre-placed (its `why` rows; a stand-in is another type) */
+export function fieldedTags(card) {
+  const out = new Set();
+  const nEnemy = card && card.kind === 'hold' ? 2 : 1;
+  for (const m of (card && card.why) || []) {
+    if (!(m.seat >= 1 && m.seat <= nEnemy)) continue;
+    for (const u of m.units || []) if (TYPE_TAG[u[0]]) out.add(TYPE_TAG[u[0]]);
+  }
+  return out;
+}
+/**
+ * A card's briefing context: ctxOf2 plus its faction (also as thorn/lumen/forge booleans), situations, and
+ * `has_<tag>` for each enemy mechanic its enemy seats really field (a set piece the throttle swapped for a stand-in is
+ * not named: C3 review).
+ */
+export function cardCtx(card, ctx = {}) {
   const sp = (card && card.you && card.you.support) | 0;
+  const faction = (card && card.faction) || 'thorn';
+  const has = fieldedTags(card);
   return {
-    ...ctx, faction: (card && card.faction) || 'thorn', reserve: !!ctx.reserve, cut: !!(card && card.them && card.them.cut),
+    ...ctx, faction, thorn: faction === 'thorn', lumen: faction === 'lumen', forge: faction === 'forge',
+    reserve: !!ctx.reserve, cut: !!(card && card.them && card.them.cut),
     support1: sp === 1 && !['hold', 'storm', 'defend', 'proving'].includes(card && card.kind), support3: sp >= 3,
     patience: !!(card && card.you && card.you.patience !== null && card.you.patience !== undefined),
+    ...Object.fromEntries([...new Set(Object.values(TYPE_TAG))].map((t) => [`has_${t}`, has.has(t)])),
   };
 }
 
@@ -1015,12 +1057,12 @@ export const briefingLines = (card) => briefingFor2(card).lines;
 export const DEBRIEFS2 = {
   proving: { win: [['brask', 'Well fought. The Board has seen what it paid for, and so have I.'], ['varga', 'Fitters are ours. Next stop, the Sounding Line.']],
     loss: [['varga', 'Messy, and the Board saw it. The Fitters are ours anyway, Commander.']] },
-  cullet: { win: [['varga', 'Pit\'s clear. The amber in the wall is a deep core for the Workshop.']], loss: [['penn', 'They\'re still drinking. We\'ll be back.']] },
+  cullet: { win: [['penn', 'The nest\'s down, and the rest scattered like spilt ore.'], ['varga', 'Pit\'s clear. The amber in the wall is a deep core for the Workshop.']], loss: [['penn', 'They\'re still drinking. We\'ll be back.']] },
   quill: { win: [['varga', 'The Jackrigs did their job. Quillfen\'s radar is ours: Penn reaches further now.']], loss: [['penn', 'Too many wasps. More anchors next time.']] },
   beacon: { win: [['varga', 'Strand\'s alive, and the Detachment is ours.']], loss: [['strand', 'Beacon\'s still lit. We\'ll hold. Come back.']] },
   plumb: { win: [['mott', 'The fence holds. The mast too. Commander, you will want to read my Ledger.']], loss: [['mott', 'One more turn. Perhaps. Perhaps not.']] },
   hush: { win: [['varga', 'The springs are ours. The First Facet knows our name now.']], loss: [['penn', 'Those singers. My ears are still ringing.']] },
-  gall: { win: [['varga', 'Relay One is ours. Now we find out what it\'s been doing.']], loss: [['varga', 'The Spines held. More Breakers, or more patience.']] },
+  gall: { win: [['varga', 'Relay One is quiet. First time in years, I\'d guess. Now we find out what it\'s been doing.']], loss: [['varga', 'The Spines held. More Breakers, or more patience.']] },
   chalk: { win: [['penn', 'The lamp\'s ours. That Heliostat folded like paper once we caught it open.']], loss: [['varga', 'We missed the window. It will unfold again.']] },
   fathom: { win: [['varga', 'Relay Three. Burrs in everything, but it\'s ours.']], loss: [['penn', 'The Warren\'s deeper than it looked.']] },
   mirror: { win: [['varga', 'Relay Four. Nobody walked into the bells. Well done.']], loss: [['penn', 'The bells won. My ears lost.']] },
@@ -1028,9 +1070,9 @@ export const DEBRIEFS2 = {
   spindle: { win: [['varga', 'Spindlewood is ours.']], loss: [['varga', 'Not today. The trees are thicker than they look.']] },
   shardmere: { win: [['varga', 'Shardmere\'s flux is ours. Good practice for the Line.']], loss: [['penn', 'The glass got us. Everything echoes out there.']] },
   ladder: { win: [['varga', 'Charter depot down. Our own kit, and we were better with it.']], loss: [['varga', 'They know our tricks. Time we learned theirs.']] },
-  amberdeep: { win: [['penn', 'The Mawkeeper\'s down. The nursery\'s quiet.']], loss: [['varga', 'It drained us dry. Kite it next time.']],
+  amberdeep: { win: [['penn', 'The Mawkeeper\'s down. The nursery\'s still there. Just quiet.']], loss: [['varga', 'It drained us dry. Kite it next time.']],
     extra: [{ if: 'burlSpoke', line: ['burl', 'the keeper is gone. i will remember this.'] }] },
-  firstlight: { win: [['orune', 'You put out a star. I felt it.']], loss: [['penn', 'We couldn\'t break the light.']] },
+  firstlight: { win: [['penn', 'The elder\'s out. All that light, just gone.'], ['orune', 'You put out a star. I felt it.']], loss: [['penn', 'We couldn\'t break the light.']] },
   charter: { win: [['varga', 'Both Crane Halls down. And their files: the Board signed everything.']], loss: [['varga', 'The slips held. They\'ll rebuild faster than we do.']] },
   hold: { win: [['varga', 'Fourteen minutes. The Crown held.']], loss: [['brask', 'The Governor fell. What happens now is out of my hands, Commander.']] },
   storm: { win: [['strand', 'Fortress taken. Nobody ran.']], loss: [['varga', 'The Guard held the Crown. We regroup.']] },
@@ -1119,13 +1161,13 @@ export const STANDARD_SCRIPT2 = [
 /** Each enemy mechanic's radio line the first time it is met in a battle (6.2). */
 export const TAG_SCRIPT2 = {
   rotted: ev('m_rotted', { k: 'met', tag: 'rotted' }, 'varga', 'Rotsap on our armour. Pull back and repair later.'),
-  seared: ev('m_seared', { k: 'met', tag: 'seared' }, 'varga', 'We\'re seared. No regeneration for a few seconds. Finish what you hit.'),
+  seared: ev('m_seared', { k: 'met', tag: 'seared' }, 'varga', 'Seared! That tone goes through armour. Spread out and go for the singers.'),
   unfold: ev('m_unfold', { k: 'met', tag: 'unfold' }, 'penn', 'It\'s unfolding! Hit it while it unfolds.'),
   burrs: ev('m_burrs', { k: 'met', tag: 'burrs' }, 'varga', 'Burrs. They slow. Use splash, or outrange them.'),
   bells: ev('m_bells', { k: 'met', tag: 'bells' }, 'varga', 'Bells ringing. No infantry into the bells.'),
   shells: ev('m_shells', { k: 'met', tag: 'shells' }, 'varga', 'Their shells can\'t land close. Get under them.'),
   brambles: ev('m_brambles', { k: 'met', tag: 'brambles' }, 'varga', 'Brambles. Step out. Brace halves them.'),
-  drain: ev('m_drain', { k: 'met', tag: 'drain' }, 'varga', 'It\'s draining us. Kite it. Seared stops the drain.'),
+  drain: ev('m_drain', { k: 'met', tag: 'drain' }, 'varga', 'It heals on every bite. Kite it, and keep shooting while it walks.'),
   cover: ev('m_cover', { k: 'met', tag: 'cover' }, 'varga', 'Covering Light. Break the light, or make it move.'),
 };
 
@@ -1134,7 +1176,6 @@ export const SCRIPTS2 = {
   proving: [{ id: 'hubhp', when: { k: 'hubHp', pct: 40 }, bank: 'hubhp', pri: 'story', once: true }],
   cullet: [
     story('open', at(5), 'varga', 'The nest at the pylon is marked. That\'s the one that matters.'),
-    story('nest', { k: 'goalLeft', n: 0 }, 'penn', 'The nest\'s down! They\'re scattering like spilt ore.'),
   ],
   quill: [
     story('open', at(5), 'varga', 'Wasps soon. Jackrigs anchor by themselves when flyers come over.'),
@@ -1152,7 +1193,6 @@ export const SCRIPTS2 = {
   gall: [
     story('open', at(5), 'varga', 'Set the Breakers out of the Spines\' reach and let them work.'),
     story('one', { k: 'goalLeft', n: 1 }, 'penn', 'One nest left on the pylons!'),
-    story('relay', { k: 'goalLeft', n: 0 }, 'varga', 'Relay One is quiet. First time in years, I\'d guess.'),
   ],
   chalk: [
     story('open', at(5), 'penn', 'Heliostat by the lamp. Five minutes until it unfolds.'),
@@ -1162,8 +1202,8 @@ export const SCRIPTS2 = {
   fathom: [story('open', at(5), 'varga', 'Big field. Keep together and let the Breakers open the Spines.')],
   mirror: [story('open', at(5), 'penn', 'Bells on the flats. Ground troops, keep your distance.')],
   walk: [
-    story('open', at(5), 'burl', 'i am here. the gold ones come from the west.'),
-    story('heart', { k: 'hubHp', seat: 'burl', pct: 50 }, 'burl', 'it burns. the heart burns.'),
+    story('open', at(5), 'burl', 'i am here. the gold ones are coming. they bring fire.'),
+    story('heart', { k: 'hubHp', seat: 'brood', pct: 50 }, 'burl', 'it burns. the heart burns.'),
     story('purge', { k: 'hubDown' }, 'varga', 'The purge is broken. The Board will hear about this. Let them.'),
   ],
   spindle: [story('open', at(5), 'penn', 'Branches everywhere. Watch the canopy.')],
@@ -1171,16 +1211,14 @@ export const SCRIPTS2 = {
   ladder: [story('open', at(5), 'varga', 'Their Jackrigs shoot air, Commander. Ground first.')],
   amberdeep: [
     story('open', at(5), 'penn', 'There it is. The Mawkeeper. Bigger than the briefing.'),
-    story('keeper', { k: 'goalLeft', n: 0 }, 'penn', 'The keeper\'s down! The nursery\'s still there. Just quiet.'),
   ],
   firstlight: [
     story('open', at(5), 'orune', 'You came to my seat with fire. Of course you did.'),
-    story('elder', { k: 'goalLeft', n: 0 }, 'penn', 'The elder\'s out. All that light, just gone.'),
   ],
   charter: [story('open', at(5), 'penn', 'Their Dockbarge is up, sixty percent hull. Somebody hit her once already.')],
   hold: [
     story('open', at(4), 'brask', 'The Sink fires now. Fourteen minutes, Commander. I am on the channel the whole time.'),
-    story('both', time(40), 'penn', 'Broods from the west, Facet from the east. Both at once.'),
+    story('both', time(40), 'penn', 'Broods on one side, the Facet on the other. Both at once.'),
     story('half', { k: 'goalTime', sec: 420 }, 'varga', 'Halfway. Every lit relay is pulsing.'),
     story('last', { k: 'goalTime', sec: 60 }, 'brask', 'One minute. Hold.'),
   ],
@@ -1188,7 +1226,6 @@ export const SCRIPTS2 = {
     story('open', at(5), 'varga', 'The Governor is in the middle. Everything else is in the way.'),
     story('three', time(20), 'burl', 'i am with you. the bright one too.', { if: 'compactBoth' }),
     story('three2', time(32), 'orune', 'We share a channel now. Do not make it strange.', { if: 'compactBoth' }),
-    story('lock', { k: 'goalLeft', n: 0 }, 'varga', 'Lock\'s off. The valve\'s ours.'),
   ],
   defend: [story('open', at(5), 'varga', 'Hold the Yard. Everything else can burn.')],
 };
@@ -1197,7 +1234,7 @@ export const SCRIPTS2 = {
  * The radio script of a Chapter 2 battle (scenario.client.script; the campaign flow merges it as Chapter 1's does):
  * the battle's own entries, the standard script, the first-attack warning, and the line of each enemy mechanic the
  * card admits (`card.offered`; a finale's every leftover). Entries whose `if` fails are dropped. An ally entry's
- * `seat: 'burl'` names the allied seat of that kind (setup.players order: you, the enemy seats, then the allies; The
+ * `seat: 'brood'` (an ALLIES kind) names the allied seat of that kind (setup.players order: you, the enemy seats, then the allies; The
  * Last Draw has two enemy seats).
  */
 export function scriptFor2(card, ctx = {}) {
@@ -1206,7 +1243,7 @@ export function scriptFor2(card, ctx = {}) {
   const nEnemy = card.kind === 'hold' ? 2 : 1;
   const allySeat = (kind) => { const i = allies.indexOf(kind); return i < 0 ? null : 1 + nEnemy + i; };
   const c = {
-    ...cardCtx(card, ctx), thorn: card.faction === 'thorn', lumen: card.faction === 'lumen', forge: card.faction === 'forge',
+    ...cardCtx(card, ctx),
     compactBoth: ctx.compact === 'both',
   };
   for (const k of ['detachment', 'mott', 'burl', 'orune', 'guard', 'militia']) c[k] = allies.includes(k);
@@ -1223,6 +1260,11 @@ export function scriptFor2(card, ctx = {}) {
       if (s === null) return null;
       x.when.seat = s;
     }
+    // Patience's hull carries over (5.6): a line for "fell below half" must not fire at the start of a battle she
+    // begins at half or less, so it waits for half of what she started with (C3 review)
+    if (x.when.k === 'tagHp' && x.when.tag === 'patience' && card.you && Number.isFinite(card.you.patience)) {
+      x.when.pct = Math.min(x.when.pct ?? 50, Math.floor(card.you.patience / 2));
+    }
     return x;
   }).filter(Boolean);
 }
@@ -1231,22 +1273,22 @@ export function scriptFor2(card, ctx = {}) {
 
 /**
  * The Proving's steps for tutorial.js PROVING (createTutorial(PROVING_STEPS, PROVING_TEXT)): title, Varga's text, the
- * mouse and touch control lines, `now` (the touch micro-actions), `say` (a radio line when the step starts). Index =
- * step number.
+ * mouse and touch control lines, `now` (the touch micro-actions), `say` (a radio line the step's own code plays:
+ * ch2/proving.js steps 3 and 5). Index = step number. `opening` is Brask's line as the drill starts.
  */
 export const PROVING_TEXT = {
   steps: [
     { title: 'The Proving', text: 'Live fire, Commander. A brood is coming up the Landing vent, and the Board is watching from the gallery. Their audience, our rifles.',
-      say: ['brask', 'The Board likes to see what it is paying for.'], mouse: 'Continue', touch: 'Continue' },
+      mouse: 'Continue', touch: 'Continue' },
     { title: 'Field Fitters', text: 'Field Fitters weld machines near them on their own, and carry an aimed power. Select a Fitter.',
       mouse: 'Left-click a Fitter.', touch: 'Tap a Fitter.' },
-    { title: 'Brace', text: 'Brace halves blast damage in a small area for ten seconds. It costs 75 energy: the blue bar under the Fitter.',
+    { title: 'Brace', text: 'Brace halves blast damage (shells, pods, brambles) in a small area for ten seconds. It costs 75 energy: the blue bar under the Fitter.',
       mouse: 'Press Q.', touch: 'Tap Brace on the card.', now: { select: 'Tap a Fitter', arm: 'Tap Brace' } },
     { title: 'Aim it', say: ['penn', 'Spitters on the ridge! They\'re going for the Walkers!'],
-      text: 'Aim Brace at your Walkers as the Spitters open up.',
+      text: 'Spit is not a blast, so Brace will not stop it. This cast is for the gallery: aim Brace at your Walkers.',
       mouse: 'Click on the Walkers.', touch: 'Tap the Walkers to place the ring, then tap inside the ring to cast.',
       now: { select: 'Tap a Fitter', arm: 'Tap Brace', place: 'Tap the Walkers', confirm: 'Tap inside the ring' } },
-    { title: 'Welding', text: 'Braced. The Fitters weld the Walkers by themselves. Keep them behind the Walkers, not in front.',
+    { title: 'Welding', text: 'Braced, and a little slower for it. The spit still hurts: watch the Fitters weld the Walkers by themselves. Keep them behind the Walkers.',
       mouse: 'Clear the Spitters.', touch: 'Clear the Spitters.' },
     { title: 'Finish it', text: 'Now finish the brood. Destroy every enemy structure at the vent.',
       mouse: 'Select your army, press A, click the nest.', touch: 'Tap Army, tap Attack, then tap the nest on the minimap.',
@@ -1258,15 +1300,14 @@ export const PROVING_TEXT = {
   skipStep: 'Skip step',
   skipTutorial: 'Skip the Proving',
   skipConfirm: 'Skip the Proving? The Field Fitters are granted anyway.',
+  /** Brask's line from the gallery when the drill starts (createTutorial plays a table's `opening` on its first update) */
+  opening: ['brask', 'The gallery is full, Commander. Show them what a Fitter is for.'],
   failsafe: {
     energy: ['varga', 'Out of energy? It comes back on its own. Give it a few seconds.'],
     rebuild: ['varga', 'Quartermaster\'s loan. The Board can afford it.'],
     drill: ['brask', 'Again, Commander. The Board has all day.'],
   },
-  debrief: [
-    ['brask', 'Well fought. The Board has seen what it paid for, and so have I.'],
-    ['varga', 'The Fitters are ours. Next stop, the Sounding Line.'],
-  ],
+  debrief: DEBRIEFS2.proving.win.map((l) => [...l]), // the same words as the campaign's debrief
   title: 'The Proving',
   objectives: [DESTROY_ALL],
 };

@@ -164,4 +164,5 @@ test('deepContext reads the commander\'s Deep units, enemy delayed hits and met 
   assert.deepEqual(c.goals, ['destroy']);
   assert.ok(c.met.has('cover'));
   assert.equal(deepContext(g, 0, { visible: () => false }).gloriole, false);
+  assert.equal(deepContext(g, 0, { visible: () => false }).marker, false, 'a marker out of sight is not shown (C3 review)');
 });

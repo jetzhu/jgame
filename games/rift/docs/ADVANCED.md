@@ -1204,6 +1204,12 @@ never changed. M8 is now **the remaining engine hooks plus Chapter 2**, a second
 7. First Dockbarge: "Its cranes mend machines below it. It cannot shoot air: keep escorts."
 8. First enemy Gloriole: "While it holds still, its shields guard its escort. Break the light or make it move."
 
+Chapter 2 (`src/campaign/ch2/story.js` `TIPS2`, C3 review) words these for its Forge commander and names each tip's
+subject, since a tip often shows with nothing selected: 3 "A Jackrig anchors itself...", 5 "Shatter Tone hits through
+armour and sears: Patience cannot mend the seared. Spread out." (no Forge unit regenerates or has shields, and Seared
+does not stop Weld), 7 "Patience's cranes mend machines below her...", 8 "A Gloriole holding still shields its
+escort...", and the drain tip drops "Seared stops the drain" (only Orune's host can sear).
+
 ---
 
 ## 10. Online, determinism, performance
@@ -2002,7 +2008,11 @@ host that is several hours per run. Budget 2-4 runs per content milestone.
   Proving's table with its Brace cast step (mouse and the touch two-step cast of 8.3), one strategic idea per turn in
   the reports, and `CHAPTER2.md` 12.3 #37 (b) (no finale with more than one leftover tag). No file under `src/sim`
   changed; Classic, the 26 Chapter 1 battles, `campaignsim odds` and the computer-only Deep Tier games are
-  byte-identical to `a7a9347`. Chapter 2 stays invisible to players until C4.
+  byte-identical to `a7a9347`. Chapter 2 stays invisible to players until C4. After its two reviews (2026-12-26):
+  the Proving says its Brace cast is a drill (Spitters do not blast) and waits for a weld, briefings name only the
+  set pieces the enemy really fields, Seared and drain lines speak to a Forge commander, `met` and the marker tip
+  count only what the commander can see, a saved Proving never resumes as Kettle Yard (`CHAPTER2.md` 11.6, "Review
+  fixes").
 - **The Deep Tier plan is complete apart from Chapter 2** of the campaign (`docs/CHAPTER2.md`, which replaces M8).
   Optional later work stays in the last row of the table and `BACKLOG.md`.
 

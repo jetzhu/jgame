@@ -27,16 +27,24 @@ the headless campaign in `src/campaign/ch2/` with `scripts/campaignsim2.mjs`, an
 triggers, battle shell and the Proving's tutorial table).
 Open points from M0-M7, H1 and A1-A4:
 
-- **Chapter 2, left for later steps** (`CHAPTER2.md` 11.6): the battle shell does not yet gather the enemy mechanics
-  met (`eventTags`) over a battle and keep them across a resume for `resultOf`'s `seen` (C4; `resultOf` already adds
-  `tagged` and `goal` when the game has them), the HUD goal line and bar (C4; the director's goal
+- **Chapter 2, left for later steps** (`CHAPTER2.md` 11.6): the director gathers the enemy mechanics met (`met`,
+  only what the commander could see) and keeps them across a resume (C3); C4 passes `seen: ui.story.met` to
+  `resultOf` (`campaign.js`; `resultOf` already adds `tagged` and `goal` when the game has them), the HUD goal line
+  and bar (C4; the director's goal
   triggers `goalLeft`, `goalTime`, `tagHp`, `tagLost` and `met` are built, C3), the chapter select with its "Coming soon" card (C4), the Governor's art review against the
   `crown` map (C5). From the C0+C1 review, for C4: the Governor's info card should say whether it is your guard or
   the target; a roster-locked slot could show a lock glyph and name the unit on touch ("Jackrig: not available in
-  this battle"; the Foundry's description still promises Jackrigs and Breakers); `eventTags` counts every enemy
-  event, also ones in the fog or aimed at a far ally (filter by the seat's team or vision); target units on the
+  this battle"; the Foundry's description still promises Jackrigs and Breakers); target units on the
   minimap show only while seen (last-seen positions would be nicer). Settled in C2: Chapter 2 battles set `noGov`
-  (Base Autonomy off), and `campaign2-setup` asserts that only Easy seats carry `noAutoCast`.
+  (Base Autonomy off), and `campaign2-setup` asserts that only Easy seats carry `noAutoCast`. From the C3 reviews, for
+  C4: the Proving needs its own save and end path when the campaign launches it (its save already names its table;
+  `main.js` saves and ends only Kettle Yard through the tutorial paths); C4 screens should pass the shell explicitly
+  and show Hale's `full` title; **lazy-load Chapter 2** (the client bundle grew 91 KB minified, 32 KB gzip, when C3's
+  battle shell and `#debug` hook imported `ch2/`: accepted for now, `CHAPTER2.md` 11.6; esbuild `splitting` with a
+  dynamic `import()` of the chapter would keep it out of a Chapter 1 player's download); the Proving's Brace cast is
+  honest but only a drill (Spitters do not blast; a real blast would be a second new thing in battle 0): look again
+  at the vertical-slice review; on a phone held upright Penn's step-3 warning in Kettle Yard hides behind the "turn
+  your phone sideways" tip (older than C3).
 - **Chapter 2 after C2** (`CHAPTER2.md` 11.6, `BALANCE.md` 21; first numbers only, tuning is C7). Settled by the C2
   review fixes: Act III waits for the end of turn 8 (12.3 #36 (b)), so no finale comes before turn 9; Plumb Station
   teaches Rotted on every level; retaken systems fight as their new owner's camp; seat names and colours; the Beacon's

@@ -7,7 +7,7 @@
 //
 // Chapter 2 context fields (deepContext; all optional, a missing field never fires its tip):
 //   fitter, jackrig, breaker, dock   the commander has a Field Fitter, Jackrig, Breaker or Dockbarge (Patience)
-//   marker       an enemy delayed hit (a dashed ring) is on its way
+//   marker       an enemy delayed hit (a dashed ring) is on its way where the commander can see it
 //   goals        the battle's goal tags (destroy, survive, guard): their tip at the start
 //   met          the enemy mechanics met in this battle (director.js `met`, sim/goal.js eventTags): their tip
 //   gloriole     an enemy Gloriole is in sight (Covering Light's tip before its first hit)
@@ -64,6 +64,7 @@ export function deepContext(game, seat, { met = null, visible = null, goals = []
       else if (e.t === 'f_dock') c.dock = true;
     } else if (e.t === 'l_lode' && game.players[e.owner] && me && game.players[e.owner].team !== me.team && (!visible || visible(e.x, e.y, e))) c.gloriole = true;
   }
-  for (const h of game.hits || []) if (h.owner >= 0 && me && game.players[h.owner] && game.players[h.owner].team !== me.team) { c.marker = true; break; }
+  // a marker the commander can see (its landing point in vision), not one anywhere on the map (C3 review)
+  for (const h of game.hits || []) if (h.owner >= 0 && me && game.players[h.owner] && game.players[h.owner].team !== me.team && (!visible || visible(h.x, h.y))) { c.marker = true; break; }
   return c;
 }

@@ -179,10 +179,12 @@ async function resumeTutorial() {
   runTutorial(r.session, rep.tutorial || null, rep.story || null, true);
 }
 
-/** Write the tutorial battle in progress (never over a campaign battle). */
+/** Write the tutorial battle in progress (never over a campaign battle). Kettle Yard's only: the Proving (debug hook
+ *  until C4) has no save of its own yet and must never overwrite a saved Kettle Yard (C3 review). */
+const kettleTut = () => !!S.tut && (!S.tut.T || S.tut.T.id === 'kettle');
 function saveTutorial() {
   const sess = S.session;
-  if (!S.tut || !sess || sess.game.over || S.tut.finished) return;
+  if (!kettleTut() || !sess || sess.game.over || S.tut.finished) return;
   const cur = store.loadBattle();
   if (cur && cur.kind !== 'tutorial') return;
   store.saveBattle(sess.snapshot({ kind: 'tutorial', tutorial: S.tut.save(), story: S.ui && S.ui.story ? S.ui.story.snapshot(S.ui.animT) : null }));
@@ -462,7 +464,7 @@ function openMenu() {
   $('surYes').onclick = () => { $('surConfirm').hidden = true; surrender(); };
   $('surNo').onclick = () => { $('surConfirm').hidden = true; sur.hidden = false; };
   const quit = $('menuQuit');
-  quit.innerHTML = cmpDone ? esc(UI.continue) : S.tut || cmp ? `${esc(UI.saveExit)}<small>${esc(UI.saveExitHelp)}</small>` : sess.online ? 'Leave game' : 'Quit to menu';
+  quit.innerHTML = cmpDone ? esc(UI.continue) : kettleTut() || cmp ? `${esc(UI.saveExit)}<small>${esc(UI.saveExitHelp)}</small>` : sess.online ? 'Leave game' : 'Quit to menu';
   quit.onclick = () => {
     m.hidden = true;
     if (cmp || cmpDone) { campaign.saveExit(); return; }

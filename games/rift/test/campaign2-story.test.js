@@ -11,10 +11,21 @@ import {
   BANKS2, STANDARD_SCRIPT2, TAG_SCRIPT2, SCRIPTS2, CONSEQUENCE, consequenceText, RECAP_C1, recapLines, CANON_TEXT,
   EPILOGUE2, epiloguePanels2, HOOK2, hookCard, ENDINGS2, HEARING, DECISION2, REQUESTS, TEACH2, TIPS2, PROVING_TEXT,
   HALE_FULL, speakersFor, ACT_CARDS2, OPENING2, BRIEFING_SITUATION2, DEBRIEF_BANK2, CARD_TEXT, STATUS, fill,
+  briefKey, fieldedTags, REASONS2, reasonLine2,
 } from '../src/campaign/ch2/story.js';
-import { REPORT_BEATS, DEBRIEF_BEATS } from '../src/campaign/ch2/rules.js';
+import { REPORT_BEATS, DEBRIEF_BEATS, RULES } from '../src/campaign/ch2/rules.js';
 import { allLegacies, consequenceLine, CANON_IDS } from '../src/campaign/ch2/legacy.js';
-import { ENEMY_TAGS } from '../src/campaign/ch2/map.js';
+import { ENEMY_TAGS, TYPE_TAG } from '../src/campaign/ch2/map.js';
+import { buildBattle } from '../src/campaign/ch2/setup.js';
+import { createDirector } from '../src/campaign/director.js';
+import { LocalSession } from '../src/client/session.js';
+
+/** the words a briefing uses for each enemy mechanic's unit (a stand-in replaced it: the briefing must not name it) */
+const NAMES = {
+  l_helio: /Heliostat/i, l_carillon: /Carillon|\bbells?\b/i, l_cantor: /Cantor|singer/i, t_sower: /Sower|bramble/i,
+  t_burr: /Burrback|\bburrs?\b/i, t_grafter: /Grafter|\bsap\b|Rotsap|rotted/i, f_breaker: /Breaker|shells/i, t_rootmaw: /Rootmaw|Mawkeeper/i,
+  l_lode: /Gloriole/i,
+};
 import { playCampaign2, POLICIES2 } from '../scripts/campaignsim2.mjs';
 
 const RADIO_MAX = 110, BRIEF_WORDS = 50, PANEL_WORDS = 40, BEAT_LINES = 4;
@@ -51,6 +62,12 @@ function* ctxs() {
   yield { ...base };
   for (const [k, vals] of Object.entries(DOMAINS)) for (const v of vals) yield { ...base, [k]: v };
   yield { ...base, chime: true, skipped: true, burlSpoke: true, oruneSpoke: true, burlTrusts: true, reserve: true };
+  // a briefing's set-piece lines by what the enemy really fields (has_<tag>), and the faction booleans
+  const tags = [...new Set(Object.values(TYPE_TAG))];
+  for (const on of [true, false]) for (const f of DOMAINS.faction) {
+    yield { ...base, faction: f, thorn: f === 'thorn', lumen: f === 'lumen', forge: f === 'forge', ...Object.fromEntries(tags.map((t) => [`has_${t}`, on])) };
+  }
+  for (const t of tags) yield { ...base, [`has_${t}`]: true };
 }
 /** every variant object below `o` (an entry with `by`), with its path */
 function* variants(o, path) {
@@ -233,6 +250,7 @@ test('requests, newcomer lines, tips, the Proving\'s text and the card and statu
 
 test('real cards on every policy route get a briefing, a debrief and a script whose ally seats exist', () => {
   let n = 0;
+  const scripted = new Map(); // battle key -> the script ids its real cards got
   for (const p of Object.keys(POLICIES2)) for (const canon of ['watch', 'closing']) {
     playCampaign2(p, 1, {
       canon,
@@ -244,6 +262,13 @@ test('real cards on every policy route get a briefing, a debrief and a script wh
         assert.ok(b.title && b.goal && b.lines.length >= 1, `${p} ${d.card.kind} ${d.card.sys}`);
         b.lines.forEach((l, i) => checkLine(l, `${d.card.kind} ${d.card.sys} briefing[${i}]`));
         assert.ok(!/\{\w+\}/.test(b.title + b.lines.map((l) => l[1]).join(' ')), `filled: ${b.title}`);
+        // a set piece the throttle swapped for a stand-in is not named in the briefing (C3 review)
+        const text = b.lines.map((l) => l[1]).join(' ');
+        const has = fieldedTags(d.card);
+        for (const t of d.card.them.swapped) {
+          if (!NAMES[t] || has.has(TYPE_TAG[t])) continue;
+          assert.doesNotMatch(text, NAMES[t], `${p} turn ${s.turn} ${briefKey(d.card)}: ${t} was swapped for a stand-in, yet the briefing names it: ${text}`);
+        }
         if (d.card.new) assert.ok(b.newLine && b.tip, `${d.card.sys}: the New line and tip of ${d.card.new}`);
         for (const won of [true, false]) debriefFor2(d.card, won, c).forEach((l, i) => checkLine(l, `${d.card.sys} debrief[${i}]`));
         const sc = scriptFor2(d.card, c);
@@ -254,10 +279,52 @@ test('real cards on every policy route get a briefing, a debrief and a script wh
           if (e.bank) assert.ok(BANKS2[e.bank], e.bank);
         }
         assert.equal(new Set(sc.map((e) => e.id)).size, sc.length, `${d.card.sys}: script ids unique`);
+        const bk = briefKey(d.card);
+        if (!scripted.has(bk)) scripted.set(bk, new Set());
+        for (const e of sc) scripted.get(bk).add(e.id);
       },
     });
   }
   assert.ok(n > 50, `cards checked: ${n}`);
+  // every battle line that names an allied seat reaches a real card of its battle (C3 review: Burl's line in the Walk
+  // named a seat kind the Walk never has, so scriptFor2 dropped it on every route)
+  for (const [k, list] of Object.entries(SCRIPTS2)) for (const e of list) {
+    if (typeof e.when.seat !== 'string' || !scripted.has(k)) continue;
+    assert.ok(scripted.get(k).has(e.id), `${k}.${e.id}: the seat '${e.when.seat}' is on no card of this battle`);
+  }
+  for (const k of ['walk']) assert.ok(scripted.has(k), `a policy route reaches ${k}`);
+});
+
+test('Patience\'s "below half" line waits for half of the hull she started with (C3 review: it fired at once from 25 %)', () => {
+  let found = null;
+  playCampaign2('charter', 1, { onStep: (k, s, d) => {
+    if (found || k !== 'battle' || !JSON.stringify(d.setup).includes('"tag":"patience"')) return;
+    found = { s: JSON.parse(JSON.stringify(s)) };
+  } });
+  assert.ok(found, 'a battle with Patience on the charter route');
+  for (const hull of [100, 75, 50, 25]) {
+    const st = JSON.parse(JSON.stringify(found.s));
+    st.patience.hull = hull;
+    const { setup, card } = buildBattle(st, st.battle || {});
+    if (card.you.patience !== hull) continue; // not flown at this hull
+    const sc = scriptFor2(card, ctxOf2(st));
+    const e = sc.find((x) => x.id === 'hull50');
+    assert.ok(e, `hull ${hull}: the line is in the script`);
+    assert.equal(e.when.pct, Math.min(50, Math.floor(hull / 2)), `hull ${hull}`);
+    // the director: nothing about her hull in the first seconds of the battle
+    const sess = new LocalSession(setup, 0);
+    const dir = createDirector({ script: sc, seat: 0, seed: sess.game.seed, banks: BANKS2 });
+    const said = [];
+    for (let t = 0; t < 10 * 20; t++) { sess.tick(); for (const l of dir.update(sess.game, sess.drainEvents(), () => false, t * 50).log) said.push(l.id); }
+    assert.ok(!said.includes('hull50'), `hull ${hull}: hull50 fired at the start`);
+  }
+});
+
+test('disabled reasons name the rules\' turns, not numbers written in the text (C3 review)', () => {
+  assert.equal(reasonLine2('buy', 'early', { turn: RULES.workshopFrom }), `The Workshop opens on turn ${RULES.workshopFrom}.`);
+  assert.equal(reasonLine2('recon', 'early', { turn: RULES.reconFrom }), `Recon opens on turn ${RULES.reconFrom}.`);
+  for (const [g, o] of Object.entries(REASONS2)) for (const [id, t] of Object.entries(o)) assert.ok(!/\bturn \d/.test(t), `${g}.${id}: "${t}"`);
+  for (const b of Object.values(BEATS2)) for (const c of ctxs()) for (const l of linesOf(b, c)) assert.ok(!/\bturn \d/i.test(l[1]), l[1]);
 });
 
 test('the battle shell: Chapter 1 by default, Chapter 2 by scenario.client.chapter, Hale\'s title by client.ending', async () => {

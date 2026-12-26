@@ -379,3 +379,27 @@ test('met carries across a resumed battle (Chapter 2); a Classic snapshot has no
   assert.deepEqual([...r.met], ['rotted']);
   assert.deepEqual(drain(r, g, 3000, 9000), [], 'the line fired before the resume does not play again');
 });
+
+test('met counts only what the commander could see: the source in vision (not lying low) or where it lands (C3 review)', () => {
+  const g = game();
+  const T = TILE;
+  const d = createDirector({ script: [say('burr', { k: 'met', tag: 'burrs' }, 'event'), say('bell', { k: 'met', tag: 'bells' }, 'event')], seat: 0, seed: 4 });
+  // vision: only the left half of the map; an entity with `veil` set counts as hidden (a unit lying low)
+  const vis = (x, y, e) => x < 30 * T && (!e || !e.veil);
+  const shooter = g.ents.find((e) => e.owner === 1);
+  const far = { k: 'shot', fx: 'burr', id: shooter.id, owner: 1, x: 60 * T, y: 10 * T, tx: 62 * T, ty: 10 * T };
+  d.update(g, [far], vis, 1000);
+  assert.equal(d.met.size, 0, 'a burr fight in the fog meets nothing');
+  shooter.veil = 1;
+  d.update(g, [{ ...far, x: 10 * T, tx: 40 * T }], vis, 2000);
+  assert.equal(d.met.size, 0, 'a shooter lying low, aiming into the fog, meets nothing');
+  d.update(g, [{ ...far, x: 60 * T, tx: 12 * T }], vis, 3000);
+  assert.deepEqual([...d.met], ['burrs'], 'a burr landing where the commander can see is met');
+  delete shooter.veil;
+  d.update(g, [{ k: 'shot', fx: 'chime', id: shooter.id, owner: 1, x: 10 * T, y: 10 * T, tx: 50 * T, ty: 10 * T }], vis, 4000);
+  assert.deepEqual([...d.met].sort(), ['bells', 'burrs'], 'a bell seen ringing is met');
+  // without a vision function (headless), every event counts, as before
+  const h = createDirector({ script: [say('burr', { k: 'met', tag: 'burrs' }, 'event')], seat: 0, seed: 4 });
+  h.update(g, [far], null, 1000);
+  assert.deepEqual([...h.met], ['burrs']);
+});

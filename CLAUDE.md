@@ -205,7 +205,9 @@ systemd unit, a `services.txt` line with a health URL, a Caddy `handle_path` rou
   `policy`, `--forced`; `--jobs 2` at most); never touch `campaignsim.mjs`, whose Chapter 1 numbers stay as recorded.
 - Chapter 2's text (briefings, radio, beats with legacy variants, debriefs, reports, the Hearing, endings, tips'
   words) lives only in **`src/campaign/ch2/story.js`**; `campaign2-story` checks lengths, speakers, every legacy
-  variant (`DOMAINS`), Burl's "i" (and "we" only in the Measure's lines) and Orune never "she". One strategic idea per
+  variant (`DOMAINS`), Burl's "i" (and "we" only in the Measure's lines) and Orune never "she". A briefing names an
+  enemy set piece only under its `has_<tag>` condition (the throttle may swap it for a stand-in), and a line never
+  hard-codes a turn the rules own or a compass direction. One strategic idea per
   turn (`ch2/rules.js` `reportFor`, `report.ideas`) and one new thing per battle are checked on every policy route by
   `campaign2-teaching`. The battle shell reads speakers, banks and tips from the active chapter
   (`src/campaign/shell.js`; Chapter 1's by default, Chapter 2's when `scenario.client.chapter` is 2), and

@@ -1531,6 +1531,18 @@ to read the active chapter (`play.js`, `comms.js`, `portraits.js`, the campaign'
   ms). The ten portraits at 96, 40 and 24 px looked at in headless Chrome (`window.__rift.portraitURL`): the four new
   ones read at 24 px (Brask's dark figure on a pale plate with a gold rim; Mott's spectacles; Burl's tendrils and
   eye-pit; Orune's crown), Chapter 1's six unchanged.
+- **Review fixes (after the engine and gameplay reviews of `deb4f7d`):** each finding was reproduced first (the
+  reviewers' probes in the scratchpad), then fixed with a test. `campaign2-story` +2 and extended (every `SCRIPTS2`
+  entry naming an allied seat reaches a real card of its battle; a briefing never names a set piece the throttle
+  swapped for a stand-in, on every policy route; *Patience*'s "below half" line waits for half of her starting hull,
+  from 100, 75, 50 and 25 %, and stays silent in the director's first 10 s; disabled reasons and beats carry no
+  turn numbers; the variant contexts include `has_<tag>` and the faction booleans), `tutorial-proving` +2 and
+  extended (the Welding step sees a weld; every radio line of the Proving's table is said, Brask's opening
+  included; the Brace text says "not a blast" while the drill's enemies cannot blast; a saved Proving restores as the
+  Proving and never as Kettle Yard, Kettle Yard's save has no `table` field), `director` +1 (`met` only from what
+  the commander could see: fog and an unseen unit lying low meet nothing, a hit landing in sight does; headless
+  runs count every event), `campaign2-teaching` (`deepContext`'s marker needs vision). **`npm test` 1,094 of 1,094.**
+  Gates on the final tree: no file under `src/sim` or `session.js` changed (sim version `fc5aa060c055`); Easy vs Hard 106 lines, the 26 Chapter 1 battles, `campaignsim odds` 8 lines and Classic Hard 161 lines `cmp`-identical to `a7a9347`; the teaching numbers are unchanged (no rule or setup file changed). e2e: the full `npm run e2e`, 78 steps, all passed (the Proving by mouse and by touch included); the Proving played by touch at 844x390 shows Brask's opening line and the new glyph. `tools/check.sh`: green.
 
 ## Manual checklist (before a release with UI changes)
 

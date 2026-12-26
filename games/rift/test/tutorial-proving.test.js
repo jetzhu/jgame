@@ -9,7 +9,7 @@ import { TILE } from '../src/sim/math.js';
 import { hashGame, findPlacement } from '../src/sim/game.js';
 import { LocalSession } from '../src/client/session.js';
 import { createTutorial, KETTLE, STEPS, TEXT, STEP_COUNT, WIN_STEP, DEBRIEF_STEP, HOME, NEST } from '../src/campaign/tutorial.js';
-import { PROVING, PROVING_STEPS, provingNow, WAVE_FROM } from '../src/campaign/ch2/proving.js';
+import { PROVING, PROVING_STEPS, provingNow, WAVE_FROM, WAVE_TYPE } from '../src/campaign/ch2/proving.js';
 import { PROVING_TEXT } from '../src/campaign/ch2/story.js';
 import { buildBattle } from '../src/campaign/ch2/setup.js';
 import { canonLegacy, startState } from '../src/campaign/ch2/legacy.js';
@@ -97,11 +97,14 @@ function playProving({ touch = false, maxTicks = 20 * 60 * SEC } = {}) {
   const tut = createTutorial(PROVING);
   const b = bot(session.game);
   b.touch = touch;
-  const order = [0], cmds = [], log = [];
-  let end = null, braced = false;
+  const order = [0], cmds = [], log = [], said = [];
+  let end = null, braced = false, weld = null;
   while (session.game.tick < maxTicks && !end) {
     act(b, session, tut, log);
+    const m4 = tut.step === 4 ? tut.state.mark : null;
     const out = tut.update(b.ctx());
+    if (m4 && tut.step !== 4) weld = { welded: !!m4.welded, ticks: session.game.tick - m4.tick };
+    for (const s of out.say) said.push(s.line);
     for (const c of out.cmds) { session.system(c); cmds.push(c); }
     if (tut.step !== order[order.length - 1]) order.push(tut.step);
     if (out.end || tut.state.end) { end = out.end || tut.state.end; break; }
@@ -110,7 +113,7 @@ function playProving({ touch = false, maxTicks = 20 * 60 * SEC } = {}) {
       if (session.game.ents.some((e) => !e.dead && e.owner === 0 && e.braceUntil > session.game.tick)) braced = true;
     }
   }
-  return { session, tut, order, end, cmds, log, braced };
+  return { session, tut, order, end, cmds, log, braced, said, weld };
 }
 
 test('createTutorial: no argument, { restore }, (KETTLE) and (STEPS, TEXT) all run Kettle Yard', () => {
@@ -151,8 +154,48 @@ for (const touch of [false, true]) {
     assert.deepEqual([wave[0].tx, wave[0].ty], WAVE_FROM);
     assert.equal(run.tut.result().skipped.length, 0);
     if (touch) assert.deepEqual(run.log, ['place', 'confirm'], 'touch: place the ring, then tap inside it');
+    // the Welding step shows a weld before it moves on (C3 review: it used to end before the Fitters welded anything)
+    assert.ok(run.weld && run.weld.welded, `a weld was seen in the Welding step (${JSON.stringify(run.weld)})`);
+    // every radio line of the table is reachable: Brask's opening and the steps' own lines (C3 review)
+    const said = run.said.map((l) => l.join('|'));
+    for (const l of [PROVING_TEXT.opening, ...PROVING_TEXT.steps.filter((x) => x.say).map((x) => x.say)]) assert.ok(said.includes(l.join('|')), `said: ${l[1]}`);
   });
 }
+
+test('the Proving\'s Brace step is honest: the wave does not blast, so the text says the cast is a drill (C3 review)', () => {
+  // Brace halves only blast damage (sim/game.js: a splash weapon reaching 2 tiles or more, a delayed hit, a zone)
+  const blast = (t) => { const w = TYPES[t].weapon; return !!w && (!!w.land || !!w.zone || !!w.nova || (w.splash > 0 && w.range >= 2 * TILE)); };
+  const setup = provingSetup();
+  const enemy = [WAVE_TYPE, ...setup.scenario.seats[1].units.map((u) => u[0])];
+  if (enemy.some(blast)) return; // a real blast in the drill: the plain text is right
+  assert.match(PROVING_TEXT.steps[3].text, /not a blast/i);
+  assert.doesNotMatch(PROVING_TEXT.steps[3].text + PROVING_TEXT.steps[4].text, /halve|protect/i);
+});
+
+test('a saved Proving restores as the Proving and never as Kettle Yard; Kettle Yard\'s save shape is unchanged', () => {
+  const session = new LocalSession(provingSetup(), 0);
+  const b = bot(session.game);
+  const tut = createTutorial(PROVING);
+  tut.cont(b.ctx());
+  const save = tut.save();
+  assert.equal(save.table, 'proving');
+  assert.equal(save.step, 1);
+  const back = createTutorial(PROVING, { restore: save });
+  assert.equal(back.table.id, 'proving');
+  assert.equal(back.table.steps, PROVING_STEPS);
+  assert.equal(back.step, 1);
+  // offered to Kettle Yard (no table, KETTLE, or the (STEPS, TEXT) form), a Proving save starts Kettle Yard afresh
+  for (const k of [createTutorial({ restore: save }), createTutorial(KETTLE, { restore: save }), createTutorial(STEPS, TEXT, { restore: save })]) {
+    assert.equal(k.table.id, 'kettle');
+    assert.equal(k.step, 0);
+  }
+  // Kettle Yard's save carries no table id (the shape stored battles have), and restores as before
+  const kettle = createTutorial();
+  assert.equal('table' in kettle.save(), false);
+  assert.equal(createTutorial({ restore: { ...kettle.save(), step: 4 } }).step, 4);
+  // and a Kettle Yard save never restores into the Proving
+  assert.equal(createTutorial(PROVING, { restore: { ...kettle.save(), step: 4 } }).step, 0);
+});
 
 test('the Proving run is deterministic', () => {
   const a = playProving(), b = playProving();
@@ -191,5 +234,5 @@ test('Proving failsafe: Fitters lost before the Welding step bring two more, onc
   const out = tut.update(b.ctx());
   const spawn = out.cmds.filter((c) => c.t === 'spawn' && c.type === 'f_fitter');
   assert.equal(spawn.length, 1);
-  assert.deepEqual(out.say[0].line, PROVING_TEXT.failsafe.rebuild);
+  assert.deepEqual(out.say.map((x) => x.line).filter((l) => l[1] === PROVING_TEXT.failsafe.rebuild[1]), [PROVING_TEXT.failsafe.rebuild]);
 });

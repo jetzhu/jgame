@@ -161,9 +161,22 @@ const GLYPH = {
   maw(g) { g.beginPath(); g.ellipse(7, 7, 6, 4, 0, 0, Math.PI * 2); g.fill(); g.fillStyle = '#1a0c02'; for (let i = 0; i < 4; i++) { g.beginPath(); g.moveTo(3 + i * 2.6, 4); g.lineTo(4.3 + i * 2.6, 8); g.lineTo(5.6 + i * 2.6, 4); g.fill(); } },
   facet(g) { g.beginPath(); g.moveTo(7, 0); g.lineTo(13, 5); g.lineTo(10, 13); g.lineTo(4, 13); g.lineTo(1, 5); g.closePath(); g.fill(); g.strokeStyle = '#0006'; g.lineWidth = 1; g.beginPath(); g.moveTo(7, 0); g.lineTo(7, 13); g.stroke(); },
   // Chapter 2 (2.3): Brask's keystone, Mott's plumb bob, Burl's seed, Orune's many facets
-  keystone(g) { g.beginPath(); g.moveTo(2, 2); g.lineTo(12, 2); g.lineTo(10, 12); g.lineTo(4, 12); g.closePath(); g.fill(); g.strokeStyle = '#0007'; g.lineWidth = 1; g.beginPath(); g.moveTo(3, 6); g.lineTo(11, 6); g.stroke(); },
+  // an arch with its keystone at the crown, wider at the top (C3 review: a lone trapezoid read as a bin)
+  keystone(g) {
+    g.strokeStyle = g.fillStyle; g.lineWidth = 2.4; g.beginPath(); g.arc(7, 12, 5.6, Math.PI, 0); g.lineTo(12.6, 14); g.moveTo(1.4, 12); g.lineTo(1.4, 14); g.stroke();
+    g.fillRect(0, 13, 14, 1.5); // the ground the piers stand on
+    g.beginPath(); g.moveTo(3.6, 1.5); g.lineTo(10.4, 1.5); g.lineTo(8.6, 8); g.lineTo(5.4, 8); g.closePath(); g.fill();
+    g.strokeStyle = '#0008'; g.lineWidth = 1; g.beginPath(); g.moveTo(3.6, 1.5); g.lineTo(5.4, 8); g.moveTo(10.4, 1.5); g.lineTo(8.6, 8); g.stroke();
+  },
   plumb(g) { g.lineWidth = 1.2; g.beginPath(); g.moveTo(7, 0); g.lineTo(7, 5); g.stroke(); g.beginPath(); g.moveTo(3, 6); g.lineTo(11, 6); g.lineTo(7, 13); g.closePath(); g.fill(); },
-  seed(g) { g.beginPath(); g.ellipse(7, 9, 4, 4.5, 0, 0, Math.PI * 2); g.fill(); g.lineWidth = 1.4; g.beginPath(); g.moveTo(7, 5); g.quadraticCurveTo(7, 1, 11, 1); g.stroke(); g.beginPath(); g.moveTo(7, 4); g.quadraticCurveTo(5, 1, 2, 2); g.stroke(); },
+  // a long seed lying aslant, splitting, with one shoot curling up from its end (C3 review: round with two stems read
+  // as an apple)
+  seed(g) {
+    g.beginPath(); g.ellipse(6, 10, 5.4, 2.8, -0.45, 0, Math.PI * 2); g.fill();
+    g.strokeStyle = '#0007'; g.lineWidth = 1; g.beginPath(); g.moveTo(2, 12); g.quadraticCurveTo(6, 9.2, 10, 8); g.stroke();
+    g.strokeStyle = g.fillStyle; g.lineWidth = 1.5; g.beginPath(); g.moveTo(10, 7.5); g.quadraticCurveTo(11.5, 3, 8.5, 1.5); g.stroke();
+    g.beginPath(); g.moveTo(11, 4.5); g.quadraticCurveTo(13.5, 3.5, 13.2, 1.2); g.quadraticCurveTo(11, 2, 11, 4.5); g.fill();
+  },
   facets(g) {
     g.beginPath(); g.moveTo(7, 0); g.lineTo(10, 4); g.lineTo(7, 7); g.lineTo(4, 4); g.closePath(); g.fill();
     g.beginPath(); g.moveTo(3, 6); g.lineTo(6, 9); g.lineTo(3, 13); g.lineTo(0, 9); g.closePath(); g.fill();

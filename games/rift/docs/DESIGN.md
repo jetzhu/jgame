@@ -1108,8 +1108,13 @@ on its own 16-system star map, forked from Chapter 1's module shape (`CHAPTER2.m
 - **The battle shell is per chapter** (C3): `play.js` sets the shell from `scenario.client.chapter` (Chapter 1's by
   default), and `comms.js`, `portraits.js` and the campaign's tips read speakers, banks and the tip engine through
   it, so Chapter 1's battles, skirmishes and the tutorial draw exactly as before. The director's Chapter 2 trigger
-  kinds (`met`, `goalLeft`, `goalTime`, `tagHp`, `tagLost`) read the sim's goal and tag state. `tutorial.js` runs any
-  step table (`createTutorial(table)`; `KETTLE` by default, the Proving's in `ch2/proving.js`).
+  kinds (`met`, `goalLeft`, `goalTime`, `tagHp`, `tagLost`) read the sim's goal and tag state; `met` counts only events
+  the commander could see (`perceived`: the source in vision and not lying low, or where it lands). The shell goes
+  back to Chapter 1's when the battle's `GameUI` is destroyed. `tutorial.js` runs any step table
+  (`createTutorial(table)`; `KETTLE` by default, the Proving's in `ch2/proving.js`): the table carries its words,
+  failsafes, an optional `opening` radio line, and for `tutorial-ui.js` the step hold-to-box starts at
+  (`holdBoxFrom`) and its build steps (`placeSteps`). A save of a table other than Kettle Yard's names it
+  (`save().table`) and never restores into another table.
 - **One strategic idea per turn** (`CHAPTER2.md` 6.4): `reportFor` marks each idea it introduces (`idea_<id>` in
   `seen.beats`) and returns them as `report.ideas`; `test/campaign2-teaching.test.js` checks every policy route.
 - `scripts/campaignsim2.mjs` plays Chapter 2 headless: `battles` (the P0 table) and `policy` (whole campaigns from the

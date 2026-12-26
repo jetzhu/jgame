@@ -463,6 +463,7 @@ export const KETTLE = Object.freeze({
   objectives: (story.BRIEFINGS && story.BRIEFINGS.kettle && story.BRIEFINGS.kettle.objectives) || ['Destroy every enemy structure.'],
   lost: (h) => !h.placed('f_hub').length || (h.game.over && h.game.winner !== 0),
   failsafes: kettleFailsafes, touchNow, noNudge: [1, 2], spot,
+  holdBoxFrom: 4, placeSteps: [7, 9], // tutorial-ui.js: hold-to-box from the Box step; the touch ✓ on the build steps
 });
 
 /** The table of createTutorial's arguments: (opts), (table, opts) or (steps, text, opts). */
@@ -474,7 +475,9 @@ function tableOf(a, b, c) {
 
 export function createTutorial(a = undefined, b = undefined, c = undefined) {
   const [T, opts] = tableOf(a, b, c);
-  const restore = opts.restore || null;
+  // a save names its table when it is not Kettle Yard's (save()); a save of another table never restores into this
+  // one (C3 review: a saved Proving must not resume as Kettle Yard)
+  const restore = opts.restore && (opts.restore.table || 'kettle') === T.id ? opts.restore : null;
   const STEPS = T.steps, TEXT = T.text, WIN_STEP = T.winStep, DEBRIEF_STEP = T.debriefStep, DEBRIEF_WIN = T.debrief;
   const STEP_COUNT = STEPS.length;
   const doneOf = (n, ctx) => { const X = TEXT.steps[n] || {}; return (ctx && ctx.touch && X.doneTouch) || X.done; };
@@ -527,6 +530,9 @@ export function createTutorial(a = undefined, b = undefined, c = undefined) {
       if (S.end) { out.end = S.end; return out; }
       const h = helpers(ctx);
       const g = ctx.game;
+      // a table's opening radio line (the Proving's Brask), once, as the drill starts: on step 0, or the first step if
+      // Continue came before the first update (Kettle Yard has none)
+      if (T.opening && !S.opened && S.step <= 1) { S.opened = 1; act.say(T.opening, 'story'); }
       // the Command Yard is gone (or the battle somehow lost): a drill, start again
       if (T.lost(h) && S.step < DEBRIEF_STEP) {
         S.end = 'restart';
@@ -591,7 +597,8 @@ export function createTutorial(a = undefined, b = undefined, c = undefined) {
         paused: !!d.paused, canSkip: this.canSkip(ctx), canContinue: !!d.paused, debrief: n === DEBRIEF_STEP ? DEBRIEF_WIN : null,
       };
     },
-    save() { return JSON.parse(JSON.stringify(S)); },
+    /** the state to store with the battle; a table other than Kettle Yard's adds its id (Kettle Yard's shape as before) */
+    save() { const s = JSON.parse(JSON.stringify(S)); if (T.id !== 'kettle') s.table = T.id; return s; },
     /** For the campaign: the steps not completed and the 7.6 tips that teach them in the first battles. */
     result() {
       const tips = [];

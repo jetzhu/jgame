@@ -3,8 +3,9 @@
 // The battle itself is ch2/setup.js buildBattle(state, { op: 'proving' }) (Fitters, Walkers, an easy vent brood);
 // this table only adds the steps: select a Fitter, arm Brace, aim it at the Walkers as a scripted Spitter wave opens
 // up (on touch the two-step cast of docs/ADVANCED.md 8.3: place the ring, tap inside it), watch the weld, finish the
-// brood. Text: ch2/story.js PROVING_TEXT. Like Kettle Yard, everything it does to the game goes out as system
-// commands, so a resumed battle replays it exactly.
+// brood. Spitters do not blast, so the cast is a drill and the text says so (C3 review: Brace halves only blasts).
+// Text: ch2/story.js PROVING_TEXT. Like Kettle Yard, everything it does to the game goes out as system commands, so a
+// resumed battle replays it exactly.
 import { TYPES } from '../../sim/data.js';
 import { TILE } from '../../sim/math.js';
 import { helpers, SEC } from '../tutorial.js';
@@ -15,8 +16,10 @@ export const NEST = [54, 54]; // the brood's Hive Heart
 export const WAVE_FROM = [24, 22]; // where the scripted Spitters come out of the ground: in range of the Walkers soon
 export const WIN_STEP = 5;
 export const DEBRIEF_STEP = 6;
-const WAVE = 3; // Spitters in the scripted wave
+export const WAVE = 4; // Spitters in the scripted wave: enough to scratch the Walkers, so the Fitters have work (C3 review)
+export const WAVE_TYPE = 't_spitter';
 const WELD_MAX = 40 * SEC; // the Welding step completes on its own after this
+const WELD_WATCH = 8 * SEC; // with the wave beaten and no weld seen yet, the step waits this long for one
 const NEAR = 12; // tiles: an enemy this close to the Walkers is still part of the fight
 
 const ids = (list) => list.filter(Boolean).map((e) => e.id);
@@ -71,10 +74,9 @@ export const PROVING_STEPS = [
     once: true, keep: true, skill: 'casters',
     tick: (h, mark, act) => {
       if (mark.sent !== undefined) return;
-      mark.fromId = h.game.nextId;
       mark.sent = h.game.tick;
       const at = centre(walkers(h));
-      act.cmd({ t: 'spawn', seat: 1, type: 't_spitter', n: WAVE, tx: WAVE_FROM[0], ty: WAVE_FROM[1], amove: at });
+      act.cmd({ t: 'spawn', seat: 1, type: WAVE_TYPE, n: WAVE, tx: WAVE_FROM[0], ty: WAVE_FROM[1], amove: at });
       if (PROVING_TEXT.steps[3].say) act.say(PROVING_TEXT.steps[3].say, 'story');
     },
     test: (h) => braced(h),
@@ -84,12 +86,21 @@ export const PROVING_STEPS = [
       return [{ ents: ids(h.mine('f_fitter')) }];
     },
   },
-  { // 4 Welding: no enemy left near the Walkers (the wave beaten), or 40 s
+  { // 4 Welding: the wave beaten (no enemy left near the Walkers) and a weld seen (a Walker's health went up), or the
+    // wave beaten and 8 s of watching, or 40 s. `tick` keeps the Walkers' health to see a weld (C3 review: the step
+    // used to end before the Fitters had welded anything).
     skip: true,
+    tick: (h, mark) => {
+      const hp = mark.hp || {};
+      for (const e of walkers(h)) { if (hp[e.id] !== undefined && e.hp > hp[e.id]) mark.welded = 1; hp[e.id] = e.hp; }
+      mark.hp = hp;
+    },
     test: (h, mark) => {
-      if (h.game.tick - mark.tick >= WELD_MAX) return true;
+      const t = h.game.tick - mark.tick;
+      if (t >= WELD_MAX) return true;
       const at = centre(walkers(h));
-      return h.game.tick > mark.tick + 2 && !h.enemyUnits().some((e) => Math.max(Math.abs(e.x / TILE - at[0]), Math.abs(e.y / TILE - at[1])) <= NEAR);
+      const beaten = t > 2 && !h.enemyUnits().some((e) => Math.max(Math.abs(e.x / TILE - at[0]), Math.abs(e.y / TILE - at[1])) <= NEAR);
+      return beaten && (!!mark.welded || t >= WELD_WATCH);
     },
     hl: (h) => [{ ents: ids(walkers(h)) }],
   },
@@ -139,6 +150,7 @@ export const PROVING = Object.freeze({
   debrief: PROVING_TEXT.debrief, title: PROVING_TEXT.title, objectives: PROVING_TEXT.objectives,
   // lost: the Command Yard gone, or the battle lost (the brood broke the Landing): a drill, again
   lost: (h) => !h.placed('f_hub').length || (h.game.over && h.game.winner !== 0),
-  failsafes: provingFailsafes, touchNow: provingNow, noNudge: [], spot: null,
+  failsafes: provingFailsafes, touchNow: provingNow, noNudge: [], spot: null, opening: PROVING_TEXT.opening,
+  holdBoxFrom: 0, placeSteps: [], // tutorial-ui.js: hold-to-box from the start (no panning lesson); no build step
   avoid: ['modeBar'], // the panel never covers the cast mode bar (tutorial-ui.js)
 });

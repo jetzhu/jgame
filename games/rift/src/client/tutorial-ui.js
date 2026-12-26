@@ -7,7 +7,8 @@
 //
 //   const tut = new TutorialUI({ restore, onEnd, statsHTML, showScreen, table });
 //   table: the step table (campaign/tutorial.js KETTLE by default; Chapter 2's Proving passes ch2/proving.js PROVING):
-//   its text, step count, debrief step, debrief lines, title, objectives, placement spots and no-nudge steps.
+//   its text, step count, debrief step, debrief lines, title, objectives, placement spots, no-nudge steps, the step
+//   hold-to-box starts at (holdBoxFrom) and the build steps whose touch ✓ is highlighted (placeSteps).
 //   new GameUI(session, { ..., onFrame: (ui, now) => tut.frame(ui, now) });
 //   onEnd(kind, result): kind 'won' (debrief Continue), 'skipped' (Skip tutorial, confirmed), 'restart' (the
 //   Command Yard was lost: start again from step 0); result = controller.result() ({ skipped, tips, ahead }).
@@ -63,8 +64,8 @@ export class TutorialUI {
 
   attach(ui) {
     this.ui = ui;
-    // the touch ghost appears on the step's marked spot (docs/TOUCH.md 2.5, 7.2): the ring of steps 7 and 9, the
-    // highlighted vent of step 8
+    // the touch ghost appears on the step's marked spot (docs/TOUCH.md 2.5, 7.2): Kettle Yard's ring of steps 7 and 9,
+    // the highlighted vent of step 8
     ui.placeHint = (type) => this.placeHint(type);
     const P = this.panel;
     P.hidden = false;
@@ -130,8 +131,9 @@ export class TutorialUI {
       return;
     }
     this.view = this.tut.view(ctx);
-    // steps 0 to 3 teach panning and tapping: no hold-to-box yet, so a resting finger cannot box (TOUCH.md 7.2)
-    if (ui.touchOpts) ui.touchOpts.holdBox = this.view.step >= 4;
+    // Kettle Yard's steps 0 to 3 teach panning and tapping: no hold-to-box yet, so a resting finger cannot box (TOUCH.md
+    // 7.2); the table says from which step (the Proving: from the start)
+    if (ui.touchOpts) ui.touchOpts.holdBox = this.view.step >= (this.T.holdBoxFrom ?? 4);
     if (this.view.step === this.T.debriefStep) { this.debrief(); return; }
     this.render(force || out.changed);
   }
@@ -220,7 +222,8 @@ export class TutorialUI {
     let boxes = 0;
     // a touch placement on a build step: ✓ is the next thing to tap (TOUCH.md 2.5)
     const hls = ((v && v.highlights) || []).slice();
-    if (ui.place && ui.place.by === 'touch' && v && v.step >= 7 && v.step <= 9) hls.push({ dom: '#placeOk' });
+    const ps = this.T.placeSteps || [7, 9]; // the table's build steps (Kettle Yard's 7 to 9; the Proving has none)
+    if (ui.place && ui.place.by === 'touch' && v && ps.length && v.step >= ps[0] && v.step <= ps[1]) hls.push({ dom: '#placeOk' });
     for (const h of hls) {
       let elx = null;
       if (h.dom) elx = document.querySelector(h.dom);

@@ -12,7 +12,7 @@ import { Vision } from './vision.js';
 import { Hud } from './hud.js';
 import { sfx, blip, unlockAudio, audioNeedsUnlock, suspendAudio } from './audio.js';
 import { createDirector } from '../campaign/director.js';
-import { setShell, shellOf, speakerOf } from '../campaign/shell.js';
+import { setShell, shellOf, speakerOf, activeShell } from '../campaign/shell.js';
 import { Radio, TOUCH_STORY_MS } from './comms.js';
 import { input, layoutClass, clearRect } from './input-mode.js';
 import { createGestures, createTouchGuard, G, rejectTouch, castTapStep, castTapRadius } from './gestures.js';
@@ -731,6 +731,7 @@ export class GameUI {
 
   destroy() {
     this.running = false;
+    if (activeShell() === this.shell) setShell(null); // back to Chapter 1's shell: screens after a battle never read its tables
     if (this.dprMq) this.dprMq.removeEventListener('change', this.dprFn);
     for (const [t, ev, fn, o] of this.handlers) t.removeEventListener(ev, fn, o);
     this.hud.destroy();
