@@ -287,13 +287,17 @@ export const BATTLES = {
  *          counts, percent of the towers; tagged and placed entries are never cut)
  *   units  standing units added to each enemy seat's kit, [type, n] (the card's "Garrison"; Storm holds them at the
  *          Sink with the rest of the Guard's standing units)
+ *   marks  bands added to the card's threat formula for every kit (C8 review; setup.js threat): for a lever the
+ *          strength formula cannot see (ai.prodUp), measured with `campaignsim2 odds`; never sent to the sim
  */
 export const TUNE2 = {
   quill: { hard: { first: 7800 } },
   hush: { standard: { bank: 35 }, hard: { bank: 65 } },
   // Chalk Sound at support 1 on Standard (C8, BALANCE.md 27): the computer's production share 31 % (`tune --support 1
-  // --lever ai.prodUp`: 0 of 6 to 3.0; bank 20-40 and the Heliostat left it at 0); its card's marks come from an override
-  chalk: { standard: { bank: 40, s: { 1: { ai: { prodUp: 31 } } } }, hard: { bank: 40 } },
+  // --lever ai.prodUp`: 0 of 6 to 3.0; bank 20-40 and the Heliostat left it at 0). The strength formula cannot see
+  // prodUp, so `marks: -2` moves every kit's card by the two bands measured (C8 review: an override on one kit made a
+  // stronger kit read harder)
+  chalk: { standard: { bank: 40, s: { 1: { ai: { prodUp: 31 }, marks: -2 } } }, hard: { bank: 40 } },
   fathom: { easy: { bank: 65 }, standard: { bank: 65, cut: 75 } },
   mirror: { easy: { bank: 65, cut: 65 }, standard: { bank: 50, cut: 60 }, hard: { bank: 50, first: 15000 } },
   shardmere: { standard: { bank: 50 }, hard: { bank: 150 } },

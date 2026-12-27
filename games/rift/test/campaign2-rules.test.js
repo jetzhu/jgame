@@ -9,7 +9,7 @@ import {
   RULES, legalOps, applyFree, launch, applyResult, enemyPhase, relayCount, drawPace, drawProjection, buyBlocked, itemCost, compactBlocked,
   hearingBlocked, reconBlocked, reconRisk, reconReach, detachOutcome, detachReach, strikesDue, strikeTarget, strikeStrength, endings, endingsSheet, medal,
   reportFor, isLegal, workshopRows, mapIntel, header, commendations, epilogue, legacyOf2, isChapter2, currentBattle, restartBattle,
-  REPORT_BEATS, NEWCOMER_TEACH, hearingView, newCampaign2, finishProving, settleToggles,
+  REPORT_BEATS, NEWCOMER_TEACH, hearingView, newCampaign2, finishProving, settleToggles, breakingNeed,
 } from '../src/campaign/ch2/rules.js';
 import { DETACH_FROM } from '../src/campaign/ch2/setup.js';
 import { canonLegacy } from '../src/campaign/ch2/legacy.js';
@@ -698,4 +698,24 @@ test('C7: a called host that takes the last allied start clears Join; launching 
   assert.equal(buildBattle(s, both).card.toggles.join.blocked, 'full');
   // without the host, Join stays
   assert.deepEqual(settleToggles(s, { op: 'relieve', sys: 'plumb', join: true }), { op: 'relieve', sys: 'plumb', join: true });
+});
+
+test('C8 review: the Charter road\'s Breaking gate reads the lowest level fought (as the medal does), and the level is fixed once the ending is due', () => {
+  const at = (level, lowest, proof) => {
+    const s = fixtureState2({ turn: 14, level, board: 'charter' });
+    return { ...s, phase: 'decision', proof, flags: { ...s.flags, finale: 'storm' }, record: { ...s.record, lowest } };
+  };
+  // decision 2 (12.3 #39): proof 3 is enough on Standard and Hard at the decision, never on Easy
+  for (const level of ['standard', 'hard']) assert.ok(endings(at(level, level, 3)).includes('breaking'), level);
+  assert.ok(!endings(at('easy', 'easy', 3)).includes('breaking'));
+  assert.ok(endings(at('easy', 'easy', 4)).includes('breaking'));
+  // a battle fought on Easy keeps Easy's gate, whatever the level is set to now
+  assert.equal(breakingNeed(at('standard', 'easy', 3)), 4);
+  assert.ok(!endings(at('hard', 'easy', 3)).includes('breaking'));
+  // set to Easy now (the next battle will be fought on it): Easy's gate already
+  assert.equal(breakingNeed({ ...at('easy', 'standard', 3), phase: 'orders' }), 4);
+  assert.equal(breakingNeed(at('easy', 'standard', 3), 'mutiny'), 3, 'the Mutiny road is 3 on every level');
+  // the repro: Easy, proof 3, switch to Standard after the finale: refused, so the Breaking stays shut
+  assert.throws(() => applyFree(at('easy', 'easy', 3), { a: 'level', level: 'standard' }), /ending is due/);
+  assert.doesNotThrow(() => applyFree({ ...at('easy', 'easy', 3), phase: 'orders' }, { a: 'level', level: 'standard' }));
 });

@@ -136,7 +136,7 @@ export class Campaign2 {
       if (this.load() && !(await this.d.confirmBox(M.newConfirm, { yes: M.newChapter, danger: true }))) return;
       this.recap();
     };
-    const lvOn = !!st && st.phase !== 'done';
+    const lvOn = !!st && st.phase !== 'done' && st.phase !== 'decision';
     $('c2mLevelRow').hidden = $('c2mLevelHelp').hidden = !lvOn;
     if (lvOn) {
       $('c2mLevelLabel').textContent = M.difficulty;

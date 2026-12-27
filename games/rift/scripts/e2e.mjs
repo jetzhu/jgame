@@ -1673,6 +1673,18 @@ async function chapter2TouchRun(w, h, name, { legacy = false } = {}) {
     await sleep(3000);
     if ((await js('window.__rift.S.session.game.tick')) < t0 + 40) throw new Error('the battle did not run');
     await shot(`c2rel-${name}-battle`);
+    // C8 review: Save and exit, a reload, then Continue on the Campaign screen resumes the battle paused
+    await tapEl('#menuBtn');
+    await waitFor(`${vis('menu')} && /Save and exit/.test(document.getElementById('menuQuit').textContent)`, 3000, 'the pause menu with Save and exit');
+    await tapEl('#menuQuit');
+    await waitFor(vis('campaign'), 5000, 'the Campaign screen after Save and exit');
+    await reopen('#debug');
+    await waitFor('window.__rift && !document.getElementById("home").hidden', 10000, 'home page after the reload');
+    await tapEl('#btnCampaign');
+    await waitFor(`${vis('campaign')} && /Chapter 2/.test(document.getElementById('cmpContinue').textContent)`, 3000, 'Continue names Chapter 2 mid-battle');
+    await tapEl('#cmpContinue');
+    await waitFor(`window.__rift.S.ui && window.__rift.S.cmpBattle && window.__rift.S.ui.shell.id === 2 && window.__rift.S.session.paused && ${vis('resumeBar')}`, 15000, 'the battle resumed paused after the reload');
+    if ((await js('window.__rift.S.session.game.tick')) < t0 + 40) throw new Error('the resumed battle lost its progress');
     // back to the wheel: Withdraw from the pause menu, the debrief, the cards
     await tapEl('#menuBtn');
     await waitFor(vis('menu'), 3000, 'the pause menu');
@@ -1692,7 +1704,7 @@ async function chapter2TouchRun(w, h, name, { legacy = false } = {}) {
     await chrome.send('Emulation.clearDeviceMetricsOverride');
   }
 }
-await step('touch: Chapter 2 released, from the home screen card on a phone held upright (C8, 390x844): a fresh start with the recap and the picker, the Proving skipped, the wheel, a card, a battle played a few seconds, Withdraw back to the wheel, Continue after a reload', () => chapter2TouchRun(390, 844, 'phoneP'));
+await step('touch: Chapter 2 released, from the home screen card on a phone held upright (C8, 390x844): a fresh start with the recap and the picker, the Proving skipped, the wheel, a card, a battle played a few seconds, Save and exit and Continue after a reload resumes it, Withdraw back to the wheel, Continue after a reload', () => chapter2TouchRun(390, 844, 'phoneP'));
 await step('touch: Chapter 2 released on a phone held sideways (C8, 844x390): the same steps', () => chapter2TouchRun(844, 390, 'phoneL'));
 await step('touch: Chapter 2 released on an iPad held upright (C8, 1024x1366): the same steps', () => chapter2TouchRun(1024, 1366, 'padP'));
 await step('touch: Chapter 2 released on an iPad from a Chapter 1 record (C8, 1366x1024): the one-page recap, Continue the story, then the same steps', () => chapter2TouchRun(1366, 1024, 'padL-legacy', { legacy: true }));
@@ -1762,7 +1774,7 @@ await step('touch: Chapter 2 on a phone 360 px (CHAPTER2.md 11.5, #debug&ch2): c
     await tapEl('#starmap2 .sm2-wrow[data-id="jackrigs"]');
     await waitFor(`document.querySelector('#starmap2 .sm2-buy')`, 3000, 'the Buy button');
     await tapEl('#starmap2 .sm2-buy');
-    await waitFor(`/2 Jackrigs pre-placed/.test(document.querySelector('#starmap2 .sm-confirm').textContent)`, 3000, 'the confirm line');
+    await waitFor(`/2 arrive pre-placed/.test(document.querySelector('#starmap2 .sm-confirm').textContent)`, 3000, 'the confirm line');
     await shot('c2-workshop-360');
     await tapEl('#starmap2 .sm-confirm [data-act="yes"]');
     await waitFor(`window.__riftCampaign2.state.workshop.done.includes('jackrigs')`, 3000, 'Jackrigs bought');

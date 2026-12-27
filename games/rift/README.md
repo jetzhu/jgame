@@ -147,7 +147,7 @@ skirmish and online play.
 star map shaped like a wheel: an outer ring of systems, five relays and the Blind Crown at the hub. Open it from the
 Chapter 2 card on the Campaign screen. A finished Chapter 1 carries over (a one-page recap of how it ended); without
 one, a short recap and three histories to pick from. It opens with the Proving, a scripted battle that teaches the
-Fitter's Brace. Each relay you take is lit (the Board pays, the Sink's clock, the Draw, runs faster) or darked (proof
+Fitter's Brace. Each relay you take is lit (the Board pays, and the Draw, the Sink's clock, runs faster) or darked (proof
 against the Board, trust from the Thornkin and the Lattice). Deep cores buy Deep Tier units and research in the
 Workshop one at a time; Strand's Detachment marches, takes and raids weak systems and joins battles; requests come
 with deadlines; *Patience*, a Dockbarge, keeps her hull between battles; two voices offer Compacts. The Act III

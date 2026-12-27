@@ -2324,3 +2324,17 @@ of 28**; the passive commander wins nothing new (Chalk Sound at one relay 0 of 3
 
 **Accepted (12.3 #42, #43):** Hard campaigns of 10-11 turns (played: measure 10, charter 11, breaking 11), and two Easy
 battles a passive commander wins (the Hungry Walk; Brine Ladder with the Detachment).
+
+**C8 review fixes.** Chalk Sound's −2 moved from an override on the row's kit (Weapons 0, Armor 0, Jackrigs) onto the
+tune row (`TUNE2.chalk.standard.s[1].marks`), so it moves every kit at one relay on Standard: an upgraded kit used to
+lose the override and read one band harder (2 to 3), and the 21 played Standard policy runs launched Chalk Sound at
+one relay six times, never on the override's kit. Measured with `odds '^chalk1(_w)?$' --passive` (45 new games, 48 s):
+the new row `chalk1_w` (Weapons II, Armor I, Jackrigs, the kit most policies bring) wins Easy 6.0 d, **Standard 4.0 d
+(marks 1, band 2, within one)**, Hard 4.0 d (marks 2); the passive commander 0 of 3 on each. Its raw formula is 2 (Even)
+for every policy kit, so the −2 makes those cards read Favourable, one band easier than measured; the alternative, −1,
+would make the measured kit read Hard against a measured Even. `chalk1` keeps marks 2, `[30, 'd', 2, 'c73825f7', 0]`. The recorded table is now 138 row-levels: within one band 138 of 138, the same band 110.
+After the change no Weapons or Armor level raises a card's marks except the 16 cases of the C7 storm and hold overrides
+(`campaign2-setup`). *Patience*: battles with fewer than 40 games on a level (Brine Ladder, Fathom Weir, Shardmere,
+First Light, Storm the Crown: 20-30 games) now read their level's pool, 3 / 6 / 6 of 10; Mirror Flats, Charter Slips,
+The Last Draw and Amberdeep keep their own rows. `policy all --forced` (every level) and `policy all` played (every
+level) are identical to the C8 run line for line.

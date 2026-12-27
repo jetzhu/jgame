@@ -259,7 +259,7 @@ The decision comes after the finale, as in Chapter 1:
 | Ending | Needs | What happens | Closing card (at most 40 words) |
 |---|---|---|---|
 | **The Deep Well** | Always offered | The Sink runs in full. The Reach is warm for a century. The deep broods starve, and the First Facet goes dark | *The Reach stayed warm for a hundred winters. Under the far side, the deep went cold, and nobody went down to look.* |
-| **The Breaking** | Proof 3 or more on the Mutiny road; **on the Charter road proof 4 on Easy, 3 on Standard and Hard** (C8, 12.3 #39; shown on the Hearing card) | You break the Sink. The Board falls in a review. The Reach dims, or keeps dimming after The Closing | *The Sink came down in one long night. The Board came down in a longer year. The Reach learned to be cold.* |
+| **The Breaking** | Proof 3 or more on the Mutiny road; **on the Charter road proof 4 on Easy, 3 on Standard and Hard** (C8, 12.3 #39; the lowest level fought, as the medal reads it; shown on the Hearing card) | You break the Sink. The Board falls in a review. The Reach dims, or keeps dimming after The Closing | *The Sink came down in one long night. The Board came down in a longer year. The Reach learned to be cold.* |
 | **The Measure** | Both Compacts, Draw 3 or less, and Storm the Crown won | The Sink is turned down to a measured draw, shared by three peoples | *Three peoples shared one well and argued about it every year. That was the peace.* |
 
 - **The Breaking on the Charter road** is possible, but it is a betrayal, so it needs airtight evidence (proof 4 on Easy;
@@ -756,8 +756,11 @@ and each one appears only in the act it belongs to.
 - "+ *Patience* (75 %): mends your machines, Broadside (E)."
 - "− If she falls: 2 turns in dock, favour −1."
 - **Risk line** (Low, Medium or High) with the loss chance the stand-in measured (C8, 12.3 #41): "Patience risk:
-  medium. Lost in about 6 of 10 battles like this." The number is `PATIENCE_LOSS` (`ch2/overrides.js`, per battle and
-  level, from `campaignsim2 patience`), and the level follows it (0-3 low, 4-6 medium, 7-10 high). It was first read
+  medium. Shot down in about 5 of 10 battles like this." The number is `PATIENCE_LOSS` (`ch2/overrides.js`, per battle
+  and level, from `campaignsim2 patience`), and the level follows it (0-3 low, 4-6 medium, 7-10 high). A battle keeps
+  its own row only with 40 games or more on every level (Mirror Flats, Charter Slips, The Last Draw, Amberdeep); every
+  other battle reads its level's pool and says so: "Shot down in about 6 of 10 of her battles on Standard." (C8 review:
+  "lost" read as the battle lost, and rows of 20-30 games gave odd orders). It was first read
   from the enemy kit's anti-air ("High (2 Jackrigs, 3 Gun Turrets)"), but that count did not predict her losses
   (`BALANCE.md` 27: "low" lost her 85 % of the time on Hard).
 
@@ -1298,11 +1301,14 @@ Easy's cut 40, Hard's Elite seats on the Hard computer (`DIFFICULTY.hard.hardFro
 allies' computer), `escort` (the Hungry Walk's squad at the brood, `BATTLES.walk.escort` by default) and `s` (an entry
 per door you hold, or per strike strength `S1`-`S3` in a defence, laid over the row). The card's terms were refitted
 (`campaignsim2 fit`; `STRENGTH`, `THREAT`, with the enemy roster's research at 50 a key, shown as its own Why? row)
-and 15 battles carry measured overrides (14 from C7, Chalk Sound at one relay on Standard from C8; `ch2/overrides.js`: a delta on the formula, keyed without the card's
-toggles, so flipping *Patience* or a Reserve moves the verdict only by the formula's own term).
+and 14 battles carry measured overrides (`ch2/overrides.js`: a delta on the formula, keyed without the card's
+toggles, so flipping *Patience* or a Reserve moves the verdict only by the formula's own term). Chalk Sound at one relay
+on Standard instead moves every kit's formula by its tune row's `marks` (−2, C8 review), since its lever (`ai.prodUp`)
+is one the strength formula cannot see and an override on one kit made a stronger kit read harder.
 
-- **Marks within one band of the stand-in: 135 of 135 rows (100 %); the same band 108 (80 %); the finales' rows in
-  the same band 24 of 24.** The card reads easier than the stand-in found on 7 rows, harder on 20.
+- **Marks within one band of the stand-in: 138 of 138 rows (100 %; 135 at C7, `chalk1_w` added in the C8 review);
+  the same band 110 (80 %); the finales' rows in the same band 24 of 24.** The card reads easier than the stand-in
+  found on 8 rows (`chalk1_w` on Standard among them), harder on 20.
 - **8.2's targets:** Easy 33 of 33 target rows (with Easy's own rows: Mirror Flats and the late battles without
   *Patience*), Standard 25 of 28 (24 at C7; C8 moved Chalk Sound at one relay onto its target with the computer's
   production share, 12.3 #44), Hard 28 of 28 (the misses and why in `BALANCE.md` 26 and 27).
@@ -1340,7 +1346,8 @@ Best of the stand-in's profiles in wins of 6 (`d` default, `p` patient, `s` sieg
 | plumb1 | plumb | 6.0 d, m1 | 6.0 d, m1 | 6.0 d, m1 | 0 / 0 / 0 |
 | gall_l | - | 6.0 d, m1 | 6.0 d, m1 | 6.0 p, m1 | 0 / 0 / 0 |
 | gall2 | relay2 | 6.0 d, m1 | 5.0 d, m1 | 5.0 p, m1 | 0 / 0 / 0 |
-| chalk1 | relay1 | 6.0 d, m1 | 3.0 d, m2o (C8: `ai.prodUp` 31; was 0.0, m4) | 2.0 p, m4 | 0 / 0 / 0 |
+| chalk1 | relay1 | 6.0 d, m1 | 3.0 d, m2 (C8: `ai.prodUp` 31 and the row's `marks` −2; was 0.0, m4) | 2.0 p, m4 | 0 / 0 / 0 |
+| chalk1_w | - | 6.0 d, m1 | 4.0 d, m1 (C8 review: Weapons II, Armor I) | 4.0 d, m2 | 0 / 0 / 0 |
 | chalk_chime | - | 6.0 d, m1 | 1.0 d, m2 | 5.0 d, m2 | 0 / 0 / 0 |
 | fathom_p | - | 6.0 s, m2 | 6.0 s, m2 | 5.4 s, m2 | 0 / 0 / 0 |
 | mirror_np | line (Easy) | 5.0 d, m2 | 1.0 d, m3 | 1.0 p, m3 | 0 / 0 / 0 |
@@ -2305,6 +2312,30 @@ Ship it as one release after C7 passes. Until then, the chapter card can say "Co
     161, Hard 161, Easy vs Hard 106, 8-seat 4, the 26 Chapter 1 battles, `campaignsim odds` 8, Deep Tier Normal 161
     and Hard 161); `policy all --forced` 63 of 63 on each level (first choice armor 23, weapons 22, crane 9, none 9);
     `policy all` played on Standard and Hard exactly as recorded above.
+- **C8 review fixes (2026-12-26).** The engine and play reviews found no must-fix; every should-fix is built:
+  - *The Breaking's gate* read the current level, and the level could still be changed after the finale, so an Easy
+    player with proof 3 could switch to Standard and break the Sink. `breakingNeed` now reads the lowest level fought
+    or set (`lowerLevel(record.lowest, level)`, as `medal()`), the `level` action is refused once the ending is due (the
+    Chapter 2 menu hides its level row then), and Easy's help says it asks proof 4 on the Charter road (`campaign2-rules`).
+  - *Chalk Sound's marks* came from an override on one exact kit, so Weapons I or Armor I made its card read Hard and no
+    policy run ever met the override. The correction moved onto the tune row (`TUNE2.chalk.standard.s[1].marks` −2,
+    `setup.js threat`: `card.tune` shifts the formula for every kit, clamped 1-4; never sent to the sim); a policy kit
+    (Weapons II, Armor I: new row `chalk1_w`) measures 4.0 of 6 against marks 1, within one band. `campaign2-setup` now
+    fails when one more Weapons or Armor level raises a card's marks, outside the 16 known C7 finale overrides.
+  - *The enemy phase*: a lost battle, a purge and a power turning hostile burst red, a held or taken system green; your
+    own news ("No room for another Reserve.") is captioned "Meanwhile", not "The enemy moves".
+  - *Words*: the Workshop's confirm line says the unit is buildable from the next battle and its pair arrives in the
+    first battle with nothing else new (it promised "next battle"); *Patience*'s line says "shot down", and a battle
+    without its own measured row (rows under 40 games a level now read the pool) says "of her battles on Standard";
+    before turn 8 a card says "Recon opens on turn 8"; the Campaign screen's New campaign reads "New Chapter 1
+    campaign" while Chapter 2 is open, and the Chapter 2 card "Play now, or finish Chapter 1 first to carry your
+    choices."; the Endings sheet names Burl's and Orune's Compacts; the Cores chip opens the Workshop from turn 2.
+  - *How to play*: the campaign words both chapters use (support, Reserves, Garrison, strikes), Recon (reach, flak,
+    jamming, the Fields line), Fortify, darking a lit relay, the throttle and stand-ins, and the Charter road's gate.
+  - *e2e*: each touch release run also saves a battle, reloads and resumes it paused from Continue.
+  - Re-run: `policy all --forced` on every level and `policy all` played on every level are identical to the C8 run
+    (Chalk Sound's card never decided a policy's route); the 26 Chapter 1 battles, `campaignsim odds` and every
+    `aimatch --hash` set byte-identical to `5d7cb09`; sim version `9e4bee86aeb5`.
 
 ---
 
@@ -2395,12 +2426,12 @@ The headless campaign (C2, `BALANCE.md` 21) found these. The C2 review fixes (11
 | 36 | **When may a finale be fought?** Act III starts at two Line relays held, and the Hearing and the finale come with it. `cullet`, `gall`, `chalk` reaches that by turn 3: `rush` won Storm the Crown on turn 4 of a played Standard campaign; `drifter` held The Last Draw on turn 5. 7.2 plans finales for turn 11 or later | (a) numbers only, in C7 (finale strength, the act's AI tier); (b) Act III needs two Line relays **and** the end of turn 8 (the Hearing waits); (c) the finale needs a third relay or Charter Slips | **(b)**, then tune with C7. It keeps 2.4's "acts follow how far you are" for Acts I-II, keeps every road, and gives the teaching order (6.4) its turns. (a) alone cannot stop a turn-4 finale that the stand-in already wins. **Built in the C2 review fixes** (`RULES.act3From` 8; The Last Draw also needs Act III): no finale before turn 9 |
 | 37 | **Teaching at the finales.** 6.3's teaching test fails a route that reaches a finale with more than one unseen tag. With forced wins the Charter road reaches The Last Draw with 4-6 unseen (`survive` plus Bells, Brambles, Burrs, sometimes Seared); the Mutiny roads with 1-3 | (a) count `survive` as the finale's own and allow one more; (b) move enemy threats onto the Charter road's battles (Brambles in Thornkin defences, Bells at Shardmere); (c) both | **(c)** after #36: a later finale already leaves fewer leftovers. **(a) built in the C2 review fixes** (`campaignsim2` reports `leftover` without the finale's own goal; policies fight while they wait for Act III). Leftovers then (forced wins): conqueror 0, breaking 1, charter_breaking 1, measure 1-2, rush 2, charter 3, drifter 4. **(b) decided by the lead and built in C3**: Bells at Shardmere, Brambles in hungry Thornkin strike camps, and the Charter policies fight the Line's other relays while they wait. Leftovers now (forced wins, every canon, seeds 1-3, every level): at most 1 on every route (`campaign2-teaching`) |
 | 38 | **4.4's cut point "Holding Gall Barrow cuts Cullet Pit off from the Rootlands"** does not hold on 4.3's lanes: Cullet Pit links Quillfen, which links Spindlewood and Amberdeep | (a) fix the sentence (only Quillfen and Gall Barrow together cut Cullet Pit off); (b) drop the Quillfen-Spindlewood lane | **(a)**, a text fix. **Done** (4.4) |
-| 39 | **The Breaking on the Charter road** (C7 play review): `charter_breaking` ended at the Well on Standard and Hard, proof 4 not met in time | (a) proof 3 on every level; (b) a per-level gate; (c) more proof sources on the Charter road | **Decided by the lead in C8: the smallest change**, a per-level gate: `RULES.breaking.charter` 4 on Easy, 3 on Standard and Hard (`breakingNeed`; the Hearing card, the Endings sheet and `endings()` read it). `charter_breaking` now reaches the Breaking on every level, played and forced (`BALANCE.md` 27); `campaign2-reach` and `campaign2-teaching` unchanged and green |
+| 39 | **The Breaking on the Charter road** (C7 play review): `charter_breaking` ended at the Well on Standard and Hard, proof 4 not met in time | (a) proof 3 on every level; (b) a per-level gate; (c) more proof sources on the Charter road | **Decided by the lead in C8: the smallest change**, a per-level gate: `RULES.breaking.charter` 4 on Easy, 3 on Standard and Hard (`breakingNeed`; the Hearing card, the Endings sheet and `endings()` read it). `charter_breaking` now reaches the Breaking on every level, played and forced (`BALANCE.md` 27); `campaign2-reach` and `campaign2-teaching` unchanged and green. C8 review: the gate reads the lowest level fought (`record.lowest`, as `medal()`), and the level is fixed once the ending is due, so switching from Easy after the finale never opens the Breaking; Easy's help says so |
 | 40 | **The Workshop promise** (8.2 "none above half"): on turn 2 the Workshop shows Jackrigs alone (6.4), so every policy that buys on turn 2 buys it | (a) measure from the first turn with two or more items shown; (b) drop the promise | **(a), decided in C8.** `campaignsim2` records `firstChoice`; the policies buy with a Helps-reading buyer (`pickBuy`). Forced, every level and canon, seeds 1-3: armor 23, weapons 22, crane 9, none 9 of 63 (met); tested in `campaign2-flow` |
-| 41 | ***Patience*'s risk line** said Low, Medium or High from the enemy's anti-air count, which did not predict her losses | (a) retune the hull bands; (b) state the measured loss chance | **(b), decided in C8**: the card says "lost in about n of 10 battles like this" from `PATIENCE_LOSS` (`campaignsim2 patience`), and the level follows that number |
+| 41 | ***Patience*'s risk line** said Low, Medium or High from the enemy's anti-air count, which did not predict her losses | (a) retune the hull bands; (b) state the measured loss chance | **(b), decided in C8**: the card says "shot down in about n of 10 battles like this" from `PATIENCE_LOSS` (`campaignsim2 patience`), and the level follows that number; C8 review: rows under 40 games a level read the pool, and the card then says "of her battles on Standard" |
 | 42 | **Hard's campaign length**: 10-11 turns, not 8.2's 13-22 | (a) a later Act III; (b) accept | **(b), accepted in C8**; 8.2 now states the measured length and why |
 | 43 | **Easy battles a passive commander wins** (the Hungry Walk; Brine Ladder with the Detachment) | (a) a smaller Easy squad; (b) accept | **(b), accepted in C8**: Easy forgives; the finales and every Standard and Hard battle stay passive-proof |
-| 44 | **Standard's four target misses** (Hushwater, Gall Barrow and Chalk Sound at one relay, Amberdeep with *Patience*) | (a) one targeted look at their kits (Chalk Sound's Heliostat, Gall Barrow's Breakers), at most about an hour of host time; (b) leave them recorded | **(a), done in C8** (`BALANCE.md` 27): the Heliostat and Gall Barrow's towers and bank do not move them; the computer's production share does for Chalk Sound at one relay (`TUNE2.chalk.standard.s[1].ai.prodUp` 31: 0.0 to 3.0 of 6, on target; its card's marks by an override, since the formula cannot see an `ai` key). Hushwater, Gall Barrow at one relay and Amberdeep with *Patience* stay recorded |
+| 44 | **Standard's four target misses** (Hushwater, Gall Barrow and Chalk Sound at one relay, Amberdeep with *Patience*) | (a) one targeted look at their kits (Chalk Sound's Heliostat, Gall Barrow's Breakers), at most about an hour of host time; (b) leave them recorded | **(a), done in C8** (`BALANCE.md` 27): the Heliostat and Gall Barrow's towers and bank do not move them; the computer's production share does for Chalk Sound at one relay (`TUNE2.chalk.standard.s[1].ai.prodUp` 31: 0.0 to 3.0 of 6, on target; its card's marks by the tune row's `marks` −2 for every kit since the C8 review, since the formula cannot see an `ai` key; a policy kit, Weapons II and Armor I, measures 4.0 of 6 and reads Favourable). Hushwater, Gall Barrow at one relay and Amberdeep with *Patience* stay recorded |
 | 45 | **Polish** (C8): the `crown` pools read as Lumen glass; the enemy phase had no burst per step; the sheets left empty bands on wide screens | (a) art and layout only, no sim or rules change | **(a), built in C8**: the pools are green flux (client theme only; sim version unchanged); each enemy-phase step draws a small burst (plain strokes, no gradients); the side sheet grows with a desktop screen and an upright tablet puts it under a full-width wheel (11.6) |
 
 ---

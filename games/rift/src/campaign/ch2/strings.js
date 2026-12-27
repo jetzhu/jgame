@@ -17,8 +17,10 @@ export const CHAPTERS_UI = {
   turn: 'Turn {turn} · Act {act}',
   finished: 'Finished: {ending}',
   open: 'Open',
-  finishFirst: 'Finish Chapter 1 to carry your choices.',
+  finishFirst: 'Play now, or finish Chapter 1 first to carry your choices.',
   finishedShort: 'Finished',
+  // the Campaign screen's New campaign button while Chapter 2 is open: the menu under the cards is Chapter 1's (C8 review)
+  newC1: 'New Chapter 1 campaign',
   continueAs: 'Chapter {n}: {label}',
 };
 

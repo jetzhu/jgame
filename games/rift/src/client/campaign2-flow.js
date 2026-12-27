@@ -402,7 +402,7 @@ export function workshopView2(state, rows) {
     const helps = r.helps.slice(0, 2).map((h) => `${SYSTEMS[h.sys].name} (${T.fill(T.CARD_UI2.changes, { from: h.from, to: h.to })}${h.gain + h.drop > 0 ? `, +${h.gain + h.drop}` : ''})`);
     if (r.helps.length > 2) helps.push(T.fill(U.helpsMore, { n: r.helps.length - 2 }));
     const unit = (W.roster || []).map((t) => TYPES[t]).find((x) => x && x.kind === 'unit');
-    const confirm = unit ? T.fill('Arrives next battle with {n} {name} pre-placed.', { n: KIT.pair, name: plural(unit.name, KIT.pair) }) : U.confirm;
+    const confirm = unit ? T.fill(U.confirmUnit, { n: KIT.pair, name: plural(unit.name, KIT.pair) }) : U.confirm;
     items.push({
       id: r.id, name: `${text.name}${levelName(W, state, r.id)}`, cost: r.cost, blocked: r.blocked,
       reason: r.blocked ? (r.blocked === 'level3' || r.blocked === 'hidden' ? T.reasonLine2('buy', r.blocked) : T.reasonLine2('buy', r.blocked, { turn: R.RULES.workshopFrom })) : null,
@@ -592,7 +592,7 @@ export function cardView2(state, op, card) {
     sys: card.sys, name: card.name, kind: card.kind, sub: [fac, card.fort === 'siege' ? C.siegeCamp : card.fort === 'camp' ? C.strikeCamp : card.fort, card.command].filter(Boolean).join(' · '),
     verdict: { word: card.verdict.word, marks: card.verdict.marks, you: card.verdict.you, them: card.verdict.them, first: T.fill(C.first, { at: card.verdict.first }) },
     reward: T.cardLine(lines.reward), pros: lines.pros.map(T.cardLine), cons: lines.cons.map(T.cardLine), lose: T.cardLine(lines.lose),
-    rows, research, fields: fields ? (fields.length ? `${C.fields} ${fields.join(', ')}` : null) : C.notFlown, toggles,
+    rows, research, fields: fields ? (fields.length ? `${C.fields} ${fields.join(', ')}` : null) : state.turn < R.RULES.reconFrom && !state.seen.beats.includes('recon') ? T.fill(C.notFlownEarly, { turn: R.RULES.reconFrom }) : C.notFlown, toggles,
     hostile: !!card.lines.allCons.find((l) => l.id === 'hostile'),
     commit: card.kind === 'defend' ? C.briefDefend : card.kind === 'hold' ? C.briefHold : C.brief,
   };

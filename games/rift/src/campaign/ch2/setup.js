@@ -132,6 +132,9 @@ export function strength(kit, items = []) {
 /**
  * Threat marks (CAM 4.8) for a card with any number of enemy seats: the formula, moved by the measured override's
  * delta when the battle has one (ch2/overrides.js; its key leaves the card's toggles out). Exact integer arithmetic.
+ * `card.tune` is the battle's TUNE2 row `marks` (C8 review): a lever the strength formula cannot see (a computer's
+ * `ai.prodUp`) shifts the formula for every kit, so a stronger kit never reads harder than the one measured; `formula`
+ * includes it (clamped 1-4), so an override's delta stays relative to what the card would show without it.
  * Returns { marks, word, formula, override, pct }.
  */
 export function threat(card) {
@@ -145,6 +148,7 @@ export function threat(card) {
   const d = yours * 10000;
   let formula = 1;
   for (const step of THREAT.steps[card.op === 'defend' ? 'defence' : 'assault']) if (n * 100 >= step * d) formula++;
+  if (card.tune) formula = Math.max(1, Math.min(4, formula + card.tune));
   // a measured override moves the formula by its delta (C7 review: keyed without the card's toggles, so flipping Patience,
   // a Reserve, the relief, a host or the Join moves the marks only by the formula's own change)
   const o = card.key ? OVERRIDES[card.key] : null;
@@ -1081,6 +1085,8 @@ function cardNumbers(state, a) {
   const them = { strength: seats.reduce((n, s) => n + s.strength, 0), seats };
   const card = { op: a.kind === 'defend' ? 'defend' : 'assault', you, them, allies: a.allies.map((x) => ({ kind: x.kind, ...(x.kind === 'militia' ? { from: militiaOf(state) } : {}), ...side(a.mods, x.seat) })), new: a.th.newTag };
   card.key = battleKey(state, a, card);
+  const TR = tuneRow(a.ctx);
+  if (TR && TR.marks) card.tune = TR.marks;
   card.threat = threat(card);
   return card;
 }
@@ -1164,7 +1170,7 @@ export function buildBattle(state, op) {
       towers: them.reduce((n, t) => n + reduce(mods, t.seat).pre.filter((p) => TYPES[preType(p)].tags.includes('tower')).length, 0),
     },
     allies: nums.allies, goal: g || { k: 'wipe' }, new: a.th.newTag, offered: a.th.offered, tags,
-    why: mods.map((m) => ({ ...m })), key: nums.key, threat: nums.threat,
+    why: mods.map((m) => ({ ...m })), key: nums.key, ...(nums.tune ? { tune: nums.tune } : {}), threat: nums.threat,
   };
   card.verdict = { word: card.threat.word, marks: card.threat.marks, you: round50(card.you.strength), them: round50(card.them.strength), first: clock(card.them.first) };
   card.fields = fieldsOf(a, them);
@@ -1200,9 +1206,10 @@ export function fieldsOf(a, them) {
 }
 
 /**
- * Patience's risk line (5.6): how often she was lost in battles like this one (overrides.js PATIENCE_LOSS, measured by
- * the stand-in: `lost` of 10, C8) sets the level; the anti-air in the enemy kit (Jackrigs and Glorioles count three,
- * towers one) is kept beside it as `score`, which no longer sets the level (it did not predict her losses).
+ * Patience's risk line (5.6): how often she was shot down in battles like this one (overrides.js PATIENCE_LOSS,
+ * measured by the stand-in: `lost` of 10, C8) sets the level; a battle without its own row reads its level's pool
+ * (`pooled`, and the line says so: C8 review). The anti-air in the enemy kit (Jackrigs and Glorioles count three, towers
+ * one) is kept beside it as `score`, which no longer sets the level (it did not predict her losses).
  */
 function riskOf(state, a, mods) {
   let jack = 0, glor = 0, towers = 0, air = 0;
@@ -1216,9 +1223,10 @@ function riskOf(state, a, mods) {
     towers += k.pre.filter((p) => { const T = TYPES[preType(p)]; return T.tags.includes('tower') && T.weapon && T.weapon.air; }).length;
   }
   const score = 3 * (jack + glor) + towers + Math.floor(air / 4);
-  const by = PATIENCE_LOSS[tuneKey(a.kind, a.X)] || PATIENCE_LOSS['*'];
-  const lost = by[a.ctx.lvl] ?? PATIENCE_LOSS['*'][a.ctx.lvl];
-  return { level: lost >= 7 ? 'high' : lost >= 4 ? 'medium' : 'low', lost, jackrigs: jack, glorioles: glor, towers, score };
+  const own = PATIENCE_LOSS[tuneKey(a.kind, a.X)];
+  const pooled = !own || own[a.ctx.lvl] === undefined;
+  const lost = pooled ? PATIENCE_LOSS['*'][a.ctx.lvl] : own[a.ctx.lvl];
+  return { level: lost >= 7 ? 'high' : lost >= 4 ? 'medium' : 'low', lost, lvl: a.ctx.lvl, ...(pooled ? { pooled: true } : {}), jackrigs: jack, glorioles: glor, towers, score };
 }
 
 // ---------------------------------------------------------------- card toggles and lines (4.14, 5.3-5.8)
@@ -1291,7 +1299,7 @@ function cardLines(state, a, card) {
   if (card.them.draw) con('hunger', { level: card.them.draw, ore: ENEMY.hungerOre * card.them.draw });
   if (card.them.towers) con('towers', { n: card.them.towers });
   if (card.you.patience !== null) con('patienceFalls', { dock: KIT.patienceDock, favour: !!(DIFFICULTY[a.ctx.lvl].patienceFavour && state.board !== 'mutiny') }, true);
-  if (card.risk && card.you.patience !== null && card.risk.level !== 'low') con('risk', { ...card.risk }, true);
+  if (card.risk && card.you.patience !== null && card.risk.level !== 'low') con(card.risk.pooled ? 'riskPool' : 'risk', { ...card.risk }, true);
   if (card.them.swapped.length) con('standins', { types: card.them.swapped });
   // survive and guard battles always say when the first attack comes (C7 review: three other lines pushed it off The
   // Last Draw and the Hungry Walk, where it decides the battle)

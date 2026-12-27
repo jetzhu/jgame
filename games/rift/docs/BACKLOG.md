@@ -35,6 +35,26 @@ Open points from M0-M7, H1 and A1-A4:
   ~~The Chapter 2 menu drew an empty box where the Kettle Yard drill row hides~~ (**fixed in the C8 completeness
   pass**: `.c2drill[hidden]`). On an upright iPad the wheel keeps a band under it (the wheel is square and the sheet takes a fixed 40 %, so the
   wheel does not jump as sheets open and close).
+  - **The C8 reviews (fixed in the C8 review fixes):** ~~switching from Easy to Standard after the finale opened the
+    Charter road's Breaking~~ (the gate reads the lowest level fought, and the level is fixed once the ending is due;
+    Easy's help says it asks proof 4); ~~Chalk Sound's marks correction applied to one kit only, so Weapons or Armor
+    made its card read harder~~ (the tune row's `marks` −2 for every kit, a policy kit measured, and a test that an
+    upgrade never raises the marks outside the C7 finale overrides); ~~most enemy-phase bursts were grey~~ (a lost
+    battle, a purge or a power turning hostile red; your own news captioned "Meanwhile", not "The enemy moves");
+    ~~the Workshop promised its pair "next battle"~~ (it says the unit is buildable from the next battle and the pair
+    arrives in the first battle with nothing else new); ~~*Patience*'s risk line read the pool as "battles like this"
+    and said "lost"~~ ("shot down", pooled battles say "of her battles on Standard", rows under 40 games read the
+    pool); ~~How to play missed Recon, Fortify, darking a lit relay and the campaign words~~ (added, with the throttle
+    and stand-ins); ~~"fly Recon" from turn 1~~ (the card says when Recon opens); ~~"New campaign" under a Continue
+    that resumed Chapter 2~~ ("New Chapter 1 campaign" while Chapter 2 is open); ~~the Chapter 2 card read like a
+    lock~~ ("Play now, or finish Chapter 1 first"); ~~the Cores chip did not open the Workshop~~ (it does from turn 2);
+    ~~the Endings sheet's "Root Compact / Facet Compact"~~ (names Burl and Orune). The touch e2e now saves a battle,
+    reloads and resumes it.
+  - **Left from the C8 reviews (notes, older than C8):** after a lost Plumb relief Mott's next report still says "I
+    can hold six turns" (the request intro has no post-defeat variant); the history picker names Hale, the Lattice,
+    Orune and Strand before the player meets them; the Proving's step 3 braces against spit that Brace does not stop,
+    and following step 5 with only the starting squad can lose it (no prompt to build); Easy asks more Charter-road
+    proof than Standard (decision 2; said in Easy's help and How to play).
 - **Chapter 2, left for later steps** (`CHAPTER2.md` 11.6). **Done in C4** (2026-12-26): `seen: ui.story.met` into
   `resultOf`, the HUD goal line and bar, the chapter select with its "Coming soon" card behind the release switch
   (`src/client/release.js`), the Governor's info card (guard or target), the roster lock glyph naming the unit, target

@@ -174,6 +174,8 @@ export const VARIANTS = [
   { id: 'gall_l', fx: { turn: 4, hold: ['cullet', 'quill', 'plumb'] }, op: { op: 'assault', sys: 'gall' } },
   { id: 'gall2', fx: { turn: 5, hold: ['cullet', 'plumb'], dark: ['chalk'], bought: ['crane'], seen: ['casters', 'destroy', 'deploy', 'rotted', 'seared', 'unfold'] }, op: { op: 'assault', sys: 'gall' } },
   { id: 'chalk1', fx: { turn: 6, hold: ['cullet', 'plumb'], bought: ['jackrigs'], seen: ['casters', 'destroy', 'deploy', 'rotted', 'seared', 'siege'] }, op: { op: 'assault', sys: 'chalk' } },
+  // C8 review: Chalk Sound at support 1 on a kit the policies bring (Weapons II, Armor I: TUNE2 chalk's `marks` reads for every kit)
+  { id: 'chalk1_w', fx: { turn: 6, hold: ['cullet', 'plumb'], bought: ['jackrigs'], up: { w: 2, a: 1 }, seen: ['casters', 'destroy', 'deploy', 'rotted', 'seared', 'siege'] }, op: { op: 'assault', sys: 'chalk' } },
   { id: 'chalk_chime', fx: { turn: 6, hold: ['cullet', 'plumb'], lit: ['gall'], bought: ['jackrigs'], legacy: { ...canonLegacy('watch'), chime: true } }, op: { op: 'assault', sys: 'chalk' } },
   { id: 'fathom_p', fx: { turn: 8, seen: ['casters', 'destroy', 'deploy', 'rotted', 'seared', 'siege', 'unfold', 'burrs', 'patience'], hold: ['cullet', 'plumb', 'spindle'], dark: ['gall', 'chalk'], board: 'mutiny', patience: 100, bought: ['jackrigs', 'crane'] }, op: { op: 'assault', sys: 'fathom', patience: true }, more: (s) => { s.sys.ladder.owner = 'P'; s.sys.ladder.relay = 'dark'; s.sys.ladder.gar = 1; } },
   { id: 'mirror_np', fx: { turn: 8, hold: ['cullet', 'plumb'], dark: ['gall', 'chalk'], patience: 100, bought: ['jackrigs', 'crane'] }, op: { op: 'assault', sys: 'mirror' } },
@@ -260,7 +262,8 @@ export const LEVEL_DOC2 = {
   plumb1: { easy: [60, 'd', 1, '366ac8e9', 0], standard: [60, 'd', 1, '753eb7a6', 0], hard: [60, 'd', 1, 'bbf6fa04', 0] },
   gall_l: { easy: [60, 'd', 1, '35f0f4e2', 0], standard: [60, 'd', 1, 'f81278ea', 0], hard: [60, 'p', 1, '543ed2bc', 0] },
   gall2: { easy: [60, 'd', 1, '1f5176f2', 0], standard: [50, 'd', 1, '098a72dc', 0], hard: [50, 'p', 1, '108b564c', 0] },
-  chalk1: { easy: [60, 'd', 1, 'd7af834d', 0], standard: [30, 'd', 2, 'c73825f7', 0], hard: [20, 'p', 4, '46991b34', 0] }, // standard: C8 (ai.prodUp 31 at support 1, override -2)
+  chalk1: { easy: [60, 'd', 1, 'd7af834d', 0], standard: [30, 'd', 2, 'c73825f7', 0], hard: [20, 'p', 4, '46991b34', 0] }, // standard: C8 (ai.prodUp 31 at support 1, TUNE2 marks -2)
+  chalk1_w: { easy: [60, 'd', 1, 'b0b936f2', 0], standard: [40, 'd', 1, '87e12940', 0], hard: [40, 'd', 2, 'f4d38b1f', 0] }, // C8 review: a policy kit (Weapons II, Armor I) under the same tune row
   chalk_chime: { easy: [60, 'd', 1, 'f56142da', 0], standard: [10, 'd', 2, '647a8e0f', 0], hard: [50, 'd', 2, 'ec0cf245', 0] },
   fathom_p: { easy: [60, 's', 2, 'f307d33a', 0], standard: [60, 's', 2, '8ad7e070', 0], hard: [54, 's', 2, '3ca5efd8', 0] },
   mirror_np: { easy: [50, 'd', 2, '7e8fc118', 0], standard: [10, 'd', 3, '9040ab46', 0], hard: [10, 'p', 3, 'f0a5fd41', 0] },
@@ -1138,14 +1141,20 @@ export function patienceLoss(have) {
   }
   return out;
 }
+/** a battle keeps its own PATIENCE_LOSS row only with this many games at every level (C8 review); the rest read the pool */
+export const PATIENCE_MIN = 40;
+/** patienceLoss folded for PATIENCE_LOSS: the rows under PATIENCE_MIN games at any level dropped (they read the pool) */
+export function patienceRows(t) {
+  return Object.fromEntries(Object.entries(t).filter(([k, by]) => k === '*' || ['easy', 'standard', 'hard'].every((L) => by[L] && by[L][1] >= PATIENCE_MIN)));
+}
 async function mainPatience(argv) {
   const { opt } = args(argv);
   const have = readCache(opt('cache', null));
   const t = patienceLoss(have);
   const tens = ([l, n]) => Math.round((10 * l) / n);
   for (const [k, by] of Object.entries(t)) console.log(`${k.padEnd(11)} ${['easy', 'standard', 'hard'].map((L) => (by[L] ? `${L} ${by[L][0]}/${by[L][1]}` : `${L} -`).padEnd(18)).join(' ')}`);
-  console.log('\nexport const PATIENCE_LOSS = {');
-  for (const [k, by] of Object.entries(t)) console.log(`  ${k === '*' ? "'*'" : k}: { ${Object.entries(by).map(([L, e]) => `${L}: ${tens(e)}`).join(', ')} },`);
+  console.log(`\nexport const PATIENCE_LOSS = { // rows under ${PATIENCE_MIN} games at a level read the pool`);
+  for (const [k, by] of Object.entries(patienceRows(t))) console.log(`  ${k === '*' ? "'*'" : k}: { ${Object.entries(by).map(([L, e]) => `${L}: ${tens(e)}`).join(', ')} },`);
   console.log('};');
 }
 

@@ -16,7 +16,7 @@
 import { SYSTEMS, SYSTEM_IDS, LANES, ROOT_LANES, LINE, RELAY_BADGE, CAPITALS } from '../campaign/ch2/map.js';
 import * as T from '../campaign/ch2/story.js';
 import { buildBattle, supplied } from '../campaign/ch2/setup.js';
-import { settleToggles } from '../campaign/ch2/rules.js';
+import { settleToggles, RULES, freeActionPhase } from '../campaign/ch2/rules.js';
 import { strikeLabelAt, MARK_COLOR } from './starmap.js';
 import { lineHTML } from './comms.js';
 import { portraitURL, threatMark, siteIcon } from './portraits.js';
@@ -252,14 +252,25 @@ export function enemySteps2(events = []) {
     if (T.NO_RESULT2.includes(e.k)) return;
     const text = T.resultLine2(e);
     if (!text) return;
-    steps.push({ j, text, sys: e.tgt || e.sys || null, flicker: false, burst: BURST_OF[e.k] || BURST.quiet });
+    steps.push({ j, text, sys: e.tgt || e.sys || null, flicker: false, burst: burstOf(e), ...(OWN_STEP.has(e.k) ? { own: true } : {}) });
   });
   return steps;
 }
 /** The burst ring of an enemy-phase step (10.1, C8; Chapter 1's drawEffects): red for a loss, green for a hold, grey
  *  otherwise, gold for a Draw level. Plain strokes each frame: no gradient, filter or shadow. */
 const BURST = { lost: [255, 90, 79], held: [111, 220, 122], quiet: [200, 208, 216], draw: [255, 230, 140] };
-const BURST_OF = { cut: BURST.quiet, uncut: BURST.held, detachBack: BURST.quiet, plumbFallen: BURST.lost, requestFailed: BURST.lost };
+/** a result step's burst (C8 review): a lost battle, a purge, a power turning hostile or a lost system red; a held or
+ *  taken system green; everything else grey (the strikes and the Draw level have their own above) */
+function burstOf(e) {
+  if (e.k === 'result') return e.won ? BURST.held : BURST.lost;
+  if (e.k === 'purged' || e.k === 'hostile' || e.k === 'lost') return BURST.lost;
+  if (e.k === 'held' || e.k === 'gain' || e.k === 'take' || e.k === 'skipped') return BURST.held;
+  return BURST.quiet;
+}
+/** the steps that are your side's news, not an enemy move (C8 review): their caption reads "Meanwhile", not "The enemy
+ *  moves" ("No room for another Reserve." is your own status) */
+const OWN_STEP = new Set(['reserve', 'dispatch', 'relief', 'patience', 'patienceHull', 'patienceRepair', 'refit', 'refitPick', 'request', 'requestDone',
+  'detachMove', 'detachBack', 'take', 'raid', 'rest', 'favour', 'cores', 'proof', 'trust', 'buy', 'recon', 'fortify', 'post']);
 const rgbaOf = (c, a) => `rgba(${c[0]},${c[1]},${c[2]},${a.toFixed(3)})`;
 
 /**
@@ -423,7 +434,10 @@ export class StarMap2 {
       case 'standbyGo': return this.h.onOrder && this.h.onOrder({ op: 'standby' });
       case 'close': return this.closeSheet();
       case 'voice': return this.openSheet('voice', t.dataset.who);
-      case 'chip': return t.dataset.k === 'draw' ? this.openSheet('endings') : this.chipNote(t.dataset.k, t.querySelector('.k') ? t.querySelector('.k').textContent : '');
+      // the Draw chip opens the Endings sheet; the Cores chip the Workshop once it is open (C8 review: its note said cores
+      // buy Workshop kit, but the Workshop lived only under Orders)
+      case 'chip': return t.dataset.k === 'draw' ? this.openSheet('endings')
+        : t.dataset.k === 'cores' && this.state.turn >= RULES.workshopFrom && freeActionPhase(this.state) && !this.anim ? (this.toOrders(), this.openSheet('workshop')) : this.chipNote(t.dataset.k, t.querySelector('.k') ? t.querySelector('.k').textContent : '');
       case 'note': return this.hideNote();
       case 'item': this.open = this.open === t.dataset.id ? null : t.dataset.id; this.ask = null; return this.renderSheet();
       case 'row': this.open = this.open === t.dataset.id ? null : t.dataset.id; this.ask = null; return this.renderSheet();
@@ -1080,7 +1094,7 @@ export class StarMap2 {
       a.sys = st.sys;
       if (st.flicker) this.flicker = now + 1200;
       this.el.caption.hidden = false;
-      this.el.caption.innerHTML = `<span class="n">${i + 1}/${a.steps.length}</span><p><b>${esc(T.MAP_UI2.enemyPhase)}</b>${esc(st.text)}</p><p class="dim">${esc(T.MAP_UI2.skip)}</p>`;
+      this.el.caption.innerHTML = `<span class="n">${i + 1}/${a.steps.length}</span><p><b>${esc(st.own ? T.MAP_UI2.meanwhile : T.MAP_UI2.enemyPhase)}</b>${esc(st.text)}</p><p class="dim">${esc(T.MAP_UI2.skip)}</p>`;
       this.renderReport();
     }
     if (now - a.t > a.steps.length * 1300 + 600) this.endAnim();

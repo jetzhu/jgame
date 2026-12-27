@@ -207,7 +207,8 @@ systemd unit, a `services.txt` line with a health URL, a Caddy `handle_path` rou
   `THREAT`, `ALLIES`; `ch2/overrides.js`) change only with `campaignsim2` (`odds --cache` replays only the kits a
   change touched, and ignores games of another sim version or stand-in; `tune` searches one `TUNE2` lever, `--support`
   its per-door entry; `fit` refits the card's terms; `odds --emit` prints overrides, each a delta on a key without the
-  card's toggles), each level measured with its stand-in (`STAND_OF`: casual on Easy and Standard, full on Hard) and
+  card's toggles; a lever the formula cannot see, such as `ai.prodUp`, shifts every kit with the row's `marks`, never
+  an override on one kit), each level measured with its stand-in (`STAND_OF`: casual on Easy and Standard, full on Hard) and
   with `--passive` (a commander who gives no orders never wins a finale, nor any Standard or Hard battle: allies
   support, they do not carry), and the results recorded in `BALANCE.md`, `CHAPTER2.md` 8.4 and
   `test/campaign2-setup.test.js` (`RECORDED`, `LEVEL_DOC2`, which pins each row's kit hash). A computer's

@@ -203,7 +203,7 @@ test('the Workshop sheet: the top line, one card per item with Helps, bought ite
   assert.match(w.done, /Field Fitters/);
   assert.ok(!w.items.some((x) => x.id === 'fitters'));
   const jr = w.items.find((x) => x.id === 'jackrigs');
-  assert.match(jr.confirm, /Arrives next battle with 2 Jackrigs pre-placed\./);
+  assert.match(jr.confirm, /You can build Jackrigs from the next battle\. 2 arrive pre-placed in the first battle with nothing else new to teach\./);
   assert.ok(w.items.some((x) => x.helps && /→/.test(x.helps)), 'a Helps line with the band change');
   const bought = { ...s, workshop: { done: ['fitters', 'jackrigs'], boughtTurn: s.turn } };
   const w2 = workshopView2(bought, R.workshopRows(bought));
@@ -232,6 +232,9 @@ test('the target card: Chapter 2 rows in the order of 10.2 (Patience with hull a
   const p = cv.rows.find((r) => r.k === 'patience');
   assert.ok(p && /Hull 75 %/.test(p.note), 'Patience\'s hull on her toggle');
   assert.equal(cv.fields, 'Their field units: unknown (fly Recon to see them).');
+  // before Recon opens the card says when it does (C8 review: "fly Recon" showed from turn 1)
+  const early = { ...s, turn: R.RULES.reconFrom - 1 };
+  assert.equal(cardView2(early, op, buildBattle(early, op).card).fields, `Their field units: unknown (Recon opens on turn ${R.RULES.reconFrom}).`);
   for (const r of cv.rows) if (r.blocked) assert.ok(typeof r.blocked === 'string' && r.blocked.length > 4);
   const low = { ...s, patience: { ...s.patience, hull: 25 } };
   const lp = cardView2(low, op, buildBattle(low, op).card).rows.find((r) => r.k === 'patience');
@@ -532,4 +535,22 @@ test('C8: each enemy-phase step carries its burst (red when a strike takes a sys
   assert.equal(off.from, null, 'a cancelled strike has no streak');
   assert.ok(draw.flicker && draw.burst, 'the Draw level bursts at the Crown');
   for (const s of steps) assert.ok(Array.isArray(s.burst) && s.burst.length === 3);
+});
+
+test('C8 review: a result step\'s burst follows its outcome (a lost battle, a purge or a power turning hostile red), and your own news is captioned "Meanwhile", not as an enemy move', () => {
+  const steps = enemySteps2([
+    { k: 'result', sys: 'gall', won: false, fought: true },
+    { k: 'purged' },
+    { k: 'hostile', power: 'L' },
+    { k: 'reserve', why: 'depot', added: 0 },
+    { k: 'held', sys: 'cullet', gar: 2 },
+  ]);
+  const red = (b) => b[0] > 200 && b[1] < 120;
+  assert.equal(steps.length, 5);
+  const [lost, purged, hostile, reserve, held] = steps;
+  assert.ok(red(lost.burst) && red(purged.burst) && red(hostile.burst), 'red');
+  assert.ok(held.burst[1] > 200 && held.burst[0] < 150, 'green');
+  assert.equal(reserve.own, true);
+  assert.ok(!lost.own && !purged.own && !hostile.own);
+  assert.match(reserve.text, /No room for another Reserve/);
 });

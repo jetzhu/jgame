@@ -37,25 +37,21 @@ export const OVERRIDES = {
   "crown/storm/F4/C2/s3/f2/mooring/w2a1/crane,fitters,jackrigs,slips/-/d1/destroy/burl,orune/R0/n-/standard": { delta: -1, note: 'C7 review fixes: measured 10-0 default, casual, formula 2 (campaignsim2 odds)' }, // storm_c standard
   "crown/storm/F4/C3/s3/f2/mooring/w2a1/crane,fitters,jackrigs,slips/-/d1/destroy/burl,orune/R0/n-": { delta: -1, note: 'C7 review fixes: measured 10-0 patient, full, formula 2 (campaignsim2 odds)' }, // storm_c hard
   "amberdeep/assault/F4/C3/s2/f0/mooring/w1a1/crane,fitters,jackrigs,slips/-/d1/destroy/none/R0/ndrain": { delta: 1, note: 'C7 review fixes: measured 0.6 of 6 default without Patience, 1.8 with her, full, formula 2 (campaignsim2 odds; band 3 both)' }, // amberdeep hard
-  "chalk/assault/F2/C1/s1/f1/mooring/w0a0/fitters,jackrigs/-/d0/destroy/none/R0/nunfold/standard": { delta: -2, note: 'C8: measured 3-3 default with TUNE2 ai.prodUp 31 at support 1, casual, formula 4 (campaignsim2 odds)' }, // chalk1 standard
 };
 
 /**
  * Patience's measured losses (C8, 12.3 #41): out of 10 battles she flew, how many ended with her hull at 0 (won or
  * lost), per battle (setup.js tuneKey: the system, or the finale's kind) and level; `*` is each level's pool, for a
- * battle no row measured. The card's risk line states this number, and its level follows it (0-3 low, 4-6 medium, 7-10
- * high): the anti-air count it used to read did not predict her losses (BALANCE.md 27: "low" lost her 85 % of the time
- * on Hard). From `campaignsim2 patience --cache` over the C7 odds cache (380 games a level with her aboard).
+ * battle no row measured. A battle keeps its own row only with 40 games or more at every level (C8 review: rows of 20-30
+ * games gave odd orders), the rest read the pool, and the card says which. The card's risk line states this number,
+ * and its level follows it (0-3 low, 4-6 medium, 7-10 high): the anti-air count it used to read did not predict her
+ * losses (BALANCE.md 27: "low" lost her 85 % of the time on Hard). From `campaignsim2 patience --cache` over the C7
+ * odds cache (380 games a level with her aboard).
  */
 export const PATIENCE_LOSS = {
   mirror: { easy: 3, standard: 4, hard: 9 },
-  ladder: { easy: 0, standard: 4, hard: 3 },
   charter: { easy: 5, standard: 7, hard: 8 },
   hold: { easy: 2, standard: 5, hard: 2 },
-  fathom: { easy: 4, standard: 2, hard: 5 },
-  shardmere: { easy: 2, standard: 6, hard: 9 },
   amberdeep: { easy: 2, standard: 7, hard: 8 },
-  firstlight: { easy: 4, standard: 9, hard: 9 },
-  storm: { easy: 3, standard: 5, hard: 3 },
   '*': { easy: 3, standard: 6, hard: 6 },
 };

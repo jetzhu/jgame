@@ -81,11 +81,12 @@ const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 const seen = (s, beat) => s.seen.beats.includes(beat);
 const see = (s, beat) => { if (!seen(s, beat)) s.seen.beats.push(beat); };
 const DL = (s) => DIFFICULTY[levelOf(s)];
-/** The proof the Breaking needs on a road ('charter' | 'mutiny'; the road the state is on when omitted), at the
- *  state's level (RULES.breaking: the Charter road's gate is per level, C8). */
+/** The proof the Breaking needs on a road ('charter' | 'mutiny'; the road the state is on when omitted). The Charter
+ *  road's gate is per level (RULES.breaking, C8), read at the lowest level the campaign has fought on or is set to now
+ *  (the level `medal()` reads; C8 review: switching level after the finale never opens the Breaking). */
 export function breakingNeed(state, road = state.board === 'charter' ? 'charter' : 'mutiny') {
   const n = RULES.breaking[road];
-  return typeof n === 'object' ? n[levelOf(state)] : n;
+  return typeof n === 'object' ? n[lowerLevel(state.record && state.record.lowest, levelOf(state))] : n;
 }
 
 // ---------------------------------------------------------------- a new campaign
@@ -558,6 +559,8 @@ export function applyFree(state, action) {
     case 'level': {
       if (state.phase === 'battle') throw new Error('The difficulty cannot be changed during a battle');
       if (state.phase === 'done') throw new Error('The campaign is over');
+      // C8 review: no battle is left once the ending is due, so the level could only move the Breaking's gate
+      if (state.phase === 'decision') throw new Error('The difficulty cannot be changed once the ending is due');
       if (!LEVELS.includes(action.level)) throw new Error(`unknown difficulty ${action.level}`);
       s.level = action.level;
       break;

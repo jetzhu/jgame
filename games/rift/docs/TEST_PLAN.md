@@ -1758,6 +1758,16 @@ hash (Classic `aimatch --hash`, the 26 Chapter 1 battles, `campaignsim odds`) is
   tree: every recorded hash byte-identical to `5d7cb09` (same counts as above); `policy all --forced` 63 of 63 on each
   level, played Standard and Hard as recorded; **`npm test` 1,160 of 1,160; `tools/check.sh` green** (34, 34, 176,
   1,160, 3); **full `npm run e2e` 94 of 94 steps passed**.
+- **C8 review fixes:** new tests in `campaign2-rules` (the Charter road's gate reads the lowest level fought; the
+  level is refused once the ending is due), `campaign2-setup` (no Weapons or Armor level raises a card's marks outside
+  the 16 known C7 finale overrides; `TUNE2`'s `marks` field; *Patience*'s pooled line and the 40-game fold),
+  `starmap2` (a result step's burst by outcome, a purge and a hostile power red, your own news captioned "Meanwhile";
+  the Workshop's confirm line; "Recon opens on turn 8" on an early card); the touch release e2e runs also Save and
+  exit, reload and resume the battle. Re-run on the final tree: every recorded hash byte-identical to `5d7cb09`
+  (Classic Normal 161, Hard 161, Easy vs Hard 106, 8-seat 4, the 26 Chapter 1 battles, `campaignsim odds` 8, Deep Tier
+  Normal 161 and Hard 161; sim `9e4bee86aeb5`); `policy all --forced` on every level and `policy all` played on every
+  level identical to the C8 run; `odds '^chalk1(_w)?$'` as recorded in `LEVEL_DOC2`; **`npm test` 1,163 of 1,163;
+  `tools/check.sh` green** (34, 34, 176, 1,163, 3); **full `npm run e2e` 94 of 94 steps passed**.
 
 ## Manual checklist (before a release with UI changes)
 

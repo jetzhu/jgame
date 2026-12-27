@@ -615,7 +615,7 @@ test('C7 review: every enemy seat of every odds row keeps at least 10 workers (b
 test('C7 review: TUNE2 has only known battles, levels, fields and computer keys', async () => {
   const { TUNE2, SYSTEMS: SYS, DIFFICULTY } = await import('../src/campaign/ch2/map.js');
   const { AI_TUNE_KEYS } = await import('../src/sim/ai.js');
-  const FIELDS = ['bank', 'first', 'ai', 'cut', 'towerCut', 'units', 'ally', 'escort', 's'];
+  const FIELDS = ['bank', 'first', 'ai', 'cut', 'towerCut', 'units', 'ally', 'escort', 's', 'marks'];
   const KINDS2 = ['walk', 'beacon', 'defend', 'hold', 'storm'];
   const units = (where, list) => {
     assert.ok(Array.isArray(list), where);
@@ -632,6 +632,7 @@ test('C7 review: TUNE2 has only known battles, levels, fields and computer keys'
         if (v.level) assert.ok(['easy', 'normal', 'hard'].includes(v.level), `${where}.ally.level`);
         for (const k of Object.keys(v.ai || {})) assert.ok(AI_TUNE_KEYS.includes(k) && Number.isInteger(v.ai[k]), `${where}.ally.ai.${k}`);
       }
+      if (f === 'marks') assert.ok(Number.isInteger(v) && v !== 0 && Math.abs(v) <= 3, `${where}.marks`);
       if (f === 'units' || f === 'escort') units(`${where}.${f}`, v);
       if (f === 's') for (const [k, o] of Object.entries(v)) { assert.ok(['1', '2', '3', 'S1', 'S2', 'S3'].includes(k), `${where}.s.${k}`); row(`${where}.s.${k}`, o, true); }
     }
@@ -728,11 +729,42 @@ test('C8 (12.3 #41): Patience\'s risk is the loss chance the stand-in measured (
     assert.equal(r.lost, (PATIENCE_LOSS[key] || PATIENCE_LOSS['*'])[level], `${id} ${level}`);
     assert.equal(r.level, r.lost >= 7 ? 'high' : r.lost >= 4 ? 'medium' : 'low', `${id} ${level}`);
     const line = b.card.lines.cons.find((l) => l.id === 'risk');
-    if (r.level === 'low') assert.ok(!line, `${id} ${level}: no risk line when low`);
-    else assert.match(cardLine(line), new RegExp(`Lost in about ${r.lost} of 10 battles like this`), `${id} ${level}`);
+    const pool = b.card.lines.cons.find((l) => l.id === 'riskPool');
+    assert.equal(!!r.pooled, !PATIENCE_LOSS[key], `${id} ${level}: pooled`);
+    if (r.level === 'low') assert.ok(!line && !pool, `${id} ${level}: no risk line when low`);
+    else if (r.pooled) assert.match(cardLine(pool), new RegExp(`Shot down in about ${r.lost} of 10 of her battles on ${level[0].toUpperCase()}${level.slice(1)}\\.`), `${id} ${level}`);
+    else assert.match(cardLine(line), new RegExp(`Shot down in about ${r.lost} of 10 battles like this`), `${id} ${level}`);
   }
-  // a battle no row measured reads its level's pool
+  // a battle no row measured reads its level's pool, and says so (C8 review)
   const s = fixtureState2({ turn: 9, hold: ['cullet', 'plumb'], dark: ['gall', 'chalk'], patience: 100, bought: ['jackrigs', 'crane'] });
   const q = buildBattle(s, { op: 'assault', sys: 'quill', patience: true });
-  if (q.card.risk) assert.equal(q.card.risk.lost, PATIENCE_LOSS['*'].standard);
+  assert.ok(q.card.risk && q.card.risk.pooled);
+  assert.equal(q.card.risk.lost, PATIENCE_LOSS['*'].standard);
+  assert.match(cardLine(q.card.lines.cons.find((l) => l.id === 'riskPool')), /of her battles on Standard\./);
+  // a row keeps its own number only with 40 games or more a level
+  const { PATIENCE_MIN, patienceRows } = await import('../scripts/campaignsim2.mjs');
+  assert.deepEqual(Object.keys(patienceRows({ a: { easy: [1, 40], standard: [1, 40], hard: [1, 40] }, b: { easy: [1, 40], standard: [1, 39], hard: [1, 40] }, '*': { easy: [1, 2] } })), ['a', '*']);
+  assert.equal(PATIENCE_MIN, 40);
+});
+
+test('C8 review: one more level of Weapons or Armor never makes a card read harder, except the C7 finale overrides measured on one kit (known)', () => {
+  // the C7 review fixes' storm and hold overrides (delta -1) are keyed on the measured kit, so the next upgrade loses
+  // them; each is a finale row where the band moves only one step. Anything new here needs a tune row `marks` instead
+  const known = new Set(['storm standard', 'hold1 easy', 'storm1 easy', 'storm2 easy', 'storm_c standard', 'storm_c hard', 'storm_j standard', 'storm_j hard']);
+  const raised = [];
+  for (const row of ODDS_ROWS) for (const level of LEVELS) {
+    let b0;
+    try { b0 = rowBattle(row, { level }); } catch { continue; }
+    for (const k of ['w', 'a']) {
+      const s = fixtureState2({ ...row.fx, level });
+      if (row.more) row.more(s);
+      if (s.up[k] >= 3) continue;
+      s.up = { ...s.up, [k]: s.up[k] + 1 };
+      let b1;
+      try { b1 = buildBattle(s, row.op); } catch { continue; }
+      if (b1.card.verdict.marks > b0.card.verdict.marks) raised.push(`${row.id} ${level}`);
+    }
+  }
+  for (const r of raised) assert.ok(known.has(r), `${r}: an upgrade raises the marks`);
+  assert.ok(raised.length <= 2 * known.size);
 });

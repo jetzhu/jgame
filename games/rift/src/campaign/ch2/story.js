@@ -179,7 +179,7 @@ export const CANON_TEXT = {
 };
 export const PICKER2 = {
   chapter1: 'Chapter 1: The Cinder Reach', chapter2: 'Chapter 2: The Deep Draw',
-  finishFirst: 'Finish Chapter 1 to carry your choices.', newToRift: 'New to Rift? Play the Kettle Yard drill first (5 min).',
+  finishFirst: 'Play now, or finish Chapter 1 first to carry your choices.', newToRift: 'New to Rift? Play the Kettle Yard drill first (5 min).',
   drill: 'Play the drill', continueStory: 'Continue the story', different: 'Start from a different history',
   chooseDetail: 'Choose every detail', pick: 'Choose a history', start: 'Begin Chapter 2',
 };
@@ -408,7 +408,8 @@ export const CARD_TEXT = {
   towers: '{n} towers.',
   tower: '1 tower.',
   // C8: the risk is the loss chance the stand-in measured (ch2/overrides.js PATIENCE_LOSS), never a guess from anti-air
-  risk: 'Patience risk: {level}. Lost in about {lost} of 10 battles like this.',
+  risk: 'Patience risk: {level}. Shot down in about {lost} of 10 battles like this.',
+  riskPool: 'Patience risk: {level}. Shot down in about {lost} of 10 of her battles on {lvl}.',
   patienceFalls: 'If she falls: {dock} turns in dock.',
   standins: 'Stand-ins for what you have not met yet.',
   first: 'First attack around {at}.',
@@ -436,6 +437,7 @@ export const cardLine = (line) => {
   const a = line.args || {};
   // the first attack's time arrives in ticks (setup.js cardLines): shown as m:ss (C4: the card printed "around 9600")
   if (line.id === 'towers' && a.n === 1) return CARD_TEXT.tower;
+  if (line.id === 'riskPool') return fill(CARD_TEXT.riskPool, { ...a, lvl: (LEVEL_TEXT2[a.lvl] || { name: a.lvl }).name });
   return fill(CARD_TEXT[line.id] || line.id, line.id === 'first' && Number.isInteger(a.at) ? { ...a, at: `${Math.floor(a.at / 1200)}:${String(Math.floor(a.at / 20) % 60).padStart(2, '0')}` } : a);
 };
 /** a status line's text */
@@ -643,7 +645,7 @@ export const RECON2 = {
 /** The Workshop screen's fixed words (10.4); item names and lines are WORKSHOP_TEXT2. */
 export const WORKSHOP_UI2 = {
   title: 'Workshop', top: 'Cores {cores} · one purchase this turn', bought: 'Bought this turn.', done: 'Done',
-  needs: 'Needs: {needs}.', helps: 'Helps: {list}.', helpsMore: '{n} more', gives: 'Gives', teaches: 'Teaches', confirm: 'Arrives next battle.', buy: 'Buy · ⬢ {cost}',
+  needs: 'Needs: {needs}.', helps: 'Helps: {list}.', helpsMore: '{n} more', gives: 'Gives', teaches: 'Teaches', confirm: 'Arrives next battle.', confirmUnit: 'You can build {name} from the next battle. {n} arrive pre-placed in the first battle with nothing else new to teach.', buy: 'Buy · ⬢ {cost}',
 };
 
 /**
@@ -693,7 +695,7 @@ export const ENDINGS_SHEET2 = {
   breaking: 'Proof {proof} of {need}.',
   breakingSworn: 'Proof {proof} of {need} ({sworn} if you swear).',
   // {storm}: not sworn to the Board, so Storm the Crown can still be fought (C4 review: "Storm the Crown ✓" read as won)
-  measure: 'Root Compact {root}, Facet Compact {facet}, Draw 3 or less {draw}, not sworn to the Board {storm}; then win Storm the Crown.',
+  measure: 'Burl\'s Root Compact {root}, Orune\'s Facet Compact {facet}, Draw 3 or less {draw}, not sworn to the Board {storm}; then win Storm the Crown.',
   measureClosed: 'Closed: {why}.',
   closedWhy: { draw: 'the Draw passed 3', charter: 'you swore to the Board' },
   trustOf: '(trust {trust} of {need})',
@@ -1352,7 +1354,7 @@ export { CHAPTERS_UI, MENU2 } from './strings.js';
 /** The difficulty for Chapter 2 (8.1): the levels are Chapter 1's, with Chapter 2's own rows. */
 export const LEVEL_TEXT2 = {
   pick: 'How hard should the enemy fight? You can change it between battles.',
-  easy: { name: 'Easy', help: 'Enemy computers build only Classic units and start smaller; their few placed Deep Tier units cast on a fixed timetable. Patience flies at full hull. No Gold medal.' },
+  easy: { name: 'Easy', help: 'Enemy computers build only Classic units and start smaller; their few placed Deep Tier units cast on a fixed timetable. Patience flies at full hull. No Gold medal, and once you fight a battle on Easy, the Breaking on the Charter road needs proof 4 (3 otherwise).' },
   standard: { name: 'Standard', help: 'The chapter as it is meant to be played.' },
   hard: { name: 'Hard', help: 'Every enemy seat at full strength, Elite and Apex commanders play the hardest computer, and a hungrier Draw.' },
 };
@@ -1410,7 +1412,7 @@ export const MAP_UI2 = {
   patienceShort: '{hull} %', patienceDockShort: 'dock {turns}', detachmentShort: 'Strand',
   patienceHere: 'Patience is moored here: hull {hull} %.', patienceDockHere: 'Patience is in dock here: {turns} more turns.',
   detachmentHere: 'Strand\'s Detachment is here.', detachmentRest: 'Strand\'s Detachment rests here this turn.', detachmentRestNext: 'Strand\'s Detachment is here. No joining this turn; it rests next turn.',
-  quiet: 'Nothing new on the wheel.', enemyPhase: 'The enemy moves', skip: 'Tap or click to skip',
+  quiet: 'Nothing new on the wheel.', enemyPhase: 'The enemy moves', meanwhile: 'Meanwhile', skip: 'Tap or click to skip',
   drawFlicker: 'The Draw reached level {level}.',
   reportHint: 'Read the report, then Orders.', pickHint: 'Pick a system with marks: {n} operations this turn.',
   noOps: 'No operation this turn: Stand by, or use Orders.', opsTitle: 'Operations', confirm: 'Confirm',
@@ -1429,12 +1431,12 @@ export const CARD_UI2 = {
   brief: 'Brief', briefDefend: 'Brief the defence', briefHold: 'Brief The Last Draw', siegeCamp: 'Siege camp', strikeCamp: 'Strike camp',
   you: 'You', them: 'Them', first: 'First attack {at}',
   reserve: 'Commit a Reserve', relief: 'Take the relief company',
-  patience: 'Patience flies', patienceHull: 'Hull {hull} % · risk {risk}', patienceRisk: '{level}, lost {lost} in 10', patienceRare: '{level}, rarely lost',
+  patience: 'Patience flies', patienceHull: 'Hull {hull} % · risk {risk}', patienceRisk: '{level}, shot down {lost} in 10', patienceRare: '{level}, rarely shot down',
   join: 'The Detachment joins',
   hostNoJoin: 'The Detachment then stays home: no allied start is left.',
   host: { burl: 'Burl\'s brood fights beside you', orune: 'Orune\'s host fights beside you' },
   researched: '+ {name} (researched)',
-  fields: 'Fields:', notFlown: 'Their field units: unknown (fly Recon to see them).', fieldPre: '{n} {name}', fieldFrom: '{name} from {at}',
+  fields: 'Fields:', notFlown: 'Their field units: unknown (fly Recon to see them).', notFlownEarly: 'Their field units: unknown (Recon opens on turn {turn}).', fieldPre: '{n} {name}', fieldFrom: '{name} from {at}',
   hostileAsk: 'This assault makes the First Facet hostile. Brief anyway?', yes: 'Brief anyway', no: 'Cancel',
   changes: '{from} → {to}',
 };

@@ -2076,6 +2076,15 @@ host that is several hours per run. Budget 2-4 runs per content milestone.
   e2e plays Chapter 2 by touch from the home screen card on phones and iPads. After the completeness pass (an empty
   drill box on the Chapter 2 menu fixed, a `campaign2-reach` test added): `npm test` 1,160 of 1,160, `tools/check.sh`
   green, full e2e 94 of 94.
+- **Chapter 2 C8 review fixes (2026-12-26; `CHAPTER2.md` 11.6, `BALANCE.md` 27, `BACKLOG.md`).** The Breaking's
+  Charter-road gate reads the lowest level fought and the level is fixed once the ending is due (an Easy player could
+  switch to Standard after the finale); Chalk Sound's marks correction is a tune-row `marks` for every kit (an override
+  on one kit made upgrades read harder; a policy kit measured as row `chalk1_w`, and a test that an upgrade never raises
+  the marks outside the C7 finale overrides); enemy-phase bursts by outcome and a "Meanwhile" caption for your own
+  news; honest words on the Workshop pair, *Patience* ("shot down", the pool said as such, rows under 40 games folded),
+  early Recon, the Campaign screen and the Chapter 2 card; the Cores chip opens the Workshop; How to play covers
+  Recon, Fortify, darking, the throttle and the campaign words; the touch e2e resumes a saved battle after a reload.
+  Policies (forced and played, every level) identical to C8; every recorded hash byte-identical to `5d7cb09`.
 - **The Deep Tier plan is complete**, Chapter 2 of the campaign included (`docs/CHAPTER2.md`, which replaced M8;
   released in C8). Optional later work stays in the last row of the table and `BACKLOG.md`.
 

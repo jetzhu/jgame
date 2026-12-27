@@ -186,6 +186,9 @@ function openCampaign(back) {
     campaign.newCampaign();
   };
   $('cmpNew').classList.toggle('primary', !st && !pick);
+  // with Chapter 2 open, the buttons under the cards say which chapter they start (C8 review: "New campaign" sat under a
+  // Continue that resumed Chapter 2)
+  $('cmpNew').textContent = chapter2Open() ? CHAPTERS_UI.newC1 : UI.menu.newCampaign;
   // a replayed tutorial in progress (the campaign is past its tutorial, or there is none)
   const replay = savedTutorial() && !(st && st.phase === 'tutorial');
   $('cmpResume').hidden = !replay;
