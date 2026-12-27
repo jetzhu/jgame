@@ -1616,6 +1616,9 @@ async function chapter2TouchRun(w, h, name, { legacy = false } = {}) {
     await waitFor(vis('campaign'), 3000, 'the Campaign screen');
     await tapEl('#chap2');
     await waitFor(vis('c2menu'), 8000, 'the Chapter 2 menu');
+    // a hidden element takes no room (C8 completeness: the drill row's display:flex showed an empty box)
+    const ghost = await js(`[...document.querySelectorAll('#c2menu [hidden]')].filter((e) => e.getBoundingClientRect().height > 0).map((e) => e.id || e.className).join(', ')`);
+    if (ghost) throw new Error(`hidden yet drawn on the Chapter 2 menu: ${ghost}`);
     await shot(`c2rel-${name}-menu`);
     await tapEl('#c2mNew');
     await waitFor(vis('c2recap'), 3000, 'the recap');

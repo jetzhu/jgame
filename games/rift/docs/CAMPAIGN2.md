@@ -32,7 +32,9 @@ Contents: 1 For players · 2 Shape of the code · 3 Saves and the release switch
 - **Levels.** Easy, Standard, Hard (`CHAPTER2.md` 8.1): Easy cuts the enemy 40 %, keeps its computers Classic with
   scripted casts and repairs *Patience* fully; Standard has its own row (cut 30, the computer's period 40 and
   production 55 %, no first attack before 5:00); Hard draws everything and plays the Elite and Apex commands on the
-  Hard computer. Per-battle levers (`TUNE2`) and measured overrides appear in *Why?*.
+  Hard computer. Per-battle levers (`TUNE2`) that change a kit (bank, towers, units) show as rows in *Why?* and a
+  first attack on the card; an `ai.*` lever (Chalk Sound at one relay on Standard) and a measured override have no row
+  of their own, but the card's marks include them.
 - **How to play** (`public/about.html`, "Chapter 2: The Deep Draw" and "Campaign difficulty") is the player's text;
   keep it in step with anything a player sees.
 
@@ -100,7 +102,7 @@ is not in `LOCKSTEP_FILES`, so changing a Chapter 2 number never changes the sim
 | `policy all [--forced] --canon watch,well,closing --seeds 1,2,3 --level L` | Whole campaigns; prints each run's ending, turns, the first Workshop purchase and the first Workshop choice (8.2: none above half of the runs) |
 | `smoke` | The 12-row subset of `LEVEL_DOC2` replayed without the cache: run after any Deep Tier balance change |
 | `patience --cache f` | *Patience*'s measured losses per battle and level from the cache; prints the `PATIENCE_LOSS` literal |
-| `fit` | The strength refit (`STRENGTH`, `THREAT`) |
+| `fit --json odds.json [--levels L] [--sweeps 4]` | The strength refit (`STRENGTH`, `THREAT`) from an `odds --json` table |
 
 The procedure: change one lever, `odds` the rows it touches, write the new `LEVEL_DOC2` line (and an override with
 `--emit` when the card's formula cannot see the lever, as for an `ai.*` key), and record the result in

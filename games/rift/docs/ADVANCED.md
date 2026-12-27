@@ -2073,7 +2073,8 @@ host that is several hours per run. Budget 2-4 runs per content milestone.
   override for its marks; Standard 25 of 28); Hard's 10-11 turns and Easy's two passive wins accepted. `crown`'s pools
   are green flux, the enemy phase draws a burst per step, the sheets use wide screens (desktop sheet up to 520 px, an
   upright tablet's sheet under a full-width wheel, choices side by side). How to play has a Chapter 2 section; the
-  e2e plays Chapter 2 by touch from the home screen card on phones and iPads. `npm test` 1,159 of 1,159, `tools/check.sh`
+  e2e plays Chapter 2 by touch from the home screen card on phones and iPads. After the completeness pass (an empty
+  drill box on the Chapter 2 menu fixed, a `campaign2-reach` test added): `npm test` 1,160 of 1,160, `tools/check.sh`
   green, full e2e 94 of 94.
 - **The Deep Tier plan is complete**, Chapter 2 of the campaign included (`docs/CHAPTER2.md`, which replaced M8;
   released in C8). Optional later work stays in the last row of the table and `BACKLOG.md`.

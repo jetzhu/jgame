@@ -117,6 +117,8 @@ export const CSS2 = `
 }
 
 .c2menu .c2drill { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 8px; background: #10202c; border: 1px solid var(--line); }
+/* C8 completeness: the display above beat the hidden attribute, so a profile that finished Kettle Yard saw an empty box */
+.c2menu .c2drill[hidden] { display: none; }
 .c2menu .c2drill p { margin: 0; flex: 1; font-size: .86rem; }
 .c2menu .c2drill .tb { min-height: 44px; }
 .c2recap .c2rbody { display: flex; flex-direction: column; gap: 10px; }

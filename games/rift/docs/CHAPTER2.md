@@ -2295,6 +2295,16 @@ Ship it as one release after C7 passes. Until then, the chapter card can say "Co
     start with the recap and the picker) and 1366x1024 (a Chapter 1 record: the one-page recap and Continue the
     story): the Proving skipped, the wheel, a card, a battle played a few seconds, Withdraw back to the wheel, and
     Continue after a reload on the same turn.
+  - *Completeness pass* (checked item by item against the twelve decisions): *fixed* the Chapter 2 menu drew an
+    empty box for every profile that had finished Kettle Yard (the drill row's `display: flex` beat its `hidden`
+    attribute; the e2e release steps now fail on any hidden element of that menu that takes room); How to play and
+    `CAMPAIGN2.md` no longer say every per-battle adjustment has a Why? row (the bank and towers do, the first attack is
+    on the card, an `ai` lever such as Chalk Sound's is only in the marks). *Added* a `campaign2-reach` test:
+    `charter_breaking` reaches the Breaking on every level and canon while losing every second battle, and the gate's
+    numbers are pinned. *Re-run on the final tree:* every recorded hash byte-identical to `5d7cb09` (Classic Normal
+    161, Hard 161, Easy vs Hard 106, 8-seat 4, the 26 Chapter 1 battles, `campaignsim odds` 8, Deep Tier Normal 161
+    and Hard 161); `policy all --forced` 63 of 63 on each level (first choice armor 23, weapons 22, crane 9, none 9);
+    `policy all` played on Standard and Hard exactly as recorded above.
 
 ---
 

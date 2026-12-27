@@ -32,7 +32,8 @@ Open points from M0-M7, H1 and A1-A4:
   Easy forgives), Hard campaigns of 10-11 turns (accepted), the stand-in's use of *Patience* (it flies her into the
   first attack; her card now states the measured loss chance), cores earned below 8.3's targets, the 322 px docked
   wheel's First Light label, and a page left open across a deploy asking for a removed chunk (a reload fixes it).
-  On an upright iPad the wheel keeps a band under it (the wheel is square and the sheet takes a fixed 40 %, so the
+  ~~The Chapter 2 menu drew an empty box where the Kettle Yard drill row hides~~ (**fixed in the C8 completeness
+  pass**: `.c2drill[hidden]`). On an upright iPad the wheel keeps a band under it (the wheel is square and the sheet takes a fixed 40 %, so the
   wheel does not jump as sheets open and close).
 - **Chapter 2, left for later steps** (`CHAPTER2.md` 11.6). **Done in C4** (2026-12-26): `seen: ui.story.met` into
   `resultOf`, the HUD goal line and bar, the chapter select with its "Coming soon" card behind the release switch

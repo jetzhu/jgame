@@ -1752,6 +1752,12 @@ hash (Classic `aimatch --hash`, the 26 Chapter 1 battles, `campaignsim odds`) is
   (fresh start: recap, picker) and 1366x1024 (from a Chapter 1 record): the Proving skipped by touch, the wheel, a
   card (every control 44 px, inside the screen and clear of the others), a battle played a few seconds (a tap selects
   the main building), Withdraw back to the wheel, Continue after a reload on the same turn. Full `npm run e2e`: **94 of 94 steps passed**.
+- **Completeness pass:** fixed the empty drill box on the Chapter 2 menu (`.c2drill[hidden]`; the release steps now
+  fail on any hidden element of that menu that takes room); new `campaign2-reach` test (`charter_breaking` reaches the
+  Breaking on every level and canon while losing every second battle; the gate's numbers pinned). Re-run on the final
+  tree: every recorded hash byte-identical to `5d7cb09` (same counts as above); `policy all --forced` 63 of 63 on each
+  level, played Standard and Hard as recorded; **`npm test` 1,160 of 1,160; `tools/check.sh` green** (34, 34, 176,
+  1,160, 3); **full `npm run e2e` 94 of 94 steps passed**.
 
 ## Manual checklist (before a release with UI changes)
 

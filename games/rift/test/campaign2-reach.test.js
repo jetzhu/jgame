@@ -36,3 +36,25 @@ test('the Deep Well is always on offer, and the remaining policies finish', () =
   }
   assert.equal(canonLegacy('watch').source, 'chosen');
 });
+
+// the played runs that needed the per-level gate are in BALANCE.md 27 (campaignsim2 policy, played); this forced run with
+// losses only guards that the road stays robust to lost battles and pins the gate's numbers
+test('C8 (12.3 #39): charter_breaking reaches the Breaking on every level even when it loses every second battle before the finale; the Charter road\'s gate is proof 4 on Easy, 3 on Standard and Hard', async () => {
+  const { ENEMY_TAGS } = await import('../src/campaign/ch2/map.js');
+  const { breakingNeed } = await import('../src/campaign/ch2/rules.js');
+  for (const level of ['easy', 'standard', 'hard']) for (const canon of CANON_IDS) {
+    let n = 0;
+    const decide = (setup, card, ctx) => {
+      const fin = card.kind === 'hold' || card.kind === 'storm';
+      const lose = !(ctx && ctx.proving) && !fin && ++n % 2 === 0;
+      return {
+        won: !lose, ticks: 6000, seen: card.offered.filter((t) => ENEMY_TAGS.includes(t) && (fin || t === card.new)),
+        ...(card.you.patience !== null ? { tagged: { patience: { n: 1, alive: 1, pct: card.you.patience } } } : {}),
+      };
+    };
+    const r = playCampaign2('charter_breaking', 1, { canon, level, decide });
+    assert.ok(r.finished, `${canon} ${level} finishes`);
+    assert.equal(r.ending, 'breaking', `${canon} ${level}: proof ${r.final.proof}`);
+    assert.equal(breakingNeed({ board: 'charter', level }, 'charter'), level === 'easy' ? 4 : 3);
+  }
+});
