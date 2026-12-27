@@ -204,10 +204,14 @@ systemd unit, a `services.txt` line with a health URL, a Caddy `handle_path` rou
   seat names come from `ch2/story.js` `SEATS2`. Headless play and tuning: `scripts/campaignsim2.mjs` (`battles`,
   `policy`, `--forced`, `odds`, `tune`, `fit`; `--jobs 2` at most, with `nice`); never touch `campaignsim.mjs`, whose
   Chapter 1 numbers stay as recorded. Chapter 2's numbers (`ch2/map.js` `BATTLES`, `TUNE2`, `DIFFICULTY`, `STRENGTH`,
-  `THREAT`; `ch2/overrides.js`) change only with `campaignsim2` (`odds --cache` replays only the kits a change
-  touched; `tune` searches one `TUNE2` lever; `fit` refits the card's terms; `odds --emit` prints overrides), each
-  level measured with its stand-in (`STAND_OF`: casual on Easy and Standard, full on Hard), and the results recorded
-  in `BALANCE.md`, `CHAPTER2.md` 8.4 and `test/campaign2-setup.test.js` (`RECORDED`, `LEVEL_DOC2`). Any Deep Tier
+  `THREAT`, `ALLIES`; `ch2/overrides.js`) change only with `campaignsim2` (`odds --cache` replays only the kits a
+  change touched, and ignores games of another sim version or stand-in; `tune` searches one `TUNE2` lever, `--support`
+  its per-door entry; `fit` refits the card's terms; `odds --emit` prints overrides, each a delta on a key without the
+  card's toggles), each level measured with its stand-in (`STAND_OF`: casual on Easy and Standard, full on Hard) and
+  with `--passive` (a commander who gives no orders never wins a finale, nor any Standard or Hard battle: allies
+  support, they do not carry), and the results recorded in `BALANCE.md`, `CHAPTER2.md` 8.4 and
+  `test/campaign2-setup.test.js` (`RECORDED`, `LEVEL_DOC2`, which pins each row's kit hash). A computer's
+  `maxWorkers` stays at 10 or more (below it `ai.js` stalls its opening). Any Deep Tier
   balance or computer change runs `campaignsim2 smoke` (12 rows replayed without the cache; exits 1 when a band moved).
   A battle's map is `SYSTEMS[X].map`; a map made only for the campaign (`campaign: true` in `src/sim/maps.js`, like
   the finale's `crown`) stays out of `MAP_IDS`/`MAP_INFO` (menus, `rooms.js`): read any map's info with `mapInfo(id)`.

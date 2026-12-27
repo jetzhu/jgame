@@ -1712,6 +1712,22 @@ hash (Classic `aimatch --hash`, the 26 Chapter 1 battles, `campaignsim odds`) is
   is 12 measured rows of `LEVEL_DOC2`, none a sure win), Easy's 8.2 check tightened to every target row, `RECORDED`
   (Charter Slips' card on Standard). **`npm test` 1,149 of 1,149; `tools/check.sh` green (rift 1,149; the other suites
   34, 34, 176 and 3).** e2e (`ONLY='Chapter 2|Strand|Proving|chapter select|Hearing'`): 15 of 15 steps passed.
+- **Review fixes (same day; `BALANCE.md` 26):** still no file under `src/sim/` or `session.js` changed (build: sim
+  `9e4bee86aeb5`), so every recorded hash stands; `campaign1-golden` passes against its unchanged fixture.
+  `campaignsim2 odds --passive --cache` over 135 rows (four passes and the lever searches, about 3,400 new games over the 2,406 kept from C7), `tune` searches per door and
+  per strike strength, and a fresh `campaignsim2 smoke` (174 games, 535 s): 12 of 12 rows exactly as recorded. `policy
+  all` played on Easy, Standard and Hard and `--forced` on each: every policy finishes; played Easy routes reach a
+  finale with at most one unseen threat. **New tests** (`campaign2-setup` +7): every enemy seat's `maxWorkers` is at
+  least 10; `TUNE2` has only known battles, levels, fields and computer keys; an enemy is never weaker on a higher level
+  (Easy ≤ Standard ≤ Hard on every odds row); an override's key leaves the card's toggles out (flipping *Patience*, a
+  Reserve or a host keeps an override); the Hungry Walk's squad stands by the brood, named by a script tag, and the
+  card says when the purge comes (also The Last Draw's); a fought Easy battle marks its admitted enemy mechanic as seen;
+  the enemy roster's research has its own Why? row. The `LEVEL_DOC2` test now asserts each row's kit hash and the
+  passive gate, Easy's own target rows and that each door helps on Standard and Hard; `RECORDED` re-measured (the
+  Hungry Walk, First Light, the defence and Storm cards). **`npm test` 1,156 of 1,156; `tools/check.sh` green (rift
+  1,156; the other suites 34, 34, 176 and 3; a first run had 8 jcode runner tests time out while the host was loaded,
+  `test/runner.test.js` alone passed 14 of 14 and the rerun of `tools/check.sh` was green).** Full `npm run e2e`: 90 of
+  90 steps passed.
 
 ## Manual checklist (before a release with UI changes)
 

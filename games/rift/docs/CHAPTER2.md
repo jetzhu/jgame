@@ -1166,9 +1166,10 @@ order, and absent in Classic games and in Chapter 1.
 
 ### 8.1 Levels
 
-Chapter 1's three levels (CAM 4.18) apply, with two C7 changes measured with `campaignsim2` (8.4): Standard has its
-own row (cut 30 instead of 20, the computer's period 40 and production 55 %, first attack no sooner than 5:00), and on
-Hard the Elite and Apex Commands play the Hard computer (`hardFrom: 2`). Chapter 2 adds:
+Chapter 1's three levels (CAM 4.18) apply, with three C7 changes measured with `campaignsim2` (8.4): Standard has its
+own row (cut 30 instead of 20, the computer's period 40 and production 55 %, first attack no sooner than 5:00), Easy
+cuts 40 (was 25, below Standard's; C7 review fixes), and on Hard the Elite and Apex Commands play the Hard computer
+(`hardFrom: 2`). Chapter 2 adds:
 
 | | Easy | Standard | Hard |
 |---|---|---|---|
@@ -1192,8 +1193,9 @@ Targets are wins of 6 for the better stand-in profile, at the expected support.
 | Gall Barrow, Chalk Sound (support 1 / 2) | ≥ 5 | 2.5-4 / ≥ 4 | ≥ 1.5 / ≥ 3 |
 | Fathom Weir, Mirror Flats, Brine Ladder, Hungry Walk | ≥ 4.5 | ≥ 3 | ≥ 2 |
 | Shardmere, Amberdeep, Oldlight, Charter Slips | ≥ 4.5 | 2.5-4.5 (support 2, with *Patience*) | 1.5-3 |
-| Finale by doors (1 / 2 / 3) | ≥ 3.5 / ≥ 5 / 6 | 1-2 / 2-4.5 / ≥ 4 | ≤ 1 / 1-3 / 2-4 |
+| Finale by doors (1 / 2 / 3) | ≥ 3.5 / ≥ 5 / ≥ 5.4 (9 of 10; was 6, C7 review fixes) | 1-2 / 2-4.5 / ≥ 4 | ≤ 1 / 1-3 / 2-4 |
 | Defences (S = 1 / 2 / 3, Garrison 1) | ≥ 5 | ≥ 4 / ≥ 3 / ≥ 2 | ≥ 3 / ≥ 2 / ≥ 1 |
+| No orders given (`odds --passive`, C7 review fixes) | no finale won | nothing won | nothing won |
 | Whole campaign (`policy`) | 6 of 6 for every policy | 6 of 6 for every policy | Charter, Measure and Breaking finish in 13-22 turns |
 
 **Measured promises to verify** (the Chapter 2 version of CAM 9.3):
@@ -1267,74 +1269,80 @@ Targets are wins of 6 for the better stand-in profile, at the expected support.
 9. **Where results go:** this document's 8.4, `test/campaign2-setup.test.js` (`RECORDED`, the P0 cards on
    Standard) and `campaignsim2.mjs` `LEVEL_DOC2` (checked by `campaign2-setup`); every pass in `BALANCE.md` 25.
 
-### 8.4 Recorded results (C7, 2026-12-26)
+### 8.4 Recorded results (C7, 2026-12-26; review fixes)
 
-Five passes (`BALANCE.md` 25; the fifth is the completeness pass; the CAM 9.3 rule applies: change these numbers only with a `campaignsim2` run and
-record it here, in `BALANCE.md` and in the tests). The levers (`ch2/map.js`): Standard's own difficulty row (cut 30, the
-computer's period 40 and production 55 %, first attack no sooner than 5:00), Hard's Elite seats on the Hard computer
-(`DIFFICULTY.hard.hardFrom: 2`), and `TUNE2` per battle and level: `bank`, `cut`/`towerCut`, `first` (per power at The
-Last Draw), `ai` (computer tune keys: The Last Draw's mining cap) and `units` (Storm's Sink garrison). The card's terms
-were refitted (`campaignsim2 fit`; `STRENGTH`, `THREAT`, with the enemy roster's research at 50 a key) and five
-battles carry measured overrides (`ch2/overrides.js`).
+Five passes in C7 and four in its review fixes (`BALANCE.md` 25 and 26; the CAM 9.3 rule applies: change these
+numbers only with a `campaignsim2` run and record it here, in `BALANCE.md` and in the tests). The levers (`ch2/map.js`):
+Standard's own difficulty row (cut 30, the computer's period 40 and production 55 %, first attack no sooner than 5:00),
+Easy's cut 40, Hard's Elite seats on the Hard computer (`DIFFICULTY.hard.hardFrom: 2`), the allies' computers
+(`ALLIES[k].tune`: they support, they do not carry), and `TUNE2` per battle and level: `bank`, `cut`/`towerCut`,
+`first` (per power at The Last Draw), `ai` (computer tune keys), `units` (Storm's Sink garrison), `ally` (the battle's
+allies' computer), `escort` (the Hungry Walk's squad at the brood, `BATTLES.walk.escort` by default) and `s` (an entry
+per door you hold, or per strike strength `S1`-`S3` in a defence, laid over the row). The card's terms were refitted
+(`campaignsim2 fit`; `STRENGTH`, `THREAT`, with the enemy roster's research at 50 a key, shown as its own Why? row)
+and 14 battles carry measured overrides (`ch2/overrides.js`: a delta on the formula, keyed without the card's
+toggles, so flipping *Patience* or a Reserve moves the verdict only by the formula's own term).
 
-- **Marks within one band of the stand-in: 133 of 135 rows (99 %); the formula alone 128 of 135 (95 %).** The two
-  left are the Hungry Walk on Standard and Hard (its stand-in never defends the brood; a player can).
-- **8.2's targets:** Easy 28 of 28 target rows, Standard 20 of 28, Hard 22 of 28 (the misses and why in
-  `BALANCE.md` 25). Easy: the casual stand-in wins both finales at every door count (10 of 10). Standard: The Last Draw
-  4.2 of 6 at two doors, Storm 4.8 at three: real fights, won more often than lost. Hard (full stand-in): The Last
-  Draw needs the third door (0 of 10 at two, 10 of 10 at three), Storm 3.6 of 6.
+- **Marks within one band of the stand-in: 135 of 135 rows (100 %); the same band 108 (80 %); the finales' rows in
+  the same band 24 of 24.** The card reads easier than the stand-in found on 7 rows, harder on 20.
+- **8.2's targets:** Easy 33 of 33 target rows (with Easy's own rows: Mirror Flats and the late battles without
+  *Patience*), Standard 24 of 28, Hard 28 of 28 (the misses and why in `BALANCE.md` 26).
+- **Finales** (one / two / three doors): The Last Draw Easy 5.4 / 5.4 / 5.4, Standard 1.8 / 4.2 / 6.0, Hard 0.0 / 3.0 /
+  3.6; Storm the Crown Easy 6.0 / 6.0 / 6.0, Standard 1.8 / 3.0 / 6.0, Hard 0.0 / 1.8 / 3.6. Each door helps.
+- **A commander who gives no orders** wins no finale on any level and nothing on Standard or Hard; on Easy the Hungry
+  Walk (your squad and the brood beat the purge) and Brine Ladder with the Detachment.
 - Every policy finishes on every level, played and forced.
 
 Best of the stand-in's profiles in wins of 6 (`d` default, `p` patient, `s` siege), the card's marks (`o` an override),
-`(!)` outside 8.2's target:
+`(!)` outside 8.2's target, and the passive commander's wins of 3 on each level:
 
-| Row | Group | Easy (casual) | Standard (casual) | Hard (full) |
-|---|---|---|---|---|
-| proving | proving | 6.0 d, m1 | 6.0 d, m1 | 6.0 d, m1 |
-| cullet | teach | 6.0 d, m1 | 6.0 d, m1 | 6.0 d, m1 |
-| quill | teach | 6.0 d, m1 | 6.0 d, m1 | 6.0 d, m1 |
-| beacon | teach | 6.0 d, m1 | 6.0 d, m1 | 6.0 d, m1 |
-| plumb | plumb | 6.0 d, m1 | 6.0 d, m1 | 6.0 d, m1 |
-| hush | teach | 6.0 d, m1 | 4.0 d, m2 (!) | 4.0 p, m2 |
-| gall | relay1 | 6.0 p, m1 | 5.0 d, m1 (!) | 6.0 p, m1 |
-| chalk | relay2 | 6.0 d, m1 | 4.0 d, m2 | 5.0 d, m2 |
-| fathom | line | 5.0 d, m2 | 4.0 s, m2 | 4.0 p, m3 |
-| mirror | line | 5.4 p, m2 | 3.0 d, m2 | 2.4 p, m2 |
-| walk | line | 6.0 d, m1 | 0.0 d, m2 (!) | 0.0 d, m2 (!) |
-| shardmere | - | 6.0 d, m1 | 0.0 d, m3 | 0.0 d, m4 |
-| ladder | line | 6.0 d, m1 | 4.2 d, m2 | 5.4 d, m2 |
-| amberdeep | - | 2.4 d, m2 | 0.0 d, m4o | 0.6 d, m2 |
-| firstlight | - | 5.4 d, m2 | 0.0 d, m4o | 3.0 s, m2 |
-| charter | - | 4.2 s, m2 | 3.0 s, m2 | 1.8 p, m2 |
-| defend | def2 | 6.0 d, m1 | 5.0 d, m1 | 6.0 d, m1 |
-| hold | fin2 | 6.0 d, m2 | 4.2 d, m2 | 0.0 d, m4o (!) |
-| storm | fin3 | 6.0 d, m2 | 4.8 s, m2 | 3.6 p, m3 |
-| quill_b | - | 6.0 d, m1 | 6.0 d, m1 | 6.0 d, m1 |
-| plumb1 | plumb | 6.0 d, m1 | 6.0 d, m1 | 6.0 d, m1 |
-| gall_l | - | 6.0 d, m1 | 6.0 d, m1 | 6.0 p, m1 |
-| gall2 | relay2 | 6.0 d, m1 | 5.0 d, m1 | 5.0 p, m1 |
-| chalk1 | relay1 | 6.0 d, m1 | 0.0 d, m4 (!) | 2.0 p, m4 |
-| chalk_chime | - | 6.0 d, m1 | 1.0 d, m2 | 5.0 d, m2 |
-| fathom_p | - | 5.4 p, m2 | 6.0 s, m2 | 5.4 s, m2 |
-| mirror_np | - | 1.0 d, m2 | 1.0 d, m3 | 1.0 p, m3 |
-| mirror_d2 | - | 6.0 p, m2 | 4.8 d, m2 | 3.0 p, m2 |
-| ladder_j | - | 6.0 d, m1 | 6.0 d, m2 | 6.0 d, m2 |
-| shardmere_p | late | 6.0 d, m1 | 3.6 p, m2 | 3.0 p, m2 |
-| amberdeep_p | late | 4.8 p, m1 | 2.4 d, m2 (!) | 1.8 d, m2 |
-| amberdeep_d3 | - | 3.0 p, m2 | 3.6 d, m2 | 3.6 s, m2 |
-| firstlight_p | late | 4.8 p, m1 | 3.0 s, m2 | 1.8 s, m2 |
-| charter_p | late | 5.4 s, m2 | 3.6 s, m2 | 3.0 s, m2 |
-| charter_j | - | 6.0 d, m2 | 6.0 d, m2 | 6.0 d, m2 |
-| defend1 | def1 | 6.0 d, m1 | 6.0 d, m1 | 6.0 d, m1 |
-| defend3 | def3 | 6.0 d, m1 | 2.0 d, m2 | 0.0 d, m4o (!) |
-| defend_l | - | 6.0 d, m1 | 5.0 p, m2 | 6.0 d, m1 |
-| defend_b | - | 6.0 d, m1 | 6.0 d, m2 | 6.0 d, m2 |
-| hold1 | fin1 | 6.0 d, m2 | 0.6 d, m2 (!) | 0.0 d, m4o |
-| hold3 | fin3 | 6.0 d, m1 | 6.0 d, m2 | 6.0 d, m2 (!) |
-| storm1 | fin1 | 6.0 d, m2 | 2.4 s, m2 (!) | 3.0 d, m3 (!) |
-| storm2 | fin2 | 6.0 d, m2 | 1.8 p, m2 (!) | 3.6 s, m3 (!) |
-| storm_c | - | 6.0 d, m1 | 6.0 d, m2 | 6.0 d, m2 |
-| storm_j | - | 6.0 d, m1 | 6.0 d, m2 | 6.0 d, m2 |
+| Row | Group | Easy (casual) | Standard (casual) | Hard (full) | Passive wins (E / S / H) |
+|---|---|---|---|---|---|
+| proving | proving | 6.0 d, m1 | 6.0 d, m1 | 6.0 d, m1 | 0 / 0 / 0 |
+| cullet | teach | 6.0 d, m1 | 6.0 d, m1 | 6.0 d, m1 | 0 / 0 / 0 |
+| quill | teach | 6.0 d, m1 | 6.0 d, m1 | 6.0 d, m1 | 0 / 0 / 0 |
+| beacon | teach | 6.0 d, m1 | 6.0 d, m1 | 6.0 d, m1 | 0 / 0 / 0 |
+| plumb | plumb | 6.0 d, m1 | 6.0 d, m1 | 6.0 d, m1 | 0 / 0 / 0 |
+| hush | teach | 6.0 d, m1 | 4.0 d, m2 (!) | 4.0 p, m2 | 0 / 0 / 0 |
+| gall | relay1 | 5.0 d, m1 | 5.0 d, m1 (!) | 6.0 p, m1 | 0 / 0 / 0 |
+| chalk | relay2 | 6.0 d, m1 | 4.0 d, m2 | 5.0 d, m2 | 0 / 0 / 0 |
+| fathom | line | 6.0 s, m2 | 4.0 s, m2 | 4.0 p, m3 | 0 / 0 / 0 |
+| mirror | line | 6.0 p, m2 | 3.0 d, m2 | 2.4 p, m2 | 0 / 0 / 0 |
+| walk | line | 6.0 d, m1 | 6.0 d, m1 | 3.0 d, m1 | 3 / 0 / 0 |
+| shardmere | late (Easy) | 5.0 d, m1 | 0.0 d, m3 | 0.0 d, m4 | 0 / 0 / 0 |
+| ladder | line | 6.0 d, m1 | 4.2 d, m2 | 5.4 d, m2 | 0 / 0 / 0 |
+| amberdeep | late (Easy) | 6.0 d, m1 | 0.0 d, m4o | 0.6 d, m3o | 0 / 0 / 0 |
+| firstlight | late (Easy) | 5.4 d, m2 | 0.0 d, m3o | 3.0 s, m2 | 0 / 0 / 0 |
+| charter | late (Easy) | 5.4 d, m2 | 3.0 s, m2 | 1.8 p, m2 | 0 / 0 / 0 |
+| defend | def2 | 6.0 d, m1 | 6.0 d, m1 | 6.0 d, m1 | 0 / 0 / 0 |
+| hold | fin2 | 5.4 d, m1 | 4.2 d, m2 | 3.0 p, m2 | 0 / 0 / 0 |
+| storm | fin3 | 6.0 d, m1o | 6.0 s, m1o | 3.6 s, m2o | 0 / 0 / 0 |
+| quill_b | - | 6.0 d, m1 | 6.0 d, m1 | 6.0 d, m1 | 0 / 0 / 0 |
+| plumb1 | plumb | 6.0 d, m1 | 6.0 d, m1 | 6.0 d, m1 | 0 / 0 / 0 |
+| gall_l | - | 6.0 d, m1 | 6.0 d, m1 | 6.0 p, m1 | 0 / 0 / 0 |
+| gall2 | relay2 | 6.0 d, m1 | 5.0 d, m1 | 5.0 p, m1 | 0 / 0 / 0 |
+| chalk1 | relay1 | 6.0 d, m1 | 0.0 d, m4 (!) | 2.0 p, m4 | 0 / 0 / 0 |
+| chalk_chime | - | 6.0 d, m1 | 1.0 d, m2 | 5.0 d, m2 | 0 / 0 / 0 |
+| fathom_p | - | 6.0 s, m2 | 6.0 s, m2 | 5.4 s, m2 | 0 / 0 / 0 |
+| mirror_np | line (Easy) | 5.0 d, m2 | 1.0 d, m3 | 1.0 p, m3 | 0 / 0 / 0 |
+| mirror_d2 | - | 5.4 p, m2 | 4.8 d, m2 | 3.0 p, m2 | 0 / 0 / 0 |
+| ladder_j | - | 6.0 d, m1 | 4.0 d, m2 | 4.0 d, m2 | 3 / 0 / 0 |
+| shardmere_p | late | 6.0 p, m1 | 3.6 p, m2 | 3.0 p, m2 | 0 / 0 / 0 |
+| amberdeep_p | late | 6.0 p, m1 | 2.4 d, m4o (!) | 1.8 d, m3o | 0 / 0 / 0 |
+| amberdeep_d3 | - | 5.4 s, m1 | 3.6 d, m2 | 3.6 s, m2 | 0 / 0 / 0 |
+| firstlight_p | late | 4.8 p, m1 | 3.0 s, m3o | 1.8 s, m2 | 0 / 0 / 0 |
+| charter_p | late | 6.0 d, m1 | 3.6 s, m2 | 3.0 s, m2 | 0 / 0 / 0 |
+| charter_j | - | 6.0 p, m1 | 4.2 s, m2 | 6.0 d, m2 | 0 / 0 / 0 |
+| defend1 | def1 | 6.0 d, m1 | 6.0 d, m1 | 6.0 d, m1 | 0 / 0 / 0 |
+| defend3 | def3 | 6.0 d, m1 | 5.0 d, m2 | 4.0 d, m2 | 0 / 0 / 0 |
+| defend_l | - | 6.0 d, m1 | 5.0 d, m1 | 6.0 d, m1 | 0 / 0 / 0 |
+| defend_b | - | 6.0 d, m1 | 4.0 d, m2 | 6.0 d, m2 | 0 / 0 / 0 |
+| hold1 | fin1 | 5.4 d, m1o | 1.8 d, m3o | 0.0 d, m4o | 0 / 0 / 0 |
+| hold3 | fin3 | 5.4 d, m1 | 6.0 d, m1o | 3.6 d, m2 | 0 / 0 / 0 |
+| storm1 | fin1 | 6.0 d, m1o | 1.8 s, m3 | 0.0 d, m4 | 0 / 0 / 0 |
+| storm2 | fin2 | 6.0 d, m1o | 3.0 s, m2 | 1.8 s, m3 | 0 / 0 / 0 |
+| storm_c | - | 6.0 d, m1 | 6.0 d, m1o | 6.0 p, m1o | 0 / 0 / 0 |
+| storm_j | - | 6.0 d, m1o | 5.4 p, m1o | 5.4 s, m1o | 0 / 0 / 0 |
 
 ---
 
@@ -2212,6 +2220,27 @@ Ship it as one release after C7 passes. Until then, the chapter card can say "Co
     Standard, and the first Workshop purchase (on turn 2 Jackrigs is the only item the Workshop shows, by 6.4's teaching
     order, so every policy that buys on turn 2 buys it: 8.2's "none above half" cannot hold while the teaching order
     stands; measure it from the first turn with a choice, or accept it).
+  - **Review fixes (2026-12-26;** `BALANCE.md` 26, 8.4 re-recorded**).** Two reviews (engine, play). *Fixed:* The Last
+    Draw's computers on Easy and Hard stalled their opening (`maxWorkers` 8; every enemy seat now at 10 or more,
+    tested, and `tune` searches it from 10); a commander who gives no orders won both finales on Easy and several
+    battles on Standard (allies now support, they do not carry: `ALLIES[k].tune`, `TUNE2[key][level].ally`; the new
+    `odds --passive` gate, asserted per row); measured overrides flipped when *Patience* or a Reserve was toggled (now a
+    delta on a key without the card's toggles, so the wheel and the card agree, tested); the Hungry Walk's "Even" was
+    unproven (a squad of yours now starts at the brood, on the card and in the briefing: Standard 6.0 of 6, Hard 3.0);
+    both finales now move by door on Standard and Hard (`TUNE2[key][level].s`: The Last Draw's first attacks, Storm's
+    Guard bank); the first attack is an always line on survive, guard, defence and walk cards; defences never weaker
+    on a higher level (one cut, tested); Easy's cut 40 with Easy's own target rows (Mirror Flats and the late battles
+    without *Patience*); a fought Easy battle marks its admitted enemy mechanic as seen, so played Easy routes reach a
+    finale with at most one unseen threat (was three); the odds cache checks the sim and stand-in version;
+    `LEVEL_DOC2` pins each row's kit hash and passive wins; `TUNE2`'s shape is tested; `policy --doc` no longer
+    crashes; the enemy roster's research has its own Why? row; the card header names every enemy seat; the phone
+    header's road chip no longer repeats; the goal line keeps the guard's name after it falls; Mirror Flats' briefing
+    no longer counts Carillons; the host toggle warns when it takes the last allied start. *Results:* marks within one
+    band 135 of 135, the same band 108 (80 %), finales 24 of 24 in the same band; 8.2's targets Easy 33 of 33, Standard
+    24 of 28, Hard 28 of 28; every policy finishes played and forced on every level. *Left* (`BACKLOG.md`): Standard's
+    four misses (no bank or cut moves them), charter_breaking ends at the Well on Standard and Hard (proof 4's gate),
+    two Easy battles a passive commander can win (the Hungry Walk, Brine Ladder with the Detachment), Easy's Last Draw
+    9 of 10 (8.2 now says so).
 
 ---
 

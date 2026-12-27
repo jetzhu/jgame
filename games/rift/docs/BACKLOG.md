@@ -73,11 +73,13 @@ Open points from M0-M7, H1 and A1-A4:
     gave First Light on Easy a `cut` of 60: with *Patience* 2.4 to 4.8 of 6);
   - ~~**the finales on `crown` (C5, `BALANCE.md` 24), for C7**~~ (**C7**, `BALANCE.md` 25: Storm's Guard holds a
     larger garrison at the Sink, `TUNE2.storm.units`, and is won 6, 4.8 and 3.6 of 6 on Easy, Standard and Hard; The
-    Last Draw's first attacks are per level and power, `TUNE2.hold`. Left: The Last Draw is a cliff, all games won or
-    all lost, on every level, since its stand-in barely moves; the doors barely move Storm, whose garrison decides it,
-    and a per-door garrison held at the Sink made Storm easier, not harder (held units take the Guard's supply; tried
-    and dropped in the completeness pass, `BALANCE.md` 25 pass 5); a Guard that gathers its own army at the Sink would
-    need a computer change). Was: Storm the Crown is now won on every level (2 of 2 on
+    Last Draw's first attacks are per level and power, `TUNE2.hold`. **Review fixes** (`BALANCE.md` 26): both finales
+    now move by door on Standard and Hard (The Last Draw's first attacks per door, Storm's Guard bank per door,
+    `TUNE2[key][level].s`): The Last Draw 1.8 / 4.2 / 6.0 on Standard and 0.0 / 3.0 / 3.6 on Hard, Storm 1.8 / 3.0 /
+    6.0 and 0.0 / 1.8 / 3.6; Easy 5.4 and 6.0 at every door; no finale is won by a commander who gives no orders (the
+    allies support, they do not carry). Left: Easy's Last Draw is 9 of 10 at every door, not 10 of 10 (8.2 now asks
+    9 of 10 at three doors): the only lever that gave 10 of 10 (a later Facet) let the Charter Guard ally hold alone;
+    a Guard that gathers its own army at the Sink would still need a computer change). Was: Storm the Crown is now won on every level (2 of 2 on
     Easy, Standard and Hard; 0 wins on Four Winds at C2): the Charter Guard's computer gathers its army at its
     corner start, about 50 tiles from the Sink, and the Governor falls to the first push. The towers in a ring around
     the Sink and its standing units held there (`sinkRing`, `sinkGarrison`) only slowed Hard (11:28). The Last
@@ -120,12 +122,25 @@ Open points from M0-M7, H1 and A1-A4:
     way;
   - ~~marks are more than one band off the stand-in on several rows~~ (**C7**: refit with roster terms and the enemy
     roster's research, `STRENGTH.enemyRes`; 133 of 135 rows within one band with five overrides, 128 by the formula).
-    Left: **the Hungry Walk's stand-in** defends only its own structures, so it loses the brood 0 of 6 on Standard and
-    Hard whatever the levers; a stand-in that guards an ally's hub needs `ai.js` work (a sim change); its card keeps
-    the formula. Probed again in the completeness pass: the Guard's first wave kills the Hive Heart about 40 s after
+    **Review fixes** (`BALANCE.md` 26): 135 of 135 within one band, 108 in the same band, every finale row in the same
+    band; overrides are deltas keyed without the card's toggles, so *Patience* and a Reserve never flip a verdict by
+    falling back to the formula. ~~**the Hungry Walk's stand-in** defends only its own structures, so it loses the
+    brood 0 of 6~~ (**review fixes**: a squad of yours starts at the brood, `BATTLES.walk.escort`, and the purge builds
+    at part pace: Standard 6.0, Hard 3.0). Was: Probed again in the completeness pass: the Guard's first wave kills the Hive Heart about 40 s after
     5:50 while the casual stand-in's 40 units stand at home; with one pre-placed Breaker or none it still falls (6:08,
     7:57), and orders given to the stand-in from the script (stand at the brood until the first attack has passed)
     only delay it to 6:43, as the computer calls its army home. Chalk Sound and Gall Barrow at support 1 on Standard do not move with bank or cut (0 and 5 of 6);
+  - **Standard's four target misses** (C7 review fixes, `BALANCE.md` 26): Hushwater 4.0 (wants 4.5), Gall Barrow at
+    one relay 5.0 (wants at most 4), Chalk Sound at one relay 0.0 (wants 2.5), Amberdeep with *Patience* 2.4 (wants
+    2.5). None moves with bank or cut (searched); their cards read within one band of the stand-in. A look for C8's
+    balance pass with their kits (Chalk Sound's Heliostat, Gall Barrow's Breakers), not their banks;
+  - **charter_breaking never reaches the Breaking on Standard and Hard** (8.2: "the Breaking is reached about as
+    often on each road by its own policy"; C7 play review): it ends at the Well in 16 turns with 4 battles lost,
+    since proof 4's gate is not met in time on those levels; Easy reaches the Breaking in 15. The Charter road's
+    proof 4 gate is the lever (a rules decision for C8, which moves `campaign2-reach`);
+  - **Easy battles a commander who gives no orders can win** (C7 review fixes, `odds --passive`): the Hungry Walk
+    (your squad and Burl's brood beat the purge) and Brine Ladder with the Detachment joining, 3 of 3 each. The gate
+    allows it on Easy outside the finales (Easy is meant to forgive); a smaller Easy squad is the lever if C8 wants it;
   - **Campaign length on Hard** (8.2: Charter, Measure and Breaking finish in 13-22 turns): on Hard the played policies
     finish in 10-11 turns (charter 11, measure 10, breaking 11; `BALANCE.md` 25), because Act III and the
     finale open at the end of turn 8 (12.3 #36 (b)) and a policy takes its finale as soon as its ending's gate holds. Not
@@ -143,7 +158,10 @@ Open points from M0-M7, H1 and A1-A4:
     marches the Detachment next to the route's next target (or the Crown) and takes a weak system from turn 7 (C6),
     but never raids or rests;
   - **How to play** has nothing on the Detachment, requests or the `crown` finale yet; add them in C8 when Chapter 2
-    leaves "Coming soon" (C6 play review);
+    leaves "Coming soon" (C6 play review). Its "Campaign difficulty" paragraph must also cover Chapter 2's levels (C7
+    play review): Standard's own row, Easy's 40 % cut, Hard's Elite and Apex computers, each battle's own levers
+    (`TUNE2`: a Sink garrison, the Hungry Walk's squad at the brood), and that the threat marks are measured per level
+    (Hard against a stronger stand-in, so a Hard card can read the same as Standard against a larger enemy);
   - ~~all Chapter 2 text is a `[C3]` placeholder~~: written in C3 (`ch2/story.js`, checked by `campaign2-story`);
   - ~~the Workshop sheet's six-row cap~~ (10.4): **done in C4** (done rows fold, the list scrolls past six).
 - **Chapter 2 after C3** (`CHAPTER2.md` 11.6), for C4 (**all done in C4**: the launch merges the briefing, debrief and radio; the Proving runs its table; every sheet reads `ch2/story.js`):

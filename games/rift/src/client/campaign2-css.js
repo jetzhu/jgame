@@ -21,7 +21,8 @@ export const CSS2 = `
 .sm2-note b { display: block; text-transform: uppercase; font-size: .74rem; letter-spacing: .06em; color: var(--fac); margin-bottom: 2px; }
 .sm2:not(.sm-narrow) .sm2-chip .n { display: none; } /* the chip's words carry the number on a wide screen */
 .sm2-chip.k-draw .ic { color: #ffb36a; text-shadow: 0 0 6px #ff9a3a; }
-.sm2-chip.k-road .k { display: inline !important; }
+.sm2:not(.sm-narrow) .sm2-chip.k-road .k { display: inline !important; }
+.sm-narrow.sm2 .sm2-chip.k-road .k { display: none; } /* a phone: the road's short word only (C7 review: it read "Charter road Charter road") */
 .sm-togs .sm-tog small { display: block; color: var(--muted); font-size: .76rem; }
 .sm-togs .sm-tog small.why, .sm2 small.why, .c2card small.why, .c2recap small.why { color: #ffb36a; font-style: italic; }
 .sm2-fields { font-size: .84rem; color: #cfdbe6; padding: 4px 8px; border-left: 2px solid #9fe0ff; background: #0b1118; border-radius: 3px; }

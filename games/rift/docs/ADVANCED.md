@@ -2054,10 +2054,15 @@ host that is several hours per run. Budget 2-4 runs per content milestone.
   `campaignsim2` gained `odds` (45 rows x 3 levels, each level's stand-in), a kit-keyed cache, `--emit`, `--doc`
   (`LEVEL_DOC2`), `tune` and `fit`; four passes moved only Chapter 2 data (`DIFFICULTY` Standard and `hardFrom`, `TUNE2`
   per battle and level, the refitted `STRENGTH`/`THREAT` with the enemy's research, five overrides). Marks within one
-  band 133 of 135 (99 %); 8.2's targets Easy 27 of 28, Standard 19 of 28, Hard 21 of 28; every policy finishes played and
-  forced on every level. Act I pacing spread (Strand from turn 5), Join cleared when a host takes the last start.
-  `npm test` 1,148 of 1,148, `tools/check.sh` green, e2e Chapter 2 steps 15 of 15. Chapter 2 stays behind the release
-  switch (C8).
+  band 133 of 135 (99 %); 8.2's targets Easy 28 of 28, Standard 20 of 28, Hard 22 of 28 (after the completeness pass);
+  every policy finishes played and forced on every level. Act I pacing spread (Strand from turn 5), Join cleared when a
+  host takes the last start. `npm test` 1,149 of 1,149, `tools/check.sh` green, e2e Chapter 2 steps 15 of 15.
+  **C7 review fixes (2026-12-26; `BALANCE.md` 26):** The Last Draw's computers no longer stall (`maxWorkers` ≥ 10);
+  allies support rather than carry, so no finale (and nothing on Standard or Hard) is won by a commander who gives no
+  orders (`odds --passive`, a gate in the tests); overrides are deltas keyed without the card's toggles; the Hungry
+  Walk gives you a squad at the brood; both finales move by door; the odds cache checks the sim and stand-in version and
+  `LEVEL_DOC2` pins each kit. Marks within one band 135 of 135, the same band 108; 8.2's targets Easy 33 of 33,
+  Standard 24 of 28, Hard 28 of 28. `npm test` 1,156 of 1,156. Chapter 2 stays behind the release switch (C8).
 - **The Deep Tier plan is complete apart from Chapter 2** of the campaign (`docs/CHAPTER2.md`, which replaces M8).
   Optional later work stays in the last row of the table and `BACKLOG.md`.
 

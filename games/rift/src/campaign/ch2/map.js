@@ -176,10 +176,11 @@ export const OWN_TAGS = { f_fitter: 'casters', f_outrig: 'deploy', f_breaker: 's
  * Chapter 1's three levels (CAM 4.18) with Chapter 2's rows of 8.1, and C7's measured changes (BALANCE.md 25):
  * Standard's computers play slower and lighter than Chapter 1's (Easy's pace, a 30 % cut, first attack not before
  * 5:00): with Chapter 1's Standard the casual stand-in lost almost every Act II battle (pass 1); on Hard, Elite plays as
- * the Hard computer (`hardFrom`: the lowest Command that does; Chapter 1 has only Apex).
+ * the Hard computer (`hardFrom`: the lowest Command that does; Chapter 1 has only Apex). Easy cuts 40 % (Chapter 1's
+ * 25 % was less than Standard's 30 after C7, C7 review).
  */
 export const DIFFICULTY = {
-  easy: { ...C1_DIFFICULTY.easy, draw: 'ore', pinnHp: 60, noAutoCast: true, patienceFull: true, patienceFavour: false, surviveCut: 25, script: true },
+  easy: { ...C1_DIFFICULTY.easy, cut: 40, draw: 'ore', pinnHp: 60, noAutoCast: true, patienceFull: true, patienceFavour: false, surviveCut: 25, script: true },
   standard: {
     ...C1_DIFFICULTY.standard, cut: 30, firstMin: 6000, tune: { ...C1_DIFFICULTY.standard.tune, period: 40, prodUp: 55 },
     draw: 'half', pinnHp: 0, noAutoCast: false, patienceFull: false, patienceFavour: true, surviveCut: 0, script: false,
@@ -258,17 +259,17 @@ export const BATTLES = {
   amberdeep: { goal: 'destroy', targets: { units: [['t_rootmaw', 1, 3]] }, deep: [['t_sower', 2, 5], ['t_grafter', 2, 6]], pinn: 'hard', lesson: 'drain' },
   firstlight: { goal: 'destroy', targets: { units: [['l_lode', 1, 3]] }, pre: ['l_lens'], deep: [['l_helio', 2, 10]], lesson: 'cover' },
   charter: { goal: 'destroy', targets: { pre: [['f_crane', 2]] }, deep: [['f_dock', 1, 4, { hp: 60 }], ['f_breaker', 2, 5], ['f_outrig', 2, 5]], pinn: true },
-  // The Hungry Walk (Spindlewood, 7.2 row 9): the Charter Guard's purge, Forge Organised, against Burl's brood
-  walk: { F: 1, cmd: 1, doc: 'garrison', bank: 450, deep: [['f_breaker', 2, 6], ['f_fitter', 2, 6]], ally: 'brood', lesson: 'shells' },
+  // The Hungry Walk (Spindlewood, 7.2 row 9): the Charter Guard's purge, Forge Organised, against Burl's brood. escort:
+  // your squad already at the brood, escortAt tiles from the brood's start towards the centre, free to fight (C7 review:
+  // the brood is 100 tiles from your base and the purge reached it before any army could; held, the squad died in place)
+  walk: { F: 1, cmd: 1, doc: 'garrison', bank: 450, deep: [['f_breaker', 2, 6], ['f_fitter', 2, 6]], ally: 'brood', lesson: 'shells', escort: [['f_rifle', 8], ['f_walker', 4], ['f_gren', 4]], escortAt: 7 },
   // The Beacon (Quillfen when Wren Hold fell, 7.2 row 2b): Strand's Habitat to guard, 4 Skitters at its walls
   // (tiles from your start towards the centre: the Habitat guardAt, Strand's Riflemen strandAt, the Skitters unitsAt)
   beacon: { guardPre: [['f_supply', 1]], guardAt: 18, units: [['t_skitter', 4]], unitsAt: 23, strand: [['f_rifle', 6]], strandAt: 17, lesson: 'deploy' },
   // The finales (7.2 rows 15a and 15b) are assembled in setup.js from these numbers; in both the Governor stands on the
   // Sink, the middle of the `crown` map (setup.js sinkStruct, C5)
-  // first: the enemies' first attack at 9:00 (the level's default is 5:00): on the `crown` map they reach the Sink
-  // about 2:40 sooner than on the Four Winds stand-in (C5; campaignsim2, BALANCE.md 24). TUNE2.hold sets it per level
-  // and power since C7 (BALANCE.md 25)
-  hold: { sec: 840, seat: { bank: 500, perFeeder: 300, cmd: 2, tune: { first: 10800 } }, feeders: { thorn: [['t_skitter', 4], ['t_spitter', 2]], lumen: [['l_warden', 2], ['l_lancer', 1]] }, deep: { thorn: [['t_grafter', 2, 6], ['t_sower', 1, 6]], lumen: [['l_cantor', 2, 6], ['l_carillon', 1, 6]] } },
+  // the seats' first attacks are TUNE2.hold's, per level and power (C7, BALANCE.md 25; C5 had one 9:00 for both)
+  hold: { sec: 840, seat: { bank: 500, perFeeder: 300, cmd: 2 }, feeders: { thorn: [['t_skitter', 4], ['t_spitter', 2]], lumen: [['l_warden', 2], ['l_lancer', 1]] }, deep: { thorn: [['t_grafter', 2, 6], ['t_sower', 1, 6]], lumen: [['l_cantor', 2, 6], ['l_carillon', 1, 6]] } },
   // Storm the Crown (7.2 row 15b): Dockbarges (1, +1 while Charter Slips is not yours), +1 Breaker per lit relay the
   // Board still holds, Jackrigs, Fitters
   storm: { deep: [['f_dock', 1, 4], ['f_outrig', 2, 5], ['f_fitter', 2, 5]], perLit: [['f_breaker', 1, 5]], uncut: [['f_dock', 1, 4]] },
@@ -291,34 +292,54 @@ export const TUNE2 = {
   quill: { hard: { first: 7800 } },
   hush: { standard: { bank: 35 }, hard: { bank: 65 } },
   chalk: { standard: { bank: 40 }, hard: { bank: 40 } },
-  fathom: { standard: { bank: 65, cut: 75 } },
-  mirror: { easy: { bank: 65 }, standard: { bank: 50, cut: 60 }, hard: { bank: 50, first: 15000 } },
+  fathom: { easy: { bank: 65 }, standard: { bank: 65, cut: 75 } },
+  mirror: { easy: { bank: 65, cut: 65 }, standard: { bank: 50, cut: 60 }, hard: { bank: 50, first: 15000 } },
   shardmere: { standard: { bank: 50 }, hard: { bank: 150 } },
-  amberdeep: { standard: { bank: 45 }, hard: { bank: 65 } },
+  amberdeep: { easy: { cut: 60 }, standard: { bank: 45 }, hard: { bank: 65 } },
   firstlight: { easy: { bank: 40, cut: 60 }, standard: { bank: 50 }, hard: { bank: 135 } },
-  charter: { easy: { bank: 65 }, standard: { bank: 30 } },
-  defend: { standard: { bank: 65, cut: 60 }, hard: { bank: 65, cut: 80 } },
+  charter: { easy: { bank: 65, cut: 60 }, standard: { bank: 30 } },
+  // the defences: one cut on every level, so a strike camp is never weaker on a higher level (C7 review: Hard's 80 against
+  // Easy's 25 made Easy's camps the largest); Hard's strength-3 strike lands at 8:00 (s.S3: a defence's entry per strike
+  // strength), as the full stand-in lost every game to it at 3:00
+  defend: { easy: { bank: 65, cut: 80 }, standard: { bank: 65, cut: 80 }, hard: { bank: 65, cut: 80, s: { S3: { first: 9600 } } } },
+  // the Hungry Walk: the purge's computer builds from one army structure at part pace, so your squad at the brood
+  // (BATTLES.walk.escort) and the brood hold its first wave while you march (C7 review)
+  walk: { standard: { ai: { maxProd: 1, prodUp: 40 } }, hard: { ai: { maxProd: 1, prodUp: 60 } } },
   // The Last Draw: the broods probe four minutes before the Facet's wave (T, L), and the seats' mining is capped (their
   // banks hardly mattered: they trained from what they mined)
   hold: {
-    easy: { first: { T: 8400, L: 10800 }, ai: { prodUp: 45, maxWorkers: 8 } },
-    standard: { first: { T: 7200, L: 12000 }, ai: { maxWorkers: 10, prodUp: 45 } },
-    hard: { first: { T: 3600, L: 8400 }, ai: { prodUp: 60, maxWorkers: 8 } },
+    // Easy keeps the broods at 7:00 and the Facet at 9:00: later waves let the Charter Guard ally hold alone (a passive
+    // commander won), and a weaker Guard lost the casual stand-in nearly every game (BALANCE.md 26)
+    easy: { first: { T: 8400, L: 10800 }, ai: { prodUp: 45, maxWorkers: 10 } },
+    standard: { first: { T: 7200, L: 12000 }, ai: { maxWorkers: 10, prodUp: 45 }, s: { 1: { first: { T: 7800, L: 12600 } } } },
+    // Hard by doors (C7 review: one cliff for every door count): with two or three doors the broods come at 7:00 and the
+    // Facet at 11:00, with one at 3:00 and 7:00
+    hard: { first: { T: 3600, L: 8400 }, ai: { prodUp: 60, maxWorkers: 10 }, s: { 2: { first: { T: 8400, L: 13200 }, ai: { prodUp: 80 } }, 3: { first: { T: 8400, L: 13200 }, ai: { prodUp: 70 } } } },
   },
-  // Storm the Crown: a larger garrison held at the Sink (the Guard's own army gathers at its corner, 50 tiles away)
+  // Storm the Crown: a larger garrison held at the Sink (the Guard's own army gathers at its corner, 50 tiles away); the
+  // allies (militia, the Compacts' hosts, the Detachment) attack from 12:00 with one army structure at a quarter's pace,
+  // so they support your storm and never win it alone (C7 review)
   storm: {
-    standard: { bank: 150, units: [['f_rifle', 8], ['f_walker', 2], ['f_outrig', 2]] },
-    hard: { bank: 200, units: [['f_rifle', 12], ['f_walker', 4], ['f_outrig', 4]] },
+    // Easy: the Guard's first attack waits until 16:30, so the allies wait until 20:00 (a passive commander must not win)
+    easy: { first: 19800, ally: { ai: { first: 24000, maxProd: 1, prodUp: 25, maxWorkers: 10 } } },
+    // the Guard's bank by the doors you hold (C7 review: the doors changed only your side, so they barely moved Storm)
+    standard: { bank: 150, units: [['f_rifle', 8], ['f_walker', 2], ['f_outrig', 2]], ally: { ai: { first: 14400, maxProd: 1, prodUp: 25, maxWorkers: 10 } }, s: { 1: { bank: 300 }, 2: { bank: 295 } } },
+    hard: { bank: 200, units: [['f_rifle', 12], ['f_walker', 4], ['f_outrig', 4]], ally: { ai: { first: 14400, maxProd: 1, prodUp: 25, maxWorkers: 10 } }, s: { 1: { bank: 350 }, 2: { bank: 275 }, 3: { bank: 225 } } },
   },
 };
 
-/** Allied seats (5.4, 5.5, 5.8, 7.2). level: computer level; units/pre: the seat kit; roster: its Deep Tier list. */
+/**
+ * Allied seats (5.4, 5.5, 5.8, 7.2). level: computer level; units/pre: the seat kit; roster: its Deep Tier list; tune:
+ * its computer's tune keys (TUNE2's `ally` adds a battle's own). Allies support, they do not carry (C7 review: a
+ * commander who gave no orders won both finales and several battles through them): one army structure at a part-time
+ * pace (maxProd 1, prodUp 40), and Mott holds his station without attacking (the relief is yours).
+ */
 export const ALLIES = {
-  mott: { faction: 'forge', level: 'easy', pre: ['f_supply', 'f_barracks', 'f_turret', 'f_turret'], units: [['f_rifle', 4, 'hold']], keep: true },
-  detachment: { faction: 'forge', level: 'normal', pre: ['f_supply', 'f_barracks', 'f_armory'], units: [['f_rifle', 6], ['f_fitter', 2]], roster: ['f_fitter'], tune: { tier: 2 } },
-  militia: { faction: 'forge', level: 'normal', pre: ['f_supply', 'f_barracks'], units: [['f_rifle', 6], ['f_fitter', 2]], roster: ['f_fitter'], tune: { tier: 2 } },
-  burl: { faction: 'thorn', level: 'normal', pre: ['t_supply', 't_den'], units: [['t_skitter', 6], ['t_grafter', 2]], roster: ['t_grafter', 't_burr'], tune: { first: 8400, tier: 2 } },
-  orune: { faction: 'lumen', level: 'normal', pre: ['l_supply', 'l_sanctum'], units: [['l_cantor', 2], ['l_carillon', 2]], roster: ['l_cantor', 'l_carillon'], tune: { first: 8400, tier: 2 }, finale: [['l_lode', 1]] },
+  mott: { faction: 'forge', level: 'easy', pre: ['f_supply', 'f_barracks', 'f_turret', 'f_turret'], units: [['f_rifle', 4, 'hold']], keep: true, tune: { first: 42000 } },
+  detachment: { faction: 'forge', level: 'normal', pre: ['f_supply', 'f_barracks', 'f_armory'], units: [['f_rifle', 6], ['f_fitter', 2]], roster: ['f_fitter'], tune: { tier: 2, maxProd: 1, prodUp: 40 } },
+  militia: { faction: 'forge', level: 'normal', pre: ['f_supply', 'f_barracks'], units: [['f_rifle', 6], ['f_fitter', 2]], roster: ['f_fitter'], tune: { tier: 2, maxProd: 1, prodUp: 40 } },
+  burl: { faction: 'thorn', level: 'normal', pre: ['t_supply', 't_den'], units: [['t_skitter', 6], ['t_grafter', 2]], roster: ['t_grafter', 't_burr'], tune: { first: 8400, tier: 2, maxProd: 1, prodUp: 40 } },
+  orune: { faction: 'lumen', level: 'normal', pre: ['l_supply', 'l_sanctum'], units: [['l_cantor', 2], ['l_carillon', 2]], roster: ['l_cantor', 'l_carillon'], tune: { first: 8400, tier: 2, maxProd: 1, prodUp: 40 }, finale: [['l_lode', 1]] },
   guard: { faction: 'forge', level: 'normal', pre: ['f_supply', 'f_barracks', 'f_armory', 'f_foundry'], units: [['f_rifle', 6], ['f_dock', 1]], roster: ['f_fitter', 'f_outrig', 'f_crane', 'f_breaker'] },
   brood: { faction: 'thorn', level: 'easy', pre: ['t_supply', 't_den', 't_spine'], units: [['t_skitter', 6, 'hold']], guardHub: true },
 };
