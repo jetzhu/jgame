@@ -717,3 +717,22 @@ test('C7 review: the enemy roster\'s research has a row in the card\'s Why? list
   assert.ok(rows.length > 0);
   for (const m of rows) assert.equal(m.strength, 50 * m.keys);
 });
+
+test('C8 (12.3 #41): Patience\'s risk is the loss chance the stand-in measured (PATIENCE_LOSS), its level follows it, and the card line names it', async () => {
+  const { PATIENCE_LOSS } = await import('../src/campaign/ch2/overrides.js');
+  for (const by of Object.values(PATIENCE_LOSS)) for (const L of LEVELS) assert.ok(Number.isInteger(by[L]) && by[L] >= 0 && by[L] <= 10);
+  for (const id of ['mirror', 'charter', 'hold', 'firstlight_p', 'storm_c']) for (const level of LEVELS) {
+    const b = rowBattle(ODDS_ROWS.find((r) => r.id === id), { level });
+    const r = b.card.risk;
+    const key = b.card.kind === 'hold' || b.card.kind === 'storm' ? b.card.kind : b.card.sys;
+    assert.equal(r.lost, (PATIENCE_LOSS[key] || PATIENCE_LOSS['*'])[level], `${id} ${level}`);
+    assert.equal(r.level, r.lost >= 7 ? 'high' : r.lost >= 4 ? 'medium' : 'low', `${id} ${level}`);
+    const line = b.card.lines.cons.find((l) => l.id === 'risk');
+    if (r.level === 'low') assert.ok(!line, `${id} ${level}: no risk line when low`);
+    else assert.match(cardLine(line), new RegExp(`Lost in about ${r.lost} of 10 battles like this`), `${id} ${level}`);
+  }
+  // a battle no row measured reads its level's pool
+  const s = fixtureState2({ turn: 9, hold: ['cullet', 'plumb'], dark: ['gall', 'chalk'], patience: 100, bought: ['jackrigs', 'crane'] });
+  const q = buildBattle(s, { op: 'assault', sys: 'quill', patience: true });
+  if (q.card.risk) assert.equal(q.card.risk.lost, PATIENCE_LOSS['*'].standard);
+});

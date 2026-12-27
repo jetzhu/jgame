@@ -80,7 +80,7 @@ async function step(name, fn) {
     }
     results.push(['FAIL', name]);
     console.log(`  ✖ ${name}\n    ${e.message}`);
-    await shot(`fail-${name.replace(/\W+/g, '-')}`);
+    await shot(`fail-${name.replace(/\W+/g, '-').slice(0, 120)}`); // a long step name must stay a legal file name
   }
 }
 
@@ -1566,19 +1566,133 @@ async function wheelFits(what) {
   if (r.w > r.vw) throw new Error(`${what}: the wheel is wider than the screen`);
 }
 
-await step('chapter select (CHAPTER2.md 3.1, C4): without the debug switch Chapter 2 says Coming soon and stays shut; Chapter 1\'s menu is still one tap away', async () => {
+await step('chapter select (CHAPTER2.md 3.1, C8 release): with no debug switch at all the Chapter 2 card is open and loads its chunk only when pressed; Chapter 1\'s menu is still one tap away', async () => {
   await reopen('#debug');
   await waitFor('window.__rift && !document.getElementById("home").hidden', 10000, 'home page');
   await js('localStorage.removeItem("rift.campaign2.v1"); localStorage.removeItem("rift.campaign2.battle.v1")');
+  // a plain page load, as every player gets it: no #debug, no #debug&ch2
+  await reopen('');
+  await waitFor('!document.getElementById("home").hidden', 10000, 'home page');
+  if (await js('!!window.__rift || !!window.__riftStarmap')) throw new Error('debug hooks without #debug');
   await click('#btnCampaign');
   await waitFor(vis('campaign'), 3000, 'the Campaign screen');
-  if (!(await js(`document.getElementById('chap2').classList.contains('soon') && /Coming soon/.test(document.getElementById('chap2').textContent)`))) throw new Error('Chapter 2 is not Coming soon');
+  if (!(await js(`!document.getElementById('chap2').classList.contains('soon') && !/Coming soon/.test(document.getElementById('chap2').textContent) && document.getElementById('chap2').getAttribute('aria-disabled') !== 'true'`))) throw new Error('Chapter 2 still says Coming soon');
   if (!(await js(vis('cmpNew')))) throw new Error('Chapter 1\'s New campaign is not on the Campaign screen');
+  if (await js(`!!document.getElementById('c2menu') || performance.getEntriesByType('resource').some(e => /campaign2-/.test(e.name))`)) throw new Error('the Chapter 2 chunk loaded before the card was pressed');
   await click('#chap2');
-  await waitFor(`!document.getElementById('toast').hidden && /still being made/.test(document.getElementById('toast').textContent)`, 3000, 'the Coming soon toast');
-  if (await js(`!!document.getElementById('c2menu')`)) throw new Error('the Chapter 2 chunk loaded before its release');
-  if (await js(`[...document.scripts].some(s => /campaign2/.test(s.src)) || performance.getEntriesByType('resource').some(e => /campaign2-/.test(e.name))`)) throw new Error('the Chapter 2 chunk was downloaded');
+  await waitFor(vis('c2menu'), 8000, 'the Chapter 2 menu (its chunk loaded)');
+  if (!(await js(`performance.getEntriesByType('resource').some(e => /campaign2-/.test(e.name))`))) throw new Error('the Chapter 2 menu opened without its lazy chunk');
+  await click('#c2mBack');
+  await waitFor(vis('campaign'), 3000, 'back on the Campaign screen');
 });
+
+/** C8 (CHAPTER2.md 11.6, decision 11): Chapter 2 played by touch from the home screen with no debug switch for the
+ *  chapter (plain #debug only lets the step read the state): the card, a fresh start with the recap and the picker, the
+ *  Proving skipped by touch, the wheel and a card, a battle launched and played a few seconds, Withdraw back to the
+ *  wheel, and Continue after a reload resumes the same turn. With legacy, a Chapter 1 record instead: the one-page recap
+ *  and Continue the story. */
+async function chapter2TouchRun(w, h, name, { legacy = false } = {}) {
+  await chrome.send('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 2, mobile: true, screenOrientation: w > h ? { type: 'landscapePrimary', angle: 90 } : { type: 'portraitPrimary', angle: 0 } });
+  await chrome.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
+  const C2 = 'window.__riftCampaign2';
+  const toWheel = async (what) => {
+    for (let i = 0; i < 16 && !(await js(`${vis('starmap2')} && !!${SM} && !!${SM}.L`)); i++) {
+      if (await js(vis('debrief'))) await tapEl('#dbfContinue');
+      else if (await js(vis('c2card'))) { if (await js(`!document.getElementById('c2cNext').hidden`)) await tapEl('#c2cNext'); else await tapEl('#c2cChoices button:not([disabled])'); }
+      await sleep(400);
+    }
+    await waitFor(`${vis('starmap2')} && ${SM} && ${SM}.L`, 10000, what);
+  };
+  try {
+    await reopen('#debug');
+    await waitFor('window.__rift && !document.getElementById("home").hidden', 10000, 'home page');
+    const c1 = { ending: 'closing', stance: 'pact', chime: false, relay: 'shut', wren: 'saved', favour: 1, reserves: 1, tech: { w: 0, a: 0 }, medal: 'gold', level: 'standard', seed: 7, source: 'played' };
+    await js(`(() => { localStorage.removeItem("rift.campaign2.v1"); localStorage.removeItem("rift.campaign2.battle.v1");
+      const p = JSON.parse(localStorage.getItem("rift.profile.v1") || "{}"); p.legacy = p.legacy || {};
+      ${legacy ? `p.legacy.c1 = ${JSON.stringify(c1)};` : 'delete p.legacy.c1;'} localStorage.setItem("rift.profile.v1", JSON.stringify(p)); })()`);
+    await reopen('#debug');
+    await waitFor('window.__rift && !document.getElementById("home").hidden', 10000, 'home page');
+    await tapEl('#btnCampaign');
+    await waitFor(vis('campaign'), 3000, 'the Campaign screen');
+    await tapEl('#chap2');
+    await waitFor(vis('c2menu'), 8000, 'the Chapter 2 menu');
+    await shot(`c2rel-${name}-menu`);
+    await tapEl('#c2mNew');
+    await waitFor(vis('c2recap'), 3000, 'the recap');
+    if (legacy) {
+      // the one-page record recap: its lines, Continue the story and "Start from a different history"
+      if (!(await js(`document.querySelectorAll('#c2rBody .c2recap-lines li').length >= 3 && ${vis('c2rOther')}`))) throw new Error('no record recap');
+      await shot(`c2rel-${name}-legacy`);
+      await tapEl('#c2rGo');
+    } else {
+      for (let i = 0; i < 3; i++) { await waitFor(vis('c2recap'), 3000, 'the recap'); await tapEl('#c2rGo'); }
+      await waitFor(`document.querySelector('[data-canon="watch"]')`, 3000, 'the canon picker');
+      await shot(`c2rel-${name}-picker`);
+      await tapEl('[data-canon="watch"]');
+    }
+    await waitFor(`document.querySelector('[data-level="standard"]')`, 3000, 'the level picker');
+    await tapEl('[data-level="standard"]');
+    await waitFor(vis('c2card'), 3000, 'the opening card');
+    const src = await js(`${C2}.state.legacy.source + ':' + ${C2}.state.legacy.ending`);
+    if (src !== (legacy ? 'played:closing' : 'chosen:watch')) throw new Error(`the chapter started from ${src}`);
+    await tapEl('#c2cNext');
+    // the Proving: its panel, then Skip by touch (the panel's chevron opens it on a phone)
+    await waitFor(`window.__rift.S.tut && ${U} && !document.getElementById('tutPanel').hidden`, 15000, 'the Proving');
+    if (await js(`(() => { const b = document.getElementById('tutSkipAll'); return !b || b.hidden || !b.getBoundingClientRect().width; })()`)) await tapEl('#tutChev');
+    await tapEl('#tutSkipAll');
+    await tapEl('#tutYes');
+    await toWheel('the wheel after the Proving');
+    await waitFor(`!document.querySelector('#starmap2 .sm-report').hidden`, 3000, 'the first report');
+    await wheelFits(`${name} turn 1`);
+    await shot(`c2rel-${name}-wheel`);
+    await tapEl('#starmap2 .sm-report .sm-orders');
+    await sleep(350);
+    // a card: a tap on a system with marks, then Brief, Begin
+    const sys = await js(`Object.keys(${SM}.v.cards)[0]`);
+    if (!sys) throw new Error('no system with marks on turn 1');
+    const p = await js(`${SM}.positions()[${JSON.stringify(sys)}]`);
+    await tap(p[0], p[1]);
+    await waitFor(`document.querySelector('#starmap2 .sm-card .sm-commit')`, 3000, 'the target card');
+    await sleep(350);
+    await wheelTargets(`${name} card`);
+    await shot(`c2rel-${name}-card`);
+    await tapEl('#starmap2 .sm-commit');
+    if (await js(`!!document.querySelector('#starmap2 .sm-confirm')`)) await tapEl('#starmap2 .sm-confirm .primary');
+    await waitFor(vis('briefing'), 5000, 'the briefing');
+    await tapEl('#brfBegin');
+    await waitFor(`${U} && window.__rift.S.cmpBattle && ${U}.shell.id === 2 && window.__rift.S.session.game.tick > 0`, 15000, 'the Chapter 2 battle');
+    // a few seconds of play: a tap selects the main building, and the battle runs
+    const t0 = await js('window.__rift.S.session.game.tick');
+    const hp = await js(`(() => { const ui = ${U}, e = ${hubJS}; ui.centerOn(e.x, e.y); return ui.toScreen(e.x, e.y); })()`);
+    await sleep(200);
+    await tap(hp[0], hp[1]);
+    await waitFor(`${U}.sel.length === 1`, 3000, 'a tap selects the main building');
+    await sleep(3000);
+    if ((await js('window.__rift.S.session.game.tick')) < t0 + 40) throw new Error('the battle did not run');
+    await shot(`c2rel-${name}-battle`);
+    // back to the wheel: Withdraw from the pause menu, the debrief, the cards
+    await tapEl('#menuBtn');
+    await waitFor(vis('menu'), 3000, 'the pause menu');
+    await tapEl('#menuSurrender');
+    await toWheel('the wheel after the battle');
+    const turn = await js(`${C2}.state.turn`);
+    // a reload: the home screen's Campaign, then Continue, resumes the same turn on the wheel
+    await reopen('#debug');
+    await waitFor('window.__rift && !document.getElementById("home").hidden', 10000, 'home page after the reload');
+    await tapEl('#btnCampaign');
+    await waitFor(`${vis('campaign')} && /Chapter 2/.test(document.getElementById('cmpContinue').textContent)`, 3000, 'Continue names Chapter 2');
+    await tapEl('#cmpContinue');
+    await waitFor(`${vis('starmap2')} && ${SM} && ${SM}.L && ${SM}.state.turn === ${turn}`, 10000, `turn ${turn} on the wheel after the reload`);
+    await wheelFits(`${name} after the reload`);
+  } finally {
+    await chrome.send('Emulation.setTouchEmulationEnabled', { enabled: false });
+    await chrome.send('Emulation.clearDeviceMetricsOverride');
+  }
+}
+await step('touch: Chapter 2 released, from the home screen card on a phone held upright (C8, 390x844): a fresh start with the recap and the picker, the Proving skipped, the wheel, a card, a battle played a few seconds, Withdraw back to the wheel, Continue after a reload', () => chapter2TouchRun(390, 844, 'phoneP'));
+await step('touch: Chapter 2 released on a phone held sideways (C8, 844x390): the same steps', () => chapter2TouchRun(844, 390, 'phoneL'));
+await step('touch: Chapter 2 released on an iPad held upright (C8, 1024x1366): the same steps', () => chapter2TouchRun(1024, 1366, 'padP'));
+await step('touch: Chapter 2 released on an iPad from a Chapter 1 record (C8, 1366x1024): the one-page recap, Continue the story, then the same steps', () => chapter2TouchRun(1366, 1024, 'padL-legacy', { legacy: true }));
 
 await step('touch: Chapter 2 on a phone 360 px (CHAPTER2.md 11.5, #debug&ch2): chapter select, the recap and the canon picker, the Proving cast by touch, the first report on the wheel; on a later turn the Workshop sheet and Patience\'s toggle; labels and tap targets inside 360 px', async () => {
   await provingRun(true, {

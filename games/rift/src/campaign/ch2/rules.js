@@ -38,7 +38,10 @@ export const RULES = {
   plumbDeadline: 6, act1End: 6, act3From: 8, act2End: 11, patienceBy: 8,
   workshopFrom: 2, requestsFrom: 3, columnFrom: 5, detachFrom: DETACH_FROM, reconFrom: 8, reconReach: 2, detachMove: 2,
   trustMin: -1, trustMax: 2, compactTrust: 2, pactFacetTrust: 1, compactDraw: 3,
-  breaking: { mutiny: 3, charter: 4 }, measureDraw: 3,
+  // the proof the Breaking needs on each road (2.5, 12.2 #19). The Charter road's gate is per level (C8, 12.3 #39):
+  // proof 4 on Easy, 3 on Standard and Hard, where its own policy (charter_breaking) lost battles and the darks they
+  // carried and ended at the Well with proof 3 (8.2: the Breaking reached about as often on each road)
+  breaking: { mutiny: 3, charter: { easy: 4, standard: 3, hard: 3 } }, measureDraw: 3,
   patience: { dock: KIT.patienceDock, back: 50, repair: 25, refitAt: [2, 4], refitCost: 1, refitStep: 25, minHull: 50 },
   requests: { max: 2, window: 3 },
   medal: { gold: 13, silver: 16, silverDefeats: 2 },
@@ -78,6 +81,12 @@ const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 const seen = (s, beat) => s.seen.beats.includes(beat);
 const see = (s, beat) => { if (!seen(s, beat)) s.seen.beats.push(beat); };
 const DL = (s) => DIFFICULTY[levelOf(s)];
+/** The proof the Breaking needs on a road ('charter' | 'mutiny'; the road the state is on when omitted), at the
+ *  state's level (RULES.breaking: the Charter road's gate is per level, C8). */
+export function breakingNeed(state, road = state.board === 'charter' ? 'charter' : 'mutiny') {
+  const n = RULES.breaking[road];
+  return typeof n === 'object' ? n[levelOf(state)] : n;
+}
 
 // ---------------------------------------------------------------- a new campaign
 
@@ -691,7 +700,7 @@ export function hearingView(state) {
   return {
     swear: hearingBlocked(state, 'swear'), plead: hearingBlocked(state, 'plead'), refuse: null,
     favour: state.favour, compact: hasCompact(state), proof: state.proof, pleadCost: 2,
-    breaking: { charter: RULES.breaking.charter, mutiny: RULES.breaking.mutiny },
+    breaking: { charter: breakingNeed(state, 'charter'), mutiny: breakingNeed(state, 'mutiny') },
     militia: !hasCompact(state),
   };
 }
@@ -1451,7 +1460,7 @@ function enemyFields(state, id) {
 /** The endings the decision offers (2.5). */
 export function endings(state) {
   const out = ['well'];
-  if (state.proof >= (state.board === 'charter' ? RULES.breaking.charter : RULES.breaking.mutiny)) out.push('breaking');
+  if (state.proof >= breakingNeed(state)) out.push('breaking');
   if (state.voices.burl.compact && state.voices.orune.compact && state.draw.level <= RULES.measureDraw && state.flags.finale === 'storm') out.push('measure');
   return out;
 }
@@ -1459,11 +1468,11 @@ export function endings(state) {
 /** The Endings sheet (10.1): each ending's gates with the numbers behind them, and the Draw's projection. */
 export function endingsSheet(state) {
   const road = state.board === 'board' ? null : state.board;
-  const need = state.board === 'charter' ? RULES.breaking.charter : RULES.breaking.mutiny;
+  const need = breakingNeed(state);
   const proj = drawProjection(state);
   return {
     well: { open: true },
-    breaking: { open: state.proof >= need, proof: state.proof, need, needIfSworn: RULES.breaking.charter, road },
+    breaking: { open: state.proof >= need, proof: state.proof, need, needIfSworn: breakingNeed(state, 'charter'), road },
     measure: {
       open: state.voices.burl.compact && state.voices.orune.compact && state.draw.level <= RULES.measureDraw && state.board !== 'charter',
       root: state.voices.burl.compact, facet: state.voices.orune.compact, burlTrust: state.voices.burl.trust, oruneTrust: state.voices.orune.trust,

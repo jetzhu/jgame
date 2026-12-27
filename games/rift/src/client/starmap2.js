@@ -241,20 +241,26 @@ export function stepToward(layout, from, dx, dy) {
 export function enemySteps2(events = []) {
   const steps = [];
   events.forEach((e, j) => {
-    if (e.k === 'drawLevel') { steps.push({ j, text: T.fill(T.MAP_UI2.drawFlicker, { level: e.level }), sys: 'crown', flicker: true }); return; }
+    if (e.k === 'drawLevel') { steps.push({ j, text: T.fill(T.MAP_UI2.drawFlicker, { level: e.level }), sys: 'crown', flicker: true, burst: BURST.draw }); return; }
     if (e.k === 'strike') {
       const W = T.MAP_UI2.strikeSteps;
       const text = T.fill(W[e.outcome] || W.cancelled, { src: SYSTEMS[e.src] ? SYSTEMS[e.src].name : e.src, tgt: SYSTEMS[e.tgt] ? SYSTEMS[e.tgt].name : e.tgt, gar: e.gar | 0 });
-      steps.push({ j, text, sys: e.tgt, flicker: false });
+      const live = e.outcome !== 'cancelled' && SYSTEMS[e.src];
+      steps.push({ j, text, sys: e.tgt, flicker: false, burst: e.outcome === 'fallen' ? BURST.lost : e.outcome === 'cancelled' ? BURST.quiet : BURST.held, from: live ? e.src : null, streak: live ? OWNER_COLOR2[e.power] || OWNER_COLOR2.T : null });
       return;
     }
     if (T.NO_RESULT2.includes(e.k)) return;
     const text = T.resultLine2(e);
     if (!text) return;
-    steps.push({ j, text, sys: e.tgt || e.sys || null, flicker: false });
+    steps.push({ j, text, sys: e.tgt || e.sys || null, flicker: false, burst: BURST_OF[e.k] || BURST.quiet });
   });
   return steps;
 }
+/** The burst ring of an enemy-phase step (10.1, C8; Chapter 1's drawEffects): red for a loss, green for a hold, grey
+ *  otherwise, gold for a Draw level. Plain strokes each frame: no gradient, filter or shadow. */
+const BURST = { lost: [255, 90, 79], held: [111, 220, 122], quiet: [200, 208, 216], draw: [255, 230, 140] };
+const BURST_OF = { cut: BURST.quiet, uncut: BURST.held, detachBack: BURST.quiet, plumbFallen: BURST.lost, requestFailed: BURST.lost };
+const rgbaOf = (c, a) => `rgba(${c[0]},${c[1]},${c[2]},${a.toFixed(3)})`;
 
 /**
  * The state as the wheel draws it during the enemy phase (10.1, as Chapter 1's displayState): every event after index
@@ -371,7 +377,7 @@ export class StarMap2 {
     window.removeEventListener('resize', this.onResize);
     if (this.ro) this.ro.disconnect();
     this.root.innerHTML = '';
-    this.root.classList.remove('starmap', 'sm2', 'sm-narrow', 'sm-sheet', 'sm-side');
+    this.root.classList.remove('starmap', 'sm2', 'sm-narrow', 'sm-sheet', 'sm-side', 'sm-tall');
     if (typeof window !== 'undefined' && window.__riftStarmap === this) delete window.__riftStarmap;
   }
 
@@ -603,7 +609,8 @@ export class StarMap2 {
     else body = body.replace('<!--x-->', x);
     if (this.ask) foot = `<div class="sm-confirm"><p>${esc(this.ask.text)}</p><div class="row"><button class="tb" data-act="no">${esc(T.CARD_UI2.no)}</button>`
       + `<button class="big primary" ${this.ask.brief ? 'data-act="brief" data-force="1"' : 'data-act="yes"'}>${esc(this.ask.brief ? T.CARD_UI2.yes : T.MAP_UI2.confirm)}</button></div></div>`;
-    el.innerHTML = `<div class="sm-cbody">${body}</div>${foot ? `<div class="sm-cfoot">${foot}</div>` : ''}`;
+    // c2wide: a target card, laid out in two columns on a tablet held upright (campaign2-css.js, C8)
+    el.innerHTML = `<div class="sm-cbody${sh.k === 'sys' && body.includes('sm-verdict') ? ' c2wide' : ''}">${body}</div>${foot ? `<div class="sm-cfoot">${foot}</div>` : ''}`;
     this.applyShift(); // the sheet's height may have changed (a toggle, a confirmation)
   }
 
@@ -747,10 +754,13 @@ export class StarMap2 {
 
   /** A phone, upright or on its side (the card is a sheet, not a column). */
   isNarrow() { return window.innerWidth < 760 || window.innerHeight < 500; }
+  /** A tablet held upright (C8 layout pass): the sheet goes under the wheel, which takes the full width. */
+  isTall() { return !this.isNarrow() && window.innerHeight > window.innerWidth * 1.1; }
 
   layout() {
     const narrow = this.isNarrow();
     this.root.classList.toggle('sm-narrow', narrow);
+    this.root.classList.toggle('sm-tall', this.isTall());
     this.root.classList.toggle('sm-sheet', narrow && !!this.sheet);
     const side = input.touchUI && narrow && window.innerHeight < 500 && window.innerWidth >= window.innerHeight * 1.5;
     this.root.classList.toggle('sm-side', side);
@@ -866,6 +876,36 @@ export class StarMap2 {
       g.strokeStyle = `rgba(255,120,90,${0.4 + 0.6 * p})`;
       g.lineWidth = 3;
       g.beginPath(); g.arc(x, y, this.L.r + 10 + 4 * p, 0, Math.PI * 2); g.stroke();
+    }
+    if (this.anim) this.drawBurst(g, now);
+  }
+
+  /** The current enemy-phase step's effect (10.1, C8, as Chapter 1's drawEffects): a strike's streak from its source
+   *  in the first half of the step, then a ring bursting from the system as the change lands (60 % of the step). */
+  drawBurst(g, now) {
+    const a = this.anim;
+    if (!a.t || a.shown === undefined) return;
+    const st = a.steps[a.shown];
+    if (!st || !st.sys || !this.L.pos[st.sys]) return;
+    const t = (now - a.t - a.shown * 1300) / 1300;
+    if (t < 0 || t > 1) return;
+    const [x1, y1] = this.L.pos[st.sys];
+    if (st.from && this.L.pos[st.from] && t < 0.6) {
+      const [x0, y0] = this.L.pos[st.from];
+      const k = Math.min(1, t / 0.55), k0 = Math.max(0, k - 0.3);
+      g.strokeStyle = st.streak;
+      g.lineWidth = 3;
+      g.beginPath(); g.moveTo(x0 + (x1 - x0) * k0, y0 + (y1 - y0) * k0); g.lineTo(x0 + (x1 - x0) * k, y0 + (y1 - y0) * k); g.stroke();
+      g.fillStyle = '#fff';
+      g.beginPath(); g.arc(x0 + (x1 - x0) * k, y0 + (y1 - y0) * k, 4, 0, Math.PI * 2); g.fill();
+    }
+    if (t >= 0.6 && st.burst) {
+      const k = Math.min(1, (t - 0.6) / 0.35);
+      g.strokeStyle = rgbaOf(st.burst, 1 - k);
+      g.lineWidth = 3;
+      g.beginPath(); g.arc(x1, y1, this.L.r + 4 + k * 26, 0, Math.PI * 2); g.stroke();
+      g.lineWidth = 1.5;
+      g.beginPath(); g.arc(x1, y1, this.L.r + 2 + k * 14, 0, Math.PI * 2); g.stroke();
     }
   }
 

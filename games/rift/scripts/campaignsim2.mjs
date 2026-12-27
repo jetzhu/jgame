@@ -32,6 +32,9 @@
 //   node scripts/campaignsim2.mjs smoke [--jobs 2]
 //      The 12-row smoke subset (SMOKE2, 8.3 item 8) played fresh and compared with LEVEL_DOC2: run it after any Deep Tier
 //      balance or computer change (about 300 games). Exits 1 when a row's band moved.
+//   node scripts/campaignsim2.mjs patience --cache odds.jsonl
+//      Patience's losses (hull 0 at the end) per battle and level from the odds cache at today's kit hashes, and the
+//      PATIENCE_LOSS entries for ch2/overrides.js (C8: the card's risk line states the measured loss chance).
 //   node scripts/campaignsim2.mjs fit --json odds.json [--levels ...]
 //      The strength refit (8.3 item 3): coordinate descent over STRENGTH and THREAT (FIT_TERMS) to put the formula's
 //      marks within one band of the measured bands on as many rows as possible. Prints the values to put in map.js.
@@ -48,8 +51,8 @@ import path from 'node:path';
 import { createGame, step } from '../src/sim/game.js';
 import { TYPES } from '../src/sim/data.js';
 import { taggedHp, goalState, eventTags } from '../src/sim/goal.js';
-import { SYSTEM_IDS, LINE, ENEMY_TAGS } from '../src/campaign/ch2/map.js';
-import { buildBattle, fixtureState2, clock, verdictOf } from '../src/campaign/ch2/setup.js';
+import { SYSTEM_IDS, LINE, ENEMY_TAGS, WORKSHOP_IDS } from '../src/campaign/ch2/map.js';
+import { buildBattle, fixtureState2, clock, verdictOf, tuneKey } from '../src/campaign/ch2/setup.js';
 import { STRENGTH, THREAT, TUNE2, DIFFICULTY } from '../src/campaign/ch2/map.js';
 import { OVERRIDES } from '../src/campaign/ch2/overrides.js';
 import { canonLegacy, CANON_IDS } from '../src/campaign/ch2/legacy.js';
@@ -257,7 +260,7 @@ export const LEVEL_DOC2 = {
   plumb1: { easy: [60, 'd', 1, '366ac8e9', 0], standard: [60, 'd', 1, '753eb7a6', 0], hard: [60, 'd', 1, 'bbf6fa04', 0] },
   gall_l: { easy: [60, 'd', 1, '35f0f4e2', 0], standard: [60, 'd', 1, 'f81278ea', 0], hard: [60, 'p', 1, '543ed2bc', 0] },
   gall2: { easy: [60, 'd', 1, '1f5176f2', 0], standard: [50, 'd', 1, '098a72dc', 0], hard: [50, 'p', 1, '108b564c', 0] },
-  chalk1: { easy: [60, 'd', 1, 'd7af834d', 0], standard: [0, 'd', 4, '5511d98d', 0], hard: [20, 'p', 4, '46991b34', 0] },
+  chalk1: { easy: [60, 'd', 1, 'd7af834d', 0], standard: [30, 'd', 2, 'c73825f7', 0], hard: [20, 'p', 4, '46991b34', 0] }, // standard: C8 (ai.prodUp 31 at support 1, override -2)
   chalk_chime: { easy: [60, 'd', 1, 'f56142da', 0], standard: [10, 'd', 2, '647a8e0f', 0], hard: [50, 'd', 2, 'ec0cf245', 0] },
   fathom_p: { easy: [60, 's', 2, 'f307d33a', 0], standard: [60, 's', 2, '8ad7e070', 0], hard: [54, 's', 2, '3ca5efd8', 0] },
   mirror_np: { easy: [50, 'd', 2, '7e8fc118', 0], standard: [10, 'd', 3, '9040ab46', 0], hard: [10, 'p', 3, 'f0a5fd41', 0] },
@@ -339,6 +342,42 @@ export const POLICIES2 = {
 };
 const BUY = ['jackrigs', 'crane', 'weapons', 'armor', 'slips', 'crews', 'barrels', 'fuses', 'anchors', 'burners', 'forward'];
 
+/**
+ * The policy's Workshop purchase (C8, 8.2's "no item chosen first by more than half of the runs"): a commander who reads
+ * the Helps line. With one item on offer it is bought (turn 2's Jackrigs: teaching, not a choice). With two or more, each
+ * is scored by what it does to the legal battles' cards (verdictOf with the item bought: marks first, then the strength
+ * it adds to yours and takes from theirs; the route's next target counts double), and the best is bought. Items that tie
+ * (Weapons and Armor add the same strength to every card) are a real choice: the run picks one, by a hash of its seed,
+ * canon, policy and turn, as a player would pick either.
+ */
+export function pickBuy(s, pol) {
+  const can = BUY.filter((it) => !buyBlocked(s, it));
+  if (can.length <= 1) return can[0] || null;
+  const tgt = pol.route.find((id) => s.sys[id].owner !== 'P') || (pol.more || []).find((id) => s.sys[id].owner !== 'P') || null;
+  const ops = legalOps(s).filter((o) => BATTLE_OPS.includes(o.op)).map((o) => ({ op: o.op, sys: o.sys }));
+  if (!ops.length) return can[0];
+  const before = ops.map((o) => { try { return verdictOf(s, o); } catch { return null; } });
+  const scores = new Map();
+  for (const it of can) {
+    let after;
+    try { after = applyFree(s, { a: 'buy', item: it }).state; } catch { continue; }
+    let score = 0;
+    ops.forEach((o, i) => {
+      if (!before[i]) return;
+      let v;
+      try { v = verdictOf(after, o); } catch { return; }
+      const d = 1000 * (before[i].marks - v.marks) + (v.you - before[i].you) + (before[i].them - v.them);
+      score += o.sys === tgt ? 2 * d : d;
+    });
+    scores.set(it, score);
+  }
+  if (!scores.size) return can[0];
+  const top = Math.max(...scores.values());
+  const tied = can.filter((it) => scores.get(it) === top);
+  const name = Object.keys(POLICIES2).find((k) => POLICIES2[k] === pol) || '';
+  return tied[parseInt(fnv(JSON.stringify([s.seed, s.legacy && s.legacy.ending, name, s.turn])), 16) % tied.length];
+}
+
 const finaleOp = (ops) => ops.find((o) => o.op === 'hold' || (o.op === 'assault' && o.sys === 'crown'));
 function finaleReady(s, pol) {
   if (pol.ending === 'measure') return s.voices.burl.compact && s.voices.orune.compact;
@@ -388,7 +427,7 @@ export function policyFree(state, pol) {
   const takeFirst = (pw) => pol.route.some((id) => s.sys[id].owner === pw && !(pol.wait && pol.wait[id] && !s.voices[pol.wait[id]].spoke)
     && ops0.some((o) => o.sys === id && o.op === 'assault'));
   for (const who of pol.compacts) if (!compactBlocked(s, who) && !takeFirst(who === 'burl' ? 'T' : 'L')) tryFree({ a: 'compact', who });
-  if (pol.buy !== false) for (const it of BUY) if (!buyBlocked(s, it)) { tryFree({ a: 'buy', item: it }); break; }
+  if (pol.buy !== false) { const it = pickBuy(s, pol); if (it) tryFree({ a: 'buy', item: it }); }
   if (s.patience.have && s.patience.hull < 50 && s.patience.dock === 0 && s.cores > 3) tryFree({ a: 'refit' });
   const tgt = pol.route.find((id) => s.sys[id].owner !== 'P');
   if (tgt && !reconBlocked(s, tgt)) tryFree({ a: 'recon', sys: tgt });
@@ -479,19 +518,22 @@ export function playCampaign2(name, seed, { canon = 'watch', level = 'standard',
   const pr = play(pv.setup, pv.card, { proving: true });
   s = finishProving(s, { won: !!pr.won }).state;
   let prev = [];
-  const firstBuy = []; // the first Workshop purchase (8.3: no first purchase in more than half of the runs)
+  const firstBuy = []; // the first Workshop purchase
+  // the first purchase made on a turn the Workshop showed two or more items (8.2, C8 decision 12.3 #40: no item chosen
+  // first by more than half of the runs; turn 2's Jackrigs alone is teaching, not a choice)
+  const firstChoice = [];
   while (s.turn <= turns && s.phase !== 'done') {
     const rep = reportFor(s, prev);
     s = { ...rep.state, phase: 'orders' };
     if (onTurn) onTurn(s, rep);
     const was = { done: s.workshop.done.slice(), up: { ...s.up } };
+    const shown = workshopShown(s);
     const t = policyTurn2(s, pol);
     s = t.state;
     if (onStep) onStep('orders', s, { op: t.op });
-    if (!firstBuy.length) {
-      const item = s.workshop.done.find((id) => !was.done.includes(id)) || (s.up.w > was.up.w ? 'weapons' : s.up.a > was.up.a ? 'armor' : null);
-      if (item) firstBuy.push(item);
-    }
+    const item = s.workshop.done.find((id) => !was.done.includes(id)) || (s.up.w > was.up.w ? 'weapons' : s.up.a > was.up.a ? 'armor' : null);
+    if (item && !firstBuy.length) firstBuy.push(item);
+    if (item && !firstChoice.length && shown.length >= 2) firstChoice.push(item);
     const entry = { turn: s.turn, op: t.op.op, sys: t.op.sys || null, why: t.why, beat: rep.beat };
     const L2 = launch(s, t.op);
     s = L2.state;
@@ -532,10 +574,17 @@ export function playCampaign2(name, seed, { canon = 'watch', level = 'standard',
       battles: s.record.battles, defeats: s.record.defeats, reliefs: s.record.reliefs, board: s.board, proof: s.proof, favour: s.favour,
       cores: s.cores, earned: s.record.earned | 0, draw: s.draw.level, compacts: [s.voices.burl.compact && 'burl', s.voices.orune.compact && 'orune'].filter(Boolean),
       workshop: s.workshop.done.slice(1), up: { ...s.up }, patience: s.patience.have ? s.patience.hull : null, medal: finished ? medal(s).medal : null,
-      own: SYSTEM_IDS.filter((id) => s.sys[id].owner === 'P'), firstBuy,
+      own: SYSTEM_IDS.filter((id) => s.sys[id].owner === 'P'), firstBuy, firstChoice,
     },
   };
 }
+
+/**
+ * The items the Workshop sheet offers this turn (10.4): shown by act, turn and prerequisite, not bought, not at the top
+ * of their track and not a level III still waiting for the Crane Hall and Act III (those are locked rows). An item the
+ * commander cannot afford yet, or cannot buy this turn, is still shown.
+ */
+export const workshopShown = (s) => WORKSHOP_IDS.filter((id) => !['hidden', 'done', 'top', 'unknown', 'level3'].includes(buyBlocked(s, id)));
 
 /** A battle decider that plays the battle with the stand-in ('better': default, then patient). */
 export function playedDecider({ max = 35, profile = 'better', stand = 'full' } = {}) {
@@ -993,10 +1042,12 @@ export async function tuneLever({ key, level, rows, lever = 'bank', lo, hi, star
   // measured as it is (no TUNE2 entry), so the cache serves it
   let v = cur ?? start ?? def;
   const r0 = v === null || v === undefined;
-  if (r0) v = Math.round(rowBattle(ODDS_ROWS.find((x) => x.id === rows[0]), { level }).card.them.first / 600) * 600;
+  // (only `first` and `first2` start there; a computer or ally key with no value starts from the middle of lo..hi, C8:
+  // it started from the first attack's ticks, far outside the range)
+  if (r0) v = lever === 'first' || lever === 'first2' ? Math.round(rowBattle(ODDS_ROWS.find((x) => x.id === rows[0]), { level }).card.them.first / 600) * 600 : null;
   let r = await measure(r0 ? null : v);
   for (let i = 0; i < steps && r.dir !== 0; i++) {
-    if (r.dir === -1) { if (weaker < 0) b = v; else a = v; } else { if (weaker < 0) a = v; else b = v; }
+    if (v !== null && v !== undefined) { if (r.dir === -1) { if (weaker < 0) b = v; else a = v; } else { if (weaker < 0) a = v; else b = v; } }
     const nv = lever === 'bank' || pctLever ? Math.round((a + b) / 10) * 5 : aiKey || allyKey ? Math.round((a + b) / 2) : Math.round((a + b) / 1200) * 600;
     if (nv === v) break;
     v = nv;
@@ -1023,7 +1074,7 @@ function campaignLine(c, verbose) {
   const f = c.final;
   let line = `${c.policy.padEnd(17)} ${c.canon.padEnd(8)} seed ${c.seed}: ${c.finished ? `${c.ending} in ${c.turns}` : `unfinished after ${c.turns}`};`
     + ` ${f.battles} battles, ${f.defeats} lost; road ${f.board}, proof ${f.proof}, draw ${f.draw}, cores ${f.cores} (earned ${f.earned}), compacts ${f.compacts.join('+') || '-'},`
-    + ` workshop ${f.workshop.join('+') || '-'} w${f.up.w}a${f.up.a} (first ${f.firstBuy[0] || '-'}), medal ${f.medal || '-'}`;
+    + ` workshop ${f.workshop.join('+') || '-'} w${f.up.w}a${f.up.a} (first ${f.firstBuy[0] || '-'}, choice ${f.firstChoice[0] || '-'}), medal ${f.medal || '-'}`;
   const fin = c.log.find((e) => e.unseen);
   if (fin) line += `; unseen at the finale ${fin.unseen.length}${fin.unseen.length ? ` (${fin.unseen.join(',')})` : ''}, leftover ${fin.leftover.length}`;
   if (verbose) for (const e of c.log) line += `\n    T${e.turn} ${e.lost ? `lost ${e.lost} to ${e.power}` : `${e.op} ${e.sys || ''}${e.kind ? ` (${e.kind}, marks ${e.marks}, new ${e.new || '-'}) ${e.won ? 'won' : 'lost'}${e.patience != null ? ` patience ${e.patience}` : ''}` : ''} ${e.why}`}`;
@@ -1052,12 +1103,50 @@ async function mainPolicy(argv) {
     const avg = (f, l) => (l.length ? (l.reduce((n, c) => n + f(c), 0) / l.length).toFixed(1) : '-');
     console.log(`${name}: finished ${fin.length} of ${cs.length}; turns avg ${avg((c) => c.turns, fin)}; battles avg ${avg((c) => c.final.battles, cs)}, lost avg ${avg((c) => c.final.defeats, cs)}; cores earned avg ${avg((c) => c.final.earned, cs)}; endings ${fin.map((c) => c.ending).join(',') || '-'}`);
   }
-  const first = {};
-  for (const c of out) { const k = c.final.firstBuy[0] || '-'; first[k] = (first[k] || 0) + 1; }
-  console.log(`first Workshop purchase: ${Object.entries(first).sort((a, b) => b[1] - a[1]).map(([k, n]) => `${k} ${n}`).join(', ')} (of ${out.length}; 8.3: none above half)`);
+  const tallyOf = (f) => { const m = {}; for (const c of out) { const k = f(c) || '-'; m[k] = (m[k] || 0) + 1; } return Object.entries(m).sort((a, b) => b[1] - a[1]); };
+  console.log(`first Workshop purchase: ${tallyOf((c) => c.final.firstBuy[0]).map(([k, n]) => `${k} ${n}`).join(', ')} (of ${out.length})`);
+  const choice = tallyOf((c) => c.final.firstChoice[0]);
+  const top = choice.filter(([k]) => k !== '-')[0];
+  console.log(`first Workshop choice (two or more items shown): ${choice.map(([k, n]) => `${k} ${n}`).join(', ')} (of ${out.length}; 8.2: none above half${top ? `: ${top[1] * 2 > out.length ? 'MISSED' : 'met'}` : ''})`);
   console.log(`${Math.round((performance.now() - t0) / 1000)} s`);
   const json = opt('json', null);
   if (json) { writeFileSync(json, JSON.stringify(out)); console.log(`saved ${json}`); }
+}
+
+// ---- patience (C8, 12.3 #41: Patience's risk line states the loss chance the stand-in measured)
+
+/**
+ * Patience's measured losses (hull 0 at the end, won or lost) per battle key (setup.js tuneKey: the system, or the
+ * finale's kind) and level, pooled over every odds row that flies her, from an odds cache at today's kit hashes; `*` is
+ * each level's pool (the line of a battle no row measured). Returns { key: { level: [lost, n] } }.
+ */
+export function patienceLoss(have) {
+  const out = {};
+  const add = (k, level, lost, n) => { const e = ((out[k] ||= {})[level] ||= [0, 0]); e[0] += lost; e[1] += n; };
+  for (const row of ODDS_ROWS) {
+    if (!row.op.patience) continue;
+    for (const level of ['easy', 'standard', 'hard']) {
+      const b = rowBattle(row, { level });
+      if (b.card.you.patience === null) continue;
+      const key = `${row.id}@${level}#${kitHash2(b.setup)}@${STAND_OF[level]}`;
+      const gs = [...have.values()].filter((r) => r.key === key && r.patience !== null && r.patience !== undefined);
+      if (!gs.length) continue;
+      const lost = gs.filter((r) => r.patience === 0).length;
+      add(tuneKey(b.card.kind, row.op.sys), level, lost, gs.length);
+      add('*', level, lost, gs.length);
+    }
+  }
+  return out;
+}
+async function mainPatience(argv) {
+  const { opt } = args(argv);
+  const have = readCache(opt('cache', null));
+  const t = patienceLoss(have);
+  const tens = ([l, n]) => Math.round((10 * l) / n);
+  for (const [k, by] of Object.entries(t)) console.log(`${k.padEnd(11)} ${['easy', 'standard', 'hard'].map((L) => (by[L] ? `${L} ${by[L][0]}/${by[L][1]}` : `${L} -`).padEnd(18)).join(' ')}`);
+  console.log('\nexport const PATIENCE_LOSS = {');
+  for (const [k, by] of Object.entries(t)) console.log(`  ${k === '*' ? "'*'" : k}: { ${Object.entries(by).map(([L, e]) => `${L}: ${tens(e)}`).join(', ')} },`);
+  console.log('};');
 }
 
 function usage() {
@@ -1065,6 +1154,7 @@ function usage() {
     + '       node scripts/campaignsim2.mjs fit --json odds.json [--levels ...] [--sweeps 4]\n'
     + '       node scripts/campaignsim2.mjs tune --key <system|kind> --level L [--rows a,b] [--lever bank|first|first2|cut|towerCut|ai.<key>|ally.<key>] [--support n] [--lo n --hi n] [--set k:l:f:v] [--cache f] [--jobs 2]\n'
     + '       node scripts/campaignsim2.mjs smoke [--jobs 2]\n'
+    + '       node scripts/campaignsim2.mjs patience --cache f\n'
     + '       node scripts/campaignsim2.mjs battles [--rows a,b] [--levels easy,standard,hard] [--seeds 1,2] [--profile default|patient|siege] [--jobs 2]\n'
     + '       node scripts/campaignsim2.mjs policy <name,...|all> [--canon watch,well,closing] [--seeds 1] [--level standard] [--forced] [--jobs 2] [-v]');
   process.exit(1);
@@ -1074,7 +1164,7 @@ if (!isMainThread && workerData && workerData.cs2) {
   parentPort.on('message', (t) => parentPort.postMessage(work(workerData, t)));
 } else if (isMainThread && process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   const argv = process.argv.slice(2);
-  const cmd = { battles: mainBattles, policy: mainPolicy, odds: mainOdds, fit: mainFit, tune: mainTune, smoke: mainSmoke }[argv[0]];
+  const cmd = { battles: mainBattles, policy: mainPolicy, odds: mainOdds, fit: mainFit, tune: mainTune, smoke: mainSmoke, patience: mainPatience }[argv[0]];
   if (!cmd) usage();
   cmd(argv);
 }

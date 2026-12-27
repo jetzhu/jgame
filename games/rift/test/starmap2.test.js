@@ -515,3 +515,21 @@ test('C6: the Workshop\'s Helps line: the largest change first, with its size, a
   const real = R.workshopRows(s);
   for (const r of real) for (let i = 1; i < r.helps.length; i++) assert.ok(r.helps[i - 1].gain + r.helps[i - 1].drop >= r.helps[i].gain + r.helps[i].drop, r.id);
 });
+
+test('C8: each enemy-phase step carries its burst (red when a strike takes a system, green when it is held, gold on a Draw level) and a live strike its streak from the source', () => {
+  const steps = enemySteps2([
+    { step: 2, k: 'strike', power: 'T', src: 'gall', tgt: 'cullet', S: 2, outcome: 'fallen' },
+    { step: 2, k: 'strike', power: 'L', src: 'chalk', tgt: 'plumb', S: 1, outcome: 'held', gar: 2 },
+    { step: 2, k: 'strike', power: 'L', src: 'chalk', tgt: 'plumb', S: 1, outcome: 'cancelled' },
+    { step: 3, k: 'drawLevel', level: 2 },
+  ]);
+  assert.equal(steps.length, 4);
+  const [fall, held, off, draw] = steps;
+  assert.ok(fall.burst[0] > 200 && fall.burst[1] < 120, 'red');
+  assert.ok(held.burst[1] > 200 && held.burst[0] < 150, 'green');
+  assert.equal(fall.from, 'gall');
+  assert.equal(held.from, 'chalk');
+  assert.equal(off.from, null, 'a cancelled strike has no streak');
+  assert.ok(draw.flicker && draw.burst, 'the Draw level bursts at the Crown');
+  for (const s of steps) assert.ok(Array.isArray(s.burst) && s.burst.length === 3);
+});

@@ -52,17 +52,18 @@ export const THEMES = {
     scree: [150, 112, 82],
   },
   // The Blind Crown (Chapter 2's `crown` map): the basalt look of `duel` in black glass with a gold rim, and deep flux
-  // (violet, glowing) where the volcanic map has lava. The `lava*`, `ledge`, `*Glow` and `heat` keys recolour the
-  // liquid ramp (defaults: the lava of `duel`).
+  // (glowing green, the flux of every vent and extractor) where the volcanic map has lava. The `lava*`, `ledge`, `*Glow`
+  // and `heat` keys recolour the liquid ramp (defaults: the lava of `duel`). C8: the pools and seams were violet, which
+  // the play review read as Lumen glass; flux is green everywhere else, so it is green here too.
   crown: {
     kind: 0, name: 'crown',
-    ground: [44, 40, 48], ground2: [64, 60, 62], rock: [30, 28, 34], rockTop: [58, 54, 60], water: [120, 70, 220], water2: [200, 170, 255], lava: true,
+    ground: [44, 40, 48], ground2: [64, 60, 62], rock: [30, 28, 34], rockTop: [58, 54, 60], water: [61, 187, 90], water2: [200, 255, 176], lava: true,
     g: { base: [42, 40, 46], alt: [60, 57, 63], alt2: [54, 46, 44], alt3: [74, 64, 46] },
     top: [40, 37, 45], top2: [54, 49, 50], wall: [28, 26, 32], wall2: [40, 36, 44], wall3: [22, 20, 26], rim: [204, 168, 90],
-    shallow: [120, 70, 220], deep: [220, 196, 255], bank: [24, 18, 34], foam: [190, 150, 255],
+    shallow: [61, 187, 90], deep: [200, 255, 176], bank: [16, 26, 20], foam: [150, 240, 150],
     scree: [58, 54, 62],
-    lavaRamp: [[28, 20, 44], [86, 38, 150], [168, 108, 240], [238, 218, 255]], ledge: [[36, 30, 46], [56, 48, 64]],
-    seamGlow: [206, 160, 255], crackGlow: [70, 40, 130], shoreGlow: [60, 34, 120], heat: [190, 140, 255],
+    lavaRamp: [[14, 28, 20], [26, 104, 52], [70, 200, 96], [210, 255, 190]], ledge: [[30, 38, 34], [46, 58, 50]],
+    seamGlow: [150, 245, 160], crackGlow: [32, 100, 54], shoreGlow: [26, 86, 46], heat: [150, 240, 160],
     rimGold: [214, 172, 84], seamGold: [150, 118, 58], // a gold lip on every plateau edge, gold between the columns
   },
 };

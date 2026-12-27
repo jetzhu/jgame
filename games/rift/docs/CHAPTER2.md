@@ -259,10 +259,11 @@ The decision comes after the finale, as in Chapter 1:
 | Ending | Needs | What happens | Closing card (at most 40 words) |
 |---|---|---|---|
 | **The Deep Well** | Always offered | The Sink runs in full. The Reach is warm for a century. The deep broods starve, and the First Facet goes dark | *The Reach stayed warm for a hundred winters. Under the far side, the deep went cold, and nobody went down to look.* |
-| **The Breaking** | Proof 3 or more on the Mutiny road; **proof 4 or more on the Charter road** (shown on the Hearing card) | You break the Sink. The Board falls in a review. The Reach dims, or keeps dimming after The Closing | *The Sink came down in one long night. The Board came down in a longer year. The Reach learned to be cold.* |
+| **The Breaking** | Proof 3 or more on the Mutiny road; **on the Charter road proof 4 on Easy, 3 on Standard and Hard** (C8, 12.3 #39; shown on the Hearing card) | You break the Sink. The Board falls in a review. The Reach dims, or keeps dimming after The Closing | *The Sink came down in one long night. The Board came down in a longer year. The Reach learned to be cold.* |
 | **The Measure** | Both Compacts, Draw 3 or less, and Storm the Crown won | The Sink is turned down to a measured draw, shared by three peoples | *Three peoples shared one well and argued about it every year. That was the peace.* |
 
-- **The Breaking on the Charter road** is possible, but it is a betrayal, so it needs airtight evidence (proof 4). The
+- **The Breaking on the Charter road** is possible, but it is a betrayal, so it needs airtight evidence (proof 4 on Easy;
+  3 on Standard and Hard since C8, where proof 4 came too late for the road's own policy, 12.3 #39). The
   Mutiny road earns an extra proof at Charter Slips (the Board's own files, 5.12). Brask: "You held it for fourteen
   minutes just to break it yourself?" Varga: "Somebody had to hold the door while I found the switch."
 - **The Deep Well after a Compact** is a broken word, and the game says so. The ending panel changes (9.2): Burl:
@@ -705,7 +706,8 @@ until that people's capital is assaulted. The first offer is that turn's teachin
   - Board systems become a corridor and count as support.
   - The Charter Guard is your ally at the finale: Forge, Normal, with one Dockbarge.
   - The finale is The Last Draw.
-  - The button says what it costs later: "The Breaking will need proof 4 (you have 2)."
+  - The button says what it costs later: "The Breaking will need proof 4 (you have 2)." (the level's number since C8:
+    4 on Easy, 3 on Standard and Hard)
 - **Refuse, or hold any Compact:** the **Mutiny**.
   - Favour is set to 0. Board shipments and dispatches stop, but the Reserves you hold stay.
   - Board systems become assault targets.
@@ -753,8 +755,11 @@ and each one appears only in the act it belongs to.
 **The card:**
 - "+ *Patience* (75 %): mends your machines, Broadside (E)."
 - "− If she falls: 2 turns in dock, favour −1."
-- **Risk line** (Low, Medium or High), from the anti-air weapons in the enemy kit and its Deep Tier anti-air: "Risk to
-  *Patience*: High (2 Jackrigs, 3 Gun Turrets)."
+- **Risk line** (Low, Medium or High) with the loss chance the stand-in measured (C8, 12.3 #41): "Patience risk:
+  medium. Lost in about 6 of 10 battles like this." The number is `PATIENCE_LOSS` (`ch2/overrides.js`, per battle and
+  level, from `campaignsim2 patience`), and the level follows it (0-3 low, 4-6 medium, 7-10 high). It was first read
+  from the enemy kit's anti-air ("High (2 Jackrigs, 3 Gun Turrets)"), but that count did not predict her losses
+  (`BALANCE.md` 27: "low" lost her 85 % of the time on Hard).
 
 **Strength:** 700 × hull, to be fitted (8.3).
 
@@ -917,7 +922,8 @@ Zero" (9.3).
 | Effect | Favour +1, +2 cores | Favour −1, proof +1 |
 | Mott | Goes quiet | Stays: Plumb shows exact strength everywhere |
 
-**Proof** runs from 0 to 5. It gates The Breaking at 3 on the Mutiny road and at 4 on the Charter road. Its sources:
+**Proof** runs from 0 to 5. It gates The Breaking at 3 on the Mutiny road and on the Charter road at 4 on Easy and 3 on Standard and Hard (C8,
+12.3 #39; it was 4 on every level). Its sources:
 - Relay Six shut in Chapter 1;
 - the Ledger kept;
 - each relay darked (not one that was lit first);
@@ -1196,15 +1202,27 @@ Targets are wins of 6 for the better stand-in profile, at the expected support.
 | Finale by doors (1 / 2 / 3) | ≥ 3.5 / ≥ 5 / ≥ 5.4 (9 of 10; was 6, C7 review fixes) | 1-2 / 2-4.5 / ≥ 4 | ≤ 1 / 1-3 / 2-4 |
 | Defences (S = 1 / 2 / 3, Garrison 1) | ≥ 5 | ≥ 4 / ≥ 3 / ≥ 2 | ≥ 3 / ≥ 2 / ≥ 1 |
 | No orders given (`odds --passive`, C7 review fixes) | no finale won | nothing won | nothing won |
-| Whole campaign (`policy`) | 6 of 6 for every policy | 6 of 6 for every policy | Charter, Measure and Breaking finish in 13-22 turns |
+| Whole campaign (`policy`) | 6 of 6 for every policy | 6 of 6 for every policy | Charter, Measure and Breaking finish (measured: 10-11 turns; C8, 12.3 #42) |
 
 **Measured promises to verify** (the Chapter 2 version of CAM 9.3):
 - Each relay you hold next to the Crown moves the finale by about one band.
 - *Patience* at 75 % or more moves a battle by about one band.
 - A careful player reaches trust 2 with both voices by turn 10. Target: about one player in four on Standard reaches The
   Measure, **from every canon start** (`campaign2-reach`).
-- The Breaking is reached about as often on each road by its own policy (the Charter-road proof 4 gate is the lever).
-- No first Workshop purchase is chosen by more than half of the `policy` runs (note 31).
+- The Breaking is reached about as often on each road by its own policy. The lever was the Charter road's proof gate:
+  since C8 it is proof 4 on Easy and 3 on Standard and Hard (`RULES.breaking.charter`, `breakingNeed`; 12.3 #39), so
+  `charter_breaking` reaches the Breaking on every level, played and forced.
+- No first Workshop choice is made by more than half of the `policy` runs (note 31), counted from the first turn on
+  which the Workshop shows two or more items (C8, 12.3 #40): on turn 2 it shows Jackrigs alone, by the teaching order
+  (6.4), so a turn-2 purchase is teaching, not a choice. `policy` prints both the first purchase and the first choice;
+  the policies buy through a Helps-reading buyer (the item whose Helps line moves their next target most).
+- **Hard's campaign length** was planned at 13-22 turns; it measures 10-11 (charter 11, measure 10, breaking 11), and
+  that is accepted (C8, 12.3 #42). Act III and the finale open at the end of turn 8 (#36 (b)), and a player who meets
+  an ending's gate takes the finale; a longer Hard campaign would need a later Act III, which moves the teaching
+  order's turns on every level for no gain in play.
+- **Easy forgives** (C8, 12.3 #43): two Easy battles a commander who gives no orders can win (the Hungry Walk, where
+  your squad and Burl's brood beat the purge, and Brine Ladder with the Detachment joining) are accepted; the
+  `--passive` gate still holds every finale and every Standard and Hard battle.
 
 ### 8.3 Tuning plan
 
@@ -1269,7 +1287,7 @@ Targets are wins of 6 for the better stand-in profile, at the expected support.
 9. **Where results go:** this document's 8.4, `test/campaign2-setup.test.js` (`RECORDED`, the P0 cards on
    Standard) and `campaignsim2.mjs` `LEVEL_DOC2` (checked by `campaign2-setup`); every pass in `BALANCE.md` 25.
 
-### 8.4 Recorded results (C7, 2026-12-26; review fixes)
+### 8.4 Recorded results (C7, 2026-12-26; review fixes; C8)
 
 Five passes in C7 and four in its review fixes (`BALANCE.md` 25 and 26; the CAM 9.3 rule applies: change these
 numbers only with a `campaignsim2` run and record it here, in `BALANCE.md` and in the tests). The levers (`ch2/map.js`):
@@ -1280,13 +1298,14 @@ Easy's cut 40, Hard's Elite seats on the Hard computer (`DIFFICULTY.hard.hardFro
 allies' computer), `escort` (the Hungry Walk's squad at the brood, `BATTLES.walk.escort` by default) and `s` (an entry
 per door you hold, or per strike strength `S1`-`S3` in a defence, laid over the row). The card's terms were refitted
 (`campaignsim2 fit`; `STRENGTH`, `THREAT`, with the enemy roster's research at 50 a key, shown as its own Why? row)
-and 14 battles carry measured overrides (`ch2/overrides.js`: a delta on the formula, keyed without the card's
+and 15 battles carry measured overrides (14 from C7, Chalk Sound at one relay on Standard from C8; `ch2/overrides.js`: a delta on the formula, keyed without the card's
 toggles, so flipping *Patience* or a Reserve moves the verdict only by the formula's own term).
 
 - **Marks within one band of the stand-in: 135 of 135 rows (100 %); the same band 108 (80 %); the finales' rows in
   the same band 24 of 24.** The card reads easier than the stand-in found on 7 rows, harder on 20.
 - **8.2's targets:** Easy 33 of 33 target rows (with Easy's own rows: Mirror Flats and the late battles without
-  *Patience*), Standard 24 of 28, Hard 28 of 28 (the misses and why in `BALANCE.md` 26).
+  *Patience*), Standard 25 of 28 (24 at C7; C8 moved Chalk Sound at one relay onto its target with the computer's
+  production share, 12.3 #44), Hard 28 of 28 (the misses and why in `BALANCE.md` 26 and 27).
 - **Finales** (one / two / three doors): The Last Draw Easy 5.4 / 5.4 / 5.4, Standard 1.8 / 4.2 / 6.0, Hard 0.0 / 3.0 /
   3.6; Storm the Crown Easy 6.0 / 6.0 / 6.0, Standard 1.8 / 3.0 / 6.0, Hard 0.0 / 1.8 / 3.6. Each door helps.
 - **A commander who gives no orders** wins no finale on any level and nothing on Standard or Hard; on Easy the Hungry
@@ -1321,7 +1340,7 @@ Best of the stand-in's profiles in wins of 6 (`d` default, `p` patient, `s` sieg
 | plumb1 | plumb | 6.0 d, m1 | 6.0 d, m1 | 6.0 d, m1 | 0 / 0 / 0 |
 | gall_l | - | 6.0 d, m1 | 6.0 d, m1 | 6.0 p, m1 | 0 / 0 / 0 |
 | gall2 | relay2 | 6.0 d, m1 | 5.0 d, m1 | 5.0 p, m1 | 0 / 0 / 0 |
-| chalk1 | relay1 | 6.0 d, m1 | 0.0 d, m4 (!) | 2.0 p, m4 | 0 / 0 / 0 |
+| chalk1 | relay1 | 6.0 d, m1 | 3.0 d, m2o (C8: `ai.prodUp` 31; was 0.0, m4) | 2.0 p, m4 | 0 / 0 / 0 |
 | chalk_chime | - | 6.0 d, m1 | 1.0 d, m2 | 5.0 d, m2 | 0 / 0 / 0 |
 | fathom_p | - | 6.0 s, m2 | 6.0 s, m2 | 5.4 s, m2 | 0 / 0 / 0 |
 | mirror_np | line (Easy) | 5.0 d, m2 | 1.0 d, m3 | 1.0 p, m3 | 0 / 0 / 0 |
@@ -1615,7 +1634,7 @@ engineering review's.
 | **C5** | The `crown` map (passing `maps.test`), start tables for the 8-player maps, the Governor's art, four portraits; `npm run shots` scenes (**done 2026-12-26**) | M (0.1-0.15) | Any time after C1 |
 | **C6** | P1: the Detachment and requests (rules, setup, UI), after a phone review of C4 (**done 2026-12-26**) | S-M (0.05-0.1) | After C4 |
 | **C7** | campaignsim2, the strength refit (with roster terms), 3 tuning passes. Deep Tier numbers frozen first. **Built 2026-12-26** (4 passes and a completeness pass, 8.4) | M (0.15 engineering + 15-25 h of host time) | After C2, C5 and C6 |
-| **C8** | Phone e2e, polish, docs (`docs/CAMPAIGN2.md`, the README section, the `CLAUDE.md` lines) | S (0.05-0.1) | Last |
+| **C8** | Phone e2e, polish, docs (`docs/CAMPAIGN2.md`, the README section, the `CLAUDE.md` lines), the release | S (0.05-0.1) | Last; **built and released 2026-12-26** |
 | **Total** | | **About 1.6-1.9× Chapter 1** | |
 
 Ship it as one release after C7 passes. Until then, the chapter card can say "Coming soon".
@@ -2241,6 +2260,41 @@ Ship it as one release after C7 passes. Until then, the chapter card can say "Co
     four misses (no bank or cut moves them), charter_breaking ends at the Well on Standard and Hard (proof 4's gate),
     two Easy battles a passive commander can win (the Hungry Walk, Brine Ladder with the Detachment), Easy's Last Draw
     9 of 10 (8.2 now says so).
+- **C8 built (2026-12-26): polish, docs and the release.** Chapter 2 is open to every player: `release.js`
+  `CHAPTER2_OPEN` is true and the Chapter 2 card on the Campaign screen opens it (no "Coming soon"; the chunk still
+  loads only when the card is pressed, `client-split.test.js` asserts both). No file under `src/sim/` or `session.js`
+  and nothing in `data.js` changed (sim version `9e4bee86aeb5`); every Classic hash, the 26 Chapter 1 battles,
+  `campaignsim odds` and the Chapter 1 golden test are byte-identical to `5d7cb09`. The lead's twelve decisions:
+  - *Workshop promise* (12.3 #40): measured from the first turn with two or more items shown; the policies buy with a
+    Helps-reading buyer; 23 / 22 / 9 / 9 of 63 forced runs (armor, weapons, crane, none); tested in `campaign2-flow`.
+  - *The Charter road's Breaking* (12.3 #39): proof 4 on Easy, 3 on Standard and Hard (`RULES.breaking.charter`,
+    `breakingNeed`, read by the Hearing card, the Endings sheet and `endings()`); `charter_breaking` reaches the
+    Breaking played on every level (Easy 15, Standard 17, Hard 15 turns) and forced (9 of 9 on each). `campaign2-reach`
+    and `campaign2-teaching` needed no change and stay green.
+  - *Hard's length* (12.3 #42) and *Easy's passive wins* (#43): accepted; 8.2 rewritten.
+  - *Standard's misses* (12.3 #44, `BALANCE.md` 27): Chalk Sound at one relay moved to 3.0 of 6 with the computer's
+    production share (`TUNE2.chalk.standard.s[1].ai.prodUp` 31, marks by an override); Gall Barrow at one relay,
+    Hushwater and Amberdeep with *Patience* stay recorded. Standard 25 of 28.
+  - *Patience* (12.3 #41): her card states the measured loss chance ("risk medium, lost 6 in 10"; `PATIENCE_LOSS`,
+    `campaignsim2 patience`); the level follows the number.
+  - *Art* (12.3 #45): `crown`'s four plaza pools are green flux (the `crown` theme in `terrain.js`, client only), the
+    Governor's sight-glasses match; each enemy-phase step draws a small burst on the wheel (`drawBurst`: a streak from
+    the striking system, then a ring in the step's colour; plain strokes, no gradients or filters). `npm run shots`:
+    crown 0.56 to 0.62 ms a frame, crown-far 1.21 to 1.09, governor@crown 0.63 to 0.58.
+  - *Layout* (12.3 #45): the desktop side sheet grows with the screen (`clamp(360px, 25vw, 520px)`: 480 px at 1920);
+    an upright tablet (`sm-tall`) puts the sheet under a full-width wheel (40 % of the height; on the iPad 1024x1366 the
+    wheel went from 664 to 1024 px wide), lists flow in columns and a target card in two (`c2wide`); the choice cards
+    (light or dark, the Hearing, the Compacts) set their choices side by side from 1000 x 560 px. Phones and the laptop
+    keep their layout. Screenshots before and after at 1920x1080, 1366x768, 1024x1366, 1366x1024, 390x844 and 844x390.
+  - *How to play*: a "Chapter 2: The Deep Draw" section and Chapter 2's levels in "Campaign difficulty".
+  - *Docs*: `CAMPAIGN2.md` (new: for players, code, saves and the switch, tuning, gates), the README's Chapter 2
+    section, `CLAUDE.md`, `DESIGN.md` 5.1a, `TEST_PLAN.md`, `BACKLOG.md` ("Chapter 2 after C8"), `BALANCE.md` 27,
+    `ADVANCED.md` 11.
+  - *e2e* (`scripts/e2e.mjs`): the chapter select step now checks the open card with no debug switch and the lazy
+    load; four new touch steps play Chapter 2 from the home screen card at 390x844, 844x390 and 1024x1366 (a fresh
+    start with the recap and the picker) and 1366x1024 (a Chapter 1 record: the one-page recap and Continue the
+    story): the Proving skipped, the wheel, a card, a battle played a few seconds, Withdraw back to the wheel, and
+    Continue after a reload on the same turn.
 
 ---
 
@@ -2321,7 +2375,7 @@ open questions.
 | 34 | A vertical-slice gate | None / after Act I | **After Act I**, with a phone review and a mini-tune |
 | 35 | Deep Tier numbers during C7 | Free / frozen | **Frozen before C7**, with the 12-row smoke subset in Deep Tier's checklist |
 
-### 12.3 Open after C2 (for the lead)
+### 12.3 Open after C2 (for the lead), and the C8 decisions
 
 The headless campaign (C2, `BALANCE.md` 21) found these. The C2 review fixes (11.6) built the recommended option of
 #36 and #38 and option (a) of #37; the lead decided the rest of #37 as option (b), built in C3 (11.6).
@@ -2331,6 +2385,13 @@ The headless campaign (C2, `BALANCE.md` 21) found these. The C2 review fixes (11
 | 36 | **When may a finale be fought?** Act III starts at two Line relays held, and the Hearing and the finale come with it. `cullet`, `gall`, `chalk` reaches that by turn 3: `rush` won Storm the Crown on turn 4 of a played Standard campaign; `drifter` held The Last Draw on turn 5. 7.2 plans finales for turn 11 or later | (a) numbers only, in C7 (finale strength, the act's AI tier); (b) Act III needs two Line relays **and** the end of turn 8 (the Hearing waits); (c) the finale needs a third relay or Charter Slips | **(b)**, then tune with C7. It keeps 2.4's "acts follow how far you are" for Acts I-II, keeps every road, and gives the teaching order (6.4) its turns. (a) alone cannot stop a turn-4 finale that the stand-in already wins. **Built in the C2 review fixes** (`RULES.act3From` 8; The Last Draw also needs Act III): no finale before turn 9 |
 | 37 | **Teaching at the finales.** 6.3's teaching test fails a route that reaches a finale with more than one unseen tag. With forced wins the Charter road reaches The Last Draw with 4-6 unseen (`survive` plus Bells, Brambles, Burrs, sometimes Seared); the Mutiny roads with 1-3 | (a) count `survive` as the finale's own and allow one more; (b) move enemy threats onto the Charter road's battles (Brambles in Thornkin defences, Bells at Shardmere); (c) both | **(c)** after #36: a later finale already leaves fewer leftovers. **(a) built in the C2 review fixes** (`campaignsim2` reports `leftover` without the finale's own goal; policies fight while they wait for Act III). Leftovers then (forced wins): conqueror 0, breaking 1, charter_breaking 1, measure 1-2, rush 2, charter 3, drifter 4. **(b) decided by the lead and built in C3**: Bells at Shardmere, Brambles in hungry Thornkin strike camps, and the Charter policies fight the Line's other relays while they wait. Leftovers now (forced wins, every canon, seeds 1-3, every level): at most 1 on every route (`campaign2-teaching`) |
 | 38 | **4.4's cut point "Holding Gall Barrow cuts Cullet Pit off from the Rootlands"** does not hold on 4.3's lanes: Cullet Pit links Quillfen, which links Spindlewood and Amberdeep | (a) fix the sentence (only Quillfen and Gall Barrow together cut Cullet Pit off); (b) drop the Quillfen-Spindlewood lane | **(a)**, a text fix. **Done** (4.4) |
+| 39 | **The Breaking on the Charter road** (C7 play review): `charter_breaking` ended at the Well on Standard and Hard, proof 4 not met in time | (a) proof 3 on every level; (b) a per-level gate; (c) more proof sources on the Charter road | **Decided by the lead in C8: the smallest change**, a per-level gate: `RULES.breaking.charter` 4 on Easy, 3 on Standard and Hard (`breakingNeed`; the Hearing card, the Endings sheet and `endings()` read it). `charter_breaking` now reaches the Breaking on every level, played and forced (`BALANCE.md` 27); `campaign2-reach` and `campaign2-teaching` unchanged and green |
+| 40 | **The Workshop promise** (8.2 "none above half"): on turn 2 the Workshop shows Jackrigs alone (6.4), so every policy that buys on turn 2 buys it | (a) measure from the first turn with two or more items shown; (b) drop the promise | **(a), decided in C8.** `campaignsim2` records `firstChoice`; the policies buy with a Helps-reading buyer (`pickBuy`). Forced, every level and canon, seeds 1-3: armor 23, weapons 22, crane 9, none 9 of 63 (met); tested in `campaign2-flow` |
+| 41 | ***Patience*'s risk line** said Low, Medium or High from the enemy's anti-air count, which did not predict her losses | (a) retune the hull bands; (b) state the measured loss chance | **(b), decided in C8**: the card says "lost in about n of 10 battles like this" from `PATIENCE_LOSS` (`campaignsim2 patience`), and the level follows that number |
+| 42 | **Hard's campaign length**: 10-11 turns, not 8.2's 13-22 | (a) a later Act III; (b) accept | **(b), accepted in C8**; 8.2 now states the measured length and why |
+| 43 | **Easy battles a passive commander wins** (the Hungry Walk; Brine Ladder with the Detachment) | (a) a smaller Easy squad; (b) accept | **(b), accepted in C8**: Easy forgives; the finales and every Standard and Hard battle stay passive-proof |
+| 44 | **Standard's four target misses** (Hushwater, Gall Barrow and Chalk Sound at one relay, Amberdeep with *Patience*) | (a) one targeted look at their kits (Chalk Sound's Heliostat, Gall Barrow's Breakers), at most about an hour of host time; (b) leave them recorded | **(a), done in C8** (`BALANCE.md` 27): the Heliostat and Gall Barrow's towers and bank do not move them; the computer's production share does for Chalk Sound at one relay (`TUNE2.chalk.standard.s[1].ai.prodUp` 31: 0.0 to 3.0 of 6, on target; its card's marks by an override, since the formula cannot see an `ai` key). Hushwater, Gall Barrow at one relay and Amberdeep with *Patience* stay recorded |
+| 45 | **Polish** (C8): the `crown` pools read as Lumen glass; the enemy phase had no burst per step; the sheets left empty bands on wide screens | (a) art and layout only, no sim or rules change | **(a), built in C8**: the pools are green flux (client theme only; sim version unchanged); each enemy-phase step draws a small burst (plain strokes, no gradients); the side sheet grows with a desktop screen and an upright tablet puts it under a full-width wheel (11.6) |
 
 ---
 

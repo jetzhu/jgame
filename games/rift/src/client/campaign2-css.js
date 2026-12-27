@@ -89,6 +89,32 @@ export const CSS2 = `
 .sm2.sm-side .sm-advice { display: none; }
 .sm2.sm-side .sm-foot > button { width: 100%; }
 @media (max-width: 480px) { .sm2-hear { grid-template-columns: 1fr; } .sm2 .sm-foot { gap: 6px; padding: 6px; } .sm2-ordersBtn { min-width: 80px; } }
+/* C8 layout pass (BACKLOG: wide screens left empty bands). A desktop: the side sheet grows with the screen (360 px at
+   1440, 480 at 1920, at most 520), so the bands beside the height-bound wheel shrink and the rows read wider. */
+.sm2:not(.sm-narrow):not(.sm-tall) .sm-body { grid-template-columns: minmax(0, 1fr) clamp(360px, 25vw, 520px); }
+/* A tablet held upright (sm-tall, starmap2.js layout()): the sheet was a column beside a squeezed wheel, with empty
+   bands above and below it. Now the wheel takes the full width on top and the sheet is a panel under it, always
+   40 % of the height (the wheel keeps its size as sheets open and close); lists flow in columns and the target card
+   puts its lines beside its toggles. */
+.sm2.sm-tall .sm-body { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) 40%; }
+.sm2.sm-tall .sm-card { border-left: 0; border-top: 2px solid var(--fac); }
+.sm2.sm-tall .sm-ov { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); align-content: start; }
+.sm2.sm-tall .sm-ov h3 { grid-column: 1 / -1; }
+.sm2.sm-tall .sm2-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); align-items: start; }
+.sm2.sm-tall .sm2-list .sm2-items { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); }
+.sm2.sm-tall .sm2-list .sm2-ig { grid-column: 1 / -1; }
+.sm2.sm-tall .sm-cbody.c2wide { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px 16px; align-content: start; grid-auto-flow: row dense; }
+.sm2.sm-tall .c2wide > * { grid-column: 1 / -1; align-self: start; }
+.sm2.sm-tall .c2wide > .sm-lines, .sm2.sm-tall .c2wide > .sm-lose { grid-column: 1; }
+.sm2.sm-tall .c2wide > .sm-togs, .sm2.sm-tall .c2wide > .sm2-fields { grid-column: 2; }
+.sm2.sm-tall .sm-whybox { grid-column: 1 / -1; }
+/* the choice cards (light or dark, the Hearing, a Compact, Patience's refit) on a wide screen: wider, the choices side
+   by side so they compare at a glance instead of stacking in a narrow column */
+@media (min-width: 1000px) and (min-height: 560px) {
+  .c2card.card.brief { width: min(1040px, calc(100% - 48px)); }
+  #c2card .c2choices { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); align-items: stretch; }
+  #c2card .c2choice { justify-content: flex-start; }
+}
 
 .c2menu .c2drill { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 8px; background: #10202c; border: 1px solid var(--line); }
 .c2menu .c2drill p { margin: 0; flex: 1; font-size: .86rem; }

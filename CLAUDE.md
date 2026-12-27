@@ -188,7 +188,7 @@ systemd unit, a `services.txt` line with a health URL, a Caddy `handle_path` rou
   them only with `scripts/campaignsim.mjs` (`odds`, `policy`; `--jobs 3` at most) and record the results in
   `CAMPAIGN.md` 9.3 and `test/campaign-setup.test.js`.
 - Campaign text (briefings, radio scripts, beats, debriefs, reports, endings) lives only in `src/campaign/story.js`.
-- Chapter 2 (`docs/CHAPTER2.md`, built in steps C0-C8; not visible until it ships whole) leaves Chapter 1 untouched:
+- Chapter 2 (`docs/CHAPTER2.md`, built in steps C0-C8, released in C8) leaves Chapter 1 untouched:
   `test/campaign1-golden.test.js` replays Chapter 1 against a committed fixture (`GOLDEN_WRITE=1` only for an
   intended change). Its battle hooks live in **`src/sim/goal.js`** (goals, tags, scripted casts and form switches)
   and the seat kit (`roster`, `res`, `up` III, `noAutoCast`, unit options `{ hold, hp, energy, tag, at }`): all
@@ -234,9 +234,10 @@ systemd unit, a `services.txt` line with a health URL, a Caddy `handle_path` rou
   `starmap2.js` the wheel, `campaign2-css.js`) is a **lazy chunk**: esbuild `splitting` (`public/chunks/`, git-ignored)
   and one `import()` in `main.js`. Never import `ch2/` or those files statically from the main bundle (the one
   exception is `ch2/strings.js`, the chapter card's plain words; `test/client-split.test.js` walks the imports);
-  `ch2/shell.js` registers Chapter 2's battle shell when the chunk loads. **Release switch:** `src/client/release.js` `CHAPTER2_OPEN` (false until Chapter 2 ships
-  whole after C7; flip the assertion in `client-split.test.js` with it): until then the Chapter 2 card says "Coming
-  soon" and only `#debug&ch2` or `window.__rift.chapter2()` opens it. `build.mjs` writes a `modulepreload` link for
+  `ch2/shell.js` registers Chapter 2's battle shell when the chunk loads. **Release switch:** `src/client/release.js` `CHAPTER2_OPEN` is true since C8 (released):
+  the Chapter 2 card opens it for everyone; turning it off brings back "Coming soon" (then only `#debug&ch2` or
+  `window.__rift.chapter2()` opens it), and `client-split.test.js` asserts its value (flip both together).
+  Operations, saves and tuning: `docs/CAMPAIGN2.md`; How to play (`public/about.html`) has a Chapter 2 section. `build.mjs` writes a `modulepreload` link for
   the shared chunk into the tracked `index.html` (rewritten each build, like the `?v=` hashes).
 - `#debug` in the URL exposes `window.__rift` (`gallery(scene)` shows fixed art scenes; `proving()` plays Chapter 2's
   Proving, `chapter2()` opens Chapter 2, `chapter2Fixture(turn)` a fixed turn's wheel). `npm run e2e` is a headless-Chrome smoke test, not run in CI.

@@ -21,12 +21,19 @@ per-player limit, the capital repair cap, slot 6 powers; `BALANCE.md` 18). The T
 until the clash performance gate is met (M7 completeness pass, below).
 H1 added hiding and detection (Lie low on Hold, contact, main building, tower and caster detection, the computer's
 answer to an ambush; `src/sim/veil.js`, `AUTOMATION.md` 4 and the C1 row of 9, `BALANCE.md` 19).
-The Deep Tier plan is complete apart from Chapter 2 of the campaign (`docs/CHAPTER2.md`, replaces M8); its steps C0,
-C1, C2 and C3 are built (the Chapter 1 golden test, the chapter store and record, the battle hooks in `src/sim/goal.js`,
-the headless campaign in `src/campaign/ch2/` with `scripts/campaignsim2.mjs`, and Chapter 2's text, tips, director
-triggers, battle shell and the Proving's tutorial table).
+The Deep Tier plan is complete, Chapter 2 of the campaign included (`docs/CHAPTER2.md`, replaces M8): its steps
+C0-C8 are built, and C8 released it (the Chapter 2 card opens for everyone; `docs/CAMPAIGN2.md`).
 Open points from M0-M7, H1 and A1-A4:
 
+- **Chapter 2 after C8 (released 2026-12-26;** `CHAPTER2.md` 11.6, 12.3 #39-#45, `docs/CAMPAIGN2.md`**).** Left, each
+  recorded with its reason below: Standard's three target misses (Hushwater 4.0, Gall Barrow at one relay 5.0,
+  Amberdeep with *Patience* 2.4; no bank, cut, tower or production lever moves them), The Last Draw's cliff and
+  Easy's 9 of 10, Storm's doors (its garrison decides it), two Easy battles a passive commander can win (accepted:
+  Easy forgives), Hard campaigns of 10-11 turns (accepted), the stand-in's use of *Patience* (it flies her into the
+  first attack; her card now states the measured loss chance), cores earned below 8.3's targets, the 322 px docked
+  wheel's First Light label, and a page left open across a deploy asking for a removed chunk (a reload fixes it).
+  On an upright iPad the wheel keeps a band under it (the wheel is square and the sheet takes a fixed 40 %, so the
+  wheel does not jump as sheets open and close).
 - **Chapter 2, left for later steps** (`CHAPTER2.md` 11.6). **Done in C4** (2026-12-26): `seen: ui.story.met` into
   `resultOf`, the HUD goal line and bar, the chapter select with its "Coming soon" card behind the release switch
   (`src/client/release.js`), the Governor's info card (guard or target), the roster lock glyph naming the unit, target
@@ -49,15 +56,17 @@ Open points from M0-M7, H1 and A1-A4:
   - ~~the Detachment's token, its requests and moves keep C2's simplified rules and a plain Orders row~~ (**done in
     C6**: the token marches, rests, holds what it takes and falls back, `CHAPTER2.md` 5.8; request cards with terms
     and Go to; Strand's orders on the Orders sheet and on a system's card); ~~the wide-screen operations list has no
-    site icons~~ (**done in C5**, `SITE_ICON2`). The enemy phase still has no burst effects per step (Chapter 1's
-    `drawEffects`), only the highlight ring.
+    site icons~~ (**done in C5**, `SITE_ICON2`). ~~The enemy phase still has no burst effects per step~~ (**done in C8**:
+    each step draws a small burst, a streak from the striking system and a ring, plain strokes, `drawBurst`).
   - **left from the C4 reviews (notes), C6's pass:** ~~the enemy-phase replay of a clamped held strike and of supply
     cuts is approximate~~ (**fixed**: the strike event carries `before`, and `displayState2` returns the cut-off rings
     of its state); ~~"(buy it in the Workshop)" on a roster lock~~ (**fixed**: the battle's `opts.shop`); ~~no Why
     list on Chapter 2's card~~ (**fixed**: `whyView2`, ally columns); ~~the Helps line names the same battle for six
-    items~~ (**fixed**: the largest change first with its size, two battles at most). **Still open:** wide screens
-    (the iPad's portrait column, desktop rows) leave empty bands: a layout pass over every Chapter 2 sheet, not cheap,
-    and best done with C8's polish once the late-act sheets are final; at the 322 px wheel of a phone on its side with
+    items~~ (**fixed**: the largest change first with its size, two battles at most). ~~wide screens
+    (the iPad's portrait column, desktop rows) leave empty bands~~ (**done in C8**: the desktop sheet grows with the
+    screen, `clamp(360px, 25vw, 520px)`; an upright tablet, `sm-tall`, puts the sheet under a full-width wheel with
+    lists in columns and the target card in two; the choice cards set their choices side by side on a wide screen;
+    screenshots before and after at six sizes in `CHAPTER2.md` 11.6). **Still open:** at the 322 px wheel of a phone on its side with
     the card docked, 5 of 50 possible strikes still run under First Light's label: moving that label breaks its
     clearance from Mirror Flats' disc and the lamps at that size, and a strike from the far side of the wheel to First
     Light is rare (Lattice strikes come from its neighbours), so it stays a note.
@@ -92,9 +101,9 @@ Open points from M0-M7, H1 and A1-A4:
     Standard and Hard); on Standard an idle player's Governor is untouched until about 9:30, two thirds of the finale
     without contact (small early probes plus a main wave); Storm's card says Hard while the stand-in wins it 2 of 2
     on every level (the Guard's computer defending at the Sink);
-  - **left from the C5+C6 reviews (notes):** the four violet plaza pools on `crown` are water tiles the theme draws
-    as "deep flux"; the play review read them as Lumen glass (flux is green on every other map). An art call for C8's
-    polish with the Sink's story text, not a rules matter. The Storm garrison stays held by a do-nothing `pack`
+  - **left from the C5+C6 reviews (notes):** ~~the four violet plaza pools on `crown` read as Lumen glass~~ (**done
+    in C8**: the `crown` theme draws them green, as flux on every other map, and the Governor's sight-glasses match;
+    client art only, the sim version is unchanged). The Storm garrison stays held by a do-nothing `pack`
     script command naming its tag (`sinkGarrison`): harmless by construction, since `game.js` always places kit units
     in their base form (no mode-only forms), so the pack never un-anchors anything; an explicit `scenario.held` would
     need a sim change. ~~A card with a called host and Join both on, where the host takes the last allied start, still
@@ -117,9 +126,10 @@ Open points from M0-M7, H1 and A1-A4:
   - **cores earned** are below 8.3's targets on both roads, and every policy buys Jackrigs first (one buying order for
     all policies; still 6 of 7 after C7, `BALANCE.md` 25). Why it cannot pass as written: on turn 2 Jackrigs is the
     only item the Workshop shows (6.4's teaching order: Weapons from turn 3, the Crane Hall and Field Crews from the Act
-    II card), so any player who buys on turn 2 buys Jackrigs. A decision for the lead (C8): measure 8.2's "none above
-    half" from the first turn with two or more items shown, or drop it; a Helps-reading policy buyer is the tool either
-    way;
+    II card), so any player who buys on turn 2 buys Jackrigs. **Decided in C8** (`CHAPTER2.md` 12.3 #40): 8.2's "none
+    above half" is measured from the first turn with two or more items shown, with a Helps-reading policy buyer
+    (`pickBuy`): armor 23, weapons 22, crane 9, none 9 of 63 forced runs (met; tested in `campaign2-flow`). Cores
+    earned stay below 8.3's targets;
   - ~~marks are more than one band off the stand-in on several rows~~ (**C7**: refit with roster terms and the enemy
     roster's research, `STRENGTH.enemyRes`; 133 of 135 rows within one band with five overrides, 128 by the formula).
     **Review fixes** (`BALANCE.md` 26): 135 of 135 within one band, 108 in the same band, every finale row in the same
@@ -130,24 +140,27 @@ Open points from M0-M7, H1 and A1-A4:
     5:50 while the casual stand-in's 40 units stand at home; with one pre-placed Breaker or none it still falls (6:08,
     7:57), and orders given to the stand-in from the script (stand at the brood until the first attack has passed)
     only delay it to 6:43, as the computer calls its army home. Chalk Sound and Gall Barrow at support 1 on Standard do not move with bank or cut (0 and 5 of 6);
-  - **Standard's four target misses** (C7 review fixes, `BALANCE.md` 26): Hushwater 4.0 (wants 4.5), Gall Barrow at
-    one relay 5.0 (wants at most 4), Chalk Sound at one relay 0.0 (wants 2.5), Amberdeep with *Patience* 2.4 (wants
-    2.5). None moves with bank or cut (searched); their cards read within one band of the stand-in. A look for C8's
-    balance pass with their kits (Chalk Sound's Heliostat, Gall Barrow's Breakers), not their banks;
-  - **charter_breaking never reaches the Breaking on Standard and Hard** (8.2: "the Breaking is reached about as
-    often on each road by its own policy"; C7 play review): it ends at the Well in 16 turns with 4 battles lost,
-    since proof 4's gate is not met in time on those levels; Easy reaches the Breaking in 15. The Charter road's
-    proof 4 gate is the lever (a rules decision for C8, which moves `campaign2-reach`);
+  - **Standard's target misses** (C7 review fixes, `BALANCE.md` 26): Hushwater 4.0 (wants 4.5), Gall Barrow at
+    one relay 5.0 (wants at most 4), ~~Chalk Sound at one relay 0.0 (wants 2.5)~~, Amberdeep with *Patience* 2.4 (wants
+    2.5). None moves with bank or cut (searched). **C8's look at their kits** (`BALANCE.md` 27, 12.3 #44): Chalk Sound
+    at one relay is 3.0 with the computer's production share 31 % (`TUNE2.chalk.standard.s[1]`; the Heliostat was not
+    the cause: without it, or with a later unfold, still 0 of 6; its card's marks by an override). Gall Barrow at one
+    relay stays 5 of 6 with no towers, a larger bank or more production: your bought Breakers decide it. The three
+    left stay recorded;
+  - ~~**charter_breaking never reaches the Breaking on Standard and Hard**~~ (**decided in C8**, 12.3 #39: the
+    Charter road's gate is proof 4 on Easy and 3 on Standard and Hard, `RULES.breaking.charter`; it now reaches the
+    Breaking on every level, played and forced, `BALANCE.md` 27);
   - **Easy battles a commander who gives no orders can win** (C7 review fixes, `odds --passive`): the Hungry Walk
     (your squad and Burl's brood beat the purge) and Brine Ladder with the Detachment joining, 3 of 3 each. The gate
-    allows it on Easy outside the finales (Easy is meant to forgive); a smaller Easy squad is the lever if C8 wants it;
+    allows it on Easy outside the finales. **Accepted in C8** (12.3 #43): Easy forgives;
   - **Campaign length on Hard** (8.2: Charter, Measure and Breaking finish in 13-22 turns): on Hard the played policies
     finish in 10-11 turns (charter 11, measure 10, breaking 11; `BALANCE.md` 25), because Act III and the
-    finale open at the end of turn 8 (12.3 #36 (b)) and a policy takes its finale as soon as its ending's gate holds. Not
-    a numbers lever: a later Act III (`RULES.act3From`) or a Hearing that waits longer is a rules decision for the lead
-    (C8), and it moves the teaching test's turns;
-  - *Patience* dies in most battles she flies on Standard (the stand-in sends her in with the first attack); her risk
-    line and the stand-in's use of her want a look before the hull bands are tuned;
+    finale open at the end of turn 8 (12.3 #36 (b)) and a policy takes its finale as soon as its ending's gate holds.
+    **Accepted in C8** (12.3 #42): 8.2 now states the measured 10-11 turns and why;
+  - *Patience* dies in most battles she flies on Standard (the stand-in sends her in with the first attack). **C8**
+    (12.3 #41): her risk line now states the measured loss chance (`PATIENCE_LOSS`, "lost in about 6 of 10 battles like
+    this"), and its level follows that number; the hull bands are unchanged. The stand-in's use of her is still the
+    first attack's;
   - ~~the Detachment's position is simplified to the system you gained last~~ (**done in C6**: a token you march,
     5.8); the Take and Raid bands come from `buildBattle` with the militia kit;
   - the magazine refit gives +200 flux (the Dockbarge has no energy to fill);
@@ -157,11 +170,8 @@ Open points from M0-M7, H1 and A1-A4:
     `--doc`/`LEVEL_DOC2`, `tune`, `fit`; the 12-row `smoke` subset of 8.3 item 8 since the completeness pass); its stand-in does not use Recon; it
     marches the Detachment next to the route's next target (or the Crown) and takes a weak system from turn 7 (C6),
     but never raids or rests;
-  - **How to play** has nothing on the Detachment, requests or the `crown` finale yet; add them in C8 when Chapter 2
-    leaves "Coming soon" (C6 play review). Its "Campaign difficulty" paragraph must also cover Chapter 2's levels (C7
-    play review): Standard's own row, Easy's 40 % cut, Hard's Elite and Apex computers, each battle's own levers
-    (`TUNE2`: a Sink garrison, the Hungry Walk's squad at the brood), and that the threat marks are measured per level
-    (Hard against a stronger stand-in, so a Hard card can read the same as Standard against a larger enemy);
+  - ~~**How to play** has nothing on the Detachment, requests or the `crown` finale yet~~ (**done in C8**: a
+    "Chapter 2: The Deep Draw" section, and "Campaign difficulty" covers Chapter 2's levels);
   - ~~all Chapter 2 text is a `[C3]` placeholder~~: written in C3 (`ch2/story.js`, checked by `campaign2-story`);
   - ~~the Workshop sheet's six-row cap~~ (10.4): **done in C4** (done rows fold, the list scrolls past six).
 - **Chapter 2 after C3** (`CHAPTER2.md` 11.6), for C4 (**all done in C4**: the launch merges the briefing, debrief and radio; the Proving runs its table; every sheet reads `ch2/story.js`):

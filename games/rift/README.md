@@ -143,17 +143,29 @@ against a computer stand-in playing at machine speed. Seven new maps were made f
 (Kettle Yard, Tallow Drift, Pale Ford, Crater Rim, Muster Yard, Glass Verge, The Throat); they are also offered in
 skirmish and online play.
 
+**Campaign Chapter 2, "The Deep Draw":** the story continues eighteen months later, with Deep Tier technology, on a
+star map shaped like a wheel: an outer ring of systems, five relays and the Blind Crown at the hub. Open it from the
+Chapter 2 card on the Campaign screen. A finished Chapter 1 carries over (a one-page recap of how it ended); without
+one, a short recap and three histories to pick from. It opens with the Proving, a scripted battle that teaches the
+Fitter's Brace. Each relay you take is lit (the Board pays, the Sink's clock, the Draw, runs faster) or darked (proof
+against the Board, trust from the Thornkin and the Lattice). Deep cores buy Deep Tier units and research in the
+Workshop one at a time; Strand's Detachment marches, takes and raids weak systems and joins battles; requests come
+with deadlines; *Patience*, a Dockbarge, keeps her hull between battles; two voices offer Compacts. The Act III
+Hearing puts you on the Charter road or in a Mutiny, and the finale is fought on the Blind Crown's own map, with
+three endings. Easy, Standard and Hard have their own numbers, measured with a headless stand-in. Chapter 1 stays
+Classic and is unchanged; both chapters can be in progress at once. Operations and tuning:
+[docs/CAMPAIGN2.md](docs/CAMPAIGN2.md).
+
 Docs: [requirements](docs/REQUIREMENTS.md) · [design](docs/DESIGN.md) (architecture, lockstep networking, determinism,
 AI, protocol, campaign modules) · [campaign design](docs/CAMPAIGN.md) (story, rules, battles, balance) ·
 [faction balance](docs/BALANCE.md) (skirmish win rates, every changed number and why) ·
 [test plan](docs/TEST_PLAN.md) · [backlog](docs/BACKLOG.md) · [Deep Tier plan](docs/ADVANCED.md) (advanced units,
 abilities and tier 3 behind a Classic / Deep Tier setting; M0-M7 done: foundations, Hard tactics, tier 3 and research,
 casters and abilities, utility units, siege, pinnacles; Chapter 2 of the campaign follows) ·
-[Chapter 2 design](docs/CHAPTER2.md) (the second campaign, Deep Tier on a new star map; steps C0-C6 built: the
-Chapter 1 golden test, the chapter store, the battle hooks, the headless campaign in `src/campaign/ch2/`, its text,
-tips, radio triggers, per-chapter battle shell and the Proving's tutorial table, (C4) its client: the chapter
-select, the wheel and its sheets, loaded as a separate chunk, (C5) the finale map The Blind Crown, and (C6) Strand's
-Detachment token and the request cards; shown as "Coming soon" until it ships whole) ·
+[Chapter 2 design](docs/CHAPTER2.md) (the second campaign, Deep Tier on a new star map; C0-C8 built and released:
+the Chapter 1 golden test, the chapter store, the battle hooks, the campaign in `src/campaign/ch2/`, its text, the
+Proving, the client loaded as a separate chunk, the finale map, the Detachment, the tuning (C7) and the release
+(C8)) · [Chapter 2 operations](docs/CAMPAIGN2.md) (what ships, saves, the release switch, tuning, gates) ·
 [automation plan](docs/AUTOMATION.md) (patrol, guard, base Autonomy; A1 Patrol and Guard, A2 Upkeep, A3 Defend and A4 Full done).
 
 ## Layout
@@ -185,7 +197,7 @@ src/campaign/  the campaign rules (pure, no DOM, tested in Node like the sim; do
   tutorial.js  Kettle Yard: setup, step table, failsafes; createTutorial(table) runs any step table;  shell.js: the
                active chapter's speakers, line banks and tips for the battle shell;  store.js: save, load, migrate (injected storage; one set
                of keys per chapter, the profile's Chapter 1 record for Chapter 2)
-  ch2/         Chapter 2 (docs/CHAPTER2.md; headless until its client, C4): map, rules, legacy, setup (buildBattle:
+  ch2/         Chapter 2 (docs/CHAPTER2.md, docs/CAMPAIGN2.md): map, rules, legacy, setup (buildBattle:
                every battle Deep Tier), store (its own keys), story (all Chapter 2 text, by legacy), tips, proving (the
                Proving's tutorial table), overrides
 src/client/    browser UI: main.js (screens, lobby), play.js (input, camera, loop), render.js (frame layers),
@@ -199,7 +211,9 @@ src/client/    browser UI: main.js (screens, lobby), play.js (input, camera, loo
                settings), palette.js (player colour checks: OKLab, colour blindness, faction accents)
                campaign: campaign.js (controller), campaign-flow.js (its pure parts), starmap.js (star map, target
                card, report), comms.js (radio panel, briefing, debrief), tutorial-ui.js (tutorial panel,
-               highlights), portraits.js (speaker portraits, site icons, threat marks)
+               highlights), portraits.js (speaker portraits, site icons, threat marks); Chapter 2 (a lazy chunk,
+               public/chunks/): campaign2.js (controller), campaign2-flow.js (pure views), starmap2.js (the wheel and
+               its sheets), campaign2-css.js; release.js (CHAPTER2_OPEN, true since C8)
 src/server/    rooms.js: transport-agnostic lobby + turn clock + command relay (never simulates)
 server.js      static files, /healthz, /status, WebSocket /ws
 build.mjs      esbuild bundle -> public/app.js + about.js; cache-busting; GPL source tarball

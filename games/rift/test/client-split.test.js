@@ -33,10 +33,10 @@ test('the main bundle never imports Chapter 2 statically (only ch2/strings.js); 
   assert.doesNotMatch(fs.readFileSync(path.join(root, 'src/campaign/ch2/strings.js'), 'utf8'), /^\s*import\s/m);
 });
 
-test('the release switch ships closed until Chapter 2 is whole (CHAPTER2.md 11.6: after C7)', async () => {
+test('the release switch is open: Chapter 2 shipped whole in C8 (CHAPTER2.md 11.6), and the debug switch still opens it', async () => {
   const R = await import('../src/client/release.js');
-  assert.equal(R.CHAPTER2_OPEN, false);
-  assert.equal(R.chapter2Open(), false);
+  assert.equal(R.CHAPTER2_OPEN, true);
+  assert.equal(R.chapter2Open(), true);
   R.openChapter2ForDebug();
   assert.equal(R.chapter2Open(), true);
 });

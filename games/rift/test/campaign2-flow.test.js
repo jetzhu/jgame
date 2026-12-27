@@ -234,3 +234,22 @@ test('the battle shell (C4 lazy chunk): Chapter 2\'s shell exists only once its 
   assert.equal(shellOf({ chapter: 2, ending: 'well' }).id, 2);
   assert.equal(shellOf({}).id, 1);
 });
+
+test('C8 (8.2, 12.3 #40): no Workshop item is chosen first by more than half of the policy runs, counted from the first turn with two or more items shown; turn 2 shows Jackrigs alone', async () => {
+  const { workshopShown } = await import('../scripts/campaignsim2.mjs');
+  for (const level of ['easy', 'standard', 'hard']) {
+    const first = {};
+    let runs = 0;
+    for (const p of ['charter', 'measure', 'breaking', 'charter_breaking', 'conqueror', 'rush', 'drifter']) {
+      for (const canon of ['watch', 'well', 'closing']) {
+        const onTurn = (s) => { if (s.turn === 2) assert.deepEqual(workshopShown(s), ['jackrigs'], `${p} ${canon}: turn 2 teaches Jackrigs alone`); };
+        const r = playCampaign2(p, 1, { canon, level, onTurn });
+        runs++;
+        const k = r.final.firstChoice[0];
+        if (k) first[k] = (first[k] || 0) + 1;
+      }
+    }
+    for (const [k, n] of Object.entries(first)) assert.ok(n * 2 <= runs, `${level}: ${k} chosen first in ${n} of ${runs} runs`);
+    assert.ok(Object.keys(first).length >= 2, `${level}: ${JSON.stringify(first)}`);
+  }
+});

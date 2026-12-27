@@ -412,7 +412,13 @@ test('endings and their gates; medals; the record', () => {
   s.flags.finale = 'storm';
   assert.deepEqual(endings(s), ['well']);
   assert.deepEqual(endings({ ...s, proof: 3 }), ['well', 'breaking']);
-  assert.deepEqual(endings({ ...s, proof: 3, board: 'charter' }), ['well'], 'the Charter road needs proof 4');
+  assert.deepEqual(endings({ ...s, proof: 3, board: 'charter', level: 'easy' }), ['well'], 'the Charter road needs proof 4 on Easy');
+  assert.deepEqual(endings({ ...s, proof: 4, board: 'charter', level: 'easy' }), ['well', 'breaking']);
+  // C8 (12.3 #39): proof 3 on Standard and Hard, where charter_breaking's lost battles cost the darks it needed
+  for (const level of ['standard', 'hard']) {
+    assert.deepEqual(endings({ ...s, proof: 2, board: 'charter', level }), ['well'], level);
+    assert.deepEqual(endings({ ...s, proof: 3, board: 'charter', level }), ['well', 'breaking'], level);
+  }
   const both = { ...s, voices: { burl: { ...s.voices.burl, compact: true }, orune: { ...s.voices.orune, compact: true } } };
   assert.deepEqual(endings(both), ['well', 'measure']);
   assert.deepEqual(endings({ ...both, draw: { level: 4, pips: 0 } }), ['well'], 'the Measure needs Draw 3 or less');
@@ -573,8 +579,10 @@ test('C2 completeness: the Hearing preview (5.5): buttons, why disabled, the Bre
   const v = hearingView(s);
   assert.equal(v.swear, null);
   assert.equal(v.plead, 'plead');
-  assert.equal(v.breaking.charter, 4);
+  assert.equal(v.breaking.charter, 3, 'Standard: the Charter road needs proof 3 (C8)');
   assert.equal(v.breaking.mutiny, 3);
+  assert.equal(hearingView({ ...s, level: 'easy' }).breaking.charter, 4, 'Easy: proof 4');
+  assert.equal(hearingView({ ...s, level: 'hard' }).breaking.charter, 3);
   const c = hearingView({ ...s, voices: { ...s.voices, burl: { ...s.voices.burl, compact: true } } });
   assert.equal(c.swear, 'compact');
   assert.equal(c.militia, false);

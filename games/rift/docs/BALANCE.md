@@ -2279,3 +2279,48 @@ Ladder with the Detachment joining).
 Finales (best of 6; one / two / three doors): **The Last Draw** Easy 5.4 / 5.4 / 5.4, Standard 1.8 / 4.2 / 6.0, Hard
 0.0 / 3.0 / 3.6. **Storm the Crown** Easy 6.0 / 6.0 / 6.0, Standard 1.8 / 3.0 / 6.0, Hard 0.0 / 1.8 / 3.6. Each door
 now helps on Standard and Hard (tested).
+
+## 27. Chapter 2 release (CHAPTER2.md step C8, 2026-12-26)
+
+C8 changed no Deep Tier or Classic number: no file under `src/sim/` or `session.js` and nothing in `data.js` (build: sim
+`9e4bee86aeb5`, as at C7). It changed Chapter 2 data only, each change measured with `campaignsim2` (`nice`, `--jobs 2`;
+the C7 review cache, 2,400 kept games, extended by the searches below).
+
+**The Charter road's Breaking (12.3 #39).** `RULES.breaking.charter` is 4 on Easy and 3 on Standard and Hard (was 4
+everywhere; the Mutiny road stays 3). Played (`policy all --canon watch --seeds 1`): `charter_breaking` reaches the
+Breaking on Standard in 17 turns (3 battles lost; was the Well in 16 at proof 3) and on Hard in 15 (3 lost); Easy in 15
+as before. Forced (every canon, seeds 1-3, every level): the Breaking in 15-16 turns, 9 of 9.
+
+**The Workshop promise (12.3 #40).** The policies now buy with a Helps-reading buyer (`pickBuy`: the item that moves
+their route's next target most by the Workshop's own verdicts, ties broken by the run's seed; one buyable item is
+bought). Counted from the first turn with two or more items shown: forced, every level, 3 canons x 3 seeds x 7
+policies: **armor 23, weapons 22, crane 9, none 9 of 63** (none above half: met); played Standard: armor 3, weapons 2,
+crane 1, none 1 of 7; Hard and Easy below. The first purchase is still Jackrigs (54 of 63): on turn 2 it is the only
+item shown. Weapons and Armor tie on most cards (the same strength term), so the seed breaks the tie.
+
+***Patience*'s risk (12.3 #41).** Her losses over the C7 cache (`campaignsim2 patience`, games with her aboard;
+lost = her hull at 0 at the end, won or lost): Easy 116 of 380 (31 %), Standard 211 of 380 (56 %), Hard 237 of 380
+(62 %). The old anti-air risk level did not predict them: on Hard "low" lost her 85 % of the time and "high" 62 %. Per
+battle (lost of 10, Easy / Standard / Hard): Mirror Flats 3 / 4 / 9, Brine Ladder 0 / 4 / 3, Charter Slips 5 / 7 / 8,
+The Last Draw 2 / 5 / 2, Fathom Weir 4 / 2 / 5, Shardmere 2 / 6 / 9, Amberdeep 2 / 7 / 8, First Light 4 / 9 / 9, Storm
+the Crown 3 / 5 / 3; any other battle uses its level's pool (3 / 6 / 6). The card states the number
+(`PATIENCE_LOSS`), and its level follows it (0-3 low, 4-6 medium, 7-10 high). The hull bands are unchanged.
+
+**Standard's four misses (12.3 #44; under an hour of host time, within the brief).** Kit probes (casual stand-in, default profile, 6
+seeds): Chalk Sound at one relay 0 of 6 as recorded, 0 with no Heliostat, 0 with its unfold at 9:00, 0 with the first
+attack at 9:00, 2 with the computer's production share 40 %: the Heliostat is not the cause. `tune --support 1 --lever
+ai.prodUp` (20-64): 42 % gives 1.0, **31 % gives 3.0 (on target 2.5-4)**; `--lever bank` (10-40): 0.0 at 25 and 20.
+Adopted `TUNE2.chalk.standard.s[1] = { ai: { prodUp: 31 } }`; the card's formula cannot see an `ai` key, so its marks
+come from a measured override (delta −2: Hard to Even, the stand-in's band). Gall Barrow at one relay: 5 of 6 as
+recorded, 5 with no towers, 5 with production 120 % (and 5 at every larger share the tune tried), 6 with bank 160: your
+bought Breakers decide it, no enemy lever moves it. Hushwater and Amberdeep with *Patience* were left as recorded (bank
+and cut were searched in C7). `campaignsim2 tune`: a computer or ally key with no value now starts from the middle of
+its range (it started from the first attack's ticks, far outside it).
+
+**Recorded (C8):** within one band 135 of 135, the same band 108, finales 24 of 24 in the same band; **8.2's targets
+Easy 33 of 33, Standard 25 of 28 (Hushwater 4.0, Gall Barrow at one relay 5.0, Amberdeep with *Patience* 2.4), Hard 28
+of 28**; the passive commander wins nothing new (Chalk Sound at one relay 0 of 3). `LEVEL_DOC2` `chalk1.standard` is
+`[30, 'd', 2, 'c73825f7', 0]`.
+
+**Accepted (12.3 #42, #43):** Hard campaigns of 10-11 turns (played: measure 10, charter 11, breaking 11), and two Easy
+battles a passive commander wins (the Hungry Walk; Brine Ladder with the Detachment).

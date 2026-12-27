@@ -19,7 +19,7 @@ import {
   DIFFICULTY, AI_DEEP, FORT, FORT_NAMES, COMMANDS, DOCTRINES, BATTLES, ALLIES, ENEMY, STRIKE_CAMP, GOAL_TAGS, THROTTLED_GOALS, OWN_TAG_ORDER, ENEMY_TAGS,
   TYPE_TAG, TYPE_NEEDS, FREE_DEEP, PINNACLE, STANDIN, STRENGTH, THREAT, OWN_TAGS, TUNE2, mapOf, levelOf,
 } from './map.js';
-import { OVERRIDES, overrideKey } from './overrides.js';
+import { OVERRIDES, overrideKey, PATIENCE_LOSS } from './overrides.js';
 import { SEATS2, allyName } from './story.js';
 
 export { clock, round50, battleSeed };
@@ -1199,7 +1199,11 @@ export function fieldsOf(a, them) {
   return out;
 }
 
-/** Patience's risk line (5.6): the anti-air in the enemy kit (Jackrigs and Glorioles count three, towers one). */
+/**
+ * Patience's risk line (5.6): how often she was lost in battles like this one (overrides.js PATIENCE_LOSS, measured by
+ * the stand-in: `lost` of 10, C8) sets the level; the anti-air in the enemy kit (Jackrigs and Glorioles count three,
+ * towers one) is kept beside it as `score`, which no longer sets the level (it did not predict her losses).
+ */
 function riskOf(state, a, mods) {
   let jack = 0, glor = 0, towers = 0, air = 0;
   for (const t of a.them) {
@@ -1212,7 +1216,9 @@ function riskOf(state, a, mods) {
     towers += k.pre.filter((p) => { const T = TYPES[preType(p)]; return T.tags.includes('tower') && T.weapon && T.weapon.air; }).length;
   }
   const score = 3 * (jack + glor) + towers + Math.floor(air / 4);
-  return { level: score >= 8 ? 'high' : score >= 4 ? 'medium' : 'low', jackrigs: jack, glorioles: glor, towers, score };
+  const by = PATIENCE_LOSS[tuneKey(a.kind, a.X)] || PATIENCE_LOSS['*'];
+  const lost = by[a.ctx.lvl] ?? PATIENCE_LOSS['*'][a.ctx.lvl];
+  return { level: lost >= 7 ? 'high' : lost >= 4 ? 'medium' : 'low', lost, jackrigs: jack, glorioles: glor, towers, score };
 }
 
 // ---------------------------------------------------------------- card toggles and lines (4.14, 5.3-5.8)

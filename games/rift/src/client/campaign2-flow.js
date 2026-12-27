@@ -254,6 +254,13 @@ export function compactView2(state, who) {
   return { who, title: C.title, lines: C.offer.map((l) => [...l]), gain: C.gain.slice(), pay: C.pay.slice(), closes: C.closes, sign: C.sign, later: C.later, blocked: why ? T.reasonLine2('compact', why) : null, reply: C.reply };
 }
 
+/** Patience's risk on her toggle (C8): the level and the measured loss chance ("medium, lost 5 in 10"). */
+function patienceRisk(risk) {
+  const C = T.CARD_UI2;
+  if (!risk) return T.fill('{level}', { level: 'low' });
+  return T.fill(risk.lost ? C.patienceRisk : C.patienceRare, { level: risk.level, lost: risk.lost });
+}
+
 /**
  * The Hearing card (10.3, 5.5): three buttons. A disabled one carries its reason under it ("You hold a Compact:
  * refusing is the only answer left."), an enabled one what it costs later ("The Breaking will need proof 4.").
@@ -575,7 +582,7 @@ export function cardView2(state, op, card) {
   if (tg.patience) {
     const p = tg.patience;
     rows.push({ k: 'patience', label: C.patience, on: !!op.patience, blocked: p.blocked ? T.reasonLine2('patience', p.blocked) : null, then: band(p),
-      note: T.fill(C.patienceHull, { hull: p.hull, risk: T.fill('{level}', { level: (card.risk && card.risk.level) || 'low' }) }) });
+      note: T.fill(C.patienceHull, { hull: p.hull, risk: patienceRisk(card.risk) }) });
   }
   if (tg.join && detachmentKnown(state)) rows.push({ k: 'join', label: C.join, on: !!op.join, blocked: tg.join.blocked ? T.reasonLine2('join', tg.join.blocked) : null, then: band(tg.join), note: null });
   const research = [...(card.you.res || []).map((id) => id), ...(card.you.roster || []).filter((t) => TYPES[t] && TYPES[t].kind === 'unit' && t !== 'f_fitter')]

@@ -2063,8 +2063,20 @@ host that is several hours per run. Budget 2-4 runs per content milestone.
   Walk gives you a squad at the brood; both finales move by door; the odds cache checks the sim and stand-in version and
   `LEVEL_DOC2` pins each kit. Marks within one band 135 of 135, the same band 108; 8.2's targets Easy 33 of 33,
   Standard 24 of 28, Hard 28 of 28. `npm test` 1,156 of 1,156. Chapter 2 stays behind the release switch (C8).
-- **The Deep Tier plan is complete apart from Chapter 2** of the campaign (`docs/CHAPTER2.md`, which replaces M8).
-  Optional later work stays in the last row of the table and `BACKLOG.md`.
+- **Chapter 2 step C8 done (2026-12-26; `CHAPTER2.md` 11.6 and 12.3 #39-#45, `BALANCE.md` 27, `CAMPAIGN2.md`):
+  polish, docs and the release.** `CHAPTER2_OPEN` is true: the Chapter 2 card opens it for everyone, still as a lazy
+  chunk. No `data.js`, `src/sim/` or `session.js` change (sim version `9e4bee86aeb5`); Classic and Deep Tier
+  `aimatch --hash`, the 26 Chapter 1 battles, `campaignsim odds` and the golden test byte-identical to `5d7cb09`.
+  The Charter road's Breaking needs proof 3 on Standard and Hard (4 on Easy), so `charter_breaking` reaches it on every
+  level; the Workshop promise is measured from the first turn with a choice (met); *Patience*'s card states her
+  measured loss chance; Chalk Sound at one relay on Standard is on target (the computer's production share, an
+  override for its marks; Standard 25 of 28); Hard's 10-11 turns and Easy's two passive wins accepted. `crown`'s pools
+  are green flux, the enemy phase draws a burst per step, the sheets use wide screens (desktop sheet up to 520 px, an
+  upright tablet's sheet under a full-width wheel, choices side by side). How to play has a Chapter 2 section; the
+  e2e plays Chapter 2 by touch from the home screen card on phones and iPads. `npm test` 1,159 of 1,159, `tools/check.sh`
+  green, full e2e 94 of 94.
+- **The Deep Tier plan is complete**, Chapter 2 of the campaign included (`docs/CHAPTER2.md`, which replaced M8;
+  released in C8). Optional later work stays in the last row of the table and `BACKLOG.md`.
 
 **Tooling added in M0-M7:** `aimatch --hash`; the `aimatch` caster, utility, siege, siege-use and pinnacle tables;
 `stress.mjs --casters`, `--utility`, `--siege`, `--pinn` and `--warmup`; `siegelab.mjs` (open, line, helio, dodge); `rootlab.mjs`; `rosterpick.mjs`; `aimatch --set` for `ABILITIES.x.y=`, `UPGRADES.x.y=` and

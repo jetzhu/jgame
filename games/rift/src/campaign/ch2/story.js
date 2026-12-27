@@ -407,7 +407,8 @@ export const CARD_TEXT = {
   hunger: 'Hunger {level}: they have +{ore} ore.',
   towers: '{n} towers.',
   tower: '1 tower.',
-  risk: 'Patience risk: {level}.',
+  // C8: the risk is the loss chance the stand-in measured (ch2/overrides.js PATIENCE_LOSS), never a guess from anti-air
+  risk: 'Patience risk: {level}. Lost in about {lost} of 10 battles like this.',
   patienceFalls: 'If she falls: {dock} turns in dock.',
   standins: 'Stand-ins for what you have not met yet.',
   first: 'First attack around {at}.',
@@ -707,7 +708,7 @@ export function endingsLines2(sheet, { facetNeed = 2, burlNeed = 2 } = {}) {
   const T = ENDINGS_SHEET2;
   const tick = (ok) => (ok ? T.yes : T.no);
   const b = sheet.breaking;
-  const breaking = !b.road ? fill(T.breakingSworn, { proof: b.proof, need: b.need, sworn: b.needIfSworn }) : fill(T.breaking, b);
+  const breaking = !b.road && b.needIfSworn !== b.need ? fill(T.breakingSworn, { proof: b.proof, need: b.need, sworn: b.needIfSworn }) : fill(T.breaking, b);
   const m = sheet.measure;
   const withTrust = (ok, trust, need) => (ok ? T.yes : `${T.no} ${fill(T.trustOf, { trust, need })}`);
   const measure = m.closed
@@ -1428,7 +1429,7 @@ export const CARD_UI2 = {
   brief: 'Brief', briefDefend: 'Brief the defence', briefHold: 'Brief The Last Draw', siegeCamp: 'Siege camp', strikeCamp: 'Strike camp',
   you: 'You', them: 'Them', first: 'First attack {at}',
   reserve: 'Commit a Reserve', relief: 'Take the relief company',
-  patience: 'Patience flies', patienceHull: 'Hull {hull} % · risk {risk}',
+  patience: 'Patience flies', patienceHull: 'Hull {hull} % · risk {risk}', patienceRisk: '{level}, lost {lost} in 10', patienceRare: '{level}, rarely lost',
   join: 'The Detachment joins',
   hostNoJoin: 'The Detachment then stays home: no allied start is left.',
   host: { burl: 'Burl\'s brood fights beside you', orune: 'Orune\'s host fights beside you' },

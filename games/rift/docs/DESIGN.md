@@ -1085,7 +1085,7 @@ tutorial, interface, balance). This section is the map of the code.
 
 ### 5.1a Chapter 2 (`src/campaign/ch2/`)
 
-Chapter 2, "The Deep Draw" (`CHAPTER2.md`; built headless since step C2, its client since C4, behind the release switch), is a second campaign
+Chapter 2, "The Deep Draw" (`CHAPTER2.md`, operations in `CAMPAIGN2.md`; built headless since step C2, its client since C4, released in C8), is a second campaign
 on its own 16-system star map, forked from Chapter 1's module shape (`CHAPTER2.md` 11.1: export, don't extract):
 
 ```
@@ -1142,8 +1142,14 @@ on its own 16-system star map, forked from Chapter 1's module shape (`CHAPTER2.m
   and is open, else the other, with that chapter's battle key). Saves: `rift.campaign2.v1` and
   `rift.campaign2.battle.v1` (a battle `kind: 'campaign2'`, or the Proving `kind: 'proving'` with its table), the
   profile shared.
-- **Release switch:** `src/client/release.js` `CHAPTER2_OPEN` (false until C7). Closed, the Chapter 2 card says
-  "Coming soon" and Continue never picks Chapter 2; `#debug&ch2` or `window.__rift.chapter2()` opens it for that page.
+- **Release switch:** `src/client/release.js` `CHAPTER2_OPEN`, **true since C8**: the Chapter 2 card opens it for
+  everyone. Closed (false, as until C8), the card says "Coming soon" and Continue never picks Chapter 2; `#debug&ch2`
+  or `window.__rift.chapter2()` opens it for that page.
+- **Layout classes (C8):** `starmap2.js` `layout()` sets `sm-narrow` (phones: the sheet slides up from the bottom),
+  `sm-side` (a touch phone on its side: the sheet docks beside the wheel) and `sm-tall` (a tablet held upright, not
+  narrow and taller than 1.1 times its width: the sheet is a panel under a full-width wheel, 40 % of the height, lists
+  in columns, a target card in two columns, `c2wide`); otherwise the side sheet is `clamp(360px, 25vw, 520px)` wide.
+  The choice cards (`#c2card`) set their choices side by side from 1000 x 560 px.
 - `peekCampaign` only looks at a save's outline, so Continue can pick a Chapter 2 save that Chapter 2's own `load()`
   then rejects: `main.js` `continueChapter2` and `Campaign2.open()` set `lastChapter` back to 1 (and resume Chapter
   1 when there is one), so a broken entry never holds Continue. `build.mjs` adds a `<link rel="modulepreload">` for

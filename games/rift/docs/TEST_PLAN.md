@@ -1729,6 +1729,30 @@ hash (Classic `aimatch --hash`, the 26 Chapter 1 battles, `campaignsim odds`) is
   `test/runner.test.js` alone passed 14 of 14 and the rerun of `tools/check.sh` was green).** Full `npm run e2e`: 90 of
   90 steps passed.
 
+**Chapter 2 C8 (2026-12-26)** (`CHAPTER2.md` 11.6 and 12.3 #39-#45, `ADVANCED.md` 11 progress, `BALANCE.md` 27,
+`CAMPAIGN2.md`): polish, docs and the release (`CHAPTER2_OPEN` true).
+- **Gates, against an export of `5d7cb09`** (`aimatch --hash`: Classic Normal and Hard 4 seeds x every two-player
+  pairing, Easy vs Hard, the 8-seat Saltire game, Deep Tier Normal and Hard; the 26 Chapter 1 battles; `campaignsim
+  odds` 6.3a/6.4a/6.5a): **all byte-identical** (Classic Normal 161 lines, Hard 161, Easy vs Hard 106, 8-seat 4,
+  the 26 Chapter 1 battles, `campaignsim odds` 8, Deep Tier Normal 161 and Hard 161). No file under `src/sim/` or `session.js` changed (build: sim `9e4bee86aeb5`);
+  `campaign1-golden` passes against its unchanged fixture.
+- **campaignsim2:** `policy all --forced` on Easy, Standard and Hard (3 canons x seeds 1-3): every policy finishes, 63
+  of 63 on each level, `charter_breaking` the Breaking in 9 of 9; first Workshop choice armor 23, weapons 22, crane 9,
+  none 9 (none above half). `policy all` played (`--canon watch --seeds 1`): every policy finishes on every level;
+  `charter_breaking` the Breaking on Easy (15 turns), Standard (17) and Hard (15). `odds --cache` (135 rows): within one
+  band 135 of 135, Easy 33 of 33, Standard 25 of 28, Hard 28 of 28; a fresh `smoke` (174 games, 537 s): 12 of 12 rows exactly as recorded.
+- **New tests:** `campaign2-rules` (the Charter road's gate per level in `endings()` and the Hearing's view);
+  `campaign2-flow` (no first Workshop choice above half of the policy runs, from the first turn with two or more items,
+  every level; turn 2 shows Jackrigs alone); `campaign2-setup` (*Patience*'s risk is `PATIENCE_LOSS` for the battle and
+  level, its level follows the number, the card's line states it); `starmap2` (each enemy-phase step carries its burst
+  colour, a live strike its origin); `client-split` flipped (the switch is open; the debug switch still opens it).
+- **`npm test` 1,159 of 1,159; `tools/check.sh` green** (rift 1,159; the other suites 34, 34, 176 and 3).
+- **e2e:** the chapter select step checks the open card on a plain page load (no `#debug`) and that the chunk loads only
+  when the card is pressed; four touch steps play Chapter 2 from the home screen card at 390x844, 844x390, 1024x1366
+  (fresh start: recap, picker) and 1366x1024 (from a Chapter 1 record): the Proving skipped by touch, the wheel, a
+  card (every control 44 px, inside the screen and clear of the others), a battle played a few seconds (a tap selects
+  the main building), Withdraw back to the wheel, Continue after a reload on the same turn. Full `npm run e2e`: **94 of 94 steps passed**.
+
 ## Manual checklist (before a release with UI changes)
 
 1. Skirmish on each map against 1–7 computer players (on an 8-player map at phone width too: 8 short rows, teams 1–8,

@@ -291,7 +291,9 @@ export const BATTLES = {
 export const TUNE2 = {
   quill: { hard: { first: 7800 } },
   hush: { standard: { bank: 35 }, hard: { bank: 65 } },
-  chalk: { standard: { bank: 40 }, hard: { bank: 40 } },
+  // Chalk Sound at support 1 on Standard (C8, BALANCE.md 27): the computer's production share 31 % (`tune --support 1
+  // --lever ai.prodUp`: 0 of 6 to 3.0; bank 20-40 and the Heliostat left it at 0); its card's marks come from an override
+  chalk: { standard: { bank: 40, s: { 1: { ai: { prodUp: 31 } } } }, hard: { bank: 40 } },
   fathom: { easy: { bank: 65 }, standard: { bank: 65, cut: 75 } },
   mirror: { easy: { bank: 65, cut: 65 }, standard: { bank: 50, cut: 60 }, hard: { bank: 50, first: 15000 } },
   shardmere: { standard: { bank: 50 }, hard: { bank: 150 } },
