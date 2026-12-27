@@ -8,27 +8,54 @@
 //        [--profile default|patient|siege] [--max 35] [--json out.json]
 //      The P0 battle table (ROWS): each row's card (marks, strengths, the new thing) and the stand-in's record.
 //   node scripts/campaignsim2.mjs policy <name,name|all> [--canon watch,well,closing] [--seeds 1] [--level standard]
-//        [--forced] [--turns 24] [--jobs 2] [--json out.json] [-v]
+//        [--forced] [--turns 24] [--stand full|casual] [--jobs 2] [--json out.json] [-v]
 //      Whole campaigns from canon starts. --forced decides every battle as a win without playing it (fast; the
-//      campaign2-reach test uses the same code). Otherwise each battle is played (profile 'better': default, then
-//      patient) and Patience's hull is read back from her tag.
+//      campaign2-reach test uses the same code). Otherwise each battle is played by the level's stand-in (profile
+//      'better': default, patient, and siege where it fits) and Patience's hull is read back from her tag.
+//
+//   node scripts/campaignsim2.mjs odds [row regexp] [--levels easy,standard,hard] [--seeds 1,...,6] [--pinn-seeds 1,...,10]
+//        [--stand full|casual] [--cache odds.jsonl] [--json out.json] [--passive] [--emit] [--doc] [--jobs 2]
+//      The tuning table (C7, 8.3 items 3-5): every row of ODDS_ROWS (the P0 table and VARIANTS) at each level, with
+//      the level's stand-in (STAND_OF: casual on Easy and Standard, full on Hard), each profile of profilesFor on 6
+//      seeds (10 with a pinnacle), the better profile's band beside the card's marks and 8.2's target (TARGETS2).
+//      --cache keeps every game in a JSON-lines file keyed by row, level, kitHash2 and stand-in, and stamped with the
+//      sim version and the stand-in's settings (cacheVersion: a record of another version is ignored), so a rerun after
+//      a table change plays only the battles it touched. --passive adds a commander who gives no orders (PASSIVE_SEEDS;
+//      the gate: no finale, and nothing on Standard or Hard, is won by it). --emit prints ch2/overrides.js entries (a
+//      delta) for rows whose formula is two or more bands from the measured band and finales one band off; --doc the
+//      LEVEL_DOC2 lines (the recorded results the tests check, with the kit hash and the passive wins).
+//   node scripts/campaignsim2.mjs tune --key <system|kind> --level L [--rows a,b] [--lever bank|first|first2|cut|
+//        towerCut|ai.<key>|ally.<key>] [--support n] [--lo n --hi n] [--steps 5] [--set k:l:f:v;...] [--cache f]
+//        [--jobs 2]
+//      One TUNE2 lever searched (8.3 item 4): bisection until every listed row lands inside 8.2's target. Prints the
+//      TUNE2 entry to put in map.js. --support n searches the row's per-support entry (s[n]).
+//   node scripts/campaignsim2.mjs smoke [--jobs 2]
+//      The 12-row smoke subset (SMOKE2, 8.3 item 8) played fresh and compared with LEVEL_DOC2: run it after any Deep Tier
+//      balance or computer change (about 300 games). Exits 1 when a row's band moved.
+//   node scripts/campaignsim2.mjs fit --json odds.json [--levels ...]
+//      The strength refit (8.3 item 3): coordinate descent over STRENGTH and THREAT (FIT_TERMS) to put the formula's
+//      marks within one band of the measured bands on as many rows as possible. Prints the values to put in map.js.
 //
 // The stand-in (8.3 item 2): a Normal Forge computer player with the battle's roster grants (seat 0's kit), casts 1,
-// tier 3 (the roster limits it) and Patience pre-placed where the row commits her. Profiles: default, patient (first
-// attack two minutes after the enemy's) and siege (holds its first attack for two Breakers, siegeWait 2).
-// Full tuning passes are milestone C7. Run it with nice and at most --jobs 2 on the shared host.
+// tier 3 (the roster limits it) and Patience pre-placed where the row commits her, full or casual (STANDS). Profiles:
+// default, patient (first attack two minutes after the enemy's) and siege (holds its first attack for two Breakers,
+// siegeWait 2). Run it with nice and at most --jobs 2 on the shared host.
 import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads';
 import { fileURLToPath } from 'node:url';
-import { writeFileSync } from 'node:fs';
+import { writeFileSync, readFileSync, appendFileSync, existsSync, readdirSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import path from 'node:path';
 import { createGame, step } from '../src/sim/game.js';
 import { TYPES } from '../src/sim/data.js';
 import { taggedHp, goalState, eventTags } from '../src/sim/goal.js';
 import { SYSTEM_IDS, LINE, ENEMY_TAGS } from '../src/campaign/ch2/map.js';
-import { buildBattle, fixtureState2, clock } from '../src/campaign/ch2/setup.js';
+import { buildBattle, fixtureState2, clock, verdictOf } from '../src/campaign/ch2/setup.js';
+import { STRENGTH, THREAT, TUNE2, DIFFICULTY } from '../src/campaign/ch2/map.js';
+import { OVERRIDES } from '../src/campaign/ch2/overrides.js';
 import { canonLegacy, CANON_IDS } from '../src/campaign/ch2/legacy.js';
 import {
   newCampaign2, finishProving, provingBattle, reportFor, legalOps, applyFree, launch, applyResult, enemyPhase, buyBlocked,
-  compactBlocked, hearingBlocked, strikeOutcome, canPost, reliefOffer, endings, medal, reconBlocked, detachOutcome, detachReach, neighboursOf, RULES,
+  compactBlocked, hearingBlocked, strikeOutcome, canPost, reliefOffer, endings, medal, reconBlocked, detachOutcome, detachReach, neighboursOf, RULES, settleToggles,
 } from '../src/campaign/ch2/rules.js';
 
 const PATIENT_DELAY = 2400; // 2:00
@@ -37,6 +64,21 @@ export const PROFILES = {
   patient: null, // first = the enemy's first attack + 2:00 (per card)
   siege: { siegeWait: 2 },
 };
+/**
+ * Who plays the commander's seat (8.3 item 2, as Chapter 1's campaignsim STANDS, 9.5): `full`, the Normal computer as
+ * it is (a decision every 0.5 s, production never idle, retreats), and `casual`, the same player slowed to a person who
+ * clicks slowly (a decision every 1.5 s, army structures and the hub busy about two thirds of the time, no retreat).
+ * Each level is measured with its own stand-in (STAND_OF): Easy and Standard with the casual one (8.2's columns for a
+ * first-time player), Hard with the full one (the recorded Hard column).
+ */
+export const STANDS = {
+  full: {},
+  casual: { period: 30, prodUp: 65, workUp: 65, retreat: false },
+  // C7 review: a commander who gives no orders (seat 0 without a computer). No finale and no Standard or Hard battle may
+  // be won by it (the allies would have won it alone); odds --passive records it in LEVEL_DOC2 and campaign2-setup checks
+  passive: null,
+};
+export const STAND_OF = { easy: 'casual', standard: 'casual', hard: 'full' };
 const BATTLE_OPS = ['assault', 'relieve', 'walk', 'defend', 'hold'];
 
 // ---------------------------------------------------------------- one battle
@@ -46,11 +88,14 @@ const BATTLE_OPS = ['assault', 'relieve', 'walk', 'defend', 'hold'];
  * { result: 'win' | 'loss' | 'unfinished', ticks, payload } where payload is the battle result of campaign-flow's
  * resultOf (won, ticks, eliminated, withdrawn, keep, tagged, goal, seen), so a campaign applies it unchanged.
  */
-export function runBattle2(setup0, card, { profile = 'default', max = 35 } = {}) {
+export function runBattle2(setup0, card, { profile = 'default', max = 35, stand = 'full' } = {}) {
   const setup = structuredClone(setup0);
-  setup.players[0].ai = 'normal';
-  const tune = { casts: 1, tier: 3, ...(profile === 'patient' ? { first: card.them.first + PATIENT_DELAY } : PROFILES[profile] || {}) };
-  setup.scenario.seats[0].aiTune = { ...(setup.scenario.seats[0].aiTune || {}), ...tune };
+  if (stand === 'passive') setup.players[0].ai = null;
+  else {
+    setup.players[0].ai = 'normal';
+    const tune = { casts: 1, tier: 3, ...STANDS[stand], ...(profile === 'patient' ? { first: card.them.first + PATIENT_DELAY } : PROFILES[profile] || {}) };
+    setup.scenario.seats[0].aiTune = { ...(setup.scenario.seats[0].aiTune || {}), ...tune };
+  }
   const g = createGame(setup);
   const keepSeat = setup.scenario.client.keep;
   const hub = keepSeat != null ? g.ents.find((e) => !e.dead && e.owner === keepSeat && TYPES[e.t].tags.includes('hub')) : null;
@@ -108,6 +153,169 @@ export function rowBattle(row, { level = 'standard', seed = 1 } = {}) {
   if (row.more) row.more(s);
   return { state: s, op: row.op, ...buildBattle(s, row.op) };
 }
+
+// ---------------------------------------------------------------- the tuning rows (8.3 items 3-5, milestone C7)
+
+const LATE = { hold: ['cullet', 'plumb'], board: 'mutiny', draw: 1, bought: ['jackrigs', 'crane', 'slips'] };
+/**
+ * The variant rows of 8.3 item 5 beside the P0 table: the battles at their expected support (8.2: "at the expected
+ * support"; Shardmere, Amberdeep, Oldlight and Charter Slips at support 2 with Patience), the other support of the two
+ * Act I relays, Workshop roster states (Jackrigs bought or lent, Breakers lent), Patience on and off, the Detachment
+ * joining, the Draw at 0 / 2 / 4, Chapter 1's Chime Deep (Lattice banks -20 %), the finales at 1 / 2 / 3 doors with
+ * both Compacts or the militia and the Detachment, the defences at strike strength 1 / 2 / 3 and the Lattice's and the
+ * Board's. Ids never change once results are published under them (BALANCE.md 25).
+ */
+export const VARIANTS = [
+  { id: 'quill_b', fx: { turn: 2, hold: ['cullet'], bought: ['jackrigs'] }, op: { op: 'assault', sys: 'quill' } },
+  { id: 'plumb1', fx: { turn: 1 }, op: { op: 'relieve', sys: 'plumb' } },
+  { id: 'gall_l', fx: { turn: 4, hold: ['cullet', 'quill', 'plumb'] }, op: { op: 'assault', sys: 'gall' } },
+  { id: 'gall2', fx: { turn: 5, hold: ['cullet', 'plumb'], dark: ['chalk'], bought: ['crane'], seen: ['casters', 'destroy', 'deploy', 'rotted', 'seared', 'unfold'] }, op: { op: 'assault', sys: 'gall' } },
+  { id: 'chalk1', fx: { turn: 6, hold: ['cullet', 'plumb'], bought: ['jackrigs'], seen: ['casters', 'destroy', 'deploy', 'rotted', 'seared', 'siege'] }, op: { op: 'assault', sys: 'chalk' } },
+  { id: 'chalk_chime', fx: { turn: 6, hold: ['cullet', 'plumb'], lit: ['gall'], bought: ['jackrigs'], legacy: { ...canonLegacy('watch'), chime: true } }, op: { op: 'assault', sys: 'chalk' } },
+  { id: 'fathom_p', fx: { turn: 8, seen: ['casters', 'destroy', 'deploy', 'rotted', 'seared', 'siege', 'unfold', 'burrs', 'patience'], hold: ['cullet', 'plumb', 'spindle'], dark: ['gall', 'chalk'], board: 'mutiny', patience: 100, bought: ['jackrigs', 'crane'] }, op: { op: 'assault', sys: 'fathom', patience: true }, more: (s) => { s.sys.ladder.owner = 'P'; s.sys.ladder.relay = 'dark'; s.sys.ladder.gar = 1; } },
+  { id: 'mirror_np', fx: { turn: 8, hold: ['cullet', 'plumb'], dark: ['gall', 'chalk'], patience: 100, bought: ['jackrigs', 'crane'] }, op: { op: 'assault', sys: 'mirror' } },
+  { id: 'mirror_d2', fx: { turn: 8, hold: ['cullet', 'plumb'], dark: ['gall', 'chalk'], draw: 2, patience: 100, bought: ['jackrigs', 'crane'] }, op: { op: 'assault', sys: 'mirror', patience: true } },
+  { id: 'ladder_j', fx: { turn: 10, hold: ['cullet', 'plumb'], dark: ['gall', 'chalk'], board: 'mutiny', strandAt: 'gall', bought: ['jackrigs', 'crane'], up: { w: 1, a: 0 } }, op: { op: 'assault', sys: 'ladder', join: true } },
+  { id: 'shardmere_p', fx: { turn: 9, hold: ['cullet', 'plumb', 'hush'], dark: ['gall', 'chalk', 'mirror'], patience: 100, bought: ['jackrigs', 'crane'] }, op: { op: 'assault', sys: 'shardmere', patience: true } },
+  { id: 'amberdeep_p', fx: { turn: 11, ...LATE, hold: ['cullet', 'plumb', 'quill', 'spindle'], dark: ['gall', 'chalk', 'fathom'], patience: 100, up: { w: 1, a: 1 } }, op: { op: 'assault', sys: 'amberdeep', patience: true } },
+  { id: 'amberdeep_d3', fx: { turn: 11, ...LATE, hold: ['cullet', 'plumb', 'quill', 'spindle'], dark: ['gall', 'chalk', 'fathom'], draw: 3, patience: 100, up: { w: 1, a: 1 } }, op: { op: 'assault', sys: 'amberdeep', patience: true } },
+  { id: 'firstlight_p', fx: { turn: 11, ...LATE, hold: ['cullet', 'plumb', 'hush', 'shardmere'], dark: ['gall', 'chalk', 'mirror'], hostile: true, patience: 100, up: { w: 1, a: 1 } }, op: { op: 'assault', sys: 'firstlight', patience: true } },
+  { id: 'charter_p', fx: { turn: 12, ...LATE, hold: ['cullet', 'plumb', 'hush', 'shardmere', 'firstlight'], dark: ['gall', 'chalk', 'fathom', 'mirror'], hostile: true, patience: 100, up: { w: 2, a: 1 } }, op: { op: 'assault', sys: 'charter', patience: true } },
+  { id: 'charter_j', fx: { turn: 12, ...LATE, dark: ['gall', 'chalk', 'fathom', 'mirror'], strandAt: 'fathom', patience: 100, up: { w: 2, a: 1 } }, op: { op: 'assault', sys: 'charter', patience: true, join: true } },
+  { id: 'defend1', fx: { turn: 5, hold: ['cullet', 'plumb'], gar: { cullet: 1 }, strikes: [{ src: 'gall', tgt: 'cullet', S: 1 }] }, op: { op: 'defend', sys: 'cullet' } },
+  { id: 'defend3', fx: { turn: 9, hold: ['cullet', 'plumb'], draw: 2, gar: { cullet: 1 }, strikes: [{ src: 'gall', tgt: 'cullet', S: 3 }] }, op: { op: 'defend', sys: 'cullet' } },
+  { id: 'defend_l', fx: { turn: 8, hold: ['cullet', 'plumb'], dark: ['chalk'], draw: 1, hostile: true, gar: { chalk: 1 }, strikes: [{ power: 'L', src: 'mirror', tgt: 'chalk', S: 2 }] }, op: { op: 'defend', sys: 'chalk' } },
+  { id: 'defend_b', fx: { turn: 12, hold: ['cullet', 'plumb'], dark: ['gall'], board: 'mutiny', draw: 2, gar: { gall: 1 }, strikes: [{ power: 'B', src: 'ladder', tgt: 'gall', S: 2 }] }, op: { op: 'defend', sys: 'gall' } },
+  { id: 'hold1', fx: { turn: 12, hold: ['cullet', 'plumb'], lit: ['gall'], board: 'charter', draw: 3, patience: 100, bought: ['jackrigs', 'crane', 'slips'], up: { w: 1, a: 1 } }, op: { op: 'hold', sys: 'crown', patience: true } },
+  { id: 'hold3', fx: { turn: 12, hold: ['cullet', 'plumb'], lit: ['gall', 'chalk', 'mirror'], board: 'charter', draw: 3, patience: 100, bought: ['jackrigs', 'crane', 'slips'], up: { w: 1, a: 1 } }, op: { op: 'hold', sys: 'crown', patience: true } },
+  { id: 'storm1', fx: { turn: 13, hold: ['cullet', 'plumb'], dark: ['gall'], board: 'mutiny', draw: 1, bought: ['jackrigs', 'crane', 'slips'], up: { w: 2, a: 1 } }, op: { op: 'assault', sys: 'crown' } },
+  { id: 'storm2', fx: { turn: 13, hold: ['cullet', 'plumb'], dark: ['gall', 'chalk'], board: 'mutiny', draw: 1, bought: ['jackrigs', 'crane', 'slips'], up: { w: 2, a: 1 } }, op: { op: 'assault', sys: 'crown' } },
+  { id: 'storm_c', fx: { turn: 13, hold: ['plumb'], dark: ['gall', 'chalk', 'mirror'], board: 'mutiny', draw: 1, compacts: ['burl', 'orune'], patience: 100, bought: ['jackrigs', 'crane', 'slips'], up: { w: 2, a: 1 } }, op: { op: 'assault', sys: 'crown', patience: true } },
+  { id: 'storm_j', fx: { turn: 13, hold: ['cullet', 'plumb'], dark: ['gall', 'chalk', 'mirror'], board: 'mutiny', draw: 1, strandAt: 'gall', bought: ['jackrigs', 'crane', 'slips'], up: { w: 2, a: 1 } }, op: { op: 'assault', sys: 'crown', join: true } },
+];
+/** every measured row: the P0 table, then the variants */
+export const ODDS_ROWS = [...ROWS, ...VARIANTS];
+
+/**
+ * The target group of each row (8.2's rows, at the expected support): Gall Barrow and Chalk Sound at support 1 (relay1)
+ * and 2 (relay2), the late systems at support 2 with Patience, the finales by doors, the defences by strike strength at
+ * Garrison 1. A row without a group is a lever row (the marks gate only).
+ */
+export const GROUP = {
+  proving: 'proving', cullet: 'teach', quill: 'teach', beacon: 'teach', hush: 'teach', plumb: 'plumb', plumb1: 'plumb',
+  gall: 'relay1', chalk1: 'relay1', chalk: 'relay2', gall2: 'relay2',
+  fathom: 'line', mirror: 'line', walk: 'line', ladder: 'line',
+  shardmere_p: 'late', amberdeep_p: 'late', firstlight_p: 'late', charter_p: 'late',
+  hold1: 'fin1', hold: 'fin2', hold3: 'fin3', storm1: 'fin1', storm2: 'fin2', storm: 'fin3',
+  defend1: 'def1', defend: 'def2', defend3: 'def3',
+};
+/** 8.2's targets: the better profile's wins scaled to 6, [lowest, highest] per level (Hard is the recorded column). */
+export const TARGETS2 = {
+  proving: { easy: [6, 6], standard: [6, 6], hard: [5, 6] },
+  teach: { easy: [5, 6], standard: [4.5, 6], hard: [3, 6] },
+  plumb: { easy: [5, 6], standard: [3.5, 6], hard: [2.5, 6] },
+  relay1: { easy: [5, 6], standard: [2.5, 4], hard: [1.5, 6] },
+  relay2: { easy: [5, 6], standard: [4, 6], hard: [3, 6] },
+  line: { easy: [4.5, 6], standard: [3, 6], hard: [2, 6] },
+  late: { easy: [4.5, 6], standard: [2.5, 4.5], hard: [1.5, 3] },
+  fin1: { easy: [3.5, 6], standard: [1, 2], hard: [0, 1] },
+  fin2: { easy: [5, 6], standard: [2, 4.5], hard: [1, 3] },
+  fin3: { easy: [5.4, 6], standard: [4, 6], hard: [2, 4] }, // Easy: 9 of 10 (C7 review fixes, BALANCE.md 26)
+  def1: { easy: [5, 6], standard: [4, 6], hard: [3, 6] },
+  def2: { easy: [5, 6], standard: [3, 6], hard: [2, 6] },
+  def3: { easy: [5, 6], standard: [2, 6], hard: [1, 6] },
+};
+/**
+ * The stand-in's measured results of the C7 review fixes (BALANCE.md 26, CHAPTER2.md 8.4), per row and level:
+ * [best of 6 x 10 (the better profile's wins scaled to 6), that profile (d default, p patient, s siege), the card's
+ * marks, the kit it was measured on (kitHash2 at seed 1), the passive commander's wins of PASSIVE_SEEDS]. Measured with
+ * `odds --cache --passive` (6 seeds, 10 with a pinnacle; the level's stand-in, STAND_OF). The test checks that they cover
+ * ODDS_ROWS, that the marks and kits are the cards' today (a table change that moves a kit fails until it is measured
+ * again), that at least 95 % are within one band, and the passive gate. Refresh with the document (`odds --doc`).
+ */
+export const LEVEL_DOC2 = {
+  proving: { easy: [60, 'd', 1, '36c118d7', 0], standard: [60, 'd', 1, '7c22d1f6', 0], hard: [60, 'd', 1, '82437b18', 0] },
+  cullet: { easy: [60, 'd', 1, '9f64ce55', 0], standard: [60, 'd', 1, '8e1cee79', 0], hard: [60, 'd', 1, 'ac6c3696', 0] },
+  quill: { easy: [60, 'd', 1, 'c5e0ac3b', 0], standard: [60, 'd', 1, 'af24f25e', 0], hard: [60, 'd', 1, '3a40b3f4', 0] },
+  beacon: { easy: [60, 'd', 1, '7a85905b', 0], standard: [60, 'd', 1, 'cd339da4', 0], hard: [60, 'd', 1, '8958862d', 0] },
+  plumb: { easy: [60, 'd', 1, '366ac8e9', 0], standard: [60, 'd', 1, '753eb7a6', 0], hard: [60, 'd', 1, 'bbf6fa04', 0] },
+  hush: { easy: [60, 'd', 1, '86b41d93', 0], standard: [40, 'd', 2, 'f4b8d791', 0], hard: [40, 'p', 2, '7d04606e', 0] },
+  gall: { easy: [50, 'd', 1, '29339743', 0], standard: [50, 'd', 1, '4bebaf03', 0], hard: [60, 'p', 1, 'c4ca7fc9', 0] },
+  chalk: { easy: [60, 'd', 1, 'ccb06ef5', 0], standard: [40, 'd', 2, '570143ac', 0], hard: [50, 'd', 2, '4a04040f', 0] },
+  fathom: { easy: [60, 's', 2, '2d5177da', 0], standard: [40, 's', 2, '237a07c2', 0], hard: [40, 'p', 3, '9d4ac93c', 0] },
+  mirror: { easy: [60, 'p', 2, 'de37089e', 0], standard: [30, 'd', 2, '147240f7', 0], hard: [24, 'p', 2, 'f95e59dc', 0] },
+  walk: { easy: [60, 'd', 1, '245e28bd', 3], standard: [60, 'd', 1, '2673635f', 0], hard: [30, 'd', 1, 'b3bb268e', 0] },
+  shardmere: { easy: [50, 'd', 1, '4b6c304f', 0], standard: [0, 'd', 3, '7337d75e', 0], hard: [0, 'd', 4, '96635b89', 0] },
+  ladder: { easy: [60, 'd', 1, '769f8d08', 0], standard: [42, 'd', 2, '5a0033f7', 0], hard: [54, 'd', 2, '78fb03c8', 0] },
+  amberdeep: { easy: [60, 'd', 1, '4ae30fdb', 0], standard: [0, 'd', 4, 'bbd5ef87', 0], hard: [6, 'd', 3, 'ad5ceb8b', 0] },
+  firstlight: { easy: [54, 'd', 2, '9ccc75e3', 0], standard: [0, 'd', 3, '521011c0', 0], hard: [30, 's', 2, '7ad442cf', 0] },
+  charter: { easy: [54, 'd', 2, 'e0ef33f2', 0], standard: [30, 's', 2, '87f56b7c', 0], hard: [18, 'p', 2, 'be342140', 0] },
+  defend: { easy: [60, 'd', 1, 'ef7d7961', 0], standard: [60, 'd', 1, 'fc272203', 0], hard: [60, 'd', 1, 'ded06cc9', 0] },
+  hold: { easy: [54, 'd', 1, 'c3ee0ba5', 0], standard: [42, 'd', 2, '363e0a21', 0], hard: [30, 'p', 2, '16cc3656', 0] },
+  storm: { easy: [60, 'd', 1, 'c27b19fc', 0], standard: [60, 's', 1, 'b81cc0f4', 0], hard: [36, 's', 2, 'edf0a07d', 0] },
+  quill_b: { easy: [60, 'd', 1, '67113a56', 0], standard: [60, 'd', 1, '72311763', 0], hard: [60, 'd', 1, '0352bdef', 0] },
+  plumb1: { easy: [60, 'd', 1, '366ac8e9', 0], standard: [60, 'd', 1, '753eb7a6', 0], hard: [60, 'd', 1, 'bbf6fa04', 0] },
+  gall_l: { easy: [60, 'd', 1, '35f0f4e2', 0], standard: [60, 'd', 1, 'f81278ea', 0], hard: [60, 'p', 1, '543ed2bc', 0] },
+  gall2: { easy: [60, 'd', 1, '1f5176f2', 0], standard: [50, 'd', 1, '098a72dc', 0], hard: [50, 'p', 1, '108b564c', 0] },
+  chalk1: { easy: [60, 'd', 1, 'd7af834d', 0], standard: [0, 'd', 4, '5511d98d', 0], hard: [20, 'p', 4, '46991b34', 0] },
+  chalk_chime: { easy: [60, 'd', 1, 'f56142da', 0], standard: [10, 'd', 2, '647a8e0f', 0], hard: [50, 'd', 2, 'ec0cf245', 0] },
+  fathom_p: { easy: [60, 's', 2, 'f307d33a', 0], standard: [60, 's', 2, '8ad7e070', 0], hard: [54, 's', 2, '3ca5efd8', 0] },
+  mirror_np: { easy: [50, 'd', 2, '7e8fc118', 0], standard: [10, 'd', 3, '9040ab46', 0], hard: [10, 'p', 3, 'f0a5fd41', 0] },
+  mirror_d2: { easy: [54, 'p', 2, '67ee1422', 0], standard: [48, 'd', 2, 'fa5b8cb0', 0], hard: [30, 'p', 2, 'b9de1c80', 0] },
+  ladder_j: { easy: [60, 'd', 1, '1454a01c', 3], standard: [40, 'd', 2, '38eb6ba2', 0], hard: [40, 'd', 2, 'fdf0576d', 0] },
+  shardmere_p: { easy: [60, 'p', 1, 'b7cda74d', 0], standard: [36, 'p', 2, 'fb495d2a', 0], hard: [30, 'p', 2, '41247276', 0] },
+  amberdeep_p: { easy: [60, 'p', 1, '83de8033', 0], standard: [24, 'd', 4, '3a5d8ef1', 0], hard: [18, 'd', 3, '9c0c1751', 0] },
+  amberdeep_d3: { easy: [54, 's', 1, '367f8dd9', 0], standard: [36, 'd', 2, '7073a575', 0], hard: [36, 's', 2, 'ebf3258e', 0] },
+  firstlight_p: { easy: [48, 'p', 1, 'd11dee81', 0], standard: [30, 's', 3, '0763fc4c', 0], hard: [18, 's', 2, 'f8d0f95f', 0] },
+  charter_p: { easy: [60, 'd', 1, '49341e9d', 0], standard: [36, 's', 2, 'cd485a3d', 0], hard: [30, 's', 2, 'c0ca81fb', 0] },
+  charter_j: { easy: [60, 'p', 1, '04f2ba32', 0], standard: [42, 's', 2, '3927c764', 0], hard: [60, 'd', 2, '89d22e88', 0] },
+  defend1: { easy: [60, 'd', 1, '7901cb68', 0], standard: [60, 'd', 1, '90e1c3c6', 0], hard: [60, 'd', 1, '9b083f98', 0] },
+  defend3: { easy: [60, 'd', 1, '9a977800', 0], standard: [50, 'd', 2, '364e9165', 0], hard: [40, 'd', 2, 'fc7adce9', 0] },
+  defend_l: { easy: [60, 'd', 1, '944eb6af', 0], standard: [50, 'd', 1, '13f7b522', 0], hard: [60, 'd', 1, 'af2bd817', 0] },
+  defend_b: { easy: [60, 'd', 1, 'd332a1a4', 0], standard: [40, 'd', 2, 'b0c4441f', 0], hard: [60, 'd', 2, '0466ee98', 0] },
+  hold1: { easy: [54, 'd', 1, '02dda3cc', 0], standard: [18, 'd', 3, 'f843b567', 0], hard: [0, 'd', 4, 'b5a4aa69', 0] },
+  hold3: { easy: [54, 'd', 1, '8a3bb199', 0], standard: [60, 'd', 1, '7c4f5c2f', 0], hard: [36, 'd', 2, '39e2e295', 0] },
+  storm1: { easy: [60, 'd', 1, '8c8ce441', 0], standard: [18, 's', 3, '9afafd77', 0], hard: [0, 'd', 4, '9ef8b909', 0] },
+  storm2: { easy: [60, 'd', 1, '4bbc2436', 0], standard: [30, 's', 2, 'dc205f78', 0], hard: [18, 's', 3, '20d9ea3e', 0] },
+  storm_c: { easy: [60, 'd', 1, '5ee0185f', 0], standard: [60, 'd', 1, '8b47279a', 0], hard: [60, 'p', 1, '70c1fb01', 0] },
+  storm_j: { easy: [60, 'd', 1, '4b4793e5', 0], standard: [54, 'p', 1, '832580ea', 0], hard: [54, 's', 1, '0be8756f', 0] },
+};
+
+/**
+ * The Chapter 2 smoke subset (CHAPTER2.md 8.3 item 8, C7): 12 rows of LEVEL_DOC2 that each depend on a different Deep
+ * Tier mechanic (casters, the unfold window, burrs, bells, the Forge mirror, Rootmaw, Gloriole, Dockbarge, Breakers
+ * against a fort, a defence, both finales), none of them a sure 6 of 6. Played fresh (no cache) after any Deep Tier
+ * balance or computer change (`ADVANCED.md` 11's change checklist, `TEST_PLAN.md`): unchanged code reproduces
+ * LEVEL_DOC2 exactly; a row whose band moved means Chapter 2 needs a tuning pass for it.
+ */
+export const SMOKE2 = [
+  ['hush', 'standard'], ['chalk', 'standard'], ['fathom', 'standard'], ['mirror', 'hard'], ['ladder', 'standard'],
+  ['shardmere_p', 'standard'], ['amberdeep_p', 'standard'], ['firstlight_p', 'hard'], ['charter_p', 'standard'],
+  ['defend3', 'standard'], ['hold', 'standard'], ['storm', 'hard'],
+];
+
+/**
+ * Easy's own target rows beside GROUP (C7 review: Patience docks after a loss on Easy too, and a player may leave her
+ * home, so the late battles without her and Mirror Flats without her are Easy target rows as well)
+ */
+export const EASY_GROUP = { mirror_np: 'line', amberdeep: 'late', firstlight: 'late', charter: 'late', shardmere: 'late' };
+/** a row's target group at a level */
+export const groupOf = (id, level) => GROUP[id] || (level === 'easy' ? EASY_GROUP[id] : null) || null;
+/** is `best6` inside the row's target at `level` (true for a lever row) */
+export function onTarget(id, level, best6) {
+  const g = groupOf(id, level);
+  if (!g) return true;
+  const [lo, hi] = TARGETS2[g][level];
+  return best6 >= lo - 1e-9 && best6 <= hi + 1e-9;
+}
+
+/** the finales' rows (8.2's finale by doors and the allied variants) */
+export const FINALE_ROWS = ['hold', 'hold1', 'hold3', 'storm', 'storm1', 'storm2', 'storm_c', 'storm_j'];
+/**
+ * The passive gate (C7 review): a commander who gives no orders must not win a finale on any level, nor any battle on
+ * Standard or Hard (an Easy battle may be won by its allies). `wins` is the passive commander's wins of PASSIVE_SEEDS.
+ */
+export const passiveBad = (id, level, wins) => !!wins && (FINALE_ROWS.includes(id) || level !== 'easy');
 
 // ---------------------------------------------------------------- policies (8.3 item 6)
 
@@ -196,7 +404,7 @@ export function policyTurn2(state, pol, marksOf = null) {
   let s = policyFree(state, pol);
   const ops = legalOps(s);
   const relief = !!reliefOffer(s);
-  const toggles = (o, marks) => ({
+  const toggles = (o, marks) => settleToggles(s, {
     op: o.op, sys: o.sys, relief, patience: !!o.can.patience, join: !!o.can.join,
     host: o.can.burl ? 'burl' : o.can.orune ? 'orune' : null, reserve: s.reserves > 0 && (marks >= 3 || o.op === 'hold' || o.sys === 'crown'),
   });
@@ -330,16 +538,44 @@ export function playCampaign2(name, seed, { canon = 'watch', level = 'standard',
 }
 
 /** A battle decider that plays the battle with the stand-in ('better': default, then patient). */
-export function playedDecider({ max = 35, profile = 'better' } = {}) {
+export function playedDecider({ max = 35, profile = 'better', stand = 'full' } = {}) {
   return (setup, card) => {
-    const tries = profile === 'better' ? ['default', 'patient'] : [profile];
+    const tries = profile === 'better' ? profilesFor(setup, card) : [profile];
     let r = null;
     for (const p of tries) {
-      r = runBattle2(setup, card, { profile: p, max });
+      r = runBattle2(setup, card, { profile: p, max, stand });
       if (r.result === 'win') break;
     }
     return r.payload;
   };
+}
+
+/**
+ * The stand-in profiles tried on a battle (the better one counts, 8.2): default and patient, and the siege profile
+ * (holds its first attack until two Breakers stand, siegeWait 2) where you field Breakers against a Fortress or a
+ * Citadel, or at the Crown (8.3 item 2).
+ */
+export function profilesFor(setup, card) {
+  const mine = setup.scenario.seats[0];
+  const breakers = (mine.roster || []).includes('f_breaker') || (mine.units || []).some((u) => u[0] === 'f_breaker');
+  const fortress = card && (card.fort === 'Fortress' || card.fort === 'Citadel' || card.kind === 'storm');
+  return breakers && fortress ? ['default', 'patient', 'siege'] : ['default', 'patient'];
+}
+const PINNACLES = ['f_dock', 't_rootmaw', 'l_lode'];
+/** a battle with a pinnacle on either side (Patience included) is measured on more seeds (8.3 item 5) */
+export const hasPinnacle = (setup) => setup.scenario.seats.some((k) => (k.units || []).some((u) => PINNACLES.includes(u[0])));
+
+/**
+ * A fingerprint of a battle's kits: map, seats, computer levels, the seat kits, the scripts and the goal (Chapter 1's
+ * kitHash plus the scenario parts Chapter 2 adds). Part of the odds cache key, so a change to a table replays exactly
+ * the battles it touches. The battle seed is left out.
+ */
+export function kitHash2(setup) {
+  const sc = setup.scenario;
+  const text = JSON.stringify([setup.map, setup.players.map((p) => [p.faction, p.team, p.ai]), sc.seats, sc.cmds || null, sc.goal || null]);
+  let h = 0x811c9dc5;
+  for (let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 0x01000193);
+  return (h >>> 0).toString(16).padStart(8, '0');
 }
 
 // ---------------------------------------------------------------- workers
@@ -357,14 +593,28 @@ async function pool(tasks, jobs, data, onResult) {
   })));
 }
 
+/** a worker's copy of the tuning levers (the `tune` search moves TUNE2 in the main thread and sends it along) */
+function syncTune2(data) {
+  if (!data.tune2) return;
+  for (const k of Object.keys(TUNE2)) delete TUNE2[k];
+  Object.assign(TUNE2, JSON.parse(JSON.stringify(data.tune2)));
+}
+
 function work(data, t) {
+  syncTune2(data);
+  if (data.kind === 'odds') {
+    const row = ODDS_ROWS.find((r) => r.id === t.id);
+    const { setup, card } = rowBattle(row, { level: t.level, seed: t.seed });
+    const r = runBattle2(setup, card, { profile: t.profile, max: data.max, stand: t.stand });
+    return { ...t, result: r.result, ticks: r.ticks, skipped: r.skipped, patience: r.payload.tagged && r.payload.tagged.patience ? r.payload.tagged.patience.pct : null, seen: r.payload.seen };
+  }
   if (data.kind === 'battle') {
     const row = ROWS.find((r) => r.id === t.id);
     const { setup, card } = rowBattle(row, { level: t.level, seed: t.seed });
     const r = runBattle2(setup, card, { profile: data.profile, max: data.max });
     return { id: t.id, level: t.level, seed: t.seed, result: r.result, ticks: r.ticks, skipped: r.skipped, patience: r.payload.tagged && r.payload.tagged.patience ? r.payload.tagged.patience.pct : null, seen: r.payload.seen };
   }
-  const decide = data.forced ? null : playedDecider({ max: data.max });
+  const decide = data.forced ? null : playedDecider({ max: data.max, stand: data.stand || STAND_OF[data.level] });
   return playCampaign2(t.policy, t.seed, { canon: t.canon, level: data.level, turns: data.turns, decide });
 }
 
@@ -408,6 +658,367 @@ async function mainBattles(argv) {
   if (json) { writeFileSync(json, JSON.stringify(table, null, 1)); console.log(`saved ${json}`); }
 }
 
+// ---- odds (8.3: the tuning passes)
+
+const WORDS = ['Favourable', 'Even', 'Hard', 'Desperate'];
+/** the better profile's wins scaled to 6 (and its band) of one row's games */
+export function tally2(rs) {
+  const by = {};
+  for (const r of rs) (by[r.profile] ||= { wins: 0, n: 0, unf: 0 }), by[r.profile].n++, (r.result === 'win' && by[r.profile].wins++), (r.result === 'unfinished' && by[r.profile].unf++);
+  let best = null, best6 = -1;
+  for (const p of Object.keys(by)) { const v = (by[p].wins * 6) / by[p].n; if (v > best6) { best6 = v; best = { profile: p, ...by[p] }; } }
+  return { by, best, best6, band: best ? bandOf(best.wins, best.n) : null };
+}
+
+/**
+ * The simulation version (build.mjs simVersion: every file under src/sim and src/client/session.js, sha-256, 12 hex
+ * digits), computed the same way here so the odds cache never serves a game played with other sim or computer code.
+ */
+export function simVersion2() {
+  const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+  const h = createHash('sha256');
+  const walk = (d) => readdirSync(d, { withFileTypes: true }).sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0))
+    .flatMap((e) => (e.isDirectory() ? walk(path.join(d, e.name)) : [path.join(d, e.name)]));
+  for (const f of [...walk(path.join(root, 'src/sim')), path.join(root, 'src/client/session.js')]) h.update(`${path.relative(root, f)}\0`).update(readFileSync(f)).update('\0');
+  return h.digest('hex').slice(0, 12);
+}
+/** the stand-in's own settings (STANDS, PROFILES, the patient delay, runBattle2's tune): part of the cache version */
+export const standVersion = () => fnv(JSON.stringify({ STANDS, PROFILES, PATIENT_DELAY, base: { casts: 1, tier: 3 } }));
+function fnv(text) {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 0x01000193);
+  return (h >>> 0).toString(16).padStart(8, '0');
+}
+/**
+ * The version every cached game carries (C7 review): the sim version and the stand-in's settings. A record of another
+ * version is ignored, so a change to ai.js, the sim or the stand-in replays every game instead of printing old numbers.
+ */
+let cacheV = null;
+export const cacheVersion = () => (cacheV ||= `${simVersion2()}:${standVersion()}`);
+
+/** read an odds cache (JSON lines) into a map key|seed|profile|max -> record (records of today's cacheVersion only) */
+export function readCache(file) {
+  const have = new Map();
+  if (!file || !existsSync(file)) return have;
+  const v = cacheVersion();
+  for (const line of readFileSync(file, 'utf8').split('\n')) {
+    if (!line.trim()) continue;
+    const r = JSON.parse(line);
+    if (r.v !== v) continue;
+    have.set(`${r.key}|${r.seed}|${r.profile}|${r.max}`, r);
+  }
+  return have;
+}
+/** the passive commander's seeds (odds --passive, LEVEL_DOC2's 5th field) */
+export const PASSIVE_SEEDS = [1, 2, 3];
+
+/**
+ * The measured table: for each row and level its card (marks, formula, override, strengths), the games of each profile
+ * on the wanted seeds, the better profile's band and 8.2's target. Plays only the games the cache lacks.
+ */
+export async function oddsTable({ rows, levels, seeds, pinnSeeds, stand = null, max = 35, cache = null, jobs = 1, log = console.log, play = true, passive = false }) {
+  const specs = [];
+  for (const row of rows) for (const level of levels) {
+    const { setup, card } = rowBattle(row, { level, seed: 1 });
+    const st = stand || STAND_OF[level];
+    const kit = kitHash2(setup);
+    const key = `${row.id}@${level}#${kit}@${st}`;
+    const sd = hasPinnacle(setup) ? pinnSeeds : seeds;
+    specs.push({ row, id: row.id, level, stand: st, key, kit, pkey: `${row.id}@${level}#${kit}@passive`, card, seeds: sd, profiles: profilesFor(setup, card) });
+  }
+  const have = readCache(cache);
+  const tasks = [];
+  for (const sp of specs) for (const profile of sp.profiles) for (const seed of sp.seeds) {
+    if (!have.has(`${sp.key}|${seed}|${profile}|${max}`)) tasks.push({ id: sp.id, level: sp.level, stand: sp.stand, key: sp.key, profile, seed });
+  }
+  if (passive) for (const sp of specs) for (const seed of PASSIVE_SEEDS) {
+    if (!have.has(`${sp.pkey}|${seed}|default|${max}`)) tasks.push({ id: sp.id, level: sp.level, stand: 'passive', key: sp.pkey, profile: 'default', seed });
+  }
+  log(`${specs.length} rows, ${tasks.length} games to play (${have.size} cached games on file)`);
+  if (!play) tasks.length = 0;
+  const t0 = performance.now();
+  let n = 0;
+  const done = (r) => {
+    const rec = { v: cacheVersion(), key: r.key, id: r.id, level: r.level, stand: r.stand, profile: r.profile, seed: r.seed, max, result: r.result, ticks: r.ticks, patience: r.patience, seen: r.seen, skipped: r.skipped };
+    have.set(`${rec.key}|${rec.seed}|${rec.profile}|${max}`, rec);
+    if (cache) appendFileSync(cache, `${JSON.stringify(rec)}\n`);
+    if (++n % 50 === 0) log(`  ${n}/${tasks.length} games, ${Math.round((performance.now() - t0) / 1000)} s`);
+  };
+  const wd = { kind: 'odds', max, tune2: JSON.parse(JSON.stringify(TUNE2)) };
+  if (jobs <= 1) for (const t of tasks) done(work(wd, t));
+  else await pool(tasks, jobs, wd, done);
+  return specs.map((sp) => {
+    const rs = [];
+    for (const profile of sp.profiles) for (const seed of sp.seeds) { const r = have.get(`${sp.key}|${seed}|${profile}|${max}`); if (r) rs.push(r); }
+    const t = tally2(rs);
+    const c = sp.card;
+    const pas = passive ? PASSIVE_SEEDS.map((seed) => have.get(`${sp.pkey}|${seed}|default|${max}`)).filter(Boolean) : [];
+    return {
+      id: sp.id, level: sp.level, stand: sp.stand, kit: sp.kit, group: groupOf(sp.id, sp.level), marks: c.threat.marks, formula: c.threat.formula, override: c.threat.override,
+      passive: passive ? pas.filter((r) => r.result === 'win').length : null, passiveN: pas.length,
+      you: c.you.strength, them: c.them.strength, new: c.new, key: c.key, ...t, target: onTarget(sp.id, sp.level, t.best6),
+      ticks: rs.length ? Math.round(rs.reduce((a, r) => a + r.ticks, 0) / rs.length) : 0,
+      seen: [...new Set(rs.flatMap((r) => r.seen || []))].sort(), skipped: rs.reduce((a, r) => a + (r.skipped | 0), 0),
+      patience: rs.filter((r) => r.patience !== null && r.patience !== undefined).map((r) => r.patience),
+    };
+  });
+}
+
+const wl = (x) => (x ? `${x.wins}-${x.n - x.wins}${x.unf ? `(${x.unf}u)` : ''}` : '-');
+
+async function mainOdds(argv) {
+  const { opt, list, flag, jobs } = args(argv);
+  const filter = argv[1] && !argv[1].startsWith('--') ? new RegExp(argv[1]) : null;
+  let rows = ODDS_ROWS;
+  if (filter) rows = rows.filter((r) => filter.test(r.id));
+  const levels = list('levels', 'easy,standard,hard');
+  const seeds = list('seeds', '1,2,3,4,5,6').map(Number);
+  const pinnSeeds = list('pinn-seeds', '1,2,3,4,5,6,7,8,9,10').map(Number);
+  const max = Number(opt('max', 35));
+  const t0 = performance.now();
+  const passive = flag('passive');
+  const table = await oddsTable({ rows, levels, seeds, pinnSeeds, stand: opt('stand', null), max, cache: opt('cache', null), jobs, passive });
+  console.log('\nrow           level    stand  marks(f)  you   them  new       default  patient  siege   best  band  target      passive  ticks  seen');
+  for (const r of table) {
+    const g = r.group ? `${r.group}${r.target ? '' : '!'}` : '-';
+    const pv = r.passive === null ? '-' : `${r.passive}/${r.passiveN}${passiveBad(r.id, r.level, r.passive) ? ' WON' : ''}`;
+    console.log(`${r.id.padEnd(13)} ${r.level.padEnd(8)} ${r.stand.padEnd(6)} ${`${r.marks}(${r.formula}${r.override ? 'o' : ''})`.padEnd(9)} ${String(r.you).padEnd(5)} ${String(r.them).padEnd(5)} ${String(r.new || '-').padEnd(9)} ${wl(r.by.default).padEnd(8)} ${wl(r.by.patient).padEnd(8)} ${wl(r.by.siege).padEnd(7)} ${r.best6.toFixed(1).padEnd(5)} ${String(r.band).padEnd(5)} ${(Math.abs(r.band - r.marks) <= 1 ? '' : 'MARKS ') + g}`.padEnd(150) + `${pv.padEnd(9)}${clock(r.ticks)}  ${r.seen.join(',')}`);
+  }
+  const within = table.filter((r) => Math.abs(r.band - r.marks) <= 1).length;
+  const same = table.filter((r) => r.band === r.marks).length;
+  const fins = table.filter((r) => FINALE_ROWS.includes(r.id));
+  const opt2 = table.filter((r) => r.band - r.marks >= 1).length, pes = table.filter((r) => r.marks - r.band >= 1).length;
+  console.log(`\nmarks within one band of the stand-in: ${within} of ${table.length} (${Math.round((100 * within) / table.length)} %, target 95 %); the same band ${same} (${Math.round((100 * same) / table.length)} %), the card easier than the stand-in found ${opt2}, harder ${pes}; finales the same band ${fins.filter((r) => r.band === r.marks).length} of ${fins.length} (target 80 %); scenarioSkipped ${table.reduce((a, r) => a + r.skipped, 0)}`);
+  if (passive) {
+    const bad = table.filter((r) => passiveBad(r.id, r.level, r.passive));
+    console.log(`passive commander: won ${table.filter((r) => r.passive).length} of ${table.length} row-levels; against the gate (no finale, nothing on Standard or Hard): ${bad.length ? bad.map((r) => `${r.id} ${r.level}`).join(', ') : 'none'}`);
+  }
+  for (const level of levels) {
+    const ts = table.filter((r) => r.level === level && r.group);
+    const miss = ts.filter((r) => !r.target);
+    console.log(`${level}: ${ts.length - miss.length} of ${ts.length} rows on 8.2's target${miss.length ? `; outside: ${miss.map((r) => `${r.id} ${r.best6.toFixed(1)} (want ${TARGETS2[r.group][level].join('-')})`).join(', ')}` : ''}`);
+  }
+  if (flag('emit')) {
+    // C7 review: a delta from the formula on a key without the card's toggles; every row two or more bands off, and the
+    // finales' rows not in the same band (8.2's finales are where a player reads the card most)
+    console.log('\n// overrides for ch2/overrides.js (formula two or more bands from the measured band; a finale one band off)');
+    const keys = new Map();
+    for (const r of table) {
+      const d = r.band - r.formula;
+      if (!r.key || (Math.abs(d) < 2 && !(FINALE_ROWS.includes(r.id) && d !== 0))) continue;
+      if (keys.has(r.key) && keys.get(r.key) !== d) console.log(`  // ${r.id} ${r.level}: the key is shared with a row of another delta (${keys.get(r.key)}), skipped`);
+      else if (!keys.has(r.key)) { keys.set(r.key, d); console.log(`  ${JSON.stringify(r.key)}: { delta: ${d}, note: 'C7: measured ${wl(r.best)} ${r.best.profile}, ${r.stand}, formula ${r.formula} (campaignsim2 odds)' }, // ${r.id} ${r.level}`); }
+    }
+  }
+  if (flag('doc')) {
+    console.log('\n// LEVEL_DOC2 entries (row: { level: [best of 6 x 10, profile, marks, kit, passive wins] })');
+    const by = {};
+    for (const r of table) (by[r.id] ||= {})[r.level] = [Math.round(r.best6 * 10), r.best ? r.best.profile[0] : '-', r.marks, r.kit, r.passive];
+    for (const [id, v] of Object.entries(by)) console.log(`  ${id}: { ${Object.entries(v).map(([l, [b, p, m, k, pa]]) => `${l}: [${b}, '${p}', ${m}, '${k}', ${pa ?? 'null'}]`).join(', ')} },`);
+  }
+  console.log(`${Math.round((performance.now() - t0) / 1000)} s`);
+  const json = opt('json', null);
+  if (json) { writeFileSync(json, JSON.stringify(table, null, 1)); console.log(`saved ${json}`); }
+}
+
+// ---- smoke (8.3 item 8: the 12-row subset for Deep Tier's change checklist)
+
+async function mainSmoke(argv) {
+  const { opt, jobs } = args(argv);
+  const t0 = performance.now();
+  const out = [];
+  for (const level of ['easy', 'standard', 'hard']) {
+    const rows = SMOKE2.filter(([, l]) => l === level).map(([id]) => ODDS_ROWS.find((r) => r.id === id));
+    if (!rows.length) continue;
+    // no cache unless asked: the point is to replay the games with today's simulation and computer
+    out.push(...await oddsTable({ rows, levels: [level], seeds: [1, 2, 3, 4, 5, 6], pinnSeeds: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10], cache: opt('cache', null), jobs }));
+  }
+  let same = 0, moved = 0;
+  console.log('\nrow           level     recorded       now            band');
+  for (const r of out) {
+    const [w10, p, marks] = LEVEL_DOC2[r.id][r.level];
+    const was = bandOf(w10, 60), now = r.band;
+    const exact = Math.round(r.best6 * 10) === w10 && r.marks === marks;
+    if (exact) same++;
+    if (was !== now) moved++;
+    console.log(`${r.id.padEnd(13)} ${r.level.padEnd(9)} ${`${(w10 / 10).toFixed(1)} ${p} m${marks}`.padEnd(14)} ${`${r.best6.toFixed(1)} ${r.best ? r.best.profile[0] : '-'} m${r.marks}`.padEnd(14)} ${was === now ? (exact ? 'same' : 'same band') : `MOVED ${was} -> ${now}`}`);
+  }
+  console.log(`\nsmoke: ${same} of ${out.length} rows exactly as recorded, ${moved} moved band (LEVEL_DOC2); ${Math.round((performance.now() - t0) / 1000)} s`);
+  if (moved) process.exitCode = 1;
+}
+
+// ---- fit (8.3 item 3: the strength refit)
+
+/** The terms the refit may move, with the values it tries (STRENGTH and THREAT of ch2/map.js). */
+export const FIT_TERMS = [
+  ['STRENGTH.res', [0, 50, 100, 150, 200, 300, 400]],
+  ['STRENGTH.enemyRes', [0, 25, 50, 75, 100, 150, 200, 300]],
+  ['STRENGTH.upgrade', [100, 150, 200, 250, 300, 400]],
+  ['STRENGTH.roster.fitters', [0, 50, 100, 150, 200, 300]],
+  ['STRENGTH.roster.jackrigs', [0, 50, 100, 150, 200, 300, 400]],
+  ['STRENGTH.roster.crane', [0, 100, 150, 250, 350, 500, 700]],
+  ['STRENGTH.roster.slips', [0, 100, 200, 300, 400]],
+  ['STRENGTH.pinnacle.f_dock', [300, 500, 700, 900, 1100, 1400, 1800]],
+  ['STRENGTH.pinnacle.t_rootmaw', [300, 450, 600, 800, 1000, 1300]],
+  ['STRENGTH.pinnacle.l_lode', [300, 500, 750, 1000, 1300, 1600]],
+  ['THREAT.base', [400, 600, 800, 1000, 1200, 1500]],
+  ['THREAT.ally', [200, 400, 600, 800, 1000, 1300]],
+  ['THREAT.latticeAdd', [0, 200, 400, 600, 900, 1200]],
+  ['THREAT.scatteredPct', [20, 30, 45, 60, 80]],
+  ['THREAT.steps.assault.0', [95, 105, 115, 125, 140]],
+  ['THREAT.steps.assault.1', [130, 145, 160, 175, 190, 210]],
+  ['THREAT.steps.assault.2', [170, 185, 200, 220, 240, 270]],
+  ['THREAT.steps.defence.0', [90, 100, 115, 130]],
+  ['THREAT.steps.defence.1', [115, 130, 145, 160]],
+  ['THREAT.steps.defence.2', [135, 150, 170, 190, 220]],
+];
+const TERM_ROOTS = { STRENGTH, THREAT };
+const getTerm = (path) => path.split('.').reduce((o, k) => o[k], TERM_ROOTS);
+function setTerm(path, v) { const ks = path.split('.'); const last = ks.pop(); ks.reduce((o, k) => o[k], TERM_ROOTS)[last] = v; }
+
+/**
+ * Coordinate descent over FIT_TERMS on measured rows ({ id, level, band }): the formula's marks (overrides left out)
+ * within one band of the measured band on as many rows as possible, then the fewest marks two or more off, then the
+ * fewest band-steps shown easier than measured, then the smallest squared miss, then the least change from today's
+ * values. Returns the best values; STRENGTH and THREAT are
+ * left as they were.
+ */
+export function fitTerms(measured, { sweeps = 4, log = () => {} } = {}) {
+  const saved = Object.fromEntries(FIT_TERMS.map(([k]) => [k, getTerm(k)]));
+  const ov = { ...OVERRIDES };
+  for (const k of Object.keys(OVERRIDES)) delete OVERRIDES[k];
+  const cases = measured.map((m) => { const row = ODDS_ROWS.find((r) => r.id === m.id); const st = fixtureState2({ ...row.fx, level: m.level, seed: 1 }); if (row.more) row.more(st); return { ...m, state: st, op: row.op }; });
+  // C7 review: the marks leaned optimistic (Even where the stand-in won under 2.5 of 6), so after the rows within one
+  // band and the rows two or more off, the refit prefers the fewest band-steps the card shows easier than measured
+  const score = () => {
+    let within = 0, far = 0, sq = 0, opt = 0;
+    for (const c of cases) {
+      const m = verdictOf(c.state, c.op).marks;
+      const d = Math.abs(m - c.band);
+      if (d <= 1) within++; else far++;
+      sq += d * d;
+      opt += Math.max(0, c.band - m);
+    }
+    let drift = 0;
+    for (const [k] of FIT_TERMS) drift += Math.abs(getTerm(k) - saved[k]) / Math.max(1, Math.abs(saved[k]));
+    return [within, -far, -opt, -sq, -drift];
+  };
+  const better = (a, b) => { for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return a[i] > b[i]; return false; };
+  try {
+    let best = score();
+    log(`start: within ${best[0]} of ${cases.length}, two or more off ${-best[1]}`);
+    for (let sw = 0; sw < sweeps; sw++) {
+      let moved = false;
+      for (const [k, vals] of FIT_TERMS) {
+        const cur = getTerm(k);
+        let bv = cur;
+        for (const v of vals) { if (v === cur) continue; setTerm(k, v); const sc = score(); if (better(sc, best)) { best = sc; bv = v; } }
+        setTerm(k, bv);
+        if (bv !== cur) { moved = true; log(`  sweep ${sw + 1}: ${k} ${cur} -> ${bv} (within ${best[0]}, two or more off ${-best[1]})`); }
+      }
+      if (!moved) break;
+    }
+    const out = Object.fromEntries(FIT_TERMS.map(([k]) => [k, getTerm(k)]));
+    const misses = cases.map((c) => ({ id: c.id, level: c.level, band: c.band, marks: verdictOf(c.state, c.op).marks })).filter((c) => Math.abs(c.marks - c.band) > 1);
+    return { values: out, within: best[0], n: cases.length, misses };
+  } finally {
+    for (const [k, v] of Object.entries(saved)) setTerm(k, v);
+    Object.assign(OVERRIDES, ov);
+  }
+}
+
+async function mainFit(argv) {
+  const { opt, list } = args(argv);
+  const file = opt('json', null);
+  if (!file) usage();
+  const table = JSON.parse(readFileSync(file, 'utf8'));
+  const levels = list('levels', 'easy,standard,hard');
+  const measured = table.filter((r) => levels.includes(r.level) && r.band).map((r) => ({ id: r.id, level: r.level, band: r.band }));
+  const res = fitTerms(measured, { sweeps: Number(opt('sweeps', 4)), log: console.log });
+  console.log(`\nfitted: within one band ${res.within} of ${res.n} (${Math.round((100 * res.within) / res.n)} %)`);
+  for (const [k, v] of Object.entries(res.values)) if (v !== getTerm(k)) console.log(`  ${k}: ${getTerm(k)} -> ${v}`);
+  console.log(`still two or more off: ${res.misses.map((m) => `${m.id} ${m.level} (marks ${m.marks}, band ${m.band})`).join(', ') || 'none'}`);
+}
+
+// ---- tune (8.3 item 4: one lever per row, searched)
+
+/**
+ * Search one lever of TUNE2 (`bank` percent, or `first` in ticks) for one key and level until every target row of that
+ * key lands inside 8.2's target (or the bounds are reached): bisection between `lo` and `hi`, starting from today's
+ * value; each value is measured with oddsTable (cached by kit, so a value already tried is free). Returns the value and
+ * the rows' best6 at each value tried.
+ */
+export async function tuneLever({ key, level, rows, lever = 'bank', lo, hi, start = null, steps = 5, cache, jobs, support = null, log = console.log }) {
+  // 'first2' (The Last Draw): the Facet's first attack at v and the broods' four minutes sooner (a probe, then the
+  // wave); 'ai.<key>': a computer tune key (an economy cap); 'ally.<key>': the allied seats' tune key. `support`: the
+  // row's per-support entry (TUNE2[key][level].s[support], C7 review: the finales by doors)
+  const aiKey = lever.startsWith('ai.') ? lever.slice(3) : null;
+  const allyKey = lever.startsWith('ally.') ? lever.slice(5) : null;
+  const field = lever === 'first2' ? 'first' : lever;
+  const base0 = (TUNE2[key] && TUNE2[key][level]) || {};
+  const row0 = support ? { ...base0, ...((base0.s && base0.s[support]) || {}) } : base0;
+  const raw = aiKey ? (row0.ai || {})[aiKey] : allyKey ? ((row0.ally || {}).ai || {})[allyKey] : row0[field];
+  const cur = raw && typeof raw === 'object' ? raw.L : raw;
+  // a per-power `first` searched as one value keeps the gap between the powers (C7 review: it replaced the object)
+  const gap = lever === 'first' && raw && typeof raw === 'object' ? raw.L - raw.T : null;
+  const def = lever === 'bank' ? 100 : null;
+  const set = (v) => {
+    TUNE2[key] ||= {};
+    const r0 = { ...(TUNE2[key][level] || {}) };
+    const r = support ? { ...((r0.s && r0.s[support]) || {}) } : r0;
+    if (aiKey) r.ai = { ...(r.ai || {}), [aiKey]: v };
+    else if (allyKey) r.ally = { ...(r.ally || {}), ai: { ...((r.ally && r.ally.ai) || {}), [allyKey]: v } };
+    else r[field] = lever === 'first2' ? { T: v - 4800, L: v } : gap !== null ? { T: v - gap, L: v } : v;
+    if (support) r0.s = { ...(r0.s || {}), [support]: r };
+    TUNE2[key][level] = r0;
+  };
+  const measure = async (v) => {
+    if (v !== null && v !== undefined) set(v);
+    const t = await oddsTable({ rows: ODDS_ROWS.filter((r) => rows.includes(r.id)), levels: [level], seeds: [1, 2, 3, 4, 5, 6], pinnSeeds: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10], cache, jobs, log: () => {} });
+    // -1: too hard for the stand-in (make the enemy weaker), +1: too easy, 0: on target
+    const dir = t.map((r) => { if (!r.group) return 0; const [a, b] = TARGETS2[r.group][level]; return r.best6 < a - 1e-9 ? -1 : r.best6 > b + 1e-9 ? 1 : 0; });
+    log(`  ${key} ${level} ${lever} ${v ?? '(none)'}: ${t.map((r) => `${r.id} ${r.best6.toFixed(1)} m${r.marks}`).join(', ')}`);
+    return { dir: dir.includes(-1) ? -1 : dir.includes(1) ? 1 : 0, t };
+  };
+  // bank and economy caps: weaker enemy = lower value; first: weaker enemy = later attack (higher value); an ally key:
+  // a stronger ally (a higher production share) makes the battle easier
+  const weaker = lever === 'bank' || aiKey ? -1 : 1; // cut, towerCut: weaker = a higher percent cut
+  const pctLever = lever === 'cut' || lever === 'towerCut';
+  // maxWorkers below 10 freezes the computer's opening at its second extractor (ai.js: no later build), C7 review
+  if (lo === undefined || lo === null) lo = lever === 'bank' ? 30 : aiKey === 'maxWorkers' ? 10 : aiKey || allyKey ? 2 : pctLever ? 0 : 3600;
+  if (hi === undefined || hi === null) hi = lever === 'bank' ? 160 : aiKey === 'maxWorkers' ? 40 : aiKey || allyKey ? 100 : pctLever ? 90 : 18000;
+  if (pctLever && (cur ?? start) === null) start = DIFFICULTY[level][lever] | 0;
+  let a = lo, b = hi;
+  // first: without a TUNE2 value the search starts from the card's first attack today (its first row's); that value is
+  // measured as it is (no TUNE2 entry), so the cache serves it
+  let v = cur ?? start ?? def;
+  const r0 = v === null || v === undefined;
+  if (r0) v = Math.round(rowBattle(ODDS_ROWS.find((x) => x.id === rows[0]), { level }).card.them.first / 600) * 600;
+  let r = await measure(r0 ? null : v);
+  for (let i = 0; i < steps && r.dir !== 0; i++) {
+    if (r.dir === -1) { if (weaker < 0) b = v; else a = v; } else { if (weaker < 0) a = v; else b = v; }
+    const nv = lever === 'bank' || pctLever ? Math.round((a + b) / 10) * 5 : aiKey || allyKey ? Math.round((a + b) / 2) : Math.round((a + b) / 1200) * 600;
+    if (nv === v) break;
+    v = nv;
+    r = await measure(v);
+  }
+  return { value: v, dir: r.dir, rows: r.t };
+}
+
+async function mainTune(argv) {
+  const { opt, list, jobs } = args(argv);
+  const key = opt('key', null), level = opt('level', 'standard'), lever = opt('lever', 'bank');
+  if (!key) usage();
+  const rows = list('rows', key);
+  const num = (k) => { const v = opt(k, null); return v === null ? undefined : Number(v); }; // tuneLever's defaults per lever
+  const lo = num('lo'), hi = num('hi');
+  // --set key:level:field:value (a number or JSON; several separated by ';') before the search
+  for (const kv of String(opt('set', '')).split(';').filter(Boolean)) { const [k2, l2, f2, ...v2] = kv.split(':'); TUNE2[k2] ||= {}; TUNE2[k2][l2] = { ...(TUNE2[k2][l2] || {}), [f2]: JSON.parse(v2.join(':')) }; }
+  const sup = opt('support', null);
+  const res = await tuneLever({ key, level, rows, lever, lo, hi, steps: Number(opt('steps', 5)), cache: opt('cache', null), jobs, support: sup === null ? null : /^\d+$/.test(sup) ? Number(sup) : sup });
+  console.log(`TUNE2.${key}.${level}.${lever} = ${JSON.stringify(TUNE2[key][level])} (${res.dir === 0 ? 'on target' : res.dir < 0 ? 'still too hard' : 'still too easy'})`);
+}
+
 function campaignLine(c, verbose) {
   const f = c.final;
   let line = `${c.policy.padEnd(17)} ${c.canon.padEnd(8)} seed ${c.seed}: ${c.finished ? `${c.ending} in ${c.turns}` : `unfinished after ${c.turns}`};`
@@ -425,7 +1036,7 @@ async function mainPolicy(argv) {
   if (!names.every((n) => POLICIES2[n])) usage();
   const canons = list('canon', CANON_IDS.join(','));
   const seeds = list('seeds', '1').map(Number);
-  const data = { kind: 'policy', forced: flag('forced'), level: opt('level', 'standard'), turns: Number(opt('turns', 24)), max: Number(opt('max', 35)) };
+  const data = { kind: 'policy', forced: flag('forced'), level: opt('level', 'standard'), turns: Number(opt('turns', 24)), max: Number(opt('max', 35)), stand: opt('stand', null) };
   const tasks = [];
   for (const policy of names) for (const canon of canons) for (const seed of seeds) tasks.push({ policy, canon, seed });
   const out = [];
@@ -450,7 +1061,11 @@ async function mainPolicy(argv) {
 }
 
 function usage() {
-  console.log('usage: node scripts/campaignsim2.mjs battles [--rows a,b] [--levels easy,standard,hard] [--seeds 1,2] [--profile default|patient|siege] [--jobs 2]\n'
+  console.log('usage: node scripts/campaignsim2.mjs odds [row regexp] [--levels easy,standard,hard] [--seeds 1-6 list] [--pinn-seeds 1..10] [--stand full|casual] [--cache f.jsonl] [--json out.json] [--passive] [--emit] [--doc] [--jobs 2]\n'
+    + '       node scripts/campaignsim2.mjs fit --json odds.json [--levels ...] [--sweeps 4]\n'
+    + '       node scripts/campaignsim2.mjs tune --key <system|kind> --level L [--rows a,b] [--lever bank|first|first2|cut|towerCut|ai.<key>|ally.<key>] [--support n] [--lo n --hi n] [--set k:l:f:v] [--cache f] [--jobs 2]\n'
+    + '       node scripts/campaignsim2.mjs smoke [--jobs 2]\n'
+    + '       node scripts/campaignsim2.mjs battles [--rows a,b] [--levels easy,standard,hard] [--seeds 1,2] [--profile default|patient|siege] [--jobs 2]\n'
     + '       node scripts/campaignsim2.mjs policy <name,...|all> [--canon watch,well,closing] [--seeds 1] [--level standard] [--forced] [--jobs 2] [-v]');
   process.exit(1);
 }
@@ -459,7 +1074,7 @@ if (!isMainThread && workerData && workerData.cs2) {
   parentPort.on('message', (t) => parentPort.postMessage(work(workerData, t)));
 } else if (isMainThread && process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   const argv = process.argv.slice(2);
-  const cmd = { battles: mainBattles, policy: mainPolicy }[argv[0]];
+  const cmd = { battles: mainBattles, policy: mainPolicy, odds: mainOdds, fit: mainFit, tune: mainTune, smoke: mainSmoke }[argv[0]];
   if (!cmd) usage();
   cmd(argv);
 }

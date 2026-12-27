@@ -395,6 +395,7 @@ export const CARD_TEXT = {
   new: 'New: {tag}.',
   cut: 'They are cut off: half bank, one fort and Command step lower.',
   ally: 'Allies: {allies}.',
+  escort: 'A squad of yours already stands at the brood.',
   support: 'Support {n}: more ore at the start.',
   patience: 'Patience flies at {hull} %.',
   loan: 'On loan: {items}.',
@@ -674,6 +675,7 @@ export const VOICES2 = {
 export const HEADER2 = {
   turn: 'Turn {turn}', favour: 'Favour {favour}', cores: 'Cores {cores}', reserves: 'Reserves {reserves}', draw: 'Draw {level}', pace: '+{pace}/turn',
   road: { charter: 'Charter road', mutiny: 'Mutiny' },
+  roadShort: { charter: 'Charter', mutiny: 'Mutiny' },
   notes: {
     turn: 'Each turn: free orders, then one operation, then the enemy moves.',
     favour: 'Board favour buys kit and dispatches. Win for the Board to keep it.',
@@ -955,12 +957,13 @@ export const BRIEFS2 = {
     { if: '!has_burrs', line: ['penn', 'Don\'t string out.'] },
   ] },
   mirror: { title: 'Mirror Flats', goal: 'Destroy the Lens structures.', lines: [
-    ['penn', 'Relay Four. Bells on the flats: two Carillons.'],
+    ['penn', 'Relay Four. Bells on the flats: Carillons.'],
     ['varga', 'No infantry into the bells. Walkers and Breakers break the Lens structures.'],
   ], extra: [{ if: 'has_seared', at: 1, line: ['penn', 'Cantors behind the bells. Their tone goes through armour.'] }] },
   walk: { title: 'The Hungry Walk', goal: 'Destroy the purge. Keep Burl\'s Hive Heart standing.', lines: [
     ['burl', 'the gold ones burn my brood. come.'],
     ['varga', 'A Charter purge with Breakers. We defend the brood, we don\'t lead the purge. Keep its heart alive.'],
+    ['penn', 'A squad of ours already waits there. Walk fast.'],
   ] },
   spindle: { title: 'Spindlewood', goal: DESTROY_ALL, lines: [
     ['penn', 'Spindlewood. A brood up in the spindle trees.'],
@@ -1350,7 +1353,7 @@ export const LEVEL_TEXT2 = {
   pick: 'How hard should the enemy fight? You can change it between battles.',
   easy: { name: 'Easy', help: 'Enemy computers build only Classic units and start smaller; their few placed Deep Tier units cast on a fixed timetable. Patience flies at full hull. No Gold medal.' },
   standard: { name: 'Standard', help: 'The chapter as it is meant to be played.' },
-  hard: { name: 'Hard', help: 'Every enemy seat at full strength, and a hungrier Draw.' },
+  hard: { name: 'Hard', help: 'Every enemy seat at full strength, Elite and Apex commanders play the hardest computer, and a hungrier Draw.' },
 };
 
 /** The recap and canon picker screens (3.1, 3.2); PICKER2, CANON_TEXT and RECAP_C1 hold the rest. */
@@ -1427,6 +1430,7 @@ export const CARD_UI2 = {
   reserve: 'Commit a Reserve', relief: 'Take the relief company',
   patience: 'Patience flies', patienceHull: 'Hull {hull} % · risk {risk}',
   join: 'The Detachment joins',
+  hostNoJoin: 'The Detachment then stays home: no allied start is left.',
   host: { burl: 'Burl\'s brood fights beside you', orune: 'Orune\'s host fights beside you' },
   researched: '+ {name} (researched)',
   fields: 'Fields:', notFlown: 'Their field units: unknown (fly Recon to see them).', fieldPre: '{n} {name}', fieldFrom: '{name} from {at}',
@@ -1448,7 +1452,10 @@ export const WHY2 = {
     flux: 'Flux', fort: 'Defences', battle: 'This battle', fed: 'Fed by the Draw', command: 'Command', difficulty: 'Difficulty',
     supply: 'Supply', doctrine: 'Doctrine', deep: 'Deep Tier', camp: 'Strike camp', garrison: 'Garrison', hunger: 'Hunger', fade: 'Fading',
     battery: 'Battery', relayBreaker: 'Lit lamp: Breaker', relayTowers: 'Lit lamp: towers', proving: 'The Proving',
+    research: 'Research they can do', escort: 'Squad at the brood',
   },
+  // the enemy's research row: the keys its roster allows and what the strength counts for them (C7 review)
+  researchKeys: '{n} research keys (+{strength})',
 };
 
 /** The Orders sheet (10.2): the free actions, each with a one-line effect. */

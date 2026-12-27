@@ -16,7 +16,7 @@ import { SEATS2, TAG_NAMES, CARD_TEXT, cardLine } from '../src/campaign/ch2/stor
 import { canonLegacy, CANON_IDS } from '../src/campaign/ch2/legacy.js';
 import { buildBattle as buildBattle1, fixtureState } from '../src/campaign/setup.js';
 import { newCampaign, finishTutorial, legalOps as legalOps1 } from '../src/campaign/rules.js';
-import { ROWS, rowBattle, POLICIES2, playCampaign2 } from '../scripts/campaignsim2.mjs';
+import { ROWS, rowBattle, POLICIES2, playCampaign2, ODDS_ROWS, LEVEL_DOC2, TARGETS2, GROUP, groupOf, kitHash2, passiveBad, PASSIVE_SEEDS } from '../scripts/campaignsim2.mjs';
 import * as R2 from '../src/campaign/ch2/rules.js';
 
 const LEVELS = ['easy', 'standard', 'hard'];
@@ -214,12 +214,17 @@ test('Storm the Crown: the Guard\'s towers ring the Sink and its standing units 
   const units = g.ents.filter((e) => e.owner === 1 && e.tag === 'sink');
   assert.ok(units.length > 0 && units.every((e) => near(e, 12)));
   // The Last Draw keeps the Charter Guard's units free (held at the Sink they defended worse), and its enemies' first
-  // attack waits for 9:00 (on `crown` they reach the Sink sooner than on the old stand-in map; BALANCE.md 24)
-  const hb = buildBattle(fixtureState2({ turn: 12, hold: ['cullet', 'plumb'], board: 'charter', lit: ['gall'] }), { op: 'hold', sys: 'crown' });
-  const h = hb.setup;
-  assert.ok(!h.scenario.seats.some((k) => (k.units || []).some((u) => u[2] && u[2].tag === 'sink')));
-  assert.equal(hb.card.them.first, 10800);
-  for (const i of [1, 2]) assert.equal(h.scenario.seats[i].aiTune.first, 10800);
+  // attacks come per level (C7, TUNE2.hold, BALANCE.md 25): the brood probes four minutes before the Facet's wave; the
+  // card shows the earlier one
+  // (the fixture holds one door: Standard's one-door entry, TUNE2.hold.standard.s[1]; C7 review fixes)
+  const want = { easy: [8400, 10800], standard: [7800, 12600], hard: [3600, 8400] };
+  for (const [level, [T, L]] of Object.entries(want)) {
+    const hb = buildBattle(fixtureState2({ turn: 12, hold: ['cullet', 'plumb'], board: 'charter', lit: ['gall'], level }), { op: 'hold', sys: 'crown' });
+    const h = hb.setup;
+    assert.ok(!h.scenario.seats.some((k) => (k.units || []).some((u) => u[2] && u[2].tag === 'sink')));
+    assert.equal(hb.card.them.first, T, level);
+    assert.deepEqual([1, 2].map((i) => [h.players[i].faction, h.scenario.seats[i].aiTune.first]), [['thorn', T], ['lumen', L]], level);
+  }
 });
 
 test('the throttle: one new thing per battle, stand-ins of the same cost, Patience\'s first flight', () => {
@@ -237,18 +242,21 @@ test('the throttle: one new thing per battle, stand-ins of the same cost, Patien
   assert.equal(fin.card.them.swapped.length, 0);
 });
 
-test('recorded campaignsim2 numbers (C2, CHAPTER2.md 11.6; BALANCE.md 21): the cards of the P0 table', () => {
-  // first numbers of the P0 table on Standard (marks, your strength, theirs); the stand-in records are in BALANCE.md 21
+test('recorded campaignsim2 numbers (C7, CHAPTER2.md 8.4; BALANCE.md 25): the cards of the P0 table', () => {
+  // the P0 table's cards on Standard after the C7 tuning (marks, your strength, theirs, the throttle's tag); the
+  // stand-in's results are LEVEL_DOC2 (BALANCE.md 25)
   const got = Object.fromEntries(ROWS.map((r) => { const { card } = rowBattle(r); return [r.id, [card.threat.marks, card.you.strength, card.them.strength, card.new]]; }));
   assert.deepEqual(got, RECORDED);
 });
 
 const RECORDED = {
-  proving: [1, 1625, 1000, 'casters'], cullet: [1, 700, 435, 'destroy'], quill: [1, 1200, 2175, 'deploy'], beacon: [1, 1600, 1460, 'deploy'],
-  plumb: [1, 700, 1005, 'rotted'], hush: [3, 700, 1475, 'seared'], gall: [1, 1750, 1460, 'siege'], chalk: [3, 1650, 3375, 'unfold'],
-  fathom: [4, 1100, 3845, 'burrs'], mirror: [3, 1900, 3975, 'bells'], walk: [2, 850, 2150, 'shells'], shardmere: [4, 1250, 4575, null],
-  ladder: [2, 2100, 3575, null], amberdeep: [3, 2250, 4780, 'drain'], firstlight: [4, 2600, 5435, 'cover'], charter: [4, 2700, 6645, null],
-  defend: [2, 1150, 1655, 'brambles'], hold: [2, 3350, 6070, null], storm: [3, 2900, 7325, null],
+  proving: [1, 1625, 875, 'casters'], cullet: [1, 700, 420, 'destroy'], quill: [1, 1200, 1912, 'deploy'],
+  beacon: [1, 1600, 1472, 'deploy'], plumb: [1, 700, 971, 'rotted'], hush: [2, 700, 1566, 'seared'],
+  gall: [1, 2200, 1438, 'siege'], chalk: [2, 1600, 3450, 'unfold'], fathom: [2, 1500, 2772, 'burrs'],
+  mirror: [2, 2300, 3650, 'bells'], walk: [1, 2900, 2243, 'shells'], shardmere: [3, 1650, 4565, null],
+  ladder: [2, 2700, 3700, null], amberdeep: [4, 3250, 4806, 'drain'], firstlight: [3, 3600, 5179, 'cover'],
+  charter: [2, 3900, 6107, null], defend: [1, 1150, 820, 'brambles'], hold: [2, 4350, 5992, null],
+  storm: [1, 4100, 8675, null],
 };
 
 // ---------------------------------------------------------------- C2 review fixes
@@ -465,7 +473,8 @@ test('C6 review: every Join the rules offer fights (an allied start is left for 
       n++;
     }
   };
-  for (const name of ['charter', 'measure', 'breaking']) playCampaign2(name, 1, { canon: 'watch', level: 'standard', onTurn: (s) => check(s, `${name} t${s.turn}`) });
+  // (since C7 the Detachment joins only after Strand's report, so the conqueror route brings most of the joins)
+  for (const name of ['charter', 'measure', 'breaking', 'conqueror']) playCampaign2(name, 1, { canon: 'watch', level: 'standard', onTurn: (s) => check(s, `${name} t${s.turn}`) });
   assert.ok(n > 5, `${n} joins checked`);
   // The Last Draw: the Charter Guard takes the one allied start the second enemy leaves, so no Join even next door
   const h = { ...fixtureState2({ turn: 12, hold: ['cullet', 'plumb'], lit: ['gall', 'chalk'], board: 'charter', act: 3, strandAt: 'gall' }), phase: 'orders' };
@@ -498,4 +507,213 @@ test('enemy rosters carry their faction\'s Deep Tier research for what they may 
   assert.ok(!researchFor('lumen', 3, []).includes('l_unfold'));
   assert.ok(researchFor('forge', 3, ['f_breaker', 'f_crane']).includes('f_fuses'));
   assert.ok(!researchFor('forge', 2, ['f_breaker', 'f_crane']).includes('f_fuses'), 'a tier-3 key waits for tier 3');
+});
+
+// ---------------------------------------------------------------- C7 tuning levers
+
+test('C7: on Hard, Elite and Apex seats play as the Hard computer (hardFrom); Standard and Easy keep Chapter 1\'s Command levels', () => {
+  const mirror = (level) => rowBattle(ROWS.find((r) => r.id === 'mirror'), { level });
+  assert.equal(mirror('hard').setup.players[1].ai, 'hard', 'Mirror Flats is Elite');
+  assert.equal(mirror('standard').setup.players[1].ai, 'normal');
+  assert.equal(mirror('easy').setup.players[1].ai, 'normal', 'Easy shifts Elite to Organised');
+  // without the Hard Thornkin doctrine, as Apex
+  assert.equal(mirror('hard').setup.scenario.seats[1].aiTune.fxHard, false);
+  assert.equal(rowBattle(ROWS.find((r) => r.id === 'cullet'), { level: 'hard' }).setup.players[1].ai, 'easy', 'Scattered stays the Easy computer');
+});
+
+test('C7: TUNE2 levers reach the kit and the card: bank percent, first attack (per power at The Last Draw), computer tune keys', async () => {
+  const { TUNE2 } = await import('../src/campaign/ch2/map.js');
+  const saved = JSON.parse(JSON.stringify(TUNE2));
+  try {
+    const row = ROWS.find((r) => r.id === 'hush');
+    for (const k of Object.keys(TUNE2)) delete TUNE2[k];
+    const a = rowBattle(row, { level: 'hard' });
+    TUNE2.hush = { hard: { bank: 50, first: 9000, ai: { maxWorkers: 9 } } };
+    const b = rowBattle(row, { level: 'hard' });
+    assert.ok(b.card.them.strength < a.card.them.strength, 'a lower bank weakens the card');
+    assert.equal(b.setup.scenario.seats[1].aiTune.first, 9000);
+    assert.equal(b.setup.scenario.seats[1].aiTune.maxWorkers, 9);
+    assert.deepEqual(rowBattle(row, { level: 'standard' }).card.them, rowBattle(row, { level: 'standard' }).card.them, 'other levels untouched');
+    const hold = ROWS.find((r) => r.id === 'hold');
+    TUNE2.hold = { hard: { first: { T: 6000, L: 10800 } } };
+    const h = rowBattle(hold, { level: 'hard' });
+    const seat = (p) => h.setup.scenario.seats[h.setup.players.findIndex((x, i) => i > 0 && x.team === 1 && x.faction === p)];
+    assert.equal(seat('thorn').aiTune.first, 6000);
+    assert.equal(seat('lumen').aiTune.first, 10800);
+    // units (8.3 item 4's second lever): a garrison on the card, held at the Sink in Storm
+    const storm = ROWS.find((r) => r.id === 'storm');
+    TUNE2.storm = {};
+    const s0 = rowBattle(storm, { level: 'hard' });
+    TUNE2.storm = { hard: { units: [['f_rifle', 4]] } };
+    const s1 = rowBattle(storm, { level: 'hard' });
+    assert.ok(s1.card.them.strength > s0.card.them.strength, 'the garrison is on the card');
+    const held = (b) => b.setup.scenario.seats[1].units.filter((u) => u[0] === 'f_rifle' && u[2].tag === 'sink').reduce((a, u) => a + u[1], 0);
+    assert.equal(held(s1), held(s0) + 4);
+  } finally {
+    for (const k of Object.keys(TUNE2)) delete TUNE2[k];
+    Object.assign(TUNE2, saved);
+  }
+});
+
+test('C7: the smoke subset (8.3 item 8) is 12 measured rows of LEVEL_DOC2, none a sure win', async () => {
+  const { SMOKE2 } = await import('../scripts/campaignsim2.mjs');
+  assert.equal(SMOKE2.length, 12);
+  assert.equal(new Set(SMOKE2.map(([id, l]) => `${id}@${l}`)).size, 12);
+  for (const [id, level] of SMOKE2) {
+    assert.ok(ODDS_ROWS.some((r) => r.id === id), id);
+    assert.ok(LEVEL_DOC2[id][level][0] < 60, `${id} ${level} is not a sure win`);
+  }
+});
+
+test('C7: LEVEL_DOC2 covers every odds row and level, measured on today\'s kits and cards; 95 % within one band; the passive gate', () => {
+  const levels = ['easy', 'standard', 'hard'];
+  assert.deepEqual(Object.keys(LEVEL_DOC2).sort(), ODDS_ROWS.map((r) => r.id).sort());
+  const band = (b) => (b >= 45 ? 1 : b >= 25 ? 2 : b >= 5 ? 3 : 4); // 9.3's bands on wins of 6 (x 10)
+  let within = 0, n = 0;
+  for (const r of ODDS_ROWS) for (const level of levels) {
+    const [best, , marks, kit, passive] = LEVEL_DOC2[r.id][level];
+    const { setup, card } = rowBattle(r, { level });
+    // the kit pins the numbers to what was measured (C7 review: a lever that moved a kit but not its marks went unseen)
+    assert.equal(kitHash2(setup), kit, `${r.id} ${level}: the kit changed; measure it again (odds --doc)`);
+    assert.equal(card.threat.marks, marks, `${r.id} ${level}: the card moved; measure it again`);
+    // the passive gate (C7 review): a commander who gives no orders wins no finale, and nothing on Standard or Hard
+    assert.ok(Number.isInteger(passive), `${r.id} ${level}: the passive commander was measured`);
+    assert.ok(!passiveBad(r.id, level, passive), `${r.id} ${level}: won by a commander who gives no orders (${passive} of ${PASSIVE_SEEDS.length})`);
+    n++; if (Math.abs(band(best) - marks) <= 1) within++;
+  }
+  assert.ok(within * 100 >= 95 * n, `marks within one band ${within} of ${n}`);
+  // 8.2's promises the tuning keeps (BALANCE.md 25, 26): Easy wins every finale for the casual stand-in, Standard's
+  // finales are real fights at two doors and won at three, and on Standard and Hard each door helps
+  const best = (id, level) => LEVEL_DOC2[id][level][0] / 10;
+  for (const id of ['hold', 'hold1', 'hold3', 'storm', 'storm1', 'storm2']) assert.ok(best(id, 'easy') >= TARGETS2[GROUP[id]].easy[0], `${id} easy`);
+  for (const id of ['hold', 'storm']) assert.ok(best(id, 'standard') >= 2 && best(id, 'standard') <= 6, `${id} standard`);
+  const doors = { hold: ['hold1', 'hold', 'hold3'], storm: ['storm1', 'storm2', 'storm'] };
+  for (const level of ['standard', 'hard']) for (const [f, ids] of Object.entries(doors)) {
+    const b = ids.map((id) => best(id, level));
+    assert.ok(b[0] <= b[1] && b[1] <= b[2] && b[0] < b[2], `${f} ${level}: each door helps (${b.join(' / ')})`);
+  }
+  const easy = ODDS_ROWS.filter((r) => groupOf(r.id, 'easy'));
+  const onTarget = easy.filter((r) => { const [lo, hi] = TARGETS2[groupOf(r.id, 'easy')].easy; const b = best(r.id, 'easy'); return b >= lo && b <= hi; });
+  assert.equal(onTarget.length, easy.length, `Easy on target ${onTarget.length} of ${easy.length}`);
+});
+
+// ---------------------------------------------------------------- C7 review fixes
+
+test('C7 review: every enemy seat of every odds row keeps at least 10 workers (below 10 the computer\'s opening stalls)', () => {
+  // ai.js stops its opening at the second extractor while it has fewer than 10 workers and builds nothing after it, so a
+  // maxWorkers cap below 10 froze The Last Draw's seats with their ore unspent (C7 engine review)
+  for (const row of ODDS_ROWS) for (const level of LEVELS) {
+    const { setup } = rowBattle(row, { level });
+    setup.players.forEach((p, i) => {
+      if (!p.ai) return;
+      const lv = newAi(p.ai, 0, i, setup.scenario.seats[i].aiTune || {}).lv;
+      assert.ok(lv.maxWorkers >= 10, `${row.id} ${level} seat ${i}: maxWorkers ${lv.maxWorkers}`);
+    });
+  }
+});
+
+test('C7 review: TUNE2 has only known battles, levels, fields and computer keys', async () => {
+  const { TUNE2, SYSTEMS: SYS, DIFFICULTY } = await import('../src/campaign/ch2/map.js');
+  const { AI_TUNE_KEYS } = await import('../src/sim/ai.js');
+  const FIELDS = ['bank', 'first', 'ai', 'cut', 'towerCut', 'units', 'ally', 'escort', 's'];
+  const KINDS2 = ['walk', 'beacon', 'defend', 'hold', 'storm'];
+  const units = (where, list) => {
+    assert.ok(Array.isArray(list), where);
+    for (const [t, n] of list) { assert.ok(TYPES[t] && TYPES[t].kind === 'unit', `${where}: ${t}`); assert.ok(Number.isInteger(n) && n > 0, `${where}: ${t} x ${n}`); }
+  };
+  const row = (where, r, inner) => {
+    for (const [f, v] of Object.entries(r)) {
+      assert.ok(FIELDS.includes(f) && !(inner && f === 's'), `${where}: unknown field ${f}`);
+      if (f === 'bank' || f === 'cut' || f === 'towerCut') assert.ok(Number.isInteger(v) && v >= 0 && v <= 500, `${where}.${f}`);
+      if (f === 'first') assert.ok(Number.isInteger(v) ? v > 0 : Object.keys(v).every((p) => ['T', 'L'].includes(p) && Number.isInteger(v[p])), `${where}.first`);
+      if (f === 'ai') for (const k of Object.keys(v)) assert.ok(AI_TUNE_KEYS.includes(k) && Number.isInteger(v[k]), `${where}.ai.${k}`);
+      if (f === 'ally') {
+        for (const k of Object.keys(v)) assert.ok(['ai', 'level'].includes(k), `${where}.ally.${k}`);
+        if (v.level) assert.ok(['easy', 'normal', 'hard'].includes(v.level), `${where}.ally.level`);
+        for (const k of Object.keys(v.ai || {})) assert.ok(AI_TUNE_KEYS.includes(k) && Number.isInteger(v.ai[k]), `${where}.ally.ai.${k}`);
+      }
+      if (f === 'units' || f === 'escort') units(`${where}.${f}`, v);
+      if (f === 's') for (const [k, o] of Object.entries(v)) { assert.ok(['1', '2', '3', 'S1', 'S2', 'S3'].includes(k), `${where}.s.${k}`); row(`${where}.s.${k}`, o, true); }
+    }
+  };
+  for (const [key, levels] of Object.entries(TUNE2)) {
+    assert.ok(SYS[key] || KINDS2.includes(key), `TUNE2.${key}: no such system or battle kind`);
+    for (const [level, r] of Object.entries(levels)) {
+      assert.ok(DIFFICULTY[level], `TUNE2.${key}.${level}: no such level`);
+      row(`TUNE2.${key}.${level}`, r, false);
+    }
+  }
+});
+
+test('C7 review: an enemy is never weaker on a higher level (Easy <= Standard <= Hard, by the card\'s strength)', () => {
+  for (const row of ODDS_ROWS) {
+    const them = LEVELS.map((level) => rowBattle(row, { level }).card.them.strength);
+    assert.ok(them[0] <= them[1] && them[1] <= them[2], `${row.id}: ${them.join(' / ')}`);
+  }
+});
+
+test('C7 review: a measured override is keyed without the card\'s toggles, so flipping one moves only the formula', async () => {
+  const { OVERRIDES } = await import('../src/campaign/ch2/overrides.js');
+  const saved = { ...OVERRIDES };
+  try {
+    // with an override on every odds row's key, the toggles' verdicts are the flipped card's, override included
+    for (const row of ODDS_ROWS) {
+      const { card } = rowBattle(row, { level: 'hard' });
+      OVERRIDES[card.key] = { delta: 1, note: 'test' };
+    }
+    for (const row of ODDS_ROWS) {
+      const s = fixtureState2({ ...row.fx, level: 'hard', seed: 1 });
+      if (row.more) row.more(s);
+      const { card } = buildBattle(s, row.op);
+      assert.ok(card.threat.override, row.id);
+      for (const [k, v] of Object.entries(card.toggles)) {
+        if (v.blocked || v.marks === undefined) continue;
+        const flip = k === 'burl' || k === 'orune' ? { ...row.op, host: row.op.host === k ? null : k } : { ...row.op, [k]: !row.op[k] };
+        const c2 = buildBattle(s, flip).card;
+        if (c2.new !== card.new) continue; // Patience's first flight is the battle's new thing: another battle (6.3)
+        assert.ok(c2.threat.override, `${row.id}: flipping ${k} keeps the override`);
+        assert.equal(c2.key, card.key, `${row.id}: ${k} is not part of the key`);
+        assert.equal(v.marks, Math.max(1, Math.min(4, c2.threat.formula + 1)), `${row.id} ${k}`);
+      }
+    }
+  } finally {
+    for (const k of Object.keys(OVERRIDES)) delete OVERRIDES[k];
+    Object.assign(OVERRIDES, saved);
+  }
+});
+
+test('C7 review: the Hungry Walk puts your squad at the brood, held by a script tag; its card says when the purge comes', () => {
+  const row = ROWS.find((r) => r.id === 'walk');
+  for (const level of LEVELS) {
+    const { setup, card } = rowBattle(row, { level });
+    const esc = setup.scenario.seats[0].units.filter((u) => u[2] && u[2].tag === 'escort');
+    assert.ok(esc.length > 0, level);
+    const brood = setup.players.findIndex((p, i) => i > 0 && p.team === 0);
+    const st = getMap(setup.map).starts[setup.scenario.seats[brood].start]; const hub = [st.x, st.y];
+    for (const u of esc) {
+      assert.ok(!u[2].hold, 'free to defend the brood (held, it stood and died where it was placed)');
+      const [x, y] = u[2].at;
+      assert.ok(Math.hypot(x - hub[0], y - hub[1]) <= 12, `${level}: the squad stands by the brood (${x},${y})`);
+    }
+    assert.ok(setup.scenario.cmds.some(([, c]) => c.tag === 'escort'), 'a script names the tag (the stand-in leaves it)');
+    assert.ok(card.lines.cons.some((l) => l.id === 'first'), `${level}: the first attack is on the card`);
+    assert.equal(createGame(structuredClone(setup)).scenarioSkipped | 0, 0);
+  }
+  const hold = rowBattle(ROWS.find((r) => r.id === 'hold'), { level: 'hard' }).card;
+  assert.ok(hold.lines.cons.some((l) => l.id === 'first'), 'The Last Draw says when the first attack comes');
+});
+
+test('C7 review: on Easy a fought battle meets the enemy mechanic it admits (its scripted casters); other levels from events', () => {
+  const row = ROWS.find((r) => r.id === 'plumb');
+  const e = rowBattle(row, { level: 'easy' }).card;
+  assert.equal(e.new, 'rotted');
+  assert.ok(e.tags.includes('rotted'), 'Easy: met when fought');
+  assert.ok(!rowBattle(row, { level: 'standard' }).card.tags.includes('rotted'), 'Standard: met only when its events show it');
+});
+
+test('C7 review: the enemy roster\'s research has a row in the card\'s Why? list worth what the strength counts', () => {
+  const { card } = rowBattle(ROWS.find((r) => r.id === 'storm'), { level: 'hard' });
+  const rows = card.why.filter((m) => m.src === 'research');
+  assert.ok(rows.length > 0);
+  for (const m of rows) assert.equal(m.strength, 50 * m.keys);
 });

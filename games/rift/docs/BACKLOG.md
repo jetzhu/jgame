@@ -41,9 +41,11 @@ Open points from M0-M7, H1 and A1-A4:
   - **a page left open across a deploy** asks for a Chapter 2 chunk the new release has removed (chunk names carry a
     content hash): the card says it could not be loaded and a reload fixes it. Keeping the previous release's chunks
     for a day would hide it (deploy work, not the game's);
-  - **Act I's strategic layer stacks up** (vertical-slice review, should-fix for C7): the Ledger, Strand's Detachment,
-    the Act II card, the first light-or-dark choice and *Patience* all land on turns 1-4; spread them so each turn
-    brings one idea a player acts on;
+  - ~~**Act I's strategic layer stacks up**~~ (**done in C7**, `CHAPTER2.md` 2.6, 6.4): Strand's `column` report
+    waits for turn 5 and for the voices' first beats, and the Detachment (token, Join, Take and Raid) exists for the
+    player only from that report (`detachKnown`, turn 7 at the latest), so turns 1-7 bring the Ledger, the Workshop,
+    the Act II card with the first light-or-dark choice, *Patience*, Orune's voice, Burl, then Strand, one a turn
+    (`campaign2-teaching` 7 of 7);
   - ~~the Detachment's token, its requests and moves keep C2's simplified rules and a plain Orders row~~ (**done in
     C6**: the token marches, rests, holds what it takes and falls back, `CHAPTER2.md` 5.8; request cards with terms
     and Go to; Strand's orders on the Orders sheet and on a system's card); ~~the wide-screen operations list has no
@@ -66,9 +68,18 @@ Open points from M0-M7, H1 and A1-A4:
   - ~~teaching at the finales~~ (12.3 #37): **settled in C3** with option (b) (Bells at Shardmere, Brambles in
     hungry Thornkin strike camps): at most one leftover tag at any finale on every policy route and level
     (`campaign2-teaching`). The played Shardmere and defence rows want a fresh look in C7 (`BALANCE.md` 22);
-  - **Easy is barely easier than Standard in the late rows** even with each placed entry halved on Easy: the stand-in
-    still loses Mirror Flats and Charter Slips on Easy (`BALANCE.md` 21, 24). First rows for C7's Easy pass;
-  - **the finales on `crown` (C5, `BALANCE.md` 24), for C7:** Storm the Crown is now won on every level (2 of 2 on
+  - ~~**Easy is barely easier than Standard in the late rows**~~ (**C7**, `BALANCE.md` 25: Easy 27 of 28 target rows
+    for the casual stand-in, both finales 10 of 10 at every door count; 28 of 28 since the completeness pass, which
+    gave First Light on Easy a `cut` of 60: with *Patience* 2.4 to 4.8 of 6);
+  - ~~**the finales on `crown` (C5, `BALANCE.md` 24), for C7**~~ (**C7**, `BALANCE.md` 25: Storm's Guard holds a
+    larger garrison at the Sink, `TUNE2.storm.units`, and is won 6, 4.8 and 3.6 of 6 on Easy, Standard and Hard; The
+    Last Draw's first attacks are per level and power, `TUNE2.hold`. **Review fixes** (`BALANCE.md` 26): both finales
+    now move by door on Standard and Hard (The Last Draw's first attacks per door, Storm's Guard bank per door,
+    `TUNE2[key][level].s`): The Last Draw 1.8 / 4.2 / 6.0 on Standard and 0.0 / 3.0 / 3.6 on Hard, Storm 1.8 / 3.0 /
+    6.0 and 0.0 / 1.8 / 3.6; Easy 5.4 and 6.0 at every door; no finale is won by a commander who gives no orders (the
+    allies support, they do not carry). Left: Easy's Last Draw is 9 of 10 at every door, not 10 of 10 (8.2 now asks
+    9 of 10 at three doors): the only lever that gave 10 of 10 (a later Facet) let the Charter Guard ally hold alone;
+    a Guard that gathers its own army at the Sink would still need a computer change). Was: Storm the Crown is now won on every level (2 of 2 on
     Easy, Standard and Hard; 0 wins on Four Winds at C2): the Charter Guard's computer gathers its army at its
     corner start, about 50 tiles from the Sink, and the Governor falls to the first push. The towers in a ring around
     the Sink and its standing units held there (`sinkRing`, `sinkGarrison`) only slowed Hard (11:28). The Last
@@ -86,11 +97,11 @@ Open points from M0-M7, H1 and A1-A4:
     polish with the Sink's story text, not a rules matter. The Storm garrison stays held by a do-nothing `pack`
     script command naming its tag (`sinkGarrison`): harmless by construction, since `game.js` always places kit units
     in their base form (no mode-only forms), so the pack never un-anchors anything; an explicit `scenario.held` would
-    need a sim change. A card with a called host and Join both on, where the host takes the last allied start, shows
-    Join blocked ('full') but is still accepted and fights without the Detachment (the policies set both; refusing it
-    in `checkOp` would need the client to clear Join when a host is picked);
-  - **Hard uses mostly Normal computers** (Hard-level seats only at Apex Command: Amberdeep, the Crown), and Standard
-    and Hard rosters differ only by Weapons and Armor III: Hard's AI difference is small (C7, review note);
+    need a sim change. ~~A card with a called host and Join both on, where the host takes the last allied start, still
+    launches~~ (**done in C7**: `settleToggles` clears Join when a host takes the last allied start, on the card and in
+    the policies, and `checkOp` refuses the pair);
+  - ~~**Hard uses mostly Normal computers**~~ (**C7**: `DIFFICULTY.hard.hardFrom: 2`, Elite and Apex seats play the
+    Hard computer; Organised stays Normal, Scattered Easy);
   - **a script-held caster is often not met**: it never walks, so in a defence it waits on your side of the map (24
     tiles out in a strike), where a long-range unit (*Patience*'s cannon) or an army walking onto it can kill it
     before an enemy comes within 7 tiles (1 of 3 Easy defence games met Rotted). ~~In The Last Draw it must wait 42
@@ -104,9 +115,37 @@ Open points from M0-M7, H1 and A1-A4:
     `workshopRows` two verdicts per item and battle (about 8 ms). The C4 star map must compute them once per state
     change (memoised on the state), never per frame or hover;
   - **cores earned** are below 8.3's targets on both roads, and every policy buys Jackrigs first (one buying order for
-    all policies): C7's policy work;
-  - marks are more than one band off the stand-in on several rows of the P0 table (the strength refit of 8.3 with
-    roster terms; enemy research is not in `strength()`);
+    all policies; still 6 of 7 after C7, `BALANCE.md` 25). Why it cannot pass as written: on turn 2 Jackrigs is the
+    only item the Workshop shows (6.4's teaching order: Weapons from turn 3, the Crane Hall and Field Crews from the Act
+    II card), so any player who buys on turn 2 buys Jackrigs. A decision for the lead (C8): measure 8.2's "none above
+    half" from the first turn with two or more items shown, or drop it; a Helps-reading policy buyer is the tool either
+    way;
+  - ~~marks are more than one band off the stand-in on several rows~~ (**C7**: refit with roster terms and the enemy
+    roster's research, `STRENGTH.enemyRes`; 133 of 135 rows within one band with five overrides, 128 by the formula).
+    **Review fixes** (`BALANCE.md` 26): 135 of 135 within one band, 108 in the same band, every finale row in the same
+    band; overrides are deltas keyed without the card's toggles, so *Patience* and a Reserve never flip a verdict by
+    falling back to the formula. ~~**the Hungry Walk's stand-in** defends only its own structures, so it loses the
+    brood 0 of 6~~ (**review fixes**: a squad of yours starts at the brood, `BATTLES.walk.escort`, and the purge builds
+    at part pace: Standard 6.0, Hard 3.0). Was: Probed again in the completeness pass: the Guard's first wave kills the Hive Heart about 40 s after
+    5:50 while the casual stand-in's 40 units stand at home; with one pre-placed Breaker or none it still falls (6:08,
+    7:57), and orders given to the stand-in from the script (stand at the brood until the first attack has passed)
+    only delay it to 6:43, as the computer calls its army home. Chalk Sound and Gall Barrow at support 1 on Standard do not move with bank or cut (0 and 5 of 6);
+  - **Standard's four target misses** (C7 review fixes, `BALANCE.md` 26): Hushwater 4.0 (wants 4.5), Gall Barrow at
+    one relay 5.0 (wants at most 4), Chalk Sound at one relay 0.0 (wants 2.5), Amberdeep with *Patience* 2.4 (wants
+    2.5). None moves with bank or cut (searched); their cards read within one band of the stand-in. A look for C8's
+    balance pass with their kits (Chalk Sound's Heliostat, Gall Barrow's Breakers), not their banks;
+  - **charter_breaking never reaches the Breaking on Standard and Hard** (8.2: "the Breaking is reached about as
+    often on each road by its own policy"; C7 play review): it ends at the Well in 16 turns with 4 battles lost,
+    since proof 4's gate is not met in time on those levels; Easy reaches the Breaking in 15. The Charter road's
+    proof 4 gate is the lever (a rules decision for C8, which moves `campaign2-reach`);
+  - **Easy battles a commander who gives no orders can win** (C7 review fixes, `odds --passive`): the Hungry Walk
+    (your squad and Burl's brood beat the purge) and Brine Ladder with the Detachment joining, 3 of 3 each. The gate
+    allows it on Easy outside the finales (Easy is meant to forgive); a smaller Easy squad is the lever if C8 wants it;
+  - **Campaign length on Hard** (8.2: Charter, Measure and Breaking finish in 13-22 turns): on Hard the played policies
+    finish in 10-11 turns (charter 11, measure 10, breaking 11; `BALANCE.md` 25), because Act III and the
+    finale open at the end of turn 8 (12.3 #36 (b)) and a policy takes its finale as soon as its ending's gate holds. Not
+    a numbers lever: a later Act III (`RULES.act3From`) or a Hearing that waits longer is a rules decision for the lead
+    (C8), and it moves the teaching test's turns;
   - *Patience* dies in most battles she flies on Standard (the stand-in sends her in with the first attack); her risk
     line and the stand-in's use of her want a look before the hull bands are tuned;
   - ~~the Detachment's position is simplified to the system you gained last~~ (**done in C6**: a token you march,
@@ -114,11 +153,15 @@ Open points from M0-M7, H1 and A1-A4:
   - the magazine refit gives +200 flux (the Dockbarge has no energy to fill);
   - ~~the `crown` map is Four Winds until C5~~ (**done in C5**: The Blind Crown, campaign-only; both Governors on
     the Sink; Shardmere keeps Four Winds alone);
-  - `campaignsim2` has no `odds`, cache, `--emit` or `LEVEL_DOC` yet (C7), and its stand-in does not use Recon; it
+  - ~~`campaignsim2` has no `odds`, cache, `--emit` or `LEVEL_DOC` yet~~ (**C7**: `odds`, `--cache`, `--emit`,
+    `--doc`/`LEVEL_DOC2`, `tune`, `fit`; the 12-row `smoke` subset of 8.3 item 8 since the completeness pass); its stand-in does not use Recon; it
     marches the Detachment next to the route's next target (or the Crown) and takes a weak system from turn 7 (C6),
     but never raids or rests;
   - **How to play** has nothing on the Detachment, requests or the `crown` finale yet; add them in C8 when Chapter 2
-    leaves "Coming soon" (C6 play review);
+    leaves "Coming soon" (C6 play review). Its "Campaign difficulty" paragraph must also cover Chapter 2's levels (C7
+    play review): Standard's own row, Easy's 40 % cut, Hard's Elite and Apex computers, each battle's own levers
+    (`TUNE2`: a Sink garrison, the Hungry Walk's squad at the brood), and that the threat marks are measured per level
+    (Hard against a stronger stand-in, so a Hard card can read the same as Standard against a larger enemy);
   - ~~all Chapter 2 text is a `[C3]` placeholder~~: written in C3 (`ch2/story.js`, checked by `campaign2-story`);
   - ~~the Workshop sheet's six-row cap~~ (10.4): **done in C4** (done rows fold, the list scrolls past six).
 - **Chapter 2 after C3** (`CHAPTER2.md` 11.6), for C4 (**all done in C4**: the launch merges the briefing, debrief and radio; the Proving runs its table; every sheet reads `ch2/story.js`):

@@ -16,6 +16,7 @@
 import { SYSTEMS, SYSTEM_IDS, LANES, ROOT_LANES, LINE, RELAY_BADGE, CAPITALS } from '../campaign/ch2/map.js';
 import * as T from '../campaign/ch2/story.js';
 import { buildBattle, supplied } from '../campaign/ch2/setup.js';
+import { settleToggles } from '../campaign/ch2/rules.js';
 import { strikeLabelAt, MARK_COLOR } from './starmap.js';
 import { lineHTML } from './comms.js';
 import { portraitURL, threatMark, siteIcon } from './portraits.js';
@@ -484,7 +485,8 @@ export class StarMap2 {
     const o = { ...this.op };
     if (k === 'burl' || k === 'orune') o.host = o.host === k ? null : k;
     else o[k] = !o[k];
-    this.op = o;
+    // a host that takes the last allied start turns Join off (5.8; its toggle then reads "no start left")
+    this.op = settleToggles(this.state, o);
     this.renderSheet();
   }
 

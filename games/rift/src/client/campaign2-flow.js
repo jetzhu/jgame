@@ -305,7 +305,7 @@ export function chipsView2(state) {
   const h = R.header(state);
   const H = T.HEADER2;
   const out = [{ k: 'turn', text: T.fill(T.MAP_UI2.turnAct, { turn: h.turn, act: roman(h.act) }), short: String(h.turn), icon: '◷' }];
-  if (h.road) out.push({ k: 'road', text: H.road[h.road], short: H.road[h.road], icon: h.road === 'charter' ? '⚖' : '⚑', road: h.road });
+  if (h.road) out.push({ k: 'road', text: H.road[h.road], short: H.roadShort[h.road], icon: h.road === 'charter' ? '⚖' : '⚑', road: h.road });
   else out.push({ k: 'favour', text: T.fill(H.favour, { favour: h.favour }), short: String(h.favour), icon: '♦', pips: [h.favour, R.RULES.maxFavour] });
   if (h.cores !== undefined) out.push({ k: 'cores', text: T.fill(H.cores, { cores: h.cores }), short: String(h.cores), icon: '⬢' });
   out.push({ k: 'reserves', text: T.fill(H.reserves, { reserves: h.reserves }), short: String(h.reserves), icon: '▲', pips: [h.reserves, R.RULES.maxReserves] });
@@ -559,13 +559,18 @@ export const detachActs2 = (dview, id) => (dview ? dview.items.filter((it) => it
 export function cardView2(state, op, card) {
   const C = T.CARD_UI2;
   const lines = card.lines;
-  const fac = { thorn: 'Thornkin', lumen: 'Lumen Accord', forge: 'Charter Guard' }[card.faction] || '';
+  // every enemy seat's people (C7 review: The Last Draw named only the broods)
+  const FAC = { thorn: 'Thornkin', lumen: 'Lumen Accord', forge: 'Charter Guard' };
+  const fac = [...new Set((card.them.seats || [{ faction: card.faction }]).map((x) => FAC[x.faction]).filter(Boolean))].join(' and ');
   const tg = card.toggles || {};
   const band = (v) => (v && v.word ? v.word : null);
   const toggles = [];
   if (tg.reserve) toggles.push({ k: 'reserve', label: C.reserve, on: !!op.reserve, blocked: null, then: band(tg.reserve) });
   if (op.op !== 'defend' && R.reliefOffer(state)) toggles.push({ k: 'relief', label: C.relief, on: !!op.relief, blocked: null, then: null });
-  for (const who of ['burl', 'orune']) if (tg[who]) toggles.push({ k: who, label: C.host[who], on: op.host === who, blocked: null, then: band(tg[who]) });
+  // a host that would take the last allied start while Join is on says the Detachment then stays home (C7 review; the
+  // card clears Join when it is turned on, rules.js settleToggles)
+  const hostNote = (who) => (op.join && op.host !== who && joinBlocked(state, { kind: card.kind, mapId: mapOf(card.sys), X: card.sys, op: { ...op, host: who } }) === 'full' ? C.hostNoJoin : null);
+  for (const who of ['burl', 'orune']) if (tg[who]) toggles.push({ k: who, label: C.host[who], on: op.host === who, blocked: null, then: band(tg[who]), note: hostNote(who) });
   const rows = [];
   if (tg.patience) {
     const p = tg.patience;
@@ -589,14 +594,9 @@ const RESEARCH_NAMES = { f_barrels: 'Long Barrels', f_anchor: 'Deep Anchors', f_
 const researchName = (id) => { for (const [k, W] of Object.entries(WORKSHOP)) if (W.res === id) return T.WORKSHOP_TEXT2[k].name; return RESEARCH_NAMES[id] || id; };
 
 /** The info card of a system with no legal battle (10.1): owner, intel, relay lamp, site, and the Recon button's reason. */
-/**
- * Whether the player has met Strand's Detachment (C4 review): it can be on the board from turn 1 (a saved Wren), but
- * its token and its Join toggle wait for the report beat that introduces it ('column', or 'strand_found' after The
- * Beacon; always played by the turn his orders open, which also covers a fixture's state). Display only: the rules
- * allow the join either way.
- */
-export const detachmentKnown = (state) => !!state.detachment.have
-  && (state.seen.beats.includes('column') || state.seen.beats.includes('strand_found') || state.turn >= R.RULES.detachFrom);
+/** Whether the player has met Strand's Detachment: the rule of ch2/setup.js detachKnown (its token, Join toggle and
+ *  orders wait for the report beat that introduces it; C4 review, a rule since C7). */
+export const detachmentKnown = (state) => R.detachKnown(state);
 
 /** Patience's and the Detachment's lines for a system's card (where they stand), [] when neither is there. */
 export function tokenLines2(state, id) {
@@ -676,7 +676,8 @@ export function shopTypes2(state) {
 export function whyView2(card) {
   const W = T.WHY2;
   const nThem = (card.them.seats || [card.them]).length;
-  const rows = (pred) => card.why.filter((m) => pred(m.seat)).map((m) => ({ label: W.src[m.src] || m.src, parts: modParts(m) || '-' }));
+  const parts = (m) => (m.src === 'research' ? T.fill(W.researchKeys, { n: m.keys, strength: m.strength }) : modParts(m) || '-');
+  const rows = (pred) => card.why.filter((m) => pred(m.seat)).map((m) => ({ label: W.src[m.src] || m.src, parts: parts(m) }));
   return {
     // rounded to 50 like the card's verdict header (C6 review: "Them 4500" over a Why total of 4475)
     you: { title: W.you, rows: rows((x) => x === 0), strength: round50(card.you.strength) },

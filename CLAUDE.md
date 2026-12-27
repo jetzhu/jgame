@@ -202,13 +202,24 @@ systemd unit, a `services.txt` line with a health URL, a Caddy `handle_path` rou
   card and status lines, reasons, epilogue flags) needs its entry in `ch2/story.js` (`campaign2-flow` checks).
   A system's own battle (`map.js` `BATTLES[X]`) applies only while its first owner holds it (`setup.js` `battleOf`);
   seat names come from `ch2/story.js` `SEATS2`. Headless play and tuning: `scripts/campaignsim2.mjs` (`battles`,
-  `policy`, `--forced`; `--jobs 2` at most); never touch `campaignsim.mjs`, whose Chapter 1 numbers stay as recorded.
+  `policy`, `--forced`, `odds`, `tune`, `fit`; `--jobs 2` at most, with `nice`); never touch `campaignsim.mjs`, whose
+  Chapter 1 numbers stay as recorded. Chapter 2's numbers (`ch2/map.js` `BATTLES`, `TUNE2`, `DIFFICULTY`, `STRENGTH`,
+  `THREAT`, `ALLIES`; `ch2/overrides.js`) change only with `campaignsim2` (`odds --cache` replays only the kits a
+  change touched, and ignores games of another sim version or stand-in; `tune` searches one `TUNE2` lever, `--support`
+  its per-door entry; `fit` refits the card's terms; `odds --emit` prints overrides, each a delta on a key without the
+  card's toggles), each level measured with its stand-in (`STAND_OF`: casual on Easy and Standard, full on Hard) and
+  with `--passive` (a commander who gives no orders never wins a finale, nor any Standard or Hard battle: allies
+  support, they do not carry), and the results recorded in `BALANCE.md`, `CHAPTER2.md` 8.4 and
+  `test/campaign2-setup.test.js` (`RECORDED`, `LEVEL_DOC2`, which pins each row's kit hash). A computer's
+  `maxWorkers` stays at 10 or more (below it `ai.js` stalls its opening). Any Deep Tier
+  balance or computer change runs `campaignsim2 smoke` (12 rows replayed without the cache; exits 1 when a band moved).
   A battle's map is `SYSTEMS[X].map`; a map made only for the campaign (`campaign: true` in `src/sim/maps.js`, like
   the finale's `crown`) stays out of `MAP_IDS`/`MAP_INFO` (menus, `rooms.js`): read any map's info with `mapInfo(id)`.
   Adding a map changes the sim version but must leave every existing map's hashes as recorded. Strand's Detachment is
   a token (`detachment.at`, `detachReach`, `detachFallBack` in `ch2/rules.js`); its views (`detachView2`,
   `requestsView2`) are memoised per state in `createViews2`, never built per frame. Every "can it" answer comes from
-  the rules (`detachOutcome`, `joinBlocked`, the latter including a free allied start), never recomputed in a view.
+  the rules (`detachOutcome`, `joinBlocked`, the latter including a free allied start; `detachKnown` for whether the
+  player has met the Detachment; `settleToggles` for a card's toggles), never recomputed in a view.
 - Chapter 2's text (briefings, radio, beats with legacy variants, debriefs, reports, the Hearing, endings, tips'
   words) lives only in **`src/campaign/ch2/story.js`**; `campaign2-story` checks lengths, speakers, every legacy
   variant (`DOMAINS`), Burl's "i" (and "we" only in the Measure's lines) and Orune never "she". A briefing names an

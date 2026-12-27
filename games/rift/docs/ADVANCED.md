@@ -1306,6 +1306,10 @@ compare Deep Tier with that baseline, run with the same commands and seeds:
   information from M3 and as a gate from M6 (at least 30 % of Normal games longer than 12 minutes).
 - 8-player smoke test and the performance gates of 10.3.
 - `campaignsim odds` unchanged within noise (Chapter 1 never changes).
+- **Chapter 2's smoke subset** unchanged (since C7, `CHAPTER2.md` 8.3 item 8): `nice node scripts/campaignsim2.mjs smoke
+  --jobs 2` (12 rows of `LEVEL_DOC2`, about 250 games, 15-20 minutes) prints each row beside its recorded result and
+  exits 1 when a band moved. Any Deep Tier balance or computer change after C7 runs it; a moved row needs a Chapter 2
+  tuning pass (`campaignsim2 odds`, a new cache file) before it ships.
 
 Balance-run cost: a full Normal gate is about 1,700 games, plus about 1,700 for Hard. At `--jobs 2-3` on the shared
 host that is several hours per run. Budget 2-4 runs per content milestone.
@@ -2045,6 +2049,20 @@ host that is several hours per run. Budget 2-4 runs per content milestone.
   Review fixes: Take and Raid stay within the token's reach and off a request's system, Join needs a free allied
   start (The Last Draw has none), a Take prints its trust cost, the finales start with the Sink's plaza explored,
   `aimatch` on `crown` fixed; `npm test` 1,143 of 1,143, e2e the full run 90 of 90 steps passed (12 min; the 88 older steps unchanged), `tools/check.sh` green (rift 1,143; the other suites 34, 34, 176 and 3), hashes identical.
+- **Chapter 2 step C7 done (2026-12-26; `CHAPTER2.md` 8.4 and 11.6, `BALANCE.md` 25): the tuning.** Deep Tier
+  numbers frozen (no `data.js` or `src/sim/` change; sim version `9e4bee86aeb5`, every recorded hash as at `b241b49`).
+  `campaignsim2` gained `odds` (45 rows x 3 levels, each level's stand-in), a kit-keyed cache, `--emit`, `--doc`
+  (`LEVEL_DOC2`), `tune` and `fit`; four passes moved only Chapter 2 data (`DIFFICULTY` Standard and `hardFrom`, `TUNE2`
+  per battle and level, the refitted `STRENGTH`/`THREAT` with the enemy's research, five overrides). Marks within one
+  band 133 of 135 (99 %); 8.2's targets Easy 28 of 28, Standard 20 of 28, Hard 22 of 28 (after the completeness pass);
+  every policy finishes played and forced on every level. Act I pacing spread (Strand from turn 5), Join cleared when a
+  host takes the last start. `npm test` 1,149 of 1,149, `tools/check.sh` green, e2e Chapter 2 steps 15 of 15.
+  **C7 review fixes (2026-12-26; `BALANCE.md` 26):** The Last Draw's computers no longer stall (`maxWorkers` ≥ 10);
+  allies support rather than carry, so no finale (and nothing on Standard or Hard) is won by a commander who gives no
+  orders (`odds --passive`, a gate in the tests); overrides are deltas keyed without the card's toggles; the Hungry
+  Walk gives you a squad at the brood; both finales move by door; the odds cache checks the sim and stand-in version and
+  `LEVEL_DOC2` pins each kit. Marks within one band 135 of 135, the same band 108; 8.2's targets Easy 33 of 33,
+  Standard 24 of 28, Hard 28 of 28. `npm test` 1,156 of 1,156. Chapter 2 stays behind the release switch (C8).
 - **The Deep Tier plan is complete apart from Chapter 2** of the campaign (`docs/CHAPTER2.md`, which replaces M8).
   Optional later work stays in the last row of the table and `BACKLOG.md`.
 

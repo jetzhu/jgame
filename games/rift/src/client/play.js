@@ -275,7 +275,9 @@ export class GameUI {
     // one guard: named on the line ("Keep your Command Yard standing"; C4 review)
     const gid = gs && gs.guards === 1 ? this.game.goal.gids[0] : null;
     const ge = gid != null ? this.game.byId.get(gid) : null;
-    const hud = gs && this.shell.goalHud(gs, ge && !ge.dead ? { guardName: TYPES[ge.t].name, guardMine: ge.owner === this.seat } : {});
+    // the name stays on the line after the guard falls (C7 review: it switched to "the guarded structure")
+    if (ge && !ge.dead) this.goalGuard = { guardName: TYPES[ge.t].name, guardMine: ge.owner === this.seat };
+    const hud = gs && this.shell.goalHud(gs, gid != null && this.goalGuard ? this.goalGuard : {});
     if (!obj || !hud) return;
     const pct = hud.frac == null ? null : Math.round(hud.frac * 100);
     const key = `${hud.text}|${pct}`;

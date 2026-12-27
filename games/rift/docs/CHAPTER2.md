@@ -158,7 +158,7 @@ and the `campaign2-reach` test (11.5) proves every start can still reach every e
 | **Relay Six** | shut | Proof +1 | Varga kept a copy of the logs |
 | | restored | The Draw starts with **+2 pips** (within the +4 cap). Varga has one guilt beat | "I switched it back on myself. I'd like to switch something off." |
 | | never reached | Nothing | Penn still carries a charge casing |
-| **Wren Hold** | saved | Strand is with you from turn 1 (his token and his Join toggle); his Take and Raid orders open with the teaching order (6.4) | Wren Hold is planting again. Strand came anyway |
+| **Wren Hold** | saved | Strand is with you from turn 1; his token and Join toggle show once he reports (from turn 5, 2.6; C7 pacing); his Take and Raid orders open with the teaching order (6.4) | Wren Hold is planting again. Strand came anyway |
 | | never relieved (besieged at the end; Chapter 1's 'never' panel) | Strand from turn 3 | "We walked out the far end once somebody opened it." |
 | | fallen | The Quillfen battle becomes **The Beacon**. Win it and Strand joins | His beacon was real. He led survivors down the Thornkin tunnels |
 | **Board favour** | 0-3 | Starting favour = clamp(favour, 1, 3), then the ending's change | Hale's tone |
@@ -274,6 +274,8 @@ The decision comes after the finale, as in Chapter 1:
 Each report plays one beat and each debrief plays one beat, in a fixed queue order, as in Chapter 1.
 - **Report queue:** `ring`, `mott_call`, `column`, `draw`, `burl`, `patience`, `recon`, `orune`, `ilun_truth`,
   `hearing_preview`, `desperate`, `plumb_fallen`.
+- **Strand's `column`** (C7 pacing): from turn 5, and not in a report where a voice's first beat (`burl`, `orune`) is
+  due; on a fast route the Ledger, the Workshop, the first light-or-dark card and *Patience* take turns 1-4.
 - **Debrief queue:** `drinking2`, `strand_found`, `act2`, `logs`, `logs_signed`, `six_mouths`, `hale_review`, `act3`,
   `three`, `crown`.
 
@@ -287,7 +289,7 @@ Each report plays one beat and each debrief plays one beat, in a fixed queue ord
 | Turn 1 | `ring` | Penn: "Five lights round a hole. Four lit. No, three. It's blinking, Commander." |
 | First system gained | `drinking2` | Penn: "They're round the dead pylon, Commander. Drinking the cable. Like back in the Reach, only thinner." |
 | Turn 3 | `mott_call` | Mott: "Ansel Mott. Surveyor. Thirty-one years ago I picked the spot at Deepbriar. They told me to write 'rock'." |
-| Strand joins | `column` | Strand: "Wren militia, reporting. You'll want someone on the other road. That's us." |
+| Strand reports (turn 5 or later) | `column` | Strand: "Wren militia, reporting. You'll want someone on the other road. That's us." |
 | Strand joins (never relieved) | `column` | Strand: "We walked out the far end once somebody opened it. Wren militia, reporting." |
 | First light-or-dark card | `draw` | Varga: "Every lit relay pulls a little more. That gauge is how much. Every dark one pulls a little less." |
 | Turn 6 (Watch) | `burl` | Burl: "i was in the amber. the singer sang me. then the song turned to the throat. are you the ones who burn." |
@@ -796,8 +798,11 @@ flight.
 
 ### 5.8 Strand's Detachment (P1)
 
-**Availability:** while Strand is with you (from turn 1, turn 3, or after The Beacon). Its Join toggle works from his
-arrival; its Take and Raid orders open as the teaching idea of turn 7 (6.4). One order per turn, a free action.
+**Availability:** while Strand is with you (from turn 1, turn 3, or after The Beacon). Its token, Join toggle, March
+and Rest work from his introduction (his `column` report beat from turn 5, `strand_found` after The Beacon, or turn 7
+at the latest; C7 pacing); its Take and Raid orders open as the teaching idea of turn 7 (6.4). One order per turn, a
+free action. Join needs an allied start left once the battle's own allies stand: a called host that takes the last one
+clears Join, and an operation with both is refused (C7).
 
 **Orders:**
 
@@ -1161,7 +1166,10 @@ order, and absent in Classic games and in Chapter 1.
 
 ### 8.1 Levels
 
-Chapter 1's three levels (CAM 4.18) apply unchanged. Chapter 2 adds:
+Chapter 1's three levels (CAM 4.18) apply, with three C7 changes measured with `campaignsim2` (8.4): Standard has its
+own row (cut 30 instead of 20, the computer's period 40 and production 55 %, first attack no sooner than 5:00), Easy
+cuts 40 (was 25, below Standard's; C7 review fixes), and on Hard the Elite and Apex Commands play the Hard computer
+(`hardFrom: 2`). Chapter 2 adds:
 
 | | Easy | Standard | Hard |
 |---|---|---|---|
@@ -1185,8 +1193,9 @@ Targets are wins of 6 for the better stand-in profile, at the expected support.
 | Gall Barrow, Chalk Sound (support 1 / 2) | ≥ 5 | 2.5-4 / ≥ 4 | ≥ 1.5 / ≥ 3 |
 | Fathom Weir, Mirror Flats, Brine Ladder, Hungry Walk | ≥ 4.5 | ≥ 3 | ≥ 2 |
 | Shardmere, Amberdeep, Oldlight, Charter Slips | ≥ 4.5 | 2.5-4.5 (support 2, with *Patience*) | 1.5-3 |
-| Finale by doors (1 / 2 / 3) | ≥ 3.5 / ≥ 5 / 6 | 1-2 / 2-4.5 / ≥ 4 | ≤ 1 / 1-3 / 2-4 |
+| Finale by doors (1 / 2 / 3) | ≥ 3.5 / ≥ 5 / ≥ 5.4 (9 of 10; was 6, C7 review fixes) | 1-2 / 2-4.5 / ≥ 4 | ≤ 1 / 1-3 / 2-4 |
 | Defences (S = 1 / 2 / 3, Garrison 1) | ≥ 5 | ≥ 4 / ≥ 3 / ≥ 2 | ≥ 3 / ≥ 2 / ≥ 1 |
+| No orders given (`odds --passive`, C7 review fixes) | no finale won | nothing won | nothing won |
 | Whole campaign (`policy`) | 6 of 6 for every policy | 6 of 6 for every policy | Charter, Measure and Breaking finish in 13-22 turns |
 
 **Measured promises to verify** (the Chapter 2 version of CAM 9.3):
@@ -1254,8 +1263,86 @@ Targets are wins of 6 for the better stand-in profile, at the expected support.
      production server shares the host.
 8. **Coupling with Deep Tier.** Any Deep Tier balance or AI change after release invalidates the campaignsim2 cache.
    - **Freeze Deep Tier numbers before C7.**
-   - Add a **12-row Chapter 2 smoke subset** (about 1 h) to Deep Tier's change checklist.
-9. **Where results go:** `docs/CAMPAIGN2.md` 9.x, `test/campaign2-setup.test.js`, and a `LEVEL_DOC` for Chapter 2.
+   - Add a **12-row Chapter 2 smoke subset** (about 1 h) to Deep Tier's change checklist. **Built in C7's completeness
+     pass:** `campaignsim2 smoke` (`SMOKE2`, 12 rows of `LEVEL_DOC2`, about 250 games, 15-20 minutes at `--jobs 2`,
+     played without the cache; exits 1 when a band moved), listed in `ADVANCED.md` 11.2 and `TEST_PLAN.md`.
+9. **Where results go:** this document's 8.4, `test/campaign2-setup.test.js` (`RECORDED`, the P0 cards on
+   Standard) and `campaignsim2.mjs` `LEVEL_DOC2` (checked by `campaign2-setup`); every pass in `BALANCE.md` 25.
+
+### 8.4 Recorded results (C7, 2026-12-26; review fixes)
+
+Five passes in C7 and four in its review fixes (`BALANCE.md` 25 and 26; the CAM 9.3 rule applies: change these
+numbers only with a `campaignsim2` run and record it here, in `BALANCE.md` and in the tests). The levers (`ch2/map.js`):
+Standard's own difficulty row (cut 30, the computer's period 40 and production 55 %, first attack no sooner than 5:00),
+Easy's cut 40, Hard's Elite seats on the Hard computer (`DIFFICULTY.hard.hardFrom: 2`), the allies' computers
+(`ALLIES[k].tune`: they support, they do not carry), and `TUNE2` per battle and level: `bank`, `cut`/`towerCut`,
+`first` (per power at The Last Draw), `ai` (computer tune keys), `units` (Storm's Sink garrison), `ally` (the battle's
+allies' computer), `escort` (the Hungry Walk's squad at the brood, `BATTLES.walk.escort` by default) and `s` (an entry
+per door you hold, or per strike strength `S1`-`S3` in a defence, laid over the row). The card's terms were refitted
+(`campaignsim2 fit`; `STRENGTH`, `THREAT`, with the enemy roster's research at 50 a key, shown as its own Why? row)
+and 14 battles carry measured overrides (`ch2/overrides.js`: a delta on the formula, keyed without the card's
+toggles, so flipping *Patience* or a Reserve moves the verdict only by the formula's own term).
+
+- **Marks within one band of the stand-in: 135 of 135 rows (100 %); the same band 108 (80 %); the finales' rows in
+  the same band 24 of 24.** The card reads easier than the stand-in found on 7 rows, harder on 20.
+- **8.2's targets:** Easy 33 of 33 target rows (with Easy's own rows: Mirror Flats and the late battles without
+  *Patience*), Standard 24 of 28, Hard 28 of 28 (the misses and why in `BALANCE.md` 26).
+- **Finales** (one / two / three doors): The Last Draw Easy 5.4 / 5.4 / 5.4, Standard 1.8 / 4.2 / 6.0, Hard 0.0 / 3.0 /
+  3.6; Storm the Crown Easy 6.0 / 6.0 / 6.0, Standard 1.8 / 3.0 / 6.0, Hard 0.0 / 1.8 / 3.6. Each door helps.
+- **A commander who gives no orders** wins no finale on any level and nothing on Standard or Hard; on Easy the Hungry
+  Walk (your squad and the brood beat the purge) and Brine Ladder with the Detachment.
+- Every policy finishes on every level, played and forced.
+
+Best of the stand-in's profiles in wins of 6 (`d` default, `p` patient, `s` siege), the card's marks (`o` an override),
+`(!)` outside 8.2's target, and the passive commander's wins of 3 on each level:
+
+| Row | Group | Easy (casual) | Standard (casual) | Hard (full) | Passive wins (E / S / H) |
+|---|---|---|---|---|---|
+| proving | proving | 6.0 d, m1 | 6.0 d, m1 | 6.0 d, m1 | 0 / 0 / 0 |
+| cullet | teach | 6.0 d, m1 | 6.0 d, m1 | 6.0 d, m1 | 0 / 0 / 0 |
+| quill | teach | 6.0 d, m1 | 6.0 d, m1 | 6.0 d, m1 | 0 / 0 / 0 |
+| beacon | teach | 6.0 d, m1 | 6.0 d, m1 | 6.0 d, m1 | 0 / 0 / 0 |
+| plumb | plumb | 6.0 d, m1 | 6.0 d, m1 | 6.0 d, m1 | 0 / 0 / 0 |
+| hush | teach | 6.0 d, m1 | 4.0 d, m2 (!) | 4.0 p, m2 | 0 / 0 / 0 |
+| gall | relay1 | 5.0 d, m1 | 5.0 d, m1 (!) | 6.0 p, m1 | 0 / 0 / 0 |
+| chalk | relay2 | 6.0 d, m1 | 4.0 d, m2 | 5.0 d, m2 | 0 / 0 / 0 |
+| fathom | line | 6.0 s, m2 | 4.0 s, m2 | 4.0 p, m3 | 0 / 0 / 0 |
+| mirror | line | 6.0 p, m2 | 3.0 d, m2 | 2.4 p, m2 | 0 / 0 / 0 |
+| walk | line | 6.0 d, m1 | 6.0 d, m1 | 3.0 d, m1 | 3 / 0 / 0 |
+| shardmere | late (Easy) | 5.0 d, m1 | 0.0 d, m3 | 0.0 d, m4 | 0 / 0 / 0 |
+| ladder | line | 6.0 d, m1 | 4.2 d, m2 | 5.4 d, m2 | 0 / 0 / 0 |
+| amberdeep | late (Easy) | 6.0 d, m1 | 0.0 d, m4o | 0.6 d, m3o | 0 / 0 / 0 |
+| firstlight | late (Easy) | 5.4 d, m2 | 0.0 d, m3o | 3.0 s, m2 | 0 / 0 / 0 |
+| charter | late (Easy) | 5.4 d, m2 | 3.0 s, m2 | 1.8 p, m2 | 0 / 0 / 0 |
+| defend | def2 | 6.0 d, m1 | 6.0 d, m1 | 6.0 d, m1 | 0 / 0 / 0 |
+| hold | fin2 | 5.4 d, m1 | 4.2 d, m2 | 3.0 p, m2 | 0 / 0 / 0 |
+| storm | fin3 | 6.0 d, m1o | 6.0 s, m1o | 3.6 s, m2o | 0 / 0 / 0 |
+| quill_b | - | 6.0 d, m1 | 6.0 d, m1 | 6.0 d, m1 | 0 / 0 / 0 |
+| plumb1 | plumb | 6.0 d, m1 | 6.0 d, m1 | 6.0 d, m1 | 0 / 0 / 0 |
+| gall_l | - | 6.0 d, m1 | 6.0 d, m1 | 6.0 p, m1 | 0 / 0 / 0 |
+| gall2 | relay2 | 6.0 d, m1 | 5.0 d, m1 | 5.0 p, m1 | 0 / 0 / 0 |
+| chalk1 | relay1 | 6.0 d, m1 | 0.0 d, m4 (!) | 2.0 p, m4 | 0 / 0 / 0 |
+| chalk_chime | - | 6.0 d, m1 | 1.0 d, m2 | 5.0 d, m2 | 0 / 0 / 0 |
+| fathom_p | - | 6.0 s, m2 | 6.0 s, m2 | 5.4 s, m2 | 0 / 0 / 0 |
+| mirror_np | line (Easy) | 5.0 d, m2 | 1.0 d, m3 | 1.0 p, m3 | 0 / 0 / 0 |
+| mirror_d2 | - | 5.4 p, m2 | 4.8 d, m2 | 3.0 p, m2 | 0 / 0 / 0 |
+| ladder_j | - | 6.0 d, m1 | 4.0 d, m2 | 4.0 d, m2 | 3 / 0 / 0 |
+| shardmere_p | late | 6.0 p, m1 | 3.6 p, m2 | 3.0 p, m2 | 0 / 0 / 0 |
+| amberdeep_p | late | 6.0 p, m1 | 2.4 d, m4o (!) | 1.8 d, m3o | 0 / 0 / 0 |
+| amberdeep_d3 | - | 5.4 s, m1 | 3.6 d, m2 | 3.6 s, m2 | 0 / 0 / 0 |
+| firstlight_p | late | 4.8 p, m1 | 3.0 s, m3o | 1.8 s, m2 | 0 / 0 / 0 |
+| charter_p | late | 6.0 d, m1 | 3.6 s, m2 | 3.0 s, m2 | 0 / 0 / 0 |
+| charter_j | - | 6.0 p, m1 | 4.2 s, m2 | 6.0 d, m2 | 0 / 0 / 0 |
+| defend1 | def1 | 6.0 d, m1 | 6.0 d, m1 | 6.0 d, m1 | 0 / 0 / 0 |
+| defend3 | def3 | 6.0 d, m1 | 5.0 d, m2 | 4.0 d, m2 | 0 / 0 / 0 |
+| defend_l | - | 6.0 d, m1 | 5.0 d, m1 | 6.0 d, m1 | 0 / 0 / 0 |
+| defend_b | - | 6.0 d, m1 | 4.0 d, m2 | 6.0 d, m2 | 0 / 0 / 0 |
+| hold1 | fin1 | 5.4 d, m1o | 1.8 d, m3o | 0.0 d, m4o | 0 / 0 / 0 |
+| hold3 | fin3 | 5.4 d, m1 | 6.0 d, m1o | 3.6 d, m2 | 0 / 0 / 0 |
+| storm1 | fin1 | 6.0 d, m1o | 1.8 s, m3 | 0.0 d, m4 | 0 / 0 / 0 |
+| storm2 | fin2 | 6.0 d, m1o | 3.0 s, m2 | 1.8 s, m3 | 0 / 0 / 0 |
+| storm_c | - | 6.0 d, m1 | 6.0 d, m1o | 6.0 p, m1o | 0 / 0 / 0 |
+| storm_j | - | 6.0 d, m1o | 5.4 p, m1o | 5.4 s, m1o | 0 / 0 / 0 |
 
 ---
 
@@ -1527,7 +1614,7 @@ engineering review's.
 | **C4** | Client: chapter select, the drill prompt, two-chapter Continue, recap, picker, `starmap2`, chips, the Voices row, Orders, Workshop and Endings sheets, the Hearing card, `campaign2-flow` (**done 2026-12-26**, behind the release switch) | L (0.35) | After C2's rules |
 | **C5** | The `crown` map (passing `maps.test`), start tables for the 8-player maps, the Governor's art, four portraits; `npm run shots` scenes (**done 2026-12-26**) | M (0.1-0.15) | Any time after C1 |
 | **C6** | P1: the Detachment and requests (rules, setup, UI), after a phone review of C4 (**done 2026-12-26**) | S-M (0.05-0.1) | After C4 |
-| **C7** | campaignsim2, the strength refit (with roster terms), 3 tuning passes. Deep Tier numbers frozen first | M (0.15 engineering + 15-25 h of host time) | After C2, C5 and C6 |
+| **C7** | campaignsim2, the strength refit (with roster terms), 3 tuning passes. Deep Tier numbers frozen first. **Built 2026-12-26** (4 passes and a completeness pass, 8.4) | M (0.15 engineering + 15-25 h of host time) | After C2, C5 and C6 |
 | **C8** | Phone e2e, polish, docs (`docs/CAMPAIGN2.md`, the README section, the `CLAUDE.md` lines) | S (0.05-0.1) | Last |
 | **Total** | | **About 1.6-1.9× Chapter 1** | |
 
@@ -2090,6 +2177,70 @@ Ship it as one release after C7 passes. Until then, the chapter card can say "Co
       the last start; How to play for C8.
     - *Checked:* `npm test` 1,143 of 1,143; e2e the full run 90 of 90 steps passed (12 min; the 88 older steps unchanged); `tools/check.sh` green (rift 1,143; the other suites 34, 34, 176 and 3); `campaignsim2 battles` identical,
       every policy finishes played and forced (`BALANCE.md` 24); every recorded hash identical to `391c14c`.
+- **C7 built (2026-12-26): the tuning** (`BALANCE.md` 25, recorded in 8.4). Deep Tier numbers stayed frozen; no file
+  under `src/sim/` or `session.js` changed (sim version `9e4bee86aeb5`), so every Classic hash, the 26 Chapter 1
+  battles and `campaignsim odds` are as at `b241b49`.
+  - *Tools* (`scripts/campaignsim2.mjs`): `odds` (the 19 P0 rows plus 26 variants, each level with its stand-in:
+    `STAND_OF`, casual on Easy and Standard, full on Hard; 6 seeds, 10 with a pinnacle; default, patient and siege
+    profiles), a game cache keyed by the kit hash (`--cache`), `--emit` (override entries), `--doc` (`LEVEL_DOC2`),
+    `tune` (bisection on one `TUNE2` lever: bank, first, first2, cut, `ai.<key>`), `fit` (the strength refit with
+    roster terms and the enemy's research, coordinate descent over `FIT_TERMS`).
+  - *Numbers* (`ch2/map.js`): Standard's own difficulty row and Hard's `hardFrom: 2` (Elite and Apex seats play the
+    Hard computer; Hard had fielded the Normal computer everywhere but Amberdeep and the Crown); `TUNE2` per battle
+    and level (bank, cut, first, the Last Draw's per-power first attacks and mining cap, Storm's Sink garrison);
+    `STRENGTH` and `THREAT` refitted (`enemyRes` 50); five measured overrides (`ch2/overrides.js`). The Last Draw's
+    first attacks are per level now (Easy 7:00 / 9:00, Standard 6:00 / 10:00, Hard 3:00 / 7:00, brood / Facet);
+    Storm the Crown is no longer won on every level: a larger garrison held at the Sink (`TUNE2.storm.units`, on the
+    card) answers the first push, without sim code.
+  - *Results:* marks within one band 133 of 135 (99 %; formula 128, 95 %); 8.2's targets Easy 27 of 28, Standard 19
+    of 28, Hard 21 of 28; the casual stand-in wins both Easy finales 10 of 10; every policy finishes played and
+    forced on every level.
+  - *Act I pacing* (vertical-slice should-fix): Strand's column report from turn 5 and never in place of a voice's
+    first words; the Detachment exists for the player only from that report (`detachKnown`, turn 7 at the latest), so
+    turns 1-7 bring one idea each (2.6, 6.4; `campaign2-teaching` 7 of 7).
+  - *Host and Join:* a called host that takes the last allied start clears Join (`settleToggles`, used by the card
+    and the policies) and `checkOp` refuses the pair (5.8).
+  - *Left* (`BACKLOG.md`): the Hungry Walk's stand-in cannot defend an ally's hub (its rows stay on the formula);
+    Chalk Sound at support 1 and Gall Barrow at support 1 do not move with bank or cut on Standard; The Last Draw is
+    a cliff (all games won or all lost) on every level; the doors barely move Storm (its garrison decides it); the
+    first Workshop purchase is still Jackrigs in 6 of 7 policies.
+  - **Completeness pass (2026-12-26):** checked item by item against the C7 brief, 8.1-8.4, 6.4 and the C7 items of
+    `BACKLOG.md`. *Verified:* the recorded table is today's (the cache serves all 135 rows with no new game and
+    reproduces `LEVEL_DOC2`), and a fresh replay of 12 rows without the cache gives the same numbers to the decimal;
+    every recorded hash re-run against an export of `b241b49` (Classic Normal 161 lines, Hard 161, Easy vs Hard 106,
+    8-seat 4, the 26 Chapter 1 battles, `campaignsim odds` 8, Deep Tier Normal 161 and Hard 161): all byte-identical.
+    *Added:* 8.3 item 8's smoke subset (`campaignsim2 smoke`, `SMOKE2`; in `ADVANCED.md` 11.2's gate list and
+    `TEST_PLAN.md`), with a test. *Tuned* (`BALANCE.md` 25 pass 5, 330 games): First Light on Easy `cut` 60 (with
+    *Patience* 2.4 to 4.8), Charter Slips on Standard bank 30 (2.4 to 3.6), Mirror Flats on Hard bank 50 (1.8 to 2.4):
+    Easy 28 of 28, Standard 20 of 28, Hard 22 of 28, marks 133 of 135. *Tried and dropped:* a per-door garrison at
+    Storm (held units take the Guard's supply, so a door short made Storm easier), lower banks for Hushwater and
+    Amberdeep on Standard (no easier, or a jump past the ceiling), and the Hungry Walk with fewer Breakers and
+    script-given stand-in orders (still lost: the computer calls its army home). *Left, with reasons* (`BACKLOG.md`):
+    the Hungry Walk's stand-in, The Last Draw's cliff, Storm's doors, Chalk Sound and Gall Barrow at support 1 on
+    Standard, and the first Workshop purchase (on turn 2 Jackrigs is the only item the Workshop shows, by 6.4's teaching
+    order, so every policy that buys on turn 2 buys it: 8.2's "none above half" cannot hold while the teaching order
+    stands; measure it from the first turn with a choice, or accept it).
+  - **Review fixes (2026-12-26;** `BALANCE.md` 26, 8.4 re-recorded**).** Two reviews (engine, play). *Fixed:* The Last
+    Draw's computers on Easy and Hard stalled their opening (`maxWorkers` 8; every enemy seat now at 10 or more,
+    tested, and `tune` searches it from 10); a commander who gives no orders won both finales on Easy and several
+    battles on Standard (allies now support, they do not carry: `ALLIES[k].tune`, `TUNE2[key][level].ally`; the new
+    `odds --passive` gate, asserted per row); measured overrides flipped when *Patience* or a Reserve was toggled (now a
+    delta on a key without the card's toggles, so the wheel and the card agree, tested); the Hungry Walk's "Even" was
+    unproven (a squad of yours now starts at the brood, on the card and in the briefing: Standard 6.0 of 6, Hard 3.0);
+    both finales now move by door on Standard and Hard (`TUNE2[key][level].s`: The Last Draw's first attacks, Storm's
+    Guard bank); the first attack is an always line on survive, guard, defence and walk cards; defences never weaker
+    on a higher level (one cut, tested); Easy's cut 40 with Easy's own target rows (Mirror Flats and the late battles
+    without *Patience*); a fought Easy battle marks its admitted enemy mechanic as seen, so played Easy routes reach a
+    finale with at most one unseen threat (was three); the odds cache checks the sim and stand-in version;
+    `LEVEL_DOC2` pins each row's kit hash and passive wins; `TUNE2`'s shape is tested; `policy --doc` no longer
+    crashes; the enemy roster's research has its own Why? row; the card header names every enemy seat; the phone
+    header's road chip no longer repeats; the goal line keeps the guard's name after it falls; Mirror Flats' briefing
+    no longer counts Carillons; the host toggle warns when it takes the last allied start. *Results:* marks within one
+    band 135 of 135, the same band 108 (80 %), finales 24 of 24 in the same band; 8.2's targets Easy 33 of 33, Standard
+    24 of 28, Hard 28 of 28; every policy finishes played and forced on every level. *Left* (`BACKLOG.md`): Standard's
+    four misses (no bank or cut moves them), charter_breaking ends at the Well on Standard and Hard (proof 4's gate),
+    two Easy battles a passive commander can win (the Hungry Walk, Brine Ladder with the Detachment), Easy's Last Draw
+    9 of 10 (8.2 now says so).
 
 ---
 

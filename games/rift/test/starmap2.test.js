@@ -398,14 +398,15 @@ test('C6: the Detachment in the Orders sheet: where it stands, orders grouped Ta
 });
 
 test('C6 completeness: a Hard or Desperate target is listed disabled with its reason (5.8); the row says when Take and Raid open', () => {
-  const hard = { ...fixtureState2({ turn: 9, hold: ['cullet', 'plumb', 'gall', 'chalk'], lit: ['gall'], act: 2, level: 'hard', seed: 1 }), phase: 'orders' };
-  assert.equal(R.detachOutcome(hard, 'raid', 'hush').band, 3, 'Hushwater reads Hard for the militia kit on Hard');
+  // (since C7's refit Hushwater reads Even for the militia kit here; Shardmere, next to a held Hushwater, Desperate)
+  const hard = { ...fixtureState2({ turn: 10, hold: ['cullet', 'plumb', 'gall', 'chalk', 'hush'], lit: ['gall'], act: 2, level: 'hard', seed: 1 }), phase: 'orders' };
+  assert.equal(R.detachOutcome(hard, 'raid', 'shardmere').band, 4, 'Shardmere reads Desperate for the militia kit on Hard');
   const d = detachView2(hard);
-  const hush = d.items.filter((it) => it.sys === 'hush');
+  const hush = d.items.filter((it) => it.sys === 'shardmere');
   assert.equal(hush.length, 1, 'one disabled entry per target');
   assert.equal(hush[0].group, 'raid');
-  assert.ok(hush[0].blocked && hush[0].blocked.startsWith('Hard') && !hush[0].blocked.includes('{'), hush[0].blocked);
-  assert.deepEqual(detachActs2(d, 'hush'), hush, 'the system card shows it too');
+  assert.ok(hush[0].blocked && hush[0].blocked.startsWith('Desperate') && !hush[0].blocked.includes('{'), hush[0].blocked);
+  assert.deepEqual(detachActs2(d, 'shardmere'), hush, 'the system card shows it too');
   // before turn 7: Take and Raid are not offered, and the row says when they open
   const e0 = fixtureState2({ turn: 5, hold: ['cullet', 'plumb'] });
   const early = { ...e0, phase: 'orders', seen: { ...e0.seen, beats: [...e0.seen.beats, 'column'] } }; // after its beat

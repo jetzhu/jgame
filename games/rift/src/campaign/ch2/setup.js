@@ -17,7 +17,7 @@ import { battleSeed, reduce, seatKit, clock, round50 } from '../setup.js';
 import {
   SYSTEMS, SYSTEM_IDS, NEIGHBOURS, ROOT_LANES, CAPITALS, POWERS, POWER_FACTION, LINE, RELAY_FX, SITES, startTable, KIT, WORKSHOP,
   DIFFICULTY, AI_DEEP, FORT, FORT_NAMES, COMMANDS, DOCTRINES, BATTLES, ALLIES, ENEMY, STRIKE_CAMP, GOAL_TAGS, THROTTLED_GOALS, OWN_TAG_ORDER, ENEMY_TAGS,
-  TYPE_TAG, TYPE_NEEDS, FREE_DEEP, PINNACLE, STANDIN, STRENGTH, THREAT, OWN_TAGS, mapOf, levelOf,
+  TYPE_TAG, TYPE_NEEDS, FREE_DEEP, PINNACLE, STANDIN, STRENGTH, THREAT, OWN_TAGS, TUNE2, mapOf, levelOf,
 } from './map.js';
 import { OVERRIDES, overrideKey } from './overrides.js';
 import { SEATS2, allyName } from './story.js';
@@ -109,7 +109,8 @@ export function inReach(state, sup, id) {
 /**
  * Strength of a kit in ore (CAM 4.5 with the terms of 8.3): ore + flux + structures + units (a pinnacle counts its
  * fixed value times its hull) + 50 per worker above 8 + 200 per upgrade level + 150 per pre-researched key + the roster
- * terms of the Workshop items granted (`items`).
+ * terms of the Workshop items granted (`items`) + `enemyRes` per research key an enemy roster allows (`kit.eres`: the
+ * computer researches them during the battle, so each counts less than a key done before it, C7).
  */
 export function strength(kit, items = []) {
   let s = (kit.ore | 0) + (kit.flux | 0);
@@ -123,13 +124,15 @@ export function strength(kit, items = []) {
   s += STRENGTH.extraWorker * Math.max(0, w - KIT.workers);
   if (kit.up) s += STRENGTH.upgrade * ((kit.up.w | 0) + (kit.up.a | 0));
   s += STRENGTH.res * ((kit.res && kit.res.length) | 0);
+  s += STRENGTH.enemyRes * (kit.eres | 0);
   for (const it of items) s += STRENGTH.roster[it] || 0;
   return s;
 }
 
 /**
- * Threat marks (CAM 4.8) for a card with any number of enemy seats: the measured override for the exact battle when
- * there is one, else the formula. Exact integer arithmetic. Returns { marks, word, formula, override, pct }.
+ * Threat marks (CAM 4.8) for a card with any number of enemy seats: the formula, moved by the measured override's
+ * delta when the battle has one (ch2/overrides.js; its key leaves the card's toggles out). Exact integer arithmetic.
+ * Returns { marks, word, formula, override, pct }.
  */
 export function threat(card) {
   const yours = card.you.strength + THREAT.base + THREAT.ally * card.allies.length;
@@ -142,8 +145,10 @@ export function threat(card) {
   const d = yours * 10000;
   let formula = 1;
   for (const step of THREAT.steps[card.op === 'defend' ? 'defence' : 'assault']) if (n * 100 >= step * d) formula++;
+  // a measured override moves the formula by its delta (C7 review: keyed without the card's toggles, so flipping Patience,
+  // a Reserve, the relief, a host or the Join moves the marks only by the formula's own change)
   const o = card.key ? OVERRIDES[card.key] : null;
-  const marks = o ? o.marks : formula;
+  const marks = o ? Math.max(1, Math.min(4, formula + (o.delta | 0))) : formula;
   return { marks, word: THREAT.words[marks - 1], formula, override: !!o, pct: Math.floor((n * 100) / d) };
 }
 
@@ -483,9 +488,42 @@ function standIn(faction, t, n, o) {
 
 // ---------------------------------------------------------------- the modifier list
 
+/**
+ * The computer level and tune of a Command (CAM 4.18's table) at a level: on Chapter 2's Hard, Elite plays as the Hard
+ * computer too (DIFFICULTY.hard.hardFrom, C7: Hard fielded Normal computers everywhere but Amberdeep and the Crown),
+ * without the Hard Thornkin doctrine as Apex.
+ */
+function commandOf(DL, cmd) {
+  const C = COMMANDS[cmd];
+  if (DL.hardFrom !== undefined && cmd >= DL.hardFrom && C.level !== 'hard') return { level: 'hard', tune: { ...(C.tune || {}), ...COMMANDS[3].tune } };
+  return C;
+}
+/** the TUNE2 key of a battle: its kind for the battles that are not a system's own, else the system */
+export const tuneKey = (kind, X) => (kind === 'walk' || kind === 'hold' || kind === 'storm' || kind === 'defend' || kind === 'beacon' ? kind : X);
+/**
+ * A battle's tuning row at a level (map.js TUNE2), keyed by its kind or system, with the row's entry for the battle's
+ * support (`s[1..3]`, C7 review: the finales move by the doors you hold) or, in a defence, for the strike's strength
+ * (`s.S1..S3`, so the strengths do not pull one lever against each other) laid over it (`ai` and `ally` key by key).
+ */
+export function tuneRow(ctx) {
+  const t = TUNE2[tuneKey(ctx.kind, ctx.X)];
+  const r = t && t[ctx.lvl];
+  if (!r) return null;
+  const o = r.s && r.s[ctx.kind === 'defend' ? `S${ctx.strikeS}` : ctx.support];
+  if (!o) return r;
+  const out = { ...r, ...o };
+  if (r.ai || o.ai) out.ai = { ...(r.ai || {}), ...(o.ai || {}) };
+  if (r.ally || o.ally) out.ally = { ...(r.ally || {}), ...(o.ally || {}), ai: { ...((r.ally && r.ally.ai) || {}), ...((o.ally && o.ally.ai) || {}) } };
+  return out;
+}
+const pctOf = (n, p) => (p === undefined || p === null ? n : Math.floor((n * p) / 100));
+
 /** {seat, src, ...} as in Chapter 1 (setup.js reduce); `src` names the rule for the card's "Why?" rows (story.js) */
 function enemyMods(state, ctx, spec, seat, slot, th, mods) {
   const { DL, lvl, X } = ctx;
+  const TR = tuneRow(ctx) || {};
+  // a seat's `first` from TUNE2: one value, or one per power (The Last Draw's two seats)
+  const firstOf = TR.first === undefined ? null : typeof TR.first === 'object' ? TR.first[spec.power] ?? null : TR.first;
   const info = { power: spec.power, faction: spec.faction, seat, slot, fed: [], cut: !!spec.cut, draw: 0, raid: false, deep: [], swapped: [] };
   const shift = (c) => Math.max(0, Math.min(DL.maxCmd, c + DL.shift));
   const fac = spec.faction;
@@ -497,7 +535,7 @@ function enemyMods(state, ctx, spec, seat, slot, th, mods) {
   // camp, Plumb Station's besiegers) plays tier 1 and never casts (ai.js), so its pre-placed casters cast by script
   // (E8) on every level, not only on Easy (review fix C2: Plumb Station never taught Rotted on Standard or Hard)
   const cmdNow = shift(spec.proving ? 0 : spec.cmd);
-  const levelNow = spec.proving ? 'easy' : spec.camp ? (cmdNow === 0 ? COMMANDS[0].level : STRIKE_CAMP[fac].level) : COMMANDS[cmdNow].level;
+  const levelNow = spec.proving ? 'easy' : spec.camp ? (cmdNow === 0 ? COMMANDS[0].level : STRIKE_CAMP[fac].level) : commandOf(DL, cmdNow).level;
   const scripted = ctx.easy || levelNow === 'easy';
   info.scripted = scripted;
   const deepEntry = (src, [t, n, where, o]) => {
@@ -531,7 +569,7 @@ function enemyMods(state, ctx, spec, seat, slot, th, mods) {
   } else if (spec.camp) {
     const camp = STRIKE_CAMP[fac];
     const S = spec.S;
-    const ore = camp.ore[0] + camp.ore[1] * S;
+    const ore = pctOf(camp.ore[0] + camp.ore[1] * S, TR.bank);
     mods.push({ seat, src: 'camp', S, ore, flux: Math.floor(ore / 4), workers: KIT.workers, pre: camp.pre.slice(), units: times(camp.units, fac === 'forge' ? 1 : S) });
     for (const e of spec.deep) deepEntry('camp', e);
     const cmd0 = spec.cmd, cmd = shift(cmd0);
@@ -540,7 +578,7 @@ function enemyMods(state, ctx, spec, seat, slot, th, mods) {
     Object.assign(info, { cmd, cmdFrom: cmd !== cmd0 ? cmd0 : null, doc: 'camp', level: cmd === 0 ? COMMANDS[0].level : camp.level, F: null, S, src: spec.src });
   } else if (spec.hold) {
     const H = BATTLES.hold;
-    mods.push({ seat, src: 'bank', ore: spec.bank });
+    mods.push({ seat, src: 'bank', ore: pctOf(spec.bank, TR.bank) });
     if (spec.faction === 'thorn' && draw) { info.draw = draw; mods.push({ seat, src: 'hunger', level: draw, ore: ENEMY.hungerOre * draw }); }
     const ore = reduce(mods, seat).ore;
     mods.push({ seat, src: 'flux', flux: Math.floor(ore / 4), workers: KIT.workers });
@@ -550,13 +588,14 @@ function enemyMods(state, ctx, spec, seat, slot, th, mods) {
     if (spec.faction === 'thorn') hunger(state, ctx, seat, mods, th, info);
     info.fed = spec.feeders;
     const cmd = shift(spec.cmd);
-    if (COMMANDS[cmd].tune) tune.push(COMMANDS[cmd].tune);
+    const CM = commandOf(DL, cmd);
+    if (CM.tune) tune.push(CM.tune);
     if (spec.tune) tune.push(spec.tune);
-    Object.assign(info, { cmd, cmdFrom: cmd !== spec.cmd ? spec.cmd : null, doc: 'garrison', level: COMMANDS[cmd].level, F: spec.F });
+    Object.assign(info, { cmd, cmdFrom: cmd !== spec.cmd ? spec.cmd : null, doc: 'garrison', level: CM.level, F: spec.F });
   } else {
     const D = DOCTRINES[spec.doc];
     // the bank: half when cut off; the Lattice fades with the Draw and after Chapter 1's Chime Deep; a raid takes a quarter
-    let bank = spec.bank;
+    let bank = pctOf(spec.bank, TR.bank);
     if (spec.cut) { bank = Math.floor(bank / 2); mods.push({ seat, src: 'bankCut', ore: bank, full: spec.bank }); } else mods.push({ seat, src: 'bank', ore: bank });
     if (spec.power === 'L') {
       const pct = Math.min(90, ENEMY.fadePct * draw + (state.legacy && state.legacy.chime ? ENEMY.chimePct : 0));
@@ -600,12 +639,17 @@ function enemyMods(state, ctx, spec, seat, slot, th, mods) {
     let cmd = spec.cmd;
     const cmd0 = cmd;
     cmd = shift(cmd);
-    if (COMMANDS[cmd].tune) tune.push(COMMANDS[cmd].tune);
+    const CM = commandOf(DL, cmd);
+    if (CM.tune) tune.push(CM.tune);
     if (D.tune) tune.push(D.tune);
     if (spec.tune) tune.push(spec.tune);
-    Object.assign(info, { cmd, cmdFrom: cmd !== cmd0 ? cmd0 : null, doc: spec.doc, level: COMMANDS[cmd].level, F: spec.F, siege: !!spec.siege });
+    Object.assign(info, { cmd, cmdFrom: cmd !== cmd0 ? cmd0 : null, doc: spec.doc, level: CM.level, F: spec.F, siege: !!spec.siege });
   }
+  if (firstOf !== null) tune.push({ first: firstOf });
   if (DL.tune) tune.push(DL.tune);
+  if (TR.ai) tune.push(TR.ai);
+  // TUNE2's `units`: standing units added to the seat's kit (on the card as its garrison; Storm holds them at the Sink)
+  if (TR.units && !spec.proving) put('garrison', copy(TR.units));
   // the computer's Deep Tier ceiling (8.1): tier by act, Standard casts once. On Easy every enemy seat plays Classic
   // (6.5, ADV decision 12), whatever its Command makes its computer level: tier 1, no aimed casts; its Deep threats
   // are the pre-placed units, and the scripted casts (E8) make Easy's casters cast
@@ -617,8 +661,13 @@ function enemyMods(state, ctx, spec, seat, slot, th, mods) {
   info.tune = t;
   info.first = newAi(info.level, 0, 1, t).lv.first;
   mods.push({ seat, src: 'command', cmd: info.cmd, level: info.level, first: info.first, tune: t });
-  difficultyCut(mods, seat, fac, DL, lvl);
+  // TUNE2's `cut` and `towerCut` replace the level's for this battle (8.3 item 4: the count of placed units)
+  difficultyCut(mods, seat, fac, TR.cut === undefined && TR.towerCut === undefined ? DL : { ...DL, cut: TR.cut ?? DL.cut, towerCut: TR.towerCut ?? DL.towerCut }, lvl);
   info.roster = spec.proving || spec.camp ? null : enemyRoster(state, ctx, spec, th);
+  // the research its roster allows, as a row of the card's Why? list (C7 review: the strength counted it with no row);
+  // no kit field, so the seat's kit is unchanged
+  const nRes = rosterRes(info.roster);
+  if (nRes) mods.push({ seat, src: 'research', keys: nRes, strength: STRENGTH.enemyRes * nRes });
   supplyRule(mods, seat, fac);
   return info;
 }
@@ -723,6 +772,14 @@ function yourMods(state, ctx, sp, own, th, mods) {
     mods.push({ seat: 0, src: 'strand', pre: B.guardPre.map(([t]) => [t, { tag: 'guard', at: structTile(ctx.mapId, ctx.table.you, B.guardAt, t) }]), units: B.strand.map(([t, n]) => [t, n, { at: atTile(ctx.mapId, ctx.table.you, B.strandAt) }]) });
   }
   if (kind === 'hold') mods.push({ seat: 0, src: 'governor', pre: [['x_governor', { tag: 'guard', at: sinkStruct(ctx.mapId, 'x_governor') }]] });
+  // The Hungry Walk (C7 review): a squad of yours already stands at the brood, in front of its Hive Heart, so the purge
+  // meets someone while you march (the brood is 100 tiles from your base); a script tag keeps a computer from
+  // calling it home (goal.js game.held), and a player orders it as any unit
+  if (kind === 'walk') {
+    const units = escortOf(ctx);
+    const slot = ctx.table.allies.find((x) => x !== ctx.table.enemy);
+    if (units.length && slot !== undefined) mods.push({ seat: 0, src: 'escort', units: units.map(([t, n]) => [t, n, { at: atTile(ctx.mapId, slot, BATTLES.walk.escortAt), tag: ESCORT_TAG }]) });
+  }
   mods.push({ seat: 0, src: 'base', ore: KIT.baseOre, workers: KIT.workers });
   if (sp.support) mods.push({ seat: 0, src: 'support', n: sp.support, from: sp.from, corridor: sp.corridor, ore: KIT.perSupport * sp.support });
   if (!(state.legacy && state.legacy.ending === 'closing')) { out.sites.push('mooring'); mods.push({ seat: 0, src: 'mooring', flux: SITES.mooring.flux }); }
@@ -800,10 +857,20 @@ function alliesOf(state, ctx) {
   }
   return list.slice(0, Math.min(2, max));
 }
+/** the turn the Detachment's orders open (rules.js RULES.detachFrom, 6.4): by then it has always been introduced */
+export const DETACH_FROM = 7;
+/**
+ * Whether the player has met Strand's Detachment (C4 review, made a rule in C7 for 6.4's pacing): it can be with you
+ * from turn 1 (a saved Wren), but its token, its Join toggle and its orders wait for the report beat that introduces it
+ * ('column', from turn 5, or 'strand_found' after The Beacon), or the turn its Take and Raid open.
+ */
+export const detachKnown = (state) => !!(state.detachment && state.detachment.have)
+  && (state.seen.beats.includes('column') || state.seen.beats.includes('strand_found') || (state.turn | 0) >= DETACH_FROM);
+
 /** joinBlocked without the free-seat check (alliesOf uses it, so the two never call each other) */
 function joinBase(state, ctx) {
   const d = state.detachment;
-  if (!d || !d.have || ctx.kind === 'proving') return 'none';
+  if (!d || !d.have || ctx.kind === 'proving' || !detachKnown(state)) return 'none';
   if ((d.rest | 0) > 0) return 'rest';
   if (mapInfo(ctx.mapId).players < 4) return 'starts';
   const X = ctx.X || (ctx.kind === 'hold' || ctx.kind === 'storm' ? 'crown' : null);
@@ -841,15 +908,25 @@ export function militiaOf(state) {
   return 'varga';
 }
 
+/** an allied seat's computer level and tune in this battle: ALLIES, then TUNE2's `ally` (C7 review: the finales' allies
+ *  won them alone, so they support at a level's pace instead of carrying) */
+function allyPlay(ctx, kind) {
+  const A = ALLIES[kind];
+  const TA = (tuneRow(ctx) || {}).ally || null;
+  const tune = { ...(A.tune || {}), ...((TA && TA.ai) || {}) };
+  return { level: (TA && TA.level) || A.level, tune: Object.keys(tune).length ? tune : null };
+}
+
 function allyMods(state, ctx, kind, seat, mods) {
   const A = ALLIES[kind];
+  const play = allyPlay(ctx, kind);
   mods.push({ seat, src: 'allyBase', ore: START_ORE, flux: 0, workers: KIT.workers });
   let units = copy(A.units);
   if (kind === 'orune' && ctx.finale) units.push(...copy(A.finale));
   if (kind === 'detachment' && bought(state, 'jackrigs')) units.push(['f_outrig', 1]);
   // in a finale the Detachment's units are tagged so the result tells whether Strand came back (the epilogue, 9.2)
   if (kind === 'detachment' && ctx.finale) units = units.map(([t, n, o]) => [t, n, { ...(o && typeof o === 'object' ? o : {}), tag: 'strand' }]);
-  mods.push({ seat, src: 'ally', ally: kind, ...(kind === 'militia' ? { from: militiaOf(state) } : {}), pre: A.pre.slice(), units, ...(A.tune ? { tune: { ...A.tune } } : {}) });
+  mods.push({ seat, src: 'ally', ally: kind, ...(kind === 'militia' ? { from: militiaOf(state) } : {}), pre: A.pre.slice(), units, ...(play.tune ? { tune: play.tune } : {}), ...(play.level !== A.level ? { level: play.level } : {}) });
   supplyRule(mods, seat, A.faction);
 }
 
@@ -868,6 +945,8 @@ function assemble(state, op) {
   const lesson = kind === 'proving' ? 'casters' : kind === 'beacon' ? BATTLES.beacon.lesson : kind === 'walk' ? BATTLES.walk.lesson : kind === 'assault' || kind === 'relieve' ? battleOf(state, X, kind).lesson || null : null;
   const ctx = { state, op, kind, X, lvl, DL, mapId, starts, table, sup, act, tier, lesson, seen: seenTags(state), finale: FINALES.includes(kind), easy: lvl === 'easy' };
   const sp = supportOf(state, X, sup, kind);
+  ctx.support = sp.support;
+  if (kind === 'defend') ctx.strikeS = Math.max(1, Math.min(3, strikeOn(state, X, op).S | 0));
   const specs = enemySpecs(state, ctx);
   const own = op.detach ? [] : ownOffers(state, ctx);
   const goal = goalOf(state, ctx);
@@ -925,6 +1004,9 @@ function scenarioGoal(a) {
 }
 
 const SINK_TAG = 'sink';
+/** the Hungry Walk's squad at the brood (yourMods): BATTLES.walk.escort, or the level's TUNE2 `escort` */
+const ESCORT_TAG = 'escort';
+const escortOf = (ctx) => copy((tuneRow(ctx) || {}).escort || BATTLES.walk.escort || []);
 /** the radius explored at a finale's start: the `crown` map's black rock ring round the Sink (maps.js) */
 const SINK_SEEN = 23;
 /**
@@ -969,16 +1051,21 @@ function battleKey(state, a, card) {
   return overrideKey({
     sys: a.X, kind: a.kind, fort: a.kind === 'defend' ? `S${t.S}` : t.siege ? 'siege' : t.F === null ? '-' : t.F, cmd: t.cmd, support: a.sp.support,
     fed: a.them.reduce((n, x) => n + x.fed.length, 0), sites: a.yours.sites, up: state.up, roster: ws.items, res: ws.res.slice().sort(),
-    patience: a.yours.patience === null ? '-' : a.yours.patience, draw: drawOf(state), goal: a.goal.k, reserve: !!a.ctx.op.reserve,
-    relief: !!a.ctx.op.relief, allies: a.allies.map((x) => x.kind), raid: !!t.raid, new: card.new, level: a.ctx.lvl,
+    draw: drawOf(state), goal: a.goal.k,
+    // the battle's own allies only: a called host and the Detachment are the card's toggles (at the Crown the Compacts'
+    // hosts are the battle's own)
+    allies: a.allies.map((x) => x.kind).filter((k) => k !== 'detachment' && (a.kind === 'storm' || (k !== 'burl' && k !== 'orune'))), raid: !!t.raid, new: card.new, level: a.ctx.lvl,
   });
 }
 
-/** one side of the card (seat); `res` are the seat's pre-researched keys (they reach the kit outside the modifiers) */
-function side(mods, seat, items = [], res = []) {
+/** one side of the card (seat); `res` are the seat's pre-researched keys (they reach the kit outside the modifiers);
+ *  `eres` the research keys an enemy seat's roster allows (C7: the card counts them, BALANCE.md 25) */
+function side(mods, seat, items = [], res = [], eres = 0) {
   const k = reduce(mods, seat, 3);
-  return { strength: strength({ ...k, res }, items), ore: k.ore, flux: k.flux, workers: k.workers, up: k.up, pre: k.pre, units: k.units };
+  return { strength: strength({ ...k, res, eres }, items), ore: k.ore, flux: k.flux, workers: k.workers, up: k.up, pre: k.pre, units: k.units, ...(eres ? { eres } : {}) };
 }
+/** the research keys an enemy roster allows (Deep Tier research and Weapons and Armor III) */
+const rosterRes = (roster) => (roster || []).filter((id) => UPGRADES[id]).length;
 
 /** card numbers only (the toggles' verdicts and the Workshop's "Helps" line) */
 export function verdictOf(state, op) {
@@ -990,7 +1077,7 @@ export function verdictOf(state, op) {
 function cardNumbers(state, a) {
   const ws = workshopKit(state);
   const you = side(a.mods, 0, a.ctx.op.detach ? [] : ws.items, a.ctx.op.detach || a.kind === 'proving' ? [] : ws.res);
-  const seats = a.them.map((t) => ({ ...side(a.mods, t.seat), power: t.power, faction: t.faction, cmd: t.cmd, doc: t.doc, level: t.level }));
+  const seats = a.them.map((t) => ({ ...side(a.mods, t.seat, [], [], rosterRes(t.roster)), power: t.power, faction: t.faction, cmd: t.cmd, doc: t.doc, level: t.level }));
   const them = { strength: seats.reduce((n, s) => n + s.strength, 0), seats };
   const card = { op: a.kind === 'defend' ? 'defend' : 'assault', you, them, allies: a.allies.map((x) => ({ kind: x.kind, ...(x.kind === 'militia' ? { from: militiaOf(state) } : {}), ...side(a.mods, x.seat) })), new: a.th.newTag };
   card.key = battleKey(state, a, card);
@@ -1029,14 +1116,17 @@ export function buildBattle(state, op) {
   for (const al of a.allies) {
     const A = ALLIES[al.kind];
     const color = al.kind === 'guard' ? SEAT_COLOR.B : allyColors.shift();
-    players.push({ name: allyName(al.kind, al.kind === 'militia' ? militiaOf(state) : null), faction: A.faction, team: 0, color, ai: A.level });
+    players.push({ name: allyName(al.kind, al.kind === 'militia' ? militiaOf(state) : null), faction: A.faction, team: 0, color, ai: allyPlay(ctx, al.kind).level });
     const kit = seatKit(mods, al.seat, al.slot, true, true, 3);
     if (A.roster) kit.roster = A.roster.slice();
     seats.push(kit);
   }
   if (players.length !== nSeats) throw new Error('buildBattle: seat count');
   const seed = battleSeed(state.seed, state.turn | 0, X);
-  const tags = [...new Set([...a.goal.tags, ...a.yours.placed, ...(kind === 'proving' ? ['casters'] : [])])].sort();
+  // Easy (6.5): the battle's admitted enemy mechanic stands pre-placed and casts by script, so fighting the battle meets
+  // it (C7 review: a held caster was often never in range, and played Easy routes reached a finale with three unseen)
+  const easyMet = ctx.easy && a.th.newTag && ENEMY_TAGS.includes(a.th.newTag) ? [a.th.newTag] : [];
+  const tags = [...new Set([...a.goal.tags, ...a.yours.placed, ...easyMet, ...(kind === 'proving' ? ['casters'] : [])])].sort();
   const client = {
     chapter: 2, kind: kind === 'defend' ? 'defend' : kind, sys: X, turn: state.turn | 0, seat: 0, level: ctx.lvl, tips: true,
     script: [], newTag: a.th.newTag, tags,
@@ -1056,6 +1146,8 @@ export function buildBattle(state, op) {
   // tag so its computer neither counts nor sends them away. (The Last Draw keeps the Charter Guard's units free: held
   // at the Sink they defended worse than its computer does, campaignsim2 hold 0 of 6 against 2 of 6.)
   if (kind === 'storm' && sinkGarrison(seats[1], a.mapId)) cmds.push([20, { t: 'mode', tag: SINK_TAG, mode: 'pack' }]);
+  // the Hungry Walk's squad at the brood: the same harmless pack names its tag, so the stand-in's computer leaves it there
+  if (kind === 'walk' && (seats[0].units || []).some((u) => u[2] && typeof u[2] === 'object' && u[2].tag === ESCORT_TAG)) cmds.push([20, { t: 'mode', tag: ESCORT_TAG, mode: 'pack' }]);
   if (cmds.length) scenario.cmds = cmds;
   const setup = { seed, map: a.mapId, tech: 'deep', players, scenario };
 
@@ -1177,6 +1269,7 @@ function cardLines(state, a, card) {
   if (card.new) pro('new', { tag: card.new });
   if (card.them.cut) pro('cut', {});
   if (card.allies.length) pro('ally', { allies: card.allies.map((x) => x.kind) });
+  if (a.mods.some((m) => m.seat === 0 && m.src === 'escort')) pro('escort', {});
   if (sp.support >= 2) pro('support', { n: sp.support, from: sp.from, corridor: sp.corridor });
   if (card.you.patience !== null) pro('patience', { hull: card.you.patience });
   if (card.you.loans.length) pro('loan', { items: card.you.loans });
@@ -1194,7 +1287,9 @@ function cardLines(state, a, card) {
   if (card.you.patience !== null) con('patienceFalls', { dock: KIT.patienceDock, favour: !!(DIFFICULTY[a.ctx.lvl].patienceFavour && state.board !== 'mutiny') }, true);
   if (card.risk && card.you.patience !== null && card.risk.level !== 'low') con('risk', { ...card.risk }, true);
   if (card.them.swapped.length) con('standins', { types: card.them.swapped });
-  con('first', { at: card.them.first });
+  // survive and guard battles always say when the first attack comes (C7 review: three other lines pushed it off The
+  // Last Draw and the Hungry Walk, where it decides the battle)
+  con('first', { at: card.them.first }, kind === 'hold' || kind === 'walk' || kind === 'defend' || kind === 'beacon');
   const lose = kind === 'defend' ? { id: 'loseDefend', args: { sys: X } } : kind === 'relieve' ? { id: 'loseRelieve', args: {} } : { id: 'lose', args: { sys: X } };
   const always = cons.filter((c) => c.always);
   const rest = cons.filter((c) => !c.always);
