@@ -203,14 +203,15 @@ export const CONSEQUENCE = {
   drinking: 'The Sink is already drinking: the Draw (the Sink\'s pull, 8 pips to a level) starts {pips} pips up.',
   // both pip sources together (capped): one line, so the two never read as adding up (C4 review)
   drinking_restored: 'The Sink is already drinking and Relay Six feeds it: the Draw (the Sink\'s pull, 8 pips to a level) starts {pips} pips up, the most a history can give.',
-  war: 'The Lattice is at war with you, and Orune starts at trust -1.',
-  closing: 'The Accord trusts you; the Board does not. No flux from the Landing.',
-  pact: 'The Pact holds: the Facet Compact needs trust 1, not 2.',
-  hale: 'Hale may testify.',
+  // names are glossed at their first mention: a newcomer meets none of them before the picker (C8 review)
+  war: 'The Lattice, the crystal minds of the Lumen Accord, is at war with you, and Orune, eldest of its First Facet, starts at trust -1.',
+  closing: 'The Lumen Accord trusts you; the Union Board does not. No flux from the Landing.',
+  pact: 'The Pact with the Lumen Accord holds: the Facet Compact needs trust 1, not 2.',
+  hale: 'Hale Corvane of the Union Board may testify.',
   restored: 'Relay Six was restored: the Draw (the Sink\'s pull, 8 pips to a level) starts {pips} pips up.',
-  proof: 'Varga kept the relay logs: you start with 1 proof, evidence against the Board.',
-  beacon: 'Strand is lost somewhere below: the Quillfen battle becomes The Beacon, a rescue. Win it and he joins you.',
-  strand_late: 'Strand reaches you on turn 3.',
+  proof: 'Varga, your chief engineer, kept the relay logs: you start with 1 proof, evidence against the Board.',
+  beacon: 'Colonel Strand of Wren Hold is lost somewhere below: the Quillfen battle becomes The Beacon, a rescue. Win it and he joins you.',
+  strand_late: 'Colonel Strand of Wren Hold reaches you on turn 3.',
   measure_hard: 'The Measure is the hardest road.',
 };
 /** The consequence line as one sentence chain ("Every road is open. Hale may testify."). */
@@ -250,7 +251,8 @@ export const BEATS2 = {
   ],
   mott_call: [
     ['mott', 'Ansel Mott. Surveyor. Thirty-one years ago I picked the spot at Deepbriar. They told me to write \'rock\'.'],
-    ['mott', 'Plumb Station. Broods at the fence. I can hold six turns. Five, perhaps.'],
+    // no turn count (the request card shows the deadline), and still true after a relief lost on turns 1-2
+    ['mott', 'Plumb Station. Broods at the fence. We are holding. Not for long.'],
     ['varga', 'That\'s a request, Commander. Answer it in time and it pays. Leave it and it lapses.'],
   ],
   column: {
@@ -630,7 +632,7 @@ export const REFIT2 = {
   prompt: 'She came through again. Pick one refit. It stays with her.',
   crane: { label: 'Crane crew', text: '2 Engineers start under her.' },
   flak: { label: 'Flak escort', text: '2 Jackrigs start with her.' },
-  magazine: { label: 'Deep magazine', text: 'She starts with full energy: Broadside is ready at once.' },
+  magazine: { label: 'Deep magazine', text: 'Her battles start with 200 extra flux.' },
   repair: { label: 'Refit', text: '1 Deep core: +25 % hull.' },
   reply: [['varga', 'Done. She\'ll grumble about it for a week.']],
 };
@@ -1325,7 +1327,10 @@ export const PROVING_TEXT = {
       mouse: 'Clear the Spitters.', touch: 'Clear the Spitters.' },
     { title: 'Finish it', text: 'Now finish the brood. Destroy every enemy structure at the vent.',
       mouse: 'Select your army, press A, click the nest.', touch: 'Tap Army, tap Attack, then tap the nest on the minimap.',
-      now: { army: 'Tap Army on the rail', arm: 'Tap Attack', order: 'Tap the nest' }, say: ['penn', 'Almost clean!'] },
+      now: { army: 'Tap Army on the rail', arm: 'Tap Attack', order: 'Tap the nest' }, say: ['penn', 'Almost clean!'],
+      // a thin squad (fewer than three units that can fight): the panel line and Varga's one word (ch2/proving.js step 5)
+      few: 'Train Riflemen at the Barracks first: fewer than three of your units can fight.',
+      thin: ['varga', 'Thin squad. Train Riflemen at the Barracks, then go in.'] },
     { title: 'Debrief', text: '', mouse: 'Continue', touch: 'Continue' },
   ],
   alreadyDone: 'Already done. Good.',

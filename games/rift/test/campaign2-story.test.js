@@ -244,6 +244,7 @@ test('requests, newcomer lines, tips, the Proving\'s text and the card and statu
     if (t.touch) checkLine([t.speaker, t.touch], `TIPS2.${k}.touch`);
   }
   for (const s of PROVING_TEXT.steps) if (s.say) checkLine(s.say, 'PROVING say');
+  checkLine(PROVING_TEXT.steps[5].thin, 'PROVING thin');
   for (const l of [...PROVING_TEXT.debrief, ...Object.values(PROVING_TEXT.failsafe)]) checkLine(l, 'PROVING');
   for (const t of [...Object.values(CARD_TEXT), ...Object.values(STATUS)]) assert.ok(t.length <= 80 && !t.includes('[C3]'), t);
 });
@@ -438,4 +439,25 @@ test('C4 review words: the guard named on the HUD, "Protect this", the defence g
   const e = S2.endingsLines2({ breaking: { road: 'mutiny', proof: 1, need: 3 }, measure: { closed: false, root: false, facet: false, burlTrust: 0, oruneTrust: 0, drawOk: true, storm: true }, projection: { reach: { 2: 10, 3: 13, 4: 15 } } });
   assert.match(e.measure, /not sworn to the Board ✓; then win Storm the Crown/);
   assert.equal(e.projection.split(' and ').length, 2, 'commas, then one "and"');
+});
+
+test('C8 review words: the picker glosses each name at its first mention, Mott counts no turns, the magazine is flux', async () => {
+  const S2 = await import('../src/campaign/ch2/story.js');
+  const { KIT } = await import('../src/campaign/ch2/map.js');
+  // a newcomer meets nobody before the picker: every history's line introduces each name the first time it appears
+  const GLOSS = { Hale: 'Hale Corvane of the Union Board', Lattice: 'The Lattice, the crystal minds of the Lumen Accord',
+    Orune: 'Orune, eldest of its First Facet', Strand: 'Colonel Strand of Wren Hold', Varga: 'Varga, your chief engineer', Accord: 'Lumen Accord' };
+  for (const L of allLegacies({ minor: true })) {
+    const t = consequenceText(consequenceLine(L));
+    for (const [name, gloss] of Object.entries(GLOSS)) {
+      const at = t.indexOf(name);
+      if (at >= 0) assert.ok(t.indexOf(gloss) >= 0 && t.indexOf(gloss) <= at, `${name} unglossed in "${t}"`);
+    }
+    assert.doesNotMatch(t, /Orune[^.]*\b(she|her)\b/i);
+  }
+  // Mott's call plays after a relief lost on turns 1-2 too: no turn count (the request card shows the deadline)
+  for (const l of linesOf(BEATS2.mott_call, {})) assert.doesNotMatch(l[1], /\b(one|two|three|four|five|six|seven|\d+) turns?\b|perhaps/i, l[1]);
+  // the Dockbarge has no energy: the refit is flux, and the text says how much
+  assert.ok(KIT.refits.magazine.flux > 0 && !KIT.refits.magazine.energy);
+  assert.ok(S2.REFIT2.magazine.text.includes(`${KIT.refits.magazine.flux} extra flux`) && !/energy/i.test(S2.REFIT2.magazine.text));
 });

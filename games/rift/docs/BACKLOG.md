@@ -50,10 +50,14 @@ Open points from M0-M7, H1 and A1-A4:
     lock~~ ("Play now, or finish Chapter 1 first"); ~~the Cores chip did not open the Workshop~~ (it does from turn 2);
     ~~the Endings sheet's "Root Compact / Facet Compact"~~ (names Burl and Orune). The touch e2e now saves a battle,
     reloads and resumes it.
-  - **Left from the C8 reviews (notes, older than C8):** after a lost Plumb relief Mott's next report still says "I
-    can hold six turns" (the request intro has no post-defeat variant); the history picker names Hale, the Lattice,
-    Orune and Strand before the player meets them; the Proving's step 3 braces against spit that Brace does not stop,
-    and following step 5 with only the starting squad can lose it (no prompt to build); Easy asks more Charter-road
+  - **Left from the C8 reviews (notes, older than C8):** ~~after a lost Plumb relief Mott's next report still says "I
+    can hold six turns" (the request intro has no post-defeat variant)~~ (**fixed 2026-12-28**: his line counts no
+    turns, "We are holding. Not for long.", true after a lost relief; the request card shows the deadline); ~~the
+    history picker names Hale, the Lattice, Orune and Strand before the player meets them~~ (**fixed 2026-12-28**:
+    `CONSEQUENCE` glosses each name, Varga's too, at its first mention; `campaign2-story` checks every history); the
+    Proving's step 3 braces against spit that Brace does not stop, ~~and following step 5 with only the starting
+    squad can lose it (no prompt to build)~~ (**fixed 2026-12-28**: under three units that can fight, step 5 gets
+    Varga's one word to train Riflemen and a panel line, a say only; `tutorial-proving`); Easy asks more Charter-road
     proof than Standard (decision 2; said in Easy's help and How to play).
 - **Chapter 2, left for later steps** (`CHAPTER2.md` 11.6). **Done in C4** (2026-12-26): `seen: ui.story.met` into
   `resultOf`, the HUD goal line and bar, the chapter select with its "Coming soon" card behind the release switch
@@ -184,7 +188,8 @@ Open points from M0-M7, H1 and A1-A4:
     first attack's;
   - ~~the Detachment's position is simplified to the system you gained last~~ (**done in C6**: a token you march,
     5.8); the Take and Raid bands come from `buildBattle` with the militia kit;
-  - the magazine refit gives +200 flux (the Dockbarge has no energy to fill);
+  - ~~the magazine refit gives +200 flux (the Dockbarge has no energy to fill)~~ (**fixed 2026-12-28**: the refit card
+    and `CHAPTER2.md` 5.6 now say so, "Her battles start with 200 extra flux.", not full energy);
   - ~~the `crown` map is Four Winds until C5~~ (**done in C5**: The Blind Crown, campaign-only; both Governors on
     the Sink; Shardmere keeps Four Winds alone);
   - ~~`campaignsim2` has no `odds`, cache, `--emit` or `LEVEL_DOC` yet~~ (**C7**: `odds`, `--cache`, `--emit`,

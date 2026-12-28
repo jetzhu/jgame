@@ -34,6 +34,9 @@ const braceArmed = (h) => { const m = h.ctx.ui && h.ctx.ui.mode; return !!m && m
 const braced = (h) => h.game.ents.some((e) => !e.dead && e.owner === 0 && e.braceUntil > h.game.tick);
 const casting = (h) => h.mine('f_fitter').some((e) => e.orders && e.orders.some((o) => o.k === 'cast' && o.ab === 'brace'));
 const walkers = (h) => h.mine('f_walker');
+/** your units that can fight (Walkers, Fitters, anything trained): the failsafe's and step 5's count */
+const armed = (h) => h.army().filter((e) => TYPES[e.t].weapon);
+const THIN = 3; // fewer armed units than this in the last step: a word to train first, and the loan below
 
 /** The current touch micro-action of a step (a key of PROVING_TEXT.steps[i].now), as tutorial.js touchNow. */
 export function provingNow(i, ctx) {
@@ -46,7 +49,7 @@ export function provingNow(i, ctx) {
       if (!braceArmed(h)) return h.selType('f_fitter') ? 'arm' : 'select';
       return mode.pt ? 'confirm' : 'place';
     case 5: {
-      const army = h.army().filter((e) => TYPES[e.t].weapon);
+      const army = armed(h);
       if (army.some((e) => sel.includes(e))) return mode && mode.k === 'attack' ? 'order' : 'arm';
       return 'army';
     }
@@ -107,9 +110,13 @@ export const PROVING_STEPS = [
   { // 5 Finish it
     test: (h) => h.game.over && h.game.winner === 0,
     tick: (h, mark, act) => {
+      // a squad too thin to finish it (the wave took the Walkers): one word to train first (C8 review); a say only,
+      // so a resumed battle replays the same
+      if (!mark.thin && !h.game.over && armed(h).length < THIN) { mark.thin = 1; act.say(PROVING_TEXT.steps[5].thin, 'story'); }
       if (mark.almost) return;
       if (h.enemyStructures().filter((e) => e.done).length === 1) { mark.almost = 1; if (PROVING_TEXT.steps[5].say) act.say(PROVING_TEXT.steps[5].say, 'story'); }
     },
+    extra: (h) => (armed(h).length < THIN ? PROVING_TEXT.steps[5].few : ''),
     hl: (h) => {
       const ui = h.ctx.ui || {};
       if (ui.mode && ui.mode.k === 'attack') return [{ ring: NEST, r: 4 }, { ping: NEST }];
@@ -137,7 +144,7 @@ function provingFailsafes(h, S, act) {
     act.say(PROVING_TEXT.failsafe.rebuild, 'story');
     S.lastSpawn = t;
   }
-  if (S.step === WIN_STEP && h.army().filter((e) => TYPES[e.t].weapon).length < 3 && h.pl.ore < 100 && t - S.lastRebuild >= 30 * SEC) {
+  if (S.step === WIN_STEP && armed(h).length < THIN && h.pl.ore < 100 && t - S.lastRebuild >= 30 * SEC) {
     act.cmd({ t: 'grant', seat: 0, ore: 150 });
     act.say(PROVING_TEXT.failsafe.rebuild, 'story');
     S.lastRebuild = t;

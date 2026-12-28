@@ -350,13 +350,15 @@ The Campaign screen shows two cards: **Chapter 1: The Cinder Reach** and **Chapt
 
 ### 3.2 Canon picker
 
-Each option prints its consequence under its one line, so no history closes a road silently.
+Each option prints its consequence under its one line, so no history closes a road silently. The line glosses each
+name at its first mention (Hale, the Lattice, Orune, Strand, Varga): a newcomer meets none of them before the picker
+(C8 review; `ch2/story.js` `CONSEQUENCE`, checked by `campaign2-story`).
 
 | Option | Sets | One line | Consequence line |
 |---|---|---|---|
-| **The Watch** (preselected, "Suggested") | watch, relay shut, neutral, Wren Hold saved, favour 1, 1 Reserve, no tech | *You shut Relay Six and left the Rift open, watched and quiet.* | "Every road is open. Hale may testify." |
-| The Well | well, relay restored, war with Chime Deep taken, Wren Hold fallen, favour 3, 2 Reserves, Weapons I and Armor I | *You obeyed the Board. Wellspring runs at full scale.* | "The Sink is already drinking, and the Lattice is at war with you: The Measure is the hardest road." |
-| The Closing | closing, relay shut, pact, Wren Hold saved, favour 1, 1 Reserve, no tech | *You made peace with the Accord and closed the Throat.* | "The Accord trusts you; the Board does not. No flux from the Landing." |
+| **The Watch** (preselected, "Suggested") | watch, relay shut, neutral, Wren Hold saved, favour 1, 1 Reserve, no tech | *You shut Relay Six and left the Rift open, watched and quiet.* | "Every road is open. Hale Corvane of the Union Board may testify. Varga, your chief engineer, kept the relay logs: you start with 1 proof, evidence against the Board." |
+| The Well | well, relay restored, war with Chime Deep taken, Wren Hold fallen, favour 3, 2 Reserves, Weapons I and Armor I | *You obeyed the Board. Wellspring runs at full scale.* | "The Sink is already drinking and Relay Six feeds it: the Draw (the Sink's pull, 8 pips to a level) starts 4 pips up, the most a history can give. The Lattice, the crystal minds of the Lumen Accord, is at war with you, and Orune, eldest of its First Facet, starts at trust -1. Colonel Strand of Wren Hold is lost somewhere below: the Quillfen battle becomes The Beacon, a rescue. Win it and he joins you. The Measure is the hardest road." |
+| The Closing | closing, relay shut, pact, Wren Hold saved, favour 1, 1 Reserve, no tech | *You made peace with the Accord and closed the Throat.* | "The Lumen Accord trusts you; the Union Board does not. No flux from the Landing. Varga, your chief engineer, kept the relay logs: you start with 1 proof, evidence against the Board." |
 
 - **Why The Watch is suggested:** it keeps every Chapter 2 option open at standard values, and it is the middle road.
 - **"Choose every detail"** (advanced) sets the knobs one by one. Invalid combinations are greyed out, with the reason.
@@ -750,7 +752,8 @@ and each one appears only in the act it belongs to.
 **Refits** after her 2nd and 4th battle survived. Choose one of three; each is a kit lever:
 - **Crane crew:** 2 Engineers start under her.
 - **Flak escort:** 2 Jackrigs start with her.
-- **Deep magazine:** she starts with full energy (150), so Broadside is ready at once.
+- **Deep magazine:** her battles start with 200 extra flux (the Dockbarge has no energy: Broadside is cooldown-only;
+  `KIT.refits.magazine`).
 
 **The card:**
 - "+ *Patience* (75 %): mends your machines, Broadside (E)."
@@ -1130,6 +1133,9 @@ order, and absent in Classic games and in Chapter 1.
   - It needs ADV M4's touch cast state.
   - Spitters do not blast, so Brace halves nothing they do: the cast is a drill for the gallery, and the text says so
     ("Spit is not a blast"; C3 review). A real blast here would be a second new thing (Brambles) in battle 0.
+  - In the last step ("Finish it"), a squad of fewer than three units that can fight gets Varga's one word to train
+    Riflemen at the Barracks first, and the panel says why while it stays thin (C8 review; a say only, so a resumed
+    battle replays the same). The ore loan below 100 ore stays as it was.
   - It teaches casters only; base RTS skills come from the Kettle Yard drill (3.1).
   - Skipping it grants the Fitters anyway.
 - **Cullet Pit.**

@@ -140,6 +140,7 @@ test('the Proving table: every step has text, control lines and a touch micro-ac
     if (i !== PROVING.debriefStep) assert.ok(s.text, `step ${i} text`);
   });
   for (const line of [...PROVING_TEXT.debrief, ...Object.values(PROVING_TEXT.failsafe)]) assert.ok(line[1].length <= 110, line[1]);
+  assert.ok(PROVING_TEXT.steps[5].thin[1].length <= 110 && PROVING_TEXT.steps[5].few, 'step 5 names a thin squad');
   assert.ok(PROVING_TEXT.steps[3].now.place && PROVING_TEXT.steps[3].now.confirm, 'the cast step names both touch taps');
 });
 
@@ -235,4 +236,32 @@ test('Proving failsafe: Fitters lost before the Welding step bring two more, onc
   const spawn = out.cmds.filter((c) => c.t === 'spawn' && c.type === 'f_fitter');
   assert.equal(spawn.length, 1);
   assert.deepEqual(out.say.map((x) => x.line).filter((l) => l[1] === PROVING_TEXT.failsafe.rebuild[1]), [PROVING_TEXT.failsafe.rebuild]);
+});
+
+test('Proving step 5: a squad too thin to finish it gets one word to train first, and the panel says why (C8 review)', () => {
+  const session = new LocalSession(provingSetup(), 0);
+  const b = bot(session.game);
+  const tut0 = createTutorial(PROVING);
+  tut0.cont(b.ctx());
+  const tut = createTutorial(PROVING, { restore: { ...tut0.save(), step: 5, mark: { tick: session.game.tick } } });
+  assert.equal(tut.step, 5);
+  const thin = (out) => out.say.map((x) => x.line).filter((l) => l[1] === PROVING_TEXT.steps[5].thin[1]);
+  // the starting squad (2 Walkers, 2 Fitters) is enough: no word, no panel line
+  assert.deepEqual(thin(tut.update(b.ctx())), []);
+  assert.equal(tut.view(b.ctx()).extra, '');
+  // the wave took the Walkers: Varga's word once, and the panel line while the squad stays thin
+  const g = session.game;
+  for (const e of own(g, 'f_walker')) e.dead = true;
+  g.ents = g.ents.filter((e) => !e.dead);
+  for (const e of [...g.byId.values()]) if (e.dead) g.byId.delete(e.id);
+  for (let i = 0; i < 25; i++) session.tick();
+  const out = tut.update(b.ctx());
+  assert.deepEqual(thin(out), [PROVING_TEXT.steps[5].thin]);
+  assert.equal(out.cmds.filter((c) => c.t !== 'grant').length, 0, 'a say only (the loan failsafe is its own)');
+  assert.equal(tut.view(b.ctx()).extra, PROVING_TEXT.steps[5].few);
+  for (let i = 0; i < 25; i++) session.tick();
+  assert.deepEqual(thin(tut.update(b.ctx())), [], 'said once');
+  // a restored battle keeps the mark: no second word
+  const back = createTutorial(PROVING, { restore: tut.save() });
+  assert.deepEqual(thin(back.update(b.ctx())), []);
 });
