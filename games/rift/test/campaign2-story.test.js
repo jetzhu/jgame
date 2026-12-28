@@ -446,7 +446,8 @@ test('C8 review words: the picker glosses each name at its first mention, Mott c
   const { KIT } = await import('../src/campaign/ch2/map.js');
   // a newcomer meets nobody before the picker: every history's line introduces each name the first time it appears
   const GLOSS = { Hale: 'Hale Corvane of the Union Board', Lattice: 'The Lattice, the crystal minds of the Lumen Accord',
-    Orune: 'Orune, eldest of its First Facet', Strand: 'Colonel Strand of Wren Hold', Varga: 'Varga, your chief engineer', Accord: 'Lumen Accord' };
+    Orune: 'Orune, eldest of its First Facet', Strand: 'Colonel Strand of Wren Hold', Varga: 'Varga, your chief engineer', Accord: 'Lumen Accord', Board: 'Union Board',
+    Landing: 'the Landing, your home base', Measure: 'The Measure, the ending that shares the Sink' };
   for (const L of allLegacies({ minor: true })) {
     const t = consequenceText(consequenceLine(L));
     for (const [name, gloss] of Object.entries(GLOSS)) {

@@ -54,11 +54,17 @@ Open points from M0-M7, H1 and A1-A4:
     can hold six turns" (the request intro has no post-defeat variant)~~ (**fixed 2026-12-28**: his line counts no
     turns, "We are holding. Not for long.", true after a lost relief; the request card shows the deadline); ~~the
     history picker names Hale, the Lattice, Orune and Strand before the player meets them~~ (**fixed 2026-12-28**:
-    `CONSEQUENCE` glosses each name, Varga's too, at its first mention; `campaign2-story` checks every history); the
+    `CONSEQUENCE` glosses each name, Varga's, the Union Board's, the Landing's and the Measure's too, at its first
+    mention, and the canon cards name the Union Board and the Lumen Accord in full; `campaign2-story` checks every
+    history); the
     Proving's step 3 braces against spit that Brace does not stop, ~~and following step 5 with only the starting
-    squad can lose it (no prompt to build)~~ (**fixed 2026-12-28**: under three units that can fight, step 5 gets
-    Varga's one word to train Riflemen and a panel line, a say only; `tutorial-proving`); Easy asks more Charter-road
-    proof than Standard (decision 2; said in Easy's help and How to play).
+    squad can lose it (no prompt to build)~~ (**fixed 2026-12-28**: under `READY` (10, measured with the test's bot:
+    attacking with 4-8 lost the Command Yard, 9-14 won) units that can fight, step 5 opens with Varga's one word to
+    train Riflemen, the panel says how many, touch says "Train Riflemen at the Barracks" and the Barracks is lit; a
+    say only, and the ore loan keeps its own threshold of three; `tutorial-proving`); Easy asks more Charter-road
+    proof than Standard (decision 2; said in Easy's help and How to play). From the review of these fixes: on desktop
+    the step's orange control line ("Select your army, press A ...") still sits above the green "train first" line
+    (Kettle Yard's step 16 does the same); a control line that follows the step's `now` key would read cleaner.
 - **Chapter 2, left for later steps** (`CHAPTER2.md` 11.6). **Done in C4** (2026-12-26): `seen: ui.story.met` into
   `resultOf`, the HUD goal line and bar, the chapter select with its "Coming soon" card behind the release switch
   (`src/client/release.js`), the Governor's info card (guard or target), the roster lock glyph naming the unit, target
@@ -856,7 +862,11 @@ Known gaps:
 - **Star map:** ~~a strike arrow's label can overlap system names, strength lines or another strike's label where
   systems are close~~ (**fixed 2026-12-28**: `starmap.js` `spreadTags` slides each label along its lane's normal
   until it clears the systems' disc and label boxes, which `drawSystem` now returns, and the labels before it;
-  `starmap.test.js`). The door and broken-chain badges are plain drawings.
+  `starmap.test.js`; Deepbriar's gather pill is one of the boxes too). The door and broken-chain badges are plain
+  drawings. Left (2026-12-28 review): a label may slide up to 48 px off its own arrow, so with two close strikes the
+  label-to-arrow link reads weaker; the arrows themselves (not their labels) still cross system names, marks and
+  strength lines where lanes pass close (Sunder Rock to Rootfall over Sunder Rock's marks), and at 390 px a label can
+  touch the edge of another strike's arrow.
 - **Text outside `story.js`:** the card's pros, cons and Why? labels (`setup.js`, template strings with numbers).
   Move them before any translation. ~~The first-attack warning (`setup.js` `FIRST_LINE`), the briefing kicker
   (`campaign-flow.js` `LABELS`) and the tutorial's fallback step text (`tutorial.js`)~~ (**fixed 2026-12-28**:
@@ -884,7 +894,8 @@ smoke from damaged structures just off screen. What is left:
 - ~~**Concrete slivers:** where a section's bottom edge sits a little higher than its last slab row, a thin strip of
   slab remains along the joint~~ (**fixed 2026-12-28**: `terrain-materials.js` `slabParams` lets the slab above run on
   over a strip under 0.5 tiles, decided per slab from the block's list of lower-row tops, and slivers at a row's ends
-  join their neighbour; `terrain-slabs.test.js`, `shadeRegion` time unchanged).
+  join their neighbour; `terrain-slabs.test.js`, which checks every slab, also those cut off at a run-on slab from the
+  row above, and `shadeRegion` time unchanged).
 - **Flame licks:** the rising licks are slim teardrops now; at full zoom they still read as separate drops.
 - **Light smoke is uniform:** the wisp trail has no billows; a little shape (two or three lumps riding up it) would
   help.

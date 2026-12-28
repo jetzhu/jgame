@@ -20,8 +20,9 @@ test('no thin slab slivers along the stepped bottom edges or the ends of a row',
       if (s.strip >= 0) banded++;
       // the strip of a slab that runs on to the bottom edge (the top of the row below, here or a step lower)
       if (s.strip > 0 && s.strip < SLIV) { bottom++; if (seen.length < 5) seen.push(`bottom ${wx.toFixed(2)},${wy.toFixed(2)}: ${s.strip.toFixed(3)}`); }
-      // a slab cut off by the block's start or far edge
-      if ((s.ja0 || s.ja1) && s.a1 !== BIG && s.a1 - s.a0 < SLIV) { ends++; if (seen.length < 5) seen.push(`end ${wx.toFixed(2)},${wy.toFixed(2)}: ${(s.a1 - s.a0).toFixed(3)}`); }
+      // any slab narrower than a sliver: one cut off by the block's start or far edge, or at a run-on slab from the row
+      // above (that cut sets neither ja0 nor ja1, C8 review note)
+      if (s.a1 !== BIG && s.a1 - s.a0 < SLIV) { ends++; if (seen.length < 5) seen.push(`end ${wx.toFixed(2)},${wy.toFixed(2)}: ${(s.a1 - s.a0).toFixed(3)}`); }
     }
   assert.ok(banded > 100000, 'the scan crosses many stepped edges');
   assert.equal(bottom + ends, 0, seen.join('; '));

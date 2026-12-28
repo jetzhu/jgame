@@ -1486,7 +1486,8 @@ export class StarMap {
     if (wren !== null) drawClock(g, bx, by, wren);
     else if (DOORS.includes(id)) drawDoor(g, bx, by);
     if (id === CAPITALS.T || id === CAPITALS.L) drawStar(g, x, y - r - 6, '#ffd76a');
-    if (id === CAPITALS.T && s.gather !== null && s.gather !== undefined) drawPill(g, x - r - 6, y, `${s.gather}/${R.RULES.gatherMax}`, '#e0a030', true); // left: Deepbriar sits at the right edge
+    // left: Deepbriar sits at the right edge; its box goes to spreadTags with the disc's (C8 review note)
+    const pill = id === CAPITALS.T && s.gather !== null && s.gather !== undefined ? drawPill(g, x - r - 6, y, `${s.gather}/${R.RULES.gatherMax}`, '#e0a030', true) : null;
     // labels: name, then the first line (marks / fort pips / Garrison) and the strength
     let ly = y + r + fs + 3;
     g.font = `700 ${fs}px system-ui, sans-serif`;
@@ -1498,7 +1499,7 @@ export class StarMap {
     const capital = id === CAPITALS.T || id === CAPITALS.L;
     const disc = { x0: x - r - 4, y0: y - r - (capital ? 12 : 5), x1: x + r + 4, y1: y + r + 2 };
     const lab = { half: g.measureText(SYSTEMS[id].name).width / 2 + 2, y1: ly + 4 };
-    const boxes = () => [disc, { x0: x - lab.half, y0: y + r + 2, x1: x + lab.half, y1: lab.y1 }];
+    const boxes = () => [disc, { x0: x - lab.half, y0: y + r + 2, x1: x + lab.half, y1: lab.y1 }, ...(pill ? [pill] : [])];
     const changed = this.anim && this.state.sys[id].owner !== o;
     if (changed) { g.textAlign = 'left'; return boxes(); }
     ly += 5;
@@ -1610,6 +1611,7 @@ function drawPill(g, x, y, text, col, right = false) {
   g.fillStyle = 'rgba(8,12,18,0.92)'; g.strokeStyle = col; g.lineWidth = 1.2;
   roundRect(g, x, y - 8, w, 16, 8); g.fill(); g.stroke();
   g.fillStyle = col; g.textBaseline = 'middle'; g.fillText(text, x + 5, y + 0.5); g.textBaseline = 'alphabetic';
+  return { x0: x - 1, y0: y - 9, x1: x + w + 1, y1: y + 9 };
 }
 function drawPips(g, x, y, of, n, col, shape) {
   const sz = shape === 'shield' ? 8 : 5, gap = shape === 'shield' ? 3 : 2;

@@ -174,8 +174,8 @@ export const RECAP_C1 = [
 /** The canon picker (3.2): one line per history, the badge, and the screen's labels. */
 export const CANON_TEXT = {
   watch: { title: 'The Watch', line: 'You shut Relay Six and left the Rift open, watched and quiet.', badge: 'Suggested' },
-  well: { title: 'The Well', line: 'You obeyed the Board. Wellspring runs at full scale.' },
-  closing: { title: 'The Closing', line: 'You made peace with the Accord and closed the Throat.' },
+  well: { title: 'The Well', line: 'You obeyed the Union Board. Wellspring runs at full scale.' },
+  closing: { title: 'The Closing', line: 'You made peace with the Lumen Accord and closed the Throat.' },
 };
 export const PICKER2 = {
   chapter1: 'Chapter 1: The Cinder Reach', chapter2: 'Chapter 2: The Deep Draw',
@@ -205,14 +205,14 @@ export const CONSEQUENCE = {
   drinking_restored: 'The Sink is already drinking and Relay Six feeds it: the Draw (the Sink\'s pull, 8 pips to a level) starts {pips} pips up, the most a history can give.',
   // names are glossed at their first mention: a newcomer meets none of them before the picker (C8 review)
   war: 'The Lattice, the crystal minds of the Lumen Accord, is at war with you, and Orune, eldest of its First Facet, starts at trust -1.',
-  closing: 'The Lumen Accord trusts you; the Union Board does not. No flux from the Landing.',
+  closing: 'The Lumen Accord trusts you; the Union Board does not. No flux from the Landing, your home base.',
   pact: 'The Pact with the Lumen Accord holds: the Facet Compact needs trust 1, not 2.',
   hale: 'Hale Corvane of the Union Board may testify.',
   restored: 'Relay Six was restored: the Draw (the Sink\'s pull, 8 pips to a level) starts {pips} pips up.',
-  proof: 'Varga, your chief engineer, kept the relay logs: you start with 1 proof, evidence against the Board.',
+  proof: 'Varga, your chief engineer, kept the relay logs: you start with 1 proof, evidence against the Union Board.',
   beacon: 'Colonel Strand of Wren Hold is lost somewhere below: the Quillfen battle becomes The Beacon, a rescue. Win it and he joins you.',
   strand_late: 'Colonel Strand of Wren Hold reaches you on turn 3.',
-  measure_hard: 'The Measure is the hardest road.',
+  measure_hard: 'The Measure, the ending that shares the Sink, is the hardest road.',
 };
 /** The consequence line as one sentence chain ("Every road is open. Hale may testify."). */
 export const consequenceText = (list) => list.map((x) => fill(CONSEQUENCE[x.id] || '', x)).filter(Boolean).join(' ');
@@ -1327,10 +1327,11 @@ export const PROVING_TEXT = {
       mouse: 'Clear the Spitters.', touch: 'Clear the Spitters.' },
     { title: 'Finish it', text: 'Now finish the brood. Destroy every enemy structure at the vent.',
       mouse: 'Select your army, press A, click the nest.', touch: 'Tap Army, tap Attack, then tap the nest on the minimap.',
-      now: { army: 'Tap Army on the rail', arm: 'Tap Attack', order: 'Tap the nest' }, say: ['penn', 'Almost clean!'],
-      // a thin squad (fewer than three units that can fight): the panel line and Varga's one word (ch2/proving.js step 5)
-      few: 'Train Riflemen at the Barracks first: fewer than three of your units can fight.',
-      thin: ['varga', 'Thin squad. Train Riflemen at the Barracks, then go in.'] },
+      now: { train: 'Train Riflemen at the Barracks', army: 'Tap Army on the rail', arm: 'Tap Attack', order: 'Tap the nest' }, say: ['penn', 'Almost clean!'],
+      // a squad too small to take the brood (fewer than ch2/proving.js READY units that can fight, {n}): the panel
+      // line and Varga's one word as step 5 opens
+      few: 'Train Riflemen at the Barracks first: go in with {n} or more units that can fight (Engineers do not count).',
+      thin: ['varga', 'Not enough guns to crack a brood. Train Riflemen at the Barracks, then go in.'] },
     { title: 'Debrief', text: '', mouse: 'Continue', touch: 'Continue' },
   ],
   alreadyDone: 'Already done. Good.',

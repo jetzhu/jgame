@@ -8,8 +8,8 @@ import { TYPES } from '../src/sim/data.js';
 import { TILE } from '../src/sim/math.js';
 import { hashGame, findPlacement } from '../src/sim/game.js';
 import { LocalSession } from '../src/client/session.js';
-import { createTutorial, KETTLE, STEPS, TEXT, STEP_COUNT, WIN_STEP, DEBRIEF_STEP, HOME, NEST } from '../src/campaign/tutorial.js';
-import { PROVING, PROVING_STEPS, provingNow, WAVE_FROM, WAVE_TYPE } from '../src/campaign/ch2/proving.js';
+import { createTutorial, helpers, KETTLE, STEPS, TEXT, STEP_COUNT, WIN_STEP, DEBRIEF_STEP, HOME, NEST } from '../src/campaign/tutorial.js';
+import { PROVING, PROVING_STEPS, provingNow, READY, WAVE_FROM, WAVE_TYPE } from '../src/campaign/ch2/proving.js';
 import { PROVING_TEXT } from '../src/campaign/ch2/story.js';
 import { buildBattle } from '../src/campaign/ch2/setup.js';
 import { canonLegacy, startState } from '../src/campaign/ch2/legacy.js';
@@ -17,6 +17,7 @@ import { castTapStep } from '../src/client/gestures.js';
 
 const SEC = 20, EVAL = 5;
 const own = (g, t) => g.ents.filter((e) => !e.dead && e.owner === 0 && e.t === t);
+const helpersFor = (b) => helpers(b.ctx());
 const provingSetup = () => buildBattle(startState(canonLegacy('watch'), 7, 'standard'), { op: 'proving' }).setup;
 
 function bot(g) {
@@ -238,30 +239,65 @@ test('Proving failsafe: Fitters lost before the Welding step bring two more, onc
   assert.deepEqual(out.say.map((x) => x.line).filter((l) => l[1] === PROVING_TEXT.failsafe.rebuild[1]), [PROVING_TEXT.failsafe.rebuild]);
 });
 
-test('Proving step 5: a squad too thin to finish it gets one word to train first, and the panel says why (C8 review)', () => {
+test('Proving step 5: a squad too small to take the brood gets one word to train first as the step opens, and the panel, the touch action and the highlight say so (C8 review)', () => {
   const session = new LocalSession(provingSetup(), 0);
   const b = bot(session.game);
   const tut0 = createTutorial(PROVING);
   tut0.cont(b.ctx());
   const tut = createTutorial(PROVING, { restore: { ...tut0.save(), step: 5, mark: { tick: session.game.tick } } });
   assert.equal(tut.step, 5);
-  const thin = (out) => out.say.map((x) => x.line).filter((l) => l[1] === PROVING_TEXT.steps[5].thin[1]);
-  // the starting squad (2 Walkers, 2 Fitters) is enough: no word, no panel line
-  assert.deepEqual(thin(tut.update(b.ctx())), []);
-  assert.equal(tut.view(b.ctx()).extra, '');
-  // the wave took the Walkers: Varga's word once, and the panel line while the squad stays thin
   const g = session.game;
-  for (const e of own(g, 'f_walker')) e.dead = true;
-  g.ents = g.ents.filter((e) => !e.dead);
-  for (const e of [...g.byId.values()]) if (e.dead) g.byId.delete(e.id);
-  for (let i = 0; i < 25; i++) session.tick();
+  const thin = (out) => out.say.map((x) => x.line).filter((l) => l[1] === PROVING_TEXT.steps[5].thin[1]);
+  const few = PROVING_TEXT.steps[5].few.replace('{n}', READY);
+  assert.ok(!few.includes('{'), few);
+  // the starting squad (2 Walkers, 2 Fitters) is not enough (C8 review: sent alone it lost the Command Yard)
+  assert.ok(own(g, 'f_walker').length + own(g, 'f_fitter').length < READY);
   const out = tut.update(b.ctx());
-  assert.deepEqual(thin(out), [PROVING_TEXT.steps[5].thin]);
+  assert.deepEqual(thin(out), [PROVING_TEXT.steps[5].thin], 'Varga\'s word as the step opens');
   assert.equal(out.cmds.filter((c) => c.t !== 'grant').length, 0, 'a say only (the loan failsafe is its own)');
-  assert.equal(tut.view(b.ctx()).extra, PROVING_TEXT.steps[5].few);
+  assert.equal(tut.view(b.ctx()).extra, few);
+  const bar = own(g, 'f_barracks').map((e) => e.id);
+  assert.deepEqual(PROVING_STEPS[5].hl(helpersFor(b)), [{ ents: bar }], 'the Barracks is highlighted');
+  b.touch = true;
+  assert.equal(provingNow(5, b.ctx()), 'train');
+  assert.equal(tut.view(b.ctx()).now, PROVING_TEXT.steps[5].now.train, 'the collapsed phone panel says train, not Army');
+  b.sel = own(g, 'f_walker').map((e) => e.id);
+  b.ui.mode = { k: 'attack' };
+  assert.equal(provingNow(5, b.ctx()), 'order', 'a player already ordering the attack is not told to train');
+  b.ui.mode = null;
+  b.sel = [];
   for (let i = 0; i < 25; i++) session.tick();
   assert.deepEqual(thin(tut.update(b.ctx())), [], 'said once');
   // a restored battle keeps the mark: no second word
   const back = createTutorial(PROVING, { restore: tut.save() });
   assert.deepEqual(thin(back.update(b.ctx())), []);
+  // an army of READY units that can fight: no panel line, the touch flow goes back to Army, the brood is highlighted
+  const free = own(g, 'f_walker')[0];
+  for (let i = own(g, 'f_walker').length + own(g, 'f_fitter').length; i < READY; i++) {
+    session.system({ t: 'spawn', seat: 0, type: 'f_rifle', n: 1, tx: Math.floor(free.x / TILE) + 2, ty: Math.floor(free.y / TILE) + 2 });
+  }
+  for (let i = 0; i < 5; i++) session.tick();
+  assert.equal(tut.view(b.ctx()).extra, '');
+  assert.equal(provingNow(5, b.ctx()), 'army');
+  b.touch = false;
+  assert.deepEqual(PROVING_STEPS[5].hl(helpersFor(b)), [{ ents: g.ents.filter((e) => !e.dead && e.owner === 1 && TYPES[e.t].kind === 'building').map((e) => e.id) }]);
+});
+
+test('Proving step 5: the ore loan and the word to train on the same update play one Varga line, and the loan still lands', () => {
+  const session = new LocalSession(provingSetup(), 0);
+  const g = session.game;
+  const b = bot(g);
+  const tut0 = createTutorial(PROVING);
+  tut0.cont(b.ctx());
+  for (const e of own(g, 'f_walker')) e.dead = true;
+  g.ents = g.ents.filter((e) => !e.dead);
+  for (const e of [...g.byId.values()]) if (e.dead) g.byId.delete(e.id);
+  g.players[0].ore = 20;
+  for (let i = 0; i < 25; i++) session.tick();
+  const tut = createTutorial(PROVING, { restore: { ...tut0.save(), step: 5, mark: { tick: g.tick } } });
+  const out = tut.update(b.ctx());
+  const lines = out.say.map((x) => x.line[1]);
+  assert.ok(lines.includes(PROVING_TEXT.steps[5].thin[1]));
+  assert.ok(!lines.includes(PROVING_TEXT.failsafe.rebuild[1]), lines.join(' / '));
+  assert.equal(out.cmds.filter((c) => c.t === 'grant').length, 1);
 });

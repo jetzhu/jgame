@@ -36,7 +36,12 @@ const casting = (h) => h.mine('f_fitter').some((e) => e.orders && e.orders.some(
 const walkers = (h) => h.mine('f_walker');
 /** your units that can fight (Walkers, Fitters, anything trained): the failsafe's and step 5's count */
 const armed = (h) => h.army().filter((e) => TYPES[e.t].weapon);
-const THIN = 3; // fewer armed units than this in the last step: a word to train first, and the loan below
+const THIN = 3; // fewer armed units than this in the last step: the ore loan below
+// Fewer armed units than this in the last step: the word to train first, the panel line, the touch 'train' action and
+// the Barracks highlight (C8 review fixes). Measured with the test's bot on this battle (economy on, attack once the
+// army reaches N): N 4-6 and 8 lose the Command Yard, 9 to 14 win; the starting squad (2 Walkers, 2 Fitters) is 4.
+export const READY = 10;
+const ready = (h) => armed(h).length >= READY;
 
 /** The current touch micro-action of a step (a key of PROVING_TEXT.steps[i].now), as tutorial.js touchNow. */
 export function provingNow(i, ctx) {
@@ -50,6 +55,7 @@ export function provingNow(i, ctx) {
       return mode.pt ? 'confirm' : 'place';
     case 5: {
       const army = armed(h);
+      if (army.length < READY && !(mode && mode.k === 'attack')) return 'train'; // the step's extra line says why
       if (army.some((e) => sel.includes(e))) return mode && mode.k === 'attack' ? 'order' : 'arm';
       return 'army';
     }
@@ -110,16 +116,17 @@ export const PROVING_STEPS = [
   { // 5 Finish it
     test: (h) => h.game.over && h.game.winner === 0,
     tick: (h, mark, act) => {
-      // a squad too thin to finish it (the wave took the Walkers): one word to train first (C8 review); a say only,
-      // so a resumed battle replays the same
-      if (!mark.thin && !h.game.over && armed(h).length < THIN) { mark.thin = 1; act.say(PROVING_TEXT.steps[5].thin, 'story'); }
+      // a squad too small to finish it (the starting squad, or the wave took the Walkers): one word to train first,
+      // as the step opens (C8 review); a say only, so a resumed battle replays the same
+      if (!mark.thin && !h.game.over && !ready(h)) { mark.thin = 1; mark.thinAt = h.game.tick; act.say(PROVING_TEXT.steps[5].thin, 'story'); }
       if (mark.almost) return;
       if (h.enemyStructures().filter((e) => e.done).length === 1) { mark.almost = 1; if (PROVING_TEXT.steps[5].say) act.say(PROVING_TEXT.steps[5].say, 'story'); }
     },
-    extra: (h) => (armed(h).length < THIN ? PROVING_TEXT.steps[5].few : ''),
+    extra: (h) => (ready(h) ? '' : PROVING_TEXT.steps[5].few.replace('{n}', READY)),
     hl: (h) => {
       const ui = h.ctx.ui || {};
       if (ui.mode && ui.mode.k === 'attack') return [{ ring: NEST, r: 4 }, { ping: NEST }];
+      if (!ready(h)) return [{ ents: ids(h.mine('f_barracks')) }];
       if (h.ctx.touch && provingNow(5, h.ctx) === 'army') return [{ dom: '#armyBtn', touch: true }];
       return [{ ents: ids(h.enemyStructures()) }];
     },
@@ -146,7 +153,8 @@ function provingFailsafes(h, S, act) {
   }
   if (S.step === WIN_STEP && armed(h).length < THIN && h.pl.ore < 100 && t - S.lastRebuild >= 30 * SEC) {
     act.cmd({ t: 'grant', seat: 0, ore: 150 });
-    act.say(PROVING_TEXT.failsafe.rebuild, 'story');
+    // not on the update that played step 5's word to train: two lines from Varga back to back (C8 review note)
+    if (!S.mark || S.mark.thinAt !== t) act.say(PROVING_TEXT.failsafe.rebuild, 'story');
     S.lastRebuild = t;
   }
 }
