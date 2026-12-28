@@ -68,8 +68,11 @@ Open points from M0-M7, H1 and A1-A4:
   (**done in C5**: the `crown` map's basalt and gold-rimmed ledges read under it; it gained violet sight-glasses at
   its trunk ends, `npm run shots governor@crown crown crown-far`). Still open: the Foundry's description still promises Jackrigs and Breakers in a battle whose roster locks them; the
   Proving's Brace cast is only a drill (Spitters do not blast; the C4 vertical-slice review found it clear, no change);
-  on a phone held upright Penn's step-3 warning in Kettle Yard hides behind the "turn your phone sideways" tip (older
-  than C3). New from C4:
+  ~~on a phone held upright Penn's step-3 warning in Kettle Yard hides behind the "turn your phone sideways" tip (older
+  than C3)~~ (**checked 2026-12-28, does not reproduce**: headless Chrome at 390x844 and 360x740 through the Proving
+  to step 3; the tip is a strip message at the bottom, Penn's line a radio card in the lane at the top, and any later
+  strip message replaces the tip; while Brace is armed the mode bar holds Penn's line (the phone lane shows one item)
+  and it plays after Brask's when the cast ends, as designed; no change). New from C4:
   - **a page left open across a deploy** asks for a Chapter 2 chunk the new release has removed (chunk names carry a
     content hash): the card says it could not be loaded and a reload fixes it. Keeping the previous release's chunks
     for a day would hide it (deploy work, not the game's);
@@ -577,8 +580,9 @@ Open points from M0-M7, H1 and A1-A4:
 - **Patrol: a dropped first point** (the client's 30 commands per second limit) leaves the previous route open, so
   the next Shift points would extend that one if the same units still patrol it last. A refused point (budget,
   `noAuto`, no walkable tile) is handled (A1 review); a dropped one needs a point count in `add` (protocol change).
-- **Touch strip cross-fade:** after "Patrol to here" / "Guard …" the old tap hint stays faint under the message for
-  the strip's fade (as for every strip message). Cosmetic.
+- ~~**Touch strip cross-fade:** after "Patrol to here" / "Guard …" the old tap hint stays faint under the message for
+  the strip's fade (as for every strip message). Cosmetic.~~ (**fixed 2026-12-28**: `style.css` `#stripMsg` is opaque
+  (`#1a2430`, was 97 %), so no strip line shows through any strip message; the 375x667 e2e step checks it)
 
 - **The Advanced button sits in slot 6, not 7** (`ADVANCED.md` 4.0 put the tower on 6 and Advanced on 7). In slot 6,
   where the air structure was, every other Classic structure keeps its slot and key in Deep Tier, which 4.0's own

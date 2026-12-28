@@ -648,7 +648,8 @@ html.touchui #stripMain .qitem, html.touchui #stripMain .qitem:first-child { wid
 #stripHint:empty { display: none; }
 #stripInfo { flex: none; width: 44px; height: 44px; border: 0; border-left: 1px solid #ffffff18; background: transparent; font-size: 1.2rem; cursor: pointer; }
 #stripInfo.on { color: var(--accent); }
-#stripMsg { position: absolute; inset: 0; display: flex; align-items: center; gap: 6px; padding-left: 10px; border-radius: 6px; background: #1a2430f8; font-weight: 600; font-size: 13px; }
+/* opaque: the strip's own line (a tap hint, the selection) must not show faintly through a message */
+#stripMsg { position: absolute; inset: 0; display: flex; align-items: center; gap: 6px; padding-left: 10px; border-radius: 6px; background: #1a2430; font-weight: 600; font-size: 13px; }
 #stripMsg[hidden] { display: none; }
 #stripMsg.warn { color: #ffd76a; } #stripMsg.danger { color: #ff8a80; }
 #stripMsg span { flex: 1; min-width: 0; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; line-height: 1.25; }

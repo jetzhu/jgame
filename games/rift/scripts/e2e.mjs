@@ -3614,6 +3614,9 @@ await step('touch: phone portrait 375x667: portrait hint, strip and ⓘ sheet, f
     // the first portrait battle: the turn-sideways hint in the strip, remembered
     await waitFor(`!document.getElementById('stripMsg').hidden && /sideways/.test(document.getElementById('stripMsg').textContent)`, 3000, 'the portrait hint');
     if (!(await js(`JSON.parse(localStorage.getItem('rift.touch.v1')).portraitHint === true`))) throw new Error('the portrait hint is not remembered');
+    // the message covers the strip's own line completely (BACKLOG "Touch strip cross-fade": it was 97 % opaque)
+    const bg = await js(`getComputedStyle(document.getElementById('stripMsg')).backgroundColor`);
+    if (!/^rgb\(/.test(bg)) throw new Error(`the strip message is not opaque: ${bg}`);
     await js(`document.getElementById('stripMsg').hidden = true`);
     // the strip: the empty hint, one entity, type chips, ⓘ
     await js(`${U}.setSelection([])`);
