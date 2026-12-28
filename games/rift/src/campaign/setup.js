@@ -29,19 +29,10 @@ import {
   FORT, FORT_NAMES, SIEGE_NAME, ENEMY, STRIKE_CAMP, COMMANDS, DOCTRINES, STRENGTH, THREAT, DIFFICULTY, levelOf,
 } from './map.js';
 import { OVERRIDES, overrideKey } from './overrides.js';
-import { LEVEL_TEXT } from './story.js';
+import { LEVEL_TEXT, FIRST_LINES } from './story.js';
 
 const OPS = ['assault', 'relieve', 'defend'];
 const TPS = 20;
-
-// Text of the generated first-attack warning (6.1 `first`), by doctrine. Moves to story.js with the rest of the text.
-const FIRST_LINE = {
-  garrison: "Their army moves in about a minute, Commander.",
-  rush: "They're massing already. The rush is a minute out.",
-  siege: "They're massing already. The rush is a minute out.",
-  fortress: "The nest is boiling over. All of it comes out in a minute.",
-  enclave: "Accord columns forming up. A minute, maybe less.",
-};
 
 // ---------------------------------------------------------------- small helpers
 
@@ -573,7 +564,7 @@ export function firstWarning(them) {
   const doc = them.doc === 'camp' ? (them.faction === 'lumen' ? 'enclave' : 'garrison') : them.doc;
   return {
     id: 'first', when: { k: 'time', sec: Math.max(0, Math.floor(them.first / TPS) - 60) },
-    say: ['penn', FIRST_LINE[doc] || FIRST_LINE.garrison], pri: 'story', once: true,
+    say: [...(FIRST_LINES[doc] || FIRST_LINES.garrison)], pri: 'story', once: true,
   };
 }
 

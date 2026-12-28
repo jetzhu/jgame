@@ -161,6 +161,7 @@ test('the first-attack warning text matches what buildBattle generates', () => {
   for (const doc of ['garrison', 'rush', 'siege', 'fortress', 'enclave']) {
     const w = firstWarning({ doc, faction: doc === 'enclave' ? 'lumen' : 'thorn', first: 6000 });
     assert.deepEqual(w.say, FIRST_LINES[doc], doc);
+    assert.notEqual(w.say, FIRST_LINES[doc], `${doc}: a copy, so a script edit never reaches story.js`);
   }
 });
 
@@ -459,6 +460,7 @@ test('tips, terms, tutorial text and UI labels are complete', () => {
   for (const [id, l] of Object.entries(TUTORIAL.failsafe)) checkLine(l, `TUTORIAL.failsafe.${id}`);
   assert.ok(PACT.gain.length && PACT.pay.length && PACT.sign && PACT.later);
   assert.equal(fill(UI.continueTurn, { turn: 5 }), 'Continue campaign: turn 5');
+  for (const k of ['act', 'turn', 'assault', 'relieve', 'defend']) assert.ok(UI.kicker[k], `UI.kicker.${k}`);
 });
 
 test('the data exports are plain JSON (saveable, translatable)', () => {

@@ -14,7 +14,7 @@ import {
 import { SYSTEMS, CAPITALS } from '../campaign/map.js';
 import {
   briefingFor, debriefFor, scriptFor, beatLines, fill, reportLine, RESULTS, BEATS, ACT_CARDS, DECISION, ENDINGS,
-  epiloguePanels, EPILOGUE, LEVEL_TEXT,
+  epiloguePanels, EPILOGUE, LEVEL_TEXT, UI,
 } from '../campaign/story.js';
 import { goalState, taggedHp } from '../sim/goal.js';
 
@@ -23,10 +23,8 @@ const BATTLE_OPS = ['assault', 'relieve', 'defend'];
 export const isBattle = (op) => !!op && BATTLE_OPS.includes(op.op);
 const ROMAN = ['', 'I', 'II', 'III'];
 
-// Labels of the briefing kicker that story.js has no entry for (move to story.UI with the rest of the text).
-export const LABELS = {
-  act: 'Act', turn: 'Turn', assault: 'Assault on {sys}', relieve: 'Relief of {sys}', defend: 'Defence of {sys}',
-};
+// Labels of the briefing kicker (story.js UI.kicker).
+export const LABELS = UI.kicker;
 
 /** ctl with its defaults */
 export function ctlOf(state) {

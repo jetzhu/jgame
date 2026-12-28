@@ -90,6 +90,39 @@ export function strikeLabelAt([x0, y0], [x1, y1], w, r) {
   return [mx + nx * d, my + ny * d];
 }
 
+/**
+ * Move strike labels off each other and off the systems' own drawings (discs, names, marks, strength), in order: each
+ * tag { x, y, w, nx, ny } (centre, width, height 18, and the unit direction it may slide along: away from its lane)
+ * steps outwards along (nx, ny), then back, `step` px at a time up to `reach`, until its box (with a 2 px margin)
+ * clears every box { x0, y0, x1, y1 } and the tags placed before it. When nothing clears, the place with the least
+ * overlap wins (the starting place on a tie). bounds { w, h }: overlap with the outside counts too.
+ * Returns new tags with x, y moved; strikeLabelAt picks the starting places.
+ */
+export function spreadTags(tags, boxes = [], { step = 4, reach = 48, bounds = null } = {}) {
+  const M = 2, H = 9;
+  const over = (a, b) => Math.max(0, Math.min(a.x1, b.x1) - Math.max(a.x0, b.x0)) * Math.max(0, Math.min(a.y1, b.y1) - Math.max(a.y0, b.y0));
+  const placed = [], out = [];
+  for (const t of tags) {
+    const n = Math.hypot(t.nx || 0, t.ny || 0);
+    const nx = n ? t.nx / n : 0, ny = n ? t.ny / n : -1;
+    let best = null;
+    for (let i = 0; i <= 2 * Math.floor(reach / step); i++) {
+      const d = (i % 2 ? 1 : -1) * Math.ceil(i / 2) * step; // 0, +step, -step, +2 step, ...
+      const x = t.x + nx * d, y = t.y + ny * d;
+      const b = { x0: x - t.w / 2 - M, y0: y - H - M, x1: x + t.w / 2 + M, y1: y + H + M };
+      let c = 0;
+      for (const o of boxes) c += over(b, o);
+      for (const o of placed) c += over(b, o);
+      if (bounds) c += (b.x1 - b.x0) * (b.y1 - b.y0) - over(b, { x0: 0, y0: 0, x1: bounds.w, y1: bounds.h });
+      if (!best || c < best.c) best = { x, y, b, c };
+      if (c === 0) break;
+    }
+    placed.push(best.b);
+    out.push({ ...t, x: best.x, y: best.y });
+  }
+  return out;
+}
+
 /** The systems a phone sheet keeps in view (8.2): the selected one, its neighbours and any strike touching them. */
 export function focusBox(state, sys) {
   const ids = new Set([sys, ...NEIGHBOURS[sys]]);
@@ -1373,9 +1406,11 @@ export class StarMap {
     // systems
     const h0 = R.header(this.state);
     const fs = this.root.classList.contains('sm-narrow') ? 10.5 : 12;
-    for (const id of SYSTEM_IDS) this.drawSystem(g, s, intel[id], id, r, fs, h0);
-    // strike labels last, over the discs they might reach (a short lane on a phone)
-    for (const l of labels) drawTag(g, l);
+    const boxes = [];
+    for (const id of SYSTEM_IDS) boxes.push(...this.drawSystem(g, s, intel[id], id, r, fs, h0));
+    // strike labels last, over the discs they might reach (a short lane on a phone), moved clear of the systems'
+    // drawings and of each other where they can be
+    for (const l of spreadTags(labels, boxes, { bounds: { w, h } })) drawTag(g, l);
     return c;
   }
 
@@ -1410,9 +1445,13 @@ export class StarMap {
     g.font = 'bold 11px system-ui, sans-serif';
     const tw = g.measureText(text).width + 12;
     const [lx, ly] = strikeLabelAt([x0, y0], [x1, y1], tw, this.r);
-    return { x: lx, y: ly, w: tw, text, col };
+    // the way it may slide (spreadTags): away from the lane, on the side strikeLabelAt chose
+    const ox = lx - (x0 + x1) / 2, oy = ly - (y0 + y1) / 2;
+    const away = Math.hypot(ox, oy) > 0.5 ? [ox, oy] : [nx, ny];
+    return { x: lx, y: ly, w: tw, text, col, nx: away[0], ny: away[1] };
   }
 
+  /** draws a system; returns the boxes of what it drew (disc with badges, labels) for spreadTags */
   drawSystem(g, s, v, id, r, fs, h0) {
     const [x, y] = this.pos[id];
     const o = s.sys[id].owner;
@@ -1456,19 +1495,25 @@ export class StarMap {
     g.strokeText(SYSTEMS[id].name, x, ly);
     g.fillStyle = sel ? '#ffffff' : o === 'P' ? '#cfe4fa' : '#e8eef4';
     g.fillText(SYSTEMS[id].name, x, ly);
+    const capital = id === CAPITALS.T || id === CAPITALS.L;
+    const disc = { x0: x - r - 4, y0: y - r - (capital ? 12 : 5), x1: x + r + 4, y1: y + r + 2 };
+    const lab = { half: g.measureText(SYSTEMS[id].name).width / 2 + 2, y1: ly + 4 };
+    const boxes = () => [disc, { x0: x - lab.half, y0: y + r + 2, x1: x + lab.half, y1: lab.y1 }];
     const changed = this.anim && this.state.sys[id].owner !== o;
-    if (changed) { g.textAlign = 'left'; return; }
+    if (changed) { g.textAlign = 'left'; return boxes(); }
     ly += 5;
     const c = this.cards[id];
     if (o === 'P') {
-      if (h0.garrison && id !== CAPITALS.P) drawPips(g, x, ly + 4, 3, s.sys[id].gar, OWNER_COLOR.P, 'shield');
+      if (h0.garrison && id !== CAPITALS.P) { drawPips(g, x, ly + 4, 3, s.sys[id].gar, OWNER_COLOR.P, 'shield'); lab.half = Math.max(lab.half, 16); lab.y1 = ly + 9; }
     } else if (c && c.m.op !== 'defend' && !this.anim) {
       const mk = c.card.verdict.marks;
       const img = threatMark(mk, Math.round(12 * this.size.dpr), MARK_COLOR[mk - 1]);
       g.drawImage(img, x - 24, ly - 1, 48, 12);
+      lab.half = Math.max(lab.half, 24); lab.y1 = ly + 11;
     } else {
       const F = s.sys[id].doc === 'siege' ? 0 : s.sys[id].F | 0;
       drawPips(g, x, ly + 4, 5, F + 1, rgba(col, 0.9), 'square');
+      lab.half = Math.max(lab.half, 17); lab.y1 = ly + 8;
     }
     ly += 12;
     let txt = null;
@@ -1484,8 +1529,10 @@ export class StarMap {
       g.strokeText(txt, x0 + 11, ly + 11);
       g.fillStyle = '#ffd9a0';
       g.fillText(txt, x0 + 11, ly + 11);
+      lab.half = Math.max(lab.half, (tw + 11) / 2 + 1); lab.y1 = ly + 14;
     }
     g.textAlign = 'left';
+    return boxes();
   }
 }
 

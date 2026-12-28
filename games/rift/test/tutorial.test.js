@@ -169,6 +169,9 @@ test('the tutorial setup is deterministic and places every scenario entry', () =
   assert.ok(a.ents.filter((e) => e.owner === 0 && e.t === 'f_worker').every((e) => e.orders.length === 0), 'Engineers start idle');
   assert.equal(STEP_COUNT, 19);
   assert.equal(TEXT.steps.length, 19);
+  // the step text comes from story.js alone (no local fallback table)
+  assert.deepEqual(TEXT.steps, STORY_TUTORIAL.steps);
+  assert.equal(TEXT.steps[12].wait, 'Waiting for two Riflemen.');
 });
 
 test('a bot completes every step in order and wins within 15 game minutes', () => {

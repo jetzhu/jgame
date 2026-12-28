@@ -235,3 +235,32 @@ test('a strike label sits on its arrow, or off a lane too short for it, clear of
     assert.ok(y <= (a[1] + b[1]) / 2, 'on the upper side');
   }
 });
+
+test('spreadTags moves strike labels off each other and off system labels, along their own lane normal', () => {
+  const r = 22, w = 84;
+  const hit = (a, b) => Math.min(a.x1, b.x1) > Math.max(a.x0, b.x0) && Math.min(a.y1, b.y1) > Math.max(a.y0, b.y0);
+  const box = (t) => ({ x0: t.x - t.w / 2, y0: t.y - 9, x1: t.x + t.w / 2, y1: t.y + 9 });
+  // two close strikes on parallel short lanes: both labels start in the same place, above the lanes
+  const tags = [[[0, 100], [70, 100]], [[10, 104], [80, 104]]].map(([a, b]) => {
+    const [x, y] = SM.strikeLabelAt(a, b, w, r);
+    return { x, y, w, text: '2 · will fall', col: '#f00', nx: x - (a[0] + b[0]) / 2, ny: y - (a[1] + b[1]) / 2 };
+  });
+  assert.ok(hit(box(tags[0]), box(tags[1])), 'the fixture starts overlapped');
+  // a system's name and strength just above where the labels want to go
+  const name = { x0: 20, y0: 40, x1: 90, y1: 62 };
+  const out = SM.spreadTags(tags, [name], { bounds: { w: 400, h: 400 } });
+  assert.equal(out.length, 2);
+  assert.ok(!hit(box(out[0]), box(out[1])), 'the labels no longer overlap');
+  for (const t of out) assert.ok(!hit(box(t), name), `label at ${t.x},${t.y} clears the system label`);
+  for (const [i, t] of out.entries()) {
+    assert.equal(t.text, tags[i].text);
+    assert.ok(Math.abs(t.x - tags[i].x) < 1e-9, 'a horizontal lane: the label only slides vertically');
+    assert.ok(Math.abs(t.y - tags[i].y) <= 48, 'within reach');
+  }
+  // a label already clear stays where strikeLabelAt put it
+  const far = { x: 300, y: 300, w, nx: 0, ny: -1 };
+  assert.deepEqual(SM.spreadTags([far], [name])[0], far);
+  // inside the canvas: a label at the top edge slides down (back along its normal)
+  const top = SM.spreadTags([{ x: 200, y: 4, w, nx: 0, ny: -1 }], [], { bounds: { w: 400, h: 400 } })[0];
+  assert.ok(top.y - 9 >= 0, 'inside the canvas');
+});

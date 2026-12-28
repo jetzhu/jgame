@@ -1256,8 +1256,8 @@ Each micro-action is at most about 30 characters, which fits the 470 px `phoneL`
 each step already follows the same states.
 
 **Step texts.** Varga's instruction (`text`) is shown on touch too, so the steps that name mouse actions get a
-`textTouch` field in `story.js` `TUTORIAL` and in the `LOCAL_TEXT` fallback of `tutorial.js`; `TutorialUI` uses it
-when `input.last !== 'mouse'`.
+`textTouch` field in `story.js` `TUTORIAL` and in the `LOCAL_TEXT` fallback of `tutorial.js` (that fallback went on
+2026-12-28: `story.js` is the only table); `TutorialUI` uses it when `input.last !== 'mouse'`.
 
 | Step | Field | Today | New touch text | Why |
 |---|---|---|---|---|

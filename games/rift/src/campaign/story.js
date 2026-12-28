@@ -137,7 +137,7 @@ export const BANKS = {
   ],
 };
 
-/** The first-attack warning line by doctrine (setup.js FIRST_LINE can read this). */
+/** The first-attack warning line by doctrine ([speaker, text]; setup.js firstWarning copies it). */
 export const FIRST_LINES = {
   garrison: BANKS['first.garrison'][0], rush: BANKS['first.rush'][0], siege: BANKS['first.siege'][0],
   fortress: BANKS['first.fortress'][0], enclave: BANKS['first.enclave'][0],
@@ -1117,7 +1117,8 @@ export const TUTORIAL = {
       now: { select: 'Tap the Barracks', train: 'Tap the Rifleman button', worker: 'Tap an Engineer', help: 'Tap the Barracks' },
       stalled: 'Nobody is building your Barracks. Select an Engineer and right-click the Barracks to finish it.', stalledTouch: 'Nobody is building your Barracks. Tap an Engineer, then tap the Barracks to finish it.' },
     { title: 'Select a whole squad', text: 'Select every Rifleman at once.',
-      mouse: 'Double-click a Rifleman.', touch: 'Double-tap a Rifleman.', extraTouch: 'Or hold the ground and drag a box.' },
+      mouse: 'Double-click a Rifleman.', touch: 'Double-tap a Rifleman.', extraTouch: 'Or hold the ground and drag a box.',
+      wait: 'Waiting for two Riflemen.' },
     { title: 'Save the squad', text: 'Save them as group 1, so one key brings them back.',
       textTouch: 'Save them as group 1, so one tap brings them back.',
       mouse: 'Press Shift+1, click empty ground, then press 1.', touch: 'Tap group chip 1, tap Clear, then tap chip 1 again.',
@@ -1216,6 +1217,8 @@ export const LEVEL_TEXT = {
 
 export const UI = {
   campaign: 'Campaign',
+  // The briefing kicker (campaign-flow.js briefingView): "Act II · Turn 5 · Assault on Rootfall".
+  kicker: { act: 'Act', turn: 'Turn', assault: 'Assault on {sys}', relieve: 'Relief of {sys}', defend: 'Defence of {sys}' },
   continueTurn: 'Continue campaign: turn {turn}',
   menu: {
     continue: 'Continue', newCampaign: 'New campaign', newConfirm: 'Start a new campaign? The current one is lost.',

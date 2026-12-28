@@ -849,11 +849,15 @@ defences, scheduled waves, breaking a Pact, campaigns for the other two factions
 
 Known gaps:
 
-- **Star map:** a strike arrow's label can overlap system names, strength lines or another strike's label where
-  systems are close. The door and broken-chain badges are plain drawings.
-- **Text outside `story.js`:** the card's pros, cons and Why? labels (`setup.js`), the first-attack warning
-  (`setup.js` `FIRST_LINE`, duplicating `story.js` `FIRST_LINES`), the briefing kicker (`campaign-flow.js`
-  `LABELS`) and the tutorial's fallback step text (`tutorial.js`). Move them before any translation.
+- **Star map:** ~~a strike arrow's label can overlap system names, strength lines or another strike's label where
+  systems are close~~ (**fixed 2026-12-28**: `starmap.js` `spreadTags` slides each label along its lane's normal
+  until it clears the systems' disc and label boxes, which `drawSystem` now returns, and the labels before it;
+  `starmap.test.js`). The door and broken-chain badges are plain drawings.
+- **Text outside `story.js`:** the card's pros, cons and Why? labels (`setup.js`, template strings with numbers).
+  Move them before any translation. ~~The first-attack warning (`setup.js` `FIRST_LINE`), the briefing kicker
+  (`campaign-flow.js` `LABELS`) and the tutorial's fallback step text (`tutorial.js`)~~ (**fixed 2026-12-28**:
+  `firstWarning` copies `story.js` `FIRST_LINES`, the kicker is `UI.kicker`, and `tutorial.js` `TEXT` is
+  `story.js` `TUTORIAL` alone, which gained step 12's `wait`; the strings are unchanged).
 - The campaign e2e steps and the tutorial by touch run only in `npm run e2e`, outside CI.
 
 ## Graphics (after the 2026-12-21 backlog pass)
