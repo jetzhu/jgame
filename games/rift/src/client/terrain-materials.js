@@ -295,7 +295,9 @@ export function materials(th, ts) {
 // expansion joints). Sections come in rows, but each section has its own top edge (up to DY tiles above or below the
 // row line), so the joints between two rows step at every section instead of running straight across the map: a
 // section's bottom edge follows the tops of the sections below it (a stepped edge, see block()). Each block has its
-// own orientation, slab module (3 to 6 tiles), slab length (square, 1.5x, 2x), stagger, age and tone. Slabs get their
+// own orientation, slab module (3 to 6 tiles), slab length (square, 1.5x, 2x), stagger, age and tone. No slab is left
+// as a sliver (under SLIV tiles) along a joint: one at a row's start or far side joins its neighbour, and where a step
+// of the bottom edge sits just below a slab edge, the slab above runs on over the strip (slabParams). Slabs get their
 // own tone and weathering gradient, and by hash meandering cracks, an oil or rust stain, a broken-out corner, or go
 // missing altogether (gravel, rubble and rebar show in the hole). Larger broken areas follow a low-frequency noise.
 // Light from the top-left: slab edges are lit on their top/left side, holes are shaded there. Block and slab
@@ -317,6 +319,11 @@ const seamAt = (i, seed, L) => i * L + (hash2(i, seed, 617) - 0.5) * 0.36 * L;
 let bx0 = 0, bx1 = -1, by0 = 0, by1 = -1, bI = 0, bJ = 0, bOr = false, bLA = 0, bLB = 0, bNR = 1, bRH = 1, bL = 1;
 let vx0 = 0, vx1 = -1, vy0 = 0, vy1 = -1, eBot = BIG, eL = -BIG, eR = BIG, eTopL = BIG, eTopR = BIG;
 let bStag = 0, bAge = 0, bTone = 0, bGen = 0;
+// the row below's sections under the block (block-local x range KL0..KL1, top KE: the stepped bottom edge there).
+// Unlike eBot this is known for every pixel of the block, so slab decisions made from it never change at the band.
+const KL0 = new Float64Array(6), KL1 = new Float64Array(6), KE = new Float64Array(6);
+let nK = 0;
+const SLIV = 0.5; // a strip of slab thinner than this along the bottom edge joins the slab above it
 // current slab: block-local rect (a along rows, b across), params
 let sGen = -1, sa0 = 0, sa1 = -1, sb0 = 0, sb1 = -1, sJa0 = false, sJa1 = false, sJb0 = false, sJb1 = false, sIa = 1, sIb = 1;
 let sHole = 0, sCorner = 0, sRc = 0, sK = 1, sGrad = 0, sWarm = 0, sStain = 0, sCa = 0, sCb = 0, sRad = 0, sCrack = false, sSeedC = 0;
@@ -350,6 +357,12 @@ function block(wx, wy) {
   if (wy < top) { J--; y1 = y0; y0 = rowY(J); column(J, wx); top = topOf(CI, J, y0); }
   const I = CI, x0 = CX0, x1 = CX1;
   bx0 = x0; bx1 = x1; by0 = top; by1 = y1; bI = I; bJ = J;
+  nK = 0;
+  for (let x = x0; x < x1 && nK < 6; ) {
+    column(J + 1, x);
+    KL0[nK] = CX0 - x0; KL1[nK] = CX1 - x0; KE[nK] = topOf(CI, J + 1, y1) - top; nK++;
+    x = CX1 + 1e-3;
+  }
   if (wy < y1 - DY - 0.5) {
     vx0 = x0; vx1 = x1; vy0 = top; vy1 = y1 - DY - 0.5;
     eBot = BIG; eL = -BIG; eR = BIG;
@@ -371,38 +384,100 @@ function block(wx, wy) {
   bGen++;
 }
 
-function slabParams(la, lb) {
-  let r = Math.floor(lb / bRH);
-  if (r >= bNR) r = bNR - 1; else if (r < 0) r = 0;
-  let b0 = r * bRH, b1 = b0 + bRH;
+// row r's slab at la (seams along a, some slabs cut in two along a): sets PI, PA0, PA1, PJA0, PJA1, PSUB, PHS, PSEED
+let PI = 0, PA0 = 0, PA1 = 0, PJA0 = false, PJA1 = false, PSUB = 0, PHS = 0, PSEED = 0;
+function piece(r, la) {
   const L = bL;
   const off = (bStag < 0.45 ? 0.5 * (r & 1) : bStag < 0.65 ? 0 : hash2(r, bI * 31 + bJ, 616)) * L;
   const seed = (bI * 7919 + bJ * 104729 + r * 31) | 0;
-  // below the nominal bottom (the stepped edge is lower there) the last slab of the row runs on
-  const p = (bOr && la >= bLA ? bLA - 1e-6 : la) + off;
+  const p = la + off;
   let i = Math.floor(p / L), s0 = seamAt(i, seed, L);
   if (p < s0) { i--; s0 = seamAt(i, seed, L); }
   let s1 = seamAt(i + 1, seed, L);
   if (p >= s1) { i++; s0 = s1; s1 = seamAt(i + 1, seed, L); }
   let a0 = s0 - off, a1 = s1 - off;
-  let ja0 = a0 <= 0, ja1 = a1 >= bLA, jb0 = r === 0, jb1 = r === bNR - 1; // block edges: expansion joints
+  let ja0 = a0 <= 0, ja1 = a1 >= bLA; // block edges: expansion joints
   if (ja0) a0 = 0;
   if (ja1) a1 = bLA;
-  // some slabs are cut in two
+  // a sliver at the block's start (and across rows at its far side; down rows the far end runs on) joins its neighbour
+  if (ja0 && !ja1 && a1 < SLIV) { i++; a1 = seamAt(i + 1, seed, L) - off; ja1 = a1 >= bLA; if (ja1) a1 = bLA; }
+  else if (!ja0 && a0 < SLIV) { a0 = 0; ja0 = true; }
+  if (!bOr) {
+    if (ja1 && !ja0 && bLA - a0 < SLIV) { i--; a0 = seamAt(i, seed, L) - off; ja0 = a0 <= 0; if (ja0) a0 = 0; }
+    else if (!ja1 && bLA - a1 < SLIV) { a1 = bLA; ja1 = true; }
+  }
   let sub = 0;
   const hs = hash2(i, seed, 618);
   if (hs < 0.14 && a1 - a0 > 2.4) {
     const mid = (a0 + a1) * 0.5;
     if (la < mid) { a1 = mid; ja1 = false; } else { a0 = mid; ja0 = false; sub = 1; }
-  } else if (hs > 0.88 && bRH > 2.4) {
+  }
+  PI = i; PA0 = a0; PA1 = a1; PJA0 = ja0; PJA1 = ja1; PSUB = sub; PHS = hs; PSEED = seed;
+}
+
+// does the bottom edge (a section of the row below) leave a strip thinner than SLIV under a slab edge at s (block-local
+// y), anywhere in the block-local x range lo..hi?
+function sliverAt(lo, hi, s) {
+  for (let k = 0; k < nK; k++) {
+    if (KL1[k] <= lo || KL0[k] >= hi) continue;
+    const d = KE[k] - s;
+    if (d > 0 && d < SLIV) return true;
+  }
+  return false;
+}
+
+// The slab at block-local (la, lb). The block's bottom edge is stepped: the slab on it runs on until that edge (slab()
+// measures the distance to it). Where the edge sits just below a slab edge, the thin strip under it would read as a
+// sliver, so the slab above runs on instead (decided per slab from the block's KE, the same for every pixel).
+function slabParams(la, lb) {
+  let r = Math.floor(lb / bRH);
+  if (r >= bNR) r = bNR - 1; else if (r < 0) r = 0;
+  const last = bNR - 1, lastS = last * bRH;
+  let runOn = false, laC = la, clip = false;
+  if (bOr) {
+    // rows run down the block: below the nominal bottom the last slab of the row runs on, or an earlier one
+    if (laC >= bLA) laC = bLA - 1e-6;
+    piece(r, bLA - 1e-6);
+    let s = PA0, moved = false;
+    for (let n = 0; n < 6 && s > 0 && sliverAt(r * bRH, r * bRH + bRH, s); n++) { piece(r, s - 1e-4); s = PA0; moved = true; }
+    if (laC >= s) { runOn = true; if (moved) laC = s + 1e-4; }
+  } else if (last > 0 && r >= last - 1) {
+    // rows run across: the last row runs on; where its strip is too thin the slab of the row above runs on over it
+    piece(last - 1, la);
+    if (sliverAt(PA0, PA1, lastS)) { r = last - 1; runOn = true; } else if (r === last) { runOn = true; clip = true; }
+  } else if (r === last) runOn = true;
+  piece(r, laC);
+  let i = PI, a0 = PA0, a1 = PA1, ja0 = PJA0, ja1 = PJA1, sub = PSUB;
+  const hs = PHS, seed = PSEED;
+  let b0 = r * bRH, b1 = b0 + bRH, jb0 = r === 0, jb1 = r === last;
+  // some slabs are cut in two across (not the last row's where that would leave a sliver under the cut)
+  if (sub === 0 && hs > 0.88 && bRH > 2.4) {
     const mid = b0 + bRH * 0.5;
-    if (lb < mid) { b1 = mid; jb1 = false; } else { b0 = mid; jb0 = false; sub = 2; }
+    if (!(!bOr && r === last && runOn && sliverAt(a0, a1, mid))) {
+      if (lb < mid) { b1 = mid; jb1 = false; if (!bOr) runOn = false; } else { b0 = mid; jb0 = false; sub = 2; }
+    }
+  }
+  if (clip && sliverAt(0, bLA, lastS)) {
+    // a slab of the row above that runs on over this row cuts this slab off
+    const c0 = a0, c1 = a1;
+    piece(last - 1, la);
+    for (let u = PA0, n = 0; u > c0 && n < 6; n++) {
+      piece(last - 1, u - 1e-4);
+      if (sliverAt(PA0, PA1, lastS)) { a0 = u; ja0 = false; break; }
+      u = PA0;
+    }
+    piece(last - 1, la);
+    for (let u = PA1, n = 0; u < c1 && n < 6; n++) {
+      piece(last - 1, u + 1e-4);
+      if (sliverAt(PA0, PA1, lastS)) { a1 = u; ja1 = false; break; }
+      u = PA1;
+    }
   }
   const id = (i * 3 + sub) | 0;
   sIa = 1 / (a1 - a0); sIb = 1 / (b1 - b0);
-  // the block's bottom edge is stepped: a slab on it runs on until that edge (slab() measures the distance to it)
-  if (bOr && ja1) { a1 = BIG; ja1 = false; }
-  if (!bOr && jb1) { b1 = BIG; jb1 = false; }
+  if (runOn) {
+    if (bOr) { a1 = BIG; ja1 = false; } else { b1 = BIG; jb1 = false; }
+  }
   sa0 = a0; sa1 = a1; sb0 = b0; sb1 = b1; sJa0 = ja0; sJa1 = ja1; sJb0 = jb0; sJb1 = jb1; sGen = bGen;
   // missing slab or broken corner
   const hm = hash2(id, seed, 621);
@@ -421,6 +496,14 @@ function slabParams(la, lb) {
   // cracked slab (cracks follow a meandering noise ridge)
   sCrack = hash2(id, seed, 630) < 0.18 + 0.4 * bAge;
   sSeedC = hash2(id, seed, 633) * 120;
+}
+
+/** for tests: the slab slab() last drew, in block-local units (a along its rows, b across, `down` when the rows run
+ * down the block; a far end of 1e9 runs on to the stepped bottom edge) and the strip of it above that edge (`strip`,
+ * -1 unless it runs on there) */
+export function slabInfo() {
+  const runs = (bOr ? sa1 : sb1) === BIG;
+  return { a0: sa0, a1: sa1, b0: sb0, b1: sb1, ja0: sJa0, ja1: sJa1, down: bOr, strip: eBot !== BIG && runs ? eBot - by0 - (bOr ? sa0 : sb0) : -1 };
 }
 
 /** concrete at world (wx, wy): G the baked ground materials (interleaved, see materials()), ti the texel; fills SLC */

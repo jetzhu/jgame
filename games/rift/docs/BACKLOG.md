@@ -881,17 +881,21 @@ smoke from damaged structures just off screen. What is left:
   minimap) runs before the first frame.
 - **Terrain chunks cost a little more to build:** stains are now drawn per pixel, so tiles with a stain leave the
   fast path (about +5-15 % per chunk in `shadeRegion`, noisy). Frames are unaffected (chunks are cached).
-- **Concrete slivers:** where a section's bottom edge sits a little higher than its last slab row, a thin strip of
-  slab remains along the joint.
+- ~~**Concrete slivers:** where a section's bottom edge sits a little higher than its last slab row, a thin strip of
+  slab remains along the joint~~ (**fixed 2026-12-28**: `terrain-materials.js` `slabParams` lets the slab above run on
+  over a strip under 0.5 tiles, decided per slab from the block's list of lower-row tops, and slivers at a row's ends
+  join their neighbour; `terrain-slabs.test.js`, `shadeRegion` time unchanged).
 - **Flame licks:** the rising licks are slim teardrops now; at full zoom they still read as separate drops.
 - **Light smoke is uniform:** the wisp trail has no billows; a little shape (two or three lumps riding up it) would
   help.
 
 ## Player colours on units and structures (2026-12-21)
 
-- **Weaker team colour on a few Thornkin structures:** the Bone Pit, Wasp Spire, Brood Nest and Sap Well show the
+- ~~**Weaker team colour on a few Thornkin structures:** the Bone Pit, Wasp Spire, Brood Nest and Sap Well show the
   team colour on 13-16 % of the sprite (`window.__riftArt.coverage()`), the rest 20-50 %. Bone and flesh are their
-  identity; more chitin plates would close the gap.
+  identity; more chitin plates would close the gap~~ (**fixed 2026-12-28**: pointed team-chitin scales (`scales()` in
+  `art-buildings.js`) on the Brood Nest's mound, the Sap Well's flanks, the Wasp Spire's foot and the Bone Pit's rim
+  and rib roots: 21, 21, 20 and 22 %; cached sprites, frame time unchanged).
 - **Lava hides yellow and orange:** on the lava of Cinder Saltire and Basalt Floes (the most lava; every bridge there
   runs between two seams) a yellow or orange unit loses contrast. Units rarely stand on lava, but flyers cross it. The
   Lumen Glider used to read as plain white there (team colour only in thin trims); it now has team-coloured wing

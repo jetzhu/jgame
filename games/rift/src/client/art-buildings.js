@@ -383,6 +383,14 @@ function membrane(T) {
 }
 /** team-coloured chitin for carapace plates (the units wear the same) */
 const chitin = (T, i = 0) => tint(mixc(T, '#8c7e5a', 0.22), i % 2 ? -0.12 : 0);
+/** a ring of pointed team chitin scales round (cx, cy) at angles `as` (radians, sorted back to front here), lying from
+ * radius r0 out to r1 (y squashed by k), half width w, raised h above z0 */
+function scales(b, cx, cy, as, r0, r1, k, w, z0, h, T) {
+  for (const a of [...as].sort((p, q) => Math.sin(p) - Math.sin(q))) {
+    const c = Math.cos(a), sn = Math.sin(a) * k;
+    b.mound(lens(cx + c * r0, cy + sn * r0, cx + c * r1, cy + sn * r1, w, 6, -0.35), h, chitin(T, sn > 0 ? 1 : 0), { z0, top: 0.5, hi: 0.32, lo: 0.6 });
+  }
+}
 /**
  * organic sac: an uneven, veined, matte membrane half sunk into flesh, lit from inside (amber mixed with the team
  * colour), with a flesh lip and tendrils gripping its base. o: {lip (colour), h (height factor), seed, glow}
@@ -532,6 +540,8 @@ const THORN = {
   t_supply(b, W, H, T) {
     creep(b, W, H, 21);
     b.mound(b.blob(0, 0.08, 0.82, 0.76, 0, FLESH_D, 4, { n: 10 }), 0.18, FLESH_D, {});
+    // team chitin scales between the spikes
+    scales(b, 0, 0.08, [0.5, 1.5, 2.6, 3.7, 4.7, 5.8].map((i) => i + 0.02), 0.3, 0.72, 0.92, 0.13, 0.12, 0.1, T);
     for (let i = 0; i < 6; i++) { const a = (i / 6) * TAU; boneSpike(b, Math.cos(a) * 0.72, Math.sin(a) * 0.66 + 0.08, 0.05, 0.08, 0.4, { ax: -Math.cos(a) * 0.15, ay: -Math.sin(a) * 0.15 }); }
     sac(b, -0.28, -0.12, 0.14, 0.33, T, { lip: FLESH_D, seed: 1 });
     sac(b, 0.3, -0.05, 0.14, 0.3, T, { lip: FLESH_D, seed: 2 });
@@ -547,6 +557,8 @@ const THORN = {
     b.glow(0, 0.08, 0.44, 0.42, FLUX, 0.75, true);
     // team chitin plates collaring the back of the funnel
     for (const a of [-2.5, -1.57, -0.64]) b.dome(Math.cos(a) * 0.6, Math.sin(a) * 0.52 + 0.05, 0.26, 0.16, chitin(T), { z0: 0.3, sq: 0.7, hi: 0.3, lo: 0.6 });
+    // and scales down its flanks, leaving the front of the mouth open
+    scales(b, 0, 0.05, [-3.05, -0.09, 2.6, 0.54], 0.42, 0.84, 0.88, 0.11, 0.3, 0.1, T);
     // curved bone fangs ringing the funnel, back ones first
     const fangs = [];
     for (let i = 0; i < 6; i++) fangs.push((i / 6) * TAU + 0.3);
@@ -602,6 +614,13 @@ const THORN = {
     b.mound(b.blob(0, 0.02, 1.35, 1.25, 0, FLESH_D, 17, { n: 12 }), 0.2, FLESH_D, { top: 0.9 });
     b.flat(b.blob(0, 0.08, 0.95, 0.85, 0, 0, 18, { n: 12, jit: 0.08 }), 0.2, '#120c07');
     b.flat(b.blob(0, 0.12, 0.65, 0.55, 0, 0, 19, { n: 12, jit: 0.08 }), 0.2, '#060403');
+    // team chitin: a long lip over the back and front of the pit, and a scale under every rib's root
+    b.mound(lens(-0.7, -0.97, 0.7, -0.97, 0.16, 8), 0.1, chitin(T), { z0: 0.18, top: 0.5, hi: 0.32, lo: 0.6 });
+    b.mound(lens(-0.6, 1.03, 0.6, 1.03, 0.14, 8), 0.08, chitin(T, 1), { z0: 0.18, top: 0.5, hi: 0.32, lo: 0.6 });
+    for (let i = 0; i < 4; i++) for (const s of [-1, 1]) {
+      const y = -0.75 + i * 0.5;
+      b.mound(lens(s * 0.88, y, s * 1.38, y, 0.15, 6, -0.35), 0.1, chitin(T, 1), { z0: 0.16, top: 0.5, hi: 0.32, lo: 0.6 });
+    }
     // huge ribs arching over the pit
     for (let i = 0; i < 4; i++) {
       const y = -0.75 + i * 0.5;
@@ -619,6 +638,8 @@ const THORN = {
     creep(b, W, H, 71);
     b.mound(b.blob(0, 0.2, 1.2, 1.05, 0, FLESH, 20, { n: 12 }), 0.4, FLESH, { gloss: 0.2 });
     fleshDetail(b, 0, 0.2, 1.15, 1.0, 0.4, 20, T);
+    // a collar of team chitin scales round the foot of the tower
+    scales(b, 0.03, 0.2, [-1.57, -2.35, -0.79, -3.1, -0.04, 2.4, 0.74, 1.57], 0.55, 1.1, 0.86, 0.2, 0.36, 0.1, T);
     // a leaning paper-wasp tower: stacked rounded bands narrowing upward, comb cells, a bone tip
     const bands = 6;
     for (let i = 0; i < bands; i++) {
