@@ -419,8 +419,12 @@ function openSkirmish() {
   show('skirmish');
 }
 
+/** a phone-width seat list (style.css puts each seat on one line there): the selects carry short texts ("Normal AI",
+ *  "Lumen"), so the level and the faction still show in a third of the row */
+const narrowRows = () => typeof matchMedia === 'function' && matchMedia('(max-width: 600px)').matches;
 function factionSelect(v) {
-  return `<select data-k="faction">${FACTION_IDS.map((f) => `<option value="${f}" ${v === f ? 'selected' : ''}>${FACTIONS[f].name}</option>`).join('')}<option value="random" ${v === 'random' ? 'selected' : ''}>Random</option></select>`;
+  const short = narrowRows();
+  return `<select data-k="faction" title="Faction">${FACTION_IDS.map((f) => `<option value="${f}" ${v === f ? 'selected' : ''}>${short ? FACTIONS[f].name.split(' ')[0] : FACTIONS[f].name}</option>`).join('')}<option value="random" ${v === 'random' ? 'selected' : ''}>Random</option></select>`;
 }
 /** team choice for a game of `seats` seats: Teams 1-4, or one team per seat on bigger maps (4v4, 2v2v2v2, eight alone) */
 function teamSelect(v, seats) {
@@ -429,7 +433,8 @@ function teamSelect(v, seats) {
 }
 /** who sits in a seat, in one dropdown (one row stays short on phones): [Open,] Computer by level, Closed */
 function whoSelect(cur, withOpen) {
-  const opts = [...(withOpen ? [['open', 'Open']] : []), ...AI_LEVELS.map(([v, l]) => [`ai:${v}`, `Computer (${l})`]), ['closed', 'Closed']];
+  const short = narrowRows();
+  const opts = [...(withOpen ? [['open', 'Open']] : []), ...AI_LEVELS.map(([v, l]) => [`ai:${v}`, short ? `${l} AI` : `Computer (${l})`]), ['closed', 'Closed']];
   return `<select data-k="kind" title="Seat">${opts.map(([v, l]) => `<option value="${v}" ${cur === v ? 'selected' : ''}>${l}</option>`).join('')}</select>`;
 }
 
@@ -594,10 +599,18 @@ function openMenu() {
   const snd = $('menuSound');
   snd.textContent = isMuted() ? '🔇 Sound off' : '🔊 Sound on';
   snd.onclick = () => { setMuted(!isMuted()); if (!isMuted()) unlockAudio(); openMenu(); };
-  // Range rings (All, Selection only, Off) and sight rings, saved in rift.rings.v1 (DESIGN.md 4, Range rings)
+  // Range rings (All, Selection only, Off), sight rings and (Deep Tier) detection rings, saved in rift.rings.v1
+  // (DESIGN.md 4, Range rings)
   const rp = S.ui ? S.ui.ringPrefs : null;
   $('ringRow').hidden = !rp;
   $('sightRow').hidden = !rp;
+  $('detectRow').hidden = !rp || sess.game.tech !== 'deep' || sess.seat < 0;
+  for (const b of document.querySelectorAll('#detectRow button')) {
+    const on = !!rp && rp.detect === (b.dataset.detect === 'on');
+    b.classList.toggle('on', on);
+    b.setAttribute('aria-pressed', String(on));
+    b.onclick = () => { if (S.ui) S.ui.setRingPrefs({ detect: b.dataset.detect === 'on' }); openMenu(); };
+  }
   for (const b of document.querySelectorAll('#ringRow button')) {
     const on = !!rp && rp.rings === b.dataset.rings;
     b.classList.toggle('on', on);

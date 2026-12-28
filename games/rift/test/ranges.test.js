@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  unionArcs, ringTiles, MIN_RING, drawRings, sightTiles, isArmedStructure, loadRingPrefs, saveRingPrefs, ringLayers,
+  unionArcs, ringTiles, MIN_RING, drawRings, sightTiles, detectTiles, settleHover, isArmedStructure, loadRingPrefs, saveRingPrefs, ringLayers,
   RING_KEY, knownTowers, towerReaching, sightCentre,
 } from '../src/client/ranges.js';
 import { Vision } from '../src/client/vision.js';
@@ -176,23 +176,27 @@ test('armed structures: the towers of every faction, nothing else', () => {
 });
 
 test('ring settings: defaults, bad stored data, a round trip, and what each setting draws', () => {
-  assert.deepEqual(loadRingPrefs(null), { rings: 'all', sight: true });
+  assert.deepEqual(loadRingPrefs(null), { rings: 'all', sight: true, detect: true });
   const store = (v) => ({ v, getItem(k) { return k === RING_KEY ? this.v : null; }, setItem(k, x) { assert.equal(k, RING_KEY); this.v = x; } });
-  assert.deepEqual(loadRingPrefs(store('{bad json')), { rings: 'all', sight: true });
-  assert.deepEqual(loadRingPrefs(store('[1,2]')), { rings: 'all', sight: true });
-  assert.deepEqual(loadRingPrefs(store(JSON.stringify({ rings: 'some', sight: 'yes' }))), { rings: 'all', sight: true });
+  assert.deepEqual(loadRingPrefs(store('{bad json')), { rings: 'all', sight: true, detect: true });
+  assert.deepEqual(loadRingPrefs(store('[1,2]')), { rings: 'all', sight: true, detect: true });
+  assert.deepEqual(loadRingPrefs(store(JSON.stringify({ rings: 'some', sight: 'yes', detect: 1 }))), { rings: 'all', sight: true, detect: true });
+  // settings saved before the detection switch existed keep theirs and get it on
+  assert.deepEqual(loadRingPrefs(store(JSON.stringify({ rings: 'sel', sight: false }))), { rings: 'sel', sight: false, detect: true });
   const st = store(null);
-  assert.deepEqual(saveRingPrefs(st, { rings: 'sel', sight: false, junk: 1 }), { rings: 'sel', sight: false });
-  assert.deepEqual(loadRingPrefs(st), { rings: 'sel', sight: false });
+  assert.deepEqual(saveRingPrefs(st, { rings: 'sel', sight: false, detect: false, junk: 1 }), { rings: 'sel', sight: false, detect: false });
+  assert.deepEqual(loadRingPrefs(st), { rings: 'sel', sight: false, detect: false });
   assert.doesNotThrow(() => saveRingPrefs({ setItem() { throw new Error('quota'); } }, { rings: 'off', sight: true }));
   const all = ringLayers({ rings: 'all', sight: true });
-  assert.deepEqual(all, { sel: true, hover: true, alt: true, threat: true, cover: true, ghost: true, sight: true });
+  assert.deepEqual(all, { sel: true, hover: true, alt: true, threat: true, cover: true, ghost: true, sight: true, detect: true });
   assert.deepEqual(ringLayers(), all, 'the default is All with sight rings');
   const sel = ringLayers({ rings: 'sel', sight: true });
-  assert.deepEqual(sel, { sel: true, hover: false, alt: false, threat: false, cover: true, ghost: true, sight: true });
+  assert.deepEqual(sel, { sel: true, hover: false, alt: false, threat: false, cover: true, ghost: true, sight: true, detect: true });
   const off = ringLayers({ rings: 'off', sight: false });
-  assert.deepEqual(off, { sel: false, hover: false, alt: false, threat: false, cover: false, ghost: true, sight: false }, 'Off keeps only the placed tower\'s own ring');
+  assert.deepEqual(off, { sel: false, hover: false, alt: false, threat: false, cover: false, ghost: true, sight: false, detect: false }, 'Off keeps only the placed tower\'s own ring');
   assert.equal(ringLayers({ rings: 'off', sight: true }).sight, true, 'sight rings have their own switch');
+  assert.equal(ringLayers({ rings: 'all', sight: true, detect: false }).detect, false, 'detection rings have their own switch');
+  assert.equal(ringLayers({ rings: 'sel', sight: false }).detect, true, 'detection rings default to on');
 });
 
 test('known towers: own and allied always, enemy ones only seen now or remembered where they were last seen', () => {
@@ -252,4 +256,43 @@ test('ringTiles and sightTiles take a type id or an entity, and an entity\'s res
   assert.equal(ringTiles(longer), ringTiles('f_rifle') + 0.5);
   assert.equal(sightTiles(longer), sightTiles({ t: 'f_rifle', T: { ...T, sight: T.sight + 1 } }));
   assert.ok(sightTiles(longer) > sightTiles('f_rifle'));
+});
+
+test('detection rings (H1): finished towers 9, main buildings 8, the casters\' aura 8, measured like the sight ring; nothing in Classic', () => {
+  const edge = (r) => Math.sqrt(r * r + r);
+  for (const t of ['f_turret', 't_spine', 'l_obelisk']) {
+    assert.equal(detectTiles({ t, done: true }, 'deep'), edge(9), t);
+    assert.equal(detectTiles({ t, done: false }, 'deep'), 0, `${t} being built detects by contact only`);
+  }
+  for (const t of ['f_hub', 't_hub', 'l_hub']) assert.equal(detectTiles({ t, done: true }, 'deep'), edge(8), t);
+  for (const t of ['f_fitter', 't_grafter', 'l_cantor']) assert.equal(detectTiles({ t, done: true }, 'deep'), edge(8), t);
+  // contact only (3 tiles): no ring
+  for (const t of ['f_rifle', 'f_worker', 'f_barracks', 'f_walker']) assert.equal(detectTiles({ t, done: true }, 'deep'), 0, t);
+  // Classic games: nothing lies low, so nothing is drawn
+  for (const t of ['f_turret', 'f_hub', 'f_fitter']) assert.equal(detectTiles({ t, done: true }, 'classic'), 0, t);
+  assert.equal(detectTiles(null, 'deep'), 0);
+  assert.equal(detectTiles({ t: 'nope' }, 'deep'), 0);
+  // the ring is the edge of veil.js detectedBy's circle: a unit on a tile whose centre offset passes r² + r is inside
+  const r = 9, R = detectTiles({ t: 'f_turret', done: true }, 'deep');
+  for (let dx = 0; dx <= 10; dx++) for (let dy = 0; dy <= 10; dy++) assert.equal(dx * dx + dy * dy <= r * r + r, Math.hypot(dx, dy) <= R, `${dx},${dy}`);
+});
+
+test('hover ring settles: the first entity at once, no switching while the ids alternate, a switch after 100 ms, 0 clears', () => {
+  const st = { shown: 0, cand: 0, since: 0 };
+  assert.equal(settleHover(st, 0, 0), 0);
+  assert.equal(settleHover(st, 7, 10), 7, 'nothing ringed: shows at once');
+  // sweeping across a packed army: a new id every frame never takes over
+  for (let t = 26, k = 0; t < 400; t += 16, k++) assert.equal(settleHover(st, k % 2 ? 8 : 9, t), 7, `frame at ${t}`);
+  // back over the ringed one, then resting on another for 100 ms
+  assert.equal(settleHover(st, 7, 410), 7);
+  assert.equal(settleHover(st, 8, 420), 7);
+  assert.equal(settleHover(st, 8, 500), 7, 'not yet: 80 ms');
+  assert.equal(settleHover(st, 8, 520), 8, 'after 100 ms on it');
+  assert.equal(settleHover(st, 8, 536), 8);
+  // leaving everything clears at once, and the next entity shows at once again
+  assert.equal(settleHover(st, 0, 540), 0);
+  assert.equal(settleHover(st, 9, 556), 9);
+  // a custom delay
+  assert.equal(settleHover(st, 4, 560, 30), 9);
+  assert.equal(settleHover(st, 4, 590, 30), 4);
 });

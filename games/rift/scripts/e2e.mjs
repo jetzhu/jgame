@@ -839,6 +839,9 @@ await step('8-player skirmish at phone width: 8 rows, teams 1-8, colours cycle p
     for (let i = 3; i <= 8; i++) await js(`(() => { const s = document.querySelector('#skPlayers .prow:nth-child(${i}) select[data-k=kind]'); s.value = 'ai:normal'; s.dispatchEvent(new Event('change')); })()`);
     const info = await js(`(() => { const R = window.__rift; return { teams: document.querySelectorAll('#skPlayers .prow:nth-child(8) select[data-k=team] option').length, team8: Number(document.querySelector('#skPlayers .prow:nth-child(8) select[data-k=team]').value), colors: new Set(R.SK.rows.map((r) => r.color)).size, start: getComputedStyle(document.querySelector('#skirmish .card > .row:last-child')).position }; })()`);
     if (info.teams !== 8 || info.team8 !== 7 || info.colors !== 8) throw new Error(JSON.stringify(info));
+    // one line per seat at phone width (BACKLOG "Skirmish rows on phones"): about 56 px, not two lines of 110
+    const hs = await js(`[...document.querySelectorAll('#skPlayers .prow')].map((r) => Math.round(r.getBoundingClientRect().height))`);
+    if (hs.some((h) => h > 64)) throw new Error(`seat rows wrap: ${hs.join(', ')} px`);
     await shot('skirmish-8-phone');
     await click('#skStart');
     await waitFor('window.__rift.S.session && window.__rift.S.session.game.tick > 100', 30000, 'game ticks');
@@ -3992,6 +3995,20 @@ await step('about page renders the unit reference', async () => {
   // Chapter 2's kit-only objective is no structure a player builds: not in the reference
   if (await js('document.getElementById("ref").textContent.includes("Sink Governor")')) throw new Error('the Sink Governor is listed');
   await shot('about');
+});
+await step('about page on a 390 px phone: no sideways scroll (the reference tables fit or scroll inside their box)', async () => {
+  await chrome.send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 2, mobile: true });
+  try {
+    await open('about.html');
+    await waitFor('document.querySelectorAll("#ref table").length === 9', 5000, 'reference tables');
+    // a mobile page wider than its content widens the layout viewport (innerWidth follows), so compare with 390
+    const w = await js(`({ sw: document.documentElement.scrollWidth, tables: [...document.querySelectorAll('#ref table')].map((t) => Math.round(t.getBoundingClientRect().width)), empty: [...document.querySelectorAll('#ref tr')].filter((r) => r.cells[0].tagName === 'TD' && !r.cells[0].innerHTML).length })`);
+    if (w.sw > 390) throw new Error(`the page is ${w.sw} px wide at 390: tables ${w.tables.join(', ')}`);
+    if (w.empty) throw new Error(`${w.empty} reference rows with an empty icon cell`);
+    await shot('about-phone');
+  } finally {
+    await chrome.send('Emulation.clearDeviceMetricsOverride');
+  }
 });
 await step('no console errors', async () => {
   const errs = chrome.errors.filter((e) => !/favicon/.test(e));

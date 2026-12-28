@@ -604,6 +604,14 @@ html.touchui[data-layout^="phone"] :is(#briefing, #debrief) .card > .row:last-ch
   /* skirmish and lobby on phones: up to 8 seat rows, so less padding around them */
   :is(#skirmish, #lobby) .card { padding: 18px 14px; }
   :is(#skirmish, #lobby) .prow { padding: 6px 8px; gap: 6px; }
+  /* one line per seat (swatch, who, faction, team): the selects share the row and shrink, a name is cut with an
+     ellipsis; only the Deep Tier "Easy plays Classic" note takes a line of its own (main.js gives the selects short
+     option texts at this width) */
+  :is(#skirmish, #lobby) .prow > :is(select, span) { flex: 10 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  :is(#skirmish, #lobby) .prow > select[data-k=kind], :is(#skirmish, #lobby) .prow > span.you, :is(#skirmish, #lobby) .prow > span.dim { flex-grow: 12; }
+  :is(#skirmish, #lobby) .prow > select { font-size: .85rem; padding: 4px 0 4px 5px; }
+  :is(#skirmish, #lobby) .prow > span.swatch { flex: none; margin-right: 0; }
+  :is(#skirmish, #lobby) .prow > span.easynote { flex: 1 0 calc(100% - 28px); margin-left: 28px; }
   html.touchui[data-layout^="phone"] :is(#skirmish, #lobby) .card > .row:last-child { bottom: -18px; margin: 0 -14px -18px; padding: 10px 14px 12px; }
 }
 
@@ -766,10 +774,10 @@ html.touchui[data-layout^="phone"] #tutPanel.touch:not(.open):has(#tutControl[hi
 /* the tablet lane stack is centred, min(560px, 100vw - 760px) wide: the objective at the top right stays clear of it */
 html.touchui:not([data-layout^="phone"]) #objective { max-width: min(360px, calc(50vw - min(280px, 50vw - 380px) - 20px - var(--sar))); }
 #ctlRow .seg { flex-wrap: wrap; justify-content: flex-end; }
-/* the ring settings (Range rings: All, Selection, Off; Sight rings: On, Off) */
+/* the ring settings (Range rings: All, Selection, Off; Sight rings: On, Off; Detection rings: On, Off, Deep Tier) */
 .setrow[hidden] { display: none; }
-#ringRow .seg, #sightRow .seg { flex-wrap: wrap; justify-content: flex-end; }
-#ringRow .seg button, #sightRow .seg button { min-width: 56px; padding: 4px 10px; }
+#ringRow .seg, #sightRow .seg, #detectRow .seg { flex-wrap: wrap; justify-content: flex-end; }
+#ringRow .seg button, #sightRow .seg button, #detectRow .seg button { min-width: 56px; padding: 4px 10px; }
 /* the pause menu on a landscape phone: two columns (play on the left, controls and leaving on the right), so
    Surrender and Quit stay on a 390 px high screen; it still scrolls on smaller ones */
 html.touchui[data-layout="phoneL"] #menu { padding-top: calc(8px + var(--sat)); padding-bottom: calc(8px + var(--sab)); }
@@ -784,6 +792,8 @@ html.touchui[data-layout="phoneL"] #menuQuit { grid-column: 2; margin: 0; }
 /* the ring settings side by side under both columns (row 6: after Sound and its hint, and after Quit) */
 html.touchui[data-layout="phoneL"] #ringRow { grid-column: 1; grid-row: 6; margin: 0; }
 html.touchui[data-layout="phoneL"] #sightRow { grid-column: 2; grid-row: 6; margin: 0; }
+/* Detection rings (Deep Tier games only): the dense flow puts it in the free cell beside the Tech line */
+html.touchui[data-layout="phoneL"] #detectRow { margin: 0; }
 html.touchui[data-layout="phoneL"] #ctlRow > span { display: none; }
 /* Patrol and Guard (docs/AUTOMATION.md 2.6): the status line of a unit card, the glyphs of the selection panel */
 .stat.auto { color: #bfe3ff; }

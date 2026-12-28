@@ -960,7 +960,8 @@ and drops dead sockets. Watchers see the whole map (the spectator view); see `BA
   fog. Further rings, each from the same union and arc cache (arcs recomputed when an outline's members change, else
   at most every 120 ms):
   - **Hover:** the armed entity under the mouse (own, allied or enemy, unit or structure) shows its ring, a little
-    lighter than a selected one. An enemy structure remembered in the fog (the last-seen ghost, `vision.memory`) shows
+    lighter than a selected one; it settles (`settleHover`): with a ring showing, another entity takes it over only
+    after 100 ms under the cursor, so a sweep across a packed army does not flicker. An enemy structure remembered in the fog (the last-seen ghost, `vision.memory`) shows
     its ring where it was last seen. Touch has no hover: the info or hold card held open on an entity shows its ring
     (only visible entities open a card, so a remembered tower's ring is seen on touch through the Rings toggle).
   - **All towers:** holding **Alt** (the key's default is prevented, so a lone Alt does not move the focus to the
@@ -979,10 +980,15 @@ and drops dead sockets. Watchers see the whole map (the spectator view); see `BA
     them, at the edge of the vision circle (`vision.js` reveals tiles with dx² + dy² ≤ r² + r; a structure being
     built sees 4 tiles). None for a selection of more than 64 (`SIGHT_MAX`). Solid rather than dotted: round-capped
     dots took several times the raster time on the software host.
+  - **Detection** (Deep Tier only, `detectTiles`): how far the player's own selected finished towers (9 tiles), main
+    buildings (8) and support casters (their aura, 8) reveal enemies lying low (`veil.js` `detectedBy`); with Alt or
+    the Rings toggle, every one of them. One faint dashed lilac outline (the union) under the weapon rings, centred
+    like the sight ring (the detector's tile centre, radius √(r² + r), the same circle as `detectedBy`). Not for a
+    spectator, not with Range rings Off.
   - **Settings** (pause menu, `rift.rings.v1`, `loadRingPrefs` / `ringLayers`): Range rings **All** (selection,
     hover, Alt, placement; the default), **Selection** (the selection and the placed tower with its own towers'
     coverage), **Off** (only a placed tower's own ring); Sight rings **On** (default) / **Off**, independent of the
-    first.
+    first; Detection rings **On** (default) / **Off**, shown in Deep Tier games only.
   Cost, measured on `game8` with 200 towers added round the middle (software raster, a loaded machine): building
   the ring groups takes 0.15-0.35 ms a frame with Alt held (about 100 rings, 150 arcs in view) and about 0.15 ms for
   a 60-unit selection's sight ring. Stroking that many long outlines costs raster time on top (roughly a quarter

@@ -23,7 +23,7 @@ import { createCoach, loadTouchPrefs, saveTouchPrefs } from './coach.js';
 import { laneMode } from './lane.js';
 import { createWallCheck } from './wallin.js';
 import { salvageWords, armorName, MODE_SLOT } from './card.js';
-import { loadRingPrefs, saveRingPrefs, ringLayers, knownTowers, towerReaching } from './ranges.js';
+import { loadRingPrefs, saveRingPrefs, ringLayers, knownTowers, towerReaching, settleHover } from './ranges.js';
 import { autoOrder } from './routes.js';
 import { govMessage, govBuiltText, govResearchText, govThrottle, loadAutoPrefs, saveAutoPrefs, prefCommands } from './govview.js';
 import { patrolPoint } from './picking.js';
@@ -121,6 +121,7 @@ export class GameUI {
     this.mode = null;
     this.sub = null;
     this.hover = 0;
+    this.hoverRing = { shown: 0, cand: 0, since: 0 }; // ranges.js settleHover: whose hover ring shows
     this.box = null;
     this.mouse = { x: -1, y: -1, in: false };
     this.keys = new Set();
@@ -1462,7 +1463,7 @@ export class GameUI {
     // no map point: a phone's one-lane strip leaves a message with a point to the Alert dot (gameplay review H1 1)
     this.hud.message(`Tip: ${tipText(e.t)}`, 'info', 6500);
   }
-  /** the menu's ring settings ({ rings: 'all' | 'sel' | 'off', sight }), saved in rift.rings.v1 */
+  /** the menu's ring settings ({ rings: 'all' | 'sel' | 'off', sight, detect }), saved in rift.rings.v1 */
   setRingPrefs(p) {
     this.ringPrefs = saveRingPrefs(storage(), { ...this.ringPrefs, ...p });
     this.rings = ringLayers(this.ringPrefs);
@@ -1988,7 +1989,10 @@ export class GameUI {
     // range rings: the hovered entity (or the one on the open touch info card), the Alt view, known enemy towers
     // while placing (the ghost turns orange inside one's reach)
     const R = this.rings;
-    const peek = (mouseLive && this.hover) || (this.hud.inspectId && this.hud.inspectEl && !this.hud.inspectEl.hidden ? this.hud.inspectId : 0);
+    // the hover ring settles (100 ms on a new entity) so it does not flicker across a packed army; this.hover itself
+    // (health bars, the cursor) stays immediate
+    const ringHover = settleHover(this.hoverRing, mouseLive ? this.hover : 0, now);
+    const peek = (mouseLive && ringHover) || (this.hud.inspectId && this.hud.inspectEl && !this.hud.inspectEl.hidden ? this.hud.inspectId : 0);
     const altRings = R.alt && (this.keys.has('Alt') || this.ringsAll);
     const towers = altRings || (ghost && R.threat && !this.spectator) ? this.knownTowers(now) : null;
     if (ghost && ghost.ok && R.threat && towers) {

@@ -9,7 +9,7 @@
 // the rail's ⋯ popover on short screens.
 import { TYPES, UPGRADES, UP_KEYS, ABILITIES, STATUSES, MAX_SUPPLY } from '../sim/data.js';
 import { TILE, TPS } from '../sim/math.js';
-import { pulseDots, armorOf } from '../sim/game.js';
+import { pulseDots, armorOf, rosterBlock } from '../sim/game.js';
 import { isSettled } from '../sim/abilities.js';
 import { iconURL, actionIconURL } from './render.js';
 import { cardSlots, armorName, salvagePlan, salvageWords, traitsOf } from './card.js';
@@ -26,11 +26,36 @@ import { seenBy, veilLine, detectLine, SHIMMER_TEXT, SHIMMER_MORE } from './veil
 import { activeShell } from '../campaign/shell.js';
 
 /** a type's description in this game: a pinnacle's limit is 1 in games of 5 or more players (M7 review: the text
- *  said 2 there too) */
-export const descFor = (game, t) => {
-  const d = DESC[t] || '';
-  return TYPES[t] && TYPES[t].limit && game && game.players.length >= 5 ? d.replace('(2 at most)', '(1 at most)') : d;
+ *  said 2 there too). For a seat with a Chapter 2 roster (`players[s].roster`) the "(in Deep Tier also ...)" promise
+ *  gives way to what this battle allows: the Deep Tier units the structure trains or unlocks and the research it
+ *  holds or unlocks, split by `rosterBlock`. A seat without a roster (skirmish, online, Chapter 1) reads the text
+ *  as written. */
+export const descFor = (game, t, seat = -1) => {
+  let d = DESC[t] || '';
+  if (TYPES[t] && TYPES[t].limit && game && game.players.length >= 5) d = d.replace('(2 at most)', '(1 at most)');
+  const { yes, no } = rosterSplit(game, seat, t);
+  if (!yes.length && !no.length) return d;
+  d = d.replace(/ \(in Deep Tier also [^)]*\)/g, '');
+  if (yes.length) d += ` In this battle also: ${yes.join(', ')}.`;
+  if (no.length) d += ` Not in this battle: ${no.join(', ')}.`;
+  return d;
 };
+/** the Deep Tier units structure `t` trains or unlocks and the research it holds or unlocks, as plural names, split
+ *  into those the seat's roster allows and those it locks; both empty without a roster or outside Deep Tier. Research
+ *  another structure holds counts only for a tier-3 structure (the Crane Hall unlocks Fast Fuses at the Armory). */
+export function rosterSplit(game, seat, t) {
+  const yes = [], no = [];
+  const T = TYPES[t];
+  const pl = game && seat >= 0 ? game.players[seat] : null;
+  if (!T || T.kind !== 'building' || !pl || !pl.roster || game.tech !== 'deep') return { yes, no };
+  const units = new Set((T.trains || []).filter((u) => TYPES[u].deep));
+  for (const [id, U] of Object.entries(TYPES)) if (U.deep && U.kind !== 'building' && U.trainable !== false && U.faction === T.faction && U.req.includes(t)) units.add(id);
+  for (const id of units) (rosterBlock(game, seat, id) ? no : yes).push(TYPES[id].limit ? `the ${TYPES[id].name}` : `${TYPES[id].name}s`);
+  for (const U of Object.values(UPGRADES)) {
+    if (U.deep && U.faction === T.faction && (U.at === t || (T.deep && U.req.includes(t)))) (rosterBlock(game, seat, U.id) ? no : yes).push(U.name);
+  }
+  return { yes, no };
+}
 export const DESC = {
   f_worker: 'Gathers ore and flux, builds and repairs structures and machines. Stays on site while building.',
   f_rifle: 'Cheap ranged infantry. Hits ground and air.',
@@ -184,7 +209,7 @@ export function entityCardHTML(e, game, seat, { queue = false, portrait = 96 } =
   const owner = e.owner >= 0 ? game.players[e.owner] : null;
   const color = owner ? owner.color : '#cccccc';
   let html = `<div class="single"><img class="portrait" src="${iconURL(e.t, color, portrait)}" alt=""><div class="info">`;
-  html += `<div class="name"${DESC[e.t] ? ` title="${esc(descFor(game, e.t))}"` : ''}>${T.name}${owner ? ` <small style="color:${color}">${esc(owner.name)}</small>` : ''}</div>`;
+  html += `<div class="name"${DESC[e.t] ? ` title="${esc(descFor(game, e.t, e.owner >= 0 ? e.owner : seat))}"` : ''}>${T.name}${owner ? ` <small style="color:${color}">${esc(owner.name)}</small>` : ''}</div>`;
   // a Chapter 2 goal entity says whether it is the viewer's guard or target (theirs or ours; C0+C1 review)
   const role = goalRoleOf(game, e, seat);
   if (role) html += `<div class="stat goalrole">${esc(role)}</div>`;
@@ -247,7 +272,7 @@ export function entityCardHTML(e, game, seat, { queue = false, portrait = 96 } =
     // with trait lines the selection panel leaves the description out (M7 review: a Gloriole's trait and Covering
     // Light lines pushed it half out of the 147 px panel at 1024-1400 px wide); it stays the name's tooltip, and the
     // info / hold card (queue false) keeps it
-    if ((T.desc || DESC[e.t]) && !tight && !(queue && traits.length)) html += `<div class="desc${traits.length ? ' one' : ''}">${descFor(game, e.t)}</div>`;
+    if ((T.desc || DESC[e.t]) && !tight && !(queue && traits.length)) html += `<div class="desc${traits.length ? ' one' : ''}">${descFor(game, e.t, e.owner >= 0 ? e.owner : seat)}</div>`;
   }
   html += `</div></div>`;
   return html;
@@ -528,8 +553,9 @@ export class Hud {
       ctx.imageSmoothingEnabled = true;
       ctx.drawImage(vis.canvas, ox, oy, m.w * k, m.h * k);
     }
-    // Base Autonomy (docs/AUTOMATION.md 5.7): a pip in the state colour on each governed hub of the side and its allies,
-    // so a stalled base shows without selecting it (the hubs are few: pl.govs)
+    // Base Autonomy (docs/AUTOMATION.md 5.7): a ring in the state colour on each governed hub of the side and its
+    // allies, so a stalled base shows without selecting it (the hubs are few: pl.govs). A ring with a dark centre, not
+    // a filled dot: green, amber and red dots read as team colours next to the unit and structure marks (A2 review)
     for (const p of game.players) {
       if (!p.govs || !(view.showAll || p.seat === view.seat || (view.allies && view.allies.has(p.seat)))) continue;
       for (const id of p.govs) {
@@ -538,9 +564,10 @@ export class Hud {
         if (!st) continue;
         const px = ox + (b.x / TILE) * k, py = oy + (b.y / TILE) * k - Math.max(4, 2.2 * k);
         ctx.fillStyle = '#05080c';
-        ctx.beginPath(); ctx.arc(px, py, 3.6, 0, Math.PI * 2); ctx.fill();
-        ctx.fillStyle = STATE_COLOR[st];
-        ctx.beginPath(); ctx.arc(px, py, 2.4, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.arc(px, py, 4.2, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = STATE_COLOR[st];
+        ctx.lineWidth = 1.6;
+        ctx.beginPath(); ctx.arc(px, py, 2.7, 0, Math.PI * 2); ctx.stroke();
       }
     }
     // a Chapter 2 battle's goal (goal.js, docs/CHAPTER2.md 7.1), told apart by shape, in white on a dark rim (no team
@@ -1396,7 +1423,7 @@ export class Hud {
       html += `</div>`;
     }
     if (s.ab && s.energy) html += `<div class="cost"><span class="en">${s.energy} energy</span></div>`;
-    if (s.type && DESC[s.type]) html += `<div>${descFor(this.ui && this.ui.game, s.type)}</div>`;
+    if (s.type && DESC[s.type]) html += `<div>${descFor(this.ui && this.ui.game, s.type, this.ui ? this.ui.seat : -1)}</div>`;
     if (s.tipx) html += `<div>${s.tipx}</div>`;
     if (s.why) html += `<div class="why">${s.why}</div>`;
     if (s.type && s.name.startsWith('Train')) html += `<div class="dim">${touch ? 'With Queue on, a tap queues 5' : 'Shift+click: queue 5'}</div>`;

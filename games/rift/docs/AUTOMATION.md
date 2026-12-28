@@ -366,6 +366,9 @@ Why this set:
   Towers, main buildings, Fitters, Grafters and Cantors reveal it". A right click or a tap on a shimmer with units
   selected attack-moves them to that point (the hidden unit's id is never sent), so they fire as soon as contact or the
   hidden units' shots reveal them. A newly revealed enemy gets a dashed ring for 2 s, also one that came out by moving.
+  Detection reach is drawn, not only told: a faint dashed lilac ring (`ranges.js` `detectTiles`, `render.js`
+  `rangeRings`) round your own selected towers, main buildings and casters, or all of them with Alt or the Rings
+  toggle; the pause menu's Detection rings switch (Deep Tier games only) turns it off.
   Your own hidden units draw at 50 % alpha with a small mark, and the first time it happens a tip explains it ("Your
   Riflemen on Hold are lying low: hidden until they move, fire, cast or are hit"; on every layout, a phone's strip
   included). The same reveal phrase is on the card, the Hold tooltip (which names the selection's own types) and How
@@ -547,8 +550,9 @@ puts the cost first so a phone's two-line strip never cuts it off (A3 review): "
 Engineers, 2 Flux Pumps, a Barracks, a Gun Turret, a 12-supply garrison, maybe 3 Habitats; adopted 4 workers".
 
 **On the map and minimap:** a small cached badge with the level pips on governed hubs, coloured by state (working,
-waiting, paused, under attack), and the same coloured pip on the minimap, so a stalled base is visible without
-selecting it, on phones too. A faint ring of the base area while the hub is selected (owner and allies only); a cog
+waiting, paused, under attack), and a ring in the same colour on the minimap (a ring with a dark centre, not a
+filled dot, so a state colour is not read as a team colour), so a stalled base is visible without selecting it, on
+phones too. A faint ring of the base area while the hub is selected (owner and allies only); a cog
 pip beside the health bar of base units, with the tooltip "Belongs to the East base. Order it to take it over."
 
 **Alerts never spam:**

@@ -599,3 +599,23 @@ test('the info card: a Rotted unit or structure shows the armour a hit meets now
   th.mendUntil = g.tick + AURA_LIFE; th.mendAmt = 1; th.searUntil = g.tick + sec(10);
   assert.deepEqual(statusList(th, g), [['Seared', 10]]);
 });
+
+test('descFor: a Chapter 2 roster turns the "(in Deep Tier also ...)" promise into what the battle allows (BACKLOG)', async () => {
+  const { descFor, DESC } = await import('../src/client/hud.js');
+  const seat = (roster) => ({ faction: 'forge', roster });
+  const g = { tech: 'deep', players: [seat(null), seat(['f_fitter']), seat(['f_outrig', 'f_barrels'])] };
+  // no roster (skirmish, online, Chapter 1) and a Classic game: the text as written
+  for (const t of ['f_foundry', 'f_barracks', 'f_armory', 'f_crane', 'f_turret']) {
+    assert.equal(descFor(g, t, 0), DESC[t]);
+    assert.equal(descFor(g, t), DESC[t]);
+    assert.equal(descFor({ ...g, tech: 'classic' }, t, 1), DESC[t]);
+  }
+  assert.equal(descFor(g, 'f_foundry', 1), 'Builds Walkers. Not in this battle: Jackrigs, Breakers.');
+  assert.equal(descFor(g, 'f_foundry', 2), 'Builds Walkers. In this battle also: Jackrigs. Not in this battle: Breakers.');
+  assert.equal(descFor(g, 'f_barracks', 1), 'Trains Riflemen and Grenadiers. In this battle also: Fitters.');
+  assert.equal(descFor(g, 'f_armory', 2), 'Researches weapon and armor upgrades. Unlocks Grenadiers. In this battle also: Jackrigs, Long Barrels. Not in this battle: Fitters, Afterburners, Quick Anchors, Fast Fuses.');
+  assert.equal(descFor(g, 'f_crane', 1), `${DESC.f_crane} Not in this battle: the Dockbarge, Breakers, Fast Fuses.`);
+  // a structure with nothing of Deep Tier to name, and a unit, keep their text
+  assert.equal(descFor(g, 'f_turret', 1), DESC.f_turret);
+  assert.equal(descFor(g, 'f_outrig', 1), DESC.f_outrig);
+});

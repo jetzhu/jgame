@@ -72,7 +72,7 @@ Open points from M0-M7, H1 and A1-A4:
   Chapter 2 screen, and **Chapter 2 as a lazy chunk** (esbuild `splitting`; a Chapter 1 player downloads 327 KB gzip
   instead of 356 KB, Chapter 2's chunk is 80 KB on demand). ~~the Governor's art review against the `crown` map~~
   (**done in C5**: the `crown` map's basalt and gold-rimmed ledges read under it; it gained violet sight-glasses at
-  its trunk ends, `npm run shots governor@crown crown crown-far`). Still open: the Foundry's description still promises Jackrigs and Breakers in a battle whose roster locks them; the
+  its trunk ends, `npm run shots governor@crown crown crown-far`). Still open: ~~the Foundry's description still promises Jackrigs and Breakers in a battle whose roster locks them~~ (**fixed 2026-12-28**: `hud.js` `descFor(game, t, seat)` drops the "(in Deep Tier also ...)" promise for a seat with a roster and says "In this battle also: ..." and "Not in this battle: ..." for the Deep Tier units and research a structure trains, unlocks or holds; Barracks, Armory and the tier-3 halls too; no roster, no change); the
   Proving's Brace cast is only a drill (Spitters do not blast; the C4 vertical-slice review found it clear, no change);
   ~~on a phone held upright Penn's step-3 warning in Kettle Yard hides behind the "turn your phone sideways" tip (older
   than C3)~~ (**checked 2026-12-28, does not reproduce**: headless Chrome at 390x844 and 360x740 through the Proving
@@ -256,10 +256,13 @@ Open points from M0-M7, H1 and A1-A4:
 - **H1, found by the lab (older than H1): "Not enough supply" errors from the computer** after an enemy destroys a
   supply structure and its used supply passes the new cap (the worker or unit training is tried every think). It is
   harmless (refused commands) and also possible in Classic, so it was left alone to keep every hash.
-- **H1: detection reach is told, not drawn.** The card lines say "Reveals units lying low within 9 tiles" (towers),
+- ~~**H1: detection reach is told, not drawn.** The card lines say "Reveals units lying low within 9 tiles" (towers),
   8 (main buildings) and the casters' trait lines say 8, but no ring shows that reach (the range rings show weapon
   reach and sight). A faint detection ring on the Alt/Rings view for your towers, main buildings and casters would
-  help a player place pickets and detectors; it needs a `ranges.js` layer and a menu entry.
+  help a player place pickets and detectors; it needs a `ranges.js` layer and a menu entry.~~ (**fixed 2026-12-28**:
+  `ranges.js` `detectTiles` and the `detect` layer; `render.js` draws a faint dashed lilac union round your own
+  selected towers, main buildings and casters, all of them with Alt or Rings; pause menu "Detection rings", Deep Tier
+  only; `DESIGN.md` Range rings, `AUTOMATION.md` 4.4)
 - **H1: the Rift Pulse shows no dot for a unit lying low** (`pulseDots` asks `hiddenFrom`). If players expect the
   pulse to reveal everything, make it a timed detection instead (it would then be the "timed reveal" of 4.3, still
   design-only).
@@ -571,8 +574,10 @@ Open points from M0-M7, H1 and A1-A4:
   worst tick and the governors' worst tick in CPU time (process-wide, so GC threads count: 8-14 ms).
 - **Autonomy: Upkeep's governor time** rose from 0.027 to 0.032 ms per tick for 16 bases (the per-base buckets for
   Defend in the shared pass and the hook guards); 0.5 % of the 8.4 reference.
-- **Autonomy: minimap pip colours** (A2 review note): the state colours (green, amber, red) can be read as team
-  colours next to enemy blobs; the pip has a dark outline. A ring or diamond shape would separate state from owner.
+- ~~**Autonomy: minimap pip colours** (A2 review note): the state colours (green, amber, red) can be read as team
+  colours next to enemy blobs; the pip has a dark outline. A ring or diamond shape would separate state from owner.~~
+  (**fixed 2026-12-28**: `hud.js` `drawMinimap` draws a state-coloured ring with a dark centre on a dark disc, not a
+  filled dot; How to play and `AUTOMATION.md` 5.7 say "a ring on the minimap")
 - **Autonomy: several main buildings selected** (A2 review note): the card button shows the highest level among them
   and how many are on Autonomy ("Autonomy: Upkeep (1 of 2)"); Take spare workers acts for the first one (its tooltip
   says so). A per-building choice would need a list on the sub-card.
@@ -626,8 +631,11 @@ Open points from M0-M7, H1 and A1-A4:
   with decision 10: `ADVANCED.md` 12.2 records the M7 evaluation; the default was not switched).
 - **Names for the decision 8 pass:** Afterburners (echoes StarCraft II's "Ignite Afterburners"; "Thrust Vanes" would
   avoid it) and Carapace I-III (`ADVANCED.md` 13, M3 review).
-- **How to play on a 390 px phone** scrolls sideways: the older unit table is 589 px wide, and the research tables
-  keep an empty icon column on the Weapons and Armor rows.
+- ~~**How to play on a 390 px phone** scrolls sideways: the older unit table is 589 px wide, and the research tables
+  keep an empty icon column on the Weapons and Armor rows.~~ (**fixed 2026-12-28**: each reference table sits in an
+  `overflow-x: auto` box, and under 600 px the tables use smaller type, a 28 px icon column and say a unit's Supply and
+  Range under its name; Weapons and Armor rows show the card's ⚔ and ⛨; the page is 390 px wide at 390, checked by an
+  e2e step)
 - **The research text "Requires Weapons I"** (was "Requires Weapons 1") now uses the research names; no other card
   text changed.
 - **`stress.mjs`' worst tick** is a single tick and swings by 30 % between runs on the shared host; compare its
@@ -785,8 +793,11 @@ Basin (seeds 1-4, tactics off); the tactics bring it to 92 %.
   faction balance yet. Computers rank expansions by straight-line distance (`wantHub` in `ai.js`): with empty
   starts, the main of an empty neighbouring valley (38 tiles away in a straight line, 75 by ground through two gates)
   ranks ahead of the corner pocket (48 straight, about 39 by ground), which sends an AI's fourth base the long way.
-- **Skirmish rows on phones** wrap to two lines (about 110 px each) when a seat is filled; with 8 filled seats the
-  list scrolls under the sticky Start button.
+- ~~**Skirmish rows on phones** wrap to two lines (about 110 px each) when a seat is filled; with 8 filled seats the
+  list scrolls under the sticky Start button.~~ (**fixed 2026-12-28**: under 600 px each seat is one line of 56 px
+  (`style.css`: the selects share the row, a name gets an ellipsis, only "Easy plays Classic" takes a line), with
+  short option texts there ("Normal AI", "Lumen"; `main.js`); skirmish and lobby, checked at 375x667 with 8 seats; the
+  sticky Start stays as intended)
 
 ## Campaign (after the 2026-12-14 calibration, `CAMPAIGN.md` 9.3 and 9.4)
 
@@ -923,8 +934,10 @@ smoke from damaged structures just off screen. What is left:
   0.15-0.35 ms of JavaScript but roughly a quarter of the frames (the strokes), and more at the farthest zoom (170
   rings). Real games have far fewer towers. If it shows up, pre-render the Alt outlines (towers do not move) into a
   world-space cache per zoom step, or cap them to the nearest few dozen.
-- **Hover flicker in a crowd:** moving the mouse across a packed army switches the hover ring from unit to unit
-  every frame. A short delay (100 ms on the same entity) would calm it.
+- ~~**Hover flicker in a crowd:** moving the mouse across a packed army switches the hover ring from unit to unit
+  every frame. A short delay (100 ms on the same entity) would calm it.~~ (**fixed 2026-12-28**: `ranges.js`
+  `settleHover`: with a ring showing, another entity takes it only after 100 ms under the cursor; `play.js` keeps
+  `hover` itself immediate)
 - **The orange "Inside enemy tower range" ghost only knows towers:** armed units standing guard are not counted
   (they move); a static defence of Spitters next to a spot is not flagged.
 - **A destroyed tower's ring can linger:** a remembered enemy tower keeps its ring (hover, Alt, placement) until its

@@ -20,11 +20,12 @@ for (const f of FACTION_IDS) {
   const F = FACTIONS[f];
   const types = Object.values(TYPES).filter((t) => t.faction === f && !t.kitOnly); // not Chapter 2's objective (kit-only)
   html += `<section class="fac ${f}"><h2>${F.name}</h2><p>${F.blurb}</p>`;
-  html += '<table><tr><th></th><th>Unit</th><th>Cost</th><th>Supply</th><th>HP</th><th>Armor</th><th>Attack</th><th>Range</th><th>Needs</th></tr>';
+  // each table in a scroller (.tw), so on a phone a wide table scrolls by itself and never widens the page
+  html += '<div class="tw"><table class="units"><tr><th></th><th>Unit</th><th>Cost</th><th>Supply</th><th>HP</th><th>Armor</th><th>Attack</th><th>Range</th><th>Needs</th></tr>';
   for (const t of types.filter((x) => x.kind === 'unit')) {
     const w = t.weapon;
     const bonus = w && w.bonus ? Object.entries(w.bonus).map(([k, v]) => `+${v} ${k}`).join(', ') : '';
-    const atk = w ? `${w.dmg}${bonus ? ` (${bonus})` : ''}${w.splash ? ' splash' : ''}${w.nova ? ' ring' : ''}${w.land ? `, lands after ${(w.land / TPS).toFixed(2).replace(/0$/, '')} s` : ''}${w.zone ? ', brambles' : ''} / ${(w.cd / TPS).toFixed(1)}s · ${w.air && w.ground ? 'ground+air' : w.air ? 'air' : w.nobld ? 'ground units' : 'ground'}` : '—';
+    const atk = w ? `${w.dmg}${bonus ? ` (${bonus})` : ''}${w.splash ? ' splash' : ''}${w.nova ? ' ring' : ''}${w.land ? `, lands after ${(w.land / TPS).toFixed(2).replace(/0$/, '')} s` : ''}${w.zone ? ', brambles' : ''} / ${(w.cd / TPS).toFixed(1)}s · ${w.air && w.ground ? 'ground+<wbr>air' : w.air ? 'air' : w.nobld ? 'ground units' : 'ground'}` : '—';
     // a deployed form (Deep Tier M5) is reached from its mobile form, never trained
     const mobile = t.trainable === false ? Object.values(TYPES).find((m) => m.mode && m.mode.to === t.id && m.trainable !== false) : null;
     const prod = Object.values(TYPES).find((b) => b.trains && b.trains.includes(t.id));
@@ -41,23 +42,27 @@ for (const f of FACTION_IDS) {
     });
     if (t.energy) abs.push(`Energy ${t.energy.max}, starts with ${t.energy.start}, +1 every ${(t.energy.every / TPS).toFixed(2).replace(/0$/, '')} s.`);
     const abLine = abs.length ? `<br><small class="abil">${abs.join('<br>')}</small>` : '';
-    html += `<tr><td><img src="${iconURL(t.id, COLOR[f], 48)}" alt=""></td><td><b>${t.name}</b>${t.air ? ' ✈' : ''}${t.deep ? DEEP : ''}<br><small>${descOf(t)}</small>${abLine}</td><td>${t.cost.ore}${t.cost.flux ? ` / ${t.cost.flux}` : ''}</td><td>${t.supply}</td><td>${t.hp}${t.shields ? ` +${t.shields} shields` : ''}</td><td>${t.armor}</td><td>${atk}</td><td>${w ? `${w.min ? `${range(w.min)}–` : ''}${range(w.range)}` : ''}</td><td>${mobile ? `${mobile.name}, ${mobile.mode.verb === 'Unfold' ? 'unfolded' : 'anchored'}` : [prod ? prod.name : '', ...t.req.map((r) => TYPES[r].name)].filter(Boolean).join(', ')}</td></tr>`;
+    const reach = w ? `${w.min ? `${range(w.min)}–` : ''}${range(w.range)}` : '';
+    // on a phone the Supply and Range columns are hidden and said under the name instead (about.html)
+    const phone = `<small class="ph">Supply ${t.supply}${reach ? ` · Range ${reach}` : ''}</small>`;
+    html += `<tr><td><img src="${iconURL(t.id, COLOR[f], 48)}" alt=""></td><td><b>${t.name}</b>${t.air ? ' ✈' : ''}${t.deep ? DEEP : ''}${phone}<br><small>${descOf(t)}</small>${abLine}</td><td>${t.cost.ore}${t.cost.flux ? ` / ${t.cost.flux}` : ''}</td><td>${t.supply}</td><td>${t.hp}${t.shields ? ` +${t.shields} shields` : ''}</td><td>${t.armor}</td><td>${atk}</td><td>${reach}</td><td>${mobile ? `${mobile.name}, ${mobile.mode.verb === 'Unfold' ? 'unfolded' : 'anchored'}` : [prod ? prod.name : '', ...t.req.map((r) => TYPES[r].name)].filter(Boolean).join(', ')}</td></tr>`;
   }
-  html += '</table><table><tr><th></th><th>Structure</th><th>Cost</th><th>HP</th><th>Size</th><th>Needs</th></tr>';
+  html += '</table></div><div class="tw"><table><tr><th></th><th>Structure</th><th>Cost</th><th>HP</th><th>Size</th><th>Needs</th></tr>';
   for (const t of types.filter((x) => x.kind === 'building')) {
     html += `<tr><td><img src="${iconURL(t.id, COLOR[f], 48)}" alt=""></td><td><b>${t.name}</b>${t.deep ? DEEP : ''}<br><small>${descOf(t)}</small></td><td>${t.cost.ore}${t.cost.flux ? ` / ${t.cost.flux}` : ''}</td><td>${t.hp}${t.shields ? ` +${t.shields}` : ''}</td><td>${t.size.join('×')}</td><td>${t.req.map((r) => TYPES[r].name).join(', ')}</td></tr>`;
   }
   // research: Weapons and Armor at the faction lab (III with the tier-3 structure, Deep Tier), then the faction's own
-  html += '</table><table><tr><th></th><th>Research</th><th>Cost</th><th>Time</th><th>Where</th><th>Needs</th></tr>';
+  html += '</table></div><div class="tw"><table><tr><th></th><th>Research</th><th>Cost</th><th>Time</th><th>Where</th><th>Needs</th></tr>';
   const rank = (U) => (U.key === 'w' ? 0 : U.key === 'a' ? 1 : 2) * 10 + U.level; // Weapons I-III, Armor I-III, the rest
   for (const [k, U] of Object.entries(UPGRADES).sort(([, a], [, b]) => rank(a) - rank(b))) {
     if (U.faction && U.faction !== f) continue;
     const at = TYPES[upgradeAt(U, f)];
-    const needs = [U.level > 1 ? armorName(f, Object.keys(UPGRADES).find((x) => UPGRADES[x].key === U.key && UPGRADES[x].level === U.level - 1)) : '', U.tier === 3 && upgradeAt(U, f) !== F.t3 ? TYPES[F.t3].name : '', ...U.req.map((r) => TYPES[r].name)].filter(Boolean).join(', ');
+    const needs = [U.level > 1 ? armorName(f, Object.keys(UPGRADES).find((x) => UPGRADES[x].key === U.key && UPGRADES[x].level === U.level - 1)) : '', U.tier === 3 && upgradeAt(U, f) !== F.t3 ? TYPES[F.t3].name : '', ...U.req.map((r) => TYPES[r].name)].filter((n, i, a) => n && a.indexOf(n) === i).join(', '); // Fast Fuses: Crane Hall once
     const text = U.desc || (U.key === 'w' ? 'Every unit hits harder (the weapon\'s own step per level).' : U.key === 'a' ? 'Every unit gets +1 armor.' : '');
-    const icon = RESEARCH_ICON[k] ? `<img src="${iconURL(RESEARCH_ICON[k], COLOR[f], 48)}" alt="">` : '';
-    html += `<tr><td>${icon}</td><td><b>${armorName(f, k)}</b>${U.deep ? DEEP : ''}<br><small>${nb(text)}</small></td><td>${U.cost.ore} / ${U.cost.flux}</td><td>${Math.round(U.time / TPS)} s</td><td>${at ? at.name : ''}</td><td>${needs}</td></tr>`;
+    // Weapons and Armor have no unit icon: the command card's glyphs (⚔, ⛨) instead of an empty cell
+    const icon = RESEARCH_ICON[k] ? `<img src="${iconURL(RESEARCH_ICON[k], COLOR[f], 48)}" alt="">` : U.key === 'w' || U.key === 'a' ? `<span class="glyph" aria-hidden="true">${U.key === 'w' ? '⚔' : '⛨'}</span>` : '';
+    html += `<tr><td>${icon}</td><td><b>${armorName(f, k)}</b>${U.deep ? DEEP : ''}<br><small>${nb(text)}</small></td><td>${U.cost.ore} / ${U.cost.flux}</td><td>${Math.round(U.time / TPS)}&nbsp;s</td><td>${at ? at.name : ''}</td><td>${needs}</td></tr>`;
   }
-  html += '</table></section>';
+  html += '</table></div></section>';
 }
 box.innerHTML = html;

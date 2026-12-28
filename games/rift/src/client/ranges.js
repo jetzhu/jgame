@@ -1,6 +1,6 @@
 // Weapon range rings (client only, pure geometry plus one draw helper), and which rings a frame draws: the menu
 // setting (ringLayers), the towers a side knows (knownTowers), a placement inside one's reach (towerReaching) and the
-// sight ring's radius (docs/DESIGN.md 4, Range rings).
+// sight ring's radius, and the Deep Tier detection ring's (docs/DESIGN.md 4, Range rings; docs/AUTOMATION.md 4.4).
 //
 // The sim measures reach edge to edge (game.js gap/edgeDist): a unit hits a target once the target's edge is within
 // weapon.range of the unit's own edge, and a tower (towerFire) once the target's edge is within weapon.range plus half
@@ -9,6 +9,7 @@
 // Several rings are drawn as one outline (their union), so a selected group reads as one area, not a pile of circles.
 import { TYPES } from '../sim/data.js';
 import { TILE } from '../sim/math.js';
+import { detectReach, VEIL } from '../sim/veil.js';
 
 /** Weapons shorter than this (melee: workers, Skitters, Thrashers) get no ring: it would hide under the unit. */
 export const MIN_RING = TILE;
@@ -173,21 +174,35 @@ export function sightTiles(t, done = true) {
   return Math.sqrt(r * r + r);
 }
 
+/**
+ * The detection ring radius of entity e ({ t, done }) in tiles, in a game of `tech`: how far it reveals enemies lying
+ * low (veil.js detectedBy: a hidden unit whose tile centre is within dx² + dy² ≤ r² + r of the detector's tile, so
+ * the ring is centred like the sight ring, sightCentre). Only the detectors that reach beyond contact get one:
+ * finished towers (9) and main buildings (8) and the support casters' aura (8). 0 outside Deep Tier (nothing hides).
+ */
+export function detectTiles(e, tech) {
+  if (tech !== 'deep' || !e || !TYPES[e.t]) return 0;
+  const r = detectReach(e);
+  return r > VEIL.contact ? Math.sqrt(r * r + r) : 0;
+}
+
 /** A selection of more than this many units and structures gets no sight ring: one outline round a whole army says
  *  little, and its union costs about a millisecond a frame. */
 export const SIGHT_MAX = 64;
 
-/** "Range rings" in the menu: All (hover, Alt, placement, selection), Selection only, Off. */
+/** "Range rings" in the menu: All (hover, Alt, placement, selection), Selection only, Off; sight and detection rings
+ *  have a switch each (detection: Deep Tier games only). */
 export const RING_MODES = ['all', 'sel', 'off'];
 export const RING_KEY = 'rift.rings.v1';
-export const RING_DEFAULTS = Object.freeze({ rings: 'all', sight: true });
+export const RING_DEFAULTS = Object.freeze({ rings: 'all', sight: true, detect: true });
 
 /** The ring settings from storage (localStorage or a stand-in with getItem), defaults for anything missing or bad. */
 export function loadRingPrefs(storage) {
   let v = null;
   try { v = JSON.parse((storage && storage.getItem(RING_KEY)) || 'null'); } catch { v = null; }
   const o = v && typeof v === 'object' ? v : {};
-  return { rings: RING_MODES.includes(o.rings) ? o.rings : RING_DEFAULTS.rings, sight: typeof o.sight === 'boolean' ? o.sight : RING_DEFAULTS.sight };
+  const flag = (k) => (typeof o[k] === 'boolean' ? o[k] : RING_DEFAULTS[k]);
+  return { rings: RING_MODES.includes(o.rings) ? o.rings : RING_DEFAULTS.rings, sight: flag('sight'), detect: flag('detect') };
 }
 export function saveRingPrefs(storage, prefs) {
   const p = loadRingPrefs({ getItem: () => JSON.stringify(prefs) });
@@ -199,11 +214,13 @@ export function saveRingPrefs(storage, prefs) {
  * Which ring layers a setting draws: sel (the selection's weapon rings), hover (the hovered or inspected entity),
  * alt (every known tower while Alt or the rail's Rings toggle is on), threat (known enemy towers and the orange
  * ghost while placing), cover (the player's own towers while placing a tower), ghost (the placed tower's own ring,
- * always) and sight (the selection's sight ring, its own switch).
+ * always), sight (the selection's sight ring, its own switch) and detect (the detection rings of the player's own
+ * towers, main buildings and casters, selected or in the Alt view: its own switch, and nothing with Range rings Off).
  */
 export function ringLayers(prefs = RING_DEFAULTS) {
   const m = RING_MODES.includes(prefs.rings) ? prefs.rings : 'all';
-  return { sel: m !== 'off', hover: m === 'all', alt: m === 'all', threat: m === 'all', cover: m !== 'off', ghost: true, sight: prefs.sight !== false };
+  return { sel: m !== 'off', hover: m === 'all', alt: m === 'all', threat: m === 'all', cover: m !== 'off', ghost: true, sight: prefs.sight !== false,
+    detect: m !== 'off' && prefs.detect !== false };
 }
 
 /**
@@ -224,6 +241,19 @@ export function knownTowers(game, { seat, allies, all = false, visibleAt, memory
     }
   }
   return out;
+}
+
+/**
+ * The entity whose hover ring shows (BACKLOG "hover flicker in a crowd"): the id under the cursor this frame is `id`
+ * (0: nothing), `st` ({ shown, cand, since }) is the caller's state, kept between frames. With nothing ringed a new id
+ * shows at once, and 0 clears at once; a different id takes over only after it has stayed under the cursor for `ms`,
+ * so sweeping the mouse across a packed army no longer switches the ring every frame. Returns the id to ring.
+ */
+export function settleHover(st, id, now, ms = 100) {
+  if (!id || !st.shown || id === st.shown) { st.shown = id || 0; st.cand = st.shown; st.since = now; return st.shown; }
+  if (id !== st.cand) { st.cand = id; st.since = now; }
+  if (now - st.since >= ms) st.shown = id;
+  return st.shown;
 }
 
 /**
