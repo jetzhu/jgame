@@ -263,6 +263,33 @@ Open points from M0-M7, H1 and A1-A4:
   `ranges.js` `detectTiles` and the `detect` layer; `render.js` draws a faint dashed lilac union round your own
   selected towers, main buildings and casters, all of them with Alt or Rings; pause menu "Detection rings", Deep Tier
   only; `DESIGN.md` Range rings, `AUTOMATION.md` 4.4)
+- **Client-ui backlog fixes, from their review (2026-12-28).** Fixed: ~~`descFor` listed research the seat already
+  has (a Workshop item, `res`, never in your roster) and units it fields on loan (Quillfen's Jackrigs) under "Not in
+  this battle"~~ (research done counts as in the battle; a locked unit the seat fields is in neither list); ~~a tier-3
+  hall kept its own list beside the split ("builds Dockbarges" and "Not in this battle: the Dockbarge")~~
+  (`DESC_ROSTER`'s plain line, then "In this battle: ...", Weapons and Armor III included); ~~the detection layer's
+  rules had no test and no selection cap~~ (`ranges.js` `detectRings`, Node-tested against `veil.js` `detectedBy`;
+  none for a selection past `SIGHT_MAX`); ~~a ringless entity delayed the next tower's hover ring by 100 ms~~; ~~phone
+  seat rows clipped a guest's computer levels, factions and the "(you)" / host star, and kept their option texts
+  after a rotation~~ (`main.js` `aiSpan`, `factionSpan`, `youSpan`, a `matchMedia` redraw); ~~the pause menu pushed
+  Save and exit off a landscape phone in a campaign battle, and overflowed 1366x768 by 1 px in Deep Tier~~
+  (Detection rings under Sight rings, row 7); ~~How to play's blank line under a unit's name, three-line costs and
+  touching Where / Needs cells at 390 px~~. Left (notes and design calls):
+  - Alt shows only your own detection rings, though detection is shared by the team: a spot an ally's tower covers
+    looks undetected. Allied rings (in the ally colour) in the Alt view would tell the truth; `detectRings` is the
+    one place to change.
+  - The layer is on by default in every Deep Tier game, Chapter 2 and games against computers included, where
+    nothing ever lies low (computers never do). Limiting it to games with a human opponent, or off by default in
+    Chapter 2, is a design call. On light sand the lilac dash has low contrast.
+  - With Range rings Off the detection rings draw nothing while their switch still shows On (the switch's tooltip
+    now says so).
+  - An enemy structure's card follows its owner's roster, so in Chapter 2 it tells what the enemy may field (the
+    briefing's Fields line already shows part of it). Units and research share one list, and "once an Armory
+    stands" is dropped from it; at 1024 px the card's two-line clamp cuts a long Armory text (the tooltip keeps it).
+    A loaned unit's type comes back under "Not in this battle" once the last one is lost.
+  - `game.js` `researchBlock` checks the roster before "Already researched", so a Workshop research button says "Not
+    available in this battle" for research the seat has (older; a sim change, left alone).
+  - The ⚔ glyph on How to play reads as a thin X at 28 px.
 - **H1: the Rift Pulse shows no dot for a unit lying low** (`pulseDots` asks `hiddenFrom`). If players expect the
   pulse to reveal everything, make it a timed detection instead (it would then be the "timed reveal" of 4.3, still
   design-only).

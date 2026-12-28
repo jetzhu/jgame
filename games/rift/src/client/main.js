@@ -384,7 +384,7 @@ function openSkirmish() {
     const tr = document.createElement('div');
     tr.className = 'prow';
     let kindSel;
-    if (r.kind === 'you') kindSel = `<span class="you">${esc(playerName())} (you)</span>`;
+    if (r.kind === 'you') kindSel = youSpan(playerName(), ' (you)');
     else kindSel = whoSelect(r.kind === 'ai' ? `ai:${r.ai}` : r.kind, false);
     tr.className = `prow${r.kind === 'closed' ? ' closed' : ''}`;
     tr.innerHTML = `<span class="swatch" style="background:${r.kind === 'closed' ? '#333' : r.color}" ${r.kind === 'closed' ? '' : 'data-k="color" title="Change colour"'}></span>${kindSel}`
@@ -421,7 +421,23 @@ function openSkirmish() {
 
 /** a phone-width seat list (style.css puts each seat on one line there): the selects carry short texts ("Normal AI",
  *  "Lumen"), so the level and the faction still show in a third of the row */
-const narrowRows = () => typeof matchMedia === 'function' && matchMedia('(max-width: 600px)').matches;
+const NARROW = typeof matchMedia === 'function' ? matchMedia('(max-width: 600px)') : null;
+const narrowRows = () => !!NARROW && NARROW.matches;
+// turning a phone (or resizing) across the width redraws an open seat list with the texts for its new width
+if (NARROW && NARROW.addEventListener) NARROW.addEventListener('change', () => {
+  if (!$('skirmish').hidden) openSkirmish();
+  else if (!$('lobby').hidden && S.room) renderLobby();
+});
+/** a player's name in a seat row, its marks ("(you)", the host's star) apart, so on a phone an ellipsis cuts the name
+ *  and never the marks (style.css); the text reads the same */
+const youSpan = (name, marks) => `<span class="you"><span class="nm">${esc(name)}</span>${marks ? `<span class="mk">${marks}</span>` : ''}</span>`;
+/** a computer seat a guest sees: its name ("Computer 3 (Normal)"), or on a phone its level as in the host's select */
+function aiSpan(s) {
+  const lvl = AI_LEVELS.find(([v]) => v === s.ai);
+  return narrowRows() && lvl ? `<span class="dim" title="${esc(s.name)}">${lvl[1]} AI</span>` : `<span class="dim">${esc(s.name)}</span>`;
+}
+/** a faction a guest sees, short on a phone like the select's options */
+const factionSpan = (f) => (FACTIONS[f] ? (narrowRows() ? `<span title="${FACTIONS[f].name}">${FACTIONS[f].name.split(' ')[0]}</span>` : `<span>${FACTIONS[f].name}</span>`) : '<span></span>');
 function factionSelect(v) {
   const short = narrowRows();
   return `<select data-k="faction" title="Faction">${FACTION_IDS.map((f) => `<option value="${f}" ${v === f ? 'selected' : ''}>${short ? FACTIONS[f].name.split(' ')[0] : FACTIONS[f].name}</option>`).join('')}<option value="random" ${v === 'random' ? 'selected' : ''}>Random</option></select>`;
@@ -1028,13 +1044,14 @@ function renderLobby() {
     const mine = i === mySeat;
     const editable = mine || (isHost && s.kind === 'ai');
     let who;
-    if (s.kind === 'human') who = `<span class="you">${esc(s.name)}${mine ? ' (you)' : ''}${i === r.host ? ' ★' : ''}${s.connected === false ? ' (away)' : ''}</span>`;
+    if (s.kind === 'human') who = youSpan(s.name, `${mine ? ' (you)' : ''}${i === r.host ? ' ★' : ''}${s.connected === false ? ' (away)' : ''}`);
     else if (isHost) who = whoSelect(s.kind === 'ai' ? `ai:${s.ai}` : s.kind, true);
-    else who = `<span class="dim">${s.kind === 'open' ? 'Open' : s.kind === 'closed' ? 'Closed' : esc(s.name)}</span>`;
+    else if (s.kind === 'ai') who = aiSpan(s);
+    else who = `<span class="dim">${s.kind === 'open' ? 'Open' : 'Closed'}</span>`;
     const filled = s.kind === 'human' || s.kind === 'ai';
     if (!filled) row.className = 'prow closed';
     row.innerHTML = `<span class="swatch" style="background:${filled ? s.color : '#333'}" ${editable ? 'data-k="color" title="Change colour"' : ''}></span>${who}`
-      + (filled ? (editable ? factionSelect(s.faction).replace('<option value="random" >Random</option>', '').replace(/<option value="random"[^>]*>Random<\/option>/, '') + teamSelect(s.team, r.seats.length) : `<span>${FACTIONS[s.faction] ? FACTIONS[s.faction].name : ''}</span><span>Team ${s.team + 1}</span>`) : '')
+      + (filled ? (editable ? factionSelect(s.faction).replace('<option value="random" >Random</option>', '').replace(/<option value="random"[^>]*>Random<\/option>/, '') + teamSelect(s.team, r.seats.length) : `${factionSpan(s.faction)}<span>Team ${s.team + 1}</span>`) : '')
       + easyNote(r.tech, s.kind, s.ai);
     row.querySelectorAll('select').forEach((el) => (el.onchange = () => {
       const k = el.dataset.k;

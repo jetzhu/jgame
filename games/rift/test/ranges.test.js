@@ -1,13 +1,15 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  unionArcs, ringTiles, MIN_RING, drawRings, sightTiles, detectTiles, settleHover, isArmedStructure, loadRingPrefs, saveRingPrefs, ringLayers,
+  unionArcs, ringTiles, MIN_RING, drawRings, sightTiles, detectTiles, detectRings, SIGHT_MAX, settleHover, isArmedStructure, loadRingPrefs, saveRingPrefs, ringLayers,
   RING_KEY, knownTowers, towerReaching, sightCentre,
 } from '../src/client/ranges.js';
 import { Vision } from '../src/client/vision.js';
 import { TYPES } from '../src/sim/data.js';
 import { TILE } from '../src/sim/math.js';
 import { createGame, gap, edgeDist } from '../src/sim/game.js';
+import { detectedBy } from '../src/sim/veil.js';
+import { unit, building, arena, run } from './sim-helpers.js';
 
 const TAU = Math.PI * 2;
 const span = (arcs) => arcs.reduce((n, a) => n + (a.a1 - a.a0), 0);
@@ -295,4 +297,58 @@ test('hover ring settles: the first entity at once, no switching while the ids a
   // a custom delay
   assert.equal(settleHover(st, 4, 560, 30), 9);
   assert.equal(settleHover(st, 4, 590, 30), 4);
+});
+
+test('detection rings, which: own detectors only, never a spectator, Deep Tier only, the switch, Alt vs selection, a selection cap (client-ui review)', () => {
+  const g = createGame({ seed: 3, map: 'winds', tech: 'deep', players: ['forge', 'thorn', 'lumen'].map((faction, i) => ({ name: `P${i}`, faction, team: i < 2 ? 0 : 1 })) });
+  const a = arena(g, 30, 14);
+  const X = a.tx + 2, Y = a.ty + 2;
+  const tur = building(g, 'f_turret', 0, X, Y);
+  const site = building(g, 'f_turret', 0, X + 3, Y, false);
+  const fit = unit(g, 'f_fitter', 0, X + 6, Y);
+  const rifle = unit(g, 'f_rifle', 0, X + 7, Y);
+  const ally = building(g, 't_spine', 1, X + 10, Y);
+  const foe = building(g, 'l_obelisk', 2, X + 14, Y);
+  const cantor = unit(g, 'l_cantor', 2, X + 18, Y);
+  const L = ringLayers();
+  const ids = (o) => detectRings({ tech: 'deep', seat: 0, layers: L, sel: new Set(), ...o }, g.ents).map(([e]) => e.id);
+  const hubs = g.ents.filter((e) => e.owner === 0 && e.t === 'f_hub').map((e) => e.id);
+  // the Alt view: every own detector (finished towers, main buildings, casters), no site, no rifle, no ally or enemy
+  const alt = ids({ alt: true });
+  assert.deepEqual(alt.slice().sort((p, q) => p - q), [...hubs, tur.id, fit.id].sort((p, q) => p - q));
+  for (const e of [site, rifle, ally, foe, cantor]) assert.ok(!alt.includes(e.id), e.t);
+  // the selection: only the selected own detectors, whatever else is selected
+  assert.deepEqual(ids({ sel: new Set([tur.id, rifle.id, foe.id, cantor.id, ally.id]) }), [tur.id]);
+  assert.deepEqual(ids({ sel: new Set() }), []);
+  // a spectator, a Classic game, the switch off, Range rings Off: nothing (Alt held or not)
+  for (const o of [{ seat: -1 }, { tech: 'classic' }, { layers: ringLayers({ rings: 'all', detect: false }) }, { layers: ringLayers({ rings: 'off' }) }])
+    for (const alt2 of [true, false]) assert.deepEqual(ids({ alt: alt2, sel: new Set([tur.id, fit.id]), ...o }), [], JSON.stringify(o));
+  // Selection only: no Alt view, the selection still shows
+  const selOnly = ringLayers({ rings: 'sel' });
+  assert.deepEqual(ids({ layers: selOnly, alt: true }), []);
+  assert.deepEqual(ids({ layers: selOnly, alt: true, sel: new Set([fit.id]) }), [fit.id]);
+  // another seat sees its own: the enemy's obelisk and Cantor, never seat 0's
+  assert.deepEqual(ids({ seat: 2, alt: true }).filter((id) => id === foe.id || id === cantor.id || id === tur.id).sort(), [foe.id, cantor.id].sort());
+  // a selection past SIGHT_MAX gets none (like the sight ring); the Alt view has no cap
+  const many = new Set([tur.id, fit.id]);
+  for (let i = 0; many.size <= SIGHT_MAX; i++) many.add(10000 + i);
+  assert.deepEqual(ids({ sel: many }), []);
+  assert.ok(ids({ sel: many, alt: true }).includes(tur.id));
+  // the radius is the sim's: an enemy unit is detected by the turret exactly when its tile centre is inside the ring
+  // drawn round the turret (a game with nothing else near, one step for the spatial hash)
+  const h = createGame({ seed: 3, map: 'winds', tech: 'deep', players: ['forge', 'thorn'].map((faction, i) => ({ name: `P${i}`, faction, team: i })) });
+  const b = arena(h, 14, 14, 24); // the start hubs (8 tiles) stay out of reach of every spot scanned
+  const t2 = building(h, 'f_turret', 0, b.tx + 6, b.ty + 6);
+  const scout = unit(h, 't_skitter', 1, b.tx + 1, b.ty + 1);
+  run(h, 1);
+  const [[, R]] = detectRings({ tech: 'deep', seat: 0, layers: L, sel: new Set([t2.id]) }, h.ents);
+  let inside = 0, outside = 0;
+  for (let dx = -11; dx <= 11; dx++) for (let dy = -11; dy <= 11; dy++) {
+    if (Math.max(Math.abs(dx), Math.abs(dy)) <= 3) continue; // contact (3 tiles) detects whatever stands there
+    scout.x = t2.x + dx * TILE; scout.y = t2.y + dy * TILE;
+    const ringIn = Math.hypot(sightCentre(scout.x) - sightCentre(t2.x), sightCentre(scout.y) - sightCentre(t2.y)) <= R * TILE;
+    assert.equal(!!(detectedBy(h, scout) & 1), ringIn, `${dx},${dy}`);
+    if (ringIn) inside++; else outside++;
+  }
+  assert.ok(inside > 100 && outside > 100, `${inside} in, ${outside} out`);
 });

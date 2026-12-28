@@ -190,6 +190,27 @@ export function detectTiles(e, tech) {
  *  little, and its union costs about a millisecond a frame. */
 export const SIGHT_MAX = 64;
 
+/**
+ * The detection rings a frame draws ([[entity, tiles]], ids in `ents` order): only in a Deep Tier game, only for a
+ * player (never a spectator: it would show every side's reach), only the player's own detectors (an enemy's ring
+ * would tell where its towers and casters see; allies are left out), and only with the detect layer on (its switch,
+ * and nothing with Range rings Off). With the Alt view (`alt`: the alt layer and Alt or the Rings toggle held) all of
+ * the player's detectors; otherwise the selected ones (the sel layer), none for a selection of more than SIGHT_MAX
+ * (one outline round a whole army says little and its union costs a frame, like the sight ring's).
+ */
+export function detectRings({ tech, seat, layers, alt = false, sel }, ents) {
+  const out = [];
+  if (!layers || !layers.detect || tech !== 'deep' || !(seat >= 0)) return out;
+  const all = !!(layers.alt && alt);
+  if (!all && (!layers.sel || !sel || !sel.size || sel.size > SIGHT_MAX)) return out;
+  for (const e of ents) {
+    if (e.dead || e.owner !== seat || (!all && !sel.has(e.id))) continue;
+    const r = detectTiles(e, tech);
+    if (r) out.push([e, r]);
+  }
+  return out;
+}
+
 /** "Range rings" in the menu: All (hover, Alt, placement, selection), Selection only, Off; sight and detection rings
  *  have a switch each (detection: Deep Tier games only). */
 export const RING_MODES = ['all', 'sel', 'off'];

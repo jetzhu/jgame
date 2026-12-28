@@ -11,7 +11,7 @@ import { pulseDots, CELL } from '../sim/game.js';
 // far zoom: units are drawn larger (up to 1.35x at the farthest zoom) so their shapes still read
 export const unitBoost = (z) => (z < 26 ? Math.min(1.35, 1 + (26 - z) / 34) : 1);
 import { Effects } from './fx.js';
-import { ringTiles, sightTiles, detectTiles, sightCentre, knownTowers, ringLayers, drawRings, unionArcs, MAX_RINGS, SIGHT_MAX } from './ranges.js';
+import { ringTiles, sightTiles, detectRings, sightCentre, knownTowers, ringLayers, drawRings, unionArcs, MAX_RINGS, SIGHT_MAX } from './ranges.js';
 import { drawRoutes } from './routes.js';
 import { govBadge, govCog } from './govart.js';
 import { govState } from './govview.js';
@@ -686,17 +686,14 @@ export class Renderer {
     // Deep Tier detection (H1): the reach at which the player's own selected detectors, or with Alt all of them
     // (finished towers and main buildings, the casters' aura), reveal enemies lying low; one faint dashed outline,
     // centred like the sight ring (veil.js measures it from the detector's tile), under the weapon rings
-    const tech = this.game.tech;
-    if (L.detect && tech === 'deep' && !spect && (view.sel.size || (L.alt && view.altRings))) {
+    // (ranges.js detectRings: own seat only, never a spectator, Deep Tier only, none for a selection past SIGHT_MAX)
+    const dets = detectRings({ tech: this.game.tech, seat: spect ? -1 : view.seat, layers: L, alt: view.altRings, sel: view.sel }, this.game.ents);
+    if (dets.length) {
       const st = { color: '#dcc4ff', fill: 0, alpha: 0.55, lw: Math.max(1, dpr), dash: true };
-      const det = (e) => {
-        if (e.dead || e.owner !== view.seat) return;
-        const r = detectTiles(e, tech);
+      for (const [e, r] of dets) {
         const x = S(sightCentre(e.x)), y = Sy(sightCentre(e.y));
-        if (r && seen(x, y, r)) add('detect', st, x, y, r, e.id);
-      };
-      if (L.alt && view.altRings) { for (const e of this.game.ents) det(e); }
-      else if (L.sel) { for (const [e] of list) if (view.sel.has(e.id)) det(e); }
+        if (seen(x, y, r)) add('detect', st, x, y, r, e.id);
+      }
     }
     if (view.sel.size && L.sel) {
       const sel = new Map();

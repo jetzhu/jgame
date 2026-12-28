@@ -23,7 +23,7 @@ import { createCoach, loadTouchPrefs, saveTouchPrefs } from './coach.js';
 import { laneMode } from './lane.js';
 import { createWallCheck } from './wallin.js';
 import { salvageWords, armorName, MODE_SLOT } from './card.js';
-import { loadRingPrefs, saveRingPrefs, ringLayers, knownTowers, towerReaching, settleHover } from './ranges.js';
+import { loadRingPrefs, saveRingPrefs, ringLayers, knownTowers, towerReaching, settleHover, ringTiles } from './ranges.js';
 import { autoOrder } from './routes.js';
 import { govMessage, govBuiltText, govResearchText, govThrottle, loadAutoPrefs, saveAutoPrefs, prefCommands } from './govview.js';
 import { patrolPoint } from './picking.js';
@@ -1486,6 +1486,13 @@ export class GameUI {
     return list;
   }
   /** an enemy structure remembered in the fog under a screen point (its last-seen footprint), for the hover ring */
+  /** whether the hovered id (a live entity or a structure remembered in the fog) would get a hover ring */
+  hoverHasRing(id) {
+    const e = this.game.byId.get(id);
+    if (e) return ringTiles(e) > 0;
+    const m = this.vision && this.vision.memory ? this.vision.memory.get(id) : null;
+    return !!m && ringTiles(m.t) > 0;
+  }
   pickMemory(sx, sy) {
     if (this.spectator) return 0;
     const [wx, wy] = this.toWorld(sx, sy);
@@ -1990,8 +1997,9 @@ export class GameUI {
     // while placing (the ghost turns orange inside one's reach)
     const R = this.rings;
     // the hover ring settles (100 ms on a new entity) so it does not flicker across a packed army; this.hover itself
-    // (health bars, the cursor) stays immediate
-    const ringHover = settleHover(this.hoverRing, mouseLive ? this.hover : 0, now);
+    // (health bars, the cursor) stays immediate. Only an entity with a ring counts: moving from a worker or a melee
+    // unit straight onto a tower shows the tower's ring at once (client-ui review)
+    const ringHover = settleHover(this.hoverRing, mouseLive && this.hover && this.hoverHasRing(this.hover) ? this.hover : 0, now);
     const peek = (mouseLive && ringHover) || (this.hud.inspectId && this.hud.inspectEl && !this.hud.inspectEl.hidden ? this.hud.inspectId : 0);
     const altRings = R.alt && (this.keys.has('Alt') || this.ringsAll);
     const towers = altRings || (ghost && R.threat && !this.spectator) ? this.knownTowers(now) : null;

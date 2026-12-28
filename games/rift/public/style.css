@@ -612,6 +612,10 @@ html.touchui[data-layout^="phone"] :is(#briefing, #debrief) .card > .row:last-ch
   :is(#skirmish, #lobby) .prow > select { font-size: .85rem; padding: 4px 0 4px 5px; }
   :is(#skirmish, #lobby) .prow > span.swatch { flex: none; margin-right: 0; }
   :is(#skirmish, #lobby) .prow > span.easynote { flex: 1 0 calc(100% - 28px); margin-left: 28px; }
+  /* a name gives way to its marks: "(you)", the host's star and "(away)" stay whole (main.js youSpan) */
+  :is(#skirmish, #lobby) .prow > span.you { display: flex; }
+  :is(#skirmish, #lobby) .prow > span.you > .nm { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  :is(#skirmish, #lobby) .prow > span.you > .mk { flex: none; white-space: pre; }
   html.touchui[data-layout^="phone"] :is(#skirmish, #lobby) .card > .row:last-child { bottom: -18px; margin: 0 -14px -18px; padding: 10px 14px 12px; }
 }
 
@@ -778,6 +782,8 @@ html.touchui:not([data-layout^="phone"]) #objective { max-width: min(360px, calc
 .setrow[hidden] { display: none; }
 #ringRow .seg, #sightRow .seg, #detectRow .seg { flex-wrap: wrap; justify-content: flex-end; }
 #ringRow .seg button, #sightRow .seg button, #detectRow .seg button { min-width: 56px; padding: 4px 10px; }
+/* Detection rings sit close under Sight rings: the Deep Tier pause menu still fits a 768 px high screen */
+#detectRow { margin-top: -4px; }
 /* the pause menu on a landscape phone: two columns (play on the left, controls and leaving on the right), so
    Surrender and Quit stay on a 390 px high screen; it still scrolls on smaller ones */
 html.touchui[data-layout="phoneL"] #menu { padding-top: calc(8px + var(--sat)); padding-bottom: calc(8px + var(--sab)); }
@@ -789,11 +795,13 @@ html.touchui[data-layout="phoneL"] #menuResume, html.touchui[data-layout="phoneL
 html.touchui[data-layout="phoneL"] #silentHint { grid-column: 1; margin: 0; }
 html.touchui[data-layout="phoneL"] #ctlRow, html.touchui[data-layout="phoneL"] #menuSurrender, html.touchui[data-layout="phoneL"] #surConfirm,
 html.touchui[data-layout="phoneL"] #menuQuit { grid-column: 2; margin: 0; }
-/* the ring settings side by side under both columns (row 6: after Sound and its hint, and after Quit) */
+/* the ring settings side by side under both columns (row 6: after Quit; in a Deep Tier game Detection rings follows
+   in row 7, under Sight rings) */
 html.touchui[data-layout="phoneL"] #ringRow { grid-column: 1; grid-row: 6; margin: 0; }
 html.touchui[data-layout="phoneL"] #sightRow { grid-column: 2; grid-row: 6; margin: 0; }
-/* Detection rings (Deep Tier games only): the dense flow puts it in the free cell beside the Tech line */
-html.touchui[data-layout="phoneL"] #detectRow { margin: 0; }
+/* Detection rings (Deep Tier games only): under Sight rings (row 7), so Surrender and Quit keep their places in the
+   right column (a campaign battle has no Tech line, so no free cell above: client-ui review) */
+html.touchui[data-layout="phoneL"] #detectRow { grid-column: 2; grid-row: 7; margin: 0; }
 html.touchui[data-layout="phoneL"] #ctlRow > span { display: none; }
 /* Patrol and Guard (docs/AUTOMATION.md 2.6): the status line of a unit card, the glyphs of the selection panel */
 .stat.auto { color: #bfe3ff; }

@@ -8,14 +8,14 @@
   <meta name="theme-color" content="#0b1016">
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
   <!-- home-screen play (TOUCH.md 6.7) -->
-  <link rel="manifest" href="manifest.json?v=0c08908a04">
+  <link rel="manifest" href="manifest.json?v=c0f9247de8">
   <link rel="apple-touch-icon" href="icon-180.png">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="Rift">
-  <link rel="stylesheet" href="style.css?v=0c08908a04">
-  <link rel="stylesheet" href="starmap.css?v=0c08908a04">
+  <link rel="stylesheet" href="style.css?v=c0f9247de8">
+  <link rel="stylesheet" href="starmap.css?v=c0f9247de8">
 </head>
 <body>
   <canvas id="game"></canvas>
@@ -335,7 +335,7 @@
       <p class="dim small touchonly" id="silentHint">No sound? Check the silent switch.</p>
       <div class="setrow" id="ringRow"><span>Range rings</span><div class="seg"><button data-rings="all" title="Selection, hover, Alt and placement">All</button><button data-rings="sel" title="The selection and the placed tower only">Selection</button><button data-rings="off" title="Only a placed tower's own ring">Off</button></div></div>
       <div class="setrow" id="sightRow"><span>Sight rings</span><div class="seg"><button data-sight="on" title="A faint ring round what the selection can see">On</button><button data-sight="off">Off</button></div></div>
-      <div class="setrow" id="detectRow" hidden><span>Detection rings</span><div class="seg"><button data-detect="on" title="A faint dashed ring round where your towers, main buildings and casters reveal units lying low (selected, or all with Alt or Rings)">On</button><button data-detect="off">Off</button></div></div>
+      <div class="setrow" id="detectRow" hidden><span>Detection rings</span><div class="seg"><button data-detect="on" title="A faint dashed ring round where your towers, main buildings and casters reveal units lying low (selected, or all with Alt or Rings; none while Range rings are Off)">On</button><button data-detect="off">Off</button></div></div>
       <div class="setrow" id="autoRow"><span>Automation</span><div class="seg"><button id="menuWork" aria-pressed="false" title="A worker goes back to mining after it finishes a build (Forge) or starts a warp-in (Lumen)">Back to work</button><button id="menuRepair" aria-pressed="false" title="An Engineer with no orders repairs your structures and machines within 6 tiles">Idle Engineers repair</button></div></div>
       <div class="setrow touchonly" id="ctlRow"><span>Controls</span><div class="seg"><button id="menuConfirm" aria-pressed="false" title="An order tap needs a second tap on the same spot">Confirm orders</button><button id="menuBattery" aria-pressed="false">Battery saver</button><button id="menuFull" hidden>Full screen</button></div></div>
       <button class="big danger" id="menuSurrender">Surrender</button>
@@ -353,7 +353,7 @@
 
   <div id="toast" hidden></div>
   <noscript><p class="noscript">Rift Command needs JavaScript.</p></noscript>
-  <link rel="modulepreload" href="chunks/chunk-B53KZBN4.js">
-  <script type="module" src="app.js?v=0c08908a04"></script>
+  <link rel="modulepreload" href="chunks/chunk-FP7E4OUE.js">
+  <script type="module" src="app.js?v=c0f9247de8"></script>
 </body>
 </html>

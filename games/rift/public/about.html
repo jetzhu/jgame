@@ -36,7 +36,9 @@
       #ref td .glyph { width: 28px; line-height: 28px; font-size: 1.2rem; }
       #ref th { font-size: .7rem; } #ref td:nth-child(2) { min-width: 6.5em; }
       #ref table.units th:nth-child(4), #ref table.units td:nth-child(4), #ref table.units th:nth-child(8), #ref table.units td:nth-child(8) { display: none; }
-      #ref .ph { display: block; }
+      #ref .ph { display: block; } #ref .ph + br { display: none; }
+      /* the research table's text columns (Where, Needs) keep a gap between them */
+      #ref table.res :is(td, th):nth-child(n+5) { padding-left: 6px; }
     }
   </style>
 </head>
@@ -204,6 +206,6 @@
     <h2>About</h2>
     <p>Rift Command is free software under the GNU GPL version 3 or later (<a href="LICENSE.txt">license</a>). Download the <a href="rift-command-source.tar.gz">complete source</a>, or see it on <a href="https://github.com/jetzhu/jgame">GitHub</a>. It uses no third-party code in the browser. <a href="/">More games on jgame</a>.</p>
   </main>
-  <script type="module" src="about.js?v=0c08908a04"></script>
+  <script type="module" src="about.js?v=c0f9247de8"></script>
 </body>
 </html>

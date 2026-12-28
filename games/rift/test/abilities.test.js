@@ -602,20 +602,51 @@ test('the info card: a Rotted unit or structure shows the armour a hit meets now
 
 test('descFor: a Chapter 2 roster turns the "(in Deep Tier also ...)" promise into what the battle allows (BACKLOG)', async () => {
   const { descFor, DESC } = await import('../src/client/hud.js');
-  const seat = (roster) => ({ faction: 'forge', roster });
-  const g = { tech: 'deep', players: [seat(null), seat(['f_fitter']), seat(['f_outrig', 'f_barrels'])] };
-  // no roster (skirmish, online, Chapter 1) and a Classic game: the text as written
-  for (const t of ['f_foundry', 'f_barracks', 'f_armory', 'f_crane', 'f_turret']) {
-    assert.equal(descFor(g, t, 0), DESC[t]);
+  const { workshopKit } = await import('../src/campaign/ch2/setup.js');
+  const P = (faction, i) => ({ name: `P${i}`, faction, team: i, color: '#fff', ai: null });
+  // a real Chapter 2 seat (client-ui review): Workshop items Fitters, Crane and Long Barrels give the roster
+  // [f_fitter, f_crane, f_breaker] and Long Barrels as research done at the start (res), never in the roster
+  const kit = workshopKit({ workshop: { done: ['fitters', 'crane', 'barrels'] } });
+  assert.deepEqual(kit.roster, ['f_fitter', 'f_crane', 'f_breaker']);
+  assert.deepEqual(kit.res, ['f_barrels']);
+  const mk = (seat0, tech = 'deep') => createGame({ seed: 5, map: 'duel', tech, players: [P('forge', 0), P('thorn', 1)], scenario: { seats: [{ start: 0, ...seat0 }, { start: 1 }] } });
+  const g = mk({ roster: kit.roster, res: kit.res });
+  assert.equal(g.players[0].up.f_barrels, 1);
+  // no roster (skirmish, online, Chapter 1: the enemy seat here, a skirmish) and a Classic game: the text as written
+  const sk = createGame({ seed: 5, map: 'duel', tech: 'deep', players: [P('forge', 0), P('thorn', 1)] });
+  const classic = mk({ roster: kit.roster, res: kit.res }, 'classic');
+  for (const t of ['f_foundry', 'f_barracks', 'f_armory', 'f_crane', 'f_turret', 't_taproot']) {
+    assert.equal(descFor(sk, t, 0), DESC[t]);
     assert.equal(descFor(g, t), DESC[t]);
-    assert.equal(descFor({ ...g, tech: 'classic' }, t, 1), DESC[t]);
+    assert.equal(descFor(classic, t, 0), DESC[t]);
   }
-  assert.equal(descFor(g, 'f_foundry', 1), 'Builds Walkers. Not in this battle: Jackrigs, Breakers.');
-  assert.equal(descFor(g, 'f_foundry', 2), 'Builds Walkers. In this battle also: Jackrigs. Not in this battle: Breakers.');
-  assert.equal(descFor(g, 'f_barracks', 1), 'Trains Riflemen and Grenadiers. In this battle also: Fitters.');
-  assert.equal(descFor(g, 'f_armory', 2), 'Researches weapon and armor upgrades. Unlocks Grenadiers. In this battle also: Jackrigs, Long Barrels. Not in this battle: Fitters, Afterburners, Quick Anchors, Fast Fuses.');
-  assert.equal(descFor(g, 'f_crane', 1), `${DESC.f_crane} Not in this battle: the Dockbarge, Breakers, Fast Fuses.`);
-  // a structure with nothing of Deep Tier to name, and a unit, keep their text
-  assert.equal(descFor(g, 'f_turret', 1), DESC.f_turret);
-  assert.equal(descFor(g, 'f_outrig', 1), DESC.f_outrig);
+  // research the seat has is in this battle, not "Not in this battle" (the bug: Long Barrels was listed as absent)
+  assert.equal(descFor(g, 'f_armory', 0), 'Researches weapon and armor upgrades. Unlocks Grenadiers. In this battle also: Fitters, Long Barrels. Not in this battle: Jackrigs, Afterburners, Quick Anchors, Fast Fuses.');
+  assert.equal(descFor(g, 'f_foundry', 0), 'Builds Walkers. In this battle also: Breakers. Not in this battle: Jackrigs.');
+  assert.equal(descFor(g, 'f_barracks', 0), 'Trains Riflemen and Grenadiers. In this battle also: Fitters.');
+  // a tier-3 structure drops its own list (it said "builds Dockbarges" beside "Not in this battle: the Dockbarge")
+  const crane = descFor(g, 'f_crane', 0);
+  assert.equal(crane, 'Deep Tier. Heavy fabrication hall. In this battle: Breakers. Not in this battle: the Dockbarge, Weapons III, Armor III, Fast Fuses.');
+  assert.doesNotMatch(crane, /builds Dockbarges/);
+  // Weapons and Armor III the seat already has (a seat kit's `up` III) are in this battle, named for the faction
+  g.players[0].up.w = 3; g.players[0].up.a = 3;
+  assert.match(descFor(g, 'f_crane', 0), /In this battle: Breakers, Weapons III, Armor III\. Not in this battle: the Dockbarge, Fast Fuses\.$/);
+  // a unit the roster locks but the seat fields (Quillfen lends two Jackrigs) is not called absent, anchored or not
+  const lent = mk({ roster: kit.roster, res: kit.res, units: [['f_outrig', 2]] });
+  assert.ok(lent.ents.some((e) => e.owner === 0 && e.t === 'f_outrig'), 'the loan is on the field');
+  assert.equal(descFor(lent, 'f_foundry', 0), 'Builds Walkers. In this battle also: Breakers.');
+  assert.doesNotMatch(descFor(lent, 'f_armory', 0), /Jackrigs/);
+  for (const e of lent.ents) if (e.t === 'f_outrig') e.t = 'f_outrig_d';
+  assert.equal(descFor(lent, 'f_foundry', 0), 'Builds Walkers. In this battle also: Breakers.');
+  for (const e of lent.ents) if (e.t === 'f_outrig_d') e.dead = true;
+  assert.equal(descFor(lent, 'f_foundry', 0), 'Builds Walkers. In this battle also: Breakers. Not in this battle: Jackrigs.');
+  // every structure of every faction under an empty roster: no throw, no leftover promise, the tier-3 plain line
+  const empty = mk({ roster: [] });
+  for (const [t, T] of Object.entries(TYPES)) {
+    if (T.kind !== 'building' || !DESC[t]) continue;
+    const d = descFor(empty, t, 0);
+    assert.doesNotMatch(d, /\(in Deep Tier also/, t);
+  }
+  assert.equal(descFor(g, 'f_turret', 0), DESC.f_turret);
+  assert.equal(descFor(g, 'f_outrig', 0), DESC.f_outrig);
 });

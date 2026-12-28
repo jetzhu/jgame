@@ -16,6 +16,9 @@ const descOf = (t) => nb((DESC[t.id] || '').replace(t.deep ? /^Deep Tier\. / : /
 const COLOR = { forge: COLORS[0], thorn: COLORS[1], lumen: COLORS[4] }; // player colours (blue, red, violet)
 const box = document.getElementById('ref');
 let html = '';
+/** a cost, ore / flux: a narrow column on a phone breaks it only after the slash ("100 /" over "100"), never into
+ *  three lines or with the slash on the flux's line */
+const costOf = (c) => `${c.ore}${c.flux ? `\u00a0/ ${c.flux}` : ''}`;
 for (const f of FACTION_IDS) {
   const F = FACTIONS[f];
   const types = Object.values(TYPES).filter((t) => t.faction === f && !t.kitOnly); // not Chapter 2's objective (kit-only)
@@ -45,14 +48,14 @@ for (const f of FACTION_IDS) {
     const reach = w ? `${w.min ? `${range(w.min)}–` : ''}${range(w.range)}` : '';
     // on a phone the Supply and Range columns are hidden and said under the name instead (about.html)
     const phone = `<small class="ph">Supply ${t.supply}${reach ? ` · Range ${reach}` : ''}</small>`;
-    html += `<tr><td><img src="${iconURL(t.id, COLOR[f], 48)}" alt=""></td><td><b>${t.name}</b>${t.air ? ' ✈' : ''}${t.deep ? DEEP : ''}${phone}<br><small>${descOf(t)}</small>${abLine}</td><td>${t.cost.ore}${t.cost.flux ? ` / ${t.cost.flux}` : ''}</td><td>${t.supply}</td><td>${t.hp}${t.shields ? ` +${t.shields} shields` : ''}</td><td>${t.armor}</td><td>${atk}</td><td>${reach}</td><td>${mobile ? `${mobile.name}, ${mobile.mode.verb === 'Unfold' ? 'unfolded' : 'anchored'}` : [prod ? prod.name : '', ...t.req.map((r) => TYPES[r].name)].filter(Boolean).join(', ')}</td></tr>`;
+    html += `<tr><td><img src="${iconURL(t.id, COLOR[f], 48)}" alt=""></td><td><b>${t.name}</b>${t.air ? ' ✈' : ''}${t.deep ? DEEP : ''}${phone}<br><small>${descOf(t)}</small>${abLine}</td><td>${costOf(t.cost)}</td><td>${t.supply}</td><td>${t.hp}${t.shields ? ` +${t.shields} shields` : ''}</td><td>${t.armor}</td><td>${atk}</td><td>${reach}</td><td>${mobile ? `${mobile.name}, ${mobile.mode.verb === 'Unfold' ? 'unfolded' : 'anchored'}` : [prod ? prod.name : '', ...t.req.map((r) => TYPES[r].name)].filter(Boolean).join(', ')}</td></tr>`;
   }
   html += '</table></div><div class="tw"><table><tr><th></th><th>Structure</th><th>Cost</th><th>HP</th><th>Size</th><th>Needs</th></tr>';
   for (const t of types.filter((x) => x.kind === 'building')) {
-    html += `<tr><td><img src="${iconURL(t.id, COLOR[f], 48)}" alt=""></td><td><b>${t.name}</b>${t.deep ? DEEP : ''}<br><small>${descOf(t)}</small></td><td>${t.cost.ore}${t.cost.flux ? ` / ${t.cost.flux}` : ''}</td><td>${t.hp}${t.shields ? ` +${t.shields}` : ''}</td><td>${t.size.join('×')}</td><td>${t.req.map((r) => TYPES[r].name).join(', ')}</td></tr>`;
+    html += `<tr><td><img src="${iconURL(t.id, COLOR[f], 48)}" alt=""></td><td><b>${t.name}</b>${t.deep ? DEEP : ''}<br><small>${descOf(t)}</small></td><td>${costOf(t.cost)}</td><td>${t.hp}${t.shields ? ` +${t.shields}` : ''}</td><td>${t.size.join('×')}</td><td>${t.req.map((r) => TYPES[r].name).join(', ')}</td></tr>`;
   }
   // research: Weapons and Armor at the faction lab (III with the tier-3 structure, Deep Tier), then the faction's own
-  html += '</table></div><div class="tw"><table><tr><th></th><th>Research</th><th>Cost</th><th>Time</th><th>Where</th><th>Needs</th></tr>';
+  html += '</table></div><div class="tw"><table class="res"><tr><th></th><th>Research</th><th>Cost</th><th>Time</th><th>Where</th><th>Needs</th></tr>';
   const rank = (U) => (U.key === 'w' ? 0 : U.key === 'a' ? 1 : 2) * 10 + U.level; // Weapons I-III, Armor I-III, the rest
   for (const [k, U] of Object.entries(UPGRADES).sort(([, a], [, b]) => rank(a) - rank(b))) {
     if (U.faction && U.faction !== f) continue;
@@ -61,7 +64,7 @@ for (const f of FACTION_IDS) {
     const text = U.desc || (U.key === 'w' ? 'Every unit hits harder (the weapon\'s own step per level).' : U.key === 'a' ? 'Every unit gets +1 armor.' : '');
     // Weapons and Armor have no unit icon: the command card's glyphs (⚔, ⛨) instead of an empty cell
     const icon = RESEARCH_ICON[k] ? `<img src="${iconURL(RESEARCH_ICON[k], COLOR[f], 48)}" alt="">` : U.key === 'w' || U.key === 'a' ? `<span class="glyph" aria-hidden="true">${U.key === 'w' ? '⚔' : '⛨'}</span>` : '';
-    html += `<tr><td>${icon}</td><td><b>${armorName(f, k)}</b>${U.deep ? DEEP : ''}<br><small>${nb(text)}</small></td><td>${U.cost.ore} / ${U.cost.flux}</td><td>${Math.round(U.time / TPS)}&nbsp;s</td><td>${at ? at.name : ''}</td><td>${needs}</td></tr>`;
+    html += `<tr><td>${icon}</td><td><b>${armorName(f, k)}</b>${U.deep ? DEEP : ''}<br><small>${nb(text)}</small></td><td>${costOf(U.cost)}</td><td>${Math.round(U.time / TPS)}&nbsp;s</td><td>${at ? at.name : ''}</td><td>${needs}</td></tr>`;
   }
   html += '</table></div></section>';
 }
