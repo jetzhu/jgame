@@ -232,7 +232,6 @@ table.stats th:first-child, table.stats td:first-child, table.stats th:nth-child
   #card { height: 140px; }
   .cmd .glyph { font-size: 1rem; }
   .res { min-width: 0; padding: 3px 7px; }
-  #chatWrap { bottom: calc(160px + var(--sab)); }
 }
 /* a phone: four-digit ore (campaign battles start with 600 to 1,250+) must fit, so the top bar's buttons show icons */
 @media (max-width: 480px) {
@@ -296,7 +295,12 @@ table.stats th:first-child, table.stats td:first-child, table.stats th:nth-child
 #grpHi { display: contents; }
 #grpMore { display: none; }
 /* a window too narrow for one row of ten beside the card: two rows of five, growing upwards */
-@media (max-width: 989px) { #groups { display: grid; grid-template-columns: repeat(5, auto); } }
+@media (max-width: 989px) {
+  #groups { display: grid; grid-template-columns: repeat(5, auto); }
+  /* the radio and tip panel, the chat and the tutorial panel's alt place move up by the second row (34 px) */
+  #commsStack, #chatWrap { bottom: calc(244px + var(--sab)); }
+  #tutPanel.alt { bottom: calc(248px + var(--sab)); }
+}
 .grp { position: relative; width: 44px; height: 30px; padding: 0 0 0 14px; border-radius: 4px; border: 1px solid #34465a; cursor: pointer;
   background: linear-gradient(180deg, #1a242ff0, #0c1218f0); box-shadow: inset 0 1px 0 #ffffff14; color: var(--muted); font-weight: 700;
   touch-action: none; -webkit-touch-callout: none; }
@@ -304,6 +308,8 @@ table.stats th:first-child, table.stats td:first-child, table.stats th:nth-child
 .grp.filled { color: var(--text); border-color: var(--fac); box-shadow: inset 0 1px 0 #ffffff14, 0 0 8px var(--fac-dim); }
 .grp:hover { border-color: var(--fac); }
 #grpMore.on { border-color: var(--accent); color: var(--text); }
+/* touch: a larger key number, the only thing telling 6 from 8 on an empty 44 px chip */
+html.touchui .grp kbd { font-size: .76rem; }
 
 /* tutorial panel: top centre under the top bar (desktop); .alt moves it to the other side when a highlight is under it */
 #tutPanel { position: fixed; top: calc(52px + var(--sat)); left: 50%; transform: translateX(-50%); width: min(520px, calc(100vw - 16px)); z-index: 8;
@@ -371,9 +377,10 @@ table.stats th:first-child, table.stats td:first-child, table.stats th:nth-child
 .beat { border-top: 1px solid var(--line); padding-top: 10px; }
 
 @media (max-width: 900px) {
-  #commsStack { bottom: calc(160px + var(--sab)); }
+  /* above the chips' two rows (they end 188 px up) */
+  #commsStack, #chatWrap { bottom: calc(194px + var(--sab)); }
   #groups { left: calc(156px + var(--sal)); bottom: calc(124px + var(--sab)); }
-  #tutPanel.alt { bottom: calc(164px + var(--sab)); }
+  #tutPanel.alt { bottom: calc(198px + var(--sab)); }
 }
 /* touch: the tutorial panel is one line docked bottom left above the bottom HUD, the chevron expands it; the radio
    shows event lines as a ticker under the top bar and story lines as a card that stays until tapped */
@@ -392,6 +399,9 @@ table.stats th:first-child, table.stats td:first-child, table.stats th:nth-child
   .grp { width: 40px; height: 44px; }
   #tutPanel.touch { bottom: calc(170px + var(--sab)); }
   #commsStack { bottom: auto; top: calc(112px + var(--sat)); }
+  /* two rows of 44 px chips end 212 px up */
+  #chatWrap { bottom: calc(216px + var(--sab)); }
+  #tutPanel.alt { bottom: calc(216px + var(--sab)); }
   #objective { display: none; }
 }
 
@@ -683,7 +693,11 @@ html.touchui[data-layout="desk"] #groups { left: calc(216px + var(--sal)); botto
 /* ten 44 px chips (476 px) end left of the rail (338 px) from 1140 px, side insets of a notched iPad included;
    narrower (iPad portrait, 1024 px): two rows of five */
 html.touchui[data-layout="desk"] .grp { width: 44px; }
-@media (max-width: 1139px) { html.touchui[data-layout="desk"] #groups { display: grid; grid-template-columns: repeat(5, 44px); } }
+@media (max-width: 1139px) {
+  html.touchui[data-layout="desk"] #groups { display: grid; grid-template-columns: repeat(5, 44px); }
+  /* the tip and radio stack (at home from 1080 px, lane.js) and the chat sit above the second row (the chips end 254 px up) */
+  html.touchui[data-layout="desk"] #commsStack, html.touchui[data-layout="desk"] #chatWrap { bottom: calc(258px + var(--sab)); }
+}
 html.touchui[data-layout="desk"] #rail { right: calc(8px + var(--sar)); bottom: calc(184px + var(--sab)); }
 
 /* compact (5.3): tablet sizes in a narrower bottom HUD */
@@ -696,7 +710,9 @@ html.touchui[data-layout="compact"] .grp { width: 44px; }
 /* below 768 px the five columns would reach under the rail: four columns (1-4, 5-8, 9 0), as wide as the four chips were */
 @media (max-width: 767px) { html.touchui[data-layout="compact"] #groups { grid-template-columns: repeat(4, 44px); } }
 html.touchui[data-layout="compact"] #rail { right: calc(8px + var(--sar)); bottom: calc(176px + var(--sab)); }
-html.touchui[data-layout="compact"] #commsStack, html.touchui[data-layout="compact"] #chatWrap { bottom: calc(232px + var(--sab)); top: auto; }
+/* the tip and radio stack and the chat above the chips: two rows end 244 px up, three (under 768 px) 292 px */
+html.touchui[data-layout="compact"] #commsStack, html.touchui[data-layout="compact"] #chatWrap { bottom: calc(248px + var(--sab)); top: auto; }
+@media (max-width: 767px) { html.touchui[data-layout="compact"] #commsStack, html.touchui[data-layout="compact"] #chatWrap { bottom: calc(296px + var(--sab)); } }
 
 /* phones (5.4, 5.5): no bottom strip; the panels sit in edge columns or a dock, the card flows */
 html.touchui[data-layout^="phone"] #bottom { display: block; height: 0; padding: 0; grid-template-columns: none; }
@@ -715,16 +731,24 @@ html.touchui[data-layout="phoneL"] #card { position: fixed; right: calc(6px + va
   grid-template-columns: repeat(3, 1fr); grid-template-rows: none; grid-auto-rows: 44px; align-content: start; }
 html.touchui[data-layout="phoneL"] #groups { left: calc(6px + var(--sal)); bottom: calc(120px + var(--sab)); display: grid; grid-template-columns: 52px 52px; }
 /* the column keeps 1-4 where they were; above chip 1 the "more" chip, beside and above it the first filled groups of
-   5-9 and 0 (.inl, hud.js chipPlan: three, one on a short screen); "more" opens a strip of all six to its right */
+   5-9 and 0 (.inl, hud.js chipPlan: three, one under 380 px tall); "more" opens a strip of all six to the right of
+   chips 3 and 4, level with them: below the message lane, above the info strip (an overlay, like the rail's ⋯) */
 html.touchui[data-layout="phoneL"] #grpMore { display: block; position: absolute; left: 0; bottom: calc(100% + 4px); }
 html.touchui[data-layout="phoneL"] #grpHi { display: flex; flex-wrap: wrap-reverse; gap: 4px; position: absolute; left: 0; bottom: calc(100% + 4px); width: 108px; pointer-events: none; }
 html.touchui[data-layout="phoneL"] #grpHi::before { content: ''; flex: none; width: 52px; height: 44px; } /* under the "more" chip */
 html.touchui[data-layout="phoneL"] #grpHi .grp { display: none; pointer-events: auto; }
 html.touchui[data-layout="phoneL"] #grpHi .grp.inl { display: block; }
-html.touchui[data-layout="phoneL"] #groups.more-open #grpHi { left: calc(100% + 6px); bottom: 100%; width: auto; flex-wrap: nowrap; padding: 3px; pointer-events: auto;
+html.touchui[data-layout="phoneL"] #groups.more-open #grpHi { left: calc(100% + 6px); bottom: 0; width: auto; flex-wrap: nowrap; padding: 3px; pointer-events: auto;
   border-radius: 6px; border: 1px solid #4b5d72; background: linear-gradient(180deg, #223042f4, #151e29f4); box-shadow: 0 6px 18px #000b; }
 html.touchui[data-layout="phoneL"] #groups.more-open #grpHi::before { display: none; }
 html.touchui[data-layout="phoneL"] #groups.more-open #grpHi .grp { display: block; width: 44px; }
+/* open, it is an overlay: above the message lane */
+html.touchui[data-layout="phoneL"] #groups.more-open { z-index: 10; }
+/* a short screen (under 360 px) has no room for one row of six between the columns: two rows of three, lower (just
+   above the info strip), clear of a three-line tip in the lane; it covers the docked tutorial line while open */
+@media (max-height: 359px) {
+  html.touchui[data-layout="phoneL"] #groups.more-open #grpHi { display: grid; grid-template-columns: repeat(3, 44px); bottom: -56px; }
+}
 html.touchui[data-layout="phoneL"] #rail { right: calc(6px + var(--sar)); bottom: calc(162px + var(--sab)); width: 164px; display: grid; grid-template-columns: 1fr 1fr 1fr;
   border-bottom: 2px solid #8aa0b8; }
 html.touchui[data-layout="phoneL"] .rb { width: auto; }

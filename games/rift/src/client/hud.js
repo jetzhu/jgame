@@ -379,7 +379,7 @@ export class Hud {
     more.addEventListener('contextmenu', (ev) => ev.preventDefault());
     for (const n of GROUP_KEYS) {
       const b = document.createElement('button');
-      b.className = n >= 1 && n <= LOW_KEYS ? 'grp' : 'grp hi';
+      b.className = 'grp';
       b.id = `grp${n}`;
       b.dataset.n = n;
       b.title = `Group ${n}: tap to save or select, hold to replace`;
@@ -432,9 +432,11 @@ export class Hud {
     this.updateGroups(true);
   }
 
-  /** open or close the landscape phone's strip of groups 5-9 and 0 */
+  /** open or close the landscape phone's strip of groups 5-9 and 0: an overlay like the rail's ⋯ popover (2.3.4),
+   *  so only one of the two is open at a time */
   groupsMoreOpen(on) {
     this.groupsMore = !!on;
+    if (this.groupsMore) { this.closeMore(); this.closeSheet(); }
     if (!this.groupsEl) return;
     this.groupsEl.classList.toggle('more-open', this.groupsMore);
     const m = el('grpMore');
@@ -443,10 +445,14 @@ export class Hud {
 
   updateGroups(force) {
     if (!this.groupsEl || this.ui.seat < 0 || !this.chips) return;
+    // the strip exists on a landscape phone only: a layout change (a rotation) closes it
+    if (this.groupsMore && input.layout !== 'phoneL') this.groupsMoreOpen(false);
     const Gs = this.ui.groups || {};
-    const counts = GROUP_KEYS.map((n) => (Gs[n] || []).filter((id) => { const e = this.ui.game.byId.get(id); return e && !e.dead; }).length);
-    // a landscape phone's room above its chips: three inline higher groups, one on a short screen (max-height 359 px)
-    if (!this.shortMq && typeof matchMedia === 'function') this.shortMq = matchMedia('(max-height: 359px)');
+    const live = (id) => { const e = this.ui.game.byId.get(id); return e && !e.dead; };
+    const counts = GROUP_KEYS.map((n) => { const g = Gs[n]; return g && g.length ? g.filter(live).length : 0; });
+    // a landscape phone's room above its chips: two rows of higher groups (three chips beside and above "more") need
+    // 308 px plus the bottom inset under a 48 px top bar; a screen under 380 px tall shows one (beside "more")
+    if (!this.shortMq && typeof matchMedia === 'function') this.shortMq = matchMedia('(max-height: 379px)');
     const plan = chipPlan(counts, this.shortMq && this.shortMq.matches ? 1 : 3);
     if (!force && plan.sig === this.groupSig) return;
     this.groupSig = plan.sig;
@@ -866,6 +872,7 @@ export class Hud {
     this.sheetSig = '';
     sh.hidden = false;
     el('stripInfo')?.classList.add('on');
+    if (this.groupsMore) this.groupsMoreOpen(false);
     this.updateSheet(this.ui.selected(), '', true);
   }
   closeSheet() {
@@ -1165,7 +1172,7 @@ export class Hud {
   // ------------------------------------------------------------------ overlays (2.3.4)
   overlayOpen() {
     return this.tipOverlay || (this.inspectEl && !this.inspectEl.hidden && this.inspectReleased) || (this.selMenu && !this.selMenu.hidden)
-      || (el('sheet') && !el('sheet').hidden) || !!el('rail')?.classList.contains('more-open');
+      || (el('sheet') && !el('sheet').hidden) || !!el('rail')?.classList.contains('more-open') || !!this.groupsMore;
   }
   closeOverlays() {
     this.hideTip();
@@ -1173,11 +1180,22 @@ export class Hud {
     if (this.selMenu) this.selMenu.hidden = true;
     this.closeSheet();
     this.closeMore();
+    if (this.groupsMore) this.groupsMoreOpen(false);
   }
-  /** an element inside an overlay acts on the overlay instead of closing it (ⓘ and ⋯ toggle their own) */
-  inOverlay(t) { return !!(t && t.closest && t.closest('#inspect, #selMenu, #sheet, #stripInfo, #railMore, #moreBtn')); }
+  /** an element inside an overlay acts on the overlay instead of closing it (ⓘ and the two ⋯ toggle their own; the
+   *  groups strip's chips only while it is open) */
+  inOverlay(t) {
+    if (!t || !t.closest) return false;
+    return !!(t.closest('#inspect, #selMenu, #sheet, #stripInfo, #railMore, #moreBtn, #grpMore') || (this.groupsMore && t.closest('#grpHi')));
+  }
   /** the rail's ⋯ popover on short screens (5.4): Idle, Alert and Queue */
-  toggleMore() { const r = el('rail'); if (!r) return; r.classList.toggle('more-open'); el('moreBtn')?.classList.toggle('on', r.classList.contains('more-open')); }
+  toggleMore() {
+    const r = el('rail'); if (!r) return;
+    r.classList.toggle('more-open');
+    const open = r.classList.contains('more-open');
+    el('moreBtn')?.classList.toggle('on', open);
+    if (open && this.groupsMore) this.groupsMoreOpen(false);
+  }
   closeMore() { el('rail')?.classList.remove('more-open'); el('moreBtn')?.classList.remove('on'); }
 
   bindTouchBits() {

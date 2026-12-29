@@ -947,7 +947,10 @@ const PROBE = `window.__probe = (what) => {
   // 2. no overlap between the chrome and the lane items; all inside the safe area
   const laneKids = [...document.querySelectorAll('#lane > *')].filter((e) => shown(e));
   const ids = ['topbar', 'mmWrap', 'panel', 'card', 'groups', 'grpMore', 'rail', 'strip', 'tutPanel', 'objective', 'placeBar', 'inspect', 'commsStack', 'radioTicker', 'alerts', 'modeBar', 'coach'];
-  const els = [...new Set([...ids.map((id) => document.getElementById(id)), ...laneKids])].filter((e) => e && shown(e));
+  // a landscape phone's groups 5-9 and 0 sit outside the #groups box: the open strip as one box, else each inline chip
+  const gb = document.getElementById('groups');
+  const hi = gb && gb.classList.contains('more-open') ? [document.getElementById('grpHi')] : [...document.querySelectorAll('#grpHi .grp')];
+  const els = [...new Set([...ids.map((id) => document.getElementById(id)), ...hi, ...laneKids])].filter((e) => e && shown(e));
   const R = els.map((e) => [e, shown(e)]);
   for (let i = 0; i < R.length; i++) for (let j = i + 1; j < R.length; j++) {
     const [a, ra] = R[i], [b, rb] = R[j];
@@ -1087,6 +1090,47 @@ async function groupsTouchRun(width, height, name) {
 }
 await step('control groups by touch on a phone held upright (390x844): a 5x2 grid of chips, chip 7 saves and recalls, chip 0 saves', () => groupsTouchRun(390, 844, 'phoneP'));
 await step('control groups by touch on a phone held sideways (844x390): chips 1-4, the "more" chip opens 5-9 and 0, chip 7 saves, then shows inline and recalls in one tap', () => groupsTouchRun(844, 390, 'phoneL'));
+/** the chips where they wrap to two or three rows, with groups filled, a tip at home, two chat lines and the chat input
+ *  shown: none of those may cover a chip (the review of the ten chips: the old single row sat below them) */
+async function groupsClearRun(kind, width, height) {
+  if (kind === 'touch') await bootTouch(width, height);
+  else {
+    await chrome.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
+    await chrome.send('Page.navigate', { url: 'about:blank' });
+    await sleep(300);
+    await open('#debug');
+    await waitFor('window.__rift && !document.getElementById("home").hidden', 10000, 'home page');
+    await js(`(() => { const R = window.__rift; R.SK.rows = null; R.openSkirmish(); R.startSkirmish(); })()`);
+    await waitFor('window.__rift.S.session && window.__rift.S.session.game.tick > 20 && !document.getElementById("hud").hidden', 15000, 'skirmish');
+  }
+  try {
+    await js(`(() => { const ui = ${U}, ids = ${workersJS}.map(e => e.id); ui.setSelection(ids.slice(0, 2)); for (const n of [1, 5, 0]) ui.groupSet(n); ui.setSelection(ids);
+      const t = document.getElementById('tipSlot'); t.innerHTML = '<b>Tip</b> Select units and press Ctrl+1 to make a control group, then press 1 to select it again.'; t.hidden = false;
+      const c = document.getElementById('chatWrap'); c.hidden = false; document.getElementById('chatForm').hidden = false;
+      document.getElementById('chatLog').innerHTML = '<div><b>Alex:</b> push the north ramp with everything you have got</div><div><b>Sam:</b> ok, on my way with the second group</div>'; })()`);
+    await sleep(500);
+    const r = await js(`(() => { const R = (e) => { if (!e || e.hidden) return null; const b = e.getBoundingClientRect(); return b.width && b.height ? b : null; };
+      const ov = (a, b) => Math.min(a.right, b.right) - Math.max(a.left, b.left) > 1 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 1;
+      const chips = [...document.querySelectorAll('#groups .grp')].map((e) => [e.id, R(e)]).filter(([, b]) => b);
+      const bad = [];
+      for (const id of ['tipSlot', 'chatLog', 'chatInput', 'commsStack']) { const b = R(document.getElementById(id)); if (!b) continue;
+        const hit = chips.filter(([, c]) => ov(b, c)).map(([n]) => n); if (hit.length) bad.push(id + ' over ' + hit.join(',')); }
+      return { bad, rows: new Set(chips.map(([, c]) => Math.round(c.top))).size, lay: document.documentElement.dataset.layout, tipIn: document.getElementById('tipSlot').parentElement.id }; })()`);
+    console.log(`    ${kind} ${width}x${height} ${r.lay}: ${r.rows} chip rows, tip in #${r.tipIn}`);
+    await shot(`groups-clear-${kind}-${width}x${height}`);
+    if (r.bad.length) throw new Error(`${kind} ${width}x${height}: ${r.bad.join('; ')}`);
+  } finally {
+    await js(`(() => { document.getElementById('tipSlot').hidden = true; document.getElementById('chatWrap').hidden = true; document.getElementById('chatForm').hidden = true; document.getElementById('chatLog').innerHTML = ''; })()`).catch(() => {});
+    if (kind === 'touch') await endTouch();
+    else {
+      await chrome.send('Emulation.clearDeviceMetricsOverride');
+      await js('window.__rift && window.__rift.S.ui && document.getElementById("menuQuit").click()').catch(() => {});
+    }
+  }
+}
+await step('control-group chips in two or three rows stay clear of the tip, the radio and the chat: desktop 960x1000 and 800x600, iPad 1080x810 and 1024x1366 (desk), 820x1180 and 700x1000 (compact)', async () => {
+  for (const [kind, w, h] of [['mouse', 960, 1000], ['mouse', 800, 600], ['touch', 1080, 810], ['touch', 1024, 1366], ['touch', 820, 1180], ['touch', 700, 1000]]) await groupsClearRun(kind, w, h);
+});
 
 // ---------------------------------------------------------------- salvage and the wall-in warning (docs/DESIGN.md 2.2)
 const alertSays = (re) => js(`[...document.querySelectorAll('#alerts .alert'), document.querySelector('#stripMsg span')].some(a => a && ${re}.test(a.textContent))`);
@@ -3635,6 +3679,42 @@ async function layoutRun(lay, width, height, minShare) {
       bad.push(...p.bad.filter((s) => !/railMore|idleBtn|alertBtn|queueBtn|ringsBtn/.test(s))); // the popover is an overlay
       await tapEl('#idleBtn');
       await waitFor(`!document.getElementById('rail').classList.contains('more-open')`, 2000, 'the popover closes after a button');
+    }
+    // phoneL: groups 5-9 and 0 (TOUCH.md 2.2). Three filled ones inline (the tallest column), then the strip opened
+    // under a tip in the lane; a map tap only closes it (an overlay: no order, the selection kept)
+    if (await js(`getComputedStyle(document.getElementById('grpMore')).display !== 'none'`)) {
+      await js(`(() => { const ui = ${U}, ids = ${workersJS}.map(e => e.id); ui.setSelection(ids.slice(0, 1)); for (const n of [5, 6, 7, 8]) ui.groupSet(n); ui.setSelection(ids); })()`);
+      await sleep(300);
+      p = await probe('inline groups');
+      bad.push(...p.bad);
+      await js(`(() => { const t = document.getElementById('tipSlot'); t.innerHTML = '<b>Tip</b> Select units and tap an empty group chip to save them as a group, then tap it again.'; t.hidden = false; })()`);
+      await sleep(300);
+      await tapEl('#grpMore');
+      await waitFor(`document.getElementById('groups').classList.contains('more-open')`, 2000, 'the groups strip');
+      await sleep(200);
+      p = await probe('groups strip under a tip');
+      bad.push(...p.bad);
+      if (!p.lane.includes('#tipSlot')) bad.push(`the tip is not in the lane (${p.lane})`);
+      await shot(`layout-${lay}-${width}x${height}-groups-strip`);
+      const before = await js(`JSON.stringify([${U}.sel.slice().sort(), window.__sent.length])`);
+      // a point of bare map (the strip may sit at the clear rectangle's centre)
+      const mid = await js(`(() => { const v = ${U}.viewRect(), c = document.getElementById('game');
+        for (const fx of [0.5, 0.8, 0.2, 0.65, 0.35]) for (const fy of [0.5, 0.3, 0.7]) { const x = v.left + v.w * fx, y = v.top + v.h * fy; if (document.elementFromPoint(x, y) === c) return [x, y]; }
+        return [v.left + v.w / 2, v.top + v.h / 2]; })()`);
+      await tap(mid[0], mid[1]);
+      await waitFor(`!document.getElementById('groups').classList.contains('more-open')`, 2000, 'a map tap closes the groups strip');
+      await sleep(200);
+      const after = await js(`JSON.stringify([${U}.sel.slice().sort(), window.__sent.length])`);
+      if (after !== before) bad.push(`the map tap that closed the groups strip also acted (${before} -> ${after})`);
+      // one popover at a time: the rail's ⋯ closes the strip
+      if (await js(`getComputedStyle(document.getElementById('moreBtn')).display !== 'none'`)) {
+        await tapEl('#grpMore');
+        await waitFor(`document.getElementById('groups').classList.contains('more-open')`, 2000, 'the groups strip again');
+        await tapEl('#moreBtn');
+        await waitFor(`document.getElementById('rail').classList.contains('more-open') && !document.getElementById('groups').classList.contains('more-open')`, 2000, 'the rail ⋯ replaces the groups strip');
+        await tapEl('#moreBtn');
+      }
+      await js(`document.getElementById('tipSlot').hidden = true`);
     }
     return bad;
   } finally {

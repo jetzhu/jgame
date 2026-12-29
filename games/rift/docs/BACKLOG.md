@@ -1030,6 +1030,27 @@ it is drawn about 20 % larger: clearly bigger than the Skitter, the size of a Gr
 - **The people limit also blocks an open lobby seat** when watchers fill the room (map players + 1); the host can
   only wait for a watcher to leave.
 
+## Control-group chips for all ten keys (2026-12-29)
+
+- **Desk 1080-1139 px could keep one row.** Ten 44 px chips fit beside the rail from about 1060 px without side
+  insets (iPad 10.2" landscape is 1080x810), but the breakpoint stays at 1140 px so a notched tablet's insets fit;
+  below it the comms stack and the chat move up one row instead.
+- **Phone landscape inline order.** The filled groups among 5-0 fill the row beside ⋯ first and the row above it
+  next (`flex-wrap: wrap-reverse`), so with 5, 7 and 9 filled the column reads "7 9 / ⋯ 5 / 1 2 / 3 4" top down.
+  Each chip shows its number; filling the upper row first would read in keyboard order.
+- **The "⋯ 5–0" label** can read like a score, and the open strip has no close mark beyond ⋯ turning accent
+  coloured. "5–9 0" does not fit the 52 px chip at 14 px.
+- **The open strip and online chat on phone landscape:** chat lines (bottom 110 px, from x 120) grow up into the
+  strip's band (120-172 px). Chat is online only and ignores touches; not moved.
+- **The rail's ⋯ popover at 667x320** runs off the top of the screen ("Idle" cut off). Probably older than the ten
+  chips; not checked against an older build.
+- **Cmd+digit on a Mac:** the docs say "Cmd on a Mac" for saving a group, but macOS browsers use Cmd+1-9 for tabs and
+  Cmd+0 for page zoom. Shift+digit always works and is what the tutorial teaches; check by hand on a real Mac.
+- **e2e "0 twice centres"** compares the camera within 0.05 tiles about 400 ms after the first press; it would flake
+  if the starting workers ever moved at game start.
+- **Desktop windows under about 600 px wide:** the two rows of 40 px chips reach under the card below about 555 px
+  (four chips already did below about 510 px).
+
 ## Game
 
 - **Real devices:** played on an Android phone and an iPad (2026-12-15); map drag works on both since the iPad fix

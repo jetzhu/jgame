@@ -230,9 +230,18 @@ Chips per layout: one row of ten on a desktop (44x30) and on `desk` from 1140 px
 below 1140 px (iPad portrait), `compact` (four columns below 768 px, so the chips never reach under the rail) and
 `phoneP` (5x2 where the row of four was; the strip, sheet, rail and chat above the dock move up one row, 48 px);
 `phoneL` keeps 1 to 4 as its 2x2 grid and adds a **⋯ 5–0** chip above chip 1. It opens a strip of 5 to 9 and 0 to
-its right (an overlay; a tap or hold on one of them closes it). The first three filled groups among 5 to 0 (one on a
-screen under 360 px high) also show beside and above the ⋯ chip, so they are one tap away; ⋯ lights up while a filled
-group is only in its strip (`groupchips.js` `chipPlan`).
+the right of chips 3 and 4, level with them, so it stays below the message lane and above the info strip (under
+360 px high: two rows of three, 56 px lower, where it covers the docked tutorial line while open). Open, it is drawn
+above the lane (z 10). The strip is an overlay like the rail's ⋯ popover (2.3.4): a tap or hold on one of its chips acts and closes it; a touch
+anywhere else (the map, chips 1 to 4) only closes it; Clear, the ⓘ sheet, the rail's ⋯ and a rotation close it too.
+The first three filled groups among 5 to 0 (one on a screen under 380 px high, where a second row would reach the
+top bar) also show beside and above the ⋯ chip, so they are one tap away; ⋯ lights up while a filled group is only
+in its strip (`groupchips.js` `chipPlan`).
+
+Where the chips take two rows (or three), what sat above the single row moves up with them, so a tip, a radio line,
+the chat or the tutorial panel never covers a chip: on a desktop window under 990 px the comms stack and the chat sit
+at 244 px (194 px at 900 px and under, the chat 216 px at 600 px and under) and the tutorial's alt place 4 px
+higher; on `desk` under 1140 px both at 258 px; on `compact` at 248 px (296 px under 768 px, three rows).
 
 **Jumps, minimap, chat and game**
 
@@ -921,8 +930,9 @@ The bottom strip goes. Panels move into two edge columns, which leaves the centr
 - **Left column**, `left: calc(6px + var(--sal))`, bottom-aligned at `calc(6px + var(--sab))`:
   - Minimap 108x108.
   - Above it, the group chips 1 to 4 as a 2x2 grid of 52x44, and above chip 1 the **⋯ 5–0** chip with the filled
-    groups among 5 to 0 beside it (2.2); ⋯ opens a strip of all six to its right.
-  - Total 206 px tall.
+    groups among 5 to 0 beside it (2.2); ⋯ opens a strip of all six to the right of chips 3 and 4.
+  - Total 206 px tall up to chips 1 and 2, 254 px with the ⋯ row, 302 px with a second row of filled groups (only
+    from 380 px high).
 - **Right column**, `right: calc(6px + var(--sar))`, bottom-aligned, 152 px wide:
   - The rail as a 3-column grid of about 49x44 (icon over label), 3 rows (the seventh button, Clear, alone in the
     last), above the card, with the 2 px divider and its own tint. (Until the Rings button it was 2 columns of 74x44
