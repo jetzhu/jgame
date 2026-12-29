@@ -1015,7 +1015,9 @@ await step('control groups by keyboard (all ten keys): Ctrl+5 and Ctrl+0 save, S
     await digitKey(5);
     await waitFor(`${U}.sel.length === 3 && ${JSON.stringify(ws.slice(0, 3))}.every(id => ${U}.sel.includes(id))`, 2000, '5 recalls group 5');
     await sleep(400); // a second press within PAIR_MS would centre
-    // 0 twice centres on group 0: the camera far away first, then where centerOn puts it (camera units are tiles)
+    // 0 twice centres on group 0: the camera far away first, then where centerOn puts it (camera units are tiles); the
+    // game is paused meanwhile, or the group's first worker walks on between the measure and the second press
+    await js(`window.__rift.S.session.paused = true`);
     const want = await js(`(() => { const ui = ${U}, e = ui.game.byId.get(${ws[3]}); ui.centerOn(e.x, e.y); const c = [ui.cam.x, ui.cam.y]; ui.centerOn(ui.game.map.w * 128, ui.game.map.h * 128); return c; })()`);
     await digitKey(0);
     await waitFor(`${U}.sel.length === 3 && ${U}.sel.includes(${ws[5]})`, 2000, '0 recalls group 0');
@@ -1025,6 +1027,7 @@ await step('control groups by keyboard (all ten keys): Ctrl+5 and Ctrl+0 save, S
     await sleep(150);
     const got = await js(`[${U}.cam.x, ${U}.cam.y]`);
     if (Math.hypot(got[0] - want[0], got[1] - want[1]) > 0.05) throw new Error(`0 twice did not centre on group 0: cam ${got} want ${want}`);
+    await js(`window.__rift.S.session.paused = false`);
     // - and = are the zoom keys, never groups
     const z0 = await js(`${U}.cam.zoom`);
     await key('-');
@@ -3531,23 +3534,8 @@ await step('touch: coach mark, info card, hold card with Repair, touch placement
     await shot('touch-holdcard');
     await tapEl('#inspect [data-a="repair"]');
     await waitFor(`window.__sent.some(c => c.t === 'repair')`, 2000, 'Repair from the hold card');
-    // a two-finger tap while the hold card is open only closes it: no order from the second finger (2.3.4)
-    await hold(hp[0], hp[1], 600);
-    await touch('touchEnd', []);
-    await sleep(250);
-    if (await js(`document.getElementById('inspect').hidden`)) throw new Error('the hold card did not open again');
-    const ff = await js(`(() => { const ui = ${U}, v = ui.viewRect(); const ok = (x, y) => document.elementFromPoint(x, y) === ui.canvas && !ui.pick(x, y, 'touch');
-      for (let y = v.top + 40; y < v.bottom - 40; y += 13) for (let x = v.left + 40; x < v.right - 120; x += 17) if (ok(x, y) && ok(x + 70, y)) return [x, y]; return null; })()`);
-    if (!ff) throw new Error('no free ground for the two-finger tap');
-    const n2 = await js(`window.__sent.length`);
-    await touch('touchStart', [ff, [ff[0] + 70, ff[1]]]);
-    await sleep(60);
-    await touch('touchEnd', []);
-    await sleep(300);
-    if (!(await js(`document.getElementById('inspect').hidden`))) throw new Error('a two-finger tap did not close the hold card');
-    const after2 = await js(`window.__sent.slice(${n2}).map(c => c.t)`);
-    if (after2.length) throw new Error(`a two-finger tap on an open hold card gave orders: ${after2}`);
-    if ((await js(`${U}.sel.length`)) < 2) throw new Error('a two-finger tap on an open hold card cleared the selection');
+    // (a two-finger tap on an open hold card is checked in the phone landscape gesture step, the last touch step: after an
+    // emulated two-finger touch, the touches of the next pages reach the page as clicks only, with no pointer events)
     // a plain tap on the structure selects it
     await js(`${U}.setSelection(${workersJS}.map(e => e.id))`);
     await sleep(200);
@@ -4063,7 +4051,7 @@ await step('touch: the tutorial played by touch at 844x390 (steps 3, 4, 6, 7, 8,
     await endTouch();
   }
 });
-await step('touch: phone landscape: touch UI, safe areas, tap select with slop, pan, hold-to-box, tap order, double tap, two-finger clear', async () => {
+await step('touch: phone landscape: touch UI, safe areas, tap select with slop, pan, hold-to-box, tap order, double tap, a two-finger tap on the hold card, two-finger clear', async () => {
   await chrome.send('Emulation.setDeviceMetricsOverride', { width: 844, height: 390, deviceScaleFactor: 2, mobile: true, screenOrientation: { type: 'landscapePrimary', angle: 90 } });
   await chrome.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
   try {
@@ -4147,6 +4135,28 @@ await step('touch: phone landscape: touch UI, safe areas, tap select with slop, 
     // the two taps back to back (DOUBLE_MS is 300 ms; the usual tap helper's pauses can pass it on a loaded machine)
     for (let i = 0; i < 2; i++) { await touch('touchStart', [w2]); await sleep(30); await touch('touchEnd', []); }
     await waitFor(`window.__rift.S.ui.sel.length > 1`, 2000, 'a double tap selects every worker on screen');
+    // a two-finger tap while the hold card is open only closes it: no order from the second finger, the selection kept
+    // (2.3.4; here, not in the iPad step: after an emulated two-finger touch, the touches of the next pages reach the
+    // page as clicks only, with no pointer events, while this page's touches still work)
+    const hp = await js(`(() => { const S = window.__rift.S, ui = S.ui, h = ${hubJS}; h.hp = window.__rift.TYPES[h.t].hp - 400; ui.centerOn(h.x, h.y);
+      window.__sent = []; const s0 = S.session.send.bind(S.session); S.session.send = (c) => { window.__sent.push(c); s0(c); }; return ui.toScreen(h.x, h.y); })()`);
+    const nsel = await js(`window.__rift.S.ui.sel.length`);
+    await sleep(250);
+    await hold(hp[0], hp[1], 600);
+    await touch('touchEnd', []);
+    await sleep(250);
+    if (await js(`document.getElementById('inspect').hidden || document.getElementById('inspect').dataset.kind !== 'hold'`)) throw new Error('holding the Command Yard did not open the hold card');
+    const ff = await js(`(() => { const ui = window.__rift.S.ui, v = ui.viewRect(); const ok = (x, y) => document.elementFromPoint(x, y) === ui.canvas && !ui.pick(x, y, 'touch');
+      for (let y = v.top + 30; y < v.bottom - 30; y += 13) for (let x = v.left + 30; x < v.right - 100; x += 17) if (ok(x, y) && ok(x + 70, y)) return [x, y]; return null; })()`);
+    if (!ff) throw new Error('no free ground for the two-finger tap');
+    await touch('touchStart', [ff, [ff[0] + 70, ff[1]]]);
+    await sleep(60);
+    await touch('touchEnd', []);
+    await sleep(300);
+    if (!(await js(`document.getElementById('inspect').hidden`))) throw new Error('a two-finger tap did not close the hold card');
+    const after2 = await js(`window.__sent.map(c => c.t)`);
+    if (after2.length) throw new Error(`a two-finger tap on an open hold card gave orders: ${after2}`);
+    if ((await js(`window.__rift.S.ui.sel.length`)) !== nsel) throw new Error('a two-finger tap on an open hold card changed the selection');
     // two-finger tap clears the selection
     await touch('touchStart', [[300, 150]]);
     await touch('touchStart', [[300, 150], [380, 160]]);
