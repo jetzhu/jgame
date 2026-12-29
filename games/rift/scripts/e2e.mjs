@@ -868,7 +868,8 @@ await step('desktop: a mouse-only browser gets no touch UI, and the battle HUD k
       rects: ['#bottom', '#card', '#groups'].map((s) => { const b = document.querySelector(s).getBoundingClientRect(); return [b.left, b.top, b.width, b.height].map(Math.round).join(','); }) })`);
     if (/touchui/.test(r.cls) || r.input !== 'mouse') throw new Error(`desktop input state ${JSON.stringify(r)}`);
     // recorded from the build before the touch work (TOUCH.md 8.3 desktop guard)
-    const want = ['0,400,1280,200', '982,420,290,172', '216,404,188,30'];
+    // (the chips: one row of ten since the control-group chips for all ten keys, 476 px; four were 188 px)
+    const want = ['0,400,1280,200', '982,420,290,172', '216,404,476,30'];
     if (r.rects.join(' ') !== want.join(' ')) throw new Error(`desktop HUD moved: ${r.rects.join(' ')} (want ${want.join(' ')})`);
     // the page hidden and shown again: the desktop battle carries on, no Resume battle bar (auto-pause is touch only)
     await js(`(() => { Object.defineProperty(document, 'visibilityState', { value: 'hidden', configurable: true }); document.dispatchEvent(new Event('visibilitychange')); })()`);
@@ -927,6 +928,165 @@ async function endTouch() {
 const workersJS = `window.__rift.S.session.game.ents.filter(e => !e.dead && e.owner === window.__rift.S.session.seat && e.orders && window.__rift.TYPES[e.t].tags.includes('worker'))`;
 const hubJS = `window.__rift.S.session.game.ents.find(e => !e.dead && e.owner === window.__rift.S.session.seat && window.__rift.TYPES[e.t].tags.includes('hub'))`;
 const modeBarText = () => js(`document.getElementById('modeBar').hidden ? '' : document.getElementById('modeText').textContent`);
+
+/** in the page: every layout rule of 8.3 steps 1-3 that fails, as text */
+const PROBE = `window.__probe = (what) => {
+  const W = innerWidth, H = innerHeight, cs0 = getComputedStyle(document.documentElement);
+  const ins = ['--sat', '--sar', '--sab', '--sal'].map((k) => parseFloat(cs0.getPropertyValue(k)) || 0);
+  const shown = (e) => { if (!e) return null; for (let p = e; p && p !== document.body; p = p.parentElement) { const c = getComputedStyle(p); if (c.display === 'none' || c.visibility === 'hidden') return null; }
+    const r = e.getBoundingClientRect(); return r.width > 0.5 && r.height > 0.5 ? r : null; };
+  const name = (e) => '#' + (e.id || e.className.split(' ')[0] || e.tagName) + (e.dataset && e.dataset.i ? '[' + e.dataset.i + ']' : '');
+  const bad = [];
+  // 1. targets: 44x44 (card buttons 40x44 under 380 px)
+  for (const e of document.querySelectorAll('#hud button, #hud .cmd, #hud .grp, #hud select, #hud a')) {
+    const r = shown(e); if (!r || r.right <= 0 || r.left >= W || r.bottom <= 0 || r.top >= H) continue;
+    if (e.closest('#tutConfirm, #commsLog')) continue;
+    const minW = e.classList.contains('cmd') && W < 380 ? 40 : 44;
+    if (r.width < minW - 0.5 || r.height < 43.5) bad.push('small ' + name(e) + ' ' + Math.round(r.width) + 'x' + Math.round(r.height));
+  }
+  // 2. no overlap between the chrome and the lane items; all inside the safe area
+  const laneKids = [...document.querySelectorAll('#lane > *')].filter((e) => shown(e));
+  const ids = ['topbar', 'mmWrap', 'panel', 'card', 'groups', 'grpMore', 'rail', 'strip', 'tutPanel', 'objective', 'placeBar', 'inspect', 'commsStack', 'radioTicker', 'alerts', 'modeBar', 'coach'];
+  const els = [...new Set([...ids.map((id) => document.getElementById(id)), ...laneKids])].filter((e) => e && shown(e));
+  const R = els.map((e) => [e, shown(e)]);
+  for (let i = 0; i < R.length; i++) for (let j = i + 1; j < R.length; j++) {
+    const [a, ra] = R[i], [b, rb] = R[j];
+    if (a.contains(b) || b.contains(a)) continue;
+    const ox = Math.min(ra.right, rb.right) - Math.max(ra.left, rb.left), oy = Math.min(ra.bottom, rb.bottom) - Math.max(ra.top, rb.top);
+    if (ox > 1 && oy > 1) bad.push('overlap ' + name(a) + ' / ' + name(b));
+  }
+  for (const [e, r] of R) {
+    const box = e.id === 'topbar' ? [...e.children].map(shown).filter(Boolean) : [r];
+    for (const q of box) if (q.left < ins[3] - 0.5 || q.top < ins[0] - 0.5 || q.right > W - ins[1] + 0.5 || q.bottom > H - ins[2] + 0.5)
+      bad.push('outside the safe area ' + name(e) + ' ' + [q.left, q.top, q.right, q.bottom].map(Math.round));
+  }
+  // phones: at most one lane item
+  const lay = document.documentElement.dataset.layout;
+  if (/^phone/.test(lay) && laneKids.length > 1) bad.push('lane shows ' + laneKids.map(name).join(' + '));
+  // 3. the clear map share
+  // the map not covered by fixed chrome (the top bar's content, the bottom HUD or the phone columns and dock, the
+  // chips, the rail, the strip), sampled every 8 px; and the clear rectangle viewRect() that centring uses
+  const fixed = ['mmWrap', 'panel', 'card', 'groups', 'rail', 'strip'].map((id) => shown(document.getElementById(id)))
+    .concat([...document.getElementById('topbar').children].map(shown)).filter(Boolean);
+  let free = 0, all = 0;
+  for (let y = 4; y < H; y += 8) for (let x = 4; x < W; x += 8) { all++; if (!fixed.some((r) => x >= r.left && x < r.right && y >= r.top && y < r.bottom)) free++; }
+  const v = window.__rift.S.ui.viewRect();
+  return { bad: bad.map((s) => what + ': ' + s), share: free / all, rect: (v.w * v.h) / (W * H), lay, lane: laneKids.map(name) };
+};`;
+async function probe(what) { return js(`window.__probe(${JSON.stringify(what)})`); }
+
+// ---------------------------------------------------------------- control groups 0-9 (CAMPAIGN.md 7.2, TOUCH.md 2.2)
+/** a digit with modifiers (2 Ctrl, 8 Shift) as a real key: Shift+0 is ")" on a US layout, so the game reads e.code */
+async function digitKey(d, modifiers = 0) {
+  const key = modifiers & 8 ? ')!@#$%^&*('[d] : String(d);
+  await chrome.send('Input.dispatchKeyEvent', { type: 'keyDown', key, code: `Digit${d}`, windowsVirtualKeyCode: 48 + d, modifiers, text: modifiers & 2 ? undefined : key });
+  await chrome.send('Input.dispatchKeyEvent', { type: 'keyUp', key, code: `Digit${d}`, windowsVirtualKeyCode: 48 + d, modifiers });
+}
+const chipText = (n) => js(`(() => { const b = document.getElementById('grp${n}'); return b ? b.querySelector('span').textContent + (b.classList.contains('filled') ? '*' : '') : null; })()`);
+await step('control groups by keyboard (all ten keys): Ctrl+5 and Ctrl+0 save, Shift+0 adds, 5 and 0 recall, 0 twice centres; chips 1-9 and 0 in one row show the counts; - and = still zoom', async () => {
+  await chrome.send('Emulation.setDeviceMetricsOverride', { width: 1366, height: 768, deviceScaleFactor: 1, mobile: false });
+  try {
+    await chrome.send('Page.navigate', { url: 'about:blank' });
+    await sleep(300);
+    await open('#debug');
+    await waitFor('window.__rift && !document.getElementById("home").hidden', 10000, 'home page');
+    await js(`(() => { const R = window.__rift; R.SK.rows = null; R.openSkirmish(); R.startSkirmish(); })()`);
+    await waitFor('window.__rift.S.session && window.__rift.S.session.game.tick > 20 && !document.getElementById("hud").hidden', 15000, 'skirmish');
+    await js(`(() => { const S = window.__rift.S; for (const p of S.session.game.players) if (p.seat !== S.session.seat) p.ai = null; })()`);
+    // ten chips in keyboard order, one row
+    const row = await js(`[...document.querySelectorAll('#groups .grp')].filter(b => b.getBoundingClientRect().width).map(b => [b.dataset.n || 'more', Math.round(b.getBoundingClientRect().top)])`);
+    if (row.map((r) => r[0]).join('') !== '1234567890') throw new Error(`chips ${JSON.stringify(row)}`);
+    if (new Set(row.map((r) => r[1])).size !== 1) throw new Error(`chips not in one row: ${JSON.stringify(row)}`);
+    const ws = await js(`${workersJS}.map(e => e.id)`);
+    await js(`${U}.setSelection(${JSON.stringify(ws.slice(0, 3))})`);
+    await digitKey(5, 2);
+    await waitFor(`${U}.group(5).length === 3`, 2000, 'Ctrl+5 saves group 5');
+    await js(`${U}.setSelection(${JSON.stringify(ws.slice(3, 5))})`);
+    await digitKey(0, 2);
+    await waitFor(`${U}.group(0).length === 2`, 2000, 'Ctrl+0 saves group 0');
+    await js(`${U}.setSelection(${JSON.stringify(ws.slice(5, 6))})`);
+    await digitKey(0, 8);
+    await waitFor(`${U}.group(0).length === 3`, 2000, 'Shift+0 adds to group 0');
+    await sleep(100);
+    if ((await chipText(5)) !== '3*' || (await chipText(0)) !== '3*' || (await chipText(9)) !== '+') throw new Error(`chips 5 / 0 / 9 read ${await chipText(5)} / ${await chipText(0)} / ${await chipText(9)}`);
+    await digitKey(5);
+    await waitFor(`${U}.sel.length === 3 && ${JSON.stringify(ws.slice(0, 3))}.every(id => ${U}.sel.includes(id))`, 2000, '5 recalls group 5');
+    await sleep(400); // a second press within PAIR_MS would centre
+    // 0 twice centres on group 0: the camera far away first, then where centerOn puts it (camera units are tiles)
+    const want = await js(`(() => { const ui = ${U}, e = ui.game.byId.get(${ws[3]}); ui.centerOn(e.x, e.y); const c = [ui.cam.x, ui.cam.y]; ui.centerOn(ui.game.map.w * 128, ui.game.map.h * 128); return c; })()`);
+    await digitKey(0);
+    await waitFor(`${U}.sel.length === 3 && ${U}.sel.includes(${ws[5]})`, 2000, '0 recalls group 0');
+    const far = await js(`[${U}.cam.x, ${U}.cam.y]`);
+    if (Math.hypot(far[0] - want[0], far[1] - want[1]) < 3) throw new Error(`the camera was not moved away first: ${far} ${want}`);
+    await digitKey(0);
+    await sleep(150);
+    const got = await js(`[${U}.cam.x, ${U}.cam.y]`);
+    if (Math.hypot(got[0] - want[0], got[1] - want[1]) > 0.05) throw new Error(`0 twice did not centre on group 0: cam ${got} want ${want}`);
+    // - and = are the zoom keys, never groups
+    const z0 = await js(`${U}.cam.zoom`);
+    await key('-');
+    await sleep(100);
+    const z1 = await js(`${U}.cam.zoom`);
+    await key('=');
+    await sleep(100);
+    const z2 = await js(`${U}.cam.zoom`);
+    if (!(z1 < z0 && z2 > z1)) throw new Error(`- / = zoom: ${z0} -> ${z1} -> ${z2}`);
+    if (await js(`Object.keys(${U}.groups).some(k => !/^[0-9]$/.test(k))`)) throw new Error(`a group outside 0-9: ${await js(`Object.keys(${U}.groups)`)}`);
+    await shot('groups-keyboard-1366x768');
+  } finally {
+    await chrome.send('Emulation.clearDeviceMetricsOverride');
+    await js('window.__rift && window.__rift.S.ui && document.getElementById("menuQuit").click()').catch(() => {});
+  }
+});
+/** touch: save a group on a chip above 4, Clear, recall it with one tap (phoneL: through the "more" chip) */
+async function groupsTouchRun(width, height, name) {
+  await bootTouch(width, height);
+  try {
+    await js(PROBE);
+    const lay = await js(`document.documentElement.dataset.layout`);
+    const ws = await js(`${workersJS}.map(e => e.id)`);
+    await js(`${U}.setSelection(${JSON.stringify(ws.slice(0, 3))})`);
+    await sleep(200);
+    if (lay === 'phoneL') {
+      // 1-4 and the "more" chip; 5-9 and 0 only in its strip while none is filled
+      if (await rectOf('#grp7')) throw new Error('chip 7 shown before the strip opens');
+      await tapEl('#grpMore');
+      await waitFor(`document.getElementById('groups').classList.contains('more-open') && document.getElementById('grp0').getBoundingClientRect().width >= 44`, 2000, 'the "more" strip');
+      const p = await probe('more strip');
+      if (p.bad.length) throw new Error(p.bad.join('; '));
+      await shot(`groups-${name}-strip`);
+    } else {
+      const grid = await js(`[...document.querySelectorAll('#groups .grp')].filter(b => b.getBoundingClientRect().width).map(b => b.dataset.n || 'more').join('')`);
+      if (grid !== '1234567890') throw new Error(`chips ${grid}`);
+    }
+    await tapEl('#grp7');
+    await waitFor(`${U}.group(7).length === 3`, 2000, 'chip 7 saves the selection');
+    if (lay === 'phoneL') {
+      await waitFor(`!document.getElementById('groups').classList.contains('more-open')`, 2000, 'the strip closes after a chip');
+      // a filled higher group shows beside the "more" chip: one tap away
+      if (!(await rectOf('#grp7'))) throw new Error('filled chip 7 not shown inline');
+    }
+    if ((await chipText(7)) !== '3*') throw new Error(`chip 7 reads ${await chipText(7)}`);
+    await tapEl('#clearBtn');
+    await waitFor(`${U}.sel.length === 0`, 2000, 'Clear deselects');
+    await sleep(400);
+    await tapEl('#grp7');
+    await waitFor(`${U}.sel.length === 3 && ${JSON.stringify(ws.slice(0, 3))}.every(id => ${U}.sel.includes(id))`, 2000, 'a tap on chip 7 recalls the group');
+    // group 0 the same way
+    await js(`${U}.setSelection(${JSON.stringify(ws.slice(3, 5))})`);
+    await sleep(400);
+    if (lay === 'phoneL') await tapEl('#grpMore');
+    await tapEl('#grp0');
+    await waitFor(`${U}.group(0).length === 2`, 2000, 'chip 0 saves the selection');
+    const p = await probe('filled');
+    if (p.bad.length) throw new Error(p.bad.join('; '));
+    await shot(`groups-${name}`);
+  } finally {
+    await endTouch();
+  }
+}
+await step('control groups by touch on a phone held upright (390x844): a 5x2 grid of chips, chip 7 saves and recalls, chip 0 saves', () => groupsTouchRun(390, 844, 'phoneP'));
+await step('control groups by touch on a phone held sideways (844x390): chips 1-4, the "more" chip opens 5-9 and 0, chip 7 saves, then shows inline and recalls in one tap', () => groupsTouchRun(844, 390, 'phoneL'));
 
 // ---------------------------------------------------------------- salvage and the wall-in warning (docs/DESIGN.md 2.2)
 const alertSays = (re) => js(`[...document.querySelectorAll('#alerts .alert'), document.querySelector('#stripMsg span')].some(a => a && ${re}.test(a.textContent))`);
@@ -3427,51 +3587,6 @@ async function notch(w, h) {
     s.textContent = ${JSON.stringify(w > h ? NOTCH.land : NOTCH.port)}; dispatchEvent(new Event('resize')); })()`);
   await sleep(350);
 }
-/** in the page: every layout rule of 8.3 steps 1-3 that fails, as text */
-const PROBE = `window.__probe = (what) => {
-  const W = innerWidth, H = innerHeight, cs0 = getComputedStyle(document.documentElement);
-  const ins = ['--sat', '--sar', '--sab', '--sal'].map((k) => parseFloat(cs0.getPropertyValue(k)) || 0);
-  const shown = (e) => { if (!e) return null; for (let p = e; p && p !== document.body; p = p.parentElement) { const c = getComputedStyle(p); if (c.display === 'none' || c.visibility === 'hidden') return null; }
-    const r = e.getBoundingClientRect(); return r.width > 0.5 && r.height > 0.5 ? r : null; };
-  const name = (e) => '#' + (e.id || e.className.split(' ')[0] || e.tagName) + (e.dataset && e.dataset.i ? '[' + e.dataset.i + ']' : '');
-  const bad = [];
-  // 1. targets: 44x44 (card buttons 40x44 under 380 px)
-  for (const e of document.querySelectorAll('#hud button, #hud .cmd, #hud .grp, #hud select, #hud a')) {
-    const r = shown(e); if (!r || r.right <= 0 || r.left >= W || r.bottom <= 0 || r.top >= H) continue;
-    if (e.closest('#tutConfirm, #commsLog')) continue;
-    const minW = e.classList.contains('cmd') && W < 380 ? 40 : 44;
-    if (r.width < minW - 0.5 || r.height < 43.5) bad.push('small ' + name(e) + ' ' + Math.round(r.width) + 'x' + Math.round(r.height));
-  }
-  // 2. no overlap between the chrome and the lane items; all inside the safe area
-  const laneKids = [...document.querySelectorAll('#lane > *')].filter((e) => shown(e));
-  const ids = ['topbar', 'mmWrap', 'panel', 'card', 'groups', 'rail', 'strip', 'tutPanel', 'objective', 'placeBar', 'inspect', 'commsStack', 'radioTicker', 'alerts', 'modeBar', 'coach'];
-  const els = [...new Set([...ids.map((id) => document.getElementById(id)), ...laneKids])].filter((e) => e && shown(e));
-  const R = els.map((e) => [e, shown(e)]);
-  for (let i = 0; i < R.length; i++) for (let j = i + 1; j < R.length; j++) {
-    const [a, ra] = R[i], [b, rb] = R[j];
-    if (a.contains(b) || b.contains(a)) continue;
-    const ox = Math.min(ra.right, rb.right) - Math.max(ra.left, rb.left), oy = Math.min(ra.bottom, rb.bottom) - Math.max(ra.top, rb.top);
-    if (ox > 1 && oy > 1) bad.push('overlap ' + name(a) + ' / ' + name(b));
-  }
-  for (const [e, r] of R) {
-    const box = e.id === 'topbar' ? [...e.children].map(shown).filter(Boolean) : [r];
-    for (const q of box) if (q.left < ins[3] - 0.5 || q.top < ins[0] - 0.5 || q.right > W - ins[1] + 0.5 || q.bottom > H - ins[2] + 0.5)
-      bad.push('outside the safe area ' + name(e) + ' ' + [q.left, q.top, q.right, q.bottom].map(Math.round));
-  }
-  // phones: at most one lane item
-  const lay = document.documentElement.dataset.layout;
-  if (/^phone/.test(lay) && laneKids.length > 1) bad.push('lane shows ' + laneKids.map(name).join(' + '));
-  // 3. the clear map share
-  // the map not covered by fixed chrome (the top bar's content, the bottom HUD or the phone columns and dock, the
-  // chips, the rail, the strip), sampled every 8 px; and the clear rectangle viewRect() that centring uses
-  const fixed = ['mmWrap', 'panel', 'card', 'groups', 'rail', 'strip'].map((id) => shown(document.getElementById(id)))
-    .concat([...document.getElementById('topbar').children].map(shown)).filter(Boolean);
-  let free = 0, all = 0;
-  for (let y = 4; y < H; y += 8) for (let x = 4; x < W; x += 8) { all++; if (!fixed.some((r) => x >= r.left && x < r.right && y >= r.top && y < r.bottom)) free++; }
-  const v = window.__rift.S.ui.viewRect();
-  return { bad: bad.map((s) => what + ': ' + s), share: free / all, rect: (v.w * v.h) / (W * H), lay, lane: laneKids.map(name) };
-};`;
-async function probe(what) { return js(`window.__probe(${JSON.stringify(what)})`); }
 
 async function layoutRun(lay, width, height, minShare) {
   await bootTouch(width, height);

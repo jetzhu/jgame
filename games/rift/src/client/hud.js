@@ -16,6 +16,7 @@ import { cardSlots, armorName, salvagePlan, salvageWords, traitsOf } from './car
 import { input, layoutClass } from './input-mode.js';
 import { arbitrate, laneMode } from './lane.js';
 import { G } from './gestures.js';
+import { GROUP_KEYS, LOW_KEYS, chipPlan } from './groupchips.js';
 
 /** a press that has moved past its slop (a slide, not a hold): `at` is { x, y, slop } from its pointerdown */
 const slid = (at, ev) => !!at && Math.hypot(ev.clientX - at.x, ev.clientY - at.y) > at.slop;
@@ -352,24 +353,40 @@ export class Hud {
   }
 
   // ------------------------------------------------------------------ group chips (docs/CAMPAIGN.md 7.2)
-  // Four chips beside the selection panel. Tap an empty chip: save the selection. Tap a filled chip: select the
-  // group (twice: centre on it); with Queue on, add the selection to it. Press and hold a filled chip: replace it
-  // with the current selection.
+  // Ten chips beside the selection panel, in keyboard order 1-9, 0 (- and = zoom, so they are not groups). Tap an
+  // empty chip: save the selection. Tap a filled chip: select the group (twice: centre on it); with Queue on, add the
+  // selection to it. Press and hold a filled chip: replace it with the current selection. A landscape phone shows
+  // 1-4 and a "more" chip whose strip holds 5-9 and 0; the first filled ones of those also show above it (chipPlan).
   initGroups() {
     const box = el('groups');
     this.groupsEl = box;
     this.groupSig = '';
+    this.chips = new Map();
+    this.groupsMore = false;
     if (!box) return;
     box.hidden = this.ui.seat < 0;
     box.innerHTML = '';
-    for (let n = 1; n <= 4; n++) {
+    box.classList.remove('more-open');
+    const hi = document.createElement('div');
+    hi.id = 'grpHi';
+    const more = document.createElement('button');
+    more.className = 'grp grpMore';
+    more.id = 'grpMore';
+    more.title = 'Groups 5 to 9 and 0';
+    more.innerHTML = '<kbd>\u22ef</kbd><span>5\u20130</span>';
+    more.addEventListener('pointerdown', (ev) => ev.preventDefault());
+    more.addEventListener('pointerup', (ev) => { ev.preventDefault(); if (this.ui.touchInput) this.ui.touchInput(); this.groupsMoreOpen(!this.groupsMore); });
+    more.addEventListener('contextmenu', (ev) => ev.preventDefault());
+    for (const n of GROUP_KEYS) {
       const b = document.createElement('button');
-      b.className = 'grp';
+      b.className = n >= 1 && n <= LOW_KEYS ? 'grp' : 'grp hi';
       b.id = `grp${n}`;
       b.dataset.n = n;
       b.title = `Group ${n}: tap to save or select, hold to replace`;
       b.innerHTML = `<kbd>${n}</kbd><span></span>`;
       let timer = 0, held = false, at = null;
+      // a tap or hold on a chip in the open "more" strip closes it, like the rail's ⋯ popover
+      const fromStrip = () => { if (this.groupsMore && b.parentElement === hi) this.groupsMoreOpen(false); };
       const down = (ev) => {
         ev.preventDefault();
         held = false;
@@ -378,7 +395,7 @@ export class Hud {
         if (this.ui.touchInput) this.ui.touchInput();
         if (this.ui.group(n).length) {
           b.classList.add('hold');
-          timer = setTimeout(() => { held = true; b.classList.remove('hold'); this.ui.groupSet(n); this.message(`Group ${n} replaced`); if (navigator.vibrate) navigator.vibrate(8); }, G.CHIP_HOLD_MS);
+          timer = setTimeout(() => { held = true; b.classList.remove('hold'); this.ui.groupSet(n); this.message(`Group ${n} replaced`); if (navigator.vibrate) navigator.vibrate(8); fromStrip(); }, G.CHIP_HOLD_MS);
         }
       };
       const up = (ev) => {
@@ -395,6 +412,7 @@ export class Hud {
             this.message(`Group ${n}: +${this.ui.group(n).length - before}`);
           } else this.ui.groupRecall(n);
         } else if (this.ui.ownSelected().length) { this.ui.groupSet(n); this.message(`Group ${n} saved`); }
+        fromStrip();
       };
       b.addEventListener('pointerdown', down);
       b.addEventListener('pointerup', up);
@@ -406,23 +424,40 @@ export class Hud {
       b.addEventListener('pointerleave', () => { clearTimeout(timer); b.classList.remove('hold'); });
       b.addEventListener('pointercancel', () => { clearTimeout(timer); held = true; b.classList.remove('hold'); }); // a system interruption: no tap
       b.addEventListener('contextmenu', (ev) => ev.preventDefault());
-      box.appendChild(b);
+      (n >= 1 && n <= LOW_KEYS ? box : hi).appendChild(b);
+      this.chips.set(n, b);
     }
+    box.appendChild(hi);
+    box.appendChild(more);
     this.updateGroups(true);
   }
 
+  /** open or close the landscape phone's strip of groups 5-9 and 0 */
+  groupsMoreOpen(on) {
+    this.groupsMore = !!on;
+    if (!this.groupsEl) return;
+    this.groupsEl.classList.toggle('more-open', this.groupsMore);
+    const m = el('grpMore');
+    if (m) m.classList.toggle('on', this.groupsMore);
+  }
+
   updateGroups(force) {
-    if (!this.groupsEl || this.ui.seat < 0) return;
+    if (!this.groupsEl || this.ui.seat < 0 || !this.chips) return;
     const Gs = this.ui.groups || {};
-    const counts = [1, 2, 3, 4].map((n) => (Gs[n] || []).filter((id) => { const e = this.ui.game.byId.get(id); return e && !e.dead; }).length);
-    const sig = counts.join(',');
-    if (!force && sig === this.groupSig) return;
-    this.groupSig = sig;
-    counts.forEach((c, i) => {
-      const b = this.groupsEl.children[i];
+    const counts = GROUP_KEYS.map((n) => (Gs[n] || []).filter((id) => { const e = this.ui.game.byId.get(id); return e && !e.dead; }).length);
+    // a landscape phone's room above its chips: three inline higher groups, one on a short screen (max-height 359 px)
+    if (!this.shortMq && typeof matchMedia === 'function') this.shortMq = matchMedia('(max-height: 359px)');
+    const plan = chipPlan(counts, this.shortMq && this.shortMq.matches ? 1 : 3);
+    if (!force && plan.sig === this.groupSig) return;
+    this.groupSig = plan.sig;
+    GROUP_KEYS.forEach((n, i) => {
+      const b = this.chips.get(n), c = counts[i];
       b.classList.toggle('filled', c > 0);
+      b.classList.toggle('inl', plan.inline.includes(n));
       b.querySelector('span').textContent = c ? String(c) : '+';
     });
+    const m = el('grpMore');
+    if (m) m.classList.toggle('filled', plan.behind.length > 0);
   }
 
   // ------------------------------------------------------------------ top bar

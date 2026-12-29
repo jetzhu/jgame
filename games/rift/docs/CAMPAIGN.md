@@ -2204,8 +2204,9 @@ structure's key).
 - **Group bar.** Ctrl+1 to Ctrl+8 switch tabs in desktop browsers. The game calls `preventDefault` on them, but
   whether a page is allowed to win differs by browser and platform (to be checked per browser in milestone 2),
   and when it loses, "Ctrl+number saves a group" throws the player out of the game tab. Touch has no way to save
-  a group at all. So the tutorial must not teach Ctrl+number. The HUD gains four **group chips** (1 to 4) beside
-  the selection panel. Tapping an empty chip saves the current selection. Tapping a filled chip selects that group (twice: centres on it). Pressing and holding a
+  a group at all. So the tutorial must not teach Ctrl+number. The HUD gains **group chips** beside the selection
+  panel: four at first (1 to 4), since then ten, one per group key in keyboard order (1 to 9 and 0; TOUCH.md 2.2 has
+  their place per layout). Tapping an empty chip saves the current selection. Tapping a filled chip selects that group (twice: centres on it). Pressing and holding a
   filled chip replaces it with the current selection. On the keyboard, **Shift+number** already adds the selection
   to a group, which on an empty group is the same as saving it, and the plain number recalls it. The tutorial
   teaches Shift+1 and 1, or the chip on touch. Ctrl+number keeps working where the browser allows it.

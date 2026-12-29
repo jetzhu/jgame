@@ -218,11 +218,21 @@ export function layoutClass(win = window)    // 'phoneL' | 'phoneP' | 'compact' 
 
 | Action | Mouse and keyboard (today, kept) | Touch |
 |---|---|---|
-| Save a group | Ctrl+1..9 (Cmd+1..9 on a Mac) | tap an empty chip 1 to 4 |
-| Recall a group | 1..9 | tap a filled chip |
-| Jump to a group | 1..9 twice | tap the filled chip twice within `PAIR_MS` |
+| Save a group | Ctrl+1..9 or 0 (Cmd on a Mac) | tap an empty chip: ten chips 1 to 9 and 0, in keyboard order (5.2 to 5.5 place them) |
+| Recall a group | 1..9, 0 | tap a filled chip |
+| Jump to a group | 1..9, 0 twice | tap the filled chip twice within `PAIR_MS` |
 | Add to a group (new on touch) | Shift+number | with **Queue** on, tap a filled chip: the selection is added to the group ("Group n: +3") |
 | Replace a group | Ctrl+number | hold a filled chip for 550 ms. The chip shows a filling ring, then says "Group n replaced". |
+
+The groups are the ten digit keys, 1 to 9 and 0 (Shift+digit is read from the physical key, `e.code`, on layouts
+where it types a symbol). The keys - and = (with _ and +) next to them stay the zoom keys, so they are not groups.
+Chips per layout: one row of ten on a desktop (44x30) and on `desk` from 1140 px (44x44); two rows of five on `desk`
+below 1140 px (iPad portrait), `compact` (four columns below 768 px, so the chips never reach under the rail) and
+`phoneP` (5x2 where the row of four was; the strip, sheet, rail and chat above the dock move up one row, 48 px);
+`phoneL` keeps 1 to 4 as its 2x2 grid and adds a **⋯ 5–0** chip above chip 1. It opens a strip of 5 to 9 and 0 to
+its right (an overlay; a tap or hold on one of them closes it). The first three filled groups among 5 to 0 (one on a
+screen under 360 px high) also show beside and above the ⋯ chip, so they are one tap away; ⋯ lights up while a filled
+group is only in its strip (`groupchips.js` `chipPlan`).
 
 **Jumps, minimap, chat and game**
 
@@ -858,14 +868,14 @@ Today's layout (`#bottom` 200 px high: minimap 192, panel 150, card 290x172) sta
 │            └ alerts · tutorial (alt) ────────┘                    comms stack┘     │
 │                                   map                                              │
 │ ┌ tutorial (touch, collapsed 52) ┐                                                 │
-│ └────────────────────────────────┘ [1][2][3][4]       [Sel][Army][Idle][!][Q][R][Clr]│  chips 52x44, rail 7 × 44
+│ └────────────────────────────────┘ [1][2]…[9][0]      [Sel][Army][Idle][!][Q][R][Clr]│  chips 10 × 44x44, rail 7 × 44
 │ ┌minimap┐ ┌ selection panel ─────────────────────────┐ ┌ card 5 × 3 (52x50) ──┐   │
 │ │  192  │ │                    tap hint line ...     │ │                      │   │
 └─┴───────┴─┴──────────────────────────────────────────┴─┴──────────────────────┴───┘
 ```
 
-- **Group chips** are 52x44, up from 44x30. They sit at `left: calc(216px + var(--sal))` and
-  `bottom: calc(158px + var(--sab))`, which is the panel top.
+- **Group chips** are 44x44, up from 44x30: one row of ten (1 to 9, 0; 476 px), or two rows of five below 1140 px.
+  They sit at `left: calc(216px + var(--sal))` and `bottom: calc(162px + var(--sab))`, just above the panel top.
 - **The rail** is a row of seven 44x44 buttons (icon over label) with 4 px gaps (332 px), right-aligned above the card
   at `bottom: calc(184px + var(--sab))`.
 - **Top bar buttons** are at least 44 px tall on `touchUI`, with labels where there is room.
@@ -883,10 +893,10 @@ iPad portrait gets tablet sizes, not phone sizes. Today it falls under the 900 p
   - Panel 140 px high.
   - Card 5x3 of 48x48 buttons.
 - **Chips and rail** go above the panel and the card, as in `desk`. The rail stays 332 px wide over the 268 px card,
-  and overhangs it to the left by 64 px.
+  and overhangs it to the left by 64 px. The chips are two rows of five 44x44 (four columns below 768 px wide).
 - **Lane:** at 820 px wide the stack width rule of 5.1 falls under 320 px, so the lane shows one item at a time,
   centred, and the objective moves behind the clock as on phones.
-- On 820x1180 the HUD is 16% of the height plus about 52 px of chips and rail. On 744x1133 the panel still gets about
+- On 820x1180 the HUD is 16% of the height plus about 100 px of chips (two rows) and 52 px of rail. On 744x1133 the panel still gets about
   280 px of width.
 
 ### 5.4 `phoneL` layout (phone landscape)
@@ -910,7 +920,8 @@ The bottom strip goes. Panels move into two edge columns, which leaves the centr
   with icons only. The Select button moves to the rail.
 - **Left column**, `left: calc(6px + var(--sal))`, bottom-aligned at `calc(6px + var(--sab))`:
   - Minimap 108x108.
-  - Above it, the group chips as a 2x2 grid of 52x44.
+  - Above it, the group chips 1 to 4 as a 2x2 grid of 52x44, and above chip 1 the **⋯ 5–0** chip with the filled
+    groups among 5 to 0 beside it (2.2); ⋯ opens a strip of all six to its right.
   - Total 206 px tall.
 - **Right column**, `right: calc(6px + var(--sar))`, bottom-aligned, 152 px wide:
   - The rail as a 3-column grid of about 49x44 (icon over label), 3 rows (the seventh button, Clear, alone in the
@@ -957,15 +968,16 @@ The bottom strip goes. Panels move into two edge columns, which leaves the centr
 │                                         │Rng │ │
 │ ┌ tutorial (collapsed 44) ────────────┐ │Clr │ │
 │ ├ info strip 44 ──────────────────────┴─┴────┤ │
-│ ┌minimap┐ [1]  [2]  [3]  [4]                  │  chips 4 × (≈60x44)
+│ ┌minimap┐ [1] [2] [3] [4] [5]                 │  chips 5 × 2 (≈49x44)
+│ │       │ [6] [7] [8] [9] [0]                 │
 │ │  112  │ card 5 × ≤2 rows (48x48)            │
 └─┴───────┴─────────────────────────────────────┴sab┘
 ```
 
 - **Dock** (bottom, inside `--sab`):
   - The info strip (44 px, full width).
-  - Then a grid of `112px 1fr`: the minimap 112x112 on the left, and on the right the group chips as a row of four
-    (each about 60x44) over the card.
+  - Then a grid of `112px 1fr`: the minimap 112x112 on the left, and on the right the group chips as two rows of
+    five (each about 49x44, 1 to 5 over 6 to 0) over the card.
   - The card has 5 columns of 48x48 with 4 px gaps (256 px) and flows like `phoneL`. At most 9 slots means at most
     2 rows.
 - **Narrow phones** (`max-width: 379px`, iPhone SE and mini at 375): the minimap is 100x100 and the card uses 5
@@ -1820,7 +1832,7 @@ Done:
 - **Step 7, layouts.** `html[data-layout]` (from `layoutClass()`) drives `desk`, `compact`, `phoneL` and `phoneP`,
   all under `html.touchui`; the 900 / 600 / 480 px rules still apply to the mouse layout only. Phones: the bottom HUD
   becomes two columns (`phoneL`: minimap and 2x2 chips left; rail 2x3 and a flowing 3-column card right) or a dock
-  (`phoneP`: strip, minimap, a row of four chips over a 5-column card; the rail is a column on the right edge).
+  (`phoneP`: strip, minimap, two rows of five chips over a 5-column card; the rail is a column on the right edge).
   `.cmd.empty { display: none }` on phones. Narrow phones (`max-width: 379px`) get the 100 px minimap and 40x44 card
   buttons with the ore cost only. The rail folds Idle, Alert and Queue behind **⋯** (`#moreBtn`, an overlay popover;
   the Alert dot moves to ⋯) below 360 px height in landscape and 620 px in portrait. (Later: the Rings toggle joined
