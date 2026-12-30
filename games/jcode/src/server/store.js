@@ -314,7 +314,7 @@ export class Store {
 
   /**
    * A reset link asked for by email (userId), or a stand-in for an unknown account (userId null, already expired), so
-   * every "forgot password" request does the same database write. Stand-ins are cleared in the same commit.
+   * every "forgot password" request does the same database write. Each write also clears the stand-ins before it.
    */
   addEmailReset(hash, userId, ttlMs) {
     this.tx(() => {
@@ -323,9 +323,14 @@ export class Store {
     });
   }
 
-  /** Reset links asked for by email that are still open (not made by the admin). */
-  openEmailResets(userId) {
-    return Number(this.q("SELECT COUNT(*) AS n FROM invites WHERE kind = 'reset' AND user_id = ? AND created_by IS NULL AND used_at IS NULL AND expires_at > ?").get(userId, this.now()).n);
+  /**
+   * Reset links asked for by email that are still open. Those are the short ones (at most maxTtlMs): links the admin
+   * made, on the page or with scripts/admin.mjs (24 hours), never count, so an unused one can't hold back an email.
+   */
+  openEmailResets(userId, maxTtlMs) {
+    return Number(
+      this.q("SELECT COUNT(*) AS n FROM invites WHERE kind = 'reset' AND user_id = ? AND created_by IS NULL AND used_at IS NULL AND expires_at > ? AND expires_at - created_at <= ?").get(userId, this.now(), maxTtlMs).n,
+    );
   }
 
   /** End every reset link of a user that is still open (after one of them is used). */

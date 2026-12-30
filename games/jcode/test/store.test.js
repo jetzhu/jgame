@@ -76,3 +76,29 @@ test('saved programs belong to one kid, newest first, and go when the kid is del
   s.close();
   fs.rmSync(dir, { recursive: true });
 });
+
+test('reset links: only an open emailed link (1 hour) holds back the next email; stand-ins never open anything', () => {
+  const dir = tmp();
+  try {
+    let t = Date.UTC(2026, 11, 1);
+    const s = new Store(dir, content, { now: () => t, contentHash: 'a' });
+    const fid = s.createFamily('F');
+    const uid = s.createUser({ family_id: fid, role: 'parent', username: 'p1', display_name: 'P', pw_hash: 'x' });
+    const HOUR = 3600000;
+    s.addInvite('cli-link', 'reset', { userId: uid, ttlMs: 24 * HOUR }); // scripts/admin.mjs reset: no created_by
+    s.addInvite('page-link', 'reset', { userId: uid, createdBy: uid, ttlMs: 24 * HOUR });
+    assert.equal(s.openEmailResets(uid, HOUR), 0, "the admin's links don't count");
+    s.addEmailReset('mail-link', uid, HOUR);
+    assert.equal(s.openEmailResets(uid, HOUR), 1);
+    s.addEmailReset('stand-in', null, 0);
+    assert.equal(s.invite('stand-in'), null, 'a stand-in is never a usable link');
+    t += HOUR + 1;
+    assert.equal(s.openEmailResets(uid, HOUR), 0, 'after an hour the emailed link has run out');
+    s.addEmailReset('stand-in-2', null, 0);
+    assert.equal(Number(s.q("SELECT COUNT(*) AS n FROM invites WHERE user_id IS NULL").get().n), 1, 'older stand-ins are cleared');
+    s.close();
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+

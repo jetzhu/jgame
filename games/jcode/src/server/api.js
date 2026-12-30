@@ -186,7 +186,7 @@ export function createApi({ store, tutor = null, mailer = null, weeklyMail = nul
 
   /** May this account get a reset email now? */
   const mayReset = (u) => {
-    if (store.openEmailResets(u.id) > 0) return false;
+    if (store.openEmailResets(u.id, TTL.resetEmail) > 0) return false;
     if (!forgotSiteLimit.has('reset')) {
       log.warn?.('[jcode] reset emails: the site-wide limit (30 an hour) was reached');
       return false;
