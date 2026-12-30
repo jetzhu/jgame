@@ -83,3 +83,12 @@ test('OpenAI-compatible (local model): system message first, no key header unles
   const down = createProvider(LOCAL, { fetchImpl: fakeFetch({ error: 'model not found' }, 404) });
   await assert.rejects(down.complete({ system: 's', messages: [{ role: 'user', content: 'x' }] }), (e) => e.code === 'bad_model');
 });
+
+test('an AI provider can never be pointed at the mail password (by variable or by saved reference)', async () => {
+  const { cleanProvider } = await import('../src/server/ai/tutor.js');
+  const p = { kind: 'openai', model: 'm', base_url: 'http://127.0.0.1:9/v1' };
+  assert.throws(() => cleanProvider({ ...p, key_env: 'JCODE_SMTP_PASSWORD' }), /key_env/);
+  assert.equal(cleanProvider({ ...p, key_env: 'JCODE_LOCAL_KEY' }).key_env, 'JCODE_LOCAL_KEY', 'other JCODE_ variables still work');
+  assert.equal(cleanProvider({ ...p, key_ref: 'm_0123456789abcdef' }).key_ref, '', 'mail password references are dropped');
+  assert.equal(cleanProvider({ ...p, key_ref: 'k_0123456789abcdef' }).key_ref, 'k_0123456789abcdef');
+});

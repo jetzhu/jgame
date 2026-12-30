@@ -52,7 +52,7 @@ export function createMailer({ store, secrets, now = Date.now, transportFor = (c
   /** Can it send? Mock mode only needs the switch on and a From address. */
   const ready = (s = settings()) => s.enabled && !!s.from && (mockMail() || (!!s.host && (!s.user || !!passwordOf(s))));
 
-  function transport(s, typed = '') {
+  function transport(s, typed = '', typedOnly = false) {
     if (mockMail()) {
       return {
         async sendMail(m) {
@@ -66,7 +66,7 @@ export function createMailer({ store, secrets, now = Date.now, transportFor = (c
         },
       };
     }
-    const pass = passwordOf(s, typed);
+    const pass = typedOnly ? typed : passwordOf(s, typed);
     return transportFor({
       host: s.host,
       port: s.port,
@@ -81,10 +81,10 @@ export function createMailer({ store, secrets, now = Date.now, transportFor = (c
   }
 
   /** Send one email. msg: {to, subject, text, html, headers?}. Throws an Error with .code on failure. */
-  async function send(msg, s = settings(), { force = false, typed = '' } = {}) {
+  async function send(msg, s = settings(), { force = false, typed = '', typedOnly = false } = {}) {
     if (!force && !ready(s)) throw Object.assign(new Error('mail_off'), { code: 'mail_off' });
     try {
-      return await transport(s, typed).sendMail({
+      return await transport(s, typed, typedOnly).sendMail({
         from: { name: s.from_name, address: s.from },
         to: msg.to,
         subject: msg.subject,
@@ -123,7 +123,11 @@ export function createMailer({ store, secrets, now = Date.now, transportFor = (c
     /** Send a test email with the settings on the page (saved or not; a typed password is used once, not kept). */
     async test(raw, to) {
       const old = settings();
-      const s = cleanMail({ ...old, ...raw, enabled: true, password_ref: raw.remove_password === true ? '' : old.password_ref });
+      // the saved password only goes to the saved server and account; a different one needs the password typed again
+      const draft = cleanMail({ ...old, ...raw });
+      const sameServer = draft.host === old.host && draft.port === old.port && draft.security === old.security && draft.user === old.user;
+      const s = cleanMail({ ...old, ...raw, enabled: true, password_ref: raw.remove_password === true || !sameServer ? '' : old.password_ref });
+      const typedOnly = !sameServer; // not the saved password, nor the JCODE_SMTP_PASSWORD variable
       if (!validEmail(to)) throw Object.assign(new Error('bad_email'), { code: 'bad_email' });
       if (!s.from) throw Object.assign(new Error('bad_from'), { code: 'bad_from' });
       if (!mockMail() && !s.host) throw Object.assign(new Error('bad_host'), { code: 'bad_host' });
@@ -137,7 +141,7 @@ export function createMailer({ store, secrets, now = Date.now, transportFor = (c
             text: 'This is a test email from jcode. Email works!\n\n这是一封来自 jcode 的测试邮件。邮件设置成功！\n',
           },
           s,
-          { force: true, typed },
+          { force: true, typed, typedOnly },
         );
         store.addMailLog({ kind: 'test', to_addr: to, status: 'sent' });
         return { ok: true, ms: now() - t0 };

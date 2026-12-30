@@ -129,6 +129,13 @@ const fill = (sel, value) =>
     Object.getOwnPropertyDescriptor(proto, "value").set.call(el, ${JSON.stringify(value)});
     el.dispatchEvent(new Event("input", { bubbles: true })); el.dispatchEvent(new Event("change", { bubbles: true })); })()`);
 const submit = (sel) => js(`document.querySelector(${JSON.stringify(sel)}).requestSubmit()`);
+/** "Confirm it's you": type the password into the box the site settings, invites and reset links show first. */
+const confirmIt = async (password) => {
+  await waitFor('document.querySelector("#sudo-password")', 10000, "confirm it's you");
+  await fill('#sudo-password', password);
+  await submit('#sudo form');
+  await waitFor('!document.querySelector("#sudo")', 10000, 'confirmed');
+};
 const text = (sel) => js(`[...document.querySelectorAll(${JSON.stringify(sel)})].map(e => e.innerText).join("\\n")`);
 const click = (label) =>
   js(`(() => { const b = [...document.querySelectorAll("button")].find(b => b.innerText.includes(${JSON.stringify(label)})); if (!b) throw new Error("no button ${label}"); b.click(); })()`);
@@ -504,7 +511,11 @@ if (dataDir) {
   });
 
   await step('AI settings: the admin picks a provider (the mock one here) and sees the budget', async () => {
-    await open('#/admin/ai', 'document.querySelector("fieldset.provider select")');
+    await open('#/admin/ai', 'document.querySelector("#sudo-password")');
+    expect((await text('main')).includes("Confirm it's you"), await text('main'));
+    await shot('confirm');
+    await confirmIt('e2e-password-1');
+    await waitFor('document.querySelector("fieldset.provider select")', 10000, 'AI settings');
     const page = await text('main');
     expect(page.includes('claude-opus-5-5') || (await js('document.querySelector("fieldset.provider input").value')) === 'claude-opus-5-5', 'Claude Opus 5.5 is the default');
     expect(page.includes('$10'), page.slice(0, 400));
@@ -636,7 +647,9 @@ if (dataDir) {
     await submit('.parent-login form');
     await waitFor('document.querySelector("#email")', 10000, 'email card');
     expect((await text('#email')).includes("isn't set up"), await text('#email'));
-    await open('#/admin/mail', 'document.querySelector("#mail-form")');
+    await open('#/admin/mail', 'document.querySelector("#sudo-password")');
+    await confirmIt('e2e-password-1');
+    await waitFor('document.querySelector("#mail-form")', 10000, 'mail settings');
     expect((await text('main')).includes('Test mode'), 'mock mode is shown');
     await js('document.querySelector("#mail-enabled").click()');
     await fill('#mail-host', 'smtp.example.com');
@@ -713,8 +726,8 @@ if (dataDir) {
     await submit('main form');
     await waitFor('location.hash === "#/family"', 10000, 'signed in with the new password');
     // the admin's list of parent accounts, each with a reset link
+    await confirmIt('e2e-password-2');
     await waitFor('document.querySelector("#admin-accounts [data-account=testdad] .reset-link")', 10000, 'accounts list');
-    await fill('#admin-password', 'e2e-password-2');
     await js('document.querySelector("#admin-accounts [data-account=testdad] .reset-link").click()');
     await waitFor('document.querySelector("#reset-link code")', 10000, 'reset link');
     expect((await text('#reset-link')).includes('#/invite/'), await text('#reset-link'));

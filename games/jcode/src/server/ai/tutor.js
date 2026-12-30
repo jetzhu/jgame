@@ -52,7 +52,7 @@ export function cleanProvider(p, fallbackDefault = NO_PROVIDER) {
   if (kind === 'openai' && !/^https?:\/\/[^\s]+$/.test(base_url)) throw new Error('bad_provider: base_url');
   const key_env = typeof p.key_env === 'string' ? p.key_env.trim() : '';
   if (key_env && !KEY_ENV.test(key_env)) throw new Error('bad_provider: key_env');
-  const key_ref = typeof p.key_ref === 'string' && REF.test(p.key_ref) ? p.key_ref : '';
+  const key_ref = typeof p.key_ref === 'string' && REF.test(p.key_ref) && p.key_ref.startsWith('k_') ? p.key_ref : ''; // AI keys only, never the mail password (m_)
   const local = kind === 'openai' && !!p.local;
   // Local models cost nothing.
   const price = (k) => (local ? 0 : num(p[k], 0, 1000, 0));

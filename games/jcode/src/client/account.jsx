@@ -8,6 +8,7 @@ import { SkillMap, LevelBadge } from './home.jsx';
 import { RichText } from './coach.jsx';
 import { StartingPoint, UnitProgress, WorkOn, Mistakes, ActivityChart, WeekSummary } from './dashboard.jsx';
 import { EmailCard } from './email.jsx';
+import { SudoGate } from './sudo.jsx';
 
 const go = (hash) => {
   location.hash = hash;
@@ -526,7 +527,6 @@ function LearnerForm({ avatars, learner = null, onDone }) {
 function AdminPanel() {
   const [link, setLink] = useState(null);
   const [reset, setReset] = useState(null); // {id, username, link} or {id, error}
-  const [password, setPassword] = useState('');
   const s = useSession();
   const linkFor = (token) => new URL(`#/invite/${token}`, location.href.split('#')[0]).href;
   const [fams, reload] = useAsync(() => api('GET', 'admin/families'), []);
@@ -540,6 +540,7 @@ function AdminPanel() {
           ✉️ {t('mailadmin.link')} →
         </a>
       </p>
+      <SudoGate>
       <h3>{t('admin.title')}</h3>
       <p class="muted">{t('admin.body')}</p>
       <button
@@ -566,11 +567,6 @@ function AdminPanel() {
       {fams.data && (
         <>
           <h3>{t('admin.accounts')}</h3>
-          <label class="admin-password">
-            {t('admin.password')}
-            <input type="password" id="admin-password" autocomplete="current-password" value={password} onInput={(e) => setPassword(e.currentTarget.value)} />
-            <small class="muted">{t('admin.passwordHint')}</small>
-          </label>
           <ul class="families" id="admin-accounts">
             {fams.data.families.map((f) => (
               <li>
@@ -587,7 +583,7 @@ function AdminPanel() {
                           onClick={async () => {
                             setReset(null);
                             try {
-                              const r = await api('POST', `admin/users/${a.id}/reset`, { password });
+                              const r = await api('POST', `admin/users/${a.id}/reset`);
                               setReset({ id: a.id, username: r.username, link: linkFor(r.token) });
                             } catch (e) {
                               setReset({ id: a.id, error: errText(e) });
@@ -611,6 +607,7 @@ function AdminPanel() {
           </ul>
         </>
       )}
+      </SudoGate>
     </section>
   );
 }

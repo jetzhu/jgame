@@ -4,6 +4,7 @@
 import { useEffect, useState } from 'preact/hooks';
 import { t, has } from './i18n.js';
 import { api, useSession } from './session.js';
+import { SudoGate } from './sudo.jsx';
 
 const errText = (e) => (has(`err.${e?.code}`) ? t(`err.${e.code}`, { s: e?.body?.retry_after_s ?? '' }) : t('err.failed'));
 const dayText = (d) => {
@@ -189,7 +190,19 @@ const PRESETS = [
 ];
 
 /** #/admin/mail: the site's mail account (site admin only). */
+/** Site settings: only for the admin, and only after "confirm it's you". */
 export function MailAdminPage() {
+  const s = useSession();
+  if (!s.loaded) return <p class="muted">{t('content.loading')}</p>;
+  if (s.user?.role !== 'admin') return <p class="notice warn">{t('err.admins_only')}</p>;
+  return (
+    <SudoGate>
+      <MailAdminSettings />
+    </SudoGate>
+  );
+}
+
+function MailAdminSettings() {
   const s = useSession();
   const [data, setData] = useState(null);
   const [form, setForm] = useState(null);

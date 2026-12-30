@@ -283,6 +283,7 @@ before(async () => {
   parent2 = makeClient(srv.base);
   const token = adminCli(srv.data, 'setup').match(/#\/invite\/([\w-]+)/)[1];
   await admin.post(`/api/invite/${token}`, { family_name: 'F', username: 'admin1', password: 'correct horse' });
+  await admin.post('/api/me/sudo', { password: 'correct horse' }); // "confirm it's you" for the site settings
   kidId = (await admin.post('/api/learners', { name: '<i>Zed</i>', avatar: '🐼', pin: '2468' })).learner.id;
   const inv = (await admin.post('/api/admin/invites', {})).token;
   await parent2.post(`/api/invite/${inv}`, { family_name: 'G', username: 'other1', password: 'correct horse' });
@@ -450,12 +451,16 @@ test('HTTP: the admin can make a reset link for any parent account, not for kids
   assert.ok(!JSON.stringify(fams).includes('pat@example') && !JSON.stringify(fams).includes('pw_hash'));
   assert.equal((await parent2.post(`/api/admin/users/${other.id}/reset`)).status, 403);
   assert.equal((await makeClient(srv.base).post(`/api/admin/users/${other.id}/reset`)).status, 401);
-  assert.equal((await admin.post(`/api/admin/users/${kidId}/reset`, { password: 'new horse battery' })).error, 'no_such_user', 'kids use a PIN');
-  assert.equal((await admin.post('/api/admin/users/999999/reset', { password: 'new horse battery' })).error, 'no_such_user');
-  // the admin's own password is needed too: a signed-in browser alone can't hand out (or take over) accounts
-  assert.equal((await admin.post(`/api/admin/users/${other.id}/reset`)).error, 'wrong_password');
-  assert.equal((await admin.post(`/api/admin/users/${other.id}/reset`, { password: 'nope' })).error, 'wrong_password');
-  const r = await admin.post(`/api/admin/users/${other.id}/reset`, { password: 'new horse battery' });
+  // the admin signed in again after the reset: "confirm it's you" first, so a signed-in browser alone can't hand out
+  // (or take over) accounts, or change where the site's email goes
+  assert.equal((await admin.post(`/api/admin/users/${other.id}/reset`)).error, 'sudo_required');
+  assert.equal((await admin.put('/api/admin/mail', { ...(await admin.get('/api/admin/mail')).settings, port: 2525 })).error, 'sudo_required');
+  assert.equal((await admin.post('/api/admin/mail/test', { to: 'x@example.com' })).error, 'sudo_required');
+  assert.equal((await admin.post('/api/me/sudo', { password: 'nope' })).error, 'wrong_password');
+  assert.ok((await admin.post('/api/me/sudo', { password: 'new horse battery' })).until > Date.now());
+  assert.equal((await admin.post(`/api/admin/users/${kidId}/reset`)).error, 'no_such_user', 'kids use a PIN');
+  assert.equal((await admin.post('/api/admin/users/999999/reset')).error, 'no_such_user');
+  const r = await admin.post(`/api/admin/users/${other.id}/reset`);
   assert.equal(r.username, 'other1');
   const use = makeClient(srv.base);
   assert.equal((await use.post(`/api/invite/${r.token}`, { password: 'other horse 22' })).user.username, 'other1');
@@ -474,4 +479,31 @@ test('HTTP: wrong passwords on the email card count toward the sign-in lockout; 
   const locked = await admin.put('/api/me/email', { email: 'y@example.com', password: 'new horse battery' });
   assert.deepEqual([locked.status, locked.error], [429, 'password_locked']);
   assert.equal((await makeClient(srv.base).post('/api/login', { username: 'admin1', password: 'new horse battery' })).error, 'locked', 'sign-in waits too');
+});
+
+test('the test email only uses the saved mail password with the saved server and account', async () => {
+  const sent = [];
+  const fake = createMailer({
+    store: { addMailLog() {}, setting: (k) => (k === 'mail' ? { enabled: true, host: 'smtp.real.example', port: 465, security: 'tls', user: 'site@real.example', password_ref: 'm_0123456789abcdef', from: 'site@real.example', site_url: 'https://x/' } : null), setSetting() {}, dir: null },
+    secrets: { get: (ref) => (ref === 'm_0123456789abcdef' ? 'SAVED-SECRET' : ''), add() {}, keepOnly() {} },
+    transportFor: (cfg) => ({ sendMail: async () => (sent.push(cfg), { messageId: 'x' }) }),
+  });
+  const prev = process.env.JCODE_MAIL_MOCK;
+  const prevPw = process.env.JCODE_SMTP_PASSWORD;
+  delete process.env.JCODE_MAIL_MOCK;
+  try {
+    await fake.test({}, 'a@example.com');
+    await fake.test({ host: 'smtp.evil.example' }, 'a@example.com').catch(() => {});
+    await fake.test({ port: 2525 }, 'a@example.com').catch(() => {});
+    await fake.test({ user: 'someone@else.example' }, 'a@example.com').catch(() => {});
+    process.env.JCODE_SMTP_PASSWORD = 'ENV-SECRET'; // the password can also come from the environment
+    await fake.test({ host: 'smtp.evil.example' }, 'a@example.com').catch(() => {});
+  } finally {
+    if (prev !== undefined) process.env.JCODE_MAIL_MOCK = prev;
+    if (prevPw === undefined) delete process.env.JCODE_SMTP_PASSWORD;
+    else process.env.JCODE_SMTP_PASSWORD = prevPw;
+  }
+  assert.equal(sent[0].auth?.pass, 'SAVED-SECRET', 'the saved server gets the saved password');
+  assert.equal(sent.length, 5);
+  for (const cfg of sent.slice(1)) assert.ok(![ 'SAVED-SECRET', 'ENV-SECRET' ].includes(cfg.auth?.pass), `${cfg.host}:${cfg.port}`);
 });

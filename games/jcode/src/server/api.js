@@ -225,6 +225,24 @@ export function createApi({ store, tutor = null, mailer = null, weeklyMail = nul
     });
   }
 
+  // "Confirm it's you": the site settings (mail, AI), invites and reset links can hand out accounts or secrets, so they
+  // need the admin's password again, after which this browser session may change them for 10 minutes (like GitHub's
+  // sudo mode). Kept in memory: a restart just asks again.
+  const SUDO_MS = 10 * 60000;
+  const sudo = new Map(); // session token hash → until
+  const sessionHash = (req) => {
+    const c = parseCookies(req.headers.cookie)[SID];
+    return c ? tokenHash(c) : null;
+  };
+  const sudoUntil = (req) => {
+    const h = sessionHash(req);
+    const until = h ? sudo.get(h) || 0 : 0;
+    return until > now() ? until : 0;
+  };
+  const requireSudo = (req) => {
+    if (!sudoUntil(req)) fail(403, 'sudo_required');
+  };
+
   /** The signed-in parent's own password again, for changes that could hand over an account. Shares the sign-in lockout. */
   function requirePassword(u, password) {
     const left = pwLock.locked(u.username);
@@ -398,7 +416,10 @@ export function createApi({ store, tutor = null, mailer = null, weeklyMail = nul
 
     'POST /api/logout': (req, res) => {
       const t = parseCookies(req.headers.cookie)[SID];
-      if (t) store.dropSession(tokenHash(t));
+      if (t) {
+        store.dropSession(tokenHash(t));
+        sudo.delete(tokenHash(t));
+      }
       setCookie(req, res, SID, '', 0);
       return { ok: true };
     },
@@ -535,6 +556,21 @@ export function createApi({ store, tutor = null, mailer = null, weeklyMail = nul
       }
     },
 
+    // ---- "confirm it's you" (see requireSudo)
+    'GET /api/me/sudo': (req) => {
+      requireParent(who(req).user);
+      return { until: sudoUntil(req) };
+    },
+
+    'POST /api/me/sudo': async (req) => {
+      const u = requireParent(who(req).user);
+      const b = await readJson(req);
+      requirePassword(u, b.password);
+      for (const [h, until] of sudo) if (until <= now()) sudo.delete(h);
+      sudo.set(sessionHash(req), now() + SUDO_MS);
+      return { until: sudoUntil(req) };
+    },
+
     // ---- the parent's own email, for the weekly summary
     'GET /api/me/email': (req) => emailView(requireParent(who(req).user)),
 
@@ -624,6 +660,7 @@ export function createApi({ store, tutor = null, mailer = null, weeklyMail = nul
     'POST /api/admin/invites': (req) => {
       const u = requireParent(who(req).user);
       if (u.role !== 'admin') fail(403, 'admins_only');
+      requireSudo(req);
       const t = newToken();
       store.addInvite(tokenHash(t), 'parent', { createdBy: u.id, ttlMs: TTL.invite });
       return { token: t, expires_at: now() + TTL.invite };
@@ -636,13 +673,12 @@ export function createApi({ store, tutor = null, mailer = null, weeklyMail = nul
     },
 
     // a one-use link (24 hours) to choose a new password, for the admin to hand to a parent who forgot theirs
-    // {password}: the admin's own, so a signed-in browser alone can't hand out (or take over) accounts
-    'POST /api/admin/users/:id/reset': async (req, res, [id]) => {
+    // after "confirm it's you", so a signed-in browser alone can't hand out (or take over) accounts
+    'POST /api/admin/users/:id/reset': (req, res, [id]) => {
       const me = requireAdmin(who(req).user);
-      const b = await readJson(req);
+      requireSudo(req);
       const u = store.user(int(Number(id), 1, 1e12, 0));
       if (!u || u.role === 'learner') fail(404, 'no_such_user');
-      requirePassword(me, b.password);
       const t = newToken();
       store.addInvite(tokenHash(t), 'reset', { userId: u.id, createdBy: me.id, ttlMs: TTL.reset });
       return { token: t, username: u.username, expires_at: now() + TTL.reset };
@@ -658,6 +694,7 @@ export function createApi({ store, tutor = null, mailer = null, weeklyMail = nul
 
     'PUT /api/admin/ai': async (req) => {
       requireAdmin(who(req).user);
+      requireSudo(req);
       const t = requireTutor();
       try {
         t.save(await readJson(req));
@@ -670,6 +707,7 @@ export function createApi({ store, tutor = null, mailer = null, weeklyMail = nul
 
     'POST /api/admin/ai/test': async (req) => {
       requireAdmin(who(req).user);
+      requireSudo(req);
       const t = requireTutor();
       const b = await readJson(req);
       try {
@@ -689,6 +727,7 @@ export function createApi({ store, tutor = null, mailer = null, weeklyMail = nul
 
     'PUT /api/admin/mail': async (req) => {
       requireAdmin(who(req).user);
+      requireSudo(req);
       const m = requireMailer();
       const b = await readJson(req);
       const guess = `${secure(req) ? 'https' : 'http'}://${req.headers['x-forwarded-host'] || req.headers.host}${base.replace(/\/$/, '')}/`;
@@ -699,6 +738,7 @@ export function createApi({ store, tutor = null, mailer = null, weeklyMail = nul
     // {settings…, password?, to}: try the settings on the page (saved or not) by sending a test email
     'POST /api/admin/mail/test': async (req) => {
       const u = requireAdmin(who(req).user);
+      requireSudo(req);
       const m = requireMailer();
       if (!testMailLimit.take(`mailtest:${u.id}`)) fail(429, 'slow_down');
       const b = await readJson(req);

@@ -28,7 +28,8 @@ const FALLBACK_BETA = 'server-side-fallback-2026-07-01';
 const takesFallbacks = (model) => /^claude-(opus|fable|mythos)-/.test(model);
 
 /** Env var names a provider may read its key from (so a setting can't be pointed at some other secret). */
-export const KEY_ENV = /^(ANTHROPIC_API_KEY|OPENAI_API_KEY|JCODE_[A-Z0-9_]{1,40})$/;
+// (never the mail password: an AI provider can't be pointed at it)
+export const KEY_ENV = /^(ANTHROPIC_API_KEY|OPENAI_API_KEY|JCODE_(?!SMTP_PASSWORD$)[A-Z0-9_]{1,40})$/;
 let secrets = null;
 /** Where keys saved from the admin page live (src/server/ai/secrets.js). */
 export const useSecrets = (s) => {

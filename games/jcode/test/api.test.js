@@ -174,6 +174,11 @@ test('kids keep their playground programs on their account', async () => {
 
 test('families are isolated from each other', async () => {
   const other = client();
+  // inviting (like the site settings and reset links) needs "confirm it's you" first
+  assert.equal((await parent.post('/api/admin/invites')).error, 'sudo_required');
+  assert.equal((await parent.get('/api/me/sudo')).until, 0);
+  assert.equal((await parent.post('/api/me/sudo', { password: 'nope' })).error, 'wrong_password');
+  assert.ok((await parent.post('/api/me/sudo', { password: 'correct horse' })).until > Date.now());
   const invite = (await parent.post('/api/admin/invites')).token;
   const r = await other.post(`/api/invite/${invite}`, { family_name: 'Other family', username: 'otherparent', password: 'another pass' });
   assert.equal(r.user.role, 'parent');

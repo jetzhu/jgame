@@ -36,8 +36,8 @@ person who opens the link chooses their own password, so nobody else ever sees i
     answer whether or not the account exists, so it can't be used to find out who has one. Limits: 3 emails an hour
     and 6 a day per account, 30 an hour for the whole site, and 5 requests per 15 minutes from one address. Emails
     sent are in the mail log (kind `reset`).
-  - **From the admin page:** **Family → Parent accounts**: type your own password, then click **Reset password link**
-    next to their name. Send the link privately; it works once, for 24 hours.
+  - **From the admin page:** **Family → Parent accounts → Reset password link** next to their name. Send the link
+    privately; it works once, for 24 hours.
   - **On the server:** `node scripts/admin.mjs reset <username>` (the table above). This also works when you, the
     admin, are locked out.
 
@@ -47,6 +47,12 @@ person who opens the link chooses their own password, so nobody else ever sees i
   parent's password, and the old confirmed address gets a notice. Wrong passwords there (and on the admin's reset
   button) count toward the same 8-tries lockout as signing in. The confirmed address also gets a notice whenever
   the password is changed with a reset link (mail log kind `notice`).
+- **"Confirm it's you":** the Email settings and AI settings pages, inviting a family and making reset links first ask
+  the admin to type their password again. After that, that browser can make such changes for 10 minutes. This stops
+  someone who finds the admin signed in from pointing the site's email at their own mail server (and so receiving
+  reset links), or sending the saved mail password or AI keys somewhere else. Restarting the service asks again.
+  The **Send test email** button only uses the saved mail password with the saved server and account; to test a
+  different server, type its password on the page.
 - **Trusted computers stay trusted after a password reset.** If a parent thinks someone else's computer was trusted,
   turn kid sign-in off there, or ask for a way to remove trusted computers (there isn't one yet).
 - **A child forgot their PIN:** the parent opens **Family**, picks the child, clicks **Edit** and types a new PIN. That

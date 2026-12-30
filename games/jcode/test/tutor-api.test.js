@@ -14,6 +14,7 @@ before(async () => {
   kid = makeClient(srv.base);
   const token = adminCli(srv.data, 'setup').match(/#\/invite\/([\w-]+)/)[1];
   await parent.post(`/api/invite/${token}`, { family_name: 'F', username: 'admin1', password: 'correct horse' });
+  await parent.post('/api/me/sudo', { password: 'correct horse' }); // "confirm it's you" for the site settings
   learnerId = (await parent.post('/api/learners', { name: 'Kid', avatar: '🐼', pin: '2468' })).learner.id;
   await kid.post('/api/login', { username: 'admin1', password: 'correct horse' });
   await kid.post('/api/device');

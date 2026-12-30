@@ -4,6 +4,7 @@
 import { useEffect, useState } from 'preact/hooks';
 import { t } from './i18n.js';
 import { api, useSession } from './session.js';
+import { SudoGate } from './sudo.jsx';
 
 const money = (v) => `$${(v ?? 0).toFixed(!v || v >= 1 ? 2 : 4)}`;
 const CLAUDE_MODELS = ['claude-opus-5-5', 'claude-sonnet-5-5', 'claude-haiku-5-5'];
@@ -151,7 +152,19 @@ function ProviderEditor({ label, value, onChange, prices, mock, onTest }) {
   );
 }
 
+/** Site settings: only for the admin, and only after "confirm it's you". */
 export function AiAdminPage() {
+  const s = useSession();
+  if (!s.loaded) return <p class="muted">{t('content.loading')}</p>;
+  if (s.user?.role !== 'admin') return <p class="notice warn">{t('err.admins_only')}</p>;
+  return (
+    <SudoGate>
+      <AiAdminSettings />
+    </SudoGate>
+  );
+}
+
+function AiAdminSettings() {
   const s = useSession();
   const [data, setData] = useState(null);
   const [form, setForm] = useState(null);

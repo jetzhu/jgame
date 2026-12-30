@@ -651,7 +651,10 @@
   "err.wrong_password": "密码不对。",
   "err.forgot_slow_down": "请求太多了，请等 15 分钟再试。",
   "admin.failed": "没能生成链接：{error}",
-  "admin.password": "你的密码",
-  "admin.passwordHint": "生成重置链接时需要输入密码，这样别人用一个已登录的浏览器也不能把账号交给别人。",
-  "err.password_locked": "密码错的次数太多了。请等 {s} 秒，这段时间里登录也会暂停。"
+  "err.password_locked": "密码错的次数太多了。请等 {s} 秒，这段时间里登录也会暂停。",
+  "sudo.title": "确认是你本人",
+  "sudo.body": "修改这些设置、邀请家庭或生成重置链接之前，请输入你的密码。之后 10 分钟内不会再问。",
+  "sudo.password": "你的密码",
+  "sudo.go": "继续",
+  "err.sudo_required": "为了安全，请再输入一次密码：刷新这个页面。"
 }
