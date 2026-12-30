@@ -714,6 +714,7 @@ if (dataDir) {
     await waitFor('location.hash === "#/family"', 10000, 'signed in with the new password');
     // the admin's list of parent accounts, each with a reset link
     await waitFor('document.querySelector("#admin-accounts [data-account=testdad] .reset-link")', 10000, 'accounts list');
+    await fill('#admin-password', 'e2e-password-2');
     await js('document.querySelector("#admin-accounts [data-account=testdad] .reset-link").click()');
     await waitFor('document.querySelector("#reset-link code")', 10000, 'reset link');
     expect((await text('#reset-link')).includes('#/invite/'), await text('#reset-link'));

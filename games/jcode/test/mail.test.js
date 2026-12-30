@@ -12,6 +12,7 @@ import { createMailer, cleanMail, validEmail } from '../src/server/mail.js';
 import { createWeeklyMail, renderWeekly, lastWeek, sendTime } from '../src/server/weekly-mail.js';
 import { weekOf } from '../src/server/weekly.js';
 import { tempDir } from './support/cleanup.mjs';
+import { RateLimit } from '../src/server/auth.js';
 
 const content = JSON.parse(fs.readFileSync(new URL('../public/content.json', import.meta.url)));
 const HOUR = 3600000;
@@ -31,6 +32,17 @@ test('mail settings are checked; email addresses too', () => {
   assert.equal(cleanMail({ site_url: 'javascript:alert(1)' }).site_url, '');
   assert.ok(validEmail('a.b+c@example.co.uk'));
   for (const bad of ['', 'a@b', 'a b@c.com', 'a@b.com>', '<a@b.com>', 'a@b.com,c@d.com']) assert.ok(!validEmail(bad), bad);
+});
+
+test('a limit can be checked without using it up', () => {
+  let t = 0;
+  const l = new RateLimit({ max: 2, windowMs: 1000, now: () => t });
+  for (let i = 0; i < 5; i++) assert.equal(l.has('a'), true);
+  assert.equal(l.take('a'), true);
+  assert.equal(l.take('a'), true);
+  assert.equal(l.has('a'), false);
+  t = 1001;
+  assert.equal(l.has('a'), true, 'a new window');
 });
 
 test('the mail password and the AI keys share the secrets file without wiping each other', () => {
@@ -438,12 +450,28 @@ test('HTTP: the admin can make a reset link for any parent account, not for kids
   assert.ok(!JSON.stringify(fams).includes('pat@example') && !JSON.stringify(fams).includes('pw_hash'));
   assert.equal((await parent2.post(`/api/admin/users/${other.id}/reset`)).status, 403);
   assert.equal((await makeClient(srv.base).post(`/api/admin/users/${other.id}/reset`)).status, 401);
-  assert.equal((await admin.post(`/api/admin/users/${kidId}/reset`)).error, 'no_such_user', 'kids use a PIN');
-  assert.equal((await admin.post('/api/admin/users/999999/reset')).error, 'no_such_user');
-  const r = await admin.post(`/api/admin/users/${other.id}/reset`);
+  assert.equal((await admin.post(`/api/admin/users/${kidId}/reset`, { password: 'new horse battery' })).error, 'no_such_user', 'kids use a PIN');
+  assert.equal((await admin.post('/api/admin/users/999999/reset', { password: 'new horse battery' })).error, 'no_such_user');
+  // the admin's own password is needed too: a signed-in browser alone can't hand out (or take over) accounts
+  assert.equal((await admin.post(`/api/admin/users/${other.id}/reset`)).error, 'wrong_password');
+  assert.equal((await admin.post(`/api/admin/users/${other.id}/reset`, { password: 'nope' })).error, 'wrong_password');
+  const r = await admin.post(`/api/admin/users/${other.id}/reset`, { password: 'new horse battery' });
   assert.equal(r.username, 'other1');
   const use = makeClient(srv.base);
   assert.equal((await use.post(`/api/invite/${r.token}`, { password: 'other horse 22' })).user.username, 'other1');
   assert.equal((await parent2.get('/api/family')).status, 401, 'their old sessions end');
   assert.equal((await use.post(`/api/invite/${r.token}`, { password: 'other horse 33' })).error, 'invite_invalid', 'one use');
+});
+
+test('HTTP: wrong passwords on the email card count toward the sign-in lockout; the right one clears the count', async () => {
+  for (let i = 0; i < 7; i++) assert.equal((await admin.put('/api/me/email', { email: 'x@example.com', password: 'nope' })).error, 'wrong_password');
+  assert.equal((await admin.put('/api/me/email', { email: 'Pat@Example.com', password: 'new horse battery' })).status, 200, 'unchanged, so no password needed');
+  assert.equal((await admin.put('/api/me/email', { email: 'pat3@example.com', password: 'new horse battery' })).email, 'pat3@example.com');
+  // 7 wrong before, the right one cleared them: one more mistyped sign-in doesn't lock the account
+  assert.equal((await makeClient(srv.base).post('/api/login', { username: 'admin1', password: 'typo' })).error, 'wrong_login');
+  assert.equal((await makeClient(srv.base).post('/api/login', { username: 'admin1', password: 'new horse battery' })).user.username, 'admin1');
+  for (let i = 0; i < 8; i++) await admin.put('/api/me/email', { email: 'y@example.com', password: 'nope' });
+  const locked = await admin.put('/api/me/email', { email: 'y@example.com', password: 'new horse battery' });
+  assert.deepEqual([locked.status, locked.error], [429, 'password_locked']);
+  assert.equal((await makeClient(srv.base).post('/api/login', { username: 'admin1', password: 'new horse battery' })).error, 'locked', 'sign-in waits too');
 });

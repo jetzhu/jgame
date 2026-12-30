@@ -99,4 +99,10 @@ export class RateLimit {
     if (this.map.size > 10000) this.map.delete(this.map.keys().next().value);
     return e.n <= this.max;
   }
+
+  /** Would take() allow one more now? (Uses nothing up.) */
+  has(key) {
+    const e = this.map.get(key);
+    return !e || this.now() - e.start > this.windowMs || e.n < this.max;
+  }
 }

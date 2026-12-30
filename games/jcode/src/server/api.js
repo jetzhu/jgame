@@ -183,7 +183,15 @@ export function createApi({ store, tutor = null, mailer = null, weeklyMail = nul
 
   /** Email a parent a one-use link (1 hour) to choose a new password. */
   async function sendReset(u) {
-    if (!forgotUserLimit.take(`reset:${u.id}`) || !forgotUserDayLimit.take(`reset:${u.id}`) || !forgotSiteLimit.take('reset')) return;
+    const key = `reset:${u.id}`;
+    // check all three first, so a request one limit refuses doesn't use up the others
+    if (!forgotUserLimit.has(key) || !forgotUserDayLimit.has(key) || !forgotSiteLimit.has('reset')) {
+      if (!forgotSiteLimit.has('reset')) log.warn?.('[jcode] reset emails: the site-wide limit (30 an hour) was reached');
+      return;
+    }
+    forgotUserLimit.take(key);
+    forgotUserDayLimit.take(key);
+    forgotSiteLimit.take('reset');
     const t = newToken();
     store.addInvite(tokenHash(t), 'reset', { userId: u.id, ttlMs: TTL.resetEmail });
     await mailAndLog(u, 'reset', u.email, renderReset({ parent: u, locale: u.locale, link: `${mailer.settings().site_url}#/invite/${t}` }));
@@ -207,8 +215,25 @@ export function createApi({ store, tutor = null, mailer = null, weeklyMail = nul
 
   /** Tell a parent's confirmed address that something changed on the account (sent after the reply; never throws). */
   function notify(u, to, key, vars = {}) {
-    if (!to || !mailer || !mailer.ready()) return;
-    setImmediate(() => mailAndLog(u, 'notice', to, renderNotice({ parent: u, locale: u.locale, key, vars })).catch(() => {}));
+    if (!to || !mailer) return;
+    setImmediate(async () => {
+      try {
+        if (mailer.ready()) await mailAndLog(u, 'notice', to, renderNotice({ parent: u, locale: u.locale, key, vars }));
+      } catch (e) {
+        log.warn?.(`[jcode] notice email to user ${u.id} failed: ${e.message}`);
+      }
+    });
+  }
+
+  /** The signed-in parent's own password again, for changes that could hand over an account. Shares the sign-in lockout. */
+  function requirePassword(u, password) {
+    const left = pwLock.locked(u.username);
+    if (left) fail(429, 'password_locked', { retry_after_s: Math.ceil(left / 1000) });
+    if (!verifySecret(String(password ?? ''), u.pw_hash)) {
+      pwLock.fail(u.username);
+      fail(403, 'wrong_password');
+    }
+    pwLock.ok(u.username);
   }
 
   /** A new confirmation link for the parent's (new) address; returns an error code or null. */
@@ -526,12 +551,7 @@ export function createApi({ store, tutor = null, mailer = null, weeklyMail = nul
       else if (changed) {
         if (!mailer || !mailer.ready()) fail(503, 'mail_off');
         // a confirmed address can reset the password, so setting one needs the password (not just a signed-in browser)
-        const left = pwLock.locked(u.username);
-        if (left) fail(429, 'locked', { retry_after_s: Math.ceil(left / 1000) });
-        if (!verifySecret(String(b.password ?? ''), u.pw_hash)) {
-          pwLock.fail(u.username);
-          fail(403, 'wrong_password');
-        }
+        requirePassword(u, b.password);
         Object.assign(f, { email, email_verified: 0, email_token: null, email_off: u.email_off || newToken() });
       }
       store.updateUser(u.id, f);
@@ -616,10 +636,13 @@ export function createApi({ store, tutor = null, mailer = null, weeklyMail = nul
     },
 
     // a one-use link (24 hours) to choose a new password, for the admin to hand to a parent who forgot theirs
-    'POST /api/admin/users/:id/reset': (req, res, [id]) => {
+    // {password}: the admin's own, so a signed-in browser alone can't hand out (or take over) accounts
+    'POST /api/admin/users/:id/reset': async (req, res, [id]) => {
       const me = requireAdmin(who(req).user);
+      const b = await readJson(req);
       const u = store.user(int(Number(id), 1, 1e12, 0));
       if (!u || u.role === 'learner') fail(404, 'no_such_user');
+      requirePassword(me, b.password);
       const t = newToken();
       store.addInvite(tokenHash(t), 'reset', { userId: u.id, createdBy: me.id, ttlMs: TTL.reset });
       return { token: t, username: u.username, expires_at: now() + TTL.reset };

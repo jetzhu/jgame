@@ -650,5 +650,8 @@
   "email.passwordHint": "设置或修改邮箱时需要输入密码，因为这个邮箱可以用来重置密码。",
   "err.wrong_password": "密码不对。",
   "err.forgot_slow_down": "请求太多了，请等 15 分钟再试。",
-  "admin.failed": "没能生成链接：{error}"
+  "admin.failed": "没能生成链接：{error}",
+  "admin.password": "你的密码",
+  "admin.passwordHint": "生成重置链接时需要输入密码，这样别人用一个已登录的浏览器也不能把账号交给别人。",
+  "err.password_locked": "密码错的次数太多了。请等 {s} 秒，这段时间里登录也会暂停。"
 }

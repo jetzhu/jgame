@@ -526,6 +526,7 @@ function LearnerForm({ avatars, learner = null, onDone }) {
 function AdminPanel() {
   const [link, setLink] = useState(null);
   const [reset, setReset] = useState(null); // {id, username, link} or {id, error}
+  const [password, setPassword] = useState('');
   const s = useSession();
   const linkFor = (token) => new URL(`#/invite/${token}`, location.href.split('#')[0]).href;
   const [fams, reload] = useAsync(() => api('GET', 'admin/families'), []);
@@ -565,6 +566,11 @@ function AdminPanel() {
       {fams.data && (
         <>
           <h3>{t('admin.accounts')}</h3>
+          <label class="admin-password">
+            {t('admin.password')}
+            <input type="password" id="admin-password" autocomplete="current-password" value={password} onInput={(e) => setPassword(e.currentTarget.value)} />
+            <small class="muted">{t('admin.passwordHint')}</small>
+          </label>
           <ul class="families" id="admin-accounts">
             {fams.data.families.map((f) => (
               <li>
@@ -581,7 +587,7 @@ function AdminPanel() {
                           onClick={async () => {
                             setReset(null);
                             try {
-                              const r = await api('POST', `admin/users/${a.id}/reset`);
+                              const r = await api('POST', `admin/users/${a.id}/reset`, { password });
                               setReset({ id: a.id, username: r.username, link: linkFor(r.token) });
                             } catch (e) {
                               setReset({ id: a.id, error: errText(e) });
