@@ -52,3 +52,27 @@ test('backups: one snapshot per day, the newest 14 kept', () => {
   s.close();
   fs.rmSync(dir, { recursive: true });
 });
+
+test('saved programs belong to one kid, newest first, and go when the kid is deleted', () => {
+  const dir = tmp();
+  let t = Date.UTC(2026, 11, 1);
+  const s = new Store(dir, content, { now: () => (t += 1000) });
+  const fid = s.createFamily('F');
+  const a = s.createUser({ family_id: fid, role: 'learner', display_name: 'A' });
+  const b = s.createUser({ family_id: fid, role: 'learner', display_name: 'B' });
+  const p1 = s.addProgram(a, { name: 'Dice', code: 'import random\n', example: 'dice' });
+  const p2 = s.addProgram(a, { name: 'Mine', code: 'print(1)\n' });
+  assert.equal(p1.example, 'dice');
+  assert.deepEqual(s.programs(a).map((p) => p.name), ['Mine', 'Dice']);
+  assert.equal(s.updateProgram(a, p1.id, { code: 'print(6)\n' }).name, 'Dice', 'a code change keeps the name');
+  assert.deepEqual(s.programs(a).map((p) => p.name), ['Dice', 'Mine'], 'the last changed comes first');
+  assert.equal(s.updateProgram(b, p1.id, { code: 'x' }), null, "another kid can't change it");
+  assert.equal(s.deleteProgram(b, p2.id), false, "or delete it");
+  assert.equal(s.program(b, p1.id), null);
+  assert.equal(s.programCount(a), 2);
+  assert.equal(s.deleteProgram(a, p2.id), true);
+  s.q('DELETE FROM users WHERE id = ?').run(a);
+  assert.equal(s.q('SELECT COUNT(*) AS n FROM programs').get().n, 0);
+  s.close();
+  fs.rmSync(dir, { recursive: true });
+});

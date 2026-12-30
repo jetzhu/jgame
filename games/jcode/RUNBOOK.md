@@ -67,6 +67,14 @@ A push to `main` of the jgame repo deploys within about a minute:
 
 The database is outside the release folders, so deploys and rollbacks never touch it.
 
+### Release tags
+
+Stable versions of jcode are marked with annotated git tags named `jcode-vMAJOR.MINOR.PATCH` (the repo holds other games, so the name says whose version it is).
+- **List them:** `git tag -l 'jcode-v*' -n9` shows each tag with its notes.
+- **See what changed since one:** `git log --oneline jcode-v1.0.0..main -- games/jcode`.
+- **Go back to one:** the site always runs the head of `main`, so put the old code back on `main`. Run `git checkout jcode-v1.0.0 -- games/jcode`, then commit and push. The database is kept: migrations only add tables and columns, and older code ignores the ones it doesn't know.
+- **Tag a new release:** `git tag -a jcode-v1.1.0 -m "…"` on the commit that is live, then `git push origin jcode-v1.1.0`. Bump the minor number for new features and the patch number for fixes only.
+
 ### Leftovers from test runs
 
 The tests and the browser test (`npm run e2e`) start their own jcode server, and the browser test starts headless Chrome. They use temp folders named `/tmp/jcode-*`.

@@ -51,6 +51,9 @@ const FINDING_TAGS = {
   while_var_not_updated: 'loop.infinite_while',
 };
 
+/** Tags for static findings alone (the playground, where there are no tests). */
+export const tagsForFindings = (findings = []) => [...new Set(findings.map((f) => FINDING_TAGS[f.id]).filter(Boolean))];
+
 /**
  * @param res      harness run_tests result ({compile_error, results[], timed_out})
  * @param findings harness static_checks list (optional)

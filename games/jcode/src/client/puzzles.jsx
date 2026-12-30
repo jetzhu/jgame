@@ -1,6 +1,7 @@
 // Puzzles: Parsons (put the code blocks in order, and indent them) and fill in the blanks. Each turns the kid's
 // pieces into a program that is run and checked like any code challenge (so any order or answer that works counts).
-import { useState } from 'preact/hooks';
+// Every change can be undone (↶ Undo above the puzzle), including Start over: a tablet has no Ctrl+Z.
+import { useRef, useState } from 'preact/hooks';
 import { t } from './i18n.js';
 import { forLocale, assembleParsons, splitTemplate, fillTemplate } from '../content/answers.js';
 
@@ -28,6 +29,46 @@ function useSaved(key, initial) {
   return [value, update];
 }
 
+const UNDO_STEPS = 100;
+
+/**
+ * Undo for a value: set(v) remembers the value before it. Changes in the same `group` (typing into one blank)
+ * count as one step.
+ */
+function useUndo(value, setValue) {
+  const past = useRef([]);
+  const lastGroup = useRef(null);
+  const [, bump] = useState(0);
+  return {
+    set(v, group = null) {
+      if (group === null || group !== lastGroup.current) {
+        past.current.push(value);
+        if (past.current.length > UNDO_STEPS) past.current.shift();
+      }
+      lastGroup.current = group;
+      setValue(v);
+      bump((n) => n + 1);
+    },
+    undo() {
+      lastGroup.current = null;
+      if (!past.current.length) return;
+      setValue(past.current.pop());
+      bump((n) => n + 1);
+    },
+    canUndo: past.current.length > 0,
+  };
+}
+
+function UndoBar({ h }) {
+  return (
+    <div class="puzzle-tools">
+      <button type="button" class="small" disabled={!h.canUndo} onClick={h.undo} aria-label={t('edit.undo')}>
+        ↶ {t('edit.undo')}
+      </button>
+    </div>
+  );
+}
+
 /**
  * The puzzle of a parsons/fill challenge: {code, reset, view}. For other types it is inert (hooks run in every
  * challenge, so this is always called).
@@ -40,18 +81,32 @@ export function usePuzzle(ch, locale, { onRun } = {}) {
   const [values, setValues] = useSaved(`fill.${ch.id}.${locale}`, Array(Math.max(0, blanks)).fill(''));
   // drop anything a content update made stale
   const valid = placed.filter((p) => p && Number.isInteger(p.b) && p.b < blocks.length);
+  const placedH = useUndo(valid, setPlaced);
+  const valuesH = useUndo(values, setValues);
   if (ch.type === 'parsons') {
     return {
       code: assembleParsons(blocks, valid),
-      reset: () => setPlaced([]),
-      view: <ParsonsBoard blocks={blocks} placed={valid} setPlaced={setPlaced} kidIndent={ch.indent !== 'given'} />,
+      changed: valid.length > 0,
+      reset: () => valid.length && placedH.set([]),
+      view: (
+        <>
+          <UndoBar h={placedH} />
+          <ParsonsBoard blocks={blocks} placed={valid} setPlaced={(v) => placedH.set(v)} kidIndent={ch.indent !== 'given'} />
+        </>
+      ),
     };
   }
   if (ch.type === 'fill') {
     return {
       code: fillTemplate(template, values),
-      reset: () => setValues(Array(blanks).fill('')),
-      view: <FillTemplate template={template} values={values} setValues={setValues} onRun={onRun} />,
+      changed: values.some(Boolean),
+      reset: () => values.some(Boolean) && valuesH.set(Array(blanks).fill('')),
+      view: (
+        <>
+          <UndoBar h={valuesH} />
+          <FillTemplate template={template} values={values} setValues={valuesH.set} onRun={onRun} />
+        </>
+      ),
     };
   }
   return null;
@@ -148,7 +203,7 @@ function ParsonsBoard({ blocks, placed, setPlaced, kidIndent }) {
 
 function FillTemplate({ template, values, setValues, onRun }) {
   const parts = splitTemplate(template);
-  const set = (i, v) => setValues(parts.slice(1).map((_, j) => (j === i ? v.replace(/\n/g, '') : (values[j] ?? ''))));
+  const set = (i, v) => setValues(parts.slice(1).map((_, j) => (j === i ? v.replace(/\n/g, '') : (values[j] ?? ''))), `blank${i}`);
   return (
     <pre class="fill-code" aria-label={t('fill.code')}>
       <code>

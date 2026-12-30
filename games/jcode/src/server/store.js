@@ -154,6 +154,16 @@ const MIGRATIONS = [
      error TEXT,
      created_at INTEGER NOT NULL);
    CREATE INDEX mail_log_by_user ON mail_log (user_id, kind, week_start);`,
+  // 8: the playground's saved programs ("My programs"); `example` is the example a program started from
+  `CREATE TABLE programs (
+     id INTEGER PRIMARY KEY,
+     learner_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+     name TEXT NOT NULL,
+     code TEXT NOT NULL,
+     example TEXT,
+     created_at INTEGER NOT NULL,
+     updated_at INTEGER NOT NULL);
+   CREATE INDEX programs_by_learner ON programs (learner_id, updated_at);`,
 ];
 
 const json = (s, fallback) => {
@@ -484,6 +494,39 @@ export class Store {
       m.created_at ?? this.now(),
     );
     return Number(r.lastInsertRowid);
+  }
+
+  // ------------------------------------------------------------------------------------------ saved programs
+
+  /** A kid's playground programs, most recently changed first. */
+  programs(learnerId) {
+    return this.q('SELECT id, name, code, example, created_at, updated_at FROM programs WHERE learner_id = ? ORDER BY updated_at DESC, id DESC').all(learnerId);
+  }
+
+  program(learnerId, id) {
+    return this.q('SELECT id, name, code, example, created_at, updated_at FROM programs WHERE learner_id = ? AND id = ?').get(learnerId, id) ?? null;
+  }
+
+  programCount(learnerId) {
+    return Number(this.q('SELECT COUNT(*) AS n FROM programs WHERE learner_id = ?').get(learnerId).n);
+  }
+
+  addProgram(learnerId, { name, code, example = null }) {
+    const at = this.now();
+    const r = this.q('INSERT INTO programs (learner_id, name, code, example, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)').run(learnerId, name, code, example, at, at);
+    return this.program(learnerId, Number(r.lastInsertRowid));
+  }
+
+  /** Change a program's name and/or code; null if it isn't this kid's. */
+  updateProgram(learnerId, id, { name, code }) {
+    const p = this.program(learnerId, id);
+    if (!p) return null;
+    this.q('UPDATE programs SET name = ?, code = ?, updated_at = ? WHERE id = ? AND learner_id = ?').run(name ?? p.name, code ?? p.code, this.now(), id, learnerId);
+    return this.program(learnerId, id);
+  }
+
+  deleteProgram(learnerId, id) {
+    return Number(this.q('DELETE FROM programs WHERE id = ? AND learner_id = ?').run(id, learnerId).changes) > 0;
   }
 
   /** This kid's recent conversation about one challenge, oldest first. */

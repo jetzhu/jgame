@@ -380,6 +380,8 @@ function CodeChallenge({ ch, data, placement }) {
   const con = useConsole();
   const py = usePyStatus();
   const runRef = useRef(null);
+  const editorApi = useRef(null);
+  const goToLine = (n) => editorApi.current?.goToLine(n);
   const puzzle = usePuzzle(ch, locale, { onRun: () => runRef.current?.() });
   const code = puzzle ? puzzle.code : typed;
 
@@ -430,17 +432,19 @@ function CodeChallenge({ ch, data, placement }) {
     setResults(null);
     setTags([]);
     con.clear();
-    if (!puzzle && code !== starter) con.note(t('edit.resetNote'));
+    if (puzzle ? puzzle.changed : code !== starter) con.note(t(puzzle ? 'edit.resetNotePuzzle' : 'edit.resetNote'));
   };
   const locked = placement && checked;
 
+  // Code challenges put the code and what happened side by side on a wide screen (puzzles need the width).
   return (
-    <>
+    <div class={puzzle ? '' : 'workspace'}>
+     <div class="work-code">
       <HelperFiles files={files} />
       {puzzle ? (
         <div class={`puzzle ${locked ? 'locked' : ''}`} inert={locked}>{puzzle.view}</div>
       ) : (
-        <CodeEditor value={code} onChange={setCode} onRun={run} errorLine={error?.line} label={pick(ch.title)} readOnly={locked} resetKey={resetKey} />
+        <CodeEditor value={code} onChange={setCode} onRun={run} errorLine={error?.line} label={pick(ch.title)} readOnly={locked} resetKey={resetKey} apiRef={editorApi} />
       )}
       <RunBar busy={busy} onRun={run} showTypes={showTypes} setShowTypes={setShowTypes} extra={
         <>
@@ -452,12 +456,14 @@ function CodeChallenge({ ch, data, placement }) {
           )}
         </>
       } />
+     </div>
+     <div class="work-out">
       {placement ? (
         <>
           {solved ? <p class="good">✓ {t('test.allPassed', { total: results?.total })}</p> : <Results res={results} tests={tests} />}
           <SaveWarning error={saveError} />
-          {!results && <Console con={con} />}
-          <ErrorPanel error={error} />
+          {!results && <Console con={con} busy={busy} tools />}
+          <ErrorPanel error={error} onLine={puzzle ? null : goToLine} />
         </>
       ) : solved && results?.passed === results?.total ? (
         <Solved ch={ch} explain={ch.explain} data={data} events={events}>
@@ -484,11 +490,12 @@ function CodeChallenge({ ch, data, placement }) {
       {!placement && (
         <>
           <SaveWarning error={saveError} />
-          {!results && <Console con={con} />}
-          <ErrorPanel error={error} />
+          {!results && <Console con={con} busy={busy} tools />}
+          <ErrorPanel error={error} onLine={puzzle ? null : goToLine} />
         </>
       )}
-    </>
+     </div>
+    </div>
   );
 }
 

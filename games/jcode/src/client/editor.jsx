@@ -5,13 +5,15 @@
 // Unindent, and (on touch screens) the symbols Python needs, which an iPad keyboard hides on its second page.
 // Buttons keep the editor focused, so the on-screen keyboard stays open.
 // Smart quotes and full-width punctuation are swapped for plain ones as they are typed (see punct.js).
+// Return always starts a new line: a suggestion is taken with Tab or a tap, so `nam` + Return never turns into
+// `name` by surprise. A text-size control (A− / A+) is remembered in this browser.
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { EditorView, basicSetup } from 'codemirror';
 import { keymap, Decoration } from '@codemirror/view';
-import { EditorState, StateField, StateEffect, Transaction } from '@codemirror/state';
+import { EditorState, StateField, StateEffect, Transaction, Prec, EditorSelection } from '@codemirror/state';
 import { indentUnit, syntaxTree } from '@codemirror/language';
 import { indentWithTab, undo, redo, undoDepth, redoDepth, indentMore, indentLess } from '@codemirror/commands';
-import { insertBracket } from '@codemirror/autocomplete';
+import { insertBracket, autocompletion, acceptCompletion, closeCompletion, startCompletion, moveCompletionSelection } from '@codemirror/autocomplete';
 import { python } from '@codemirror/lang-python';
 import { oneDark } from '@codemirror/theme-one-dark';
 import { t } from './i18n.js';
@@ -37,12 +39,21 @@ const errorLineField = StateField.define({
 });
 
 const kidTheme = EditorView.theme({
-  '&': { fontSize: '18px', borderRadius: '10px', overflow: 'hidden' },
+  '&': { fontSize: 'var(--code-size, 18px)', borderRadius: '10px', overflow: 'hidden' },
   '.cm-content': { fontFamily: 'var(--mono)', minHeight: '220px', padding: '10px 0' },
   '.cm-gutters': { fontFamily: 'var(--mono)' },
   '.cm-error-line': { backgroundColor: '#e0453a33', boxShadow: 'inset 3px 0 0 #e0453a' },
   '&.cm-focused': { outline: '2px solid var(--accent)' },
 });
+
+/** Put the cursor at the start of line n, scroll it into view and focus the code (keyboard opens to fix it). */
+export function goToLine(view, n) {
+  if (!view || !n) return;
+  const line = view.state.doc.line(Math.max(1, Math.min(view.state.doc.lines, n)));
+  const at = line.from + (line.text.length - line.text.trimStart().length);
+  view.dispatch({ selection: EditorSelection.cursor(at), effects: EditorView.scrollIntoView(at, { y: 'center' }) });
+  view.focus();
+}
 
 /** Type `s` at the cursor the way the keyboard would: ( and " get their closing partner, ) steps over one. */
 function typeText(view, s) {
@@ -76,6 +87,57 @@ const plainPunctuation = EditorState.transactionFilter.of((tr) => {
   };
 });
 
+// Suggestions: Tab or a tap takes one, Escape closes the list, and Return is left alone (a new line).
+const completionKeys = [
+  autocompletion({ defaultKeymap: false }),
+  Prec.highest(
+    keymap.of([
+      { key: 'Tab', run: acceptCompletion },
+      { key: 'Escape', run: closeCompletion },
+      { key: 'ArrowDown', run: moveCompletionSelection(true) },
+      { key: 'ArrowUp', run: moveCompletionSelection(false) },
+      { key: 'Ctrl-Space', run: startCompletion },
+    ]),
+  ),
+];
+
+// ------------------------------------------------------------------------------------------ text size
+
+export const CODE_SIZES = [14, 16, 18, 20, 22, 24, 28];
+const SIZE_KEY = 'jcode.codeSize';
+const sizeSubs = new Set();
+let codeSize = (() => {
+  try {
+    const n = Number(localStorage.getItem(SIZE_KEY));
+    return CODE_SIZES.includes(n) ? n : 18;
+  } catch {
+    return 18;
+  }
+})();
+const applySize = () => globalThis.document?.documentElement.style.setProperty('--code-size', `${codeSize}px`);
+applySize();
+
+/** The code and output text size, shared by every editor on the page and remembered in this browser. */
+export function useCodeSize() {
+  const [n, setN] = useState(codeSize);
+  useEffect(() => {
+    sizeSubs.add(setN);
+    return () => sizeSubs.delete(setN);
+  }, []);
+  const step = (d) => {
+    const i = Math.max(0, Math.min(CODE_SIZES.length - 1, CODE_SIZES.indexOf(codeSize) + d));
+    codeSize = CODE_SIZES[i];
+    applySize();
+    try {
+      localStorage.setItem(SIZE_KEY, String(codeSize));
+    } catch {
+      /* not remembered */
+    }
+    sizeSubs.forEach((f) => f(codeSize));
+  };
+  return { size: n, smaller: () => step(-1), bigger: () => step(1), min: n <= CODE_SIZES[0], max: n >= CODE_SIZES.at(-1) };
+}
+
 const SYMBOLS = ['(', ')', '"', ':', '=', '[', ']', ',', "'", '+', '-', '*', '/', '<', '>', '#', '_'];
 
 /**
@@ -84,12 +146,13 @@ const SYMBOLS = ['(', ')', '"', ':', '=', '[', ']', ',', "'", '+', '-', '*', '/'
  * edits back late: a value from a few keystrokes ago replaced the newer text, which reported a change, and so on,
  * until the page froze.
  */
-export function CodeEditor({ value, onChange, onRun, errorLine, label, readOnly = false, resetKey = 0 }) {
+export function CodeEditor({ value, onChange, onRun, errorLine, label, readOnly = false, resetKey = 0, apiRef = null }) {
   const host = useRef(null);
   const view = useRef(null);
   const handlers = useRef({ onChange, onRun });
   handlers.current = { onChange, onRun };
   const [hist, setHist] = useState({ undo: 0, redo: 0 });
+  const size = useCodeSize();
 
   useEffect(() => {
     view.current = new EditorView({
@@ -102,6 +165,7 @@ export function CodeEditor({ value, onChange, onRun, errorLine, label, readOnly 
             { key: 'Mod-Enter', run: () => (handlers.current.onRun?.(), true) },
             { key: 'Shift-Enter', run: () => (handlers.current.onRun?.(), true) },
           ]),
+          completionKeys,
           basicSetup,
           keymap.of([indentWithTab]),
           indentUnit.of('    '),
@@ -122,7 +186,11 @@ export function CodeEditor({ value, onChange, onRun, errorLine, label, readOnly 
         ],
       }),
     });
-    return () => view.current.destroy();
+    if (apiRef) apiRef.current = { goToLine: (n) => goToLine(view.current, n) };
+    return () => {
+      if (apiRef) apiRef.current = null;
+      view.current.destroy();
+    };
   }, []);
 
   // Start over: an ordinary edit, so Undo brings the old code back.
@@ -161,6 +229,14 @@ export function CodeEditor({ value, onChange, onRun, errorLine, label, readOnly 
             {tool('tool', '↷', t('edit.redo'), redo, !hist.redo)}
             {tool('tool', '⇥', t('edit.indent'), indentMore)}
             {tool('tool', '⇤', t('edit.outdent'), indentLess)}
+          </div>
+          <div class="tool-group size-tools" role="group" aria-label={t('edit.size')}>
+            <button type="button" class="tool" disabled={size.min} onPointerDown={keepFocus} onMouseDown={keepFocus} onClick={size.smaller} aria-label={t('edit.smaller')} title={t('edit.smaller')}>
+              A<small>−</small>
+            </button>
+            <button type="button" class="tool" disabled={size.max} onPointerDown={keepFocus} onMouseDown={keepFocus} onClick={size.bigger} aria-label={t('edit.bigger')} title={t('edit.bigger')}>
+              A<small>+</small>
+            </button>
           </div>
           <div class="sym-keys" role="group" aria-label={t('edit.symbols')}>
             {SYMBOLS.map((s) => (

@@ -152,6 +152,26 @@ test('progress made before signing in can be imported', async () => {
   assert.equal(r.progress.history[0].challenge_id, 'var-assign-01', 'replayed in time order');
 });
 
+test('kids keep their playground programs on their account', async () => {
+  assert.deepEqual((await kidDevice.get('/api/programs')).programs, []);
+  const made = await kidDevice.post('/api/programs', { name: '  Dice game  ', code: 'import random\n', example: 'dice' });
+  assert.equal(made.program.name, 'Dice game');
+  assert.equal(made.program.example, 'dice');
+  assert.equal((await kidDevice.post('/api/programs', { code: 'x', example: '../etc' })).program.example, null, 'example ids are checked');
+  const id = made.program.id;
+  const saved = await kidDevice.put(`/api/programs/${id}`, { code: 'print("6")\n' });
+  assert.equal(saved.program.code, 'print("6")\n');
+  assert.equal(saved.program.name, 'Dice game');
+  assert.equal((await kidDevice.put(`/api/programs/${id}`, { name: 'Dice' })).program.code, 'print("6")\n', 'a rename keeps the code');
+  assert.equal((await kidDevice.put(`/api/programs/${id}`, { code: 'x'.repeat(50001) })).error, 'program_too_long');
+  assert.equal((await kidDevice.put('/api/programs/99999', { code: 'x' })).error, 'unknown_program');
+  assert.equal((await parent.get('/api/programs')).error, 'learners_only');
+  assert.equal((await kidDevice.get('/api/programs')).programs.length, 2);
+  assert.equal((await kidDevice.del(`/api/programs/${id}`)).ok, true);
+  assert.equal((await kidDevice.del(`/api/programs/${id}`)).error, 'unknown_program');
+  assert.equal((await kidDevice.get('/api/programs')).programs.length, 1);
+});
+
 test('families are isolated from each other', async () => {
   const other = client();
   const invite = (await parent.post('/api/admin/invites')).token;

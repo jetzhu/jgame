@@ -74,8 +74,8 @@ button.check { background: var(--accent); border-color: var(--accent); color: #f
 button.danger:not(:disabled) { border-color: var(--bad); color: #ff8b80; }
 .toggle { display: inline-flex; align-items: center; gap: 6px; font-size: .95rem; color: var(--muted); cursor: pointer; }
 .toggle input { width: 18px; height: 18px; }
-.console { background: #121211; border-radius: 10px; padding: 12px 14px; min-height: 120px; max-height: 360px; overflow: auto;
-  font: 17px/1.5 var(--mono); white-space: pre-wrap; word-break: break-word; }
+.console { background: #121211; border-radius: 10px; padding: 12px 14px; min-height: 120px; max-height: 360px; overflow: auto; font-size: calc(var(--code-size, 18px) - 1px);
+  font-family: var(--mono); line-height: 1.5; white-space: pre-wrap; word-break: break-word; }
 .console .placeholder { color: #6f6d68; }
 .console .stderr { color: #ff8b80; }
 .console .input { color: #7cc4ff; }
@@ -360,3 +360,36 @@ p.good { color: var(--ok); font-weight: 600; }
 /* email: the parent's card, the pages the email links open */
 .card.narrow { max-width: 560px; margin-left: auto; margin-right: auto; }
 .email-card .form { max-width: 520px; }
+
+/* ---- playground: My programs, output tools, error help, text size */
+.program-bar { margin: 10px 0 4px; display: flex; flex-direction: column; gap: 8px; }
+.program-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.program-row .spacer { flex: 1; }
+.program-row select, .program-row input[type=text] { font: inherit; color: var(--text); background: var(--card); border: 1px solid #ffffff2a; border-radius: 9px; padding: 7px 10px; min-height: 40px; }
+.program-pick select { font-weight: 600; max-width: 18em; }
+.program-row input[type=text] { flex: 1; min-width: 12em; }
+.program-row.confirm { background: #3a1c19; border: 1px solid #e0453a66; border-radius: 10px; padding: 8px 10px; }
+.save-state { font-size: .8rem; margin-top: -2px; }
+.save-state.ok { color: var(--ok); }
+.save-state.warn { color: #e6b422; }
+.console-wrap { position: relative; }
+.console-tools { display: flex; justify-content: flex-end; gap: 6px; margin-bottom: 4px; }
+.console-tools button { min-height: 32px; }
+.pill-btn { border: 0; color: inherit; cursor: pointer; font: inherit; font-size: .8rem; padding: 1px 9px; text-decoration: underline dotted; }
+.pill-btn:hover:not(:disabled) { background: #ffffff30; }
+.error-help { margin-top: 10px; border-radius: 8px; background: #1f2a33; border: 1px solid #4c8bb666; padding: 8px 12px; }
+.error-help p { margin: 4px 0 0; color: var(--text); }
+.size-tools small { font-size: .7em; }
+@media (pointer: coarse) {
+  .program-row select, .program-row input[type=text], .program-row button { min-height: 44px; }
+  .console-tools button, .pill-btn { min-height: 40px; }
+}
+/* Wide screens (a landscape iPad, a laptop): the code on the left, its output on the right. */
+@media (min-width: 1100px) {
+  #app:has(.workspace) { max-width: 1500px; }
+  .workspace { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: 20px; align-items: start; }
+  .workspace .work-out { position: sticky; top: 12px; margin-top: 14px; }
+  .workspace .console { max-height: 62vh; }
+}
+.puzzle-tools { display: flex; justify-content: flex-end; margin: 6px 0 -2px; }
+@media (pointer: coarse) { .puzzle-tools button { min-height: 44px; } .parsons .tools button.small { min-width: 40px; min-height: 40px; } }

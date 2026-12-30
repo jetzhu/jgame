@@ -136,6 +136,17 @@ const answer = (value) =>
   js(`(() => { const i = document.querySelector(".answer input"); i.value = ${JSON.stringify(value)}; i.form.requestSubmit(); })()`);
 const pyReady = () => waitFor('document.querySelector(".py-status.ready")', 60000, 'Python ready');
 const setCode = (key, code) => `localStorage.setItem("jcode.code.${key}", ${JSON.stringify(code)})`;
+/** A guest's playground with one program (started from the "hello" example, so Start over goes back to it). */
+const setPlay = (code) =>
+  `localStorage.setItem("jcode.programs", ${JSON.stringify(JSON.stringify([{ id: 1, name: 'Test', code, example: 'hello', updated_at: 1 }]))}); localStorage.setItem("jcode.program.current.guest", "1")`;
+const doc = () => js('[...document.querySelectorAll(".editor:not(.readonly) .cm-line")].map(l => l.textContent).join("\\n")');
+/** Press a key in the focused element, the way a keyboard does (keyDown + keyUp). */
+async function press(key, code = key, keyCode = 0) {
+  const k = { key, code, windowsVirtualKeyCode: keyCode, nativeVirtualKeyCode: keyCode };
+  await chrome.send('Input.dispatchKeyEvent', { type: 'rawKeyDown', ...k });
+  if (key === 'Enter') await chrome.send('Input.dispatchKeyEvent', { type: 'char', text: '\r', ...k });
+  await chrome.send('Input.dispatchKeyEvent', { type: 'keyUp', ...k });
+}
 async function shot(name) {
   if (!SHOTS) return;
   fs.mkdirSync(SHOTS, { recursive: true });
@@ -183,7 +194,7 @@ await step('playground: input() prompts are answered inline', async () => {
 });
 
 await step('playground: show types', async () => {
-  await go('#/play', setCode('playground', 'print(5, "5")'));
+  await go('#/play', setPlay('print(5, "5")'));
   await pyReady();
   await js('document.querySelector(".toggle input").click()');
   await click('Run');
@@ -193,7 +204,7 @@ await step('playground: show types', async () => {
 });
 
 await step('playground: an endless loop hits the time limit, then Run works again', async () => {
-  await go('#/play', setCode('playground', 'print("go")\nwhile True:\n    pass'));
+  await go('#/play', setPlay('print("go")\nwhile True:\n    pass'));
   await pyReady();
   await click('Run');
   await waitFor('document.querySelector(".console").innerText.includes("Time")', 9000, 'timeout note');
@@ -207,7 +218,7 @@ await step('playground: an endless loop hits the time limit, then Run works agai
 });
 
 await step('playground: Stop', async () => {
-  await go('#/play', setCode('playground', 'i = 0\nwhile True:\n    i += 1'));
+  await go('#/play', setPlay('i = 0\nwhile True:\n    i += 1'));
   await pyReady();
   await click('Run');
   await sleep(700);
@@ -216,7 +227,7 @@ await step('playground: Stop', async () => {
 });
 
 await step('playground: an error highlights its line', async () => {
-  await go('#/play', setCode('playground', 'a = "3"\nb = 4\nprint(a + b)'));
+  await go('#/play', setPlay('a = "3"\nb = 4\nprint(a + b)'));
   await pyReady();
   await click('Run');
   await waitFor('document.querySelector(".error-panel")');
@@ -224,7 +235,94 @@ await step('playground: an error highlights its line', async () => {
   expect(err.includes('TypeError') && err.includes('line 3'), err);
   const lines = await js('[...document.querySelectorAll(".cm-line")].map(l => l.classList.contains("cm-error-line"))');
   expect(JSON.stringify(lines) === '[false,false,true]', `error line marks ${JSON.stringify(lines)}`);
+  // what it usually means, in plain words, and the line label jumps to the line
+  await waitFor('document.querySelector(".error-help")', 5000, 'error help');
+  expect((await text('.error-help')).includes('What this usually means'), await text('.error-panel'));
+  await js('document.querySelector(".error-panel .pill-btn").click()');
+  const at = await js('(() => { const s = getSelection(); const line = s.anchorNode?.parentElement?.closest(".cm-line"); return { focus: document.activeElement?.classList.contains("cm-content"), line: line?.textContent }; })()');
+  expect(at.focus && at.line === 'print(a + b)', `line jump: ${JSON.stringify(at)}`);
   await shot('error');
+});
+
+await step('playground: the endless-loop note explains why', async () => {
+  await go('#/play', setPlay('n = 0\nwhile n < 5:\n    print(n)'));
+  await pyReady();
+  await click('Run');
+  await waitFor('document.querySelector(".work-out .coach")', 25000, 'loop help');
+  expect((await text('.work-out .coach')).toLowerCase().includes('loop'), await text('.work-out .coach'));
+});
+
+await step('playground: Return makes a new line; Tab takes the suggestion', async () => {
+  await go('#/play', setPlay(''));
+  await pyReady();
+  await js('document.querySelector(".cm-content").focus()');
+  await chrome.send('Input.insertText', { text: 'pri' });
+  await waitFor('document.querySelector(".cm-tooltip-autocomplete")', 5000, 'suggestions');
+  await sleep(300); // a suggestion list only takes keys once it has been open a moment
+  await press('Enter', 'Enter', 13);
+  expect((await doc()) === 'pri\n', `Return: ${JSON.stringify(await doc())}`);
+  await waitFor('!document.querySelector(".cm-tooltip-autocomplete")', 3000, 'the list closes on a new line');
+  await chrome.send('Input.insertText', { text: 'pri' });
+  await waitFor('document.querySelector(".cm-tooltip-autocomplete")', 5000, 'suggestions again');
+  await sleep(300);
+  await press('Tab', 'Tab', 9);
+  expect((await doc()).split('\n')[1].startsWith('print'), `Tab: ${JSON.stringify(await doc())}`);
+});
+
+await step('playground: my programs — examples, new, rename, switch, delete, kept after a reload', async () => {
+  await go('#/play', 'localStorage.clear()');
+  await pyReady();
+  expect((await text('.program-pick')).includes('My program'), await text('.program-bar'));
+  await fill('select.examples', 'dice');
+  await waitFor('document.querySelector(".program-pick select").selectedOptions[0]?.innerText === "Dice roller"', 5000, 'dice program');
+  await waitFor('document.querySelector(".cm-content")?.innerText.startsWith("import random")', 5000, 'dice code');
+  await click('Run');
+  await waitFor('document.querySelector(".console").innerText.includes("Total:")', 15000, 'dice output');
+  await click('Clear');
+  expect((await text('.console')).includes('Output appears here'), 'Clear empties the output');
+  await click('Rename');
+  await fill('.program-bar input[type=text]', 'My dice');
+  await submit('.program-bar form');
+  await waitFor('document.querySelector(".program-pick select").selectedOptions[0]?.innerText === "My dice"', 5000, 'renamed');
+  await click('New');
+  await waitFor('document.querySelectorAll(".program-pick option").length === 3 && document.querySelector(".cm-content")?.innerText.trim() === ""', 5000, 'a third program, empty');
+  await js('document.querySelector(".cm-content").focus()');
+  await chrome.send('Input.insertText', { text: 'print("new one")' });
+  await sleep(500);
+  const ids = await js('[...document.querySelectorAll(".program-pick option")].map(o => [o.value, o.innerText])');
+  await fill('.program-pick select', ids.find(([, n]) => n === 'My dice')[0]);
+  await waitFor('document.querySelector(".cm-content")?.innerText.startsWith("import random")', 5000, 'back to the dice code');
+  await chrome.send('Page.reload');
+  await waitFor('document.querySelector(".cm-content")', 15000);
+  expect((await js('document.querySelector(".program-pick select").selectedOptions[0]?.innerText')) === 'My dice', 'the open program is remembered');
+  await fill('.program-pick select', ids.find(([, n]) => n === 'New program')[0]);
+  await waitFor('document.querySelector(".cm-content")?.innerText === \'print("new one")\'', 5000, 'the new program kept its code');
+  await click('Delete');
+  await waitFor('document.querySelector(".program-row.confirm")', 3000, 'delete asks first');
+  await click('Yes, delete it');
+  await waitFor('document.querySelectorAll(".program-pick option").length === 2', 5000, 'deleted');
+  await shot('programs');
+});
+
+await step('playground: text size, and code beside its output on a wide screen', async () => {
+  await chrome.send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 800, deviceScaleFactor: 1, mobile: false });
+  try {
+    await go('#/play', setPlay('print("hi")'));
+    await pyReady();
+    const side = await js('(() => { const a = document.querySelector(".work-code").getBoundingClientRect(), b = document.querySelector(".work-out").getBoundingClientRect(); return b.left >= a.right - 1 && Math.abs(b.top - a.top) < 120; })()');
+    expect(side, 'output beside the code');
+    const before = await js('getComputedStyle(document.querySelector(".cm-editor")).fontSize');
+    await js('document.querySelector(\'[aria-label="Bigger text"]\').click()');
+    const after = await js('getComputedStyle(document.querySelector(".cm-editor")).fontSize');
+    expect(parseFloat(after) > parseFloat(before), `size ${before} → ${after}`);
+    await chrome.send('Page.reload');
+    await waitFor('document.querySelector(".cm-editor")', 15000);
+    expect((await js('getComputedStyle(document.querySelector(".cm-editor")).fontSize')) === after, 'the size is remembered');
+    await js('document.querySelector(\'[aria-label="Smaller text"]\').click()');
+    await shot('wide');
+  } finally {
+    await chrome.send('Emulation.clearDeviceMetricsOverride');
+  }
 });
 
 const choose = (label) =>
@@ -238,13 +336,12 @@ async function tap(sel) {
   await chrome.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
   await sleep(80);
 }
-const doc = () => js('[...document.querySelectorAll(".editor:not(.readonly) .cm-line")].map(l => l.textContent).join("\\n")');
 
 await step('playground on a touch screen: symbol keys, smart quotes, undo/redo, indent, start over', async () => {
   await chrome.send('Emulation.setDeviceMetricsOverride', { width: 820, height: 1180, deviceScaleFactor: 1, mobile: true }); // an iPad
   await chrome.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
   try {
-    await go('#/play', setCode('playground', ''));
+    await go('#/play', setPlay(''));
     await pyReady();
     expect(await js('getComputedStyle(document.querySelector(".sym-keys")).display !== "none"'), 'symbol keys show on a touch screen');
     await tap('.cm-content');
@@ -416,6 +513,16 @@ if (dataDir) {
     await waitFor('document.querySelector(".notice.ok")', 10000, 'imported');
     await waitFor('document.querySelector(".skillmap .dot.first")', 10000, 'imported attempt on the map');
     await shot('kid-home');
+  });
+
+  await step("kid playground: programs are saved on the kid's account", async () => {
+    await go('#/play');
+    await waitFor('document.querySelector(".save-state")', 10000, 'save state');
+    await js('document.querySelector(".cm-content").focus()');
+    await chrome.send('Input.insertText', { text: '# saved on the server\n' });
+    await waitFor('document.querySelector(".save-state.ok")?.innerText.includes("Saved")', 10000, 'saved');
+    const r = await js('fetch("api/programs").then(r => r.json())');
+    expect(r.programs?.length === 1 && r.programs[0].code.includes('# saved on the server'), JSON.stringify(r).slice(0, 300));
   });
 
   await step('kid progress: answers are saved on the server and raise the skill level', async () => {
@@ -592,6 +699,12 @@ await step('parsons: an empty program fails; blocks in order (and indented) pass
       await js(`document.querySelectorAll(".parsons .placed")[${i}].querySelector('[aria-label="${label}"]').click()`);
     }
   }
+  // Undo takes back the last change (a tablet has no Ctrl+Z), and Redo isn't needed: the change is made again
+  const placed = await js('document.querySelectorAll(".parsons .placed").length');
+  await js('document.querySelectorAll(".parsons .placed")[0].querySelector(\'[aria-label="Take out"]\').click()');
+  await waitFor(`document.querySelectorAll(".parsons .placed").length === ${placed - 1}`, 3000, 'a block taken out');
+  await js('document.querySelector(".puzzle-tools button").click()');
+  await waitFor(`document.querySelectorAll(".parsons .placed").length === ${placed}`, 3000, 'Undo put it back');
   await shot('parsons');
   await click('Check my answer');
   await waitFor('document.querySelector(".solved")', 20000, 'solved');

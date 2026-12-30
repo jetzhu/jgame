@@ -52,6 +52,15 @@ function readJson(req) {
 }
 
 const str = (v, max = 100) => (typeof v === 'string' ? v.trim().slice(0, max) : '');
+const PROGRAMS_MAX = 50; // saved programs a kid can keep
+const PROGRAM_NAME_MAX = 40;
+const PROGRAM_CODE_MAX = 50000; // characters
+const programCode = (v) => {
+  if (v === undefined || v === null) return null;
+  if (typeof v !== 'string') fail(400, 'bad_code');
+  if (v.length > PROGRAM_CODE_MAX) fail(413, 'program_too_long');
+  return v;
+};
 const int = (v, lo, hi, dflt = null) => (Number.isInteger(v) && v >= lo && v <= hi ? v : dflt);
 
 export function createApi({ store, tutor = null, mailer = null, weeklyMail = null, base = '', now = Date.now }) {
@@ -61,6 +70,7 @@ export function createApi({ store, tutor = null, mailer = null, weeklyMail = nul
   const ipLimit = new RateLimit({ max: 30, windowMs: 10 * 60000, now });
   const attemptLimit = new RateLimit({ max: 120, windowMs: 60000, now });
   const tutorLimit = new RateLimit({ max: 10, windowMs: 60000, now }); // per kid: questions a minute (daily caps are separate)
+  const programLimit = new RateLimit({ max: 60, windowMs: 60000, now }); // per kid: saves a minute (the page saves as they pause)
   const summaryLimit = new RateLimit({ max: 3, windowMs: 60000, now }); // per parent: AI summaries a minute
   const weekParam = (req) => {
     const start = new URL(req.url, 'http://x').searchParams.get('start');
@@ -640,6 +650,36 @@ export function createApi({ store, tutor = null, mailer = null, weeklyMail = nul
       }
       store.addSeed(l.id, 'placement', { kps });
       return { progress: store.progress(l.id) };
+    },
+
+    // ---- the playground's saved programs (kids)
+    'GET /api/programs': (req) => {
+      const l = requireLearner(who(req).user);
+      return { programs: store.programs(l.id), max: PROGRAMS_MAX };
+    },
+
+    'POST /api/programs': async (req) => {
+      const l = requireLearner(who(req).user);
+      if (!programLimit.take(`p:${l.id}`)) fail(429, 'slow_down');
+      const b = await readJson(req);
+      if (store.programCount(l.id) >= PROGRAMS_MAX) fail(409, 'too_many_programs');
+      const code = programCode(b.code) ?? '';
+      const example = typeof b.example === 'string' && /^[a-z0-9-]{1,40}$/.test(b.example) ? b.example : null;
+      return { program: store.addProgram(l.id, { name: str(b.name, PROGRAM_NAME_MAX) || 'Program', code, example }) };
+    },
+
+    'PUT /api/programs/:id': async (req, res, [id]) => {
+      const l = requireLearner(who(req).user);
+      if (!programLimit.take(`p:${l.id}`)) fail(429, 'slow_down');
+      const b = await readJson(req);
+      const p = store.updateProgram(l.id, Number(id), { name: str(b.name, PROGRAM_NAME_MAX) || null, code: programCode(b.code) });
+      return { program: p || fail(404, 'unknown_program') };
+    },
+
+    'DELETE /api/programs/:id': (req, res, [id]) => {
+      const l = requireLearner(who(req).user);
+      if (!store.deleteProgram(l.id, Number(id))) fail(404, 'unknown_program');
+      return { ok: true };
     },
 
     'POST /api/import': async (req) => {
