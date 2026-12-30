@@ -1,0 +1,33 @@
+# Problem (search): index of the first match, -1 when it isn't there.
+id: ps-search-01
+kp: ps.search
+also: [list.iterate, func.return, func.return_patterns]
+type: write_function
+difficulty: 2
+title: { en: Find the Pet, zh: 找宠物 }
+story:
+  en: "Pets wait in a line at the vet. Write `find_pet(pets, name)` that gives back the position (index) of the first pet with that name. The pet at the front is at position 0. If no pet in the line has that name, give back -1."
+  zh: "宠物们在宠物医院排队看病。编写 `find_pet(pets, name)`，返回第一只叫这个名字的宠物在队伍里的位置（索引）。排在最前面的宠物位置是 0。如果队伍里没有叫这个名字的宠物，就返回 -1。"
+starter: |
+  def find_pet(pets, name):
+      pass
+solution: |
+  def find_pet(pets, name):
+      for i in range(len(pets)):
+          if pets[i] == name:
+              return i
+      return -1
+tests:
+  - { kind: call, fn: find_pet, args: [["Rex", "Bella", "Coco"], "Bella"], expect: 1, visible: true, tags_on_fail: [list.index_from_zero] }
+  - { kind: call, fn: find_pet, args: [["Rex", "Bella"], "Max"], expect: -1, visible: true }
+  - { kind: call, fn: find_pet, args: [["Rex", "Bella", "Coco"], "Coco"], expect: 2, tags_on_fail: [func.return_in_loop] }
+  - { kind: call, fn: find_pet, args: [["Coco", "Rex", "Coco"], "Coco"], expect: 0 }
+  - { kind: call, fn: find_pet, args: [[], "Rex"], expect: -1 }
+  - { kind: call, fn: find_pet, args: [["Max"], "Max"], expect: 0 }
+hints:
+  - { en: "You need to give back a position, so you must know each pet's index as you look. How can a loop give you the indexes?", zh: "要返回的是位置，所以你看每只宠物时都得知道它的索引。怎样让循环一个个给出索引？" }
+  - { en: "Loop over range(len(pets)). As soon as the pet at that index has the right name, give back the index.", zh: "用 range(len(pets)) 来循环。一旦这个索引上的宠物名字对上了，就马上返回这个索引。" }
+  - { en: "Give back -1 only after the loop has checked every pet, not inside the loop.", zh: "等循环把每只宠物都查过以后，才返回 -1，不要在循环里面返回它。" }
+explain:
+  en: "Walk along the line with the index, and stop the moment you find a match. That is the first one, so return it right away. If the loop ends and nothing matched, the pet isn't there, so return -1 after the loop. Edge case: an empty line never runs the loop at all, and it still has to give back -1."
+  zh: "带着索引沿着队伍往后看，一找到名字对上的就停下。它就是第一只，所以马上返回。如果循环走完了还没找到，说明这只宠物不在队伍里，就在循环后面返回 -1。边界情况：空队伍根本不会进入循环，也一样要返回 -1。"

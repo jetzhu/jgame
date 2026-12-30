@@ -1,0 +1,48 @@
+# Problem (two pointers, Easy): palindrome check from both ends toward the middle.
+id: ps-two-pointers-01
+kp: ps.two_pointers
+also: [str.index_len, loop.while, cond.if, func.return]
+type: write_function
+difficulty: 2
+title: { en: Same Both Ways, zh: 正着反着都一样 }
+story:
+  en: "A palindrome is a word that reads the same forwards and backwards. Write a function `is_palindrome(word)` that returns True if word is a palindrome and False if it is not. The word has only small English letters. An empty word and a one-letter word both count as palindromes. Try the two-pointer way: put one finger on the first letter and one on the last, compare them, then move both toward the middle."
+  zh: "回文就是正着读和反着读都一样的单词。编写一个函数 `is_palindrome(word)`：如果 word 是回文，就返回 True，不是就返回 False。单词里只有小写英文字母。空的单词和只有一个字母的单词都算回文。试试双指针的方法：一根手指放在第一个字母上，另一根放在最后一个字母上，比一比，再让两根手指都往中间走。"
+starter:
+  en: |
+    def is_palindrome(word):
+        left = 0
+        right = len(word) - 1
+        # move left and right toward each other
+        pass
+  zh: |
+    def is_palindrome(word):
+        left = 0
+        right = len(word) - 1
+        # 让 left 和 right 一步步往中间走
+        pass
+solution: |
+  def is_palindrome(word):
+      left = 0
+      right = len(word) - 1
+      while left < right:
+          if word[left] != word[right]:
+              return False
+          left = left + 1
+          right = right - 1
+      return True
+tests:
+  - { kind: call, fn: is_palindrome, args: ["racecar"], expect: true, visible: true, tags_on_fail: [func.print_not_return] }
+  - { kind: call, fn: is_palindrome, args: ["robot"], expect: false, visible: true }
+  - { kind: call, fn: is_palindrome, args: ["abba"], expect: true }
+  - { kind: call, fn: is_palindrome, args: ["abca"], expect: false, tags_on_fail: [func.return_in_loop] }
+  - { kind: call, fn: is_palindrome, args: [""], expect: true }
+  - { kind: call, fn: is_palindrome, args: ["a"], expect: true }
+  - { kind: call, fn: is_palindrome, args: ["ab"], expect: false }
+hints:
+  - { en: "In racecar, which letter must match the first r? Which letter must match the second letter?", zh: "在 racecar 里，哪个字母要和第一个 r 一样？哪个字母要和第二个字母一样？" }
+  - { en: "While left is still before right: if the two letters are different, return False right away. If not, move left one step right and right one step left.", zh: "只要 left 还在 right 前面：如果两个字母不一样，马上返回 False；如果一样，就让 left 往右走一步，right 往左走一步。" }
+  - { en: "Only return True after the loop is done. A return True inside the loop would stop after the very first pair.", zh: "等循环全部结束后再返回 True。如果在循环里面返回 True，只比完第一对就停了。" }
+explain:
+  en: "A palindrome is made of matching pairs from the outside in, so two pointers check one pair at a time. One pair that doesn't match is enough to say False, but True has to wait until every pair has been checked. Stop when the pointers meet: the middle letter of an odd word has no partner, and an empty or one-letter word skips the loop and is True."
+  zh: "回文是由从外往里一对一对相同的字母组成的，所以用两个指针每次检查一对。只要有一对不一样，就能说 False；可是要说 True，得等每一对都检查完。两个指针碰到一起就停下：单数个字母的单词，中间那个字母没有伙伴；空的单词或一个字母的单词根本不进循环，直接是 True。"

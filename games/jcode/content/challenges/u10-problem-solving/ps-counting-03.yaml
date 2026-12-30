@@ -1,0 +1,46 @@
+# Problem: a FizzBuzz-style score; the "both" case must be checked before the single cases.
+id: ps-counting-03
+kp: ps.counting
+also: [func.return, loop.accumulator, cond.if, cond.else_elif, ops.intdiv_mod]
+type: write_function
+difficulty: 3
+title: { en: Zoe's Number Game, zh: 佐伊的数字游戏 }
+story:
+  en: "Zoe says the numbers from 1 to n out loud and scores points for each one. A number that can be divided evenly by both 3 and 5 scores 10 points. Otherwise, a number divisible by 3 scores 3 points, and a number divisible by 5 scores 5 points. Every other number scores 1 point. Write `game_score(n)` that gives back her total score. If n is 0, she says nothing and scores 0."
+  zh: "佐伊从 1 数到 n，每说一个数就得一些分。能同时被 3 和 5 整除的数得 10 分。不是这样的话，能被 3 整除的数得 3 分，能被 5 整除的数得 5 分。其他的数都得 1 分。编写函数 `game_score(n)`，返回她的总分。如果 n 是 0，她一个数也不说，得 0 分。"
+starter:
+  en: |
+    def game_score(n):
+        # your code here
+        pass
+  zh: |
+    def game_score(n):
+        # 在这里写代码
+        pass
+solution: |
+  def game_score(n):
+      score = 0
+      for number in range(1, n + 1):
+          if number % 3 == 0 and number % 5 == 0:
+              score = score + 10
+          elif number % 3 == 0:
+              score = score + 3
+          elif number % 5 == 0:
+              score = score + 5
+          else:
+              score = score + 1
+      return score
+tests:
+  - { kind: call, fn: game_score, args: [5], expect: 11, visible: true, tags_on_fail: [func.print_not_return, cond.separate_ifs] }
+  - { kind: call, fn: game_score, args: [10], expect: 24, visible: true, tags_on_fail: [loop.range_end] }
+  - { kind: call, fn: game_score, args: [15], expect: 40, tags_on_fail: [cond.order_matters, cond.separate_ifs] }
+  - { kind: call, fn: game_score, args: [0], expect: 0 }
+  - { kind: call, fn: game_score, args: [1], expect: 1, tags_on_fail: [loop.range_from_zero] }
+  - { kind: call, fn: game_score, args: [30], expect: 80, tags_on_fail: [cond.order_matters] }
+hints:
+  - { en: "For one number, how do you decide which of the four scores it gets? Which question should you ask first?", zh: "对一个数来说，怎样决定它得四种分数里的哪一种？应该先问哪个问题？" }
+  - { en: "Loop over 1 to n with a score that starts at 0. Use one if/elif/else chain so each number gets exactly one score.", zh: "让分数从 0 开始，循环走遍 1 到 n。用一条 if/elif/else 链，让每个数只得一种分。" }
+  - { en: "15 can be divided by 3, so if you ask about 3 first, it never gets its 10 points. Put the 'both' check at the top.", zh: "15 能被 3 整除，如果先问能不能被 3 整除，它就永远拿不到 10 分。把“同时能被 3 和 5 整除”放在最上面。" }
+explain:
+  en: "Each number gets exactly one score, so use one if/elif/else chain inside the loop, and add that score to the running total. Python stops at the first True question, so the narrowest rule must come first: both 3 and 5 before 3 alone or 5 alone. Small tests like 5 and 10 never reach 15, which is why 15 and 30 are the ones that catch a wrong order."
+  zh: "每个数只得一种分，所以在循环里用一条 if/elif/else 链，再把得分加进总分。Python 遇到第一个成立的条件就停下，所以范围最窄的规则要放在最前面：先问“同时能被 3 和 5 整除”，再问只被 3 或只被 5 整除。像 5 和 10 这样的小测试走不到 15，所以顺序写错时，要靠 15 和 30 才能发现。"

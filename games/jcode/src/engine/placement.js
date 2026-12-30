@@ -23,6 +23,7 @@ function courseOf(content) {
   const units = [];
   const needs = new Map();
   for (const u of content.units) {
+    if ((u.track || 'learn') !== 'learn') continue; // the warm-up places skills, not problems
     const kps = u.kps.filter((k) => k.challenges.length).map((k) => k.id);
     if (kps.length) units.push({ id: u.id, title: u.title, kps });
     for (const k of u.kps) if (k.challenges.length) needs.set(k.id, k.needs || []);

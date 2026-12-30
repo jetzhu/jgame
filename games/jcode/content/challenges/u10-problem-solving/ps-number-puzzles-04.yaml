@@ -1,0 +1,44 @@
+# Problem: prime test; return False as soon as a divisor turns up, True only after checking them all.
+id: ps-number-puzzles-04
+kp: ps.number_puzzles
+also: [func.return, loop.while, ops.intdiv_mod, cond.if, func.return_patterns]
+type: write_function
+difficulty: 4
+title: { en: Space Station Door, zh: 太空站的门 }
+story:
+  en: "The door of a space station only opens for prime numbers. A prime number is bigger than 1 and can only be divided evenly by 1 and by itself. Write `is_prime(n)` that gives back True if n is prime and False if not. 0 and 1 are not prime, so give back False for them."
+  zh: "太空站的门只为质数打开。质数是大于 1 的整数，只能被 1 和它自己整除。编写函数 `is_prime(n)`：n 是质数就返回 True，不是就返回 False。0 和 1 都不是质数，所以它们要返回 False。"
+starter:
+  en: |
+    def is_prime(n):
+        # your code here
+        pass
+  zh: |
+    def is_prime(n):
+        # 在这里写代码
+        pass
+solution: |
+  def is_prime(n):
+      if n < 2:
+          return False
+      d = 2
+      while d < n:
+          if n % d == 0:
+              return False
+          d = d + 1
+      return True
+tests:
+  - { kind: call, fn: is_prime, args: [7], expect: true, visible: true, tags_on_fail: [func.print_not_return] }
+  - { kind: call, fn: is_prime, args: [9], expect: false, visible: true, tags_on_fail: [func.return_in_loop] }
+  - { kind: call, fn: is_prime, args: [1], expect: false, tags_on_fail: [cond.boundary] }
+  - { kind: call, fn: is_prime, args: [0], expect: false, tags_on_fail: [cond.boundary] }
+  - { kind: call, fn: is_prime, args: [2], expect: true, tags_on_fail: [cond.boundary] }
+  - { kind: call, fn: is_prime, args: [97], expect: true }
+  - { kind: call, fn: is_prime, args: [91], expect: false, tags_on_fail: [func.return_in_loop] }
+hints:
+  - { en: "What would prove that a number is NOT prime? And when can you be sure that it IS prime?", zh: "什么能证明一个数不是质数？什么时候才能确定它是质数？" }
+  - { en: "Try every divisor from 2 up to n - 1. If one divides n with nothing left over, you can give back False right away.", zh: "从 2 到 n - 1，把每个数都试一试。只要有一个能把 n 整除（余数是 0），就可以马上返回 False。" }
+  - { en: "Only give back True after the loop has finished, when no divisor was found. Handle n less than 2 first, before the loop.", zh: "只有在循环全部走完、一个能整除的数都没找到时，才返回 True。在循环之前，先处理 n 小于 2 的情况。" }
+explain:
+  en: "One divisor is enough to say no, but saying yes means checking every possible divisor. So return False inside the loop the moment one divides n, and return True only after the loop is done. A common slip is returning True as soon as one divisor fails: 9 is not divisible by 2, but it is by 3. Numbers below 2 never reach the loop, so check them first."
+  zh: "只要找到一个能整除的数，就能说“不是”；可要说“是”，就得把所有可能的数都试完。所以在循环里，一发现能整除就返回 False，循环全部走完以后才返回 True。常见的错误是一个数除不尽就马上返回 True：9 不能被 2 整除，却能被 3 整除。小于 2 的数要在循环之前先处理掉。"

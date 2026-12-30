@@ -1,0 +1,40 @@
+# Problem (search, fix the bug): first repeated item; the bug adds to "seen" before checking, so everything matches itself.
+id: ps-search-03
+kp: ps.search
+also: [list.iterate, list.mutate, func.return]
+type: fix_bug
+difficulty: 3
+title: { en: Double Sticker, zh: 重复的贴纸 }
+story:
+  en: "Ava gets her stickers one at a time. `first_repeat(stickers)` should give back the first sticker she gets that she already had. If she never gets the same sticker twice, it should give back None. But right now it always gives back her very first sticker! Fix it."
+  zh: "小艾的贴纸是一张一张拿到的。`first_repeat(stickers)` 应该返回她第一次拿到的“已经有了”的那张贴纸。如果她从没拿到过一样的贴纸，就应该返回 None。可是现在它总是返回她拿到的第一张贴纸！把它修好。"
+starter: |
+  def first_repeat(stickers):
+      seen = []
+      for s in stickers:
+          seen.append(s)
+          if s in seen:
+              return s
+      return None
+solution: |
+  def first_repeat(stickers):
+      seen = []
+      for s in stickers:
+          if s in seen:
+              return s
+          seen.append(s)
+      return None
+tests:
+  - { kind: call, fn: first_repeat, args: [["star", "moon", "sun", "moon"]], expect: "moon", visible: true, tags_on_fail: [basics.runs_in_order] }
+  - { kind: call, fn: first_repeat, args: [["cat", "dog"]], expect: null, visible: true, tags_on_fail: [basics.runs_in_order] }
+  - { kind: call, fn: first_repeat, args: [["moon", "star", "star", "moon"]], expect: "star" }
+  - { kind: call, fn: first_repeat, args: [["sun", "sun"]], expect: "sun" }
+  - { kind: call, fn: first_repeat, args: [[]], expect: null }
+  - { kind: call, fn: first_repeat, args: [["fox"]], expect: null }
+hints:
+  - { en: "Follow the code for star, moon, sun, moon. On the very first sticker, what is already in seen when the if checks it?", zh: "用 star、moon、sun、moon 跟着代码走一遍。看第一张贴纸时，if 检查的那一刻，seen 里已经有什么了？" }
+  - { en: "The sticker is added to seen before the check, so the check always finds the sticker itself.", zh: "贴纸在检查之前就放进了 seen，所以检查时总能找到它自己。" }
+  - { en: "Swap the order of two lines: first check whether s is in seen, and only after that add it to seen.", zh: "把两行的顺序换一换：先检查 s 在不在 seen 里，检查完了再把它放进 seen。" }
+explain:
+  en: "Keep a list of the stickers you have already seen. For each new sticker, first ask if it is in that list: if it is, that's the first repeat. Only then add it to the list. The order matters, because adding before checking means every sticker finds itself. Edge case: if no sticker repeats, or there are no stickers at all, the loop ends and you give back None."
+  zh: "用一个列表记下已经见过的贴纸。每来一张新贴纸，先问它在不在这个列表里：在的话，它就是第一张重复的。问完了才把它放进列表。顺序很重要：先放进去再检查，每张贴纸都会找到它自己。边界情况：如果没有重复的贴纸，或者根本没有贴纸，循环结束后就返回 None。"

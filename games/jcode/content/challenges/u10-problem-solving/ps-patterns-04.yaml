@@ -1,0 +1,39 @@
+# Problem (patterns, Hard): a centered pyramid: spaces in front, then an odd number of stars.
+id: ps-patterns-04
+kp: ps.patterns
+also: [loop.nested, loop.range_args, ops.arith, io.input]
+type: write_program
+difficulty: 4
+title: { en: Star Pyramid, zh: 星星金字塔 }
+story:
+  en: "Ava is drawing a pyramid of stars for the desert level of her game. Read a whole number n (at least 1) with int(input()) and print n rows. Row 1 has 1 star, and each row has 2 more stars than the row above. Put spaces in front of each row so the stars are centered, with the bottom row starting right at the left edge. Spaces after the last star don't matter."
+  zh: "小艾在给她游戏里的沙漠关卡画一座星星金字塔。用 int(input()) 读入一个整数 n（至少是 1），打印 n 行。第 1 行有 1 颗星，每一行都比上一行多 2 颗。在每一行前面加上空格，让星星排在正中间，最下面一行从最左边开始。最后一颗星后面的空格不算数。"
+starter:
+  en: |
+    n = int(input())
+    # print the n rows of the pyramid here
+  zh: |
+    n = int(input())
+    # 在这里打印金字塔的 n 行
+solution: |
+  n = int(input())
+  for row in range(1, n + 1):
+      line = ""
+      for s in range(n - row):
+          line = line + " "
+      for star in range(2 * row - 1):
+          line = line + "*"
+      print(line)
+tests:
+  - { kind: stdout, stdin: "3\n", expect_stdout: "  *\n ***\n*****\n", visible: true }
+  - { kind: stdout, stdin: "4\n", expect_stdout: "   *\n  ***\n *****\n*******\n", visible: true }
+  - { kind: stdout, stdin: "1\n", expect_stdout: "*\n" }
+  - { kind: stdout, stdin: "2\n", expect_stdout: " *\n***\n" }
+  - { kind: stdout, stdin: "5\n", expect_stdout: "    *\n   ***\n  *****\n *******\n*********\n" }
+hints:
+  - { en: "Draw the pyramid for n = 3 on paper. Count the spaces and the stars in each row. Do you see a rule?", zh: "在纸上画出 n = 3 的金字塔。数一数每一行有几个空格、几颗星。你发现规律了吗？" }
+  - { en: "Row r has n - r spaces in front, then 2 × r - 1 stars. Inside the row loop, use one loop for the spaces and then another loop for the stars.", zh: "第 r 行前面有 n - r 个空格，后面有 2 × r - 1 颗星。在管行的循环里面，先用一个循环加空格，再用另一个循环加星星。" }
+  - { en: "Check the bottom row: it should have 0 spaces in front. If it doesn't, your space count is off by one.", zh: "检查最下面一行：它前面应该有 0 个空格。如果不是，说明你的空格数差了一个。" }
+explain:
+  en: "Split each row into two parts: the spaces in front and the stars. Write down the counts for a small pyramid and find the rule: the spaces go down by 1 each row while the stars go up by 2. Then two inner loops, one after the other, build each row. Check the bottom row has no spaces in front, and that n = 1 gives a single star."
+  zh: "把每一行分成两部分：前面的空格和后面的星星。先写下一座小金字塔每行的数量，再找规律：空格每行少 1 个，星星每行多 2 颗。然后在每一行里用两个内层循环，一个接一个地把这一行拼出来。检查一下：最下面一行前面没有空格，n 是 1 时只有一颗星。"

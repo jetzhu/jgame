@@ -1,0 +1,40 @@
+# Problem: walk 1..n and add up only the even numbers.
+id: ps-counting-01
+kp: ps.counting
+also: [func.return, loop.accumulator, cond.if, loop.range_args, ops.intdiv_mod]
+type: write_function
+difficulty: 2
+title: { en: Even Step Jumps, zh: 只跳偶数台阶 }
+story:
+  en: "Sam's stairs have steps numbered 1 to n. He only jumps on the even-numbered steps, and he adds up the numbers of the steps he lands on. Write `sum_evens(n)` that gives back that total. Step n counts too if it is even. If n is 0 or 1, there are no even steps, so give back 0."
+  zh: "小山家的楼梯从 1 到 n 编了号。他只跳到偶数的台阶上，并且把落脚台阶上的号码加起来。编写函数 `sum_evens(n)`，返回这个总数。如果第 n 级是偶数，它也要算进去。如果 n 是 0 或 1，就没有偶数台阶，返回 0。"
+starter:
+  en: |
+    def sum_evens(n):
+        # your code here
+        pass
+  zh: |
+    def sum_evens(n):
+        # 在这里写代码
+        pass
+solution: |
+  def sum_evens(n):
+      total = 0
+      for step in range(1, n + 1):
+          if step % 2 == 0:
+              total = total + step
+      return total
+tests:
+  - { kind: call, fn: sum_evens, args: [10], expect: 30, visible: true, tags_on_fail: [func.print_not_return, loop.range_end] }
+  - { kind: call, fn: sum_evens, args: [5], expect: 6, visible: true, tags_on_fail: [loop.reset_inside] }
+  - { kind: call, fn: sum_evens, args: [2], expect: 2, tags_on_fail: [loop.range_end] }
+  - { kind: call, fn: sum_evens, args: [1], expect: 0 }
+  - { kind: call, fn: sum_evens, args: [0], expect: 0 }
+  - { kind: call, fn: sum_evens, args: [100], expect: 2550, tags_on_fail: [loop.reset_inside] }
+hints:
+  - { en: "How can you tell that a step number is even?", zh: "怎样判断一个台阶号是不是偶数？" }
+  - { en: "Start a total at 0. Go through every step from 1 to n, and add the step to the total only if step % 2 is 0.", zh: "先让总数等于 0。把 1 到 n 的每一级台阶都走一遍，只有当 step % 2 等于 0 时，才把它加进总数。" }
+  - { en: "range stops just before its end number, so to include step n, the end must be n + 1.", zh: "range 会在结束的数之前停下，所以要包括第 n 级，结束的数要写 n + 1。" }
+explain:
+  en: "Walk through every number and ask one question about each: is it even? Only the yes answers go into the total. The total starts at 0 before the loop and is returned after it. The step to watch is the last one: if n is even it must count, so the loop has to reach n itself."
+  zh: "把每个数都走一遍，对每个数问同一个问题：它是偶数吗？只有回答“是”的才加进总数。总数在循环之前从 0 开始，循环结束后再返回。要特别注意最后一级：如果 n 是偶数，它也要算，所以循环一定要走到 n。"

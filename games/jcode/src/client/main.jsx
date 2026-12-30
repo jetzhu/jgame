@@ -1,5 +1,6 @@
 // jcode client entry: header (Python status, language), hash routes, and the browser capability check.
-// Routes: #/ home · #/play playground · #/kp/<id> a skill · #/c/<id> a challenge (#/try/<id>: old M1 demo links)
+// Sections (tabs, see nav.jsx): #/ home (today) · #/learn[/<unit>] skill map · #/problems problem list · #/play playground
+// Routes: #/kp/<id> a skill · #/c/<id> a challenge · #/p/<id> a problem (#/try/<id>: old M1 demo links)
 //         #/login · #/invite/<token> (setup, family invite, password reset) · #/family · #/family/<learner id>
 //         #/admin/ai (AI tutor settings, site admin only) · #/admin/mail (email settings, site admin only)
 //         #/email/confirm/<token> · #/email/off/<token> (links in emails) · #/warmup (the warm-up quests: placement)
@@ -8,6 +9,10 @@ import { useEffect, useState } from 'preact/hooks';
 import { LOCALES, initialLocale, setLocale, getLocale, t } from './i18n.js';
 import { Playground, PyStatus } from './views.jsx';
 import { Home, KpPage } from './home.jsx';
+import { LearnPage } from './learn.jsx';
+import { ProblemsPage, ProblemPage } from './problems.jsx';
+import { NavTabs, sectionOf } from './nav.jsx';
+import { useContent } from './content.js';
 import { Challenge } from './challenge.jsx';
 import { loadContentData } from './content.js';
 import { LoginPage, InvitePage, FamilyPage, LearnerPage, UserMenu } from './account.jsx';
@@ -69,6 +74,7 @@ function App() {
   const [, setTick] = useState(0);
   useSession(); // re-render everything on sign-in/out (a kid's language may change)
   const [path, setPath] = useState(route());
+  const data = useContent();
   useEffect(() => {
     const onHash = () => {
       setPath(route());
@@ -82,8 +88,12 @@ function App() {
     setTick((n) => n + 1);
   };
 
+  const isProblem = (id) => data?.kps?.get(data.kpOf.get(id))?.unit.track === 'problems';
   let page;
   if (path[0] === 'play') page = <Playground />;
+  else if (path[0] === 'learn') page = <LearnPage unit={path[1]} />;
+  else if (path[0] === 'problems') page = <ProblemsPage />;
+  else if ((path[0] === 'p' || (path[0] === 'c' && isProblem(path[1]))) && path[1]) page = <ProblemPage id={path[1]} key={`${path[1]}/${getLocale()}`} />;
   else if ((path[0] === 'c' || path[0] === 'try') && path[1]) {
     const id = OLD_DEMOS[path[1]] || path[1];
     page = <Challenge id={id} key={`${id}/${getLocale()}`} />;
@@ -107,13 +117,14 @@ function App() {
             j<span>code</span>
           </h1>
         </a>
+        <NavTabs current={sectionOf(path, isProblem(path[1]))} />
         <div class="top-right">
           <PyStatus />
           <UserMenu />
           <LangSwitch onChange={changeLocale} />
         </div>
       </header>
-      <main>{page}</main>
+      <main data-section={sectionOf(path, isProblem(path[1])) || 'other'}>{page}</main>
       <footer>
         <a href="/">{t('footer.back')}</a> · <a href="THIRD-PARTY-LICENSES.txt">{t('footer.licenses')}</a>
       </footer>

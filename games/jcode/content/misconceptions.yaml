@@ -573,3 +573,20 @@ misconceptions:
     coach:
       en: "Putting an object in a list doesn't copy it. The list and the variable point to the same object, so a change shows up in both."
       zh: "把对象放进列表并不会复制它。列表和变量指向的是同一个对象，所以改了它，两边都会变。"
+
+  # ---- problem solving
+  - id: ps.no_stop_rule
+    kps: [ps.recursion_intro]
+    coach:
+      en: "A function that calls itself needs a stop rule: for the smallest case it gives an answer without calling itself. Without one it never stops."
+      zh: "调用自己的函数需要一条停下来的规则：遇到最小的情况时，不再调用自己，直接给出答案。没有这条规则，它就永远停不下来。"
+  - id: ps.divide_by_empty
+    kps: [ps.edge_cases]
+    coach:
+      en: "Python can't divide by 0. If you divide by a count or by len(), first check whether it could be 0, like for an empty list."
+      zh: "Python 不能除以 0。如果你要除以一个个数或 len()，先想想它会不会是 0，比如空列表的时候。"
+  - id: ps.best_starts_at_zero
+    kps: [ps.find_best, ps.edge_cases]
+    coach:
+      en: "Starting \"best so far\" at 0 breaks when every number is below 0. Start with the first item instead."
+      zh: "如果“目前最好的”一开始是 0，那么所有数字都小于 0 时就会出错。改成从第一个数开始。"

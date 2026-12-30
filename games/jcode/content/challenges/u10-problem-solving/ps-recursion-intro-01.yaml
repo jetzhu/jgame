@@ -1,0 +1,32 @@
+# Problem (Easy): a first recursion, n + the answer for n - 1, with a stop rule at 0.
+id: ps-recursion-intro-01
+kp: ps.recursion_intro
+also: [func.compose, func.return, cond.if]
+type: write_function
+difficulty: 2
+title: { en: Counting Blocks, zh: 数积木 }
+story:
+  en: "Mia builds a staircase out of blocks: 1 block for the first step, 2 for the next, and so on up to n blocks for step n. Write a function `sum_to(n)` that gives back how many blocks she needs in all (1 + 2 + ... + n). Solve it with recursion: the function calls itself on a smaller staircase. The blocks for n steps are n plus the blocks for n - 1 steps. Every recursion needs a stop rule, or the calls would go on forever: a staircase with 0 steps needs 0 blocks. n is never negative."
+  zh: "米娅用积木搭台阶：第一级用 1 块，第二级用 2 块，就这样一直到第 n 级用 n 块。编写一个函数 `sum_to(n)`，返回她一共需要多少块积木（1 + 2 + ... + n）。请用递归来做：函数在一个更小的台阶上调用自己。n 级台阶需要的积木，就是 n 加上 n - 1 级台阶需要的积木。每个递归都要有一条停止规则，不然调用会没完没了：0 级台阶需要 0 块积木。n 不会是负数。"
+starter: |
+  def sum_to(n):
+      pass
+solution: |
+  def sum_to(n):
+      if n == 0:
+          return 0
+      return n + sum_to(n - 1)
+tests:
+  - { kind: call, fn: sum_to, args: [4], expect: 10, visible: true, tags_on_fail: [func.return_none] }
+  - { kind: call, fn: sum_to, args: [3], expect: 6, visible: true, tags_on_fail: [func.return_none] }
+  - { kind: call, fn: sum_to, args: [0], expect: 0 }
+  - { kind: call, fn: sum_to, args: [1], expect: 1 }
+  - { kind: call, fn: sum_to, args: [10], expect: 55 }
+  - { kind: call, fn: sum_to, args: [50], expect: 1275 }
+hints:
+  - { en: "If someone already told you the blocks for 3 steps, how would you get the blocks for 4 steps?", zh: "如果有人已经告诉你 3 级台阶要多少块积木，你怎么算出 4 级台阶要多少块？" }
+  - { en: "Check the stop rule first: if n is 0, give back 0. Otherwise give back n plus what sum_to gives back for n - 1.", zh: "先检查停止规则：如果 n 是 0，就返回 0。否则返回 n 加上 sum_to 对 n - 1 返回的结果。" }
+  - { en: "Both parts need return: the stop rule, and the line that adds n to the smaller answer. Without return, the bigger call gets None back.", zh: "两个地方都要有 return：停止规则那里，还有把 n 加到更小答案上的那一行。没有 return 的话，外面那次调用拿回来的就是 None。" }
+explain:
+  en: "Recursion means trusting a smaller copy of the same job. If sum_to(n - 1) already knows the blocks for the shorter staircase, you only add n on top. Each call makes n one smaller, so the calls walk down 4, 3, 2, 1, 0, and then the answers add up on the way back. The stop rule for 0 is what ends the chain: without it, the calls would keep going to -1, -2 and never stop."
+  zh: "递归就是相信同一件事的“小一号版本”能做好。如果 sum_to(n - 1) 已经知道矮一级的台阶要多少块，你只要在上面再加 n 块。每次调用都让 n 小 1，所以调用一路往下走：4、3、2、1、0，然后在回来的路上把答案加起来。0 的停止规则让这一串调用结束：没有它，调用会一直走到 -1、-2，永远停不下来。"

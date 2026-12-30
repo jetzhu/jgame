@@ -1,0 +1,39 @@
+# Problem: pull a number apart digit by digit with % 10 and // 10.
+id: ps-number-puzzles-01
+kp: ps.number_puzzles
+also: [func.return, loop.while, ops.intdiv_mod, loop.accumulator]
+type: write_function
+difficulty: 2
+title: { en: Treasure Lock, zh: 宝箱密码锁 }
+story:
+  en: "Mia found a treasure chest. The lock opens with the sum of the digits of a number. Write `digit_sum(n)` that gives back the sum of all the digits of n. n is a whole number, 0 or bigger. If n is 0, give back 0."
+  zh: "米娅找到了一个宝箱。打开锁的密码，是一个数各位数字加起来的和。编写函数 `digit_sum(n)`，返回 n 的各位数字之和。n 是大于或等于 0 的整数。如果 n 是 0，就返回 0。"
+starter:
+  en: |
+    def digit_sum(n):
+        # your code here
+        pass
+  zh: |
+    def digit_sum(n):
+        # 在这里写代码
+        pass
+solution: |
+  def digit_sum(n):
+      total = 0
+      while n > 0:
+          total = total + n % 10
+          n = n // 10
+      return total
+tests:
+  - { kind: call, fn: digit_sum, args: [123], expect: 6, visible: true, tags_on_fail: [func.print_not_return] }
+  - { kind: call, fn: digit_sum, args: [9045], expect: 18, visible: true, tags_on_fail: [ops.intdiv_vs_mod] }
+  - { kind: call, fn: digit_sum, args: [0], expect: 0 }
+  - { kind: call, fn: digit_sum, args: [7], expect: 7 }
+  - { kind: call, fn: digit_sum, args: [1000], expect: 1, tags_on_fail: [ops.intdiv_vs_mod] }
+hints:
+  - { en: "How can you get just the last digit of a number? How can you get rid of it?", zh: "怎样只拿到一个数的最后一位？又怎样把这一位去掉？" }
+  - { en: "n % 10 gives the last digit, and n // 10 chops it off. Add the last digit to a total, chop it off, and repeat.", zh: "n % 10 得到最后一位，n // 10 把最后一位去掉。把最后一位加进总数，再把它去掉，一遍遍重复。" }
+  - { en: "Use a while loop that keeps going while n is more than 0. Return the total after the loop.", zh: "用一个 while 循环，只要 n 大于 0 就继续。循环结束后再返回总数。" }
+explain:
+  en: "A number is easy to take apart from the right end. % 10 tells you the last digit, and // 10 throws it away. Keep doing both until nothing is left, adding each digit as you go. Watch out for 0 and for zeros inside the number: they add nothing, but the loop must still move past them."
+  zh: "一个数从右边开始拆最方便。% 10 告诉你最后一位是几，// 10 把这一位扔掉。两步一直重复，直到什么都不剩，每拿到一位就加进总数。小心 0 和数中间的 0：它们加上去不变，但循环还是要越过它们。"

@@ -1,0 +1,32 @@
+# Problem (Medium, fix the bug): the recursion has no stop rule, so it crashes with a RecursionError.
+id: ps-recursion-intro-03
+kp: ps.recursion_intro
+also: [func.compose, func.return, ops.intdiv_mod, cond.if]
+type: fix_bug
+difficulty: 3
+title: { en: Digit Counter, zh: 数位计数器 }
+story:
+  en: "`count_digits(n)` should give back how many digits the whole number n has. n is 0 or more, and 0 has 1 digit. Sam wrote it with recursion: chop off the last digit with // 10, count the digits that are left, and add 1. But it crashes with a RecursionError: the function keeps calling itself and never stops! Add the missing stop rule."
+  zh: "`count_digits(n)` 应该返回整数 n 有几位数字。n 是 0 或更大的数，0 算 1 位。小山用递归来写：用 // 10 去掉最后一位，数一数剩下的有几位，再加 1。可是它崩溃了，出现 RecursionError：函数一直调用自己，停不下来！把缺少的停止规则补上。"
+starter: |
+  def count_digits(n):
+      return 1 + count_digits(n // 10)
+solution: |
+  def count_digits(n):
+      if n < 10:
+          return 1
+      return 1 + count_digits(n // 10)
+tests:
+  - { kind: call, fn: count_digits, args: [4096], expect: 4, visible: true }
+  - { kind: call, fn: count_digits, args: [7], expect: 1, visible: true }
+  - { kind: call, fn: count_digits, args: [0], expect: 1 }
+  - { kind: call, fn: count_digits, args: [10], expect: 2 }
+  - { kind: call, fn: count_digits, args: [99], expect: 2 }
+  - { kind: call, fn: count_digits, args: [1000000], expect: 7 }
+hints:
+  - { en: "What happens to n after many rounds of // 10? Does anything ever tell the function to stop?", zh: "n 被 // 10 很多次以后会变成什么？有没有什么地方让函数停下来？" }
+  - { en: "A number below 10 has just one digit. That is the smallest problem, and you can answer it without calling count_digits again.", zh: "小于 10 的数只有一位。这就是最小的问题，不用再调用 count_digits 就能回答。" }
+  - { en: "Put an if at the very top of the function: when n is small enough, give back 1 right away. Keep the line that calls itself under it.", zh: "在函数的最上面加一个 if：n 足够小时，马上返回 1。调用自己的那一行留在它下面。" }
+explain:
+  en: "Recursion needs two parts: a way to make the problem smaller, and a stop rule for the smallest problem. Sam had the first part, since // 10 takes away one digit each time. Without a stop rule, n shrinks to 0, and 0 // 10 is still 0, so the calls never end and Python gives up with a RecursionError. The stop rule is that a number below 10 has one digit, and choosing below 10 (not equal to 0) also makes 0 count as 1 digit, as it should."
+  zh: "递归需要两部分：一个让问题变小的办法，还有一条遇到最小问题时的停止规则。小山已经有了第一部分，因为 // 10 每次去掉一位。没有停止规则的话，n 会变成 0，而 0 // 10 还是 0，调用永远不会结束，Python 只好放弃，报出 RecursionError。停止规则是：小于 10 的数只有一位。用“小于 10”（而不是“等于 0”）来停，0 也会正确地算作 1 位。"

@@ -148,10 +148,19 @@ function simulate(knows, steps) {
 test('simulated perfect learner: everything Proficient, then nothing left to recommend', () => {
   const total = Object.keys(content.challenges).length;
   const r = simulate(() => true, total + 5);
-  const practiced = content.units.flatMap((u) => u.kps).filter((k) => k.challenges.length);
+  const practiced = content.units.filter((u) => u.track !== 'problems').flatMap((u) => u.kps).filter((k) => k.challenges.length);
   const notProficient = practiced.filter((k) => !['proficient', 'mastered'].includes(r.states[k.id]?.level)).map((k) => k.id);
   assert.deepEqual(notProficient, []);
   assert.ok(r.attempts.length <= total, `${r.attempts.length} attempts for ${total} challenges`);
+});
+
+test('the skill path and the Problems page each recommend from their own track', () => {
+  const problemKps = new Set(content.units.filter((u) => u.track === 'problems').flatMap((u) => u.kps.map((k) => k.id)));
+  assert.ok(problemKps.size >= 10, 'there are problem topics');
+  const r = simulate(() => true, 60);
+  assert.ok(r.recs.length && r.recs.every((x) => !problemKps.has(x.kp)), 'the skill path never offers a problem');
+  const p = recommend({ content, states: {}, c: {}, history: [], track: 'problems' });
+  assert.ok(p && problemKps.has(p.kp), `the Problems page offers a problem (${p?.kp})`);
 });
 
 test('simulated learner who knows everything but types: the types gap shows up and gets the attention', () => {

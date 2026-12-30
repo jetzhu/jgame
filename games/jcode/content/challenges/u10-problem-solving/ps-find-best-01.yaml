@@ -1,0 +1,34 @@
+# Problem (find the best): longest word, first one wins a tie, "" for an empty list.
+id: ps-find-best-01
+kp: ps.find_best
+also: [list.iterate, cond.if, str.index_len, func.return]
+type: write_function
+difficulty: 2
+title: { en: Longest Word, zh: 最长的单词 }
+story:
+  en: "Zoe is collecting long words for a spelling game. Write `longest_word(words)` that gives back the longest word in the list. If two words tie for longest, give back the one that comes first. If the list is empty, give back the empty text \"\"."
+  zh: "佐伊在为拼写游戏收集长单词。编写 `longest_word(words)`，返回列表里最长的单词。如果有两个单词一样长、并列最长，就返回排在前面的那个。如果列表是空的，就返回空字符串 \"\"。"
+starter: |
+  def longest_word(words):
+      pass
+solution: |
+  def longest_word(words):
+      best = ""
+      for w in words:
+          if len(w) > len(best):
+              best = w
+      return best
+tests:
+  - { kind: call, fn: longest_word, args: [["penguin", "cat", "zebra"]], expect: "penguin", visible: true }
+  - { kind: call, fn: longest_word, args: [["sun", "sky", "owl"]], expect: "sun", visible: true, tags_on_fail: [cond.boundary] }
+  - { kind: call, fn: longest_word, args: [[]], expect: "" }
+  - { kind: call, fn: longest_word, args: [["ab", "cd", "efg", "hij"]], expect: "efg", tags_on_fail: [cond.boundary] }
+  - { kind: call, fn: longest_word, args: [["a"]], expect: "a" }
+  - { kind: call, fn: longest_word, args: [["hi", "elephant"]], expect: "elephant" }
+hints:
+  - { en: "If you read the words one by one, what do you need to remember as you go?", zh: "如果一个一个地看单词，你一边看一边要记住什么？" }
+  - { en: "Keep the longest word so far. Each time a word is longer than it, that word becomes the new longest.", zh: "记住目前最长的单词。每次遇到比它更长的单词，就让那个单词成为新的最长单词。" }
+  - { en: "Start with \"\" so an empty list works too. Use > (not >=), so a tie keeps the earlier word.", zh: "从 \"\" 开始，这样空列表也没问题。用 >（不要用 >=），这样打平时会留下前面的单词。" }
+explain:
+  en: "Keep one \"best so far\" and compare every word with it. When a word is strictly longer, it takes the best word's place. Starting with the empty text means there is always something to compare with, and it is also the right answer for an empty list. Edge case: in a tie, > keeps the first word, but >= would swap to the later one."
+  zh: "记住一个“目前最好的”，拿每个单词和它比。只有当一个单词真的更长时，才让它替换掉原来的。一开始用空字符串，就总有东西可以比，而且它正好也是空列表的答案。边界情况：打平的时候，> 会留下第一个单词，>= 却会换成后面那个。"

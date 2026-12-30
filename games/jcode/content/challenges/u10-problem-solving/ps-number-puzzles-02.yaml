@@ -1,0 +1,40 @@
+# Problem: build a new number from the digits of another, last digit first.
+id: ps-number-puzzles-02
+kp: ps.number_puzzles
+also: [func.return, loop.while, ops.intdiv_mod, ops.arith]
+type: write_function
+difficulty: 3
+title: { en: Mirror Robot, zh: 镜子机器人 }
+story:
+  en: "Leo's robot says every number backwards. Write `reverse_number(n)` that gives back n with its digits in the opposite order, as a number (not text). n is 0 or bigger. Zeros that end up at the front just disappear, like 0021 becoming 21. If n is 0, give back 0."
+  zh: "小乐的机器人说什么数都倒着说。编写函数 `reverse_number(n)`，把 n 的各位数字倒过来，返回得到的数（是数字，不是文字）。n 大于或等于 0。倒过来以后跑到最前面的 0 直接消失，比如 0021 就是 21。如果 n 是 0，就返回 0。"
+starter:
+  en: |
+    def reverse_number(n):
+        # your code here
+        pass
+  zh: |
+    def reverse_number(n):
+        # 在这里写代码
+        pass
+solution: |
+  def reverse_number(n):
+      result = 0
+      while n > 0:
+          result = result * 10 + n % 10
+          n = n // 10
+      return result
+tests:
+  - { kind: call, fn: reverse_number, args: [123], expect: 321, visible: true, tags_on_fail: [func.print_not_return, func.return_str_not_number] }
+  - { kind: call, fn: reverse_number, args: [4075], expect: 5704, visible: true, tags_on_fail: [ops.intdiv_vs_mod] }
+  - { kind: call, fn: reverse_number, args: [1200], expect: 21 }
+  - { kind: call, fn: reverse_number, args: [0], expect: 0 }
+  - { kind: call, fn: reverse_number, args: [5], expect: 5 }
+  - { kind: call, fn: reverse_number, args: [90001], expect: 10009 }
+hints:
+  - { en: "Which digit of 123 should come first in the answer? How do you get that digit?", zh: "123 的哪一位应该排在答案的最前面？怎样拿到这一位？" }
+  - { en: "Take digits off the right end of n one at a time. Each time, make room in the answer by multiplying it by 10, then add the new digit.", zh: "从 n 的右边一位一位地拿数字。每拿一位，先把答案乘以 10 空出一个位置，再把新的数字加上去。" }
+  - { en: "Inside a while loop you need two updates: one for the answer (times 10, plus n % 10) and one for n (// 10).", zh: "while 循环里要更新两样东西：答案（乘以 10，再加上 n % 10）和 n（用 // 10）。" }
+explain:
+  en: "You read the old number from the right and write the new number from the left. Multiplying the new number by 10 shifts its digits over and leaves a spot at the end for the next one. Each digit you take off n goes into that spot. Zeros at the end of n come first, so they just add 0 to a 0 answer and vanish on their own."
+  zh: "旧的数从右往左读，新的数从左往右写。把新数乘以 10，它的数字就往左挪一格，末尾空出一个位置给下一位。从 n 上拿下来的每一位都放进这个位置。n 末尾的 0 最先被拿到，它们只是给 0 加上 0，自己就消失了。"

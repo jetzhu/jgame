@@ -1,0 +1,40 @@
+# Problem: count the numbers from a to b (both included) that k divides; a > b means none.
+id: ps-counting-02
+kp: ps.counting
+also: [func.return, loop.accumulator, cond.if, loop.range_args, ops.intdiv_mod]
+type: write_function
+difficulty: 3
+title: { en: Snack Cart Stops, zh: 零食车停靠站 }
+story:
+  en: "A bus goes past stops numbered `a` to `b`. A snack cart waits at every stop whose number can be divided by `k` with nothing left over. Write `count_divisible(a, b, k)` that gives back how many of the stops from `a` to `b` have a snack cart. Count stop `a` and stop `b` too. `k` is 1 or bigger. If `a` is bigger than `b`, there are no stops, so give back 0."
+  zh: "一辆公交车经过编号从 `a` 到 `b` 的车站。只要车站的编号能被 `k` 整除（没有余数），那一站就有一辆零食车。编写函数 `count_divisible(a, b, k)`，返回从 `a` 到 `b` 的车站里，有几站有零食车。第 `a` 站和第 `b` 站都要算。`k` 大于或等于 1。如果 `a` 比 `b` 大，就没有车站，返回 0。"
+starter:
+  en: |
+    def count_divisible(a, b, k):
+        # your code here
+        pass
+  zh: |
+    def count_divisible(a, b, k):
+        # 在这里写代码
+        pass
+solution: |
+  def count_divisible(a, b, k):
+      count = 0
+      for stop in range(a, b + 1):
+          if stop % k == 0:
+              count = count + 1
+      return count
+tests:
+  - { kind: call, fn: count_divisible, args: [1, 10, 3], expect: 3, visible: true, tags_on_fail: [func.print_not_return] }
+  - { kind: call, fn: count_divisible, args: [5, 20, 5], expect: 4, visible: true, tags_on_fail: [loop.range_end] }
+  - { kind: call, fn: count_divisible, args: [7, 7, 7], expect: 1, tags_on_fail: [loop.range_end] }
+  - { kind: call, fn: count_divisible, args: [8, 6, 2], expect: 0 }
+  - { kind: call, fn: count_divisible, args: [1, 2, 3], expect: 0 }
+  - { kind: call, fn: count_divisible, args: [4, 12, 4], expect: 3, tags_on_fail: [loop.range_end] }
+hints:
+  - { en: "Which stops do you need to look at, and what do you ask about each one?", zh: "你要看哪些车站？对每一站要问什么问题？" }
+  - { en: "Keep a count that starts at 0. Visit every stop from a to b, and add 1 when the stop number % k is 0.", zh: "准备一个从 0 开始的计数。把从 a 到 b 的每一站都看一遍，当车站编号 % k 等于 0 时就加 1。" }
+  - { en: "range(a, b) stops before b. Think about what the end number must be so that stop b is checked too.", zh: "range(a, b) 会在 b 之前停下。想一想结束的数要写多少，第 b 站才会被检查到。" }
+explain:
+  en: "This is counting, not adding: each stop that passes the test adds 1 to the count, not its own number. The range starts at a instead of 1, and it must go one past b so that stop b is checked. When a is bigger than b, the range is empty, the loop never runs, and the count stays at 0 by itself."
+  zh: "这道题是数个数，不是加总：每一站只要符合条件，计数就加 1，而不是加上它的编号。range 要从 a 开始，而不是从 1 开始；结束的数要比 b 多 1，第 b 站才会被检查。当 a 比 b 大时，range 里什么都没有，循环一次也不跑，计数自然就是 0。"

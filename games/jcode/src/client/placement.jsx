@@ -4,7 +4,7 @@ import { useState } from 'preact/hooks';
 import { t, pick } from './i18n.js';
 import { useContent } from './content.js';
 import { getProgress, record, savePlacement } from './progress.js';
-import { ChallengeBody } from './challenge.jsx';
+import { ChallengeBody, Prose } from './challenge.jsx';
 import { planPlacement } from '../engine/placement.js';
 
 export function Warmup() {
@@ -91,7 +91,9 @@ export function Warmup() {
         <span style={`width:${Math.round((100 * (n - 1)) / Math.max(n, plan.estimate))}%`} />
       </div>
       <h2 class="page-title">{pick(ch.title)}</h2>
-      <p class="story">{pick(ch.story)}</p>
+      <p class="story">
+        <Prose text={pick(ch.story)} />
+      </p>
       <ChallengeBody key={ch.id} ch={ch} data={data} placement={{ onDone: (ok) => setAnswered(ok) }} />
       {error && <p class="notice warn">{t('save.failed')}</p>}
       <div class="warmup-foot" aria-live="polite">

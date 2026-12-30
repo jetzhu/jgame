@@ -9,6 +9,8 @@ export const CODE_TYPES = ['fix_bug', 'write_function', 'write_program'];
 export const TESTED_TYPES = [...PUZZLE_TYPES, ...CODE_TYPES];
 export const TYPES = [...READ_TYPES, ...TESTED_TYPES];
 export const MIN_CHALLENGES_PER_KP = 3;
+export const TRACKS = ['learn', 'problems']; // learn: the skill map; problems: the Problems page (LeetCode-style)
+export const PROBLEM_TYPES = ['write_function', 'write_program', 'fix_bug'];
 const CJK = /[一-鿿]/;
 
 export function validate({ curriculum, misconceptions, challenges }) {
@@ -46,10 +48,11 @@ export function validate({ curriculum, misconceptions, challenges }) {
     text(`${w} title`, u.title, { cjk: false });
     text(`${w} about`, u.about, { optional: true });
     checkKhan(w, u.khan, { kp: false });
+    if (u.track != null && !TRACKS.includes(u.track)) err(w, `track must be one of ${TRACKS.join(', ')}`);
     for (const k of u.kps || []) {
       checkKhan(`kp ${k.id}`, k.khan, { kp: true });
       if (kps.has(k.id)) err(`kp ${k.id}`, 'duplicate kp id');
-      kps.set(k.id, { ...k, unit: u.id });
+      kps.set(k.id, { ...k, unit: u.id, track: u.track || 'learn' });
       text(`kp ${k.id} title`, k.title, { cjk: false });
       text(`kp ${k.id} about`, k.about, { optional: true });
     }
@@ -93,6 +96,14 @@ export function validate({ curriculum, misconceptions, challenges }) {
     if (!TYPES.includes(c.type)) err(w, `type must be one of ${TYPES.join(', ')}`);
     if (!kps.has(c.kp)) err(w, `unknown kp ${c.kp}`);
     else perKp.set(c.kp, (perKp.get(c.kp) || 0) + 1);
+    if (kps.get(c.kp)?.track === 'problems') {
+      // A problem is a bigger coding task: examples to look at, hidden tests, and how to think about it once solved.
+      if (!PROBLEM_TYPES.includes(c.type)) err(w, `a problem must be ${PROBLEM_TYPES.join(', ')}`);
+      if (c.explain == null) err(w, 'a problem needs explain: how to think about it, shown once it is solved');
+      const shown = (c.tests || []).filter((t) => t.visible).length;
+      if (shown < 2 && (c.tests || []).length > 1) err(w, 'a problem needs at least 2 visible tests (its examples)');
+      if ((c.tests || []).length - shown < 2) err(w, 'a problem needs at least 2 hidden tests (edge cases)');
+    }
     for (const k of c.also || []) if (!kps.has(k)) err(w, `unknown kp in also: ${k}`);
     if (!Number.isInteger(c.difficulty) || c.difficulty < 1 || c.difficulty > 5) err(w, 'difficulty must be 1-5');
     text(`${w} title`, c.title);
@@ -231,6 +242,7 @@ export function compile({ curriculum, misconceptions, challenges }) {
   for (const u of curriculum.units) {
     out.units.push({
       id: u.id,
+      track: u.track || 'learn',
       title: u.title,
       about: u.about,
       khan: khanLink(course, u.khan),

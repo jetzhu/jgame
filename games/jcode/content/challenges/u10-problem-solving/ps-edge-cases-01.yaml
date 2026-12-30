@@ -1,0 +1,32 @@
+# Problem (edge cases, fix the bug): an average divides by len, which crashes on an empty list.
+id: ps-edge-cases-01
+kp: ps.edge_cases
+also: [list.builtins, func.return, cond.if]
+type: fix_bug
+difficulty: 2
+title: { en: Empty Quiz Week, zh: 没有测验的一周 }
+story:
+  en: "Mia's app shows her average quiz score, rounded to a whole number. `average_score(scores)` works fine, until a week with no quizzes comes along. Then it crashes! Fix it so an empty list gives back 0."
+  zh: "米娅的小程序会显示她测验的平均分，四舍五入成整数。`average_score(scores)` 平时都好好的，可是遇到一周没有测验，它就崩溃了！把它修好，让空列表返回 0。"
+starter: |
+  def average_score(scores):
+      return round(sum(scores) / len(scores))
+solution: |
+  def average_score(scores):
+      if len(scores) == 0:
+          return 0
+      return round(sum(scores) / len(scores))
+tests:
+  - { kind: call, fn: average_score, args: [[8, 6, 10]], expect: 8, visible: true }
+  - { kind: call, fn: average_score, args: [[]], expect: 0, visible: true }
+  - { kind: call, fn: average_score, args: [[5]], expect: 5 }
+  - { kind: call, fn: average_score, args: [[1, 2, 2]], expect: 2 }
+  - { kind: call, fn: average_score, args: [[0, 0, 0]], expect: 0 }
+  - { kind: call, fn: average_score, args: [[10, 9, 9]], expect: 9 }
+hints:
+  - { en: "What is len(scores) when there are no scores? What happens when you divide by that?", zh: "没有分数的时候，len(scores) 是几？用它去做除法会怎么样？" }
+  - { en: "Python can't divide by 0, so the empty list needs its own answer before the division happens.", zh: "Python 不能除以 0，所以空列表要在做除法之前就得到它自己的答案。" }
+  - { en: "Before the return line, add an if that checks for an empty list and gives back 0.", zh: "在 return 那一行前面加一个 if，检查列表是不是空的，是的话就返回 0。" }
+explain:
+  en: "An average divides the total by how many there are, and with no scores, \"how many\" is 0. Python can't divide by 0, so the empty case has to be caught first, before any dividing. Edge case: whenever you divide by len, ask yourself \"what if the list is empty?\""
+  zh: "平均分是用总分除以个数，没有分数的时候，“个数”就是 0。Python 不能除以 0，所以必须先把空列表的情况挑出来，再去做除法。边界情况：只要用 len 做除数，就问问自己：“要是列表是空的呢？”"

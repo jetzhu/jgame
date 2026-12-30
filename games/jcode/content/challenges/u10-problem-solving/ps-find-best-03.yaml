@@ -1,0 +1,37 @@
+# Problem (find the best): two parallel lists; the smallest number wins; first on a tie; "" when empty.
+id: ps-find-best-03
+kp: ps.find_best
+also: [list.iterate, list.create_index, cond.if, func.return]
+type: write_function
+difficulty: 3
+title: { en: Mini Golf Winner, zh: 迷你高尔夫冠军 }
+story:
+  en: "In mini golf, the player with the fewest strokes wins. Write `winner(names, strokes)` that gives back the winner's name. names[0] took strokes[0] strokes, names[1] took strokes[1], and so on. If two players tie for the fewest, the one listed first wins. If nobody played (both lists are empty), give back \"\"."
+  zh: "打迷你高尔夫时，杆数最少的人赢。编写 `winner(names, strokes)`，返回赢家的名字。names[0] 打了 strokes[0] 杆，names[1] 打了 strokes[1] 杆，依此类推。如果两个人并列最少，排在前面的人赢。如果没有人打（两个列表都是空的），就返回 \"\"。"
+starter: |
+  def winner(names, strokes):
+      pass
+solution: |
+  def winner(names, strokes):
+      if len(names) == 0:
+          return ""
+      best = 0
+      for i in range(len(strokes)):
+          if strokes[i] < strokes[best]:
+              best = i
+      return names[best]
+tests:
+  - { kind: call, fn: winner, args: [["Mia", "Sam", "Leo"], [5, 3, 4]], expect: "Sam", visible: true }
+  - { kind: call, fn: winner, args: [["Zoe", "Kai"], [6, 6]], expect: "Zoe", visible: true, tags_on_fail: [cond.boundary] }
+  - { kind: call, fn: winner, args: [[], []], expect: "" }
+  - { kind: call, fn: winner, args: [["Omar"], [2]], expect: "Omar" }
+  - { kind: call, fn: winner, args: [["Ava", "Lin", "Kai"], [3, 8, 5]], expect: "Ava" }
+  - { kind: call, fn: winner, args: [["Ava", "Lin", "Mia", "Sam"], [7, 8, 9, 2]], expect: "Sam" }
+  - { kind: call, fn: winner, args: [["Leo", "Ava", "Kai"], [4, 9, 4]], expect: "Leo", tags_on_fail: [cond.boundary] }
+hints:
+  - { en: "The names and the strokes are in two lists. What links a player's name to their strokes?", zh: "名字和杆数在两个列表里。是什么把一个人的名字和他的杆数连在一起的？" }
+  - { en: "Walk through the positions. Keep the position of the fewest strokes so far, and switch when you find fewer.", zh: "一个位置一个位置地看。记住目前杆数最少的那个位置，遇到更少的就换过去。" }
+  - { en: "Here smaller is better, so compare with <. At the end, use the best position to look up the name.", zh: "这里是越小越好，所以要用 < 来比较。最后用最好的那个位置去找出名字。" }
+explain:
+  en: "The two lists line up by position, so find the best position first, then read the name at that position. Here \"best\" means smallest, so the comparison flips to <. Edge case: in a tie, < keeps the player listed first, and empty lists need \"\" before you try to read anything from them."
+  zh: "两个列表是按位置一一对应的，所以先找出最好的位置，再去读这个位置上的名字。这里的“最好”是最小，所以比较时要反过来用 <。边界情况：打平时，< 会留下排在前面的人；列表是空的时候，要在读取任何东西之前就返回 \"\"。"

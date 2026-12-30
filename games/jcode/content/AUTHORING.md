@@ -127,6 +127,29 @@ tests:
 `files: { shapes.py: "def square(n):\n    return n * n\n" }` puts a module next to the program, so `import shapes`
 works. The kid sees it read-only above the code. Use it for the modules KP (`func.modules`). Names: lowercase `.py`.
 
+## Problems (the Problems page)
+
+Units with `track: problems` in curriculum.yaml (`u10-problem-solving`) are not on the skill map. Their challenges are
+**problems**, LeetCode-style: a bigger task that mixes skills the kid already has, and practices one *way of solving
+problems* (the KP: number puzzles, searching, find the best, two pointers…).
+
+- `type`: `write_function` (most), `write_program` (patterns and other printed output) or `fix_bug`.
+- `also`: list the skills the problem uses (KP ids), so solving it counts for them too.
+- `difficulty`: shown as **Easy** (1–2), **Medium** (3) or **Hard** (4–5). Per KP aim for one Easy, two Medium, one
+  Hard.
+- `story`: the problem statement. Say exactly what goes in and what must come back (or be printed), and what to do in
+  the special cases (empty, zero, a tie). The visible tests are shown under it as *Example 1, Example 2…*, so don't
+  repeat them in the story.
+- `tests`: **at least 2 visible** (the examples) and **at least 2 hidden** (edge cases: 0, 1, empty, negative, the
+  biggest, a tie, the answer at the very end). Usually 5–8 tests in all.
+- `starter`: the `def` line with the parameters and a `pass` (or for a program, a comment saying what to read and
+  print). For `fix_bug`, a full program with one realistic bug.
+- `explain` (**required**): *how to think about it*, shown once the kid solves it: the idea in 2–4 short sentences,
+  then one sentence about the edge case to watch. No code in it (they already have theirs).
+- `hints`: 3, each more specific: a question that points at the way of thinking, then the plan in words, then where
+  the tricky part is.
+- Only use Python the KP's `needs` allow (the unit list below), even if the problem would be easier with more.
+
 ## Writing for kids
 
 - Short sentences, everyday words, at a 4th–5th-grade reading level. One idea per challenge.

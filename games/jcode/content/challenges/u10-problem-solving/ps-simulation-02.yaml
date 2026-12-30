@@ -1,0 +1,43 @@
+# Problem: Collatz (hailstone) steps until the number reaches 1.
+id: ps-simulation-02
+kp: ps.simulation
+also: [func.return, loop.while, cond.else_elif, ops.intdiv_mod]
+type: write_function
+difficulty: 3
+title: { en: Hailstone Numbers, zh: 冰雹数 }
+story:
+  en: "Leo plays a game with a number n. If the number is even, he halves it (use // 2). If it is odd, he multiplies it by 3 and adds 1. He keeps doing this until the number becomes 1. Write `hailstone_steps(n)` that gives back how many steps it takes to reach 1. n is 1 or bigger. If n is already 1, it takes 0 steps."
+  zh: "小乐用一个数 n 玩游戏：如果这个数是偶数，就把它除以 2（用 // 2）；如果是奇数，就把它乘以 3 再加 1。一直这样做，直到这个数变成 1。编写函数 `hailstone_steps(n)`，返回要走几步才能变成 1。n 大于或等于 1。如果 n 一开始就是 1，就是 0 步。"
+starter:
+  en: |
+    def hailstone_steps(n):
+        # your code here
+        pass
+  zh: |
+    def hailstone_steps(n):
+        # 在这里写代码
+        pass
+solution: |
+  def hailstone_steps(n):
+      steps = 0
+      while n != 1:
+          if n % 2 == 0:
+              n = n // 2
+          else:
+              n = n * 3 + 1
+          steps = steps + 1
+      return steps
+tests:
+  - { kind: call, fn: hailstone_steps, args: [6], expect: 8, visible: true, tags_on_fail: [func.print_not_return] }
+  - { kind: call, fn: hailstone_steps, args: [5], expect: 5, visible: true, tags_on_fail: [cond.separate_ifs] }
+  - { kind: call, fn: hailstone_steps, args: [1], expect: 0 }
+  - { kind: call, fn: hailstone_steps, args: [2], expect: 1 }
+  - { kind: call, fn: hailstone_steps, args: [7], expect: 16, tags_on_fail: [cond.separate_ifs] }
+  - { kind: call, fn: hailstone_steps, args: [27], expect: 111 }
+hints:
+  - { en: "Try 6 on paper: 6, 3, 10, 5, ... What makes the game stop?", zh: "先在纸上试试 6：6、3、10、5……游戏什么时候停下来？" }
+  - { en: "Keep going while n is not 1. Each round, change n with the even or odd rule, then count one step.", zh: "只要 n 不等于 1 就继续。每一轮按照偶数或奇数的规则改变 n，然后多数一步。" }
+  - { en: "Use if/else so only one rule happens each round. Two separate ifs could change n twice in one step.", zh: "用 if/else，让每一轮只用一条规则。如果写成两个分开的 if，一步里 n 可能会被改两次。" }
+explain:
+  en: "You don't know ahead of time how many steps there will be, so a while loop that runs until n is 1 is the right tool. Each round does exactly one thing to n, picked by if/else, and adds one step. Numbers can grow a lot before they shrink, like 27, but the same loop handles them. If n starts at 1, the while question is False right away, so the answer is 0."
+  zh: "事先不知道要走几步，所以最合适的是一个一直跑到 n 等于 1 的 while 循环。每一轮只对 n 做一件事，由 if/else 来选，然后步数加 1。有些数会先变得很大再变小，比如 27，但同一个循环都能处理。如果 n 一开始就是 1，while 的条件马上就不成立，所以答案是 0。"

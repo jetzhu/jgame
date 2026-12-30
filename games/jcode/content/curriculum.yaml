@@ -448,17 +448,64 @@ units:
 
   - id: u10-problem-solving
     title: { en: Problem solving, zh: 解决问题 }
+    track: problems  # shown on the Problems page (LeetCode-style), not on the skill map
+    khan: { unit: 4 }
+    about:
+      en: "Bigger puzzles that mix the skills you know. Each one practices a way of solving problems."
+      zh: "把学过的本领合起来用的大一点的难题。每一道都练习一种解决问题的方法。"
     kps:
+      - id: ps.number_puzzles
+        title: { en: Number puzzles, zh: 数字谜题 }
+        khan: { unit: 3, lesson: while-loops, page: a/loop-design-patterns, title: Loop design patterns }
+        about: { en: "Use //, % and loops to pull numbers apart: digits, factors, even and odd.", zh: "用 //、% 和循环把数字拆开：各位数字、因数、奇数和偶数。" }
+        needs: [func.return, loop.while, ops.intdiv_mod]
+      - id: ps.counting
+        title: { en: Count and add up, zh: 数一数、加一加 }
+        khan: { unit: 3, lesson: while-loops, page: a/loop-design-patterns, title: Loop design patterns }
+        about: { en: "Walk through numbers one by one and keep a running count or total.", zh: "一个一个地看过去，边走边数数或者加总。" }
+        needs: [func.return, loop.accumulator, cond.if]
+      - id: ps.patterns
+        title: { en: Patterns with loops, zh: 用循环画图案 }
+        khan: { unit: 6, lesson: nested-iteration, page: v/2d-lists, title: 2D lists }
+        about: { en: "Loops inside loops draw rows and columns: stairs, boxes and pyramids.", zh: "循环里套循环，可以画出一行一列：台阶、方框和金字塔。" }
+        needs: [loop.nested]
+      - id: ps.simulation
+        title: { en: Step-by-step simulations, zh: 一步一步地模拟 }
+        khan: { unit: 3, lesson: while-loops, page: v/while-loops, title: while loops }
+        about: { en: "Repeat a simple rule until something happens, and count the steps.", zh: "一遍遍地重复一条简单的规则，直到某件事发生，再数一数用了几步。" }
+        needs: [func.return, loop.while]
+      - id: ps.text_puzzles
+        title: { en: Word puzzles, zh: 文字谜题 }
+        khan: { unit: 5, lesson: string-manipulation, page: a/string-method-patterns, title: String method patterns }
+        about: { en: "Look at a word letter by letter to check it, count in it or change it.", zh: "一个字母一个字母地看一个单词：检查它、数一数，或者改一改。" }
+        needs: [str.iterate, str.methods, func.return]
+      - id: ps.two_pointers
+        title: { en: Two pointers, zh: 双指针 }
+        khan: { unit: 5, lesson: string-manipulation, page: a/strings-as-sequences, title: Strings as sequences }
+        about: { en: "Keep two positions, one at each end, and move them toward each other.", zh: "记住两个位置，一头一个，让它们一步步往中间走。" }
+        needs: [str.index_len, loop.while, func.return]
+      - id: ps.search
+        title: { en: Searching, zh: 查找 }
+        khan: { unit: 5, lesson: list-iteration, page: a/list-iteration-patterns, title: List iteration patterns }
+        about: { en: "Look through a list to find something, and decide what to give back if it isn't there.", zh: "在列表里一个个找东西，还要想好找不到的时候返回什么。" }
+        needs: [func.return, list.iterate]
+      - id: ps.find_best
+        title: { en: Find the best, zh: 找出最好的 }
+        khan: { unit: 5, lesson: list-iteration, page: a/list-iteration-patterns, title: List iteration patterns }
+        about: { en: "Keep the best one so far, and swap it when you find a better one.", zh: "记住目前为止最好的那个，遇到更好的就换掉它。" }
+        needs: [list.iterate, cond.if, func.return]
       - id: ps.edge_cases
         title: { en: Edge cases, zh: 边界情况 }
         khan: { unit: 4, lesson: edge-cases, page: a/test-cases, title: Test cases }
+        about: { en: "Make your code work for the tricky inputs too: empty lists, zero, one item, ties.", zh: "让代码对那些刁钻的输入也管用：空列表、零、只有一个、打平。" }
         needs: [list.patterns]
-      - id: ps.search
-        title: { en: Searching, zh: 查找 }
-        needs: [func.return, list.iterate]
-      - id: ps.two_pointers
-        title: { en: Two pointers, zh: 双指针 }
-        needs: [str.slice, loop.while]
+      - id: ps.tally
+        title: { en: Tally with a dictionary, zh: 用字典计数 }
+        khan: { unit: 6, lesson: dictionary-iteration, page: a/dictionary-iteration-patterns, title: Dictionary iteration patterns }
+        about: { en: "Count how many times each thing appears, then use the counts to answer a question.", zh: "数出每样东西出现了几次，再用这些次数回答问题。" }
+        needs: [dict.iterate_count]
       - id: ps.recursion_intro
         title: { en: Recursion, zh: 递归 }
+        khan: { unit: 4 }
+        about: { en: "A function that calls itself on a smaller problem, with a stop rule for the smallest one.", zh: "函数在更小的问题上调用自己，还要有一条遇到最小问题时停下来的规则。" }
         needs: [func.compose]

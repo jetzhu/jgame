@@ -115,7 +115,7 @@ async function go(hash, setup = '') {
   await waitFor('document.readyState === "complete"');
   if (setup) await js(setup);
   await chrome.send('Page.navigate', { url: base + hash });
-  await waitFor('document.querySelector(".cm-content") || document.querySelector("#system-check")');
+  await waitFor('document.querySelector(".cm-content") || document.querySelector("#system-check") || document.querySelector(".problem-list li, .learn .unit-main")');
 }
 /** Open a page and wait for something on it (account pages have no editor). */
 async function open(hash, ready) {
@@ -384,15 +384,28 @@ await step('playground on a touch screen: symbol keys, smart quotes, undo/redo, 
   }
 });
 
-await step('home: skill map and the first challenge', async () => {
+await step('home and learn: a short home page, section tabs, the skill map one unit at a time', async () => {
   await go('', 'localStorage.clear()');
-  await waitFor('document.querySelector(".skillmap .kp")', 10000, 'skill map');
-  const map = await text('.skillmap');
-  expect(map.includes('Variables and types') && map.includes('Functions') && map.includes('Quotes make text'), map.slice(0, 300));
-  const dots = await js('document.querySelectorAll(".skillmap .dot").length');
-  expect(dots >= 50, `${dots} challenge dots`);
+  await waitFor('document.querySelector(".section-tiles")', 10000, 'section tiles');
   expect((await text('.continue')).includes('Start'), await text('.continue'));
-  await shot('home-map');
+  expect((await js('document.querySelector(".sections .tab.active")?.dataset.section')) === 'home', 'the Home tab is highlighted');
+  const tiles = await text('.section-tiles');
+  expect(tiles.includes('Learn') && tiles.includes('Problems') && tiles.includes('Playground') && /0 of \d+ solved/.test(tiles), tiles);
+  const height = await js('document.body.scrollHeight');
+  expect(height < 1800, `the home page fits about two screens (${height}px)`);
+  await shot('home');
+  await js('document.querySelector(\'.sections .tab[data-section="learn"]\').click()');
+  await waitFor('document.querySelector(".unit-nav .unit-list a.active")', 10000, 'the Learn page');
+  const units = await text('.unit-list');
+  expect(units.includes('Variables and types') && units.includes('Functions') && !units.includes('Problem solving'), units);
+  expect((await js('document.querySelector(".unit-list a.active").dataset.unit')) === 'u1-first-programs', 'opens the unit to work on');
+  await js('document.querySelector(\'.unit-list a[data-unit="u2-types"]\').click()');
+  await waitFor('document.querySelector(\'.unit-main .unit[data-unit="u2-types"]\')', 5000, 'another unit');
+  expect((await text('.unit-main')).includes('Quotes make text'), await text('.unit-main'));
+  const dots = await js('document.querySelectorAll(".unit-main .dot").length');
+  expect(dots >= 10, `${dots} challenge dots in the unit`);
+  expect((await js('document.querySelector(".sections .tab.active")?.dataset.section')) === 'learn', 'the Learn tab is highlighted');
+  await shot('learn');
 });
 
 await step('type detective: a wrong answer gets coaching, the right one is checked by Python', async () => {
@@ -447,10 +460,11 @@ await step('write a function: returning text instead of a number is caught and c
 
 await step('progress: solved challenges show on the skill map', async () => {
   await go('');
-  await waitFor('document.querySelector(".skillmap .kp")', 10000, 'skill map');
-  const solved = await js('document.querySelectorAll(".skillmap .dot.solved, .skillmap .dot.first").length');
-  expect(solved === 3, `${solved} solved dots`);
+  await waitFor('document.querySelector(".continue")', 10000, 'home');
   expect((await text('.continue')).includes('3 of'), await text('.continue'));
+  await open('#/learn/u2-types', 'document.querySelector(".unit-main .kp")');
+  const solved = await js('document.querySelectorAll(".unit-main .dot.solved, .unit-main .dot.first").length');
+  expect(solved === 3, `${solved} solved dots`);
 });
 
 if (dataDir) {
@@ -521,7 +535,7 @@ if (dataDir) {
     await waitFor('document.querySelector(".notice")?.innerText.includes("1 attempts")', 10000, 'import offer');
     await click('Yes, add them');
     await waitFor('document.querySelector(".notice.ok")', 10000, 'imported');
-    await waitFor('document.querySelector(".skillmap .dot.first")', 10000, 'imported attempt on the map');
+    await open('#/learn/u2-types', 'document.querySelector(".unit-main .dot.first")');
     await shot('kid-home');
   });
 
@@ -757,7 +771,7 @@ await step('warm-up: quick questions, “not learned yet”, finish early; the h
   await waitFor('document.querySelector("#warmup-done")', 15000, 'warm-up done');
   expect((await text('#warmup-done')).includes('Warm-up done'), await text('#warmup-done'));
   await shot('warmup-done');
-  await open('#/', 'document.querySelector(".skillmap .kp")');
+  await open('#/', 'document.querySelector(".section-tiles")');
   expect(!(await js('!!document.querySelector("#warmup-offer")')), 'the offer is gone after the warm-up');
   const log = await js('JSON.parse(localStorage.getItem("jcode.progress.v1")).log');
   expect(log.some((e) => e.s === 'placement') && log.filter((e) => !e.s).length >= 1, JSON.stringify(log).slice(0, 300));
@@ -774,10 +788,86 @@ await step('reviews: a skill mastered weeks ago comes back for review on the hom
   await waitFor('document.querySelector("#reviews")', 10000, 'reviews card');
   const card = await text('#reviews');
   expect(card.includes('Time to review (1)') && card.includes('Changing a variable'), card);
-  expect(await js(`!!document.querySelector('.skillmap [data-kp="${kp}"] .due-mark')`), 'the skill map marks it');
+  await open('#/learn/u2-types', `document.querySelector('.unit-main [data-kp="${kp}"]')`);
+  expect(await js(`!!document.querySelector('.unit-main [data-kp="${kp}"] .due-mark')`), 'the skill map marks it');
+  await open('#/', 'document.querySelector("#reviews")');
   await shot('reviews');
   await js('document.querySelector("#reviews a.button").click()');
   await waitFor('location.hash.startsWith("#/c/var-reassign")', 10000, 'opens a review challenge');
+});
+
+const problemIds = content.units.filter((u) => u.track === 'problems').flatMap((u) => u.kps.flatMap((k) => k.challenges));
+const rowCount = () => js('document.querySelectorAll(".problem-list li").length');
+
+await step('problems: the list filters by difficulty, topic, status and words; "pick one for me" opens a problem', async () => {
+  await go('#/problems', 'localStorage.clear(); sessionStorage.clear()');
+  expect((await js('document.querySelector(".sections .tab.active")?.dataset.section')) === 'problems', 'the Problems tab is highlighted');
+  expect((await rowCount()) === problemIds.length && problemIds.length >= 40, `${await rowCount()} rows for ${problemIds.length} problems`);
+  const easy = problemIds.filter((id) => content.challenges[id].difficulty <= 2).length;
+  await js('document.querySelector(".prob-stats button.stat.easy").click()');
+  await waitFor(`document.querySelectorAll(".problem-list li").length === ${easy}`, 3000, 'only the easy ones');
+  expect((await text('.problem-list .diff')).split('\n').every((d) => d === 'Easy'), await text('.problem-list .diff'));
+  await js('document.querySelector(\'.topic-chips [data-topic="ps.two_pointers"]\').click()');
+  await waitFor('document.querySelectorAll(".problem-list li").length === 1', 3000, 'easy two-pointer problems');
+  await click('Clear filters');
+  await waitFor(`document.querySelectorAll(".problem-list li").length === ${problemIds.length}`, 3000, 'all again');
+  await fill('.prob-search', 'treasure');
+  await waitFor('document.querySelectorAll(".problem-list li").length === 1', 3000, 'search');
+  expect((await text('.problem-list')).includes('Treasure Lock'), await text('.problem-list'));
+  await fill('.prob-search', '');
+  await shot('problems');
+  await js('document.querySelector("#pick-problem").click()');
+  await waitFor('location.hash.startsWith("#/p/") && document.querySelector(".problem-split .cm-content")', 10000, 'a problem opens');
+});
+
+await step('a problem: examples, Run (not an attempt) and Submit with coaching; solving unlocks how to think', async () => {
+  const id = 'ps-number-puzzles-01';
+  const printed = 'def digit_sum(n):\n    total = 0\n    while n > 0:\n        total = total + n % 10\n        n = n // 10\n    print(total)\n';
+  await go(`#/p/${id}`, `localStorage.clear(); ${setCode(id, printed)}`);
+  await pyReady();
+  const ex = await text('.example');
+  expect((await js('document.querySelectorAll(".example").length')) === 2 && ex.includes('digit_sum(123)') && ex.includes('6'), ex);
+  await click('Run examples');
+  await waitFor('document.querySelector(".problem-out .results")', 15000, 'example results');
+  const res = await text('.problem-out .results');
+  expect(res.includes('0 of 2') && res.includes('Example 1'), res);
+  await waitFor('document.querySelector(".problem-out .coach")?.innerText.includes("return")', 5000, 'coaching right away');
+  expect(!(await js('localStorage.getItem("jcode.progress.v1")')), 'trying the examples is not an attempt');
+  await click('Submit');
+  await waitFor('document.querySelector(".problem-out .results h3")?.innerText.includes("of 5")', 15000, 'all the tests');
+  expect((await js('JSON.parse(localStorage.getItem("jcode.progress.v1")).log.length')) === 1, 'Submit is an attempt');
+  expect((await text('.ptabs')).includes('🔒'), 'how to think is locked');
+  await go(`#/p/${id}`, setCode(id, printed.replace('print(total)', 'return total')));
+  await pyReady();
+  await click('Submit');
+  await waitFor('document.querySelector(".problem-out .solved")', 15000, 'solved');
+  await waitFor('document.querySelector(".ptabs button.on")?.innerText.includes("How to think")', 3000, 'how to think opens');
+  expect((await text('.approach')).length > 40, await text('.approach'));
+  expect(await js('document.querySelector("#next")?.getAttribute("href")?.startsWith("#/p/")'), 'next problem');
+  await shot('problem-solved');
+  await open('#/problems', `document.querySelector('.problem-list li[data-id="${id}"]')`);
+  expect((await js(`document.querySelector('.problem-list li[data-id="${id}"]').dataset.status`)) === 'solved', 'solved in the list');
+  expect((await text('.prob-stats .total')).includes('1'), await text('.prob-stats .total'));
+});
+
+await step('small screens: the tabs fit a phone; a problem stacks its statement above the code on an iPad', async () => {
+  try {
+    await chrome.send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
+    for (const hash of ['#/', '#/learn', '#/problems', '#/p/ps-patterns-01', '#/play']) {
+      await open(hash, 'document.querySelector(".sections")');
+      await sleep(200);
+      const over = await js('document.documentElement.scrollWidth - window.innerWidth');
+      expect(over <= 1, `${hash} is ${over}px wider than a phone`);
+    }
+    await shot('phone-problems');
+    await chrome.send('Emulation.setDeviceMetricsOverride', { width: 820, height: 1180, deviceScaleFactor: 1, mobile: true });
+    await open('#/p/ps-two-pointers-01', 'document.querySelector(".problem-right .cm-content")');
+    const below = await js('document.querySelector(".problem-right").getBoundingClientRect().top >= document.querySelector(".problem-left").getBoundingClientRect().bottom - 1');
+    expect(below, 'the code is below the statement');
+    await shot('ipad-problem');
+  } finally {
+    await chrome.send('Emulation.clearDeviceMetricsOverride');
+  }
 });
 
 await chrome.stop();

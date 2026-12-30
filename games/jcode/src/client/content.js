@@ -23,21 +23,22 @@ export function loadContentData(url = __CONTENT_URL__) {
   return loading;
 }
 
-/** Add lookups: kp id → kp (with .unit), challenge id → kp, and the whole course in order. */
+/** Add lookups: kp id → kp (with .unit), challenge id → kp, the skill course in order, and the problems in order. */
 export function index(d) {
   const kps = new Map();
   const kpOf = new Map();
-  const order = [];
+  const order = []; // skill challenges in course order (the skill map)
+  const problems = []; // problems in course order (the Problems page)
   for (const u of d.units) {
     for (const k of u.kps) {
       kps.set(k.id, { ...k, unit: u });
       for (const c of k.challenges) {
         kpOf.set(c, k.id);
-        order.push(c);
+        (u.track === 'problems' ? problems : order).push(c);
       }
     }
   }
-  return { ...d, kps, kpOf, order };
+  return { ...d, kps, kpOf, order, problems };
 }
 
 /** null while loading; {error} if it failed. */

@@ -1,0 +1,46 @@
+# Problem (word puzzles, Hard): shift letters with find, indexing and % 26 to wrap around.
+id: ps-text-puzzles-04
+kp: ps.text_puzzles
+also: [str.iterate, str.methods, str.index_len, ops.intdiv_mod, func.return]
+type: write_function
+difficulty: 4
+title: { en: Secret Shift Code, zh: 秘密移位密码 }
+story:
+  en: "Zoe and Mia pass secret notes in class. Write a function `secret_code(message, shift)` that moves every letter shift places forward in the alphabet and returns the new message. With shift 1, a becomes b and b becomes c. After z you go back around to a, so z with shift 1 becomes a. The message has only small English letters, spaces and punctuation, and anything that is not a letter stays exactly the same. shift is a whole number from 0 to 25. The alphabet is already in the starter for you."
+  zh: "佐伊和米娅上课时互相传秘密纸条。编写一个函数 `secret_code(message, shift)`，把每个字母在字母表里往后移 shift 位，然后返回新的信息。shift 是 1 时，a 变成 b，b 变成 c。过了 z 就回到 a，所以 z 往后移 1 位就是 a。信息里只有小写英文字母、空格和标点，不是字母的东西保持原样不变。shift 是 0 到 25 之间的整数。字母表已经在初始代码里帮你写好了。"
+starter:
+  en: |
+    def secret_code(message, shift):
+        alphabet = "abcdefghijklmnopqrstuvwxyz"
+        # your code here
+        pass
+  zh: |
+    def secret_code(message, shift):
+        alphabet = "abcdefghijklmnopqrstuvwxyz"
+        # 在这里写代码
+        pass
+solution: |
+  def secret_code(message, shift):
+      alphabet = "abcdefghijklmnopqrstuvwxyz"
+      result = ""
+      for ch in message:
+          place = alphabet.find(ch)
+          if place == -1:
+              result = result + ch
+          else:
+              result = result + alphabet[(place + shift) % 26]
+      return result
+tests:
+  - { kind: call, fn: secret_code, args: ["abc", 1], expect: "bcd", visible: true, tags_on_fail: [func.print_not_return] }
+  - { kind: call, fn: secret_code, args: ["hi zoe!", 2], expect: "jk bqg!", visible: true }
+  - { kind: call, fn: secret_code, args: ["xyz", 3], expect: "abc", tags_on_fail: [str.index_past_end] }
+  - { kind: call, fn: secret_code, args: ["", 5], expect: "" }
+  - { kind: call, fn: secret_code, args: ["cat", 0], expect: "cat" }
+  - { kind: call, fn: secret_code, args: ["hello, world.", 25], expect: "gdkkn, vnqkc." }
+hints:
+  - { en: "For one letter, how can you find out its place number in the alphabet?", zh: "对一个字母来说，怎样才能知道它在字母表里排第几？" }
+  - { en: "alphabet.find(letter) gives its place, or -1 if it isn't a letter. Add shift to the place, then use the new number to pick a letter out of alphabet.", zh: "alphabet.find(letter) 会给出它的位置；如果它不是字母，就给出 -1。把位置加上 shift，再用这个新数字从 alphabet 里取出一个字母。" }
+  - { en: "The places only go up to 25. % 26 turns 26 into 0, 27 into 1, and so on, which wraps z back to a.", zh: "位置最大只到 25。% 26 会把 26 变成 0，27 变成 1，以此类推，这样过了 z 就绕回到 a。" }
+explain:
+  en: "Turn each letter into a number, do math on the number, then turn it back into a letter. find gives you the number, and indexing gives you the letter back. The remainder % 26 makes the alphabet into a circle, so stepping past z lands back on a. Don't forget the characters that aren't letters: find gives -1 for them, so add them unchanged."
+  zh: "先把每个字母变成一个数字，对数字做计算，再把它变回字母。find 给你数字，用下标就能取回字母。余数 % 26 让字母表变成一个圆圈，所以走过 z 就会回到 a。别忘了那些不是字母的字符：find 对它们给出 -1，要把它们原样加上去。"

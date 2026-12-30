@@ -1,0 +1,33 @@
+# Problem (Easy): tally with a dictionary, then use how many keys there are.
+id: ps-tally-01
+kp: ps.tally
+also: [dict.iterate_count, dict.methods, list.iterate]
+type: write_function
+difficulty: 2
+title: { en: Snack Kinds, zh: 零食有几种 }
+story:
+  en: "Zoe empties her snack bag and writes down every snack she finds. Write a function `snack_kinds(snacks)` that takes the list of snack names and gives back how many different kinds of snacks there are. Tally them with a dictionary: each snack name becomes one key. An empty bag (an empty list) has 0 kinds."
+  zh: "佐伊把零食袋倒空，把找到的每一样零食都记下来。编写一个函数 `snack_kinds(snacks)`，它接收零食名字的列表，返回一共有几种不同的零食。用字典来计数：每个零食名字都变成字典里的一个键。空袋子（空列表）里有 0 种零食。"
+starter: |
+  def snack_kinds(snacks):
+      pass
+solution: |
+  def snack_kinds(snacks):
+      counts = {}
+      for snack in snacks:
+          counts[snack] = counts.get(snack, 0) + 1
+      return len(counts)
+tests:
+  - { kind: call, fn: snack_kinds, args: [["chips", "apple", "chips", "candy", "apple"]], expect: 3, visible: true, tags_on_fail: [func.print_not_return] }
+  - { kind: call, fn: snack_kinds, args: [["nuts", "nuts", "nuts"]], expect: 1, visible: true }
+  - { kind: call, fn: snack_kinds, args: [[]], expect: 0 }
+  - { kind: call, fn: snack_kinds, args: [["kiwi"]], expect: 1 }
+  - { kind: call, fn: snack_kinds, args: [["grapes", "pretzels", "cookies", "popcorn"]], expect: 4 }
+  - { kind: call, fn: snack_kinds, args: [["candy", "candy", "chips", "candy", "chips", "candy"]], expect: 2 }
+hints:
+  - { en: "If you write each snack's name in a dictionary only once, how many keys do you end up with?", zh: "如果每种零食的名字在字典里只写一次，最后字典里会有几个键？" }
+  - { en: "Make an empty dictionary. Walk through the list and add 1 to each snack's count. At the end, count the keys.", zh: "先建一个空字典。把列表从头走到尾，给每样零食的次数加 1。最后数一数有几个键。" }
+  - { en: "A new snack is not in the dictionary yet, so read its count with get and a default of 0. len works on a dictionary too: it tells you how many keys it has.", zh: "新出现的零食还不在字典里，所以读它的次数时，用 get 并给默认值 0。len 也能用在字典上：它告诉你字典里有几个键。" }
+explain:
+  en: "Every snack name becomes one key, and the same key can't be in a dictionary twice. So the number of keys is the number of different kinds, no matter how many times each snack shows up. The counts also tell you how many of each kind there are, and the next problems use them. For an empty list the loop never runs, the dictionary stays empty, and you get 0."
+  zh: "每个零食名字变成一个键，而同一个键在字典里不会出现两次。所以不管每样零食出现了多少次，键的个数就是零食的种类数。字典里的次数还告诉你每种零食有几个，后面的题会用到它们。如果是空列表，循环一次也不运行，字典还是空的，结果就是 0。"

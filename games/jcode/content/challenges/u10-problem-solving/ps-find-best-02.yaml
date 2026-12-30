@@ -1,0 +1,37 @@
+# Problem (find the best): position of the highest score; first on a tie; -1 when empty; negatives.
+id: ps-find-best-02
+kp: ps.find_best
+also: [list.iterate, list.create_index, cond.if, func.return]
+type: write_function
+difficulty: 3
+title: { en: Best Round, zh: 最好的一局 }
+story:
+  en: "Omar played some rounds of his favorite game. Write `best_round(scores)` that gives back the position (index) of his highest score. If the highest score shows up more than once, give back the first position. If there are no scores, give back -1. Watch out: some scores can be below zero."
+  zh: "小欧玩了几局他最喜欢的游戏。编写 `best_round(scores)`，返回他最高分所在的位置（索引）。如果最高分出现了不止一次，就返回第一个位置。如果一个分数都没有，就返回 -1。注意：有的分数可能比零还小。"
+starter: |
+  def best_round(scores):
+      pass
+solution: |
+  def best_round(scores):
+      if len(scores) == 0:
+          return -1
+      best = 0
+      for i in range(1, len(scores)):
+          if scores[i] > scores[best]:
+              best = i
+      return best
+tests:
+  - { kind: call, fn: best_round, args: [[3, 9, 4]], expect: 1, visible: true }
+  - { kind: call, fn: best_round, args: [[7, 2, 7]], expect: 0, visible: true, tags_on_fail: [cond.boundary] }
+  - { kind: call, fn: best_round, args: [[]], expect: -1 }
+  - { kind: call, fn: best_round, args: [[-5, -2, -9]], expect: 1, tags_on_fail: [ps.best_starts_at_zero] }
+  - { kind: call, fn: best_round, args: [[1, 2, 3, 8]], expect: 3 }
+  - { kind: call, fn: best_round, args: [[4]], expect: 0 }
+  - { kind: call, fn: best_round, args: [[2, 5, 5]], expect: 1, tags_on_fail: [cond.boundary] }
+hints:
+  - { en: "This time you need the position, not the score. What should you remember while you walk through the list?", zh: "这次要的是位置，不是分数。沿着列表往后看的时候，你应该记住什么？" }
+  - { en: "Remember the index of the best score so far. Start with index 0, then check every later index and switch when its score is bigger.", zh: "记住目前最高分的索引。先从索引 0 开始，再检查后面的每个索引，遇到分数更大的就换过去。" }
+  - { en: "Don't start the best score at 0: if every score is below zero, nothing would beat it. Start from the first real score, and handle the empty list before the loop.", zh: "不要把最高分一开始设成 0：如果每个分数都比零小，就没有谁能超过它。要从第一个真正的分数开始，并且在循环之前先处理空列表。" }
+explain:
+  en: "Remember where the best score is, not only how big it is. Begin with the first score as the best, and move to a new position only when a score is strictly bigger. That way the first of several equal top scores stays the answer. Edge case: starting at 0 instead of a real score breaks when all the scores are negative, and an empty list needs its own answer, -1."
+  zh: "要记住最高分在哪里，而不只是它有多大。先把第一个分数当作最好的，只有遇到真正更大的分数，才换到新的位置。这样几个并列最高分里，第一个会一直是答案。边界情况：如果从 0 开始而不是从真正的分数开始，分数全是负数时就会出错；空列表也要有它自己的答案 -1。"

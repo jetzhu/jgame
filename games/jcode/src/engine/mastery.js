@@ -212,7 +212,9 @@ export function engineContext(content) {
   for (const u of content.units) {
     for (const k of u.kps) {
       const types = k.challenges.map((id) => content.challenges[id]?.type);
-      kps[k.id] = { hasWrite: types.length ? types.some((t) => WRITE_TYPES.includes(t)) : true, hasContent: types.length > 0, khanUnit: k.khan?.unit ?? null };
+      // A problem is earned by solving it: the Khan unit setting (a seed) presumes only skill-map skills known.
+      const khanUnit = u.track === 'problems' ? null : (k.khan?.unit ?? null);
+      kps[k.id] = { hasWrite: types.length ? types.some((t) => WRITE_TYPES.includes(t)) : true, hasContent: types.length > 0, khanUnit };
     }
   }
   return { kps, misconceptions: content.misconceptions };

@@ -1,0 +1,34 @@
+# Problem (search): the missing number in 1..n (n = len + 1); the missing one can be the biggest.
+id: ps-search-04
+kp: ps.search
+also: [list.iterate, list.builtins, loop.range_args, func.return]
+type: write_function
+difficulty: 4
+title: { en: The Missing Bib, zh: 缺了的号码布 }
+story:
+  en: "Kai's race gave out bibs numbered 1, 2, 3 and so on. Every runner but one has shown up. Write `missing_bib(bibs)` that gives back the number on the missing bib. The bibs in the list are in any order. Exactly one number is missing, so the biggest bib number is one more than the length of the list. The missing bib can be any of them, even the biggest one."
+  zh: "小凯的跑步比赛发了号码布，号码是 1、2、3……这样排下去的。除了一个人，其他选手都到了。编写 `missing_bib(bibs)`，返回没来的那个人的号码。列表里的号码顺序是乱的。正好少了一个号码，所以最大的号码比列表的长度多 1。少掉的可能是其中任何一个，也可能就是最大的那个。"
+starter: |
+  def missing_bib(bibs):
+      pass
+solution: |
+  def missing_bib(bibs):
+      for n in range(1, len(bibs) + 2):
+          if n not in bibs:
+              return n
+      return -1
+tests:
+  - { kind: call, fn: missing_bib, args: [[4, 2, 1, 5]], expect: 3, visible: true }
+  - { kind: call, fn: missing_bib, args: [[3, 1]], expect: 2, visible: true }
+  - { kind: call, fn: missing_bib, args: [[1, 2, 3, 4]], expect: 5, tags_on_fail: [loop.range_end] }
+  - { kind: call, fn: missing_bib, args: [[]], expect: 1, tags_on_fail: [loop.range_end] }
+  - { kind: call, fn: missing_bib, args: [[2]], expect: 1 }
+  - { kind: call, fn: missing_bib, args: [[6, 5, 4, 3, 2]], expect: 1 }
+  - { kind: call, fn: missing_bib, args: [[7, 1, 3, 5, 2, 4]], expect: 6 }
+hints:
+  - { en: "If the list holds 4 bibs, which numbers should there be in all?", zh: "如果列表里有 4 个号码，一共应该有哪些号码？" }
+  - { en: "Count a number up from 1 to the biggest bib, and check each one: is it in the list? The first one that isn't is your answer.", zh: "让一个数从 1 数到最大的号码，每个都查一查：它在列表里吗？第一个不在的就是答案。" }
+  - { en: "The biggest bib is len(bibs) + 1. range stops one before its end, so make sure your range really reaches that number.", zh: "最大的号码是 len(bibs) + 1。range 会在结束数字的前一个停下，所以要确保你的 range 真的能数到这个数。" }
+explain:
+  en: "First work out which bibs there should be: 1 up to the length of the list plus one. Then check each of those numbers. The first one that is not in the list is the missing bib. (Another way: add up all the numbers from 1 to the biggest bib, then take away the sum of the list.) Edge case: the missing bib can be the biggest one, and the list can even be empty, so your check has to go all the way up to the length plus one."
+  zh: "先想清楚应该有哪些号码：从 1 到“列表长度加 1”。然后把这些号码一个个查一遍，第一个不在列表里的就是缺了的号码。（还有一种办法：把 1 到最大号码全部加起来，再减去列表里号码的和。）边界情况：缺的可能正好是最大的号码，列表甚至可能是空的，所以一定要一直查到“长度加 1”。"

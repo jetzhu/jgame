@@ -1,0 +1,37 @@
+# Problem (edge cases): the middle item (odd length) or two middle items (even length) as a list; [] when empty.
+id: ps-edge-cases-02
+kp: ps.edge_cases
+also: [list.create_index, ops.intdiv_mod, cond.else_elif, func.return]
+type: write_function
+difficulty: 3
+title: { en: Middle of the Line, zh: 队伍正中间 }
+story:
+  en: "For the class photo, the kids stand in a line, and the kids in the middle get to hold the sign. Write `middle(kids)` that gives back the middle of the list as a new list. If the line has an odd number of kids, give back a list with the one middle kid. If it has an even number, give back a list with the two middle kids. An empty line has no middle, so give back []."
+  zh: "拍班级合照时，同学们站成一排，站在中间的同学可以举牌子。编写 `middle(kids)`，用一个新列表返回队伍的中间部分。如果人数是奇数，就返回只有中间那一个同学的列表。如果人数是偶数，就返回有中间两个同学的列表。空队伍没有中间，就返回 []。"
+starter: |
+  def middle(kids):
+      pass
+solution: |
+  def middle(kids):
+      n = len(kids)
+      if n == 0:
+          return []
+      half = n // 2
+      if n % 2 == 1:
+          return [kids[half]]
+      return [kids[half - 1], kids[half]]
+tests:
+  - { kind: call, fn: middle, args: [["Ava", "Leo", "Mia"]], expect: ["Leo"], visible: true }
+  - { kind: call, fn: middle, args: [["Sam", "Zoe", "Kai", "Lin"]], expect: ["Zoe", "Kai"], visible: true, tags_on_fail: [list.index_from_zero] }
+  - { kind: call, fn: middle, args: [[]], expect: [] }
+  - { kind: call, fn: middle, args: [["Omar"]], expect: ["Omar"] }
+  - { kind: call, fn: middle, args: [["Mia", "Leo"]], expect: ["Mia", "Leo"], tags_on_fail: [list.index_from_zero] }
+  - { kind: call, fn: middle, args: [["Ava", "Kai", "Zoe", "Sam", "Lin", "Omar"]], expect: ["Zoe", "Sam"], tags_on_fail: [list.index_from_zero] }
+  - { kind: call, fn: middle, args: [["Leo", "Mia", "Sam", "Ava", "Kai"]], expect: ["Sam"] }
+hints:
+  - { en: "Try a few lengths. With 3 kids, which index is the middle? With 4 kids, which two indexes?", zh: "试几个长度看看。3 个人时，中间是哪个索引？4 个人时，是哪两个索引？" }
+  - { en: "len(kids) // 2 is the middle index for an odd length. For an even length, the two middle kids are at that index and the one just before it.", zh: "人数是奇数时，len(kids) // 2 就是中间的索引。人数是偶数时，中间两个同学就在这个索引和它前面一个索引上。" }
+  - { en: "Use % 2 to tell odd from even, and check for the empty line first.", zh: "用 % 2 来分辨奇数和偶数，并且先检查队伍是不是空的。" }
+explain:
+  en: "Find the middle using the length: half of it, rounded down with //. An odd length has one middle kid at that index. An even length has two: the one at that index and the one just before it. Edge case: an empty line has no middle at all, so check for it before you use any index."
+  zh: "用长度来找中间：长度的一半，用 // 去掉余数。奇数长度只有一个中间的同学，就在这个索引上。偶数长度有两个：这个索引上的和它前面一个。边界情况：空队伍根本没有中间，所以在用任何索引之前，先检查它。"

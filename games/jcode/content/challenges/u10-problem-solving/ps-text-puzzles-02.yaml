@@ -1,0 +1,44 @@
+# Problem (word puzzles, Medium): a password needs length 8+, a digit and a capital letter.
+id: ps-text-puzzles-02
+kp: ps.text_puzzles
+also: [str.iterate, str.methods, str.index_len, bool.logic, func.return]
+type: write_function
+difficulty: 3
+title: { en: Strong Password, zh: 安全的密码 }
+story:
+  en: "Omar is making a sign-up page for his game club. Write a function `is_strong(password)` that returns True if the password follows all three rules, and False if it breaks any of them. Rule 1: it has at least 8 characters. Rule 2: it has at least one digit (0 to 9). Rule 3: it has at least one capital letter (A to Z). An empty password is not strong."
+  zh: "小欧在给他的游戏俱乐部做一个注册页面。编写一个函数 `is_strong(password)`：如果密码三条规则全都符合，就返回 True；只要有一条不符合，就返回 False。规则 1：至少有 8 个字符。规则 2：至少有一个数字（0 到 9）。规则 3：至少有一个大写字母（A 到 Z）。空的密码不算安全。"
+starter:
+  en: |
+    def is_strong(password):
+        # your code here
+        pass
+  zh: |
+    def is_strong(password):
+        # 在这里写代码
+        pass
+solution: |
+  def is_strong(password):
+      has_digit = False
+      has_upper = False
+      for ch in password:
+          if ch.isdigit():
+              has_digit = True
+          if ch.isupper():
+              has_upper = True
+      return len(password) >= 8 and has_digit and has_upper
+tests:
+  - { kind: call, fn: is_strong, args: ["Tiger2024"], expect: true, visible: true, tags_on_fail: [func.print_not_return] }
+  - { kind: call, fn: is_strong, args: ["tiger2024"], expect: false, visible: true }
+  - { kind: call, fn: is_strong, args: ["Abcdefg1"], expect: true, tags_on_fail: [cond.boundary] }
+  - { kind: call, fn: is_strong, args: ["Abc1"], expect: false }
+  - { kind: call, fn: is_strong, args: ["SUPERSTAR"], expect: false }
+  - { kind: call, fn: is_strong, args: ["12345678"], expect: false }
+  - { kind: call, fn: is_strong, args: [""], expect: false }
+hints:
+  - { en: "There are three rules. Which one can you check right away, and which ones make you look at every character?", zh: "一共有三条规则。哪一条马上就能检查？哪几条需要把每个字符都看一遍？" }
+  - { en: "Make two True/False variables that start as False. Walk through the password and switch one to True when you see a digit, and the other when you see a capital letter.", zh: "准备两个一开始是 False 的布尔值变量。把密码从头走到尾，看到数字就把一个变成 True，看到大写字母就把另一个变成 True。" }
+  - { en: "At least 8 means exactly 8 is fine too: use >= and not >. Join all three checks with and.", zh: "“至少 8 个”说明正好 8 个也可以：要用 >=，不要用 >。最后用 and 把三个检查连起来。" }
+explain:
+  en: "One rule is about the whole password (its length) and two are about single characters (a digit, a capital letter). For those, start with a flag set to False and flip it to True as soon as you find one. You can only be sure the answer is False after looking at every character. Watch the boundary: a password with exactly 8 characters is long enough."
+  zh: "有一条规则看的是整个密码（它的长度），另外两条看的是单个字符（数字和大写字母）。对这两条，先准备一个是 False 的标记，一找到就把它变成 True。只有把每个字符都看完了，才能确定答案是 False。注意边界：正好 8 个字符的密码已经够长了。"

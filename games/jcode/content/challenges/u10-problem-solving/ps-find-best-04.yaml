@@ -1,0 +1,40 @@
+# Problem (find the best): longest run of wins in a row; update the best on every win so a streak at the end counts.
+id: ps-find-best-04
+kp: ps.find_best
+also: [list.iterate, cond.if, loop.accumulator, func.return]
+type: write_function
+difficulty: 4
+title: { en: Winning Streak, zh: 连胜纪录 }
+story:
+  en: "Sam's basketball team writes down every game in order: \"W\" for a win and \"L\" for a loss. Write `longest_streak(results)` that gives back the most wins they had in a row. If they never won, give back 0."
+  zh: "小山的篮球队按顺序记下了每一场比赛：赢了写 \"W\"，输了写 \"L\"。编写 `longest_streak(results)`，返回他们最多连续赢了几场。如果他们一场都没赢过，就返回 0。"
+starter: |
+  def longest_streak(results):
+      pass
+solution: |
+  def longest_streak(results):
+      best = 0
+      run = 0
+      for r in results:
+          if r == "W":
+              run = run + 1
+              if run > best:
+                  best = run
+          else:
+              run = 0
+      return best
+tests:
+  - { kind: call, fn: longest_streak, args: [["W", "W", "L", "W", "W", "W", "L"]], expect: 3, visible: true }
+  - { kind: call, fn: longest_streak, args: [["L", "W", "L", "W"]], expect: 1, visible: true }
+  - { kind: call, fn: longest_streak, args: [[]], expect: 0 }
+  - { kind: call, fn: longest_streak, args: [["L", "L"]], expect: 0 }
+  - { kind: call, fn: longest_streak, args: [["W", "L", "W", "W", "W"]], expect: 3 }
+  - { kind: call, fn: longest_streak, args: [["W", "W", "W", "W"]], expect: 4 }
+  - { kind: call, fn: longest_streak, args: [["W", "W", "L", "W"]], expect: 2 }
+hints:
+  - { en: "As you read the games one by one, which two numbers do you need to keep track of?", zh: "一场一场往后看的时候，你需要记住哪两个数？" }
+  - { en: "Keep the current run of wins and the best run so far. A win adds 1 to the current run. A loss sets it back to 0.", zh: "记住现在连赢了几场，还有目前最好的连胜纪录。赢一场，现在的连胜加 1；输一场，就回到 0。" }
+  - { en: "Check for a new best right after each win, not only when a loss comes. Otherwise a streak at the very end is never counted.", zh: "每赢一场就马上看看是不是破了纪录，不要等到输了才看。不然最后那一段连胜就永远算不上。" }
+explain:
+  en: "Two numbers do the work: the run you are in right now, and the best run you have seen. Each win grows the current run, and each loss ends it, so it starts again from 0. Whenever the current run beats the best, the best gets updated. Edge case: if the longest streak is at the very end, no loss comes after it, so check for a new best on every win."
+  zh: "两个数就够了：现在正在进行的连胜，和见过的最好纪录。每赢一场，现在的连胜就变长；每输一场，连胜就断了，又从 0 开始。只要现在的连胜超过了纪录，就更新纪录。边界情况：如果最长的连胜在最后面，后面就没有输的比赛了，所以每赢一场都要检查是不是新纪录。"

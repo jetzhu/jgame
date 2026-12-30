@@ -1,4 +1,5 @@
-// Home (greeting, "up next" from the recommender, skill map) and a skill (KP) page listing its challenges.
+// Home (today: greeting, warm-up, "up next", reviews, a tile per section), the skill map pieces the Learn page and
+// the parent pages share, and a skill (KP) page listing its challenges.
 import { useState } from 'preact/hooks';
 import { t, pick } from './i18n.js';
 import { useContent } from './content.js';
@@ -23,9 +24,19 @@ export function KhanLink({ khan }) {
   );
 }
 
-/** The next challenge and why, from the shared recommender. */
-export function nextFor(data, progress, after = null) {
-  return recommend({ content: data, states: progress.states, c: progress.c, history: progress.history, after });
+/** The next challenge and why, from the shared recommender. track: 'learn' (the skill path) or 'problems'. */
+export function nextFor(data, progress, after = null, track = 'learn') {
+  return recommend({ content: data, states: progress.states, c: progress.c, history: progress.history, after, track });
+}
+
+/** Units on the skill map: the learn track, with practice. */
+export const learnUnits = (data) => data.units.filter((u) => u.track !== 'problems');
+
+/** The unit the learner is working in: the next recommended challenge's, else the first not yet mastered. */
+export function currentUnit(data, progress) {
+  const rec = nextFor(data, progress);
+  if (rec) return data.kps.get(rec.kp)?.unit;
+  return learnUnits(data).find((u) => u.kps.some((k) => k.challenges.length)) || null;
 }
 
 /** Why this challenge is next, in words. */
@@ -36,7 +47,7 @@ export function reasonText(rec, data) {
 }
 
 /** One dot per challenge: solved first try, solved, tried, or not yet. */
-function Dots({ ids, data, progress }) {
+export function Dots({ ids, data, progress }) {
   return (
     <span class="dots">
       {ids.map((id) => {
@@ -48,12 +59,13 @@ function Dots({ ids, data, progress }) {
   );
 }
 
-const practicedKps = (u) => u.kps.filter((k) => k.challenges.length).map((k) => k.id);
+export const practicedKps = (u) => u.kps.filter((k) => k.challenges.length).map((k) => k.id);
 
 export function Home({ checks }) {
   const data = useContent();
   const progress = useProgress();
   const session = useSession();
+  const kidOrGuest = !session.user || session.user.role === 'learner';
   return (
     <>
       {session.user?.role === 'learner' ? (
@@ -77,25 +89,67 @@ export function Home({ checks }) {
         <p class="bad">{t('content.error')}</p>
       ) : (
         <>
-          {(!session.user || session.user.role === 'learner') && <WarmupOffer progress={progress} />}
+          {kidOrGuest && <WarmupOffer progress={progress} />}
           <Continue data={data} progress={progress} />
-          {(!session.user || session.user.role === 'learner') && <Reviews data={data} progress={progress} />}
+          {kidOrGuest && <Reviews data={data} progress={progress} />}
+          <SectionTiles data={data} progress={progress} />
           {!session.user && !session.offline && session.loaded && <p class="muted guest-note">{t('home.guestNote')}</p>}
-          <SkillMap data={data} progress={progress} />
         </>
       )}
-      <section class="card">
-        <h2>{t('play.title')}</h2>
-        <p>{t('home.try.play')}</p>
-        <a class="button" href="#/play">
-          {t('home.openPlayground')} →
-        </a>
-      </section>
-      <details class="card">
+      <details class="card syscheck">
         <summary>{t('check.title')}</summary>
         {checks}
       </details>
     </>
+  );
+}
+
+/** One tile per section, each with where the learner is in it. */
+function SectionTiles({ data, progress }) {
+  const units = learnUnits(data).filter((u) => u.kps.some((k) => k.challenges.length));
+  const all = units.flatMap(practicedKps);
+  const unit = currentUnit(data, progress);
+  const unitPct = unit ? masteryPercent(practicedKps(unit), progress.states) : 0;
+  const solvedProblems = data.problems.filter((id) => progress.c[id]?.solved).length;
+  const rec = data.problems.length ? nextFor(data, progress, null, 'problems') : null;
+  const prob = rec && data.challenges[rec.id];
+  return (
+    <section class="section-tiles" aria-label={t('nav.sections')}>
+      <a class="section-tile" href={unit ? `#/learn/${unit.id}` : '#/learn'} data-section="learn">
+        <span class="st-icon" aria-hidden="true">🗺️</span>
+        <b>{t('nav.learn')}</b>
+        <span class="st-line">{t('tile.learn', { pct: masteryPercent(all, progress.states) })}</span>
+        {unit && (
+          <span class="st-sub">
+            {pick(unit.title)} <Meter pct={unitPct} />
+          </span>
+        )}
+      </a>
+      <a class="section-tile" href="#/problems" data-section="problems">
+        <span class="st-icon" aria-hidden="true">🧩</span>
+        <b>{t('nav.problems')}</b>
+        <span class="st-line">{t('tile.problems', { solved: solvedProblems, total: data.problems.length })}</span>
+        {prob && (
+          <span class="st-sub">
+            {t('tile.tryProblem')} <i>{pick(prob.title)}</i>
+          </span>
+        )}
+      </a>
+      <a class="section-tile" href="#/play" data-section="play">
+        <span class="st-icon" aria-hidden="true">🧪</span>
+        <b>{t('nav.play')}</b>
+        <span class="st-line">{t('tile.play')}</span>
+      </a>
+    </section>
+  );
+}
+
+/** A thin progress bar (decorative: the number is always written next to it). */
+export function Meter({ pct }) {
+  return (
+    <span class="meter" aria-hidden="true">
+      <span style={{ width: `${Math.max(0, Math.min(100, pct))}%` }} />
+    </span>
   );
 }
 
@@ -197,10 +251,40 @@ function Reviews({ data, progress }) {
   );
 }
 
-/** The map of units and skills with levels. `readOnly` (a parent viewing a child) links nowhere. */
+/** One unit's skills with levels. `readOnly` (a parent viewing a child) links nowhere. */
+export function UnitCard({ u, data, progress, readOnly = false, due = new Set() }) {
+  return (
+    <div class="unit card" data-unit={u.id}>
+      <h3>
+        {pick(u.title)} <span class="mastery">{t('map.mastery', { pct: masteryPercent(practicedKps(u), progress.states) })}</span>
+      </h3>
+      {u.about && <p class="muted">{pick(u.about)}</p>}
+      <KhanLink khan={u.khan} />
+      <ul class="kps">
+        {u.kps.map((k) =>
+          k.challenges.length ? (
+            <li class="kp" data-kp={k.id}>
+              {readOnly ? <span class="kp-title">{pick(k.title)}</span> : <a href={`#/kp/${k.id}`} class="kp-title">{pick(k.title)}</a>}
+              <LevelBadge level={levelOf(progress, k.id)} />
+              {due.has(k.id) && <span class="due-mark" title={t('review.dueMark')}>🔁</span>}
+              {readOnly ? <Bar p={progress.states[k.id]?.p} /> : <Dots ids={k.challenges} data={data} progress={progress} />}
+            </li>
+          ) : (
+            <li class="kp soon">
+              <span class="kp-title">{pick(k.title)}</span>
+              <span class="muted">{t('map.soon')}</span>
+            </li>
+          ),
+        )}
+      </ul>
+    </div>
+  );
+}
+
+/** The whole map of units and skills with levels (parents see this on a child's page). */
 export function SkillMap({ data, progress, readOnly = false, title = null }) {
-  const practiced = data.units.filter((u) => u.kps.some((k) => k.challenges.length));
-  const later = data.units.filter((u) => !u.kps.some((k) => k.challenges.length));
+  const practiced = learnUnits(data).filter((u) => u.kps.some((k) => k.challenges.length));
+  const later = learnUnits(data).filter((u) => !u.kps.some((k) => k.challenges.length));
   const all = practiced.flatMap(practicedKps);
   const due = new Set(reviewsDue(progress.states).map((r) => r.kp));
   return (
@@ -214,30 +298,7 @@ export function SkillMap({ data, progress, readOnly = false, title = null }) {
         ))}
       </p>
       {practiced.map((u) => (
-        <div class="unit card">
-          <h3>
-            {pick(u.title)} <span class="mastery">{t('map.mastery', { pct: masteryPercent(practicedKps(u), progress.states) })}</span>
-          </h3>
-          {u.about && <p class="muted">{pick(u.about)}</p>}
-          <KhanLink khan={u.khan} />
-          <ul class="kps">
-            {u.kps.map((k) =>
-              k.challenges.length ? (
-                <li class="kp" data-kp={k.id}>
-                  {readOnly ? <span class="kp-title">{pick(k.title)}</span> : <a href={`#/kp/${k.id}`} class="kp-title">{pick(k.title)}</a>}
-                  <LevelBadge level={levelOf(progress, k.id)} />
-                  {due.has(k.id) && <span class="due-mark" title={t('review.dueMark')}>🔁</span>}
-                  {readOnly ? <Bar p={progress.states[k.id]?.p} /> : <Dots ids={k.challenges} data={data} progress={progress} />}
-                </li>
-              ) : (
-                <li class="kp soon">
-                  <span class="kp-title">{pick(k.title)}</span>
-                  <span class="muted">{t('map.soon')}</span>
-                </li>
-              ),
-            )}
-          </ul>
-        </div>
+        <UnitCard u={u} data={data} progress={progress} readOnly={readOnly} due={due} />
       ))}
       {later.length > 0 && (
         <div class="unit card later">
@@ -271,7 +332,7 @@ export function KpPage({ id }) {
   return (
     <>
       <p class="crumbs">
-        <a href="#/">{t('nav.home')}</a> › {pick(kp.unit.title)}
+        <a href="#/learn">{t('nav.learn')}</a> › <a href={`#/learn/${kp.unit.id}`}>{pick(kp.unit.title)}</a>
       </p>
       <div class="ch-head">
         <h2 class="page-title">{pick(kp.title)}</h2>

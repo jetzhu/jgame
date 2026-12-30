@@ -1,0 +1,41 @@
+# Problem (fix the bug): count divisors; the while condition stops one too early and skips n itself.
+id: ps-number-puzzles-03
+kp: ps.number_puzzles
+also: [func.return, loop.while, ops.intdiv_mod, cond.if]
+type: fix_bug
+difficulty: 3
+title: { en: Fair Cookie Sharing, zh: 公平分饼干 }
+story:
+  en: "Omar has n cookies. He wants to share all of them so every kid gets the same number, with none left over. `count_factors(n)` should give back how many different group sizes work, from 1 kid up to n kids. n is 1 or bigger. But the answers come out one too small. Find the bug and fix it!"
+  zh: "小欧有 n 块饼干。他想把饼干全部分完，每个小朋友分得一样多，一块也不剩。`count_factors(n)` 应该返回有几种人数可以这样分，从 1 个人到 n 个人都算。n 大于或等于 1。可是它算出来的答案总是少 1。找到错误，把它修好！"
+starter: |
+  def count_factors(n):
+      count = 0
+      kids = 1
+      while kids < n:
+          if n % kids == 0:
+              count = count + 1
+          kids = kids + 1
+      return count
+solution: |
+  def count_factors(n):
+      count = 0
+      kids = 1
+      while kids <= n:
+          if n % kids == 0:
+              count = count + 1
+          kids = kids + 1
+      return count
+tests:
+  - { kind: call, fn: count_factors, args: [12], expect: 6, visible: true, tags_on_fail: [cond.boundary] }
+  - { kind: call, fn: count_factors, args: [7], expect: 2, visible: true, tags_on_fail: [cond.boundary] }
+  - { kind: call, fn: count_factors, args: [1], expect: 1, tags_on_fail: [cond.boundary] }
+  - { kind: call, fn: count_factors, args: [36], expect: 9 }
+  - { kind: call, fn: count_factors, args: [2], expect: 2, tags_on_fail: [cond.boundary] }
+hints:
+  - { en: "List the group sizes for 12 by hand: 1, 2, 3, 4, 6, 12. Which one does the code never try?", zh: "先在纸上列出 12 块饼干能分的人数：1、2、3、4、6、12。代码从来没试过哪一个？" }
+  - { en: "Giving all n cookies to n kids (one each) always works. The loop has to reach kids equal to n.", zh: "把 n 块饼干分给 n 个人，每人一块，这样总是可以的。所以循环必须走到 kids 等于 n 的时候。" }
+  - { en: "Look at the while line. Change the comparison so it also lets kids be exactly n.", zh: "看看 while 那一行。改一改比较符号，让 kids 正好等于 n 时也能进入循环。" }
+explain:
+  en: "A group size works when n % kids is 0, so you try every size from 1 to n and count the ones that work. The bug was the stop rule: < n quits right before n itself, and n always works. When a loop should include its last number, use <= in a while, or one past it in range. The smallest case, 1 cookie, has exactly one way: 1 kid."
+  zh: "当 n % kids 等于 0 时，这个人数就可以分，所以要把 1 到 n 的每个人数都试一遍，数出可以的有几个。错误出在停下来的规则上：< n 在走到 n 之前就停了，而 n 个人总是可以分的。如果循环要包括最后那个数，while 里要用 <=，range 里要多写 1。最小的情况是 1 块饼干，只有一种分法：分给 1 个人。"

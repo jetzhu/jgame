@@ -1,0 +1,35 @@
+# Problem (search): a kid-sized "two sum": try each pair once, return the first pair's positions or [].
+id: ps-search-02
+kp: ps.search
+also: [list.iterate, loop.nested, func.return]
+type: write_function
+difficulty: 3
+title: { en: Two Snacks, zh: 两样零食 }
+story:
+  en: "Leo has exactly money coins. He wants two different snacks that cost exactly that much together. Write `pick_two(prices, money)` that gives back the positions of the two snacks as a list [i, j], with i smaller than j. Try the first snack with every snack after it, then the second snack with every snack after it, and so on. Give back the first pair that works. If no pair works, give back an empty list []."
+  zh: "小乐正好有 money 个金币，想买两样不同的零食，加起来正好把钱花完。编写 `pick_two(prices, money)`，用列表 [i, j] 返回这两样零食的位置，i 要比 j 小。先拿第一样零食和它后面的每一样配对试试，再拿第二样和它后面的每一样试试，依此类推，返回第一对成功的。如果没有哪一对行得通，就返回空列表 []。"
+starter: |
+  def pick_two(prices, money):
+      pass
+solution: |
+  def pick_two(prices, money):
+      for i in range(len(prices)):
+          for j in range(i + 1, len(prices)):
+              if prices[i] + prices[j] == money:
+                  return [i, j]
+      return []
+tests:
+  - { kind: call, fn: pick_two, args: [[4, 9, 6, 1], 7], expect: [2, 3], visible: true }
+  - { kind: call, fn: pick_two, args: [[3, 3, 8], 20], expect: [], visible: true }
+  - { kind: call, fn: pick_two, args: [[2, 5, 8, 5], 10], expect: [0, 2] }
+  - { kind: call, fn: pick_two, args: [[5, 1], 10], expect: [] }
+  - { kind: call, fn: pick_two, args: [[5, 5], 10], expect: [0, 1] }
+  - { kind: call, fn: pick_two, args: [[], 4], expect: [] }
+  - { kind: call, fn: pick_two, args: [[1, 2, 3, 4], 7], expect: [2, 3], tags_on_fail: [func.return_in_loop] }
+hints:
+  - { en: "How can you try every pair of two different snacks, without using the same snack twice?", zh: "怎样才能试遍每一对不同的零食，又不会把同一样零食用两次？" }
+  - { en: "Use one loop for the first snack's position i. Inside it, use a second loop for j that starts right after i.", zh: "用一个循环找第一样零食的位置 i。在它里面再用一个循环找 j，j 从 i 的下一个位置开始。" }
+  - { en: "Start the inner loop at i + 1, so j is never the same snack as i. Give back [] only after both loops end.", zh: "里面的循环从 i + 1 开始，这样 j 就不会和 i 是同一样零食。等两个循环都结束了，才返回 []。" }
+explain:
+  en: "Try the pairs in order: each snack with every snack after it. The first pair whose prices add up to money is the answer, so return it right away. Starting the second position just after the first means you never pick the same snack twice, and you never check a pair two times. Edge case: two snacks with the same price are still two different snacks, but one snack on its own can't make a pair."
+  zh: "按顺序试每一对：每样零食都和它后面的每一样配一配。第一对价钱加起来正好等于 money 的就是答案，马上返回。第二个位置从第一个位置的下一个开始，就不会把同一样零食选两次，也不会把同一对检查两遍。边界情况：两样价钱一样的零食仍然是两样不同的零食，可是只有一样零食是凑不成一对的。"

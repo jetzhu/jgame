@@ -7,16 +7,28 @@ through *Not started → Attempted → Familiar → Proficient → Mastered*, an
 important gap at the right difficulty. Coaching gives hints rather than answers, and an optional AI tutor (Claude by
 default, or any other cloud or local model) can help as well. English and 简体中文.
 
-**Status: Khan units 1–7, reviews and weekly summaries (milestone M6).** 278 challenges in 70 skills, in English and
-简体中文, in course order: first programs, variables and types (telling `5` from `"5"`), operators and f-strings,
+**Status: Khan units 1–7, reviews, weekly summaries and a Problems section.** 278 challenges in 70 skills, in English
+and 简体中文, in course order: first programs, variables and types (telling `5` from `"5"`), operators and f-strings,
 decisions, loops and random numbers, functions, strings in depth, lists, dictionaries, and classes and objects. That
-covers every practice unit of Khan's course (its unit 8 is teacher resources). Tuples, sets and problem solving are on
-the map as "coming later".
+covers every practice unit of Khan's course (its unit 8 is teacher resources). Tuples and sets are on the map as
+"coming later". Plus 44 LeetCode-style problems in 11 problem-solving topics.
+
+The site has four sections, as tabs under the header (`src/client/nav.jsx`; a new section is one entry there plus a
+route): **Home** (what to do today: the warm-up, *up next*, reviews due, a tile per section), **Learn** (the skill map,
+one unit at a time, with the units listed down the side), **Problems** and **Playground**.
+
+- **Problems.** Bigger tasks that mix the skills a kid has, each practicing a way of solving problems (number puzzles,
+  counting, patterns, simulations, word puzzles, two pointers, searching, finding the best, edge cases, tallying with
+  a dictionary, recursion), Easy / Medium / Hard. The list has search, filters (difficulty, topic, status, "only ones
+  I'm ready for": the skills it uses are Familiar or better) and *pick one for me* (the recommender, on its own track).
+  A problem shows the statement and examples on the left (with tabs for hints, the Coach and, once solved, *how to
+  think about it*) and the code on the right. *Run examples* tries the visible tests and coaches without counting as
+  an attempt; *Submit* runs the hidden tests too. Solving one counts for its topic and for the skills it uses.
 
 There are seven kinds of challenge: predict the output, type detective, fix the bug, write a function, write a
 program, **put the lines in order** (Parsons: click or drag code blocks, then indent them; some include a wrong extra
 line) and **fill in the blanks**. Each gives step-by-step hints. When an answer is wrong, a rule-based coach names the
-likely misunderstanding (125 mistake tags).
+likely misunderstanding (112 mistake tags).
 
 - **Warm-up quests (placement).** About 10 minutes of short questions, mostly read-only, that walk the course in order
   and binary-search each unit, so a kid who already knows the basics starts at the right place. "Not learned yet" is a
@@ -67,7 +79,8 @@ src/worker/harness.py  THE grader: run code, run tests (strict types), static AS
 src/worker/core.js     Pyodide session + message protocol; used by the browser worker AND Node tests
 src/worker/py-worker.js  browser module worker: loads self-hosted Pyodide, wires core.js
 src/client/runner.js   page side: time limit (excludes typing time), Stop, input(), restart fallback
-src/client/            Preact UI: main.jsx (routes), home.jsx (skill map), challenge.jsx, views.jsx (playground),
+src/client/            Preact UI: main.jsx (routes), nav.jsx (section tabs), home.jsx (home, skill map pieces),
+                       learn.jsx (Learn), problems.jsx (problem list and page), challenge.jsx, views.jsx (playground),
                        account.jsx (sign-in, invites, family, parent view), session.js (API + who is signed in),
                        editor.jsx (CodeMirror 6), console.jsx, py.js, content.js, progress.js (server for a signed-in
                        child, browser for guests), i18n.js + locales/{en,zh}.json

@@ -1,0 +1,41 @@
+# Problem (fix the bug): monster fight; "while health >= 0" keeps hitting a monster that is already at 0.
+id: ps-simulation-03
+kp: ps.simulation
+also: [func.return, loop.while, cond.if, bool.compare]
+type: fix_bug
+difficulty: 3
+title: { en: Monster Battle, zh: 打怪兽 }
+story:
+  en: "In Kai's game, a monster has `health` points. Each hit takes `damage` points away. If the monster is still alive after a hit (`health` above 0), it heals `heal` points. The monster is beaten when its `health` is 0 or less. `hits_to_win(health, damage, heal)` should give back how many hits it takes. `damage` is always bigger than `heal`. But sometimes the answer is one hit too many. Find the bug and fix it!"
+  zh: "在小凯的游戏里，怪兽有 `health` 点生命值。每打一下，生命值减少 `damage` 点。如果打完以后怪兽还活着（生命值大于 0），它会恢复 `heal` 点。生命值变成 0 或更少时，怪兽就被打败了。`hits_to_win(health, damage, heal)` 应该返回要打几下。`damage` 总是比 `heal` 大。可是有时候答案会多出一下。找到错误，把它修好！"
+starter: |
+  def hits_to_win(health, damage, heal):
+      hits = 0
+      while health >= 0:
+          health = health - damage
+          hits = hits + 1
+          if health > 0:
+              health = health + heal
+      return hits
+solution: |
+  def hits_to_win(health, damage, heal):
+      hits = 0
+      while health > 0:
+          health = health - damage
+          hits = hits + 1
+          if health > 0:
+              health = health + heal
+      return hits
+tests:
+  - { kind: call, fn: hits_to_win, args: [10, 3, 1], expect: 5, visible: true }
+  - { kind: call, fn: hits_to_win, args: [10, 4, 1], expect: 3, visible: true, tags_on_fail: [cond.boundary] }
+  - { kind: call, fn: hits_to_win, args: [5, 10, 2], expect: 1 }
+  - { kind: call, fn: hits_to_win, args: [8, 4, 0], expect: 2, tags_on_fail: [cond.boundary] }
+  - { kind: call, fn: hits_to_win, args: [20, 6, 2], expect: 5 }
+hints:
+  - { en: "Follow 10, 4, 1 on paper: 10, then 6 (heals to 7), then 3 (heals to 4), then 0. Should the fight go on now?", zh: "在纸上跟着 10、4、1 走一遍：10，然后 6（恢复到 7），然后 3（恢复到 4），然后 0。这时候还要继续打吗？" }
+  - { en: "The loop should only go around while the monster is still alive. Is a monster with 0 health alive?", zh: "循环应该只在怪兽还活着的时候继续。生命值是 0 的怪兽还活着吗？" }
+  - { en: "Look at the while line. The comparison lets one more round happen when health is exactly 0.", zh: "看看 while 那一行。那个比较符号让生命值正好是 0 的时候还多打了一轮。" }
+explain:
+  en: "The loop's question should say when the fight goes on, and that is only while the monster is alive: health above 0. With >= 0, a monster sitting at exactly 0 gets hit one extra time. That bug hides whenever the last hit pushes health below 0, so you only see it when a hit lands exactly on 0."
+  zh: "循环的条件应该说清楚什么时候继续打，那就是怪兽还活着的时候：生命值大于 0。写成 >= 0 的话，生命值正好是 0 的怪兽还会多挨一下。如果最后一下把生命值打到 0 以下，这个错误就看不出来，只有正好打到 0 时才会露馅。"

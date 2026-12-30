@@ -1,0 +1,37 @@
+# Problem (patterns, Easy): a staircase that grows by one # each row.
+id: ps-patterns-01
+kp: ps.patterns
+also: [loop.nested, loop.for_range, loop.range_args, io.input]
+type: write_program
+difficulty: 2
+title: { en: Block Staircase, zh: 积木台阶 }
+story:
+  en: "Kai is building stairs out of blocks for his game. Read a whole number n with int(input()). Print n rows: row 1 has one #, row 2 has two #, and so on, so the last row has n of them. Put no spaces between the # signs. n is always at least 1, and you don't need any prompt text in input()."
+  zh: "小凯要在游戏里用积木搭台阶。用 int(input()) 读入一个整数 n。打印 n 行：第 1 行有 1 个 #，第 2 行有 2 个 #，以此类推，最后一行有 n 个 #。# 和 # 之间不要有空格。n 至少是 1，input() 里不用写提示文字。"
+starter:
+  en: |
+    n = int(input())
+    # print the n rows of the staircase here
+  zh: |
+    n = int(input())
+    # 在这里打印台阶的 n 行
+solution: |
+  n = int(input())
+  for row in range(1, n + 1):
+      line = ""
+      for step in range(row):
+          line = line + "#"
+      print(line)
+tests:
+  - { kind: stdout, stdin: "3\n", expect_stdout: "#\n##\n###\n", visible: true }
+  - { kind: stdout, stdin: "5\n", expect_stdout: "#\n##\n###\n####\n#####\n", visible: true }
+  - { kind: stdout, stdin: "1\n", expect_stdout: "#\n", tags_on_fail: [loop.range_end] }
+  - { kind: stdout, stdin: "2\n", expect_stdout: "#\n##\n" }
+  - { kind: stdout, stdin: "7\n", expect_stdout: "#\n##\n###\n####\n#####\n######\n#######\n" }
+hints:
+  - { en: "How many # are in row 3? How many are in row n?", zh: "第 3 行有几个 #？第 n 行有几个？" }
+  - { en: "Use an outer loop that counts the rows from 1 to n. Inside it, an inner loop adds one # for each step of that row. Then print the row.", zh: "用一个外层循环从 1 数到 n，表示第几行。在它里面，用内层循环给这一行每次加一个 #，然后把这一行打印出来。" }
+  - { en: "Careful with range: to count from 1 up to n, the stop number has to be n + 1.", zh: "小心 range：想从 1 数到 n，结束的数字要写成 n + 1。" }
+explain:
+  en: "Every row is the same job with a different size: row number r needs r signs. The outer loop walks through the rows, and the inner loop builds one row. Check the smallest size too: with n = 1 you still print one row with one #."
+  zh: "每一行做的都是同一件事，只是大小不一样：第 r 行要 r 个 #。外层循环一行一行地走，内层循环负责搭好一行。别忘了最小的情况：n 是 1 时，也要打印一行，里面有一个 #。"

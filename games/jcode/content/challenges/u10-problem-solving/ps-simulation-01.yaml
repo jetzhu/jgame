@@ -1,0 +1,41 @@
+# Problem: add the same amount each week until the goal is reached; count the weeks.
+id: ps-simulation-01
+kp: ps.simulation
+also: [func.return, loop.while, bool.compare]
+type: write_function
+difficulty: 2
+title: { en: Skateboard Savings, zh: 攒钱买滑板 }
+story:
+  en: "Ava wants a skateboard that costs `goal` dollars. She already has `start` dollars, and every week she saves `add` more. Write `weeks_to_goal(start, add, goal)` that gives back how many weeks it takes until she has `goal` dollars or more. `add` is always 1 or bigger. If she already has enough, give back 0."
+  zh: "小艾想买一块滑板，价格是 `goal` 元。她已经有 `start` 元，以后每周再存 `add` 元。编写函数 `weeks_to_goal(start, add, goal)`，返回要过几周，她的钱才会达到或超过 `goal` 元。`add` 总是大于或等于 1。如果她的钱已经够了，就返回 0。"
+starter:
+  en: |
+    def weeks_to_goal(start, add, goal):
+        # your code here
+        pass
+  zh: |
+    def weeks_to_goal(start, add, goal):
+        # 在这里写代码
+        pass
+solution: |
+  def weeks_to_goal(start, add, goal):
+      money = start
+      weeks = 0
+      while money < goal:
+          money = money + add
+          weeks = weeks + 1
+      return weeks
+tests:
+  - { kind: call, fn: weeks_to_goal, args: [10, 5, 30], expect: 4, visible: true, tags_on_fail: [func.print_not_return, cond.boundary] }
+  - { kind: call, fn: weeks_to_goal, args: [0, 3, 10], expect: 4, visible: true }
+  - { kind: call, fn: weeks_to_goal, args: [50, 5, 20], expect: 0 }
+  - { kind: call, fn: weeks_to_goal, args: [20, 5, 20], expect: 0, tags_on_fail: [cond.boundary] }
+  - { kind: call, fn: weeks_to_goal, args: [0, 5, 5], expect: 1, tags_on_fail: [cond.boundary] }
+  - { kind: call, fn: weeks_to_goal, args: [0, 10, 100], expect: 10 }
+hints:
+  - { en: "What two things change each week? What tells you to stop?", zh: "每过一周，有哪两样东西会变？什么时候该停下来？" }
+  - { en: "Keep track of her money and the number of weeks. While the money is less than the goal, add one week's savings and count one week.", zh: "记住她有多少钱，以及过了几周。只要钱还少于 goal，就加上一周存的钱，再多数一周。" }
+  - { en: "Reaching the goal exactly is enough, so the loop should only keep going while money < goal.", zh: "正好等于 goal 就已经够了，所以循环只在 money < goal 时继续。" }
+explain:
+  en: "A simulation copies what happens in real life, one step at a time. Here each step is one week: the money goes up and the week count goes up together. The while question is asked before every week, so if she starts with enough, the loop never runs and the answer is 0. Having exactly the goal counts as enough, which is why the test is < and not <=."
+  zh: "模拟就是一步一步地照着真实发生的事情来做。这里的每一步是一周：钱变多，周数也跟着加 1。while 在每一周开始前都会问一次条件，所以如果她一开始钱就够了，循环一次也不跑，答案就是 0。钱正好等于 goal 也算够了，所以条件用 <，而不是 <=。"

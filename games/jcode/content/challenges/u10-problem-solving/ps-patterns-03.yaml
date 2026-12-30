@@ -1,0 +1,35 @@
+# Problem (patterns, Medium, fix the bug): number triangle; the inner range stops one too early.
+id: ps-patterns-03
+kp: ps.patterns
+also: [loop.nested, loop.range_args, basics.print, io.input]
+type: fix_bug
+difficulty: 3
+title: { en: Number Triangle, zh: 数字三角形 }
+story:
+  en: "Leo's program should read a whole number n (at least 1) and print a number triangle with n rows. Row 1 is just 1, row 2 is 1 2, row 3 is 1 2 3, and so on, with one space between the numbers. Spaces at the end of a line don't matter. But the triangle comes out wrong! Find the bug and fix it."
+  zh: "小乐的程序要读入一个整数 n（至少是 1），打印一个 n 行的数字三角形。第 1 行只有 1，第 2 行是 1 2，第 3 行是 1 2 3，以此类推，数字之间有一个空格。行末的空格不算数。可是打印出来的三角形不对！找到错误，把它改好。"
+starter: |
+  n = int(input())
+  for row in range(1, n + 1):
+      for num in range(1, row):
+          print(num, end=" ")
+      print()
+solution: |
+  n = int(input())
+  for row in range(1, n + 1):
+      for num in range(1, row + 1):
+          print(num, end=" ")
+      print()
+tests:
+  - { kind: stdout, stdin: "3\n", expect_stdout: "1\n1 2\n1 2 3\n", visible: true, tags_on_fail: [loop.range_end] }
+  - { kind: stdout, stdin: "4\n", expect_stdout: "1\n1 2\n1 2 3\n1 2 3 4\n", visible: true, tags_on_fail: [loop.range_end] }
+  - { kind: stdout, stdin: "1\n", expect_stdout: "1\n", tags_on_fail: [loop.range_end] }
+  - { kind: stdout, stdin: "2\n", expect_stdout: "1\n1 2\n" }
+  - { kind: stdout, stdin: "10\n", expect_stdout: "1\n1 2\n1 2 3\n1 2 3 4\n1 2 3 4 5\n1 2 3 4 5 6\n1 2 3 4 5 6 7\n1 2 3 4 5 6 7 8\n1 2 3 4 5 6 7 8 9\n1 2 3 4 5 6 7 8 9 10\n" }
+hints:
+  - { en: "Run it with 3. How many numbers does each row print? How many should it print?", zh: "输入 3 运行一下。每一行打印了几个数字？应该打印几个？" }
+  - { en: "Every row is missing its last number, and row 1 comes out empty.", zh: "每一行都少了最后一个数字，第 1 行干脆是空的。" }
+  - { en: "Look at the stop number of the inner range. range stops just before it.", zh: "看看内层 range 的结束数字。range 会在它前面一个就停下。" }
+explain:
+  en: "Row r should count from 1 up to r, so the inner loop's stop depends on the outer loop's number. range(1, r) stops one early, which is why every row lost its last number. Always test the first row: with n = 1 the answer is a single 1, not an empty line."
+  zh: "第 r 行要从 1 数到 r，所以内层循环在哪里停，要看外层循环走到了第几行。range(1, r) 早停了一步，所以每一行都丢了最后一个数字。一定要试试第一行：n 是 1 时，答案是一个 1，而不是一个空行。"

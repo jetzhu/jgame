@@ -32,10 +32,11 @@ export function predictSuccess(state, ch, P = PARAMS) {
  * @param opts     {now, after: the challenge just finished}
  * @returns {id, kp, reason, tag?} or null when everything is done
  */
-export function recommend({ content, states = {}, c = {}, history = [], now = Date.now(), after = null }, P = PARAMS) {
+export function recommend({ content, states = {}, c = {}, history = [], now = Date.now(), after = null, track = 'learn' }, P = PARAMS) {
   const kps = [];
   const kpById = new Map();
   for (const u of content.units) {
+    if ((u.track || 'learn') !== track) continue; // the skill path and the Problems page each recommend their own
     for (const k of u.kps) {
       if (!k.challenges.length) continue;
       kps.push(k);

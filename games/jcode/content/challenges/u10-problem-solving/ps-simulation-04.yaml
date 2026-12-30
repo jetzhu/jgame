@@ -1,0 +1,43 @@
+# Problem: snail in a well; check for escape after climbing, before slipping at night.
+id: ps-simulation-04
+kp: ps.simulation
+also: [func.return, loop.while, cond.if]
+type: write_function
+difficulty: 4
+title: { en: Snail in a Well, zh: 井里的蜗牛 }
+story:
+  en: "A snail is at the bottom of a well that is `well` meters deep. Every day it climbs `up` meters. Every night it slips back `down` meters. As soon as it reaches the top (`well` meters or more) during the day, it is out and does not slip again. Write `snail_days(well, up, down)` that gives back the day it gets out. `well` and `up` are 1 or bigger, and `up` is bigger than `down`. If it can get out on the first day, give back 1."
+  zh: "一只蜗牛在一口深 `well` 米的井底。它每天白天往上爬 `up` 米，每天晚上又往下滑 `down` 米。只要它在白天爬到井口（达到或超过 `well` 米），就出去了，不会再往下滑。编写函数 `snail_days(well, up, down)`，返回它在第几天爬出井。`well` 和 `up` 都大于或等于 1，而且 `up` 比 `down` 大。如果第一天就能爬出去，就返回 1。"
+starter:
+  en: |
+    def snail_days(well, up, down):
+        # your code here
+        pass
+  zh: |
+    def snail_days(well, up, down):
+        # 在这里写代码
+        pass
+solution: |
+  def snail_days(well, up, down):
+      height = 0
+      day = 0
+      while True:
+          day = day + 1
+          height = height + up
+          if height >= well:
+              return day
+          height = height - down
+tests:
+  - { kind: call, fn: snail_days, args: [10, 3, 2], expect: 8, visible: true, tags_on_fail: [func.print_not_return, cond.boundary] }
+  - { kind: call, fn: snail_days, args: [6, 2, 1], expect: 5, visible: true, tags_on_fail: [loop.while_checks_top] }
+  - { kind: call, fn: snail_days, args: [5, 5, 1], expect: 1, tags_on_fail: [cond.boundary] }
+  - { kind: call, fn: snail_days, args: [3, 10, 9], expect: 1 }
+  - { kind: call, fn: snail_days, args: [20, 5, 4], expect: 16, tags_on_fail: [loop.while_checks_top] }
+  - { kind: call, fn: snail_days, args: [12, 4, 1], expect: 4 }
+hints:
+  - { en: "Follow 10, 3, 2 on paper, day by day. On which day does it climb to 10? Why is the answer not 10?", zh: "在纸上一天一天地跟着 10、3、2 走一遍。它在第几天爬到 10 米？为什么答案不是 10？" }
+  - { en: "Each day has two parts: climb, then slip. Between them, check whether the snail has reached the top. If it has, that day is the answer.", zh: "每一天分两步：先往上爬，再往下滑。在这两步中间检查蜗牛有没有到井口。如果到了，这一天就是答案。" }
+  - { en: "Put the check right after the climb and before the slip. You can return the day from inside the loop as soon as height >= well.", zh: "把检查放在“爬”之后、“滑”之前。只要 height >= well，就可以在循环里直接返回这一天。" }
+explain:
+  en: "The trick is the order of things inside one day: climb, check, and only then slip. If you slip before you check, or check only at the top of the loop, the snail falls back from the top and you count extra days. That is why 10, 3, 2 takes 8 days, not 10: on day 8 it climbs from 7 to 10 and is out. Reaching exactly the top counts, so use >= for the check."
+  zh: "关键在于一天里事情的顺序：先爬，再检查，然后才滑下去。如果先滑再检查，或者只在循环开头检查，蜗牛就会从井口又滑回去，你就会多数好几天。所以 10、3、2 要 8 天，而不是 10 天：第 8 天它从 7 米爬到 10 米，就出去了。正好爬到井口也算，所以检查时要用 >=。"

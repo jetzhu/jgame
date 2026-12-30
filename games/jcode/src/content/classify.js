@@ -38,6 +38,10 @@ export function tagsForError(err) {
       if (/Maybe you meant '=='|cannot assign to (comparison|expression)/.test(m))
         return ['bool.assign_vs_equal'];
       return [];
+    case 'RecursionError':
+      return ['ps.no_stop_rule'];
+    case 'ZeroDivisionError':
+      return ['ps.divide_by_empty'];
     default:
       return [];
   }

@@ -1,0 +1,45 @@
+# Problem (two pointers, Medium): build a word by taking letters from both ends; the middle letter goes last.
+id: ps-two-pointers-03
+kp: ps.two_pointers
+also: [str.index_len, loop.while, loop.accumulator, cond.if, func.return]
+type: write_function
+difficulty: 3
+title: { en: Outside In, zh: 从外往里 }
+story:
+  en: "Ava has a fun way to mix up a word. Take the first letter, then the last letter, then the second letter, then the second-to-last letter, and keep going until you reach the middle. Write a function `outside_in(word)` that returns the mixed-up word. If the word has an odd number of letters, the middle letter goes at the very end. An empty word gives back empty text."
+  zh: "小艾有一个打乱单词的好玩办法：先拿第一个字母，再拿最后一个字母，然后拿第二个字母，再拿倒数第二个字母，就这样一直拿到中间。编写一个函数 `outside_in(word)`，返回打乱后的单词。如果单词的字母个数是单数，中间那个字母放在最后面。空的单词返回空的文字。"
+starter:
+  en: |
+    def outside_in(word):
+        # your code here
+        pass
+  zh: |
+    def outside_in(word):
+        # 在这里写代码
+        pass
+solution: |
+  def outside_in(word):
+      left = 0
+      right = len(word) - 1
+      result = ""
+      while left < right:
+          result = result + word[left] + word[right]
+          left = left + 1
+          right = right - 1
+      if left == right:
+          result = result + word[left]
+      return result
+tests:
+  - { kind: call, fn: outside_in, args: ["abcdef"], expect: "afbecd", visible: true, tags_on_fail: [func.print_not_return] }
+  - { kind: call, fn: outside_in, args: ["pizza"], expect: "paizz", visible: true }
+  - { kind: call, fn: outside_in, args: [""], expect: "" }
+  - { kind: call, fn: outside_in, args: ["x"], expect: "x" }
+  - { kind: call, fn: outside_in, args: ["hi"], expect: "hi" }
+  - { kind: call, fn: outside_in, args: ["robot"], expect: "rtoob" }
+hints:
+  - { en: "Each round you take two letters. Where are they in the word, and where are the next two?", zh: "每一轮你拿两个字母。它们在单词的什么位置？下一轮的两个又在哪里？" }
+  - { en: "Keep left at the start and right at the end. Each round, add word[left] and then word[right] to the result, then move both toward the middle.", zh: "让 left 从开头出发，right 从结尾出发。每一轮先把 word[left]、再把 word[right] 加到结果里，然后让两个都往中间走一步。" }
+  - { en: "When the loop ends on an odd word, left and right point at the same middle letter. Add it once, not twice.", zh: "单数个字母的单词，循环结束时 left 和 right 会指着同一个中间字母。把它加一次就好，不要加两次。" }
+explain:
+  en: "The new word is built from pairs taken from the two ends, which is exactly what two pointers give you. Each round adds the left letter, then the right letter, and both pointers step inward. When they meet on the same spot, that is the middle letter of an odd word, so add it once. An empty word skips everything and gives back empty text."
+  zh: "新单词是由从两头拿来的一对对字母拼成的，这正好就是双指针能做的事。每一轮先加左边的字母，再加右边的字母，然后两个指针都往里走一步。当它们停在同一个位置时，那就是单数个字母的单词正中间的字母，只加一次。空的单词什么都不做，直接返回空的文字。"

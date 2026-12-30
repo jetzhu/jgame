@@ -1,0 +1,33 @@
+# Problem (Medium): power by repeated multiplying, with recursion (stop rule: exp 0 gives 1).
+id: ps-recursion-intro-02
+kp: ps.recursion_intro
+also: [func.compose, func.params, func.return, cond.if]
+type: write_function
+difficulty: 3
+title: { en: Magic Beans, zh: 魔豆 }
+story:
+  en: "Kai plants 1 magic bean. Every night, each bean splits into `base` beans. Write a function `power(base, exp)` that gives back how many beans there are after `exp` nights: `base` multiplied by itself `exp` times (`power(5, 3)` is 5 × 5 × 5). Use recursion and don't use `**`: the beans after `exp` nights are `base` times the beans after `exp` - 1 nights. The stop rule: after 0 nights there is still just 1 bean. `exp` is never negative."
+  zh: "小凯种下 1 颗魔豆。每天晚上，每颗豆子都会变成 `base` 颗。编写一个函数 `power(base, exp)`，返回 `exp` 个晚上之后有多少颗豆子，也就是 `exp` 个 `base` 相乘（`power(5, 3)` 就是 5 × 5 × 5）。请用递归来做，不要用 `**`：`exp` 个晚上之后的豆子数，等于 `base` 乘以 `exp` - 1 个晚上之后的豆子数。停止规则：过了 0 个晚上，还是只有 1 颗豆子。`exp` 不会是负数。"
+starter: |
+  def power(base, exp):
+      pass
+solution: |
+  def power(base, exp):
+      if exp == 0:
+          return 1
+      return base * power(base, exp - 1)
+tests:
+  - { kind: call, fn: power, args: [2, 5], expect: 32, visible: true, tags_on_fail: [loop.accumulator_start] }
+  - { kind: call, fn: power, args: [3, 4], expect: 81, visible: true }
+  - { kind: call, fn: power, args: [7, 0], expect: 1, tags_on_fail: [loop.accumulator_start] }
+  - { kind: call, fn: power, args: [5, 1], expect: 5 }
+  - { kind: call, fn: power, args: [10, 6], expect: 1000000 }
+  - { kind: call, fn: power, args: [1, 50], expect: 1 }
+  - { kind: call, fn: power, args: [0, 3], expect: 0 }
+hints:
+  - { en: "If you already knew how many beans there were after 4 nights, how would you get the number after 5 nights?", zh: "如果你已经知道 4 个晚上之后有多少颗豆子，怎么算出 5 个晚上之后有多少颗？" }
+  - { en: "Stop rule first: when exp is 0, give back 1. Otherwise multiply base by what power gives back for one night fewer.", zh: "先写停止规则：exp 是 0 时，返回 1。否则用 base 乘以 power 对少一个晚上返回的结果。" }
+  - { en: "Be careful what the stop rule gives back. Anything times 0 is 0, so the smallest case must give 1, not 0.", zh: "小心停止规则返回什么。任何数乘以 0 都是 0，所以最小的情况要返回 1，不能返回 0。" }
+explain:
+  en: "Each night multiplies the beans by base one more time, so power(base, exp) is just base times power(base, exp - 1). Every call makes exp one smaller until it reaches 0, where the stop rule answers 1. Then the answers travel back up the chain, and each call multiplies by base once. The stop rule must give 1, not 0: anything times 0 is 0, so a 0 there would turn every answer into 0."
+  zh: "每过一个晚上，豆子就多乘一次 base，所以 power(base, exp) 就是 base 乘以 power(base, exp - 1)。每次调用都让 exp 小 1，直到它变成 0，这时停止规则回答 1。然后答案沿着这串调用一路传回来，每次调用都乘一次 base。停止规则必须返回 1，不能是 0：任何数乘以 0 都是 0，那里写 0 的话，每个答案都会变成 0。"

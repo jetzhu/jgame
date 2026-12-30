@@ -1,0 +1,40 @@
+# Problem (Medium): tally the votes, then find the biggest count (ties: first in the list).
+id: ps-tally-02
+kp: ps.tally
+also: [dict.iterate_count, dict.methods, list.iterate, cond.if]
+type: write_function
+difficulty: 3
+title: { en: Field Trip Vote, zh: 春游投票 }
+story:
+  en: "The class votes on where to go for the field trip. Write a function `top_vote(votes)` that takes the list of votes and gives back the place with the most votes. If two or more places tie for the most votes, give back the one that shows up first in the list. If nobody voted (the list is empty), give back '' (an empty string)."
+  zh: "全班投票决定春游去哪里（zoo 是动物园，museum 是博物馆，park 是公园，beach 是海滩）。编写一个函数 `top_vote(votes)`，它接收所有投票组成的列表，返回得票最多的地方。如果有两个或更多地方并列最多，就返回在列表里最先出现的那个。如果没有人投票（列表是空的），就返回 ''（空字符串）。"
+starter: |
+  def top_vote(votes):
+      pass
+solution: |
+  def top_vote(votes):
+      counts = {}
+      for place in votes:
+          counts[place] = counts.get(place, 0) + 1
+      best = ""
+      best_count = 0
+      for place, count in counts.items():
+          if count > best_count:
+              best = place
+              best_count = count
+      return best
+tests:
+  - { kind: call, fn: top_vote, args: [["zoo", "museum", "zoo", "park"]], expect: "zoo", visible: true }
+  - { kind: call, fn: top_vote, args: [["park", "beach", "beach", "park", "beach"]], expect: "beach", visible: true }
+  - { kind: call, fn: top_vote, args: [["museum", "zoo", "zoo", "museum"]], expect: "museum", tags_on_fail: [cond.boundary] }
+  - { kind: call, fn: top_vote, args: [[]], expect: "" }
+  - { kind: call, fn: top_vote, args: [["farm"]], expect: "farm" }
+  - { kind: call, fn: top_vote, args: [["zoo", "park", "farm"]], expect: "zoo", tags_on_fail: [cond.boundary] }
+  - { kind: call, fn: top_vote, args: [["park", "zoo", "zoo", "farm", "zoo", "park"]], expect: "zoo" }
+hints:
+  - { en: "This is two jobs. What do you need to know about every place before you can pick a winner?", zh: "这其实是两件事。在选出第一名之前，你需要先知道每个地方的什么？" }
+  - { en: "First tally the votes for each place in a dictionary. Then walk through the dictionary and remember the best place so far and its count.", zh: "先用字典数出每个地方得了几票。然后把字典走一遍，记住目前为止最好的地方和它的票数。" }
+  - { en: "For a tie, only swap the best place when a count is bigger, not when it is equal. A dictionary keeps its keys in the order they were first added.", zh: "遇到平票时，只有票数更大才换掉目前最好的地方，相等时不换。字典会按照键第一次加进去的顺序保存它们。" }
+explain:
+  en: "Split the job in two: first tally the votes, then find the biggest tally. Keep the best place so far and its count, and swap only when you find a bigger count. A dictionary remembers the order its keys were added, so the first place you meet with the top count is the one that was voted for first. Starting with '' and a count of 0 means an empty list gives back '' without any extra check."
+  zh: "把任务分成两步：先数票，再找出最大的票数。记住目前最好的地方和它的票数，只有遇到更大的票数时才换。字典记得键加进去的先后顺序，所以你第一个遇到的最高票地方，就是最先被投票的那个。一开始让最好的地方是 ''、票数是 0，这样空列表不用另外判断，也会返回 ''。"

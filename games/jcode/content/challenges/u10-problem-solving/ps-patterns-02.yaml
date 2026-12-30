@@ -1,0 +1,41 @@
+# Problem (patterns, Medium): a hollow square: # on the edge, spaces inside.
+id: ps-patterns-02
+kp: ps.patterns
+also: [loop.nested, loop.for_range, cond.if, bool.logic, io.input]
+type: write_program
+difficulty: 3
+title: { en: Picture Frame, zh: 相框 }
+story:
+  en: "Zoe wants an empty picture frame for her pet photos. Read a whole number n (at least 1) with int(input()). Print a square that is n rows tall and n characters wide. Every spot on the edge of the square is a #, and every spot inside is a space. A size of 1 is just a single #."
+  zh: "佐伊想给她的宠物照片做一个空心相框。用 int(input()) 读入一个整数 n（至少是 1）。打印一个 n 行高、n 个字符宽的正方形。正方形边上的每个位置都是 #，里面的每个位置都是空格。大小是 1 的时候，就只有一个 #。"
+starter:
+  en: |
+    n = int(input())
+    # print the n rows of the frame here
+  zh: |
+    n = int(input())
+    # 在这里打印相框的 n 行
+solution: |
+  n = int(input())
+  for row in range(n):
+      line = ""
+      for col in range(n):
+          if row == 0 or row == n - 1 or col == 0 or col == n - 1:
+              line = line + "#"
+          else:
+              line = line + " "
+      print(line)
+tests:
+  - { kind: stdout, stdin: "4\n", expect_stdout: "####\n#  #\n#  #\n####\n", visible: true }
+  - { kind: stdout, stdin: "5\n", expect_stdout: "#####\n#   #\n#   #\n#   #\n#####\n", visible: true }
+  - { kind: stdout, stdin: "1\n", expect_stdout: "#\n" }
+  - { kind: stdout, stdin: "2\n", expect_stdout: "##\n##\n" }
+  - { kind: stdout, stdin: "3\n", expect_stdout: "###\n# #\n###\n" }
+  - { kind: stdout, stdin: "6\n", expect_stdout: "######\n#    #\n#    #\n#    #\n#    #\n######\n" }
+hints:
+  - { en: "Which spots in the square get a #, and which get a space?", zh: "正方形里哪些位置放 #，哪些位置放空格？" }
+  - { en: "Look at each spot by its row and its column. It is on the edge if it is in the first row, the last row, the first column or the last column.", zh: "用行号和列号来看每一个位置。如果它在第一行、最后一行、第一列或最后一列，它就在边上。" }
+  - { en: "With range(n), the first row is 0 and the last row is n - 1. Columns work the same way.", zh: "用 range(n) 的话，第一行是 0，最后一行是 n - 1。列也是一样。" }
+explain:
+  en: "A square is rows of spots, so two loops visit every spot once. For each spot you ask just one question: is it on the edge? The edge is row 0, row n - 1, column 0 or column n - 1, and everything else is a space. Check the tiny sizes: with n = 1 or n = 2 there is no inside at all, so every spot is a #."
+  zh: "正方形就是一行一行的位置，所以两层循环能把每个位置都走一遍。对每个位置只问一个问题：它在边上吗？边就是第 0 行、第 n - 1 行、第 0 列或第 n - 1 列，其他的都是空格。小心特别小的尺寸：n 是 1 或 2 时，里面根本没有空位，所以每个位置都是 #。"

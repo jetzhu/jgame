@@ -1,0 +1,38 @@
+# Problem (edge cases): count the items strictly above the average: two passes; all-equal gives 0; empty gives 0.
+id: ps-edge-cases-03
+kp: ps.edge_cases
+also: [list.iterate, list.builtins, loop.accumulator, cond.if]
+type: write_function
+difficulty: 3
+title: { en: Above Average, zh: 比平均多 }
+story:
+  en: "Lin counts how many steps she walks every day. Write `above_average(steps)` that gives back how many days had more steps than the average day. A day that is exactly equal to the average doesn't count. If the list is empty, give back 0."
+  zh: "小林每天都数一数自己走了多少步。编写 `above_average(steps)`，返回有几天走的步数比平均每天的步数多。正好等于平均数的那一天不算。如果列表是空的，就返回 0。"
+starter: |
+  def above_average(steps):
+      pass
+solution: |
+  def above_average(steps):
+      if len(steps) == 0:
+          return 0
+      average = sum(steps) / len(steps)
+      count = 0
+      for s in steps:
+          if s > average:
+              count = count + 1
+      return count
+tests:
+  - { kind: call, fn: above_average, args: [[2000, 5000, 8000]], expect: 1, visible: true, tags_on_fail: [cond.boundary] }
+  - { kind: call, fn: above_average, args: [[1000, 1000, 4000]], expect: 1, visible: true }
+  - { kind: call, fn: above_average, args: [[]], expect: 0 }
+  - { kind: call, fn: above_average, args: [[700, 700, 700]], expect: 0, tags_on_fail: [cond.boundary] }
+  - { kind: call, fn: above_average, args: [[5000]], expect: 0 }
+  - { kind: call, fn: above_average, args: [[0, 0, 0, 9000]], expect: 1 }
+  - { kind: call, fn: above_average, args: [[100, 200, 300, 400]], expect: 2 }
+hints:
+  - { en: "You need the average before you can compare with it. Can you count while you are still adding up?", zh: "得先知道平均数，才能拿来比较。还在加总的时候，你能一边数吗？" }
+  - { en: "First work out the average with sum and len. Then walk through the list again and count the days above it.", zh: "先用 sum 和 len 算出平均数。然后再从头看一遍列表，数一数有几天比它多。" }
+  - { en: "Use > so a day equal to the average is not counted, and handle the empty list before you divide.", zh: "用 >，这样正好等于平均数的那天就不会算进去；还要在做除法之前处理空列表。" }
+explain:
+  en: "This takes two passes: one to find the average, and a second to compare each day with it. You can't count during the first pass, because you don't know the average yet. Edge case: if every day is the same, no day is above the average, so the answer is 0. An empty list must be handled before you divide by its length."
+  zh: "这道题要看两遍：第一遍算出平均数，第二遍拿每一天和它比。第一遍的时候还不能数，因为那时还不知道平均数是多少。边界情况：如果每天的步数都一样，就没有哪天比平均多，答案是 0。空列表要在用它的长度做除法之前就处理好。"

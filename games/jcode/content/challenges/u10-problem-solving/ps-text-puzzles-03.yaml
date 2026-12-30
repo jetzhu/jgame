@@ -1,0 +1,46 @@
+# Problem (word puzzles, Medium, fix the bug): upper()/lower() give back new text that must be saved.
+id: ps-text-puzzles-03
+kp: ps.text_puzzles
+also: [str.methods, str.index_len, ops.intdiv_mod, func.return]
+type: fix_bug
+difficulty: 3
+title: { en: Wavy Words, zh: 波浪字 }
+story:
+  en: "Sam's function `wave(word)` should make a word look wavy. The letters at places 0, 2, 4 and so on become capital letters, and the letters at places 1, 3, 5 and so on become small letters. The word has only English letters, and an empty word gives back empty text. But wave gives back the word without changing it! Find the bug and fix it."
+  zh: "小山的函数 `wave(word)` 要把一个单词变成“波浪字”：第 0、2、4……个位置上的字母变成大写，第 1、3、5……个位置上的字母变成小写。单词里只有英文字母，空的单词返回空的文字。可是 wave 返回的单词一点都没变！找到错误，把它改好。"
+starter: |
+  def wave(word):
+      result = ""
+      for i in range(len(word)):
+          letter = word[i]
+          if i % 2 == 0:
+              letter.upper()
+          else:
+              letter.lower()
+          result = result + letter
+      return result
+solution: |
+  def wave(word):
+      result = ""
+      for i in range(len(word)):
+          letter = word[i]
+          if i % 2 == 0:
+              letter = letter.upper()
+          else:
+              letter = letter.lower()
+          result = result + letter
+      return result
+tests:
+  - { kind: call, fn: wave, args: ["hello"], expect: "HeLlO", visible: true, tags_on_fail: [str.method_not_saved] }
+  - { kind: call, fn: wave, args: ["PIZZA"], expect: "PiZzA", visible: true, tags_on_fail: [str.method_not_saved] }
+  - { kind: call, fn: wave, args: [""], expect: "" }
+  - { kind: call, fn: wave, args: ["a"], expect: "A", tags_on_fail: [str.method_not_saved] }
+  - { kind: call, fn: wave, args: ["Robot"], expect: "RoBoT", tags_on_fail: [str.method_not_saved] }
+  - { kind: call, fn: wave, args: ["abcdef"], expect: "AbCdEf", tags_on_fail: [str.method_not_saved] }
+hints:
+  - { en: "Add print(letter) just after the if and else. Is letter ever a capital letter?", zh: "在 if 和 else 后面加一行 print(letter)。letter 有没有变成过大写字母？" }
+  - { en: "upper() and lower() don't change the letter. They give back a new letter, and here nobody keeps it.", zh: "upper() 和 lower() 不会改变原来的字母。它们会返回一个新的字母，可这里没有人把它接住。" }
+  - { en: "In both branches, save the new letter back into letter.", zh: "在两个分支里，都把新的字母存回 letter。" }
+explain:
+  en: "Text in Python can never be changed in place. upper() and lower() make new text, so you have to catch it with letter = letter.upper(). The remainder i % 2 tells you if a place is even or odd. For an empty word the loop runs zero times, and the empty result is already the right answer."
+  zh: "Python 里的文字是不能直接改的。upper() 和 lower() 会做出新的文字，所以要用 letter = letter.upper() 把它接住。余数 i % 2 能告诉你一个位置是双数还是单数。如果单词是空的，循环一圈都不转，空的结果本来就是正确答案。"

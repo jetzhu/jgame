@@ -19,6 +19,13 @@ import { usePuzzle, HelperFiles } from './puzzles.jsx';
 
 const READ_TYPES = ['predict', 'type_detective'];
 
+/** Text where `backticks` mark code (a name or a call in a problem statement). */
+export function Prose({ text }) {
+  return String(text ?? '')
+    .split(/`([^`]+)`/)
+    .map((part, i) => (i % 2 ? <code>{part}</code> : part));
+}
+
 // ------------------------------------------------------------------------------------------ shared pieces
 
 function Stars({ n }) {
@@ -119,7 +126,11 @@ function Solved({ ch, explain, data, events, children }) {
     <section class="solved" aria-live="polite">
       <h3>{t('ch.solved')}</h3>
       {children}
-      {explain && <p class="explain">{pick(explain)}</p>}
+      {explain && (
+        <p class="explain">
+          <Prose text={pick(explain)} />
+        </p>
+      )}
       <LevelChanges events={events} data={data} />
       {rec && <p class="why next-why">{t('ch.nextIs', { why: reasonText(rec, data) })}</p>}
       <div class="row">
@@ -288,10 +299,10 @@ function ReadChallenge({ ch, data, placement }) {
 /** "3\n4\n" → "3 ⏎ 4": what the learner would type, line by line. */
 const showLines = (s) => (s ? s.replace(/\n$/, '').split('\n').join('  ⏎  ') : '—');
 
-function TestRow({ r, test, n }) {
+function TestRow({ r, test, n, examples = false }) {
   const status = r.passed ? 'pass' : r.not_run ? 'skip' : 'fail';
   const mark = { pass: '✓', fail: '✗', skip: '–' }[status];
-  const label = test.visible ? t('test.visible', { n }) : t('test.hidden', { n });
+  const label = examples ? t('prob.example', { n }) : test.visible ? t('test.visible', { n }) : t('test.hidden', { n });
   let detail = null;
   if (r.timeout) detail = <div class="why">{t('test.timeout', { seconds: TIME_LIMIT_S })}</div>;
   else if (r.not_run) detail = <div class="why">{t('test.notRun')}</div>;
@@ -352,7 +363,7 @@ function Results({ res, tests }) {
       {res.compile_error ? null : (
         <ol class="tests">
           {res.results.map((r) => (
-            <TestRow r={r} test={tests[r.i]} n={r.i + 1} />
+            <TestRow r={r} test={tests[r.i]} n={r.i + 1} examples={res.examplesOnly} />
           ))}
         </ol>
       )}
@@ -360,7 +371,13 @@ function Results({ res, tests }) {
   );
 }
 
-function CodeChallenge({ ch, data, placement }) {
+/**
+ * A code challenge or puzzle. layout 'stack' (challenges, warm-up) or 'problem' (the Problems page: the statement on
+ * the left via describe(parts), the code on the right; Run tries the examples only and is not an attempt, Submit runs
+ * every test). solvedPanel({total, events}) replaces the result once a problem is solved.
+ */
+export function CodeChallenge({ ch, data, placement, layout = 'stack', describe = null, solvedPanel = null }) {
+  const isProblem = layout === 'problem';
   const locale = getLocale();
   const starter = forLocale(ch.starter, locale) ?? '';
   const files = forLocale(ch.files, locale);
@@ -370,6 +387,7 @@ function CodeChallenge({ ch, data, placement }) {
   const [busy, setBusy] = useState(false);
   const [showTypes, setShowTypes] = useState(false);
   const [results, setResults] = useState(null);
+  const [resultTests, setResultTests] = useState(null); // the tests `results` is about (the examples, or all)
   const [tags, setTags] = useState([]);
   const [hintsUsed, setHintsUsed] = useState(0);
   const [coachUsed, setCoachUsed] = useState(0); // Coach replies count like hints for mastery
@@ -398,12 +416,29 @@ function CodeChallenge({ ch, data, placement }) {
     setResults(null);
     await runProgram(code, con, setError, showTypes, files);
   });
-  runRef.current = run;
+  // Problems: try the examples (the visible tests) without it counting as an attempt.
+  const examples = useMemo(() => tests.filter((x) => x.visible), [tests]);
+  const runExamples = guard(async () => {
+    con.clear();
+    setError(null);
+    setTags([]);
+    const res = await runner.test(code, examples, { files });
+    setResultTests(examples);
+    setResults({ ...res, examplesOnly: true });
+    const firstError = res.compile_error || res.results.find((r) => r.error && r.error.line)?.error;
+    if (firstError) setError(firstError);
+    if (res.reason || (!res.compile_error && res.total > 0 && res.passed === res.total)) return;
+    // Coach the likely mistake straight away (nothing is recorded: trying the examples is not an attempt).
+    const findings = res.compile_error ? [] : await runner.check(code).catch(() => []);
+    setTags(classify(res, Array.isArray(findings) ? findings : [], { type: ch.type }));
+  });
+  runRef.current = isProblem ? runExamples : run;
   const check = guard(async () => {
     if (placement && checked) return;
     con.clear();
     setError(null);
     const res = await runner.test(code, tests, { files });
+    setResultTests(tests);
     setResults(res);
     const firstError = res.compile_error || res.results.find((r) => r.error && r.error.line)?.error;
     if (firstError) setError(firstError);
@@ -435,6 +470,59 @@ function CodeChallenge({ ch, data, placement }) {
     if (puzzle ? puzzle.changed : code !== starter) con.note(t(puzzle ? 'edit.resetNotePuzzle' : 'edit.resetNote'));
   };
   const locked = placement && checked;
+
+  if (isProblem) {
+    const done = solved && results?.passed === results?.total && !results?.examplesOnly;
+    const examplesPass = results?.examplesOnly && !results.compile_error && results.total > 0 && results.passed === results.total;
+    const parts = {
+      solved: done,
+      hints: <Hints hints={ch.hints} used={hintsUsed} onUse={() => setHintsUsed((n) => n + 1)} />,
+      chat: (
+        <CoachChat
+          ch={ch}
+          context={() => ({
+            code,
+            result: results ? summarizeResults(results, resultTests || tests) : error ? { error } : null,
+            tags,
+            hints_seen: Math.min(hintsUsed, ch.hints.length),
+          })}
+          onReply={() => setCoachUsed((n) => n + 1)}
+        />
+      ),
+      hintsUsed,
+    };
+    return (
+      <div class="problem-split">
+        <div class="problem-left">{describe?.(parts)}</div>
+        <div class="problem-right">
+          <HelperFiles files={files} />
+          <CodeEditor value={code} onChange={setCode} onRun={runExamples} errorLine={error?.line} label={pick(ch.title)} resetKey={resetKey} apiRef={editorApi} />
+          <RunBar busy={busy} onRun={runExamples} runLabel={t('prob.runExamples')} runTitle={t('prob.runExamplesTip')} extra={
+            <>
+              <button class="check" disabled={busy || py.status !== 'ready'} onClick={check} title={t('prob.submitTip')}>✓ {t('prob.submit')}</button>
+              <button disabled={busy} onClick={reset}>
+                ↺ {t('btn.reset')}
+              </button>
+            </>
+          } />
+          <div class="problem-out">
+            {done ? (
+              solvedPanel?.({ total: results.total, events })
+            ) : (
+              <>
+                {examplesPass ? <p class="good examples-pass">✓ {t('prob.examplesPass', { n: results.total })}</p> : <Results res={results} tests={resultTests || tests} />}
+                <Coach tags={tags} misconceptions={data.misconceptions} />
+                <LevelChanges events={events} data={data} />
+              </>
+            )}
+            <SaveWarning error={saveError} />
+            {!results && <Console con={con} busy={busy} tools />}
+            <ErrorPanel error={error} onLine={goToLine} />
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   // Code challenges put the code and what happened side by side on a wide screen (puzzles need the width).
   return (
@@ -522,14 +610,16 @@ export function Challenge({ id }) {
   return (
     <article class="challenge" data-type={ch.type} data-id={ch.id}>
       <p class="crumbs">
-        <a href="#/">{t('nav.home')}</a> › <a href={`#/kp/${kp.id}`}>{pick(kp.title)}</a>
+        <a href="#/learn">{t('nav.learn')}</a> › <a href={`#/learn/${kp.unit.id}`}>{pick(kp.unit.title)}</a> › <a href={`#/kp/${kp.id}`}>{pick(kp.title)}</a>
       </p>
       <div class="ch-head">
         <h2 class="page-title">{pick(ch.title)}</h2>
         <span class="pill type">{t(`type.${ch.type}`)}</span>
         <Stars n={ch.difficulty} />
       </div>
-      <p class="story">{pick(ch.story)}</p>
+      <p class="story">
+        <Prose text={pick(ch.story)} />
+      </p>
       <ChallengeBody key={ch.id} ch={ch} data={data} />
     </article>
   );

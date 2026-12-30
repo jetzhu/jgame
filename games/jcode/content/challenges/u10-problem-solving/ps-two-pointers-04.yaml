@@ -1,0 +1,51 @@
+# Problem (two pointers, Hard): palindrome sentence; pointers hop over spaces and ignore capitals.
+id: ps-two-pointers-04
+kp: ps.two_pointers
+also: [str.index_len, str.methods, loop.while, cond.else_elif, func.return]
+type: write_function
+difficulty: 4
+title: { en: Palindrome Sentences, zh: 回文句子 }
+story:
+  en: "Some whole sentences are palindromes if you skip the spaces and don't care about capital letters, like Taco cat. Write a function `is_palindrome_sentence(text)` that returns True if text reads the same forwards and backwards when you skip every space and treat capital and small letters as the same. Otherwise return False. text has only English letters and spaces. Text with no letters at all (empty, or only spaces) counts as True. Try to use two pointers that hop over spaces, instead of making a new text without spaces."
+  zh: "有些整句话也是回文，只要跳过空格、不管大小写就行，比如 Taco cat。编写一个函数 `is_palindrome_sentence(text)`：跳过所有空格、把大写和小写字母看成一样以后，如果 text 正着读和反着读都一样，就返回 True，否则返回 False。text 里只有英文字母和空格。一个字母都没有的文字（空的，或者只有空格）算作 True。试着用两个会跳过空格的指针来做，不要另外做一个去掉空格的新文字。"
+starter:
+  en: |
+    def is_palindrome_sentence(text):
+        # your code here
+        pass
+  zh: |
+    def is_palindrome_sentence(text):
+        # 在这里写代码
+        pass
+solution: |
+  def is_palindrome_sentence(text):
+      text = text.lower()
+      left = 0
+      right = len(text) - 1
+      while left < right:
+          if text[left] == " ":
+              left = left + 1
+          elif text[right] == " ":
+              right = right - 1
+          elif text[left] != text[right]:
+              return False
+          else:
+              left = left + 1
+              right = right - 1
+      return True
+tests:
+  - { kind: call, fn: is_palindrome_sentence, args: ["Never odd or even"], expect: true, visible: true, tags_on_fail: [bool.case_matters] }
+  - { kind: call, fn: is_palindrome_sentence, args: ["Hello there"], expect: false, visible: true }
+  - { kind: call, fn: is_palindrome_sentence, args: ["Taco cat"], expect: true, tags_on_fail: [bool.case_matters] }
+  - { kind: call, fn: is_palindrome_sentence, args: ["race a car"], expect: false }
+  - { kind: call, fn: is_palindrome_sentence, args: ["ab  A"], expect: true }
+  - { kind: call, fn: is_palindrome_sentence, args: [""], expect: true }
+  - { kind: call, fn: is_palindrome_sentence, args: ["   "], expect: true }
+  - { kind: call, fn: is_palindrome_sentence, args: ["Z"], expect: true }
+hints:
+  - { en: "In Never odd or even, the spaces sit in different places on each side. What should a pointer do when it lands on a space?", zh: "在 Never odd or even 里，两边的空格位置不一样。一个指针停在空格上时，应该怎么办？" }
+  - { en: "Make the text all small letters first. In the loop: if the left one is a space, move left on; else if the right one is a space, move right back; otherwise compare the two letters.", zh: "先把文字全变成小写。在循环里：如果左边是空格，left 往前走；否则如果右边是空格，right 往回走；都不是的话，就比较这两个字母。" }
+  - { en: "Only move both pointers after comparing two real letters. Return True only after the loop finishes.", zh: "只有比较完两个真正的字母以后，才让两个指针一起走。等循环结束后才返回 True。" }
+explain:
+  en: "It is the same two-pointer check as a normal palindrome, with one new rule: a pointer that lands on a space hops over it, and the loop tries again. Every round moves at least one pointer, so the loop always ends. Making the text small letters first lets T and t match. Watch text with no letters: the pointers hop over the spaces until they meet, nothing ever fails to match, so the answer is True."
+  zh: "这和普通的回文检查一样，也用两个指针，只是多了一条新规则：指针停在空格上，就跳过去，再进行下一轮。每一轮至少有一个指针在动，所以循环一定会结束。先把文字变成小写，T 和 t 就能对上了。注意没有字母的文字：指针一路跳过空格直到碰面，从来没有对不上的字母，所以答案是 True。"

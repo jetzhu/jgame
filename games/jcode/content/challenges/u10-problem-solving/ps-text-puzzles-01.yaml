@@ -1,0 +1,40 @@
+# Problem (word puzzles, Easy): count the vowels, small or capital.
+id: ps-text-puzzles-01
+kp: ps.text_puzzles
+also: [str.iterate, str.in, str.methods, loop.accumulator, func.return]
+type: write_function
+difficulty: 2
+title: { en: Vowel Points, zh: 元音得分 }
+story:
+  en: "Mia is making a word game where every vowel scores a point. Write a function `count_vowels(word)` that returns how many vowels are in word, as a number. The vowels are a, e, i, o and u, and capital letters count too, so A is a vowel. The words use English letters and may have spaces. An empty word has 0 vowels."
+  zh: "米娅在做一个单词游戏，每个元音字母得一分。编写一个函数 `count_vowels(word)`，返回 word 里有几个元音字母（返回一个数字）。元音字母是 a、e、i、o、u，大写的也算，所以 A 也是元音。单词由英文字母组成，可能带空格。空的单词里有 0 个元音。"
+starter:
+  en: |
+    def count_vowels(word):
+        # your code here
+        pass
+  zh: |
+    def count_vowels(word):
+        # 在这里写代码
+        pass
+solution: |
+  def count_vowels(word):
+      count = 0
+      for letter in word.lower():
+          if letter in "aeiou":
+              count = count + 1
+      return count
+tests:
+  - { kind: call, fn: count_vowels, args: ["banana"], expect: 3, visible: true, tags_on_fail: [func.print_not_return] }
+  - { kind: call, fn: count_vowels, args: ["Ice Cream"], expect: 4, visible: true, tags_on_fail: [bool.case_matters] }
+  - { kind: call, fn: count_vowels, args: [""], expect: 0 }
+  - { kind: call, fn: count_vowels, args: ["sky"], expect: 0 }
+  - { kind: call, fn: count_vowels, args: ["AEIOU"], expect: 5, tags_on_fail: [bool.case_matters] }
+  - { kind: call, fn: count_vowels, args: ["queue"], expect: 4 }
+hints:
+  - { en: "If you look at the letters one at a time, what question do you ask about each letter?", zh: "如果一个字母一个字母地看，你要对每个字母问什么问题？" }
+  - { en: "Start a count at 0. Walk through the word, and add 1 every time the letter is one of a, e, i, o, u.", zh: "让计数从 0 开始。把单词从头走到尾，每遇到一个 a、e、i、o、u 就加 1。" }
+  - { en: "To Python, capital letters are different from small ones. Make the word all small letters first, or check both kinds.", zh: "对 Python 来说，大写字母和小写字母是不一样的。可以先把单词全变成小写，或者两种都检查。" }
+explain:
+  en: "Walk through the word one letter at a time and keep a running count. For each letter, ask one yes-or-no question: is it in \"aeiou\"? Turning the word into small letters first means you only have five letters to check. Watch the edge cases: an empty word, or a word with no vowels at all, should give back 0."
+  zh: "把单词一个字母一个字母地走一遍，边走边数。对每个字母只问一个“是不是”的问题：它在 \"aeiou\" 里吗？先把单词变成小写，就只需要检查五个字母。注意特殊情况：空的单词，或者一个元音都没有的单词，都应该返回 0。"

@@ -1,0 +1,40 @@
+# Problem (edge cases): second-biggest different value; ties at the top, negatives, 0, and None when there is none.
+id: ps-edge-cases-04
+kp: ps.edge_cases
+also: [list.iterate, list.builtins, cond.if, func.return_patterns]
+type: write_function
+difficulty: 4
+title: { en: Silver Medal, zh: 银牌 }
+story:
+  en: "In the quiz show, points can even go below zero. The top score wins gold, and the next best different score wins silver. Write `silver(points)` that gives back the silver score: the biggest score that is smaller than the top score. If there is no such score (the list is empty, has one score, or all the scores are the same), give back None."
+  zh: "在知识竞赛里，得分甚至可能比零还小。最高分拿金牌，比它低的下一个不同的分数拿银牌。编写 `silver(points)`，返回银牌的分数：比最高分小的分数里最大的那个。如果没有这样的分数（列表是空的、只有一个分数，或者所有分数都一样），就返回 None。"
+starter: |
+  def silver(points):
+      pass
+solution: |
+  def silver(points):
+      if len(points) == 0:
+          return None
+      top = max(points)
+      second = None
+      for p in points:
+          if p < top:
+              if second == None or p > second:
+                  second = p
+      return second
+tests:
+  - { kind: call, fn: silver, args: [[5, 9, 7]], expect: 7, visible: true }
+  - { kind: call, fn: silver, args: [[9, 9, 6]], expect: 6, visible: true }
+  - { kind: call, fn: silver, args: [[]], expect: null }
+  - { kind: call, fn: silver, args: [[4]], expect: null }
+  - { kind: call, fn: silver, args: [[3, 3, 3]], expect: null }
+  - { kind: call, fn: silver, args: [[-2, -8, -5]], expect: -5, tags_on_fail: [ps.best_starts_at_zero] }
+  - { kind: call, fn: silver, args: [[0, 5]], expect: 0 }
+  - { kind: call, fn: silver, args: [[8, 10, 10, 9]], expect: 9 }
+hints:
+  - { en: "What makes silver tricky? Think about [9, 9, 6]: is the second biggest item in the list always the answer?", zh: "银牌难在哪里？想一想 [9, 9, 6]：列表里排第二大的那一项总是答案吗？" }
+  - { en: "First find the top score. Then look for the biggest score that is smaller than the top.", zh: "先找出最高分。再在比最高分小的分数里，找出最大的那个。" }
+  - { en: "Start your silver as None, so you can tell \"nothing found yet\". Don't start it at 0: the answer could be below zero, or be 0 itself.", zh: "一开始把银牌设成 None，这样就能看出“还没找到”。不要从 0 开始：答案可能比零小，也可能正好是 0。" }
+explain:
+  en: "Silver isn't just the second item after sorting, because the top score can show up more than once. Find the top first, then keep the best of the scores that are strictly smaller than it. Using None for \"nothing found yet\" means negatives and 0 still work. Edge case: an empty list, a single score, or all equal scores leave nothing below the top, so the answer stays None."
+  zh: "银牌并不只是排好序以后的第二项，因为最高分可能出现不止一次。先找出最高分，再在比它小的分数里留下最大的那个。用 None 表示“还没找到”，这样负数和 0 也都没问题。边界情况：空列表、只有一个分数，或者分数全都一样时，没有比最高分小的分数，答案就一直是 None。"

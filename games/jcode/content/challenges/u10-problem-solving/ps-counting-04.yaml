@@ -1,0 +1,45 @@
+# Problem: count lucky tickets 1..n whose digits add up to 10 (a digit loop inside a counting loop).
+id: ps-counting-04
+kp: ps.counting
+also: [func.return, loop.accumulator, cond.if, loop.nested, loop.while, ops.intdiv_mod]
+type: write_function
+difficulty: 4
+title: { en: Lucky Tickets, zh: 幸运车票 }
+story:
+  en: "Kai collects train tickets numbered 1 to n. A ticket is lucky if its digits add up to exactly 10. For example, ticket 37 is lucky because 3 + 7 = 10. Write `lucky_count(n)` that gives back how many tickets from 1 to n (including n) are lucky. If no ticket is lucky, give back 0."
+  zh: "小凯收集了编号从 1 到 n 的火车票。如果一张票的编号各位数字加起来正好是 10，它就是幸运车票。比如 37 号票是幸运的，因为 3 + 7 = 10。编写函数 `lucky_count(n)`，返回从 1 到 n（包括 n）的车票里有几张幸运车票。如果一张都没有，就返回 0。"
+starter:
+  en: |
+    def lucky_count(n):
+        # your code here
+        pass
+  zh: |
+    def lucky_count(n):
+        # 在这里写代码
+        pass
+solution: |
+  def lucky_count(n):
+      count = 0
+      for ticket in range(1, n + 1):
+          digits = 0
+          rest = ticket
+          while rest > 0:
+              digits = digits + rest % 10
+              rest = rest // 10
+          if digits == 10:
+              count = count + 1
+      return count
+tests:
+  - { kind: call, fn: lucky_count, args: [50], expect: 4, visible: true, tags_on_fail: [func.print_not_return, loop.nested_reset] }
+  - { kind: call, fn: lucky_count, args: [100], expect: 9, visible: true, tags_on_fail: [loop.nested_reset] }
+  - { kind: call, fn: lucky_count, args: [9], expect: 0 }
+  - { kind: call, fn: lucky_count, args: [19], expect: 1, tags_on_fail: [loop.range_end] }
+  - { kind: call, fn: lucky_count, args: [109], expect: 10, tags_on_fail: [loop.range_end] }
+  - { kind: call, fn: lucky_count, args: [1000], expect: 63 }
+hints:
+  - { en: "This is two smaller jobs. How do you add up the digits of one ticket? How do you count lucky tickets?", zh: "这道题其实是两个小任务：怎样把一张票的各位数字加起来？怎样数幸运车票？" }
+  - { en: "Loop over every ticket from 1 to n. For each one, use a while loop with % 10 and // 10 to add up its digits, then add 1 to the count if the sum is 10.", zh: "循环走遍 1 到 n 的每一张票。对每一张票，用 while 循环配合 % 10 和 // 10 把各位数字加起来，如果和是 10，计数就加 1。" }
+  - { en: "Start the digit sum at 0 again for every ticket, and take digits off a copy of the ticket number, not the loop variable itself.", zh: "每换一张票，数字和都要重新从 0 开始；拆数字时要用票号的一个副本，不要直接改循环变量。" }
+explain:
+  en: "Split it into two jobs: an outer loop that visits every ticket, and an inner loop that adds up one ticket's digits. Two things belong to each ticket and must start fresh each time: the digit sum and the copy of the number you take apart. Then one if decides whether the count goes up. The edge to watch is n itself, like 19 or 109: the last ticket can be a lucky one, so the loop must reach it."
+  zh: "把题目分成两个任务：外面的循环走遍每一张票，里面的循环把一张票的各位数字加起来。有两样东西是属于每张票的，每次都要重新开始：数字和，以及被拆开的那个票号副本。然后用一个 if 决定计数要不要加 1。要注意 n 本身，比如 19 或 109：最后一张票也可能是幸运的，所以循环一定要走到它。"

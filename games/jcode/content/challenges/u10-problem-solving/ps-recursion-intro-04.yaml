@@ -1,0 +1,32 @@
+# Problem (Hard): climbing stairs, a recursion that calls itself twice and needs two stop rules.
+id: ps-recursion-intro-04
+kp: ps.recursion_intro
+also: [func.compose, func.return, cond.if, ops.arith]
+type: write_function
+difficulty: 4
+title: { en: Hop Up the Stairs, zh: 跳台阶 }
+story:
+  en: "Ava hops up a staircase with n steps. Each hop takes her up either 1 step or 2 steps. Write a function `stair_ways(n)` that gives back how many different ways she can hop to the top. For 2 steps there are 2 ways: 1 + 1, or one big hop of 2. Solve it with recursion: the function calls itself on smaller staircases, and stop rules answer the smallest ones right away so the calls end. n is from 1 to 20."
+  zh: "小艾要跳上一段有 n 级的台阶。每跳一次，她可以上 1 级或者 2 级。编写一个函数 `stair_ways(n)`，返回她跳到顶上一共有多少种不同的跳法。比如 2 级台阶有 2 种跳法：1 + 1，或者一下跳 2 级。请用递归来做：函数在更小的台阶上调用自己，再用停止规则直接回答最小的情况，让调用能结束。n 在 1 到 20 之间。"
+starter: |
+  def stair_ways(n):
+      pass
+solution: |
+  def stair_ways(n):
+      if n <= 2:
+          return n
+      return stair_ways(n - 1) + stair_ways(n - 2)
+tests:
+  - { kind: call, fn: stair_ways, args: [3], expect: 3, visible: true }
+  - { kind: call, fn: stair_ways, args: [4], expect: 5, visible: true }
+  - { kind: call, fn: stair_ways, args: [1], expect: 1 }
+  - { kind: call, fn: stair_ways, args: [2], expect: 2 }
+  - { kind: call, fn: stair_ways, args: [10], expect: 89 }
+  - { kind: call, fn: stair_ways, args: [20], expect: 10946 }
+hints:
+  - { en: "Look at Ava's very last hop onto the top step. How big could it have been, and where was she standing just before it?", zh: "看看小艾跳上最高一级的最后一跳。这一跳可能有多大？跳之前她站在哪一级？" }
+  - { en: "If her last hop was 1 step, she came from step n - 1. If it was 2 steps, she came from step n - 2. So the ways for n are the ways for n - 1 plus the ways for n - 2.", zh: "如果最后一跳是 1 级，她是从第 n - 1 级跳上来的；如果是 2 级，她是从第 n - 2 级跳上来的。所以 n 级的跳法数，就是 n - 1 级的跳法数加上 n - 2 级的跳法数。" }
+  - { en: "The function calls itself twice, and one call goes down by 2, so a stop rule only for 1 step isn't enough. Give stop rules for both 1 and 2 steps, before the line that calls itself.", zh: "函数调用自己两次，其中一次一下子减 2，所以只给 1 级写停止规则是不够的。在调用自己的那一行前面，给 1 级和 2 级都写上停止规则。" }
+explain:
+  en: "Instead of listing every path, look only at the last hop: it was either 1 step or 2 steps. That splits the problem into two smaller staircases, and the function already knows how to solve those. Adding the two answers counts every way exactly once. Because one call goes down by 2, it can jump right past 1, so the stop rules must catch both 1 and 2 steps; otherwise the calls slide to 0, -1, -2 and never end."
+  zh: "不用把每一种跳法都列出来，只看最后一跳：它要么是 1 级，要么是 2 级。这就把问题分成了两段更矮的台阶，而函数已经会解决它们了。把两个答案加起来，每种跳法正好算一次。因为有一次调用会一下子减 2，可能直接跳过 1，所以停止规则要同时管住 1 级和 2 级；不然调用会滑到 0、-1、-2，永远停不下来。"

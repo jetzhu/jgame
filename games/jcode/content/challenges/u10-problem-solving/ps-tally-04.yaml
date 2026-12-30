@@ -1,0 +1,39 @@
+# Problem (Hard): tally the tiles, then use the counts up one letter at a time.
+id: ps-tally-04
+kp: ps.tally
+also: [dict.iterate_count, dict.methods, str.iterate, cond.if]
+type: write_function
+difficulty: 4
+title: { en: Letter Tiles, zh: 字母方块 }
+story:
+  en: "Omar wants to spell a secret message with his letter tiles. Each tile can be used only once. Write a function `can_spell(note, tiles)` that takes the message and a string of all his tiles, and gives back True if he has enough tiles to spell the message, or False if he doesn't. Both are lowercase letters with no spaces. An empty message can always be spelled."
+  zh: "小欧想用他的字母方块拼出一句秘密口令。每个方块只能用一次。编写一个函数 `can_spell(note, tiles)`，它接收要拼的口令和一个由他所有方块组成的字符串。如果方块够拼出口令，就返回 True，不够就返回 False。两个字符串都只有小写字母，没有空格。空口令总是能拼出来的。"
+starter: |
+  def can_spell(note, tiles):
+      pass
+solution: |
+  def can_spell(note, tiles):
+      have = {}
+      for tile in tiles:
+          have[tile] = have.get(tile, 0) + 1
+      for letter in note:
+          if have.get(letter, 0) == 0:
+              return False
+          have[letter] = have[letter] - 1
+      return True
+tests:
+  - { kind: call, fn: can_spell, args: ["cat", "tack"], expect: true, visible: true }
+  - { kind: call, fn: can_spell, args: ["moon", "mon"], expect: false, visible: true }
+  - { kind: call, fn: can_spell, args: ["", "abc"], expect: true }
+  - { kind: call, fn: can_spell, args: ["hi", ""], expect: false, tags_on_fail: [dict.missing_key] }
+  - { kind: call, fn: can_spell, args: ["zebra", "bear"], expect: false, tags_on_fail: [dict.missing_key] }
+  - { kind: call, fn: can_spell, args: ["aaa", "aaaa"], expect: true }
+  - { kind: call, fn: can_spell, args: ["pizza", "azzip"], expect: true }
+  - { kind: call, fn: can_spell, args: ["llama", "malla"], expect: true }
+hints:
+  - { en: "Picture Omar's pile of tiles. How many of each letter does he have before he starts?", zh: "想象一下小欧的那堆方块。开始拼之前，每个字母他各有几个？" }
+  - { en: "Tally the tiles in a dictionary. Then go through the message letter by letter: use up one tile of that letter each time, and give back False as soon as there isn't one left.", zh: "先用字典数一数方块。然后把口令一个字母一个字母地看：每次用掉一个这个字母的方块，一旦没有剩下的，就马上返回 False。" }
+  - { en: "The tricky part is a letter he has no tile for at all. Read its count in a way that gives 0 instead of crashing.", zh: "难点是一个他根本没有方块的字母。换一种读次数的方法，让它得到 0，而不是崩溃。" }
+explain:
+  en: "Turn the tiles into counts first, so you know how many of each letter are in the pile. Then spell the message one letter at a time, taking one away from that letter's count. The moment a letter's count is 0, or the letter was never in the pile, you know the answer is False and can stop. If you reach the end of the message, every letter had a tile, so the answer is True, and that covers an empty message too."
+  zh: "先把方块变成次数，这样就知道这堆方块里每个字母有几个。然后一个字母一个字母地拼口令，每拼一个，就把这个字母的次数减 1。一旦某个字母的次数是 0，或者这堆方块里根本没有这个字母，就知道答案是 False，可以马上停下。如果一直走到口令的末尾，说明每个字母都有方块，答案就是 True，空口令也是这样。"

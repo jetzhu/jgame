@@ -37,13 +37,13 @@ export async function runProgram(code, con, setError, showTypes, files = null) {
   return res;
 }
 
-export function RunBar({ busy, onRun, extra, showTypes, setShowTypes }) {
+export function RunBar({ busy, onRun, extra, showTypes, setShowTypes, runLabel = null, runTitle = 'Ctrl+Enter' }) {
   const py = usePyStatus();
   const notReady = py.status === 'loading' || py.status === 'error' || py.status === 'restarting';
   return (
     <div class="runbar">
-      <button class="primary" disabled={busy || notReady} onClick={onRun} title="Ctrl+Enter">
-        ▶ {t('btn.run')}
+      <button class="primary" disabled={busy || notReady} onClick={onRun} title={runTitle}>
+        ▶ {runLabel || t('btn.run')}
       </button>
       {extra}
       <button class="danger" disabled={!busy} onClick={() => runner.stop()}>

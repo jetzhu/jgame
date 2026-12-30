@@ -1,0 +1,42 @@
+# Problem (Medium, fix the bug): finish the tally before using it (it decided too early, inside the counting loop).
+id: ps-tally-03
+kp: ps.tally
+also: [dict.iterate_count, dict.methods, str.iterate, func.return_patterns]
+type: fix_bug
+difficulty: 3
+title: { en: One of a Kind, zh: 独一无二的字母 }
+story:
+  en: "`first_unique(word)` should give back the first letter of word that appears only once in the whole word. If every letter repeats (or the word is empty), it should give back '' (an empty string). The word is all lowercase letters. Leo's version always gives back the very first letter, even when that letter repeats! Find out why and fix it."
+  zh: "`first_unique(word)` 应该返回 word 里第一个在整个单词中只出现一次的字母。如果每个字母都重复出现（或者单词是空的），就返回 ''（空字符串）。单词全是小写字母。小乐写的版本总是返回第一个字母，就算那个字母重复出现也一样！找出原因，把它修好。"
+starter: |
+  def first_unique(word):
+      counts = {}
+      for letter in word:
+          counts[letter] = counts.get(letter, 0) + 1
+          if counts[letter] == 1:
+              return letter
+      return ""
+solution: |
+  def first_unique(word):
+      counts = {}
+      for letter in word:
+          counts[letter] = counts.get(letter, 0) + 1
+      for letter in word:
+          if counts[letter] == 1:
+              return letter
+      return ""
+tests:
+  - { kind: call, fn: first_unique, args: ["swiss"], expect: "w", visible: true, tags_on_fail: [func.return_in_loop] }
+  - { kind: call, fn: first_unique, args: ["teeth"], expect: "h", visible: true, tags_on_fail: [func.return_in_loop] }
+  - { kind: call, fn: first_unique, args: ["noon"], expect: "", tags_on_fail: [func.return_in_loop] }
+  - { kind: call, fn: first_unique, args: [""], expect: "" }
+  - { kind: call, fn: first_unique, args: ["cat"], expect: "c" }
+  - { kind: call, fn: first_unique, args: ["aabbcdd"], expect: "c", tags_on_fail: [func.return_in_loop] }
+  - { kind: call, fn: first_unique, args: ["ppqqrrz"], expect: "z" }
+hints:
+  - { en: "When the loop reaches the first s in swiss, it has counted only one s so far. Does it know yet that more s's are coming?", zh: "循环走到 swiss 的第一个 s 时，到目前为止只数到一个 s。这时它知道后面还有别的 s 吗？" }
+  - { en: "You can't tell if a letter is one of a kind until you have counted the whole word. Count everything first, then decide.", zh: "不把整个单词数完，就没法知道一个字母是不是独一无二的。先全部数完，再做决定。" }
+  - { en: "Take the check out of the counting loop. After that loop ends, walk through the word a second time and look up each letter's count.", zh: "把检查的部分从计数的循环里拿出来。等这个循环结束后，再把单词从头走一遍，查一查每个字母的次数。" }
+explain:
+  en: "A count is only true once you have seen every letter. Leo's code decided while it was still counting, and the first time it sees any letter, that letter's count is always 1. Two passes fix it: first count the whole word, then walk through it again in order and return the first letter whose count is 1. If no letter has a count of 1, or the word is empty, the second loop just finishes and the function gives back ''."
+  zh: "只有看完所有字母，次数才是准确的。小乐的代码还在数的时候就做了决定，而任何字母第一次出现时，它的次数总是 1。分两遍走就能修好：第一遍把整个单词数完，第二遍按顺序再走一次，返回第一个次数是 1 的字母。如果没有哪个字母的次数是 1，或者单词是空的，第二个循环走完，函数就返回 ''。"

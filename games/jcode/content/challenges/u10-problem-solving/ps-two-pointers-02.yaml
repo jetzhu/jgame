@@ -1,0 +1,46 @@
+# Problem (two pointers, Medium, fix the bug): the right pointer must start at len(word) - 1.
+id: ps-two-pointers-02
+kp: ps.two_pointers
+also: [str.index_len, loop.while, loop.accumulator, func.return]
+type: fix_bug
+difficulty: 3
+title: { en: Palindrome Repair, zh: 修成回文 }
+story:
+  en: "Leo wants to know how many letters he must change to turn a word into a palindrome (a word that reads the same both ways). Every pair of letters from the two ends that don't match needs one change. His function `changes_needed(word)` walks two pointers toward the middle, but it crashes with an IndexError. The word has only small English letters, and an empty word needs 0 changes. Find the bug and fix it."
+  zh: "小乐想知道，要改几个字母，才能把一个单词变成回文（正着读、反着读都一样的单词）。从两头开始，每一对不一样的字母都需要改一次。他的函数 `changes_needed(word)` 让两个指针往中间走，可是一运行就出现 IndexError。单词里只有小写英文字母，空的单词需要改 0 次。找到错误，把它改好。"
+starter: |
+  def changes_needed(word):
+      left = 0
+      right = len(word)
+      changes = 0
+      while left < right:
+          if word[left] != word[right]:
+              changes = changes + 1
+          left = left + 1
+          right = right - 1
+      return changes
+solution: |
+  def changes_needed(word):
+      left = 0
+      right = len(word) - 1
+      changes = 0
+      while left < right:
+          if word[left] != word[right]:
+              changes = changes + 1
+          left = left + 1
+          right = right - 1
+      return changes
+tests:
+  - { kind: call, fn: changes_needed, args: ["abcd"], expect: 2, visible: true, tags_on_fail: [str.index_past_end] }
+  - { kind: call, fn: changes_needed, args: ["abca"], expect: 1, visible: true, tags_on_fail: [str.index_past_end] }
+  - { kind: call, fn: changes_needed, args: ["racecar"], expect: 0, tags_on_fail: [str.index_past_end] }
+  - { kind: call, fn: changes_needed, args: [""], expect: 0 }
+  - { kind: call, fn: changes_needed, args: ["a"], expect: 0, tags_on_fail: [str.index_past_end] }
+  - { kind: call, fn: changes_needed, args: ["abcdef"], expect: 3, tags_on_fail: [str.index_past_end] }
+hints:
+  - { en: "Read the error. Which line crashes? What are left and right the very first time it runs?", zh: "读一读错误信息。是哪一行出错了？第一次运行到那里时，left 和 right 分别是多少？" }
+  - { en: "For abcd, len(word) is 4, but the letters are numbered 0 to 3. There is no word[4].", zh: "对 abcd 来说，len(word) 是 4，可是字母的编号是 0 到 3。根本没有 word[4]。" }
+  - { en: "Change where right starts, so it points at the last letter.", zh: "改一改 right 一开始的位置，让它指向最后一个字母。" }
+explain:
+  en: "Each pair that doesn't match, from the outside in, needs exactly one change, so you count them as the pointers walk toward the middle. The right pointer must start on the last letter, at len(word) - 1, because counting starts at 0. Then even an empty word is safe: right starts at -1, the loop never runs, and the answer is 0."
+  zh: "从外往里，每一对不一样的字母正好要改一次，所以让两个指针往中间走，边走边数。right 一开始要指向最后一个字母，也就是 len(word) - 1，因为编号是从 0 开始的。这样连空的单词也没问题：right 从 -1 开始，循环一次都不运行，答案就是 0。"
