@@ -156,6 +156,18 @@ export function renderReset({ parent, locale, link }) {
   };
 }
 
+/** A short security notice to a parent's confirmed address: the password or the address was changed. */
+export function renderNotice({ parent, locale, key, vars = {} }) {
+  const t = (k, v) => tr(locale, k, v);
+  const body = t(key, { username: parent.username, ...vars });
+  const lines = [t('mail.hello', { name: parent.display_name }), '', body, '', t('mail.noticeNotYou')];
+  return {
+    subject: t('mail.noticeSubject'),
+    text: lines.join('\n'),
+    html: `<div style="font-family:system-ui,sans-serif;max-width:600px;color:#1f2933;line-height:1.5"><p>${esc(lines[0])}</p><p>${esc(body)}</p><p style="font-size:12px;color:#52606d">${esc(t('mail.noticeNotYou'))}</p></div>`,
+  };
+}
+
 /**
  * The weekly sender. tick() is run every few minutes by server.js; sendNow() serves the parent's "send it now" button.
  */

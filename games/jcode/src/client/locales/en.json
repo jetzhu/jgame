@@ -640,5 +640,15 @@
   "mail.resetButton": "Choose a new password",
   "mail.resetIgnore": "If you didn't ask for this, ignore this email. Your password stays the same.",
   "err.login_required": "Type your username or email address.",
-  "err.no_such_user": "That account doesn't exist any more."
+  "err.no_such_user": "That account doesn't exist any more.",
+  "mail.noticeSubject": "jcode: a change to your account",
+  "mail.noticePassword": "The password of your jcode account {username} was just changed with a reset link.",
+  "mail.noticeEmail": "The email address of your jcode account {username} was just changed to {email}. Emails will go there once it is confirmed.",
+  "mail.noticeEmailRemoved": "The email address of your jcode account {username} was just removed.",
+  "mail.noticeNotYou": "If this wasn't you, ask whoever runs this jcode site for a reset link right away.",
+  "email.password": "Your password",
+  "email.passwordHint": "Needed to set or change the address, because it can be used to reset your password.",
+  "err.wrong_password": "That password isn't right.",
+  "err.forgot_slow_down": "Too many requests. Please wait 15 minutes and try again.",
+  "admin.failed": "Couldn't make the link: {error}"
 }

@@ -525,7 +525,7 @@ function LearnerForm({ avatars, learner = null, onDone }) {
 
 function AdminPanel() {
   const [link, setLink] = useState(null);
-  const [reset, setReset] = useState(null); // {id, username, link}
+  const [reset, setReset] = useState(null); // {id, username, link} or {id, error}
   const s = useSession();
   const linkFor = (token) => new URL(`#/invite/${token}`, location.href.split('#')[0]).href;
   const [fams, reload] = useAsync(() => api('GET', 'admin/families'), []);
@@ -543,13 +543,19 @@ function AdminPanel() {
       <p class="muted">{t('admin.body')}</p>
       <button
         onClick={async () => {
-          const r = await api('POST', 'admin/invites');
-          setLink(linkFor(r.token));
-          reload();
+          try {
+            const r = await api('POST', 'admin/invites');
+            setLink(linkFor(r.token));
+            reload();
+          } catch (e) {
+            setLink(null);
+            setReset({ id: 'invite', error: errText(e) });
+          }
         }}
       >
         {t('admin.invite')}
       </button>
+      {reset?.id === 'invite' && <p class="bad">{t('admin.failed', { error: reset.error })}</p>}
       {link && (
         <p class="invite-link">
           <code>{link}</code>
@@ -573,13 +579,19 @@ function AdminPanel() {
                         <button
                           class="small reset-link"
                           onClick={async () => {
-                            const r = await api('POST', `admin/users/${a.id}/reset`);
-                            setReset({ id: a.id, username: r.username, link: linkFor(r.token) });
+                            setReset(null);
+                            try {
+                              const r = await api('POST', `admin/users/${a.id}/reset`);
+                              setReset({ id: a.id, username: r.username, link: linkFor(r.token) });
+                            } catch (e) {
+                              setReset({ id: a.id, error: errText(e) });
+                            }
                           }}
                         >
                           {t('admin.resetLink')}
                         </button>
-                        {reset?.id === a.id && (
+                        {reset?.id === a.id && reset.error && <p class="bad">{t('admin.failed', { error: reset.error })}</p>}
+                        {reset?.id === a.id && reset.link && (
                           <p class="invite-link" id="reset-link">
                             {t('admin.resetFor', { username: reset.username })} <code>{reset.link}</code>
                             <small class="muted"> {t('admin.resetNote')}</small>

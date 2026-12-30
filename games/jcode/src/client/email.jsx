@@ -21,7 +21,7 @@ export function EmailCard() {
     api('GET', 'me/email')
       .then((d) => {
         setV(d);
-        setForm({ email: d.email, weekly: d.weekly, ai: d.ai, locale: d.locale });
+        setForm({ email: d.email, weekly: d.weekly, ai: d.ai, locale: d.locale, password: '' });
       })
       .catch(() => {});
   useEffect(() => {
@@ -44,7 +44,7 @@ export function EmailCard() {
     run(async () => {
       const d = await api('PUT', 'me/email', form);
       setV(d);
-      setForm({ email: d.email, weekly: d.weekly, ai: d.ai, locale: d.locale });
+      setForm({ email: d.email, weekly: d.weekly, ai: d.ai, locale: d.locale, password: '' });
       if (d.confirm_error) setMsg({ bad: t(`err.${d.confirm_error}`) });
       else setMsg({ ok: d.confirm_sent ? t('email.confirmSent', { email: d.email }) : t('email.saved') });
     });
@@ -63,6 +63,13 @@ export function EmailCard() {
             <input type="email" id="email-address" autocomplete="email" value={form.email} maxLength={254} onInput={(e) => setForm({ ...form, email: e.currentTarget.value })} />
             {v.email && form.email === v.email && (v.verified ? <small class="ok">{t('email.confirmed')}</small> : <small class="muted">{t('email.pending', { email: v.email })}</small>)}
           </label>
+          {form.email && form.email.toLowerCase() !== (v.email || '').toLowerCase() && (
+            <label>
+              {t('email.password')}
+              <input type="password" id="email-password" autocomplete="current-password" required value={form.password} onInput={(e) => setForm({ ...form, password: e.currentTarget.value })} />
+              <small class="muted">{t('email.passwordHint')}</small>
+            </label>
+          )}
           <label class="toggle">
             <input type="checkbox" id="email-weekly" checked={form.weekly} onChange={(e) => setForm({ ...form, weekly: e.currentTarget.checked })} />
             {t('email.weekly')}

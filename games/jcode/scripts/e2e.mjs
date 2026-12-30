@@ -651,6 +651,8 @@ if (dataDir) {
     // the parent's card: address, weekly on, save → a confirmation link
     await open('#/family', 'document.querySelector("#email-address")');
     await fill('#email-address', 'dad@example.com');
+    await waitFor('document.querySelector("#email-password")', 5000, 'password field for a new address');
+    await fill('#email-password', 'e2e-password-1');
     await js('document.querySelector("#email-weekly").click()');
     await submit('#email form');
     await waitFor('document.querySelector("#email p.ok")', 10000, 'confirmation sent');

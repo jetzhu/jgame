@@ -34,7 +34,8 @@ person who opens the link chooses their own password, so nobody else ever sees i
   - **By themselves:** **Forgot your password?** on the sign-in page emails a link to the address they confirmed for
     the weekly summary. The link works once, for 1 hour. This needs email set up (see "Email"). The page gives the same
     answer whether or not the account exists, so it can't be used to find out who has one. Limits: 3 emails an hour
-    per account, 5 requests per 15 minutes from one address. Emails sent are in the mail log (kind `reset`).
+    and 6 a day per account, 30 an hour for the whole site, and 5 requests per 15 minutes from one address. Emails
+    sent are in the mail log (kind `reset`).
   - **From the admin page:** **Family → Parent accounts → Reset password link** next to their name. Send the link
     privately; it works once, for 24 hours.
   - **On the server:** `node scripts/admin.mjs reset <username>` (the table above). This also works when you, the
@@ -42,6 +43,11 @@ person who opens the link chooses their own password, so nobody else ever sees i
 
   Using any reset link signs that account out everywhere and ends its other open reset links. Reset emails always
   link to the site address saved on the Email settings page, never to the address a request came from.
+- **Because a confirmed address can reset the password**, setting or changing it on the Family page asks for the
+  parent's password, and the old confirmed address gets a notice. The confirmed address also gets a notice whenever
+  the password is changed with a reset link (mail log kind `notice`).
+- **Trusted computers stay trusted after a password reset.** If a parent thinks someone else's computer was trusted,
+  turn kid sign-in off there, or ask for a way to remove trusted computers (there isn't one yet).
 - **A child forgot their PIN:** the parent opens **Family**, picks the child, clicks **Edit** and types a new PIN. That
   also ends the child's lockout and signs them out everywhere.
 - **Lockouts:**

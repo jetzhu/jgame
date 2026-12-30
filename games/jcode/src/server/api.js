@@ -6,7 +6,7 @@ import { hashSecret, verifySecret, newToken, tokenHash, validPassword, validPin,
 import { masteryPercent } from '../engine/mastery.js';
 import { weekOf, weeklySummary, SUMMARIES_PER_WEEK } from './weekly.js';
 import { validEmail } from './mail.js';
-import { renderConfirm, renderReset, lastWeek } from './weekly-mail.js';
+import { renderConfirm, renderReset, renderNotice, lastWeek } from './weekly-mail.js';
 
 export const AVATARS = ['🦊', '🐼', '🐯', '🐸', '🐙', '🦄', '🐲', '🐧', '🐢', '🦁', '🐨', '🐳', '🦉', '🐝', '🚀', '🤖'];
 export const LOCALES = ['en', 'zh'];
@@ -84,7 +84,11 @@ export function createApi({ store, tutor = null, mailer = null, weeklyMail = nul
   const tokenLimit = new RateLimit({ max: 20, windowMs: 10 * 60000, now }); // per IP: confirm / stop links
   const EMAIL_TOKEN_TTL = 3 * DAY;
   const forgotIpLimit = new RateLimit({ max: 5, windowMs: 15 * 60000, now }); // per IP: "forgot password" requests
-  const forgotUserLimit = new RateLimit({ max: 3, windowMs: 60 * 60000, now }); // per account: reset emails an hour
+  // reset emails: per account 3 an hour and 6 a day, and 30 an hour for the whole site, so nobody can flood a parent's
+  // inbox or use up the site's mail account (the weekly summaries go out through the same one)
+  const forgotUserLimit = new RateLimit({ max: 3, windowMs: 60 * 60000, now });
+  const forgotUserDayLimit = new RateLimit({ max: 6, windowMs: DAY, now });
+  const forgotSiteLimit = new RateLimit({ max: 30, windowMs: 60 * 60000, now });
 
   const ip = (req) => {
     const remote = req.socket.remoteAddress || '';
@@ -164,18 +168,47 @@ export function createApi({ store, tutor = null, mailer = null, weeklyMail = nul
   // anyone can ask, so a forged Host must not be able to point the link at another site.
   const resetReady = () => !!mailer && mailer.ready() && !!mailer.settings().site_url;
 
-  /** Email a parent a one-use link (1 hour) to choose a new password. Never throws: the asker learns nothing. */
+  /** Send an email and log it; never throws (it runs after the reply, where an error must not stop the server). */
+  async function mailAndLog(u, kind, to, msg) {
+    try {
+      await mailer.send({ to, ...msg });
+      store.addMailLog({ user_id: u.id, kind, to_addr: to, status: 'sent' });
+    } catch (e) {
+      try {
+        store.addMailLog({ user_id: u.id, kind, to_addr: to, status: 'failed', error: `${e.code}: ${e.message}` });
+      } catch {}
+      log.warn?.(`[jcode] ${kind} email to user ${u.id} failed: ${e.code || e.message}`);
+    }
+  }
+
+  /** Email a parent a one-use link (1 hour) to choose a new password. */
   async function sendReset(u) {
-    if (!forgotUserLimit.take(`reset:${u.id}`)) return;
+    if (!forgotUserLimit.take(`reset:${u.id}`) || !forgotUserDayLimit.take(`reset:${u.id}`) || !forgotSiteLimit.take('reset')) return;
     const t = newToken();
     store.addInvite(tokenHash(t), 'reset', { userId: u.id, ttlMs: TTL.resetEmail });
-    try {
-      await mailer.send({ to: u.email, ...renderReset({ parent: u, locale: u.locale, link: `${mailer.settings().site_url}#/invite/${t}` }) });
-      store.addMailLog({ user_id: u.id, kind: 'reset', to_addr: u.email, status: 'sent' });
-    } catch (e) {
-      store.addMailLog({ user_id: u.id, kind: 'reset', to_addr: u.email, status: 'failed', error: `${e.code}: ${e.message}` });
-      log.warn?.(`[jcode] reset email to user ${u.id} failed: ${e.code}`);
-    }
+    await mailAndLog(u, 'reset', u.email, renderReset({ parent: u, locale: u.locale, link: `${mailer.settings().site_url}#/invite/${t}` }));
+  }
+
+  /** "Forgot password": find the account and send the link, after the reply has gone (the same timing for everyone). */
+  function forgotLater(login) {
+    setImmediate(async () => {
+      try {
+        const found = login.includes('@')
+          ? validEmail(login)
+            ? store.parentsByEmail(login)
+            : []
+          : [store.userByName(login.toLowerCase())].filter((u) => u && u.role !== 'learner' && !u.disabled && u.email_verified && u.email);
+        for (const u of found) await sendReset(u);
+      } catch (e) {
+        log.warn?.(`[jcode] forgot password failed: ${e.message}`);
+      }
+    });
+  }
+
+  /** Tell a parent's confirmed address that something changed on the account (sent after the reply; never throws). */
+  function notify(u, to, key, vars = {}) {
+    if (!to || !mailer || !mailer.ready()) return;
+    setImmediate(() => mailAndLog(u, 'notice', to, renderNotice({ parent: u, locale: u.locale, key, vars })).catch(() => {}));
   }
 
   /** A new confirmation link for the parent's (new) address; returns an error code or null. */
@@ -352,13 +385,8 @@ export function createApi({ store, tutor = null, mailer = null, weeklyMail = nul
       const login = str(b.login, 254).trim();
       if (!login) fail(400, 'login_required');
       if (!resetReady()) return { mail_ready: false };
-      if (!forgotIpLimit.take(`forgot:${ip(req)}`)) fail(429, 'slow_down');
-      const found = login.includes('@')
-        ? validEmail(login)
-          ? store.parentsByEmail(login)
-          : []
-        : [store.userByName(login.toLowerCase())].filter((u) => u && u.role !== 'learner' && !u.disabled && u.email_verified && u.email);
-      for (const u of found) sendReset(u); // not awaited
+      if (!forgotIpLimit.take(`forgot:${ip(req)}`)) fail(429, 'forgot_slow_down');
+      forgotLater(login);
       return { mail_ready: true };
     },
 
@@ -383,6 +411,7 @@ export function createApi({ store, tutor = null, mailer = null, weeklyMail = nul
         store.dropSessionsOf(user.id);
         store.dropResetsOf(user.id);
         if (user.username) pwLock.ok(user.username);
+        if (user.email_verified) notify(user, user.email, 'mail.noticePassword');
       } else {
         const username = str(b.username, 64);
         const family = str(b.family_name, 40);
@@ -496,9 +525,17 @@ export function createApi({ store, tutor = null, mailer = null, weeklyMail = nul
       if (changed && !email) Object.assign(f, { email: null, email_verified: 0, email_token: null, email_token_expires: null, weekly_email: 0 });
       else if (changed) {
         if (!mailer || !mailer.ready()) fail(503, 'mail_off');
+        // a confirmed address can reset the password, so setting one needs the password (not just a signed-in browser)
+        const left = pwLock.locked(u.username);
+        if (left) fail(429, 'locked', { retry_after_s: Math.ceil(left / 1000) });
+        if (!verifySecret(String(b.password ?? ''), u.pw_hash)) {
+          pwLock.fail(u.username);
+          fail(403, 'wrong_password');
+        }
         Object.assign(f, { email, email_verified: 0, email_token: null, email_off: u.email_off || newToken() });
       }
       store.updateUser(u.id, f);
+      if (changed && u.email_verified) notify(u, u.email, email ? 'mail.noticeEmail' : 'mail.noticeEmailRemoved', { email });
       const confirm_error = changed && email ? await sendConfirm(req, store.user(u.id)) : null;
       return { ...emailView(store.user(u.id)), confirm_sent: changed && !!email && !confirm_error, confirm_error };
     },

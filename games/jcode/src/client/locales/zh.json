@@ -640,5 +640,15 @@
   "mail.resetButton": "设置新密码",
   "mail.resetIgnore": "如果不是你申请的，请忽略这封邮件，你的密码不会改变。",
   "err.login_required": "请输入用户名或邮箱地址。",
-  "err.no_such_user": "这个账号已经不存在了。"
+  "err.no_such_user": "这个账号已经不存在了。",
+  "mail.noticeSubject": "jcode：你的账号有变动",
+  "mail.noticePassword": "你的 jcode 账号 {username} 的密码刚刚通过重置链接改过了。",
+  "mail.noticeEmail": "你的 jcode 账号 {username} 的邮箱地址刚刚改成了 {email}。确认之后，邮件会发到新地址。",
+  "mail.noticeEmailRemoved": "你的 jcode 账号 {username} 的邮箱地址刚刚被删除了。",
+  "mail.noticeNotYou": "如果不是你本人操作的，请马上向这个 jcode 网站的管理员要一个重置链接。",
+  "email.password": "你的密码",
+  "email.passwordHint": "设置或修改邮箱时需要输入密码，因为这个邮箱可以用来重置密码。",
+  "err.wrong_password": "密码不对。",
+  "err.forgot_slow_down": "请求太多了，请等 15 分钟再试。",
+  "admin.failed": "没能生成链接：{error}"
 }

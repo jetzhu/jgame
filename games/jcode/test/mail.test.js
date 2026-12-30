@@ -299,7 +299,11 @@ test('HTTP: nothing until the admin sets up email; the password never comes back
 
 test('HTTP: a new address must be confirmed before anything else is sent to it', async () => {
   assert.equal((await admin.put('/api/me/email', { email: 'nope' })).error, 'bad_email');
-  const r = await admin.put('/api/me/email', { email: 'pat@example.com', weekly: true, ai: true, locale: 'en' });
+  // a confirmed address can reset the password, so setting one needs the password, not just a signed-in browser
+  assert.equal((await admin.put('/api/me/email', { email: 'pat@example.com', weekly: true })).error, 'wrong_password');
+  assert.equal((await admin.put('/api/me/email', { email: 'pat@example.com', weekly: true, password: 'wrong horse' })).error, 'wrong_password');
+  assert.equal((await admin.get('/api/me/email')).email, '', 'nothing changed');
+  const r = await admin.put('/api/me/email', { email: 'pat@example.com', weekly: true, ai: true, locale: 'en', password: 'correct horse' });
   assert.equal(r.confirm_sent, true);
   assert.equal(r.verified, false);
   assert.equal(r.weekly, true);
@@ -313,9 +317,15 @@ test('HTTP: a new address must be confirmed before anything else is sent to it',
   assert.equal((await admin.post('/api/email/confirm', { token })).error, 'bad_token', 'one use');
   assert.equal((await admin.get('/api/me/email')).verified, true);
   // a different address starts over
-  await admin.put('/api/me/email', { email: 'pat2@example.com', weekly: true });
+  await admin.put('/api/me/email', { email: 'pat2@example.com', weekly: true, password: 'correct horse' });
   assert.equal((await admin.get('/api/me/email')).verified, false);
-  const t2 = outbox().at(-1).text.match(/#\/email\/confirm\/([\w-]+)/)[1];
+  await new Promise((r) => setTimeout(r, 200));
+  const notice = outbox().find((m) => m.to === 'pat@example.com' && /change to your account/.test(m.subject));
+  assert.ok(notice && notice.text.includes('pat2@example.com'), 'the old confirmed address is told');
+  // changing only the other settings needs no password
+  assert.equal((await admin.put('/api/me/email', { email: 'pat2@example.com', weekly: true, locale: 'zh' })).locale, 'zh');
+  await admin.put('/api/me/email', { email: 'pat2@example.com', weekly: true, locale: 'en' });
+  const t2 = outbox().findLast((m) => /#\/email\/confirm\//.test(m.text)).text.match(/#\/email\/confirm\/([\w-]+)/)[1];
   await admin.post('/api/email/confirm', { token: t2 });
 });
 
@@ -359,8 +369,8 @@ const resetToken = (mail) => mail.text.match(/#\/invite\/([\w-]+)/)[1];
 
 test('HTTP: forgot password — the same answer for every account; a link only to a confirmed address', async () => {
   // the admin confirms an address again (the last test cleared it)
-  await admin.put('/api/me/email', { email: 'Pat@Example.com', locale: 'en' });
-  await makeClient(srv.base).post('/api/email/confirm', { token: outbox().at(-1).text.match(/#\/email\/confirm\/([\w-]+)/)[1] });
+  await admin.put('/api/me/email', { email: 'Pat@Example.com', locale: 'en', password: 'correct horse' });
+  await makeClient(srv.base).post('/api/email/confirm', { token: outbox().findLast((m) => /#\/email\/confirm\//.test(m.text)).text.match(/#\/email\/confirm\/([\w-]+)/)[1] });
   assert.equal((await admin.get('/api/me/email')).verified, true);
   assert.equal((await forgot('')).error, 'login_required');
   const before = (await resetMails()).length;
@@ -370,8 +380,18 @@ test('HTTP: forgot password — the same answer for every account; a link only t
   }
   assert.equal((await resetMails()).length, before, 'no account, or no confirmed address: nothing is sent');
   // by username, and by the address in any case; links go to the saved site address, never to a forged Host
-  const evil = { 'X-Forwarded-Host': 'evil.example', Host: 'evil.example' };
-  assert.equal((await forgot('ADMIN1', { from: '10.0.0.3', headers: evil })).mail_ready, true);
+  // (fetch can't send a Host header, so this one goes through node:http, which can)
+  const http = await import('node:http');
+  const u = new URL(srv.base);
+  const forged = await new Promise((resolve, reject) => {
+    const rq = http.request({ host: u.hostname, port: u.port, path: '/api/password/forgot', method: 'POST', headers: { Host: 'evil.example', 'X-Forwarded-Host': 'evil.example', 'X-Forwarded-For': '10.0.0.3', 'Content-Type': 'application/json' } }, (res) => {
+      let body = '';
+      res.on('data', (d) => (body += d)).on('end', () => resolve({ status: res.statusCode, ...JSON.parse(body) }));
+    });
+    rq.on('error', reject);
+    rq.end(JSON.stringify({ login: 'ADMIN1' }));
+  });
+  assert.deepEqual([forged.status, forged.mail_ready], [200, true]);
   assert.equal((await forgot('pat@example.COM', { from: '10.0.0.3' })).mail_ready, true);
   const mails = (await resetMails(before + 2)).slice(before);
   assert.equal(mails.length, 2);
@@ -396,6 +416,8 @@ test('HTTP: forgot password — the same answer for every account; a link only t
   assert.equal((await makeClient(srv.base).post(`/api/invite/${second}`, { password: 'another horse 1' })).error, 'invite_invalid');
   assert.equal((await admin.post('/api/login', { username: 'admin1', password: 'correct horse' })).error, 'wrong_login');
   assert.equal((await admin.post('/api/login', { username: 'admin1', password: 'new horse battery' })).user.username, 'admin1');
+  await new Promise((r) => setTimeout(r, 200));
+  assert.ok(outbox().some((m) => m.to === 'Pat@Example.com' && /password of your jcode account admin1 was just changed/.test(m.text)), 'the confirmed address is told');
 });
 
 test('HTTP: forgot password is rate limited per address asking and per account', async () => {
@@ -404,7 +426,8 @@ test('HTTP: forgot password is rate limited per address asking and per account',
   // the test before sent admin1 two already: one more this hour, then no more
   assert.equal((await resetMails(before + 1)).length - before, 1, 'at most 3 emails an hour to one account');
   for (let i = 0; i < 5; i++) await forgot('nobody', { from: '10.0.2.1' });
-  assert.equal((await forgot('nobody', { from: '10.0.2.1' })).status, 429, 'at most 5 requests per 15 minutes from one address');
+  const slow = await forgot('nobody', { from: '10.0.2.1' });
+  assert.deepEqual([slow.status, slow.error], [429, 'forgot_slow_down'], 'at most 5 requests per 15 minutes from one address');
 });
 
 test('HTTP: the admin can make a reset link for any parent account, not for kids; others cannot', async () => {
