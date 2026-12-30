@@ -376,6 +376,7 @@ function CodeChallenge({ ch, data, placement }) {
   const [solved, setSolved] = useState(false);
   const [save, events, saveError] = useRecorder(ch, placement);
   const [checked, setChecked] = useState(false); // the warm-up takes the first check
+  const [resetKey, setResetKey] = useState(0);
   const con = useConsole();
   const py = usePyStatus();
   const runRef = useRef(null);
@@ -421,11 +422,15 @@ function CodeChallenge({ ch, data, placement }) {
   });
   const reset = () => {
     if (puzzle) puzzle.reset();
-    else setCode(starter);
+    else {
+      setCode(starter);
+      setResetKey((k) => k + 1);
+    }
     setError(null);
     setResults(null);
     setTags([]);
     con.clear();
+    if (!puzzle && code !== starter) con.note(t('edit.resetNote'));
   };
   const locked = placement && checked;
 
@@ -435,7 +440,7 @@ function CodeChallenge({ ch, data, placement }) {
       {puzzle ? (
         <div class={`puzzle ${locked ? 'locked' : ''}`} inert={locked}>{puzzle.view}</div>
       ) : (
-        <CodeEditor value={code} onChange={setCode} onRun={run} errorLine={error?.line} label={pick(ch.title)} readOnly={locked} />
+        <CodeEditor value={code} onChange={setCode} onRun={run} errorLine={error?.line} label={pick(ch.title)} readOnly={locked} resetKey={resetKey} />
       )}
       <RunBar busy={busy} onRun={run} showTypes={showTypes} setShowTypes={setShowTypes} extra={
         <>

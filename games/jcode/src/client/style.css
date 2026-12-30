@@ -50,6 +50,20 @@ main { margin-top: 18px; }
 .tile:hover { background: #ffffff18; }
 .tile span { color: var(--muted); font-size: .9rem; }
 .editor { margin: 14px 0 10px; }
+/* Edit bar above the code: Undo/Redo/Indent always, Python symbol keys on touch screens only. */
+.edit-tools { position: sticky; top: 0; z-index: 5; display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; padding: 6px 0; background: var(--bg); }
+.tool-group { display: flex; gap: 6px; flex-wrap: wrap; }
+.edit-tools button { min-height: 36px; padding: 4px 10px; font-size: .95rem; }
+.edit-tools .tool span[aria-hidden] { font-size: 1.1rem; }
+.sym-keys { display: none; gap: 5px; overflow-x: auto; max-width: 100%; padding-bottom: 2px; }
+.sym-keys .sym { min-width: 40px; padding: 4px 0; font-family: var(--mono); font-size: 1.15rem; }
+@media (pointer: coarse) {
+  .edit-tools button { min-height: 44px; }
+  .sym-keys { display: flex; }
+  .toggle { min-height: 44px; padding: 0 6px; }
+  .toggle input { width: 24px; height: 24px; }
+}
+@media (max-width: 520px) { .tool-text { display: none; } .edit-tools .tool { min-width: 44px; } }
 .runbar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-bottom: 12px; }
 button { font: inherit; font-size: 1rem; padding: 8px 16px; border-radius: 9px; border: 1px solid #ffffff2a; background: var(--card); color: var(--text); cursor: pointer; }
 button:hover:not(:disabled) { background: #3a3935; }

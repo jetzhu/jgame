@@ -80,6 +80,7 @@ export function Playground() {
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(false);
   const [showTypes, setShowTypes] = useState(false);
+  const [resetKey, setResetKey] = useState(0);
   const con = useConsole();
 
   const run = async () => {
@@ -96,9 +97,9 @@ export function Playground() {
     <>
       <h2 class="page-title">{t('play.title')}</h2>
       <p class="muted">{t('play.intro')}</p>
-      <CodeEditor value={code} onChange={setCode} onRun={run} errorLine={error?.line} label={t('play.title')} />
+      <CodeEditor value={code} onChange={setCode} onRun={run} errorLine={error?.line} label={t('play.title')} resetKey={resetKey} />
       <RunBar busy={busy} onRun={run} showTypes={showTypes} setShowTypes={setShowTypes} extra={
-        <button disabled={busy} onClick={() => { setCode(PLAYGROUND_START); setError(null); con.clear(); }}>
+        <button disabled={busy || code === PLAYGROUND_START} onClick={() => { setCode(PLAYGROUND_START); setResetKey((k) => k + 1); setError(null); con.clear(); con.note(t('edit.resetNote')); }}>
           ↺ {t('btn.reset')}
         </button>
       } />

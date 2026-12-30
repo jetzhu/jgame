@@ -8,7 +8,7 @@
   "type.fix_bug": "Fix the bug",
   "type.write_function": "Write a function",
   "play.title": "Playground",
-  "play.intro": "Try anything. Press Run (or Ctrl+Enter). If your program asks a question, type your answer in the box and press Enter.",
+  "play.intro": "Try anything. Press Run (or Ctrl+Enter on a keyboard). If your program asks a question, type your answer in the box and press Enter. Made a mistake? Press ↶ Undo.",
   "btn.run": "Run",
   "btn.stop": "Stop",
   "btn.check": "Check my answer",
@@ -506,5 +506,12 @@
   "err.email_unconfirmed": "Confirm your email address first.",
   "err.no_kids": "Add a child first.",
   "err.bad_token": "This link has expired or was already used.",
-  "err.nothing_to_confirm": "There's no address waiting to be confirmed."
+  "err.nothing_to_confirm": "There's no address waiting to be confirmed.",
+  "edit.tools": "Editing",
+  "edit.undo": "Undo",
+  "edit.redo": "Redo",
+  "edit.indent": "Indent",
+  "edit.outdent": "Unindent",
+  "edit.symbols": "Python symbols",
+  "edit.resetNote": "Started over. Changed your mind? Press ↶ Undo above the code to get your code back."
 }

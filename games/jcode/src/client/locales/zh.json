@@ -8,7 +8,7 @@
   "type.fix_bug": "修复错误",
   "type.write_function": "编写函数",
   "play.title": "练习场",
-  "play.intro": "随便试试。点击“运行”（或按 Ctrl+Enter）。如果程序向你提问，就在框里输入答案并按回车。",
+  "play.intro": "随便试试。点击“运行”（用键盘时也可以按 Ctrl+Enter）。如果程序向你提问，就在框里输入答案并按回车。改错了？点“↶ 撤销”。",
   "btn.run": "运行",
   "btn.stop": "停止",
   "btn.check": "检查答案",
@@ -506,5 +506,12 @@
   "err.email_unconfirmed": "请先确认你的邮箱地址。",
   "err.no_kids": "请先添加一个孩子。",
   "err.bad_token": "这个链接已过期或已经用过了。",
-  "err.nothing_to_confirm": "没有等待确认的邮箱地址。"
+  "err.nothing_to_confirm": "没有等待确认的邮箱地址。",
+  "edit.tools": "编辑",
+  "edit.undo": "撤销",
+  "edit.redo": "重做",
+  "edit.indent": "缩进",
+  "edit.outdent": "减少缩进",
+  "edit.symbols": "Python 符号",
+  "edit.resetNote": "已经重新开始。改主意了？点代码上方的“↶ 撤销”，就能找回你的代码。"
 }

@@ -32,7 +32,7 @@ export function Console({ con }) {
             field.current.value = '';
           }}
         >
-          <input ref={field} type="text" autocomplete="off" spellcheck={false} aria-label={t('console.answer')} placeholder={t('console.answer')} />
+          <input ref={field} type="text" autocomplete="off" autocapitalize="off" autocorrect="off" enterkeyhint="send" spellcheck={false} aria-label={t('console.answer')} placeholder={t('console.answer')} />
           <button type="submit">↵</button>
         </form>
       )}

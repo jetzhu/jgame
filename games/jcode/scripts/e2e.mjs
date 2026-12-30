@@ -64,10 +64,19 @@ async function startChrome() {
       pending.delete(m.id);
     }
   });
+  // Every call has a time limit: a call Chrome never answers fails the step instead of stalling the whole run.
   const send = (method, params = {}) =>
     new Promise((resolve, reject) => {
       const i = ++id;
-      pending.set(i, (m) => (m.error ? reject(new Error(`${method}: ${m.error.message}`)) : resolve(m.result)));
+      const timer = setTimeout(() => {
+        pending.delete(i);
+        reject(new Error(`${method}: no answer from Chrome after 30 s`));
+      }, 30000);
+      pending.set(i, (m) => {
+        clearTimeout(timer);
+        if (m.error) reject(new Error(`${method}: ${m.error.message}`));
+        else resolve(m.result);
+      });
       ws.send(JSON.stringify({ id: i, method, params }));
     });
   await send('Page.enable');
@@ -220,6 +229,53 @@ await step('playground: an error highlights its line', async () => {
 
 const choose = (label) =>
   js(`(() => { const b = [...document.querySelectorAll("button.choice")].find(b => b.querySelector("pre,code,span").innerText.trim() === ${JSON.stringify(label)}); if (!b) throw new Error("no choice " + ${JSON.stringify(label)}); b.click(); })()`);
+
+/** Tap the middle of an element with a touch, as on an iPad. */
+async function tap(sel) {
+  const p = await js(`(() => { const el = document.querySelector(${JSON.stringify(sel)}); if (!el) throw new Error(${JSON.stringify(`no ${sel}`)});
+    el.scrollIntoView({ block: "center" }); const b = el.getBoundingClientRect(); return { x: b.x + b.width / 2, y: b.y + b.height / 2 }; })()`);
+  await chrome.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [p] });
+  await chrome.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  await sleep(80);
+}
+const doc = () => js('[...document.querySelectorAll(".editor:not(.readonly) .cm-line")].map(l => l.textContent).join("\\n")');
+
+await step('playground on a touch screen: symbol keys, smart quotes, undo/redo, indent, start over', async () => {
+  await chrome.send('Emulation.setDeviceMetricsOverride', { width: 820, height: 1180, deviceScaleFactor: 1, mobile: true }); // an iPad
+  await chrome.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
+  try {
+    await go('#/play', setCode('playground', ''));
+    await pyReady();
+    expect(await js('getComputedStyle(document.querySelector(".sym-keys")).display !== "none"'), 'symbol keys show on a touch screen');
+    await tap('.cm-content');
+    await chrome.send('Input.insertText', { text: 'print' });
+    await tap('.sym[aria-label="("]');
+    // What an iPad's smart punctuation types, sent back to back like a fast keyboard (once froze the editor).
+    for (const text of ['“', 'h', 'i', '”']) await chrome.send('Input.insertText', { text });
+    await tap('.sym[aria-label=")"]');
+    expect((await doc()) === 'print("hi")', `typed code: ${JSON.stringify(await doc())}`);
+    expect(await js('document.activeElement?.classList.contains("cm-content")'), 'the symbol keys keep the keyboard open');
+    await tap('.tool[aria-label="Undo"]');
+    expect((await doc()) !== 'print("hi")', 'Undo changed the code');
+    await tap('.tool[aria-label="Redo"]');
+    expect((await doc()) === 'print("hi")', `Redo: ${JSON.stringify(await doc())}`);
+    await tap('.tool[aria-label="Indent"]');
+    expect((await doc()) === '    print("hi")', `Indent: ${JSON.stringify(await doc())}`);
+    await tap('.tool[aria-label="Unindent"]');
+    expect((await doc()) === 'print("hi")', 'Unindent');
+    await click('Start over');
+    await waitFor('document.querySelector(".console .note")?.innerText.includes("Undo")', 5000, 'the start-over note');
+    expect((await doc()).startsWith('name = input('), 'Start over brought back the example');
+    await tap('.tool[aria-label="Undo"]');
+    expect((await doc()) === 'print("hi")', 'Undo after Start over gets the code back');
+    await click('Run');
+    await waitFor('document.querySelector(".console").innerText.includes("hi")', 15000, 'output');
+    await shot('touch-editing');
+  } finally {
+    await chrome.send('Emulation.setTouchEmulationEnabled', { enabled: false });
+    await chrome.send('Emulation.clearDeviceMetricsOverride');
+  }
+});
 
 await step('home: skill map and the first challenge', async () => {
   await go('', 'localStorage.clear()');
