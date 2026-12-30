@@ -7,6 +7,7 @@ const subs = { output: new Set(), input: new Set(), status: new Set() };
 let lastStatus = { status: 'loading' };
 
 export const TIME_LIMIT_S = 5;
+const OUTPUT_MS = 60;
 
 export const runner = new PyRunner({
   createPort: browserPort(__WORKER_URL__), // hashed URL injected by build.mjs
@@ -44,23 +45,47 @@ export function usePyStatus() {
 export function useConsole() {
   const [segments, setSegments] = useState([]);
   const [prompt, setPrompt] = useState(null); // string while Python waits for a line
+  // Output is gathered and shown at most every OUTPUT_MS: redrawing a long console for every printed line can freeze
+  // the page when a loop prints thousands of lines. Notes and typed answers first show the output before them.
+  const [q] = useState(() => ({ items: [], timer: null }));
 
-  const append = (stream, text, tone) =>
-    setSegments((segs) => {
-      const last = segs[segs.length - 1];
-      if (last && last.stream === stream && stream !== 'note') return [...segs.slice(0, -1), { ...last, text: last.text + text }];
-      return [...segs, { stream, text, tone }];
-    });
+  const merge = (segs, [stream, text, tone]) => {
+    const last = segs[segs.length - 1];
+    if (last && last.stream === stream && stream !== 'note') return [...segs.slice(0, -1), { ...last, text: last.text + text }];
+    return [...segs, { stream, text, tone }];
+  };
+  const flushOutput = () => {
+    clearTimeout(q.timer);
+    q.timer = null;
+    if (!q.items.length) return;
+    const items = q.items;
+    q.items = [];
+    setSegments((segs) => items.reduce(merge, segs));
+  };
+  const append = (stream, text, tone) => {
+    flushOutput();
+    setSegments((segs) => merge(segs, [stream, text, tone]));
+  };
 
-  const [onOutput] = useState(() => (stream, text) => append(stream, text));
-  const [onInput] = useState(() => (p) => setPrompt(p));
+  const [onOutput] = useState(() => (stream, text) => {
+    q.items.push([stream, text]);
+    if (!q.timer) q.timer = setTimeout(flushOutput, OUTPUT_MS);
+  });
+  const [onInput] = useState(() => (p) => {
+    flushOutput(); // the question shows right after what was printed before it
+    setPrompt(p);
+  });
   useSub('output', onOutput);
   useSub('input', onInput);
+  useEffect(() => () => clearTimeout(q.timer), []);
 
   return {
     segments,
     prompt,
     clear: () => {
+      clearTimeout(q.timer);
+      q.timer = null;
+      q.items = [];
       setSegments([]);
       setPrompt(null);
     },
@@ -74,6 +99,9 @@ export function useConsole() {
       setPrompt(null);
       runner.endInput();
     },
-    resetPrompt: () => setPrompt(null),
+    resetPrompt: () => {
+      flushOutput(); // the run is over: show the last of its output now
+      setPrompt(null);
+    },
   };
 }
