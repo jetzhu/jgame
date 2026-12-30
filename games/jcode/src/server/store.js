@@ -312,6 +312,11 @@ export class Store {
     return i && !i.used_at && i.expires_at > this.now() ? i : null;
   }
 
+  /** End every reset link of a user that is still open (after one of them is used). */
+  dropResetsOf(userId) {
+    this.q("UPDATE invites SET used_at = ? WHERE kind = 'reset' AND user_id = ? AND used_at IS NULL").run(this.now(), userId);
+  }
+
   useInvite(hash) {
     return this.q('UPDATE invites SET used_at = ? WHERE token_hash = ? AND used_at IS NULL AND expires_at > ?').run(this.now(), hash, this.now()).changes === 1;
   }
@@ -606,6 +611,20 @@ export class Store {
 
   userByEmailOff(token) {
     return token ? (this.q('SELECT * FROM users WHERE email_off = ?').get(token) ?? null) : null;
+  }
+
+  /** Parent accounts whose confirmed address this is (case ignored): for "forgot password". */
+  parentsByEmail(email) {
+    return this.q(
+      `SELECT * FROM users WHERE role IN ('admin', 'parent') AND disabled = 0 AND email_verified = 1 AND email IS NOT NULL AND lower(email) = lower(?) ORDER BY id LIMIT 5`,
+    ).all(email);
+  }
+
+  /** Every parent account, for the admin page (no secrets). */
+  parentAccounts() {
+    return this.q(
+      `SELECT id, family_id, role, username, display_name, email_verified, disabled FROM users WHERE role IN ('admin', 'parent') ORDER BY family_id, id`,
+    ).all();
   }
 
   /** Parents who asked for the weekly email at a confirmed address. */

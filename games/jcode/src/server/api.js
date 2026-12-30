@@ -6,13 +6,14 @@ import { hashSecret, verifySecret, newToken, tokenHash, validPassword, validPin,
 import { masteryPercent } from '../engine/mastery.js';
 import { weekOf, weeklySummary, SUMMARIES_PER_WEEK } from './weekly.js';
 import { validEmail } from './mail.js';
-import { renderConfirm, lastWeek } from './weekly-mail.js';
+import { renderConfirm, renderReset, lastWeek } from './weekly-mail.js';
 
 export const AVATARS = ['🦊', '🐼', '🐯', '🐸', '🐙', '🦄', '🐲', '🐧', '🐢', '🦁', '🐨', '🐳', '🦉', '🐝', '🚀', '🤖'];
 export const LOCALES = ['en', 'zh'];
 const HOUR = 3600000;
 const DAY = 24 * HOUR;
-export const TTL = { parent: 7 * DAY, learner: 60 * DAY, device: 365 * DAY, invite: 3 * DAY, setup: DAY, reset: DAY };
+// reset: a link the admin hands over; resetEmail: a link a parent asked for, sent by email (shorter)
+export const TTL = { parent: 7 * DAY, learner: 60 * DAY, device: 365 * DAY, invite: 3 * DAY, setup: DAY, reset: DAY, resetEmail: 3600000 };
 const SID = 'jcode_sid';
 const DEV = 'jcode_dev';
 const MAX_BODY = 256 * 1024;
@@ -63,7 +64,7 @@ const programCode = (v) => {
 };
 const int = (v, lo, hi, dflt = null) => (Number.isInteger(v) && v >= lo && v <= hi ? v : dflt);
 
-export function createApi({ store, tutor = null, mailer = null, weeklyMail = null, base = '', now = Date.now }) {
+export function createApi({ store, tutor = null, mailer = null, weeklyMail = null, base = '', now = Date.now, log = console }) {
   const cookiePath = `${base.replace(/\/$/, '')}/`;
   const pinLock = new Lockout({ max: 5, windowMs: 10 * 60000, lockMs: 10 * 60000, now });
   const pwLock = new Lockout({ max: 8, windowMs: 15 * 60000, lockMs: 15 * 60000, now });
@@ -82,6 +83,8 @@ export function createApi({ store, tutor = null, mailer = null, weeklyMail = nul
   const testMailLimit = new RateLimit({ max: 5, windowMs: 60000, now }); // per admin: test emails
   const tokenLimit = new RateLimit({ max: 20, windowMs: 10 * 60000, now }); // per IP: confirm / stop links
   const EMAIL_TOKEN_TTL = 3 * DAY;
+  const forgotIpLimit = new RateLimit({ max: 5, windowMs: 15 * 60000, now }); // per IP: "forgot password" requests
+  const forgotUserLimit = new RateLimit({ max: 3, windowMs: 60 * 60000, now }); // per account: reset emails an hour
 
   const ip = (req) => {
     const remote = req.socket.remoteAddress || '';
@@ -155,6 +158,24 @@ export function createApi({ store, tutor = null, mailer = null, weeklyMail = nul
       last: last && { week_start: last.week_start, status: last.status, at: last.created_at },
       last_week: lastWeek(now()).start,
     };
+  }
+
+  // Reset emails link only to the address saved on the admin page, never to the Host of the request that asked:
+  // anyone can ask, so a forged Host must not be able to point the link at another site.
+  const resetReady = () => !!mailer && mailer.ready() && !!mailer.settings().site_url;
+
+  /** Email a parent a one-use link (1 hour) to choose a new password. Never throws: the asker learns nothing. */
+  async function sendReset(u) {
+    if (!forgotUserLimit.take(`reset:${u.id}`)) return;
+    const t = newToken();
+    store.addInvite(tokenHash(t), 'reset', { userId: u.id, ttlMs: TTL.resetEmail });
+    try {
+      await mailer.send({ to: u.email, ...renderReset({ parent: u, locale: u.locale, link: `${mailer.settings().site_url}#/invite/${t}` }) });
+      store.addMailLog({ user_id: u.id, kind: 'reset', to_addr: u.email, status: 'sent' });
+    } catch (e) {
+      store.addMailLog({ user_id: u.id, kind: 'reset', to_addr: u.email, status: 'failed', error: `${e.code}: ${e.message}` });
+      log.warn?.(`[jcode] reset email to user ${u.id} failed: ${e.code}`);
+    }
   }
 
   /** A new confirmation link for the parent's (new) address; returns an error code or null. */
@@ -324,6 +345,23 @@ export function createApi({ store, tutor = null, mailer = null, weeklyMail = nul
       return { ok: true };
     },
 
+    // "Forgot password?" on the sign-in page: {login: username or email}. The answer is the same whether or not the
+    // account exists or has a confirmed address, and comes before the email is sent (no timing hint either).
+    'POST /api/password/forgot': async (req) => {
+      const b = await readJson(req);
+      const login = str(b.login, 254).trim();
+      if (!login) fail(400, 'login_required');
+      if (!resetReady()) return { mail_ready: false };
+      if (!forgotIpLimit.take(`forgot:${ip(req)}`)) fail(429, 'slow_down');
+      const found = login.includes('@')
+        ? validEmail(login)
+          ? store.parentsByEmail(login)
+          : []
+        : [store.userByName(login.toLowerCase())].filter((u) => u && u.role !== 'learner' && !u.disabled && u.email_verified && u.email);
+      for (const u of found) sendReset(u); // not awaited
+      return { mail_ready: true };
+    },
+
     'GET /api/invite/:token': (req, res, [token]) => {
       const inv = store.invite(tokenHash(token));
       if (!inv) fail(404, 'invite_invalid');
@@ -343,6 +381,8 @@ export function createApi({ store, tutor = null, mailer = null, weeklyMail = nul
         if (!store.useInvite(hash)) fail(404, 'invite_invalid');
         store.updateUser(user.id, { pw_hash: hashSecret(b.password) });
         store.dropSessionsOf(user.id);
+        store.dropResetsOf(user.id);
+        if (user.username) pwLock.ok(user.username);
       } else {
         const username = str(b.username, 64);
         const family = str(b.family_name, 40);
@@ -534,7 +574,18 @@ export function createApi({ store, tutor = null, mailer = null, weeklyMail = nul
 
     'GET /api/admin/families': (req) => {
       requireAdmin(who(req).user);
-      return { families: store.families() };
+      const accounts = store.parentAccounts().map((a) => ({ id: a.id, family_id: a.family_id, role: a.role, username: a.username, name: a.display_name, email: !!a.email_verified, disabled: !!a.disabled }));
+      return { families: store.families(), accounts };
+    },
+
+    // a one-use link (24 hours) to choose a new password, for the admin to hand to a parent who forgot theirs
+    'POST /api/admin/users/:id/reset': (req, res, [id]) => {
+      const me = requireAdmin(who(req).user);
+      const u = store.user(int(Number(id), 1, 1e12, 0));
+      if (!u || u.role === 'learner') fail(404, 'no_such_user');
+      const t = newToken();
+      store.addInvite(tokenHash(t), 'reset', { userId: u.id, createdBy: me.id, ttlMs: TTL.reset });
+      return { token: t, username: u.username, expires_at: now() + TTL.reset };
     },
 
     // ---- AI tutor settings (site admin): provider, model, budgets. API keys are read from the server's environment

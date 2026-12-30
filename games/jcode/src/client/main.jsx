@@ -1,7 +1,7 @@
 // jcode client entry: header (Python status, language), hash routes, and the browser capability check.
 // Sections (tabs, see nav.jsx): #/ home (today) · #/learn[/<unit>] skill map · #/problems problem list · #/play playground
 // Routes: #/kp/<id> a skill · #/c/<id> a challenge · #/p/<id> a problem (#/try/<id>: old M1 demo links)
-//         #/login · #/invite/<token> (setup, family invite, password reset) · #/family · #/family/<learner id>
+//         #/login · #/forgot · #/invite/<token> (setup, family invite, password reset) · #/family · #/family/<learner id>
 //         #/admin/ai (AI tutor settings, site admin only) · #/admin/mail (email settings, site admin only)
 //         #/email/confirm/<token> · #/email/off/<token> (links in emails) · #/warmup (the warm-up quests: placement)
 import { render } from 'preact';
@@ -15,7 +15,7 @@ import { NavTabs, sectionOf } from './nav.jsx';
 import { useContent } from './content.js';
 import { Challenge } from './challenge.jsx';
 import { loadContentData } from './content.js';
-import { LoginPage, InvitePage, FamilyPage, LearnerPage, UserMenu } from './account.jsx';
+import { LoginPage, ForgotPage, InvitePage, FamilyPage, LearnerPage, UserMenu } from './account.jsx';
 import { AiAdminPage } from './ai-admin.jsx';
 import { MailAdminPage, EmailConfirmPage, EmailOffPage } from './email.jsx';
 import { Warmup } from './placement.jsx';
@@ -99,6 +99,7 @@ function App() {
     page = <Challenge id={id} key={`${id}/${getLocale()}`} />;
   } else if (path[0] === 'kp' && path[1]) page = <KpPage id={path[1]} />;
   else if (path[0] === 'login') page = <LoginPage />;
+  else if (path[0] === 'forgot') page = <ForgotPage />;
   else if (path[0] === 'invite' && path[1]) page = <InvitePage token={path[1]} key={path[1]} />;
   else if (path[0] === 'family' && path[1]) page = <LearnerPage id={path[1]} key={path[1]} />;
   else if (path[0] === 'family') page = <FamilyPage />;

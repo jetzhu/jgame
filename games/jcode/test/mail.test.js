@@ -336,3 +336,91 @@ test('HTTP: "email it now" sends last week, escaped; the stop link turns the wee
   const cleared = await admin.put('/api/me/email', { email: '' });
   assert.deepEqual([cleared.email, cleared.verified, cleared.weekly], ['', false, false]);
 });
+
+// ------------------------------------------------------------------------------------------ forgot password
+
+/** POST /api/password/forgot from a given client address (the server trusts X-Forwarded-For only from localhost). */
+const forgot = async (login, { from = '10.0.0.1', headers = {} } = {}) => {
+  const res = await fetch(`${srv.base}/api/password/forgot`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'X-Forwarded-For': from, ...headers },
+    body: JSON.stringify({ login }),
+  });
+  return { status: res.status, ...(await res.json()) };
+};
+/** The reset emails sent so far (sending happens after the answer, so wait for the count to settle). */
+const resetMails = async (want = null) => {
+  const list = () => outbox().filter((m) => /new password|新密码/.test(m.subject));
+  for (let i = 0; i < 40 && want !== null && list().length < want; i++) await new Promise((r) => setTimeout(r, 50));
+  await new Promise((r) => setTimeout(r, 100));
+  return list();
+};
+const resetToken = (mail) => mail.text.match(/#\/invite\/([\w-]+)/)[1];
+
+test('HTTP: forgot password — the same answer for every account; a link only to a confirmed address', async () => {
+  // the admin confirms an address again (the last test cleared it)
+  await admin.put('/api/me/email', { email: 'Pat@Example.com', locale: 'en' });
+  await makeClient(srv.base).post('/api/email/confirm', { token: outbox().at(-1).text.match(/#\/email\/confirm\/([\w-]+)/)[1] });
+  assert.equal((await admin.get('/api/me/email')).verified, true);
+  assert.equal((await forgot('')).error, 'login_required');
+  const before = (await resetMails()).length;
+  for (const who of ['nobody', 'other1', 'nobody@example.com', 'not an email@']) {
+    const r = await forgot(who, { from: '10.0.0.2' });
+    assert.deepEqual([r.status, r.mail_ready], [200, true], `${who}: the same answer`);
+  }
+  assert.equal((await resetMails()).length, before, 'no account, or no confirmed address: nothing is sent');
+  // by username, and by the address in any case; links go to the saved site address, never to a forged Host
+  const evil = { 'X-Forwarded-Host': 'evil.example', Host: 'evil.example' };
+  assert.equal((await forgot('ADMIN1', { from: '10.0.0.3', headers: evil })).mail_ready, true);
+  assert.equal((await forgot('pat@example.COM', { from: '10.0.0.3' })).mail_ready, true);
+  const mails = (await resetMails(before + 2)).slice(before);
+  assert.equal(mails.length, 2);
+  const site = (await admin.get('/api/admin/mail')).settings.site_url;
+  for (const m of mails) {
+    assert.equal(m.to, 'Pat@Example.com');
+    assert.ok(m.text.includes(`${site}#/invite/`), m.text);
+    assert.ok(!m.text.includes('evil.example') && !m.html.includes('evil.example'));
+    assert.ok(m.text.includes('admin1') && m.text.includes('1 hour'), m.text);
+  }
+  // each link works for 1 hour
+  const db = new (await import('node:sqlite')).DatabaseSync(path.join(srv.data, 'jcode.db'), { readOnly: true });
+  const rows = db.prepare("SELECT expires_at - created_at AS ttl FROM invites WHERE kind = 'reset' ORDER BY rowid DESC LIMIT 2").all();
+  db.close();
+  assert.deepEqual(rows.map((r) => Number(r.ttl)), [3600000, 3600000]);
+  // using one link sets the password, signs the account out everywhere, and ends the other open link
+  const [first, second] = mails.map(resetToken);
+  assert.equal((await makeClient(srv.base).get(`/api/invite/${first}`)).username, 'admin1');
+  const fresh = makeClient(srv.base);
+  assert.equal((await fresh.post(`/api/invite/${first}`, { password: 'new horse battery' })).user.username, 'admin1');
+  assert.equal((await admin.get('/api/family')).status, 401, 'old sessions end');
+  assert.equal((await makeClient(srv.base).post(`/api/invite/${second}`, { password: 'another horse 1' })).error, 'invite_invalid');
+  assert.equal((await admin.post('/api/login', { username: 'admin1', password: 'correct horse' })).error, 'wrong_login');
+  assert.equal((await admin.post('/api/login', { username: 'admin1', password: 'new horse battery' })).user.username, 'admin1');
+});
+
+test('HTTP: forgot password is rate limited per address asking and per account', async () => {
+  const before = (await resetMails()).length;
+  for (let i = 0; i < 5; i++) assert.equal((await forgot('admin1', { from: `10.0.1.${i}` })).mail_ready, true);
+  // the test before sent admin1 two already: one more this hour, then no more
+  assert.equal((await resetMails(before + 1)).length - before, 1, 'at most 3 emails an hour to one account');
+  for (let i = 0; i < 5; i++) await forgot('nobody', { from: '10.0.2.1' });
+  assert.equal((await forgot('nobody', { from: '10.0.2.1' })).status, 429, 'at most 5 requests per 15 minutes from one address');
+});
+
+test('HTTP: the admin can make a reset link for any parent account, not for kids; others cannot', async () => {
+  const fams = await admin.get('/api/admin/families');
+  const other = fams.accounts.find((a) => a.username === 'other1');
+  assert.deepEqual(Object.keys(other).sort(), ['disabled', 'email', 'family_id', 'id', 'name', 'role', 'username']);
+  assert.equal(fams.accounts.find((a) => a.username === 'admin1').email, true, 'whether an address is confirmed, not the address');
+  assert.ok(!JSON.stringify(fams).includes('pat@example') && !JSON.stringify(fams).includes('pw_hash'));
+  assert.equal((await parent2.post(`/api/admin/users/${other.id}/reset`)).status, 403);
+  assert.equal((await makeClient(srv.base).post(`/api/admin/users/${other.id}/reset`)).status, 401);
+  assert.equal((await admin.post(`/api/admin/users/${kidId}/reset`)).error, 'no_such_user', 'kids use a PIN');
+  assert.equal((await admin.post('/api/admin/users/999999/reset')).error, 'no_such_user');
+  const r = await admin.post(`/api/admin/users/${other.id}/reset`);
+  assert.equal(r.username, 'other1');
+  const use = makeClient(srv.base);
+  assert.equal((await use.post(`/api/invite/${r.token}`, { password: 'other horse 22' })).user.username, 'other1');
+  assert.equal((await parent2.get('/api/family')).status, 401, 'their old sessions end');
+  assert.equal((await use.post(`/api/invite/${r.token}`, { password: 'other horse 33' })).error, 'invite_invalid', 'one use');
+});

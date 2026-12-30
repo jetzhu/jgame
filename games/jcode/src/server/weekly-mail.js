@@ -144,6 +144,18 @@ export function renderConfirm({ parent, locale, link }) {
   };
 }
 
+/** "Choose a new password": the link a parent asked for on the sign-in page. */
+export function renderReset({ parent, locale, link }) {
+  const t = (k, v) => tr(locale, k, v);
+  const body = t('mail.resetBody', { username: parent.username });
+  const lines = [t('mail.hello', { name: parent.display_name }), '', body, link, '', t('mail.resetIgnore')];
+  return {
+    subject: t('mail.resetSubject'),
+    text: lines.join('\n'),
+    html: `<div style="font-family:system-ui,sans-serif;max-width:600px;color:#1f2933;line-height:1.5"><p>${esc(lines[0])}</p><p>${esc(body)}</p><p><a href="${esc(link)}" style="display:inline-block;background:#2463eb;color:#fff;padding:10px 18px;border-radius:6px;text-decoration:none">${esc(t('mail.resetButton'))}</a></p><p style="font-size:12px;color:#52606d">${esc(link)}</p><p style="font-size:12px;color:#52606d">${esc(t('mail.resetIgnore'))}</p></div>`,
+  };
+}
+
 /**
  * The weekly sender. tick() is run every few minutes by server.js; sendNow() serves the parent's "send it now" button.
  */

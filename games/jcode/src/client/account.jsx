@@ -101,6 +101,11 @@ export function LoginPage() {
         <p class="notice">{t('login.kidsNeedDevice')}</p>
       )}
       <ParentLogin />
+      <p class="muted small login-help">
+        {t('login.noAccount')}
+        <br />
+        {t('login.kidsPin')}
+      </p>
     </>
   );
 }
@@ -211,8 +216,60 @@ function ParentLogin() {
           {t('login.signIn')}
         </button>
         {error && <p class="bad">{errText(error)}</p>}
+        <a href="#/forgot" id="forgot-link" class="small">
+          {t('login.forgot')}
+        </a>
       </form>
     </details>
+  );
+}
+
+/** "Forgot your password?": a one-use link by email to a confirmed address; the answer never says if the account exists. */
+export function ForgotPage() {
+  const [state, setState] = useState({ busy: false, done: null, error: null });
+  return (
+    <>
+      <h2 class="page-title">{t('forgot.title')}</h2>
+      <section class="card" id="forgot">
+        {state.done ? (
+          state.done.mail_ready ? (
+            <>
+              <p class="ok">{t('forgot.sent')}</p>
+              <p class="muted small">{t('forgot.noEmail')}</p>
+            </>
+          ) : (
+            <p class="notice warn">{t('forgot.mailOff')}</p>
+          )
+        ) : (
+          <form
+            class="form"
+            onSubmit={async (e) => {
+              e.preventDefault();
+              const login = String(new FormData(e.currentTarget).get('login') || '');
+              setState({ busy: true, done: null, error: null });
+              try {
+                setState({ busy: false, done: await api('POST', 'password/forgot', { login }), error: null });
+              } catch (err) {
+                setState({ busy: false, done: null, error: err });
+              }
+            }}
+          >
+            <p>{t('forgot.body')}</p>
+            <label>
+              {t('forgot.login')}
+              <input name="login" autocomplete="username" required maxlength={254} />
+            </label>
+            <button class="primary" disabled={state.busy}>
+              {t('forgot.go')}
+            </button>
+            {state.error && <p class="bad">{errText(state.error)}</p>}
+          </form>
+        )}
+        <p>
+          <a href="#/login">← {t('forgot.back')}</a>
+        </p>
+      </section>
+    </>
   );
 }
 
@@ -468,6 +525,9 @@ function LearnerForm({ avatars, learner = null, onDone }) {
 
 function AdminPanel() {
   const [link, setLink] = useState(null);
+  const [reset, setReset] = useState(null); // {id, username, link}
+  const s = useSession();
+  const linkFor = (token) => new URL(`#/invite/${token}`, location.href.split('#')[0]).href;
   const [fams, reload] = useAsync(() => api('GET', 'admin/families'), []);
   return (
     <section class="card">
@@ -484,7 +544,7 @@ function AdminPanel() {
       <button
         onClick={async () => {
           const r = await api('POST', 'admin/invites');
-          setLink(new URL(`#/invite/${r.token}`, location.href.split('#')[0]).href);
+          setLink(linkFor(r.token));
           reload();
         }}
       >
@@ -497,13 +557,41 @@ function AdminPanel() {
         </p>
       )}
       {fams.data && (
-        <ul class="families">
-          {fams.data.families.map((f) => (
-            <li>
-              {f.name} · {f.parents || '—'} · {t('admin.kids', { n: f.learners })}
-            </li>
-          ))}
-        </ul>
+        <>
+          <h3>{t('admin.accounts')}</h3>
+          <ul class="families" id="admin-accounts">
+            {fams.data.families.map((f) => (
+              <li>
+                <strong>{f.name}</strong> · {t('admin.kids', { n: f.learners })}
+                <ul class="accounts">
+                  {(fams.data.accounts || [])
+                    .filter((a) => a.family_id === f.id)
+                    .map((a) => (
+                      <li data-account={a.username}>
+                        {a.username}
+                        {a.id === s.user?.id ? ` (${t('admin.you')})` : ''} · <span class="muted small">{t(a.email ? 'admin.emailOk' : 'admin.noEmail')}</span>{' '}
+                        <button
+                          class="small reset-link"
+                          onClick={async () => {
+                            const r = await api('POST', `admin/users/${a.id}/reset`);
+                            setReset({ id: a.id, username: r.username, link: linkFor(r.token) });
+                          }}
+                        >
+                          {t('admin.resetLink')}
+                        </button>
+                        {reset?.id === a.id && (
+                          <p class="invite-link" id="reset-link">
+                            {t('admin.resetFor', { username: reset.username })} <code>{reset.link}</code>
+                            <small class="muted"> {t('admin.resetNote')}</small>
+                          </p>
+                        )}
+                      </li>
+                    ))}
+                </ul>
+              </li>
+            ))}
+          </ul>
+        </>
       )}
     </section>
   );

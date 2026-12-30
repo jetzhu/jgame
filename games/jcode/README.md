@@ -43,7 +43,9 @@ likely misunderstanding (112 mistake tags).
 
 - **Accounts (invite only).** A parent signs in with a username and password and adds children. A child signs in by
   picking a picture and typing a PIN, only on a computer a parent has trusted. Accounts are created from one-time links
-  printed by `scripts/admin.mjs`; nobody else ever sees a password.
+  (from `scripts/admin.mjs` or the admin's Family page); nobody else ever sees a password. A parent who forgets their
+  password can have a one-use link emailed to their confirmed address (*Forgot your password?*), or get one from the
+  admin.
 - **Mastery.** Each attempt (and the mistake tags behind a wrong one) updates a per-skill knowledge estimate; levels
   follow Khan Academy's (*Familiar → Proficient → Mastered*, with a review a few days later), and every level change is
   stored with its reason.

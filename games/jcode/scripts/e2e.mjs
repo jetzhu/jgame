@@ -681,6 +681,56 @@ if (dataDir) {
     await click('Sign out');
     await waitFor('location.hash === "#/login"');
   });
+
+  await step('forgot password: a link by email to the confirmed address; the admin can make reset links too', async () => {
+    const outbox = () => {
+      const dir = path.join(dataDir, 'outbox');
+      return fs.existsSync(dir) ? fs.readdirSync(dir).sort().map((f) => JSON.parse(fs.readFileSync(path.join(dir, f), 'utf8'))) : [];
+    };
+    const login = await text('main');
+    expect(login.includes('invite-only') && login.includes('new one on the Family page'), login.slice(0, 600));
+    await js('document.querySelector(".parent-login").open = true');
+    await js('document.querySelector("#forgot-link").click()');
+    await waitFor('document.querySelector("#forgot input[name=login]")', 10000, 'forgot page');
+    const n = outbox().length;
+    await fill('#forgot input[name=login]', 'testdad');
+    await submit('#forgot form');
+    await waitFor('document.querySelector("#forgot p.ok")', 10000, 'sent message');
+    expect((await text('#forgot')).includes('1 hour'), await text('#forgot'));
+    await shot('forgot');
+    for (let i = 0; i < 40 && outbox().length <= n; i++) await sleep(100);
+    const mail = outbox().at(-1);
+    expect(mail.to === 'dad@example.com' && mail.subject.includes('new password'), JSON.stringify(mail).slice(0, 200));
+    const link = mail.text.match(/https?:\S+#\/invite\/[\w-]+/)[0];
+    expect(link.startsWith(base), link);
+    await chrome.send('Page.navigate', { url: link });
+    await waitFor('document.querySelector("input[name=password2]")', 10000, 'new password form');
+    expect((await text('main')).includes('testdad'), await text('main'));
+    await fill('input[name=password]', 'e2e-password-2');
+    await fill('input[name=password2]', 'e2e-password-2');
+    await submit('main form');
+    await waitFor('location.hash === "#/family"', 10000, 'signed in with the new password');
+    // the admin's list of parent accounts, each with a reset link
+    await waitFor('document.querySelector("#admin-accounts [data-account=testdad] .reset-link")', 10000, 'accounts list');
+    await js('document.querySelector("#admin-accounts [data-account=testdad] .reset-link").click()');
+    await waitFor('document.querySelector("#reset-link code")', 10000, 'reset link');
+    expect((await text('#reset-link')).includes('#/invite/'), await text('#reset-link'));
+    await js('document.querySelector("#reset-link").scrollIntoView()');
+    await shot('admin-reset');
+    await click('Sign out');
+    await waitFor('location.hash === "#/login"');
+    // the old password no longer works; the new one does
+    await js('document.querySelector(".parent-login").open = true');
+    await fill('.parent-login input[name=username]', 'testdad');
+    await fill('.parent-login input[name=password]', 'e2e-password-1');
+    await submit('.parent-login form');
+    await waitFor('document.querySelector(".parent-login p.bad")', 10000, 'old password refused');
+    await fill('.parent-login input[name=password]', 'e2e-password-2');
+    await submit('.parent-login form');
+    await waitFor('location.hash === "#/family"', 10000, 'new password works');
+    await click('Sign out');
+    await waitFor('location.hash === "#/login"');
+  });
 }
 
 await step('中文: the whole page switches language', async () => {

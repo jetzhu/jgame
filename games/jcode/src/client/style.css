@@ -520,3 +520,7 @@ p.good { color: var(--ok); font-weight: 600; }
   .problem-right .console { max-height: 40vh; }
 }
 .story code, .explain code, .approach code { font: .92em var(--mono); background: #121211; padding: 1px 6px; border-radius: 5px; }
+.login-help { margin-top: 14px; line-height: 1.6; }
+#forgot-link { display: inline-block; margin-top: 10px; }
+.families .accounts { margin: 4px 0 10px; padding-left: 18px; }
+.families .accounts li { margin: 4px 0; }
