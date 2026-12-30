@@ -21,7 +21,7 @@ async function startServer() {
   const proc = trackChild(
     spawn(process.execPath, ['server.js'], {
       cwd: path.join(here, '..'),
-      env: { ...process.env, PORT: '0', JCODE_DATA: data, JCODE_AI_MOCK: '1', JCODE_MAIL_MOCK: '1', JCODE_EXIT_WITH_PARENT: '1' },
+      env: { ...process.env, PORT: '0', JCODE_DATA: data, JCODE_AI_MOCK: '1', JCODE_MAIL_MOCK: '1', JCODE_FORGOT_JITTER_MS: '0', JCODE_EXIT_WITH_PARENT: '1' },
     }),
   );
   const base = await new Promise((resolve, reject) => {

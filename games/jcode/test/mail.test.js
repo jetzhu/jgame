@@ -278,7 +278,7 @@ let srv, admin, parent2, kidId;
 const outbox = () => (fs.existsSync(path.join(srv.data, 'outbox')) ? fs.readdirSync(path.join(srv.data, 'outbox')).sort().map((f) => JSON.parse(fs.readFileSync(path.join(srv.data, 'outbox', f), 'utf8'))) : []);
 
 before(async () => {
-  srv = await startServer({ JCODE_MAIL_MOCK: '1' });
+  srv = await startServer({ JCODE_MAIL_MOCK: '1', JCODE_FORGOT_JITTER_MS: '0' });
   admin = makeClient(srv.base);
   parent2 = makeClient(srv.base);
   const token = adminCli(srv.data, 'setup').match(/#\/invite\/([\w-]+)/)[1];
@@ -405,39 +405,45 @@ test('HTTP: forgot password — the same answer for every account; a link only t
     rq.end(JSON.stringify({ login: 'ADMIN1' }));
   });
   assert.deepEqual([forged.status, forged.mail_ready], [200, true]);
-  assert.equal((await forgot('pat@example.COM', { from: '10.0.0.3' })).mail_ready, true);
-  const mails = (await resetMails(before + 2)).slice(before);
-  assert.equal(mails.length, 2);
+  const [mail] = (await resetMails(before + 1)).slice(before);
   const site = (await admin.get('/api/admin/mail')).settings.site_url;
-  for (const m of mails) {
-    assert.equal(m.to, 'Pat@Example.com');
-    assert.ok(m.text.includes(`${site}#/invite/`), m.text);
-    assert.ok(!m.text.includes('evil.example') && !m.html.includes('evil.example'));
-    assert.ok(m.text.includes('admin1') && m.text.includes('1 hour'), m.text);
-  }
-  // each link works for 1 hour
+  assert.equal(mail.to, 'Pat@Example.com');
+  assert.ok(mail.text.includes(`${site}#/invite/`), mail.text);
+  assert.ok(!mail.text.includes('evil.example') && !mail.html.includes('evil.example'));
+  assert.ok(mail.text.includes('admin1') && mail.text.includes('1 hour'), mail.text);
+  // while that link is open, asking again (by name or address, by anyone) sends nothing: the link in the inbox works
+  assert.equal((await forgot('pat@example.COM', { from: '10.0.0.3' })).mail_ready, true);
+  assert.equal((await forgot('admin1', { from: '10.0.0.4' })).mail_ready, true);
+  assert.equal((await resetMails()).length, before + 1, 'one open reset link at a time');
+  // the link works for 1 hour; unknown accounts leave only expired stand-ins, cleared as they go
   const db = new (await import('node:sqlite')).DatabaseSync(path.join(srv.data, 'jcode.db'), { readOnly: true });
-  const rows = db.prepare("SELECT expires_at - created_at AS ttl FROM invites WHERE kind = 'reset' ORDER BY rowid DESC LIMIT 2").all();
+  const real = db.prepare("SELECT expires_at - created_at AS ttl FROM invites WHERE kind = 'reset' AND user_id IS NOT NULL ORDER BY rowid DESC LIMIT 1").get();
+  const standIns = db.prepare("SELECT COUNT(*) AS n FROM invites WHERE kind = 'reset' AND user_id IS NULL AND expires_at > ?").get(Date.now());
   db.close();
-  assert.deepEqual(rows.map((r) => Number(r.ttl)), [3600000, 3600000]);
-  // using one link sets the password, signs the account out everywhere, and ends the other open link
-  const [first, second] = mails.map(resetToken);
+  assert.equal(Number(real.ttl), 3600000);
+  assert.equal(Number(standIns.n), 0, 'stand-ins can never be used');
+  // an admin-made link too; using the emailed one sets the password, signs out everywhere, ends the other link
+  const adminId = (await admin.get('/api/admin/families')).accounts.find((a) => a.username === 'admin1').id;
+  const other = (await admin.post(`/api/admin/users/${adminId}/reset`)).token;
+  const first = resetToken(mail);
   assert.equal((await makeClient(srv.base).get(`/api/invite/${first}`)).username, 'admin1');
   const fresh = makeClient(srv.base);
   assert.equal((await fresh.post(`/api/invite/${first}`, { password: 'new horse battery' })).user.username, 'admin1');
   assert.equal((await admin.get('/api/family')).status, 401, 'old sessions end');
-  assert.equal((await makeClient(srv.base).post(`/api/invite/${second}`, { password: 'another horse 1' })).error, 'invite_invalid');
+  assert.equal((await makeClient(srv.base).post(`/api/invite/${other}`, { password: 'another horse 1' })).error, 'invite_invalid');
   assert.equal((await admin.post('/api/login', { username: 'admin1', password: 'correct horse' })).error, 'wrong_login');
   assert.equal((await admin.post('/api/login', { username: 'admin1', password: 'new horse battery' })).user.username, 'admin1');
   await new Promise((r) => setTimeout(r, 200));
   assert.ok(outbox().some((m) => m.to === 'Pat@Example.com' && /password of your jcode account admin1 was just changed/.test(m.text)), 'the confirmed address is told');
+  // the link was used, so a new request (by address, any case) sends a new one
+  assert.equal((await forgot('PAT@example.com', { from: '10.0.0.5' })).mail_ready, true);
+  assert.equal((await resetMails(before + 2)).length, before + 2);
 });
 
-test('HTTP: forgot password is rate limited per address asking and per account', async () => {
+test('HTTP: forgot password is limited per address asking; asking again while a link is open sends nothing', async () => {
   const before = (await resetMails()).length;
   for (let i = 0; i < 5; i++) assert.equal((await forgot('admin1', { from: `10.0.1.${i}` })).mail_ready, true);
-  // the test before sent admin1 two already: one more this hour, then no more
-  assert.equal((await resetMails(before + 1)).length - before, 1, 'at most 3 emails an hour to one account');
+  assert.equal((await resetMails()).length, before, "the last test's link is still open");
   for (let i = 0; i < 5; i++) await forgot('nobody', { from: '10.0.2.1' });
   const slow = await forgot('nobody', { from: '10.0.2.1' });
   assert.deepEqual([slow.status, slow.error], [429, 'forgot_slow_down'], 'at most 5 requests per 15 minutes from one address');
@@ -468,17 +474,19 @@ test('HTTP: the admin can make a reset link for any parent account, not for kids
   assert.equal((await use.post(`/api/invite/${r.token}`, { password: 'other horse 33' })).error, 'invite_invalid', 'one use');
 });
 
-test('HTTP: wrong passwords on the email card count toward the sign-in lockout; the right one clears the count', async () => {
-  for (let i = 0; i < 7; i++) assert.equal((await admin.put('/api/me/email', { email: 'x@example.com', password: 'nope' })).error, 'wrong_password');
-  assert.equal((await admin.put('/api/me/email', { email: 'Pat@Example.com', password: 'new horse battery' })).status, 200, 'unchanged, so no password needed');
+test("HTTP: password re-checks have their own lockout: strangers' wrong sign-ins can't block a signed-in parent", async () => {
+  // 8 wrong sign-ins by a stranger lock sign-in, but not the signed-in admin's "confirm it's you" or email change
+  for (let i = 0; i < 8; i++) await makeClient(srv.base).post('/api/login', { username: 'admin1', password: 'nope' });
+  assert.equal((await makeClient(srv.base).post('/api/login', { username: 'admin1', password: 'new horse battery' })).error, 'locked');
+  assert.ok((await admin.post('/api/me/sudo', { password: 'new horse battery' })).until > Date.now());
   assert.equal((await admin.put('/api/me/email', { email: 'pat3@example.com', password: 'new horse battery' })).email, 'pat3@example.com');
-  // 7 wrong before, the right one cleared them: one more mistyped sign-in doesn't lock the account
-  assert.equal((await makeClient(srv.base).post('/api/login', { username: 'admin1', password: 'typo' })).error, 'wrong_login');
-  assert.equal((await makeClient(srv.base).post('/api/login', { username: 'admin1', password: 'new horse battery' })).user.username, 'admin1');
-  for (let i = 0; i < 8; i++) await admin.put('/api/me/email', { email: 'y@example.com', password: 'nope' });
-  const locked = await admin.put('/api/me/email', { email: 'y@example.com', password: 'new horse battery' });
+  // 7 wrong re-checks, then the right one clears the count
+  for (let i = 0; i < 7; i++) assert.equal((await admin.post('/api/me/sudo', { password: 'nope' })).error, 'wrong_password');
+  assert.ok((await admin.post('/api/me/sudo', { password: 'new horse battery' })).until > Date.now());
+  assert.equal((await admin.post('/api/me/sudo', { password: 'nope' })).error, 'wrong_password', 'not locked after one more');
+  for (let i = 0; i < 8; i++) await admin.post('/api/me/sudo', { password: 'nope' });
+  const locked = await admin.post('/api/me/sudo', { password: 'new horse battery' });
   assert.deepEqual([locked.status, locked.error], [429, 'password_locked']);
-  assert.equal((await makeClient(srv.base).post('/api/login', { username: 'admin1', password: 'new horse battery' })).error, 'locked', 'sign-in waits too');
 });
 
 test('the test email only uses the saved mail password with the saved server and account', async () => {

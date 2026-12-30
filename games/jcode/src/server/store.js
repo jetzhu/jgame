@@ -312,6 +312,22 @@ export class Store {
     return i && !i.used_at && i.expires_at > this.now() ? i : null;
   }
 
+  /**
+   * A reset link asked for by email (userId), or a stand-in for an unknown account (userId null, already expired), so
+   * every "forgot password" request does the same database write. Stand-ins are cleared in the same commit.
+   */
+  addEmailReset(hash, userId, ttlMs) {
+    this.tx(() => {
+      this.q("DELETE FROM invites WHERE kind = 'reset' AND user_id IS NULL AND expires_at <= ?").run(this.now());
+      this.addInvite(hash, 'reset', { userId, ttlMs: userId ? ttlMs : 0 });
+    });
+  }
+
+  /** Reset links asked for by email that are still open (not made by the admin). */
+  openEmailResets(userId) {
+    return Number(this.q("SELECT COUNT(*) AS n FROM invites WHERE kind = 'reset' AND user_id = ? AND created_by IS NULL AND used_at IS NULL AND expires_at > ?").get(userId, this.now()).n);
+  }
+
   /** End every reset link of a user that is still open (after one of them is used). */
   dropResetsOf(userId) {
     this.q("UPDATE invites SET used_at = ? WHERE kind = 'reset' AND user_id = ? AND used_at IS NULL").run(this.now(), userId);

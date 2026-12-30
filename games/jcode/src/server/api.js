@@ -64,6 +64,9 @@ const programCode = (v) => {
 };
 const int = (v, lo, hi, dflt = null) => (Number.isInteger(v) && v >= lo && v <= hi ? v : dflt);
 
+// "forgot password" work happens at a random moment this long after the reply (tests can shorten it)
+const FORGOT_JITTER_MS = Number(process.env.JCODE_FORGOT_JITTER_MS ?? 3000);
+
 export function createApi({ store, tutor = null, mailer = null, weeklyMail = null, base = '', now = Date.now, log = console }) {
   const cookiePath = `${base.replace(/\/$/, '')}/`;
   const pinLock = new Lockout({ max: 5, windowMs: 10 * 60000, lockMs: 10 * 60000, now });
@@ -84,11 +87,11 @@ export function createApi({ store, tutor = null, mailer = null, weeklyMail = nul
   const tokenLimit = new RateLimit({ max: 20, windowMs: 10 * 60000, now }); // per IP: confirm / stop links
   const EMAIL_TOKEN_TTL = 3 * DAY;
   const forgotIpLimit = new RateLimit({ max: 5, windowMs: 15 * 60000, now }); // per IP: "forgot password" requests
-  // reset emails: per account 3 an hour and 6 a day, and 30 an hour for the whole site, so nobody can flood a parent's
-  // inbox or use up the site's mail account (the weekly summaries go out through the same one)
-  const forgotUserLimit = new RateLimit({ max: 3, windowMs: 60 * 60000, now });
-  const forgotUserDayLimit = new RateLimit({ max: 6, windowMs: DAY, now });
+  // Reset emails: one open link per account at a time (asking again while it is still good sends nothing, so nobody
+  // can flood a parent's inbox or use up their resets: the link in their inbox keeps working), and 30 an hour for the
+  // whole site, so the site's mail account (the weekly summaries use it too) can't be used up.
   const forgotSiteLimit = new RateLimit({ max: 30, windowMs: 60 * 60000, now });
+  const reauthLock = new Lockout({ max: 8, windowMs: 15 * 60000, lockMs: 15 * 60000, now }); // per signed-in parent
 
   const ip = (req) => {
     const remote = req.socket.remoteAddress || '';
@@ -181,36 +184,46 @@ export function createApi({ store, tutor = null, mailer = null, weeklyMail = nul
     }
   }
 
-  /** Email a parent a one-use link (1 hour) to choose a new password. */
-  async function sendReset(u) {
-    const key = `reset:${u.id}`;
-    // check all three first, so a request one limit refuses doesn't use up the others
-    if (!forgotUserLimit.has(key) || !forgotUserDayLimit.has(key) || !forgotSiteLimit.has('reset')) {
-      if (!forgotSiteLimit.has('reset')) log.warn?.('[jcode] reset emails: the site-wide limit (30 an hour) was reached');
-      return;
+  /** May this account get a reset email now? */
+  const mayReset = (u) => {
+    if (store.openEmailResets(u.id) > 0) return false;
+    if (!forgotSiteLimit.has('reset')) {
+      log.warn?.('[jcode] reset emails: the site-wide limit (30 an hour) was reached');
+      return false;
     }
-    forgotUserLimit.take(key);
-    forgotUserDayLimit.take(key);
-    forgotSiteLimit.take('reset');
-    const t = newToken();
-    store.addInvite(tokenHash(t), 'reset', { userId: u.id, ttlMs: TTL.resetEmail });
-    await mailAndLog(u, 'reset', u.email, renderReset({ parent: u, locale: u.locale, link: `${mailer.settings().site_url}#/invite/${t}` }));
-  }
+    return true;
+  };
+  const STAND_IN = { id: 0, username: 'x', display_name: 'x', locale: 'en', email: 'x@example.com' };
 
-  /** "Forgot password": find the account and send the link, after the reply has gone (the same timing for everyone). */
+  /**
+   * "Forgot password": find the account and send the link after the reply has gone, at a random moment in the next
+   * 3 seconds, doing the same database write and email rendering whether or not there is an account to send to, so
+   * neither the reply nor the server's load tells anyone whether the account exists.
+   */
   function forgotLater(login) {
-    setImmediate(async () => {
+    setTimeout(async () => {
       try {
         const found = login.includes('@')
           ? validEmail(login)
             ? store.parentsByEmail(login)
             : []
           : [store.userByName(login.toLowerCase())].filter((u) => u && u.role !== 'learner' && !u.disabled && u.email_verified && u.email);
-        for (const u of found) await sendReset(u);
+        const send = found.filter(mayReset);
+        if (!send.length) {
+          store.addEmailReset(tokenHash(newToken()), null, 0);
+          renderReset({ parent: STAND_IN, locale: 'en', link: `${mailer.settings().site_url}#/invite/${newToken()}` });
+          return;
+        }
+        for (const u of send) {
+          forgotSiteLimit.take('reset');
+          const t = newToken();
+          store.addEmailReset(tokenHash(t), u.id, TTL.resetEmail);
+          await mailAndLog(u, 'reset', u.email, renderReset({ parent: u, locale: u.locale, link: `${mailer.settings().site_url}#/invite/${t}` }));
+        }
       } catch (e) {
         log.warn?.(`[jcode] forgot password failed: ${e.message}`);
       }
-    });
+    }, Math.floor(Math.random() * FORGOT_JITTER_MS));
   }
 
   /** Tell a parent's confirmed address that something changed on the account (sent after the reply; never throws). */
@@ -243,15 +256,19 @@ export function createApi({ store, tutor = null, mailer = null, weeklyMail = nul
     if (!sudoUntil(req)) fail(403, 'sudo_required');
   };
 
-  /** The signed-in parent's own password again, for changes that could hand over an account. Shares the sign-in lockout. */
+  /**
+   * The signed-in parent's own password again, for changes that could hand over an account. Its own lockout, per
+   * account: wrong sign-ins by strangers can't block a parent who is already signed in.
+   */
   function requirePassword(u, password) {
-    const left = pwLock.locked(u.username);
+    const key = `u:${u.id}`;
+    const left = reauthLock.locked(key);
     if (left) fail(429, 'password_locked', { retry_after_s: Math.ceil(left / 1000) });
     if (!verifySecret(String(password ?? ''), u.pw_hash)) {
-      pwLock.fail(u.username);
+      reauthLock.fail(key);
       fail(403, 'wrong_password');
     }
-    pwLock.ok(u.username);
+    reauthLock.ok(key);
   }
 
   /** A new confirmation link for the parent's (new) address; returns an error code or null. */

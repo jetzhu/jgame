@@ -33,9 +33,10 @@ person who opens the link chooses their own password, so nobody else ever sees i
 - **A parent forgot their password:** three ways.
   - **By themselves:** **Forgot your password?** on the sign-in page emails a link to the address they confirmed for
     the weekly summary. The link works once, for 1 hour. This needs email set up (see "Email"). The page gives the same
-    answer whether or not the account exists, so it can't be used to find out who has one. Limits: 3 emails an hour
-    and 6 a day per account, 30 an hour for the whole site, and 5 requests per 15 minutes from one address. Emails
-    sent are in the mail log (kind `reset`).
+    answer whether or not the account exists, so it can't be used to find out who has one. Each account has at most
+    one emailed link open at a time: asking again within the hour sends nothing (the first link still works), so
+    nobody can flood a parent's inbox or use up their resets. Also at most 30 reset emails an hour for the whole site,
+    and 5 requests per 15 minutes from one address. Emails sent are in the mail log (kind `reset`).
   - **From the admin page:** **Family → Parent accounts → Reset password link** next to their name. Send the link
     privately; it works once, for 24 hours.
   - **On the server:** `node scripts/admin.mjs reset <username>` (the table above). This also works when you, the
@@ -44,8 +45,9 @@ person who opens the link chooses their own password, so nobody else ever sees i
   Using any reset link signs that account out everywhere and ends its other open reset links. Reset emails always
   link to the site address saved on the Email settings page, never to the address a request came from.
 - **Because a confirmed address can reset the password**, setting or changing it on the Family page asks for the
-  parent's password, and the old confirmed address gets a notice. Wrong passwords there (and on the admin's reset
-  button) count toward the same 8-tries lockout as signing in. The confirmed address also gets a notice whenever
+  parent's password, and the old confirmed address gets a notice. These password checks (and "Confirm it's you"
+  below) have their own lockout, 8 wrong tries per 15 minutes per account, separate from signing in, so strangers
+  typing wrong passwords at the sign-in page can't block a parent who is already signed in. The confirmed address also gets a notice whenever
   the password is changed with a reset link (mail log kind `notice`).
 - **"Confirm it's you":** the Email settings and AI settings pages, inviting a family and making reset links first ask
   the admin to type their password again. After that, that browser can make such changes for 10 minutes. This stops
