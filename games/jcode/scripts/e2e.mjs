@@ -140,6 +140,16 @@ const setCode = (key, code) => `localStorage.setItem("jcode.code.${key}", ${JSON
 const setPlay = (code) =>
   `localStorage.setItem("jcode.programs", ${JSON.stringify(JSON.stringify([{ id: 1, name: 'Test', code, example: 'hello', updated_at: 1 }]))}); localStorage.setItem("jcode.program.current.guest", "1")`;
 const doc = () => js('[...document.querySelectorAll(".editor:not(.readonly) .cm-line")].map(l => l.textContent).join("\\n")');
+/** Wait (up to 3 s) for the editor's code to pass a check: the editor redraws a moment after a button changes it. */
+async function docSoon(ok, what) {
+  const until = Date.now() + 3000;
+  let d = await doc();
+  while (!ok(d) && Date.now() < until) {
+    await sleep(50);
+    d = await doc();
+  }
+  expect(ok(d), `${what}: ${JSON.stringify(d)}`);
+}
 /** Press a key in the focused element, the way a keyboard does (keyDown + keyUp). */
 async function press(key, code = key, keyCode = 0) {
   const k = { key, code, windowsVirtualKeyCode: keyCode, nativeVirtualKeyCode: keyCode };
@@ -248,7 +258,7 @@ await step('playground: the endless-loop note explains why', async () => {
   await go('#/play', setPlay('n = 0\nwhile n < 5:\n    print(n)'));
   await pyReady();
   await click('Run');
-  await waitFor('document.querySelector(".work-out .coach")', 25000, 'loop help');
+  await waitFor('document.querySelector(".work-out .coach")', 9000, 'loop help, as soon as the time limit hits');
   expect((await text('.work-out .coach')).toLowerCase().includes('loop'), await text('.work-out .coach'));
 });
 
@@ -260,13 +270,13 @@ await step('playground: Return makes a new line; Tab takes the suggestion', asyn
   await waitFor('document.querySelector(".cm-tooltip-autocomplete")', 5000, 'suggestions');
   await sleep(300); // a suggestion list only takes keys once it has been open a moment
   await press('Enter', 'Enter', 13);
-  expect((await doc()) === 'pri\n', `Return: ${JSON.stringify(await doc())}`);
+  await docSoon((d) => d === 'pri\n', `Return`);
   await waitFor('!document.querySelector(".cm-tooltip-autocomplete")', 3000, 'the list closes on a new line');
   await chrome.send('Input.insertText', { text: 'pri' });
   await waitFor('document.querySelector(".cm-tooltip-autocomplete")', 5000, 'suggestions again');
   await sleep(300);
   await press('Tab', 'Tab', 9);
-  expect((await doc()).split('\n')[1].startsWith('print'), `Tab: ${JSON.stringify(await doc())}`);
+  await docSoon((d) => d.split('\n')[1]?.startsWith('print'), `Tab`);
 });
 
 await step('playground: my programs — examples, new, rename, switch, delete, kept after a reload', async () => {
@@ -350,21 +360,21 @@ await step('playground on a touch screen: symbol keys, smart quotes, undo/redo, 
     // What an iPad's smart punctuation types, sent back to back like a fast keyboard (once froze the editor).
     for (const text of ['“', 'h', 'i', '”']) await chrome.send('Input.insertText', { text });
     await tap('.sym[aria-label=")"]');
-    expect((await doc()) === 'print("hi")', `typed code: ${JSON.stringify(await doc())}`);
+    await docSoon((d) => d === 'print("hi")', `typed code`);
     expect(await js('document.activeElement?.classList.contains("cm-content")'), 'the symbol keys keep the keyboard open');
     await tap('.tool[aria-label="Undo"]');
-    expect((await doc()) !== 'print("hi")', 'Undo changed the code');
+    await docSoon((d) => d !== 'print("hi")', 'Undo changed the code');
     await tap('.tool[aria-label="Redo"]');
-    expect((await doc()) === 'print("hi")', `Redo: ${JSON.stringify(await doc())}`);
+    await docSoon((d) => d === 'print("hi")', `Redo`);
     await tap('.tool[aria-label="Indent"]');
-    expect((await doc()) === '    print("hi")', `Indent: ${JSON.stringify(await doc())}`);
+    await docSoon((d) => d === '    print("hi")', `Indent`);
     await tap('.tool[aria-label="Unindent"]');
-    expect((await doc()) === 'print("hi")', 'Unindent');
+    await docSoon((d) => d === 'print("hi")', 'Unindent');
     await click('Start over');
     await waitFor('document.querySelector(".console .note")?.innerText.includes("Undo")', 5000, 'the start-over note');
-    expect((await doc()).startsWith('name = input('), 'Start over brought back the example');
+    await docSoon((d) => d.startsWith('name = input('), 'Start over brought back the example');
     await tap('.tool[aria-label="Undo"]');
-    expect((await doc()) === 'print("hi")', 'Undo after Start over gets the code back');
+    await docSoon((d) => d === 'print("hi")', 'Undo after Start over gets the code back');
     await click('Run');
     await waitFor('document.querySelector(".console").innerText.includes("hi")', 15000, 'output');
     await shot('touch-editing');

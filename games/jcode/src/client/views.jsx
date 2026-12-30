@@ -207,13 +207,17 @@ function ProgramWork({ progs, p }) {
 
   // What the error usually means: from the error itself, and from the code's shape (a while loop that never ends)
   const explain = async (res) => {
-    // a program that ran too long or printed too much may be a loop that never ends
-    if (!res.error && res.reason !== 'timeout' && !res.truncated) return setHelp(null);
+    if (!res.error && res.reason !== 'timeout') return setHelp(null);
     const tags = tagsForError(res.error);
+    if (res.reason === 'timeout') {
+      // Say it right away: Python may be restarting after the time limit, and asking it about the code would wait for that.
+      if (/\bwhile\b/.test(code)) tags.push('loop.infinite_while');
+      const lines = tags.map((tag) => data?.misconceptions?.[tag]?.coach).filter(Boolean).slice(0, 2);
+      return setHelp(lines.length ? lines : [t('errhelp.timeout')]);
+    }
     const findings = await runner.check(code).catch(() => []);
     for (const tag of tagsForFindings(Array.isArray(findings) ? findings : [])) if (!tags.includes(tag)) tags.push(tag);
     const lines = tags.map((tag) => data?.misconceptions?.[tag]?.coach).filter(Boolean).slice(0, 2);
-    if (res.reason === 'timeout' && !lines.length) lines.push(t('errhelp.timeout'));
     setHelp(lines);
   };
 
