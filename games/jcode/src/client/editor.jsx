@@ -177,6 +177,14 @@ export function CodeEditor({ value, onChange, onRun, errorLine, label, readOnly 
           plainPunctuation,
           EditorState.readOnly.of(readOnly),
           EditorView.editable.of(!readOnly),
+          // In the playground the Run bar stays at the bottom of the window over the code that reaches past it: keep
+          // the line being typed above the bar when the editor scrolls the page to it.
+          EditorView.scrollMargins.of((view) => {
+            const bar = view.dom.closest('.split.side.fill')?.querySelector(':scope > .pane-a > .runbar');
+            if (!bar) return null;
+            const r = bar.getBoundingClientRect();
+            return r.bottom >= innerHeight - 1 && r.top < innerHeight ? { bottom: r.height + 8 } : null;
+          }),
           EditorView.contentAttributes.of({ 'aria-label': label || 'Python code', spellcheck: 'false', autocapitalize: 'off', autocorrect: 'off' }),
           EditorView.updateListener.of((u) => {
             if (u.docChanged) handlers.current.onChange?.(u.state.doc.toString());

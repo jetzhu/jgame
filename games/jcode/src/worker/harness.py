@@ -129,10 +129,15 @@ class _HeadTail:
     is then either shown once or counted as skipped, whenever the interrupt lands.
     """
 
+    SMALL_TAIL = 2_000  # kept at each answer once the run's extra room is used up
+
     def __init__(self, forward, limit):
         self._forward = forward
         self._tail_size = max(200, limit // 5)
         self._head_left = limit - self._tail_size
+        # Room for what is shown at each answer to input() (the kept end, then a little live output), shared by the
+        # whole run: a run shows about twice its size at most, plus a small end at each answer after that.
+        self._extra = limit
         self._held = collections.deque()  # [stream, text] pieces, oldest first
         self._held_len = 0
         self._dropped_chars = 0
@@ -153,13 +158,20 @@ class _HeadTail:
             if not rest:
                 return
             s = rest
-        piece = [stream, s]
         n = len(s)
-        held = self._held
-        held.append(piece)  # a call, last: an interrupt after it finds the piece held and counted
         self._held_len += n
-        while self._held_len > self._tail_size:
-            over = self._held_len - self._tail_size
+        self._held.append([stream, s])
+        self._trim(self._tail_size)
+        if self._dropped_chars and not self._pending_sent:
+            self._pending_sent = True
+            self._forward("skip", "pending")
+
+    def _trim(self, keep):
+        """Skip the oldest held text until at most `keep` characters are held. An interrupt can stop this part way;
+        flush() trims again, so the end it sends is never longer than it should be."""
+        held = self._held
+        while self._held_len > keep and held:
+            over = self._held_len - keep
             first = held[0]
             text = first[1]
             whole = len(text) <= over
@@ -176,9 +188,6 @@ class _HeadTail:
                 held.popleft()
             else:
                 first[1] = text[c:]
-        if self._dropped_chars and not self._pending_sent:
-            self._pending_sent = True
-            self._forward("skip", "pending")
 
     def _to_next_line(self, within=2000):
         """The kept end starts mid-line: skip to the start of the next line, unless that line is very long."""
@@ -202,6 +211,7 @@ class _HeadTail:
                 self._held_len -= nl + 1
                 self._dropped_chars += nl + 1
                 self._dropped_lines += 1
+                self._dropped_last = "\n"  # done: a retried flush must not skip another line
                 first[1] = text[nl + 1 :]
                 return
             scanned += len(text)
@@ -211,6 +221,11 @@ class _HeadTail:
     def flush(self):
         """Send what was held back (before input() and when the run ends). True if Stop or the time limit came
         while sending: the sending still finished, and the caller decides what the interrupt means."""
+        # 0. the held length from the pieces themselves (an interrupt in write() can leave the count behind), then
+        #    trim to what may be kept now: the normal end while the run's extra room lasts, a small one after that
+        held_len = sum(len(t) for _, t in self._held)
+        self._held_len = held_len
+        self._trim(min(self._tail_size, max(self._extra, self.SMALL_TAIL)))
         if self._dropped_chars and self._dropped_last != "\n":
             self._to_next_line()
         # 1. work out what to send (neighbours on the same stream go as one piece: few calls to the page)
@@ -225,7 +240,11 @@ class _HeadTail:
         sends = [("skip", f"{self._dropped_lines},{self._dropped_chars}")] if self._dropped_chars else []
         sends += [(stream, "".join(texts)) for stream, texts in runs]
         fresh = collections.deque()
-        head_left = max(self._head_left, self._tail_size)  # after an answer, the reply shows at once
+        kept = sum(len(t) for _, t in self._held)
+        extra = max(0, self._extra - kept)
+        refill = min(self._tail_size, extra)  # after an answer, the reply shows at once
+        extra -= refill
+        head_left = max(self._head_left, refill)
         # 2. take it all out, with plain assignments: an interrupted flush never sends anything twice
         self._held = fresh
         self._held_len = 0
@@ -234,6 +253,7 @@ class _HeadTail:
         self._dropped_last = "\n"
         self._pending_sent = False
         self._head_left = head_left
+        self._extra = extra
         # 3. send it all, even if interrupted (each piece once: it counts as sent before the call)
         interrupted = False
         i = 0

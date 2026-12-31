@@ -220,6 +220,34 @@ test('run: a Stop at any moment while output is being skipped: every character i
   }
 });
 
+test('run: a Stop at any moment never lets a run show more than its size, even with big prints', async () => {
+  const { Worker } = await import('node:worker_threads');
+  const timer = new Worker('const { parentPort } = require("node:worker_threads"); parentPort.on("message", ({ ib, ms }) => setTimeout(() => { Atomics.store(ib, 0, 2); const again = setInterval(() => (Atomics.load(ib, 1) ? clearInterval(again) : Atomics.store(ib, 0, 2)), 100); }, ms)); parentPort.postMessage("ready");', { eval: true });
+  await new Promise((r) => timer.once('message', r));
+  H.run('print("warm")');
+  try {
+    for (let k = 0; k < 30; k++) {
+      const ib = new Int32Array(new SharedArrayBuffer(8));
+      H.py.setInterruptBuffer(ib.subarray(0, 1));
+      timer.postMessage({ ib, ms: 10 + (k % 15) * 7 });
+      let shown = 0;
+      JSON.parse(H.h.run_code('while True:\n    for i in range(300):\n        print(i)\n    print("x" * 5000)', (s, t) => s !== 'skip' && (shown += t.length), () => null, false, undefined, 1000));
+      Atomics.store(ib, 1, 1);
+      assert.ok(shown <= 1000, `timed stop ${k}: shown ${shown}`);
+    }
+  } finally {
+    H.py.setInterruptBuffer(new Int32Array(new SharedArrayBuffer(4)));
+    await timer.terminate();
+  }
+});
+
+test('run: answers to input() can not make a run show much more than twice its size', () => {
+  const code = 'for k in range(12):\n    for i in range(10000):\n        print("line", k, i)\n    input("again? ")\nprint("bye")';
+  const r = H.run(code, { inputs: Array(12).fill('y'), maxOutput: 100000 });
+  assert.ok(r.out.length < 2 * 100000 + 12 * 2100, `shown ${r.out.length}`);
+  assert.match(r.out, /line 11 9999\nagain\? bye\n$/, 'each answer still shows the end and the question');
+});
+
 test('run: after input(), a reply streams live again even when earlier output was skipped', () => {
   const r = H.run('for i in range(30000):\n    print(i)\nname = input("Name? ")\nprint("Working on it, " + name)', { inputs: ['Mia'], maxOutput: 5000 });
   const reply = r.streams.findIndex(([, t]) => t.includes('Working on it'));

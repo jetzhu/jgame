@@ -1,5 +1,5 @@
 // Program output, with an inline answer box while input() is waiting, and an error panel.
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { t, has, pick } from './i18n.js';
 import { OUTPUT_SIZES, useOutputSize, setOutputSize, nextOutputSize, formatChars } from './outsize.js';
 
@@ -9,6 +9,31 @@ export const outputText = (segments) =>
     if (s.kind === 'skip') return `${text}${text && !text.endsWith('\n') ? '\n' : ''}${s.text}\n`;
     return s.stream === 'note' ? text : text + s.text;
   }, '');
+
+/**
+ * Finished pieces of a long output are blocks that the page skips drawing while they are off screen. Each reserves
+ * the height it will take: its rows, counting a long line as the rows it wraps to at the box's width in characters
+ * (worked out once per block and width). The browser keeps the real height once a block has been drawn.
+ */
+const rowCache = new WeakMap();
+function rowsFor(seg, cols) {
+  let byCols = rowCache.get(seg);
+  if (!byCols) rowCache.set(seg, (byCols = new Map()));
+  let rows = byCols.get(cols);
+  if (rows === undefined) {
+    rows = 0;
+    let start = 0;
+    const text = seg.text;
+    while (start < text.length) {
+      let end = text.indexOf('\n', start);
+      if (end < 0) end = text.length;
+      rows += Math.max(1, Math.ceil((end - start) / cols));
+      start = end + 1;
+    }
+    byCols.set(cols, rows);
+  }
+  return rows;
+}
 
 /** The size picker in the output's toolbar. */
 function SizePicker({ busy }) {
@@ -61,11 +86,22 @@ export function Console({ con, busy = false, tools = false }) {
     const raf = requestAnimationFrame(toEnd); // once the new piece is laid out
     return () => cancelAnimationFrame(raf);
   }, [con.segments, con.prompt]);
+  // the box's width in characters, for the blocks' reserved heights
+  const probe = useRef(null);
+  const [cols, setCols] = useState(80);
   useEffect(() => {
     const el = box.current;
     if (!el || typeof ResizeObserver === 'undefined') return undefined;
-    const ro = new ResizeObserver(toEnd);
+    const measure = () => {
+      const cs = getComputedStyle(el);
+      const inner = el.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+      const ch = probe.current?.getBoundingClientRect().width / 10;
+      if (inner > 0 && ch > 0) setCols(Math.max(10, Math.floor(inner / ch)));
+      toEnd();
+    };
+    const ro = new ResizeObserver(measure);
     ro.observe(el);
+    measure();
     return () => ro.disconnect();
   }, []);
   // Only the learner's own scrolling decides: the page also moves the scroll position itself (keeping its place when
@@ -94,6 +130,9 @@ export function Console({ con, busy = false, tools = false }) {
   };
   return (
     <div class="console-wrap">
+      <span class="char-probe" ref={probe} aria-hidden="true">
+        0000000000
+      </span>
       {tools && (
         <div class="console-tools">
           <SizePicker busy={busy} />
@@ -114,9 +153,13 @@ export function Console({ con, busy = false, tools = false }) {
               {s.more && <KeepMore from={s.more} />}
             </div>
           ) : (
-            <span class={s.blk ? `${s.stream} blk` : s.stream} style={s.blk ? `contain-intrinsic-size: auto calc(${s.lines} * 1.5em); contain-intrinsic-size: auto calc(${s.lines} * 1lh)` : undefined}>
-              {s.text}
-            </span>
+            s.blk ? (
+              <span class={`${s.stream} blk`} style={`contain-intrinsic-size: auto calc(${rowsFor(s, cols)} * 1.5em); contain-intrinsic-size: auto calc(${rowsFor(s, cols)} * 1lh)`}>
+                {s.text}
+              </span>
+            ) : (
+              <span class={s.stream}>{s.text}</span>
+            )
           ),
         )}
         {con.prompt !== null && (

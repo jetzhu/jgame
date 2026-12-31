@@ -507,13 +507,29 @@ await step('playground layout: full width, drag the divider (mouse, finger, keys
     expect(await runOnScreen(), 'Run is on screen on a landscape iPad');
     await shot('play-ipad-top', { window: true });
     // scrolling the page down (a wheel stands in for a finger here): the header goes away and the code and output get the whole screen
-    await chrome.send('Input.dispatchMouseEvent', { type: 'mouseWheel', x: 600, y: 250, deltaX: 0, deltaY: 300 });
-    await sleep(800); // the scroll settles on the panes
+    const toPanes = await js('Math.round(document.querySelector(".split").getBoundingClientRect().top - 10)');
+    await chrome.send('Input.dispatchMouseEvent', { type: 'mouseWheel', x: 600, y: 250, deltaX: 0, deltaY: toPanes });
+    await sleep(800);
     const view = await js('(() => { const s = document.querySelector(".split").getBoundingClientRect(); return { header: Math.round(document.querySelector("#app > .top").getBoundingClientRect().bottom), top: Math.round(s.top), bottom: Math.round(s.bottom), editor: Math.round(document.querySelector(".cm-editor").getBoundingClientRect().height), h: innerHeight }; })()');
     expect(view.header <= 0 && view.top >= 0 && view.top <= 24 && view.bottom <= view.h + 1, `the panes fill the screen after scrolling: ${JSON.stringify(view)}`);
     expect(view.editor > 500, `the code is tall: ${JSON.stringify(view)}`); // it was about 170 px when the panes stopped at the bottom of the first screen
     expect(await runOnScreen(), 'Run is on screen after scrolling');
     await shot('play-ipad-scrolled', { window: true });
+    // free scrolling: a position in between stays where it was put
+    await js('scrollTo(0, 150)');
+    await sleep(500);
+    expect((await js('Math.round(scrollY)')) === 150, `stays at 150: ${await js('scrollY')}`);
+    // typing at the bottom from the top of the page: the line being typed stays above the Run bar
+    await js('scrollTo(0, 0)');
+    await js('document.querySelector(".cm-content").focus()');
+    await press('End', 'End', 35);
+    for (let i = 0; i < 12; i++) {
+      await press('Enter', 'Enter', 13);
+      await chrome.send('Input.insertText', { text: `x = ${i}` });
+    }
+    await sleep(300);
+    const hidden = await js('(() => { const c = document.querySelector(".cm-cursor, .cm-cursorLayer .cm-cursor"); const r = (c || document.querySelector(".cm-activeLine")).getBoundingClientRect(); const bar = document.querySelector(".work-code .runbar").getBoundingClientRect(); return r.bottom > bar.top + 2 && r.top < bar.bottom; })()');
+    expect(!hidden, 'the line being typed is not under the Run bar');
     await js('scrollTo(0, 0)');
     const hit = await js('(() => { const b = document.querySelector(".gutter").getBoundingClientRect(), y = b.y + 200; return [-9, 9].every(d => document.elementFromPoint(b.x + b.width / 2 + d, y)?.closest(".gutter")); })()');
     expect(hit, 'a finger a little to either side of the divider still gets it');

@@ -68,7 +68,8 @@ export function appendOutput(segs, stream, text) {
   let rest = text;
   while (rest) {
     const room = CHUNK - cur.text.length;
-    const nl = rest.length > room ? rest.indexOf('\n', Math.max(0, room - 1)) : -1;
+    let nl = rest.length > room ? rest.indexOf('\n', Math.max(0, room - 1)) : -1;
+    if (nl < 0 && cur.start && cur.text.length + rest.length > 2 * CHUNK) nl = Math.max(0, room - 1); // a very long line (print with end=""): split it anyway
     if (nl < 0) {
       cur = { ...cur, text: cur.text + rest };
       break;
