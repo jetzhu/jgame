@@ -136,8 +136,9 @@ instead, so the site works without it.
 1. Get an API key from the Claude Console (console.anthropic.com, under API keys).
 2. Sign in as the admin, open **⚙️ Site admin → AI tutor settings**, paste the key into **API key** under Primary AI, and click
    **Test connection**, then **Save**.
-   - The key is saved on the server in `~/srv/jcode-data/secrets.json` (mode 600). It's kept outside the database, so
-     it isn't in the backups. The page only ever shows its last 4 characters.
+   - The key is saved on the server in `~/srv/jcode-data/secrets.json` (mode 600, encrypted once there is a key file:
+     see below). It's kept outside the database, so it isn't in the backups. The page only ever shows its last 4
+     characters.
    - Alternative: put it in the environment file instead. Under **Advanced**, the settings name the variable to read.
      A key saved on the page wins.
 
@@ -155,6 +156,8 @@ instead, so the site works without it.
 | Show the AI settings (keys never shown) | `node scripts/admin.mjs ai` |
 | Use a local model as the backup AI | `node scripts/admin.mjs ai-backup http://<host>:<port>/v1 <model>` |
 | Remove the backup AI | `node scripts/admin.mjs ai-backup off` |
+| Give a family a Site plan | `node scripts/admin.mjs plan <family id> <questions a month \| none \| unlimited>` |
+| Make the key that encrypts saved secrets | `node scripts/admin.mjs secret-key` |
 
 While the primary AI has no key, the backup answers every question. Once a key is added, the backup answers only when
 the primary fails, or when the month's budget is used up.
@@ -182,6 +185,34 @@ safety check catches that and shows a hint instead.
 2. Paste its API key, and leave **Local model** unticked.
 3. Enter its prices from the service's price page, so the budget counts it.
 4. Click **Test connection**, then **Save**.
+
+**Whose AI answers** (for each question, the first that can):
+1. **The family's own key.** Any parent sets it on the Family page (**AI tutor → Change…**, after "confirm it's you"):
+   Claude, OpenAI, OpenRouter or another OpenAI-compatible service, with a monthly $ limit. Their money: the site's
+   budget and daily limits don't apply, only the parent's per-child limit. Only public https addresses are accepted;
+   addresses on the site's own network are refused, also when a name resolves to one.
+2. **The site's paid (cloud) AI**, for families with a **Site plan** (questions a month, set per family under
+   **Families** on the AI tutor settings page or with `node scripts/admin.mjs plan <family id> <n|none|unlimited>`),
+   or for every family if **Who uses the site's paid AI** says so. The monthly budget and daily limits apply.
+3. **The Basic tutor**: the site's local model, free for every family. A fair queue shares it: **Answers at once**
+   (2 by default) are worked on together, waiting questions go in order of how much their family used Basic today, and
+   a kid who would wait longer than **Longest wait** (20 s) gets the written hint at once. Kids see a "Basic" label on
+   its replies; parents see a note recommending their own key.
+4. **Written hints**, when none of the above can answer.
+
+A family can also pick **AI on your computer**: Ollama or LM Studio on the kid's computer. The kid's browser talks to it
+(`http://localhost` works from the https site; another computer or an iPad needs https). The server prepares the
+request without the reference solution and checks the reply like any other. If the browser can't reach it, the site's
+AI answers instead. Ollama needs `OLLAMA_ORIGINS` set to the site's address; LM Studio needs **Enable CORS**.
+
+The **Families** table shows each family's choice, this month's answers by source, how often Basic was busy, the
+average wait, and what the site spent.
+
+**Saved keys are encrypted** when the server has a key file (the service sets `JCODE_SECRET_KEY_FILE` to
+`~/.config/jcode/secret.key`). Make it once with `node scripts/admin.mjs secret-key` and restart jcode: secrets.json
+is then sealed with AES-256-GCM. **Keep a copy of the key file somewhere safe**: without it, the saved AI keys and the
+mail sign-in can't be read, and must be pasted (or signed in) again. Without a key file, secrets stay in plain
+secrets.json (mode 600), as before.
 
 **What is sent to the AI:** the challenge, the child's code, the test results and suspected mistakes, skill levels and
 the question. The child's name, age and family are never sent. Every question and reply is stored, and parents can

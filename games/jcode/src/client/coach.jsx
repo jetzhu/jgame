@@ -1,8 +1,11 @@
 // "Ask Coach": the AI tutor chat on a challenge, for signed-in kids. The server decides everything (provider, limits,
 // safety check, falling back to authored hints); this panel sends the question with what the kid sees on screen.
+// A family with a home AI: the server prepares the request, this browser sends it to the home AI and hands the reply
+// back to be checked; if the home AI can't be reached, the site answers instead.
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { t, getLocale } from './i18n.js';
 import { useSession, api } from './session.js';
+import { homeChat } from './home-ai.js';
 
 /** Text with `inline code` and ```blocks``` (rendered as text, never as HTML). */
 export function RichText({ text }) {
@@ -38,6 +41,7 @@ export function CoachChat({ ch, context, onReply }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
   const end = useRef(null);
+  const homeDownUntil = useRef(0); // the home AI didn't answer: use the site's for a while
 
   useEffect(() => {
     if (!learner) return;
@@ -72,8 +76,9 @@ export function CoachChat({ ch, context, onReply }) {
     setThread((th) => [...th, { role: 'kid', content: q, source: 'kid', id: `local-${Date.now()}` }]);
     setText('');
     try {
-      const r = await api('POST', 'tutor', { challenge_id: ch.id, question: q, locale: getLocale(), ...context() });
-      setThread((th) => [...th, { role: 'coach', content: r.reply, source: r.source, reason: r.reason, id: `local-${Date.now()}-c` }]);
+      const body = { challenge_id: ch.id, question: q, locale: getLocale(), ...context() };
+      const r = (status.home && Date.now() > homeDownUntil.current && (await askHome(body))) || (await api('POST', 'tutor', body));
+      setThread((th) => [...th, { role: 'coach', content: r.reply, source: r.source, reason: r.reason, tier: r.tier, id: `local-${Date.now()}-c` }]);
       if (r.source === 'ai') setStatus((s) => ({ ...s, remaining: r.remaining, available: r.remaining > 0 || s.available }));
       else if (r.reason === 'daily_limit' || r.reason === 'budget') setStatus({ available: false, reason: r.reason });
       onReply?.(r);
@@ -83,6 +88,31 @@ export function CoachChat({ ch, context, onReply }) {
       setBusy(false);
     }
   };
+
+  /** Ask the family's home AI through this browser; null (so the site answers) when it can't be reached. */
+  async function askHome(body) {
+    let prep;
+    try {
+      prep = await api('POST', 'tutor/home', body);
+    } catch (e) {
+      if (e.code === 'slow_down') throw e;
+      return null; // no home AI after all (settings changed): the site answers
+    }
+    try {
+      let req = { system: prep.system, messages: prep.messages };
+      for (let round = 0; round < 2; round++) {
+        const t0 = Date.now();
+        const out = await homeChat(prep.base_url, prep.model, req);
+        const fin = await api('POST', 'tutor/home/reply', { token: prep.token, text: out.text, model: out.model, input_tokens: out.input_tokens, output_tokens: out.output_tokens, latency_ms: Date.now() - t0 });
+        if (!fin.retry) return fin;
+        req = fin.retry;
+      }
+    } catch (e) {
+      if (e.code && !['unreachable', 'timeout', 'bad_model', 'http', 'bad_response', 'expired'].includes(e.code)) throw e;
+      homeDownUntil.current = Date.now() + 5 * 60000;
+    }
+    return null;
+  }
 
   return (
     <section class={`coach-chat ${open ? 'open' : ''}`} aria-label={t('coach.title')}>
@@ -100,7 +130,12 @@ export function CoachChat({ ch, context, onReply }) {
             {thread.length === 0 && <li class="msg coach intro">{t('coach.intro')}</li>}
             {thread.map((m) => (
               <li class={`msg ${m.role} ${m.source}`} key={m.id}>
-                {m.role === 'coach' && m.source === 'hint' && <span class="pill">{t('coach.fromHints')}</span>}
+                {m.role === 'coach' && m.source === 'hint' && <span class="pill">{t(m.reason === 'busy' ? 'coach.busyHint' : 'coach.fromHints')}</span>}
+                {m.role === 'coach' && m.source === 'ai' && m.tier === 'basic' && (
+                  <span class="pill basic" title={t('coach.basicTitle')}>
+                    {t('coach.basicTag')}
+                  </span>
+                )}
                 {m.role === 'coach' && m.source === 'blocked' ? <i class="muted">{t('coach.withheld')}</i> : <RichText text={m.content} />}
               </li>
             ))}

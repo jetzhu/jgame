@@ -12,6 +12,9 @@ Environment=JCODE_DATA=%h/srv/jcode-data
 ReadWritePaths=%h/srv/jcode-data
 # Secrets (AI provider keys) live only on the host, never in this public repo. Optional until they are used.
 EnvironmentFile=-%h/.config/jcode/env
+# The key that encrypts secrets saved from the pages ($JCODE_DATA/secrets.json); made once with
+# `node scripts/admin.mjs secret-key`. Without the file, secrets are kept unencrypted (mode 600) as before.
+Environment=JCODE_SECRET_KEY_FILE=%h/.config/jcode/secret.key
 Restart=always
 RestartSec=2
 # Always yield to whatever else this machine is doing.

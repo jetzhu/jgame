@@ -5,6 +5,7 @@
 // Options: CHROME=/path/to/chrome, SHOTS=dir (save screenshots).
 import { spawn, execFileSync } from 'node:child_process';
 import fs from 'node:fs';
+import http from 'node:http';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { tempDir, removeDir, removeProfile, trackChild, sweepStale } from '../test/support/cleanup.mjs';
@@ -777,6 +778,9 @@ if (dataDir) {
     expect(page.includes('claude-opus-5-5') || (await js('document.querySelector("fieldset.provider input").value')) === 'claude-opus-5-5', 'Claude Opus 5.5 is the default');
     expect(page.includes('$10'), page.slice(0, 400));
     await fill('fieldset.provider select', 'mock');
+    // the paid AI for every family here (the default is families with a Site plan only)
+    await js('document.querySelector("input[name=cloud_for][value=all]").click()');
+    expect(await js('!!document.querySelector("#ai-families [data-family]")'), 'the families table');
     await submit('form.form.wide');
     await waitFor('document.querySelector("form.form.wide .ok")', 10000, 'saved');
     expect((await text('.meter')).includes('Coach is on'), await text('.meter'));
@@ -890,6 +894,70 @@ if (dataDir) {
     await shot('parent-view');
     await click('Sign out');
     await waitFor('location.hash === "#/login"');
+  });
+
+  await step("family AI: a parent picks an AI on their own computer; the kid's Coach asks it through the browser", async () => {
+    // a pretend home AI on this computer: OpenAI-compatible, and it allows this site (CORS), like Ollama with OLLAMA_ORIGINS
+    let hits = 0;
+    const homeAi = http.createServer((req, res) => {
+      res.setHeader('Access-Control-Allow-Origin', '*');
+      res.setHeader('Access-Control-Allow-Headers', 'content-type');
+      if (req.method === 'OPTIONS') return res.end();
+      let body = '';
+      req.on('data', (d) => (body += d));
+      req.on('end', () => {
+        hits++;
+        const asked = JSON.parse(body || '{}');
+        const leak = JSON.stringify(asked).includes('reference_solution');
+        res.setHeader('Content-Type', 'application/json');
+        res.end(JSON.stringify({ model: 'home-test', choices: [{ message: { content: leak ? 'LEAKED' : 'The home AI asks: what type does `input()` give you?' } }], usage: { prompt_tokens: 10, completion_tokens: 5 } }));
+      });
+    });
+    await new Promise((r) => homeAi.listen(0, '127.0.0.1', r));
+    try {
+      await waitFor('document.querySelector(".parent-login")', 10000, 'sign-in page');
+      await js('document.querySelector(".parent-login").open = true');
+      await fill('.parent-login input[name=username]', 'testdad');
+      await fill('.parent-login input[name=password]', 'e2e-password-1');
+      await submit('.parent-login form');
+      await waitFor('document.querySelector("#family-ai-now")', 10000, 'AI tutor card');
+      await js('document.querySelector("#family-ai-change").click()');
+      await waitFor('document.querySelector("#family-ai #sudo-password") || document.querySelector("#family-ai-form")', 10000, 'confirm or form');
+      if (await js('!!document.querySelector("#family-ai #sudo-password")')) await confirmIt('e2e-password-1');
+      await waitFor('document.querySelector("#family-ai-form")', 10000, 'AI tutor form');
+      await js('document.querySelector("input[name=fai-mode][value=home]").click()');
+      await waitFor('document.querySelector("#fai-home-url")');
+      await fill('#fai-home-url', `http://127.0.0.1:${homeAi.address().port}/v1`);
+      await fill('#fai-home-model', 'home-test');
+      await click('Test from this computer');
+      await waitFor('document.querySelector("#family-ai-form .ok")?.innerText.includes("home-test")', 10000, 'home AI test');
+      await submit('#family-ai-form');
+      await waitFor('document.querySelector("#family-ai-now")?.innerText.includes("home AI")', 10000, 'saved');
+      await js('document.querySelector("#family-ai").scrollIntoView()');
+      await shot('family-ai');
+      await click('Sign out');
+      await waitFor('document.querySelector(".avatar-pick")', 10000, 'kid picker');
+      await js('document.querySelector(".avatar-pick").click()');
+      await waitFor('document.querySelector(".pinpad")');
+      const key = (d) => js(`[...document.querySelectorAll(".keys button")].find((b) => b.innerText === "${d}").click()`);
+      for (const d of '2468') await key(d);
+      await js('document.querySelector(".keys button[type=submit]").click()');
+      await waitFor('location.hash !== "#/login"', 10000, 'signed in');
+      await open('#/c/io-input-02', 'document.querySelector(".ask-coach, .coach-chat .quick button")');
+      if (await js('!!document.querySelector(".ask-coach")')) await click('Ask Coach');
+      await waitFor('document.querySelector(".coach-chat .quick button")');
+      const before = await js('document.querySelectorAll(".msg.coach.ai").length');
+      await click("I'm stuck");
+      await waitFor(`document.querySelectorAll(".msg.coach.ai").length > ${before}`, 15000, 'the home AI reply');
+      const last = await js('[...document.querySelectorAll(".msg.coach.ai")].at(-1).innerText');
+      expect(last.includes('The home AI asks'), last);
+      expect(hits >= 2, `the browser asked the home AI (${hits} requests)`);
+      await shot('coach-home');
+      await click('Sign out');
+      await waitFor('location.hash === "#/login"');
+    } finally {
+      homeAi.close();
+    }
   });
 
   await step('weekly email: the admin sets up email, a parent confirms their address and gets the summary', async () => {

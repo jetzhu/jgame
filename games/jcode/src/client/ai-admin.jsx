@@ -1,6 +1,7 @@
-// Site admin: which AI answers Coach questions (primary and fallback), budgets, a connection test, and usage.
-// API keys are never typed here: they live in the server's environment file, and this page only shows whether the
-// named variable is set.
+// Site admin: the site's own AI for Coach (primary and fallback: a paid cloud AI and/or a free local one), who may use
+// the paid one (families with a Site plan, or everyone), the Basic tutor's fair queue, budgets, a connection test,
+// and each family's use. Families can also use their own key or home AI (Family page). A pasted key is kept on the
+// server; this page only learns whether one is saved and its last 4 characters.
 import { useEffect, useState } from 'preact/hooks';
 import { t } from './i18n.js';
 import { api, useSession } from './session.js';
@@ -192,6 +193,7 @@ function AiAdminSettings() {
         <a href="#/admin">{t('nav.siteAdmin')}</a> › {t('ai.title')}
       </p>
       <h2 class="page-title">{t('ai.title')}</h2>
+      <p class="muted">{t('ai.tiersIntro')}</p>
       <section class={`card meter ${u.warn ? 'warn' : ''}`}>
         <p>
           <b>{u.available ? `✓ ${t('ai.on')}` : `✗ ${t('ai.offNow')}`}</b>
@@ -203,6 +205,11 @@ function AiAdminSettings() {
           </span>
         ) : null}
         {u.warn && <p class="notice warn">{t('ai.warn80')}</p>}
+        {u.basic && (
+          <p class="muted small" id="ai-gate">
+            {t('ai.gateNow', { running: u.gate.running, waiting: u.gate.waiting, n: u.gate.concurrency })}
+          </p>
+        )}
       </section>
 
       <form
@@ -227,6 +234,29 @@ function AiAdminSettings() {
         <ProviderEditor label={t('ai.primary')} value={form.primary} onChange={(p) => setForm({ ...form, primary: p })} prices={data.settings.prices} mock={data.settings.mock_available} onTest={(p) => api('POST', 'admin/ai/test', { provider: p })} />
         <ProviderEditor label={t('ai.fallback')} value={form.fallback} onChange={(p) => setForm({ ...form, fallback: p })} prices={data.settings.prices} mock={data.settings.mock_available} onTest={(p) => api('POST', 'admin/ai/test', { provider: p })} />
         <p class="muted">{t('ai.fallbackHint')}</p>
+        <fieldset class="card">
+          <legend>{t('ai.cloudFor')}</legend>
+          {['plan', 'all'].map((v) => (
+            <label class="toggle">
+              <input type="radio" name="cloud_for" value={v} checked={form.cloud_for === v} onChange={() => setForm({ ...form, cloud_for: v })} />
+              {t(`ai.cloudFor.${v}`)}
+            </label>
+          ))}
+          <small class="muted">{t('ai.cloudForHint')}</small>
+        </fieldset>
+        <fieldset class="card">
+          <legend>{t('ai.basicTitle')}</legend>
+          <p class="muted small">{t('ai.basicIntro')}</p>
+          <label>
+            {t('ai.basicConcurrency')}
+            <input type="number" min="1" max="32" step="1" value={form.basic_concurrency} onInput={(e) => setForm({ ...form, basic_concurrency: Number(e.currentTarget.value) })} />
+          </label>
+          <label>
+            {t('ai.basicWait')}
+            <input type="number" min="0" max="120" step="1" value={form.basic_max_wait_s} onInput={(e) => setForm({ ...form, basic_max_wait_s: Number(e.currentTarget.value) })} />
+            <small class="muted">{t('ai.basicWaitHint')}</small>
+          </label>
+        </fieldset>
         <fieldset class="card">
           <legend>{t('ai.limits')}</legend>
           <label>
@@ -256,6 +286,8 @@ function AiAdminSettings() {
           {msg && <span class={msg.ok ? 'ok' : 'bad'}>{msg.ok ? t('ai.saved') : t('ai.badField', { field: msg.field || '?' })}</span>}
         </div>
       </form>
+
+      <FamiliesAi families={u.families} onUsage={(usage) => setData({ ...data, usage })} />
 
       <section class="card">
         <h3>{t('ai.usage')}</h3>
@@ -296,6 +328,7 @@ function AiAdminSettings() {
               {u.recent.map((r) => (
                 <li>
                   <span class="muted">{new Date(r.created_at).toLocaleString()}</span> {r.learner} · {r.source}
+                  {r.tier ? ` · ${t(`ai.tier.${r.tier}`)}` : ''}
                   {r.model ? ` · ${r.model}` : ''} · {money(r.cost_usd)}
                   {r.guard ? <span class="muted"> · {JSON.stringify(r.guard)}</span> : null}
                 </li>
@@ -305,5 +338,74 @@ function AiAdminSettings() {
         )}
       </section>
     </>
+  );
+}
+
+/** Each family: whose AI it uses, its Site plan (questions a month on the site's paid AI), and this month's use. */
+function FamiliesAi({ families, onUsage }) {
+  return (
+    <section class="card" id="ai-families">
+      <h3>{t('ai.familiesTitle')}</h3>
+      <p class="muted small">{t('ai.familiesIntro')}</p>
+      <table class="usage">
+        <thead>
+          <tr>
+            <th>{t('ai.familyCol')}</th>
+            <th>{t('ai.usesCol')}</th>
+            <th>{t('ai.planCol')}</th>
+            <th>{t('ai.monthCol')}</th>
+            <th>{t('ai.cost')}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {families.map((f) => (
+            <FamilyRow f={f} onUsage={onUsage} key={f.family_id} />
+          ))}
+        </tbody>
+      </table>
+    </section>
+  );
+}
+
+function FamilyRow({ f, onUsage }) {
+  const [plan, setPlan] = useState(f.plan_monthly == null ? '' : String(f.plan_monthly));
+  const [msg, setMsg] = useState(null);
+  const unlimited = plan === '-1';
+  const save = async () => {
+    setMsg(null);
+    try {
+      const r = await api('PUT', `admin/families/${f.family_id}/plan`, { plan_monthly: plan === '' ? null : Number(plan) });
+      onUsage(r.usage);
+      setMsg('ok');
+    } catch {
+      setMsg('bad');
+    }
+  };
+  return (
+    <tr data-family={f.name}>
+      <td>{f.name}</td>
+      <td>{t(`fai.mode.${f.mode}`)}</td>
+      <td>
+        <span class="plan-edit">
+          <input type="number" min="0" step="10" class="plan-n" value={unlimited ? '' : plan} disabled={unlimited} placeholder={t('ai.planNone')} onInput={(e) => setPlan(e.currentTarget.value)} />
+          <label class="toggle small">
+            <input type="checkbox" checked={unlimited} onChange={(e) => setPlan(e.currentTarget.checked ? '-1' : '')} />
+            {t('ai.planUnlimited')}
+          </label>
+          <button type="button" class="small" onClick={save}>
+            {t('family.save')}
+          </button>
+          {msg === 'ok' && <span class="ok">✓</span>}
+          {msg === 'bad' && <span class="bad">✗</span>}
+        </span>
+        {f.plan_monthly > 0 && <small class="muted"> {t('ai.planUsed', { used: f.plan_used, n: f.plan_monthly })}</small>}
+      </td>
+      <td class="small">
+        {t('ai.monthCounts', { own: f.own + f.home, plan: f.plan + f.site_cloud, basic: f.basic })}
+        {f.busy > 0 && <span class="muted"> · {t('ai.busyCount', { n: f.busy })}</span>}
+        {f.avg_wait_ms ? <span class="muted"> · {t('ai.avgWait', { s: (f.avg_wait_ms / 1000).toFixed(1) })}</span> : null}
+      </td>
+      <td>{money(f.site_cost_usd)}</td>
+    </tr>
   );
 }

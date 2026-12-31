@@ -19,7 +19,8 @@ import { TTL } from '../src/server/api.js';
 import { cleanSettings, DEFAULT_SETTINGS, NO_PROVIDER } from '../src/server/ai/tutor.js';
 import { cleanMail, DEFAULT_MAIL, PASSWORD_ENV } from '../src/server/mail.js';
 import { lastWeek, sendTime } from '../src/server/weekly-mail.js';
-import { Secrets } from '../src/server/ai/secrets.js';
+import { Secrets, makeKeyFile, DEFAULT_KEY_FILE } from '../src/server/ai/secrets.js';
+import { cleanFamily } from '../src/server/ai/tutor.js';
 
 const root = path.resolve(import.meta.dirname, '..');
 const DATA = path.resolve(process.env.JCODE_DATA || path.join(root, 'data'));
@@ -63,6 +64,32 @@ try {
     console.log(`  primary:  ${show(s.primary)}`);
     console.log(`  fallback: ${show(s.fallback)}`);
     console.log(`  monthly cap: ${cap}; per child per day: ${s.daily_cap_cloud} cloud, ${s.daily_cap_local} local`);
+    console.log(`  paid (cloud) AI for: ${s.cloud_for === 'all' ? 'every family' : 'families with a Site plan'}; Basic tutor: ${s.basic_concurrency} at once, wait up to ${s.basic_max_wait_s} s`);
+    for (const f of store.families()) {
+      const fa = store.familyAi(f.id);
+      let mode = 'basic';
+      try {
+        const c = cleanFamily(fa.settings);
+        mode = c.mode === 'own' ? `own key (${c.own.kind} ${c.own.model})` : c.mode === 'home' ? `home AI (${c.home.model})` : 'Basic tutor';
+      } catch {
+        /* settings that no longer validate count as Basic */
+      }
+      const plan = fa.plan_monthly == null ? 'no plan' : fa.plan_monthly === -1 ? 'plan: no limit' : `plan: ${fa.plan_monthly} a month`;
+      console.log(`  family #${f.id} ${f.name}: ${mode}; ${plan}`);
+    }
+  } else if (cmd === 'plan') {
+    // a family's Site plan: questions a month on the site's paid AI
+    const [, id, n] = process.argv.slice(2);
+    if (!store.family(Number(id)) || n == null) throw new Error('usage: admin.mjs plan <family id> <questions a month | none | unlimited>');
+    const v = n === 'none' ? null : n === 'unlimited' ? -1 : Number(n);
+    if (v !== null && !(Number.isInteger(v) && v >= -1)) throw new Error('the plan is a number of questions, none or unlimited');
+    store.setFamilyPlan(Number(id), v);
+    console.log(`family #${id}: ${v == null ? 'no plan' : v === -1 ? 'no limit' : `${v} questions a month`}`);
+  } else if (cmd === 'secret-key') {
+    // the key that encrypts saved secrets (AI keys, mail password and sign-in): outside the data folder, kept by the
+    // server's JCODE_SECRET_KEY_FILE. Made once; losing it means pasting the keys and signing in to mail again.
+    const file = process.env.JCODE_SECRET_KEY_FILE || DEFAULT_KEY_FILE;
+    console.log(makeKeyFile(file) ? `made ${file} (mode 600). Restart jcode and saved secrets are encrypted. Keep a copy somewhere safe.` : `${file} already exists; left as it is`);
   } else if (cmd === 'mail') {
     const m = cleanMail(store.setting('mail', null) || DEFAULT_MAIL);
     const pw = new Secrets(DATA).get(m.password_ref) ? 'saved' : process.env[PASSWORD_ENV] ? `env var ${PASSWORD_ENV}` : 'none';
@@ -85,7 +112,7 @@ try {
     console.log(`database: ${store.file}`);
     for (const f of store.families()) console.log(`#${f.id} ${f.name}: parents ${f.parents || '-'}, ${f.learners} learner(s)`);
   } else {
-    console.log('usage: node scripts/admin.mjs setup | invite | reset <username> | list | ai | ai-backup <base_url> <model> | ai-backup off | mail');
+    console.log('usage: node scripts/admin.mjs setup | invite | reset <username> | list | ai | ai-backup <base_url> <model> | ai-backup off | plan <family id> <n|none|unlimited> | mail | secret-key');
     process.exitCode = 2;
   }
 } catch (e) {

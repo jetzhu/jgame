@@ -8,6 +8,7 @@ import { SkillMap, LevelBadge } from './home.jsx';
 import { RichText } from './coach.jsx';
 import { StartingPoint, UnitProgress, WorkOn, Mistakes, ActivityChart, WeekSummary } from './dashboard.jsx';
 import { EmailCard } from './email.jsx';
+import { FamilyAiCard } from './family-ai.jsx';
 import { SudoGate } from './sudo.jsx';
 
 const go = (hash) => {
@@ -417,6 +418,7 @@ export function FamilyPage() {
           {t('family.deviceToggle')}
         </label>
       </section>
+      <FamilyAiCard />
       <EmailCard />
     </>
   );

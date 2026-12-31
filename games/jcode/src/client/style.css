@@ -595,3 +595,9 @@ body.focus-mode .play-page .split.stack .cm-content { min-height: max(220px, 50v
 .admin-grid .admin-card h3 { margin: 0 0 6px; color: var(--accent); }
 .admin-grid .admin-card p { margin: 0; color: var(--muted); }
 @media (max-width: 700px) { .user .wide-only { display: none; } }
+
+/* AI tutor: the Basic label on a Coach reply, Site plan editing on the admin page */
+.pill.basic { background: #3b3a2c; color: #d8cf8a; }
+.plan-edit { display: inline-flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.plan-edit .plan-n { width: 6.5em; }
+#family-ai .method-row { margin-top: 4px; }

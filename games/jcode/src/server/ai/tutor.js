@@ -18,7 +18,7 @@
 import crypto from 'node:crypto';
 import { createProvider, usable, keyFor, keySource, mockAllowed, KEY_ENV, testProvider, useSecrets, publicHostProblem } from './providers.js';
 import { Secrets, REF, hint } from './secrets.js';
-import { checkReply } from './guard.js';
+import { checkReply, cleanReply } from './guard.js';
 import { systemPrompt, userTurn, STRICTER, summarySystem, summaryTurn, checkSummary } from './prompt.js';
 
 /** $ per million tokens: [input, output, cache read, cache write (5 min)]. Editable on the admin page. */
@@ -472,7 +472,7 @@ export function createTutor({ store, solutions = {}, now = Date.now, providerFor
     const pend = homePending.get(token);
     if (!pend || pend.learner_id !== learner.id || now() - pend.created > HOME_TTL_MS) return null;
     const { c, q, locale, solution, turn, merged, system } = pend;
-    const text = typeof r.text === 'string' ? r.text.slice(0, 4000) : '';
+    const text = cleanReply(typeof r.text === 'string' ? r.text.slice(0, 4000) : ''); // e.g. a reasoning model's <think> part
     const g = checkReply(text, { locale, solution, starter: pick(c.starter, locale), code: q.code || '', local: true });
     const log = (m) => store.addTutorMessage({ learner_id: learner.id, challenge_id: c.id, ...m });
     const row = {
