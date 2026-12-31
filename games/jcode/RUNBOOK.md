@@ -193,14 +193,34 @@ retried once and otherwise replaced by a written hint.
 jcode can email parents their weekly summary every Monday morning. It sends from a mail account you set up once. Until
 then nothing is emailed, and the rest of the site works as before.
 
-**Set it up** (admin): sign in, open **Family → Email settings**.
+**Set it up** (admin): sign in, open **Family → Email settings**, tick **Send emails**, and choose how jcode signs in
+to the mail account. A spare account just for jcode is a good idea.
 
-1. Pick your email service (Gmail, Outlook, iCloud, Yahoo, QQ, 163) or type the SMTP server, port and security.
-2. Enter the account's user name and its **app password** (not the normal password). Most services only offer one
-   once 2-step sign-in is on. Gmail: myaccount.google.com/apppasswords. QQ and 163 call it an authorization code (授权码),
-   shown after you turn on SMTP in the mailbox settings. A spare account just for jcode is a good idea.
-3. **Send from**: usually the same address as the user name.
-4. Tick **Send emails**, click **Save**, then **Send test email** to yourself. Check the spam folder the first time.
+- **Sign in with Microsoft** (Outlook.com, Hotmail, Live, Microsoft 365). Outlook.com and Hotmail no longer accept
+  passwords from apps, app passwords included (the test then fails with `EAUTH 535 5.7.3`). Register jcode with
+  Microsoft once (the page lists the steps): at entra.microsoft.com, App registrations → New registration, account
+  types "Accounts in any organizational directory and personal Microsoft accounts", no redirect URI; then
+  Authentication → "Allow public client flows" → Yes. A personal Microsoft account may first need a free Azure account
+  (azure.microsoft.com/free) to get a directory. Paste the Application (client) ID, click **Sign in with Microsoft**,
+  open microsoft.com/devicelogin, type the code shown, and sign in with the mail account. Mail then goes through
+  Microsoft Graph (permission: send mail only), not SMTP, which new Hotmail mailboxes often refuse even when signed in.
+- **Sign in with Google** (Gmail, Google Workspace). At console.cloud.google.com: a project, the Gmail API enabled, the
+  consent screen (External, **published** "In production": in Testing the sign-in ends after 7 days), the scope
+  `…/auth/gmail.send`, and a Web application client whose redirect URI is the one shown on the page
+  (`<site>/api/mail/oauth/callback`). Paste the client ID and secret and click **Sign in with Google**; Google warns
+  the app is unverified (it's yours: Advanced → Go to jcode). Mail goes through the Gmail API (send only). Gmail also
+  still takes an app password (myaccount.google.com/apppasswords) with the password option.
+- **Password or app password** (iCloud, Yahoo, QQ, 163, others): pick the service or type the SMTP server, port and
+  security, the user name and its **app password** (not the normal password; most services offer one once 2-step
+  sign-in is on; QQ and 163 call it an authorization code, 授权码). **Send from** is filled in from the user name.
+
+Then **Save** and **Send test email** to yourself. Check the spam folder the first time.
+
+A sign-in's refresh token and the Google client secret are kept in `~/srv/jcode-data/secrets.json` like the password
+(never in the database, backups or the page). **Sign out** on the page forgets the token (the client ID and secret stay,
+so signing in again is one click). If a sign-in is taken back (or a personal Microsoft account is unused for about 90
+days), sends fail with `oauth_signin_again` in the recent emails list: sign in again. To take jcode's permission back
+from the account's side: account.live.com/consent/Manage (Microsoft) or myaccount.google.com/permissions (Google).
 
 The password is kept on the server in `~/srv/jcode-data/secrets.json` (mode 600), not in the database or the backups.
 The page only shows its last 4 characters. Alternative: put `JCODE_SMTP_PASSWORD=...` in `~/.config/jcode/env` and run
@@ -225,7 +245,11 @@ The page only shows its last 4 characters. Alternative: put `JCODE_SMTP_PASSWORD
 parents get the weekly email, and the last 10 emails sent or tried. Logs: `journalctl --user -u jcode | grep 'weekly email'`.
 
 **Common errors** (shown after a test, and in the recent emails list):
-- `EAUTH`: wrong user name or password, or the service wants an app password.
+- `EAUTH`: wrong user name or password, or the service wants an app password. From Outlook.com or Hotmail: use
+  **Sign in with Microsoft**.
+- `oauth_public_client`: in the Microsoft app registration, turn on "Allow public client flows".
+- `oauth_account_type`: the Microsoft app's supported account types must include personal accounts.
+- `oauth_signin_again`: the sign-in ended; sign in again on the page.
 - `ECONNECTION` / `ETIMEDOUT`: wrong server or port, or the port is blocked. Try 465 with TLS or 587 with STARTTLS.
 - A message about the sender: many services only send from the account's own address. Set **Send from** to it.
 

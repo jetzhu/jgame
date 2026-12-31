@@ -1,4 +1,5 @@
-// Secrets pasted on the admin pages: AI keys (ids k_…) and the email password (m_…). They are kept in one file next
+// Secrets pasted on the admin pages: AI keys (ids k_…), the email password (m_…) and the mail sign-in's tokens and
+// client secret (o_…). They are kept in one file next
 // to the database ($JCODE_DATA/secrets.json, mode 600), not in the database, so they are not in the daily backups.
 // Settings refer to a secret by an opaque id; the browser only ever learns whether one is saved and its last 4
 // characters. One Secrets object per process: every save rewrites the whole file.
@@ -6,7 +7,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 
-export const REF = /^[km]_[a-f0-9]{16}$/;
+export const REF = /^[kmo]_[a-f0-9]{16}$/;
 
 export class Secrets {
   /** @param {string|null} dir data directory; null keeps keys in memory only (tests) */
@@ -26,7 +27,7 @@ export class Secrets {
     return REF.test(ref || '') ? this.map[ref] || '' : '';
   }
 
-  /** Save a secret; returns its id. scope: 'k' AI keys, 'm' the email password. */
+  /** Save a secret; returns its id. scope: 'k' AI keys, 'm' the email password, 'o' the mail sign-in. */
   add(value, scope = 'k') {
     const ref = `${scope}_${crypto.randomBytes(8).toString('hex')}`;
     this.map[ref] = String(value);

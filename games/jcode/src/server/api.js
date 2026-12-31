@@ -6,6 +6,7 @@ import { hashSecret, verifySecret, newToken, tokenHash, validPassword, validPin,
 import { masteryPercent } from '../engine/mastery.js';
 import { weekOf, weeklySummary, SUMMARIES_PER_WEEK } from './weekly.js';
 import { validEmail } from './mail.js';
+import { CALLBACK_PATH } from './mail-oauth.js';
 import { renderConfirm, renderReset, renderNotice, lastWeek } from './weekly-mail.js';
 
 export const AVATARS = ['🦊', '🐼', '🐯', '🐸', '🐙', '🦄', '🐲', '🐧', '🐢', '🦁', '🐨', '🐳', '🦉', '🐝', '🚀', '🤖'];
@@ -84,6 +85,20 @@ export function createApi({ store, tutor = null, mailer = null, weeklyMail = nul
   const confirmLimit = new RateLimit({ max: 3, windowMs: 10 * 60000, now }); // per parent: confirmation emails
   const sendNowLimit = new RateLimit({ max: 3, windowMs: 10 * 60000, now }); // per parent: "email it to me now"
   const testMailLimit = new RateLimit({ max: 5, windowMs: 60000, now }); // per admin: test emails
+  const oauthLimit = new RateLimit({ max: 10, windowMs: 10 * 60000, now }); // per admin: starting a mail sign-in
+  /** A sign-in's state for the page; a finished one is saved (once) and forgotten. */
+  const oauthOutcome = (m, f) => {
+    if (f.status === 'done') {
+      m.connect(f.result);
+      m.oauth.forget(f.id);
+      return { status: 'done', account: f.result.account, settings: m.publicSettings() };
+    }
+    if (f.status === 'failed') {
+      m.oauth.forget(f.id);
+      return { status: 'failed', code: f.error.code, message: f.error.message };
+    }
+    return { status: 'pending' };
+  };
   const tokenLimit = new RateLimit({ max: 20, windowMs: 10 * 60000, now }); // per IP: confirm / stop links
   const EMAIL_TOKEN_TTL = 3 * DAY;
   const forgotIpLimit = new RateLimit({ max: 5, windowMs: 15 * 60000, now }); // per IP: "forgot password" requests
@@ -739,7 +754,7 @@ export function createApi({ store, tutor = null, mailer = null, weeklyMail = nul
     'GET /api/admin/mail': (req) => {
       requireAdmin(who(req).user);
       const m = requireMailer();
-      return { settings: m.publicSettings(), recent: store.recentMail(15), site_url_guess: siteUrl(req) };
+      return { settings: m.publicSettings(), recent: store.recentMail(15), site_url_guess: siteUrl(req), callback_url: `${siteUrl(req)}${CALLBACK_PATH}` };
     },
 
     'PUT /api/admin/mail': async (req) => {
@@ -749,7 +764,7 @@ export function createApi({ store, tutor = null, mailer = null, weeklyMail = nul
       const b = await readJson(req);
       const guess = `${secure(req) ? 'https' : 'http'}://${req.headers['x-forwarded-host'] || req.headers.host}${base.replace(/\/$/, '')}/`;
       m.save(b, { siteUrl: guess });
-      return { settings: m.publicSettings(), recent: store.recentMail(15), site_url_guess: guess };
+      return { settings: m.publicSettings(), recent: store.recentMail(15), site_url_guess: guess, callback_url: `${siteUrl(req)}${CALLBACK_PATH}` };
     },
 
     // {settings…, password?, to}: try the settings on the page (saved or not) by sending a test email
@@ -760,6 +775,73 @@ export function createApi({ store, tutor = null, mailer = null, weeklyMail = nul
       if (!testMailLimit.take(`mailtest:${u.id}`)) fail(429, 'slow_down');
       const b = await readJson(req);
       return m.test(b, str(b.to, 254) || u.email || '');
+    },
+
+    // ---- signing in to the mail account with Microsoft or Google (mail-oauth.js). Start and poll need the admin and
+    // "confirm it's you"; Google comes back to the callback without our cookie (it is SameSite=Strict), and the
+    // sign-in's random, single-use state stands in for it there.
+    'POST /api/admin/mail/oauth/start': async (req) => {
+      const u = requireAdmin(who(req).user);
+      requireSudo(req);
+      const m = requireMailer();
+      if (!oauthLimit.take(`oauth:${u.id}`)) fail(429, 'slow_down');
+      const b = await readJson(req);
+      const provider = b.provider === 'google' ? 'google' : b.provider === 'microsoft' ? 'microsoft' : fail(400, 'bad_provider');
+      const st = m.settings();
+      const clientId = str(b.client_id, 200) || (provider === 'google' ? st.g_client_id : st.ms_client_id);
+      try {
+        return await m.oauth.start({
+          provider,
+          clientId,
+          clientSecret: provider === 'google' ? str(b.client_secret, 500) || m.googleSecret() : '',
+          tenant: str(b.tenant, 20) || st.ms_tenant,
+          redirect: `${siteUrl(req)}${CALLBACK_PATH}`,
+          owner: u.id,
+        });
+      } catch (e) {
+        if (e.code && /^(bad_|oauth_|ECONNECTION)/.test(e.code)) fail(400, e.code, { message: e.message });
+        throw e;
+      }
+    },
+
+    'POST /api/admin/mail/oauth/poll': async (req) => {
+      const u = requireAdmin(who(req).user);
+      requireSudo(req);
+      const m = requireMailer();
+      const b = await readJson(req);
+      let f;
+      try {
+        f = await m.oauth.poll(str(b.flow, 100), u.id);
+      } catch (e) {
+        if (e.code === 'oauth_expired') return { status: 'failed', code: 'oauth_expired' };
+        if (e.code === 'ECONNECTION') return { status: 'pending' }; // try again at the next poll
+        throw e;
+      }
+      return oauthOutcome(m, f);
+    },
+
+    'POST /api/admin/mail/oauth/disconnect': async (req) => {
+      requireAdmin(who(req).user);
+      requireSudo(req);
+      const m = requireMailer();
+      m.disconnect();
+      return { settings: m.publicSettings() };
+    },
+
+    'GET /api/mail/oauth/callback': async (req, res) => {
+      const m = requireMailer();
+      const q = new URL(req.url, 'http://x').searchParams;
+      let code = 'ok';
+      try {
+        const f = await m.oauth.callback({ state: q.get('state'), code: q.get('code'), error: q.get('error') });
+        const out = oauthOutcome(m, f);
+        if (out.status !== 'done') code = out.code || 'oauth_failed';
+      } catch (e) {
+        code = e.code === 'oauth_expired' ? 'oauth_expired' : 'oauth_failed';
+        if (e.code !== 'oauth_expired') console.error('mail sign-in failed', e.message);
+      }
+      res.writeHead(303, { Location: `${siteUrl(req)}#/admin/mail?signin=${encodeURIComponent(code)}`, 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' });
+      res.end();
     },
 
     // ---- Coach (kids)
@@ -890,7 +972,7 @@ export function createApi({ store, tutor = null, mailer = null, weeklyMail = nul
       }
       const args = urlPath.match(route.re).slice(1).map(decodeURIComponent);
       const out = await route.fn(req, res, args);
-      sendJson(res, 200, out);
+      if (!res.headersSent) sendJson(res, 200, out); // a route may answer by itself (a redirect)
     } catch (e) {
       if (e instanceof HttpError) sendJson(res, e.status, { error: e.code, ...e.extra });
       else {

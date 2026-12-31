@@ -1,7 +1,7 @@
 // The weekly summary by email: the parent's card on the Family page, the pages the email links open (confirm the
 // address, stop the emails), and the site admin's email settings (the mail account jcode sends from). The mail
 // password is typed here once and kept on the server; this page only ever learns its last 4 characters.
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import { t, has } from './i18n.js';
 import { api, useSession } from './session.js';
 import { SudoGate } from './sudo.jsx';
@@ -179,6 +179,9 @@ export function EmailOffPage({ token }) {
   );
 }
 
+/** Outlook and Hotmail refuse passwords from apps: say so, and point at "Sign in with Microsoft". */
+const outlookHint = (test, form, signedIn) => (!signedIn && test.code === 'EAUTH' && /outlook|office365|hotmail|live\.com/i.test(form.host) ? 'EAUTH_outlook' : !signedIn && test.code === 'EAUTH' && /gmail/i.test(form.host) ? 'EAUTH_gmail' : test.code);
+
 // Common services: [name, host, port, security]. Each asks for an app password when 2-step sign-in is on.
 const PRESETS = [
   ['Gmail', 'smtp.gmail.com', 465, 'tls'],
@@ -188,6 +191,248 @@ const PRESETS = [
   ['QQ 邮箱', 'smtp.qq.com', 465, 'tls'],
   ['163 网易邮箱', 'smtp.163.com', 465, 'tls'],
 ];
+
+/** A problem with a test email or a sign-in, in words; the service's own message after it, small. */
+function MailError({ code, message }) {
+  const known = has(`mailadmin.err.${code}`);
+  return (
+    <span class="bad" id="mail-error">
+      ✗ {known ? t(`mailadmin.err.${code}`) : t('mailadmin.testFail', { code, message: '' })}
+      {message ? <small class="muted"> ({message})</small> : null}
+    </span>
+  );
+}
+
+function CopyButton({ text }) {
+  const [done, setDone] = useState(false);
+  return (
+    <button
+      type="button"
+      class="small ghost"
+      onClick={async () => {
+        try {
+          await navigator.clipboard.writeText(text);
+          setDone(true);
+          setTimeout(() => setDone(false), 1500);
+        } catch {
+          /* no clipboard: the text is on screen to select */
+        }
+      }}
+    >
+      {done ? t('mailadmin.copied') : t('mailadmin.copy')}
+    </button>
+  );
+}
+
+const PROVIDER_NAME = { microsoft: 'Microsoft', google: 'Google' };
+
+/** Microsoft: register jcode once, then sign in by typing a code at microsoft.com/devicelogin. */
+function MicrosoftSignIn({ st, onDone }) {
+  const [clientId, setClientId] = useState(st.ms_client_id || '');
+  const [flow, setFlow] = useState(null); // {flow, user_code, verification_uri, interval}
+  const [err, setErr] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const timer = useRef(0);
+  useEffect(() => () => clearTimeout(timer.current), []);
+  const poll = (f) => {
+    timer.current = setTimeout(async () => {
+      try {
+        const r = await api('POST', 'admin/mail/oauth/poll', { flow: f.flow });
+        if (r.status === 'done') {
+          setFlow(null);
+          onDone(r);
+        } else if (r.status === 'failed') {
+          setFlow(null);
+          setErr({ code: r.code, message: r.message });
+        } else poll(f);
+      } catch (e) {
+        setFlow(null);
+        setErr({ code: e.code || 'oauth_failed', message: '' });
+      }
+    }, Math.max(1, f.interval) * 1000);
+  };
+  const start = async () => {
+    setErr(null);
+    setBusy(true);
+    clearTimeout(timer.current);
+    try {
+      const f = await api('POST', 'admin/mail/oauth/start', { provider: 'microsoft', client_id: clientId.trim() });
+      setFlow(f);
+      poll(f);
+    } catch (e) {
+      setErr({ code: e.code || 'oauth_failed', message: e.body?.message || '' });
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <div class="signin-panel" id="ms-panel">
+      <details open={!st.ms_client_id}>
+        <summary>{t('mailadmin.ms.setupTitle')}</summary>
+        <ol class="steps">
+          {[1, 2, 3, 4].map((n) => (
+            <li>{t(`mailadmin.ms.step${n}`)}</li>
+          ))}
+        </ol>
+        <p class="muted small">{t('mailadmin.ms.note')}</p>
+      </details>
+      <label>
+        {t('mailadmin.ms.clientId')}
+        <input id="ms-client-id" value={clientId} autocomplete="off" spellcheck={false} placeholder="00000000-0000-0000-0000-000000000000" onInput={(e) => setClientId(e.currentTarget.value.trim())} />
+      </label>
+      {flow ? (
+        <div class="device-code" id="ms-code">
+          <p>{t('mailadmin.ms.codeIntro')}</p>
+          <p class="code-row">
+            <code class="big-code">{flow.user_code}</code> <CopyButton text={flow.user_code} />
+          </p>
+          <p>
+            <a class="button primary" href={flow.verification_uri} target="_blank" rel="noopener noreferrer">
+              {t('mailadmin.ms.open', { url: flow.verification_uri.replace(/^https?:\/\//, '') })}
+            </a>
+          </p>
+          <p class="muted">⏳ {t('mailadmin.ms.waiting')}</p>
+          <button
+            type="button"
+            class="small ghost"
+            onClick={() => {
+              clearTimeout(timer.current);
+              setFlow(null);
+            }}
+          >
+            {t('mailadmin.cancel')}
+          </button>
+        </div>
+      ) : (
+        <p>
+          <button type="button" class="primary" id="ms-signin" disabled={busy || !clientId} onClick={start}>
+            {t('mailadmin.ms.signIn')}
+          </button>
+        </p>
+      )}
+      {err && <MailError {...err} />}
+    </div>
+  );
+}
+
+/** Google: register jcode once (with this site's return address), then sign in on Google's page. */
+function GoogleSignIn({ st, callbackUrl }) {
+  const [clientId, setClientId] = useState(st.g_client_id || '');
+  const [secret, setSecret] = useState('');
+  const [err, setErr] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const host = (() => {
+    try {
+      return new URL(callbackUrl).host;
+    } catch {
+      return '';
+    }
+  })();
+  const start = async () => {
+    setErr(null);
+    setBusy(true);
+    try {
+      const r = await api('POST', 'admin/mail/oauth/start', { provider: 'google', client_id: clientId.trim(), client_secret: secret.trim() });
+      location.href = r.url; // Google's page; it comes back to this page when done
+    } catch (e) {
+      setErr({ code: e.code || 'oauth_failed', message: e.body?.message || '' });
+      setBusy(false);
+    }
+  };
+  return (
+    <div class="signin-panel" id="google-panel">
+      <details open={!st.g_client_id}>
+        <summary>{t('mailadmin.g.setupTitle')}</summary>
+        <ol class="steps">
+          {[1, 2, 3, 4, 5].map((n) => (
+            <li>{t(`mailadmin.g.step${n}`, { host })}</li>
+          ))}
+        </ol>
+        <p class="code-row">
+          <code id="g-callback">{callbackUrl}</code> <CopyButton text={callbackUrl} />
+        </p>
+        <p class="muted small">{t('mailadmin.g.note')}</p>
+      </details>
+      <label>
+        {t('mailadmin.g.clientId')}
+        <input id="g-client-id" value={clientId} autocomplete="off" spellcheck={false} placeholder="….apps.googleusercontent.com" onInput={(e) => setClientId(e.currentTarget.value.trim())} />
+      </label>
+      <label>
+        {t('mailadmin.g.secret')}
+        <input id="g-secret" type="password" autocomplete="new-password" value={secret} placeholder={st.g_secret_set ? t('mailadmin.passwordKeep') : ''} onInput={(e) => setSecret(e.currentTarget.value)} />
+        {st.g_secret_set && <small class="ok">✓ {t('mailadmin.passwordSaved', { hint: st.g_secret_hint })}</small>}
+      </label>
+      <p>
+        <button type="button" class="primary" id="g-signin" disabled={busy || !clientId || (!secret && !st.g_secret_set)} onClick={start}>
+          {t('mailadmin.g.signIn')}
+        </button>
+      </p>
+      {err && <MailError {...err} />}
+    </div>
+  );
+}
+
+/** How jcode signs in to the mail account: Microsoft, Google, or a password (any other service). */
+function SignInChoice({ data, method, setMethod, onChange }) {
+  const st = data.settings;
+  const [msg, setMsg] = useState(null);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    // back from Google's page: #/admin/mail?signin=ok (or a problem's code)
+    const m = location.hash.match(/[?&]signin=([a-z_A-Z]+)/);
+    if (!m) return;
+    history.replaceState(null, '', '#/admin/mail');
+    setMsg(m[1] === 'ok' ? { ok: t('mailadmin.signedInNow', { name: 'Google' }) } : { err: { code: m[1], message: '' } });
+  }, []);
+  const done = (r) => {
+    setMsg({ ok: t('mailadmin.signedInNow', { name: PROVIDER_NAME[r.settings.auth] || '' }) });
+    onChange();
+  };
+  return (
+    <fieldset class="card" id="mail-signin">
+      <legend>{t('mailadmin.how')}</legend>
+      {st.signed_in && (
+        <p class="ok" id="mail-signed-in">
+          ✓ {t('mailadmin.signedIn', { name: PROVIDER_NAME[st.auth], account: st.oauth_account })}{' '}
+          <button
+            type="button"
+            class="small ghost"
+            id="mail-signout"
+            disabled={busy}
+            onClick={async () => {
+              setBusy(true);
+              try {
+                await api('POST', 'admin/mail/oauth/disconnect', {});
+                setMsg({ ok: t('mailadmin.signedOut') });
+                setMethod('password');
+                onChange();
+              } catch (e) {
+                setMsg({ err: { code: e.code || 'failed', message: '' } });
+              } finally {
+                setBusy(false);
+              }
+            }}
+          >
+            {t('mailadmin.signOut')}
+          </button>
+        </p>
+      )}
+      <div class="method-row" role="radiogroup">
+        {['microsoft', 'google', 'password'].map((k) => (
+          <label class={`method-opt${method === k ? ' on' : ''}`}>
+            <input type="radio" name="mail-method" value={k} checked={method === k} onChange={() => setMethod(k)} />
+            <b>{t(`mailadmin.method.${k}`)}</b>
+            <small class="muted">{t(`mailadmin.method.${k}.who`)}</small>
+          </label>
+        ))}
+      </div>
+      {method === 'microsoft' && <MicrosoftSignIn st={st} onDone={done} />}
+      {method === 'google' && <GoogleSignIn st={st} callbackUrl={data.callback_url} />}
+      {method === 'password' && st.signed_in && <p class="notice">{t('mailadmin.passwordWhileSignedIn', { name: PROVIDER_NAME[st.auth] })}</p>}
+      {msg && (msg.ok ? <p class="ok" id="mail-signin-msg">✓ {msg.ok}</p> : <MailError {...msg.err} />)}
+    </fieldset>
+  );
+}
 
 /** #/admin/mail: the site's mail account (site admin only). */
 /** Site settings: only for the admin, and only after "confirm it's you". */
@@ -210,15 +455,18 @@ function MailAdminSettings() {
   const [test, setTest] = useState(null);
   const [to, setTo] = useState('');
   const [error, setError] = useState(null);
+  const [method, setMethod] = useState(null);
   const take = (d) => {
     setData(d);
     setForm({ ...d.settings, password: '', remove_password: false, site_url: d.settings.site_url || d.site_url_guess });
+    setMethod((m) => (d.settings.signed_in ? d.settings.auth : m || 'password'));
   };
+  const load = () =>
+    api('GET', 'admin/mail')
+      .then(take)
+      .catch(setError);
   useEffect(() => {
-    if (s.user?.role === 'admin')
-      api('GET', 'admin/mail')
-        .then(take)
-        .catch(setError);
+    if (s.user?.role === 'admin') load();
   }, [s.user?.id]);
   if (!s.loaded) return <p class="muted">{t('content.loading')}</p>;
   if (s.user?.role !== 'admin') return <p class="notice warn">{t('err.admins_only')}</p>;
@@ -227,6 +475,8 @@ function MailAdminSettings() {
   const st = data.settings;
   const set = (patch) => setForm({ ...form, ...patch });
   const preset = PRESETS.find((p) => p[1] === form.host);
+  const signedIn = st.signed_in; // sending through Microsoft's or Google's API: no server, password or From to fill in
+  const smtp = method === 'password' && !signedIn;
   const body = () => ({
     enabled: form.enabled,
     host: form.host,
@@ -271,7 +521,20 @@ function MailAdminSettings() {
           <input type="checkbox" id="mail-enabled" checked={form.enabled} onChange={(e) => set({ enabled: e.currentTarget.checked })} />
           {t('mailadmin.enabled')}
         </label>
-        <fieldset class="card">
+        <SignInChoice data={data} method={method} setMethod={setMethod} onChange={load} />
+        {signedIn && (
+          <fieldset class="card">
+            <p>
+              {t('mailadmin.from')}: <b id="mail-from-used">{st.from_used}</b>
+            </p>
+            <label>
+              {t('mailadmin.fromName')}
+              <input value={form.from_name} maxLength={60} onInput={(e) => set({ from_name: e.currentTarget.value })} />
+            </label>
+          </fieldset>
+        )}
+        {smtp && (
+        <fieldset class="card" id="mail-smtp">
           <label>
             {t('mailadmin.preset')}
             <select
@@ -328,14 +591,16 @@ function MailAdminSettings() {
           )}
           <label>
             {t('mailadmin.from')}
-            <input id="mail-from" type="email" value={form.from} placeholder={form.user.includes('@') ? form.user : 'jcode@example.com'} onInput={(e) => set({ from: e.currentTarget.value.trim() })} />
+            <input id="mail-from" type="email" value={form.from} placeholder={form.user.includes('@') ? form.user : 'jcode@example.com'} onInput={(e) => set({ from: e.currentTarget.value.trim() })} onFocus={() => !form.from && form.user.includes('@') && set({ from: form.user })} />
             <small class="muted">{t('mailadmin.fromHint')}</small>
           </label>
           <label>
             {t('mailadmin.fromName')}
             <input value={form.from_name} maxLength={60} onInput={(e) => set({ from_name: e.currentTarget.value })} />
           </label>
+          {preset && /outlook|gmail/.test(preset[1]) && <p class="notice small">{t(/outlook/.test(preset[1]) ? 'mailadmin.useMicrosoft' : 'mailadmin.useGoogle')}</p>}
         </fieldset>
+        )}
         <fieldset class="card">
           <label>
             {t('mailadmin.sendHour')}
@@ -355,7 +620,7 @@ function MailAdminSettings() {
         <fieldset class="card">
           <label>
             {t('mailadmin.testTo')}
-            <input id="mail-test-to" type="email" value={to} placeholder={form.from} onInput={(e) => setTo(e.currentTarget.value.trim())} />
+            <input id="mail-test-to" type="email" value={to} placeholder={signedIn ? st.from_used : form.from || form.user} onInput={(e) => setTo(e.currentTarget.value.trim())} />
           </label>
           <div class="row">
             <button
@@ -365,7 +630,7 @@ function MailAdminSettings() {
               onClick={async () => {
                 setTest('busy');
                 try {
-                  setTest(await api('POST', 'admin/mail/test', { ...body(), to: to || form.from }));
+                  setTest(await api('POST', 'admin/mail/test', { ...body(), to: to || (signedIn ? st.from_used : form.from || form.user) }));
                 } catch (e) {
                   setTest({ ok: false, code: e.code || 'error', message: '' });
                 }
@@ -374,8 +639,8 @@ function MailAdminSettings() {
               {test === 'busy' ? t('mailadmin.testing') : t('mailadmin.test')}
             </button>
             {test && test !== 'busy' && (
-              <span class={test.ok ? 'ok' : 'bad'} id="mail-test-result">
-                {test.ok ? t('mailadmin.testOk', { s: (test.ms / 1000).toFixed(1) }) : t('mailadmin.testFail', { code: test.code, message: test.message || '' })}
+              <span id="mail-test-result">
+                {test.ok ? <span class="ok">{t('mailadmin.testOk', { s: (test.ms / 1000).toFixed(1) })}</span> : <MailError code={outlookHint(test, form, signedIn)} message={test.message} />}
               </span>
             )}
           </div>

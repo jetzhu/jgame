@@ -563,3 +563,18 @@ body.focus-mode .play-page .split.stack .cm-content { min-height: max(220px, 50v
 /* a long output's finished pieces (py.js): laid out on their own, and skipped while off screen */
 .console .blk { display: block; content-visibility: auto; } /* skipped while off screen (console.jsx rowsFor) */
 .console-wrap .char-probe { position: absolute; visibility: hidden; height: 0; overflow: hidden; white-space: pre; pointer-events: none; font-family: var(--mono); font-size: calc(var(--code-size, 18px) - 1px); }
+
+/* email settings: how jcode signs in to the mail account (email.jsx SignInChoice) */
+#mail-signin legend { font-weight: 700; padding: 0 6px; }
+.method-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 10px; margin: 8px 0 14px; }
+.method-opt { display: flex; flex-direction: column; gap: 2px; padding: 10px 14px 10px 38px; position: relative; border: 2px solid #ffffff22; border-radius: 10px; cursor: pointer; }
+.method-opt input { position: absolute; left: 12px; top: 14px; margin: 0; }
+.method-opt.on { border-color: var(--accent); background: #4c8bb622; }
+.signin-panel details { margin-bottom: 10px; }
+.signin-panel summary { cursor: pointer; font-weight: 600; }
+.signin-panel .steps { margin: 8px 0; padding-left: 1.4em; }
+.signin-panel .steps li { margin: 6px 0; }
+.code-row { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
+.code-row code { font: 15px/1.4 var(--mono); word-break: break-all; background: #0003; padding: 4px 8px; border-radius: 6px; }
+.device-code { border: 2px dashed var(--accent); border-radius: 12px; padding: 12px 16px; margin: 10px 0; }
+.code-row code.big-code { font: 700 28px/1.2 var(--mono); letter-spacing: .12em; padding: 6px 14px; }

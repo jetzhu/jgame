@@ -67,8 +67,14 @@ try {
     const m = cleanMail(store.setting('mail', null) || DEFAULT_MAIL);
     const pw = new Secrets(DATA).get(m.password_ref) ? 'saved' : process.env[PASSWORD_ENV] ? `env var ${PASSWORD_ENV}` : 'none';
     console.log(`Email: ${m.enabled ? 'on' : 'off'}`);
-    console.log(`  server: ${m.host || '-'}:${m.port} (${m.security}), user ${m.user || '-'}, password: ${pw}`);
-    console.log(`  from: ${m.from_name} <${m.from || '-'}>; links to ${m.site_url || '-'}`);
+    if (m.auth !== 'password') {
+      const signed = new Secrets(DATA).get(m.oauth_token_ref) ? '' : ' (sign-in missing: sign in again on the Email settings page)';
+      console.log(`  signed in with ${m.auth === 'google' ? 'Google' : 'Microsoft'} as ${m.oauth_account}${signed}; sends through its API`);
+      console.log(`  from: ${m.from_name} <${m.oauth_account}>; links to ${m.site_url || '-'}`);
+    } else {
+      console.log(`  server: ${m.host || '-'}:${m.port} (${m.security}), user ${m.user || '-'}, password: ${pw}`);
+      console.log(`  from: ${m.from_name} <${m.from || '-'}>; links to ${m.site_url || '-'}`);
+    }
     const w = lastWeek(Date.now());
     const next = sendTime(w, m.send_hour) > Date.now() ? w : lastWeek(sendTime(w, m.send_hour) + 7 * 86400000);
     console.log(`  weekly emails: Mondays from ${m.send_hour}:00; next one covers the week of ${next.start}`);

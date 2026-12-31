@@ -68,7 +68,7 @@ function SystemCheck() {
   );
 }
 
-const route = () => (location.hash.replace(/^#\/?/, '') || '').split('/');
+const route = () => (location.hash.replace(/^#\/?/, '').split('?')[0] || '').split('/'); // a page may read its own ?…
 
 function App() {
   const [, setTick] = useState(0);

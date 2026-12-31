@@ -901,6 +901,35 @@ if (dataDir) {
     await waitFor('document.querySelector("#mail-test-result")', 10000, 'test result');
     expect((await text('#mail-test-result')).includes('Sent'), await text('#mail-test-result'));
     await shot('mail-settings');
+    // "Sign in with Microsoft": a code to type, then the page notices the sign-in by itself (a pretend one here)
+    await js('document.querySelector("input[name=mail-method][value=microsoft]").click()');
+    await waitFor('document.querySelector("#ms-client-id")', 5000, 'Microsoft panel');
+    expect((await text('#ms-panel')).includes('Allow public client flows'), 'setup steps are shown');
+    expect(!(await js('!!document.querySelector("#mail-host")')), 'no SMTP fields while choosing Microsoft');
+    await fill('#ms-client-id', '11111111-2222-3333-4444-555555555555');
+    await js('document.querySelector("#ms-signin").click()');
+    await waitFor('document.querySelector("#ms-code")?.innerText.includes("MOCK1234")', 10000, 'the code to type');
+    await waitFor('document.querySelector("#mail-signed-in")?.innerText.includes("jcode.test@outlook.com")', 10000, 'signed in');
+    expect((await text('#mail-from-used')) === 'jcode.test@outlook.com', 'sends as the signed-in account');
+    await js('document.querySelector("#mail-test").click()');
+    await waitFor('document.querySelector("#mail-test-result")?.innerText.includes("Sent")', 10000, 'test through Microsoft');
+    expect(outbox().at(-1).via === 'microsoft', JSON.stringify(outbox().at(-1)).slice(0, 200));
+    await shot('mail-signin-microsoft');
+    await js('document.querySelector("#mail-signout").click()');
+    await waitFor('document.querySelector("#mail-signin-msg")?.innerText.includes("Signed out")', 10000, 'signed out');
+    // "Sign in with Google": off to Google's page and back (straight back here)
+    await js('document.querySelector("input[name=mail-method][value=google]").click()');
+    await waitFor('document.querySelector("#g-client-id")', 5000, 'Google panel');
+    expect((await text('#g-callback')).endsWith('/api/mail/oauth/callback'), await text('#g-callback'));
+    await fill('#g-client-id', '1234567890-abc.apps.googleusercontent.com');
+    await fill('#g-secret', 'e2e-google-secret');
+    await js('document.querySelector("#g-signin").click()');
+    await waitFor('document.querySelector("#mail-signin-msg")?.innerText.includes("Signed in with Google")', 15000, 'back from Google');
+    expect((await text('#mail-signed-in')).includes('jcode.test@gmail.com'), await text('#mail-signed-in'));
+    expect(!(await js('location.hash')).includes('signin='), 'the address is tidied');
+    await js('document.querySelector("#mail-signout").click()');
+    await waitFor('document.querySelector("#mail-signin-msg")?.innerText.includes("Signed out")', 10000, 'signed out again');
+    await waitFor('document.querySelector("#mail-ready")?.innerText.includes("Ready")', 10000, 'back on the saved password settings');
     // the parent's card: address, weekly on, save → a confirmation link
     await open('#/family', 'document.querySelector("#email-address")');
     await fill('#email-address', 'dad@example.com');
