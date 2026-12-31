@@ -16,6 +16,33 @@ export const outputText = (segments) =>
  * (worked out once per block and width). The browser keeps the real height once a block has been drawn.
  */
 const rowCache = new WeakMap();
+const WIDE = /[\u1100-\u115f\u2e80-\ua4cf\uac00-\ud7a3\uf900-\ufaff\ufe30-\ufe4f\uff00-\uff60\uffe0-\uffe6]/;
+const NEEDS_CARE = /[\t\u1100-\uffff]/;
+
+/** Rows one line takes in a box `cols` characters wide: tabs to the next multiple of 8, wide (CJK) characters two
+ * columns, and wrapping at spaces the way pre-wrap does (a word that doesn't fit moves to the next row). */
+function lineRows(line, cols) {
+  if (line.length <= cols && !NEEDS_CARE.test(line)) return 1;
+  let rows = 1;
+  let col = 0;
+  let afterSpace = 0; // the column just after the last space on this row
+  for (const ch of line) {
+    const space = ch === ' ' || ch === '\t';
+    const wide = !space && WIDE.test(ch);
+    const w = ch === '\t' ? 8 - (col % 8) : wide ? 2 : 1;
+    if (col + w > cols && !space) {
+      // spaces at the end of a row hang past the edge; a word moves down whole, but a row can break before any
+      // wide (CJK) character
+      rows++;
+      col = afterSpace > 0 && !wide ? Math.max(0, col - afterSpace) : 0;
+      afterSpace = 0;
+    }
+    col += w;
+    if (space || wide) afterSpace = col; // a row can also break after these
+  }
+  return rows;
+}
+
 function rowsFor(seg, cols) {
   let byCols = rowCache.get(seg);
   if (!byCols) rowCache.set(seg, (byCols = new Map()));
@@ -27,7 +54,7 @@ function rowsFor(seg, cols) {
     while (start < text.length) {
       let end = text.indexOf('\n', start);
       if (end < 0) end = text.length;
-      rows += Math.max(1, Math.ceil((end - start) / cols));
+      rows += lineRows(text.slice(start, end), cols);
       start = end + 1;
     }
     byCols.set(cols, rows);
@@ -101,6 +128,7 @@ export function Console({ con, busy = false, tools = false }) {
     };
     const ro = new ResizeObserver(measure);
     ro.observe(el);
+    if (probe.current) ro.observe(probe.current); // the text size buttons change the characters' width
     measure();
     return () => ro.disconnect();
   }, []);

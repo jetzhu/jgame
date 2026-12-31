@@ -315,6 +315,17 @@ await step('playground: a flood of output keeps the start and the end; "Keep mor
   await setSize('normal');
   await sleep(200);
   expect(!(await allOut()).includes('see more') && !(await allOut()).includes('Keep more'), 'nothing promises more after a smaller size');
+  // long output reserves the height it really takes (tabs, Chinese, words that wrap), and a long list stays whole
+  for (const code of ['for i in range(1500):\n    print("你好世界" * 10, "\\t".join(["ab"] * 6), "word " * 30)', 'print(list(range(10000)))']) {
+    await go('#/play', setPlay(code) + '; localStorage.setItem("jcode.outputSize", "more")');
+    await pyReady();
+    await click('Run');
+    await waitFor('document.querySelector(".console").innerText.includes("Program finished")', 15000, 'finished');
+    await sleep(300);
+    const h = await js('(async () => { const c = document.querySelector(".console"); const est = c.scrollHeight; c.querySelectorAll(".blk").forEach((b) => (b.style.contentVisibility = "visible")); await new Promise((r) => requestAnimationFrame(r)); return { est, real: c.scrollHeight, blocks: c.querySelectorAll(".blk").length }; })()');
+    expect(Math.abs(h.est - h.real) <= 2, `reserved ${h.est} px, really ${h.real} px`);
+    if (code.startsWith('print(list')) expect(h.blocks === 0 || (await allOut()).includes('2912, 2913'), 'the list is not cut');
+  }
   // Python stuck in one long calculation is restarted: the "end will show" note says the end was lost instead
   await go('#/play', setPlay('for i in range(30000):\n    print("line", i)\nx = sum(range(10 ** 12))') + '; localStorage.removeItem("jcode.outputSize")');
   await pyReady();

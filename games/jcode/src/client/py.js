@@ -68,10 +68,17 @@ export function appendOutput(segs, stream, text) {
   let rest = text;
   while (rest) {
     const room = CHUNK - cur.text.length;
-    let nl = rest.length > room ? rest.indexOf('\n', Math.max(0, room - 1)) : -1;
-    if (nl < 0 && cur.start && cur.text.length + rest.length > 2 * CHUNK) nl = Math.max(0, room - 1); // a very long line (print with end=""): split it anyway
+    const nl = rest.length > room ? rest.indexOf('\n', Math.max(0, room - 1)) : -1;
     if (nl < 0) {
       cur = { ...cur, text: cur.text + rest };
+      // A very long line (print with end="" in a loop) is split too, or the page lays the whole of it out again on
+      // every update. Only far past a normal piece, and at a space where there is one, so a word or number is not cut.
+      if (cur.start && cur.text.length > 4 * CHUNK) {
+        const space = cur.text.lastIndexOf(' ', cur.text.length - CHUNK);
+        const cut = space > CHUNK ? space + 1 : cur.text.length - CHUNK;
+        out.push({ ...cur, text: cur.text.slice(0, cut), blk: true, lines: 1 });
+        cur = { stream, text: cur.text.slice(cut), start: true };
+      }
       break;
     }
     const closed = cur.text + rest.slice(0, nl + 1);

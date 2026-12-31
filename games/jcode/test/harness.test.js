@@ -248,6 +248,15 @@ test('run: answers to input() can not make a run show much more than twice its s
   assert.match(r.out, /line 11 9999\nagain\? bye\n$/, 'each answer still shows the end and the question');
 });
 
+test('run: answers that print almost nothing use up none of the room: the end of the run is kept in full', () => {
+  const r = H.run('for k in range(8):\n    input("q? ")\nfor i in range(30000):\n    print("line", i)', { inputs: Array(8).fill('y') });
+  const count = r.streams.findIndex(([s, t]) => s === 'skip' && t !== 'pending');
+  const kept = r.streams.slice(count + 1).map(([, t]) => t).join('');
+  assert.ok(kept.length > 19000, `kept end ${kept.length}`);
+  const r2 = H.run('for k in range(6):\n    input("q? ")\nfor i in range(30000):\n    print("line", i)\nx = input("Last? ")\nprint("Thinking about", x)\nfor i in range(3000):\n    print("more", i)', { inputs: Array(7).fill('y') });
+  assert.match(r2.out, /Last\? Thinking about y\n/, 'the reply to the last answer is shown');
+});
+
 test('run: after input(), a reply streams live again even when earlier output was skipped', () => {
   const r = H.run('for i in range(30000):\n    print(i)\nname = input("Name? ")\nprint("Working on it, " + name)', { inputs: ['Mia'], maxOutput: 5000 });
   const reply = r.streams.findIndex(([, t]) => t.includes('Working on it'));

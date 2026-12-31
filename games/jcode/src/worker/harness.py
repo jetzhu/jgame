@@ -218,14 +218,14 @@ class _HeadTail:
             if scanned >= within:
                 return
 
-    def flush(self):
-        """Send what was held back (before input() and when the run ends). True if Stop or the time limit came
-        while sending: the sending still finished, and the caller decides what the interrupt means."""
+    def flush(self, final=False):
+        """Send what was held back (before input(), and with final=True when the run ends). True if Stop or the time
+        limit came while sending: the sending still finished, and the caller decides what the interrupt means."""
         # 0. the held length from the pieces themselves (an interrupt in write() can leave the count behind), then
         #    trim to what may be kept now: the normal end while the run's extra room lasts, a small one after that
         held_len = sum(len(t) for _, t in self._held)
         self._held_len = held_len
-        self._trim(min(self._tail_size, max(self._extra, self.SMALL_TAIL)))
+        self._trim(self._tail_size if final else min(self._tail_size, max(self._extra, self.SMALL_TAIL)))
         if self._dropped_chars and self._dropped_last != "\n":
             self._to_next_line()
         # 1. work out what to send (neighbours on the same stream go as one piece: few calls to the page)
@@ -243,7 +243,7 @@ class _HeadTail:
         kept = sum(len(t) for _, t in self._held)
         extra = max(0, self._extra - kept)
         refill = min(self._tail_size, extra)  # after an answer, the reply shows at once
-        extra -= refill
+        extra -= max(0, refill - self._head_left)  # only what is added to live room that was left
         head_left = max(self._head_left, refill)
         # 2. take it all out, with plain assignments: an interrupted flush never sends anything twice
         self._held = fresh
@@ -389,7 +389,7 @@ def run_code(code, write, read_line, show_types=False, files_json=None, max_outp
         sys.setrecursionlimit(old_limit)
         while True:  # Stop or the time limit can land here too: the kept end must still be sent, and run_code return
             try:
-                output.flush()
+                output.flush(final=True)
                 break
             except KeyboardInterrupt:
                 pass
