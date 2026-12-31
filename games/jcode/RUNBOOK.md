@@ -199,7 +199,8 @@ to the mail account. A spare account just for jcode is a good idea.
 - **Sign in with Microsoft** (Outlook.com, Hotmail, Live, Microsoft 365). Outlook.com and Hotmail no longer accept
   passwords from apps, app passwords included (the test then fails with `EAUTH 535 5.7.3`). Register jcode with
   Microsoft once (the page lists the steps): at entra.microsoft.com, App registrations → New registration, account
-  types "Accounts in any organizational directory and personal Microsoft accounts", no redirect URI; then
+  types "Accounts in any organizational directory and personal Microsoft accounts", then Authentication → Add a platform → Mobile and desktop applications with
+  `https://login.microsoftonline.com/common/oauth2/nativeclient` (personal accounts fail with "must include a redirect_uri" without it); then
   Authentication → "Allow public client flows" → Yes. A personal Microsoft account may first need a free Azure account
   (azure.microsoft.com/free) to get a directory. Paste the Application (client) ID, click **Sign in with Microsoft**,
   open microsoft.com/devicelogin, type the code shown, and sign in with the mail account. Mail then goes through
