@@ -131,19 +131,22 @@ export function Split({ layout, first, second, cls = '', firstCls = '', secondCl
     }
   }, [side]);
 
+  // Where the divider goes for the pointer at clientX, keeping the spot where it was grabbed under the pointer.
   const at = (clientX) => {
     const r = box.current.getBoundingClientRect();
-    return fitRatio((clientX - r.left - GUTTER / 2) / (r.width - GUTTER), r.width);
+    return fitRatio((clientX - drag.current.grab - r.left - GUTTER / 2) / (r.width - GUTTER), r.width);
   };
   const onPointerDown = (e) => {
     if (e.button !== undefined && e.button !== 0) return;
     e.preventDefault();
     e.currentTarget.setPointerCapture?.(e.pointerId);
-    drag.current = { id: e.pointerId, moved: false };
+    const g = e.currentTarget.getBoundingClientRect();
+    drag.current = { id: e.pointerId, x: e.clientX, grab: e.clientX - (g.left + g.width / 2), moved: false };
     setDragging(true);
   };
   const onPointerMove = (e) => {
     if (!drag.current || drag.current.id !== e.pointerId) return;
+    if (!drag.current.moved && Math.abs(e.clientX - drag.current.x) < 3) return; // a wobble isn't a drag
     drag.current.moved = true;
     layout.setRatio(at(e.clientX), false);
   };

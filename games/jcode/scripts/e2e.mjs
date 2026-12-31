@@ -432,6 +432,16 @@ await step('playground layout: full width, drag the divider (mouse, finger, keys
     const after = await ratio();
     expect(after > before + 8, `a finger drags it (${before}% → ${after}%)`);
     await shot('play-ipad-dragged');
+    // an error under the output: the output box makes room for it rather than covering it
+    await chrome.send('Emulation.setDeviceMetricsOverride', { width: 1366, height: 768, deviceScaleFactor: 1, mobile: false });
+    await chrome.send('Emulation.setTouchEmulationEnabled', { enabled: false });
+    await go('#/play', setPlay('for i in range(80):\n    print(i)\nprint(1 + "a")'));
+    await pyReady();
+    await js('document.querySelector(".work-code .runbar .primary").click()');
+    await waitFor('document.querySelector(".work-out .error-panel, .work-out .error")', 15000, 'the error shows');
+    const overlap = await js('(() => { const c = document.querySelector(".work-out .console").getBoundingClientRect(), e = document.querySelector(".work-out .error-panel, .work-out .error").getBoundingClientRect(); return c.bottom - e.top; })()');
+    expect(overlap <= 1, `the output doesn't cover the error (${overlap}px)`);
+    await shot('play-error-1366');
   } finally {
     await chrome.send('Emulation.setTouchEmulationEnabled', { enabled: false }).catch(() => {});
     await chrome.send('Emulation.clearDeviceMetricsOverride');

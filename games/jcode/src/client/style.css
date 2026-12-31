@@ -392,13 +392,12 @@ p.good { color: var(--ok); font-weight: 600; }
 .split.side .console { max-height: 62vh; }
 .gutter { align-self: stretch; position: relative; z-index: 6; cursor: col-resize; touch-action: none; user-select: none; -webkit-user-select: none; outline: none; }
 .gutter::before { content: ''; position: absolute; top: 14px; bottom: 0; left: 50%; width: 2px; transform: translateX(-50%); border-radius: 2px; background: #ffffff14; transition: background .15s, width .15s; }
-.gutter::after { content: ''; position: absolute; inset: 0 -6px; } /* a wider target than the line */
+.gutter::after { content: ''; position: absolute; inset: 0 -8px 0 0; } /* a wider target, over the output's edge (the code's scrollbar is on the left) */
 .gutter:hover::before, .gutter.on::before, .gutter:focus-visible::before { background: var(--accent); width: 4px; }
 .gutter .grip { position: absolute; left: 50%; top: min(50%, 40vh); transform: translate(-50%, -50%); width: 10px; height: 48px; border-radius: 6px; background: #3a3935; border: 1px solid #ffffff2a; }
 .gutter:hover .grip, .gutter.on .grip, .gutter:focus-visible .grip { background: var(--accent); border-color: var(--accent); }
 .gutter:focus-visible .grip { outline: 2px solid #fff; outline-offset: 2px; }
-@media (pointer: coarse) { .gutter::after { inset: 0 -10px; } .gutter .grip { width: 14px; height: 60px; } }
-.problem-split .gutter::after { left: 0; } /* not over the statement's scrollbar */
+@media (pointer: coarse) { .gutter::after { inset: 0 -10px; } .gutter .grip { width: 14px; height: 60px; } } /* touch scrollbars float over the text */
 body.split-dragging, body.split-dragging * { cursor: col-resize !important; user-select: none !important; -webkit-user-select: none !important; }
 .layout-tools .tool { display: inline-flex; align-items: center; gap: 6px; }
 .layout-tools .focus-toggle.on { border-color: var(--accent); color: var(--text); }
@@ -409,11 +408,12 @@ body.split-dragging, body.split-dragging * { cursor: col-resize !important; user
 .split.side.fill > .pane-a { display: flex; flex-direction: column; min-height: 0; }
 .split.side.fill > .work-out { position: static; display: flex; flex-direction: column; min-height: 0; overflow: auto; }
 .split.side.fill .editor { flex: 1; display: flex; flex-direction: column; min-height: 0; margin-bottom: 10px; }
-.split.side.fill .editor-host { flex: 1; min-height: 100px; }
+.split.side.fill .editor-host { flex: 1; min-height: 150px; }
 .split.side.fill .editor-host .cm-editor { height: 100%; }
 .split.side.fill .cm-content { min-height: 0; }
-.split.side.fill .console-wrap { flex: 1; display: flex; flex-direction: column; min-height: 0; }
-.split.side.fill .console { flex: 1; min-height: 100px; max-height: none; }
+.split.side.fill .console-wrap { flex: 1 1 0; display: flex; flex-direction: column; min-height: 150px; }
+.split.side.fill .console { flex: 1 1 0; min-height: 0; max-height: none; }
+.split.side.fill .work-out > :not(.console-wrap) { flex-shrink: 0; } /* an error or a note takes its room; the output shrinks */
 /* Focus: just the code and its output, the whole window (Esc or the button to leave). */
 body.focus-mode #app { max-width: none; padding: 10px clamp(12px, 1.5vw, 24px) 12px; }
 body.focus-mode #app > .top, body.focus-mode #app > footer, body.focus-mode .focus-hide { display: none; }
