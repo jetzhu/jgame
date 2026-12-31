@@ -384,13 +384,34 @@ p.good { color: var(--ok); font-weight: 600; }
   .program-row select, .program-row input[type=text], .program-row button { min-height: 44px; }
   .console-tools button, .pill-btn { min-height: 40px; }
 }
-/* Wide screens (a landscape iPad, a laptop): the code on the left, its output on the right. */
-@media (min-width: 1100px) {
-  #app:has(.workspace) { max-width: 1500px; }
-  .workspace { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: 20px; align-items: start; }
-  .workspace .work-out { position: sticky; top: 12px; margin-top: 14px; }
-  .workspace .console { max-height: 62vh; }
-}
+/* ---- Code and output: side by side with a divider to drag (split.jsx), or one above the other ---- */
+@media (min-width: 1100px) { #app:has(.workspace) { max-width: 1500px; } }
+.split { display: grid; grid-template-columns: minmax(0, 1fr); }
+.split.side { column-gap: 0; align-items: start; }
+.split.side > .work-out { position: sticky; top: 12px; margin-top: 14px; }
+.split.side .console { max-height: 62vh; }
+.gutter { align-self: stretch; position: relative; cursor: col-resize; touch-action: none; user-select: none; -webkit-user-select: none; outline: none; }
+.gutter::before { content: ''; position: absolute; top: 14px; bottom: 0; left: 50%; width: 2px; transform: translateX(-50%); border-radius: 2px; background: #ffffff14; transition: background .15s, width .15s; }
+.gutter::after { content: ''; position: absolute; inset: 0 -6px; } /* a wider target than the line */
+.gutter:hover::before, .gutter.on::before, .gutter:focus-visible::before { background: var(--accent); width: 4px; }
+.gutter .grip { position: sticky; top: calc(50vh - 24px); display: block; width: 10px; height: 48px; margin: 30vh auto 0; border-radius: 6px; background: #3a3935; border: 1px solid #ffffff2a; }
+.gutter:hover .grip, .gutter.on .grip, .gutter:focus-visible .grip { background: var(--accent); border-color: var(--accent); }
+.gutter:focus-visible .grip { outline: 2px solid #fff; outline-offset: 2px; }
+@media (pointer: coarse) { .gutter::after { inset: 0 -12px; } .gutter .grip { width: 14px; height: 60px; } }
+body.split-dragging, body.split-dragging * { cursor: col-resize !important; user-select: none !important; -webkit-user-select: none !important; }
+.layout-tools .tool { display: inline-flex; align-items: center; gap: 6px; }
+.layout-tools .focus-toggle.on { border-color: var(--accent); color: var(--text); }
+/* The playground uses the whole width of the window, and its code and output fill the window's height. */
+#app:has(.play-page) { max-width: none; padding-left: clamp(16px, 2vw, 32px); padding-right: clamp(16px, 2vw, 32px); }
+.play-page .split.side .cm-content { min-height: max(220px, calc(100vh - 430px)); }
+.play-page .split.side > .work-out .console { min-height: max(120px, calc(100vh - 480px)); max-height: calc(100vh - 150px); }
+/* Focus: just the code and its output, the whole window (Esc or the button to leave). */
+body.focus-mode #app { max-width: none; padding: 10px clamp(12px, 1.5vw, 24px) 12px; }
+body.focus-mode #app > .top, body.focus-mode #app > footer, body.focus-mode .focus-hide { display: none; }
+body.focus-mode main { margin-top: 0; }
+body.focus-mode .play-page .split.side .cm-content { min-height: max(220px, calc(100vh - 230px)); }
+body.focus-mode .play-page .split.side > .work-out .console { min-height: max(120px, calc(100vh - 280px)); max-height: calc(100vh - 120px); }
+body.focus-mode .play-page .split.stack .cm-content { min-height: max(220px, 50vh); }
 .puzzle-tools { display: flex; justify-content: flex-end; margin: 6px 0 -2px; }
 @media (pointer: coarse) { .puzzle-tools button { min-height: 44px; } .parsons .tools button.small { min-width: 40px; min-height: 40px; } }
 
@@ -407,7 +428,7 @@ p.good { color: var(--ok); font-weight: 600; }
 @media (pointer: coarse) { .sections .tab { min-height: 48px; } }
 /* Pages that need the room: the Learn page, the problem list, a problem. */
 #app:has(.learn), #app:has(.problems) { max-width: 1180px; }
-#app:has(.problem-page) { max-width: 1600px; }
+#app:has(.problem-page) { max-width: none; padding-left: clamp(16px, 2vw, 32px); padding-right: clamp(16px, 2vw, 32px); }
 
 /* ---- Home: one tile per section ---- */
 .section-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; margin: 6px 0 18px; }
@@ -497,7 +518,7 @@ p.good { color: var(--ok); font-weight: 600; }
 .problem-bar .arrows { display: flex; gap: 6px; }
 .problem-bar .button.small { padding: 2px 12px; font-size: 1.1rem; }
 .button.disabled { opacity: .35; }
-.problem-split { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
+.problem-split.stack { row-gap: 16px; }
 .problem-left { background: var(--card); border-radius: 12px; padding: 0 18px 16px; }
 .ptabs { display: flex; gap: 2px; overflow-x: auto; border-bottom: 1px solid #ffffff1a; margin: 0 -18px 12px; padding: 0 10px; position: sticky; top: 0; background: var(--card); z-index: 2; border-radius: 12px 12px 0 0; }
 .ptabs button { background: transparent; border: 0; border-radius: 0; padding: 10px 12px; color: var(--muted); font-weight: 600; font-size: .95rem; white-space: nowrap; box-shadow: inset 0 -2px 0 transparent; }
@@ -514,11 +535,9 @@ p.good { color: var(--ok); font-weight: 600; }
 .approach h3 { margin-top: 4px; }
 .examples-pass { margin: 4px 0 10px; }
 .problem-right .editor { margin-top: 0; }
-@media (min-width: 1000px) {
-  .problem-split { grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); align-items: start; }
-  .problem-left { position: sticky; top: 12px; max-height: calc(100vh - 24px); overflow: auto; }
-  .problem-right .console { max-height: 40vh; }
-}
+.problem-split.side > .problem-left { position: sticky; top: 12px; max-height: calc(100vh - 24px); overflow: auto; }
+.problem-split.side .problem-right .console { max-height: 40vh; }
+.problem-split.side .gutter::before { top: 0; }
 .story code, .explain code, .approach code { font: .92em var(--mono); background: #121211; padding: 1px 6px; border-radius: 5px; }
 .login-help { margin-top: 14px; line-height: 1.6; }
 #forgot-link { display: inline-block; margin-top: 10px; }

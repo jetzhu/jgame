@@ -656,5 +656,16 @@
   "sudo.body": "Type your password to change these settings, invite a family or make a reset link. You won't be asked again for 10 minutes.",
   "sudo.password": "Your password",
   "sudo.go": "Continue",
-  "err.sudo_required": "For safety, please type your password again: reload this page."
+  "err.sudo_required": "For safety, please type your password again: reload this page.",
+  "layout.tools": "Layout",
+  "layout.divider": "Divider between the code and the output",
+  "layout.dividerTip": "Drag to make the code or the output wider. Double-click to put it back.",
+  "layout.beside": "Side by side",
+  "layout.below": "Output below",
+  "layout.toBeside": "Put the output beside the code",
+  "layout.toBelow": "Put the output below the code",
+  "layout.focusOn": "Focus",
+  "layout.focusOff": "Exit focus",
+  "layout.focusOnTip": "Use the whole window for the code and its output",
+  "layout.focusOffTip": "Show the rest of the page again (Esc)"
 }

@@ -146,7 +146,7 @@ const SYMBOLS = ['(', ')', '"', ':', '=', '[', ']', ',', "'", '+', '-', '*', '/'
  * edits back late: a value from a few keystrokes ago replaced the newer text, which reported a change, and so on,
  * until the page froze.
  */
-export function CodeEditor({ value, onChange, onRun, errorLine, label, readOnly = false, resetKey = 0, apiRef = null }) {
+export function CodeEditor({ value, onChange, onRun, errorLine, label, readOnly = false, resetKey = 0, apiRef = null, tools = null }) {
   const host = useRef(null);
   const view = useRef(null);
   const handlers = useRef({ onChange, onRun });
@@ -238,6 +238,7 @@ export function CodeEditor({ value, onChange, onRun, errorLine, label, readOnly 
               A<small>+</small>
             </button>
           </div>
+          {tools}
           <div class="sym-keys" role="group" aria-label={t('edit.symbols')}>
             {SYMBOLS.map((s) => (
               <button type="button" class="sym" onPointerDown={keepFocus} onMouseDown={keepFocus} onClick={act((v) => (v.hasFocus || v.focus(), typeText(v, s)))} aria-label={s}>

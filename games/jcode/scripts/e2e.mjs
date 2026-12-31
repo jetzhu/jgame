@@ -342,6 +342,104 @@ await step('playground: text size, and code beside its output on a wide screen',
   }
 });
 
+await step('playground layout: full width, drag the divider (mouse, finger, keys), output below, focus', async () => {
+  await chrome.send('Emulation.setDeviceMetricsOverride', { width: 1920, height: 1080, deviceScaleFactor: 1, mobile: false });
+  const ratio = () => js('Number(document.querySelector(".split").dataset.ratio)');
+  const gutterAt = () => js('(() => { const b = document.querySelector(".gutter").getBoundingClientRect(); return { x: b.x + b.width / 2, y: b.y + Math.min(b.height / 2, 300) }; })()');
+  try {
+    await js('localStorage.removeItem("jcode.layout.play")');
+    await go('#/play', setPlay('print("hi")'));
+    await waitFor('document.querySelector(".split.side .gutter")', 8000, 'a divider on a wide screen');
+    const w = await js('document.querySelector(".split").getBoundingClientRect().width');
+    expect(w >= 1920 - 2 * 40, `the playground uses the window's width (${w}px)`);
+    expect((await ratio()) === 55, `starts at 55% (${await ratio()})`);
+    // drag with a mouse
+    let p = await gutterAt();
+    await chrome.send('Input.dispatchMouseEvent', { type: 'mousePressed', x: p.x, y: p.y, button: 'left', buttons: 1, clickCount: 1 });
+    for (const x of [p.x - 100, p.x - 250, p.x - 400]) await chrome.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y: p.y, button: 'left', buttons: 1 });
+    await chrome.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: p.x - 400, y: p.y, button: 'left', buttons: 0, clickCount: 1 });
+    const dragged = await ratio();
+    expect(dragged < 40 && dragged > 25, `dragged left to ${dragged}%`);
+    const sel = await js('String(getSelection())');
+    expect(!sel, `dragging selected no text (${JSON.stringify(sel)})`);
+    await chrome.send('Page.reload');
+    await waitFor('document.querySelector(".split.side .gutter")', 15000);
+    expect((await ratio()) === dragged, 'the divider stays where it was put');
+    // keys: arrows move it, Enter puts it back
+    await js('document.querySelector(".gutter").focus()');
+    await chrome.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'ArrowRight', code: 'ArrowRight', windowsVirtualKeyCode: 39 });
+    await chrome.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'ArrowRight', code: 'ArrowRight', windowsVirtualKeyCode: 39 });
+    expect((await ratio()) > dragged, 'an arrow key moves it');
+    expect((await js('document.querySelector(".gutter").getAttribute("aria-valuenow")')) == String(await ratio()), 'the divider says where it is');
+    // never so far that a pane gets too narrow
+    for (let i = 0; i < 3; i++) {
+      await chrome.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'End', code: 'End', windowsVirtualKeyCode: 35 });
+      await chrome.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'End', code: 'End', windowsVirtualKeyCode: 35 });
+    }
+    const outW = await js('document.querySelector(".work-out").getBoundingClientRect().width');
+    expect(outW >= 299, `the output keeps its room (${outW}px)`);
+    p = await gutterAt();
+    await chrome.send('Input.dispatchMouseEvent', { type: 'mousePressed', x: p.x, y: p.y, button: 'left', buttons: 1, clickCount: 1 });
+    await chrome.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: p.x, y: p.y, button: 'left', buttons: 0, clickCount: 1 });
+    await chrome.send('Input.dispatchMouseEvent', { type: 'mousePressed', x: p.x, y: p.y, button: 'left', buttons: 1, clickCount: 2 });
+    await chrome.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: p.x, y: p.y, button: 'left', buttons: 0, clickCount: 2 });
+    expect((await ratio()) === 55, `a double-click puts it back (${await ratio()})`);
+    await shot('play-wide');
+    // the output below the code, remembered
+    await js('document.querySelector(\'.layout-tools [aria-label="Put the output below the code"]\').click()');
+    await waitFor('document.querySelector(".split.stack") && !document.querySelector(".gutter")', 3000, 'output below');
+    expect(await js('document.querySelector(".work-out").getBoundingClientRect().top >= document.querySelector(".work-code").getBoundingClientRect().bottom - 1'), 'the output is below');
+    await chrome.send('Page.reload');
+    await waitFor('document.querySelector(".split.stack .cm-editor")', 15000, 'still below after a reload');
+    await js('document.querySelector(\'.layout-tools [aria-label="Put the output beside the code"]\').click()');
+    await waitFor('document.querySelector(".split.side .gutter")', 3000, 'beside again');
+    // focus: only the code and the output, Esc to leave
+    await js('document.querySelector(".layout-tools .focus-toggle").click()');
+    await waitFor('document.body.classList.contains("focus-mode")', 2000);
+    expect(await js('getComputedStyle(document.querySelector("#app > .top")).display === "none" && getComputedStyle(document.querySelector(".play-page > .page-title")).display === "none"'), 'the header and title are hidden');
+    expect(await js('document.querySelector(".cm-editor").getBoundingClientRect().height > 700'), 'the code fills the window');
+    await shot('play-focus');
+    await chrome.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
+    await chrome.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
+    await waitFor('!document.body.classList.contains("focus-mode")', 2000, 'Esc leaves focus');
+    // leaving the page leaves focus too
+    await js('document.querySelector(".layout-tools .focus-toggle").click()');
+    await waitFor('document.body.classList.contains("focus-mode")', 2000);
+    await js('location.hash = "#/learn"');
+    await waitFor('!document.body.classList.contains("focus-mode") && getComputedStyle(document.querySelector("#app > .top")).display !== "none"', 4000, 'the header is back on another page');
+    // a finger on a landscape iPad
+    await chrome.send('Emulation.setDeviceMetricsOverride', { width: 1180, height: 820, deviceScaleFactor: 1, mobile: true });
+    await chrome.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
+    await go('#/play', setPlay('print("hi")'));
+    await waitFor('document.querySelector(".split.side .gutter")', 8000, 'beside on a landscape iPad');
+    const before = await ratio();
+    p = await gutterAt();
+    await chrome.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: p.x, y: p.y }] });
+    for (const x of [p.x + 60, p.x + 120, p.x + 160]) await chrome.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x, y: p.y }] });
+    await chrome.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    const after = await ratio();
+    expect(after > before + 8, `a finger drags it (${before}% → ${after}%)`);
+    await shot('play-ipad-dragged');
+  } finally {
+    await chrome.send('Emulation.setTouchEmulationEnabled', { enabled: false }).catch(() => {});
+    await chrome.send('Emulation.clearDeviceMetricsOverride');
+    await js('localStorage.removeItem("jcode.layout.play"); document.body.classList.remove("focus-mode")').catch(() => {});
+  }
+});
+
+await step('problem layout: full width with a divider on a big screen', async () => {
+  await chrome.send('Emulation.setDeviceMetricsOverride', { width: 1920, height: 1080, deviceScaleFactor: 1, mobile: false });
+  try {
+    await open('#/p/ps-two-pointers-01', 'document.querySelector(".problem-split.side .gutter")');
+    const w = await js('document.querySelector(".problem-split").getBoundingClientRect().width');
+    expect(w >= 1920 - 2 * 40, `the problem uses the window's width (${w}px)`);
+    expect(await js('document.querySelector(".problem-right").getBoundingClientRect().left > document.querySelector(".problem-left").getBoundingClientRect().right'), 'statement left, code right');
+    await shot('problem-wide');
+  } finally {
+    await chrome.send('Emulation.clearDeviceMetricsOverride');
+  }
+});
+
 const choose = (label) =>
   js(`(() => { const b = [...document.querySelectorAll("button.choice")].find(b => b.querySelector("pre,code,span").innerText.trim() === ${JSON.stringify(label)}); if (!b) throw new Error("no choice " + ${JSON.stringify(label)}); b.click(); })()`);
 

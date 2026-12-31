@@ -16,6 +16,7 @@ import { forLocale, matchingChoices, shuffledOrder, localizeTests } from '../con
 import { classify } from '../content/classify.js';
 import { CoachChat, summarizeResults } from './coach.jsx';
 import { usePuzzle, HelperFiles } from './puzzles.jsx';
+import { Split, LayoutTools, useLayout } from './split.jsx';
 
 const READ_TYPES = ['predict', 'type_detective'];
 
@@ -399,6 +400,7 @@ export function CodeChallenge({ ch, data, placement, layout = 'stack', describe 
   const py = usePyStatus();
   const runRef = useRef(null);
   const editorApi = useRef(null);
+  const panes = useLayout(isProblem ? 'problem' : 'challenge');
   const goToLine = (n) => editorApi.current?.goToLine(n);
   const puzzle = usePuzzle(ch, locale, { onRun: () => runRef.current?.() });
   const code = puzzle ? puzzle.code : typed;
@@ -492,11 +494,10 @@ export function CodeChallenge({ ch, data, placement, layout = 'stack', describe 
       hintsUsed,
     };
     return (
-      <div class="problem-split">
-        <div class="problem-left">{describe?.(parts)}</div>
-        <div class="problem-right">
+      <Split layout={panes} cls="problem-split" firstCls="problem-left" secondCls="problem-right" first={describe?.(parts)} second={
+        <>
           <HelperFiles files={files} />
-          <CodeEditor value={code} onChange={setCode} onRun={runExamples} errorLine={error?.line} label={pick(ch.title)} resetKey={resetKey} apiRef={editorApi} />
+          <CodeEditor value={code} onChange={setCode} onRun={runExamples} errorLine={error?.line} label={pick(ch.title)} resetKey={resetKey} apiRef={editorApi} tools={<LayoutTools layout={panes} />} />
           <RunBar busy={busy} onRun={runExamples} runLabel={t('prob.runExamples')} runTitle={t('prob.runExamplesTip')} extra={
             <>
               <button class="check" disabled={busy || py.status !== 'ready'} onClick={check} title={t('prob.submitTip')}>✓ {t('prob.submit')}</button>
@@ -519,20 +520,19 @@ export function CodeChallenge({ ch, data, placement, layout = 'stack', describe 
             {!results && <Console con={con} busy={busy} tools />}
             <ErrorPanel error={error} onLine={goToLine} />
           </div>
-        </div>
-      </div>
+        </>
+      } />
     );
   }
 
   // Code challenges put the code and what happened side by side on a wide screen (puzzles need the width).
-  return (
-    <div class={puzzle ? '' : 'workspace'}>
-     <div class="work-code">
+  const codePart = (
+    <>
       <HelperFiles files={files} />
       {puzzle ? (
         <div class={`puzzle ${locked ? 'locked' : ''}`} inert={locked}>{puzzle.view}</div>
       ) : (
-        <CodeEditor value={code} onChange={setCode} onRun={run} errorLine={error?.line} label={pick(ch.title)} readOnly={locked} resetKey={resetKey} apiRef={editorApi} />
+        <CodeEditor value={code} onChange={setCode} onRun={run} errorLine={error?.line} label={pick(ch.title)} readOnly={locked} resetKey={resetKey} apiRef={editorApi} tools={<LayoutTools layout={panes} />} />
       )}
       <RunBar busy={busy} onRun={run} showTypes={showTypes} setShowTypes={setShowTypes} extra={
         <>
@@ -544,8 +544,10 @@ export function CodeChallenge({ ch, data, placement, layout = 'stack', describe 
           )}
         </>
       } />
-     </div>
-     <div class="work-out">
+    </>
+  );
+  const outPart = (
+    <>
       {placement ? (
         <>
           {solved ? <p class="good">✓ {t('test.allPassed', { total: results?.total })}</p> : <Results res={results} tests={tests} />}
@@ -582,9 +584,17 @@ export function CodeChallenge({ ch, data, placement, layout = 'stack', describe 
           <ErrorPanel error={error} onLine={puzzle ? null : goToLine} />
         </>
       )}
-     </div>
-    </div>
+    </>
   );
+  if (puzzle) {
+    return (
+      <div>
+        <div class="work-code">{codePart}</div>
+        <div class="work-out">{outPart}</div>
+      </div>
+    );
+  }
+  return <Split layout={panes} cls="workspace" firstCls="work-code" secondCls="work-out" first={codePart} second={outPart} />;
 }
 
 /** The challenge itself, for the challenge page and the warm-up. placement: {onDone(correct)} in the warm-up. */

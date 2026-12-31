@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import { t, pick, getLocale } from './i18n.js';
 import { runner, useConsole, usePyStatus, TIME_LIMIT_S } from './py.js';
 import { CodeEditor } from './editor.jsx';
+import { Split, LayoutTools, useLayout } from './split.jsx';
 import { Console, ErrorPanel } from './console.jsx';
 import { useSession, isLearner } from './session.js';
 import { useContent } from './content.js';
@@ -91,12 +92,12 @@ function PlaygroundFor({ who }) {
   if (progs.error) return <p class="bad">{t('prog.loadError')}</p>;
   if (!progs.ready) return <p class="muted">{t('content.loading')}</p>;
   return (
-    <>
-      <h2 class="page-title">{t('play.title')}</h2>
-      <p class="muted">{t('play.intro')}</p>
+    <div class="play-page">
+      <h2 class="page-title focus-hide">{t('play.title')}</h2>
+      <p class="muted focus-hide">{t('play.intro')}</p>
       <ProgramBar progs={progs} />
       {progs.current ? <ProgramWork progs={progs} p={progs.current} key={progs.current.id} /> : <p class="muted">{t('prog.none')}</p>}
-    </>
+    </div>
   );
 }
 
@@ -198,6 +199,7 @@ function ProgramWork({ progs, p }) {
   const [resetKey, setResetKey] = useState(0);
   const editorApi = useRef(null);
   const con = useConsole();
+  const layout = useLayout('play');
   const start = startCode(p);
   const setCode = (c) => {
     setCodeState(c);
@@ -242,16 +244,17 @@ function ProgramWork({ progs, p }) {
   };
 
   return (
-    <div class="workspace">
-      <div class="work-code">
-        <CodeEditor value={code} onChange={setCode} onRun={run} errorLine={error?.line} label={p.name} resetKey={resetKey} apiRef={editorApi} />
+    <Split layout={layout} cls="workspace" firstCls="work-code" secondCls="work-out" first={
+      <>
+        <CodeEditor value={code} onChange={setCode} onRun={run} errorLine={error?.line} label={p.name} resetKey={resetKey} apiRef={editorApi} tools={<LayoutTools layout={layout} />} />
         <RunBar busy={busy} onRun={run} showTypes={showTypes} setShowTypes={setShowTypes} extra={
           <button disabled={busy || code === start} onClick={startOver} title={p.example ? t('prog.startOverExample') : t('prog.startOverEmpty')}>
             ↺ {t('btn.reset')}
           </button>
         } />
-      </div>
-      <div class="work-out">
+      </>
+    } second={
+      <>
         <Console con={con} busy={busy} tools />
         <ErrorPanel error={error} onLine={(n) => editorApi.current?.goToLine(n)} help={help ?? (error ? [] : null)} />
         {!error && help?.length > 0 && (
@@ -260,7 +263,7 @@ function ProgramWork({ progs, p }) {
             {help.map((l) => <p>{typeof l === 'string' ? l : pick(l)}</p>)}
           </aside>
         )}
-      </div>
-    </div>
+      </>
+    } />
   );
 }
