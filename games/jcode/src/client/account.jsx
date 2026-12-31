@@ -43,6 +43,11 @@ export function UserMenu() {
   return (
     <span class="user">
       {s.user.role !== 'learner' && <a href="#/family">{t('nav.family')}</a>}
+      {s.user.role === 'admin' && (
+        <a href="#/admin" id="site-admin-link" title={t('nav.siteAdmin')}>
+          ⚙️<span class="wide-only"> {t('nav.siteAdmin')}</span>
+        </a>
+      )}
       <span class="who" title={s.user.username || ''}>
         {s.user.avatar ? `${s.user.avatar} ` : ''}
         {s.user.name}
@@ -413,7 +418,6 @@ export function FamilyPage() {
         </label>
       </section>
       <EmailCard />
-      {s.user.role === 'admin' && <AdminPanel />}
     </>
   );
 }
@@ -524,22 +528,16 @@ function LearnerForm({ avatars, learner = null, onDone }) {
   );
 }
 
-function AdminPanel() {
+/** Site admin page: invite another family, and every parent account with a reset link. */
+export function AdminPanel() {
   const [link, setLink] = useState(null);
   const [reset, setReset] = useState(null); // {id, username, link} or {id, error}
   const s = useSession();
   const linkFor = (token) => new URL(`#/invite/${token}`, location.href.split('#')[0]).href;
   const [fams, reload] = useAsync(() => api('GET', 'admin/families'), []);
   return (
-    <section class="card">
-      <p>
-        <a class="button" href="#/admin/ai">
-          🤖 {t('ai.title')} →
-        </a>{' '}
-        <a class="button" href="#/admin/mail" id="mail-admin-link">
-          ✉️ {t('mailadmin.link')} →
-        </a>
-      </p>
+    <section class="card" id="admin-families">
+      <h2>👪 {t('admin.site.families')}</h2>
       <SudoGate>
       <h3>{t('admin.title')}</h3>
       <p class="muted">{t('admin.body')}</p>

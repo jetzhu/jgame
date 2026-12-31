@@ -781,7 +781,7 @@
   "guide.ms.perm.s3": "Search for Mail.Send, tick it and click Add permissions. You don’t need “Grant admin consent”: you agree yourself when you sign in.",
   "guide.ms.perm.s4": "Open Overview and copy the Application (client) ID. It looks like 12345678-abcd-… and isn’t a secret.",
   "guide.ms.connect.title": "Part 5: Connect jcode",
-  "guide.ms.connect.s1": "In jcode, open Family → Email settings and choose Sign in with Microsoft (Outlook.com, Hotmail, Live, Microsoft 365).",
+  "guide.ms.connect.s1": "In jcode, open ⚙️ Site admin (top right) → Email settings and choose Sign in with Microsoft (Outlook.com, Hotmail, Live, Microsoft 365).",
   "guide.ms.connect.s2": "Paste the Application (client) ID and click Sign in with Microsoft.",
   "guide.ms.connect.s3": "Open microsoft.com/devicelogin, type the code jcode shows, and sign in with the mail account jcode should send from.",
   "guide.ms.connect.s4": "When Microsoft asks whether jcode may send mail as you, click Accept.",
@@ -802,5 +802,10 @@
   "guide.ms.fix.6a": "Codes last 15 minutes. Click Sign in with Microsoft again to get a new one.",
   "guide.ms.later.title": "Later",
   "guide.ms.later.text": "jcode stays signed in by itself. If you change the mail account’s password, take back jcode’s permission (account.live.com/consent/Manage), or jcode doesn’t send anything for about 90 days, Email settings shows “Sign in again”: just repeat Part 5. Sign out on Email settings disconnects jcode at any time.",
-  "mailadmin.ms.guideLink": "Full step-by-step guide, including the free Azure account →"
+  "mailadmin.ms.guideLink": "Full step-by-step guide, including the free Azure account →",
+  "nav.siteAdmin": "Site admin",
+  "admin.site.intro": "Settings for the whole jcode site, shared by every family on it. Only admin accounts see this page.",
+  "admin.site.mail": "The one mail account jcode sends from: address confirmations, weekly summaries and password resets for every family.",
+  "admin.site.ai": "Which AI the tutor uses, its keys and daily limits, for every family.",
+  "admin.site.families": "Families and accounts"
 }

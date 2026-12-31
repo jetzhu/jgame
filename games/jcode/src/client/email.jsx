@@ -512,7 +512,7 @@ function MailAdminSettings() {
   return (
     <>
       <p class="crumbs">
-        <a href="#/family">{t('nav.family')}</a> › {t('mailadmin.title')}
+        <a href="#/admin">{t('nav.siteAdmin')}</a> › {t('mailadmin.title')}
       </p>
       <h2 class="page-title">{t('mailadmin.title')}</h2>
       <section class="card">

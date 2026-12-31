@@ -189,7 +189,7 @@ function AiAdminSettings() {
   return (
     <>
       <p class="crumbs">
-        <a href="#/family">{t('nav.family')}</a> › {t('ai.title')}
+        <a href="#/admin">{t('nav.siteAdmin')}</a> › {t('ai.title')}
       </p>
       <h2 class="page-title">{t('ai.title')}</h2>
       <section class={`card meter ${u.warn ? 'warn' : ''}`}>

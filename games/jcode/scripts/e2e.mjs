@@ -762,6 +762,8 @@ if (dataDir) {
     expect((await text('.learners')).includes('Kiddo'), await text('.learners'));
     await js('document.querySelector("#trust-device").click()');
     await waitFor('document.querySelector("#trust-device").checked');
+    expect(!(await js('!!document.querySelector("#admin-families, #mail-admin-link")')), 'no admin settings on the Family page');
+    expect(await js('!!document.querySelector("#site-admin-link")'), 'the admin sees a Site admin link');
     await shot('family');
   });
 
@@ -1010,7 +1012,10 @@ if (dataDir) {
     await fill('input[name=password2]', 'e2e-password-2');
     await submit('main form');
     await waitFor('location.hash === "#/family"', 10000, 'signed in with the new password');
-    // the admin's list of parent accounts, each with a reset link
+    // the admin's list of parent accounts, each with a reset link, on the Site admin page
+    await js('document.querySelector("#site-admin-link").click()');
+    await waitFor('location.hash === "#/admin" && document.querySelector("#mail-admin-link") && document.querySelector("#ai-admin-link")', 10000, 'site admin page');
+    await waitFor('document.querySelector("#sudo-password")', 10000, 'confirm box');
     await confirmIt('e2e-password-2');
     await waitFor('document.querySelector("#admin-accounts [data-account=testdad] .reset-link")', 10000, 'accounts list');
     await js('document.querySelector("#admin-accounts [data-account=testdad] .reset-link").click()');
@@ -1029,6 +1034,27 @@ if (dataDir) {
     await fill('.parent-login input[name=password]', 'e2e-password-2');
     await submit('.parent-login form');
     await waitFor('location.hash === "#/family"', 10000, 'new password works');
+    await click('Sign out');
+    await waitFor('location.hash === "#/login"');
+  });
+
+  await step('site admin: an invited family has the same Family page and no Site admin', async () => {
+    const link = admin('invite').match(/https?:\S+#\/invite\/\S+/)[0];
+    await navigate(link);
+    await waitFor('document.querySelector("input[name=family_name]")', 15000, 'invite form');
+    await fill('input[name=family_name]', 'Other family');
+    await fill('input[name=name]', 'Mom');
+    await fill('input[name=username]', 'othermom');
+    await fill('input[name=password]', 'e2e-password-3');
+    await fill('input[name=password2]', 'e2e-password-3');
+    await submit('form.form');
+    await waitFor('location.hash === "#/family" && document.querySelector(".page-title")?.innerText.includes("Other family")', 15000, 'family page');
+    expect(await js('!!document.querySelector("#trust-device")'), 'the same family settings');
+    expect(!(await js('!!document.querySelector("#site-admin-link, #admin-families")')), 'no Site admin for a parent');
+    await navigate(base + '#/admin');
+    await waitFor('document.querySelector("main .notice.warn")', 10000, 'admins only');
+    await navigate(base + '#/admin/mail');
+    await waitFor('document.querySelector("main .notice.warn")', 10000, 'admins only');
     await click('Sign out');
     await waitFor('location.hash === "#/login"');
   });

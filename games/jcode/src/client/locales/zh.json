@@ -781,7 +781,7 @@
   "guide.ms.perm.s3": "搜索 Mail.Send，勾选后点“添加权限”。不需要“授予管理员同意”：登录时你自己同意即可。",
   "guide.ms.perm.s4": "打开“概述”，复制“应用程序(客户端) ID”。它看起来像 12345678-abcd-…，不是机密。",
   "guide.ms.connect.title": "第 5 部分：连接 jcode",
-  "guide.ms.connect.s1": "在 jcode 里打开“家庭”→“邮件设置”，选择“用微软账号登录”（Outlook.com、Hotmail、Live、Microsoft 365）。",
+  "guide.ms.connect.s1": "在 jcode 里打开右上角的 ⚙️“网站管理”→“邮件设置”，选择“用微软账号登录”（Outlook.com、Hotmail、Live、Microsoft 365）。",
   "guide.ms.connect.s2": "粘贴“应用程序(客户端) ID”，点“用微软账号登录”。",
   "guide.ms.connect.s3": "打开 microsoft.com/devicelogin，输入 jcode 显示的验证码，用 jcode 要发信的邮箱账户登录。",
   "guide.ms.connect.s4": "微软询问是否允许 jcode 以你的名义发送邮件时，点“接受”。",
@@ -802,5 +802,10 @@
   "guide.ms.fix.6a": "验证码 15 分钟后失效。再点一次“用微软账号登录”获取新的。",
   "guide.ms.later.title": "以后",
   "guide.ms.later.text": "jcode 会自己保持登录。如果你改了邮箱密码、收回了 jcode 的权限（account.live.com/consent/Manage），或者 jcode 大约 90 天没有发过信，邮件设置页会显示“重新登录”：再做一次第 5 部分即可。随时可以在邮件设置页点“退出登录”断开 jcode。",
-  "mailadmin.ms.guideLink": "完整分步指南（含免费 Azure 账户）→"
+  "mailadmin.ms.guideLink": "完整分步指南（含免费 Azure 账户）→",
+  "nav.siteAdmin": "网站管理",
+  "admin.site.intro": "整个 jcode 网站的设置，网站上的所有家庭共用。只有管理员账户能看到这个页面。",
+  "admin.site.mail": "jcode 发信用的唯一邮箱账户：所有家庭的邮箱确认、每周总结和重设密码邮件都从这里发出。",
+  "admin.site.ai": "辅导老师使用哪个 AI、它的密钥和每日上限，适用于所有家庭。",
+  "admin.site.families": "家庭和账户"
 }

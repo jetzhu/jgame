@@ -2,7 +2,7 @@
 // Sections (tabs, see nav.jsx): #/ home (today) · #/learn[/<unit>] skill map · #/problems problem list · #/play playground
 // Routes: #/kp/<id> a skill · #/c/<id> a challenge · #/p/<id> a problem (#/try/<id>: old M1 demo links)
 //         #/login · #/forgot · #/invite/<token> (setup, family invite, password reset) · #/family · #/family/<learner id>
-//         #/admin/ai (AI tutor settings, site admin only) · #/admin/mail (email settings, site admin only) · #/help/mail-microsoft (Microsoft sign-in setup guide)
+//         #/admin (site admin: settings and families) · #/admin/ai (AI tutor settings, site admin only) · #/admin/mail (email settings, site admin only) · #/help/mail-microsoft (Microsoft sign-in setup guide)
 //         #/email/confirm/<token> · #/email/off/<token> (links in emails) · #/warmup (the warm-up quests: placement)
 import { render } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
@@ -20,6 +20,7 @@ import { AiAdminPage } from './ai-admin.jsx';
 import { MailAdminPage, EmailConfirmPage, EmailOffPage } from './email.jsx';
 import { Warmup } from './placement.jsx';
 import { MsMailGuide } from './mail-guide.jsx';
+import { SiteAdminPage } from './site-admin.jsx';
 import { refreshSession, onSessionChange, useSession } from './session.js';
 import { setContent, switchToServer } from './progress.js';
 import './py.js'; // starts loading Python right away
@@ -104,6 +105,7 @@ function App() {
   else if (path[0] === 'invite' && path[1]) page = <InvitePage token={path[1]} key={path[1]} />;
   else if (path[0] === 'family' && path[1]) page = <LearnerPage id={path[1]} key={path[1]} />;
   else if (path[0] === 'family') page = <FamilyPage />;
+  else if (path[0] === 'admin' && !path[1]) page = <SiteAdminPage />;
   else if (path[0] === 'admin' && path[1] === 'ai') page = <AiAdminPage />;
   else if (path[0] === 'admin' && path[1] === 'mail') page = <MailAdminPage />;
   else if (path[0] === 'help' && path[1] === 'mail-microsoft') page = <MsMailGuide />;

@@ -29,7 +29,7 @@ person who opens the link chooses their own password, so nobody else ever sees i
 | A parent forgot their password | `node scripts/admin.mjs reset <username>` | 24 hours |
 | List families and accounts | `node scripts/admin.mjs list` | |
 
-- **The admin can also create family invites in the app:** sign in, open **Family**, then **Invite another family**.
+- **The admin can also create family invites in the app:** sign in, open **⚙️ Site admin** (top right, admin accounts only), then **Invite another family**.
 - **A parent forgot their password:** three ways.
   - **By themselves:** **Forgot your password?** on the sign-in page emails a link to the address they confirmed for
     the weekly summary. The link works once, for 1 hour. This needs email set up (see "Email"). The page gives the same
@@ -37,7 +37,7 @@ person who opens the link chooses their own password, so nobody else ever sees i
     one emailed link open at a time: asking again within the hour sends nothing (the first link still works), so
     nobody can flood a parent's inbox or use up their resets. Also at most 30 reset emails an hour for the whole site,
     and 5 requests per 15 minutes from one address. Emails sent are in the mail log (kind `reset`).
-  - **From the admin page:** **Family → Parent accounts → Reset password link** next to their name. Send the link
+  - **From the admin page:** **⚙️ Site admin → Families and accounts → Reset password link** next to their name. Send the link
     privately; it works once, for 24 hours.
   - **On the server:** `node scripts/admin.mjs reset <username>` (the table above). This also works when you, the
     admin, are locked out.
@@ -134,7 +134,7 @@ instead, so the site works without it.
 **Turn on Claude (the default):**
 
 1. Get an API key from the Claude Console (console.anthropic.com, under API keys).
-2. Sign in as the admin, open **Family → AI tutor settings**, paste the key into **API key** under Primary AI, and click
+2. Sign in as the admin, open **⚙️ Site admin → AI tutor settings**, paste the key into **API key** under Primary AI, and click
    **Test connection**, then **Save**.
    - The key is saved on the server in `~/srv/jcode-data/secrets.json` (mode 600). It's kept outside the database, so
      it isn't in the backups. The page only ever shows its last 4 characters.
@@ -193,7 +193,7 @@ retried once and otherwise replaced by a written hint.
 jcode can email parents their weekly summary every Monday morning. It sends from a mail account you set up once. Until
 then nothing is emailed, and the rest of the site works as before.
 
-**Set it up** (admin): sign in, open **Family → Email settings**, tick **Send emails**, and choose how jcode signs in
+**Set it up** (admin): sign in, open **⚙️ Site admin → Email settings**, tick **Send emails**, and choose how jcode signs in
 to the mail account. A spare account just for jcode is a good idea.
 
 - **Sign in with Microsoft** (Outlook.com, Hotmail, Live, Microsoft 365). Outlook.com and Hotmail no longer accept
