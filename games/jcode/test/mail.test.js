@@ -95,6 +95,11 @@ test('the email: one section per child, escaped, in the parent language, with th
   const zh = renderWeekly({ parent: { display_name: 'Pat' }, kids: [kid], week, locale: 'zh', content, links: {} });
   assert.match(zh.subject, /每周小结.*12月7日 – 12月13日/);
   assert.match(zh.text, /把值存进变量/, 'skill titles in Chinese');
+  // the Basic tutor was often busy for this family: a suggestion to add their own AI key, with a link to the Family page
+  const busy = renderWeekly({ parent: { display_name: 'Pat' }, kids: [kid], week, locale: 'en', content, links: { family: 'https://x/jcode/#/family' }, nudge: { busy: 4 } });
+  assert.match(busy.text, /busy 4 times[\s\S]*own AI key[\s\S]*https:\/\/x\/jcode\/#\/family/);
+  assert.match(busy.html, /href="https:\/\/x\/jcode\/#\/family"/);
+  assert.doesNotMatch(m.text, /Basic tutor/, 'no suggestion without a reason');
 });
 
 // the Monday sender, with a clock we control

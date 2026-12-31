@@ -888,5 +888,7 @@
   "ai.monthCounts": "自己的 {own} · 网站套餐 {plan} · 基础 {basic}",
   "ai.busyCount": "太忙 {n} 次",
   "ai.avgWait": "平均等待 {s} 秒",
-  "err.bad_plan": "这不是有效的问题数量。"
+  "err.bad_plan": "这不是有效的问题数量。",
+  "mail.basicBusy": "这周免费的基础辅导有 {n} 次太忙，孩子收到的是文字提示而不是 Coach。添加你自己的 AI 密钥，孩子就能用更好的、不会忙的辅导。",
+  "mail.basicBusyLink": "在家庭页面设置"
 }

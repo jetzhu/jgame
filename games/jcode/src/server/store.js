@@ -681,12 +681,12 @@ export class Store {
   }
 
   /** Coach answers that fell back to a hint because the Basic tutor was busy, per family, since `since`. */
-  familyBusyCount(familyId, since) {
+  familyBusyCount(familyId, since, until = Number.MAX_SAFE_INTEGER) {
     return Number(
       this.q(
         `SELECT COUNT(*) AS n FROM tutor_messages t JOIN users u ON u.id = t.learner_id
-         WHERE u.family_id = ? AND t.role = 'coach' AND t.source = 'hint' AND t.guard LIKE '%"reason":"busy"%' AND t.created_at >= ?`,
-      ).get(familyId, since).n,
+         WHERE u.family_id = ? AND t.role = 'coach' AND t.source = 'hint' AND t.guard LIKE '%"reason":"busy"%' AND t.created_at >= ? AND t.created_at < ?`,
+      ).get(familyId, since, until).n,
     );
   }
 

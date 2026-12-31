@@ -888,5 +888,7 @@
   "ai.monthCounts": "{own} own · {plan} site plan · {basic} Basic",
   "ai.busyCount": "busy {n}×",
   "ai.avgWait": "waited {s} s on average",
-  "err.bad_plan": "That isn’t a number of questions."
+  "err.bad_plan": "That isn’t a number of questions.",
+  "mail.basicBusy": "The free Basic tutor was busy {n} times this week, so your kids got written hints instead of Coach. Adding your own AI key gives them a better tutor that is never busy.",
+  "mail.basicBusyLink": "Set it up on your Family page"
 }

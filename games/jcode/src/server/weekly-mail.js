@@ -9,6 +9,7 @@ import { weekOf, weeklySummary, SUMMARIES_PER_WEEK } from './weekly.js';
 
 const HOUR = 3600000;
 const RETRIES = 3; // failed sends of one week's email, an hour apart at least
+const BUSY_NUDGE = 3; // times the Basic tutor was busy in a week before the email suggests the family's own AI key
 const LOCALE_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../client/locales');
 const STRINGS = Object.fromEntries(['en', 'zh'].map((l) => [l, JSON.parse(fs.readFileSync(path.join(LOCALE_DIR, `${l}.json`), 'utf8'))]));
 
@@ -45,7 +46,7 @@ function findKp(content, id) {
  * Subject, text and HTML of one parent's weekly email.
  * kids: [{learner, summary, ai: text|null, url}]; links: {site, off}
  */
-export function renderWeekly({ parent, kids, week, locale, content, links }) {
+export function renderWeekly({ parent, kids, week, locale, content, links, nudge = null }) {
   const L = mailLocale(locale);
   const t = (k, v) => tr(L, k, v);
   const title = (kp) => pick(findKp(content, kp)?.title, L) || kp;
@@ -123,6 +124,15 @@ export function renderWeekly({ parent, kids, week, locale, content, links }) {
     text.push('');
   }
 
+  // the Basic tutor was often busy for this family: suggest their own AI key (once in the email, never to kids)
+  if (nudge) {
+    text.push(`💡 ${t('mail.basicBusy', { n: nudge.busy })}`, links.family ? `${t('mail.basicBusyLink')}: ${links.family}` : '', '');
+    html.push(
+      `<p style="margin:18px 0;padding:10px 14px;background:#eef6ff;border-radius:4px">💡 ${esc(t('mail.basicBusy', { n: nudge.busy }))}${
+        links.family ? ` <a href="${esc(links.family)}" style="color:#2463eb">${esc(t('mail.basicBusyLink'))} →</a>` : ''
+      }</p>`,
+    );
+  }
   text.push('--', t('mail.why'));
   if (links.off) text.push(`${t('mail.stop')}: ${links.off}`);
   html.push(
@@ -192,8 +202,9 @@ export function createWeeklyMail({ store, mailer, tutor = null, now = Date.now, 
       kids.push({ learner, summary, ai: text, url: siteUrl ? `${siteUrl}#/family/${learner.id}` : '' });
     }
     if (!kids.length) return null;
-    const links = { off: siteUrl && parent.email_off ? `${siteUrl}#/email/off/${parent.email_off}` : '' };
-    return renderWeekly({ parent, kids, week, locale, content: store.content, links });
+    const links = { off: siteUrl && parent.email_off ? `${siteUrl}#/email/off/${parent.email_off}` : '', family: siteUrl ? `${siteUrl}#/family` : '' };
+    const busy = store.familyBusyCount(parent.family_id, week.from, week.to);
+    return renderWeekly({ parent, kids, week, locale, content: store.content, links, nudge: busy >= BUSY_NUDGE ? { busy } : null });
   }
 
   /** Send one parent the email for one week. Returns {ok, code?}. */
