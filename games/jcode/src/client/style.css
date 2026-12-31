@@ -557,9 +557,9 @@ body.focus-mode .play-page .split.stack .cm-content { min-height: max(220px, 50v
 /* ---- Output size (outsize.js) ---- */
 .console-tools { align-items: center; flex-wrap: wrap; }
 .out-size { display: inline-flex; align-items: center; gap: 6px; font-size: .85rem; color: var(--muted); margin-right: auto; }
-.out-size select { min-height: 32px; }
+.out-size select { font: inherit; font-size: .9rem; color: var(--text); background: var(--card); border: 1px solid #ffffff2a; border-radius: 8px; padding: 4px 8px; min-height: 32px; }
 .console .note.skip { font-style: italic; margin: 4px 0; }
 .console .note-more { margin-top: 6px; }
-@media (pointer: coarse) { .out-size select { min-height: 40px; } }
+@media (pointer: coarse) { .out-size select { min-height: 44px; font-size: 16px; } } /* 16px: a phone doesn't zoom in when it is tapped */
 /* a long output's finished pieces (py.js): laid out on their own, and skipped while off screen */
-.console .blk { display: block; content-visibility: auto; contain-intrinsic-size: auto 300px; }
+.console .blk { display: block; content-visibility: auto; }

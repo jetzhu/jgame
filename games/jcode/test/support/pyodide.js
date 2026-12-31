@@ -9,6 +9,7 @@ export async function loadHarness() {
   const h = py.pyimport('jcode_harness');
   return {
     py,
+    h,
     run(code, { inputs = [], showTypes = false, files = null, maxOutput } = {}) {
       const out = [];
       const queue = [...inputs];

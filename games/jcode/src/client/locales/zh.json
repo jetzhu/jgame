@@ -670,14 +670,15 @@
   "layout.focusOffTip": "重新显示页面的其他部分（Esc）",
   "run.keepMore": "保留更多输出",
   "run.keepMoreTip": "从现在起最多保留 {size} 个字符",
-  "run.sizeChanged": "输出大小现在是“{name}”。再按一次运行就能看到更多。",
+  "run.sizeChanged": "输出长度现在是“{name}”。再按一次“运行”就能看到更多。",
   "run.skipping": "…… 正在跳过一些输出，程序结束时会显示结尾 ……",
   "run.skippedLines": "…… 跳过了 {n} 行 ……",
   "run.skippedLine": "…… 跳过了 1 行 ……",
   "run.skippedChars": "…… 跳过了 {n} 个字符 ……",
-  "console.size": "输出大小",
-  "console.sizeTip": "一次运行最多保留多少输出。如果程序输出得更多，会显示开头和结尾。越大，页面可能越慢。",
+  "console.size": "输出长度",
+  "console.sizeTip": "一次运行最多保留多少输出。如果程序输出得更多，会显示开头和结尾。越长，页面可能越慢。",
   "console.size.normal": "普通",
-  "console.size.more": "更多",
-  "console.size.most": "最多"
+  "console.size.more": "较多",
+  "console.size.most": "最多",
+  "run.skippedLost": "…… 跳过了一些输出，程序在显示结尾之前就被停止了 ……"
 }

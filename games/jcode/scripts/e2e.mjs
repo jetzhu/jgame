@@ -274,8 +274,12 @@ await step('playground: a flood of output keeps the start and the end; "Keep mor
   expect(at('line 0\n') === 0 && at('lines skipped') > 0 && at('line 29999\nthe end') > at('lines skipped'), `start, skipped, end: ${out.slice(0, 80)} … ${out.slice(-300)}`);
   expect(out.includes('more than 100,000 characters'), 'the cut-off note says the size');
   await shot('output-skipped');
+  const atBottom = () => js('(() => { const c = document.querySelector(".console"); return c.scrollHeight - c.scrollTop - c.clientHeight < 40; })()');
+  await sleep(300);
+  expect(await atBottom(), 'the output is scrolled to its end');
   await click('Keep more output');
-  await waitFor('document.querySelector(".console").innerText.includes("Output size is now")', 3000, 'size changed note');
+  await waitFor('document.querySelector(".console").innerText.includes("Output length is now")', 3000, 'size changed note');
+  expect((await js('document.activeElement?.closest(".runbar") !== null')), 'Run has the focus next');
   expect((await js('document.querySelector(".out-size select").value')) === 'more', 'picker shows More');
   await click('Run');
   await waitFor('document.querySelector(".console").innerText.includes("Program finished")', 15000, 'finished at More');
@@ -295,11 +299,30 @@ await step('playground: a flood of output keeps the start and the end; "Keep mor
   out = await allOut();
   expect(/lines skipped[\s\S]*spam \d+\n/.test(out), `end shown after the skip: ${out.slice(-200)}`);
   expect(took < 12000, `stopped and shown in ${took} ms`);
+  expect(!(await js('[...document.querySelectorAll(".console button")].some((b) => b.innerText.includes("Keep more"))')), 'no "Keep more" for an endless loop');
+  await sleep(300);
+  expect(await atBottom(), 'the output is at its end after the time limit');
   const t1 = Date.now();
   await js('1 + 1');
   expect(Date.now() - t1 < 1000, 'the page answers');
   await setSize('normal');
   expect((await js('localStorage.getItem("jcode.outputSize")')) === null, 'back to normal clears the setting');
+  // a smaller size after a cut-off run doesn't promise more
+  await go('#/play', setPlay('for i in range(60000):\n    print("line", i)') + '; localStorage.setItem("jcode.outputSize", "more")');
+  await pyReady();
+  await click('Run');
+  await waitFor('document.querySelector(".console").innerText.includes("Program finished")', 15000, 'finished at More');
+  await setSize('normal');
+  await sleep(200);
+  expect(!(await allOut()).includes('see more') && !(await allOut()).includes('Keep more'), 'nothing promises more after a smaller size');
+  // Python stuck in one long calculation is restarted: the "end will show" note says the end was lost instead
+  await go('#/play', setPlay('for i in range(30000):\n    print("line", i)\nx = sum(range(10 ** 12))') + '; localStorage.removeItem("jcode.outputSize")');
+  await pyReady();
+  await click('Run');
+  await waitFor('document.querySelector(".console").innerText.includes("Time")', 20000, 'time limit');
+  out = await allOut();
+  expect(out.includes('stopped before its end could be shown') && !out.includes('will show when the program finishes'), `lost end explained: ${out.slice(-300)}`);
+  await pyReady();
 });
 
 await step('playground: an error highlights its line', async () => {

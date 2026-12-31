@@ -118,9 +118,15 @@ class _HeadTail:
     The first part of the output streams live. Past that, output is held back and only the last `tail` characters
     are kept; when the program asks for input or ends, the held-back part is sent after a marker saying how much was
     skipped. The end is usually what matters (the final answer, or the error), so it is never the part that is lost.
+    After input() a little more output streams live again, so a reply to the answer shows at once.
 
-    Markers go out as `write("skip", text)`: "pending" when skipping starts (the page says the end is still to come),
-    then "<lines>,<chars>" just before the kept end.
+    Markers go out as `forward("skip", text)`: "pending" when skipping starts (the page says the end is still to
+    come), then "<lines>,<chars>" just before the kept end.
+
+    Stop and the time limit raise KeyboardInterrupt wherever Python checks for it: at a function's start, a loop's
+    jump back, and after most calls (len() included). So each step first works out what it will change, using any
+    calls it needs, and then changes the state with plain assignments only, a call coming at most last. Every character
+    is then either shown once or counted as skipped, whenever the interrupt lands.
     """
 
     def __init__(self, forward, limit):
@@ -140,74 +146,107 @@ class _HeadTail:
             return
         if self._head_left > 0:
             part = s[: self._head_left]
-            self._head_left -= len(part)
+            n = len(part)
+            rest = s[n:]
+            self._head_left -= n
             self._forward(stream, part)
-            s = s[len(part) :]
-            if not s:
+            if not rest:
                 return
-        self._held.append([stream, s])
-        self._held_len += len(s)
-        over = self._held_len - self._tail_size
-        while over > 0:
-            first = self._held[0]
+            s = rest
+        piece = [stream, s]
+        n = len(s)
+        held = self._held
+        held.append(piece)  # a call, last: an interrupt after it finds the piece held and counted
+        self._held_len += n
+        while self._held_len > self._tail_size:
+            over = self._held_len - self._tail_size
+            first = held[0]
             text = first[1]
-            if len(text) <= over:
-                self._held.popleft()
-                cut = text
+            whole = len(text) <= over
+            cut = text if whole else text[:over]
+            c = len(cut)
+            lines = cut.count("\n")
+            # from here on, plain assignments until the last line
+            self._held_len -= c
+            self._dropped_chars += c
+            self._dropped_lines += lines
+            self._dropped_last = cut[-1]
+            self.truncated = True
+            if whole:
+                held.popleft()
             else:
-                cut = text[:over]
-                first[1] = text[over:]
-            self._held_len -= len(cut)
-            over -= len(cut)
-            self._skip(cut)
-
-    def _skip(self, cut):
-        if not cut:
-            return
-        self._dropped_chars += len(cut)
-        self._dropped_lines += cut.count("\n")
-        self._dropped_last = cut[-1]
-        self.truncated = True
-        if not self._pending_sent:
+                first[1] = text[c:]
+        if self._dropped_chars and not self._pending_sent:
             self._pending_sent = True
             self._forward("skip", "pending")
 
     def _to_next_line(self, within=2000):
         """The kept end starts mid-line: skip to the start of the next line, unless that line is very long."""
+        held = self._held
         scanned = 0
-        for i, (_stream, text) in enumerate(self._held):
+        for i, (_stream, text) in enumerate(held):
             nl = text.find("\n", 0, max(0, within - scanned))
             if nl >= 0:
                 if scanned + nl + 1 >= self._held_len:
                     return  # nothing would be left: keep the partial line
                 for _ in range(i):
-                    gone = self._held.popleft()[1]
-                    self._held_len -= len(gone)
-                    self._skip(gone)
-                first = self._held[0]
+                    gone = held[0][1]
+                    c = len(gone)
+                    lines = gone.count("\n")
+                    self._held_len -= c
+                    self._dropped_chars += c
+                    self._dropped_lines += lines
+                    held.popleft()
+                first = held[0]
+                text = first[1]
                 self._held_len -= nl + 1
-                self._skip(first[1][: nl + 1])
-                first[1] = first[1][nl + 1 :]
+                self._dropped_chars += nl + 1
+                self._dropped_lines += 1
+                first[1] = text[nl + 1 :]
                 return
             scanned += len(text)
             if scanned >= within:
                 return
 
     def flush(self):
-        """Send what was held back (before input() and when the run ends)."""
+        """Send what was held back (before input() and when the run ends). True if Stop or the time limit came
+        while sending: the sending still finished, and the caller decides what the interrupt means."""
         if self._dropped_chars and self._dropped_last != "\n":
             self._to_next_line()
-        if self._dropped_chars:
-            self._forward("skip", f"{self._dropped_lines},{self._dropped_chars}")
+        # 1. work out what to send (neighbours on the same stream go as one piece: few calls to the page)
+        runs = []  # [stream, [texts]]: joined once at the end (adding strings one by one is slow at this size)
         for stream, text in self._held:
-            if text:
-                self._forward(stream, text)
-        self._held.clear()
+            if not text:
+                continue
+            if runs and runs[-1][0] == stream:
+                runs[-1][1].append(text)
+            else:
+                runs.append([stream, [text]])
+        sends = [("skip", f"{self._dropped_lines},{self._dropped_chars}")] if self._dropped_chars else []
+        sends += [(stream, "".join(texts)) for stream, texts in runs]
+        fresh = collections.deque()
+        head_left = max(self._head_left, self._tail_size)  # after an answer, the reply shows at once
+        # 2. take it all out, with plain assignments: an interrupted flush never sends anything twice
+        self._held = fresh
         self._held_len = 0
         self._dropped_chars = 0
         self._dropped_lines = 0
         self._dropped_last = "\n"
         self._pending_sent = False
+        self._head_left = head_left
+        # 3. send it all, even if interrupted (each piece once: it counts as sent before the call)
+        interrupted = False
+        i = 0
+        while True:
+            try:
+                while i < len(sends):
+                    item = sends[i]
+                    i += 1
+                    self._forward(item[0], item[1])
+                break
+            except KeyboardInterrupt:
+                interrupted = True
+        return interrupted
 
 
 class _StreamTo(io.TextIOBase):
@@ -229,7 +268,7 @@ class _StreamTo(io.TextIOBase):
 def _run_limit(max_output):
     try:
         n = int(max_output)
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         return MAX_OUTPUT
     return min(max(n, RUN_OUTPUT_MIN), RUN_OUTPUT_MAX)
 
@@ -304,7 +343,8 @@ def run_code(code, write, read_line, show_types=False, files_json=None, max_outp
         prompt = str(prompt)
         if prompt:
             out.write(prompt)
-        output.flush()  # the question must show, with what was printed before it
+        if output.flush():  # the question must show, with what was printed before it
+            raise KeyboardInterrupt
         line = read_line(prompt)
         if line is False:
             raise KeyboardInterrupt
@@ -327,7 +367,12 @@ def run_code(code, write, read_line, show_types=False, files_json=None, max_outp
         result.update(ok=False, error=_error_info(e, code))
     finally:
         sys.setrecursionlimit(old_limit)
-        output.flush()
+        while True:  # Stop or the time limit can land here too: the kept end must still be sent, and run_code return
+            try:
+                output.flush()
+                break
+            except KeyboardInterrupt:
+                pass
     result["truncated"] = output.truncated
     return json.dumps(result)
 

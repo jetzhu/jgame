@@ -54,6 +54,35 @@ export function mergeSkip(segs, text) {
 }
 
 /**
+ * Add printed text to the console's pieces. Long output is kept in pieces of about CHUNK characters, each closed at
+ * the end of a line and shown as its own block (`blk`, with its line count), so the page lays out only the new piece
+ * and skips pieces that are off screen. As one growing run of text, millions of characters froze a slow tablet.
+ * A piece that began mid-line (after another stream's text) stays inline, so a line is never split across blocks.
+ */
+export function appendOutput(segs, stream, text) {
+  const out = segs.slice();
+  const last = out[out.length - 1];
+  let cur;
+  if (last && last.stream === stream && !last.blk) cur = out.pop();
+  else cur = { stream, text: '', start: !last || last.stream === 'note' || last.text.endsWith('\n') };
+  let rest = text;
+  while (rest) {
+    const room = CHUNK - cur.text.length;
+    const nl = rest.length > room ? rest.indexOf('\n', Math.max(0, room - 1)) : -1;
+    if (nl < 0) {
+      cur = { ...cur, text: cur.text + rest };
+      break;
+    }
+    const closed = cur.text + rest.slice(0, nl + 1);
+    out.push({ ...cur, text: closed, blk: cur.start, lines: cur.start ? closed.split('\n').length - 1 : undefined });
+    rest = rest.slice(nl + 1);
+    cur = { stream, text: '', start: true };
+  }
+  if (cur.text) out.push(cur);
+  return out;
+}
+
+/**
  * Console state for one view: output segments, the pending input() prompt, and actions.
  * Segments: {stream: 'stdout'|'stderr'|'input'|'note', text, tone?: 'ok'|'warn'|'bad'}.
  */
@@ -66,19 +95,8 @@ export function useConsole() {
 
   const merge = (segs, [stream, text, tone, extra]) => {
     if (stream === 'skip') return mergeSkip(segs, text);
-    const last = segs[segs.length - 1];
-    if (last && last.stream === stream && stream !== 'note' && !last.blk) {
-      // Long output is kept in pieces of about CHUNK characters, each closed at the end of a line and shown as its own
-      // block (`blk`), so the page lays out only the new piece and skips pieces that are off screen. As one growing
-      // run of text, millions of characters froze a slow tablet for seconds.
-      const nl = last.text.length + text.length > CHUNK ? text.indexOf('\n') : -1;
-      if (nl < 0) return [...segs.slice(0, -1), { ...last, text: last.text + text }];
-      const closed = { ...last, text: last.text + text.slice(0, nl + 1), blk: last.start };
-      const rest = text.slice(nl + 1);
-      return rest ? [...segs.slice(0, -1), closed, { stream, text: rest, start: true }] : [...segs.slice(0, -1), closed];
-    }
-    const start = !last || last.stream === 'note' || last.text.endsWith('\n'); // begins a line
-    return [...segs, { stream, text, tone, start, ...extra }];
+    if (stream === 'note') return [...segs, { stream, text, tone, ...extra }];
+    return appendOutput(segs, stream, text);
   };
   const flushOutput = () => {
     clearTimeout(q.timer);
@@ -125,6 +143,15 @@ export function useConsole() {
     endInput() {
       setPrompt(null);
       runner.endInput();
+    },
+    /** After a run: a "skipping…" note whose end never came (Python was restarted) says the end was lost. */
+    settleSkips: () => {
+      flushOutput();
+      setSegments((segs) =>
+        segs.some((x) => x.kind === 'skip' && x.pending)
+          ? segs.map((x) => (x.kind === 'skip' && x.pending ? { stream: 'note', kind: 'skip', text: t('run.skippedLost') } : x))
+          : segs,
+      );
     },
     resetPrompt: () => {
       flushOutput(); // the run is over: show the last of its output now

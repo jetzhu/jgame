@@ -29,11 +29,16 @@ function SizePicker({ busy }) {
 function KeepMore({ from }) {
   const size = useOutputSize();
   const next = nextOutputSize(from);
-  if (size.id !== from) return <div class="note-more">{t('run.sizeChanged', { name: t(`console.size.${size.id}`) })}</div>;
-  if (!next) return null;
+  const rank = (id) => OUTPUT_SIZES.findIndex((s) => s.id === id);
+  if (rank(size.id) > rank(from)) return <div class="note-more">{t('run.sizeChanged', { name: t(`console.size.${size.id}`) })}</div>;
+  if (size.id !== from || !next) return null;
+  const keepMore = () => {
+    setOutputSize(next.id);
+    document.querySelector('.runbar .primary')?.focus(); // the next thing to do: run it again
+  };
   return (
     <div class="note-more">
-      <button type="button" class="small" title={t('run.keepMoreTip', { size: formatChars(next.chars) })} onClick={() => setOutputSize(next.id)}>
+      <button type="button" class="small" title={t('run.keepMoreTip', { size: formatChars(next.chars) })} onClick={keepMore}>
         {t('run.keepMore')}
       </button>
     </div>
@@ -44,9 +49,34 @@ export function Console({ con, busy = false, tools = false }) {
   const box = useRef(null);
   const field = useRef(null);
   const [copied, setCopied] = useState(false);
+  // The output follows its end while it grows, unless the learner has scrolled up to read; a new run follows again.
+  // It also stays at the end when the box changes size (an error or a coach note appears under it).
+  const atEnd = useRef(true);
+  const toEnd = () => {
+    if (box.current && atEnd.current) box.current.scrollTop = box.current.scrollHeight;
+  };
   useEffect(() => {
-    if (box.current) box.current.scrollTop = box.current.scrollHeight;
+    if (!con.segments.length) atEnd.current = true;
+    toEnd();
+    const raf = requestAnimationFrame(toEnd); // once the new piece is laid out
+    return () => cancelAnimationFrame(raf);
   }, [con.segments, con.prompt]);
+  useEffect(() => {
+    const el = box.current;
+    if (!el || typeof ResizeObserver === 'undefined') return undefined;
+    const ro = new ResizeObserver(toEnd);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+  // Only the learner's own scrolling decides: the page also moves the scroll position itself (keeping its place when
+  // off-screen pieces get their real height), and that must not stop the output from following its end.
+  const touched = useRef(0);
+  const byHand = () => (touched.current = Date.now());
+  const onScroll = () => {
+    if (Date.now() - touched.current > 1000) return;
+    const el = box.current;
+    atEnd.current = el.scrollHeight - el.scrollTop - el.clientHeight < 40;
+  };
   useEffect(() => {
     if (con.prompt !== null) field.current?.focus();
   }, [con.prompt]);
@@ -75,7 +105,7 @@ export function Console({ con, busy = false, tools = false }) {
           </button>
         </div>
       )}
-      <div class="console" ref={box} aria-live="polite" aria-label={t('console.label')}>
+      <div class="console" ref={box} onScroll={onScroll} onWheel={byHand} onTouchMove={byHand} onPointerDown={byHand} onKeyDown={byHand} aria-live="polite" aria-label={t('console.label')}>
         {empty && <span class="placeholder">{t('console.empty')}</span>}
         {con.segments.map((s) =>
           s.stream === 'note' ? (
@@ -84,7 +114,9 @@ export function Console({ con, busy = false, tools = false }) {
               {s.more && <KeepMore from={s.more} />}
             </div>
           ) : (
-            <span class={s.blk ? `${s.stream} blk` : s.stream}>{s.text}</span>
+            <span class={s.blk ? `${s.stream} blk` : s.stream} style={s.blk ? `contain-intrinsic-size: auto calc(${s.lines} * 1.5em); contain-intrinsic-size: auto calc(${s.lines} * 1lh)` : undefined}>
+              {s.text}
+            </span>
           ),
         )}
         {con.prompt !== null && (

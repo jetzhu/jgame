@@ -42,6 +42,14 @@ export function setOutputSize(id) {
   subs.forEach((f) => f(byId(id)));
 }
 
+// A size picked in another tab shows here too (and is what the next run here uses).
+globalThis.addEventListener?.('storage', (e) => {
+  if (e.key !== KEY) return;
+  chosen = null;
+  const size = outputSize();
+  subs.forEach((f) => f(size));
+});
+
 export function useOutputSize() {
   const [size, setSize] = useState(outputSize);
   useEffect(() => {

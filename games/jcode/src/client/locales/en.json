@@ -670,14 +670,15 @@
   "layout.focusOffTip": "Show the rest of the page again (Esc)",
   "run.keepMore": "Keep more output",
   "run.keepMoreTip": "Keep up to {size} characters from now on",
-  "run.sizeChanged": "Output size is now “{name}”. Press Run again to see more.",
+  "run.sizeChanged": "Output length is now “{name}”. Press Run again to see more.",
   "run.skipping": "… skipping some output. The end will show when the program finishes …",
   "run.skippedLines": "… {n} lines skipped …",
   "run.skippedLine": "… 1 line skipped …",
   "run.skippedChars": "… {n} characters skipped …",
-  "console.size": "Output size",
-  "console.sizeTip": "How much output one run keeps. If a program prints more, you see the start and the end. Bigger sizes can make the page slower.",
+  "console.size": "Output length",
+  "console.sizeTip": "How much output one run keeps. If a program prints more, you see the start and the end. Longer can make the page slower.",
   "console.size.normal": "Normal",
   "console.size.more": "More",
-  "console.size.most": "Most"
+  "console.size.most": "Most",
+  "run.skippedLost": "… some output was skipped, and the program was stopped before its end could be shown …"
 }

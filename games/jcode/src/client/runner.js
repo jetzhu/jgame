@@ -141,6 +141,7 @@ export class PyRunner {
     const job = this.job;
     this.clearTimer();
     if (job.graceTimer) clearTimeout(job.graceTimer);
+    if (job.resignal) clearInterval(job.resignal);
     this.job = null;
     this.waitingForInput = false;
     if (job.reason) {
@@ -188,7 +189,14 @@ export class PyRunner {
       Atomics.store(this.interrupt, 0, 2); // SIGINT: Python raises KeyboardInterrupt at its next check
       if (this.waitingForInput) this.wakeInput(IN_STOP);
     }
-    // If Python does not stop (no shared memory, or stuck outside the interpreter), restart the worker.
+    // If Python does not stop (no shared memory, or stuck outside the interpreter), restart the worker. Pyodide
+    // now and then takes the signal without raising it, so it is sent again a few times first: a restart loses what
+    // the run was still going to show (the end of a long output).
+    if (this.shared) {
+      job.resignal = setInterval(() => {
+        if (this.job === job) Atomics.store(this.interrupt, 0, 2);
+      }, Math.max(50, Math.floor(this.interruptGraceMs / 4)));
+    }
     job.graceTimer = setTimeout(() => this.restartFor(job), this.shared ? this.interruptGraceMs : 0);
   }
 

@@ -110,7 +110,7 @@ test('run: output under the cap has no skip markers, and a bigger size keeps mor
 test('run: an error at the end of a flood is kept, after the skipped part', () => {
   const r = H.run('import sys\nfor i in range(50000):\n    print(i)\nprint("last words", file=sys.stderr)\nprint(1 + "a")', { maxOutput: 5000 });
   assert.equal(r.error.type, 'TypeError');
-  assert.deepEqual(r.streams.at(-2), ['stderr', 'last words']);
+  assert.deepEqual(r.streams.at(-1), ['stderr', 'last words\n']);
   assert.match(r.out, /49999\n/);
 });
 
@@ -122,12 +122,119 @@ test('run: input() during skipping shows the held-back end and the question', ()
   assert.match(r.out, /Hi Mia\n$/);
 });
 
+/** run_code with an interrupt (what Stop and the time limit do) raised from inside the page's write callback. */
+function runInterrupted(code, { maxOutput, inputs = [], when }) {
+  const ib = new Int32Array(new SharedArrayBuffer(4));
+  H.py.setInterruptBuffer(ib);
+  const streams = [];
+  try {
+    const queue = [...inputs];
+    const res = JSON.parse(
+      H.h.run_code(
+        code,
+        (s, t) => {
+          streams.push([s, t]);
+          if (when(streams)) Atomics.store(ib, 0, 2); // SIGINT: Python raises KeyboardInterrupt at its next check
+        },
+        () => (queue.length ? queue.shift() : null),
+        false,
+        undefined,
+        maxOutput,
+      ),
+    );
+    return { ...res, streams, out: streams.filter(([s]) => s !== 'skip').map(([, t]) => t).join('') };
+  } finally {
+    Atomics.store(ib, 0, 0);
+    H.py.setInterruptBuffer(new Int32Array(new SharedArrayBuffer(4)));
+  }
+}
+const afterCount = (streams) => streams.length >= 2 && streams.at(-2)[0] === 'skip' && streams.at(-2)[1] !== 'pending';
+
+test('run: Stop while the kept end is being sent at the end: run_code still returns, with the end sent once', () => {
+  let fired = false;
+  const r = runInterrupted('for i in range(5000):\n    print(i)\nprint("bye")', {
+    maxOutput: 1000,
+    when: (st) => !fired && afterCount(st) && (fired = true),
+  });
+  assert.equal(r.truncated, true);
+  assert.match(r.out, /4999\nbye\n$/);
+  assert.equal(r.streams.filter(([s, t]) => s === 'skip' && t !== 'pending').length, 1, 'one count marker');
+  assert.ok(r.out.length <= 1000, `kept ${r.out.length}`);
+});
+
+test('run: Stop while input() sends the held-back output: nothing is sent twice', () => {
+  let fired = false;
+  const r = runInterrupted('for i in range(5000):\n    print(i)\nname = input("Name? ")\nprint("Hi", name)', {
+    maxOutput: 1000,
+    inputs: ['Mia'],
+    when: (st) => !fired && afterCount(st) && (fired = true),
+  });
+  assert.equal(r.interrupted, true);
+  assert.equal(r.streams.filter(([s, t]) => s === 'skip' && t !== 'pending').length, 1, 'one count marker');
+  assert.ok(r.out.length <= 1000, `kept ${r.out.length}`);
+  assert.match(r.out, /4999\nName\? $/, 'the end and the question were sent');
+});
+
+/** Every character the endless counter printed is either shown once or counted as skipped. */
+function assertAccounted(r, what) {
+  // what the program printed before the Stop: 0, 1, 2 ... up to the last number shown (with its newline if shown)
+  const last = Number(r.out.trimEnd().split('\n').at(-1));
+  let printed = Array.from({ length: last + 1 }, (_, k) => `${k}\n`).join('');
+  if (!r.out.endsWith('\n')) printed = printed.slice(0, -1);
+  const count = r.streams.find(([s, t]) => s === 'skip' && t !== 'pending');
+  const skipped = count ? Number(count[1].split(',')[1]) : 0;
+  assert.equal(r.out.length + skipped, printed.length, what);
+}
+
+test('run: a Stop while output is still live: every character is shown once or counted', () => {
+  for (let n = 3; n < 440; n += 7) { // the page sees about 440 writes before skipping starts
+    let writes = 0;
+    const r = runInterrupted('i = 0\nwhile True:\n    print(i)\n    i += 1', { maxOutput: 1000, when: () => ++writes === n });
+    assert.equal(r.interrupted, true);
+    assertAccounted(r, `stop after ${n} writes`);
+  }
+});
+
+test('run: a Stop at any moment while output is being skipped: every character is shown once or counted', async () => {
+  // the Stop comes from another thread after a delay, as the page's Stop button and time limit do
+  const { Worker } = await import('node:worker_threads');
+  const timer = new Worker('const { parentPort } = require("node:worker_threads"); parentPort.on("message", ({ ib, ms }) => setTimeout(() => { Atomics.store(ib, 0, 2); const again = setInterval(() => (Atomics.load(ib, 1) ? clearInterval(again) : Atomics.store(ib, 0, 2)), 100); }, ms)); parentPort.postMessage("ready");', { eval: true });
+  await new Promise((r) => timer.once('message', r)); // started: the runs below keep this thread busy
+  H.run('print("warm")'); // the first run imports things: a Stop should land in the program, not there
+  try {
+    for (let k = 0; k < 60; k++) {
+      // [0]: the interrupt; [1]: set when the run is over. Like the page, the timer sends the Stop again until it
+      // lands (Pyodide now and then takes one without raising it).
+      const ib = new Int32Array(new SharedArrayBuffer(8));
+      H.py.setInterruptBuffer(ib.subarray(0, 1));
+      timer.postMessage({ ib, ms: 15 + (k % 20) * 4 });
+      const streams = [];
+      const res = JSON.parse(H.h.run_code('i = 0\nwhile True:\n    print(i)\n    i += 1', (s, t) => streams.push([s, t]), () => null, false, undefined, 1000));
+      Atomics.store(ib, 1, 1);
+      assert.equal(res.interrupted, true);
+      assertAccounted({ streams, out: streams.filter(([s]) => s !== 'skip').map(([, t]) => t).join('') }, `timed stop ${k}`);
+    }
+  } finally {
+    H.py.setInterruptBuffer(new Int32Array(new SharedArrayBuffer(4)));
+    await timer.terminate();
+  }
+});
+
+test('run: after input(), a reply streams live again even when earlier output was skipped', () => {
+  const r = H.run('for i in range(30000):\n    print(i)\nname = input("Name? ")\nprint("Working on it, " + name)', { inputs: ['Mia'], maxOutput: 5000 });
+  const reply = r.streams.findIndex(([, t]) => t.includes('Working on it'));
+  assert.ok(reply > 0);
+  assert.equal(r.streams.slice(reply).filter(([s]) => s === 'skip').length, 0, 'no skipping after the answer');
+  assert.match(r.out, /Name\? Working on it, Mia\n$/);
+});
+
 test('run: the output size is clamped, and a bad value means the default', () => {
   const tiny = H.run('print("y" * 5000)', { maxOutput: 10 });
   assert.equal(tiny.truncated, true);
   assert.ok(tiny.out.length >= 900 && tiny.out.length <= 1000, `kept ${tiny.out.length}`);
   const bad = H.run('print("y" * 150000)', { maxOutput: 'lots' });
   assert.ok(bad.out.length <= 100000 && bad.out.length > 99000);
+  assert.ok(H.run('print("y" * 150000)', { maxOutput: Infinity }).out.length <= 100000, 'infinity means the default');
   const huge = H.run('print("y" * 2100000)', { maxOutput: 1e12 });
   assert.ok(huge.out.length <= 2000000 && huge.out.length > 1990000);
 });

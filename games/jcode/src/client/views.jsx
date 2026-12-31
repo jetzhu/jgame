@@ -32,11 +32,14 @@ export async function runProgram(code, con, setError, showTypes, files = null) {
   const size = outputSize();
   const res = await runner.run(code, { showTypes, files, maxOutput: size.chars });
   con.resetPrompt();
+  con.settleSkips();
   if (res.error) setError(res.error);
   if (res.reason === 'timeout') con.note(t('run.timeout', { seconds: TIME_LIMIT_S }), 'warn');
   else if (res.reason === 'stopped') con.note(t('run.stopped'), 'warn');
   else if (res.ok) con.note(t('run.finished'), 'ok');
-  if (res.truncated) con.note(t('run.truncated', { size: formatChars(size.chars) }), 'warn', { more: size.id });
+  // more room only helps a program that ends: not an endless loop that hit the time limit, or one that was stopped
+  const ended = !res.reason;
+  if (res.truncated) con.note(t('run.truncated', { size: formatChars(size.chars) }), 'warn', ended ? { more: size.id } : undefined);
   return res;
 }
 
