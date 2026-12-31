@@ -73,6 +73,12 @@ test('Site plan: without one a family gets the Basic tutor; with one, the paid A
   tutor.setPlan(fid, null);
   const all = tutorWith({ primary: CLOUD, fallback: LOCAL, cloud_for: 'all' });
   assert.equal((await ask(all)).tier, 'plan');
+  // ...except a family whose plan is set to 0
+  all.setPlan(fid, 0);
+  assert.equal((await ask(all)).tier, 'basic');
+  // a site with only a paid AI: a family without a plan is told Coach is resting, not that a daily limit is reached
+  all.setPlan(fid, null);
+  assert.equal(tutorWith({ primary: CLOUD }).kidStatus(store.user(kid)).reason, 'budget');
 });
 
 test("the family's own key answers first: their cost, not the site's; their monthly limit; then the site's AI", async () => {
@@ -102,7 +108,10 @@ test("the family's own key answers first: their cost, not the site's; their mont
 });
 
 test("a family's own provider: a cloud service only (https, public address), never an environment variable", async () => {
-  for (const base_url of ['http://api.example.com/v1', 'https://10.0.0.7:8001/v1', 'https://localhost:3102', 'https://192.168.0.9/v1', 'https://router.lan/v1', 'https://[::1]/v1'])
+  const blocked = ['http://api.example.com/v1', 'https://10.0.0.7:8001/v1', 'https://localhost:3102', 'https://192.168.0.9/v1', 'https://router.lan/v1', 'https://[::1]/v1'];
+  // IPv6 forms that carry a private IPv4 address, and old or local IPv6 ranges
+  blocked.push('https://[::7f00:1]/', 'https://[::ffff:0:7f00:1]/', 'https://[2002:7f00:1::]/', 'https://[fec0::1]/', 'https://[2001:0:4136:e378::1]/', 'https://[fd00::5]/');
+  for (const base_url of blocked)
     assert.throws(() => cleanFamily({ mode: 'own', own: { kind: 'openai', model: 'm', base_url } }), /bad_provider: base_url_/, base_url);
   const ok = cleanFamily({ mode: 'own', own: { kind: 'openai', model: 'm', base_url: 'https://openrouter.ai/api/v1', key_env: 'ANTHROPIC_API_KEY', local: true } });
   assert.equal(ok.own.key_env, '');
@@ -110,6 +119,10 @@ test("a family's own provider: a cloud service only (https, public address), nev
   assert.throws(() => cleanFamily({ mode: 'own', own: { kind: 'mock', model: 'm' } }), /bad_provider/);
   assert.throws(() => cleanFamily({ mode: 'home', home: { base_url: 'http://localhost:11434/v1', model: '' } }), /home_model/);
   assert.equal(publicHostProblem('https://api.openai.com/v1'), null);
+  // a key typed with a refused address isn't kept
+  const tutor = tutorWith({});
+  assert.throws(() => tutor.saveFamily(fid, { mode: 'own', own: { kind: 'openai', model: 'm', base_url: 'https://10.0.0.7/v1', api_key: 'sk-should-not-be-kept' } }), /bad_provider/);
+  assert.ok(!Object.values(secrets.map).includes('sk-should-not-be-kept'));
   // checked again when called, by where the name resolves then
   await assert.rejects(
     assertPublic('https://sneaky.example.com/v1', async () => [{ address: '10.0.0.7', family: 4 }]),
@@ -215,7 +228,25 @@ test('secrets: encrypted at rest with a key file; a plain file is encrypted on s
   assert.equal(locked.locked, true);
   assert.throws(() => locked.add('x'), /secrets_locked/);
   assert.equal(new Secrets(d, { keyFile }).get(ref), 'sk-ant-very-secret-value-1234', 'still readable');
-  fs.rmSync(d, { recursive: true, force: true });
+  // the wrong key (a new key file): nothing opens, and nothing is overwritten
+  const otherKey = path.join(d, 'keys', 'other.key');
+  makeKeyFile(otherKey);
+  const wrong = new Secrets(d, { keyFile: otherKey });
+  assert.equal(wrong.locked, true);
+  assert.throws(() => wrong.add('x'), /secrets_locked/);
+  assert.equal(new Secrets(d, { keyFile }).get(ref), 'sk-ant-very-secret-value-1234', 'the right key still opens it');
+  // a damaged file is never replaced by one without the saved secrets
+  const d2 = tempDir('secrets');
+  fs.writeFileSync(path.join(d2, 'secrets.json'), '{ not json');
+  assert.throws(() => new Secrets(d2, { keyFile: null, fallbackKeyFile: null }).add('x'), /secrets_locked/);
+  assert.equal(fs.readFileSync(path.join(d2, 'secrets.json'), 'utf8'), '{ not json');
+  // the admin tool only reads: a plain file stays as it is
+  const p3 = new Secrets(d2 + '-plain', { keyFile: null, fallbackKeyFile: null });
+  fs.mkdirSync(d2 + '-plain', { recursive: true });
+  const r3 = p3.add('plain-value-5678', 'k');
+  assert.equal(new Secrets(d2 + '-plain', { keyFile, migrate: false }).get(r3), 'plain-value-5678');
+  assert.match(fs.readFileSync(path.join(d2 + '-plain', 'secrets.json'), 'utf8'), /plain-value/, 'not rewritten');
+  for (const x of [d, d2, d2 + '-plain']) fs.rmSync(x, { recursive: true, force: true });
 });
 
 test('over HTTP: any parent of the family sets it after "confirm it\'s you"; the key never comes back; the admin gives plans', async () => {

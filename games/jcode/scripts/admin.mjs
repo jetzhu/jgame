@@ -92,10 +92,10 @@ try {
     console.log(makeKeyFile(file) ? `made ${file} (mode 600). Restart jcode and saved secrets are encrypted. Keep a copy somewhere safe.` : `${file} already exists; left as it is`);
   } else if (cmd === 'mail') {
     const m = cleanMail(store.setting('mail', null) || DEFAULT_MAIL);
-    const pw = new Secrets(DATA).get(m.password_ref) ? 'saved' : process.env[PASSWORD_ENV] ? `env var ${PASSWORD_ENV}` : 'none';
+    const pw = new Secrets(DATA, { migrate: false }).get(m.password_ref) ? 'saved' : process.env[PASSWORD_ENV] ? `env var ${PASSWORD_ENV}` : 'none';
     console.log(`Email: ${m.enabled ? 'on' : 'off'}`);
     if (m.auth !== 'password') {
-      const signed = new Secrets(DATA).get(m.oauth_token_ref) ? '' : ' (sign-in missing: sign in again on the Email settings page)';
+      const signed = new Secrets(DATA, { migrate: false }).get(m.oauth_token_ref) ? '' : ' (sign-in missing: sign in again on the Email settings page)';
       console.log(`  signed in with ${m.auth === 'google' ? 'Google' : 'Microsoft'} as ${m.oauth_account}${signed}; sends through its API`);
       console.log(`  from: ${m.from_name} <${m.oauth_account}>; links to ${m.site_url || '-'}`);
     } else {

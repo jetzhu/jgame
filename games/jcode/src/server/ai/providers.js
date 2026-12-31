@@ -74,7 +74,11 @@ export function usable(p) {
 const PRIVATE = new net.BlockList();
 for (const [a, n] of [['0.0.0.0', 8], ['10.0.0.0', 8], ['100.64.0.0', 10], ['127.0.0.0', 8], ['169.254.0.0', 16], ['172.16.0.0', 12], ['192.0.0.0', 24], ['192.168.0.0', 16], ['198.18.0.0', 15], ['224.0.0.0', 3]])
   PRIVATE.addSubnet(a, n, 'ipv4');
-for (const [a, n] of [['::', 128], ['::1', 128], ['fc00::', 7], ['fe80::', 10], ['ff00::', 8], ['64:ff9b::', 96]]) PRIVATE.addSubnet(a, n, 'ipv6');
+// IPv6: unspecified and IPv4-compatible (::/96, includes ::1), IPv4-translated (IPv4-mapped is checked as IPv4
+// by BlockList itself; listing ::ffff:0:0/96 would block every IPv4 address), NAT64, discard, Teredo,
+// 6to4 (both carry an IPv4 address), unique local, site-local (old), link-local, multicast
+for (const [a, n] of [['::', 96], ['::ffff:0:0:0', 96], ['64:ff9b::', 96], ['64:ff9b:1::', 48], ['100::', 64], ['2001::', 32], ['2002::', 16], ['fc00::', 7], ['fec0::', 10], ['fe80::', 10], ['ff00::', 8]])
+  PRIVATE.addSubnet(a, n, 'ipv6');
 
 /** Is this IP address one a family's provider may not use? */
 export function privateAddress(ip) {

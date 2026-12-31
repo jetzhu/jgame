@@ -59,7 +59,9 @@ export class Secrets {
    * @param {string|null} [o.keyFile] the key to encrypt with (default $JCODE_SECRET_KEY_FILE; none = a plain file)
    * @param {string|null} [o.fallbackKeyFile] a key to try when the file is encrypted and keyFile gives none (the admin tool)
    */
-  constructor(dir, { keyFile = process.env.JCODE_SECRET_KEY_FILE || null, fallbackKeyFile = DEFAULT_KEY_FILE } = {}) {
+  // migrate: encrypt a plain file on start when there is a key (the server does; the read-only admin CLI doesn't, so it
+  // never rewrites the file under a running server).
+  constructor(dir, { keyFile = process.env.JCODE_SECRET_KEY_FILE || null, fallbackKeyFile = DEFAULT_KEY_FILE, migrate = true } = {}) {
     this.file = dir ? path.join(dir, 'secrets.json') : null;
     this.map = {};
     this.key = readKeyFile(keyFile);
@@ -69,8 +71,11 @@ export class Secrets {
     let raw;
     try {
       raw = JSON.parse(fs.readFileSync(this.file, 'utf8')) || {};
-    } catch {
-      raw = {};
+    } catch (e) {
+      // unreadable (permissions) or damaged: never replace it with a file that has lost the saved secrets
+      this.locked = true;
+      console.error(`jcode: can't read ${this.file} (${e.code || 'not JSON'}); saved secrets are unavailable and won't be overwritten`);
+      return;
     }
     if (raw.v === 2 && raw.data && typeof raw.data === 'object') {
       const key = this.key || readKeyFile(fallbackKeyFile);
@@ -79,17 +84,23 @@ export class Secrets {
         console.error('jcode: secrets.json is encrypted and there is no key to read it');
         return;
       }
+      let bad = 0;
       for (const [ref, sealed] of Object.entries(raw.data)) {
         try {
           this.map[ref] = unseal(key, sealed);
         } catch {
-          /* a value that doesn't open with this key: left out */
+          bad++;
         }
+      }
+      if (bad) {
+        // the wrong key (a new key file, or JCODE_SECRET_KEY_FILE pointing elsewhere): a save would drop those secrets
+        this.locked = true;
+        console.error(`jcode: ${bad} saved secret(s) don't open with this key; is it the right key file? Not saving until it is.`);
       }
       this.key = key; // a save keeps it encrypted
     } else {
       this.map = raw;
-      if (this.key && Object.keys(this.map).length) this.save(); // encrypt a plain file the first time we have a key
+      if (migrate && this.key && Object.keys(this.map).length) this.save(); // encrypt a plain file the first time we have a key
     }
   }
 

@@ -232,7 +232,8 @@ export function createTutor({ store, solutions = {}, now = Date.now, providerFor
 
   /** Plan questions left this month for a family (Infinity: no limit). */
   function planLeft(s, fam) {
-    if (s.cloud_for === 'all' || fam.plan_monthly === -1) return Infinity;
+    if (fam.plan_monthly === -1) return Infinity;
+    if (s.cloud_for === 'all') return fam.plan_monthly === 0 ? 0 : Infinity; // 0: this family doesn't use it
     if (!fam.plan_monthly || fam.plan_monthly < 0) return 0;
     return Math.max(0, fam.plan_monthly - store.familyPlanCount(fam.id, startOfMonth(now())));
   }
@@ -305,7 +306,7 @@ export function createTutor({ store, solutions = {}, now = Date.now, providerFor
       return { available: false, reason: 'daily_limit' };
     }
     if (!chain.length) return { available: false, reason: 'off' };
-    return { available: false, reason: why === 'budget' || why === 'own_budget' ? 'budget' : 'daily_limit' };
+    return { available: false, reason: why === 'budget' || why === 'own_budget' || why === 'no_plan' ? 'budget' : 'daily_limit' };
   }
 
   /** The request for one question: system prompt, earlier turns, this turn. withSolution false for the browser. */
@@ -646,7 +647,11 @@ export function createTutor({ store, solutions = {}, now = Date.now, providerFor
         const typed = typeof input.own.api_key === 'string' ? input.own.api_key.trim() : '';
         const prev = familySettings(familyId).own;
         // keep the saved key unless a new one is typed or it was removed (key_ref cleared on the page)
-        input.own = { ...input.own, api_key: undefined, key_ref: typed ? secrets.add(typed, 'f') : input.own.key_ref === '' ? '' : prev.key_ref };
+        input.own = { ...input.own, api_key: undefined, key_ref: input.own.key_ref === '' ? '' : prev.key_ref };
+        if (typed) {
+          cleanFamily(input); // check the rest first, so a key typed with a bad address isn't stored
+          input.own.key_ref = secrets.add(typed, 'f');
+        }
       }
       const f = cleanFamily(input);
       store.setFamilyAiSettings(familyId, f);

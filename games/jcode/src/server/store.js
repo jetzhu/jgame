@@ -614,7 +614,7 @@ export class Store {
   /** Coach answers from the site's paid AI on a family's plan since `since`. */
   familyPlanCount(familyId, since) {
     return Number(
-      this.q("SELECT COUNT(*) AS n FROM tutor_messages t JOIN users u ON u.id = t.learner_id WHERE u.family_id = ? AND t.role = 'coach' AND t.source = 'ai' AND t.tier = 'plan' AND t.created_at >= ?").get(
+      this.q("SELECT COUNT(*) AS n FROM tutor_messages t JOIN users u ON u.id = t.learner_id WHERE u.family_id = ? AND t.role = 'coach' AND t.model IS NOT NULL AND t.tier = 'plan' AND t.created_at >= ?").get(
         familyId,
         since,
       ).n,
@@ -714,8 +714,8 @@ export class Store {
     const byModel = this.q(
       `SELECT provider, model, local, COUNT(*) AS calls, COALESCE(SUM(input_tokens), 0) AS input_tokens, COALESCE(SUM(output_tokens), 0) AS output_tokens,
               COALESCE(SUM(cost_usd), 0) AS cost_usd, CAST(AVG(latency_ms) AS INTEGER) AS avg_latency_ms
-       FROM (SELECT provider, model, local, input_tokens, output_tokens, cost_usd, latency_ms FROM tutor_messages WHERE role = 'coach' AND model IS NOT NULL AND created_at >= ?
-             UNION ALL SELECT provider, model, local, input_tokens, output_tokens, cost_usd, latency_ms FROM summaries WHERE model IS NOT NULL AND created_at >= ?)
+       FROM (SELECT provider, model, local, input_tokens, output_tokens, cost_usd, latency_ms FROM tutor_messages WHERE role = 'coach' AND model IS NOT NULL AND created_at >= ? AND COALESCE(tier, '') NOT IN ('own', 'home')
+             UNION ALL SELECT provider, model, local, input_tokens, output_tokens, cost_usd, latency_ms FROM summaries WHERE model IS NOT NULL AND created_at >= ? AND COALESCE(tier, '') NOT IN ('own', 'home'))
        GROUP BY provider, model, local ORDER BY cost_usd DESC`,
     ).all(since, since);
     const recent = this.q(
