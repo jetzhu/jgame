@@ -33,7 +33,7 @@ test('admin settings: Claude by default, the key is reported as set but never se
   assert.equal(r.usage.spent_usd, 0);
   assert.equal((await kid.get('/api/admin/ai')).error, 'parents_only');
   assert.equal((await parent.put('/api/admin/ai', { primary: { kind: 'openai', model: 'm', base_url: 'nope' } })).error, 'bad_provider');
-  const saved = await parent.put('/api/admin/ai', { ...r.settings, primary: MOCK });
+  const saved = await parent.put('/api/admin/ai', { ...r.settings, primary: MOCK, cloud_for: 'all' });
   assert.equal(saved.settings.primary.kind, 'mock');
   const tested = await parent.post('/api/admin/ai/test', { provider: MOCK });
   assert.equal(tested.ok, true);
@@ -41,7 +41,7 @@ test('admin settings: Claude by default, the key is reported as set but never se
 
 test('a kid asks Coach and gets a short question back; it is logged with its cost', async () => {
   const st = await kid.get('/api/tutor/io-input-02');
-  assert.deepEqual(st.status, { available: true, remaining: 40, local: false });
+  assert.deepEqual(st.status, { available: true, remaining: 40, local: false, tier: 'plan', home: null });
   const r = await ask({ question: 'why 34?' });
   assert.equal(r.source, 'ai');
   assert.match(r.reply, /input\(\)/);

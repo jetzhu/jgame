@@ -8,6 +8,8 @@
 //   openai     Any OpenAI-compatible /chat/completions server: local models (Ollama, LM Studio, llama.cpp, vLLM) or
 //              cloud services. Base URL + model + optional key from an environment variable.
 //   mock       Canned replies for tests. Only when JCODE_AI_MOCK=1.
+import dns from 'node:dns/promises';
+import net from 'node:net';
 import Anthropic from '@anthropic-ai/sdk';
 import { cleanReply } from './guard.js';
 
@@ -64,9 +66,59 @@ export function usable(p) {
   return false;
 }
 
-export function createProvider(p, { fetchImpl = globalThis.fetch } = {}) {
+// ------------------------------------------------------------------------------------------ families' own services
+// A family's own provider is called by this server, so it must be a public cloud service: https, and a host that is
+// not (and does not resolve to) a loopback, private, link-local or other special address. Otherwise a family could
+// point it at the site's own network (the local AI server, other services on this machine).
+
+const PRIVATE = new net.BlockList();
+for (const [a, n] of [['0.0.0.0', 8], ['10.0.0.0', 8], ['100.64.0.0', 10], ['127.0.0.0', 8], ['169.254.0.0', 16], ['172.16.0.0', 12], ['192.0.0.0', 24], ['192.168.0.0', 16], ['198.18.0.0', 15], ['224.0.0.0', 3]])
+  PRIVATE.addSubnet(a, n, 'ipv4');
+for (const [a, n] of [['::', 128], ['::1', 128], ['fc00::', 7], ['fe80::', 10], ['ff00::', 8], ['64:ff9b::', 96]]) PRIVATE.addSubnet(a, n, 'ipv6');
+
+/** Is this IP address one a family's provider may not use? */
+export function privateAddress(ip) {
+  const v4 = /^::ffff:(\d+\.\d+\.\d+\.\d+)$/i.exec(ip);
+  if (v4) return PRIVATE.check(v4[1], 'ipv4');
+  const type = net.isIP(ip);
+  if (!type) return true;
+  return PRIVATE.check(ip, type === 4 ? 'ipv4' : 'ipv6');
+}
+
+/** What's wrong with a family's provider address, from the text alone: 'invalid' | 'https' | 'private' | null. */
+export function publicHostProblem(url) {
+  let u;
+  try {
+    u = new URL(url);
+  } catch {
+    return 'invalid';
+  }
+  if (u.protocol !== 'https:') return 'https';
+  if (u.username || u.password) return 'invalid';
+  const h = u.hostname.replace(/^\[|\]$/g, '').toLowerCase();
+  if (!h || h === 'localhost' || /\.(localhost|local|internal|lan|home|arpa)$/.test(h) || !h.includes('.') && !net.isIP(h)) return 'private';
+  if (net.isIP(h) && privateAddress(h)) return 'private';
+  return null;
+}
+
+/** Check a family's provider address just before calling it, by where its name resolves now. */
+export async function assertPublic(url, lookup = dns.lookup) {
+  const problem = publicHostProblem(url);
+  if (problem) throw new ProviderError('bad_config', `address: ${problem}`);
+  const h = new URL(url).hostname.replace(/^\[|\]$/g, '');
+  if (net.isIP(h)) return;
+  let addrs;
+  try {
+    addrs = await lookup(h, { all: true });
+  } catch (e) {
+    throw new ProviderError('unavailable', `lookup: ${e.code || e.message}`);
+  }
+  if (!addrs.length || addrs.some((a) => privateAddress(a.address))) throw new ProviderError('bad_config', 'address: private');
+}
+
+export function createProvider(p, { fetchImpl = globalThis.fetch, lookup = dns.lookup } = {}) {
   if (p.kind === 'anthropic') return anthropicProvider(p, fetchImpl);
-  if (p.kind === 'openai') return openaiProvider(p, fetchImpl);
+  if (p.kind === 'openai') return openaiProvider(p, fetchImpl, lookup);
   if (p.kind === 'mock' && mockAllowed()) return mockProvider(p);
   throw new ProviderError('bad_config', `unknown provider ${p.kind}`);
 }
@@ -123,11 +175,12 @@ function mapAnthropicError(e) {
 
 // ------------------------------------------------------------------------------------------ OpenAI-compatible
 
-function openaiProvider(p, fetchImpl) {
+function openaiProvider(p, fetchImpl, lookup) {
   const url = `${String(p.base_url).replace(/\/+$/, '')}/chat/completions`;
   const key = keyFor(p);
   return {
     async complete({ system, messages, maxTokens = OPENAI_MAX_TOKENS }) {
+      if (p.public_only) await assertPublic(url, lookup);
       let res;
       try {
         res = await fetchImpl(url, {
@@ -135,6 +188,7 @@ function openaiProvider(p, fetchImpl) {
           headers: { 'Content-Type': 'application/json', ...(key ? { Authorization: `Bearer ${key}` } : {}) },
           body: JSON.stringify({ model: p.model, messages: [{ role: 'system', content: system }, ...messages], max_tokens: maxTokens, stream: false }),
           signal: AbortSignal.timeout(TIMEOUT_MS),
+          ...(p.public_only ? { redirect: 'error' } : {}),
         });
       } catch (e) {
         throw new ProviderError(e?.name === 'TimeoutError' ? 'timeout' : 'unavailable', String(e?.message || e));

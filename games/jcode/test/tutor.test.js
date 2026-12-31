@@ -30,7 +30,7 @@ const scripted = (p) => ({
   },
 });
 const tutorWith = (settings) => {
-  store.setSetting('ai', settings);
+  store.setSetting('ai', { ...settings, cloud_for: 'all' }); // these tests are about the site's own AI, for everyone
   return createTutor({ store, solutions, now, providerFor: scripted });
 };
 const ask = (tutor, question = 'I am stuck', extra = {}) =>
@@ -226,7 +226,7 @@ test('keys pasted on the admin page: saved in secrets.json (mode 600), not in th
 test('a local model as the backup answers while Claude has no key, then becomes the fallback once a key is added', async () => {
   delete process.env.ANTHROPIC_API_KEY;
   const tutor = tutorWith({ ...DEFAULT_SETTINGS, fallback: LOCAL });
-  assert.deepEqual(tutor.kidStatus(store.user(kid)), { available: true, remaining: 4000, local: true });
+  assert.deepEqual(tutor.kidStatus(store.user(kid)), { available: true, remaining: 4000, local: true, tier: 'basic', home: null });
   await ask(tutor);
   assert.equal(calls.at(-1).p.model, 'local-model');
   process.env.ANTHROPIC_API_KEY = 'test-key-not-real';

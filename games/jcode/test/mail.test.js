@@ -197,7 +197,7 @@ test('a failed send is retried an hour later, at most 3 times; nothing is sent w
 test('the AI note: written for kids who practiced when the parent wants it; never blocks the email', async () => {
   const asked = [];
   const tutor = {
-    siteStatus: () => ({ available: true }),
+    summaryAvailable: () => true,
     async summarize(learner, summary, locale) {
       asked.push(learner.id);
       if (learner.display_name === 'Kid2') throw Object.assign(new Error('x'), { code: 'unavailable' });

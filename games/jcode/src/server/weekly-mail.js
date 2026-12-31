@@ -181,7 +181,7 @@ export function createWeeklyMail({ store, mailer, tutor = null, now = Date.now, 
       if (learner.disabled) continue;
       const summary = weeklySummary(store, learner.id, week);
       let text = store.summary(learner.id, week.start, locale)?.text || null;
-      const aiOk = ai && parent.weekly_ai && summary.attempts > 0 && tutor && tutor.siteStatus().available && store.summaryCount(learner.id, week.start) < SUMMARIES_PER_WEEK;
+      const aiOk = ai && parent.weekly_ai && summary.attempts > 0 && tutor && tutor.summaryAvailable(learner) && store.summaryCount(learner.id, week.start) < SUMMARIES_PER_WEEK;
       if (!text && aiOk) {
         try {
           text = (await tutor.summarize(learner, summary, locale)).text;

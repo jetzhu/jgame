@@ -66,7 +66,7 @@ test('the summary counts this week: tries, solves, first tries, level changes, m
 });
 
 test('the AI paragraph: written on request, cached per week and language, counted in the budget, name never sent', async () => {
-  await parent.put('/api/admin/ai', { ...(await parent.get('/api/admin/ai')).settings, primary: MOCK });
+  await parent.put('/api/admin/ai', { ...(await parent.get('/api/admin/ai')).settings, primary: MOCK, cloud_for: 'all' });
   const before = (await parent.get('/api/admin/ai')).usage.spent_usd;
   const w = await parent.post(`/api/learners/${learnerId}/week`, { locale: 'en' });
   assert.match(w.ai.text, /Your child/);

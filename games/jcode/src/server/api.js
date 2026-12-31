@@ -75,6 +75,8 @@ export function createApi({ store, tutor = null, mailer = null, weeklyMail = nul
   const ipLimit = new RateLimit({ max: 30, windowMs: 10 * 60000, now });
   const attemptLimit = new RateLimit({ max: 120, windowMs: 60000, now });
   const tutorLimit = new RateLimit({ max: 10, windowMs: 60000, now }); // per kid: questions a minute (daily caps are separate)
+  const tutorBusy = new Set(); // kids with a question being answered: one at a time each
+  const familyAiTestLimit = new RateLimit({ max: 10, windowMs: 10 * 60000, now }); // per parent: AI connection tests
   const programLimit = new RateLimit({ max: 60, windowMs: 60000, now }); // per kid: saves a minute (the page saves as they pause)
   const summaryLimit = new RateLimit({ max: 3, windowMs: 60000, now }); // per parent: AI summaries a minute
   const weekParam = (req) => {
@@ -163,6 +165,23 @@ export function createApi({ store, tutor = null, mailer = null, weeklyMail = nul
   };
   const requireTutor = () => tutor || fail(503, 'tutor_unavailable');
   const requireMailer = () => mailer || fail(503, 'mail_unavailable');
+  /** A kid's Coach question from the page, checked and size-limited. */
+  const tutorQuestion = (l, b) => {
+    const c = store.content.challenges[b.challenge_id];
+    if (!c) fail(400, 'unknown_challenge');
+    const question = str(b.question, 300);
+    if (!question) fail(400, 'question_required');
+    return {
+      challenge_id: c.id,
+      question,
+      code: typeof b.code === 'string' ? b.code.slice(0, 8000) : '',
+      choice: typeof b.choice === 'string' ? b.choice.slice(0, 200) : null,
+      result: b.result && typeof b.result === 'object' ? cleanResult(b.result) : null,
+      tags: Array.isArray(b.tags) ? b.tags.filter((x) => typeof x === 'string' && store.content.misconceptions[x]).slice(0, 5) : [],
+      hints_seen: int(b.hints_seen, 0, 10, 0),
+      locale: LOCALES.includes(b.locale) ? b.locale : l.locale || 'en',
+    };
+  };
   // the site's address for links in emails: as set on the admin page, else as this request reached us
   const siteUrl = (req) =>
     mailer?.settings().site_url || `${secure(req) ? 'https' : 'http'}://${req.headers['x-forwarded-host'] || req.headers.host}${base.replace(/\/$/, '')}/`;
@@ -562,7 +581,7 @@ export function createApi({ store, tutor = null, mailer = null, weeklyMail = nul
       return {
         summary: weeklySummary(store, l.id, week),
         ai: ai && ai.text ? { text: ai.text, model: ai.model, local: !!ai.local, created_at: ai.created_at } : null,
-        ai_available: !!tutor && tutor.siteStatus().available,
+        ai_available: !!tutor && tutor.summaryAvailable(l),
         ai_left: Math.max(0, SUMMARIES_PER_WEEK - store.summaryCount(l.id, week.start)),
       };
     },
@@ -737,6 +756,22 @@ export function createApi({ store, tutor = null, mailer = null, weeklyMail = nul
       return { settings: t.publicSettings(), usage: t.usage() };
     },
 
+    // a family's monthly allowance on the site's paid AI ("Site plan"): {plan_monthly: null | n | -1 (no limit)}
+    'PUT /api/admin/families/:id/plan': async (req, res, [id]) => {
+      requireAdmin(who(req).user);
+      requireSudo(req);
+      const t = requireTutor();
+      if (!store.family(Number(id))) fail(404, 'not_found');
+      const b = await readJson(req);
+      try {
+        t.setPlan(Number(id), b.plan_monthly);
+      } catch (e) {
+        if (e.code === 'bad_plan') fail(400, 'bad_plan');
+        throw e;
+      }
+      return { usage: t.usage() };
+    },
+
     'POST /api/admin/ai/test': async (req) => {
       requireAdmin(who(req).user);
       requireSudo(req);
@@ -856,24 +891,64 @@ export function createApi({ store, tutor = null, mailer = null, weeklyMail = nul
     'POST /api/tutor': async (req) => {
       const l = requireLearner(who(req).user);
       const t = requireTutor();
+      if (tutorBusy.has(l.id) || !tutorLimit.take(`tutor:${l.id}`)) fail(429, 'slow_down');
+      const q = tutorQuestion(l, await readJson(req));
+      tutorBusy.add(l.id);
+      try {
+        return await t.ask(l, q);
+      } finally {
+        tutorBusy.delete(l.id);
+      }
+    },
+
+    // ---- Coach on the family's home AI: the request for the kid's browser to send it, then the reply to check
+    'POST /api/tutor/home': async (req) => {
+      const l = requireLearner(who(req).user);
+      const t = requireTutor();
       if (!tutorLimit.take(`tutor:${l.id}`)) fail(429, 'slow_down');
+      const r = t.prepareHome(l, tutorQuestion(l, await readJson(req)));
+      return r || fail(409, 'no_home');
+    },
+
+    'POST /api/tutor/home/reply': async (req) => {
+      const l = requireLearner(who(req).user);
+      const t = requireTutor();
       const b = await readJson(req);
-      const c = store.content.challenges[b.challenge_id];
-      if (!c) fail(400, 'unknown_challenge');
-      const question = str(b.question, 300);
-      if (!question) fail(400, 'question_required');
-      const result = b.result && typeof b.result === 'object' ? cleanResult(b.result) : null;
-      const r = await t.ask(l, {
-        challenge_id: c.id,
-        question,
-        code: typeof b.code === 'string' ? b.code.slice(0, 8000) : '',
-        choice: typeof b.choice === 'string' ? b.choice.slice(0, 200) : null,
-        result,
-        tags: Array.isArray(b.tags) ? b.tags.filter((x) => typeof x === 'string' && store.content.misconceptions[x]).slice(0, 5) : [],
-        hints_seen: int(b.hints_seen, 0, 10, 0),
-        locale: LOCALES.includes(b.locale) ? b.locale : l.locale || 'en',
-      });
-      return r;
+      const r = t.finishHome(l, typeof b.token === 'string' ? b.token : '', b);
+      return r || fail(409, 'expired');
+    },
+
+    // ---- where a family's Coach answers come from (any parent of the family; saving and testing a key after
+    // "confirm it's you"). Keys are kept on the server: the page only learns whether one is saved and its last 4.
+    'GET /api/family/ai': (req) => {
+      const u = requireParent(who(req).user);
+      return requireTutor().familyView(u.family_id);
+    },
+
+    'PUT /api/family/ai': async (req) => {
+      const u = requireParent(who(req).user);
+      requireSudo(req);
+      const t = requireTutor();
+      try {
+        return t.saveFamily(u.family_id, await readJson(req));
+      } catch (e) {
+        if (String(e.message).startsWith('bad_provider')) fail(400, 'bad_provider', { field: e.message.split(': ')[1] });
+        throw e;
+      }
+    },
+
+    'POST /api/family/ai/test': async (req) => {
+      const u = requireParent(who(req).user);
+      requireSudo(req);
+      const t = requireTutor();
+      if (!familyAiTestLimit.take(`fait:${u.id}`)) fail(429, 'slow_down');
+      const b = await readJson(req);
+      try {
+        return await t.testFamily(u.family_id, b.provider);
+      } catch (e) {
+        if (String(e.message).startsWith('bad_provider')) fail(400, 'bad_provider', { field: e.message.split(': ')[1] });
+        throw e;
+      }
     },
 
     // ---- learners

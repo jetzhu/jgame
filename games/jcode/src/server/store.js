@@ -164,6 +164,19 @@ const MIGRATIONS = [
      created_at INTEGER NOT NULL,
      updated_at INTEGER NOT NULL);
    CREATE INDEX programs_by_learner ON programs (learner_id, updated_at);`,
+  // 9: where each family's Coach answers come from. family_ai.settings (JSON): {mode: 'basic'|'own'|'home', own:
+  // provider (its key in secrets.json, f_…), own_cap_usd, home: {base_url, model}}; plan_monthly: questions a month
+  // on the site's paid AI that the site admin gives this family (null none, -1 no limit). tier on each AI call says
+  // whose AI answered: 'own' (the family's key), 'home' (the family's own computer), 'plan' (the site's paid AI),
+  // 'basic' (the site's local AI); older rows have none. wait_ms: time spent waiting for the Basic tutor.
+  `CREATE TABLE family_ai (
+     family_id INTEGER PRIMARY KEY REFERENCES families(id) ON DELETE CASCADE,
+     settings TEXT NOT NULL DEFAULT '{}',
+     plan_monthly INTEGER,
+     updated_at INTEGER NOT NULL);
+   ALTER TABLE tutor_messages ADD COLUMN tier TEXT;
+   ALTER TABLE tutor_messages ADD COLUMN wait_ms INTEGER;
+   ALTER TABLE summaries ADD COLUMN tier TEXT;`,
 ];
 
 const json = (s, fallback) => {
@@ -500,7 +513,7 @@ export class Store {
   addTutorMessage(m) {
     const r = this.q(
       `INSERT INTO tutor_messages (learner_id, challenge_id, role, content, source, provider, model, local, input_tokens, output_tokens,
-         cache_read, cache_write, cost_usd, latency_ms, guard, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+         cache_read, cache_write, cost_usd, latency_ms, guard, created_at, tier, wait_ms) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     ).run(
       m.learner_id,
       m.challenge_id,
@@ -518,6 +531,8 @@ export class Store {
       m.latency_ms ?? null,
       m.guard ? JSON.stringify(m.guard) : null,
       m.created_at ?? this.now(),
+      m.tier ?? null,
+      m.wait_ms ?? null,
     );
     return Number(r.lastInsertRowid);
   }
@@ -558,25 +573,121 @@ export class Store {
   /** This kid's recent conversation about one challenge, oldest first. */
   tutorThread(learnerId, challengeId, since, limit = 20) {
     return this.q(
-      'SELECT id, role, content, source, created_at FROM tutor_messages WHERE learner_id = ? AND challenge_id = ? AND created_at >= ? ORDER BY created_at DESC, id DESC LIMIT ?',
+      'SELECT id, role, content, source, tier, created_at FROM tutor_messages WHERE learner_id = ? AND challenge_id = ? AND created_at >= ? ORDER BY created_at DESC, id DESC LIMIT ?',
     )
       .all(learnerId, challengeId, since, limit)
       .reverse();
   }
 
-  /** Coach replies written by a model since `since`, split by cloud and local (for the daily limits). */
+  /**
+   * Coach replies written by a model since `since`, for the daily limits: on the site's cloud AI, the site's local AI,
+   * the family's own key and the family's home AI (the last two cost the site nothing).
+   */
   tutorCount(learnerId, since) {
     const r = this.q(
-      "SELECT COALESCE(SUM(local = 0), 0) AS cloud, COALESCE(SUM(local = 1), 0) AS local FROM tutor_messages WHERE learner_id = ? AND role = 'coach' AND source = 'ai' AND created_at >= ?",
+      `SELECT COALESCE(SUM(local = 0 AND COALESCE(tier, '') NOT IN ('own', 'home')), 0) AS cloud,
+              COALESCE(SUM(local = 1 AND COALESCE(tier, '') NOT IN ('own', 'home')), 0) AS local,
+              COALESCE(SUM(tier = 'own'), 0) AS own, COALESCE(SUM(tier = 'home'), 0) AS home
+       FROM tutor_messages WHERE learner_id = ? AND role = 'coach' AND source = 'ai' AND created_at >= ?`,
     ).get(learnerId, since);
-    return { cloud: Number(r.cloud), local: Number(r.local) };
+    return { cloud: Number(r.cloud), local: Number(r.local), own: Number(r.own), home: Number(r.home) };
   }
 
-  /** Estimated $ spent on AI calls (Coach and weekly summaries) since `since`. */
+  /** Estimated $ the site spent on AI calls (Coach and weekly summaries) since `since`: not families' own keys. */
   aiCost(since) {
-    const coach = this.q('SELECT COALESCE(SUM(cost_usd), 0) AS c FROM tutor_messages WHERE created_at >= ?').get(since).c;
-    const summaries = this.q('SELECT COALESCE(SUM(cost_usd), 0) AS c FROM summaries WHERE created_at >= ?').get(since).c;
+    const coach = this.q("SELECT COALESCE(SUM(cost_usd), 0) AS c FROM tutor_messages WHERE created_at >= ? AND COALESCE(tier, '') NOT IN ('own', 'home')").get(since).c;
+    const summaries = this.q("SELECT COALESCE(SUM(cost_usd), 0) AS c FROM summaries WHERE created_at >= ? AND COALESCE(tier, '') NOT IN ('own', 'home')").get(since).c;
     return Number(coach) + Number(summaries);
+  }
+
+  /** Estimated $ a family spent on its own AI key since `since` (Coach and weekly summaries). */
+  familyOwnCost(familyId, since) {
+    const coach = this.q(
+      "SELECT COALESCE(SUM(t.cost_usd), 0) AS c FROM tutor_messages t JOIN users u ON u.id = t.learner_id WHERE u.family_id = ? AND t.tier = 'own' AND t.created_at >= ?",
+    ).get(familyId, since).c;
+    const summaries = this.q(
+      "SELECT COALESCE(SUM(s.cost_usd), 0) AS c FROM summaries s JOIN users u ON u.id = s.learner_id WHERE u.family_id = ? AND s.tier = 'own' AND s.created_at >= ?",
+    ).get(familyId, since).c;
+    return Number(coach) + Number(summaries);
+  }
+
+  /** Coach answers from the site's paid AI on a family's plan since `since`. */
+  familyPlanCount(familyId, since) {
+    return Number(
+      this.q("SELECT COUNT(*) AS n FROM tutor_messages t JOIN users u ON u.id = t.learner_id WHERE u.family_id = ? AND t.role = 'coach' AND t.source = 'ai' AND t.tier = 'plan' AND t.created_at >= ?").get(
+        familyId,
+        since,
+      ).n,
+    );
+  }
+
+  /** Basic-tutor answers per family since `since` (for the fair queue: the family that has used the least goes first). */
+  familyBasicCount(familyId, since) {
+    return Number(
+      this.q("SELECT COUNT(*) AS n FROM tutor_messages t JOIN users u ON u.id = t.learner_id WHERE u.family_id = ? AND t.role = 'coach' AND t.source = 'ai' AND t.tier = 'basic' AND t.created_at >= ?").get(
+        familyId,
+        since,
+      ).n,
+    );
+  }
+
+  /** A family's AI settings: {settings, plan_monthly} (defaults when none saved). */
+  familyAi(familyId) {
+    const r = this.q('SELECT settings, plan_monthly FROM family_ai WHERE family_id = ?').get(familyId);
+    return { settings: r ? json(r.settings, {}) : {}, plan_monthly: r?.plan_monthly ?? null };
+  }
+
+  setFamilyAiSettings(familyId, settings) {
+    this.q(
+      `INSERT INTO family_ai (family_id, settings, updated_at) VALUES (?, ?, ?)
+       ON CONFLICT (family_id) DO UPDATE SET settings = excluded.settings, updated_at = excluded.updated_at`,
+    ).run(familyId, JSON.stringify(settings), this.now());
+  }
+
+  setFamilyPlan(familyId, planMonthly) {
+    this.q(
+      `INSERT INTO family_ai (family_id, plan_monthly, updated_at) VALUES (?, ?, ?)
+       ON CONFLICT (family_id) DO UPDATE SET plan_monthly = excluded.plan_monthly, updated_at = excluded.updated_at`,
+    ).run(familyId, planMonthly, this.now());
+  }
+
+  /** Every saved family AI key id (to forget the ones no longer used). */
+  familyKeyRefs() {
+    return this.q('SELECT settings FROM family_ai')
+      .all()
+      .map((r) => json(r.settings, {})?.own?.key_ref)
+      .filter(Boolean);
+  }
+
+  /** For the site admin: each family's AI use since `since`, by whose AI answered. */
+  familyAiUsage(since) {
+    const rows = this.q(
+      `SELECT f.id AS family_id, f.name,
+              COALESCE(SUM(t.role = 'coach' AND t.source = 'ai' AND t.tier = 'own'), 0) AS own,
+              COALESCE(SUM(t.role = 'coach' AND t.source = 'ai' AND t.tier = 'home'), 0) AS home,
+              COALESCE(SUM(t.role = 'coach' AND t.source = 'ai' AND t.tier = 'plan'), 0) AS plan,
+              COALESCE(SUM(t.role = 'coach' AND t.source = 'ai' AND (t.tier = 'basic' OR (t.tier IS NULL AND t.local = 1))), 0) AS basic,
+              COALESCE(SUM(t.role = 'coach' AND t.source = 'ai' AND t.tier IS NULL AND t.local = 0), 0) AS site_cloud,
+              COALESCE(SUM(t.role = 'coach' AND t.source = 'hint' AND t.guard LIKE '%"reason":"busy"%'), 0) AS busy,
+              COALESCE(SUM(CASE WHEN COALESCE(t.tier, '') NOT IN ('own', 'home') THEN t.cost_usd ELSE 0 END), 0) AS site_cost_usd,
+              COALESCE(SUM(CASE WHEN t.tier = 'own' THEN t.cost_usd ELSE 0 END), 0) AS own_cost_usd,
+              CAST(AVG(CASE WHEN t.tier = 'basic' THEN t.wait_ms END) AS INTEGER) AS avg_wait_ms
+       FROM families f
+       LEFT JOIN users u ON u.family_id = f.id AND u.role = 'learner'
+       LEFT JOIN tutor_messages t ON t.learner_id = u.id AND t.created_at >= ?
+       GROUP BY f.id ORDER BY f.id`,
+    ).all(since);
+    return rows.map((r) => ({ ...r, ...this.familyAi(r.family_id) }));
+  }
+
+  /** Coach answers that fell back to a hint because the Basic tutor was busy, per family, since `since`. */
+  familyBusyCount(familyId, since) {
+    return Number(
+      this.q(
+        `SELECT COUNT(*) AS n FROM tutor_messages t JOIN users u ON u.id = t.learner_id
+         WHERE u.family_id = ? AND t.role = 'coach' AND t.source = 'hint' AND t.guard LIKE '%"reason":"busy"%' AND t.created_at >= ?`,
+      ).get(familyId, since).n,
+    );
   }
 
   // ------------------------------------------------------------------------------------------ weekly summaries
@@ -593,9 +704,9 @@ export class Store {
 
   addSummary(m) {
     this.q(
-      `INSERT INTO summaries (learner_id, week_start, locale, text, provider, model, local, input_tokens, output_tokens, cost_usd, latency_ms, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-    ).run(m.learner_id, m.week_start, m.locale, m.text, m.provider ?? null, m.model ?? null, m.local ? 1 : 0, m.input_tokens ?? null, m.output_tokens ?? null, m.cost_usd ?? 0, m.latency_ms ?? null, this.now());
+      `INSERT INTO summaries (learner_id, week_start, locale, text, provider, model, local, input_tokens, output_tokens, cost_usd, latency_ms, created_at, tier)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    ).run(m.learner_id, m.week_start, m.locale, m.text, m.provider ?? null, m.model ?? null, m.local ? 1 : 0, m.input_tokens ?? null, m.output_tokens ?? null, m.cost_usd ?? 0, m.latency_ms ?? null, this.now(), m.tier ?? null);
   }
 
   /** For the admin page: totals by model since `since`, and the latest calls. */
@@ -608,7 +719,7 @@ export class Store {
        GROUP BY provider, model, local ORDER BY cost_usd DESC`,
     ).all(since, since);
     const recent = this.q(
-      `SELECT t.created_at, t.source, t.provider, t.model, t.local, t.input_tokens, t.output_tokens, t.cost_usd, t.latency_ms, t.guard, u.display_name AS learner
+      `SELECT t.created_at, t.source, t.provider, t.model, t.local, t.tier, t.wait_ms, t.input_tokens, t.output_tokens, t.cost_usd, t.latency_ms, t.guard, u.display_name AS learner
        FROM tutor_messages t JOIN users u ON u.id = t.learner_id WHERE t.role = 'coach' ORDER BY t.created_at DESC, t.id DESC LIMIT ?`,
     )
       .all(limit)
@@ -618,7 +729,7 @@ export class Store {
 
   /** A parent's view of a child's Coach conversations, newest first. */
   tutorTranscript(learnerId, limit = 60) {
-    return this.q('SELECT challenge_id, role, content, source, model, created_at FROM tutor_messages WHERE learner_id = ? ORDER BY created_at DESC, id DESC LIMIT ?').all(
+    return this.q('SELECT challenge_id, role, content, source, model, tier, created_at FROM tutor_messages WHERE learner_id = ? ORDER BY created_at DESC, id DESC LIMIT ?').all(
       learnerId,
       limit,
     );
