@@ -76,6 +76,62 @@ test('run: runaway output is capped and flagged', () => {
   assert.ok(r.out.length <= 100000);
 });
 
+const skips = (r) => r.streams.filter(([s]) => s === 'skip').map(([, t]) => t);
+
+test('run: a capped run keeps the start and the end, with how much was skipped in between', () => {
+  const r = H.run('for i in range(100000):\n    print(i)\nprint("the end")', { maxOutput: 10000 });
+  assert.equal(r.truncated, true);
+  assert.ok(r.out.length <= 10000, `kept ${r.out.length}`);
+  assert.match(r.out, /^0\n1\n2\n/, 'the start');
+  assert.match(r.out, /99999\nthe end\n$/, 'the end');
+  const [pending, count] = skips(r);
+  assert.equal(pending, 'pending');
+  const [lines, chars] = count.split(',').map(Number);
+  // what was skipped plus what was kept is everything printed, and the kept end starts on a fresh line
+  const all = Array.from({ length: 100000 }, (_, i) => `${i}\n`).join('') + 'the end\n';
+  assert.equal(r.out.length + chars, all.length);
+  const kept = r.streams.slice(r.streams.findIndex(([s, t]) => s === 'skip' && t !== 'pending') + 1).map(([, t]) => t).join('');
+  assert.match(kept, /^\d+\n/);
+  assert.equal(Number(kept.split('\n')[0]) + kept.split('\n').length - 3, 99999, 'the kept end starts with a whole line');
+  const headLines = r.out.slice(0, r.out.length - kept.length).split('\n').length - 1;
+  assert.equal(headLines + lines + kept.split('\n').length - 1, 100001, 'every line is either shown or counted');
+  assert.ok(lines > 90000);
+});
+
+test('run: output under the cap has no skip markers, and a bigger size keeps more', () => {
+  const small = H.run('for i in range(3000):\n    print("x" * 50)');
+  assert.equal(small.truncated, true, '153,000 characters is over the normal 100,000');
+  const big = H.run('for i in range(3000):\n    print("x" * 50)', { maxOutput: 500000 });
+  assert.equal(big.truncated, false);
+  assert.equal(big.out.length, 153000);
+  assert.deepEqual(skips(big), []);
+});
+
+test('run: an error at the end of a flood is kept, after the skipped part', () => {
+  const r = H.run('import sys\nfor i in range(50000):\n    print(i)\nprint("last words", file=sys.stderr)\nprint(1 + "a")', { maxOutput: 5000 });
+  assert.equal(r.error.type, 'TypeError');
+  assert.deepEqual(r.streams.at(-2), ['stderr', 'last words']);
+  assert.match(r.out, /49999\n/);
+});
+
+test('run: input() during skipping shows the held-back end and the question', () => {
+  const r = H.run('for i in range(20000):\n    print(i)\nname = input("Name? ")\nprint("Hi", name)', { inputs: ['Mia'], maxOutput: 5000 });
+  assert.equal(r.ok, true);
+  const shownBeforeAnswer = r.out.slice(0, r.out.indexOf('Hi Mia'));
+  assert.match(shownBeforeAnswer, /19999\nName\? $/);
+  assert.match(r.out, /Hi Mia\n$/);
+});
+
+test('run: the output size is clamped, and a bad value means the default', () => {
+  const tiny = H.run('print("y" * 5000)', { maxOutput: 10 });
+  assert.equal(tiny.truncated, true);
+  assert.ok(tiny.out.length >= 900 && tiny.out.length <= 1000, `kept ${tiny.out.length}`);
+  const bad = H.run('print("y" * 150000)', { maxOutput: 'lots' });
+  assert.ok(bad.out.length <= 100000 && bad.out.length > 99000);
+  const huge = H.run('print("y" * 2100000)', { maxOutput: 1e12 });
+  assert.ok(huge.out.length <= 2000000 && huge.out.length > 1990000);
+});
+
 test('run: deep recursion is a RecursionError, not a crash', () => {
   const r = H.run('def f(n):\n    return f(n + 1)\nf(0)');
   assert.equal(r.error.type, 'RecursionError');

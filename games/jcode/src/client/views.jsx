@@ -5,6 +5,7 @@ import { runner, useConsole, usePyStatus, TIME_LIMIT_S } from './py.js';
 import { CodeEditor } from './editor.jsx';
 import { Split, LayoutTools, useLayout } from './split.jsx';
 import { Console, ErrorPanel } from './console.jsx';
+import { outputSize, formatChars } from './outsize.js';
 import { useSession, isLearner } from './session.js';
 import { useContent } from './content.js';
 import { usePrograms, startCode, MAX_PROGRAMS } from './programs.js';
@@ -28,13 +29,14 @@ export function usePersistentCode(key, initial) {
 export async function runProgram(code, con, setError, showTypes, files = null) {
   con.clear();
   setError(null);
-  const res = await runner.run(code, { showTypes, files });
+  const size = outputSize();
+  const res = await runner.run(code, { showTypes, files, maxOutput: size.chars });
   con.resetPrompt();
   if (res.error) setError(res.error);
   if (res.reason === 'timeout') con.note(t('run.timeout', { seconds: TIME_LIMIT_S }), 'warn');
   else if (res.reason === 'stopped') con.note(t('run.stopped'), 'warn');
   else if (res.ok) con.note(t('run.finished'), 'ok');
-  if (res.truncated) con.note(t('run.truncated'), 'warn');
+  if (res.truncated) con.note(t('run.truncated', { size: formatChars(size.chars) }), 'warn', { more: size.id });
   return res;
 }
 

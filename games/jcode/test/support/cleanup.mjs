@@ -16,7 +16,8 @@ import { fileURLToPath } from 'node:url';
 
 const PREFIX = 'jcode-';
 const OWNER = '.jcode-owner';
-const LEGACY_AGE_MS = 6 * 3600 * 1000; // folders from before owner files: stale once this old
+const LEGACY_AGE_MS = 10 * 60 * 1000; // a folder with no owner file and no Chrome using it (a profile a Chrome helper
+// recreated after it was deleted, or one from before owner files) is stale once this old
 
 const dirs = new Set();
 const procs = new Set();
@@ -112,6 +113,26 @@ function chromeProfiles(tmp) {
     const m = cmd.match(re);
     return m ? [{ pid, dir: m[1] }] : [];
   });
+}
+
+/**
+ * Remove a headless Chrome profile once every Chrome process using it has gone. The browser process exits before its
+ * helpers (the network service writes HSTS and connection state on the way out), and a helper still running
+ * recreates the folder after it is deleted. Helpers still there after `ms` are killed.
+ */
+export async function removeProfile(dir, ms = 5000) {
+  const tmp = path.dirname(dir);
+  const users = () => chromeProfiles(tmp).filter((c) => c.dir === dir).map((c) => c.pid);
+  const end = Date.now() + ms;
+  while (users().length && Date.now() < end) await new Promise((r) => setTimeout(r, 50));
+  const left = users();
+  for (const pid of left) {
+    try {
+      process.kill(pid, 'SIGKILL');
+    } catch {}
+  }
+  if (left.length) waitGone(left);
+  removeDir(dir);
 }
 
 /** Remove jcode temp folders left by runs that were killed. Folders of runs still going are kept. */

@@ -103,9 +103,12 @@ export class PyRunner {
     if (this.job) this.job.timer = null;
   }
 
-  /** Run a whole program. Resolves {ok, error, interrupted, truncated, reason?: 'timeout'|'stopped'}. */
-  run(code, { showTypes = false, files = null } = {}) {
-    return this.submit({ type: 'run', code, showTypes, files });
+  /**
+   * Run a whole program. Resolves {ok, error, interrupted, truncated, reason?: 'timeout'|'stopped'}.
+   * maxOutput: characters of output kept (the start and the end; the worker clamps it). Omitted: the default.
+   */
+  run(code, { showTypes = false, files = null, maxOutput = null } = {}) {
+    return this.submit({ type: 'run', code, showTypes, files, maxOutput });
   }
 
   /** Run challenge tests. Resolves {compile_error, results, passed, total, timed_out, reason?}. */

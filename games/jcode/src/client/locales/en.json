@@ -25,7 +25,7 @@
   "run.finished": "Program finished.",
   "run.stopped": "Stopped.",
   "run.timeout": "Time's up! Your program ran for more than {seconds} seconds. Is there a loop that never ends?",
-  "run.truncated": "There was so much output that some of it was cut off.",
+  "run.truncated": "This program printed more than {size} characters, so some of the middle was skipped. You can see the start and the end.",
   "error.title": "Python says:",
   "error.line": "line {line}",
   "test.visible": "Test {n}",
@@ -667,5 +667,17 @@
   "layout.focusOn": "Focus",
   "layout.focusOff": "Exit focus",
   "layout.focusOnTip": "Use the whole window for the code and its output",
-  "layout.focusOffTip": "Show the rest of the page again (Esc)"
+  "layout.focusOffTip": "Show the rest of the page again (Esc)",
+  "run.keepMore": "Keep more output",
+  "run.keepMoreTip": "Keep up to {size} characters from now on",
+  "run.sizeChanged": "Output size is now “{name}”. Press Run again to see more.",
+  "run.skipping": "… skipping some output. The end will show when the program finishes …",
+  "run.skippedLines": "… {n} lines skipped …",
+  "run.skippedLine": "… 1 line skipped …",
+  "run.skippedChars": "… {n} characters skipped …",
+  "console.size": "Output size",
+  "console.sizeTip": "How much output one run keeps. If a program prints more, you see the start and the end. Bigger sizes can make the page slower.",
+  "console.size.normal": "Normal",
+  "console.size.more": "More",
+  "console.size.most": "Most"
 }

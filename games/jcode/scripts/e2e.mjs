@@ -7,7 +7,7 @@ import { spawn, execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { tempDir, removeDir, trackChild, sweepStale } from '../test/support/cleanup.mjs';
+import { tempDir, removeDir, removeProfile, trackChild, sweepStale } from '../test/support/cleanup.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const CHROME = process.env.CHROME || 'google-chrome';
@@ -88,7 +88,7 @@ async function startChrome() {
       const exited = new Promise((r) => proc.once('exit', r));
       proc.kill();
       await exited;
-      removeDir(profile);
+      await removeProfile(profile);
     },
   };
 }
@@ -260,6 +260,48 @@ await step('playground: Stop', async () => {
   await waitFor('document.querySelector(".console").innerText.includes("Stopped")', 3000);
 });
 
+await step('playground: a flood of output keeps the start and the end; "Keep more output"; the size is remembered', async () => {
+  // all of the output, including blocks off screen (which innerText leaves out: the page skips drawing them)
+  const allOut = () => js('[...document.querySelector(".console").childNodes].map((n) => n.textContent + (n.classList?.contains("note") ? "\\n" : "")).join("")');
+  const setSize = (id) => js(`(() => { const s = document.querySelector(".out-size select"); s.value = ${JSON.stringify(id)}; s.dispatchEvent(new Event("change", { bubbles: true })); })()`);
+  await go('#/play', setPlay('for i in range(30000):\n    print("line", i)\nprint("the end")') + '; localStorage.removeItem("jcode.outputSize")');
+  await pyReady();
+  expect((await js('document.querySelector(".out-size select")?.value')) === 'normal', 'normal size by default');
+  await click('Run');
+  await waitFor('document.querySelector(".console").innerText.includes("Program finished")', 15000, 'finished');
+  let out = await allOut();
+  const at = (s) => out.indexOf(s);
+  expect(at('line 0\n') === 0 && at('lines skipped') > 0 && at('line 29999\nthe end') > at('lines skipped'), `start, skipped, end: ${out.slice(0, 80)} … ${out.slice(-300)}`);
+  expect(out.includes('more than 100,000 characters'), 'the cut-off note says the size');
+  await shot('output-skipped');
+  await click('Keep more output');
+  await waitFor('document.querySelector(".console").innerText.includes("Output size is now")', 3000, 'size changed note');
+  expect((await js('document.querySelector(".out-size select").value')) === 'more', 'picker shows More');
+  await click('Run');
+  await waitFor('document.querySelector(".console").innerText.includes("Program finished")', 15000, 'finished at More');
+  out = await allOut();
+  expect(!out.includes('skipped') && out.includes('line 15000\n') && out.includes('the end'), `everything kept at More: ${out.slice(-200)}`);
+  await go('#/play');
+  await pyReady();
+  expect((await js('document.querySelector(".out-size select").value')) === 'more', 'remembered after a reload');
+  // the largest size with an endless flood: the time limit still stops it, the end is shown and the page keeps up
+  await go('#/play', setPlay('i = 0\nwhile True:\n    print("spam", i)\n    i += 1'));
+  await pyReady();
+  await setSize('most');
+  const t0 = Date.now();
+  await click('Run');
+  await waitFor('document.querySelector(".console").innerText.includes("Time")', 20000, 'time limit note at Most');
+  const took = Date.now() - t0;
+  out = await allOut();
+  expect(/lines skipped[\s\S]*spam \d+\n/.test(out), `end shown after the skip: ${out.slice(-200)}`);
+  expect(took < 12000, `stopped and shown in ${took} ms`);
+  const t1 = Date.now();
+  await js('1 + 1');
+  expect(Date.now() - t1 < 1000, 'the page answers');
+  await setSize('normal');
+  expect((await js('localStorage.getItem("jcode.outputSize")')) === null, 'back to normal clears the setting');
+});
+
 await step('playground: an error highlights its line', async () => {
   await go('#/play', setPlay('a = "3"\nb = 4\nprint(a + b)'));
   await pyReady();
@@ -416,7 +458,8 @@ await step('playground layout: full width, drag the divider (mouse, finger, keys
     await js('document.querySelector(".layout-tools .focus-toggle").click()');
     await waitFor('document.body.classList.contains("focus-mode")', 2000);
     expect(await js('getComputedStyle(document.querySelector("#app > .top")).display === "none" && getComputedStyle(document.querySelector(".play-page > .page-title")).display === "none"'), 'the header and title are hidden');
-    expect(await js('document.querySelector(".cm-editor").getBoundingClientRect().height > 700'), 'the code fills the window');
+    // the panes are resized a frame after the header goes away
+    await waitFor('document.querySelector(".cm-editor").getBoundingClientRect().height > 700', 2000, 'the code fills the window');
     expect(await runOnScreen(), 'Run is on screen in focus view');
     await shot('play-focus');
     await js('document.querySelector(".cm-content").focus()'); // Esc works while typing in the code too

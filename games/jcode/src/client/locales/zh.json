@@ -25,7 +25,7 @@
   "run.finished": "程序运行结束。",
   "run.stopped": "已停止。",
   "run.timeout": "时间到！你的程序运行超过了 {seconds} 秒。是不是有一个永远不会结束的循环？",
-  "run.truncated": "输出太多了，有一部分被截掉了。",
+  "run.truncated": "这个程序输出了超过 {size} 个字符，所以中间的一部分被跳过了。你可以看到开头和结尾。",
   "error.title": "Python 说：",
   "error.line": "第 {line} 行",
   "test.visible": "测试 {n}",
@@ -667,5 +667,17 @@
   "layout.focusOn": "专注",
   "layout.focusOff": "退出专注",
   "layout.focusOnTip": "整个窗口只显示代码和输出",
-  "layout.focusOffTip": "重新显示页面的其他部分（Esc）"
+  "layout.focusOffTip": "重新显示页面的其他部分（Esc）",
+  "run.keepMore": "保留更多输出",
+  "run.keepMoreTip": "从现在起最多保留 {size} 个字符",
+  "run.sizeChanged": "输出大小现在是“{name}”。再按一次运行就能看到更多。",
+  "run.skipping": "…… 正在跳过一些输出，程序结束时会显示结尾 ……",
+  "run.skippedLines": "…… 跳过了 {n} 行 ……",
+  "run.skippedLine": "…… 跳过了 1 行 ……",
+  "run.skippedChars": "…… 跳过了 {n} 个字符 ……",
+  "console.size": "输出大小",
+  "console.sizeTip": "一次运行最多保留多少输出。如果程序输出得更多，会显示开头和结尾。越大，页面可能越慢。",
+  "console.size.normal": "普通",
+  "console.size.more": "更多",
+  "console.size.most": "最多"
 }

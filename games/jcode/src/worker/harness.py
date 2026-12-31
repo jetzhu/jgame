@@ -17,6 +17,7 @@ Conventions:
 
 import ast
 import builtins
+import collections
 import contextlib
 import copy
 import importlib
@@ -29,7 +30,9 @@ import sys
 import traceback
 
 USER_FILE = "<your code>"
-MAX_OUTPUT = 100_000  # characters per run or test; beyond this, output is dropped and flagged
+MAX_OUTPUT = 100_000  # characters per test (and the default per run); beyond this, output is dropped and flagged
+RUN_OUTPUT_MIN = 1_000
+RUN_OUTPUT_MAX = 2_000_000  # the largest a learner may choose: more can make a tablet's page slow
 MAX_REPR = 300
 RECURSION_LIMIT = 400
 
@@ -109,6 +112,128 @@ class _Sink(io.TextIOBase):
         return len(s)
 
 
+class _HeadTail:
+    """Run-mode output with a cap that keeps the start and the end.
+
+    The first part of the output streams live. Past that, output is held back and only the last `tail` characters
+    are kept; when the program asks for input or ends, the held-back part is sent after a marker saying how much was
+    skipped. The end is usually what matters (the final answer, or the error), so it is never the part that is lost.
+
+    Markers go out as `write("skip", text)`: "pending" when skipping starts (the page says the end is still to come),
+    then "<lines>,<chars>" just before the kept end.
+    """
+
+    def __init__(self, forward, limit):
+        self._forward = forward
+        self._tail_size = max(200, limit // 5)
+        self._head_left = limit - self._tail_size
+        self._held = collections.deque()  # [stream, text] pieces, oldest first
+        self._held_len = 0
+        self._dropped_chars = 0
+        self._dropped_lines = 0
+        self._dropped_last = "\n"  # the last character skipped, to start the kept end on a fresh line
+        self._pending_sent = False
+        self.truncated = False
+
+    def write(self, stream, s):
+        if not s:
+            return
+        if self._head_left > 0:
+            part = s[: self._head_left]
+            self._head_left -= len(part)
+            self._forward(stream, part)
+            s = s[len(part) :]
+            if not s:
+                return
+        self._held.append([stream, s])
+        self._held_len += len(s)
+        over = self._held_len - self._tail_size
+        while over > 0:
+            first = self._held[0]
+            text = first[1]
+            if len(text) <= over:
+                self._held.popleft()
+                cut = text
+            else:
+                cut = text[:over]
+                first[1] = text[over:]
+            self._held_len -= len(cut)
+            over -= len(cut)
+            self._skip(cut)
+
+    def _skip(self, cut):
+        if not cut:
+            return
+        self._dropped_chars += len(cut)
+        self._dropped_lines += cut.count("\n")
+        self._dropped_last = cut[-1]
+        self.truncated = True
+        if not self._pending_sent:
+            self._pending_sent = True
+            self._forward("skip", "pending")
+
+    def _to_next_line(self, within=2000):
+        """The kept end starts mid-line: skip to the start of the next line, unless that line is very long."""
+        scanned = 0
+        for i, (_stream, text) in enumerate(self._held):
+            nl = text.find("\n", 0, max(0, within - scanned))
+            if nl >= 0:
+                if scanned + nl + 1 >= self._held_len:
+                    return  # nothing would be left: keep the partial line
+                for _ in range(i):
+                    gone = self._held.popleft()[1]
+                    self._held_len -= len(gone)
+                    self._skip(gone)
+                first = self._held[0]
+                self._held_len -= nl + 1
+                self._skip(first[1][: nl + 1])
+                first[1] = first[1][nl + 1 :]
+                return
+            scanned += len(text)
+            if scanned >= within:
+                return
+
+    def flush(self):
+        """Send what was held back (before input() and when the run ends)."""
+        if self._dropped_chars and self._dropped_last != "\n":
+            self._to_next_line()
+        if self._dropped_chars:
+            self._forward("skip", f"{self._dropped_lines},{self._dropped_chars}")
+        for stream, text in self._held:
+            if text:
+                self._forward(stream, text)
+        self._held.clear()
+        self._held_len = 0
+        self._dropped_chars = 0
+        self._dropped_lines = 0
+        self._dropped_last = "\n"
+        self._pending_sent = False
+
+
+class _StreamTo(io.TextIOBase):
+    """stdout or stderr of a run, written through a _HeadTail."""
+
+    def __init__(self, name, output):
+        self.name = name
+        self._output = output
+
+    def writable(self):
+        return True
+
+    def write(self, s):
+        s = str(s)
+        self._output.write(self.name, s)
+        return len(s)
+
+
+def _run_limit(max_output):
+    try:
+        n = int(max_output)
+    except (TypeError, ValueError):
+        return MAX_OUTPUT
+    return min(max(n, RUN_OUTPUT_MIN), RUN_OUTPUT_MAX)
+
+
 def _builtins_for(input_fn, typed_print):
     """A per-run copy of builtins, so overrides never leak between runs."""
     b = dict(builtins.__dict__)
@@ -163,19 +288,23 @@ def _forget_modules():
 # ----------------------------------------------------------------------------------------------- run mode
 
 
-def run_code(code, write, read_line, show_types=False, files_json=None):
-    """Run a whole program, streaming output. Returns JSON: {ok, error, interrupted, truncated}."""
+def run_code(code, write, read_line, show_types=False, files_json=None, max_output=None):
+    """Run a whole program, streaming output. Returns JSON: {ok, error, interrupted, truncated}.
+
+    `max_output` is the learner's output size (characters kept per run, clamped); see _HeadTail.
+    """
     code = str(code)
     _install_files(files_json)
     _register_source(code)
-    budget = {"left": MAX_OUTPUT, "truncated": False}
-    out = _Sink("stdout", write, budget)
-    err = _Sink("stderr", write, budget)
+    output = _HeadTail(write, _run_limit(max_output))
+    out = _StreamTo("stdout", output)
+    err = _StreamTo("stderr", output)
 
     def input_fn(prompt=""):
         prompt = str(prompt)
         if prompt:
             out.write(prompt)
+        output.flush()  # the question must show, with what was printed before it
         line = read_line(prompt)
         if line is False:
             raise KeyboardInterrupt
@@ -198,7 +327,8 @@ def run_code(code, write, read_line, show_types=False, files_json=None):
         result.update(ok=False, error=_error_info(e, code))
     finally:
         sys.setrecursionlimit(old_limit)
-    result["truncated"] = budget["truncated"]
+        output.flush()
+    result["truncated"] = output.truncated
     return json.dumps(result)
 
 

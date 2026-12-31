@@ -2,12 +2,14 @@
 // Views subscribe to its output/input/status while they are on screen.
 import { useEffect, useState } from 'preact/hooks';
 import { PyRunner, browserPort } from './runner.js';
+import { t } from './i18n.js';
 
 const subs = { output: new Set(), input: new Set(), status: new Set() };
 let lastStatus = { status: 'loading' };
 
 export const TIME_LIMIT_S = 5;
 const OUTPUT_MS = 60;
+const CHUNK = 16_384;
 
 export const runner = new PyRunner({
   createPort: browserPort(__WORKER_URL__), // hashed URL injected by build.mjs
@@ -39,6 +41,19 @@ export function usePyStatus() {
 }
 
 /**
+ * A skip marker from the harness: 'pending' while output is being skipped, then '<lines>,<chars>' just before the
+ * kept end, which replaces the pending note in place.
+ */
+export function mergeSkip(segs, text) {
+  if (text === 'pending') return [...segs, { stream: 'note', kind: 'skip', pending: true, text: t('run.skipping') }];
+  const [lines, chars] = String(text).split(',').map(Number);
+  const key = lines > 1 ? 'run.skippedLines' : lines === 1 ? 'run.skippedLine' : 'run.skippedChars';
+  const seg = { stream: 'note', kind: 'skip', text: t(key, { n: (lines || chars || 0).toLocaleString() }) };
+  const i = segs.findLastIndex((s) => s.kind === 'skip' && s.pending);
+  return i < 0 ? [...segs, seg] : [...segs.slice(0, i), seg, ...segs.slice(i + 1)];
+}
+
+/**
  * Console state for one view: output segments, the pending input() prompt, and actions.
  * Segments: {stream: 'stdout'|'stderr'|'input'|'note', text, tone?: 'ok'|'warn'|'bad'}.
  */
@@ -49,10 +64,21 @@ export function useConsole() {
   // the page when a loop prints thousands of lines. Notes and typed answers first show the output before them.
   const [q] = useState(() => ({ items: [], timer: null }));
 
-  const merge = (segs, [stream, text, tone]) => {
+  const merge = (segs, [stream, text, tone, extra]) => {
+    if (stream === 'skip') return mergeSkip(segs, text);
     const last = segs[segs.length - 1];
-    if (last && last.stream === stream && stream !== 'note') return [...segs.slice(0, -1), { ...last, text: last.text + text }];
-    return [...segs, { stream, text, tone }];
+    if (last && last.stream === stream && stream !== 'note' && !last.blk) {
+      // Long output is kept in pieces of about CHUNK characters, each closed at the end of a line and shown as its own
+      // block (`blk`), so the page lays out only the new piece and skips pieces that are off screen. As one growing
+      // run of text, millions of characters froze a slow tablet for seconds.
+      const nl = last.text.length + text.length > CHUNK ? text.indexOf('\n') : -1;
+      if (nl < 0) return [...segs.slice(0, -1), { ...last, text: last.text + text }];
+      const closed = { ...last, text: last.text + text.slice(0, nl + 1), blk: last.start };
+      const rest = text.slice(nl + 1);
+      return rest ? [...segs.slice(0, -1), closed, { stream, text: rest, start: true }] : [...segs.slice(0, -1), closed];
+    }
+    const start = !last || last.stream === 'note' || last.text.endsWith('\n'); // begins a line
+    return [...segs, { stream, text, tone, start, ...extra }];
   };
   const flushOutput = () => {
     clearTimeout(q.timer);
@@ -62,9 +88,9 @@ export function useConsole() {
     q.items = [];
     setSegments((segs) => items.reduce(merge, segs));
   };
-  const append = (stream, text, tone) => {
+  const append = (stream, text, tone, extra) => {
     flushOutput();
-    setSegments((segs) => merge(segs, [stream, text, tone]));
+    setSegments((segs) => merge(segs, [stream, text, tone, extra]));
   };
 
   const [onOutput] = useState(() => (stream, text) => {
@@ -89,7 +115,8 @@ export function useConsole() {
       setSegments([]);
       setPrompt(null);
     },
-    note: (text, tone) => append('note', text, tone),
+    /** A message in the console; `extra` is kept on the segment (e.g. {more: sizeId} for the "Keep more" button). */
+    note: (text, tone, extra) => append('note', text, tone, extra),
     submitLine(line) {
       append('input', line + '\n');
       setPrompt(null);

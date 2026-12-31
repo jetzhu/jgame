@@ -1,10 +1,11 @@
 // The Pyodide session behind the runner. Environment-agnostic: the browser wraps it in a Web Worker (py-worker.js),
 // tests wrap it in a Node worker thread, so Stop, timeouts and input() are tested in CI without a browser.
 //
-// Messages in:  {type:'init', interrupt?, input?}  {type:'run', id, code, showTypes}  {type:'test', id, code, tests}
+// Messages in:  {type:'init', interrupt?, input?}  {type:'run', id, code, showTypes, maxOutput?}  {type:'test', id, code, tests}
 //               {type:'check', id, code}  {type:'inspect', id, code, probe?}
 // Messages out: {type:'ready', python}  {type:'init_error', message}  {type:'started', id}  {type:'out', id, stream, text}
 //               {type:'input', id, prompt}  {type:'test_started', id, i}  {type:'done', id, result}
+//               An 'out' with stream 'skip' marks skipped output: text 'pending', then '<lines>,<chars>' (harness _HeadTail).
 //
 // Shared memory (present only when the page is cross-origin isolated):
 //   interrupt: Int32Array(1) given to pyodide.setInterruptBuffer; the page writes 2 (SIGINT) to stop Python.
@@ -66,6 +67,13 @@ export function createSession({ loadPyodide, harnessSource, post, loadOptions = 
       last = Date.now();
     };
     const write = (s, text) => {
+      if (s === 'skip') {
+        // a marker: sent on its own, in order, never merged with output or another marker
+        flush();
+        post({ type: 'out', id, stream: s, text: String(text) });
+        sent++;
+        return;
+      }
       if (s !== stream) flush();
       stream = s;
       buf += text;
@@ -112,7 +120,7 @@ export function createSession({ loadPyodide, harnessSource, post, loadOptions = 
     let result;
     if (msg.type === 'run') {
       const w = makeWriter(msg.id);
-      result = JSON.parse(harness.run_code(msg.code, w.write, makeReadLine(msg.id, w.flush), !!msg.showTypes, files(msg)));
+      result = JSON.parse(harness.run_code(msg.code, w.write, makeReadLine(msg.id, w.flush), !!msg.showTypes, files(msg), msg.maxOutput ?? null));
       w.flush();
     } else if (msg.type === 'test') {
       result = JSON.parse(harness.run_tests(msg.code, JSON.stringify(msg.tests), (i) => post({ type: 'test_started', id: msg.id, i }), files(msg)));

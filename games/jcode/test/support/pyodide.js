@@ -9,11 +9,11 @@ export async function loadHarness() {
   const h = py.pyimport('jcode_harness');
   return {
     py,
-    run(code, { inputs = [], showTypes = false, files = null } = {}) {
+    run(code, { inputs = [], showTypes = false, files = null, maxOutput } = {}) {
       const out = [];
       const queue = [...inputs];
-      const res = JSON.parse(h.run_code(code, (s, t) => out.push([s, t]), () => (queue.length ? queue.shift() : null), showTypes, files ? JSON.stringify(files) : undefined));
-      return { ...res, out: out.map(([, t]) => t).join(''), streams: out };
+      const res = JSON.parse(h.run_code(code, (s, t) => out.push([s, t]), () => (queue.length ? queue.shift() : null), showTypes, files ? JSON.stringify(files) : undefined, maxOutput));
+      return { ...res, out: out.filter(([s]) => s !== 'skip').map(([, t]) => t).join(''), streams: out };
     },
     tests: (code, tests, files = null) => JSON.parse(h.run_tests(code, JSON.stringify(tests), undefined, files ? JSON.stringify(files) : undefined)),
     checks: (code) => JSON.parse(h.static_checks(code)),

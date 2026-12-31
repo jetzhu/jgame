@@ -1,9 +1,44 @@
 // Program output, with an inline answer box while input() is waiting, and an error panel.
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { t, has, pick } from './i18n.js';
+import { OUTPUT_SIZES, useOutputSize, setOutputSize, nextOutputSize, formatChars } from './outsize.js';
 
-/** The output as plain text (what the program printed and what was typed), for copying. */
-export const outputText = (segments) => segments.filter((s) => s.stream !== 'note').map((s) => s.text).join('');
+/** The output as plain text (what the program printed and what was typed, and where some was skipped), for copying. */
+export const outputText = (segments) =>
+  segments.reduce((text, s) => {
+    if (s.kind === 'skip') return `${text}${text && !text.endsWith('\n') ? '\n' : ''}${s.text}\n`;
+    return s.stream === 'note' ? text : text + s.text;
+  }, '');
+
+/** The size picker in the output's toolbar. */
+function SizePicker({ busy }) {
+  const size = useOutputSize();
+  return (
+    <label class="out-size" title={t('console.sizeTip')}>
+      <span>{t('console.size')}</span>
+      <select value={size.id} disabled={busy} onChange={(e) => setOutputSize(e.currentTarget.value)}>
+        {OUTPUT_SIZES.map((s) => (
+          <option value={s.id}>{t(`console.size.${s.id}`)}</option>
+        ))}
+      </select>
+    </label>
+  );
+}
+
+/** Under the "output was cut" note: a button to keep more next time, or what the size is now. */
+function KeepMore({ from }) {
+  const size = useOutputSize();
+  const next = nextOutputSize(from);
+  if (size.id !== from) return <div class="note-more">{t('run.sizeChanged', { name: t(`console.size.${size.id}`) })}</div>;
+  if (!next) return null;
+  return (
+    <div class="note-more">
+      <button type="button" class="small" title={t('run.keepMoreTip', { size: formatChars(next.chars) })} onClick={() => setOutputSize(next.id)}>
+        {t('run.keepMore')}
+      </button>
+    </div>
+  );
+}
 
 export function Console({ con, busy = false, tools = false }) {
   const box = useRef(null);
@@ -17,10 +52,10 @@ export function Console({ con, busy = false, tools = false }) {
   }, [con.prompt]);
 
   const empty = !con.segments.length && con.prompt === null;
-  const text = outputText(con.segments);
+  const printed = con.segments.some((s) => s.stream !== 'note');
   const copy = async () => {
     try {
-      await navigator.clipboard.writeText(text);
+      await navigator.clipboard.writeText(outputText(con.segments)); // built only when asked: it can be millions long
       setCopied(true);
       setTimeout(() => setCopied(false), 1500);
     } catch {
@@ -31,7 +66,8 @@ export function Console({ con, busy = false, tools = false }) {
     <div class="console-wrap">
       {tools && (
         <div class="console-tools">
-          <button type="button" class="small ghost" disabled={!text} onClick={copy}>
+          <SizePicker busy={busy} />
+          <button type="button" class="small ghost" disabled={!printed} onClick={copy}>
             {copied ? `✓ ${t('console.copied')}` : `⧉ ${t('console.copy')}`}
           </button>
           <button type="button" class="small ghost" disabled={busy || empty} onClick={con.clear}>
@@ -43,9 +79,12 @@ export function Console({ con, busy = false, tools = false }) {
         {empty && <span class="placeholder">{t('console.empty')}</span>}
         {con.segments.map((s) =>
           s.stream === 'note' ? (
-            <div class={`note ${s.tone || ''}`}>{s.text}</div>
+            <div class={`note ${s.tone || ''} ${s.kind || ''}`}>
+              {s.text}
+              {s.more && <KeepMore from={s.more} />}
+            </div>
           ) : (
-            <span class={s.stream}>{s.text}</span>
+            <span class={s.blk ? `${s.stream} blk` : s.stream}>{s.text}</span>
           ),
         )}
         {con.prompt !== null && (
