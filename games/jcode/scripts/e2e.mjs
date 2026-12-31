@@ -105,21 +105,37 @@ async function js(expr) {
 async function waitFor(expr, ms = 30000, what = expr) {
   const end = Date.now() + ms;
   while (Date.now() < end) {
-    if (await js(`!!(${expr})`)) return;
+    // while a page is being replaced there is briefly nowhere to run the check: try again
+    if (await js(`!!(${expr})`).catch((e) => (/context|navigat|Inspected target/i.test(e.message) ? false : Promise.reject(e)))) return;
     await sleep(100);
   }
   throw new Error(`timed out waiting for: ${what}`);
 }
+/**
+ * Go to a URL and wait until the new page is the one being checked. Right after Page.navigate the old page is still
+ * there for a moment, so a check could pass on it (two pages can have the same password box) and the test would then
+ * type into a page about to go away. A new document is told apart by a mark left on the old one; a change of hash
+ * on the same page gets a moment to redraw.
+ */
+async function navigate(url) {
+  await js('window.__e2eOld = true').catch(() => {});
+  const r = await chrome.send('Page.navigate', { url });
+  if (r.loaderId) {
+    await waitFor('!window.__e2eOld && document.readyState === "complete"', 30000, `the new page ${url}`);
+  } else {
+    await waitFor(`location.href === ${JSON.stringify(url)}`, 5000, `the hash ${url}`);
+    await sleep(150);
+  }
+}
 async function go(hash, setup = '') {
-  await chrome.send('Page.navigate', { url: base });
-  await waitFor('document.readyState === "complete"');
+  await navigate(base);
   if (setup) await js(setup);
-  await chrome.send('Page.navigate', { url: base + hash });
+  await navigate(base + hash);
   await waitFor('document.querySelector(".cm-content") || document.querySelector("#system-check") || document.querySelector(".problem-list li, .learn .unit-main")');
 }
 /** Open a page and wait for something on it (account pages have no editor). */
 async function open(hash, ready) {
-  await chrome.send('Page.navigate', { url: base + hash });
+  await navigate(base + hash);
   await waitFor(ready, 15000, ready);
 }
 /** Type into an input or select the way a person would (fires the input event Preact listens to). */
@@ -164,10 +180,11 @@ async function press(key, code = key, keyCode = 0) {
   if (key === 'Enter') await chrome.send('Input.dispatchKeyEvent', { type: 'char', text: '\r', ...k });
   await chrome.send('Input.dispatchKeyEvent', { type: 'keyUp', ...k });
 }
-async function shot(name) {
+/** A screenshot of the whole page, or with {window: true} only what is on screen. */
+async function shot(name, { window = false } = {}) {
   if (!SHOTS) return;
   fs.mkdirSync(SHOTS, { recursive: true });
-  const { data } = await chrome.send('Page.captureScreenshot', { format: 'png', captureBeyondViewport: true });
+  const { data } = await chrome.send('Page.captureScreenshot', { format: 'png', captureBeyondViewport: !window });
   fs.writeFileSync(path.join(SHOTS, `${name}.png`), Buffer.from(data, 'base64'));
 }
 
@@ -422,6 +439,16 @@ await step('playground layout: full width, drag the divider (mouse, finger, keys
     await go('#/play', setPlay('print("hi")'));
     await waitFor('document.querySelector(".split.side .gutter")', 8000, 'beside on a landscape iPad');
     expect(await runOnScreen(), 'Run is on screen on a landscape iPad');
+    await shot('play-ipad-top', { window: true });
+    // scrolling the page down (a wheel stands in for a finger here): the header goes away and the code and output get the whole screen
+    await chrome.send('Input.dispatchMouseEvent', { type: 'mouseWheel', x: 600, y: 250, deltaX: 0, deltaY: 300 });
+    await sleep(800); // the scroll settles on the panes
+    const view = await js('(() => { const s = document.querySelector(".split").getBoundingClientRect(); return { header: Math.round(document.querySelector("#app > .top").getBoundingClientRect().bottom), top: Math.round(s.top), bottom: Math.round(s.bottom), editor: Math.round(document.querySelector(".cm-editor").getBoundingClientRect().height), h: innerHeight }; })()');
+    expect(view.header <= 0 && view.top >= 0 && view.top <= 24 && view.bottom <= view.h + 1, `the panes fill the screen after scrolling: ${JSON.stringify(view)}`);
+    expect(view.editor > 500, `the code is tall: ${JSON.stringify(view)}`); // it was about 170 px when the panes stopped at the bottom of the first screen
+    expect(await runOnScreen(), 'Run is on screen after scrolling');
+    await shot('play-ipad-scrolled', { window: true });
+    await js('scrollTo(0, 0)');
     const hit = await js('(() => { const b = document.querySelector(".gutter").getBoundingClientRect(), y = b.y + 200; return [-9, 9].every(d => document.elementFromPoint(b.x + b.width / 2 + d, y)?.closest(".gutter")); })()');
     expect(hit, 'a finger a little to either side of the divider still gets it');
     const before = await ratio();
@@ -601,7 +628,7 @@ if (dataDir) {
   await step('accounts: the setup link creates the parent account', async () => {
     const link = admin('setup').match(/https?:\S+/)[0];
     expect(link.startsWith(base) && link.includes('#/invite/'), link);
-    await chrome.send('Page.navigate', { url: link });
+    await navigate(link);
     await waitFor('document.querySelector("input[name=family_name]")', 15000, 'invite form');
     await fill('input[name=family_name]', 'Test family');
     await fill('input[name=name]', 'Dad');
@@ -612,7 +639,7 @@ if (dataDir) {
     await waitFor('location.hash === "#/family" && document.querySelector(".page-title")?.innerText.includes("Test family")', 15000, 'family page');
     expect((await text('header')).includes('Dad'), await text('header'));
     // the link works once
-    await chrome.send('Page.navigate', { url: link });
+    await navigate(link);
     await waitFor('document.querySelector(".notice.warn")', 15000, 'used link refused');
   });
 
@@ -794,7 +821,7 @@ if (dataDir) {
     expect(confirm.to === 'dad@example.com', JSON.stringify(confirm).slice(0, 200));
     const link = confirm.text.match(/https?:\S+#\/email\/confirm\/[\w-]+/)[0];
     expect(link.startsWith(base), link);
-    await chrome.send('Page.navigate', { url: link });
+    await navigate(link);
     await waitFor('document.querySelector("#email-confirm .ok")', 10000, 'confirmed');
     expect((await text('#email-confirm')).includes('dad@example.com'), await text('#email-confirm'));
     await open('#/family', 'document.querySelector("#email-send-now")');
@@ -807,7 +834,7 @@ if (dataDir) {
     await shot('email-card');
     // the stop link in the email
     const off = weekly.text.match(/https?:\S+#\/email\/off\/[\w-]+/)[0];
-    await chrome.send('Page.navigate', { url: off });
+    await navigate(off);
     await waitFor('document.querySelector("#email-off button")', 10000, 'stop page');
     await js('document.querySelector("#email-off button").click()');
     await waitFor('document.querySelector("#email-off .ok")', 10000, 'stopped');
@@ -838,7 +865,7 @@ if (dataDir) {
     expect(mail.to === 'dad@example.com' && mail.subject.includes('new password'), JSON.stringify(mail).slice(0, 200));
     const link = mail.text.match(/https?:\S+#\/invite\/[\w-]+/)[0];
     expect(link.startsWith(base), link);
-    await chrome.send('Page.navigate', { url: link });
+    await navigate(link);
     await waitFor('document.querySelector("input[name=password2]")', 10000, 'new password form');
     expect((await text('main')).includes('testdad'), await text('main'));
     await fill('input[name=password]', 'e2e-password-2');

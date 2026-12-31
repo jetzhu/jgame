@@ -401,10 +401,14 @@ p.good { color: var(--ok); font-weight: 600; }
 body.split-dragging, body.split-dragging * { cursor: col-resize !important; user-select: none !important; -webkit-user-select: none !important; }
 .layout-tools .tool { display: inline-flex; align-items: center; gap: 6px; }
 .layout-tools .focus-toggle.on { border-color: var(--accent); color: var(--text); }
-/* The playground uses the whole width of the window, and its code and output fill the window's height. */
+/* The playground uses the whole width of the window. Its code and output are as tall as the window, so scrolling the
+   page down hides the header and gives them the whole screen (a tablet has little height to spare); Run stays at the
+   bottom of the window while the code pane reaches past it. A scroll that ends near the panes settles on them. */
 #app:has(.play-page) { max-width: none; padding-left: clamp(16px, 2vw, 32px); padding-right: clamp(16px, 2vw, 32px); }
 /* Beside: the code and the output reach the bottom of the window, with Run still on screen. */
-.split.side.fill { align-items: stretch; height: max(330px, calc(100vh - var(--split-top, 0px) - 16px)); height: max(330px, calc(100dvh - var(--split-top, 0px) - 16px)); }
+.split.side.fill { align-items: stretch; height: max(330px, calc(100vh - 20px)); height: max(330px, calc(100dvh - 20px)); scroll-margin-top: 10px; scroll-snap-align: start; }
+html:has(.split.side.fill) { scroll-snap-type: y proximity; }
+.split.side.fill > .pane-a > .runbar { position: sticky; bottom: 0; z-index: 3; margin-bottom: 0; padding: 8px 0 10px; background: var(--bg); }
 .split.side.fill > .pane-a { display: flex; flex-direction: column; min-height: 0; }
 .split.side.fill > .work-out { position: static; display: flex; flex-direction: column; min-height: 0; overflow: auto; }
 .split.side.fill .editor { flex: 1; display: flex; flex-direction: column; min-height: 0; margin-bottom: 10px; }

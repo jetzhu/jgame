@@ -96,7 +96,6 @@ export function fitRatio(ratio, width) {
 export function Split({ layout, first, second, cls = '', firstCls = '', secondCls = '', fill = false }) {
   const box = useRef(null);
   const [width, setWidth] = useState(0);
-  const [top, setTop] = useState(0);
   const was = useRef(false);
   const drag = useRef(null);
   const [dragging, setDragging] = useState(false);
@@ -104,17 +103,12 @@ export function Split({ layout, first, second, cls = '', firstCls = '', secondCl
   useLayoutEffect(() => {
     const el = box.current;
     if (!el) return undefined;
-    // fill: the panes reach the bottom of the window, so they need to know where they start on the page.
-    const measure = () => {
-      setWidth(el.clientWidth);
-      if (fill) setTop(Math.round(el.getBoundingClientRect().top + globalThis.scrollY));
-    };
+    const measure = () => setWidth(el.clientWidth);
     measure();
     const ro = new ResizeObserver(measure);
     ro.observe(el);
-    if (fill && el.parentElement) ro.observe(el.parentElement); // something above it grew or shrank
     return () => ro.disconnect();
-  }, [fill]);
+  }, []);
 
   const side = isSide(layout.mode, width, was.current);
   was.current = side;
@@ -191,7 +185,6 @@ export function Split({ layout, first, second, cls = '', firstCls = '', secondCl
 
   const style = {
     ...(side ? { gridTemplateColumns: `minmax(0, ${ratio}fr) ${GUTTER}px minmax(0, ${1 - ratio}fr)` } : {}),
-    ...(fill ? { '--split-top': `${top}px` } : {}),
   };
   return (
     <div ref={box} class={`split ${side ? 'side' : 'stack'} ${fill ? 'fill' : ''} ${cls}`} style={style} data-ratio={side ? pct : undefined}>
