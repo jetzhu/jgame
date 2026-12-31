@@ -683,9 +683,9 @@
   "run.skippedLost": "…… 跳过了一些输出，程序在显示结尾之前就被停止了 ……",
   "mailadmin.how": "jcode 怎样登录这个邮箱",
   "mailadmin.method.microsoft": "用微软账号登录",
-  "mailadmin.method.microsoft.who": "Outlook.com、Hotmail、Live、Microsoft 365",
+  "mailadmin.method.microsoft.who": "微软邮箱：Outlook.com、Hotmail、Live、Microsoft 365",
   "mailadmin.method.google": "用谷歌账号登录",
-  "mailadmin.method.google.who": "Gmail、Google Workspace",
+  "mailadmin.method.google.who": "谷歌邮箱：Gmail、Google Workspace",
   "mailadmin.method.password": "密码或应用专用密码",
   "mailadmin.method.password.who": "iCloud、雅虎、QQ、163 和其他邮箱",
   "mailadmin.signedIn": "正在通过 {name} 用 {account} 发送",
@@ -742,5 +742,8 @@
   "mailadmin.err.bad_client_secret": "也请粘贴客户端密钥。",
   "mailadmin.err.bad_site_url": "请先在下面填好网站地址并保存。",
   "mailadmin.err.slow_down": "尝试次数太多，请等几分钟。",
-  "mailadmin.err.sudo_required": "请重新确认身份（刷新页面）。"
+  "mailadmin.err.sudo_required": "请重新确认身份（刷新页面）。",
+  "mailadmin.signInAgain": "重新登录",
+  "mailadmin.signInLost": "这台服务器上找不到 {name}（{account}）的登录信息。请重新登录，或退出登录后改用密码。",
+  "mailadmin.err.oauth_forbidden": "已经登录，但邮箱服务不允许 jcode 发信。请检查是否已允许发送邮件；全新的邮箱可能要先完成验证（比如手机号）才能发信。"
 }

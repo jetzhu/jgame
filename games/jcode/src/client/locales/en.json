@@ -742,5 +742,8 @@
   "mailadmin.err.bad_client_secret": "Paste the client secret too.",
   "mailadmin.err.bad_site_url": "Set the site address below and Save first.",
   "mailadmin.err.slow_down": "Too many tries. Wait a few minutes.",
-  "mailadmin.err.sudo_required": "Confirm it's you again (reload the page)."
+  "mailadmin.err.sudo_required": "Confirm it's you again (reload the page).",
+  "mailadmin.signInAgain": "Sign in again",
+  "mailadmin.signInLost": "The sign-in with {name} ({account}) is missing on this server. Sign in again, or sign out to use a password.",
+  "mailadmin.err.oauth_forbidden": "Signed in, but the service didn't let jcode send. Check that permission to send mail was given; a brand-new mailbox may first need to be verified (for example with a phone number) before it can send."
 }

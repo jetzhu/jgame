@@ -30,6 +30,8 @@ export const DEFAULT_MAIL = {
   g_secret_ref: '',
   oauth_token_ref: '',
   oauth_account: '',
+  oauth_client_id: '', // the app and tenant the sign-in belongs to: set by connect() only
+  oauth_tenant: '',
 };
 export const PASSWORD_ENV = 'JCODE_SMTP_PASSWORD';
 const EMAIL = /^[^\s@<>()",;:]+@[^\s@<>()",;:]+\.[^\s@<>()",;:]+$/;
@@ -68,6 +70,8 @@ export function cleanMail(raw = {}) {
     g_secret_ref: ref(r.g_secret_ref),
     oauth_token_ref: auth === 'password' ? '' : token,
     oauth_account: auth === 'password' ? '' : account,
+    oauth_client_id: auth === 'password' ? '' : clientId(r.oauth_client_id),
+    oauth_tenant: auth === 'microsoft' && TENANTS.includes(r.oauth_tenant) ? r.oauth_tenant : '',
   };
 }
 
@@ -125,13 +129,20 @@ export function createMailer({ store, secrets, now = Date.now, transportFor = (c
     });
   }
 
-  const signIn = (s) => ({ provider: s.auth, clientId: s.auth === 'google' ? s.g_client_id : s.ms_client_id, clientSecret: secrets.get(s.g_secret_ref), tenant: s.ms_tenant, refreshToken: secrets.get(s.oauth_token_ref) });
+  /** The saved sign-in, read at once (before any wait), so a token renewed meanwhile by another email is no problem. */
+  const signIn = (s) => ({
+    provider: s.auth,
+    clientId: s.oauth_client_id || (s.auth === 'google' ? s.g_client_id : s.ms_client_id),
+    clientSecret: secrets.get(s.g_secret_ref),
+    tenant: s.oauth_tenant || s.ms_tenant,
+    refreshToken: secrets.get(s.oauth_token_ref),
+  });
 
   /** Microsoft may hand out a new refresh token with each access token: keep the newest. */
   function keepRefresh(s, refreshToken) {
-    if (!refreshToken || refreshToken === secrets.get(s.oauth_token_ref)) return;
     const cur = settings();
-    if (cur.oauth_token_ref !== s.oauth_token_ref) return; // signed in again meanwhile
+    if (!refreshToken || refreshToken === secrets.get(cur.oauth_token_ref)) return;
+    if (cur.auth !== s.auth || cur.oauth_account !== s.oauth_account || cur.oauth_client_id !== s.oauth_client_id) return; // signed in again (or out) meanwhile
     const ref = secrets.add(refreshToken, 'o');
     store.setSetting('mail', { ...cur, oauth_token_ref: ref });
     secrets.keepOnly([ref, cur.g_secret_ref], 'o');
@@ -145,9 +156,10 @@ export function createMailer({ store, secrets, now = Date.now, transportFor = (c
       if (mockMail()) return await mockTransport().sendMail(s.auth !== 'password' ? { ...mail, via: s.auth } : mail);
       if (s.auth !== 'password') {
         if (!signedIn(s)) fail('oauth_signin_again');
+        const o = signIn(s);
         const built = await composer.sendMail(mail);
         try {
-          const r = await oauth.sendRaw(signIn(s), built.message);
+          const r = await oauth.sendRaw(o, built.message);
           keepRefresh(s, r.refreshToken);
         } catch (e) {
           keepRefresh(s, e.refreshToken);
@@ -172,6 +184,8 @@ export function createMailer({ store, secrets, now = Date.now, transportFor = (c
       auth: r.provider,
       oauth_token_ref: tokenRef,
       oauth_account: r.account,
+      oauth_client_id: r.clientId,
+      oauth_tenant: r.provider === 'microsoft' ? r.tenant || 'common' : '',
       ms_client_id: r.provider === 'microsoft' ? r.clientId : old.ms_client_id,
       ms_tenant: r.provider === 'microsoft' ? r.tenant || 'common' : old.ms_tenant,
       g_client_id: r.provider === 'google' ? r.clientId : old.g_client_id,
@@ -191,7 +205,7 @@ export function createMailer({ store, secrets, now = Date.now, transportFor = (c
     connect,
     /** Sign out: forget the token (the app's client ID and secret stay, so signing in again is one click). */
     disconnect() {
-      const s = cleanMail({ ...settings(), auth: 'password', oauth_token_ref: '', oauth_account: '' });
+      const s = cleanMail({ ...settings(), auth: 'password', oauth_token_ref: '', oauth_account: '', oauth_client_id: '', oauth_tenant: '' });
       store.setSetting('mail', s);
       secrets.keepOnly([s.g_secret_ref], 'o');
       return s;
@@ -235,6 +249,8 @@ export function createMailer({ store, secrets, now = Date.now, transportFor = (c
           auth: old.auth,
           oauth_token_ref: old.oauth_token_ref,
           oauth_account: old.oauth_account,
+          oauth_client_id: old.oauth_client_id,
+          oauth_tenant: old.oauth_tenant,
           ms_client_id: raw.ms_client_id ?? old.ms_client_id,
           ms_tenant: raw.ms_tenant ?? old.ms_tenant,
           g_client_id: raw.g_client_id ?? old.g_client_id,

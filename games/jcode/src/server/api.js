@@ -804,9 +804,10 @@ export function createApi({ store, tutor = null, mailer = null, weeklyMail = nul
       }
     },
 
+    // no "confirm it's you" here: it may run out while the admin is signing in at Microsoft, and the flow is already
+    // the admin's own (started with it), known only to the page that started it
     'POST /api/admin/mail/oauth/poll': async (req) => {
       const u = requireAdmin(who(req).user);
-      requireSudo(req);
       const m = requireMailer();
       const b = await readJson(req);
       let f;

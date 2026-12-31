@@ -223,21 +223,28 @@ export function createOAuth({ fetch: fetchFn = globalThis.fetch, now = Date.now,
 
   /** Send a whole message (raw MIME) through the service's API. Returns the refresh token to keep. */
   async function sendRaw(o, raw) {
-    let { token, refreshToken } = await accessToken(o);
-    for (let attempt = 0; ; attempt++) {
-      const r =
-        o.provider === 'microsoft'
-          ? await call(MS_SEND, { headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'text/plain' }, body: Buffer.from(raw).toString('base64') })
-          : await call(G_SEND, { headers: { Authorization: `Bearer ${token}` }, json: { raw: b64url(raw) } });
-      if (r.ok) return { refreshToken };
-      if (r.status === 401 && attempt === 0) {
-        ({ token, refreshToken } = await accessToken({ ...o, refreshToken }, { fresh: true }));
-        continue;
+    let refreshToken = o.refreshToken;
+    try {
+      let token;
+      ({ token, refreshToken } = await accessToken(o));
+      for (let attempt = 0; ; attempt++) {
+        const r =
+          o.provider === 'microsoft'
+            ? await call(MS_SEND, { headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'text/plain' }, body: Buffer.from(raw).toString('base64') })
+            : await call(G_SEND, { headers: { Authorization: `Bearer ${token}` }, json: { raw: b64url(raw) } });
+        if (r.ok) return { refreshToken };
+        if (r.status === 401 && attempt === 0) {
+          ({ token, refreshToken } = await accessToken({ ...o, refreshToken }, { fresh: true }));
+          continue;
+        }
+        const e = r.data?.error;
+        const msg = typeof e === 'object' ? [e.code, e.message].filter(Boolean).join(': ') : errText(r.data);
+        // 403: signed in, but not allowed to send (permission not given, or the mailbox may not send yet)
+        const code = r.status === 401 ? 'EOAUTH' : r.status === 403 ? 'oauth_forbidden' : r.status === 429 ? 'ERATE' : 'ESEND';
+        throw oauthError(code, `${r.status} ${msg}`.trim());
       }
-      const e = r.data?.error;
-      const msg = typeof e === 'object' ? [e.code, e.message].filter(Boolean).join(': ') : errText(r.data);
-      const code = r.status === 401 || r.status === 403 ? 'EAUTH' : r.status === 429 ? 'ERATE' : 'ESEND';
-      throw Object.assign(oauthError(code, `${r.status} ${msg}`.trim()), { refreshToken });
+    } catch (e) {
+      throw Object.assign(e, { refreshToken }); // whatever went wrong, the newest refresh token is kept
     }
   }
 

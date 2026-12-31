@@ -233,19 +233,30 @@ function MicrosoftSignIn({ st, onDone }) {
   const [err, setErr] = useState(null);
   const [busy, setBusy] = useState(false);
   const timer = useRef(0);
-  useEffect(() => () => clearTimeout(timer.current), []);
+  const active = useRef(null); // the flow this panel is waiting for; null once cancelled or left
+  const stop = () => {
+    active.current = null;
+    clearTimeout(timer.current);
+  };
+  useEffect(() => stop, []);
   const poll = (f) => {
     timer.current = setTimeout(async () => {
+      if (active.current !== f.flow) return;
       try {
         const r = await api('POST', 'admin/mail/oauth/poll', { flow: f.flow });
+        if (active.current !== f.flow) return; // cancelled while asking
         if (r.status === 'done') {
+          active.current = null;
           setFlow(null);
           onDone(r);
         } else if (r.status === 'failed') {
+          active.current = null;
           setFlow(null);
           setErr({ code: r.code, message: r.message });
         } else poll(f);
       } catch (e) {
+        if (active.current !== f.flow) return;
+        active.current = null;
         setFlow(null);
         setErr({ code: e.code || 'oauth_failed', message: '' });
       }
@@ -254,9 +265,10 @@ function MicrosoftSignIn({ st, onDone }) {
   const start = async () => {
     setErr(null);
     setBusy(true);
-    clearTimeout(timer.current);
+    stop();
     try {
       const f = await api('POST', 'admin/mail/oauth/start', { provider: 'microsoft', client_id: clientId.trim() });
+      active.current = f.flow;
       setFlow(f);
       poll(f);
     } catch (e) {
@@ -296,7 +308,7 @@ function MicrosoftSignIn({ st, onDone }) {
             type="button"
             class="small ghost"
             onClick={() => {
-              clearTimeout(timer.current);
+              stop();
               setFlow(null);
             }}
           >
@@ -306,7 +318,7 @@ function MicrosoftSignIn({ st, onDone }) {
       ) : (
         <p>
           <button type="button" class="primary" id="ms-signin" disabled={busy || !clientId} onClick={start}>
-            {t('mailadmin.ms.signIn')}
+            {st.auth === 'microsoft' ? t('mailadmin.signInAgain') : t('mailadmin.ms.signIn')}
           </button>
         </p>
       )}
@@ -364,7 +376,7 @@ function GoogleSignIn({ st, callbackUrl }) {
       </label>
       <p>
         <button type="button" class="primary" id="g-signin" disabled={busy || !clientId || (!secret && !st.g_secret_set)} onClick={start}>
-          {t('mailadmin.g.signIn')}
+          {st.auth === 'google' ? t('mailadmin.signInAgain') : t('mailadmin.g.signIn')}
         </button>
       </p>
       {err && <MailError {...err} />}
@@ -391,9 +403,9 @@ function SignInChoice({ data, method, setMethod, onChange }) {
   return (
     <fieldset class="card" id="mail-signin">
       <legend>{t('mailadmin.how')}</legend>
-      {st.signed_in && (
-        <p class="ok" id="mail-signed-in">
-          ✓ {t('mailadmin.signedIn', { name: PROVIDER_NAME[st.auth], account: st.oauth_account })}{' '}
+      {st.auth !== 'password' && (
+        <p class={st.signed_in ? 'ok' : 'bad'} id="mail-signed-in">
+          {st.signed_in ? `✓ ${t('mailadmin.signedIn', { name: PROVIDER_NAME[st.auth], account: st.oauth_account })}` : `✗ ${t('mailadmin.signInLost', { name: PROVIDER_NAME[st.auth], account: st.oauth_account })}`}{' '}
           <button
             type="button"
             class="small ghost"
@@ -428,7 +440,7 @@ function SignInChoice({ data, method, setMethod, onChange }) {
       </div>
       {method === 'microsoft' && <MicrosoftSignIn st={st} onDone={done} />}
       {method === 'google' && <GoogleSignIn st={st} callbackUrl={data.callback_url} />}
-      {method === 'password' && st.signed_in && <p class="notice">{t('mailadmin.passwordWhileSignedIn', { name: PROVIDER_NAME[st.auth] })}</p>}
+      {method === 'password' && st.auth !== 'password' && <p class="notice">{t('mailadmin.passwordWhileSignedIn', { name: PROVIDER_NAME[st.auth] })}</p>}
       {msg && (msg.ok ? <p class="ok" id="mail-signin-msg">✓ {msg.ok}</p> : <MailError {...msg.err} />)}
     </fieldset>
   );
@@ -456,14 +468,18 @@ function MailAdminSettings() {
   const [to, setTo] = useState('');
   const [error, setError] = useState(null);
   const [method, setMethod] = useState(null);
-  const take = (d) => {
+  const take = (d, keepForm = false) => {
     setData(d);
-    setForm({ ...d.settings, password: '', remove_password: false, site_url: d.settings.site_url || d.site_url_guess });
-    setMethod((m) => (d.settings.signed_in ? d.settings.auth : m || 'password'));
+    if (!keepForm) setForm({ ...d.settings, password: '', remove_password: false, site_url: d.settings.site_url || d.site_url_guess });
+    setMethod((m) => (d.settings.auth !== 'password' ? d.settings.auth : m || 'password'));
   };
   const load = () =>
     api('GET', 'admin/mail')
       .then(take)
+      .catch(setError);
+  const reloadKeepingEdits = () =>
+    api('GET', 'admin/mail')
+      .then((d) => take(d, true))
       .catch(setError);
   useEffect(() => {
     if (s.user?.role === 'admin') load();
@@ -475,7 +491,7 @@ function MailAdminSettings() {
   const st = data.settings;
   const set = (patch) => setForm({ ...form, ...patch });
   const preset = PRESETS.find((p) => p[1] === form.host);
-  const signedIn = st.signed_in; // sending through Microsoft's or Google's API: no server, password or From to fill in
+  const signedIn = st.auth !== 'password'; // sending through Microsoft's or Google's API: no server, password or From to fill in
   const smtp = method === 'password' && !signedIn;
   const body = () => ({
     enabled: form.enabled,
@@ -521,7 +537,7 @@ function MailAdminSettings() {
           <input type="checkbox" id="mail-enabled" checked={form.enabled} onChange={(e) => set({ enabled: e.currentTarget.checked })} />
           {t('mailadmin.enabled')}
         </label>
-        <SignInChoice data={data} method={method} setMethod={setMethod} onChange={load} />
+        <SignInChoice data={data} method={method} setMethod={setMethod} onChange={reloadKeepingEdits} />
         {signedIn && (
           <fieldset class="card">
             <p>

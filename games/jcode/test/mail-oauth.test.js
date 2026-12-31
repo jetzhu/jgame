@@ -283,6 +283,98 @@ test('password settings: From is filled in from the user name; problems on the p
   }
 });
 
+test('two emails at once after the token expired: both go out, and the newest refresh token is the one kept', async () => {
+  let n = 0;
+  const env = setup(async (c) => {
+    if (/token$/.test(c.url)) {
+      n++;
+      const rt = c.form.refresh_token;
+      if (!rt) return [400, { error: 'invalid_request', error_description: "AADSTS900144: must contain 'refresh_token'" }];
+      return [200, { access_token: `at-${n}`, refresh_token: `rt-${n}`, expires_in: 3600 }];
+    }
+    if (/sendMail$/.test(c.url)) {
+      await new Promise((r) => setTimeout(r, 30));
+      return [202, undefined];
+    }
+  });
+  try {
+    env.mailer.connect({ provider: 'microsoft', clientId: MS_ID, tenant: 'common', refreshToken: 'rt-0', account: 'site@outlook.com' });
+    env.mailer.save({ ...env.mailer.settings(), enabled: true });
+    await env.mailer.send({ to: 'a@example.com', subject: 's', text: 't' });
+    env.clock.t += 2 * 3600000; // the access token has expired
+    const first = env.mailer.send({ to: 'a@example.com', subject: 's', text: 't' });
+    await new Promise((r) => setTimeout(r, 10));
+    await Promise.all([first, env.mailer.send({ to: 'b@example.com', subject: 's', text: 't' })]);
+    assert.ok(env.net.calls.filter((c) => c.form?.grant_type === 'refresh_token').every((c) => c.form.refresh_token), 'never an empty refresh token');
+    assert.match(env.secrets.get(env.mailer.settings().oauth_token_ref), /^rt-\d$/);
+  } finally {
+    env.done();
+  }
+});
+
+test('a renewed refresh token is kept even when the send then fails; 403 says "not allowed to send"', async () => {
+  let refreshes = 0;
+  const env = setup((c) => {
+    if (/token$/.test(c.url)) {
+      refreshes++;
+      return refreshes === 1 ? [200, { access_token: 'stale', refresh_token: 'rt-new', expires_in: 3600 }] : [500, { error: 'server_error' }];
+    }
+    if (/sendMail$/.test(c.url)) return c.headers.Authorization === 'Bearer stale' && refreshes === 1 ? [401, { error: { code: 'InvalidAuthenticationToken' } }] : [403, { error: { code: 'ErrorAccessDenied', message: 'Access is denied.' } }];
+  });
+  try {
+    env.mailer.connect({ provider: 'microsoft', clientId: MS_ID, tenant: 'common', refreshToken: 'rt-old', account: 'site@outlook.com' });
+    env.mailer.save({ ...env.mailer.settings(), enabled: true });
+    await assert.rejects(env.mailer.send({ to: 'a@example.com', subject: 's', text: 't' }), { code: 'EOAUTH' });
+    assert.equal(env.secrets.get(env.mailer.settings().oauth_token_ref), 'rt-new');
+  } finally {
+    env.done();
+  }
+  const env2 = setup((c) => {
+    if (/token$/.test(c.url)) return [200, { access_token: 'ok', expires_in: 3600 }];
+    if (/sendMail$/.test(c.url)) return [403, { error: { code: 'ErrorAccessDenied', message: 'Access is denied.' } }];
+  });
+  try {
+    env2.mailer.connect({ provider: 'microsoft', clientId: MS_ID, tenant: 'common', refreshToken: 'rt', account: 'site@outlook.com' });
+    env2.mailer.save({ ...env2.mailer.settings(), enabled: true });
+    await assert.rejects(env2.mailer.send({ to: 'a@example.com', subject: 's', text: 't' }), (e) => e.code === 'oauth_forbidden' && /ErrorAccessDenied/.test(e.message));
+  } finally {
+    env2.done();
+  }
+});
+
+test("the sign-in keeps its own app and tenant: a client ID saved later doesn't change where it renews", async () => {
+  const env = setup((c) => {
+    if (/token$/.test(c.url)) return [200, { access_token: 'ok', expires_in: 3600 }];
+    if (/sendMail$/.test(c.url)) return [202, undefined];
+  });
+  try {
+    env.mailer.connect({ provider: 'microsoft', clientId: MS_ID, tenant: 'consumers', refreshToken: 'rt', account: 'site@outlook.com' });
+    env.mailer.save({ ...env.mailer.settings(), enabled: true, ms_client_id: '99999999-9999-9999-9999-999999999999', ms_tenant: 'organizations' });
+    await env.mailer.send({ to: 'a@example.com', subject: 's', text: 't' });
+    const refresh = env.net.calls.find((c) => c.form?.grant_type === 'refresh_token');
+    assert.match(refresh.url, /\/consumers\//);
+    assert.equal(refresh.form.client_id, MS_ID);
+  } finally {
+    env.done();
+  }
+});
+
+test('a sign-in whose token is missing (a restored server) is shown as such and can be signed out', async () => {
+  const env = setup(() => undefined);
+  try {
+    env.mailer.connect({ provider: 'microsoft', clientId: MS_ID, tenant: 'common', refreshToken: 'rt', account: 'site@outlook.com' });
+    env.secrets.keepOnly([], 'o'); // the secrets file didn't come back
+    const pub = env.mailer.publicSettings();
+    assert.equal(pub.auth, 'microsoft');
+    assert.equal(pub.signed_in, false);
+    assert.equal(pub.ready, false);
+    env.mailer.disconnect();
+    assert.equal(env.mailer.settings().auth, 'password');
+  } finally {
+    env.done();
+  }
+});
+
 // ------------------------------------------------------------------------------------------ over HTTP (pretend sign-in)
 
 let srv, admin, other;
@@ -302,7 +394,11 @@ test('HTTP: signing in needs the admin and "confirm it\'s you"; Microsoft then G
   const s = await admin.post('/api/admin/mail/oauth/start', { provider: 'microsoft', client_id: MS_ID });
   assert.equal(s.user_code, 'MOCK1234');
   assert.equal((await admin.post('/api/admin/mail/oauth/poll', { flow: 'not-a-flow' })).code, 'oauth_expired');
-  const p = await admin.post('/api/admin/mail/oauth/poll', { flow: s.flow });
+  // polling needs the admin but not a fresh "confirm it's you" (it can run out while signing in at Microsoft)
+  const admin2 = makeClient(srv.base);
+  await admin2.post('/api/login', { username: 'admin1', password: 'correct horse' });
+  assert.equal((await other.post('/api/admin/mail/oauth/poll', { flow: s.flow })).status, 401);
+  const p = await admin2.post('/api/admin/mail/oauth/poll', { flow: s.flow });
   assert.equal(p.status, 'done');
   assert.equal(p.account, 'jcode.test@outlook.com');
   const page = await admin.get('/api/admin/mail');
