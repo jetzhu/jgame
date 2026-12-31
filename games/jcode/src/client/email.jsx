@@ -203,7 +203,7 @@ function MailError({ code, message }) {
   );
 }
 
-function CopyButton({ text }) {
+export function CopyButton({ text }) {
   const [done, setDone] = useState(false);
   return (
     <button
@@ -287,6 +287,9 @@ function MicrosoftSignIn({ st, onDone }) {
           ))}
         </ol>
         <p class="muted small">{t('mailadmin.ms.note')}</p>
+        <p>
+          <a href="#/help/mail-microsoft">{t('mailadmin.ms.guideLink')}</a>
+        </p>
       </details>
       <label>
         {t('mailadmin.ms.clientId')}

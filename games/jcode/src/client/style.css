@@ -578,3 +578,12 @@ body.focus-mode .play-page .split.stack .cm-content { min-height: max(220px, 50v
 .code-row code { font: 15px/1.4 var(--mono); word-break: break-all; background: #0003; padding: 4px 8px; border-radius: 6px; }
 .device-code { border: 2px dashed var(--accent); border-radius: 12px; padding: 12px 16px; margin: 10px 0; }
 .code-row code.big-code { font: 700 28px/1.2 var(--mono); letter-spacing: .12em; padding: 6px 14px; }
+
+/* Microsoft sign-in setup guide */
+.guide-page { max-width: 820px; }
+.guide-page .steps { padding-left: 1.4em; }
+.guide-page .steps li { margin: 8px 0; line-height: 1.5; }
+.guide-page .code-row { margin: 6px 0; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.guide-page code { overflow-wrap: anywhere; }
+.guide-fixes dt { font-weight: 600; margin-top: 12px; }
+.guide-fixes dd { margin: 2px 0 0 1.2em; }

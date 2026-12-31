@@ -213,6 +213,21 @@ await step('home: isolated, Python loads', async () => {
   await shot('home');
 });
 
+await step('help: the Microsoft sign-in guide, in English and Chinese', async () => {
+  await go('', 'localStorage.clear()');
+  await open('#/help/mail-microsoft', 'document.querySelector(".guide-page h2")');
+  expect((await text('.guide-page h2')).includes('Sign in with Microsoft'), 'English title');
+  expect((await js('document.querySelectorAll(".guide-page section.card").length')) === 8, 'need, five parts, fixes, later');
+  expect((await text('#guide-dir')).includes('azure.microsoft.com/free'), 'the Azure free account part');
+  expect((await text('#guide-auth')).includes('oauth2/nativeclient'), 'the redirect address to tick');
+  await shot('guide-microsoft');
+  await js('localStorage.setItem("jcode.locale", "zh")');
+  await navigate(base);
+  await open('#/help/mail-microsoft', 'document.querySelector(".guide-page h2")?.innerText.includes("登录")');
+  await shot('guide-microsoft-zh');
+  await go('', 'localStorage.clear()');
+});
+
 await step('playground: input() prompts are answered inline', async () => {
   await go('#/play', 'localStorage.clear()');
   await pyReady();
@@ -905,6 +920,7 @@ if (dataDir) {
     await js('document.querySelector("input[name=mail-method][value=microsoft]").click()');
     await waitFor('document.querySelector("#ms-client-id")', 5000, 'Microsoft panel');
     expect((await text('#ms-panel')).includes('Allow public client flows'), 'setup steps are shown');
+    expect(await js('!!document.querySelector("#ms-panel a[href=\'#/help/mail-microsoft\']")'), 'a link to the full guide');
     expect(!(await js('!!document.querySelector("#mail-host")')), 'no SMTP fields while choosing Microsoft');
     await fill('#ms-client-id', '11111111-2222-3333-4444-555555555555');
     await js('document.querySelector("#ms-signin").click()');

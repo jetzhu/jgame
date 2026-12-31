@@ -203,7 +203,8 @@ to the mail account. A spare account just for jcode is a good idea.
   `https://login.microsoftonline.com/common/oauth2/nativeclient` (personal accounts fail with "must include a redirect_uri" without it); then
   Authentication → "Allow public client flows" → Yes. A personal Microsoft account may first need a free Azure account
   (azure.microsoft.com/free) to get a directory. Paste the Application (client) ID, click **Sign in with Microsoft**,
-  open microsoft.com/devicelogin, type the code shown, and sign in with the mail account. Mail then goes through
+  open microsoft.com/devicelogin, type the code shown, and sign in with the mail account. A full step-by-step guide for parents, Azure free account included, is at
+  `#/help/mail-microsoft` (linked from the Microsoft setup steps on Email settings). Mail then goes through
   Microsoft Graph (permission: send mail only), not SMTP, which new Hotmail mailboxes often refuse even when signed in.
 - **Sign in with Google** (Gmail, Google Workspace). At console.cloud.google.com: a project, the Gmail API enabled, the
   consent screen (External, **published** "In production": in Testing the sign-in ends after 7 days), the scope
