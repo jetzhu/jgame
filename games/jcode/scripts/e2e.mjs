@@ -353,6 +353,8 @@ await step('playground layout: full width, drag the divider (mouse, finger, keys
     const w = await js('document.querySelector(".split").getBoundingClientRect().width');
     expect(w >= 1920 - 2 * 40, `the playground uses the window's width (${w}px)`);
     expect((await ratio()) === 55, `starts at 55% (${await ratio()})`);
+    const runOnScreen = () => js('document.querySelector(".work-code .runbar .primary").getBoundingClientRect().bottom <= innerHeight');
+    expect(await runOnScreen(), 'Run is on screen');
     // drag with a mouse
     let p = await gutterAt();
     await chrome.send('Input.dispatchMouseEvent', { type: 'mousePressed', x: p.x, y: p.y, button: 'left', buttons: 1, clickCount: 1 });
@@ -398,7 +400,9 @@ await step('playground layout: full width, drag the divider (mouse, finger, keys
     await waitFor('document.body.classList.contains("focus-mode")', 2000);
     expect(await js('getComputedStyle(document.querySelector("#app > .top")).display === "none" && getComputedStyle(document.querySelector(".play-page > .page-title")).display === "none"'), 'the header and title are hidden');
     expect(await js('document.querySelector(".cm-editor").getBoundingClientRect().height > 700'), 'the code fills the window');
+    expect(await runOnScreen(), 'Run is on screen in focus view');
     await shot('play-focus');
+    await js('document.querySelector(".cm-content").focus()'); // Esc works while typing in the code too
     await chrome.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
     await chrome.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
     await waitFor('!document.body.classList.contains("focus-mode")', 2000, 'Esc leaves focus');
@@ -407,11 +411,19 @@ await step('playground layout: full width, drag the divider (mouse, finger, keys
     await waitFor('document.body.classList.contains("focus-mode")', 2000);
     await js('location.hash = "#/learn"');
     await waitFor('!document.body.classList.contains("focus-mode") && getComputedStyle(document.querySelector("#app > .top")).display !== "none"', 4000, 'the header is back on another page');
+    // a small laptop: still beside, with Run on screen
+    await chrome.send('Emulation.setDeviceMetricsOverride', { width: 1366, height: 768, deviceScaleFactor: 1, mobile: false });
+    await go('#/play', setPlay('print("hi")'));
+    await waitFor('document.querySelector(".split.side .gutter")', 8000, 'beside on a small laptop');
+    expect(await runOnScreen(), 'Run is on screen on a 1366x768 laptop');
     // a finger on a landscape iPad
     await chrome.send('Emulation.setDeviceMetricsOverride', { width: 1180, height: 820, deviceScaleFactor: 1, mobile: true });
     await chrome.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
     await go('#/play', setPlay('print("hi")'));
     await waitFor('document.querySelector(".split.side .gutter")', 8000, 'beside on a landscape iPad');
+    expect(await runOnScreen(), 'Run is on screen on a landscape iPad');
+    const hit = await js('(() => { const b = document.querySelector(".gutter").getBoundingClientRect(), y = b.y + 200; return [-9, 9].every(d => document.elementFromPoint(b.x + b.width / 2 + d, y)?.closest(".gutter")); })()');
+    expect(hit, 'a finger a little to either side of the divider still gets it');
     const before = await ratio();
     p = await gutterAt();
     await chrome.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: p.x, y: p.y }] });

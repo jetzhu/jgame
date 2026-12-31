@@ -222,6 +222,11 @@ export function CodeEditor({ value, onChange, onRun, errorLine, label, readOnly 
 
   return (
     <div class={readOnly ? 'editor readonly' : 'editor'}>
+      {readOnly && tools && (
+        <div class="edit-tools" role="toolbar" aria-label={t('edit.tools')}>
+          {tools}
+        </div>
+      )}
       {!readOnly && (
         <div class="edit-tools" role="toolbar" aria-label={t('edit.tools')}>
           <div class="tool-group">
@@ -248,7 +253,7 @@ export function CodeEditor({ value, onChange, onRun, errorLine, label, readOnly 
           </div>
         </div>
       )}
-      <div ref={host} />
+      <div ref={host} class="editor-host" />
     </div>
   );
 }

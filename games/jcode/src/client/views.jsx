@@ -89,6 +89,7 @@ export function Playground() {
 
 function PlaygroundFor({ who }) {
   const progs = usePrograms(who);
+  const layout = useLayout('play'); // here, not in ProgramWork: switching programs keeps the focus view
   if (progs.error) return <p class="bad">{t('prog.loadError')}</p>;
   if (!progs.ready) return <p class="muted">{t('content.loading')}</p>;
   return (
@@ -96,7 +97,7 @@ function PlaygroundFor({ who }) {
       <h2 class="page-title focus-hide">{t('play.title')}</h2>
       <p class="muted focus-hide">{t('play.intro')}</p>
       <ProgramBar progs={progs} />
-      {progs.current ? <ProgramWork progs={progs} p={progs.current} key={progs.current.id} /> : <p class="muted">{t('prog.none')}</p>}
+      {progs.current ? <ProgramWork progs={progs} p={progs.current} layout={layout} key={progs.current.id} /> : <p class="muted">{t('prog.none')}</p>}
     </div>
   );
 }
@@ -189,7 +190,7 @@ function ProgramBar({ progs }) {
 }
 
 /** One program: the editor and run bar, with the output beside them on a wide screen. */
-function ProgramWork({ progs, p }) {
+function ProgramWork({ progs, p, layout }) {
   const data = useContent();
   const [code, setCodeState] = useState(p.code);
   const [error, setError] = useState(null);
@@ -199,7 +200,6 @@ function ProgramWork({ progs, p }) {
   const [resetKey, setResetKey] = useState(0);
   const editorApi = useRef(null);
   const con = useConsole();
-  const layout = useLayout('play');
   const start = startCode(p);
   const setCode = (c) => {
     setCodeState(c);
@@ -244,7 +244,7 @@ function ProgramWork({ progs, p }) {
   };
 
   return (
-    <Split layout={layout} cls="workspace" firstCls="work-code" secondCls="work-out" first={
+    <Split layout={layout} fill cls="workspace" firstCls="work-code" secondCls="work-out" first={
       <>
         <CodeEditor value={code} onChange={setCode} onRun={run} errorLine={error?.line} label={p.name} resetKey={resetKey} apiRef={editorApi} tools={<LayoutTools layout={layout} />} />
         <RunBar busy={busy} onRun={run} showTypes={showTypes} setShowTypes={setShowTypes} extra={
