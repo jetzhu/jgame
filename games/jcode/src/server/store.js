@@ -728,7 +728,34 @@ export class Store {
   }
 
   /** A parent's view of a child's Coach conversations, newest first. */
-  tutorTranscript(learnerId, limit = 60) {
+  /** For parents: each challenge a child has tried, with when it was last tried and first solved, and its last result. */
+  challengeActivity(learnerId) {
+    return this.q(
+      `SELECT a.challenge_id, COUNT(*) AS n, MAX(a.created_at) AS last_at, MIN(CASE WHEN a.outcome = 'solved' THEN a.created_at END) AS solved_at,
+              MAX(a.source = 'placement') AS warmup,
+              (SELECT b.outcome FROM attempts b WHERE b.learner_id = a.learner_id AND b.challenge_id = a.challenge_id ORDER BY b.created_at DESC, b.id DESC LIMIT 1) AS last_outcome
+       FROM attempts a WHERE a.learner_id = ? GROUP BY a.challenge_id ORDER BY last_at DESC`,
+    ).all(learnerId);
+  }
+
+  /** For parents: every try at one challenge, oldest first, with what the site told the child (results, mix-ups). */
+  challengeAttempts(learnerId, challengeId, limit = 60) {
+    return this.q(
+      `SELECT id, outcome, tags, hints, passed, total, error_type, choice, code, source, duration_ms, created_at FROM attempts
+       WHERE learner_id = ? AND challenge_id = ? ORDER BY created_at DESC, id DESC LIMIT ?`,
+    )
+      .all(learnerId, challengeId, limit)
+      .reverse()
+      .map((a) => ({ ...a, tags: json(a.tags, []) }));
+  }
+
+  tutorTranscript(learnerId, limit = 60, challengeId = null) {
+    if (challengeId)
+      return this.q('SELECT challenge_id, role, content, source, model, tier, created_at FROM tutor_messages WHERE learner_id = ? AND challenge_id = ? ORDER BY created_at, id LIMIT ?').all(
+        learnerId,
+        challengeId,
+        limit,
+      );
     return this.q('SELECT challenge_id, role, content, source, model, tier, created_at FROM tutor_messages WHERE learner_id = ? ORDER BY created_at DESC, id DESC LIMIT ?').all(
       learnerId,
       limit,

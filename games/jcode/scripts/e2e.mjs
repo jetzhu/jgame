@@ -890,6 +890,16 @@ if (dataDir) {
     expect(page.includes('Skill changes') && page.includes('Quotes make text') && page.includes('from before sign-in'), page.slice(0, 600));
     expect((await js('document.querySelectorAll(".attempts li").length')) === 3, 'three attempts listed');
     expect((await text('.coach-log')).includes('Adding machine'), await text('.coach-log'));
+    // the Challenges card: how many are solved, each challenge tried, and one opened with its tries and feedback
+    expect((await js('document.querySelector("#challenges .tile .value").innerText.trim()')) === '3', await text('#challenges'));
+    expect((await js('document.querySelectorAll("#challenges .kc-row").length')) >= 3, 'challenges tried are listed');
+    await js('document.querySelector("#challenges .kc-row details").open = true');
+    await waitFor('document.querySelector("#challenges .kc-tries li")', 10000, 'the tries of one challenge');
+    await js('[...document.querySelectorAll("#challenges .chip")].find((b) => b.innerText.startsWith("Solved")).click()');
+    expect((await js('[...document.querySelectorAll("#challenges .kc-row")].every((r) => r.classList.contains("kc-solved"))')), 'the Solved filter');
+    await js('[...document.querySelectorAll("#challenges .chip")][0].click()');
+    await js('document.querySelector("#challenges").scrollIntoView()');
+    await shot('parent-challenges');
     // the dashboard: starting point, unit progress, activity today, and the Khan unit set from the edit form
     expect((await text('.start-point')).includes("hasn't done the warm-up"), await text('.start-point'));
     expect((await js('document.querySelectorAll(".unit-progress li").length')) >= 5, 'unit progress rows');

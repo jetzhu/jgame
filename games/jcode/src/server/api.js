@@ -569,7 +569,16 @@ export function createApi({ store, tutor = null, mailer = null, weeklyMail = nul
     'GET /api/learners/:id': (req, res, [id]) => {
       const u = requireParent(who(req).user);
       const l = ownLearner(u, Number(id));
-      return { learner: learnerSummary(l), progress: store.progress(l.id), activity: store.activity(l.id), tutor: store.tutorTranscript(l.id) };
+      return { learner: learnerSummary(l), progress: store.progress(l.id), activity: store.activity(l.id), tutor: store.tutorTranscript(l.id), challenges: store.challengeActivity(l.id) };
+    },
+
+    // one challenge for a parent: every try (result, mix-ups, code) and the Coach conversation about it
+    'GET /api/learners/:id/challenges/:cid': (req, res, [id, cid]) => {
+      const u = requireParent(who(req).user);
+      const l = ownLearner(u, Number(id));
+      const c = decodeURIComponent(cid);
+      if (!/^[a-z0-9-]{1,80}$/.test(c)) fail(404, 'not_found');
+      return { challenge_id: c, attempts: store.challengeAttempts(l.id, c), tutor: store.tutorTranscript(l.id, 200, c), status: store.challengeStatuses(l.id, c)[c] || null };
     },
 
     // ---- the weekly summary: GET ?start=YYYY-MM-DD (a Monday; any day picks its week; default this week)&locale=en|zh

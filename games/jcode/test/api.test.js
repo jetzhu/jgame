@@ -135,6 +135,20 @@ test('attempts update progress; the parent sees them with the code', async () =>
   assert.equal(view.activity.attempts[0].code, 'print("Hello", name)');
   assert.deepEqual(view.activity.attempts.at(-1).tags, ['types.quoted_number'], 'unknown tags are dropped');
   assert.ok(view.activity.levels.length >= 1);
+  // each challenge tried, newest first, and one challenge's tries with what the site told the child
+  assert.deepEqual(
+    view.challenges.map((c) => [c.challenge_id, c.n, c.last_outcome, !!c.solved_at]),
+    [
+      ['types-quotes-04', 1, 'solved', true],
+      ['types-quotes-01', 2, 'solved', true],
+    ],
+  );
+  const one = await parent.get(`/api/learners/${learnerId}/challenges/types-quotes-01`);
+  assert.deepEqual(one.attempts.map((a) => [a.outcome, a.choice, a.tags]), [['wrong', 'int', ['types.quoted_number']], ['solved', 'str', []]], 'oldest first');
+  assert.deepEqual(one.status, { tries: 2, solved: true, first: false, hints: 1, revealed: false });
+  assert.deepEqual(one.tutor, []);
+  assert.equal((await parent.get(`/api/learners/${learnerId}/challenges/..%2F..%2Fetc`)).error, 'not_found');
+  assert.equal((await kidDevice.get(`/api/learners/${learnerId}/challenges/types-quotes-01`)).error, 'parents_only');
 });
 
 test('progress made before signing in can be imported', async () => {
@@ -183,6 +197,7 @@ test('families are isolated from each other', async () => {
   const r = await other.post(`/api/invite/${invite}`, { family_name: 'Other family', username: 'otherparent', password: 'another pass' });
   assert.equal(r.user.role, 'parent');
   assert.equal((await other.get(`/api/learners/${learnerId}`)).error, 'no_such_learner');
+  assert.equal((await other.get(`/api/learners/${learnerId}/challenges/types-quotes-01`)).error, 'no_such_learner');
   assert.equal((await other.put(`/api/learners/${learnerId}`, { pin: '9999' })).error, 'no_such_learner');
   assert.deepEqual((await other.get('/api/family')).learners, []);
   assert.equal((await other.post('/api/admin/invites')).error, 'admins_only');

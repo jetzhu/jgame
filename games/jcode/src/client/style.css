@@ -615,3 +615,21 @@ fieldset.via legend { padding: 0; margin-bottom: 2px; }
 .ssh-grid { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(0, 2fr); gap: 6px 12px; margin-bottom: 6px; }
 .ssh-grid input { width: 100%; }
 @media (max-width: 560px) { .ssh-grid { grid-template-columns: 1fr; } }
+
+/* A child's challenges, for parents */
+.kc-filters { display: flex; flex-wrap: wrap; gap: 6px; margin: 12px 0 6px; }
+.kc-list { list-style: none; padding: 0; margin: 0; }
+.kc-row { border-top: 1px solid #ffffff12; padding: 6px 0; }
+.kc-row > details > summary { cursor: pointer; list-style: none; display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; }
+.kc-row > details > summary::-webkit-details-marker { display: none; }
+.kc-row .mark { display: inline-block; width: 1.4em; text-align: center; font-weight: 700; }
+.kc-solved .mark { color: var(--ok); }
+.kc-trying .mark { color: #f3d36b; }
+.kc-meta { margin-left: auto; display: inline-flex; flex-wrap: wrap; gap: 4px; align-items: baseline; }
+.pill.ok-pill { background: #8bd17c33; color: #c9f0c0; }
+.kc-detail { margin: 8px 0 6px 1.8em; padding-left: 12px; border-left: 2px solid #ffffff1a; }
+.kc-detail h4 { margin: 10px 0 4px; font-size: .95rem; }
+.kc-tries { padding-left: 1.2em; }
+.kc-tries > li { margin-bottom: 8px; }
+.kc-feedback { list-style: none; padding: 0; margin: 4px 0; }
+.kc-units { margin-top: 8px; }

@@ -9,6 +9,7 @@ import { RichText } from './coach.jsx';
 import { StartingPoint, UnitProgress, WorkOn, Mistakes, ActivityChart, WeekSummary } from './dashboard.jsx';
 import { EmailCard } from './email.jsx';
 import { FamilyAiCard } from './family-ai.jsx';
+import { ChallengesCard } from './kid-challenges.jsx';
 import { SudoGate } from './sudo.jsx';
 
 const go = (hash) => {
@@ -621,7 +622,7 @@ export function LearnerPage({ id }) {
   const [avatars, setAvatars] = useState(null);
   if (res.loading || !data) return <p class="muted">{t('content.loading')}</p>;
   if (res.error) return <p class="notice warn">{errText(res.error)}</p>;
-  const { learner, progress, activity, tutor = [] } = res.data;
+  const { learner, progress, activity, tutor = [], challenges = [] } = res.data;
   const view = { ...progress, mode: 'learner' };
   const title = (cid) => pick(data.challenges[cid]?.title) || cid;
 
@@ -659,6 +660,8 @@ export function LearnerPage({ id }) {
       )}
 
       <WeekSummary learnerId={learner.id} data={data} />
+
+      <ChallengesCard learner={learner} data={data} progress={progress} challenges={challenges} />
 
       <div class="dash-grid">
         <StartingPoint learner={learner} data={data} />
