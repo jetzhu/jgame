@@ -156,6 +156,9 @@ instead, so the site works without it.
 | Show the AI settings (keys never shown) | `node scripts/admin.mjs ai` |
 | Use a local model as the backup AI | `node scripts/admin.mjs ai-backup http://<host>:<port>/v1 <model>` |
 | Remove the backup AI | `node scripts/admin.mjs ai-backup off` |
+| The backup AI through SSH | `node scripts/admin.mjs ai-backup-ssh <host> <account> <model> [127.0.0.1:<port>]` |
+| jcode's SSH key and the setup script | `node scripts/admin.mjs ssh-script <account> [127.0.0.1:<port>]` |
+| Show, then trust, the AI machine's SSH fingerprint | `node scripts/admin.mjs ssh-trust <host> [fingerprint]` |
 | Give a family a Site plan | `node scripts/admin.mjs plan <family id> <questions a month \| none \| unlimited>` |
 | Make the key that encrypts saved secrets | `node scripts/admin.mjs secret-key` |
 
@@ -179,6 +182,34 @@ the primary fails, or when the month's budget is used up.
 
 Local models cost $0, and only the local daily limit applies. Small models are more likely to give the answer away; the
 safety check catches that and shows a hint instead.
+
+**A local model on another machine, through SSH** (encrypted; the model can then listen on that machine's
+127.0.0.1 only). jcode's server keeps an SSH tunnel open to that machine with its own key, which may only reach the
+model's port (no shell, no other ports).
+1. **⚙️ Site admin → AI tutor settings**, OpenAI-compatible, **How jcode reaches it: Through SSH**. Fill in the SSH
+   server, the account on it, and the model's address as seen there (usually `127.0.0.1:<port>`).
+2. **Make jcode's key**, then copy or download the script shown, and run it on that machine as that account
+   (`sh jcode-ssh-setup.sh`). It adds jcode's key to `~/.ssh/authorized_keys` with
+   `restrict,port-forwarding,permitopen="<model address>"`, checks the model answers, and prints the machine's
+   SSH fingerprints. Running it again is safe.
+3. **Show its fingerprints** on the admin page, compare them with what the script printed, then **Yes, trust this
+   machine**.
+4. **Save**. The page shows "Connected through SSH" within a few seconds; the tunnel reconnects by itself. **Test
+   connection** checks the model through it.
+
+From the command line instead: `node scripts/admin.mjs ssh-script <account> [model address]` prints jcode's key and
+the script; `ssh-trust <host>` prints the fingerprints, `ssh-trust <host> <fingerprint>` trusts one;
+`ai-backup-ssh <host> <account> <model> [model address]` makes it the backup AI. The running server picks these up
+within 30 seconds.
+
+- jcode's key and the trusted host keys are in `~/srv/jcode-data/ssh` (mode 700), not in the backups. Losing them
+  only means making a new key and running the script again.
+- To stop using it: choose **By its address** or another provider and save; remove the `jcode-tunnel@…` line from
+  `~/.ssh/authorized_keys` on the model's machine.
+- Errors on the page: *refused jcode's key* (run the script as that account), *identity changed* (check the
+  fingerprints again: the machine was reinstalled, or something is in between), *nothing accepts SSH*, *can't be
+  reached*, *port on jcode's server is in use* (pick another). Tunnel state changes are also in
+  `journalctl --user -u jcode`.
 
 **Another cloud service** (OpenAI, OpenRouter, DeepSeek, Qwen, …):
 1. Pick **OpenAI-compatible**, choose its base URL from the list or type it, and type the model name.
