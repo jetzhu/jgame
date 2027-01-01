@@ -19,6 +19,7 @@ import crypto from 'node:crypto';
 import { createProvider, usable, keyFor, keySource, mockAllowed, KEY_ENV, testProvider, useSecrets, publicHostProblem } from './providers.js';
 import { Secrets, REF, hint } from './secrets.js';
 import { checkReply, cleanReply } from './guard.js';
+import { cleanSsh, tunnelUrl } from '../../shared/ssh.js';
 import { systemPrompt, userTurn, STRICTER, summarySystem, summaryTurn, checkSummary } from './prompt.js';
 
 /** $ per million tokens: [input, output, cache read, cache write (5 min)]. Editable on the admin page. */
@@ -69,7 +70,11 @@ export function cleanProvider(p, fallbackDefault = NO_PROVIDER, { scope = 'k' } 
   if (kind === 'none') return { ...NO_PROVIDER };
   const model = typeof p.model === 'string' ? p.model.trim().slice(0, 100) : '';
   if (!model) throw bad('model');
-  const base_url = typeof p.base_url === 'string' ? p.base_url.trim().slice(0, 300) : '';
+  // an OpenAI-compatible server is reached by its address (via 'url') or through an SSH tunnel jcode keeps open
+  // (via 'ssh', the site's own AI only): then its address is the tunnel's local end
+  const via = kind === 'openai' && p.via === 'ssh' && scope === 'k' ? 'ssh' : 'url';
+  const ssh = via === 'ssh' ? cleanSsh(p.ssh) : null;
+  const base_url = ssh ? tunnelUrl(ssh) : typeof p.base_url === 'string' ? p.base_url.trim().slice(0, 300) : '';
   if (kind === 'openai' && !/^https?:\/\/[^\s]+$/.test(base_url)) throw bad('base_url');
   const key_env = typeof p.key_env === 'string' ? p.key_env.trim() : '';
   if (key_env && !KEY_ENV.test(key_env)) throw bad('key_env');
@@ -78,7 +83,8 @@ export function cleanProvider(p, fallbackDefault = NO_PROVIDER, { scope = 'k' } 
   const local = kind === 'openai' && !!p.local;
   // Local models cost nothing.
   const price = (k) => (local ? 0 : num(p[k], 0, 1000, 0));
-  return { kind, model, base_url: kind === 'openai' ? base_url : '', key_env, key_ref, local, price_in: price('price_in'), price_out: price('price_out'), price_cache_read: price('price_cache_read'), price_cache_write: price('price_cache_write') };
+  const tunnel = kind === 'openai' ? { via, ...(ssh ? { ssh } : {}) } : {};
+  return { kind, model, base_url: kind === 'openai' ? base_url : '', ...tunnel, key_env, key_ref, local, price_in: price('price_in'), price_out: price('price_out'), price_cache_read: price('price_cache_read'), price_cache_write: price('price_cache_write') };
 }
 
 export function cleanSettings(s = {}) {
@@ -104,7 +110,7 @@ export function cleanFamily(f = {}) {
   let own = { ...NO_PROVIDER };
   if (f.own && typeof f.own === 'object' && f.own.kind && f.own.kind !== 'none') {
     if (!['anthropic', 'openai', ...(mockAllowed() ? ['mock'] : [])].includes(f.own.kind)) throw bad('kind');
-    own = cleanProvider({ ...f.own, key_env: '', local: false }, NO_PROVIDER, { scope: 'f' });
+    own = cleanProvider({ ...f.own, key_env: '', local: false, via: 'url' }, NO_PROVIDER, { scope: 'f' });
     if (own.kind === 'openai') {
       const problem = publicHostProblem(own.base_url);
       if (problem) throw bad(`base_url_${problem}`);
@@ -203,9 +209,26 @@ export class FairGate {
  * @param {() => number} [o.now]
  * @param {(p: object) => {complete: Function}} [o.providerFor] for tests
  */
-export function createTutor({ store, solutions = {}, now = Date.now, providerFor = createProvider, secrets = new Secrets(store.dir) }) {
+export function createTutor({ store, solutions = {}, now = Date.now, providerFor = createProvider, secrets = new Secrets(store.dir), tunnels = null }) {
   useSecrets(secrets);
   const settings = () => cleanSettingsSafe(store.setting('ai', null));
+  // the SSH tunnels the site's AI settings ask for: on start, on save, and every 30 s (settings changed by admin.mjs)
+  function syncTunnels(s = settings()) {
+    if (!tunnels) return;
+    const wanted = {};
+    for (const slot of ['primary', 'fallback']) if (s.enabled && s[slot].kind === 'openai' && s[slot].via === 'ssh') wanted[slot] = s[slot].ssh;
+    tunnels.sync(wanted);
+  }
+  if (tunnels) {
+    syncTunnels();
+    setInterval(() => syncTunnels(), 30000).unref();
+  }
+  const tunnelOf = (p) => {
+    if (!tunnels || p.via !== 'ssh') return null;
+    const s = settings();
+    const slot = ['primary', 'fallback'].find((k) => s[k].via === 'ssh' && JSON.stringify(s[k].ssh) === JSON.stringify(p.ssh));
+    return slot ? tunnels.status(slot) : null;
+  };
   const gate = new FairGate({ limit: () => settings().basic_concurrency, now });
   const homePending = new Map(); // token → {learner_id, q, c, locale, turn, merged, system, created, round}
 
@@ -604,7 +627,7 @@ export function createTutor({ store, solutions = {}, now = Date.now, providerFor
     throw fail(budget && !errors.length ? 'budget' : 'unavailable');
   }
 
-  const showProvider = (p) => ({ ...p, key_set: !!keyFor(p), key_source: keySource(p), key_hint: hint(keyFor(p)) });
+  const showProvider = (p) => ({ ...p, key_set: !!keyFor(p), key_source: keySource(p), key_hint: hint(keyFor(p)), ...(p.via === 'ssh' ? { tunnel: tunnelOf(p), host_trusted: !!tunnels?.trusted(p.ssh.host, p.ssh.port) } : {}) });
 
   /** A family's AI settings for its parents: never the key itself, only whether one is saved and its last 4. */
   function familyView(familyId) {
@@ -671,7 +694,7 @@ export function createTutor({ store, solutions = {}, now = Date.now, providerFor
     },
     /** Admin view of the settings: key values never leave the server, only whether they are set. */
     publicSettings(s = settings()) {
-      return { ...s, primary: showProvider(s.primary), fallback: showProvider(s.fallback), mock_available: mockAllowed(), prices: CLAUDE_PRICES };
+      return { ...s, primary: showProvider(s.primary), fallback: showProvider(s.fallback), mock_available: mockAllowed(), prices: CLAUDE_PRICES, ssh_key: tunnels?.publicKey() || null, ssh_available: !!tunnels };
     },
     /** Save settings. A key pasted for a provider (api_key) is stored in the secrets file, never in the settings. */
     save(raw) {
@@ -685,13 +708,22 @@ export function createTutor({ store, solutions = {}, now = Date.now, providerFor
       const s = cleanSettings(input);
       store.setSetting('ai', s);
       secrets.keepOnly([s.primary.key_ref, s.fallback.key_ref]);
+      syncTunnels(s);
       return s;
     },
     /** Try a provider as typed on the page (a pasted key is used for the test but not saved). */
-    test: (p) => {
+    test: async (p) => {
       const typed = typeof p?.api_key === 'string' ? p.api_key : undefined;
-      return testProvider({ ...cleanProvider(p), api_key: typed });
+      const c = cleanProvider(p);
+      if (c.via === 'ssh') {
+        // only a saved tunnel runs: say why it can't answer instead of "connection refused"
+        const st = tunnelOf(c);
+        if (!st) return { ok: false, error: 'tunnel_unsaved', latency_ms: 0 };
+        if (st.state !== 'up') return { ok: false, error: `tunnel_${st.state}`, detail: st.error || '', latency_ms: 0 };
+      }
+      return testProvider({ ...c, api_key: typed });
     },
+    tunnels,
     usage() {
       const since = startOfMonth(now());
       const s = settings();

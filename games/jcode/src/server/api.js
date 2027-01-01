@@ -77,6 +77,7 @@ export function createApi({ store, tutor = null, mailer = null, weeklyMail = nul
   const tutorLimit = new RateLimit({ max: 10, windowMs: 60000, now }); // per kid: questions a minute (daily caps are separate)
   const tutorBusy = new Set(); // kids with a question being answered: one at a time each
   const familyAiTestLimit = new RateLimit({ max: 10, windowMs: 10 * 60000, now }); // per parent: AI connection tests
+  const sshLimit = new RateLimit({ max: 20, windowMs: 10 * 60000, now }); // per admin: SSH host key checks
   const programLimit = new RateLimit({ max: 60, windowMs: 60000, now }); // per kid: saves a minute (the page saves as they pause)
   const summaryLimit = new RateLimit({ max: 3, windowMs: 60000, now }); // per parent: AI summaries a minute
   const weekParam = (req) => {
@@ -770,6 +771,51 @@ export function createApi({ store, tutor = null, mailer = null, weeklyMail = nul
         throw e;
       }
       return { usage: t.usage() };
+    },
+
+    // ---- the SSH connection to the machine with the site's local AI (when a provider is set to "through SSH")
+    'POST /api/admin/ai/ssh/key': async (req) => {
+      requireAdmin(who(req).user);
+      requireSudo(req);
+      const t = requireTutor();
+      if (!t.tunnels) fail(503, 'no_ssh');
+      try {
+        return { public_key: await t.tunnels.makeKey() };
+      } catch (e) {
+        fail(500, 'ssh_keygen_failed', { detail: String(e.stderr || e.message).slice(0, 200) });
+      }
+    },
+
+    'POST /api/admin/ai/ssh/scan': async (req) => {
+      requireAdmin(who(req).user);
+      requireSudo(req);
+      const t = requireTutor();
+      if (!t.tunnels) fail(503, 'no_ssh');
+      if (!sshLimit.take(`s:${who(req).user.id}`)) fail(429, 'slow_down');
+      const b = await readJson(req);
+      try {
+        const keys = await t.tunnels.scanHost(b.host, b.port);
+        return { keys: keys.map(({ type, fingerprint }) => ({ type, fingerprint })), trusted: t.tunnels.trusted(b.host, Number(b.port) || 22) };
+      } catch (e) {
+        if (String(e.message).startsWith('bad_provider')) fail(400, 'bad_provider', { field: e.message.split(': ')[1] });
+        fail(502, e.code || 'scan_failed', { detail: e.detail || '' });
+      }
+    },
+
+    'POST /api/admin/ai/ssh/trust': async (req) => {
+      requireAdmin(who(req).user);
+      requireSudo(req);
+      const t = requireTutor();
+      if (!t.tunnels) fail(503, 'no_ssh');
+      if (!sshLimit.take(`s:${who(req).user.id}`)) fail(429, 'slow_down');
+      const b = await readJson(req);
+      try {
+        await t.tunnels.trustHost(b.host, Number(b.port) || 22, String(b.fingerprint || ''));
+        return { ok: true };
+      } catch (e) {
+        if (String(e.message).startsWith('bad_provider')) fail(400, 'bad_provider', { field: e.message.split(': ')[1] });
+        fail(e.code === 'fingerprint_changed' ? 409 : 502, e.code || 'scan_failed', { detail: e.detail || '' });
+      }
     },
 
     'POST /api/admin/ai/test': async (req) => {

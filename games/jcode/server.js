@@ -8,6 +8,7 @@ import { createApp, PUBLIC_DIR } from './src/server/app.js';
 import { Store } from './src/server/store.js';
 import { createTutor } from './src/server/ai/tutor.js';
 import { Secrets } from './src/server/ai/secrets.js';
+import { createTunnels } from './src/server/ai/tunnel.js';
 import { createMailer } from './src/server/mail.js';
 import { createWeeklyMail } from './src/server/weekly-mail.js';
 
@@ -39,7 +40,8 @@ timer.unref();
 const solutionsFile = path.join(import.meta.dirname, 'build', 'solutions.json');
 const solutions = fs.existsSync(solutionsFile) ? JSON.parse(fs.readFileSync(solutionsFile, 'utf8')) : {};
 const secrets = new Secrets(DATA); // one per process: AI keys and the email password share the file
-const tutor = createTutor({ store, solutions, secrets });
+const tunnels = createTunnels({ dir: DATA }); // SSH tunnels to the site's local AI, when the admin chose SSH
+const tutor = createTutor({ store, solutions, secrets, tunnels });
 
 // Weekly summary emails: checked every 10 minutes (and soon after a start, to catch up after downtime).
 const mailer = createMailer({ store, secrets });
@@ -55,6 +57,7 @@ let stopping = false;
 function shutdown() {
   if (stopping) return;
   stopping = true;
+  tunnels.stopAll();
   server.close(() => {
     store.close();
     process.exit(0);

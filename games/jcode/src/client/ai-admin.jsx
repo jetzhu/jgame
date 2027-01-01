@@ -6,6 +6,14 @@ import { useEffect, useState } from 'preact/hooks';
 import { t } from './i18n.js';
 import { api, useSession } from './session.js';
 import { SudoGate } from './sudo.jsx';
+import { SSH_DEFAULT, setupScript, splitTarget } from '../shared/ssh.js';
+
+/** An error code in words, when the page has words for it. */
+const errWord = (code) => {
+  const k = `ai.err.${code}`;
+  const v = t(k);
+  return v === k ? code : v;
+};
 
 const money = (v) => `$${(v ?? 0).toFixed(!v || v >= 1 ? 2 : 4)}`;
 const CLAUDE_MODELS = ['claude-opus-5-5', 'claude-sonnet-5-5', 'claude-haiku-5-5'];
@@ -26,7 +34,7 @@ function KeyStatus({ p }) {
   return <small class="muted">{p.kind === 'anthropic' ? `✗ ${t('ai.keyMissing')}` : t('ai.keyNone')}</small>;
 }
 
-function ProviderEditor({ label, value, onChange, prices, mock, onTest }) {
+function ProviderEditor({ label, value, onChange, prices, mock, onTest, slot, ssh }) {
   const p = value;
   const set = (patch) => onChange({ ...p, ...patch });
   const [test, setTest] = useState(null);
@@ -74,6 +82,22 @@ function ProviderEditor({ label, value, onChange, prices, mock, onTest }) {
       )}
       {p.kind === 'openai' && (
         <>
+          {ssh.available && (
+            <fieldset class="via">
+              <legend class="small">{t('ai.via')}</legend>
+              <label class="toggle">
+                <input type="radio" name={`via-${slot}`} checked={p.via !== 'ssh'} onChange={() => set({ via: 'url' })} />
+                {t('ai.via.url')}
+              </label>
+              <label class="toggle">
+                <input type="radio" name={`via-${slot}`} value="ssh" checked={p.via === 'ssh'} onChange={() => set({ via: 'ssh', local: true, ssh: p.ssh || sshFromUrl(p.base_url) })} />
+                {t('ai.via.ssh')}
+              </label>
+            </fieldset>
+          )}
+          {p.via === 'ssh' && ssh.available ? (
+            <SshFields slot={slot} p={p} set={set} ssh={ssh} />
+          ) : (
           <label>
             {t('ai.baseUrl')}
             <input list="base-urls" value={p.base_url} placeholder="http://192.168.1.20:11434/v1" onInput={(e) => set({ base_url: e.currentTarget.value.trim(), local: /^http:\/\/(localhost|127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(e.currentTarget.value.trim()) })} />
@@ -84,6 +108,7 @@ function ProviderEditor({ label, value, onChange, prices, mock, onTest }) {
             </datalist>
             <small class="muted">{t('ai.baseUrlHint')}</small>
           </label>
+          )}
           <label>
             {t('ai.model')}
             <input value={p.model} placeholder="qwen3:8b" onInput={(e) => set({ model: e.currentTarget.value.trim() })} />
@@ -143,7 +168,7 @@ function ProviderEditor({ label, value, onChange, prices, mock, onTest }) {
           </button>
           {test && (
             <span class={test.ok ? 'ok' : 'bad'}>
-              {test.ok ? t('ai.testOk', { model: test.model, ms: test.latency_ms }) : t('ai.testFail', { error: test.error })}
+              {test.ok ? t('ai.testOk', { model: test.model, ms: test.latency_ms }) : t('ai.testFail', { error: errWord(test.error) })}
               {test.detail ? <small class="muted"> {test.detail}</small> : null}
             </span>
           )}
@@ -152,6 +177,191 @@ function ProviderEditor({ label, value, onChange, prices, mock, onTest }) {
     </fieldset>
   );
 }
+
+/** SSH settings to start from: the host and port of the address that was typed, the AI on that machine's localhost. */
+function sshFromUrl(url) {
+  try {
+    const u = new URL(url);
+    const local = ['localhost', '127.0.0.1', '[::1]'].includes(u.hostname);
+    return { ...SSH_DEFAULT, host: local ? '' : u.hostname.replace(/^\[|\]$/g, ''), target: `127.0.0.1:${u.port || (u.protocol === 'https:' ? 443 : 80)}`, path: u.pathname.replace(/\/+$/, '') || '/v1' };
+  } catch {
+    return { ...SSH_DEFAULT };
+  }
+}
+
+/**
+ * Through SSH: the machine and account jcode signs in to, where the AI listens there, and the steps to set it up:
+ * jcode's key, the script to run on that machine, and trusting the machine's identity. The tunnel starts on Save.
+ */
+function SshFields({ slot, p, set, ssh }) {
+  const c = { ...SSH_DEFAULT, ...(p.ssh || {}) };
+  const setSsh = (patch) => set({ ssh: { ...c, ...patch } });
+  const [scan, setScan] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState(null);
+  const [copied, setCopied] = useState(false);
+  const targetOk = !!splitTarget(c.target);
+  let script = null;
+  try {
+    script = ssh.key && targetOk ? setupScript({ publicKey: ssh.key, target: c.target, path: c.path, user: c.user }) : null;
+  } catch {
+    script = null;
+  }
+  const call = async (fn) => {
+    setBusy(true);
+    setErr(null);
+    try {
+      await fn();
+    } catch (e) {
+      setErr(e.code === 'bad_provider' ? t('ai.badField', { field: e.body?.field || '?' }) : `${errWord(e.code)}${e.body?.detail ? `: ${e.body.detail}` : ''}`);
+    } finally {
+      setBusy(false);
+    }
+  };
+  const same = p.tunnel && p.saved_ssh && JSON.stringify(p.saved_ssh) === JSON.stringify(c);
+  const field = (k, label, extra = {}) => (
+    <label class="small-field">
+      {label}
+      <input
+        id={`ssh-${k}-${slot}`}
+        value={c[k]}
+        placeholder={extra.placeholder || ''}
+        inputMode={extra.num ? 'numeric' : undefined}
+        onInput={(e) => setSsh({ [k]: extra.num ? Number(e.currentTarget.value) || e.currentTarget.value : e.currentTarget.value.trim() })}
+      />
+      {extra.hint && <small class="muted">{extra.hint}</small>}
+    </label>
+  );
+  return (
+    <div class="ssh-box">
+      <p class="muted small">{t('ai.ssh.intro')}</p>
+      <div class="ssh-grid">
+        {field('host', t('ai.ssh.host'), { placeholder: '10.0.0.7' })}
+        {field('port', t('ai.ssh.port'), { num: true, small: true })}
+        {field('user', t('ai.ssh.user'), { placeholder: 'llm' })}
+      </div>
+      <div class="ssh-grid">
+        {field('target', t('ai.ssh.target'), { hint: t('ai.ssh.targetHint') })}
+        {field('path', t('ai.ssh.path'), { small: true })}
+        {field('local_port', t('ai.ssh.localPort'), { num: true, small: true })}
+      </div>
+      <ol class="steps ssh-steps">
+        <li>
+          {t('ai.ssh.step1')}{' '}
+          {ssh.key ? (
+            <code class="ssh-key">{ssh.key}</code>
+          ) : (
+            <button type="button" class="small" id={`ssh-makekey-${slot}`} disabled={busy} onClick={() => call(async () => ssh.setKey((await api('POST', 'admin/ai/ssh/key')).public_key))}>
+              {t('ai.ssh.makeKey')}
+            </button>
+          )}
+        </li>
+        <li>
+          {t('ai.ssh.step2', { user: c.user || '…' })}
+          {script ? (
+            <>
+              <pre class="code ssh-script" id={`ssh-script-${slot}`}>{script}</pre>
+              <p class="row">
+                <button
+                  type="button"
+                  class="small"
+                  onClick={async () => {
+                    await navigator.clipboard?.writeText(script);
+                    setCopied(true);
+                    setTimeout(() => setCopied(false), 2000);
+                  }}
+                >
+                  {copied ? `✓ ${t('ai.ssh.copied')}` : t('ai.ssh.copy')}
+                </button>
+                <a class="button small ghost" download="jcode-ssh-setup.sh" href={`data:text/x-sh;charset=utf-8,${encodeURIComponent(script)}`}>
+                  {t('ai.ssh.download')}
+                </a>
+              </p>
+              <small class="muted">{t('ai.ssh.runIt')}</small>
+            </>
+          ) : (
+            <small class="muted"> {t('ai.ssh.needKey')}</small>
+          )}
+        </li>
+        <li>
+          {t('ai.ssh.step3')}{' '}
+          {p.host_trusted && !scan && same ? <span class="ok">✓ {t('ai.ssh.trusted')}</span> : null}{' '}
+          <button type="button" class="small" id={`ssh-scan-${slot}`} disabled={busy || !c.host} onClick={() => call(async () => setScan({ ...(await api('POST', 'admin/ai/ssh/scan', { host: c.host, port: c.port })), host: c.host, port: c.port }))}>
+            {t('ai.ssh.scan')}
+          </button>
+          {scan && (
+            <div class="ssh-scan">
+              <ul>
+                {scan.keys.map((k) => (
+                  <li>
+                    <code>{k.fingerprint}</code> <span class="muted small">{k.type}</span>
+                  </li>
+                ))}
+              </ul>
+              {scan.trusted && scan.done ? (
+                <span class="ok">✓ {t('ai.ssh.trusted')}</span>
+              ) : (
+                <>
+                  <small class="muted">{t('ai.ssh.compare')}</small>{' '}
+                  <button
+                    type="button"
+                    class="small"
+                    id={`ssh-trust-${slot}`}
+                    disabled={busy}
+                    onClick={() =>
+                      call(async () => {
+                        const k = scan.keys.find((x) => x.type === 'ssh-ed25519') || scan.keys[0];
+                        await api('POST', 'admin/ai/ssh/trust', { host: scan.host, port: scan.port, fingerprint: k.fingerprint });
+                        setScan({ ...scan, trusted: true, done: true });
+                      })
+                    }
+                  >
+                    {t('ai.ssh.trust')}
+                  </button>
+                </>
+              )}
+            </div>
+          )}
+        </li>
+        <li>{t('ai.ssh.step4')}</li>
+      </ol>
+      {err && <p class="bad small">{err}</p>}
+      {same && <TunnelStatus slot={slot} initial={p.tunnel} />}
+    </div>
+  );
+}
+
+/** The saved tunnel's state, checked again every few seconds until it is up. */
+function TunnelStatus({ slot, initial }) {
+  const [st, setSt] = useState(initial);
+  useEffect(() => {
+    if (st?.state === 'up') return;
+    let n = 0;
+    const id = setInterval(async () => {
+      if (++n > 20) return clearInterval(id);
+      try {
+        const r = await api('GET', 'admin/ai');
+        const next = r.settings[slot]?.tunnel;
+        setSt(next);
+        if (next?.state === 'up') clearInterval(id);
+      } catch {
+        /* next time */
+      }
+    }, 3000);
+    return () => clearInterval(id);
+  }, [slot, st?.state]);
+  if (!st) return null;
+  return (
+    <p class={`tunnel-state ${st.state}`} id={`tunnel-${slot}`}>
+      {st.state === 'up' ? '🔒 ' : st.state === 'connecting' ? '⏳ ' : '✗ '}
+      {t(`ai.ssh.state.${st.state}`)}
+      {st.error ? <small class="muted"> {errWord(st.error)}</small> : null}
+    </p>
+  );
+}
+
+/** The page's copy of the settings, with the saved SSH settings kept aside (the tunnel state shown belongs to those). */
+const withSaved = (st) => ({ ...st, primary: { ...st.primary, saved_ssh: st.primary.ssh }, fallback: { ...st.fallback, saved_ssh: st.fallback.ssh } });
 
 /** Site settings: only for the admin, and only after "confirm it's you". */
 export function AiAdminPage() {
@@ -175,7 +385,7 @@ function AiAdminSettings() {
     api('GET', 'admin/ai')
       .then((d) => {
         setData(d);
-        setForm(d.settings);
+        setForm(withSaved(d.settings));
       })
       .catch(setError);
   useEffect(() => {
@@ -186,6 +396,7 @@ function AiAdminSettings() {
   if (error) return <p class="notice warn">{t('err.failed')}</p>;
   if (!data || !form) return <p class="muted">{t('content.loading')}</p>;
   const u = data.usage;
+  const ssh = { available: !!data.settings.ssh_available, key: data.settings.ssh_key, setKey: (k) => setData({ ...data, settings: { ...data.settings, ssh_key: k } }) };
   const cap = form.monthly_cap_usd;
   return (
     <>
@@ -220,7 +431,7 @@ function AiAdminSettings() {
           try {
             const d = await api('PUT', 'admin/ai', form);
             setData(d);
-            setForm(d.settings);
+            setForm(withSaved(d.settings));
             setMsg({ ok: true });
           } catch (err) {
             setMsg({ ok: false, field: err.body?.field });
@@ -231,8 +442,8 @@ function AiAdminSettings() {
           <input type="checkbox" checked={form.enabled} onChange={(e) => setForm({ ...form, enabled: e.currentTarget.checked })} />
           {t('ai.enabled')}
         </label>
-        <ProviderEditor label={t('ai.primary')} value={form.primary} onChange={(p) => setForm({ ...form, primary: p })} prices={data.settings.prices} mock={data.settings.mock_available} onTest={(p) => api('POST', 'admin/ai/test', { provider: p })} />
-        <ProviderEditor label={t('ai.fallback')} value={form.fallback} onChange={(p) => setForm({ ...form, fallback: p })} prices={data.settings.prices} mock={data.settings.mock_available} onTest={(p) => api('POST', 'admin/ai/test', { provider: p })} />
+        <ProviderEditor slot="primary" ssh={ssh} label={t('ai.primary')} value={form.primary} onChange={(p) => setForm({ ...form, primary: p })} prices={data.settings.prices} mock={data.settings.mock_available} onTest={(p) => api('POST', 'admin/ai/test', { provider: p })} />
+        <ProviderEditor slot="fallback" ssh={ssh} label={t('ai.fallback')} value={form.fallback} onChange={(p) => setForm({ ...form, fallback: p })} prices={data.settings.prices} mock={data.settings.mock_available} onTest={(p) => api('POST', 'admin/ai/test', { provider: p })} />
         <p class="muted">{t('ai.fallbackHint')}</p>
         <fieldset class="card">
           <legend>{t('ai.cloudFor')}</legend>

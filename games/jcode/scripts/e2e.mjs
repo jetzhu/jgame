@@ -787,6 +787,24 @@ if (dataDir) {
     await shot('ai-settings');
   });
 
+  await step('AI through SSH: the admin picks SSH for the second AI, makes jcode\'s key and gets the setup script', async () => {
+    await js(`(() => { const s = document.querySelectorAll("fieldset.provider select")[1]; s.value = "openai"; s.dispatchEvent(new Event("change", { bubbles: true })); })()`);
+    await waitFor('document.querySelector("input[name=via-fallback][value=ssh]")', 10000, 'the SSH choice');
+    await js('document.querySelector("input[name=via-fallback][value=ssh]").click()');
+    await waitFor('document.querySelector("#ssh-host-fallback")', 10000, 'SSH fields');
+    await fill('#ssh-host-fallback', '10.0.0.7');
+    await fill('#ssh-user-fallback', 'llm');
+    if (await js('!!document.querySelector("#ssh-makekey-fallback")')) await js('document.querySelector("#ssh-makekey-fallback").click()');
+    await waitFor('document.querySelector("#ssh-script-fallback")?.innerText.includes("permitopen")', 15000, 'the setup script');
+    const script = await text('#ssh-script-fallback');
+    expect(script.includes("TARGET='127.0.0.1:11434'") && script.includes('ssh-ed25519 '), script.slice(0, 300)); // from the address typed before (Ollama's)
+    await js('document.querySelector("#ssh-script-fallback").scrollIntoView({ block: "center" })');
+    await shot('ai-ssh');
+    // not saved: the second AI stays as it was
+    await chrome.send('Page.reload');
+    await waitFor('document.querySelector("fieldset.provider select")', 10000, 'AI settings again');
+  });
+
   await step('kid sign-in: avatar and PIN; a wrong PIN is refused; guest progress is offered for import', async () => {
     await click('Sign out');
     await waitFor('location.hash === "#/login" && document.querySelector(".avatar-pick")', 10000, 'kid picker');

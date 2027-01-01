@@ -8,6 +8,9 @@
 //   JCODE_DATA=~/srv/jcode-data node scripts/admin.mjs ai                 # AI tutor settings (keys never shown)
 //   JCODE_DATA=~/srv/jcode-data node scripts/admin.mjs ai-backup <base_url> <model>   # a local model as the backup AI
 //   JCODE_DATA=~/srv/jcode-data node scripts/admin.mjs ai-backup off
+//   JCODE_DATA=~/srv/jcode-data node scripts/admin.mjs ai-backup-ssh <host> <account> <model> [target]   # the backup AI through SSH
+//   JCODE_DATA=~/srv/jcode-data node scripts/admin.mjs ssh-script <account> [target]   # jcode's key, and the script for the AI machine
+//   JCODE_DATA=~/srv/jcode-data node scripts/admin.mjs ssh-trust <host> [fingerprint]  # show, then trust, the AI machine's host key
 //   JCODE_DATA=~/srv/jcode-data node scripts/admin.mjs mail               # email settings, who gets the weekly email, recent sends
 //
 // JCODE_URL sets the site address in the printed links (default https://jgame.duckdns.org/jcode/).
@@ -21,6 +24,8 @@ import { cleanMail, DEFAULT_MAIL, PASSWORD_ENV } from '../src/server/mail.js';
 import { lastWeek, sendTime } from '../src/server/weekly-mail.js';
 import { Secrets, makeKeyFile, DEFAULT_KEY_FILE } from '../src/server/ai/secrets.js';
 import { cleanFamily } from '../src/server/ai/tutor.js';
+import { createTunnels } from '../src/server/ai/tunnel.js';
+import { cleanSsh, setupScript, SSH_DEFAULT } from '../src/shared/ssh.js';
 
 const root = path.resolve(import.meta.dirname, '..');
 const DATA = path.resolve(process.env.JCODE_DATA || path.join(root, 'data'));
@@ -58,7 +63,8 @@ try {
       console.log('saved (the running server uses it from the next question)');
     }
     const keyNote = (p) => (p.key_ref ? ' [key: saved]' : p.key_env ? ` [key: env var ${p.key_env}, if set]` : '');
-    const show = (p) => (p.kind === 'none' ? 'none' : `${p.kind} ${p.model}${p.base_url ? ` at ${p.base_url}` : ''}${p.local ? ' (local, free)' : ''}${keyNote(p)}`);
+    const where = (p) => (p.via === 'ssh' ? ` through SSH as ${p.ssh.user}@${p.ssh.host}${p.ssh.port === 22 ? '' : `:${p.ssh.port}`} to ${p.ssh.target} (here: ${p.base_url})` : p.base_url ? ` at ${p.base_url}` : '');
+    const show = (p) => (p.kind === 'none' ? 'none' : `${p.kind} ${p.model}${where(p)}${p.local ? ' (local, free)' : ''}${keyNote(p)}`);
     const cap = s.monthly_cap_usd == null ? 'none' : `${s.monthly_cap_usd} USD`;
     console.log(`AI for Coach: ${s.enabled ? 'on' : 'off'}`);
     console.log(`  primary:  ${show(s.primary)}`);
@@ -77,6 +83,39 @@ try {
       const plan = fa.plan_monthly == null ? 'no plan' : fa.plan_monthly === -1 ? 'plan: no limit' : `plan: ${fa.plan_monthly} a month`;
       console.log(`  family #${f.id} ${f.name}: ${mode}; ${plan}`);
     }
+  } else if (cmd === 'ai-backup-ssh') {
+    // the backup AI on another machine, through an SSH tunnel jcode keeps open (see ssh-key, ssh-script, ssh-trust)
+    const [, host, user, model, target = SSH_DEFAULT.target, port = '22'] = process.argv.slice(2);
+    if (!host || !user || !model) throw new Error('usage: admin.mjs ai-backup-ssh <ssh host> <account> <model> [target on that machine, default 127.0.0.1:8001] [ssh port]');
+    const s = cleanSettings(store.setting('ai', null) || DEFAULT_SETTINGS);
+    const ssh = cleanSsh({ host, user, target, port: Number(port), local_port: s.fallback.ssh?.local_port || SSH_DEFAULT.local_port });
+    const keep = s.fallback.kind === 'openai' ? { key_ref: s.fallback.key_ref, key_env: s.fallback.key_env } : { key_env: '' };
+    store.setSetting('ai', cleanSettings({ ...s, fallback: { kind: 'openai', via: 'ssh', ssh, model, local: true, ...keep } }));
+    console.log(`saved: the backup AI is ${model} through SSH as ${user}@${host} to ${ssh.target}; the running server connects within 30 seconds`);
+  } else if (cmd === 'ssh-key') {
+    // jcode's SSH key for tunnels to a local AI (made once), and how to allow it there
+    const tunnels = createTunnels({ dir: DATA, log: {} });
+    console.log(await tunnels.makeKey());
+    tunnels.stopAll();
+  } else if (cmd === 'ssh-script') {
+    const [, user, target = SSH_DEFAULT.target] = process.argv.slice(2);
+    if (!user) throw new Error('usage: admin.mjs ssh-script <account on the AI machine> [target, default 127.0.0.1:8001]   (prints the setup script)');
+    const tunnels = createTunnels({ dir: DATA, log: {} });
+    process.stdout.write(setupScript({ publicKey: await tunnels.makeKey(), target, user }));
+    tunnels.stopAll();
+  } else if (cmd === 'ssh-trust') {
+    // show the AI machine's SSH fingerprints; with the fingerprint you compared, trust it
+    const [, host, fingerprint, port = '22'] = process.argv.slice(2);
+    if (!host) throw new Error('usage: admin.mjs ssh-trust <host> [fingerprint to trust] [ssh port]');
+    const tunnels = createTunnels({ dir: DATA, log: {} });
+    if (!fingerprint) {
+      for (const k of await tunnels.scanHost(host, Number(port))) console.log(`${k.fingerprint}  ${k.type}`);
+      console.log(tunnels.trusted(host, Number(port)) ? '(trusted already)' : 'Compare with the fingerprints the setup script printed on that machine, then: ssh-trust <host> <fingerprint>');
+    } else {
+      await tunnels.trustHost(host, Number(port), fingerprint);
+      console.log(`trusted ${host}; the running server connects within 30 seconds`);
+    }
+    tunnels.stopAll();
   } else if (cmd === 'plan') {
     // a family's Site plan: questions a month on the site's paid AI
     const [, id, n] = process.argv.slice(2);
@@ -112,7 +151,7 @@ try {
     console.log(`database: ${store.file}`);
     for (const f of store.families()) console.log(`#${f.id} ${f.name}: parents ${f.parents || '-'}, ${f.learners} learner(s)`);
   } else {
-    console.log('usage: node scripts/admin.mjs setup | invite | reset <username> | list | ai | ai-backup <base_url> <model> | ai-backup off | plan <family id> <n|none|unlimited> | mail | secret-key');
+    console.log('usage: node scripts/admin.mjs setup | invite | reset <username> | list | ai | ai-backup <base_url> <model> | ai-backup off | ai-backup-ssh <host> <account> <model> [target] | ssh-key | ssh-script <account> [target] | ssh-trust <host> [fingerprint] | plan <family id> <n|none|unlimited> | mail | secret-key');
     process.exitCode = 2;
   }
 } catch (e) {

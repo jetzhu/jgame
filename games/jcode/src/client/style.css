@@ -601,3 +601,17 @@ body.focus-mode .play-page .split.stack .cm-content { min-height: max(220px, 50v
 .plan-edit { display: inline-flex; gap: 6px; align-items: center; flex-wrap: wrap; }
 .plan-edit .plan-n { width: 6.5em; }
 #family-ai .method-row { margin-top: 4px; }
+
+/* AI through SSH: the setup steps and the tunnel's state */
+.ssh-box { border-left: 3px solid #4c8bb655; padding-left: 12px; margin: 8px 0; }
+.ssh-key { display: block; word-break: break-all; font-size: .8rem; margin-top: 4px; }
+.ssh-script { max-height: 16em; overflow: auto; font-size: .78rem; }
+.ssh-steps > li { margin-bottom: 10px; }
+.ssh-scan ul { margin: 6px 0; }
+fieldset.via { border: none; padding: 0; margin: 6px 0; display: flex; flex-wrap: wrap; gap: 4px 16px; }
+fieldset.via legend { padding: 0; margin-bottom: 2px; }
+.tunnel-state.up { color: #8bd17c; }
+.tunnel-state.down { color: #f08a7e; }
+.ssh-grid { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(0, 2fr); gap: 6px 12px; margin-bottom: 6px; }
+.ssh-grid input { width: 100%; }
+@media (max-width: 560px) { .ssh-grid { grid-template-columns: 1fr; } }
