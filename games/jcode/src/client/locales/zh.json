@@ -890,5 +890,6 @@
   "ai.avgWait": "平均等待 {s} 秒",
   "err.bad_plan": "这不是有效的问题数量。",
   "mail.basicBusy": "这周免费的基础辅导有 {n} 次太忙，孩子收到的是文字提示而不是 Coach。添加你自己的 AI 密钥，孩子就能用更好的、不会忙的辅导。",
-  "mail.basicBusyLink": "在家庭页面设置"
+  "mail.basicBusyLink": "在家庭页面设置",
+  "fai.homeErr.mixed": "✗ 浏览器不允许像本网站这样的 https 网站访问 http://{host}：只允许 http://localhost（同一台电脑上的 AI）。请在孩子用的电脑上运行 AI，或者通过 https 提供服务。如果这是网站自己的 AI，请改选“基础辅导”：基础辅导用的就是它。"
 }

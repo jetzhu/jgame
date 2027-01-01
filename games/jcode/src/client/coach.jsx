@@ -108,7 +108,7 @@ export function CoachChat({ ch, context, onReply }) {
         req = fin.retry;
       }
     } catch (e) {
-      if (e.code && !['unreachable', 'timeout', 'bad_model', 'http', 'bad_response', 'expired'].includes(e.code)) throw e;
+      if (e.code && !['mixed', 'unreachable', 'timeout', 'bad_model', 'http', 'bad_response', 'expired'].includes(e.code)) throw e;
       homeDownUntil.current = Date.now() + 5 * 60000;
     }
     return null;

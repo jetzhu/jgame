@@ -10,6 +10,7 @@ import { Store } from '../src/server/store.js';
 import { createTutor, cleanFamily, FairGate, DEFAULT_SETTINGS } from '../src/server/ai/tutor.js';
 import { assertPublic, publicHostProblem } from '../src/server/ai/providers.js';
 import { Secrets, makeKeyFile } from '../src/server/ai/secrets.js';
+import { homeUrlProblem } from '../src/client/home-ai.js';
 import { loadContent } from '../src/content/load.js';
 import { compile } from '../src/content/validate.js';
 import { tempDir } from './support/cleanup.mjs';
@@ -286,4 +287,16 @@ test('over HTTP: any parent of the family sets it after "confirm it\'s you"; the
   } finally {
     srv.stop();
   }
+});
+
+test('home AI address: from an https page, http works only for this computer (the browser blocks the rest)', () => {
+  assert.equal(homeUrlProblem('http://localhost:1234/v1', 'https:'), null);
+  assert.equal(homeUrlProblem('http://127.0.0.1:11434/v1', 'https:'), null);
+  assert.equal(homeUrlProblem('http://[::1]:11434/v1', 'https:'), null);
+  assert.equal(homeUrlProblem('http://10.0.0.7:8001/v1', 'https:'), 'mixed');
+  assert.equal(homeUrlProblem('http://pc.lan:1234/v1', 'https:'), 'mixed');
+  assert.equal(homeUrlProblem('https://pc.example.com/v1', 'https:'), null);
+  assert.equal(homeUrlProblem('http://10.0.0.7:8001/v1', 'http:'), null, 'a plain-http page (local testing) may');
+  assert.equal(homeUrlProblem('ftp://x/v1', 'https:'), 'invalid');
+  assert.equal(homeUrlProblem('', 'https:'), 'invalid');
 });

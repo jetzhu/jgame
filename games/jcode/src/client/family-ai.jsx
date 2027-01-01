@@ -6,7 +6,7 @@ import { useEffect, useState } from 'preact/hooks';
 import { t, has } from './i18n.js';
 import { api } from './session.js';
 import { SudoGate } from './sudo.jsx';
-import { homeChat } from './home-ai.js';
+import { homeChat, homeUrlProblem } from './home-ai.js';
 
 const money = (v) => `$${(v ?? 0).toFixed(2)}`;
 const errText = (e) => (has(`err.${e?.code}`) ? t(`err.${e.code}`, { s: e?.body?.retry_after_s ?? '' }) : t('err.failed'));
@@ -211,6 +211,14 @@ function FamilyAiForm({ view, onDone }) {
   );
 }
 
+const homeHost = (u) => {
+  try {
+    return new URL(u).host;
+  } catch {
+    return u;
+  }
+};
+
 function HomeSetup({ home, setHome }) {
   const [test, setTest] = useState(null);
   return (
@@ -220,6 +228,11 @@ function HomeSetup({ home, setHome }) {
         {t('ai.baseUrl')}
         <input id="fai-home-url" value={home.base_url} placeholder="http://localhost:11434/v1" onInput={(e) => setHome({ ...home, base_url: e.currentTarget.value.trim() })} />
       </label>
+      {homeUrlProblem(home.base_url) === 'mixed' && (
+        <p class="notice warn" id="fai-home-mixed">
+          {t('fai.homeErr.mixed', { host: new URL(home.base_url).host })}
+        </p>
+      )}
       <label>
         {t('ai.model')}
         <input id="fai-home-model" value={home.model} placeholder="qwen3:8b" onInput={(e) => setHome({ ...home, model: e.currentTarget.value.trim() })} />
@@ -228,6 +241,7 @@ function HomeSetup({ home, setHome }) {
         <button
           type="button"
           onClick={async () => {
+            if (homeUrlProblem(home.base_url) === 'mixed') return setTest({ ok: false, error: 'mixed' });
             setTest({ testing: true });
             const t0 = Date.now();
             try {
@@ -240,7 +254,7 @@ function HomeSetup({ home, setHome }) {
         >
           {test?.testing ? t('ai.testing') : t('fai.homeTest')}
         </button>
-        {test && !test.testing && <span class={test.ok ? 'ok' : 'bad'}>{test.ok ? t('ai.testOk', { model: test.model, ms: test.ms }) : t(`fai.homeErr.${test.error}`)}</span>}
+        {test && !test.testing && <span class={test.ok ? 'ok' : 'bad'}>{test.ok ? t('ai.testOk', { model: test.model, ms: test.ms }) : t(`fai.homeErr.${test.error}`, { host: homeHost(home.base_url) })}</span>}
       </p>
       <details open>
         <summary>{t('fai.homeHowTitle')}</summary>

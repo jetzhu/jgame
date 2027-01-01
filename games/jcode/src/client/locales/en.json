@@ -890,5 +890,6 @@
   "ai.avgWait": "waited {s} s on average",
   "err.bad_plan": "That isn’t a number of questions.",
   "mail.basicBusy": "The free Basic tutor was busy {n} times this week, so your kids got written hints instead of Coach. Adding your own AI key gives them a better tutor that is never busy.",
-  "mail.basicBusyLink": "Set it up on your Family page"
+  "mail.basicBusyLink": "Set it up on your Family page",
+  "fai.homeErr.mixed": "✗ Browsers don’t let an https site like this one reach http://{host}: only http://localhost (the AI on this same computer) is allowed. Run the AI on the computer your kid uses, or serve it over https. If it’s the site’s own AI, choose Basic tutor instead: that’s what Basic uses."
 }
