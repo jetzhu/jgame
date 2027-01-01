@@ -106,20 +106,25 @@ export function createTunnels({ dir, spawn = spawnChild, exec = run, now = Date.
   /** Is a host key of this server trusted already? */
   const trusted = (host, port = 22) => knownLines().some((l) => l.split(' ')[0] === hostKeyName(host, port));
 
-  /** Trust the server's keys, after the admin compared one fingerprint: scanned again here, so the page can't inject keys. */
+  /**
+   * Trust the one host key whose fingerprint the admin compared: scanned again here (the page can't inject a key), and
+   * only that key is written. ssh-keyscan checks no signatures and asks for each key type separately, so trusting
+   * the other types offered would let someone answering one of those scans get their own key trusted.
+   */
   async function trustHost(host, port, fingerprint) {
     const keys = await scanHost(host, port);
-    if (!keys.some((k) => k.fingerprint === fingerprint)) throw Object.assign(new Error('fingerprint_changed'), { code: 'fingerprint_changed' });
+    const key = keys.find((k) => k.fingerprint === fingerprint);
+    if (!key) throw Object.assign(new Error('fingerprint_changed'), { code: 'fingerprint_changed' });
     const name = hostKeyName(host, port);
     const keep = knownLines().filter((l) => l.split(' ')[0] !== name);
-    const add = keys.map((k) => `${name} ${k.line.split(' ').slice(1).join(' ')}`);
+    const add = [`${name} ${key.line.split(' ').slice(1, 3).join(' ')}`];
     ensureDir();
     const tmp = `${knownFile}.tmp`;
     fs.writeFileSync(tmp, `${[...keep, ...add].join('\n')}\n`, { mode: 0o600 });
     fs.renameSync(tmp, knownFile);
     // a tunnel waiting on this host can try again now
-    for (const t of tunnels.values()) if (t.cfg.host === host && t.cfg.port === Number(port) && t.state !== 'up') restartSoon(t, 0);
-    return keys;
+    for (const t of tunnels.values()) if (t.cfg.host === host && t.cfg.port === Number(port) && !t.child) restartSoon(t, 0);
+    return [key];
   }
 
   function args(cfg) {
@@ -154,12 +159,21 @@ export function createTunnels({ dir, spawn = spawnChild, exec = run, now = Date.
   function restartSoon(t, delay) {
     clearTimeout(t.timer);
     if (t.stopped) return;
-    t.timer = setTimeout(() => start(t), delay);
+    t.timer = setTimeout(() => {
+      t.timer = null;
+      start(t);
+    }, delay);
     t.timer.unref?.();
   }
 
   function start(t) {
     if (t.stopped) return;
+    if (t.child) {
+      // never two ssh processes for one tunnel: the old one is dropped (its exit is ignored)
+      const old = t.child;
+      t.child = null;
+      old.kill('SIGTERM');
+    }
     if (!fs.existsSync(keyFile)) return setState(t, 'down', 'no_key');
     if (!trusted(t.cfg.host, t.cfg.port)) return setState(t, 'down', 'host_not_trusted');
     t.attempts++;
@@ -175,8 +189,12 @@ export function createTunnels({ dir, spawn = spawnChild, exec = run, now = Date.
     t.child = child;
     setState(t, 'connecting');
     child.stderr?.on('data', (d) => (stderr = (stderr + d).slice(-2000)));
-    child.on('error', (e) => (stderr += `\n${e.message}`));
-    child.on('exit', () => {
+    // 'exit', or 'error' alone when ssh couldn't be started at all (not found, not allowed)
+    let ended = false;
+    const onEnd = (e) => {
+      if (e instanceof Error) stderr += `\n${e.message}`;
+      if (ended) return;
+      ended = true;
       if (t.child !== child) return;
       t.child = null;
       if (t.stopped) return;
@@ -184,7 +202,9 @@ export function createTunnels({ dir, spawn = spawnChild, exec = run, now = Date.
       if (up >= STABLE_MS) t.attempts = 0;
       setState(t, 'down', sshProblem(stderr) || 'disconnected');
       restartSoon(t, Math.min(RESTART_MAX, RESTART_MIN * 2 ** Math.max(0, t.attempts - 1)));
-    });
+    };
+    child.on('exit', onEnd);
+    child.on('error', onEnd);
     // up once the local end accepts connections (ssh binds it only after signing in, with ExitOnForwardFailure)
     const check = async () => {
       while (t.child === child && t.state === 'connecting' && now() - started < UP_TIMEOUT) {
@@ -193,6 +213,11 @@ export function createTunnels({ dir, spawn = spawnChild, exec = run, now = Date.
           return;
         }
         await new Promise((r) => setTimeout(r, 500));
+      }
+      // stuck before signing in (the server takes the connection but never answers): start over
+      if (t.child === child && t.state === 'connecting') {
+        stderr += '\nConnection timed out while signing in';
+        child.kill('SIGTERM');
       }
     };
     check();
@@ -215,7 +240,12 @@ export function createTunnels({ dir, spawn = spawnChild, exec = run, now = Date.
       if (!w || JSON.stringify(w) !== tunnels.get(slot).key) stop(slot);
     }
     for (const [slot, cfg] of Object.entries(wanted)) {
-      if (tunnels.has(slot)) continue;
+      const have = tunnels.get(slot);
+      if (have) {
+        // waiting for a key or a trusted host (made meanwhile, maybe by admin.mjs): try again
+        if (!have.child && !have.timer) start(have);
+        continue;
+      }
       const t = { slot, cfg, key: JSON.stringify(cfg), child: null, state: 'down', error: null, since: now(), attempts: 0, timer: null, stopped: false };
       tunnels.set(slot, t);
       start(t);

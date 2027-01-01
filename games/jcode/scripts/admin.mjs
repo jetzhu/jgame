@@ -88,7 +88,7 @@ try {
     const [, host, user, model, target = SSH_DEFAULT.target, port = '22'] = process.argv.slice(2);
     if (!host || !user || !model) throw new Error('usage: admin.mjs ai-backup-ssh <ssh host> <account> <model> [target on that machine, default 127.0.0.1:8001] [ssh port]');
     const s = cleanSettings(store.setting('ai', null) || DEFAULT_SETTINGS);
-    const ssh = cleanSsh({ host, user, target, port: Number(port), local_port: s.fallback.ssh?.local_port || SSH_DEFAULT.local_port });
+    const ssh = cleanSsh({ host, user, target, port: Number(port), local_port: s.fallback.ssh?.local_port || SSH_DEFAULT.local_port + 1 });
     const keep = s.fallback.kind === 'openai' ? { key_ref: s.fallback.key_ref, key_env: s.fallback.key_env } : { key_env: '' };
     store.setSetting('ai', cleanSettings({ ...s, fallback: { kind: 'openai', via: 'ssh', ssh, model, local: true, ...keep } }));
     console.log(`saved: the backup AI is ${model} through SSH as ${user}@${host} to ${ssh.target}; the running server connects within 30 seconds`);

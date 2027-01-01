@@ -88,10 +88,14 @@ export function cleanProvider(p, fallbackDefault = NO_PROVIDER, { scope = 'k' } 
 }
 
 export function cleanSettings(s = {}) {
+  const primary = cleanProvider(s.primary, DEFAULT_PROVIDER);
+  const fallback = cleanProvider(s.fallback, NO_PROVIDER);
+  // two tunnels can't share the port on jcode's server
+  if (primary.via === 'ssh' && fallback.via === 'ssh' && primary.ssh.local_port === fallback.ssh.local_port) throw bad('ssh_local_port');
   return {
     enabled: s.enabled !== false,
-    primary: cleanProvider(s.primary, DEFAULT_PROVIDER),
-    fallback: cleanProvider(s.fallback, NO_PROVIDER),
+    primary,
+    fallback,
     monthly_cap_usd: s.monthly_cap_usd === null ? null : num(s.monthly_cap_usd, 0, 100000, DEFAULT_SETTINGS.monthly_cap_usd),
     daily_cap_cloud: Math.round(num(s.daily_cap_cloud, 0, 100000, DEFAULT_SETTINGS.daily_cap_cloud)),
     daily_cap_local: Math.round(num(s.daily_cap_local, 0, 1000000, DEFAULT_SETTINGS.daily_cap_local)),

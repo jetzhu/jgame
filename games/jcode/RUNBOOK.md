@@ -202,6 +202,10 @@ the script; `ssh-trust <host>` prints the fingerprints, `ssh-trust <host> <finge
 `ai-backup-ssh <host> <account> <model> [model address]` makes it the backup AI. The running server picks these up
 within 30 seconds.
 
+- Only the host key whose fingerprint you compared is trusted. jcode's key may only forward to the model's address:
+  no commands (`command="/bin/false"`), no pty or agent, no listening ports on that machine (needs OpenSSH 7.8+ there).
+- On jcode's server, the tunnel's local end is `127.0.0.1:<port>` (18001, or 18002 for the second AI). Any account on
+  jcode's server could connect to it; that machine has one account, so this is fine.
 - jcode's key and the trusted host keys are in `~/srv/jcode-data/ssh` (mode 700), not in the backups. Losing them
   only means making a new key and running the script again.
 - To stop using it: choose **By its address** or another provider and save; remove the `jcode-tunnel@…` line from

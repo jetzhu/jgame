@@ -54,6 +54,8 @@ export function setupScript({ publicKey, target = SSH_DEFAULT.target, path = SSH
   if (!/^ssh-ed25519 [A-Za-z0-9+/=]{60,100}( [^\n'"]{0,100})?$/.test(key)) throw new Error('bad_key');
   const t = splitTarget(target);
   if (!t) throw new Error('bad_target');
+  if (!PATH.test(path)) throw new Error('bad_path');
+  if (user && !USER.test(user)) throw new Error('bad_user');
   const body = key.split(' ')[1];
   return `#!/bin/sh
 # jcode: let jcode's server reach the AI at ${target} on this machine through SSH, and nothing else.
@@ -61,21 +63,24 @@ export function setupScript({ publicKey, target = SSH_DEFAULT.target, path = SSH
 set -eu
 KEY=${shq(key)}
 TARGET=${shq(target)}
+APIPATH=${shq(path)}
 umask 077
 mkdir -p "$HOME/.ssh"
 touch "$HOME/.ssh/authorized_keys"
 chmod 700 "$HOME/.ssh"
 chmod 600 "$HOME/.ssh/authorized_keys"
-# replace an earlier line for this key, then allow it to forward to $TARGET only
+# replace an earlier line for this key, then allow it to forward to $TARGET only: no commands (command=/bin/false;
+# forwarding asks for none), no pty or agent (restrict), and no listening ports here (permitlisten on port 1, which
+# nothing may bind). permitlisten needs OpenSSH 7.8 or later.
 grep -vF ${shq(body)} "$HOME/.ssh/authorized_keys" > "$HOME/.ssh/authorized_keys.jcode" || true
-printf 'restrict,port-forwarding,permitopen="%s" %s\\n' "$TARGET" "$KEY" >> "$HOME/.ssh/authorized_keys.jcode"
+printf 'restrict,port-forwarding,permitopen="%s",permitlisten="127.0.0.1:1",command="/bin/false" %s\\n' "$TARGET" "$KEY" >> "$HOME/.ssh/authorized_keys.jcode"
 mv "$HOME/.ssh/authorized_keys.jcode" "$HOME/.ssh/authorized_keys"
-echo "OK: jcode's key may only forward to $TARGET (no shell, no other ports)."
+echo "OK: jcode's key may only forward to $TARGET (no commands, no other ports)."
 if command -v curl >/dev/null 2>&1; then
-  if curl -fsS -m 5 ${shq(`http://${target}${path}/models`)} >/dev/null 2>&1; then
+  if curl -fsS -m 5 "http://$TARGET$APIPATH/models" >/dev/null 2>&1; then
     echo "OK: the AI answers at http://$TARGET"
   else
-    echo "CHECK: nothing answers at http://$TARGET${path}/models. Is the AI running on that port?"
+    echo "CHECK: nothing answers at http://$TARGET$APIPATH/models. Is the AI running on that port?"
   fi
 fi
 echo "This machine's SSH fingerprints (compare with the jcode page before trusting it):"

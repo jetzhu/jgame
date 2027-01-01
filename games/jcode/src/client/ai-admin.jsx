@@ -90,7 +90,7 @@ function ProviderEditor({ label, value, onChange, prices, mock, onTest, slot, ss
                 {t('ai.via.url')}
               </label>
               <label class="toggle">
-                <input type="radio" name={`via-${slot}`} value="ssh" checked={p.via === 'ssh'} onChange={() => set({ via: 'ssh', local: true, ssh: p.ssh || sshFromUrl(p.base_url) })} />
+                <input type="radio" name={`via-${slot}`} value="ssh" checked={p.via === 'ssh'} onChange={() => set({ via: 'ssh', local: true, ssh: p.ssh || sshFromUrl(p.base_url, slot) })} />
                 {t('ai.via.ssh')}
               </label>
             </fieldset>
@@ -179,13 +179,14 @@ function ProviderEditor({ label, value, onChange, prices, mock, onTest, slot, ss
 }
 
 /** SSH settings to start from: the host and port of the address that was typed, the AI on that machine's localhost. */
-function sshFromUrl(url) {
+function sshFromUrl(url, slot) {
+  const local_port = slot === 'fallback' ? SSH_DEFAULT.local_port + 1 : SSH_DEFAULT.local_port;
   try {
     const u = new URL(url);
     const local = ['localhost', '127.0.0.1', '[::1]'].includes(u.hostname);
-    return { ...SSH_DEFAULT, host: local ? '' : u.hostname.replace(/^\[|\]$/g, ''), target: `127.0.0.1:${u.port || (u.protocol === 'https:' ? 443 : 80)}`, path: u.pathname.replace(/\/+$/, '') || '/v1' };
+    return { ...SSH_DEFAULT, local_port, host: local ? '' : u.hostname.replace(/^\[|\]$/g, ''), target: `127.0.0.1:${u.port || (u.protocol === 'https:' ? 443 : 80)}`, path: u.pathname.replace(/\/+$/, '') || '/v1' };
   } catch {
-    return { ...SSH_DEFAULT };
+    return { ...SSH_DEFAULT, local_port };
   }
 }
 

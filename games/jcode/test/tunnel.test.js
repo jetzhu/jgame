@@ -9,7 +9,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { cleanSsh, setupScript, splitTarget, tunnelUrl } from '../src/shared/ssh.js';
 import { createTunnels, sshProblem } from '../src/server/ai/tunnel.js';
-import { cleanProvider, cleanFamily, createTutor, DEFAULT_SETTINGS } from '../src/server/ai/tutor.js';
+import { cleanProvider, cleanSettings, cleanFamily, createTutor, DEFAULT_SETTINGS } from '../src/server/ai/tutor.js';
 import { Store } from '../src/server/store.js';
 import { Secrets } from '../src/server/ai/secrets.js';
 import { loadContent } from '../src/content/load.js';
@@ -49,18 +49,20 @@ test('SSH settings: strict, since they become ssh arguments', () => {
 
 test('the setup script allows the key for the one forward only, and is safe to run again', () => {
   const s = setupScript({ publicKey: KEY, target: '127.0.0.1:8001', user: 'llm' });
-  assert.match(s, /restrict,port-forwarding,permitopen="%s"/);
+  assert.match(s, /restrict,port-forwarding,permitopen="%s",permitlisten="127\.0\.0\.1:1",command="\/bin\/false"/);
   assert.match(s, /TARGET='127\.0\.0\.1:8001'/);
   assert.ok(s.includes(`KEY='${KEY}'`));
   assert.match(s, /grep -vF/, 'an earlier line for the key is replaced');
   assert.throws(() => setupScript({ publicKey: "ssh-ed25519 AAAA'; rm -rf ~ '", target: '127.0.0.1:8001' }), /bad_key/);
   assert.throws(() => setupScript({ publicKey: KEY, target: 'x' }), /bad_target/);
+  assert.throws(() => setupScript({ publicKey: KEY, path: '/v1$(touch /tmp/x)' }), /bad_path/);
+  assert.throws(() => setupScript({ publicKey: KEY, user: 'a;b' }), /bad_user/);
   // it runs: a temporary HOME, twice, and the key ends up there once with its limits
   const home = tempDir('sshscript');
   try {
     for (let i = 0; i < 2; i++) execFileSync('sh', ['-c', s], { env: { ...process.env, HOME: home, PATH: process.env.PATH }, stdio: 'pipe' });
     const auth = fs.readFileSync(path.join(home, '.ssh', 'authorized_keys'), 'utf8').trim().split('\n');
-    assert.deepEqual(auth, [`restrict,port-forwarding,permitopen="127.0.0.1:8001" ${KEY}`]);
+    assert.deepEqual(auth, [`restrict,port-forwarding,permitopen="127.0.0.1:8001",permitlisten="127.0.0.1:1",command="/bin/false" ${KEY}`]);
     assert.equal(fs.statSync(path.join(home, '.ssh', 'authorized_keys')).mode & 0o777, 0o600);
   } finally {
     fs.rmSync(home, { recursive: true, force: true });
@@ -113,7 +115,7 @@ test('tunnels: need the key and a trusted host; up when the local end answers; r
     fs.writeFileSync(tunnels.keyFile, 'private');
     tunnels.sync({ fallback: cfg });
     assert.equal(tunnels.status('fallback').error, 'host_not_trusted');
-    tunnels.sync({});
+    // trusted meanwhile (by admin.mjs, another process): the next sync tries again
     fs.writeFileSync(tunnels.knownFile, '10.0.0.7 ssh-ed25519 AAAAC3Nza\n');
     tunnels.sync({ fallback: cfg });
     assert.equal(spawned.length, 1);
@@ -147,6 +149,34 @@ test('tunnels: need the key and a trusted host; up when the local end answers; r
   }
 });
 
+test("an ssh that can't be started is reported and tried again later, not left connecting", async () => {
+  const dir = tempDir('tunnels');
+  let n = 0;
+  const tunnels = createTunnels({
+    dir,
+    log: {},
+    spawn: () => {
+      n++;
+      const c = fakeChild();
+      setImmediate(() => c.emit('error', Object.assign(new Error('spawn ssh ENOENT'), { code: 'ENOENT' })));
+      return c;
+    },
+    connectCheck: async () => false,
+  });
+  try {
+    fs.mkdirSync(path.join(dir, 'ssh'), { recursive: true });
+    fs.writeFileSync(tunnels.keyFile, 'private');
+    fs.writeFileSync(tunnels.knownFile, '10.0.0.7 ssh-ed25519 AAAAC3Nza\n');
+    tunnels.sync({ primary: cleanSsh({ host: '10.0.0.7', user: 'llm' }) });
+    await new Promise((r) => setTimeout(r, 50));
+    assert.deepEqual([tunnels.status('primary').state, tunnels.status('primary').error], ['down', 'spawn ssh ENOENT']);
+    assert.equal(n, 1);
+  } finally {
+    tunnels.stopAll();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test('trusting a host: scanned again on the server, and only the fingerprint the admin compared is accepted', async () => {
   const dir = tempDir('tunnels');
   const exec = async (cmd, args, { input } = {}) => {
@@ -170,7 +200,7 @@ test('trusting a host: scanned again on the server, and only the fingerprint the
     await tunnels.trustHost('10.0.0.7', 2222, 'SHA256:ed');
     assert.equal(tunnels.trusted('10.0.0.7', 2222), true);
     assert.equal(tunnels.trusted('10.0.0.7', 22), false, 'another port is another host');
-    assert.match(fs.readFileSync(tunnels.knownFile, 'utf8'), /^\[10\.0\.0\.7\]:2222 ssh-ed25519 AAAAC3NzaED$/m);
+    assert.equal(fs.readFileSync(tunnels.knownFile, 'utf8'), '[10.0.0.7]:2222 ssh-ed25519 AAAAC3NzaED\n', 'only the key that was compared');
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
@@ -182,6 +212,10 @@ test('providers: through SSH for the site only; its address is the tunnel; a tes
   assert.equal(p.via, 'ssh');
   assert.equal(cleanProvider({ kind: 'openai', model: 'm', base_url: 'http://10.0.0.7:8001/v1', local: true }).via, 'url');
   assert.throws(() => cleanProvider({ kind: 'openai', model: 'm', via: 'ssh', ssh: { host: 'h' } }), /ssh_user/);
+  // two tunnels can't share the local port
+  const both = { kind: 'openai', model: 'm', via: 'ssh', ssh: { host: '10.0.0.7', user: 'llm' }, local: true };
+  assert.throws(() => cleanSettings({ primary: both, fallback: both }), /ssh_local_port/);
+  assert.equal(cleanSettings({ primary: both, fallback: { ...both, ssh: { ...both.ssh, local_port: 18002 } } }).fallback.base_url, 'http://127.0.0.1:18002/v1');
   // a family's own provider is never SSH
   assert.throws(() => cleanFamily({ mode: 'own', own: { kind: 'openai', model: 'm', via: 'ssh', ssh: { host: '10.0.0.7', user: 'llm' } } }), /base_url/);
 
